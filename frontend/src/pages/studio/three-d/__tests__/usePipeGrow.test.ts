@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { createElement, StrictMode } from 'react'
 import { renderHook, act } from '@testing-library/react'
 import { useRoomStore } from '@/store/roomStore'
 import {
@@ -42,6 +43,7 @@ describe('usePipeGrow', () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame', 'performance', 'Date'] })
     resetPipeGrowSession()
+    useRoomStore.setState({ isDirty: true })   // an edit; a load leaves it false
   })
   afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals() })
   const settle = (ms: number) => act(() => { vi.advanceTimersByTime(ms) })
@@ -100,13 +102,44 @@ describe('usePipeGrow', () => {
     expect(second.result.current.wholeScheme).toBeNull()
   })
 
-  it('a room load (key change, or many points at once) does not grow them', () => {
+  it('a room load (key change, or the store not dirty) does not grow its points', () => {
     const { result, rerender } = mounted(['a'])
     rerender({ ids: ['x', 'y', 'z'], ...base, roomKey: 'r2' })
     expect(result.current.growing.size).toBe(0)
     const again = mounted([])
+    useRoomStore.setState({ isDirty: false })
     again.rerender({ ids: ['p', 'q'], ...base })
     expect(again.result.current.growing.size).toBe(0)
+  })
+
+  it('a design applied (empty to several points, store dirty) grows them together', () => {
+    mounted(['burn']).unmount()   // the session's one whole-scheme reveal is spent
+    const { result, rerender } = mounted([])
+    rerender({ ids: ['a', 'b'], ...base })
+    expect([...result.current.growing.keys()].sort()).toEqual(['a', 'b'])
+  })
+
+  it('a second point added while one grows grows too, and re-renders for it', () => {
+    let renders = 0
+    const hook = renderHook((p: { ids: string[] }) => { renders++; return usePipeGrow({ pointIds: p.ids, ...base }) }, { initialProps: { ids: ['a'] } })
+    settle(WHOLE_GROW_MS + 100)
+    hook.rerender({ ids: ['a', 'b'] })
+    settle(200)
+    const before = renders
+    hook.rerender({ ids: ['a', 'b', 'c'] })
+    const afterRerender = renders
+    expect(hook.result.current.growing.has('c')).toBe(true)
+    expect(afterRerender - before).toBeGreaterThanOrEqual(2)   // the rerender and the state bump of the start
+    settle(POINT_GROW_MS + 50)
+    expect(hook.result.current.growing.size).toBe(0)
+    expect(hook.result.current.active).toBe(false)
+  })
+
+  it('survives StrictMode (mount, unmount, remount): the whole scheme still finishes', () => {
+    const hook = renderHook(() => usePipeGrow({ pointIds: ['a'], ...base }), { wrapper: ({ children }) => createElement(StrictMode, null, children) })
+    settle(WHOLE_GROW_MS + 100)
+    expect(hook.result.current.wholeScheme).toBeNull()
+    expect(hook.result.current.active).toBe(false)
   })
 
   it('undo and redo do not replay', () => {

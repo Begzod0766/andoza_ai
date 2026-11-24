@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useRoomStore } from "@/store/roomStore";
 
 type Pt = [number, number, number];
@@ -102,12 +102,12 @@ export type PipeGrow = { growing: ReadonlyMap<string, number>; readonly wholeSch
  * when it is not running.
  *
  * Nothing grows while `suppress` (a drag) or `enabled` is off, nor under reduced motion, nor for a
- * room's points arriving from a load (`roomKey` changing, or several points at once into an empty
- * room), nor for what an undo/redo brings back. The whole scheme grows once per session, the first
+ * room's points arriving from a load (`roomKey` changing, or the store not dirty), nor for what an undo/redo brings back. The whole scheme grows once per session, the first
  * time the pipes are shown with points.
  */
 export function usePipeGrow(opts: { pointIds: readonly string[]; enabled: boolean; suppress: boolean; roomKey?: string | null }): PipeGrow {
   const [active, setActive] = useState(false);
+  const [, setStarts] = useState(0);   // bumped at every start: a second point added mid-growth must re-render too
   const live = useRef({ growing: new Map<string, number>(), whole: null as number | null });
   const starts = useRef(new Map<string, { at: number; ms: number }>());
   const wholeAt = useRef<number | null>(null);
@@ -155,14 +155,19 @@ export function usePipeGrow(opts: { pointIds: readonly string[]; enabled: boolea
     const now = performance.now();
     for (const id of ids) { starts.current.set(id, { at: now, ms }); live.current.growing.set(id, 0); }
     setActive(true);
+    setStarts((n) => n + 1);
     ensureLoopRef.current();
   };
   const beginRef = useRef(begin);
   beginRef.current = begin;
 
-  useEffect(() => { guardHistory(); }, []);
-
   useEffect(() => {
+    guardHistory();
+    // StrictMode's simulated remount: the loop was cancelled by the cleanup, a grow may still be on.
+    if (starts.current.size > 0 || wholeAt.current !== null) ensureLoopRef.current();
+  }, []);
+
+  useLayoutEffect(() => {
     const { pointIds, enabled, suppress, roomKey } = opts;
     const first = prev.current === null;
     const before = prev.current ?? [];
@@ -177,12 +182,14 @@ export function usePipeGrow(opts: { pointIds: readonly string[]; enabled: boolea
       wholeAt.current = performance.now();
       live.current.whole = 0;
       setActive(true);
+      setStarts((n) => n + 1);
       ensureLoopRef.current();
       return;
     }
     const jumped = Date.now() - historyJumpAt < HISTORY_WINDOW_MS;
-    const bulk = before.length === 0 && added.length > 1;
-    if (first || loaded || jumped || bulk) return;
+    // A load leaves the store clean; an edit, a design applied included, makes it dirty.
+    const fromLoad = !useRoomStore.getState().isDirty;
+    if (first || loaded || jumped || fromLoad) return;
     begin(added, POINT_GROW_MS);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [opts.pointIds.join("|"), opts.enabled, opts.suppress, opts.roomKey]);
@@ -197,7 +204,7 @@ export function usePipeGrow(opts: { pointIds: readonly string[]; enabled: boolea
     return () => { regrowListeners.delete(on); };
   }, []);
 
-  useEffect(() => () => { if (raf.current) cancelAnimationFrame(raf.current); }, []);
+  useEffect(() => () => { if (raf.current) cancelAnimationFrame(raf.current); raf.current = 0; }, []);
 
   return api.current;
 }
