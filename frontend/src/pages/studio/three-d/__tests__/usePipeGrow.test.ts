@@ -1,0 +1,128 @@
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { renderHook, act } from '@testing-library/react'
+import { useRoomStore } from '@/store/roomStore'
+import {
+  newPointIds, growProgress, partialPolyline, partialRuns, regrowPoints, resetPipeGrowSession, usePipeGrow,
+  POINT_GROW_MS, WHOLE_GROW_MS, REGROW_MS,
+} from '../usePipeGrow'
+
+type P = [number, number, number]
+const L: P[] = [[0, 0, 0], [1, 0, 0], [1, 1, 0]]   // an L, 2 m long
+
+describe('pure helpers', () => {
+  it('newPointIds lists the ids not seen before', () => {
+    expect(newPointIds(['a'], ['a', 'b'])).toEqual(['b'])
+    expect(newPointIds(['a', 'b'], ['a'])).toEqual([])
+  })
+  it('growProgress is ease-out cubic, clamped', () => {
+    expect(growProgress(350, 700)).toBeCloseTo(0.875, 5)
+    expect(growProgress(800, 700)).toBe(1)
+    expect(growProgress(-5, 700)).toBe(0)
+    expect(growProgress(10, 0)).toBe(1)
+  })
+  it('partialPolyline at 0.5 of an L ends mid-length (at the corner), at 0.75 half way up the second leg', () => {
+    expect(partialPolyline(L, 0.5)).toEqual([[0, 0, 0], [1, 0, 0]])
+    const q = partialPolyline(L, 0.75)
+    expect(q).toHaveLength(3)
+    expect(q[2][0]).toBeCloseTo(1); expect(q[2][1]).toBeCloseTo(0.5)
+    expect(partialPolyline(L, 1)).toEqual(L)
+  })
+  it('partialRuns measures t over all runs together', () => {
+    const runs: P[][] = [[[0, 0, 0], [1, 0, 0]], [[5, 0, 0], [7, 0, 0]]]   // 1 m then 2 m
+    expect(partialRuns(runs, 1 / 3)).toEqual([[[0, 0, 0], [1, 0, 0]]])
+    const cut = partialRuns(runs, 0.5)   // 1.5 m: the whole first run and 0.5 m of the second
+    expect(cut).toHaveLength(2)
+    expect(cut[1][1][0]).toBeCloseTo(5.5)
+    expect(partialRuns(runs, 0)).toEqual([])
+    expect(partialRuns([], 0.5)).toEqual([])
+  })
+})
+
+describe('usePipeGrow', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame', 'performance', 'Date'] })
+    resetPipeGrowSession()
+  })
+  afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals() })
+  const settle = (ms: number) => act(() => { vi.advanceTimersByTime(ms) })
+  const base = { enabled: true, suppress: false, roomKey: 'r1' }
+  /** Mounts with `ids` (and burns the one whole-scheme run), so what follows is per-point growth. */
+  const mounted = (ids: string[], over: Partial<typeof base> = {}) => {
+    const hook = renderHook((p: { ids: string[] } & typeof base) => usePipeGrow({ pointIds: p.ids, enabled: p.enabled, suppress: p.suppress, roomKey: p.roomKey }),
+      { initialProps: { ids, ...base, ...over } })
+    settle(WHOLE_GROW_MS + 100)
+    return hook
+  }
+
+  it('a new id grows to done in 700 ms', () => {
+    const { result, rerender } = mounted(['a'])
+    expect(result.current.growing.size).toBe(0)
+    rerender({ ids: ['a', 'b'], ...base })
+    expect(result.current.growing.get('b')).toBe(0)
+    settle(350)
+    const mid = result.current.growing.get('b')!
+    expect(mid).toBeGreaterThan(0.5); expect(mid).toBeLessThan(1)
+    settle(POINT_GROW_MS)
+    expect(result.current.growing.size).toBe(0)
+    expect(result.current.active).toBe(false)
+  })
+
+  it('suppress: no entry appears', () => {
+    const { result, rerender } = mounted(['a'])
+    rerender({ ids: ['a', 'b'], ...base, suppress: true })
+    expect(result.current.growing.size).toBe(0)
+  })
+
+  it('a drag starting mid-growth ends it', () => {
+    const { result, rerender } = mounted(['a'])
+    rerender({ ids: ['a', 'b'], ...base })
+    settle(100)
+    rerender({ ids: ['a', 'b'], ...base, suppress: true })
+    expect(result.current.growing.size).toBe(0)
+  })
+
+  it('reduced motion: nothing grows, not even the whole scheme', () => {
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('reduce'), media: q, addEventListener() {}, removeEventListener() {} }))
+    const { result, rerender } = renderHook((p: { ids: string[] }) => usePipeGrow({ pointIds: p.ids, ...base }), { initialProps: { ids: ['a'] } })
+    expect(result.current.wholeScheme).toBeNull()
+    rerender({ ids: ['a', 'b'] })
+    expect(result.current.growing.size).toBe(0)
+  })
+
+  it('the whole scheme runs once per session, 1200 ms', () => {
+    const first = renderHook(() => usePipeGrow({ pointIds: ['a'], ...base }))
+    expect(first.result.current.wholeScheme).toBe(0)
+    settle(600)
+    expect(first.result.current.wholeScheme).toBeGreaterThan(0)
+    settle(WHOLE_GROW_MS)
+    expect(first.result.current.wholeScheme).toBeNull()
+    const second = renderHook(() => usePipeGrow({ pointIds: ['a'], ...base }))
+    expect(second.result.current.wholeScheme).toBeNull()
+  })
+
+  it('a room load (key change, or many points at once) does not grow them', () => {
+    const { result, rerender } = mounted(['a'])
+    rerender({ ids: ['x', 'y', 'z'], ...base, roomKey: 'r2' })
+    expect(result.current.growing.size).toBe(0)
+    const again = mounted([])
+    again.rerender({ ids: ['p', 'q'], ...base })
+    expect(again.result.current.growing.size).toBe(0)
+  })
+
+  it('undo and redo do not replay', () => {
+    const { result, rerender } = mounted(['a', 'b'])
+    // An undo through the store's own history: the point comes back with no growing.
+    act(() => { useRoomStore.temporal.getState().undo() })
+    rerender({ ids: ['a'], ...base })
+    rerender({ ids: ['a', 'b'], ...base })
+    expect(result.current.growing.size).toBe(0)
+  })
+
+  it('regrowPoints grows the given ids for 500 ms', () => {
+    const { result } = mounted(['a', 'b'])
+    act(() => regrowPoints(['b']))
+    expect(result.current.growing.get('b')).toBe(0)
+    settle(REGROW_MS + 50)
+    expect(result.current.growing.size).toBe(0)
+  })
+})

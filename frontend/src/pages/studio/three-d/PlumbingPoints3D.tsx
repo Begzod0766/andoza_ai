@@ -1,16 +1,83 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { Line } from "@react-three/drei";
-import { useThree, type ThreeEvent } from "@react-three/fiber";
+import { useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
+import { useStore } from "zustand";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import { useRoomStore } from "@/store/roomStore";
 import type { PlumbingPoint, RoomGeometry } from "@/store/roomStore";
 import { riserPose, roomRiser, wallWalk } from "@/lib/plumbingRuns";
 import { plumbingLayerShown } from "@/lib/plumbingStageOn";
-import { pipeScheme, routeOf, WATER_TRUNK_HEIGHTS, WATER_TRUNK_MM, schemePolylines, drawnPoints, PIPE_COLOUR as COLOUR } from "@/lib/pipeScheme";
+import { pipeScheme, pathToPoint, schemeInput, routeOf, WATER_TRUNK_HEIGHTS, WATER_TRUNK_MM, schemePolylines, drawnPoints, PIPE_COLOUR as COLOUR } from "@/lib/pipeScheme";
 import { withRailPoints } from "@/lib/towelRail";
 import { withWasherPoints } from "@/lib/washer";
 import type { RiserAt } from "@/lib/plumbingRuns";
+import { usePipeGrow, partialRuns, type PipeGrow } from "./usePipeGrow";
+import type { SchemePolyline } from "@/lib/pipeScheme";
+
+type Pt = [number, number, number];
+const HEAD_RADIUS = 0.02;
+
+/**
+ * A pipe drawn only as far as `getT()` says (0…1 of its length), re-cut every frame on the lines'
+ * own geometry and head: no React state per frame. One fat line per run (runs the cut has not reached are hidden),
+ * a small glowing head at the growing end while it is under way.
+ */
+function GrowLine({ runs, colour, width, getT }: { runs: Pt[][]; colour: string; width: number; getT: () => number }) {
+  const lines = useRef<Array<{ visible: boolean; geometry: { setPositions(a: number[]): void } } | null>>([]);
+  const head = useRef<THREE.Mesh>(null);
+  useFrame(() => {
+    const t = getT();
+    const cut = partialRuns(runs, t);
+    lines.current.forEach((l, i) => {
+      const r = cut[i];
+      if (!l) return;
+      l.visible = !!r && r.length >= 2;
+      if (r && r.length >= 2) l.geometry.setPositions(r.flat());
+    });
+    const last = cut[cut.length - 1];
+    if (head.current) {
+      head.current.visible = !!last && t < 1;
+      if (last) head.current.position.set(...last[last.length - 1]);
+    }
+  });
+  return (
+    <group>
+      {runs.map((r, i) => (
+        <Line key={i} ref={(l: never) => { lines.current[i] = l; }} points={r} color={colour} lineWidth={width} frustumCulled={false} />
+      ))}
+      <mesh ref={head} visible={false}>
+        <sphereGeometry args={[HEAD_RADIUS, 12, 12]} />
+        <meshStandardMaterial color={colour} emissive={colour} emissiveIntensity={1} />
+      </mesh>
+    </group>
+  );
+}
+
+/** The pipes that are growing: the whole scheme once per session, or the path to a new point from the riser. */
+function GrowingPipes({ grow, whole, pipes, paths }: {
+  grow: PipeGrow; whole: boolean; pipes: SchemePolyline[]; paths: Array<{ id: string; kind: PlumbingPoint["kind"]; runs: Pt[][] }>;
+}) {
+  if (whole) {
+    // Trunks in the first half of the reveal, branches in the second.
+    return (
+      <>
+        {pipes.map((l) => {
+          const branch = l.key.startsWith("branch-");
+          return (
+            <GrowLine key={l.key} runs={[drawnPoints(l)]} colour={COLOUR[l.kind]} width={l.diameterMm === 110 ? 4 : 2}
+              getT={() => { const w = grow.wholeScheme ?? 1; return branch ? Math.min(1, Math.max(0, w * 2 - 1)) : Math.min(1, w * 2); }} />
+          );
+        })}
+      </>
+    );
+  }
+  return (
+    <>
+      {paths.map((p) => <GrowLine key={p.id} runs={p.runs} colour={COLOUR[p.kind]} width={3} getT={() => grow.growing.get(p.id) ?? 1} />)}
+    </>
+  );
+}
 
 /** The collector's box, metres (2026-11-18): 40 wide, 25 tall, 8 deep, its middle 30 cm up, 6 cm off the wall. */
 const COLLECTOR = { w: 0.4, h: 0.25, d: 0.08, y: 0.3, out: 0.06 };
@@ -120,6 +187,28 @@ export function PlumbingPoints3D({ controlsRef, hiddenWalls }: {
     [layer, showPipeRuns, geometry, plumbing, hiddenWalls, manualRiser, collector, route],
   );
   const riserAt = roomRiser(geometry, manualRiser);
+
+  // Growing from the riser (spec 2026-11-24 § A). Every drag (a point, the riser, a rail, a machine) pauses the undo
+  // history, so "history is not tracking" is the one signal for all of them. Capture and render paths leave the pipe
+  // layer off (the 360 and the camera stations force the full view), which turns `enabled` off with it.
+  const dragActive = useStore(useRoomStore.temporal, (t) => !t.isTracking);
+  const roomId = useRoomStore((s) => s.roomId);
+  const pointIds = useMemo(() => plumbing.map((p) => p.id), [plumbing]);
+  const grow = usePipeGrow({ pointIds, enabled: layer && showPipeRuns, suppress: dragActive || dragging != null, roomKey: roomId });
+  const growingIds = grow.active ? [...grow.growing.keys()].sort().join("|") : "";
+  const wholeGrowing = grow.active && grow.wholeScheme !== null;
+  const paths = useMemo(() => {
+    if (!growingIds || wholeGrowing) return [];
+    const riserMm = schemeInput(geometry, riserAt, plumbing, collector, route).riserMm;
+    const scheme = pipeScheme(geometry, riserAt, plumbing, collector, route);
+    return growingIds.split("|").flatMap((id) => {
+      const p = plumbing.find((q) => q.id === id);
+      const runs = p ? pathToPoint(geometry, scheme, riserMm, id, hiddenWalls) : [];
+      return p && runs.length > 0 ? [{ id, kind: p.kind, runs: runs.map((r) => drawnPoints({ key: id, kind: p.kind, diameterMm: 0, points: r })) }] : [];
+    });
+  }, [growingIds, wholeGrowing, geometry, riserAt, plumbing, collector, route, hiddenWalls]);
+  // While a point grows its own branch waits; while the whole scheme grows the static pipes wait for it.
+  const staticPipes = wholeGrowing ? [] : pipes.filter((l) => !paths.some((p) => l.key === `branch-${p.id}`));
   const box = layer && showPipeRuns && collector && !hiddenWalls?.has(riserAt.wallId) ? collectorPose(geometry, riserAt) : null;
   const feed = box ? collectorFeed(geometry, riserAt, WATER_TRUNK_HEIGHTS[route.waterTrunk ?? 'default']) : null;
   if (plumbing.length === 0 || !layer) return null;
@@ -146,9 +235,10 @@ export function PlumbingPoints3D({ controlsRef, hiddenWalls }: {
           </mesh>
         );
       })}
-      {pipes.map((l) => (
+      {staticPipes.map((l) => (
         <Line key={l.key} points={drawnPoints(l)} color={COLOUR[l.kind]} lineWidth={l.diameterMm === 110 ? 4 : 2} />
       ))}
+      {(wholeGrowing || paths.length > 0) && <GrowingPipes grow={grow} whole={wholeGrowing} pipes={pipes} paths={paths} />}
       {/* The collector the lines start from, and the pipe from the riser into it (2026-11-18). */}
       {feed && <Line points={feed} color={COLOUR.cold} lineWidth={3} />}
       {box && (
