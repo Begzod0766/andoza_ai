@@ -428,11 +428,13 @@ export function schemePolylines(geometry: RoomGeometry, scheme: PipeScheme, hidd
 }
 
 /**
- * The way a pipe takes from the riser to one point, in world metres: along the point's trunk line (the
- * stretches of its kind that hold both loop positions, corners passed included, 40 mm off the wall, at
- * the trunk's height), then up or down the branch. `[]` for an unknown point or one on a hidden wall.
+ * The way a pipe takes from the riser to one point, in world metres, as the runs to draw in path order:
+ * along the point's trunk line (the stretches of its kind that hold both loop positions, corners passed
+ * included, 40 mm off the wall, at the trunk's height), then up or down the branch. Stretches on a wall in
+ * `hiddenWalls` are left out, so a path crossing one is two runs; the branch is left out when its point's
+ * wall is hidden. `[]` for an unknown point or when nothing can be drawn.
  */
-export function pathToPoint(geometry: RoomGeometry, scheme: PipeScheme, riserMm: number, pointId: string, hiddenWalls?: ReadonlySet<string>): Array<[number, number, number]> {
+export function pathToPoint(geometry: RoomGeometry, scheme: PipeScheme, riserMm: number, pointId: string, hiddenWalls?: ReadonlySet<string>): Array<Array<[number, number, number]>> {
   const frame = walkFrame(geometry)
   const branch = scheme.branches.find((b) => b.pointId === pointId)
   if (!frame || !branch) return []
@@ -444,9 +446,11 @@ export function pathToPoint(geometry: RoomGeometry, scheme: PipeScheme, riserMm:
 
   const mod = (v: number) => ((v % perimeter) + perimeter) % perimeter
   const collector = branch.kind !== 'drain' && scheme.collectors[branch.kind] > 0
-  // A collector's line starts at its point; otherwise the lines of the kind are one trunk, joined where they meet.
+  const same = (a: number, b: number) => Math.abs(mod(a - b + perimeter / 2) - perimeter / 2) <= EPS
+  // A collector's line joins the riser to its point, the point at either end (the left arm's starts there, the right arm's ends there);
+  // otherwise the lines of the kind are one trunk, joined where they meet.
   const lines = scheme.lines
-    .filter((l) => l.kind === branch.kind && (!collector || Math.abs(mod(l.fromMm - branch.sMm + perimeter / 2) - perimeter / 2) <= EPS))
+    .filter((l) => l.kind === branch.kind && (!collector || same(l.fromMm, branch.sMm) || same(l.toMm, branch.sMm)))
     .map((l) => ({ from: l.fromMm, to: l.toMm }))
     .sort((a, b) => a.from - b.from)
   const spans: Array<{ from: number; to: number }> = []
@@ -485,12 +489,22 @@ export function pathToPoint(geometry: RoomGeometry, scheme: PipeScheme, riserMm:
   stops.sort((a, b) => a - b)
   if (hi - lo > EPS) stops.push(hi)
   if (route.r > route.s) stops.reverse()
-  const points = stops.map((p): [number, number, number] => { const [x, z] = at(p); return [x, y, z] })
-  if (branch.fromHeightMm !== branch.toHeightMm) {
-    const [x, , z] = points[points.length - 1]
-    points.push([x, branch.toHeightMm / 1000, z])
+  // Between two stops the pipe is on one wall (the one holding their middle); a hidden one is left out.
+  const runs: Array<Array<[number, number, number]>> = []
+  let run: Array<[number, number, number]> = []
+  const spot = (p: number): [number, number, number] => { const [x, z] = at(p); return [x, y, z] }
+  for (let k = 0; k + 1 < stops.length; k++) {
+    if (hidden(wallAt((stops[k] + stops[k + 1]) / 2))) { if (run.length) runs.push(run); run = []; continue }
+    if (run.length === 0) run.push(spot(stops[k]))
+    run.push(spot(stops[k + 1]))
   }
-  return points
+  if (branch.fromHeightMm !== branch.toHeightMm) {
+    const [x, , z] = spot(route.s)
+    if (run.length === 0) run.push([x, y, z])
+    run.push([x, branch.toHeightMm / 1000, z])
+  }
+  if (run.length) runs.push(run)
+  return runs.filter((r) => r.length >= 2)
 }
 
 /** The pipe colours in 3D and in the panel: the drain a dark slate, so it reads on a light floor (mobile QA 2026-11-12). */
