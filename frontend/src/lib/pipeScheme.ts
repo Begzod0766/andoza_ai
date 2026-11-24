@@ -339,21 +339,15 @@ const OFF_WALL_M = 0.04
 
 export interface SchemePolyline { key: string; kind: SchemeKind; diameterMm: number; points: Array<[number, number, number]> }
 
-/**
- * The scheme as lines to draw, in world metres `[x, y, z]` (room-centred, like furniture): each trunk
- * stretch along the walls, 40 mm off them and broken at the room corners it passes, at its height;
- * each branch a vertical line at its point's place. Nothing is drawn on a wall in `hiddenWalls` (the one
- * the camera looks through): a trunk crossing it is drawn as its stretches on either side.
- */
-export function schemePolylines(geometry: RoomGeometry, scheme: PipeScheme, hiddenWalls?: ReadonlySet<string>): SchemePolyline[] {
+/** The room's walls as the scheme measured them (whole mm), with loop positions turned into plan points 40 mm off the walls. */
+function walkFrame(geometry: RoomGeometry) {
   const walk = wallWalk(geometry)
-  if (walk.length === 0 || (scheme.lines.length === 0 && scheme.branches.length === 0)) return []
-  // The walls as the scheme measured them: whole mm (schemeInput).
+  if (walk.length === 0) return null
   const lengthMm = walk.map((w) => Math.round(w.lengthM * 1000))
   const startMm: number[] = []
   let perimeter = 0
   for (const l of lengthMm) { startMm.push(perimeter); perimeter += l }
-  if (perimeter <= 0) return []
+  if (perimeter <= 0) return null
 
   /** The wall a loop position lies on (at a corner, the one that begins there). */
   const wallAt = (posMm: number): number => {
@@ -363,7 +357,6 @@ export function schemePolylines(geometry: RoomGeometry, scheme: PipeScheme, hidd
     while (i > 0 && startMm[i] > pos + EPS) i--
     return i
   }
-  const hidden = (i: number) => hiddenWalls?.has(walk[i].id) ?? false
 
   /** Plan position of a loop position, off the wall; at a corner, off both walls that meet there. */
   const at = (posMm: number): [number, number] => {
@@ -379,6 +372,21 @@ export function schemePolylines(geometry: RoomGeometry, scheme: PipeScheme, hidd
     const s = lengthMm[i] > 0 ? (pos - startMm[i]) / lengthMm[i] * w.lengthM : 0
     return [w.startX + w.dirX * s + w.nx * OFF_WALL_M, w.startZ + w.dirZ * s + w.nz * OFF_WALL_M]
   }
+
+  return { walk, lengthMm, startMm, perimeter, wallAt, at }
+}
+
+/**
+ * The scheme as lines to draw, in world metres `[x, y, z]` (room-centred, like furniture): each trunk
+ * stretch along the walls, 40 mm off them and broken at the room corners it passes, at its height;
+ * each branch a vertical line at its point's place. Nothing is drawn on a wall in `hiddenWalls` (the one
+ * the camera looks through): a trunk crossing it is drawn as its stretches on either side.
+ */
+export function schemePolylines(geometry: RoomGeometry, scheme: PipeScheme, hiddenWalls?: ReadonlySet<string>): SchemePolyline[] {
+  const frame = walkFrame(geometry)
+  if (!frame || (scheme.lines.length === 0 && scheme.branches.length === 0)) return []
+  const { walk, startMm, perimeter, wallAt, at } = frame
+  const hidden = (i: number) => hiddenWalls?.has(walk[i].id) ?? false
 
   const out: SchemePolyline[] = []
   for (const line of scheme.lines) {
@@ -417,6 +425,72 @@ export function schemePolylines(geometry: RoomGeometry, scheme: PipeScheme, hidd
     out.push({ key: `branch-${b.pointId}`, kind: b.kind, diameterMm: b.diameterMm, points: [[x, b.fromHeightMm / 1000, z], [x, b.toHeightMm / 1000, z]] })
   }
   return out
+}
+
+/**
+ * The way a pipe takes from the riser to one point, in world metres: along the point's trunk line (the
+ * stretches of its kind that hold both loop positions, corners passed included, 40 mm off the wall, at
+ * the trunk's height), then up or down the branch. `[]` for an unknown point or one on a hidden wall.
+ */
+export function pathToPoint(geometry: RoomGeometry, scheme: PipeScheme, riserMm: number, pointId: string, hiddenWalls?: ReadonlySet<string>): Array<[number, number, number]> {
+  const frame = walkFrame(geometry)
+  const branch = scheme.branches.find((b) => b.pointId === pointId)
+  if (!frame || !branch) return []
+  const { walk, startMm, perimeter, wallAt, at } = frame
+  const hidden = (i: number) => hiddenWalls?.has(walk[i].id) ?? false
+  const i = wallAt(branch.sMm)
+  const atCorner = Math.abs(((branch.sMm % perimeter) + perimeter) % perimeter - startMm[i]) <= EPS
+  if (hidden(i) || (atCorner && hidden((i - 1 + walk.length) % walk.length))) return []
+
+  const mod = (v: number) => ((v % perimeter) + perimeter) % perimeter
+  const collector = branch.kind !== 'drain' && scheme.collectors[branch.kind] > 0
+  // A collector's line starts at its point; otherwise the lines of the kind are one trunk, joined where they meet.
+  const lines = scheme.lines
+    .filter((l) => l.kind === branch.kind && (!collector || Math.abs(mod(l.fromMm - branch.sMm + perimeter / 2) - perimeter / 2) <= EPS))
+    .map((l) => ({ from: l.fromMm, to: l.toMm }))
+    .sort((a, b) => a.from - b.from)
+  const spans: Array<{ from: number; to: number }> = []
+  for (const l of lines) {
+    const last = spans[spans.length - 1]
+    if (last && l.from <= last.to + EPS) last.to = Math.max(last.to, l.to)
+    else spans.push({ ...l })
+  }
+  const within = (pos: number, span: { from: number; to: number }): number[] => {
+    const out: number[] = []
+    for (let lap = Math.floor((span.from - pos) / perimeter) - 1; pos + lap * perimeter <= span.to + EPS; lap++) {
+      const v = pos + lap * perimeter
+      if (v >= span.from - EPS) out.push(v)
+    }
+    return out
+  }
+  // The shortest way between the two positions, over the first stretch that holds both.
+  const ways: Array<{ r: number; s: number }> = []
+  for (const span of spans) {
+    for (const r of within(riserMm, span)) for (const s of within(branch.sMm, span)) ways.push({ r, s })
+    if (ways.length > 0) break
+  }
+  if (ways.length === 0) return []
+  const route = ways.reduce((best, w) => (Math.abs(w.s - w.r) < Math.abs(best.s - best.r) ? w : best))
+
+  const y = branch.fromHeightMm / 1000
+  const lo = Math.min(route.r, route.s)
+  const hi = Math.max(route.r, route.s)
+  const stops = [lo]
+  for (let lap = Math.floor(lo / perimeter) - 1; lap * perimeter < hi; lap++) {
+    for (const c of startMm) {
+      const corner = c + lap * perimeter
+      if (corner > lo + EPS && corner < hi - EPS) stops.push(corner)
+    }
+  }
+  stops.sort((a, b) => a - b)
+  if (hi - lo > EPS) stops.push(hi)
+  if (route.r > route.s) stops.reverse()
+  const points = stops.map((p): [number, number, number] => { const [x, z] = at(p); return [x, y, z] })
+  if (branch.fromHeightMm !== branch.toHeightMm) {
+    const [x, , z] = points[points.length - 1]
+    points.push([x, branch.toHeightMm / 1000, z])
+  }
+  return points
 }
 
 /** The pipe colours in 3D and in the panel: the drain a dark slate, so it reads on a light floor (mobile QA 2026-11-12). */

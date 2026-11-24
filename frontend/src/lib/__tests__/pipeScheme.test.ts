@@ -1,7 +1,7 @@
 /** The pipe scheme (spec 2026-11-11): a trunk per pipe kind along the walls, a branch to each point. */
 import { describe, it, expect } from 'vitest'
 import type { PlumbingPoint, RoomGeometry } from '@/store/types'
-import { buildScheme, schemeInput, pipeScheme, routeOf, schemePolylines, drawnPoints, PIPE_COLOUR, EMPTY_SCHEME, WATER_TRUNK_MM, type SchemeInput, type PipeRoute } from '@/lib/pipeScheme'
+import { buildScheme, schemeInput, pipeScheme, routeOf, schemePolylines, pathToPoint, drawnPoints, PIPE_COLOUR, EMPTY_SCHEME, WATER_TRUNK_MM, type SchemeInput, type PipeRoute } from '@/lib/pipeScheme'
 import { plumbingSummary, pipeRunM } from '@/lib/plumbingRuns'
 
 // A 2500 × 2000 room walked A, B, C, D: P = 9000, corners at 0, 2500, 4500, 7000.
@@ -534,5 +534,59 @@ describe('drawing the drain', () => {
     expect(PIPE_COLOUR.drain).not.toBe('#9CA3AF')
     const [r, g, b] = [1, 3, 5].map((i) => parseInt(PIPE_COLOUR.drain.slice(i, i + 2), 16))
     expect(0.2126 * r + 0.7152 * g + 0.0722 * b).toBeLessThan(110)
+  })
+})
+
+describe('pathToPoint', () => {
+  const g = rect(2500, 2000, { D: [DOOR] })
+  const riser = { wallId: 'D', positionMm: 0 }
+  const two = [point({ id: 'c1', positionMm: 1000, heightMm: 550 }), point({ id: 'c2', wallId: 'B', positionMm: 500, heightMm: 1050 })]
+  const riserMm = schemeInput(g, riser, two).riserMm
+  const length = (pts: Array<[number, number, number]>) => pts.slice(1).reduce((m, p, i) => m + Math.hypot(p[0] - pts[i][0], p[1] - pts[i][1], p[2] - pts[i][2]), 0)
+
+  it('runs from the riser along the trunk past the corner, then up to the point', () => {
+    const s = pipeScheme(g, riser, two)
+    const path = pathToPoint(g, s, riserMm, 'c2')
+    const trunk = schemePolylines(g, s).find((l) => l.key.startsWith('trunk'))!
+    expect(path[0]).toEqual(trunk.points[trunk.points.length - 1]) // the riser's spot, y 0.2
+    expect(path[0][1]).toBeCloseTo(0.2, 6)
+    expect(path.length).toBeGreaterThanOrEqual(3)
+    expect(path[path.length - 1][1]).toBeCloseTo(1.05, 6)
+    // trunk riser -> c2 (c2 sits 500 mm into B, after corner C-D / D-A... one corner passed), plus the 0.85 rise
+    const flat = path.slice(0, -1)
+    expect(length(path) - length(flat)).toBeCloseTo(0.85, 6)
+    expect(length(flat)).toBeGreaterThan(0)
+  })
+  it('a point on the left arm walks the other way', () => {
+    const pts = [...two, point({ id: 'l', wallId: 'C', positionMm: 1000, heightMm: 550 })]
+    const s = pipeScheme(g, riser, pts)
+    const fwd = pathToPoint(g, s, riserMm, 'c2')
+    const back = pathToPoint(g, s, riserMm, 'l')
+    expect(back[0]).toEqual(fwd[0])
+    expect(back[back.length - 1][1]).toBeCloseTo(0.55, 6)
+    expect(back.length).toBeGreaterThanOrEqual(2)
+    expect(back[1]).not.toEqual(fwd[1])
+  })
+  it('a branch with no height change ends at the trunk spot', () => {
+    const flat = [point({ id: 'f', positionMm: 1000, heightMm: 200 })]
+    const s = pipeScheme(g, riser, flat)
+    const path = pathToPoint(g, s, schemeInput(g, riser, flat).riserMm, 'f')
+    for (const [, y] of path) expect(y).toBeCloseTo(0.2, 6)
+  })
+  it('crosses a diameter change on the drain, and follows a collector line to its own point', () => {
+    const drains = [point({ id: 'bath', kind: 'drain', diameterMm: 50, positionMm: 2000, heightMm: 150 }), point({ id: 'wc', kind: 'drain', diameterMm: 110, wallId: 'B', positionMm: 1500, heightMm: 200 })]
+    const ds = pipeScheme(g, riser, drains)
+    expect(ds.lines.length).toBe(2)
+    const dp = pathToPoint(g, ds, schemeInput(g, riser, drains).riserMm, 'bath')
+    expect(dp.length).toBeGreaterThanOrEqual(2)
+    const cs = pipeScheme(g, riser, two, true)
+    const cp = pathToPoint(g, cs, riserMm, 'c2')
+    expect(cp[0][1]).toBeCloseTo(0.23, 6) // the second collector line, 30 mm above the first
+    expect(cp[cp.length - 1][1]).toBeCloseTo(1.05, 6)
+  })
+  it('an unknown point or one on a hidden wall has no path', () => {
+    const s = pipeScheme(g, riser, two)
+    expect(pathToPoint(g, s, riserMm, 'nope')).toEqual([])
+    expect(pathToPoint(g, s, riserMm, 'c2', new Set(['B']))).toEqual([])
   })
 })
