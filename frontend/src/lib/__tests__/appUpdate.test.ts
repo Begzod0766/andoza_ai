@@ -65,3 +65,81 @@ describe('a new version found', () => {
     expect(appUpdate.get()).toBe(false)
   })
 })
+
+// Phone QA 2026-11-28 (#405, #398): the iOS WebView has no service worker, so onNeedRefresh never
+// came and a real deploy never showed the banner. The page asks the server itself which build it
+// hands out: every few minutes, and when the app comes back to the front.
+describe('watchForNewBuild', () => {
+  it('checks every few minutes while the page is shown, and once a newer build is out says so once', async () => {
+    vi.useFakeTimers()
+    const { watchForNewBuild, BUILD_CHECK_MS } = await import('../appUpdate')
+    let b: 'current' | 'old' = 'current'
+    const build = vi.fn(async () => b)
+    const found = vi.fn()
+    const stop = watchForNewBuild({ build, found })
+    await vi.advanceTimersByTimeAsync(BUILD_CHECK_MS)
+    expect(build).toHaveBeenCalledTimes(1)
+    expect(found).not.toHaveBeenCalled()
+    b = 'old'
+    await vi.advanceTimersByTimeAsync(BUILD_CHECK_MS)
+    expect(found).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(BUILD_CHECK_MS * 3)
+    expect(build).toHaveBeenCalledTimes(2)
+    expect(found).toHaveBeenCalledTimes(1)
+    stop()
+    vi.useRealTimers()
+  })
+
+  it('checks when the app comes back to the front, not while it is hidden', async () => {
+    vi.useFakeTimers()
+    const { watchForNewBuild, BUILD_CHECK_MS } = await import('../appUpdate')
+    const build = vi.fn(async () => 'old' as const)
+    const found = vi.fn()
+    let state: DocumentVisibilityState = 'hidden'
+    const vis = vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => state)
+    const stop = watchForNewBuild({ build, found })
+    await vi.advanceTimersByTimeAsync(BUILD_CHECK_MS)
+    expect(build).not.toHaveBeenCalled()
+    state = 'visible'
+    document.dispatchEvent(new Event('visibilitychange'))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(found).toHaveBeenCalledTimes(1)
+    stop()
+    vis.mockRestore()
+    vi.useRealTimers()
+  })
+
+  it('an unknown answer (the server being updated) is asked again later', async () => {
+    vi.useFakeTimers()
+    const { watchForNewBuild, BUILD_CHECK_MS } = await import('../appUpdate')
+    const answers: ('unknown' | 'old')[] = ['unknown', 'old']
+    const build = vi.fn(async () => answers.shift() ?? 'old')
+    const found = vi.fn()
+    const stop = watchForNewBuild({ build, found })
+    await vi.advanceTimersByTimeAsync(BUILD_CHECK_MS)
+    expect(found).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(BUILD_CHECK_MS)
+    expect(found).toHaveBeenCalledTimes(1)
+    stop()
+    vi.useRealTimers()
+  })
+
+  it('by default: in the studio the update is offered (a plain reload), and a worker\'s own offer is kept', async () => {
+    vi.useFakeTimers()
+    const { watchForNewBuild, BUILD_CHECK_MS } = await import('../appUpdate')
+    window.history.pushState({}, '', '/studio/r1/ichkarida')
+    const swApply = vi.fn()
+    appUpdate.offer(swApply)
+    const stop = watchForNewBuild({ build: async () => 'old' })
+    await vi.advanceTimersByTimeAsync(BUILD_CHECK_MS)
+    appUpdate.apply()
+    expect(swApply).toHaveBeenCalledTimes(1)
+    appUpdate.reset()
+    const stop2 = watchForNewBuild({ build: async () => 'old' })
+    await vi.advanceTimersByTimeAsync(BUILD_CHECK_MS)
+    expect(appUpdate.get()).toBe(true)
+    stop(); stop2()
+    window.history.pushState({}, '', '/')
+    vi.useRealTimers()
+  })
+})
