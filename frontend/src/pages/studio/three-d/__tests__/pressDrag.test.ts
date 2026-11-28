@@ -9,7 +9,7 @@ import { OrbitControls } from 'three-stdlib'
 import { renderHook } from '@testing-library/react'
 import { useHoldToDelete, resetHoldToDelete } from '@/hooks/useHoldToDelete'
 import { HOLD_DELETE_MS } from '@/lib/holdToDelete'
-import { createPressDrag, claimItemPress, itemPressClaimed, DRAG_SLOP_PX } from '../pressDrag'
+import { createPressDrag, grabbedTarget, claimItemPress, itemPressClaimed, DRAG_SLOP_PX } from '../pressDrag'
 
 function pointer(type: string, id: number, x: number, y: number, buttons = 1) {
   const e = new MouseEvent(type, { bubbles: true, cancelable: true, button: 0, buttons, clientX: x, clientY: y })
@@ -171,5 +171,19 @@ describe('createPressDrag and hold-to-delete (phone QA #392 4d)', () => {
     vi.advanceTimersByTime(HOLD_DELETE_MS + 100)
     window.dispatchEvent(pointer('pointerup', 1, 100 + DRAG_SLOP_PX + 2, 300, 0))
     expect(result.current.wasHeld()).toBe(false)
+  })
+})
+
+describe('grabbedTarget: a drag keeps the point it was caught by (phone QA #405 2)', () => {
+  it('the piece moves by what the finger moved, not its centre to the finger', () => {
+    // Caught 200 mm right of its centre at 1500: its centre had jumped to the finger, and a press
+    // that drifted past the slop moved a machine 15 mm.
+    const target = grabbedTarget(1700, 1500)
+    expect(target(1700)).toBe(1500)
+    expect(target(1712)).toBe(1512)
+    expect(target(1400)).toBe(1200)
+  })
+  it('caught at its centre, it follows the finger', () => {
+    expect(grabbedTarget(900, 900)(1000)).toBe(1000)
   })
 })

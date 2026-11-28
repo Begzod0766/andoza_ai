@@ -132,6 +132,18 @@
     -moz-osx-font-smoothing: grayscale;
   }
 
+  /* The studio is a canvas and its controls, not a page to read (phone QA #405 3): a long press on it
+     brought up iOS's text selection and its Copy / Look Up callout. Its own fields stay editable. */
+  .studio-no-select {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+  .studio-no-select :is(input, textarea, [contenteditable]) {
+    -webkit-user-select: text;
+    user-select: text;
+  }
+
   /* Day / night app-background themes, toggled via the ThemeToggle button.
      data-app-theme is set on <html> by AppShell (default follows the clock). */
   :root[data-app-theme='day'] {
