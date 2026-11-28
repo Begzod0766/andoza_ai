@@ -205,7 +205,7 @@ export function TowelRails3D({ controlsRef, hiddenWalls, onSelect }: {
         const { W, H } = dims(rail);
         const bars = ladderBars(rail);
         return (
-          <group key={rail.id} position={[pose.x, pose.y, pose.z]} rotation={[0, pose.rotY, 0]} {...railPointerHandlers(draggable, (e) => start(rail, e), onSelect && (() => onSelect({ kind: "rail", id: rail.id })), drag.dragged,
+          <group key={rail.id} userData={{ pressItem: true }} position={[pose.x, pose.y, pose.z]} rotation={[0, pose.rotY, 0]} {...railPointerHandlers(draggable, (e) => start(rail, e), onSelect && (() => onSelect({ kind: "rail", id: rail.id })), drag.dragged,
               onSelect && { down: (e) => holdBind(fixtureHoldItem({ kind: "rail", id: rail.id }, t)).onPointerDown(e), wasHeld })}>
             {/* An unseen slab over the whole rail: thin bars alone are hard to catch with a finger. */}
             <mesh raycast={railRaycast(draggable, !!onSelect)}>

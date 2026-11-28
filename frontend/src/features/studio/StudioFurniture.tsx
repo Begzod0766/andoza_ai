@@ -571,7 +571,7 @@ export function DraggableFurnitureItem({
                    : 'grab'
 
   return (
-    <group ref={groupRef} position={[item.x / 1000, 0, item.y / 1000]}>
+    <group ref={groupRef} userData={{ pressItem: true }} position={[item.x / 1000, 0, item.y / 1000]}>
       <group ref={primitiveRef} position={[0, yOff, 0]} rotation={[0, item.rotation, 0]} scale={s}>
         {/* A kitchen set cut to its wall: stretched along its width only (prod e2e 2026-11-18). */}
         <group position={[0, 0, shift / s]} rotation={[0, yawRadians(modelYaw), 0]} scale={stretchAxes(ls, modelYaw)}>
