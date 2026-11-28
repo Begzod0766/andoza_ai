@@ -9,8 +9,6 @@ export const POINT_GROW_MS = 700;
 export const WHOLE_GROW_MS = 1200;
 /** A re-grow asked for by the pipe card, ms. */
 export const REGROW_MS = 500;
-/** An undo/redo this recent (ms) explains a point that appeared or went. */
-const HISTORY_WINDOW_MS = 300;
 
 /** The ids in `next` that were not in `prev`. */
 export function newPointIds(prev: readonly string[], next: readonly string[]): string[] {
@@ -25,42 +23,36 @@ export function growProgress(elapsedMs: number, durationMs: number): number {
   return 1 - Math.pow(1 - t, 3);
 }
 
-/** The first `t` (0…1) of a polyline by arc length. */
-export function partialPolyline(points: readonly Pt[], t: number): Pt[] {
-  return partialRuns([points], t)[0] ?? [];
+/** Each run's segment lengths, metres: worked out once per set of runs, not per frame. */
+export function runLengths(runs: readonly (readonly Pt[])[]): number[][] {
+  return runs.map((r) => r.slice(1).map((p, k) => Math.hypot(p[0] - r[k][0], p[1] - r[k][1], p[2] - r[k][2])));
 }
 
 /**
- * The first `t` (0…1) of several runs, measured over their lengths together: runs wholly inside are
- * kept, the one the cut falls in is shortened, the rest are left out. `[]` at t <= 0.
+ * Writes the first `t` (0…1) of several runs, measured over their lengths together, into each run's
+ * preallocated segment array (LineGeometry's layout: 6 floats a segment, start xyz then end xyz; the
+ * array is the run's full length and is never reallocated). Returns how many segments of each run to
+ * draw: a run wholly inside is all of them, the one the cut falls in ends at the cut, later ones 0.
  */
-export function partialRuns(runs: readonly (readonly Pt[])[], t: number): Pt[][] {
-  const lens = runs.map((r) => r.reduce((s, p, i) => (i === 0 ? 0 : s + Math.hypot(p[0] - r[i - 1][0], p[1] - r[i - 1][1], p[2] - r[i - 1][2])), 0));
-  const total = lens.reduce((a, b) => a + b, 0);
-  if (t <= 0 || total <= 0) return [];
-  let left = Math.min(1, t) * total;
-  const out: Pt[][] = [];
+export function writeCut(runs: readonly (readonly Pt[])[], lengths: readonly (readonly number[])[], t: number, out: readonly Float32Array[]): number[] {
+  let total = 0;
+  for (const ls of lengths) for (const l of ls) total += l;
+  let left = t <= 0 || total <= 0 ? 0 : Math.min(1, t) * total;
+  const counts: number[] = [];
   for (let i = 0; i < runs.length; i++) {
-    const r = runs[i];
-    if (r.length === 0) continue;
-    if (left >= lens[i] - 1e-12) {
-      out.push(r.map((p) => [...p] as Pt));
-      left -= lens[i];
-      if (left <= 1e-12) break;
-      continue;
+    const r = runs[i], ls = lengths[i], a = out[i];
+    let n = 0;
+    for (let k = 0; k < ls.length && left > 1e-12; k++) {
+      const s = r[k], e = r[k + 1], o = k * 6;
+      const f = left >= ls[k] ? 1 : ls[k] > 0 ? left / ls[k] : 0;
+      a[o] = s[0]; a[o + 1] = s[1]; a[o + 2] = s[2];
+      a[o + 3] = s[0] + (e[0] - s[0]) * f; a[o + 4] = s[1] + (e[1] - s[1]) * f; a[o + 5] = s[2] + (e[2] - s[2]) * f;
+      left = f === 1 ? left - ls[k] : 0;
+      n++;
     }
-    const cut: Pt[] = [[...r[0]] as Pt];
-    for (let k = 1; k < r.length; k++) {
-      const seg = Math.hypot(r[k][0] - r[k - 1][0], r[k][1] - r[k - 1][1], r[k][2] - r[k - 1][2]);
-      if (left >= seg) { cut.push([...r[k]] as Pt); left -= seg; if (left <= 1e-12) break; continue; }
-      const f = seg > 0 ? left / seg : 0;
-      cut.push([r[k - 1][0] + (r[k][0] - r[k - 1][0]) * f, r[k - 1][1] + (r[k][1] - r[k - 1][1]) * f, r[k - 1][2] + (r[k][2] - r[k - 1][2]) * f]);
-      break;
-    }
-    out.push(cut);
-    break;
+    counts.push(n);
   }
-  return out;
+  return counts;
 }
 
 // ─── Module state: once per session, re-grow requests, undo/redo ─────────────
@@ -75,17 +67,30 @@ export function regrowPoints(ids: string[]): void {
   regrowListeners.forEach((l) => l(ids, REGROW_MS));
 }
 
-let historyJumpAt = -Infinity;
+/**
+ * One-shot: the next point change the hook sees is an undo/redo's (the buttons, the keys), so what it brings
+ * or takes does not grow, however late React commits it. Cleared by the hook's detection, and by any edit of
+ * the points made outside a history jump (an undo that left the points alone must not swallow the next add).
+ */
+let historyJumpPending = false;
+let inHistoryJump = false;
 let historyGuarded = false;
-/** Marks every undo/redo (the buttons, the keys), so the points they bring or take do not grow. Installed once. */
+/** Wraps the store's undo/redo to set the flag. Installed once. */
 function guardHistory(): void {
   if (historyGuarded) return;
   historyGuarded = true;
   const t = useRoomStore.temporal;
   for (const name of ["undo", "redo"] as const) {
     const orig = t.getState()[name] as (steps?: number) => void;
-    t.setState({ [name]: (steps?: number) => { historyJumpAt = Date.now(); orig(steps); } } as never);
+    t.setState({ [name]: (steps?: number) => {
+      inHistoryJump = true;
+      try { orig(steps); } finally { inHistoryJump = false; }
+      historyJumpPending = true;
+    } } as never);
   }
+  useRoomStore.subscribe((s, p) => {
+    if (!inHistoryJump && (s.plumbing !== p.plumbing || s.towelRails !== p.towelRails || s.washers !== p.washers)) historyJumpPending = false;
+  });
 }
 
 function reducedMotion(): boolean {
@@ -101,9 +106,9 @@ export type PipeGrow = { growing: ReadonlyMap<string, number>; readonly wholeSch
  * being the state that does it). A finished point is dropped from `growing`; `wholeScheme` is null
  * when it is not running.
  *
- * Nothing grows while `suppress` (a drag) or `enabled` is off, nor under reduced motion, nor for a
- * room's points arriving from a load (`roomKey` changing, or the store not dirty), nor for what an undo/redo brings back. The whole scheme grows once per session, the first
- * time the pipes are shown with points.
+ * Nothing grows while `suppress` (a drag) or `enabled` is off, nor under reduced motion. Nor do a room's
+ * points that arrive from a load (`roomKey` changing, or the store not dirty), nor what an undo/redo brings
+ * back. The whole scheme grows once per session, the first time the pipes are shown with points.
  */
 export function usePipeGrow(opts: { pointIds: readonly string[]; enabled: boolean; suppress: boolean; roomKey?: string | null }): PipeGrow {
   const [active, setActive] = useState(false);
@@ -175,6 +180,8 @@ export function usePipeGrow(opts: { pointIds: readonly string[]; enabled: boolea
     const added = newPointIds(before, pointIds);
     prev.current = pointIds.slice();
     prevKey.current = roomKey;
+    const jumped = historyJumpPending;
+    historyJumpPending = false;
     if (!enabled || suppress) { stopAll(); return; }
     if (reducedMotion()) return;
     if (!wholeRan && pointIds.length > 0) {
@@ -186,7 +193,6 @@ export function usePipeGrow(opts: { pointIds: readonly string[]; enabled: boolea
       ensureLoopRef.current();
       return;
     }
-    const jumped = Date.now() - historyJumpAt < HISTORY_WINDOW_MS;
     // A load leaves the store clean; an edit, a design applied included, makes it dirty.
     const fromLoad = !useRoomStore.getState().isDirty;
     if (first || loaded || jumped || fromLoad) return;

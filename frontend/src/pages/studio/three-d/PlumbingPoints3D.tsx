@@ -3,7 +3,7 @@ import * as THREE from "three";
 import { Line } from "@react-three/drei";
 import { useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
 import { useStore } from "zustand";
-import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
+import type { Line2, OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import { useRoomStore } from "@/store/roomStore";
 import type { PlumbingPoint, RoomGeometry } from "@/store/roomStore";
 import { riserPose, roomRiser, wallWalk } from "@/lib/plumbingRuns";
@@ -12,39 +12,59 @@ import { pipeScheme, pathToPoint, schemeInput, routeOf, WATER_TRUNK_HEIGHTS, WAT
 import { withRailPoints } from "@/lib/towelRail";
 import { withWasherPoints } from "@/lib/washer";
 import type { RiserAt } from "@/lib/plumbingRuns";
-import { usePipeGrow, partialRuns, type PipeGrow } from "./usePipeGrow";
+import { usePipeGrow, runLengths, writeCut, type PipeGrow } from "./usePipeGrow";
 import type { SchemePolyline } from "@/lib/pipeScheme";
 
 type Pt = [number, number, number];
 const HEAD_RADIUS = 0.02;
 
+/** A scheme line's width, px: the Ø110 way thicker. A growing pipe is one px wider than its static self. */
+const lineWidth = (diameterMm: number) => (diameterMm === 110 ? 4 : 2);
+const growWidth = (diameterMm: number) => lineWidth(diameterMm) + 1;
+const NO_SEGMENTS = new Float32Array(0);
+
 /**
- * A pipe drawn only as far as `getT()` says (0…1 of its length), re-cut every frame on the lines'
- * own geometry and head: no React state per frame. One fat line per run (runs the cut has not reached are hidden),
- * a small glowing head at the growing end while it is under way.
+ * A pipe drawn only as far as `getT()` says (0…1 of its length), re-cut every frame on the lines' own
+ * geometry and head: no React state per frame. One fat line per run, built once at its full length (so the
+ * GPU keeps every segment; three caches a geometry's instance count on its first draw), whose segment array
+ * is rewritten in place each frame with `instanceCount` set to the segments the cut has reached. A run the
+ * cut has not reached is hidden; a small glowing head sits at the growing end while it is under way.
  */
 function GrowLine({ runs, colour, width, getT }: { runs: Pt[][]; colour: string; width: number; getT: () => number }) {
-  const lines = useRef<Array<{ visible: boolean; geometry: { setPositions(a: number[]): void } } | null>>([]);
+  const lines = useRef<Array<Line2 | null>>([]);
   const head = useRef<THREE.Mesh>(null);
+  const lengths = useMemo(() => runLengths(runs), [runs]);
+  const arrays = useRef<Float32Array[]>([]);
   useFrame(() => {
     const t = getT();
-    const cut = partialRuns(runs, t);
-    lines.current.forEach((l, i) => {
-      const r = cut[i];
-      if (!l) return;
-      l.visible = !!r && r.length >= 2;
-      if (r && r.length >= 2) l.geometry.setPositions(r.flat());
-    });
-    const last = cut[cut.length - 1];
+    const out = arrays.current;
+    out.length = runs.length;
+    for (let i = 0; i < runs.length; i++) {
+      const l = lines.current[i];
+      out[i] = l ? ((l.geometry.attributes.instanceStart as THREE.InterleavedBufferAttribute).data.array as Float32Array) : NO_SEGMENTS;
+    }
+    const counts = writeCut(runs, lengths, t, out);
+    let tip = -1;
+    for (let i = 0; i < runs.length; i++) {
+      const l = lines.current[i];
+      const n = counts[i];
+      if (n > 0) tip = i;
+      if (!l) continue;
+      l.visible = n > 0;
+      if (n > 0) {
+        l.geometry.instanceCount = n;
+        (l.geometry.attributes.instanceStart as THREE.InterleavedBufferAttribute).data.needsUpdate = true;
+      }
+    }
     if (head.current) {
-      head.current.visible = !!last && t < 1;
-      if (last) head.current.position.set(...last[last.length - 1]);
+      head.current.visible = tip >= 0 && t < 1;
+      if (tip >= 0) { const a = out[tip], o = (counts[tip] - 1) * 6; head.current.position.set(a[o + 3], a[o + 4], a[o + 5]); }
     }
   });
   return (
     <group>
       {runs.map((r, i) => (
-        <Line key={i} ref={(l: never) => { lines.current[i] = l; }} points={r} color={colour} lineWidth={width} frustumCulled={false} />
+        <Line key={i} ref={(l: Line2 | null) => { lines.current[i] = l; }} points={r} color={colour} lineWidth={width} frustumCulled={false} visible={false} />
       ))}
       <mesh ref={head} visible={false}>
         <sphereGeometry args={[HEAD_RADIUS, 12, 12]} />
@@ -56,16 +76,18 @@ function GrowLine({ runs, colour, width, getT }: { runs: Pt[][]; colour: string;
 
 /** The pipes that are growing: the whole scheme once per session, or the path to a new point from the riser. */
 function GrowingPipes({ grow, whole, pipes, paths }: {
-  grow: PipeGrow; whole: boolean; pipes: SchemePolyline[]; paths: Array<{ id: string; kind: PlumbingPoint["kind"]; runs: Pt[][] }>;
+  grow: PipeGrow; whole: boolean; pipes: SchemePolyline[]; paths: Array<{ id: string; kind: PlumbingPoint["kind"]; diameterMm: number; runs: Pt[][] }>;
 }) {
+  // One set of runs per line, kept while the scheme is the same: a new array would rebuild the line's geometry.
+  const wholeRuns = useMemo(() => (whole ? pipes.map((l) => [drawnPoints(l)]) : []), [whole, pipes]);
   if (whole) {
     // Trunks in the first half of the reveal, branches in the second.
     return (
       <>
-        {pipes.map((l) => {
+        {pipes.map((l, i) => {
           const branch = l.key.startsWith("branch-");
           return (
-            <GrowLine key={l.key} runs={[drawnPoints(l)]} colour={COLOUR[l.kind]} width={l.diameterMm === 110 ? 4 : 2}
+            <GrowLine key={l.key} runs={wholeRuns[i]} colour={COLOUR[l.kind]} width={growWidth(l.diameterMm)}
               getT={() => { const w = grow.wholeScheme ?? 1; return branch ? Math.min(1, Math.max(0, w * 2 - 1)) : Math.min(1, w * 2); }} />
           );
         })}
@@ -74,7 +96,7 @@ function GrowingPipes({ grow, whole, pipes, paths }: {
   }
   return (
     <>
-      {paths.map((p) => <GrowLine key={p.id} runs={p.runs} colour={COLOUR[p.kind]} width={3} getT={() => grow.growing.get(p.id) ?? 1} />)}
+      {paths.map((p) => <GrowLine key={p.id} runs={p.runs} colour={COLOUR[p.kind]} width={growWidth(p.diameterMm)} getT={() => grow.growing.get(p.id) ?? 1} />)}
     </>
   );
 }
@@ -182,11 +204,11 @@ export function PlumbingPoints3D({ controlsRef, hiddenWalls }: {
     document.body.style.cursor = "";
   }, [controlsRef]);
 
+  const riserAt = useMemo(() => roomRiser(geometry, manualRiser), [geometry, manualRiser]);
   const pipes = useMemo(
-    () => (layer && showPipeRuns ? schemePolylines(geometry, pipeScheme(geometry, roomRiser(geometry, manualRiser), plumbing, collector, route), hiddenWalls) : []),
-    [layer, showPipeRuns, geometry, plumbing, hiddenWalls, manualRiser, collector, route],
+    () => (layer && showPipeRuns ? schemePolylines(geometry, pipeScheme(geometry, riserAt, plumbing, collector, route), hiddenWalls) : []),
+    [layer, showPipeRuns, geometry, plumbing, hiddenWalls, riserAt, collector, route],
   );
-  const riserAt = roomRiser(geometry, manualRiser);
 
   // Growing from the riser (spec 2026-11-24 § A). Every drag (a point, the riser, a rail, a machine) pauses the undo
   // history, so "history is not tracking" is the one signal for all of them. Capture and render paths leave the pipe
@@ -204,11 +226,18 @@ export function PlumbingPoints3D({ controlsRef, hiddenWalls }: {
     return growingIds.split("|").flatMap((id) => {
       const p = plumbing.find((q) => q.id === id);
       const runs = p ? pathToPoint(geometry, scheme, riserMm, id, hiddenWalls) : [];
-      return p && runs.length > 0 ? [{ id, kind: p.kind, runs: runs.map((r) => drawnPoints({ key: id, kind: p.kind, diameterMm: 0, points: r })) }] : [];
+      const diameterMm = scheme.branches.find((b) => b.pointId === id)?.diameterMm ?? 20;
+      return p && runs.length > 0 ? [{ id, kind: p.kind, diameterMm, runs: runs.map((r) => drawnPoints({ key: id, kind: p.kind, diameterMm, points: r })) }] : [];
     });
   }, [growingIds, wholeGrowing, geometry, riserAt, plumbing, collector, route, hiddenWalls]);
-  // While a point grows its own branch waits; while the whole scheme grows the static pipes wait for it.
-  const staticPipes = wholeGrowing ? [] : pipes.filter((l) => !paths.some((p) => l.key === `branch-${p.id}`));
+  // While the whole scheme grows the static pipes wait for it. While points grow, the static scheme is the
+  // one WITHOUT them, so the trunk stretch a new point adds waits for its grow too, not just its branch.
+  const staticPipes = useMemo(() => {
+    if (wholeGrowing) return [];
+    if (paths.length === 0) return pipes;
+    const held = new Set(paths.map((p) => p.id));
+    return schemePolylines(geometry, pipeScheme(geometry, riserAt, plumbing.filter((p) => !held.has(p.id)), collector, route), hiddenWalls);
+  }, [wholeGrowing, paths, pipes, geometry, riserAt, plumbing, collector, route, hiddenWalls]);
   const box = layer && showPipeRuns && collector && !hiddenWalls?.has(riserAt.wallId) ? collectorPose(geometry, riserAt) : null;
   const feed = box ? collectorFeed(geometry, riserAt, WATER_TRUNK_HEIGHTS[route.waterTrunk ?? 'default']) : null;
   if (plumbing.length === 0 || !layer) return null;
@@ -236,7 +265,7 @@ export function PlumbingPoints3D({ controlsRef, hiddenWalls }: {
         );
       })}
       {staticPipes.map((l) => (
-        <Line key={l.key} points={drawnPoints(l)} color={COLOUR[l.kind]} lineWidth={l.diameterMm === 110 ? 4 : 2} />
+        <Line key={l.key} points={drawnPoints(l)} color={COLOUR[l.kind]} lineWidth={lineWidth(l.diameterMm)} />
       ))}
       {(wholeGrowing || paths.length > 0) && <GrowingPipes grow={grow} whole={wholeGrowing} pipes={pipes} paths={paths} />}
       {/* The collector the lines start from, and the pipe from the riser into it (2026-11-18). */}

@@ -3,7 +3,7 @@ import { createElement, StrictMode } from 'react'
 import { renderHook, act } from '@testing-library/react'
 import { useRoomStore } from '@/store/roomStore'
 import {
-  newPointIds, growProgress, partialPolyline, partialRuns, regrowPoints, resetPipeGrowSession, usePipeGrow,
+  newPointIds, growProgress, regrowPoints, runLengths, writeCut, resetPipeGrowSession, usePipeGrow,
   POINT_GROW_MS, WHOLE_GROW_MS, REGROW_MS,
 } from '../usePipeGrow'
 
@@ -21,21 +21,37 @@ describe('pure helpers', () => {
     expect(growProgress(-5, 700)).toBe(0)
     expect(growProgress(10, 0)).toBe(1)
   })
-  it('partialPolyline at 0.5 of an L ends mid-length (at the corner), at 0.75 half way up the second leg', () => {
-    expect(partialPolyline(L, 0.5)).toEqual([[0, 0, 0], [1, 0, 0]])
-    const q = partialPolyline(L, 0.75)
-    expect(q).toHaveLength(3)
-    expect(q[2][0]).toBeCloseTo(1); expect(q[2][1]).toBeCloseTo(0.5)
-    expect(partialPolyline(L, 1)).toEqual(L)
+})
+
+describe('writeCut', () => {
+  /** A run's segment buffer as LineGeometry lays it out: 6 floats a segment (start xyz, end xyz). */
+  const buf = (r: P[]) => new Float32Array((r.length - 1) * 6)
+  const seg = (a: Float32Array, k: number) => Array.from(a.slice(k * 6, k * 6 + 6))
+
+  it('writes the cut into the same full-length array and says how many segments to draw', () => {
+    const out = [buf(L)]
+    const array = out[0]
+    const lens = runLengths([L])
+    expect(writeCut([L], lens, 0.25, out)).toEqual([1])
+    expect(seg(array, 0)).toEqual([0, 0, 0, 0.5, 0, 0])
+    expect(writeCut([L], lens, 0.75, out)).toEqual([2])   // past the corner
+    expect(seg(array, 0)).toEqual([0, 0, 0, 1, 0, 0])
+    expect(seg(array, 1)).toEqual([1, 0, 0, 1, 0.5, 0])
+    expect(writeCut([L], lens, 1, out)).toEqual([2])
+    expect(seg(array, 1)).toEqual([1, 0, 0, 1, 1, 0])
+    expect(out[0]).toBe(array)   // no new array
+    expect(array).toHaveLength(12)
+    expect(writeCut([L], lens, 0, out)).toEqual([0])
   })
-  it('partialRuns measures t over all runs together', () => {
+
+  it('measures t over all runs together: a run the cut has not reached draws nothing', () => {
     const runs: P[][] = [[[0, 0, 0], [1, 0, 0]], [[5, 0, 0], [7, 0, 0]]]   // 1 m then 2 m
-    expect(partialRuns(runs, 1 / 3)).toEqual([[[0, 0, 0], [1, 0, 0]]])
-    const cut = partialRuns(runs, 0.5)   // 1.5 m: the whole first run and 0.5 m of the second
-    expect(cut).toHaveLength(2)
-    expect(cut[1][1][0]).toBeCloseTo(5.5)
-    expect(partialRuns(runs, 0)).toEqual([])
-    expect(partialRuns([], 0.5)).toEqual([])
+    const out = runs.map(buf)
+    const lens = runLengths(runs)
+    expect(lens).toEqual([[1], [2]])
+    expect(writeCut(runs, lens, 1 / 3, out)).toEqual([1, 0])
+    expect(writeCut(runs, lens, 0.5, out)).toEqual([1, 1])
+    expect(seg(out[1], 0)).toEqual([5, 0, 0, 5.5, 0, 0])
   })
 })
 
@@ -147,8 +163,37 @@ describe('usePipeGrow', () => {
     // An undo through the store's own history: the point comes back with no growing.
     act(() => { useRoomStore.temporal.getState().undo() })
     rerender({ ids: ['a'], ...base })
+    act(() => { useRoomStore.temporal.getState().redo() })
     rerender({ ids: ['a', 'b'], ...base })
     expect(result.current.growing.size).toBe(0)
+  })
+
+  /** Gives the store one undo step: undoing it brings back a room with no points. */
+  const oneUndoStep = () => useRoomStore.temporal.setState({ pastStates: [{ ...useRoomStore.temporal.getState().pastStates[0], plumbing: [] } as never], futureStates: [] })
+
+  it('an undo whose commit lands late (a slow WebView) still does not replay', () => {
+    const { result, rerender } = mounted(['a'])
+    oneUndoStep()
+    act(() => { useRoomStore.temporal.getState().undo() })
+    settle(1000)
+    rerender({ ids: ['a', 'b'], ...base })
+    expect(result.current.growing.size).toBe(0)
+  })
+
+  it('the history-jump flag is one-shot: a point added after the undo was seen grows', () => {
+    const { result, rerender } = mounted(['a', 'b'])
+    act(() => { useRoomStore.temporal.getState().undo() })
+    rerender({ ids: ['a'], ...base })
+    rerender({ ids: ['a', 'c'], ...base })
+    expect(result.current.growing.has('c')).toBe(true)
+  })
+
+  it('an undo that leaves the points alone does not swallow the next added point', () => {
+    const { result, rerender } = mounted(['a'])
+    act(() => { useRoomStore.temporal.getState().undo() })   // e.g. a wall colour: the points do not change
+    act(() => { useRoomStore.getState().addPlumbing({ id: 'b', kind: 'cold', wallId: 'A', positionMm: 500, heightMm: 600 }) })
+    rerender({ ids: ['a', 'b'], ...base })
+    expect(result.current.growing.has('b')).toBe(true)
   })
 
   it('regrowPoints grows the given ids for 500 ms', () => {
