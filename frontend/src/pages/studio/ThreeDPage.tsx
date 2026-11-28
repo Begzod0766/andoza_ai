@@ -272,7 +272,7 @@ export default function ThreeDPage() {
     selectedDoorId, setSelectedDoorId,
     selectedLightId,
     selOpening, setSelOpening,
-    selectFurniture, selectFurniturePart, selectDoor, selectLight, selectOpening, selectFixture,
+    selectFurniture, selectFurniturePart, selectDoor, selectLight, selectOpening, selectFixture, selectPipe,
     clearAll: clearAllSelections,
   } = useExclusiveSelection();
   // The door/window editor panel (DoorLeaves.tsx) is a floating <Html> overlay
@@ -1274,6 +1274,7 @@ export default function ThreeDPage() {
             selectFurniture={pickFurniture}
             // Not while a camera station or the 360 is on: every render and saved frame is taken from one.
             onSelectFixture={panorama || cameraStation != null ? undefined : selectFixture}
+            onSelectPipe={panorama || cameraStation != null ? undefined : selectPipe}
             onOpenPipes={panorama || cameraStation != null ? undefined : openPipes}
             selectedPart={selectedPart}
             selectFurniturePart={selectFurniturePart}

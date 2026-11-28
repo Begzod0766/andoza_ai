@@ -14,6 +14,7 @@ import { withWasherPoints } from "@/lib/washer";
 import type { RiserAt } from "@/lib/plumbingRuns";
 import { createPipeTap, itemInFront, pipeHitRadius } from "./pipeTap";
 import type { SchemeKind } from "@/lib/pipeScheme";
+import { usePipeSelection } from "@/features/studio/pipeSelection";
 import { usePipeGrow, runLengths, writeCut, type PipeGrow } from "./usePipeGrow";
 import type { SchemePolyline } from "@/lib/pipeScheme";
 
@@ -104,7 +105,7 @@ function GrowingPipes({ grow, whole, pipes, paths }: {
 }
 
 /** What a tap on a pipe hands its listener (Task 11 selects the pipe with it). */
-export type PipeHit = { kind: SchemeKind; diameterMm: number; point: THREE.Vector3 };
+export type PipeHit = { kind: SchemeKind; diameterMm: number; point: THREE.Vector3; key: string };
 
 /** A tube along a drawn polyline, corners kept (chordal, tension 0); null where it has no length. */
 function hitTube(points: Pt[], radius: number): THREE.TubeGeometry | null {
@@ -138,7 +139,7 @@ function PipeHitTubes({ pipes, onTap }: { pipes: SchemePolyline[]; onTap?: (e: P
           onPointerDown={(e: ThreeEvent<PointerEvent>) => {
             if (e.button !== 0 || itemInFront(e.intersections, e.distance)) return;
             e.stopPropagation();
-            hit.current = { kind: t.kind, diameterMm: t.diameterMm, point: e.point.clone() };
+            hit.current = { kind: t.kind, diameterMm: t.diameterMm, point: e.point.clone(), key: t.key };
             tap.press(e.nativeEvent);
           }}>
           <meshBasicMaterial transparent opacity={0} depthWrite={false} />
@@ -193,7 +194,7 @@ export function plumbingPointPose(point: PlumbingPoint, geometry: RoomGeometry):
 export function PlumbingPoints3D({ controlsRef, hiddenWalls, onPipeTap }: {
   controlsRef: React.RefObject<OrbitControlsImpl | null>;
   hiddenWalls?: ReadonlySet<string>;
-  /** A tap on a pipe (no consumer yet: the pipe card selects with it). */
+  /** A tap on a pipe: the studio selects it (usePipeSelection) and its card opens. */
   onPipeTap?: (e: PointerEvent, hit: PipeHit) => void;
 }) {
   const saved = useRoomStore((s) => s.plumbing);
@@ -203,6 +204,7 @@ export function PlumbingPoints3D({ controlsRef, hiddenWalls, onPipeTap }: {
   // A towel rail's two points are worked out from it, never saved: drawn with the rest.
   const plumbing = useMemo(() => withWasherPoints(withRailPoints(saved, towelRails, geometry), washers, geometry), [saved, towelRails, washers, geometry]);
   const showPipeRuns = useRoomStore((s) => s.showPipeRuns);
+  const pickedKey = usePipeSelection((s) => s.sel?.key ?? null);
   // Only in the 3D at Quvurlar or while a plumbing panel is on (prod check 2026-11-18: the points were in a render).
   const layer = useRoomStore((s) => plumbingLayerShown(s));
   const manualRiser = useRoomStore((s) => s.plumbingRiser);
@@ -314,7 +316,11 @@ export function PlumbingPoints3D({ controlsRef, hiddenWalls, onPipeTap }: {
         );
       })}
       {staticPipes.map((l) => (
-        <Line key={l.key} points={drawnPoints(l)} color={COLOUR[l.kind]} lineWidth={lineWidth(l.diameterMm)} />
+        <Line key={l.key} points={drawnPoints(l)} color={COLOUR[l.kind]} lineWidth={lineWidth(l.diameterMm) + (l.key === pickedKey ? 2 : 0)} />
+      ))}
+      {/* The tapped pipe's glow: the same line, wider and faint, drawn beneath it. */}
+      {staticPipes.filter((l) => l.key === pickedKey).map((l) => (
+        <Line key={`glow-${l.key}`} points={drawnPoints(l)} color={COLOUR[l.kind]} lineWidth={lineWidth(l.diameterMm) + 7} transparent opacity={0.35} depthWrite={false} />
       ))}
       <PipeHitTubes pipes={staticPipes} onTap={onPipeTap} />
       {(wholeGrowing || paths.length > 0) && <GrowingPipes grow={grow} whole={wholeGrowing} pipes={pipes} paths={paths} />}
