@@ -113,8 +113,9 @@
 
 ## Prod'da o'zgartirilgan narsalar (2-qism)
 
-- Egasining ruxsati bilan ikkinchi sinov loyihasi «Mening uyim» ochildi: mashina, quritgich, issiq nuqta, kollektor + 1 m, «Panorama» deraza. **O'chirish egasining tasdig'ini kutmoqda** (pastda yangilanadi).
+- Egasining ruxsati bilan ikkinchi sinov loyihasi «Mening uyim» ochildi: mashina, quritgich, issiq nuqta, kollektor + 1 m, «Panorama» deraza. **Test oxirida egasining shu sessiyadagi tasdig'i bilan «Loyihani o'chirish» orqali o'chirildi.** «Mening xonam» va boshqa loyihalar joyida (21.2 mln).
 - Ilova tili ru → en → **uz qilib qaytarildi** (egasining ruxsati bilan).
+- Ilovaga toza debug build (49bcd72c, QA kodisiz) qayta o'rnatildi, akkaunt joyida, simulyator o'chirildi.
 - Render, pullik va AI tugmalari bosilmadi. Kollektor/1 m tanlovlari faqat sinov xonasining smetasini o'zgartiradi, pul olinmaydi.
 
 ## Rasmlar (2-qism)
