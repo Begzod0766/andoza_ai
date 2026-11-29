@@ -44,9 +44,10 @@
 
 ## Prod'da o'zgartirilgan narsalar
 
-- Egasining akkauntida yangi loyiha «Mening uyim» (1 xona «Hammom», 5.0 m²) ochildi, sinovlar shu xonada bo'ldi: 3 nuqta, stoyak A devorda 119 sm, «Zamonaviy» uslub qo'llanib, keyin qaytarildi. **O'chirish egasining tasdig'ini kutmoqda** (pastda yangilanadi).
+- Egasining akkauntida yangi loyiha «Mening uyim» (1 xona «Hammom», 5.0 m²) ochildi, sinovlar shu xonada bo'ldi: 3 nuqta, stoyak A devorda 119 sm, «Zamonaviy» uslub qo'llanib, keyin qaytarildi. **Test oxirida egasining shu sessiyadagi tasdig'i bilan ilovadagi «Loyihani o'chirish» orqali o'chirildi** (dialog: «Mening uyim» va undagi 1 ta xona).
 - Egasining boshqa loyihalari («Mening xonam» va boshqalar) ochilmadi, o'zgarmadi. Akkauntdan chiqilmadi.
 - Render, pullik va AI so'rov tugmalari bosilmadi, kredit sarflanmadi.
+- Simulyator: ilova toza debug build (49bcd72c), akkaunt joyida, simulyator o'chirilgan.
 
 ## Rasmlar
 
