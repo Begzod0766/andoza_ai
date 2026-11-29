@@ -85,3 +85,52 @@ export async function newVersionFound(
   }
   appUpdate.offer(apply)
 }
+
+/** How often an open page asks which build the server hands out (watchForNewBuild). */
+export const BUILD_CHECK_MS = 5 * 60_000
+
+/**
+ * Notices a new deploy without a service worker: the iOS WebView has none, so onNeedRefresh never
+ * came and the studio never offered the update (phone QA 2026-11-28, #405); where there is one,
+ * the browser only looks for a new worker on a navigation. Asks the server's index.html every
+ * BUILD_CHECK_MS while the page is shown, and when it comes back to the front. A newer build:
+ * `found` once, then the watch stops. By default that is newVersionFound with a plain reload —
+ * outside the studio at once, in it offered — keeping an offer the worker already made.
+ */
+export function watchForNewBuild({
+  intervalMs = BUILD_CHECK_MS,
+  build = () => buildOf(),
+  found = (reload: () => void) => { if (!appUpdate.get()) void newVersionFound(reload, { build: async () => 'old' }) },
+  reload = () => window.location.reload(),
+  doc = document,
+}: {
+  intervalMs?: number
+  build?: () => Promise<Build>
+  found?: (reload: () => void) => void
+  reload?: () => void
+  doc?: Document
+} = {}): () => void {
+  let stopped = false
+  let checking = false
+  const check = async () => {
+    if (stopped || checking || doc.visibilityState === 'hidden') return
+    checking = true
+    try {
+      if ((await build()) === 'old' && !stopped) {
+        stop()
+        found(reload)
+      }
+    } finally {
+      checking = false
+    }
+  }
+  const timer = setInterval(() => { void check() }, intervalMs)
+  const onVisible = () => { if (doc.visibilityState === 'visible') void check() }
+  doc.addEventListener('visibilitychange', onVisible)
+  function stop() {
+    stopped = true
+    clearInterval(timer)
+    doc.removeEventListener('visibilitychange', onVisible)
+  }
+  return stop
+}

@@ -51,6 +51,16 @@ describe("AppUpdateBanner", () => {
     expect(el.className).toMatch(/\bbottom-/);
   });
 
+  // Phone QA 2026-11-28 (#405 #3): at 6rem over the bottom its right end lay on the studio's
+  // "Rang" button (the ring of panel buttons, bottom right, reaches ~10rem up). Above that ring.
+  it("sits above the ring of panel buttons at the bottom right", () => {
+    render(<AppUpdateBanner />);
+    act(() => appUpdate.offer(vi.fn()));
+    const m = /bottom-\[calc\(env\(safe-area-inset-bottom\)\+(\d+(?:\.\d+)?)rem\)\]/.exec(screen.getByRole("status").className);
+    expect(m).not.toBeNull();
+    expect(Number(m![1])).toBeGreaterThanOrEqual(11);
+  });
+
   it("has its texts in all three languages", () => {
     for (const l of [uz, ru, en] as Record<string, Record<string, string>>[]) {
       for (const k of ["banner", "apply", "not_saved"]) expect(l.app_update?.[k]).toBeTruthy();

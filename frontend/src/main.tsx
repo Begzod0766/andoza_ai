@@ -6,7 +6,7 @@ import { router } from "./router";
 import { FeedbackProvider } from "@/components/ui/FeedbackProvider";
 import { ServerUpdatingBanner } from "@/components/ui/ServerUpdatingBanner";
 import { AppUpdateBanner } from "@/components/ui/AppUpdateBanner";
-import { newVersionFound } from "@/lib/appUpdate";
+import { newVersionFound, watchForNewBuild } from "@/lib/appUpdate";
 import { registerSW } from "virtual:pwa-register";
 import { installStaleChunkReload } from "@/lib/staleChunkReload";
 import "@/i18n";
@@ -29,6 +29,9 @@ const updateSW = registerSW({
   immediate: true,
   onNeedRefresh: () => { void newVersionFound(() => { void updateSW(true); }); },
 });
+// No service worker in the iOS WebView, and elsewhere the browser only looks for a new one on a
+// navigation: the page also asks the server which build it hands out (phone QA 2026-11-28, #405).
+watchForNewBuild();
 // A tab left open across a deploy reloads instead of erroring on a removed chunk (in the studio
 // only once its work is kept).
 installStaleChunkReload();
