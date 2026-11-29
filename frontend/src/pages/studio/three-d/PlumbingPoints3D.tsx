@@ -33,7 +33,7 @@ const NO_SEGMENTS = new Float32Array(0);
  * is rewritten in place each frame with `instanceCount` set to the segments the cut has reached. A run the
  * cut has not reached is hidden; a small glowing head sits at the growing end while it is under way.
  */
-function GrowLine({ runs, colour, width, getT }: { runs: Pt[][]; colour: string; width: number; getT: () => number }) {
+export function GrowLine({ runs, colour, width, getT }: { runs: Pt[][]; colour: string; width: number; getT: () => number }) {
   const lines = useRef<Array<Line2 | null>>([]);
   const head = useRef<THREE.Mesh>(null);
   const lengths = useMemo(() => runLengths(runs), [runs]);
@@ -67,7 +67,9 @@ function GrowLine({ runs, colour, width, getT }: { runs: Pt[][]; colour: string;
   return (
     <group>
       {runs.map((r, i) => (
-        <Line key={i} ref={(l: Line2 | null) => { lines.current[i] = l; }} points={r} color={colour} lineWidth={width} frustumCulled={false} visible={false} />
+        // No `visible` prop: drei spreads it onto the LineMaterial too, and a hidden material is never drawn
+        // (iOS QA #409). The Line2 alone is hidden here until useFrame shows its cut.
+        <Line key={i} ref={(l: Line2 | null) => { if (l && !lines.current[i]) l.visible = false; lines.current[i] = l; }} points={r} color={colour} lineWidth={width} frustumCulled={false} />
       ))}
       <mesh ref={head} visible={false}>
         <sphereGeometry args={[HEAD_RADIUS, 12, 12]} />
