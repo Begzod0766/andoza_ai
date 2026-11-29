@@ -5,6 +5,14 @@ import { DRAG_SLOP_PX, claimItemPress } from "./pressDrag";
 /** A press held this long, ms, is not a tap. */
 export const PIPE_TAP_MS = 500;
 
+/**
+ * How far, px, a finger may roll on a tap: the browser's own click forgives about this much, and the wall
+ * behind opens its ring on that click. At the camera's 6 px a quick tap on a pipe was lost and nothing
+ * opened (phone QA 2026-11-29). A mouse keeps DRAG_SLOP_PX.
+ */
+export const PIPE_TOUCH_SLOP_PX = 12;
+const slop = (e: PointerEvent) => (e.pointerType === "touch" ? PIPE_TOUCH_SLOP_PX : DRAG_SLOP_PX);
+
 /** How much nearer than the pipe, m, an item may be to win the press... and how much farther it still does. */
 const ITEM_MARGIN = 0.15;
 
@@ -37,7 +45,7 @@ export function pipeHitRadius(): number {
 }
 
 /**
- * A press on a pipe that is a tap if it ends within PIPE_TAP_MS, moved less than DRAG_SLOP_PX and was
+ * A press on a pipe that is a tap if it ends within PIPE_TAP_MS, moved less than its slop and was
  * not joined by a second finger. It takes nothing from the camera: a drag or a pinch is OrbitControls'.
  */
 export function createPipeTap(opts: {
@@ -59,7 +67,7 @@ export function createPipeTap(opts: {
     target.removeEventListener("pointercancel", cancel as EventListener);
   };
   function move(e: PointerEvent) {
-    if (p && e.pointerId === p.id && Math.hypot(e.clientX - p.x, e.clientY - p.y) >= DRAG_SLOP_PX) stop();
+    if (p && e.pointerId === p.id && Math.hypot(e.clientX - p.x, e.clientY - p.y) >= slop(e)) stop();
   }
   function down(e: PointerEvent) {
     if (p && e.pointerId !== p.id) stop();
@@ -69,7 +77,7 @@ export function createPipeTap(opts: {
     const { at, x, y } = p;
     stop();
     if (now() - at >= PIPE_TAP_MS) return;
-    if (Math.hypot(e.clientX - x, e.clientY - y) >= DRAG_SLOP_PX) return;
+    if (Math.hypot(e.clientX - x, e.clientY - y) >= slop(e)) return;
     if (pinch.multiTouchSince(at)) return;
     opts.onTap(e);
   }

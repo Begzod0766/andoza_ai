@@ -22,12 +22,20 @@ export function useCanvasFraming(params: {
   H: number;
   roomId: string;
   setPresetVersion: (updater: (n: number) => number) => void;
+  /** Bumped by every re-frame request: the framing takes the canvas's shape as it is then. */
+  presetVersion: number;
 }) {
-  const { preset, W, D, H, roomId, setPresetVersion } = params;
+  const { preset, W, D, H, roomId, setPresetVersion, presetVersion } = params;
 
   // Live aspect ratio of the 3D canvas.
   const canvasBoxRef = useRef<HTMLDivElement | null>(null);
+  // The canvas's shape now, and the shape the camera was last framed for. Only a re-frame request
+  // (presetVersion) hands the one to the other: a canvas that only changed height (a phone's keyboard,
+  // the AI prompt's, coming up and going away) must not send the camera back to the room's framing and
+  // lose the user's view (phone QA 2026-11-29). A width change asks for a re-frame below.
+  const liveAspect = useRef(16 / 9);
   const [canvasAspect, setCanvasAspect] = useState(16 / 9);
+  useEffect(() => { setCanvasAspect(liveAspect.current); }, [presetVersion]);
   const lastCanvasWidth = useRef(0);
   useEffect(() => {
     const el = canvasBoxRef.current;
@@ -35,7 +43,7 @@ export function useCanvasFraming(params: {
     const ro = new ResizeObserver(([entry]) => {
       const { width, height } = entry.contentRect;
       if (width <= 0 || height <= 0) return;
-      setCanvasAspect(width / height);
+      liveAspect.current = width / height;
       // Any tab switch resizes this slot under a camera that keeps its old
       // pose, so the room ends up off to one side. Re-run the framing whenever
       // the width really changes — keyed on size rather than on which tab is
