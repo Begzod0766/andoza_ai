@@ -1138,7 +1138,9 @@
         "delta": "{{m}} m quvur, {{sum}} so'm",
         "delta_m": "{{m}} m quvur",
         "no_change": "Smeta o'zgarmaydi",
-        "no_prices": "Narx yuklanmadi"
+        "no_prices": "Narx yuklanmadi",
+        "length": "{{m}} m",
+        "floor_no_chase": "devor o'yilmaydi"
       }
     },
     "backsplash": {

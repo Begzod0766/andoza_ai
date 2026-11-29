@@ -1,7 +1,6 @@
 import { useEffect, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
-import { Html } from "@react-three/drei";
 import { useRoomStore } from "@/store/roomStore";
 import type { DesignState } from "@/store/types";
 import { intlLocale } from "@/i18n";
@@ -28,11 +27,14 @@ export function pipeDeltaText(d: PipeDelta, t: TFunction): string {
   return t(`${K}.delta`, { m, sum: `${sign(uzs)}${Math.abs(uzs).toLocaleString(intlLocale())}` });
 }
 
+/** More pipe yet cheaper: a floor trunk is not chased into the wall (spec § B). Said, or it reads as a slip. */
+export const floorSavesChase = (d: PipeDelta | "current") => d !== "current" && d.m > 0 && d.uzs !== null && d.uzs < 0;
+
 /** A saving is green, the rest neutral. */
 const saves = (d: PipeDelta) => (d.uzs ?? d.m) < 0;
 
 const pill = (on: boolean) =>
-  `h-9 rounded-full border px-3 text-[12px] font-medium ${on ? "border-[#2E5BFF] bg-[#2E5BFF] text-white" : "border-black/15 text-[#111827]"}`;
+  `h-9 rounded-full border px-2 text-[12px] font-medium ${on ? "border-[#2E5BFF] bg-[#2E5BFF] text-white" : "border-black/15 text-[#111827]"}`;
 
 function Delta({ d, id }: { d: PipeDelta; id: string }) {
   const { t } = useTranslation();
@@ -83,10 +85,10 @@ export function PipeCardBody({ sel }: { sel: PipeSel }) {
     const { [group]: _gone, ...rest } = ds.pipeAvoid ?? {};
     pick({ pipeAvoid: Object.keys(rest).length > 0 ? rest : undefined }, way.delta);
   };
-  const title = `${t(`${K}.${opts.title}`)}${opts.wide ? " · Ø110" : ""} · ${formatDecimal(opts.lengthM, 1)} m`;
+  const title = `${t(`${K}.${opts.title}`)}${opts.wide ? " · Ø110" : ""} · ${t(`${K}.length`, { m: formatDecimal(opts.lengthM, 1) })}`;
 
   return (
-    <div className="flex flex-col gap-2 text-left" style={{ minWidth: 220, maxWidth: 300, whiteSpace: "normal" }}>
+    <div className="flex flex-col gap-2 text-left" style={{ whiteSpace: "normal" }}>
       <div className="flex items-center justify-between gap-2">
         <p style={{ margin: 0, fontSize: 13, fontWeight: 700, color: "#111827" }}>{title}</p>
         <button type="button" aria-label={t("common.yopish")} onClick={close}
@@ -106,7 +108,11 @@ export function PipeCardBody({ sel }: { sel: PipeSel }) {
         )}
       </div>}
       {opts.height && (
-        <ChipRow label={t(`${K}.height`)} name="height" items={HEIGHTS.map(([k, key]) => ({ k, text: t(`${K}.${key}`), d: opts.height![k] }))}
+        <ChipRow label={t(`${K}.height`)} name="height" items={HEIGHTS.map(([k, key]) => {
+            const d = opts.height![k];
+            const note = k === "floor" && floorSavesChase(d) ? t(`${K}.floor_no_chase`) : undefined;
+            return { k, text: t(`${K}.${key}`), d, note };
+          })}
           onPick={(k, d) => pick({ waterTrunk: k === "default" ? undefined : (k as "floor" | "high") }, d)} />
       )}
       {opts.join && (
@@ -120,18 +126,20 @@ export function PipeCardBody({ sel }: { sel: PipeSel }) {
 
 function ChipRow({ label, name, items, onPick }: {
   label: string; name: string;
-  items: Array<{ k: string; text: string; d: PipeDelta | "current" }>;
+  items: Array<{ k: string; text: string; d: PipeDelta | "current"; note?: string }>;
   onPick: (k: string, d: PipeDelta) => void;
 }) {
+  // One even column per choice, its difference under it (phone QA 2026-11-29: wrapped chips sat ragged).
   return (
     <div className="flex flex-col gap-1">
       <span className="text-[11px] font-semibold text-[#6B7280]">{label}</span>
-      <div className="flex flex-wrap gap-1">
-        {items.map(({ k, text, d }) => (
-          <div key={k} className="flex flex-col items-center gap-0.5">
+      <div className="grid gap-1.5" style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}>
+        {items.map(({ k, text, d, note }) => (
+          <div key={k} className="flex min-w-0 flex-col items-stretch gap-0.5 text-center">
             <button type="button" aria-pressed={d === "current"} className={pill(d === "current")}
               onClick={() => d !== "current" && onPick(k, d)}>{text}</button>
             {d !== "current" && <Delta d={d} id={`delta-${name}-${k}`} />}
+            {d !== "current" && note && <span data-testid={`note-${name}-${k}`} className="text-[10px] text-[#6B7280]">{note}</span>}
           </div>
         ))}
       </div>
@@ -139,8 +147,15 @@ function ChipRow({ label, name, items, onPick }: {
   );
 }
 
-/** The card at the tapped spot of the selected pipe, as a rail's or machine's card floats over it (FixtureCard3D). */
-export function PipeCard3D() {
+/**
+ * The card as a sheet at the bottom of the 3D (phone QA 2026-11-29): floating at the tapped spot, it covered the
+ * very pipe it had lit up, and on a phone the stage list too. Docked, it leaves the pipe and its glow in view
+ * and stays put while the camera turns. z 85: over the 3D's floating buttons (drei <Html>, z 83), under the
+ * stage list while it is open (z 90).
+ */
+export const PIPE_SHEET_Z = 85;
+
+export function PipeCardSheet() {
   const rawSel = usePipeSelection((s) => s.sel);
   const layerOn = useRoomStore((s) => plumbingLayerShown(s) && s.showPipeRuns);
   // The card belongs to the pipe layer: with it off the selection goes too.
@@ -148,15 +163,17 @@ export function PipeCard3D() {
   const sel = layerOn ? rawSel : null;
   if (!sel) return null;
   return (
-    <Html position={sel.world} center zIndexRange={[110, 0]} style={{ pointerEvents: "none" }}>
+    <div className="pointer-events-none absolute inset-x-3 bottom-3 flex justify-center" style={{ zIndex: PIPE_SHEET_Z }}>
       <div
+        role="dialog"
         // The hold-to-delete menu keeps off this card, as off a fixture's.
         data-hold-avoid=""
         onPointerDown={(e) => e.stopPropagation()}
-        style={{ pointerEvents: "all", background: "white", borderRadius: 12, padding: "10px 12px", boxShadow: "0 6px 20px rgba(0,0,0,.18)" }}
+        className="pointer-events-auto w-full max-w-[380px] overflow-y-auto"
+        style={{ maxHeight: "48vh", background: "white", borderRadius: 14, padding: "10px 12px", boxShadow: "0 6px 20px rgba(0,0,0,.18)" }}
       >
         <PipeCardBody sel={sel} />
       </div>
-    </Html>
+    </div>
   );
 }

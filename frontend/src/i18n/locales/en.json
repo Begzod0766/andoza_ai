@@ -1138,7 +1138,9 @@
         "delta": "{{m}} m of pipe, {{sum}} UZS",
         "delta_m": "{{m}} m of pipe",
         "no_change": "The estimate stays the same",
-        "no_prices": "Prices not loaded"
+        "no_prices": "Prices not loaded",
+        "length": "{{m}} m",
+        "floor_no_chase": "no wall chasing"
       }
     },
     "backsplash": {
