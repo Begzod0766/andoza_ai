@@ -143,3 +143,59 @@ describe('watchForNewBuild', () => {
     vi.useRealTimers()
   })
 })
+
+// Phone QA 2026-11-29 (#409, iPhone 17 Pro): back from the background the banner did not come; it
+// came only once the 5-minute timer ran. The iOS WebView does not always send visibilitychange,
+// and its timers stop in the background. Coming back is noticed every way it shows (visible, focus,
+// pageshow, a timer that slept), and checked at once — but not more often than every throttle.
+describe('watchForNewBuild on coming back', () => {
+  it('checks at once on focus and on pageshow, too', async () => {
+    vi.useFakeTimers()
+    const { watchForNewBuild } = await import('../appUpdate')
+    for (const fire of [() => window.dispatchEvent(new Event('focus')), () => window.dispatchEvent(new Event('pageshow'))]) {
+      const build = vi.fn(async () => 'old' as const)
+      const found = vi.fn()
+      const stop = watchForNewBuild({ build, found })
+      fire()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(found).toHaveBeenCalledTimes(1)
+      stop()
+    }
+    vi.useRealTimers()
+  })
+
+  it('not more often than the throttle, however many times the app comes back', async () => {
+    vi.useFakeTimers()
+    const { watchForNewBuild, BUILD_RECHECK_MS } = await import('../appUpdate')
+    const build = vi.fn(async () => 'current' as const)
+    const stop = watchForNewBuild({ build, found: vi.fn() })
+    const back = () => { document.dispatchEvent(new Event('visibilitychange')); window.dispatchEvent(new Event('focus')) }
+    back(); await vi.advanceTimersByTimeAsync(0)
+    expect(build).toHaveBeenCalledTimes(1)
+    back(); await vi.advanceTimersByTimeAsync(BUILD_RECHECK_MS - 1_000)
+    back(); await vi.advanceTimersByTimeAsync(0)
+    expect(build).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(1_000)
+    back(); await vi.advanceTimersByTimeAsync(0)
+    expect(build).toHaveBeenCalledTimes(2)
+    stop()
+    vi.useRealTimers()
+  })
+
+  it('notices a timer that slept (the app was in the background without a word) and checks', async () => {
+    vi.useFakeTimers()
+    const { watchForNewBuild, RESUME_TICK_MS } = await import('../appUpdate')
+    let t = 1_000_000
+    const build = vi.fn(async () => 'old' as const)
+    const found = vi.fn()
+    const stop = watchForNewBuild({ build, found, now: () => t })
+    t += RESUME_TICK_MS
+    await vi.advanceTimersByTimeAsync(RESUME_TICK_MS)
+    expect(build).not.toHaveBeenCalled() // an ordinary tick
+    t += 60_000 + RESUME_TICK_MS // asleep for a minute, then the next tick
+    await vi.advanceTimersByTimeAsync(RESUME_TICK_MS)
+    expect(found).toHaveBeenCalledTimes(1)
+    stop()
+    vi.useRealTimers()
+  })
+})

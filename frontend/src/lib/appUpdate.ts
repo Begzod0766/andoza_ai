@@ -88,33 +88,51 @@ export async function newVersionFound(
 
 /** How often an open page asks which build the server hands out (watchForNewBuild). */
 export const BUILD_CHECK_MS = 5 * 60_000
+/** Coming back to the front asks at once, but not more often than this. */
+export const BUILD_RECHECK_MS = 30_000
+/** A cheap local tick (no request) that tells a timer that slept: the app was in the background. */
+export const RESUME_TICK_MS = 10_000
 
 /**
  * Notices a new deploy without a service worker: the iOS WebView has none, so onNeedRefresh never
  * came and the studio never offered the update (phone QA 2026-11-28, #405); where there is one,
  * the browser only looks for a new worker on a navigation. Asks the server's index.html every
- * BUILD_CHECK_MS while the page is shown, and when it comes back to the front. A newer build:
- * `found` once, then the watch stops. By default that is newVersionFound with a plain reload —
- * outside the studio at once, in it offered — keeping an offer the worker already made.
+ * BUILD_CHECK_MS while the page is shown, and at once when the app comes back to the front — not
+ * more often than BUILD_RECHECK_MS. The iOS WebView does not always say it is back
+ * (visibilitychange; phone QA 2026-11-29, #409: the banner waited for the 5-minute timer), so focus,
+ * pageshow and a local tick that slept count too. A newer build: `found` once, then the watch
+ * stops. By default that is newVersionFound with a plain reload — outside the studio at once, in it
+ * offered — keeping an offer the worker already made.
  */
 export function watchForNewBuild({
   intervalMs = BUILD_CHECK_MS,
+  recheckMs = BUILD_RECHECK_MS,
+  tickMs = RESUME_TICK_MS,
   build = () => buildOf(),
   found = (reload: () => void) => { if (!appUpdate.get()) void newVersionFound(reload, { build: async () => 'old' }) },
   reload = () => window.location.reload(),
+  now = () => Date.now(),
   doc = document,
+  win = window,
 }: {
   intervalMs?: number
+  recheckMs?: number
+  tickMs?: number
   build?: () => Promise<Build>
   found?: (reload: () => void) => void
   reload?: () => void
+  now?: () => number
   doc?: Document
+  win?: Window
 } = {}): () => void {
   let stopped = false
   let checking = false
+  let lastCheck = -Infinity
+  let lastTick = now()
   const check = async () => {
     if (stopped || checking || doc.visibilityState === 'hidden') return
     checking = true
+    lastCheck = now()
     try {
       if ((await build()) === 'old' && !stopped) {
         stop()
@@ -124,13 +142,29 @@ export function watchForNewBuild({
       checking = false
     }
   }
+  /** Back to the front: at once, unless it asked a moment ago. */
+  const onBack = () => {
+    if (doc.visibilityState === 'hidden') return
+    if (now() - lastCheck < recheckMs) return
+    void check()
+  }
   const timer = setInterval(() => { void check() }, intervalMs)
-  const onVisible = () => { if (doc.visibilityState === 'visible') void check() }
-  doc.addEventListener('visibilitychange', onVisible)
+  const tick = setInterval(() => {
+    const t = now()
+    const slept = t - lastTick > tickMs * 3
+    lastTick = t
+    if (slept) onBack()
+  }, tickMs)
+  doc.addEventListener('visibilitychange', onBack)
+  win.addEventListener('focus', onBack)
+  win.addEventListener('pageshow', onBack)
   function stop() {
     stopped = true
     clearInterval(timer)
-    doc.removeEventListener('visibilitychange', onVisible)
+    clearInterval(tick)
+    doc.removeEventListener('visibilitychange', onBack)
+    win.removeEventListener('focus', onBack)
+    win.removeEventListener('pageshow', onBack)
   }
   return stop
 }
