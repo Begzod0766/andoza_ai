@@ -78,7 +78,7 @@ export function Riser3D({ controlsRef, hiddenWalls }: {
   };
 
   return (
-    <group position={[pose.x, h / 2, pose.z]}>
+    <group userData={{ pressItem: true }} position={[pose.x, h / 2, pose.z]}>
       <mesh castShadow>
         <cylinderGeometry args={[RISER_RADIUS_M, RISER_RADIUS_M, h, 24]} />
         <meshStandardMaterial color={GREY} roughness={0.6} metalness={0.1} />

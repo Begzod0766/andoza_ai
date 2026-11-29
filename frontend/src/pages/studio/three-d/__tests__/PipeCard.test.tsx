@@ -1,0 +1,203 @@
+/** The pipe card (spec 2026-11-24 § B): a tapped pipe's choices, each with what it changes in the estimate. */
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { render, screen, fireEvent } from '@testing-library/react'
+import i18n from '@/i18n'
+import { useRoomStore } from '@/store/roomStore'
+import type { PlumbingPoint, RoomGeometry } from '@/store/types'
+import type { PlumbingPrices } from '@/lib/pipeCost'
+import { usePipeSelection, type PipeSel } from '@/features/studio/pipeSelection'
+import money from '@/lib/__tests__/fixtures/pipeCost.json'
+
+const toast = vi.hoisted(() => vi.fn())
+vi.mock('@/components/ui/Toast', () => ({ showToast: toast }))
+const regrow = vi.hoisted(() => vi.fn())
+vi.mock('@react-three/drei', () => ({ Html: ({ children }: any) => <div>{children}</div> }))
+vi.mock('../usePipeGrow', () => ({ regrowPoints: regrow }))
+
+import { PipeCardBody, pipeDeltaText } from '../PipeCard'
+
+const prices = money.prices as PlumbingPrices
+// The pipeOptions room: 2500 × 2000, a door on D at 8000, the riser at D's start.
+const geometry = {
+  walls: (['A', 'B', 'C', 'D'] as const).map((id, i) => ({
+    id, length: i % 2 ? 2000 : 2500, elements: id === 'D' ? [{ id: 'door', type: 'eshik', position: 650, width: 700 }] : [],
+  })),
+} as unknown as RoomGeometry
+const pt = (id: string, kind: PlumbingPoint['kind'], wallId: string, positionMm: number, heightMm: number): PlumbingPoint =>
+  ({ id, kind, diameterMm: kind === 'drain' ? 50 : 20, wallId, positionMm, heightMm })
+const points = [pt('c1', 'cold', 'A', 1000, 550), pt('c2', 'cold', 'B', 500, 550), pt('d1', 'drain', 'A', 1000, 0), pt('d2', 'drain', 'B', 500, 0)]
+const coldSel: PipeSel = { kind: 'cold', group: 'water', at: { wallId: 'B', positionMm: 1000 }, world: [0, 0.2, 0], key: 'trunk-cold-20-1000' }
+const drainSel: PipeSel = { kind: 'drain', group: 'drain', at: { wallId: 'D', positionMm: 1000 }, world: [0, 0, 0], key: 'trunk-drain-50-7000' }
+
+const ds = () => useRoomStore.getState().designState
+const groupText = (n: number) => n.toLocaleString('uz-UZ')
+
+beforeEach(() => {
+  useRoomStore.getState().resetRoom()
+  useRoomStore.setState({ geometry, roomType: 'hammom', plumbing: points, plumbingRiser: { wallId: 'D', positionMm: 0 }, plumbingPrices: prices })
+  usePipeSelection.getState().select(null)
+  toast.mockClear()
+  regrow.mockClear()
+})
+afterEach(() => { void i18n.changeLanguage('uz') })
+
+describe('the pipe card', () => {
+  it('titles the pipe with its group\'s length', () => {
+    render(<PipeCardBody sel={coldSel} />)
+    expect(screen.getByText('Sovuq suv quvuri · 7.7 m')).toBeInTheDocument()
+  })
+
+  it('a water pipe the door holds: the note, no button; height and join still shown', () => {
+    render(<PipeCardBody sel={coldSel} />)
+    expect(screen.getByText("Eshik sabab yo'l bitta")).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Boshqa tomondan/ })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Polda' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Kollektor' })).toBeInTheDocument()
+  })
+
+  it('goes round the other way: one undoable write, the pipe grows again, a toast repeats the difference', () => {
+    usePipeSelection.getState().select(drainSel)
+    render(<PipeCardBody sel={drainSel} />)
+    expect(screen.queryByRole('button', { name: 'Polda' })).toBeNull()
+    const set = vi.spyOn(useRoomStore.getState(), 'setDesignState')
+    useRoomStore.setState({ setDesignState: set })
+    fireEvent.click(screen.getByRole('button', { name: "Boshqa tomondan aylanib o'tsin" }))
+    expect(set).toHaveBeenCalledTimes(1)
+    expect(set).toHaveBeenCalledWith({ pipeAvoid: { drain: drainSel.at } })
+    expect(regrow).toHaveBeenCalledWith(['d1', 'd2'])
+    expect(toast).toHaveBeenCalledTimes(1)
+    expect(toast.mock.calls[0][0].title).toMatch(/^\+1\.\d m quvur, \+[\d\s  ]+ so'm$/)
+    set.mockRestore()
+  })
+
+  it('writes the spot the options chose, not the tapped one (a tap on a point\'s place)', () => {
+    const onNode: PipeSel = { ...drainSel, at: { wallId: 'A', positionMm: 1000 }, key: 'branch-d1' }
+    render(<PipeCardBody sel={onNode} />)
+    fireEvent.click(screen.getByRole('button', { name: "Boshqa tomondan aylanib o'tsin" }))
+    expect(ds().pipeAvoid).toEqual({ drain: { wallId: 'A', positionMm: 999 } })
+  })
+
+  it('back to the first route removes the group\'s key, and the whole pipeAvoid when it empties', () => {
+    useRoomStore.getState().setDesignState({ pipeAvoid: { drain: drainSel.at, water: coldSel.at } })
+    const { unmount } = render(<PipeCardBody sel={drainSel} />)
+    fireEvent.click(screen.getByRole('button', { name: "Avvalgi yo'lga qaytarish" }))
+    expect(ds().pipeAvoid).toEqual({ water: coldSel.at })
+    unmount()
+    useRoomStore.getState().setDesignState({ pipeAvoid: { drain: drainSel.at } })
+    render(<PipeCardBody sel={drainSel} />)
+    fireEvent.click(screen.getByRole('button', { name: "Avvalgi yo'lga qaytarish" }))
+    expect(ds().pipeAvoid).toBeUndefined()
+  })
+
+  it('height chips write waterTrunk; join chips write waterScheme', () => {
+    render(<PipeCardBody sel={coldSel} />)
+    expect(screen.getByRole('button', { name: '20 sm' })).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(screen.getByRole('button', { name: '1 m' }))
+    expect(ds().waterTrunk).toBe('high')
+    expect(regrow).toHaveBeenCalledWith(['c1', 'c2'])
+    fireEvent.click(screen.getByRole('button', { name: '20 sm' }))
+    expect(ds().waterTrunk).toBeUndefined()
+    fireEvent.click(screen.getByRole('button', { name: 'Kollektor' }))
+    expect(ds().waterScheme).toBe('collector')
+    fireEvent.click(screen.getByRole('button', { name: 'Troynik' }))
+    expect(ds().waterScheme).toBeUndefined()
+  })
+
+  it('each choice not in force shows its difference: + neutral, − green', () => {
+    useRoomStore.getState().setDesignState({ waterTrunk: 'high' })
+    render(<PipeCardBody sel={coldSel} />)
+    // From 1 m back to 20 sm saves pipe: −0.2 m (900 → 700 mm of branches).
+    const back = screen.getByTestId('delta-height-default')
+    expect(back.textContent).toMatch(/^−0\.2 m quvur, −[\d\s  ]+ so'm$/)
+    expect(back.className).toContain('text-[#16A34A]')
+    const collector = screen.getByTestId('delta-join-collector')
+    expect(collector.textContent).toMatch(/^\+\d+\.\d m quvur, \+[\d\s  ]+ so'm$/)
+    expect(collector.className).not.toContain('text-[#16A34A]')
+    expect(screen.queryByTestId('delta-height-high')).toBeNull()
+  })
+
+  it('thousands are grouped as the studio groups prices', () => {
+    render(<PipeCardBody sel={coldSel} />)
+    const text = screen.getByTestId('delta-join-collector').textContent!
+    const sum = Number(text.split(', ')[1].replace(/[^\d]/g, ''))
+    expect(text).toContain(`+${groupText(sum)} so'm`)
+  })
+
+  it('a zero difference: «Smeta o\'zgarmaydi»', () => {
+    // One cold point: its collector line is the tee trunk, so the metres match; with zero prices so does the money.
+    const zero = JSON.parse(JSON.stringify(prices), (_k, v) => (typeof v === 'number' ? 0 : v)) as PlumbingPrices
+    useRoomStore.setState({ plumbing: [pt('c1', 'cold', 'A', 1000, 550)], plumbingPrices: zero })
+    render(<PipeCardBody sel={coldSel} />)
+    expect(screen.getByTestId('delta-join-collector').textContent).toBe("Smeta o'zgarmaydi")
+  })
+
+  it('no prices: metres only and «Narx yuklanmadi»', () => {
+    useRoomStore.setState({ plumbingPrices: null })
+    render(<PipeCardBody sel={coldSel} />)
+    expect(screen.getByTestId('delta-height-high').textContent).toBe('+0.2 m quvur')
+    expect(screen.getByText('Narx yuklanmadi')).toBeInTheDocument()
+  })
+
+  it('✕ closes it', () => {
+    usePipeSelection.getState().select(coldSel)
+    render(<PipeCardBody sel={coldSel} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Yopish' }))
+    expect(usePipeSelection.getState().sel).toBeNull()
+  })
+
+  it('closes when its pipe is gone, or its spot is on no wall', () => {
+    usePipeSelection.getState().select(coldSel)
+    const { container } = render(<PipeCardBody sel={{ ...coldSel, at: { wallId: '', positionMm: 0 } }} />)
+    expect(container.textContent).toBe('')
+    expect(usePipeSelection.getState().sel).toBeNull()
+  })
+
+  it('ru and en titles', async () => {
+    await i18n.changeLanguage('ru')
+    const { unmount } = render(<PipeCardBody sel={drainSel} />)
+    expect(screen.getByText(/^Канализационная труба · /)).toBeInTheDocument()
+    unmount()
+    await i18n.changeLanguage('en')
+    render(<PipeCardBody sel={coldSel} />)
+    expect(screen.getByText('Cold water pipe · 7.7 m')).toBeInTheDocument()
+  })
+})
+
+describe('pipeDeltaText on tiny changes', () => {
+  const t = i18n.t.bind(i18n) as any
+  it('metres only when the sum rounds to 0', () => {
+    expect(pipeDeltaText({ m: 0.1, uzs: 0 }, t)).toBe('+0.1 m quvur')
+  })
+  it('nothing changes when both are 0', () => {
+    expect(pipeDeltaText({ m: 0, uzs: 0 }, t)).toBe("Smeta o'zgarmaydi")
+  })
+})
+
+describe('PipeCard3D', () => {
+  const layerOn = { viewStage: 'quvurlar' as const, plumbingStage: true }
+  afterEach(() => { useRoomStore.getState().resetRoom(); usePipeSelection.getState().select(null) })
+
+  it('renders nothing and clears the selection when the runs are off (layer on)', async () => {
+    const { PipeCard3D } = await import('../PipeCard')
+    useRoomStore.setState({ ...layerOn, showPipeRuns: false })
+    usePipeSelection.getState().select(coldSel)
+    const { container } = render(<PipeCard3D />)
+    expect(container.innerHTML).toBe('')
+    expect(usePipeSelection.getState().sel).toBeNull()
+  })
+
+  it('renders the card when the layer and the runs are both on', async () => {
+    const { PipeCard3D } = await import('../PipeCard')
+    useRoomStore.setState({ ...layerOn, showPipeRuns: true })
+    usePipeSelection.getState().select(coldSel)
+    render(<PipeCard3D />)
+    expect(screen.getByText(/Sovuq suv quvuri/)).toBeInTheDocument()
+    expect(usePipeSelection.getState().sel).toBe(coldSel)
+  })
+})
+
+describe('pipeDeltaText without prices', () => {
+  it('0 m is still metres, never «unchanged» (a join can cost money at 0 m)', () => {
+    expect(pipeDeltaText({ m: 0, uzs: null }, i18n.t.bind(i18n) as any)).toBe('0.0 m quvur')
+  })
+})

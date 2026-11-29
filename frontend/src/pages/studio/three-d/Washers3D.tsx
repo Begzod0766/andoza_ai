@@ -144,7 +144,7 @@ export function Washers3D({ controlsRef, onSelect }: {
         if (!pose) return null;
         const { W, D, H } = dims(m);
         return (
-          <group key={m.id} position={[pose.x, pose.y, pose.z]} rotation={[0, pose.rotY, 0]} {...railPointerHandlers(draggable, (e) => start(m, e), onSelect && (() => onSelect({ kind: "machine", id: m.id })), drag.dragged,
+          <group key={m.id} userData={{ pressItem: true }} position={[pose.x, pose.y, pose.z]} rotation={[0, pose.rotY, 0]} {...railPointerHandlers(draggable, (e) => start(m, e), onSelect && (() => onSelect({ kind: "machine", id: m.id })), drag.dragged,
               onSelect && { down: (e) => holdBind(fixtureHoldItem({ kind: "machine", id: m.id }, t)).onPointerDown(e), wasHeld })}>
             <mesh castShadow receiveShadow raycast={railRaycast(draggable, !!onSelect)}>
               <boxGeometry args={[W, H, D]} />

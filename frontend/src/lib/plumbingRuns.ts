@@ -15,7 +15,7 @@ export interface WalkWall {
   lengthM: number
 }
 
-const RESERVE = 1.15
+export const RESERVE = 1.15
 
 /**
  * The room's walls in their saved order, each turned to run the way the walk goes. lib/aiDesignLayout's

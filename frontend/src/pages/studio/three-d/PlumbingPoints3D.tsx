@@ -8,10 +8,13 @@ import { useRoomStore } from "@/store/roomStore";
 import type { PlumbingPoint, RoomGeometry } from "@/store/roomStore";
 import { riserPose, roomRiser, wallWalk } from "@/lib/plumbingRuns";
 import { plumbingLayerShown } from "@/lib/plumbingStageOn";
-import { pipeScheme, pathToPoint, schemeInput, routeOf, WATER_TRUNK_HEIGHTS, WATER_TRUNK_MM, schemePolylines, drawnPoints, PIPE_COLOUR as COLOUR } from "@/lib/pipeScheme";
+import { pipeScheme, pathToPoint, schemeInput, routeOf, WATER_TRUNK_HEIGHTS, WATER_TRUNK_MM, schemePolylines, drawnPoints, FLOOR_LIFT_M, PIPE_COLOUR as COLOUR } from "@/lib/pipeScheme";
 import { withRailPoints } from "@/lib/towelRail";
 import { withWasherPoints } from "@/lib/washer";
 import type { RiserAt } from "@/lib/plumbingRuns";
+import { createPipeTap, itemInFront, pipeClickStops, pipeHitRadius } from "./pipeTap";
+import type { SchemeKind } from "@/lib/pipeScheme";
+import { usePipeSelection } from "@/features/studio/pipeSelection";
 import { usePipeGrow, runLengths, writeCut, type PipeGrow } from "./usePipeGrow";
 import type { SchemePolyline } from "@/lib/pipeScheme";
 
@@ -101,24 +104,81 @@ function GrowingPipes({ grow, whole, pipes, paths }: {
   );
 }
 
-/** The collector's box, metres (2026-11-18): 40 wide, 25 tall, 8 deep, its middle 30 cm up, 6 cm off the wall. */
+/** What a tap on a pipe hands its listener (Task 11 selects the pipe with it). */
+export type PipeHit = { kind: SchemeKind; diameterMm: number; point: THREE.Vector3; key: string };
+
+/** A tube along a drawn polyline, corners kept (chordal, tension 0); null where it has no length. */
+function hitTube(points: Pt[], radius: number): THREE.TubeGeometry | null {
+  const pts = points.filter((q, i) => i === 0 || Math.hypot(q[0] - points[i - 1][0], q[1] - points[i - 1][1], q[2] - points[i - 1][2]) > 1e-4);
+  if (pts.length < 2) return null;
+  const curve = new THREE.CatmullRomCurve3(pts.map((q) => new THREE.Vector3(...q)), false, "chordal", 0);
+  return new THREE.TubeGeometry(curve, pts.length * 8, radius, 6, false);
+}
+
+/**
+ * The static pipes' hit targets (spec 2026-11-24 § B): one unseen tube per polyline, 3 cm in radius, 5 cm
+ * on a touch screen. A press on one that no item is in front of is the pipe's: the wall behind must not
+ * take it (claimItemPress), and a tap that does not move, hold or pinch ends in `onTap`. A tube draws nothing.
+ */
+function PipeHitTubes({ pipes, onTap }: { pipes: SchemePolyline[]; onTap?: (e: PointerEvent, hit: PipeHit) => void }) {
+  const radius = useMemo(() => pipeHitRadius(), []);
+  // No tubes are built while a drag is under way (history not tracking: the one drag signal, as in usePipeGrow).
+  const dragActive = useStore(useRoomStore.temporal, (t) => !t.isTracking);
+  const tubes = useMemo(() => dragActive ? [] : pipes.flatMap((l) => {
+    const geometry = hitTube(drawnPoints(l), radius);
+    return geometry ? [{ key: l.key, kind: l.kind, diameterMm: l.diameterMm, geometry }] : [];
+  }), [pipes, radius, dragActive]);
+  useEffect(() => () => { tubes.forEach((t) => t.geometry.dispose()); }, [tubes]);
+  const hit = useRef<PipeHit | null>(null);
+  const onTapRef = useRef(onTap);
+  onTapRef.current = onTap;
+  const [tap] = useState(() => createPipeTap({ onTap: (e) => { if (hit.current) onTapRef.current?.(e, hit.current); } }));
+  useEffect(() => () => tap.dispose(), [tap]);
+  return (
+    <>
+      {tubes.map((t) => (
+        <mesh key={t.key} geometry={t.geometry} userData={{ pipe: { kind: t.kind, diameterMm: t.diameterMm } }}
+          onPointerDown={(e: ThreeEvent<PointerEvent>) => {
+            if (e.button !== 0 || itemInFront(e.intersections, e.distance)) return;
+            e.stopPropagation();
+            hit.current = { kind: t.kind, diameterMm: t.diameterMm, point: e.point.clone(), key: t.key };
+            tap.press(e.nativeEvent);
+          }}
+          // The click a press trails goes to every object the press hit: a window behind the pipe must not get it.
+          onClick={(e: ThreeEvent<MouseEvent>) => { if (pipeClickStops(e.intersections, e.distance)) e.stopPropagation(); }}>
+          {/* visible={false}: not drawn, still raycast (Mesh.raycast ignores material.visible). */}
+          <meshBasicMaterial visible={false} />
+        </mesh>
+      ))}
+    </>
+  );
+}
+
+/** The collector's box, metres (2026-11-18): 40 wide, 25 tall, 8 deep, its middle 30 cm up (at the default trunk), 6 cm off the wall. */
 const COLLECTOR = { w: 0.4, h: 0.25, d: 0.08, y: 0.3, out: 0.06 };
 
 /** The short pipe from the riser into the collector box (2026-11-18), at the water lines' height: the lines
  * meet at the riser, the box stands beside it. */
 export function collectorFeed(geometry: RoomGeometry, riser: RiserAt, trunkMm = WATER_TRUNK_MM): [[number, number, number], [number, number, number]] | null {
   const r = riserPose(riser, geometry);
-  const b = collectorPose(geometry, riser);
-  return r && b ? [[r.x, trunkMm / 1000, r.z], [b.x, trunkMm / 1000, b.z]] : null;
+  const b = collectorPose(geometry, riser, trunkMm);
+  // A floor feed is lifted as every floor line is (drawnPoints), so the floor does not cover it.
+  const y = Math.max(trunkMm / 1000, FLOOR_LIFT_M);
+  return r && b ? [[r.x, y, r.z], [b.x, y, b.z]] : null;
 }
 
-/** Where the collector stands: on the riser's wall at the riser, its whole width on the wall; facing the room (local +Z). */
-export function collectorPose(geometry: RoomGeometry, riser: RiserAt): { x: number; y: number; z: number; rotY: number } | null {
+/**
+ * Where the collector stands: on the riser's wall at the riser, its whole width on the wall; facing the room (local +Z).
+ * It follows the water trunk's height so its feed meets it (2026-11-24): its bottom at the trunk (on the floor for a
+ * floor trunk, at 1 m for a high one); at the default 200 mm it keeps its old 30 cm middle, so no room changes.
+ */
+export function collectorPose(geometry: RoomGeometry, riser: RiserAt, trunkMm = WATER_TRUNK_MM): { x: number; y: number; z: number; rotY: number } | null {
   const w = wallWalk(geometry).find((x) => x.id === riser.wallId);
   if (!w) return null;
   const half = Math.min(COLLECTOR.w / 2, w.lengthM / 2);
   const t = Math.min(w.lengthM - half, Math.max(half, riser.positionMm / 1000));
-  return { x: w.startX + w.dirX * t + w.nx * COLLECTOR.out, y: COLLECTOR.y, z: w.startZ + w.dirZ * t + w.nz * COLLECTOR.out, rotY: Math.atan2(w.nx, w.nz) };
+  const y = trunkMm === WATER_TRUNK_MM ? COLLECTOR.y : trunkMm / 1000 + COLLECTOR.h / 2;
+  return { x: w.startX + w.dirX * t + w.nx * COLLECTOR.out, y, z: w.startZ + w.dirZ * t + w.nz * COLLECTOR.out, rotY: Math.atan2(w.nx, w.nz) };
 }
 
 const RADIUS = 0.04;
@@ -143,9 +203,11 @@ export function plumbingPointPose(point: PlumbingPoint, geometry: RoomGeometry):
  * Quvurlar stage's toggle is on the room's pipe scheme is drawn: a trunk per pipe kind along the
  * walls and a vertical branch to each point (spec 2026-11-11), the Ø110 way thicker.
  */
-export function PlumbingPoints3D({ controlsRef, hiddenWalls }: {
+export function PlumbingPoints3D({ controlsRef, hiddenWalls, onPipeTap }: {
   controlsRef: React.RefObject<OrbitControlsImpl | null>;
   hiddenWalls?: ReadonlySet<string>;
+  /** A tap on a pipe: the studio selects it (usePipeSelection) and its card opens. */
+  onPipeTap?: (e: PointerEvent, hit: PipeHit) => void;
 }) {
   const saved = useRoomStore((s) => s.plumbing);
   const towelRails = useRoomStore((s) => s.towelRails);
@@ -154,6 +216,7 @@ export function PlumbingPoints3D({ controlsRef, hiddenWalls }: {
   // A towel rail's two points are worked out from it, never saved: drawn with the rest.
   const plumbing = useMemo(() => withWasherPoints(withRailPoints(saved, towelRails, geometry), washers, geometry), [saved, towelRails, washers, geometry]);
   const showPipeRuns = useRoomStore((s) => s.showPipeRuns);
+  const pickedKey = usePipeSelection((s) => s.sel?.key ?? null);
   // Only in the 3D at Quvurlar or while a plumbing panel is on (prod check 2026-11-18: the points were in a render).
   const layer = useRoomStore((s) => plumbingLayerShown(s));
   const manualRiser = useRoomStore((s) => s.plumbingRiser);
@@ -238,8 +301,9 @@ export function PlumbingPoints3D({ controlsRef, hiddenWalls }: {
     const held = new Set(paths.map((p) => p.id));
     return schemePolylines(geometry, pipeScheme(geometry, riserAt, plumbing.filter((p) => !held.has(p.id)), collector, route), hiddenWalls);
   }, [wholeGrowing, paths, pipes, geometry, riserAt, plumbing, collector, route, hiddenWalls]);
-  const box = layer && showPipeRuns && collector && !hiddenWalls?.has(riserAt.wallId) ? collectorPose(geometry, riserAt) : null;
-  const feed = box ? collectorFeed(geometry, riserAt, WATER_TRUNK_HEIGHTS[route.waterTrunk ?? 'default']) : null;
+  const trunkMm = WATER_TRUNK_HEIGHTS[route.waterTrunk ?? 'default'];
+  const box = layer && showPipeRuns && collector && !hiddenWalls?.has(riserAt.wallId) ? collectorPose(geometry, riserAt, trunkMm) : null;
+  const feed = box ? collectorFeed(geometry, riserAt, trunkMm) : null;
   if (plumbing.length === 0 || !layer) return null;
 
   const start = (p: PlumbingPoint, e: ThreeEvent<PointerEvent>) => {
@@ -258,15 +322,22 @@ export function PlumbingPoints3D({ controlsRef, hiddenWalls }: {
         const pose = plumbingPointPose(p, geometry);
         if (!pose) return null;
         return (
-          <mesh key={p.id} position={[pose.x, pose.y, pose.z]} rotation={[Math.PI / 2, 0, -pose.rotY]} onPointerDown={(e) => start(p, e)}>
+          <mesh key={p.id} position={[pose.x, pose.y, pose.z]} rotation={[Math.PI / 2, 0, -pose.rotY]} userData={{ pressItem: true }} onPointerDown={(e) => start(p, e)}>
             <cylinderGeometry args={[RADIUS, RADIUS, 0.01, 20]} />
             <meshStandardMaterial color={COLOUR[p.kind]} emissive={COLOUR[p.kind]} emissiveIntensity={0.25} />
           </mesh>
         );
       })}
       {staticPipes.map((l) => (
-        <Line key={l.key} points={drawnPoints(l)} color={COLOUR[l.kind]} lineWidth={lineWidth(l.diameterMm)} />
+        // The tapped line joins the transparent pass (opacity 1) so its glow's renderOrder can put the glow first.
+        <Line key={l.key} points={drawnPoints(l)} color={COLOUR[l.kind]} lineWidth={lineWidth(l.diameterMm) + (l.key === pickedKey ? 2 : 0)}
+          {...(l.key === pickedKey ? { transparent: true, renderOrder: 1 } : {})} />
       ))}
+      {/* The tapped pipe's glow: the same line, wider and faint, drawn beneath it (before it, Task 11 review). */}
+      {staticPipes.filter((l) => l.key === pickedKey).map((l) => (
+        <Line key={`glow-${l.key}`} points={drawnPoints(l)} color={COLOUR[l.kind]} lineWidth={lineWidth(l.diameterMm) + 7} transparent opacity={0.35} depthWrite={false} renderOrder={-1} />
+      ))}
+      <PipeHitTubes pipes={staticPipes} onTap={onPipeTap} />
       {(wholeGrowing || paths.length > 0) && <GrowingPipes grow={grow} whole={wholeGrowing} pipes={pipes} paths={paths} />}
       {/* The collector the lines start from, and the pipe from the riser into it (2026-11-18). */}
       {feed && <Line points={feed} color={COLOUR.cold} lineWidth={3} />}

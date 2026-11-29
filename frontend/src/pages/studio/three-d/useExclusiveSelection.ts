@@ -2,9 +2,13 @@ import { useRef, useState } from "react";
 import type { SelectedPart } from "@/features/studio/StudioFurniture";
 import type { OpeningSel } from "@/components/studio/WallOpenings";
 import { useFixtureSelection, type FixtureSel } from "@/features/studio/fixtureSelection";
+import { usePipeSelection, type PipeSel } from "@/features/studio/pipeSelection";
 
 /** A rail's or machine's selection (PR2) lives in a store, the canvas's meshes set it: dropped with the rest. */
-const dropFixture = () => useFixtureSelection.getState().select(null);
+const dropFixture = () => {
+  useFixtureSelection.getState().select(null);
+  usePipeSelection.getState().select(null);   // a pipe's selection (PR4) goes wherever a fixture's does
+};
 
 /**
  * Mutually-exclusive selection across object types. Five independent
@@ -61,7 +65,15 @@ export function useExclusiveSelection() {
   /** A towel rail or machine (PR2): a tap selects it as one selects furniture. */
   function selectFixture(sel: FixtureSel) {
     setSelectedFurId(null); setSelectedPart(null); setSelectedDoorId(null); setSelectedLightId(null); setSelOpening(null);
+    usePipeSelection.getState().select(null);
     useFixtureSelection.getState().select(sel);
+  }
+
+  /** A pipe (PR4): a tap on one selects it, and closes whatever else was up, a fixture's card too. */
+  function selectPipe(sel: PipeSel) {
+    setSelectedFurId(null); setSelectedPart(null); setSelectedDoorId(null); setSelectedLightId(null); setSelOpening(null);
+    useFixtureSelection.getState().select(null);
+    usePipeSelection.getState().select(sel);
   }
 
   /** Clears every selection at once — used by the canvas's onPointerMissed. */
@@ -80,7 +92,7 @@ export function useExclusiveSelection() {
     selectedDoorId, setSelectedDoorId,
     selectedLightId, setSelectedLightId,
     selOpening, setSelOpening,
-    selectFurniture, selectFurniturePart, selectDoor, selectLight, selectOpening, selectFixture,
+    selectFurniture, selectFurniturePart, selectDoor, selectLight, selectOpening, selectFixture, selectPipe,
     clearAll,
   };
 }

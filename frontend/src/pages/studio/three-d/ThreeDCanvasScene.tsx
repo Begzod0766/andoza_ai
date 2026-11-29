@@ -52,6 +52,8 @@ import { RoomScanReference, type ScanSwapRequest } from "./RoomScanOverlay";
 import { DraggableLightModels } from "./LightingComponents";
 import { DraggableElectricalModels } from "./ElectricalComponents";
 import { PlumbingPoints3D } from "./PlumbingPoints3D";
+import { PipeCard3D } from "./PipeCard";
+import { pipeSpotAt, type PipeSel } from "@/features/studio/pipeSelection";
 import { TowelRails3D } from "./TowelRails3D";
 import { Backsplashes3D } from "./Backsplashes3D";
 import { Riser3D } from "./Riser3D";
@@ -186,7 +188,7 @@ export function ThreeDCanvasScene({
   controlsRef,
   addingRoom, handleAddRoom, aptRooms, activeLayoutPos,
   handleDeleteSibling, onSwitchRoom, onSaveRoom,
-  toolMode, selectedFurId, selectFurniture, selectedPart, selectFurniturePart, onSelectFixture, onOpenPipes,
+  toolMode, selectedFurId, selectFurniture, selectedPart, selectFurniturePart, onSelectFixture, onSelectPipe, onOpenPipes,
   showScan, showQibla, replacedGhosts, setScanSwap,
   selectedDoorId, selectDoor,
   selectedLightId, selectLight,
@@ -247,6 +249,8 @@ export function ThreeDCanvasScene({
   selectFurniture: (id: string | null) => void;
   /** A tap on a towel rail or machine selects it, with its card (PR2; it opened the fixtures panel, #359). */
   onSelectFixture?: (sel: FixtureSel) => void;
+  /** A tap on a pipe selects it (PR4). */
+  onSelectPipe?: (sel: PipeSel) => void;
   /** A tap on the boxed-in riser opens the pipes panel, where it drags (#365). */
   onOpenPipes?: () => void;
   selectedPart: SelectedPart | null;
@@ -1049,7 +1053,12 @@ export function ThreeDCanvasScene({
         />
         <QiblaMarker W={W} D={D} visible={showQibla} />
         {drawn('montaj') && <DraggableElectricalModels controlsRef={controlsRef} W={W} D={D} hiddenWalls={behind} />}
-        <PlumbingPoints3D controlsRef={controlsRef} hiddenWalls={behind} />
+        <PlumbingPoints3D controlsRef={controlsRef} hiddenWalls={behind} onPipeTap={onSelectPipe && ((_e, hit) => onSelectPipe({
+          kind: hit.kind, group: hit.kind === "drain" ? "drain" : "water", at: pipeSpotAt(geometry, hit.point),
+          world: [hit.point.x, hit.point.y, hit.point.z], key: hit.key,
+        }))} />
+        {/* The tapped pipe's card (PR4, 2026-11-24), at the tapped spot as a fixture's card floats over it. */}
+        {onSelectPipe && <PipeCard3D />}
         {drawn('jihozlar') && <TowelRails3D controlsRef={controlsRef} hiddenWalls={behind} onSelect={onSelectFixture} />}
         {drawn('boyoq') && <Backsplashes3D hiddenWalls={behind} />}
         <Riser3D controlsRef={controlsRef} hiddenWalls={behind} />

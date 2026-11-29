@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import type { RoomGeometry } from '@/store/types'
 import { riserPose, wallWalk } from '@/lib/plumbingRuns'
+import { FLOOR_LIFT_M } from '@/lib/pipeScheme'
 import { collectorFeed, collectorPose } from '../PlumbingPoints3D'
 
 const geometry = { walls: [
@@ -28,8 +29,17 @@ describe('collectorPose', () => {
   it('a floor trunk puts the feed on the floor, a high one up at 1 m (2026-11-24)', () => {
     const riser = { wallId: 'A', positionMm: 0 }
     const ys = (mm: number) => collectorFeed(geometry, riser, mm)!.map((p) => p[1])
-    expect(ys(0)).toEqual([0, 0])
+    // On the floor it is lifted as every floor line is, so the floor does not cover it.
+    expect(ys(0)).toEqual([FLOOR_LIFT_M, FLOOR_LIFT_M])
     expect(ys(1000)).toEqual([1, 1])
+  })
+
+  it('the box follows the trunk: its bottom at the trunk, today\'s 30 cm middle at the default (2026-11-24)', () => {
+    const riser = { wallId: 'A', positionMm: 1000 }
+    expect(collectorPose(geometry, riser, 0)!.y).toBeCloseTo(0.125, 6)
+    expect(collectorPose(geometry, riser, 200)!.y).toBe(0.3)
+    expect(collectorPose(geometry, riser)!.y).toBe(0.3)
+    expect(collectorPose(geometry, riser, 1000)!.y).toBeCloseTo(1.125, 6)
   })
 
   it('a feed pipe runs from the riser into the box, at the lines\' height (2026-11-18)', () => {
