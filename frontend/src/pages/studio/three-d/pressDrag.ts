@@ -41,6 +41,16 @@ export function claimItemPress(): void { itemPressed = true; }
 /** Whether a rail, machine or riser took the current (or last) press. */
 export function itemPressClaimed(): boolean { return itemPressed; }
 
+/**
+ * Where a piece dragged along its wall goes for the finger at `fingerMm` (phone QA #405 2): it keeps the
+ * point it was caught by, `pressMm` along the wall when it stood at `itemMm`. Its centre had jumped to the
+ * finger, so the drag's first move shifted it by however far from its centre it was caught.
+ */
+export function grabbedTarget(pressMm: number, itemMm: number): (fingerMm: number) => number {
+  const offset = itemMm - pressMm;
+  return (fingerMm) => fingerMm + offset;
+}
+
 /** What a press drag needs of OrbitControls. */
 export type DragControls = {
   enabled: boolean;

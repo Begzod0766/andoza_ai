@@ -960,7 +960,7 @@ export default function ThreeDPage() {
   const SHOW_PHASE_STEPPER = true;
 
   return (
-    <div className="flex flex-col lg:flex-row h-full">
+    <div className="studio-no-select flex flex-col lg:flex-row h-full">
 
       {SHOW_PHASE_STEPPER && (
         <PhaseStageNav

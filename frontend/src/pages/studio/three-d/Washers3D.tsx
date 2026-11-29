@@ -10,7 +10,7 @@ import { overlaps, type Rect } from "@/lib/aiDesignLayout";
 import { isKitchenSet } from "@/lib/furnitureRole";
 import { placedFurnitureBoxes } from "@/features/studio/nextFurnitureSpot";
 import { dragToPositionMm, railPointerHandlers, railRaycast } from "./TowelRails3D";
-import { usePressDrag } from "./pressDrag";
+import { grabbedTarget, usePressDrag } from "./pressDrag";
 import { useTranslation } from "react-i18next";
 import { useHoldToDelete } from "@/hooks/useHoldToDelete";
 import { useFixtureSelection, type FixtureSel } from "@/features/studio/fixtureSelection";
@@ -100,7 +100,7 @@ export function Washers3D({ controlsRef, onSelect }: {
   const { camera, gl } = useThree();
   const raycaster = useMemo(() => new THREE.Raycaster(), []);
   // A press on a machine is a drag only once it moves, so a pinch on it zooms (QA #372 6; as a rail's).
-  const held = useRef<{ id: string; wallId: string; plane: THREE.Plane } | null>(null);
+  const held = useRef<{ id: string; wallId: string; plane: THREE.Plane; to: (fingerMm: number) => number } | null>(null);
   const drag = usePressDrag(controlsRef, camera, {
     onBegin: () => {
       useRoomStore.getState().beginWasherDrag();
@@ -114,7 +114,7 @@ export function Washers3D({ controlsRef, onSelect }: {
       const hit = new THREE.Vector3();
       if (!raycaster.ray.intersectPlane(h.plane, hit)) return;
       const at = dragToPositionMm(geometry, h.wallId, hit.x, hit.z);
-      if (at != null) moveWasher(h.id, at);
+      if (at != null) moveWasher(h.id, Math.round(h.to(at)));
     },
     onEnd: (started) => {
       held.current = null;
@@ -131,7 +131,9 @@ export function Washers3D({ controlsRef, onSelect }: {
     const w = wallWalk(geometry).find((x) => x.id === m.wallId);
     if (!w) return;
     const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(new THREE.Vector3(w.nx, 0, w.nz), new THREE.Vector3(w.startX, 0, w.startZ));
-    held.current = { id: m.id, wallId: m.wallId, plane };
+    // Caught where the press hit it: the drag keeps that point under the finger (phone QA #405 2).
+    const pressMm = dragToPositionMm(geometry, m.wallId, e.point.x, e.point.z);
+    held.current = { id: m.id, wallId: m.wallId, plane, to: pressMm == null ? (f) => f : grabbedTarget(pressMm, m.positionMm) };
     drag.press({ pointerId: e.pointerId, clientX: e.nativeEvent.clientX, clientY: e.nativeEvent.clientY });
   };
 

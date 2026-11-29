@@ -12,7 +12,7 @@ import { clashColor, clashMetalness } from "@/lib/wallItemClash";
 import { useWallItemClashes } from "@/features/studio/wallItemClashes";
 import { showToast } from "@/components/ui/Toast";
 import i18n from "@/i18n";
-import { usePressDrag } from "./pressDrag";
+import { grabbedTarget, usePressDrag } from "./pressDrag";
 import { useTranslation } from "react-i18next";
 import { useHoldToDelete } from "@/hooks/useHoldToDelete";
 import { useFixtureSelection, type FixtureSel } from "@/features/studio/fixtureSelection";
@@ -155,7 +155,7 @@ export function TowelRails3D({ controlsRef, hiddenWalls, onSelect }: {
   const { camera, gl } = useThree();
   const raycaster = useMemo(() => new THREE.Raycaster(), []);
   // The press on a rail (#370 c, QA #372 c, 4): a drag only once it moves, set up in the press itself.
-  const held = useRef<{ rail: TowelRail; plane: THREE.Plane; told: boolean } | null>(null);
+  const held = useRef<{ rail: TowelRail; plane: THREE.Plane; told: boolean; to: (fingerMm: number) => number } | null>(null);
   const drag = usePressDrag(controlsRef, camera, {
     onBegin: () => {
       useRoomStore.getState().beginTowelRailDrag();
@@ -171,7 +171,7 @@ export function TowelRails3D({ controlsRef, hiddenWalls, onSelect }: {
       const at = dragToPositionMm(geometry, h.rail.wallId, hit.x, hit.z);
       if (at == null) return;
       // Nowhere on its wall for it (#370 a), or none the way it is dragged (QA #380): it stays, and says why, once a drag.
-      const moved = moveTowelRail(h.rail.id, at);
+      const moved = moveTowelRail(h.rail.id, Math.round(h.to(at)));
       if (moved !== "ok" && !h.told) {
         h.told = true;
         const sm = Math.round(railSize(h.rail).w / 10);
@@ -193,7 +193,9 @@ export function TowelRails3D({ controlsRef, hiddenWalls, onSelect }: {
     const w = wallWalk(geometry).find((x) => x.id === rail.wallId);
     if (!w) return;
     const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(new THREE.Vector3(w.nx, 0, w.nz), new THREE.Vector3(w.startX, 0, w.startZ));
-    held.current = { rail, plane, told: false };
+    // Caught where the press hit it: the drag keeps that point under the finger (phone QA #405 2).
+    const pressMm = dragToPositionMm(geometry, rail.wallId, e.point.x, e.point.z);
+    held.current = { rail, plane, told: false, to: pressMm == null ? (f) => f : grabbedTarget(pressMm, rail.positionMm) };
     drag.press({ pointerId: e.pointerId, clientX: e.nativeEvent.clientX, clientY: e.nativeEvent.clientY });
   };
 
