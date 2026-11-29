@@ -2,7 +2,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import * as THREE from 'three'
 import { OrbitControls } from 'three-stdlib'
-import { createPipeTap, itemInFront, PIPE_TAP_MS } from '../pipeTap'
+import { createPipeTap, itemInFront, pipeClickStops, PIPE_TAP_MS } from '../pipeTap'
 import { createMultiTouchGuard } from '@/lib/multiTouchGuard'
 import { claimItemPress, itemPressClaimed } from '../pressDrag'
 
@@ -108,5 +108,25 @@ describe('who wins a press', () => {
   })
   it('a plain mesh is not an item', () => {
     expect(itemInFront([{ object: new THREE.Mesh(), distance: 1 }], 3)).toBe(false)
+  })
+})
+
+describe('the click a pipe tap trails (review: a pipe before a window opened its editor)', () => {
+  const opening = () => { const o = new THREE.Object3D(); o.userData.pressItem = true; return o }
+  it('a pipe with no item in front stops the click, so the opening plane behind it never gets it', () => {
+    expect(pipeClickStops([{ object: new THREE.Object3D(), distance: 2 }, { object: new THREE.Object3D(), distance: 2.1 }], 2)).toBe(true)
+  })
+  it('an item in front keeps the click', () => {
+    expect(pipeClickStops([{ object: opening(), distance: 1.5 }], 2)).toBe(false)
+  })
+})
+
+describe('a hit tube still raycasts with an invisible material', () => {
+  it('Mesh.raycast ignores material.visible', () => {
+    const geo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0, -2)], false, 'chordal', 0), 8, 0.03, 6, false)
+    const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ visible: false }))
+    mesh.updateMatrixWorld()
+    const ray = new THREE.Raycaster(new THREE.Vector3(0, 1, -1), new THREE.Vector3(0, -1, 0))
+    expect(ray.intersectObject(mesh).length).toBeGreaterThan(0)
   })
 })

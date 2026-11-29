@@ -6,6 +6,7 @@ import { useRoomStore } from "@/store/roomStore";
 import type { DesignState } from "@/store/types";
 import { intlLocale } from "@/i18n";
 import { formatDecimal } from "@/lib/utils";
+import { plumbingLayerShown } from "@/lib/plumbingStageOn";
 import { roomRiser } from "@/lib/plumbingRuns";
 import { withRailPoints } from "@/lib/towelRail";
 import { withWasherPoints } from "@/lib/washer";
@@ -20,10 +21,11 @@ const sign = (x: number) => (x > 0 ? "+" : x < 0 ? MINUS : "");
 
 /** A difference as the card and its toast say it: «+0.8 m quvur, +12 000 so'm», metres only without prices. */
 export function pipeDeltaText(d: PipeDelta, t: TFunction): string {
-  if (d.m === 0 && d.uzs === 0) return t(`${K}.no_change`);
+  const uzs = d.uzs === null ? null : Math.round(d.uzs);
+  if (d.m === 0 && !uzs) return t(`${K}.no_change`);
   const m = `${sign(d.m)}${formatDecimal(Math.abs(d.m), 1)}`;
-  if (d.uzs === null) return t(`${K}.delta_m`, { m });
-  return t(`${K}.delta`, { m, sum: `${sign(d.uzs)}${Math.abs(d.uzs).toLocaleString(intlLocale())}` });
+  if (uzs === null || uzs === 0) return t(`${K}.delta_m`, { m });
+  return t(`${K}.delta`, { m, sum: `${sign(uzs)}${Math.abs(uzs).toLocaleString(intlLocale())}` });
 }
 
 /** A saving is green, the rest neutral. */
@@ -139,7 +141,11 @@ function ChipRow({ label, name, items, onPick }: {
 
 /** The card at the tapped spot of the selected pipe, as a rail's or machine's card floats over it (FixtureCard3D). */
 export function PipeCard3D() {
-  const sel = usePipeSelection((s) => s.sel);
+  const rawSel = usePipeSelection((s) => s.sel);
+  const layerOn = useRoomStore((s) => plumbingLayerShown(s) && s.showPipeRuns);
+  // The card belongs to the pipe layer: with it off the selection goes too.
+  useEffect(() => { if (rawSel && !layerOn) usePipeSelection.getState().select(null); }, [rawSel, layerOn]);
+  const sel = layerOn ? rawSel : null;
   if (!sel) return null;
   return (
     <Html position={sel.world} center zIndexRange={[110, 0]} style={{ pointerEvents: "none" }}>

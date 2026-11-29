@@ -12,7 +12,7 @@ import { pipeScheme, pathToPoint, schemeInput, routeOf, WATER_TRUNK_HEIGHTS, WAT
 import { withRailPoints } from "@/lib/towelRail";
 import { withWasherPoints } from "@/lib/washer";
 import type { RiserAt } from "@/lib/plumbingRuns";
-import { createPipeTap, itemInFront, pipeHitRadius } from "./pipeTap";
+import { createPipeTap, itemInFront, pipeClickStops, pipeHitRadius } from "./pipeTap";
 import type { SchemeKind } from "@/lib/pipeScheme";
 import { usePipeSelection } from "@/features/studio/pipeSelection";
 import { usePipeGrow, runLengths, writeCut, type PipeGrow } from "./usePipeGrow";
@@ -122,10 +122,12 @@ function hitTube(points: Pt[], radius: number): THREE.TubeGeometry | null {
  */
 function PipeHitTubes({ pipes, onTap }: { pipes: SchemePolyline[]; onTap?: (e: PointerEvent, hit: PipeHit) => void }) {
   const radius = useMemo(() => pipeHitRadius(), []);
-  const tubes = useMemo(() => pipes.flatMap((l) => {
+  // No tubes are built while a drag is under way (history not tracking: the one drag signal, as in usePipeGrow).
+  const dragActive = useStore(useRoomStore.temporal, (t) => !t.isTracking);
+  const tubes = useMemo(() => dragActive ? [] : pipes.flatMap((l) => {
     const geometry = hitTube(drawnPoints(l), radius);
     return geometry ? [{ key: l.key, kind: l.kind, diameterMm: l.diameterMm, geometry }] : [];
-  }), [pipes, radius]);
+  }), [pipes, radius, dragActive]);
   useEffect(() => () => { tubes.forEach((t) => t.geometry.dispose()); }, [tubes]);
   const hit = useRef<PipeHit | null>(null);
   const onTapRef = useRef(onTap);
@@ -141,8 +143,11 @@ function PipeHitTubes({ pipes, onTap }: { pipes: SchemePolyline[]; onTap?: (e: P
             e.stopPropagation();
             hit.current = { kind: t.kind, diameterMm: t.diameterMm, point: e.point.clone(), key: t.key };
             tap.press(e.nativeEvent);
-          }}>
-          <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+          }}
+          // The click a press trails goes to every object the press hit: a window behind the pipe must not get it.
+          onClick={(e: ThreeEvent<MouseEvent>) => { if (pipeClickStops(e.intersections, e.distance)) e.stopPropagation(); }}>
+          {/* visible={false}: not drawn, still raycast (Mesh.raycast ignores material.visible). */}
+          <meshBasicMaterial visible={false} />
         </mesh>
       ))}
     </>

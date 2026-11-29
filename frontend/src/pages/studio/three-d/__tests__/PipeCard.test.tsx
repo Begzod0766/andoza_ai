@@ -13,7 +13,7 @@ vi.mock('@/components/ui/Toast', () => ({ showToast: toast }))
 const regrow = vi.hoisted(() => vi.fn())
 vi.mock('../usePipeGrow', () => ({ regrowPoints: regrow }))
 
-import { PipeCardBody } from '../PipeCard'
+import { PipeCardBody, pipeDeltaText } from '../PipeCard'
 
 const prices = money.prices as PlumbingPrices
 // The pipeOptions room: 2500 × 2000, a door on D at 8000, the riser at D's start.
@@ -159,5 +159,26 @@ describe('the pipe card', () => {
     await i18n.changeLanguage('en')
     render(<PipeCardBody sel={coldSel} />)
     expect(screen.getByText('Cold water pipe · 7.7 m')).toBeInTheDocument()
+  })
+})
+
+describe('pipeDeltaText on tiny changes', () => {
+  const t = i18n.t.bind(i18n) as any
+  it('metres only when the sum rounds to 0', () => {
+    expect(pipeDeltaText({ m: 0.1, uzs: 0 }, t)).toBe('+0.1 m quvur')
+  })
+  it('nothing changes when both are 0', () => {
+    expect(pipeDeltaText({ m: 0, uzs: 0 }, t)).toBe("Smeta o'zgarmaydi")
+  })
+})
+
+describe('PipeCard3D', () => {
+  it('renders nothing and clears the selection when the pipe layer is off', async () => {
+    const { PipeCard3D } = await import('../PipeCard')
+    useRoomStore.setState({ showPipeRuns: false })
+    usePipeSelection.getState().select(coldSel)
+    const { container } = render(<PipeCard3D />)
+    expect(container.innerHTML).toBe('')
+    expect(usePipeSelection.getState().sel).toBeNull()
   })
 })

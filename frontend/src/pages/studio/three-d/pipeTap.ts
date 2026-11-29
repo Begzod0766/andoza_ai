@@ -21,6 +21,15 @@ export function itemInFront(intersections: ReadonlyArray<{ object: THREE.Object3
   });
 }
 
+/**
+ * Whether the pipe's `click` stops there. R3F hands the click that trails a press to every object the press hit
+ * that has an `onClick`, so a pipe in front of a door or window must stop it, or the opening's hit plane (behind
+ * the wall face) takes it and its editor opens. Same rule as the press: an item in front keeps it.
+ */
+export function pipeClickStops(intersections: ReadonlyArray<{ object: THREE.Object3D; distance: number }>, pipeDistance: number): boolean {
+  return !itemInFront(intersections, pipeDistance);
+}
+
 /** The tube's radius, m: a finger's on a phone, a pointer's elsewhere. Safe where there is no matchMedia. */
 export function pipeHitRadius(): number {
   const coarse = typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;

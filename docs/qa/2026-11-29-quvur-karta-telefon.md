@@ -13,7 +13,11 @@ PR 4 (quvur UX MVP). Tekshiruv haqiqiy telefonda, WebView ichida o'tkaziladi.
 | Ikki barmoq bilan kattalashtirish quvurdan boshlansin | Kamera kattalashadi. Quvur tanlanmaydi | |
 | Bir barmoq bilan aylantirish quvurdan boshlansin | Kamera aylanadi. Quvur tanlanmaydi | |
 | Quvurni bosib turing | Tasodifiy tanlash yoki surish bo'lmaydi | |
-| Quvur qatlami ochiq. Quvurni bosing | Karta ochiladi | |
+| Devor menyusi (halqa) ochiq. Quvurni bosing | Avval halqa yopiladi, keyingi bosish kartani ochadi | |
+| Quvurni deraza yoki eshik kesishgan joyda bosing | Karta ochiladi. Eshik/deraza tahrirlagichi ochilmaydi | |
+| Karta ochiq. Telefon panelini «Jihozlar»da yoping yoki quvur qatlamini o'chiring | Karta yopiladi | |
+| Variantni tanlang va darhol «Bekor qilish» | Bir qadam qaytadi, hech narsa o'smaydi | |
+| Variantni tanlang va sahifani qayta yuklang | Tanlov saqlanadi | |
 | Karta ochiq. Kamerani aylantiring | Karta o'z joyida qoladi. Quvur belgisi quvur bilan birga yuradi | |
 | Karta ochiq. Stoyakni suring | Karta yopiladi yoki to'g'ri yangilanadi. Xato yo'q | |
 | Har bir variantni tanlang. So'mni «Smeta» yorlig'i bilan solishtiring | Karta farqi va Smeta farqi bir xil | |
