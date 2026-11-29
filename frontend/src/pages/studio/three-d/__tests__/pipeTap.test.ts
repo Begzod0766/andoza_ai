@@ -45,6 +45,18 @@ describe('a tap on a pipe', () => {
     s.tap.dispose(); s.controls.dispose()
   })
 
+  // A finger rolls a little on the glass, and the browser still calls it a click (the wall's ring opens on one):
+  // 6 px lost a quick tap on a pipe, and nothing opened at all (phone QA 2026-11-29, #413 1a).
+  it('a touch tap that rolls 9 px still opens', () => {
+    const s = setup()
+    s.down(1, 100, 300)
+    document.dispatchEvent(pointer('pointermove', 1, 109, 300))
+    vi.advanceTimersByTime(80)
+    document.dispatchEvent(pointer('pointerup', 1, 109, 300, 0))
+    expect(s.onTap).toHaveBeenCalledTimes(1)
+    s.tap.dispose(); s.controls.dispose()
+  })
+
   it("a move of 6 px is the camera's", () => {
     const s = setup()
     const az = s.controls.getAzimuthalAngle()

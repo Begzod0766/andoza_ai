@@ -864,7 +864,7 @@ export default function ThreeDPage() {
   // Live aspect ratio of the 3D canvas, the camera framing it drives, and the
   // resulting orbit-distance limits — see useCanvasFraming for the full story.
   const { canvasBoxRef, cam, initCam, topMinDist, maxPolarAngle } = useCanvasFraming({
-    preset, W, D, H, roomId: room.id, setPresetVersion,
+    preset, W, D, H, roomId: room.id, setPresetVersion, presetVersion,
   });
 
   const topView = preset === "top";

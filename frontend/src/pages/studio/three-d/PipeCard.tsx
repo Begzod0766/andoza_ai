@@ -110,7 +110,8 @@ export function PipeCardBody({ sel }: { sel: PipeSel }) {
       {opts.height && (
         <ChipRow label={t(`${K}.height`)} name="height" items={HEIGHTS.map(([k, key]) => {
             const d = opts.height![k];
-            const note = k === "floor" && floorSavesChase(d) ? t(`${K}.floor_no_chase`) : undefined;
+            // ...and kept under «Polda» once picked: the pick is when it matters (phone QA 2026-11-29).
+            const note = k === "floor" && (floorSavesChase(d) || (d === "current" && ds.pipesInWall !== false)) ? t(`${K}.floor_no_chase`) : undefined;
             return { k, text: t(`${K}.${key}`), d, note };
           })}
           onPick={(k, d) => pick({ waterTrunk: k === "default" ? undefined : (k as "floor" | "high") }, d)} />
@@ -139,7 +140,7 @@ function ChipRow({ label, name, items, onPick }: {
             <button type="button" aria-pressed={d === "current"} className={pill(d === "current")}
               onClick={() => d !== "current" && onPick(k, d)}>{text}</button>
             {d !== "current" && <Delta d={d} id={`delta-${name}-${k}`} />}
-            {d !== "current" && note && <span data-testid={`note-${name}-${k}`} className="text-[10px] text-[#6B7280]">{note}</span>}
+            {note && <span data-testid={`note-${name}-${k}`} className="text-[10px] text-[#6B7280]">{note}</span>}
           </div>
         ))}
       </div>

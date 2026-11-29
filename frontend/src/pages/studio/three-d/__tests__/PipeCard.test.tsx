@@ -1,6 +1,6 @@
 /** The pipe card (spec 2026-11-24 § B): a tapped pipe's choices, each with what it changes in the estimate. */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import { render, screen, fireEvent } from '@testing-library/react'
+import { cleanup, render, screen, fireEvent } from '@testing-library/react'
 import i18n from '@/i18n'
 import { useRoomStore } from '@/store/roomStore'
 import type { PlumbingPoint, RoomGeometry } from '@/store/types'
@@ -212,6 +212,25 @@ describe('PipeCardSheet', () => {
 describe('pipeDeltaText without prices', () => {
   it('0 m is still metres, never «unchanged» (a join can cost money at 0 m)', () => {
     expect(pipeDeltaText({ m: 0, uzs: null }, i18n.t.bind(i18n) as any)).toBe('0.0 m quvur')
+  })
+})
+
+describe('the floor note once «Polda» is picked', () => {
+  beforeEach(() => {
+    useRoomStore.getState().resetRoom()
+    useRoomStore.setState({ geometry, roomType: 'hammom', plumbing: points, plumbingRiser: { wallId: 'D', positionMm: 0 }, plumbingPrices: prices })
+  })
+  afterEach(() => cleanup())
+  // Phone QA 2026-11-29 (rasm 10): the note sat by the choice and went with the pick, so it was gone once it mattered.
+  it('stays under the picked «Polda», pipes in the wall', () => {
+    useRoomStore.getState().setDesignState({ waterTrunk: 'floor' })
+    render(<PipeCardBody sel={coldSel} />)
+    expect(screen.getByTestId('note-height-floor')).toHaveTextContent("devor o'yilmaydi")
+  })
+  it('is not said with the pipes on the wall surface', () => {
+    useRoomStore.getState().setDesignState({ waterTrunk: 'floor', pipesInWall: false })
+    render(<PipeCardBody sel={coldSel} />)
+    expect(screen.queryByTestId('note-height-floor')).toBeNull()
   })
 })
 
