@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { useRoomStore } from "@/store/roomStore";
 import type { DesignState } from "@/store/types";
-import { intlLocale } from "@/i18n";
+import { currentLanguage, intlLocale } from "@/i18n";
 import { formatDecimal } from "@/lib/utils";
 import { plumbingLayerShown } from "@/lib/plumbingStageOn";
 import { roomRiser } from "@/lib/plumbingRuns";
@@ -36,11 +36,30 @@ const saves = (d: PipeDelta) => (d.uzs ?? d.m) < 0;
 const pill = (on: boolean) =>
   `h-9 rounded-full border px-2 text-[12px] font-medium ${on ? "border-[#2E5BFF] bg-[#2E5BFF] text-white" : "border-black/15 text-[#111827]"}`;
 
+/**
+ * A choice's so'm difference as the card shows it under the choice (the owner, 2026-11-29: the metres and the
+ * full sum were too much; the estimate has them): «+282 ming», «−1.2 mln» (ru «тыс.»/«млн», en «k»/«M»), the
+ * rounding of formatUZSCompact. Under 1 000 so'm, or without prices, nothing.
+ */
+export function shortSum(uzs: number | null): string | null {
+  if (uzs === null) return null;
+  const abs = Math.abs(uzs);
+  if (abs < 1000) return null;
+  const thousands = Math.round(abs / 1000);
+  const s = uzs > 0 ? "+" : MINUS;
+  const lang = currentLanguage();
+  if (thousands < 1000) return `${s}${thousands}${lang === "ru" ? " тыс." : lang === "en" ? "k" : " ming"}`;
+  const mln = Math.round(abs / 100_000) / 10;
+  const n = Number.isInteger(mln) ? mln.toFixed(0) : mln.toFixed(1);
+  return lang === "ru" ? `${s}${n.replace(".", ",")} млн` : lang === "en" ? `${s}${n}M` : `${s}${n} mln`;
+}
+
 function Delta({ d, id }: { d: PipeDelta; id: string }) {
-  const { t } = useTranslation();
+  const text = shortSum(d.uzs);
+  if (!text) return null;
   return (
     <span data-testid={id} className={`text-[11px] ${saves(d) ? "text-[#16A34A]" : "text-[#6B7280]"}`}>
-      {pipeDeltaText(d, t)}
+      {text}
     </span>
   );
 }

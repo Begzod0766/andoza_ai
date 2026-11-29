@@ -14,7 +14,7 @@ const regrow = vi.hoisted(() => vi.fn())
 vi.mock('@react-three/drei', () => ({ Html: ({ children }: any) => <div>{children}</div> }))
 vi.mock('../usePipeGrow', () => ({ regrowPoints: regrow }))
 
-import { PipeCardBody, floorSavesChase, pipeDeltaText } from '../PipeCard'
+import { PipeCardBody, floorSavesChase, pipeDeltaText, shortSum } from '../PipeCard'
 
 const prices = money.prices as PlumbingPrices
 // The pipeOptions room: 2500 × 2000, a door on D at 8000, the riser at D's start.
@@ -103,38 +103,32 @@ describe('the pipe card', () => {
     expect(ds().waterScheme).toBeUndefined()
   })
 
-  it('each choice not in force shows its difference: + neutral, − green', () => {
+  // The owner, 2026-11-29: only a short so'm under each choice, no metres; the estimate has the rest.
+  it('each choice not in force shows its short so\'m: + neutral, − green, no metres', () => {
     useRoomStore.getState().setDesignState({ waterTrunk: 'high' })
     render(<PipeCardBody sel={coldSel} />)
-    // From 1 m back to 20 sm saves pipe: −0.2 m (900 → 700 mm of branches).
     const back = screen.getByTestId('delta-height-default')
-    expect(back.textContent).toMatch(/^−0\.2 m quvur, −[\d\s  ]+ so'm$/)
+    expect(back.textContent).toMatch(/^−\d+ ming$/)
     expect(back.className).toContain('text-[#16A34A]')
     const collector = screen.getByTestId('delta-join-collector')
-    expect(collector.textContent).toMatch(/^\+\d+\.\d m quvur, \+[\d\s  ]+ so'm$/)
+    expect(collector.textContent).toMatch(/^\+\d+(\.\d)? (ming|mln)$/)
     expect(collector.className).not.toContain('text-[#16A34A]')
     expect(screen.queryByTestId('delta-height-high')).toBeNull()
+    expect(document.body.textContent).not.toMatch(/m quvur/)
   })
 
-  it('thousands are grouped as the studio groups prices', () => {
-    render(<PipeCardBody sel={coldSel} />)
-    const text = screen.getByTestId('delta-join-collector').textContent!
-    const sum = Number(text.split(', ')[1].replace(/[^\d]/g, ''))
-    expect(text).toContain(`+${groupText(sum)} so'm`)
-  })
-
-  it('a zero difference: «Smeta o\'zgarmaydi»', () => {
+  it('a zero difference shows nothing under the choice', () => {
     // One cold point: its collector line is the tee trunk, so the metres match; with zero prices so does the money.
     const zero = JSON.parse(JSON.stringify(prices), (_k, v) => (typeof v === 'number' ? 0 : v)) as PlumbingPrices
     useRoomStore.setState({ plumbing: [pt('c1', 'cold', 'A', 1000, 550)], plumbingPrices: zero })
     render(<PipeCardBody sel={coldSel} />)
-    expect(screen.getByTestId('delta-join-collector').textContent).toBe("Smeta o'zgarmaydi")
+    expect(screen.queryByTestId('delta-join-collector')).toBeNull()
   })
 
-  it('no prices: metres only and «Narx yuklanmadi»', () => {
+  it('no prices: nothing under the choices, and «Narx yuklanmadi»', () => {
     useRoomStore.setState({ plumbingPrices: null })
     render(<PipeCardBody sel={coldSel} />)
-    expect(screen.getByTestId('delta-height-high').textContent).toBe('+0.2 m quvur')
+    expect(screen.queryByTestId('delta-height-high')).toBeNull()
     expect(screen.getByText('Narx yuklanmadi')).toBeInTheDocument()
   })
 
@@ -242,5 +236,29 @@ describe('floorSavesChase', () => {
     expect(floorSavesChase({ m: 0.9, uzs: 5000 })).toBe(false)
     expect(floorSavesChase({ m: 0.9, uzs: null })).toBe(false)
     expect(floorSavesChase('current')).toBe(false)
+  })
+})
+
+describe('shortSum', () => {
+  afterEach(async () => { await i18n.changeLanguage('uz') })
+  it('uz: ming and mln, signed, nothing under 1 000', async () => {
+    await i18n.changeLanguage('uz')
+    expect(shortSum(282460)).toBe('+282 ming')
+    expect(shortSum(-128000)).toBe('−128 ming')
+    expect(shortSum(1249000)).toBe('+1.2 mln')
+    expect(shortSum(2000000)).toBe('+2 mln')
+    expect(shortSum(999600)).toBe('+1 mln')
+    expect(shortSum(-1500)).toBe('−2 ming')
+    expect(shortSum(999)).toBeNull()
+    expect(shortSum(0)).toBeNull()
+    expect(shortSum(null)).toBeNull()
+  })
+  it('ru: тыс. and млн with a comma; en: k and M', async () => {
+    await i18n.changeLanguage('ru')
+    expect(shortSum(282460)).toBe('+282 тыс.')
+    expect(shortSum(-1249000)).toBe('−1,2 млн')
+    await i18n.changeLanguage('en')
+    expect(shortSum(282460)).toBe('+282k')
+    expect(shortSum(1249000)).toBe('+1.2M')
   })
 })
