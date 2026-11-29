@@ -146,10 +146,11 @@ narrow screen it docks at the bottom like the fixture card does):
   200 mm, default), «1 m» (1000 mm).
 - **Ulash:** water pipes only. «Troynik» / «Kollektor»: the same `designState.waterScheme` the panel's
   select writes (the panel select stays; both write one value).
-- **Cost under each choice not in force:** the difference against the scheme as it is now: pipe
-  metres (with the reserve, one decimal) and so'm (to the so'm, as the estimate shows it: phone QA 2026-11-29), sign shown, `−` in green, `+`
-  neutral. «Smeta o'zgarmaydi» when both are zero. Without prices (offline, request failed, guest
-  with no prices yet): metres only, plus a muted «Narx yuklanmadi».
+- **Cost under each choice not in force:** only the short so'm difference against the scheme as it
+  is now (the owner, 2026-11-29: metres and the full sum were too much; the estimate shows them):
+  «+282 ming», «−1.2 mln» (ru «тыс.»/«млн», en «k»/«M»), `−` in green, `+` neutral; nothing under
+  1 000 so'm. The toast after a pick still says the metres and the full sum. Without prices (offline,
+  request failed, guest with no prices yet): nothing under the choices, plus a muted «Narx yuklanmadi».
 - **After a pick:** the scheme redraws at once (the changed stretch grows again, A's animation, 0.5 s),
   a 3 s toast repeats the difference («+0,8 m quvur, +12 000 so'm»), and the change is one undo step
   (it goes through `setDesignState`, which is already undoable and autosaved).
