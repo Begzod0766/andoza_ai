@@ -640,7 +640,7 @@ export default function StudioPage() {
   }
 
   return (
-    <div className="relative flex flex-col h-[100dvh] overflow-hidden bg-paper">
+    <div className="studio-no-select relative flex flex-col h-[100dvh] overflow-hidden bg-paper">
       {/* Header — was two rows (title bar, then a separate tab-nav row);
           merged into one grid row so the canvas gets a full row of vertical
           space back. Three columns: [back+title] auto-width and left-aligned,
