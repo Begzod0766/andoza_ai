@@ -75,8 +75,9 @@ export function PipeCardBody({ sel }: { sel: PipeSel }) {
   };
   const way = opts.way;
   const onWay = () => {
-    if (way.kind === "one_way_door") return;
-    if (way.kind === "other") { pick({ pipeAvoid: { ...ds.pipeAvoid, [group]: sel.at } }, way.delta); return; }
+    if (way.kind === "one_way_door" || way.kind === "none") return;
+    // The spot the options chose: a tap on a node is moved 1 mm into a gap, or the pick would change nothing.
+    if (way.kind === "other") { pick({ pipeAvoid: { ...ds.pipeAvoid, [group]: way.spot } }, way.delta); return; }
     const { [group]: _gone, ...rest } = ds.pipeAvoid ?? {};
     pick({ pipeAvoid: Object.keys(rest).length > 0 ? rest : undefined }, way.delta);
   };
@@ -89,7 +90,7 @@ export function PipeCardBody({ sel }: { sel: PipeSel }) {
         <button type="button" aria-label={t("common.yopish")} onClick={close}
           className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[16px] leading-none text-[#6B7280]">✕</button>
       </div>
-      <div className="flex flex-col gap-1">
+      {way.kind !== "none" && <div className="flex flex-col gap-1">
         <span className="text-[11px] font-semibold text-[#6B7280]">{t(`${K}.way`)}</span>
         {way.kind === "one_way_door" ? (
           <span className="text-[11px] text-[#9CA3AF]">{t(`${K}.one_way_door`)}</span>
@@ -101,7 +102,7 @@ export function PipeCardBody({ sel }: { sel: PipeSel }) {
             <Delta d={way.delta} id="delta-way" />
           </>
         )}
-      </div>
+      </div>}
       {opts.height && (
         <ChipRow label={t(`${K}.height`)} name="height" items={HEIGHTS.map(([k, key]) => ({ k, text: t(`${K}.${key}`), d: opts.height![k] }))}
           onPick={(k, d) => pick({ waterTrunk: k === "default" ? undefined : (k as "floor" | "high") }, d)} />

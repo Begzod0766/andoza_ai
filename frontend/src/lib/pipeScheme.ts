@@ -143,17 +143,66 @@ function avoidGap(gaps: readonly Gap[], norm: (x: number) => number, spotMm: num
 }
 
 /**
+ * The cut: the largest gap that holds a door, else the largest gap (a tie keeps the first); an avoid spot
+ * inside a legal gap makes that gap the cut.
+ */
+function chooseCut(gaps: readonly Gap[], norm: (x: number) => number, avoidMm: number | undefined): number {
+  let cut = 0, cutLen = -1, cutDoor = false
+  gaps.forEach(({ len, door }, i) => {
+    if ((door && !cutDoor) || (door === cutDoor && len > cutLen + EPS)) { cut = i; cutLen = len; cutDoor = door }
+  })
+  if (avoidMm !== undefined) {
+    const i = avoidGap(gaps, norm, avoidMm)
+    if (i >= 0) cut = i
+  }
+  return cut
+}
+
+/**
  * Whether an avoid spot would move a group's trunk (the pipe card's «Boshqa tomondan», 2026-11-24): the same
  * test `trunkOf` applies, over the group's points together (water: cold and hot, which share one spot) and the
  * riser. Water is handed the room's doors unless its trunk lies on the floor; a drain none.
  */
 export function avoidIsLegal(input: SchemeInput, group: 'water' | 'drain', spotMm: number): boolean {
+  const g = groupGaps(input, group)
+  return !!g && Number.isFinite(spotMm) && avoidGap(g.gaps, g.norm, spotMm) >= 0
+}
+
+/** The doors a group's trunk may not pass: water's are the room's unless it lies on the floor; a drain's none. */
+export function trunkDoors(input: SchemeInput, group: 'water' | 'drain'): readonly number[] {
+  return group === 'water' && input.waterTrunkMm !== 0 ? input.doorsMm : []
+}
+
+function groupGaps(input: SchemeInput, group: 'water' | 'drain') {
   const perimeter = input.wallsMm.reduce((sum, w) => sum + w, 0)
   const points = input.points.filter((p) => (group === 'drain') === (p.kind === 'drain'))
-  if (!(perimeter > 0) || points.length === 0 || !Number.isFinite(spotMm)) return false
-  const doors = group === 'water' && input.waterTrunkMm !== 0 ? input.doorsMm : []
-  const { norm, gaps } = gapsOf(input, perimeter, points, doors)
-  return avoidGap(gaps, norm, spotMm) >= 0
+  if (!(perimeter > 0) || points.length === 0) return null
+  return gapsOf(input, perimeter, points, trunkDoors(input, group))
+}
+
+/**
+ * A legal avoid spot for a tap at `spotMm` (fix round 1, 2026-11-29): the tap itself when it lies in a legal
+ * gap; else, for a tap on a node (a point's or the riser's own place, which holds no gap), the spot 1 mm to
+ * one side. `towardRiser` (a branch tap) prefers the side whose gap leads from the node to the riser along
+ * today's trunk, so the pipe then goes round the other way; otherwise the first legal side, −1 mm first.
+ * Null when neither is legal. The returned spot is a loop position, possibly outside [0, perimeter).
+ */
+export function avoidSpot(input: SchemeInput, group: 'water' | 'drain', spotMm: number, towardRiser: boolean): number | null {
+  const g = groupGaps(input, group)
+  if (!g || !Number.isFinite(spotMm)) return null
+  const { norm, distinct, gaps } = g
+  if (avoidGap(gaps, norm, spotMm) >= 0) return spotMm
+  const legal = [spotMm - 1, spotMm + 1].filter((s) => avoidGap(gaps, norm, s) >= 0)
+  if (legal.length < 2 || !towardRiser) return legal[0] ?? null
+  const n = distinct.length
+  const k = distinct.findIndex((d) => Math.abs(d - norm(spotMm)) <= EPS)
+  const r = distinct.findIndex((d) => Math.abs(d - norm(input.riserMm)) <= EPS)
+  if (k < 0 || r < 0 || k === r) return legal[0]
+  // Forward from the node the gaps k, k+1, …, r−1 lead to the riser; if today's cut is among them, the riser lies behind.
+  const cut = chooseCut(gaps, norm, undefined)
+  let behind = false
+  for (let i = k; i !== r; i = (i + 1) % n) if (i === cut) behind = true
+  return behind ? spotMm - 1 : spotMm + 1
 }
 
 /**
@@ -167,17 +216,9 @@ function trunkOf(input: SchemeInput, perimeter: number, points: SchemePoint[], d
     const v = norm(x)
     return distinct.find((d) => Math.abs(v - d) <= EPS) ?? v
   }
-  // The cut: the largest gap that holds a door, else the largest gap; a tie keeps the first.
   const n = distinct.length
-  let cut = 0, cutLen = -1, cutDoor = false
-  gaps.forEach(({ len, door }, i) => {
-    if ((door && !cutDoor) || (door === cutDoor && len > cutLen + EPS)) { cut = i; cutLen = len; cutDoor = door }
-  })
-  // An avoid spot inside a legal gap makes it the cut.
-  if (avoidMm !== undefined) {
-    const i = avoidGap(gaps, norm, avoidMm)
-    if (i >= 0) { cut = i; cutLen = gaps[i].len }
-  }
+  const cut = chooseCut(gaps, norm, avoidMm)
+  const cutLen = gaps[cut].len
   const startMm = distinct[(cut + 1) % n]
   const lengthMm = perimeter - cutLen
   const t = (x: number) => norm(snap(x) - startMm)

@@ -5,7 +5,7 @@
  */
 import type { DesignState, PlumbingPoint, RoomGeometry } from '@/store/types'
 import { RESERVE, wallWalk, type RiserAt } from '@/lib/plumbingRuns'
-import { avoidIsLegal, buildScheme, routeOf, schemeInput, type PipeRoute, type PipeScheme } from '@/lib/pipeScheme'
+import { avoidSpot, buildScheme, routeOf, schemeInput, trunkDoors, type PipeRoute, type PipeScheme, type SchemeInput } from '@/lib/pipeScheme'
 import { pipeCost, type PlumbingPrices } from '@/lib/pipeCost'
 import type { PipeSel } from '@/features/studio/pipeSelection'
 
@@ -19,7 +19,11 @@ export interface PipeOptions {
   wide: boolean
   /** The group's total length, metres, with the reserve (as `plumbingSummary` shows it). */
   lengthM: number
-  way: { kind: 'other'; delta: PipeDelta } | { kind: 'back'; delta: PipeDelta } | { kind: 'one_way_door' }
+  /**
+   * `other`: the avoid spot to write (`spot`, the tap or 1 mm beside it when the tap is on a node). `none`: no
+   * second route and no door to blame (a drain or a floor trunk tapped where no side is legal): no «Yo'l» row.
+   */
+  way: { kind: 'other'; spot: RiserAt; delta: PipeDelta } | { kind: 'back'; delta: PipeDelta } | { kind: 'one_way_door' } | { kind: 'none' }
   height?: Record<PipeHeight, PipeDelta | 'current'>
   join?: Record<PipeJoin, PipeDelta | 'current'>
 }
@@ -32,6 +36,19 @@ const clean = (x: number) => (x === 0 ? 0 : x)
 function groupM(s: PipeScheme, group: 'water' | 'drain', reserve: number): number {
   const m = (l: { trunkMm: number; branchMm: number }) => round2(((l.trunkMm + l.branchMm) / 1000) * reserve)
   return group === 'water' ? m(s.pipes.water_20) : m(s.pipes.drain_50) + m(s.pipes.drain_110)
+}
+
+/** A loop position (mm, any lap) as a place on a wall, by the walls' whole-mm lengths the input was built from. */
+function atLoop(geometry: RoomGeometry, input: SchemeInput, mm: number): RiserAt | null {
+  const walk = wallWalk(geometry)
+  const perimeter = input.wallsMm.reduce((a, b) => a + b, 0)
+  if (walk.length !== input.wallsMm.length || !(perimeter > 0)) return null
+  let v = ((mm % perimeter) + perimeter) % perimeter
+  for (let i = 0; i < walk.length; i++) {
+    if (v < input.wallsMm[i] || i === walk.length - 1) return { wallId: walk[i].id, positionMm: Math.round(v) }
+    v -= input.wallsMm[i]
+  }
+  return null
 }
 
 const withTrunk = (route: PipeRoute, h: PipeHeight): PipeRoute => {
@@ -71,12 +88,17 @@ export function pipeOptions(args: {
     const r: PipeRoute = Object.keys(others).length > 0 ? { ...rest, avoid: others } : rest
     way = { kind: 'back', delta: alt(r) }
   } else {
-    const r: PipeRoute = { ...route, avoid: { ...route.avoid, [group]: sel.at } }
-    const input = schemeInput(geometry, riser, points, collector, r)
-    const spot = input.avoidMm?.[group]
-    way = spot !== undefined && avoidIsLegal(input, group, spot)
-      ? { kind: 'other', delta: delta(buildScheme(input), r) }
-      : { kind: 'one_way_door' }
+    const tapped: PipeRoute = { ...route, avoid: { ...route.avoid, [group]: sel.at } }
+    const input = schemeInput(geometry, riser, points, collector, tapped)
+    const tapMm = input.avoidMm?.[group]
+    const spotMm = tapMm === undefined ? null : avoidSpot(input, group, tapMm, sel.key.startsWith('branch-'))
+    const spot = spotMm === null ? null : spotMm === tapMm ? sel.at : atLoop(geometry, input, spotMm)
+    if (spot) {
+      const r: PipeRoute = { ...route, avoid: { ...route.avoid, [group]: spot } }
+      way = { kind: 'other', spot, delta: spot === sel.at ? delta(buildScheme(input), r) : alt(r) }
+    } else {
+      way = trunkDoors(input, group).length > 0 ? { kind: 'one_way_door' } : { kind: 'none' }
+    }
   }
 
   const { water_20, drain_50, drain_110 } = now.pipes

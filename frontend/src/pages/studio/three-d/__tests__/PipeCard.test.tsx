@@ -69,6 +69,13 @@ describe('the pipe card', () => {
     set.mockRestore()
   })
 
+  it('writes the spot the options chose, not the tapped one (a tap on a point\'s place)', () => {
+    const onNode: PipeSel = { ...drainSel, at: { wallId: 'A', positionMm: 1000 }, key: 'branch-d1' }
+    render(<PipeCardBody sel={onNode} />)
+    fireEvent.click(screen.getByRole('button', { name: "Boshqa tomondan aylanib o'tsin" }))
+    expect(ds().pipeAvoid).toEqual({ drain: { wallId: 'A', positionMm: 999 } })
+  })
+
   it('back to the first route removes the group\'s key, and the whole pipeAvoid when it empties', () => {
     useRoomStore.getState().setDesignState({ pipeAvoid: { drain: drainSel.at, water: coldSel.at } })
     const { unmount } = render(<PipeCardBody sel={drainSel} />)

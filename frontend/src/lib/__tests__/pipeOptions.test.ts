@@ -1,7 +1,8 @@
 /** The pipe card's choices (spec 2026-11-24 § B): what each one would cost against the scheme as it is. */
 import { describe, it, expect } from 'vitest'
 import type { DesignState, PlumbingPoint, RoomGeometry } from '@/store/types'
-import { avoidIsLegal, type SchemeInput } from '@/lib/pipeScheme'
+import { avoidIsLegal, pipeScheme, routeOf, type SchemeInput } from '@/lib/pipeScheme'
+import { plumbingSummary } from '@/lib/plumbingRuns'
 import type { PlumbingPrices } from '@/lib/pipeCost'
 import type { PipeSel } from '@/features/studio/pipeSelection'
 import { pipeOptions } from '@/lib/pipeOptions'
@@ -94,5 +95,33 @@ describe('pipeOptions', () => {
   it('a Ø110 stretch is wide', () => {
     expect(opts({ ...drainSel, key: 'trunk-drain-110-7000' })!.wide).toBe(true)
     expect(opts(drainSel)!.wide).toBe(false)
+  })
+  it('a drain tap on a point\'s exact place: still «other», on a spot 1 mm off that really moves the trunk', () => {
+    // d1's branch, at A 1000 (loop 1000): a node, in no gap. Toward the riser along the trunk is the gap 7000 → 1000.
+    const sel: PipeSel = { ...drainSel, at: { wallId: 'A', positionMm: 1000 }, key: 'branch-d1' }
+    const o = opts(sel)!
+    expect(o.way.kind).toBe('other')
+    if (o.way.kind !== 'other') throw new Error()
+    expect(o.way.spot).toEqual({ wallId: 'A', positionMm: 999 })
+    const before = pipeScheme(geometry, riser, points, false, {})
+    const after = pipeScheme(geometry, riser, points, false, routeOf({ pipeAvoid: { drain: o.way.spot } }))
+    expect(after.pipes.drain_50.trunkMm).not.toBe(before.pipes.drain_50.trunkMm)
+    expect(o.way.delta.m).not.toBe(0)
+  })
+  it('a tap on the riser\'s place: the first legal side', () => {
+    const o = opts({ ...drainSel, at: { wallId: 'D', positionMm: 0 } })!
+    expect(o.way.kind).toBe('other')
+    if (o.way.kind !== 'other') throw new Error()
+    expect(o.way.spot).not.toEqual({ wallId: 'D', positionMm: 0 })
+  })
+  it('an «other» on a gap spot keeps the tapped spot', () => {
+    const o = opts(drainSel)!
+    if (o.way.kind !== 'other') throw new Error()
+    expect(o.way.spot).toEqual(drainSel.at)
+  })
+  it('the title\'s length is the panel\'s (plumbingSummary)', () => {
+    const sum = plumbingSummary(geometry, points, riser)
+    expect(opts(coldSel)!.lengthM).toBe(sum.water.m)
+    expect(opts(drainSel)!.lengthM).toBe(sum.drain.m)
   })
 })
