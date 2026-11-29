@@ -22,7 +22,7 @@ const sign = (x: number) => (x > 0 ? "+" : x < 0 ? MINUS : "");
 /** A difference as the card and its toast say it: «+0.8 m quvur, +12 000 so'm», metres only without prices. */
 export function pipeDeltaText(d: PipeDelta, t: TFunction): string {
   const uzs = d.uzs === null ? null : Math.round(d.uzs);
-  if (d.m === 0 && !uzs) return t(`${K}.no_change`);
+  if (d.m === 0 && uzs === 0) return t(`${K}.no_change`);
   const m = `${sign(d.m)}${formatDecimal(Math.abs(d.m), 1)}`;
   if (uzs === null || uzs === 0) return t(`${K}.delta_m`, { m });
   return t(`${K}.delta`, { m, sum: `${sign(uzs)}${Math.abs(uzs).toLocaleString(intlLocale())}` });

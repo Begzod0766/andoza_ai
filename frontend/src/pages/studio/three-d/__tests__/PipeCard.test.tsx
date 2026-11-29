@@ -11,6 +11,7 @@ import money from '@/lib/__tests__/fixtures/pipeCost.json'
 const toast = vi.hoisted(() => vi.fn())
 vi.mock('@/components/ui/Toast', () => ({ showToast: toast }))
 const regrow = vi.hoisted(() => vi.fn())
+vi.mock('@react-three/drei', () => ({ Html: ({ children }: any) => <div>{children}</div> }))
 vi.mock('../usePipeGrow', () => ({ regrowPoints: regrow }))
 
 import { PipeCardBody, pipeDeltaText } from '../PipeCard'
@@ -173,12 +174,30 @@ describe('pipeDeltaText on tiny changes', () => {
 })
 
 describe('PipeCard3D', () => {
-  it('renders nothing and clears the selection when the pipe layer is off', async () => {
+  const layerOn = { viewStage: 'quvurlar' as const, plumbingStage: true }
+  afterEach(() => { useRoomStore.getState().resetRoom(); usePipeSelection.getState().select(null) })
+
+  it('renders nothing and clears the selection when the runs are off (layer on)', async () => {
     const { PipeCard3D } = await import('../PipeCard')
-    useRoomStore.setState({ showPipeRuns: false })
+    useRoomStore.setState({ ...layerOn, showPipeRuns: false })
     usePipeSelection.getState().select(coldSel)
     const { container } = render(<PipeCard3D />)
     expect(container.innerHTML).toBe('')
     expect(usePipeSelection.getState().sel).toBeNull()
+  })
+
+  it('renders the card when the layer and the runs are both on', async () => {
+    const { PipeCard3D } = await import('../PipeCard')
+    useRoomStore.setState({ ...layerOn, showPipeRuns: true })
+    usePipeSelection.getState().select(coldSel)
+    render(<PipeCard3D />)
+    expect(screen.getByText(/Sovuq suv quvuri/)).toBeInTheDocument()
+    expect(usePipeSelection.getState().sel).toBe(coldSel)
+  })
+})
+
+describe('pipeDeltaText without prices', () => {
+  it('0 m is still metres, never «unchanged» (a join can cost money at 0 m)', () => {
+    expect(pipeDeltaText({ m: 0, uzs: null }, i18n.t.bind(i18n) as any)).toBe('0.0 m quvur')
   })
 })
