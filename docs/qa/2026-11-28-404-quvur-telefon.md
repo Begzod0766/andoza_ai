@@ -1,4 +1,6 @@
-# Telefon QA: #404 (quvur stoyakdan o'sadi, quvur UX 3-PR) — iOS, 2026-11-28/29
+# Telefon QA: #404 (quvur o'sishi) + #406, #407, #408, #410 — iOS, 2026-11-28/29
+
+> **Qo'shimcha (29-noyabr, 2-qism):** asosiy sessiya so'rovi bilan #406 (SW'siz yangilanish banneri), #407 (iOS callout, ushlash nuqtasi), #408 (quvur kartasi) va #410 (o'sayotgan quvur tuzatildi) ham shu qurilmada tekshirildi — bandlar 8–21 va 1b/2b/5b, pastdagi «2-qism» bo'limida.
 
 **Nima tekshirildi:** web PR #404: santexnika bosqichida yangi nuqtaning quvuri stoyakdan nuqtagacha «o'sadi» (0.7 s), butun sxema sessiyada bir marta o'sadi (1.2 s), undo/redo va sudrashda qayta o'smaydi. #402 (quvur yo'lini saqlash) va #403 (quvur narxlari) ham prod'da. iOS ilovadagi Studio WebView'da, prod'da (andozaai.uz).
 
@@ -64,3 +66,74 @@
 - 11: ![11-egasi-xonasi-smeta-21mln](img/2026-11-28-404-11-egasi-xonasi-smeta-21mln.jpg)
 - 12: [video: issiq quvurning o'sishi (2 s, 200 KB)](img/2026-11-28-404-12-issiq-osish.mp4)
 - 13: ![13-yangi-bundle-butun-sxema-faqat-bosh](img/2026-11-28-404-13-yangi-bundle-butun-sxema-faqat-bosh.jpg) (`C5VE_COl`, Studio qayta ochilgandan keyin: 2.1–2.7 s boshlar, 2.8 s chiziqlar birdan)
+
+
+---
+
+# 2-qism: #406, #407, #408 va #410 (2026-11-29, 09:00–10:05)
+
+## Muhit (2-qism)
+
+| | |
+|---|---|
+| Qurilma | O'sha «iPhone 17 Pro (Andoza)», egasining akkaunti. **Egasining shu sessiyadagi ruxsati bilan yana bitta yangi sinov loyihasi** ochildi (birinchisi o'chirilgan edi): «Mening uyim», 1 xona «Hammom» 2.5 × 2.0 m. Unga devor halqasidan kir yuvish mashinasi (chap devor) va sochiq quritgich (o'ng devor) qo'yildi. |
+| Bundle | Bu qism davomida prod uch marta almashdi: `C5VE_COl` (#406, #407) → `BUMSMvH0` (#408) → **`CqSoFksQ`** (#410, 09:35 da `curl` bilan tasdiqlandi). 8–10, 14–21 va 1b/2b/5b bandlari Studio 09:36 da qaytadan ochilgandan keyin, aniq **`CqSoFksQ`** da bo'ldi. 11–13 bandlari 09:21–09:29 da, `BUMSMvH0`/`C5VE_COl` da (ikkalasida #407 bor). |
+| Ilova | `main` 49bcd72c dan debug build. **#406 ni taqlid qilish uchun faqat lokal, commit qilinmagan o'zgarish:** Studio sahifasi yuklangach WebView'ga kichik JS qo'yildi — u shu tabdagi **birinchi `fetch('/')` javobidagi entry nomini** `index-QAFAKE00.js` ga almashtiradi (deploydan keyingi holat kabi), keyingilarga tegmaydi (`sessionStorage`). Prod'ga hech narsa yozilmadi, tarmoqqa ortiqcha so'rov ketmadi. Test oxirida o'zgarish qaytarildi va toza build qayta o'rnatildi. |
+| Uzilishlar | 09:13–09:18 da boshqa sessiya («pipe-ux-spec») shu simulyatorda `simctl openurl` bilan Safari'da localhost sahifasini ochdi (jurnal: CoreSimulatorBridge «Opening URL»). Men to'xtadim, u boshqa simulyatorga o'tdi. 09:30–09:32 da simulyator o'zi o'chib qoldi (hech bir sessiya o'chirmagan), qayta yoqildi. Bu oraliqlardagi kuzatuvlar natijaga kiritilmadi. |
+
+## Natijalar (2-qism)
+
+| # | Band | Natija | Nima ko'rildi |
+|---|---|---|---|
+| 8 | #406: SW'siz, deploydan keyin «Yangi versiya tayyor» banneri chiqadi | ✅ (taqlid) | Studio 09:36 da ochildi, **09:41 da (5 daqiqalik `BUILD_CHECK_MS` bo'yicha) banner chiqdi**: «Yangi versiya tayyor. · Saqlab yangilash» (rasm 17). ⚠️ **Ilovani fondan qaytarganda tekshiruv ishlamadi:** ilova ikki marta fonga ketib qaytdi (Safari ustiga chiqqan), lekin banner chiqmadi — WKWebView `visibilitychange` ni yubormagan yoki fondagi taymer to'xtagan bo'lishi mumkin. Ya'ni iOS'da banner faqat sahifa oldinda 5 daqiqa turgandan keyin chiqadi. |
+| 9 | Banner «Rang» tugmasini yopmaydi | ✅ | Banner `y 622–662`, «Rang» tugmasi `y ≈ 730–760` — orasida ~70 px (rasm 17). |
+| 10 | «Saqlab yangilash» dan keyin undo va bosqich saqlanadi | ✅ | Bosqich «Quvurlar», undo faol (yangi issiq nuqta) holida bosildi. Sahifa qayta yuklandi: **bosqich «Quvurlar», undo faol, banner yo'q, nuqta saqlangan** (rasm 18). Undo bosilganda nuqta yo'qoldi, redo qaytardi. ⚠️ «Quvur yo'llarini ko'rsatish» belgisi qayta yuklanganda o'chib qoladi (1-qism, 1-kuzatuv). |
+| 11 | #407: Studio'da uzoq bosishda iOS matn tanlash / Copy-Look Up chiqmaydi | ⚠️ | Oddiy uzoq bosish: devorda (halqa chiqdi) va fonda (2 joy) — **menyu chiqmadi** (0/3). Lekin **fonda bir marta bosib, darhol bosib ushlash** (iOS «double-tap-hold») — **«?» tugmasining matni tanlandi va «Copy / Look Up / Translate» chiqdi (2/2)** (rasm 19). `studio-no-select` yuqori tugmalarga (undo/redo/?/⋮) yetib bormaganga o'xshaydi. |
+| 12 | Quritgich yoki mashinani uzoq bosganda siljimaydi | ✅ | Mashina (markazidan chetroq joyidan) va quritgich 1.4 s bosib turildi: «O'chirish» chiqdi, oldin/keyin skrinshotlari piksel bo'yicha solishtirildi — **siljish 0 px** (ikkalasida, rasm 20, 21). |
+| 13 | Surish va «O'chirish» ishlaydi | ✅ | «Jihozlar» bosqichida mashina chetidan ushlab devor bo'ylab surildi: baraban markazi jami ≈34 px, barmoq ≈35 px — **ushlangan nuqta saqlandi, markaz barmoqqa sakramadi**. «Tayyor xona» bosqichida surish kamerani aylantiradi (jihoz surilmaydi) — bu dizayn bo'yicha deb hisobladim. «O'chirish» menyusi ikkalasida chiqdi (bosilmadi). |
+| 14 | #408: quvurga tegish (6 px / 500 ms), nuqta/stoyak/mebel ustun, pinch/burish kartani ochmaydi | ❌ / ✅ | **Tik tarmoqlar** (nuqtaga ko'tarilgan qism) aniq bosilganda karta ochildi (4/4). **Gorizontal magistrallarni** (polda 20 sm da ham, 1 m da ham) aniq piksel ustidan bosganda **har safar devor halqasi ochildi, karta emas (4/4)** (rasm 26). Ya'ni devor bo'ylab yotgan quvurni tanlab bo'lmaydi. Halqa ochiq turganda quvurni bosish: avval halqa yopildi, ikkinchi bosish kartani ochdi ✅. Tarmoqdan boshlangan bir barmoqli surish va quvur ustidan boshlangan pinch — kamera harakatlandi, karta ham halqa ham ochilmadi ✅. Quvurni bosib turish va nuqta/stoyak ustunligi alohida sinalmadi. |
+| 15 | Tanlangan quvur yorug'lik bilan ajralib turadi | ⚠️ tekshirib bo'lmadi | 402 pt kenglikdagi ekranda karta tanlangan quvurni va uning atrofini to'liq yopadi. Kamera aylantirilganda karta quvurga bog'langan holda u bilan birga suriladi (ro'yxatda «karta o'z joyida qoladi» deyilgan — ⚠️). Yorug'likni aniq ko'ra olmadim. |
+| 16 | Yo'l / Balandlik / Ulash, ±m va ±so'm farqi; narx bo'lmasa faqat metr | ✅ / ⚠️ | Karta: «Issiq suv quvuri · 15.3 m», **Yo'l** «Boshqa tomondan aylanib o'tsin» (+0.8 m, +32 000 so'm), **Balandlik** Polda (+0.9 m, −291 000) / 20 sm / 1 m (−3.4 m, −136 000), **Ulash** Troynik / Kollektor (+6.0 m, +1 080 000) (rasm 22). Farqlar tanlovdan keyin qayta hisoblanadi va bir-biriga mos (Polda: −291 000 − (−136 000) = −155 000, rasm 23). Tejaydigan variant yashil. «Narx yo'q» (oflayn) holati tekshirilmadi (simulyatorda samolyot rejimi yo'q). ⚠️ «Polda»: quvur **ko'payadi** (+0.9 m), narx esa **kamayadi** (−291 000) — to'g'riligini spec bo'yicha tekshirish kerak. ⚠️ Joylashuv notekis: «Polda» va «20 sm» orasida katta bo'shliq, «1 m» alohida qatorda, «Kollektor» o'rtada (rasm 22). |
+| 17 | Tanlovdan keyin smeta va quvur yangilanadi, undo qaytaradi | ✅ (⚠️ 50 so'm) | «1 m»: quvur 15.3 → 11.9 m, 3D'da yuqoriga ko'tarildi, toast farqni takrorladi. **Smeta:** 1 m da jami **5 609 962** so'm, undo'dan keyin (20 sm) **5 746 012** so'm — farq **136 050** so'm, kartada **136 000** so'm (rasm 24, 25). Undo tanlovni va smetani qaytardi. ⚠️ Smeta sahifasidan 3D'ga qaytganda bosqich «Tayyor xona»ga tushdi va karta yopildi. |
+| 18 | Kollektor qutisi magistral balandligiga ergashadi | ✅ | «Kollektor» tanlandi (toast «+6.0 m quvur, +1 080 000 so'm», rasm 27), stoyak tagida kulrang quti paydo bo'ldi. «20 sm» → «1 m»: **quti magistral bilan birga yuqoriga ko'chdi** (rasm 28). |
+| 19 | Quvur qatlami o'chirilganda karta yopiladi | ✅ | Karta ochiq holda «Tayyor xonani ko'rish» bosildi (qatlam o'chdi) — karta yopildi. ⚠️ Karta ochiq turganda **bosqich ro'yxati kartaning ostida qoladi** (faqat «Quvurlar», «Suvoq» ko'rinadi), ro'yxatdan bosqich tanlab bo'lmaydi (rasm 29). |
+| 20 | Quvurni bosish eshik/deraza muharririni ochmaydi | ⚠️ qisman | Orqa devorga «Panorama» deraza qo'yildi, 1 m magistral uning tagidan o'tadi (kesishmaydi). Deraza tagidagi magistral bosildi: **deraza muharriri ochilmadi**, lekin devor halqasi ochildi (14-band xatosi). Quvur deraza bilan aniq kesishgan holat sinalmadi. |
+| 21 | Matnlar uz / ru / en | ✅ | Egasining ruxsati bilan ilova tili vaqtincha ru → en qilindi, oxirida **o'zbekchaga qaytarildi**. ru: «Труба горячей воды · 17,9 m», «Трасса / Высота / Подключение», «+2,4 м трубы, +98 000 сум»; en: «Hot water pipe · 17.9 m», «Route / Height / Connection», «+2.4 m of pipe, +98,000 UZS». Hammasi sig'adi (rasm 22, 30, 31). ⚠️ ru sarlavhada «m» lotincha (boshqa joyda «м»). ⚠️ ru'da jihozlar tugmasi yorlig'i «…нтехприбор…» va «Светильник» kesilib qoladi. |
+| 1b | #410: quvur stoyakdan nuqtagacha bo'lakma-bo'lak o'sadi | ✅ | `CqSoFksQ` da yangi issiq nuqta: **chiziqning o'zi** stoyakdan o'ng devor bo'ylab burchakkacha (≈0.1 s), burilib, keyin tarmoq yuqoriga nuqtagacha o'sdi (rasm 14, video 16). Qizil piksellar soni silliq ortdi: 402 → 466 → 587 → 673 → 734 → 793 → 852 → 889 → 919 → 944 → 955 → 968 (50 ms li kadrlarda, ease-out). |
+| 2b | Burchak ortidagi nuqtagacha oxirigacha o'sadi | ✅ | O'sish magistral bo'ylab burchakdan o'tib, ikkinchi devorda tarmoqqa burildi va nuqtagacha yetdi (rasm 14). |
+| 5b | Oxirida sakrash yoki birdan paydo bo'lish yo'q | ✅ (⚠️ qalinlik) | Quvur birdan paydo bo'lmaydi, joy bo'yicha sakrash yo'q. Faqat o'sish tugagach o'sayotgan chiziq (3 px) statik chiziqqa (2 px) almashadi — **yangi quvur va u o'tgan umumiy magistral bir kadrda ~1 px ingichkalashadi** (rasm 15). Kodda shunday belgilangan (`growWidth = lineWidth + 1`), lekin ko'zga tashlanadi. |
+
+## Boshqa kuzatuvlar (2-qism)
+
+1. **Gorizontal quvurni tanlab bo'lmaydi** (14): devor bo'ylab yotgan quvurni bosish devor halqasini ochadi. Ehtimol devor (yoki uning hit-plane'i) quvurning 5 sm li tegish trubkasidan oldin turadi va `stopPropagation` qiladi; yoki quvur trubkasi devor ichiga kirib ketgan (quvur devordan 4 sm uzoqda, trubka radiusi 5 sm).
+2. **Karta ochilganda kamera o'zgaradi:** kartani ochganda 3D ko'rinish boshqa burchakka sakraydi (rasm 22 vs 26).
+3. **Smeta ↔ 3D** almashganda bosqich «Tayyor xona»ga qaytadi, karta yopiladi, kamera boshlang'ich holatga keladi.
+4. Uy sahifasidagi smeta kartasi (18.0 → 17.7 mln) Studio'dagi «Jami xarajat» (5.6–5.7 mln) dan juda farq qiladi — boshqa narsani ko'rsatsa kerak, lekin foydalanuvchi uchun chalg'ituvchi.
+5. «Quvurlar» bosqichida «Bu bosqichda santexnika jihozlari hali yo'q» banneri mashina va quritgich bo'lsa ham chiqadi (oldingi QA'dagi kuzatuv takrorlandi).
+
+## Prod'da o'zgartirilgan narsalar (2-qism)
+
+- Egasining ruxsati bilan ikkinchi sinov loyihasi «Mening uyim» ochildi: mashina, quritgich, issiq nuqta, kollektor + 1 m, «Panorama» deraza. **O'chirish egasining tasdig'ini kutmoqda** (pastda yangilanadi).
+- Ilova tili ru → en → **uz qilib qaytarildi** (egasining ruxsati bilan).
+- Render, pullik va AI tugmalari bosilmadi. Kollektor/1 m tanlovlari faqat sinov xonasining smetasini o'zgartiradi, pul olinmaydi.
+
+## Rasmlar (2-qism)
+
+- 14: ![14-410-issiq-bolakma-bolak-osadi](img/2026-11-28-404-14-410-issiq-bolakma-bolak-osadi.jpg)
+- 15: ![15-410-oxirida-ingichkalashadi](img/2026-11-28-404-15-410-oxirida-ingichkalashadi.jpg) (2.30 / 2.35 s o'sayotgan, 2.40 s statik)
+- 16: [video: #410 dan keyin issiq quvurning o'sishi (1.5 s, 160 KB)](img/2026-11-28-404-16-410-issiq-osish.mp4)
+- 17: ![17-406-banner-rang-ustida](img/2026-11-28-404-17-406-banner-rang-ustida.jpg)
+- 18: ![18-406-saqlab-yangilash-bosqich-undo](img/2026-11-28-404-18-406-saqlab-yangilash-bosqich-undo.jpg)
+- 19: ![19-407-ikki-bosish-callout](img/2026-11-28-404-19-407-ikki-bosish-callout.jpg)
+- 20: ![20-407-mashina-ochirish-siljimadi](img/2026-11-28-404-20-407-mashina-ochirish-siljimadi.jpg)
+- 21: ![21-407-quritgich-ochirish-siljimadi](img/2026-11-28-404-21-407-quritgich-ochirish-siljimadi.jpg)
+- 22: ![22-408-quvur-kartasi-uz](img/2026-11-28-404-22-408-quvur-kartasi-uz.jpg)
+- 23: ![23-408-1m-tanlandi](img/2026-11-28-404-23-408-1m-tanlandi.jpg)
+- 24: ![24-408-smeta-1m](img/2026-11-28-404-24-408-smeta-1m.jpg)
+- 25: ![25-408-smeta-20sm-undo](img/2026-11-28-404-25-408-smeta-20sm-undo.jpg)
+- 26: ![26-408-magistral-bosilganda-devor-halqasi](img/2026-11-28-404-26-408-magistral-bosilganda-devor-halqasi.jpg)
+- 27: ![27-408-kollektor-toast](img/2026-11-28-404-27-408-kollektor-toast.jpg)
+- 28: ![28-408-kollektor-qutisi-20sm-1m](img/2026-11-28-404-28-408-kollektor-qutisi-20sm-1m.jpg) (chapda 20 sm, o'ngda 1 m)
+- 29: ![29-408-karta-bosqich-royxatini-yopadi](img/2026-11-28-404-29-408-karta-bosqich-royxatini-yopadi.jpg)
+- 30: ![30-408-karta-ru](img/2026-11-28-404-30-408-karta-ru.jpg)
+- 31: ![31-408-karta-en](img/2026-11-28-404-31-408-karta-en.jpg)
