@@ -9,7 +9,8 @@ import { avoidSpot, buildScheme, routeOf, schemeInput, trunkDoors, type PipeRout
 import { pipeCost, type PlumbingPrices } from '@/lib/pipeCost'
 import type { PipeSel } from '@/features/studio/pipeSelection'
 
-/** A choice's difference: `m` with the reserve, one decimal; `uzs` rounded to 1 000, null without prices. */
+/** A choice's difference: `m` with the reserve, one decimal; `uzs` to the so'm, as the estimate shows it (phone QA
+ * 2026-11-29: rounded to 1 000 it read 136 000 against the estimate's 136 050), null without prices. */
 export interface PipeDelta { m: number; uzs: number | null }
 export type PipeHeight = 'floor' | 'default' | 'high'
 export type PipeJoin = 'tee' | 'collector'
@@ -76,7 +77,7 @@ export function pipeOptions(args: {
     const c = cost(alt, r)
     return {
       m: clean(Math.round((groupM(alt, group, reserve) - nowM) * 10) / 10),
-      uzs: c === null || nowCost === null ? null : clean(Math.round((c - nowCost) / 1000) * 1000),
+      uzs: c === null || nowCost === null ? null : clean(Math.round(c - nowCost)),
     }
   }
   const alt = (r: PipeRoute, withCollector = collector) => delta(buildScheme(schemeInput(geometry, riser, points, withCollector, r)), r)

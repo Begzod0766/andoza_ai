@@ -14,7 +14,7 @@ const regrow = vi.hoisted(() => vi.fn())
 vi.mock('@react-three/drei', () => ({ Html: ({ children }: any) => <div>{children}</div> }))
 vi.mock('../usePipeGrow', () => ({ regrowPoints: regrow }))
 
-import { PipeCardBody, pipeDeltaText } from '../PipeCard'
+import { PipeCardBody, floorSavesChase, pipeDeltaText } from '../PipeCard'
 
 const prices = money.prices as PlumbingPrices
 // The pipeOptions room: 2500 × 2000, a door on D at 8000, the riser at D's start.
@@ -155,7 +155,8 @@ describe('the pipe card', () => {
   it('ru and en titles', async () => {
     await i18n.changeLanguage('ru')
     const { unmount } = render(<PipeCardBody sel={drainSel} />)
-    expect(screen.getByText(/^Канализационная труба · /)).toBeInTheDocument()
+    // The metre in Cyrillic, as everywhere else in Russian (phone QA 2026-11-29 rasm 30).
+    expect(screen.getByText(/^Канализационная труба · [\d,]+ м$/)).toBeInTheDocument()
     unmount()
     await i18n.changeLanguage('en')
     render(<PipeCardBody sel={coldSel} />)
@@ -173,31 +174,54 @@ describe('pipeDeltaText on tiny changes', () => {
   })
 })
 
-describe('PipeCard3D', () => {
+describe('PipeCardSheet', () => {
   const layerOn = { viewStage: 'quvurlar' as const, plumbingStage: true }
   afterEach(() => { useRoomStore.getState().resetRoom(); usePipeSelection.getState().select(null) })
 
   it('renders nothing and clears the selection when the runs are off (layer on)', async () => {
-    const { PipeCard3D } = await import('../PipeCard')
+    const { PipeCardSheet } = await import('../PipeCard')
     useRoomStore.setState({ ...layerOn, showPipeRuns: false })
     usePipeSelection.getState().select(coldSel)
-    const { container } = render(<PipeCard3D />)
+    const { container } = render(<PipeCardSheet />)
     expect(container.innerHTML).toBe('')
     expect(usePipeSelection.getState().sel).toBeNull()
   })
 
   it('renders the card when the layer and the runs are both on', async () => {
-    const { PipeCard3D } = await import('../PipeCard')
+    const { PipeCardSheet } = await import('../PipeCard')
     useRoomStore.setState({ ...layerOn, showPipeRuns: true })
     usePipeSelection.getState().select(coldSel)
-    render(<PipeCard3D />)
+    render(<PipeCardSheet />)
     expect(screen.getByText(/Sovuq suv quvuri/)).toBeInTheDocument()
     expect(usePipeSelection.getState().sel).toBe(coldSel)
+  })
+
+  it('is docked, under the open stage list (z 90) and over the 3D buttons (z 83)', async () => {
+    const { PipeCardSheet, PIPE_SHEET_Z } = await import('../PipeCard')
+    useRoomStore.setState({ ...layerOn, showPipeRuns: true })
+    usePipeSelection.getState().select(coldSel)
+    render(<PipeCardSheet />)
+    const sheet = screen.getByRole('dialog').parentElement!
+    expect(sheet.className).toMatch(/\bbottom-3\b/)
+    expect(Number(sheet.style.zIndex)).toBe(PIPE_SHEET_Z)
+    expect(PIPE_SHEET_Z).toBeGreaterThan(83)
+    expect(PIPE_SHEET_Z).toBeLessThan(90)
   })
 })
 
 describe('pipeDeltaText without prices', () => {
   it('0 m is still metres, never «unchanged» (a join can cost money at 0 m)', () => {
     expect(pipeDeltaText({ m: 0, uzs: null }, i18n.t.bind(i18n) as any)).toBe('0.0 m quvur')
+  })
+})
+
+describe('floorSavesChase', () => {
+  // «Polda» +0.9 m yet −291 000 so'm on the phone: the floor trunk drops its wall chase. The card says so.
+  it('only for more pipe at a lower price', () => {
+    expect(floorSavesChase({ m: 0.9, uzs: -291000 })).toBe(true)
+    expect(floorSavesChase({ m: -0.7, uzs: -202210 })).toBe(false)
+    expect(floorSavesChase({ m: 0.9, uzs: 5000 })).toBe(false)
+    expect(floorSavesChase({ m: 0.9, uzs: null })).toBe(false)
+    expect(floorSavesChase('current')).toBe(false)
   })
 })

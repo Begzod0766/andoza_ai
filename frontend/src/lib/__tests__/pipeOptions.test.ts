@@ -1,9 +1,9 @@
 /** The pipe card's choices (spec 2026-11-24 § B): what each one would cost against the scheme as it is. */
 import { describe, it, expect } from 'vitest'
 import type { DesignState, PlumbingPoint, RoomGeometry } from '@/store/types'
-import { avoidIsLegal, pipeScheme, routeOf, type SchemeInput } from '@/lib/pipeScheme'
+import { avoidIsLegal, buildScheme, pipeScheme, routeOf, schemeInput, type SchemeInput } from '@/lib/pipeScheme'
 import { plumbingSummary } from '@/lib/plumbingRuns'
-import type { PlumbingPrices } from '@/lib/pipeCost'
+import { pipeCost, type PlumbingPrices } from '@/lib/pipeCost'
 import type { PipeSel } from '@/features/studio/pipeSelection'
 import { pipeOptions } from '@/lib/pipeOptions'
 import money from './fixtures/pipeCost.json'
@@ -60,7 +60,12 @@ describe('pipeOptions', () => {
     if (o.way.kind !== 'other') throw new Error()
     expect(o.way.delta.m).toBeGreaterThan(0)
     expect(o.way.delta.uzs).toBeGreaterThan(0)
-    expect(o.way.delta.uzs! % 1000).toBe(0)
+    // To the so'm, as the estimate shows it (phone QA 2026-11-29: the card said 136 000, the estimate 136 050).
+    const cost = (avoid?: { drain: { wallId: string; positionMm: number } }) => {
+      const route = routeOf({ pipeAvoid: avoid } as DesignState)
+      return pipeCost(buildScheme(schemeInput(geometry, riser, points, false, route)), prices, { pipesInWall: true, waterTrunkInFloor: false })
+    }
+    expect(o.way.delta.uzs).toBe(cost({ drain: o.way.spot }) - cost())
     expect(o.height).toBeUndefined()
     expect(o.join).toBeUndefined()
   })
@@ -79,6 +84,12 @@ describe('pipeOptions', () => {
     const high = opts(coldSel, { waterTrunk: 'high' } as DesignState)!
     expect(high.height!.high).toBe('current')
     expect((high.height!.default as { m: number }).m).toBeLessThan(0)
+  })
+  it('a floor trunk saves its wall chase: why «Polda» can add metres yet cost less (phone QA 2026-11-29)', () => {
+    const chased = opts(coldSel)!.height!.floor as { uzs: number }
+    const bare = opts(coldSel, { pipesInWall: false } as DesignState)!.height!.floor as { uzs: number }
+    // Same pipe either way; with pipes in the wall the floor trunk also drops the trunk's chase.
+    expect(chased.uzs).toBeLessThan(bare.uzs)
   })
   it('no prices: metres only', () => {
     const o = opts(coldSel, {} as DesignState, null)!

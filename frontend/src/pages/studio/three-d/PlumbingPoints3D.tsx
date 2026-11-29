@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { Line } from "@react-three/drei";
 import { useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
 import { useStore } from "zustand";
@@ -21,9 +22,10 @@ import type { SchemePolyline } from "@/lib/pipeScheme";
 type Pt = [number, number, number];
 const HEAD_RADIUS = 0.02;
 
-/** A scheme line's width, px: the Ø110 way thicker. A growing pipe is one px wider than its static self. */
-const lineWidth = (diameterMm: number) => (diameterMm === 110 ? 4 : 2);
-const growWidth = (diameterMm: number) => lineWidth(diameterMm) + 1;
+/** A scheme line's width, px: the Ø110 way thicker. */
+export const lineWidth = (diameterMm: number) => (diameterMm === 110 ? 4 : 2);
+/** A growing pipe's width: its static self's, so the hand-over at the end does not thin it (phone QA 2026-11-29). */
+export const growWidth = (diameterMm: number) => lineWidth(diameterMm);
 const NO_SEGMENTS = new Float32Array(0);
 
 /**
@@ -109,12 +111,20 @@ function GrowingPipes({ grow, whole, pipes, paths }: {
 /** What a tap on a pipe hands its listener (Task 11 selects the pipe with it). */
 export type PipeHit = { kind: SchemeKind; diameterMm: number; point: THREE.Vector3; key: string };
 
-/** A tube along a drawn polyline, corners kept (chordal, tension 0); null where it has no length. */
-function hitTube(points: Pt[], radius: number): THREE.TubeGeometry | null {
+/**
+ * A tube along a drawn polyline, one straight piece per segment; null where it has no length. Not one curve
+ * through the corners: a CatmullRom between them bowed up to 30 cm off a trunk, out behind its wall, so a tap
+ * on the trunk missed it and went to the wall's ring (phone QA 2026-11-29).
+ */
+export function hitTube(points: Pt[], radius: number): THREE.BufferGeometry | null {
   const pts = points.filter((q, i) => i === 0 || Math.hypot(q[0] - points[i - 1][0], q[1] - points[i - 1][1], q[2] - points[i - 1][2]) > 1e-4);
   if (pts.length < 2) return null;
-  const curve = new THREE.CatmullRomCurve3(pts.map((q) => new THREE.Vector3(...q)), false, "chordal", 0);
-  return new THREE.TubeGeometry(curve, pts.length * 8, radius, 6, false);
+  const pieces = pts.slice(1).map((q, i) =>
+    new THREE.TubeGeometry(new THREE.LineCurve3(new THREE.Vector3(...pts[i]), new THREE.Vector3(...q)), 1, radius, 6, false));
+  if (pieces.length === 1) return pieces[0];
+  const merged = mergeGeometries(pieces);
+  pieces.forEach((g) => g.dispose());
+  return merged;
 }
 
 /**

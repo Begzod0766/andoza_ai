@@ -147,7 +147,7 @@ narrow screen it docks at the bottom like the fixture card does):
 - **Ulash:** water pipes only. «Troynik» / «Kollektor»: the same `designState.waterScheme` the panel's
   select writes (the panel select stays; both write one value).
 - **Cost under each choice not in force:** the difference against the scheme as it is now: pipe
-  metres (with the reserve, one decimal) and so'm (rounded to 1 000), sign shown, `−` in green, `+`
+  metres (with the reserve, one decimal) and so'm (to the so'm, as the estimate shows it: phone QA 2026-11-29), sign shown, `−` in green, `+`
   neutral. «Smeta o'zgarmaydi» when both are zero. Without prices (offline, request failed, guest
   with no prices yet): metres only, plus a muted «Narx yuklanmadi».
 - **After a pick:** the scheme redraws at once (the changed stretch grows again, A's animation, 0.5 s),
