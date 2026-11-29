@@ -1119,7 +1119,27 @@
       "add_named": "Qo'shish: {{name}}",
       "remove_named": "Olib tashlash: {{name}}",
       "catalog_empty": "Katalogda santexnika topilmadi.",
-      "placed_count": "xonada: {{count}}"
+      "placed_count": "xonada: {{count}}",
+      "pipe_card": {
+        "title_cold": "Sovuq suv quvuri",
+        "title_hot": "Issiq suv quvuri",
+        "title_drain": "Kanalizatsiya quvuri",
+        "way": "Yo'l",
+        "other_way": "Boshqa tomondan aylanib o'tsin",
+        "way_back": "Avvalgi yo'lga qaytarish",
+        "one_way_door": "Eshik sabab yo'l bitta",
+        "height": "Balandlik",
+        "height_floor": "Polda",
+        "height_20": "20 sm",
+        "height_1m": "1 m",
+        "join": "Ulash",
+        "tee": "Troynik",
+        "collector": "Kollektor",
+        "delta": "{{m}} m quvur, {{sum}} so'm",
+        "delta_m": "{{m}} m quvur",
+        "no_change": "Smeta o'zgarmaydi",
+        "no_prices": "Narx yuklanmadi"
+      }
     },
     "backsplash": {
       "title": "Oshxona fartugi",

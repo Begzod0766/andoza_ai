@@ -52,6 +52,7 @@ import { RoomScanReference, type ScanSwapRequest } from "./RoomScanOverlay";
 import { DraggableLightModels } from "./LightingComponents";
 import { DraggableElectricalModels } from "./ElectricalComponents";
 import { PlumbingPoints3D } from "./PlumbingPoints3D";
+import { PipeCard3D } from "./PipeCard";
 import { pipeSpotAt, type PipeSel } from "@/features/studio/pipeSelection";
 import { TowelRails3D } from "./TowelRails3D";
 import { Backsplashes3D } from "./Backsplashes3D";
@@ -1056,6 +1057,8 @@ export function ThreeDCanvasScene({
           kind: hit.kind, group: hit.kind === "drain" ? "drain" : "water", at: pipeSpotAt(geometry, hit.point),
           world: [hit.point.x, hit.point.y, hit.point.z], key: hit.key,
         }))} />
+        {/* The tapped pipe's card (PR4, 2026-11-24), at the tapped spot as a fixture's card floats over it. */}
+        {onSelectPipe && <PipeCard3D />}
         {drawn('jihozlar') && <TowelRails3D controlsRef={controlsRef} hiddenWalls={behind} onSelect={onSelectFixture} />}
         {drawn('boyoq') && <Backsplashes3D hiddenWalls={behind} />}
         <Riser3D controlsRef={controlsRef} hiddenWalls={behind} />

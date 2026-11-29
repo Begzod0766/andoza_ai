@@ -1119,7 +1119,27 @@
       "add_named": "Add: {{name}}",
       "remove_named": "Remove: {{name}}",
       "catalog_empty": "No plumbing in the catalog.",
-      "placed_count": "in the room: {{count}}"
+      "placed_count": "in the room: {{count}}",
+      "pipe_card": {
+        "title_cold": "Cold water pipe",
+        "title_hot": "Hot water pipe",
+        "title_drain": "Drain pipe",
+        "way": "Route",
+        "other_way": "Go round the other way",
+        "way_back": "Back to the first route",
+        "one_way_door": "Only one route: the door is in the way",
+        "height": "Height",
+        "height_floor": "In the floor",
+        "height_20": "20 cm",
+        "height_1m": "1 m",
+        "join": "Connection",
+        "tee": "Tees",
+        "collector": "Manifold",
+        "delta": "{{m}} m of pipe, {{sum}} UZS",
+        "delta_m": "{{m}} m of pipe",
+        "no_change": "The estimate stays the same",
+        "no_prices": "Prices not loaded"
+      }
     },
     "backsplash": {
       "title": "Kitchen backsplash",

@@ -105,12 +105,13 @@ interface Trunk {
   corners: number[]
 }
 
+interface Gap { a: number; len: number; door: boolean }
+
 /**
- * The trunk that joins the riser to `points`: the loop less its cut (the rule's steps 2–7). `doorsMm` are
- * the doors it may not pass: a water trunk's are the room's; a drain trunk lies on the floor and passes
- * under them (the owner's ruling, 2026-11-11), so it is handed none.
+ * The loop cut into gaps between the distinct positions of the riser and `points` (the rule's steps 2–4):
+ * each gap's start, length, and whether it holds one of `doorsMm`.
  */
-function trunkOf(input: SchemeInput, perimeter: number, points: SchemePoint[], doorsMm: readonly number[], avoidMm?: number): Trunk {
+function gapsOf(input: SchemeInput, perimeter: number, points: readonly SchemePoint[], doorsMm: readonly number[]) {
   const norm = (x: number) => {
     const r = ((x % perimeter) + perimeter) % perimeter
     return perimeter - r < EPS ? 0 : r
@@ -119,6 +120,49 @@ function trunkOf(input: SchemeInput, perimeter: number, points: SchemePoint[], d
   for (const v of [input.riserMm, ...points.map((p) => p.sMm)].map(norm).sort((a, b) => a - b)) {
     if (distinct.length === 0 || v - distinct[distinct.length - 1] > EPS) distinct.push(v)
   }
+  const n = distinct.length
+  const gaps: Gap[] = []
+  for (let i = 0; i < n; i++) {
+    const a = distinct[i]
+    const len = n === 1 ? perimeter : i < n - 1 ? distinct[i + 1] - a : perimeter - a + distinct[0]
+    const door = doorsMm.some((d) => { const f = norm(d - a); return f > EPS && f < len - EPS })
+    gaps.push({ a, len, door })
+  }
+  return { norm, distinct, gaps }
+}
+
+/**
+ * The gap an avoid spot makes the cut, or -1: the gap holding it strictly inside, unless a door-bearing gap
+ * exists and this one has no door (a door is the stronger reason). A spot on a node (a point or the riser) is in no gap.
+ */
+function avoidGap(gaps: readonly Gap[], norm: (x: number) => number, spotMm: number): number {
+  const v = norm(spotMm)
+  const anyDoor = gaps.some((g) => g.door)
+  const i = gaps.findIndex((g) => { const f = norm(v - g.a); return f > EPS && f < g.len - EPS })
+  return i >= 0 && (!anyDoor || gaps[i].door) ? i : -1
+}
+
+/**
+ * Whether an avoid spot would move a group's trunk (the pipe card's «Boshqa tomondan», 2026-11-24): the same
+ * test `trunkOf` applies, over the group's points together (water: cold and hot, which share one spot) and the
+ * riser. Water is handed the room's doors unless its trunk lies on the floor; a drain none.
+ */
+export function avoidIsLegal(input: SchemeInput, group: 'water' | 'drain', spotMm: number): boolean {
+  const perimeter = input.wallsMm.reduce((sum, w) => sum + w, 0)
+  const points = input.points.filter((p) => (group === 'drain') === (p.kind === 'drain'))
+  if (!(perimeter > 0) || points.length === 0 || !Number.isFinite(spotMm)) return false
+  const doors = group === 'water' && input.waterTrunkMm !== 0 ? input.doorsMm : []
+  const { norm, gaps } = gapsOf(input, perimeter, points, doors)
+  return avoidGap(gaps, norm, spotMm) >= 0
+}
+
+/**
+ * The trunk that joins the riser to `points`: the loop less its cut (the rule's steps 2–7). `doorsMm` are
+ * the doors it may not pass: a water trunk's are the room's; a drain trunk lies on the floor and passes
+ * under them (the owner's ruling, 2026-11-11), so it is handed none.
+ */
+function trunkOf(input: SchemeInput, perimeter: number, points: SchemePoint[], doorsMm: readonly number[], avoidMm?: number): Trunk {
+  const { norm, distinct, gaps } = gapsOf(input, perimeter, points, doorsMm)
   const snap = (x: number) => {
     const v = norm(x)
     return distinct.find((d) => Math.abs(v - d) <= EPS) ?? v
@@ -126,21 +170,13 @@ function trunkOf(input: SchemeInput, perimeter: number, points: SchemePoint[], d
   // The cut: the largest gap that holds a door, else the largest gap; a tie keeps the first.
   const n = distinct.length
   let cut = 0, cutLen = -1, cutDoor = false
-  const gaps: Array<{ a: number; len: number; door: boolean }> = []
-  for (let i = 0; i < n; i++) {
-    const a = distinct[i]
-    const len = n === 1 ? perimeter : i < n - 1 ? distinct[i + 1] - a : perimeter - a + distinct[0]
-    const door = doorsMm.some((d) => { const f = norm(d - a); return f > EPS && f < len - EPS })
-    gaps.push({ a, len, door })
+  gaps.forEach(({ len, door }, i) => {
     if ((door && !cutDoor) || (door === cutDoor && len > cutLen + EPS)) { cut = i; cutLen = len; cutDoor = door }
-  }
-  // An avoid spot inside a gap makes it the cut, unless a door-bearing gap exists and this one has no door
-  // (a door is the stronger reason). A spot on a node (a point or the riser) is in no gap: ignored.
+  })
+  // An avoid spot inside a legal gap makes it the cut.
   if (avoidMm !== undefined) {
-    const v = norm(avoidMm)
-    const anyDoor = gaps.some((g) => g.door)
-    const i = gaps.findIndex((g) => { const f = norm(v - g.a); return f > EPS && f < g.len - EPS })
-    if (i >= 0 && (!anyDoor || gaps[i].door)) { cut = i; cutLen = gaps[i].len; cutDoor = gaps[i].door }
+    const i = avoidGap(gaps, norm, avoidMm)
+    if (i >= 0) { cut = i; cutLen = gaps[i].len }
   }
   const startMm = distinct[(cut + 1) % n]
   const lengthMm = perimeter - cutLen
@@ -511,7 +547,7 @@ export function pathToPoint(geometry: RoomGeometry, scheme: PipeScheme, riserMm:
 export const PIPE_COLOUR = { drain: '#475569', cold: '#3B82F6', hot: '#EF4444' } as const
 
 /** How high a line at floor level is drawn, metres: just above the floor, so the floor does not cover it. */
-const FLOOR_LIFT_M = 0.015
+export const FLOOR_LIFT_M = 0.015
 
 /** A scheme line's points as drawn: nothing below `FLOOR_LIFT_M`. The scheme's heights are unchanged. */
 export function drawnPoints(line: SchemePolyline): Array<[number, number, number]> {

@@ -8,7 +8,7 @@ import { useRoomStore } from "@/store/roomStore";
 import type { PlumbingPoint, RoomGeometry } from "@/store/roomStore";
 import { riserPose, roomRiser, wallWalk } from "@/lib/plumbingRuns";
 import { plumbingLayerShown } from "@/lib/plumbingStageOn";
-import { pipeScheme, pathToPoint, schemeInput, routeOf, WATER_TRUNK_HEIGHTS, WATER_TRUNK_MM, schemePolylines, drawnPoints, PIPE_COLOUR as COLOUR } from "@/lib/pipeScheme";
+import { pipeScheme, pathToPoint, schemeInput, routeOf, WATER_TRUNK_HEIGHTS, WATER_TRUNK_MM, schemePolylines, drawnPoints, FLOOR_LIFT_M, PIPE_COLOUR as COLOUR } from "@/lib/pipeScheme";
 import { withRailPoints } from "@/lib/towelRail";
 import { withWasherPoints } from "@/lib/washer";
 import type { RiserAt } from "@/lib/plumbingRuns";
@@ -149,24 +149,31 @@ function PipeHitTubes({ pipes, onTap }: { pipes: SchemePolyline[]; onTap?: (e: P
   );
 }
 
-/** The collector's box, metres (2026-11-18): 40 wide, 25 tall, 8 deep, its middle 30 cm up, 6 cm off the wall. */
+/** The collector's box, metres (2026-11-18): 40 wide, 25 tall, 8 deep, its middle 30 cm up (at the default trunk), 6 cm off the wall. */
 const COLLECTOR = { w: 0.4, h: 0.25, d: 0.08, y: 0.3, out: 0.06 };
 
 /** The short pipe from the riser into the collector box (2026-11-18), at the water lines' height: the lines
  * meet at the riser, the box stands beside it. */
 export function collectorFeed(geometry: RoomGeometry, riser: RiserAt, trunkMm = WATER_TRUNK_MM): [[number, number, number], [number, number, number]] | null {
   const r = riserPose(riser, geometry);
-  const b = collectorPose(geometry, riser);
-  return r && b ? [[r.x, trunkMm / 1000, r.z], [b.x, trunkMm / 1000, b.z]] : null;
+  const b = collectorPose(geometry, riser, trunkMm);
+  // A floor feed is lifted as every floor line is (drawnPoints), so the floor does not cover it.
+  const y = Math.max(trunkMm / 1000, FLOOR_LIFT_M);
+  return r && b ? [[r.x, y, r.z], [b.x, y, b.z]] : null;
 }
 
-/** Where the collector stands: on the riser's wall at the riser, its whole width on the wall; facing the room (local +Z). */
-export function collectorPose(geometry: RoomGeometry, riser: RiserAt): { x: number; y: number; z: number; rotY: number } | null {
+/**
+ * Where the collector stands: on the riser's wall at the riser, its whole width on the wall; facing the room (local +Z).
+ * It follows the water trunk's height so its feed meets it (2026-11-24): its bottom at the trunk (on the floor for a
+ * floor trunk, at 1 m for a high one); at the default 200 mm it keeps its old 30 cm middle, so no room changes.
+ */
+export function collectorPose(geometry: RoomGeometry, riser: RiserAt, trunkMm = WATER_TRUNK_MM): { x: number; y: number; z: number; rotY: number } | null {
   const w = wallWalk(geometry).find((x) => x.id === riser.wallId);
   if (!w) return null;
   const half = Math.min(COLLECTOR.w / 2, w.lengthM / 2);
   const t = Math.min(w.lengthM - half, Math.max(half, riser.positionMm / 1000));
-  return { x: w.startX + w.dirX * t + w.nx * COLLECTOR.out, y: COLLECTOR.y, z: w.startZ + w.dirZ * t + w.nz * COLLECTOR.out, rotY: Math.atan2(w.nx, w.nz) };
+  const y = trunkMm === WATER_TRUNK_MM ? COLLECTOR.y : trunkMm / 1000 + COLLECTOR.h / 2;
+  return { x: w.startX + w.dirX * t + w.nx * COLLECTOR.out, y, z: w.startZ + w.dirZ * t + w.nz * COLLECTOR.out, rotY: Math.atan2(w.nx, w.nz) };
 }
 
 const RADIUS = 0.04;
@@ -289,8 +296,9 @@ export function PlumbingPoints3D({ controlsRef, hiddenWalls, onPipeTap }: {
     const held = new Set(paths.map((p) => p.id));
     return schemePolylines(geometry, pipeScheme(geometry, riserAt, plumbing.filter((p) => !held.has(p.id)), collector, route), hiddenWalls);
   }, [wholeGrowing, paths, pipes, geometry, riserAt, plumbing, collector, route, hiddenWalls]);
-  const box = layer && showPipeRuns && collector && !hiddenWalls?.has(riserAt.wallId) ? collectorPose(geometry, riserAt) : null;
-  const feed = box ? collectorFeed(geometry, riserAt, WATER_TRUNK_HEIGHTS[route.waterTrunk ?? 'default']) : null;
+  const trunkMm = WATER_TRUNK_HEIGHTS[route.waterTrunk ?? 'default'];
+  const box = layer && showPipeRuns && collector && !hiddenWalls?.has(riserAt.wallId) ? collectorPose(geometry, riserAt, trunkMm) : null;
+  const feed = box ? collectorFeed(geometry, riserAt, trunkMm) : null;
   if (plumbing.length === 0 || !layer) return null;
 
   const start = (p: PlumbingPoint, e: ThreeEvent<PointerEvent>) => {
@@ -316,11 +324,13 @@ export function PlumbingPoints3D({ controlsRef, hiddenWalls, onPipeTap }: {
         );
       })}
       {staticPipes.map((l) => (
-        <Line key={l.key} points={drawnPoints(l)} color={COLOUR[l.kind]} lineWidth={lineWidth(l.diameterMm) + (l.key === pickedKey ? 2 : 0)} />
+        // The tapped line joins the transparent pass (opacity 1) so its glow's renderOrder can put the glow first.
+        <Line key={l.key} points={drawnPoints(l)} color={COLOUR[l.kind]} lineWidth={lineWidth(l.diameterMm) + (l.key === pickedKey ? 2 : 0)}
+          {...(l.key === pickedKey ? { transparent: true, renderOrder: 1 } : {})} />
       ))}
-      {/* The tapped pipe's glow: the same line, wider and faint, drawn beneath it. */}
+      {/* The tapped pipe's glow: the same line, wider and faint, drawn beneath it (before it, Task 11 review). */}
       {staticPipes.filter((l) => l.key === pickedKey).map((l) => (
-        <Line key={`glow-${l.key}`} points={drawnPoints(l)} color={COLOUR[l.kind]} lineWidth={lineWidth(l.diameterMm) + 7} transparent opacity={0.35} depthWrite={false} />
+        <Line key={`glow-${l.key}`} points={drawnPoints(l)} color={COLOUR[l.kind]} lineWidth={lineWidth(l.diameterMm) + 7} transparent opacity={0.35} depthWrite={false} renderOrder={-1} />
       ))}
       <PipeHitTubes pipes={staticPipes} onTap={onPipeTap} />
       {(wholeGrowing || paths.length > 0) && <GrowingPipes grow={grow} whole={wholeGrowing} pipes={pipes} paths={paths} />}
