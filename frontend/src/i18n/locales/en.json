@@ -1120,6 +1120,12 @@
       "remove_named": "Remove: {{name}}",
       "catalog_empty": "No plumbing in the catalog.",
       "placed_count": "in the room: {{count}}",
+      "tapdebug": {
+        "show": "Show",
+        "hide": "Hide",
+        "clear": "Clear",
+        "copy": "Copy"
+      },
       "pipe_card": {
         "title_cold": "Cold water pipe",
         "title_hot": "Hot water pipe",

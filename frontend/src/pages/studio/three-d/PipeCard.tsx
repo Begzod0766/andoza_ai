@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { useRoomStore } from "@/store/roomStore";
@@ -13,6 +13,7 @@ import { pipeOptions, type PipeDelta, type PipeHeight, type PipeJoin } from "@/l
 import { showToast } from "@/components/ui/Toast";
 import { usePipeSelection, type PipeSel } from "@/features/studio/pipeSelection";
 import { regrowPoints } from "./usePipeGrow";
+import { tapNote } from "@/lib/tapDebug";
 
 const K = "studio.santexnika.pipe_card";
 const MINUS = "−";
@@ -86,7 +87,17 @@ export function PipeCardBody({ sel }: { sel: PipeSel }) {
   const points = useMemo(() => withWasherPoints(withRailPoints(saved, towelRails, geometry), washers, geometry), [saved, towelRails, washers, geometry]);
   const riser = useMemo(() => roomRiser(geometry, manualRiser), [geometry, manualRiser]);
   const opts = useMemo(() => pipeOptions({ geometry, riser, points, ds, sel, prices }), [geometry, riser, points, ds, sel, prices]);
-  const close = () => usePipeSelection.getState().select(null);
+  // The card the ✕ was pressed on is the one its click closes (phone QA #414 3a): iOS may hand the click over
+  // late, after the next pipe's tap has opened a new card, and a late click closed that one. A click with no
+  // press before it (a keyboard) closes the card on show.
+  const pressedOn = useRef<PipeSel | null>(null);
+  const close = () => {
+    const target = pressedOn.current ?? sel;
+    pressedOn.current = null;
+    const closes = usePipeSelection.getState().sel === target;
+    tapNote("card-x-click", closes ? "closes the card" : "late: another card is open, kept");
+    if (closes) usePipeSelection.getState().select(null);
+  };
   useEffect(() => { if (!opts) usePipeSelection.getState().select(null); }, [opts]);
   if (!opts) return null;
 
@@ -110,7 +121,7 @@ export function PipeCardBody({ sel }: { sel: PipeSel }) {
     <div className="flex flex-col gap-2 text-left" style={{ whiteSpace: "normal" }}>
       <div className="flex items-center justify-between gap-2">
         <p style={{ margin: 0, fontSize: 13, fontWeight: 700, color: "#111827" }}>{title}</p>
-        <button type="button" aria-label={t("common.yopish")} onClick={close}
+        <button type="button" aria-label={t("common.yopish")} onPointerDown={() => { pressedOn.current = sel; tapNote("card-x-press", sel.key); }} onClick={close}
           className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[16px] leading-none text-[#6B7280]">✕</button>
       </div>
       {way.kind !== "none" && <div className="flex flex-col gap-1">
@@ -186,11 +197,15 @@ export function PipeCardSheet() {
     <div className="pointer-events-none absolute inset-x-3 bottom-3 flex justify-center" style={{ zIndex: PIPE_SHEET_Z }}>
       <div
         role="dialog"
+        data-tapdebug-zone="pipe-card"
         // The hold-to-delete menu keeps off this card, as off a fixture's.
         data-hold-avoid=""
         onPointerDown={(e) => e.stopPropagation()}
         className="pointer-events-auto w-full max-w-[380px] overflow-y-auto"
-        style={{ maxHeight: "48vh", background: "white", borderRadius: 14, padding: "10px 12px", boxShadow: "0 6px 20px rgba(0,0,0,.18)" }}
+        // touch-action stops at a scroll container, so the body's «manipulation» (#372) does not reach in here: without
+        // its own, iOS held every tap in the card for a possible double tap, and the ✕'s click came late or never
+        // while the next tap was swallowed (phone QA #414 3a).
+        style={{ touchAction: "manipulation", maxHeight: "48vh", background: "white", borderRadius: 14, padding: "10px 12px", boxShadow: "0 6px 20px rgba(0,0,0,.18)" }}
       >
         <PipeCardBody sel={sel} />
       </div>

@@ -75,6 +75,7 @@ import { RenderSheet } from "@/components/studio/RenderSheet";
 import { StageBanner } from "@/components/studio/StageBanner";
 import { MobileStagePicker } from "@/components/studio/MobileStagePicker";
 import { PipeCardSheet } from "./three-d/PipeCard";
+import { TapDebugPanel } from "@/components/studio/TapDebugPanel";
 import { ViewStillSheet, viewStillFilename, type ViewStill } from "@/components/studio/ViewStillSheet";
 import { ThreeDCanvasScene } from "./three-d/ThreeDCanvasScene";
 import { usePlaceFromLink } from "./three-d/usePlaceFromLink";
@@ -1095,6 +1096,8 @@ export default function ThreeDPage() {
 
           {/* The selected pipe's card, docked at the bottom (phone QA 2026-11-29); not under a camera station or the 360. */}
           {!panorama && cameraStation == null && <PipeCardSheet />}
+          {/* Phone QA only: `?tapdebug=1` shows a tap log; nothing at all without it (lib/tapDebug). */}
+          <TapDebugPanel />
 
           {tapHintShown && (
             <div className="pointer-events-none absolute inset-x-3 bottom-24 z-30 md:hidden">

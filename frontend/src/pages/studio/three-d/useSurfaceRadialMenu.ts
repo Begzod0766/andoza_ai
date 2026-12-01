@@ -5,6 +5,7 @@ import { armsForDragging } from "@/lib/doubleTapArm";
 import { createTrailingClickGuard } from "@/lib/trailingClick";
 import { multiTouchGuard } from "@/lib/multiTouchGuard";
 import { itemPressClaimed } from "./pressDrag";
+import { tapNote } from "@/lib/tapDebug";
 
 /**
  * One guard for the page: the click that trails a tap on the ring's backdrop
@@ -15,6 +16,7 @@ const trailingClick = createTrailingClickGuard();
 if (typeof window !== "undefined") {
   window.addEventListener("click", (e) => {
     if (!trailingClick.shouldSwallow(Date.now())) return;
+    tapNote("click-swallowed", "the click trailing a ring dismiss");
     e.stopImmediatePropagation();
     e.stopPropagation();
     e.preventDefault();
@@ -151,12 +153,13 @@ export function useSurfaceRadialMenu(controlsRef: RefObject<OrbitControlsImpl | 
     }
     // If a long-press already opened the menu, its trailing click must not
     // reopen/replace it.
-    if (heldRef.current) { heldRef.current = false; return; }
+    if (heldRef.current) { heldRef.current = false; tapNote("ring-skip", "long press opened it"); return; }
     // The first finger of a pinch landed here: zooming is not a tap on the wall.
-    if (pinch.multiTouchSince(pressAt.current)) return;
+    if (pinch.multiTouchSince(pressAt.current)) { tapNote("ring-skip", "pinch"); return; }
     // The press was a towel rail's, a machine's or the riser's (mobile QA #372 d): the click r3f raycast
     // again reached the wall behind it.
-    if (itemPressClaimed()) return;
+    if (itemPressClaimed()) { tapNote("ring-skip", "an item (pipe, rail, riser) took the press"); return; }
+    tapNote("ring-open", `${surface}${wallId ? ` ${wallId}` : ""}`);
     const x = e?.nativeEvent?.clientX ?? e?.clientX ?? 0;
     const y = e?.nativeEvent?.clientY ?? e?.clientY ?? 0;
     if (controlsRef.current) controlsRef.current.enabled = false;

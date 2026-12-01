@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { multiTouchGuard, type MultiTouchGuard } from "@/lib/multiTouchGuard";
 import { DRAG_SLOP_PX, claimItemPress } from "./pressDrag";
+import { tapNote } from "@/lib/tapDebug";
 
 /** A press held this long, ms, is not a tap. */
 export const PIPE_TAP_MS = 500;
@@ -67,22 +68,24 @@ export function createPipeTap(opts: {
     target.removeEventListener("pointercancel", cancel as EventListener);
   };
   function move(e: PointerEvent) {
-    if (p && e.pointerId === p.id && Math.hypot(e.clientX - p.x, e.clientY - p.y) >= slop(e)) stop();
+    if (p && e.pointerId === p.id && Math.hypot(e.clientX - p.x, e.clientY - p.y) >= slop(e)) { tapNote("pipe-tap-drop", "moved: a drag"); stop(); }
   }
   function down(e: PointerEvent) {
-    if (p && e.pointerId !== p.id) stop();
+    if (p && e.pointerId !== p.id) { tapNote("pipe-tap-drop", "another finger"); stop(); }
   }
   function up(e: PointerEvent) {
     if (!p || e.pointerId !== p.id) return;
     const { at, x, y } = p;
     stop();
-    if (now() - at >= PIPE_TAP_MS) return;
-    if (Math.hypot(e.clientX - x, e.clientY - y) >= slop(e)) return;
-    if (pinch.multiTouchSince(at)) return;
+    const held = now() - at;
+    if (held >= PIPE_TAP_MS) { tapNote("pipe-tap-drop", `held ${held} ms`); return; }
+    if (Math.hypot(e.clientX - x, e.clientY - y) >= slop(e)) { tapNote("pipe-tap-drop", "moved: a drag"); return; }
+    if (pinch.multiTouchSince(at)) { tapNote("pipe-tap-drop", "pinch"); return; }
+    tapNote("pipe-tap", `${held} ms`);
     opts.onTap(e);
   }
   function cancel(e: PointerEvent) {
-    if (p && e.pointerId === p.id) stop();
+    if (p && e.pointerId === p.id) { tapNote("pipe-tap-drop", "pointercancel"); stop(); }
   }
 
   return {
