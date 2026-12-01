@@ -38,4 +38,12 @@ describe('StageBanner (spec 2026-11-18)', () => {
     render(<StageBanner />)
     expect(screen.queryByRole('status')).toBeNull()
   })
+  it('compact: one line over the phone\'s bottom row, the way back kept', () => {
+    useRoomStore.getState().setViewStage('pol')
+    render(<StageBanner compact />)
+    const banner = screen.getByRole('status')
+    expect(banner.className).toContain('whitespace-nowrap')
+    expect(banner.querySelector('.truncate')).not.toBeNull()
+    expect(screen.getByRole('button', { name: "Tayyor xonani ko'rish" })).toBeInTheDocument()
+  })
 })

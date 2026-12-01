@@ -64,4 +64,42 @@ describe('MobileStagePicker (phone, spec 2026-11-18)', () => {
     expect(at).toHaveLength(1)
     expect(at[0]).toBe(screen.getAllByRole('button')[1])
   })
+
+  it('pill_icon_and_number: the closed pill is the stage\'s icon and its place, «n/N»', () => {
+    const { rerender } = render(<MobileStagePicker stages={stages} view="boyoq" onPick={() => {}} onFull={() => {}} />)
+    const pill = screen.getByRole('button', { name: /Bosqich: / })
+    expect(pill).toHaveTextContent('4/9')
+    expect(pill.querySelector('svg[data-stage-icon="boyoq"]')).not.toBeNull()
+    const bedroom = visibleStages('yotoqxona')
+    rerender(<MobileStagePicker stages={bedroom} view="pol" onPick={() => {}} onFull={() => {}} />)
+    expect(screen.getByRole('button', { name: /Bosqich: Pol/ })).toHaveTextContent('4/7')
+  })
+  it('pill_full: the finished room is ✓ and «N/N»', () => {
+    render(<MobileStagePicker stages={stages} view="full" onPick={() => {}} onFull={() => {}} />)
+    const pill = screen.getByRole('button', { name: /Bosqich: Tayyor xona/ })
+    expect(pill).toHaveTextContent('9/9')
+    expect(pill.querySelector('svg[data-stage-icon="full"]')).not.toBeNull()
+  })
+  it('rows_have_icons: every row of the open list has its icon and its full name', () => {
+    render(<MobileStagePicker stages={stages} view="full" onPick={() => {}} onFull={() => {}} />)
+    fireEvent.click(screen.getByRole('button', { name: /Bosqich:/ }))
+    const rows = document.querySelectorAll('[data-tour="stage-list"] button')
+    expect(rows).toHaveLength(10)
+    rows.forEach((r) => expect(r.querySelector('svg[data-stage-icon]')).not.toBeNull())
+    expect(rows[3]).toHaveTextContent("Bo'yoq")
+  })
+  it('opens_up: from the bottom row the list rises above the pill', () => {
+    const { rerender } = render(<MobileStagePicker stages={stages} view="full" onPick={() => {}} onFull={() => {}} opens="up" />)
+    fireEvent.click(screen.getByRole('button', { name: /Bosqich:/ }))
+    let list = document.querySelector('[data-tour="stage-list"]') as HTMLElement
+    expect(list.className).toContain('bottom-full')
+    expect(list.className).not.toContain('top-full')
+    rerender(<MobileStagePicker stages={stages} view="full" onPick={() => {}} onFull={() => {}} opens="down" />)
+    list = document.querySelector('[data-tour="stage-list"]') as HTMLElement
+    expect(list.className).toContain('top-full')
+  })
+  it('touch_target: the pill is at least 44 px tall', () => {
+    render(<MobileStagePicker stages={stages} view="full" onPick={() => {}} onFull={() => {}} />)
+    expect(screen.getByRole('button', { name: /Bosqich:/ }).className).toMatch(/\bh-11\b|\bh-12\b/)
+  })
 })
