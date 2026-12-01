@@ -165,7 +165,7 @@ describe('the arc menu Jihozlar category (spec 2026-11-08, renamed 2026-11-18)',
 
 describe('the arc menu Floor category', () => {
   it('ends with the Pol panel, where the heated floor is (QA 2026-11-18)', () => {
-    useRoomStore.setState({ roomType: 'hammom', name: 'Hammom' })
+    useRoomStore.setState({ roomType: null, name: 'Xona' })
     const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={new QueryClient()}>{children}</QueryClientProvider>
     const openPanelAt = vi.fn()
     const { result } = renderHook(() => useArcCategories({ selectedWall: null, openPanelAt }), { wrapper })
@@ -180,7 +180,7 @@ describe('the arc menu Floor category', () => {
 
 describe('the arc menu Montaj category (mobile QA 2026-11-19, #345 1)', () => {
   it('opens the Montaj panel, the list of sockets and switches: a phone had no way to it', () => {
-    useRoomStore.setState({ roomType: 'oshxona', name: 'Oshxona' })
+    useRoomStore.setState({ roomType: null, name: 'Xona' })
     const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={new QueryClient()}>{children}</QueryClientProvider>
     const openPanelAt = vi.fn()
     const { result } = renderHook(() => useArcCategories({ selectedWall: null, openPanelAt }), { wrapper })
@@ -193,7 +193,7 @@ describe('the arc menu Montaj category (mobile QA 2026-11-19, #345 1)', () => {
 
 describe('the arc menu Rang category (mobile QA 2026-11-19, #350 2)', () => {
   it('ends with the paint panel, where the shop\'s wall paints are: a phone had no way to them', () => {
-    useRoomStore.setState({ roomType: 'oshxona', name: 'Oshxona' })
+    useRoomStore.setState({ roomType: null, name: 'Xona' })
     const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={new QueryClient()}>{children}</QueryClientProvider>
     const openPanelAt = vi.fn()
     const { result } = renderHook(() => useArcCategories({ selectedWall: null, openPanelAt }), { wrapper })
@@ -203,5 +203,33 @@ describe('the arc menu Rang category (mobile QA 2026-11-19, #350 2)', () => {
     expect(panel.closesMenu).toBe(true)
     panel.onSelect()
     expect(openPanelAt).toHaveBeenCalledWith('boyoq')
+  })
+})
+
+describe('the arc menu by room type (spec 2026-12-01)', () => {
+  const keys = () => {
+    const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={new QueryClient()}>{children}</QueryClientProvider>
+    const { result } = renderHook(() => useArcCategories({ selectedWall: null, openPanelAt: () => {} }), { wrapper })
+    return result.current.map((c) => c.key)
+  }
+
+  it('a room of known type keeps only Furniture and, where there is a Jihozlar stage, Jihozlar', () => {
+    for (const [roomType, expected] of [
+      ['hammom', ['mebel', 'jihozlar']], ['oshxona', ['mebel', 'jihozlar']],
+      ['mehmonxona', ['mebel']], ['yotoqxona', ['mebel']], ['bolalar', ['mebel']], ['kabinet', ['mebel']], ['balkon', ['mebel']],
+    ] as const) {
+      useRoomStore.setState({ roomType, name: 'Xona' })
+      expect(keys(), roomType).toEqual(expected)
+    }
+  })
+
+  it('goes by the name when the room has no type of its own', () => {
+    useRoomStore.setState({ roomType: null, name: 'Yotoqxona' })
+    expect(keys()).toEqual(['mebel'])
+  })
+
+  it('a room of no known type keeps every one, as before (no Jihozlar: it has no such stage)', () => {
+    useRoomStore.setState({ roomType: null, name: 'Xona' })
+    expect(keys()).toEqual(['mebel', 'rang', 'chiroq', 'pol', 'montaj', 'plintus', 'karniz'])
   })
 })

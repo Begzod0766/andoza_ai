@@ -68,7 +68,8 @@ export function useArcCategories({ selectedWall, openPanelAt, notify }: ArcCateg
   const catalogFurniture = useRoomStore((s) => s.catalogFurniture)
   const furniture = useRoomStore((s) => s.furniture)
   // The room's own kind (or the guess from its name): its furniture ring comes first.
-  const roomKind = catalogRoomType(effectiveRoomType(useRoomStore((s) => s.roomType), useRoomStore((s) => s.name)))
+  const roomTypeKnown = effectiveRoomType(useRoomStore((s) => s.roomType), useRoomStore((s) => s.name))
+  const roomKind = catalogRoomType(roomTypeKnown)
   const lights = useRoomStore((s) => s.lights)
   const geometry = useRoomStore((s) => s.geometry)
   const placeFurniture = useRoomStore((s) => s.placeFurniture)
@@ -208,7 +209,7 @@ export function useArcCategories({ selectedWall, openPanelAt, notify }: ArcCateg
     const hasFurniture = uploads.length > 0
       || Object.keys(RING_ROOM).some((k) => modelsForRoom(RING_ROOM[k]).length > 0)
 
-    return [
+    const categories: ArcCategory[] = [
       {
         // Mebel opens the rooms first, and a room opens its models: the whole
         // catalog in one arc was a long scroll when the user knows they want
@@ -384,8 +385,12 @@ export function useArcCategories({ selectedWall, openPanelAt, notify }: ArcCateg
         items: trimItems('cornice'),
       },
     ]
+    // A room of known type keeps Furniture and Jihozlar only (spec 2026-12-01): the rest are on the rings
+    // a surface tap opens (Rang and the paint panel on the wall, Montaj under the wall's Elektr, Pol and
+    // Plintus on the floor, Chiroq and Karniz on the ceiling). A room of no known type keeps them all.
+    return roomTypeKnown ? categories.filter((c) => c.key === 'mebel' || c.key === 'jihozlar') : categories
   }, [
-    userFurniture, catalogFurniture, furniture, wallpapers, lights, geometry, roomKind,
+    userFurniture, catalogFurniture, furniture, wallpapers, lights, geometry, roomKind, roomTypeKnown,
     placeFurniture, addLight, setWallCovering, selectedWall, openPanelAt,
     setDesignState, floorType, floorTexture, floorPattern, t,
     waterHeater, addTowelRail, addWasher, addDishwasher, addKitchenSink, notify,
