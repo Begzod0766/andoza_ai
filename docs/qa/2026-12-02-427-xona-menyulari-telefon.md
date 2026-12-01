@@ -64,13 +64,13 @@ Xona turi tanlangan zahoti burchak menyusi darhol qisqardi, sahifani yangilash k
 |---|---|---|---|
 | A | Halqa har doim birinchi tugmadan ochilmaydi. U oxirgi tanlovni eslab, o'shani markazga qo'yadi (`ringOpeningOffset`, eslab qolish funksiyasi). Masalan, hammomda devor birinchi marta bosilganda markazda Oyna turdi, Kafel esa ekrandan tashqarida edi. Keyingi safar markazda «Boshqalar» turdi | #427 dizayni, egasi qaror qiladi | Tartib to'g'ri: Kafel ro'yxatda birinchi. Lekin dizayndagi «hammomda kafel birinchi chiqadi» foydalanuvchiga har doim ham ko'rinmaydi. Yangi turdagi xonada (eslab qolingan tanlov yo'q) halqani birinchi tugmadan ochish mumkin. Bu egasining qarori |
 | B | Ruscha burchakda «Сантехприборы» yozuvi tugmaga sig'maydi: «техприбо» ko'rinadi (20, pastki o'ng) | Studio tarjimasi yoki tugma o'lchami, #427 dan oldin ham bor bo'lsa kerak | Kichik |
-| C | Wizard'dan ochilgan yangi loyiha ham «Mening uyim» deb nomlandi, egasining mavjud loyihasi bilan bir xil. Bosh sahifa kartasi «1 xona, 5.0 m²» ko'rsatadi, holbuki loyihada 5 xona bor. Studio'da qo'shilgan xonalar kartada hisoblanmagan. «Yangi xona» bilan qo'shilgan xona tur tanlangandan keyin ham «Room N» deb qoladi | Mobil ilova yoki backend, #427 ga tegishli emas | Egasining asl «Mening uyim» kartasi (2 xona, 12.0 m², 22.8M) o'zgarmadi |
+| C | Wizard'dan ochilgan yangi loyiha ham «Mening uyim» deb nomlandi, egasining mavjud loyihasi bilan bir xil. Studio'dan qaytgandan keyin bosh sahifa kartasi «1 xona» ko'rsatdi, holbuki loyihada 5 xona bor edi. Ilova qayta ishga tushgach, karta to'g'ri «5 xona» ko'rsatdi. Demak Studio'dan qaytganda ro'yxat yangilanmaydi. «Yangi xona» bilan qo'shilgan xona tur tanlangandan keyin ham «Room N» deb qoladi | Mobil ilova yoki backend, #427 ga tegishli emas | Egasining asl «Mening uyim» kartasi (2 xona, 12.0 m², 22.8M) o'zgarmadi |
 
 Bitta kichik eslatma: xira chetdagi tugma bosilganda yoy aylanmaydi, tugma darhol tanlanadi. Rang, Bo'yoq paneli va Eshikda shunday bo'ldi. Bu #427 dan oldingi xatti-harakat bo'lishi mumkin.
 
 ## Holat
 
-- Sinov loyihasi bosh sahifada birinchi karta: «Mening uyim», 5.0 m². Ichida Bathroom (B devorida gul qog'oz «Falaj», oddiy plintus) va Room 1–4 (oshxona, yotoqxona, mehmonxona, balkon) bor. **O'chirilmadi**, egasining ruxsati kutilmoqda.
+- Sinov loyihasi («Mening uyim», 5.0 m², Bathroom va Room 1–4) egasining ruxsati bilan («Ha, o'chir») ilovadan o'chirildi. «Loyihani o'chirish» bosildi, tasdiq oynasida «5 ta xona» yozilgan edi. Endi bosh sahifada birinchi bo'lib egasining asl loyihasi turibdi.
 - Egasining asl «Mening uyim» loyihasi o'zgarmadi.
 - Ilova tili uz. Simulyator o'chirildi. Ilova o'chirilmadi, qayta o'rnatilmadi.
 
