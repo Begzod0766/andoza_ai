@@ -22,9 +22,10 @@ import { CEILING_DESIGNS, type CeilingDesignId } from "@/lib/ceilingDesigns";
 import { CeilingPreview } from "@/lib/ceilingPreview";
 import { LightPreview } from "@/lib/lightPreview";
 import { FaceplatePreview } from "@/lib/faceplatePreview";
-import { Droplets, Heater, Rows3, Square, WashingMachine } from "lucide-react";
+import { Droplets, Heater, MoreHorizontal, Rows3, Square, WashingMachine } from "lucide-react";
 import { visibleStages } from "@/lib/phases";
 import { catalogRoomType } from "@/lib/roomType";
+import { splitForRoom, type RoomMenu } from "@/lib/roomMenus";
 
 /** What the wall ring's Santexnika puts on the tapped wall (PR3, 2026-11-24). */
 export type RingFixture = 'rail' | 'washer' | 'dish' | 'sink' | 'heater' | 'cold' | 'hot' | 'drain';
@@ -35,9 +36,24 @@ export type RingFixture = 'rail' | 'washer' | 'dish' | 'sink' | 'heater' | 'cold
  * wiring is easy to retarget later. Split out of ThreeDPage.tsx — see that
  * file's header comment for the full picture.
  */
-export function buildRadialItems(
-  r: NonNullable<RadialState>,
-  deps: {
+export function buildRadialItems(r: NonNullable<RadialState>, deps: RadialDeps): RadialItem[] {
+  const items = surfaceItems(r, deps);
+  const menu: RoomMenu | null = r.surface === 'wall' || r.surface === 'floor' || r.surface === 'ceiling' ? r.surface : null;
+  if (!menu) return items;
+  // The room's own buttons in front, the rest under one «Boshqalar», last (spec 2026-12-01). A room of
+  // no known type keeps the ring as it was, with no «Boshqalar».
+  const { front, rest } = splitForRoom(items, menu, deps.roomType);
+  if (rest.length === 0) return front;
+  const label = i18n.t('studio.radial.boshqalar');
+  return [...front, {
+    key: 'more', label, childLabel: label,
+    icon: <MoreHorizontal size={20} strokeWidth={1.8} />,
+    onSelect: () => {},
+    children: rest,
+  }];
+}
+
+type RadialDeps = {
     setSelectedWall: (id: string | null) => void;
     setActivePhase: (phase: PhaseKey) => void;
     setShowPanel: (show: boolean) => void;
@@ -88,8 +104,9 @@ export function buildRadialItems(
     placeFixture?: (wallId: string, point: { x: number; y: number; z: number } | undefined, what: RingFixture) => void;
     /** The room already has its boiler: it is not offered again. */
     waterHeater?: boolean;
-  },
-): RadialItem[] {
+};
+
+function surfaceItems(r: NonNullable<RadialState>, deps: RadialDeps): RadialItem[] {
   const {
     setSelectedWall, setActivePhase, setShowPanel, createOpening,
     placeElectrical, placeLight, setCornice, wallpapers, applyWallpaper, applyWallColor, applyWallTile, addRoomThroughWall,
@@ -133,6 +150,14 @@ export function buildRadialItems(
     setActivePhase('boyoq');
     setShowPanel(true);
   };
+  /** The paint panel, last in both Rang and Oboy (owner, 2026-12-01): the shop's wall paints are there,
+   *  and the corner menu's Rang, a phone's only way to them, is gone. A nested ring never calls its
+   *  parent's `onSelect`, so the way to the panel has to be a button of its own. */
+  const paintPanelItem = (key: string): RadialItem => ({
+    key, label: i18n.t('studio.radial.panel_boyoq'), icon: RadialIcons.add,
+    closesMenu: true,
+    onSelect: () => openPaintPanel(r.wallId),
+  });
 
   if (r.surface === 'wall') {
     return [
@@ -143,9 +168,7 @@ export function buildRadialItems(
         key: 'paint', label: i18n.t('studio.radial.rang'), icon: RadialIcons.paint,
         childLabel: i18n.t('studio.radial.rang'),
         onSelect: () => openPaintPanel(r.wallId),
-        // No panel escape among the colours: the palette IS the choice, and
-        // the design panel is in the header's menu when more is wanted.
-        children: WALL_COLORS.map((hex) => ({
+        children: [...WALL_COLORS.map((hex) => ({
           key: `color:${hex}`,
           label: wallColorName(hex),
           icon: RadialIcons.paint,
@@ -153,30 +176,26 @@ export function buildRadialItems(
           onSelect: () => applyWallColor(hex),
           // Tap again and the whole room goes that colour.
           onSelectAll: () => applyWallColor(hex, true),
-        })),
+        })), paintPanelItem('paint:panel')],
       },
       {
         key: 'oboy', label: i18n.t('studio.radial.oboy'), icon: RadialIcons.wallpaper,
         childLabel: i18n.t('studio.radial.oboy'),
         onSelect: () => openPaintPanel(r.wallId),
-        children: wallpapers.length
-          ? wallpapers.map((w) => ({
-              key: `wp:${w.id}`,
-              label: w.name,
-              icon: RadialIcons.wallpaper,
-              fill: <img src={w.url} alt="" loading="lazy" draggable={false}
-                className="absolute inset-0 w-full h-full object-cover" />,
-              onSelect: () => applyWallpaper(w.url),
-              onSelectAll: () => applyWallpaper(w.url, true),
-            }))
-          // Only when nothing has been uploaded: an empty ring is a dead end,
-          // and the panel is where a paper comes from. With papers to show,
-          // the ring shows papers and nothing else.
-          : [{
-              key: 'wp:panel', label: i18n.t('studio.radial.panel'), icon: RadialIcons.add,
-              closesMenu: true,
-              onSelect: () => openPaintPanel(r.wallId),
-            }],
+        children: [
+          ...wallpapers.map((w) => ({
+            key: `wp:${w.id}`,
+            label: w.name,
+            icon: RadialIcons.wallpaper,
+            fill: <img src={w.url} alt="" loading="lazy" draggable={false}
+              className="absolute inset-0 w-full h-full object-cover" />,
+            onSelect: () => applyWallpaper(w.url),
+            onSelectAll: () => applyWallpaper(w.url, true),
+          })),
+          // Where a paper is uploaded, and where the shop's paints are: with no paper yet it is the
+          // ring's only button, rather than an empty ring.
+          paintPanelItem('wp:panel'),
+        ],
       },
       {
         // The same tiles the floor is laid in, run up the wall — a bathroom
@@ -265,7 +284,7 @@ export function buildRadialItems(
         key: 'elektr', label: i18n.t('studio.radial.elektr'), icon: RadialIcons.socket,
         childLabel: i18n.t('studio.radial.elektr'),
         onSelect: () => {},
-        children: electricalCatalogFor(roomType).map((entry) => ({
+        children: [...electricalCatalogFor(roomType).map((entry) => ({
           key: `el:${entry.key}`,
           label: entry.label(),
           icon: RadialIcons.socket,
@@ -273,7 +292,13 @@ export function buildRadialItems(
           // modelled on: one socket icon repeated told the user nothing.
           fill: <FaceplatePreview type={entry.type} />,
           onSelect: () => { if (r.wallId) placeElectrical(r.wallId, r.point, entry.type, entry.height); },
-        })),
+        })), {
+          // The Montaj panel, the list of what was put on (QA #345): it was the corner menu's, which a
+          // room of known type no longer shows (spec 2026-12-01).
+          key: 'montaj:panel', label: i18n.t('studio.radial.panel_montaj'), icon: RadialIcons.add,
+          closesMenu: true,
+          onSelect: () => { setActivePhase('montaj'); setShowPanel(true); },
+        }],
       },
       ...santexnika(),
     ];
@@ -454,6 +479,25 @@ export function buildRadialItems(
           onSelect: () => setFloorPattern('tile', TILE_PATTERN_ID, tileSettings(t, face)),
         })),
       })),
+    },
+    {
+      // The skirting, as its own ring offers it (owner, 2026-12-01): with none yet (before the Pol stage,
+      // or after «Yo'q») there was nothing to tap, and the corner menu's Plintus is gone.
+      key: 'skirting', label: i18n.t('studio.shared.plintus'), icon: RadialIcons.floor,
+      childLabel: i18n.t('studio.shared.plintus'),
+      onSelect: () => {},
+      children: [{
+        key: 'skirting:none',
+        label: i18n.t('studio.radial.yoq'),
+        icon: RadialIcons.none,
+        onSelect: () => setSkirting(null),
+      }, ...trimProfilesOf('skirting').map((def) => ({
+        key: `skirting:${def.id}`,
+        label: trimLabel(def),
+        icon: RadialIcons.floor,
+        fill: <TrimThumb def={def} />,
+        onSelect: () => setSkirting({ id: def.id, heightMm: def.defaultHeightMm, widthMm: def.defaultWidthMm }),
+      }))],
     },
     {
       // The Pol panel (mobile QA 2026-11-18 #5): the heated floor and the shop's floors are there, and a
