@@ -139,3 +139,38 @@ describe('the AI designer button', () => {
     expect(ai().className).toMatch(/\binvisible\b/)
   })
 })
+
+// The phone (spec 2026-12-01): the camera, the AI designer and the lock go up into the header
+// (PhoneTopTools); what is left of the row stands under the header, away from the thumb, so
+// Render is never tapped by accident.
+describe('CameraBar on a phone (compact)', () => {
+  it('compact_no_top_tools: leaves the camera, the lock and the AI designer to the header', () => {
+    render(<CameraBar {...props({ compact: true })} />)
+    expect(screen.queryByRole('button', { name: i18n.t('studio.three_d.kameralar') })).toBeNull()
+    expect(screen.queryByRole('button', { name: i18n.t('ai.builder_title') })).toBeNull()
+    expect(document.querySelector('[data-tour="lock"]')).toBeNull()
+    expect(document.querySelector('[data-tour="camera"]')).toBeNull()
+  })
+
+  it('compact_under_header: stands under the header, not at the foot of the screen', () => {
+    render(<CameraBar {...props({ compact: true, panorama: true })} />)
+    const bar = screen.getByTestId('camera-bar')
+    expect(bar.className).toMatch(/\btop-16\b/)
+    expect(bar.className).not.toMatch(/\bbottom-5\b/)
+    expect(row().className).not.toMatch(/flex-wrap-reverse/)
+    expect(screen.getByRole('button', { name: 'Render' })).toBeInTheDocument()
+  })
+
+  it('compact_clears_flat: stops short of the Kvartira toggle at the top right', () => {
+    const { rerender } = render(<CameraBar {...props({ compact: true })} />)
+    expect(screen.getByTestId('camera-bar').className).toContain('right-[9.5rem]')
+    rerender(<CameraBar {...props({ compact: true, cameraStation: 2 })} />)
+    expect(screen.getByTestId('camera-bar').className).toMatch(/(^| )right-3( |$)/)
+  })
+
+  it('compact_hides_under_list: steps aside while the camera list drops over it', () => {
+    render(<CameraBar {...props({ compact: true, cameraStation: 2, listOpen: true })} />)
+    for (const el of Array.from(row().children)) expect(el.getAttribute('class')).toMatch(/\binvisible\b/)
+    expect(screen.getByText(/qotirilgan/).className).toMatch(/\binvisible\b/)
+  })
+})
