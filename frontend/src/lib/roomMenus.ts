@@ -1,0 +1,57 @@
+/**
+ * Which ring buttons a room puts in front (spec 2026-12-01, xona turiga mos menyular). One table for
+ * every surface ring, so the rule lives in one place: a bathroom's wall offers tile first, a bedroom's
+ * floor parquet. A button the table does not list is not lost, it goes under the ring's last «Boshqalar».
+ *
+ * Keys are `buildRadialItems`' own. A key the ring does not have at the moment (no `new-room` in a shared
+ * view, no `santexnika` outside a bathroom or kitchen) is simply skipped.
+ */
+import { isRoomType, type RoomType } from './roomType'
+
+export type RoomMenu = 'wall' | 'floor' | 'ceiling'
+
+const BEDROOM = {
+  wall: ['paint', 'oboy', 'elektr', 'window', 'door'],
+  floor: ['parket', 'skirting', 'floor:panel'],
+  ceiling: ['light', 'ceiling', 'karniz'],
+}
+const LIVING = {
+  wall: ['paint', 'oboy', 'elektr', 'window', 'door', 'new-room'],
+  floor: ['parket', 'skirting', 'floor:panel'],
+  ceiling: ['light', 'ceiling', 'karniz'],
+}
+
+export const ROOM_MENUS: Record<RoomType, Record<RoomMenu, readonly string[]>> = {
+  hammom: {
+    wall: ['wall-kafel', 'paint', 'santexnika', 'elektr', 'window', 'door'],
+    floor: ['kafel', 'skirting', 'floor:panel'],
+    ceiling: ['light', 'ceiling'],
+  },
+  oshxona: {
+    wall: ['paint', 'wall-kafel', 'santexnika', 'elektr', 'window', 'door', 'oboy'],
+    floor: ['kafel', 'parket', 'skirting', 'floor:panel'],
+    ceiling: ['light', 'ceiling', 'karniz'],
+  },
+  yotoqxona: BEDROOM,
+  bolalar: BEDROOM,
+  mehmonxona: LIVING,
+  kabinet: LIVING,
+  balkon: {
+    wall: ['paint', 'wall-kafel', 'elektr', 'window', 'door'],
+    floor: ['kafel', 'skirting', 'floor:panel'],
+    ceiling: ['light', 'ceiling'],
+  },
+}
+
+/**
+ * The buttons a room puts in front, in the table's order, and the rest in their own order. A room of no
+ * known type changes nothing: everything in front, nothing left over, so no «Boshqalar».
+ */
+export function splitForRoom<T extends { key: string }>(
+  items: T[], menu: RoomMenu, roomType: string | undefined,
+): { front: T[]; rest: T[] } {
+  if (!isRoomType(roomType)) return { front: items, rest: [] }
+  const order = ROOM_MENUS[roomType][menu]
+  const front = order.flatMap((key) => items.filter((it) => it.key === key))
+  return { front, rest: items.filter((it) => !order.includes(it.key)) }
+}
