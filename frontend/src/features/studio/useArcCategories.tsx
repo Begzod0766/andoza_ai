@@ -244,7 +244,9 @@ export function useArcCategories({ selectedWall, openPanelAt, notify }: ArcCateg
               items: modelsForRoom('hammom'),
               onSelect: () => {},
             },
-          ], roomKind),
+          // A room with no models is left out: its button opened nothing (owner, 2026-12-01: a
+          // bathroom's «Vanna» once its fixtures moved to Jihozlar). It comes back with a model.
+          ].filter((room) => (room.items?.length ?? 0) > 0), roomKind),
           ...(uploads.length
             ? [{
                 key: 'room:yuklangan', label: t('studio.arc.uploaded'),

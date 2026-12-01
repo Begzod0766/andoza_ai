@@ -51,10 +51,17 @@ describe('the arc menu furniture by room', () => {
     expect(jihozlar).toEqual(expect.arrayContaining(['sx:vanna', 'sx:dush', 'sx:rak']))
   })
 
-  it('a room left with nothing once its fixtures are taken out offers the Mebel panel instead', () => {
+  it('a room left with nothing once its fixtures are taken out is not shown: its button opened nothing (owner, 2026-12-01)', () => {
+    useRoomStore.setState({ roomType: 'hammom', name: 'Hammom', catalogFurniture: [
+      row('vanna', 'Vanna 5', 'boshqa', 'hammom'), row('sofa', 'Divan 1', 'divan', 'mehmonxona'),
+    ] })
+    expect(mebel().items!.map((i) => i.key)).toEqual(['room:mehmonxona'])
+  })
+
+  it('with no room holding a model, Mebel has no rooms and offers the Mebel panel instead', () => {
     useRoomStore.setState({ roomType: 'hammom', name: 'Hammom', catalogFurniture: [row('vanna', 'Vanna 5', 'boshqa', 'hammom')] })
     const cat = mebel()
-    expect(cat.items!.find((i) => i.key === 'room:vanna')!.items).toEqual([])
+    expect(cat.items).toEqual([])
     expect(cat.emptyItem!.key).toBe('mebel:none')
   })
 
