@@ -1,0 +1,43 @@
+import { CameraList } from "./CameraBar";
+import { AiDesignerButton, CameraButton, LockButton } from "./CanvasButtons";
+
+export interface PhoneTopToolsProps {
+  /** Whether the camera button has its list open. */
+  listOpen: boolean;
+  onToggleList(): void;
+  /** Stand at a camera: null for the 360 one (ThreeDPage's `enterCamera`). */
+  onPick(station: number | null): void;
+  panorama: boolean;
+  cameraStation: number | null;
+  viewLocked: boolean;
+  onToggleLock(): void;
+  onOpenAi(): void;
+}
+
+/**
+ * The phone's rarely tapped tools, in the header row beside ? and ⋮ (spec 2026-12-01): the
+ * cameras, the AI designer and the lock. The thumb's place at the foot of the screen goes to what
+ * is tapped all the time — the stage, undo and "+". The camera list drops DOWN from here, over the
+ * camera row under the header (which steps aside while it is open, see CameraBar), never over the
+ * header's own buttons. The paid button sits behind a camera (Render), not here.
+ */
+export function PhoneTopTools(p: PhoneTopToolsProps) {
+  return (
+    <div data-testid="phone-top-tools" className="flex items-center gap-2">
+      <div className="relative">
+        <CameraButton
+          compact
+          active={p.listOpen || p.panorama || p.cameraStation != null}
+          expanded={p.listOpen}
+          onClick={p.onToggleList}
+          tourId="camera"
+        />
+        {p.listOpen && (
+          <CameraList place="top-full left-0 mt-2 flex-col" onPick={p.onPick} panorama={p.panorama} cameraStation={p.cameraStation} />
+        )}
+      </div>
+      <AiDesignerButton compact onClick={p.onOpenAi} />
+      <LockButton compact locked={p.viewLocked} onClick={p.onToggleLock} tourId="lock" />
+    </div>
+  );
+}

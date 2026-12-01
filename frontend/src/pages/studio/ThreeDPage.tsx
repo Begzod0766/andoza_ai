@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { CameraBar } from "./three-d/CameraBar";
+import { PhoneTopTools } from "./three-d/PhoneTopTools";
+import { UndoRedoButtons } from "@/components/studio/UndoRedoButtons";
 import { useRoomMoveStore } from "@/store/roomMoveStore";
 import { beginRoomSwitch } from "@/lib/roomSwitch";
 import { useViewLockStore } from "@/store/viewLockStore";
@@ -1092,12 +1094,32 @@ export default function ThreeDPage() {
               list), then what is not in yet and the way back to the finished room. */}
           {/* z-30 like the tap hint, under every sheet; while the stage list is open it goes over the
               3D's own floating buttons (drei <Html>, z 83) too. */}
-          <div className={`pointer-events-none absolute inset-x-3 top-16 flex flex-col items-start gap-2 lg:top-3 lg:items-center ${stageListOpen ? 'z-[90]' : 'z-30'}`}>
-            {!tourHidesFloating && <>
-              <MobileStagePicker stages={stages} view={viewStage} onPick={pickStage} onFull={() => setViewStage('full')} onOpenChange={setStageListOpen} />
-              <StageBanner />
-            </>}
-          </div>
+          {/* On a phone (spec 2026-12-01) the stage pill moves to the bottom row, under the thumb,
+              with undo/redo beside it and the banner one line above them; "+" (the arc) keeps the
+              corner, so the row stops short of it. Its list rises from the pill. */}
+          {compact ? (
+            !tourHidesFloating && !planShown && (
+              <div
+                data-testid="phone-bottom-bar"
+                className={`pointer-events-none absolute bottom-3 left-3 right-[4.5rem] flex flex-col items-start gap-2 ${stageListOpen ? 'z-[90]' : 'z-30'}`}
+              >
+                <StageBanner compact />
+                <div className="flex items-center gap-2 [&>*]:pointer-events-auto">
+                  <MobileStagePicker opens="up" stages={stages} view={viewStage} onPick={pickStage} onFull={() => setViewStage('full')} onOpenChange={setStageListOpen} />
+                  <div data-tour="undo" className="flex-shrink-0">
+                    <UndoRedoButtons floating />
+                  </div>
+                </div>
+              </div>
+            )
+          ) : (
+            <div className={`pointer-events-none absolute inset-x-3 top-16 flex flex-col items-start gap-2 lg:top-3 lg:items-center ${stageListOpen ? 'z-[90]' : 'z-30'}`}>
+              {!tourHidesFloating && <>
+                <MobileStagePicker stages={stages} view={viewStage} onPick={pickStage} onFull={() => setViewStage('full')} onOpenChange={setStageListOpen} />
+                <StageBanner />
+              </>}
+            </div>
+          )}
 
           {/* The selected pipe's card, docked at the bottom (phone QA 2026-11-29); not under a camera station or the 360. */}
           {!panorama && cameraStation == null && <PipeCardSheet />}
@@ -1190,7 +1212,25 @@ export default function ThreeDPage() {
 
           {/* Bottom-left: the cameras, the lock, "My renders" and the chosen
               camera's Render — see CameraBar. */}
+          {/* The phone's camera, AI designer and lock stand in the header row (spec 2026-12-01),
+              beside ? and ⋮; without a header slot to go into, at the top right of the view. */}
+          {compact && !tourHidesFloating && (() => {
+            const tools = (
+              <PhoneTopTools
+                listOpen={cameraListOpen}
+                onToggleList={() => setCameraListOpen((open) => !open)}
+                onPick={enterCamera}
+                panorama={panorama}
+                cameraStation={cameraStation}
+                viewLocked={viewLocked}
+                onToggleLock={onToggleViewLock}
+                onOpenAi={() => setShowAiSheet(true)}
+              />
+            );
+            return tabSlot ? createPortal(tools, tabSlot) : <div className="absolute right-3 top-3 z-30">{tools}</div>;
+          })()}
           {!tourHidesFloating && <CameraBar
+            compact={compact}
             listOpen={cameraListOpen}
             onToggleList={() => setCameraListOpen((open) => !open)}
             onPick={enterCamera}

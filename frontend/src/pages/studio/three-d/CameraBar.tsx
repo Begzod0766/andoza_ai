@@ -32,6 +32,53 @@ export interface CameraBarProps {
   onOpenAi(): void;
   /** Whether the Flat toggle stands in the bottom-right corner (a flat of several rooms). */
   flatShown: boolean;
+  /**
+   * The phone (spec 2026-12-01): the camera, the AI designer and the lock stand in the header
+   * (PhoneTopTools), and the rest of the row under it, away from the thumb — Render is never tapped
+   * by accident. Flat stands at the top right there, so the row stops short of it.
+   */
+  compact?: boolean;
+}
+
+/**
+ * The cameras to stand at: the 360 one and the fixed ones. `place` puts it beside its button —
+ * rising from the desktop's bottom row (`bottom-full`), dropping from the phone's header
+ * (`top-full`). Absolutely placed, so opening it moves nothing.
+ */
+export function CameraList({ place, onPick, panorama, cameraStation }: {
+  place: string;
+  onPick(station: number | null): void;
+  panorama: boolean;
+  cameraStation: number | null;
+}) {
+  return (
+    <div
+      data-testid="camera-list"
+      className={`absolute ${place} z-10 flex w-max items-start gap-1.5 animate-[radialpop_120ms_ease-out]`}
+    >
+      {CAMERA_CHOICES.map((c) => {
+        const active = c.station == null ? panorama : cameraStation === c.station;
+        return (
+          <button
+            key={c.labelKey + (c.n ?? '')}
+            onClick={() => onPick(c.station)}
+            title={cameraLabel(c)}
+            aria-pressed={active}
+            className={`h-10 pl-3 pr-4 rounded-full flex items-center gap-2 whitespace-nowrap text-[13px] font-bold shadow-lg ring-1 transition-colors ${
+              active ? 'bg-brand text-white ring-brand/40' : 'bg-white/95 text-brand ring-black/5'
+            }`}
+          >
+            <span className={`w-6 h-6 rounded-full flex items-center justify-center text-[11px] ${
+              active ? 'bg-white/20' : 'bg-brand/10'
+            }`}>
+              {c.badge}
+            </span>
+            {cameraTitle(c)}
+          </button>
+        );
+      })}
+    </div>
+  );
 }
 
 /**
@@ -66,14 +113,18 @@ export interface CameraBarProps {
 export function CameraBar(p: CameraBarProps) {
   const { t } = useTranslation();
   const cornersShown = showsEditingCorners({ panorama: p.panorama, cameraStation: p.cameraStation });
-  const inset = cameraRowRightInset({ cornersShown, flatShown: p.flatShown });
-  // Everything but the camera button, while its list is open (see above).
+  const inset = p.compact
+    ? (cornersShown && p.flatShown ? 'right-[9.5rem]' : 'right-3')
+    : cameraRowRightInset({ cornersShown, flatShown: p.flatShown });
+  // Everything but the camera button, while its list is open (see above). On a phone the list
+  // drops from the header over this row, so all of it steps aside.
   const hide = p.listOpen ? "invisible" : "";
+  const place = p.compact ? `top-16 left-3 ${inset}` : `bottom-5 left-4 ${inset}`;
 
   return (
     <div
       data-testid="camera-bar"
-      className={`absolute bottom-5 left-4 ${inset} z-20 flex flex-col items-start gap-2 pointer-events-none`}
+      className={`absolute ${place} z-20 flex flex-col items-start gap-2 pointer-events-none`}
     >
       {/* A fixed camera does not turn: the shot is the same every time, so a
           drag does nothing — which looked like the view had frozen (QA #18). */}
@@ -85,9 +136,9 @@ export function CameraBar(p: CameraBarProps) {
 
       <div
         data-testid="camera-row"
-        className="relative flex w-full flex-wrap-reverse items-center gap-2 [&>*]:pointer-events-auto"
+        className={`relative flex w-full ${p.compact ? 'flex-wrap' : 'flex-wrap-reverse'} items-center gap-2 [&>*]:pointer-events-auto`}
       >
-        <div className="relative">
+        {!p.compact && <div className="relative">
           <CameraButton
             active={p.listOpen || p.panorama || p.cameraStation != null}
             expanded={p.listOpen}
@@ -99,44 +150,19 @@ export function CameraBar(p: CameraBarProps) {
               corner, and it reads as having come OUT of the button it is
               anchored to. Absolutely placed, so opening it moves nothing. */}
           {p.listOpen && (
-            <div
-              data-testid="camera-list"
-              className="absolute bottom-full left-0 z-10 mb-2 flex w-max flex-col-reverse items-start gap-1.5 animate-[radialpop_120ms_ease-out]"
-            >
-              {CAMERA_CHOICES.map((c) => {
-                const active = c.station == null ? p.panorama : p.cameraStation === c.station;
-                return (
-                  <button
-                    key={c.labelKey + (c.n ?? '')}
-                    onClick={() => p.onPick(c.station)}
-                    title={cameraLabel(c)}
-                    aria-pressed={active}
-                    className={`h-10 pl-3 pr-4 rounded-full flex items-center gap-2 whitespace-nowrap text-[13px] font-bold shadow-lg ring-1 transition-colors ${
-                      active ? 'bg-brand text-white ring-brand/40' : 'bg-white/95 text-brand ring-black/5'
-                    }`}
-                  >
-                    <span className={`w-6 h-6 rounded-full flex items-center justify-center text-[11px] ${
-                      active ? 'bg-white/20' : 'bg-brand/10'
-                    }`}>
-                      {c.badge}
-                    </span>
-                    {cameraTitle(c)}
-                  </button>
-                );
-              })}
-            </div>
+            <CameraList place="bottom-full left-0 mb-2 flex-col-reverse" onPick={p.onPick} panorama={p.panorama} cameraStation={p.cameraStation} />
           )}
-        </div>
+        </div>}
 
         {/* The lock: taps and holds in the 3D view open nothing while it
             is on, so the room can be turned without a menu popping up. */}
-        <LockButton locked={p.viewLocked} onClick={p.onToggleLock} className={hide} tourId="lock" />
+        {!p.compact && <LockButton locked={p.viewLocked} onClick={p.onToggleLock} className={hide} tourId="lock" />}
 
         {/* Move rooms: X / Z arrows on a tapped room (RoomSlide.tsx). */}
         {p.showMoveRooms && <MoveRoomsButton active={p.moveRoomsOn} onClick={p.onToggleMoveRooms} className={hide} />}
 
         {/* The AI designer, out of the ⋮ menu (2026-11-22). */}
-        <AiDesignerButton onClick={p.onOpenAi} className={hide} />
+        {!p.compact && <AiDesignerButton onClick={p.onOpenAi} className={hide} />}
 
         {/* The pictures already made for this room, from any camera: looking
             at one again must not cost another render. */}
