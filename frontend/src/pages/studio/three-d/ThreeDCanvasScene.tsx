@@ -1309,11 +1309,11 @@ export function ThreeDCanvasScene({
     </Canvas>
     </CanvasErrorBoundary>
     <SceneLoadingOverlay />
+    {/* right-32: clear of the corner menu's small arc, ~120px in. On a phone the foot of the
+        screen is the stage, undo and "+" (spec 2026-12-01), so it stands under the header, right
+        of the camera row (CameraBar stops short of it). */}
     {aptRooms && aptRooms.length > 1 && showsEditingCorners({ panorama, cameraStation }) && (
       <div className={`pointer-events-auto absolute z-20 ${compact ? 'right-3 top-16' : 'bottom-5 right-32'}`}>
-        {/* right-32: clear of the corner menu's small arc, ~120px in. On a phone the foot of
-            the screen is the stage, undo and "+" (spec 2026-12-01), so it stands under the header,
-            right of the camera row (CameraBar stops short of it). */}
         <FlatToggle flat={focusedRoomId === null} onToggle={() => setFocusedRoomId(focusedRoomId === null ? room.id : null)} />
       </div>
     )}
