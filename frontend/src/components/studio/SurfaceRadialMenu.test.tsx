@@ -144,6 +144,25 @@ describe('tapping a wall-menu button', () => {
     expect(screen.queryByText('Suzuvchi shift')).toBeNull()
   })
 
+  it('label_size: names are 11 px, readable on a phone (spec 2026-12-01; were 8 px)', () => {
+    act(() => {
+      render(
+        <SurfaceRadialMenu
+          x={100} y={200} surface="ceiling" onClose={() => {}}
+          items={[
+            { key: 'c1', label: 'Rasmli', icon: RadialIcons.ceiling, fill: <svg />, onSelect: () => {} },
+            { key: 'c2', label: 'Belgili', icon: RadialIcons.ceiling, onSelect: () => {} },
+          ]}
+        />,
+      )
+    })
+    for (const name of ['Rasmli', 'Belgili']) {
+      const cls = screen.getByText(name).className
+      expect(cls).toMatch(/text-\[1[12]px\]/)
+      expect(cls).not.toContain('text-[8px]')
+    }
+  })
+
   it('shows three devices square on and a faded one either side', () => {
     mount()
     tap(screen.getByText('Elektr').closest('button')!)

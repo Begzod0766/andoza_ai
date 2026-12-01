@@ -364,7 +364,7 @@ export default function SurfaceRadialMenu({ x, y, surface, items, onClose, onDis
                 {/* The name rides a scrim at the foot of the thumbnail: a
                     catalogue code printed over line art is unreadable. */}
                 {!item.hideLabel && (
-                  <span className="absolute inset-x-0 bottom-0 px-0.5 py-[1px] bg-black/55 text-white text-[8px] font-semibold leading-tight truncate">
+                  <span className="absolute inset-x-0 bottom-0 px-0.5 py-[1px] bg-black/55 text-white text-[11px] font-semibold leading-tight truncate">
                     {item.label}
                   </span>
                 )}
@@ -372,7 +372,7 @@ export default function SurfaceRadialMenu({ x, y, surface, items, onClose, onDis
             ) : (
               <>
                 <span className="w-5 h-5 flex items-center justify-center">{item.icon}</span>
-                <span className="text-[8px] font-semibold leading-none text-gray-600">
+                <span className="max-w-full truncate px-1 text-[11px] font-semibold leading-none text-gray-600">
                   {item.label}
                 </span>
               </>
