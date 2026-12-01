@@ -45,4 +45,12 @@ describe('UndoRedoButtons', () => {
     expect(undo().className).toMatch(/\bw-10\b/)
     expect(undo().className).toMatch(/\bh-10\b/)
   })
+
+  it('floating: over the phone\'s 3D they are 44 px and stand out from the scene', () => {
+    render(<UndoRedoButtons floating />)
+    for (const b of [undo(), redo()]) {
+      expect(b.className).toMatch(/\bh-11\b/)
+      expect(b.className).toMatch(/\bshadow-md\b/)
+    }
+  })
 })

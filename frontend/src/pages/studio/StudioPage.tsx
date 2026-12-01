@@ -709,16 +709,25 @@ export default function StudioPage() {
               the user's request), where it used to float over the viewport
               below — one row of chrome instead of two. A page that has no
               strip to portal in simply leaves this empty. */}
-          <div ref={setTabSlotEl} className="flex justify-center items-center min-w-0" />
+          {/* Floating over the phone's 3D it holds the camera, AI and lock (PhoneTopTools, spec
+              2026-12-01) at its right end, and lets taps on its empty part through to the scene. */}
+          <div
+            ref={setTabSlotEl}
+            data-testid="header-tab-slot"
+            className={`flex items-center min-w-0 ${floatingHeader ? "justify-end !pointer-events-none [&>*]:pointer-events-auto" : "justify-center"}`}
+          />
 
           {/* Save status + kebab. There is no save button: the studio saves on
               its own (see the autosave above), and this only says how that is
               going — nothing at all when it is simply saved. */}
           <div className="flex items-center gap-2 flex-shrink-0 relative">
-            {/* A phone has no Ctrl+Z (mobile QA 2026-11-11 #1). */}
-            <div data-tour="undo" className="flex-shrink-0">
-              <UndoRedoButtons />
-            </div>
+            {/* A phone has no Ctrl+Z (mobile QA 2026-11-11 #1). Over the phone's 3D they stand
+                in its bottom row instead, under the thumb (ThreeDPage, spec 2026-12-01). */}
+            {!floatingHeader && (
+              <div data-tour="undo" className="flex-shrink-0">
+                <UndoRedoButtons />
+              </div>
+            )}
             {/* Below the row, not in it: its changes moved undo/redo under the finger (QA #380). */}
             <SaveStatus status={saveStatus} onRetry={() => void saveNow()} />
             {/* The tour again. On every phone view, so the row never shifts; away from the

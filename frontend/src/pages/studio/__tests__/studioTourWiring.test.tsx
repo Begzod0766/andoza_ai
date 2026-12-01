@@ -320,12 +320,12 @@ describe('the studio tour, StudioPage side (task 7)', () => {
 
 describe('the studio tour, ThreeDPage side (task 7)', () => {
   const room = { id: 'r1', apartment_id: 'a1', name: 'Zal', length: 4, width: 3, ceiling_height: 2.7, area: 12 }
-  type Ctx = { active?: boolean; step?: StudioTourStepId | null; roomReady?: boolean; at?: string; setReady?: (r: boolean) => void; client?: QueryClient; room?: typeof room }
-  const page = ({ active = false, step = null, roomReady = true, at = '/studio/r1', setReady, client = new QueryClient({ defaultOptions: { queries: { retry: false } } }), room: theRoom = room }: Ctx = {}) => (
+  type Ctx = { active?: boolean; step?: StudioTourStepId | null; roomReady?: boolean; at?: string; setReady?: (r: boolean) => void; client?: QueryClient; room?: typeof room; tabSlot?: HTMLDivElement }
+  const page = ({ active = false, step = null, roomReady = true, at = '/studio/r1', setReady, client = new QueryClient({ defaultOptions: { queries: { retry: false } } }), room: theRoom = room, tabSlot }: Ctx = {}) => (
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[at]}>
         <Routes>
-          <Route path="/studio/:roomId" element={<Outlet context={{ room: theRoom, onSave: async () => {}, roomReady, studioTourActive: active, studioTourStep: step, setStudioTourReady: setReady } as unknown as StudioContext} />}>
+          <Route path="/studio/:roomId" element={<Outlet context={{ room: theRoom, onSave: async () => {}, roomReady, studioTourActive: active, studioTourStep: step, setStudioTourReady: setReady, tabSlot } as unknown as StudioContext} />}>
             <Route index element={<ThreeDPage />} />
             <Route path="mebel" element={<ThreeDPage />} />
           </Route>
@@ -357,6 +357,42 @@ describe('the studio tour, ThreeDPage side (task 7)', () => {
     rerender(page({ active: true, step: 'menu' }))
     expect(q('lock')).not.toBeNull()
     expect(q('arc')).not.toBeNull()
+  })
+
+  // The phone's layout (spec 2026-12-01): what is tapped all the time at the foot, the rest up top.
+  it('phone_bottom_row: the stage pill and undo/redo stand together at the foot; the stage list rises', async () => {
+    render(page())
+    await screen.findByText('wall')
+    const bar = screen.getByTestId('phone-bottom-bar')
+    expect(bar.className).toMatch(/\bbottom-3\b/)
+    expect(bar.contains(q('stage'))).toBe(true)
+    expect(bar.contains(q('undo'))).toBe(true)
+    expect(document.querySelectorAll('[data-tour="undo"]')).toHaveLength(1)
+    fireEvent.click(q('stage') as HTMLElement)
+    expect((q('stage-list') as HTMLElement).className).toContain('bottom-full')
+  })
+
+  it('phone_top_tools: the camera, the AI designer and the lock go into the header\'s slot', async () => {
+    const slot = document.createElement('div')
+    document.body.appendChild(slot)
+    render(page({ tabSlot: slot }))
+    await screen.findByText('wall')
+    expect(slot.contains(q('camera'))).toBe(true)
+    expect(slot.contains(q('lock'))).toBe(true)
+    expect(slot.querySelector(`[aria-label="${i18n.t('ai.builder_title')}"]`)).not.toBeNull()
+    expect(document.querySelectorAll('[data-tour="camera"]')).toHaveLength(1)
+    expect(document.querySelectorAll('[data-tour="lock"]')).toHaveLength(1)
+    slot.remove()
+  })
+
+  it('phone_layout_not_wide: a wide window keeps the camera row at the foot and leaves undo to the header', async () => {
+    compact = false
+    render(page())
+    await screen.findByText('wall')
+    expect(screen.queryByTestId('phone-bottom-bar')).toBeNull()
+    expect(screen.queryByTestId('phone-top-tools')).toBeNull()
+    expect(q('undo')).toBeNull()
+    expect(screen.getByTestId('camera-bar').contains(q('camera'))).toBe(true)
   })
 
   it('furniture_step_hides_floating_buttons but keeps the arc (its spotlight would leave them tappable)', async () => {

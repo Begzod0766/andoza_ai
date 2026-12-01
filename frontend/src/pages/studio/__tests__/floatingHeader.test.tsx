@@ -85,4 +85,29 @@ describe('the studio header over the 3D view', () => {
     expect(header.className).toContain('bg-card')
     expect(header.className).not.toContain('absolute')
   })
+
+  // Spec 2026-12-01: on a phone's 3D view undo/redo stand at the foot (ThreeDPage), under the thumb.
+  it('floating_no_header_undo: the floating header leaves undo to the 3D view\'s bottom row', async () => {
+    stubPhoneWidth(true)
+    renderAt('/studio/r1')
+    await screen.findByText('scene')
+    expect(document.querySelector('header [data-tour="undo"]')).toBeNull()
+    expect(document.querySelector('header [data-tour="help"]')).not.toBeNull()
+  })
+
+  it('wide_header_undo: a wide browser keeps undo in the header', async () => {
+    stubPhoneWidth(false)
+    renderAt('/studio/r1')
+    await screen.findByText('scene')
+    expect(document.querySelector('header [data-tour="undo"]')).not.toBeNull()
+  })
+
+  it('floating_slot_passes_taps: the header\'s middle slot lets taps through to the scene', async () => {
+    stubPhoneWidth(true)
+    renderAt('/studio/r1')
+    await screen.findByText('scene')
+    const slot = document.querySelector('header [data-testid="header-tab-slot"]') as HTMLElement
+    expect(slot.className).toContain('!pointer-events-none')
+    expect(slot.className).toContain('[&>*]:pointer-events-auto')
+  })
 })
