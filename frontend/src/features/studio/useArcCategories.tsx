@@ -110,10 +110,12 @@ export function useArcCategories({ selectedWall, openPanelAt, notify }: ArcCateg
 
     /** The catalog rows for one room, the way the sheet scopes them: a model
      *  with no room of its own (a rug, a TV) belongs in every room. Lamps are
-     *  left out — they have their own category. */
+     *  left out — they have their own category — and so are the plumbing
+     *  fixtures (a bath, a shower, a basin): they are Jihozlar's, and the
+     *  bathroom's ring showed them twice (owner, 2026-12-01). */
     const modelsForRoom = (roomTypeKey: string): ArcItem[] =>
       catalogFurniture
-        .filter((f) => f.category !== 'lampa' && fitsCatalogRoom(f, roomTypeKey))
+        .filter((f) => f.category !== 'lampa' && ROLE_GROUP[inferRole(f.category, f.name_uz)] !== 'plumbing' && fitsCatalogRoom(f, roomTypeKey))
         .map((f) => ({
           key: `shop:${roomTypeKey}:${f.id}`,
           label: f.name_uz,

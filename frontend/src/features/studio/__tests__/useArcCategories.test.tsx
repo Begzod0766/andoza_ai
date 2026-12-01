@@ -33,8 +33,29 @@ beforeEach(() => {
 describe('the arc menu furniture by room', () => {
   it("a bathroom offers its own pieces and rugs, not the desks and shelves that have no room (prod 2026-11-07)", () => {
     useRoomStore.setState({ roomType: 'hammom', name: 'Hammom' })
+    useRoomStore.setState({ catalogFurniture: [...CATALOG, row('cab', 'Shkaf 2', 'shkaf', 'hammom')] })
     const bath = mebel().items!.find((i) => i.key === 'room:vanna')!
-    expect(bath.items!.map((i) => i.key.split(':').pop()).sort()).toEqual(['rug', 'vanna'])
+    expect(bath.items!.map((i) => i.key.split(':').pop()).sort()).toEqual(['cab', 'rug'])
+  })
+
+  it('no room under Furniture offers a plumbing fixture: those are under Jihozlar only, and showed twice (owner, 2026-12-01)', () => {
+    useRoomStore.setState({ roomType: 'hammom', name: 'Hammom', catalogFurniture: [
+      ...CATALOG, row('dush', 'Dush 2 (shishali)', 'boshqa', 'hammom'), row('rak', 'Rakovina 3', 'boshqa', 'hammom'),
+      row('osh', 'Oshxona rakovinasi', 'boshqa', 'oshxona'),
+    ] })
+    const ids = mebel().items!.flatMap((room) => (room.items ?? []).map((i) => i.key.split(':').pop()))
+    for (const plumbing of ['vanna', 'dush', 'rak', 'osh']) expect(ids).not.toContain(plumbing)
+    const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={new QueryClient()}>{children}</QueryClientProvider>
+    const { result } = renderHook(() => useArcCategories({ selectedWall: null, openPanelAt: () => {} }), { wrapper })
+    const jihozlar = result.current.find((c) => c.key === 'jihozlar')!.items!.map((i) => i.key)
+    expect(jihozlar).toEqual(expect.arrayContaining(['sx:vanna', 'sx:dush', 'sx:rak']))
+  })
+
+  it('a room left with nothing once its fixtures are taken out offers the Mebel panel instead', () => {
+    useRoomStore.setState({ roomType: 'hammom', name: 'Hammom', catalogFurniture: [row('vanna', 'Vanna 5', 'boshqa', 'hammom')] })
+    const cat = mebel()
+    expect(cat.items!.find((i) => i.key === 'room:vanna')!.items).toEqual([])
+    expect(cat.emptyItem!.key).toBe('mebel:none')
   })
 
   it("the room's own kind comes first under Furniture", () => {
