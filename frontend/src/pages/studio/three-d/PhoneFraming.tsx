@@ -3,9 +3,9 @@ import { useThree } from "@react-three/fiber";
 import type { Camera, PerspectiveCamera } from "three";
 
 /** How much bigger the phone's free view draws the room (spec 2026-12-01). */
-export const PHONE_ZOOM = 1.15;
+export const PHONE_ZOOM = 1.08;
 /** How far down the room is drawn, as a share of the canvas height (before the zoom). */
-export const PHONE_SHIFT = 0.1;
+export const PHONE_SHIFT = 0.08;
 
 /**
  * The part of the full image a phone's free view shows (`camera.setViewOffset`): a little
