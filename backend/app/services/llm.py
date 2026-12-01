@@ -160,9 +160,9 @@ def get_client() -> AsyncOpenAI:
         current_loop = None
 
     if _client is None or (current_loop is not None and current_loop is not _client_loop):
-        from httpx import Timeout
-        # Set longer timeout for AI calls (default 60s → 120s)
-        timeout = Timeout(120.0)
+        # Longer timeout for AI calls (default 60s → 120s). A plain number, not
+        # an httpx.Timeout: openai's httpx2 (2.17+) rejects httpx's type.
+        timeout = 120.0
         api_key, base_url = _provider()
         _client = AsyncOpenAI(
             api_key=api_key,
