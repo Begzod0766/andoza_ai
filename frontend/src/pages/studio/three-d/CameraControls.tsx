@@ -5,6 +5,8 @@ import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import * as THREE from "three";
 import { PINCH_ZOOM_SPEED, applyUniformZoom, pinchMinDistance } from "@/lib/orbitZoom";
 import { DOUBLE_TAP_MS } from "@/lib/doubleTapSelect";
+import { tapNote } from "@/lib/tapDebug";
+import { itemPressClaimed } from "./pressDrag";
 
 /**
  * Camera/orbit-control helpers: double-click-to-focus, the auto-clear
@@ -49,8 +51,8 @@ export function DoubleClickFocus({
         // skip invisible hit-helpers (transparent opacity-0 planes)
         return !(m && m.transparent && m.opacity < 0.05);
       });
-      if (hit) goal.current = hit.point.clone();
-      else onEmptyRef.current();
+      if (hit) { goal.current = hit.point.clone(); tapNote("camera-focus", "double tap: the pivot moves to what was tapped"); }
+      else { tapNote("camera-recentre", "double tap on empty space"); onEmptyRef.current(); }
     };
     // A double tap read from pointer events, not `dblclick` (#173): a `dblclick` listener makes iOS
     // WebKit hold every tap ~350 ms for a possible second one, and a drag started in that window (the
@@ -65,6 +67,9 @@ export function DoubleClickFocus({
       const d = down;
       down = null;
       if (!d || Math.hypot(e.clientX - d.x, e.clientY - d.y) > TAP_MOVE_PX) { lastTap = null; return; }
+      // A press an item took (a pipe, a point, a rail, the riser) is that item's tap, not half of a double
+      // tap: a pipe and then a pipe beside it within 350 ms swung the camera onto the second (Safari QA #420).
+      if (itemPressClaimed()) { lastTap = null; return; }
       const now = Date.now();
       if (lastTap && now - lastTap.at < DOUBLE_TAP_MS && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < DOUBLE_TAP_PX) {
         lastTap = null;

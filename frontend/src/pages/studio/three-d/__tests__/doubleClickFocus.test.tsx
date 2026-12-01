@@ -14,6 +14,7 @@ vi.mock('@react-three/fiber', () => ({
   useFrame: () => {},
 }))
 import { DoubleClickFocus } from '../CameraControls'
+import { claimItemPress } from '../pressDrag'
 
 const tap = (x: number, y: number, t: number) => {
   vi.setSystemTime(t)
@@ -43,6 +44,34 @@ describe('DoubleClickFocus without a dblclick listener (#173)', () => {
     el.dispatchEvent(new MouseEvent('pointerup', { clientX: 180, clientY: 100 }))
     tap(180, 100, 12100)
     expect(onEmpty).toHaveBeenCalledTimes(1)
+    vi.useRealTimers()
+  })
+
+  // Safari QA #420 (2026-12-01): a pipe, then another pipe ~0.15 s later and ~20 px away, read as a double
+  // tap, and the camera swung to focus on the second: the next tap fell on a wall. A press an item took (a
+  // pipe, a point, a rail, the riser: claimItemPress) is that item's tap, not half of a double tap.
+  it('two quick taps that items took (pipe, then pipe) do not move the camera', () => {
+    vi.useFakeTimers()
+    document.body.appendChild(el)
+    const onEmpty = vi.fn()
+    render(<DoubleClickFocus controlsRef={{ current: null }} onEmpty={onEmpty} />)
+    const itemTap = (x: number, y: number, t: number) => {
+      vi.setSystemTime(t)
+      el.dispatchEvent(new MouseEvent('pointerdown', { clientX: x, clientY: y, bubbles: true }))
+      claimItemPress() // what the pipe's tube does on its pointerdown
+      el.dispatchEvent(new MouseEvent('pointerup', { clientX: x, clientY: y, bubbles: true }))
+    }
+    for (const gap of [0, 50, 100, 154, 200, 273, 340]) {
+      itemTap(258, 268, 20000 + gap * 10)
+      itemTap(239, 258, 20000 + gap * 11)
+    }
+    // A pipe, then the floor right beside it: still not a double tap on the floor.
+    itemTap(100, 100, 40000); tap(102, 101, 40150)
+    expect(onEmpty).not.toHaveBeenCalled()
+    // Two taps on empty space still recentre.
+    tap(100, 100, 50000); tap(102, 101, 50200)
+    expect(onEmpty).toHaveBeenCalledTimes(1)
+    el.remove()
     vi.useRealTimers()
   })
 })
