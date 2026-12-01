@@ -83,6 +83,8 @@ import { useWallFocusStore } from "@/store/wallFocusStore";
 import { useCameraGoal } from "./useCameraGoal";
 import { showsEditingCorners } from "./cameraViewChrome";
 import { FlatToggle } from "./FlatToggle";
+import { useCompactStudio } from "@/lib/compactStudio";
+import { PhoneFraming } from "./PhoneFraming";
 import { FlatOverlapHint } from "./FlatOverlapHint";
 import { SceneLoadingOverlay } from "./SceneLoadingOverlay";
 
@@ -727,6 +729,8 @@ export function ThreeDCanvasScene({
     () => typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches,
     [],
   );
+  // The phone's layout (spec 2026-12-01): the Flat toggle up top, the room drawn lower and bigger.
+  const compact = useCompactStudio();
   const framedCamKey = JSON.stringify(framedCamRaw);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const framedCam = useMemo(() => framedCamRaw, [framedCamKey]);
@@ -1292,6 +1296,8 @@ export function ThreeDCanvasScene({
         />
 
         {/* Double-click to focus; empty double-click recenters the room */}
+        {/* The phone's free view: the room lower and bigger (spec 2026-12-01). */}
+        <PhoneFraming active={compact && !panorama && cameraStation == null && !topView} />
         <DoubleClickFocus
           controlsRef={controlsRef}
           onEmpty={() => setPresetVersion((n) => n + 1)}
@@ -1304,8 +1310,10 @@ export function ThreeDCanvasScene({
     </CanvasErrorBoundary>
     <SceneLoadingOverlay />
     {aptRooms && aptRooms.length > 1 && showsEditingCorners({ panorama, cameraStation }) && (
-      <div className="pointer-events-auto absolute bottom-5 right-32 z-20">
-        {/* right-32: clear of the corner menu's small arc, ~120px in. */}
+      <div className={`pointer-events-auto absolute z-20 ${compact ? 'right-3 top-16' : 'bottom-5 right-32'}`}>
+        {/* right-32: clear of the corner menu's small arc, ~120px in. On a phone the foot of
+            the screen is the stage, undo and "+" (spec 2026-12-01), so it stands under the header,
+            right of the camera row (CameraBar stops short of it). */}
         <FlatToggle flat={focusedRoomId === null} onToggle={() => setFocusedRoomId(focusedRoomId === null ? room.id : null)} />
       </div>
     )}
