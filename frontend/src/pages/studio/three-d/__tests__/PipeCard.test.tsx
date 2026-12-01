@@ -1,6 +1,6 @@
 /** The pipe card (spec 2026-11-24 § B): a tapped pipe's choices, each with what it changes in the estimate. */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import { cleanup, render, screen, fireEvent } from '@testing-library/react'
+import { act, cleanup, render, screen, fireEvent } from '@testing-library/react'
 import i18n from '@/i18n'
 import { useRoomStore } from '@/store/roomStore'
 import type { PlumbingPoint, RoomGeometry } from '@/store/types'
@@ -165,6 +165,56 @@ describe('pipeDeltaText on tiny changes', () => {
   })
   it('nothing changes when both are 0', () => {
     expect(pipeDeltaText({ m: 0, uzs: 0 }, t)).toBe("Smeta o'zgarmaydi")
+  })
+})
+
+/**
+ * Phone QA #414 3a (2026-11-29): ✕, then another pipe at once, opened nothing (0/10 at ~0.15 s, 6/11 at ~0.4 s).
+ * In iOS Safari the card's scroll box let iOS wait on a double tap: the ✕'s click came late or not at all, and a
+ * late one closed the card just opened for the next pipe. The press on ✕ decides which card it closes.
+ */
+describe('✕ then another pipe within 0–500 ms', () => {
+  const layerOn = { viewStage: 'quvurlar' as const, plumbingStage: true }
+  const hotSel: PipeSel = { ...coldSel, kind: 'hot', key: 'trunk-hot-20-1000' }
+  beforeEach(() => {
+    useRoomStore.getState().resetRoom()
+    useRoomStore.setState({ geometry, roomType: 'hammom', plumbing: [...points, pt('h1', 'hot', 'A', 1200, 550)], plumbingRiser: { wallId: 'D', positionMm: 0 },
+      plumbingPrices: prices, ...layerOn, showPipeRuns: true })
+    vi.useFakeTimers()
+  })
+  afterEach(() => { vi.useRealTimers(); cleanup(); usePipeSelection.getState().select(null) })
+
+  for (const gap of [0, 50, 100, 150, 200, 300, 400, 500]) {
+    it(`a late ✕ click does not close the card opened ${gap} ms after the ✕ press`, async () => {
+      const { PipeCardSheet } = await import('../PipeCard')
+      usePipeSelection.getState().select(coldSel)
+      render(<PipeCardSheet />)
+      const x = screen.getByRole('button', { name: 'Yopish' })
+      fireEvent.pointerDown(x); fireEvent.pointerUp(x)
+      act(() => { vi.advanceTimersByTime(gap) })
+      act(() => { usePipeSelection.getState().select(hotSel) })   // the next pipe's tap
+      act(() => { vi.advanceTimersByTime(Math.max(0, 350 - gap)) })
+      fireEvent.click(screen.getByRole('button', { name: 'Yopish' })) // iOS hands the ✕ its click now
+      expect(usePipeSelection.getState().sel).toBe(hotSel)
+      expect(screen.getByText(/Issiq suv quvuri/)).toBeInTheDocument()
+    })
+  }
+
+  it('a ✕ tap with nothing after it still closes', async () => {
+    const { PipeCardSheet } = await import('../PipeCard')
+    usePipeSelection.getState().select(coldSel)
+    render(<PipeCardSheet />)
+    const x = screen.getByRole('button', { name: 'Yopish' })
+    fireEvent.pointerDown(x); fireEvent.pointerUp(x); fireEvent.click(x)
+    expect(usePipeSelection.getState().sel).toBeNull()
+  })
+
+  it('the card takes its taps at once: no double-tap wait in its scroll box', async () => {
+    const { PipeCardSheet } = await import('../PipeCard')
+    usePipeSelection.getState().select(coldSel)
+    render(<PipeCardSheet />)
+    // touch-action stops at a scroll container: the body's «manipulation» does not reach inside the card.
+    expect(screen.getByRole('dialog').style.touchAction).toBe('manipulation')
   })
 })
 

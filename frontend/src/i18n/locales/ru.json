@@ -1148,6 +1148,12 @@
       "remove_named": "Убрать: {{name}}",
       "catalog_empty": "В каталоге нет сантехники.",
       "placed_count": "в комнате: {{count}}",
+      "tapdebug": {
+        "show": "Показать",
+        "hide": "Скрыть",
+        "clear": "Очистить",
+        "copy": "Копировать"
+      },
       "pipe_card": {
         "title_cold": "Труба холодной воды",
         "title_hot": "Труба горячей воды",

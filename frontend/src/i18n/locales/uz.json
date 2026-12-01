@@ -1120,6 +1120,12 @@
       "remove_named": "Olib tashlash: {{name}}",
       "catalog_empty": "Katalogda santexnika topilmadi.",
       "placed_count": "xonada: {{count}}",
+      "tapdebug": {
+        "show": "Ko'rsat",
+        "hide": "Yashir",
+        "clear": "Tozala",
+        "copy": "Nusxa"
+      },
       "pipe_card": {
         "title_cold": "Sovuq suv quvuri",
         "title_hot": "Issiq suv quvuri",

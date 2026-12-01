@@ -16,6 +16,7 @@ import type { RiserAt } from "@/lib/plumbingRuns";
 import { createPipeTap, itemInFront, pipeClickStops, pipeHitRadius } from "./pipeTap";
 import type { SchemeKind } from "@/lib/pipeScheme";
 import { usePipeSelection } from "@/features/studio/pipeSelection";
+import { tapNote } from "@/lib/tapDebug";
 import { usePipeGrow, runLengths, writeCut, type PipeGrow } from "./usePipeGrow";
 import type { SchemePolyline } from "@/lib/pipeScheme";
 
@@ -151,7 +152,8 @@ function PipeHitTubes({ pipes, onTap }: { pipes: SchemePolyline[]; onTap?: (e: P
       {tubes.map((t) => (
         <mesh key={t.key} geometry={t.geometry} userData={{ pipe: { kind: t.kind, diameterMm: t.diameterMm } }}
           onPointerDown={(e: ThreeEvent<PointerEvent>) => {
-            if (e.button !== 0 || itemInFront(e.intersections, e.distance)) return;
+            if (e.button !== 0 || itemInFront(e.intersections, e.distance)) { tapNote("pipe-hit", `${t.key} lost: item in front`); return; }
+            tapNote("pipe-hit", `${t.key} at ${e.distance.toFixed(2)} m, ${e.intersections.length} hits`);
             e.stopPropagation();
             hit.current = { kind: t.kind, diameterMm: t.diameterMm, point: e.point.clone(), key: t.key };
             tap.press(e.nativeEvent);

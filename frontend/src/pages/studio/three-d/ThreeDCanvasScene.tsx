@@ -53,6 +53,8 @@ import { DraggableLightModels } from "./LightingComponents";
 import { DraggableElectricalModels } from "./ElectricalComponents";
 import { PlumbingPoints3D } from "./PlumbingPoints3D";
 import { pipeSpotAt, type PipeSel } from "@/features/studio/pipeSelection";
+import { eventsWithoutDblClick } from "./canvasEvents";
+import { tapNote } from "@/lib/tapDebug";
 import { TowelRails3D } from "./TowelRails3D";
 import { Backsplashes3D } from "./Backsplashes3D";
 import { Riser3D } from "./Riser3D";
@@ -807,7 +809,9 @@ export function ThreeDCanvasScene({
         preserveDrawingBuffer: true,
       }}
       onCreated={({ gl }) => { glCanvasRef.current = gl.domElement; }}
-      onPointerMissed={onPointerMissed}
+      // No `dblclick` listener: nothing here has an onDoubleClick, and one may hold iOS taps (#414 3a).
+      events={eventsWithoutDblClick}
+      onPointerMissed={() => { tapNote("r3f-missed", "a click hit nothing: selections cleared"); onPointerMissed(); }}
       dpr={glAttempt === 0 ? dpr : 1}
     >
       {/* Drop resolution during interaction, restore at rest */}
