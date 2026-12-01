@@ -1,6 +1,25 @@
 import { useRoomStore, type RoomTemporalState } from '@/store/roomStore'
 
 /**
+ * Deep equality of plain data whatever the order of an object's keys. An absent key and one set
+ * to `undefined` are the same, as they are once saved. Arrays keep their order: in a room it means
+ * something (which point is which, what is drawn over what).
+ */
+export function sameValue(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false
+  if (Array.isArray(a) !== Array.isArray(b)) return false
+  if (Array.isArray(a)) {
+    const bs = b as unknown[]
+    return a.length === bs.length && a.every((v, i) => sameValue(v, bs[i]))
+  }
+  const ao = a as Record<string, unknown>
+  const bo = b as Record<string, unknown>
+  const keys = new Set([...Object.keys(ao), ...Object.keys(bo)])
+  return [...keys].every((k) => sameValue(ao[k], bo[k]))
+}
+
+/**
  * Takes the tour's practice furniture out of the room AND out of the undo history.
  *
  * Adding the practice table was an ordinary step, and so was taking it out again, so undo after the
@@ -24,13 +43,10 @@ export function removePracticeOutOfHistory(ids: readonly string[]): void {
   const strip = (e: Entry): Entry =>
     e.furniture?.some((f) => drop.has(f.id)) ? { ...e, furniture: e.furniture.filter((f) => !drop.has(f.id)) } : e
   // By value where the references differ: the removal recomputes derived fields (plumbing's
-  // fixture points) into new objects of the same content.
-  const same = (x: Entry, y: Entry) => {
-    const keys = new Set([...Object.keys(x), ...Object.keys(y)])
-    const xs = x as Record<string, unknown>
-    const ys = y as Record<string, unknown>
-    return [...keys].every((k) => Object.is(xs[k], ys[k]) || JSON.stringify(xs[k]) === JSON.stringify(ys[k]))
-  }
+  // fixture points) into new objects of the same content — in the code's key order, while the
+  // room loaded from the server has them in JSONB's (tour QA 2026-12-01: a step that changed
+  // nothing was left behind). So not by JSON text, which reads a reordering as a change.
+  const same = (x: Entry, y: Entry) => sameValue(x, y)
 
   const { pastStates, futureStates } = temporal.getState()
   const room = useRoomStore.getState() as unknown as Record<string, unknown>

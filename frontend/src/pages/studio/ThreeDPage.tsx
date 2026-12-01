@@ -83,6 +83,7 @@ import { usePlaceFromLink } from "./three-d/usePlaceFromLink";
 import { TapHint, shouldShowTapHint, useTapHintSeen } from "@/components/studio/TapHint";
 import { isStudioTourDone, type StudioTourStepId } from "@/lib/studioTour";
 import { emitTourEvent } from "@/lib/studioTourEvents";
+import { tourScenePick } from "./three-d/tourScenePick";
 import { studioTourReady, usePendingPracticeCleanup, useStudioTourWiring, useWaitOver } from "./three-d/useStudioTourWiring";
 export { RoomScene, SceneLighting, BrandedSky, PlacedLights };
 
@@ -588,6 +589,10 @@ export default function ThreeDPage() {
     selectFurniture(id);
     if (id && studioTourActive && studioTourStep === "surface") emitTourEvent("surface-picked");
   }
+  /** Every other pick in the scene, as the "tap a wall" step sees it (tourScenePick): a light,
+   *  a rail, a pipe, a door or window does the step too, and opens nothing over the tour. */
+  const onSurfaceStep = () => studioTourActive && studioTourStep === "surface";
+  const scenePick = <T,>(select: (value: T) => void) => tourScenePick(select, onSurfaceStep);
 
   /**
    * Drop a socket/switch where the wall was tapped.
@@ -1255,7 +1260,7 @@ export default function ThreeDPage() {
             focusSurface={focusSurface}
             holdBind={holdBind}
             selOpening={selOpening}
-            selectOpening={selectOpening}
+            selectOpening={scenePick(selectOpening)}
             updateElement={updateElement}
             removeElement={removeElement}
             controlsRef={controlsRef}
@@ -1280,19 +1285,19 @@ export default function ThreeDPage() {
             selectedFurId={selectedFurId}
             selectFurniture={pickFurniture}
             // Not while a camera station or the 360 is on: every render and saved frame is taken from one.
-            onSelectFixture={panorama || cameraStation != null ? undefined : selectFixture}
-            onSelectPipe={panorama || cameraStation != null ? undefined : selectPipe}
+            onSelectFixture={panorama || cameraStation != null ? undefined : scenePick(selectFixture)}
+            onSelectPipe={panorama || cameraStation != null ? undefined : scenePick(selectPipe)}
             onOpenPipes={panorama || cameraStation != null ? undefined : openPipes}
             selectedPart={selectedPart}
-            selectFurniturePart={selectFurniturePart}
+            selectFurniturePart={scenePick(selectFurniturePart)}
             showScan={showScan}
             showQibla={showQibla}
             replacedGhosts={replacedGhosts}
             setScanSwap={setScanSwap}
             selectedDoorId={selectedDoorId}
-            selectDoor={selectDoor}
+            selectDoor={scenePick(selectDoor)}
             selectedLightId={selectedLightId}
-            selectLight={selectLight}
+            selectLight={scenePick(selectLight)}
             cam={cam}
             presetVersion={presetVersion}
             setPresetVersion={setPresetVersion}

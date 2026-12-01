@@ -37,7 +37,10 @@ vi.mock('@/lib/api', async (orig) => ({
 let sceneDraws = true
 let drawScene: (() => void) | null = null
 vi.mock('../three-d/ThreeDCanvasScene', () => ({
-  ThreeDCanvasScene: (p: { selectedWall: string | null; focusSurface: (id: string) => void; holdBind: (s: string, w?: string) => { onClick: (e: unknown) => void }; onSceneDrawn?: () => void; selectedFurId: string | null; selectFurniture: (id: string | null) => void }) => {
+  ThreeDCanvasScene: (p: { selectedWall: string | null; focusSurface: (id: string) => void; holdBind: (s: string, w?: string) => { onClick: (e: unknown) => void }; onSceneDrawn?: () => void; selectedFurId: string | null; selectFurniture: (id: string | null) => void
+    selectLight: (id: string | null) => void; selectedLightId: string | null; onSelectFixture?: (s: { kind: 'rail' | 'machine'; id: string }) => void
+    onSelectPipe?: (s: unknown) => void; selectDoor: (id: string | null) => void; selectOpening: (s: unknown) => void
+    selectFurniturePart: (s: unknown) => void }) => {
     drawScene = () => p.onSceneDrawn?.()
     // eslint-disable-next-line react-hooks/rules-of-hooks, react-hooks/exhaustive-deps
     useEffect(() => { if (sceneDraws) p.onSceneDrawn?.() }, [])
@@ -47,6 +50,14 @@ vi.mock('../three-d/ThreeDCanvasScene', () => ({
         <p data-testid="selected-wall">{String(p.selectedWall)}</p>
         <button onClick={() => p.selectFurniture('f1')}>chair</button>
         <p data-testid="selected-fur">{String(p.selectedFurId)}</p>
+        {/* The other things a tap in the 3D can pick (tour QA 2026-12-01). */}
+        <button onClick={() => p.selectLight('l1')}>light</button>
+        <p data-testid="selected-light">{String(p.selectedLightId)}</p>
+        <button onClick={() => p.onSelectFixture?.({ kind: 'rail', id: 'r1' })}>rail</button>
+        <button onClick={() => p.onSelectPipe?.({ id: 'p1' })}>pipe</button>
+        <button onClick={() => p.selectDoor('d1')}>door</button>
+        <button onClick={() => p.selectOpening({ wallId: 'w1', elementId: 'e1' })}>window</button>
+        <button onClick={() => p.selectFurniturePart({ furId: 'f1', partKey: 'leg' })}>part</button>
       </>
     )
   },
@@ -538,6 +549,37 @@ describe('the studio tour, ThreeDPage side (task 7)', () => {
     // on any other step a furniture pick is no surface pick
     fireEvent.click(screen.getByText('chair'))
     expect(picked).toHaveBeenCalledTimes(1)
+    off()
+  })
+
+  it('scene_pick_on_surface_step (QA 2026-12-01): a light, rail, pipe, door, window or part does the step and selects nothing', async () => {
+    const picked = vi.fn()
+    const off = onTourEvent('surface-picked', picked)
+    const { useFixtureSelection } = await import('@/features/studio/fixtureSelection')
+    useFixtureSelection.getState().select(null)
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const { rerender } = render(page({ active: true, step: 'surface', client }))
+    await screen.findByText('light')
+    const things = ['light', 'rail', 'pipe', 'door', 'window', 'part']
+    things.forEach((name) => fireEvent.click(screen.getByText(name)))
+    expect(picked).toHaveBeenCalledTimes(things.length)
+    expect(screen.getByTestId('selected-light')).toHaveTextContent('null')
+    expect(useFixtureSelection.getState().sel).toBeNull()
+    // on any other step they are ordinary picks again
+    rerender(page({ active: true, step: 'furniture', client }))
+    fireEvent.click(screen.getByText('light'))
+    expect(picked).toHaveBeenCalledTimes(things.length)
+    expect(screen.getByTestId('selected-light')).toHaveTextContent('l1')
+    off()
+  })
+
+  it('scene_pick_without_a_tour selects and says nothing', async () => {
+    const picked = vi.fn()
+    const off = onTourEvent('surface-picked', picked)
+    render(page())
+    fireEvent.click(await screen.findByText('light'))
+    expect(screen.getByTestId('selected-light')).toHaveTextContent('l1')
+    expect(picked).not.toHaveBeenCalled()
     off()
   })
 
