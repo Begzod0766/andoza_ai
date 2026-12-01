@@ -250,7 +250,8 @@
       "panel_jihozlar": "Панель приборов",
       "panel_montaj": "Панель монтажа",
       "panel_boyoq": "Панель краски",
-      "panel_pol": "Панель пола"
+      "panel_pol": "Панель пола",
+      "boshqalar": "Ещё"
     },
     "page": {
       "havola_yaratilmadi": "Не удалось создать ссылку",

@@ -240,7 +240,8 @@
       "panel_jihozlar": "Fixtures panel",
       "panel_montaj": "Wiring panel",
       "panel_boyoq": "Paint panel",
-      "panel_pol": "Floor panel"
+      "panel_pol": "Floor panel",
+      "boshqalar": "More"
     },
     "page": {
       "havola_yaratilmadi": "Could not create the link",

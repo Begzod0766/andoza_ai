@@ -114,26 +114,28 @@ describe('tapping a wall', () => {
     expect(calls.some((c) => c[0] === 'panel')).toBe(false)
   })
 
-  it('offers the panel only when there is no paper to show', () => {
-    // With papers, the ring is papers and nothing else. With none it would be
-    // an empty ring and a dead end, so it points at where papers come from.
+  it("always ends Oboy with the paint panel, where a paper is uploaded and the shop's paints are (owner, 2026-12-01)", () => {
     const withPapers = harness()
     const oboy = buildRadialItems(WALL!, withPapers.deps as never).find((i) => i.key === 'oboy')!
-    expect(oboy.children!.some((c) => c.key === 'wp:panel')).toBe(false)
+    expect(oboy.children!.map((c) => c.key)).toEqual(['wp:7', 'wp:panel'])
 
     const bare = harness()
     bare.deps.wallpapers = []
     const empty = buildRadialItems(WALL!, bare.deps as never).find((i) => i.key === 'oboy')!
     expect(empty.children!.map((c) => c.key)).toEqual(['wp:panel'])
+    expect(empty.children![0].label).toBe(i18n.t('studio.radial.panel_boyoq'))
     empty.children![0].onSelect()
-    expect(bare.calls).toContainEqual(['panel', true])
+    expect(bare.calls).toEqual([['selectWall', 'A'], ['phase', 'boyoq'], ['panel', true]])
   })
 
-  it('keeps the colours to colours, with no way out to the panel', () => {
-    const { deps } = harness()
+  it('ends the colours with the paint panel: the corner menu no longer leads there (owner, 2026-12-01)', () => {
+    const { calls, deps } = harness()
     const rang = buildRadialItems(WALL!, deps as never).find((i) => i.key === 'paint')!
-    expect(rang.children!.every((c) => c.key.startsWith('color:'))).toBe(true)
-    expect(rang.children!.some((c) => c.key === 'color:panel')).toBe(false)
+    expect(rang.children!.slice(0, -1).every((c) => c.key.startsWith('color:'))).toBe(true)
+    const panel = rang.children!.at(-1)!
+    expect(panel).toMatchObject({ key: 'paint:panel', label: i18n.t('studio.radial.panel_boyoq'), closesMenu: true })
+    panel.onSelect()
+    expect(calls).toEqual([['selectWall', 'A'], ['phase', 'boyoq'], ['panel', true]])
   })
 
   it('offers the leaf designs, and hangs the picked one on the tapped wall', () => {
@@ -203,7 +205,7 @@ describe('tapping a wall', () => {
   it('draws each fitting, rather than one socket icon seven times', () => {
     const { deps } = harness()
     const elektr = buildRadialItems(WALL!, deps as never).find((i) => i.key === 'elektr')!
-    expect(elektr.children!.every((c) => c.fill != null)).toBe(true)
+    expect(elektr.children!.filter((c) => c.key !== 'montaj:panel').every((c) => c.fill != null)).toBe(true)
   })
 
   it('offers the air conditioner, at the height it hangs', () => {
@@ -299,7 +301,7 @@ describe('tapping the floor', () => {
     // shop's floor are, and a phone had no other way to it from the floor.
     const { deps } = harness()
     expect(buildRadialItems(FLOOR!, deps as never).map((i) => i.key))
-      .toEqual(['parket', 'kafel', 'floor:panel'])
+      .toEqual(['parket', 'kafel', 'skirting', 'floor:panel'])
   })
 
   it('the panel button opens the Pol panel and closes the ring', () => {
@@ -569,10 +571,10 @@ describe('the wall ring Santexnika (PR3, 2026-11-24)', () => {
     return { calls, placed, sx: items.find((i) => i.key === 'santexnika') }
   }
 
-  it('a bathroom wall offers the rail, the machine, the boiler and the three kinds of point, after Elektr', () => {
+  it('a bathroom wall offers the rail, the machine, the boiler and the three kinds of point, in front with the tiles (spec 2026-12-01)', () => {
     const { deps } = harness()
     const items = buildRadialItems(WALL!, { ...deps, roomType: 'hammom', placeFixture: () => {} } as never)
-    expect(items.map((i) => i.key).slice(-2)).toEqual(['elektr', 'santexnika'])
+    expect(items.map((i) => i.key).slice(0, 4)).toEqual(['wall-kafel', 'paint', 'santexnika', 'elektr'])
     expect(ring('hammom').sx!.children!.map((c) => c.key)).toEqual(['sx:rail', 'sx:washer', 'sx:heater', 'sx:cold', 'sx:hot', 'sx:drain'])
   })
 
@@ -599,5 +601,132 @@ describe('the wall ring Santexnika (PR3, 2026-11-24)', () => {
     r.sx!.children!.find((c) => c.key === 'sx:rail')!.onSelect()
     r.sx!.children!.find((c) => c.key === 'sx:drain')!.onSelect()
     expect(r.placed).toEqual([['A', WALL!.point, 'rail'], ['A', WALL!.point, 'drain']])
+  })
+})
+
+describe('the Montaj panel, from the wall (the corner menu no longer leads there)', () => {
+  it('is the last button under Elektr, and opens the Montaj panel', () => {
+    const { calls, deps } = harness()
+    const elektr = buildRadialItems(WALL!, deps as never).find((i) => i.key === 'elektr')!
+    const panel = elektr.children!.at(-1)!
+    expect(panel).toMatchObject({ key: 'montaj:panel', label: i18n.t('studio.radial.panel_montaj'), closesMenu: true })
+    panel.onSelect()
+    expect(calls).toEqual([['phase', 'montaj'], ['panel', true]])
+  })
+})
+
+describe('the floor offers the skirting (owner, 2026-12-01)', () => {
+  it('as the skirting ring does: none, then every profile at its own size', () => {
+    const { calls, deps } = harness()
+    const skirting = buildRadialItems(FLOOR!, deps as never).find((i) => i.key === 'skirting')!
+    expect(skirting.label).toBe(i18n.t('studio.shared.plintus'))
+    expect(skirting.children!.map((c) => c.key))
+      .toEqual(['skirting:none', ...trimProfilesOf('skirting').map((d) => `skirting:${d.id}`)])
+    skirting.children![0].onSelect()
+    skirting.children![1].onSelect()
+    expect(calls).toEqual([['skirting', null], ['skirting', trimProfilesOf('skirting')[0].id]])
+  })
+})
+
+describe('the rings by room type (spec 2026-12-01)', () => {
+  const ROOMS = ['mehmonxona', 'yotoqxona', 'bolalar', 'oshxona', 'kabinet', 'hammom', 'balkon'] as const
+  const SURFACES = { WALL, FLOOR, CEILING } as const
+
+  /** The full harness: a room can be grown and a fixture placed, so every wall button is there. */
+  const full = (roomType?: string) => {
+    const h = harness()
+    return { ...h.deps, roomType, addRoomThroughWall: () => {}, placeFixture: () => {} }
+  }
+  const keys = (items: RadialItem[]) => items.map((i) => i.key)
+  /** Every button a user can reach, down every ring and through «Boshqalar». */
+  const leaves = (items: RadialItem[]): string[] =>
+    items.flatMap((i) => (i.children ? [i.key, ...leaves(i.children)] : [i.key])).filter((k) => k !== 'more').sort()
+
+  it('changes nothing in a room of no known type: no «Boshqalar»', () => {
+    for (const roomType of [undefined, 'garaj']) {
+      expect(keys(buildRadialItems(WALL!, full(roomType) as never)))
+        .toEqual(['paint', 'oboy', 'wall-kafel', 'window', 'door', 'new-room', 'elektr'])
+      expect(keys(buildRadialItems(FLOOR!, full(roomType) as never))).toEqual(['parket', 'kafel', 'skirting', 'floor:panel'])
+      expect(keys(buildRadialItems(CEILING!, full(roomType) as never))).toEqual(['light', 'karniz', 'ceiling'])
+    }
+  })
+
+  it('puts each room\'s own buttons in front and the rest under «Boshqalar», last', () => {
+    const expected: Record<string, Record<keyof typeof SURFACES, [string[], string[]]>> = {
+      hammom: {
+        WALL: [['wall-kafel', 'paint', 'santexnika', 'elektr', 'window', 'door'], ['oboy', 'new-room']],
+        FLOOR: [['kafel', 'skirting', 'floor:panel'], ['parket']],
+        CEILING: [['light', 'ceiling'], ['karniz']],
+      },
+      oshxona: {
+        WALL: [['paint', 'wall-kafel', 'santexnika', 'elektr', 'window', 'door', 'oboy'], ['new-room']],
+        FLOOR: [['kafel', 'parket', 'skirting', 'floor:panel'], []],
+        CEILING: [['light', 'ceiling', 'karniz'], []],
+      },
+      yotoqxona: {
+        WALL: [['paint', 'oboy', 'elektr', 'window', 'door'], ['wall-kafel', 'new-room']],
+        FLOOR: [['parket', 'skirting', 'floor:panel'], ['kafel']],
+        CEILING: [['light', 'ceiling', 'karniz'], []],
+      },
+      mehmonxona: {
+        WALL: [['paint', 'oboy', 'elektr', 'window', 'door', 'new-room'], ['wall-kafel']],
+        FLOOR: [['parket', 'skirting', 'floor:panel'], ['kafel']],
+        CEILING: [['light', 'ceiling', 'karniz'], []],
+      },
+      balkon: {
+        WALL: [['paint', 'wall-kafel', 'elektr', 'window', 'door'], ['oboy', 'new-room']],
+        FLOOR: [['kafel', 'skirting', 'floor:panel'], ['parket']],
+        CEILING: [['light', 'ceiling'], ['karniz']],
+      },
+    }
+    expected.bolalar = expected.yotoqxona
+    expected.kabinet = expected.mehmonxona
+    for (const room of ROOMS) {
+      for (const [name, state] of Object.entries(SURFACES) as [keyof typeof SURFACES, RadialState][]) {
+        const [front, rest] = expected[room][name]
+        const items = buildRadialItems(state!, full(room) as never)
+        const more = items.find((i) => i.key === 'more')
+        expect(keys(items), `${room} ${name}`).toEqual(rest.length ? [...front, 'more'] : front)
+        expect(more ? keys(more.children!) : [], `${room} ${name}`).toEqual(rest)
+      }
+    }
+  })
+
+  it('«Boshqalar» is a ring of its own, named, that does nothing itself', () => {
+    const { calls, deps } = harness()
+    const more = buildRadialItems(WALL!, { ...deps, roomType: 'hammom' } as never).find((i) => i.key === 'more')!
+    expect(more.label).toBe(i18n.t('studio.radial.boshqalar'))
+    expect(more.childLabel).toBe(more.label)
+    more.onSelect()
+    expect(calls).toEqual([])
+    // A paper is still put on a bathroom wall, from inside «Boshqalar».
+    more.children!.find((c) => c.key === 'oboy')!.children!.find((c) => c.key === 'wp:7')!.onSelect()
+    expect(calls).toContainEqual(['paper', '/media/oq-gul.jpg'])
+  })
+
+  it('loses no button, in any room, on any surface', () => {
+    // What is in front plus what is under «Boshqalar» is the whole ring, each button whole (a button
+    // moved under «Boshqalar» keeps its own rings). Santexnika is a bathroom's and a kitchen's only, as
+    // before (no Jihozlar stage elsewhere), so it is left out of the comparison.
+    const noPlumbing = (ks: string[]) => ks.filter((k) => k !== 'santexnika').sort()
+    const reachable = (items: RadialItem[]) =>
+      items.flatMap((i) => (i.key === 'more' ? i.children! : [i]))
+    for (const room of ROOMS) {
+      for (const state of Object.values(SURFACES)) {
+        const ring = reachable(buildRadialItems(state!, full(room) as never))
+        const plain = buildRadialItems(state!, full(undefined) as never)
+        expect(noPlumbing(keys(ring)), room).toEqual(noPlumbing(keys(plain)))
+        for (const item of ring) {
+          const same = plain.find((p) => p.key === item.key)
+          if (same && item.key !== 'elektr') expect(leaves([item])).toEqual(leaves([same]))
+        }
+      }
+    }
+  })
+
+  it('keeps Elektr in front in every room, so the Montaj stage can open the wall ring on it', () => {
+    for (const room of ROOMS) {
+      expect(keys(buildRadialItems(WALL!, full(room) as never))).toContain('elektr')
+    }
   })
 })
