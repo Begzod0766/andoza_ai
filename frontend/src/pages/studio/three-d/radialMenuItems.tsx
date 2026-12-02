@@ -1,4 +1,5 @@
 import { RadialIcons, type RadialItem } from "@/components/studio/SurfaceRadialMenu";
+import { distinctTags } from "@/lib/catalogLabels";
 import i18n from "@/i18n";
 import type { PhaseKey } from "@/lib/phases";
 import type { RadialState } from "./useSurfaceRadialMenu";
@@ -142,17 +143,22 @@ function surfaceItems(r: NonNullable<RadialState>, deps: RadialDeps): RadialItem
     onSelect: () => { setActivePhase(phase); setShowPanel(true); },
   });
   /** The catalog's plumbing fixtures as ring buttons (phone): `place` puts the picked one. */
-  const shopFixtures = (placement: 'any' | 'devor', place: (pick: MebelPick) => void): RadialItem[] =>
-    plumbingForRoom(mebel?.catalog ?? [], kind)
-      .filter((f) => placement === 'any' || f.placement === 'devor')
-      .map((f) => ({
+  const shopFixtures = (placement: 'any' | 'devor', place: (pick: MebelPick) => void): RadialItem[] => {
+    const fixtures = plumbingForRoom(mebel?.catalog ?? [], kind)
+      .filter((f) => placement === 'any' || f.placement === 'devor');
+    // Same-named pieces (four «Oshxona rakovinasi», prod QA #453) are told apart by a size tag.
+    const tags = distinctTags(fixtures, (f) => f.name_uz);
+    return fixtures
+      .map((f, i) => ({
         key: `sx:shop:${f.id}`,
         label: fixtureDisplayName(f.name_uz, i18n.t),
+        ...(tags[i] ? { tag: tags[i] } : {}),
         icon: sxIcon(Store),
         ...(f.thumbnail_url ? { fill: <img src={f.thumbnail_url} alt="" loading="lazy" draggable={false} className="absolute inset-0 w-full h-full object-cover" /> } : {}),
         closesMenu: true,
         onSelect: () => place(catalogPick(f)),
       }));
+  };
 
   /** The ring's «Mebel» (spec 2026-12-02): floor pieces where the floor was tapped, wall pieces hung where
    *  the wall was. None when there is nothing of that kind to place. */

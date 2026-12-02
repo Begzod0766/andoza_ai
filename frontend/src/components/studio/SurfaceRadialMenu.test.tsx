@@ -404,3 +404,26 @@ describe('a ring opened by the stage', () => {
     expect(centre()).toBe('Plitka')
   })
 })
+
+// Prod QA #453: four «Oshxona rakovinasi» looked the same — a size added to the name was cut by the
+// two-line label, so it rides in the icon's place (or over a thumbnail).
+describe('a tag tells same-named buttons apart', () => {
+  it('shows the tag on the button, in place of the icon, with the name still under it', () => {
+    const items: RadialItem[] = [
+      { key: 'a', label: 'Oshxona rakovinasi', icon: <svg data-testid="ico-a" />, tag: '90×64', onSelect: () => {} },
+      { key: 'b', label: 'Oshxona rakovinasi', icon: <svg data-testid="ico-b" />, tag: '60×50', onSelect: () => {} },
+    ]
+    render(<SurfaceRadialMenu x={200} y={400} surface="floor" items={items} onClose={() => {}} />)
+    const a = screen.getByRole('button', { name: /90×64/ })
+    const b = screen.getByRole('button', { name: /60×50/ })
+    expect(a).toHaveTextContent('Oshxona rakovinasi')
+    expect(b).toHaveTextContent('Oshxona rakovinasi')
+    expect(screen.queryByTestId('ico-a')).toBeNull()
+  })
+
+  it('over a thumbnail it sits at the top', () => {
+    const items: RadialItem[] = [{ key: 'a', label: 'Divan', icon: null, fill: <img alt="" />, tag: '200×90', onSelect: () => {} }]
+    render(<SurfaceRadialMenu x={200} y={400} surface="floor" items={items} onClose={() => {}} />)
+    expect(screen.getByRole('button', { name: /200×90/ })).toHaveTextContent('Divan')
+  })
+})

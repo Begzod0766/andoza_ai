@@ -10,16 +10,38 @@
  * identical rows.
  */
 import i18n from '@/i18n'
+import { isRoomType } from '@/lib/roomType'
 
 export interface RoomListEntry { id: string; label: string; current: boolean }
 
+/** The name a room is given when made without one (lib/defaultNames), in every interface language. */
+function defaultRoomNames(): string[] {
+  const names = new Set(['xona', 'комната', 'room'])
+  for (const lng of ['uz', 'ru', 'en']) {
+    for (const key of ['wizard.xona', 'studio.lib.unnamed_room'] as const) names.add(i18n.t(key, { lng }).toLowerCase())
+  }
+  return [...names]
+}
+
+/**
+ * The name a room is shown by. A room still on the default name ("Xona", maybe numbered) whose kind
+ * is known shows the kind: a room made through a wall is "Xona", and picking «Oshxona» for it left
+ * the flat view reading «Xona» (prod QA #453). A name the person typed is never replaced.
+ */
+export function roomShownName(name: string | null | undefined, type: string | null | undefined): string {
+  const n = (name ?? '').trim()
+  const isDefault = !n || defaultRoomNames().some((d) => new RegExp(`^${d.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(\\s+\\d+)?$`, 'i').test(n))
+  if (isDefault && isRoomType(type)) return i18n.t(`rooms.type.${type}`)
+  return n || i18n.t('studio.lib.unnamed_room')
+}
+
 export function roomListEntries(
-  rooms: readonly { id: string; name?: string | null }[] | undefined,
+  rooms: readonly { id: string; name?: string | null; room_type?: string | null }[] | undefined,
   currentId: string,
 ): RoomListEntry[] {
   // One room is the whole project; there is nowhere else to go.
   if (!rooms || rooms.length < 2) return []
-  const names = rooms.map((r) => r.name?.trim() || i18n.t('studio.lib.unnamed_room'))
+  const names = rooms.map((r) => roomShownName(r.name, r.room_type))
   const total = new Map<string, number>()
   for (const n of names) total.set(n, (total.get(n) ?? 0) + 1)
   const seen = new Map<string, number>()

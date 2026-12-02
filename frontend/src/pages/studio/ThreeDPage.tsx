@@ -22,7 +22,7 @@ import { QuarterArcMenu } from "@/components/studio/QuarterArcMenu";
 import { showsEditingCorners } from "./three-d/cameraViewChrome";
 import { useQiblaVisible } from "./three-d/useQiblaVisible";
 import { useArcCategories } from "@/features/studio/useArcCategories";
-import { deleteRoom, listCatalogFurniture, listRenders, pinParam } from "@/lib/api";
+import { deleteRoom, listAllCatalogFurniture, listCatalogFurniture, listRenders, pinParam } from "@/lib/api";
 import type { Room } from "@/lib/api";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { MebelPlanView } from "@/features/studio/MebelPlanView";
@@ -177,19 +177,21 @@ export default function ThreeDPage() {
   // Do'kon-managed 3D models (admin catalog) — fetched once per studio
   // session and mirrored into the room store so the "3D Modellar" panel and
   // every placement path can resolve/price them the same way as built-in and
-  // user-uploaded models. Large per_page: shop catalogs are small in
-  // practice and the whole studio wants the full list, not one page of it.
+  // user-uploaded models. EVERY page: the studio wants the full list — one
+  // page of 100 left prod's 101st model, the toilet, off the floor ring's
+  // «Santexnika» (QA #453), and on a phone the rings are the only way in.
   // Only pieces with a 3-D model: photo-only shop listings (the demo stores)
-  // cannot be placed, and must not push real models out of these 100.
+  // cannot be placed. The page reader is passed in so tests that mock
+  // `listCatalogFurniture` still feed it.
   const setCatalogFurniture = useRoomStore((s) => s.setCatalogFurniture);
-  const { data: catalogFurniturePage, isSuccess: catalogLoaded, isError: catalogFailed, fetchStatus: catalogFetchStatus } = useQuery({
-    queryKey: ['catalog-furniture'],
-    queryFn: () => listCatalogFurniture({ per_page: 100, has_model: true }),
+  const { data: catalogFurnitureAll, isSuccess: catalogLoaded, isError: catalogFailed, fetchStatus: catalogFetchStatus } = useQuery({
+    queryKey: ['catalog-furniture', 'all'],
+    queryFn: () => listAllCatalogFurniture({ has_model: true }, listCatalogFurniture),
     staleTime: 60_000,
   });
   useEffect(() => {
-    if (catalogFurniturePage) setCatalogFurniture(catalogFurniturePage.items);
-  }, [catalogFurniturePage, setCatalogFurniture]);
+    if (catalogFurnitureAll) setCatalogFurniture(catalogFurnitureAll);
+  }, [catalogFurnitureAll, setCatalogFurniture]);
   // The tour's furniture step is there only if the arc has furniture to show (read from the
   // store), and its step list is fixed as it opens: it waits while the catalog query is still
   // pending — loaded, failed or paused offline all count as settled.
@@ -1149,8 +1151,9 @@ export default function ThreeDPage() {
               request (2026-11-07). */}
           {/* The 3D at a stage (spec 2026-11-18): on a phone the stage pill (the desktop has the left
               list), then what is not in yet and the way back to the finished room. */}
-          {/* z-30 like the tap hint, under every sheet; while the stage list is open it goes over the
-              3D's own floating buttons (drei <Html>, z 83) too. */}
+          {/* z-30 like the tap hint, under every sheet; while a list (stage, room kind) is open it goes
+              over every label the 3D floats (drei <Html>, zIndexRange up to 210 — a picked piece's
+              card stood over the open chip list, prod QA #453), still under the tour (z 300). */}
           {/* On a phone (spec 2026-12-01; laid out again 2026-12-02) the bottom row is the stage pill
               at the left and undo/redo centred in the rest, 44 pt on one centre line. The room's kind
               (RoomTypeChip) stands over the stage pill — that is the owner's «A» (2026-12-02): the
@@ -1161,7 +1164,7 @@ export default function ThreeDPage() {
             !tourHidesFloating && !planShown && (
               <div
                 data-testid="phone-bottom-bar"
-                className={`pointer-events-none absolute bottom-3 left-3 right-3 flex flex-col items-start gap-2 ${stageListOpen || roomTypeListOpen ? 'z-[90]' : 'z-30'}`}
+                className={`pointer-events-none absolute bottom-3 left-3 right-3 flex flex-col items-start gap-2 ${stageListOpen || roomTypeListOpen ? 'z-[250]' : 'z-30'}`}
               >
                 <StageBanner compact />
                 {/* Only once the store holds THIS room, as in the header (StudioPage typeNotKnownYet):
@@ -1192,7 +1195,7 @@ export default function ThreeDPage() {
               </div>
             )
           ) : (
-            <div className={`pointer-events-none absolute inset-x-3 top-16 flex flex-col items-start gap-2 lg:top-3 lg:items-center ${stageListOpen ? 'z-[90]' : 'z-30'}`}>
+            <div className={`pointer-events-none absolute inset-x-3 top-16 flex flex-col items-start gap-2 lg:top-3 lg:items-center ${stageListOpen ? 'z-[250]' : 'z-30'}`}>
               {!tourHidesFloating && <>
                 <MobileStagePicker stages={stages} view={viewStage} onPick={pickStage} onFull={() => setViewStage('full')} onOpenChange={setStageListOpen} />
                 <StageBanner />

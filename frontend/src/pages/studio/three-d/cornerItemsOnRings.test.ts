@@ -114,6 +114,17 @@ describe('every corner-menu item is on a phone ring', () => {
     expect(keysOf(buildRadialItems(FLOOR!, deps))).toContain('sx:shop:ksink')
   })
 
+  it('Jihozlar: same-named kitchen sinks are told apart by size (prod QA #453)', () => {
+    const sink = (id: string, w: number, d: number) => ({ ...row(id, 'Oshxona rakovinasi', 'boshqa', 'oshxona', 'pol'), footprint_w: w, footprint_d: d })
+    const { deps } = phoneRing('oshxona', { catalog: [sink('s1', 90, 64), sink('s2', 60, 50), sink('s3', 90, 64)] })
+    const sx = find(buildRadialItems(FLOOR!, deps), 'santexnika')!
+    const item = (id: string) => find(sx.children!, `sx:shop:${id}`)!
+    expect(['s1', 's2', 's3'].map((id) => item(id).label)).toEqual(Array(3).fill('Oshxona rakovinasi'))
+    expect(['s1', 's2', 's3'].map((id) => item(id).tag)).toEqual(['90×64·1', '60×50', '90×64·2'])
+    // A piece whose name is its own carries no tag.
+    expect(find(buildRadialItems(FLOOR!, phoneRing('hammom').deps), 'sx:shop:wc')!.tag).toBeUndefined()
+  })
+
   it('Jihozlar: the rail, washer, sink, dishwasher and boiler are on the wall ring', () => {
     expect(keysOf(buildRadialItems(WALL!, phoneRing('hammom').deps))).toEqual(expect.arrayContaining(['sx:rail', 'sx:washer', 'sx:heater']))
     expect(keysOf(buildRadialItems(WALL!, phoneRing('oshxona').deps))).toEqual(expect.arrayContaining(['sx:sink', 'sx:dish', 'sx:washer', 'sx:heater']))
