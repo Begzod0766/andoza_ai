@@ -182,32 +182,40 @@ Kodda tayyor turgan vositalar:
 - Kvartirada qo'llanma **joriy xonaga** fokuslanadi (`focusedRoomId = room.id`). Sabab: butun kvartira ko'rinishida sirtlar kichkina bo'lib qoladi va barmoq bilan bosish qiyin.
 - Tekislik rejimi ham yopiladi: telefonda xona tepadan ko'rinadigan rejim (`topView`), agar u yoqiq bo'lsa.
 
-### K2. Qadamga qarab kamerani burish: hozircha kerak emas
+### K2. Har qadamdan oldin «toza ko'rinish» tekshiriladi (egasining qarori)
 
-Oddiy ko'rinishda pol ham, ikki devor ham ko'rinadi. Shuning uchun:
-- `surface` qadami devor yoki pol qabul qiladi, ikkalasi ham ko'rinib turadi;
-- `furniture` qadamining qo'li polga tushadi (0,78).
+Egasining so'zi: «kamera shu ? qollanma 100% toza ishlidigan joyga qaysin».
 
-Har bir qadamga alohida burish qo'shilmaydi, shunda kamera ortiqcha sakramaydi.
+Talab: qo'llanma davomida kamera qo'llanma 100% toza ishlaydigan ko'rinishda turadi. Har qadamning nishoni ekranda to'liq ko'rinadi. Hech narsa tugma, sarlavha yoki ekran cheti tagida qolmaydi.
 
-Istisno. Foydalanuvchi qo'llanma vaqtida o'zi xonani burib, polni ekrandan chiqarib yuborsa, qadam boshlanganda kamera yana oddiy ko'rinishga qaytadi. Bu faqat `furniture` qadamida, faqat pol ekranda bo'lmaganda bo'ladi.
+**Toza ko'rinish** — K1 dagi oddiy ko'rinish: xonaning `framedCam` qiymati, telefonda `PhoneFraming` bilan birga.
 
-Pol ko'rinishini tekshirish: pol markazining ekrandagi proyeksiyasi sahna qutisi ichida va kamera poldan yuqorida bo'lishi kerak.
+Tekshiruv **har qadam boshlanishidan oldin** bajariladi:
+1. Kameraning joyi va qarash nuqtasi toza ko'rinishdan qanchalik uzoqligi o'lchanadi. Masofa xona o'lchamiga nisbatan olinadi: xona diagonalining 5% dan ko'p farq «buzilgan» hisoblanadi.
+2. Kamera buzilgan bo'lsa, u toza ko'rinishga silliq qaytadi (`presetVersion` oshiriladi). Qadam kartochkasi va qo'l kamera yetib kelgandan keyin chiqadi. Kutish ko'pi bilan animatsiya vaqti, keyin qadam baribir boshlanadi.
+3. Foydalanuvchi qadam davomida xonani bursa yoki yaqinlashtirsa, shu qadamga xalaqit berilmaydi. Masalan, `surface` qadamida u xonani burib, keyin devorni bosishi mumkin. Kamera **keyingi qadamdan oldin** qaytadi.
+4. Kamera kerak bo'lmagan qadamlarda ham tekshiruv bir xil ishlaydi. Bular tugma qadamlari: xona chipi, bosqich, ↶↷, kamera tugmasi, qulf, AI, ⋮, ?. Sahna barcha qadamlarda fon bo'lib turadi, shuning uchun bir xil qoida soddaroq va oldindan bilib bo'ladigan bo'ladi.
 
-### K3. Qotirilgan kamera yoki 360 rejimida «?» bosilsa
+Nishon ekranda to'liq ko'rinishi uchun qo'llanma dvigateli bugun ham ba'zi narsalarni tekshiradi:
+- ekrandan tashqaridagi nishon yo'q hisoblanadi;
+- sarlavha tagidagi qism kesib olinadi (`uncovered`).
+
+Bunga bitta qoida qo'shiladi: nishon qutisi ekranga **to'liq** sig'ishi kerak, chetga 8 px ichkarida. To'liq sig'masa, avval kamera tiklanadi (sahna nishonlari uchun), keyin qayta o'lchanadi.
+
+### K3. Qotirilgan kamera yoki 360 rejimida «?» bosilsa — quruvchi qarori, egasi o'zgartirishi mumkin
 
 Hozir «?» shunchaki kutib turadi (`tourReplayPending`): foydalanuvchi o'zi oddiy 3D'ga qaytgandan keyingina qo'llanma ochiladi. Odam esa «?» ishlamadi deb o'ylaydi.
 
-**Taklif:**
+**Qaror (quruvchi):**
 - Qotirilgan kamera yoki 360 rejimida «?» bosilsa, Studio oddiy 3D ko'rinishga o'tadi (kamera ro'yxatidagi «3D ga qaytish» bilan bir xil), keyin qo'llanma ochiladi.
 - Bu o'tishda render ham, pullik so'rov ham bo'lmaydi: faqat ko'rinish almashadi, saqlangan kadrlar o'zgarmaydi.
 - Qo'llanma tugagach Studio oddiy 3D'da qoladi, kamera rejimiga qaytmaydi.
 - 2D reja ko'rinishida (Mebel/Chiroq 2D) xatti-harakat bugungidek qoladi: qo'llanma 3D'ga qaytilganda ochiladi. Bu ish uni o'zgartirmaydi.
 - Qo'llanma o'zi ochilishi bugungidek: faqat jonli 3D ko'rinishda (birinchi kirishda foydalanuvchi baribir 3D'da bo'ladi).
 
-### K4. Qo'llanma tugaganda kamera qayerda qoladi
+### K4. Qo'llanma tugaganda kamera qayerda qoladi — quruvchi qarori, egasi o'zgartirishi mumkin
 
-**Taklif: foydalanuvchining oldingi ko'rinishiga silliq qaytadi.**
+**Qaror (quruvchi): foydalanuvchining oldingi ko'rinishiga silliq qaytadi.** Egasi bu savolga aniq javob bermadi.
 - Qo'llanma ochilganda kameraning joyi va qarash nuqtasi (`controls.object.position`, `controls.target`) eslab qolinadi.
 - Qo'llanma oxirida (Tushunarli, O'tkazib yuborish yoki ilovaning «Orqaga» tugmasi) kamera o'sha joyga `CameraAnimator` orqali qaytadi, bosqich va panel qaytgani kabi (`restoreView`).
 - Sabab: odam ma'lum bir burchakda ishlayotgan edi. Qo'llanma uni o'sha ishdan uzib qo'ymasligi kerak.
@@ -215,7 +223,7 @@ Hozir «?» shunchaki kutib turadi (`tourReplayPending`): foydalanuvchi o'zi odd
   - qo'llanma K3 bo'yicha kamera yoki 360 rejimidan ochilgan bo'lsa, oddiy 3D'da qoladi;
   - kvartira fokusi (K1) ham oldingi holatiga qaytadi.
 
-**Muqobil (egasi tanlaydi):** kamera oddiy ko'rinishda qoladi. Bu soddaroq va «xonani yaxshi ko'rib olish» uchun qulay. Lekin foydalanuvchi o'z burchagini qaytadan topishi kerak bo'ladi.
+**Muqobil (egasi xohlasa almashtiriladi):** kamera oddiy ko'rinishda qoladi. Bu soddaroq va «xonani yaxshi ko'rib olish» uchun qulay. Lekin foydalanuvchi o'z burchagini qaytadan topishi kerak bo'ladi.
 
 ### K5. Qulf yoqiq bo'lsa ham ishlaydi
 
@@ -231,10 +239,22 @@ Testda shu holat alohida tekshiriladi.
 1. Qo'llanma ochilganda `presetVersion` oshadi, `wallFocus` tozalanadi, kvartirada `focusedRoomId` joriy xonaga o'tadi. Bu «?» bilan ochilganda ham, o'zi ochilganda ham, qulf yoqiq bo'lganda ham tekshiriladi.
 2. Qo'llanma tugagach kamera eslab qolingan joy va nishonga qaytadi: `CameraAnimator` ga shu qiymatlar beriladi. Kvartira fokusi ham qaytadi.
 3. Qotirilgan kamera yoki 360 rejimida «?» bosilsa, Studio oddiy 3D'ga o'tadi va qo'llanma darhol ochiladi; tugagach 3D'da qoladi.
-4. `furniture` qadamida pol ekranda bo'lmasa, kamera oddiy ko'rinishga qaytadi; pol ko'rinib tursa, tegilmaydi. Bu sof funksiya sifatida tekshiriladi: proyeksiya hisobi alohida test qilinadi.
-5. Ko'z bilan tekshiruv, 375×812 va desktopda. Kamera g'alati holatga qo'yiladi: pastdan tepaga, juda yaqindan, xona chetidan, devor ortidan. Keyin «?» bosiladi. Har bir qadamning nishoni ekranda ko'rinishi kerak, oxirida kamera o'sha g'alati joyga qaytishi kerak (K4 tanlansa).
+4. **Har qadamdan oldin toza ko'rinish (K2).**
+   - Sof funksiya `cameraOffClean(pose, framed, roomSize)` alohida test qilinadi: 5% chegara, bir xil joy, burilgan, yaqinlashtirilgan, pastdan qaralgan holatlar.
+   - Qo'llanma testida kamera ikki qadam orasida buriladi. Keyingi qadam boshlanishidan oldin `presetVersion` oshishi va qadam kamera yetib kelgandan keyin chiqishi tekshiriladi.
+   - Kamera burilmagan bo'lsa, `presetVersion` oshmaydi: ortiqcha sakrash yo'q.
+   - Qadam davomidagi burish o'sha qadamni buzmaydi.
+5. **Qadamlar soni bo'yicha toza ko'rinish matritsasi.**
+   - O'lchamlar: telefon 375×812 va 402×874, desktop 1440×900.
+   - Xonalar: bitta xona va kvartira.
+   - Boshlang'ich burchaklar: oddiy, pastdan tepaga, juda yaqindan, xona chetidan, devor ortidan.
+   - Har bir holatda qo'llanma boshidan oxirigacha o'tadi. Har qadamda nishon qutisi ekranga to'liq sig'adi, chetdan 8 px ichkarida, va sarlavha tagida qolmaydi.
+   - Avtomatik qismi jsdom'da: kamera qiymatlari va nishon qutilari soxta qilinadi. Haqiqiy 3D bilan esa lokal stack'da Playwright yoki ko'z bilan tekshiriladi; skrinshotlar PR'ga qo'shiladi.
+6. Ko'z bilan tekshiruv, 375×812, 402×874 va desktopda. Kamera g'alati holatga qo'yiladi: pastdan tepaga, juda yaqindan, xona chetidan, devor ortidan. Keyin «?» bosiladi. Har bir qadamning nishoni ekranda ko'rinishi kerak, oxirida kamera o'sha g'alati joyga qaytishi kerak (K4 tanlansa).
 
-### Egasiga savollar (kamera)
+### Egasining javoblari (kamera, 2026-12-02)
 
-4. Qo'llanma tugagach kamera qayerda qolsin? **Taklif:** foydalanuvchining oldingi ko'rinishiga qaytsin. Muqobil: oddiy ko'rinishda qolsin.
-5. Qotirilgan kamera yoki 360 rejimida «?» bosilsa, oddiy 3D'ga o'tib, qo'llanma darhol ochilsinmi? **Taklif:** ha.
+- «kamera shu ? qollanma 100% toza ishlidigan joyga qaysin» → K1 va K2: har qadamdan oldin toza ko'rinish.
+- K3 va K4 ga aniq javob bo'lmadi. Ular quruvchi qarori sifatida yozildi, egasi xohlasa o'zgartiradi:
+  - K3: kamera yoki 360 rejimidan «?» bosilsa, 3D'ga o'tib darhol ochiladi;
+  - K4: qo'llanma tugagach kamera oldingi burchakka qaytadi.
