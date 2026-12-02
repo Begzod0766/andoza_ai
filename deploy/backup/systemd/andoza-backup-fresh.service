@@ -1,0 +1,8 @@
+[Unit]
+Description=Andoza backup: fresh
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash -c '/opt/andoza_ai/deploy/backup/check-fresh.sh >>/var/backups/andoza/logs/fresh.log 2>&1'

@@ -2,8 +2,9 @@
 
 Reja: [`docs/ops/2026-12-02-kunlik-backup-reja.md`](../../docs/ops/2026-12-02-kunlik-backup-reja.md) (#444).
 
-Master'ga merge bu skriptlarni serverga `git reset` orqali olib keladi, lekin **cron'ni
-o'rnatmaydi**. Cron va `/etc/andoza-backup.env` qo'lda, egasining ruxsati bilan qo'yiladi.
+Master'ga merge bu skriptlarni serverga `git reset` orqali olib keladi, lekin **jadvalni
+o'rnatmaydi**. Jadval (systemd taymerlari) va `/etc/andoza-backup.env` qo'lda, egasining
+ruxsati bilan qo'yiladi. Prod'da 2026-12-02 dan beri o'rnatilgan.
 Bitta istisno bor: `deploy/remote-deploy.sh` har deploy'da migratsiyadan oldin
 `db-backup.sh --pre-deploy` ni chaqiradi (pastda).
 
@@ -14,7 +15,8 @@ Bitta istisno bor: `deploy/remote-deploy.sh` har deploy'da migratsiyadan oldin
 | `media-backup.sh` | `andoza_ai_media_data` volume'ini `tar.zst` (zstd bo'lmasa `tar.gz`) qiladi, 4 nusxa, ixtiyoriy S3 |
 | `restore-test.sh` | oxirgi dump'ni vaqtinchalik `postgres:16-alpine` konteyneriga (tarmoqsiz) tiklaydi, `rooms`/`users`/`furniture` sonini jonli baza bilan solishtiradi, konteynerni o'chiradi |
 | `check-fresh.sh` | `last_ok` 26 soatdan eski yoki yo'q bo'lsa `exit 1` (S3 yoqilgan bo'lsa `last_s3_ok` ham) |
-| `andoza-backup.cron` | `/etc/cron.d/` uchun namuna |
+| `systemd/andoza-backup-*.service`, `*.timer` | **prod'da o'rnatilgan jadval** (serverda cron yo'q) |
+| `andoza-backup.cron` | cron bor serverlar uchun muqobil namuna |
 | `lib.sh` | umumiy funksiyalar (log, lock, S3) |
 
 Hamma skript: `set -euo pipefail`, lock (`flock -n`; ikkinchi nusxa darhol `exit 75` bilan
@@ -29,7 +31,7 @@ chiqadi), log `$BACKUP_ROOT/logs/<skript>.log` ga va stderr'ga, fayllar `600`, p
   media/media_YYYY-MM-DD_HHMM.tar.zst     haftalik, 4 ta
   last_ok, last_s3_ok, last_media_ok      oxirgi muvaffaqiyat vaqti (mtime)
   restore-test.log                        tiklash sinovi natijalari (PASS/FAIL)
-  logs/                                   har skriptning logi + cron.log
+  logs/                                   har skriptning logi + taymer loglari (db.log, media.log, restoretest.log, fresh.log)
 ```
 
 ## Env o'zgaruvchilari
@@ -82,23 +84,47 @@ kerak bo'lsa, ikki yo'l bor, ikkalasida ham skript o'zgarmaydi:
 Kalit huquqlari (IAM): faqat `s3:PutObject` (shu prefiks) va `s3:ListBucket`, o'chirish yo'q.
 Bucket'da versioning, SSE va 90 kunlik lifecycle. Bu sozlamalar egasining AWS hisobida qilinadi.
 
-## Serverga o'rnatish (keyingi bosqich, egasining ruxsati bilan)
+## Serverga o'rnatish (egasining ruxsati bilan)
+
+Prod serverda `cron` paketi o'rnatilmagan. Shuning uchun jadval **systemd taymerlari**
+bilan qilingan, yangi paket kerak emas. `Persistent=true`: server o'chiq bo'lib qolgan
+paytdagi ish server yonganda bajariladi. 2026-12-02 da shu tartibda o'rnatildi:
 
 ```bash
 # 1. Skriptlar master merge'dan keyin /opt/andoza_ai/deploy/backup/ da bo'ladi.
-# 2. Sozlamalar fayli (S3 hozircha bo'sh):
-install -m 600 /dev/null /etc/andoza-backup.env
-# 3. Birinchi dump'ni qo'lda olib tekshirish:
+# 2. Birinchi dump'ni qo'lda olib tekshirish:
 /opt/andoza_ai/deploy/backup/db-backup.sh
 /opt/andoza_ai/deploy/backup/restore-test.sh
 /opt/andoza_ai/deploy/backup/check-fresh.sh
-# 4. Cron:
-install -m 644 /opt/andoza_ai/deploy/backup/andoza-backup.cron /etc/cron.d/andoza-backup
+# 3. Taymerlar:
+install -m 644 /opt/andoza_ai/deploy/backup/systemd/andoza-backup-* /etc/systemd/system/
+systemctl daemon-reload
+for t in db media restoretest fresh; do systemctl enable --now andoza-backup-$t.timer; done
+systemctl list-timers | grep andoza
+# 4. S3 yoki ogohlantirish kerak bo'lganda sozlamalar fayli (egasi kalitni o'zi yozadi):
+install -m 600 /dev/null /etc/andoza-backup.env
 ```
 
-Server vaqt zonasi Asia/Tashkent, cron vaqtlari shu bo'yicha: db har kuni 03:30, media
-yakshanba 04:00, restore-test har oyning 2-kuni 04:30, check-fresh har kuni 09:00.
+| Taymer | Vaqt (Asia/Tashkent) | Log |
+|---|---|---|
+| `andoza-backup-db` | har kuni 03:30 | `logs/db.log` |
+| `andoza-backup-media` | yakshanba 04:00 | `logs/media.log` |
+| `andoza-backup-restoretest` | har oyning 2-kuni 04:30 | `logs/restoretest.log` |
+| `andoza-backup-fresh` | har kuni 09:00 | `logs/fresh.log` |
+
+Qo'lda ishga tushirish: `systemctl start andoza-backup-db.service`. Holat:
+`systemctl status andoza-backup-db.service`. Repo'dagi unit fayllar serverdagilar bilan bir
+xil. Ularni o'zgartirsangiz, serverda yuqoridagi `install` va `daemon-reload` ni qayta
+bajaring.
+
+Cron bor boshqa serverda `andoza-backup.cron` namunasidan foydalanish mumkin:
+`install -m 644 /opt/andoza_ai/deploy/backup/andoza-backup.cron /etc/cron.d/andoza-backup`.
 Docker'da `prune` qilinmaydi.
+
+Birinchi ishga tushirish (2026-12-02):
+- dump 295 KB, 35 jadval;
+- restore-test PASS: rooms 206/206, users 55/55, furniture 354/354;
+- check-fresh OK.
 
 ## Ogohlantirish hook'i
 
@@ -106,7 +132,7 @@ Kanal (Telegram bot yoki email) hali tanlanmagan. `BACKUP_ALERT_CMD` ga xabarni 
 argument sifatida oladigan buyruq yozilsa, `check-fresh.sh` (eskirgan nusxa), `restore-test.sh`
 (FAIL) va S3 yuklash xatosi uni chaqiradi. Masalan keyinchalik:
 `BACKUP_ALERT_CMD=/opt/andoza_ai/deploy/backup/notify-telegram.sh`. Hozircha xabar log'ga va
-cron.log'ga tushadi, `check-fresh.sh` esa `exit 1` beradi.
+taymer logiga tushadi, `check-fresh.sh` esa `exit 1` beradi.
 
 ## Deploy oldidan dump
 
