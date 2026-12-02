@@ -157,9 +157,8 @@ describe('tapping a wall-menu button', () => {
       )
     })
     for (const name of ['Rasmli', 'Belgili']) {
-      const cls = screen.getByText(name).className
-      expect(cls).toMatch(/text-\[1[12]px\]/)
-      expect(cls).not.toContain('text-[8px]')
+      // A short name keeps 11 px (arcLabel: only a word too long for the button steps down).
+      expect(parseFloat(screen.getByText(name).style.fontSize)).toBe(11)
     }
   })
 

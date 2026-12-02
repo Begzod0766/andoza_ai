@@ -24,6 +24,7 @@ import {
   maxArcOffset, ringAtDistance, slotsFromAngleDelta, wrapArcOffset,
 } from '@/lib/arcMenu'
 import { tapThrough } from '@/lib/tapThrough'
+import { ARC_LABEL, arcLabelPx } from './arcLabel'
 
 export interface ArcItem {
   key: string
@@ -306,14 +307,14 @@ export function QuarterArcMenu({
               : <span className="absolute inset-0 flex items-center justify-center [&>svg]:w-full [&>svg]:h-full">{item.fill}</span>}
             {/* The label rides a scrim at the foot of the thumbnail — a name
                 over a busy wallpaper is unreadable otherwise. */}
-            <span className="absolute inset-x-0 bottom-0 px-0.5 py-[1px] bg-black/55 text-white text-[7px] font-semibold leading-tight truncate">
+            <span className={`absolute inset-x-0 bottom-0 px-0.5 py-[1px] bg-black/55 text-white font-semibold ${ARC_LABEL}`} style={{ fontSize: arcLabelPx(item.label, 8) }}>
               {item.label}
             </span>
           </>
         ) : (
           <>
             <span className="text-base leading-none flex items-center justify-center">{item.icon}</span>
-            <span className="text-[7px] font-semibold leading-none text-gray-600 px-0.5 truncate max-w-full">
+            <span className={`font-semibold text-gray-600 px-0.5 max-w-full ${ARC_LABEL}`} style={{ fontSize: arcLabelPx(item.label, 8) }}>
               {item.label}
             </span>
           </>
@@ -481,7 +482,8 @@ export function QuarterArcMenu({
               }}
             >
               <span className={`flex items-center justify-center ${open || row ? 'w-5 h-5' : 'w-4 h-4 [&_svg]:w-4 [&_svg]:h-4'}`}>{cat.icon}</span>
-              <span className={row && !open ? 'sr-only' : `${open ? 'text-[8px]' : 'text-[6.5px]'} font-semibold leading-none ${isActive ? 'text-white' : 'text-gray-600'}`}>
+              <span className={row && !open ? 'sr-only' : `max-w-full px-1 font-semibold ${ARC_LABEL} ${isActive ? 'text-white' : 'text-gray-600'}`}
+                style={row && !open ? undefined : { fontSize: arcLabelPx(cat.label, open ? 9 : 6.5) }}>
                 {cat.label}
               </span>
             </button>
