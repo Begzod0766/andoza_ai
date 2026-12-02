@@ -70,3 +70,13 @@ describe('a shower with no height (mobile QA #381, 2026-11-22)', () => {
     expect(wallItemClashes(st())).toEqual({ r: ['Dush 2 (shishali)'] })
   })
 })
+
+describe('a hung piece (spec 2026-12-02)', () => {
+  it('is a solid from its own height up: a rail under a piece hung high is clear, one at its height is not', () => {
+    useRoomStore.setState({ towelRails: [{ id: 'r', wallId: 'A', positionMm: 1250, heightMm: 1000 }] })
+    useRoomStore.setState({ furniture: [{ ...couchAt(1250), wallId: 'A', elevationMm: 1900 }] })
+    expect(wallItemClashes(st())).toEqual({})
+    useRoomStore.setState({ furniture: [{ ...couchAt(1250), wallId: 'A', elevationMm: 1200 }] })
+    expect(wallItemClashes(st())).toEqual({ r: ["Uch o'rinli divan"] })
+  })
+})

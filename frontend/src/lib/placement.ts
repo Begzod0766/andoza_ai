@@ -114,6 +114,10 @@ export interface PlacedBox {
   h?: number; id?: string; name?: string
   /** What the piece is. A rug lies under the rest, so it never takes floor from a new piece. */
   role?: FurnitureRole
+  /** Hung on a wall (lib/furnitureMount): it takes no floor, and its height range starts at `y0`. */
+  hung?: boolean
+  /** Bottom edge above the floor, metres; 0 (absent) for a piece standing on it. */
+  y0?: number
 }
 
 /** The pieces that stand with their back on a wall when added; the rest go to the middle. */
@@ -166,7 +170,7 @@ export function freeFurnitureSpotMm(
   // A rug is walked on and stood on: counted as taken, the rug in "Mening xonam" (turned across the
   // room, reaching to 8 cm off a long wall) left the TV unit no wall at all (QA re-check R1).
   const taken: Rect[] = placed
-    .filter((p) => p.role !== 'rug')
+    .filter((p) => p.role !== 'rug' && !p.hung)
     .map((p) => ({ x: p.x / 1000, z: p.y / 1000, w: p.w, d: p.d, rotation: p.rotation }))
     .concat(keepClear)
   if (role === 'kitchen_set') {

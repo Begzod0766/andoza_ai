@@ -59,6 +59,7 @@ import { RoomScene } from "./three-d/RoomShell";
 import { useExclusiveSelection } from "./three-d/useExclusiveSelection";
 import { useSurfaceRadialMenu } from "./three-d/useSurfaceRadialMenu";
 import { buildRadialItems, type RingFixture } from "./three-d/radialMenuItems";
+import { hangOnWall, placeOnFloor, type MebelPick } from "@/features/studio/placeAt";
 import { dragToPositionMm } from "./three-d/TowelRails3D";
 import { wallWalk } from "@/lib/plumbingRuns";
 import { useOpeningCreation } from "./three-d/useOpeningCreation";
@@ -687,6 +688,27 @@ export default function ThreeDPage() {
     if (added) selectFixture({ kind: what === 'rail' ? 'rail' : 'machine', id: added.id });
   }
 
+  /**
+   * «Mebel» on the floor and wall rings (spec 2026-12-02): a floor piece where the floor was tapped, a wall
+   * piece hung where the wall was. The 3D goes forward to the stage that draws furniture, and the new piece
+   * is selected, as a tap on it would.
+   */
+  function placedMebel(id: string | null) {
+    if (!id) return;
+    setViewStage(stageAfterPlacing('mebel', useRoomStore.getState().viewStage, visibleStages(stageRoomKind).map((st) => st.key)));
+    selectFurniture(id);
+  }
+  /** The rings' «Mebel» source and actions. A function, so it reads the store selectors declared below. */
+  function ringMebel() {
+    return {
+      catalog: ringCatalogFurniture,
+      uploads: ringUserFurniture,
+      onFloor: (pick: MebelPick, point: { x: number; y: number; z: number }) => placedMebel(placeOnFloor(pick, point)),
+      onWall: (pick: MebelPick, wallId: string, point: { x: number; y: number; z: number } | undefined) =>
+        placedMebel(hangOnWall(pick, wallId, point ?? null)),
+    };
+  }
+
   /** The window the ring last made, so picking another style changes that one
    *  instead of adding a second window on top of it. */
   const lastStyledWindow = useRef<StyledWindow | null>(null);
@@ -953,6 +975,9 @@ export default function ThreeDPage() {
   // The room's stages: Quvurlar and Jihozlar only in a bathroom or kitchen (spec 2026-11-08, 2026-11-18).
   // The ring's Santexnika offers the boiler until the room has one (PR3).
   const ringWaterHeater = useRoomStore((s) => s.designState.waterHeater === true);
+  // The models the floor and wall rings' «Mebel» offer: the corner menu's own source (spec 2026-12-02).
+  const ringCatalogFurniture = useRoomStore((s) => s.catalogFurniture);
+  const ringUserFurniture = useRoomStore((s) => s.userFurniture);
   // The ring and the AI designer go by the kind just picked, not the fetched copy (lib/roomType menuRoomType).
   const storeRoomId = useRoomStore((s) => s.roomId);
   const menuRoomTypeNow = menuRoomType({ roomId: storeRoomId, roomType: useRoomStore((s) => s.roomType) }, room);
@@ -1470,6 +1495,7 @@ export default function ThreeDPage() {
           placeElectrical: placeElectricalAt,
           placeFixture: placeFixtureAt,
           waterHeater: ringWaterHeater,
+          mebel: ringMebel(),
           placeLight: placeLightAt,
           setCornice: (trim) => useRoomStore.getState().setDesignState({ cornice: trim }),
           setSkirting: (trim) => useRoomStore.getState().setDesignState({ skirting: trim }),

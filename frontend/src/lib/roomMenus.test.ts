@@ -3,8 +3,8 @@ import { ROOM_MENUS, splitForRoom, type RoomMenu } from './roomMenus'
 import { ROOM_TYPES } from './roomType'
 
 const ALL: Record<RoomMenu, string[]> = {
-  wall: ['paint', 'oboy', 'wall-kafel', 'window', 'door', 'new-room', 'elektr', 'santexnika'],
-  floor: ['parket', 'kafel', 'skirting', 'floor:panel'],
+  wall: ['paint', 'oboy', 'wall-kafel', 'window', 'door', 'new-room', 'elektr', 'mebel', 'santexnika'],
+  floor: ['parket', 'kafel', 'mebel', 'skirting', 'floor:panel'],
   ceiling: ['light', 'karniz', 'ceiling'],
 }
 const items = (menu: RoomMenu) => ALL[menu].map((key) => ({ key }))
@@ -24,7 +24,7 @@ describe('splitForRoom', () => {
 
   it('puts the tiles first in a bathroom, the paper and the new room under More', () => {
     const { front, rest } = splitForRoom(items('wall'), 'wall', 'hammom')
-    expect(keys(front)).toEqual(['wall-kafel', 'paint', 'santexnika', 'elektr', 'window', 'door'])
+    expect(keys(front)).toEqual(['wall-kafel', 'paint', 'santexnika', 'elektr', 'mebel', 'window', 'door'])
     expect(keys(rest)).toEqual(['oboy', 'new-room'])
   })
 
@@ -45,7 +45,7 @@ describe('splitForRoom', () => {
   })
 
   it('skips a key the ring does not have, and keeps the rest in their own order', () => {
-    const noExtras = items('wall').filter((i) => i.key !== 'santexnika' && i.key !== 'new-room')
+    const noExtras = items('wall').filter((i) => i.key !== 'santexnika' && i.key !== 'new-room' && i.key !== 'mebel')
     const { front, rest } = splitForRoom(noExtras, 'wall', 'yotoqxona')
     expect(keys(front)).toEqual(['paint', 'oboy', 'elektr', 'window', 'door'])
     expect(keys(rest)).toEqual(['wall-kafel'])
@@ -53,5 +53,15 @@ describe('splitForRoom', () => {
 
   it('has nothing left over for a kitchen floor', () => {
     expect(splitForRoom(items('floor'), 'floor', 'oshxona').rest).toEqual([])
+  })
+
+  it('puts Mebel in front in every room (spec 2026-12-02): after the floor material, after Elektr on the wall', () => {
+    for (const room of ROOM_TYPES) {
+      const floor = ROOM_MENUS[room].floor
+      expect(floor.indexOf('mebel'), room).toBe(floor.indexOf('skirting') - 1)
+      expect(floor.indexOf('mebel'), room).toBeGreaterThan(Math.max(floor.indexOf('parket'), floor.indexOf('kafel')))
+      const wall = ROOM_MENUS[room].wall
+      expect(wall.indexOf('mebel'), room).toBe(wall.indexOf('elektr') + 1)
+    }
   })
 })

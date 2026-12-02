@@ -26,6 +26,10 @@ import { Droplets, Heater, MoreHorizontal, Rows3, Square, WashingMachine } from 
 import { visibleStages } from "@/lib/phases";
 import { catalogRoomType } from "@/lib/roomType";
 import { splitForRoom, type RoomMenu } from "@/lib/roomMenus";
+import { mebelRingButton } from "./mebelRing";
+import type { CatalogFurniture } from "@/lib/api";
+import type { UserFurnitureEntry } from "@/store/types";
+import type { MebelPick } from "@/features/studio/placeAt";
 
 /** What the wall ring's Santexnika puts on the tapped wall (PR3, 2026-11-24). */
 export type RingFixture = 'rail' | 'washer' | 'dish' | 'sink' | 'heater' | 'cold' | 'hot' | 'drain';
@@ -104,6 +108,14 @@ type RadialDeps = {
     placeFixture?: (wallId: string, point: { x: number; y: number; z: number } | undefined, what: RingFixture) => void;
     /** The room already has its boiler: it is not offered again. */
     waterHeater?: boolean;
+    /** «Mebel» on the floor and wall rings (spec 2026-12-02): the models, and what picking one does —
+     *  put it where the floor was tapped, or hang it where the wall was. Undefined: no «Mebel». */
+    mebel?: {
+      catalog: readonly CatalogFurniture[];
+      uploads: readonly UserFurnitureEntry[];
+      onFloor: (pick: MebelPick, point: { x: number; y: number; z: number }) => void;
+      onWall: (pick: MebelPick, wallId: string, point: { x: number; y: number; z: number } | undefined) => void;
+    };
 };
 
 function surfaceItems(r: NonNullable<RadialState>, deps: RadialDeps): RadialItem[] {
@@ -111,8 +123,20 @@ function surfaceItems(r: NonNullable<RadialState>, deps: RadialDeps): RadialItem
     setSelectedWall, setActivePhase, setShowPanel, createOpening,
     placeElectrical, placeLight, setCornice, wallpapers, applyWallpaper, applyWallColor, applyWallTile, addRoomThroughWall,
     createWindowStyled, createDoorStyled,
-    setFloorPattern, setSkirting, setCeilingDesign, restyleOpening, roomType, placeFixture, waterHeater,
+    setFloorPattern, setSkirting, setCeilingDesign, restyleOpening, roomType, placeFixture, waterHeater, mebel,
   } = deps;
+
+  /** The ring's «Mebel» (spec 2026-12-02): floor pieces where the floor was tapped, wall pieces hung where
+   *  the wall was. None when there is nothing of that kind to place. */
+  const mebelButton = (placement: 'pol' | 'devor'): RadialItem[] => {
+    if (!mebel) return [];
+    if (placement === 'pol' && !r.point) return [];
+    if (placement === 'devor' && !r.wallId) return [];
+    return mebelRingButton(placement, {
+      catalog: mebel.catalog, uploads: mebel.uploads, roomType,
+      onPick: (pick) => (placement === 'pol' ? mebel.onFloor(pick, r.point!) : mebel.onWall(pick, r.wallId!, r.point)),
+    });
+  };
 
   /**
    * The plumbing a wall takes (PR3, 2026-11-24), as Elektr offers sockets: each goes on this wall at the
@@ -300,6 +324,7 @@ function surfaceItems(r: NonNullable<RadialState>, deps: RadialDeps): RadialItem
           onSelect: () => { setActivePhase('montaj'); setShowPanel(true); },
         }],
       },
+      ...mebelButton('devor'),
       ...santexnika(),
     ];
   }
@@ -425,10 +450,9 @@ function surfaceItems(r: NonNullable<RadialState>, deps: RadialDeps): RadialItem
       },
     ];
   }
-  // floor — the two materials a floor is, and nothing else. "Narsa" (the add
-  // sheet) and "Rang" (the finish panel) were removed at the user's request:
-  // furniture comes from the corner menu's Mebel, and the panel is still in
-  // the drawer.
+  // floor — the two materials a floor is, the floor's furniture, the skirting and the panel. "Narsa" (the
+  // add sheet) and "Rang" (the finish panel) were removed at the user's request; furniture came back as
+  // «Mebel», which puts the piece where the floor was tapped (owner, 2026-12-02).
   return [
     {
       // The laying patterns, previewed with the real geometry the floor is
@@ -480,6 +504,7 @@ function surfaceItems(r: NonNullable<RadialState>, deps: RadialDeps): RadialItem
         })),
       })),
     },
+    ...mebelButton('pol'),
     {
       // The skirting, as its own ring offers it (owner, 2026-12-01): with none yet (before the Pol stage,
       // or after «Yo'q») there was nothing to tap, and the corner menu's Plintus is gone.

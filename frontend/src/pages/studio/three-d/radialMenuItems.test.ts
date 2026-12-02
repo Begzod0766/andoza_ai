@@ -730,3 +730,103 @@ describe('the rings by room type (spec 2026-12-01)', () => {
     }
   })
 })
+
+describe('«Mebel» on the floor and wall rings (spec 2026-12-02)', () => {
+  const row = (id: string, name: string, category: string, room_type: string | null, placement: 'pol' | 'devor' | 'shift', thumb: string | null = null) =>
+    ({ id, name_uz: name, category, room_type, placement, store_id: null, store_name: null, price_uzs: null, glb_url: `/m/${id}.glb`, thumbnail_url: thumb, footprint_w: 60, footprint_d: 40, height_cm: 80 })
+  const CATALOG = [
+    row('bed', 'Karavot 1', 'karavot', 'yotoqxona', 'pol'),
+    row('sofa', 'Divan 1', 'divan', 'mehmonxona', 'pol'),
+    row('mirror', 'Oyna 1', 'boshqa', 'hammom', 'devor'),
+    row('bra', 'Bra 1', 'lampa', null, 'devor'),
+    row('rak', 'Rakovina 3', 'boshqa', 'hammom', 'pol'),
+    row('lustr', 'Lyustra', 'boshqa', null, 'shift'),
+  ]
+  const upload = (id: string, placement?: 'pol' | 'devor') =>
+    ({ id, name: `Mine ${id}`, emoji: '🪑', blobId: id, modelPath: '', scale: 1, sizeM: { w: 0.5, d: 0.5, h: 0.9 }, hasTextures: false, placement })
+  const keys = (items: RadialItem[]) => items.map((i) => i.key)
+  function withMebel(roomType: string | undefined, catalog = CATALOG, uploads: ReturnType<typeof upload>[] = []) {
+    const h = harness()
+    const picks: Call[] = []
+    return {
+      picks,
+      deps: {
+        ...h.deps, roomType, addRoomThroughWall: () => {}, placeFixture: () => {},
+        mebel: {
+          catalog, uploads,
+          onFloor: (pick: { furnitureId: string }, point: { x: number; z: number }) => picks.push(['floor', pick.furnitureId, point.x, point.z]),
+          onWall: (pick: { furnitureId: string }, wallId: string, point?: { y: number }) => picks.push(['wall', pick.furnitureId, wallId, point?.y]),
+        },
+      } as never,
+    }
+  }
+  const mebelOf = (items: RadialItem[]) => items.find((i) => i.key === 'mebel')
+
+  it('the floor offers it after the floor material and before the skirting, in every room', () => {
+    for (const [room, before] of [['yotoqxona', 'parket'], ['hammom', 'kafel'], ['oshxona', 'parket'], ['mehmonxona', 'parket']] as const) {
+      const k = keys(buildRadialItems(FLOOR!, withMebel(room).deps))
+      expect(k.indexOf('mebel'), room).toBe(k.indexOf(before) + 1)
+      expect(k.indexOf('skirting'), room).toBe(k.indexOf('mebel') + 1)
+    }
+  })
+
+  it('the wall offers it right after Elektr when a hanging piece exists', () => {
+    const k = keys(buildRadialItems(WALL!, withMebel('hammom').deps))
+    expect(k.indexOf('mebel')).toBe(k.indexOf('elektr') + 1)
+  })
+
+  it('the floor lists only floor pieces: the room\'s own first, then «Boshqa xonalar»; no lamps, no plumbing, no wall or ceiling pieces', () => {
+    const m = mebelOf(buildRadialItems(FLOOR!, withMebel('yotoqxona').deps))!
+    expect(keys(m.children!)).toEqual(['mebel:yotoqxona:bed', 'mebel:others'])
+    const others = m.children![1]
+    expect(others.label).toBe(i18n.t('studio.radial.other_rooms'))
+    expect(keys(others.children!)).toEqual(['room:mehmonxona'])
+    expect(keys(others.children![0].children!)).toEqual(['mebel:mehmonxona:sofa'])
+  })
+
+  it('the wall lists only the hanging pieces', () => {
+    const m = mebelOf(buildRadialItems(WALL!, withMebel('hammom').deps))!
+    expect(keys(m.children!)).toEqual(['mebel:hammom:mirror'])
+  })
+
+  it('no hanging piece at all: no «Mebel» on the wall (no empty button)', () => {
+    const catalog = CATALOG.filter((r) => r.placement !== 'devor' || r.category === 'lampa')
+    expect(mebelOf(buildRadialItems(WALL!, withMebel('hammom', catalog).deps))).toBeUndefined()
+  })
+
+  it('an empty catalog and no uploads: no «Mebel» on the floor either', () => {
+    expect(mebelOf(buildRadialItems(FLOOR!, withMebel('yotoqxona', []).deps))).toBeUndefined()
+  })
+
+  it('one uploaded wall model is enough for the wall\'s «Mebel», under «Yuklanganlar», last', () => {
+    const m = mebelOf(buildRadialItems(WALL!, withMebel('yotoqxona', [], [upload('u1', 'devor'), upload('u2')]).deps))!
+    expect(keys(m.children!)).toEqual(['mebel:uploads'])
+    expect(m.children![0].label).toBe(i18n.t('studio.radial.uploads'))
+    expect(keys(m.children![0].children!)).toEqual(['mebel:user:u1'])
+  })
+
+  it('an upload of no placement is a floor piece', () => {
+    const m = mebelOf(buildRadialItems(FLOOR!, withMebel('yotoqxona', [], [upload('u2')]).deps))!
+    expect(keys(m.children![0].children!)).toEqual(['mebel:user:u2'])
+  })
+
+  it('a room of no known kind gets the rooms, as the corner menu does', () => {
+    const m = mebelOf(buildRadialItems(FLOOR!, withMebel(undefined).deps))!
+    expect(keys(m.children!)).toEqual(['room:mehmonxona', 'room:yotoqxona'])
+  })
+
+  it('picking puts the piece where the floor was tapped, or hangs it where the wall was, and closes the ring', () => {
+    const f = withMebel('yotoqxona')
+    const bed = mebelOf(buildRadialItems(FLOOR!, f.deps))!.children![0]
+    expect(bed.closesMenu).toBe(true)
+    bed.onSelect()
+    const w = withMebel('hammom')
+    mebelOf(buildRadialItems(WALL!, w.deps))!.children![0].onSelect()
+    expect(f.picks).toEqual([['floor', 'bed', 0.4, -0.8]])
+    expect(w.picks).toEqual([['wall', 'mirror', 'A', 1.2]])
+  })
+
+  it('a ring with no Mebel source (a shared view) has none, as before', () => {
+    expect(mebelOf(buildRadialItems(FLOOR!, harness().deps as never))).toBeUndefined()
+  })
+})

@@ -86,3 +86,18 @@ describe('a size step from the toolbar', () => {
     expect(piece('a').scaleOverride).toBeCloseTo(1.1 / 1.1 / 1.1)
   })
 })
+
+describe('a quarter turn and hung pieces (spec 2026-12-02)', () => {
+  it('a hung piece is not turned off its wall', () => {
+    room([{ id: 'm', x: 0, y: -1480, w: 0.6, d: 0.04 }])
+    useRoomStore.setState({ furniture: [{ ...piece('m'), wallId: 'A', elevationMm: 1200 }] })
+    expect(turnFurnitureQuarter('m')).toBe(false)
+    expect(piece('m').rotation).toBe(0)
+  })
+  it('a hung piece above is not in the way of a piece turning under it', () => {
+    room([{ id: 'a', x: 0, y: 0, w: 1.2, d: 0.6 }, { id: 'm', x: 0, y: 0, w: 2, d: 2 }])
+    useRoomStore.setState({ furniture: [piece('a'), { ...piece('m'), wallId: 'A', elevationMm: 1500 }] })
+    expect(turnFurnitureQuarter('a')).toBe(true)
+    expect(piece('a')).toMatchObject({ x: 0, y: 0 })
+  })
+})

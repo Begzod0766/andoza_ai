@@ -13,8 +13,8 @@ export function furnitureSolids(s: State): FurnitureSolid[] {
       id: p.id ?? String(i),
       name: p.name ?? '',
       rect: { x: p.x / 1000, z: p.y / 1000, w: p.w, d: p.d, rotation: p.rotation },
-      y0: 0,
-      y1: p.h ?? 0.8,
+      y0: p.y0 ?? 0,
+      y1: (p.y0 ?? 0) + (p.h ?? 0.8),
     }))
 }
 

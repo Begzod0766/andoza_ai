@@ -5,7 +5,7 @@
  * (the desktop panels already staggered; the mobile sheet didn't).
  */
 import { describe, it, expect } from 'vitest'
-import { nextFurnitureOffsetMm, nextLightPositionMm, fitDeviceHeightMm, LIGHT_GAP_MM } from '../placement'
+import { nextFurnitureOffsetMm, nextLightPositionMm, fitDeviceHeightMm, freeFurnitureSpotMm, LIGHT_GAP_MM } from '../placement'
 import { roomModel } from '../aiDesignLayout'
 import type { RoomGeometry } from '@/store/roomStore'
 
@@ -141,5 +141,17 @@ describe('fitDeviceHeightMm', () => {
     // A socket at 300mm and a switch at 900mm are nowhere near any ceiling.
     expect(fitDeviceHeightMm(300, 80, 2700)).toBe(300)
     expect(fitDeviceHeightMm(900, 80, 2500)).toBe(900)
+  })
+})
+
+describe('freeFurnitureSpotMm and hung pieces (spec 2026-12-02)', () => {
+  const room = { walls: [
+    { id: 'A', length: 2500, elements: [] }, { id: 'B', length: 2000, elements: [] },
+    { id: 'C', length: 2500, elements: [] }, { id: 'D', length: 2000, elements: [] },
+  ] } as unknown as RoomGeometry
+  it('a piece hung on a wall takes no floor: a chair goes to the middle under it', () => {
+    const over = { x: 0, y: 0, rotation: 0, w: 1.2, d: 1.2 }
+    expect(freeFurnitureSpotMm(room, [over], { w: 0.5, d: 0.5 }, 'dining_chair')).not.toMatchObject({ x: 0, y: 0 })
+    expect(freeFurnitureSpotMm(room, [{ ...over, hung: true, y0: 1.2 }], { w: 0.5, d: 0.5 }, 'dining_chair')).toMatchObject({ x: 0, y: 0 })
   })
 })

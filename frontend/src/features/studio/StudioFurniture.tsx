@@ -28,7 +28,7 @@ import { useTranslation } from "react-i18next";
 import { fixtureDisplayName } from "@/lib/fixtureName";
 import { intlLocale } from "@/i18n";
 import { SelectionOutline } from "./SelectionOutline";
-import type { PlacedFurniture, UserFurnitureEntry } from "@/store/roomStore";
+import type { PlacedFurniture, RoomGeometry, UserFurnitureEntry } from "@/store/roomStore";
 import { FURNITURE_CATALOG } from "@/lib/furnitureCatalog";
 import { resolveCatalogEntry } from "@/lib/furnitureEntry";
 import {
@@ -58,6 +58,7 @@ function useDrawnShift(item: PlacedFurniture): number {
 import { turnedSize, yawRadians, type ModelYaw } from "@/lib/modelYaw";
 import { lengthStretch } from "@/lib/modelSize";
 import { furnitureRoomBounds, measuredFootprints } from "./furnitureNudge";
+import { hungDragPose, hungDrawnPose, isHung, wallPlane } from "@/lib/furnitureMount";
 
 // ─── Shared furniture entry (catalog + user-uploaded) ─────────────────────────
 
@@ -199,6 +200,23 @@ function stretchAxes(ls: number, yaw: ModelYaw | undefined): [number, number, nu
   return yaw === 90 || yaw === 270 ? [1, 1, ls] : [ls, 1, 1]
 }
 
+/** How far off the floor a piece is drawn, metres: a hung one at its height (lib/furnitureMount). */
+function hungY(item: PlacedFurniture): number {
+  return isHung(item) ? (item.elevationMm ?? 0) / 1000 : 0
+}
+
+/**
+ * Where a piece is drawn, metres: where it was saved, or — hung — by the size its model is actually
+ * drawn at, back on its wall and under the ceiling (lib/furnitureMount hungDrawnPose; phone QA 2026-12-02:
+ * a mis-scaled upload drawn ceiling-high went half through the wall and the ceiling).
+ */
+function drawnPosition(item: PlacedFurniture, drawn: { w: number; d: number; h: number }, geometry: RoomGeometry, ceilingMm: number) {
+  const pose = isHung(item) ? hungDrawnPose(geometry, item, drawn, ceilingMm) : null
+  return pose
+    ? { x: pose.x / 1000, y: pose.elevationMm / 1000, z: pose.y / 1000 }
+    : { x: item.x / 1000, y: hungY(item), z: item.y / 1000 }
+}
+
 export function FurnitureItem({ item }: { item: PlacedFurniture }) {
   const entry = useFurnitureEntry(item.furniture_id)
   const shift = useDrawnShift(item)
@@ -230,6 +248,7 @@ export function FurnitureItem({ item }: { item: PlacedFurniture }) {
     }
   }, [cloned]);
   const ceilingHeight = useRoomStore((st) => st.ceilingHeight);
+  const roomGeometry = useRoomStore((st) => st.geometry);
 
   // A do'kon catalog model has no authored scale — detect it from the loaded
   // GLB's own geometry, same heuristic a fresh user import goes through.
@@ -246,13 +265,15 @@ export function FurnitureItem({ item }: { item: PlacedFurniture }) {
   if (!entry || !modelPath) return null;
   // Never through the ceiling: the model's own scale is brought under it (QA 2026-11-05 #3).
   const s = ceilingFitScale(autoScale ?? entry.scale, rawHeight, ceilingHeight) * (item.scaleOverride ?? 1);
-  const ls = lengthStretch(item.lengthCm, turnedSize({ w: rawW, d: rawD }, entry.modelYaw ?? 0).w * s);
+  const turned = turnedSize({ w: rawW, d: rawD }, entry.modelYaw ?? 0);
+  const ls = lengthStretch(item.lengthCm, turned.w * s);
+  const at = drawnPosition(item, { w: turned.w * s * ls, d: turned.d * s, h: rawHeight * s }, roomGeometry, ceilingHeight);
   // The model's own yaw turns it to face the room first; the placement's
   // rotation turns it from there. Bottom alignment is unaffected: a turn
   // about Y leaves box.min.y where it was.
   return (
     <group
-      position={[item.x / 1000, yOffUnit * s, item.y / 1000]}
+      position={[at.x, at.y + yOffUnit * s, at.z]}
       rotation={[0, item.rotation, 0]}
       scale={s}
     >
@@ -325,7 +346,7 @@ export function DraggableFurnitureItem({
   dragScaleRef: RefObject<number>
   onMeshPointerDown: (e: ThreeEvent<PointerEvent>) => void
   onButtonPointerDown: (e: React.PointerEvent) => void
-  onFootprint: (id: string, hw: number, hd: number) => void
+  onFootprint: (id: string, hw: number, hd: number, h: number) => void
   displayInfo: { name: string; priceUzs: number | null }
   /** Active part key when this item owns the current part selection */
   selectedPartKey: string | null
@@ -460,6 +481,7 @@ export function DraggableFurnitureItem({
   // A do'kon catalog model has no authored scale — detect it from the loaded
   // GLB's own geometry, same heuristic a fresh user import goes through.
   const ceilingHeight = useRoomStore((st) => st.ceilingHeight)
+  const roomGeometry = useRoomStore((st) => st.geometry)
   // The model's own scale, brought under the ceiling when it is taller than the room
   // (QA 2026-11-05 #3); the user's own resize (scaleOverride) still applies on top.
   const effScale = useMemo(() => {
@@ -474,8 +496,8 @@ export function DraggableFurnitureItem({
   useEffect(() => {
     if (!entry) return
     const s = effScale * (item.scaleOverride ?? 1)
-    onFootprint(item.id, geomHW * s * lengthStretch(item.lengthCm, geomHW * 2 * s), geomHD * s)
-  }, [item.id, geomHW, geomHD, entry, effScale, item.scaleOverride, item.lengthCm, onFootprint])
+    onFootprint(item.id, geomHW * s * lengthStretch(item.lengthCm, geomHW * 2 * s), geomHD * s, geomHH * 2 * s)
+  }, [item.id, geomHW, geomHD, geomHH, entry, effScale, item.scaleOverride, item.lengthCm, onFootprint])
 
   useLayoutEffect(() => {
     if (!item.colorOverrides || Object.keys(item.colorOverrides).length === 0) return
@@ -504,12 +526,15 @@ export function DraggableFurnitureItem({
   // props as they were, and the model would stay drawn where the finger let go of it.
   useLayoutEffect(() => {
     if (isDragging) return
-    groupRef.current?.position.set(item.x / 1000, 0, item.y / 1000)
+    const s = effScale * (item.scaleOverride ?? 1)
+    const at = drawnPosition(item, { w: geomHW * 2 * s * lengthStretch(item.lengthCm, geomHW * 2 * s), d: geomHD * 2 * s, h: geomHH * 2 * s }, roomGeometry, ceilingHeight)
+    groupRef.current?.position.set(at.x, at.y, at.z)
     primitiveRef.current?.rotation.set(0, item.rotation, 0)
     primitiveRef.current?.scale.setScalar(effScale * (item.scaleOverride ?? 1))
     selRef.current?.rotation.set(0, item.rotation, 0)
     invalidate()
-  }, [isDragging, item.x, item.y, item.rotation, item.scaleOverride, effScale, invalidate])
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isDragging, item.x, item.y, item.rotation, item.scaleOverride, item.elevationMm, item.wallId, item.lengthCm, effScale, geomHW, geomHD, geomHH, roomGeometry, ceilingHeight, invalidate])
 
   useFrame(() => {
     if (!isDragging) {
@@ -519,6 +544,8 @@ export function DraggableFurnitureItem({
     }
     if ((toolMode === 'move' || toolMode === 'select') && groupRef.current && dragPosRef.current) {
       groupRef.current.position.x = dragPosRef.current.x
+      // A hung piece is dragged up and down its wall as well (0 for one on the floor).
+      groupRef.current.position.y = dragPosRef.current.y
       groupRef.current.position.z = dragPosRef.current.z
       // A two-finger twist turns the piece within the same gesture; on a
       // plain one-finger drag the angle is the piece's own and this is a no-op.
@@ -562,6 +589,7 @@ export function DraggableFurnitureItem({
   const ls = lengthStretch(item.lengthCm, geomHW * 2 * s)
   const fw = geomHW * s * 2 * ls   // actual footprint width
   const fd = geomHD * s * 2   // actual footprint depth
+  const at = drawnPosition(item, { w: fw, d: fd, h: geomHH * 2 * s }, roomGeometry, ceilingHeight)
   // In 'select' mode every model is directly draggable, selected or not (see
   // startDragFromMesh) — 'grab' says so.
   const meshCursor = toolMode === 'select' ? 'grab'
@@ -571,7 +599,7 @@ export function DraggableFurnitureItem({
                    : 'grab'
 
   return (
-    <group ref={groupRef} userData={{ pressItem: true }} position={[item.x / 1000, 0, item.y / 1000]}>
+    <group ref={groupRef} userData={{ pressItem: true }} position={[at.x, at.y, at.z]}>
       <group ref={primitiveRef} position={[0, yOff, 0]} rotation={[0, item.rotation, 0]} scale={s}>
         {/* A kitchen set cut to its wall: stretched along its width only (prod e2e 2026-11-18). */}
         <group position={[0, 0, shift / s]} rotation={[0, yawRadians(modelYaw), 0]} scale={stretchAxes(ls, modelYaw)}>
@@ -877,9 +905,24 @@ export function DraggableFurnitureModels({
   // Actual XZ half-extents reported by each item from its real geometry bounding box. Shared with
   // the toolbar's quarter turn, which has to keep the piece out of its neighbours as a drag does.
   const footprintsRef = useRef(measuredFootprints)
-  const handleFootprint = useCallback((id: string, hw: number, hd: number) => {
+  /** Each piece's drawn height, metres: a hung piece is dragged with it (its height range on the wall). */
+  const heightsRef = useRef(new Map<string, number>())
+  const handleFootprint = useCallback((id: string, hw: number, hd: number, h: number) => {
     footprintsRef.current.set(id, { hw, hd })
+    heightsRef.current.set(id, h)
   }, [])
+  /** The dragged piece's wall when it is hung (spec 2026-12-02): it moves on that wall's plane, along it
+   *  and up and down, and never leaves it. Null for a piece on the floor. */
+  const hungDragRef = useRef<{ wallId: string; size: { w: number; d: number; h: number }; grab: { x: number; y: number; z: number } } | null>(null)
+  const wallPlaneRef = useRef(new THREE.Plane())
+  /** The point on the dragged hung piece's wall under a screen position; false when the ray misses it. */
+  function wallHitAt(clientX: number, clientY: number, out: THREE.Vector3): boolean {
+    const rect = gl.domElement.getBoundingClientRect()
+    if (!rect.width || !rect.height) return false
+    const ndc = new THREE.Vector2(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1)
+    raycaster.setFromCamera(ndc, camera)
+    return raycaster.ray.intersectPlane(wallPlaneRef.current, out) !== null
+  }
 
   /** At a stage (spec 2026-11-18): a bathroom's fixtures from Jihozlar, everything else from Mebel. */
   function drawnHere(item: { furniture_id: string; name?: string }): boolean {
@@ -934,7 +977,8 @@ export function DraggableFurnitureModels({
   function obstaclesFor(skipId: string): Obstacle[] {
     const out: Obstacle[] = []
     for (const f of furnitureRef.current) {
-      if (f.id === skipId) continue
+      // A piece hung on a wall takes no floor: a cabinet goes under a mirror (spec 2026-12-02).
+      if (f.id === skipId || isHung(f)) continue
       const fp = footprintsRef.current.get(f.id)
       if (!fp) continue
       out.push({
@@ -955,7 +999,8 @@ export function DraggableFurnitureModels({
     item: PlacedFurniture, clientX: number, clientY = 0, pointerId?: number, tentative = false,
   ) {
     tentativeRef.current = tentative
-    twistableRef.current = selectedId === item.id
+    // A hung piece faces the room from its wall: it is not turned, so a second finger is the camera's.
+    twistableRef.current = selectedId === item.id && !isHung(item)
     if (!tentative) onSelectItem(item.id)
     dragPointerRef.current = { id: pointerId, at: Date.now() }
     pressAtRef.current = { x: clientX, y: clientY }
@@ -995,9 +1040,30 @@ export function DraggableFurnitureModels({
     }
     // Position and angle are both live in every mode: a move has to know which
     // way the model faces, and a turn may have to shift it to find the room.
-    dragPosRef.current.set(item.x / 1000, 0, item.y / 1000)
+    dragPosRef.current.set(item.x / 1000, hungY(item), item.y / 1000)
     grabOffsetRef.current = { x: 0, z: 0 }
-    if ((toolMode === 'move' || toolMode === 'select') && floorHitAt(clientX, clientY, hitPoint.current)) {
+    hungDragRef.current = null
+    const plane = isHung(item) ? wallPlane(geometry, item.wallId!) : null
+    if (plane) {
+      const fp = footprintsRef.current.get(item.id)
+      const entry = resolveEntry(item.furniture_id)
+      const so = item.scaleOverride ?? 1
+      const size = {
+        w: (fp?.hw ?? (entry?.sizeM.w ?? 0.6) * so / 2) * 2,
+        d: (fp?.hd ?? (entry?.sizeM.d ?? 0.2) * so / 2) * 2,
+        h: heightsRef.current.get(item.id) ?? (entry?.sizeM.h || 0.8) * so,
+      }
+      wallPlaneRef.current.setFromNormalAndCoplanarPoint(new THREE.Vector3(plane.nx, 0, plane.nz), new THREE.Vector3(plane.x, 0, plane.z))
+      // From where it is drawn, by its drawn size (hungDrawnPose), so the press does not make it jump.
+      const drawn = hungDrawnPose(geometry, item, size, useRoomStore.getState().ceilingHeight)
+      if (drawn) dragPosRef.current.set(drawn.x / 1000, drawn.elevationMm / 1000, drawn.y / 1000)
+      // The piece's middle on its wall's face, less the point grabbed: kept while it follows the finger.
+      const mid = { x: dragPosRef.current.x - plane.nx * size.d / 2, y: dragPosRef.current.y + size.h / 2, z: dragPosRef.current.z - plane.nz * size.d / 2 }
+      const grab = wallHitAt(clientX, clientY, hitPoint.current)
+        ? { x: mid.x - hitPoint.current.x, y: mid.y - hitPoint.current.y, z: mid.z - hitPoint.current.z }
+        : { x: 0, y: 0, z: 0 }
+      hungDragRef.current = { wallId: item.wallId!, size, grab }
+    } else if ((toolMode === 'move' || toolMode === 'select') && floorHitAt(clientX, clientY, hitPoint.current)) {
       grabOffsetRef.current = {
         x: dragPosRef.current.x - hitPoint.current.x,
         z: dragPosRef.current.z - hitPoint.current.z,
@@ -1034,7 +1100,7 @@ export function DraggableFurnitureModels({
       // a twist round the other finger; on any other it is the camera's pinch.
       const other = [...touchesRef.current].find(([id]) => id !== e.pointerId)
       if (other) {
-        if (selectedId === item.id) startTwist(item, { id: other[0], ...other[1] }, e)
+        if (selectedId === item.id && !isHung(item)) startTwist(item, { id: other[0], ...other[1] }, e)
         return
       }
     }
@@ -1090,7 +1156,11 @@ export function DraggableFurnitureModels({
         moveFurniture(id, dragPosRef.current.x * 1000, dragPosRef.current.z * 1000, dragRotRef.current)
       } else if (toolMode === 'move' || toolMode === 'select') {
         // A tap that never travelled leaves the piece exactly where it stood.
-        if (movedRef.current) {
+        if (movedRef.current && hungDragRef.current) {
+          moveFurniture(id, Math.round(dragPosRef.current.x * 1000), Math.round(dragPosRef.current.z * 1000), item.rotation, {
+            wallId: hungDragRef.current.wallId, elevationMm: Math.round(dragPosRef.current.y * 1000),
+          })
+        } else if (movedRef.current) {
           moveFurniture(id, dragPosRef.current.x * 1000, dragPosRef.current.z * 1000, item.rotation)
         }
       } else if (toolMode === 'rotate') {
@@ -1108,6 +1178,7 @@ export function DraggableFurnitureModels({
   function endDrag() {
     draggingIdRef.current = null
     twistRef.current = null
+    hungDragRef.current = null
     tentativeRef.current = false
     setDraggingId(null)
     if (controlsRef.current) controlsRef.current.enabled = true
@@ -1174,6 +1245,16 @@ export function DraggableFurnitureModels({
           if (Math.hypot(e.clientX - p.x, e.clientY - p.y) < TAP_SLOP_PX) return
           movedRef.current = true
           claimPress()
+        }
+        const hung = hungDragRef.current
+        if (hung) {
+          // Along its wall and up and down it, kept on the wall and between the floor and the ceiling.
+          if (!wallHitAt(e.clientX, e.clientY, hitPoint.current)) return
+          const pose = hungDragPose(geometry, hung.wallId, {
+            x: hitPoint.current.x + hung.grab.x, y: hitPoint.current.y + hung.grab.y, z: hitPoint.current.z + hung.grab.z,
+          }, hung.size, useRoomStore.getState().ceilingHeight)
+          if (pose) dragPosRef.current.set(pose.x / 1000, pose.elevationMm / 1000, pose.y / 1000)
+          return
         }
         if (!floorHitAt(e.clientX, e.clientY, hitPoint.current)) return
         // Where the finger asks the centre to be: its floor point plus the grab offset.
@@ -1286,6 +1367,7 @@ export function DraggableFurnitureModels({
             <FurniturePlaceholder
               itemId={item.id}
               x={item.x / 1000}
+              y={hungY(item)}
               z={item.y / 1000}
               rotation={item.rotation}
               size={loadingSize(item)}
