@@ -49,10 +49,12 @@ export function placeholderSize(w: number | undefined, d: number | undefined, h:
  * to wait for the file.
  */
 export function FurniturePlaceholder({
-  itemId, x, z, rotation, size, isDragging, dragPosRef, onPointerDown,
+  itemId, x, y = 0, z, rotation, size, isDragging, dragPosRef, onPointerDown,
 }: {
   itemId: string;
   x: number;
+  /** Its bottom above the floor, metres: a hung piece's height (spec 2026-12-02); 0 on the floor. */
+  y?: number;
   z: number;
   rotation: number;
   size: PlaceholderSize;
@@ -78,6 +80,7 @@ export function FurniturePlaceholder({
     if (lineRef.current) lineRef.current.opacity = 0.45 + 0.5 * pulse;
     if (isDragging && groupRef.current && dragPosRef.current) {
       groupRef.current.position.x = dragPosRef.current.x;
+      groupRef.current.position.y = dragPosRef.current.y;
       groupRef.current.position.z = dragPosRef.current.z;
     }
     // On a scene that renders on demand the pulse would stop after one frame.
@@ -85,7 +88,7 @@ export function FurniturePlaceholder({
   });
 
   return (
-    <group ref={groupRef} position={[x, 0, z]} rotation={[0, rotation, 0]}>
+    <group ref={groupRef} position={[x, y, z]} rotation={[0, rotation, 0]}>
       <mesh position={[0, size.h / 2, 0]} onPointerDown={onPointerDown}>
         <boxGeometry args={[size.w, size.h, size.d]} />
         <meshBasicMaterial ref={fillRef} color={ACCENT} transparent opacity={0.1} depthWrite={false} />
