@@ -15,7 +15,9 @@ export interface FurnitureSlice {
   catalogFurniture: CatalogFurniture[]
 
   placeFurniture(item: PlacedFurniture): void
-  moveFurniture(id: string, x: number, y: number, rotation: number): void
+  /** `hang` moves a hung piece along or up its wall (or onto another one); without it a hung piece
+   *  keeps its wall and height. */
+  moveFurniture(id: string, x: number, y: number, rotation: number, hang?: { wallId: string; elevationMm: number }): void
   resizeFurniture(id: string, scaleOverride: number): void
   removeFurniture(id: string): void
   /** Removes several items in one `set` (one undo step); unknown ids are ignored. */
@@ -68,9 +70,9 @@ export const createFurnitureSlice: StateCreator<
     })
   },
 
-  moveFurniture(id, x, y, rotation) {
+  moveFurniture(id, x, y, rotation, hang) {
     set((state) => {
-      const furniture = state.furniture.map((f) => (f.id === id ? { ...f, x, y, rotation } : f))
+      const furniture = state.furniture.map((f) => (f.id === id ? { ...f, x, y, rotation, ...hang } : f))
       return { isDirty: true, furniture, plumbing: withFixturePoints(state.plumbing, furniture, state.catalogFurniture, state.geometry) }
     })
   },

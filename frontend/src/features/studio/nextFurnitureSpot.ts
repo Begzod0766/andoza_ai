@@ -12,6 +12,7 @@ import type { Rect } from '@/lib/aiDesignLayout'
 import { riserKeepClear } from '@/lib/bathroomBoxes'
 import { effectiveRoomType } from '@/lib/roomType'
 import { showToast } from '@/components/ui/Toast'
+import { isHung } from '@/lib/furnitureMount'
 
 /** A model of unknown size is taken as this, metres. */
 const UNKNOWN = { w: 0.6, d: 0.6, h: 0.8 }
@@ -53,7 +54,11 @@ export function placedFurnitureBoxes(s: ReturnType<typeof useRoomStore.getState>
     const size = sizeOf(f.furniture_id) ?? UNKNOWN
     const k = f.scaleOverride ?? 1
     const w = f.lengthCm && f.lengthCm > 0 ? f.lengthCm / 100 : size.w * k
-    return { x: f.x, y: f.y, rotation: f.rotation, w, d: size.d * k, h: size.h * k, id: f.id, name: nameOf(f), role: roleOf(f.furniture_id) }
+    const hung = isHung(f)
+    return {
+      x: f.x, y: f.y, rotation: f.rotation, w, d: size.d * k, h: size.h * k, id: f.id, name: nameOf(f), role: roleOf(f.furniture_id),
+      ...(hung ? { hung: true, y0: (f.elevationMm ?? 0) / 1000 } : {}),
+    }
   })
 }
 
