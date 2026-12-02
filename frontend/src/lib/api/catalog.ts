@@ -61,6 +61,37 @@ export async function listCatalogFurniture(
   return apiClient<PaginatedCatalogFurniture>(`/furniture${query ? `?${query}` : ""}`);
 }
 
+/** The server's largest page (`per_page` is `le=100` in `backend/app/routers/catalog.py`). */
+const ALL_PAGE_SIZE = 100;
+/** A ceiling on pages read, so a server that keeps saying "more" can't loop us: 2000 models. */
+const ALL_MAX_PAGES = 20;
+
+/**
+ * Every catalog row matching `params`, read page by page until `total` is reached (or a page
+ * comes back empty, or ALL_MAX_PAGES). The Studio needs the whole list: with one page of 100,
+ * the 101st model in prod (the toilet, QA #453) never reached the floor ring's «Santexnika».
+ * A row seen twice (the list shifted between two requests) is kept once.
+ *
+ * `fetchPage` is the page reader, `listCatalogFurniture` unless a caller passes its own.
+ */
+export async function listAllCatalogFurniture(
+  params: Omit<CatalogFurnitureParams, "page" | "per_page"> = {},
+  fetchPage: (p: CatalogFurnitureParams) => Promise<PaginatedCatalogFurniture> = listCatalogFurniture
+): Promise<CatalogFurniture[]> {
+  const seen = new Set<string>();
+  const all: CatalogFurniture[] = [];
+  for (let page = 1; page <= ALL_MAX_PAGES; page++) {
+    const res = await fetchPage({ ...params, page, per_page: ALL_PAGE_SIZE });
+    for (const item of res.items) {
+      if (seen.has(item.id)) continue;
+      seen.add(item.id);
+      all.push(item);
+    }
+    if (res.items.length === 0 || page * ALL_PAGE_SIZE >= res.total) break;
+  }
+  return all;
+}
+
 /** One live catalog model, e.g. the one the studio was opened to place (`?place=`). */
 export async function getCatalogFurniture(id: string): Promise<CatalogFurniture> {
   return apiClient<CatalogFurniture>(`/furniture/${encodeURIComponent(id)}`);

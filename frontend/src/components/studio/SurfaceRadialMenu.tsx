@@ -14,6 +14,7 @@
  * `lib/lastChoice.ts` for why that is a turn and not a reorder.
  */
 import { useEffect, useRef, useState } from 'react'
+import { ringAnchor } from '@/lib/ringAnchor'
 import { useTranslation } from 'react-i18next'
 import { angleAt, arcSlots, slotsFromAngleDelta, wrapArcOffset } from '@/lib/arcMenu'
 import { isDoubleTap, nextTapRecord, type TapRecord } from '@/lib/doubleTapSelect'
@@ -34,6 +35,10 @@ export interface RadialItem {
    *  because a moulding is chosen by looking at its shape. The corner menu's
    *  items do the same thing. */
   fill?: React.ReactNode
+  /** A few characters that tell this button from a same-named one — a catalog piece's size, "90×64"
+   *  (lib/catalogLabels; prod QA #453). Drawn where the icon goes, or over a thumbnail's top: the
+   *  name under it is cut at two lines, so a difference appended to it never showed. */
+  tag?: string
   onSelect: () => void
   /** A second ring of choices this item opens instead of acting. Picking it
    *  swaps the menu's contents rather than closing, so a wall tap can lead to
@@ -202,11 +207,19 @@ export default function SurfaceRadialMenu({ x, y, surface, items, onClose, onDis
       }))
 
   // Keep the ring on-screen: nudge the anchor away from viewport edges so the
-  // fanned buttons (which reach up and sideways) don't clip.
+  // fanned buttons (which reach up and sideways) don't clip — measured from the
+  // buttons shown, each at its angle and size (lib/ringAnchor).
   const vw = typeof window !== 'undefined' ? window.innerWidth : 1080
   const vh = typeof window !== 'undefined' ? window.innerHeight : 1920
-  const ax = Math.max(RADIUS + BTN / 2, Math.min(vw - RADIUS - BTN / 2, x))
-  const ay = Math.max(RADIUS + BTN + 24, Math.min(vh - BTN, y))
+  const { ax, ay } = ringAnchor({
+    x, y, vw, vh, radius: RADIUS, btn: BTN,
+    // The slots, not the buttons in them: turning the ring moves buttons between slots, and the
+    // anchor must not slide under the finger while it does.
+    slots: Array.from({ length: slotCount }, (_, i) => ({
+      deg: startDeg + step * i,
+      scale: scrolls && (i === 0 || i === slotCount - 1) ? EDGE_SCALE : 1,
+    })),
+  })
 
   function onTurnStart(e: React.PointerEvent) {
     didDrag.current = false
@@ -370,6 +383,9 @@ export default function SurfaceRadialMenu({ x, y, surface, items, onClose, onDis
                 <span className="absolute inset-0 flex items-center justify-center [&>svg]:w-full [&>svg]:h-full [&>img]:w-full [&>img]:h-full">
                   {item.fill}
                 </span>
+                {item.tag && (
+                  <span className="absolute inset-x-0 top-0 bg-black/55 py-[1px] text-center text-[9px] font-bold leading-tight text-white">{item.tag}</span>
+                )}
                 {/* The name rides a scrim at the foot of the thumbnail: a
                     catalogue code printed over line art is unreadable. */}
                 {!item.hideLabel && (
@@ -381,7 +397,9 @@ export default function SurfaceRadialMenu({ x, y, surface, items, onClose, onDis
               </>
             ) : (
               <>
-                <span className="w-5 h-5 flex items-center justify-center">{item.icon}</span>
+                {item.tag
+                  ? <span className="flex h-5 max-w-full items-center justify-center whitespace-nowrap px-0.5 text-[10px] font-bold leading-none text-brand">{item.tag}</span>
+                  : <span className="w-5 h-5 flex items-center justify-center">{item.icon}</span>}
                 <span className={`max-w-full px-1 font-semibold text-gray-600 ${ARC_LABEL}`} style={{ fontSize: arcLabelPx(item.label, 11) }}>
                   <ArcLabelText label={item.label} lang={i18n.language} />
                 </span>

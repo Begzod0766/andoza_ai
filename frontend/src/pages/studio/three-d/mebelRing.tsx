@@ -6,6 +6,7 @@
  * as the corner menu does.
  */
 import { BedDouble, Bath, ChefHat, Sofa, Store, Upload, Home, SlidersHorizontal } from 'lucide-react'
+import { distinctTags } from '@/lib/catalogLabels'
 import i18n from '@/i18n'
 import type { RadialItem } from '@/components/studio/SurfaceRadialMenu'
 import type { CatalogFurniture } from '@/lib/api'
@@ -40,16 +41,20 @@ export interface MebelRingContext {
  *  ring then shows no «Mebel» at all. */
 export function mebelRingItems(placement: Exclude<FurniturePlacement, 'shift'>, ctx: MebelRingContext): RadialItem[] {
   const icon = (I: typeof Sofa) => <I size={20} strokeWidth={1.8} />
-  const models = (room: string): RadialItem[] => mebelForRoom(ctx.catalog, room)
-    .filter((f) => (f.placement ?? 'pol') === placement && !!f.glb_url)
-    .map((f) => ({
+  const models = (room: string): RadialItem[] => {
+    const pieces = mebelForRoom(ctx.catalog, room).filter((f) => (f.placement ?? 'pol') === placement && !!f.glb_url)
+    // Same-named pieces are told apart by a size tag (prod QA #453).
+    const tags = distinctTags(pieces, (f) => f.name_uz)
+    return pieces.map((f, i) => ({
       key: `mebel:${room}:${f.id}`,
       label: f.name_uz,
+      ...(tags[i] ? { tag: tags[i] } : {}),
       icon: icon(Store),
       ...(f.thumbnail_url ? { fill: <img src={f.thumbnail_url} alt="" loading="lazy" draggable={false} className="absolute inset-0 w-full h-full object-cover" /> } : {}),
       closesMenu: true,
       onSelect: () => ctx.onPick(catalogPick(f)),
     }))
+  }
   const group = (key: string, label: string, I: typeof Sofa, children: RadialItem[]): RadialItem[] =>
     children.length ? [{ key, label, childLabel: label, icon: icon(I), onSelect: () => {}, children }] : []
   const roomGroups = (skip?: string) => ROOMS

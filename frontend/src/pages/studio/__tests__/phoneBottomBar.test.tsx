@@ -104,6 +104,19 @@ describe('the phone bottom row (A)', () => {
     expect(arcRendered).toBe(false)
   })
 
+  // Prod QA #453: a picked piece's label (FixtureCard, drei <Html> z up to 110; the 3D's labels
+  // go to 210) stood over the open chip list and hid «Balkon». An open list is above them all,
+  // and under the tour (z 300).
+  it('an open chip list stands over every 3D label', async () => {
+    render(page(slot))
+    const bar = await screen.findByTestId('phone-bottom-bar')
+    const z = () => Number(/(?:^|\s)z-\[(\d+)\]/.exec(bar.className)?.[1] ?? /(?:^|\s)z-(\d+)/.exec(bar.className)?.[1])
+    expect(z()).toBeLessThan(90)
+    fireEvent.click(screen.getByRole('button', { name: chipName() }))
+    expect(z()).toBeGreaterThan(210)
+    expect(z()).toBeLessThan(300)
+  })
+
   it('a one-room project: the chip lists only the kinds, no move-rooms row', async () => {
     render(page(slot))
     fireEvent.click(await screen.findByRole('button', { name: chipName() }))

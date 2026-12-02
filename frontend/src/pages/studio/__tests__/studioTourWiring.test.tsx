@@ -480,6 +480,23 @@ describe('the studio tour, ThreeDPage side (task 7)', () => {
 
   const shopRow = (id: string) => ({ id, name_uz: 'Divan', category: 'divan', room_type: 'mehmonxona', store_id: null, store_name: null, placement: 'pol', price_uzs: null, glb_url: 'x.glb', thumbnail_url: null, footprint_w: 100, footprint_d: 50 }) as CatalogFurniture
 
+  it('catalog: every page reaches the store — the 101st model (prod\'s toilet, QA #453) too', async () => {
+    const rows = Array.from({ length: 101 }, (_, i) => shopRow(`m${i}`))
+    vi.mocked(listCatalogFurniture).mockImplementation(async (p = {}) => {
+      const per = p.per_page ?? 20, page = p.page ?? 1
+      return { items: rows.slice((page - 1) * per, page * per), total: rows.length, page, per_page: per }
+    })
+    try {
+      render(page({}))
+      await screen.findByText('wall')
+      await waitFor(() => expect(useRoomStore.getState().catalogFurniture).toHaveLength(101))
+      expect(useRoomStore.getState().catalogFurniture.at(-1)?.id).toBe('m100')
+      expect(vi.mocked(listCatalogFurniture).mock.calls.map(([p]) => p?.page)).toEqual([1, 2])
+    } finally {
+      vi.mocked(listCatalogFurniture).mockResolvedValue({ items: [], total: 0, page: 1, per_page: 100 })
+    }
+  })
+
   it('catalog_settled: a model placed from a link (?place=) that is not in the catalog does not block the tour', async () => {
     const placeId = '11111111-2222-4333-8444-555555555555'
     vi.mocked(listCatalogFurniture).mockResolvedValueOnce({ items: [shopRow('sofa')], total: 1, page: 1, per_page: 100 } as Awaited<ReturnType<typeof listCatalogFurniture>>)
