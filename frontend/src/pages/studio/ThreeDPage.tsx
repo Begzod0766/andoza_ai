@@ -50,7 +50,7 @@ import type { LightTypeId } from "@/lib/lightCatalog";
 import { initialPhaseFor, initialViewStage, visibleStages, type PhaseKey } from "@/lib/phases";
 import { forgetStudioPhase, rememberStudioPhase, useResumedStage } from "@/lib/studioResume";
 import { stageAfterPlacing } from "@/lib/stageView";
-import { catalogRoomType, effectiveRoomType } from "@/lib/roomType";
+import { catalogRoomType, effectiveRoomType, menuRoomType } from "@/lib/roomType";
 import { type ViewPreset } from "./three-d/constants";
 import { useLayoutPosBackfill } from "./three-d/useLayoutPosBackfill";
 import { PlacedLights } from "./three-d/LightingComponents";
@@ -76,6 +76,7 @@ import { useTranslation } from "react-i18next";
 import { RenderSheet } from "@/components/studio/RenderSheet";
 import { StageBanner } from "@/components/studio/StageBanner";
 import { MobileStagePicker } from "@/components/studio/MobileStagePicker";
+import { RoomTypeChip } from "@/components/studio/RoomTypeChip";
 import { PipeCardSheet } from "./three-d/PipeCard";
 import { TapDebugPanel } from "@/components/studio/TapDebugPanel";
 import { ViewStillSheet, viewStillFilename, type ViewStill } from "@/components/studio/ViewStillSheet";
@@ -361,6 +362,8 @@ export default function ThreeDPage() {
   const viewStage = useRoomStore((s) => s.viewStage);
   /** The phone's stage list is open (MobileStagePicker). */
   const [stageListOpen, setStageListOpen] = useState(false);
+  /** The phone's room-type list is open (RoomTypeChip, beside the stage pill). */
+  const [roomTypeListOpen, setRoomTypeListOpen] = useState(false);
   useEffect(() => {
     setViewStage(initialViewStage(openArgs));
     return () => setViewStage('full');
@@ -934,6 +937,9 @@ export default function ThreeDPage() {
   // The room's stages: Quvurlar and Jihozlar only in a bathroom or kitchen (spec 2026-11-08, 2026-11-18).
   // The ring's Santexnika offers the boiler until the room has one (PR3).
   const ringWaterHeater = useRoomStore((s) => s.designState.waterHeater === true);
+  // The ring and the AI designer go by the kind just picked, not the fetched copy (lib/roomType menuRoomType).
+  const storeRoomId = useRoomStore((s) => s.roomId);
+  const menuRoomTypeNow = menuRoomType({ roomId: storeRoomId, roomType: useRoomStore((s) => s.roomType) }, room);
   const stageRoomKind = catalogRoomType(effectiveRoomType(useRoomStore((s) => s.roomType), useRoomStore((s) => s.name)));
   const stages = visibleStages(stageRoomKind);
   const activeIdx = stages.findIndex(s => s.key === activePhase);
@@ -1073,16 +1079,27 @@ export default function ThreeDPage() {
               3D's own floating buttons (drei <Html>, z 83) too. */}
           {/* On a phone (spec 2026-12-01) the stage pill moves to the bottom row, under the thumb,
               with undo/redo beside it and the banner one line above them; "+" (the arc) keeps the
-              corner, so the row stops short of it. Its list rises from the pill. */}
+              corner, so the row stops short of it. Its list rises from the pill. The room-type chip
+              (2026-12-02) stands between the banner and the row. */}
           {compact ? (
             !tourHidesFloating && !planShown && (
               <div
                 data-testid="phone-bottom-bar"
-                className={`pointer-events-none absolute bottom-3 left-3 right-[4.5rem] flex flex-col items-start gap-2 ${stageListOpen ? 'z-[90]' : 'z-30'}`}
+                className={`pointer-events-none absolute bottom-3 left-3 right-[4.5rem] flex flex-col items-start gap-2 ${stageListOpen || roomTypeListOpen ? 'z-[90]' : 'z-30'}`}
               >
                 <StageBanner compact />
+                {/* The room's kind (owner's decision 2026-12-02): the header that holds it on a wider
+                    screen is hidden here. Right above the stage pill, not beside it: at 375 px the row
+                    has 240 px before the corner «+» arc, and the stage pill and undo/redo take 190.
+                    Only once the store holds THIS room, as in the header (StudioPage typeNotKnownYet):
+                    a pick is PATCHed to the room in the store. */}
+                {storeRoomId === room.id && (
+                  <div className="pointer-events-auto">
+                    <RoomTypeChip roomId={room.id} onOpenChange={setRoomTypeListOpen} />
+                  </div>
+                )}
                 <div className="flex items-center gap-2 [&>*]:pointer-events-auto">
-                  <MobileStagePicker opens="up" stages={stages} view={viewStage} onPick={pickStage} onFull={() => setViewStage('full')} onOpenChange={setStageListOpen} />
+                  <MobileStagePicker opens="up" stages={stages} view={viewStage} onPick={pickStage} onFull={() => setViewStage('full')} onOpenChange={setStageListOpen} closed={roomTypeListOpen} />
                   <div data-tour="undo" className="flex-shrink-0">
                     <UndoRedoButtons floating />
                   </div>
@@ -1398,13 +1415,13 @@ export default function ThreeDPage() {
         onSave={onSave}
         roomId={room.id}
         aptId={aptId}
-        roomType={effectiveRoomType(room.room_type, room.name)}
+        roomType={menuRoomTypeNow}
         aiPin={aiPin}
         radial={radial}
         // In Montaj a wall tap is for a socket or a switch (kitchen QA 2026-11-18 K6).
         radialOpenOn={activePhase === "montaj" && radial?.surface === "wall" ? "elektr" : undefined}
         radialItems={(r) => buildRadialItems(r, {
-          roomType: effectiveRoomType(room.room_type, room.name),
+          roomType: menuRoomTypeNow,
           setSelectedWall, setActivePhase: openPhasePanel, setShowPanel, createOpening,
           placeElectrical: placeElectricalAt,
           placeFixture: placeFixtureAt,

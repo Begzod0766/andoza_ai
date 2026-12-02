@@ -1,0 +1,47 @@
+import { useContext } from 'react'
+import { useTranslation } from 'react-i18next'
+import { QueryClientContext } from '@tanstack/react-query'
+import { showToast } from '@/components/ui/Toast'
+import { updateRoom } from '@/lib/api'
+import type { RoomType } from '@/lib/roomType'
+import { useRoomStore } from '@/store/roomStore'
+
+/**
+ * Picking the room's kind, shared by RoomTypePicker (the header's popover) and RoomTypeChip (the
+ * phone's 3D): kept in the store at once, so every menu follows it, and for a room that is already
+ * saved (`roomId`) PATCHed to the server; a failed PATCH puts the previous kind back (unless the
+ * person has picked again meanwhile) and says so.
+ *
+ * `otherRoom`: given the id of a room the store does not hold (the URL has moved on while it loads),
+ * a pick would PATCH that room with what was read off the other, so `change` does nothing. A failed
+ * PATCH is reverted only while the store still holds the room it was for.
+ */
+export function useRoomTypeChange(roomId?: string | null, onPicked?: () => void) {
+  const { t } = useTranslation()
+  // Optional: the pickers also render outside a query provider (tests, the wizard's draft).
+  const queryClient = useContext(QueryClientContext)
+  const stored = useRoomStore((s) => s.roomType)
+  const storeRoomId = useRoomStore((s) => s.roomId)
+  const setRoomType = useRoomStore((s) => s.setRoomType)
+  const otherRoom = !!roomId && roomId !== 'local' && !!storeRoomId && storeRoomId !== roomId
+
+  async function change(next: RoomType | null) {
+    if (otherRoom) return
+    const previous = stored
+    setRoomType(next)
+    onPicked?.()
+    if (!roomId || roomId === 'local') return
+    try {
+      await updateRoom(roomId, { room_type: next })
+      // The room's own copy and the apartment's room list (the AI "all rooms" list reads it).
+      void queryClient?.invalidateQueries({ queryKey: ['room', roomId] })
+      void queryClient?.invalidateQueries({ queryKey: ['apt-rooms'] })
+    } catch {
+      const now = useRoomStore.getState()
+      if (now.roomId === storeRoomId && now.roomType === next) setRoomType(previous)
+      showToast({ variant: 'error', title: t('rooms.type_save_failed') })
+    }
+  }
+
+  return { change, otherRoom }
+}

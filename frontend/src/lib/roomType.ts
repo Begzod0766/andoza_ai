@@ -43,3 +43,15 @@ export function catalogRoomType(type: string | undefined): string | undefined {
 export function effectiveRoomType(type: string | null | undefined, name: string): RoomType | undefined {
   return (isRoomType(type) ? type : null) ?? guessRoomType(name) ?? undefined
 }
+
+/**
+ * The kind the studio's menus go by: the store's while it holds this room — a pick (RoomTypeChip,
+ * RoomTypeBadge) is there at once, while the room's fetched copy only follows once its PATCH is back
+ * and the query refetched — else that copy's; either way the guess from the name when there is none.
+ */
+export function menuRoomType(
+  store: { roomId: string | null; roomType: string | null },
+  room: { id: string; room_type?: string | null; name: string },
+): RoomType | undefined {
+  return effectiveRoomType(store.roomId === room.id ? store.roomType : room.room_type, room.name)
+}
