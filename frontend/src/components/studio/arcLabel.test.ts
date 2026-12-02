@@ -4,7 +4,7 @@
  * language), and such a word gets a slightly smaller face.
  */
 import { describe, expect, it } from 'vitest'
-import { ARC_LABEL, arcLabelPx } from './arcLabel'
+import { ARC_LABEL, arcLabelPx, arcLabelWraps } from './arcLabel'
 
 describe('arc labels', () => {
   it('keeps the face for short words, steps it down for a long one', () => {
@@ -18,5 +18,11 @@ describe('arc labels', () => {
     expect(ARC_LABEL).toContain('line-clamp-2')
     expect(ARC_LABEL).toContain('hyphens-auto')
     expect(ARC_LABEL).not.toContain('truncate')
+  })
+
+  it('says when a name will take two lines, so the icon above it can make room', () => {
+    expect(arcLabelWraps('Boyler')).toBe(false)
+    expect(arcLabelWraps('Kir yuvish mashinasi')).toBe(true)
+    expect(arcLabelWraps('Сантехприборы')).toBe(true)
   })
 })

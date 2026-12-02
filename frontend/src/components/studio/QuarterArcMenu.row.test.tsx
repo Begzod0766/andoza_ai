@@ -66,4 +66,15 @@ describe('corner menu in the row', () => {
     expect(screen.queryByRole('button', { name: 'Divan' })).toBeNull()
     expect(undo).toHaveBeenCalledTimes(1)
   })
+
+  it('a two-line name gets a smaller icon over it, so its second line is not cut by the circle (iPhone QA)', () => {
+    const long: ArcCategory[] = [{ key: 'j', label: 'Jihozlar', icon: null, items: [
+      { key: 'k', label: 'Kir yuvish mashinasi', icon: <svg data-testid="ic-long" />, onSelect: () => {} },
+      { key: 'b', label: 'Boyler', icon: <svg data-testid="ic-short" />, onSelect: () => {} },
+    ] }]
+    render(<QuarterArcMenu row categories={long} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Jihozlar' }))
+    expect(screen.getByTestId('ic-long').parentElement!.className).toContain('[&_svg]:h-4')
+    expect(screen.getByTestId('ic-short').parentElement!.className).not.toContain('[&_svg]:h-4')
+  })
 })
