@@ -2,29 +2,17 @@ import { useRef, useState, type RefObject } from "react";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import type { RadialSurface } from "@/components/studio/SurfaceRadialMenu";
 import { armsForDragging } from "@/lib/doubleTapArm";
-import { createTrailingClickGuard } from "@/lib/trailingClick";
+import { pageTrailingClick } from "@/lib/trailingClick";
 import { multiTouchGuard } from "@/lib/multiTouchGuard";
 import { itemPressClaimed } from "./pressDrag";
 import { tapNote } from "@/lib/tapDebug";
 
 /**
- * One guard for the page: the click that trails a tap on the ring's backdrop
- * is swallowed at the window, in the capture phase, before react-three-fiber
- * can turn it into a tap on the wall underneath (lib/trailingClick).
+ * The click that trails a tap on the ring's backdrop is swallowed at the
+ * window, in the capture phase, before react-three-fiber can turn it into a
+ * tap on the wall underneath — and only until the next press (lib/trailingClick).
  */
-const trailingClick = createTrailingClickGuard();
-if (typeof window !== "undefined") {
-  window.addEventListener("click", (e) => {
-    // Only the browser's own click: the ring's backdrop hands a tap on to the button under it with
-    // a scripted click (lib/tapThrough, QA W1), which must not be taken for the trailing one.
-    if (!e.isTrusted) return;
-    if (!trailingClick.shouldSwallow(Date.now())) return;
-    tapNote("click-swallowed", "the click trailing a ring dismiss");
-    e.stopImmediatePropagation();
-    e.stopPropagation();
-    e.preventDefault();
-  }, true);
-}
+const trailingClick = pageTrailingClick();
 
 /** What `holdBind` tags a surface's wrapping group with, so a tap can tell
  *  which surface an intersection belongs to. */

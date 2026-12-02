@@ -44,3 +44,22 @@ describe("uz landing paint-story cards", () => {
     expect(all(uz.landing.paint).filter((s) => /[\u2018\u2019\u02bb\u02bc]/.test(s))).toEqual([]);
   });
 });
+
+/**
+ * K3 (phone QA #440, 2026-12-02): with the lock on, a drag across a piece of furniture still turned
+ * the camera — as the lock is meant to (viewLockStore: it stops the scene answering taps, holds and
+ * drags; orbiting and zooming keep working, so the room can be looked round without a menu popping
+ * up). The tour step called it "lock the camera", which it never was: it names the button as the
+ * button names itself, an edit lock.
+ */
+describe("the lock's tour step", () => {
+  it("says it locks editing, as the button does, not the camera", () => {
+    for (const lng of ["uz", "ru", "en"]) {
+      const body = i18n.t("studio.tour.lock.body", { lng });
+      expect(body).not.toMatch(/kamera|камер|camera/i);
+    }
+    expect(i18n.t("studio.tour.lock.body", { lng: "uz" })).toMatch(/tahrir/i);
+    expect(i18n.t("studio.tour.lock.body", { lng: "ru" })).toMatch(/редактир/i);
+    expect(i18n.t("studio.tour.lock.body", { lng: "en" })).toMatch(/edit/i);
+  });
+});

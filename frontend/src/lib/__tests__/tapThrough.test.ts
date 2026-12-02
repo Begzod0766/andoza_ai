@@ -5,6 +5,7 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { tapThrough } from '../tapThrough'
+import { pageTrailingClick } from '../trailingClick'
 
 const original = document.elementsFromPoint
 
@@ -78,32 +79,20 @@ describe('tapThrough', () => {
     expect(tapThrough(0, 0, document.createElement('div'))).toBe(false)
   })
 
-  it('arms a one-shot guard for the browser\'s own trailing click, never for a script\'s', () => {
+  it("arms the page's one-shot guard for the finger's own trailing click", () => {
     const scrim = document.createElement('div')
     const button = document.createElement('button')
     document.body.append(button, scrim)
     const onClick = vi.fn()
     button.addEventListener('click', onClick)
     stack(scrim, button)
-    const add = vi.spyOn(window, 'addEventListener')
     tapThrough(0, 0, scrim)
-    // A capture-phase click listener on the window: the finger's own click, which on a phone lands on
-    // the same button once the scrim is gone, must not press it a second time.
-    expect(add).toHaveBeenCalledWith('click', expect.any(Function), true)
-    const guard = add.mock.calls.find((c) => c[0] === 'click')![1] as (e: Event) => void
-    add.mockRestore()
-    // jsdom's events are never trusted: a script's click is let through.
-    button.click()
-    expect(onClick).toHaveBeenCalledTimes(2)
-    // jsdom cannot make a trusted event, so the guard is handed a stand-in for the finger's click.
-    const fingerClick = () => ({ isTrusted: true, stopImmediatePropagation: vi.fn(), preventDefault: vi.fn() })
-    const trusted = fingerClick()
-    guard(trusted as unknown as Event)
-    expect(trusted.stopImmediatePropagation).toHaveBeenCalled()
-    // One-shot: the next trusted click is a new tap.
-    const next = fingerClick()
-    const stopNext = next.stopImmediatePropagation
-    guard(next as unknown as Event)
-    expect(stopNext).not.toHaveBeenCalled()
+    expect(onClick).toHaveBeenCalledTimes(1)
+    // The finger's own click, which on a phone lands on the same button once the scrim is gone,
+    // must not press it a second time; a script's click and a new press are trailingClick's tests.
+    const guard = pageTrailingClick()
+    expect(guard.shouldSwallow(Date.now())).toBe(true)
+    // One-shot: the next click is a new tap.
+    expect(guard.shouldSwallow(Date.now())).toBe(false)
   })
 })

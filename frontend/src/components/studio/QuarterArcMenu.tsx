@@ -25,6 +25,7 @@ import {
 } from '@/lib/arcMenu'
 import { tapThrough } from '@/lib/tapThrough'
 import { ARC_LABEL, arcLabelPx, arcLabelWraps } from './arcLabel'
+import { ArcLabelText } from './ArcLabelText'
 
 export interface ArcItem {
   key: string
@@ -104,7 +105,7 @@ export function QuarterArcMenu({
    *  room-type chip, and never past the screen's edge. */
   row?: boolean
 }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const buttonLabel = label ?? t('studio.arc.add')
   const [open, setOpen] = useState(false)
   const [activeKey, setActiveKey] = useState<string | null>(null)
@@ -308,7 +309,7 @@ export function QuarterArcMenu({
             {/* The label rides a scrim at the foot of the thumbnail — a name
                 over a busy wallpaper is unreadable otherwise. */}
             <span className={`absolute inset-x-0 bottom-0 px-0.5 py-[1px] bg-black/55 text-white font-semibold ${ARC_LABEL}`} style={{ fontSize: arcLabelPx(item.label, 8) }}>
-              {item.label}
+              <ArcLabelText label={item.label} lang={i18n.language} />
             </span>
           </>
         ) : (
@@ -316,7 +317,7 @@ export function QuarterArcMenu({
             {/* A two-line name leaves less room for the icon: full size, the circle cut its second line. */}
             <span className={`text-base leading-none flex items-center justify-center ${arcLabelWraps(item.label) ? '[&_svg]:h-4 [&_svg]:w-4' : ''}`}>{item.icon}</span>
             <span className={`font-semibold text-gray-600 px-0.5 max-w-full ${ARC_LABEL}`} style={{ fontSize: arcLabelPx(item.label, 8) }}>
-              {item.label}
+              <ArcLabelText label={item.label} lang={i18n.language} />
             </span>
           </>
         )}
@@ -485,7 +486,7 @@ export function QuarterArcMenu({
               <span className={`flex items-center justify-center ${open || row ? 'w-5 h-5' : 'w-4 h-4 [&_svg]:w-4 [&_svg]:h-4'}`}>{cat.icon}</span>
               <span className={row && !open ? 'sr-only' : `max-w-full px-1 font-semibold ${ARC_LABEL} ${isActive ? 'text-white' : 'text-gray-600'}`}
                 style={row && !open ? undefined : { fontSize: arcLabelPx(cat.label, open ? 9 : 6.5) }}>
-                {cat.label}
+                <ArcLabelText label={cat.label} lang={i18n.language} />
               </span>
             </button>
           )

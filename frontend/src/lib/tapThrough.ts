@@ -1,3 +1,5 @@
+import { pageTrailingClick } from '@/lib/trailingClick'
+
 /**
  * Hands a tap that landed on a dismiss-scrim on to the control under it (phone QA 2026-12-02 W1).
  *
@@ -22,26 +24,12 @@ export function tapThrough(x: number, y: number, scrim: Element): boolean {
   return true
 }
 
-/** How long after the hand-on the finger's own click still counts as trailing it. */
-const TRAILING_MS = 400
-
 /**
  * The finger's own click comes after pointerup, once the scrim is gone, and on a phone it lands on
- * whatever is under the finger now: the very button just pressed here. Swallowed once (only a
- * trusted click: the one `click()` above dispatched has gone by), or Undo would take two steps.
+ * whatever is under the finger now: the very button just pressed here. Swallowed once by the page's
+ * guard (only a trusted click: the one `click()` above dispatched has gone by), or Undo would take
+ * two steps. The next press ends the guard, so it never eats a tap of its own (phone QA #440 K2).
  */
 function swallowTrailingClick(): void {
-  if (typeof window === 'undefined') return
-  const until = Date.now() + TRAILING_MS
-  let used = false
-  const done = () => { used = true; window.removeEventListener('click', guard, true) }
-  function guard(e: Event) {
-    if (used || !e.isTrusted) return
-    done()
-    if (Date.now() > until) return
-    e.stopImmediatePropagation()
-    e.preventDefault()
-  }
-  window.addEventListener('click', guard, true)
-  setTimeout(done, TRAILING_MS)
+  pageTrailingClick().arm(Date.now())
 }
