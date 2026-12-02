@@ -63,7 +63,7 @@ export function MobileStagePicker({ stages, view, onPick, onFull, onOpenChange, 
   const place = `${shown ? index + 1 : stages.length}/${stages.length}`;
   const handKey = stages.find((s) => s.key !== view)?.key;
   const item = (active: boolean) =>
-    `flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-[13px] ${active ? "bg-brand text-white" : "text-ink hover:bg-card-soft"}`;
+    `flex min-h-11 w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-[13px] ${active ? "bg-brand text-white" : "text-ink hover:bg-card-soft"}`;
   const listPlace = opens === "up" ? "bottom-full mb-1.5" : "top-full mt-1";
   return (
     <div className="pointer-events-auto relative z-10 lg:hidden">

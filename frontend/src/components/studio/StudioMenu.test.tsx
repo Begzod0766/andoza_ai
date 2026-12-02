@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { useState } from 'react'
 import { render, screen, fireEvent } from '@testing-library/react'
+import i18n from '@/i18n'
 import { StudioMenu } from './StudioMenu'
 
 function Harness() {
@@ -61,5 +62,12 @@ describe('StudioMenu', () => {
     const panel = screen.getByText('Ulashish').parentElement!
     expect(panel.className).toContain('bg-card')
     expect(panel.className).not.toContain('bg-white')
+  })
+
+  it('its button is 44 pt on a phone (W5; was 40)', () => {
+    render(<Harness />)
+    const button = screen.getByRole('button', { name: i18n.t('studio.menu.more') })
+    expect(button.className).toMatch(/(^|\s)w-11(\s|$)/)
+    expect(button.className).toMatch(/(^|\s)h-11(\s|$)/)
   })
 })
