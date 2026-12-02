@@ -69,6 +69,7 @@ jobs:
           bash deploy/tests/test_prune_old_images.sh
           for f in deploy/backup/*.sh; do bash -n "$f"; done
           bash deploy/tests/test_backup_rotation.sh
+          bash deploy/tests/test_notify_telegram.sh
 
   frontend:
     runs-on: ubuntu-latest

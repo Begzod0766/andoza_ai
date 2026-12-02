@@ -16,6 +16,8 @@ Bitta istisno bor: `deploy/remote-deploy.sh` har deploy'da migratsiyadan oldin
 | `restore-test.sh` | oxirgi dump'ni vaqtinchalik `postgres:16-alpine` konteyneriga (tarmoqsiz) tiklaydi, `rooms`/`users`/`furniture` sonini jonli baza bilan solishtiradi, konteynerni o'chiradi |
 | `check-fresh.sh` | `last_ok` 26 soatdan eski yoki yo'q bo'lsa `exit 1` (S3 yoqilgan bo'lsa `last_s3_ok` ham) |
 | `systemd/andoza-backup-*.service`, `*.timer` | **prod'da o'rnatilgan jadval** (serverda cron yo'q) |
+| `notify-telegram.sh` | ogohlantirishni @andoza_backup_bot orqali Telegram'ga yuboradi (`--test` sinov xabari) |
+| `telegram-chat-id.sh` | botga yozgan chatlarning ID'sini ko'rsatadi (`TELEGRAM_CHAT_ID` uchun) |
 | `andoza-backup.cron` | cron bor serverlar uchun muqobil namuna |
 | `lib.sh` | umumiy funksiyalar (log, lock, S3) |
 
@@ -55,7 +57,8 @@ Hammasi ixtiyoriy, default qiymat prod'ga mos. Skriptlar `/etc/andoza-backup.env
 | `RESTORE_TABLES` | `rooms users furniture` | |
 | `RESTORE_TOLERANCE_PCT` | `5` | dump'dan keyin qo'shilgan qatorlar uchun ruxsat |
 | `MAX_AGE_HOURS` | `26` | `check-fresh.sh` |
-| `BACKUP_ALERT_CMD` | bo'sh | ogohlantirish hook'i (pastda) |
+| `BACKUP_ALERT_CMD` | bo'sh | ogohlantirish buyrug'i (bo'sh + Telegram sozlangan = `notify-telegram.sh`) |
+| `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID` | bo'sh | @andoza_backup_bot tokeni va chat ID (pastda) |
 | `BACKUP_S3_BUCKET` | bo'sh | **bo'sh bo'lsa S3 o'chiq** |
 | `BACKUP_S3_PREFIX` | `backups` | kalitlar `backups/db/...`, `backups/media/...` |
 | `BACKUP_AWS_ACCESS_KEY_ID` / `BACKUP_AWS_SECRET_ACCESS_KEY` | bo'sh | alohida, faqat yozish huquqli kalit (ilovaning kaliti emas) |
@@ -126,13 +129,37 @@ Birinchi ishga tushirish (2026-12-02):
 - restore-test PASS: rooms 206/206, users 55/55, furniture 354/354;
 - check-fresh OK.
 
-## Ogohlantirish hook'i
+## Ogohlantirish: Telegram (@andoza_backup_bot)
 
-Kanal (Telegram bot yoki email) hali tanlanmagan. `BACKUP_ALERT_CMD` ga xabarni bitta
-argument sifatida oladigan buyruq yozilsa, `check-fresh.sh` (eskirgan nusxa), `restore-test.sh`
-(FAIL) va S3 yuklash xatosi uni chaqiradi. Masalan keyinchalik:
-`BACKUP_ALERT_CMD=/opt/andoza_ai/deploy/backup/notify-telegram.sh`. Hozircha xabar log'ga va
-taymer logiga tushadi, `check-fresh.sh` esa `exit 1` beradi.
+Ogohlantirish quyidagi holatlarda yuboriladi:
+- nusxa 26 soatdan eskirgan (`check-fresh.sh`);
+- tiklash testi FAIL (`restore-test.sh`);
+- S3'ga yuklash xatosi;
+- har qanday skript `die` bilan yiqilgan: kunlik dump, deploy oldidan dump, media.
+
+Har bir ogohlantirish log'ga yoziladi. `BACKUP_ALERT_CMD` bor bo'lsa, u ham chaqiriladi.
+`/etc/andoza-backup.env` da `TELEGRAM_BOT_TOKEN` va `TELEGRAM_CHAT_ID` bo'lsa va
+`BACKUP_ALERT_CMD` bo'sh bo'lsa, xabar avtomatik `notify-telegram.sh` orqali Telegram'ga
+ketadi.
+
+Sozlash (egasi o'zi qiladi, tokenni hech kimga yubormaydi):
+
+```bash
+# 1. Bot @BotFather'da yaratilgan: @andoza_backup_bot. Unga /start yozing
+#    (yoki botni guruhga qo'shib, guruhda biror narsa yozing).
+# 2. Tokenni faylga yozish:
+install -m 600 /dev/null /etc/andoza-backup.env      # fayl hali yo'q bo'lsa
+nano /etc/andoza-backup.env                          # TELEGRAM_BOT_TOKEN=...
+# 3. Chat ID'ni topish (token ekranga chiqmaydi):
+/opt/andoza_ai/deploy/backup/telegram-chat-id.sh     # TELEGRAM_CHAT_ID=... qatorini faylga qo'shing
+# 4. Sinov xabari:
+/opt/andoza_ai/deploy/backup/notify-telegram.sh --test
+```
+
+Token buyruq qatoriga chiqmaydi: curl URL'ni stdin'dagi config'dan o'qiydi. Shuning uchun
+token `ps` da ham, loglarda ham ko'rinmaydi. Telegram rad etgan javobda ham token `***` bilan
+yashiriladi. Boshqa kanal kerak bo'lsa, `BACKUP_ALERT_CMD` ga xabarni bitta argument qilib
+oladigan istalgan buyruqni yozish mumkin.
 
 ## Deploy oldidan dump
 
