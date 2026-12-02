@@ -1,0 +1,9 @@
+[Unit]
+Description=Andoza backup timer: db
+
+[Timer]
+OnCalendar=*-*-* 03:30:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target

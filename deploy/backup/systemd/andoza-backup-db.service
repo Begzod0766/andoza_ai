@@ -1,0 +1,8 @@
+[Unit]
+Description=Andoza backup: db
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash -c '/opt/andoza_ai/deploy/backup/db-backup.sh >>/var/backups/andoza/logs/db.log 2>&1'
