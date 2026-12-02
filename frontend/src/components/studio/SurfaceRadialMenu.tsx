@@ -21,6 +21,7 @@ import { ringOpeningOffset } from '@/lib/lastChoice'
 import { useLastChoiceStore } from '@/store/lastChoiceStore'
 import { tapThrough } from '@/lib/tapThrough'
 import { ARC_LABEL, arcLabelPx } from './arcLabel'
+import { ArcLabelText } from './ArcLabelText'
 
 export type RadialSurface = 'wall' | 'ceiling' | 'floor' | 'skirting' | 'cornice' | 'door' | 'window'
 
@@ -131,7 +132,7 @@ function shownFor(trail: RadialItem[], items: RadialItem[]): RadialItem[] {
 }
 
 export default function SurfaceRadialMenu({ x, y, surface, items, onClose, onDismiss, openOn }: Props) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const dismiss = onDismiss ?? onClose
   /** The path drilled into, deepest last — a stack rather than a single item
    *  because a choice can lead to another (a tile size, then its texture). */
@@ -373,7 +374,7 @@ export default function SurfaceRadialMenu({ x, y, surface, items, onClose, onDis
                 {!item.hideLabel && (
                   <span className={`absolute inset-x-0 bottom-0 px-0.5 py-[1px] bg-black/55 text-white font-semibold ${ARC_LABEL}`}
                     style={{ fontSize: arcLabelPx(item.label, 11) }}>
-                    {item.label}
+                    <ArcLabelText label={item.label} lang={i18n.language} />
                   </span>
                 )}
               </>
@@ -381,7 +382,7 @@ export default function SurfaceRadialMenu({ x, y, surface, items, onClose, onDis
               <>
                 <span className="w-5 h-5 flex items-center justify-center">{item.icon}</span>
                 <span className={`max-w-full px-1 font-semibold text-gray-600 ${ARC_LABEL}`} style={{ fontSize: arcLabelPx(item.label, 11) }}>
-                  {item.label}
+                  <ArcLabelText label={item.label} lang={i18n.language} />
                 </span>
               </>
             )}

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import math
 import uuid as uuid_module
 
 import structlog
@@ -10,6 +11,7 @@ from sqlalchemy import select
 from app.i18n import translate_detail
 from app.api.v1.deps import CurrentUser, DbSession
 from app.core.storage import absolute_media_url, delete_file, upload_file
+from app.core.glb_extent import glb_extent_units
 from app.core.model_files import model_keys, served_key
 from app.services.model_optimize_queue import enqueue_optimize_after_commit
 from app.models.user_model import UserModel
@@ -26,6 +28,15 @@ _ALLOWED_CONTENT_TYPES = {"model/gltf-binary", "application/octet-stream"}
 _GLB_MAGIC = b"glTF"
 _MAX_MODEL_BYTES = 100 * 1024 * 1024  # 100 MB — real furniture scans land in the 60-70 MB range
 _MAX_THUMB_BYTES = 2 * 1024 * 1024
+# The scale turns the GLB's units into metres. The studio's extractSceneInfo
+# never picks one above 1 (mm 0.001, cm 0.01, ft 0.3048, m 1, or less to cap an
+# import at 4 m); 10 leaves a user's own choice room and stops nonsense.
+_MAX_SCALE = 10.0
+# What that scale makes of the model, largest dimension in metres. An import is
+# capped at 4 m; the extent is measured by box corners, so a turned node reads
+# up to √3 larger — 10 m still keeps out the 900 m wardrobe of phone QA #440.
+_MIN_MODEL_M = 0.01
+_MAX_MODEL_M = 10.0
 
 
 def _out(m: UserModel, request: Request) -> UserModelOut:
@@ -103,6 +114,11 @@ async def upload_user_model(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail="price_uzs manfiy bo'lishi mumkin emas",
         )
+    if not (math.isfinite(scale) and 0 < scale <= _MAX_SCALE):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=translate_detail("Model masshtabi 0 dan katta va {max} dan oshmasligi kerak", max=f"{_MAX_SCALE:g}"),
+        )
 
     file_bytes = await file.read()
     if len(file_bytes) < 12 or file_bytes[:4] != _GLB_MAGIC:
@@ -115,6 +131,20 @@ async def upload_user_model(
             status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
             detail=translate_detail("Model hajmi {mb} MB dan oshmasligi kerak", mb=_MAX_MODEL_BYTES // (1024 * 1024)),
         )
+    # A scale in range can still be wrong for this file: a GLB authored in mm
+    # saved with 0.33 stood ~900 m tall (phone QA #440). A file whose size the
+    # JSON does not tell is held to the range alone.
+    extent = glb_extent_units(file_bytes)
+    if extent is not None and extent > 0:
+        size_m = extent * scale
+        if not _MIN_MODEL_M <= size_m <= _MAX_MODEL_M:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=translate_detail(
+                    "Bu masshtabda model {size} m bo'lib chiqadi — {lo}–{hi} m oralig'ida bo'lishi kerak",
+                    size=f"{size_m:.3g}", lo=f"{_MIN_MODEL_M:g}", hi=f"{_MAX_MODEL_M:g}",
+                ),
+            )
 
     thumb_bytes: bytes | None = None
     if thumbnail is not None:

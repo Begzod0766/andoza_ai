@@ -41,7 +41,8 @@ describe('wall ring dismiss', () => {
     render(<SurfaceRadialMenu x={240} y={470} surface="wall"
       items={[{ key: 'k', label: 'Kir yuvish mashinasi', icon: RadialIcons.paint, onSelect: () => {} }]}
       onClose={() => {}} />)
-    const label = screen.getByText('Kir yuvish mashinasi')
+    // An uz name too long for a line is drawn with soft hyphens beside its plain copy (ArcLabelText).
+    const label = screen.getByText('Kir yuvish mashinasi').closest('.line-clamp-2')!
     expect(label.className).toContain('line-clamp-2')
     expect(label.className).not.toContain('truncate')
   })

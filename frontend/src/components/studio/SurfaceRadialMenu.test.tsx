@@ -13,6 +13,10 @@ import { act, cleanup, render, screen } from '@testing-library/react'
 import SurfaceRadialMenu, { RadialIcons, type RadialItem } from './SurfaceRadialMenu'
 import { useLastChoiceStore } from '@/store/lastChoiceStore'
 
+/** A button's name as written: an uz name too long for a line also shows a copy with soft hyphens
+ *  (ArcLabelText), hidden from screen readers. */
+const nameOf = (b: Element) => (b.querySelector('.sr-only') ?? b).textContent!.trim()
+
 // The ring now opens turned to whatever was last picked in it, and that memory
 // outlives a render — so every test has to start from a ring that has never
 // been used, or one test's picks would quietly move another's buttons.
@@ -166,7 +170,7 @@ describe('tapping a wall-menu button', () => {
     mount()
     tap(screen.getByText('Elektr').closest('button')!)
     const buttons = [...document.querySelectorAll('button')]
-      .filter((b) => DEVICES.includes(b.textContent!.trim()))
+      .filter((b) => DEVICES.includes(nameOf(b)))
       .map((b) => Number(b.style.opacity || 1))
     expect(buttons.filter((o) => o > 0.9)).toHaveLength(3)
     expect(buttons.filter((o) => o > 0.05 && o <= 0.9)).toHaveLength(2)
@@ -184,7 +188,7 @@ describe('tapping a wall-menu button', () => {
       const { onDevice } = mount()
       tap(screen.getByText('Elektr').closest('button')!)
       const faded = [...document.querySelectorAll('button')]
-        .filter((b) => DEVICES.includes(b.textContent!.trim()))
+        .filter((b) => DEVICES.includes(nameOf(b)))
         .filter((b) => { const o = Number(b.style.opacity || 1); return o > 0.05 && o <= 0.9 })
       expect(faded).toHaveLength(2)
       const btn = faded[side]
@@ -194,7 +198,7 @@ describe('tapping a wall-menu button', () => {
       expect(onDevice).toHaveBeenCalledWith(label)
       // ...and it comes round to the centre slot, where it is plainly the pick.
       const now = [...document.querySelectorAll('button')]
-        .filter((b) => b.textContent!.trim() === label && Number(b.style.opacity || 1) > 0.9)
+        .filter((b) => nameOf(b) === label && Number(b.style.opacity || 1) > 0.9)
       expect(now).toHaveLength(1)
     }
   })
@@ -266,7 +270,7 @@ describe('where the ring opens', () => {
   function squareOn(): string[] {
     return [...document.querySelectorAll('button')]
       .filter((b) => Number(b.style.opacity || 1) > 0.9)
-      .map((b) => b.textContent!.trim())
+      .map((b) => nameOf(b))
   }
 
   it('opens the device list at the start when nothing has been picked yet', () => {
@@ -387,7 +391,7 @@ describe('a ring opened by the stage', () => {
     key: `k${i}`, label: l, icon: RadialIcons.socket, onSelect: () => {},
   }))
   const centre = () => [...document.querySelectorAll('button')]
-    .filter((b) => Number(b.style.opacity || 1) > 0.9).map((b) => b.textContent!.trim())[1]
+    .filter((b) => Number(b.style.opacity || 1) > 0.9).map((b) => nameOf(b))[1]
 
   it('opens turned to the stage\'s item, over what was last picked', () => {
     useLastChoiceStore.setState({ choices: { wall: 'k2' } })
