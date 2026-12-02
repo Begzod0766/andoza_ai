@@ -162,3 +162,79 @@ Specning qolgan qismi hali egasining tasdig'ini kutmoqda.
    - oddiy: «O'lchamlar, eshik-derazalar, ulashish, qibla va quyosh vaqti shu yerda»;
    - kvartira (`body_flat`): «…va kvartiraning boshqa xonalari».
 3. Ruscha qulf matnida «редактирование» so'zi bor (terminologiya testi shuni talab qiladi).
+
+## Qo'shimcha: qo'llanma va kamera (egasining so'zi, 2026-12-02)
+
+Egasining so'zi (mobil sessiya orqali): «qollanma ? joyi bosilganda qara kamera fokusini ham ozgartir etmoqchi boganim user xonani pastdan tepaga yoki boshqa yonalishladan qarab turgan bolishi mumkin shuning uchun shuni ham tekshir».
+
+Muammo. Foydalanuvchi xonani istalgan burchakdan ko'rib turgan bo'lishi mumkin: pastdan tepaga, juda yaqindan, devor ortidan yoki xonaning bir chetidan. Shunda «Devor yoki polga bosing» va «Polni bosing → Mebel» qadamlari ko'rsatadigan sirt ekranda bo'lmasligi mumkin. Qo'lning nishoni ham bunga tayanadi: `floor-mebel` qo'li sahna balandligining 0,78 qismiga, ya'ni oddiy ko'rinishda polga tushadi.
+
+Hozirgi holat (#452). Qo'llanma kameraga umuman tegmaydi. Faqat bosqich va panel qaytariladi (`restoreView`).
+
+Kodda tayyor turgan vositalar:
+- `presetVersion` ni oshirish → `CameraAnimator` kamerani xonaning oddiy ko'rinishiga **silliq** olib boradi. Bu «bo'sh joyni ikki marta bosish» qiladigan ish bilan bir xil. Telefonda #429 ning `PhoneFraming` ko'rinishi: xona pastroq va kattaroq, pol va devorlar barmoq zonasida.
+- `useWallFocusStore.requestTurn(wallId)` → kamera bitta devorga buriladi. `reset()` esa butun xonaga qaytaradi.
+
+### K1. Qo'llanma ochilganda kamera oddiy ko'rinishga qaytadi
+
+**«?» bosilganda ham, qo'llanma o'zi ochilganda ham** quyidagilar bo'ladi (`useStudioTourWiring` ning `onStart` qismida):
+- `useWallFocusStore.reset()` chaqiriladi va `presetVersion` oshiriladi. Kamera xonaning oddiy ko'rinishiga silliq qaytadi; tizim «kam harakat» so'rasa, sakrab qaytadi.
+- Kvartirada qo'llanma **joriy xonaga** fokuslanadi (`focusedRoomId = room.id`). Sabab: butun kvartira ko'rinishida sirtlar kichkina bo'lib qoladi va barmoq bilan bosish qiyin.
+- Tekislik rejimi ham yopiladi: telefonda xona tepadan ko'rinadigan rejim (`topView`), agar u yoqiq bo'lsa.
+
+### K2. Qadamga qarab kamerani burish: hozircha kerak emas
+
+Oddiy ko'rinishda pol ham, ikki devor ham ko'rinadi. Shuning uchun:
+- `surface` qadami devor yoki pol qabul qiladi, ikkalasi ham ko'rinib turadi;
+- `furniture` qadamining qo'li polga tushadi (0,78).
+
+Har bir qadamga alohida burish qo'shilmaydi, shunda kamera ortiqcha sakramaydi.
+
+Istisno. Foydalanuvchi qo'llanma vaqtida o'zi xonani burib, polni ekrandan chiqarib yuborsa, qadam boshlanganda kamera yana oddiy ko'rinishga qaytadi. Bu faqat `furniture` qadamida, faqat pol ekranda bo'lmaganda bo'ladi.
+
+Pol ko'rinishini tekshirish: pol markazining ekrandagi proyeksiyasi sahna qutisi ichida va kamera poldan yuqorida bo'lishi kerak.
+
+### K3. Qotirilgan kamera yoki 360 rejimida «?» bosilsa
+
+Hozir «?» shunchaki kutib turadi (`tourReplayPending`): foydalanuvchi o'zi oddiy 3D'ga qaytgandan keyingina qo'llanma ochiladi. Odam esa «?» ishlamadi deb o'ylaydi.
+
+**Taklif:**
+- Qotirilgan kamera yoki 360 rejimida «?» bosilsa, Studio oddiy 3D ko'rinishga o'tadi (kamera ro'yxatidagi «3D ga qaytish» bilan bir xil), keyin qo'llanma ochiladi.
+- Bu o'tishda render ham, pullik so'rov ham bo'lmaydi: faqat ko'rinish almashadi, saqlangan kadrlar o'zgarmaydi.
+- Qo'llanma tugagach Studio oddiy 3D'da qoladi, kamera rejimiga qaytmaydi.
+- 2D reja ko'rinishida (Mebel/Chiroq 2D) xatti-harakat bugungidek qoladi: qo'llanma 3D'ga qaytilganda ochiladi. Bu ish uni o'zgartirmaydi.
+- Qo'llanma o'zi ochilishi bugungidek: faqat jonli 3D ko'rinishda (birinchi kirishda foydalanuvchi baribir 3D'da bo'ladi).
+
+### K4. Qo'llanma tugaganda kamera qayerda qoladi
+
+**Taklif: foydalanuvchining oldingi ko'rinishiga silliq qaytadi.**
+- Qo'llanma ochilganda kameraning joyi va qarash nuqtasi (`controls.object.position`, `controls.target`) eslab qolinadi.
+- Qo'llanma oxirida (Tushunarli, O'tkazib yuborish yoki ilovaning «Orqaga» tugmasi) kamera o'sha joyga `CameraAnimator` orqali qaytadi, bosqich va panel qaytgani kabi (`restoreView`).
+- Sabab: odam ma'lum bir burchakda ishlayotgan edi. Qo'llanma uni o'sha ishdan uzib qo'ymasligi kerak.
+- Istisnolar:
+  - qo'llanma K3 bo'yicha kamera yoki 360 rejimidan ochilgan bo'lsa, oddiy 3D'da qoladi;
+  - kvartira fokusi (K1) ham oldingi holatiga qaytadi.
+
+**Muqobil (egasi tanlaydi):** kamera oddiy ko'rinishda qoladi. Bu soddaroq va «xonani yaxshi ko'rib olish» uchun qulay. Lekin foydalanuvchi o'z burchagini qaytadan topishi kerak bo'ladi.
+
+### K5. Qulf yoqiq bo'lsa ham ishlaydi
+
+Bunda alohida ish kerak emas:
+- qulf faqat tahrirni qotiradi, kamera baribir aylanadi (egasining qarori);
+- qo'llanma qulfni vaqtincha ochadi (#443);
+- `CameraAnimator` qulfga qaramaydi.
+
+Testda shu holat alohida tekshiriladi.
+
+### Testlar (kod bosqichida)
+
+1. Qo'llanma ochilganda `presetVersion` oshadi, `wallFocus` tozalanadi, kvartirada `focusedRoomId` joriy xonaga o'tadi. Bu «?» bilan ochilganda ham, o'zi ochilganda ham, qulf yoqiq bo'lganda ham tekshiriladi.
+2. Qo'llanma tugagach kamera eslab qolingan joy va nishonga qaytadi: `CameraAnimator` ga shu qiymatlar beriladi. Kvartira fokusi ham qaytadi.
+3. Qotirilgan kamera yoki 360 rejimida «?» bosilsa, Studio oddiy 3D'ga o'tadi va qo'llanma darhol ochiladi; tugagach 3D'da qoladi.
+4. `furniture` qadamida pol ekranda bo'lmasa, kamera oddiy ko'rinishga qaytadi; pol ko'rinib tursa, tegilmaydi. Bu sof funksiya sifatida tekshiriladi: proyeksiya hisobi alohida test qilinadi.
+5. Ko'z bilan tekshiruv, 375×812 va desktopda. Kamera g'alati holatga qo'yiladi: pastdan tepaga, juda yaqindan, xona chetidan, devor ortidan. Keyin «?» bosiladi. Har bir qadamning nishoni ekranda ko'rinishi kerak, oxirida kamera o'sha g'alati joyga qaytishi kerak (K4 tanlansa).
+
+### Egasiga savollar (kamera)
+
+4. Qo'llanma tugagach kamera qayerda qolsin? **Taklif:** foydalanuvchining oldingi ko'rinishiga qaytsin. Muqobil: oddiy ko'rinishda qolsin.
+5. Qotirilgan kamera yoki 360 rejimida «?» bosilsa, oddiy 3D'ga o'tib, qo'llanma darhol ochilsinmi? **Taklif:** ha.
