@@ -1,11 +1,8 @@
-import { useContext } from 'react'
 import { useTranslation } from 'react-i18next'
-import { QueryClientContext } from '@tanstack/react-query'
 import { Select } from '@/components/ui/Select'
-import { showToast } from '@/components/ui/Toast'
-import { updateRoom } from '@/lib/api'
-import { ROOM_TYPES, guessRoomType, isRoomType, type RoomType } from '@/lib/roomType'
+import { ROOM_TYPES, guessRoomType, isRoomType } from '@/lib/roomType'
 import { useRoomStore } from '@/store/roomStore'
+import { useRoomTypeChange } from './useRoomTypeChange'
 
 /**
  * The room's kind. Changing it is kept in the store at once and, for a room that is already saved
@@ -34,34 +31,11 @@ export function RoomTypePicker({ roomId, fallback, disabled, themed = false, onP
   preselectGuess?: boolean
 }) {
   const { t } = useTranslation()
-  // Optional: the picker also renders outside a query provider (tests, the wizard's draft).
-  const queryClient = useContext(QueryClientContext)
   const stored = useRoomStore((s) => s.roomType)
-  const storeRoomId = useRoomStore((s) => s.roomId)
   const name = useRoomStore((s) => s.name)
-  const setRoomType = useRoomStore((s) => s.setRoomType)
+  const { change, otherRoom } = useRoomTypeChange(roomId, onPicked)
   const guess = isRoomType(fallback) ? fallback : guessRoomType(name)
   const shownGuess = preselectGuess && !stored && !!guess
-  const otherRoom = !!roomId && roomId !== 'local' && !!storeRoomId && storeRoomId !== roomId
-
-  async function change(raw: string) {
-    if (otherRoom) return
-    const next: RoomType | null = isRoomType(raw) ? raw : null
-    const previous = stored
-    setRoomType(next)
-    onPicked?.()
-    if (!roomId || roomId === 'local') return
-    try {
-      await updateRoom(roomId, { room_type: next })
-      // The room's own copy and the apartment's room list (the AI "all rooms" list reads it).
-      void queryClient?.invalidateQueries({ queryKey: ['room', roomId] })
-      void queryClient?.invalidateQueries({ queryKey: ['apt-rooms'] })
-    } catch {
-      const now = useRoomStore.getState()
-      if (now.roomId === storeRoomId && now.roomType === next) setRoomType(previous)
-      showToast({ variant: 'error', title: t('rooms.type_save_failed') })
-    }
-  }
 
   return (
     <Select
@@ -70,7 +44,7 @@ export function RoomTypePicker({ roomId, fallback, disabled, themed = false, onP
       helperText={!stored && guess ? (shownGuess ? t('rooms.type_guess_preselected') : t('rooms.type_guess', { type: t(`rooms.type.${guess}`) })) : undefined}
       value={stored ?? (shownGuess ? guess : '')}
       disabled={disabled || otherRoom}
-      onChange={(e) => void change(e.target.value)}
+      onChange={(e) => void change(isRoomType(e.target.value) ? e.target.value : null)}
     >
       <option value="">{t('rooms.type_none')}</option>
       {ROOM_TYPES.map((id) => (

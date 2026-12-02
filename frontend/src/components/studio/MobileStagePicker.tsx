@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { BrickWall, CircleCheck, Droplet, Grid3x3, Lightbulb, Paintbrush, PaintRoller, Plug, Sofa, Wrench, type LucideIcon } from "lucide-react";
 import type { PhaseKey, RENO_STAGES } from "@/lib/phases";
@@ -31,7 +31,7 @@ function StageIcon({ stage, size }: { stage: PhaseKey | "full"; size: number }) 
  * being in the way, so this stays one pill until tapped. On a phone it stands in the bottom row,
  * under the thumb, and its list rises above it (`opens="up"`).
  */
-export function MobileStagePicker({ stages, view, onPick, onFull, onOpenChange, opens = "down" }: {
+export function MobileStagePicker({ stages, view, onPick, onFull, onOpenChange, opens = "down", closed = false }: {
   stages: typeof RENO_STAGES;
   view: ViewStage;
   onPick: (phase: PhaseKey) => void;
@@ -40,6 +40,8 @@ export function MobileStagePicker({ stages, view, onPick, onFull, onOpenChange, 
   onOpenChange?: (open: boolean) => void;
   /** Which way the list opens from the pill: up from the phone's bottom row, down from the top of the 3D. */
   opens?: "up" | "down";
+  /** Shut the list while this is true: the room-type list beside it has opened, and the two would overlap. */
+  closed?: boolean;
 }) {
   const { t } = useTranslation();
   const [open, setOpenState] = useState(false);
@@ -49,6 +51,10 @@ export function MobileStagePicker({ stages, view, onPick, onFull, onOpenChange, 
     setOpenState(value);
     onOpenChange?.(value);
   };
+  useEffect(() => {
+    if (closed) setOpen(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when `closed` turns on
+  }, [closed]);
   const full = t("studio.stage_view.full");
   const index = stages.findIndex((s) => s.key === view);
   const shown = view !== "full" && index >= 0 ? stages[index] : null;

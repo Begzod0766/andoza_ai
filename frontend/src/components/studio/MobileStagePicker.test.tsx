@@ -102,4 +102,15 @@ describe('MobileStagePicker (phone, spec 2026-11-18)', () => {
     render(<MobileStagePicker stages={stages} view="full" onPick={() => {}} onFull={() => {}} />)
     expect(screen.getByRole('button', { name: /Bosqich:/ }).className).toMatch(/\bh-11\b|\bh-12\b/)
   })
+
+  it('closed: shuts its list when the room-type list beside it opens', () => {
+    const onOpenChange = vi.fn()
+    const props = { stages, view: 'full' as const, onPick: () => {}, onFull: () => {}, opens: 'up' as const, onOpenChange }
+    const { rerender } = render(<MobileStagePicker {...props} />)
+    fireEvent.click(screen.getByRole('button', { name: /Bosqich:/ }))
+    expect(screen.getByRole('button', { name: 'Suvoq' })).toBeInTheDocument()
+    rerender(<MobileStagePicker {...props} closed />)
+    expect(screen.queryByRole('button', { name: 'Suvoq' })).not.toBeInTheDocument()
+    expect(onOpenChange).toHaveBeenLastCalledWith(false)
+  })
 })
