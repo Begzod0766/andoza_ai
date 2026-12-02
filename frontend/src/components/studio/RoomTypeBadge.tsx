@@ -12,10 +12,12 @@ import { RoomTypePicker } from './RoomTypePicker'
  * for a saved room and the revert on failure; a draft room's pick stays local until it is saved).
  * `readOnly` (the shared view) shows the type or guess as text and nothing at all when unknown.
  */
-export function RoomTypeBadge({ roomId, readOnly = false, className }: {
+export function RoomTypeBadge({ roomId, readOnly = false, className, tourId }: {
   roomId?: string | null
   readOnly?: boolean
   className?: string
+  /** The Studio tour's target (desktop header); a room of no kind asks for the "choose" text. */
+  tourId?: string
 }) {
   const { t } = useTranslation()
   const stored = useRoomStore((s) => s.roomType)
@@ -55,7 +57,8 @@ export function RoomTypeBadge({ roomId, readOnly = false, className }: {
   }
 
   return (
-    <span ref={rootRef} className={cn('relative flex min-w-0', className)}>
+    <span ref={rootRef} data-tour={tourId} data-tour-variant={tourId && !type ? 'untyped' : undefined}
+      className={cn('relative flex min-w-0', className)}>
       {type ? (
         <button
           type="button"

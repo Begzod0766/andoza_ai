@@ -18,6 +18,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   getRoom, getDraftRoom, createApartment, createRoom, updateRoom, deleteRoom,
   createShareLink, revokeShareLink,
+  getRooms,
 } from "@/lib/api";
 import type { Room } from "@/lib/api";
 import { useTranslation } from "react-i18next";
@@ -39,7 +40,7 @@ import { useAppThemeAttribute } from "@/hooks/useAppThemeAttribute";
 import { DiscardDesignMenuItem } from "@/components/studio/DiscardDesignMenuItem";
 import { StudioTour, isTourTargetShown, type StudioTourFinishReason } from "@/components/studio/StudioTour";
 import {
-  STUDIO_TOUR_STEPS, isStudioTourDone, markStudioTourDone, presentSteps, shouldStartStudioTour,
+  studioTourSteps, isStudioTourDone, markStudioTourDone, presentSteps, shouldStartStudioTour,
   type StudioTourStep, type StudioTourStepId,
 } from "@/lib/studioTour";
 
@@ -66,6 +67,16 @@ export default function StudioPage() {
   // safe to select directly.
   const geometry = useRoomStore((s) => s.geometry);
   const apartmentId = useRoomStore((s) => s.apartmentId);
+  // A flat of several rooms: the tour's ⋮ step names «Xonalarni siljitish» then. The 3D view's
+  // own query (useFlatRooms), read through the shared cache; that hook refreshes it on a switch.
+  const flatAptId = apartmentId && apartmentId !== 'local' ? apartmentId : null;
+  const { data: flatRooms } = useQuery({
+    queryKey: ['apt-rooms', flatAptId],
+    queryFn: () => getRooms(flatAptId!),
+    enabled: !!flatAptId,
+    staleTime: 5_000,
+  });
+  const flatTour = (flatRooms?.length ?? 0) > 1;
   const name = useRoomStore((s) => s.name);
   const roomType = useRoomStore((s) => s.roomType);
   // The store's id (as RoomSettingsSheet's picker uses): null for a draft not
@@ -110,12 +121,15 @@ export default function StudioPage() {
   const shareCloseButtonRef = useRef<HTMLButtonElement>(null);
   const sharePopoverWasOpenRef = useRef(false);
 
-  // The Studio tour (StudioTour). The 3D view says when it is a live editing view on a phone
-  // (setStudioTourReady); the first such view starts the tour, and "?" in the header replays it.
+  // The Studio tour (StudioTour). The 3D view says when it is a live editing view
+  // (setStudioTourReady); on a phone the first such view starts the tour, and "?" in the header
+  // replays it. A desktop has its own steps and opens them from "?" only (owner, 2026-12-02).
   // It opens only with at least one target on screen, so a tour that showed nothing is never
   // remembered as seen.
   const [tourReady, setStudioTourReady] = useState(false);
   const [tourSteps, setTourSteps] = useState<StudioTourStep[] | null>(null);
+  // Whether the open tour is the phone's: only that one is remembered as seen.
+  const tourIsPhoneRef = useRef(false);
   // The step on screen, for the 3D view (it hides its buttons on the "tap a wall" step).
   const [tourStep, setTourStep] = useState<StudioTourStepId | null>(null);
   // Once the tour has been on screen it never starts on its own again here: with a storage that
@@ -125,9 +139,10 @@ export default function StudioPage() {
   // soon as that view is back. For this visit only.
   const [tourReplayPending, setTourReplayPending] = useState(false);
   const openTour = () => {
-    const steps = presentSteps(STUDIO_TOUR_STEPS, isTourTargetShown);
+    const steps = presentSteps(studioTourSteps(compact), isTourTargetShown);
     if (steps.length === 0) return;
     tourShownRef.current = true;
+    tourIsPhoneRef.current = compact;
     setMenuOpen(false);
     setSharePopoverOpen(false);
     setTourSteps(steps);
@@ -135,7 +150,7 @@ export default function StudioPage() {
   const tourOpen = tourSteps !== null;
   // Every ending is remembered for now; the reason matters once the tour cleans up after itself.
   const finishTour = (_reason: StudioTourFinishReason) => {
-    markStudioTourDone();
+    if (tourIsPhoneRef.current) markStudioTourDone();
     setTourSteps(null);
     setTourStep(null);
   };
@@ -700,7 +715,7 @@ export default function StudioPage() {
                     another (switching rooms, or the fetch failed) the type on
                     show was that room's, and a pick was PATCHed to it; while
                     this room is first being fetched its type is not known. */}
-                {!typeNotKnownYet && <RoomTypeBadge roomId={storeRoomId} />}
+                {!typeNotKnownYet && <RoomTypeBadge roomId={storeRoomId} tourId={compact ? undefined : "room-chip"} />}
               </div>
             </div>
           </div>
@@ -724,28 +739,26 @@ export default function StudioPage() {
             {/* A phone has no Ctrl+Z (mobile QA 2026-11-11 #1). Over the phone's 3D they stand
                 in its bottom row instead, under the thumb (ThreeDPage, spec 2026-12-01). */}
             {!floatingHeader && (
-              <div data-tour="undo" className="flex-shrink-0">
+              <div data-tour="undo" data-tour-variant={compact ? undefined : "desktop"} className="flex-shrink-0">
                 <UndoRedoButtons />
               </div>
             )}
             {/* Below the row, not in it: its changes moved undo/redo under the finger (QA #380). */}
             <SaveStatus status={saveStatus} onRetry={() => void saveNow()} />
-            {/* The tour again. On every phone view, so the row never shifts; away from the
-                live 3D view the tour waits for it (onTourHelp). */}
-            {compact && (
-              <button
-                type="button"
-                data-tour="help"
-                onClick={onTourHelp}
-                aria-label={t('studio.tour.help_btn')}
-                title={t('studio.tour.help_btn')}
-                className="w-11 h-11 rounded-full bg-card-soft text-ink-muted flex items-center justify-center text-[17px] font-bold hover:bg-line transition-colors"
-              >
-                ?
-              </button>
-            )}
+            {/* The tour again. On every view, so the row never shifts; away from the live 3D view
+                the tour waits for it (onTourHelp). A desktop opens its own steps from here only. */}
+            <button
+              type="button"
+              data-tour="help"
+              onClick={onTourHelp}
+              aria-label={t('studio.tour.help_btn')}
+              title={t('studio.tour.help_btn')}
+              className="w-11 h-11 lg:w-10 lg:h-10 rounded-full bg-card-soft text-ink-muted flex items-center justify-center text-[17px] font-bold hover:bg-line transition-colors"
+            >
+              ?
+            </button>
             <div className="relative">
-              <StudioMenu ref={menuButtonRef} tourId="menu" open={menuOpen} onOpenChange={setMenuOpen}>
+              <StudioMenu ref={menuButtonRef} tourId="menu" tourVariant={flatTour ? "flat" : undefined} open={menuOpen} onOpenChange={setMenuOpen}>
                 <div ref={setMenuSlotEl} />
                 {/* The way to the sizes on a phone, where the header's size line is hidden. */}
                 <button

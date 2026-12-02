@@ -1,22 +1,50 @@
-export type StudioTourStepId = "surface" | "furniture" | "stage" | "menu" | "undo" | "lock" | "camera" | "help";
+export type StudioTourStepId =
+  | "surface" | "furniture" | "room" | "stage" | "design" | "undo" | "camera" | "lock" | "ai" | "menu" | "help";
 
-/** `targets` are `data-tour` values, shallowest first; a `do` step asks the user to act, a `show` step only points. */
+/**
+ * `targets` are `data-tour` values, shallowest first; a `do` step asks the user to act, a `show` step only
+ * points. A target may say which text its step shows (`data-tour-variant`, StudioTour): a flat, a room of
+ * no kind, a lock the tour lifted, the desktop's own wording.
+ */
 export type StudioTourStep = { id: StudioTourStepId; kind: "do" | "show"; targets: readonly string[] };
 
+const SURFACE: StudioTourStep = { id: "surface", kind: "do", targets: ["scene"] };
+// «Polni bosing → Mebel → buyum»: the hole is the 3D, the floor's ring opens in it (2026-12-02; it was
+// the corner menu's Mebel until the owner had that menu taken off the phone).
+const FURNITURE: StudioTourStep = { id: "furniture", kind: "do", targets: ["floor-mebel"] };
+
+/** The phone's tour: seven steps, the ones the owner kept (2026-12-02, spec studio-qollanma-yangilash). */
 export const STUDIO_TOUR_STEPS: readonly StudioTourStep[] = [
-  { id: "surface", kind: "do", targets: ["scene"] },
-  // «Polni bosing → Mebel → buyum»: the hole is the 3D, the floor's ring opens in it (2026-12-02; it was
-  // the corner menu's Mebel until the owner had that menu taken off the phone).
-  { id: "furniture", kind: "do", targets: ["floor-mebel"] },
+  SURFACE,
+  FURNITURE,
+  { id: "room", kind: "show", targets: ["room-chip"] },
   { id: "stage", kind: "do", targets: ["stage", "stage-list"] },
-  { id: "menu", kind: "show", targets: ["menu"] },
   { id: "undo", kind: "show", targets: ["undo"] },
-  { id: "lock", kind: "show", targets: ["lock"] },
   { id: "camera", kind: "show", targets: ["camera"] },
+  { id: "lock", kind: "show", targets: ["lock"] },
+];
+
+/** The desktop's tour, from «?» only: the left stage list, the design panel, the header, the camera row. */
+export const STUDIO_TOUR_STEPS_DESKTOP: readonly StudioTourStep[] = [
+  SURFACE,
+  FURNITURE,
+  { id: "stage", kind: "do", targets: ["stage"] },
+  { id: "design", kind: "show", targets: ["design"] },
+  { id: "room", kind: "show", targets: ["room-chip"] },
+  { id: "undo", kind: "show", targets: ["undo"] },
+  { id: "camera", kind: "show", targets: ["camera"] },
+  { id: "lock", kind: "show", targets: ["lock"] },
+  { id: "ai", kind: "show", targets: ["ai"] },
+  { id: "menu", kind: "show", targets: ["menu"] },
   { id: "help", kind: "show", targets: ["help"] },
 ];
 
-export const STUDIO_TOUR_KEY = "studio.tour.v2.done";
+export function studioTourSteps(compact: boolean): readonly StudioTourStep[] {
+  return compact ? STUDIO_TOUR_STEPS : STUDIO_TOUR_STEPS_DESKTOP;
+}
+
+/** v3 (2026-12-02): the phone's tour changed a lot, so it is shown once more to everyone. */
+export const STUDIO_TOUR_KEY = "studio.tour.v3.done";
 
 const TAP_HINT_KEY = "studio.tapHint.seen";
 

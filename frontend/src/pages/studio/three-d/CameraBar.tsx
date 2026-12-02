@@ -30,6 +30,8 @@ export interface CameraBarProps {
   onToggleMoveRooms(): void;
   /** Opens the AI designer — its button stands right after move-rooms. */
   onOpenAi(): void;
+  /** The lock's tour text ("restored" while the tour holds a lock it lifted). */
+  lockTourVariant?: string;
   /** Whether the Flat toggle stands in the bottom-right corner (a flat of several rooms). */
   flatShown: boolean;
   /**
@@ -156,13 +158,13 @@ export function CameraBar(p: CameraBarProps) {
 
         {/* The lock: taps and holds in the 3D view open nothing while it
             is on, so the room can be turned without a menu popping up. */}
-        {!p.compact && <LockButton locked={p.viewLocked} onClick={p.onToggleLock} className={hide} tourId="lock" />}
+        {!p.compact && <LockButton locked={p.viewLocked} onClick={p.onToggleLock} className={hide} tourId="lock" tourVariant={p.lockTourVariant} />}
 
         {/* Move rooms: X / Z arrows on a tapped room (RoomSlide.tsx). */}
         {p.showMoveRooms && <MoveRoomsButton active={p.moveRoomsOn} onClick={p.onToggleMoveRooms} className={hide} />}
 
         {/* The AI designer, out of the ⋮ menu (2026-11-22). */}
-        {!p.compact && <AiDesignerButton onClick={p.onOpenAi} className={hide} />}
+        {!p.compact && <AiDesignerButton onClick={p.onOpenAi} className={hide} tourId="ai" />}
 
         {/* The pictures already made for this room, from any camera: looking
             at one again must not cost another render. */}

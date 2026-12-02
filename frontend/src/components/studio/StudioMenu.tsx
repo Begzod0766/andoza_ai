@@ -7,6 +7,8 @@ interface StudioMenuProps {
   children: ReactNode
   /** The Studio tour's target id for the button (StudioTour). */
   tourId?: string
+  /** The tour's text for this button (`data-tour-variant`): "flat" in a flat of several rooms. */
+  tourVariant?: string
 }
 
 /**
@@ -15,7 +17,7 @@ interface StudioMenuProps {
  * The forwarded ref is the button, which the share popover returns focus to.
  */
 export const StudioMenu = forwardRef<HTMLButtonElement | null, StudioMenuProps>(function StudioMenu(
-  { open, onOpenChange, children, tourId },
+  { open, onOpenChange, children, tourId, tourVariant },
   ref,
 ) {
   const { t } = useTranslation()
@@ -52,6 +54,7 @@ export const StudioMenu = forwardRef<HTMLButtonElement | null, StudioMenuProps>(
         ref={buttonRef}
         type="button"
         data-tour={tourId}
+        data-tour-variant={tourVariant}
         onClick={() => onOpenChange(!open)}
         aria-label={t('studio.menu.more')}
         aria-haspopup="menu"

@@ -194,13 +194,17 @@ describe('the studio tour in StudioPage', () => {
     expect(screen.getByTestId('active')).toHaveTextContent('false')
   })
 
-  it('(f) has no tour and no "?" on a desktop', async () => {
+  it('(f) a desktop: the tour does not start by itself, "?" opens it, and nothing is remembered', async () => {
     compact = false
     render(ui(true))
     await screen.findByText('scene')
     await act(async () => {})
     expect(tourCard()).toBeNull()
-    expect(screen.queryByRole('button', { name: i18n.t('studio.tour.help_btn') })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('studio.tour.help_btn') }))
+    expect(tourCard()).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('studio.tour.skip') }))
+    expect(tourCard()).toBeNull()
+    expect(localStorage.getItem(STUDIO_TOUR_KEY)).toBeNull()
   })
 
   it('a storage that throws: skip still closes the tour, and it does not reopen', async () => {
@@ -241,13 +245,12 @@ describe('the studio tour in StudioPage', () => {
 })
 
 describe('studioTourReady (ThreeDPage)', () => {
-  const clear = { compact: true, panorama: false, cameraStation: null, planShown: false }
-  it('is ready on a phone\'s live editing view, and not in panorama, a camera, a 2D plan or on a desktop', () => {
+  const clear = { panorama: false, cameraStation: null, planShown: false }
+  it('is ready on the live editing view (phone or desktop), and not in panorama, a camera or a 2D plan', () => {
     expect(studioTourReady(clear)).toBe(true)
     expect(studioTourReady({ ...clear, panorama: true })).toBe(false)
     expect(studioTourReady({ ...clear, cameraStation: 2 })).toBe(false)
     expect(studioTourReady({ ...clear, planShown: true })).toBe(false)
-    expect(studioTourReady({ ...clear, compact: false })).toBe(false)
   })
   it('ignores the view lock', () => {
     expect(studioTourReady({ ...clear, locked: true } as Parameters<typeof studioTourReady>[0])).toBe(true)
@@ -849,26 +852,27 @@ describe('the studio tour over the real 3D page (visual check #1)', () => {
   )
   beforeEach(() => {
     useRoomStore.getState().resetRoom()
+    // The room loads, so the store holds it and the phone's room chip (the tour's room step) is there.
+    vi.mocked(getRoom).mockResolvedValue({ id: 'r1', apartment_id: 'a1', name: 'Zal', length: 4, width: 3, ceiling_height: 2.7, area: 12 } as Awaited<ReturnType<typeof getRoom>>)
     vi.mocked(listCatalogFurniture).mockResolvedValue({ items: [shopRow('sofa')], total: 1, page: 1, per_page: 100 } as Awaited<ReturnType<typeof listCatalogFurniture>>)
   })
   afterEach(() => {
     vi.mocked(listCatalogFurniture).mockResolvedValue({ items: [], total: 0, page: 1, per_page: 100 })
   })
 
-  it('surface done -> the furniture step shows (2/8), and once furniture is added the stage step (3/8)', async () => {
+  it('surface done -> the furniture step shows (2/7), and once furniture is added the room chip (3/7)', async () => {
     render(fullUi())
     const surface = await screen.findByRole('dialog', { name: sceneTitle() })
-    expect(surface).toHaveTextContent('1/8')
+    expect(surface).toHaveTextContent('1/7')
     act(() => emitTourEvent('surface-picked'))
     const furniture = await screen.findByRole('dialog', { name: i18n.t('studio.tour.furniture.body') }, { timeout: 3000 })
-    expect(furniture).toHaveTextContent('2/8')
+    expect(furniture).toHaveTextContent('2/7')
     // still there after the vanish grace
     await act(async () => { await new Promise((r) => setTimeout(r, 700)) })
-    expect(screen.getByRole('dialog', { name: i18n.t('studio.tour.furniture.body') })).toHaveTextContent('2/8')
+    expect(screen.getByRole('dialog', { name: i18n.t('studio.tour.furniture.body') })).toHaveTextContent('2/7')
     act(() => { useRoomStore.getState().placeFurniture({ id: 'new', furniture_id: 'sofa', x: 0, y: 0, rotation: 0 }) })
-    const stage = await screen.findByRole('dialog', { name: i18n.t('studio.tour.stage.body') }, { timeout: 3000 })
-    expect(stage).toHaveTextContent('3/8')
-    await act(async () => { await new Promise((r) => setTimeout(r, 700)) })
-    expect(screen.getByRole('dialog', { name: i18n.t('studio.tour.stage.body') })).toHaveTextContent('3/8')
+    const roomTexts = [i18n.t('studio.tour.room.body'), i18n.t('studio.tour.room.body_untyped')]
+    const room = await screen.findByRole('dialog', { name: (n) => roomTexts.includes(n) }, { timeout: 3000 })
+    expect(room).toHaveTextContent('3/7')
   })
 })

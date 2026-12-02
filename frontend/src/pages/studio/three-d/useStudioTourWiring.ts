@@ -5,17 +5,17 @@ import { clearPractice, loadPractice } from "@/lib/tourPractice";
 import { removePracticeOutOfHistory } from "@/lib/tourHistory";
 
 /**
- * Whether the 3D view is one the tour can run over: a phone's live editing view — no 360 camera,
- * no fixed camera, no 2D plan in the scene's place. The view lock does not matter: ThreeDPage
- * lifts it while the tour runs (its first step is a tap on a wall) and puts it back after.
+ * Whether the 3D view is one the tour can run over: the live editing view — no 360 camera, no
+ * fixed camera, no 2D plan in the scene's place. A phone and a desktop alike (the desktop's tour
+ * opens from "?" only, StudioPage). The view lock does not matter: ThreeDPage lifts it while the
+ * tour runs (its first step is a tap on a wall) and puts it back after.
  */
-export function studioTourReady({ compact, panorama, cameraStation, planShown }: {
-  compact: boolean;
+export function studioTourReady({ panorama, cameraStation, planShown }: {
   panorama: boolean;
   cameraStation: number | null;
   planShown: boolean;
 }): boolean {
-  return compact && showsEditingCorners({ panorama, cameraStation }) && !planShown;
+  return showsEditingCorners({ panorama, cameraStation }) && !planShown;
 }
 
 /**

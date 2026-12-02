@@ -26,11 +26,12 @@ export function CameraButton({ active, expanded, onClick, tourId, compact = fals
  * The lock: while it is on, taps and holds in the 3D view open nothing, so the room can be
  * turned without a menu popping up. From md up it says so in words ("Tahrirlash: yopiq").
  */
-export function LockButton({ locked, onClick, className = "", tourId, compact = false }: { locked: boolean; onClick: () => void; className?: string; tourId?: string; compact?: boolean }) {
+/** `tourVariant`: the tour's text for it — "restored" while the tour holds a lock it lifted. */
+export function LockButton({ locked, onClick, className = "", tourId, tourVariant, compact = false }: { locked: boolean; onClick: () => void; className?: string; tourId?: string; tourVariant?: string; compact?: boolean }) {
   const { t } = useTranslation();
   const action = locked ? t("studio.three_d.tahrirlashni_yoqish") : t("studio.three_d.tahrirlashni_qulflash");
   return (
-    <button onClick={onClick} data-tour={tourId} title={action} aria-label={action} aria-pressed={locked} className={`${compact ? roundCompact : round} ${locked ? on : off} ${className}`}>
+    <button onClick={onClick} data-tour={tourId} data-tour-variant={tourVariant} title={action} aria-label={action} aria-pressed={locked} className={`${compact ? roundCompact : round} ${locked ? on : off} ${className}`}>
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
         strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <rect x="5" y="11" width="14" height="9" rx="2" />
@@ -50,12 +51,12 @@ export function LockButton({ locked, onClick, className = "", tourId, compact = 
  * it follows the theme like the other icons here instead of a black picture
  * vanishing on the dark card.
  */
-export function AiDesignerButton({ onClick, className = "", compact = false }: { onClick: () => void; className?: string; compact?: boolean }) {
+export function AiDesignerButton({ onClick, className = "", compact = false, tourId }: { onClick: () => void; className?: string; compact?: boolean; tourId?: string }) {
   const { t } = useTranslation();
   const label = t("ai.builder_title");
   const mask = "url(/icons/ai-designer.png) center / contain no-repeat";
   return (
-    <button onClick={onClick} title={label} aria-label={label} className={`${compact ? roundCompact : round} ${off} ${className}`}>
+    <button onClick={onClick} data-tour={tourId} title={label} aria-label={label} className={`${compact ? roundCompact : round} ${off} ${className}`}>
       <span aria-hidden="true" className="block h-6 w-6 bg-current" style={{ mask, WebkitMask: mask }} />
       {!compact && <span className="hidden text-sm font-semibold md:inline" aria-hidden="true">{label}</span>}
     </button>

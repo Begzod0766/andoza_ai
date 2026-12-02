@@ -524,7 +524,7 @@ export default function ThreeDPage() {
   // step says, so it is folded in: hidden until the tour is done, and seen when it ends.
   // A catalog that never answers must not hold the tour (or its "?" replay) back for good: it
   // counts as settled CATALOG_WAIT_MS after the view first became ready for the tour.
-  const tourViewReady = studioTourReady({ compact, panorama, cameraStation, planShown });
+  const tourViewReady = studioTourReady({ panorama, cameraStation, planShown });
   const catalogWaitOver = useWaitOver(tourViewReady, catalogQuerySettled, CATALOG_WAIT_MS);
   // Nor does the tour open over a blank canvas: it waits for the scene's first frame with the
   // room in it — or, if WebGL never draws one, the same wait from the view being ready.
@@ -539,6 +539,9 @@ export default function ThreeDPage() {
   // about editing, so it is lifted while the tour runs and put back after — unless the tour's own
   // lock step left it on.
   const tourLiftedLock = useRef(false);
+  // The same, for the lock step's text: "it comes back after the guide" (spec 2026-12-02).
+  const [tourHoldsLock, setTourHoldsLock] = useState(false);
+  const lockTourVariant = studioTourActive && tourHoldsLock ? "restored" : undefined;
   useStudioTourWiring({
     active: studioTourActive,
     ready: tourViewReady && (catalogQuerySettled || catalogWaitOver) && (sceneDrawn || sceneWaitOver),
@@ -547,7 +550,12 @@ export default function ThreeDPage() {
       closeRadial(); clearAllSelections(); disarmOpening(); setSelectedWall(null); setCameraListOpen(false);
       const lock = useViewLockStore.getState();
       tourLiftedLock.current = lock.locked;
+      setTourHoldsLock(lock.locked);
       if (lock.locked) lock.toggle();
+      // Moving rooms is a mode with its bar over the top row: put down (it changes nothing by itself).
+      useRoomMoveStore.getState().set(false);
+      // A desktop's tour points at the stage list and the design panel: both open for it.
+      if (!compact) { setLeftOpen(true); setRightOpen(true); }
     },
     // The wall picked on the first step goes when the tour does (the spec closes it at the end).
     onEnd: () => {
@@ -555,6 +563,7 @@ export default function ThreeDPage() {
       const lock = useViewLockStore.getState();
       if (tourLiftedLock.current && !lock.locked) lock.toggle();
       tourLiftedLock.current = false;
+      setTourHoldsLock(false);
     },
     // The stage and panel the tour opened on come back when it ends (or before its practice question).
     view: { roomId: room.id, viewStage, activePhase },
@@ -1034,6 +1043,7 @@ export default function ThreeDPage() {
           activeIdx={activeIdx}
           setActivePhase={pickStage}
           stages={stages}
+          tourId={compact ? undefined : "stage"}
         />
       )}
 
@@ -1170,6 +1180,7 @@ export default function ThreeDPage() {
                 {storeRoomId === room.id && (
                   <div className="pointer-events-auto">
                     <RoomTypeChip
+                      tourId="room-chip"
                       roomId={room.id}
                       onOpenChange={setRoomTypeListOpen}
                       flat={flatShown && showsEditingCorners({ panorama, cameraStation }) ? {
@@ -1310,12 +1321,14 @@ export default function ThreeDPage() {
                 viewLocked={viewLocked}
                 onToggleLock={onToggleViewLock}
                 onOpenAi={() => setShowAiSheet(true)}
+                lockTourVariant={lockTourVariant}
               />
             );
             return tabSlot ? createPortal(tools, tabSlot) : <div className="absolute right-3 top-3 z-30">{tools}</div>;
           })()}
           {!tourHidesFloating && <CameraBar
             compact={compact}
+            lockTourVariant={lockTourVariant}
             listOpen={cameraListOpen}
             onToggleList={() => setCameraListOpen((open) => !open)}
             onPick={enterCamera}
@@ -1349,10 +1362,11 @@ export default function ThreeDPage() {
             />
           </div>}
 
-          {/* The tour's furniture step (phone): «Polni bosing → Mebel → buyum». Its hole is the 3D,
-              its hand points at the floor; there only while the floor's Mebel has a piece to place
-              (the step is dropped otherwise, as it was with an empty corner menu). Taps go through. */}
-          {compact && showsEditingCorners({ panorama, cameraStation }) && floorMebelHasPieces && (
+          {/* The tour's furniture step: «Polni bosing → Mebel → buyum». Its hole is the 3D, its hand
+              points at the floor; there only while the floor's Mebel has a piece to place (the step is
+              dropped otherwise, as it was with an empty corner menu). Taps go through. A desktop's
+              tour has the same step (its rings have the same Mebel). */}
+          {showsEditingCorners({ panorama, cameraStation }) && floorMebelHasPieces && (
             <div data-tour="floor-mebel" data-tour-hand-y="0.78" aria-hidden="true" className="pointer-events-none absolute inset-0" />
           )}
 
@@ -1443,6 +1457,7 @@ export default function ThreeDPage() {
 
       {/* ── Right: contextual design panel ───────────────────────── */}
       <DesignPanelDock
+        tourId={compact ? undefined : "design"}
         showPanel={showPanel}
         setShowPanel={setShowPanel}
         rightOpen={rightOpen}

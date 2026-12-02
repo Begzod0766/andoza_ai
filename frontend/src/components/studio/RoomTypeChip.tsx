@@ -39,11 +39,13 @@ export interface ChipFlat {
  * well: the kinds, then «Butun kvartira» (what the «Kvartira» toggle at the top did), then the other
  * rooms to go to. That toggle's second row over the 3D is gone. A one-room project lists the kinds.
  */
-export function RoomTypeChip({ roomId, onOpenChange, flat }: {
+export function RoomTypeChip({ roomId, onOpenChange, flat, tourId }: {
   roomId?: string | null
   /** Told when the list opens or closes: the page lifts the row over the 3D's own buttons while it is open. */
   onOpenChange?: (open: boolean) => void
   flat?: ChipFlat
+  /** The Studio tour's target. Its text says what this chip holds: a flat's rooms, or "choose a kind". */
+  tourId?: string
 }) {
   const { t } = useTranslation()
   const stored = useRoomStore((s) => s.roomType)
@@ -89,6 +91,7 @@ export function RoomTypeChip({ roomId, onOpenChange, flat }: {
     <div ref={rootRef} className="pointer-events-auto relative z-10">
       <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} aria-haspopup="listbox"
         aria-label={label} title={label}
+        data-tour={tourId} data-tour-variant={tourId ? (flat ? 'flat' : !type ? 'untyped' : undefined) : undefined}
         className={`flex h-11 items-center gap-1.5 whitespace-nowrap rounded-full border bg-card/95 px-3 text-[13px] font-semibold shadow-md backdrop-blur ${
           type ? 'border-line text-ink' : 'border-accent/50 text-accent'
         }`}>
