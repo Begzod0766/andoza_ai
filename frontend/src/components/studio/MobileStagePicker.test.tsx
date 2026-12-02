@@ -113,4 +113,12 @@ describe('MobileStagePicker (phone, spec 2026-11-18)', () => {
     expect(screen.queryByRole('button', { name: 'Suvoq' })).not.toBeInTheDocument()
     expect(onOpenChange).toHaveBeenLastCalledWith(false)
   })
+
+  it('every row of its list is at least 44 pt tall (W5; were ~37)', () => {
+    render(<MobileStagePicker stages={stages} view="full" onPick={() => {}} onFull={() => {}} />)
+    fireEvent.click(screen.getByRole('button', { expanded: false }))
+    const rows = document.querySelectorAll('[data-tour="stage-list"] button')
+    expect(rows.length).toBeGreaterThan(1)
+    rows.forEach((r) => expect(r.className).toContain('min-h-11'))
+  })
 })

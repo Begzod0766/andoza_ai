@@ -15,6 +15,9 @@ import { tapNote } from "@/lib/tapDebug";
 const trailingClick = createTrailingClickGuard();
 if (typeof window !== "undefined") {
   window.addEventListener("click", (e) => {
+    // Only the browser's own click: the ring's backdrop hands a tap on to the button under it with
+    // a scripted click (lib/tapThrough, QA W1), which must not be taken for the trailing one.
+    if (!e.isTrusted) return;
     if (!trailingClick.shouldSwallow(Date.now())) return;
     tapNote("click-swallowed", "the click trailing a ring dismiss");
     e.stopImmediatePropagation();

@@ -666,7 +666,7 @@ export default function StudioPage() {
               <NavLink
                 to="/projects"
                 aria-label={t("common.orqaga")}
-                className="w-10 h-10 rounded-full bg-card-soft text-ink flex items-center justify-center flex-shrink-0 hover:bg-line transition-colors"
+                className="w-11 h-11 lg:w-10 lg:h-10 rounded-full bg-card-soft text-ink flex items-center justify-center flex-shrink-0 hover:bg-line transition-colors"
               >
                 <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
                   <path d="M11 4L6 9l5 5"/>
@@ -739,7 +739,7 @@ export default function StudioPage() {
                 onClick={onTourHelp}
                 aria-label={t('studio.tour.help_btn')}
                 title={t('studio.tour.help_btn')}
-                className="w-10 h-10 rounded-full bg-card-soft text-ink-muted flex items-center justify-center text-[17px] font-bold hover:bg-line transition-colors"
+                className="w-11 h-11 rounded-full bg-card-soft text-ink-muted flex items-center justify-center text-[17px] font-bold hover:bg-line transition-colors"
               >
                 ?
               </button>

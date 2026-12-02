@@ -38,12 +38,17 @@ describe('StageBanner (spec 2026-11-18)', () => {
     render(<StageBanner />)
     expect(screen.queryByRole('status')).toBeNull()
   })
-  it('compact: one line over the phone\'s bottom row, the way back kept', () => {
+  it('compact: over the phone\'s bottom row, the whole sentence kept (W3), the way back a short 44 pt button', () => {
     useRoomStore.getState().setViewStage('pol')
     render(<StageBanner compact />)
     const banner = screen.getByRole('status')
-    expect(banner.className).toContain('whitespace-nowrap')
-    expect(banner.querySelector('.truncate')).not.toBeNull()
-    expect(screen.getByRole('button', { name: "Tayyor xonani ko'rish" })).toBeInTheDocument()
+    // Up to two lines: one cut it to «Bu bosqichda santexnika jih…», in Russian to nothing at all.
+    expect(banner.querySelector('.truncate')).toBeNull()
+    expect(banner.className).not.toContain('whitespace-nowrap')
+    expect(banner.querySelector('.line-clamp-2')).toHaveTextContent("Bu bosqichda santexnika jihozlari, chiroqlar, mebel hali yo'q")
+    // The button says «Tayyor xona», leaving the text the room; its name is still the whole action.
+    const back = screen.getByRole('button', { name: "Tayyor xonani ko'rish" })
+    expect(back).toHaveTextContent(/^Tayyor xona$/)
+    expect(back.className).toContain('min-h-11')
   })
 })

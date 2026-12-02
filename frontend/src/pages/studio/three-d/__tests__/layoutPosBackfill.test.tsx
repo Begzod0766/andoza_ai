@@ -52,6 +52,27 @@ describe('useLayoutPosBackfill', () => {
     expect(saved!.washers).toHaveLength(2)
   })
 
+  it('is no step of the undo history: a new room opens with Undo off (phone QA 2026-12-02 W6)', () => {
+    // As loadRoom leaves it: the room is the starting point, nothing to undo.
+    useRoomStore.temporal.getState().clear()
+    // Past the history's 400 ms coalescing window, so a recorded write would show.
+    const later = Date.now() + 10_000
+    const now = vi.spyOn(Date, 'now').mockReturnValue(later)
+    try {
+      renderHook(() => useLayoutPosBackfill({
+        aptRooms: [room(ROOM)], roomId: ROOM, roomReady: true, W: 4, D: 3, onSave: vi.fn(async () => {}),
+      }))
+      expect(useRoomStore.getState().layoutPos).not.toBeNull()
+      expect(useRoomStore.temporal.getState().pastStates).toHaveLength(0)
+      // And the history still records the user's own edits after it.
+      now.mockReturnValue(later + 10_000)
+      useRoomStore.setState({ washers: [] })
+      expect(useRoomStore.temporal.getState().pastStates).toHaveLength(1)
+    } finally {
+      now.mockRestore()
+    }
+  })
+
   it('waits until the room has loaded — a save before then could write an empty store over it', () => {
     const onSave = vi.fn(async () => {})
     const { rerender } = renderHook(({ ready }) => useLayoutPosBackfill({
