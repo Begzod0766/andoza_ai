@@ -258,3 +258,37 @@ Testda shu holat alohida tekshiriladi.
 - K3 va K4 ga aniq javob bo'lmadi. Ular quruvchi qarori sifatida yozildi, egasi xohlasa o'zgartiradi:
   - K3: kamera yoki 360 rejimidan «?» bosilsa, 3D'ga o'tib darhol ochiladi;
   - K4: qo'llanma tugagach kamera oldingi burchakka qaytadi.
+
+## Qo'shimcha: telefonning pastki qatori ⋮ ga ko'chdi (egasining qarori, 2026-12-02, «ha, topshir»)
+
+Bu bo'lim telefon bo'limidagi joylashuv va qadamlar jadvalini almashtiradi. Desktop o'zgarmaydi.
+
+Joylashuv:
+- **Pastki qator: faqat ↶ ↷**, ekran markazida, 44 pt. Bosqich banneri (bosqichda yo'q narsalar) uning ustida qoladi.
+- **Bosqich** ⋮ menyusining birinchi qatori: «Bosqich: 4/9 ›» (belgi, joy, o'ngda bosqich nomi). Bosilsa, bosqichlar va «Tayyor xona» shu yerning o'zida ochiladi. Tanlansa, menyu yopiladi. Hammom va oshxona uchun imkoniyat saqlanadi.
+- **Xona turi** ikkinchi qator: «Xona turi: Hammom ›». Bosilsa, turlar shu yerda ochiladi. Taxmin qilingan tur «(taxmin)» deb belgilanadi.
+  - Tur noma'lum bo'lsa (tanlanmagan va nomidan taxmin qilinmaydi), qator ajratib ko'rsatiladi: «Xona turini tanlang». ⋮ tugmasi ustida kichik nuqta chiqadi; ekran o'quvchi uchun nomi «Ko'proq — Xona turi tanlanmagan».
+  - Tur tanlangach, nuqta yo'qoladi.
+  - Nuqta ham, qator ham faqat xona do'konga yuklangandan keyin chiqadi, chunki tanlov o'sha xonaga PATCH qilinadi.
+- **Kvartira** (bir nechta xona): «Butun kvartira» kaliti ⋮ da. Boshqa xonalar ⋮ ning «Xonalar» bo'limida (u avvaldan bor edi).
+- `RoomTypeChip` va pastki qatordagi bosqich tugmasi olib tashlandi. Yangi komponent: `PhoneMenuRows`.
+
+Telefon qo'llanmasi: **6 qadam.** «Xona chipi» va «bosqich» qadamlari bitta ⋮ qadamiga birlashtirildi (egasi ruxsat bergan variant).
+
+| # | id | tur | Nishon | uz (variantlar ⋮ dagi `data-tour-variant` bo'yicha) |
+|---|---|---|---|---|
+| 1 | `surface` | do | `scene` | «Devor yoki polga bosing» |
+| 2 | `furniture` | do | `floor-mebel` | «Polni bosing → Mebel → buyum» |
+| 3 | `menu` | show | `menu` (⋮) | `phone`: «⋮ ichida: bosqich, xona turi, o'lchamlar, ulashish va boshqalar»<br>`phone_untyped`: «⋮ dagi nuqta — xona turini tanlang, halqalar shunga moslashadi. Bosqich ham shu yerda»<br>`phone_flat`: «⋮ ichida: bosqich, xona turi, «Butun kvartira» va boshqa xonalar» |
+| 4 | `undo` | show | `undo` | o'zgarmagan |
+| 5 | `camera` | show | `camera` | o'zgarmagan |
+| 6 | `lock` | show | `lock` | o'zgarmagan (`body_restored` ham) |
+
+Rus va ingliz matnlari i18n fayllarida (`studio.tour.menu.body_phone*`). Desktop ⋮ qadami avvalgidek `body` yoki `body_flat` ni ishlatadi.
+
+Testlar:
+- har bir telefon qadamining nishoni sahifada bitta; `stage` va `room-chip` telefonda yo'q;
+- qo'llanma oxirigacha o'tadi: turi bor xona (3/6 da `phone`), turi yo'q xona (`phone_untyped`, nuqta bor), kvartira (`phone_flat`), qulf yoqilgan;
+- ⋮ qatorlari: bosqich ro'yxati, tur tanlash, ajratilgan qator, «Butun kvartira»;
+- pastki qatorda faqat ↶ ↷;
+- nuqta tur tanlangach yo'qoladi; desktopda nuqta yo'q.
