@@ -14,3 +14,13 @@ export function arcLabelPx(label: string, base: number): number {
   const longest = Math.max(0, ...label.split(/\s+/).map((w) => [...w].length))
   return longest > LONG_WORD ? base - 1.5 : base
 }
+
+/**
+ * Whether the name takes two lines in its circle: more than one word, or one word too long for a
+ * line. The icon over it is drawn smaller then — on an iPhone the second line of «Kir yuvish
+ * mashinasi» was cut by the circle's edge (QA 2026-12-02).
+ */
+export function arcLabelWraps(label: string): boolean {
+  const words = label.trim().split(/\s+/)
+  return words.length > 1 || [...words[0]].length > LONG_WORD
+}
