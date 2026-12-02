@@ -1,0 +1,18 @@
+# /etc/cron.d/andoza-backup — sample, NOT installed by deploys (see deploy/backup/README.md).
+# Install by hand:  install -m 644 deploy/backup/andoza-backup.cron /etc/cron.d/andoza-backup
+# Times are server local time (Asia/Tashkent). Settings and the optional S3 key live in
+# /etc/andoza-backup.env (mode 600), read by every script.
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+B=/opt/andoza_ai/deploy/backup
+L=/var/backups/andoza/logs/cron.log
+
+# Database: every day at 03:30.
+30 3 * * *  root  $B/db-backup.sh    >>$L 2>&1
+# Media volume: Sundays at 04:00 (after the db dump).
+0  4 * * 0  root  $B/media-backup.sh >>$L 2>&1
+# Restore test: the 2nd of every month at 04:30.
+30 4 2 * *  root  $B/restore-test.sh >>$L 2>&1
+# Freshness check: every day at 09:00 — fails if the last good dump is >26h old.
+# Alerts go through BACKUP_ALERT_CMD once a channel is chosen.
+0  9 * * *  root  $B/check-fresh.sh  >>$L 2>&1

@@ -46,6 +46,34 @@ git fetch --all --prune
 # The commit the images were built from, so compose files and seeds match them.
 git reset --hard "${IMAGE_TAG:-origin/master}"
 
+# Dump the database BEFORE anything new starts: the api runs `alembic upgrade head` on boot,
+# so this is the last moment the old schema can be saved. Kept 7 days in
+# /var/backups/andoza/pre-deploy (deploy/backup/README.md). A failed dump STOPS the deploy,
+# with the old containers still serving — a migration we cannot roll back is worse than a
+# delayed deploy. PREDEPLOY_BACKUP=warn continues anyway (emergency only), =off skips it.
+# No postgres container yet (first deploy on a fresh server) = nothing to save, continue.
+predeploy_backup() {
+  local mode="${PREDEPLOY_BACKUP:-on}" pg="${PG_CONTAINER:-andoza_ai-postgres-1}"
+  if [ "$mode" = off ]; then echo "!! pre-deploy backup skipped (PREDEPLOY_BACKUP=off)"; return 0; fi
+  if [ "$(docker inspect -f '{{.State.Running}}' "$pg" 2>/dev/null || true)" != "true" ]; then
+    echo "!! $pg is not running - no database to back up, continuing"
+    return 0
+  fi
+  echo "==> Pre-deploy database backup"
+  if bash deploy/backup/db-backup.sh --pre-deploy; then return 0; fi
+  if [ "$mode" = warn ]; then
+    echo "!!!! PRE-DEPLOY BACKUP FAILED - continuing because PREDEPLOY_BACKUP=warn"
+    return 0
+  fi
+  echo "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!"
+  echo "!! PRE-DEPLOY BACKUP FAILED - deploy stopped, containers untouched."
+  echo "!! The old containers are still serving. Fix the dump, or re-run"
+  echo "!! with PREDEPLOY_BACKUP=warn to deploy without it."
+  echo "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!"
+  return 1
+}
+predeploy_backup
+
 # The images are built on GitHub's x86_64 runners; anything else builds here.
 if [ -n "$IMAGE_TAG" ] && [ "$(uname -m)" = "x86_64" ]; then
   echo "==> Pulling pre-built images (${IMAGE_TAG})"
