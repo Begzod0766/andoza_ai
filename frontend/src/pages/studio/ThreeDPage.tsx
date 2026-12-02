@@ -59,6 +59,8 @@ import { RoomScene } from "./three-d/RoomShell";
 import { useExclusiveSelection } from "./three-d/useExclusiveSelection";
 import { useSurfaceRadialMenu } from "./three-d/useSurfaceRadialMenu";
 import { buildRadialItems, type RingFixture } from "./three-d/radialMenuItems";
+import type { RadialItem } from "@/components/studio/SurfaceRadialMenu";
+import { mebelRingHasPieces } from "./three-d/mebelRing";
 import { hangOnWall, placeOnFloor, type MebelPick } from "@/features/studio/placeAt";
 import { dragToPositionMm } from "./three-d/TowelRails3D";
 import { wallWalk } from "@/lib/plumbingRuns";
@@ -74,7 +76,6 @@ import { ToolsDrawerPanel } from "./three-d/ToolsDrawerPanel";
 import { MoveModeBar } from "./three-d/MoveModeBar";
 import { useRoomFocus } from "./three-d/useRoomFocus";
 import { roomListEntries } from "@/lib/roomList";
-import { arcRowWidth } from "@/lib/arcMenu";
 import { DesignPanelDock } from "./three-d/DesignPanelDock";
 import { ThreeDOverlaySheets } from "./three-d/ThreeDOverlaySheets";
 import { useTranslation } from "react-i18next";
@@ -370,7 +371,6 @@ export default function ThreeDPage() {
   /** The phone's room-type list is open (RoomTypeChip, beside the stage pill). */
   const [roomTypeListOpen, setRoomTypeListOpen] = useState(false);
   /** The corner menu's rings are open: the stage banner steps aside, as they rise over it. */
-  const [arcOpen, setArcOpen] = useState(false);
   useEffect(() => {
     setViewStage(initialViewStage(openArgs));
     return () => setViewStage('full');
@@ -565,10 +565,13 @@ export default function ThreeDPage() {
     },
   });
   // While the tour is on, a tap on a surface only does its step: the ring it opens (the group's
-  // click runs after the wall's own, focusSurface) is put away again before it paints.
+  // click runs after the wall's own, focusSurface) is put away again before it paints. Not on the
+  // furniture step, which is done on the floor's ring: «Polni bosing → Mebel» (2026-12-02, the corner
+  // menu it used is gone from the phone).
+  const tourKeepsRing = studioTourStep === "furniture";
   useLayoutEffect(() => {
-    if (studioTourActive && radial) { closeRadial(); disarmOpening(); }
-  }, [studioTourActive, radial]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (studioTourActive && !tourKeepsRing && radial) { closeRadial(); disarmOpening(); }
+  }, [studioTourActive, tourKeepsRing, radial]); // eslint-disable-line react-hooks/exhaustive-deps
   // The wall picked on the "tap a wall" step stays lit while its ✓ shows, and is let go once
   // the tour moves on: it is practice, not a choice the later steps act on.
   const prevTourStep = useRef(studioTourStep);
@@ -581,10 +584,8 @@ export default function ThreeDPage() {
     }
   }, [studioTourStep, studioTourActive]); // eslint-disable-line react-hooks/exhaustive-deps
   // On the "tap a wall" step only the 3D itself is there to tap: the buttons over it go. On the
-  // furniture step too, all but the arc (its target): the ring's spotlight is a big square
-  // bottom-right that, on a narrow phone, would leave the camera bar and its buttons tappable.
+  // furniture step too: its hole is the 3D (the floor is tapped), which would leave them tappable.
   const tourHidesFloating = studioTourStep === "surface" || studioTourStep === "furniture";
-  const tourHidesArc = studioTourStep === "surface";
   // A tour cut off last time left practice furniture in this room: out it goes once the room is in.
   usePendingPracticeCleanup({ roomId: room.id, roomReady, tourActive: studioTourActive });
   const tapHintShown = shouldShowTapHint({ seen: tapHintSeen, locked: viewLocked })
@@ -606,7 +607,8 @@ export default function ThreeDPage() {
     setSelOpening(null);
     setSelectedWall(id);
     // The tour's "tap a wall" step is done; its ring is closed by the effect beside the tour wiring.
-    if (studioTourActive) { emitTourEvent("surface-picked"); closeRadial(); }
+    // The furniture step keeps it: its Mebel is that step.
+    if (studioTourActive && studioTourStep !== "furniture") { emitTourEvent("surface-picked"); closeRadial(); }
   }
 
   /** A furniture pick. On the tour's "tap a wall" step it does the step too: the scene's
@@ -722,6 +724,16 @@ export default function ThreeDPage() {
       onWall: (pick: MebelPick, wallId: string, point: { x: number; y: number; z: number } | undefined) =>
         placedMebel(hangOnWall(pick, wallId, point ?? null)),
     };
+  }
+
+  /** The tour's furniture step keeps only the ring's «Mebel», without its panel: the step is about
+   *  placing a piece, and a tile or a panel picked mid-tour would not be put back (the corner menu
+   *  locked its other categories the same way). */
+  function tourRingItems(items: RadialItem[]): RadialItem[] {
+    if (!studioTourActive || studioTourStep !== "furniture") return items;
+    return items
+      .filter((i) => i.key === "mebel")
+      .map((i) => ({ ...i, children: i.children?.filter((c) => c.key !== "mebel:panel") }));
   }
 
   /** The window the ring last made, so picking another style changes that one
@@ -996,6 +1008,11 @@ export default function ThreeDPage() {
   // The ring and the AI designer go by the kind just picked, not the fetched copy (lib/roomType menuRoomType).
   const storeRoomId = useRoomStore((s) => s.roomId);
   const menuRoomTypeNow = menuRoomType({ roomId: storeRoomId, roomType: useRoomStore((s) => s.roomType) }, room);
+  // The tour's furniture step is on the floor's Mebel: only when that has a piece to place.
+  const floorMebelHasPieces = useMemo(
+    () => mebelRingHasPieces('pol', { catalog: ringCatalogFurniture, uploads: ringUserFurniture, roomType: menuRoomTypeNow }),
+    [ringCatalogFurniture, ringUserFurniture, menuRoomTypeNow],
+  );
   const stageRoomKind = catalogRoomType(effectiveRoomType(useRoomStore((s) => s.roomType), useRoomStore((s) => s.name)));
   const stages = visibleStages(stageRoomKind);
   const activeIdx = stages.findIndex(s => s.key === activePhase);
@@ -1134,18 +1151,19 @@ export default function ThreeDPage() {
               list), then what is not in yet and the way back to the finished room. */}
           {/* z-30 like the tap hint, under every sheet; while the stage list is open it goes over the
               3D's own floating buttons (drei <Html>, z 83) too. */}
-          {/* On a phone (spec 2026-12-01; laid out again 2026-12-02, «A») the bottom row is the stage
-              pill at the left, undo/redo in the middle and the corner menu's circles at the right end
-              (QuarterArcMenu `row`, placed on its own below; the row keeps their room free), all
-              44 pt on one centre line. The room's kind (RoomTypeChip) stands over the stage pill,
-              the banner over both. Lists rise from their buttons. */}
+          {/* On a phone (spec 2026-12-01; laid out again 2026-12-02) the bottom row is the stage pill
+              at the left and undo/redo centred in the rest, 44 pt on one centre line. The room's kind
+              (RoomTypeChip) stands over the stage pill — that is the owner's «A» (2026-12-02): the
+              chip at the foot, by the stage — and the banner over both. Lists rise from their
+              buttons. No corner menu: the owner had it taken off the phone (2026-12-02, «Butunlay
+              olib tashla»); what it held is on the floor, wall and ceiling rings. */}
           {compact ? (
             !tourHidesFloating && !planShown && (
               <div
                 data-testid="phone-bottom-bar"
                 className={`pointer-events-none absolute bottom-3 left-3 right-3 flex flex-col items-start gap-2 ${stageListOpen || roomTypeListOpen ? 'z-[90]' : 'z-30'}`}
               >
-                {!arcOpen && <StageBanner compact />}
+                <StageBanner compact />
                 {/* Only once the store holds THIS room, as in the header (StudioPage typeNotKnownYet):
                     a pick is PATCHed to the room in the store. In a flat of several rooms it is the
                     flat's menu too: the whole flat, and the other rooms (no camera then, as Flat was). */}
@@ -1170,11 +1188,6 @@ export default function ThreeDPage() {
                       <UndoRedoButtons floating />
                     </div>
                   </div>
-                  {/* The corner menu's circles stand here (absolutely placed, see QuarterArcMenu below). */}
-                  {showsEditingCorners({ panorama, cameraStation }) && !tourHidesArc && (
-                    <div data-testid="arc-room" aria-hidden="true" className="h-11 flex-shrink-0 !pointer-events-none"
-                      style={{ width: arcRowWidth(arcCategories.length) }} />
-                  )}
                 </div>
               </div>
             )
@@ -1323,26 +1336,25 @@ export default function ThreeDPage() {
             flatShown={flatShown}
           />}
 
-          {/* Bottom-right corner: the arc menu, mobile only — desktop reaches
-              all of this from the design panel and the tools drawer, neither
-              of which a phone shows without a detour. Sits beside the CTA
-              above rather than replacing it: that button adds whatever suits
-              the current phase, this one names the three outright. */}
-          {showsEditingCorners({ panorama, cameraStation }) && !tourHidesArc && <div className="lg:hidden">
+          {/* Bottom-right corner: the arc menu, on a tablet-wide browser only (640–1023 px) — a
+              desktop reaches all of this from the design panel and the tools drawer. Never on a
+              phone: the owner had it taken off (2026-12-02, «Butunlay olib tashla»), and what it held
+              is on the floor, wall and ceiling rings (cornerItemsOnRings.test). The tour runs on a
+              phone only, so the arc has no tour wiring left. */}
+          {!compact && showsEditingCorners({ panorama, cameraStation }) && <div className="lg:hidden">
             <QuarterArcMenu
-              // On a phone its circles end the bottom row: the anchor is the last one's centre,
-              // 12 px + half a 44 px circle in from the corner, less half the 40 px anchor box.
-              className={compact ? "bottom-[14px] right-[14px]" : "bottom-1 right-1"}
-              row={compact}
-              onOpenChange={setArcOpen}
+              className="bottom-1 right-1"
               label={t("studio.qoshish_menyusi")}
               categories={arcCategories}
-              tourId="arc"
-              closed={studioTourActive && studioTourStep !== "furniture"}
-              // The furniture step's hole holds the whole arc: only Mebel may be tapped in it.
-              tourOnly={studioTourActive && studioTourStep === "furniture" ? "mebel" : undefined}
             />
           </div>}
+
+          {/* The tour's furniture step (phone): «Polni bosing → Mebel → buyum». Its hole is the 3D,
+              its hand points at the floor; there only while the floor's Mebel has a piece to place
+              (the step is dropped otherwise, as it was with an empty corner menu). Taps go through. */}
+          {compact && showsEditingCorners({ panorama, cameraStation }) && floorMebelHasPieces && (
+            <div data-tour="floor-mebel" data-tour-hand-y="0.78" aria-hidden="true" className="pointer-events-none absolute inset-0" />
+          )}
 
           <ThreeDCanvasScene
           armedOpeningId={armedOpening?.elId ?? null}
@@ -1504,7 +1516,8 @@ export default function ThreeDPage() {
         radial={radial}
         // In Montaj a wall tap is for a socket or a switch (kitchen QA 2026-11-18 K6).
         radialOpenOn={activePhase === "montaj" && radial?.surface === "wall" ? "elektr" : undefined}
-        radialItems={(r) => buildRadialItems(r, {
+        radialItems={(r) => tourRingItems(buildRadialItems(r, {
+          phone: compact,
           roomType: menuRoomTypeNow,
           setSelectedWall, setActivePhase: openPhasePanel, setShowPanel, createOpening,
           placeElectrical: placeElectricalAt,
@@ -1545,7 +1558,7 @@ export default function ThreeDPage() {
               // only for a floor nobody has chosen yet.
               floorConfigured: true,
             }),
-        })}
+        }))}
         closeRadial={closeRadial}
         dismissRadial={dismissRadial}
       />

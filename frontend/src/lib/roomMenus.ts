@@ -6,6 +6,9 @@
  * `mebel` (spec 2026-12-02) is in front in every room: on the floor after the floor's material, on the
  * wall after Elektr. It is only there when the room has something of that kind to place.
  *
+ * The floor's `santexnika` (a bathroom, a kitchen) is a phone's only (2026-12-02): the catalog's
+ * fixtures, which were the corner menu's before it was taken off the phone. A desktop floor has none.
+ *
  * Keys are `buildRadialItems`' own. A key the ring does not have at the moment (no `new-room` in a shared
  * view, no `santexnika` outside a bathroom or kitchen) is simply skipped.
  */
@@ -27,12 +30,12 @@ const LIVING = {
 export const ROOM_MENUS: Record<RoomType, Record<RoomMenu, readonly string[]>> = {
   hammom: {
     wall: ['wall-kafel', 'paint', 'santexnika', 'elektr', 'mebel', 'window', 'door'],
-    floor: ['kafel', 'mebel', 'skirting', 'floor:panel'],
+    floor: ['kafel', 'mebel', 'santexnika', 'skirting', 'floor:panel'],
     ceiling: ['light', 'ceiling'],
   },
   oshxona: {
     wall: ['paint', 'wall-kafel', 'santexnika', 'elektr', 'mebel', 'window', 'door', 'oboy'],
-    floor: ['kafel', 'parket', 'mebel', 'skirting', 'floor:panel'],
+    floor: ['kafel', 'parket', 'mebel', 'santexnika', 'skirting', 'floor:panel'],
     ceiling: ['light', 'ceiling', 'karniz'],
   },
   yotoqxona: BEDROOM,

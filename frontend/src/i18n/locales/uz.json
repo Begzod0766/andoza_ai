@@ -244,6 +244,8 @@
       "panel_montaj": "Montaj paneli",
       "panel_boyoq": "Bo'yoq paneli",
       "panel_pol": "Pol paneli",
+      "panel_mebel": "Mebel paneli",
+      "panel_quvurlar": "Quvurlar paneli",
       "boshqalar": "Boshqalar",
       "other_rooms": "Boshqa xonalar",
       "uploads": "Yuklanganlar"
@@ -1020,7 +1022,7 @@
         "body": "Devor yoki polga bosing"
       },
       "furniture": {
-        "body": "Mebel qo'shing: Mebel → xona → buyum"
+        "body": "Polni bosing → Mebel → buyum"
       },
       "stage": {
         "body": "Bosqichni almashtiring"

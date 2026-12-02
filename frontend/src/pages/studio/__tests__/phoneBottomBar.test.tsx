@@ -1,7 +1,9 @@
 /**
  * The phone's 3D controls, laid out again (owner's brief 2026-12-02):
- *  A. bottom row: the stage pill at the left with the room chip over it, undo/redo in the middle,
- *     the corner menu's circles (QuarterArcMenu `row`) at the right end;
+ *  A. bottom row: the stage pill at the left with the room chip over it (the owner's «A»: the chip
+ *     stands at the foot, by the stage), undo/redo centred in the rest of the row. No corner menu
+ *     at all: the owner had it taken off the phone (2026-12-02, «Butunlay olib tashla»), its items
+ *     are on the floor, wall and ceiling rings (cornerItemsOnRings.test);
  *  B. a flat of several rooms: move-rooms is a ⋮ row with a «Siljitish rejimi · Tayyor» bar while on,
  *     the Flat toggle is the chip's «Butun kvartira», and no second row of buttons is left at the top.
  */
@@ -13,7 +15,6 @@ import i18n from '@/i18n'
 import type { StudioContext } from '../ThreeDPage'
 import { useRoomStore } from '@/store/roomStore'
 import { useRoomMoveStore } from '@/store/roomMoveStore'
-import { arcRowWidth } from '@/lib/arcMenu'
 
 vi.mock('@/lib/compactStudio', async (orig) => ({
   ...(await orig<typeof import('@/lib/compactStudio')>()),
@@ -40,11 +41,11 @@ vi.mock('@/components/studio/SurfaceRadialMenu', async (orig) => ({
   ...(await orig<typeof import('@/components/studio/SurfaceRadialMenu')>()),
   default: () => null,
 }))
-let arcProps: { row?: boolean; categories: unknown[]; className?: string } | null = null
+let arcRendered = false
 vi.mock('@/components/studio/QuarterArcMenu', () => ({
-  QuarterArcMenu: (p: { row?: boolean; categories: unknown[]; className?: string; tourId?: string }) => {
-    arcProps = p
-    return <div data-testid="arc" data-tour={p.tourId} />
+  QuarterArcMenu: () => {
+    arcRendered = true
+    return <div data-testid="arc" />
   },
 }))
 vi.mock('../three-d/DesignPanelDock', () => ({ DesignPanelDock: () => null }))
@@ -69,7 +70,7 @@ function page(menuSlot: HTMLDivElement) {
 let slot: HTMLDivElement
 beforeEach(() => {
   flat.rooms = [ROOM]
-  arcProps = null
+  arcRendered = false
   localStorage.clear()
   useRoomStore.getState().resetRoom()
   useRoomStore.setState({ roomId: 'r1', name: 'Zal', roomType: 'mehmonxona' })
@@ -82,7 +83,7 @@ afterEach(() => { slot.remove() })
 const chipName = () => `${i18n.t('rooms.type_label')}: ${i18n.t('rooms.type.mehmonxona')}`
 
 describe('the phone bottom row (A)', () => {
-  it('stands the chip over the stage pill, undo/redo in the middle, room for the corner circles at the right', async () => {
+  it('stands the chip over the stage pill, undo/redo in the middle, and no corner circles', async () => {
     render(page(slot))
     const bar = await screen.findByTestId('phone-bottom-bar')
     expect(bar.className).toContain('right-3')
@@ -95,8 +96,12 @@ describe('the phone bottom row (A)', () => {
     const row = screen.getByTestId('phone-bottom-row')
     expect(row.contains(stage) && row.contains(undo)).toBe(true)
     expect(undo.parentElement!.className).toContain('justify-center')
-    expect(arcProps?.row).toBe(true)
-    expect(screen.getByTestId('arc-room').style.width).toBe(`${arcRowWidth(arcProps!.categories.length)}px`)
+    // Undo/redo is centred in all the row has left after the stage pill: nothing stands after it.
+    expect(undo.parentElement!.className).toContain('flex-1')
+    expect(row.lastElementChild).toBe(undo.parentElement)
+    expect(screen.queryByTestId('arc-room')).toBeNull()
+    expect(screen.queryByTestId('arc')).toBeNull()
+    expect(arcRendered).toBe(false)
   })
 
   it('a one-room project: the chip lists only the kinds, no move-rooms row', async () => {
@@ -133,5 +138,39 @@ describe('a flat of several rooms on a phone (B)', () => {
     expect(within(screen.getByTestId('room-chip-menu')).getByRole('button', { name: 'Xona B' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: i18n.t('studio.three_d.butun_kvartira') }))
     expect(screen.getByTestId('focus')).toHaveTextContent('null')
+  })
+})
+
+// The owner's call (2026-12-02, «Butunlay olib tashla»): the corner menu is on no phone room at all.
+describe('no corner menu on a phone, whatever the room', () => {
+  const noArc = () => {
+    expect(screen.queryByTestId('arc')).toBeNull()
+    expect(screen.queryByTestId('arc-room')).toBeNull()
+    expect(document.querySelector('[data-tour="arc"]')).toBeNull()
+    expect(arcRendered).toBe(false)
+  }
+
+  it('a room of known kind', async () => {
+    render(page(slot))
+    await screen.findByTestId('phone-bottom-row')
+    noArc()
+  })
+
+  it('a room whose kind is not picked yet («Xona turini tanlang»)', async () => {
+    useRoomStore.setState({ roomId: 'r1', name: 'Xona', roomType: null })
+    render(page(slot))
+    await screen.findByTestId('phone-bottom-row')
+    expect(screen.getByRole('button', { name: i18n.t('rooms.type_choose') })).toBeInTheDocument()
+    noArc()
+  })
+
+  it('the whole flat («Butun kvartira»)', async () => {
+    flat.rooms = [ROOM, { ...ROOM, id: 'r2', name: 'Xona B' }]
+    render(page(slot))
+    await within(slot).findByRole('button', { name: i18n.t('studio.three_d.siljitish') })
+    fireEvent.click(screen.getByRole('button', { name: chipName() }))
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('studio.three_d.butun_kvartira') }))
+    expect(screen.getByTestId('focus')).toHaveTextContent('null')
+    noArc()
   })
 })

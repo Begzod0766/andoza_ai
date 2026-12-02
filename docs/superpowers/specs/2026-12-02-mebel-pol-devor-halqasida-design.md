@@ -128,3 +128,18 @@ Hammomda ham oldinda, chunki hammom mebeli (tumba, shkaf) bor. Mebel bo'sh bo'ls
 - **Foydalanuvchi yuklagan modellar:** pol va devor halqalarida oxirgi «Yuklanganlar» guruhida, o'z `placement` i bo'yicha.
   Bitta `devor` yuklangan model ham devor halqasidagi «Mebel» tugmasini chiqaradi.
 - **Turi noma'lum xona:** pol va devor halqasidagi «Mebel» burchakdagidek xonalar guruhini ko'rsatadi.
+
+## Qo'shimcha: egasi 2026-12-02 — telefonda burchak menyusi butunlay olib tashlandi
+
+- Egasining so'zi (mobil sessiya orqali): «Butunlay olib tashla». Telefonda (`useCompactStudio`) burchak menyusi
+  (`QuarterArcMenu`) hech qanday xonada chiqmaydi: turi ma'lum, turi tanlanmagan, «Butun kvartira».
+- Shu bilan yuqoridagi **4-qaror («Burchakdagi Mebel qoladi») bekor**. Mebel telefonda faqat pol va devor halqalaridan
+  qo'shiladi.
+- Burchakda bo'lib, halqalarda yo'q bo'lgan narsalar telefon halqalariga ko'chdi (desktop halqasi o'zgarmadi):
+  - katalog santexnikasi (vanna, dush, unitaz, rakovina): pol halqasida yangi «Santexnika» (hammom, oshxona),
+    devor halqasining «Santexnika» sida osma rakovina kabi `devor` jihozlar;
+  - «Jihozlar paneli»: pol va devor «Santexnika» sida; «Quvurlar paneli»: devor «Santexnika» sida;
+  - «Mebel paneli»: pol halqasidagi «Mebel» oxirida; qo'yadigan mebel bo'lmasa, yolg'iz shu tugma.
+- Qo'llanmaning mebel qadami: «Polni bosing → Mebel → buyum». Teshigi 3D, qo'l polga ko'rsatadi; shu qadamda halqada
+  faqat «Mebel» qoladi (paneli ham olinadi).
+- Planshet kengligidagi brauzerda (640–1023 px) burchak menyusi avvalgidek turadi; desktop o'zgarmaydi.

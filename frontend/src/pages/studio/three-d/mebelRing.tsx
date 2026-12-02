@@ -5,7 +5,7 @@
  * and «Yuklanganlar», so the ring goes one level deep, not two. A room of no known kind gets the rooms,
  * as the corner menu does.
  */
-import { BedDouble, Bath, ChefHat, Sofa, Store, Upload, Home } from 'lucide-react'
+import { BedDouble, Bath, ChefHat, Sofa, Store, Upload, Home, SlidersHorizontal } from 'lucide-react'
 import i18n from '@/i18n'
 import type { RadialItem } from '@/components/studio/SurfaceRadialMenu'
 import type { CatalogFurniture } from '@/lib/api'
@@ -30,6 +30,10 @@ export interface MebelRingContext {
   /** The room's kind (menuRoomType): its own models come first. */
   roomType?: string
   onPick: (pick: MebelPick) => void
+  /** Opens the Mebel panel (the full catalog, and where a model is uploaded). Given on a phone's floor
+   *  ring only, which took it over from the corner menu (2026-12-02): it ends the list, and with
+   *  nothing to place it is the list. */
+  panel?: () => void
 }
 
 /** The children of the ring's «Mebel» for `placement`; empty when there is nothing to place, and the
@@ -64,13 +68,23 @@ export function mebelRingItems(placement: Exclude<FurniturePlacement, 'shift'>, 
     }))
   const uploadGroup = group('mebel:uploads', i18n.t('studio.radial.uploads'), Upload, uploads)
 
+  const panel: RadialItem[] = ctx.panel
+    ? [{ key: 'mebel:panel', label: i18n.t('studio.radial.panel_mebel'), icon: icon(SlidersHorizontal), closesMenu: true, onSelect: ctx.panel }]
+    : []
+
   const own = catalogRoomType(ctx.roomType)
-  if (!ROOMS.some((r) => r.room === own)) return [...roomGroups(), ...uploadGroup]
+  if (!ROOMS.some((r) => r.room === own)) return [...roomGroups(), ...uploadGroup, ...panel]
   return [
     ...models(own!),
     ...group('mebel:others', i18n.t('studio.radial.other_rooms'), Home, roomGroups(own)),
     ...uploadGroup,
+    ...panel,
   ]
+}
+
+/** Whether the ring's «Mebel» has a piece to place (its panel aside): the tour's furniture step needs one. */
+export function mebelRingHasPieces(placement: Exclude<FurniturePlacement, 'shift'>, ctx: Omit<MebelRingContext, 'onPick' | 'panel'>): boolean {
+  return mebelRingItems(placement, { ...ctx, onPick: () => {} }).length > 0
 }
 
 /** The ring's «Mebel» button, or none when it would open nothing. */

@@ -311,7 +311,11 @@ describe('StudioTour app bridge', () => {
 
 const a: PlacedFurniture = { id: 'a', furniture_id: 'sofa', x: 1, y: 1, rotation: 0 }
 const b: PlacedFurniture = { id: 'b', furniture_id: 'chair', x: 2, y: 2, rotation: 0 }
-const STEP = (id: StudioTourStepId) => STUDIO_TOUR_STEPS.find((s) => s.id === id)!
+// The furniture step's own target is the floor (`floor-mebel`); the engine's walk through an open
+// menu (a `do` step's deepest target on screen) is tested with two ring levels added to it.
+const STEP = (id: StudioTourStepId) => (id === 'furniture'
+  ? { ...STUDIO_TOUR_STEPS.find((s) => s.id === id)!, targets: ['floor-mebel', 'ring-0', 'ring-1'] }
+  : STUDIO_TOUR_STEPS.find((s) => s.id === id)!)
 const frame = () => act(() => { vi.advanceTimersByTime(20) })
 
 describe('StudioTour do steps', () => {
@@ -321,8 +325,8 @@ describe('StudioTour do steps', () => {
     useRoomStore.setState({ furniture: [a], viewStage: 'full' })
     localStorage.clear()
     Object.assign(rects, {
-      'arc-mebel': { left: 300, top: 600, width: 50, height: 50 },
-      'arc-mebel-ring-0': { left: 150, top: 450, width: 200, height: 200 },
+      'floor-mebel': { left: 300, top: 600, width: 50, height: 50 },
+      'ring-0': { left: 150, top: 450, width: 200, height: 200 },
       stage: { left: 10, top: 600, width: 60, height: 40 },
     })
   })
@@ -344,7 +348,7 @@ describe('StudioTour do steps', () => {
 
   it('surface_completes_on_event', () => {
     const onStepChange = vi.fn()
-    mount(['scene', 'arc-mebel'])
+    mount(['scene', 'floor-mebel'])
     const { container } = render(
       <StudioTour steps={[STEP('surface'), STEP('furniture')]} roomId="r1" onStepChange={onStepChange} onFinish={() => {}} />,
     )
@@ -358,30 +362,30 @@ describe('StudioTour do steps', () => {
   })
 
   it('furniture_deepest_target: the spotlight follows the deepest target on screen, frame by frame', () => {
-    mount(['arc-mebel'])
+    mount(['floor-mebel'])
     const { container } = render(<StudioTour steps={[STEP('furniture')]} roomId="r1" onFinish={() => {}} />)
     const ring = () => container.querySelector('[data-tour-ring]') as HTMLElement
     expect(ring().style.left).toBe('292px')
-    mount(['arc-mebel-ring-0'])
+    mount(['ring-0'])
     frame()
     expect(ring().style.left).toBe('142px')
     expect(ring().style.width).toBe('216px')
-    document.querySelector('[data-tour="arc-mebel-ring-0"]')!.remove()
+    document.querySelector('[data-tour="ring-0"]')!.remove()
     frame()
     expect(ring().style.left).toBe('292px')
   })
 
   it('hand_at_ring_anchor: on a ring the hand points at its anchor (the outer ring), else at the target centre', () => {
-    mount(['arc-mebel'])
+    mount(['floor-mebel'])
     const { container } = render(<StudioTour steps={[STEP('furniture')]} roomId="r1" onFinish={() => {}} />)
     const hand = () => container.querySelector('[data-tour-hand] > div') as HTMLElement
     // the category button: its centre
     expect(hand().style.left).toBe('325px')
     expect(hand().style.top).toBe('625px')
-    mount(['arc-mebel-ring-0'])
+    mount(['ring-0'])
     const at = document.createElement('span')
     at.setAttribute('data-tour-hand-at', '')
-    document.querySelector('[data-tour="arc-mebel-ring-0"]')!.appendChild(at)
+    document.querySelector('[data-tour="ring-0"]')!.appendChild(at)
     rects['@hand'] = { left: 199, top: 499, width: 2, height: 2 }
     frame()
     expect(hand().style.left).toBe('200px')
@@ -394,9 +398,9 @@ describe('StudioTour do steps', () => {
   })
 
   it('hand_on_button: a button marked data-tour-hand-for the ring gets the hand, pointing from above when it says so', () => {
-    mount(['arc-mebel', 'arc-mebel-ring-0'])
+    mount(['floor-mebel', 'ring-0'])
     const room = document.createElement('button')
-    room.setAttribute('data-tour-hand-for', 'arc-mebel-ring-0')
+    room.setAttribute('data-tour-hand-for', 'ring-0')
     room.setAttribute('data-tour-hand-from', 'above')
     document.body.appendChild(room)
     rects['@handfor'] = { left: 180, top: 480, width: 44, height: 44 }
@@ -414,32 +418,32 @@ describe('StudioTour do steps', () => {
   })
 
   it('hand_near_bottom: a target in the bottom 120 px gets the hand from above, so it stays on screen', () => {
-    rects['arc-mebel'] = { left: 960, top: window.innerHeight - 50, width: 50, height: 46 }
-    mount(['arc-mebel'])
+    rects['floor-mebel'] = { left: 960, top: window.innerHeight - 50, width: 50, height: 46 }
+    mount(['floor-mebel'])
     const { container } = render(<StudioTour steps={[STEP('furniture')]} roomId="r1" onFinish={() => {}} />)
     const hand = container.querySelector('[data-tour-hand] > div') as HTMLElement
     expect(hand).toHaveAttribute('data-from-above', 'true')
   })
 
   it('hand_mid_screen: a target well above the bottom keeps the hand below its fingertip', () => {
-    mount(['arc-mebel'])
+    mount(['floor-mebel'])
     const { container } = render(<StudioTour steps={[STEP('furniture')]} roomId="r1" onFinish={() => {}} />)
     expect(container.querySelector('[data-tour-hand] > div')).toHaveAttribute('data-from-above', 'false')
   })
 
   it('do_step_survives_a_brief_vanish: under 500 ms without any target is not a vanish; 500 ms or more is', () => {
     const onStepChange = vi.fn()
-    mount(['arc-mebel', 'stage'])
+    mount(['floor-mebel', 'stage'])
     render(<StudioTour steps={[STEP('furniture'), STEP('stage')]} roomId="r1" onStepChange={onStepChange} onFinish={() => {}} />)
-    const saved = rects['arc-mebel']
-    rects['arc-mebel'] = { left: 0, top: 0, width: 0, height: 0 }
+    const saved = rects['floor-mebel']
+    rects['floor-mebel'] = { left: 0, top: 0, width: 0, height: 0 }
     act(() => { vi.advanceTimersByTime(300) })
     expect(onStepChange).toHaveBeenLastCalledWith('furniture')
-    rects['arc-mebel'] = saved
+    rects['floor-mebel'] = saved
     frame()
     act(() => { vi.advanceTimersByTime(400) })
     // the earlier gap does not add up with a later one
-    rects['arc-mebel'] = { left: 0, top: 0, width: 0, height: 0 }
+    rects['floor-mebel'] = { left: 0, top: 0, width: 0, height: 0 }
     act(() => { vi.advanceTimersByTime(300) })
     expect(onStepChange).toHaveBeenLastCalledWith('furniture')
     expect(screen.getByText('1/2')).toBeInTheDocument()
@@ -450,13 +454,13 @@ describe('StudioTour do steps', () => {
 
   it('step_change_grace: a new step whose target shows a moment later is kept, everything covered meanwhile', () => {
     const onStepChange = vi.fn()
-    mount(['scene', 'arc-mebel', 'stage'])
+    mount(['scene', 'floor-mebel', 'stage'])
     const { container } = render(
       <StudioTour steps={[STEP('surface'), STEP('furniture'), STEP('stage')]} roomId="r1" onStepChange={onStepChange} onFinish={() => {}} />,
     )
     // the furniture step's arc is on screen as the tour opens, then hidden by the page on step 1
     expect(screen.getByText('1/3')).toBeInTheDocument()
-    document.querySelector('[data-tour="arc-mebel"]')!.remove()
+    document.querySelector('[data-tour="floor-mebel"]')!.remove()
     act(() => emitTourEvent('surface-picked'))
     act(() => { vi.advanceTimersByTime(600) })
     expect(onStepChange).toHaveBeenLastCalledWith('furniture')
@@ -465,7 +469,7 @@ describe('StudioTour do steps', () => {
     expect(container.querySelector('[data-tour-ring]')).toBeNull()
     expect(container.querySelector('[data-tour-hand]')).toBeNull()
     act(() => { vi.advanceTimersByTime(200) })
-    mount(['arc-mebel'])
+    mount(['floor-mebel'])
     frame()
     expect(onStepChange).toHaveBeenLastCalledWith('furniture')
     expect(screen.getByText('2/3')).toBeInTheDocument()
@@ -474,9 +478,9 @@ describe('StudioTour do steps', () => {
 
   it('step_change_grace: a new step whose target never shows is dropped after 500 ms', () => {
     const onStepChange = vi.fn()
-    mount(['scene', 'arc-mebel', 'stage'])
+    mount(['scene', 'floor-mebel', 'stage'])
     render(<StudioTour steps={[STEP('surface'), STEP('furniture'), STEP('stage')]} roomId="r1" onStepChange={onStepChange} onFinish={() => {}} />)
-    document.querySelector('[data-tour="arc-mebel"]')!.remove()
+    document.querySelector('[data-tour="floor-mebel"]')!.remove()
     act(() => emitTourEvent('surface-picked'))
     act(() => { vi.advanceTimersByTime(600) })
     act(() => { vi.advanceTimersByTime(300) })
@@ -517,9 +521,9 @@ describe('StudioTour do steps', () => {
 
   it('a do step whose targets are gone at a resize moves on after 500 ms', () => {
     const onStepChange = vi.fn()
-    mount(['arc-mebel', 'stage'])
+    mount(['floor-mebel', 'stage'])
     render(<StudioTour steps={[STEP('furniture'), STEP('stage')]} roomId="r1" onStepChange={onStepChange} onFinish={() => {}} />)
-    rects['arc-mebel'] = { left: 0, top: 0, width: 0, height: 0 }
+    rects['floor-mebel'] = { left: 0, top: 0, width: 0, height: 0 }
     act(() => { window.dispatchEvent(new Event('resize')) })
     act(() => { vi.advanceTimersByTime(300) })
     expect(onStepChange).toHaveBeenLastCalledWith('furniture')
@@ -528,7 +532,7 @@ describe('StudioTour do steps', () => {
   })
 
   it('furniture_completes_on_new_id, not on moving an old one', () => {
-    mount(['arc-mebel'])
+    mount(['floor-mebel'])
     const { container } = render(<StudioTour steps={[STEP('furniture'), STEP('stage')]} roomId="r1" onFinish={() => {}} />)
     act(() => { useRoomStore.setState({ furniture: [{ ...a, x: 9 }] }) })
     expect(container.querySelector('[data-tour-check]')).toBeNull()
@@ -537,7 +541,7 @@ describe('StudioTour do steps', () => {
   })
 
   it('practice_saved: the furniture added during the tour is written down', () => {
-    mount(['arc-mebel'])
+    mount(['floor-mebel'])
     render(<StudioTour steps={[STEP('furniture'), STEP('stage')]} roomId="r1" onFinish={() => {}} />)
     act(() => { useRoomStore.setState({ furniture: [a, b] }) })
     expect(loadPractice('r1')).toEqual({ roomId: 'r1', ids: ['b'] })
@@ -1083,8 +1087,8 @@ describe('StudioTour residual fixes', () => {
   })
 
   it('card_clear_of_hand (#7): a card above a hand pointing from above stops over the hand', () => {
-    rects['arc-mebel'] = { left: 300, top: window.innerHeight - 60, width: 50, height: 46 }
-    mount(['arc-mebel'])
+    rects['floor-mebel'] = { left: 300, top: window.innerHeight - 60, width: 50, height: 46 }
+    mount(['floor-mebel'])
     const { container } = render(<StudioTour steps={[STEP('furniture')]} roomId="r1" onFinish={() => {}} />)
     const hand = container.querySelector('[data-tour-hand] > div') as HTMLElement
     expect(hand).toHaveAttribute('data-from-above', 'true')

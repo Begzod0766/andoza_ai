@@ -35,7 +35,7 @@ describe("STUDIO_TOUR_STEPS", () => {
   it("has the do/show kinds and targets (shallow to deep)", () => {
     expect(STUDIO_TOUR_STEPS.map((s) => [s.id, s.kind, s.targets])).toEqual([
       ["surface", "do", ["scene"]],
-      ["furniture", "do", ["arc-mebel", "arc-mebel-ring-0", "arc-mebel-ring-1"]],
+      ["furniture", "do", ["floor-mebel"]],
       ["stage", "do", ["stage", "stage-list"]],
       ["menu", "show", ["menu"]],
       ["undo", "show", ["undo"]],
@@ -80,7 +80,7 @@ describe("studioTour state", () => {
 
 describe("presentSteps", () => {
   it("drops steps whose target is absent", () => {
-    const r = presentSteps(STUDIO_TOUR_STEPS, (t) => t !== "arc-mebel");
+    const r = presentSteps(STUDIO_TOUR_STEPS, (t) => t !== "floor-mebel");
     expect(r.map((s) => s.id)).not.toContain("furniture");
     expect(r).toHaveLength(STUDIO_TOUR_STEPS.length - 1);
   });

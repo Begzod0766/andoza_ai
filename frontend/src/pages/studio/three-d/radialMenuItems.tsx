@@ -22,14 +22,16 @@ import { CEILING_DESIGNS, type CeilingDesignId } from "@/lib/ceilingDesigns";
 import { CeilingPreview } from "@/lib/ceilingPreview";
 import { LightPreview } from "@/lib/lightPreview";
 import { FaceplatePreview } from "@/lib/faceplatePreview";
-import { Droplets, Heater, MoreHorizontal, Rows3, Square, WashingMachine } from "lucide-react";
+import { Droplets, Heater, MoreHorizontal, Rows3, SlidersHorizontal, Square, Store, WashingMachine } from "lucide-react";
 import { visibleStages } from "@/lib/phases";
 import { catalogRoomType } from "@/lib/roomType";
 import { splitForRoom, type RoomMenu } from "@/lib/roomMenus";
 import { mebelRingButton } from "./mebelRing";
 import type { CatalogFurniture } from "@/lib/api";
 import type { UserFurnitureEntry } from "@/store/types";
-import type { MebelPick } from "@/features/studio/placeAt";
+import { catalogPick, type MebelPick } from "@/features/studio/placeAt";
+import { plumbingForRoom } from "@/lib/furnitureRoomFit";
+import { fixtureDisplayName } from "@/lib/fixtureName";
 
 /** What the wall ring's Santexnika puts on the tapped wall (PR3, 2026-11-24). */
 export type RingFixture = 'rail' | 'washer' | 'dish' | 'sink' | 'heater' | 'cold' | 'hot' | 'drain';
@@ -116,6 +118,11 @@ type RadialDeps = {
       onFloor: (pick: MebelPick, point: { x: number; y: number; z: number }) => void;
       onWall: (pick: MebelPick, wallId: string, point: { x: number; y: number; z: number } | undefined) => void;
     };
+    /** A phone (useCompactStudio): it has no corner menu any more (owner, 2026-12-02, «Butunlay olib
+     *  tashla»), so the few things only that menu had are on the rings — the catalog's plumbing (floor
+     *  and wall «Santexnika»), the Jihozlar and Quvurlar panels, and the Mebel panel. A desktop ring is
+     *  left as it was. */
+    phone?: boolean;
 };
 
 function surfaceItems(r: NonNullable<RadialState>, deps: RadialDeps): RadialItem[] {
@@ -123,8 +130,29 @@ function surfaceItems(r: NonNullable<RadialState>, deps: RadialDeps): RadialItem
     setSelectedWall, setActivePhase, setShowPanel, createOpening,
     placeElectrical, placeLight, setCornice, wallpapers, applyWallpaper, applyWallColor, applyWallTile, addRoomThroughWall,
     createWindowStyled, createDoorStyled,
-    setFloorPattern, setSkirting, setCeilingDesign, restyleOpening, roomType, placeFixture, waterHeater, mebel,
+    setFloorPattern, setSkirting, setCeilingDesign, restyleOpening, roomType, placeFixture, waterHeater, mebel, phone,
   } = deps;
+  const kind = catalogRoomType(roomType);
+  /** A room with a Jihozlar stage (a bathroom, a kitchen): the only rooms with «Santexnika». */
+  const hasJihozlar = visibleStages(kind).some((st) => st.key === 'jihozlar');
+  const sxIcon = (I: typeof Droplets) => <I size={20} strokeWidth={1.8} />;
+  /** A panel opened from the ring (phone): the ring closes, the panel opens at its stage. */
+  const panelItem = (key: string, label: string, phase: PhaseKey): RadialItem => ({
+    key, label, icon: <SlidersHorizontal size={20} strokeWidth={1.8} />, closesMenu: true,
+    onSelect: () => { setActivePhase(phase); setShowPanel(true); },
+  });
+  /** The catalog's plumbing fixtures as ring buttons (phone): `place` puts the picked one. */
+  const shopFixtures = (placement: 'any' | 'devor', place: (pick: MebelPick) => void): RadialItem[] =>
+    plumbingForRoom(mebel?.catalog ?? [], kind)
+      .filter((f) => placement === 'any' || f.placement === 'devor')
+      .map((f) => ({
+        key: `sx:shop:${f.id}`,
+        label: fixtureDisplayName(f.name_uz, i18n.t),
+        icon: sxIcon(Store),
+        ...(f.thumbnail_url ? { fill: <img src={f.thumbnail_url} alt="" loading="lazy" draggable={false} className="absolute inset-0 w-full h-full object-cover" /> } : {}),
+        closesMenu: true,
+        onSelect: () => place(catalogPick(f)),
+      }));
 
   /** The ring's «Mebel» (spec 2026-12-02): floor pieces where the floor was tapped, wall pieces hung where
    *  the wall was. None when there is nothing of that kind to place. */
@@ -134,6 +162,8 @@ function surfaceItems(r: NonNullable<RadialState>, deps: RadialDeps): RadialItem
     if (placement === 'devor' && !r.wallId) return [];
     return mebelRingButton(placement, {
       catalog: mebel.catalog, uploads: mebel.uploads, roomType,
+      // The phone's floor ends its «Mebel» with the panel, as the corner menu's Mebel led to it.
+      panel: phone && placement === 'pol' ? () => { setActivePhase('mebel'); setShowPanel(true); } : undefined,
       onPick: (pick) => (placement === 'pol' ? mebel.onFloor(pick, r.point!) : mebel.onWall(pick, r.wallId!, r.point)),
     });
   };
@@ -144,9 +174,8 @@ function surfaceItems(r: NonNullable<RadialState>, deps: RadialDeps): RadialItem
    * room with a Jihozlar stage; a rail in a bathroom, a sink and a dishwasher in a kitchen, as the corner menu.
    */
   const santexnika = (): RadialItem[] => {
-    const kind = catalogRoomType(roomType);
-    if (!placeFixture || !r.wallId || !visibleStages(kind).some((st) => st.key === 'jihozlar')) return [];
-    const icon = (I: typeof Droplets) => <I size={20} strokeWidth={1.8} />;
+    if (!placeFixture || !r.wallId || !hasJihozlar) return [];
+    const icon = sxIcon;
     const item = (what: RingFixture, label: string, I: typeof Droplets): RadialItem => ({
       // Closes the ring: the new piece is selected with its card where the ring stood (phone QA #392, 13).
       key: `sx:${what}`, label, icon: icon(I), closesMenu: true, onSelect: () => placeFixture(r.wallId!, r.point, what),
@@ -163,6 +192,28 @@ function surfaceItems(r: NonNullable<RadialState>, deps: RadialDeps): RadialItem
         item('cold', i18n.t('studio.santexnika.cold'), Droplets),
         item('hot', i18n.t('studio.santexnika.hot'), Droplets),
         item('drain', i18n.t('studio.santexnika.drain'), Droplets),
+        // A phone's corner menu had these (2026-12-02): the wall-hung fixtures of the catalog, hung
+        // where the wall was tapped, and the Jihozlar and Quvurlar panels.
+        ...(phone ? [
+          ...(mebel ? shopFixtures('devor', (pick) => mebel.onWall(pick, r.wallId!, r.point)) : []),
+          panelItem('sx:panel', i18n.t('studio.radial.panel_jihozlar'), 'jihozlar'),
+          panelItem('sx:pipes', i18n.t('studio.radial.panel_quvurlar'), 'quvurlar'),
+        ] : []),
+      ],
+    }];
+  };
+
+  /** The floor's «Santexnika» (phone, 2026-12-02): the catalog's fixtures — a bath, a shower, a toilet,
+   *  a basin — put where the floor was tapped (a wall-hung one on the nearest wall), and the Jihozlar
+   *  panel. They were the corner menu's Jihozlar; a desktop reaches them from its panel. */
+  const floorSantexnika = (): RadialItem[] => {
+    if (!phone || !hasJihozlar || !r.point) return [];
+    const label = i18n.t('studio.radial.santexnika');
+    return [{
+      key: 'santexnika', label, childLabel: label, icon: sxIcon(Droplets), onSelect: () => {},
+      children: [
+        ...(mebel ? shopFixtures('any', (pick) => mebel.onFloor(pick, r.point!)) : []),
+        panelItem('sx:panel', i18n.t('studio.radial.panel_jihozlar'), 'jihozlar'),
       ],
     }];
   };
@@ -505,6 +556,7 @@ function surfaceItems(r: NonNullable<RadialState>, deps: RadialDeps): RadialItem
       })),
     },
     ...mebelButton('pol'),
+    ...floorSantexnika(),
     {
       // The skirting, as its own ring offers it (owner, 2026-12-01): with none yet (before the Pol stage,
       // or after «Yo'q») there was nothing to tap, and the corner menu's Plintus is gone.

@@ -1,5 +1,7 @@
 /**
- * The corner arc menu's three categories, built from the same sources the
+ * The corner arc menu's categories — on a tablet-wide browser only since 2026-12-02: the phone has no
+ * corner menu (owner: «Butunlay olib tashla»), its items are on the floor, wall and ceiling rings
+ * (pages/studio/three-d/cornerItemsOnRings.test). Built from the same sources the
  * design panel reads — not from the "Buyum qo'shish" sheet.
  *
  *   Mebel  → the model picker's inventory: your uploads + the do'kon catalog
@@ -35,11 +37,10 @@ import { nextLightPositionMm } from '@/lib/placement'
 import { nextFurnitureSpot } from './nextFurnitureSpot'
 import { resolveTargetWall } from '@/components/studio/design-panel/shared'
 import type { ArcCategory, ArcItem } from '@/components/studio/QuarterArcMenu'
-import { fitsCatalogRoom, mebelForRoom } from '@/lib/furnitureRoomFit'
+import { mebelForRoom, plumbingForRoom } from '@/lib/furnitureRoomFit'
 import { addFromCorner, catalogPick, uploadPick } from './placeAt'
 import { catalogRoomType, effectiveRoomType } from '@/lib/roomType'
 import { visibleStages } from '@/lib/phases'
-import { inferRole, ROLE_GROUP } from '@/lib/furnitureRole'
 
 export interface ArcCategoriesDeps {
   /** Which wall a picked wallpaper lands on — the viewport's current pick,
@@ -264,8 +265,7 @@ export function useArcCategories({ selectedWall, openPanelAt, notify }: ArcCateg
         label: t('studio.lib.stage.jihozlar'),
         icon: <Droplets size={19} strokeWidth={1.8} />,
         items: [
-          ...catalogFurniture
-            .filter((f) => ROLE_GROUP[inferRole(f.category, f.name_uz)] === 'plumbing' && (!roomKind || fitsCatalogRoom(f, roomKind)))
+          ...plumbingForRoom(catalogFurniture, roomKind)
             .map((f) => ({
               key: `sx:${f.id}`,
               label: fixtureDisplayName(f.name_uz, t),

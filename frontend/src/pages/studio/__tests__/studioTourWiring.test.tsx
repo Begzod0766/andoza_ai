@@ -64,14 +64,14 @@ vi.mock('../three-d/ThreeDCanvasScene', () => ({
 }))
 vi.mock('@/components/studio/SurfaceRadialMenu', async (orig) => ({
   ...(await orig<typeof import('@/components/studio/SurfaceRadialMenu')>()),
-  default: () => <div data-testid="radial" />,
-}))
-vi.mock('@/components/studio/QuarterArcMenu', () => ({
-  QuarterArcMenu: ({ tourId, closed, categories, tourOnly }: { tourId?: string; closed?: boolean; categories?: { key: string; tourKey?: string }[]; tourOnly?: string }) => (
-    <div data-tour={tourId} data-closed={String(!!closed)} data-tour-only={tourOnly}>
-      {categories?.filter((c) => c.tourKey).map((c) => <button key={c.key} data-tour={`arc-${c.tourKey}`} />)}
-    </div>
+  default: ({ items }: { items: { key: string; children?: { key: string }[] }[] }) => (
+    <div data-testid="radial" data-keys={items.map((i) => i.key).join(',')}
+      data-children={items.flatMap((i) => (i.children ?? []).map((c) => c.key)).join(',')} />
   ),
+}))
+// A phone has no corner menu (owner, 2026-12-02): rendered at all, it would show here.
+vi.mock('@/components/studio/QuarterArcMenu', () => ({
+  QuarterArcMenu: () => <div data-tour="arc" />,
 }))
 vi.mock('../three-d/DesignPanelDock', () => ({
   DesignPanelDock: ({ activePhase }: { activePhase: string }) => <div data-testid="dock" data-phase={activePhase} />,
@@ -378,17 +378,16 @@ describe('the studio tour, ThreeDPage side (task 7)', () => {
     await screen.findByText('wall')
     expect(q('lock')).not.toBeNull()
     expect(q('camera')).not.toBeNull()
-    expect(q('arc')).not.toBeNull()
     expect(q('stage')).not.toBeNull()
     rerender(page({ active: true, step: 'surface' }))
     expect(q('lock')).toBeNull()
     expect(q('camera')).toBeNull()
-    expect(q('arc')).toBeNull()
     expect(q('stage')).toBeNull()
     expect(q('scene')).not.toBeNull()
     rerender(page({ active: true, step: 'menu' }))
     expect(q('lock')).not.toBeNull()
-    expect(q('arc')).not.toBeNull()
+    // No corner menu on a phone, on any step.
+    expect(q('arc')).toBeNull()
   })
 
   // The phone's layout (spec 2026-12-01): what is tapped all the time at the foot, the rest up top.
@@ -427,14 +426,14 @@ describe('the studio tour, ThreeDPage side (task 7)', () => {
     expect(screen.getByTestId('camera-bar').contains(q('camera'))).toBe(true)
   })
 
-  it('furniture_step_hides_floating_buttons but keeps the arc (its spotlight would leave them tappable)', async () => {
+  it('furniture_step_hides_floating_buttons and keeps the 3D (its hole would leave them tappable)', async () => {
     const { rerender } = render(page())
     await screen.findByText('wall')
     rerender(page({ active: true, step: 'furniture' }))
     expect(q('lock')).toBeNull()
     expect(q('camera')).toBeNull()
     expect(q('stage')).toBeNull()
-    expect(q('arc')).not.toBeNull()
+    expect(q('arc')).toBeNull()
     expect(q('scene')).not.toBeNull()
   })
 
@@ -455,7 +454,7 @@ describe('the studio tour, ThreeDPage side (task 7)', () => {
     expect(doors()).not.toBeNull()
   })
 
-  it('catalog_settled: the tour is not ready until the furniture catalog has loaded (its arc key decides the furniture step)', async () => {
+  it('catalog_settled: the tour is not ready until the furniture catalog has loaded (it decides the furniture step)', async () => {
     let resolve: (v: unknown) => void = () => {}
     vi.mocked(listCatalogFurniture).mockImplementationOnce(() => new Promise((r) => { resolve = r }) as ReturnType<typeof listCatalogFurniture>)
     const setReady = vi.fn()
@@ -686,24 +685,39 @@ describe('the studio tour, ThreeDPage side (task 7)', () => {
     expect(screen.getByTestId('selected-wall')).toHaveTextContent('w1')
   })
 
-  it('arc_open_only_on_furniture_step', async () => {
-    const { rerender } = render(page({ active: true, step: 'furniture' }))
+  // The furniture step is «Polni bosing → Mebel → buyum» (2026-12-02): the corner menu it used is gone.
+  const wallRow = (id: string) => ({ ...shopRow(id), name_uz: 'Oyna', category: 'boshqa', placement: 'devor' }) as CatalogFurniture
+
+  it('floor_mebel_target: the furniture step\'s target is there only while the floor has a piece to place', async () => {
+    useRoomStore.setState({ catalogFurniture: [], userFurniture: [] })
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const { rerender } = render(page({ client }))
     await screen.findByText('wall')
-    expect(q('arc')).toHaveAttribute('data-closed', 'false')
-    rerender(page({ active: true, step: 'menu' }))
-    expect(q('arc')).toHaveAttribute('data-closed', 'true')
-    rerender(page({ active: false, step: null }))
-    expect(q('arc')).toHaveAttribute('data-closed', 'false')
+    await act(async () => {})
+    expect(q('floor-mebel')).toBeNull()
+    act(() => { useRoomStore.setState({ catalogFurniture: [shopRow('sofa')] }) })
+    rerender(page({ client }))
+    const target = q('floor-mebel')!
+    expect(target).not.toBeNull()
+    expect(target.className).toContain('pointer-events-none')
+    expect(target).toHaveAttribute('data-tour-hand-y')
   })
 
-  it('arc_only_mebel_on_furniture_step: the other categories are locked only on the furniture step', async () => {
-    const { rerender } = render(page({ active: true, step: 'furniture' }))
+  it('ring_kept_on_furniture_step: a tap opens the ring on the furniture step (and no other), with only its Mebel, panel left out', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const { rerender } = render(page({ active: true, step: 'furniture', client }))
     await screen.findByText('wall')
-    expect(q('arc')).toHaveAttribute('data-tour-only', 'mebel')
-    rerender(page({ active: true, step: 'stage' }))
-    expect(q('arc')).not.toHaveAttribute('data-tour-only')
-    rerender(page({ active: false, step: null }))
-    expect(q('arc')).not.toHaveAttribute('data-tour-only')
+    await act(async () => {})
+    act(() => { useRoomStore.setState({ catalogFurniture: [wallRow('mirror')] }) })
+    fireEvent.click(screen.getByText('wall'))
+    const ring = screen.getByTestId('radial')
+    expect(ring.getAttribute('data-keys')).toBe('mebel')
+    expect(ring.getAttribute('data-children')).not.toContain('mebel:panel')
+    rerender(page({ active: true, step: 'menu', client }))
+    expect(screen.queryByTestId('radial')).toBeNull()
+    rerender(page({ active: false, step: null, client }))
+    fireEvent.click(screen.getByText('wall'))
+    expect(screen.getByTestId('radial').getAttribute('data-keys')!.split(',').length).toBeGreaterThan(1)
   })
 
   it('restore_view: the stage picked during the tour goes back to the one it opened on', async () => {
