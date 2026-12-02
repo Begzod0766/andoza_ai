@@ -26,8 +26,12 @@ BACKUP_S3_PREFIX="${BACKUP_S3_PREFIX:-backups}"
 BACKUP_AWS_REGION="${BACKUP_AWS_REGION:-}"
 BACKUP_AWS_ACCESS_KEY_ID="${BACKUP_AWS_ACCESS_KEY_ID:-}"
 BACKUP_AWS_SECRET_ACCESS_KEY="${BACKUP_AWS_SECRET_ACCESS_KEY:-}"
-# Optional command run with the alert text as its only argument (Telegram/email later).
+# Optional command run with the alert text as its only argument. With a Telegram bot token
+# and chat id in the env file and no explicit command, alerts go to Telegram.
 BACKUP_ALERT_CMD="${BACKUP_ALERT_CMD:-}"
+if [ -z "$BACKUP_ALERT_CMD" ] && [ -n "${TELEGRAM_BOT_TOKEN:-}" ] && [ -n "${TELEGRAM_CHAT_ID:-}" ]; then
+  BACKUP_ALERT_CMD="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/notify-telegram.sh"
+fi
 
 LOG_DIR="${LOG_DIR:-$BACKUP_ROOT/logs}"
 SCRIPT_NAME="${SCRIPT_NAME:-$(basename "$0" .sh)}"
@@ -43,6 +47,8 @@ log() {
 
 die() {
   log "ERROR: $*"
+  # A failed nightly dump or restore must reach a person, not only the log.
+  alert "$SCRIPT_NAME FAILED: $*"
   exit 1
 }
 
