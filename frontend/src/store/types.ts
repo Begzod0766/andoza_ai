@@ -154,6 +154,12 @@ export interface PlacedFurniture {
   /** Put in by a design (the AI designer or a ready-made style), not by the user: the next
    *  design applied replaces these and leaves the user's own pieces alone. */
   fromDesign?: boolean
+  /** Hung on this wall (spec 2026-12-02): with `elevationMm`, the piece is drawn off the floor with its
+   *  back on the wall. These two decide it, not the catalog's `placement`, which is read only when the
+   *  piece is added — a piece put on the floor before, or whose catalog row changed since, stays put. */
+  wallId?: string
+  /** Hung pieces only: its bottom edge above the floor, mm (lib/furnitureMount). */
+  elevationMm?: number
 }
 
 export interface UserFurnitureEntry {
