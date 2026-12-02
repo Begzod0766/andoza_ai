@@ -1,11 +1,10 @@
 /**
- * The phone's 3D controls, laid out again (owner's brief 2026-12-02):
- *  A. bottom row: the stage pill at the left with the room chip over it (the owner's «A»: the chip
- *     stands at the foot, by the stage), undo/redo centred in the rest of the row. No corner menu
- *     at all: the owner had it taken off the phone (2026-12-02, «Butunlay olib tashla»), its items
- *     are on the floor, wall and ceiling rings (cornerItemsOnRings.test);
- *  B. a flat of several rooms: move-rooms is a ⋮ row with a «Siljitish rejimi · Tayyor» bar while on,
- *     the Flat toggle is the chip's «Butun kvartira», and no second row of buttons is left at the top.
+ * The phone's 3D controls, laid out again (owner's brief 2026-12-02, «ha, topshir»):
+ *  A. bottom row: undo/redo alone, in the middle. The stage pill and the room-type chip that stood
+ *     there are rows of the ⋮ menu now («Bosqich: 7/7 ›», «Xona turi …»), each opening its list in
+ *     place; nothing of either is lost. No corner menu at all (2026-12-02, «Butunlay olib tashla»).
+ *  B. a flat of several rooms: «Butun kvartira» and the other rooms are in the ⋮ menu too, and
+ *     move-rooms is a ⋮ row with a «Siljitish rejimi · Tayyor» bar while on.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, within } from '@testing-library/react'
@@ -33,6 +32,7 @@ vi.mock('@/lib/api', async (orig) => ({
   getRooms: vi.fn(() => Promise.resolve(flat.rooms)),
   listCatalogFurniture: vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, per_page: 100 }),
   getCatalogFurniture: vi.fn(),
+  updateRoom: vi.fn().mockResolvedValue({}),
 }))
 vi.mock('../three-d/ThreeDCanvasScene', () => ({
   ThreeDCanvasScene: ({ focusedRoomId }: { focusedRoomId: string | null }) => <p data-testid="focus">{String(focusedRoomId)}</p>,
@@ -80,34 +80,66 @@ beforeEach(() => {
 })
 afterEach(() => { slot.remove() })
 
-const chipName = () => `${i18n.t('rooms.type_label')}: ${i18n.t('rooms.type.mehmonxona')}`
+const typeRow = (type = 'mehmonxona') => `${i18n.t('rooms.type_label')}: ${i18n.t(`rooms.type.${type}`)}`
+const stageRow = () => within(slot).getByRole('button', { name: new RegExp(`^${i18n.t('studio.stage_view.stage')}:`) })
 
 describe('the phone bottom row (A)', () => {
-  it('stands the chip over the stage pill, undo/redo in the middle, and no corner circles', async () => {
+  it('holds undo/redo alone, in the middle: no stage pill, no room chip, no corner circles', async () => {
     render(page(slot))
     const bar = await screen.findByTestId('phone-bottom-bar')
-    expect(bar.className).toContain('right-3')
-    const chip = within(bar).getByRole('button', { name: chipName() })
-    const stage = bar.querySelector('[data-tour="stage"]')!
-    const undo = bar.querySelector('[data-tour="undo"]')!
-    // DOM order is the reading order: chip, then the row's stage pill, then undo.
-    expect(chip.compareDocumentPosition(stage) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(stage.compareDocumentPosition(undo) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     const row = screen.getByTestId('phone-bottom-row')
-    expect(row.contains(stage) && row.contains(undo)).toBe(true)
-    expect(undo.parentElement!.className).toContain('justify-center')
-    // Undo/redo is centred in all the row has left after the stage pill: nothing stands after it.
-    expect(undo.parentElement!.className).toContain('flex-1')
-    expect(row.lastElementChild).toBe(undo.parentElement)
-    expect(screen.queryByTestId('arc-room')).toBeNull()
+    const undo = row.querySelector('[data-tour="undo"]')!
+    expect(row.children).toHaveLength(1)
+    expect(row.className).toContain('justify-center')
+    expect(row.firstElementChild).toBe(undo)
+    expect(bar.querySelector('[data-tour="stage"]')).toBeNull()
+    expect(bar.querySelector('[data-tour="room-chip"]')).toBeNull()
+    expect(within(bar).queryByRole('button', { name: typeRow() })).toBeNull()
     expect(screen.queryByTestId('arc')).toBeNull()
     expect(arcRendered).toBe(false)
   })
+})
 
-  it('a one-room project: the chip lists only the kinds, no move-rooms row', async () => {
+describe('the stage and the room kind in the ⋮ menu (A)', () => {
+  it('«Bosqich: k/N» opens the stages in place; a pick shows that stage and folds the list', async () => {
     render(page(slot))
-    fireEvent.click(await screen.findByRole('button', { name: chipName() }))
-    expect(screen.queryByRole('button', { name: i18n.t('studio.three_d.butun_kvartira') })).toBeNull()
+    await screen.findByTestId('phone-bottom-row')
+    const row = stageRow()
+    expect(row).toHaveTextContent(/\d+\/\d+/)
+    expect(row).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.click(row)
+    expect(row).toHaveAttribute('aria-expanded', 'true')
+    const list = within(slot).getByTestId('menu-stage-list')
+    const first = within(list).getAllByRole('button')[0]
+    fireEvent.click(first)
+    expect(within(slot).queryByTestId('menu-stage-list')).toBeNull()
+    expect(stageRow()).toHaveTextContent(/1\//)
+    // «Tayyor xona» is still a choice
+    fireEvent.click(stageRow())
+    expect(within(within(slot).getByTestId('menu-stage-list')).getByRole('button', { name: i18n.t('studio.stage_view.full') })).toBeInTheDocument()
+  })
+
+  it('«Xona turi: …» opens the kinds in place; a pick is the room\'s kind', async () => {
+    render(page(slot))
+    await screen.findByTestId('phone-bottom-row')
+    fireEvent.click(within(slot).getByRole('button', { name: typeRow() }))
+    fireEvent.click(within(slot).getByRole('option', { name: i18n.t('rooms.type.hammom') }))
+    expect(useRoomStore.getState().roomType).toBe('hammom')
+    expect(within(slot).getByRole('button', { name: typeRow('hammom') })).toBeInTheDocument()
+    expect(within(slot).queryByRole('listbox')).toBeNull()
+  })
+
+  it('a room of no kind: «Xona turini tanlang» stands out in the menu', async () => {
+    useRoomStore.setState({ roomId: 'r1', name: 'Xona', roomType: null })
+    render(page(slot))
+    await screen.findByTestId('phone-bottom-row')
+    expect(within(slot).getByRole('button', { name: i18n.t('rooms.type_choose') })).toHaveAttribute('data-attention')
+  })
+
+  it('a one-room project: no «Butun kvartira», no move-rooms row', async () => {
+    render(page(slot))
+    await screen.findByTestId('phone-bottom-row')
+    expect(within(slot).queryByRole('button', { name: i18n.t('studio.three_d.butun_kvartira') })).toBeNull()
     expect(within(slot).queryByRole('button', { name: i18n.t('studio.three_d.siljitish') })).toBeNull()
   })
 })
@@ -130,14 +162,14 @@ describe('a flat of several rooms on a phone (B)', () => {
     expect(useRoomMoveStore.getState().active).toBe(false)
   })
 
-  it('the chip switches the whole flat and lists the other rooms', async () => {
+  it('the ⋮ menu switches the whole flat and lists the other rooms', async () => {
     render(page(slot))
     await within(slot).findByRole('button', { name: i18n.t('studio.three_d.siljitish') })
     expect(screen.getByTestId('focus')).toHaveTextContent('r1')
-    fireEvent.click(screen.getByRole('button', { name: chipName() }))
-    expect(within(screen.getByTestId('room-chip-menu')).getByRole('button', { name: 'Xona B' })).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: i18n.t('studio.three_d.butun_kvartira') }))
+    expect(within(slot).getByRole('button', { name: /Xona B/ })).toBeInTheDocument()
+    fireEvent.click(within(slot).getByRole('button', { name: i18n.t('studio.three_d.butun_kvartira') }))
     expect(screen.getByTestId('focus')).toHaveTextContent('null')
+    expect(within(slot).getByRole('button', { name: i18n.t('studio.three_d.butun_kvartira') })).toHaveAttribute('aria-pressed', 'true')
   })
 })
 
@@ -156,11 +188,10 @@ describe('no corner menu on a phone, whatever the room', () => {
     noArc()
   })
 
-  it('a room whose kind is not picked yet («Xona turini tanlang»)', async () => {
+  it('a room whose kind is not picked yet', async () => {
     useRoomStore.setState({ roomId: 'r1', name: 'Xona', roomType: null })
     render(page(slot))
     await screen.findByTestId('phone-bottom-row')
-    expect(screen.getByRole('button', { name: i18n.t('rooms.type_choose') })).toBeInTheDocument()
     noArc()
   })
 
@@ -168,8 +199,7 @@ describe('no corner menu on a phone, whatever the room', () => {
     flat.rooms = [ROOM, { ...ROOM, id: 'r2', name: 'Xona B' }]
     render(page(slot))
     await within(slot).findByRole('button', { name: i18n.t('studio.three_d.siljitish') })
-    fireEvent.click(screen.getByRole('button', { name: chipName() }))
-    fireEvent.click(screen.getByRole('button', { name: i18n.t('studio.three_d.butun_kvartira') }))
+    fireEvent.click(within(slot).getByRole('button', { name: i18n.t('studio.three_d.butun_kvartira') }))
     expect(screen.getByTestId('focus')).toHaveTextContent('null')
     noArc()
   })

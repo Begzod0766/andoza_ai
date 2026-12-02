@@ -18,7 +18,7 @@ const STAGE_ICONS: Record<PhaseKey | "full", LucideIcon> = {
   full: CircleCheck,
 };
 
-function StageIcon({ stage, size }: { stage: PhaseKey | "full"; size: number }) {
+export function StageIcon({ stage, size }: { stage: PhaseKey | "full"; size: number }) {
   const Icon = STAGE_ICONS[stage] ?? CircleCheck;
   return <Icon size={size} aria-hidden="true" data-stage-icon={stage} className="shrink-0" />;
 }

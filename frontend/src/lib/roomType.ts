@@ -45,7 +45,7 @@ export function effectiveRoomType(type: string | null | undefined, name: string)
 }
 
 /**
- * The kind the studio's menus go by: the store's while it holds this room — a pick (RoomTypeChip,
+ * The kind the studio's menus go by: the store's while it holds this room — a pick (PhoneMenuRows,
  * RoomTypeBadge) is there at once, while the room's fetched copy only follows once its PATCH is back
  * and the query refetched — else that copy's; either way the guess from the name when there is none.
  */

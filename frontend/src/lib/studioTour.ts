@@ -13,12 +13,13 @@ const SURFACE: StudioTourStep = { id: "surface", kind: "do", targets: ["scene"] 
 // the corner menu's Mebel until the owner had that menu taken off the phone).
 const FURNITURE: StudioTourStep = { id: "furniture", kind: "do", targets: ["floor-mebel"] };
 
-/** The phone's tour: seven steps, the ones the owner kept (2026-12-02, spec studio-qollanma-yangilash). */
+/** The phone's tour: six steps (2026-12-02, spec studio-qollanma-yangilash; the room and stage steps became one ⋮ step). */
 export const STUDIO_TOUR_STEPS: readonly StudioTourStep[] = [
   SURFACE,
   FURNITURE,
-  { id: "room", kind: "show", targets: ["room-chip"] },
-  { id: "stage", kind: "do", targets: ["stage", "stage-list"] },
+  // The stage and the room's kind are ⋮ rows on a phone now (owner's brief 2026-12-02, «ha, topshir»):
+  // one step shows ⋮ and says what is in it (its text follows the room: data-tour-variant on ⋮).
+  { id: "menu", kind: "show", targets: ["menu"] },
   { id: "undo", kind: "show", targets: ["undo"] },
   { id: "camera", kind: "show", targets: ["camera"] },
   { id: "lock", kind: "show", targets: ["lock"] },

@@ -620,7 +620,8 @@
       "aria": "2D plan / 3D view"
     },
     "menu": {
-      "more": "More"
+      "more": "More",
+      "type_badge": "Room type not chosen"
     },
     "tools": {
       "aria": "Editing tools"
@@ -1052,7 +1053,10 @@
       },
       "menu": {
         "body": "Sizes, doors and windows, sharing, qibla and sun time are here",
-        "body_flat": "Sizes, sharing, qibla, sun time and the flat's other rooms are here"
+        "body_flat": "Sizes, sharing, qibla, sun time and the flat's other rooms are here",
+        "body_phone": "In ⋮: the stage, the room type, sizes, sharing and more",
+        "body_phone_untyped": "The dot on ⋮ — choose the room type, the rings adapt to it. The stage is here too",
+        "body_phone_flat": "In ⋮: the stage, the room type, “Whole flat” and the other rooms"
       },
       "help": {
         "body": "Watch the guide again any time"

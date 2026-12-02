@@ -9,6 +9,9 @@ interface StudioMenuProps {
   tourId?: string
   /** The tour's text for this button (`data-tour-variant`): "flat" in a flat of several rooms. */
   tourVariant?: string
+  /** A small dot on the button, with this as its spoken name: something in the menu wants a look
+   *  (on a phone: the room's kind is not chosen yet). */
+  badge?: string
 }
 
 /**
@@ -17,7 +20,7 @@ interface StudioMenuProps {
  * The forwarded ref is the button, which the share popover returns focus to.
  */
 export const StudioMenu = forwardRef<HTMLButtonElement | null, StudioMenuProps>(function StudioMenu(
-  { open, onOpenChange, children, tourId, tourVariant },
+  { open, onOpenChange, children, tourId, tourVariant, badge },
   ref,
 ) {
   const { t } = useTranslation()
@@ -56,16 +59,20 @@ export const StudioMenu = forwardRef<HTMLButtonElement | null, StudioMenuProps>(
         data-tour={tourId}
         data-tour-variant={tourVariant}
         onClick={() => onOpenChange(!open)}
-        aria-label={t('studio.menu.more')}
+        aria-label={badge ? `${t('studio.menu.more')} — ${badge}` : t('studio.menu.more')}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}
         // 44 pt on a phone (QA 2026-12-02 W5); the desktop header keeps 40.
-        className="w-11 h-11 lg:w-10 lg:h-10 rounded-full bg-card-soft text-ink-muted flex items-center justify-center hover:bg-line transition-colors"
+        className="relative w-11 h-11 lg:w-10 lg:h-10 rounded-full bg-card-soft text-ink-muted flex items-center justify-center hover:bg-line transition-colors"
       >
         <svg width="18" height="18" viewBox="0 0 18 18" fill="currentColor" aria-hidden="true">
           <circle cx="9" cy="4" r="1.5"/><circle cx="9" cy="9" r="1.5"/><circle cx="9" cy="14" r="1.5"/>
         </svg>
+        {badge && (
+          <span data-testid="menu-badge" aria-hidden="true"
+            className="absolute right-1 top-1 h-2.5 w-2.5 rounded-full bg-accent ring-2 ring-card" />
+        )}
       </button>
       {open && (
         <div

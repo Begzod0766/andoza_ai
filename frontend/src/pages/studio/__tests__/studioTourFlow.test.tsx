@@ -29,6 +29,7 @@ vi.mock('@/lib/api', async (orig) => ({
   getRooms: vi.fn(),
   listCatalogFurniture: vi.fn(),
   getCatalogFurniture: vi.fn(),
+  updateRoom: vi.fn().mockResolvedValue({}),
 }))
 vi.mock('../three-d/ThreeDCanvasScene', async () => {
   const { useEffect } = await import('react')
@@ -61,6 +62,12 @@ const ui = () => (
 const q = (id: string) => document.querySelector(`[data-tour="${id}"]`)
 const body = (id: string, variant?: string) => i18n.t(`studio.tour.${id}.${variant ? `body_${variant}` : 'body'}`)
 const card = (id: string, variant?: string) => screen.findByRole('dialog', { name: body(id, variant) }, { timeout: 3000 })
+// A step's card once its count has settled: the page shows a step's later targets an effect after the
+// step starts, so for a frame a show step can read as the last one.
+const cardAt = async (id: string, count: string, variant?: string) => {
+  await card(id, variant)
+  await waitFor(() => expect(screen.getByRole('dialog', { name: body(id, variant) })).toHaveTextContent(count))
+}
 // The card's own buttons (a show step's hole is a Next button too).
 const inCard = (name: string) => within(screen.getByRole('dialog')).getByRole('button', { name })
 const next = () => fireEvent.click(inCard(i18n.t('studio.tour.next')))
@@ -71,6 +78,8 @@ beforeEach(() => {
   compact = true
   localStorage.clear()
   useRoomStore.getState().resetRoom()
+  // The store holds the room, as after a real load (the ⋮ kind row and its dot wait for that).
+  useRoomStore.setState({ roomId: 'r1', name: ROOM.name, roomType: 'mehmonxona' })
   useViewLockStore.setState({ locked: false })
   vi.mocked(getRoom).mockResolvedValue(ROOM as Awaited<ReturnType<typeof getRoom>>)
   vi.mocked(getRooms).mockResolvedValue([ROOM] as Awaited<ReturnType<typeof getRooms>>)
@@ -102,9 +111,9 @@ function keepPractice() {
   fireEvent.click(screen.getByRole('button', { name: i18n.t('studio.tour.practice_keep') }))
 }
 
-describe('the phone tour (7 steps)', () => {
-  it('lists the seven steps the owner chose', () => {
-    expect(STUDIO_TOUR_STEPS.map((s) => s.id)).toEqual(['surface', 'furniture', 'room', 'stage', 'undo', 'camera', 'lock'])
+describe('the phone tour (6 steps)', () => {
+  it('lists the six steps: the room kind and the stage are one ⋮ step (2026-12-02, «ha, topshir»)', () => {
+    expect(STUDIO_TOUR_STEPS.map((s) => s.id)).toEqual(['surface', 'furniture', 'menu', 'undo', 'camera', 'lock'])
   })
 
   it('targets_present: every step\'s first target is on the phone\'s Studio, and none twice', async () => {
@@ -115,24 +124,22 @@ describe('the phone tour (7 steps)', () => {
     for (const step of STUDIO_TOUR_STEPS) {
       expect(document.querySelectorAll(`[data-tour="${step.targets[0]}"]`), step.id).toHaveLength(1)
     }
-    // the corner menu is gone from the phone
+    // the corner menu is gone from the phone, and the stage pill and the room chip from its 3D
     expect(document.querySelector('[data-tour^="arc"]')).toBeNull()
+    expect(document.querySelector('[data-tour="stage"]')).toBeNull()
+    expect(document.querySelector('[data-tour="room-chip"]')).toBeNull()
   })
 
-  it('room_of_a_known_kind: runs 1/7 … 7/7 to the end, and remembers it under v3', async () => {
+  it('room_of_a_known_kind: runs 1/6 … 6/6 to the end, and remembers it under v3', async () => {
     render(ui())
-    await surfaceAndFurniture(7)
-    expect(await card('room')).toHaveTextContent('3/7')
+    await surfaceAndFurniture(6)
+    await cardAt('menu', '3/6', 'phone')
     next()
-    expect(await card('stage')).toHaveTextContent('4/7')
-    fireEvent.click(q('stage') as HTMLElement)
-    const list = q('stage-list') as HTMLElement
-    fireEvent.click(list.querySelectorAll('button')[1])
-    expect(await card('undo')).toHaveTextContent('5/7')
+    await cardAt('undo', '4/6')
     next()
-    expect(await card('camera')).toHaveTextContent('6/7')
+    await cardAt('camera', '5/6')
     next()
-    expect(await card('lock')).toHaveTextContent('7/7')
+    await cardAt('lock', '6/6')
     done()
     keepPractice()
     await wait(20)
@@ -141,36 +148,69 @@ describe('the phone tour (7 steps)', () => {
     expect(STUDIO_TOUR_KEY).toBe('studio.tour.v3.done')
   })
 
-  it('room_of_no_kind: the room step asks for a kind', async () => {
+  it('room_of_no_kind: the ⋮ step points at the dot and asks for a kind', async () => {
     vi.mocked(getRoom).mockResolvedValue({ ...ROOM, name: 'Xona 1', room_type: null } as unknown as Awaited<ReturnType<typeof getRoom>>)
+    useRoomStore.setState({ name: 'Xona 1', roomType: null })
     render(ui())
-    await surfaceAndFurniture(7)
-    expect(await card('room', 'untyped')).toHaveTextContent('3/7')
+    await surfaceAndFurniture(6)
+    await cardAt('menu', '3/6', 'phone_untyped')
+    expect(screen.getByTestId('menu-badge')).toBeInTheDocument()
   })
 
-  it('flat: the room step names the whole flat and the other rooms', async () => {
+  it('flat: the ⋮ step names the whole flat and the other rooms', async () => {
     vi.mocked(getRooms).mockResolvedValue([ROOM, { ...ROOM, id: 'r2', name: 'Oshxona', room_type: 'oshxona' }] as Awaited<ReturnType<typeof getRooms>>)
     render(ui())
-    await surfaceAndFurniture(7)
-    expect(await card('room', 'flat')).toHaveTextContent('3/7')
+    await surfaceAndFurniture(6)
+    await cardAt('menu', '3/6', 'phone_flat')
   })
 
   it('lock_on: the tour lifts the lock, says it comes back, and puts it back at the end', async () => {
     useViewLockStore.setState({ locked: true })
     render(ui())
-    await surfaceAndFurniture(7)
+    await surfaceAndFurniture(6)
     expect(useViewLockStore.getState().locked).toBe(false)
-    await card('room'); next()
-    await card('stage')
-    fireEvent.click(q('stage') as HTMLElement)
-    fireEvent.click((q('stage-list') as HTMLElement).querySelectorAll('button')[1])
-    await card('undo'); next()
-    await card('camera'); next()
-    expect(await card('lock', 'restored')).toHaveTextContent('7/7')
+    await cardAt('menu', '3/6', 'phone'); next()
+    await cardAt('undo', '4/6'); next()
+    await cardAt('camera', '5/6'); next()
+    await cardAt('lock', '6/6', 'restored')
     done()
     keepPractice()
     await wait(20)
     expect(useViewLockStore.getState().locked).toBe(true)
+  })
+})
+
+describe('the ⋮ dot on a phone', () => {
+  it('is on while the room\'s kind is unknown and goes once a kind is picked in ⋮', async () => {
+    localStorage.setItem(STUDIO_TOUR_KEY, '1')
+    vi.mocked(getRoom).mockResolvedValue({ ...ROOM, name: 'Xona 1', room_type: null } as unknown as Awaited<ReturnType<typeof getRoom>>)
+    useRoomStore.setState({ name: 'Xona 1', roomType: null })
+    render(ui())
+    await screen.findByText('canvas')
+    const badge = await screen.findByTestId('menu-badge')
+    expect(badge).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(i18n.t('studio.menu.more')) }))
+    fireEvent.click(within(await screen.findByTestId('phone-menu-rows')).getByRole('button', { name: i18n.t('rooms.type_choose') }))
+    fireEvent.click(screen.getByRole('option', { name: i18n.t('rooms.type.hammom') }))
+    await waitFor(() => expect(screen.queryByTestId('menu-badge')).toBeNull())
+  })
+
+  it('is off for a room of known kind', async () => {
+    localStorage.setItem(STUDIO_TOUR_KEY, '1')
+    render(ui())
+    await screen.findByText('canvas')
+    await wait(50)
+    expect(screen.queryByTestId('menu-badge')).toBeNull()
+  })
+
+  it('is never on a desktop, whose header has the kind', async () => {
+    compact = false
+    vi.mocked(getRoom).mockResolvedValue({ ...ROOM, name: 'Xona 1', room_type: null } as unknown as Awaited<ReturnType<typeof getRoom>>)
+    useRoomStore.setState({ name: 'Xona 1', roomType: null })
+    render(ui())
+    await screen.findByText('canvas')
+    await wait(50)
+    expect(screen.queryByTestId('menu-badge')).toBeNull()
   })
 })
 
@@ -232,7 +272,7 @@ describe('the tour copy', () => {
     const keys = [
       'surface.body', 'furniture.body', 'room.body', 'room.body_untyped', 'room.body_flat', 'stage.body', 'stage.body_desktop',
       'design.body', 'undo.body', 'undo.body_desktop', 'camera.body', 'lock.body', 'lock.body_restored', 'ai.body',
-      'menu.body', 'menu.body_flat', 'help.body',
+      'menu.body', 'menu.body_flat', 'menu.body_phone', 'menu.body_phone_untyped', 'menu.body_phone_flat', 'help.body',
     ]
     for (const lng of ['uz', 'ru', 'en']) {
       for (const k of keys) expect(i18n.exists(`studio.tour.${k}`, { lng }), `${lng} ${k}`).toBe(true)

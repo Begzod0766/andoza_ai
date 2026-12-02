@@ -36,6 +36,7 @@ import { UnsavedChangesGuard } from "@/components/studio/UnsavedChangesGuard";
 import { useToast } from "@/components/ui/Toast";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { StudioMenu } from "@/components/studio/StudioMenu";
+import { roomKindKnown } from "@/components/studio/PhoneMenuRows";
 import { useAppThemeAttribute } from "@/hooks/useAppThemeAttribute";
 import { DiscardDesignMenuItem } from "@/components/studio/DiscardDesignMenuItem";
 import { StudioTour, isTourTargetShown, type StudioTourFinishReason } from "@/components/studio/StudioTour";
@@ -540,6 +541,9 @@ export default function StudioPage() {
   // The header's type is the store's room's: hidden while the store holds another room, and
   // while a page load (store holding none) is still fetching this one.
   const typeNotKnownYet = storeRoomId ? storeRoomId !== roomId : !!roomId && apiRoom === undefined && !error;
+  // On a phone, the room's kind lives in ⋮ (PhoneMenuRows): unknown — neither picked nor guessed — ⋮ wears a
+  // dot. Only once the store holds this room, as the ⋮ row itself (a pick is PATCHed to the store's room).
+  const kindUnknown = compact && !!storeRoomId && storeRoomId === roomId && !roomKindKnown(roomType, name);
 
   const fetchStatus: FetchStatus = !error
     ? "ok"
@@ -763,7 +767,11 @@ export default function StudioPage() {
               ?
             </button>
             <div className="relative">
-              <StudioMenu ref={menuButtonRef} tourId="menu" tourVariant={flatTour ? "flat" : undefined} open={menuOpen} onOpenChange={setMenuOpen}>
+              <StudioMenu ref={menuButtonRef} tourId="menu" open={menuOpen} onOpenChange={setMenuOpen}
+                // A phone's tour step on ⋮ says what is in it for this room; the desktop's names the flat's rooms.
+                tourVariant={compact ? (flatTour ? "phone_flat" : kindUnknown ? "phone_untyped" : "phone") : flatTour ? "flat" : undefined}
+                // On a phone the room's kind is a ⋮ row: while it is unknown, ⋮ wears a dot.
+                badge={kindUnknown ? t('studio.menu.type_badge') : undefined}>
                 <div ref={setMenuSlotEl} />
                 {/* The way to the sizes on a phone, where the header's size line is hidden. */}
                 <button

@@ -28,12 +28,11 @@ function throwingStorage(): Storage {
 }
 
 describe("STUDIO_TOUR_STEPS", () => {
-  it("phone: the seven steps the owner chose (2026-12-02), with their kinds and targets", () => {
+  it("phone: six steps — the room kind and the stage are one ⋮ step (2026-12-02, «ha, topshir»)", () => {
     expect(STUDIO_TOUR_STEPS.map((s) => [s.id, s.kind, s.targets])).toEqual([
       ["surface", "do", ["scene"]],
       ["furniture", "do", ["floor-mebel"]],
-      ["room", "show", ["room-chip"]],
-      ["stage", "do", ["stage", "stage-list"]],
+      ["menu", "show", ["menu"]],
       ["undo", "show", ["undo"]],
       ["camera", "show", ["camera"]],
       ["lock", "show", ["lock"]],

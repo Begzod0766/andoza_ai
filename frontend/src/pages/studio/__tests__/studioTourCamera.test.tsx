@@ -4,7 +4,7 @@
 // left the camera at — before the tour and between its steps — on a phone (375 and 402 pt) and a
 // desktop, in a single room and a flat; and the camera goes back where it was when the tour ends.
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest'
-import { render, screen, fireEvent, act, within, renderHook } from '@testing-library/react'
+import { render, screen, fireEvent, act, within, renderHook, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import * as THREE from 'three'
@@ -111,7 +111,7 @@ const point = (to: Vec3) => { cam.position.set(...to); cam.target.set(...LOOK) }
 
 /** The card of a step, by its text (any variant), and the camera as it came up. */
 async function card(id: string): Promise<{ el: HTMLElement; pose: ReturnType<typeof pose> }> {
-  const names = [body(id), ...['flat', 'untyped', 'desktop', 'restored'].map((v) => i18n.t(`studio.tour.${id}.body_${v}`, { defaultValue: '' }))].filter(Boolean)
+  const names = [body(id), ...['flat', 'untyped', 'desktop', 'restored', 'phone', 'phone_untyped', 'phone_flat'].map((v) => i18n.t(`studio.tour.${id}.body_${v}`, { defaultValue: '' }))].filter(Boolean)
   const el = await screen.findByRole('dialog', { name: (n) => names.includes(n) }, { timeout: 3000 })
   return { el, pose: pose() }
 }
@@ -122,9 +122,11 @@ async function card(id: string): Promise<{ el: HTMLElement; pose: ReturnType<typ
  */
 async function runTour(steps: string[], angle: Vec3) {
   const seen: { id: string; pose: ReturnType<typeof pose>; text: string }[] = []
-  for (const id of steps) {
+  for (const [i, id] of steps.entries()) {
     const c = await card(id)
-    seen.push({ id, pose: c.pose, text: c.el.textContent ?? '' })
+    // The count settles an effect after the step starts (its later targets come back then).
+    await waitFor(() => expect(screen.getByRole('dialog')).toHaveTextContent(`${i + 1}/${steps.length}`))
+    seen.push({ id, pose: c.pose, text: screen.getByRole('dialog').textContent ?? '' })
     point(angle)
     if (id === 'surface') act(() => emitTourEvent('surface-picked'))
     else if (id === 'furniture') act(() => { useRoomStore.getState().placeFurniture({ id: 'practice', furniture_id: 'sofa', x: 0, y: 0, rotation: 0 }) })
@@ -139,7 +141,7 @@ async function runTour(steps: string[], angle: Vec3) {
   await wait(30)
   return seen
 }
-const PHONE = ['surface', 'furniture', 'room', 'stage', 'undo', 'camera', 'lock']
+const PHONE = ['surface', 'furniture', 'menu', 'undo', 'camera', 'lock']
 const DESKTOP = ['surface', 'furniture', 'stage', 'design', 'room', 'undo', 'camera', 'lock', 'ai', 'menu', 'help']
 
 function viewport(w: number, h: number) {
@@ -201,11 +203,12 @@ describe('the tour camera, phone', () => {
     render(ui())
     await card('surface'); act(() => emitTourEvent('surface-picked'))
     await card('furniture'); act(() => { useRoomStore.getState().placeFurniture({ id: 'practice', furniture_id: 'sofa', x: 0, y: 0, rotation: 0 }) })
-    await card('room')
+    await card('menu')
+    await waitFor(() => expect(screen.getByRole('dialog')).toHaveTextContent('3/6'))
     point(ANGLES.corner)
     const before = cam.versions.length
     fireEvent.click(inCard(i18n.t('studio.tour.next')))
-    const c = await card('stage')
+    const c = await card('undo')
     expect(cam.versions.length).toBeGreaterThan(before)
     expect(c.pose.position).toEqual(NORMAL)
   })

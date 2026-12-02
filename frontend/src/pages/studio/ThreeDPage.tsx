@@ -76,14 +76,13 @@ import { SUN_INTENSITY } from "./three-d/SceneEnvironment";
 import { ToolsDrawerPanel } from "./three-d/ToolsDrawerPanel";
 import { MoveModeBar } from "./three-d/MoveModeBar";
 import { useRoomFocus } from "./three-d/useRoomFocus";
-import { roomListEntries } from "@/lib/roomList";
 import { DesignPanelDock } from "./three-d/DesignPanelDock";
 import { ThreeDOverlaySheets } from "./three-d/ThreeDOverlaySheets";
 import { useTranslation } from "react-i18next";
 import { RenderSheet } from "@/components/studio/RenderSheet";
 import { StageBanner } from "@/components/studio/StageBanner";
 import { MobileStagePicker } from "@/components/studio/MobileStagePicker";
-import { RoomTypeChip } from "@/components/studio/RoomTypeChip";
+import { PhoneMenuRows } from "@/components/studio/PhoneMenuRows";
 import { PipeCardSheet } from "./three-d/PipeCard";
 import { TapDebugPanel } from "@/components/studio/TapDebugPanel";
 import { ViewStillSheet, viewStillFilename, type ViewStill } from "@/components/studio/ViewStillSheet";
@@ -373,8 +372,6 @@ export default function ThreeDPage() {
   const viewStage = useRoomStore((s) => s.viewStage);
   /** The phone's stage list is open (MobileStagePicker). */
   const [stageListOpen, setStageListOpen] = useState(false);
-  /** The phone's room-type list is open (RoomTypeChip, beside the stage pill). */
-  const [roomTypeListOpen, setRoomTypeListOpen] = useState(false);
   /** The corner menu's rings are open: the stage banner steps aside, as they rise over it. */
   useEffect(() => {
     setViewStage(initialViewStage(openArgs));
@@ -1088,6 +1085,19 @@ export default function ThreeDPage() {
             ? { on: moveRoomsOn, toggle: toggleMoveRooms } : undefined}
           gallery={compact && savedRenders.length > 0 && showsEditingCorners({ panorama, cameraStation })
             ? { count: savedRenders.length, open: () => { setRenderMode('gallery'); setShowRender(true); } } : undefined}
+          // On a phone the stage and the room's kind lead the menu (owner's brief 2026-12-02, «ha, topshir»).
+          top={compact && !planShown ? (
+            <PhoneMenuRows
+              roomId={storeRoomId === room.id ? room.id : undefined}
+              stages={stages}
+              view={viewStage}
+              onPick={pickStage}
+              onFull={() => setViewStage('full')}
+              flat={flatShown && showsEditingCorners({ panorama, cameraStation })
+                ? { on: focusedRoomId === null, toggle: () => setFocusedRoomId(focusedRoomId === null ? room.id : null) } : undefined}
+              onDone={closeMenu}
+            />
+          ) : undefined}
         />
 
         {/* Canvas area. relative: anchors the Mebelirovka top-right control
@@ -1176,43 +1186,21 @@ export default function ThreeDPage() {
               list), then what is not in yet and the way back to the finished room. */}
           {/* z-30 like the tap hint, under every sheet; while the stage list is open it goes over the
               3D's own floating buttons (drei <Html>, z 83) too. */}
-          {/* On a phone (spec 2026-12-01; laid out again 2026-12-02) the bottom row is the stage pill
-              at the left and undo/redo centred in the rest, 44 pt on one centre line. The room's kind
-              (RoomTypeChip) stands over the stage pill — that is the owner's «A» (2026-12-02): the
-              chip at the foot, by the stage — and the banner over both. Lists rise from their
-              buttons. No corner menu: the owner had it taken off the phone (2026-12-02, «Butunlay
-              olib tashla»); what it held is on the floor, wall and ceiling rings. */}
+          {/* On a phone (spec 2026-12-01; laid out again 2026-12-02, «ha, topshir») the bottom row is
+              undo/redo alone, in the middle, 44 pt: the stage pill and the room-type chip that stood
+              there are rows of the ⋮ menu now (PhoneMenuRows, passed to ToolsDrawerPanel above). The
+              stage banner stays over it. No corner menu: the owner had it taken off the phone
+              (2026-12-02, «Butunlay olib tashla»); what it held is on the floor, wall and ceiling rings. */}
           {compact ? (
             !tourHidesFloating && !planShown && (
               <div
                 data-testid="phone-bottom-bar"
-                className={`pointer-events-none absolute bottom-3 left-3 right-3 flex flex-col items-start gap-2 ${stageListOpen || roomTypeListOpen ? 'z-[90]' : 'z-30'}`}
+                className="pointer-events-none absolute bottom-3 left-3 right-3 z-30 flex flex-col items-start gap-2"
               >
                 <StageBanner compact />
-                {/* Only once the store holds THIS room, as in the header (StudioPage typeNotKnownYet):
-                    a pick is PATCHed to the room in the store. In a flat of several rooms it is the
-                    flat's menu too: the whole flat, and the other rooms (no camera then, as Flat was). */}
-                {storeRoomId === room.id && (
-                  <div className="pointer-events-auto">
-                    <RoomTypeChip
-                      tourId="room-chip"
-                      roomId={room.id}
-                      onOpenChange={setRoomTypeListOpen}
-                      flat={flatShown && showsEditingCorners({ panorama, cameraStation }) ? {
-                        on: focusedRoomId === null,
-                        toggle: () => setFocusedRoomId(focusedRoomId === null ? room.id : null),
-                        rooms: roomListEntries(aptRooms, room.id).filter((r) => !r.current),
-                        onOpenRoom: (id) => void openRoom(id),
-                      } : undefined}
-                    />
-                  </div>
-                )}
-                <div data-testid="phone-bottom-row" className="flex w-full items-center gap-2 [&>*]:pointer-events-auto">
-                  <MobileStagePicker opens="up" stages={stages} view={viewStage} onPick={pickStage} onFull={() => setViewStage('full')} onOpenChange={setStageListOpen} closed={roomTypeListOpen} />
-                  <div className="flex min-w-0 flex-1 justify-center !pointer-events-none">
-                    <div data-tour="undo" className="pointer-events-auto flex-shrink-0">
-                      <UndoRedoButtons floating />
-                    </div>
+                <div data-testid="phone-bottom-row" className="flex w-full items-center justify-center">
+                  <div data-tour="undo" className="pointer-events-auto flex-shrink-0">
+                    <UndoRedoButtons floating />
                   </div>
                 </div>
               </div>
