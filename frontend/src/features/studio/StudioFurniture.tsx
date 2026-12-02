@@ -28,7 +28,7 @@ import { useTranslation } from "react-i18next";
 import { fixtureDisplayName } from "@/lib/fixtureName";
 import { intlLocale } from "@/i18n";
 import { SelectionOutline } from "./SelectionOutline";
-import type { PlacedFurniture, UserFurnitureEntry } from "@/store/roomStore";
+import type { PlacedFurniture, RoomGeometry, UserFurnitureEntry } from "@/store/roomStore";
 import { FURNITURE_CATALOG } from "@/lib/furnitureCatalog";
 import { resolveCatalogEntry } from "@/lib/furnitureEntry";
 import {
@@ -58,7 +58,7 @@ function useDrawnShift(item: PlacedFurniture): number {
 import { turnedSize, yawRadians, type ModelYaw } from "@/lib/modelYaw";
 import { lengthStretch } from "@/lib/modelSize";
 import { furnitureRoomBounds, measuredFootprints } from "./furnitureNudge";
-import { hungDragPose, isHung, wallPlane } from "@/lib/furnitureMount";
+import { hungDragPose, hungDrawnPose, isHung, wallPlane } from "@/lib/furnitureMount";
 
 // ─── Shared furniture entry (catalog + user-uploaded) ─────────────────────────
 
@@ -205,6 +205,18 @@ function hungY(item: PlacedFurniture): number {
   return isHung(item) ? (item.elevationMm ?? 0) / 1000 : 0
 }
 
+/**
+ * Where a piece is drawn, metres: where it was saved, or — hung — by the size its model is actually
+ * drawn at, back on its wall and under the ceiling (lib/furnitureMount hungDrawnPose; phone QA 2026-12-02:
+ * a mis-scaled upload drawn ceiling-high went half through the wall and the ceiling).
+ */
+function drawnPosition(item: PlacedFurniture, drawn: { w: number; d: number; h: number }, geometry: RoomGeometry, ceilingMm: number) {
+  const pose = isHung(item) ? hungDrawnPose(geometry, item, drawn, ceilingMm) : null
+  return pose
+    ? { x: pose.x / 1000, y: pose.elevationMm / 1000, z: pose.y / 1000 }
+    : { x: item.x / 1000, y: hungY(item), z: item.y / 1000 }
+}
+
 export function FurnitureItem({ item }: { item: PlacedFurniture }) {
   const entry = useFurnitureEntry(item.furniture_id)
   const shift = useDrawnShift(item)
@@ -236,6 +248,7 @@ export function FurnitureItem({ item }: { item: PlacedFurniture }) {
     }
   }, [cloned]);
   const ceilingHeight = useRoomStore((st) => st.ceilingHeight);
+  const roomGeometry = useRoomStore((st) => st.geometry);
 
   // A do'kon catalog model has no authored scale — detect it from the loaded
   // GLB's own geometry, same heuristic a fresh user import goes through.
@@ -252,13 +265,15 @@ export function FurnitureItem({ item }: { item: PlacedFurniture }) {
   if (!entry || !modelPath) return null;
   // Never through the ceiling: the model's own scale is brought under it (QA 2026-11-05 #3).
   const s = ceilingFitScale(autoScale ?? entry.scale, rawHeight, ceilingHeight) * (item.scaleOverride ?? 1);
-  const ls = lengthStretch(item.lengthCm, turnedSize({ w: rawW, d: rawD }, entry.modelYaw ?? 0).w * s);
+  const turned = turnedSize({ w: rawW, d: rawD }, entry.modelYaw ?? 0);
+  const ls = lengthStretch(item.lengthCm, turned.w * s);
+  const at = drawnPosition(item, { w: turned.w * s * ls, d: turned.d * s, h: rawHeight * s }, roomGeometry, ceilingHeight);
   // The model's own yaw turns it to face the room first; the placement's
   // rotation turns it from there. Bottom alignment is unaffected: a turn
   // about Y leaves box.min.y where it was.
   return (
     <group
-      position={[item.x / 1000, hungY(item) + yOffUnit * s, item.y / 1000]}
+      position={[at.x, at.y + yOffUnit * s, at.z]}
       rotation={[0, item.rotation, 0]}
       scale={s}
     >
@@ -466,6 +481,7 @@ export function DraggableFurnitureItem({
   // A do'kon catalog model has no authored scale — detect it from the loaded
   // GLB's own geometry, same heuristic a fresh user import goes through.
   const ceilingHeight = useRoomStore((st) => st.ceilingHeight)
+  const roomGeometry = useRoomStore((st) => st.geometry)
   // The model's own scale, brought under the ceiling when it is taller than the room
   // (QA 2026-11-05 #3); the user's own resize (scaleOverride) still applies on top.
   const effScale = useMemo(() => {
@@ -510,12 +526,15 @@ export function DraggableFurnitureItem({
   // props as they were, and the model would stay drawn where the finger let go of it.
   useLayoutEffect(() => {
     if (isDragging) return
-    groupRef.current?.position.set(item.x / 1000, hungY(item), item.y / 1000)
+    const s = effScale * (item.scaleOverride ?? 1)
+    const at = drawnPosition(item, { w: geomHW * 2 * s * lengthStretch(item.lengthCm, geomHW * 2 * s), d: geomHD * 2 * s, h: geomHH * 2 * s }, roomGeometry, ceilingHeight)
+    groupRef.current?.position.set(at.x, at.y, at.z)
     primitiveRef.current?.rotation.set(0, item.rotation, 0)
     primitiveRef.current?.scale.setScalar(effScale * (item.scaleOverride ?? 1))
     selRef.current?.rotation.set(0, item.rotation, 0)
     invalidate()
-  }, [isDragging, item.x, item.y, item.rotation, item.scaleOverride, item.elevationMm, item.wallId, effScale, invalidate])
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isDragging, item.x, item.y, item.rotation, item.scaleOverride, item.elevationMm, item.wallId, item.lengthCm, effScale, geomHW, geomHD, geomHH, roomGeometry, ceilingHeight, invalidate])
 
   useFrame(() => {
     if (!isDragging) {
@@ -570,6 +589,7 @@ export function DraggableFurnitureItem({
   const ls = lengthStretch(item.lengthCm, geomHW * 2 * s)
   const fw = geomHW * s * 2 * ls   // actual footprint width
   const fd = geomHD * s * 2   // actual footprint depth
+  const at = drawnPosition(item, { w: fw, d: fd, h: geomHH * 2 * s }, roomGeometry, ceilingHeight)
   // In 'select' mode every model is directly draggable, selected or not (see
   // startDragFromMesh) — 'grab' says so.
   const meshCursor = toolMode === 'select' ? 'grab'
@@ -579,7 +599,7 @@ export function DraggableFurnitureItem({
                    : 'grab'
 
   return (
-    <group ref={groupRef} userData={{ pressItem: true }} position={[item.x / 1000, hungY(item), item.y / 1000]}>
+    <group ref={groupRef} userData={{ pressItem: true }} position={[at.x, at.y, at.z]}>
       <group ref={primitiveRef} position={[0, yOff, 0]} rotation={[0, item.rotation, 0]} scale={s}>
         {/* A kitchen set cut to its wall: stretched along its width only (prod e2e 2026-11-18). */}
         <group position={[0, 0, shift / s]} rotation={[0, yawRadians(modelYaw), 0]} scale={stretchAxes(ls, modelYaw)}>
@@ -1034,8 +1054,11 @@ export function DraggableFurnitureModels({
         h: heightsRef.current.get(item.id) ?? (entry?.sizeM.h || 0.8) * so,
       }
       wallPlaneRef.current.setFromNormalAndCoplanarPoint(new THREE.Vector3(plane.nx, 0, plane.nz), new THREE.Vector3(plane.x, 0, plane.z))
+      // From where it is drawn, by its drawn size (hungDrawnPose), so the press does not make it jump.
+      const drawn = hungDrawnPose(geometry, item, size, useRoomStore.getState().ceilingHeight)
+      if (drawn) dragPosRef.current.set(drawn.x / 1000, drawn.elevationMm / 1000, drawn.y / 1000)
       // The piece's middle on its wall's face, less the point grabbed: kept while it follows the finger.
-      const mid = { x: item.x / 1000 - plane.nx * size.d / 2, y: hungY(item) + size.h / 2, z: item.y / 1000 - plane.nz * size.d / 2 }
+      const mid = { x: dragPosRef.current.x - plane.nx * size.d / 2, y: dragPosRef.current.y + size.h / 2, z: dragPosRef.current.z - plane.nz * size.d / 2 }
       const grab = wallHitAt(clientX, clientY, hitPoint.current)
         ? { x: mid.x - hitPoint.current.x, y: mid.y - hitPoint.current.y, z: mid.z - hitPoint.current.z }
         : { x: 0, y: 0, z: 0 }

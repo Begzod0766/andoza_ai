@@ -147,6 +147,26 @@ export function alongOnWallMm(geometry: RoomGeometry, wallId: string, p: { x: nu
   return w ? Math.round(((p.x - w.midX) * w.dirX + (p.z - w.midZ) * w.dirZ + w.length / 2) * 1000) : null
 }
 
+/**
+ * Where a hung piece is drawn, by the size it is actually drawn at (phone QA 2026-12-02). It was hung by
+ * its catalog or upload size, and a model can be drawn bigger than that (a mis-scaled upload is brought to
+ * the ceiling's height): drawn at the saved centre it went half through the wall and through the ceiling.
+ * So its back goes on the wall by its drawn depth, it stays inside the wall's ends by its drawn width, and
+ * its top under the ceiling. A piece drawn as its catalog says is drawn exactly where it was saved. Null
+ * for a wall the room no longer has: the caller draws it where it was saved.
+ */
+export function hungDrawnPose(
+  geometry: RoomGeometry, item: Pick<PlacedFurniture, 'x' | 'y' | 'wallId' | 'elevationMm'>,
+  drawn: { w: number; d: number; h: number }, ceilingMm: number,
+): { x: number; y: number; rotation: number; elevationMm: number } | null {
+  if (!item.wallId) return null
+  const along = alongOnWallMm(geometry, item.wallId, { x: item.x / 1000, z: item.y / 1000 })
+  if (along === null) return null
+  const pose = hungPose(geometry, item.wallId, along, drawn)!
+  const top = Math.max(0, ceilingMm - drawn.h * 1000)
+  return { x: pose.x, y: pose.y, rotation: pose.rotation, elevationMm: Math.round(Math.max(0, Math.min(top, item.elevationMm ?? 0))) }
+}
+
 /** Where a hung piece goes while dragged: the finger's point on its wall plane (world metres) gives the
  *  place along the wall and the height of its middle. Null for a wall the room does not have. */
 export function hungDragPose(

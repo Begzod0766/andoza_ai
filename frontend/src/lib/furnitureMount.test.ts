@@ -3,7 +3,7 @@ import type { RoomGeometry } from '@/store/types'
 import type { PlacedBox } from '@/lib/placement'
 import {
   HANG_CENTRE_MM, isHung, hangElevationMm, hungPose, nearestWallAlong, hungSolid,
-  freeHangAlongMm, wallObstacleSolids, hungDragPose, floorSpotAtMm,
+  freeHangAlongMm, wallObstacleSolids, hungDragPose, floorSpotAtMm, hungDrawnPose,
 } from './furnitureMount'
 
 /** 2.5 m (A, C) by 2.0 m (B, D): wall A at z = -1.0 facing +z, x from -1.25 to 1.25. */
@@ -129,5 +129,30 @@ describe('floorSpotAtMm: a floor tap places a piece', () => {
   })
   it('a kitchen set is left to the usual rule (its water wall and length): null', () => {
     expect(floorSpotAtMm(geometry, [], { w: 2, d: 0.6 }, 'kitchen_set', { x: 0, z: 0 })).toBeNull()
+  })
+})
+
+describe('hungDrawnPose: a hung piece drawn bigger than its catalog says stays on its wall and under the ceiling (phone QA 2026-12-02)', () => {
+  // «QA devor javoni»: uploaded as 0.8 x 0.21 x 0.9 m and hung at 1300 mm, but its GLB is drawn ceiling-high
+  // (2.8 m) and 0.6 m deep: half of it went through the wall and through the ceiling.
+  const stored = { ...hungPose(geometry, 'A', 1250, { w: 0.8, d: 0.21 })!, wallId: 'A', elevationMm: 1300 }
+  it('its back on the wall by the depth it is drawn at, where along it it was put', () => {
+    const p = hungDrawnPose(geometry, stored, { w: 0.8, d: 0.6, h: 0.9 }, 2700)!
+    expect(p.x).toBe(0)
+    expect(p.y).toBe(-1000 + 300)
+  })
+  it('its top under the ceiling: brought down by what it is drawn taller', () => {
+    expect(hungDrawnPose(geometry, stored, { w: 0.8, d: 0.6, h: 2 }, 2700)!.elevationMm).toBe(700)
+    expect(hungDrawnPose(geometry, stored, { w: 0.8, d: 0.6, h: 2.8 }, 2700)!.elevationMm).toBe(0)
+  })
+  it('drawn as its catalog says: exactly where it was saved', () => {
+    expect(hungDrawnPose(geometry, stored, { w: 0.8, d: 0.21, h: 0.9 }, 2700)).toMatchObject({ x: stored.x, y: stored.y, elevationMm: 1300 })
+  })
+  it('kept inside its wall\'s ends by the width it is drawn at', () => {
+    const atEnd = { ...hungPose(geometry, 'A', 300, { w: 0.6, d: 0.04 })!, wallId: 'A', elevationMm: 1300 }
+    expect(hungDrawnPose(geometry, atEnd, { w: 1.2, d: 0.04, h: 0.6 }, 2700)!.x).toBe(-1250 + 600)
+  })
+  it('a wall the room no longer has: null (drawn where saved)', () => {
+    expect(hungDrawnPose(geometry, { ...stored, wallId: 'W9' }, { w: 0.8, d: 0.6, h: 0.9 }, 2700)).toBeNull()
   })
 })
