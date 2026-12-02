@@ -19,6 +19,8 @@ import { computeAbsolutePositions } from "./helpers";
  * `state` wholesale. Every finish, washer and light the room had was deleted
  * the first time it was reopened (QA X1, 2026-12-02).
  *
+ * Unrecorded in the undo history: it is where the room starts, not an edit (W6).
+ *
  * Waits for `roomReady`: until the server's copy is in the store, a save could
  * write an empty store over the room.
  */
@@ -38,7 +40,12 @@ export function useLayoutPosBackfill({
     if (s.layoutPos || s.roomId !== roomId) return;
     const pos = computeAbsolutePositions(aptRooms, roomId, W, D).get(roomId);
     if (!pos) return;
-    s.setLayoutPos(pos);
+    // Not a step of the undo history: the room's starting point, like loadRoom's. Recorded, a
+    // new room opened with Undo already on, and the tap did nothing (phone QA 2026-12-02 W6;
+    // reopened rooms have a position, so it showed only on the first open).
+    const history = useRoomStore.temporal.getState();
+    history.pause();
+    try { s.setLayoutPos(pos); } finally { history.resume(); }
     void onSave().catch(() => {
       /* offline — the position is still right for this session, the next save keeps it */
     });
