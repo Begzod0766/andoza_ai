@@ -492,6 +492,24 @@ describe('the studio tour, ThreeDPage side (task 7)', () => {
     expect(setReady).toHaveBeenLastCalledWith(true)
   })
 
+  // Prod QA 2026-12-02 (#451): 101 models, the Studio read one page of 100 and the 101st — the
+  // only «Unitaz» — never reached the store, so the bathroom's Santexnika ring had no toilet.
+  it('the catalog reaches the store whole, every page of it (101 rows)', async () => {
+    const first = Array.from({ length: 100 }, (_, i) => shopRow(`m${i}`))
+    vi.mocked(listCatalogFurniture)
+      .mockResolvedValueOnce({ items: first, total: 101, page: 1, per_page: 100 } as Awaited<ReturnType<typeof listCatalogFurniture>>)
+      .mockResolvedValueOnce({ items: [shopRow('unitaz')], total: 101, page: 2, per_page: 100 } as Awaited<ReturnType<typeof listCatalogFurniture>>)
+    vi.mocked(listCatalogFurniture).mockClear()
+    render(page({ setReady: vi.fn() }))
+    await screen.findByText('wall')
+    await waitFor(() => expect(useRoomStore.getState().catalogFurniture).toHaveLength(101))
+    expect(useRoomStore.getState().catalogFurniture.at(-1)?.id).toBe('unitaz')
+    expect(vi.mocked(listCatalogFurniture).mock.calls.map((c) => c[0])).toEqual([
+      { page: 1, per_page: 100, has_model: true },
+      { page: 2, per_page: 100, has_model: true },
+    ])
+  })
+
   it('catalog_settled: offline (the catalog query paused) the tour opens', async () => {
     onlineManager.setOnline(false)
     try {

@@ -93,6 +93,7 @@ import { TapHint, shouldShowTapHint, useTapHintSeen } from "@/components/studio/
 import { isStudioTourDone, type StudioTourStepId } from "@/lib/studioTour";
 import { emitTourEvent } from "@/lib/studioTourEvents";
 import { tourScenePick } from "./three-d/tourScenePick";
+import { fetchAllPages } from "@/lib/fetchAllPages";
 import { studioTourReady, usePendingPracticeCleanup, useStudioTourWiring, useWaitOver } from "./three-d/useStudioTourWiring";
 export { RoomScene, SceneLighting, BrandedSky, PlacedLights };
 
@@ -177,19 +178,20 @@ export default function ThreeDPage() {
   // Do'kon-managed 3D models (admin catalog) — fetched once per studio
   // session and mirrored into the room store so the "3D Modellar" panel and
   // every placement path can resolve/price them the same way as built-in and
-  // user-uploaded models. Large per_page: shop catalogs are small in
-  // practice and the whole studio wants the full list, not one page of it.
+  // user-uploaded models. The whole studio wants the full list and the backend
+  // caps per_page at 100, so every page is read (prod QA 2026-12-02, #451: with
+  // 101 models the 101st, the only «Unitaz», was missing from the bathroom).
   // Only pieces with a 3-D model: photo-only shop listings (the demo stores)
-  // cannot be placed, and must not push real models out of these 100.
+  // cannot be placed.
   const setCatalogFurniture = useRoomStore((s) => s.setCatalogFurniture);
-  const { data: catalogFurniturePage, isSuccess: catalogLoaded, isError: catalogFailed, fetchStatus: catalogFetchStatus } = useQuery({
-    queryKey: ['catalog-furniture'],
-    queryFn: () => listCatalogFurniture({ per_page: 100, has_model: true }),
+  const { data: catalogFurnitureItems, isSuccess: catalogLoaded, isError: catalogFailed, fetchStatus: catalogFetchStatus } = useQuery({
+    queryKey: ['catalog-furniture-all'],
+    queryFn: () => fetchAllPages((page) => listCatalogFurniture({ page, per_page: 100, has_model: true })),
     staleTime: 60_000,
   });
   useEffect(() => {
-    if (catalogFurniturePage) setCatalogFurniture(catalogFurniturePage.items);
-  }, [catalogFurniturePage, setCatalogFurniture]);
+    if (catalogFurnitureItems) setCatalogFurniture(catalogFurnitureItems);
+  }, [catalogFurnitureItems, setCatalogFurniture]);
   // The tour's furniture step is there only if the arc has furniture to show (read from the
   // store), and its step list is fixed as it opens: it waits while the catalog query is still
   // pending — loaded, failed or paused offline all count as settled.
