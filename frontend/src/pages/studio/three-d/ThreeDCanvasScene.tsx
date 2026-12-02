@@ -78,7 +78,6 @@ import { SwapButtons, RoomScene } from "./RoomShell";
 import type { RoomSide } from "./constants";
 import { applyUniformZoom, fitRoomDistance } from "@/lib/orbitZoom";
 import { isRoomVisible, toggleRoomFocus, siblingMarkTap } from "@/lib/roomFocus";
-import { useRoomFocus } from "./useRoomFocus";
 import { useWallFocusStore } from "@/store/wallFocusStore";
 import { useCameraGoal } from "./useCameraGoal";
 import { showsEditingCorners } from "./cameraViewChrome";
@@ -190,7 +189,7 @@ export function ThreeDCanvasScene({
   selOpening, selectOpening, updateElement, removeElement,
   controlsRef,
   addingRoom, handleAddRoom, aptRooms, activeLayoutPos,
-  handleDeleteSibling, onSwitchRoom, onSaveRoom,
+  handleDeleteSibling, onSwitchRoom, onSaveRoom, focusedRoomId, setFocusedRoomId,
   toolMode, selectedFurId, selectFurniture, selectedPart, selectFurniturePart, onSelectFixture, onSelectPipe, onOpenPipes,
   showScan, showQibla, replacedGhosts, setScanSwap,
   selectedDoorId, selectDoor,
@@ -247,6 +246,10 @@ export function ThreeDCanvasScene({
   onSwitchRoom: (roomId: string, offset: { offsetXM: number; offsetZM: number }, tap: { x: number; y: number } | null) => void;
   /** Saves the open room — after sliding it along its neighbour. */
   onSaveRoom: () => Promise<void>;
+  /** Which room the user is looking at alone, or null for the whole flat (ThreeDPage's useRoomFocus:
+   *  the phone's room chip switches it from outside the canvas). */
+  focusedRoomId: string | null;
+  setFocusedRoomId: Dispatch<SetStateAction<string | null>>;
   toolMode: ToolMode;
   selectedFurId: string | null;
   selectFurniture: (id: string | null) => void;
@@ -276,9 +279,8 @@ export function ThreeDCanvasScene({
   /** Called once, on the first frame drawn with the room in it (the Studio tour waits for it). */
   onSceneDrawn?: () => void;
 }) {
-  /** Which room the user is looking at alone, or null for the whole flat.
-   *  Local to the canvas: nothing outside it cares which room is focused. */
-  const [focusedRoomId, setFocusedRoomId] = useRoomFocus(room.id, window.location.search);
+  // focusedRoomId: which room the user is looking at alone, or null for the whole flat. Held by
+  // ThreeDPage (useRoomFocus), since the phone's room chip switches it too.
   // Focus is a way of looking at THIS flat from THIS room, so it must not
   // outlive the room — and it would. `/studio/:roomId` has no key on its route
   // element, so switching rooms only changes the param: React Router keeps
@@ -1318,8 +1320,9 @@ export function ThreeDCanvasScene({
     {/* right-32: clear of the corner menu's small arc, ~120px in. On a phone the foot of the
         screen is the stage, undo and "+" (spec 2026-12-01), so it stands under the header, right
         of the camera row (CameraBar stops short of it). */}
-    {aptRooms && aptRooms.length > 1 && showsEditingCorners({ panorama, cameraStation }) && (
-      <div className={`pointer-events-auto absolute z-20 ${compact ? 'right-3 top-16' : 'bottom-5 right-32'}`}>
+    {/* On a phone the Flat toggle is the room chip's «Butun kvartira» row (owner's brief 2026-12-02, «B2»). */}
+    {!compact && aptRooms && aptRooms.length > 1 && showsEditingCorners({ panorama, cameraStation }) && (
+      <div className="pointer-events-auto absolute z-20 bottom-5 right-32">
         <FlatToggle flat={focusedRoomId === null} onToggle={() => setFocusedRoomId(focusedRoomId === null ? room.id : null)} />
       </div>
     )}

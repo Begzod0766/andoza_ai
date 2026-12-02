@@ -70,6 +70,10 @@ import { useFlatRooms } from "./three-d/useFlatRooms";
 import { PhaseStageNav } from "./three-d/PhaseStageNav";
 import { SUN_INTENSITY } from "./three-d/SceneEnvironment";
 import { ToolsDrawerPanel } from "./three-d/ToolsDrawerPanel";
+import { MoveModeBar } from "./three-d/MoveModeBar";
+import { useRoomFocus } from "./three-d/useRoomFocus";
+import { roomListEntries } from "@/lib/roomList";
+import { arcRowWidth } from "@/lib/arcMenu";
 import { DesignPanelDock } from "./three-d/DesignPanelDock";
 import { ThreeDOverlaySheets } from "./three-d/ThreeDOverlaySheets";
 import { useTranslation } from "react-i18next";
@@ -364,6 +368,8 @@ export default function ThreeDPage() {
   const [stageListOpen, setStageListOpen] = useState(false);
   /** The phone's room-type list is open (RoomTypeChip, beside the stage pill). */
   const [roomTypeListOpen, setRoomTypeListOpen] = useState(false);
+  /** The corner menu's rings are open: the stage banner steps aside, as they rise over it. */
+  const [arcOpen, setArcOpen] = useState(false);
   useEffect(() => {
     setViewStage(initialViewStage(openArgs));
     return () => setViewStage('full');
@@ -907,6 +913,16 @@ export default function ThreeDPage() {
   // The flat's rooms, refreshed on every room switch — see useFlatRooms for
   // why the plain query left a neighbour drawn from a stale list.
   const aptRooms = useFlatRooms(aptId, room.id);
+  /** Which room the canvas shows alone, or null for the whole flat. Up here, not in the canvas,
+   *  since the phone's room chip switches it too (owner's brief 2026-12-02, «B2»). */
+  const [focusedRoomId, setFocusedRoomId] = useRoomFocus(room.id, location.search);
+  const flatShown = (aptRooms?.length ?? 0) > 1;
+  /** Another room of the flat, saved first so what was done here is there on coming back. */
+  const openRoom = async (id: string) => {
+    closeMenu?.();
+    try { await onSave(); } catch { /* offline — switch anyway */ }
+    navigate(`/studio/${id}/ichkarida`);
+  };
 
   async function handleDeleteSibling(id: string, name: string) {
     if (!(await confirm({ title: t('studio.three_d.xonani_ochirish_tasdiq', { name }), description: t('studio.page.qaytarib_bolmaydi'), destructive: true }))) return;
@@ -982,13 +998,14 @@ export default function ThreeDPage() {
           setShowPanel={setShowPanel}
           rooms={aptRooms}
           activeRoomId={room.id}
-          onOpenRoom={async (id) => {
-            closeMenu?.();
-            // Saved first, so what was done here is there when the user comes back.
-            try { await onSave(); } catch { /* offline — switch anyway */ }
-            navigate(`/studio/${id}/ichkarida`);
-          }}
+          onOpenRoom={openRoom}
           onOpenSmeta={compact ? () => navigate(`/smeta/${room.id}${location.search}`) : undefined}
+          // On a phone, move-rooms and "My renders" are rows here rather than a second row of
+          // buttons over the 3D (owner's brief 2026-12-02, «B1»).
+          moveRooms={compact && flatShown && !viewLocked && showsEditingCorners({ panorama, cameraStation })
+            ? { on: moveRoomsOn, toggle: toggleMoveRooms } : undefined}
+          gallery={compact && savedRenders.length > 0 && showsEditingCorners({ panorama, cameraStation })
+            ? { count: savedRenders.length, open: () => { setRenderMode('gallery'); setShowRender(true); } } : undefined}
         />
 
         {/* Canvas area. relative: anchors the Mebelirovka top-right control
@@ -1077,32 +1094,47 @@ export default function ThreeDPage() {
               list), then what is not in yet and the way back to the finished room. */}
           {/* z-30 like the tap hint, under every sheet; while the stage list is open it goes over the
               3D's own floating buttons (drei <Html>, z 83) too. */}
-          {/* On a phone (spec 2026-12-01) the stage pill moves to the bottom row, under the thumb,
-              with undo/redo beside it and the banner one line above them; "+" (the arc) keeps the
-              corner, so the row stops short of it. Its list rises from the pill. The room-type chip
-              (2026-12-02) stands between the banner and the row. */}
+          {/* On a phone (spec 2026-12-01; laid out again 2026-12-02, «A») the bottom row is the stage
+              pill at the left, undo/redo in the middle and the corner menu's circles at the right end
+              (QuarterArcMenu `row`, placed on its own below; the row keeps their room free), all
+              44 pt on one centre line. The room's kind (RoomTypeChip) stands over the stage pill,
+              the banner over both. Lists rise from their buttons. */}
           {compact ? (
             !tourHidesFloating && !planShown && (
               <div
                 data-testid="phone-bottom-bar"
-                className={`pointer-events-none absolute bottom-3 left-3 right-[4.5rem] flex flex-col items-start gap-2 ${stageListOpen || roomTypeListOpen ? 'z-[90]' : 'z-30'}`}
+                className={`pointer-events-none absolute bottom-3 left-3 right-3 flex flex-col items-start gap-2 ${stageListOpen || roomTypeListOpen ? 'z-[90]' : 'z-30'}`}
               >
-                <StageBanner compact />
-                {/* The room's kind (owner's decision 2026-12-02): the header that holds it on a wider
-                    screen is hidden here. Right above the stage pill, not beside it: at 375 px the row
-                    has 240 px before the corner «+» arc, and the stage pill and undo/redo take 190.
-                    Only once the store holds THIS room, as in the header (StudioPage typeNotKnownYet):
-                    a pick is PATCHed to the room in the store. */}
+                {!arcOpen && <StageBanner compact />}
+                {/* Only once the store holds THIS room, as in the header (StudioPage typeNotKnownYet):
+                    a pick is PATCHed to the room in the store. In a flat of several rooms it is the
+                    flat's menu too: the whole flat, and the other rooms (no camera then, as Flat was). */}
                 {storeRoomId === room.id && (
                   <div className="pointer-events-auto">
-                    <RoomTypeChip roomId={room.id} onOpenChange={setRoomTypeListOpen} />
+                    <RoomTypeChip
+                      roomId={room.id}
+                      onOpenChange={setRoomTypeListOpen}
+                      flat={flatShown && showsEditingCorners({ panorama, cameraStation }) ? {
+                        on: focusedRoomId === null,
+                        toggle: () => setFocusedRoomId(focusedRoomId === null ? room.id : null),
+                        rooms: roomListEntries(aptRooms, room.id).filter((r) => !r.current),
+                        onOpenRoom: (id) => void openRoom(id),
+                      } : undefined}
+                    />
                   </div>
                 )}
-                <div className="flex items-center gap-2 [&>*]:pointer-events-auto">
+                <div data-testid="phone-bottom-row" className="flex w-full items-center gap-2 [&>*]:pointer-events-auto">
                   <MobileStagePicker opens="up" stages={stages} view={viewStage} onPick={pickStage} onFull={() => setViewStage('full')} onOpenChange={setStageListOpen} closed={roomTypeListOpen} />
-                  <div data-tour="undo" className="flex-shrink-0">
-                    <UndoRedoButtons floating />
+                  <div className="flex min-w-0 flex-1 justify-center !pointer-events-none">
+                    <div data-tour="undo" className="pointer-events-auto flex-shrink-0">
+                      <UndoRedoButtons floating />
+                    </div>
                   </div>
+                  {/* The corner menu's circles stand here (absolutely placed, see QuarterArcMenu below). */}
+                  {showsEditingCorners({ panorama, cameraStation }) && !tourHidesArc && (
+                    <div data-testid="arc-room" aria-hidden="true" className="h-11 flex-shrink-0 !pointer-events-none"
+                      style={{ width: arcRowWidth(arcCategories.length) }} />
+                  )}
                 </div>
               </div>
             )
@@ -1113,6 +1145,12 @@ export default function ThreeDPage() {
                 <StageBanner />
               </>}
             </div>
+          )}
+
+          {/* Moving rooms, on a phone: its button is a ⋮ row now (owner's brief 2026-12-02, «B1»),
+              so the mode says it is on, at the top, with the way out. */}
+          {compact && moveRoomsOn && !viewLocked && showsEditingCorners({ panorama, cameraStation }) && (
+            <MoveModeBar onDone={toggleMoveRooms} />
           )}
 
           {/* The selected pipe's card, docked at the bottom (phone QA 2026-11-29); not under a camera station or the 360. */}
@@ -1238,11 +1276,11 @@ export default function ThreeDPage() {
             onOpenGallery={() => { setRenderMode('gallery'); setShowRender(true); }}
             viewLocked={viewLocked}
             onToggleLock={onToggleViewLock}
-            showMoveRooms={!viewLocked && (aptRooms?.length ?? 0) > 1}
+            showMoveRooms={!compact && !viewLocked && flatShown}
             moveRoomsOn={moveRoomsOn}
             onToggleMoveRooms={toggleMoveRooms}
             onOpenAi={() => setShowAiSheet(true)}
-            flatShown={(aptRooms?.length ?? 0) > 1}
+            flatShown={flatShown}
           />}
 
           {/* Bottom-right corner: the arc menu, mobile only — desktop reaches
@@ -1252,7 +1290,11 @@ export default function ThreeDPage() {
               the current phase, this one names the three outright. */}
           {showsEditingCorners({ panorama, cameraStation }) && !tourHidesArc && <div className="lg:hidden">
             <QuarterArcMenu
-              className="bottom-1 right-1"
+              // On a phone its circles end the bottom row: the anchor is the last one's centre,
+              // 12 px + half a 44 px circle in from the corner, less half the 40 px anchor box.
+              className={compact ? "bottom-[14px] right-[14px]" : "bottom-1 right-1"}
+              row={compact}
+              onOpenChange={setArcOpen}
               label={t("studio.qoshish_menyusi")}
               categories={arcCategories}
               tourId="arc"
@@ -1304,6 +1346,8 @@ export default function ThreeDPage() {
             activeLayoutPos={activeLayoutPos}
             handleDeleteSibling={handleDeleteSibling}
             onSaveRoom={onSave}
+            focusedRoomId={focusedRoomId}
+            setFocusedRoomId={setFocusedRoomId}
             onSwitchRoom={async (id, offset, tap) => {
               // "Seamless switch": open the tapped room without the view
               // moving, and replay the tap on it (lib/roomSwitch). Its data

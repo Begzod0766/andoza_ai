@@ -107,6 +107,8 @@ export function ToolsDrawerPanel({
   activeRoomId,
   onOpenRoom,
   onOpenSmeta,
+  moveRooms,
+  gallery,
 }: {
   /** A node inside the header's ⋮ dropdown; null while it is closed. */
   menuSlot?: HTMLDivElement | null;
@@ -129,6 +131,11 @@ export function ToolsDrawerPanel({
    *  where the 3D/Smeta strip is left out of the header so the 3D view keeps
    *  the screen. */
   onOpenSmeta?: () => void;
+  /** Phone, a flat of several rooms (owner's brief 2026-12-02 «B1»): move-rooms is a row here, not
+   *  a button in a second row over the 3D. Absent: no row. */
+  moveRooms?: { on: boolean; toggle(): void };
+  /** Phone: "My renders", for the same reason, while no camera is chosen (with one, CameraBar has it). */
+  gallery?: { count: number; open(): void };
 }) {
   const { t } = useTranslation()
   if (!menuSlot) return null;
@@ -145,6 +152,27 @@ export function ToolsDrawerPanel({
                 <path d="M9 7h6M9 11h6M9 15h3" />
               </svg>
               <span>{t("studio.tabs.smeta")}</span>
+            </button>
+          )}
+          {moveRooms && (
+            <button
+              onClick={() => { closeMenu?.(); moveRooms.toggle(); }}
+              aria-pressed={moveRooms.on}
+              className={MENU_ROW}
+            >
+              <svg className={`${MENU_ICON} ${moveRooms.on ? "!text-brand" : ""}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                <path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3" />
+              </svg>
+              <span>{moveRooms.on ? t("studio.three_d.siljitish_tugatish") : t("studio.three_d.siljitish")}</span>
+            </button>
+          )}
+          {gallery && (
+            <button onClick={() => { closeMenu?.(); gallery.open(); }} className={MENU_ROW}>
+              <svg className={MENU_ICON} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                <rect x="3" y="5" width="18" height="14" rx="2" /><circle cx="9" cy="10" r="1.6" /><path d="M21 16l-5-5-8 8" />
+              </svg>
+              <span className="flex-1">{t("render.renderlarim")}</span>
+              <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-brand text-white text-[11px] leading-5 text-center">{gallery.count}</span>
             </button>
           )}
           {/* The flat's rooms. Nothing for a one-room project. */}

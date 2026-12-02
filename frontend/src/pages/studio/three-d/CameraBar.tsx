@@ -166,7 +166,9 @@ export function CameraBar(p: CameraBarProps) {
 
         {/* The pictures already made for this room, from any camera: looking
             at one again must not cost another render. */}
-        {p.savedCount > 0 && (
+        {/* On a phone only with a camera chosen: in the free view it is a ⋮ row (owner's brief
+            2026-12-02 «B3»: no second row of buttons over the 3D). */}
+        {p.savedCount > 0 && (!p.compact || p.panorama || p.cameraStation != null) && (
           <button
             onClick={p.onOpenGallery}
             title={t("render.saqlangan")}
