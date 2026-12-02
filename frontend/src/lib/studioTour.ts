@@ -90,3 +90,9 @@ export function notifyAppTour(open: boolean): void {
       .AndozaStudioTour?.postMessage(open ? "open" : "closed");
   } catch { /* the app is optional */ }
 }
+
+/**
+ * Targets drawn over the 3D scene (spec 2026-12-02, K2): one cut by a screen edge is a camera
+ * matter, so the tour takes the camera back to the normal view and measures it again.
+ */
+export const SCENE_TARGETS: readonly string[] = ["floor-mebel"];

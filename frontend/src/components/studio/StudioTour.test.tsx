@@ -1320,3 +1320,56 @@ describe('StudioTour targets and variants', () => {
     expect((container.querySelector('[data-tour-ring]') as HTMLElement).style.left).toBe('22px')
   })
 })
+
+// Spec 2026-12-02 (studio-qollanma-yangilash), K2: before each step the page may take the camera
+// back to the room's normal view; the step waits for it (`prepare` says how long) and a target in
+// the 3D scene that does not fit on screen gets one more camera reset.
+describe('StudioTour camera hold', () => {
+  const FAKE = { toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame', 'performance'] as const }
+
+  it('asks the page once per step, with the step id', () => {
+    mount(['scene', 'menu'])
+    const prepare = vi.fn(() => 0)
+    const { container } = render(<StudioTour steps={tour('scene', 'menu')} roomId="r1" prepare={prepare} onFinish={() => {}} />)
+    expect(prepare.mock.calls).toEqual([['surface', false]])
+    fireEvent.click(container.querySelector('[data-tour-hole]') as HTMLElement)
+    expect(prepare.mock.calls).toEqual([['surface', false], ['menu', false]])
+  })
+
+  it('holds the card while the camera travels, longer than the vanish grace, and then shows it', () => {
+    vi.useFakeTimers({ toFake: [...FAKE.toFake] })
+    mount(['scene', 'menu'])
+    render(<StudioTour steps={tour('scene', 'menu')} roomId="r1" prepare={() => 1000} onFinish={() => {}} />)
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(document.querySelector('[data-tour-backdrop]')).not.toBeNull()
+    act(() => { vi.advanceTimersByTime(700) })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    act(() => { vi.advanceTimersByTime(400) })
+    expect(screen.getByRole('dialog')).toHaveTextContent('1/2')
+  })
+
+  it('a scene target off the screen edge gets one forced camera reset, then is shown', () => {
+    vi.useFakeTimers({ toFake: [...FAKE.toFake] })
+    mount(['floor-mebel'])
+    rects['floor-mebel'] = { left: 2, top: 300, width: 60, height: 40 }
+    const prepare = vi.fn((_id: string, force: boolean) => (force ? 300 : 0))
+    render(<StudioTour steps={[{ id: 'furniture', kind: 'do', targets: ['floor-mebel'] }]} roomId="r1" prepare={prepare} onFinish={() => {}} />)
+    act(() => { vi.advanceTimersByTime(50) })
+    expect(prepare.mock.calls).toEqual([['furniture', false], ['furniture', true]])
+    act(() => { vi.advanceTimersByTime(400) })
+    // still off the edge after the reset: shown anyway, and not reset again
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    expect(prepare).toHaveBeenCalledTimes(2)
+  })
+
+  it('a header button near the edge is not a camera matter: no forced reset', () => {
+    vi.useFakeTimers({ toFake: [...FAKE.toFake] })
+    mount(['menu'])
+    rects.menu = { left: 330, top: 2, width: 40, height: 40 }
+    const prepare = vi.fn(() => 0)
+    render(<StudioTour steps={tour('menu')} roomId="r1" prepare={prepare} onFinish={() => {}} />)
+    act(() => { vi.advanceTimersByTime(100) })
+    expect(prepare.mock.calls).toEqual([['menu', false]])
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+  })
+})

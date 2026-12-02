@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { riserToSave } from "@/lib/plumbingRuns";
 import { createAutosave, roomContentChanged } from "@/lib/autosave";
 import { onBeforeReload } from "@/lib/safeReload";
@@ -138,6 +138,11 @@ export default function StudioPage() {
   // "?" pressed away from the live 3D view (a camera, the 2D plan, the smeta): the tour opens as
   // soon as that view is back. For this visit only.
   const [tourReplayPending, setTourReplayPending] = useState(false);
+  // The 3D view's camera check before each step (useTourCamera), handed up through the outlet.
+  const tourPrepareRef = useRef<((id: StudioTourStepId, force: boolean) => number) | null>(null);
+  const setStudioTourPrepare = useCallback((fn: ((id: StudioTourStepId, force: boolean) => number) | null) => {
+    tourPrepareRef.current = fn;
+  }, []);
   const openTour = () => {
     const steps = presentSteps(studioTourSteps(compact), isTourTargetShown);
     if (steps.length === 0) return;
@@ -899,11 +904,11 @@ export default function StudioPage() {
             </div>
           }
         >
-          <Outlet context={{ room, onSave: handleSave, tabSlot: tabSlotEl, menuSlot: menuSlotEl, closeMenu: () => setMenuOpen(false), setOverlayHeader, roomReady: settledRoomId === roomId, studioTourActive: tourOpen, studioTourStep: tourStep, setStudioTourReady }} />
+          <Outlet context={{ room, onSave: handleSave, tabSlot: tabSlotEl, menuSlot: menuSlotEl, closeMenu: () => setMenuOpen(false), setOverlayHeader, roomReady: settledRoomId === roomId, studioTourActive: tourOpen, studioTourStep: tourStep, setStudioTourReady, studioTourWanted: tourReplayPending, setStudioTourPrepare }} />
         </Suspense>
       </main>
 
-      {tourSteps && <StudioTour steps={tourSteps} roomId={roomId ?? "local"} onStepChange={setTourStep} onFinish={finishTour} />}
+      {tourSteps && <StudioTour steps={tourSteps} roomId={roomId ?? "local"} onStepChange={setTourStep} onFinish={finishTour} prepare={(id, force) => tourPrepareRef.current?.(id, force) ?? 0} />}
     </div>
   );
 }

@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { notifyAppTour, TOUR_SKIP_EVENT, type StudioTourStep, type StudioTourStepId } from "@/lib/studioTour";
+import { notifyAppTour, SCENE_TARGETS, TOUR_SKIP_EVENT, type StudioTourStep, type StudioTourStepId } from "@/lib/studioTour";
+import { fitsOnScreen } from "@/lib/tourCamera";
 import { emitTourEvent, onTourEvent } from "@/lib/studioTourEvents";
 import { clearPractice, newFurnitureIds, savePractice } from "@/lib/tourPractice";
 import { removePracticeOutOfHistory } from "@/lib/tourHistory";
@@ -148,11 +149,17 @@ const sameSpot = (a: Spot | null, b: Spot) =>
  * step on screen vanishing (the 3D view went), an unmount — takes it out without asking. A change of room ends the tour
  * without touching the store (it already holds the new room); the record stays for next time.
  */
-export function StudioTour({ steps, roomId, onStepChange, onFinish }: {
+export function StudioTour({ steps, roomId, onStepChange, onFinish, prepare }: {
   steps: readonly StudioTourStep[];
   roomId: string;
   onStepChange?: (id: StudioTourStepId | null) => void;
   onFinish: (reason: StudioTourFinishReason) => void;
+  /**
+   * Asked as each step starts (spec 2026-12-02, K2): the page takes the camera back to the room's
+   * normal view if it is off and answers how long that takes, in ms; the step shows only the shade
+   * until then. Asked again with `force` when a target in the 3D scene does not fit on screen.
+   */
+  prepare?: (id: StudioTourStepId, force: boolean) => number;
 }) {
   const { t } = useTranslation();
   // The targets on screen when the tour opens; a step whose target is missing is dropped.
@@ -186,6 +193,8 @@ export function StudioTour({ steps, roomId, onStepChange, onFinish }: {
   // onFinish fires exactly once, whatever strict-mode effects or a double tap do.
   const onFinishRef = useRef(onFinish);
   onFinishRef.current = onFinish;
+  const prepareRef = useRef(prepare);
+  prepareRef.current = prepare;
   const onStepChangeRef = useRef(onStepChange);
   onStepChangeRef.current = onStepChange;
   const finishedRef = useRef(false);
@@ -272,8 +281,29 @@ export function StudioTour({ steps, roomId, onStepChange, onFinish }: {
     // than this check), and mid-rotation a target can measure 0×0 for a frame or two while it is
     // in fact still there (phone QA of #377: the camera step was dropped, 7/8 -> 7/7).
     let missingSince: number | null = null;
+    // While the camera travels back to the normal view the step shows the shade alone, and its
+    // target is not judged: mid-glide a scene target can be off screen for a moment.
+    let holdUntil = performance.now() + (prepareRef.current?.(step.id, false) ?? 0);
+    let forced = false;
     const update = (now: number) => {
+      if (now < holdUntil) {
+        missingSince = null;
+        setSpot((prev) => (prev === null ? prev : null));
+        return;
+      }
       const found = locate(step);
+      // A target in the 3D scene cut by a screen edge: the camera goes back to the normal view once
+      // more and the target is measured again. Still cut after that, it is shown as it is.
+      if (found && !forced && SCENE_TARGETS.includes(found.target)
+        && !fitsOnScreen(found.box, window.innerWidth, window.innerHeight)) {
+        forced = true;
+        const ms = prepareRef.current?.(step.id, true) ?? 0;
+        if (ms > 0) {
+          holdUntil = now + ms;
+          setSpot((prev) => (prev === null ? prev : null));
+          return;
+        }
+      }
       if (step.kind === "show") {
         const shown = tail.some((s) => measure(s.targets[0]) !== null);
         setTailShown((prev) => (prev === shown ? prev : shown));

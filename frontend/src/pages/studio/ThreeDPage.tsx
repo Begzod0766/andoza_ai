@@ -53,6 +53,7 @@ import { stageAfterPlacing } from "@/lib/stageView";
 import { catalogRoomType, effectiveRoomType, menuRoomType } from "@/lib/roomType";
 import { type ViewPreset } from "./three-d/constants";
 import { useLayoutPosBackfill } from "./three-d/useLayoutPosBackfill";
+import { useTourCamera } from "./three-d/useTourCamera";
 import { PlacedLights } from "./three-d/LightingComponents";
 import { SceneLighting, BrandedSky } from "./three-d/SceneEnvironment";
 import { RoomScene } from "./three-d/RoomShell";
@@ -152,6 +153,10 @@ export interface StudioContext {
   studioTourStep?: StudioTourStepId | null;
   /** Tells StudioPage whether this is a live editing view the tour can run over. */
   setStudioTourReady?: (ready: boolean) => void;
+  /** "?" was pressed away from the live 3D view: a camera or the 360 view goes back to 3D for it. */
+  studioTourWanted?: boolean;
+  /** Hands StudioPage the camera check the tour runs before each step (useTourCamera). */
+  setStudioTourPrepare?: (prepare: ((id: StudioTourStepId, force: boolean) => number) | null) => void;
 }
 
 // ─── Page ─────────────────────────────────────────────────────────────────────
@@ -163,7 +168,7 @@ const CATALOG_WAIT_MS = 8_000;
 
 export default function ThreeDPage() {
   const { t } = useTranslation()
-  const { room, onSave, tabSlot, menuSlot, closeMenu, setOverlayHeader, roomReady = false, studioTourActive = false, studioTourStep = null, setStudioTourReady } = useOutletContext<StudioContext>();
+  const { room, onSave, tabSlot, menuSlot, closeMenu, setOverlayHeader, roomReady = false, studioTourActive = false, studioTourStep = null, setStudioTourReady, studioTourWanted = false, setStudioTourPrepare } = useOutletContext<StudioContext>();
   const compact = useCompactStudio();
   const geometry = useRoomStore((s) => s.geometry);
   const designState = useRoomStore((s) => s.designState);
@@ -564,6 +569,7 @@ export default function ThreeDPage() {
       if (tourLiftedLock.current && !lock.locked) lock.toggle();
       tourLiftedLock.current = false;
       setTourHoldsLock(false);
+      endTourCamera();
     },
     // The stage and panel the tour opened on come back when it ends (or before its practice question).
     view: { roomId: room.id, viewStage, activePhase },
@@ -975,6 +981,15 @@ export default function ThreeDPage() {
    *  since the phone's room chip switches it too (owner's brief 2026-12-02, «B2»). */
   const [focusedRoomId, setFocusedRoomId] = useRoomFocus(room.id, location.search);
   const flatShown = (aptRooms?.length ?? 0) > 1;
+  // The camera around the tour: the normal view before each step, back where it was after (K1–K4).
+  const { cleanRef: tourCleanRef, override: tourPoseOverride, prepare: prepareTourStep, end: endTourCamera } = useTourCamera({
+    controlsRef, presetVersion, setPresetVersion, focusedRoomId, setFocusedRoomId, roomId: room.id,
+    panorama, cameraStation, setPanorama, setCameraStation, wanted: studioTourWanted,
+  });
+  useEffect(() => {
+    setStudioTourPrepare?.(prepareTourStep);
+    return () => setStudioTourPrepare?.(null);
+  }, [prepareTourStep, setStudioTourPrepare]);
   /** Another room of the flat, saved first so what was done here is there on coming back. */
   const openRoom = async (id: string) => {
     closeMenu?.();
@@ -1406,6 +1421,8 @@ export default function ThreeDPage() {
             updateElement={updateElement}
             removeElement={removeElement}
             controlsRef={controlsRef}
+            tourCleanRef={tourCleanRef}
+            poseOverride={tourPoseOverride}
             addingRoom={addingRoom}
             handleAddRoom={handleAddRoom}
             aptRooms={aptRooms}
