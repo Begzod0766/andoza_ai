@@ -15,31 +15,47 @@ import { tapNote } from '@/lib/tapDebug'
  * at once: the trailing click always comes before the next pointerdown, so
  * after one there is nothing left to swallow but that press's own click — the
  * first tap after a ring closed on empty space was being eaten (phone QA #440 K2).
+ *
+ * And only a click where the dismissing tap was: the trailing click lands under
+ * the finger that made it. iOS often never sends it (the backdrop it was aimed at
+ * is gone), so the guard stays armed until the next press — and a tap soon after
+ * another can reach the page as a bare click, its pointerdown late or missing
+ * (#414). A tap within about a second of a ring closing was lost that way, on the
+ * lock, the stage pill, the floor (phone QA #441 K2).
  */
 
 /** How long after a dismissal a click still counts as its trailing one. */
 export const TRAILING_CLICK_MS = 400
 
+/** How far from the dismissing tap a click still counts as its trailing one (CSS px). */
+export const TRAILING_CLICK_PX = 32
+
+export interface TapPoint { x: number; y: number }
+
 export interface TrailingClickGuard {
-  /** A dismissal just happened (now, ms). */
-  arm(now: number): void
-  /** Whether this click (now, ms) is the trailing one — true once per arming. */
-  shouldSwallow(now: number): boolean
+  /** A dismissal just happened (now, ms), by a tap at `at` when it was one. */
+  arm(now: number, at?: TapPoint): void
+  /** Whether this click (now, ms; at `at`) is the trailing one — true once per arming. */
+  shouldSwallow(now: number, at?: TapPoint): boolean
   /** A new press began: whatever trailed the dismissal has gone by. */
   pressed(): void
 }
 
 export function createTrailingClickGuard(): TrailingClickGuard {
   let armedAt: number | null = null
+  let armedWhere: TapPoint | null = null
   return {
-    arm(now) { armedAt = now },
-    shouldSwallow(now) {
+    arm(now, at) { armedAt = now; armedWhere = at ?? null },
+    shouldSwallow(now, at) {
       if (armedAt === null) return false
-      const trailing = now - armedAt >= 0 && now - armedAt < TRAILING_CLICK_MS
+      const soon = now - armedAt >= 0 && now - armedAt < TRAILING_CLICK_MS
+      // Elsewhere is a new tap; with no position on either side, time alone decides.
+      const there = !armedWhere || !at || Math.hypot(at.x - armedWhere.x, at.y - armedWhere.y) <= TRAILING_CLICK_PX
       armedAt = null
-      return trailing
+      armedWhere = null
+      return soon && there
     },
-    pressed() { armedAt = null },
+    pressed() { armedAt = null; armedWhere = null },
   }
 }
 
@@ -58,7 +74,9 @@ export function installTrailingClickGuard(
   target.addEventListener('pointerdown', () => guard.pressed(), true)
   target.addEventListener('click', (e) => {
     if (!isReal(e)) return
-    if (!guard.shouldSwallow(Date.now())) return
+    const m = e as MouseEvent
+    const at = typeof m.clientX === 'number' ? { x: m.clientX, y: m.clientY } : undefined
+    if (!guard.shouldSwallow(Date.now(), at)) return
     onSwallow?.()
     e.stopImmediatePropagation()
     e.stopPropagation()

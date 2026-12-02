@@ -6,8 +6,8 @@ import { removePracticeOutOfHistory } from "@/lib/tourHistory";
 
 /**
  * Whether the 3D view is one the tour can run over: a phone's live editing view — no 360 camera,
- * no fixed camera, no 2D plan in the scene's place. The view lock does not matter: the tour
- * explains it.
+ * no fixed camera, no 2D plan in the scene's place. The view lock does not matter: ThreeDPage
+ * lifts it while the tour runs (its first step is a tap on a wall) and puts it back after.
  */
 export function studioTourReady({ compact, panorama, cameraStation, planShown }: {
   compact: boolean;

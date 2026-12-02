@@ -341,6 +341,38 @@ describe('the studio tour, ThreeDPage side (task 7)', () => {
     useRoomStore.getState().resetRoom()
   })
 
+  // Tour with the lock on (phone QA #441): the first step asks for a tap on a wall, and the lock
+  // makes the scene answer no tap — the tour stood on step 1 for good. The lock is a viewing
+  // preference (viewLockStore) and the tour is about editing, so the tour lifts it while it runs
+  // and puts it back when it ends.
+  it('lock_lifted_for_the_tour: a locked view is unlocked as the tour opens, and locked again as it ends', async () => {
+    const { useViewLockStore } = await import('@/store/viewLockStore')
+    useViewLockStore.setState({ locked: true })
+    const { rerender } = render(page())
+    await screen.findByText('wall')
+    rerender(page({ active: true, step: 'surface' }))
+    expect(useViewLockStore.getState().locked).toBe(false)
+    rerender(page({ active: false }))
+    expect(useViewLockStore.getState().locked).toBe(true)
+    useViewLockStore.setState({ locked: false })
+  })
+
+  it('lock_lifted_for_the_tour: an unlocked view stays unlocked, and a lock set during the tour (its lock step) stays', async () => {
+    const { useViewLockStore } = await import('@/store/viewLockStore')
+    useViewLockStore.setState({ locked: false })
+    const { rerender } = render(page())
+    await screen.findByText('wall')
+    rerender(page({ active: true, step: 'surface' }))
+    expect(useViewLockStore.getState().locked).toBe(false)
+    rerender(page({ active: false }))
+    expect(useViewLockStore.getState().locked).toBe(false)
+    rerender(page({ active: true, step: 'lock' }))
+    act(() => { useViewLockStore.getState().toggle() })
+    rerender(page({ active: false }))
+    expect(useViewLockStore.getState().locked).toBe(true)
+    useViewLockStore.setState({ locked: false })
+  })
+
   it('surface_step_hides_floating_buttons', async () => {
     const { rerender } = render(page())
     await screen.findByText('wall')

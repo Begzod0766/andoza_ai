@@ -493,8 +493,8 @@ export default function ThreeDPage() {
   /** A tap away from an open ring. One tap selected the surface and opened
    *  its ring; one tap elsewhere takes both away — unless that tap was the
    *  second of a double tap arming a door, which keeps the door selected. */
-  const dismissRadial = () => {
-    const armed = dismissRing();
+  const dismissRadial = (at?: { x: number; y: number }) => {
+    const armed = dismissRing(at);
     if (armed) return;
     clearAllSelections();
     setSelectedWall(null);
@@ -534,13 +534,28 @@ export default function ThreeDPage() {
   const sceneDrawn = sceneDrawnFor === room.id;
   const onSceneDrawn = useCallback(() => setSceneDrawnFor(room.id), [room.id]);
   const sceneWaitOver = useWaitOver(tourViewReady, sceneDrawn, CATALOG_WAIT_MS);
+  // The lock makes the scene answer no tap, and the tour's first step is a tap on a wall: with it on,
+  // the tour stood on step 1 for good (phone QA #441). The lock only freezes editing and the tour is
+  // about editing, so it is lifted while the tour runs and put back after — unless the tour's own
+  // lock step left it on.
+  const tourLiftedLock = useRef(false);
   useStudioTourWiring({
     active: studioTourActive,
     ready: tourViewReady && (catalogQuerySettled || catalogWaitOver) && (sceneDrawn || sceneWaitOver),
     setReady: setStudioTourReady,
-    onStart: () => { closeRadial(); clearAllSelections(); disarmOpening(); setSelectedWall(null); setCameraListOpen(false); },
+    onStart: () => {
+      closeRadial(); clearAllSelections(); disarmOpening(); setSelectedWall(null); setCameraListOpen(false);
+      const lock = useViewLockStore.getState();
+      tourLiftedLock.current = lock.locked;
+      if (lock.locked) lock.toggle();
+    },
     // The wall picked on the first step goes when the tour does (the spec closes it at the end).
-    onEnd: () => { setSelectedWall(null); clearAllSelections(); markTapHintSeen(); },
+    onEnd: () => {
+      setSelectedWall(null); clearAllSelections(); markTapHintSeen();
+      const lock = useViewLockStore.getState();
+      if (tourLiftedLock.current && !lock.locked) lock.toggle();
+      tourLiftedLock.current = false;
+    },
     // The stage and panel the tour opened on come back when it ends (or before its practice question).
     view: { roomId: room.id, viewStage, activePhase },
     restoreView: (v) => {

@@ -221,10 +221,12 @@ export function useSurfaceRadialMenu(controlsRef: RefObject<OrbitControlsImpl | 
    * A tap away from the ring (its backdrop, or Escape): closes it, and
    * swallows the click the tap trails — on a phone that click lands on
    * whatever is under the finger now, the very wall the ring was opened on,
-   * and opened it again. @returns whether closing armed a door for dragging.
+   * and opened it again. Only a click THERE (`at`, the dismissing tap): a fast
+   * tap anywhere else is the user's next tap (phone QA #441 K2).
+   * @returns whether closing armed a door for dragging.
    */
-  function dismissRadial(): boolean {
-    trailingClick.arm(Date.now());
+  function dismissRadial(at?: { x: number; y: number }): boolean {
+    trailingClick.arm(Date.now(), at);
     return closeRadial();
   }
 
