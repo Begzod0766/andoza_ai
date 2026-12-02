@@ -99,8 +99,10 @@ export function RoomTypeChip({ roomId, onOpenChange, flat }: {
           className="shrink-0" style={{ transform: open ? undefined : 'rotate(180deg)' }}><path d="M2 3.5l3 3 3-3" /></svg>
       </button>
       {open && (
+        // As tall as the room between the header and the chip (15rem: the header row, the stage
+        // pill, the chip and their gaps): a 60vh cap hid the rooms below the fold in Safari.
         <div data-testid="room-chip-menu"
-          className="absolute bottom-full left-0 mb-1.5 max-h-[60vh] w-56 overflow-y-auto overscroll-contain rounded-xl border border-line bg-card p-1 shadow-xl">
+          className="absolute bottom-full left-0 mb-1.5 max-h-[calc(100dvh-15rem)] w-56 overflow-y-auto overscroll-contain rounded-xl border border-line bg-card p-1 shadow-xl">
         {flat && <p className={heading}>{t('rooms.type_label')}</p>}
         <div role="listbox" aria-label={t('rooms.type_label')} className="space-y-0.5">
           {ROOM_TYPES.map((id) => {

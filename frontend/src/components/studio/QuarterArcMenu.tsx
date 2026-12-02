@@ -24,7 +24,7 @@ import {
   maxArcOffset, ringAtDistance, slotsFromAngleDelta, wrapArcOffset,
 } from '@/lib/arcMenu'
 import { tapThrough } from '@/lib/tapThrough'
-import { ARC_LABEL, arcLabelPx } from './arcLabel'
+import { ARC_LABEL, arcLabelPx, arcLabelWraps } from './arcLabel'
 
 export interface ArcItem {
   key: string
@@ -313,7 +313,8 @@ export function QuarterArcMenu({
           </>
         ) : (
           <>
-            <span className="text-base leading-none flex items-center justify-center">{item.icon}</span>
+            {/* A two-line name leaves less room for the icon: full size, the circle cut its second line. */}
+            <span className={`text-base leading-none flex items-center justify-center ${arcLabelWraps(item.label) ? '[&_svg]:h-4 [&_svg]:w-4' : ''}`}>{item.icon}</span>
             <span className={`font-semibold text-gray-600 px-0.5 max-w-full ${ARC_LABEL}`} style={{ fontSize: arcLabelPx(item.label, 8) }}>
               {item.label}
             </span>
