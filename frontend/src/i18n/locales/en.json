@@ -244,6 +244,8 @@
       "panel_montaj": "Wiring panel",
       "panel_boyoq": "Paint panel",
       "panel_pol": "Floor panel",
+      "panel_mebel": "Furniture panel",
+      "panel_quvurlar": "Pipes panel",
       "boshqalar": "More",
       "other_rooms": "Other rooms",
       "uploads": "Uploaded"
@@ -1020,7 +1022,7 @@
         "body": "Tap a wall or the floor"
       },
       "furniture": {
-        "body": "Add furniture: Furniture → room → item"
+        "body": "Tap the floor → Furniture → an item"
       },
       "stage": {
         "body": "Change the stage"

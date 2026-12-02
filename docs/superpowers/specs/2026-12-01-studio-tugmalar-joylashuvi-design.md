@@ -134,3 +134,10 @@ ya'ni «hamma bosqich tugagan» (*quruvchi qarori*). `aria-label` uchala tilda b
   - ro'yxatlar boshqa tugmalarni to'smasligi;
   - qo'llanma oxirigacha o'tishi;
   - uch tilda tekshirish.
+
+## Eslatma: egasi 2026-12-02
+
+Telefonda burchak menyusi butunlay olib tashlandi («Butunlay olib tashla»). Yuqoridagi «“+” burchakda qoladi (Mebel va
+Jihozlar)» qarori bekor. Pastki qator: chap ustunda xona turi chipi ustida va bosqich ostida, ↶ ↷ qolgan joyda
+markazda. Burchakdagi narsalar pol, devor va shift halqalariga o'tdi (2026-12-02 «mebel pol va devor halqasida»
+spec'ining qo'shimchasi).

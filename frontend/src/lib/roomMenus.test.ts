@@ -4,7 +4,7 @@ import { ROOM_TYPES } from './roomType'
 
 const ALL: Record<RoomMenu, string[]> = {
   wall: ['paint', 'oboy', 'wall-kafel', 'window', 'door', 'new-room', 'elektr', 'mebel', 'santexnika'],
-  floor: ['parket', 'kafel', 'mebel', 'skirting', 'floor:panel'],
+  floor: ['parket', 'kafel', 'mebel', 'santexnika', 'skirting', 'floor:panel'],
   ceiling: ['light', 'karniz', 'ceiling'],
 }
 const items = (menu: RoomMenu) => ALL[menu].map((key) => ({ key }))
@@ -58,7 +58,8 @@ describe('splitForRoom', () => {
   it('puts Mebel in front in every room (spec 2026-12-02): after the floor material, after Elektr on the wall', () => {
     for (const room of ROOM_TYPES) {
       const floor = ROOM_MENUS[room].floor
-      expect(floor.indexOf('mebel'), room).toBe(floor.indexOf('skirting') - 1)
+      // Only a phone's Santexnika (a bathroom's, a kitchen's) may stand between Mebel and the skirting.
+      expect(floor.filter((k) => k !== 'santexnika').indexOf('mebel'), room).toBe(floor.filter((k) => k !== 'santexnika').indexOf('skirting') - 1)
       expect(floor.indexOf('mebel'), room).toBeGreaterThan(Math.max(floor.indexOf('parket'), floor.indexOf('kafel')))
       const wall = ROOM_MENUS[room].wall
       expect(wall.indexOf('mebel'), room).toBe(wall.indexOf('elektr') + 1)

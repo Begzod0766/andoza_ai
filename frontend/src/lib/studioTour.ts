@@ -5,7 +5,9 @@ export type StudioTourStep = { id: StudioTourStepId; kind: "do" | "show"; target
 
 export const STUDIO_TOUR_STEPS: readonly StudioTourStep[] = [
   { id: "surface", kind: "do", targets: ["scene"] },
-  { id: "furniture", kind: "do", targets: ["arc-mebel", "arc-mebel-ring-0", "arc-mebel-ring-1"] },
+  // «Polni bosing → Mebel → buyum»: the hole is the 3D, the floor's ring opens in it (2026-12-02; it was
+  // the corner menu's Mebel until the owner had that menu taken off the phone).
+  { id: "furniture", kind: "do", targets: ["floor-mebel"] },
   { id: "stage", kind: "do", targets: ["stage", "stage-list"] },
   { id: "menu", kind: "show", targets: ["menu"] },
   { id: "undo", kind: "show", targets: ["undo"] },

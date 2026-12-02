@@ -1,5 +1,7 @@
 /**
- * The phone's corner menu in its row (owner's brief 2026-12-02, «A»): closed, its categories are 44 pt
+ * The corner menu's `row` maths (#437). The owner's «A» of 2026-12-02 was about the room-type chip (at the foot, by the stage), not
+ * these circles; and since 2026-12-02 the phone has no corner menu at all (owner: «Butunlay olib tashla»),
+ * so nothing renders the row now — kept tested until it is taken out. Closed, its categories are 44 pt
  * circles at the right end of the bottom row; open, the arc is lifted above the row and the room-type
  * chip over it, so no ring lands on Redo, the chip or the stage pill, and nothing hangs off the edge.
  */

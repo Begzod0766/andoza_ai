@@ -15,7 +15,8 @@ export const ARC_ITEM_OUTER = 50
 export const ARC_RADIUS_OUTER = 190
 
 /**
- * The phone's bottom row (owner's brief 2026-12-02): closed, the categories stand in it as circles
+ * The phone's bottom row (#437; unused since 2026-12-02, when the owner had the corner menu taken off the
+ * phone — «Butunlay olib tashla»): closed, the categories stand in it as circles
  * at its right end, the same height as undo/redo and the stage pill. Open, the arc's centre is lifted
  * this far above the row's centre, so even its lowest buttons (due left of the centre) clear the row
  * and the room-type chip stacked over its left end; the rings open up and to the left from there.

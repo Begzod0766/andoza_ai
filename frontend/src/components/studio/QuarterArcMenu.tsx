@@ -99,7 +99,8 @@ export function QuarterArcMenu({
   /** The Studio tour's furniture step: only the category with this `tourKey` (and its rings)
    *  can be tapped; every other category is dimmed and disabled. */
   tourOnly?: string
-  /** The phone's bottom row (owner's brief 2026-12-02): closed, the categories stand at the row's
+  /** The phone's bottom row (#437; unused since 2026-12-02, when the owner had the corner menu taken off
+   *  the phone — «Butunlay olib tashla»): closed, the categories stand at the row's
    *  right end as 44 pt circles (icon only, named for a screen reader), the anchor being the last
    *  one's centre; open, the rings rise from `ARC_ROW_LIFT` above it, clear of undo/redo and the
    *  room-type chip, and never past the screen's edge. */

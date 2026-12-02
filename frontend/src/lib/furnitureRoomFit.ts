@@ -35,3 +35,12 @@ export function fitsCatalogRoom(item: Pick<CatalogFurniture, 'room_type' | 'cate
 export function mebelForRoom<T extends Pick<CatalogFurniture, 'room_type' | 'category' | 'name_uz'>>(catalog: readonly T[], roomTypeKey: string): T[] {
   return catalog.filter((f) => f.category !== 'lampa' && ROLE_GROUP[inferRole(f.category, f.name_uz)] !== 'plumbing' && fitsCatalogRoom(f, roomTypeKey))
 }
+
+/**
+ * The catalog's plumbing fixtures (a bath, a shower, a toilet, a basin) for a room, the Jihozlar list:
+ * those that fit the room, or all of them when the room's kind is not known. Read by the tablet's
+ * corner menu and, on a phone, by the floor and wall rings' «Santexnika» (2026-12-02).
+ */
+export function plumbingForRoom<T extends Pick<CatalogFurniture, 'room_type' | 'category' | 'name_uz'>>(catalog: readonly T[], roomTypeKey: string | undefined): T[] {
+  return catalog.filter((f) => ROLE_GROUP[inferRole(f.category, f.name_uz)] === 'plumbing' && (!roomTypeKey || fitsCatalogRoom(f, roomTypeKey)))
+}

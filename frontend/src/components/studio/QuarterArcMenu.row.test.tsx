@@ -1,5 +1,7 @@
 /**
- * The corner menu in the phone's bottom row (owner's brief 2026-12-02, «A»): closed, 44 pt circles at
+ * The corner menu's `row` mode (#437). The owner's «A» of 2026-12-02 was about the room-type chip (at the foot, by the stage), not
+ * these circles; and since 2026-12-02 the phone has no corner menu at all (owner: «Butunlay olib tashla»),
+ * so nothing renders the row now — kept tested until it is taken out. Closed, 44 pt circles at
  * the row's right end; open, the rings rise from above the row so nothing lands on Redo or the chip;
  * and a tap on the scrim over the row closes the menu AND reaches the button under it (W1).
  */
