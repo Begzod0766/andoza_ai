@@ -244,7 +244,9 @@
       "panel_montaj": "Wiring panel",
       "panel_boyoq": "Paint panel",
       "panel_pol": "Floor panel",
-      "boshqalar": "More"
+      "boshqalar": "More",
+      "other_rooms": "Other rooms",
+      "uploads": "Uploaded"
     },
     "page": {
       "havola_yaratilmadi": "Could not create the link",

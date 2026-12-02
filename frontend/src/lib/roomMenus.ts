@@ -3,6 +3,9 @@
  * every surface ring, so the rule lives in one place: a bathroom's wall offers tile first, a bedroom's
  * floor parquet. A button the table does not list is not lost, it goes under the ring's last «Boshqalar».
  *
+ * `mebel` (spec 2026-12-02) is in front in every room: on the floor after the floor's material, on the
+ * wall after Elektr. It is only there when the room has something of that kind to place.
+ *
  * Keys are `buildRadialItems`' own. A key the ring does not have at the moment (no `new-room` in a shared
  * view, no `santexnika` outside a bathroom or kitchen) is simply skipped.
  */
@@ -11,25 +14,25 @@ import { isRoomType, type RoomType } from './roomType'
 export type RoomMenu = 'wall' | 'floor' | 'ceiling'
 
 const BEDROOM = {
-  wall: ['paint', 'oboy', 'elektr', 'window', 'door'],
-  floor: ['parket', 'skirting', 'floor:panel'],
+  wall: ['paint', 'oboy', 'elektr', 'mebel', 'window', 'door'],
+  floor: ['parket', 'mebel', 'skirting', 'floor:panel'],
   ceiling: ['light', 'ceiling', 'karniz'],
 }
 const LIVING = {
-  wall: ['paint', 'oboy', 'elektr', 'window', 'door', 'new-room'],
-  floor: ['parket', 'skirting', 'floor:panel'],
+  wall: ['paint', 'oboy', 'elektr', 'mebel', 'window', 'door', 'new-room'],
+  floor: ['parket', 'mebel', 'skirting', 'floor:panel'],
   ceiling: ['light', 'ceiling', 'karniz'],
 }
 
 export const ROOM_MENUS: Record<RoomType, Record<RoomMenu, readonly string[]>> = {
   hammom: {
-    wall: ['wall-kafel', 'paint', 'santexnika', 'elektr', 'window', 'door'],
-    floor: ['kafel', 'skirting', 'floor:panel'],
+    wall: ['wall-kafel', 'paint', 'santexnika', 'elektr', 'mebel', 'window', 'door'],
+    floor: ['kafel', 'mebel', 'skirting', 'floor:panel'],
     ceiling: ['light', 'ceiling'],
   },
   oshxona: {
-    wall: ['paint', 'wall-kafel', 'santexnika', 'elektr', 'window', 'door', 'oboy'],
-    floor: ['kafel', 'parket', 'skirting', 'floor:panel'],
+    wall: ['paint', 'wall-kafel', 'santexnika', 'elektr', 'mebel', 'window', 'door', 'oboy'],
+    floor: ['kafel', 'parket', 'mebel', 'skirting', 'floor:panel'],
     ceiling: ['light', 'ceiling', 'karniz'],
   },
   yotoqxona: BEDROOM,
@@ -37,8 +40,8 @@ export const ROOM_MENUS: Record<RoomType, Record<RoomMenu, readonly string[]>> =
   mehmonxona: LIVING,
   kabinet: LIVING,
   balkon: {
-    wall: ['paint', 'wall-kafel', 'elektr', 'window', 'door'],
-    floor: ['kafel', 'skirting', 'floor:panel'],
+    wall: ['paint', 'wall-kafel', 'elektr', 'mebel', 'window', 'door'],
+    floor: ['kafel', 'mebel', 'skirting', 'floor:panel'],
     ceiling: ['light', 'ceiling'],
   },
 }

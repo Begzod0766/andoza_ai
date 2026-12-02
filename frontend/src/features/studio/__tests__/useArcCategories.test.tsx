@@ -233,3 +233,20 @@ describe('the arc menu by room type (spec 2026-12-01)', () => {
     expect(keys()).toEqual(['mebel', 'rang', 'chiroq', 'pol', 'montaj', 'plintus', 'karniz'])
   })
 })
+
+describe('the corner menu and wall pieces (spec 2026-12-02)', () => {
+  it('a wall piece picked under Furniture is hung on a wall, its middle 150 cm up; a floor piece is not', () => {
+    useRoomStore.setState({ roomType: 'hammom', name: 'Hammom', ceilingHeight: 2700, furniture: [], catalogFurniture: [
+      { ...row('oyna', 'Oyna 1', 'boshqa', 'hammom'), placement: 'devor', height_cm: 60 },
+      row('cab', 'Shkaf 2', 'shkaf', 'hammom'),
+    ] })
+    const bath = mebel().items!.find((i) => i.key === 'room:vanna')!
+    act(() => bath.items!.find((i) => i.key.endsWith(':oyna'))!.onSelect())
+    act(() => bath.items!.find((i) => i.key.endsWith(':cab'))!.onSelect())
+    const [mirror, cab] = useRoomStore.getState().furniture
+    expect(mirror).toMatchObject({ furniture_id: 'oyna', elevationMm: 1200 })
+    expect(typeof mirror.wallId).toBe('string')
+    expect(cab.wallId).toBeUndefined()
+    expect(cab.elevationMm).toBeUndefined()
+  })
+})

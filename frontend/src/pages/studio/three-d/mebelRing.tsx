@@ -1,0 +1,81 @@
+/**
+ * «Mebel» on the floor and wall rings (spec 2026-12-02, mebel pol va devor halqasida): the floor offers
+ * the pieces that stand on the floor (`placement = 'pol'`), the wall the ones that hang (`'devor'`), from
+ * the same source as the corner menu's Mebel. The room's own models straight away, then «Boshqa xonalar»
+ * and «Yuklanganlar», so the ring goes one level deep, not two. A room of no known kind gets the rooms,
+ * as the corner menu does.
+ */
+import { BedDouble, Bath, ChefHat, Sofa, Store, Upload, Home } from 'lucide-react'
+import i18n from '@/i18n'
+import type { RadialItem } from '@/components/studio/SurfaceRadialMenu'
+import type { CatalogFurniture } from '@/lib/api'
+import type { UserFurnitureEntry } from '@/store/types'
+import type { FurniturePlacement } from '@/lib/furnitureCatalog'
+import { FurnitureSymbol } from '@/lib/catalogIcons'
+import { mebelForRoom } from '@/lib/furnitureRoomFit'
+import { catalogRoomType } from '@/lib/roomType'
+import { catalogPick, uploadPick, type MebelPick } from '@/features/studio/placeAt'
+
+/** The catalog's rooms, in the corner menu's order, with its keys and labels. */
+const ROOMS = [
+  { room: 'mehmonxona', key: 'room:mehmonxona', label: 'studio.add.room_mehmonxona', Icon: Sofa },
+  { room: 'oshxona', key: 'room:oshxona', label: 'studio.add.room_oshxona', Icon: ChefHat },
+  { room: 'yotoqxona', key: 'room:yotoqxona', label: 'studio.add.room_yotoqxona', Icon: BedDouble },
+  { room: 'hammom', key: 'room:vanna', label: 'studio.add.room_vanna', Icon: Bath },
+] as const
+
+export interface MebelRingContext {
+  catalog: readonly CatalogFurniture[]
+  uploads: readonly UserFurnitureEntry[]
+  /** The room's kind (menuRoomType): its own models come first. */
+  roomType?: string
+  onPick: (pick: MebelPick) => void
+}
+
+/** The children of the ring's «Mebel» for `placement`; empty when there is nothing to place, and the
+ *  ring then shows no «Mebel» at all. */
+export function mebelRingItems(placement: Exclude<FurniturePlacement, 'shift'>, ctx: MebelRingContext): RadialItem[] {
+  const icon = (I: typeof Sofa) => <I size={20} strokeWidth={1.8} />
+  const models = (room: string): RadialItem[] => mebelForRoom(ctx.catalog, room)
+    .filter((f) => (f.placement ?? 'pol') === placement && !!f.glb_url)
+    .map((f) => ({
+      key: `mebel:${room}:${f.id}`,
+      label: f.name_uz,
+      icon: icon(Store),
+      ...(f.thumbnail_url ? { fill: <img src={f.thumbnail_url} alt="" loading="lazy" draggable={false} className="absolute inset-0 w-full h-full object-cover" /> } : {}),
+      closesMenu: true,
+      onSelect: () => ctx.onPick(catalogPick(f)),
+    }))
+  const group = (key: string, label: string, I: typeof Sofa, children: RadialItem[]): RadialItem[] =>
+    children.length ? [{ key, label, childLabel: label, icon: icon(I), onSelect: () => {}, children }] : []
+  const roomGroups = (skip?: string) => ROOMS
+    .filter((r) => r.room !== skip)
+    .flatMap((r) => group(r.key, i18n.t(r.label), r.Icon, models(r.room)))
+
+  const uploads: RadialItem[] = ctx.uploads
+    .filter((e) => (e.placement ?? 'pol') === placement)
+    .map((e) => ({
+      key: `mebel:user:${e.id}`,
+      label: e.name,
+      icon: <FurnitureSymbol emoji={e.emoji} size={20} strokeWidth={1.8} />,
+      ...(e.thumbnailUrl ? { fill: <img src={e.thumbnailUrl} alt="" draggable={false} className="absolute inset-0 w-full h-full object-cover" /> } : {}),
+      closesMenu: true,
+      onSelect: () => ctx.onPick(uploadPick(e)),
+    }))
+  const uploadGroup = group('mebel:uploads', i18n.t('studio.radial.uploads'), Upload, uploads)
+
+  const own = catalogRoomType(ctx.roomType)
+  if (!ROOMS.some((r) => r.room === own)) return [...roomGroups(), ...uploadGroup]
+  return [
+    ...models(own!),
+    ...group('mebel:others', i18n.t('studio.radial.other_rooms'), Home, roomGroups(own)),
+    ...uploadGroup,
+  ]
+}
+
+/** The ring's «Mebel» button, or none when it would open nothing. */
+export function mebelRingButton(placement: Exclude<FurniturePlacement, 'shift'>, ctx: MebelRingContext): RadialItem[] {
+  const children = mebelRingItems(placement, ctx)
+  const label = i18n.t('studio.shared.mebel')
+  return children.length ? [{ key: 'mebel', label, childLabel: label, icon: <Sofa size={20} strokeWidth={1.8} />, onSelect: () => {}, children }] : []
+}

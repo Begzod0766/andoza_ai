@@ -7,6 +7,8 @@ import i18n from '@/i18n'
 import { nanoid } from 'nanoid'
 import { useRoomStore } from '@/store/roomStore'
 import type { FurniturePlacement } from '@/lib/furnitureCatalog'
+import type { CatalogFurniture } from '@/lib/api'
+import type { UserFurnitureEntry } from '@/store/types'
 import { inferRole, isKitchenSet } from '@/lib/furnitureRole'
 import { roomModel } from '@/lib/aiDesignLayout'
 import {
@@ -36,6 +38,27 @@ const UNKNOWN = { w: 0.6, d: 0.6, h: 0.8 }
 const UNKNOWN_HUNG_D = 0.2
 
 type State = ReturnType<typeof useRoomStore.getState>
+
+/** A shop catalog row as a pick. */
+export function catalogPick(f: CatalogFurniture): MebelPick {
+  return {
+    furnitureId: f.id, name: f.name_uz, category: f.category,
+    sizeM: { w: (f.footprint_w ?? 0) / 100, d: (f.footprint_d ?? 0) / 100 },
+    heightM: f.height_cm ? f.height_cm / 100 : undefined,
+    // A row cached before the field existed has none: a floor piece, as the backend's default.
+    placement: f.placement ?? 'pol',
+  }
+}
+
+/** A user's own upload as a pick. */
+export function uploadPick(e: UserFurnitureEntry): MebelPick {
+  return {
+    furnitureId: e.id, name: e.name, category: e.category,
+    sizeM: { w: e.sizeM.w, d: e.sizeM.d }, heightM: e.sizeM.h > 0 ? e.sizeM.h : undefined,
+    placement: e.placement ?? 'pol',
+  }
+}
+
 
 /** Puts a piece where the floor was tapped (world metres): a wall piece on the nearest wall, the rest
  *  right there; moved to the nearest free place, else the usual menu rule. Returns its id. */

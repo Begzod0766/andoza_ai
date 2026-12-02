@@ -1,5 +1,5 @@
 import type { CatalogFurniture } from '@/lib/api'
-import { inferRole, type FurnitureRole } from '@/lib/furnitureRole'
+import { inferRole, ROLE_GROUP, type FurnitureRole } from '@/lib/furnitureRole'
 
 /**
  * What each catalog room is furnished with, by what a piece is for. A rug or a decorative piece
@@ -25,4 +25,13 @@ export function fitsCatalogRoom(item: Pick<CatalogFurniture, 'room_type' | 'cate
   if (ANY_ROOM.has(role)) return true
   const roles = ROOM_ROLES[roomTypeKey]
   return roles ? roles.has(role) : true
+}
+
+/**
+ * The catalog rows Mebel offers for one room, wherever Mebel is (the corner menu, the floor and wall
+ * rings): the pieces that fit the room (`fitsCatalogRoom`), without the lamps — they have their own
+ * category — and without the plumbing fixtures, which are Jihozlar's (owner, 2026-12-01).
+ */
+export function mebelForRoom<T extends Pick<CatalogFurniture, 'room_type' | 'category' | 'name_uz'>>(catalog: readonly T[], roomTypeKey: string): T[] {
+  return catalog.filter((f) => f.category !== 'lampa' && ROLE_GROUP[inferRole(f.category, f.name_uz)] !== 'plumbing' && fitsCatalogRoom(f, roomTypeKey))
 }

@@ -254,7 +254,9 @@
       "panel_montaj": "Панель монтажа",
       "panel_boyoq": "Панель краски",
       "panel_pol": "Панель пола",
-      "boshqalar": "Ещё"
+      "boshqalar": "Ещё",
+      "other_rooms": "Другие комнаты",
+      "uploads": "Загруженные"
     },
     "page": {
       "havola_yaratilmadi": "Не удалось создать ссылку",

@@ -244,7 +244,9 @@
       "panel_montaj": "Montaj paneli",
       "panel_boyoq": "Bo'yoq paneli",
       "panel_pol": "Pol paneli",
-      "boshqalar": "Boshqalar"
+      "boshqalar": "Boshqalar",
+      "other_rooms": "Boshqa xonalar",
+      "uploads": "Yuklanganlar"
     },
     "page": {
       "havola_yaratilmadi": "Havolani yaratib bo'lmadi",

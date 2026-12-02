@@ -35,7 +35,8 @@ import { nextLightPositionMm } from '@/lib/placement'
 import { nextFurnitureSpot } from './nextFurnitureSpot'
 import { resolveTargetWall } from '@/components/studio/design-panel/shared'
 import type { ArcCategory, ArcItem } from '@/components/studio/QuarterArcMenu'
-import { fitsCatalogRoom } from '@/lib/furnitureRoomFit'
+import { fitsCatalogRoom, mebelForRoom } from '@/lib/furnitureRoomFit'
+import { addFromCorner, catalogPick, uploadPick } from './placeAt'
 import { catalogRoomType, effectiveRoomType } from '@/lib/roomType'
 import { visibleStages } from '@/lib/phases'
 import { inferRole, ROLE_GROUP } from '@/lib/furnitureRole'
@@ -101,11 +102,14 @@ export function useArcCategories({ selectedWall, openPanelAt, notify }: ArcCateg
         label: e.name,
         icon: <FurnitureSymbol emoji={e.emoji} size={19} strokeWidth={1.8} />,
         imageUrl: e.thumbnailUrl,
-        onSelect: () => placeFurniture({
-          id: nanoid(),
-          furniture_id: e.id,
-          ...nextFurnitureSpot({ name: e.name, category: e.category, sizeM: e.sizeM }),
-        }),
+        // A wall model is hung on the picked wall (spec 2026-12-02); the rest are put as they always were.
+        onSelect: () => (e.placement === 'devor'
+          ? addFromCorner(uploadPick(e), selectedWall)
+          : placeFurniture({
+              id: nanoid(),
+              furniture_id: e.id,
+              ...nextFurnitureSpot({ name: e.name, category: e.category, sizeM: e.sizeM }),
+            })),
       })),
     ]
 
@@ -115,22 +119,14 @@ export function useArcCategories({ selectedWall, openPanelAt, notify }: ArcCateg
      *  fixtures (a bath, a shower, a basin): they are Jihozlar's, and the
      *  bathroom's ring showed them twice (owner, 2026-12-01). */
     const modelsForRoom = (roomTypeKey: string): ArcItem[] =>
-      catalogFurniture
-        .filter((f) => f.category !== 'lampa' && ROLE_GROUP[inferRole(f.category, f.name_uz)] !== 'plumbing' && fitsCatalogRoom(f, roomTypeKey))
+      mebelForRoom(catalogFurniture, roomTypeKey)
         .map((f) => ({
           key: `shop:${roomTypeKey}:${f.id}`,
           label: f.name_uz,
           icon: <Store size={19} strokeWidth={1.8} />,
           imageUrl: f.thumbnail_url ?? undefined,
-          onSelect: () => placeFurniture({
-            id: nanoid(),
-            furniture_id: f.id,
-            ...nextFurnitureSpot({
-              name: f.name_uz, category: f.category,
-              sizeM: { w: (f.footprint_w ?? 0) / 100, d: (f.footprint_d ?? 0) / 100 },
-              heightM: f.height_cm ? f.height_cm / 100 : undefined,
-            }),
-          }),
+          // A wall piece is hung on the picked wall, else the first with room, 150 cm up (spec 2026-12-02).
+          onSelect: () => { addFromCorner(catalogPick(f), selectedWall) },
         }))
 
     const papers: ArcItem[] = wallpapers.map((w) => ({
