@@ -19,10 +19,11 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
-  ARC_ITEM, ARC_ITEM_OUTER, ARC_RADIUS, ARC_RADIUS_OUTER,
-  angleAt, arcCapacity, arcOffsets, arcSlots, distanceFrom,
+  ARC_ITEM, ARC_ITEM_OUTER, ARC_RADIUS, ARC_RADIUS_OUTER, ARC_ROW_ITEM, ARC_ROW_LIFT,
+  arcRowOffsets, arcRowWidth, angleAt, arcCapacity, arcOffsets, arcSlots, distanceFrom,
   maxArcOffset, ringAtDistance, slotsFromAngleDelta, wrapArcOffset,
 } from '@/lib/arcMenu'
+import { tapThrough } from '@/lib/tapThrough'
 
 export interface ArcItem {
   key: string
@@ -79,6 +80,7 @@ export function QuarterArcMenu({
   tourId,
   closed = false,
   tourOnly,
+  row = false,
 }: {
   categories: ArcCategory[]
   /** Accessible name for the group of corner buttons. */
@@ -95,6 +97,11 @@ export function QuarterArcMenu({
   /** The Studio tour's furniture step: only the category with this `tourKey` (and its rings)
    *  can be tapped; every other category is dimmed and disabled. */
   tourOnly?: string
+  /** The phone's bottom row (owner's brief 2026-12-02): closed, the categories stand at the row's
+   *  right end as 44 pt circles (icon only, named for a screen reader), the anchor being the last
+   *  one's centre; open, the rings rise from `ARC_ROW_LIFT` above it, clear of undo/redo and the
+   *  room-type chip, and never past the screen's edge. */
+  row?: boolean
 }) {
   const { t } = useTranslation()
   const buttonLabel = label ?? t('studio.arc.add')
@@ -176,7 +183,9 @@ export function QuarterArcMenu({
     offset.inner,
     arcCapacity(ARC_RADIUS, ARC_ITEM),
   )
-  const catSize = open ? ARC_ITEM : COMPACT_ITEM
+  const catSize = open ? ARC_ITEM : row ? ARC_ROW_ITEM : COMPACT_ITEM
+  /** How far above the anchor the open rings are centred (only in the row). */
+  const lift = row && open ? ARC_ROW_LIFT : 0
   const outerRing = ringLayout(outer.length, ARC_RADIUS_OUTER, ARC_ITEM_OUTER, offset.outer)
   const scrollable = innerRing.scrollable || outerRing.scrollable
 
@@ -184,7 +193,7 @@ export function QuarterArcMenu({
   function centre() {
     const r = fabRef.current?.getBoundingClientRect()
     if (!r) return null
-    return { cx: r.left + r.width / 2, cy: r.top + r.height / 2 }
+    return { cx: r.left + r.width / 2, cy: r.top + r.height / 2 - lift }
   }
 
   /** The ring a gesture is steering, and how far it may be pushed. */
@@ -279,7 +288,7 @@ export function QuarterArcMenu({
         className="pointer-events-auto absolute flex flex-col items-center justify-center gap-0.5 rounded-full bg-white text-brand shadow-lg ring-1 ring-black/5 overflow-hidden active:scale-95"
         style={{
           left: ANCHOR / 2 + pos.dx,
-          top: ANCHOR / 2 + pos.dy,
+          top: ANCHOR / 2 + pos.dy - lift,
           width: ARC_ITEM_OUTER,
           height: ARC_ITEM_OUTER,
           transform: 'translate(-50%, -50%)',
@@ -320,6 +329,7 @@ export function QuarterArcMenu({
           view back so the fanned buttons read as a layer above it. */}
       {open && (
         <div
+          data-arc-scrim=""
           className="absolute inset-0 z-30 bg-black/25 animate-[arcfade_140ms_ease-out]"
           style={{ touchAction: 'none' }}
           onPointerDown={(e) => { e.stopPropagation(); onDragStart(e) }}
@@ -327,8 +337,13 @@ export function QuarterArcMenu({
           onPointerUp={(e) => {
             e.stopPropagation()
             // A drag that happened to start on the backdrop must not also
-            // dismiss the menu when the finger lifts.
-            if (!onDragEnd()) closeAll()
+            // dismiss the menu when the finger lifts. A tap closes it and goes
+            // on to the button under it (Undo, the stage pill): it used to stop
+            // at the scrim, so the first tap did nothing but close (QA W1).
+            if (!onDragEnd()) {
+              closeAll()
+              tapThrough(e.clientX, e.clientY, e.currentTarget)
+            }
           }}
           aria-hidden="true"
         />
@@ -348,7 +363,12 @@ export function QuarterArcMenu({
             data-tour={tourId}
             aria-hidden="true"
             className="absolute pointer-events-none"
-            style={{
+            style={row ? {
+              right: ANCHOR / 2 - ARC_ROW_ITEM / 2,
+              bottom: ANCHOR / 2 - ARC_ROW_ITEM / 2,
+              width: arcRowWidth(categories.length),
+              height: ARC_ROW_ITEM,
+            } : {
               right: 0,
               bottom: 0,
               width: ANCHOR / 2 + COMPACT_RADIUS + COMPACT_ITEM / 2,
@@ -365,7 +385,7 @@ export function QuarterArcMenu({
             className="absolute pointer-events-none"
             style={{
               right: 0,
-              bottom: 0,
+              bottom: lift,
               width: ANCHOR / 2 + ARC_RADIUS_OUTER + ARC_ITEM_OUTER / 2,
               height: ANCHOR / 2 + ARC_RADIUS_OUTER + ARC_ITEM_OUTER / 2,
             }}
@@ -398,7 +418,9 @@ export function QuarterArcMenu({
             while closed, full size once open. Tapping one while open swaps the
             outer ring instead of closing, so they stay reachable from each
             other; tapping one while closed opens the menu straight onto it. */}
-        {(innerRing.slots
+        {(row && !open
+          ? arcRowOffsets(categories.length).map((pos, i) => ({ cat: categories[i], pos, i, opacity: 1, slotKey: categories[i].key as number | string }))
+          : innerRing.slots
           ? innerRing.slots.map((s) => ({ cat: categories[s.index], pos: s, i: s.index, opacity: s.opacity, slotKey: s.key as number | string }))
           : categories.map((cat, i) => ({ cat, pos: innerRing.even![i], i, opacity: 1, slotKey: cat.key as number | string }))
         ).map(({ cat, pos, i, opacity, slotKey }) => {
@@ -442,7 +464,7 @@ export function QuarterArcMenu({
               }`}
               style={{
                 left: ANCHOR / 2 + dx,
-                top: ANCHOR / 2 + dy,
+                top: ANCHOR / 2 + dy - lift,
                 width: catSize,
                 height: catSize,
                 transform: 'translate(-50%, -50%)',
@@ -458,8 +480,8 @@ export function QuarterArcMenu({
                 touchAction: 'none',
               }}
             >
-              <span className={`flex items-center justify-center ${open ? 'w-5 h-5' : 'w-4 h-4 [&_svg]:w-4 [&_svg]:h-4'}`}>{cat.icon}</span>
-              <span className={`${open ? 'text-[8px]' : 'text-[6.5px]'} font-semibold leading-none ${isActive ? 'text-white' : 'text-gray-600'}`}>
+              <span className={`flex items-center justify-center ${open || row ? 'w-5 h-5' : 'w-4 h-4 [&_svg]:w-4 [&_svg]:h-4'}`}>{cat.icon}</span>
+              <span className={row && !open ? 'sr-only' : `${open ? 'text-[8px]' : 'text-[6.5px]'} font-semibold leading-none ${isActive ? 'text-white' : 'text-gray-600'}`}>
                 {cat.label}
               </span>
             </button>
@@ -483,7 +505,7 @@ export function QuarterArcMenu({
               className="absolute whitespace-nowrap rounded-full bg-white/85 text-[9px] font-bold text-gray-600 px-1.5 py-0.5 shadow pointer-events-none"
               style={{
                 left: ANCHOR / 2 - ARC_RADIUS_OUTER - 6,
-                top: ANCHOR / 2 - ARC_RADIUS_OUTER - 6,
+                top: ANCHOR / 2 - ARC_RADIUS_OUTER - 6 - lift,
                 transform: 'translate(-50%, -50%)',
               }}
             >

@@ -14,6 +14,26 @@ export const ARC_RADIUS = 130
 export const ARC_ITEM_OUTER = 50
 export const ARC_RADIUS_OUTER = 190
 
+/**
+ * The phone's bottom row (owner's brief 2026-12-02): closed, the categories stand in it as circles
+ * at its right end, the same height as undo/redo and the stage pill. Open, the arc's centre is lifted
+ * this far above the row's centre, so even its lowest buttons (due left of the centre) clear the row
+ * and the room-type chip stacked over its left end; the rings open up and to the left from there.
+ */
+export const ARC_ROW_ITEM = 44
+export const ARC_ROW_GAP = 8
+export const ARC_ROW_LIFT = 108
+
+/** The closed row, relative to the anchor's centre (its rightmost circle): first category leftmost. */
+export function arcRowOffsets(n: number): ArcPoint[] {
+  return Array.from({ length: Math.max(0, n) }, (_, i) => ({ dx: (i - (n - 1)) * (ARC_ROW_ITEM + ARC_ROW_GAP), dy: 0 }))
+}
+
+/** How much of the row the closed categories take. */
+export function arcRowWidth(n: number): number {
+  return n <= 0 ? 0 : n * ARC_ROW_ITEM + (n - 1) * ARC_ROW_GAP
+}
+
 export const ARC_START_DEG = 180
 export const ARC_SWEEP_DEG = 90
 
