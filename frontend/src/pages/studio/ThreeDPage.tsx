@@ -22,7 +22,7 @@ import { QuarterArcMenu } from "@/components/studio/QuarterArcMenu";
 import { showsEditingCorners } from "./three-d/cameraViewChrome";
 import { useQiblaVisible } from "./three-d/useQiblaVisible";
 import { useArcCategories } from "@/features/studio/useArcCategories";
-import { deleteRoom, listCatalogFurniture, listRenders, pinParam } from "@/lib/api";
+import { deleteRoom, listAllCatalogFurniture, listCatalogFurniture, listRenders, pinParam } from "@/lib/api";
 import type { Room } from "@/lib/api";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { MebelPlanView } from "@/features/studio/MebelPlanView";
@@ -181,19 +181,21 @@ export default function ThreeDPage() {
   // Do'kon-managed 3D models (admin catalog) — fetched once per studio
   // session and mirrored into the room store so the "3D Modellar" panel and
   // every placement path can resolve/price them the same way as built-in and
-  // user-uploaded models. Large per_page: shop catalogs are small in
-  // practice and the whole studio wants the full list, not one page of it.
+  // user-uploaded models. EVERY page: the studio wants the full list — one
+  // page of 100 left prod's 101st model, the toilet, off the floor ring's
+  // «Santexnika» (QA #453), and on a phone the rings are the only way in.
   // Only pieces with a 3-D model: photo-only shop listings (the demo stores)
-  // cannot be placed, and must not push real models out of these 100.
+  // cannot be placed. The page reader is passed in so tests that mock
+  // `listCatalogFurniture` still feed it.
   const setCatalogFurniture = useRoomStore((s) => s.setCatalogFurniture);
-  const { data: catalogFurniturePage, isSuccess: catalogLoaded, isError: catalogFailed, fetchStatus: catalogFetchStatus } = useQuery({
-    queryKey: ['catalog-furniture'],
-    queryFn: () => listCatalogFurniture({ per_page: 100, has_model: true }),
+  const { data: catalogFurnitureAll, isSuccess: catalogLoaded, isError: catalogFailed, fetchStatus: catalogFetchStatus } = useQuery({
+    queryKey: ['catalog-furniture', 'all'],
+    queryFn: () => listAllCatalogFurniture({ has_model: true }, listCatalogFurniture),
     staleTime: 60_000,
   });
   useEffect(() => {
-    if (catalogFurniturePage) setCatalogFurniture(catalogFurniturePage.items);
-  }, [catalogFurniturePage, setCatalogFurniture]);
+    if (catalogFurnitureAll) setCatalogFurniture(catalogFurnitureAll);
+  }, [catalogFurnitureAll, setCatalogFurniture]);
   // The tour's furniture step is there only if the arc has furniture to show (read from the
   // store), and its step list is fixed as it opens: it waits while the catalog query is still
   // pending — loaded, failed or paused offline all count as settled.
@@ -1206,7 +1208,7 @@ export default function ThreeDPage() {
               </div>
             )
           ) : (
-            <div className={`pointer-events-none absolute inset-x-3 top-16 flex flex-col items-start gap-2 lg:top-3 lg:items-center ${stageListOpen ? 'z-[90]' : 'z-30'}`}>
+            <div className={`pointer-events-none absolute inset-x-3 top-16 flex flex-col items-start gap-2 lg:top-3 lg:items-center ${stageListOpen ? 'z-[250]' : 'z-30'}`}>
               {!tourHidesFloating && <>
                 <MobileStagePicker stages={stages} view={viewStage} onPick={pickStage} onFull={() => setViewStage('full')} onOpenChange={setStageListOpen} />
                 <StageBanner />

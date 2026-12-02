@@ -37,6 +37,7 @@ import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import { MultiTouchPan } from "./MultiTouchPan";
 import * as THREE from "three";
 import type { Room } from "@/lib/api";
+import { roomShownName } from "@/lib/roomList";
 import { useRoomStore, type DesignState, type RoomGeometry, type WallElement } from "@/store/roomStore";
 import type { SunState } from "@/lib/sunPosition";
 import type { SelectedPart, ToolMode } from "@/features/studio/StudioFurniture";
@@ -327,6 +328,9 @@ export function ThreeDCanvasScene({
    * `visible={false}`, which three's raycaster would still hit. 'full' is the design untouched.
    */
   const viewStage = useRoomStore((s) => s.viewStage);
+  // The open room's kind as just picked (the store has it before the room's copy is refetched):
+  // a room still called «Xona» is labelled by it in the flat view (prod QA #453).
+  const activeRoomType = useRoomStore((s) => (s.roomId === room.id ? s.roomType : room.room_type ?? null));
   const roomStages = useRoomStages();
   const drawn = (item: ItemStage) => drawnAt(item, viewStage, roomStages);
   const stagedDesign = useMemo(
@@ -1021,7 +1025,7 @@ export function ThreeDCanvasScene({
             H={H}
             focused={focusedRoomId === room.id}
             onClick={() => setFocusedRoomId(toggleRoomFocus(focusedRoomId, room.id))}
-            name={focusedRoomId === null ? room.name : undefined}
+            name={focusedRoomId === null ? roomShownName(room.name, activeRoomType) : undefined}
           />
         )}
         <SwapButtons W={W} D={D} H={H} />

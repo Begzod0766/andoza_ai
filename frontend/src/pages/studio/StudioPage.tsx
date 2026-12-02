@@ -677,8 +677,10 @@ export default function StudioPage() {
         data-tour-cover
         className={
           floatingHeader
-            ? // Clicks through the empty parts reach the scene; the buttons keep theirs.
-              "absolute inset-x-0 top-0 z-30 text-ink pointer-events-none [&>div>*]:pointer-events-auto"
+            ? // Clicks through the empty parts reach the scene; the buttons keep theirs. While the ⋮
+              // menu is open (it holds the phone's stage and room-kind lists) the header stands over
+              // every label the 3D floats (drei <Html>, z up to 210 — prod QA #453), under the tour (300).
+              `absolute inset-x-0 top-0 ${menuOpen ? "z-[250]" : "z-30"} text-ink pointer-events-none [&>div>*]:pointer-events-auto`
             : "bg-card text-ink border-b border-line"
         }
       >

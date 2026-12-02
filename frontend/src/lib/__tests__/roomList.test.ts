@@ -4,7 +4,7 @@
  * needed"; the user picked the menu list over the projects page).
  */
 import { describe, expect, it } from 'vitest'
-import { roomListEntries } from '@/lib/roomList'
+import { roomListEntries, roomShownName } from '@/lib/roomList'
 
 const room = (id: string, name: string) => ({ id, name })
 
@@ -29,5 +29,28 @@ describe('roomListEntries', () => {
   it('offers nothing for a one-room project', () => {
     expect(roomListEntries([room('a', 'Xona')], 'a')).toEqual([])
     expect(roomListEntries(undefined, 'a')).toEqual([])
+  })
+})
+
+describe('roomShownName (prod QA #453: a kitchen made through a wall read «Xona» in the flat view)', () => {
+  it('a room still on the default name shows its kind', () => {
+    expect(roomShownName('Xona', 'oshxona')).toBe('Oshxona')
+    expect(roomShownName('', 'hammom')).toBe('Hammom')
+    expect(roomShownName('Комната', 'oshxona')).toBe('Oshxona')
+    expect(roomShownName('Room', 'oshxona')).toBe('Oshxona')
+    expect(roomShownName(' xona 2 ', 'yotoqxona')).toBe('Yotoqxona')
+  })
+  it("a name the person gave is kept, kind or not", () => {
+    expect(roomShownName('Asosiy zal', 'mehmonxona')).toBe('Asosiy zal')
+    expect(roomShownName('Hammom', 'hammom')).toBe('Hammom')
+  })
+  it('no kind: the name, or the unnamed-room word', () => {
+    expect(roomShownName('Xona', null)).toBe('Xona')
+    expect(roomShownName('', undefined)).toBe('Xona')
+    expect(roomShownName('Xona', 'nonsense')).toBe('Xona')
+  })
+  it('the room list uses it: a kitchen on «Xona» is listed as Oshxona', () => {
+    expect(roomListEntries([{ id: 'a', name: 'Hammom', room_type: 'hammom' }, { id: 'b', name: 'Xona', room_type: 'oshxona' }], 'a')
+      .map((r) => r.label)).toEqual(['Hammom', 'Oshxona'])
   })
 })

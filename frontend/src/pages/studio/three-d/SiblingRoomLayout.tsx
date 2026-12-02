@@ -15,6 +15,7 @@ import {
 } from "./constants";
 import { roomFootprint, computeAbsolutePositions } from "./helpers";
 import { isRoomVisible } from "@/lib/roomFocus";
+import { roomShownName } from "@/lib/roomList";
 import { SiblingRoomBody } from "./SiblingRoomScene";
 import { useViewLockStore } from "@/store/viewLockStore";
 import { useRoomMoveStore } from "@/store/roomMoveStore";
@@ -229,7 +230,7 @@ export function SiblingRooms({
                 <FocusButton
                   focused={focusedRoomId === sib.id}
                   onClick={() => onToggleFocus(sib.id)}
-                  name={sib.name}
+                  name={roomShownName(sib.name, sib.room_type)}
                 />
                 {/* An edit: only with the move tool picked up, and never while
                     the view is locked; focus is looking, so it stays. */}
