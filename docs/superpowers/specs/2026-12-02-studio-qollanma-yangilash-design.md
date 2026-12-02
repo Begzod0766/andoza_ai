@@ -141,3 +141,24 @@ Telefondagi `studio.tour.v2.done` **v3** ga ko'tariladi (`studio.tour.v3.done`):
 3. Telefon qo'llanmasi 7 qadam: pol (halqa), mebel (pol halqasi orqali), xona chipi, bosqich, undo, kamera, qulf.
 
 Specning qolgan qismi hali egasining tasdig'ini kutmoqda.
+
+## Amalga oshirishda aniqlangan farqlar (kod PR'i, 2026-12-02)
+
+1. **Mebel qadami #451 mexanizmida qoldi.** #451 burchak menyusini olib tashlaganda qadamni allaqachon shunday qurgan:
+   - 1-qadam: istalgan devor yoki pol bosiladi;
+   - 2-qadam: «Polni bosing → Mebel → buyum». Teshik butun 3D; nishon `floor-mebel`; halqada faqat Mebel bor.
+
+   Bu mexanizm prod'da sinalgan. Shuning uchun:
+   - «faqat pol» sharti qo'shilmadi;
+   - `lazy` qadamlar va `ring-mebel*` nishonlari kerak bo'lmadi.
+
+   Natija egasi tasdiqlagan bilan bir xil: mebel pol halqasi orqali qo'shiladi.
+
+   Matnlar:
+   - 1-qadam: «Devor yoki polga bosing»;
+   - 2-qadam: «Polni bosing → Mebel → buyum».
+2. **Desktop ⋮ matni.** Desktopda smeta, «Xonalarni siljitish» va renderlar ⋮ ichida emas: siljitish pastki qatordagi tugma, smeta esa tab.
+   Desktop ⋮ ichida: o'lchamlar va eshik-derazalar, ulashish, kvartira xonalari, qibla, quyosh vaqti. Matn shunga moslandi:
+   - oddiy: «O'lchamlar, eshik-derazalar, ulashish, qibla va quyosh vaqti shu yerda»;
+   - kvartira (`body_flat`): «…va kvartiraning boshqa xonalari».
+3. Ruscha qulf matnida «редактирование» so'zi bor (terminologiya testi shuni talab qiladi).
