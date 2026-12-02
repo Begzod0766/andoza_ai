@@ -70,8 +70,9 @@ interface Props {
   onClose: () => void
   /** A tap anywhere away from the ring, or Escape at the top level: the user
    *  is done with the surface, not just the ring — the page drops the
-   *  selection the ring came with as well. Falls back to `onClose`. */
-  onDismiss?: () => void
+   *  selection the ring came with as well. Falls back to `onClose`. `at` is
+   *  where the dismissing tap was, when it was a tap (its trailing click lands there). */
+  onDismiss?: (at?: { x: number; y: number }) => void
   /** The top-level item the ring opens turned to, over the remembered one: the stage says what a tap
    *  is for (Montaj: the electrics, kitchen QA 2026-11-18 K6). */
   openOn?: string
@@ -252,7 +253,7 @@ export default function SurfaceRadialMenu({ x, y, surface, items, onClose, onDis
         // A tap closes the ring and goes on to the button under it (Undo, the stage pill): it used
         // to stop here, so the first tap only closed the ring (phone QA 2026-12-02 W1).
         if (!onTurnEnd()) {
-          dismiss()
+          dismiss({ x: e.clientX, y: e.clientY })
           tapThrough(e.clientX, e.clientY, e.currentTarget)
         }
       }}

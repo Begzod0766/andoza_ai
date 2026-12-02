@@ -20,7 +20,7 @@ export function tapThrough(x: number, y: number, scrim: Element): boolean {
   const control = under?.closest<HTMLElement>('button, a[href], [role="button"]')
   if (!control || (control as HTMLButtonElement).disabled || control.getAttribute('aria-disabled') === 'true') return false
   control.click()
-  swallowTrailingClick()
+  swallowTrailingClick(x, y)
   return true
 }
 
@@ -30,6 +30,6 @@ export function tapThrough(x: number, y: number, scrim: Element): boolean {
  * guard (only a trusted click: the one `click()` above dispatched has gone by), or Undo would take
  * two steps. The next press ends the guard, so it never eats a tap of its own (phone QA #440 K2).
  */
-function swallowTrailingClick(): void {
-  pageTrailingClick().arm(Date.now())
+function swallowTrailingClick(x: number, y: number): void {
+  pageTrailingClick().arm(Date.now(), { x, y })
 }

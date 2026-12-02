@@ -60,7 +60,7 @@ export function ThreeDOverlaySheets({
   closeRadial: () => void;
   /** A tap away from the ring: closes it AND drops the selection it came
    *  with, so one tap is enough ("to other place one click should work"). */
-  dismissRadial: () => void;
+  dismissRadial: (at?: { x: number; y: number }) => void;
   /** The top-level ring item the stage opens on (Montaj: "elektr", kitchen QA 2026-11-18 K6). */
   radialOpenOn?: string;
 }) {
