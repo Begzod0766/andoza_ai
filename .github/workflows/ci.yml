@@ -70,6 +70,7 @@ jobs:
           for f in deploy/backup/*.sh; do bash -n "$f"; done
           bash deploy/tests/test_backup_rotation.sh
           bash deploy/tests/test_notify_telegram.sh
+          bash deploy/tests/test_telegram_send_backup.sh
 
   frontend:
     runs-on: ubuntu-latest
