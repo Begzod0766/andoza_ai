@@ -32,6 +32,10 @@ check "$BACKUP_ROOT/last_ok" "db backup"
 if s3_enabled; then
   check "$BACKUP_ROOT/last_s3_ok" "db S3 upload"
 fi
+if [ "${TELEGRAM_SEND_BACKUP:-1}" != 0 ] && [ -n "${TELEGRAM_BOT_TOKEN:-}" ] && [ -n "${TELEGRAM_CHAT_ID:-}" ] \
+   && [ -n "${BACKUP_ENCRYPT_PASSPHRASE:-}" ]; then
+  check "$BACKUP_ROOT/last_tg_ok" "db Telegram copy"
+fi
 
 if [ -n "$problems" ]; then
   alert "andoza backup STALE on $(hostname)${problems}"

@@ -17,6 +17,7 @@ Bitta istisno bor: `deploy/remote-deploy.sh` har deploy'da migratsiyadan oldin
 | `check-fresh.sh` | `last_ok` 26 soatdan eski yoki yo'q bo'lsa `exit 1` (S3 yoqilgan bo'lsa `last_s3_ok` ham) |
 | `systemd/andoza-backup-*.service`, `*.timer` | **prod'da o'rnatilgan jadval** (serverda cron yo'q) |
 | `notify-telegram.sh` | ogohlantirishni @andoza_backup_bot orqali Telegram'ga yuboradi (`--test` sinov xabari) |
+| `telegram-send-backup.sh` | kunlik dump'ni parol bilan shifrlab (AES-256) botga fayl qilib yuboradi |
 | `telegram-chat-id.sh` | botga yozgan chatlarning ID'sini ko'rsatadi (`TELEGRAM_CHAT_ID` uchun) |
 | `andoza-backup.cron` | cron bor serverlar uchun muqobil namuna |
 | `lib.sh` | umumiy funksiyalar (log, lock, S3) |
@@ -59,6 +60,8 @@ Hammasi ixtiyoriy, default qiymat prod'ga mos. Skriptlar `/etc/andoza-backup.env
 | `MAX_AGE_HOURS` | `26` | `check-fresh.sh` |
 | `BACKUP_ALERT_CMD` | bo'sh | ogohlantirish buyrug'i (bo'sh + Telegram sozlangan = `notify-telegram.sh`) |
 | `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID` | bo'sh | @andoza_backup_bot tokeni va chat ID (pastda) |
+| `BACKUP_ENCRYPT_PASSPHRASE` | bo'sh | kunlik dump'ni Telegram'ga yuborish uchun shifrlash paroli; **bo'sh bo'lsa dump yuborilmaydi** |
+| `TELEGRAM_SEND_BACKUP` | `1` | `0` = dump'ni Telegram'ga yubormaslik (ogohlantirishlar qoladi) |
 | `BACKUP_S3_BUCKET` | bo'sh | **bo'sh bo'lsa S3 o'chiq** |
 | `BACKUP_S3_PREFIX` | `backups` | kalitlar `backups/db/...`, `backups/media/...` |
 | `BACKUP_AWS_ACCESS_KEY_ID` / `BACKUP_AWS_SECRET_ACCESS_KEY` | bo'sh | alohida, faqat yozish huquqli kalit (ilovaning kaliti emas) |
@@ -221,3 +224,25 @@ deploy/backup/db-backup.sh && deploy/backup/restore-test.sh && deploy/backup/che
 ```
 
 macOS'da `flock` yo'q: skript u yerda `mkdir` lock'iga o'tadi (faqat dev uchun; serverda `flock`).
+
+## Kunlik dump Telegram'ga (shifrlangan)
+
+Egasining server tashqarisidagi nusxasi: har kuni 03:30 dagi dump `telegram-send-backup.sh` orqali
+**parol bilan shifrlanib** (openssl AES-256-CBC, PBKDF2 200 000 iteratsiya) @andoza_backup_bot'dan fayl
+bo'lib keladi: `andoza_YYYY-MM-DD_HHMM.dump.enc`. Shifrlanmagan dump hech qachon serverdan chiqmaydi:
+`BACKUP_ENCRYPT_PASSPHRASE` bo'sh bo'lsa yuborish o'chiq. Yuborish yiqilsa ogohlantirish keladi va
+`check-fresh` `last_tg_ok` 26 soatdan eskirganini ham tekshiradi. Telegram bot 50 MB gacha fayl yuboradi
+(dump hozir ~300 KB); media arxivi (~700 MB) yuborilmaydi, u serverda qoladi.
+
+Parolni egasi o'zi qo'yadi (ekranda ko'rinmaydi) va **parol menejerida alohida saqlaydi** — parolsiz nusxa ochilmaydi:
+
+```bash
+ssh -t -i ~/.ssh/gennis_server root@189.74.96.11 'umask 077; read -rsp "Shifrlash paroli: " p; echo; read -rsp "Yana bir marta: " q; echo; [ "$p" = "$q" ] || { echo "mos emas"; exit 1; }; printf "BACKUP_ENCRYPT_PASSPHRASE=%q\n" "$p" >> /etc/andoza-backup.env; chmod 600 /etc/andoza-backup.env; echo saqlandi'
+```
+
+Tiklash (o'z kompyuteringizda, Telegram'dan yuklab olingan fayl bilan):
+
+```bash
+openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in andoza_2026-12-03_0330.dump.enc -out andoza.dump
+pg_restore --list andoza.dump | head        # ichini ko'rish; tiklash yuqoridagi «Tiklash» bo'limidagidek
+```

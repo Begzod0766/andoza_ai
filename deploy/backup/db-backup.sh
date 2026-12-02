@@ -143,4 +143,20 @@ if s3_enabled; then
 else
   log "S3 upload off (BACKUP_S3_BUCKET / BACKUP_AWS_* not set)"
 fi
+
+# The owner's off-site copy: the dump, encrypted, to Telegram (telegram-send-backup.sh).
+# It only runs once the owner has set the passphrase: a dump is never sent unencrypted.
+if [ "${TELEGRAM_SEND_BACKUP:-1}" != 0 ] && [ -n "${TELEGRAM_BOT_TOKEN:-}" ] && [ -n "${TELEGRAM_CHAT_ID:-}" ] \
+   && [ -n "${BACKUP_ENCRYPT_PASSPHRASE:-}" ]; then
+  if msg="$(bash "$(dirname "${BASH_SOURCE[0]}")/telegram-send-backup.sh" "$out" 2>&1)"; then
+    touch "$BACKUP_ROOT/last_tg_ok"
+    log "$msg"
+  else
+    log "$msg"
+    alert "db backup: Telegram copy FAILED for $(basename "$out") (local copy is fine): ${msg##*: }"
+    exit 2
+  fi
+else
+  log "Telegram copy off (TELEGRAM_SEND_BACKUP=0, bot not configured or BACKUP_ENCRYPT_PASSPHRASE not set)"
+fi
 log "done"
