@@ -140,15 +140,21 @@ export function freeHangAlongMm(
   return null
 }
 
+/** How far along `wallId` a world point (metres) falls, mm from its position-0 end; null for a wall
+ *  the room does not have. */
+export function alongOnWallMm(geometry: RoomGeometry, wallId: string, p: { x: number; z: number }): number | null {
+  const w = wallOf(geometry, wallId)
+  return w ? Math.round(((p.x - w.midX) * w.dirX + (p.z - w.midZ) * w.dirZ + w.length / 2) * 1000) : null
+}
+
 /** Where a hung piece goes while dragged: the finger's point on its wall plane (world metres) gives the
  *  place along the wall and the height of its middle. Null for a wall the room does not have. */
 export function hungDragPose(
   geometry: RoomGeometry, wallId: string, hit: { x: number; y: number; z: number },
   size: { w: number; d: number; h: number }, ceilingMm: number,
 ): { x: number; y: number; rotation: number; elevationMm: number } | null {
-  const w = wallOf(geometry, wallId)
-  if (!w) return null
-  const along = ((hit.x - w.midX) * w.dirX + (hit.z - w.midZ) * w.dirZ + w.length / 2) * 1000
+  const along = alongOnWallMm(geometry, wallId, hit)
+  if (along === null) return null
   const pose = hungPose(geometry, wallId, along, size)!
   return { x: pose.x, y: pose.y, rotation: pose.rotation, elevationMm: hangElevationMm(hit.y * 1000, size.h * 1000, ceilingMm) }
 }

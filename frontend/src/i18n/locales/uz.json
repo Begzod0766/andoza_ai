@@ -975,6 +975,7 @@
       "detach_failed": "Qismni ajratib bo'lmadi",
       "no_wall_title": "{{name}} uchun devorda joy yo'q",
       "no_wall_desc": "Hozircha xona o'rtasida turibdi: uni suring yoki devorda joy bo'shating.",
+      "no_hang_desc": "Devorda bo'sh joy topilmadi: so'ralgan joyga osildi. Uni suring yoki devorda joy bo'shating.",
       "cut_to_wall_title": "{{name}} devorga moslandi",
       "cut_to_wall_desc": "Uzunligi {{length}} m (katalogda {{full}} m): oshxona to'plami o'lchab yasaladi, narxi metr hisobida.",
       "fit_outside": "{{name}} xonaga sig'maydi: devordan chiqib turibdi. Suring, buring yoki kichraytiring.",
