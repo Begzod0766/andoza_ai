@@ -67,6 +67,8 @@ jobs:
         run: |
           bash -n deploy/remote-deploy.sh
           bash deploy/tests/test_prune_old_images.sh
+          for f in deploy/backup/*.sh; do bash -n "$f"; done
+          bash deploy/tests/test_backup_rotation.sh
 
   frontend:
     runs-on: ubuntu-latest
