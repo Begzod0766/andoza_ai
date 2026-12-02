@@ -464,7 +464,13 @@ export function ThreeDCanvasScene({
     queryClient.setQueryData<Room[]>(["apt-rooms", room.apartment_id], (list) =>
       list?.map((x) => (x.id === id ? ({ ...x, state, ...(apiGeometry ? { geometry: apiGeometry } : {}) } as Room) : x)));
     try {
-      await updateRoom(id, { state, ...(apiGeometry ? { geometry: apiGeometry } : {}) });
+      // Guarded by the copy the state was built from: written over a neighbour
+      // changed elsewhere since, it would put that older state back (409 →
+      // the catch below shows the server's copy again).
+      await updateRoom(id, {
+        state, ...(apiGeometry ? { geometry: apiGeometry } : {}),
+        ...(r.updated_at ? { expected_updated_at: r.updated_at } : {}),
+      });
       return true;
     } catch {
       // The server keeps what it had: show that again, not the refused shape.

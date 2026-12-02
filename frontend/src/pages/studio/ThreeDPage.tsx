@@ -22,7 +22,7 @@ import { QuarterArcMenu } from "@/components/studio/QuarterArcMenu";
 import { showsEditingCorners } from "./three-d/cameraViewChrome";
 import { useQiblaVisible } from "./three-d/useQiblaVisible";
 import { useArcCategories } from "@/features/studio/useArcCategories";
-import { deleteRoom, updateRoom, listCatalogFurniture, listRenders, pinParam } from "@/lib/api";
+import { deleteRoom, listCatalogFurniture, listRenders, pinParam } from "@/lib/api";
 import type { Room } from "@/lib/api";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { MebelPlanView } from "@/features/studio/MebelPlanView";
@@ -52,7 +52,7 @@ import { forgetStudioPhase, rememberStudioPhase, useResumedStage } from "@/lib/s
 import { stageAfterPlacing } from "@/lib/stageView";
 import { catalogRoomType, effectiveRoomType } from "@/lib/roomType";
 import { type ViewPreset } from "./three-d/constants";
-import { computeAbsolutePositions } from "./three-d/helpers";
+import { useLayoutPosBackfill } from "./three-d/useLayoutPosBackfill";
 import { PlacedLights } from "./three-d/LightingComponents";
 import { SceneLighting, BrandedSky } from "./three-d/SceneEnvironment";
 import { RoomScene } from "./three-d/RoomShell";
@@ -915,32 +915,9 @@ export default function ThreeDPage() {
     }
   }
 
-  // Backfill: legacy rooms have no stored position. Assign this room its slot
-  // in the shared absolute frame so the "+ add room" anchor math and the
-  // sibling rendering agree; the next save persists it.
-  useEffect(() => {
-    if (!aptRooms) return;
-    const s = useRoomStore.getState();
-    if (s.layoutPos || s.roomId !== room.id) return;
-    const pos = computeAbsolutePositions(aptRooms, room.id, W, D).get(room.id);
-    if (!pos) return;
-    s.setLayoutPos(pos);
-    // And PERSIST it, which this never did. The slot an unpositioned room is
-    // given depends on every other room in the flat, so leaving it in memory
-    // only meant the room was handed a different place each time the list
-    // changed — in particular it shifted one slot along every time a
-    // neighbour was created, drifting away from the room it had just been put
-    // next to. Writing it once settles it.
-    //
-    // The whole state goes back, not just this key: the API replaces `state`
-    // wholesale (`room.state = body.state`), so a one-key write would delete
-    // the room's finishes, furniture and lights.
-    const keptState = (room.state ?? {}) as Record<string, unknown>;
-    void updateRoom(room.id, { state: { ...keptState, layoutPos: pos } }).catch(() => {
-      /* offline — the position is still right for this session */
-    });
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [aptRooms, room.id]);
+  // Backfill: an unpositioned room is given its slot and saved — through
+  // onSave, never a state write of its own (see useLayoutPosBackfill).
+  useLayoutPosBackfill({ aptRooms, roomId: room.id, roomReady, W, D, onSave });
 
   // Keyboard shortcuts — desktop power-user navigation
   useThreeDKeyboardShortcuts({

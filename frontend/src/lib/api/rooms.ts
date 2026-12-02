@@ -170,6 +170,33 @@ export async function updateRoom(
   }
 }
 
+/**
+ * Sets some keys of a room's `state` without touching the rest. The API
+ * replaces `state` wholesale, so a partial write has to start from the
+ * server's own latest copy — never from a copy held in the page, which may be
+ * stale or (the studio's synthetic room) have no state at all (QA X1,
+ * 2026-12-02). The write is guarded by the `updated_at` it read; a save landing
+ * in between is read again and merged into, not overwritten.
+ */
+export async function mergeRoomState(
+  roomId: string,
+  patch: Record<string, unknown>,
+  attempts = 3,
+): Promise<Room> {
+  for (let i = 1; ; i++) {
+    const latest = await getRoom(roomId);
+    const state = { ...((latest.state ?? {}) as Record<string, unknown>), ...patch };
+    try {
+      return await updateRoom(roomId, {
+        state,
+        ...(latest.updated_at ? { expected_updated_at: latest.updated_at } : {}),
+      });
+    } catch (e) {
+      if (!(e instanceof RoomChangedError) || i >= attempts) throw e;
+    }
+  }
+}
+
 /** Upload a captured 3D-viewport snapshot (JPEG blob) as the room's project-card thumbnail. */
 export async function uploadRoomThumbnail(roomId: string, blob: Blob): Promise<Room> {
   const form = new FormData();

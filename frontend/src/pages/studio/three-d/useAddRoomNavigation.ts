@@ -197,17 +197,13 @@ export function useAddRoomNavigation(params: {
         // same place, or this room drifts a slot further along the fallback
         // row every time a neighbour is created.
         store.setLayoutPos(myPos);
-        // The WHOLE state, with the position merged in — never `{ layoutPos }`
-        // on its own. The API replaces `state` wholesale
-        // (`room.state = body.state` in backend/app/routers/rooms.py), so a
-        // one-key write deletes this room's finishes, its furniture, its
-        // lights and its name, moments after onSave() wrote them. The room
-        // then reopens as a bare grey box, which is exactly what "my first
-        // room disappeared" looked like.
-        const keptState = (room.state ?? {}) as Record<string, unknown>;
-        try {
-          await updateRoom(room.id, { state: { ...keptState, layoutPos: myPos } });
-        } catch { /* ignore */ }
+        // Saved through onSave, which writes the WHOLE store — never a state
+        // write of its own. The API replaces `state` wholesale, and `room`
+        // here is the studio's synthetic room (StudioPage `localRoom`), which
+        // has no `state`: `{ ...room.state, layoutPos }` was `{ layoutPos }`
+        // alone and deleted the room's finishes, furniture and lights moments
+        // after the save above wrote them (QA X1, 2026-12-02).
+        try { await onSave(); } catch { /* offline — kept in the store, the next save writes it */ }
       }
 
       // Clamped once, here, and used for both the geometry and the openings:

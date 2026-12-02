@@ -15,7 +15,7 @@ import { IsometricRoomPreview } from '@/components/wizard/IsometricRoomPreview'
 import { WallElevationPreview } from '@/components/wizard/WallElevationPreview'
 import { MetricCard } from '@/components/ui/MetricCard'
 import { BottomSheet } from '@/components/ui/BottomSheet'
-import { createApartment, createRoom, createDraftRoom, getDraftRoom, updateDraftRoom, deleteDraftRoom, updateRoom } from '@/lib/api'
+import { createApartment, createRoom, createDraftRoom, getDraftRoom, updateDraftRoom, deleteDraftRoom, updateRoom, mergeRoomState } from '@/lib/api'
 import { wallElementsToApiPositions } from '@/lib/wallPositions'
 import { cn, formatDecimal } from '@/lib/utils'
 import { Button } from '@/components/ui/Button'
@@ -914,7 +914,9 @@ export default function WizardPage() {
                          { x: ax, z: az + ad / 2 + GAP + newD / 2 }
     s.setLayoutPos(pos)
     try {
-      await updateRoom(s.roomId, { state: { layoutPos: pos } })
+      // Merged into the server's state, not written as `{ layoutPos }`: the API
+      // replaces `state` wholesale, and the studio may have saved the room by now.
+      await mergeRoomState(s.roomId, { layoutPos: pos })
     } catch { /* offline / local-only room — position still kept in the store */ }
   }
 
