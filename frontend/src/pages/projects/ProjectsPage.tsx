@@ -2,10 +2,13 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { getApartments, createApartment } from "@/lib/api";
+import { getApartments, createApartment, deleteApartment } from "@/lib/api";
 import type { Apartment, CreateApartmentData } from "@/lib/api";
 import { Button } from "@/components/ui/Button";
 import { IconBubble, Panel, Tile } from "@/components/ui/Panel";
+import { ActionMenu } from "@/components/ui/ActionMenu";
+import { useConfirm } from "@/components/ui/ConfirmDialog";
+import { useToast } from "@/components/ui/Toast";
 import { intlLocale } from "@/i18n";
 
 // ─── Stage Hero Card ──────────────────────────────────────────────────────────
@@ -234,9 +237,34 @@ function ProjectCard({ apt }: { apt: Apartment }) {
   const navigate = useNavigate();
   const firstRoom = apt.rooms?.[0];
   const open = () => (firstRoom ? navigate(`/studio/${firstRoom.id}/ichkarida`) : navigate("/wizard"));
+  const confirm = useConfirm();
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+
+  // The whole project and its rooms, as the mobile app's card ⋮ does. Without it a project whose
+  // rooms were all deleted stayed in the list with 0 rooms (prod QA 2026-12-03).
+  const remove = useMutation({
+    mutationFn: () => deleteApartment(apt.id),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["apartments"] });
+      toast({ variant: "success", title: t("projects.ochirildi") });
+    },
+    onError: (err) => {
+      toast({ variant: "error", title: t("projects.ochirilmadi"), description: err instanceof Error ? err.message : undefined });
+    },
+  });
+  const askRemove = async () => {
+    const rooms = apt.rooms?.length ?? 0;
+    const ok = await confirm({
+      title: t("projects.ochirish_tasdiq"),
+      description: t("projects.loyiha_ochirish_izoh", { name: apt.name, count: rooms }),
+      destructive: true,
+    });
+    if (ok) remove.mutate();
+  };
 
   return (
-    <Tile className="flex items-center gap-3 p-2.5 pr-3 transition-colors hover:bg-ink/5">
+    <Tile className={`flex items-center gap-3 p-2.5 pr-1.5 transition-colors hover:bg-ink/5 ${remove.isPending ? "pointer-events-none opacity-50" : ""}`}>
       <div className="flex h-14 w-14 flex-shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-card">
         {firstRoom?.thumbnail_url ? (
           <img src={firstRoom.thumbnail_url} alt="" className="h-full w-full object-cover" />
@@ -259,6 +287,16 @@ function ProjectCard({ apt }: { apt: Apartment }) {
       <Button variant="primary" size="sm" onClick={open} className="flex-shrink-0">
         {t("projects.ochish")}
       </Button>
+      <ActionMenu
+        label={t("projects.amallar")}
+        triggerClassName="flex h-9 w-9 items-center justify-center rounded-full text-ink-muted hover:bg-ink/10 hover:text-ink"
+        trigger={
+          <svg width="18" height="18" viewBox="0 0 18 18" fill="currentColor" aria-hidden="true">
+            <circle cx="9" cy="3.5" r="1.6" /><circle cx="9" cy="9" r="1.6" /><circle cx="9" cy="14.5" r="1.6" />
+          </svg>
+        }
+        actions={[{ label: t("projects.loyihani_ochirish"), onSelect: () => { void askRemove(); }, destructive: true }]}
+      />
     </Tile>
   );
 }

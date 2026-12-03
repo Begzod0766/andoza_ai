@@ -94,3 +94,33 @@ def test_include_deleted_returns_them(setup):
     client, apartment, live, gone = setup
     rooms = client.get(f"/api/v1/apartments/{apartment.id}?include_deleted=true").json()["rooms"]
     assert {r["name"] for r in rooms} == {"Yashash", "O'chirilgan"}
+
+
+# ── DELETE /apartments/{id}: the web card's and the mobile card's "Loyihani o'chirish" ──
+
+
+def test_delete_own_apartment(setup):
+    client, apartment, live, gone = setup
+    db = app.dependency_overrides[get_db]()
+
+    response = client.delete(f"/api/v1/apartments/{apartment.id}")
+
+    assert response.status_code == 204
+    # The whole row goes; its rooms follow by the relationship's delete cascade.
+    db.delete.assert_awaited_once_with(apartment)
+
+
+def test_delete_someone_elses_apartment_is_404(setup):
+    client, apartment, live, gone = setup
+    db = app.dependency_overrides[get_db]()
+    # The query filters by owner, so another user's project is simply not found.
+    db.execute.return_value = _Result([])
+
+    response = client.delete(f"/api/v1/apartments/{apartment.id}")
+
+    assert response.status_code == 404
+    db.delete.assert_not_awaited()
+
+
+def test_apartment_rooms_cascade_on_delete():
+    assert "delete" in Apartment.rooms.property.cascade

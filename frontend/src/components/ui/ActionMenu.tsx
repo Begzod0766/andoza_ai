@@ -4,6 +4,8 @@ import { cn } from "@/lib/utils";
 export interface MenuAction {
   label: string;
   onSelect: () => void;
+  /** Red, for a delete. */
+  destructive?: boolean;
 }
 
 /**
@@ -93,7 +95,10 @@ export function ActionMenu({ label, trigger, actions, triggerClassName, align = 
               role="menuitem"
               tabIndex={-1}
               onClick={(e) => { e.stopPropagation(); close(true); a.onSelect(); }}
-              className="block w-full px-3 py-2 text-left text-sm text-ink hover:bg-ink/10 focus-visible:bg-ink/10 focus-visible:outline-none"
+              className={cn(
+                "block w-full px-3 py-2 text-left text-sm hover:bg-ink/10 focus-visible:bg-ink/10 focus-visible:outline-none",
+                a.destructive ? "text-red-500" : "text-ink",
+              )}
             >
               {a.label}
             </button>

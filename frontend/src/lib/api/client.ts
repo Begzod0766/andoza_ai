@@ -155,21 +155,23 @@ export async function apiClient<T>(
     }
 
     if (!retryResponse.ok) throw await errorOf(retryResponse);
-
-    const retryContentType = retryResponse.headers.get("Content-Type") ?? "";
-    if (retryContentType.includes("application/json")) {
-      return retryResponse.json() as Promise<T>;
-    }
-    return retryResponse.text() as unknown as T;
+    return bodyOf<T>(retryResponse);
   }
 
   if (!response.ok) throw await errorOf(response);
+  return bodyOf<T>(response);
+}
 
+/**
+ * A successful answer's body. A 204 has none, even when it is labelled JSON (FastAPI's DELETE
+ * /apartments/{id} is): parsing it threw, and the web said the delete failed after it had worked.
+ */
+async function bodyOf<T>(response: Response): Promise<T> {
+  if (response.status === 204) return undefined as T;
   const contentType = response.headers.get("Content-Type") ?? "";
   if (contentType.includes("application/json")) {
     return response.json() as Promise<T>;
   }
-
   return response.text() as unknown as T;
 }
 

@@ -1,4 +1,5 @@
 import { ApiError, apiClient } from "./client";
+import { invalidateApartments } from "@/lib/queryClient";
 import type { ServiceFeature } from "@/lib/serviceFeatures";
 import type { RoomType } from "@/lib/roomType";
 
@@ -134,10 +135,12 @@ export async function createRoom(
   aptId: string,
   data: CreateRoomData
 ): Promise<Room> {
-  return apiClient<Room>(`/apartments/${aptId}/rooms`, {
+  const room = await apiClient<Room>(`/apartments/${aptId}/rooms`, {
     method: "POST",
     body: JSON.stringify(data),
   });
+  invalidateApartments();
+  return room;
 }
 
 export async function getRoom(roomId: string): Promise<Room> {
@@ -205,9 +208,10 @@ export async function uploadRoomThumbnail(roomId: string, blob: Blob): Promise<R
 }
 
 export async function deleteRoom(roomId: string): Promise<void> {
-  return apiClient<void>(`/rooms/${roomId}`, {
+  await apiClient<void>(`/rooms/${roomId}`, {
     method: "DELETE",
   });
+  invalidateApartments();
 }
 
 // ---------- Room sharing (public read-only links) ----------
