@@ -1,7 +1,7 @@
 # andozaai.uz'ni yangi Hetzner serverga ko'chirish — dizayn
 
-Sana: 2026-12-03. Holat: **dizayn, egasining tasdig'ini kutmoqda**. Hech narsa o'zgartirilmagan
-(serverlar, DNS, GitHub secrets tegilmagan). Bu hujjat faqat o'qib tekshirish natijasi va reja.
+Sana: 2026-12-03. Holat: **BAJARILDI 2026-12-03** — pastdagi §9 ga qarang. §1–§8 ko'chirishdan oldin
+yozilgan dizayn (o'qib tekshirish natijasi va reja).
 
 Egasining so'zi: «andozaai.uz shu serverga kochiramiz eski serverdan».
 
@@ -236,3 +236,41 @@ Ma'lumot kichik (12 MB baza, 693 MB media) — vaqtning asosiy qismi navbatni ku
 9. Ko'chish kunigacha master'ga merge to'xtatilishi mumkinmi (deploy eski serverga ketmasligi
    uchun)?
 10. Portlarni `127.0.0.1` ga bog'lash uchun `docker-compose.prod.yml` ga alohida PR ochaylikmi?
+
+## 9. Bajarildi (2026-12-03)
+
+Egasi 0- va 1-bosqichni shu kuni tasdiqladi («hozir, kunduzi»). Kunduzi bajarildi.
+
+| Vaqt (Toshkent) | Nima |
+|---|---|
+| ~12:10 | 0-bosqich: `/opt/andoza_ai` clone, `backend/.env` va `/etc/andoza-backup.env` serverdan serverga (sha256 mos, qiymatlar o'qilmagan), image pull (12 s), media 1388 fayl / ~737 MB (128 s), sinov dump bilan stack |
+| ~12:25 | E2 (egasi): eski sertifikat va nginx fayli yangi serverga; `--resolve` bilan HTTPS to'liq sinovdan o'tdi |
+| 12:41:43 | 1-bosqich: eski serverda worker/beat, keyin api/frontend to'xtatildi (navbat bo'sh edi) |
+| ~12:42 | yakuniy `pg_dump` → `pg_restore`: 35 jadvalning hammasida son'lar bir xil; media delta 0 fayl, fayl ro'yxatlari md5 mos |
+| ~12:43 | yangi stack to'liq, 5 seed rc=0; eski nginx `proxy_pass https://88.198.10.236` (asl fayl: `/root/andoza.jumaniyozov.uz.nginx.bak-20261203`) |
+| 12:43:40 | sayt yana ishladi — **downtime ~2 daqiqa** |
+| ~12:55 | DNS (orkestrator, egasining brauzeri): Cloudflare `andozaai.uz` A → 88.198.10.236 (DNS only), Vercel `andoza.jumaniyozov.uz` → yangi IP; E3 (egasi): backup taymerlari, eski serverdagi taymerlar o'chirildi |
+| ~13:11 | egasining qarori: eski `andoza.jumaniyozov.uz` olib tashlandi — yangi sertifikat `andozaai.uz` (SAN andozaai.uz, www; 2027-03-03 gacha), nginx fayli `/etc/nginx/sites-available/andozaai.uz`, eski sertifikat `certbot delete`, `renew --dry-run` o'tdi; Vercel yozuvi o'chirildi. Ilova ≤ 1.0.0+24 endi ishlamaydi |
+| 13:24 | E4 (egasi): yangi deploy kaliti, `DEPLOY_HOST=88.198.10.236`, `DEPLOY_USER=andoza`, `DEPLOY_PATH=/opt/andoza_ai`; `workflow_dispatch` 47065980365 ✅ (pre-deploy dump, pull, 5 seed OK) |
+
+Rejadan farqlar va topilmalar:
+- **Docker pool 192.168.0.0/16.** Yangi serverda compose tarmog'i `192.168.48.0/20`; `FORWARDED_ALLOW_IPS`
+  default'i (`172.16.0.0/12`) bilan hamma mijoz bitta IP bo'lib ko'rinardi. `/opt/andoza_ai/.env`:
+  `FORWARDED_ALLOW_IPS=172.16.0.0/12,192.168.0.0/16`.
+- **Portlar loopback'da** — #465 (merge qilingan). Birinchi sinov ishga tushirishida (checkout #465 dan
+  oldingi commit'da edi) 8000/5173 ~1 daqiqa `0.0.0.0` da ochiq turdi, darhol yopildi.
+- **`ipv6only=on`** eski nginx faylidan olib tashlandi: umumiy serverda `[::]:443` boshqa saytlarda ham bor.
+- Eski serverda compose `.env` yo'q, `secrets/` bo'sh edi (push o'shanda ham o'chiq) — ko'chiriladigani yo'q.
+- `backend/.env` da S3 kaliti bor: media'ning bir qismi S3'da bo'lishi mumkin (server'dan mustaqil).
+- Vaqtinchalik fayllar (`/tmp/andoza-mig`: dump'lar, sertifikat arxivi) yangi serverdan o'chirildi.
+
+Yakuniy tekshiruv (13:30): 8 konteyner running (6d4ca18e), worker/styles-worker/converter «ready»,
+beat ishlayapti, api logida 30 daqiqada 5xx/traceback 0, `https://andozaai.uz` 200 (88.198.10.236),
+backup taymerlari 4 ta, disk 117 GB bo'sh.
+
+Qolgan ishlar:
+- Eski server `189.74.96.11` (yoshlar va vimeworld ham shu yerda — o'chirish emas, faqat Andoza):
+  7 kundan keyin (2026-12-10 dan) Andoza'ning postgres/redis konteynerlari, nginx fayli va
+  volume'larini egasining ruxsati bilan olib tashlash; undan oldin oxirgi `/var/backups/andoza` nusxasi.
+- `docs/WEB_PROD_DEPLOY.md` va boshqa hujjatlar — #466 (merge E4'dan keyin mumkin).
+- `docker-compose.prod.yml` dagi `converter` izohi eski VPS'ning QEMU CPU'si haqida — endi eskirgan.
