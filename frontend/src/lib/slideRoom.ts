@@ -43,8 +43,12 @@ export interface Slide {
 /** How far apart two walls can stand and still be one partition — the same
  *  bound lib/borrowedOpenings uses for a shared doorway. */
 const MAX_GAP_M = 0.5
-/** How much of the neighbour's wall the room must keep touching. */
-export const MIN_SHARED_M = 0.3
+/** How much of the neighbour's wall the room must keep touching: a doorway's
+ *  worth (a 0.9 m leaf, less its trims, is the usual interior door), or the
+ *  whole of the shorter wall when one is shorter than that. It was 0.3 m, and
+ *  a room with no door slid on until only its corners met (prod QA
+ *  2026-12-03, 3d) — two rooms of one flat that no longer share a wall. */
+export const MIN_SHARED_M = 1.0
 /** How close to flush or centred counts as meaning it. */
 const SNAP_M = 0.12
 
@@ -92,8 +96,9 @@ export function slideTo(
 ): { cx: number; cz: number } | null {
   const len = axis === 'x' ? room.w : room.d
   const [n0, n1] = span(neighbour, axis)
-  let lo = n0 - len / 2 + MIN_SHARED_M
-  let hi = n1 + len / 2 - MIN_SHARED_M
+  const shared = Math.min(MIN_SHARED_M, len, n1 - n0)
+  let lo = n0 - len / 2 + shared
+  let hi = n1 + len / 2 - shared
   if (keep) {
     const t = keep.trimM
     // The neighbour's door stays within this room's wall.

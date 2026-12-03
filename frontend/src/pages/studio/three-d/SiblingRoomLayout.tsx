@@ -120,13 +120,16 @@ export function FocusButton({ focused, onClick, name, active = false }: {
 
 /** The same button for the room the user is actually editing, floated above
  *  it. The active room has no sibling label bar to live in. */
-export function ActiveRoomFocusButton({ H, focused, onClick, name }: {
+export function ActiveRoomFocusButton({ H, focused, onClick, name, at = [0, 0] }: {
   H: number; focused: boolean; onClick: () => void;
+  /** Where over the floor it floats (open room's frame): the room's middle,
+   *  or off the arrow while the room is being moved. */
+  at?: [number, number];
   /** Named only in the flat view, where the other rooms (and their names) show too. */
   name?: string;
 }) {
   return (
-    <Html position={[0, H + 0.3, 0]} center zIndexRange={[90, 0]} style={{ pointerEvents: 'none' }}>
+    <Html position={[at[0], H + 0.3, at[1]]} center zIndexRange={[90, 0]} style={{ pointerEvents: 'none' }}>
       <FocusButton focused={focused} onClick={onClick} name={name} active />
     </Html>
   );
@@ -147,6 +150,7 @@ export function SiblingRooms({
   onDelete,
   onOpen,
   positionOverride = null,
+  chipShift = null,
   focusedRoomId,
   onToggleFocus,
 }: {
@@ -166,6 +170,8 @@ export function SiblingRooms({
   onOpen: (roomId: string, e: ThreeEvent<MouseEvent>) => void;
   /** Where a room being moved stands mid-drag (open room's frame). */
   positionOverride?: { id: string; x: number; z: number } | null;
+  /** The room being moved: its chip stands off its arrow by this much. */
+  chipShift?: { id: string; x: number; z: number } | null;
   /** The room being looked at alone, or null for the whole flat. */
   focusedRoomId: string | null;
   onToggleFocus: (roomId: string) => void;
@@ -225,7 +231,7 @@ export function SiblingRooms({
                 dropped for crowding a four-room view, but a sibling now shows
                 only in the flat view — the studio opens on one room — and
                 there an unnamed mark over every room said nothing. */}
-            <Html position={[0, h + 0.3, 0]} center zIndexRange={[90, 0]}>
+            <Html position={chipShift?.id === sib.id ? [chipShift.x, h + 0.3, chipShift.z] : [0, h + 0.3, 0]} center zIndexRange={[90, 0]}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                 <FocusButton
                   focused={focusedRoomId === sib.id}

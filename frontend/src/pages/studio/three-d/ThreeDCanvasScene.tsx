@@ -20,6 +20,7 @@ import { partitionDoorSpans } from "@/lib/partitionDoors";
 import { partsOf, slideAxisAgainst, slideTo, type RoomBox } from "@/lib/slideRoom";
 import { moveAlong, nearestNeighbour } from "@/lib/moveRoom";
 import { useRoomMoveStore } from "@/store/roomMoveStore";
+import { chipOffset, gapFieldAcross, moveModeHandles, topDownFraming } from "@/lib/moveModeLayout";
 import { FocusFade } from "@/features/studio/diorama";
 import { focusFraming } from "@/lib/focusFraming";
 import { RoomSwitchCamera } from "./RoomSwitchCamera";
@@ -399,11 +400,9 @@ export function ThreeDCanvasScene({
   const locked = useViewLockStore((st) => st.locked);
   const queryClient = useQueryClient();
   useEffect(() => { setSlidingId(null); setSlideLive(null); }, [room.id]);
-  useEffect(() => {
-    setSlidingId(null); setSlideLive(null);
-    // Every room has to be on screen to be placed against the others.
-    if (moveMode) setFocusedRoomId(null);
-  }, [moveMode]);
+  // Every room has to be on screen to be placed against the others: the
+  // focus is let go and the camera goes top-down (see `moveCam` below).
+  useEffect(() => { setSlidingId(null); setSlideLive(null); }, [moveMode]);
   // Moving rooms is editing; the lock puts it away.
   useEffect(() => { if (locked) setMoveMode(false); }, [locked, setMoveMode]);
   const selBox = slidingId ? flatBoxes.find((b) => b.id === slidingId) ?? null : null;
@@ -412,6 +411,9 @@ export function ThreeDCanvasScene({
    *  neighbour (the gap across it is typed). Taken from where it is saved, so
    *  it holds still through a drag. */
   const moveSlide = selBox ? slideAxisAgainst(selBox, flatBoxes) : null;
+  /** The moving room's chip, stood off its arrow (which runs through the
+   *  room's middle) — relative to the room's centre. */
+  const chipShift = moveMode && liveBox && moveSlide ? { id: liveBox.id, ...chipOffset(liveBox, moveSlide) } : null;
   /** The doors in that partition, which the slide may not run past (trim
    *  and all) and which the dimensions measure from. */
   const moveDoors = useMemo(() => {
@@ -761,8 +763,47 @@ export function ThreeDCanvasScene({
     framedCam, framedKey: framedCamKey, presetVersion,
     vertices: geometry.vertices, wallIds, height: H, fovDeg: CAMERA_FOV, aspect: viewAspect,
   });
+  // Move-rooms mode is worked from above (prod QA 2026-12-03): turning it on
+  // lets go of the focus and glides the camera to a top-down view of every
+  // room — from wherever it was, a room's inside included; «Tayyor» brings the
+  // focus and the camera back to where they were. The way back holds only
+  // until the next framing request (a focus tap, a recentre, a wall chip).
+  type Pose = { position: [number, number, number]; target: [number, number, number] };
+  const [moveCam, setMoveCam] = useState<Pose | null>(null);
+  const [returnCam, setReturnCam] = useState<(Pose & { focused: string | null; roomId: string; version: number }) | null>(null);
+  const beforeMoveRef = useRef<{ pose: Pose; focused: string | null } | null>(null);
+  useEffect(() => {
+    if (moveMode) {
+      const camera = cameraRef.current;
+      const controls = controlsRef.current;
+      const pose: Pose = camera && controls
+        ? { position: camera.position.toArray() as Pose['position'], target: controls.target.toArray() as Pose['target'] }
+        : framedCam;
+      beforeMoveRef.current = { pose, focused: focusedRoomId };
+      setReturnCam(null);
+      setFocusedRoomId(null);
+      const boxes = flatBoxesRef.current;
+      setMoveCam(topDownFraming(boxes, pose, {
+        heightM: H, fovDeg: CAMERA_FOV, aspect: viewAspect,
+        // The flat's zoom-out limit, which OrbitZoomLimit sets once the focus is gone.
+        maxDistance: fitRoomDistance({ ...flatBounds(boxes), H }, CAMERA_FOV, viewAspect),
+      }));
+    } else {
+      setMoveCam(null);
+      const before = beforeMoveRef.current;
+      beforeMoveRef.current = null;
+      if (!before) return;
+      setFocusedRoomId(before.focused);
+      setReturnCam({ ...before.pose, focused: before.focused, roomId: room.id, version: framedGoal.version });
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- on the mode's own switch only
+  }, [moveMode]);
+  const returnLive = !moveMode && returnCam && returnCam.focused === focusedRoomId
+    && returnCam.roomId === room.id && returnCam.version === framedGoal.version;
   const cameraGoal = poseOverride && poseOverride.version === presetVersion
     ? { position: poseOverride.position, target: poseOverride.target, version: framedGoal.version }
+    : moveMode && moveCam ? { position: moveCam.position, target: moveCam.target, version: framedGoal.version }
+    : returnLive ? { position: returnCam.position, target: returnCam.target, version: framedGoal.version }
     : framedGoal;
   useEffect(() => {
     if (tourCleanRef) tourCleanRef.current = { position: framedCam.position, target: framedCam.target, diagonal: Math.hypot(zoomFit.W, zoomFit.D, H) };
@@ -1025,6 +1066,10 @@ export function ThreeDCanvasScene({
         {aptRooms && aptRooms.length > 1 && (
           <ActiveRoomFocusButton
             H={H}
+            at={[
+              (slidingId === room.id && slideLive ? slideLive.cx : 0) + (chipShift?.id === room.id ? chipShift.x : 0),
+              (slidingId === room.id && slideLive ? slideLive.cz : 0) + (chipShift?.id === room.id ? chipShift.z : 0),
+            ]}
             focused={focusedRoomId === room.id}
             onClick={() => setFocusedRoomId(toggleRoomFocus(focusedRoomId, room.id))}
             name={focusedRoomId === null ? roomShownName(room.name, activeRoomType) : undefined}
@@ -1058,6 +1103,7 @@ export function ThreeDCanvasScene({
             }}
             onDelete={handleDeleteSibling}
             positionOverride={slidingId && slidingId !== room.id && slideLive ? { id: slidingId, x: slideLive.cx, z: slideLive.cz } : null}
+            chipShift={chipShift}
             onOpen={(id, e) => {
               const sib = siblingsPlaced.find((s) => s.id === id);
               onSwitchRoom(
@@ -1141,7 +1187,8 @@ export function ThreeDCanvasScene({
             rooms={flatBoxes.map((b) => (liveBox && b.id === liveBox.id ? liveBox : b))}
             selected={liveBox}
             axis={moveSlide?.axis ?? null}
-            handles={wallHandles}
+            handles={moveModeHandles(compact, wallHandles)}
+            phone={compact}
             onResize={(key, delta) => {
               if (!selBox || !selGeometry) return;
               let live: ResizeLive | null;
@@ -1181,7 +1228,9 @@ export function ThreeDCanvasScene({
             }}
           />
         )}
-        {moveMode && liveBox && (resizable || polyResizable) && (
+        {/* No wall handles on a phone: the mode moves rooms only there (prod QA
+            2026-12-03 — a press meant for the arrow resized the room). */}
+        {moveMode && !compact && liveBox && (resizable || polyResizable) && (
           resizeLive?.poly && selGeometry
             ? (() => {
               const { edge, move } = resizeLive.poly;
@@ -1226,10 +1275,12 @@ export function ThreeDCanvasScene({
             ...(moveDoors?.ownRel ?? []).map(([a, b]) => [a + c, b + c] as [number, number]),
           ];
           const mid = (Math.max(c - len / 2, axis === 'x' ? n.cx - n.w / 2 : n.cz - n.d / 2) + Math.min(c + len / 2, axis === 'x' ? n.cx + n.w / 2 : n.cz + n.d / 2)) / 2;
-          const fieldAt: [number, number, number] = axis === 'x' ? [mid, H + 0.25, lineAcross] : [lineAcross, H + 0.25, mid];
+          // Off the shared wall, into the neighbour: clear of the arrow and the room's chip.
+          const fieldAcross = gapFieldAcross(lineAcross, theirsA > mineA ? 1 : -1, theirHalf);
+          const fieldAt: [number, number, number] = axis === 'x' ? [mid, H + 0.25, fieldAcross] : [fieldAcross, H + 0.25, mid];
           return (
             <>
-              <RoomMoveArrows target={liveBox} axis={axis} />
+              <RoomMoveArrows target={liveBox} axis={axis} phone={compact} />
               <DoorDimensions axis={axis} lineAcross={lineAcross} room={[c - len / 2, c + len / 2]} doors={doors} />
               <GapField
                 position={fieldAt}

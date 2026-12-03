@@ -5,6 +5,7 @@ import { Html } from "@react-three/drei";
 import * as THREE from "three";
 import { useThree } from "@react-three/fiber";
 import { useViewLockStore } from "@/store/viewLockStore";
+import { GRAB_HALF_PT, GRAB_M, arrowReach, pickMoveGrab } from "@/lib/moveModeLayout";
 
 /**
  * Moving rooms in the 3D view with X / Z arrows (lib/moveRoom has the
@@ -23,16 +24,6 @@ export function CameraRefBridge({ cameraRef }: { cameraRef: { current: THREE.Cam
 }
 
 export interface MoveTarget { id: string; cx: number; cz: number; w: number; d: number }
-
-/** How far either side of an arrow's line still grabs it, metres — a finger,
- *  not a cursor. */
-const GRAB_M = 0.35;
-
-/** The arrows' half-lengths on a room. */
-function arrowReach(t: MoveTarget) {
-  // Short of the wall handles, which sit HANDLE_INSET_M in from each wall.
-  return { x: Math.max(0.4, t.w / 2 - 0.75), z: Math.max(0.4, t.d / 2 - 0.75) };
-}
 
 /** How far in from its wall a resize handle sits, metres. */
 const HANDLE_INSET_M = 0.3;
@@ -58,7 +49,7 @@ export function handlePoints(t: MoveTarget): { side: WallSide; x: number; z: num
 /** A wall handle: where it is, and the axis its wall moves along. */
 export interface WallHandle { key: string; x: number; z: number; axis: 'x' | 'z' }
 
-export function RoomMoveInput({ rooms, selected, axis, handles, onSelect, onDrag, onDragEnd, onResize, onResizeEnd }: {
+export function RoomMoveInput({ rooms, selected, axis, handles, phone = false, onSelect, onDrag, onDragEnd, onResize, onResizeEnd }: {
   rooms: readonly MoveTarget[];
   /** The selected room as it stands now (live). */
   selected: MoveTarget | null;
@@ -68,8 +59,11 @@ export function RoomMoveInput({ rooms, selected, axis, handles, onSelect, onDrag
   onSelect: (id: string | null) => void;
   onDrag: (delta: number) => void;
   onDragEnd: () => void;
-  /** The selected room's wall handles; empty when it cannot be resized. */
+  /** The selected room's wall handles; empty when it cannot be resized, and
+   *  always on a phone (lib/moveModeLayout `moveModeHandles`). */
   handles: WallHandle[];
+  /** A phone: the arrow is longer (RoomMoveArrows draws it so). */
+  phone?: boolean;
   /** A wall handle dragged by `delta` metres along its axis (world +x / +z). */
   onResize: (key: string, delta: number) => void;
   onResizeEnd: () => void;
@@ -77,8 +71,8 @@ export function RoomMoveInput({ rooms, selected, axis, handles, onSelect, onDrag
   const gl = useThree((s) => s.gl);
   const camera = useThree((s) => s.camera);
   const set = useThree((s) => s.set);
-  const latest = useRef({ rooms, selected, axis, handles, onSelect, onDrag, onDragEnd, onResize, onResizeEnd });
-  latest.current = { rooms, selected, axis, handles, onSelect, onDrag, onDragEnd, onResize, onResizeEnd };
+  const latest = useRef({ rooms, selected, axis, handles, phone, onSelect, onDrag, onDragEnd, onResize, onResizeEnd });
+  latest.current = { rooms, selected, axis, handles, phone, onSelect, onDrag, onDragEnd, onResize, onResizeEnd };
 
   useEffect(() => {
     set((st) => ({ events: { ...st.events, enabled: false } }));
@@ -95,28 +89,33 @@ export function RoomMoveInput({ rooms, selected, axis, handles, onSelect, onDrag
     let drag: { pointer: number; axis: 'x' | 'z'; start: THREE.Vector3; handle?: string } | null = null;
     let tap: { pointer: number; x: number; y: number } | null = null;
 
+    /** Metres on the floor that make GRAB_HALF_PT on screen across the arrow
+     *  at the room's centre — so the arrow is a 44 pt target however far out
+     *  the camera stands. */
+    const fingerM = (sel: MoveTarget, axis: 'x' | 'z'): number => {
+      const r = gl.domElement.getBoundingClientRect();
+      const toPx = (v: THREE.Vector3) => { v.project(camera); return [(v.x + 1) * r.width / 2, (1 - v.y) * r.height / 2]; };
+      const a = toPx(new THREE.Vector3(sel.cx, 0, sel.cz));
+      const b = toPx(axis === 'x' ? new THREE.Vector3(sel.cx, 0, sel.cz + 1) : new THREE.Vector3(sel.cx + 1, 0, sel.cz));
+      const px = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      return px > 1e-6 ? GRAB_HALF_PT / px : GRAB_M;
+    };
     const down = (e: PointerEvent) => {
       if (drag || e.target !== gl.domElement) return;
       const p = ground(e);
-      const { selected: sel, axis, handles } = latest.current;
-      // A wall handle first: it sits where the arrow does not reach.
-      if (p && sel && handles.length) {
-        const h = handles.find((hp) => Math.hypot(p.x - hp.x, p.z - hp.z) < GRAB_M);
-        if (h) {
-          e.stopPropagation();
-          drag = { pointer: e.pointerId, axis: h.axis, start: p, handle: h.key };
-          return;
-        }
-      }
-      if (p && sel && axis) {
-        const along = axis === 'x' ? p.x - sel.cx : p.z - sel.cz;
-        const across = axis === 'x' ? p.z - sel.cz : p.x - sel.cx;
-        const reach = arrowReach(sel)[axis];
-        if (Math.abs(across) < GRAB_M && Math.abs(along) <= reach + 0.3) {
-          e.stopPropagation();
-          drag = { pointer: e.pointerId, axis, start: p };
-          return;
-        }
+      const { selected: sel, axis, handles, phone } = latest.current;
+      // The arrow or a wall handle, whichever is nearer where both reach
+      // (prod QA 2026-12-03: a press meant for the arrow resized the room).
+      // A phone has no handles at all.
+      const grab = p && sel
+        ? pickMoveGrab(p, sel, axis, handles, { grabM: axis ? Math.max(GRAB_M, fingerM(sel, axis)) : GRAB_M, phone })
+        : null;
+      if (p && grab) {
+        e.stopPropagation();
+        drag = grab.kind === 'handle'
+          ? { pointer: e.pointerId, axis: grab.axis, start: p, handle: grab.key }
+          : { pointer: e.pointerId, axis: grab.axis, start: p };
+        return;
       }
       tap = { pointer: e.pointerId, x: e.clientX, y: e.clientY };
     };
@@ -163,18 +162,19 @@ export function RoomMoveInput({ rooms, selected, axis, handles, onSelect, onDrag
   return null;
 }
 
-/** One double-headed arrow lying on the floor. */
-function FloorArrow({ axis, reach, color }: { axis: 'x' | 'z'; reach: number; color: string }) {
+/** One double-headed arrow lying on the floor — bolder on a phone. */
+function FloorArrow({ axis, reach, color, bold = false }: { axis: 'x' | 'z'; reach: number; color: string; bold?: boolean }) {
   const rotY = axis === 'x' ? 0 : Math.PI / 2;
+  const head = bold ? 0.18 : 0.12;
   return (
     <group rotation={[0, rotY, 0]}>
       <mesh position={[0, 0, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-        <planeGeometry args={[reach * 2 - 0.3, 0.07]} />
+        <planeGeometry args={[reach * 2 - 0.3, bold ? 0.12 : 0.07]} />
         <meshBasicMaterial color={color} depthTest={false} transparent opacity={0.95} />
       </mesh>
       {[-1, 1].map((s) => (
-        <mesh key={s} position={[s * (reach - 0.12), 0, 0]} rotation={[0, 0, -s * Math.PI / 2]}>
-          <coneGeometry args={[0.12, 0.26, 3]} />
+        <mesh key={s} position={[s * (reach - head), 0, 0]} rotation={[0, 0, -s * Math.PI / 2]}>
+          <coneGeometry args={[head, head * 2.2, 3]} />
           <meshBasicMaterial color={color} depthTest={false} transparent opacity={0.95} />
         </mesh>
       ))}
@@ -184,11 +184,11 @@ function FloorArrow({ axis, reach, color }: { axis: 'x' | 'z'; reach: number; co
 
 /** The selected room's arrow, along the wall it shares with its neighbour —
  *  the one direction it moves in; the gap across is typed (`GapField`). */
-export function RoomMoveArrows({ target, axis }: { target: MoveTarget; axis: 'x' | 'z' }) {
-  const reach = arrowReach(target);
+export function RoomMoveArrows({ target, axis, phone = false }: { target: MoveTarget; axis: 'x' | 'z'; phone?: boolean }) {
+  const reach = arrowReach(target, phone);
   return (
     <group position={[target.cx, 0.06, target.cz]} renderOrder={999}>
-      <FloorArrow axis={axis} reach={reach[axis]} color="#E5484D" />
+      <FloorArrow axis={axis} reach={reach[axis]} color="#E5484D" bold={phone} />
     </group>
   );
 }

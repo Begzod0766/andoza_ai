@@ -38,11 +38,21 @@ describe('slideTo', () => {
     expect(p).toEqual({ cx: 3.95, cz: 0.8 })
   })
 
-  it('stays touching the neighbour, by at least 300 mm', () => {
-    // owner spans z −1.5 … 1.5; east is 3 deep, so its centre may go to
-    // 1.5 + 1.5 − 0.3 = 2.7 at most.
-    expect(slideTo(east, s, 10, [owner, far]).cz).toBeCloseTo(2.7)
-    expect(slideTo(east, s, -10, [owner, far]).cz).toBeCloseTo(-2.7)
+  it('keeps a doorway\'s worth of wall shared — 1 m — not just the corners', () => {
+    // Prod QA 2026-12-03 (3d): a room without a door slid until only its
+    // corners touched. owner spans z −1.5 … 1.5; east is 3 deep, so its
+    // centre may go to 1.5 + 1.5 − 1.0 = 2.0 at most.
+    expect(slideTo(east, s, 10, [owner, far])!.cz).toBeCloseTo(2.0)
+    expect(slideTo(east, s, -10, [owner, far])!.cz).toBeCloseTo(-2.0)
+  })
+
+  it('a wall shorter than a metre stays shared whole', () => {
+    // A 0.8 m deep niche against the owner: it may slide, but never with
+    // any of its wall past the owner's ends.
+    const niche: RoomBox = { id: 'n', cx: 2.4, cz: 0, w: 0.6, d: 0.8 }
+    const sn = slideAxisAgainst(niche, [owner])!
+    expect(slideTo(niche, sn, 10, [owner])!.cz).toBeCloseTo(1.5 - 0.4)
+    expect(slideTo(niche, sn, -10, [owner])!.cz).toBeCloseTo(-1.5 + 0.4)
   })
 
   it('snaps flush and centred when close', () => {
