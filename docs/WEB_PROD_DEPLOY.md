@@ -158,11 +158,32 @@ On the server the file is `/etc/nginx/sites-available/andozaai.uz` (symlinked in
 `default`, and reload only after `nginx -t` passes, or every site on the box goes down:
 
 ```nginx
+# /media cache policy. Every upload gets a fresh uuid4 name (app/routers/*, app/tasks/media.py,
+# app/seed_demo_stores.py), so a file at a given URL never changes: cache it for a year. The one
+# exception is scans/<user>/<uuid>.glb, rebuilt in place from the stored capture when a scan is
+# converted again (app/tasks/media.py::_store_glb): revalidate those (ETag) every time.
+map $uri $andoza_media_cache {
+    default            "public, max-age=31536000, immutable";
+    ~^/media/scans/    "no-cache";
+}
+
 server {
     server_name andozaai.uz www.andozaai.uz;
 
     # USDZ/GLB/model uploads (API caps at 50 MB) — headroom over nginx default 1M.
     client_max_body_size 60M;
+
+    # Compression for this site only (the global nginx.conf has `gzip on` with the default
+    # text/html only, and other sites share it). gzip_proxied any: every response here is
+    # proxied. JS 647 KB -> ~210 KB, models (.glb) ~57% smaller; jpg/webp/png are already
+    # compressed and are left out.
+    gzip on;
+    gzip_proxied any;
+    gzip_vary on;
+    gzip_comp_level 5;
+    gzip_min_length 1024;
+    gzip_types text/plain text/css text/javascript application/javascript application/json
+               image/svg+xml model/gltf-binary model/gltf+json;
 
     # While a deploy recreates the containers (1-3 min) the upstreams are down and nginx itself
     # answers 502/504: our page (uz/ru/en, retries by itself) instead of nginx's raw one. Read
@@ -186,6 +207,8 @@ server {
         proxy_pass http://127.0.0.1:8000;
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-Proto $scheme;
+        # Only on 200/304 etc. (no `always`): a 404 must not be cached for a year.
+        add_header Cache-Control $andoza_media_cache;
     }
     location / {
         proxy_pass http://127.0.0.1:5173;
@@ -213,6 +236,12 @@ server {
     return 301 https://$host$request_uri;
 }
 ```
+
+`/media` is served by the api's `StaticFiles`, not by nginx, so its Content-Type comes from
+Python's `mimetypes`: nginx `types {}` would not change it. `app/core/media_types.py` registers
+`.glb`, `.webp`, `.usdz` (the slim image has no `/etc/mime.types`); without it models go out as
+`application/octet-stream` and `gzip_types` skips them. Keep new upload paths on fresh uuid names,
+or add them to the `no-cache` list in the `map` above.
 
 Do not add `ipv6only=on` to the `[::]:443` listen: other sites on the box already listen
 there, and nginx refuses a second set of options for the same socket.

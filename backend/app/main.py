@@ -14,6 +14,7 @@ from starlette.staticfiles import StaticFiles
 from sqlalchemy.exc import DBAPIError
 
 from app.config import settings
+from app.core.media_types import register_media_types
 from app.i18n import localized, request_language, translate
 from app.routers import (
     auth, apartments, rooms, catalog, leads, media, estimate, draft_rooms, ai,
@@ -125,6 +126,8 @@ def create_app() -> FastAPI:
     # ------------------------------------------------------------------
     media_root = Path(settings.MEDIA_ROOT)
     media_root.mkdir(parents=True, exist_ok=True)
+    # .glb / .webp / .usdz with their real Content-Type, not application/octet-stream.
+    register_media_types()
     app.mount(
         settings.MEDIA_URL_PREFIX,
         StaticFiles(directory=str(media_root)),
