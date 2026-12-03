@@ -364,6 +364,19 @@ describe('StudioTour do steps', () => {
     expect(container.querySelector('[data-tour-check]')).toBeNull()
   })
 
+  // QA #456 (local check): a quick second tap on the floor, in the ✓'s moment, reached the scene as
+  // the second half of a double tap, moved the camera's pivot (DoubleClickFocus) and fought the
+  // glide back to the normal view. A done step's hole lets nothing through.
+  it('done_step_closed: while the ✓ shows, the hole catches taps instead of passing them to the scene', () => {
+    mount(['scene', 'floor-mebel'])
+    const { container } = render(<StudioTour steps={[STEP('surface'), STEP('furniture')]} roomId="r1" onFinish={() => {}} />)
+    const ring = () => container.querySelector('[data-tour-ring]') as HTMLElement
+    expect(ring().className).toContain('pointer-events-none')
+    act(() => emitTourEvent('surface-picked'))
+    expect(ring().className).toContain('pointer-events-auto')
+    expect(ring().className).not.toContain('pointer-events-none')
+  })
+
   it('furniture_deepest_target: the spotlight follows the deepest target on screen, frame by frame', () => {
     mount(['floor-mebel'])
     const { container } = render(<StudioTour steps={[STEP('furniture')]} roomId="r1" onFinish={() => {}} />)
@@ -1325,6 +1338,8 @@ describe('StudioTour targets and variants', () => {
 // back to the room's normal view; the step waits for it (`prepare` says how long) and a target in
 // the 3D scene that does not fit on screen gets one more camera reset.
 describe('StudioTour camera hold', () => {
+  /** A camera that is off once and then on the normal view: the first check holds, later ones don't. */
+  const arrives = (ms: number) => { let left = ms; return () => { const m = left; left = 0; return m } }
   const FAKE = { toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame', 'performance'] as const }
 
   it('asks the page once per step, with the step id', () => {
@@ -1339,7 +1354,7 @@ describe('StudioTour camera hold', () => {
   it('holds the card while the camera travels, longer than the vanish grace, and then shows it', () => {
     vi.useFakeTimers({ toFake: [...FAKE.toFake] })
     mount(['scene', 'menu'])
-    render(<StudioTour steps={tour('scene', 'menu')} roomId="r1" prepare={() => 1000} onFinish={() => {}} />)
+    render(<StudioTour steps={tour('scene', 'menu')} roomId="r1" prepare={arrives(1000)} onFinish={() => {}} />)
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(document.querySelector('[data-tour-backdrop]')).not.toBeNull()
     act(() => { vi.advanceTimersByTime(700) })
@@ -1371,5 +1386,57 @@ describe('StudioTour camera hold', () => {
     act(() => { vi.advanceTimersByTime(100) })
     expect(prepare.mock.calls).toEqual([['menu', false]])
     expect(screen.getByRole('dialog')).toBeInTheDocument()
+  })
+
+  // QA #456 2: a tap on the shade while the camera travelled did nothing, and had to be made again
+  // once the card came. It still does nothing (the target is not judged mid-glide), but it is
+  // answered: «Bir lahza…» shows until the card comes.
+  it('wait_status: a tap on the shade during the hold is answered, and the answer goes with the hold', () => {
+    vi.useFakeTimers({ toFake: [...FAKE.toFake] })
+    mount(['scene', 'menu'])
+    render(<StudioTour steps={tour('scene', 'menu')} roomId="r1" prepare={arrives(1000)} onFinish={() => {}} />)
+    expect(screen.queryByRole('status')).toBeNull()
+    fireEvent.pointerDown(document.querySelector('[data-tour-backdrop]') as HTMLElement)
+    expect(screen.getByRole('status')).toHaveTextContent(i18n.t('studio.tour.wait'))
+    act(() => { vi.advanceTimersByTime(1100) })
+    expect(screen.getByRole('dialog')).toHaveTextContent('1/2')
+    expect(screen.queryByRole('status')).toBeNull()
+  })
+
+  it('wait_status: the next step\'s hold starts without it', () => {
+    vi.useFakeTimers({ toFake: [...FAKE.toFake] })
+    mount(['scene', 'menu'])
+    const { container } = render(<StudioTour steps={tour('scene', 'menu')} roomId="r1" prepare={(() => { const seen = new Set<string>(); return (id: string) => (seen.has(id) ? 0 : (seen.add(id), 300)) })()} onFinish={() => {}} />)
+    fireEvent.pointerDown(document.querySelector('[data-tour-backdrop]') as HTMLElement)
+    act(() => { vi.advanceTimersByTime(400) })
+    fireEvent.click(container.querySelector('[data-tour-hole]') as HTMLElement)
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.queryByRole('status')).toBeNull()
+  })
+
+  // QA #456 (local check): a second tap on the floor landed in the done-✓'s pass-through moment and
+  // stopped the camera's glide halfway (CameraAnimator lets a grab win); the next card came up on a
+  // turned camera. When a hold ends the camera is checked once more, and sent back if still off.
+  it('recheck: a camera stopped mid-glide is checked again as the hold ends, and the card waits for it', () => {
+    vi.useFakeTimers({ toFake: [...FAKE.toFake] })
+    mount(['scene', 'menu'])
+    const answers = [300, 200, 0]
+    const prepare = vi.fn(() => answers.shift() ?? 0)
+    render(<StudioTour steps={tour('scene', 'menu')} roomId="r1" prepare={prepare} onFinish={() => {}} />)
+    act(() => { vi.advanceTimersByTime(350) })
+    expect(prepare.mock.calls).toEqual([['surface', false], ['surface', false]])
+    expect(screen.queryByRole('dialog')).toBeNull()
+    act(() => { vi.advanceTimersByTime(300) })
+    expect(screen.getByRole('dialog')).toHaveTextContent('1/2')
+    expect(prepare).toHaveBeenCalledTimes(2)
+  })
+
+  it('recheck: no hold, no second check', () => {
+    vi.useFakeTimers({ toFake: [...FAKE.toFake] })
+    mount(['scene', 'menu'])
+    const prepare = vi.fn(() => 0)
+    render(<StudioTour steps={tour('scene', 'menu')} roomId="r1" prepare={prepare} onFinish={() => {}} />)
+    act(() => { vi.advanceTimersByTime(100) })
+    expect(prepare).toHaveBeenCalledTimes(1)
   })
 })

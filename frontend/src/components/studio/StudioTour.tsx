@@ -172,6 +172,8 @@ export function StudioTour({ steps, roomId, onStepChange, onFinish, prepare }: {
   const isDo = step?.kind === "do";
   const [spot, setSpot] = useState<Spot | null>(() => (step ? locate(step) : null));
   const [cardH, setCardH] = useState(0);
+  /** The step a tap on the full shade was made in (QA #456 2): «Bir lahza…» answers it until the card comes. */
+  const [waitTapped, setWaitTapped] = useState<number | null>(null);
   const cardRef = useRef<HTMLDivElement | null>(null);
   // The index of the `do` step the user has just done (its ✓ is showing).
   const [doneIndex, setDoneIndex] = useState<number | null>(null);
@@ -285,11 +287,24 @@ export function StudioTour({ steps, roomId, onStepChange, onFinish, prepare }: {
     // target is not judged: mid-glide a scene target can be off screen for a moment.
     let holdUntil = performance.now() + (prepareRef.current?.(step.id, false) ?? 0);
     let forced = false;
+    // A hold's end checks the camera once more: a tap in the done-✓'s pass-through moment can
+    // stop the glide halfway (CameraAnimator lets a grab win), and the card would come up on a
+    // turned camera (QA #456, local check).
+    let recheck = holdUntil > performance.now();
     const update = (now: number) => {
       if (now < holdUntil) {
         missingSince = null;
         setSpot((prev) => (prev === null ? prev : null));
         return;
+      }
+      if (recheck) {
+        recheck = false;
+        const ms = prepareRef.current?.(step.id, false) ?? 0;
+        if (ms > 0) {
+          holdUntil = now + ms;
+          setSpot((prev) => (prev === null ? prev : null));
+          return;
+        }
       }
       const found = locate(step);
       // A target in the 3D scene cut by a screen edge: the camera goes back to the normal view once
@@ -492,10 +507,21 @@ export function StudioTour({ steps, roomId, onStepChange, onFinish, prepare }: {
   // A new step whose target is not on screen yet (the page is still revealing it): no spot of
   // its own, so everything is covered — no hole, no card — until the target shows or the step
   // is dropped.
+  // A tap there does nothing — the camera may still be on its way and the target is not judged —
+  // but it is answered, so it does not read as a dead screen (QA #456 2).
   if (!spot || !step.targets.includes(spot.target)) {
     return (
       <div className="pointer-events-none fixed inset-0 z-[300]">
-        <div data-tour-backdrop className={`${shade} inset-0`} />
+        <div data-tour-backdrop className={`${shade} inset-0`} onPointerDown={() => setWaitTapped(index)} />
+        {waitTapped === index && (
+          <div
+            role="status"
+            className="pointer-events-none fixed left-1/2 top-1/2 flex -translate-x-1/2 -translate-y-1/2 items-center gap-2 rounded-full bg-card px-4 py-2 text-sm font-medium text-ink shadow-lg"
+          >
+            <span className="h-4 w-4 animate-spin rounded-full border-2 border-brand/20 border-t-brand" aria-hidden />
+            {t("studio.tour.wait")}
+          </div>
+        )}
       </div>
     );
   }
@@ -578,7 +604,8 @@ export function StudioTour({ steps, roomId, onStepChange, onFinish, prepare }: {
   );
 
   // The overlay itself lets taps through; only the four shades, the card and (on a show step)
-  // the hole button catch them. On a do step the hole is open, so the tap lands on the target.
+  // the hole button catch them. On a do step the hole is open, so the tap lands on the target —
+  // until the step is done.
   return (
     <div className="pointer-events-none fixed inset-0 z-[300]">
       <div data-tour-backdrop className={shade} style={{ left: 0, top: 0, width: vw, height: top }} />
@@ -586,9 +613,11 @@ export function StudioTour({ steps, roomId, onStepChange, onFinish, prepare }: {
       <div data-tour-backdrop className={shade} style={{ left: 0, top, width: left, height: bottom - top }} />
       <div data-tour-backdrop className={shade} style={{ left: right, top, width: Math.max(0, vw - right), height: bottom - top }} />
       {isDo ? (
+        // Done (the ✓ shows): the hole closes. A quick second tap would otherwise reach the scene as
+        // half of a double tap and swing the camera's pivot while it glides back (QA #456).
         <div
           data-tour-ring
-          className="pointer-events-none fixed rounded-2xl ring-2 ring-white/90"
+          className={`${checked ? "pointer-events-auto" : "pointer-events-none"} fixed rounded-2xl ring-2 ring-white/90`}
           style={{ left, top, width: right - left, height: bottom - top }}
         />
       ) : (

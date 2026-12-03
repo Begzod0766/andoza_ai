@@ -189,7 +189,7 @@ export function ThreeDCanvasScene({
   selectedWall, focusSurface, holdBind, panorama, onPanoramaCaptured,
   cameraStation, cameraAspect, onViewCaptured, armedOpeningId, onArmOpening,
   selOpening, selectOpening, updateElement, removeElement,
-  controlsRef, tourCleanRef, poseOverride,
+  controlsRef, tourCleanRef, poseOverride, tourSnapVersion,
   addingRoom, handleAddRoom, aptRooms, activeLayoutPos,
   handleDeleteSibling, onSwitchRoom, onSaveRoom, focusedRoomId, setFocusedRoomId,
   toolMode, selectedFurId, selectFurniture, selectedPart, selectFurniturePart, onSelectFixture, onSelectPipe, onOpenPipes,
@@ -276,6 +276,8 @@ export function ThreeDCanvasScene({
   tourCleanRef?: MutableRefObject<TourCleanPose | null>;
   /** A pose the tour asked to glide back to, live while its version is `presetVersion`. */
   poseOverride?: TourPoseOverride | null;
+  /** The presetVersion the camera jumps to rather than glides (useTourCamera, QA #456 4a). */
+  tourSnapVersion?: number | null;
   presetVersion: number;
   setPresetVersion: Dispatch<SetStateAction<number>>;
   topMinDist: number;
@@ -1315,7 +1317,7 @@ export function ThreeDCanvasScene({
           target={cameraGoal.target}
           controlsRef={controlsRef}
           version={cameraGoal.version}
-          instant={reducedMotion}
+          instant={reducedMotion || (tourSnapVersion != null && tourSnapVersion === presetVersion)}
         />
 
         {/* Double-click to focus; empty double-click recenters the room */}

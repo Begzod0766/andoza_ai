@@ -214,6 +214,24 @@ describe('the ⋮ dot on a phone', () => {
   })
 })
 
+// QA #456 6d: a picked piece's name card («Стол Double Tower») stood over the open stage list and was
+// cut. The 3D's labels stack inside the scene box (isolate, ThreeDPage); the stage and room-kind
+// lists are ⋮ rows in the header now, outside that box, so no label can come over them.
+describe('the ⋮ rows and the 3D labels', () => {
+  it('menu_rows_outside_scene: the stage list opens in the header, not in the scene box', async () => {
+    localStorage.setItem(STUDIO_TOUR_KEY, '1')
+    render(ui())
+    await screen.findByText('canvas')
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(i18n.t('studio.menu.more')) }))
+    const rows = await screen.findByTestId('phone-menu-rows')
+    fireEvent.click(within(rows).getByRole('button', { name: new RegExp(`^${i18n.t('studio.stage_view.stage')}:`) }))
+    const list = await screen.findByTestId('menu-stage-list')
+    expect(list.closest('header')).not.toBeNull()
+    expect(list.closest('[data-tour="scene"]')).toBeNull()
+    expect(document.querySelector('[data-tour="scene"]')!.className).toContain('isolate')
+  })
+})
+
 describe('the desktop tour (11 steps, only from «?»)', () => {
   beforeEach(() => { compact = false })
 

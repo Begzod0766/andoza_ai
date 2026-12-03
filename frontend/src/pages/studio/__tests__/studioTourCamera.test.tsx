@@ -285,7 +285,8 @@ describe('the tour camera matrix', () => {
           expect(screen.queryByRole('dialog')).toBeNull()
           expect(pose().position).toEqual(at)
           if (place === 'flat') expect(cam.focus[cam.focus.length - 1]).toBeNull()
-        })
+          // A whole Studio driven through every step: more than vitest's 5 s on a busy machine.
+        }, 20_000)
       }
     }
   }
@@ -342,14 +343,50 @@ describe('useTourCamera', () => {
     expect(setPanorama).toHaveBeenCalledWith(false)
     expect(setCameraStation).toHaveBeenCalledWith(null)
     h.result.current.prepare('surface', false)
+    setPresetVersion.mockClear()
     act(() => h.result.current.end())
     expect(h.result.current.override).toBeNull()
-    expect(setPresetVersion).not.toHaveBeenCalledWith(4)
+    expect(setPresetVersion).not.toHaveBeenCalled()
   })
 
   it('K3: at a fixed station too', () => {
     const { setCameraStation } = setup({ cameraStation: 2, wanted: true })
     expect(setCameraStation).toHaveBeenCalledWith(null)
+  })
+
+  // QA #456 4a: from camera 2 the first card came at +1.27 s, the fixed camera's frame showing
+  // under the shade while the camera glided. Leaving a camera for the tour jumps to the normal
+  // view in the same frame the 3D comes back (snapVersion: CameraAnimator's `instant`).
+  it('K3 jump: leaving a fixed camera for the tour jumps to the normal view, no glide', () => {
+    const { h, setPresetVersion } = setup({ cameraStation: 2, wanted: true })
+    expect(setPresetVersion).toHaveBeenCalledWith(4)
+    expect(h.result.current.snapVersion).toBe(4)
+  })
+
+  it('K3 jump: the 360 view too', () => {
+    const { h } = setup({ panorama: true, wanted: true })
+    expect(h.result.current.snapVersion).toBe(4)
+  })
+
+  it('K3 jump: a first step that still finds the fixed camera\'s pose jumps, and waits a frame, not a glide', () => {
+    window.matchMedia = undefined as unknown as typeof window.matchMedia
+    point(ANGLES.corner)
+    const { h, props, setPresetVersion } = setup({ cameraStation: 2, wanted: true })
+    h.rerender({ ...props, presetVersion: 4, cameraStation: null })
+    setPresetVersion.mockClear()
+    let hold = 0
+    act(() => { hold = h.result.current.prepare('surface', false) })
+    expect(hold).toBeLessThanOrEqual(100)
+    expect(setPresetVersion).toHaveBeenCalledWith(5)
+    expect(h.result.current.snapVersion).toBe(5)
+  })
+
+  it('K2: a camera turned in the 3D view still glides back — no jump', () => {
+    window.matchMedia = undefined as unknown as typeof window.matchMedia
+    point(ANGLES.corner)
+    const { h } = setup()
+    act(() => { h.result.current.prepare('surface', false) })
+    expect(h.result.current.snapVersion).toBeNull()
   })
 
   it('an end without a tour that began does nothing', () => {

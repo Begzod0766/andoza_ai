@@ -2,8 +2,9 @@
  * «Mebel» on the floor and wall rings (spec 2026-12-02, mebel pol va devor halqasida): the floor offers
  * the pieces that stand on the floor (`placement = 'pol'`), the wall the ones that hang (`'devor'`), from
  * the same source as the corner menu's Mebel. The room's own models straight away, then «Boshqa xonalar»
- * and «Yuklanganlar», so the ring goes one level deep, not two. A room of no known kind gets the rooms,
- * as the corner menu does.
+ * and «Yuklanganlar», so the ring goes one level deep, not two. A room of no known kind, or one with no
+ * pieces of its own (a bathroom), gets the rooms, as the corner menu does; a level holding one group
+ * alone is left out (QA #456 6e).
  */
 import { BedDouble, Bath, ChefHat, Sofa, Store, Upload, Home, SlidersHorizontal } from 'lucide-react'
 import { distinctTags } from '@/lib/catalogLabels'
@@ -78,13 +79,15 @@ export function mebelRingItems(placement: Exclude<FurniturePlacement, 'shift'>, 
     : []
 
   const own = catalogRoomType(ctx.roomType)
-  if (!ROOMS.some((r) => r.room === own)) return [...roomGroups(), ...uploadGroup, ...panel]
-  return [
-    ...models(own!),
-    ...group('mebel:others', i18n.t('studio.radial.other_rooms'), Home, roomGroups(own)),
-    ...uploadGroup,
-    ...panel,
-  ]
+  const ownModels = ROOMS.some((r) => r.room === own) ? models(own!) : []
+  // A room of no known kind, or one the catalog has no pieces for (a bathroom, QA #456 6e), gets the
+  // rooms themselves: «Boshqa xonalar» would be the only thing to open.
+  const items = ownModels.length
+    ? [...ownModels, ...group('mebel:others', i18n.t('studio.radial.other_rooms'), Home, roomGroups(own)), ...uploadGroup, ...panel]
+    : [...roomGroups(own), ...uploadGroup, ...panel]
+  // One room's group and nothing beside it opens on what it holds: a tap that only leads to one more
+  // tap. «Yuklanganlar» stays a level of its own — it says where the model came from.
+  return items.length === 1 && items[0].key.startsWith('room:') && items[0].children?.length ? items[0].children : items
 }
 
 /** Whether the ring's «Mebel» has a piece to place (its panel aside): the tour's furniture step needs one. */
