@@ -13,25 +13,28 @@ from jose import jwt as jose_jwt
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response, status
 from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 import bcrypt as _bcrypt
 
-from app.api.v1.deps import CurrentUser, _bearer_scheme
+from app.api.v1.deps import CurrentUser, _bearer_scheme, registered_user
 from app.config import NATIVE_APP_ORIGINS, settings
 from app.core.cache import get_redis
 from app.core.security import (
     create_access_token,
     create_refresh_token,
+    is_current_token_version,
     is_guest_token_of_registered,
     refresh_token_claims,
     verify_token,
 )
 from app.core.sms import generate_otp, send_otp, store_otp, verify_otp
 from app.database import get_db
+from app.i18n.messages import localized
 from app.models.user import User
 from app.services.guest_account import MergeResult, merge_guest_into, upgrade_guest
-from app.schemas.auth import AppleLoginRequest, DeleteAccountRequest, GoogleLoginRequest, GuestCreateRequest, LoginRequest, LoginResponse, MeUpdate, OTPRequest, OTPVerify, RegisterRequest, UserOut
+from app.schemas.auth import AppleLoginRequest, DeleteAccountRequest, GoogleLoginRequest, GuestCreateRequest, LoginRequest, LoginResponse, MeUpdate, OTPRequest, OTPVerify, PasswordResetConfirm, RegisterRequest, UserOut
 
 def _hash_password(password: str) -> str:
     return _bcrypt.hashpw(password.encode(), _bcrypt.gensalt()).decode()
@@ -202,15 +205,10 @@ async def get_guest_caller(
 GuestCaller = Annotated[User | None, Depends(get_guest_caller)]
 
 
-@router.post(
-    "/otp/request",
-    status_code=status.HTTP_200_OK,
-    summary="Request an OTP via SMS",
-)
-async def request_otp(body: OTPRequest, request: Request) -> dict[str, str]:
-    """Rate-limited: max 3 sends per phone per 10 min, 10 per IP per hour, 2000 globally per day."""
-    redis = get_redis()
-
+async def _enforce_otp_send_limits(redis, request: Request, phone: str) -> None:
+    """The SMS cost guards every code send shares, whatever its purpose
+    (login, phone link, password reset): 2000 globally per day, 10 per IP
+    per hour, 3 per phone per 10 minutes."""
     # --- global daily cap ---
     today_key = f"otp_global_daily:{date.today().isoformat()}"
     global_count_raw = await redis.incr(today_key)
@@ -241,7 +239,7 @@ async def request_otp(body: OTPRequest, request: Request) -> dict[str, str]:
     await ip_pipe.execute()
 
     # --- per-phone rate limit ---
-    rate_key = f"otp_rate:{body.phone}"
+    rate_key = f"otp_rate:{phone}"
     count_raw = await redis.get(rate_key)
     count = int(count_raw) if count_raw else 0
     if count >= _OTP_RATE_LIMIT:
@@ -255,6 +253,17 @@ async def request_otp(body: OTPRequest, request: Request) -> dict[str, str]:
     if count == 0:
         await pipe.expire(rate_key, _OTP_RATE_WINDOW)
     await pipe.execute()
+
+
+@router.post(
+    "/otp/request",
+    status_code=status.HTTP_200_OK,
+    summary="Request an OTP via SMS",
+)
+async def request_otp(body: OTPRequest, request: Request) -> dict[str, str]:
+    """Rate-limited: max 3 sends per phone per 10 min, 10 per IP per hour, 2000 globally per day."""
+    redis = get_redis()
+    await _enforce_otp_send_limits(redis, request, body.phone)
 
     code = generate_otp()
     await store_otp(body.phone, code, redis)
@@ -403,7 +412,13 @@ async def refresh_tokens(
                 .execution_options(populate_existing=True)
             )
         ).scalar_one_or_none()
-    if user is None or is_guest_token_of_registered(claims, user):
+    if (
+        user is None
+        or is_guest_token_of_registered(claims, user)
+        or not is_current_token_version(claims, user)
+    ):
+        # A token older than the row's token_version (password reset, phone
+        # change) is dead too.
         # 401, not 404: a guest merged into another account (or deleted) has
         # no row any more, and its old refresh token must end the session
         # the way any dead token does. A guest's token after an upgrade is
@@ -560,8 +575,9 @@ def _login_response(
     if user.is_guest is True:
         return _guest_login_response(user, request, response)
     subject = str(user.id)
-    access_token = create_access_token(subject)
-    refresh_token = create_refresh_token(subject)
+    tv = user.token_version or 0
+    access_token = create_access_token(subject, token_version=tv)
+    refresh_token = create_refresh_token(subject, token_version=tv)
     _set_auth_cookie(response, access_token)
     _set_refresh_cookie(response, refresh_token)
 
@@ -579,8 +595,9 @@ def _guest_login_response(user: User, request: Request, response: Response) -> L
     GUEST_REFRESH_TOKEN_EXPIRE_DAYS — it is the guest's only "password"."""
     subject = str(user.id)
     days = settings.GUEST_REFRESH_TOKEN_EXPIRE_DAYS
-    access_token = create_access_token(subject, guest=True)
-    refresh_token = create_refresh_token(subject, expires_days=days, guest=True)
+    tv = user.token_version or 0
+    access_token = create_access_token(subject, guest=True, token_version=tv)
+    refresh_token = create_refresh_token(subject, expires_days=days, guest=True, token_version=tv)
     _set_auth_cookie(response, access_token)
     _set_refresh_cookie(response, refresh_token, max_age=days * 86400)
 
@@ -990,3 +1007,200 @@ async def delete_my_account(
     response.delete_cookie(key="token", path="/", samesite="lax")
     response.delete_cookie(key="refresh_token", path="/api/v1/auth/refresh", samesite="lax")
     return response
+
+
+# ---------------------------------------------------------------------------
+# Phone link and SMS password reset (design 2026-12-03 «SMS orqali parolni
+# tiklash»). SMS sign-in stays off (owner's decision); SMS is used only to
+# prove a phone and to reset a password.
+# ---------------------------------------------------------------------------
+
+_RESET_DAILY_LIMIT = 5        # reset codes per phone per day, on top of the shared limits
+_RESET_DAILY_WINDOW = 86400
+_PHONE_TAKEN_DETAIL = "Bu telefon raqami boshqa hisobga bog'langan."
+_RESET_SENT_MESSAGE = "Agar bu raqam hisobga bog'langan bo'lsa, unga kod yuborildi."
+
+
+async def _send_code(redis, phone: str, purpose: str) -> None:
+    """Store a fresh code for *phone*/*purpose* and text it. A delivery
+    failure is logged, never raised: the answer must not depend on it."""
+    code = generate_otp()
+    await store_otp(phone, code, redis, purpose=purpose)
+    try:
+        if not await send_otp(phone, code):
+            logger.warning("sms_delivery_failed", purpose=purpose.split(":")[0])
+    except Exception as exc:  # noqa: BLE001
+        logger.error("sms_error", purpose=purpose.split(":")[0], error=str(exc))
+
+
+async def _check_code(redis, phone: str, code: str, purpose: str) -> None:
+    """Raise 429 after 5 wrong codes (per phone and purpose, 5 minutes) and
+    400 for a wrong or expired code; a right one is used up."""
+    attempts_key = f"otp_attempts:{purpose}:{phone}"
+    attempts_raw = await redis.get(attempts_key)
+    attempts = int(attempts_raw) if attempts_raw else 0
+    if attempts >= _OTP_MAX_ATTEMPTS:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many failed attempts. Wait 5 minutes and request a new OTP.",
+        )
+    if not await verify_otp(phone, code, redis, purpose=purpose):
+        pipe = redis.pipeline()
+        await pipe.incr(attempts_key)
+        if attempts == 0:
+            await pipe.expire(attempts_key, _OTP_ATTEMPT_TTL)
+        await pipe.execute()
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid or expired OTP code.",
+        )
+    await redis.delete(attempts_key)
+
+
+async def _phone_owner(db: AsyncSession, phone: str) -> User | None:
+    return (await db.execute(select(User).where(User.phone == phone))).scalar_one_or_none()
+
+
+PhoneLinkUser = Annotated[User, Depends(registered_user("phone_link"))]
+
+
+@router.post(
+    "/phone/link/request",
+    status_code=status.HTTP_200_OK,
+    summary="Send a code to a phone the signed-in user wants to link",
+)
+async def request_phone_link(
+    body: OTPRequest,
+    request: Request,
+    current_user: PhoneLinkUser,
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict[str, str]:
+    """Registered users only (guests get registration_required). 409 when
+    the phone belongs to another account: accounts are never merged by phone.
+    The code is bound to this user, so nobody else can confirm it."""
+    if current_user.phone == body.phone:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Bu raqam allaqachon hisobingizga bog'langan.",
+        )
+    owner = await _phone_owner(db, body.phone)
+    if owner is not None and owner.id != current_user.id:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=_PHONE_TAKEN_DETAIL)
+
+    redis = get_redis()
+    await _enforce_otp_send_limits(redis, request, body.phone)
+    await _send_code(redis, body.phone, f"link:{current_user.id}")
+    logger.info("phone_link_requested", user_id=str(current_user.id))
+    return {"message": "SMS yuborildi"}
+
+
+@router.post(
+    "/phone/link/confirm",
+    response_model=LoginResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Link the phone with the code it received",
+)
+async def confirm_phone_link(
+    body: OTPVerify,
+    request: Request,
+    response: Response,
+    current_user: PhoneLinkUser,
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> LoginResponse:
+    """Sets users.phone. Replacing a phone raises token_version, which ends
+    the sessions on other devices; this one gets fresh tokens in the answer
+    (always returned, so the client has one code path)."""
+    redis = get_redis()
+    await _check_code(redis, body.phone, body.code, f"link:{current_user.id}")
+
+    owner = await _phone_owner(db, body.phone)
+    if owner is not None and owner.id != current_user.id:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=_PHONE_TAKEN_DETAIL)
+
+    replacing = current_user.phone is not None and current_user.phone != body.phone
+    current_user.phone = body.phone
+    if replacing:
+        current_user.token_version = (current_user.token_version or 0) + 1
+    db.add(current_user)
+    try:
+        await db.flush()
+    except IntegrityError:
+        # Taken by a concurrent link between the check and the write.
+        await db.rollback()
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=_PHONE_TAKEN_DETAIL)
+
+    logger.info("phone_linked", user_id=str(current_user.id), replaced=replacing)
+    return _login_response(current_user, request, response)
+
+
+@router.post(
+    "/password/reset/request",
+    status_code=status.HTTP_200_OK,
+    summary="Text a password reset code to the account's linked phone",
+)
+async def request_password_reset(
+    body: OTPRequest,
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict[str, str]:
+    """Always the same 200 answer, whether or not the phone is linked to an
+    account, so the endpoint cannot be used to find out whose number is in
+    the database. The limits run before the lookup for the same reason. A
+    code is sent only to an active, registered account that has a password."""
+    redis = get_redis()
+    await _enforce_rate_limit(
+        redis,
+        f"password_reset_daily:{body.phone}",
+        _RESET_DAILY_LIMIT,
+        _RESET_DAILY_WINDOW,
+        "Parolni tiklash kodi bugun juda ko'p so'raldi. Ertaga qayta urinib ko'ring.",
+    )
+    await _enforce_otp_send_limits(redis, request, body.phone)
+
+    user = await _phone_owner(db, body.phone)
+    if (
+        user is not None
+        and user.is_active
+        and user.is_guest is not True
+        and user.password_hash is not None
+    ):
+        await _send_code(redis, body.phone, "reset")
+        logger.info("password_reset_requested", user_id=str(user.id))
+    return {"message": localized(request, _RESET_SENT_MESSAGE)}
+
+
+@router.post(
+    "/password/reset/confirm",
+    response_model=LoginResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Set a new password with the reset code; signs this device in",
+)
+async def confirm_password_reset(
+    body: PasswordResetConfirm,
+    request: Request,
+    response: Response,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    guest: GuestCaller,
+) -> LoginResponse:
+    """On a right code: the new password is set, token_version is raised (every
+    other session ends) and this device is signed in, merging its guest like
+    a password sign-in does."""
+    redis = get_redis()
+    await _check_code(redis, body.phone, body.code, "reset")
+
+    user = await _phone_owner(db, body.phone)
+    if user is None or not user.is_active or user.is_guest is True or user.password_hash is None:
+        # The code was only ever sent to such an account; it changed since.
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid or expired OTP code.",
+        )
+
+    user.password_hash = _hash_password(body.new_password)
+    user.token_version = (user.token_version or 0) + 1
+    db.add(user)
+    await db.flush()
+
+    merged = await merge_guest_into(db, guest.id, user) if guest is not None and guest.id != user.id else None
+    logger.info("password_reset", user_id=str(user.id))
+    return _login_response(user, request, response, merged)

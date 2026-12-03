@@ -48,6 +48,20 @@ class OTPVerify(BaseModel):
         return _normalize_phone(v)
 
 
+class PasswordResetConfirm(BaseModel):
+    """POST /auth/password/reset/confirm. ``new_password`` follows the
+    sign-up rule (RegisterRequest)."""
+
+    phone: str
+    code: str
+    new_password: str = Field(min_length=6, max_length=128)
+
+    @field_validator("phone")
+    @classmethod
+    def validate_phone(cls, v: str) -> str:
+        return _normalize_phone(v)
+
+
 class UserOut(BaseModel):
     id: UUID
     phone: str | None

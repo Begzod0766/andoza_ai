@@ -17,19 +17,27 @@ def generate_otp() -> str:
     return "".join(secrets.choice(string.digits) for _ in range(6))
 
 
-async def store_otp(phone: str, code: str, redis: Redis) -> None:
-    """Persist *code* in Redis under the phone-keyed OTP namespace, TTL 5 min."""
-    key = f"{_OTP_KEY_PREFIX}{phone}"
-    await redis.set(key, code, ex=_OTP_TTL_SECONDS)
+def _otp_key(phone: str, purpose: str) -> str:
+    """Codes are kept per purpose, so a code sent for one (say, a password
+    reset) cannot be used for another (signing in by SMS). The login code
+    keeps its original key, so codes in flight survive a deploy."""
+    if purpose == "login":
+        return f"{_OTP_KEY_PREFIX}{phone}"
+    return f"{_OTP_KEY_PREFIX}{purpose}:{phone}"
 
 
-async def verify_otp(phone: str, code: str, redis: Redis) -> bool:
-    """Check *code* against the stored OTP for *phone*.
+async def store_otp(phone: str, code: str, redis: Redis, purpose: str = "login") -> None:
+    """Persist *code* for *phone* and *purpose* in Redis, TTL 5 min."""
+    await redis.set(_otp_key(phone, purpose), code, ex=_OTP_TTL_SECONDS)
+
+
+async def verify_otp(phone: str, code: str, redis: Redis, purpose: str = "login") -> bool:
+    """Check *code* against the stored OTP for *phone* and *purpose*.
 
     Returns *True* on a match and deletes the key so it can only be used once.
     Returns *False* if the key does not exist or the code is wrong.
     """
-    key = f"{_OTP_KEY_PREFIX}{phone}"
+    key = _otp_key(phone, purpose)
     stored = await redis.get(key)
     if stored is None:
         return False
