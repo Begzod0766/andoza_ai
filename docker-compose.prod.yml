@@ -1,6 +1,6 @@
-# Production stack for a single-host deploy (raw IP:port over HTTP).
-#   API:      http://<host>:8000
-#   Frontend: http://<host>:5173
+# Production stack for a single-host deploy behind the host's nginx (TLS).
+#   API:      http://127.0.0.1:8000  (loopback only)
+#   Frontend: http://127.0.0.1:5173  (loopback only)
 #
 # Differences from docker-compose.yml (dev):
 #   - code is baked into images (no source bind-mounts, no --reload)
@@ -69,8 +69,11 @@ services:
         condition: service_healthy
       redis:
         condition: service_started
+    # Loopback only: the host nginx proxies to 127.0.0.1:8000. Published on 0.0.0.0, Docker's
+    # own iptables rules bypass ufw and expose the API on the server's public IP (the new
+    # Hetzner box is shared and runs ufw; docs/superpowers/specs/2026-12-03-server-kochirish-design.md).
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     volumes:
       # Persist uploaded media (furniture GLBs, thumbnails, wallpapers) across
       # redeploys. Without this, /app/media lives in the container's ephemeral
@@ -183,7 +186,8 @@ services:
         # absolute andozaai.uz URL would send none (docs/WEB_PROD_DEPLOY.md §4).
         VITE_API_URL: ${VITE_API_URL:-/api/v1}
     ports:
-      - "5173:80"
+      # Loopback only, as api above: reached through the host nginx.
+      - "127.0.0.1:5173:80"
     restart: unless-stopped
 
 volumes:
