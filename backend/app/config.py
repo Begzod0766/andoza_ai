@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import hashlib
+
 from typing import List, Optional
 
 from pydantic import field_validator
@@ -10,6 +12,13 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 # used by the auth router to decide whether a request came from the native
 # app (which needs JWTs in the response body) vs. a browser (cookies only).
 NATIVE_APP_ORIGINS = frozenset({"capacitor://localhost", "http://localhost"})
+
+# .env.example's SECRET_KEY starts with this; the settings refuse it.
+_SECRET_KEY_PLACEHOLDER_PREFIX = "change-me"
+# sha256 of keys that were published in the repository (refused too).
+_LEAKED_SECRET_KEY_SHA256 = frozenset({
+    "c7d2684786ae28410edeb01a8931451f23956c75755c19cc8b57ce9a65663b04",
+})
 
 
 class Settings(BaseSettings):
@@ -239,6 +248,23 @@ class Settings(BaseSettings):
     # ------------------------------------------------------------------ #
     # Validators
     # ------------------------------------------------------------------ #
+    @field_validator("SECRET_KEY")
+    @classmethod
+    def require_real_secret_key(cls, value: str) -> str:
+        """Refuse a key anyone could know: shorter than 32 characters, or the
+        placeholder from .env.example (the repository is public). Generate one
+        with `openssl rand -hex 32`."""
+        if (
+            len(value) < 32
+            or value.lower().startswith(_SECRET_KEY_PLACEHOLDER_PREFIX)
+            or hashlib.sha256(value.encode()).hexdigest() in _LEAKED_SECRET_KEY_SHA256
+        ):
+            raise ValueError(
+                "SECRET_KEY is a placeholder or shorter than 32 characters; "
+                "generate one with: openssl rand -hex 32"
+            )
+        return value
+
     @field_validator("DATABASE_URL", mode="before")
     @classmethod
     def ensure_async_driver(cls, value: str) -> str:
