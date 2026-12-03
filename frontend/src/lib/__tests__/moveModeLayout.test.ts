@@ -3,7 +3,7 @@
  *
  *  1. ❌ a bathroom grew 2.0 → 3.1 m deep while its arrow was dragged: the press landed within
  *     GRAB_M of a blue wall handle. On a phone the mode moves rooms and nothing else — no wall
- *     handles — and wherever the arrow and a handle both reach, the arrow wins.
+ *     handles — and where the arrow and a handle both reach (a mouse), the nearer one wins (#458).
  *  2. The view goes top-down over every room when the mode starts (`topDownFraming`).
  *  3. The arrow is longer on a phone and at least 44 pt thick to the finger; the room's chip and
  *     the «Oraliq» field stand off it.
@@ -66,6 +66,48 @@ describe('pickMoveGrab', () => {
   it('nothing to grab without a selection or an axis', () => {
     expect(pickMoveGrab({ x: 3.5, z: 0 }, null, 'z', handles, { grabM: 0.35 })).toBeNull()
     expect(pickMoveGrab({ x: 3.5, z: 0 }, bath, null, [], { grabM: 0.35 })).toBeNull()
+  })
+})
+
+// #458's cases (pickMoveTarget there), carried over: a mouse, handles shown.
+describe('pickMoveGrab — nearer of arrow and handle wins (#458)', () => {
+  // The QA room: 2.5 m along x, 2.0 m deep, moving along x.
+  const room = { id: 'r', cx: 0, cz: 0, w: 2.5, d: 2.0 }
+  const hs = (r: typeof room): GrabHandle[] => [
+    { key: 'A', x: r.cx, z: r.cz - r.d / 2 + 0.3, axis: 'z' },
+    { key: 'B', x: r.cx + r.w / 2 - 0.3, z: r.cz, axis: 'x' },
+    { key: 'C', x: r.cx, z: r.cz + r.d / 2 - 0.3, axis: 'z' },
+    { key: 'D', x: r.cx - r.w / 2 + 0.3, z: r.cz, axis: 'x' },
+  ]
+  const at = (x: number, z: number) => ({ x, z })
+  const arrow = { kind: 'arrow', axis: 'x' }
+
+  it('a press just past the arrow tip moves the room, not the wall behind it', () => {
+    // Tip at 0.5 m; wall B's handle at 0.95 m grabs from 0.6 m.
+    expect(pickMoveGrab(at(0.7, 0), room, 'x', hs(room))).toEqual(arrow)
+    expect(pickMoveGrab(at(-0.7, 0), room, 'x', hs(room))).toEqual(arrow)
+  })
+
+  it('a press on the handle itself resizes', () => {
+    expect(pickMoveGrab(at(0.95, 0), room, 'x', hs(room))).toEqual({ kind: 'handle', key: 'B', axis: 'x' })
+    expect(pickMoveGrab(at(0, 0.7), room, 'x', hs(room))).toEqual({ kind: 'handle', key: 'C', axis: 'z' })
+  })
+
+  it('a press in the arrow middle moves the room', () => {
+    expect(pickMoveGrab(at(0.1, 0.2), room, 'x', hs(room))).toEqual(arrow)
+  })
+
+  it('a press elsewhere is neither', () => {
+    expect(pickMoveGrab(at(0.5, 0.5), room, 'x', hs(room))).toBeNull()
+  })
+
+  it('on a tiny room the handle can still be grabbed', () => {
+    const tiny = { id: 't', cx: 0, cz: 0, w: 1.6, d: 2.0 }
+    expect(pickMoveGrab(at(0.5, 0), tiny, 'x', hs(tiny))).toEqual({ kind: 'handle', key: 'B', axis: 'x' })
+  })
+
+  it('without an axis only handles answer', () => {
+    expect(pickMoveGrab(at(0.7, 0), room, null, hs(room))).toEqual({ kind: 'handle', key: 'B', axis: 'x' })
   })
 })
 

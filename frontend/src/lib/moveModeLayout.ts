@@ -5,7 +5,7 @@
  *
  *  - a press meant for the arrow grabbed a wall handle nearby, and the bathroom grew 2.0 → 3.1 m
  *    without a word. On a phone the mode moves rooms only — no wall handles — and where the arrow
- *    and a handle both reach (a mouse), the arrow wins;
+ *    and a handle both reach (a mouse), the nearer one wins;
  *  - the arrow was short and its middle sat under the room's chip, the «Oraliq» field over the
  *    shared wall: the arrow is longer on a phone and grabs at least 44 pt wide, and the chip and
  *    the field stand off it;
@@ -44,8 +44,11 @@ export function moveModeHandles<H>(phone: boolean, handles: H[]): H[] {
 export type MoveGrab = { kind: 'arrow'; axis: Axis } | { kind: 'handle'; key: string; axis: Axis }
 
 /**
- * What a press at floor point `p` takes hold of: the selected room's arrow first — what the mode
- * is for — then a wall handle; null for neither (a tap, or the view being turned).
+ * What a press at floor point `p` takes hold of: the selected room's arrow or one of its wall
+ * handles; null for neither (a tap, or the view being turned). On a small room the arrow's grab
+ * runs into the end handles' (prod QA 2026-12-03: a press meant for the arrow resized the room),
+ * so when both answer the nearer one wins — distance to the arrow's drawn shaft against distance
+ * to the handle's centre (#458). A phone passes no handles at all (`moveModeHandles`).
  */
 export function pickMoveGrab(
   p: { x: number; z: number },
@@ -55,14 +58,23 @@ export function pickMoveGrab(
   { grabM = GRAB_M, phone = false }: { grabM?: number; phone?: boolean } = {},
 ): MoveGrab | null {
   if (!sel) return null
+  let handle: GrabHandle | null = null
+  let handleDist = Infinity
+  for (const h of handles) {
+    const dist = Math.hypot(p.x - h.x, p.z - h.z)
+    if (dist < GRAB_M && dist < handleDist) { handle = h; handleDist = dist }
+  }
+  let arrowDist = Infinity
   if (axis) {
     const along = axis === 'x' ? p.x - sel.cx : p.z - sel.cz
     const across = axis === 'x' ? p.z - sel.cz : p.x - sel.cx
     const reach = arrowReach(sel, phone)[axis]
-    if (Math.abs(across) < grabM && Math.abs(along) <= reach + Math.max(0.3, grabM)) return { kind: 'arrow', axis }
+    if (Math.abs(across) < grabM && Math.abs(along) <= reach + Math.max(0.3, grabM)) {
+      arrowDist = Math.hypot(Math.max(0, Math.abs(along) - reach), across)
+    }
   }
-  const h = handles.find((hp) => Math.hypot(p.x - hp.x, p.z - hp.z) < GRAB_M)
-  return h ? { kind: 'handle', key: h.key, axis: h.axis } : null
+  if (handle && handleDist < arrowDist) return { kind: 'handle', key: handle.key, axis: handle.axis }
+  return axis && arrowDist < Infinity ? { kind: 'arrow', axis } : null
 }
 
 /**

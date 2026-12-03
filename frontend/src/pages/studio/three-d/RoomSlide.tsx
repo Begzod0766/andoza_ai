@@ -104,9 +104,9 @@ export function RoomMoveInput({ rooms, selected, axis, handles, phone = false, o
       if (drag || e.target !== gl.domElement) return;
       const p = ground(e);
       const { selected: sel, axis, handles, phone } = latest.current;
-      // The arrow first — moving is what the mode is for; a wall handle only
-      // where the arrow does not reach (prod QA 2026-12-03: a press meant for
-      // the arrow resized the room). A phone has no handles at all.
+      // The arrow or a wall handle, whichever is nearer where both reach
+      // (prod QA 2026-12-03: a press meant for the arrow resized the room).
+      // A phone has no handles at all.
       const grab = p && sel
         ? pickMoveGrab(p, sel, axis, handles, { grabM: axis ? Math.max(GRAB_M, fingerM(sel, axis)) : GRAB_M, phone })
         : null;
