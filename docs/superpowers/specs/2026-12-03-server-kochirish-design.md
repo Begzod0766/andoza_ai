@@ -74,6 +74,11 @@ Egasining so'zi: «andozaai.uz shu serverga kochiramiz eski serverdan».
   konteynerga Docker gateway'dan keladi — `FORWARDED_ALLOW_IPS=172.16.0.0/12` ishlayveradi
   (Docker pool'i boshqacha bo'lsa — `docker network inspect` bilan tekshiriladi, tekshirish uchun
   docker kirish kerak).
+  **Tekshirildi (2026-12-03):** yangi serverda compose tarmog'i `192.168.48.0/20` — `172.16.0.0/12`
+  ga kirmaydi, uvicorn nginx sarlavhalarini rad etib, hamma mijozni `192.168.48.1` deb ko'rardi
+  (per-IP limitlar hammaga birga tushardi). Yechim: `/opt/andoza_ai/.env` (gitignored,
+  `git reset` tegmaydi) ichida `FORWARDED_ALLOW_IPS=172.16.0.0/12,192.168.0.0/16`.
+  Portlar loopback'da bo'lgani uchun soxta sarlavha xavfi yo'q.
 - nginx: yangi fayl `/etc/nginx/sites-available/andozaai.uz` (§4 dagi blok, `root
   /opt/andoza_ai/deploy/errors` bilan), `sites-enabled/` ga symlink. Boshqa saytlarning fayllariga
   va `default` ga tegilmaydi. `nginx -t` o'tmasa reload qilinmaydi — boshqa saytlar to'xtamaydi.
