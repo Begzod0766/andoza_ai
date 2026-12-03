@@ -7,9 +7,9 @@
  *   Mebel → room → model               → floor/wall «Mebel» (own room, «Boshqa xonalar»)
  *   Mebel → Yuklangan                  → floor/wall «Mebel» → «Yuklanganlar»
  *   Mebel, nothing to place → Panel    → floor «Mebel» → «Mebel paneli»
- *   Jihozlar → catalog plumbing        → floor «Santexnika» (all), wall «Santexnika» (wall-hung)
+ *   Jihozlar → catalog plumbing        → floor «Mebel» (all, 2026-12-03), wall «Santexnika» (wall-hung)
  *   Jihozlar → rail/washer/heater/…    → wall «Santexnika»
- *   Jihozlar → Jihozlar paneli         → floor and wall «Santexnika» → «Jihozlar paneli»
+ *   Jihozlar → Jihozlar paneli         → floor «Mebel» and wall «Santexnika» → «Jihozlar paneli»
  *   Jihozlar → Nuqta qo'shish (panel)  → wall «Santexnika» → «Quvurlar paneli»
  *   Rang → paper / Bo'yoq paneli       → wall «Oboy» / «Rang» → «Bo'yoq paneli»
  *   Chiroq → fixture                   → ceiling «Chiroq»
@@ -86,10 +86,10 @@ const find = (items: RadialItem[], key: string) => flat(items).find((i) => i.key
 const ROOMS = ['hammom', 'oshxona', 'yotoqxona', 'mehmonxona', undefined] as const
 
 describe('every corner-menu item is on a phone ring', () => {
-  it('Jihozlar: the catalog plumbing (bath, shower, toilet, basin) is on the floor ring of a bathroom, and placed where it was tapped', () => {
+  it('Jihozlar: the catalog plumbing (bath, shower, toilet, basin) is on the floor ring of a bathroom (its «Mebel», 2026-12-03), and placed where it was tapped', () => {
     const { calls, deps } = phoneRing('hammom')
     const floor = buildRadialItems(FLOOR!, deps)
-    const sx = find(floor, 'santexnika')!
+    const sx = find(floor, 'mebel')!
     expect(sx).toBeDefined()
     for (const id of ['bath', 'shower', 'wc', 'basin']) expect(keysOf(sx.children!), id).toContain(`sx:shop:${id}`)
     // Not the kitchen's sink, not a bed.
@@ -117,7 +117,7 @@ describe('every corner-menu item is on a phone ring', () => {
   it('Jihozlar: same-named kitchen sinks are told apart by size (prod QA #453)', () => {
     const sink = (id: string, w: number, d: number) => ({ ...row(id, 'Oshxona rakovinasi', 'boshqa', 'oshxona', 'pol'), footprint_w: w, footprint_d: d })
     const { deps } = phoneRing('oshxona', { catalog: [sink('s1', 90, 64), sink('s2', 60, 50), sink('s3', 90, 64)] })
-    const sx = find(buildRadialItems(FLOOR!, deps), 'santexnika')!
+    const sx = find(buildRadialItems(FLOOR!, deps), 'mebel')!
     const item = (id: string) => find(sx.children!, `sx:shop:${id}`)!
     expect(['s1', 's2', 's3'].map((id) => item(id).label)).toEqual(Array(3).fill('Oshxona rakovinasi'))
     expect(['s1', 's2', 's3'].map((id) => item(id).tag)).toEqual(['90×64·1', '60×50', '90×64·2'])

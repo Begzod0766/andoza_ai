@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { nearestWallAlong } from "@/lib/furnitureMount";
 import { CameraBar } from "./three-d/CameraBar";
 import { PhoneTopTools } from "./three-d/PhoneTopTools";
 import { UndoRedoButtons } from "@/components/studio/UndoRedoButtons";
@@ -747,7 +748,7 @@ export default function ThreeDPage() {
     if (!studioTourActive || studioTourStep !== "furniture") return items;
     return items
       .filter((i) => i.key === "mebel")
-      .map((i) => ({ ...i, children: i.children?.filter((c) => c.key !== "mebel:panel") }));
+      .map((i) => ({ ...i, children: i.children?.filter((c) => c.key !== "mebel:panel" && c.key !== "sx:panel") }));
   }
 
   /** The window the ring last made, so picking another style changes that one
@@ -1545,6 +1546,7 @@ export default function ThreeDPage() {
           setSelectedWall, setActivePhase: openPhasePanel, setShowPanel, createOpening,
           placeElectrical: placeElectricalAt,
           placeFixture: placeFixtureAt,
+          nearestWall: (p) => nearestWallAlong(useRoomStore.getState().geometry, p)?.wallId ?? null,
           waterHeater: ringWaterHeater,
           mebel: ringMebel(),
           placeLight: placeLightAt,
