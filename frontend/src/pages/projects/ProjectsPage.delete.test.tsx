@@ -67,6 +67,18 @@ describe('ProjectsPage: delete a project', () => {
     expect(screen.getAllByText('Boshqa uy').length).toBeGreaterThan(0)
   })
 
+  it('drops the card as soon as the delete succeeds, without waiting for the list to reload', async () => {
+    mount()
+    const dialog = await openDelete('Sinov uyi')
+    // From here on the list request never answers: on a slow phone the card stayed 1-2 s after
+    // the "deleted" toast (prod QA 2026-12-03).
+    vi.mocked(api.getApartments).mockImplementation(() => new Promise<api.Apartment[]>(() => {}))
+    fireEvent.click(within(dialog).getByRole('button', { name: "O'chirish" }))
+    await waitFor(() => expect(api.deleteApartment).toHaveBeenCalledWith('a1'))
+    await waitFor(() => expect(screen.queryByText('Sinov uyi')).toBeNull())
+    expect(screen.getAllByText('Boshqa uy').length).toBeGreaterThan(0)
+  })
+
   it('keeps it on cancel', async () => {
     mount()
     const dialog = await openDelete('Sinov uyi')
