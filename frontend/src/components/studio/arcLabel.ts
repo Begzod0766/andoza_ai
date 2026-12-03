@@ -18,9 +18,45 @@ function letters(word: string): number {
   return [...word.split(SHY).join('')].length
 }
 
-/** The label's font size: `base`, or 1.5 px less when one of its words is too long to sit on a line. */
-export function arcLabelPx(label: string, base: number): number {
-  const longest = Math.max(0, ...label.split(/\s+/).map(letters))
+/** How far under its base size a name may shrink to keep its longest word on one line. */
+const MAX_SHRINK = 3
+
+let canvasCtx: CanvasRenderingContext2D | null | undefined
+/** A word's width in the page's font at `px`, semibold as the labels are; null where there is no canvas. */
+function measureWord(word: string, px: number): number | null {
+  if (canvasCtx === undefined) {
+    // jsdom has no canvas (and says so on the console): letters are counted there instead.
+    const jsdom = typeof navigator !== 'undefined' && /jsdom/i.test(navigator.userAgent)
+    try { canvasCtx = jsdom ? null : document.createElement('canvas').getContext('2d') } catch { canvasCtx = null }
+  }
+  if (!canvasCtx) return null
+  canvasCtx.font = `600 ${px}px ${getComputedStyle(document.body).fontFamily || 'sans-serif'}`
+  return canvasCtx.measureText(word).width
+}
+
+/**
+ * The label's font size. Given the room its button leaves (`fit.width`), the longest word is
+ * measured and the size comes down in half pixels, MAX_SHRINK at most, until it sits on one line:
+ * counting letters let a wide English word split with no hyphen — «Bedroo/m», «Furnitur/e» — and
+ * cut «Другие комна.» (phone QA #456). Past MAX_SHRINK the word breaks, hyphenated. Without a
+ * width (or a canvas): `base`, or 1.5 px less when a word has more than LONG_WORD letters.
+ */
+export function arcLabelPx(
+  label: string,
+  base: number,
+  fit?: { width: number; measure?: (word: string, px: number) => number | null },
+): number {
+  const words = label.split(/\s+/).filter(Boolean).map((w) => w.split(SHY).join(''))
+  if (fit) {
+    const measure = fit.measure ?? measureWord
+    for (let px = base; px >= base - MAX_SHRINK; px -= 0.5) {
+      const widths = words.map((w) => measure(w, px))
+      if (widths.some((w) => w === null)) break
+      if (Math.max(0, ...(widths as number[])) <= fit.width) return px
+      if (px - 0.5 < base - MAX_SHRINK) return base - MAX_SHRINK
+    }
+  }
+  const longest = Math.max(0, ...words.map(letters))
   return longest > LONG_WORD ? base - 1.5 : base
 }
 

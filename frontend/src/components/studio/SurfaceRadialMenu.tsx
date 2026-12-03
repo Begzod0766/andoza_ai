@@ -96,6 +96,10 @@ const SURFACE_LABEL = {
 // Ring geometry: buttons sit on an arc opening upward from the press point.
 const RADIUS = 82
 const BTN = 56
+/** The room a name has on one line: the button less its label's padding (px-1), and on a
+ *  thumbnail's scrim, low in the circle where its curve narrows the line (phone QA #456). */
+const LABEL_W = BTN - 8
+const LABEL_W_SCRIM = BTN - 12
 
 /**
  * How many buttons the ring shows at once once it has to scroll: three sitting
@@ -390,7 +394,7 @@ export default function SurfaceRadialMenu({ x, y, surface, items, onClose, onDis
                     catalogue code printed over line art is unreadable. */}
                 {!item.hideLabel && (
                   <span className={`absolute inset-x-0 bottom-0 px-0.5 py-[1px] bg-black/55 text-white font-semibold ${ARC_LABEL}`}
-                    style={{ fontSize: arcLabelPx(item.label, 11) }}>
+                    style={{ fontSize: arcLabelPx(item.label, 11, { width: LABEL_W_SCRIM }) }}>
                     <ArcLabelText label={item.label} lang={i18n.language} />
                   </span>
                 )}
@@ -400,7 +404,7 @@ export default function SurfaceRadialMenu({ x, y, surface, items, onClose, onDis
                 {item.tag
                   ? <span className="flex h-5 max-w-full items-center justify-center whitespace-nowrap px-0.5 text-[10px] font-bold leading-none text-brand">{item.tag}</span>
                   : <span className="w-5 h-5 flex items-center justify-center">{item.icon}</span>}
-                <span className={`max-w-full px-1 font-semibold text-gray-600 ${ARC_LABEL}`} style={{ fontSize: arcLabelPx(item.label, 11) }}>
+                <span className={`max-w-full px-1 font-semibold text-gray-600 ${ARC_LABEL}`} style={{ fontSize: arcLabelPx(item.label, 11, { width: LABEL_W }) }}>
                   <ArcLabelText label={item.label} lang={i18n.language} />
                 </span>
               </>

@@ -981,7 +981,7 @@ export default function ThreeDPage() {
   const [focusedRoomId, setFocusedRoomId] = useRoomFocus(room.id, location.search);
   const flatShown = (aptRooms?.length ?? 0) > 1;
   // The camera around the tour: the normal view before each step, back where it was after (K1–K4).
-  const { cleanRef: tourCleanRef, override: tourPoseOverride, prepare: prepareTourStep, end: endTourCamera } = useTourCamera({
+  const { cleanRef: tourCleanRef, override: tourPoseOverride, snapVersion: tourSnapVersion, prepare: prepareTourStep, end: endTourCamera } = useTourCamera({
     controlsRef, presetVersion, setPresetVersion, focusedRoomId, setFocusedRoomId, roomId: room.id,
     panorama, cameraStation, setPanorama, setCameraStation, wanted: studioTourWanted,
   });
@@ -1413,6 +1413,7 @@ export default function ThreeDPage() {
             controlsRef={controlsRef}
             tourCleanRef={tourCleanRef}
             poseOverride={tourPoseOverride}
+            tourSnapVersion={tourSnapVersion}
             addingRoom={addingRoom}
             handleAddRoom={handleAddRoom}
             aptRooms={aptRooms}

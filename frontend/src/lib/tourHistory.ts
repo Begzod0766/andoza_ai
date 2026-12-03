@@ -40,8 +40,16 @@ export function removePracticeOutOfHistory(ids: readonly string[]): void {
 
   type Entry = Partial<RoomTemporalState>
   const drop = new Set(ids)
-  const strip = (e: Entry): Entry =>
-    e.furniture?.some((f) => drop.has(f.id)) ? { ...e, furniture: e.furniture.filter((f) => !drop.has(f.id)) } : e
+  // A practice fixture (a sink in a bathroom) also wrote its own water points into plumbing: they
+  // go with it, or the steps that moved it stay behind as steps that changed plumbing only.
+  const strip = (e: Entry): Entry => {
+    let out = e
+    if (out.furniture?.some((f) => drop.has(f.id))) out = { ...out, furniture: out.furniture.filter((f) => !drop.has(f.id)) }
+    if (out.plumbing?.some((p) => p.fixtureId && drop.has(p.fixtureId))) {
+      out = { ...out, plumbing: out.plumbing.filter((p) => !(p.fixtureId && drop.has(p.fixtureId))) }
+    }
+    return out
+  }
   // By value where the references differ: the removal recomputes derived fields (plumbing's
   // fixture points) into new objects of the same content — in the code's key order, while the
   // room loaded from the server has them in JSONB's (tour QA 2026-12-01: a step that changed

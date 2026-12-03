@@ -61,6 +61,23 @@ describe('removePracticeOutOfHistory', () => {
     expect(history().futureStates).toHaveLength(0)
   })
 
+  // Prod QA 2026-12-03 (#459): in a bathroom the practice piece can be a fixture. Its steps also
+  // wrote its own water points into plumbing, which stayed in the history once the furniture was
+  // stripped, so undo stayed lit after «Olib tashlash».
+  it('leaves no step behind when the practice piece was a fixture that was moved', () => {
+    const practiceSink: PlacedFurniture = { id: 'practice-sink', furniture_id: 'sink', x: 1750, y: 650, rotation: Math.PI }
+    step(() => useRoomStore.getState().placeFurniture(practiceSink))
+    step(() => useRoomStore.getState().moveFurniture(practiceSink.id, 1600, 650, Math.PI))
+    step(() => useRoomStore.getState().moveFurniture(practiceSink.id, 1600, 650, Math.PI / 2))
+    expect(history().pastStates).toHaveLength(3)
+
+    removePracticeOutOfHistory([practiceSink.id])
+
+    expect(useRoomStore.getState().plumbing.some((p) => p.fixtureId === practiceSink.id)).toBe(false)
+    expect(history().pastStates).toHaveLength(0)
+    expect(history().futureStates).toHaveLength(0)
+  })
+
   it('still keeps a real step whose plumbing differs in content', () => {
     step(() => useRoomStore.getState().moveFurniture(sink.id, 900, 650, Math.PI))
     step(() => useRoomStore.getState().placeFurniture(shelf))

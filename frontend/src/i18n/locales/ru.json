@@ -1096,7 +1096,8 @@
       "help_btn": "Руководство",
       "practice_question": "Оставить мебель, добавленную во время практики?",
       "practice_remove": "Убрать",
-      "practice_keep": "Оставить"
+      "practice_keep": "Оставить",
+      "wait": "Секунду…"
     },
     "santexnika": {
       "title": "Сантехника",
