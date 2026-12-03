@@ -127,6 +127,11 @@ MESSAGES: dict[str, dict[str, str]] = _table(
     ("Shikoyat topilmadi", "Жалоба не найдена", "Report not found"),
     ("Administrator hisobini bu yerdan o'chirib bo'lmaydi", "Аккаунт администратора нельзя удалить здесь", "An administrator account cannot be deleted here"),
     ("Parol noto'g'ri", "Неверный пароль", "Incorrect password"),
+    # Phone link and SMS password reset (design 2026-12-03).
+    ("Bu telefon raqami boshqa hisobga bog'langan.", "Этот номер телефона привязан к другому аккаунту.", "This phone number is linked to another account."),
+    ("Bu raqam allaqachon hisobingizga bog'langan.", "Этот номер уже привязан к вашему аккаунту.", "This number is already linked to your account."),
+    ("Agar bu raqam hisobga bog'langan bo'lsa, unga kod yuborildi.", "Если этот номер привязан к аккаунту, на него отправлен код.", "If this number is linked to an account, a code has been sent to it."),
+    ("Parolni tiklash kodi bugun juda ko'p so'raldi. Ertaga qayta urinib ko'ring.", "Сегодня код для сброса пароля запрашивали слишком часто. Попробуйте завтра.", "A password reset code was requested too many times today. Please try again tomorrow."),
     ("Noto'g'ri qiymat yuborildi.", "Отправлено недопустимое значение.", "An invalid value was submitted."),
     # --- not found -----------------------------------------------------
     ("Room not found", "Комната не найдена", "Room not found", "Xona topilmadi"),

@@ -9,7 +9,11 @@ from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.security import access_token_claims, is_guest_token_of_registered
+from app.core.security import (
+    access_token_claims,
+    is_current_token_version,
+    is_guest_token_of_registered,
+)
 from app.database import get_db
 from app.i18n.messages import localized
 from app.models.user import User
@@ -48,7 +52,11 @@ async def get_current_user(
 
     result = await db.execute(select(User).where(User.id == user_id))
     user = result.scalar_one_or_none()
-    if user is None or is_guest_token_of_registered(claims, user):
+    if (
+        user is None
+        or is_guest_token_of_registered(claims, user)
+        or not is_current_token_version(claims, user)
+    ):
         raise credentials_exception
     return user
 
