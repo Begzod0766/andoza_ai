@@ -1,7 +1,8 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { RouterProvider } from "react-router-dom";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { queryClient } from "@/lib/queryClient";
 import { router } from "./router";
 import { FeedbackProvider } from "@/components/ui/FeedbackProvider";
 import { ServerUpdatingBanner } from "@/components/ui/ServerUpdatingBanner";
@@ -11,15 +12,6 @@ import { registerSW } from "virtual:pwa-register";
 import { installStaleChunkReload } from "@/lib/staleChunkReload";
 import "@/i18n";
 import "./styles/global.css";
-
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-      staleTime: 1000 * 60 * 5, // 5 minutes
-      retry: 1,
-    },
-  },
-});
 
 // A new deploy's service worker waits (registerType "prompt", pwaWorkbox.ts) instead of reloading
 // the page itself: in the studio that lost the undo history and the stage (phone QA 2026-11-24 #12).

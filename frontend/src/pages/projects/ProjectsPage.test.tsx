@@ -10,6 +10,7 @@ import { render, screen, waitFor, fireEvent } from '@testing-library/react'
 import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import ProjectsPage from './ProjectsPage'
+import { FeedbackProvider } from "@/components/ui/FeedbackProvider"
 import * as api from '@/lib/api'
 import { applyLanguage } from '@/i18n'
 import ru from '@/i18n/locales/ru.json'
@@ -22,9 +23,9 @@ vi.mock('@/lib/api', async () => {
 function mount() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
-    <QueryClientProvider client={client}>
+    <QueryClientProvider client={client}><FeedbackProvider>
       <MemoryRouter><ProjectsPage /></MemoryRouter>
-    </QueryClientProvider>,
+    </FeedbackProvider></QueryClientProvider>,
   )
 }
 
@@ -114,14 +115,14 @@ describe('ProjectsPage "Yangi loyiha"', () => {
     vi.mocked(api.createApartment).mockResolvedValue({ id: 'apt-new', name: 'Uy' } as never)
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     render(
-      <QueryClientProvider client={client}>
+      <QueryClientProvider client={client}><FeedbackProvider>
         <MemoryRouter initialEntries={['/projects']}>
           <Routes>
             <Route path="/projects" element={<ProjectsPage />} />
             <Route path="/wizard" element={<WizardProbe />} />
           </Routes>
         </MemoryRouter>
-      </QueryClientProvider>,
+      </FeedbackProvider></QueryClientProvider>,
     )
     fireEvent.click(await screen.findByText('+ Yangi loyiha'))
     fireEvent.change(screen.getByPlaceholderText('Masalan: Tashkent, Shayxontohur'), { target: { value: 'Uy' } })
@@ -137,11 +138,11 @@ describe('ProjectsPage "Yangi loyiha" look', () => {
     vi.mocked(api.getApartments).mockResolvedValue([])
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     render(
-      <QueryClientProvider client={client}>
+      <QueryClientProvider client={client}><FeedbackProvider>
         <MemoryRouter initialEntries={['/projects']}>
           <ProjectsPage />
         </MemoryRouter>
-      </QueryClientProvider>,
+      </FeedbackProvider></QueryClientProvider>,
     )
     fireEvent.click(await screen.findByText('+ Yangi loyiha'))
     const sheet = screen.getByRole('heading', { name: 'Yangi loyiha' }).parentElement as HTMLElement

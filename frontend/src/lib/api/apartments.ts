@@ -1,4 +1,5 @@
 import { apiClient } from "./client";
+import { invalidateApartments } from "@/lib/queryClient";
 
 // ---------- Apartment types ----------
 
@@ -34,8 +35,16 @@ export async function getApartments(includeDeleted: boolean = false): Promise<Ap
 export async function createApartment(
   data: CreateApartmentData
 ): Promise<Apartment> {
-  return apiClient<Apartment>("/apartments", {
+  const apartment = await apiClient<Apartment>("/apartments", {
     method: "POST",
     body: JSON.stringify(data),
   });
+  invalidateApartments();
+  return apartment;
+}
+
+/** Deletes the project and every room in it, for good (the mobile app's "Loyihani o'chirish"). */
+export async function deleteApartment(apartmentId: string): Promise<void> {
+  await apiClient<void>(`/apartments/${apartmentId}`, { method: "DELETE" });
+  invalidateApartments();
 }
