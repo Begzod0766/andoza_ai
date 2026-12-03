@@ -246,6 +246,9 @@ function ProjectCard({ apt }: { apt: Apartment }) {
   const remove = useMutation({
     mutationFn: () => deleteApartment(apt.id),
     onSuccess: () => {
+      // Drop the card now; the refetch below only confirms it. Waiting for it left the card on
+      // screen 1-2 s after the "deleted" toast on a phone (prod QA 2026-12-03).
+      queryClient.setQueriesData<Apartment[]>({ queryKey: ["apartments"] }, (old) => old?.filter((a) => a.id !== apt.id));
       void queryClient.invalidateQueries({ queryKey: ["apartments"] });
       toast({ variant: "success", title: t("projects.ochirildi") });
     },
