@@ -71,3 +71,41 @@ describe('arcLabelText', () => {
     expect(arcLabelWraps(arcLabelText('Boshqalar', 'uz'))).toBe(false)
   })
 })
+
+// Phone QA #456 (prod): English ring names broke mid-word with no hyphen — «Bedroo/m», «Furnitur/e»,
+// «Plumbin/g» — and «Другие комнаты» was cut to «Другие комна.». Counting letters missed it (a 7-letter
+// «Bedroom» is wider than a 7-letter «Yotoqxo»); with the button's width the size is read off the
+// word's measured width, so a word that can fit is shrunk until it does instead of being split.
+describe('arcLabelPx with the button width', () => {
+  // A stand-in for the canvas: every letter 0.6 em, «m»/«w»/«ш» 0.9 em.
+  const measure = (word: string, px: number) =>
+    [...word].reduce((w, c) => w + (/[mwш]/i.test(c) ? 0.9 : 0.6), 0) * px
+
+  it('keeps the base size when the longest word fits', () => {
+    expect(arcLabelPx('Rang', 11, { width: 48, measure })).toBe(11)
+  })
+
+  it('shrinks just enough for the longest word: «Bedroom» stays whole', () => {
+    const px = arcLabelPx('Bedroom', 11, { width: 48, measure })
+    expect(px).toBeLessThan(11)
+    expect(measure('Bedroom', px)).toBeLessThanOrEqual(48)
+    expect(measure('Bedroom', px + 0.5)).toBeGreaterThan(48)
+  })
+
+  it('measures each word of a two-line name: «Другие комнаты»', () => {
+    const px = arcLabelPx('Другие комнаты', 11, { width: 48, measure })
+    expect(measure('комнаты', px)).toBeLessThanOrEqual(48)
+  })
+
+  it('goes no smaller than 3 px under the base; past that the word breaks, hyphenated', () => {
+    expect(arcLabelPx('Kirpichdevorbezagi', 11, { width: 48, measure })).toBe(8)
+  })
+
+  it('soft hyphens are not measured', () => {
+    expect(arcLabelPx('Bed­room', 11, { width: 48, measure })).toBe(arcLabelPx('Bedroom', 11, { width: 48, measure }))
+  })
+
+  it('without a measure (no canvas) it falls back to counting letters', () => {
+    expect(arcLabelPx('Santexnika', 11, { width: 48, measure: () => null })).toBe(9.5)
+  })
+})
