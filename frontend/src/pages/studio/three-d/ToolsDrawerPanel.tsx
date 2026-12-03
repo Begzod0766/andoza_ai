@@ -1,4 +1,4 @@
-import { useState, type Dispatch, type SetStateAction } from "react";
+import { useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { formatClock } from "./helpers";
@@ -109,6 +109,7 @@ export function ToolsDrawerPanel({
   onOpenSmeta,
   moveRooms,
   gallery,
+  top,
 }: {
   /** A node inside the header's ⋮ dropdown; null while it is closed. */
   menuSlot?: HTMLDivElement | null;
@@ -136,12 +137,15 @@ export function ToolsDrawerPanel({
   moveRooms?: { on: boolean; toggle(): void };
   /** Phone: "My renders", for the same reason, while no camera is chosen (with one, CameraBar has it). */
   gallery?: { count: number; open(): void };
+  /** Phone: the stage and the room's kind, first in the menu (PhoneMenuRows). */
+  top?: ReactNode;
 }) {
   const { t } = useTranslation()
   if (!menuSlot) return null;
   const roomEntries = roomListEntries(rooms, activeRoomId);
   return createPortal(
     <div className="flex flex-col divide-y divide-line border-b border-line">
+          {top}
           {onOpenSmeta && (
             <button
               onClick={() => { closeMenu?.(); onOpenSmeta(); }}

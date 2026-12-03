@@ -620,7 +620,8 @@
       "aria": "2D reja / 3D ko'rinish"
     },
     "menu": {
-      "more": "Ko'proq"
+      "more": "Ko'proq",
+      "type_badge": "Xona turi tanlanmagan"
     },
     "tools": {
       "aria": "Tahrirlash asboblari"
@@ -1024,20 +1025,38 @@
       "furniture": {
         "body": "Polni bosing → Mebel → buyum"
       },
-      "stage": {
-        "body": "Bosqichni almashtiring"
+      "room": {
+        "body": "Xona turi: halqalarda shu xonaga mos narsalar oldinda, qolganlari «Boshqalar»da",
+        "body_untyped": "Xona turini tanlang: halqalar shunga moslashadi",
+        "body_flat": "Xona turi, «Butun kvartira» va boshqa xonalar shu yerda"
       },
-      "menu": {
-        "body": "Smeta va PDF shu yerda"
+      "stage": {
+        "body": "Bosqich: belgisi va tartibi. Bosing, boshqasini tanlang",
+        "body_desktop": "Bosqichlar: bittasini bosing"
+      },
+      "design": {
+        "body": "Tanlangan sirtning materiallari va sozlamalari"
       },
       "undo": {
-        "body": "Oxirgi amalni bekor qilish"
-      },
-      "lock": {
-        "body": "Tahrirni qulflash: xona aylanadi, menyu chiqmaydi"
+        "body": "Oxirgi amalni bekor qilish yoki qaytarish",
+        "body_desktop": "Oxirgi amalni bekor qilish yoki qaytarish (Ctrl+Z)"
       },
       "camera": {
-        "body": "Tayyor kameralar va render"
+        "body": "Tayyor kameralar, 360 va render"
+      },
+      "lock": {
+        "body": "Qulf: tahrir qotadi, xonani aylantirsa bo'ladi",
+        "body_restored": "Qulf: tahrir qotadi, xonani aylantirsa bo'ladi. Qo'llanmadan keyin qulf yana yoqiladi"
+      },
+      "ai": {
+        "body": "AI dizayner: xonani o'zi jihozlaydi"
+      },
+      "menu": {
+        "body": "O'lchamlar, eshik-derazalar, ulashish, qibla va quyosh vaqti shu yerda",
+        "body_flat": "O'lchamlar, ulashish, qibla, quyosh vaqti va kvartiraning boshqa xonalari shu yerda",
+        "body_phone": "⋮ ichida: bosqich, xona turi, o'lchamlar, ulashish va boshqalar",
+        "body_phone_untyped": "⋮ dagi nuqta — xona turini tanlang, halqalar shunga moslashadi. Bosqich ham shu yerda",
+        "body_phone_flat": "⋮ ichida: bosqich, xona turi, «Butun kvartira» va boshqa xonalar"
       },
       "help": {
         "body": "Qo'llanmani istalgan payt qayta ko'ring"

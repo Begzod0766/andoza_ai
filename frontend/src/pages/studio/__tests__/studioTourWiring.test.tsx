@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest'
-import { render, screen, fireEvent, act, renderHook, waitFor } from '@testing-library/react'
+import { render, screen, fireEvent, act, renderHook, waitFor, within } from '@testing-library/react'
 import { StrictMode, useEffect } from 'react'
 import { MemoryRouter, Outlet, Route, Routes, useOutletContext } from 'react-router-dom'
 import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query'
@@ -194,13 +194,17 @@ describe('the studio tour in StudioPage', () => {
     expect(screen.getByTestId('active')).toHaveTextContent('false')
   })
 
-  it('(f) has no tour and no "?" on a desktop', async () => {
+  it('(f) a desktop: the tour does not start by itself, "?" opens it, and nothing is remembered', async () => {
     compact = false
     render(ui(true))
     await screen.findByText('scene')
     await act(async () => {})
     expect(tourCard()).toBeNull()
-    expect(screen.queryByRole('button', { name: i18n.t('studio.tour.help_btn') })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('studio.tour.help_btn') }))
+    expect(tourCard()).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('studio.tour.skip') }))
+    expect(tourCard()).toBeNull()
+    expect(localStorage.getItem(STUDIO_TOUR_KEY)).toBeNull()
   })
 
   it('a storage that throws: skip still closes the tour, and it does not reopen', async () => {
@@ -241,13 +245,12 @@ describe('the studio tour in StudioPage', () => {
 })
 
 describe('studioTourReady (ThreeDPage)', () => {
-  const clear = { compact: true, panorama: false, cameraStation: null, planShown: false }
-  it('is ready on a phone\'s live editing view, and not in panorama, a camera, a 2D plan or on a desktop', () => {
+  const clear = { panorama: false, cameraStation: null, planShown: false }
+  it('is ready on the live editing view (phone or desktop), and not in panorama, a camera or a 2D plan', () => {
     expect(studioTourReady(clear)).toBe(true)
     expect(studioTourReady({ ...clear, panorama: true })).toBe(false)
     expect(studioTourReady({ ...clear, cameraStation: 2 })).toBe(false)
     expect(studioTourReady({ ...clear, planShown: true })).toBe(false)
-    expect(studioTourReady({ ...clear, compact: false })).toBe(false)
   })
   it('ignores the view lock', () => {
     expect(studioTourReady({ ...clear, locked: true } as Parameters<typeof studioTourReady>[0])).toBe(true)
@@ -320,12 +323,12 @@ describe('the studio tour, StudioPage side (task 7)', () => {
 
 describe('the studio tour, ThreeDPage side (task 7)', () => {
   const room = { id: 'r1', apartment_id: 'a1', name: 'Zal', length: 4, width: 3, ceiling_height: 2.7, area: 12 }
-  type Ctx = { active?: boolean; step?: StudioTourStepId | null; roomReady?: boolean; at?: string; setReady?: (r: boolean) => void; client?: QueryClient; room?: typeof room; tabSlot?: HTMLDivElement }
-  const page = ({ active = false, step = null, roomReady = true, at = '/studio/r1', setReady, client = new QueryClient({ defaultOptions: { queries: { retry: false } } }), room: theRoom = room, tabSlot }: Ctx = {}) => (
+  type Ctx = { active?: boolean; step?: StudioTourStepId | null; roomReady?: boolean; at?: string; setReady?: (r: boolean) => void; client?: QueryClient; room?: typeof room; tabSlot?: HTMLDivElement; menuSlot?: HTMLDivElement }
+  const page = ({ active = false, step = null, roomReady = true, at = '/studio/r1', setReady, client = new QueryClient({ defaultOptions: { queries: { retry: false } } }), room: theRoom = room, tabSlot, menuSlot }: Ctx = {}) => (
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[at]}>
         <Routes>
-          <Route path="/studio/:roomId" element={<Outlet context={{ room: theRoom, onSave: async () => {}, roomReady, studioTourActive: active, studioTourStep: step, setStudioTourReady: setReady, tabSlot } as unknown as StudioContext} />}>
+          <Route path="/studio/:roomId" element={<Outlet context={{ room: theRoom, onSave: async () => {}, roomReady, studioTourActive: active, studioTourStep: step, setStudioTourReady: setReady, tabSlot, menuSlot, closeMenu: () => {} } as unknown as StudioContext} />}>
             <Route index element={<ThreeDPage />} />
             <Route path="mebel" element={<ThreeDPage />} />
           </Route>
@@ -378,11 +381,11 @@ describe('the studio tour, ThreeDPage side (task 7)', () => {
     await screen.findByText('wall')
     expect(q('lock')).not.toBeNull()
     expect(q('camera')).not.toBeNull()
-    expect(q('stage')).not.toBeNull()
+    expect(q('undo')).not.toBeNull()
     rerender(page({ active: true, step: 'surface' }))
     expect(q('lock')).toBeNull()
     expect(q('camera')).toBeNull()
-    expect(q('stage')).toBeNull()
+    expect(q('undo')).toBeNull()
     expect(q('scene')).not.toBeNull()
     rerender(page({ active: true, step: 'menu' }))
     expect(q('lock')).not.toBeNull()
@@ -391,16 +394,15 @@ describe('the studio tour, ThreeDPage side (task 7)', () => {
   })
 
   // The phone's layout (spec 2026-12-01): what is tapped all the time at the foot, the rest up top.
-  it('phone_bottom_row: the stage pill and undo/redo stand together at the foot; the stage list rises', async () => {
+  // Laid out again 2026-12-02 («ha, topshir»): undo/redo alone at the foot; the stage is a ⋮ row.
+  it('phone_bottom_row: undo/redo alone at the foot, no stage pill', async () => {
     render(page())
     await screen.findByText('wall')
     const bar = screen.getByTestId('phone-bottom-bar')
     expect(bar.className).toMatch(/\bbottom-3\b/)
-    expect(bar.contains(q('stage'))).toBe(true)
     expect(bar.contains(q('undo'))).toBe(true)
     expect(document.querySelectorAll('[data-tour="undo"]')).toHaveLength(1)
-    fireEvent.click(q('stage') as HTMLElement)
-    expect((q('stage-list') as HTMLElement).className).toContain('bottom-full')
+    expect(q('stage')).toBeNull()
   })
 
   it('phone_top_tools: the camera, the AI designer and the lock go into the header\'s slot', async () => {
@@ -741,11 +743,12 @@ describe('the studio tour, ThreeDPage side (task 7)', () => {
     const { rerender } = render(page())
     await screen.findByText('wall')
     expect(useRoomStore.getState().viewStage).toBe('full')
-    rerender(page({ active: true, step: 'stage' }))
+    const menuSlot = document.createElement('div')
+    document.body.appendChild(menuSlot)
+    rerender(page({ active: true, step: 'menu', menuSlot }))
     const openedOn = screen.getByTestId('dock').getAttribute('data-phase')
-    fireEvent.click(q('stage') as HTMLElement)
-    const buttons = (q('stage-list') as HTMLElement).querySelectorAll('button')
-    fireEvent.click(buttons[0])
+    fireEvent.click(within(menuSlot).getByRole('button', { name: new RegExp(`^${i18n.t('studio.stage_view.stage')}:`) }))
+    fireEvent.click(within(within(menuSlot).getByTestId('menu-stage-list')).getAllByRole('button')[0])
     expect(useRoomStore.getState().viewStage).not.toBe('full')
     expect(screen.getByTestId('dock')).not.toHaveAttribute('data-phase', openedOn)
     act(() => emitTourEvent('restore-view'))
@@ -866,26 +869,27 @@ describe('the studio tour over the real 3D page (visual check #1)', () => {
   )
   beforeEach(() => {
     useRoomStore.getState().resetRoom()
+    // The room loads, so the store holds it and the phone's room chip (the tour's room step) is there.
+    vi.mocked(getRoom).mockResolvedValue({ id: 'r1', apartment_id: 'a1', name: 'Zal', length: 4, width: 3, ceiling_height: 2.7, area: 12 } as Awaited<ReturnType<typeof getRoom>>)
     vi.mocked(listCatalogFurniture).mockResolvedValue({ items: [shopRow('sofa')], total: 1, page: 1, per_page: 100 } as Awaited<ReturnType<typeof listCatalogFurniture>>)
   })
   afterEach(() => {
     vi.mocked(listCatalogFurniture).mockResolvedValue({ items: [], total: 0, page: 1, per_page: 100 })
   })
 
-  it('surface done -> the furniture step shows (2/8), and once furniture is added the stage step (3/8)', async () => {
+  it('surface done -> the furniture step shows (2/6), and once furniture is added the ⋮ step (3/6)', async () => {
     render(fullUi())
     const surface = await screen.findByRole('dialog', { name: sceneTitle() })
-    expect(surface).toHaveTextContent('1/8')
+    expect(surface).toHaveTextContent('1/6')
     act(() => emitTourEvent('surface-picked'))
     const furniture = await screen.findByRole('dialog', { name: i18n.t('studio.tour.furniture.body') }, { timeout: 3000 })
-    expect(furniture).toHaveTextContent('2/8')
+    expect(furniture).toHaveTextContent('2/6')
     // still there after the vanish grace
     await act(async () => { await new Promise((r) => setTimeout(r, 700)) })
-    expect(screen.getByRole('dialog', { name: i18n.t('studio.tour.furniture.body') })).toHaveTextContent('2/8')
+    expect(screen.getByRole('dialog', { name: i18n.t('studio.tour.furniture.body') })).toHaveTextContent('2/6')
     act(() => { useRoomStore.getState().placeFurniture({ id: 'new', furniture_id: 'sofa', x: 0, y: 0, rotation: 0 }) })
-    const stage = await screen.findByRole('dialog', { name: i18n.t('studio.tour.stage.body') }, { timeout: 3000 })
-    expect(stage).toHaveTextContent('3/8')
-    await act(async () => { await new Promise((r) => setTimeout(r, 700)) })
-    expect(screen.getByRole('dialog', { name: i18n.t('studio.tour.stage.body') })).toHaveTextContent('3/8')
+    const menuTexts = ['phone', 'phone_untyped', 'phone_flat'].map((v) => i18n.t(`studio.tour.menu.body_${v}`))
+    const menu = await screen.findByRole('dialog', { name: (n) => menuTexts.includes(n) }, { timeout: 3000 })
+    await waitFor(() => expect(menu).toHaveTextContent('3/6'))
   })
 })

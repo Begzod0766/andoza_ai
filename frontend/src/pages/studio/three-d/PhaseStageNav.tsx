@@ -15,8 +15,10 @@ import { RENO_STAGES, visibleStages, type PhaseKey } from "@/lib/phases";
  */
 export function PhaseStageNav({
   leftOpen, setLeftOpen,
-  activeIdx, setActivePhase, stages = visibleStages(undefined),
+  activeIdx, setActivePhase, stages = visibleStages(undefined), tourId,
 }: {
+  /** The desktop tour's stage target; left out on a phone, whose stage is the bottom pill. */
+  tourId?: string;
   leftOpen: boolean;
   setLeftOpen: Dispatch<SetStateAction<boolean>>;
   activeIdx: number;
@@ -29,7 +31,11 @@ export function PhaseStageNav({
     <>
       {/* ── Desktop: left phase stepper sidebar, collapsible ── */}
       <div className="relative hidden lg:block shrink-0 lg:self-stretch">
+      {/* The desktop tour's stage step (spec 2026-12-02): this list, with its own text; the hand
+          points at the first stage that is not the current one. */}
       <nav
+        data-tour={tourId}
+        data-tour-variant={tourId ? "desktop" : undefined}
         aria-hidden={!leftOpen}
         className="hidden lg:flex h-full bg-card border-r border-line flex-col pt-3 select-none overflow-hidden"
         style={{
@@ -49,9 +55,11 @@ export function PhaseStageNav({
         <p className="text-[9px] font-bold text-ink-muted uppercase tracking-widest px-4 mb-2">{t('studio.three_d.bosqichlar')}</p>
         {stages.map((stage, i) => {
           const status = i < activeIdx ? 'done' : i === activeIdx ? 'current' : 'pending';
+          const handHere = i === (activeIdx === 0 ? 1 : 0);
           return (
             <button
               key={stage.key}
+              data-tour-hand-at={tourId && handHere ? '' : undefined}
               onClick={() => setActivePhase(stage.key)}
               title={t(stage.labelKey)}
               aria-label={t(stage.labelKey)}

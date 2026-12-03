@@ -81,6 +81,7 @@ import { applyUniformZoom, fitRoomDistance } from "@/lib/orbitZoom";
 import { isRoomVisible, toggleRoomFocus, siblingMarkTap } from "@/lib/roomFocus";
 import { useWallFocusStore } from "@/store/wallFocusStore";
 import { useCameraGoal } from "./useCameraGoal";
+import type { TourCleanPose, TourPoseOverride } from "./useTourCamera";
 import { showsEditingCorners } from "./cameraViewChrome";
 import { FlatToggle } from "./FlatToggle";
 import { useCompactStudio } from "@/lib/compactStudio";
@@ -188,7 +189,7 @@ export function ThreeDCanvasScene({
   selectedWall, focusSurface, holdBind, panorama, onPanoramaCaptured,
   cameraStation, cameraAspect, onViewCaptured, armedOpeningId, onArmOpening,
   selOpening, selectOpening, updateElement, removeElement,
-  controlsRef,
+  controlsRef, tourCleanRef, poseOverride,
   addingRoom, handleAddRoom, aptRooms, activeLayoutPos,
   handleDeleteSibling, onSwitchRoom, onSaveRoom, focusedRoomId, setFocusedRoomId,
   toolMode, selectedFurId, selectFurniture, selectedPart, selectFurniturePart, onSelectFixture, onSelectPipe, onOpenPipes,
@@ -271,6 +272,10 @@ export function ThreeDCanvasScene({
   selectedLightId: string | null;
   selectLight: (id: string | null) => void;
   cam: { position: [number, number, number]; target: [number, number, number] };
+  /** Kept at the room's normal view and size, for the tour's camera check (useTourCamera). */
+  tourCleanRef?: MutableRefObject<TourCleanPose | null>;
+  /** A pose the tour asked to glide back to, live while its version is `presetVersion`. */
+  poseOverride?: TourPoseOverride | null;
   presetVersion: number;
   setPresetVersion: Dispatch<SetStateAction<number>>;
   topMinDist: number;
@@ -750,10 +755,16 @@ export function ThreeDCanvasScene({
   // (useCameraGoal); a wall tapped in the view only selects it.
   const wallIds = useMemo(() => geometry.walls.map((w) => w.id), [geometry.walls]);
   const [viewAspect, setViewAspect] = useState(1);
-  const cameraGoal = useCameraGoal({
+  const framedGoal = useCameraGoal({
     framedCam, framedKey: framedCamKey, presetVersion,
     vertices: geometry.vertices, wallIds, height: H, fovDeg: CAMERA_FOV, aspect: viewAspect,
   });
+  const cameraGoal = poseOverride && poseOverride.version === presetVersion
+    ? { position: poseOverride.position, target: poseOverride.target, version: framedGoal.version }
+    : framedGoal;
+  useEffect(() => {
+    if (tourCleanRef) tourCleanRef.current = { position: framedCam.position, target: framedCam.target, diagonal: Math.hypot(zoomFit.W, zoomFit.D, H) };
+  }, [tourCleanRef, framedCam, zoomFit, H]);
   /** The room's own openings, carrying their partition marks so a shared
    *  door's leaf hangs at the end of its measured lining — the editable layer. */
   const ownOpeningGeometry = flatPlan.active.leaves[0].geometry;

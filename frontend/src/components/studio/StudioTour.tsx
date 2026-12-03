@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { notifyAppTour, TOUR_SKIP_EVENT, type StudioTourStep, type StudioTourStepId } from "@/lib/studioTour";
+import { notifyAppTour, SCENE_TARGETS, TOUR_SKIP_EVENT, type StudioTourStep, type StudioTourStepId } from "@/lib/studioTour";
+import { fitsOnScreen } from "@/lib/tourCamera";
 import { emitTourEvent, onTourEvent } from "@/lib/studioTourEvents";
 import { clearPractice, newFurnitureIds, savePractice } from "@/lib/tourPractice";
 import { removePracticeOutOfHistory } from "@/lib/tourHistory";
@@ -37,16 +38,28 @@ export type StudioTourFinishReason = "done" | "skip" | "app" | "unmount";
 type Box = { left: number; top: number; width: number; height: number };
 type Hand = { x: number; y: number; above: boolean };
 /** `hand`: where the hand points, when the target names a spot of its own (see `handAt`). */
-type Spot = { target: string; box: Box; hand: Hand | null };
+/** `variant`: the text the step's target asks for (`data-tour-variant`), see `bodyKey`. */
+type Spot = { target: string; box: Box; hand: Hand | null; variant: string | null };
 
+/**
+ * The first element marked with this target that is laid out on screen. A target can be on the page
+ * twice — the desktop's left stage list and the phone's stage pill, hidden there by `lg:hidden` — and
+ * the hidden one (no box) is passed over.
+ */
 function boxOf(id: string): { el: Element; box: Box } | null {
-  const el = document.querySelector(`[data-tour="${id}"]`);
-  if (!el) return null;
-  const r = el.getBoundingClientRect();
-  if (r.width <= 0 || r.height <= 0) return null;
-  // Entirely off-screen counts as absent: a spotlight over nothing would just hang the tour.
-  if (r.right <= 0 || r.bottom <= 0 || r.left >= window.innerWidth || r.top >= window.innerHeight) return null;
-  return { el, box: { left: r.left, top: r.top, width: r.width, height: r.height } };
+  for (const el of document.querySelectorAll(`[data-tour="${id}"]`)) {
+    const r = el.getBoundingClientRect();
+    if (r.width <= 0 || r.height <= 0) continue;
+    // Entirely off-screen counts as absent: a spotlight over nothing would just hang the tour.
+    if (r.right <= 0 || r.bottom <= 0 || r.left >= window.innerWidth || r.top >= window.innerHeight) continue;
+    return { el, box: { left: r.left, top: r.top, width: r.width, height: r.height } };
+  }
+  return null;
+}
+
+/** The variant the step's own (first) target asks for, else the one spotlit. */
+function variantOf(step: StudioTourStep, el: Element): string | null {
+  return (boxOf(step.targets[0])?.el ?? el).getAttribute("data-tour-variant") || null;
 }
 
 function measure(id: string): Box | null {
@@ -90,7 +103,7 @@ function locate(step: StudioTourStep): Spot | null {
     const found = boxOf(step.targets[i]);
     if (found) {
       const box = uncovered(found.el, found.box);
-      return { target: step.targets[i], box, hand: handAt(found.el, step.targets[i], box) };
+      return { target: step.targets[i], box, hand: handAt(found.el, step.targets[i], box), variant: variantOf(step, found.el) };
     }
   }
   return null;
@@ -121,7 +134,7 @@ function uncovered(el: Element, box: Box): Box {
 const sameSpot = (a: Spot | null, b: Spot) =>
   !!a && a.target === b.target && a.box.left === b.box.left && a.box.top === b.box.top &&
   a.box.width === b.box.width && a.box.height === b.box.height &&
-  a.hand?.x === b.hand?.x && a.hand?.y === b.hand?.y && a.hand?.above === b.hand?.above;
+  a.hand?.x === b.hand?.x && a.hand?.y === b.hand?.y && a.hand?.above === b.hand?.above && a.variant === b.variant;
 
 /**
  * First-run tour of the Studio: a spotlight over each target in turn, the rest of the view
@@ -136,11 +149,17 @@ const sameSpot = (a: Spot | null, b: Spot) =>
  * step on screen vanishing (the 3D view went), an unmount — takes it out without asking. A change of room ends the tour
  * without touching the store (it already holds the new room); the record stays for next time.
  */
-export function StudioTour({ steps, roomId, onStepChange, onFinish }: {
+export function StudioTour({ steps, roomId, onStepChange, onFinish, prepare }: {
   steps: readonly StudioTourStep[];
   roomId: string;
   onStepChange?: (id: StudioTourStepId | null) => void;
   onFinish: (reason: StudioTourFinishReason) => void;
+  /**
+   * Asked as each step starts (spec 2026-12-02, K2): the page takes the camera back to the room's
+   * normal view if it is off and answers how long that takes, in ms; the step shows only the shade
+   * until then. Asked again with `force` when a target in the 3D scene does not fit on screen.
+   */
+  prepare?: (id: StudioTourStepId, force: boolean) => number;
 }) {
   const { t } = useTranslation();
   // The targets on screen when the tour opens; a step whose target is missing is dropped.
@@ -174,6 +193,8 @@ export function StudioTour({ steps, roomId, onStepChange, onFinish }: {
   // onFinish fires exactly once, whatever strict-mode effects or a double tap do.
   const onFinishRef = useRef(onFinish);
   onFinishRef.current = onFinish;
+  const prepareRef = useRef(prepare);
+  prepareRef.current = prepare;
   const onStepChangeRef = useRef(onStepChange);
   onStepChangeRef.current = onStepChange;
   const finishedRef = useRef(false);
@@ -260,8 +281,29 @@ export function StudioTour({ steps, roomId, onStepChange, onFinish }: {
     // than this check), and mid-rotation a target can measure 0×0 for a frame or two while it is
     // in fact still there (phone QA of #377: the camera step was dropped, 7/8 -> 7/7).
     let missingSince: number | null = null;
+    // While the camera travels back to the normal view the step shows the shade alone, and its
+    // target is not judged: mid-glide a scene target can be off screen for a moment.
+    let holdUntil = performance.now() + (prepareRef.current?.(step.id, false) ?? 0);
+    let forced = false;
     const update = (now: number) => {
+      if (now < holdUntil) {
+        missingSince = null;
+        setSpot((prev) => (prev === null ? prev : null));
+        return;
+      }
       const found = locate(step);
+      // A target in the 3D scene cut by a screen edge: the camera goes back to the normal view once
+      // more and the target is measured again. Still cut after that, it is shown as it is.
+      if (found && !forced && SCENE_TARGETS.includes(found.target)
+        && !fitsOnScreen(found.box, window.innerWidth, window.innerHeight)) {
+        forced = true;
+        const ms = prepareRef.current?.(step.id, true) ?? 0;
+        if (ms > 0) {
+          holdUntil = now + ms;
+          setSpot((prev) => (prev === null ? prev : null));
+          return;
+        }
+      }
       if (step.kind === "show") {
         const shown = tail.some((s) => measure(s.targets[0]) !== null);
         setTailShown((prev) => (prev === shown ? prev : shown));
@@ -514,7 +556,9 @@ export function StudioTour({ steps, roomId, onStepChange, onFinish }: {
     : right + GAP + CHECK <= vw ? { left: right + GAP + CHECK / 2, top: cy }
     : { left: Math.max(CHECK / 2, left - GAP - CHECK / 2), top: cy };
 
-  const body = t(`studio.tour.${id}.body`);
+  // A variant the copy does not have falls back to the step's plain text.
+  const plain = t(`studio.tour.${id}.body`);
+  const body = spot.variant ? t(`studio.tour.${id}.body_${spot.variant}`, { defaultValue: plain }) : plain;
   // On a do step Skip is a small text link, so the counter row stays one compact line.
   const skip = (
     <button

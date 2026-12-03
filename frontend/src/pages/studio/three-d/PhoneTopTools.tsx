@@ -12,6 +12,8 @@ export interface PhoneTopToolsProps {
   viewLocked: boolean;
   onToggleLock(): void;
   onOpenAi(): void;
+  /** The lock's tour text ("restored" while the tour holds a lock it lifted). */
+  lockTourVariant?: string;
 }
 
 /**
@@ -36,8 +38,8 @@ export function PhoneTopTools(p: PhoneTopToolsProps) {
           <CameraList place="top-full left-0 mt-2 flex-col" onPick={p.onPick} panorama={p.panorama} cameraStation={p.cameraStation} />
         )}
       </div>
-      <AiDesignerButton compact onClick={p.onOpenAi} />
-      <LockButton compact locked={p.viewLocked} onClick={p.onToggleLock} tourId="lock" />
+      <AiDesignerButton compact onClick={p.onOpenAi} tourId="ai" />
+      <LockButton compact locked={p.viewLocked} onClick={p.onToggleLock} tourId="lock" tourVariant={p.lockTourVariant} />
     </div>
   );
 }

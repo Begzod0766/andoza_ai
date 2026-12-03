@@ -3,7 +3,7 @@ import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
 import { render, screen, fireEvent, act } from '@testing-library/react'
 import i18n from '@/i18n'
 import { StudioTour } from './StudioTour'
-import { STUDIO_TOUR_STEPS, TOUR_SKIP_EVENT, type StudioTourStep, type StudioTourStepId } from '@/lib/studioTour'
+import { STUDIO_TOUR_STEPS, STUDIO_TOUR_STEPS_DESKTOP, TOUR_SKIP_EVENT, type StudioTourStep, type StudioTourStepId } from '@/lib/studioTour'
 import { emitTourEvent, onTourEvent } from '@/lib/studioTourEvents'
 import { loadPractice, savePractice } from '@/lib/tourPractice'
 import { useRoomStore } from '@/store/roomStore'
@@ -313,9 +313,12 @@ const a: PlacedFurniture = { id: 'a', furniture_id: 'sofa', x: 1, y: 1, rotation
 const b: PlacedFurniture = { id: 'b', furniture_id: 'chair', x: 2, y: 2, rotation: 0 }
 // The furniture step's own target is the floor (`floor-mebel`); the engine's walk through an open
 // menu (a `do` step's deepest target on screen) is tested with two ring levels added to it.
+// A step by id, from the phone's tour or else the desktop's (menu and help are the desktop's now).
+const anyStep = (id: StudioTourStepId) =>
+  STUDIO_TOUR_STEPS.find((s) => s.id === id) ?? STUDIO_TOUR_STEPS_DESKTOP.find((s) => s.id === id)!
 const STEP = (id: StudioTourStepId) => (id === 'furniture'
-  ? { ...STUDIO_TOUR_STEPS.find((s) => s.id === id)!, targets: ['floor-mebel', 'ring-0', 'ring-1'] }
-  : STUDIO_TOUR_STEPS.find((s) => s.id === id)!)
+  ? { ...anyStep(id), targets: ['floor-mebel', 'ring-0', 'ring-1'] }
+  : anyStep(id))
 const frame = () => act(() => { vi.advanceTimersByTime(20) })
 
 describe('StudioTour do steps', () => {
@@ -625,7 +628,7 @@ describe('StudioTour texts', () => {
   it('every step has a body in all three languages', () => {
     const tours = { uz, ru, en } as unknown as Record<string, { studio: { tour: Record<string, { body?: string }> } }>
     for (const [lang, file] of Object.entries(tours)) {
-      for (const s of STUDIO_TOUR_STEPS) {
+      for (const s of [...STUDIO_TOUR_STEPS, ...STUDIO_TOUR_STEPS_DESKTOP]) {
         expect(file.studio.tour[s.id]?.body, `${lang}: studio.tour.${s.id}.body`).toEqual(expect.any(String))
       }
     }
@@ -1277,5 +1280,96 @@ describe('StudioTour practice and the undo history', () => {
     step(() => { fireEvent.click(screen.getByRole('button', { name: i18n.t('studio.tour.practice_keep') })) })
     expect(ids()).toEqual(['a', 'b'])
     expect(pastIds()).toEqual([[], ['a']])
+  })
+})
+
+// Spec 2026-12-02 (studio-qollanma-yangilash): the target says which text its step shows, and a
+// target that is on the page twice (the desktop's left list and the hidden phone pill) is measured
+// where it is laid out.
+describe('StudioTour targets and variants', () => {
+  it('variant_body: a target marked data-tour-variant gets that variant of the step text', () => {
+    mount(['menu'])
+    document.querySelector('[data-tour="menu"]')!.setAttribute('data-tour-variant', 'flat')
+    render(<StudioTour steps={[{ id: 'menu', kind: 'show', targets: ['menu'] }]} roomId="r1" onFinish={() => {}} />)
+    expect(screen.getByRole('dialog', { name: i18n.t('studio.tour.menu.body_flat') })).toBeInTheDocument()
+  })
+
+  it('variant_body: an unknown variant falls back to the plain text', () => {
+    mount(['menu'])
+    document.querySelector('[data-tour="menu"]')!.setAttribute('data-tour-variant', 'nope')
+    render(<StudioTour steps={[{ id: 'menu', kind: 'show', targets: ['menu'] }]} roomId="r1" onFinish={() => {}} />)
+    expect(screen.getByRole('dialog', { name: i18n.t('studio.tour.menu.body') })).toBeInTheDocument()
+  })
+
+  it('laid_out_twin: of two elements with one target, the one with a box is spotlit', () => {
+    const hidden = document.createElement('div')
+    hidden.setAttribute('data-tour', 'stage')
+    hidden.setAttribute('data-hidden', '')
+    document.body.appendChild(hidden)
+    const shown = document.createElement('nav')
+    shown.setAttribute('data-tour', 'stage')
+    document.body.appendChild(shown)
+    const real = Element.prototype.getBoundingClientRect as unknown as ReturnType<typeof vi.fn>
+    const base = real.getMockImplementation()!
+    real.mockImplementation(function (this: Element) {
+      if (this.hasAttribute('data-hidden')) return rectOf({ left: 0, top: 0, width: 0, height: 0 })
+      if (this.getAttribute('data-tour') === 'stage') return rectOf({ left: 30, top: 200, width: 100, height: 300 })
+      return base.call(this)
+    })
+    const { container } = render(<StudioTour steps={[{ id: 'stage', kind: 'do', targets: ['stage'] }]} roomId="r1" onFinish={() => {}} />)
+    expect((container.querySelector('[data-tour-ring]') as HTMLElement).style.left).toBe('22px')
+  })
+})
+
+// Spec 2026-12-02 (studio-qollanma-yangilash), K2: before each step the page may take the camera
+// back to the room's normal view; the step waits for it (`prepare` says how long) and a target in
+// the 3D scene that does not fit on screen gets one more camera reset.
+describe('StudioTour camera hold', () => {
+  const FAKE = { toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame', 'performance'] as const }
+
+  it('asks the page once per step, with the step id', () => {
+    mount(['scene', 'menu'])
+    const prepare = vi.fn(() => 0)
+    const { container } = render(<StudioTour steps={tour('scene', 'menu')} roomId="r1" prepare={prepare} onFinish={() => {}} />)
+    expect(prepare.mock.calls).toEqual([['surface', false]])
+    fireEvent.click(container.querySelector('[data-tour-hole]') as HTMLElement)
+    expect(prepare.mock.calls).toEqual([['surface', false], ['menu', false]])
+  })
+
+  it('holds the card while the camera travels, longer than the vanish grace, and then shows it', () => {
+    vi.useFakeTimers({ toFake: [...FAKE.toFake] })
+    mount(['scene', 'menu'])
+    render(<StudioTour steps={tour('scene', 'menu')} roomId="r1" prepare={() => 1000} onFinish={() => {}} />)
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(document.querySelector('[data-tour-backdrop]')).not.toBeNull()
+    act(() => { vi.advanceTimersByTime(700) })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    act(() => { vi.advanceTimersByTime(400) })
+    expect(screen.getByRole('dialog')).toHaveTextContent('1/2')
+  })
+
+  it('a scene target off the screen edge gets one forced camera reset, then is shown', () => {
+    vi.useFakeTimers({ toFake: [...FAKE.toFake] })
+    mount(['floor-mebel'])
+    rects['floor-mebel'] = { left: 2, top: 300, width: 60, height: 40 }
+    const prepare = vi.fn((_id: string, force: boolean) => (force ? 300 : 0))
+    render(<StudioTour steps={[{ id: 'furniture', kind: 'do', targets: ['floor-mebel'] }]} roomId="r1" prepare={prepare} onFinish={() => {}} />)
+    act(() => { vi.advanceTimersByTime(50) })
+    expect(prepare.mock.calls).toEqual([['furniture', false], ['furniture', true]])
+    act(() => { vi.advanceTimersByTime(400) })
+    // still off the edge after the reset: shown anyway, and not reset again
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    expect(prepare).toHaveBeenCalledTimes(2)
+  })
+
+  it('a header button near the edge is not a camera matter: no forced reset', () => {
+    vi.useFakeTimers({ toFake: [...FAKE.toFake] })
+    mount(['menu'])
+    rects.menu = { left: 330, top: 2, width: 40, height: 40 }
+    const prepare = vi.fn(() => 0)
+    render(<StudioTour steps={tour('menu')} roomId="r1" prepare={prepare} onFinish={() => {}} />)
+    act(() => { vi.advanceTimersByTime(100) })
+    expect(prepare.mock.calls).toEqual([['menu', false]])
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
   })
 })

@@ -7,8 +7,8 @@ import type { RoomType } from '@/lib/roomType'
 import { useRoomStore } from '@/store/roomStore'
 
 /**
- * Picking the room's kind, shared by RoomTypePicker (the header's popover) and RoomTypeChip (the
- * phone's 3D): kept in the store at once, so every menu follows it, and for a room that is already
+ * Picking the room's kind, shared by RoomTypePicker (the header's popover) and PhoneMenuRows (the
+ * phone's ⋮ menu): kept in the store at once, so every menu follows it, and for a room that is already
  * saved (`roomId`) PATCHed to the server; a failed PATCH puts the previous kind back (unless the
  * person has picked again meanwhile) and says so.
  *

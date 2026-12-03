@@ -620,7 +620,8 @@
       "aria": "2D plan / 3D view"
     },
     "menu": {
-      "more": "More"
+      "more": "More",
+      "type_badge": "Room type not chosen"
     },
     "tools": {
       "aria": "Editing tools"
@@ -1024,20 +1025,38 @@
       "furniture": {
         "body": "Tap the floor → Furniture → an item"
       },
-      "stage": {
-        "body": "Change the stage"
+      "room": {
+        "body": "Room type: the rings show items for this room first, the rest under “Other”",
+        "body_untyped": "Choose the room type: the rings adapt to it",
+        "body_flat": "Room type, “Whole flat” and the other rooms are here"
       },
-      "menu": {
-        "body": "Estimate and PDF are here"
+      "stage": {
+        "body": "Stage: icon and number. Tap and pick another",
+        "body_desktop": "Stages: click one"
+      },
+      "design": {
+        "body": "Materials and settings of the picked surface"
       },
       "undo": {
-        "body": "Undo the last action"
-      },
-      "lock": {
-        "body": "Lock editing: turn the room without menus popping up"
+        "body": "Undo or redo the last action",
+        "body_desktop": "Undo or redo the last action (Ctrl+Z)"
       },
       "camera": {
-        "body": "Preset cameras and render"
+        "body": "Preset cameras, 360 and render"
+      },
+      "lock": {
+        "body": "Lock: editing is frozen, the room still turns",
+        "body_restored": "Lock: editing is frozen, the room still turns. It turns back on after the guide"
+      },
+      "ai": {
+        "body": "AI designer: furnishes the room for you"
+      },
+      "menu": {
+        "body": "Sizes, doors and windows, sharing, qibla and sun time are here",
+        "body_flat": "Sizes, sharing, qibla, sun time and the flat's other rooms are here",
+        "body_phone": "In ⋮: the stage, the room type, sizes, sharing and more",
+        "body_phone_untyped": "The dot on ⋮ — choose the room type, the rings adapt to it. The stage is here too",
+        "body_phone_flat": "In ⋮: the stage, the room type, “Whole flat” and the other rooms"
       },
       "help": {
         "body": "Watch the guide again any time"

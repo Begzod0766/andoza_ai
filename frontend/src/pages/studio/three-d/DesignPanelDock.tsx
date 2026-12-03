@@ -19,7 +19,10 @@ export function DesignPanelDock({
   selectedLightId, selectLight,
   armedLightType, setArmedLightType,
   planMode,
+  tourId,
 }: {
+  /** The desktop tour's design step; left out on a phone, where the panel is a sheet. */
+  tourId?: string;
   showPanel: boolean;
   setShowPanel: Dispatch<SetStateAction<boolean>>;
   rightOpen: boolean;
@@ -70,7 +73,9 @@ export function DesignPanelDock({
           width/overflow entirely), so this only actually clips/resizes
           anything once `lg:static` below turns the panel into a normal-flow
           box that respects it. */}
+      {/* The desktop tour's design step (spec 2026-12-02): the docked panel. */}
       <div
+        data-tour={tourId}
         aria-hidden={!rightOpen}
         // lg:h-full bounds this collapse wrapper to the docked area's height so
         // the panel below (lg:h-full lg:overflow-auto) and the DesignPanel

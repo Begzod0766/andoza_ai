@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { riserToSave } from "@/lib/plumbingRuns";
 import { createAutosave, roomContentChanged } from "@/lib/autosave";
 import { onBeforeReload } from "@/lib/safeReload";
@@ -18,6 +18,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   getRoom, getDraftRoom, createApartment, createRoom, updateRoom, deleteRoom,
   createShareLink, revokeShareLink,
+  getRooms,
 } from "@/lib/api";
 import type { Room } from "@/lib/api";
 import { useTranslation } from "react-i18next";
@@ -35,11 +36,12 @@ import { UnsavedChangesGuard } from "@/components/studio/UnsavedChangesGuard";
 import { useToast } from "@/components/ui/Toast";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { StudioMenu } from "@/components/studio/StudioMenu";
+import { roomKindKnown } from "@/components/studio/PhoneMenuRows";
 import { useAppThemeAttribute } from "@/hooks/useAppThemeAttribute";
 import { DiscardDesignMenuItem } from "@/components/studio/DiscardDesignMenuItem";
 import { StudioTour, isTourTargetShown, type StudioTourFinishReason } from "@/components/studio/StudioTour";
 import {
-  STUDIO_TOUR_STEPS, isStudioTourDone, markStudioTourDone, presentSteps, shouldStartStudioTour,
+  studioTourSteps, isStudioTourDone, markStudioTourDone, presentSteps, shouldStartStudioTour,
   type StudioTourStep, type StudioTourStepId,
 } from "@/lib/studioTour";
 
@@ -66,6 +68,16 @@ export default function StudioPage() {
   // safe to select directly.
   const geometry = useRoomStore((s) => s.geometry);
   const apartmentId = useRoomStore((s) => s.apartmentId);
+  // A flat of several rooms: the tour's ⋮ step names «Xonalarni siljitish» then. The 3D view's
+  // own query (useFlatRooms), read through the shared cache; that hook refreshes it on a switch.
+  const flatAptId = apartmentId && apartmentId !== 'local' ? apartmentId : null;
+  const { data: flatRooms } = useQuery({
+    queryKey: ['apt-rooms', flatAptId],
+    queryFn: () => getRooms(flatAptId!),
+    enabled: !!flatAptId,
+    staleTime: 5_000,
+  });
+  const flatTour = (flatRooms?.length ?? 0) > 1;
   const name = useRoomStore((s) => s.name);
   const roomType = useRoomStore((s) => s.roomType);
   // The store's id (as RoomSettingsSheet's picker uses): null for a draft not
@@ -110,12 +122,15 @@ export default function StudioPage() {
   const shareCloseButtonRef = useRef<HTMLButtonElement>(null);
   const sharePopoverWasOpenRef = useRef(false);
 
-  // The Studio tour (StudioTour). The 3D view says when it is a live editing view on a phone
-  // (setStudioTourReady); the first such view starts the tour, and "?" in the header replays it.
+  // The Studio tour (StudioTour). The 3D view says when it is a live editing view
+  // (setStudioTourReady); on a phone the first such view starts the tour, and "?" in the header
+  // replays it. A desktop has its own steps and opens them from "?" only (owner, 2026-12-02).
   // It opens only with at least one target on screen, so a tour that showed nothing is never
   // remembered as seen.
   const [tourReady, setStudioTourReady] = useState(false);
   const [tourSteps, setTourSteps] = useState<StudioTourStep[] | null>(null);
+  // Whether the open tour is the phone's: only that one is remembered as seen.
+  const tourIsPhoneRef = useRef(false);
   // The step on screen, for the 3D view (it hides its buttons on the "tap a wall" step).
   const [tourStep, setTourStep] = useState<StudioTourStepId | null>(null);
   // Once the tour has been on screen it never starts on its own again here: with a storage that
@@ -124,10 +139,16 @@ export default function StudioPage() {
   // "?" pressed away from the live 3D view (a camera, the 2D plan, the smeta): the tour opens as
   // soon as that view is back. For this visit only.
   const [tourReplayPending, setTourReplayPending] = useState(false);
+  // The 3D view's camera check before each step (useTourCamera), handed up through the outlet.
+  const tourPrepareRef = useRef<((id: StudioTourStepId, force: boolean) => number) | null>(null);
+  const setStudioTourPrepare = useCallback((fn: ((id: StudioTourStepId, force: boolean) => number) | null) => {
+    tourPrepareRef.current = fn;
+  }, []);
   const openTour = () => {
-    const steps = presentSteps(STUDIO_TOUR_STEPS, isTourTargetShown);
+    const steps = presentSteps(studioTourSteps(compact), isTourTargetShown);
     if (steps.length === 0) return;
     tourShownRef.current = true;
+    tourIsPhoneRef.current = compact;
     setMenuOpen(false);
     setSharePopoverOpen(false);
     setTourSteps(steps);
@@ -135,7 +156,7 @@ export default function StudioPage() {
   const tourOpen = tourSteps !== null;
   // Every ending is remembered for now; the reason matters once the tour cleans up after itself.
   const finishTour = (_reason: StudioTourFinishReason) => {
-    markStudioTourDone();
+    if (tourIsPhoneRef.current) markStudioTourDone();
     setTourSteps(null);
     setTourStep(null);
   };
@@ -520,6 +541,9 @@ export default function StudioPage() {
   // The header's type is the store's room's: hidden while the store holds another room, and
   // while a page load (store holding none) is still fetching this one.
   const typeNotKnownYet = storeRoomId ? storeRoomId !== roomId : !!roomId && apiRoom === undefined && !error;
+  // On a phone, the room's kind lives in ⋮ (PhoneMenuRows): unknown — neither picked nor guessed — ⋮ wears a
+  // dot. Only once the store holds this room, as the ⋮ row itself (a pick is PATCHed to the store's room).
+  const kindUnknown = compact && !!storeRoomId && storeRoomId === roomId && !roomKindKnown(roomType, name);
 
   const fetchStatus: FetchStatus = !error
     ? "ok"
@@ -653,8 +677,10 @@ export default function StudioPage() {
         data-tour-cover
         className={
           floatingHeader
-            ? // Clicks through the empty parts reach the scene; the buttons keep theirs.
-              "absolute inset-x-0 top-0 z-30 text-ink pointer-events-none [&>div>*]:pointer-events-auto"
+            ? // Clicks through the empty parts reach the scene; the buttons keep theirs. While the ⋮
+              // menu is open (it holds the phone's stage and room-kind lists) the header stands over
+              // every label the 3D floats (drei <Html>, z up to 210 — prod QA #453), under the tour (300).
+              `absolute inset-x-0 top-0 ${menuOpen ? "z-[250]" : "z-30"} text-ink pointer-events-none [&>div>*]:pointer-events-auto`
             : "bg-card text-ink border-b border-line"
         }
       >
@@ -700,7 +726,7 @@ export default function StudioPage() {
                     another (switching rooms, or the fetch failed) the type on
                     show was that room's, and a pick was PATCHed to it; while
                     this room is first being fetched its type is not known. */}
-                {!typeNotKnownYet && <RoomTypeBadge roomId={storeRoomId} />}
+                {!typeNotKnownYet && <RoomTypeBadge roomId={storeRoomId} tourId={compact ? undefined : "room-chip"} />}
               </div>
             </div>
           </div>
@@ -724,28 +750,30 @@ export default function StudioPage() {
             {/* A phone has no Ctrl+Z (mobile QA 2026-11-11 #1). Over the phone's 3D they stand
                 in its bottom row instead, under the thumb (ThreeDPage, spec 2026-12-01). */}
             {!floatingHeader && (
-              <div data-tour="undo" className="flex-shrink-0">
+              <div data-tour="undo" data-tour-variant={compact ? undefined : "desktop"} className="flex-shrink-0">
                 <UndoRedoButtons />
               </div>
             )}
             {/* Below the row, not in it: its changes moved undo/redo under the finger (QA #380). */}
             <SaveStatus status={saveStatus} onRetry={() => void saveNow()} />
-            {/* The tour again. On every phone view, so the row never shifts; away from the
-                live 3D view the tour waits for it (onTourHelp). */}
-            {compact && (
-              <button
-                type="button"
-                data-tour="help"
-                onClick={onTourHelp}
-                aria-label={t('studio.tour.help_btn')}
-                title={t('studio.tour.help_btn')}
-                className="w-11 h-11 rounded-full bg-card-soft text-ink-muted flex items-center justify-center text-[17px] font-bold hover:bg-line transition-colors"
-              >
-                ?
-              </button>
-            )}
+            {/* The tour again. On every view, so the row never shifts; away from the live 3D view
+                the tour waits for it (onTourHelp). A desktop opens its own steps from here only. */}
+            <button
+              type="button"
+              data-tour="help"
+              onClick={onTourHelp}
+              aria-label={t('studio.tour.help_btn')}
+              title={t('studio.tour.help_btn')}
+              className="w-11 h-11 lg:w-10 lg:h-10 rounded-full bg-card-soft text-ink-muted flex items-center justify-center text-[17px] font-bold hover:bg-line transition-colors"
+            >
+              ?
+            </button>
             <div className="relative">
-              <StudioMenu ref={menuButtonRef} tourId="menu" open={menuOpen} onOpenChange={setMenuOpen}>
+              <StudioMenu ref={menuButtonRef} tourId="menu" open={menuOpen} onOpenChange={setMenuOpen}
+                // A phone's tour step on ⋮ says what is in it for this room; the desktop's names the flat's rooms.
+                tourVariant={compact ? (flatTour ? "phone_flat" : kindUnknown ? "phone_untyped" : "phone") : flatTour ? "flat" : undefined}
+                // On a phone the room's kind is a ⋮ row: while it is unknown, ⋮ wears a dot.
+                badge={kindUnknown ? t('studio.menu.type_badge') : undefined}>
                 <div ref={setMenuSlotEl} />
                 {/* The way to the sizes on a phone, where the header's size line is hidden. */}
                 <button
@@ -886,11 +914,11 @@ export default function StudioPage() {
             </div>
           }
         >
-          <Outlet context={{ room, onSave: handleSave, tabSlot: tabSlotEl, menuSlot: menuSlotEl, closeMenu: () => setMenuOpen(false), setOverlayHeader, roomReady: settledRoomId === roomId, studioTourActive: tourOpen, studioTourStep: tourStep, setStudioTourReady }} />
+          <Outlet context={{ room, onSave: handleSave, tabSlot: tabSlotEl, menuSlot: menuSlotEl, closeMenu: () => setMenuOpen(false), setOverlayHeader, roomReady: settledRoomId === roomId, studioTourActive: tourOpen, studioTourStep: tourStep, setStudioTourReady, studioTourWanted: tourReplayPending, setStudioTourPrepare }} />
         </Suspense>
       </main>
 
-      {tourSteps && <StudioTour steps={tourSteps} roomId={roomId ?? "local"} onStepChange={setTourStep} onFinish={finishTour} />}
+      {tourSteps && <StudioTour steps={tourSteps} roomId={roomId ?? "local"} onStepChange={setTourStep} onFinish={finishTour} prepare={(id, force) => tourPrepareRef.current?.(id, force) ?? 0} />}
     </div>
   );
 }
