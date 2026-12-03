@@ -7,7 +7,7 @@ mobile guide in `docs/mobile/IOS_BUILD.md`.
 ## TL;DR
 
 - Prod is one HTTPS origin — **`https://andozaai.uz`** — fronted by the
-  VPS's system **nginx**, which reverse-proxies to the Docker containers.
+  server's (Hetzner `88.198.10.236`) system **nginx**, which reverse-proxies to the Docker containers.
 - Push to **`master`** → GitHub Actions **auto-deploys** (`.github/workflows/deploy.yml`)
   → SSH → `docker compose -f docker-compose.prod.yml up -d --build`.
 - The frontend's API base is **baked at build time** via `VITE_API_URL`. It MUST be
@@ -19,19 +19,25 @@ mobile guide in `docs/mobile/IOS_BUILD.md`.
 ## 1. Architecture
 
 ```
-                          ┌──────────────────── VPS 189.74.96.11 ────────────────────┐
-Browser / mobile WebView  │  nginx (:443, Let's Encrypt)                              │
-  https://andozaai.uz           ─────────────►  server_name andozaai.uz            │
+                          ┌──────────── Hetzner 88.198.10.236 (shared box) ────────────┐
+Browser / mobile WebView  │  nginx (:443, Let's Encrypt, cert "andozaai.uz")            │
+  https://andozaai.uz           ─────────────►  server_name andozaai.uz www.andozaai.uz│
                           │     location /        → 127.0.0.1:5173  (frontend, Docker) │
                           │     location /api/    → 127.0.0.1:8000  (backend,  Docker) │
                           │     location /media/  → 127.0.0.1:8000  (media)            │
-                          └──────────────────────────────────────────────────────────┘
+                          └────────────────────────────────────────────────────────────┘
 ```
 
-- **DNS:** an `A` record `andoza` on `jumaniyozov.uz` (Vercel DNS) → `189.74.96.11`,
-  i.e. `andozaai.uz` resolves to the VPS.
+- **Server:** moved on 2026-12-03 from the old VPS `189.74.96.11` to the Hetzner box
+  `88.198.10.236` (design: `docs/superpowers/specs/2026-12-03-server-kochirish-design.md`).
+  The box is shared with other projects: touch only `/opt/andoza_ai`, the `andoza_ai_*`
+  volumes and `/etc/nginx/sites-available/andozaai.uz`. Deploys run as user `andoza`.
+- **DNS:** Cloudflare (`andozaai.uz` A → `88.198.10.236`, `www` CNAME → `andozaai.uz`),
+  **DNS only**. The old name `andoza.jumaniyozov.uz` was removed the same day, so app
+  builds 1.0.0+24 and older (which called it) no longer reach the backend.
 - **Containers** (`docker-compose.prod.yml`): `frontend` publishes host `:5173`
-  (nginx-in-container serving the built static app), `api` publishes `:8000`.
+  (nginx-in-container serving the built static app), `api` publishes `:8000`, both on
+  `127.0.0.1` only (Docker-published ports bypass ufw).
 - Because everything is under one origin, the studio's `credentials:'include'`
   cookie auth and its `/auth/refresh` flow work with no cross-site cookie issues.
 
@@ -81,8 +87,8 @@ command: >
 proxied request reaches the container from the bridge *gateway* (e.g.
 `172.18.0.1`), never from `127.0.0.1`, so uvicorn's default would silently reject
 nginx's headers. Set `FORWARDED_ALLOW_IPS` if this host's Docker pool differs.
-Avoid `*`: `:8000` is published on the public interface, so `*` would let anyone
-spoof `X-Forwarded-*`.
+Avoid `*`: if `:8000` were ever published on the public interface again, `*` would let
+anyone spoof `X-Forwarded-*` (it is bound to `127.0.0.1` since the 2026-12 server move).
 
 Without it every `glb_url`/`thumbnail_url` came back as `http://...` on the HTTPS
 site and the browser blocked all of them — no 3-D furniture model would load.
@@ -125,7 +131,7 @@ Media survives via the named `media_data` volume.
 
 Manual redeploy on the VPS (if needed):
 ```bash
-ssh root@189.74.96.11
+ssh andoza@88.198.10.236
 cd /opt/andoza_ai
 docker compose -f docker-compose.prod.yml up -d --build frontend
 # or the CI images of a given commit (after `docker login ghcr.io`):
@@ -138,58 +144,22 @@ IMAGE_TAG=<commit> docker compose -f docker-compose.prod.yml -f docker-compose.i
 ## 4. nginx + HTTPS (one-time VPS setup)
 
 The site is served at `andozaai.uz`. Its DNS is on Cloudflare with the records
-set to **DNS only** (grey cloud): proxied, Cloudflare could open connections to the
-VPS but the replies never came back (stuck in SYN-RECV, every request a 525), so
-browsers reach nginx directly and the Let's Encrypt certificate below is the one
-they see. nginx + certbot are installed on the VPS.
+set to **DNS only** (grey cloud): on the old VPS, proxied, Cloudflare's connections got
+no replies (stuck in SYN-RECV, every request a 525). The records stayed DNS only after
+the move, so browsers reach nginx directly and the Let's Encrypt certificate below is
+the one they see. nginx and certbot (snap) are installed on the server.
 
-The old `andoza.jumaniyozov.uz` is answered by the same block: its pages redirect
-(301) to `https://andozaai.uz` with the same path, while `/api/` and `/media/` keep
-being served there so app builds that still call the old host do not break.
+The built site calls the API on a relative `/api/v1` (`VITE_API_URL` in
+`docker-compose.prod.yml`), so it works on whichever name serves it. If the server's
+`.env` sets `VITE_API_URL` to a full URL, remove that line.
 
-**Except inside the app's WebView.** Mobile builds up to 1.0.0+24 open the Studio
-at `https://andoza.jumaniyozov.uz/...?app=1`, and the app's WebView refuses to
-follow a navigation to any other host, so a 301 to `andozaai.uz` leaves the
-Studio on "Studio yuklanmadi: Frame load interrupted". The app's WebView is told
-apart by its User-Agent (Android System WebView carries `; wv)`, iOS WKWebView has
-no `Safari/` token) and is served the site on the old host; browsers are still
-redirected. Drop the two `map`s and go back to the plain `$host` check once those
-builds are gone (1.0.0+25 and later use `andozaai.uz`).
-
-This works because the built site calls the API on a relative `/api/v1`
-(`VITE_API_URL` in `docker-compose.prod.yml`): on the old host the Studio then
-talks to the old host's `/api/`, where the app put its auth cookies. If the
-server's `.env` sets `VITE_API_URL` to a full URL, remove that line.
-
-To apply on the VPS: put the two `map` blocks above the `server` blocks in
-`/etc/nginx/sites-available/andoza.jumaniyozov.uz`, change the `if` in
-`location /` of the **:443** block (the one certbot manages) to
-`if ($andoza_old_redirect)`, then `nginx -t && systemctl reload nginx`. Check:
-
-```bash
-curl -s -o /dev/null -w "%{http_code}\n" https://andoza.jumaniyozov.uz/login                       # 301 (browser)
-curl -s -o /dev/null -w "%{http_code}\n" -A "Mozilla/5.0 (Linux; Android 15; Pixel 8; wv) AppleWebKit/537.36" https://andoza.jumaniyozov.uz/login   # 200 (app WebView)
-```
-
-On the VPS the file is `/etc/nginx/sites-available/andoza.jumaniyozov.uz`
-(symlinked into `sites-enabled/`):
+On the server the file is `/etc/nginx/sites-available/andozaai.uz` (symlinked into
+`sites-enabled/`). The other sites on the box have their own files; never edit those or
+`default`, and reload only after `nginx -t` passes, or every site on the box goes down:
 
 ```nginx
-# The app's own WebView (Studio in mobile builds <= 1.0.0+24) — see above.
-map $http_user_agent $andoza_app_webview {
-    default 0;
-    "~; wv\)" 1;                                          # Android System WebView
-    "~*(iPhone|iPad|iPod).*AppleWebKit(?!.*Safari)" 1;     # iOS WKWebView
-}
-map "$host:$andoza_app_webview" $andoza_old_redirect {
-    default 0;
-    "andoza.jumaniyozov.uz:0" 1;
-}
-
 server {
-    listen 80;
-    listen [::]:80;
-    server_name andozaai.uz www.andozaai.uz andoza.jumaniyozov.uz;
+    server_name andozaai.uz www.andozaai.uz;
 
     # USDZ/GLB/model uploads (API caps at 50 MB) — headroom over nginx default 1M.
     client_max_body_size 60M;
@@ -218,11 +188,6 @@ server {
         proxy_set_header X-Forwarded-Proto $scheme;
     }
     location / {
-        # The site lives at andozaai.uz; the old domain keeps /api and /media for older app
-        # builds, and the whole site for their WebView ($andoza_old_redirect, above).
-        if ($andoza_old_redirect) {
-            return 301 https://andozaai.uz$request_uri;
-        }
         proxy_pass http://127.0.0.1:5173;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
@@ -232,28 +197,38 @@ server {
         proxy_set_header Upgrade $http_upgrade;
         proxy_set_header Connection "upgrade";
     }
+
+    listen 443 ssl;
+    listen [::]:443 ssl;
+    ssl_certificate /etc/letsencrypt/live/andozaai.uz/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/andozaai.uz/privkey.pem;
+    include /etc/letsencrypt/options-ssl-nginx.conf;
+    ssl_dhparam /etc/letsencrypt/ssl-dhparams.pem;
+}
+
+server {
+    listen 80;
+    listen [::]:80;
+    server_name andozaai.uz www.andozaai.uz;
+    return 301 https://$host$request_uri;
 }
 ```
 
-Enable + provision the cert (certbot rewrites the block to add `:443` + the cert
-paths + an HTTP→HTTPS redirect, and installs an auto-renew timer). One certificate,
-named `andoza.jumaniyozov.uz`, covers all three names:
+Do not add `ipv6only=on` to the `[::]:443` listen: other sites on the box already listen
+there, and nginx refuses a second set of options for the same socket.
+
+The certificate (name `andozaai.uz`, HTTP-01, renewed by the snap's `certbot.renew`
+timer) was issued with:
 
 ```bash
-ln -s /etc/nginx/sites-available/andoza.jumaniyozov.uz /etc/nginx/sites-enabled/
-nginx -t && systemctl reload nginx
-certbot --nginx --expand --cert-name andoza.jumaniyozov.uz -d andoza.jumaniyozov.uz -d andozaai.uz -d www.andozaai.uz --redirect
+sudo certbot certonly --nginx --cert-name andozaai.uz -d andozaai.uz -d www.andozaai.uz
+sudo nginx -t && sudo systemctl reload nginx
+sudo certbot renew --dry-run --cert-name andozaai.uz
 ```
 
-certbot then writes the `:80` block with one `if ($host = …) { return 301 … }` per
-name. Point the old domain's line straight at the new one, so plain-http visits to
-it skip a hop:
-
-```nginx
-    if ($host = andoza.jumaniyozov.uz) {
-        return 301 https://andozaai.uz$request_uri;
-    } # managed by Certbot
-```
+`FORWARDED_ALLOW_IPS`: this box gives Docker networks addresses from `192.168.0.0/16`, not
+`172.16.0.0/12`, so `/opt/andoza_ai/.env` (gitignored, kept by `git reset`) sets
+`FORWARDED_ALLOW_IPS=172.16.0.0/12,192.168.0.0/16` (§2).
 
 ---
 
@@ -277,9 +252,6 @@ it skip a hop:
 curl -s -o /dev/null -w "%{http_code}\n" https://andozaai.uz/api/v1/furniture   # 200
 # HTTP redirects to HTTPS
 curl -s -o /dev/null -w "%{redirect_url}\n" http://andozaai.uz/                  # https://…
-# The old domain's pages redirect to the new one; its API still answers
-curl -s -o /dev/null -w "%{http_code} %{redirect_url}\n" https://andoza.jumaniyozov.uz/login   # 301 https://andozaai.uz/login
-curl -s -o /dev/null -w "%{http_code}\n" https://andoza.jumaniyozov.uz/api/v1/furniture       # 200
 # The built bundle points at the HTTPS API (not a raw http IP)
 JS=$(curl -s https://andozaai.uz/ | grep -oE '/assets/index-[^"]+\.js' | head -1)
 curl -s "https://andozaai.uz$JS" | grep -oE 'https://andozaai\.uz/api/v1'
