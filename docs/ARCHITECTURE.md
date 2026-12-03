@@ -13,9 +13,9 @@ Tegishli hujjatlar:
 
 ```
 Brauzer / iOS ilova (Capacitor WebView)
-          │ https://andoza.jumaniyozov.uz
+          │ https://andozaai.uz
           ▼
-   nginx (VPS, :443) ──── /        → frontend konteyneri (statik React build, :5173)
+   nginx (Hetzner 88.198.10.236, :443) ──── /        → frontend konteyneri (statik React build, :5173)
                      ├─── /api/    → api konteyneri (FastAPI, :8000)
                      └─── /media/  → api konteyneri (yuklangan fayllar)
 
