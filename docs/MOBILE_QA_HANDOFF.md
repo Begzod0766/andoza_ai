@@ -308,6 +308,8 @@ PR'lar (hammasi `master`da): [#43](https://github.com/Begzod10/andoza_ai/pull/43
 
 ### 9.1 Production domeni: `andozaai.uz`
 
+> **2026-12-03:** eski `andoza.jumaniyozov.uz` butunlay olib tashlandi (DNS yozuvi va sertifikat), server Hetzner `88.198.10.236` ga ko'chdi. Pastdagi «eski domen hali ishlaydi» degan qatorlar endi to'g'ri emas: 1.0.0+24 va undan eski ilova versiyalari backend'ga ulana olmaydi.
+
 **Nima o'zgardi.** Sayt va API endi `https://andozaai.uz` da:
 
 | | Yangi | Eski |
