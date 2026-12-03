@@ -31,7 +31,8 @@ Browser / mobile WebView  │  nginx (:443, Let's Encrypt)                      
 - **DNS:** an `A` record `andoza` on `jumaniyozov.uz` (Vercel DNS) → `189.74.96.11`,
   i.e. `andozaai.uz` resolves to the VPS.
 - **Containers** (`docker-compose.prod.yml`): `frontend` publishes host `:5173`
-  (nginx-in-container serving the built static app), `api` publishes `:8000`.
+  (nginx-in-container serving the built static app), `api` publishes `:8000`, both on
+  `127.0.0.1` only (Docker-published ports bypass ufw).
 - Because everything is under one origin, the studio's `credentials:'include'`
   cookie auth and its `/auth/refresh` flow work with no cross-site cookie issues.
 
@@ -81,8 +82,8 @@ command: >
 proxied request reaches the container from the bridge *gateway* (e.g.
 `172.18.0.1`), never from `127.0.0.1`, so uvicorn's default would silently reject
 nginx's headers. Set `FORWARDED_ALLOW_IPS` if this host's Docker pool differs.
-Avoid `*`: `:8000` is published on the public interface, so `*` would let anyone
-spoof `X-Forwarded-*`.
+Avoid `*`: if `:8000` were ever published on the public interface again, `*` would let
+anyone spoof `X-Forwarded-*` (it is bound to `127.0.0.1` since the 2026-12 server move).
 
 Without it every `glb_url`/`thumbnail_url` came back as `http://...` on the HTTPS
 site and the browser blocked all of them — no 3-D furniture model would load.
