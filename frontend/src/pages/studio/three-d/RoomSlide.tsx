@@ -58,6 +58,42 @@ export function handlePoints(t: MoveTarget): { side: WallSide; x: number; z: num
 /** A wall handle: where it is, and the axis its wall moves along. */
 export interface WallHandle { key: string; x: number; z: number; axis: 'x' | 'z' }
 
+export type MovePick = { kind: 'arrow' } | { kind: 'handle'; key: string; axis: 'x' | 'z' } | null;
+
+/**
+ * What a press at floor point `p` takes in move mode: the selected room's
+ * arrow, one of its wall handles, or nothing (the press orbits or taps).
+ * On a small room the arrow's grab zone runs into the end handle's, so when
+ * both answer the nearer one wins — distance to the arrow's drawn shaft
+ * against distance to the handle's centre. A press just past the arrow tip
+ * then moves the room instead of resizing it.
+ */
+export function pickMoveTarget(
+  p: { x: number; z: number },
+  sel: MoveTarget,
+  axis: 'x' | 'z' | null,
+  handles: readonly WallHandle[],
+): MovePick {
+  let handle: WallHandle | null = null;
+  let handleDist = Infinity;
+  for (const h of handles) {
+    const dist = Math.hypot(p.x - h.x, p.z - h.z);
+    if (dist < GRAB_M && dist < handleDist) { handle = h; handleDist = dist; }
+  }
+  let arrowDist = Infinity;
+  if (axis) {
+    const along = axis === 'x' ? p.x - sel.cx : p.z - sel.cz;
+    const across = axis === 'x' ? p.z - sel.cz : p.x - sel.cx;
+    const reach = arrowReach(sel)[axis];
+    if (Math.abs(across) < GRAB_M && Math.abs(along) <= reach + 0.3) {
+      arrowDist = Math.hypot(Math.max(0, Math.abs(along) - reach), across);
+    }
+  }
+  if (arrowDist === Infinity && !handle) return null;
+  if (handle && handleDist < arrowDist) return { kind: 'handle', key: handle.key, axis: handle.axis };
+  return { kind: 'arrow' };
+}
+
 export function RoomMoveInput({ rooms, selected, axis, handles, onSelect, onDrag, onDragEnd, onResize, onResizeEnd }: {
   rooms: readonly MoveTarget[];
   /** The selected room as it stands now (live). */
@@ -99,24 +135,16 @@ export function RoomMoveInput({ rooms, selected, axis, handles, onSelect, onDrag
       if (drag || e.target !== gl.domElement) return;
       const p = ground(e);
       const { selected: sel, axis, handles } = latest.current;
-      // A wall handle first: it sits where the arrow does not reach.
-      if (p && sel && handles.length) {
-        const h = handles.find((hp) => Math.hypot(p.x - hp.x, p.z - hp.z) < GRAB_M);
-        if (h) {
-          e.stopPropagation();
-          drag = { pointer: e.pointerId, axis: h.axis, start: p, handle: h.key };
-          return;
-        }
+      const pick = p && sel ? pickMoveTarget(p, sel, axis, handles) : null;
+      if (p && pick?.kind === 'handle') {
+        e.stopPropagation();
+        drag = { pointer: e.pointerId, axis: pick.axis, start: p, handle: pick.key };
+        return;
       }
-      if (p && sel && axis) {
-        const along = axis === 'x' ? p.x - sel.cx : p.z - sel.cz;
-        const across = axis === 'x' ? p.z - sel.cz : p.x - sel.cx;
-        const reach = arrowReach(sel)[axis];
-        if (Math.abs(across) < GRAB_M && Math.abs(along) <= reach + 0.3) {
-          e.stopPropagation();
-          drag = { pointer: e.pointerId, axis, start: p };
-          return;
-        }
+      if (p && pick?.kind === 'arrow' && axis) {
+        e.stopPropagation();
+        drag = { pointer: e.pointerId, axis, start: p };
+        return;
       }
       tap = { pointer: e.pointerId, x: e.clientX, y: e.clientY };
     };
