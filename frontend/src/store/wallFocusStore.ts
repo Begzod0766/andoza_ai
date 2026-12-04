@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import type { ViewChoice } from "@/lib/viewPresets";
 
 /**
  * The wall the design panel is pointing at, shared with the 3D view.
@@ -8,6 +9,11 @@ import { create } from "zustand";
  * bumps every press, so pressing the same chip after moving the camera turns back to
  * it); "Hamma devorlar" clears `turnTo`, which frames the whole room again. A wall
  * tapped in the 3D view only selects it — the camera stays where the user put it.
+ *
+ * The camera list's ready views (spec 2026-12-04, 6A) ride the same request: `requestView` sets
+ * `turnTo` to `view:<side>` and useCameraGoal works out which wall that is. «Umumiy» is a recentre
+ * (the page bumps `presetVersion`), not a request. `view` is the view last picked, for the list's
+ * pressed state and the ⟲ button: null once the user has moved the camera themselves.
  */
 interface WallFocusState {
   hovered: string | null;
@@ -16,6 +22,9 @@ interface WallFocusState {
   setHovered: (id: string | null) => void;
   requestTurn: (id: string | null) => void;
   reset: () => void;
+  view: ViewChoice | null;
+  setView: (view: ViewChoice | null) => void;
+  requestView: (view: Exclude<ViewChoice, "overview">) => void;
 }
 
 export const useWallFocusStore = create<WallFocusState>((set) => ({
@@ -24,9 +33,15 @@ export const useWallFocusStore = create<WallFocusState>((set) => ({
   nonce: 0,
   setHovered: (hovered) => set({ hovered }),
   requestTurn: (turnTo) => set((s) => ({ turnTo, nonce: s.nonce + 1 })),
-  reset: () => set({ hovered: null, turnTo: null }),
+  reset: () => set({ hovered: null, turnTo: null, view: "overview" }),
+  view: "overview",
+  setView: (view) => set({ view }),
+  requestView: (view) => set((s) => ({ turnTo: `${VIEW_TURN}${view}`, nonce: s.nonce + 1, view })),
 }));
 
 /** The real walls a chip can turn the camera to (not the floor, ceiling or trims). */
 export const isWallTarget = (key: string | null): key is string =>
   key != null && !["ALL", "FLOOR", "CEILING", "SKIRTING", "CORNICE"].includes(key);
+
+/** `turnTo`'s prefix for a ready view rather than a wall id. */
+export const VIEW_TURN = "view:";

@@ -27,6 +27,7 @@ function props(over: Partial<CameraBarProps> = {}): CameraBarProps {
     showMoveRooms: true, moveRoomsOn: false, onToggleMoveRooms: vi.fn(),
     onOpenAi: vi.fn(),
     flatShown: true,
+    view: 'overview', onView: vi.fn(), showViews: true, onSnapshot: vi.fn(), onResetView: vi.fn(),
     ...over,
   }
 }
@@ -51,7 +52,8 @@ describe('CameraBar', () => {
     // The list is not one of the row's items, and the items are as they were.
     expect(Array.from(row().children)).not.toContain(list)
     expect(rowItems()).toEqual(closed)
-    expect(within(list).getAllByRole('button')).toHaveLength(5)
+    // 5 ready views, «this view», the 360 and the 4 corner cameras.
+    expect(within(list).getAllByRole('button')).toHaveLength(11)
   })
 
   it('stops short of Flat and the arc while they are on screen', () => {
@@ -191,5 +193,95 @@ describe('CameraBar on a phone (compact)', () => {
     render(<CameraBar {...props({ compact: true, cameraStation: 2, listOpen: true })} />)
     for (const el of Array.from(row().children)) expect(el.getAttribute('class')).toMatch(/\binvisible\b/)
     expect(screen.getByText(/qotirilgan/).className).toMatch(/\binvisible\b/)
+  })
+})
+
+// Tester item 6 (spec 2026-12-04, 6A + 6b): the camera list has two groups — the ready views,
+// which turn the free camera, and the cameras a picture is taken from.
+describe('the camera list: ready views and picture cameras', () => {
+  const list = () => screen.getByTestId('camera-list')
+  const group = (name: string) => within(list()).getByRole('group', { name })
+
+  it('two groups in order: «Ko\'rinish» (5 views) then «Rasm uchun»', () => {
+    render(<CameraBar {...props({ listOpen: true })} />)
+    const groups = within(list()).getAllByRole('group').map((g) => g.getAttribute('aria-label'))
+    expect(groups).toEqual(["Ko'rinish", 'Rasm uchun'])
+    expect(within(group("Ko'rinish")).getAllByRole('button').map((b) => b.textContent)).toEqual(
+      ['Umumiy', 'Old devor', 'Chap devor', "O'ng devor", 'Yuqoridan'],
+    )
+  })
+
+  it('a view marks itself pressed and is handed up when tapped', () => {
+    const onView = vi.fn()
+    render(<CameraBar {...props({ listOpen: true, view: 'left', onView })} />)
+    const views = group("Ko'rinish")
+    expect(within(views).getByRole('button', { name: 'Chap devor' })).toHaveAttribute('aria-pressed', 'true')
+    expect(within(views).getByRole('button', { name: 'Umumiy' })).toHaveAttribute('aria-pressed', 'false')
+    fireEvent.click(within(views).getByRole('button', { name: 'Yuqoridan' }))
+    expect(onView).toHaveBeenCalledWith('top')
+  })
+
+  it('no view is pressed while a picture camera is chosen', () => {
+    render(<CameraBar {...props({ listOpen: true, panorama: true, view: 'overview' })} />)
+    for (const b of within(group("Ko'rinish")).getAllByRole('button')) expect(b).toHaveAttribute('aria-pressed', 'false')
+  })
+
+  it('hides the views where they mean nothing (move-rooms mode)', () => {
+    render(<CameraBar {...props({ listOpen: true, showViews: false })} />)
+    expect(within(list()).queryByRole('group', { name: "Ko'rinish" })).toBeNull()
+  })
+
+  it('6b: «Shu ko\'rinishni rasmga olish» comes first among the picture cameras and takes the still', () => {
+    const onSnapshot = vi.fn()
+    render(<CameraBar {...props({ listOpen: true, onSnapshot })} />)
+    const pics = within(group('Rasm uchun')).getAllByRole('button')
+    expect(pics[0]).toHaveAccessibleName("Shu ko'rinishni rasmga olish")
+    fireEvent.click(pics[0])
+    expect(onSnapshot).toHaveBeenCalledTimes(1)
+  })
+
+  it('the picture cameras: the 360 and the four corners, each still standing at its camera', () => {
+    const onPick = vi.fn()
+    render(<CameraBar {...props({ listOpen: true, onPick })} />)
+    const pics = group('Rasm uchun')
+    fireEvent.click(within(pics).getByRole('button', { name: /Atrofga qarash/ }))
+    expect(onPick).toHaveBeenLastCalledWith(null)
+    fireEvent.click(within(pics).getByRole('button', { name: /3-kamera/ }))
+    expect(onPick).toHaveBeenLastCalledWith(3)
+  })
+
+  it('every list button is at least 44 px', () => {
+    render(<CameraBar {...props({ listOpen: true })} />)
+    for (const b of within(list()).getAllByRole('button')) expect(b.className).toMatch(/\b(h-11|w-11)\b/)
+  })
+})
+
+// Tester item 6: back to the opening view in one tap, once the camera has left it.
+describe('the reset-view button (⟲)', () => {
+  const reset = () => screen.queryByRole('button', { name: "Boshlang'ich ko'rinish" })
+
+  it('is not there while the opening view is on screen', () => {
+    render(<CameraBar {...props({ view: 'overview' })} />)
+    expect(reset()).toBeNull()
+  })
+
+  it.each([['a ready view', 'front'], ['a camera the user moved', null]] as const)(
+    'shows after %s and brings the opening view back', (_n, view) => {
+      const onResetView = vi.fn()
+      render(<CameraBar {...props({ view, onResetView })} />)
+      fireEvent.click(reset()!)
+      expect(onResetView).toHaveBeenCalledTimes(1)
+    })
+
+  it('not at a picture camera (it has its own way out), and it steps aside under the open list', () => {
+    const { rerender } = render(<CameraBar {...props({ view: null, cameraStation: 2 })} />)
+    expect(reset()).toBeNull()
+    rerender(<CameraBar {...props({ view: null, listOpen: true })} />)
+    expect(reset()!.className).toMatch(/\binvisible\b/)
+  })
+
+  it('is 44 px on a phone too', () => {
+    render(<CameraBar {...props({ view: null, compact: true })} />)
+    expect(reset()!.className).toMatch(/\bh-11\b/)
   })
 })

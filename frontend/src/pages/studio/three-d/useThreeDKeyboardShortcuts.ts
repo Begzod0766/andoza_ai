@@ -1,5 +1,6 @@
 import { useEffect, type Dispatch, type RefObject, type SetStateAction } from "react";
 import { useRoomStore } from "@/store/roomStore";
+import { useWallFocusStore } from "@/store/wallFocusStore";
 import type { SelectedPart, ToolMode } from "@/features/studio/StudioFurniture";
 
 /**
@@ -37,7 +38,7 @@ export function useThreeDKeyboardShortcuts(params: {
         case 'n': setSceneLightOn((v) => !v); break;
         case 'l': setLightsOn((v) => !v); break;
         case 'f':
-        case 'home': setPresetVersion((n) => n + 1); break;
+        case 'home': setPresetVersion((n) => n + 1); useWallFocusStore.getState().setView('overview'); break;
         case 'delete':
         case 'backspace': {
           // A selected part takes precedence over the whole item

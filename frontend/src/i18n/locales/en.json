@@ -555,10 +555,20 @@
         "tekis": "Plain"
       },
       "camera": {
-        "c360_title": "360",
+        "c360_title": "Look around",
         "c360_label": "360 camera — from the middle of the room",
         "n_title": "Camera {{n}}",
-        "n_label": "Camera {{n}} — from a corner"
+        "n_label": "Camera {{n}} — from a corner",
+        "guruh_korinish": "View",
+        "guruh_rasm": "For pictures",
+        "umumiy": "Overview",
+        "old": "Front wall",
+        "chap": "Left wall",
+        "ong": "Right wall",
+        "yuqori": "From above",
+        "burchakdan": "From a corner",
+        "qaytarish": "Reset view",
+        "shu_korinish": "Take a picture of this view"
       },
       "unnamed_room": "Room",
       "default_apartment": "Apartment",
@@ -1756,6 +1766,7 @@
     "kamera_kerak": "Pick the 360 camera — a new render is taken from it",
     "kadr": {
       "sarlavha": "Camera {{n}} picture",
+      "sarlavha_korinish": "This view",
       "maslahat": "On a phone you can also press and hold the picture to save it",
       "saqlash": "Save",
       "olish": "Take picture",
