@@ -1,4 +1,5 @@
 import { useTranslation } from "react-i18next";
+import { Camera, Sparkles } from "lucide-react";
 import { CAMERA_CHOICES, cameraLabel, cameraTitle, RENDER_ASPECTS, type RenderAspect } from "@/lib/roomCameras";
 import { AiDesignerButton, CameraButton, LockButton } from "./CanvasButtons";
 import { MoveRoomsButton } from "./RoomSlide";
@@ -183,17 +184,25 @@ export function CameraBar(p: CameraBarProps) {
           </button>
         )}
 
-        {/* Render, once a camera is chosen — and only then, because it is
+        {/* The picture, once a camera is chosen — and only then, because it is
             the picture from THAT camera it would make. The 360 camera goes
-            to the render sheet; a fixed one takes its own still (shown in
-            ViewStillSheet), so it also needs to be asked which shape. */}
+            to the render sheet: a paid AI picture, so «AI rasm · kredit».
+            A fixed one takes its own free still (ViewStillSheet), so
+            «Rasmga olish», and it is asked which shape. One word "Render"
+            for both was the confusion in tester item 7 (spec 2026-12-04). */}
         {p.panorama && (
           <button
             onClick={p.onRender360}
             title={t("render.sarlavha")}
-            className={`${hide} px-4 h-12 rounded-full bg-brand text-white text-[13px] font-bold shadow-lg ring-1 ring-brand/40`}
+            aria-label={t("render.nomi_aria")}
+            className={`${hide} pl-3.5 pr-2 h-12 rounded-full bg-brand text-white text-[13px] font-bold shadow-lg ring-1 ring-brand/40 flex items-center gap-1.5 whitespace-nowrap`}
           >
+            <Sparkles className="w-4 h-4" aria-hidden />
             {t("render.nomi")}
+            {/* It costs a credit — said on the button, not only inside the sheet (tester item 7). */}
+            <span className="rounded-full bg-white/20 px-1.5 py-0.5 text-[10px] font-semibold leading-none">
+              {t("render.kredit_belgi")}
+            </span>
           </button>
         )}
 
@@ -219,9 +228,10 @@ export function CameraBar(p: CameraBarProps) {
             <button
               onClick={p.onRenderStill}
               title={`${p.aspect.width} x ${p.aspect.height}`}
-              className={`${hide} px-4 h-12 rounded-full bg-brand text-white text-[13px] font-bold shadow-lg ring-1 ring-brand/40`}
+              className={`${hide} pl-3.5 pr-4 h-12 rounded-full bg-brand text-white text-[13px] font-bold shadow-lg ring-1 ring-brand/40 flex items-center gap-1.5 whitespace-nowrap`}
             >
-              {t("render.nomi")}
+              <Camera className="w-4 h-4" aria-hidden />
+              {t("render.kadr.olish")}
             </button>
           </>
         )}
