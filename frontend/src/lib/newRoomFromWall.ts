@@ -18,6 +18,7 @@
  * that reason.
  */
 import { planPolygon } from '@/lib/planPolygon'
+import { flatBoxOf } from '@/lib/flatBoxes'
 import type { WallElement as ApiWallElement } from '@/lib/api/rooms'
 import type { RoomGeometry } from '@/store/roomStore'
 
@@ -327,15 +328,100 @@ export function newRoomCentreFromWall(
   wall: WallAnchor,
   added: { widthM: number; depthM: number },
   thicknessM: number,
+  /** The room the wall belongs to. Without it the wall is taken to be the
+   *  whole of the room on that side — true of a plain rectangle only. */
+  geometry?: RoomGeometry,
 ): { x: number; z: number } {
   const t = Math.max(0, thicknessM)
   // How far the new room reaches along the direction it is being pushed.
   const half = wall.outX !== 0 ? added.widthM / 2 : added.depthM / 2
   const push = t + half
-  return {
-    x: anchor.x + wall.midXM + wall.outX * push,
-    z: anchor.z + wall.midZM + wall.outZ * push,
+  if (!geometry) {
+    return {
+      x: anchor.x + wall.midXM + wall.outX * push,
+      z: anchor.z + wall.midZM + wall.outZ * push,
+    }
   }
+  // Out to the furthest the room reaches in the new room's lane, then one
+  // wall beyond — see `newRoomReach`.
+  const { reachM } = newRoomReach(geometry, wall, added)
+  return wall.outX !== 0
+    ? { x: anchor.x + wall.outX * (reachM + push), z: anchor.z + wall.midZM }
+    : { x: anchor.x + wall.midXM, z: anchor.z + wall.outZ * (reachM + push) }
+}
+
+/**
+ * How far out the room reaches, in the lane the new room will stand in — the
+ * place its near wall has to clear — and whether that is the tapped wall
+ * itself.
+ *
+ * The new room is an axis-aligned rectangle centred on the tapped wall. For a
+ * wall square to the flat that rectangle meets the wall face to face, and the
+ * wall is as far as the room reaches, so this is the wall. For a SLANTED wall
+ * — a room drawn on the phone at an angle, or a scan, both saved with their
+ * real vertices — one end of the wall sticks out further than its midpoint,
+ * and a room hung off the midpoint had that end inside it: the two rooms'
+ * walls crossed (tester, 2026-12-03). Likewise a room wider than the notch of
+ * an L ran into the L's arm.
+ *
+ * So: the room's outline, clipped to the new room's lane across the push, and
+ * the furthest point of it along the push. The rectangles move mode measures
+ * a polygon room by (`flatBoxOf` parts) are taken too, because those are what
+ * it slides rooms against — a new room that cuts into one of them is one move
+ * mode refuses to move at all, which was the second half of the report.
+ *
+ * Metres, along the outward direction, from the room's centre (its vertex
+ * mean — where the layout puts it). `flush` is true only when the new room
+ * meets the tapped wall face to face, the one case a shared door fits.
+ */
+export function newRoomReach(
+  geometry: RoomGeometry,
+  wall: WallAnchor,
+  added: { widthM: number; depthM: number },
+): { reachM: number; flush: boolean } {
+  const alongX = wall.outX !== 0
+  const out = alongX ? wall.outX : wall.outZ
+  const wallReach = (alongX ? wall.midXM : wall.midZM) * out
+  const poly = planPolygon(geometry)
+  if (!poly) return { reachM: wallReach, flush: true }
+
+  // Room-centred metres: the frame the anchor's midpoint is in.
+  const pts = poly.vertices.map(([x, z]) => [(x - poly.W / 2) / 1000, (z - poly.D / 2) / 1000] as const)
+  const far = (x: number, z: number) => (alongX ? x : z) * out
+  const across = (x: number, z: number) => (alongX ? z : x)
+  // The lane, a millimetre narrower each side: a corner the new room only
+  // touches is not one it runs into.
+  const EPS = 0.001
+  const mid = alongX ? wall.midZM : wall.midXM
+  const halfAcross = (alongX ? added.depthM : added.widthM) / 2
+  const lo = mid - halfAcross + EPS
+  const hi = mid + halfAcross - EPS
+
+  let reach = wallReach
+  for (let i = 0; i < pts.length; i++) {
+    const [x1, z1] = pts[i]
+    const [x2, z2] = pts[(i + 1) % pts.length]
+    const a1 = across(x1, z1), a2 = across(x2, z2)
+    if (Math.max(a1, a2) < lo || Math.min(a1, a2) > hi) continue
+    // The part of the edge inside the lane.
+    const da = a2 - a1
+    const t0 = da === 0 ? 0 : Math.max(0, Math.min(1, ((da > 0 ? lo : hi) - a1) / da))
+    const t1 = da === 0 ? 1 : Math.max(0, Math.min(1, ((da > 0 ? hi : lo) - a1) / da))
+    for (const t of [t0, t1]) reach = Math.max(reach, far(x1 + (x2 - x1) * t, z1 + (z2 - z1) * t))
+  }
+  for (const p of flatBoxOf('', geometry, 0, 0).parts ?? []) {
+    const [p0, p1] = alongX ? [p.cz - p.d / 2, p.cz + p.d / 2] : [p.cx - p.w / 2, p.cx + p.w / 2]
+    if (p1 <= lo || p0 >= hi) continue
+    const c = alongX ? p.cx : p.cz
+    const half = (alongX ? p.w : p.d) / 2
+    reach = Math.max(reach, c * out + half)
+  }
+
+  // Face to face: the tapped edge runs square to the push, and nothing of the
+  // room stands further out in the lane.
+  const edge = poly.edges.find((e) => e.id === wall.wallId)
+  const square = !!edge && Math.abs(alongX ? edge.nz : edge.nx) < 1e-3
+  return { reachM: reach, flush: square && reach - wallReach < 0.001 }
 }
 
 /** A room's footprint in the apartment's shared layout frame: centre and
