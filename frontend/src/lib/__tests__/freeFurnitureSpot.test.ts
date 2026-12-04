@@ -111,3 +111,25 @@ describe('the TV unit in the room from the re-check, as it is on prod (QA re-che
     for (const p of furniture.filter((f) => f.role !== 'rug')) expect(overlaps(rect(b), rect(p), 0)).toBe(false)
   })
 })
+
+describe('a piece that only has room in a door\'s swing says so (phone QA 2026-12, K7)', () => {
+  /** 3 x 3 m, a door in the middle of wall C. */
+  const square = (): RoomGeometry => ({
+    walls: [
+      { id: 'A', length: 3000, elements: [] }, { id: 'B', length: 3000, elements: [] },
+      { id: 'C', length: 3000, elements: [door(1050)] }, { id: 'D', length: 3000, elements: [] },
+    ],
+  }) as RoomGeometry
+
+  it('a 2.03 x 2.45 m bed: on a wall, but in the swing, and `inSwing` says it', () => {
+    const s = freeFurnitureSpotMm(square(), [], { w: 2.03, d: 2.45 }, 'bed')
+    expect(s.onWall).toBe(true)
+    expect(s.inSwing).toBe(true)
+  })
+
+  it('a 1.6 x 2.0 m bed has a clean place: no `inSwing`', () => {
+    const s = freeFurnitureSpotMm(square(), [], { w: 1.6, d: 2.0 }, 'bed')
+    expect(s.inSwing).toBeUndefined()
+    expect(roomModel(square()).clear.some((z) => overlaps(rect(box(s, 1.6, 2.0)), z.rect, 0))).toBe(false)
+  })
+})

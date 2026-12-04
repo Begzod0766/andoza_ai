@@ -117,7 +117,15 @@ export function nextFurnitureSpot(item: {
   // The walls with plumbing: the points saved by hand or by a fixture, and the walls a kitchen sink or a
   // machine stands on (their points are worked out, not saved: kitchen re-check 2026-11-19 R1).
   const plumbingWalls = [...new Set([...(s.plumbing ?? []).map((p) => p.wallId), ...(s.washers ?? []).map((m) => m.wallId)])]
-  const { onWall, lengthM, ...spot } = freeFurnitureSpotMm(s.geometry, placed, size, role, riser, keepClear, { plumbingWalls })
+  const { onWall, lengthM, inSwing, ...spot } = freeFurnitureSpotMm(s.geometry, placed, size, role, riser, keepClear, { plumbingWalls })
+  if (inSwing) {
+    // Only a door's swing had room for it (phone QA 2026-12, K7): put there, and the user told why.
+    showToast({
+      variant: 'warning',
+      title: i18n.t('studio.furn.in_swing_title', { name: item.name }),
+      description: i18n.t('studio.furn.in_swing_desc'),
+    })
+  }
   if (onWall === false) {
     showToast({
       variant: 'warning',

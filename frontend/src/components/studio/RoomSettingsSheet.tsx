@@ -362,6 +362,8 @@ export default function RoomSettingsSheet({
     <NewWindowSheet
         isOpen={pendingWindowWallId !== null}
         onClose={() => setPendingWindowWallId(null)}
+        wallHeightMm={ceilingHeight}
+        wallLengthMm={geometry.walls.find((w) => w.id === pendingWindowWallId)?.length}
         onConfirm={(values) => {
           if (pendingWindowWallId) {
             addElement(pendingWindowWallId, { ...DEFAULT_WINDOW, ...values });

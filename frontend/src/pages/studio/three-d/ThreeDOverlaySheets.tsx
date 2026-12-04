@@ -2,6 +2,7 @@ import type { Dispatch, SetStateAction } from "react";
 import { AddObjectSheet } from "@/components/studio/AddObjectSheet";
 import RoomSettingsSheet from "@/components/studio/RoomSettingsSheet";
 import NewWindowSheet, { type NewWindowValues } from "@/components/studio/NewWindowSheet";
+import { useRoomStore } from "@/store/roomStore";
 import { AiBuilderSheet } from "@/components/studio/AiBuilderSheet";
 import SurfaceRadialMenu, { type RadialItem } from "@/components/studio/SurfaceRadialMenu";
 import type { WallElement } from "@/store/roomStore";
@@ -64,6 +65,10 @@ export function ThreeDOverlaySheets({
   /** The top-level ring item the stage opens on (Montaj: "elektr", kitchen QA 2026-11-18 K6). */
   radialOpenOn?: string;
 }) {
+  // The wall a new window goes on: a panorama takes its size from it (phone QA 2026-12, K8).
+  const ceilingHeightMm = useRoomStore((s) => s.ceilingHeight);
+  const pendingWallFrame = pendingWindowSpot ? wallGeom(pendingWindowSpot.wallId) : null;
+  const pendingWallLengthMm = pendingWallFrame ? pendingWallFrame.length * 1000 : undefined;
   function handleNewWindowConfirm(values: NewWindowValues) {
     if (!pendingWindowSpot) return;
     const { wallId, point } = pendingWindowSpot;
@@ -100,6 +105,8 @@ export function ThreeDOverlaySheets({
         isOpen={pendingWindowSpot !== null}
         onClose={() => setPendingWindowSpot(null)}
         initialSillHeight={pendingWindowSpot?.initialSillHeight}
+        wallHeightMm={ceilingHeightMm}
+        wallLengthMm={pendingWallLengthMm}
         onConfirm={handleNewWindowConfirm}
       />
       <AiBuilderSheet open={showAiSheet} onOpenChange={setShowAiSheet} onSave={onSave} roomId={roomId} aptId={aptId} roomType={roomType} initialPinUrl={aiPin} />

@@ -106,6 +106,13 @@ describe('tapping a wall', () => {
     expect(calls).toContainEqual(['paper', '/media/oq-gul.jpg'])
   })
 
+  it('a paper named after its file shows a clean name, not «_ (21).jpeg» (phone QA 2026-12, K12)', () => {
+    const { deps } = harness()
+    deps.wallpapers = [{ id: 7, name: '_ (21).jpeg', url: '/media/21.jpeg' }]
+    const oboy = buildRadialItems(WALL!, deps as never).find((i) => i.key === 'oboy')!
+    expect(oboy.children!.find((c) => c.key === 'wp:7')!.label).toBe(`${i18n.t('studio.radial.oboy')} 21`)
+  })
+
   it('papers the wall from the ring, without a trip to the panel', () => {
     const { calls, deps } = harness()
     const oboy = buildRadialItems(WALL!, deps as never).find((i) => i.key === 'oboy')!

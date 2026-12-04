@@ -28,6 +28,7 @@ import { visibleStages } from "@/lib/phases";
 import { catalogRoomType } from "@/lib/roomType";
 import { splitForRoom, type RoomMenu } from "@/lib/roomMenus";
 import { mebelRingButton } from "./mebelRing";
+import { wallpaperName } from "@/lib/wallpaperName";
 import type { CatalogFurniture } from "@/lib/api";
 import type { UserFurnitureEntry } from "@/store/types";
 import { catalogPick, type MebelPick } from "@/features/studio/placeAt";
@@ -285,7 +286,7 @@ function surfaceItems(r: NonNullable<RadialState>, deps: RadialDeps): RadialItem
         children: [
           ...wallpapers.map((w) => ({
             key: `wp:${w.id}`,
-            label: w.name,
+            label: wallpaperName(w.name, i18n.t('studio.radial.oboy')),
             icon: RadialIcons.wallpaper,
             fill: <img src={w.url} alt="" loading="lazy" draggable={false}
               className="absolute inset-0 w-full h-full object-cover" />,

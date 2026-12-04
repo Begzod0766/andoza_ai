@@ -127,6 +127,23 @@ export const WINDOW_STYLES: WindowStyle[] = [
 
 export const DEFAULT_WINDOW_STYLE = 'double'
 
+/** A panorama window's sill and the gap it leaves under the ceiling, and its widest and narrowest, mm. */
+const PANORAMA = { sill: 100, top: 150, maxWidth: 2400, minWidth: 900, endGap: 100 }
+
+/**
+ * The size a style brings with it, for a wall `wallHeightMm` high and `wallLengthMm` long; null for a
+ * style that takes the usual 0.9 x 1.2 m. A panorama window is floor to near the ceiling and wide: picked
+ * off the ring or in the new-window sheet it came out the usual size, an ordinary window with a
+ * panorama's mullions (phone QA 2026-12, K8).
+ */
+export function windowStyleSize(
+  styleId: string | undefined, wallHeightMm: number, wallLengthMm: number,
+): { width: number; height: number; sill_height: number } | null {
+  if (styleId !== 'panorama') return null
+  const width = Math.max(PANORAMA.minWidth, Math.min(PANORAMA.maxWidth, wallLengthMm - 2 * PANORAMA.endGap))
+  return { width, height: Math.max(1200, wallHeightMm - PANORAMA.sill - PANORAMA.top), sill_height: PANORAMA.sill }
+}
+
 export function findWindowStyle(id: string | undefined): WindowStyle | undefined {
   return id ? WINDOW_STYLES.find((s) => s.id === id) : undefined
 }
