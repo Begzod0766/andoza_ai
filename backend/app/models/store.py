@@ -52,6 +52,9 @@ class Store(Base):
     # Where the shop is: a street address and a map point, shown on the estimate's shop
     # cards and map. Empty for a shop until its owner or an admin enters them.
     address: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    # A short hint next to the address ("metro yonida"), what people in Tashkent give
+    # instead of a house number. Empty for a shop until its owner enters one.
+    landmark: Mapped[str | None] = mapped_column(String(120), nullable=True)
     lat: Mapped[float | None] = mapped_column(Numeric(9, 6), nullable=True)
     lng: Mapped[float | None] = mapped_column(Numeric(9, 6), nullable=True)
     logo_color: Mapped[str | None] = mapped_column(

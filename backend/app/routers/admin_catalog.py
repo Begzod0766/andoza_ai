@@ -136,6 +136,7 @@ async def create_store(payload: StoreCreate, admin: AdminUser, db: DbSession) ->
         phone=payload.phone,
         telegram=payload.telegram,
         address=payload.address,
+        landmark=payload.landmark,
         lat=payload.lat,
         lng=payload.lng,
         logo_color=payload.logo_color,
