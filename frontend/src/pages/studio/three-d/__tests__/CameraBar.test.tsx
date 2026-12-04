@@ -65,12 +65,31 @@ describe('CameraBar', () => {
     expect(screen.getByTestId('camera-bar').className).toMatch(/(^| )right-4( |$)/)
   })
 
-  it('a fixed camera says it is fixed, and its Render takes the still', () => {
+  it('a fixed camera says it is fixed, and its "Take picture" takes the still', () => {
     const onRenderStill = vi.fn()
     render(<CameraBar {...props({ cameraStation: 3, onRenderStill })} />)
     expect(screen.getByText(/qotirilgan/)).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Render' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Rasmga olish' }))
     expect(onRenderStill).toHaveBeenCalledTimes(1)
+  })
+
+  // Tester item 7 (spec 2026-12-04, 7A): one word "Render" named two things — the paid AI picture
+  // and the free still. Each button now says which it is, and the paid one says it costs a credit.
+  it('7A: the 360 camera offers the AI picture and says it costs a credit', () => {
+    const onRender360 = vi.fn()
+    render(<CameraBar {...props({ panorama: true, onRender360 })} />)
+    const ai = screen.getByRole('button', { name: 'AI rasm — kredit sarflanadi' })
+    expect(ai).toHaveTextContent('AI rasm')
+    expect(within(ai).getByText('kredit')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Render' })).toBeNull()
+    fireEvent.click(ai)
+    expect(onRender360).toHaveBeenCalledTimes(1)
+  })
+
+  it('7A: a fixed camera\'s still is free, so its button names no credit', () => {
+    render(<CameraBar {...props({ cameraStation: 1 })} />)
+    expect(screen.getByRole('button', { name: 'Rasmga olish' })).not.toHaveTextContent('kredit')
+    expect(screen.queryByRole('button', { name: /AI rasm/ })).toBeNull()
   })
 
   it('the 360 camera and the free view carry no such hint', () => {
@@ -83,7 +102,7 @@ describe('CameraBar', () => {
   it('opens the gallery from "My renders"', () => {
     const onOpenGallery = vi.fn()
     render(<CameraBar {...props({ onOpenGallery })} />)
-    fireEvent.click(screen.getByTitle('Saqlangan renderlar'))
+    fireEvent.click(screen.getByTitle('Saqlangan rasmlar'))
     expect(onOpenGallery).toHaveBeenCalledTimes(1)
   })
 
@@ -158,7 +177,7 @@ describe('CameraBar on a phone (compact)', () => {
     expect(bar.className).toMatch(/\btop-16\b/)
     expect(bar.className).not.toMatch(/\bbottom-5\b/)
     expect(row().className).not.toMatch(/flex-wrap-reverse/)
-    expect(screen.getByRole('button', { name: 'Render' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'AI rasm — kredit sarflanadi' })).toBeInTheDocument()
   })
 
   it('compact_clears_flat: stops short of the Kvartira toggle at the top right', () => {

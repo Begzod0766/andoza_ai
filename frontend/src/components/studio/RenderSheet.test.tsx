@@ -39,7 +39,7 @@ const BIG = { url: 'https://s3/big.jpg', key: 'renders/u/big.jpg', prompt: null 
 const viewerSrc = () => screen.getByTestId('pano-viewer').getAttribute('data-src')
 
 /** Its own button starts a render (a paid one): opening the sheet does not (mobile QA 2026-11-21, #365). */
-const pressRender = () => fireEvent.click(screen.getByRole('button', { name: 'Render qilish' }))
+const pressRender = () => fireEvent.click(screen.getByRole('button', { name: 'AI rasm yaratish' }))
 
 /**
  * The 360 camera's button opens the sheet and its "Render" button starts the render.
@@ -65,7 +65,14 @@ describe('RenderSheet', () => {
     await new Promise((r) => setTimeout(r, 20))
     expect(panoramaJpeg).not.toHaveBeenCalled()
     expect(createRender).not.toHaveBeenCalled()
-    expect(screen.getByRole('button', { name: 'Render qilish' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'AI rasm yaratish' })).toBeEnabled()
+  })
+
+  // Tester item 7 (spec 2026-12-04, 7A): the sheet says what this is and what it costs.
+  it('7A: names the photorealistic AI picture and says a credit is spent only on the button', () => {
+    render(<RenderSheet open onOpenChange={() => {}} />)
+    expect(screen.getByText('Fotorealistik AI rasm')).toBeInTheDocument()
+    expect(screen.getByText(/kredit sarflaydi/)).toBeInTheDocument()
   })
 
   it('its button takes the panorama and renders it', async () => {
@@ -89,7 +96,7 @@ describe('RenderSheet', () => {
     listRenders.mockResolvedValue([row('1', 'upscale', 'https://s3/old4k.jpg', 'renders/u/old4k.jpg'), row('2', 'render', 'https://s3/old.jpg', 'renders/u/old.jpg')])
     await renderOnce(FIRST, 'room-7')
     expect(listRenders).toHaveBeenCalledWith('room-7')
-    const thumbs = await screen.findAllByRole('button', { name: /Saqlangan renderlar:/ })
+    const thumbs = await screen.findAllByRole('button', { name: /Saqlangan rasmlar:/ })
     expect(thumbs).toHaveLength(2)
 
     fireEvent.click(thumbs[1])
@@ -152,7 +159,7 @@ describe('RenderSheet', () => {
           initialSaved={[row('new', 'https://s3/new.jpg'), row('old', 'https://s3/old.jpg')]} />,
       )
       expect(viewerSrc()).toBe('https://s3/new.jpg')
-      expect(screen.getAllByRole('button', { name: /Saqlangan renderlar:/ })).toHaveLength(2)
+      expect(screen.getAllByRole('button', { name: /Saqlangan rasmlar:/ })).toHaveLength(2)
       expect(screen.queryByText("Natija shu yerda ko'rinadi")).toBeNull()
     })
   })
@@ -189,7 +196,7 @@ describe('RenderSheet', () => {
     waitForRender
       .mockResolvedValueOnce({ url: 'https://s3/r2.jpg', key: 'renders/u/a2.jpg', prompt: null })
       .mockResolvedValueOnce({ url: 'https://s3/big2.jpg', key: 'renders/u/big2.jpg', prompt: null })
-    fireEvent.click(screen.getByRole('button', { name: /Qayta/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Yana AI rasm/ }))
     await waitFor(() => expect(viewerSrc()).toBe('https://s3/big2.jpg'))
     expect(createRender).toHaveBeenCalledTimes(2)
   })
