@@ -174,3 +174,28 @@ describe('the second tap carries a finish to every wall', () => {
     if (all?.kind === 'texture') expect(all.url).toBe(PAPER.url)
   })
 })
+
+describe('the wall ring\'s Suvoq (phone QA 2026-12 K11)', () => {
+  beforeEach(() => { useRoomStore.getState().resetDesignState() })
+
+  const withPlaster = (wallId: string) => ({
+    ...realDeps(wallId),
+    setPlasterLayer: (mm: number) => useRoomStore.getState().setDesignState({ plaster: { thicknessMm: mm } }),
+  })
+
+  it('sets the plaster layer the estimate prices', () => {
+    const item = buildRadialItems(wallTap('A'), withPlaster('A') as never).find((i) => i.key === 'suvoq')!
+    expect(item).toBeDefined()
+    item.children!.find((c) => c.key === 'suvoq:20')!.onSelect()
+    expect(useRoomStore.getState().designState.plaster).toEqual({ thicknessMm: 20 })
+  })
+
+  it('also opens the Suvoq panel, where the shop products are', () => {
+    const item = buildRadialItems(wallTap('A'), withPlaster('A') as never).find((i) => i.key === 'suvoq')!
+    expect(item.children!.some((c) => c.key === 'suvoq:panel')).toBe(true)
+  })
+
+  it('is not offered where nothing can set it', () => {
+    expect(buildRadialItems(wallTap('A'), realDeps('A') as never).some((i) => i.key === 'suvoq')).toBe(false)
+  })
+})

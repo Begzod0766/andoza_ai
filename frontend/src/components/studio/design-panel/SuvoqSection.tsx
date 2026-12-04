@@ -6,6 +6,42 @@ import type { WallCovering } from "@/store/roomStore";
 import { PLASTER_FINISHES, plasterTextureUrl, plasterRepeat } from "@/lib/plasterFinishes";
 import type { PlasterFinish } from "@/lib/plasterFinishes";
 import { getWallTargets, resolveTargetWall, targetLabel, type WallTarget } from "./shared";
+import { PLASTER_LAYERS_MM } from "@/lib/plasterLayer";
+import { ShopPickList } from "./ShopPickList";
+
+/** The plaster layer (phone QA 2026-12 K11): what the estimate's plaster line is priced at.
+ *  Tapping the chosen layer again takes the choice off. */
+function PlasterLayerChips() {
+  const { t } = useTranslation();
+  const chosen = useRoomStore((s) => s.designState.plaster?.thicknessMm ?? null);
+  const setDesignState = useRoomStore((s) => s.setDesignState);
+  const title = t("studio.dp.suvoq_layer");
+  return (
+    <div>
+      <span className="text-xs text-ink-muted font-medium block mb-1.5">{title}</span>
+      <div role="radiogroup" aria-label={title} className="flex flex-wrap gap-2">
+        {PLASTER_LAYERS_MM.map((mm) => {
+          const active = chosen === mm;
+          return (
+            <button
+              key={mm}
+              type="button"
+              role="radio"
+              aria-checked={active}
+              onClick={() => setDesignState({ plaster: active ? null : { thicknessMm: mm } })}
+              className={`min-h-[40px] px-3 rounded-full border-2 text-xs font-semibold transition-colors ${
+                active ? "border-brand bg-brand/10 text-ink" : "border-line text-ink-muted hover:border-brand/40"
+              }`}
+            >
+              {t("studio.dp.suvoq_layer_mm", { mm })}
+            </button>
+          );
+        })}
+      </div>
+      <p className="mt-1.5 text-[11px] text-ink-muted leading-snug">{t("studio.dp.suvoq_layer_hint")}</p>
+    </div>
+  );
+}
 
 interface SuvoqSectionProps {
   selectedWall?: string | null;
@@ -91,6 +127,9 @@ export function SuvoqSection({
             {t("studio.dp.suvoq_text")}
           </p>
         </div>
+
+        <PlasterLayerChips />
+        <ShopPickList smetaKey="suvoq" title={t("studio.dp.shop_plaster")} />
 
         <div className="space-y-3">
           {renderTexturePicker(

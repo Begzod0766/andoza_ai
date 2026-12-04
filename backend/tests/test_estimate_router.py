@@ -262,8 +262,8 @@ class TestElectricalConfirmedFlag:
 
         assert response.status_code == 200
         body = response.json()
-        # No electricals/lights placed in this fixture room → fallback guess
-        assert body["has_electrical"] is True
+        # No electricals/lights placed in this fixture room → no cable line (K11)
+        assert body["has_electrical"] is False
         assert body["electrical_confirmed"] is False
 
 

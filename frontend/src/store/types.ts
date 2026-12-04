@@ -8,6 +8,7 @@ import type { FurnitureCategory, FurniturePlacement } from '@/lib/furnitureCatal
 import type { CeilingDesignId, CeilingSettings } from '@/lib/ceilingDesigns'
 import type { FloorPatternState } from '@/lib/floorGeometry'
 import type { TrimState } from '@/lib/trimProfiles'
+import type { PlasterState } from '@/lib/plasterLayer'
 import type { RiserAt } from '@/lib/plumbingRuns'
 
 export interface WallElement {
@@ -321,6 +322,9 @@ export interface DesignState {
    *  something the user adds, not something every room already had. Only an
    *  explicit object puts one in the scene. */
   cornice?: TrimState | null
+  /** The plaster layer set in the Suvoq stage (lib/plasterLayer, phone QA 2026-12 K11): the
+   *  estimate prices the plaster at this thickness. Absent or null: none chosen. */
+  plaster?: PlasterState | null
   floorState?: FloorState
   ceilingState?: CeilingState
   /** The ceiling profile and the numbers behind it. Optional: rooms designed

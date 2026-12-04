@@ -25,6 +25,7 @@ describe("estimate line labels (QA #13)", () => {
     expect(localizeLabel("Elektr kabel (taxminiy)", en)).toBe("Electrical cable (approximate)");
     expect(localizeLabel("Bo'yoq: Bo'yoq (material tanlanmagan)", en)).toBe("Paint: Paint (no product chosen)");
     expect(localizeLabel("Chiroq: Osma chiroq", en)).toBe("Light fixture: Pendant light");
+    expect(localizeLabel("Parket (o'rtacha narx)", en)).toBe("Parquet (average price)");
   });
 
   it("leaves Uzbek, and a label it does not know, as they are", () => {
