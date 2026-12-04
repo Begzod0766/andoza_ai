@@ -73,7 +73,8 @@ export interface CameraViewProps {
  *    the corners as one row of numbered buttons so the list stays short on a phone.
  * On a card rather than as loose chips: group titles over the 3D room would not read. `place`
  * puts it beside its button — rising from the desktop's bottom row (`bottom-full`), dropping from
- * the phone's header (`top-full`). Absolutely placed, so opening it moves nothing.
+ * the phone's header (`fixed`, across the screen under the header: anchored to its button it ran
+ * off the right edge). Laid over the room, so opening it moves nothing.
  */
 export function CameraList({ place, onPick, panorama, cameraStation, view, onView, showViews, onSnapshot }: {
   place: string;
@@ -96,7 +97,7 @@ export function CameraList({ place, onPick, panorama, cameraStation, view, onVie
   return (
     <div
       data-testid="camera-list"
-      className={`absolute ${place} z-10 flex w-max min-w-[13rem] flex-col gap-1 rounded-2xl bg-white/95 p-1.5 shadow-xl ring-1 ring-black/5 animate-[radialpop_120ms_ease-out]`}
+      className={`${place} z-10 flex min-w-[13rem] flex-col gap-1 rounded-2xl bg-white/95 p-1.5 shadow-xl ring-1 ring-black/5 animate-[radialpop_120ms_ease-out]`}
     >
       {showViews && (
         <div role="group" aria-label={t("studio.lib.camera.guruh_korinish")} className="flex flex-col">
@@ -220,7 +221,7 @@ export function CameraBar(p: CameraBarProps) {
               anchored to. Absolutely placed, so opening it moves nothing. */}
           {p.listOpen && (
             <CameraList
-              place="bottom-full left-0 mb-2" onPick={p.onPick} panorama={p.panorama} cameraStation={p.cameraStation}
+              place="absolute bottom-full left-0 mb-2 w-max" onPick={p.onPick} panorama={p.panorama} cameraStation={p.cameraStation}
               view={p.view} onView={p.onView} showViews={p.showViews} onSnapshot={p.onSnapshot}
             />
           )}

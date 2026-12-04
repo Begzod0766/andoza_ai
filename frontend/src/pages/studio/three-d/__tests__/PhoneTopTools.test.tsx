@@ -31,7 +31,9 @@ describe('PhoneTopTools', () => {
     const p = props({ listOpen: true })
     render(<PhoneTopTools {...p} />)
     const list = screen.getByTestId('camera-list')
-    expect(list.className).toMatch(/\btop-full\b/)
+    // Across the screen under the header: anchored to the button it ran off the right edge.
+    expect(list.className).toMatch(/\bfixed\b/)
+    expect(list.className).toMatch(/\binset-x-3\b/)
     expect(list.className).not.toMatch(/\bbottom-full\b/)
     expect(within(list).getAllByRole('button')).toHaveLength(11)
     fireEvent.click(within(list).getByRole('button', { name: /Atrofga qarash/ }))

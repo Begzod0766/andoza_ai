@@ -36,7 +36,7 @@ export function PhoneTopTools(p: PhoneTopToolsProps) {
         />
         {p.listOpen && (
           <CameraList
-            place="top-full left-0 mt-2" onPick={p.onPick} panorama={p.panorama} cameraStation={p.cameraStation}
+            place="fixed inset-x-3 top-[4.25rem]" onPick={p.onPick} panorama={p.panorama} cameraStation={p.cameraStation}
             view={p.view} onView={p.onView} showViews={p.showViews} onSnapshot={p.onSnapshot}
           />
         )}
