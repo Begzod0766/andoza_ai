@@ -259,3 +259,55 @@ export function sharedOpeningsFor(
 
   return { wallId, elements, dropped }
 }
+
+/** The door a new room gets when nothing else joins it to its neighbour:
+ *  900 x 2100 mm, the same leaf the studio's own "+ Eshik" adds. Store units. */
+export const CONNECTING_DOOR_MM = { width: 900, height: 2100 } as const
+
+/**
+ * The door a room created through a wall needs of its OWN, or null when it
+ * needs none.
+ *
+ * A door already in the tapped wall that reaches the new room is borrowed by
+ * the flat at render time (lib/borrowedOpenings), so the two rooms are already
+ * joined and a second door would be a duplicate — null. Anything else (a blank
+ * wall, a wall with only a window, a door that misses the new room's span)
+ * used to leave the new room sealed: "Ochiqliklar 0 ta" and no way in, with
+ * nothing to tell the user (QA J3, 2026-12-03). So the new room gets one door,
+ * centred on its facing wall — which `newRoomCentreFromWall` centres on the
+ * tapped wall's midpoint, so the door opens into the middle of the old room's
+ * wall, where the old room then borrows it.
+ *
+ * Returned in API units, ready for `newRoomGeometry`.
+ */
+export function connectingDoorFor(
+  geometry: RoomGeometry,
+  tappedWallId: string,
+  newRoomMm: { widthMm: number; depthMm: number },
+): { wallId: string; elements: ApiWallElement[] } | null {
+  const shared = sharedOpeningsFor(geometry, tappedWallId, newRoomMm)
+  if (!shared || shared.elements.length > 0) return null
+  const side = wallSideOf(geometry, tappedWallId)
+  return doorOn(shared.wallId, newRoomMm, side === 'east' || side === 'west')
+}
+
+function doorOn(
+  wallId: string,
+  newRoomMm: { widthMm: number; depthMm: number },
+  alongZ: boolean,
+): { wallId: string; elements: ApiWallElement[] } {
+  const facingLenMm = alongZ ? newRoomMm.depthMm : newRoomMm.widthMm
+  const { width, height } = CONNECTING_DOOR_MM
+  return {
+    wallId,
+    elements: [{
+      type: 'eshik',
+      width: width / 1000,
+      height: height / 1000,
+      sill_height: 0,
+      position: storeElementToApiPosition({ position: (facingLenMm - width) / 2, width }, facingLenMm),
+      style_id: null,
+      sashes: null,
+    }],
+  }
+}
