@@ -490,6 +490,10 @@ export default function SmetaPage() {
                       </button>
                     </p>
                   )}
+                  {/* Catalog prices are not yet confirmed with the shops: say so to everyone else too. */}
+                  {estimate.prices_approximate_for_guest !== true && (
+                    <p className="mt-1.5 text-sm text-ink-muted">{t("smeta.catalogPricesNote")}</p>
+                  )}
                 </div>
 
                 {/* Currency toggle */}

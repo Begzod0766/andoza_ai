@@ -56,8 +56,8 @@
     "dizaynni_bekor_qilish": "Dizaynni bekor qilish",
     "kutubxonadan_ochirish": "Kutubxonadan o'chirish",
     "dokondan_tanlang": "Do'kondan tanlang",
-    "pol_dokon_izoh": "Do'kondan tanlangan pol materiali smetaga aniq narx bilan kiradi.",
-    "rang_dokon_izoh": "Do'kondan tanlangan rang smetaga aniq narx bilan kiradi.",
+    "pol_dokon_izoh": "Do'kondan tanlangan pol materiali smetaga do'kon katalogidagi narxi bilan kiradi.",
+    "rang_dokon_izoh": "Do'kondan tanlangan rang smetaga do'kon katalogidagi narxi bilan kiradi.",
     "naqsh_yoqilgan": "Naqsh yoqilgan — rasm har bir taxtaga alohida yopishtiriladi. O'lchamini \"Naqsh → Sozlamalar\" dan o'zgartiring.",
     "vertikal_cho_zish": "Vertikal cho'zish",
     "pol_tanlanmagan": "Pol hali tanlanmagan. Tur tanlang, u 3D da darhol ko'rinadi.",
@@ -917,7 +917,7 @@
       "shop_board": "Gipsokarton",
       "shop_profile": "Karkas profili",
       "shop_strip": "LED lenta",
-      "shop_pick_note": "Do'kondan tanlangan mahsulot smetaga aniq narx bilan kiradi.",
+      "shop_pick_note": "Do'kondan tanlangan mahsulot smetaga do'kon katalogidagi narxi bilan kiradi.",
       "el_socket_power": "Plita rozetkasi (32 A, alohida liniya)"
     },
     "mebel": {
@@ -1230,6 +1230,7 @@
     "mebel_kirmagan": "Mebel va jihozlar jamiga kirmagan",
     "bozor_yangilash": "Bozor narxlarini yangilash",
     "guestPricesNote": "Narxlar taxminiy. Ro'yxatdan o'tsangiz, aniqlashtiriladi.",
+    "catalogPricesNote": "Narxlar taxminiy: do'kon katalogi narxlari asosida hisoblangan.",
     "guestSignUp": "Ro'yxatdan o'tish",
     "bozor_qidirilmoqda": "Narxlar qidirilmoqda…",
     "bozor_belgi": "bozor narxi",
@@ -1883,7 +1884,7 @@
       "eyebrow": "Ta'mir uchun raqamli yordamchi",
       "title1": "Xonangizni 3D'da ko'ring",
       "title2": "ta'mirdan oldin",
-      "subtitle": "Skanerlang, dizayn qiling va aniq smeta oling — kerakli materiallarni bitta ilovadan sotib oling.",
+      "subtitle": "Skanerlang, dizayn qiling va taxminiy smeta oling — kerakli materiallarni bitta ilovadan sotib oling.",
       "primary": "Bepul boshlash",
       "secondary": "Qanday ishlaydi?",
       "note": "Ro'yxatdan o'tish bepul · Karta talab qilinmaydi",
@@ -1915,7 +1916,7 @@
           "title": "Xarajat noaniq",
           "desc": "Materiallar va ish haqi qancha turishini oldindan bilib bo'lmaydi",
           "fixTitle": "Narx avtomatik",
-          "fixDesc": "Material va ish haqi narxi bir zumda hisoblanadi"
+          "fixDesc": "Material va ish haqining taxminiy narxi bir zumda hisoblanadi"
         },
         {
           "title": "Ko'p joyni aylanish",
@@ -1949,12 +1950,12 @@
           "desc": "Devor, pol, mebel va oboyni real vaqtda tanlang"
         },
         {
-          "title": "Aniq smeta",
-          "desc": "Har bir bosqich uchun material va ish haqi avtomatik hisoblanadi"
+          "title": "Taxminiy smeta",
+          "desc": "Material va ish haqi do'kon katalogi narxlari asosida hisoblanadi. Narxlar hozircha taxminiy"
         },
         {
           "title": "Do'kon",
-          "desc": "100+ do'kondan materiallarni solishtiring va sotib oling"
+          "desc": "Do'kon katalogidan materiallarni solishtiring va sotib oling"
         },
         {
           "title": "Ustalar",
@@ -1979,7 +1980,7 @@
         },
         {
           "title": "Smeta va xarid",
-          "desc": "Aniq smetani oling, material va usta toping"
+          "desc": "Taxminiy smetani oling, material va usta toping"
         }
       ]
     },
@@ -2000,7 +2001,7 @@
         "name": "Pro",
         "price": "Tez kunda",
         "features": [
-          "Aniq smeta",
+          "Batafsil smeta",
           "Cheksiz loyiha",
           "Ustuvor qo'llab-quvvatlash"
         ],
@@ -2035,8 +2036,8 @@
           "desc": "Xonani telefon bilan skanerlang yoki o'lchamlarini kiriting."
         },
         {
-          "title": "Aniq smeta",
-          "desc": "Har bir material va ish narxi avtomatik hisoblanadi."
+          "title": "Taxminiy smeta",
+          "desc": "Material va ish narxi do'kon katalogi asosida taxminan hisoblanadi."
         },
         {
           "title": "Ishonchli ustalar",
@@ -2123,7 +2124,7 @@
       "s7": {
         "kicker": "07 · Smeta va xarid",
         "title": "Nima qancha kerakligini ilova hisoblaydi",
-        "body": "Har bir devor va sirt bo‘yicha aniq miqdor. Materialni Do‘kondan buyurtma qiling, ustani Ustalar bo‘limidan tanlang.",
+        "body": "Har bir devor va sirt bo‘yicha material miqdori hisoblanadi. Materialni Do‘kondan buyurtma qiling, ustani Ustalar bo‘limidan tanlang.",
         "heading": "Smeta · so‘m",
         "rowWallpaper": "Oboy, Romb",
         "rowSkirting": "Plintus, 2.5 m",

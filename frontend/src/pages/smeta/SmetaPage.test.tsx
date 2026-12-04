@@ -727,6 +727,20 @@ describe('SmetaPage (guest estimate)', () => {
     expect(screen.queryByRole('button', { name: "Ro'yxatdan o'tish" })).toBeNull()
   })
 
+  it('a registered estimate says the catalog prices are approximate; a guest sees only the guest note', async () => {
+    const CATALOG = "Narxlar taxminiy: do'kon katalogi narxlari asosida hisoblangan."
+    asRegistered()
+    previewEstimate.mockResolvedValue(ESTIMATE_RESPONSE)
+    const { unmount } = renderSmetaPage()
+    expect(await screen.findByText(CATALOG)).toBeInTheDocument()
+    unmount()
+    asGuest()
+    previewEstimate.mockResolvedValue({ ...ESTIMATE_RESPONSE, prices_approximate_for_guest: true })
+    renderSmetaPage()
+    await screen.findByText(NOTE)
+    expect(screen.queryByText(CATALOG)).toBeNull()
+  })
+
   it("the note's sign-up link asks for registration", async () => {
     const post = inAppWithChannel()
     asGuest()

@@ -56,8 +56,8 @@
     "dizaynni_bekor_qilish": "Discard the design",
     "kutubxonadan_ochirish": "Remove from the library",
     "dokondan_tanlang": "Choose from the shop",
-    "pol_dokon_izoh": "A floor material chosen from the shop goes into the estimate at its exact price.",
-    "rang_dokon_izoh": "A color chosen from the shop goes into the estimate at its exact price.",
+    "pol_dokon_izoh": "A floor material chosen from the shop goes into the estimate at its shop catalog price.",
+    "rang_dokon_izoh": "A color chosen from the shop goes into the estimate at its shop catalog price.",
     "naqsh_yoqilgan": "The pattern is on — the image is applied to each board separately. Change its size in \"Pattern → Settings\".",
     "vertikal_cho_zish": "Vertical stretch",
     "pol_tanlanmagan": "No floor chosen yet. Pick a type and it shows in 3D right away.",
@@ -917,7 +917,7 @@
       "shop_board": "Plasterboard",
       "shop_profile": "Frame profile",
       "shop_strip": "LED strip",
-      "shop_pick_note": "A product chosen from the shop goes into the estimate at its exact price.",
+      "shop_pick_note": "A product chosen from the shop goes into the estimate at its shop catalog price.",
       "el_socket_power": "Cooker outlet (32 A, own line)"
     },
     "mebel": {
@@ -1230,6 +1230,7 @@
     "mebel_kirmagan": "Furniture and fittings are not included in the total",
     "bozor_yangilash": "Update market prices",
     "guestPricesNote": "Prices are approximate. Sign up to get them refined.",
+    "catalogPricesNote": "Prices are approximate: they are based on the shop catalog prices.",
     "guestSignUp": "Sign up",
     "bozor_qidirilmoqda": "Looking up prices…",
     "bozor_belgi": "market price",
@@ -1883,7 +1884,7 @@
       "eyebrow": "Your digital assistant for renovation",
       "title1": "See your room in 3D",
       "title2": "before you renovate",
-      "subtitle": "Scan, design and get an accurate estimate — buy all the materials you need from one app.",
+      "subtitle": "Scan, design and get an approximate estimate — buy all the materials you need from one app.",
       "primary": "Start for free",
       "secondary": "How does it work?",
       "note": "Free to sign up · No card required",
@@ -1915,7 +1916,7 @@
           "title": "Unclear costs",
           "desc": "There's no way to know upfront what materials and labor will cost",
           "fixTitle": "Instant pricing",
-          "fixDesc": "Materials and labor are calculated automatically"
+          "fixDesc": "An approximate cost of materials and labor is calculated instantly"
         },
         {
           "title": "Running between shops",
@@ -1949,12 +1950,12 @@
           "desc": "Pick walls, floors, furniture and wallpaper in real time"
         },
         {
-          "title": "Accurate estimate",
-          "desc": "Materials and labor for every stage are calculated automatically"
+          "title": "Approximate estimate",
+          "desc": "Materials and labor are priced from the shop catalog. Prices are approximate for now"
         },
         {
           "title": "Shop",
-          "desc": "Compare and buy materials from 100+ shops"
+          "desc": "Compare and buy materials from the shop catalog"
         },
         {
           "title": "Craftsmen",
@@ -1979,7 +1980,7 @@
         },
         {
           "title": "Estimate & buy",
-          "desc": "Get an accurate estimate, find materials and craftsmen"
+          "desc": "Get an approximate estimate, find materials and craftsmen"
         }
       ]
     },
@@ -2000,7 +2001,7 @@
         "name": "Pro",
         "price": "Coming soon",
         "features": [
-          "Accurate estimate",
+          "Detailed estimate",
           "Unlimited projects",
           "Priority support"
         ],
@@ -2035,8 +2036,8 @@
           "desc": "Scan the room with your phone or type in its size."
         },
         {
-          "title": "Exact estimate",
-          "desc": "Every material and every job is priced automatically."
+          "title": "Approximate estimate",
+          "desc": "Materials and labor are priced approximately from the shop catalog."
         },
         {
           "title": "Vetted craftsmen",
@@ -2123,7 +2124,7 @@
       "s7": {
         "kicker": "07 · Estimate and purchase",
         "title": "The app works out what you need and how much",
-        "body": "The exact quantity for every wall and surface. Order materials from the Shop and choose a craftsman in the Craftsmen section.",
+        "body": "The material quantity for every wall and surface is calculated. Order materials from the Shop and choose a craftsman in the Craftsmen section.",
         "heading": "Estimate · UZS",
         "rowWallpaper": "Wallpaper, diamond",
         "rowSkirting": "Skirting board, 2.5 m",
