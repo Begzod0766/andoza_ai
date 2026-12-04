@@ -1,6 +1,24 @@
 # Studio: kamera burchaklari va «Render» tugmasi — dizayn
 
-Sana: 2026-12-04. Holat: **egasi variant tanlashini kutmoqda** (tasdiqdan oldin kod yo'q).
+Sana: 2026-12-04. Holat: **egasi tanladi (2026-12-04): 6 → A, 6b → 6b-2 (hozir qo'shamiz), 7 → A.**
+
+## Qaror
+
+| Band | Tanlov |
+|---|---|
+| 6. Kamera burchaklari | **A** — kamera ro'yxatida «Ko'rinish» guruhi + ⟲ tugma |
+| 6b. Xohlagan tarafdan rasm | **6b-2** — «Shu ko'rinishni rasmga olish», hozir |
+| 7. Render nomi | **A** — «✨ AI rasm · kredit» (360) va «📷 Rasmga olish» (bepul kadr) |
+
+### 6b-2 qanday (mening qarorlarim, egasi tekshiradi)
+
+- Joyi: kamera ro'yxatining «Rasm uchun» guruhida birinchi qator **«📷 Shu ko'rinishni rasmga olish»** — yangi doimiy tugma yo'q (B3).
+  Ko'rinish burchagi tanlangan yoki barmoq bilan surilgan erkin 3D kadrini oladi.
+- Bosilganda `ViewStillSheet` ochiladi: 9:16 / 16:9 tanlovi, gorizontal burchak saqlanadi (`verticalFovFor`), bepul, AI emas.
+- Fayl nomi: `<xona>-view-<shakl>.png` (`cam<n>` o'rniga `view`).
+- 1–4 burchak kameralar va 360 o'zgarmaydi.
+- i18n: `studio.lib.camera.shu_korinish` — uz «Shu ko'rinishni rasmga olish», ru «Снимок этого вида», en «Take a picture of this view».
+- Test: bosilganda AI so'rov ketmaydi, kadr joriy kamera holatidan olinadi, fayl nomi `view`.
 Manba: testerlar guruhi, 6 va 7-bandlar (skrinshotlar `my_bot/docs/handoff/fourtinity-bugs/366110.jpg`, `367545.jpg`).
 
 ## Nima uchun
