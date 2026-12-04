@@ -1,4 +1,4 @@
-"""A shop's street address and map point, shared by the admin and seller shop forms."""
+"""A shop's street address, landmark and map point, shared by the admin and seller shop forms."""
 from __future__ import annotations
 
 from pydantic import BaseModel, Field, field_validator, model_validator
@@ -12,10 +12,11 @@ UZ_LNG = (55.8, 73.3)
 
 class StoreLocationIn(BaseModel):
     address: str | None = Field(default=None, max_length=300)
+    landmark: str | None = Field(default=None, max_length=120)
     lat: float | None = None
     lng: float | None = None
 
-    @field_validator("address", mode="before")
+    @field_validator("address", "landmark", mode="before")
     @classmethod
     def _strip_address(cls, v: object) -> object:
         if isinstance(v, str):
