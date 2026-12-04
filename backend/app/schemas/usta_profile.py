@@ -12,6 +12,21 @@ from app.schemas.auth import _normalize_phone
 USTA_CATEGORIES: tuple[str, ...] = tuple(UstaCategory.enums)
 
 
+# The usta's map point (the Ustalar map and the "near me" search). The two go
+# together: half a point would put them nowhere.
+def _latitude():
+    return Field(default=None, ge=-90, le=90)
+
+
+def _longitude():
+    return Field(default=None, ge=-180, le=180)
+
+
+def _check_point(fields_set: set[str]) -> None:
+    if ("lat" in fields_set) != ("lng" in fields_set):
+        raise ValueError("Joylashuvning kengligi va uzunligi birga yuborilishi kerak")
+
+
 def _check_category(v: str | None) -> str | None:
     if v is not None and v not in USTA_CATEGORIES:
         raise ValueError(f"Kasb {', '.join(USTA_CATEGORIES)} dan biri bo'lishi kerak")
@@ -29,6 +44,8 @@ class UstaApply(BaseModel):
     telegram: str | None = Field(default=None, max_length=100)
     price_min: int | None = Field(default=None, ge=0)
     price_max: int | None = Field(default=None, ge=0)
+    lat: float | None = _latitude()
+    lng: float | None = _longitude()
 
     @field_validator("category")
     @classmethod
@@ -44,6 +61,7 @@ class UstaApply(BaseModel):
     def _price_range(self) -> "UstaApply":
         if self.price_min is not None and self.price_max is not None and self.price_max < self.price_min:
             raise ValueError("Maksimal narx minimaldan kam bo'lmasligi kerak")
+        _check_point(self.model_fields_set)
         return self
 
 
@@ -57,6 +75,8 @@ class UstaProfileUpdate(BaseModel):
     telegram: str | None = Field(default=None, max_length=100)
     price_min: int | None = Field(default=None, ge=0)
     price_max: int | None = Field(default=None, ge=0)
+    lat: float | None = _latitude()
+    lng: float | None = _longitude()
 
     @field_validator("category")
     @classmethod
@@ -68,6 +88,11 @@ class UstaProfileUpdate(BaseModel):
     def _phone(cls, v: str | None) -> str | None:
         return None if v is None else _normalize_phone(v)
 
+    @model_validator(mode="after")
+    def _point(self) -> "UstaProfileUpdate":
+        _check_point(self.model_fields_set)
+        return self
+
 
 class UstaProfileOut(BaseModel):
     id: UUID
@@ -78,6 +103,8 @@ class UstaProfileOut(BaseModel):
     telegram: str | None
     price_min: int | None
     price_max: int | None
+    lat: float | None = None
+    lng: float | None = None
     rating: float
     jobs_count: int
     verified: bool
