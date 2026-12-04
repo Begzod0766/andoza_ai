@@ -22,7 +22,7 @@ from app.core.storage import public_url
 from app.models.furniture import Furniture
 from app.models.material import Material
 from app.models.wallpaper import Wallpaper
-from app.services.smeta import WallpaperRoll, _price_per, furniture_catalog_key, wallpaper_catalog_key
+from app.services.smeta import BOARD_FLOOR_KEY, WallpaperRoll, _price_per, furniture_catalog_key, wallpaper_catalog_key
 
 
 def _id_of(store: Any) -> str | None:
@@ -116,6 +116,9 @@ def pick_median_finishes(materials: Iterable[Material]) -> dict[str, Material]:
         if m.category == "boyoq" and _ENAMEL.search(m.name_uz or ""):
             continue
         groups.setdefault(f"finish:{m.category}", []).append(m)
+        if m.category in ("laminat", "parket"):
+            # A parquet pattern's stand-in: every board floor, see smeta.BOARD_FLOOR_KEY.
+            groups.setdefault(BOARD_FLOOR_KEY, []).append(m)
         size = tile_size_mm(m.name_uz) if m.category == "plitka" else None
         if size is not None:
             groups.setdefault(tile_size_key(size), []).append(m)

@@ -334,6 +334,7 @@ _WHOLE_LABELS = {
     "Ish: elektr qutisini o'rnatish": "work_el_panel",
     "Devor plitkasi (o'rtacha narx)": "wall_tile_avg",
     "Pol plitkasi (o'rtacha narx)": "floor_tile_avg",
+    "Parket (o'rtacha narx)": "floor_parket_avg",
     "Fartuk plitkasi (o'rtacha narx)": "backsplash_tile_avg",
     "Shift bo'yog'i (material tanlanmagan)": "shift_paint_none",
     "Namga chidamli shift bo'yog'i (material tanlanmagan)": "shift_paint_wet_none",

@@ -208,7 +208,7 @@ class TestWholeEstimate:
             "shpatlyovka": mat("shpatlyovka", 82_000, "qop", 25, "kg"),
             "kabel": mat("kabel", 9_500, "m"),
         }
-        r = room(state={"wallCoverings": {"ALL": {"kind": "paint", "color": "#fff"}}})
+        r = room(state={"wallCoverings": {"ALL": {"kind": "paint", "color": "#fff"}}, "electricals": [{"id": "e1"}]})
         with_shop = compute_estimate(r, {}, {}, catalog=catalog)
         without = compute_estimate(r, {}, {})
         shop_lines = [ln for ln in with_shop.lines if ln.store_name]

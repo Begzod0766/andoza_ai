@@ -152,7 +152,7 @@ def test_inactive_and_wrong_unit_products_do_not_count_towards_the_median():
         product("laminat", 80_000, "m2"), product("laminat", 95_000, "m2"), product("laminat", 120_000, "m2"),
         product("oboy", 40_000, "m2"), product("gips", 1_000, "qop"),
     ])
-    assert set(picked) == {"finish:laminat"}
+    assert set(picked) == {"finish:laminat", "finish:board"}  # board: laminate and parquet (K11)
     assert picked["finish:laminat"].price_uzs == 95_000
 
 

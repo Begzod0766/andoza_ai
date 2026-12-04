@@ -58,8 +58,8 @@ class EstimateResponse(BaseModel):
     status: str = "final"
     created_at: datetime
     has_electrical: bool
-    # Whether has_electrical is backed by real placed point counts rather
-    # than the ELEC_POINTS_DEFAULT fallback guess — see app.services.smeta.
+    # Whether has_electrical is backed by real placed points or a measured
+    # run — see app.services.smeta._electrical_line.
     electrical_confirmed: bool = False
     # so'm-per-1-USD used to compute total_usd (see app.services.currency) —
     # returned alongside so the frontend can convert every line client-side
