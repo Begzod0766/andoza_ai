@@ -36,6 +36,11 @@ export interface MebelRingContext {
    *  ring only, which took it over from the corner menu (2026-12-02): it ends the list, and with
    *  nothing to place it is the list. */
   panel?: () => void
+  /** Ring items that are the room's own too, before its models: a bathroom's or kitchen's fixtures on the
+   *  floor (owner, 2026-12-03, «bir xil qil»), so its «Mebel» opens on them as a bedroom's opens on beds. */
+  own?: RadialItem[]
+  /** Panel doors that end the list before the Mebel panel (the Jihozlar panel, beside its fixtures). */
+  panels?: RadialItem[]
 }
 
 /** The children of the ring's «Mebel» for `placement`; empty when there is nothing to place, and the
@@ -79,12 +84,12 @@ export function mebelRingItems(placement: Exclude<FurniturePlacement, 'shift'>, 
     : []
 
   const own = catalogRoomType(ctx.roomType)
-  const ownModels = ROOMS.some((r) => r.room === own) ? models(own!) : []
+  const ownModels = [...(ctx.own ?? []), ...(ROOMS.some((r) => r.room === own) ? models(own!) : [])]
   // A room of no known kind, or one the catalog has no pieces for (a bathroom, QA #456 6e), gets the
   // rooms themselves: «Boshqa xonalar» would be the only thing to open.
   const items = ownModels.length
-    ? [...ownModels, ...group('mebel:others', i18n.t('studio.radial.other_rooms'), Home, roomGroups(own)), ...uploadGroup, ...panel]
-    : [...roomGroups(own), ...uploadGroup, ...panel]
+    ? [...ownModels, ...group('mebel:others', i18n.t('studio.radial.other_rooms'), Home, roomGroups(own)), ...uploadGroup, ...(ctx.panels ?? []), ...panel]
+    : [...roomGroups(own), ...uploadGroup, ...(ctx.panels ?? []), ...panel]
   // One room's group and nothing beside it opens on what it holds: a tap that only leads to one more
   // tap. «Yuklanganlar» stays a level of its own — it says where the model came from.
   return items.length === 1 && items[0].key.startsWith('room:') && items[0].children?.length ? items[0].children : items

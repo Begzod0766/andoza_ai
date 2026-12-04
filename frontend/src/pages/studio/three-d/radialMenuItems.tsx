@@ -124,6 +124,8 @@ type RadialDeps = {
      *  and wall «Santexnika»), the Jihozlar and Quvurlar panels, and the Mebel panel. A desktop ring is
      *  left as it was. */
     phone?: boolean;
+    /** The wall nearest a floor point: where a machine or a rail picked from the floor's «Mebel» goes. */
+    nearestWall?: (point: { x: number; y: number; z: number }) => string | null;
 };
 
 function surfaceItems(r: NonNullable<RadialState>, deps: RadialDeps): RadialItem[] {
@@ -131,7 +133,7 @@ function surfaceItems(r: NonNullable<RadialState>, deps: RadialDeps): RadialItem
     setSelectedWall, setActivePhase, setShowPanel, createOpening,
     placeElectrical, placeLight, setCornice, wallpapers, applyWallpaper, applyWallColor, applyWallTile, addRoomThroughWall,
     createWindowStyled, createDoorStyled,
-    setFloorPattern, setSkirting, setCeilingDesign, restyleOpening, roomType, placeFixture, waterHeater, mebel, phone,
+    setFloorPattern, setSkirting, setCeilingDesign, restyleOpening, roomType, placeFixture, waterHeater, mebel, phone, nearestWall,
   } = deps;
   const kind = catalogRoomType(roomType);
   /** A room with a Jihozlar stage (a bathroom, a kitchen): the only rooms with «Santexnika». */
@@ -160,16 +162,44 @@ function surfaceItems(r: NonNullable<RadialState>, deps: RadialDeps): RadialItem
       }));
   };
 
+  /** The pieces a wall's Santexnika puts by the riser that a bathroom or kitchen also offers on the floor:
+   *  a rail in a bathroom, a sink and a dishwasher in a kitchen, the machine, the boiler (once). */
+  const machines = (): Array<[RingFixture, string, typeof Droplets]> => [
+    ...(kind === 'hammom' ? [['rail', i18n.t('studio.santexnika.rail'), Rows3] as [RingFixture, string, typeof Droplets]] : []),
+    ...(kind === 'oshxona' ? [['sink', i18n.t('studio.santexnika.sink'), Droplets], ['dish', i18n.t('studio.santexnika.dish'), Square]] as Array<[RingFixture, string, typeof Droplets]> : []),
+    ['washer', i18n.t('studio.santexnika.washer'), WashingMachine],
+    ...(waterHeater === true ? [] : [['heater', i18n.t('studio.santexnika.heater_short'), Heater] as [RingFixture, string, typeof Droplets]]),
+  ];
+
+  /** A bathroom's or kitchen's fixtures as the floor «Mebel»'s own pieces (owner, 2026-12-03, «Ha, bir xil
+   *  qil»): the catalog's bath, toilet, basin with their pictures, put where the floor was tapped, then the
+   *  machine, rail and boiler, on the wall nearest the tap. Phone and desktop alike, as Mebel is. */
+  const floorFixtures = (): RadialItem[] => {
+    if (!hasJihozlar || !mebel || !r.point) return [];
+    const point = r.point;
+    const wall = placeFixture && nearestWall ? nearestWall(point) : null;
+    return [
+      ...shopFixtures('any', (pick) => mebel.onFloor(pick, point)),
+      ...(wall ? machines().map(([what, label, I]): RadialItem => ({
+        key: `sx:${what}`, label, icon: sxIcon(I), closesMenu: true, onSelect: () => placeFixture!(wall, point, what),
+      })) : []),
+    ];
+  };
+
   /** The ring's «Mebel» (spec 2026-12-02): floor pieces where the floor was tapped, wall pieces hung where
    *  the wall was. None when there is nothing of that kind to place. */
   const mebelButton = (placement: 'pol' | 'devor'): RadialItem[] => {
     if (!mebel) return [];
     if (placement === 'pol' && !r.point) return [];
     if (placement === 'devor' && !r.wallId) return [];
+    const floorOfJihozlar = placement === 'pol' && hasJihozlar;
     return mebelRingButton(placement, {
       catalog: mebel.catalog, uploads: mebel.uploads, roomType,
       // The phone's floor ends its «Mebel» with the panel, as the corner menu's Mebel led to it.
       panel: phone && placement === 'pol' ? () => { setActivePhase('mebel'); setShowPanel(true); } : undefined,
+      own: floorOfJihozlar ? floorFixtures() : undefined,
+      // The Jihozlar panel beside its fixtures: free space and the hatch are warned about there.
+      panels: floorOfJihozlar ? [panelItem('sx:panel', i18n.t('studio.radial.panel_jihozlar'), 'jihozlar')] : undefined,
       onPick: (pick) => (placement === 'pol' ? mebel.onFloor(pick, r.point!) : mebel.onWall(pick, r.wallId!, r.point)),
     });
   };
@@ -191,10 +221,7 @@ function surfaceItems(r: NonNullable<RadialState>, deps: RadialDeps): RadialItem
       childLabel: i18n.t('studio.radial.santexnika'),
       onSelect: () => {},
       children: [
-        ...(kind === 'hammom' ? [item('rail', i18n.t('studio.santexnika.rail'), Rows3)] : []),
-        ...(kind === 'oshxona' ? [item('sink', i18n.t('studio.santexnika.sink'), Droplets), item('dish', i18n.t('studio.santexnika.dish'), Square)] : []),
-        item('washer', i18n.t('studio.santexnika.washer'), WashingMachine),
-        ...(waterHeater === true ? [] : [item('heater', i18n.t('studio.santexnika.heater_short'), Heater)]),
+        ...machines().map(([what, label, I]) => item(what, label, I)),
         item('cold', i18n.t('studio.santexnika.cold'), Droplets),
         item('hot', i18n.t('studio.santexnika.hot'), Droplets),
         item('drain', i18n.t('studio.santexnika.drain'), Droplets),
@@ -205,21 +232,6 @@ function surfaceItems(r: NonNullable<RadialState>, deps: RadialDeps): RadialItem
           panelItem('sx:panel', i18n.t('studio.radial.panel_jihozlar'), 'jihozlar'),
           panelItem('sx:pipes', i18n.t('studio.radial.panel_quvurlar'), 'quvurlar'),
         ] : []),
-      ],
-    }];
-  };
-
-  /** The floor's «Santexnika» (phone, 2026-12-02): the catalog's fixtures — a bath, a shower, a toilet,
-   *  a basin — put where the floor was tapped (a wall-hung one on the nearest wall), and the Jihozlar
-   *  panel. They were the corner menu's Jihozlar; a desktop reaches them from its panel. */
-  const floorSantexnika = (): RadialItem[] => {
-    if (!phone || !hasJihozlar || !r.point) return [];
-    const label = i18n.t('studio.radial.santexnika');
-    return [{
-      key: 'santexnika', label, childLabel: label, icon: sxIcon(Droplets), onSelect: () => {},
-      children: [
-        ...(mebel ? shopFixtures('any', (pick) => mebel.onFloor(pick, r.point!)) : []),
-        panelItem('sx:panel', i18n.t('studio.radial.panel_jihozlar'), 'jihozlar'),
       ],
     }];
   };
@@ -562,7 +574,6 @@ function surfaceItems(r: NonNullable<RadialState>, deps: RadialDeps): RadialItem
       })),
     },
     ...mebelButton('pol'),
-    ...floorSantexnika(),
     {
       // The skirting, as its own ring offers it (owner, 2026-12-01): with none yet (before the Pol stage,
       // or after «Yo'q») there was nothing to tap, and the corner menu's Plintus is gone.
