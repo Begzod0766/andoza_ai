@@ -297,4 +297,7 @@ MESSAGES: dict[str, dict[str, str]] = _table(
     ("Xonada '{surface}' nomli yuza yo'q. Mavjud devorlar: {walls} (yoki 'floor' / 'ceiling')", "В комнате нет поверхности '{surface}'. Доступные стены: {walls} (или 'floor' / 'ceiling')", "The room has no surface named '{surface}'. Available walls: {walls} (or 'floor' / 'ceiling')"),
     ("wall_index manfiy bo'lishi mumkin emas", "wall_index не может быть отрицательным", "wall_index cannot be negative"),
     ("wall_index {max_index} dan oshmasligi kerak (xonada {count} ta devor bor)", "wall_index не должен превышать {max_index} (в комнате стен: {count})", "wall_index must not exceed {max_index} (the room has {count} walls)"),
+    # --- /smeta waitlist ----------------------------------------------------
+    ("Telefon raqami noto'g'ri: +998 90 123 45 67 ko'rinishida yozing", "Неверный номер телефона: введите в виде +998 90 123 45 67", "Invalid phone number: write it as +998 90 123 45 67"),
+    ("Telegram username noto'g'ri: 5–32 belgi, lotin harflari, raqam va _", "Неверное имя пользователя Telegram: 5–32 символа, латиница, цифры и _", "Invalid Telegram username: 5–32 characters, Latin letters, digits and _"),
 )

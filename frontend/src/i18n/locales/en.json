@@ -2584,7 +2584,8 @@
         "products": "Products",
         "stores": "Shops",
         "moderation": "Moderation",
-        "norms": "Prices"
+        "norms": "Prices",
+        "navbat": "Waitlist"
       },
       "orders": {
         "period": "Period",
@@ -2642,6 +2643,21 @@
         "log": "Recent changes",
         "save_failed": "Could not save",
         "load_failed": "Could not load the prices"
+      },
+      "waitlist": {
+        "heading": "Korobka estimate: waitlist test",
+        "goal": "Goal: in 2 weeks ≥ 300 visits and ≥ 10% signups, ≥ 150 visits per variant.",
+        "variant": "Variant",
+        "price": "Price",
+        "visits": "Visits",
+        "signups": "Signups",
+        "rate": "%",
+        "total": "Total",
+        "bySource": "By source",
+        "source": "Source",
+        "noSource": "(untagged)",
+        "empty": "No visits yet.",
+        "loadFailed": "Could not load the numbers."
       }
     },
     "order": {
@@ -3408,5 +3424,99 @@
     "banner": "A new version is ready.",
     "apply": "Save and update",
     "not_saved": "The room was not saved, so it did not update. Tap again in a moment."
+  },
+  "waitlist": {
+    "metaTitle": "Korobka estimate — waitlist | andoza.ai",
+    "eyebrow": "Korobka estimate · coming soon",
+    "title": "Know what finishing your apartment will cost before the crew starts",
+    "subtitle": "For a new shell (\"korobka\") apartment: material quantities for every room and approximate labour. Prices are approximate — replace any of them with what you found at the bazaar.",
+    "priceLabel": "Once, for one apartment",
+    "priceNote": "No subscription. Nothing is charged now.",
+    "cta": "Join the waitlist — pay when it launches",
+    "includes": {
+      "heading": "What you get",
+      "items": [
+        "Material quantities for every room by stage: plaster, paint, tiles, laminate, electrics, plumbing",
+        "Quantities apart from prices: replace any price with the market one and the totals recalculate",
+        "Approximate labour, from open Tashkent sources",
+        "PDF and Excel to hand to your usta",
+        "Room sizes in 1 minute, no drawing; works in the browser on any phone"
+      ]
+    },
+    "free": {
+      "heading": "See it free before you pay",
+      "text": "One room's full material list is free — check it against your usta's list."
+    },
+    "guarantee": {
+      "heading": "7-day refund",
+      "text": "If the estimate is no use to you, we refund it within 7 days, no questions asked."
+    },
+    "bonus": {
+      "heading": "For the first 100 buyers",
+      "text": "Until 31 January 2027: send us your usta's material list and we show where it differs from ours. We do this by hand, so the number is limited."
+    },
+    "honesty": {
+      "heading": "Plainly said",
+      "items": [
+        "Prices are approximate: shops and the bazaar differ, which is why you edit them yourself.",
+        "The estimate does not replace your usta's measuring and experience — it is there to check their numbers.",
+        "The service has not launched yet. People on the waitlist hear first."
+      ]
+    },
+    "faq": {
+      "heading": "Questions",
+      "items": [
+        {
+          "q": "My usta estimates for free, though?",
+          "a": "Yes. Korobka estimate is for checking that estimate: compare the quantities and see the difference."
+        },
+        {
+          "q": "I live abroad and pay for the renovation from afar",
+          "a": "That is exactly the case: check the list your usta sent from your phone."
+        },
+        {
+          "q": "Will I end up on a subscription?",
+          "a": "No. You pay once for one apartment; nothing is charged automatically."
+        },
+        {
+          "q": "Does it work on an old phone?",
+          "a": "Yes, it opens in the browser. There is an Android and iPhone app too."
+        },
+        {
+          "q": "When does it launch?",
+          "a": "When it is ready, we message the waitlist on Telegram or by SMS. We ask for no money before that."
+        }
+      ]
+    },
+    "form": {
+      "heading": "Join the waitlist",
+      "subtitle": "Phone or Telegram — whichever suits you.",
+      "kindLabel": "How should we reach you",
+      "kindPhone": "Phone",
+      "phoneLabel": "Your phone number",
+      "phonePlaceholder": "+998 90 123 45 67",
+      "telegramLabel": "Telegram username",
+      "telegramPlaceholder": "@username",
+      "optional": "Optional",
+      "apartmentLabel": "Apartment",
+      "apartmentKorobka": "Korobka (new build)",
+      "apartmentSecondary": "Resale",
+      "abroadLabel": "Are you abroad right now?",
+      "yes": "Yes",
+      "no": "No",
+      "consent": "We let you know when it launches. We use your contact for nothing else and share it with no one.",
+      "sending": "Sending…",
+      "errors": {
+        "phone": "Write the number as +998 90 123 45 67",
+        "telegram": "Username: 5–32 characters, Latin letters, digits and _",
+        "rateLimit": "Too many tries. Please try again a bit later.",
+        "generic": "Could not send. Check your connection and try again."
+      },
+      "done": {
+        "title": "You're on the list!",
+        "text": "We'll tell you first when it launches. You pay nothing now.",
+        "tryFree": "Meanwhile, try the free part"
+      }
+    }
   }
 }
