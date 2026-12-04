@@ -101,3 +101,40 @@ describe('a wall with no door in it (QA J3)', () => {
     expect(withOpenings[0].elements[0]).toMatchObject({ type: 'eshik', position: 0.5 })
   })
 })
+
+describe('a room added through a wall of a room drawn at an angle', () => {
+  // Tester, 2026-12-03 (iPhone): «Mening xonam» was drawn on the phone at an
+  // angle — saved with its real vertices — and the new «Xona» landed across
+  // it, walls crossing. It was hung off the slanted wall's midpoint, so the
+  // wall's far end stood inside it.
+  it('lands clear of it, and with no door into the gap between them', async () => {
+    const t = (35 * Math.PI) / 180
+    const c = Math.cos(t), s = Math.sin(t)
+    const vertices = ([[0, 0], [4000, 0], [4000, 3500], [0, 3500]] as [number, number][])
+      .map(([x, z]) => [x * c - z * s, x * s + z * c] as [number, number])
+    const geometry = {
+      ...useRoomStore.getState().geometry,
+      vertices,
+      walls: vertices.map((_, i) => ({
+        id: String(i),
+        length: Math.hypot(vertices[(i + 1) % 4][0] - vertices[i][0], vertices[(i + 1) % 4][1] - vertices[i][1]),
+        elements: [],
+      })),
+    }
+    useRoomStore.setState({ geometry })
+    const { wallAnchorOf } = await import('@/lib/newRoomFromWall')
+    const { flatOutlineOf, overlappingRooms } = await import('@/lib/flatBoxes')
+    const wall = wallAnchorOf(geometry, '0')!
+    const { result } = setup()
+    await act(async () => { await result.current.createRoomThroughWall(wall, { ...DIMS, wallThicknessMm: 200 }) })
+
+    const pos = api.updateRoom.mock.calls[0][1].state.layoutPos as { x: number; z: number }
+    const created = api.createRoom.mock.calls[0][1].geometry as { walls: { id: string; length: number; elements: unknown[] }[] }
+    const fresh = { walls: created.walls.map((w) => ({ ...w, length: w.length * 1000 })) }
+    expect(overlappingRooms([
+      flatOutlineOf('old', geometry, 0, 0),
+      flatOutlineOf('new', fresh as never, pos.x, pos.z),
+    ])).toEqual([])
+    expect(created.walls.every((w) => w.elements.length === 0)).toBe(true)
+  })
+})

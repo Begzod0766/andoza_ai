@@ -155,6 +155,7 @@ async def apply_for_store(body: StoreApply, current_user: CurrentUser, db: DbSes
         phone=body.phone,
         telegram=body.telegram,
         address=body.address,
+        landmark=body.landmark,
         lat=body.lat,
         lng=body.lng,
         logo_color=body.logo_color,

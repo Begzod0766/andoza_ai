@@ -149,6 +149,37 @@ class TestProfile:
         assert client.patch("/api/v1/usta/profile", json={"phone": None}).status_code == 200
         assert usta.phone == "+998901234567"
 
+    def test_the_map_point_is_saved_on_apply_and_edit_and_returned(self, client):
+        u = _user()
+        db = _as(u, [_R(None)])
+        res = client.post("/api/v1/usta/profile", json={**APPLY, "lat": 41.311081, "lng": 69.240562})
+        assert res.status_code == 201
+        added = db.add.call_args.args[0]
+        assert (added.lat, added.lng) == (41.311081, 69.240562)
+        assert (res.json()["lat"], res.json()["lng"]) == (41.311081, 69.240562)
+
+        usta = _usta(u)
+        _as(u, [_R(usta)])
+        res = client.patch("/api/v1/usta/profile", json={"lat": 41.35, "lng": 69.29})
+        assert res.status_code == 200
+        assert (usta.lat, usta.lng) == (41.35, 69.29)
+        assert (res.json()["lat"], res.json()["lng"]) == (41.35, 69.29)
+
+    def test_sending_null_clears_the_map_point(self, client):
+        u = _user()
+        usta = _usta(u, lat=41.3, lng=69.2)
+        _as(u, [_R(usta)])
+        assert client.patch("/api/v1/usta/profile", json={"lat": None, "lng": None}).status_code == 200
+        assert (usta.lat, usta.lng) == (None, None)
+
+    def test_a_point_off_the_globe_or_only_half_a_point_is_422(self, client):
+        for bad in ({"lat": 91, "lng": 69}, {"lat": 41, "lng": 181}, {"lat": 41.3}, {"lng": 69.2}):
+            u = _user()
+            _as(u, [_R(_usta(u))])
+            assert client.patch("/api/v1/usta/profile", json=bad).status_code == 422, bad
+            _as(_user(), [_R(None)])
+            assert client.post("/api/v1/usta/profile", json={**APPLY, **bad}).status_code == 422, bad
+
     def test_editing_without_a_profile_is_404(self, client):
         _as(_user(), [_R(None)])
         assert client.patch("/api/v1/usta/profile", json={"district": "X"}).status_code == 404

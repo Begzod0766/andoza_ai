@@ -68,6 +68,8 @@ async def apply_as_usta(body: UstaApply, current_user: CurrentUser, db: DbSessio
         telegram=body.telegram,
         price_min=body.price_min,
         price_max=body.price_max,
+        lat=body.lat,
+        lng=body.lng,
         owner_user_id=current_user.id,
         rating=0,
         jobs_count=0,

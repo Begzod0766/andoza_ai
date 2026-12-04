@@ -9,6 +9,7 @@ import {
   clampRoomDimension,
   newRoomGeometry,
   newRoomCentreFromWall,
+  newRoomReach,
   roomsOverlap,
   type LayoutRect,
   type WallAnchor,
@@ -214,10 +215,15 @@ export function useAddRoomNavigation(params: {
       const depthMm = clampRoomDimension(dims.depthMm, "depth");
 
       // Centred on the wall that was tapped, one wall thickness beyond it.
+      //
+      // Measured against this room's real outline, not the wall alone: a
+      // slanted wall (a room drawn on the phone at an angle, or scanned) has
+      // one end standing further out than its middle, and a room hung off the
+      // middle ran into this one — walls crossing, and move mode then unable
+      // to slide it (tester, 2026-12-03). See `newRoomReach`.
+      const added = { widthM: widthMm / 1000, depthM: depthMm / 1000 };
       const pos = newRoomCentreFromWall(
-        myPos, wall,
-        { widthM: widthMm / 1000, depthM: depthMm / 1000 },
-        dims.wallThicknessMm / 1000,
+        myPos, wall, added, dims.wallThicknessMm / 1000, store.geometry,
       );
 
       // Worked out BEFORE the room is created, because a room that cannot be
@@ -259,7 +265,12 @@ export function useAddRoomNavigation(params: {
       // But when the tapped wall has no door that reaches the new room, the
       // new room gets one of its own, centred on the wall it shares — else it
       // was a sealed box, "Ochiqliklar 0 ta" (QA J3). The old room borrows it.
-      const connectingDoor = connectingDoorFor(store.geometry, wall.wallId, { widthMm, depthMm });
+      // Only when the two rooms meet face to face: pushed clear of a slanted
+      // wall, the new room shares no wall with this one, and a door in it
+      // would open onto the gap between them.
+      const connectingDoor = newRoomReach(store.geometry, wall, added).flush
+        ? connectingDoorFor(store.geometry, wall.wallId, { widthMm, depthMm })
+        : null;
       const created = await createRoom(aptId, {
         name: defaultRoomName(),
         ceiling_h: dims.heightMm / 1000,

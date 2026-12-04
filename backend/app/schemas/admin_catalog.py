@@ -97,6 +97,7 @@ class StoreAdminOut(BaseModel):
     phone: str | None
     telegram: str | None
     address: str | None = None
+    landmark: str | None = None
     lat: float | None = None
     lng: float | None = None
     logo_color: str | None
