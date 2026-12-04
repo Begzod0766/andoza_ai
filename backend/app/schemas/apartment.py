@@ -30,7 +30,9 @@ class ApartmentUpdate(BaseModel):
     name: str | None = None
     address: str | None = None
     developer: str | None = None
-    renovation_stage: int | None = Field(default=None, ge=1, le=8)
+    # The mobile card's web Studio stage: 1..7 for an ordinary room, 1..9 for a
+    # bathroom or a kitchen (+ Quvurlar, Jihozlar; frontend/src/lib/phases.ts).
+    renovation_stage: int | None = Field(default=None, ge=1, le=9)
 
 
 class ApartmentWithRooms(ApartmentOut):

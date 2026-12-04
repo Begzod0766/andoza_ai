@@ -34,6 +34,7 @@ import type { UserFurnitureEntry } from "@/store/types";
 import { catalogPick, type MebelPick } from "@/features/studio/placeAt";
 import { plumbingForRoom } from "@/lib/furnitureRoomFit";
 import { fixtureDisplayName } from "@/lib/fixtureName";
+import { PLASTER_LAYERS_MM } from "@/lib/plasterLayer";
 
 /** What the wall ring's Santexnika puts on the tapped wall (PR3, 2026-11-24). */
 export type RingFixture = 'rail' | 'washer' | 'dish' | 'sink' | 'heater' | 'cold' | 'hot' | 'drain';
@@ -127,6 +128,9 @@ type RadialDeps = {
     phone?: boolean;
     /** The wall nearest a floor point: where a machine or a rail picked from the floor's «Mebel» goes. */
     nearestWall?: (point: { x: number; y: number; z: number }) => string | null;
+    /** The wall ring's «Suvoq» (phone QA 2026-12 K11): sets the plaster layer the estimate prices
+     *  (designState.plaster). Undefined: no «Suvoq» on the ring. */
+    setPlasterLayer?: (mm: number) => void;
 };
 
 function surfaceItems(r: NonNullable<RadialState>, deps: RadialDeps): RadialItem[] {
@@ -135,6 +139,7 @@ function surfaceItems(r: NonNullable<RadialState>, deps: RadialDeps): RadialItem
     placeElectrical, placeLight, setCornice, wallpapers, applyWallpaper, applyWallColor, applyWallTile, addRoomThroughWall,
     createWindowStyled, createDoorStyled,
     setFloorPattern, setSkirting, setCeilingDesign, restyleOpening, roomType, placeFixture, waterHeater, mebel, phone, nearestWall,
+    setPlasterLayer,
   } = deps;
   const kind = catalogRoomType(roomType);
   /** A room with a Jihozlar stage (a bathroom, a kitchen): the only rooms with «Santexnika». */
@@ -323,6 +328,21 @@ function surfaceItems(r: NonNullable<RadialState>, deps: RadialDeps): RadialItem
           })),
         })),
       },
+      ...(setPlasterLayer ? [{
+        // The plaster under every finish (phone QA 2026-12 K11): a wall tap offered paint,
+        // paper and tile but no plaster, and the estimate had no plaster line. The layer
+        // here is the estimate's; the shop products are in the Suvoq panel.
+        key: 'suvoq', label: i18n.t('studio.lib.stage.suvoq'), icon: RadialIcons.paint,
+        childLabel: i18n.t('studio.dp.suvoq_layer'),
+        onSelect: () => {},
+        children: [...PLASTER_LAYERS_MM.map((mm) => ({
+          key: `suvoq:${mm}`,
+          label: i18n.t('studio.dp.suvoq_layer_mm', { mm }),
+          icon: RadialIcons.paint,
+          closesMenu: true,
+          onSelect: () => setPlasterLayer(mm),
+        })), panelItem('suvoq:panel', i18n.t('studio.dp.shop_plaster'), 'suvoq')],
+      } satisfies RadialItem] : []),
       {
         // Window styles, straight from the ring. The sheet that asked for
         // width, height, style and colour is still there for a window that

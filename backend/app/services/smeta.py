@@ -49,6 +49,7 @@ PLINTH_PIECE_M: float = 2.5       # standard plinth strip length
 DOOR_WIDTH_DEFAULT_M: float = 0.9  # door width assumed when no geometry data
 
 PLASTER_RATE_KG_M2: float = 8.5      # kg of gypsum plaster per m² (~10mm layer)
+PLASTER_NORM_LAYER_MM: float = 10.0  # the layer PLASTER_RATE_KG_M2 (and the norm's rate) is for
 PLASTER_BAG_KG: int = 30
 PLASTER_BAG_PRICE_UZS: int = 65_000     # hardcoded Tashkent 2024 avg
 
@@ -69,7 +70,6 @@ GALTEL_PIECE_M: float = 2.0        # standard ceiling cornice (galtel) strip len
 # a median of 10 920 so'm, rounded to 11 000.
 GALTEL_PIECE_PRICE_UZS: int = 11_000
 
-ELEC_POINTS_DEFAULT: int = 8      # sockets + switches estimate per room
 ELEC_AVG_RUN_M: float = 8.0
 ELEC_SLACK: float = 1.15
 ELEC_CABLE_PRICE_UZS: int = 10_000   # UZS per cable-metre estimate
@@ -200,7 +200,7 @@ NON_WALL_SURFACE_KEYS: frozenset[str] = frozenset({"floor", "ceiling"})
 # estimate's own lines (the ceiling's board, profile, strip, cornice). It prices that line in
 # place of the shop's cheapest product, and, the price being the user's own pick, exactly.
 PICKED_PRODUCT_PREFIX = "smeta:"
-PICKABLE_SMETA_KEYS: frozenset[str] = frozenset({"gipsokarton", "profil", "led_lenta", "galtel", "sochiq_quritgich", "sochiq_quritgich_el"})
+PICKABLE_SMETA_KEYS: frozenset[str] = frozenset({"gipsokarton", "profil", "led_lenta", "galtel", "sochiq_quritgich", "sochiq_quritgich_el", "suvoq"})
 
 
 def _is_wall_surface_key(key: str) -> bool:
@@ -314,13 +314,9 @@ class ComputedEstimate:
     total_uzs: int = 0
     total_min: int = 0
     total_max: int = 0
-    # An electrical line is always present (compute_estimate always adds
-    # one) — has_electrical says whether one exists at all, and
-    # electrical_confirmed says whether it's backed by real placed point
-    # counts rather than the ELEC_POINTS_DEFAULT fallback. The two used to
-    # be conflated under has_electrical alone, which showed "Yo'q" (no
-    # electrical work) right next to a visible electrical line whenever the
-    # count was only a fallback guess.
+    # has_electrical says whether an electrical line exists at all (none when
+    # no point is placed, since phone QA 2026-12 K11), and electrical_confirmed
+    # whether one is backed by real placed points or a measured run.
     has_electrical: bool = False
     electrical_confirmed: bool = False
 
@@ -546,14 +542,30 @@ def _bag_from_shop(material: "Material | None") -> tuple[float, int] | None:
     return None
 
 
+def plaster_thickness_mm(room: "Room") -> float | None:
+    """The plaster layer chosen in the studio's Suvoq stage (designState.plaster.thicknessMm,
+    phone QA 2026-12 K11), in mm; None when none was chosen or it cannot be read."""
+    plaster = _design_state(room).get("plaster")
+    if not isinstance(plaster, dict):
+        return None
+    mm = plaster.get("thicknessMm")
+    if isinstance(mm, bool) or not isinstance(mm, (int, float)) or not math.isfinite(mm) or mm <= 0:
+        return None
+    return float(mm)
+
+
 def _plaster_line(
-    room: "Room", norms_map: "dict[str, Norm]", material: "Material | None" = None
+    room: "Room", norms_map: "dict[str, Norm]", material: "Material | None" = None,
+    thickness_mm: float | None = None,
 ) -> ComputedLine:
-    """Suvoq (wet plaster) — required only when a room starts from 'xom'."""
+    """Suvoq (wet plaster) — required only when a room starts from 'xom'. The norm's rate is
+    for a 10 mm layer; a layer chosen in the studio (*thickness_mm*) scales it."""
     net_wall = _float(room.net_wall_area)
     plaster_norm = norms_map.get("suvoq")
     plaster_params = plaster_norm.params if plaster_norm and plaster_norm.params else {}
     rate = float(plaster_params.get("rate_kg_m2", PLASTER_RATE_KG_M2))
+    if thickness_mm:
+        rate = round(rate * thickness_mm / PLASTER_NORM_LAYER_MM, 2)
     bag_kg = int(plaster_params.get("bag_kg", PLASTER_BAG_KG))
     price = int(plaster_params.get("bag_price_uzs", PLASTER_BAG_PRICE_UZS))
     approximate = plaster_norm is None
@@ -1654,9 +1666,17 @@ def _plinth_line(
 
 # floorType (the studio's) -> how it is laid and priced, and the shop finishes to price it
 # from, best first. Concrete is not bought, so it has no entry.
+# The median of every board floor the shops sell, laminate and parquet together
+# (app.services.estimate_catalog). The studio's «Parket» lays the same boards as «Laminat»
+# (frontend lib/parquetBoards), and the shops' parquet alone is mostly premium: its median
+# was a HARO board at 1 068 000 so'm/m², half to nearly all of a room's estimate (phone QA
+# 2026-12 K11). No one product of the pool is what the user chose, so the line names none.
+BOARD_FLOOR_KEY = "finish:board"
+PARQUET_AVG_LABEL = "Parket (o'rtacha narx)"
+
 _DESIGNED_FLOORS: dict[str, tuple[str, tuple[str, ...]]] = {
     "laminate": ("laminat", ("finish:laminat",)),
-    "parquet": ("laminat", ("finish:parket", "finish:laminat")),
+    "parquet": ("laminat", (BOARD_FLOOR_KEY, "finish:parket", "finish:laminat")),
     "tile": ("plitka", ("finish:plitka",)),
 }
 
@@ -1693,7 +1713,9 @@ def _designed_floor_lines(
     if kind == "plitka":
         stand_in, named = _tile_stand_in(catalog, [_floor_tile_size(room)])
     else:
-        stand_in = next((catalog[k] for k in keys if catalog.get(k) is not None), None)
+        key = next((k for k in keys if catalog.get(k) is not None), None)
+        stand_in = catalog[key] if key else None
+        named = key != BOARD_FLOOR_KEY
     if stand_in is None:
         plinth = _skirting_lines(room, norms_map, catalog.get("plintus"), tile_floor=kind == "plitka")
         return [_norm_floor_tile_line(room), *plinth] if kind == "plitka" else plinth
@@ -1705,8 +1727,9 @@ def _designed_floor_lines(
     lines[0].is_approximate = True
     lines[0].warning = FINISH_STAND_IN_NOTE
     if not named:
-        # The median of every tile in the shops: no one tile of them is what the user chose.
-        lines[0].label, lines[0].material_id = "Pol plitkasi (o'rtacha narx)", None
+        # The median of every tile (or board floor) in the shops: no one of them is what the user chose.
+        lines[0].label = "Pol plitkasi (o'rtacha narx)" if kind == "plitka" else PARQUET_AVG_LABEL
+        lines[0].material_id = None
         lines[0].store_name = lines[0].store_id = lines[0].image_url = None
     elif lines[0].store_name is None:
         src = _source(stand_in)
@@ -3002,16 +3025,16 @@ def _electrical_line(
     norms_map: "dict[str, Norm]",
     wiring_meters: float | None = None,
     cable: "Material | None" = None,
-) -> ComputedLine:
+) -> ComputedLine | None:
     """Electrical cable estimate.
 
     Prefers *wiring_meters* — the real cable run measured off the placed
     layout and stored on ``room_electrical.wiring_meters``. Falls back to
     counting placed points
     from room.state (keys: 'electricals' and 'lights', saved by StudioPage)
-    and multiplying by an average per-point run, and finally to
-    ELEC_POINTS_DEFAULT — the last of which is the only branch that is
-    genuinely a guess, and the only one marked approximate.
+    and multiplying by an average per-point run. With neither there is no
+    cable to buy and no line (None): the old guess of 8 points billed
+    cable for points nobody placed (phone QA 2026-12 K11).
 
     The callers hand ``wiring_meters`` in rather than reading it off the
     ORM here on purpose: this module is sync and pure, and a lazy-loaded
@@ -3065,25 +3088,20 @@ def _electrical_line(
     placed_lights = state.get("lights") or []
     actual_count = len(placed_electricals) + len(placed_lights)
 
-    if actual_count > 0:
-        elec_points = actual_count
-        is_approximate = False
-        warning_text = (
-            "Elektr kabel hisob-kitobi haqiqiy nuqtalar soniga asoslanadi. "
-            f"Elektrik sxemasini elektrik ustasi bilan tasdiqlang.{norm_warning_suffix}"
-        )
-    else:
-        elec_points = int(elec_params.get("points_default", ELEC_POINTS_DEFAULT))
-        is_approximate = True
-        warning_text = (
-            "Bu taxminiy hisob: elektr nuqtalari soni kiritilmagan. "
-            "Elektrik sxemasini elektrik ustasi bilan "
-            f"tasdiqlang.{norm_warning_suffix}"
-        )
+    # No point placed and no measured run: no cable. Billing a guessed 8 points here put
+    # cable in the estimate of every room, electrics or not (phone QA 2026-12 K11).
+    if actual_count == 0:
+        return None
+    elec_points = actual_count
+    is_approximate = False
+    warning_text = (
+        "Elektr kabel hisob-kitobi haqiqiy nuqtalar soniga asoslanadi. "
+        f"Elektrik sxemasini elektrik ustasi bilan tasdiqlang.{norm_warning_suffix}"
+    )
 
     cable_m = math.ceil(elec_points * avg_run_m * slack)
     return _make_line(
-        label="Elektr kabel (taxminiy)" if is_approximate else "Elektr kabel",
+        label="Elektr kabel",
         formula=(
             f"{elec_points} nuqta × {avg_run_m} m × "
             f"{slack} (zaxira) = {cable_m} m"
@@ -3306,9 +3324,8 @@ def recompute_totals(lines: list[ComputedLine]) -> ComputedEstimate:
     # Wider band on the approximate portion — its price is a guess, so the
     # upper bound should reflect that it could run considerably higher.
     total_max = int((total_exact_uzs + total_approx_uzs * 1.3) * 1.1)
-    # has_electrical: any electrical line at all (there always is one).
-    # electrical_confirmed: only when it's backed by real placed point
-    # counts, not the ELEC_POINTS_DEFAULT fallback guess.
+    # has_electrical: any electrical line at all (none with no point placed).
+    # electrical_confirmed: one not flagged approximate.
     has_electrical = any(ln.category == "elektr" for ln in lines)
     electrical_confirmed = any(
         ln.category == "elektr" and not ln.is_approximate for ln in lines
@@ -3435,11 +3452,17 @@ def compute_estimate(
     #    regardless of whether the finish is paint or wallpaper, so       #
     #    mixed-finish rooms never double-count prep material.             #
     # ------------------------------------------------------------------ #
-    if needs_wall_prep and _float(room.net_wall_area) > 0:
+    # The plaster chosen in the Suvoq stage (a layer, or the shop product): a line of its own
+    # even before any wall finish is picked (phone QA 2026-12 K11). Primer and putty still
+    # come with a finish only.
+    plaster_mm = plaster_thickness_mm(room)
+    plaster_pick = _picked_products(surfaces, materials_map).get("suvoq")
+    plaster_chosen = plaster_mm is not None or plaster_pick is not None
+    if (needs_wall_prep or plaster_chosen) and _float(room.net_wall_area) > 0:
         idx = stage_index(current_state)
         if idx < stage_index(STAGE_SUVOQ):
-            lines.append(_plaster_line(room, norms_map, catalog.get("suvoq")))
-        if idx < stage_index(STAGE_SHPAKLOVKA):
+            lines.append(_plaster_line(room, norms_map, plaster_pick or catalog.get("suvoq"), plaster_mm))
+        if needs_wall_prep and idx < stage_index(STAGE_SHPAKLOVKA):
             lines.append(_grunt_line(room, norms_map, catalog.get("grunt")))
             putty = _putty_line(room, norms_map, catalog.get("shpatlyovka"), sum(a for _, a in _tile_wall_areas(room)))
             if putty is not None:
@@ -3580,7 +3603,8 @@ def compute_estimate(
     #    otherwise actual point counts from state, otherwise a guess.      #
     # ------------------------------------------------------------------ #
     elec_line = _electrical_line(room, norms_map, wiring_meters, catalog.get("kabel"))
-    lines.append(elec_line)
+    if elec_line is not None:
+        lines.append(elec_line)
     # 5b. The devices on those points, and the work of fitting them.
     lines.extend(_electrical_device_lines(room, catalog))
 

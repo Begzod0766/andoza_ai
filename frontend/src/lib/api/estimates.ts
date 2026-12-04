@@ -53,7 +53,7 @@ export interface EstimateResponse {
   total_min: number;
   total_max: number;
   created_at: string;
-  /** An electrical line is always present — this is nearly always true. */
+  /** Whether the estimate has an electrical line at all: none until a point is placed (K11). */
   has_electrical: boolean;
   /** Whether has_electrical is backed by real placed point counts rather
    *  than the fallback default guess. */

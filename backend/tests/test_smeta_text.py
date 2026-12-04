@@ -31,6 +31,7 @@ class TestLabel:
         assert localize_label("Plintus (2.5 m dona)", "en") == "Skirting board (2.5 m piece)"
         assert localize_label("Oboy devor A: Erismann 1234", "en") == "Wallpaper, wall A: Erismann 1234"
         assert localize_label("Elektr kabel (taxminiy)", "en") == "Electrical cable (approximate)"
+        assert localize_label("Parket (o'rtacha narx)", "ru") == "Паркет (средняя цена)"
         assert localize_label("Bo'yoq: Bo'yoq (material tanlanmagan)", "en") == "Paint: Paint (no product chosen)"
         assert localize_label("Chiroq: Osma chiroq", "en") == "Light fixture: Pendant light"
         assert localize_label("Suvoq (gips) 30 kg qop", "ru") == "Штукатурка (гипсовая), мешок 30 кг"

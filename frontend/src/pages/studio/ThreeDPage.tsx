@@ -1591,6 +1591,7 @@ export default function ThreeDPage() {
           placeLight: placeLightAt,
           setCornice: (trim) => useRoomStore.getState().setDesignState({ cornice: trim }),
           setSkirting: (trim) => useRoomStore.getState().setDesignState({ skirting: trim }),
+          setPlasterLayer: (mm) => useRoomStore.getState().setDesignState({ plaster: { thicknessMm: mm } }),
           // Settings ride across a switch, as the panel does it: a border
           // width chosen for one profile is still what the room wants.
           setCeilingDesign: (id) => useRoomStore.getState().setDesignState({
