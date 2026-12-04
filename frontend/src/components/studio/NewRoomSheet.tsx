@@ -82,6 +82,12 @@ export function NewRoomSheet({ isOpen, side, defaultHeightMm, busy, onClose, onC
     heightMm: defaultHeightMm ?? NEW_ROOM_DEFAULT_MM.height,
     wallThicknessMm: NEW_ROOM_DEFAULT_MM.wallThickness,
   });
+  // What is in a field while it is being typed in. Clamping every keystroke
+  // made a number untypable — "4000" went 4 → 1200 before the second digit,
+  // and an emptied field jumped straight back (QA J5). So the field shows what
+  // was typed, `dims` keeps the clamped value that would be used, and leaving
+  // the field drops the draft so it shows that value.
+  const [drafts, setDrafts] = useState<Partial<Record<RoomDimensionKey, string>>>({});
   const panelRef = useRef<HTMLDivElement>(null);
 
   // Fresh defaults each time it opens: the sheet is a one-shot decision, and
@@ -94,6 +100,7 @@ export function NewRoomSheet({ isOpen, side, defaultHeightMm, busy, onClose, onC
       heightMm: clampRoomDimension(defaultHeightMm ?? NEW_ROOM_DEFAULT_MM.height, 'height'),
       wallThicknessMm: NEW_ROOM_DEFAULT_MM.wallThickness,
     });
+    setDrafts({});
   }, [isOpen, defaultHeightMm]);
 
   useEffect(() => {
@@ -112,6 +119,17 @@ export function NewRoomSheet({ isOpen, side, defaultHeightMm, busy, onClose, onC
   const value = (key: RoomDimensionKey) => dims[FIELD_OF[key]];
   const setValue = (key: RoomDimensionKey, mm: number) =>
     setDims((d) => ({ ...d, [FIELD_OF[key]]: clampRoomDimension(mm, key) }));
+  const dropDraft = (key: RoomDimensionKey) =>
+    setDrafts(({ [key]: _gone, ...rest }) => rest);
+  const step = (key: RoomDimensionKey, by: number) => {
+    dropDraft(key);
+    setValue(key, value(key) + by);
+  };
+  const typed = (key: RoomDimensionKey, raw: string) => {
+    setDrafts((d) => ({ ...d, [key]: raw }));
+    const mm = Number(raw);
+    if (raw.trim() !== '' && Number.isFinite(mm)) setValue(key, mm);
+  };
 
   const iso = useMemo(
     () => isometricRoom(dims.widthMm, dims.depthMm, dims.heightMm),
@@ -167,13 +185,13 @@ export function NewRoomSheet({ isOpen, side, defaultHeightMm, busy, onClose, onC
             const label = t(labelKey);
             const { min, max } = NEW_ROOM_LIMITS_MM[key];
             // A wall moves in centimetres; a room in tenths of a metre.
-            const step = key === 'wallThickness' ? 10 : 100;
+            const stepMm = key === 'wallThickness' ? 10 : 100;
             return (
               <div key={key} className="flex items-center justify-between py-2.5 border-b border-[#EDEEF1] last:border-0">
                 <p className="text-[14px] font-semibold text-gray-800">{label}</p>
                 <div className="flex items-center gap-2">
                   <button
-                    onClick={() => setValue(key, value(key) - step)}
+                    onClick={() => step(key, -stepMm)}
                     aria-label={t('studio.shared.decrease', { label })}
                     disabled={value(key) <= min}
                     className="w-9 h-9 rounded-full bg-[#EDEEF1] text-gray-700 text-lg font-bold flex items-center justify-center disabled:opacity-40"
@@ -187,15 +205,17 @@ export function NewRoomSheet({ isOpen, side, defaultHeightMm, busy, onClose, onC
                     type="number"
                     inputMode="numeric"
                     aria-label={t('studio.shared.mm_aria', { label })}
-                    value={value(key)}
+                    value={drafts[key] ?? value(key)}
                     min={min}
                     max={max}
-                    step={step}
-                    onChange={(e) => setValue(key, Number(e.target.value))}
+                    step={stepMm}
+                    onChange={(e) => typed(key, e.target.value)}
+                    onBlur={() => dropDraft(key)}
+                    onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
                     className="w-[72px] h-9 rounded-lg bg-[#F6F7F9] text-center text-[14px] font-bold text-gray-900 ring-1 ring-black/5"
                   />
                   <button
-                    onClick={() => setValue(key, value(key) + step)}
+                    onClick={() => step(key, stepMm)}
                     aria-label={t('studio.shared.increase', { label })}
                     disabled={value(key) >= max}
                     className="w-9 h-9 rounded-full bg-[#EDEEF1] text-gray-700 text-lg font-bold flex items-center justify-center disabled:opacity-40"

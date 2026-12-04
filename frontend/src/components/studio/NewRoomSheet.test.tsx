@@ -74,6 +74,41 @@ describe('NewRoomSheet', () => {
     expect(onConfirm.mock.calls[0][0].widthMm).toBe(NEW_ROOM_LIMITS_MM.width.max)
   })
 
+  // QA J5 (2026-12-03): every keystroke was clamped on the spot, so typing
+  // "4000" went 4 → 1200, and clearing the field jumped back to 1200 — on a
+  // phone the number could only be set with ~35 taps of +/−.
+  it('lets a number be typed digit by digit, without snapping mid-way', () => {
+    const onConfirm = vi.fn()
+    render(<NewRoomSheet isOpen side="south" onClose={noop} onConfirm={onConfirm} />)
+    const input = screen.getByLabelText('Eni, mm') as HTMLInputElement
+    fireEvent.focus(input)
+    for (const typed of ['', '4', '40', '400', '4000']) {
+      fireEvent.change(input, { target: { value: typed } })
+      expect(input.value).toBe(typed)
+    }
+    fireEvent.blur(input)
+    expect(input.value).toBe('4000')
+    fireEvent.click(screen.getByRole('button', { name: 'Yaratish' }))
+    expect(onConfirm.mock.calls[0][0].widthMm).toBe(4000)
+  })
+
+  it('pulls a too-small typed number up to the limit when the field is left', () => {
+    render(<NewRoomSheet isOpen side="south" onClose={noop} onConfirm={noop} />)
+    const input = screen.getByLabelText('Eni, mm') as HTMLInputElement
+    fireEvent.change(input, { target: { value: '5' } })
+    expect(input.value).toBe('5')
+    fireEvent.blur(input)
+    expect(input.value).toBe(String(NEW_ROOM_LIMITS_MM.width.min))
+  })
+
+  it('goes back to the last good number when the field is left empty', () => {
+    render(<NewRoomSheet isOpen side="south" onClose={noop} onConfirm={noop} />)
+    const input = screen.getByLabelText('Eni, mm') as HTMLInputElement
+    fireEvent.change(input, { target: { value: '' } })
+    fireEvent.blur(input)
+    expect(input.value).toBe(String(NEW_ROOM_DEFAULT_MM.width))
+  })
+
   it('steps by 10 cm', () => {
     render(<NewRoomSheet isOpen side="north" onClose={noop} onConfirm={noop} />)
     fireEvent.click(screen.getByRole('button', { name: 'Eni oshirish' }))
