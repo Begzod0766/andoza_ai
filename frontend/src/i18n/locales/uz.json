@@ -555,10 +555,20 @@
         "tekis": "Tekis"
       },
       "camera": {
-        "c360_title": "360",
+        "c360_title": "Atrofga qarash",
         "c360_label": "360 kamera — xona o'rtasidan",
         "n_title": "{{n}}-kamera",
-        "n_label": "{{n}}-kamera — burchakdan"
+        "n_label": "{{n}}-kamera — burchakdan",
+        "guruh_korinish": "Ko'rinish",
+        "guruh_rasm": "Rasm uchun",
+        "umumiy": "Umumiy",
+        "old": "Old devor",
+        "chap": "Chap devor",
+        "ong": "O'ng devor",
+        "yuqori": "Yuqoridan",
+        "burchakdan": "Burchakdan",
+        "qaytarish": "Boshlang'ich ko'rinish",
+        "shu_korinish": "Shu ko'rinishni rasmga olish"
       },
       "unnamed_room": "Xona",
       "default_apartment": "Xonadon",
@@ -1756,6 +1766,7 @@
     "kamera_kerak": "360 kamerani tanlang — yangi render shu kameradan olinadi",
     "kadr": {
       "sarlavha": "{{n}}-kamera kadri",
+      "sarlavha_korinish": "Shu ko'rinish kadri",
       "maslahat": "Telefonda rasmni bosib turib ham saqlash mumkin",
       "saqlash": "Saqlash",
       "olish": "Rasmga olish",

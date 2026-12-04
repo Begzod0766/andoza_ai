@@ -1,7 +1,8 @@
 import { useMemo, useRef } from "react";
-import { useWallFocusStore } from "@/store/wallFocusStore";
+import { useWallFocusStore, VIEW_TURN } from "@/store/wallFocusStore";
 import { wallFraming } from "@/lib/wallFraming";
 import { wallDefsFromVertices } from "@/lib/wallDefsFromVertices";
+import { pickSideWalls, topViewFraming } from "@/lib/viewPresets";
 
 type Vec3 = [number, number, number];
 
@@ -36,8 +37,16 @@ export function useCameraGoal({ framedCam, framedKey, presetVersion, vertices, w
 
   const raw = useMemo(() => {
     if (!turnTo || !vertices || vertices.length < 3) return null;
-    return wallFraming(Object.values(wallDefsFromVertices(vertices, wallIds)), turnTo, { height, fovDeg, aspect });
-  }, [turnTo, vertices, wallIds, height, fovDeg, aspect]);
+    const walls = Object.values(wallDefsFromVertices(vertices, wallIds));
+    // A ready view (spec 2026-12-04, 6A): the sides are named from the room's opening view.
+    if (turnTo.startsWith(VIEW_TURN)) {
+      const view = turnTo.slice(VIEW_TURN.length);
+      if (view === "top") return topViewFraming(walls, framedCam, { heightM: height, fovDeg, aspect });
+      const side = pickSideWalls(walls, framedCam)[view as "front" | "left" | "right"] ?? null;
+      return wallFraming(walls, side, { height, fovDeg, aspect });
+    }
+    return wallFraming(walls, turnTo, { height, fovDeg, aspect });
+  }, [turnTo, vertices, wallIds, height, fovDeg, aspect, framedCam]);
   const key = JSON.stringify(raw);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on the numbers
   const wallFrame = useMemo(() => raw, [key]);

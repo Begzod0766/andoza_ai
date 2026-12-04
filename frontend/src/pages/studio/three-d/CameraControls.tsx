@@ -25,15 +25,20 @@ const DOUBLE_TAP_PX = 30;
 export function DoubleClickFocus({
   controlsRef,
   onEmpty,
+  onFocus,
 }: {
   controlsRef: RefObject<OrbitControlsImpl | null>;
   onEmpty: () => void;
+  /** The pivot moved to what was tapped: the view is the user's own now (tester item 6). */
+  onFocus?: () => void;
 }) {
   const { gl, camera, scene } = useThree();
   const rc = useMemo(() => new THREE.Raycaster(), []);
   const goal = useRef<THREE.Vector3 | null>(null);
   const onEmptyRef = useRef(onEmpty);
   onEmptyRef.current = onEmpty;
+  const onFocusRef = useRef(onFocus);
+  onFocusRef.current = onFocus;
 
   useEffect(() => {
     const el = gl.domElement;
@@ -51,7 +56,7 @@ export function DoubleClickFocus({
         // skip invisible hit-helpers (transparent opacity-0 planes)
         return !(m && m.transparent && m.opacity < 0.05);
       });
-      if (hit) { goal.current = hit.point.clone(); tapNote("camera-focus", "double tap: the pivot moves to what was tapped"); }
+      if (hit) { goal.current = hit.point.clone(); onFocusRef.current?.(); tapNote("camera-focus", "double tap: the pivot moves to what was tapped"); }
       else { tapNote("camera-recentre", "double tap on empty space"); onEmptyRef.current(); }
     };
     // A double tap read from pointer events, not `dblclick` (#173): a `dblclick` listener makes iOS
@@ -290,3 +295,49 @@ export function ProportionalPinch({ controlsRef, pinchingRef, W, D, H }: {
   return null;
 }
 
+
+/** Closer than this, metres, and a press-and-release left the view where it was (a tap). */
+const VIEW_MOVED_M = 0.01;
+
+/**
+ * Calls `onMoved` when the user turns, pans or zooms the camera themselves (tester item 6, spec
+ * 2026-12-04): the ready view they had picked no longer holds, so the list stops marking it and
+ * ⟲ shows. Read from the camera and pivot at the gesture's start and end, not from `start` alone:
+ * OrbitControls fires `start` on every press, a tap on a wall included.
+ */
+export function watchViewMoved(
+  controls: Pick<OrbitControlsImpl, "addEventListener" | "removeEventListener"> & { target: THREE.Vector3 },
+  camera: THREE.Camera,
+  onMoved: () => void,
+): () => void {
+  let from: { position: THREE.Vector3; target: THREE.Vector3 } | null = null;
+  const onStart = () => { from = { position: camera.position.clone(), target: controls.target.clone() }; };
+  const onEnd = () => {
+    const f = from;
+    from = null;
+    if (!f) return;
+    if (f.position.distanceTo(camera.position) > VIEW_MOVED_M || f.target.distanceTo(controls.target) > VIEW_MOVED_M) onMoved();
+  };
+  controls.addEventListener("start", onStart);
+  controls.addEventListener("end", onEnd);
+  return () => {
+    controls.removeEventListener("start", onStart);
+    controls.removeEventListener("end", onEnd);
+  };
+}
+
+/** `watchViewMoved` on the scene's orbit controls. */
+export function ViewMovedWatcher({ controlsRef, onMoved }: {
+  controlsRef: RefObject<OrbitControlsImpl | null>;
+  onMoved: () => void;
+}) {
+  const { camera } = useThree();
+  const onMovedRef = useRef(onMoved);
+  onMovedRef.current = onMoved;
+  useEffect(() => {
+    const controls = controlsRef.current;
+    if (!controls) return;
+    return watchViewMoved(controls, camera, () => onMovedRef.current());
+  }, [controlsRef, camera]);
+  return null;
+}

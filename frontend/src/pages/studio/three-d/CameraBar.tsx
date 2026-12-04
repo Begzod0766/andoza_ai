@@ -1,11 +1,12 @@
 import { useTranslation } from "react-i18next";
-import { Camera, Sparkles } from "lucide-react";
+import { ArrowDownToLine, Camera, Home, PanelLeft, PanelRight, RotateCcw, Sparkles, Square } from "lucide-react";
+import { VIEW_CHOICES, type ViewChoice } from "@/lib/viewPresets";
 import { CAMERA_CHOICES, cameraLabel, cameraTitle, RENDER_ASPECTS, type RenderAspect } from "@/lib/roomCameras";
 import { AiDesignerButton, CameraButton, LockButton } from "./CanvasButtons";
 import { MoveRoomsButton } from "./RoomSlide";
 import { cameraRowRightInset, showsEditingCorners } from "./cameraViewChrome";
 
-export interface CameraBarProps {
+export interface CameraBarProps extends CameraViewProps {
   /** Whether the camera button has its list open. */
   listOpen: boolean;
   onToggleList(): void;
@@ -41,45 +42,110 @@ export interface CameraBarProps {
    * by accident. Flat stands at the top right there, so the row stops short of it.
    */
   compact?: boolean;
+  /** ⟲: back to the opening view (spec 2026-12-04, 6A). */
+  onResetView(): void;
+}
+
+const VIEW_ICONS: Record<ViewChoice, typeof Home> = {
+  overview: Home, front: Square, left: PanelLeft, right: PanelRight, top: ArrowDownToLine,
+};
+const VIEW_LABEL_KEYS = {
+  overview: "studio.lib.camera.umumiy", front: "studio.lib.camera.old", left: "studio.lib.camera.chap",
+  right: "studio.lib.camera.ong", top: "studio.lib.camera.yuqori",
+} as const satisfies Record<ViewChoice, string>;
+
+/** What the camera list needs beyond the cameras themselves (spec 2026-12-04, 6A + 6b). */
+export interface CameraViewProps {
+  /** The ready view last picked; null once the user moved the camera themselves. */
+  view: ViewChoice | null;
+  onView(view: ViewChoice): void;
+  /** False where turning the free camera means nothing (move-rooms mode). */
+  showViews: boolean;
+  /** 6b: a free still of the view on screen. */
+  onSnapshot(): void;
 }
 
 /**
- * The cameras to stand at: the 360 one and the fixed ones. `place` puts it beside its button —
- * rising from the desktop's bottom row (`bottom-full`), dropping from the phone's header
- * (`top-full`). Absolutely placed, so opening it moves nothing.
+ * The camera list, in two groups (tester item 6, spec 2026-12-04):
+ *  - «Ko'rinish»: ready views that only turn the free camera (lib/viewPresets) — the user keeps
+ *    turning it with a finger afterwards;
+ *  - «Rasm uchun»: a still of the view on screen (6b), the 360 camera and the four corner cameras,
+ *    the corners as one row of numbered buttons so the list stays short on a phone.
+ * On a card rather than as loose chips: group titles over the 3D room would not read. `place`
+ * puts it beside its button — rising from the desktop's bottom row (`bottom-full`), dropping from
+ * the phone's header (`fixed`, across the screen under the header: anchored to its button it ran
+ * off the right edge). Laid over the room, so opening it moves nothing.
  */
-export function CameraList({ place, onPick, panorama, cameraStation }: {
+export function CameraList({ place, onPick, panorama, cameraStation, view, onView, showViews, onSnapshot }: {
   place: string;
   onPick(station: number | null): void;
   panorama: boolean;
   cameraStation: number | null;
-}) {
+} & CameraViewProps) {
+  const { t } = useTranslation();
+  const free = !panorama && cameraStation == null;
+  const row = (active: boolean) =>
+    `h-11 w-full pl-2 pr-4 rounded-xl flex items-center gap-2.5 whitespace-nowrap text-[13px] font-bold transition-colors ${
+      active ? "bg-brand text-white" : "text-brand hover:bg-brand/5"
+    }`;
+  const badge = (active: boolean) =>
+    `w-7 h-7 shrink-0 rounded-full flex items-center justify-center text-[11px] ${active ? "bg-white/20" : "bg-brand/10"}`;
+  const title = "px-2 pt-1 pb-0.5 text-[11px] font-semibold uppercase tracking-wide text-gray-400";
+  const c360 = CAMERA_CHOICES.find((c) => c.station == null)!;
+  const corners = CAMERA_CHOICES.filter((c) => c.station != null);
+
   return (
     <div
       data-testid="camera-list"
-      className={`absolute ${place} z-10 flex w-max items-start gap-1.5 animate-[radialpop_120ms_ease-out]`}
+      className={`${place} z-10 flex min-w-[13rem] flex-col gap-1 rounded-2xl bg-white/95 p-1.5 shadow-xl ring-1 ring-black/5 animate-[radialpop_120ms_ease-out]`}
     >
-      {CAMERA_CHOICES.map((c) => {
-        const active = c.station == null ? panorama : cameraStation === c.station;
-        return (
-          <button
-            key={c.labelKey + (c.n ?? '')}
-            onClick={() => onPick(c.station)}
-            title={cameraLabel(c)}
-            aria-pressed={active}
-            className={`h-10 pl-3 pr-4 rounded-full flex items-center gap-2 whitespace-nowrap text-[13px] font-bold shadow-lg ring-1 transition-colors ${
-              active ? 'bg-brand text-white ring-brand/40' : 'bg-white/95 text-brand ring-black/5'
-            }`}
-          >
-            <span className={`w-6 h-6 rounded-full flex items-center justify-center text-[11px] ${
-              active ? 'bg-white/20' : 'bg-brand/10'
-            }`}>
-              {c.badge}
-            </span>
-            {cameraTitle(c)}
-          </button>
-        );
-      })}
+      {showViews && (
+        <div role="group" aria-label={t("studio.lib.camera.guruh_korinish")} className="flex flex-col">
+          <p aria-hidden className={title}>{t("studio.lib.camera.guruh_korinish")}</p>
+          {VIEW_CHOICES.map((v) => {
+            const active = free && view === v;
+            const Icon = VIEW_ICONS[v];
+            return (
+              <button key={v} type="button" onClick={() => onView(v)} aria-pressed={active} className={row(active)}>
+                <span className={badge(active)}><Icon className="w-4 h-4" aria-hidden /></span>
+                {t(VIEW_LABEL_KEYS[v])}
+              </button>
+            );
+          })}
+        </div>
+      )}
+      <div role="group" aria-label={t("studio.lib.camera.guruh_rasm")} className="flex flex-col">
+        <p aria-hidden className={title}>{t("studio.lib.camera.guruh_rasm")}</p>
+        <button type="button" onClick={onSnapshot} className={row(false)}>
+          <span className={badge(false)}><Camera className="w-4 h-4" aria-hidden /></span>
+          {t("studio.lib.camera.shu_korinish")}
+        </button>
+        <button type="button" onClick={() => onPick(null)} title={cameraLabel(c360)} aria-pressed={panorama} className={row(panorama)}>
+          <span className={badge(panorama)}>{c360.badge}</span>
+          {cameraTitle(c360)}
+        </button>
+        <div className="flex items-center gap-1.5 pl-2 pr-1">
+          <span className="mr-auto pr-2 text-[13px] font-bold text-brand">{t("studio.lib.camera.burchakdan")}</span>
+          {corners.map((c) => {
+            const active = cameraStation === c.station;
+            return (
+              <button
+                key={c.n}
+                type="button"
+                onClick={() => onPick(c.station)}
+                title={cameraLabel(c)}
+                aria-label={cameraLabel(c)}
+                aria-pressed={active}
+                className={`h-11 w-11 shrink-0 rounded-full text-[13px] font-bold transition-colors ${
+                  active ? "bg-brand text-white" : "bg-brand/10 text-brand hover:bg-brand/15"
+                }`}
+              >
+                {c.badge}
+              </button>
+            );
+          })}
+        </div>
+      </div>
     </div>
   );
 }
@@ -122,6 +188,7 @@ export function CameraBar(p: CameraBarProps) {
   // Everything but the camera button, while its list is open (see above). On a phone the list
   // drops from the header over this row, so all of it steps aside.
   const hide = p.listOpen ? "invisible" : "";
+  const free = !p.panorama && p.cameraStation == null;
   const place = p.compact ? `top-16 left-3 ${inset}` : `bottom-5 left-4 ${inset}`;
 
   return (
@@ -153,9 +220,27 @@ export function CameraBar(p: CameraBarProps) {
               corner, and it reads as having come OUT of the button it is
               anchored to. Absolutely placed, so opening it moves nothing. */}
           {p.listOpen && (
-            <CameraList place="bottom-full left-0 mb-2 flex-col-reverse" onPick={p.onPick} panorama={p.panorama} cameraStation={p.cameraStation} />
+            <CameraList
+              place="absolute bottom-full left-0 mb-2 w-max" onPick={p.onPick} panorama={p.panorama} cameraStation={p.cameraStation}
+              view={p.view} onView={p.onView} showViews={p.showViews} onSnapshot={p.onSnapshot}
+            />
           )}
         </div>}
+
+        {/* ⟲ (tester item 6): back to the opening view, once the free camera has left it — after a
+            ready view or the user's own turning. Not at a picture camera: the list leads out of
+            that. Icon-only, so it carries its name. */}
+        {free && p.view !== "overview" && (
+          <button
+            type="button"
+            onClick={p.onResetView}
+            aria-label={t("studio.lib.camera.qaytarish")}
+            title={t("studio.lib.camera.qaytarish")}
+            className={`${hide} ${p.compact ? "h-11 w-11" : "h-12 w-12"} shrink-0 rounded-full bg-white/95 text-brand shadow-lg ring-1 ring-black/5 flex items-center justify-center`}
+          >
+            <RotateCcw className="w-5 h-5" aria-hidden />
+          </button>
+        )}
 
         {/* The lock: taps and holds in the 3D view open nothing while it
             is on, so the room can be turned without a menu popping up. */}

@@ -88,3 +88,13 @@ describe('viewStillFilename (#180)', () => {
     expect(viewStillFilename('  /:*  ', 2, '1:1')).toBe('xona-cam2-1x1.png')
   })
 })
+
+// 6b (spec 2026-12-04): a still of the free view, from no numbered camera.
+describe('a still of the view on screen (6b)', () => {
+  it('is named «view» and titled as this view', () => {
+    expect(viewStillFilename('Mening xonam', null, '9:16')).toBe('Mening xonam-view-9x16.png')
+    const blob = new Blob(['png'], { type: 'image/png' })
+    render(<ViewStillSheet still={{ blob, url: 'blob:still', filename: 'a.png', station: null }} onClose={() => {}} />)
+    expect(screen.getByText("Shu ko'rinish kadri")).toBeInTheDocument()
+  })
+})

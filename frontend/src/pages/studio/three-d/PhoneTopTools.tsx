@@ -1,7 +1,7 @@
-import { CameraList } from "./CameraBar";
+import { CameraList, type CameraViewProps } from "./CameraBar";
 import { AiDesignerButton, CameraButton, LockButton } from "./CanvasButtons";
 
-export interface PhoneTopToolsProps {
+export interface PhoneTopToolsProps extends CameraViewProps {
   /** Whether the camera button has its list open. */
   listOpen: boolean;
   onToggleList(): void;
@@ -35,7 +35,10 @@ export function PhoneTopTools(p: PhoneTopToolsProps) {
           tourId="camera"
         />
         {p.listOpen && (
-          <CameraList place="top-full left-0 mt-2 flex-col" onPick={p.onPick} panorama={p.panorama} cameraStation={p.cameraStation} />
+          <CameraList
+            place="fixed inset-x-3 top-[4.25rem]" onPick={p.onPick} panorama={p.panorama} cameraStation={p.cameraStation}
+            view={p.view} onView={p.onView} showViews={p.showViews} onSnapshot={p.onSnapshot}
+          />
         )}
       </div>
       <AiDesignerButton compact onClick={p.onOpenAi} tourId="ai" />

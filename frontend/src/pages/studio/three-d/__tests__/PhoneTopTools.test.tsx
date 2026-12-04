@@ -9,6 +9,7 @@ function props(over: Partial<PhoneTopToolsProps> = {}): PhoneTopToolsProps {
     listOpen: false, onToggleList: vi.fn(), onPick: vi.fn(),
     panorama: false, cameraStation: null,
     viewLocked: false, onToggleLock: vi.fn(), onOpenAi: vi.fn(),
+    view: 'overview', onView: vi.fn(), showViews: true, onSnapshot: vi.fn(),
     ...over,
   }
 }
@@ -30,12 +31,15 @@ describe('PhoneTopTools', () => {
     const p = props({ listOpen: true })
     render(<PhoneTopTools {...p} />)
     const list = screen.getByTestId('camera-list')
-    expect(list.className).toMatch(/\btop-full\b/)
+    // Across the screen under the header: anchored to the button it ran off the right edge.
+    expect(list.className).toMatch(/\bfixed\b/)
+    expect(list.className).toMatch(/\binset-x-3\b/)
     expect(list.className).not.toMatch(/\bbottom-full\b/)
-    const picks = within(list).getAllByRole('button')
-    expect(picks).toHaveLength(5)
-    fireEvent.click(picks[0])
-    expect(p.onPick).toHaveBeenCalledTimes(1)
+    expect(within(list).getAllByRole('button')).toHaveLength(11)
+    fireEvent.click(within(list).getByRole('button', { name: /Atrofga qarash/ }))
+    expect(p.onPick).toHaveBeenCalledWith(null)
+    fireEvent.click(within(list).getByRole('button', { name: 'Old devor' }))
+    expect(p.onView).toHaveBeenCalledWith('front')
   })
 
   it('touch_targets: every button is at least 44 px', () => {

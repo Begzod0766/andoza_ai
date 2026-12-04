@@ -14,6 +14,9 @@ import { RENDER_ASPECTS, type RenderAspect } from "@/lib/roomCameras";
 import { wallAnchorOf, type WallAnchor } from "@/lib/newRoomFromWall";
 import { NewRoomSheet } from "@/components/studio/NewRoomSheet";
 import { requestViewCapture } from "./three-d/RoomCameras";
+import { requestFreeViewCapture } from "./three-d/FreeViewCapture";
+import { useWallFocusStore } from "@/store/wallFocusStore";
+import type { ViewChoice } from "@/lib/viewPresets";
 import { plumbingDragOn, plumbingStageOn, DOCKED_PANEL_QUERY } from '@/lib/plumbingStageOn';
 import { useRoomStore } from "@/store/roomStore";
 import { StudioTabStrip } from "@/components/studio/StudioTabStrip";
@@ -431,6 +434,26 @@ export default function ThreeDPage() {
     setCameraStation(leaving || station == null ? null : station);
     setCameraListOpen(false);
   }, [panorama, cameraStation]);
+  // The camera list's ready views and ⟲ (tester item 6, spec 2026-12-04 6A). A view turns the FREE
+  // camera, so from a picture camera it first steps back out of it. «Umumiy» is a recentre.
+  const pickedView = useWallFocusStore((st) => st.view);
+  const pickView = useCallback((view: ViewChoice) => {
+    setPanorama(false);
+    setCameraStation(null);
+    setCameraListOpen(false);
+    const focus = useWallFocusStore.getState();
+    if (view === "overview") { setPresetVersion((n) => n + 1); focus.setView("overview"); }
+    else focus.requestView(view);
+  }, []);
+  const resetView = useCallback(() => {
+    setPresetVersion((n) => n + 1);
+    useWallFocusStore.getState().setView("overview");
+  }, []);
+  // 6b: a free still of what is on screen — the list closes first so the picture is of the room.
+  const snapshotView = useCallback(() => {
+    setCameraListOpen(false);
+    requestFreeViewCapture();
+  }, []);
   // The 360 panorama and the camera stations are what a render is made from: always the finished room.
   useEffect(() => {
     if (panorama || cameraStation != null) setViewStage('full');
@@ -781,8 +804,9 @@ export default function ThreeDPage() {
    *  named by the camera and the shape so a set of four does not overwrite
    *  itself in the downloads folder. It used to go straight to a download link,
    *  which the phone app's WebView ignores: "Render" did nothing (QA re-check R2). */
-  const saveView = useCallback((canvas: HTMLCanvasElement, aspect: RenderAspect) => {
-    const station = cameraStation ?? 1;
+  const saveView = useCallback((canvas: HTMLCanvasElement, aspect: RenderAspect, free?: boolean) => {
+    // A still of the view on screen (6b) is from no numbered camera.
+    const station = free ? null : cameraStation ?? 1;
     canvas.toBlob((blob) => {
       if (!blob) return;
       setViewStill({
@@ -1324,6 +1348,10 @@ export default function ThreeDPage() {
                 onPick={enterCamera}
                 panorama={panorama}
                 cameraStation={cameraStation}
+                view={pickedView}
+                onView={pickView}
+                showViews={!moveRoomsOn}
+                onSnapshot={snapshotView}
                 viewLocked={viewLocked}
                 onToggleLock={onToggleViewLock}
                 onOpenAi={() => setShowAiSheet(true)}
@@ -1340,6 +1368,11 @@ export default function ThreeDPage() {
             onPick={enterCamera}
             panorama={panorama}
             cameraStation={cameraStation}
+            view={pickedView}
+            onView={pickView}
+            showViews={!moveRoomsOn}
+            onSnapshot={snapshotView}
+            onResetView={resetView}
             aspect={cameraAspect}
             onAspect={setCameraAspect}
             onRender360={() => { setRenderMode('render'); setShowRender(true); }}

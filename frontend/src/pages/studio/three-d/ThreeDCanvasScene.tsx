@@ -70,7 +70,8 @@ import { AddRoomButtons, SiblingRooms, OpeningLayer, ActiveRoomFocusButton } fro
 import { RealismEffects, SceneLighting, MoonriseSky, SUN_INTENSITY } from "./SceneEnvironment";
 import { MOONRISE_FOG_COLOR, STUDIO_TONE_MAPPING_EXPOSURE } from "@/lib/moonriseSky";
 import { skyPinnedSun } from "@/lib/skyPinnedSun";
-import { DoubleClickFocus, KeepAutoClear, DevSceneHandle, CameraAnimator, ProportionalPinch } from "./CameraControls";
+import { DoubleClickFocus, KeepAutoClear, DevSceneHandle, CameraAnimator, ProportionalPinch, ViewMovedWatcher } from "./CameraControls";
+import { FreeViewCapture } from "./FreeViewCapture";
 import { WallsBehindCamera } from "./useWallsBehindCamera";
 import { Panorama360 } from "./Panorama360";
 import { RoomCameras } from "./RoomCameras";
@@ -229,7 +230,8 @@ export function ThreeDCanvasScene({
    *  or null when they are not at one. */
   cameraStation: number | null;
   cameraAspect: RenderAspect;
-  onViewCaptured: (canvas: HTMLCanvasElement, aspect: RenderAspect) => void;
+  /** `free`: a still of the view on screen (6b) rather than a corner camera's. */
+  onViewCaptured: (canvas: HTMLCanvasElement, aspect: RenderAspect, free?: boolean) => void;
   /** The opening a double tap has armed for dragging, if any. */
   armedOpeningId?: string | null;
   /** Arms an opening for dragging — the hold menu's "Ko'chirish". */
@@ -745,6 +747,7 @@ export function ThreeDCanvasScene({
   // (lib/wallFraming); "Hamma devorlar" — turnTo null — gives the room's framing back.
   // A wall tapped in the view only selects it: the camera stays where the user put it.
   const resetWallFocus = useWallFocusStore((st) => st.reset);
+  const setPickedView = useWallFocusStore((st) => st.setView);
   useEffect(() => { resetWallFocus(); }, [room.id, resetWallFocus]);
   const reducedMotion = useMemo(
     () => typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches,
@@ -991,6 +994,8 @@ export function ThreeDCanvasScene({
           geometry={geometry}
           onCaptured={onViewCaptured}
         />
+        {/* 6b: a still of whatever is on screen (spec 2026-12-04). */}
+        <FreeViewCapture onCaptured={onViewCaptured} />
         <PanoramaSnap geometry={geometry} />
       <WallsBehindCamera geometry={geometry} W={W} D={D}>
           {(behind) => (
@@ -1376,8 +1381,11 @@ export function ThreeDCanvasScene({
         <PhoneFraming active={compact && !panorama && cameraStation == null && !topView} />
         <DoubleClickFocus
           controlsRef={controlsRef}
-          onEmpty={() => setPresetVersion((n) => n + 1)}
+          onEmpty={() => { setPresetVersion((n) => n + 1); setPickedView("overview"); }}
+          onFocus={() => setPickedView(null)}
         />
+        {/* The user's own turning ends the ready view they had picked (tester item 6). */}
+        <ViewMovedWatcher controlsRef={controlsRef} onMoved={() => setPickedView(null)} />
         {/* Last in the Suspense: it mounts once everything above has loaded, so its first
             frame is the first one with the room drawn. */}
         <FirstFrame onDrawn={onSceneDrawn} />

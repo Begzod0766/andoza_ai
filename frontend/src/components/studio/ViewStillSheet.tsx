@@ -7,8 +7,8 @@ export interface ViewStill {
   /** An object URL of `blob`; whoever made it revokes it when the sheet closes. */
   url: string
   filename: string
-  /** 1-based, for the title. */
-  station: number
+  /** 1-based, for the title; null for a still of the free view (6b, spec 2026-12-04). */
+  station: number | null
 }
 
 /**
@@ -23,12 +23,14 @@ export interface ViewStill {
  * the user's own and stays as typed, less what a file name cannot hold
  * (/ \ : * ? " < > | and control characters, each run made one "-").
  */
-export function viewStillFilename(roomName: string, station: number, aspectLabel: string): string {
+export function viewStillFilename(roomName: string, station: number | null, aspectLabel: string): string {
   const room = roomName
     // eslint-disable-next-line no-control-regex
     .replace(/[/\\:*?"<>|\u0000-\u001f]+/g, "-")
     .replace(/^[\s.-]+|[\s.-]+$/g, "")
-  return `${room || "xona"}-cam${station}-${aspectLabel.replace(":", "x")}.png`
+  // A still of the free view (6b) is from no numbered camera: "view", as neutral as "cam".
+  const from = station == null ? "view" : `cam${station}`
+  return `${room || "xona"}-${from}-${aspectLabel.replace(":", "x")}.png`
 }
 
 /**
@@ -96,7 +98,7 @@ export function ViewStillSheet({ still, onClose }: { still: ViewStill | null; on
           <div className="flex items-start justify-between gap-3">
             <div>
               <Dialog.Title className="text-base font-semibold text-gray-900">
-                {t("render.kadr.sarlavha", { n: still?.station ?? 1 })}
+                {still && still.station == null ? t("render.kadr.sarlavha_korinish") : t("render.kadr.sarlavha", { n: still?.station ?? 1 })}
               </Dialog.Title>
               <Dialog.Description className="mt-0.5 text-sm leading-snug text-gray-500">
                 {t("render.kadr.maslahat")}
@@ -115,7 +117,7 @@ export function ViewStillSheet({ still, onClose }: { still: ViewStill | null; on
             <>
               <img
                 src={still.url}
-                alt={t("render.kadr.sarlavha", { n: still.station })}
+                alt={still.station == null ? t("render.kadr.sarlavha_korinish") : t("render.kadr.sarlavha", { n: still.station })}
                 className="max-h-[60vh] w-full rounded-2xl bg-gray-50 object-contain ring-1 ring-inset ring-gray-200"
               />
               <button
