@@ -2584,7 +2584,8 @@
         "products": "Tovarlar",
         "stores": "Do'konlar",
         "moderation": "Moderatsiya",
-        "norms": "Narxlar"
+        "norms": "Narxlar",
+        "navbat": "Navbat"
       },
       "orders": {
         "period": "Davr",
@@ -2642,6 +2643,21 @@
         "log": "Oxirgi o'zgarishlar",
         "save_failed": "Saqlab bo'lmadi",
         "load_failed": "Narxlarni yuklab bo'lmadi"
+      },
+      "waitlist": {
+        "heading": "Korobka smetasi: navbat sinovi",
+        "goal": "Maqsad: 2 haftada ≥ 300 tashrif va ≥ 10% yozilish, har variantda ≥ 150 tashrif.",
+        "variant": "Variant",
+        "price": "Narx",
+        "visits": "Tashrif",
+        "signups": "Yozilish",
+        "rate": "%",
+        "total": "Jami",
+        "bySource": "Manba bo'yicha",
+        "source": "Manba",
+        "noSource": "(belgisiz)",
+        "empty": "Hali tashrif yo'q.",
+        "loadFailed": "Raqamlarni yuklab bo'lmadi."
       }
     },
     "order": {
@@ -3408,5 +3424,99 @@
     "banner": "Yangi versiya tayyor.",
     "apply": "Saqlab yangilash",
     "not_saved": "Xona saqlanmadi, yangilanmadi. Birozdan keyin qayta bosing."
+  },
+  "waitlist": {
+    "metaTitle": "Korobka smetasi — navbat | andoza.ai",
+    "eyebrow": "Korobka smetasi · tez orada",
+    "title": "Kvartirangiz pardozi qancha turishini brigada boshlashidan oldin biling",
+    "subtitle": "Yangi «korobka» kvartira uchun: har xona bo'yicha material miqdori va taxminiy ish haqi. Narxlar taxminiy — istalganini bozorda topgan narxingizga almashtirasiz.",
+    "priceLabel": "Bir marta, bitta kvartira uchun",
+    "priceNote": "Obuna yo'q. Hozir pul olinmaydi.",
+    "cta": "Navbatga yozilish — ishga tushganda to'laysiz",
+    "includes": {
+      "heading": "Nima olasiz",
+      "items": [
+        "Har xona bo'yicha bosqichma-bosqich material miqdori: suvoq, bo'yoq, kafel, laminat, elektrika, santexnika",
+        "Miqdor narxdan alohida: istalgan narxni bozor narxiga almashtirsangiz, jami qayta hisoblanadi",
+        "Taxminiy ish haqi — Toshkentdagi ochiq manbalar asosida",
+        "PDF va Excel — ustangizga berish uchun",
+        "Xona o'lchamini 1 daqiqada kiritasiz, chizish shart emas; brauzerda istalgan telefonda ishlaydi"
+      ]
+    },
+    "free": {
+      "heading": "To'lashdan oldin bepul ko'rasiz",
+      "text": "Bitta xonaning to'liq material ro'yxati bepul — ustangiz ro'yxati bilan solishtirib ko'ring."
+    },
+    "guarantee": {
+      "heading": "7 kunlik qaytarish",
+      "text": "Smeta sizga foydasiz bo'lsa, 7 kun ichida pulni savolsiz qaytaramiz."
+    },
+    "bonus": {
+      "heading": "Birinchi 100 xaridorga",
+      "text": "2027-yil 31-yanvargacha: ustangizning material ro'yxatini yuborasiz, biz o'zimiznikidan farqini ko'rsatamiz. Buni qo'lda qilamiz, shuning uchun soni cheklangan."
+    },
+    "honesty": {
+      "heading": "Ochiq aytamiz",
+      "items": [
+        "Narxlar taxminiy: do'kon va bozorda har xil, shuning uchun ularni o'zingiz tahrirlaysiz.",
+        "Smeta ustaning o'lchovi va tajribasi o'rnini bosmaydi — uning hisobini tekshirish uchun.",
+        "Xizmat hali ishga tushmagan. Navbatdagilarga birinchi bo'lib xabar beramiz."
+      ]
+    },
+    "faq": {
+      "heading": "Savollar",
+      "items": [
+        {
+          "q": "Usta bepul hisoblab beradi-ku?",
+          "a": "Ha. Korobka smetasi uning hisobini tekshirish uchun: miqdorlarni solishtirasiz va farqni ko'rasiz."
+        },
+        {
+          "q": "Men chet eldaman, ta'mirni uzoqdan to'layapman",
+          "a": "Aynan shu uchun: ustangiz yuborgan ro'yxatni telefoningizdan tekshirasiz."
+        },
+        {
+          "q": "Obuna bo'lib, pul yechilib qolmaydimi?",
+          "a": "Yo'q. Bitta kvartira uchun bir marta to'lanadi, avtomatik yechib olish yo'q."
+        },
+        {
+          "q": "Eski telefonda ishlaydimi?",
+          "a": "Ha, brauzerda ochiladi. Android va iPhone ilovasi ham bor."
+        },
+        {
+          "q": "Qachon ishga tushadi?",
+          "a": "Tayyor bo'lgach, navbatdagilarga Telegram yoki SMS orqali xabar beramiz. Undan oldin pul so'ramaymiz."
+        }
+      ]
+    },
+    "form": {
+      "heading": "Navbatga yoziling",
+      "subtitle": "Telefon yoki Telegram — qaysi biri qulay bo'lsa.",
+      "kindLabel": "Qanday bog'lanamiz",
+      "kindPhone": "Telefon",
+      "phoneLabel": "Telefon raqamingiz",
+      "phonePlaceholder": "+998 90 123 45 67",
+      "telegramLabel": "Telegram username",
+      "telegramPlaceholder": "@username",
+      "optional": "Ixtiyoriy",
+      "apartmentLabel": "Kvartira holati",
+      "apartmentKorobka": "Korobka (yangi uy)",
+      "apartmentSecondary": "Ikkilamchi",
+      "abroadLabel": "Hozir chet eldamisiz?",
+      "yes": "Ha",
+      "no": "Yo'q",
+      "consent": "Ishga tushganda xabar beramiz. Kontaktingizni boshqa maqsadda ishlatmaymiz va hech kimga bermaymiz.",
+      "sending": "Yuborilmoqda…",
+      "errors": {
+        "phone": "Raqamni +998 90 123 45 67 ko'rinishida yozing",
+        "telegram": "Username 5–32 belgi: lotin harflari, raqam va _",
+        "rateLimit": "Juda ko'p urinish. Birozdan keyin qayta urinib ko'ring.",
+        "generic": "Yuborib bo'lmadi. Internetni tekshirib, qayta urinib ko'ring."
+      },
+      "done": {
+        "title": "Navbatdasiz!",
+        "text": "Ishga tushganda birinchi bo'lib xabar beramiz. Hozir hech narsa to'lamaysiz.",
+        "tryFree": "Hozircha bepul qismini sinab ko'ring"
+      }
+    }
   }
 }

@@ -81,6 +81,7 @@ const PlacementPage = lazy(untilReload(() => import("@/pages/studio/PlacementPag
 const IsometricPage = lazy(untilReload(() => import("@/pages/studio/IsometricPage")));
 const WalkthroughPage = lazy(untilReload(() => import("@/pages/studio/WalkthroughPage")));
 const SmetaPage = lazy(untilReload(() => import("@/pages/smeta/SmetaPage")));
+const SmetaWaitlistPage = lazy(untilReload(() => import("@/pages/waitlist/SmetaWaitlistPage")));
 const ProjectsPage = lazy(untilReload(() => import("@/pages/projects/ProjectsPage")));
 const DokonPage = lazy(untilReload(() => import("@/pages/dokon/DokonPage")));
 const UstalarPage = lazy(untilReload(() => import("@/pages/ustalar/UstalarPage")));
@@ -115,6 +116,12 @@ const routes: RouteObject[] = [
   {
     path: "/privacy",
     element: withSuspense(<PrivacyPage />),
+  },
+  // Public «Korobka smetasi» waitlist with the A/B price test (spec 2026-12-04-smeta-navbat-design).
+  // Not the room estimate at /smeta/:roomId below.
+  {
+    path: "/smeta",
+    element: withSuspense(<SmetaWaitlistPage />),
   },
   // Public how-to for deleting an account (required by Google Play).
   {
