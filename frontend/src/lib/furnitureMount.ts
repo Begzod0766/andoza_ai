@@ -186,6 +186,29 @@ export function wallPlane(geometry: RoomGeometry, wallId: string): { x: number; 
 }
 
 /**
+ * Whether a floor piece of `sizeM` (metres) fits inside the room at all, either way round, squared to
+ * any of its walls. A 2.45 m bed in a 1.2 m room fits nowhere: it used to be put in the middle through
+ * the walls, after a "no room at the wall" warning (phone QA 2026-12, K7). Searched on a 5 cm grid.
+ */
+export function fitsInRoom(geometry: RoomGeometry, sizeM: { w: number; d: number }): boolean {
+  const model = roomModel(geometry)
+  if (!model.walls.length) return true
+  const ends = model.walls.flatMap((w) => [-1, 1].map((k) => ({ x: w.midX + w.dirX * k * w.length / 2, z: w.midZ + w.dirZ * k * w.length / 2 })))
+  const minX = Math.min(...ends.map((p) => p.x)), maxX = Math.max(...ends.map((p) => p.x))
+  const minZ = Math.min(...ends.map((p) => p.z)), maxZ = Math.max(...ends.map((p) => p.z))
+  const turns = [...new Set(model.walls.map((w) => Math.round(Math.atan2(w.nx, w.nz) * 1e6) / 1e6))]
+  const STEP = 0.05
+  for (const rotation of turns) {
+    for (let x = minX; x <= maxX + 1e-9; x += STEP) {
+      for (let z = minZ; z <= maxZ + 1e-9; z += STEP) {
+        if (model.inside({ x, z, w: sizeM.w, d: sizeM.d, rotation })) return true
+      }
+    }
+  }
+  return false
+}
+
+/**
  * Where a piece goes when the floor was tapped at `pointM` (world metres), as the owner chose (A, mixed):
  *   - a piece that stands with its back on a wall: on the wall nearest the tap, where along it the tap was;
  *   - anything else: right on the tap, squared to the nearest wall.
@@ -215,16 +238,27 @@ export function floorSpotAtMm(
 
   if (WALL_ROLES.has(role) && wall && near) {
     const out = size.d / 2 + WALL_GAP
-    const L = wall.length
     const half = size.w / 2 + WALL_GAP
-    const start = Math.min(L - half, Math.max(half, near.alongMm / 1000))
-    for (let k = 0; k * 0.1 <= L; k++) {
-      for (const sign of k === 0 ? [1] : [1, -1]) {
-        const along = start + sign * k * 0.1
-        if (along < half - 1e-9 || along > L - half + 1e-9) continue
-        const c = onWall(wall, along, out)
-        const r = { x: c.x, z: c.z, w: size.w, d: size.d, rotation: turn }
-        if (free(r)) return mm(r)
+    // The wall nearest the tap first, then the others by how near the tap they are: with only a door's
+    // swing left on the tapped wall, the usual menu rule took a spot in the swing (phone QA 2026-12, K7:
+    // the bed was put in front of the door).
+    const byNearness = (w: Wall) => {
+      const along = (pointM.x - w.midX) * w.dirX + (pointM.z - w.midZ) * w.dirZ + w.length / 2
+      const q = onWall(w, Math.min(w.length, Math.max(0, along)), 0)
+      return { w, along, dist: w.id === wall.id ? -1 : Math.hypot(pointM.x - q.x, pointM.z - q.z) }
+    }
+    for (const { w, along: tapAlong } of model.walls.map(byNearness).sort((a, b) => a.dist - b.dist)) {
+      const L = w.length
+      const wTurn = Math.atan2(w.nx, w.nz)
+      const start = Math.min(L - half, Math.max(half, w.id === wall.id ? near.alongMm / 1000 : tapAlong))
+      for (let k = 0; k * 0.1 <= L; k++) {
+        for (const sign of k === 0 ? [1] : [1, -1]) {
+          const along = start + sign * k * 0.1
+          if (along < half - 1e-9 || along > L - half + 1e-9) continue
+          const c = onWall(w, along, out)
+          const r = { x: c.x, z: c.z, w: size.w, d: size.d, rotation: wTurn }
+          if (free(r)) return mm(r)
+        }
       }
     }
     return null

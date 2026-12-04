@@ -6,6 +6,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   WINDOW_STYLES,
+  windowStyleSize,
   layoutPanes,
   mullionCount,
   resolveWindowStyle,
@@ -88,5 +89,21 @@ describe('mullionCount', () => {
 describe('catalog', () => {
   it('has unique ids', () => {
     expect(new Set(WINDOW_STYLES.map((s) => s.id)).size).toBe(WINDOW_STYLES.length)
+  })
+})
+
+describe('windowStyleSize: a style with its own size (phone QA 2026-12, K8)', () => {
+  it('a panorama window is floor to near the ceiling and wide, not the usual 0.9 x 1.2 m', () => {
+    const s = windowStyleSize('panorama', 2700, 4000)!
+    expect(s.sill_height).toBe(100)
+    expect(s.height).toBe(2700 - 100 - 150)
+    expect(s.width).toBe(2400)
+  })
+  it('a short wall: as wide as the wall allows, 10 cm clear at each end', () => {
+    expect(windowStyleSize('panorama', 2700, 1800)!.width).toBe(1600)
+  })
+  it('the other styles keep the usual size: null', () => {
+    expect(windowStyleSize('double', 2700, 4000)).toBeNull()
+    expect(windowStyleSize(undefined, 2700, 4000)).toBeNull()
   })
 })

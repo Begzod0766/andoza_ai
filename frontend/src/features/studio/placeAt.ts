@@ -12,7 +12,7 @@ import type { UserFurnitureEntry } from '@/store/types'
 import { inferRole, isKitchenSet } from '@/lib/furnitureRole'
 import { roomModel } from '@/lib/aiDesignLayout'
 import {
-  HANG_CENTRE_MM, alongOnWallMm, floorSpotAtMm, freeHangAlongMm, hangElevationMm, hungPose, hungSolid, wallObstacleSolids,
+  HANG_CENTRE_MM, alongOnWallMm, fitsInRoom, floorSpotAtMm, freeHangAlongMm, hangElevationMm, hungPose, hungSolid, wallObstacleSolids,
 } from '@/lib/furnitureMount'
 import { roomRiser } from '@/lib/plumbingRuns'
 import { riserKeepClear } from '@/lib/bathroomBoxes'
@@ -60,10 +60,25 @@ export function uploadPick(e: UserFurnitureEntry): MebelPick {
 }
 
 
+/** A floor piece the room has no place for even when empty, either way round: the user is told, and it is
+ *  not added (phone QA 2026-12, K7: a 2.45 m bed in a 1.2 m room was put through the walls). */
+function tooBigForRoom(pick: MebelPick, s: State): boolean {
+  const known = pick.sizeM.w > 0 && pick.sizeM.d > 0
+  if (!known || fitsInRoom(s.geometry, pick.sizeM)) return false
+  showToast({
+    variant: 'error',
+    title: i18n.t('studio.furn.too_big_title', { name: pick.name }),
+    description: i18n.t('studio.furn.too_big_desc', { w: pick.sizeM.w.toFixed(2), d: pick.sizeM.d.toFixed(2) }),
+  })
+  return true
+}
+
 /** Puts a piece where the floor was tapped (world metres): a wall piece on the nearest wall, the rest
- *  right there; moved to the nearest free place, else the usual menu rule. Returns its id. */
-export function placeOnFloor(pick: MebelPick, pointM: { x: number; z: number }): string {
+ *  right there; moved to the nearest free place, else the usual menu rule. Returns its id, or null when
+ *  the piece fits the room nowhere (`tooBigForRoom`). */
+export function placeOnFloor(pick: MebelPick, pointM: { x: number; z: number }): string | null {
   const s = useRoomStore.getState()
+  if (tooBigForRoom(pick, s)) return null
   const role = inferRole(pick.category, pick.name)
   const kind = effectiveRoomType(s.roomType, s.name)
   const keepClear = kind === 'hammom' || kind === 'oshxona' ? riserKeepClear(s.geometry, roomRiser(s.geometry, s.plumbingRiser)) : []
@@ -127,6 +142,7 @@ export function hangOnWall(pick: MebelPick, wallId: string | null, point: { x: n
  *  the menu has always put them. */
 export function addFromCorner(pick: MebelPick, selectedWall: string | null): string | null {
   if (pick.placement === 'devor') return hangOnWall(pick, selectedWall, null)
+  if (tooBigForRoom(pick, useRoomStore.getState())) return null
   const id = nanoid()
   useRoomStore.getState().placeFurniture({
     id, furniture_id: pick.furnitureId,

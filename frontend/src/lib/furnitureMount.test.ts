@@ -3,7 +3,7 @@ import type { RoomGeometry } from '@/store/types'
 import type { PlacedBox } from '@/lib/placement'
 import {
   HANG_CENTRE_MM, isHung, hangElevationMm, hungPose, nearestWallAlong, hungSolid,
-  freeHangAlongMm, wallObstacleSolids, hungDragPose, floorSpotAtMm, hungDrawnPose,
+  freeHangAlongMm, wallObstacleSolids, hungDragPose, floorSpotAtMm, hungDrawnPose, fitsInRoom,
 } from './furnitureMount'
 
 /** 2.5 m (A, C) by 2.0 m (B, D): wall A at z = -1.0 facing +z, x from -1.25 to 1.25. */
@@ -154,5 +154,40 @@ describe('hungDrawnPose: a hung piece drawn bigger than its catalog says stays o
   })
   it('a wall the room no longer has: null (drawn where saved)', () => {
     expect(hungDrawnPose(geometry, { ...stored, wallId: 'W9' }, { w: 0.8, d: 0.6, h: 0.9 }, 2700)).toBeNull()
+  })
+})
+
+describe('floorSpotAtMm: a bed is not put in front of a door (phone QA 2026-12, K7)', () => {
+  // 3 m square, a 90 cm door in the middle of wall C: its swing leaves no 1.6 m run on C.
+  const withDoor = { walls: [
+    { id: 'A', length: 3000, elements: [] }, { id: 'B', length: 3000, elements: [] },
+    { id: 'C', length: 3000, elements: [{ id: 'd1', type: 'eshik', width: 900, height: 2100, sill_height: 0, position: 1050 }] },
+    { id: 'D', length: 3000, elements: [] },
+  ] } as unknown as RoomGeometry
+  it('the tapped wall has only the door\'s swing for it: another wall with room, not null (the old fallback ignored the door)', () => {
+    const s = floorSpotAtMm(withDoor, [], { w: 1.6, d: 1.4 }, 'bed', { x: 0, z: 1.1 })
+    expect(s).not.toBeNull()
+    // Not on C (z = +1.5), where the swing is; on a wall with room for it, back on it, 4 cm off.
+    const onA = s!.y === -1500 + 700 + 40
+    const onSide = Math.abs(Math.abs(s!.x) - (1500 - 700 - 40)) < 1
+    expect(onA || onSide).toBe(true)
+  })
+})
+
+describe('fitsInRoom: whether a piece fits inside the room at all (phone QA 2026-12, K7)', () => {
+  // 1.2 m by 3.0 m, the children's room of the QA.
+  const narrow = { walls: [
+    { id: 'A', length: 1200, elements: [] }, { id: 'B', length: 3000, elements: [] },
+    { id: 'C', length: 1200, elements: [] }, { id: 'D', length: 3000, elements: [] },
+  ] } as unknown as RoomGeometry
+  it('a 2.03 x 2.45 m bed does not fit a 1.2 m wide room either way round: it is not put through the walls', () => {
+    expect(fitsInRoom(narrow, { w: 2.03, d: 2.45 })).toBe(false)
+  })
+  it('a 0.9 x 2.0 m single bed does, turned along the room', () => {
+    expect(fitsInRoom(narrow, { w: 0.9, d: 2.0 })).toBe(true)
+    expect(fitsInRoom(narrow, { w: 2.0, d: 0.9 })).toBe(true)
+  })
+  it('the usual 2.5 x 2.0 room takes a 1.6 x 1.4 bed', () => {
+    expect(fitsInRoom(geometry, { w: 1.6, d: 1.4 })).toBe(true)
   })
 })

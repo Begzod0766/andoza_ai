@@ -33,3 +33,36 @@ describe('mebelRingItems', () => {
     expect(labels(items)).toEqual([i18n.t('studio.add.room_mehmonxona'), i18n.t('studio.radial.panel_mebel')])
   })
 })
+
+describe('mebelRingItems: the room\'s own pieces, what it is furnished with first (phone QA 2026-12, K1)', () => {
+  const own = (items: { key: string; label: string }[]) => items.filter((i) => /^mebel:[a-z]+:/.test(i.key)).map((i) => i.label)
+
+  it('a bedroom opens on its beds, not on the shop\'s desks and shelves (the bed was ~5 turns of the ring away)', () => {
+    const catalog = [
+      row('s', 'yotoqxona', 'shkaf', 'Стеллаж Aurora'), row('t', 'yotoqxona', 'stol', 'Ish stoli'),
+      row('w', 'yotoqxona', 'shkaf', 'Shkaf 1'), row('b', 'yotoqxona', 'karavot', 'Karavot 1'),
+    ]
+    expect(own(mebelRingItems('pol', ctx(catalog, 'yotoqxona'))).slice(0, 2)).toEqual(['Karavot 1', 'Shkaf 1'])
+  })
+
+  it('a living room opens on its sofas and armchairs', () => {
+    const catalog = [
+      row('s', 'mehmonxona', 'shkaf', 'Стеллаж Aurora'), row('t', 'mehmonxona', 'stol', 'Стол Double'),
+      row('k', 'mehmonxona', 'divan', 'Kreslo 1'), row('d', 'mehmonxona', 'divan', 'Divan 1'),
+    ]
+    expect(own(mebelRingItems('pol', ctx(catalog, 'mehmonxona'))).slice(0, 2)).toEqual(['Divan 1', 'Kreslo 1'])
+  })
+
+  it('a study keeps its desks first (the QA found it right): it is not sorted as a living room', () => {
+    const catalog = [row('d', 'mehmonxona', 'divan', 'Divan 1'), row('t', 'mehmonxona', 'stol', 'Ish stoli')]
+    expect(own(mebelRingItems('pol', ctx(catalog, 'kabinet')))[0]).toBe('Ish stoli')
+  })
+
+  it('a children\'s room: the children\'s pieces first, a kids\' chair with no room of its own included', () => {
+    const catalog = [
+      row('b', 'yotoqxona', 'karavot', 'Karavot 1'),
+      { ...row('k', 'x', 'stul', 'FITZ KIDS bolalar stuli'), room_type: null } as CatalogFurniture,
+    ]
+    expect(own(mebelRingItems('pol', ctx(catalog, 'bolalar')))).toEqual(['FITZ KIDS bolalar stuli', 'Karavot 1'])
+  })
+})

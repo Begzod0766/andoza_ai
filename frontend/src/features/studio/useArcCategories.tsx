@@ -41,6 +41,7 @@ import { mebelForRoom, plumbingForRoom } from '@/lib/furnitureRoomFit'
 import { addFromCorner, catalogPick, uploadPick } from './placeAt'
 import { catalogRoomType, effectiveRoomType } from '@/lib/roomType'
 import { visibleStages } from '@/lib/phases'
+import { wallpaperName } from '@/lib/wallpaperName'
 
 export interface ArcCategoriesDeps {
   /** Which wall a picked wallpaper lands on — the viewport's current pick,
@@ -120,7 +121,8 @@ export function useArcCategories({ selectedWall, openPanelAt, notify }: ArcCateg
      *  fixtures (a bath, a shower, a basin): they are Jihozlar's, and the
      *  bathroom's ring showed them twice (owner, 2026-12-01). */
     const modelsForRoom = (roomTypeKey: string): ArcItem[] =>
-      mebelForRoom(catalogFurniture, roomTypeKey)
+      // The room's own models by what its kind is furnished with (phone QA 2026-12, K1).
+      mebelForRoom(catalogFurniture, roomTypeKey, roomTypeKey === roomKind ? roomTypeKnown : undefined)
         .map((f) => ({
           key: `shop:${roomTypeKey}:${f.id}`,
           label: f.name_uz,
@@ -132,7 +134,7 @@ export function useArcCategories({ selectedWall, openPanelAt, notify }: ArcCateg
 
     const papers: ArcItem[] = wallpapers.map((w) => ({
       key: `wp:${w.id}`,
-      label: w.name,
+      label: wallpaperName(w.name, t('studio.radial.oboy')),
       imageUrl: w.url,
       onSelect: () => setWallCovering(resolveTargetWall(selectedWall), {
         // The design panel's own default mapping: repeatX is tiles per metre,

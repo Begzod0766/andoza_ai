@@ -47,8 +47,9 @@ export interface MebelRingContext {
  *  ring then shows no «Mebel» at all. */
 export function mebelRingItems(placement: Exclude<FurniturePlacement, 'shift'>, ctx: MebelRingContext): RadialItem[] {
   const icon = (I: typeof Sofa) => <I size={20} strokeWidth={1.8} />
-  const models = (room: string): RadialItem[] => {
-    const pieces = mebelForRoom(ctx.catalog, room).filter((f) => (f.placement ?? 'pol') === placement && !!f.glb_url)
+  // The room's own pieces are listed by what its kind is furnished with (K1); another room's as the catalog has them.
+  const models = (room: string, kind?: string): RadialItem[] => {
+    const pieces = mebelForRoom(ctx.catalog, room, kind).filter((f) => (f.placement ?? 'pol') === placement && !!f.glb_url)
     // Same-named pieces are told apart by a size tag (prod QA #453).
     const tags = distinctTags(pieces, (f) => f.name_uz)
     return pieces.map((f, i) => ({
@@ -84,7 +85,7 @@ export function mebelRingItems(placement: Exclude<FurniturePlacement, 'shift'>, 
     : []
 
   const own = catalogRoomType(ctx.roomType)
-  const ownModels = [...(ctx.own ?? []), ...(ROOMS.some((r) => r.room === own) ? models(own!) : [])]
+  const ownModels = [...(ctx.own ?? []), ...(ROOMS.some((r) => r.room === own) ? models(own!, ctx.roomType) : [])]
   // A room of no known kind, or one the catalog has no pieces for (a bathroom, QA #456 6e), gets the
   // rooms themselves: «Boshqa xonalar» would be the only thing to open.
   const items = ownModels.length

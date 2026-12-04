@@ -28,12 +28,43 @@ export function fitsCatalogRoom(item: Pick<CatalogFurniture, 'room_type' | 'cate
 }
 
 /**
+ * What a room of each kind is furnished with, most wanted first: its own pieces are listed in this
+ * order. In the catalog's order a bedroom opened on the shop's desks and shelves and its bed was about
+ * five turns of the ring away; a living room on «Стеллаж», not a sofa (phone QA 2026-12, K1). Keyed by
+ * the room's own kind, so a study (furnished from the living room's pieces) still opens on its desks.
+ */
+const ROLE_ORDER: Record<string, readonly FurnitureRole[]> = {
+  mehmonxona: ['sofa', 'armchair', 'coffee_table', 'tv_unit', 'dining_table', 'dining_chair', 'shelf', 'desk', 'desk_chair', 'rug', 'decor'],
+  yotoqxona: ['bed', 'wardrobe', 'nightstand', 'armchair', 'desk', 'desk_chair', 'tv_unit', 'shelf', 'rug', 'decor'],
+  bolalar: ['bed', 'wardrobe', 'desk', 'desk_chair', 'nightstand', 'shelf', 'armchair', 'rug', 'decor'],
+  oshxona: ['kitchen_set', 'dining_table', 'dining_chair', 'shelf', 'rug', 'decor'],
+  kabinet: ['desk', 'desk_chair', 'shelf', 'wardrobe', 'armchair', 'sofa', 'coffee_table', 'rug', 'decor'],
+}
+
+/** A piece made for children, by name: a children's room offers it whatever room it is filed under. */
+const KIDS_NAME = /bolalar|\bkids?\b|child|детск|baby|chaqaloq/i
+
+/**
  * The catalog rows Mebel offers for one room, wherever Mebel is (the corner menu, the floor and wall
  * rings): the pieces that fit the room (`fitsCatalogRoom`), without the lamps — they have their own
  * category — and without the plumbing fixtures, which are Jihozlar's (owner, 2026-12-01).
+ *
+ * `kind` is the room's own kind (`bolalar`, `kabinet`...) when these are the room's own pieces: they are
+ * then listed by what it is furnished with (`ROLE_ORDER`), and a children's room takes the children's
+ * pieces too, first. Without it, the catalog's order.
  */
-export function mebelForRoom<T extends Pick<CatalogFurniture, 'room_type' | 'category' | 'name_uz'>>(catalog: readonly T[], roomTypeKey: string): T[] {
-  return catalog.filter((f) => f.category !== 'lampa' && ROLE_GROUP[inferRole(f.category, f.name_uz)] !== 'plumbing' && fitsCatalogRoom(f, roomTypeKey))
+export function mebelForRoom<T extends Pick<CatalogFurniture, 'room_type' | 'category' | 'name_uz'>>(catalog: readonly T[], roomTypeKey: string, kind?: string): T[] {
+  const kids = kind === 'bolalar'
+  const pieces = catalog.filter((f) => f.category !== 'lampa' && ROLE_GROUP[inferRole(f.category, f.name_uz)] !== 'plumbing'
+    && (fitsCatalogRoom(f, roomTypeKey) || (kids && KIDS_NAME.test(f.name_uz))))
+  const order = kind ? ROLE_ORDER[kind] ?? ROLE_ORDER[roomTypeKey] : undefined
+  if (!order) return pieces
+  const rank = (f: T) => {
+    const at = order.indexOf(inferRole(f.category, f.name_uz))
+    return (kids && KIDS_NAME.test(f.name_uz) ? -order.length - 1 : 0) + (at < 0 ? order.length : at)
+  }
+  // A stable sort: pieces of one role keep the catalog's order.
+  return pieces.map((f, i) => ({ f, i, r: rank(f) })).sort((a, b) => a.r - b.r || a.i - b.i).map((x) => x.f)
 }
 
 /**

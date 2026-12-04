@@ -41,6 +41,7 @@ import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { ELECTRICAL_DIMS } from "./three-d/constants";
 import { clearOfOpenings } from "@/lib/electricalClearance";
 import { windowSpotKey, restylesExisting, type StyledWindow } from "@/lib/windowSpot";
+import { windowStyleSize } from "@/lib/windowStyles";
 import { listWallpapers, type Wallpaper as WallpaperEntry } from "@/lib/api";
 import { resolveTargetWall } from "@/components/studio/design-panel/shared";
 import { LIGHT_TYPES } from "@/lib/lightCatalog";
@@ -866,13 +867,18 @@ export default function ThreeDPage() {
     const last = lastStyledWindow.current;
     const wallNow = useRoomStore.getState().geometry.walls.find((w) => w.id === last?.wallId);
     // ...unless it has since been deleted, in which case make a new one.
+    // A panorama brings its own size, floor to near the ceiling (phone QA 2026-12, K8); the rest 900 x 1200.
+    const preset = windowStyleSize(styleId, H * 1000, g.length * 1000);
+    const width = preset?.width ?? 900;
+    const height = preset?.height ?? 1200;
+    const { position, sill_height: tappedSill } = computeOpeningRect(g, point, width, height, false);
+    const sill_height = preset?.sill_height ?? tappedSill;
     if (restylesExisting(last, spot, wallNow?.elements)) {
-      updateElement(last.wallId, last.id, { styleId });
+      updateElement(last.wallId, last.id, { styleId, width, height, sill_height, position });
       return;
     }
 
-    const { position, sill_height } = computeOpeningRect(g, point, 900, 1200, false);
-    addElement(wallId, { type: 'deraza', width: 900, height: 1200, sill_height, position, styleId });
+    addElement(wallId, { type: 'deraza', width, height, sill_height, position, styleId });
     // addElement mints the id itself, and appends, so the new opening is the
     // last one on that wall.
     const wall = useRoomStore.getState().geometry.walls.find((w) => w.id === wallId);

@@ -1,0 +1,1153 @@
+{
+ "_izoh": "Telefon QA 2026-12 (K1, K12): prod katalogidagi nomlar. Skript: scripts/qa_2026_12_catalog_fix.py. Har qator faqat bazadagi joriy nom 'from' bilan bir xil bo'lsa o'zgaradi. Mebelning roli (infer_role) o'zgarmasligi tekshiriladi.",
+ "furniture_names": [
+  {
+   "id": "79c6c04e-39c8-4287-a934-783c2c7fe4e2",
+   "from": "Диван одноместный ERGO LEAF Gray",
+   "to": "Bir kishilik divan ERGO LEAF Gray"
+  },
+  {
+   "id": "fa8bc5e8-f4bc-4a20-8336-f7a2654ecca8",
+   "from": "Журнальный стол ERGO Napoli",
+   "to": "Jurnal stoli ERGO Napoli"
+  },
+  {
+   "id": "a34b84bd-1508-4df6-aa16-1d0c20658ae3",
+   "from": "Обеденный стул ERGO Roero",
+   "to": "Ovqatlanish stuli ERGO Roero"
+  },
+  {
+   "id": "eeafbb70-414c-45d3-9591-245380d1e39b",
+   "from": "Диван для звукоизоляционной кабины Musepod MP3 (Blue)",
+   "to": "Ovoz o'tkazmaydigan kabina divani Musepod MP3 (Blue)"
+  },
+  {
+   "id": "d3edc2a8-57c3-4d2f-8aae-0257f35dd925",
+   "from": "Диван одноместный DIOUS (DA6031-1) Grey",
+   "to": "Bir kishilik divan DIOUS (DA6031-1) Grey"
+  },
+  {
+   "id": "6b623214-deb2-4c76-a841-acbed410cb6c",
+   "from": "Обеденный стул ERGO Burnett Beige (968)",
+   "to": "Ovqatlanish stuli ERGO Burnett Beige (968)"
+  },
+  {
+   "id": "4d880824-add8-415a-bed2-d10a4019caa3",
+   "from": "Диван трехместный ERGO IZZY",
+   "to": "Uch kishilik divan ERGO IZZY"
+  },
+  {
+   "id": "26ce56f8-00dd-4a6a-9b07-b874d9561b39",
+   "from": "Кресло ERGO Veloce Lounge Black",
+   "to": "Kreslo ERGO Veloce Lounge Black"
+  },
+  {
+   "id": "0dcb1067-b514-442c-93fd-00c8c7281991",
+   "from": "Журнальный стол ERGO Lunar",
+   "to": "Jurnal stoli ERGO Lunar"
+  },
+  {
+   "id": "c5b02909-9a16-4cf0-a98b-b928c62f4b7a",
+   "from": "Журнальный стол ERGO OVALE",
+   "to": "Jurnal stoli ERGO OVALE"
+  },
+  {
+   "id": "f5e64971-df8c-4baf-85e9-bdc8f284ba94",
+   "from": "Кофейный столик DIOUS Chicago (DG07-F0112) Brown",
+   "to": "Kofe stolchasi DIOUS Chicago (DG07-F0112) Brown"
+  },
+  {
+   "id": "10b7f528-54d9-45bb-982d-7a4e1bab86ef",
+   "from": "Обеденный стул ERGO Jardin",
+   "to": "Ovqatlanish stuli ERGO Jardin"
+  },
+  {
+   "id": "98d2f257-18aa-4b5b-952a-7a204ec51511",
+   "from": "Обеденный стул ERGO Nuovo Soft",
+   "to": "Ovqatlanish stuli ERGO Nuovo Soft"
+  },
+  {
+   "id": "ed23b1c4-6f5c-493d-b233-8eb90a625024",
+   "from": "Стул кухонный AURA",
+   "to": "Oshxona stuli AURA"
+  },
+  {
+   "id": "129c24ff-461d-46cb-b43e-ba8c844582a6",
+   "from": "Шкаф для книг ERGO Middle-120 (SM) Белый/Ясень шимо",
+   "to": "Kitob shkafi ERGO Middle-120 (SM) Oq / Shimo shumtol"
+  },
+  {
+   "id": "7f76066a-c96e-46eb-bd38-917174ea9f95",
+   "from": "Шкаф для книг ERGO Middle-80 (SM) Белый/Ясень шимо",
+   "to": "Kitob shkafi ERGO Middle-80 (SM) Oq / Shimo shumtol"
+  },
+  {
+   "id": "372a66bc-6367-4b51-9f69-6b9ba117629c",
+   "from": "Шкаф книжный ERGO Bella",
+   "to": "Kitob shkafi ERGO Bella"
+  },
+  {
+   "id": "16ff671f-c80a-48c6-9659-b6acdabb628a",
+   "from": "Диван одноместный DIOUS Monica (DG41-SF-161) Beige",
+   "to": "Bir kishilik divan DIOUS Monica (DG41-SF-161) Beige"
+  },
+  {
+   "id": "201dd04f-cb13-4787-835b-eeb8d5114820",
+   "from": "Большой угловой диван",
+   "to": "Katta burchak divan"
+  },
+  {
+   "id": "019a9b17-78b9-4ce3-8003-d5e1c7c13e8f",
+   "from": "Большой угловой диван с выдвижным механизмом дельфин и аллигатор",
+   "to": "Katta burchak divan (yoyiladigan, «delfin» mexanizmi)"
+  },
+  {
+   "id": "25b15097-c480-4605-a699-0fbf2c1b350f",
+   "from": "Вместительный модульный диван",
+   "to": "Keng modulli divan"
+  },
+  {
+   "id": "308a9b62-220c-411e-8348-ff59d8eaa501",
+   "from": "Двуспальная кровать Солнце",
+   "to": "Ikki kishilik karavot «Quyosh»"
+  },
+  {
+   "id": "868ce4d9-cd25-446b-8893-a50f1903c91e",
+   "from": "Двухспальные кровати",
+   "to": "Ikki kishilik karavot"
+  },
+  {
+   "id": "f7226d56-ee80-4346-9585-0924073797fc",
+   "from": "Большой Распашной шкаф XXL",
+   "to": "Katta ochiladigan shkaf XXL"
+  },
+  {
+   "id": "0a888707-4123-4846-b866-10a04cbf51a3",
+   "from": "Большой шкаф",
+   "to": "Katta shkaf"
+  },
+  {
+   "id": "91a2a500-5c9a-4bd7-8465-58b9981364c7",
+   "from": "Книжный шкаф",
+   "to": "Kitob shkafi"
+  },
+  {
+   "id": "c3e43604-11f4-47b8-824f-62c617d8f503",
+   "from": "Компактный шкаф",
+   "to": "Ixcham shkaf"
+  },
+  {
+   "id": "5c4ce8b8-b5c7-496d-ae2b-f89d5ea5f18a",
+   "from": "Лаконичный распашной шкаф",
+   "to": "Ixcham ochiladigan shkaf"
+  },
+  {
+   "id": "a7aa6c73-d1ab-44eb-8f32-7be96586c3ea",
+   "from": "Журнальный столик",
+   "to": "Jurnal stolchasi"
+  },
+  {
+   "id": "adc43e7c-53c8-4b68-8104-22902465969c",
+   "from": "Журнальный стол",
+   "to": "Jurnal stoli"
+  },
+  {
+   "id": "4793d856-714f-4bf5-9117-aac3edaf3dda",
+   "from": "Кресло-качалка RELAX с пуфом",
+   "to": "RELAX tebranma kreslo, pufi bilan"
+  },
+  {
+   "id": "18bc6972-7dd9-4392-9a43-b0c12cb8e07c",
+   "from": "Премиальное раскладное кресло",
+   "to": "Premium yoyiladigan kreslo"
+  },
+  {
+   "id": "c24024e4-8fb8-4705-9238-657ebb4c1125",
+   "from": "Шкаф ОРЛАНДО",
+   "to": "Shkaf ORLANDO"
+  },
+  {
+   "id": "3272d456-d769-491d-9bdb-89241d8abb94",
+   "from": "Шкаф Casa",
+   "to": "Shkaf Casa"
+  },
+  {
+   "id": "6decfd99-3da5-41f4-81e2-efa9ccb59758",
+   "from": "Шкаф Casa, Коричневый",
+   "to": "Shkaf Casa — jigarrang"
+  },
+  {
+   "id": "22124d1c-f534-49bf-bf8b-dbabcc42bfb9",
+   "from": "Кровать",
+   "to": "Karavot"
+  },
+  {
+   "id": "9e6a6d3e-e084-4fd7-88bd-b41a4d81d03c",
+   "from": "Кровать, Серый",
+   "to": "Karavot — kulrang"
+  },
+  {
+   "id": "547a4e48-83fa-41a4-aef2-66bfce2bcf1d",
+   "from": "Обеденный стул ERGO Nuovo arm Soft",
+   "to": "Ovqatlanish stuli ERGO Nuovo arm Soft"
+  },
+  {
+   "id": "fcaeddcb-596e-467e-ae23-188d7af3b063",
+   "from": "Диван одноместный ERGO VALET",
+   "to": "Bir kishilik divan ERGO VALET"
+  },
+  {
+   "id": "b83909ff-4239-4eb1-b86d-30faf3b5b28a",
+   "from": "Кофейный столик DIOUS Monica (DG41-F0112) Brown Walnut",
+   "to": "Kofe stolchasi DIOUS Monica (DG41-F0112) Brown Walnut"
+  },
+  {
+   "id": "163f61ba-9c06-4770-b4be-21064d345408",
+   "from": "Кровать, Оранжевый",
+   "to": "Karavot — to'q sariq"
+  },
+  {
+   "id": "d343d469-0cbb-4ee4-84a6-a4499c06dc9f",
+   "from": "Кровать, Молочный",
+   "to": "Karavot — sutrang"
+  },
+  {
+   "id": "074d0c66-ccb9-44f7-bd4b-30f9dd5e295f",
+   "from": "Кровать, Коричневый",
+   "to": "Karavot — jigarrang"
+  },
+  {
+   "id": "7e0c5c37-4fc6-4b69-87f9-b19ec4e49a9b",
+   "from": "Кровать полторашка",
+   "to": "Bir yarim kishilik karavot"
+  },
+  {
+   "id": "ee104e5d-522c-4e46-9098-6660868a5333",
+   "from": "Кровать, Хаки",
+   "to": "Karavot — xaki"
+  },
+  {
+   "id": "7d8fefa9-92b2-4c69-94d6-c36f5f297713",
+   "from": "Стильный угловой диван",
+   "to": "Zamonaviy burchak divan"
+  },
+  {
+   "id": "8df9909e-b04b-474c-97bf-0e9a3c7e5ddc",
+   "from": "PRESTIGE — модульный диван",
+   "to": "PRESTIGE — modulli divan"
+  },
+  {
+   "id": "687de672-acd4-4f66-86dc-bd9206198bf0",
+   "from": "Большой п образный диван",
+   "to": "Katta P shaklidagi divan"
+  },
+  {
+   "id": "e70ef827-e228-484a-993e-6a9106ee2c7b",
+   "from": "Диван одноместный ERGO DUCA Brown",
+   "to": "Bir kishilik divan ERGO DUCA Brown"
+  },
+  {
+   "id": "fd98d7e3-b66e-463c-8e14-d911d8a259a4",
+   "from": "Угловой диван Лофт",
+   "to": "Burchak divan Loft"
+  },
+  {
+   "id": "8a1aaf54-75a5-40f9-b6dc-868d6202e6af",
+   "from": "Стеллаж ST-5X",
+   "to": "Stellaj ST-5X"
+  },
+  {
+   "id": "2c098e3c-9c48-431b-877b-84ebfd434a9e",
+   "from": "Стол Practical",
+   "to": "Ish stoli Practical"
+  },
+  {
+   "id": "f71d913f-36af-4667-8bf4-5da27342acf1",
+   "from": "Стол Nora",
+   "to": "Ish stoli Nora"
+  },
+  {
+   "id": "851dcb15-e3d2-455b-81f2-3e1b5b8824b2",
+   "from": "Стол Rivet",
+   "to": "Ish stoli Rivet"
+  },
+  {
+   "id": "c9860008-86d0-4f9c-a824-e9c1fe6ee881",
+   "from": "Стол Miami",
+   "to": "Ish stoli Miami"
+  },
+  {
+   "id": "1fde4f77-cfa4-4035-b926-083bfc7e04d7",
+   "from": "Стол Exposed",
+   "to": "Ish stoli Exposed"
+  },
+  {
+   "id": "55ff2a82-b813-4af2-b66b-b7871e67d5eb",
+   "from": "Стеллаж LineBOX",
+   "to": "Stellaj LineBOX"
+  },
+  {
+   "id": "e9f2746e-b085-4f6e-bfbd-2f513c5d8b12",
+   "from": "Стеллаж Pyramid",
+   "to": "Stellaj Pyramid"
+  },
+  {
+   "id": "f30eb027-c1e5-4654-a540-67fa6706a1c7",
+   "from": "Стеллаж ESKO",
+   "to": "Stellaj ESKO"
+  },
+  {
+   "id": "906a8ac8-51e6-4c2c-a05c-47f713c23e39",
+   "from": "Стеллаж Voxel",
+   "to": "Stellaj Voxel"
+  },
+  {
+   "id": "c82ca0e0-cca7-45cd-9c43-a2b9dbe12bbf",
+   "from": "Стеллаж ST-11E",
+   "to": "Stellaj ST-11E"
+  },
+  {
+   "id": "c671407b-8cfb-4b8b-bb6f-23255dd641ba",
+   "from": "Стеллаж ST-8H",
+   "to": "Stellaj ST-8H"
+  },
+  {
+   "id": "60bc281d-fa8b-41bf-bbe4-56435e768564",
+   "from": "Стеллаж Z-Z",
+   "to": "Stellaj Z-Z"
+  },
+  {
+   "id": "2d805add-f0fa-4c48-b6b1-0e99151ff596",
+   "from": "Стеллаж Dubai",
+   "to": "Stellaj Dubai"
+  },
+  {
+   "id": "670ef789-0b36-4ea3-9d84-f691da27e451",
+   "from": "Стеллаж Denver",
+   "to": "Stellaj Denver"
+  },
+  {
+   "id": "160d652d-12bf-4f8e-9507-f9b427e86ff9",
+   "from": "Стеллаж Crankle",
+   "to": "Stellaj Crankle"
+  },
+  {
+   "id": "76564693-1491-4a66-84e1-aaaf9d22dfe1",
+   "from": "Стол Compact",
+   "to": "Ish stoli Compact"
+  },
+  {
+   "id": "c55eb3c1-2481-495a-b907-590bb732758c",
+   "from": "Стол Prison",
+   "to": "Ish stoli Prison"
+  },
+  {
+   "id": "3074d164-0562-4e72-b2ec-8c5c1ee6407a",
+   "from": "Стол 1927",
+   "to": "Ish stoli 1927"
+  },
+  {
+   "id": "2c3f18a7-206a-45ec-af0d-17c60d95023b",
+   "from": "Стол Frame",
+   "to": "Ish stoli Frame"
+  },
+  {
+   "id": "8f4bebb6-9c62-4fa6-81a5-a1966172e6e0",
+   "from": "Стол RS-4",
+   "to": "Ish stoli RS-4"
+  },
+  {
+   "id": "fa0eaec7-2ab0-4b9f-a845-495519ecf643",
+   "from": "Стол Equivalent",
+   "to": "Ish stoli Equivalent"
+  },
+  {
+   "id": "4b8021f3-5561-462e-a728-b4b6cfb43587",
+   "from": "Переговорный стол №1",
+   "to": "Muzokara stoli №1"
+  },
+  {
+   "id": "4881a894-564e-4133-b4cf-50600d40793f",
+   "from": "Стол Pablo Line edition",
+   "to": "Ish stoli Pablo Line edition"
+  },
+  {
+   "id": "5e765d7e-75d5-493b-bbb6-ee249c557b5c",
+   "from": "Стол Triangle",
+   "to": "Ish stoli Triangle"
+  },
+  {
+   "id": "7bc1a3c4-be9b-48fa-9aac-9fb828bbad81",
+   "from": "Стол Zenit",
+   "to": "Ish stoli Zenit"
+  },
+  {
+   "id": "7bef41a6-162e-4ea9-9497-7d64bf436ede",
+   "from": "Стол Single",
+   "to": "Ish stoli Single"
+  },
+  {
+   "id": "4194ea05-c69d-4b8f-82b0-24a024047cb6",
+   "from": "Стол Row",
+   "to": "Ish stoli Row"
+  },
+  {
+   "id": "45d86607-c57b-4a6a-9ca9-a5b8c02bdb67",
+   "from": "Стол Harmony",
+   "to": "Ish stoli Harmony"
+  },
+  {
+   "id": "4ca7a4eb-f84a-4040-aa7d-81ca0998c302",
+   "from": "Стол Axis",
+   "to": "Ish stoli Axis"
+  },
+  {
+   "id": "8d8779a4-1bcc-4ec8-b952-83162999b436",
+   "from": "Стол Deon Max",
+   "to": "Ish stoli Deon Max"
+  },
+  {
+   "id": "4fe198b7-7fb8-4ac9-af6e-4cbbf0299fed",
+   "from": "Стол GOODZONE",
+   "to": "Ish stoli GOODZONE"
+  },
+  {
+   "id": "1c7637b3-08f3-4157-9ec7-c3b1dc243142",
+   "from": "Шкаф Universal",
+   "to": "Shkaf Universal"
+  },
+  {
+   "id": "aeb73114-02ac-42bb-b2c7-a79f1d5ac78a",
+   "from": "Стол Anjela",
+   "to": "Ish stoli Anjela"
+  },
+  {
+   "id": "f1700de9-1a00-453e-b66e-52f130d22990",
+   "from": "Стеллаж BrickLine",
+   "to": "Stellaj BrickLine"
+  },
+  {
+   "id": "c6d06314-2f39-4f84-b784-cb77eff6e5d0",
+   "from": "Стол STACK",
+   "to": "Ish stoli STACK"
+  },
+  {
+   "id": "8d9a3ea1-056f-4c31-9db2-6b562c31e73b",
+   "from": "Стол Bennet",
+   "to": "Ish stoli Bennet"
+  },
+  {
+   "id": "65b9e4e2-73dc-4449-ab5b-d4be1b512143",
+   "from": "Стол Easy",
+   "to": "Ish stoli Easy"
+  },
+  {
+   "id": "114d87fd-6ba0-4b79-b654-a6cbe616ee7e",
+   "from": "Стол Amrita",
+   "to": "Ish stoli Amrita"
+  },
+  {
+   "id": "a0e4543c-1107-4a31-887b-c31a545e9f3b",
+   "from": "Стол HARDER",
+   "to": "Ish stoli HARDER"
+  },
+  {
+   "id": "f06287f9-ec8a-4b08-8486-17caf688edc7",
+   "from": "Стеллаж Zetta",
+   "to": "Stellaj Zetta"
+  },
+  {
+   "id": "cf28f75f-242c-4c6f-9918-77e5ade0c343",
+   "from": "Стойка / пантограф для микрофона",
+   "to": "Mikrofon ustuni / pantografi"
+  },
+  {
+   "id": "01ab48be-9cba-4f70-ab06-fd731756afa7",
+   "from": "Стеллаж Linea",
+   "to": "Stellaj Linea"
+  },
+  {
+   "id": "a9613ab3-713c-43b5-8289-30d5db1c45fc",
+   "from": "Переговорный стол №2",
+   "to": "Muzokara stoli №2"
+  },
+  {
+   "id": "7c4e9bb5-2672-46d9-8b7a-b0caf5a21a07",
+   "from": "Стол Cluster 1",
+   "to": "Ish stoli Cluster 1"
+  },
+  {
+   "id": "0d4028bf-ba6f-4e00-a456-b601320e8cf8",
+   "from": "Стол Cluster 2",
+   "to": "Ish stoli Cluster 2"
+  },
+  {
+   "id": "4517c2c3-6c18-45b2-b77a-4db9dc98addc",
+   "from": "Стол Cluster 4",
+   "to": "Ish stoli Cluster 4"
+  },
+  {
+   "id": "0d827803-119b-4a5a-964b-ee0364348c92",
+   "from": "Стол Connect",
+   "to": "Ish stoli Connect"
+  },
+  {
+   "id": "2529fd89-35ba-437d-b012-74a6c3578308",
+   "from": "Стол Double Tower",
+   "to": "Ish stoli Double Tower"
+  },
+  {
+   "id": "0b8f26ff-ca58-4984-a382-803f55e6866e",
+   "from": "Стеллаж Aurora",
+   "to": "Stellaj Aurora"
+  },
+  {
+   "id": "2f71c835-33fd-4ebf-a380-0ba2d676b0c1",
+   "from": "Стол MONARCH",
+   "to": "Ish stoli MONARCH"
+  },
+  {
+   "id": "47b13b16-42ba-452b-ba60-da3ef04ae5cf",
+   "from": "Стол Minimal",
+   "to": "Ish stoli Minimal"
+  },
+  {
+   "id": "e93cf3d9-9768-4e6d-9298-8cb5422750d6",
+   "from": "Журнальный стол Pluton",
+   "to": "Jurnal stoli Pluton"
+  },
+  {
+   "id": "45a53164-d121-401c-9e92-3b2d9f4da71b",
+   "from": "Журнальный стол Shift",
+   "to": "Jurnal stoli Shift"
+  },
+  {
+   "id": "a1efbece-75c8-4d4b-8dd8-cdafb3793449",
+   "from": "Стол Grid",
+   "to": "Ish stoli Grid"
+  },
+  {
+   "id": "643a6791-46d7-4dcd-8a9a-a89a5d613d34",
+   "from": "Стол Horizon",
+   "to": "Ish stoli Horizon"
+  },
+  {
+   "id": "30844631-0f25-46ea-ac78-7d5480c1795c",
+   "from": "Стеллаж Argo",
+   "to": "Stellaj Argo"
+  },
+  {
+   "id": "c1826154-ea39-42f3-8394-59a4604b678a",
+   "from": "Журнальный стол JS-grid",
+   "to": "Jurnal stoli JS-grid"
+  },
+  {
+   "id": "00146a32-0819-4100-a5e4-86f41d4d4191",
+   "from": "Журнальный стол Space",
+   "to": "Jurnal stoli Space"
+  },
+  {
+   "id": "9d8c5975-bf34-4947-af14-582cd160353f",
+   "from": "Стеллаж Chicago",
+   "to": "Stellaj Chicago"
+  },
+  {
+   "id": "bf8cfc60-d572-4ac5-97ac-f537f53a2437",
+   "from": "Журнальный стол JS-moon",
+   "to": "Jurnal stoli JS-moon"
+  },
+  {
+   "id": "a3f20541-9a00-4eda-97dc-2dcb6ad10cbd",
+   "from": "Стол Nord",
+   "to": "Ish stoli Nord"
+  },
+  {
+   "id": "7593e10c-e695-4862-9c48-c1f8b3220faf",
+   "from": "Стол Loaf",
+   "to": "Ish stoli Loaf"
+  },
+  {
+   "id": "ed9327d8-b392-435e-b41a-98b67c32d3b9",
+   "from": "Стол RS-3 (Rombik)",
+   "to": "Ish stoli RS-3 (Rombik)"
+  },
+  {
+   "id": "e04f6ccb-e33b-4b7d-a892-74a2889220d5",
+   "from": "Диван Лофт",
+   "to": "Divan Loft"
+  },
+  {
+   "id": "2d780330-6bd0-4925-977e-0b0a4522c716",
+   "from": "Стул",
+   "to": "Stul"
+  },
+  {
+   "id": "74294461-194c-4f54-8d95-fef4d173afee",
+   "from": "Диван Puffy 2",
+   "to": "Divan Puffy 2"
+  },
+  {
+   "id": "342814f1-8403-4ba7-9771-5791eab7f918",
+   "from": "Дизайнерский пуф",
+   "to": "Dizaynerlik puf"
+  },
+  {
+   "id": "09a9bb22-c5ab-42a9-95bd-706ca2a90cbe",
+   "from": "Кресло дизайнерское",
+   "to": "Dizaynerlik kreslo"
+  },
+  {
+   "id": "af77d4c7-f420-4378-84ce-ac1565787df0",
+   "from": "Кресло дизайнерское, HI-A80",
+   "to": "Dizaynerlik kreslo, HI-A80"
+  },
+  {
+   "id": "3c070fe0-3446-4821-932d-757a088746cb",
+   "from": "Кресло дизайнерское, HI-A71",
+   "to": "Dizaynerlik kreslo, HI-A71"
+  },
+  {
+   "id": "f88d4929-6cef-4192-9e78-1950b59b2a2f",
+   "from": "Кресло Vero",
+   "to": "Kreslo Vero"
+  },
+  {
+   "id": "f32cc69d-539f-4ede-9890-c79454b7b994",
+   "from": "Пуфик (пони)",
+   "to": "Puf (poni)"
+  },
+  {
+   "id": "d9e8a699-7e7d-4c53-987b-b8fc83de320d",
+   "from": "Арт-Кресло",
+   "to": "Art-kreslo"
+  },
+  {
+   "id": "b163ff1d-53e5-4e4d-aec8-5ed4d470ddf1",
+   "from": "Пуф 101050",
+   "to": "Puf 101050"
+  },
+  {
+   "id": "4fc681fe-0569-4d4d-aaae-840e85ed3fe7",
+   "from": "Пуф HTYG8493 14",
+   "to": "Puf HTYG8493 14"
+  },
+  {
+   "id": "49144fde-f613-4dc7-8233-cfd3e87b5e25",
+   "from": "Обеденный стол",
+   "to": "Ovqatlanish stoli"
+  },
+  {
+   "id": "552c54ce-72bf-4008-bbaa-1bc3e4fe1211",
+   "from": "Обеденный стол, DTA-04",
+   "to": "Ovqatlanish stoli, DTA-04"
+  },
+  {
+   "id": "675c8b79-4167-45c5-9fa1-6cf94e270859",
+   "from": "Раскладной обеденный стол",
+   "to": "Yig'ma ovqatlanish stoli"
+  },
+  {
+   "id": "8bfe0938-9a2e-4923-8cec-f8fab856d551",
+   "from": "Стол обеденный Maria",
+   "to": "Ovqatlanish stoli Maria"
+  },
+  {
+   "id": "b61fac66-ecc8-475a-8bae-db9c01f5ee51",
+   "from": "Стол обеденный Braga",
+   "to": "Ovqatlanish stoli Braga"
+  },
+  {
+   "id": "9ff579c1-d198-438f-bd93-161fce8edc04",
+   "from": "Стол обеденный Mozart",
+   "to": "Ovqatlanish stoli Mozart"
+  },
+  {
+   "id": "02cd2ca1-900d-4f88-bf0f-667df8497bdb",
+   "from": "Стул COMO",
+   "to": "Stul COMO"
+  },
+  {
+   "id": "b8715003-2f52-4db4-a85e-751efe1c873b",
+   "from": "Стул MADAME RED",
+   "to": "Stul MADAME RED"
+  },
+  {
+   "id": "d0bbb656-581b-4e28-b0b3-28d82a075f84",
+   "from": "Стул MADAME II BLUE",
+   "to": "Stul MADAME II BLUE"
+  },
+  {
+   "id": "7f584c0c-2c46-460b-a06a-f767386e794b",
+   "from": "Стул LINAR",
+   "to": "Stul LINAR"
+  },
+  {
+   "id": "2dbdfab8-eee6-4281-b76c-5984c8d24a87",
+   "from": "Стул VELVET",
+   "to": "Stul VELVET"
+  },
+  {
+   "id": "c1de9255-b7c7-4d82-8de9-3ee57353e02c",
+   "from": "Диван Frido",
+   "to": "Divan Frido"
+  },
+  {
+   "id": "80a2e45f-cce3-4b76-8144-4a0413fb031d",
+   "from": "Кровать María",
+   "to": "Karavot María"
+  },
+  {
+   "id": "b31fe8d2-85ce-45e9-a722-a65a50ab63d5",
+   "from": "Кровать Emoción",
+   "to": "Karavot Emoción"
+  },
+  {
+   "id": "c7594551-f99b-44a0-9833-1d243acfc925",
+   "from": "Зеркало",
+   "to": "Ko'zgu"
+  },
+  {
+   "id": "421a8e00-81d5-4b76-9efb-db9740b9cdb4",
+   "from": "Настенное зеркало Bubble",
+   "to": "Devor ko'zgusi Bubble"
+  },
+  {
+   "id": "6bc0ba72-555c-493b-aec2-21c6d8084e2f",
+   "from": "Зеркало, 139917",
+   "to": "Ko'zgu, 139917"
+  },
+  {
+   "id": "76ca7833-070b-4ad5-b321-937585ce93df",
+   "from": "Зеркало, 106812",
+   "to": "Ko'zgu, 106812"
+  },
+  {
+   "id": "6cb55746-ea11-409d-835b-5519fb50aee8",
+   "from": "Зеркало, 114999",
+   "to": "Ko'zgu, 114999"
+  },
+  {
+   "id": "3848b412-025e-4c5a-9149-a58583c3a39d",
+   "from": "Зеркало, 118742",
+   "to": "Ko'zgu, 118742"
+  },
+  {
+   "id": "8141df07-8013-4f24-9b0f-82bcd587cd98",
+   "from": "Диван Capri",
+   "to": "Divan Capri"
+  },
+  {
+   "id": "871d35e0-b8d7-48e6-b3ad-925c82b57903",
+   "from": "Диван Valencia",
+   "to": "Divan Valencia"
+  },
+  {
+   "id": "b54eb639-5ce8-4c1e-af8f-c62f6fedbe5e",
+   "from": "Софа в стиле TERMINAL",
+   "to": "Sofa, TERMINAL"
+  },
+  {
+   "id": "d82fc1d1-e440-4c86-8991-e24ebff2b73e",
+   "from": "Диван Roma",
+   "to": "Divan Roma"
+  },
+  {
+   "id": "7baba413-e1a1-4f93-a343-ee018b14fcb2",
+   "from": "Диван Saros",
+   "to": "Divan Saros"
+  },
+  {
+   "id": "dd5566ce-129f-47d0-8348-cff860589ffa",
+   "from": "Диван Bobby",
+   "to": "Divan Bobby"
+  }
+ ],
+ "wallpaper_names": [
+  {
+   "id": "2290898b-df2a-4b84-874c-9803fb80a2dc",
+   "kind": "oboy",
+   "from": "302163456270052180.jpeg",
+   "to": "Oboy (nomsiz 1)"
+  },
+  {
+   "id": "4416afdf-0ee0-414d-8a6e-2781c8a7b457",
+   "kind": "oboy",
+   "from": "4155-27339 Bryant Gold Crosshatch Wallpaper.jpeg",
+   "to": "Bryant oltin to'r naqsh"
+  },
+  {
+   "id": "b41ed1da-34fd-4d3d-8e27-c094977c970e",
+   "kind": "oboy",
+   "from": "B059A_BEIGE.jpeg",
+   "to": "B059A bej"
+  },
+  {
+   "id": "bc3ef9b7-3e65-48a5-83de-0ace2d641ae5",
+   "kind": "oboy",
+   "from": "Boråstapeter Rosewood Night Wallpaper.jpeg",
+   "to": "Rosewood Night"
+  },
+  {
+   "id": "f738cd47-bdba-42c4-b642-25e1ceead67c",
+   "kind": "oboy",
+   "from": "Buell _ Pearl _ TFC1937.jpeg",
+   "to": "Buell marvarid TFC1937"
+  },
+  {
+   "id": "53626eab-1223-4bc9-85bb-3e62dc64fc32",
+   "kind": "oboy",
+   "from": "Delicacy - 106560020 - Caselio - Tapet - Gul.jpeg",
+   "to": "Caselio Delicacy gulli"
+  },
+  {
+   "id": "a2f5da64-1681-45b8-a184-0ca97e89e115",
+   "kind": "oboy",
+   "from": "Download iOS 14 Wallpapers for FREE [100,000+ Mobile & Desktop] - WallpaperGod_com.jpeg",
+   "to": "Oboy (nomsiz 2)"
+  },
+  {
+   "id": "f55d28b5-4722-440d-94f3-a525e3f4f74d",
+   "kind": "oboy",
+   "from": "EasyDIY Vinyl Flooring _ Carpet Warehouse.jpeg",
+   "to": "Vinil naqsh"
+  },
+  {
+   "id": "04a8f458-9c50-4294-9762-618f582e13c6",
+   "kind": "oboy",
+   "from": "Katyan-Art Shop _ Redbubble.jpeg",
+   "to": "Oboy (nomsiz 3)"
+  },
+  {
+   "id": "a7799f38-b989-4ddb-b122-61227fd04606",
+   "kind": "oboy",
+   "from": "Laminates Design 85066 _ Petals _ Merino Laminates.jpeg",
+   "to": "Gulbarglar 85066"
+  },
+  {
+   "id": "386d8c11-4329-4974-a8ad-efc3de612ddd",
+   "kind": "oboy",
+   "from": "Modern Bedroom Wall Coverings.jpeg",
+   "to": "Zamonaviy yotoqxona oboyi"
+  },
+  {
+   "id": "780a93b4-3698-42a7-a7d3-c3c87d942f4a",
+   "kind": "oboy",
+   "from": "Modern Designer Wallpapers and Custom Mural Wallpapers.jpeg",
+   "to": "Zamonaviy dizayn oboyi"
+  },
+  {
+   "id": "4fc9cc4f-9d32-4791-a3b2-270ee3bd882a",
+   "kind": "oboy",
+   "from": "Neutral Beige Botanical Wall Art _ Minimal Leaf Line Art Print.jpeg",
+   "to": "Bej barglar"
+  },
+  {
+   "id": "e77a1a32-5138-4891-ac2d-b63c7465bd94",
+   "kind": "oboy",
+   "from": "Olive Leaf Wallpaper in Sand as seen in Rachel & Ryan ‘Holiday Home Makeover’.jpeg",
+   "to": "Zaytun barglari, qum rang"
+  },
+  {
+   "id": "039dcf67-b239-47e0-89f8-5b57ee0db731",
+   "kind": "oboy",
+   "from": "Peel and Stick Kids Wallpaper - Stunning & High-Quality Wallpapers – Aesthetic Visuals That Stand Ou.jpeg",
+   "to": "Bolalar oboyi"
+  },
+  {
+   "id": "e71cb344-95a5-4f0a-a0ad-71ae21af1ac6",
+   "kind": "oboy",
+   "from": "Seamless pattern with symmetric geometric lines_ _ Premium Vector.jpeg",
+   "to": "Geometrik chiziqlar"
+  },
+  {
+   "id": "381e7768-f3b8-42ed-8090-f0e043bdbc6f",
+   "kind": "oboy",
+   "from": "Stylish Living Room Wallpapers.jpeg",
+   "to": "Mehmonxona oboyi"
+  },
+  {
+   "id": "baf47022-8ea2-4051-9024-b2a9638126a5",
+   "kind": "oboy",
+   "from": "TOWN & COUNTRY LUXE Maya Soft Arches Neutral Indoor Area Rug with High-Low Texture, Ivory_Greige, 9'2_x12'5_.jpeg",
+   "to": "Yumshoq arkalar, fil suyagi rang"
+  },
+  {
+   "id": "1da7f362-8939-40f5-a2e5-3744fc953d3f",
+   "kind": "oboy",
+   "from": "Volumique Multidimensional Slatted Tiles.jpeg",
+   "to": "Hajmli reykalar"
+  },
+  {
+   "id": "46e614c4-e065-4dbf-ba03-8ae9327a822d",
+   "kind": "oboy",
+   "from": "W30F52 Modern Holiday UF52701.jpeg",
+   "to": "Modern Holiday UF52701"
+  },
+  {
+   "id": "8198b8cc-682b-449c-8b0d-38c2c66e0f8a",
+   "kind": "oboy",
+   "from": "Yellow Transparent Illusion Wallpaper R6722 - Base.jpeg",
+   "to": "Sariq illyuziya R6722"
+  },
+  {
+   "id": "0165d5fc-d843-4ed5-8cca-ede793e6a796",
+   "kind": "oboy",
+   "from": "York Wallcoverings.jpeg",
+   "to": "York oboyi"
+  },
+  {
+   "id": "13c1121a-c766-42c9-8f19-6c76d5e264c8",
+   "kind": "oboy",
+   "from": "_ (1).jpeg",
+   "to": "Oboy 1"
+  },
+  {
+   "id": "ed77c165-a8d3-40d8-8693-630978986e49",
+   "kind": "oboy",
+   "from": "_ (18).jpeg",
+   "to": "Oboy 18"
+  },
+  {
+   "id": "037cd43a-9773-4153-8b9d-7d9bf3dd539a",
+   "kind": "oboy",
+   "from": "_ (19).jpeg",
+   "to": "Oboy 19"
+  },
+  {
+   "id": "e2b1b44c-f3c2-4edd-831d-cf82a25a10bf",
+   "kind": "oboy",
+   "from": "_ (2).jpeg",
+   "to": "Oboy 2"
+  },
+  {
+   "id": "73eaaad2-9e96-4242-a5e3-a65772cf4334",
+   "kind": "oboy",
+   "from": "_ (20).jpeg",
+   "to": "Oboy 20"
+  },
+  {
+   "id": "73218d86-4a5c-4d57-8594-46c5646920b0",
+   "kind": "oboy",
+   "from": "_ (21).jpeg",
+   "to": "Oboy 21"
+  },
+  {
+   "id": "f847d67f-c634-4da6-b445-eeba747e040b",
+   "kind": "oboy",
+   "from": "_ (22).jpeg",
+   "to": "Oboy 22"
+  },
+  {
+   "id": "e22d53fa-d7c9-4bd7-acfb-a769dd4261a6",
+   "kind": "oboy",
+   "from": "_ (23).jpeg",
+   "to": "Oboy 23"
+  },
+  {
+   "id": "bb06fb93-e3de-4aff-9586-c8499abef260",
+   "kind": "oboy",
+   "from": "_ (25).jpeg",
+   "to": "Oboy 25"
+  },
+  {
+   "id": "689f2ad8-53f7-46ee-83c9-934e773db293",
+   "kind": "oboy",
+   "from": "_ (26).jpeg",
+   "to": "Oboy 26"
+  },
+  {
+   "id": "c76f7867-b123-45a3-9127-d13c8f0416b1",
+   "kind": "oboy",
+   "from": "_ (27).jpeg",
+   "to": "Oboy 27"
+  },
+  {
+   "id": "45136468-b696-4262-84c0-36fba135b3fd",
+   "kind": "oboy",
+   "from": "_ (28).jpeg",
+   "to": "Oboy 28"
+  },
+  {
+   "id": "7b19fd16-e8f4-484e-8ccb-6d39966c0ba3",
+   "kind": "oboy",
+   "from": "_ (29).jpeg",
+   "to": "Oboy 29"
+  },
+  {
+   "id": "514e7276-10cc-4b56-af31-1b0de64877d9",
+   "kind": "oboy",
+   "from": "_ (3).jpeg",
+   "to": "Oboy 3"
+  },
+  {
+   "id": "519f7318-24af-4d6d-9878-285325b531a2",
+   "kind": "oboy",
+   "from": "_ (30).jpeg",
+   "to": "Oboy 30"
+  },
+  {
+   "id": "3a695022-c0f1-49cc-bcd5-f098723c1ccd",
+   "kind": "oboy",
+   "from": "_ (32).jpeg",
+   "to": "Oboy 32"
+  },
+  {
+   "id": "0692d56d-7712-4f73-9e8b-78dce71aa59f",
+   "kind": "oboy",
+   "from": "_ (33).jpeg",
+   "to": "Oboy 33"
+  },
+  {
+   "id": "643e1ea6-4b35-4bc0-9cdb-83a9fa303211",
+   "kind": "oboy",
+   "from": "_ (34).jpeg",
+   "to": "Oboy 34"
+  },
+  {
+   "id": "53e16e1a-f54a-4294-aa1b-4734bee3ec8d",
+   "kind": "oboy",
+   "from": "_ (35).jpeg",
+   "to": "Oboy 35"
+  },
+  {
+   "id": "70640511-03fd-4578-8b25-671c183cf931",
+   "kind": "oboy",
+   "from": "_ (36).jpeg",
+   "to": "Oboy 36"
+  },
+  {
+   "id": "18a7359b-ae7e-41ac-bfe3-0a86a950aaa0",
+   "kind": "oboy",
+   "from": "_ (37).jpeg",
+   "to": "Oboy 37"
+  },
+  {
+   "id": "ac93dbb1-6d9f-4443-b216-f376c32fe28b",
+   "kind": "oboy",
+   "from": "_ (38).jpeg",
+   "to": "Oboy 38"
+  },
+  {
+   "id": "8ed21684-f013-4926-a897-6d3098d9e7ab",
+   "kind": "oboy",
+   "from": "_ (39).jpeg",
+   "to": "Oboy 39"
+  },
+  {
+   "id": "6821edc0-97f8-4978-bcaa-5635b397c4b5",
+   "kind": "oboy",
+   "from": "_ (5).jpeg",
+   "to": "Oboy 5"
+  },
+  {
+   "id": "5e771bbe-df38-4cb8-b6c0-3b6105511ca8",
+   "kind": "oboy",
+   "from": "_ (6).jpeg",
+   "to": "Oboy 6"
+  },
+  {
+   "id": "2d7140b2-996e-42e8-a187-14602434072d",
+   "kind": "oboy",
+   "from": "_ (7).jpeg",
+   "to": "Oboy 7"
+  },
+  {
+   "id": "741cad36-4f8f-4a8e-9405-015a34b52e28",
+   "kind": "oboy",
+   "from": "koroseal - Commercial Designer Wallcoverings _ Koroseal.jpeg",
+   "to": "Koroseal oboyi"
+  },
+  {
+   "id": "0fd23ac7-85c0-4b15-a0c7-d9c3167dc48b",
+   "kind": "oboy",
+   "from": "oboy.png",
+   "to": "Oboy (nomsiz 4)"
+  },
+  {
+   "id": "860e9b08-67d0-4a7c-80ad-7e7ee8b8663c",
+   "kind": "oboy",
+   "from": "Римский камень.jpeg",
+   "to": "Rim toshi"
+  },
+  {
+   "id": "364ffc49-83ca-4080-b5e3-3021b56ce09a",
+   "kind": "oboy",
+   "from": "地板.jpeg",
+   "to": "Pol naqshi"
+  },
+  {
+   "id": "16b46860-4624-46fc-be20-2d71d3fc1827",
+   "kind": "pol",
+   "from": "Belcrest 500, Stretcher, Seamless Texture.jpeg",
+   "to": "Belcrest 500"
+  },
+  {
+   "id": "b88da2fb-b5b6-48c4-84c5-0229ffc5448b",
+   "kind": "pol",
+   "from": "EasyDIY Vinyl Flooring _ Carpet Warehouse.jpeg",
+   "to": "Vinil naqsh"
+  },
+  {
+   "id": "d83e5fa2-26cb-4743-87f3-791180df0bba",
+   "kind": "pol",
+   "from": "_ (44).jpeg",
+   "to": "Pol 44"
+  },
+  {
+   "id": "22d98d0d-4c66-4793-9769-8062596d0f7a",
+   "kind": "pol",
+   "from": "_ (46).jpeg",
+   "to": "Pol 46"
+  },
+  {
+   "id": "857ea00c-c89f-4bd7-8c3e-b80e154e4dff",
+   "kind": "pol",
+   "from": "wood09_1.jpg",
+   "to": "Yog'och 09-1"
+  },
+  {
+   "id": "cda5090b-d7c2-48be-b8cf-48538e8a6b47",
+   "kind": "pol",
+   "from": "wood09_8.jpg",
+   "to": "Yog'och 09-8"
+  },
+  {
+   "id": "427604e0-04ac-4780-ab28-126f9abe5599",
+   "kind": "shpaklovka",
+   "from": "Concrete effect tiles, white.jpeg",
+   "to": "Oq beton effekti"
+  },
+  {
+   "id": "b930a547-d573-4816-8c29-d28deffa6205",
+   "kind": "shpaklovka",
+   "from": "Seamless wall white paint stucco plaster texture.jpeg",
+   "to": "Oq shtukatura"
+  },
+  {
+   "id": "f81b0379-5ad7-4d73-800f-24a032a6f121",
+   "kind": "shpaklovka",
+   "from": "_ (13).jpeg",
+   "to": "Shpaklovka 13"
+  },
+  {
+   "id": "55ccf1b9-f606-40b1-bfe6-e9dfae52445c",
+   "kind": "shpaklovka",
+   "from": "_ (14).jpeg",
+   "to": "Shpaklovka 14"
+  },
+  {
+   "id": "4f4177f3-39a8-422a-be4b-b02d1611a3c7",
+   "kind": "suvoq",
+   "from": "Concrete Texture.jpeg",
+   "to": "Suvoq (nomsiz 1)"
+  }
+ ],
+ "furniture_fields": [
+  {
+   "id": "728fbbb1-26b0-4694-81f3-99bfae28e279",
+   "field": "name_uz",
+   "from": "duxovka",
+   "to": "Duxovka"
+  }
+ ]
+}

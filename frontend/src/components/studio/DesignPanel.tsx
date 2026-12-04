@@ -23,6 +23,7 @@ import { SuvoqSection } from "./design-panel/SuvoqSection";
 import { SantexnikaSection } from "./design-panel/SantexnikaSection";
 import { effectiveRoomType } from "@/lib/roomType";
 import { MontajSection } from "./design-panel/MontajSection";
+import { wallpaperName } from "@/lib/wallpaperName";
 
 export function DesignPanel({ room, phase, selectedWall, onWallChange, selectedLightId, onLightChange, armedLightType, onArmLight, planMode }: {
   room: Room;
@@ -233,12 +234,12 @@ export function DesignPanel({ room, phase, selectedWall, onWallChange, selectedL
                 <div key={w.id} className="relative">
                   <button
                     onClick={() => onPick(w.url)}
-                    title={w.name}
+                    title={wallpaperName(w.name, t('studio.radial.oboy'))}
                     className={`block w-full aspect-square rounded-lg overflow-hidden border-2 transition-colors ${
                       activeUrl === w.url ? 'border-brand' : 'border-line hover:border-line'
                     }`}
                   >
-                    <img src={w.url} alt={w.name} loading="lazy" className="w-full h-full object-cover" />
+                    <img src={w.url} alt={wallpaperName(w.name, t('studio.radial.oboy'))} loading="lazy" className="w-full h-full object-cover" />
                   </button>
                   {isAdmin && (
                     // w-11 h-11 (44px) invisible hit area centered on the same

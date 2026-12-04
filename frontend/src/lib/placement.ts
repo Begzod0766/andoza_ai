@@ -160,7 +160,7 @@ export function freeFurnitureSpotMm(
   keepClear: readonly Rect[] = [],
   /** The walls with the room's plumbing points on them (state.plumbing): a kitchen set stands on one. */
   opts: { plumbingWalls?: readonly string[] } = {},
-): { x: number; y: number; rotation: number; onWall?: boolean; lengthM?: number } {
+): { x: number; y: number; rotation: number; onWall?: boolean; lengthM?: number; inSwing?: boolean } {
   const model = roomModel(geometry)
   const size = { w: sizeM.w > 0 ? sizeM.w : 0.6, d: sizeM.d > 0 ? sizeM.d : 0.6, tall: TALL_ROLES.has(role) }
   if (role === 'rug') {
@@ -235,7 +235,9 @@ export function freeFurnitureSpotMm(
       if (spot.fit === 'ok') return { ...toMm(spot), onWall: true }
       if (spot.fit === 'tight' && !tight) tight = spot
     }
-    if (tight) return { ...toMm(tight), onWall: true }
+    // Found only by giving up a door's swing: still on the wall, and `inSwing` lets the caller say so (phone
+    // QA 2026-12, K7: a bed was put in front of the door with no word).
+    if (tight) return { ...toMm(tight), onWall: true, ...(blocksOpening(tight.rect, false, model, { doors: true, windows: false }) ? { inSwing: true } : {}) }
     // No wall has room: the middle, lined up with the longest wall as if it stood on it.
     const longest = walls[0]
     const turn = longest ? Math.atan2(longest.nx, longest.nz) : 0

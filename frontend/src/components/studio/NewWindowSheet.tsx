@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { formatDecimal } from "@/lib/utils";
 import { useTranslation } from "react-i18next";
 import { WindowStylePicker } from "@/features/studio/WindowStylePicker";
-import { DEFAULT_WINDOW_STYLE } from "@/lib/windowStyles";
+import { DEFAULT_WINDOW_STYLE, windowStyleSize } from "@/lib/windowStyles";
 
 // Matches the DEFAULT_WINDOW values in RoomSettingsSheet.tsx — this sheet's
 // starting point before the user adjusts anything.
@@ -106,6 +106,10 @@ interface NewWindowSheetProps {
    *  the user's own adjustment) is what gets used — never silently
    *  recomputed out from under a value the user set deliberately. */
   initialSillHeight?: number;
+  /** The wall the window goes on, mm: a panorama window takes its size from it (phone QA 2026-12, K8).
+   *  Without them a 2.7 m high, 4 m long wall is assumed. */
+  wallHeightMm?: number;
+  wallLengthMm?: number;
 }
 
 /**
@@ -113,7 +117,7 @@ interface NewWindowSheetProps {
  * wall — a pure "gather choices, call a callback" component. The caller
  * (RoomSettingsSheet) owns the actual `addElement` store call.
  */
-export default function NewWindowSheet({ isOpen, onClose, onConfirm, initialSillHeight }: NewWindowSheetProps) {
+export default function NewWindowSheet({ isOpen, onClose, onConfirm, initialSillHeight, wallHeightMm = 2700, wallLengthMm = 4000 }: NewWindowSheetProps) {
   const { t } = useTranslation();
   const [styleId, setStyleId] = useState(DEFAULT_WINDOW_STYLE);
   const [width, setWidth] = useState(DEFAULT_WIDTH);
@@ -157,6 +161,22 @@ export default function NewWindowSheet({ isOpen, onClose, onConfirm, initialSill
 
   if (!isOpen) return null;
 
+  /** A style with its own size (a panorama) fills it in; leaving one puts the usual size back. */
+  function pickStyle(id: string) {
+    const preset = windowStyleSize(id, wallHeightMm, wallLengthMm);
+    const fromPreset = windowStyleSize(styleId, wallHeightMm, wallLengthMm);
+    setStyleId(id);
+    if (preset) {
+      setWidth(preset.width);
+      setHeight(preset.height);
+      setSillHeight(preset.sill_height);
+    } else if (fromPreset) {
+      setWidth(DEFAULT_WIDTH);
+      setHeight(DEFAULT_HEIGHT);
+      setSillHeight(initialSillHeight ?? DEFAULT_SILL_HEIGHT);
+    }
+  }
+
   function handleConfirm() {
     onConfirm({ width, height, sill_height: sillHeight, styleId, leafColor });
   }
@@ -196,7 +216,7 @@ export default function NewWindowSheet({ isOpen, onClose, onConfirm, initialSill
         </div>
 
         <div className="flex-1 overflow-y-auto px-5 pb-6">
-          <WindowStylePicker value={styleId} onPick={setStyleId} title={t('studio.new_window.type')} />
+          <WindowStylePicker value={styleId} onPick={pickStyle} title={t('studio.new_window.type')} />
 
           <p className="text-[11px] font-bold text-muted uppercase tracking-wider mt-5 mb-1">
             {t('studio.new_window.sizes')}
