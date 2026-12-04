@@ -66,7 +66,7 @@ import { VentFan3D } from "./VentFan3D";
 import { BathroomBoxes3D } from "./BathroomBoxes3D";
 import { ShowerScreens3D } from "./ShowerScreens3D";
 import { FloorDrains3D } from "./FloorDrains3D";
-import { AddRoomButtons, SiblingRooms, OpeningLayer, ActiveRoomFocusButton } from "./SiblingRoomLayout";
+import { AddRoomButtons, SiblingRooms, OpeningLayer, ActiveRoomFocusButton, RoomChipDeclutter } from "./SiblingRoomLayout";
 import { RealismEffects, SceneLighting, MoonriseSky, SUN_INTENSITY } from "./SceneEnvironment";
 import { MOONRISE_FOG_COLOR, STUDIO_TONE_MAPPING_EXPOSURE } from "@/lib/moonriseSky";
 import { skyPinnedSun } from "@/lib/skyPinnedSun";
@@ -1080,6 +1080,7 @@ export function ThreeDCanvasScene({
             name={focusedRoomId === null ? roomShownName(room.name, activeRoomType) : undefined}
           />
         )}
+        {aptRooms && aptRooms.length > 1 && <RoomChipDeclutter />}
         <SwapButtons W={W} D={D} H={H} />
         {topView && (
           <AddRoomButtons

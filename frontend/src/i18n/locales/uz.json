@@ -447,7 +447,7 @@
           "hint": "Shiftga yopishgan"
         },
         "downlight": {
-          "name": "Downlight",
+          "name": "O'rnatma chiroq",
           "hint": "Shiftga o'rnatiladi"
         },
         "spotlight": {
@@ -523,12 +523,12 @@
         "marble-grey": "Marmar kulrang"
       },
       "floor_pattern": {
-        "herringbone": "Herringbone",
-        "double_herringbone": "Double Herringbone",
-        "chevron": "Chevron",
-        "wood_strip": "Wood Strip",
-        "brick_bond": "Brick Bond",
-        "stake_bond": "Stake Bond"
+        "herringbone": "Archa",
+        "double_herringbone": "Qo'sh archa",
+        "chevron": "Shevron",
+        "wood_strip": "Parket taxta",
+        "brick_bond": "G'isht terim",
+        "stake_bond": "Siljigan terim"
       },
       "wall_color": {
         "6d6a41": "Zaytun yashil",
@@ -1001,7 +1001,8 @@
       "detach": "Ajratish",
       "delete_part": "Qismni o'chirish",
       "move": "Siljitish",
-      "resize": "O'lcham o'zgartirish"
+      "resize": "O'lcham o'zgartirish",
+      "turn": "Burish"
     },
     "mplan": {
       "no_outline": "2D plan uchun xona konturi topilmadi — xonani qaytadan chizing yoki skanerlang",

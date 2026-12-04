@@ -97,10 +97,9 @@ export function centreSlot(slots: number): number {
  * How far to turn the ring when it opens, in slots, so `rememberedKey` sits in
  * the centre slot.
  *
- * Zero — the position the ring has always opened at — whenever there is
- * nothing to turn to:
+ * The ring's start (`ringStartOffset`) whenever there is nothing to turn to:
  *
- *  - nothing remembered yet, so the ring behaves exactly as it did before;
+ *  - nothing remembered yet;
  *  - the whole list fits on the arc, so there is no scrolling to save and the
  *    remembered item is already in plain sight;
  *  - the remembered item is GONE. A wallpaper gets deleted and a catalogue
@@ -114,10 +113,9 @@ export function ringOpeningOffset(
   rememberedKey: string | null | undefined,
   slots: number,
 ): number {
-  if (!rememberedKey) return 0
   if (items.length <= slots) return 0
-  const index = items.findIndex((it) => it.key === rememberedKey)
-  if (index < 0) return 0
+  const index = rememberedKey ? items.findIndex((it) => it.key === rememberedKey) : -1
+  if (index < 0) return ringStartOffset(items.length, slots)
   // `arcSlots` places the item whose turn-count position is `key` at
   // `key - offset`, and asks the list for `key % count`. Using `key = index`
   // puts that very item at `index - offset`, so this offset lands it dead
@@ -125,4 +123,15 @@ export function ringOpeningOffset(
   // backwards past the first item is as valid as forwards past the last, and
   // this keeps the number small either way.
   return wrapArcOffset(index - centreSlot(slots), items.length)
+}
+
+/**
+ * Where a ring with nothing remembered opens (phone QA 2026-12-03 K5): one slot back from zero, so the
+ * first item is in the first full slot rather than the faded edge one, and the LAST item peeks on the
+ * left. A room's ring ends with «Boshqalar» (the new room, the paper of a bathroom), a Santexnika with
+ * the Jihozlar panel: at zero those were off the arc until the ring was turned. A list that fits the
+ * arc is not turned at all.
+ */
+export function ringStartOffset(count: number, slots: number): number {
+  return count > slots ? wrapArcOffset(-1, count) : 0
 }

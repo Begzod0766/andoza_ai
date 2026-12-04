@@ -114,6 +114,7 @@ export function ThreeDOverlaySheets({
           onClose={closeRadial}
           onDismiss={dismissRadial}
           openOn={radialOpenOn}
+          memoryScope={roomType}
         />
       )}
     </>

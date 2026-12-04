@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next";
-import { useMemo, type RefObject } from "react";
+import { useMemo, useRef, type RefObject } from "react";
 import { FocusFade } from "@/features/studio/diorama";
-import type { ThreeEvent } from "@react-three/fiber";
+import { useFrame, type ThreeEvent } from "@react-three/fiber";
 import { Html } from "@react-three/drei";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import type { Room } from "@/lib/api";
@@ -20,6 +20,7 @@ import { SiblingRoomBody } from "./SiblingRoomScene";
 import { useViewLockStore } from "@/store/viewLockStore";
 import { useRoomMoveStore } from "@/store/roomMoveStore";
 import type { RoomRenderPlan } from "@/lib/flatOpenings";
+import { applyChipStack } from "@/lib/roomChipStack";
 
 /**
  * The apartment floor plan around the active room: "+ add room" buttons,
@@ -130,7 +131,9 @@ export function ActiveRoomFocusButton({ H, focused, onClick, name, at = [0, 0] }
 }) {
   return (
     <Html position={[at[0], H + 0.3, at[1]]} center zIndexRange={[90, 0]} style={{ pointerEvents: 'none' }}>
-      <FocusButton focused={focused} onClick={onClick} name={name} active />
+      <div data-room-chip="" data-room-chip-first="true">
+        <FocusButton focused={focused} onClick={onClick} name={name} active />
+      </div>
     </Html>
   );
 }
@@ -232,7 +235,8 @@ export function SiblingRooms({
                 only in the flat view — the studio opens on one room — and
                 there an unnamed mark over every room said nothing. */}
             <Html position={chipShift?.id === sib.id ? [chipShift.x, h + 0.3, chipShift.z] : [0, h + 0.3, 0]} center zIndexRange={[90, 0]}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              {/* Stacked off the other rooms' chips on screen (RoomChipDeclutter). */}
+              <div data-room-chip="" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                 <FocusButton
                   focused={focusedRoomId === sib.id}
                   onClick={() => onToggleFocus(sib.id)}
@@ -304,4 +308,20 @@ export function OpeningLayer({
       <WindowSashes {...shared} openMenu={(wallId, elId, e) => openMenu?.('window', wallId, elId, e)} />
     </>
   );
+}
+
+/**
+ * Keeps the rooms' name chips off each other on screen (lib/roomChipStack): framed top-down in
+ * «Siljitish rejimi», a flat's small rooms put their names over each other (phone QA 2026-12-03).
+ * Re-measured every few frames; the chips are drei <Html>, ordinary DOM next to the canvas.
+ */
+export function RoomChipDeclutter() {
+  const frame = useRef(0);
+  useFrame(() => {
+    if (frame.current++ % 6 !== 0) return;
+    // drei mounts <Html> in the element R3F's events are connected to, not beside the canvas itself:
+    // looked up in the document (the studio has the one scene).
+    applyChipStack(Array.from(document.querySelectorAll<HTMLElement>('[data-room-chip]')));
+  });
+  return null;
 }
