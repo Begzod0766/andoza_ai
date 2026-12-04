@@ -12,6 +12,8 @@ import { useRoomStore } from "@/store/roomStore";
 import type { PlacedLight } from "@/store/roomStore";
 import type { ToolMode } from "@/features/studio/StudioFurniture";
 import { lightType, kelvinToHex, lumensToIntensity, type LightType } from "@/lib/lightCatalog";
+import { CameraClearance } from "./CameraClearance"
+import { fixtureRadiusM } from "@/lib/cameraClearance"
 import { LightFixture, fixturePose } from "@/components/studio/LightFixtures";
 import {
   DEFAULT_LIGHT_COLOR_K,
@@ -389,7 +391,9 @@ export function PlacedLights({
         const pose = fixturePose(l, t, roomW, roomD, roomH)
         return (
           <group key={l.id} position={[pose.x, pose.y, pose.z]} rotation={[0, pose.rot, 0]}>
-            <LightFixture light={l} on={lightsOn} drop={pose.drop} />
+            <CameraClearance radiusM={fixtureRadiusM(t.sizeM)} centreY={-t.sizeM.h / 2}>
+              <LightFixture light={l} on={lightsOn} drop={pose.drop} />
+            </CameraClearance>
           </group>
         )
       })}
@@ -586,6 +590,9 @@ function DraggableLightItem({
   return (
     <group>
       <group ref={groupRef} position={[pose.x, pose.y, pose.z]} rotation={[0, pose.rot, 0]}>
+        {/* Stands aside — unseen and untappable — while the camera is in it
+            or against it, so a chandelier cannot take over the view (QA J4). */}
+        <CameraClearance radiusM={fixtureRadiusM(t.sizeM)} centreY={-t.sizeM.h / 2}>
         <LightFixture light={l} on={lightsOn} drop={pose.drop} />
         {/* Invisible grab/select handle over the fixture */}
         <mesh
@@ -613,6 +620,7 @@ function DraggableLightItem({
             <lineBasicMaterial color="#2563EB" />
           </lineSegments>
         )}
+        </CameraClearance>
       </group>
       {/* Live distance-to-wall labels — shown as soon as the fixture is
           selected, tracking the same drag position the raycast writes
