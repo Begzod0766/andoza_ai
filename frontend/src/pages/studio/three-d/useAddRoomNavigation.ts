@@ -13,6 +13,7 @@ import {
   type LayoutRect,
   type WallAnchor,
 } from "@/lib/newRoomFromWall";
+import { connectingDoorFor } from "@/lib/sharedOpenings";
 import { computeAbsolutePositions, roomFootprint } from "./helpers";
 import type { RoomSide } from "./constants";
 
@@ -254,10 +255,15 @@ export function useAddRoomNavigation(params: {
       // a second door in its data. A copy was a second, independent door:
       // moving the original left the copy behind, and the partition showed
       // one door's leaf beside the other door's hole. It also billed twice.
+      //
+      // But when the tapped wall has no door that reaches the new room, the
+      // new room gets one of its own, centred on the wall it shares — else it
+      // was a sealed box, "Ochiqliklar 0 ta" (QA J3). The old room borrows it.
+      const connectingDoor = connectingDoorFor(store.geometry, wall.wallId, { widthMm, depthMm });
       const created = await createRoom(aptId, {
         name: defaultRoomName(),
         ceiling_h: dims.heightMm / 1000,
-        geometry: newRoomGeometry(widthMm, depthMm),
+        geometry: newRoomGeometry(widthMm, depthMm, connectingDoor),
       });
 
       // Best-effort: a room without a stored position still opens, it just

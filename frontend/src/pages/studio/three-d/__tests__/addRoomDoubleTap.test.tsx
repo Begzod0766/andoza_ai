@@ -89,3 +89,15 @@ describe('a door in the wall the new room is added behind', () => {
     expect(geometry.walls.flatMap((w: { elements: unknown[] }) => w.elements)).toEqual([])
   })
 })
+
+describe('a wall with no door in it (QA J3)', () => {
+  it('gives the new room a door of its own in the wall it shares, so it is not sealed off', async () => {
+    const { result } = setup()
+    await act(async () => { await result.current.createRoomThroughWall(EAST, DIMS) })
+    const geometry = api.createRoom.mock.calls[0][1].geometry
+    const withOpenings = geometry.walls.filter((w: { elements: unknown[] }) => w.elements.length > 0)
+    expect(withOpenings).toHaveLength(1)
+    expect(withOpenings[0].id).toBe('D') // added east → its west wall faces back
+    expect(withOpenings[0].elements[0]).toMatchObject({ type: 'eshik', position: 0.5 })
+  })
+})

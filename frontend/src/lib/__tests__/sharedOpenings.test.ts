@@ -9,7 +9,7 @@
  * those throw. Hence the arithmetic is pinned here in real millimetres.
  */
 import { describe, it, expect } from 'vitest'
-import { facingWallIdFor, sharedOpeningsFor, SHARED_OPENING_TYPES } from '../sharedOpenings'
+import { connectingDoorFor, facingWallIdFor, sharedOpeningsFor, SHARED_OPENING_TYPES } from '../sharedOpenings'
 import { newRoomGeometry } from '../newRoomFromWall'
 import { apiPositionToStoreMm } from '../wallPositions'
 import type { RoomGeometry, WallElement } from '@/store/roomStore'
@@ -506,5 +506,50 @@ describe('a rectangle that has been through the API', () => {
     expect(sharedOpeningsFor(apiLegacy({ B: [door(800)] }), 'B', { widthMm: 3500, depthMm: 4000 })!.wallId).toBe('D')
     expect(sharedOpeningsFor(apiLegacy({ C: [door(800)] }), 'C', { widthMm: 5000, depthMm: 3000 })!.wallId).toBe('A')
     expect(sharedOpeningsFor(apiLegacy({ D: [door(800)] }), 'D', { widthMm: 3500, depthMm: 4000 })!.wallId).toBe('B')
+  })
+})
+
+describe('connectingDoorFor — a new room is never sealed off (QA J3)', () => {
+  it('puts a centred door in the facing wall when the tapped wall has none', () => {
+    // Room added EAST through wall B (no door) → new room's west wall D.
+    const got = connectingDoorFor(legacy(), 'B', { widthMm: 3500, depthMm: 3000 })
+    expect(got).not.toBeNull()
+    expect(got!.wallId).toBe('D')
+    expect(got!.elements).toHaveLength(1)
+    const [el] = got!.elements
+    expect(el.type).toBe('eshik')
+    expect(el.width).toBeCloseTo(0.9)
+    expect(el.height).toBeCloseTo(2.1)
+    expect(el.sill_height).toBe(0)
+    // Centre of the facing wall.
+    expect(el.position).toBeCloseTo(0.5)
+  })
+
+  it('adds nothing when a door in the tapped wall already opens onto the new room', () => {
+    // 900 mm door centred on 4 m wall B — it lands inside the new 3 m wall, and
+    // the flat borrows it at render time, so a second door would be a duplicate.
+    const got = connectingDoorFor(legacy({ B: [door(1550)] }), 'B', { widthMm: 3500, depthMm: 3000 })
+    expect(got).toBeNull()
+  })
+
+  it('still adds one when the tapped wall has only a window', () => {
+    const win = door(1550, 1200, { type: 'deraza', sill_height: 900, height: 1400 })
+    const got = connectingDoorFor(legacy({ B: [win] }), 'B', { widthMm: 3500, depthMm: 3000 })
+    expect(got?.elements).toHaveLength(1)
+    expect(got?.elements[0].type).toBe('eshik')
+  })
+
+  it('still adds one when the only door in the tapped wall misses the new room', () => {
+    // Door at the far end of a 5 m wall C; new room 1.2 m wide sits on its centre.
+    const got = connectingDoorFor(legacy({ C: [door(4000)] }), 'C', { widthMm: 1200, depthMm: 1200 })
+    expect(got?.wallId).toBe('A')
+    expect(got?.elements).toHaveLength(1)
+  })
+
+  it('newRoomGeometry carries the door onto the facing wall only', () => {
+    const got = connectingDoorFor(legacy(), 'B', { widthMm: 3500, depthMm: 3000 })
+    const g = newRoomGeometry(3500, 3000, got)
+    expect(g.walls.find((w) => w.id === 'D')!.elements).toHaveLength(1)
+    expect(g.walls.filter((w) => w.elements.length > 0)).toHaveLength(1)
   })
 })
