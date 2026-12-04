@@ -172,10 +172,11 @@ export function DraggableElectricalModels({
 
   function startDrag(el: PlacedElectrical, e: ThreeEvent<PointerEvent>) {
     e.stopPropagation()
+    // A tap does nothing else on a faceplate, so it puts «O'chirish» up as a hold does (phone QA 2026-12-03 K9).
     holdBind({
       label: electricalShort(el.type),
       onDelete: () => useRoomStore.getState().removeElectrical(el.id),
-    }).onPointerDown(e)
+    }, { tapOpens: true }).onPointerDown(e)
     dragPosMmRef.current = el.positionMm
     draggingIdRef.current = el.id
     setDraggingId(el.id)

@@ -41,7 +41,6 @@ import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { ELECTRICAL_DIMS } from "./three-d/constants";
 import { clearOfOpenings } from "@/lib/electricalClearance";
 import { windowSpotKey, restylesExisting, type StyledWindow } from "@/lib/windowSpot";
-import type { FloorPatternId } from "@/lib/floorGeometry";
 import { listWallpapers, type Wallpaper as WallpaperEntry } from "@/lib/api";
 import { resolveTargetWall } from "@/components/studio/design-panel/shared";
 import { LIGHT_TYPES } from "@/lib/lightCatalog";
@@ -79,6 +78,7 @@ import { PhaseStageNav } from "./three-d/PhaseStageNav";
 import { SUN_INTENSITY } from "./three-d/SceneEnvironment";
 import { ToolsDrawerPanel } from "./three-d/ToolsDrawerPanel";
 import { MoveModeBar } from "./three-d/MoveModeBar";
+import { applyFloorPick } from "@/features/studio/applyFloorPick";
 import { useRoomFocus } from "./three-d/useRoomFocus";
 import { DesignPanelDock } from "./three-d/DesignPanelDock";
 import { ThreeDOverlaySheets } from "./three-d/ThreeDOverlaySheets";
@@ -1608,14 +1608,7 @@ export default function ThreeDPage() {
           createWindowStyled,
           createDoorStyled,
           restyleOpening: (wallId, elId, styleId) => updateElement(wallId, elId, { styleId }),
-          setFloorPattern: (floorType, patternId, settings) =>
-            useRoomStore.getState().setDesignState({
-              floorType,
-              floorPattern: { id: patternId as FloorPatternId, settings },
-              // The same flag the panel sets: the bare-screed placeholder is
-              // only for a floor nobody has chosen yet.
-              floorConfigured: true,
-            }),
+          setFloorPattern: applyFloorPick,
         }))}
         closeRadial={closeRadial}
         dismissRadial={dismissRadial}

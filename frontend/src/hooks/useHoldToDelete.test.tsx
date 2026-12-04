@@ -273,3 +273,40 @@ describe('holdMenuSide', () => {
     expect(holdMenuSide({ x: 200, y: 760 }, { w: 160, h: 70 }, [box(120, 660, 280, 730)], 800)).toBe('above')
   })
 })
+
+/** Phone QA 2026-12-03 K9: a socket's «O'chirish» only came with a hold, which nobody found. */
+describe('a plain tap on a thing that opens on a tap', () => {
+  function TapHarness({ tapOpens }: { tapOpens: boolean }) {
+    const { bind } = useHoldToDelete()
+    return (
+      <>
+        <button data-testid="socket" {...bind({ label: 'Rozetka', onDelete: () => {} }, { tapOpens })}>socket</button>
+        <HoldDeleteButton />
+      </>
+    )
+  }
+  const press = (upAt: { x: number; y: number }) => {
+    act(() => { screen.getByTestId('socket').dispatchEvent(pointer('pointerdown', { clientX: 200, clientY: 300, pointerId: 1 })) })
+    act(() => { window.dispatchEvent(pointer('pointermove', { clientX: upAt.x, clientY: upAt.y, pointerId: 1 })) })
+    act(() => { window.dispatchEvent(pointer('pointerup', { clientX: upAt.x, clientY: upAt.y, pointerId: 1 })) })
+  }
+
+  it('puts the delete button up at once', () => {
+    render(<TapHarness tapOpens />)
+    press({ x: 203, y: 302 })
+    expect(screen.getByRole('button', { name: /chirish/i })).toBeTruthy()
+    expect(screen.getByText('Rozetka')).toBeTruthy()
+  })
+
+  it('not after a drag', () => {
+    render(<TapHarness tapOpens />)
+    press({ x: 320, y: 300 })
+    expect(screen.queryByRole('button', { name: /chirish/i })).toBeNull()
+  })
+
+  it('not for a thing that has a tap of its own', () => {
+    render(<TapHarness tapOpens={false} />)
+    press({ x: 203, y: 302 })
+    expect(screen.queryByRole('button', { name: /chirish/i })).toBeNull()
+  })
+})

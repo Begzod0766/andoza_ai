@@ -81,6 +81,8 @@ interface Props {
   /** The top-level item the ring opens turned to, over the remembered one: the stage says what a tap
    *  is for (Montaj: the electrics, kitchen QA 2026-11-18 K6). */
   openOn?: string
+  /** The kind of room the ring is in: its top level remembers its last pick per kind (memorySurface). */
+  memoryScope?: string
 }
 
 const SURFACE_LABEL = {
@@ -131,9 +133,20 @@ function openingOffsetFor(
   surface: RadialSurface,
   trail: RadialItem[],
   shown: RadialItem[],
+  scope?: string,
 ): number {
-  const remembered = useLastChoiceStore.getState().lastChoice(surface, trail.map((t) => t.key))
+  const remembered = useLastChoiceStore.getState().lastChoice(memorySurface(surface, trail, scope), trail.map((t) => t.key))
   return ringOpeningOffset(shown, remembered, WINDOW_SLOTS)
+}
+
+/**
+ * Where a level's memory is kept. The top level of a room's ring is per kind of room (phone QA
+ * 2026-12-03 K6): a living room's last pick (Mebel, Oyna) turned the bathroom's ring away from its own
+ * first buttons (Kafel, Santexnika), since the memory was per surface only. The swatches below stay
+ * shared: the same paper or colour, wall after wall, room after room, is what the memory is for.
+ */
+function memorySurface(surface: RadialSurface, trail: readonly RadialItem[], scope: string | undefined): string {
+  return trail.length === 0 && scope ? `${surface}@${scope}` : surface
 }
 
 /** The items a trail is looking at: the deepest item's children, or the root. */
@@ -141,7 +154,7 @@ function shownFor(trail: RadialItem[], items: RadialItem[]): RadialItem[] {
   return trail.length ? trail[trail.length - 1].children ?? [] : items
 }
 
-export default function SurfaceRadialMenu({ x, y, surface, items, onClose, onDismiss, openOn }: Props) {
+export default function SurfaceRadialMenu({ x, y, surface, items, onClose, onDismiss, openOn, memoryScope }: Props) {
   const { t, i18n } = useTranslation()
   const dismiss = onDismiss ?? onClose
   /** The path drilled into, deepest last — a stack rather than a single item
@@ -152,7 +165,7 @@ export default function SurfaceRadialMenu({ x, y, surface, items, onClose, onDis
    *  was last picked on this surface rather than at zero, which is the whole
    *  point: the user asked not to scroll back to the same swatch every time. */
   const [offset, setOffset] = useState(() =>
-    openOn && items.some((it) => it.key === openOn) ? ringOpeningOffset(items, openOn, WINDOW_SLOTS) : openingOffsetFor(surface, [], items))
+    openOn && items.some((it) => it.key === openOn) ? ringOpeningOffset(items, openOn, WINDOW_SLOTS) : openingOffsetFor(surface, [], items, memoryScope))
   /** The last button tapped and when, so a second tap on the same one can mean
    *  something more than the first. Cleared on a double so a third tap starts
    *  over — see `lib/doubleTapSelect.ts`. */
@@ -172,12 +185,12 @@ export default function SurfaceRadialMenu({ x, y, surface, items, onClose, onDis
         // Escape a different place from where the user had just been.
         const back = trail.slice(0, -1)
         setTrail(back)
-        setOffset(openingOffsetFor(surface, back, shownFor(back, items)))
+        setOffset(openingOffsetFor(surface, back, shownFor(back, items), memoryScope))
       } else dismiss()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [dismiss, drill, trail, surface, items])
+  }, [dismiss, drill, trail, surface, items, memoryScope])
 
   const shown = drill?.children ?? items
   const n = shown.length
@@ -362,9 +375,10 @@ export default function SurfaceRadialMenu({ x, y, surface, items, onClose, onDis
               // would open the wall ring on "add a room" next time, which is
               // not where anybody wants to start choosing a colour.
               if (!item.closesMenu) {
-                useLastChoiceStore
-                  .getState()
-                  .remember(surface, trail.map((t) => t.key), item.key)
+                const memory = useLastChoiceStore.getState()
+                memory.remember(surface, trail.map((t) => t.key), item.key)
+                // The top level once more, under this kind of room's own name (memorySurface).
+                if (memoryScope) memory.remember(memorySurface(surface, [], memoryScope), [], trail[0]?.key ?? item.key)
               }
               // Stays open on purpose — see `closesMenu`.
               if (item.closesMenu) onClose()

@@ -229,8 +229,10 @@ function surfaceItems(r: NonNullable<RadialState>, deps: RadialDeps): RadialItem
         // where the wall was tapped, and the Jihozlar and Quvurlar panels.
         ...(phone ? [
           ...(mebel ? shopFixtures('devor', (pick) => mebel.onWall(pick, r.wallId!, r.point)) : []),
-          panelItem('sx:panel', i18n.t('studio.radial.panel_jihozlar'), 'jihozlar'),
           panelItem('sx:pipes', i18n.t('studio.radial.panel_quvurlar'), 'quvurlar'),
+          // Last, so it peeks on the ring before it is turned (lib/lastChoice ringStartOffset): the
+          // bath, toilet and basin are added there (phone QA 2026-12-03 K5).
+          panelItem('sx:panel', i18n.t('studio.radial.panel_jihozlar'), 'jihozlar'),
         ] : []),
       ],
     }];

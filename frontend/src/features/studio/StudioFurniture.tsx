@@ -9,7 +9,6 @@
 import { useRoomKind, useRoomStages } from '@/features/studio/useStageView'
 import { drawnAt, furnitureStage } from '@/lib/stageView'
 import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
-import { formatDecimal } from '@/lib/utils'
 import { useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
 import { Html, useGLTF } from "@react-three/drei";
 import { FurniturePlaceholder, appearScale, placeholderSize, type PlaceholderSize } from "./FurniturePlaceholder";
@@ -23,10 +22,10 @@ import { swallowPickClick } from '@/lib/pickEvents'
 import { multiTouchGuard } from '@/lib/multiTouchGuard'
 import { useHoldToDelete } from "@/hooks/useHoldToDelete";
 import { useInViewCard } from "./useInViewCard";
+import { FurnitureCard } from "./FurnitureCard";
+import { turnFurnitureBy } from "@/lib/furnitureTurn";
 import { showToast } from "@/components/ui/Toast";
 import { useTranslation } from "react-i18next";
-import { fixtureDisplayName } from "@/lib/fixtureName";
-import { intlLocale } from "@/i18n";
 import { SelectionOutline } from "./SelectionOutline";
 import type { PlacedFurniture, RoomGeometry, UserFurnitureEntry } from "@/store/roomStore";
 import { FURNITURE_CATALOG } from "@/lib/furnitureCatalog";
@@ -336,6 +335,7 @@ export function DraggableFurnitureItem({
   selectedPartKey,
   onSelectPart,
   displayInfo,
+  onTurn,
 }: {
   item: PlacedFurniture
   isDragging: boolean
@@ -351,6 +351,8 @@ export function DraggableFurnitureItem({
   /** Active part key when this item owns the current part selection */
   selectedPartKey: string | null
   onSelectPart: (part: SelectedPart | null) => void
+  /** The card's «Burish»: a quarter turn. Undefined for a piece hung on a wall. */
+  onTurn?: () => void
 }) {
   const { t } = useTranslation()
   const entry = useFurnitureEntry(item.furniture_id)
@@ -739,28 +741,10 @@ export function DraggableFurnitureItem({
         </Html>
       )}
 
-      {/* What this is — name, footprint, price — shown on selection alone, in
-          any tool mode. Deleting is not offered here any more: it is a press
-          and hold on the model itself, which is far harder to hit by accident
-          than a red button sitting under the thumb throughout a drag. */}
+      {/* What this is, and its «Burish» button (FurnitureCard), shown on selection alone, in any tool mode. */}
       {isSelected && (
         <Html position={[0, buttonH + 0.22, 0]} center zIndexRange={[110, 0]} style={{ pointerEvents: 'none' }}>
-          <div
-            ref={cardRef}
-            // The hold-to-delete menu keeps off this card (QA re-check R14), see holdMenuSide.
-            data-hold-avoid=""
-            onPointerDown={(e) => e.stopPropagation()}
-            style={{
-              pointerEvents: 'all', background: 'white', borderRadius: 12, padding: '10px 12px', minWidth: 150,
-              boxShadow: '0 6px 20px rgba(0,0,0,.18)', whiteSpace: 'nowrap', textAlign: 'center',
-            }}
-          >
-            <p style={{ margin: 0, fontSize: 13, fontWeight: 700, color: '#111827' }}>{fixtureDisplayName(displayInfo.name, t)}</p>
-            <p style={{ margin: '2px 0 0', fontSize: 11, color: '#6B7280' }}>
-              {formatDecimal(fw, 2)} × {formatDecimal(fd, 2)} m
-              {displayInfo.priceUzs != null && ` · ${t('studio.shared.price_som', { price: displayInfo.priceUzs.toLocaleString(intlLocale()) })}`}
-            </p>
-          </div>
+          <FurnitureCard ref={cardRef} name={displayInfo.name} widthM={fw} depthM={fd} priceUzs={displayInfo.priceUzs} onTurn={onTurn} />
         </Html>
       )}
     </group>
@@ -987,6 +971,24 @@ export function DraggableFurnitureModels({
       })
     }
     return out
+  }
+
+  /** The card's «Burish» (phone QA 2026-12-03 K9): a quarter turn by the twist's rule (lib/furnitureTurn). */
+  function turnBy(id: string) {
+    const item = furnitureRef.current.find((f) => f.id === id)
+    if (!item || isHung(item)) return
+    const fp = footprintsRef.current.get(item.id)
+    const entry = resolveEntry(item.furniture_id)
+    const so = item.scaleOverride ?? 1
+    const half = {
+      w: (fp?.hw ?? (entry?.sizeM.w ?? 0.6) * so / 2) * 1000,
+      d: (fp?.hd ?? (entry?.sizeM.d ?? 0.6) * so / 2) * 1000,
+    }
+    const at = worldToPlan({ x: item.x / 1000, z: item.y / 1000 }, roomBounds)
+    const solved = turnFurnitureBy({ at, half, rotation: item.rotation, room: roomBounds, others: obstaclesFor(item.id) })
+    if (!solved) return
+    const w = planToWorld(solved.at, roomBounds)
+    moveFurniture(item.id, w.x * 1000, w.z * 1000, solved.rotation)
   }
 
   /** The dragged model's footprint, in the plan's millimetres, at `rotation`. */
@@ -1391,6 +1393,7 @@ export function DraggableFurnitureModels({
             selectedPartKey={selectedPart?.itemId === item.id ? selectedPart.partKey : null}
             onSelectPart={onSelectPart}
             displayInfo={resolveDisplayInfo(item)}
+            onTurn={isHung(item) ? undefined : () => turnBy(item.id)}
           />
         </Suspense>
       ))}

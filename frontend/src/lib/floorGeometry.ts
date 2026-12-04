@@ -76,7 +76,7 @@ export interface FloorPatternState {
 
 export interface FloorPatternDef {
   id: FloorPatternId
-  /** Locale key of the label (Uzbek keeps the user's reference sheet's own wording). */
+  /** Locale key of the label (Uzbek in Uzbek since phone QA 2026-12-03 K12; was the reference sheet's English). */
   labelKey: TKey
   /** False when plank length is forced by the pattern rather than chosen —
    *  the UI hides the length knob for those. */

@@ -42,11 +42,15 @@ function centredKey(list: readonly { key: string }[], offset: number): string | 
 }
 
 describe('where the ring opens', () => {
-  it('opens exactly as it does today when nothing has been picked yet', () => {
-    // The first-ever opening must be unchanged: no memory, no turn.
-    expect(ringOpeningOffset(PALETTE, null, SLOTS)).toBe(0)
-    expect(ringOpeningOffset(PALETTE, undefined, SLOTS)).toBe(0)
-    expect(ringOpeningOffset(PALETTE, '', SLOTS)).toBe(0)
+  it('opens with the first item square on and the last one peeking, when nothing has been picked yet', () => {
+    // Phone QA 2026-12-03 K5: at offset 0 the first button sat in the faded edge slot and the last
+    // («Boshqalar», a bathroom's «Yangi xona» inside it) was off the arc until the ring was turned.
+    // One slot back: the room's first three buttons are full targets, the last peeks on the left.
+    for (const none of [null, undefined, '']) {
+      const offset = ringOpeningOffset(PALETTE, none, SLOTS)
+      const placed = arcSlots(PALETTE.length, SLOTS, offset, 82, -170, 160).filter((s) => s.opacity > 0)
+      expect(placed.map((s) => PALETTE[s.index].key)).toEqual(['color:c11', 'color:c0', 'color:c1', 'color:c2', 'color:c3'])
+    }
   })
 
   it('lands the remembered swatch in the centre slot', () => {
@@ -70,7 +74,7 @@ describe('where the ring opens', () => {
     // A deleted wallpaper, or a catalogue that changed under the memory. The
     // ring must not be left turned to a gap, nor silently centred on whatever
     // item inherited that position.
-    expect(ringOpeningOffset(PALETTE, 'wp:deleted', SLOTS)).toBe(0)
+    expect(ringOpeningOffset(PALETTE, 'wp:deleted', SLOTS)).toBe(ringOpeningOffset(PALETTE, null, SLOTS))
     expect(ringOpeningOffset([], 'color:c3', SLOTS)).toBe(0)
   })
 

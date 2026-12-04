@@ -4,7 +4,7 @@
  * real movement hands the press back to the drag.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { createHoldTracker, HOLD_DELETE_MS, HOLD_MOVE_TOL_PX } from '../holdToDelete'
+import { createHoldTracker, HOLD_DELETE_MS, HOLD_MOVE_TOL_PX, isPlainTap } from '../holdToDelete'
 
 describe('createHoldTracker', () => {
   beforeEach(() => vi.useFakeTimers())
@@ -163,5 +163,17 @@ describe('createHoldTracker', () => {
     expect(onHold).not.toHaveBeenCalled()
     vi.advanceTimersByTime(1)
     expect(onHold).toHaveBeenCalled()
+  })
+})
+
+/** Phone QA 2026-12-03 K9: a plain tap on a socket did nothing; only a hold offered «O'chirish». */
+describe('isPlainTap', () => {
+  it('is a press that let go where it went down', () => {
+    expect(isPlainTap({ x: 100, y: 100 }, { x: 104, y: 97 })).toBe(true)
+    expect(isPlainTap({ x: 100, y: 100 }, { x: 100 + HOLD_MOVE_TOL_PX, y: 100 })).toBe(true)
+  })
+  it('is not a drag', () => {
+    expect(isPlainTap({ x: 100, y: 100 }, { x: 100 + HOLD_MOVE_TOL_PX + 1, y: 100 })).toBe(false)
+    expect(isPlainTap(null, { x: 100, y: 100 })).toBe(false)
   })
 })

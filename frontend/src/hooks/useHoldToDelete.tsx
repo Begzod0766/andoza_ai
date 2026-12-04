@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { create } from 'zustand'
 import { useTranslation } from 'react-i18next'
-import { createHoldTracker, HOLD_DELETE_MS } from '@/lib/holdToDelete'
+import { createHoldTracker, HOLD_DELETE_MS, isPlainTap } from '@/lib/holdToDelete'
 import { multiTouchGuard } from '@/lib/multiTouchGuard'
 
 /**
@@ -49,6 +49,9 @@ let heldThisPress = false
 const fingers = multiTouchGuard()
 let pressAt = 0
 
+/** A press on a thing whose plain tap opens the menu too (`bind`'s `tapOpens`), and where it began. */
+let tapPress: { x: number; y: number; item: HoldDeleteItem } | null = null
+
 const tracker = createHoldTracker<HoldDeleteItem>({
   holdMs: HOLD_DELETE_MS,
   onHold: ({ x, y, payload }) => {
@@ -71,7 +74,16 @@ if (typeof window !== 'undefined') {
   window.addEventListener('pointermove', (e) => tracker.move(e.clientX, e.clientY, e.pointerId))
   // A second finger is a pinch or a twist: heard in the capture phase, before any handler can stop it.
   window.addEventListener('pointerdown', (e) => tracker.otherDown(e.pointerId), true)
-  const end = () => { heldThisPress = tracker.up() }
+  const end = (e: PointerEvent) => {
+    heldThisPress = tracker.up()
+    const press = tapPress
+    tapPress = null
+    // A socket has no tap of its own, so a plain tap puts its menu up at once (phone QA 2026-12-03 K9).
+    if (press && e.type === 'pointerup' && !heldThisPress && !fingers.multiTouchSince(pressAt)
+      && isPlainTap(press, { x: e.clientX, y: e.clientY })) {
+      useHoldDeleteStore.getState().open({ x: press.x, y: press.y, item: press.item })
+    }
+  }
   window.addEventListener('pointerup', end, true)
   window.addEventListener('pointercancel', end, true)
 }
@@ -81,6 +93,7 @@ if (typeof window !== 'undefined') {
  *  still be up in the next one. */
 export function resetHoldToDelete() {
   tracker.cancel()
+  tapPress = null
   heldThisPress = false
   useHoldDeleteStore.getState().close()
 }
@@ -97,10 +110,12 @@ export function cancelHoldToDelete() {
  * hold gives way the moment that turns into a drag.
  */
 export function useHoldToDelete() {
-  const bind = useCallback((item: HoldDeleteItem) => ({
+  /** `tapOpens`: a plain tap puts the menu up too, for a thing a tap does nothing else on (a socket). */
+  const bind = useCallback((item: HoldDeleteItem, opts?: { tapOpens?: boolean }) => ({
     onPointerDown: (e: { clientX: number; clientY: number; pointerId?: number }) => {
       pressAt = Date.now()
       tracker.down(e.clientX, e.clientY, item, e.pointerId)
+      tapPress = opts?.tapOpens ? { x: e.clientX, y: e.clientY, item } : null
     },
   }), [])
   /** Whether the press that just ended fired a hold — checked before treating

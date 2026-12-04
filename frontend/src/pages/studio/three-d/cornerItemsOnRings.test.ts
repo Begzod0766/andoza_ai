@@ -130,6 +130,15 @@ describe('every corner-menu item is on a phone ring', () => {
     expect(keysOf(buildRadialItems(WALL!, phoneRing('oshxona').deps))).toEqual(expect.arrayContaining(['sx:sink', 'sx:dish', 'sx:washer', 'sx:heater']))
   })
 
+  it('K5: the wall Santexnika ends with the Jihozlar panel, so it peeks on the unturned ring (phone QA 2026-12-03)', () => {
+    // The ring opens with its last item peeking on the left (lib/lastChoice): the bath, toilet and basin
+    // are added from that panel, and it was off the arc until the ring was turned twice.
+    for (const room of ['hammom', 'oshxona']) {
+      const sx = find(buildRadialItems(WALL!, phoneRing(room).deps), 'santexnika')!
+      expect(sx.children!.at(-1)!.key, room).toBe('sx:panel')
+    }
+  })
+
   it('Jihozlar: the Jihozlar panel is on the floor and wall rings, the Quvurlar panel on the wall', () => {
     for (const room of ['hammom', 'oshxona']) {
       for (const [surface, key, phase] of [[FLOOR, 'sx:panel', 'jihozlar'], [WALL, 'sx:panel', 'jihozlar'], [WALL, 'sx:pipes', 'quvurlar']] as const) {

@@ -1001,7 +1001,8 @@
       "detach": "Detach",
       "delete_part": "Delete the part",
       "move": "Move",
-      "resize": "Resize"
+      "resize": "Resize",
+      "turn": "Turn"
     },
     "mplan": {
       "no_outline": "No room outline was found for the 2D plan — draw the room again or scan it",

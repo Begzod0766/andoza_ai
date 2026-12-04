@@ -192,7 +192,7 @@ describe('tapping a wall-menu button', () => {
         .filter((b) => { const o = Number(b.style.opacity || 1); return o > 0.05 && o <= 0.9 })
       expect(faded).toHaveLength(2)
       const btn = faded[side]
-      const label = btn.textContent!.trim()
+      const label = nameOf(btn)
       tap(btn)
       expect(onDevice).toHaveBeenCalledTimes(1)
       expect(onDevice).toHaveBeenCalledWith(label)
@@ -274,10 +274,10 @@ describe('where the ring opens', () => {
   }
 
   it('opens the device list at the start when nothing has been picked yet', () => {
-    // The first-ever opening must look exactly as it always did.
+    // The first item square on, the last peeking (phone QA 2026-12-03 K5, lib/lastChoice ringStartOffset).
     mount()
     tap(screen.getByText('Elektr').closest('button')!)
-    expect(squareOn()).toEqual(['Bitta kalit', 'Ikkita kalit', 'Bitta rozetka'])
+    expect(squareOn()).toEqual(['Elektr qutisi', 'Bitta kalit', 'Ikkita kalit'])
   })
 
   it('re-opens the device list centred on the device last placed', () => {
@@ -297,7 +297,7 @@ describe('where the ring opens', () => {
     useLastChoiceStore.setState({ choices: { wall: 'elektr', 'wall/elektr': 'd-gone' } })
     mount()
     tap(screen.getByText('Elektr').closest('button')!)
-    expect(squareOn()).toEqual(['Bitta kalit', 'Ikkita kalit', 'Bitta rozetka'])
+    expect(squareOn()).toEqual(['Elektr qutisi', 'Bitta kalit', 'Ikkita kalit'])
   })
 
   it('remembers the last colour and the last paper separately', () => {
@@ -347,7 +347,7 @@ describe('where the ring opens', () => {
     // Kafel where the wall ring opens — the user never chose a tile.
     const roots: RadialItem[] = Array.from({ length: 7 }, (_, i) => ({
       key: `r${i}`, label: `R${i}`, icon: RadialIcons.paint, onSelect: () => {},
-      children: i === 3
+      children: i === 2
         ? [{ key: 'leaf', label: 'Leaf', icon: RadialIcons.paint, onSelect: () => {} }]
         : undefined,
     }))
@@ -355,15 +355,15 @@ describe('where the ring opens', () => {
       render(<SurfaceRadialMenu x={240} y={470} surface="wall" items={roots} onClose={() => {}} />)
     }
     show()
-    expect(squareOn()).toEqual(['R1', 'R2', 'R3'])
-    tap(screen.getByText('R3').closest('button')!)
+    expect(squareOn()).toEqual(['R0', 'R1', 'R2'])
+    tap(screen.getByText('R2').closest('button')!)
     expect(screen.getByText('Leaf')).toBeTruthy()
     act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })) })
     // Back where it was, and a fresh opening is unchanged too.
-    expect(squareOn()).toEqual(['R1', 'R2', 'R3'])
+    expect(squareOn()).toEqual(['R0', 'R1', 'R2'])
     cleanup()
     show()
-    expect(squareOn()).toEqual(['R1', 'R2', 'R3'])
+    expect(squareOn()).toEqual(['R0', 'R1', 'R2'])
   })
 
   it('opens the wall ring on the branch the last finish came from', () => {
@@ -425,5 +425,40 @@ describe('a tag tells same-named buttons apart', () => {
     const items: RadialItem[] = [{ key: 'a', label: 'Divan', icon: null, fill: <img alt="" />, tag: '200×90', onSelect: () => {} }]
     render(<SurfaceRadialMenu x={200} y={400} surface="floor" items={items} onClose={() => {}} />)
     expect(screen.getByRole('button', { name: /200×90/ })).toHaveTextContent('Divan')
+  })
+})
+
+/** Phone QA 2026-12-03 K5/K6: what a top-level ring shows before it is turned, and whose memory it opens on. */
+describe('the room ring before it is turned', () => {
+  const ROOM = ['Kafel', 'Rang', 'Santexnika', 'Elektr', 'Mebel', 'Oyna', 'Eshik', 'Boshqalar']
+  const roomItems = (): RadialItem[] => ROOM.map((l) => ({
+    key: l.toLowerCase(), label: l, icon: RadialIcons.paint, onSelect: () => {},
+    children: [{ key: `${l.toLowerCase()}:leaf`, label: `${l} leaf`, icon: RadialIcons.paint, onSelect: () => {} }],
+  }))
+  const visible = () => [...document.querySelectorAll('button')]
+    .filter((b) => Number(b.style.opacity || 1) > 0.05).map((b) => nameOf(b))
+  const squareOn = () => [...document.querySelectorAll('button')]
+    .filter((b) => Number(b.style.opacity || 1) > 0.9).map((b) => nameOf(b))
+  const show = (memoryScope?: string) =>
+    render(<SurfaceRadialMenu x={200} y={400} surface="wall" items={roomItems()} onClose={() => {}} memoryScope={memoryScope} />)
+
+  it('K5: shows the room\'s first three square on and «Boshqalar» peeking, unturned', () => {
+    show('hammom')
+    expect(squareOn()).toEqual(['Kafel', 'Rang', 'Santexnika'])
+    expect(visible()).toContain('Boshqalar')
+  })
+
+  it('K6: a pick in one kind of room does not turn another kind\'s ring', () => {
+    // The user's bathroom opened on Mebel/Oyna: the living room's last pick, remembered per surface.
+    show('mehmonxona')
+    tap(screen.getByText('Santexnika').closest('button')!)
+    tap(screen.getByText('Santexnika leaf').closest('button')!)
+    cleanup()
+    show('hammom')
+    expect(squareOn()).toEqual(['Kafel', 'Rang', 'Santexnika'])
+    cleanup()
+    // ...while the living room still opens on its own last pick.
+    show('mehmonxona')
+    expect(squareOn()[1]).toBe('Santexnika')
   })
 })

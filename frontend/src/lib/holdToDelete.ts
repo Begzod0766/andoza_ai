@@ -120,3 +120,14 @@ export function createHoldTracker<T>(opts: {
     },
   }
 }
+
+/**
+ * A press that let go about where it went down (phone QA 2026-12-03 K9): within the hold's own
+ * tolerance, so a finger that only rested counts and a drag does not. A socket opens its delete
+ * button on such a tap; before, only the hold did, and nobody found it.
+ */
+export function isPlainTap(
+  start: { x: number; y: number } | null, end: { x: number; y: number }, tolPx = HOLD_MOVE_TOL_PX,
+): boolean {
+  return start != null && Math.hypot(end.x - start.x, end.y - start.y) <= tolPx
+}
