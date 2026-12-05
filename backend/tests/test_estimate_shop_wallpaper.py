@@ -48,7 +48,7 @@ def test_a_shop_wallpaper_on_local_storage_is_counted_in_rolls():
 def test_a_shop_wallpaper_on_s3_matches_by_its_url():
     url = "https://bucket.s3.eu-central-1.amazonaws.com/wallpapers/demo/abc.webp"
     est = compute_estimate(_room(url), {}, {}, catalog={wallpaper_catalog_key(url): ROLL})
-    assert [ln.qty for ln in est.lines if ln.category == "oboy"] == [3]
+    assert [ln.qty for ln in est.lines if ln.category == "oboy" and not ln.label.startswith("Ish:")] == [3]
 
 
 def test_a_users_own_photo_stays_an_ai_priced_placeholder():
@@ -56,7 +56,8 @@ def test_a_users_own_photo_stays_an_ai_priced_placeholder():
                            catalog={wallpaper_catalog_key("wallpapers/demo/abc.webp"): ROLL})
     texture = next(ln for ln in est.lines if ln.category == "texture")
     assert texture.needs_ai_price and texture.unit_price_uzs == 0
-    assert not [ln for ln in est.lines if ln.category == "oboy"]
+    # No roll is bought; only the paperhanger's work is priced (2026-12-05).
+    assert [ln.label for ln in est.lines if ln.category == "oboy"] == ["Ish: oboy yopishtirish"]
 
 
 async def test_the_estimate_catalog_carries_priced_shop_wallpapers():

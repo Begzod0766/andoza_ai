@@ -91,9 +91,10 @@ def test_suvoq_room_skips_plaster_only(materials_map, norms_map):
     assert "shpatlyovka" in delta_cats
     assert "boyoq" in delta_cats
 
-    # Savings should equal exactly the cost of the skipped suvoq line
-    full_suvoq_line = next(ln for ln in result.full_estimate.lines if ln.category == "suvoq")
-    assert result.delta_savings_uzs == full_suvoq_line.subtotal_uzs
+    # Savings should equal exactly the cost of the skipped suvoq lines: the plaster and its work (2026-12-05)
+    suvoq_lines = [ln for ln in result.full_estimate.lines if ln.category == "suvoq"]
+    assert [ln.label for ln in suvoq_lines][1:] == ["Ish: devorni suvoqlash"]
+    assert result.delta_savings_uzs == sum(ln.subtotal_uzs for ln in suvoq_lines)
 
 
 def test_shpaklovka_room_skips_prep_keeps_paint(materials_map, norms_map):
@@ -207,5 +208,6 @@ def test_savings_not_zeroed_when_skipped_line_has_no_norm(materials_map):
     assert full_suvoq_line.is_approximate is True
     assert full_suvoq_line.subtotal_uzs > 0
 
-    assert result.delta_savings_uzs == full_suvoq_line.subtotal_uzs
+    suvoq_total = sum(ln.subtotal_uzs for ln in result.full_estimate.lines if ln.category == "suvoq")
+    assert result.delta_savings_uzs == suvoq_total
     assert result.delta_savings_uzs > 0

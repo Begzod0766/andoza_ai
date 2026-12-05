@@ -50,7 +50,7 @@ def test_preview_lines_carry_store_id_image_and_the_store_once(client, monkeypat
 
     body = client.post(f"/api/v1/rooms/{room.id}/estimate/preview").json()
 
-    paint_lines = [ln for ln in body["lines"] if ln["category"] == "boyoq"]
+    paint_lines = [ln for ln in body["lines"] if ln["category"] == "boyoq" and not ln["label"].startswith("Ish:")]
     assert paint_lines and all(ln["store_id"] == str(shop.id) for ln in paint_lines)
     # A relative media path is made absolute: the mobile app's WebView has no web origin.
     assert paint_lines[0]["image_url"].startswith("http") and paint_lines[0]["image_url"].endswith("/media/materials/oq.webp")

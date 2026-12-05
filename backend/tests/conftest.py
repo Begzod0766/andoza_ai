@@ -136,3 +136,13 @@ def pytest_configure(config):
     config.addinivalue_line("markers", "unit: unit tests")
     config.addinivalue_line("markers", "integration: integration tests")
     config.addinivalue_line("markers", "slow: slow tests")
+
+
+@pytest.fixture
+def no_finish_work(monkeypatch):
+    """The estimate without the finisher's «Ish: ...» lines of 2026-12-05 (walls, board floor,
+    skirting, board ceiling), for the tests of the material arithmetic written before them, which
+    count lines by category. tests/test_smeta_finish_work.py tests the work lines themselves."""
+    import app.services.smeta as smeta
+
+    monkeypatch.setattr(smeta, "_finish_work_line", lambda *a, **k: None)

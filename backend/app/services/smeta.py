@@ -436,6 +436,31 @@ def _make_line(
     )
 
 
+def load_finish_work_norms() -> dict:
+    """The finisher's prices for walls, floor and ceiling (finish_work_norms.json, 2026-12-05),
+    laid over with the admin's values."""
+    from app.services.norm_overrides import merged
+
+    return merged("finish_work")
+
+
+def _finish_work_line(
+    label: str, qty: float, unit: str, norm_key: str, category: str,
+    *, is_approximate: bool = False, warning: str | None = None,
+) -> ComputedLine | None:
+    """An «Ish: ...» line priced per m² (or m) of the surface its material line covers, from
+    finish_work_norms.json (2026-12-05); None when there is nothing to work."""
+    qty = _round2(qty)
+    if qty <= 0:
+        return None
+    price = int(load_finish_work_norms()[norm_key])
+    return _make_line(
+        label=label, formula=f"{qty:.2f} {unit} × {price:,} so'm".replace(",", " "),
+        qty=qty, unit=unit, price_uzs=price, category=category,
+        is_approximate=is_approximate, warning=warning,
+    )
+
+
 def _door_widths_m(room: "Room") -> float:
     """Return total door width (metres) from geometry JSONB.
 
@@ -821,6 +846,29 @@ def _texture_wall_areas(room: "Room") -> list[tuple[str, float, list[str]]]:
         group[1].append(wall_key)
 
     return [(url, area, wall_ids) for url, (area, wall_ids) in groups.items()]
+
+
+def _wallpaper_wall_m2(room: "Room") -> float:
+    """The net area (openings out) of the walls hung with wallpaper: an "oboy" covering, or a
+    "texture" that is not tile (a shop's roll or the user's own print). What the paperhanger is
+    paid for (2026-12-05); the rolls themselves are counted by strip in ``_wallpaper_lines``."""
+    geometry: dict = room.geometry or {}
+    ceiling_h_m = _to_metres(_float(room.ceiling_h, 2.7))
+    wall_coverings: dict = _design_state(room).get("wallCoverings", {})
+    total = 0.0
+    for wall in geometry.get("walls", []) or []:
+        covering = wall_coverings.get(str(wall.get("id", ""))) or wall_coverings.get("ALL")
+        if not isinstance(covering, dict) or covering.get("kind") != "oboy":
+            continue
+        wall_length_m = _to_metres(float(wall.get("length", 0) or 0))
+        if wall_length_m <= 0:
+            continue
+        openings = sum(
+            _to_metres(float(el.get("width", 0) or 0)) * _to_metres(float(el.get("height", 0) or 0))
+            for el in wall.get("elements", []) or []
+        )
+        total += max(0.0, wall_length_m * ceiling_h_m - openings)
+    return total + sum(area for _, area, _ in _texture_wall_areas(room))
 
 
 # ---------------------------------------------------------------------------
@@ -1590,6 +1638,11 @@ def _laminate_lines(
         **_source(material),
     ))
 
+    work = _finish_work_line(
+        f"Ish: {kind.lower()} yotqizish", floor_area, "m²", "work_board_floor_m2_uzs", "laminat",
+    )
+    if work is not None:
+        lines.append(work)
     lines.extend(_skirting_lines(room, norms_map, plinth_material, tile_floor=False))
 
     return lines
@@ -1606,7 +1659,9 @@ def _skirting_lines(
         return []
     if not isinstance(ds.get("skirting"), dict) and tile_floor and _is_bathroom(room):
         return []
-    return [_plinth_line(room, norms_map, material)]
+    plinth_m = max(0.0, _float(room.perimeter) - _door_widths_m(room))
+    work = _finish_work_line("Ish: plintus o'rnatish", plinth_m, "m", "work_skirting_m_uzs", "plintus")
+    return [_plinth_line(room, norms_map, material), *([work] if work else [])]
 
 
 def _plinth_line(
@@ -3285,6 +3340,14 @@ def _ceiling_construction_lines(
             is_approximate=not profile_exact,
             warning="Taxminiy hisob — karkas miqdorini ustaga tasdiqlang.",
         ))
+        # The frame and its boards, over the board's own area: approximate as the board line is.
+        ceiling_work = _finish_work_line(
+            "Ish: gipsokarton shift yig'ish", panel_area, "m²", "work_board_ceiling_m2_uzs", "shift",
+            is_approximate=not board_exact,
+            warning=None if board_exact else "Taxminiy hisob — karkas miqdorini ustaga tasdiqlang.",
+        )
+        if ceiling_work is not None:
+            lines.append(ceiling_work)
 
     if has_strip and perimeter > 0:
         strip_m = math.ceil(perimeter)
@@ -3460,13 +3523,20 @@ def compute_estimate(
     plaster_chosen = plaster_mm is not None or plaster_pick is not None
     if (needs_wall_prep or plaster_chosen) and _float(room.net_wall_area) > 0:
         idx = stage_index(current_state)
+        net_wall = _float(room.net_wall_area)
         if idx < stage_index(STAGE_SUVOQ):
             lines.append(_plaster_line(room, norms_map, plaster_pick or catalog.get("suvoq"), plaster_mm))
+            lines.append(_finish_work_line("Ish: devorni suvoqlash", net_wall, "m²", "work_plaster_m2_uzs", "suvoq"))
         if needs_wall_prep and idx < stage_index(STAGE_SHPAKLOVKA):
             lines.append(_grunt_line(room, norms_map, catalog.get("grunt")))
-            putty = _putty_line(room, norms_map, catalog.get("shpatlyovka"), sum(a for _, a in _tile_wall_areas(room)))
+            lines.append(_finish_work_line("Ish: devorni gruntlash", net_wall, "m²", "work_primer_m2_uzs", "grunt"))
+            tiled_m2 = sum(a for _, a in _tile_wall_areas(room))
+            putty = _putty_line(room, norms_map, catalog.get("shpatlyovka"), tiled_m2)
             if putty is not None:
                 lines.append(putty)
+                lines.append(_finish_work_line(
+                    "Ish: devorni shpatlyovkalash", net_wall - tiled_m2, "m²", "work_putty_m2_uzs", "shpatlyovka",
+                ))
 
     # ------------------------------------------------------------------ #
     # 1. Paint (boyoq) finish — triggered by EITHER a resolved boyoq       #
@@ -3480,9 +3550,11 @@ def compute_estimate(
         boyoq_materials_in_room = [m for m in wall_materials if m.category == "boyoq"]
         fallback_boyoq_mat = boyoq_materials_in_room[0] if boyoq_materials_in_room else None
         boyoq_norm = norms_map.get("boyoq")
+        painted_m2 = 0.0
         for mat_id, area, wall_ids in _painted_wall_areas(room, wall_surfaces_map, materials_map):
             if area <= 0:
                 continue
+            painted_m2 += area
             material = materials_map.get(mat_id) if mat_id else None
             if material is not None and material.category == "boyoq":
                 lines.append(_paint_only_line(material, boyoq_norm, area, wall_ids))
@@ -3505,6 +3577,8 @@ def compute_estimate(
                             "Devor uchun bo'yoq tanlang."
                         ),
                     ))
+        # The painter's work over every painted wall at once (the ceiling's is its own line).
+        lines.append(_finish_work_line("Ish: devorni bo'yash", painted_m2, "m²", "work_wall_paint_m2_uzs", "boyoq"))
 
     # ------------------------------------------------------------------ #
     # 2. Wallpaper (oboy) finish — per-wall from design state             #
@@ -3540,6 +3614,9 @@ def compute_estimate(
                 wall_tile_m2, [wall for wall, area in tiled if area > 0], catalog,
                 [sizes.get(wall) for wall, area in tiled if area > 0],
             ))
+
+    # Hanging the wallpaper, a shop's roll or the user's own print alike (2026-12-05).
+    lines.append(_finish_work_line("Ish: oboy yopishtirish", _wallpaper_wall_m2(room), "m²", "work_wallpaper_m2_uzs", "oboy"))
 
     # ------------------------------------------------------------------ #
     # 3. Floor covering — skipped entirely when floor_state is finished   #
@@ -3608,7 +3685,8 @@ def compute_estimate(
     # 5b. The devices on those points, and the work of fitting them.
     lines.extend(_electrical_device_lines(room, catalog))
 
-    # Totals — total_uzs is the FULL expected spend (exact + approximate).
+    lines = [ln for ln in lines if ln is not None]  # a work line with nothing to work
+        # Totals — total_uzs is the FULL expected spend (exact + approximate).
     # Silently dropping approximate lines here used to understate the total
     # and (via app.services.delta) could zero out delta_savings_uzs whenever
     # the only difference between two stages was an approximately-priced

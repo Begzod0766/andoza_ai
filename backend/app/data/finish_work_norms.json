@@ -1,0 +1,20 @@
+{
+  "_doc": "The finisher's work on the walls, floor and ceiling of every room (2026-12-05): the «Ish: ...» lines next to the plaster, primer, putty, wall paint, wallpaper, board floor, skirting and board-ceiling material lines. UZS per m² of the surface the material line covers (per metre for the skirting). Tile laying and ceiling painting are in tile_norms.json and are not repeated here. Starting values, the owner's to correct from the admin panel.",
+  "_source": "Approximate: no single published price list. Set from Tashkent finishers' rates as listed on OLX.uz and usta ads in late 2025, raised about 10% for 2026, and kept in step with the tile file's own work prices (floor tile 80 000, ceiling primer and paint 35 000 so'm/m²). Each value is the middle of the range seen, not the cheapest.",
+  "_source_plaster": "Gypsum plaster by beacons, up to ~15 mm: ads 35 000-55 000 so'm/m².",
+  "work_plaster_m2_uzs": 45000,
+  "_source_primer": "One coat of primer on the walls: ads 4 000-7 000 so'm/m² (often included in plaster or putty prices).",
+  "work_primer_m2_uzs": 5000,
+  "_source_putty": "Putty, two coats with sanding, under paint or wallpaper: ads 25 000-45 000 so'm/m².",
+  "work_putty_m2_uzs": 35000,
+  "_source_wall_paint": "Painting walls, two coats: ads 18 000-30 000 so'm/m² (below the ceiling's 35 000, which also primes and is overhead).",
+  "work_wall_paint_m2_uzs": 25000,
+  "_source_wallpaper": "Hanging wallpaper (vinyl or flizelin) on prepared walls: ads 22 000-40 000 so'm/m².",
+  "work_wallpaper_m2_uzs": 30000,
+  "_source_board_floor": "Laying laminate or parquet board with its underlay: ads 22 000-40 000 so'm/m².",
+  "work_board_floor_m2_uzs": 30000,
+  "_source_skirting": "Fitting a plastic or MDF skirting board: ads 8 000-15 000 so'm per metre.",
+  "work_skirting_m_uzs": 12000,
+  "_source_board_ceiling": "A drywall ceiling, frame and boards (not its putty or paint): ads 80 000-140 000 so'm/m², more for multi-level.",
+  "work_board_ceiling_m2_uzs": 110000
+}

@@ -114,6 +114,9 @@ def test_a_users_own_photo_is_still_a_print():
 
 from app.services.smeta import _tile_above_areas  # noqa: E402
 
+# Material arithmetic: counts lines by category, without the finisher's work lines (tests/conftest.py).
+pytestmark = pytest.mark.usefixtures("no_finish_work")
+
 
 def band(mm, **extra):
     return {**TILE, "tileHeightMm": mm, **extra}

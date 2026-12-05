@@ -20,6 +20,7 @@ SAFETY = "Santexnika: xavfsizlik va sinov"
 HEATED = "Issiq pol (elektr)"
 SCREEN = "Vanna va dush to'sig'i"
 CEILING = "Shift (bo'yash)"
+FINISH = "Pardoz ishlari (usta haqqi)"
 
 CATALOG: dict[str, dict[str, tuple[str, str, str]]] = {
     "plumbing": {
@@ -171,6 +172,16 @@ CATALOG: dict[str, dict[str, tuple[str, str, str]]] = {
         "heated_floor.toilet_d_cm": ("Unitaz chuqurligi (mat ostiga tushmaydi)", "sm", HEATED),
         "heated_floor.bidet_w_cm": ("Bide eni (mat ostiga tushmaydi)", "sm", HEATED),
         "heated_floor.bidet_d_cm": ("Bide chuqurligi (mat ostiga tushmaydi)", "sm", HEATED),
+    },
+    "finish_work": {
+        "work_plaster_m2_uzs": ("Ish: devorni suvoqlash", SM2, FINISH),
+        "work_primer_m2_uzs": ("Ish: devorni gruntlash", SM2, FINISH),
+        "work_putty_m2_uzs": ("Ish: devorni shpatlyovkalash", SM2, FINISH),
+        "work_wall_paint_m2_uzs": ("Ish: devorni bo'yash", SM2, FINISH),
+        "work_wallpaper_m2_uzs": ("Ish: oboy yopishtirish", SM2, FINISH),
+        "work_board_floor_m2_uzs": ("Ish: laminat/parket yotqizish", SM2, FINISH),
+        "work_skirting_m_uzs": ("Ish: plintus o'rnatish", SM, FINISH),
+        "work_board_ceiling_m2_uzs": ("Ish: gipsokarton shift yig'ish", SM2, FINISH),
     },
 }
 

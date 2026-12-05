@@ -169,7 +169,8 @@ class TestPickedCeilingProducts:
         assert by_name["Lenta 24V"].unit_price_uzs == 60_000     # 300 000 per 5 m
         assert by_name["Galtel 2 m"].unit_price_uzs == 30_000
         assert not any(ln.is_approximate for ln in lines)
-        assert all(ln.store_name for ln in lines)
+        # Every material from its shop; the frame work (2026-12-05) has none.
+        assert all(ln.store_name for ln in lines if not ln.label.startswith("Ish:"))
 
     def test_unpicked_keys_keep_the_cheapest_and_stay_approximate(self):
         picks = {"profil": self.picks()["profil"]}

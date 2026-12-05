@@ -242,6 +242,15 @@ const WHOLE_LABELS = {
   "Shift bo'yog'i (material tanlanmagan)": "shift_paint_none",
   "Namga chidamli shift bo'yog'i (material tanlanmagan)": "shift_paint_wet_none",
   "Ish: shiftni bo'yash": "work_ceiling_paint",
+  "Ish: devorni suvoqlash": "work_plaster",
+  "Ish: devorni gruntlash": "work_primer",
+  "Ish: devorni shpatlyovkalash": "work_putty",
+  "Ish: devorni bo'yash": "work_wall_paint",
+  "Ish: oboy yopishtirish": "work_wallpaper",
+  "Ish: laminat yotqizish": "work_laminate",
+  "Ish: parket yotqizish": "work_parquet",
+  "Ish: plintus o'rnatish": "work_skirting",
+  "Ish: gipsokarton shift yig'ish": "work_board_ceiling",
 } as const;
 
 /** Uzbek light fixture names (smeta.py's LIGHT_TYPE_NAMES) -> the studio's light type. */

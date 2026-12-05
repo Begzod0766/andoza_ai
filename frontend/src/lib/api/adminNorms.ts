@@ -2,7 +2,7 @@ import { apiClient } from "./client";
 
 /** One number from the three norm files, as the admin panel shows it (spec 2026-11-15). */
 export interface AdminNorm {
-  file: "plumbing" | "tile" | "bathroom_extras";
+  file: "plumbing" | "tile" | "bathroom_extras" | "finish_work";
   path: string;
   label: string;
   unit: string;
