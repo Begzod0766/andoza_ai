@@ -348,6 +348,11 @@ _WHOLE_LABELS = {
     "Ish: parket yotqizish": "work_parquet",
     "Ish: plintus o'rnatish": "work_skirting",
     "Ish: gipsokarton shift yig'ish": "work_board_ceiling",
+    "Ish: galtel o'rnatish": "work_galtel",
+    "Ish: eshik o'rnatish": "work_door",
+    "Ish: deraza o'rnatish": "work_window",
+    "Ish: mebel yig'ish": "work_furniture_assembly",
+    "Ish: oshxona garniturasini yig'ish": "work_kitchen_set",
 }
 
 # Uzbek light fixture names (smeta.py's LIGHT_TYPE_NAMES) -> the studio's light type.

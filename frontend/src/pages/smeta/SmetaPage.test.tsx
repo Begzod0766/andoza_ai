@@ -369,6 +369,23 @@ describe('SmetaPage (furniture toggle, sticky total, actions)', () => {
     expect(await screen.findByText('Jihoz: Divan')).toBeInTheDocument()
   })
 
+  it('takes the furniture assembly work out with the furniture (2026-12-05)', async () => {
+    previewEstimate.mockResolvedValueOnce({
+      ...withFurniture, total_uzs: 1_150_000,
+      lines: [
+        ...withFurniture.lines,
+        { ...base, is_approximate: true, label: "Ish: mebel yig'ish", formula: "1.00 dona × 150 000 so'm", quantity: 1, unit: 'dona', unit_price: 150_000, total_uzs: 150_000, category: 'jihoz' },
+      ],
+    })
+    const { container } = renderSmetaPage()
+    await screen.findByText("Ish: mebel yig'ish")
+
+    fireEvent.click(screen.getByText("Faqat ta'mir"))
+    expect(screen.queryByText("Ish: mebel yig'ish")).toBeNull()
+    expect(container.textContent).toContain(formatUZS(200_000))
+    expect(screen.getByText(`Mebel va jihozlar jamiga kirmagan: ${formatUZS(950_000)}`.replace(/\s/g, ' '))).toBeInTheDocument()
+  })
+
   it('does not repeat the quantity line as a formula', async () => {
     previewEstimate.mockResolvedValueOnce(withFurniture)
     renderSmetaPage()

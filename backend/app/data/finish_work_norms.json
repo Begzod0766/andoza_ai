@@ -1,5 +1,5 @@
 {
-  "_doc": "The finisher's work on the walls, floor and ceiling of every room (2026-12-05): the «Ish: ...» lines next to the plaster, primer, putty, wall paint, wallpaper, board floor, skirting and board-ceiling material lines. UZS per m² of the surface the material line covers (per metre for the skirting). Tile laying and ceiling painting are in tile_norms.json and are not repeated here. Starting values, the owner's to correct from the admin panel.",
+  "_doc": "The finisher's work on the walls, floor and ceiling of every room (2026-12-05): the «Ish: ...» lines next to the plaster, primer, putty, wall paint, wallpaper, board floor, skirting and board-ceiling material lines. UZS per m² of the surface the material line covers (per metre for the skirting). Tile laying and ceiling painting are in tile_norms.json and are not repeated here. Part B (2026-12-05) adds the fitter's work: the ceiling cornice (per metre), doors (per piece), windows and balcony doors (per m² of opening), cabinet furniture (per piece) and a kitchen set (per running metre). Starting values, the owner's to correct from the admin panel.",
   "_source": "Approximate: no single published price list. Set from Tashkent finishers' rates as listed on OLX.uz and usta ads in late 2025, raised about 10% for 2026, and kept in step with the tile file's own work prices (floor tile 80 000, ceiling primer and paint 35 000 so'm/m²). Each value is the middle of the range seen, not the cheapest.",
   "_source_plaster": "Gypsum plaster by beacons, up to ~15 mm: ads 35 000-55 000 so'm/m².",
   "work_plaster_m2_uzs": 45000,
@@ -16,5 +16,15 @@
   "_source_skirting": "Fitting a plastic or MDF skirting board: ads 8 000-15 000 so'm per metre.",
   "work_skirting_m_uzs": 12000,
   "_source_board_ceiling": "A drywall ceiling, frame and boards (not its putty or paint): alfa-remont.uz lists one level at 5 y.e./m² (~63 000 so'm), ads 80 000-140 000 so'm/m², more for multi-level; the low end of the ads.",
-  "work_board_ceiling_m2_uzs": 80000
+  "work_board_ceiling_m2_uzs": 80000,
+  "_source_galtel": "Fitting a ceiling cornice (galtel), glued and jointed: alfa-remont.uz lists ~2 y.e./m (~25 000 so'm at 12 700 so'm per y.e.).",
+  "work_galtel_m_uzs": 25000,
+  "_source_door": "Fitting an interior door with its frame, lining and architraves: ads and installers' lists 500 000 - 1 200 000 so'm per door; the low end, as a plain swing door.",
+  "work_door_uzs": 500000,
+  "_source_window": "Approximate: no published per-m² price for fitting a window or balcony door in Tashkent (usually bundled into the window's own price). Set at 150 000 so'm per m² of opening, about a door's fitting for a 1.2 x 1.5 m window with sill and flashing; shown as approximate.",
+  "work_window_m2_uzs": 150000,
+  "_source_furniture_assembly": "Approximate: no published price list. Assembling one piece of flat-pack cabinet furniture (wardrobe, chest of drawers, bed, shelving, TV stand, desk, table): assemblers' ads range from ~80 000 for a nightstand to 300 000+ for a large wardrobe; 150 000 as a middle, shown as approximate.",
+  "work_furniture_assembly_uzs": 150000,
+  "_source_kitchen_set": "Approximate: no published price list. Assembling and hanging a kitchen set, per running metre of the set (units, worktop, hanging the wall units, not the plumbing or appliances): ads quote 200 000 - 350 000 so'm per metre; shown as approximate.",
+  "work_kitchen_set_m_uzs": 250000
 }
