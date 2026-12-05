@@ -43,10 +43,24 @@ describe('privacy policy page', () => {
     expect(screen.getByText(/linked to an internal account ID and a device identifier/)).toBeInTheDocument()
   })
 
-  it('never calls the Firebase data anonymous, and is dated for this change', () => {
-    const firebase = (['uz', 'ru', 'en'] as const).map((l) => PRIVACY[l].sections.at(-1)!.body.join(' '))
-    for (const text of firebase) expect(text).not.toMatch(/anonim|аноним|anonymous/i)
-    expect(PRIVACY_UPDATED).toBe('2026-10-12')
+  it('never calls the Firebase or analytics data anonymous, and is dated for this change', () => {
+    const texts = (['uz', 'ru', 'en'] as const).flatMap((l) => [9, 10].map((i) => PRIVACY[l].sections[i].body.join(' ')))
+    for (const text of texts) expect(text).not.toMatch(/anonim|аноним|anonymous/i)
+    expect(PRIVACY_UPDATED).toBe('2026-12-05')
+  })
+
+  it('names the analytics services, the 14-day request log and the user rights in every language', () => {
+    for (const l of ['uz', 'ru', 'en'] as const) {
+      const all = PRIVACY[l].sections.map((s) => s.title + ' ' + s.body.join(' ')).join(' ')
+      for (const word of ['PostHog', 'Sentry', 'Firebase', '14']) expect(all).toContain(word)
+      expect(all).toMatch(/Yandex|Яндекс/)
+      expect(PRIVACY[l].sections).toHaveLength(12)
+    }
+  })
+
+  it('offers the cookie settings', () => {
+    render(<MemoryRouter><PrivacyPage /></MemoryRouter>)
+    expect(screen.getByRole('button', { name: 'Cookie sozlamalari' })).toBeInTheDocument()
   })
 
   it('has the same sections in every language', () => {
@@ -60,5 +74,6 @@ describe('landing footer', () => {
   it('links to the privacy policy', () => {
     render(<MemoryRouter><Footer /></MemoryRouter>)
     expect(screen.getByRole('link', { name: 'Maxfiylik siyosati' })).toHaveAttribute('href', '/privacy')
+    expect(screen.getByRole('button', { name: 'Cookie sozlamalari' })).toBeInTheDocument()
   })
 })

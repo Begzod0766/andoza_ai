@@ -2193,7 +2193,7 @@
             "• Photos and scans you upload: LiDAR room scans, your photos, product photos from shop owners, work photos from craftsmen.",
             "• Shop or craftsman profile: name, district, phone, Telegram, price range (public once approved).",
             "• Requests and orders: delivery address, phone number, payment method (a choice only; card details are not stored) and your message to a shop or craftsman.",
-            "• Technical data: a request log for security (such as the IP address) and abuse limits."
+            "• Technical data: a request log for security and troubleshooting: which address was requested, the response status and time, the account ID and the device type. The IP address is not stored as such, only an encrypted trace of it (a hash) that changes every day. The log is kept for 14 days and then deleted."
           ]
         },
         {
@@ -2224,6 +2224,8 @@
             "• Tripo (3D model generation): a product photo when a 3D model is made from it.",
             "• OpenStreetMap: map tiles are requested to show the craftsmen map, which exposes your device's IP address.",
             "• Servers and file storage: data is kept on protected servers.",
+            "• Sentry (server errors): when an error happens on the server, its technical details (which request, which line of code) are sent so we can fix it.",
+            "• PostHog and Yandex Metrica (website analytics): only with your consent, see section 11.",
             "We may disclose data to authorities where the law requires it."
           ]
         },
@@ -2237,7 +2239,8 @@
           "title": "6. Retention and deletion",
           "body": [
             "We keep data while your account exists. To have your account and its data (projects, photos, profile) deleted, write to the contact below. We will review the request and delete the data as the law allows.",
-            "You can delete your account yourself in the app or on the web (Profile → Delete account), or see /delete-account."
+            "You can delete your account yourself in the app or on the web (Profile → Delete account), or see /delete-account.",
+            "The request log is deleted automatically after 14 days. Analytics services keep data under their own rules; their cookies last up to 1 year (section 11)."
           ]
         },
         {
@@ -2262,6 +2265,28 @@
           "title": "10. App statistics and errors",
           "body": [
             "The mobile app collects crash reports and usage statistics through Google Firebase (Crashlytics and Analytics): which screens were opened, the device type and the app version. This data is linked to an internal account ID and a device identifier; your name, phone number and email are never sent to these services."
+          ]
+        },
+        {
+          "title": "11. Website analytics and cookies",
+          "body": [
+            "The website uses two kinds of cookies (and entries in browser storage):",
+            "• Essential: your sign-in session (an HttpOnly cookie), your language and your cookie choice. The site does not work without them, so they are always on.",
+            "• Analytics: PostHog (cookies named ph_*) and Yandex Metrica (cookies named _ym_*). They are turned on only if you press «Accept» in the cookie notice, and they last up to 1 year.",
+            "What analytics sees: which pages were opened, clicks on buttons and links, the browser and device type, and an approximate city (worked out by the service from the IP address). If you are signed in, only an internal account number (ID) is sent; your name, phone number and password are not. Screen recording (PostHog session recording, Yandex Webvisor) is turned off. Secret codes in share and QR links are removed before anything is sent.",
+            "• PostHog: data is stored on servers in the United States.",
+            "• Yandex Metrica: data is stored on Yandex servers (mainly in Russia).",
+            "You can change your choice at any time with «Cookie settings» at the bottom of this page or in the site footer. If you decline, analytics stops at once; cookies already set can be removed in your browser settings. Website analytics does not run in the mobile app; section 10 applies there."
+          ]
+        },
+        {
+          "title": "12. Your rights",
+          "body": [
+            "• See what data we hold about you and ask for a copy.",
+            "• Correct wrong data (in your profile settings or by writing to us).",
+            "• Delete your account and data (section 6).",
+            "• Withdraw your consent to analytics at any time («Cookie settings»).",
+            "For requests or questions, write to the address below. This page explains in plain words how the service works; it is not legal advice."
           ]
         }
       ],
@@ -3598,5 +3623,13 @@
         "tryFree": "Meanwhile, try the free part"
       }
     }
+  },
+  "consent": {
+    "title": "Cookies and analytics",
+    "text": "We always use the cookies the site needs to work. With your consent we also turn on PostHog and Yandex Metrica analytics to improve the site: which pages are opened and what is clicked. Your name, phone number and password are never sent.",
+    "accept": "Accept",
+    "essential": "Essential only",
+    "more": "Learn more",
+    "settings": "Cookie settings"
   }
 }
