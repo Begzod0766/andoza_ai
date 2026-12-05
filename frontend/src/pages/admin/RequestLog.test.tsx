@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { RequestLogTab, statusTone, topRoutes } from "./RequestLogTab";
+import { RequestLogTab, statusTone, topRoutes } from "./RequestLog";
 import type { RequestLogRow, RouteStats } from "@/lib/api/requestLogs";
 import uz from "@/i18n/locales/uz.json";
 

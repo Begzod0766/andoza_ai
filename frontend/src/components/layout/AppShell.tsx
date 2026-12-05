@@ -165,6 +165,14 @@ function IconRuler() {
   )
 }
 
+function IconActivity() {
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
+    </svg>
+  )
+}
+
 function IconLogout() {
   return (
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -177,8 +185,10 @@ function IconLogout() {
 
 const SIDEBAR_NAV: Array<{
   to: string
-  label: 'layout.uy' | 'layout.dokon' | 'layout.ustalar' | 'nav.profil' | 'profile.mebel'
+  label: 'layout.uy' | 'layout.dokon' | 'layout.ustalar' | 'nav.profil' | 'profile.mebel' | 'layout.sorovlar_jurnali'
   icon: (active: boolean) => React.ReactNode
+  /** Shown to administrators only. */
+  adminOnly?: boolean
 }> = [
   { to: '/projects', label: 'layout.uy',      icon: (a) => <IconHome filled={a} /> },
   { to: '/dokon',    label: 'layout.dokon',   icon: (a) => <IconShop filled={a} /> },
@@ -187,6 +197,9 @@ const SIDEBAR_NAV: Array<{
   // Desktop only: the phone bar has no room, and the workshop tool is used at a desk.
   // On a phone it stays under Profil.
   { to: '/mebel',    label: 'profile.mebel',  icon: () => <IconRuler /> },
+  // Admin: every API request's route, status and duration (spec 2026-12-05-sorovlar-jurnali).
+  // On a phone it is under Profil, like the workshop.
+  { to: '/admin/sorovlar', label: 'layout.sorovlar_jurnali', icon: () => <IconActivity />, adminOnly: true },
 ]
 
 // ─── Desktop Sidebar ──────────────────────────────────────────────────────────
@@ -194,6 +207,7 @@ const SIDEBAR_NAV: Array<{
 function DesktopSidebar({ onNew }: { onNew: () => void }) {
   const { t } = useTranslation()
   const navigate = useNavigate()
+  const isAdmin = useAuthStore((s) => s.user)?.is_admin === true
 
   async function handleLogout() {
     try {
@@ -216,7 +230,7 @@ function DesktopSidebar({ onNew }: { onNew: () => void }) {
       <img src="/icon.svg" alt="andoza.ai" className="w-10 h-10 flex-shrink-0" />
 
       <nav className="mt-6 flex flex-1 flex-col items-center gap-2">
-        {SIDEBAR_NAV.map(({ to, label, icon }) => (
+        {SIDEBAR_NAV.filter((item) => !item.adminOnly || isAdmin).map(({ to, label, icon }) => (
           <NavLink
             key={to}
             to={to}

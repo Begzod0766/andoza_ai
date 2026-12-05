@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { useSearchParams } from "react-router-dom";
+import { Navigate, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import type { TKey } from "@/i18n";
 import { getPendingQueue, listAdminOrders, type AdminStore } from "@/lib/api";
@@ -12,10 +12,9 @@ import { AdminOrders } from "./admin/AdminOrders";
 import { ProductsTab } from "./admin/ProductsTab";
 import { NormsTab } from "./admin/NormsTab";
 import { WaitlistTab } from "./admin/WaitlistTab";
-import { RequestLogTab } from "./admin/RequestLogTab";
 import { type FormError, formErrorText } from "@/lib/formError";
 
-type Tab = "orders" | "products" | "stores" | "moderation" | "norms" | "navbat" | "requests";
+type Tab = "orders" | "products" | "stores" | "moderation" | "norms" | "navbat";
 const TABS: Array<{ id: Tab; labelKey: TKey }> = [
   { id: "orders", labelKey: "dokon.admin.tabs.orders" },
   { id: "products", labelKey: "dokon.admin.tabs.products" },
@@ -23,7 +22,6 @@ const TABS: Array<{ id: Tab; labelKey: TKey }> = [
   { id: "moderation", labelKey: "dokon.admin.tabs.moderation" },
   { id: "norms", labelKey: "dokon.admin.tabs.norms" },
   { id: "navbat", labelKey: "dokon.admin.tabs.navbat" },
-  { id: "requests", labelKey: "dokon.admin.tabs.requests" },
 ];
 const isTab = (v: string | null): v is Tab => TABS.some((t) => t.id === v);
 
@@ -60,6 +58,9 @@ export default function AdminCatalogPanel() {
     setError(null);
     setParams((p) => { const n = new URLSearchParams(p); n.set("tab", next); return n; }, { replace: true });
   };
+
+  // The request log moved to its own page (/admin/sorovlar); old ?tab=requests links follow it.
+  if (asked === "requests") return <Navigate to="/admin/sorovlar" replace />;
 
   return (
     <div className="max-w-5xl mx-auto p-4 space-y-4">
@@ -115,7 +116,6 @@ export default function AdminCatalogPanel() {
         {tab === "moderation" && <ModerationQueue onError={setError} />}
         {tab === "norms" && <NormsTab onError={setError} />}
         {tab === "navbat" && <WaitlistTab />}
-        {tab === "requests" && <RequestLogTab />}
       </div>
     </div>
   );

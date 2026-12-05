@@ -1877,6 +1877,8 @@
     "parol_placeholder": "Hisobingiz parolini kiriting",
     "mebel": "Mebel ishlab chiqarish",
     "mebel_izoh": "Ustaxonalar uchun: shkaf detallari, kromka va narx",
+    "sorovlar_jurnali": "So'rovlar jurnali",
+    "sorovlar_jurnali_izoh": "API so'rovlari: status, davomiylik, xatolar",
     "renderlarim": "Renderlarim",
     "renderlarim_izoh": "Barcha xonalardagi render rasmlari"
   },
@@ -1885,6 +1887,7 @@
     "dokon": "Do'kon",
     "ustalar": "Ustalar",
     "asosiy_navigatsiya": "Asosiy navigatsiya",
+    "sorovlar_jurnali": "So'rovlar jurnali",
     "yangi_loyiha": "Yangi loyiha",
     "yangi_loyiha_qoshish": "Yangi loyiha qo'shish",
     "xonani_qoshish": "Xonani qanday qo'shmoqchisiz?",
@@ -2609,8 +2612,7 @@
         "stores": "Do'konlar",
         "moderation": "Moderatsiya",
         "norms": "Narxlar",
-        "navbat": "Navbat",
-        "requests": "So'rovlar"
+        "navbat": "Navbat"
       },
       "orders": {
         "period": "Davr",
@@ -2671,6 +2673,7 @@
       },
       "requests": {
         "heading": "So'rovlar jurnali",
+        "summary_title": "Xulosa",
         "summary_24h": "Oxirgi 24 soat. Route ustiga bossangiz, jadval shu route bo'yicha saralanadi.",
         "auto_refresh": "Avto-yangilash (15 s)",
         "load_failed": "Jurnalni yuklab bo'lmadi",

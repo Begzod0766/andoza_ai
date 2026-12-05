@@ -10,7 +10,7 @@ import {
   type StatusClass,
 } from "@/lib/api/requestLogs";
 import { cn } from "@/lib/utils";
-import { FilterChip } from "./FilterChip";
+import { FilterChip } from "@/pages/dokon/admin/FilterChip";
 
 type Period = "1h" | "24h" | "7d";
 const PERIOD_MS: Record<Period, number> = { "1h": 3_600_000, "24h": 86_400_000, "7d": 7 * 86_400_000 };
@@ -96,7 +96,7 @@ export function RequestLogTab() {
     <div className="space-y-4">
       <div className="rounded-2xl border border-line bg-card p-4 text-ink">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-base font-bold">{t("dokon.admin.requests.heading")}</h2>
+          <h2 className="text-base font-bold">{t("dokon.admin.requests.summary_title")}</h2>
           <label className="flex items-center gap-2 text-xs font-semibold text-ink-muted">
             <input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} />
             {t("dokon.admin.requests.auto_refresh")}
