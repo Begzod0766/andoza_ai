@@ -1,0 +1,20 @@
+# andozaai.uz: the public pages are open; accounts, projects, the studio and private links are not.
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /admin
+Disallow: /studio/
+Disallow: /wizard
+Disallow: /projects
+Disallow: /profile
+Disallow: /renders
+Disallow: /seller
+Disallow: /mebel
+Disallow: /smeta/
+Disallow: /scan/
+Disallow: /share/
+Disallow: /d/
+Disallow: /login
+Disallow: /landing
+
+Sitemap: https://andozaai.uz/sitemap.xml

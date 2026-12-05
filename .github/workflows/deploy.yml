@@ -111,8 +111,16 @@ jobs:
           push: true
           # Vite inlines it at build time. Relative, as in docker-compose.prod.yml:
           # the site calls the API on whichever host served it.
+          # Analytics / search-console values: repository Variables (Settings → Secrets and
+          # variables → Actions → Variables). They end up in the public page, so not Secrets.
+          # Unset, the site builds without them (no tag loaded, no <meta> written).
           build-args: |
             VITE_API_URL=${{ vars.VITE_API_URL || '/api/v1' }}
+            VITE_POSTHOG_KEY=${{ vars.VITE_POSTHOG_KEY }}
+            VITE_POSTHOG_HOST=${{ vars.VITE_POSTHOG_HOST }}
+            VITE_YM_ID=${{ vars.VITE_YM_ID }}
+            VITE_GOOGLE_SITE_VERIFICATION=${{ vars.VITE_GOOGLE_SITE_VERIFICATION }}
+            VITE_YANDEX_VERIFICATION=${{ vars.VITE_YANDEX_VERIFICATION }}
           tags: |
             ${{ env.FRONTEND_IMAGE }}:${{ needs.gate.outputs.sha }}
             ${{ env.FRONTEND_IMAGE }}:latest

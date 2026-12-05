@@ -183,6 +183,11 @@ services:
         # Relative: the site calls the API on whichever host served it (nginx
         # proxies /api/ on every name it serves), so the bundle never pins a domain.
         VITE_API_URL: ${VITE_API_URL:-/api/v1}
+        VITE_POSTHOG_KEY: ${VITE_POSTHOG_KEY:-}
+        VITE_POSTHOG_HOST: ${VITE_POSTHOG_HOST:-}
+        VITE_YM_ID: ${VITE_YM_ID:-}
+        VITE_GOOGLE_SITE_VERIFICATION: ${VITE_GOOGLE_SITE_VERIFICATION:-}
+        VITE_YANDEX_VERIFICATION: ${VITE_YANDEX_VERIFICATION:-}
     ports:
       # Loopback only, as api above: reached through the host nginx.
       - "127.0.0.1:5173:80"
