@@ -160,6 +160,43 @@ def test_classify_client(ua, ct, expected):
     assert request_log.classify_client(ua, ct) == expected
 
 
+def test_the_app_headers_split_ios_and_android(mini):
+    mini.get("/api/v1/public", headers={
+        "User-Agent": "Dart/3.13 (dart:io)", "X-Client-Type": "mobile",
+        "X-Client-Platform": "iOS", "X-App-Version": "1.0.5+38",
+    })
+    mini.get("/api/v1/public", headers={"User-Agent": "Dart/3.13 (dart:io)", "X-Client-Platform": "android", "X-App-Version": "1.0.5+38"})
+    ios, android = _rows()
+    assert (ios["platform"], ios["client"], ios["app_version"]) == ("ios", "iOS · 1.0.5+38", "1.0.5+38")
+    assert (android["platform"], android["client"]) == ("android", "Android · 1.0.5+38")
+
+
+def test_an_older_app_without_the_headers_keeps_the_dart_tag(mini):
+    mini.get("/api/v1/public", headers={"User-Agent": "Dart/3.13 (dart:io)", "X-Client-Type": "mobile"})
+    [row] = _rows()
+    assert (row["platform"], row["client"], row["app_version"]) == ("mobile", "Dart 3.13", None)
+
+
+def test_unknown_or_dirty_app_headers_are_dropped(mini):
+    mini.get("/api/v1/public", headers={
+        "User-Agent": "Dart/3.13 (dart:io)", "X-Client-Platform": "windows<script>", "X-App-Version": "1.0; drop table",
+    })
+    mini.get("/api/v1/public", headers={"User-Agent": "Dart/3.13 (dart:io)", "X-Client-Platform": "ios", "X-App-Version": "9" * 40})
+    unknown, long_version = _rows()
+    assert (unknown["platform"], unknown["client"], unknown["app_version"]) == ("mobile", "Dart 3.13", None)
+    assert (long_version["platform"], long_version["client"], long_version["app_version"]) == ("ios", "iOS", None)
+
+
+@pytest.mark.parametrize("raw,version,expected", [
+    ("ios", "1.0.5+38", ("ios", "iOS · 1.0.5+38")),
+    (" Android ", "", ("android", "Android")),
+    ("", "1.0.5", None),
+    ("ipados", "1.0", None),
+])
+def test_mobile_platform(raw, version, expected):
+    assert request_log.mobile_platform(raw, version) == expected
+
+
 def test_scrub_masks_tokens_emails_and_numbers():
     out = request_log.scrub("Bearer abc.def eyJhbGciOi.eyJzdWIi.sig a.b@c.uz tel 90-123-45-67 id 5")
     assert "abc.def" not in out and "eyJ" not in out and "a.b@c.uz" not in out and "123-45" not in out

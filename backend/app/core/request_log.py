@@ -117,6 +117,22 @@ def classify_client(user_agent: str, client_type: str = "") -> tuple[str, str | 
     return "web", f"{browser}·{os_name}" if os_name else browser
 
 
+_MOBILE_PLATFORMS = {"ios": "iOS", "android": "Android"}
+
+
+def mobile_platform(raw_platform: str, version: str) -> tuple[str, str] | None:
+    """(platform, client) from the app's own headers: ``X-Client-Platform:
+    ios|android`` and ``X-App-Version: 1.0.5+38`` give ("ios", "iOS · 1.0.5+38").
+    Anything outside the whitelist is ignored (None), so older app builds
+    without the header fall back to the User-Agent. *version* is already
+    checked against _VERSION_RE (or empty)."""
+    key = raw_platform.strip().lower()[:16]
+    name = _MOBILE_PLATFORMS.get(key)
+    if name is None:
+        return None
+    return key, f"{name} · {version}" if version else name
+
+
 def hash_ip(ip: str | None, now: datetime) -> str | None:
     """16 hex of HMAC(SECRET_KEY, day + IP): the same client within a day
     groups together, the IP itself cannot be read back."""
@@ -245,8 +261,12 @@ def _note(scope, headers, request_id, started_at, t0, info, error) -> None:
     status = info["status"] if info["status"] is not None else 500
     if error is not None:
         status = 500
-    platform, client = classify_client(_header(headers, b"user-agent"), _header(headers, b"x-client-type"))
     version = _header(headers, b"x-app-version").strip()
+    version = version if _VERSION_RE.match(version) else ""
+    platform, client = classify_client(_header(headers, b"user-agent"), _header(headers, b"x-client-type"))
+    mobile = mobile_platform(_header(headers, b"x-client-platform"), version)
+    if mobile is not None:
+        platform, client = mobile
     record({
         "created_at": started_at,
         "method": str(scope.get("method", ""))[:8],
@@ -258,7 +278,7 @@ def _note(scope, headers, request_id, started_at, t0, info, error) -> None:
         "response_bytes": info["bytes"] or None,
         "platform": platform,
         "client": client[:40] if client else None,
-        "app_version": version if _VERSION_RE.match(version) else None,
+        "app_version": version or None,
         "ip_hash": hash_ip(_client_ip(scope, headers), started_at),
         "error_type": type(error).__name__[:80] if error is not None else None,
         "error_message": scrub(str(error)) or None if error is not None else None,
