@@ -2609,7 +2609,8 @@
         "stores": "Shops",
         "moderation": "Moderation",
         "norms": "Prices",
-        "navbat": "Waitlist"
+        "navbat": "Waitlist",
+        "requests": "Requests"
       },
       "orders": {
         "period": "Period",
@@ -2667,6 +2668,58 @@
         "log": "Recent changes",
         "save_failed": "Could not save",
         "load_failed": "Could not load the prices"
+      },
+      "requests": {
+        "heading": "Request log",
+        "summary_24h": "Last 24 hours. Click a route to filter the table by it.",
+        "auto_refresh": "Auto-refresh (15 s)",
+        "load_failed": "Couldn't load the log",
+        "stat": {
+          "total": "Requests",
+          "errors_5xx": "5xx errors",
+          "errors_4xx": "4xx",
+          "p95": "p95 duration"
+        },
+        "top_failing": "Routes with the most errors",
+        "top_slow": "Slowest routes",
+        "none": "None yet",
+        "period": {
+          "1h": "1 hour",
+          "24h": "24 hours",
+          "7d": "7 days"
+        },
+        "errors_only": "Errors only",
+        "method": "Method",
+        "all_methods": "All methods",
+        "slow": "Duration",
+        "any_duration": "Any duration",
+        "slower_than": "> {{ms}} ms",
+        "route": "Route",
+        "route_placeholder": "/api/v1/rooms/{room_id}",
+        "user": "User",
+        "user_placeholder": "user_id (UUID)",
+        "empty": "No requests match these filters",
+        "col": {
+          "time": "Time",
+          "method": "Method",
+          "route": "Route",
+          "status": "Status",
+          "ms": "ms",
+          "user": "User",
+          "platform": "Platform"
+        },
+        "prev": "Previous",
+        "next": "Next",
+        "detail": {
+          "request_id": "Request ID",
+          "time": "Time",
+          "client": "Client",
+          "size": "Response size",
+          "ip": "IP (hash)",
+          "user": "User",
+          "user_requests": "their requests",
+          "sentry": "Open in Sentry"
+        }
       },
       "waitlist": {
         "heading": "Korobka estimate: waitlist test",

@@ -15,12 +15,13 @@ from sqlalchemy.exc import DBAPIError
 
 from app.config import settings
 from app.core.media_types import register_media_types
+from app.core import request_log
 from app.i18n import localized, request_language, translate
 from app.routers import (
     auth, apartments, rooms, catalog, leads, media, estimate, draft_rooms, ai,
     wallpapers, user_models, electrical, decoration, finishes, furniture_placements, room_state,
     orders, admin_orders, currency, admin_catalog, admin_materials, admin_norms, admin_products, room_share, mebel, render, photo_model, seller, admin_moderation, usta_profile, usta_portfolio, account,
-    shop_inquiries, devices, reports, waitlist,
+    shop_inquiries, devices, reports, waitlist, admin_request_logs,
 )
 
 
@@ -72,7 +73,10 @@ def create_app() -> FastAPI:
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
+        expose_headers=["X-Request-ID"],
     )
+    # Outermost of ours (added last): times the whole request, CORS included.
+    app.add_middleware(request_log.RequestLogMiddleware)
 
     # ------------------------------------------------------------------
     # Routers
@@ -120,6 +124,7 @@ def create_app() -> FastAPI:
     app.include_router(mebel.public_router, prefix="/api/v1", tags=["mebel"])
     app.include_router(waitlist.router, prefix="/api/v1", tags=["waitlist"])
     app.include_router(waitlist.admin_router, prefix="/api/v1", tags=["admin-waitlist"])
+    app.include_router(admin_request_logs.router, prefix="/api/v1", tags=["admin-request-logs"])
 
     # ------------------------------------------------------------------
     # Uploaded media (wallpapers, photos) when object storage is not set up.
@@ -149,6 +154,12 @@ def create_app() -> FastAPI:
                 environment=settings.ENVIRONMENT,
                 traces_sample_rate=0.2,
             )
+        if settings.REQUEST_LOG_ENABLED:
+            request_log.start_writer()
+
+    @app.on_event("shutdown")
+    async def on_shutdown() -> None:
+        await request_log.stop_writer()
 
     # ------------------------------------------------------------------
     # Health check

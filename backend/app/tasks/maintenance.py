@@ -132,3 +132,57 @@ def cleanup_stale_guests() -> dict:
     import asyncio
 
     return asyncio.run(cleanup_stale_guests_async())
+
+
+# ---------------------------------------------------------------------------
+# Request log retention (spec 2026-12-05-sorovlar-jurnali-design)
+# ---------------------------------------------------------------------------
+
+_LOG_BATCH = 10_000
+
+
+def old_request_logs_delete(cutoff: datetime):
+    """Delete up to 10 000 rows older than *cutoff* — short transactions, no
+    long lock on a table the API writes to every 2 s."""
+    from sqlalchemy import delete
+
+    from app.models.request_log import RequestLog
+
+    oldest = (
+        select(RequestLog.id)
+        .where(RequestLog.created_at < cutoff)
+        .limit(_LOG_BATCH)
+        .scalar_subquery()
+    )
+    return delete(RequestLog).where(RequestLog.id.in_(oldest))
+
+
+async def cleanup_request_logs_async(now: datetime | None = None, session_factory=None) -> dict:
+    now = now or datetime.now(timezone.utc)
+    cutoff = now - timedelta(days=settings.REQUEST_LOG_RETENTION_DAYS)
+    engine = None
+    if session_factory is None:
+        engine, session_factory = await _open_session()
+    deleted = 0
+    started = time.monotonic()
+    try:
+        while time.monotonic() - started < _TIME_BUDGET_S:
+            async with session_factory() as db:
+                result = await db.execute(old_request_logs_delete(cutoff))
+                await db.commit()
+            n = result.rowcount or 0
+            deleted += n
+            if n < _LOG_BATCH:
+                break
+    finally:
+        if engine is not None:
+            await engine.dispose()
+    logger.info("request_logs_cleaned", count=deleted)
+    return {"deleted": deleted}
+
+
+@app.task(name="app.tasks.maintenance.cleanup_request_logs")
+def cleanup_request_logs() -> dict:
+    import asyncio
+
+    return asyncio.run(cleanup_request_logs_async())

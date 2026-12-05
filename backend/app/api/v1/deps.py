@@ -58,6 +58,8 @@ async def get_current_user(
         or not is_current_token_version(claims, user)
     ):
         raise credentials_exception
+    # For the request log (app.core.request_log): the confirmed user.
+    request.state.log_user_id = user.id
     return user
 
 

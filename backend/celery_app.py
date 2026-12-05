@@ -59,6 +59,11 @@ app.conf.beat_schedule = {
         "task": "app.tasks.maintenance.cleanup_stale_guests",
         "schedule": crontab(hour=4, minute=0),
     },
+    # Request log rows past REQUEST_LOG_RETENTION_DAYS (spec 2026-12-05-sorovlar-jurnali).
+    "cleanup-request-logs": {
+        "task": "app.tasks.maintenance.cleanup_request_logs",
+        "schedule": crontab(hour=4, minute=30),
+    },
 }
 
 app.autodiscover_tasks(["app.tasks"])

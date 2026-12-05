@@ -2721,7 +2721,8 @@
         "stores": "Магазины",
         "moderation": "Модерация",
         "norms": "Цены",
-        "navbat": "Очередь"
+        "navbat": "Очередь",
+        "requests": "Запросы"
       },
       "orders": {
         "period": "Период",
@@ -2779,6 +2780,58 @@
         "log": "Последние изменения",
         "save_failed": "Не удалось сохранить",
         "load_failed": "Не удалось загрузить цены"
+      },
+      "requests": {
+        "heading": "Журнал запросов",
+        "summary_24h": "Последние 24 часа. Нажмите на route, чтобы отфильтровать таблицу по нему.",
+        "auto_refresh": "Автообновление (15 с)",
+        "load_failed": "Не удалось загрузить журнал",
+        "stat": {
+          "total": "Запросы",
+          "errors_5xx": "Ошибки 5xx",
+          "errors_4xx": "4xx",
+          "p95": "Длительность p95"
+        },
+        "top_failing": "Route'ы с наибольшим числом ошибок",
+        "top_slow": "Самые медленные route'ы",
+        "none": "Пока нет",
+        "period": {
+          "1h": "1 час",
+          "24h": "24 часа",
+          "7d": "7 дней"
+        },
+        "errors_only": "Только ошибки",
+        "method": "Метод",
+        "all_methods": "Все методы",
+        "slow": "Длительность",
+        "any_duration": "Любая длительность",
+        "slower_than": "> {{ms}} мс",
+        "route": "Route",
+        "route_placeholder": "/api/v1/rooms/{room_id}",
+        "user": "Пользователь",
+        "user_placeholder": "user_id (UUID)",
+        "empty": "Нет запросов по этим фильтрам",
+        "col": {
+          "time": "Время",
+          "method": "Метод",
+          "route": "Route",
+          "status": "Статус",
+          "ms": "мс",
+          "user": "Пользователь",
+          "platform": "Платформа"
+        },
+        "prev": "Назад",
+        "next": "Далее",
+        "detail": {
+          "request_id": "Request ID",
+          "time": "Время",
+          "client": "Клиент",
+          "size": "Размер ответа",
+          "ip": "IP (хеш)",
+          "user": "Пользователь",
+          "user_requests": "его запросы",
+          "sentry": "Открыть в Sentry"
+        }
       },
       "waitlist": {
         "heading": "Смета для коробки: тест очереди",

@@ -135,6 +135,13 @@ class Settings(BaseSettings):
     # Observability
     # ------------------------------------------------------------------ #
     SENTRY_DSN: Optional[str] = None
+    # The Sentry issues page, e.g. https://andoza.sentry.io/issues/ — the
+    # request log links a 5xx to `?query=request_id:<id>` there. Unset: no link.
+    SENTRY_ISSUES_URL: Optional[str] = None
+    # Request log (spec 2026-12-05-sorovlar-jurnali): every /api/ request's
+    # route template, status and duration, kept REQUEST_LOG_RETENTION_DAYS.
+    REQUEST_LOG_ENABLED: bool = True
+    REQUEST_LOG_RETENTION_DAYS: int = 14
 
     # ------------------------------------------------------------------ #
     # Rate limiting / OTP caps
