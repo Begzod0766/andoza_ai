@@ -60,14 +60,14 @@ describe("analytics off", () => {
 });
 
 describe("PostHog", () => {
-  it("inits with the key, the EU host by default, recording off and inputs masked", async () => {
+  it("inits with the key, the US host by default, recording off and inputs masked", async () => {
     initAnalytics({ ...PROD, VITE_POSTHOG_KEY: "phc_test" });
     await flush();
     expect(posthog.init).toHaveBeenCalledTimes(1);
     const [key, config] = posthog.init.mock.calls[0];
     expect(key).toBe("phc_test");
     expect(config).toMatchObject({
-      api_host: "https://eu.i.posthog.com",
+      api_host: "https://us.i.posthog.com",
       capture_pageview: false,
       disable_session_recording: true,
       session_recording: { maskAllInputs: true },
@@ -75,9 +75,9 @@ describe("PostHog", () => {
   });
 
   it("uses VITE_POSTHOG_HOST when given", async () => {
-    initAnalytics({ ...PROD, VITE_POSTHOG_KEY: "phc_test", VITE_POSTHOG_HOST: "https://us.i.posthog.com" });
+    initAnalytics({ ...PROD, VITE_POSTHOG_KEY: "phc_test", VITE_POSTHOG_HOST: "https://eu.i.posthog.com" });
     await flush();
-    expect(posthog.init.mock.calls[0][1].api_host).toBe("https://us.i.posthog.com");
+    expect(posthog.init.mock.calls[0][1].api_host).toBe("https://eu.i.posthog.com");
   });
 
   it("sends a $pageview per route, cleaned, and not twice for the same URL", async () => {

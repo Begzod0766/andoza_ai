@@ -18,7 +18,7 @@ export interface AnalyticsEnv {
   VITE_YM_ID?: string;
 }
 
-export const DEFAULT_POSTHOG_HOST = "https://eu.i.posthog.com";
+export const DEFAULT_POSTHOG_HOST = "https://us.i.posthog.com";
 export const YM_SCRIPT_SRC = "https://mc.yandex.ru/metrika/tag.js";
 
 type YmFn = ((...args: unknown[]) => void) & { a?: unknown[][]; l?: number };
