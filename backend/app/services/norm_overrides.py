@@ -1,6 +1,6 @@
-"""Prices the admin set over the three norm files (spec 2026-11-15).
+"""Prices the admin set over the norm files (spec 2026-11-15).
 
-The files (app/data/{plumbing,tile,bathroom_extras}_norms.json) stay the defaults; an admin's value is
+The files (app/data/{plumbing,tile,bathroom_extras,finish_work}_norms.json) stay the defaults; an admin's value is
 kept in ``norm_overrides`` and laid over its file here. Each process holds the overrides in memory
 and re-reads them at most every ``TTL_S`` seconds when an estimate's norms are loaded
 (``refresh``); a save updates its own process at once (``set_one`` / ``clear_one``).
@@ -20,6 +20,7 @@ FILES: dict[str, Path] = {
     "plumbing": _DATA / "plumbing_norms.json",
     "tile": _DATA / "tile_norms.json",
     "bathroom_extras": _DATA / "bathroom_extras_norms.json",
+    "finish_work": _DATA / "finish_work_norms.json",
 }
 TTL_S = 30
 MAX_VALUE = 100_000_000

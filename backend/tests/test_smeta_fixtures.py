@@ -35,6 +35,9 @@ from app.services.smeta import (
     compute_estimate,
 )
 
+# Material arithmetic: counts lines by category, without the finisher's work lines (tests/conftest.py).
+pytestmark = pytest.mark.usefixtures("no_finish_work")
+
 # ---------------------------------------------------------------------------
 # Mock factory helpers
 # ---------------------------------------------------------------------------

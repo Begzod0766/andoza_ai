@@ -19,6 +19,9 @@ from app.services import estimate_catalog as ec
 from app.services.smeta import FINISH_STAND_IN_NOTE, compute_estimate
 from app.services.smeta_text import localize_formula, localize_label
 
+# Material arithmetic: counts lines by category, without the finisher's work lines (tests/conftest.py).
+pytestmark = pytest.mark.usefixtures("no_finish_work")
+
 STORE = SimpleNamespace(name="Qurilish Bozori")
 
 
