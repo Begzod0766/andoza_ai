@@ -61,6 +61,8 @@ const config: Config = {
         // Warnings and done-states on a card: amber / green dark by day, light by night.
         warn: "rgb(var(--warn) / <alpha-value>)",
         ok: "rgb(var(--ok) / <alpha-value>)",
+        // Errors on a card: dark red by day, light red by night.
+        bad: "rgb(var(--bad) / <alpha-value>)",
         // Semantic UI colors
         surface: "#FFFFFF",
         paper: "#F9F9F9",

@@ -89,10 +89,10 @@ describe("RequestLogTab", () => {
 
 describe("helpers", () => {
   it("colours statuses by class", () => {
-    expect(statusTone(201)).toContain("emerald");
-    expect(statusTone(302)).toContain("sky");
-    expect(statusTone(404)).toContain("amber");
-    expect(statusTone(503)).toContain("red");
+    expect(statusTone(201)).toContain("text-ok");
+    expect(statusTone(302)).toContain("text-accent");
+    expect(statusTone(404)).toContain("text-warn");
+    expect(statusTone(503)).toContain("text-bad");
   });
 
   it("ranks failing and slow routes", () => {

@@ -186,6 +186,8 @@
     --accent: 30 64 175;
     --warn: 180 83 9;
     --ok: 4 120 87;
+    /* Errors on a card (red-700 by day, red-300 by night): 6.5:1 / 7.9:1 on the card. */
+    --bad: 185 28 28;
     --card-shadow: 0 10px 30px -14px rgba(60, 40, 120, 0.22);
   }
   :root[data-app-theme='night'] {
@@ -197,6 +199,7 @@
     --accent: 143 176 255;
     --warn: 251 191 36;
     --ok: 52 211 153;
+    --bad: 252 165 165;
     --card-shadow: 0 14px 34px -16px rgba(0, 0, 0, 0.6);
   }
   :root[data-app-theme='night'] { --color-app-bg: #1d1a2e; }
