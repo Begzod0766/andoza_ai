@@ -1839,6 +1839,46 @@ def _galtel_line(room: "Room", material: "Material | None" = None) -> ComputedLi
     )
 
 
+def _galtel_work_line(room: "Room") -> ComputedLine | None:
+    """«Ish: galtel o'rnatish» (2026-12-05): the whole perimeter, as _galtel_line lays it, only
+    when the studio draws a cornice."""
+    cornice = _design_state(room).get("cornice")
+    if not isinstance(cornice, dict) or not cornice.get("id"):
+        return None
+    return _finish_work_line("Ish: galtel o'rnatish", _float(room.perimeter), "m", "work_galtel_m_uzs", "shift")
+
+
+# Openings that are fitted with a window frame: a window, and a balcony door (a glazed unit too).
+_WINDOW_LIKE = ("deraza", "balkon")
+
+
+def _install_work_lines(room: "Room") -> list[ComputedLine]:
+    """«Ish: eshik o'rnatish» per door and «Ish: deraza o'rnatish» per m² of window and balcony
+    opening (2026-12-05), from the openings stored in the room's own geometry.
+
+    A shared door is fitted once, by the room that owns it. A doorway between two rooms is
+    stored in the room it was drawn in; the neighbour only borrows it at render time
+    (frontend lib/borrowedOpenings, never saved), and a room created through a wall with a
+    door gets no copy of its own (lib/sharedOpenings connectingDoorFor). An opening marked
+    ``bare`` is such a hole another room draws (a borrowed copy, or the neighbour's duplicate
+    of a door already drawn from the other side): nothing to fit here, so it is skipped.
+    """
+    doors = 0
+    window_m2 = 0.0
+    for wall in (room.geometry or {}).get("walls", []) or []:
+        for el in wall.get("elements", []) or []:
+            if not isinstance(el, dict) or el.get("bare"):
+                continue
+            if el.get("type") == "eshik":
+                doors += 1
+            elif el.get("type") in _WINDOW_LIKE:
+                window_m2 += _to_metres(_float(el.get("width"))) * _to_metres(_float(el.get("height")))
+    return [ln for ln in (
+        _finish_work_line("Ish: eshik o'rnatish", doors, "dona", "work_door_uzs", "boshqa"),
+        _finish_work_line("Ish: deraza o'rnatish", window_m2, "m²", "work_window_m2_uzs", "boshqa", is_approximate=True),
+    ) if ln is not None]
+
+
 def _tile_lines(
     room: "Room",
     material: "Material",
@@ -1968,6 +2008,20 @@ def _kitchen_set_line(item: dict, row: object) -> "ComputedLine | None":
     )
 
 
+# Cabinet furniture that comes flat-packed and is assembled on site (2026-12-05), by what the piece
+# is for (ai_designer.infer_role, read from its name, then its shop category): wardrobes, shelving
+# and chests of drawers, beds, bedside tables, TV stands, desks. Not upholstered pieces (a sofa,
+# an armchair), chairs, tables, rugs, decor, appliances or plumbing; a kitchen set is assembled by
+# the metre, on a line of its own.
+ASSEMBLED_FURNITURE_ROLES: frozenset[str] = frozenset({"wardrobe", "shelf", "bed", "nightstand", "tv_unit", "desk"})
+
+
+def _furniture_role(row: object, name: str) -> str:
+    from app.services.ai_designer import infer_role  # ai_designer imports this module
+
+    return infer_role(getattr(row, "category", None) if row is not None else None, str(name))
+
+
 def _furniture_lines(room: "Room", catalog: "dict | None" = None) -> list[ComputedLine]:
     """One line per distinct placed furniture item (qty = how many placed).
 
@@ -2046,6 +2100,37 @@ def _furniture_lines(room: "Room", catalog: "dict | None" = None) -> list[Comput
             ),
         ))
     return lines
+
+
+def _assembly_work_lines(room: "Room", catalog: "dict | None", furniture: list[ComputedLine]) -> list[ComputedLine]:
+    """«Ish: mebel yig'ish» per piece of cabinet furniture (ASSEMBLED_FURNITURE_ROLES) and «Ish: oshxona
+    garniturasini yig'ish» per running metre of kitchen set (2026-12-05), both approximate.
+    *furniture* is _furniture_lines' answer for the room: a kitchen set is its line by the metre."""
+    kitchen_m = sum(ln.qty for ln in furniture if ln.category == "jihoz" and ln.unit == "m")
+    names: dict[str, str] = {}
+    assembled = 0
+    for item in (room.state or {}).get("furniture") or []:
+        if not isinstance(item, dict) or not item.get("furniture_id"):
+            continue
+        fid = item["furniture_id"]
+        if item.get("name") and fid not in names:
+            names[fid] = str(item["name"])
+        row = (catalog or {}).get(furniture_catalog_key(fid))
+        if row is not None and not getattr(row, "is_active", False):
+            row = None
+        if row is not None and _kitchen_set_line(item, row) is not None:
+            continue
+        if _fixture_role(fid, row, names) is not None:
+            continue
+        name = (getattr(row, "name_uz", None) if row is not None else None) or names.get(fid) or fid
+        if _furniture_role(row, name) in ASSEMBLED_FURNITURE_ROLES:
+            assembled += 1
+    return [ln for ln in (
+        _finish_work_line("Ish: mebel yig'ish", assembled, "dona", "work_furniture_assembly_uzs", "jihoz",
+                          is_approximate=True),
+        _finish_work_line("Ish: oshxona garniturasini yig'ish", kitchen_m, "m", "work_kitchen_set_m_uzs", "jihoz",
+                          is_approximate=True),
+    ) if ln is not None]
 
 
 _OPENING_GAP_MM = 400
@@ -3707,11 +3792,16 @@ def compute_estimate(
     galtel = _galtel_line(room, ceiling_catalog.get("galtel"))
     if galtel is not None:
         lines.append(galtel)
+        lines.append(_galtel_work_line(room))
+    # 3c. Fitting the room's doors and windows (2026-12-05), whatever the stage.
+    lines.extend(_install_work_lines(room))
 
     # ------------------------------------------------------------------ #
     # 4. Furniture ("jihoz") — every distinct item the user has placed     #
     # ------------------------------------------------------------------ #
-    lines.extend(_furniture_lines(room, catalog))
+    furniture = _furniture_lines(room, catalog)
+    lines.extend(furniture)
+    lines.extend(_assembly_work_lines(room, catalog, furniture))
     # A towel rail the user picked from a shop (2026-11-15) prices the rails in place of the cheapest.
     rail_picks = {k: v for k, v in picked.items() if k in ("sochiq_quritgich", "sochiq_quritgich_el")}
     lines.extend(_plumbing_lines(room, {**catalog, **rail_picks}))

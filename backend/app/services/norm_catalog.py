@@ -188,6 +188,11 @@ CATALOG: dict[str, dict[str, tuple[str, str, str]]] = {
         "work_board_floor_m2_uzs": ("Ish: laminat/parket yotqizish", SM2, FINISH),
         "work_skirting_m_uzs": ("Ish: plintus o'rnatish", SM, FINISH),
         "work_board_ceiling_m2_uzs": ("Ish: gipsokarton shift yig'ish", SM2, FINISH),
+        "work_galtel_m_uzs": ("Ish: galtel o'rnatish", SM, FINISH),
+        "work_door_uzs": ("Ish: eshik o'rnatish", SD, FINISH),
+        "work_window_m2_uzs": ("Ish: deraza o'rnatish (taxminiy)", SM2, FINISH),
+        "work_furniture_assembly_uzs": ("Ish: mebel yig'ish (taxminiy)", SD, FINISH),
+        "work_kitchen_set_m_uzs": ("Ish: oshxona garniturasini yig'ish (taxminiy)", SM, FINISH),
     },
 }
 
