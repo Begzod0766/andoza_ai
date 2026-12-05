@@ -446,14 +446,21 @@ def load_finish_work_norms() -> dict:
 
 def _finish_work_line(
     label: str, qty: float, unit: str, norm_key: str, category: str,
-    *, is_approximate: bool = False, warning: str | None = None,
+    *, is_approximate: bool = False, warning: str | None = None, file: str = "finish_work",
 ) -> ComputedLine | None:
-    """An «Ish: ...» line priced per m² (or m) of the surface its material line covers, from
-    finish_work_norms.json (2026-12-05); None when there is nothing to work."""
+    """An «Ish: ...» line priced per m² (or m, or dona) of what its material line covers, from a
+    norm file (finish_work_norms.json by default, 2026-12-05) laid over with the admin's values;
+    ``norm_key`` may be a dotted path ("electrics.work_chase_m_uzs"). None when there is nothing
+    to work."""
+    from app.services.norm_overrides import merged
+
     qty = _round2(qty)
     if qty <= 0:
         return None
-    price = int(load_finish_work_norms()[norm_key])
+    node = load_finish_work_norms() if file == "finish_work" else merged(file)
+    for part in norm_key.split("."):
+        node = node[part]
+    price = int(node)
     return _make_line(
         label=label, formula=f"{qty:.2f} {unit} × {price:,} so'm".replace(",", " "),
         qty=qty, unit=unit, price_uzs=price, category=category,
@@ -3012,6 +3019,42 @@ def _light_lines(room: "Room", catalog: "dict[str, Material] | None" = None) -> 
     return lines
 
 
+# The electrician's fitting of each placed light kind (2026-12-05), by group: the norm in
+# bathroom_extras_norms.json "electrics" is work_light_<group>_uzs. A floor lamp is plugged into a
+# socket, not fitted, so it has no group; a kind not listed here is fitted as a ceiling light.
+_LIGHT_WORK_GROUP: dict[str, str] = {
+    "pendant": "hanging", "chandelier": "hanging", "track": "hanging", "led_track": "hanging",
+    "ceiling": "ceiling", "led_panel": "ceiling", "led_linear": "ceiling", "bra": "ceiling", "bath": "ceiling",
+    "downlight": "spot", "spotlight": "spot", "ies": "spot",
+}
+_LIGHT_WORK_LABELS: tuple[tuple[str, str], ...] = (
+    ("hanging", "Ish: qandil yoki osma chiroq o'rnatish"),
+    ("ceiling", "Ish: shift chirog'ini o'rnatish"),
+    ("spot", "Ish: spot chiroq o'rnatish"),
+)
+_NOT_FITTED_LIGHTS: frozenset[str] = frozenset({"floor_lamp"})
+
+
+def _light_work_lines(room: "Room") -> list[ComputedLine]:
+    """One «Ish: ...» line per light group with the count of its placed lights (room.state
+    ['lights'], as _light_lines reads them). These are the lights' own fitting: «Ish: elektr
+    nuqtalarini o'rnatish» counts only the wall devices, never a light."""
+    groups: dict[str, int] = {}
+    for item in (room.state or {}).get("lights") or []:
+        if not isinstance(item, dict):
+            continue
+        kind = item.get("type") or DEFAULT_LIGHT_TYPE
+        if kind in _NOT_FITTED_LIGHTS:
+            continue
+        group = _LIGHT_WORK_GROUP.get(kind, "ceiling")
+        groups[group] = groups.get(group, 0) + 1
+    lines = [
+        _finish_work_line(label, groups[g], "dona", f"electrics.work_light_{g}_uzs", "chiroq", file="bathroom_extras")
+        for g, label in _LIGHT_WORK_LABELS if groups.get(g)
+    ]
+    return [ln for ln in lines if ln is not None]
+
+
 # The wall devices the studio places (frontend ElectricalType), in the order the estimate lists them:
 # (type, label, the shop's smeta key, the norm in bathroom_extras_norms.json "electrics"). The air
 # conditioner is not here: a split unit is bought and fitted by its own trade.
@@ -3364,6 +3407,12 @@ def _ceiling_construction_lines(
             is_approximate=not strip_exact,
             warning="Taxminiy hisob — lenta uzunligi dizayn shakliga qarab farq qiladi.",
         ))
+        strip_work = _finish_work_line(
+            "Ish: LED lenta o'rnatish", strip_m, "m", "electrics.work_led_strip_m_uzs", "shift",
+            is_approximate=not strip_exact, file="bathroom_extras",
+        )
+        if strip_work is not None:
+            lines.append(strip_work)
 
     return lines
 
@@ -3672,6 +3721,7 @@ def compute_estimate(
     #     from the electrical line below, which only prices the wiring.    #
     # ------------------------------------------------------------------ #
     lines.extend(_light_lines(room, catalog))
+    lines.extend(_light_work_lines(room))
     # 4b'. A bathroom's extractor fan, with the electrics but not of the wiring plan.
     lines.extend(_fan_lines(room, catalog, norms_map))
 
@@ -3682,6 +3732,12 @@ def compute_estimate(
     elec_line = _electrical_line(room, norms_map, wiring_meters, catalog.get("kabel"))
     if elec_line is not None:
         lines.append(elec_line)
+        # 5a. The electrician's chase for that cable and the laying of it, by the same metres and
+        #     as approximate as the cable itself.
+        for label, key in (("Ish: shtroba (elektr kabeli)", "electrics.work_chase_m_uzs"),
+                           ("Ish: kabel yotqizish", "electrics.work_cable_m_uzs")):
+            lines.append(_finish_work_line(label, elec_line.qty, "m", key, "elektr",
+                                           is_approximate=elec_line.is_approximate, file="bathroom_extras"))
     # 5b. The devices on those points, and the work of fitting them.
     lines.extend(_electrical_device_lines(room, catalog))
 
