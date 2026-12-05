@@ -482,6 +482,15 @@ export default function ThreeDPage() {
   const [showRender, setShowRender] = useState(false);
   // "gallery" opens the saved pictures without rendering again; see RenderSheet.
   const [renderMode, setRenderMode] = useState<'render' | 'gallery'>('render');
+  // The camera list's «✨ Render»: stand at the 360 camera (the only one a render is made from) and
+  // open the render sheet. Nothing is sent here — the sheet's own button spends the credit (#365).
+  const renderFromList = useCallback(() => {
+    setPanorama(true);
+    setCameraStation(null);
+    setCameraListOpen(false);
+    setRenderMode('render');
+    setShowRender(true);
+  }, []);
   const { data: savedRenders = [] } = useQuery({
     queryKey: ['renders', room.id],
     queryFn: () => listRenders(room.id),
@@ -1358,6 +1367,7 @@ export default function ThreeDPage() {
                 onView={pickView}
                 showViews={!moveRoomsOn}
                 onSnapshot={snapshotView}
+                onRender={renderFromList}
                 viewLocked={viewLocked}
                 onToggleLock={onToggleViewLock}
                 onOpenAi={() => setShowAiSheet(true)}
@@ -1378,6 +1388,7 @@ export default function ThreeDPage() {
             onView={pickView}
             showViews={!moveRoomsOn}
             onSnapshot={snapshotView}
+            onRender={renderFromList}
             onResetView={resetView}
             aspect={cameraAspect}
             onAspect={setCameraAspect}
