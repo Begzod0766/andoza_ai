@@ -1,13 +1,16 @@
-import { defineConfig } from "vite";
+import { defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react";
 import { VitePWA } from "vite-plugin-pwa";
 import { PWA_WORKBOX } from "./pwaWorkbox";
+import { seoMetaPlugin } from "./seoMeta";
 import path from "path";
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   cacheDir: "/tmp/vite-cache",
   plugins: [
     react(),
+    // google-site-verification / yandex-verification <meta>, only when their env is set.
+    seoMetaPlugin(loadEnv(mode, process.cwd(), "VITE_")),
     VitePWA({
       // Not "autoUpdate": that reloads the open page itself once a new worker takes over (pwaWorkbox.ts).
       registerType: "prompt",
@@ -56,6 +59,10 @@ export default defineConfig({
         // across every 3D page (ThreeDPage, Placement, Walkthrough, Isometric).
         manualChunks(id) {
           if (!id.includes("node_modules")) return;
+          // Loaded only when VITE_POSTHOG_KEY is set (lib/analytics); kept out of the SW precache.
+          if (/[\\/]node_modules[\\/](posthog-js|@posthog)[\\/]/.test(id)) {
+            return "posthog-vendor";
+          }
           if (/[\\/]node_modules[\\/](three|three-stdlib)[\\/]/.test(id)) {
             return "three-vendor";
           }
@@ -91,4 +98,4 @@ export default defineConfig({
       },
     },
   },
-});
+}));

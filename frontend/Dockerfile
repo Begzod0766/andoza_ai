@@ -8,9 +8,23 @@ RUN npm install --legacy-peer-deps
 
 COPY . .
 
-# API base URL is baked in at build time (Vite inlines VITE_* env vars).
+# Baked in at build time (Vite inlines VITE_* env vars). The analytics and search-console values
+# are optional: left empty, nothing is loaded and no <meta> is written (src/lib/analytics.ts,
+# seoMeta.ts). They are public by nature (they ship in the page), not secrets.
 ARG VITE_API_URL=http://localhost:8000/api/v1
-RUN printf 'VITE_API_URL=%s\n' "$VITE_API_URL" > .env.production \
+ARG VITE_POSTHOG_KEY=
+ARG VITE_POSTHOG_HOST=
+ARG VITE_YM_ID=
+ARG VITE_GOOGLE_SITE_VERIFICATION=
+ARG VITE_YANDEX_VERIFICATION=
+RUN { \
+      printf 'VITE_API_URL=%s\n' "$VITE_API_URL"; \
+      printf 'VITE_POSTHOG_KEY=%s\n' "$VITE_POSTHOG_KEY"; \
+      printf 'VITE_POSTHOG_HOST=%s\n' "$VITE_POSTHOG_HOST"; \
+      printf 'VITE_YM_ID=%s\n' "$VITE_YM_ID"; \
+      printf 'VITE_GOOGLE_SITE_VERIFICATION=%s\n' "$VITE_GOOGLE_SITE_VERIFICATION"; \
+      printf 'VITE_YANDEX_VERIFICATION=%s\n' "$VITE_YANDEX_VERIFICATION"; \
+    } > .env.production \
     && npx vite build
 
 # ─── Serve stage ────────────────────────────────────────────────────────────

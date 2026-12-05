@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { Outlet, ScrollRestoration } from 'react-router-dom'
 import { checkSession } from '@/lib/api'
 import { useAuthStore } from '@/store/authStore'
+import { AnalyticsTracker } from './AnalyticsTracker'
 
 /**
  * Wraps every route. Pages scroll the window, and without this a new page opened where the last one was
@@ -24,6 +25,7 @@ export function RootLayout() {
   return (
     <>
       <ScrollRestoration />
+      <AnalyticsTracker />
       <Outlet />
     </>
   )
