@@ -2609,7 +2609,8 @@
         "stores": "Do'konlar",
         "moderation": "Moderatsiya",
         "norms": "Narxlar",
-        "navbat": "Navbat"
+        "navbat": "Navbat",
+        "requests": "So'rovlar"
       },
       "orders": {
         "period": "Davr",
@@ -2667,6 +2668,58 @@
         "log": "Oxirgi o'zgarishlar",
         "save_failed": "Saqlab bo'lmadi",
         "load_failed": "Narxlarni yuklab bo'lmadi"
+      },
+      "requests": {
+        "heading": "So'rovlar jurnali",
+        "summary_24h": "Oxirgi 24 soat. Route ustiga bossangiz, jadval shu route bo'yicha saralanadi.",
+        "auto_refresh": "Avto-yangilash (15 s)",
+        "load_failed": "Jurnalni yuklab bo'lmadi",
+        "stat": {
+          "total": "So'rovlar",
+          "errors_5xx": "5xx xatolar",
+          "errors_4xx": "4xx",
+          "p95": "p95 davomiylik"
+        },
+        "top_failing": "Eng ko'p xato beradigan route'lar",
+        "top_slow": "Eng sekin route'lar",
+        "none": "Hozircha yo'q",
+        "period": {
+          "1h": "1 soat",
+          "24h": "24 soat",
+          "7d": "7 kun"
+        },
+        "errors_only": "Faqat xatolar",
+        "method": "Method",
+        "all_methods": "Barcha method'lar",
+        "slow": "Davomiylik",
+        "any_duration": "Har qanday davomiylik",
+        "slower_than": "> {{ms}} ms",
+        "route": "Route",
+        "route_placeholder": "/api/v1/rooms/{room_id}",
+        "user": "Foydalanuvchi",
+        "user_placeholder": "user_id (UUID)",
+        "empty": "Bu filtrlar bo'yicha so'rov yo'q",
+        "col": {
+          "time": "Vaqt",
+          "method": "Method",
+          "route": "Route",
+          "status": "Status",
+          "ms": "ms",
+          "user": "Foydalanuvchi",
+          "platform": "Platforma"
+        },
+        "prev": "Oldingi",
+        "next": "Keyingi",
+        "detail": {
+          "request_id": "Request ID",
+          "time": "Vaqt",
+          "client": "Mijoz",
+          "size": "Javob hajmi",
+          "ip": "IP (xesh)",
+          "user": "Foydalanuvchi",
+          "user_requests": "uning so'rovlari",
+          "sentry": "Sentry'da ochish"
+        }
       },
       "waitlist": {
         "heading": "Korobka smetasi: navbat sinovi",
