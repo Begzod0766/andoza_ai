@@ -15,6 +15,6 @@
   "work_board_floor_m2_uzs": 30000,
   "_source_skirting": "Fitting a plastic or MDF skirting board: ads 8 000-15 000 so'm per metre.",
   "work_skirting_m_uzs": 12000,
-  "_source_board_ceiling": "A drywall ceiling, frame and boards (not its putty or paint): ads 80 000-140 000 so'm/m², more for multi-level.",
-  "work_board_ceiling_m2_uzs": 110000
+  "_source_board_ceiling": "A drywall ceiling, frame and boards (not its putty or paint): alfa-remont.uz lists one level at 5 y.e./m² (~63 000 so'm), ads 80 000-140 000 so'm/m², more for multi-level; the low end of the ads.",
+  "work_board_ceiling_m2_uzs": 80000
 }
