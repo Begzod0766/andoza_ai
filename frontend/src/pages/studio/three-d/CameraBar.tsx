@@ -63,6 +63,11 @@ export interface CameraViewProps {
   showViews: boolean;
   /** 6b: a free still of the view on screen. */
   onSnapshot(): void;
+  /**
+   * «✨ Render»: to the 360 camera with the render sheet already open. It only opens the sheet —
+   * the credit is spent by the sheet's own button (#365), never by this row.
+   */
+  onRender(): void;
 }
 
 /**
@@ -76,7 +81,7 @@ export interface CameraViewProps {
  * the phone's header (`fixed`, across the screen under the header: anchored to its button it ran
  * off the right edge). Laid over the room, so opening it moves nothing.
  */
-export function CameraList({ place, onPick, panorama, cameraStation, view, onView, showViews, onSnapshot }: {
+export function CameraList({ place, onPick, panorama, cameraStation, view, onView, showViews, onSnapshot, onRender }: {
   place: string;
   onPick(station: number | null): void;
   panorama: boolean;
@@ -119,6 +124,16 @@ export function CameraList({ place, onPick, panorama, cameraStation, view, onVie
         <button type="button" onClick={onSnapshot} className={row(false)}>
           <span className={badge(false)}><Camera className="w-4 h-4" aria-hidden /></span>
           {t("studio.lib.camera.shu_korinish")}
+        </button>
+        {/* Straight to the render (mobile brief 2026-12-05): it was four taps away — the list, the
+            360 camera, the Render button under it, then the sheet's button. This row stands at the
+            360 camera and opens the sheet; the 360 row below stays for looking round without one. */}
+        <button type="button" onClick={onRender} data-testid="camera-list-render" className={row(false)}>
+          <span className={badge(false)}><Sparkles className="w-4 h-4" aria-hidden /></span>
+          {t("render.nomi")}
+          <span className="ml-auto rounded-full bg-brand/10 px-2 py-0.5 text-[11px] font-semibold leading-none">
+            {t("render.bir_kredit")}
+          </span>
         </button>
         <button type="button" onClick={() => onPick(null)} title={cameraLabel(c360)} aria-pressed={panorama} className={row(panorama)}>
           <span className={badge(panorama)}>{c360.badge}</span>
@@ -222,7 +237,7 @@ export function CameraBar(p: CameraBarProps) {
           {p.listOpen && (
             <CameraList
               place="absolute bottom-full left-0 mb-2 w-max" onPick={p.onPick} panorama={p.panorama} cameraStation={p.cameraStation}
-              view={p.view} onView={p.onView} showViews={p.showViews} onSnapshot={p.onSnapshot}
+              view={p.view} onView={p.onView} showViews={p.showViews} onSnapshot={p.onSnapshot} onRender={p.onRender}
             />
           )}
         </div>}
@@ -271,7 +286,7 @@ export function CameraBar(p: CameraBarProps) {
 
         {/* The picture, once a camera is chosen — and only then, because it is
             the picture from THAT camera it would make. The 360 camera goes
-            to the render sheet: a paid AI picture, so «AI rasm · kredit».
+            to the render sheet: a paid picture, so «Render · kredit».
             A fixed one takes its own free still (ViewStillSheet), so
             «Rasmga olish», and it is asked which shape. One word "Render"
             for both was the confusion in tester item 7 (spec 2026-12-04). */}

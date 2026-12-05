@@ -9,7 +9,7 @@ function props(over: Partial<PhoneTopToolsProps> = {}): PhoneTopToolsProps {
     listOpen: false, onToggleList: vi.fn(), onPick: vi.fn(),
     panorama: false, cameraStation: null,
     viewLocked: false, onToggleLock: vi.fn(), onOpenAi: vi.fn(),
-    view: 'overview', onView: vi.fn(), showViews: true, onSnapshot: vi.fn(),
+    view: 'overview', onView: vi.fn(), showViews: true, onSnapshot: vi.fn(), onRender: vi.fn(),
     ...over,
   }
 }
@@ -35,7 +35,9 @@ describe('PhoneTopTools', () => {
     expect(list.className).toMatch(/\bfixed\b/)
     expect(list.className).toMatch(/\binset-x-3\b/)
     expect(list.className).not.toMatch(/\bbottom-full\b/)
-    expect(within(list).getAllByRole('button')).toHaveLength(11)
+    expect(within(list).getAllByRole('button')).toHaveLength(12)
+    fireEvent.click(within(list).getByTestId('camera-list-render'))
+    expect(p.onRender).toHaveBeenCalledTimes(1)
     fireEvent.click(within(list).getByRole('button', { name: /Atrofga qarash/ }))
     expect(p.onPick).toHaveBeenCalledWith(null)
     fireEvent.click(within(list).getByRole('button', { name: 'Old devor' }))

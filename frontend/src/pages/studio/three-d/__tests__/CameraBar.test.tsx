@@ -27,7 +27,7 @@ function props(over: Partial<CameraBarProps> = {}): CameraBarProps {
     showMoveRooms: true, moveRoomsOn: false, onToggleMoveRooms: vi.fn(),
     onOpenAi: vi.fn(),
     flatShown: true,
-    view: 'overview', onView: vi.fn(), showViews: true, onSnapshot: vi.fn(), onResetView: vi.fn(),
+    view: 'overview', onView: vi.fn(), showViews: true, onSnapshot: vi.fn(), onRender: vi.fn(), onResetView: vi.fn(),
     ...over,
   }
 }
@@ -52,8 +52,8 @@ describe('CameraBar', () => {
     // The list is not one of the row's items, and the items are as they were.
     expect(Array.from(row().children)).not.toContain(list)
     expect(rowItems()).toEqual(closed)
-    // 5 ready views, «this view», the 360 and the 4 corner cameras.
-    expect(within(list).getAllByRole('button')).toHaveLength(11)
+    // 5 ready views, «this view», «✨ Render», the 360 and the 4 corner cameras.
+    expect(within(list).getAllByRole('button')).toHaveLength(12)
   })
 
   it('stops short of Flat and the arc while they are on screen', () => {
@@ -77,13 +77,12 @@ describe('CameraBar', () => {
 
   // Tester item 7 (spec 2026-12-04, 7A): one word "Render" named two things — the paid AI picture
   // and the free still. Each button now says which it is, and the paid one says it costs a credit.
-  it('7A: the 360 camera offers the AI picture and says it costs a credit', () => {
+  it('7A: the 360 camera offers the render and says it costs a credit', () => {
     const onRender360 = vi.fn()
     render(<CameraBar {...props({ panorama: true, onRender360 })} />)
-    const ai = screen.getByRole('button', { name: 'AI rasm — kredit sarflanadi' })
-    expect(ai).toHaveTextContent('AI rasm')
+    const ai = screen.getByRole('button', { name: 'Render — kredit sarflanadi' })
+    expect(ai).toHaveTextContent('Render')
     expect(within(ai).getByText('kredit')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Render' })).toBeNull()
     fireEvent.click(ai)
     expect(onRender360).toHaveBeenCalledTimes(1)
   })
@@ -91,7 +90,7 @@ describe('CameraBar', () => {
   it('7A: a fixed camera\'s still is free, so its button names no credit', () => {
     render(<CameraBar {...props({ cameraStation: 1 })} />)
     expect(screen.getByRole('button', { name: 'Rasmga olish' })).not.toHaveTextContent('kredit')
-    expect(screen.queryByRole('button', { name: /AI rasm/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Render — kredit sarflanadi' })).toBeNull()
   })
 
   it('the 360 camera and the free view carry no such hint', () => {
@@ -104,7 +103,7 @@ describe('CameraBar', () => {
   it('opens the gallery from "My renders"', () => {
     const onOpenGallery = vi.fn()
     render(<CameraBar {...props({ onOpenGallery })} />)
-    fireEvent.click(screen.getByTitle('Saqlangan rasmlar'))
+    fireEvent.click(screen.getByTitle('Saqlangan renderlar'))
     expect(onOpenGallery).toHaveBeenCalledTimes(1)
   })
 
@@ -179,7 +178,7 @@ describe('CameraBar on a phone (compact)', () => {
     expect(bar.className).toMatch(/\btop-16\b/)
     expect(bar.className).not.toMatch(/\bbottom-5\b/)
     expect(row().className).not.toMatch(/flex-wrap-reverse/)
-    expect(screen.getByRole('button', { name: 'AI rasm — kredit sarflanadi' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Render — kredit sarflanadi' })).toBeInTheDocument()
   })
 
   it('compact_clears_flat: stops short of the Kvartira toggle at the top right', () => {
@@ -238,6 +237,18 @@ describe('the camera list: ready views and picture cameras', () => {
     expect(pics[0]).toHaveAccessibleName("Shu ko'rinishni rasmga olish")
     fireEvent.click(pics[0])
     expect(onSnapshot).toHaveBeenCalledTimes(1)
+  })
+
+  it('«✨ Render» comes right after it, says «1 kredit» and only calls onRender — no picture, no camera pick', () => {
+    const onRender = vi.fn(), onPick = vi.fn(), onSnapshot = vi.fn()
+    render(<CameraBar {...props({ listOpen: true, onRender, onPick, onSnapshot })} />)
+    const pics = within(group('Rasm uchun')).getAllByRole('button')
+    expect(pics[1]).toHaveTextContent('Render')
+    expect(pics[1]).toHaveTextContent('1 kredit')
+    fireEvent.click(pics[1])
+    expect(onRender).toHaveBeenCalledTimes(1)
+    expect(onPick).not.toHaveBeenCalled()
+    expect(onSnapshot).not.toHaveBeenCalled()
   })
 
   it('the picture cameras: the 360 and the four corners, each still standing at its camera', () => {
