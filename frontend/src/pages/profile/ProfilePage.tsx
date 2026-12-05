@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronRight, Calculator, FolderOpen, Images, LogOut, Ruler, Store, User, Users, type LucideIcon } from "lucide-react";
+import { Activity, ChevronRight, Calculator, FolderOpen, Images, LogOut, Ruler, Store, User, Users, type LucideIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { getMe, logoutApi } from "@/lib/api";
 import { useAuthStore } from "@/store/authStore";
@@ -14,9 +14,11 @@ import { useLocale } from "@/i18n/useLocale";
 const MENU_ITEMS: Array<{
   icon: LucideIcon;
   tone: "blue" | "orange" | "violet" | "green";
-  label: "profile.mening_loyihalarim" | "profile.yangi_hisob_kitob" | "profile.ustalar" | "profile.sotuvchi_paneli" | "profile.mebel" | "profile.renderlarim";
-  hint: "profile.mening_loyihalarim_izoh" | "profile.yangi_hisob_kitob_izoh" | "profile.ustalar_izoh" | "profile.sotuvchi_paneli_izoh" | "profile.mebel_izoh" | "profile.renderlarim_izoh";
+  label: "profile.mening_loyihalarim" | "profile.yangi_hisob_kitob" | "profile.ustalar" | "profile.sotuvchi_paneli" | "profile.mebel" | "profile.renderlarim" | "profile.sorovlar_jurnali";
+  hint: "profile.mening_loyihalarim_izoh" | "profile.yangi_hisob_kitob_izoh" | "profile.ustalar_izoh" | "profile.sotuvchi_paneli_izoh" | "profile.mebel_izoh" | "profile.renderlarim_izoh" | "profile.sorovlar_jurnali_izoh";
   to: string;
+  /** Shown to administrators only. */
+  adminOnly?: boolean;
 }> = [
   { icon: FolderOpen, tone: "blue", label: "profile.mening_loyihalarim", hint: "profile.mening_loyihalarim_izoh", to: "/projects" },
   { icon: Images, tone: "violet", label: "profile.renderlarim", hint: "profile.renderlarim_izoh", to: "/renders" },
@@ -25,6 +27,8 @@ const MENU_ITEMS: Array<{
   { icon: Store, tone: "green", label: "profile.sotuvchi_paneli", hint: "profile.sotuvchi_paneli_izoh", to: "/seller" },
   // The furniture workshop tool: cut list, edge banding and price from cabinet sizes.
   { icon: Ruler, tone: "orange", label: "profile.mebel", hint: "profile.mebel_izoh", to: "/mebel" },
+  // Admin: the request log — on a phone the sidebar rail is not there, so it is reached from here.
+  { icon: Activity, tone: "blue", label: "profile.sorovlar_jurnali", hint: "profile.sorovlar_jurnali_izoh", to: "/admin/sorovlar", adminOnly: true },
 ];
 
 export default function ProfilePage() {
@@ -84,7 +88,7 @@ export default function ProfilePage() {
 
         {/* Where to go */}
         <Panel className="p-3">
-          {MENU_ITEMS.map((item) => {
+          {MENU_ITEMS.filter((item) => !item.adminOnly || user?.is_admin === true).map((item) => {
             const Icon = item.icon;
             return (
               <button

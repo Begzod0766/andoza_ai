@@ -1877,6 +1877,8 @@
     "parol_placeholder": "Enter your account password",
     "mebel": "Furniture manufacturing",
     "mebel_izoh": "For workshops: cabinet parts, edge banding and price",
+    "sorovlar_jurnali": "Request log",
+    "sorovlar_jurnali_izoh": "API requests: status, duration, errors",
     "renderlarim": "My renders",
     "renderlarim_izoh": "Render pictures from every room"
   },
@@ -1885,6 +1887,7 @@
     "dokon": "Shop",
     "ustalar": "Craftsmen",
     "asosiy_navigatsiya": "Main navigation",
+    "sorovlar_jurnali": "Request log",
     "yangi_loyiha": "New project",
     "yangi_loyiha_qoshish": "Add a new project",
     "xonani_qoshish": "How do you want to add the room?",
@@ -2609,8 +2612,7 @@
         "stores": "Shops",
         "moderation": "Moderation",
         "norms": "Prices",
-        "navbat": "Waitlist",
-        "requests": "Requests"
+        "navbat": "Waitlist"
       },
       "orders": {
         "period": "Period",
@@ -2671,6 +2673,7 @@
       },
       "requests": {
         "heading": "Request log",
+        "summary_title": "Summary",
         "summary_24h": "Last 24 hours. Click a route to filter the table by it.",
         "auto_refresh": "Auto-refresh (15 s)",
         "load_failed": "Couldn't load the log",

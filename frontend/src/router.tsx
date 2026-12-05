@@ -27,6 +27,13 @@ export function RequireAuth({ children }: { children: ReactNode }) {
   return <>{children}</>;
 }
 
+// Admin-only pages: anyone else goes to their projects (the API answers 403 to them anyway).
+export function RequireAdmin({ children }: { children: ReactNode }) {
+  const isAdmin = useAuthStore((s) => s.user)?.is_admin === true;
+  if (!isAdmin) return <Navigate to="/projects" replace />;
+  return <>{children}</>;
+}
+
 // /studio/:roomId opens its first tab. The query string goes along: the mobile
 // app opens a room with ?focus=1 (after a scan) or ?ai_pin=… (a shared pin),
 // and a bare <Navigate to="ichkarida"> dropped both.
@@ -84,6 +91,7 @@ const SmetaPage = lazy(untilReload(() => import("@/pages/smeta/SmetaPage")));
 const SmetaWaitlistPage = lazy(untilReload(() => import("@/pages/waitlist/SmetaWaitlistPage")));
 const ProjectsPage = lazy(untilReload(() => import("@/pages/projects/ProjectsPage")));
 const DokonPage = lazy(untilReload(() => import("@/pages/dokon/DokonPage")));
+const RequestLogPage = lazy(untilReload(() => import("@/pages/admin/RequestLogPage")));
 const UstalarPage = lazy(untilReload(() => import("@/pages/ustalar/UstalarPage")));
 const ProfilePage = lazy(untilReload(() => import("@/pages/profile/ProfilePage")));
 const RendersPage = lazy(untilReload(() => import("@/pages/renders/RendersPage")));
@@ -156,6 +164,10 @@ const routes: RouteObject[] = [
       {
         path: "/dokon",
         element: withSuspense(<DokonPage />),
+      },
+      {
+        path: "/admin/sorovlar",
+        element: withSuspense(<RequireAuth><RequireAdmin><RequestLogPage /></RequireAdmin></RequireAuth>),
       },
       {
         path: "/ustalar",
