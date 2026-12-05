@@ -20,12 +20,12 @@ const SLOW_MS = [500, 1000, 3000];
 const PER_PAGE = 50;
 const REFRESH_MS = 15_000;
 
-/** Tailwind classes for a status pill: green 2xx, blue 3xx, amber 4xx, red 5xx. */
+/** Tailwind classes for a status pill: green 2xx, blue 3xx, amber 4xx, red 5xx (theme tokens on the bare card, so the text keeps AA contrast day and night). */
 export function statusTone(status: number): string {
-  if (status >= 500) return "bg-red-500/15 text-red-700";
-  if (status >= 400) return "bg-amber-500/15 text-amber-800";
-  if (status >= 300) return "bg-sky-500/15 text-sky-800";
-  return "bg-emerald-500/15 text-emerald-800";
+  if (status >= 500) return "border-bad/50 text-bad";
+  if (status >= 400) return "border-warn/50 text-warn";
+  if (status >= 300) return "border-accent/50 text-accent";
+  return "border-ok/50 text-ok";
 }
 
 function formatTime(iso: string): string {
@@ -45,8 +45,8 @@ export function topRoutes(routes: RouteStats[]): { failing: RouteStats[]; slowes
   return { failing, slowest };
 }
 
-const head = "px-2 py-2 text-left text-xs font-semibold uppercase tracking-wide text-muted";
-const select = "h-8 rounded-full border border-line bg-card-soft px-3 text-xs font-semibold text-ink";
+const head = "px-2 py-2 text-left text-xs font-semibold uppercase tracking-wide text-ink-muted";
+const select = "h-8 rounded-full border border-line bg-card-soft px-3 text-xs font-semibold text-ink placeholder:text-ink-muted disabled:opacity-40";
 
 /**
  * «So'rovlar jurnali» (spec 2026-12-05-sorovlar-jurnali-design): every /api/ request's route,
@@ -94,7 +94,7 @@ export function RequestLogTab() {
 
   return (
     <div className="space-y-4">
-      <div className="rounded-2xl border border-line bg-card p-4">
+      <div className="rounded-2xl border border-line bg-card p-4 text-ink">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-base font-bold">{t("dokon.admin.requests.heading")}</h2>
           <label className="flex items-center gap-2 text-xs font-semibold text-ink-muted">
@@ -102,8 +102,8 @@ export function RequestLogTab() {
             {t("dokon.admin.requests.auto_refresh")}
           </label>
         </div>
-        <p className="mt-1 text-sm text-muted">{t("dokon.admin.requests.summary_24h")}</p>
-        {summary.isError && <p className="mt-2 text-sm text-red-600">{t("dokon.admin.requests.load_failed")}</p>}
+        <p className="mt-1 text-sm text-ink-muted">{t("dokon.admin.requests.summary_24h")}</p>
+        {summary.isError && <p className="mt-2 text-sm text-bad">{t("dokon.admin.requests.load_failed")}</p>}
         {summary.data && (
           <>
             <dl className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -114,8 +114,8 @@ export function RequestLogTab() {
                 ["p95", `${summary.data.p95_ms} ms`],
               ] as const).map(([key, value]) => (
                 <div key={key} className="rounded-xl bg-card-soft px-3 py-2">
-                  <dt className="text-xs text-muted">{t(`dokon.admin.requests.stat.${key}`)}</dt>
-                  <dd className={cn("text-lg font-bold tabular-nums", key === "errors_5xx" && summary.data.errors_5xx > 0 && "text-red-600")}>{value}</dd>
+                  <dt className="text-xs text-ink-muted">{t(`dokon.admin.requests.stat.${key}`)}</dt>
+                  <dd className={cn("text-lg font-bold tabular-nums", key === "errors_5xx" && summary.data.errors_5xx > 0 && "text-bad")}>{value}</dd>
                 </div>
               ))}
             </dl>
@@ -131,7 +131,7 @@ export function RequestLogTab() {
         )}
       </div>
 
-      <div className="rounded-2xl border border-line bg-card p-4 space-y-3">
+      <div className="rounded-2xl border border-line bg-card p-4 space-y-3 text-ink">
         <div className="flex flex-wrap items-center gap-2">
           {(["1h", "24h", "7d"] as const).map((p) => (
             <FilterChip key={p} pressed={period === p} onClick={() => change(setPeriod)(p)}>{t(`dokon.admin.requests.period.${p}`)}</FilterChip>
@@ -161,8 +161,8 @@ export function RequestLogTab() {
             onChange={(e) => change(setUserId)(e.target.value)} />
         </div>
 
-        {logs.isError && <p className="text-sm text-red-600">{t("dokon.admin.requests.load_failed")}</p>}
-        {logs.data && logs.data.items.length === 0 && <p className="text-sm text-muted">{t("dokon.admin.requests.empty")}</p>}
+        {logs.isError && <p className="text-sm text-bad">{t("dokon.admin.requests.load_failed")}</p>}
+        {logs.data && logs.data.items.length === 0 && <p className="text-sm text-ink-muted">{t("dokon.admin.requests.empty")}</p>}
         {logs.data && logs.data.items.length > 0 && (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[720px] text-sm">
@@ -189,9 +189,9 @@ export function RequestLogTab() {
                       <td className="px-2 py-1.5 font-semibold">{row.method}</td>
                       <td className="max-w-[320px] truncate px-2 py-1.5 font-mono text-xs" title={row.route}>{row.route}</td>
                       <td className="px-2 py-1.5">
-                        <span className={cn("rounded-full px-2 py-0.5 text-xs font-bold tabular-nums", statusTone(row.status))}>{row.status}</span>
+                        <span className={cn("rounded-full border px-2 py-0.5 text-xs font-bold tabular-nums", statusTone(row.status))}>{row.status}</span>
                       </td>
-                      <td className={cn("px-2 py-1.5 text-right tabular-nums", row.duration_ms >= 1000 && "font-semibold text-red-600")}>{row.duration_ms}</td>
+                      <td className={cn("px-2 py-1.5 text-right tabular-nums", row.duration_ms >= 1000 && "font-semibold text-bad")}>{row.duration_ms}</td>
                       <td className="px-2 py-1.5 font-mono text-xs">{row.user_id ? row.user_id.slice(0, 8) : "—"}</td>
                       <td className="px-2 py-1.5 text-xs">{row.client ?? row.platform}</td>
                     </tr>
@@ -213,7 +213,7 @@ export function RequestLogTab() {
             <button type="button" className={select} disabled={page <= 1} onClick={() => { setPage(page - 1); setOpen(null); }}>
               {t("dokon.admin.requests.prev")}
             </button>
-            <span className="text-xs tabular-nums text-muted">{page}</span>
+            <span className="text-xs tabular-nums text-ink-muted">{page}</span>
             <button type="button" className={select} disabled={!logs.data.has_more} onClick={() => { setPage(page + 1); setOpen(null); }}>
               {t("dokon.admin.requests.next")}
             </button>
@@ -235,7 +235,7 @@ function RouteList({ title, empty, routes, value, onPick }: {
     <div>
       <h3 className="text-sm font-bold">{title}</h3>
       {routes.length === 0 ? (
-        <p className="mt-1 text-xs text-muted">{empty}</p>
+        <p className="mt-1 text-xs text-ink-muted">{empty}</p>
       ) : (
         <ul className="mt-1 space-y-1">
           {routes.map((r) => (
@@ -243,7 +243,7 @@ function RouteList({ title, empty, routes, value, onPick }: {
               <button type="button" onClick={() => onPick(r)}
                 className="flex w-full items-baseline justify-between gap-2 rounded-lg px-2 py-1 text-left hover:bg-ink/10">
                 <span className="truncate font-mono text-xs"><b>{r.method}</b> {r.route}</span>
-                <span className="shrink-0 text-xs tabular-nums text-muted">{value(r)}</span>
+                <span className="shrink-0 text-xs tabular-nums text-ink-muted">{value(r)}</span>
               </button>
             </li>
           ))}
@@ -265,18 +265,18 @@ function Details({ row, onUser }: { row: RequestLogRow; onUser: (id: string) => 
   return (
     <div className="space-y-2 text-sm">
       {row.error_type && (
-        <p className="rounded-lg bg-red-500/10 px-3 py-2 text-red-700">
+        <p className="rounded-lg bg-bad/10 px-3 py-2 text-bad">
           <b>{row.error_type}</b>{row.error_message ? `: ${row.error_message}` : ""}
         </p>
       )}
       <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1">
         {items.map(([label, value]) => (
           <Fragment key={label}>
-            <dt className="text-xs text-muted">{label}</dt>
+            <dt className="text-xs text-ink-muted">{label}</dt>
             <dd className="break-all">{value}</dd>
           </Fragment>
         ))}
-        <dt className="text-xs text-muted">{t("dokon.admin.requests.detail.user")}</dt>
+        <dt className="text-xs text-ink-muted">{t("dokon.admin.requests.detail.user")}</dt>
         <dd>
           {row.user_id ? (
             <button type="button" className="font-mono text-xs underline" onClick={() => onUser(row.user_id!)}>
