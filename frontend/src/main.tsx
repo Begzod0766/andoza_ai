@@ -10,7 +10,7 @@ import { AppUpdateBanner } from "@/components/ui/AppUpdateBanner";
 import { newVersionFound, watchForNewBuild } from "@/lib/appUpdate";
 import { registerSW } from "virtual:pwa-register";
 import { installStaleChunkReload } from "@/lib/staleChunkReload";
-import { initAnalytics } from "@/lib/analytics";
+import { startAnalyticsIfConsented } from "@/lib/consent";
 import "@/i18n";
 import "./styles/global.css";
 
@@ -28,8 +28,8 @@ watchForNewBuild();
 // A tab left open across a deploy reloads instead of erroring on a removed chunk (in the studio
 // only once its work is kept).
 installStaleChunkReload();
-// PostHog / Yandex Metrika, only when their keys were built in (lib/analytics).
-initAnalytics();
+// PostHog / Yandex Metrika: only with their keys built in and after the cookie banner was accepted.
+startAnalyticsIfConsented();
 
 const rootEl = document.getElementById("root");
 if (!rootEl) throw new Error("Root element not found");

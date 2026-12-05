@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
+import { CookieSettingsButton } from "@/components/consent/CookieConsentBanner";
 
 export default function Footer() {
   const { t } = useTranslation();
@@ -32,6 +33,7 @@ export default function Footer() {
               {l.label}
             </Link>
           ))}
+          <CookieSettingsButton className="text-sm font-semibold text-neutral-600 transition-colors hover:text-neutral-900" />
         </nav>
       </div>
 

@@ -5,11 +5,14 @@ const posthog = vi.hoisted(() => ({
   capture: vi.fn(),
   identify: vi.fn(),
   reset: vi.fn(),
+  opt_out_capturing: vi.fn(),
+  opt_in_capturing: vi.fn(),
 }));
 vi.mock("posthog-js", () => ({ default: posthog }));
 
 import {
   _resetAnalyticsForTests,
+  disableAnalytics,
   identifyUser,
   initAnalytics,
   resetUser,
@@ -132,6 +135,33 @@ describe("Yandex Metrika", () => {
     trackPageview("https://andozaai.uz/ustalar");
     const hits = (window.ym?.a ?? []).filter((c) => c[1] === "hit");
     expect(hits[1]).toEqual([987654, "hit", "https://andozaai.uz/ustalar", { referer: "https://andozaai.uz/" }]);
+  });
+});
+
+describe("consent withdrawn", () => {
+  it("stops PostHog, switches the Yandex counter off and sends nothing more", async () => {
+    initAnalytics({ ...PROD, VITE_POSTHOG_KEY: "phc_test", VITE_YM_ID: "987654" });
+    trackPageview("https://andozaai.uz/");
+    disableAnalytics();
+    trackPageview("https://andozaai.uz/dokon");
+    identifyUser("u1");
+    await flush();
+    expect(posthog.opt_out_capturing).toHaveBeenCalledTimes(1);
+    expect(window.disableYaCounter987654).toBe(true);
+    expect(posthog.capture).toHaveBeenCalledTimes(1);
+    expect(posthog.identify).not.toHaveBeenCalled();
+  });
+
+  it("accepting again in the same page switches both back on", async () => {
+    initAnalytics({ ...PROD, VITE_POSTHOG_KEY: "phc_test", VITE_YM_ID: "987654" });
+    disableAnalytics();
+    initAnalytics({ ...PROD, VITE_POSTHOG_KEY: "phc_test", VITE_YM_ID: "987654" });
+    trackPageview("https://andozaai.uz/ustalar");
+    await flush();
+    expect(posthog.init).toHaveBeenCalledTimes(1);
+    expect(posthog.opt_in_capturing).toHaveBeenCalledTimes(1);
+    expect(window.disableYaCounter987654).toBe(false);
+    expect(posthog.capture).toHaveBeenCalledWith("$pageview", { $current_url: "https://andozaai.uz/ustalar" });
   });
 });
 

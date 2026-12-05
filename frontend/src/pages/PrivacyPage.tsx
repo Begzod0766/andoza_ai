@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { LanguageSwitcher } from "@/components/layout/LanguageSwitcher";
+import { CookieSettingsButton } from "@/components/consent/CookieConsentBanner";
 import { PRIVACY_CONTACT, PRIVACY_UPDATED } from "./landing/privacyContent";
 
 interface PrivacyDoc {
@@ -58,9 +59,12 @@ function Policy() {
           </section>
         )}
 
-        <Link to="/" className="mt-10 inline-block text-sm font-semibold text-brand hover:underline">
-          ← {doc.back}
-        </Link>
+        <div className="mt-10 flex flex-wrap items-center gap-x-6 gap-y-3">
+          <Link to="/" className="text-sm font-semibold text-brand hover:underline">
+            ← {doc.back}
+          </Link>
+          <CookieSettingsButton className="rounded-xl border border-neutral-300 px-3 py-1.5 text-sm font-semibold text-neutral-700 transition-colors hover:bg-white" />
+        </div>
       </main>
     </div>
   );

@@ -2,6 +2,8 @@
  * Web analytics: PostHog and Yandex Metrika, each switched on only by its own build-time key
  * (VITE_POSTHOG_KEY, VITE_YM_ID). With no key nothing is loaded and every call here is a no-op, so
  * a build without the keys (local, CI, a fork) behaves exactly as before. Dev and test never send.
+ * Nothing starts before the visitor accepts the cookie banner: lib/consent calls initAnalytics on
+ * "accept" and disableAnalytics when the choice is withdrawn.
  *
  * Privacy: only the account's internal id is passed to identify (no phone, name or email), session
  * recording is off and inputs are masked, and URLs are cleaned before they leave the page: a
@@ -25,6 +27,7 @@ type YmFn = ((...args: unknown[]) => void) & { a?: unknown[][]; l?: number };
 declare global {
   interface Window {
     ym?: YmFn;
+    [disableFlag: `disableYaCounter${number}`]: boolean | undefined;
   }
 }
 
@@ -33,9 +36,11 @@ interface State {
   ymId: number | null;
   lastUrl: string | null;
   identified: string | null;
+  /** Started and not withdrawn: page views and identify go out only while true. */
+  active: boolean;
 }
 
-const state: State = { posthog: null, ymId: null, lastUrl: null, identified: null };
+const state: State = { posthog: null, ymId: null, lastUrl: null, identified: null, active: false };
 
 /** Path segments after these are secrets (share links, workshop QR labels). */
 const TOKEN_PREFIXES = ["share", "d"];
@@ -130,6 +135,17 @@ export function initAnalytics(env: AnalyticsEnv = import.meta.env as AnalyticsEn
   if (!enabledIn(env) || typeof window === "undefined") return;
 
   const key = env.VITE_POSTHOG_KEY?.trim();
+  const ymId = Number(env.VITE_YM_ID?.trim());
+  const ymOk = Number.isInteger(ymId) && ymId > 0;
+  if (!key && !ymOk) return;
+  const resumed = !state.active && (state.posthog !== null || state.ymId !== null);
+  state.active = true;
+  if (resumed) {
+    // Accepted again after a withdrawal in the same page: switch the loaded tags back on.
+    void state.posthog?.then((ph) => ph?.opt_in_capturing());
+    if (state.ymId !== null) window[`disableYaCounter${state.ymId}`] = false;
+  }
+
   if (key && !state.posthog) {
     const host = env.VITE_POSTHOG_HOST?.trim() || DEFAULT_POSTHOG_HOST;
     state.posthog = import("posthog-js")
@@ -140,8 +156,7 @@ export function initAnalytics(env: AnalyticsEnv = import.meta.env as AnalyticsEn
       .catch(() => null);
   }
 
-  const ymId = Number(env.VITE_YM_ID?.trim());
-  if (Number.isInteger(ymId) && ymId > 0 && state.ymId === null) {
+  if (ymOk && state.ymId === null) {
     state.ymId = ymId;
     loadYandexMetrika(ymId);
   }
@@ -149,6 +164,7 @@ export function initAnalytics(env: AnalyticsEnv = import.meta.env as AnalyticsEn
 
 /** One SPA page view, sent to both services. */
 export function trackPageview(href: string = window.location.href): void {
+  if (!state.active) return;
   const url = sanitizeUrl(href);
   if (url === state.lastUrl) return;
   const referrer = state.lastUrl ?? (document.referrer ? sanitizeUrl(document.referrer) : undefined);
@@ -162,7 +178,7 @@ export function trackPageview(href: string = window.location.href): void {
 
 /** Ties the session to the account: internal id only, never phone, name or email. */
 export function identifyUser(userId: string): void {
-  if (!userId || state.identified === userId) return;
+  if (!state.active || !userId || state.identified === userId) return;
   state.identified = userId;
   void state.posthog?.then((ph) => ph?.identify(userId));
   if (state.ymId !== null && window.ym) window.ym(state.ymId, "setUserID", userId);
@@ -175,11 +191,29 @@ export function resetUser(): void {
   void state.posthog?.then((ph) => ph?.reset());
 }
 
+/**
+ * The visitor withdrew consent: PostHog stops capturing and forgets its id, Yandex Metrika's counter
+ * is switched off (its documented window.disableYaCounter<ID> flag). Their cookies already set stay
+ * until the browser clears them; nothing new is sent.
+ */
+export function disableAnalytics(): void {
+  if (!state.active) return;
+  state.active = false;
+  state.lastUrl = null;
+  state.identified = null;
+  void state.posthog?.then((ph) => {
+    ph?.opt_out_capturing();
+    ph?.reset();
+  });
+  if (state.ymId !== null) window[`disableYaCounter${state.ymId}`] = true;
+}
+
 /** Tests only: forget everything started. */
 export function _resetAnalyticsForTests(): void {
   state.posthog = null;
   state.ymId = null;
   state.lastUrl = null;
   state.identified = null;
+  state.active = false;
   delete window.ym;
 }
