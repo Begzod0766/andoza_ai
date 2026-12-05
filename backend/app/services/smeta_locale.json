@@ -178,7 +178,13 @@
         "el_breaker_32": "Avtomat 32 A (plita liniyasi)",
         "el_power_cable": "Elektr kabel 3×6 mm² (plita liniyasi)",
         "work_el_points": "Ish: elektr nuqtalarini o'rnatish",
-        "work_el_panel": "Ish: elektr qutisini o'rnatish"
+        "work_el_panel": "Ish: elektr qutisini o'rnatish",
+        "work_chase_el": "Ish: shtroba (elektr kabeli)",
+        "work_cable": "Ish: kabel yotqizish",
+        "work_light_hanging": "Ish: qandil yoki osma chiroq o'rnatish",
+        "work_light_ceiling": "Ish: shift chirog'ini o'rnatish",
+        "work_light_spot": "Ish: spot chiroq o'rnatish",
+        "work_led_strip": "Ish: LED lenta o'rnatish"
       },
       "unit": {
         "qop_one": "qop",
@@ -505,7 +511,13 @@
         "el_breaker_32": "Автомат 32 А (линия плиты)",
         "el_power_cable": "Электрокабель 3×6 мм² (линия плиты)",
         "work_el_points": "Работа: установка электроточек",
-        "work_el_panel": "Работа: установка электрощита"
+        "work_el_panel": "Работа: установка электрощита",
+        "work_chase_el": "Работа: штроба под электрокабель",
+        "work_cable": "Работа: прокладка кабеля",
+        "work_light_hanging": "Работа: монтаж люстры или подвесного светильника",
+        "work_light_ceiling": "Работа: монтаж потолочного светильника",
+        "work_light_spot": "Работа: монтаж точечного светильника",
+        "work_led_strip": "Работа: монтаж LED-ленты"
       },
       "unit": {
         "qop_one": "мешок",
@@ -890,7 +902,13 @@
         "el_breaker_32": "Breaker 32 A (cooker line)",
         "el_power_cable": "Electric cable 3×6 mm² (cooker line)",
         "work_el_points": "Work: fitting the electrical points",
-        "work_el_panel": "Work: fitting the consumer unit"
+        "work_el_panel": "Work: fitting the consumer unit",
+        "work_chase_el": "Work: chasing the walls for the cable",
+        "work_cable": "Work: laying the cable",
+        "work_light_hanging": "Work: hanging a chandelier or pendant light",
+        "work_light_ceiling": "Work: fitting a ceiling light",
+        "work_light_spot": "Work: fitting a spotlight",
+        "work_led_strip": "Work: fitting the LED strip"
       },
       "unit": {
         "qop_one": "bag",

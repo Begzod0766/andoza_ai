@@ -1463,7 +1463,13 @@
       "el_breaker_32": "Breaker 32 A (cooker line)",
       "el_power_cable": "Electric cable 3×6 mm² (cooker line)",
       "work_el_points": "Work: fitting the electrical points",
-      "work_el_panel": "Work: fitting the consumer unit"
+      "work_el_panel": "Work: fitting the consumer unit",
+      "work_chase_el": "Work: chasing the walls for the cable",
+      "work_cable": "Work: laying the cable",
+      "work_light_hanging": "Work: hanging a chandelier or pendant light",
+      "work_light_ceiling": "Work: fitting a ceiling light",
+      "work_light_spot": "Work: fitting a spotlight",
+      "work_led_strip": "Work: fitting the LED strip"
     },
     "unit": {
       "qop_one": "bag",

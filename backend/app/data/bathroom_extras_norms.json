@@ -66,6 +66,18 @@
     "power_cable_m_uzs": 25000,
     "power_cable_m": 10,
     "work_point_uzs": 40000,
-    "work_panel_uzs": 300000
+    "work_panel_uzs": 300000,
+    "_source_chase": "The electrician's work (2026-12-05). Approximate: no published price per metre found (ustabor.uz 2026-01, alfa-remont.uz, uznews.uz 2023-12 list none). Cutting a chase in plaster or brick for a cable and closing it, by the metre of the estimate's cable.",
+    "work_chase_m_uzs": 15000,
+    "_source_cable": "Approximate, as the chase: pulling and fixing the cable in its chase or conduit, by the metre.",
+    "work_cable_m_uzs": 5000,
+    "_source_light_hanging": "Hanging a chandelier, pendant or track (pendant, chandelier, track, led_track): above the plain ceiling light's ~60 000 so'm (ustabor.uz 2026-01) for the assembly and the weight; approximate.",
+    "work_light_hanging_uzs": 100000,
+    "_source_light_ceiling": "Fitting a ceiling or wall light (ceiling, led_panel, led_linear, bra, bath, and any unknown kind): ustabor.uz 2026-01, from ~60 000 so'm a piece.",
+    "work_light_ceiling_uzs": 60000,
+    "_source_light_spot": "Fitting a spot (downlight, spotlight, ies) in a hole already cut: half the ceiling light; approximate. A floor lamp is plugged in and not fitted.",
+    "work_light_spot_uzs": 30000,
+    "_source_led_strip": "Fixing an LED strip in the ceiling niche with its driver, by the metre of the strip line; approximate, no published price found.",
+    "work_led_strip_m_uzs": 15000
   }
 }
