@@ -55,28 +55,18 @@ describe('RoomSettingsSheet room type', () => {
 })
 
 describe('RoomSettingsSheet layout', () => {
-  function screenWidth(wide: boolean) {
+  // 2026-12-06: the studio is the phone's layout on every width — no desktop side panel.
+  it('is the bottom sheet, even in a wide window', () => {
     const original = window.matchMedia
     window.matchMedia = ((query: string) => ({
-      matches: query.includes('min-width: 1024px') ? wide : false,
+      matches: query.includes('min-width'),
       media: query, onchange: null, addEventListener: () => {}, removeEventListener: () => {},
       addListener: () => {}, removeListener: () => {}, dispatchEvent: () => false,
     })) as unknown as typeof window.matchMedia
-    return () => { window.matchMedia = original }
-  }
-
-  it('on a wide screen it is a side panel beside the room, with nothing dimming it', () => {
-    const restore = screenWidth(true)
     try {
       render(<RoomSettingsSheet open onClose={() => {}} />)
-      expect(screen.getByRole('dialog')).toHaveAttribute('data-variant', 'side')
-      expect(document.querySelector('[style*="rgba(0, 0, 0"]')).toBeNull()
-    } finally { restore() }
-  })
-
-  it('on a narrow screen it stays the bottom sheet', () => {
-    render(<RoomSettingsSheet open onClose={() => {}} />)
-    expect(screen.getByRole('dialog')).not.toHaveAttribute('data-variant', 'side')
+      expect(screen.getByRole('dialog')).not.toHaveAttribute('data-variant', 'side')
+    } finally { window.matchMedia = original }
   })
 
   it('puts the sizes first, then the doors and windows, and the room type last', () => {

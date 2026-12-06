@@ -3,13 +3,12 @@ import type { ViewStage } from '@/lib/stageView'
 
 /**
  * Whether a plumbing stage (Quvurlar or Jihozlar, 2026-11-18) is on (towel rails and machines draggable, the shower zone and the
- * clash red drawn). On a wide screen (lg, ≥ 1024 px) the design panel is always docked, so it is on
- * whenever one of them is the phase; on a phone the panel is a sheet, and closing it ends the stage
+ * clash red drawn): while one of them is the phase and its sheet is open. Closing the sheet ends the stage
  * (mobile QA 2026-11-16: the red machine and the blue zone stayed after the sheet was closed).
  */
-export function plumbingStageOn(phase: string, sheetOpen: boolean, wide: boolean, capturing = false): boolean {
+export function plumbingStageOn(phase: string, sheetOpen: boolean, capturing = false): boolean {
   // Off while a camera station or the 360 is on (2026-11-18): every render and saved frame is taken from one.
-  return isPlumbingPhase(phase) && (wide || sheetOpen) && !capturing
+  return isPlumbingPhase(phase) && sheetOpen && !capturing
 }
 
 /**
@@ -21,9 +20,6 @@ export function plumbingStageOn(phase: string, sheetOpen: boolean, wide: boolean
 export function plumbingDragOn(phase: string, capturing = false): boolean {
   return isPlumbingPhase(phase) && !capturing
 }
-
-/** The width from which the studio docks its design panel (Tailwind `lg`). */
-export const DOCKED_PANEL_QUERY = '(min-width: 1024px)'
 
 /** Whether the plumbing's own drawings are drawn (prod check 2026-11-18): the points, the pipe runs and
  * the bare riser. In the 3D at Quvurlar and while a plumbing panel is on (plumbingStageOn, which a camera

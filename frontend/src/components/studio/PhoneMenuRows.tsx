@@ -6,7 +6,7 @@ import type { PhaseKey, RENO_STAGES } from '@/lib/phases'
 import type { ViewStage } from '@/lib/stageView'
 import { useRoomStore } from '@/store/roomStore'
 import { MENU_ICON, MENU_ROW } from './menuRow'
-import { StageIcon } from './MobileStagePicker'
+import { StageIcon } from './StageIcon'
 import { useRoomTypeChange } from './useRoomTypeChange'
 
 /** Each room kind's icon. */

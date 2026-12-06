@@ -33,11 +33,6 @@ const cam = vi.hoisted(() => ({
   focus: [] as (string | null)[],
 }))
 
-let compact = true
-vi.mock('@/lib/compactStudio', async (orig) => ({
-  ...(await orig<typeof import('@/lib/compactStudio')>()),
-  useCompactStudio: () => compact,
-}))
 vi.mock('@/components/ui/ConfirmDialog', () => ({ useConfirm: () => vi.fn() }))
 vi.mock('@/components/ui/Toast', () => ({ useToast: () => ({ toast: vi.fn() }) }))
 vi.mock('@/components/studio/RoomSettingsSheet', () => ({ default: () => null }))
@@ -130,10 +125,6 @@ async function runTour(steps: string[], angle: Vec3) {
     point(angle)
     if (id === 'surface') act(() => emitTourEvent('surface-picked'))
     else if (id === 'furniture') act(() => { useRoomStore.getState().placeFurniture({ id: 'practice', furniture_id: 'sofa', x: 0, y: 0, rotation: 0 }) })
-    else if (id === 'stage' && compact) {
-      fireEvent.click(q('stage') as HTMLElement)
-      fireEvent.click((q('stage-list') as HTMLElement).querySelectorAll('button')[1])
-    } else if (id === 'stage') fireEvent.click((document.querySelector('nav[data-tour="stage"]') as HTMLElement).querySelectorAll('button')[1])
     else if (id === steps[steps.length - 1]) fireEvent.click(inCard(i18n.t('studio.tour.done')))
     else fireEvent.click(inCard(i18n.t('studio.tour.next')))
   }
@@ -142,7 +133,6 @@ async function runTour(steps: string[], angle: Vec3) {
   return seen
 }
 const PHONE = ['surface', 'furniture', 'menu', 'undo', 'camera', 'lock']
-const DESKTOP = ['surface', 'furniture', 'stage', 'design', 'room', 'undo', 'camera', 'lock', 'ai', 'menu', 'help']
 
 function viewport(w: number, h: number) {
   Object.defineProperty(window, 'innerWidth', { configurable: true, value: w })
@@ -151,7 +141,6 @@ function viewport(w: number, h: number) {
 
 const realMatchMedia = window.matchMedia
 beforeEach(() => {
-  compact = true
   viewport(375, 812)
   cam.position = new THREE.Vector3(...NORMAL)
   cam.target = new THREE.Vector3(...LOOK)
@@ -254,30 +243,26 @@ async function runTourNoTurn(steps: string[]) {
 }
 
 // The owner's matrix: two phones and a desktop × a room and a flat × odd starting angles, the
-// camera turned again before every step. Every case runs to the end, every card comes up on the
+// camera turned again before every step. A desktop window runs the phone's tour (2026-12-06: one
+// layout on every width). Every case runs to the end, every card comes up on the
 // normal view, and the camera ends where it began.
 describe('the tour camera matrix', () => {
   const SCREENS = [
-    { name: '375x812', w: 375, h: 812, compact: true },
-    { name: '402x874', w: 402, h: 874, compact: true },
-    { name: '1440x900', w: 1440, h: 900, compact: false },
+    { name: '375x812', w: 375, h: 812 },
+    { name: '402x874', w: 402, h: 874 },
+    { name: '1440x900', w: 1440, h: 900 },
   ]
   for (const s of SCREENS) {
     for (const place of ['room', 'flat'] as const) {
       for (const [angle, at] of Object.entries(ANGLES)) {
         it(`${s.name} · ${place} · from ${angle}: runs to the end on a clean camera`, async () => {
-          compact = s.compact
           viewport(s.w, s.h)
           if (place === 'flat') vi.mocked(getRooms).mockResolvedValue(FLAT as Awaited<ReturnType<typeof getRooms>>)
           point(at)
           // a flat is opened shown whole: the tour shows the room alone, and the flat comes back
           render(ui(place === 'flat' ? '/studio/r1?focus=0' : '/studio/r1'))
           await screen.findByText('canvas')
-          if (!s.compact) {
-            await wait(50)
-            fireEvent.click(screen.getByRole('button', { name: i18n.t('studio.tour.help_btn') }))
-          }
-          const steps = s.compact ? PHONE : DESKTOP
+          const steps = PHONE
           const seen = await runTour(steps, at)
           expect(seen.map((x) => x.id)).toEqual(steps)
           expect(seen[seen.length - 1].text).toContain(`${steps.length}/${steps.length}`)

@@ -2,9 +2,7 @@ import { useTranslation } from "react-i18next";
 import { ArrowDownToLine, Camera, Home, PanelLeft, PanelRight, RotateCcw, Sparkles, Square } from "lucide-react";
 import { VIEW_CHOICES, type ViewChoice } from "@/lib/viewPresets";
 import { CAMERA_CHOICES, cameraLabel, cameraTitle, RENDER_ASPECTS, type RenderAspect } from "@/lib/roomCameras";
-import { AiDesignerButton, CameraButton, LockButton } from "./CanvasButtons";
-import { MoveRoomsButton } from "./RoomSlide";
-import { cameraRowRightInset, showsEditingCorners } from "./cameraViewChrome";
+import { showsEditingCorners } from "./cameraViewChrome";
 
 export interface CameraBarProps extends CameraViewProps {
   /** Whether the camera button has its list open. */
@@ -24,24 +22,8 @@ export interface CameraBarProps extends CameraViewProps {
   /** How many pictures are saved for the room; the button shows from one. */
   savedCount: number;
   onOpenGallery(): void;
-  viewLocked: boolean;
-  onToggleLock(): void;
-  /** "Move rooms" — a flat of several rooms, and not while locked. */
-  showMoveRooms: boolean;
-  moveRoomsOn: boolean;
-  onToggleMoveRooms(): void;
-  /** Opens the AI designer — its button stands right after move-rooms. */
-  onOpenAi(): void;
-  /** The lock's tour text ("restored" while the tour holds a lock it lifted). */
-  lockTourVariant?: string;
-  /** Whether the Flat toggle stands in the bottom-right corner (a flat of several rooms). */
+  /** Whether the Flat toggle stands at the top right (a flat of several rooms): the row stops short of it. */
   flatShown: boolean;
-  /**
-   * The phone (spec 2026-12-01): the camera, the AI designer and the lock stand in the header
-   * (PhoneTopTools), and the rest of the row under it, away from the thumb — Render is never tapped
-   * by accident. Flat stands at the top right there, so the row stops short of it.
-   */
-  compact?: boolean;
   /** ⟲: back to the opening view (spec 2026-12-04, 6A). */
   onResetView(): void;
 }
@@ -166,45 +148,26 @@ export function CameraList({ place, onPick, panorama, cameraStation, view, onVie
 }
 
 /**
- * Bottom-left: the cameras.
+ * Under the header: what the chosen camera still needs (⟲, "My renders", the picture shape,
+ * Render). The camera button and its list are in the header (PhoneTopTools); the list closes the
+ * moment a camera is chosen, and the only thing left on screen after that is the one control that
+ * camera still needs: render.
  *
- * One button, and everything else behind it. The five cameras and the two
- * picture shapes used to sit in the corner permanently — nine controls lying
- * across the room the user was trying to look at, in the one view whose whole
- * job is to be looked at. So the button opens a list, the list closes the
- * moment a camera is chosen, and the only thing left on screen after that is
- * the one control that camera still needs: render.
- *
- * Two things keep the row still under the user's thumb (QA 2026-11-05 re-check
- * R3, R5):
- *  - The list is laid OVER the row, above the button, rather than being part
- *    of it. As a column inside the row it made the row's first item as wide as
- *    its widest chip, the row re-wrapped, and the same tap point landed on a
- *    different button with the list open.
- *  - The row stops short of the bottom-right corner buttons
- *    (`cameraRowRightInset`), and what does not fit wraps UPWARD
- *    (`flex-wrap-reverse`), so nothing slides under Flat or the arc and the
- *    first line stays where it was.
- *
- * Because the row wraps UPWARD, on a phone whatever did not fit on the first
- * line ("My renders", the 9:16 toggle, Render) and the "fixed" hint stand
- * above the camera button — exactly where the list rises (QA 2026-11-06 1.2,
- * #174). So while the list is open every other item is hidden IN PLACE
- * (`invisible`): the row keeps its shape, nothing moves under the thumb, a
- * hidden item takes no taps, and the list opens over clear space. Picking a
- * camera (or tapping the button again) closes the list and brings them back.
+ * The list drops over this row, so while it is open every item here is hidden IN PLACE
+ * (`invisible`): the row keeps its shape, nothing moves under the thumb, a hidden item takes no
+ * taps, and the list opens over clear space (QA 2026-11-06 1.2, #174). The row stops short of the
+ * Flat toggle at the top right.
  */
 export function CameraBar(p: CameraBarProps) {
   const { t } = useTranslation();
   const cornersShown = showsEditingCorners({ panorama: p.panorama, cameraStation: p.cameraStation });
-  const inset = p.compact
-    ? (cornersShown && p.flatShown ? 'right-[9.5rem]' : 'right-3')
-    : cameraRowRightInset({ cornersShown, flatShown: p.flatShown });
-  // Everything but the camera button, while its list is open (see above). On a phone the list
-  // drops from the header over this row, so all of it steps aside.
+  const inset = cornersShown && p.flatShown ? 'right-[9.5rem]' : 'right-3';
+  // While the camera list is open (it drops from the header over this row) all of it steps aside.
   const hide = p.listOpen ? "invisible" : "";
   const free = !p.panorama && p.cameraStation == null;
-  const place = p.compact ? `top-16 left-3 ${inset}` : `bottom-5 left-4 ${inset}`;
+  // Spec 2026-12-01: the camera, the AI designer and the lock stand in the header (PhoneTopTools),
+  // and the rest of the row under it, away from the thumb — Render is never tapped by accident.
+  const place = `top-16 left-3 ${inset}`;
 
   return (
     <div
@@ -221,26 +184,8 @@ export function CameraBar(p: CameraBarProps) {
 
       <div
         data-testid="camera-row"
-        className={`relative flex w-full ${p.compact ? 'flex-wrap' : 'flex-wrap-reverse'} items-center gap-2 [&>*]:pointer-events-auto`}
+        className="relative flex w-full flex-wrap items-center gap-2 [&>*]:pointer-events-auto"
       >
-        {!p.compact && <div className="relative">
-          <CameraButton
-            active={p.listOpen || p.panorama || p.cameraStation != null}
-            expanded={p.listOpen}
-            onClick={p.onToggleList}
-            tourId="camera"
-          />
-          {/* Rises from the button rather than running across the foot of the
-              screen: a column keeps it clear of the arc menu in the opposite
-              corner, and it reads as having come OUT of the button it is
-              anchored to. Absolutely placed, so opening it moves nothing. */}
-          {p.listOpen && (
-            <CameraList
-              place="absolute bottom-full left-0 mb-2 w-max" onPick={p.onPick} panorama={p.panorama} cameraStation={p.cameraStation}
-              view={p.view} onView={p.onView} showViews={p.showViews} onSnapshot={p.onSnapshot} onRender={p.onRender}
-            />
-          )}
-        </div>}
 
         {/* ⟲ (tester item 6): back to the opening view, once the free camera has left it — after a
             ready view or the user's own turning. Not at a picture camera: the list leads out of
@@ -251,27 +196,17 @@ export function CameraBar(p: CameraBarProps) {
             onClick={p.onResetView}
             aria-label={t("studio.lib.camera.qaytarish")}
             title={t("studio.lib.camera.qaytarish")}
-            className={`${hide} ${p.compact ? "h-11 w-11" : "h-12 w-12"} shrink-0 rounded-full bg-white/95 text-brand shadow-lg ring-1 ring-black/5 flex items-center justify-center`}
+            className={`${hide} h-11 w-11 shrink-0 rounded-full bg-white/95 text-brand shadow-lg ring-1 ring-black/5 flex items-center justify-center`}
           >
             <RotateCcw className="w-5 h-5" aria-hidden />
           </button>
         )}
 
-        {/* The lock: taps and holds in the 3D view open nothing while it
-            is on, so the room can be turned without a menu popping up. */}
-        {!p.compact && <LockButton locked={p.viewLocked} onClick={p.onToggleLock} className={hide} tourId="lock" tourVariant={p.lockTourVariant} />}
-
-        {/* Move rooms: X / Z arrows on a tapped room (RoomSlide.tsx). */}
-        {p.showMoveRooms && <MoveRoomsButton active={p.moveRoomsOn} onClick={p.onToggleMoveRooms} className={hide} />}
-
-        {/* The AI designer, out of the ⋮ menu (2026-11-22). */}
-        {!p.compact && <AiDesignerButton onClick={p.onOpenAi} className={hide} tourId="ai" />}
-
         {/* The pictures already made for this room, from any camera: looking
             at one again must not cost another render. */}
-        {/* On a phone only with a camera chosen: in the free view it is a ⋮ row (owner's brief
+        {/* Only with a camera chosen: in the free view it is a ⋮ row (owner's brief
             2026-12-02 «B3»: no second row of buttons over the 3D). */}
-        {p.savedCount > 0 && (!p.compact || p.panorama || p.cameraStation != null) && (
+        {p.savedCount > 0 && (p.panorama || p.cameraStation != null) && (
           <button
             onClick={p.onOpenGallery}
             title={t("render.saqlangan")}

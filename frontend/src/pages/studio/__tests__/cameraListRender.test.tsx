@@ -1,7 +1,7 @@
 /**
  * «✨ Render» in the camera list (mobile brief 2026-12-05): the render was four taps away — the
  * list, «Atrofga qarash», the Render button under it, then the sheet's own button. The list's row
- * now stands at the 360 camera and opens the render sheet at once, on the phone and on a desktop.
+ * now stands at the 360 camera and opens the render sheet at once.
  * #365 holds: the row sends nothing — the credit is spent only by the sheet's own button.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -13,19 +13,14 @@ import type { StudioContext } from '../ThreeDPage'
 import { useRoomStore } from '@/store/roomStore'
 import { useRoomMoveStore } from '@/store/roomMoveStore'
 
-const { ROOM, screenKind, paid } = vi.hoisted(() => ({
+const { ROOM, paid } = vi.hoisted(() => ({
   ROOM: { id: 'r1', apartment_id: 'a1', name: 'Zal', length: 4, width: 3, ceiling_height: 2.7, area: 12 },
-  screenKind: { compact: true },
   paid: {
     createRender: vi.fn(), createRelight: vi.fn(), createUpscale: vi.fn(),
     waitForRender: vi.fn(), panoramaJpeg: vi.fn(),
   },
 }))
 
-vi.mock('@/lib/compactStudio', async (orig) => ({
-  ...(await orig<typeof import('@/lib/compactStudio')>()),
-  useCompactStudio: () => screenKind.compact,
-}))
 vi.mock('@/components/ui/ConfirmDialog', () => ({ useConfirm: () => vi.fn() }))
 vi.mock('@/components/ui/Toast', () => ({ useToast: () => ({ toast: vi.fn() }) }))
 vi.mock('@/hooks/useRestoreUserModels', () => ({ useRestoreUserModels: () => {} }))
@@ -48,7 +43,6 @@ vi.mock('@/components/studio/SurfaceRadialMenu', async (orig) => ({
   ...(await orig<typeof import('@/components/studio/SurfaceRadialMenu')>()),
   default: () => null,
 }))
-vi.mock('@/components/studio/QuarterArcMenu', () => ({ QuarterArcMenu: () => null }))
 vi.mock('../three-d/DesignPanelDock', () => ({ DesignPanelDock: () => null }))
 
 import ThreeDPage from '../ThreeDPage'
@@ -85,8 +79,7 @@ afterEach(() => { slot.remove() })
 
 const noPaidCall = () => { for (const f of Object.values(paid)) expect(f).not.toHaveBeenCalled() }
 
-describe.each([['phone', true], ['desktop', false]])('«✨ Render» in the camera list (%s)', (_name, compact) => {
-  beforeEach(() => { screenKind.compact = compact })
+describe('«✨ Render» in the camera list', () => {
 
   it('stands in «Rasm uchun» right after «Shu ko\'rinishni rasmga olish», saying it costs 1 credit', async () => {
     render(page(slot))

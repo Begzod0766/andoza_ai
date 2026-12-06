@@ -25,25 +25,6 @@ export const STUDIO_TOUR_STEPS: readonly StudioTourStep[] = [
   { id: "lock", kind: "show", targets: ["lock"] },
 ];
 
-/** The desktop's tour, from «?» only: the left stage list, the design panel, the header, the camera row. */
-export const STUDIO_TOUR_STEPS_DESKTOP: readonly StudioTourStep[] = [
-  SURFACE,
-  FURNITURE,
-  { id: "stage", kind: "do", targets: ["stage"] },
-  { id: "design", kind: "show", targets: ["design"] },
-  { id: "room", kind: "show", targets: ["room-chip"] },
-  { id: "undo", kind: "show", targets: ["undo"] },
-  { id: "camera", kind: "show", targets: ["camera"] },
-  { id: "lock", kind: "show", targets: ["lock"] },
-  { id: "ai", kind: "show", targets: ["ai"] },
-  { id: "menu", kind: "show", targets: ["menu"] },
-  { id: "help", kind: "show", targets: ["help"] },
-];
-
-export function studioTourSteps(compact: boolean): readonly StudioTourStep[] {
-  return compact ? STUDIO_TOUR_STEPS : STUDIO_TOUR_STEPS_DESKTOP;
-}
-
 /** v3 (2026-12-02): the phone's tour changed a lot, so it is shown once more to everyone. */
 export const STUDIO_TOUR_KEY = "studio.tour.v3.done";
 
@@ -74,8 +55,8 @@ export function presentSteps(
   return steps.filter((s) => isPresent(s.targets[0]));
 }
 
-export function shouldStartStudioTour(o: { done: boolean; compact: boolean; editingView: boolean }): boolean {
-  return !o.done && o.compact && o.editingView;
+export function shouldStartStudioTour(o: { done: boolean; editingView: boolean }): boolean {
+  return !o.done && o.editingView;
 }
 
 /** Event the mobile app dispatches on the page (its system Back) to skip a running tour. */

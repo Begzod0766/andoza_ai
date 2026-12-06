@@ -2,19 +2,15 @@ import { describe, expect, it } from 'vitest'
 import { plumbingDragOn, plumbingLayerShown, plumbingStageOn, clashRedShown } from '@/lib/plumbingStageOn'
 
 describe('plumbingStageOn (mobile QA 2026-11-16; Quvurlar/Jihozlar 2026-11-18)', () => {
-  it('on a wide screen the panel is always docked: on in either plumbing stage', () => {
+  it('only while its sheet is open, on every screen width: closing the panel ends the stage', () => {
     for (const phase of ['quvurlar', 'jihozlar']) {
-      expect(plumbingStageOn(phase, false, true)).toBe(true)
-      expect(plumbingStageOn(phase, true, true)).toBe(true)
+      expect(plumbingStageOn(phase, true)).toBe(true)
+      expect(plumbingStageOn(phase, false)).toBe(false)
     }
   })
-  it('on a phone only while its sheet is open: closing the panel ends the stage', () => {
-    expect(plumbingStageOn('jihozlar', true, false)).toBe(true)
-    expect(plumbingStageOn('quvurlar', false, false)).toBe(false)
-  })
   it('another phase, or the old name: never', () => {
-    expect(plumbingStageOn('mebel', true, true)).toBe(false)
-    expect(plumbingStageOn('santexnika', true, true)).toBe(false)
+    expect(plumbingStageOn('mebel', true)).toBe(false)
+    expect(plumbingStageOn('santexnika', true)).toBe(false)
   })
 })
 
@@ -33,8 +29,8 @@ describe('plumbingLayerShown (prod check 2026-11-18): points, pipe runs and the 
 
 describe('plumbingStageOn while a camera station or the 360 is on (every render is taken from one)', () => {
   it('off, so no point, pipe run or bare riser is in the picture', () => {
-    expect(plumbingStageOn('quvurlar', true, true, true)).toBe(false)
-    expect(plumbingStageOn('jihozlar', true, true, false)).toBe(true)
+    expect(plumbingStageOn('quvurlar', true, true)).toBe(false)
+    expect(plumbingStageOn('jihozlar', true, false)).toBe(true)
   })
 })
 

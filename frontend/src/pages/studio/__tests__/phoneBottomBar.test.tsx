@@ -15,10 +15,6 @@ import type { StudioContext } from '../ThreeDPage'
 import { useRoomStore } from '@/store/roomStore'
 import { useRoomMoveStore } from '@/store/roomMoveStore'
 
-vi.mock('@/lib/compactStudio', async (orig) => ({
-  ...(await orig<typeof import('@/lib/compactStudio')>()),
-  useCompactStudio: () => true,
-}))
 vi.mock('@/components/ui/ConfirmDialog', () => ({ useConfirm: () => vi.fn() }))
 vi.mock('@/components/ui/Toast', () => ({ useToast: () => ({ toast: vi.fn() }) }))
 vi.mock('@/hooks/useRestoreUserModels', () => ({ useRestoreUserModels: () => {} }))
@@ -40,13 +36,6 @@ vi.mock('../three-d/ThreeDCanvasScene', () => ({
 vi.mock('@/components/studio/SurfaceRadialMenu', async (orig) => ({
   ...(await orig<typeof import('@/components/studio/SurfaceRadialMenu')>()),
   default: () => null,
-}))
-let arcRendered = false
-vi.mock('@/components/studio/QuarterArcMenu', () => ({
-  QuarterArcMenu: () => {
-    arcRendered = true
-    return <div data-testid="arc" />
-  },
 }))
 vi.mock('../three-d/DesignPanelDock', () => ({ DesignPanelDock: () => null }))
 
@@ -70,7 +59,6 @@ function page(menuSlot: HTMLDivElement) {
 let slot: HTMLDivElement
 beforeEach(() => {
   flat.rooms = [ROOM]
-  arcRendered = false
   localStorage.clear()
   useRoomStore.getState().resetRoom()
   useRoomStore.setState({ roomId: 'r1', name: 'Zal', roomType: 'mehmonxona' })
@@ -95,8 +83,6 @@ describe('the phone bottom row (A)', () => {
     expect(bar.querySelector('[data-tour="stage"]')).toBeNull()
     expect(bar.querySelector('[data-tour="room-chip"]')).toBeNull()
     expect(within(bar).queryByRole('button', { name: typeRow() })).toBeNull()
-    expect(screen.queryByTestId('arc')).toBeNull()
-    expect(arcRendered).toBe(false)
   })
 })
 
@@ -173,34 +159,3 @@ describe('a flat of several rooms on a phone (B)', () => {
   })
 })
 
-// The owner's call (2026-12-02, «Butunlay olib tashla»): the corner menu is on no phone room at all.
-describe('no corner menu on a phone, whatever the room', () => {
-  const noArc = () => {
-    expect(screen.queryByTestId('arc')).toBeNull()
-    expect(screen.queryByTestId('arc-room')).toBeNull()
-    expect(document.querySelector('[data-tour="arc"]')).toBeNull()
-    expect(arcRendered).toBe(false)
-  }
-
-  it('a room of known kind', async () => {
-    render(page(slot))
-    await screen.findByTestId('phone-bottom-row')
-    noArc()
-  })
-
-  it('a room whose kind is not picked yet', async () => {
-    useRoomStore.setState({ roomId: 'r1', name: 'Xona', roomType: null })
-    render(page(slot))
-    await screen.findByTestId('phone-bottom-row')
-    noArc()
-  })
-
-  it('the whole flat («Butun kvartira»)', async () => {
-    flat.rooms = [ROOM, { ...ROOM, id: 'r2', name: 'Xona B' }]
-    render(page(slot))
-    await within(slot).findByRole('button', { name: i18n.t('studio.three_d.siljitish') })
-    fireEvent.click(within(slot).getByRole('button', { name: i18n.t('studio.three_d.butun_kvartira') }))
-    expect(screen.getByTestId('focus')).toHaveTextContent('null')
-    noArc()
-  })
-})

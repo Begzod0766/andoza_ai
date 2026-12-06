@@ -4,7 +4,6 @@ import { createAutosave, roomContentChanged } from "@/lib/autosave";
 import { onBeforeReload } from "@/lib/safeReload";
 import { restoreStudioHistory, writeStudioResume } from "@/lib/studioResume";
 import { SaveStatus, type SaveStatusValue } from "@/components/studio/SaveStatus";
-import { formatDecimal } from '@/lib/utils'
 import { defaultApartmentName, defaultRoomName } from '@/lib/defaultNames';
 import { storeGeometryToApiGeometry } from "@/lib/apiRoomGeometry";
 import { useNoPageZoom } from "@/hooks/useNoPageZoom";
@@ -13,7 +12,6 @@ import { roomCopyStamp } from "@/lib/roomCopyStamp";
 import { NavLink, Outlet, useParams, useNavigate, useLocation } from "react-router-dom";
 import RoomSettingsSheet from "@/components/studio/RoomSettingsSheet";
 import { Ruler } from "lucide-react";
-import { RoomTypeBadge } from "@/components/studio/RoomTypeBadge";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   getRoom, getDraftRoom, createApartment, createRoom, updateRoom, deleteRoom,
@@ -23,14 +21,12 @@ import {
 import type { Room } from "@/lib/api";
 import { useTranslation } from "react-i18next";
 import { useRoomStore, computeFloorArea } from "@/store/roomStore";
-import { hasAbcdWalls } from "@/lib/roomDims";
 import { effectiveRoomType } from "@/lib/roomType";
 import { usePlumbingPricesLoad } from "./usePlumbingPricesLoad";
 import { useRestoreUserModels } from "@/hooks/useRestoreUserModels";
 import { WebOnly } from "@/lib/embedded";
 import { redoRoom, undoRoom } from "@/lib/roomHistory";
 import { UndoRedoButtons } from "@/components/studio/UndoRedoButtons";
-import { useCompactStudio } from "@/lib/compactStudio";
 import { MENU_ICON, MENU_ROW } from "@/components/studio/menuRow";
 import { UnsavedChangesGuard } from "@/components/studio/UnsavedChangesGuard";
 import { useToast } from "@/components/ui/Toast";
@@ -41,7 +37,7 @@ import { useAppThemeAttribute } from "@/hooks/useAppThemeAttribute";
 import { DiscardDesignMenuItem } from "@/components/studio/DiscardDesignMenuItem";
 import { StudioTour, isTourTargetShown, type StudioTourFinishReason } from "@/components/studio/StudioTour";
 import {
-  studioTourSteps, isStudioTourDone, markStudioTourDone, presentSteps, shouldStartStudioTour,
+  STUDIO_TOUR_STEPS, isStudioTourDone, markStudioTourDone, presentSteps, shouldStartStudioTour,
   type StudioTourStep, type StudioTourStepId,
 } from "@/lib/studioTour";
 
@@ -101,13 +97,12 @@ export default function StudioPage() {
   // height is nobody's business any more.
   const headerRef = useRef<HTMLElement | null>(null);
   const [tabSlotEl, setTabSlotEl] = useState<HTMLDivElement | null>(null);
-  // On a small screen (the native app, or a phone's browser) the header floats
-  // over the 3D viewport with no background (its buttons have their own), so
-  // the scene gets that row of the screen too (lib/compactStudio). Only while a page asks for it — the live 3D view — since
-  // a page with its own content at the top would sit under the buttons.
-  const compact = useCompactStudio();
+  // The header floats over the 3D viewport with no background (its buttons have their own), so
+  // the scene gets that row of the screen too — on every screen width, the phone's layout
+  // (2026-12-06). Only while a page asks for it — the live 3D view — since a page with its own
+  // content at the top would sit under the buttons.
   const [overlayHeader, setOverlayHeader] = useState(false);
-  const floatingHeader = compact && overlayHeader;
+  const floatingHeader = overlayHeader;
   // A slot inside the ⋮ dropdown for the current tab's own menu rows (the 3D
   // view's scan toggle, sun clock, AI builder and design-panel button). Null
   // while the dropdown is closed, which is exactly when they should not
@@ -123,14 +118,11 @@ export default function StudioPage() {
   const sharePopoverWasOpenRef = useRef(false);
 
   // The Studio tour (StudioTour). The 3D view says when it is a live editing view
-  // (setStudioTourReady); on a phone the first such view starts the tour, and "?" in the header
-  // replays it. A desktop has its own steps and opens them from "?" only (owner, 2026-12-02).
+  // (setStudioTourReady); the first such view starts the tour, and "?" in the header replays it.
   // It opens only with at least one target on screen, so a tour that showed nothing is never
   // remembered as seen.
   const [tourReady, setStudioTourReady] = useState(false);
   const [tourSteps, setTourSteps] = useState<StudioTourStep[] | null>(null);
-  // Whether the open tour is the phone's: only that one is remembered as seen.
-  const tourIsPhoneRef = useRef(false);
   // The step on screen, for the 3D view (it hides its buttons on the "tap a wall" step).
   const [tourStep, setTourStep] = useState<StudioTourStepId | null>(null);
   // Once the tour has been on screen it never starts on its own again here: with a storage that
@@ -145,10 +137,9 @@ export default function StudioPage() {
     tourPrepareRef.current = fn;
   }, []);
   const openTour = () => {
-    const steps = presentSteps(studioTourSteps(compact), isTourTargetShown);
+    const steps = presentSteps(STUDIO_TOUR_STEPS, isTourTargetShown);
     if (steps.length === 0) return;
     tourShownRef.current = true;
-    tourIsPhoneRef.current = compact;
     setMenuOpen(false);
     setSharePopoverOpen(false);
     setTourSteps(steps);
@@ -156,7 +147,7 @@ export default function StudioPage() {
   const tourOpen = tourSteps !== null;
   // Every ending is remembered for now; the reason matters once the tour cleans up after itself.
   const finishTour = (_reason: StudioTourFinishReason) => {
-    if (tourIsPhoneRef.current) markStudioTourDone();
+    markStudioTourDone();
     setTourSteps(null);
     setTourStep(null);
   };
@@ -538,12 +529,9 @@ export default function StudioPage() {
     retry: false,
   });
 
-  // The header's type is the store's room's: hidden while the store holds another room, and
-  // while a page load (store holding none) is still fetching this one.
-  const typeNotKnownYet = storeRoomId ? storeRoomId !== roomId : !!roomId && apiRoom === undefined && !error;
-  // On a phone, the room's kind lives in ⋮ (PhoneMenuRows): unknown — neither picked nor guessed — ⋮ wears a
+  // The room's kind lives in ⋮ (PhoneMenuRows): unknown — neither picked nor guessed — ⋮ wears a
   // dot. Only once the store holds this room, as the ⋮ row itself (a pick is PATCHed to the store's room).
-  const kindUnknown = compact && !!storeRoomId && storeRoomId === roomId && !roomKindKnown(roomType, name);
+  const kindUnknown = !!storeRoomId && storeRoomId === roomId && !roomKindKnown(roomType, name);
 
   const fetchStatus: FetchStatus = !error
     ? "ok"
@@ -560,21 +548,6 @@ export default function StudioPage() {
     () => (apiRoom?.room_scan ? { ...localRoom, room_scan: apiRoom.room_scan } : localRoom),
     [localRoom, apiRoom],
   );
-
-  // Header sub-line. `room.length`/`room.width` are the LEGACY rectangle
-  // fields: they are read off walls "A" and "B", which only a 4-wall wizard
-  // room has. A LiDAR-scanned polygon room's walls are numbered ("0".."4"),
-  // so both lookups missed and the header confidently printed the hardcoded
-  // 4.0 × 3.0 fallback for a 5-wall, 37.5 m² room. For a polygon there is no
-  // honest single width × length, so show what actually describes it — the
-  // shoelace floor area (already computed in `room.area`), the wall count and
-  // the ceiling height — and keep the familiar W × L × H line for rectangles.
-  const dimsLabel = useMemo(() => {
-    const h = formatDecimal(room.ceiling_height ?? 0, 1);
-    const isRect = hasAbcdWalls(geometry);
-    if (isRect) return t('studio.page.olchamlar_toortburchak', { length: room.length != null ? formatDecimal(room.length, 1) : undefined, width: room.width != null ? formatDecimal(room.width, 1) : undefined, height: h });
-    return t('studio.page.olchamlar_koppburchak', { area: formatDecimal(room.area, 1), count: geometry.walls.length, height: h });
-  }, [room.ceiling_height, room.length, room.width, room.area, geometry.walls, t]);
 
   // Which room the effect below has settled: the server's copy is in the store,
   // or was deliberately kept out (unsaved edits). Pages wait for it before
@@ -643,9 +616,9 @@ export default function StudioPage() {
       openTour();
       return;
     }
-    if (!tourShownRef.current && shouldStartStudioTour({ done: isStudioTourDone(), compact, editingView: tourCanOpen })) openTour();
+    if (!tourShownRef.current && shouldStartStudioTour({ done: isStudioTourDone(), editingView: tourCanOpen })) openTour();
   // eslint-disable-next-line react-hooks/exhaustive-deps -- openTour reads only setters and the DOM
-  }, [compact, tourCanOpen, tourOpen, tourReplayPending]);
+  }, [tourCanOpen, tourOpen, tourReplayPending]);
   const onTourHelp = () => {
     if (tourCanOpen) openTour();
     else setTourReplayPending(true);
@@ -684,7 +657,7 @@ export default function StudioPage() {
             : "bg-card text-ink border-b border-line"
         }
       >
-        <div className="px-4 py-2 lg:py-3 grid grid-cols-[auto_1fr_auto] items-center gap-3">
+        <div className="px-4 py-2 grid grid-cols-[auto_1fr_auto] items-center gap-3">
           {/* Back button + title, left-aligned */}
           <div className="flex items-center gap-2 min-w-0">
             {/* Hidden inside the native app, whose AppBar has its own back arrow (lib/embedded). */}
@@ -692,43 +665,13 @@ export default function StudioPage() {
               <NavLink
                 to="/projects"
                 aria-label={t("common.orqaga")}
-                className="w-11 h-11 lg:w-10 lg:h-10 rounded-full bg-card-soft text-ink flex items-center justify-center flex-shrink-0 hover:bg-line transition-colors"
+                className="w-11 h-11 rounded-full bg-card-soft text-ink flex items-center justify-center flex-shrink-0 hover:bg-line transition-colors"
               >
                 <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
                   <path d="M11 4L6 9l5 5"/>
                 </svg>
               </NavLink>
             </WebOnly>
-            {/* The name and the dimensions open the room settings; the room
-                type beside them opens its own small picker. Separate buttons,
-                since a button cannot hold another. The name truncates first,
-                then the type, and the dimensions never do. */}
-            <div className="min-w-0 hidden sm:block">
-              <button
-                className="block max-w-full min-w-0 text-left"
-                onClick={() => setSettingsOpen(true)}
-              >
-                <p className="text-[16px] lg:text-[20px] font-extrabold text-ink truncate">{room.name}</p>
-              </button>
-              <div className="text-[11px] text-ink-muted flex items-center gap-1 min-w-0">
-                {/* A button that looks like one and says what it opens: the bare "4.5 × 3.2 m ✎"
-                    line was never found (2026-11-07). */}
-                <button
-                  className="flex items-center gap-1 flex-shrink-0 whitespace-nowrap rounded-full border border-line px-2 py-0.5 hover:bg-card-soft hover:text-ink transition-colors"
-                  onClick={() => setSettingsOpen(true)}
-                  aria-label={t("studio.page.xona_olchami_btn", { dims: dimsLabel })}
-                  title={t("studio.page.xona_olchami_btn", { dims: dimsLabel })}
-                >
-                  <Ruler size={11} aria-hidden="true" />
-                  {dimsLabel}
-                </button>
-                {/* Only once the store holds THIS room: while it still holds
-                    another (switching rooms, or the fetch failed) the type on
-                    show was that room's, and a pick was PATCHed to it; while
-                    this room is first being fetched its type is not known. */}
-                {!typeNotKnownYet && <RoomTypeBadge roomId={storeRoomId} tourId={compact ? undefined : "room-chip"} />}
-              </div>
-            </div>
           </div>
 
           {/* The tab strip rides in the middle of the header (2026-09-28, at
@@ -750,32 +693,32 @@ export default function StudioPage() {
             {/* A phone has no Ctrl+Z (mobile QA 2026-11-11 #1). Over the phone's 3D they stand
                 in its bottom row instead, under the thumb (ThreeDPage, spec 2026-12-01). */}
             {!floatingHeader && (
-              <div data-tour="undo" data-tour-variant={compact ? undefined : "desktop"} className="flex-shrink-0">
+              <div data-tour="undo" className="flex-shrink-0">
                 <UndoRedoButtons />
               </div>
             )}
             {/* Below the row, not in it: its changes moved undo/redo under the finger (QA #380). */}
             <SaveStatus status={saveStatus} onRetry={() => void saveNow()} />
             {/* The tour again. On every view, so the row never shifts; away from the live 3D view
-                the tour waits for it (onTourHelp). A desktop opens its own steps from here only. */}
+                the tour waits for it (onTourHelp). */}
             <button
               type="button"
               data-tour="help"
               onClick={onTourHelp}
               aria-label={t('studio.tour.help_btn')}
               title={t('studio.tour.help_btn')}
-              className="w-11 h-11 lg:w-10 lg:h-10 rounded-full bg-card-soft text-ink-muted flex items-center justify-center text-[17px] font-bold hover:bg-line transition-colors"
+              className="w-11 h-11 rounded-full bg-card-soft text-ink-muted flex items-center justify-center text-[17px] font-bold hover:bg-line transition-colors"
             >
               ?
             </button>
             <div className="relative">
               <StudioMenu ref={menuButtonRef} tourId="menu" open={menuOpen} onOpenChange={setMenuOpen}
-                // A phone's tour step on ⋮ says what is in it for this room; the desktop's names the flat's rooms.
-                tourVariant={compact ? (flatTour ? "phone_flat" : kindUnknown ? "phone_untyped" : "phone") : flatTour ? "flat" : undefined}
-                // On a phone the room's kind is a ⋮ row: while it is unknown, ⋮ wears a dot.
+                // The tour's step on ⋮ says what is in it for this room.
+                tourVariant={flatTour ? "phone_flat" : kindUnknown ? "phone_untyped" : "phone"}
+                // The room's kind is a ⋮ row: while it is unknown, ⋮ wears a dot.
                 badge={kindUnknown ? t('studio.menu.type_badge') : undefined}>
                 <div ref={setMenuSlotEl} />
-                {/* The way to the sizes on a phone, where the header's size line is hidden. */}
+                {/* The way to the sizes: the header has no size line. */}
                 <button
                   onClick={() => { setMenuOpen(false); setSettingsOpen(true) }}
                   className={`${MENU_ROW} border-b border-line`}

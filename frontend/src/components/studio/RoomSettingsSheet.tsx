@@ -3,8 +3,6 @@ import { formatDecimal } from "@/lib/utils";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { DoorOpen, Grid2x2 } from "lucide-react";
-import { SidePanel } from "@/components/ui/SidePanel";
-import { useWideStudio } from "@/lib/compactStudio";
 import { useRoomStore, computeFloorArea, computePerimeter } from "@/store/roomStore";
 import type { RoomGeometry, WallElement } from "@/store/roomStore";
 import { WINDOW_STYLES, resolveWindowStyle } from "@/lib/windowStyles";
@@ -306,7 +304,6 @@ export default function RoomSettingsSheet({
   const setWallLength = useRoomStore((s) => s.setWallLength);
   const setCeilingH   = useRoomStore((s) => s.setCeilingHeight);
   const addElement    = useRoomStore((s) => s.addElement);
-  const wide          = useWideStudio();
 
   // Which wall's "+ Deraza" is pending a style/size choice — null when no
   // chooser is open. Set on button click; the window is only actually
@@ -463,18 +460,6 @@ export default function RoomSettingsSheet({
   );
 
   if (!open) return null;
-
-  // Desktop: a panel beside the room, so a resized wall shows in 3D as it changes. Phone: the sheet.
-  if (wide) {
-    return (
-      <>
-        <SidePanel open onOpenChange={(o) => { if (!o) onClose(); }} title={t('studio.room_settings.title')} closeLabel={t('common.yopish')}>
-          <div className="px-4 pb-6">{content}</div>
-        </SidePanel>
-        {windowSheet}
-      </>
-    );
-  }
 
   return (
     <>

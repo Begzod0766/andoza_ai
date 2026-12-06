@@ -13,11 +13,6 @@ import { useRoomStore } from '@/store/roomStore'
 import { getRoom, getCatalogFurniture, listCatalogFurniture, type CatalogFurniture } from '@/lib/api'
 import type { StudioTourStepId } from '@/lib/studioTour'
 
-let compact = true
-vi.mock('@/lib/compactStudio', async (orig) => ({
-  ...(await orig<typeof import('@/lib/compactStudio')>()),
-  useCompactStudio: () => compact,
-}))
 vi.mock('@/components/ui/ConfirmDialog', () => ({ useConfirm: () => vi.fn() }))
 vi.mock('@/components/ui/Toast', () => ({ useToast: () => ({ toast: vi.fn() }) }))
 vi.mock('@/components/studio/RoomSettingsSheet', () => ({ default: () => null }))
@@ -69,10 +64,6 @@ vi.mock('@/components/studio/SurfaceRadialMenu', async (orig) => ({
       data-children={items.flatMap((i) => (i.children ?? []).map((c) => c.key)).join(',')} />
   ),
 }))
-// A phone has no corner menu (owner, 2026-12-02): rendered at all, it would show here.
-vi.mock('@/components/studio/QuarterArcMenu', () => ({
-  QuarterArcMenu: () => <div data-tour="arc" />,
-}))
 vi.mock('../three-d/DesignPanelDock', () => ({
   DesignPanelDock: ({ activePhase }: { activePhase: string }) => <div data-testid="dock" data-phase={activePhase} />,
 }))
@@ -113,7 +104,6 @@ const sceneTitle = () => i18n.t('studio.tour.surface.body')
 const tourCard = () => screen.queryByRole('dialog', { name: sceneTitle() })
 
 beforeEach(() => {
-  compact = true
   sceneDraws = true
   drawScene = null
   localStorage.clear()
@@ -194,18 +184,6 @@ describe('the studio tour in StudioPage', () => {
     expect(screen.getByTestId('active')).toHaveTextContent('false')
   })
 
-  it('(f) a desktop: the tour does not start by itself, "?" opens it, and nothing is remembered', async () => {
-    compact = false
-    render(ui(true))
-    await screen.findByText('scene')
-    await act(async () => {})
-    expect(tourCard()).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: i18n.t('studio.tour.help_btn') }))
-    expect(tourCard()).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: i18n.t('studio.tour.skip') }))
-    expect(tourCard()).toBeNull()
-    expect(localStorage.getItem(STUDIO_TOUR_KEY)).toBeNull()
-  })
 
   it('a storage that throws: skip still closes the tour, and it does not reopen', async () => {
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('quota') })
@@ -389,8 +367,6 @@ describe('the studio tour, ThreeDPage side (task 7)', () => {
     expect(q('scene')).not.toBeNull()
     rerender(page({ active: true, step: 'menu' }))
     expect(q('lock')).not.toBeNull()
-    // No corner menu on a phone, on any step.
-    expect(q('arc')).toBeNull()
   })
 
   // The phone's layout (spec 2026-12-01): what is tapped all the time at the foot, the rest up top.
@@ -418,14 +394,20 @@ describe('the studio tour, ThreeDPage side (task 7)', () => {
     slot.remove()
   })
 
-  it('phone_layout_not_wide: a wide window keeps the camera row at the foot and leaves undo to the header', async () => {
-    compact = false
-    render(page())
-    await screen.findByText('wall')
-    expect(screen.queryByTestId('phone-bottom-bar')).toBeNull()
-    expect(screen.queryByTestId('phone-top-tools')).toBeNull()
-    expect(q('undo')).toBeNull()
-    expect(screen.getByTestId('camera-bar').contains(q('camera'))).toBe(true)
+  // 2026-12-06: the phone's layout on every width — no desktop camera row or header undo.
+  it('phone_layout_everywhere: a wide window has the phone\'s bottom bar and header tools', async () => {
+    const original = window.matchMedia
+    window.matchMedia = ((query: string) => ({
+      matches: query.includes('min-width'), media: query, onchange: null,
+      addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {}, dispatchEvent: () => false,
+    })) as unknown as typeof window.matchMedia
+    try {
+      render(page())
+      await screen.findByText('wall')
+      expect(screen.getByTestId('phone-bottom-bar')).toBeInTheDocument()
+      expect(screen.getByTestId('phone-top-tools')).toBeInTheDocument()
+      expect(screen.getByTestId('camera-bar').contains(q('camera'))).toBe(false)
+    } finally { window.matchMedia = original }
   })
 
   it('furniture_step_hides_floating_buttons and keeps the 3D (its hole would leave them tappable)', async () => {
@@ -435,7 +417,6 @@ describe('the studio tour, ThreeDPage side (task 7)', () => {
     expect(q('lock')).toBeNull()
     expect(q('camera')).toBeNull()
     expect(q('stage')).toBeNull()
-    expect(q('arc')).toBeNull()
     expect(q('scene')).not.toBeNull()
   })
 

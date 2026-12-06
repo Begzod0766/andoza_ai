@@ -1,6 +1,8 @@
 /**
- * Geometry and scroll maths for the corner arc menu — no React, no DOM, so it
- * can be tested directly. `components/studio/QuarterArcMenu.tsx` draws it.
+ * Geometry and scroll maths for the arc menus — no React, no DOM, so it can be
+ * tested directly. The surface ring (`components/studio/SurfaceRadialMenu.tsx`)
+ * uses its slots and scrolling; the corner arc it was written for went with the
+ * desktop/tablet layout (2026-12-06).
  *
  * The arc runs from due left (180°) to straight up (270°): the quarter that
  * stays on screen from a bottom-right anchor, with y growing downward like the

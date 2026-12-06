@@ -24,6 +24,6 @@ describe('the studio takes no text selection or callout', () => {
   })
 
   it('the 3D page wears it at its root', () => {
-    expect(src('pages/studio/ThreeDPage.tsx')).toMatch(/<div className="studio-no-select flex flex-col lg:flex-row h-full">/)
+    expect(src('pages/studio/ThreeDPage.tsx')).toMatch(/<div className="studio-no-select flex flex-col h-full">/)
   })
 })

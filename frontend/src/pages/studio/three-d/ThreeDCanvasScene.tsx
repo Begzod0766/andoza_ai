@@ -1,16 +1,15 @@
 import i18n from "@/i18n";
 import { useRoomStages } from "@/features/studio/useStageView";
 import { drawnAt, stagedDesignState, type ItemStage } from "@/lib/stageView";
-import { formatDecimal } from "@/lib/utils";
 import { Suspense, useEffect, useMemo, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
 import { updateRoom } from "@/lib/api";
 import { useQueryClient } from "@tanstack/react-query";
 import { useViewLockStore } from "@/store/viewLockStore";
 import { shiftedPose } from "@/lib/roomSwitch";
-import { CameraRefBridge, CutOutline, DoorDimensions, GapField, PolygonGhost, ResizeGhost, ResizeHandles, RoomMoveArrows, RoomMoveInput, handlePoints, type WallHandle } from "./RoomSlide";
+import { CameraRefBridge, DoorDimensions, GapField, RoomMoveArrows, RoomMoveInput, handlePoints, type WallHandle } from "./RoomSlide";
 import { edgeSweep, facingGap, isRectilinear, moveEdge, outwardNormal, polygonCentre, type EdgeMove } from "@/lib/resizePolygon";
 import { keepContentInPlace, type RoomThings } from "@/lib/keepContent";
-import { clipRoom, outlineOf, type RoomContent } from "@/lib/clipRoom";
+import { clipRoom, type RoomContent } from "@/lib/clipRoom";
 import { showToast } from "@/components/ui/Toast";
 import { flatBoxOf, flatBounds, flatOutlineOf, overlappingRooms } from "@/lib/flatBoxes";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
@@ -86,8 +85,6 @@ import { useWallFocusStore } from "@/store/wallFocusStore";
 import { useCameraGoal } from "./useCameraGoal";
 import type { TourCleanPose, TourPoseOverride } from "./useTourCamera";
 import { showsEditingCorners } from "./cameraViewChrome";
-import { FlatToggle } from "./FlatToggle";
-import { useCompactStudio } from "@/lib/compactStudio";
 import { PhoneFraming } from "./PhoneFraming";
 import { FlatOverlapHint } from "./FlatOverlapHint";
 import { SceneLoadingOverlay } from "./SceneLoadingOverlay";
@@ -527,8 +524,6 @@ export function ThreeDCanvasScene({
     const c = contentOf(id);
     return c ? { furniture: c.furniture, lights: c.lights, electricals: c.electricals } : {};
   };
-  const selHeight = !selBox || selBox.id === room.id ? H
-    : (aptRooms?.find((x) => x.id === selBox.id)?.ceiling_h ?? H);
   type ResizeLive = { side: Side; box: RoomBox; cuts: RoomCut[]; blocked?: string; poly?: { edge: number; move: EdgeMove } };
   const [resizeLive, setResizeLive] = useState<ResizeLive | null>(null);
   const resizeLiveRef = useRef<ResizeLive | null>(null);
@@ -754,8 +749,6 @@ export function ThreeDCanvasScene({
     () => typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches,
     [],
   );
-  // The phone's layout (spec 2026-12-01): the Flat toggle up top, the room drawn lower and bigger.
-  const compact = useCompactStudio();
   const framedCamKey = JSON.stringify(framedCamRaw);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const framedCam = useMemo(() => framedCamRaw, [framedCamKey]);
@@ -1195,8 +1188,10 @@ export function ThreeDCanvasScene({
             rooms={flatBoxes.map((b) => (liveBox && b.id === liveBox.id ? liveBox : b))}
             selected={liveBox}
             axis={moveSlide?.axis ?? null}
-            handles={moveModeHandles(compact, wallHandles)}
-            phone={compact}
+            // No wall handles: the mode moves rooms only (prod QA 2026-12-03 — a press meant for
+            // the arrow resized the room).
+            handles={moveModeHandles(true, wallHandles)}
+            phone
             onResize={(key, delta) => {
               if (!selBox || !selGeometry) return;
               let live: ResizeLive | null;
@@ -1236,34 +1231,6 @@ export function ThreeDCanvasScene({
             }}
           />
         )}
-        {/* No wall handles on a phone: the mode moves rooms only there (prod QA
-            2026-12-03 — a press meant for the arrow resized the room). */}
-        {moveMode && !compact && liveBox && (resizable || polyResizable) && (
-          resizeLive?.poly && selGeometry
-            ? (() => {
-              const { edge, move } = resizeLive.poly;
-              const pts = polyWorld(move.geometry, { x: selOrigin.x + move.shiftM.dx, z: selOrigin.z + move.shiftM.dz });
-              const n = pts.length;
-              const labels = [(edge - 1 + n) % n, (edge + 1) % n].map((k) => {
-                const [x1, z1] = pts[k], [x2, z2] = pts[(k + 1) % n];
-                return { x: (x1 + x2) / 2, z: (z1 + z2) / 2, text: `${formatDecimal(move.geometry.walls[k].length / 1000, 2)} ${i18n.t('common.m')}` };
-              });
-              return (
-                <>
-                  <PolygonGhost outline={pts} labels={labels} note={resizeLive.blocked} />
-                  {resizeLive.cuts.map((c) => <CutOutline key={c.id} outline={outlineOf(c.content)} />)}
-                </>
-              );
-            })()
-            : resizeLive
-            ? (
-              <>
-                <ResizeGhost box={resizeLive.box} side={resizeLive.side} height={selHeight} note={resizeLive.blocked} />
-                {resizeLive.cuts.map((c) => <CutOutline key={c.id} outline={outlineOf(c.content)} />)}
-              </>
-            )
-            : <ResizeHandles points={wallHandles} />
-        )}
         {moveMode && liveBox && moveSlide && !resizeLive && (() => {
           const axis = moveSlide.axis;
           const across = axis === 'x' ? 'z' : 'x';
@@ -1288,7 +1255,7 @@ export function ThreeDCanvasScene({
           const fieldAt: [number, number, number] = axis === 'x' ? [mid, H + 0.25, fieldAcross] : [fieldAcross, H + 0.25, mid];
           return (
             <>
-              <RoomMoveArrows target={liveBox} axis={axis} phone={compact} />
+              <RoomMoveArrows target={liveBox} axis={axis} phone />
               <DoorDimensions axis={axis} lineAcross={lineAcross} room={[c - len / 2, c + len / 2]} doors={doors} />
               <GapField
                 position={fieldAt}
@@ -1380,8 +1347,8 @@ export function ThreeDCanvasScene({
         />
 
         {/* Double-click to focus; empty double-click recenters the room */}
-        {/* The phone's free view: the room lower and bigger (spec 2026-12-01). */}
-        <PhoneFraming active={compact && !panorama && cameraStation == null && !topView} />
+        {/* The free view: the room lower and bigger (spec 2026-12-01). */}
+        <PhoneFraming active={!panorama && cameraStation == null && !topView} />
         <DoubleClickFocus
           controlsRef={controlsRef}
           onEmpty={() => { setPresetVersion((n) => n + 1); setPickedView("overview"); }}
@@ -1396,15 +1363,7 @@ export function ThreeDCanvasScene({
     </Canvas>
     </CanvasErrorBoundary>
     <SceneLoadingOverlay />
-    {/* right-32: clear of the corner menu's small arc, ~120px in. On a phone the foot of the
-        screen is the stage, undo and "+" (spec 2026-12-01), so it stands under the header, right
-        of the camera row (CameraBar stops short of it). */}
-    {/* On a phone the Flat toggle is the room chip's «Butun kvartira» row (owner's brief 2026-12-02, «B2»). */}
-    {!compact && aptRooms && aptRooms.length > 1 && showsEditingCorners({ panorama, cameraStation }) && (
-      <div className="pointer-events-auto absolute z-20 bottom-5 right-32">
-        <FlatToggle flat={focusedRoomId === null} onToggle={() => setFocusedRoomId(focusedRoomId === null ? room.id : null)} />
-      </div>
-    )}
+    {/* The Flat toggle is the ⋮ menu's «Butun kvartira» row (owner's brief 2026-12-02, «B2»). */}
     {/* Only in the flat view, where the overlap is on screen, and not while
         the rooms are being moved — the user is already doing what it asks. */}
     {aptRooms && aptRooms.length > 1 && focusedRoomId === null && roomsOverlap && !moveMode

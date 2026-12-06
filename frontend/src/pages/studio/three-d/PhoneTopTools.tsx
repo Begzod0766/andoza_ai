@@ -28,7 +28,6 @@ export function PhoneTopTools(p: PhoneTopToolsProps) {
     <div data-testid="phone-top-tools" className="flex items-center gap-2">
       <div className="relative">
         <CameraButton
-          compact
           active={p.listOpen || p.panorama || p.cameraStation != null}
           expanded={p.listOpen}
           onClick={p.onToggleList}
@@ -41,8 +40,8 @@ export function PhoneTopTools(p: PhoneTopToolsProps) {
           />
         )}
       </div>
-      <AiDesignerButton compact onClick={p.onOpenAi} tourId="ai" />
-      <LockButton compact locked={p.viewLocked} onClick={p.onToggleLock} tourId="lock" tourVariant={p.lockTourVariant} />
+      <AiDesignerButton onClick={p.onOpenAi} tourId="ai" />
+      <LockButton locked={p.viewLocked} onClick={p.onToggleLock} tourId="lock" tourVariant={p.lockTourVariant} />
     </div>
   );
 }

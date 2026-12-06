@@ -38,14 +38,7 @@ function renderPage() {
 }
 
 describe('ways into the room settings', () => {
-  it('the header has a button that says what it opens', async () => {
-    renderPage()
-    const btn = await screen.findByRole('button', { name: /xona o'lchami/i })
-    fireEvent.click(btn)
-    expect(screen.getByRole('dialog', { name: 'settings' })).toBeInTheDocument()
-  })
-
-  it('the ⋮ menu has a row for it (the only way on a phone, where the header line is hidden)', async () => {
+  it('the ⋮ menu has a row for it (the only way in: the header has no size line)', async () => {
     renderPage()
     const row = await screen.findByRole('button', { name: /o'lcham, eshik va derazalar/i })
     fireEvent.click(row)

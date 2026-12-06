@@ -17,15 +17,12 @@ import { requestViewCapture } from "./three-d/RoomCameras";
 import { requestFreeViewCapture } from "./three-d/FreeViewCapture";
 import { useWallFocusStore } from "@/store/wallFocusStore";
 import type { ViewChoice } from "@/lib/viewPresets";
-import { plumbingDragOn, plumbingStageOn, DOCKED_PANEL_QUERY } from '@/lib/plumbingStageOn';
+import { plumbingDragOn, plumbingStageOn } from '@/lib/plumbingStageOn';
 import { useRoomStore } from "@/store/roomStore";
 import { StudioTabStrip } from "@/components/studio/StudioTabStrip";
-import { useCompactStudio } from "@/lib/compactStudio";
 import { PlanViewToggle } from "@/components/studio/PlanViewToggle";
-import { QuarterArcMenu } from "@/components/studio/QuarterArcMenu";
 import { showsEditingCorners } from "./three-d/cameraViewChrome";
 import { useQiblaVisible } from "./three-d/useQiblaVisible";
-import { useArcCategories } from "@/features/studio/useArcCategories";
 import { deleteRoom, listAllCatalogFurniture, listCatalogFurniture, listRenders, pinParam } from "@/lib/api";
 import type { Room } from "@/lib/api";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -75,7 +72,6 @@ import { useCanvasFraming } from "./three-d/useCanvasFraming";
 import { useThreeDKeyboardShortcuts } from "./three-d/useThreeDKeyboardShortcuts";
 import { useAddRoomNavigation } from "./three-d/useAddRoomNavigation";
 import { useFlatRooms } from "./three-d/useFlatRooms";
-import { PhaseStageNav } from "./three-d/PhaseStageNav";
 import { SUN_INTENSITY } from "./three-d/SceneEnvironment";
 import { ToolsDrawerPanel } from "./three-d/ToolsDrawerPanel";
 import { MoveModeBar } from "./three-d/MoveModeBar";
@@ -86,7 +82,6 @@ import { ThreeDOverlaySheets } from "./three-d/ThreeDOverlaySheets";
 import { useTranslation } from "react-i18next";
 import { RenderSheet } from "@/components/studio/RenderSheet";
 import { StageBanner } from "@/components/studio/StageBanner";
-import { MobileStagePicker } from "@/components/studio/MobileStagePicker";
 import { PhoneMenuRows } from "@/components/studio/PhoneMenuRows";
 import { PipeCardSheet } from "./three-d/PipeCard";
 import { TapDebugPanel } from "@/components/studio/TapDebugPanel";
@@ -102,7 +97,8 @@ import { studioTourReady, usePendingPracticeCleanup, useStudioTourWiring, useWai
 export { RoomScene, SceneLighting, BrandedSky, PlacedLights };
 
 /**
- * The 3D studio page: renovation-phase navigation, the toolbar drawer, the
+ * The 3D studio page — one layout, the phone's, on every screen width
+ * (2026-12-06: the owner uses the studio on a phone only): the toolbar drawer, the
  * live 3D viewport (R3F canvas + surface radial menu + contextual sheets),
  * and the design panel dock. Most of the page's actual R3F rendering code,
  * pure helpers, and self-contained interaction logic live in ./three-d/*,
@@ -114,9 +110,9 @@ export { RoomScene, SceneLighting, BrandedSky, PlacedLights };
  *   - useSurfaceRadialMenu.ts, radialMenuItems.ts — the "aylana" context menu
  *   - useCanvasFraming.ts             — camera framing / canvas aspect
  *   - useCanvasCapture.ts             — screenshot + thumbnail capture
- *   - useThreeDKeyboardShortcuts.ts   — desktop keyboard shortcuts
+ *   - useThreeDKeyboardShortcuts.ts   — keyboard shortcuts
  *   - useAddRoomNavigation.ts         — "+ add room" wizard hand-off
- *   - PhaseStageNav.tsx, ToolsDrawerPanel.tsx,
+ *   - ToolsDrawerPanel.tsx,
  *     DesignPanelDock.tsx, ThreeDOverlaySheets.tsx — page chrome components
  *   - ThreeDCanvasScene.tsx (plus RoomShell.tsx, SceneEnvironment.tsx,
  *     CameraControls.tsx, LightingComponents.tsx, ElectricalComponents.tsx,
@@ -173,7 +169,6 @@ const CATALOG_WAIT_MS = 8_000;
 export default function ThreeDPage() {
   const { t } = useTranslation()
   const { room, onSave, tabSlot, menuSlot, closeMenu, setOverlayHeader, roomReady = false, studioTourActive = false, studioTourStep = null, setStudioTourReady, studioTourWanted = false, setStudioTourPrepare } = useOutletContext<StudioContext>();
-  const compact = useCompactStudio();
   const geometry = useRoomStore((s) => s.geometry);
   const designState = useRoomStore((s) => s.designState);
   const highQuality3d = useRoomStore((s) => s.highQuality3d);
@@ -252,7 +247,6 @@ export default function ThreeDPage() {
     // reads as dusk rather than as a dimmer switch.
     peakIntensity: SUN_INTENSITY,
   }), [sunHour, today, highQuality3d, roomLocation, facing]);
-  const [showHelp, setShowHelp] = useState(false);
   // LiDAR scan reference layer (GLB overlay + object ghost boxes). ON by
   // default when the room actually has scan data, so a user who just
   // finished a LiDAR scan immediately sees their detected furniture instead
@@ -377,8 +371,6 @@ export default function ThreeDPage() {
   // sofa never sees the sofa vanish. Set again whenever another room opens in this page.
   const setViewStage = useRoomStore((s) => s.setViewStage);
   const viewStage = useRoomStore((s) => s.viewStage);
-  /** The phone's stage list is open (MobileStagePicker). */
-  const [stageListOpen, setStageListOpen] = useState(false);
   /** The corner menu's rings are open: the stage banner steps aside, as they rise over it. */
   useEffect(() => {
     setViewStage(initialViewStage(openArgs));
@@ -499,34 +491,18 @@ export default function ThreeDPage() {
   });
   const [selectedWall, setSelectedWall] = useState<string | null>(null);
   const [showPanel, setShowPanel] = useState(false);
-  // Desktop-only edge-collapse toggles for the phase-stepper rail and design
-  // panel — separate from showPanel above, which drives the mobile bottom
-  // sheet. Both default open; tablet/mobile keep their own drawer pattern
-  // untouched (the toggle buttons themselves are hidden below lg).
-  const [leftOpen, setLeftOpen] = useState(true);
-  const [rightOpen, setRightOpen] = useState(true);
-  // The design panel is docked from lg up; below it is a sheet that can be closed (lib/plumbingStageOn).
-  const [panelDocked, setPanelDocked] = useState(() => typeof window !== 'undefined' && !!window.matchMedia?.(DOCKED_PANEL_QUERY).matches);
-  useEffect(() => {
-    const mq = typeof window !== 'undefined' ? window.matchMedia?.(DOCKED_PANEL_QUERY) : undefined;
-    if (!mq) return;
-    const on = () => setPanelDocked(mq.matches);
-    mq.addEventListener?.('change', on);
-    return () => mq.removeEventListener?.('change', on);
-  }, []);
   useEffect(() => {
     // Off at a camera station or the 360, which every render and saved frame is taken from (2026-11-18).
     const capturing = panorama || cameraStation != null;
-    useRoomStore.getState().setPlumbingStage(plumbingStageOn(activePhase, showPanel, panelDocked, capturing));
+    useRoomStore.getState().setPlumbingStage(plumbingStageOn(activePhase, showPanel, capturing));
     useRoomStore.getState().setPlumbingDrag(plumbingDragOn(activePhase, capturing));
-  }, [activePhase, showPanel, panelDocked, panorama, cameraStation]);
+  }, [activePhase, showPanel, panorama, cameraStation]);
 
   const controlsRef = useRef<OrbitControlsImpl | null>(null);
 
   // ── Surface radial menu (tap/press "aylana" on a wall/ceiling/floor) ──
-  // A fast path alongside the phase-stepper rail (SHOW_PHASE_STEPPER), not a
-  // replacement for it: tapping a surface opens a ring of context icons at
-  // the press point for quick edits without leaving the current phase.
+  // Tapping a surface opens a ring of context icons at the press point for
+  // quick edits without leaving the current phase.
   const { radial, holdBind, closeRadial, dismissRadial: dismissRing, armedOpening, disarmOpening, armOpening } = useSurfaceRadialMenu(controlsRef);
   /** A tap away from an open ring. One tap selected the surface and opened
    *  its ring; one tap elsewhere takes both away — unless that tap was the
@@ -592,8 +568,6 @@ export default function ThreeDPage() {
       if (lock.locked) lock.toggle();
       // Moving rooms is a mode with its bar over the top row: put down (it changes nothing by itself).
       useRoomMoveStore.getState().set(false);
-      // A desktop's tour points at the stage list and the design panel: both open for it.
-      if (!compact) { setLeftOpen(true); setRightOpen(true); }
     },
     // The wall picked on the first step goes when the tour does (the spec closes it at the end).
     onEnd: () => {
@@ -637,7 +611,7 @@ export default function ThreeDPage() {
   // A tour cut off last time left practice furniture in this room: out it goes once the room is in.
   usePendingPracticeCleanup({ roomId: room.id, roomReady, tourActive: studioTourActive });
   const tapHintShown = shouldShowTapHint({ seen: tapHintSeen, locked: viewLocked })
-    && !studioTourActive && (!compact || isStudioTourDone());
+    && !studioTourActive && isStudioTourDone();
 
   /**
    * Select a wall (or the floor) and, from a decorating phase, open the paint
@@ -955,9 +929,7 @@ export default function ThreeDPage() {
   const addSheetSection: 'wallpaper' | 'lyustra' | 'furniture' =
     activePhase === 'boyoq' ? 'wallpaper' : activePhase === 'montaj' ? 'lyustra' : 'furniture';
 
-  /** The corner arc's categories, read from the same sources the design panel
-   *  uses. `openPanelAt` is its escape hatch: a category with more items than
-   *  the arc holds ends in a button that opens the full panel instead. */
+  /** Opens the design panel at a stage. */
   const openPanelAt = useCallback((phase: 'boyoq' | 'chiroq' | 'mebel' | 'quvurlar' | 'jihozlar' | 'pol' | 'montaj') => {
     openPhasePanel(phase);
     setShowPanel(true);
@@ -965,9 +937,6 @@ export default function ThreeDPage() {
   // A tap on the boxed-in riser opens Quvurlar, where the bare riser drags (#365).
   const openPipes = useCallback(() => openPanelAt('quvurlar'), [openPanelAt]);
   const { toast } = useToast();
-  // A machine or rail picked from the arc that no wall had room for says so (2026-11-23).
-  const arcNotify = useCallback((message: string) => toast({ variant: 'warning', title: message }), [toast]);
-  const arcCategories = useArcCategories({ selectedWall, openPanelAt, notify: arcNotify });
 
   // The same query key and scope the design panel's Oboy tab uses, so the ring
   // and the panel share one cache entry and an upload in either shows in both.
@@ -1053,7 +1022,7 @@ export default function ThreeDPage() {
   // Keyboard shortcuts — desktop power-user navigation
   useThreeDKeyboardShortcuts({
     setToolMode, setSceneLightOn, setLightsOn, setPresetVersion,
-    selectedFurIdRef, selectedPartRef, setSelectedPart, setSelectedFurId, setSelectedWall, setShowHelp,
+    selectedFurIdRef, selectedPartRef, setSelectedPart, setSelectedFurId, setSelectedWall,
   });
 
   // Leaving part mode (or switching rooms) drops any live part selection
@@ -1078,28 +1047,12 @@ export default function ThreeDPage() {
   );
   const stageRoomKind = catalogRoomType(effectiveRoomType(useRoomStore((s) => s.roomType), useRoomStore((s) => s.name)));
   const stages = visibleStages(stageRoomKind);
-  const activeIdx = stages.findIndex(s => s.key === activePhase);
 
-  // Kept visible: the studio's responsive layout (collapsible edge rail,
-  // bottom-sheet panel on tablet/mobile) is built around this stepper being
-  // the primary phase-navigation surface. The long-press radial menu on
-  // walls/ceiling/floor is an additional, faster path for surface edits —
-  // not a replacement for the stepper.
-  const SHOW_PHASE_STEPPER = true;
-
+  // One layout on every width, the phone's (2026-12-06): no stage list down the left and no docked
+  // design panel on the right — the stages are ⋮ rows (PhoneMenuRows), and the panel is the sheet the
+  // floor, wall and ceiling rings open.
   return (
-    <div className="studio-no-select flex flex-col lg:flex-row h-full">
-
-      {SHOW_PHASE_STEPPER && (
-        <PhaseStageNav
-          leftOpen={leftOpen}
-          setLeftOpen={setLeftOpen}
-          activeIdx={activeIdx}
-          setActivePhase={pickStage}
-          stages={stages}
-          tourId={compact ? undefined : "stage"}
-        />
-      )}
+    <div className="studio-no-select flex flex-col h-full">
 
       {/* ── Center: toolbar + canvas ─────────────────────────────── */}
       <div className="flex-1 flex flex-col min-w-0">
@@ -1120,15 +1073,15 @@ export default function ThreeDPage() {
           rooms={aptRooms}
           activeRoomId={room.id}
           onOpenRoom={openRoom}
-          onOpenSmeta={compact ? () => navigate(`/smeta/${room.id}${location.search}`) : undefined}
-          // On a phone, move-rooms and "My renders" are rows here rather than a second row of
+          onOpenSmeta={() => navigate(`/smeta/${room.id}${location.search}`)}
+          // Move-rooms and "My renders" are rows here rather than a second row of
           // buttons over the 3D (owner's brief 2026-12-02, «B1»).
-          moveRooms={compact && flatShown && !viewLocked && showsEditingCorners({ panorama, cameraStation })
+          moveRooms={flatShown && !viewLocked && showsEditingCorners({ panorama, cameraStation })
             ? { on: moveRoomsOn, toggle: toggleMoveRooms } : undefined}
-          gallery={compact && savedRenders.length > 0 && showsEditingCorners({ panorama, cameraStation })
+          gallery={savedRenders.length > 0 && showsEditingCorners({ panorama, cameraStation })
             ? { count: savedRenders.length, open: () => { setRenderMode('gallery'); setShowRender(true); } } : undefined}
-          // On a phone the stage and the room's kind lead the menu (owner's brief 2026-12-02, «ha, topshir»).
-          top={compact && !planShown ? (
+          // The stage and the room's kind lead the menu (owner's brief 2026-12-02, «ha, topshir»).
+          top={!planShown ? (
             <PhoneMenuRows
               roomId={storeRoomId === room.id ? room.id : undefined}
               stages={stages}
@@ -1147,21 +1100,14 @@ export default function ThreeDPage() {
             is display:none in 2D mode, so anything pinned inside it would
             vanish — and the switch itself has to stay put so its knob can
             animate across the swap). */}
-        <div className="flex-1 min-h-0 flex flex-col lg:flex-row relative">
+        <div className="flex-1 min-h-0 flex flex-col relative">
         {/* Stories-style tab navigation — owns this viewport's top row
             (arrows at the corners, current tab name centered), which is why
             the corner control clusters below all start at top-16 instead of
             top-3: the strip keeps one consistent click spot on every tab. */}
-        {/* In the header row when there is a slot for it, floating over the
-            viewport otherwise. Inline there: the overlay variant positions
-            itself absolutely, which inside a flex header would sit it over
-            the title. */}
-        {/* On a small screen (lib/compactStudio) the strip is left out and the
-            smeta is a ⋮ menu row instead, so the floating header is just its buttons and
-            the 3D view gets the screen. */}
-        {tabSlot
-          ? compact ? null : createPortal(<StudioTabStrip roomId={room.id} variant="inline" />, tabSlot)
-          : <StudioTabStrip roomId={room.id} />}
+        {/* Left out while there is a header row: the smeta is a ⋮ menu row instead, so the
+            floating header is just its buttons and the 3D view gets the screen. */}
+        {!tabSlot && <StudioTabStrip roomId={room.id} />}
         {/* Mebelirovka: one viewport at a time. The 2D/3D pill switch swaps
             the full-width top-view plan editor ('2d') for the live 3D
             viewport ('3d', the default). z-20 matches the other corner
@@ -1221,44 +1167,29 @@ export default function ThreeDPage() {
           onPointerDownCapture={() => { if (tapHintShown) markTapHintSeen(); }}
         >
 
-          {/* Below lg: once, how to reach the tools — tap a surface. The
-              room/stage pill that sat at the top was removed at the user's
-              request (2026-11-07). */}
-          {/* The 3D at a stage (spec 2026-11-18): on a phone the stage pill (the desktop has the left
-              list), then what is not in yet and the way back to the finished room. */}
-          {/* z-30 like the tap hint, under every sheet; while the stage list is open it goes over the
-              3D's own floating buttons (drei <Html>, z 83) too. */}
-          {/* On a phone (spec 2026-12-01; laid out again 2026-12-02, «ha, topshir») the bottom row is
+          {/* The 3D at a stage (spec 2026-11-18): what is not in yet and the way back to the finished room. */}
+          {/* Spec 2026-12-01 (laid out again 2026-12-02, «ha, topshir»): the bottom row is
               undo/redo alone, in the middle, 44 pt: the stage pill and the room-type chip that stood
               there are rows of the ⋮ menu now (PhoneMenuRows, passed to ToolsDrawerPanel above). The
               stage banner stays over it. No corner menu: the owner had it taken off the phone
               (2026-12-02, «Butunlay olib tashla»); what it held is on the floor, wall and ceiling rings. */}
-          {compact ? (
-            !tourHidesFloating && !planShown && (
-              <div
-                data-testid="phone-bottom-bar"
-                className="pointer-events-none absolute bottom-3 left-3 right-3 z-30 flex flex-col items-start gap-2"
-              >
-                <StageBanner compact />
-                <div data-testid="phone-bottom-row" className="flex w-full items-center justify-center">
-                  <div data-tour="undo" className="pointer-events-auto flex-shrink-0">
-                    <UndoRedoButtons floating />
-                  </div>
+          {!tourHidesFloating && !planShown && (
+            <div
+              data-testid="phone-bottom-bar"
+              className="pointer-events-none absolute bottom-3 left-3 right-3 z-30 flex flex-col items-start gap-2"
+            >
+              <StageBanner compact />
+              <div data-testid="phone-bottom-row" className="flex w-full items-center justify-center">
+                <div data-tour="undo" className="pointer-events-auto flex-shrink-0">
+                  <UndoRedoButtons floating />
                 </div>
               </div>
-            )
-          ) : (
-            <div className={`pointer-events-none absolute inset-x-3 top-16 flex flex-col items-start gap-2 lg:top-3 lg:items-center ${stageListOpen ? 'z-[250]' : 'z-30'}`}>
-              {!tourHidesFloating && <>
-                <MobileStagePicker stages={stages} view={viewStage} onPick={pickStage} onFull={() => setViewStage('full')} onOpenChange={setStageListOpen} />
-                <StageBanner />
-              </>}
             </div>
           )}
 
-          {/* Moving rooms, on a phone: its button is a ⋮ row now (owner's brief 2026-12-02, «B1»),
+          {/* Moving rooms: its button is a ⋮ row now (owner's brief 2026-12-02, «B1»),
               so the mode says it is on, at the top, with the way out. */}
-          {compact && moveRoomsOn && !viewLocked && showsEditingCorners({ panorama, cameraStation }) && (
+          {moveRoomsOn && !viewLocked && showsEditingCorners({ panorama, cameraStation }) && (
             <MoveModeBar onDone={toggleMoveRooms} />
           )}
 
@@ -1268,7 +1199,7 @@ export default function ThreeDPage() {
           <TapDebugPanel />
 
           {tapHintShown && (
-            <div className="pointer-events-none absolute inset-x-3 bottom-24 z-30 md:hidden">
+            <div className="pointer-events-none absolute inset-x-3 bottom-24 z-30">
               <TapHint onDismiss={markTapHintSeen} />
             </div>
           )}
@@ -1286,46 +1217,11 @@ export default function ThreeDPage() {
               slot-level top-right control row (next to the 2D/3D switch), so
               it is skipped here. */}
 
-          {/* Navigation help card — top-32 keeps it clear of the view-mode
-              segmented control pinned at top-16 in the same corner (which in
-              turn sits below the tab strip's top row). */}
-          {showHelp && (
-            <div className="absolute top-32 right-3 z-30 w-72 max-w-[90%] bg-white/97 backdrop-blur rounded-2xl shadow-xl border border-gray-200 p-4 text-[12px] leading-5 text-gray-700">
-              <div className="flex items-center justify-between mb-2">
-                <p className="font-bold text-gray-900">{t('studio.yordam.boshqaruv')}</p>
-                <button onClick={() => setShowHelp(false)} className="text-gray-400 hover:text-gray-600 font-bold">✕</button>
-              </div>
-              <p className="font-semibold text-gray-500 text-[10px] uppercase tracking-wide mb-1">{t('studio.yordam.sichqoncha')}</p>
-              <ul className="space-y-0.5 mb-2">
-                <li>{t('studio.yordam.chap_tugma')}</li>
-                <li>{t("studio.yordam.sichqoncha_ong")}</li>
-                <li>{t("studio.yordam.gildirak")}</li>
-                <li>{t('studio.yordam.ikki_marta')}</li>
-                <li>{t("studio.yordam.bosh_joy")}</li>
-                <li>{t("studio.yordam.oqlar")}</li>
-              </ul>
-              <p className="font-semibold text-gray-500 text-[10px] uppercase tracking-wide mb-1">{t('studio.yordam.sensor')}</p>
-              <ul className="space-y-0.5 mb-2">
-                <li>{t('studio.yordam.bir_barmoq')}</li>
-                <li>{t("studio.yordam.ikki_barmoq")}</li>
-              </ul>
-              <p className="font-semibold text-gray-500 text-[10px] uppercase tracking-wide mb-1">{t('studio.yordam.klaviatura')}</p>
-              <ul className="space-y-0.5">
-                <li><b>1–5</b> {t("studio.yordam.tanlash_1_5")}</li>
-                <li><b>K</b> {t('studio.yordam.ichki_tashqi')}</li>
-                <li><b>N</b> {t('studio.yordam.kun_tun')}{' \u00a0 '}<b>L</b> {t('studio.yordam.chiroqlar')}</li>
-                <li><b>F</b> {t('studio.yordam.markazlash')}{' \u00a0 '}<b>Del</b> {t("studio.yordam.ochirish")}</li>
-                <li><b>Esc</b> {t("studio.yordam.esc")}</li>
-              </ul>
-            </div>
-          )}
-
           {/* Mebelirovka quick actions — doors/windows editor + 3D model import */}
           {isMebelTab && !tourHidesFloating && (
-            // top-28 below sm: the 2D/3D + view-mode row (also at
-            // top-16, right-anchored) spans nearly the whole width on phones
-            // and would run over these pills; from sm up both tiers fit.
-            <div className="absolute top-28 sm:top-16 left-3 z-10 flex flex-col gap-2">
+            // top-28: the 2D/3D + view-mode row (at top-16, right-anchored)
+            // spans nearly the whole width of a phone and would run over these pills.
+            <div className="absolute top-28 left-3 z-10 flex flex-col gap-2">
               <button
                 onClick={() => setElementsSheetOpen(true)}
                 title={t("studio.eshik_deraza_tahrirlash")}
@@ -1353,9 +1249,9 @@ export default function ThreeDPage() {
 
           {/* Bottom-left: the cameras, the lock, "My renders" and the chosen
               camera's Render — see CameraBar. */}
-          {/* The phone's camera, AI designer and lock stand in the header row (spec 2026-12-01),
+          {/* The camera, AI designer and lock stand in the header row (spec 2026-12-01),
               beside ? and ⋮; without a header slot to go into, at the top right of the view. */}
-          {compact && !tourHidesFloating && (() => {
+          {!tourHidesFloating && (() => {
             const tools = (
               <PhoneTopTools
                 listOpen={cameraListOpen}
@@ -1377,8 +1273,6 @@ export default function ThreeDPage() {
             return tabSlot ? createPortal(tools, tabSlot) : <div className="absolute right-3 top-3 z-30">{tools}</div>;
           })()}
           {!tourHidesFloating && <CameraBar
-            compact={compact}
-            lockTourVariant={lockTourVariant}
             listOpen={cameraListOpen}
             onToggleList={() => setCameraListOpen((open) => !open)}
             onPick={enterCamera}
@@ -1396,32 +1290,12 @@ export default function ThreeDPage() {
             onRenderStill={requestViewCapture}
             savedCount={savedRenders.length}
             onOpenGallery={() => { setRenderMode('gallery'); setShowRender(true); }}
-            viewLocked={viewLocked}
-            onToggleLock={onToggleViewLock}
-            showMoveRooms={!compact && !viewLocked && flatShown}
-            moveRoomsOn={moveRoomsOn}
-            onToggleMoveRooms={toggleMoveRooms}
-            onOpenAi={() => setShowAiSheet(true)}
             flatShown={flatShown}
           />}
 
-          {/* Bottom-right corner: the arc menu, on a tablet-wide browser only (640–1023 px) — a
-              desktop reaches all of this from the design panel and the tools drawer. Never on a
-              phone: the owner had it taken off (2026-12-02, «Butunlay olib tashla»), and what it held
-              is on the floor, wall and ceiling rings (cornerItemsOnRings.test). The tour runs on a
-              phone only, so the arc has no tour wiring left. */}
-          {!compact && showsEditingCorners({ panorama, cameraStation }) && <div className="lg:hidden">
-            <QuarterArcMenu
-              className="bottom-1 right-1"
-              label={t("studio.qoshish_menyusi")}
-              categories={arcCategories}
-            />
-          </div>}
-
           {/* The tour's furniture step: «Polni bosing → Mebel → buyum». Its hole is the 3D, its hand
               points at the floor; there only while the floor's Mebel has a piece to place (the step is
-              dropped otherwise, as it was with an empty corner menu). Taps go through. A desktop's
-              tour has the same step (its rings have the same Mebel). */}
+              dropped otherwise, as it was with an empty corner menu). Taps go through. */}
           {showsEditingCorners({ panorama, cameraStation }) && floorMebelHasPieces && (
             <div data-tour="floor-mebel" data-tour-hand-y="0.78" aria-hidden="true" className="pointer-events-none absolute inset-0" />
           )}
@@ -1514,13 +1388,10 @@ export default function ThreeDPage() {
         </div>
       </div>
 
-      {/* ── Right: contextual design panel ───────────────────────── */}
+      {/* ── The design panel: a sheet the rings open ─────────────── */}
       <DesignPanelDock
-        tourId={compact ? undefined : "design"}
         showPanel={showPanel}
         setShowPanel={setShowPanel}
-        rightOpen={rightOpen}
-        setRightOpen={setRightOpen}
         room={room}
         activePhase={activePhase}
         selectedWall={selectedWall}
@@ -1591,7 +1462,7 @@ export default function ThreeDPage() {
         // In Montaj a wall tap is for a socket or a switch (kitchen QA 2026-11-18 K6).
         radialOpenOn={activePhase === "montaj" && radial?.surface === "wall" ? "elektr" : undefined}
         radialItems={(r) => tourRingItems(buildRadialItems(r, {
-          phone: compact,
+          phone: true,
           roomType: menuRoomTypeNow,
           setSelectedWall, setActivePhase: openPhasePanel, setShowPanel, createOpening,
           placeElectrical: placeElectricalAt,

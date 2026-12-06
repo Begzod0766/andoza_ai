@@ -1,7 +1,8 @@
 /**
  * The corner menu is gone from the phone (owner, 2026-12-02: «Butunlay olib tashla»). Everything it
  * offered has to be on the floor, wall or ceiling ring instead, so nothing is lost with it. This walks
- * the corner menu's own items (useArcCategories) and finds each one on a phone's ring.
+ * the corner menu's own items (as useArcCategories built them; it went with the tablet layout on
+ * 2026-12-06) and finds each one on a phone's ring.
  *
  *   corner item                        → ring (phone)
  *   Mebel → room → model               → floor/wall «Mebel» (own room, «Boshqa xonalar»)

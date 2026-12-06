@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, fireEvent, waitFor, within, act } from '@testing-library/react'
+import { render, waitFor, act } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom'
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query'
 import { useRoomStore } from '@/store/roomStore'
@@ -81,13 +81,6 @@ function renderStudio(at: string, list: () => ServerRoom[] = () => Object.values
   return document.querySelector('header')!
 }
 
-async function pickType(header: HTMLElement, label: RegExp, value: string) {
-  fireEvent.click(await within(header).findByRole('button', { name: label }))
-  fireEvent.change(within(header).getByLabelText('Xona turi'), { target: { value } })
-}
-
-const typePatches = () => updateRoom.mock.calls.filter(([, d]) => 'room_type' in d)
-
 beforeEach(() => {
   tick = 0
   server = { A: room('A', 'mehmonxona'), B: room('B', 'yotoqxona') }
@@ -98,42 +91,8 @@ beforeEach(() => {
 })
 
 describe('each room of a flat keeps its own type', () => {
-  it('switching rooms on the same mount shows the new room its own type, and the pick went to the first room only', async () => {
-    const header = renderStudio('A')
-    await waitFor(() => expect(useRoomStore.getState().roomId).toBe('A'))
-    await pickType(header, /Mehmonxona/, 'oshxona')
-    await waitFor(() => expect(server.A.room_type).toBe('oshxona'))
-
-    act(() => goTo('B'))
-    await waitFor(() => expect(useRoomStore.getState().roomId).toBe('B'))
-    expect(useRoomStore.getState().roomType).toBe('yotoqxona')
-    expect(await within(header).findByRole('button', { name: /Yotoqxona/ })).toBeInTheDocument()
-    expect(within(header).queryByText('Oshxona')).not.toBeInTheDocument()
-    expect(typePatches()).toEqual([['A', { room_type: 'oshxona' }]])
-    expect(server.B.room_type).toBe('yotoqxona')
-  })
-
-  it("changing the second room's type leaves the first room's alone, and coming back shows the first room's own", async () => {
-    // The flat's list as the 3D view held it when the page opened: read before any pick.
-    const listAtOpen = Object.values(structuredClone(server))
-    const header = renderStudio('A', () => listAtOpen)
-    await waitFor(() => expect(useRoomStore.getState().roomId).toBe('A'))
-    await pickType(header, /Mehmonxona/, 'oshxona')
-    await waitFor(() => expect(server.A.room_type).toBe('oshxona'))
-
-    act(() => goTo('B'))
-    await waitFor(() => expect(useRoomStore.getState().roomId).toBe('B'))
-    await pickType(header, /Yotoqxona/, 'bolalar')
-    await waitFor(() => expect(server.B.room_type).toBe('bolalar'))
-    expect(server.A.room_type).toBe('oshxona')
-    expect(typePatches()).toEqual([['A', { room_type: 'oshxona' }], ['B', { room_type: 'bolalar' }]])
-
-    act(() => goTo('A'))
-    await waitFor(() => expect(useRoomStore.getState().roomId).toBe('A'))
-    await waitFor(() => expect(useRoomStore.getState().roomType).toBe('oshxona'))
-    expect(await within(header).findByRole('button', { name: /Oshxona/ })).toBeInTheDocument()
-  })
-
+  // The header's type badge went with the desktop layout (2026-12-06): the type is a ⋮ row
+  // (PhoneMenuRows), so what is left here is the store's side of it.
   it("a reload into another room never shows the persisted draft's type as this room's", async () => {
     // Room A was open with type oshxona when the page was reloaded on room B: the store comes back
     // from localStorage (roomId is not persisted), and B is still being fetched.
@@ -143,42 +102,13 @@ describe('each room of a flat keeps its own type', () => {
     let arrive: (r: ServerRoom) => void = () => {}
     getRoom.mockImplementationOnce(() => new Promise((res) => { arrive = res }))
 
-    const header = renderStudio('B')
-    await within(header).findByText(/×/)
+    renderStudio('B')
+    await waitFor(() => expect(getRoom).toHaveBeenCalledWith('B'))
     expect(useRoomStore.getState().roomType).not.toBe('oshxona')
-    expect(within(header).queryByText('Oshxona')).not.toBeInTheDocument()
 
     act(() => arrive(structuredClone(server.B)))
     await waitFor(() => expect(useRoomStore.getState().roomId).toBe('B'))
     expect(useRoomStore.getState().roomType).toBe('yotoqxona')
-    expect(await within(header).findByRole('button', { name: /Yotoqxona/ })).toBeInTheDocument()
-  })
-
-  it("while the next room is still being fetched, the header does not give it the previous room's type", async () => {
-    server.A.room_type = 'oshxona'
-    const header = renderStudio('A')
-    await waitFor(() => expect(useRoomStore.getState().roomId).toBe('A'))
-    expect(await within(header).findByRole('button', { name: /Oshxona/ })).toBeInTheDocument()
-
-    let arrive: (r: ServerRoom) => void = () => {}
-    getRoom.mockImplementationOnce(() => new Promise((res) => { arrive = res }))
-    act(() => openFromMenu('B'))
-    await waitFor(() => expect(getRoom).toHaveBeenCalledWith('B'))
-    expect(within(header).queryByText('Oshxona')).not.toBeInTheDocument()
-
-    act(() => arrive(structuredClone(server.B)))
-    expect(await within(header).findByRole('button', { name: /Yotoqxona/ })).toBeInTheDocument()
-  })
-
-  it("when the next room cannot be fetched, the header never shows the previous room's type as its own", async () => {
-    server.A.room_type = 'oshxona'
-    const header = renderStudio('A')
-    await waitFor(() => expect(useRoomStore.getState().roomId).toBe('A'))
-    getRoom.mockImplementationOnce(() => Promise.reject(new Error('HTTP 502')))
-    act(() => openFromMenu('B'))
-    await waitFor(() => expect(getRoom).toHaveBeenCalledWith('B'))
-    await new Promise((r) => setTimeout(r, 20))
-    expect(within(header).queryByText('Oshxona')).not.toBeInTheDocument()
   })
 
   it("when the next room cannot be fetched, an edit never autosaves the previous room's design into it", async () => {
