@@ -2124,7 +2124,8 @@
       },
       "privacy": "Maxfiylik siyosati",
       "deleteAccount": "Hisobni o'chirish",
-      "copyright": "© 2026 andoza.ai"
+      "copyright": "© 2026 andoza.ai",
+      "credits": "3D modellar mualliflari"
     },
     "paint": {
       "label": "Ilova qanday ishlaydi — bo'yoq hikoyasi",
@@ -2408,6 +2409,17 @@
       ],
       "login": "Kirish",
       "back": "Bosh sahifaga qaytish"
+    },
+    "credits": {
+      "title": "3D modellar mualliflari",
+      "intro": "Studio katalogidagi ba'zi 3D modellar Sketchfab'dan, Creative Commons Attribution 4.0 (CC BY 4.0) litsenziyasi bilan olingan. Bu litsenziya har bir model muallifini ko'rsatishni talab qiladi: ular quyida.",
+      "changes": "Modellar Studio uchun moslangan: haqiqiy o'lchamga keltirilgan, buriltirilgan, polga markazlangan va teksturalari siqilgan.",
+      "by": "muallif: {{author}} (Sketchfab)",
+      "license": "Litsenziya",
+      "loading": "Yuklanmoqda…",
+      "empty": "Hozircha bunday modellar yo'q.",
+      "error": "Ro'yxatni yuklab bo'lmadi. Keyinroq qayta urinib ko'ring.",
+      "back": "Bosh sahifaga"
     }
   },
   "share": {

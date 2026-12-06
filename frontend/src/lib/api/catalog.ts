@@ -96,3 +96,23 @@ export async function listAllCatalogFurniture(
 export async function getCatalogFurniture(id: string): Promise<CatalogFurniture> {
   return apiClient<CatalogFurniture>(`/furniture/${encodeURIComponent(id)}`);
 }
+
+// ---------- Model credits (CC BY authors, the public /mualliflar page) ----------
+
+/** A live catalog model whose licence (CC BY 4.0) asks for credit — mirrors `ModelCreditOut`. */
+export interface ModelCredit {
+  id: string;
+  name_uz: string;
+  room_type: string | null;
+  thumbnail_url: string | null;
+  /** The model's own title on Sketchfab. */
+  title: string;
+  author: string;
+  source_url: string;
+  license: string;
+  license_url: string;
+}
+
+export async function listModelCredits(): Promise<ModelCredit[]> {
+  return apiClient<ModelCredit[]>("/model-credits");
+}
