@@ -1,6 +1,6 @@
 {
   "_izoh": "Poly Haven'dan CC0 modellar (tijoriy foydalanish mumkin, muallif ko'rsatish shart emas), docs/research/2026-12-06-cc0-poly-haven-modellar.md. Seed: app/seed_cc0_models.py. O'lchamlar sm, model_yaw dan keyin (footprint_w — studiyada eni, footprint_d — chuqurligi).",
-  "version": 1,
+  "version": 2,
   "items": [
     {"slug": "classicnightstand_01", "source": "https://polyhaven.com/a/ClassicNightstand_01",
      "name_uz": "Tumbochka klassik, to'q yog'och", "category": "shkaf", "room_type": "yotoqxona",
@@ -53,6 +53,18 @@
     {"slug": "ornate_mirror_01", "source": "https://polyhaven.com/a/ornate_mirror_01",
      "name_uz": "Ko'zgu, naqshinkor ramka", "category": "boshqa", "room_type": "hammom",
      "placement": "devor", "model_yaw": 0, "footprint_w": 48.6, "footprint_d": 2.6, "height_cm": 74.4,
-     "styles": ["neoklassika", "klassik"]}
+     "styles": ["neoklassika", "klassik"]},
+    {"slug": "chandelier_02", "source": "https://polyhaven.com/a/Chandelier_02",
+     "name_uz": "Qandil chiroq, klassik", "category": "lampa", "room_type": null,
+     "placement": "shift", "model_yaw": 0, "footprint_w": 68.0, "footprint_d": 62.0, "height_cm": 85.0,
+     "styles": ["klassik", "neoklassika"], "since": 2},
+    {"slug": "modern_ceiling_lamp_01", "source": "https://polyhaven.com/a/modern_ceiling_lamp_01",
+     "name_uz": "Osma chiroq, shar plafon", "category": "lampa", "room_type": null,
+     "placement": "shift", "model_yaw": 0, "footprint_w": 43.0, "footprint_d": 43.0, "height_cm": 95.0,
+     "styles": ["zamonaviy", "minimalist"], "since": 2},
+    {"slug": "industrial_wall_sconce", "source": "https://polyhaven.com/a/industrial_wall_sconce",
+     "name_uz": "Bra chiroq, loft", "category": "lampa", "room_type": null,
+     "placement": "devor", "model_yaw": 0, "footprint_w": 15.0, "footprint_d": 25.0, "height_cm": 34.0,
+     "styles": ["loft"], "since": 2}
   ]
 }

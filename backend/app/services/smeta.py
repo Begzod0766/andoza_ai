@@ -3216,11 +3216,18 @@ _LIGHT_WORK_LABELS: tuple[tuple[str, str], ...] = (
     ("spot", "Ish: spot chiroq o'rnatish"),
 )
 _NOT_FITTED_LIGHTS: frozenset[str] = frozenset({"floor_lamp"})
+# A shop's lamp placed as a model (Furniture category "lampa", 2026-12-06), by where it hangs: a
+# chandelier or pendant from the ceiling is fitted as the studio's own chandelier, a bra on a wall as
+# its own bra. A floor or table lamp ("pol") is plugged in.
+_LAMP_WORK_GROUP: dict[str, str] = {"shift": "hanging", "devor": "ceiling"}
 
 
-def _light_work_lines(room: "Room") -> list[ComputedLine]:
+def _light_work_lines(room: "Room", catalog: "dict | None" = None) -> list[ComputedLine]:
     """One «Ish: ...» line per light group with the count of its placed lights (room.state
-    ['lights'], as _light_lines reads them). These are the lights' own fitting: «Ish: elektr
+    ['lights'], as _light_lines reads them), and of the shop's lamps placed as models (room.state
+    ['furniture'] whose active catalog row is a "lampa", by its ``placement``). A lamp model is
+    bought on its «Jihoz: ...» line (_furniture_lines), never on a «Chiroq: ...» one, so it is
+    counted once; this is only its fitting. These are the lights' own fitting: «Ish: elektr
     nuqtalarini o'rnatish» counts only the wall devices, never a light."""
     groups: dict[str, int] = {}
     for item in (room.state or {}).get("lights") or []:
@@ -3231,6 +3238,15 @@ def _light_work_lines(room: "Room") -> list[ComputedLine]:
             continue
         group = _LIGHT_WORK_GROUP.get(kind, "ceiling")
         groups[group] = groups.get(group, 0) + 1
+    for item in (room.state or {}).get("furniture") or []:
+        if not isinstance(item, dict) or not item.get("furniture_id"):
+            continue
+        row = (catalog or {}).get(furniture_catalog_key(str(item["furniture_id"])))
+        if row is None or not getattr(row, "is_active", False) or getattr(row, "category", None) != "lampa":
+            continue
+        group = _LAMP_WORK_GROUP.get(str(getattr(row, "placement", None) or "pol"))
+        if group:
+            groups[group] = groups.get(group, 0) + 1
     lines = [
         _finish_work_line(label, groups[g], "dona", f"electrics.work_light_{g}_uzs", "chiroq", file="bathroom_extras")
         for g, label in _LIGHT_WORK_LABELS if groups.get(g)
@@ -4037,7 +4053,7 @@ def compute_estimate(
     #     from the electrical line below, which only prices the wiring.    #
     # ------------------------------------------------------------------ #
     lines.extend(_light_lines(room, catalog))
-    lines.extend(_light_work_lines(room))
+    lines.extend(_light_work_lines(room, catalog))
     # 4b'. A bathroom's extractor fan, with the electrics but not of the wiring plan.
     lines.extend(_fan_lines(room, catalog, norms_map))
 

@@ -63,7 +63,7 @@ import { useSurfaceRadialMenu } from "./three-d/useSurfaceRadialMenu";
 import { buildRadialItems, type RingFixture } from "./three-d/radialMenuItems";
 import type { RadialItem } from "@/components/studio/SurfaceRadialMenu";
 import { mebelRingHasPieces } from "./three-d/mebelRing";
-import { hangOnWall, placeOnFloor, type MebelPick } from "@/features/studio/placeAt";
+import { hangFromCeiling, hangOnWall, placeOnFloor, type MebelPick } from "@/features/studio/placeAt";
 import { dragToPositionMm } from "./three-d/TowelRails3D";
 import { wallWalk } from "@/lib/plumbingRuns";
 import { useOpeningCreation } from "./three-d/useOpeningCreation";
@@ -732,9 +732,9 @@ export default function ThreeDPage() {
    * piece hung where the wall was. The 3D goes forward to the stage that draws furniture, and the new piece
    * is selected, as a tap on it would.
    */
-  function placedMebel(id: string | null) {
+  function placedMebel(id: string | null, stage: 'mebel' | 'chiroq' = 'mebel') {
     if (!id) return;
-    setViewStage(stageAfterPlacing('mebel', useRoomStore.getState().viewStage, visibleStages(stageRoomKind).map((st) => st.key)));
+    setViewStage(stageAfterPlacing(stage, useRoomStore.getState().viewStage, visibleStages(stageRoomKind).map((st) => st.key)));
     selectFurniture(id);
   }
   /** The rings' «Mebel» source and actions. A function, so it reads the store selectors declared below. */
@@ -745,6 +745,9 @@ export default function ThreeDPage() {
       onFloor: (pick: MebelPick, point: { x: number; y: number; z: number }) => placedMebel(placeOnFloor(pick, point)),
       onWall: (pick: MebelPick, wallId: string, point: { x: number; y: number; z: number } | undefined) =>
         placedMebel(hangOnWall(pick, wallId, point ?? null)),
+      // A ceiling lamp off the ceiling ring's «Chiroq»: hung over the tapped spot, seen from Chiroq on.
+      onCeiling: (pick: MebelPick, point: { x: number; y: number; z: number } | undefined) =>
+        placedMebel(hangFromCeiling(pick, point ?? null), 'chiroq'),
     };
   }
 

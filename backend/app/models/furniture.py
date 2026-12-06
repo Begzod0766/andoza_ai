@@ -4,7 +4,7 @@ import uuid
 from datetime import datetime
 
 from sqlalchemy import BigInteger, Boolean, CheckConstraint, DateTime, ForeignKey, Numeric, SmallInteger, String, func
-from sqlalchemy.dialects.postgresql import ARRAY, UUID
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
@@ -106,6 +106,12 @@ class Furniture(Base):
         Numeric(6, 2),
         nullable=True,
         comment="Height in centimetres; lets the AI layout keep tall pieces away from windows",
+    )
+    attribution: Mapped[dict | None] = mapped_column(
+        JSONB,
+        nullable=True,
+        comment="Credit the model's licence requires (CC BY): title, author, source_url, "
+                "license, license_url; null when none is needed",
     )
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     status: Mapped[str] = mapped_column(

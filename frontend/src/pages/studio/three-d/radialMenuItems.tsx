@@ -27,7 +27,7 @@ import { Droplets, Heater, MoreHorizontal, Rows3, SlidersHorizontal, Square, Sto
 import { visibleStages } from "@/lib/phases";
 import { catalogRoomType } from "@/lib/roomType";
 import { splitForRoom, type RoomMenu } from "@/lib/roomMenus";
-import { mebelRingButton } from "./mebelRing";
+import { ceilingLampItems, mebelRingButton } from "./mebelRing";
 import { wallpaperName } from "@/lib/wallpaperName";
 import type { CatalogFurniture } from "@/lib/api";
 import type { UserFurnitureEntry } from "@/store/types";
@@ -120,6 +120,8 @@ type RadialDeps = {
       uploads: readonly UserFurnitureEntry[];
       onFloor: (pick: MebelPick, point: { x: number; y: number; z: number }) => void;
       onWall: (pick: MebelPick, wallId: string, point: { x: number; y: number; z: number } | undefined) => void;
+      /** A ceiling lamp (catalog `lampa`, `placement = 'shift'`) off the ceiling's «Chiroq»: hung over the tapped spot. */
+      onCeiling?: (pick: MebelPick, point: { x: number; y: number; z: number } | undefined) => void;
     };
     /** A phone (useCompactStudio): it has no corner menu any more (owner, 2026-12-02, «Butunlay olib
      *  tashla»), so the few things only that menu had are on the rings — the catalog's plumbing (floor
@@ -481,7 +483,7 @@ function surfaceItems(r: NonNullable<RadialState>, deps: RadialDeps): RadialItem
         key: 'light', label: i18n.t('studio.radial.chiroq'), icon: RadialIcons.light,
         childLabel: i18n.t('studio.radial.chiroq'),
         onSelect: () => {},
-        children: LIGHT_TYPES.map((t) => ({
+        children: [...LIGHT_TYPES.map((t): RadialItem => ({
           key: `light:${t.id}`,
           label: i18n.t(t.nameKey),
           icon: RadialIcons.light,
@@ -490,6 +492,12 @@ function surfaceItems(r: NonNullable<RadialState>, deps: RadialDeps): RadialItem
           fill: <LightPreview typeId={t.id} />,
           onSelect: () => placeLight(r.point, t.id),
         })),
+          // Then the catalog's ceiling lamps (a chandelier, a pendant) and the uploads marked «Shift»:
+          // a ceiling tap says where they hang, as it does for the fixtures.
+          ...(mebel?.onCeiling
+            ? ceilingLampItems({ catalog: mebel.catalog, uploads: mebel.uploads, onPick: (pick) => mebel.onCeiling!(pick, r.point) })
+            : []),
+        ],
       },
       {
         // The cornice belongs to the ceiling edge, so it is offered from the

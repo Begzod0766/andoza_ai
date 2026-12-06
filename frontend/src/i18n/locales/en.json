@@ -783,6 +783,7 @@
       "pick_hint": "Pick a type, then click a spot on the 2D plan.",
       "lm_k": "{{lm}} lm · {{k}}K",
       "in_room": "Light fixtures in the room ({{n}})",
+      "shop_lamps": "Shop lamps",
       "clear_all": "Delete all",
       "empty_plan": "No light fixtures yet. Pick a type above, then click the exact spot on the 2D plan.",
       "empty_3d": "No light fixtures yet. Pick a type above — the fixture goes to the middle of the room, then drag it into place in 3D.",
@@ -2123,7 +2124,8 @@
       },
       "privacy": "Privacy Policy",
       "deleteAccount": "Delete account",
-      "copyright": "© 2026 andoza.ai"
+      "copyright": "© 2026 andoza.ai",
+      "credits": "3D model credits"
     },
     "paint": {
       "label": "How it works — paint story",
@@ -2406,6 +2408,17 @@
         }
       ],
       "login": "Sign in",
+      "back": "Back to home"
+    },
+    "credits": {
+      "title": "3D model credits",
+      "intro": "Some 3D models in the Studio catalog come from Sketchfab under the Creative Commons Attribution 4.0 (CC BY 4.0) licence. It requires crediting each model's author: they are listed below.",
+      "changes": "The models were adapted for the Studio: scaled to real size, turned, centred on the floor, and their textures compressed.",
+      "by": "by {{author}} (Sketchfab)",
+      "license": "Licence",
+      "loading": "Loading…",
+      "empty": "No such models yet.",
+      "error": "Could not load the list. Please try again later.",
       "back": "Back to home"
     }
   },

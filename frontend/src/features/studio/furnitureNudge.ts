@@ -8,7 +8,7 @@ import { roomExtents } from '@/lib/roomDims'
 import { FUR_WALL_GAP, halfExtentsToBounds, planToWorld, worldToPlan, type RoomBounds } from '@/lib/furnitureBounds'
 import { resolveFurnitureRotation, type Obstacle } from '@/lib/furnitureCollision'
 import { showToast } from '@/components/ui/Toast'
-import { isHung } from '@/lib/furnitureMount'
+import { isHung, isOnCeiling } from '@/lib/furnitureMount'
 
 /**
  * The toolbar's one-tap transforms for the selected piece: a quarter turn and a size step (QA
@@ -81,7 +81,8 @@ export function turnFurnitureQuarter(id: string, dir: 1 | -1 = 1): boolean {
   const bounds = furnitureRoomBounds(s.geometry)
   const own = halfSize(id)
   // A hung piece above takes no floor.
-  const others: Obstacle[] = s.furniture.filter((f) => f.id !== id && !isHung(f)).map((f) => {
+  // A ceiling piece turns clear of the other ceiling pieces, a floor piece of the floor's.
+  const others: Obstacle[] = s.furniture.filter((f) => f.id !== id && !isHung(f) && isOnCeiling(f) === isOnCeiling(item)).map((f) => {
     const h = halfSize(f.id)
     return {
       at: worldToPlan({ x: f.x / 1000, z: f.y / 1000 }, bounds),

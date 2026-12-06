@@ -57,7 +57,7 @@ function useDrawnShift(item: PlacedFurniture): number {
 import { turnedSize, yawRadians, type ModelYaw } from "@/lib/modelYaw";
 import { lengthStretch } from "@/lib/modelSize";
 import { furnitureRoomBounds, measuredFootprints } from "./furnitureNudge";
-import { hungDragPose, hungDrawnPose, isHung, wallPlane } from "@/lib/furnitureMount";
+import { ceilingElevationMm, hungDragPose, hungDrawnPose, isHung, isOnCeiling, wallPlane } from "@/lib/furnitureMount";
 
 // ─── Shared furniture entry (catalog + user-uploaded) ─────────────────────────
 
@@ -199,8 +199,10 @@ function stretchAxes(ls: number, yaw: ModelYaw | undefined): [number, number, nu
   return yaw === 90 || yaw === 270 ? [1, 1, ls] : [ls, 1, 1]
 }
 
-/** How far off the floor a piece is drawn, metres: a hung one at its height (lib/furnitureMount). */
-function hungY(item: PlacedFurniture): number {
+/** How far off the floor a piece is drawn, metres: a hung one at its height, one from the ceiling with
+ *  its top at the ceiling by the height it is drawn at, `drawnH` metres (lib/furnitureMount). */
+function hungY(item: PlacedFurniture, drawnH = 0, ceilingMm = 0): number {
+  if (isOnCeiling(item)) return ceilingElevationMm(drawnH * 1000, ceilingMm) / 1000
   return isHung(item) ? (item.elevationMm ?? 0) / 1000 : 0
 }
 
@@ -213,7 +215,7 @@ function drawnPosition(item: PlacedFurniture, drawn: { w: number; d: number; h: 
   const pose = isHung(item) ? hungDrawnPose(geometry, item, drawn, ceilingMm) : null
   return pose
     ? { x: pose.x / 1000, y: pose.elevationMm / 1000, z: pose.y / 1000 }
-    : { x: item.x / 1000, y: hungY(item), z: item.y / 1000 }
+    : { x: item.x / 1000, y: hungY(item, drawn.h, ceilingMm), z: item.y / 1000 }
 }
 
 export function FurnitureItem({ item }: { item: PlacedFurniture }) {
@@ -908,7 +910,7 @@ export function DraggableFurnitureModels({
     return raycaster.ray.intersectPlane(wallPlaneRef.current, out) !== null
   }
 
-  /** At a stage (spec 2026-11-18): a bathroom's fixtures from Jihozlar, everything else from Mebel. */
+  /** At a stage (spec 2026-11-18): a bathroom's fixtures from Jihozlar, a catalog lamp from Chiroq, everything else from Mebel. */
   function drawnHere(item: { furniture_id: string; name?: string }): boolean {
     if (viewStage === 'full') return true
     const row = catalogFurniture.find((f) => f.id === item.furniture_id)
@@ -960,9 +962,11 @@ export function DraggableFurnitureModels({
    */
   function obstaclesFor(skipId: string): Obstacle[] {
     const out: Obstacle[] = []
+    // A piece from the ceiling keeps off the other ceiling pieces only, a floor piece off the floor's.
+    const onCeiling = isOnCeiling(furnitureRef.current.find((f) => f.id === skipId) ?? {})
     for (const f of furnitureRef.current) {
       // A piece hung on a wall takes no floor: a cabinet goes under a mirror (spec 2026-12-02).
-      if (f.id === skipId || isHung(f)) continue
+      if (f.id === skipId || isHung(f) || isOnCeiling(f) !== onCeiling) continue
       const fp = footprintsRef.current.get(f.id)
       if (!fp) continue
       out.push({
@@ -1042,7 +1046,12 @@ export function DraggableFurnitureModels({
     }
     // Position and angle are both live in every mode: a move has to know which
     // way the model faces, and a turn may have to shift it to find the room.
-    dragPosRef.current.set(item.x / 1000, hungY(item), item.y / 1000)
+    {
+      // From where it is drawn: a ceiling piece by its drawn height, so the press does not make it jump.
+      const entry = resolveEntry(item.furniture_id)
+      const h = heightsRef.current.get(item.id) ?? (entry?.sizeM.h || 0.8) * (item.scaleOverride ?? 1)
+      dragPosRef.current.set(item.x / 1000, hungY(item, h, useRoomStore.getState().ceilingHeight), item.y / 1000)
+    }
     grabOffsetRef.current = { x: 0, z: 0 }
     hungDragRef.current = null
     const plane = isHung(item) ? wallPlane(geometry, item.wallId!) : null
@@ -1230,7 +1239,7 @@ export function DraggableFurnitureModels({
       if (solved) {
         dragRotRef.current = solved.rotation
         const w = planToWorld(solved.at, roomBounds)
-        dragPosRef.current.set(w.x, 0, w.z)
+        dragPosRef.current.set(w.x, dragPosRef.current.y, w.z)
         invalidate()
       }
     }
@@ -1276,7 +1285,7 @@ export function DraggableFurnitureModels({
           obstaclesFor(draggingIdRef.current!),
         )
         const { x, z } = planToWorld(fitted, roomBounds)
-        dragPosRef.current.set(x, 0, z)
+        dragPosRef.current.set(x, dragPosRef.current.y, z)
       } else if (toolMode === 'rotate') {
         const deltaX = e.clientX - rotateStartXRef.current
         const rawRot = rotateStartAngleRef.current - deltaX * (Math.PI / 120)
@@ -1291,7 +1300,7 @@ export function DraggableFurnitureModels({
         if (solved) {
           dragRotRef.current = solved.rotation
           const w = planToWorld(solved.at, roomBounds)
-          dragPosRef.current.set(w.x, 0, w.z)
+          dragPosRef.current.set(w.x, dragPosRef.current.y, w.z)
         }
       } else if (toolMode === 'scale') {
         const deltaY = scaleStartYRef.current - e.clientY // drag up = bigger
@@ -1369,7 +1378,7 @@ export function DraggableFurnitureModels({
             <FurniturePlaceholder
               itemId={item.id}
               x={item.x / 1000}
-              y={hungY(item)}
+              y={hungY(item, loadingSize(item).h, useRoomStore.getState().ceilingHeight)}
               z={item.y / 1000}
               rotation={item.rotation}
               size={loadingSize(item)}

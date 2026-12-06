@@ -2,7 +2,8 @@
 
 The data pins what the studio relies on: valid category / room / placement / yaw, a model and a
 card picture on disk for every row, sizes in centimetres, names the studio reads as the right kind
-of piece (``infer_role``), and no lamps (the studio has no place for a catalog lamp yet). The seed runs once
+of piece (``infer_role``), and the lamps (catalog version 2) hung from the ceiling or on a wall, with names the
+AI designer reads as lights and leaves out of its furniture. The seed runs once
 per catalog version, never adds a name twice, and takes its uploads back out when it fails.
 
 No database: ``_FakeSession`` answers the few statements the seed issues.
@@ -30,10 +31,12 @@ ITEMS = CATALOG["items"]
 # ---------------------------------------------------------------------------
 
 def test_every_row_is_a_valid_catalog_piece():
-    assert len(ITEMS) == 13
+    assert len(ITEMS) == 16
+    assert CATALOG["version"] == 2
     assert len({i["slug"] for i in ITEMS}) == len(ITEMS)
     assert len({i["name_uz"] for i in ITEMS}) == len(ITEMS)
     for item in ITEMS:
+        assert 1 <= cc0.item_since(item) <= CATALOG["version"], item["slug"]
         assert item["category"] in FURNITURE_CATEGORIES, item["slug"]
         assert item["room_type"] is None or item["room_type"] in ROOM_TYPES, item["slug"]
         assert item["placement"] in PLACEMENTS, item["slug"]
@@ -57,7 +60,7 @@ def test_every_row_has_its_model_and_picture_on_disk():
 
 
 def test_names_read_as_the_piece_they_are():
-    roles = {i["slug"]: infer_role(i["category"], i["name_uz"]) for i in ITEMS}
+    roles = {i["slug"]: infer_role(i["category"], i["name_uz"]) for i in ITEMS if i["category"] != "lampa"}
     assert roles["classicnightstand_01"] == roles["painted_wooden_nightstand"] == "nightstand"
     assert roles["modern_coffee_table_01"] == roles["coffee_table_round_01"] == "coffee_table"
     assert roles["modern_wooden_cabinet"] == "tv_unit"
@@ -69,12 +72,27 @@ def test_names_read_as_the_piece_they_are():
     assert not {"bathtub", "sink", "toilet", "shower", "bidet"} & set(roles.values())
 
 
-def test_no_lamps_yet():
-    # The studio cannot hang a catalog model from the ceiling (no "shift" placement) and its rings
-    # leave lamps out: Poly Haven's chandelier, ceiling lamp and sconce wait for that.
-    assert not [i for i in ITEMS if i["category"] == "lampa" or i["placement"] == "shift"]
-    # Nor does any name read as a light, which the AI designer would drop from its furniture.
-    assert not any(_LIGHT_LIKE.search(i["name_uz"]) for i in ITEMS)
+def test_the_lamps_hang_and_come_in_version_2():
+    # The studio hangs a catalog lamp (2026-12-06): "shift" from the ceiling, its top at the ceiling,
+    # "devor" on a wall as a hung piece. They came with catalog version 2, for every room.
+    lamps = {i["slug"]: i for i in ITEMS if i["category"] == "lampa"}
+    assert {s: (i["placement"], i["since"], i["room_type"]) for s, i in lamps.items()} == {
+        "chandelier_02": ("shift", 2, None),
+        "modern_ceiling_lamp_01": ("shift", 2, None),
+        "industrial_wall_sconce": ("devor", 2, None),
+    }
+    assert {s: (i["footprint_w"], i["footprint_d"], i["height_cm"]) for s, i in lamps.items()} == {
+        "chandelier_02": (68.0, 62.0, 85.0),
+        "modern_ceiling_lamp_01": (43.0, 43.0, 95.0),
+        "industrial_wall_sconce": (15.0, 25.0, 34.0),
+    }
+    # Only a lamp hangs from the ceiling, and every version-1 row is still there.
+    assert all(i["category"] == "lampa" for i in ITEMS if i["placement"] == "shift")
+    assert sum(1 for i in ITEMS if cc0.item_since(i) == 1) == 13
+    # A lamp's name reads as a light: the AI designer leaves it out of its furniture (it lights a
+    # room with the studio's own fixtures); no other name does.
+    assert all(_LIGHT_LIKE.search(i["name_uz"]) for i in lamps.values())
+    assert not any(_LIGHT_LIKE.search(i["name_uz"]) for i in ITEMS if i["category"] != "lampa")
 
 
 # ---------------------------------------------------------------------------
@@ -189,11 +207,21 @@ async def test_the_seed_adds_every_model_once(env):
         assert row.glb_key.endswith(".glb") and row.thumbnail_key.endswith("_thumb.jpg")
         assert (row.room_type, row.placement, row.model_yaw) == (item["room_type"], item["placement"], item["model_yaw"])
         assert row.styles_source == "manual"
-    assert [m.key for m in session.of(SeedMarker)] == ["cc0_models_v1"]
+    assert [m.key for m in session.of(SeedMarker)] == ["cc0_models_v2"]
 
     again = await cc0.seed_cc0_models()
-    assert again == {"status": "already_seeded", "version": 1}
+    assert again == {"status": "already_seeded", "version": 2}
     assert len(session.of(Furniture)) == len(ITEMS)
+
+
+async def test_a_database_at_version_1_gets_only_the_lamps(env):
+    session, uploads, *_ = env
+    session.rows.append(SeedMarker(key="cc0_models_v1"))
+    result = await cc0.seed_cc0_models()
+    assert result["status"] == "seeded" and result["from_version"] == 1 and result["furniture"] == 3
+    assert sorted(r.name_uz for r in session.of(Furniture)) == ["Bra chiroq, loft", "Osma chiroq, shar plafon", "Qandil chiroq, klassik"]
+    assert {r.placement for r in session.of(Furniture)} == {"shift", "devor"}
+    assert len(uploads) == 6
 
 
 async def test_a_deleted_model_is_not_put_back(env):

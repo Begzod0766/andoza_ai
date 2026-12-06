@@ -34,8 +34,10 @@ export function stageAfterPlacing(item: PhaseKey, view: ViewStage, stages: reado
   return view === 'full' || drawnAt(item, view, stages) ? view : item
 }
 
-/** A piece of furniture's stage: a bathroom fixture comes with Jihozlar; in a kitchen the sink sits in its cabinet, so Mebel. */
+/** A piece of furniture's stage: a bathroom fixture comes with Jihozlar; in a kitchen the sink sits in its cabinet, so Mebel.
+ *  A catalog lamp (a chandelier, a bra) is a light: it comes with Chiroq, as the studio's own fixtures do. */
 export function furnitureStage(name: string, category: string | null | undefined, roomKind: string | undefined): PhaseKey {
+  if (category === 'lampa') return 'chiroq'
   return ROLE_GROUP[inferRole(category ?? null, name)] === 'plumbing' && roomKind !== 'oshxona' ? 'jihozlar' : 'mebel'
 }
 

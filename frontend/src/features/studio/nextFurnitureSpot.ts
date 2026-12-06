@@ -12,7 +12,7 @@ import type { Rect } from '@/lib/aiDesignLayout'
 import { riserKeepClear } from '@/lib/bathroomBoxes'
 import { effectiveRoomType } from '@/lib/roomType'
 import { showToast } from '@/components/ui/Toast'
-import { isHung } from '@/lib/furnitureMount'
+import { ceilingElevationMm, isHung, isOnCeiling } from '@/lib/furnitureMount'
 
 /** A model of unknown size is taken as this, metres. */
 const UNKNOWN = { w: 0.6, d: 0.6, h: 0.8 }
@@ -54,10 +54,12 @@ export function placedFurnitureBoxes(s: ReturnType<typeof useRoomStore.getState>
     const size = sizeOf(f.furniture_id) ?? UNKNOWN
     const k = f.scaleOverride ?? 1
     const w = f.lengthCm && f.lengthCm > 0 ? f.lengthCm / 100 : size.w * k
-    const hung = isHung(f)
+    const h = size.h * k
+    // Off the floor: on a wall at its height, or from the ceiling with its top at the ceiling.
+    const y0 = isOnCeiling(f) ? ceilingElevationMm(h * 1000, s.ceilingHeight) / 1000 : isHung(f) ? (f.elevationMm ?? 0) / 1000 : null
     return {
-      x: f.x, y: f.y, rotation: f.rotation, w, d: size.d * k, h: size.h * k, id: f.id, name: nameOf(f), role: roleOf(f.furniture_id),
-      ...(hung ? { hung: true, y0: (f.elevationMm ?? 0) / 1000 } : {}),
+      x: f.x, y: f.y, rotation: f.rotation, w, d: size.d * k, h, id: f.id, name: nameOf(f), role: roleOf(f.furniture_id),
+      ...(y0 !== null ? { hung: true, y0 } : {}),
     }
   })
 }
