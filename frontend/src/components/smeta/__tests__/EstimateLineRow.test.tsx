@@ -23,6 +23,10 @@ describe('EstimateLineRow: one quantity line (phone QA 2026-12-06 #3, #10)', () 
 
   it('a formula that says more is still shown', () => {
     row(line({ label: 'Styajka aralashmasi', formula: "20.00 m² × 100 kg/m² (5 sm) = 2000.0 kg → 50 qop (40 kg)", quantity: 50, unit: 'qop' }))
-    expect(screen.getByText(/= 2000 kg/)).toBeInTheDocument()
+    // Raw text: the default matcher would read the no-break spaces as plain ones.
+    const raw = { normalizer: (text: string) => text }
+    expect(screen.getByText(/= 2000\u00a0kg/, raw)).toBeInTheDocument()
+    // The thickness and its unit stay on one line (phone QA 2026-12-06 c, #4).
+    expect(screen.getByText(/\(5\u00a0sm\)/, raw)).toBeInTheDocument()
   })
 })

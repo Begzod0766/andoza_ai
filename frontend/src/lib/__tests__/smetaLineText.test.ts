@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import i18n from "@/i18n";
-import { localizeFormula, localizeLabel, localizeUnit, localizeWarning, trimDecimals } from "@/lib/smetaLineText";
+import { keepUnitsTogether, localizeFormula, localizeLabel, localizeUnit, localizeWarning, trimDecimals } from "@/lib/smetaLineText";
 
 const en = i18n.getFixedT("en");
 const ru = i18n.getFixedT("ru");
@@ -397,5 +397,16 @@ describe("a note's decimals (phone QA 2026-12-06 b #3)", () => {
     expect(localizeFormula("9.0 m² × 0.15 kg/m² = 1.35 kg", uz)).toBe("9 m² × 0.15 kg/m² = 1.35 kg");
     expect(localizeFormula("8.20 m² × 1.10 (chiqindi) = 9.02 m²", uz)).toBe("8.2 m² × 1.1 (chiqindi) = 9.02 m²");
     expect(localizeFormula("Ø110 quvur 15 000 so'm", uz)).toBe("Ø110 quvur 15 000 so'm");
+  });
+});
+
+
+describe("keepUnitsTogether (phone QA 2026-12-06 c, #4)", () => {
+  const nb = "\u00a0";
+  it("binds a number to its unit and its thousands, and leaves the operators breakable", () => {
+    expect(keepUnitsTogether("20 m² × 100 kg/m² (5 sm) = 2000 kg → 50 qop"))
+      .toBe(`20${nb}m² × 100${nb}kg/m² (5${nb}sm) = 2000${nb}kg → 50${nb}qop`);
+    expect(keepUnitsTogether("3 litr × 45 000 so'm")).toBe(`3${nb}litr × 45${nb}000${nb}so'm`);
+    expect(keepUnitsTogether("5 + 1 = 6")).toBe("5 + 1 = 6");
   });
 });

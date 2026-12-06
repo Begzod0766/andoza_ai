@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { intlLocale } from "@/i18n";
 import type { EstimateLine } from "@/lib/api";
 import { GROUP_COLOUR, formatQuantity, groupKeyFor } from "@/lib/smetaGroups";
-import { localizeFormula, localizeLabel, localizeUnit, localizeWarning } from "@/lib/smetaLineText";
+import { keepUnitsTogether, localizeFormula, localizeLabel, localizeUnit, localizeWarning } from "@/lib/smetaLineText";
 import { GROUP_ICON } from "./groupIcon";
 
 /** The digits of `text`, a decimal's trailing zeros dropped first: «20.00 m²» is «20 m²». */
@@ -123,7 +123,7 @@ export function EstimateLineRow({
           </p>
         )}
         {line.formula && !repeatsQuantityLine(line) && (
-          <p className="mt-0.5 text-xs leading-snug text-ink-muted">{localizeFormula(line.formula, t)}</p>
+          <p className="mt-0.5 text-xs leading-snug text-ink-muted">{keepUnitsTogether(localizeFormula(line.formula, t))}</p>
         )}
         {line.warning && <p className="mt-1 text-xs leading-snug text-warn">{localizeWarning(line.warning, t)}</p>}
       </div>
