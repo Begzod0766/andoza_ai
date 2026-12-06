@@ -134,6 +134,17 @@ function RecessedProfile(): ReactElement {
   )
 }
 
+/** A film a little under the slab, held at each wall by its baguette (part D, 2026-12-06). */
+function StretchProfile() {
+  const filmY = SLAB_Y + 4
+  return (
+    <>
+      <Profile d={`M${WALL_L},${SLAB_Y} L${WALL_L},${filmY + 2} L${WALL_R},${filmY + 2} L${WALL_R},${SLAB_Y}`} />
+      <path d={`M${WALL_L + 2},${filmY} L${WALL_R - 2},${filmY}`} stroke="#5AA9E6" strokeWidth={1.5} fill="none" />
+    </>
+  )
+}
+
 const PROFILES: Record<CeilingDesignId, () => ReactElement> = {
   flat: FlatProfile,
   double_layer: DoubleLayerProfile,
@@ -141,6 +152,7 @@ const PROFILES: Record<CeilingDesignId, () => ReactElement> = {
   border: BorderProfile,
   non_drop: NonDropProfile,
   recessed: RecessedProfile,
+  stretch: StretchProfile,
 }
 
 export function CeilingPreview({

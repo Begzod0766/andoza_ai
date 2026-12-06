@@ -424,6 +424,10 @@
         "recessed": {
           "label": "Nishli shift",
           "hint": "Yashirin nish — yumshoq va hashamatli yorug'lik beradi."
+        },
+        "stretch": {
+          "label": "Natyajnoy shift",
+          "hint": "Cho'zma PVX plyonka — tekis, bir kunda o'rnatiladi; bo'yash kerak emas."
         }
       },
       "ceiling_range": {
@@ -947,7 +951,22 @@
       "screed_thickness": "Styajka qalinligi",
       "screed_cm": "{{cm}} sm",
       "screed_hint": "Smetada styajka quyish ishi va aralashma qoplari pol maydoni bo'yicha hisoblanadi.",
-      "demontaj_as_all": "Umumiydek"
+      "demontaj_as_all": "Umumiydek",
+      "stretch_finish": "Plyonka",
+      "stretch_matte": "Mat",
+      "stretch_glossy": "Yaltiroq",
+      "rad_title": "Isitish (radiator)",
+      "rad_hint": "Xona {{area}} m² — taxminan {{count}} seksiya kerak (1 seksiya ≈ {{per}} m²).",
+      "rad_item": "Radiator {{n}}",
+      "rad_wall_label": "Devor",
+      "rad_wall": "Devor {{wall}}",
+      "rad_sections": "Seksiyalar",
+      "rad_less": "Seksiyani kamaytirish",
+      "rad_more": "Seksiya qo'shish",
+      "rad_position": "Devor boshidan",
+      "rad_auto": "Deraza tagiga avtomatik qo'yish",
+      "rad_add": "Devorga radiator qo'shish",
+      "rad_short": "{{placed}} seksiya qo'yildi, xonaga taxminan {{count}} kerak."
     },
     "mebel": {
       "drop_here": "Rasmni qo'yib yuboring",
@@ -1496,7 +1515,14 @@
       "work_light_hanging": "Ish: qandil yoki osma chiroq o'rnatish",
       "work_light_ceiling": "Ish: shift chirog'ini o'rnatish",
       "work_light_spot": "Ish: spot chiroq o'rnatish",
-      "work_led_strip": "Ish: LED lenta o'rnatish"
+      "work_led_strip": "Ish: LED lenta o'rnatish",
+      "stretch_matte": "Natyajnoy shift (mat)",
+      "stretch_glossy": "Natyajnoy shift (yaltiroq)",
+      "work_stretch": "Ish: natyajnoy shift o'rnatish",
+      "work_stretch_hole": "Ish: natyajnoy shiftga chiroq teshigi",
+      "radiator_section": "Radiator seksiyasi (bimetall)",
+      "radiator_kit": "Radiator ulash to'plami (kran, kronshteyn, quvur)",
+      "work_radiator": "Ish: radiator o'rnatish"
     },
     "unit": {
       "qop_one": "qop",
@@ -1543,7 +1569,8 @@
       "wall_tile_norm": "Narx taxminiy — do'konda plitka topilmadi, o'rtacha narx olindi.",
       "tile_norm": "Narx taxminiy — do'konda bu mahsulot topilmadi, o'rtacha narx olindi.",
       "extras_norm": "Narx taxminiy — do'konda bu jihoz topilmadi, o'rtacha narx olindi.",
-      "fan_cable_len": "Kabel uzunligi taxminiy — ventilyator eng yaqin chiroq liniyasiga ulanadi deb olindi."
+      "fan_cable_len": "Kabel uzunligi taxminiy — ventilyator eng yaqin chiroq liniyasiga ulanadi deb olindi.",
+      "stretch_ceiling": "Taxminiy hisob — baget va kesimlar xona shakliga qarab farq qiladi, ustaga tasdiqlang."
     },
     "formula": {
       "wall_head": "Devor {{wall}}",
@@ -1609,7 +1636,11 @@
       "mashina_other": "mashina",
       "under_fixtures": "jihozlar ostida",
       "banka_one": "banka",
-      "banka_other": "banka"
+      "banka_other": "banka",
+      "seksiya_one": "seksiya",
+      "seksiya_other": "seksiya",
+      "radiator_one": "radiator",
+      "radiator_other": "radiator"
     },
     "shop": {
       "view_shops": "Do'konlar bo'yicha",

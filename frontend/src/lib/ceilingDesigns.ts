@@ -27,6 +27,7 @@ export type CeilingDesignId =
   | 'border'
   | 'non_drop'
   | 'recessed'
+  | 'stretch'
 
 export interface CeilingSettings {
   /** How far the ceiling drops below the structural slab, mm. */
@@ -43,7 +44,12 @@ export interface CeilingSettings {
   stripK: number
   /** Plaster finish colour. */
   color: string
+  /** A stretch ceiling's film (part D, 2026-12-06): matte, or glossy with a sheen. */
+  finish: StretchFinish
 }
+
+export type StretchFinish = 'matte' | 'glossy'
+export const STRETCH_FINISHES: StretchFinish[] = ['matte', 'glossy']
 
 export type CeilingSettingKey = keyof CeilingSettings
 
@@ -67,6 +73,7 @@ export const CEILING_SETTING_DEFAULTS: CeilingSettings = {
   strip: true,
   stripK: 3000,
   color: '#F4F1EA',
+  finish: 'matte',
 }
 
 export const CEILING_DESIGNS: CeilingDesign[] = [
@@ -120,12 +127,38 @@ export const CEILING_DESIGNS: CeilingDesign[] = [
     uses: ['drop', 'border', 'gap', 'strip', 'stripK', 'color'],
     defaults: { drop: 130, border: 380, gap: 70 },
   },
+  {
+    // A PVC film stretched on a wall baguette a few centimetres under the slab (part D,
+    // 2026-12-06). Not a box: the slab itself takes the film's finish (ceilingSlabFinish).
+    id: 'stretch',
+    labelKey: 'studio.lib.ceiling.stretch.label',
+    hintKey: 'studio.lib.ceiling.stretch.hint',
+    lighting: ['downlight', 'spotlight', 'chandelier'],
+    uses: ['finish', 'color'],
+    defaults: { drop: 0, strip: false },
+  },
 ]
 
 export const DEFAULT_CEILING_DESIGN: CeilingDesignId = 'non_drop'
 
 export function ceilingDesign(id: string | undefined): CeilingDesign {
   return CEILING_DESIGNS.find((d) => d.id === id) ?? CEILING_DESIGNS[4]
+}
+
+/**
+ * How the ceiling's slab is shaded: plaster, or a stretch film's (part D, 2026-12-06). A glossy
+ * film is close to a mirror and picks up a little more of the room; a matte one has a faint sheen
+ * plaster lacks. `plasterEnv` is the plaster's own envMapIntensity, which the callers already use.
+ */
+export function ceilingSlabFinish(
+  designId: string | undefined,
+  settings: Partial<CeilingSettings> | undefined,
+  plasterEnv: number,
+): { roughness: number; metalness: number; envMapIntensity: number } {
+  if (designId !== 'stretch') return { roughness: 0.95, metalness: 0, envMapIntensity: plasterEnv }
+  return settings?.finish === 'glossy'
+    ? { roughness: 0.12, metalness: 0.05, envMapIntensity: 0.35 }
+    : { roughness: 0.8, metalness: 0, envMapIntensity: plasterEnv }
 }
 
 /** Global defaults, then the design's own, then whatever the user changed. */
@@ -136,9 +169,9 @@ export function resolveCeilingSettings(
   return { ...CEILING_SETTING_DEFAULTS, ...design.defaults, ...saved }
 }
 
-/** Slider bounds for the panel, in mm. `strip` and `color` are not sliders. */
+/** Slider bounds for the panel, in mm. `strip`, `color` and `finish` are not sliders. */
 export const CEILING_SETTING_RANGE: Record<
-  Exclude<CeilingSettingKey, 'strip' | 'color'>,
+  Exclude<CeilingSettingKey, 'strip' | 'color' | 'finish'>,
   { labelKey: TKey; min: number; max: number; step: number; unit: string }
 > = {
   drop: { labelKey: 'studio.lib.ceiling_range.drop', min: 40, max: 400, step: 10, unit: 'mm' },
@@ -219,6 +252,7 @@ export function buildCeilingParts(
 
   switch (design.id) {
     case 'non_drop':
+    case 'stretch':
       break
 
     case 'flat': {
@@ -342,6 +376,7 @@ export function ceilingPerimeterY(
       return H - drop - SHEET - innerDrop
     case 'floating':
     case 'non_drop':
+    case 'stretch':
     default:
       return H
   }

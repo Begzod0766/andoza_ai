@@ -9,6 +9,7 @@ import {
   CEILING_SETTING_RANGE,
   buildCeilingParts,
   ceilingDesign,
+  ceilingSlabFinish,
   resolveCeilingSettings,
   type CeilingDesignId,
 } from '../ceilingDesigns'
@@ -25,8 +26,8 @@ function partsFor(id: CeilingDesignId, overrides = {}) {
 const ALL_IDS = CEILING_DESIGNS.map((d) => d.id)
 
 describe('the catalogue', () => {
-  it('has the six profiles, each with lighting to go with it', () => {
-    expect(ALL_IDS).toEqual(['flat', 'double_layer', 'floating', 'border', 'non_drop', 'recessed'])
+  it('has the six profiles and the stretch ceiling, each with lighting to go with it', () => {
+    expect(ALL_IDS).toEqual(['flat', 'double_layer', 'floating', 'border', 'non_drop', 'recessed', 'stretch'])
     for (const d of CEILING_DESIGNS) {
       expect(d.lighting.length).toBeGreaterThan(0)
       expect(d.label).not.toBe('')
@@ -42,7 +43,7 @@ describe('the catalogue', () => {
   it('only offers sliders for settings a design actually uses', () => {
     for (const d of CEILING_DESIGNS) {
       for (const key of d.uses) {
-        if (key === 'strip' || key === 'color') continue
+        if (key === 'strip' || key === 'color' || key === 'finish') continue
         expect(CEILING_SETTING_RANGE[key], `${d.id} uses ${key}`).toBeDefined()
       }
     }
@@ -61,8 +62,18 @@ describe('buildCeilingParts', () => {
     expect(partsFor('non_drop')).toEqual([])
   })
 
+  it('builds nothing for a stretch ceiling — the slab takes the film\'s finish', () => {
+    expect(partsFor('stretch')).toEqual([])
+  })
+
+  it('shades a stretch film matte or glossy, and plaster as before', () => {
+    expect(ceilingSlabFinish('non_drop', undefined, 0.1)).toEqual({ roughness: 0.95, metalness: 0, envMapIntensity: 0.1 })
+    expect(ceilingSlabFinish('stretch', undefined, 0.1).roughness).toBe(0.8)
+    expect(ceilingSlabFinish('stretch', { finish: 'glossy' }, 0.1).roughness).toBeLessThan(0.2)
+  })
+
   it('builds something for every other profile', () => {
-    for (const id of ALL_IDS.filter((i) => i !== 'non_drop')) {
+    for (const id of ALL_IDS.filter((i) => i !== 'non_drop' && i !== 'stretch')) {
       expect(partsFor(id).length, id).toBeGreaterThan(0)
     }
   })
