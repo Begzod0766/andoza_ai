@@ -160,6 +160,9 @@ run_seed app.seed_demo_stores "demo stores (presentation)"
 # Free CC0 (Poly Haven) 3-D models for the studio catalog, once per catalog version
 # (seed_markers cc0_models_v<N>); uploads its GLBs and pictures to storage itself.
 run_seed app.seed_cc0_models "CC0 studio models"
+# Sketchfab CC BY 4.0 models, the same way (seed_markers cc_by_models_v<N>). Each row carries its
+# author credit (furniture.attribution), shown on the public /mualliflar page.
+run_seed app.seed_cc_by_models "CC BY studio models"
 # The /materials response is cached 10 min; drop those keys so freshly seeded
 # rows appear immediately.
 docker compose -f "$COMPOSE_FILE" exec -T redis sh -c "redis-cli --scan --pattern 'materials:*' | xargs -r redis-cli DEL" || true

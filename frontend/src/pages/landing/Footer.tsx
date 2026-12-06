@@ -9,6 +9,7 @@ export default function Footer() {
     { label: t("landing.footer.links.ustalar"), to: "/login" },
     { label: t("landing.footer.links.kirish"), to: "/login" },
     { label: t("landing.footer.privacy"), to: "/privacy" },
+    { label: t("landing.footer.credits"), to: "/mualliflar" },
     { label: t("landing.footer.deleteAccount"), to: "/delete-account" },
   ];
 

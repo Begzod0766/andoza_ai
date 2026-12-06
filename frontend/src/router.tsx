@@ -104,6 +104,7 @@ const Photo360Page = lazy(untilReload(() => import("@/pages/scan/Photo360Page"))
 const DrawRoomPage = lazy(untilReload(() => import("@/pages/scan/DrawRoomPage")));
 const LandingPage = lazy(untilReload(() => import("@/pages/LandingPage")));
 const PrivacyPage = lazy(untilReload(() => import("@/pages/PrivacyPage")));
+const CreditsPage = lazy(untilReload(() => import("@/pages/CreditsPage")));
 const DeleteAccountPage = lazy(untilReload(() => import("@/pages/DeleteAccountPage")));
 const MebelListPage = lazy(untilReload(() => import("@/pages/mebel/MebelListPage")));
 const MebelOffcutsPage = lazy(untilReload(() => import("@/pages/mebel/MebelOffcutsPage")));
@@ -124,6 +125,11 @@ const routes: RouteObject[] = [
   {
     path: "/privacy",
     element: withSuspense(<PrivacyPage />),
+  },
+  // Public credits for the CC BY 4.0 models in the studio catalog (linked from the landing footer).
+  {
+    path: "/mualliflar",
+    element: withSuspense(<CreditsPage />),
   },
   // Public «Korobka smetasi» waitlist with the A/B price test (spec 2026-12-04-smeta-navbat-design).
   // Not the room estimate at /smeta/:roomId below.

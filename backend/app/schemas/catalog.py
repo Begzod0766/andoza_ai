@@ -32,6 +32,19 @@ class PaginatedFurniture(BaseModel):
     per_page: int
 
 
+class ModelCreditOut(BaseModel):
+    """One catalogue model whose licence (CC BY 4.0) asks for credit, for the /mualliflar page."""
+    id: UUID
+    name_uz: str
+    room_type: str | None
+    thumbnail_url: str | None
+    title: str
+    author: str
+    source_url: str
+    license: str
+    license_url: str
+
+
 class StoreOut(BaseModel):
     id: UUID
     name: str

@@ -21,7 +21,7 @@ from app.models.material import Material
 from app.models.material_offer import MaterialOffer
 from app.models.store import Store, in_open_shop
 from app.models.usta import Usta
-from app.schemas.catalog import FurnitureOut, PaginatedFurniture, RegionOut, StoreOut
+from app.schemas.catalog import FurnitureOut, ModelCreditOut, PaginatedFurniture, RegionOut, StoreOut
 from app.schemas.material import MaterialOut, PaginatedMaterials
 from app.schemas.material_offer import MaterialOfferOut
 from app.schemas.usta import UstaOut
@@ -241,6 +241,39 @@ async def list_furniture(
     )
     await cache_set(cache_key, payload.model_dump(mode="json"), ttl=_CATALOG_CACHE_TTL)
     return payload
+
+
+_CREDIT_FIELDS = ("title", "author", "source_url", "license", "license_url")
+
+
+@router.get(
+    "/model-credits",
+    response_model=list[ModelCreditOut],
+    summary="Live catalogue models whose licence asks for credit (CC BY): the /mualliflar page",
+)
+async def list_model_credits(request: Request, db: DbSession) -> list[ModelCreditOut]:
+    # Under "furniture:", so a seed or an admin edit that clears the catalogue cache clears this too.
+    cache_key = f"furniture:credits:v1:{request_base_url(request)}"
+    cached = await cache_get(cache_key)
+    if cached is not None:
+        return [ModelCreditOut.model_validate(c) for c in cached]
+    rows = (await db.execute(
+        select(Furniture)
+        .where(Furniture.attribution.is_not(None), Furniture.is_active.is_(True), in_open_shop(Furniture))
+        .order_by(Furniture.name_uz, Furniture.id)
+    )).scalars().all()
+    credits = [
+        ModelCreditOut(
+            id=f.id, name_uz=f.name_uz, room_type=f.room_type,
+            thumbnail_url=absolute_media_url(request, f.thumbnail_key),
+            **{k: str(f.attribution[k]) for k in _CREDIT_FIELDS},
+        )
+        for f in rows
+        # A hand-edited row missing a field is left out rather than shown half-credited.
+        if isinstance(f.attribution, dict) and all(f.attribution.get(k) for k in _CREDIT_FIELDS)
+    ]
+    await cache_set(cache_key, [c.model_dump(mode="json") for c in credits], ttl=_CATALOG_CACHE_TTL)
+    return credits
 
 
 @router.get(

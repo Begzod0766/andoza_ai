@@ -3,6 +3,7 @@
 *.glb filter=lfs diff=lfs merge=lfs -text
 *.gltf filter=lfs diff=lfs merge=lfs -text
 
-# The CC0 seed's models (app/seed_cc0_models.py) are small (<2 MB each) and must reach the
+# The CC0 and CC BY seeds' models (app/seed_cc0_models.py, app/seed_cc_by_models.py) are small (<2 MB each) and must reach the
 # backend image as real files: the CI checkout does not fetch LFS objects, so keep them out of LFS.
 backend/app/seed_data/cc0_models/**/*.glb -filter -diff -merge binary
+backend/app/seed_data/cc_by_models/**/*.glb -filter -diff -merge binary
