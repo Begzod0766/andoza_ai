@@ -6,6 +6,10 @@
  * A hung piece is a PlacedFurniture with `wallId` and `elevationMm` (its bottom edge above the floor).
  * Those two say it is hung, not the catalog's `placement`: that is read only when the piece is added,
  * so a piece put on the floor before this existed stays where it is.
+ *
+ * A piece hung from the ceiling (a chandelier, a pendant: the catalog's `placement = 'shift'`) is one
+ * with `onCeiling`: its top is drawn at the ceiling, whatever size the model is drawn at, and it stands
+ * where it was put on the plan. Like a hung piece it takes no floor.
  */
 import type { PlacedElectrical, PlacedFurniture, RoomGeometry, TowelRail } from '@/store/types'
 import type { FurnitureRole } from '@/lib/furnitureRole'
@@ -29,6 +33,22 @@ const TALL_ROLES = new Set<FurnitureRole>(['wardrobe', 'shelf', 'tv_unit'])
 
 export function isHung(f: Pick<PlacedFurniture, 'wallId' | 'elevationMm'>): boolean {
   return typeof f.wallId === 'string' && typeof f.elevationMm === 'number'
+}
+
+/** Hung from the ceiling: its top at the ceiling, where it was put on the plan. */
+export function isOnCeiling(f: Pick<PlacedFurniture, 'onCeiling'>): boolean {
+  return f.onCeiling === true
+}
+
+/** Off the floor, on a wall or from the ceiling: it takes no floor, so a piece goes under it. */
+export function isOffFloor(f: Pick<PlacedFurniture, 'wallId' | 'elevationMm' | 'onCeiling'>): boolean {
+  return isHung(f) || isOnCeiling(f)
+}
+
+/** The bottom edge, mm, of a piece `heightMm` tall hung from a ceiling `ceilingMm` high: its top touches
+ *  the ceiling; on the floor when it is taller than the room. */
+export function ceilingElevationMm(heightMm: number, ceilingMm: number): number {
+  return Math.round(Math.max(0, ceilingMm - heightMm))
 }
 
 /** The bottom edge, mm, for a piece `heightMm` tall whose middle is wanted at `centreMm`: kept between
@@ -206,6 +226,37 @@ export function fitsInRoom(geometry: RoomGeometry, sizeM: { w: number; d: number
     }
   }
   return false
+}
+
+/**
+ * Where a piece hung from the ceiling goes (store mm centre and turn): right where the ceiling or floor was
+ * tapped, `pointM` (world metres), or with none — from a menu — in the middle of the room; moved to the
+ * nearest place inside the room clear of the other ceiling pieces (`ceilingPieces`), in rings 10 cm apart.
+ * Squared to the nearest wall, as a floor piece on the tap is. What stands on the floor is not in its way.
+ * With no free place it goes where it was asked.
+ */
+export function ceilingSpotAtMm(
+  geometry: RoomGeometry, ceilingPieces: readonly PlacedBox[], sizeM: { w: number; d: number },
+  pointM: { x: number; z: number } | null,
+): { x: number; y: number; rotation: number } {
+  const model = roomModel(geometry)
+  const size = { w: sizeM.w > 0 ? sizeM.w : 0.6, d: sizeM.d > 0 ? sizeM.d : 0.6 }
+  const at = pointM ?? { x: (model.box.minX + model.box.maxX) / 2, z: (model.box.minZ + model.box.maxZ) / 2 }
+  const near = nearestWallAlong(geometry, at)
+  const wall = near ? model.walls.find((w) => w.id === near.wallId) : undefined
+  const turn = wall ? Math.atan2(wall.nx, wall.nz) : 0
+  const taken: Rect[] = ceilingPieces.map((p) => ({ x: p.x / 1000, z: p.y / 1000, w: p.w, d: p.d, rotation: p.rotation }))
+  const mm = (r: { x: number; z: number }) => ({ x: Math.round(r.x * 1000), y: Math.round(r.z * 1000), rotation: turn })
+  for (let ring = 0; ring <= 30; ring++) {
+    const n = ring === 0 ? 1 : 8 * ring
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * 2 * Math.PI
+      const r = { x: at.x + Math.cos(a) * ring * 0.1, z: at.z + Math.sin(a) * ring * 0.1, w: size.w, d: size.d, rotation: turn }
+      if (model.walls.length && !model.inside(r)) continue
+      if (!taken.some((t) => overlaps(r, t, 0))) return mm(r)
+    }
+  }
+  return mm(at)
 }
 
 /**

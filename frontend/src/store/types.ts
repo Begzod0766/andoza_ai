@@ -170,6 +170,10 @@ export interface PlacedFurniture {
   wallId?: string
   /** Hung pieces only: its bottom edge above the floor, mm (lib/furnitureMount). */
   elevationMm?: number
+  /** Hung from the ceiling (a chandelier, a pendant): its top is drawn at the ceiling, by the size the
+   *  model is drawn at, so a new ceiling height or a resize keeps it there (lib/furnitureMount). Set when
+   *  a `placement = 'shift'` piece is added; like `wallId`, the catalog is not read again. */
+  onCeiling?: boolean
 }
 
 export interface UserFurnitureEntry {

@@ -1,7 +1,8 @@
 /**
  * Adding a piece where the user pointed (spec 2026-12-02, mebel pol va devor halqasida): on the floor
  * where it was tapped, on the wall where it was tapped, or — from the corner menu — a wall piece on the
- * picked wall. The geometry is lib/furnitureMount's; this reads the open room from the store.
+ * picked wall. A ceiling piece (a chandelier, `placement = 'shift'`) hangs from the ceiling where the
+ * ceiling or floor was tapped, or from a menu in the middle of the room. The geometry is lib/furnitureMount's; this reads the open room from the store.
  */
 import i18n from '@/i18n'
 import { nanoid } from 'nanoid'
@@ -12,7 +13,7 @@ import type { UserFurnitureEntry } from '@/store/types'
 import { inferRole, isKitchenSet } from '@/lib/furnitureRole'
 import { roomModel } from '@/lib/aiDesignLayout'
 import {
-  HANG_CENTRE_MM, alongOnWallMm, fitsInRoom, floorSpotAtMm, freeHangAlongMm, hangElevationMm, hungPose, hungSolid, wallObstacleSolids,
+  HANG_CENTRE_MM, alongOnWallMm, ceilingSpotAtMm, fitsInRoom, floorSpotAtMm, freeHangAlongMm, hangElevationMm, hungPose, hungSolid, wallObstacleSolids,
 } from '@/lib/furnitureMount'
 import { roomRiser } from '@/lib/plumbingRuns'
 import { riserKeepClear } from '@/lib/bathroomBoxes'
@@ -77,6 +78,8 @@ function tooBigForRoom(pick: MebelPick, s: State): boolean {
  *  right there; moved to the nearest free place, else the usual menu rule. Returns its id, or null when
  *  the piece fits the room nowhere (`tooBigForRoom`). */
 export function placeOnFloor(pick: MebelPick, pointM: { x: number; z: number }): string | null {
+  // A ceiling piece picked off the floor hangs over the tapped spot.
+  if (pick.placement === 'shift') return hangFromCeiling(pick, pointM)
   const s = useRoomStore.getState()
   if (tooBigForRoom(pick, s)) return null
   const role = inferRole(pick.category, pick.name)
@@ -138,10 +141,27 @@ export function hangOnWall(pick: MebelPick, wallId: string | null, point: { x: n
   return id
 }
 
-/** The corner menu's add: a wall piece hung on the picked wall (or the first with room), the rest where
- *  the menu has always put them. */
+/**
+ * Hangs a ceiling piece (a chandelier, a pendant) from the ceiling: over `pointM` (world metres) where
+ * the ceiling or the floor was tapped, or, from a menu with no point, in the middle of the room; clear of
+ * the other ceiling pieces (lib/furnitureMount ceilingSpotAtMm). Its top is drawn at the ceiling by the
+ * size the model is drawn at (`onCeiling`), so it needs no height of its own. Returns its id.
+ */
+export function hangFromCeiling(pick: MebelPick, pointM: { x: number; z: number } | null): string {
+  const s = useRoomStore.getState()
+  const onCeiling = new Set(s.furniture.filter((f) => f.onCeiling).map((f) => f.id))
+  const others = placedFurnitureBoxes(s).filter((p) => onCeiling.has(p.id!))
+  const spot = ceilingSpotAtMm(s.geometry, others, pick.sizeM, pointM)
+  const id = nanoid()
+  s.placeFurniture({ id, furniture_id: pick.furnitureId, ...spot, onCeiling: true })
+  return id
+}
+
+/** The corner menu's add (and the Mebel panel's): a wall piece hung on the picked wall (or the first with
+ *  room), a ceiling piece from the middle of the ceiling, the rest where the menu has always put them. */
 export function addFromCorner(pick: MebelPick, selectedWall: string | null): string | null {
   if (pick.placement === 'devor') return hangOnWall(pick, selectedWall, null)
+  if (pick.placement === 'shift') return hangFromCeiling(pick, null)
   if (tooBigForRoom(pick, useRoomStore.getState())) return null
   const id = nanoid()
   useRoomStore.getState().placeFurniture({

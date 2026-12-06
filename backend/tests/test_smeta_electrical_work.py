@@ -130,3 +130,38 @@ def test_an_admin_override_reprices_the_work():
 @pytest.mark.parametrize("label", NEW_LABELS)
 def test_every_new_electrical_work_label_is_translated(label, lang):
     assert localize_label(label, lang) != label
+
+
+def _lamp(rid: str, placement: str, price: int = 900_000, active: bool = True) -> SimpleNamespace:
+    return SimpleNamespace(id=rid, name_uz=f"Lamp {rid}", category="lampa", placement=placement, price_uzs=price,
+                           is_active=active, store_id=None, store_name=None, glb_url="x.glb")
+
+
+def test_shop_lamps_placed_as_models_are_bought_once_and_fitted_by_where_they_hang():
+    """A catalog lamp (Furniture "lampa", 2026-12-06) is in state.furniture, not state.lights: one «Jihoz»
+    line buys it, no «Chiroq» line does, and the electrician fits it as the studio's own of its kind."""
+    from app.services.smeta import furniture_catalog_key
+
+    rows = {"c": _lamp("c", "shift"), "b": _lamp("b", "devor"), "f": _lamp("f", "pol"), "x": _lamp("x", "shift", active=False)}
+    catalog = {furniture_catalog_key(k): v for k, v in rows.items()}
+    state = {"furniture": [
+        {"furniture_id": "c", "x": 0, "y": 0, "rotation": 0, "onCeiling": True},
+        {"furniture_id": "c", "x": 900, "y": 0, "rotation": 0, "onCeiling": True},
+        {"furniture_id": "b", "x": 0, "y": -1000, "rotation": 0, "wallId": "A", "elevationMm": 1500},
+        {"furniture_id": "f", "x": 500, "y": 500, "rotation": 0},
+        {"furniture_id": "x", "x": 0, "y": 500, "rotation": 0, "onCeiling": True},
+    ]}
+    lines = _lines(compute_estimate(_room(state), {}, {}, catalog=catalog))
+    assert lines["Jihoz: Lamp c"].qty == 2 and lines["Jihoz: Lamp c"].subtotal_uzs == 1_800_000
+    assert not any(label.startswith("Chiroq:") for label in lines)
+    assert (lines[HANG].qty, lines[HANG].unit_price_uzs) == (2, E["work_light_hanging_uzs"])
+    assert (lines[CEIL].qty, lines[CEIL].unit_price_uzs) == (1, E["work_light_ceiling_uzs"])
+
+
+def test_shop_lamps_add_to_the_studio_lights_own_groups():
+    from app.services.smeta import furniture_catalog_key
+
+    catalog = {furniture_catalog_key("c"): _lamp("c", "shift")}
+    state = {"lights": _lights("chandelier"), "furniture": [{"furniture_id": "c", "x": 0, "y": 0, "rotation": 0, "onCeiling": True}]}
+    lines = _lines(compute_estimate(_room(state), {}, {}, catalog=catalog))
+    assert lines[HANG].qty == 2

@@ -4,7 +4,8 @@
 import { describe, it, expect } from 'vitest'
 import i18n from '@/i18n'
 import type { CatalogFurniture } from '@/lib/api'
-import { mebelRingItems } from './mebelRing'
+import { ceilingLampItems, mebelRingItems } from './mebelRing'
+import type { MebelPick } from '@/features/studio/placeAt'
 
 const row = (id: string, room_type: string, category = 'divan', name_uz = 'Divan') =>
   ({ id, name_uz, category, room_type, store_id: null, store_name: null, placement: 'pol', price_uzs: null, glb_url: 'x.glb', thumbnail_url: null, footprint_w: 100, footprint_d: 50 }) as CatalogFurniture
@@ -64,5 +65,31 @@ describe('mebelRingItems: the room\'s own pieces, what it is furnished with firs
       { ...row('k', 'x', 'stul', 'FITZ KIDS bolalar stuli'), room_type: null } as CatalogFurniture,
     ]
     expect(own(mebelRingItems('pol', ctx(catalog, 'bolalar')))).toEqual(['FITZ KIDS bolalar stuli', 'Karavot 1'])
+  })
+})
+
+describe('the catalog\'s lamps on the rings', () => {
+  const lamp = (id: string, placement: 'shift' | 'devor', name_uz: string) =>
+    ({ ...row(id, null as unknown as string, 'lampa', name_uz), room_type: null, placement }) as CatalogFurniture
+
+  it('a bra is on the wall\'s «Mebel», after the room\'s own wall pieces; a chandelier is not', () => {
+    const shelf = { ...row('s', 'mehmonxona', 'shkaf', 'Osma javon'), placement: 'devor' } as CatalogFurniture
+    const items = mebelRingItems('devor', ctx([shelf, lamp('b', 'devor', 'Bra chiroq'), lamp('c', 'shift', 'Qandil')], 'mehmonxona'))
+    expect(labels(items).slice(0, 2)).toEqual(['Osma javon', 'Bra chiroq'])
+    expect(labels(items)).not.toContain('Qandil')
+  })
+
+  it('no lamp on the floor\'s «Mebel»', () => {
+    const items = mebelRingItems('pol', ctx([row('a', 'mehmonxona'), lamp('b', 'devor', 'Bra chiroq'), lamp('c', 'shift', 'Qandil')], 'mehmonxona'))
+    expect(labels(items)).not.toContain('Bra chiroq')
+    expect(labels(items)).not.toContain('Qandil')
+  })
+
+  it('ceilingLampItems: the ceiling lamps, and picking one hands over a shift pick', () => {
+    const picks: MebelPick[] = []
+    const items = ceilingLampItems({ catalog: [lamp('b', 'devor', 'Bra chiroq'), lamp('c', 'shift', 'Qandil')], uploads: [], onPick: (p) => picks.push(p) })
+    expect(labels(items)).toEqual(['Qandil'])
+    items[0].onSelect()
+    expect(picks[0]).toMatchObject({ furnitureId: 'c', placement: 'shift' })
   })
 })
