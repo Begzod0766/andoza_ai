@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { useRoomStore } from "@/store/roomStore";
 import type { DesignState } from "@/store/roomStore";
 import {
-  CEILING_DESIGNS, CEILING_SETTING_RANGE, DEFAULT_CEILING_DESIGN,
+  CEILING_DESIGNS, CEILING_SETTING_RANGE, DEFAULT_CEILING_DESIGN, STRETCH_FINISHES,
   ceilingDesign, resolveCeilingSettings,
   type CeilingDesignId, type CeilingSettings, type CeilingSettingKey,
 } from "@/lib/ceilingDesigns";
@@ -113,6 +113,32 @@ export function CeilingTargetPanel({ syncToApi }: {
         <section className="space-y-3">
           <h3 className="text-sm font-semibold text-ink">{t("studio.dp.settings")}</h3>
 
+          {/* A stretch ceiling's film (part D, 2026-12-06): the estimate prices them apart. */}
+          {activeCeiling.uses.includes('finish') && (
+            <div>
+              <span className="text-xs text-ink-muted font-medium block mb-1.5">{t("studio.dp.stretch_finish")}</span>
+              <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label={t("studio.dp.stretch_finish")}>
+                {STRETCH_FINISHES.map((f) => {
+                  const active = ceilingSettings.finish === f;
+                  return (
+                    <button
+                      key={f}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      onClick={() => handleCeilingSetting({ finish: f })}
+                      className={`py-2 rounded-card border-2 text-sm transition-colors ${
+                        active ? "border-brand bg-brand/10 text-accent font-semibold" : "border-line text-ink hover:border-brand/40"
+                      }`}
+                    >
+                      {t(f === "glossy" ? "studio.dp.stretch_glossy" : "studio.dp.stretch_matte")}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {activeCeiling.uses.includes('strip') && (
             <label className="flex items-center justify-between gap-3 cursor-pointer">
               <span className="text-xs text-ink-muted font-medium">{t("studio.dp.hidden_led")}</span>
@@ -182,7 +208,7 @@ export function CeilingTargetPanel({ syncToApi }: {
 
       {/* The build itself, from a shop: only a dropped ceiling has one. The strip is
           priced whenever its setting is on, the same rule the estimate follows. */}
-      {activeCeiling.id !== 'non_drop' && (
+      {activeCeiling.id !== 'non_drop' && activeCeiling.id !== 'stretch' && (
         <section className="space-y-3">
           <h3 className="text-sm font-semibold text-ink">{t("studio.dokondan_tanlang")}</h3>
           <ShopPickList smetaKey="gipsokarton" title={t("studio.dp.shop_board")} />

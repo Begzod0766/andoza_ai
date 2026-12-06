@@ -77,6 +77,14 @@ export interface WallElement {
   partitionGapMm?: number
 }
 
+/** A heating radiator on a wall (part D, 2026-12-06): its centre along the wall walk, mm, and its sections. */
+export interface Radiator {
+  id: string
+  wallId: string
+  positionMm: number
+  sections: number
+}
+
 export interface Wall {
   id: string
   length: number
@@ -289,6 +297,8 @@ export interface DesignState {
   showerScreen?: 'glass' | 'curtain'
   /** An electric heated floor under the tile, in the estimate: off unless exactly true (2026-11-18). */
   heatedFloor?: boolean
+  /** Heating radiators (part D, 2026-12-06, lib/radiator); absent = none. */
+  radiators?: Radiator[]
   /** Kitchen backsplashes (spec 2026-11-14); absent = none. */
   backsplashes?: Backsplash[]
   wallCoverings: { ALL: WallCovering } & Partial<Record<string, WallCovering>>

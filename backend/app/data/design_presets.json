@@ -580,7 +580,8 @@
       "floating",
       "border",
       "non_drop",
-      "recessed"
+      "recessed",
+      "stretch"
     ],
     "skirting": [
       "tekis",

@@ -24,6 +24,7 @@ import { DemontajSection } from "./design-panel/DemontajSection";
 import { SantexnikaSection } from "./design-panel/SantexnikaSection";
 import { effectiveRoomType } from "@/lib/roomType";
 import { MontajSection } from "./design-panel/MontajSection";
+import { RadiatorSection } from "./design-panel/RadiatorSection";
 import { wallpaperName } from "@/lib/wallpaperName";
 
 export function DesignPanel({ room, phase, selectedWall, onWallChange, selectedLightId, onLightChange, armedLightType, onArmLight, planMode }: {
@@ -365,7 +366,7 @@ export function DesignPanel({ room, phase, selectedWall, onWallChange, selectedL
           />
         )}
         {phase === 'demontaj' && <DemontajSection />}
-        {phase === 'montaj' && <MontajSection />}
+        {phase === 'montaj' && <><MontajSection /><RadiatorSection /></>}
         {(phase === 'quvurlar' || phase === 'jihozlar') && (
           <SantexnikaSection key={phase} part={phase} bathroom={effectiveRoomType(room.room_type, room.name) === 'hammom'} />
         )}

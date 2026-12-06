@@ -58,6 +58,7 @@ import { pipeSpotAt, type PipeSel } from "@/features/studio/pipeSelection";
 import { eventsWithoutDblClick } from "./canvasEvents";
 import { tapNote } from "@/lib/tapDebug";
 import { TowelRails3D } from "./TowelRails3D";
+import { Radiators3D } from "./Radiators3D";
 import { Backsplashes3D } from "./Backsplashes3D";
 import { Riser3D } from "./Riser3D";
 import { Washers3D } from "./Washers3D";
@@ -1137,6 +1138,7 @@ export function ThreeDCanvasScene({
         />
         <QiblaMarker W={W} D={D} visible={showQibla} />
         {drawn('montaj') && <DraggableElectricalModels controlsRef={controlsRef} W={W} D={D} hiddenWalls={behind} />}
+        {drawn('montaj') && <Radiators3D hiddenWalls={behind} />}
         <PlumbingPoints3D controlsRef={controlsRef} hiddenWalls={behind} onPipeTap={onSelectPipe && ((_e, hit) => onSelectPipe({
           kind: hit.kind, group: hit.kind === "drain" ? "drain" : "water", at: pipeSpotAt(geometry, hit.point),
           world: [hit.point.x, hit.point.y, hit.point.z], key: hit.key,

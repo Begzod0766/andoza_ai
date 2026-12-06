@@ -10,7 +10,7 @@ import { useRoomStore, resolveWallCovering, resolveWallPanel } from "@/store/roo
 import type { DesignState, RoomGeometry, WallElement } from "@/store/roomStore";
 import type { Room } from "@/lib/api";
 import { resolveElementPositions } from "@/lib/wallPositions";
-import { DEFAULT_CEILING_DESIGN, CEILING_SETTING_DEFAULTS, ceilingDesign, resolveCeilingSettings, ceilingPerimeterY } from "@/lib/ceilingDesigns";
+import { DEFAULT_CEILING_DESIGN, CEILING_SETTING_DEFAULTS, ceilingDesign, resolveCeilingSettings, ceilingPerimeterY, ceilingSlabFinish } from "@/lib/ceilingDesigns";
 import {
   WallFade,
   useHiddenWalls, type CutawayMode,
@@ -583,10 +583,10 @@ function NWallRoomShell({
           // greyer slab tone that made drawn rooms read dirtier than
           // rectangular ones side by side.
           color={designState.ceiling?.settings?.color ?? CEILING_SETTING_DEFAULTS.color}
-          roughness={0.95}
-          // Indoors: see lib/surfaceFinish. The default of 1 has the ceiling
-          // sampling the whole sky through its own roof.
-          envMapIntensity={surfaceFinish('plaster').envMapIntensity}
+          // Indoors: see lib/surfaceFinish. The default env of 1 has the ceiling
+          // sampling the whole sky through its own roof. A stretch film's
+          // matte or gloss replaces the plaster's (part D, 2026-12-06).
+          {...ceilingSlabFinish(designState.ceiling?.design, designState.ceiling?.settings, surfaceFinish('plaster').envMapIntensity)}
           side={ceilingSide}
         />
       </mesh>

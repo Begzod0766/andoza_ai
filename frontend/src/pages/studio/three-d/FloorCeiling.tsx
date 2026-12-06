@@ -3,7 +3,7 @@ import { RectOutline } from "./SelectionOutline";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import {
-  ceilingDesign, resolveCeilingSettings, buildCeilingParts,
+  ceilingDesign, resolveCeilingSettings, buildCeilingParts, ceilingSlabFinish,
   type CeilingDesignId, type CeilingSettings, type CeilingPart,
 } from "@/lib/ceilingDesigns";
 import { buildFloorGroup, floorSlabColorFor, type FloorPatternState } from "@/lib/floorGeometry";
@@ -495,10 +495,10 @@ export const Ceiling = memo(function Ceiling({
         <planeGeometry args={[W + 2 * T, D + 2 * T]} />
         <meshStandardMaterial
           color={resolved.color}
-          roughness={0.95}
-          // Said explicitly, because the default is 1: a ceiling that samples
-          // the whole sky is the brightest surface in a room that has a roof.
-          envMapIntensity={CEILING_ENV}
+          {...ceilingSlabFinish(designId, settings, CEILING_ENV)}
+          // Roughness and env (said explicitly, because the default env is 1: a ceiling that
+          // samples the whole sky is the brightest surface in a room that has a roof) come from
+          // ceilingSlabFinish — plaster, or a stretch film's matte or gloss (part D).
           side={THREE.FrontSide}
           colorWrite={!hidden}
           depthWrite={!hidden}
