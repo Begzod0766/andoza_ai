@@ -83,4 +83,15 @@ describe('Demontaj (2026-12-06): an optional first stage', () => {
   it('a link can open it', () => {
     expect(initialPhaseFor({ phaseParam: 'demontaj', roomKind: 'mehmonxona' })).toBe('demontaj')
   })
+
+  it('every stage key opens from ?phase= in a room that has it, Demontaj included (mobile «Davom etish»)', () => {
+    for (const kind of ['hammom', 'oshxona', 'yotoqxona']) {
+      for (const { key } of visibleStages(kind)) {
+        expect(initialPhaseFor({ phaseParam: key, roomKind: kind })).toBe(key)
+        expect(initialViewStage({ phaseParam: key, roomKind: kind })).toBe(key)
+      }
+    }
+    expect(visibleStages('hammom')).toHaveLength(10)
+    expect(visibleStages('yotoqxona')).toHaveLength(8)
+  })
 })
