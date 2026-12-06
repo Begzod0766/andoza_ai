@@ -157,6 +157,9 @@ run_seed app.seed_estimate_catalog "estimate shop products"
 # (docker-compose.prod.yml) and only once: an existing demo store, or an earlier
 # `python -m app.seed_demo_stores --remove`, makes it a no-op.
 run_seed app.seed_demo_stores "demo stores (presentation)"
+# Free CC0 (Poly Haven) 3-D models for the studio catalog, once per catalog version
+# (seed_markers cc0_models_v<N>); uploads its GLBs and pictures to storage itself.
+run_seed app.seed_cc0_models "CC0 studio models"
 # The /materials response is cached 10 min; drop those keys so freshly seeded
 # rows appear immediately.
 docker compose -f "$COMPOSE_FILE" exec -T redis sh -c "redis-cli --scan --pattern 'materials:*' | xargs -r redis-cli DEL" || true
