@@ -1,6 +1,6 @@
 {
   "_izoh": "Sketchfab'dan CC BY 4.0 modellar: tijoriy foydalanish mumkin, lekin har birining muallifi saytda ko'rsatilishi SHART (/mualliflar sahifasi, furniture.attribution). docs/research/2026-12-06-sketchfab-cc-by-modellar.md. Seed: app/seed_cc_by_models.py. O'lchamlar sm; GLB'da old tomoni +Z ga burib qo'yilgan, shuning uchun model_yaw 0.",
-  "version": 1,
+  "version": 2,
   "license": "CC BY 4.0",
   "license_url": "https://creativecommons.org/licenses/by/4.0/",
   "items": [
@@ -48,6 +48,18 @@
      "category": "shkaf", "room_type": "mehmonxona", "placement": "pol", "model_yaw": 0,
      "footprint_w": 153.1, "footprint_d": 53.1, "height_cm": 77.9, "styles": ["loft", "zamonaviy"],
      "title": "Reclaimed TV Stand / Furniture", "author": "maxsbond.work",
-     "source_url": "https://sketchfab.com/3d-models/1fd5aaf7ede3441986d193403aa36893"}
+     "source_url": "https://sketchfab.com/3d-models/1fd5aaf7ede3441986d193403aa36893"},
+    {"slug": "vityajka-orol", "name_uz": "Orol vityajkasi, shiftga osiladigan, po'lat",
+     "category": "boshqa", "room_type": "oshxona", "placement": "shift", "model_yaw": 0,
+     "footprint_w": 91.4, "footprint_d": 60.6, "height_cm": 69.1, "styles": ["zamonaviy"], "since": 2,
+     "title": "GE Stainless Steel Chimney Style Range Hood", "author": "allenbranch",
+     "source_url": "https://sketchfab.com/3d-models/e7408d63175b4d76b8e7b2ca7435fc10"}
+  ],
+  "_studio_assets_izoh": "Katalog qatori bo'lmagan Studio modellari: radiator seksiyasi (lib/radiator.ts, Radiators3D) frontend/public/models/cc-by/ dan beriladi. Mebel qatori yo'q, shuning uchun muallifi /model-credits ga shu yerdan qo'shiladi.",
+  "studio_assets": [
+    {"slug": "radiator-section", "name_uz": "Isitish radiatori (Studio)",
+     "file": "frontend/public/models/cc-by/radiator-section.glb", "thumbnail_url": "/models/cc-by/radiator.jpg",
+     "title": "Old Radiator", "author": "thethieme",
+     "source_url": "https://sketchfab.com/3d-models/8a1a2e0263aa401591c1e87d824a79ef"}
   ]
 }

@@ -19,7 +19,7 @@ import type { CatalogFurniture } from '@/lib/api'
 import type { UserFurnitureEntry } from '@/store/types'
 import type { FurniturePlacement } from '@/lib/furnitureCatalog'
 import { FurnitureSymbol } from '@/lib/catalogIcons'
-import { catalogLamps, isHallwayPiece, mebelForRoom } from '@/lib/furnitureRoomFit'
+import { catalogLamps, fitsCatalogRoom, isHallwayPiece, mebelForRoom } from '@/lib/furnitureRoomFit'
 import { catalogRoomType } from '@/lib/roomType'
 import { catalogPick, uploadPick, type MebelPick } from '@/features/studio/placeAt'
 
@@ -87,6 +87,24 @@ function uploadItems(uploads: readonly UserFurnitureEntry[], placement: Furnitur
  */
 export function ceilingLampItems(ctx: Pick<MebelRingContext, 'catalog' | 'uploads' | 'onPick'>): RadialItem[] {
   return [...catalogItems(catalogLamps(ctx.catalog, 'shift'), 'shift', ctx.onPick), ...uploadItems(ctx.uploads, 'shift', ctx.onPick)]
+}
+
+/** The catalog's pieces other than lamps that hang from the ceiling (`placement = 'shift'`: an island
+ *  hood, 2026-12-06), with a model; those that fit the room when its kind is known (a hood is a
+ *  kitchen's). The ceiling ring's «Mebel» offers them; Mebel on the floor and the wall leave them out,
+ *  as they leave out each other's. */
+export function ceilingMebelPieces<T extends Pick<CatalogFurniture, 'category' | 'placement' | 'glb_url' | 'room_type' | 'name_uz'>>(catalog: readonly T[], roomType?: string): T[] {
+  const room = catalogRoomType(roomType)
+  return catalog.filter((f) => f.category !== 'lampa' && f.placement === 'shift' && !!f.glb_url
+    && (!room || fitsCatalogRoom(f, room)))
+}
+
+/** The ceiling ring's «Mebel»: the ceiling pieces, hung over where the ceiling was tapped; none when the
+ *  room has no such piece. */
+export function ceilingMebelButton(ctx: Pick<MebelRingContext, 'catalog' | 'roomType' | 'onPick'>): RadialItem[] {
+  const children = catalogItems(ceilingMebelPieces(ctx.catalog, ctx.roomType), 'shift', ctx.onPick)
+  const label = i18n.t('studio.shared.mebel')
+  return children.length ? [{ key: 'mebel', label, childLabel: label, icon: <Sofa size={20} strokeWidth={1.8} />, onSelect: () => {}, children }] : []
 }
 
 export function mebelRingItems(placement: Exclude<FurniturePlacement, 'shift'>, ctx: MebelRingContext): RadialItem[] {

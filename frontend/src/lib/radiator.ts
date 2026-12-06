@@ -24,6 +24,20 @@ const MIN_SUGGESTED = 3
 
 export const radiatorWidthMm = (r: Pick<Radiator, 'sections'>) => r.sections * RADIATOR_SECTION_MM
 
+/**
+ * The model of one section the studio repeats along a radiator: «Old Radiator» by thethieme
+ * (Sketchfab, CC BY 4.0, credited on /mualliflar through backend seed_data/cc_by_models
+ * studio_assets), cut down to one section. One model of a whole radiator could not follow the
+ * section count, so its section is repeated: the radiator is as wide as the estimate prices it.
+ */
+export const RADIATOR_SECTION_GLB = '/models/cc-by/radiator-section.glb'
+
+/** Where each section's middle sits along the radiator, metres from its middle, one pitch apart. */
+export function sectionOffsetsM(sections: number): number[] {
+  const pitch = RADIATOR_SECTION_MM / 1000
+  return Array.from({ length: Math.max(0, sections) }, (_, i) => (i - (sections - 1) / 2) * pitch)
+}
+
 /** The sections a room of `areaM2` wants: one per M2_PER_SECTION m², at least three. */
 export function suggestedSections(areaM2: number): number {
   if (!Number.isFinite(areaM2) || areaM2 <= 0) return MIN_SUGGESTED

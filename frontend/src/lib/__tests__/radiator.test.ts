@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import type { RoomGeometry } from '@/store/types'
-import { autoRadiators, radiatorPose, saneRadiators, suggestedSections, windowSpots } from '@/lib/radiator'
+import { autoRadiators, RADIATOR_SECTION_GLB, RADIATOR_SECTION_MM, radiatorPose, radiatorWidthMm, saneRadiators, sectionOffsetsM, suggestedSections, windowSpots } from '@/lib/radiator'
 
 /** A 4 × 3 m room (12 m²), one 1.2 m window in the middle of wall A. */
 const room = (withWindow = true): RoomGeometry => ({
@@ -49,5 +49,30 @@ describe('radiator', () => {
     const pose = radiatorPose({ id: 'a', wallId: 'A', positionMm: 0, sections: 10 }, room())
     expect(pose).not.toBeNull()
     expect(pose!.y).toBeCloseTo(0.385)
+  })
+})
+
+describe('radiator model (2026-12-06): one CC BY section repeated, as wide as the estimate prices it', () => {
+  it('puts one section per pitch, centred on the radiator', () => {
+    expect(sectionOffsetsM(1)).toEqual([0])
+    const xs = sectionOffsetsM(4)
+    expect(xs).toHaveLength(4)
+    expect(xs.map((x) => Math.round(x * 1000))).toEqual([-120, -40, 40, 120])
+  })
+
+  it('the row spans exactly the width the panel and the estimate use, for every section count', () => {
+    for (let n = 1; n <= 40; n++) {
+      const xs = sectionOffsetsM(n)
+      const span = (xs[n - 1] - xs[0]) * 1000 + RADIATOR_SECTION_MM
+      expect(Math.round(span)).toBe(radiatorWidthMm({ sections: n }))
+    }
+  })
+
+  it('no sections, nothing drawn', () => {
+    expect(sectionOffsetsM(0)).toEqual([])
+  })
+
+  it('the section model is served by the frontend itself (public/models/cc-by)', () => {
+    expect(RADIATOR_SECTION_GLB).toBe('/models/cc-by/radiator-section.glb')
   })
 })

@@ -7,3 +7,5 @@
 # backend image as real files: the CI checkout does not fetch LFS objects, so keep them out of LFS.
 backend/app/seed_data/cc0_models/**/*.glb -filter -diff -merge binary
 backend/app/seed_data/cc_by_models/**/*.glb -filter -diff -merge binary
+# The studio's own radiator section (lib/radiator.ts), served by the frontend image as a real file.
+frontend/public/models/cc-by/*.glb -filter -diff -merge binary
