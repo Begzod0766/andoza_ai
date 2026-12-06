@@ -11,10 +11,10 @@
   "work_strip_floor_tile_m2_uzs": 30000,
   "_source_screed": "Pouring a cement-sand floor screed up to ~5 cm: alfa-remont.uz 5 y.e./m², ustabor.uz 25 000-35 000 so'm/m²; 40 000 so'm/m² as a 2026 middle.",
   "work_screed_m2_uzs": 40000,
-  "_source_screed_mix": "Dry cement-sand screed mix (peskobeton M300): manufacturers state ~20 kg per m² for each 1 cm of thickness (a 2 t/m³ mortar). Sold in 25 kg bags around 45 000 so'm in Tashkent (the same bag as plumbing_norms.json floor_slope); a shop product tagged «styajka» with its kg per bag replaces the bag and price.",
+  "_source_screed_mix": "Consumption: dry cement-sand screed mix (peskobeton M300) takes ~20 kg per m² for each 1 cm of thickness, as its makers state (a ~2 t/m³ mortar). Price approximate: a 40 kg bag of peskobeton at ~40 000 so'm in Tashkent building markets (a finer levelling mix, as in plumbing_norms.json floor_slope, is dearer per kg). A shop product tagged «styajka» with its kg per bag replaces the bag and price.",
   "screed_kg_m2_per_cm": 20,
-  "screed_bag_kg": 25,
-  "screed_bag_uzs": 45000,
+  "screed_bag_kg": 40,
+  "screed_bag_uzs": 40000,
   "_source_debris": "Approximate: no published price per m². Bagging and carting away building debris (loading, a truck, the dump) is quoted per trip at 300 000-600 000 so'm; spread over a typical 20-40 m² job, ~15 000 so'm per m² of floor.",
   "work_debris_m2_uzs": 15000
 }

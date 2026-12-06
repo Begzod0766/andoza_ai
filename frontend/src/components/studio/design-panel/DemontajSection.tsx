@@ -18,8 +18,10 @@ const FLOOR_LABEL: Record<FloorStrip, TKey> = {
 };
 
 /** One row of choices: «yo'q» and each old finish. */
-function StripChoice<K extends string>({ title, options, labels, value, onPick }: {
+function StripChoice<K extends string>({ title, noneLabel, options, labels, value, onPick }: {
   title: string;
+  /** The first chip's name: «Yo'q», or «Umumiydek» on a wall that follows «Hamma devorlar». */
+  noneLabel?: string;
   options: readonly K[];
   labels: Record<K, TKey>;
   value: K | null;
@@ -44,7 +46,7 @@ function StripChoice<K extends string>({ title, options, labels, value, onPick }
     <div>
       <span className="text-xs text-ink-muted font-medium block mb-1.5">{title}</span>
       <div role="radiogroup" aria-label={title} className="flex flex-wrap gap-1.5">
-        {chip("none", value === null, t("studio.dp.demontaj_none"), () => onPick(null))}
+        {chip("none", value === null, noneLabel ?? t("studio.dp.demontaj_none"), () => onPick(null))}
         {options.map((o) => chip(o, value === o, t(labels[o] as TKey), () => onPick(o)))}
       </div>
     </div>
@@ -80,6 +82,8 @@ export function DemontajSection() {
           <StripChoice
             key={w.key}
             title={targetLabel(w)}
+            // A wall with no choice of its own follows «Hamma devorlar» when that has one.
+            noneLabel={w.key !== "ALL" && walls.ALL ? t("studio.dp.demontaj_as_all") : undefined}
             options={WALL_STRIPS}
             labels={WALL_LABEL}
             value={walls[w.key] ?? null}

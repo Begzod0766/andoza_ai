@@ -44,7 +44,8 @@ describe("DemontajSection", () => {
     pick("Hamma devorlar", "Oboy yoki bo'yoq");
     const group = screen.getAllByRole("radiogroup")[1];
     fireEvent.click(within(group).getByRole("radio", { name: "Plitka" }));
-    fireEvent.click(within(group).getByRole("radio", { name: "Yo'q" }));
+    // With «Hamma devorlar» chosen, a wall's first chip says it follows that choice.
+    fireEvent.click(within(group).getByRole("radio", { name: "Umumiydek" }));
     expect(demolition()).toEqual({ walls: { ALL: "paint_wallpaper" } });
     pick("Hamma devorlar", "Yo'q");
     expect(demolition()).toBeNull();

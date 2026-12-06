@@ -946,7 +946,8 @@
       "screed_needed": "Screed needed",
       "screed_thickness": "Screed thickness",
       "screed_cm": "{{cm}} cm",
-      "screed_hint": "The estimate prices pouring the screed and the bags of mix by the floor area."
+      "screed_hint": "The estimate prices pouring the screed and the bags of mix by the floor area.",
+      "demontaj_as_all": "As all walls"
     },
     "mebel": {
       "drop_here": "Drop the image",

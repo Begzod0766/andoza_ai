@@ -946,7 +946,8 @@
       "screed_needed": "Styajka kerak",
       "screed_thickness": "Styajka qalinligi",
       "screed_cm": "{{cm}} sm",
-      "screed_hint": "Smetada styajka quyish ishi va aralashma qoplari pol maydoni bo'yicha hisoblanadi."
+      "screed_hint": "Smetada styajka quyish ishi va aralashma qoplari pol maydoni bo'yicha hisoblanadi.",
+      "demontaj_as_all": "Umumiydek"
     },
     "mebel": {
       "drop_here": "Rasmni qo'yib yuboring",
