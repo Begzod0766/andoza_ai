@@ -43,6 +43,7 @@ CATEGORY_TO_GROUP = {
     "suvoq": "tayyorlash",
     "grunt": "tayyorlash",
     "shpatlyovka": "tayyorlash",
+    "demontaj": "tayyorlash",
     "boyoq": "pardoz",
     "oboy": "pardoz",
     "texture": "pardoz",
@@ -53,6 +54,7 @@ CATEGORY_TO_GROUP = {
     "plitka": "pol",
     "plintus": "pol",
     "issiq_pol": "pol",
+    "styajka": "pol",
     "shift": "shift",
     "shift_boyoq": "shift",
     "elektr": "elektr",
@@ -60,6 +62,7 @@ CATEGORY_TO_GROUP = {
     "ventilyatsiya": "elektr",
     "jihoz": "jihoz",
     "santexnika": "santexnika",
+    "chiqindi": "boshqa",
 }
 
 

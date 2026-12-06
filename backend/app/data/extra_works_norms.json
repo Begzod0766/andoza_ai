@@ -1,0 +1,20 @@
+{
+  "_doc": "Work the studio only knows because the client ticked it (2026-12-06, part C): stripping the old finish off the walls (per m² of the chosen walls, openings out) and off the floor (per m² of floor) in the studio's «Demontaj» stage, a floor screed from the Pol stage (work per m², mix by the bag for its thickness), and carting the debris away whenever anything is stripped (per m² of floor). Listed whatever stage the room is at. Starting values, the owner's to correct from the admin panel.",
+  "_source": "alfa-remont.uz price list (no year, in y.e.; 1 y.e. taken as ~12 700 so'm), ustabor.uz blog (2026-01) and uznews.uz (2023-12), read 2026-12-05; the middle of what was found, rounded.",
+  "_source_strip_wall_finish": "Stripping wallpaper ~1 y.e./m² and old paint (scraping) more; alfa-remont.uz. One price for either: 15 000 so'm/m².",
+  "work_strip_wall_finish_m2_uzs": 15000,
+  "_source_strip_wall_tile": "Knocking old tile off a wall with its adhesive: alfa-remont.uz ~2 y.e./m² (~25 000 so'm), ads up to 35 000; 30 000 so'm/m².",
+  "work_strip_wall_tile_m2_uzs": 30000,
+  "_source_strip_floor_board": "Lifting old laminate or linoleum with its underlay: alfa-remont.uz ~2 y.e./m² (~25 000 so'm).",
+  "work_strip_floor_board_m2_uzs": 25000,
+  "_source_strip_floor_tile": "Knocking old floor tile off with its adhesive: alfa-remont.uz ~2 y.e./m², ads up to 35 000; 30 000 so'm/m².",
+  "work_strip_floor_tile_m2_uzs": 30000,
+  "_source_screed": "Pouring a cement-sand floor screed up to ~5 cm: alfa-remont.uz 5 y.e./m², ustabor.uz 25 000-35 000 so'm/m²; 40 000 so'm/m² as a 2026 middle.",
+  "work_screed_m2_uzs": 40000,
+  "_source_screed_mix": "Dry cement-sand screed mix (peskobeton M300): manufacturers state ~20 kg per m² for each 1 cm of thickness (a 2 t/m³ mortar). Sold in 25 kg bags around 45 000 so'm in Tashkent (the same bag as plumbing_norms.json floor_slope); a shop product tagged «styajka» with its kg per bag replaces the bag and price.",
+  "screed_kg_m2_per_cm": 20,
+  "screed_bag_kg": 25,
+  "screed_bag_uzs": 45000,
+  "_source_debris": "Approximate: no published price per m². Bagging and carting away building debris (loading, a truck, the dump) is quoted per trip at 300 000-600 000 so'm; spread over a typical 20-40 m² job, ~15 000 so'm per m² of floor.",
+  "work_debris_m2_uzs": 15000
+}
