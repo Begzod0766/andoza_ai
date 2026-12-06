@@ -80,10 +80,10 @@ export function RadiatorSection() {
                     ))}
                   </select>
                 </div>
-                {/* The stepper keeps its size and the label gives way: on a phone a button is 44 px at least,
-                    and «+» ran past the card's edge (phone QA 2026-12-06 #5). */}
-                <div className="flex min-w-0 items-center justify-between gap-2">
-                  <span className="min-w-0 truncate text-[11px] text-ink-muted">{t("studio.dp.rad_sections")}</span>
+                {/* The stepper keeps its size; where the phone's half-width sheet has no room for both, the label
+                    goes on a line of its own above it. «+» ran past the card's edge (phone QA 2026-12-06 #5). */}
+                <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                  <span className="whitespace-nowrap text-[11px] text-ink-muted">{t("studio.dp.rad_sections")}</span>
                   <span className="flex shrink-0 items-center gap-1">
                     <button
                       type="button"

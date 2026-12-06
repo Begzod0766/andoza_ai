@@ -16,7 +16,7 @@ const digits = (text: string) =>
 /** "2 dona × 250 000 so'm" under a line that already says "2 dona × 250 000 so'm" adds nothing; nor
  *  does «20.00 m² × 40 000 so'm» under «20 m² × 40 000 so'm» (phone QA 2026-12-06 #3). */
 function repeatsQuantityLine(line: EstimateLine): boolean {
-  return digits(line.formula) === digits(`${formatQuantity(line.quantity)}${line.unit_price}`);
+  return digits(line.formula) === digits(`${formatQuantity(line.quantity)} ${line.unit_price}`);
 }
 
 /** The shop product's photo, at a fixed size so the list does not jump as photos arrive;
