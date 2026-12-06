@@ -38,7 +38,9 @@ function ScreedControl() {
               value={cm}
               aria-label={t("studio.dp.screed_thickness")}
               onChange={(e) => set(Number(e.target.value))}
-              className="flex-1 accent-brand"
+              // min-w-0: a range input keeps WebKit's own ~130px width otherwise, and on the
+              // phone's half-width sheet it pushed the «5 sm» beside it out of sight (phone QA 12-06 c).
+              className="min-w-0 flex-1 accent-brand"
             />
             <span className="min-w-12 shrink-0 whitespace-nowrap text-right text-xs font-semibold tabular-nums text-ink">{t("studio.dp.screed_cm", { cm })}</span>
           </div>

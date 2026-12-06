@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 from app.services import smeta_text as st
-from app.services.smeta_text import localize_formula, localize_label, localize_unit, localize_warning
+from app.services.smeta_text import localize_formula, localize_label, localize_unit, localize_warning, trim_decimals
 
 
 class TestLabel:
@@ -102,16 +102,16 @@ class TestFormula:
     def test_translates_words_and_units_and_leaves_every_number(self):
         en = [localize_formula(f, "en") for f in FORMULAS]
         assert en[0] == "34.7 m² × 8.5 kg/m² = 295.1 kg → 13 bags"
-        assert en[1] == "11.5 m² (wall 2) × 2 coats ÷ 9.0 m²/L = 3 L"
-        assert en[2] == "20.0 m² (walls 1, 3) × 2 coats ÷ 9.0 m²/L = 5 L"
-        assert en[3] == "Wall 0: 5.50 m × 1.10 (waste) ÷ 1.06 m = 6 strips; 1 roll (10 m) = 4 strips → 2 rolls"
-        assert en[4] == ("Wall A: 4.00 m × 1.10 (waste) ÷ 1.06 m = 5 strips; 1 roll = 3 strips → 2 rolls "
+        assert en[1] == "11.5 m² (wall 2) × 2 coats ÷ 9 m²/L = 3 L"
+        assert en[2] == "20 m² (walls 1, 3) × 2 coats ÷ 9 m²/L = 5 L"
+        assert en[3] == "Wall 0: 5.5 m × 1.1 (waste) ÷ 1.06 m = 6 strips; 1 roll (10 m) = 4 strips → 2 rolls"
+        assert en[4] == ("Wall A: 4 m × 1.1 (waste) ÷ 1.06 m = 5 strips; 1 roll = 3 strips → 2 rolls "
                          "(openings of 1.89 m² do not change the strip count)")
         assert en[5] == "16.22 m² × 1.07 (waste) = 17.36 m² ÷ 2.13 m²/box = 9 boxes"
-        assert en[7] == "Perimeter 16.90 m − doors 1.54 m = 15.36 m → 7 pcs"
-        assert en[8] == "Perimeter 16.90 m × 2 (top and bottom frame) = 34 m"
-        assert en[9] == "Perimeter 16.90 m ≈ 17 m of strip"
-        assert en[11] == "12.0 m² × 1.10 (waste) ÷ 3.0 m²/sheet = 5 sheets"
+        assert en[7] == "Perimeter 16.9 m − doors 1.54 m = 15.36 m → 7 pcs"
+        assert en[8] == "Perimeter 16.9 m × 2 (top and bottom frame) = 34 m"
+        assert en[9] == "Perimeter 16.9 m ≈ 17 m of strip"
+        assert en[11] == "12 m² × 1.1 (waste) ÷ 3 m²/sheet = 5 sheets"
         assert en[12] == "6 points × 2.5 m × 1.15 (reserve) = 18 m"
         assert en[13] == "Measured off the placed wiring plan (12.34 m, reserve included) = 13 m"
         assert en[14] == "8.4 m² (wall B) — printed to size"
@@ -119,10 +119,10 @@ class TestFormula:
 
     def test_speaks_russian_with_russian_plurals_and_units(self):
         assert localize_formula(FORMULAS[0], "ru") == "34.7 м² × 8.5 кг/м² = 295.1 кг → 13 мешков"
-        assert localize_formula(FORMULAS[1], "ru") == "11.5 м² (стена 2) × 2 слоя ÷ 9.0 м²/л = 3 л"
+        assert localize_formula(FORMULAS[1], "ru") == "11.5 м² (стена 2) × 2 слоя ÷ 9 м²/л = 3 л"
         assert localize_formula(FORMULAS[3], "ru") == (
-            "Стена 0: 5.50 м × 1.10 (отходы) ÷ 1.06 м = 6 полос; 1 рулон (10 м) = 4 полосы → 2 рулона")
-        assert localize_formula(FORMULAS[7], "ru") == "Периметр 16.90 м − двери 1.54 м = 15.36 м → 7 шт."
+            "Стена 0: 5.5 м × 1.1 (отходы) ÷ 1.06 м = 6 полос; 1 рулон (10 м) = 4 полосы → 2 рулона")
+        assert localize_formula(FORMULAS[7], "ru") == "Периметр 16.9 м − двери 1.54 м = 15.36 м → 7 шт."
 
     def test_leaves_no_uzbek_formula_word_in_english_or_russian(self):
         uzbek = re.compile(
@@ -133,19 +133,19 @@ class TestFormula:
             assert not uzbek.search(localize_formula(formula, "en")), formula
             assert not uzbek.search(localize_formula(formula, "ru")), formula
 
-    def test_the_numbers_are_the_stored_ones(self):
+    def test_the_numbers_are_the_stored_ones_without_trailing_zeros(self):
         number = re.compile(r"[0-9]+(?:[.,][0-9]+)?")
         for formula in FORMULAS:
             for lang in ("ru", "en"):
-                assert number.findall(localize_formula(formula, lang)) == number.findall(formula)
+                assert number.findall(localize_formula(formula, lang)) == number.findall(trim_decimals(formula))
 
-    def test_leaves_uzbek_and_an_unknown_formula_exactly_as_stored(self):
+    def test_leaves_uzbek_and_an_unknown_formula_as_stored(self):
         for formula in FORMULAS:
-            assert localize_formula(formula, "uz") == formula
+            assert localize_formula(formula, "uz") == trim_decimals(formula)
         assert localize_formula("Something new from the server", "en") == "Something new from the server"
 
     def test_an_unknown_language_reads_as_uzbek(self):
-        assert localize_formula(FORMULAS[0], "de") == FORMULAS[0]
+        assert localize_formula(FORMULAS[0], "de") == trim_decimals(FORMULAS[0])
         assert localize_label("Suvoq: VENTUM", None) == "Suvoq: VENTUM"
 
 
@@ -180,13 +180,22 @@ def test_a_kitchen_set_per_metre_formula_reads_in_russian_and_english():
     """Kitchen re-check 2026-11-19 R4: "so'm" was left in Uzbek mid-formula."""
     from app.services.smeta_text import localize_formula
     f = "10 000 000 so'm ÷ 4.00 m = 2 500 000 so'm/m × 3.42 m"
-    assert localize_formula(f, "ru") == "10 000 000 сум ÷ 4.00 м = 2 500 000 сум/м × 3.42 м"
-    assert localize_formula(f, "en") == "10 000 000 UZS ÷ 4.00 m = 2 500 000 UZS/m × 3.42 m"
+    assert localize_formula(f, "ru") == "10 000 000 сум ÷ 4 м = 2 500 000 сум/м × 3.42 м"
+    assert localize_formula(f, "en") == "10 000 000 UZS ÷ 4 m = 2 500 000 UZS/m × 3.42 m"
 
 
 def test_screed_thickness_in_centimetres():
     """Phone QA 2026-12-06 #4: «(5 sm)» stayed Uzbek in English and Russian."""
     f = "20.00 m² × 100 kg/m² (5 sm) = 2000.0 kg → 50 qop (40 kg)"
-    assert localize_formula(f, "uz") == f
+    assert localize_formula(f, "uz") == "20 m² × 100 kg/m² (5 sm) = 2000 kg → 50 qop (40 kg)"
     assert "(5 cm)" in localize_formula(f, "en")
     assert "(5 см)" in localize_formula(f, "ru")
+
+
+def test_note_decimals_lose_trailing_zeros():
+    """Phone QA 2026-12-06 b #3: notes read «9.0 m² × 2 qatlam ÷ 9.0 m²/litr = 2.0 litr»."""
+    paint = "9.0 m² × 2 qatlam ÷ 9.0 m²/litr = 2.0 litr → 1 banka (2.5 litr) = 2.5 litr"
+    assert localize_formula(paint, "uz") == "9 m² × 2 qatlam ÷ 9 m²/litr = 2 litr → 1 banka (2.5 litr) = 2.5 litr"
+    assert localize_formula("9.0 m² × 0.15 kg/m² = 1.35 kg", "uz") == "9 m² × 0.15 kg/m² = 1.35 kg"
+    assert localize_formula("8.20 m² × 1.10 (chiqindi) = 9.02 m²", "uz") == "8.2 m² × 1.1 (chiqindi) = 9.02 m²"
+    assert localize_formula("Ø110 quvur 15 000 so'm", "uz") == "Ø110 quvur 15 000 so'm"

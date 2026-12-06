@@ -9,7 +9,7 @@ import pytest
 from app.services.pipe_scheme import pipe_scheme
 from app.services.plumbing import load_plumbing_norms, riser_spot
 from app.services.smeta import PLUMBING_FITTINGS_WARNING, _plumbing_lines, _round2
-from app.services.smeta_text import localize_formula, localize_label
+from app.services.smeta_text import localize_formula, localize_label, trim_decimals
 
 GEOMETRY = {"walls": [
     {"id": "A", "length": 2.5, "elements": []},
@@ -193,7 +193,7 @@ def test_labels_read_in_russian_and_english(label, ru, en):
 
 @pytest.mark.parametrize("formula,ru,en", [
     ("Magistral 6.00 m + tik 1.20 m = 7.20 m × 1.15 = 8.28 m",
-     "Магистраль 6.00 м + отводы 1.20 м = 7.20 м × 1.15 = 8.28 м", "Trunk 6.00 m + branches 1.20 m = 7.20 m × 1.15 = 8.28 m"),
+     "Магистраль 6 м + отводы 1.2 м = 7.2 м × 1.15 = 8.28 м", "Trunk 6 m + branches 1.2 m = 7.2 m × 1.15 = 8.28 m"),
     ("5 tarmoq + 1 stoyak = 6 dona", "5 отводов + 1 стояк = 6 шт.", "5 branches + 1 riser = 6 pcs"),
     ("2 burchak + 1 uch = 3 dona", "2 угла + 1 конец = 3 шт.", "2 corners + 1 end = 3 pcs"),
     ("1 unitaz + 2 burchak = 3 dona", "1 унитаз + 2 угла = 3 шт.", "1 toilet + 2 corners = 3 pcs"),
@@ -202,7 +202,7 @@ def test_labels_read_in_russian_and_english(label, ru, en):
     ("1 tarmoq", "1 отвод", "1 branch"),
     # The spec's own words (review minor 2); the shorter ones above stay for estimates saved before.
     ("Magistral 6.00 m + tik bo'laklar 1.20 m = 7.20 m × 1.15 = 8.28 m",
-     "Магистраль 6.00 м + отводы 1.20 м = 7.20 м × 1.15 = 8.28 м", "Trunk 6.00 m + branches 1.20 m = 7.20 m × 1.15 = 8.28 m"),
+     "Магистраль 6 м + отводы 1.2 м = 7.2 м × 1.15 = 8.28 м", "Trunk 6 m + branches 1.2 m = 7.2 m × 1.15 = 8.28 m"),
     ("2 xona burchagi + 1 magistral uchi = 3 dona", "2 угла комнаты + 1 конец магистрали = 3 шт.", "2 room corners + 1 trunk end = 3 pcs"),
     ("5 xona burchagi", "5 углов комнаты", "5 room corners"),
     ("1 unitaz + 1 xona burchagi = 2 dona", "1 унитаз + 1 угол комнаты = 2 шт.", "1 toilet + 1 room corner = 2 pcs"),
@@ -211,7 +211,7 @@ def test_labels_read_in_russian_and_english(label, ru, en):
 def test_formulas_read_in_russian_and_english(formula, ru, en):
     assert localize_formula(formula, "ru") == ru
     assert localize_formula(formula, "en") == en
-    assert localize_formula(formula, "uz") == formula
+    assert localize_formula(formula, "uz") == trim_decimals(formula)
 
 
 # ─── Review minors (2026-11-11) ──────────────────────────────────────────────

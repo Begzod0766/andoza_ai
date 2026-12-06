@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import i18n from "@/i18n";
-import { localizeFormula, localizeLabel, localizeUnit, localizeWarning } from "@/lib/smetaLineText";
+import { keepUnitsTogether, localizeFormula, localizeLabel, localizeUnit, localizeWarning, trimDecimals } from "@/lib/smetaLineText";
 
 const en = i18n.getFixedT("en");
 const ru = i18n.getFixedT("ru");
@@ -86,19 +86,19 @@ describe("estimate formulas (QA re-check R10)", () => {
 
   it("translates the formula's words and units and leaves every number as it is", () => {
     expect(localizeFormula(FORMULAS[0], en)).toBe("34.7 m² × 8.5 kg/m² = 295.1 kg → 13 bags");
-    expect(localizeFormula(FORMULAS[1], en)).toBe("11.5 m² (wall 2) × 2 coats ÷ 9.0 m²/L = 3 L");
-    expect(localizeFormula(FORMULAS[2], en)).toBe("20.0 m² (walls 1, 3) × 2 coats ÷ 9.0 m²/L = 5 L");
+    expect(localizeFormula(FORMULAS[1], en)).toBe("11.5 m² (wall 2) × 2 coats ÷ 9 m²/L = 3 L");
+    expect(localizeFormula(FORMULAS[2], en)).toBe("20 m² (walls 1, 3) × 2 coats ÷ 9 m²/L = 5 L");
     expect(localizeFormula(FORMULAS[3], en)).toBe(
-      "Wall 0: 5.50 m × 1.10 (waste) ÷ 1.06 m = 6 strips; 1 roll (10 m) = 4 strips → 2 rolls",
+      "Wall 0: 5.5 m × 1.1 (waste) ÷ 1.06 m = 6 strips; 1 roll (10 m) = 4 strips → 2 rolls",
     );
     expect(localizeFormula(FORMULAS[4], en)).toBe(
-      "Wall A: 4.00 m × 1.10 (waste) ÷ 1.06 m = 5 strips; 1 roll = 3 strips → 2 rolls (openings of 1.89 m² do not change the strip count)",
+      "Wall A: 4 m × 1.1 (waste) ÷ 1.06 m = 5 strips; 1 roll = 3 strips → 2 rolls (openings of 1.89 m² do not change the strip count)",
     );
     expect(localizeFormula(FORMULAS[5], en)).toBe("16.22 m² × 1.07 (waste) = 17.36 m² ÷ 2.13 m²/box = 9 boxes");
-    expect(localizeFormula(FORMULAS[7], en)).toBe("Perimeter 16.90 m − doors 1.54 m = 15.36 m → 7 pcs");
-    expect(localizeFormula(FORMULAS[8], en)).toBe("Perimeter 16.90 m × 2 (top and bottom frame) = 34 m");
-    expect(localizeFormula(FORMULAS[9], en)).toBe("Perimeter 16.90 m ≈ 17 m of strip");
-    expect(localizeFormula(FORMULAS[11], en)).toBe("12.0 m² × 1.10 (waste) ÷ 3.0 m²/sheet = 5 sheets");
+    expect(localizeFormula(FORMULAS[7], en)).toBe("Perimeter 16.9 m − doors 1.54 m = 15.36 m → 7 pcs");
+    expect(localizeFormula(FORMULAS[8], en)).toBe("Perimeter 16.9 m × 2 (top and bottom frame) = 34 m");
+    expect(localizeFormula(FORMULAS[9], en)).toBe("Perimeter 16.9 m ≈ 17 m of strip");
+    expect(localizeFormula(FORMULAS[11], en)).toBe("12 m² × 1.1 (waste) ÷ 3 m²/sheet = 5 sheets");
     expect(localizeFormula(FORMULAS[12], en)).toBe("6 points × 2.5 m × 1.15 (reserve) = 18 m");
     expect(localizeFormula(FORMULAS[13], en)).toBe("Measured off the placed wiring plan (12.34 m, reserve included) = 13 m");
     expect(localizeFormula(FORMULAS[14], en)).toBe("8.4 m² (wall B) — printed to size");
@@ -107,11 +107,11 @@ describe("estimate formulas (QA re-check R10)", () => {
 
   it("speaks Russian with Russian plurals and units", () => {
     expect(localizeFormula(FORMULAS[0], ru)).toBe("34.7 м² × 8.5 кг/м² = 295.1 кг → 13 мешков");
-    expect(localizeFormula(FORMULAS[1], ru)).toBe("11.5 м² (стена 2) × 2 слоя ÷ 9.0 м²/л = 3 л");
+    expect(localizeFormula(FORMULAS[1], ru)).toBe("11.5 м² (стена 2) × 2 слоя ÷ 9 м²/л = 3 л");
     expect(localizeFormula(FORMULAS[3], ru)).toBe(
-      "Стена 0: 5.50 м × 1.10 (отходы) ÷ 1.06 м = 6 полос; 1 рулон (10 м) = 4 полосы → 2 рулона",
+      "Стена 0: 5.5 м × 1.1 (отходы) ÷ 1.06 м = 6 полос; 1 рулон (10 м) = 4 полосы → 2 рулона",
     );
-    expect(localizeFormula(FORMULAS[7], ru)).toBe("Периметр 16.90 м − двери 1.54 м = 15.36 м → 7 шт.");
+    expect(localizeFormula(FORMULAS[7], ru)).toBe("Периметр 16.9 м − двери 1.54 м = 15.36 м → 7 шт.");
   });
 
   it("leaves no Uzbek formula word in English or Russian", () => {
@@ -123,7 +123,7 @@ describe("estimate formulas (QA re-check R10)", () => {
   });
 
   it("leaves an Uzbek formula, and one it does not know, exactly as stored", () => {
-    for (const formula of FORMULAS) expect(localizeFormula(formula, uz)).toBe(formula);
+    for (const formula of FORMULAS) expect(localizeFormula(formula, uz)).toBe(trimDecimals(formula));
     expect(localizeFormula("Something new from the server", en)).toBe("Something new from the server");
   });
 });
@@ -162,7 +162,7 @@ describe('plumbing lines (spec 2026-11-08)', () => {
       expect(localizeLabel(label, uz)).toBe(label)
     }
     const formulas: Array<[string, string, string]> = [
-      ['Magistral 6.00 m + tik 1.20 m = 7.20 m × 1.15 = 8.28 m', 'Магистраль 6.00 м + отводы 1.20 м = 7.20 м × 1.15 = 8.28 м', 'Trunk 6.00 m + branches 1.20 m = 7.20 m × 1.15 = 8.28 m'],
+      ['Magistral 6.00 m + tik 1.20 m = 7.20 m × 1.15 = 8.28 m', 'Магистраль 6 м + отводы 1.2 м = 7.2 м × 1.15 = 8.28 м', 'Trunk 6 m + branches 1.2 m = 7.2 m × 1.15 = 8.28 m'],
       ['5 tarmoq + 1 stoyak = 6 dona', '5 отводов + 1 стояк = 6 шт.', '5 branches + 1 riser = 6 pcs'],
       ['2 burchak + 1 uch = 3 dona', '2 угла + 1 конец = 3 шт.', '2 corners + 1 end = 3 pcs'],
       ['1 unitaz + 2 burchak = 3 dona', '1 унитаз + 2 угла = 3 шт.', '1 toilet + 2 corners = 3 pcs'],
@@ -170,7 +170,7 @@ describe('plumbing lines (spec 2026-11-08)', () => {
       ['3 ulanish', '3 врезки', '3 joins'],
       ['1 tarmoq', '1 отвод', '1 branch'],
       // The spec's own words (review minor 2, 2026-11-11); the shorter ones above stay for estimates saved before.
-      ["Magistral 6.00 m + tik bo'laklar 1.20 m = 7.20 m × 1.15 = 8.28 m", 'Магистраль 6.00 м + отводы 1.20 м = 7.20 м × 1.15 = 8.28 м', 'Trunk 6.00 m + branches 1.20 m = 7.20 m × 1.15 = 8.28 m'],
+      ["Magistral 6.00 m + tik bo'laklar 1.20 m = 7.20 m × 1.15 = 8.28 m", 'Магистраль 6 м + отводы 1.2 м = 7.2 м × 1.15 = 8.28 м', 'Trunk 6 m + branches 1.2 m = 7.2 m × 1.15 = 8.28 m'],
       ['2 xona burchagi + 1 magistral uchi = 3 dona', '2 угла комнаты + 1 конец магистрали = 3 шт.', '2 room corners + 1 trunk end = 3 pcs'],
       ['5 xona burchagi', '5 углов комнаты', '5 room corners'],
       ['1 unitaz + 1 xona burchagi = 2 dona', '1 унитаз + 1 угол комнаты = 2 шт.', '1 toilet + 1 room corner = 2 pcs'],
@@ -179,7 +179,7 @@ describe('plumbing lines (spec 2026-11-08)', () => {
     for (const [formula, r, e] of formulas) {
       expect(localizeFormula(formula, ru)).toBe(r)
       expect(localizeFormula(formula, en)).toBe(e)
-      expect(localizeFormula(formula, uz)).toBe(formula)
+      expect(localizeFormula(formula, uz)).toBe(trimDecimals(formula))
     }
   })
 })
@@ -221,8 +221,8 @@ describe('tile work lines (spec 2026-11-10)', () => {
   it('translates the warnings and the formula', () => {
     expect(localizeWarning("Narx taxminiy — do'konda plitka topilmadi, o'rtacha narx olindi.", en)).toBe('Approximate price — the shop has no tile, an average price was used.')
     expect(localizeWarning("Narx taxminiy — do'konda bu mahsulot topilmadi, o'rtacha narx olindi.", en)).toBe('Approximate price — the shop has no such product, an average price was used.')
-    expect(localizeFormula('25.00 m² × 5 kg/m² = 125.0 kg → 5 qop (25 kg)', en)).toBe('25.00 m² × 5 kg/m² = 125.0 kg → 5 bags (25 kg)')
-    expect(localizeFormula('24.30 m² × 1.10 (chiqindi) = 26.73 m² (devor A, B)', en)).toBe('24.30 m² × 1.10 (waste) = 26.73 m² (walls A, B)')
+    expect(localizeFormula('25.00 m² × 5 kg/m² = 125.0 kg → 5 qop (25 kg)', en)).toBe('25 m² × 5 kg/m² = 125 kg → 5 bags (25 kg)')
+    expect(localizeFormula('24.30 m² × 1.10 (chiqindi) = 26.73 m² (devor A, B)', en)).toBe('24.3 m² × 1.1 (waste) = 26.73 m² (walls A, B)')
   })
 })
 
@@ -235,9 +235,9 @@ describe('waterproofing lines (spec 2026-11-10)', () => {
   })
   it('translates the working: floor, foot of the walls, wet zone', () => {
     const f = "Pol 5.00 m² + devor tagi 1.66 m² + ho'l zona 3.68 m² = 10.34 m² × 1.5 kg/m² = 15.5 kg"
-    expect(localizeFormula(f, en)).toBe('Floor 5.00 m² + foot of the walls 1.66 m² + wet zone 3.68 m² = 10.34 m² × 1.5 kg/m² = 15.5 kg')
-    expect(localizeFormula(f, ru)).toBe('Пол 5.00 м² + низ стен 1.66 м² + мокрая зона 3.68 м² = 10.34 м² × 1.5 кг/м² = 15.5 кг')
-    expect(localizeFormula(f, uz)).toBe(f)
+    expect(localizeFormula(f, en)).toBe('Floor 5 m² + foot of the walls 1.66 m² + wet zone 3.68 m² = 10.34 m² × 1.5 kg/m² = 15.5 kg')
+    expect(localizeFormula(f, ru)).toBe('Пол 5 м² + низ стен 1.66 м² + мокрая зона 3.68 м² = 10.34 м² × 1.5 кг/м² = 15.5 кг')
+    expect(localizeFormula(f, uz)).toBe(trimDecimals(f))
   })
 })
 
@@ -259,7 +259,7 @@ describe('fixture parts', () => {
     // A kitchen sink's parts (mobile QA #338 3): counted by the sink, not a basin.
     ["1 moyka = 1 dona × 450 000 so'm", '1 мойка = 1 шт. × 450 000 сум', '1 sink = 1 pc × 450 000 UZS'],
     // A kitchen set priced per running metre (kitchen re-check 2026-11-19 R4).
-    ["10 000 000 so'm ÷ 4.00 m = 2 500 000 so'm/m × 3.42 m", '10 000 000 сум ÷ 4.00 м = 2 500 000 сум/м × 3.42 м', '10 000 000 UZS ÷ 4.00 m = 2 500 000 UZS/m × 3.42 m'],
+    ["10 000 000 so'm ÷ 4.00 m = 2 500 000 so'm/m × 3.42 m", '10 000 000 сум ÷ 4 м = 2 500 000 сум/м × 3.42 м', '10 000 000 UZS ÷ 4 m = 2 500 000 UZS/m × 3.42 m'],
   ])('%s', (formula, ruText, enText) => {
     expect(localizeFormula(formula, ru)).toBe(ruText)
     expect(localizeFormula(formula, en)).toBe(enText)
@@ -278,7 +278,7 @@ describe('demolition and chasing', () => {
     ["1 vanna × 200 000 + 1 rakovina × 80 000 + 1 unitaz × 100 000 = 380 000 so'm",
       '1 ванна × 200 000 + 1 раковина × 80 000 + 1 унитаз × 100 000 = 380 000 сум',
       '1 bathtub × 200 000 + 1 sink × 80 000 + 1 toilet × 100 000 = 380 000 UZS'],
-    ["Tik bo'laklar 1.20 m × 60 000 so'm", 'Отводы 1.20 м × 60 000 сум', 'Branches 1.20 m × 60 000 UZS'],
+    ["Tik bo'laklar 1.20 m × 60 000 so'm", 'Отводы 1.2 м × 60 000 сум', 'Branches 1.2 m × 60 000 UZS'],
   ])('%s', (formula, ruText, enText) => {
     expect(localizeFormula(formula, ru)).toBe(ruText)
     expect(localizeFormula(formula, en)).toBe(enText)
@@ -376,9 +376,9 @@ describe("estimate text from the 2026-11-18 bathroom test", () => {
 
   it("translates the heated floor's and a paint can's working", () => {
     expect(localizeFormula("4.50 m² − 1.67 m² (jihozlar ostida) = 2.83 m² → 2.5 m²", ru))
-      .toBe("4.50 м² − 1.67 м² (под приборами) = 2.83 м² → 2.5 м²");
+      .toBe("4.5 м² − 1.67 м² (под приборами) = 2.83 м² → 2.5 м²");
     expect(localizeFormula("6.8 m² × 2 qatlam ÷ 9.0 m²/litr = 1.5 litr → 1 banka (2.5 litr) = 2.5 litr", ru))
-      .toBe("6.8 м² × 2 слоя ÷ 9.0 м²/л = 1.5 л → 1 банка (2.5 л) = 2.5 л");
+      .toBe("6.8 м² × 2 слоя ÷ 9 м²/л = 1.5 л → 1 банка (2.5 л) = 2.5 л");
   });
 });
 
@@ -387,6 +387,26 @@ describe("a screed's thickness (phone QA 2026-12-06 #4)", () => {
   it("reads «cm» in English, «см» in Russian, and stays as stored in Uzbek", () => {
     expect(localizeFormula(f, en)).toContain("(5 cm)");
     expect(localizeFormula(f, ru)).toContain("(5 см)");
-    expect(localizeFormula(f, uz)).toBe(f);
+    expect(localizeFormula(f, uz)).toBe("20 m² × 100 kg/m² (5 sm) = 2000 kg → 50 qop (40 kg)");
+  });
+});
+
+describe("a note's decimals (phone QA 2026-12-06 b #3)", () => {
+  it("drops trailing zeros, as the main quantity line does", () => {
+    expect(localizeFormula("9.0 m² × 2 qatlam ÷ 9.0 m²/litr = 2.0 litr", uz)).toBe("9 m² × 2 qatlam ÷ 9 m²/litr = 2 litr");
+    expect(localizeFormula("9.0 m² × 0.15 kg/m² = 1.35 kg", uz)).toBe("9 m² × 0.15 kg/m² = 1.35 kg");
+    expect(localizeFormula("8.20 m² × 1.10 (chiqindi) = 9.02 m²", uz)).toBe("8.2 m² × 1.1 (chiqindi) = 9.02 m²");
+    expect(localizeFormula("Ø110 quvur 15 000 so'm", uz)).toBe("Ø110 quvur 15 000 so'm");
+  });
+});
+
+
+describe("keepUnitsTogether (phone QA 2026-12-06 c, #4)", () => {
+  const nb = "\u00a0";
+  it("binds a number to its unit and its thousands, and leaves the operators breakable", () => {
+    expect(keepUnitsTogether("20 m² × 100 kg/m² (5 sm) = 2000 kg → 50 qop"))
+      .toBe(`20${nb}m² × 100${nb}kg/m² (5${nb}sm) = 2000${nb}kg → 50${nb}qop`);
+    expect(keepUnitsTogether("3 litr × 45 000 so'm")).toBe(`3${nb}litr × 45${nb}000${nb}so'm`);
+    expect(keepUnitsTogether("5 + 1 = 6")).toBe("5 + 1 = 6");
   });
 });

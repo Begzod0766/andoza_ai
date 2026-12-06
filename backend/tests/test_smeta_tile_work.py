@@ -124,7 +124,7 @@ def test_labels_read_in_russian_and_english(label, ru, en):
 
 def test_warnings_and_formula_read_in_english():
     assert localize_warning(TILE_NORM_NOTE, "en") == "Approximate price — the shop has no such product, an average price was used."
-    assert localize_formula("25.00 m² × 5 kg/m² = 125.0 kg → 5 qop (25 kg)", "en") == "25.00 m² × 5 kg/m² = 125.0 kg → 5 bags (25 kg)"
+    assert localize_formula("25.00 m² × 5 kg/m² = 125.0 kg → 5 qop (25 kg)", "en") == "25 m² × 5 kg/m² = 125 kg → 5 bags (25 kg)"
 
 
 def test_a_tile_floor_with_no_shop_tile_still_lists_the_tile():
