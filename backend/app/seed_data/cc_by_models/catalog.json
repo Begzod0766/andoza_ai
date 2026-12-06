@@ -1,6 +1,6 @@
 {
   "_izoh": "Sketchfab'dan CC BY 4.0 modellar: tijoriy foydalanish mumkin, lekin har birining muallifi saytda ko'rsatilishi SHART (/mualliflar sahifasi, furniture.attribution). docs/research/2026-12-06-sketchfab-cc-by-modellar.md. Seed: app/seed_cc_by_models.py. O'lchamlar sm; GLB'da old tomoni +Z ga burib qo'yilgan, shuning uchun model_yaw 0.",
-  "version": 1,
+  "version": 3,
   "license": "CC BY 4.0",
   "license_url": "https://creativecommons.org/licenses/by/4.0/",
   "items": [
@@ -48,6 +48,21 @@
      "category": "shkaf", "room_type": "mehmonxona", "placement": "pol", "model_yaw": 0,
      "footprint_w": 153.1, "footprint_d": 53.1, "height_cm": 77.9, "styles": ["loft", "zamonaviy"],
      "title": "Reclaimed TV Stand / Furniture", "author": "maxsbond.work",
-     "source_url": "https://sketchfab.com/3d-models/1fd5aaf7ede3441986d193403aa36893"}
+     "source_url": "https://sketchfab.com/3d-models/1fd5aaf7ede3441986d193403aa36893"},
+    {"slug": "konditsioner", "name_uz": "Konditsioner, ichki blok (split)",
+     "category": "boshqa", "room_type": null, "placement": "devor", "model_yaw": 0,
+     "footprint_w": 90.0, "footprint_d": 20.0, "height_cm": 28.0, "styles": ["zamonaviy"], "since": 3,
+     "title": "Air conditioner", "author": "Poly by Google",
+     "source_url": "https://poly.pizza/m/5KohLH0xc8d", "license": "CC BY 3.0", "license_url": "https://creativecommons.org/licenses/by/3.0/"},
+    {"slug": "bolalar-shkafi", "name_uz": "Bolalar shkafi, pushti, tortmali",
+     "category": "shkaf", "room_type": "yotoqxona", "placement": "pol", "model_yaw": 0,
+     "footprint_w": 90.0, "footprint_d": 50.0, "height_cm": 180.0, "styles": ["zamonaviy"], "since": 3,
+     "title": "Closet", "author": "Poly by Google",
+     "source_url": "https://poly.pizza/m/0Cuf7Rv4SfV", "license": "CC BY 3.0", "license_url": "https://creativecommons.org/licenses/by/3.0/"},
+    {"slug": "oyinchoq-javoni", "name_uz": "Bolalar o'yinchoq javoni, zinapoya shaklli",
+     "category": "shkaf", "room_type": "yotoqxona", "placement": "pol", "model_yaw": 0,
+     "footprint_w": 105.0, "footprint_d": 32.0, "height_cm": 103.0, "styles": ["zamonaviy", "skandinav"], "since": 3,
+     "title": "Step Cubby Storage", "author": "Jarlan Perez",
+     "source_url": "https://poly.pizza/m/3hulDcWUFsx", "license": "CC BY 3.0", "license_url": "https://creativecommons.org/licenses/by/3.0/"}
   ]
 }

@@ -36,7 +36,7 @@ ITEMS = CATALOG["items"]
 # ---------------------------------------------------------------------------
 
 def test_every_row_is_a_valid_catalog_piece():
-    assert len(ITEMS) == 9
+    assert len(ITEMS) == 12
     assert len({i["slug"] for i in ITEMS}) == len(ITEMS)
     assert len({i["name_uz"] for i in ITEMS}) == len(ITEMS)
     for item in ITEMS:
@@ -82,7 +82,7 @@ def test_every_row_credits_its_author():
     assert CATALOG["license_url"] == "https://creativecommons.org/licenses/by/4.0/"
     for item in ITEMS:
         assert item["title"].strip() and item["author"].strip(), item["slug"]
-        assert item["source_url"].startswith("https://sketchfab.com/3d-models/"), item["slug"]
+        assert item["source_url"].startswith(("https://sketchfab.com/3d-models/", "https://poly.pizza/m/")), item["slug"]
         credit = ccby.attribution(CATALOG, item)
         assert set(credit) == {"title", "author", "source_url", "license", "license_url"}
         assert all(credit.values()), item["slug"]
@@ -95,14 +95,15 @@ def test_names_read_as_the_piece_they_are():
     assert roles["hammom-tumba-1"] == roles["hammom-tumba-2"] == "sink"
     assert roles["tv-tumba"] == "tv_unit"
     assert roles["shkaf-oynali"] == roles["oshxona-osma-shkaf"] == "wardrobe"
-    assert roles["oyoq-kiyim-javoni"] == "shelf"
+    assert roles["oyoq-kiyim-javoni"] == roles["oyinchoq-javoni"] == "shelf"
+    assert roles["bolalar-shkafi"] == "wardrobe"
     assert roles["trelyaj"] == roles["vityajka-1"] == "decor"
     assert not any(_LIGHT_LIKE.search(i["name_uz"]) for i in ITEMS)
 
 
 def test_the_wall_pieces_hang_on_the_wall():
     hung = {i["slug"] for i in ITEMS if i["placement"] == "devor"}
-    assert hung == {"oshxona-osma-shkaf", "vityajka-1"}
+    assert hung == {"oshxona-osma-shkaf", "vityajka-1", "konditsioner"}
 
 
 # ---------------------------------------------------------------------------
@@ -146,10 +147,10 @@ async def test_the_seed_adds_every_model_once_with_its_credit(env):
         assert row.status == "approved" and row.is_active and row.styles_source == "manual"
         assert (row.room_type, row.placement, row.model_yaw) == (item["room_type"], item["placement"], 0)
         assert row.attribution == ccby.attribution(CATALOG, item)
-    assert [m.key for m in session.of(SeedMarker)] == ["cc_by_models_v1"]
+    assert [m.key for m in session.of(SeedMarker)] == ["cc_by_models_v3"]
 
     again = await ccby.seed_cc_by_models()
-    assert again == {"status": "already_seeded", "version": 1}
+    assert again == {"status": "already_seeded", "version": 3}
     assert len(session.of(Furniture)) == len(ITEMS)
 
 
@@ -159,7 +160,7 @@ async def test_its_marker_is_its_own(env):
     session.rows.append(SeedMarker(key="cc0_models_v5"))
     result = await ccby.seed_cc_by_models()
     assert result["status"] == "seeded"
-    assert sorted(m.key for m in session.of(SeedMarker)) == ["cc0_models_v5", "cc_by_models_v1"]
+    assert sorted(m.key for m in session.of(SeedMarker)) == ["cc0_models_v5", "cc_by_models_v3"]
 
 
 async def test_a_deleted_model_is_not_put_back(env):
@@ -227,3 +228,27 @@ def test_the_credits_list_shows_each_complete_credit(credits_db):
     sql = str(credits_db.execute.call_args.args[0].compile(compile_kwargs={"literal_binds": True})).lower()
     # Only live rows with a credit, and none of a closed shop's.
     assert "attribution is not null" in sql and "is_active" in sql and "store_id is null" in sql
+
+
+def test_the_poly_pizza_models_credit_their_own_licence():
+    # Catalog v3 (2026-12-06): Google Poly's models on poly.pizza are CC BY 3.0, not the file's 4.0.
+    v3 = {i["slug"]: i for i in ITEMS if ccby.item_since(i) == 3}
+    assert set(v3) == {"konditsioner", "bolalar-shkafi", "oyinchoq-javoni"}
+    assert ccby.catalog_version(CATALOG) == 3  # v2 is the island hood's (PR #507)
+    for item in v3.values():
+        credit = ccby.attribution(CATALOG, item)
+        assert credit["license"] == "CC BY 3.0"
+        assert credit["license_url"] == "https://creativecommons.org/licenses/by/3.0/"
+        assert credit["source_url"].startswith("https://poly.pizza/m/")
+    # The Sketchfab rows keep the file's licence.
+    assert all(ccby.attribution(CATALOG, i)["license"] == "CC BY 4.0" for i in ITEMS if ccby.item_since(i) == 1)
+    # The split unit hangs on a wall, in any room.
+    assert (v3["konditsioner"]["placement"], v3["konditsioner"]["room_type"]) == ("devor", None)
+
+
+async def test_a_database_at_v1_gets_only_the_v3_models(env):
+    session, uploads, *_ = env
+    session.rows.append(SeedMarker(key="cc_by_models_v1"))
+    result = await ccby.seed_cc_by_models()
+    assert result["furniture"] == 3 and result["from_version"] == 1 and result["version"] == 3
+    assert {r.attribution["license"] for r in session.of(Furniture)} == {"CC BY 3.0"}

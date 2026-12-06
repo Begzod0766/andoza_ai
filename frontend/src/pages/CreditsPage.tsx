@@ -8,6 +8,16 @@ import { listModelCredits, type ModelCredit } from "@/lib/api";
  * «3D modellar mualliflari»: the credit CC BY 4.0 asks for, one entry per live catalog model that
  * carries it (furniture.attribution, GET /model-credits). Public, linked from the landing footer.
  */
+/** The site a model came from, by its link: «Sketchfab», «Poly Pizza». */
+function sourceSite(url: string): string {
+  try {
+    const host = new URL(url).hostname.replace(/^www\./, "");
+    return host === "poly.pizza" ? "Poly Pizza" : host === "sketchfab.com" ? "Sketchfab" : host;
+  } catch {
+    return "";
+  }
+}
+
 export default function CreditsPage() {
   const { t } = useTranslation();
   const [credits, setCredits] = useState<ModelCredit[] | null>(null);
@@ -56,7 +66,7 @@ export default function CreditsPage() {
                   <p className="text-neutral-700">
                     «<a href={c.source_url} target="_blank" rel="noopener noreferrer" className="text-brand hover:underline">{c.title}</a>»
                     {", "}
-                    {t("landing.credits.by", { author: c.author })}
+                    {t("landing.credits.by", { author: c.author, site: sourceSite(c.source_url) })}
                   </p>
                   <p className="text-neutral-500">
                     {t("landing.credits.license")}:{" "}
