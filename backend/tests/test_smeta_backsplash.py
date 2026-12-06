@@ -112,7 +112,7 @@ def test_every_new_label_reads_in_russian_and_english(label, ru, en):
 
 
 def test_the_formula_reads_in_russian():
-    assert localize_formula("1.20 m × 0.60 m = 0.72 m²", "ru") == "1.20 м × 0.60 м = 0.72 м²"
+    assert localize_formula("1.20 m × 0.60 m = 0.72 m²", "ru") == "1.2 м × 0.6 м = 0.72 м²"
 
 
 def test_the_wall_under_a_backsplash_is_not_painted():

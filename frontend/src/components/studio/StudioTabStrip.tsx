@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from 'react-i18next'
 import i18n from '@/i18n'
 import { useLocation, useNavigate } from "react-router-dom";
+import { studioHopSearch } from "@/lib/phases";
 
 /**
  * Stories-style navigation between the studio's view tabs: one rounded bar
@@ -84,8 +85,8 @@ export function useStudioTabNav(roomId: string): TabNav | null {
   const next = tabs[(idx + 1) % n];
   const prev2 = tabs[(idx - 2 + n) % n];
   const next2 = tabs[(idx + 2) % n];
-  // location.search carried along so any phase/query params survive the hop.
-  const go = (t: TabDef) => navigate(t.to + location.search);
+  // The app's flags survive the hop; the wizard's one-time ?phase= does not (lib/phases).
+  const go = (t: TabDef) => navigate(t.to + studioHopSearch(location.search));
   
   return {
     all: tabs,

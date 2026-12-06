@@ -430,9 +430,17 @@ function formulaUnit(unit: string, count: number, t: TFunction): string {
   }
 }
 
-/** A line's formula in the UI language, its numbers as stored. Unknown words stay as they are. */
+/** A decimal without its trailing zeros: "9.0" → "9", "8.20" → "8.2" (phone QA 2026-12-06 b, #3). */
+export function trimDecimals(text: string): string {
+  return text.replace(/\b(\d+)\.(\d+)\b/g, (_match, whole: string, frac: string) => {
+    const kept = frac.replace(/0+$/, "");
+    return kept ? `${whole}.${kept}` : whole;
+  });
+}
+
+/** A line's formula in the UI language, its decimals without trailing zeros. Unknown words stay as they are. */
 export function localizeFormula(formula: string, t: TFunction): string {
-  let out = formula;
+  let out = trimDecimals(formula);
   for (const [pattern, render] of FORMULA_PHRASES) {
     out = out.replace(pattern, (_match, ...groups: unknown[]) =>
       render(t, ...groups.filter((g): g is string => typeof g === "string")));

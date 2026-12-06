@@ -70,6 +70,19 @@ export function newRoomStudioPath(roomId: string, roomType: string | null | unde
   return `/studio/${roomId}/ichkarida?phase=${first}`
 }
 
+/**
+ * The query string for a hop between the studio's own pages (3D ↔ Smeta): every flag goes along
+ * (`?app=1`, `?lang=`, `?focus=`) but the one-time `?phase=`. That one is the wizard's hand-off to a
+ * brand-new room; carried along, coming back from the smeta reopened the room at Quvurlar, its
+ * furniture hidden (phone QA 2026-12-06 b, #9b). Without it the 3D opens on the finished room.
+ */
+export function studioHopSearch(search: string): string {
+  const params = new URLSearchParams(search)
+  params.delete('phase')
+  const rest = params.toString()
+  return rest ? `?${rest}` : ''
+}
+
 /** The link's `?phase=` as a stage this room has (an old `santexnika` is Jihozlar), else null. */
 function linkedStage(phaseParam: string | null, roomKind: string | undefined): PhaseKey | null {
   const wanted = phaseParam === 'santexnika' ? 'jihozlar' : phaseParam

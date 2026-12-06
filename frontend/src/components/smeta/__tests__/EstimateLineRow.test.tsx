@@ -23,6 +23,6 @@ describe('EstimateLineRow: one quantity line (phone QA 2026-12-06 #3, #10)', () 
 
   it('a formula that says more is still shown', () => {
     row(line({ label: 'Styajka aralashmasi', formula: "20.00 m² × 100 kg/m² (5 sm) = 2000.0 kg → 50 qop (40 kg)", quantity: 50, unit: 'qop' }))
-    expect(screen.getByText(/2000\.0 kg/)).toBeInTheDocument()
+    expect(screen.getByText(/= 2000 kg/)).toBeInTheDocument()
   })
 })

@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import pytest
 
 from app.services.smeta import TILE_NORM_NOTE, _waterproofing_lines, compute_estimate, furniture_catalog_key
-from app.services.smeta_text import localize_formula, localize_label
+from app.services.smeta_text import localize_formula, localize_label, trim_decimals
 from app.services.waterproofing import waterproof_areas
 
 WALLS = [{"id": "A", "length": 2.5, "elements": []}, {"id": "B", "length": 2.0, "elements": []},
@@ -107,8 +107,8 @@ def test_labels_are_translated(label, ru, en):
 
 def test_the_formula_reads_in_english_and_russian():
     f = "Pol 5.00 m² + devor tagi 1.66 m² + ho'l zona 3.68 m² = 10.34 m² × 1.5 kg/m² = 15.5 kg"
-    assert localize_formula(f, "en") == "Floor 5.00 m² + foot of the walls 1.66 m² + wet zone 3.68 m² = 10.34 m² × 1.5 kg/m² = 15.5 kg"
-    assert localize_formula(f, "ru") == "Пол 5.00 м² + низ стен 1.66 м² + мокрая зона 3.68 м² = 10.34 м² × 1.5 кг/м² = 15.5 кг"
+    assert localize_formula(f, "en") == "Floor 5 m² + foot of the walls 1.66 m² + wet zone 3.68 m² = 10.34 m² × 1.5 kg/m² = 15.5 kg"
+    assert localize_formula(f, "ru") == "Пол 5 м² + низ стен 1.66 м² + мокрая зона 3.68 м² = 10.34 м² × 1.5 кг/м² = 15.5 кг"
 
 
 def test_a_bathroom_whose_floor_is_finished_is_not_sealed_again():
@@ -129,7 +129,8 @@ def test_a_shop_tape_by_the_roll_is_bought_in_whole_rolls():
     assert (line.qty, line.unit, line.unit_price_uzs, line.subtotal_uzs) == (rolls, "rulon", 60_000, rolls * 60_000)
     assert line.formula == f"{expected()['tape_m']:.2f} m ÷ 5 m → {rolls} rulon"
     assert line.store_name == "Stroy Master" and line.is_approximate is False
-    assert localize_formula(line.formula, "en") == f"{expected()['tape_m']:.2f} m ÷ 5 m → {rolls} roll" + ("s" if rolls != 1 else "")
+    tape = trim_decimals(f"{expected()['tape_m']:.2f}")
+    assert localize_formula(line.formula, "en") == f"{tape} m ÷ 5 m → {rolls} roll" + ("s" if rolls != 1 else "")
 
 
 def test_a_bathtub_with_no_footprint_is_read_as_a_bathtub_not_a_stool():

@@ -121,7 +121,7 @@ def test_every_new_label_reads_in_russian_and_english(label):
     ("1 vanna × 200 000 + 1 rakovina × 80 000 + 1 unitaz × 100 000 = 380 000 so'm",
      "1 ванна × 200 000 + 1 раковина × 80 000 + 1 унитаз × 100 000 = 380 000 сум",
      "1 bathtub × 200 000 + 1 sink × 80 000 + 1 toilet × 100 000 = 380 000 UZS"),
-    ("Tik bo'laklar 1.20 m × 60 000 so'm", "Отводы 1.20 м × 60 000 сум", "Branches 1.20 m × 60 000 UZS"),
+    ("Tik bo'laklar 1.20 m × 60 000 so'm", "Отводы 1.2 м × 60 000 сум", "Branches 1.2 m × 60 000 UZS"),
 ])
 def test_the_formulas_read_in_russian_and_english(formula, ru, en):
     assert localize_formula(formula, "ru") == ru

@@ -574,9 +574,20 @@ def _formula_unit(unit: str, count: float, lang: str) -> str:
     }.get(unit, unit)
 
 
+_DECIMAL = re.compile(r"\b(\d+)\.(\d+)\b")
+
+
+def trim_decimals(text: str) -> str:
+    """A decimal without its trailing zeros: "9.0" → "9", "8.20" → "8.2" (phone QA 2026-12-06 b, #3)."""
+    def keep(m: re.Match) -> str:
+        frac = m[2].rstrip("0")
+        return f"{m[1]}.{frac}" if frac else m[1]
+    return _DECIMAL.sub(keep, text)
+
+
 def localize_formula(formula: str, lang: str) -> str:
-    """A line's formula in *lang*, its numbers as stored. Unknown words stay as they are."""
-    out = formula
+    """A line's formula in *lang*, its decimals without trailing zeros. Unknown words stay as they are."""
+    out = trim_decimals(formula)
     for pattern, render in _FORMULA_PHRASES:
         out = pattern.sub(lambda m, render=render: render(lang, *(g for g in m.groups() if g is not None)), out)
     return _FORMULA_UNIT.sub(

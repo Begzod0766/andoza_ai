@@ -48,7 +48,7 @@ import { roomExtents } from "@/lib/roomDims";
 import { sunPosition, dayOfYear, siteOf } from "@/lib/sunPosition";
 import { ChiroqPlanView } from "@/features/studio/ChiroqPlanView";
 import type { LightTypeId } from "@/lib/lightCatalog";
-import { initialPhaseFor, initialViewStage, visibleStages, type PhaseKey } from "@/lib/phases";
+import { initialPhaseFor, initialViewStage, studioHopSearch, visibleStages, type PhaseKey } from "@/lib/phases";
 import { forgetStudioPhase, rememberStudioPhase, useResumedStage } from "@/lib/studioResume";
 import { stageAfterPlacing } from "@/lib/stageView";
 import { catalogRoomType, effectiveRoomType, menuRoomType } from "@/lib/roomType";
@@ -360,6 +360,14 @@ export default function ThreeDPage() {
   }
   const initialPhase: PhaseKey = initialPhaseFor(openArgs)
   const [activePhase, setActivePhase] = useState<PhaseKey>(initialPhase)
+  // Drop ?phase= once read, as ?ai_pin= below: it is a one-time hand-off, and a page back from the
+  // smeta then reopens the finished room, not the wizard's first stage (phone QA 2026-12-06 b, #9b).
+  // A reload keeps the stage through lib/studioResume, not the address.
+  useEffect(() => {
+    if (phaseParam === null) return;
+    navigate({ search: studioHopSearch(location.search) }, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on arrival
+  }, []);
   // Kept for such a reload (lib/studioResume writes it before one).
   useEffect(() => {
     rememberStudioPhase(room.id, activePhase)
@@ -1076,7 +1084,7 @@ export default function ThreeDPage() {
           rooms={aptRooms}
           activeRoomId={room.id}
           onOpenRoom={openRoom}
-          onOpenSmeta={() => navigate(`/smeta/${room.id}${location.search}`)}
+          onOpenSmeta={() => navigate(`/smeta/${room.id}${studioHopSearch(location.search)}`)}
           // Move-rooms and "My renders" are rows here rather than a second row of
           // buttons over the 3D (owner's brief 2026-12-02, «B1»).
           moveRooms={flatShown && !viewLocked && showsEditingCorners({ panorama, cameraStation })

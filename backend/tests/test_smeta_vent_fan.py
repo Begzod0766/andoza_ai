@@ -147,8 +147,8 @@ def test_a_room_with_no_floor_area_says_so_plainly():
 
 
 @pytest.mark.parametrize(("lang", "want"), [
-    ("ru", "5.00 м² × 2.70 м = 13.5 м³ × 6 = 81 м³/ч → Ø100 = 1 шт. × 180 000 сум"),
-    ("en", "5.00 m² × 2.70 m = 13.5 m³ × 6 = 81 m³/h → Ø100 = 1 pc × 180 000 UZS"),
+    ("ru", "5 м² × 2.7 м = 13.5 м³ × 6 = 81 м³/ч → Ø100 = 1 шт. × 180 000 сум"),
+    ("en", "5 m² × 2.7 m = 13.5 m³ × 6 = 81 m³/h → Ø100 = 1 pc × 180 000 UZS"),
 ])
 def test_the_sizing_formula_reads_in_russian_and_english(lang, want):
     assert localize_formula("5.00 m² × 2.70 m = 13.5 m³ × 6 = 81 m³/soat → Ø100 = 1 dona × 180 000 so'm", lang) == want
