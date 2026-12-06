@@ -4,7 +4,7 @@ import { RENO_STAGES, visibleStages, initialPhaseFor, initialViewStage, isPlumbi
 describe('Quvurlar and Jihozlar (spec 2026-11-18): Santexnika split in two', () => {
   it('a bathroom goes pipes → plaster … installation → fixtures → lights → furniture', () => {
     expect(visibleStages('hammom').map((s) => s.key)).toEqual(
-      ['quvurlar', 'suvoq', 'shpaklovka', 'boyoq', 'pol', 'montaj', 'jihozlar', 'chiroq', 'mebel'])
+      ['demontaj', 'quvurlar', 'suvoq', 'shpaklovka', 'boyoq', 'pol', 'montaj', 'jihozlar', 'chiroq', 'mebel'])
     expect(RENO_STAGES.some((s) => (s.key as string) === 'santexnika')).toBe(false)
   })
   it('both show in a bathroom and a kitchen only', () => {
@@ -14,7 +14,7 @@ describe('Quvurlar and Jihozlar (spec 2026-11-18): Santexnika split in two', () 
       expect(keys).toContain('jihozlar')
     }
     for (const kind of ['mehmonxona', undefined]) {
-      expect(visibleStages(kind).map((s) => s.key)).toEqual(['suvoq', 'shpaklovka', 'boyoq', 'pol', 'montaj', 'chiroq', 'mebel'])
+      expect(visibleStages(kind).map((s) => s.key)).toEqual(['demontaj', 'suvoq', 'shpaklovka', 'boyoq', 'pol', 'montaj', 'chiroq', 'mebel'])
     }
   })
   it('isPlumbingPhase: the two plumbing stages only', () => {
@@ -66,5 +66,21 @@ describe('a new room opens at its first stage (QA 2026-11-18 #4)', () => {
   it('the studio honours that link: a bathroom opens its panel and its 3D at Quvurlar', () => {
     expect(initialPhaseFor({ phaseParam: 'quvurlar', roomKind: 'hammom' })).toBe('quvurlar')
     expect(initialViewStage({ phaseParam: 'quvurlar', roomKind: 'hammom' })).toBe('quvurlar')
+  })
+})
+
+describe('Demontaj (2026-12-06): an optional first stage', () => {
+  it('comes first in every room', () => {
+    expect(RENO_STAGES[0].key).toBe('demontaj')
+    for (const kind of ['hammom', 'oshxona', 'mehmonxona', undefined]) expect(visibleStages(kind)[0].key).toBe('demontaj')
+  })
+  it('a new room still opens at Quvurlar or Suvoq, not Demontaj', async () => {
+    const { newRoomStudioPath } = await import('../phases')
+    expect(newRoomStudioPath('r1', 'hammom')).toBe('/studio/r1/ichkarida?phase=quvurlar')
+    expect(newRoomStudioPath('r1', 'yotoqxona')).toBe('/studio/r1/ichkarida?phase=suvoq')
+    expect(newRoomStudioPath('r1', null)).toBe('/studio/r1/ichkarida?phase=suvoq')
+  })
+  it('a link can open it', () => {
+    expect(initialPhaseFor({ phaseParam: 'demontaj', roomKind: 'mehmonxona' })).toBe('demontaj')
   })
 })

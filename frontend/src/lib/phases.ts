@@ -10,6 +10,7 @@ import { catalogRoomType } from '@/lib/roomType'
  * left the other rejecting it as an impossible value.
  */
 export type PhaseKey =
+  | 'demontaj'
   | 'quvurlar'
   | 'suvoq'
   | 'shpaklovka'
@@ -21,6 +22,7 @@ export type PhaseKey =
   | 'mebel'
 
 export const RENO_STAGES: Array<{ key: PhaseKey; labelKey: TKey }> = [
+  { key: 'demontaj', labelKey: 'studio.lib.stage.demontaj' },
   { key: 'quvurlar', labelKey: 'studio.lib.stage.quvurlar' },
   { key: 'suvoq', labelKey: 'studio.lib.stage.suvoq' },
   { key: 'shpaklovka', labelKey: 'studio.lib.stage.shpaklovka' },
@@ -52,12 +54,19 @@ export function visibleStages(roomKind: string | undefined): typeof RENO_STAGES 
 }
 
 /**
- * Where the wizard hands a brand-new room to the studio: its first stage, so a bathroom or a
- * kitchen starts at Quvurlar, the pipes laid before the plaster (QA 2026-11-18 #4: it opened at
- * Suvoq and the stage list showed Quvurlar as done).
+ * Stages a room may skip (2026-12-06): Demontaj, stripping an old finish, is only for a room being
+ * redone, so a brand-new room does not open there.
+ */
+const OPTIONAL_PHASES = new Set<string>(['demontaj'])
+
+/**
+ * Where the wizard hands a brand-new room to the studio: its first stage of work, so a bathroom or
+ * a kitchen starts at Quvurlar, the pipes laid before the plaster (QA 2026-11-18 #4: it opened at
+ * Suvoq and the stage list showed Quvurlar as done), any other room at Suvoq; never the optional
+ * Demontaj before them.
  */
 export function newRoomStudioPath(roomId: string, roomType: string | null | undefined): string {
-  const first = visibleStages(catalogRoomType(roomType ?? undefined))[0].key
+  const first = visibleStages(catalogRoomType(roomType ?? undefined)).find((s) => !OPTIONAL_PHASES.has(s.key))!.key
   return `/studio/${roomId}/ichkarida?phase=${first}`
 }
 

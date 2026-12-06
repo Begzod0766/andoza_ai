@@ -54,7 +54,8 @@ export const BARE_WALL = {
 } as const satisfies Partial<Record<PhaseKey, WallCovering>>
 
 function bareWallAt(view: PhaseKey): WallCovering {
-  return view === 'quvurlar' ? BARE_WALL.quvurlar : view === 'suvoq' ? BARE_WALL.suvoq : BARE_WALL.shpaklovka
+  // Demontaj draws the shell as it stands before any work: the bare masonry look of Quvurlar.
+  return view === 'quvurlar' || view === 'demontaj' ? BARE_WALL.quvurlar : view === 'suvoq' ? BARE_WALL.suvoq : BARE_WALL.shpaklovka
 }
 
 /**

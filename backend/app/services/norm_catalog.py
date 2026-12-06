@@ -21,6 +21,7 @@ HEATED = "Issiq pol (elektr)"
 SCREEN = "Vanna va dush to'sig'i"
 CEILING = "Shift (bo'yash)"
 FINISH = "Pardoz ishlari (usta haqqi)"
+EXTRA = "Demontaj, styajka va chiqindi"
 
 CATALOG: dict[str, dict[str, tuple[str, str, str]]] = {
     "plumbing": {
@@ -193,6 +194,17 @@ CATALOG: dict[str, dict[str, tuple[str, str, str]]] = {
         "work_window_m2_uzs": ("Ish: deraza o'rnatish (taxminiy)", SM2, FINISH),
         "work_furniture_assembly_uzs": ("Ish: mebel yig'ish (taxminiy)", SD, FINISH),
         "work_kitchen_set_m_uzs": ("Ish: oshxona garniturasini yig'ish (taxminiy)", SM, FINISH),
+    },
+    "extra_works": {
+        "work_strip_wall_finish_m2_uzs": ("Ish: devordan eski oboy yoki bo'yoqni olib tashlash", SM2, EXTRA),
+        "work_strip_wall_tile_m2_uzs": ("Ish: devordan eski plitkani ko'chirish", SM2, EXTRA),
+        "work_strip_floor_board_m2_uzs": ("Ish: poldan eski laminat yoki linoleumni olib tashlash", SM2, EXTRA),
+        "work_strip_floor_tile_m2_uzs": ("Ish: poldan eski plitkani ko'chirish", SM2, EXTRA),
+        "work_screed_m2_uzs": ("Ish: styajka quyish", SM2, EXTRA),
+        "screed_kg_m2_per_cm": ("Styajka aralashmasi sarfi (1 sm qalinlikka)", "kg/m²", EXTRA),
+        "screed_bag_kg": ("Styajka aralashmasi qopi og'irligi", "kg", EXTRA),
+        "screed_bag_uzs": ("Styajka aralashmasi qopi narxi", SQ, EXTRA),
+        "work_debris_m2_uzs": ("Qurilish chiqindisini olib chiqish (pol m² ga)", SM2, EXTRA),
     },
 }
 

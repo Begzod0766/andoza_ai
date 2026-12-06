@@ -19,6 +19,7 @@ const CATEGORY_TO_GROUP: Record<string, GroupKey> = {
   suvoq: "tayyorlash",
   grunt: "tayyorlash",
   shpatlyovka: "tayyorlash",
+  demontaj: "tayyorlash",
   boyoq: "pardoz",
   oboy: "pardoz",
   texture: "pardoz",
@@ -29,6 +30,7 @@ const CATEGORY_TO_GROUP: Record<string, GroupKey> = {
   plitka: "pol",
   plintus: "pol",
   issiq_pol: "pol",
+  styajka: "pol",
   shift: "shift",
   shift_boyoq: "shift",
   elektr: "elektr",
@@ -36,6 +38,7 @@ const CATEGORY_TO_GROUP: Record<string, GroupKey> = {
   ventilyatsiya: "elektr",
   jihoz: "jihoz",
   santexnika: "santexnika",
+  chiqindi: "boshqa",
 };
 
 /** Segment and icon-bubble colours, one per group (distinct enough to tell apart in a thin bar). */

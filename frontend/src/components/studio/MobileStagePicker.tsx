@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { BrickWall, CircleCheck, Droplet, Grid3x3, Lightbulb, Paintbrush, PaintRoller, Plug, Sofa, Wrench, type LucideIcon } from "lucide-react";
+import { BrickWall, CircleCheck, Hammer, Droplet, Grid3x3, Lightbulb, Paintbrush, PaintRoller, Plug, Sofa, Wrench, type LucideIcon } from "lucide-react";
 import type { PhaseKey, RENO_STAGES } from "@/lib/phases";
 import type { ViewStage } from "@/lib/stageView";
 
 /** Each stage's icon (spec 2026-12-01): the closed pill is this icon and the stage's place, «4/9». */
 const STAGE_ICONS: Record<PhaseKey | "full", LucideIcon> = {
+  demontaj: Hammer,
   quvurlar: Wrench,
   suvoq: BrickWall,
   shpaklovka: PaintRoller,

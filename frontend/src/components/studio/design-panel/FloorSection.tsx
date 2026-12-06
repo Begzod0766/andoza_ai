@@ -6,6 +6,48 @@ import { useRoomStore } from "@/store/roomStore";
 import { useTranslation } from "react-i18next";
 import { FLOOR_TYPES } from "./shared";
 import { FloorPatternGroup, SkirtingGroup } from "./FloorControls";
+import { SCREED_CM_DEFAULT, SCREED_CM_MAX, SCREED_CM_MIN } from "@/lib/demolition";
+
+/** «Styajka kerak» (2026-12-06, part C): a floor screed of 3-10 cm, 5 by default, kept in
+ *  designState.screed for the estimate (smeta._extra_work_lines); unticked it is null. */
+function ScreedControl() {
+  const { t } = useTranslation();
+  const screed = useRoomStore((s) => s.designState.screed ?? null);
+  const setDesignState = useRoomStore((s) => s.setDesignState);
+  const cm = screed ? Math.min(SCREED_CM_MAX, Math.max(SCREED_CM_MIN, Math.round(screed.thicknessMm / 10))) : SCREED_CM_DEFAULT;
+  const set = (next: number) =>
+    setDesignState({ screed: { thicknessMm: Math.min(SCREED_CM_MAX, Math.max(SCREED_CM_MIN, Math.round(next))) * 10 } });
+  return (
+    <div className="mb-3 space-y-2">
+      <label className="flex items-center gap-2 text-[12px] text-ink">
+        <input
+          type="checkbox"
+          checked={screed !== null}
+          onChange={(e) => setDesignState({ screed: e.target.checked ? { thicknessMm: SCREED_CM_DEFAULT * 10 } : null })}
+        />
+        {t("studio.dp.screed_needed")}
+      </label>
+      {screed && (
+        <div className="pl-6">
+          <div className="flex items-center gap-3">
+            <input
+              type="range"
+              min={SCREED_CM_MIN}
+              max={SCREED_CM_MAX}
+              step={1}
+              value={cm}
+              aria-label={t("studio.dp.screed_thickness")}
+              onChange={(e) => set(Number(e.target.value))}
+              className="flex-1 accent-brand"
+            />
+            <span className="w-12 text-right text-xs font-semibold text-ink">{t("studio.dp.screed_cm", { cm })}</span>
+          </div>
+          <p className="mt-1 text-[11px] text-ink-muted leading-snug">{t("studio.dp.screed_hint")}</p>
+        </div>
+      )}
+    </div>
+  );
+}
 
 /**
  * "Pol" phase — the floor-type picker, the laying pattern (Naqsh) and
@@ -105,6 +147,7 @@ export function FloorSection({ onSetFloorType, heatable = false }: {
           {t("studio.heated_floor")}
         </label>
       )}
+      <ScreedControl />
       {!floorConfigured && !floorTexture && !floorPattern && (
         <p className="mb-2 text-[11px] leading-snug text-ink-muted">
           {t("studio.pol_tanlanmagan")}

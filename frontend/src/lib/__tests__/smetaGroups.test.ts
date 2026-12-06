@@ -13,6 +13,7 @@ describe('groupKeyFor', () => {
     ['boyoq', 'pardoz'], ['oboy', 'pardoz'], ['texture', 'pardoz'],
     ['laminat', 'pol'], ['plitka', 'pol'], ['plintus', 'pol'],
     ['shift', 'shift'], ['elektr', 'elektr'], ['chiroq', 'elektr'], ['jihoz', 'jihoz'],
+    ['demontaj', 'tayyorlash'], ['styajka', 'pol'], ['chiqindi', 'boshqa'],
   ])('%s goes to %s', (category, group) => {
     expect(groupKeyFor(category)).toBe(group)
   })
