@@ -25,6 +25,7 @@ from app.schemas.catalog import FurnitureOut, ModelCreditOut, PaginatedFurniture
 from app.schemas.material import MaterialOut, PaginatedMaterials
 from app.schemas.material_offer import MaterialOfferOut
 from app.schemas.usta import UstaOut
+from app.services.model_credits import studio_asset_credits
 
 logger = structlog.get_logger(__name__)
 
@@ -253,7 +254,7 @@ _CREDIT_FIELDS = ("title", "author", "source_url", "license", "license_url")
 )
 async def list_model_credits(request: Request, db: DbSession) -> list[ModelCreditOut]:
     # Under "furniture:", so a seed or an admin edit that clears the catalogue cache clears this too.
-    cache_key = f"furniture:credits:v1:{request_base_url(request)}"
+    cache_key = f"furniture:credits:v2:{request_base_url(request)}"
     cached = await cache_get(cache_key)
     if cached is not None:
         return [ModelCreditOut.model_validate(c) for c in cached]
@@ -272,6 +273,9 @@ async def list_model_credits(request: Request, db: DbSession) -> list[ModelCredi
         # A hand-edited row missing a field is left out rather than shown half-credited.
         if isinstance(f.attribution, dict) and all(f.attribution.get(k) for k in _CREDIT_FIELDS)
     ]
+    # The CC BY models the studio draws itself (the radiator's section): no row, the same credit.
+    credits += [ModelCreditOut(**c) for c in studio_asset_credits()]
+    credits.sort(key=lambda c: c.name_uz)
     await cache_set(cache_key, [c.model_dump(mode="json") for c in credits], ttl=_CATALOG_CACHE_TTL)
     return credits
 

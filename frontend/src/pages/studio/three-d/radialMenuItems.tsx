@@ -27,7 +27,7 @@ import { Droplets, Heater, MoreHorizontal, Rows3, SlidersHorizontal, Square, Sto
 import { visibleStages } from "@/lib/phases";
 import { catalogRoomType } from "@/lib/roomType";
 import { splitForRoom, type RoomMenu } from "@/lib/roomMenus";
-import { ceilingLampItems, mebelRingButton } from "./mebelRing";
+import { ceilingLampItems, ceilingMebelButton, mebelRingButton } from "./mebelRing";
 import { wallpaperName } from "@/lib/wallpaperName";
 import type { CatalogFurniture } from "@/lib/api";
 import type { UserFurnitureEntry } from "@/store/types";
@@ -503,6 +503,10 @@ function surfaceItems(r: NonNullable<RadialState>, deps: RadialDeps): RadialItem
             : []),
         ],
       },
+      // The catalog's ceiling pieces that are not lamps (an island hood), hung over the tapped spot.
+      ...(mebel?.onCeiling
+        ? ceilingMebelButton({ catalog: mebel.catalog, roomType, onPick: (pick) => mebel.onCeiling!(pick, r.point) })
+        : []),
       {
         // The cornice belongs to the ceiling edge, so it is offered from the
         // ceiling tap as well as the corner menu. Each profile shows the

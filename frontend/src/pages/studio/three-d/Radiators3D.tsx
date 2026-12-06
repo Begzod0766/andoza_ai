@@ -1,6 +1,11 @@
-import { useMemo } from "react";
+import { Component, Suspense, useMemo, type ReactNode } from "react";
+import * as THREE from "three";
+import { useGLTF } from "@react-three/drei";
 import { useRoomStore } from "@/store/roomStore";
-import { RADIATOR_H_MM, RADIATOR_SECTION_MM, radiatorPose, saneRadiators } from "@/lib/radiator";
+import type { Radiator } from "@/store/types";
+import {
+  RADIATOR_H_MM, RADIATOR_SECTION_GLB, RADIATOR_SECTION_MM, radiatorPose, saneRadiators, sectionOffsetsM,
+} from "@/lib/radiator";
 import { noRaycast } from "./constants";
 
 const SEC_W = RADIATOR_SECTION_MM / 1000;
@@ -8,9 +13,14 @@ const H = RADIATOR_H_MM / 1000;
 const DEPTH = 0.08;
 const WHITE = "#F3F4F6";
 
+type Item = { r: Radiator; pose: NonNullable<ReturnType<typeof radiatorPose>> };
+
 /**
- * The room's heating radiators (part D, 2026-12-06): a row of white sections on their wall, as
- * many as the panel set. Drawn from the Montaj stage on; not dragged (the panel moves them).
+ * The room's heating radiators (part D, 2026-12-06), drawn from the Montaj stage on; not dragged (the
+ * panel moves them). Each is a row of `sections` copies of one cast-iron section, a CC BY model
+ * («Old Radiator» by thethieme, credited on /mualliflar), so the row is as wide as the estimate prices
+ * it: one section per RADIATOR_SECTION_MM. Until the model has loaded, or if it cannot be, the plain
+ * white sections stand in.
  */
 export function Radiators3D({ hiddenWalls }: { hiddenWalls?: ReadonlySet<string> }) {
   const geometry = useRoomStore((s) => s.geometry);
@@ -19,21 +29,69 @@ export function Radiators3D({ hiddenWalls }: { hiddenWalls?: ReadonlySet<string>
     () => saneRadiators(raw, geometry)
       .filter((r) => !hiddenWalls?.has(r.wallId))
       .map((r) => ({ r, pose: radiatorPose(r, geometry) }))
-      .filter((x): x is { r: (typeof x)["r"]; pose: NonNullable<(typeof x)["pose"]> } => x.pose !== null),
+      .filter((x): x is Item => x.pose !== null),
     [raw, geometry, hiddenWalls],
   );
+  if (items.length === 0) return null;
+  const boxes = <BoxRadiators items={items} />;
+  return (
+    <ModelFailed fallback={boxes}>
+      <Suspense fallback={boxes}>
+        <ModelRadiators items={items} />
+      </Suspense>
+    </ModelFailed>
+  );
+}
+
+/** The section model, repeated along each radiator and fitted to one section's width, height, depth. */
+function ModelRadiators({ items }: { items: Item[] }) {
+  const { scene } = useGLTF(RADIATOR_SECTION_GLB);
+  const part = useMemo(() => {
+    let mesh: THREE.Mesh | null = null;
+    scene.traverse((o) => { if (!mesh && (o as THREE.Mesh).isMesh) mesh = o as THREE.Mesh; });
+    if (!mesh) return null;
+    const m = mesh as THREE.Mesh;
+    const geo = m.geometry;
+    geo.computeBoundingBox();
+    const size = geo.boundingBox!.getSize(new THREE.Vector3());
+    const min = geo.boundingBox!.min;
+    // The file's section is ~7 cm by 57 cm: fitted to the studio's 8 cm pitch and 57 cm height.
+    const scale: [number, number, number] = [SEC_W / size.x, H / size.y, DEPTH / size.z];
+    // Its bottom at the radiator's bottom (the group is at the radiator's middle).
+    const y = -H / 2 - min.y * scale[1];
+    return { geo, material: m.material, scale, y };
+  }, [scene]);
+  if (!part) return <BoxRadiators items={items} />;
   return (
     <>
       {items.map(({ r, pose }) => (
         <group key={r.id} position={[pose.x, pose.y, pose.z]} rotation={[0, pose.rotY, 0]}>
-          {Array.from({ length: r.sections }, (_, i) => (
+          {sectionOffsetsM(r.sections).map((x, i) => (
             <mesh
               key={i}
-              position={[(i - (r.sections - 1) / 2) * SEC_W, 0, 0]}
+              geometry={part.geo}
+              material={part.material}
+              position={[x, part.y, 0]}
+              scale={part.scale}
               raycast={noRaycast}
               castShadow
               receiveShadow
-            >
+            />
+          ))}
+        </group>
+      ))}
+    </>
+  );
+}
+
+/** The plain sections #498 drew: while the model loads, and if it cannot be loaded. */
+function BoxRadiators({ items }: { items: Item[] }) {
+  return (
+    <>
+      {items.map(({ r, pose }) => (
+        <group key={r.id} position={[pose.x, pose.y, pose.z]} rotation={[0, pose.rotY, 0]}>
+          {sectionOffsetsM(r.sections).map((x, i) => (
+            <mesh key={i} position={[x, 0, 0]} raycast={noRaycast} castShadow receiveShadow>
               {/* A section a little narrower than its pitch, so the gaps between them read. */}
               <boxGeometry args={[SEC_W - 0.008, H, DEPTH]} />
               <meshStandardMaterial color={WHITE} roughness={0.35} metalness={0.05} />
@@ -50,4 +108,15 @@ export function Radiators3D({ hiddenWalls }: { hiddenWalls?: ReadonlySet<string>
       ))}
     </>
   );
+}
+
+/** A model that will not load leaves the plain sections, not a broken scene. */
+class ModelFailed extends Component<{ fallback: ReactNode; children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  render() {
+    return this.state.failed ? this.props.fallback : this.props.children;
+  }
 }
