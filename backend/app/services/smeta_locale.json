@@ -196,7 +196,14 @@
         "work_light_hanging": "Ish: qandil yoki osma chiroq o'rnatish",
         "work_light_ceiling": "Ish: shift chirog'ini o'rnatish",
         "work_light_spot": "Ish: spot chiroq o'rnatish",
-        "work_led_strip": "Ish: LED lenta o'rnatish"
+        "work_led_strip": "Ish: LED lenta o'rnatish",
+        "stretch_matte": "Natyajnoy shift (mat)",
+        "stretch_glossy": "Natyajnoy shift (yaltiroq)",
+        "work_stretch": "Ish: natyajnoy shift o'rnatish",
+        "work_stretch_hole": "Ish: natyajnoy shiftga chiroq teshigi",
+        "radiator_section": "Radiator seksiyasi (bimetall)",
+        "radiator_kit": "Radiator ulash to'plami (kran, kronshteyn, quvur)",
+        "work_radiator": "Ish: radiator o'rnatish"
       },
       "unit": {
         "qop_one": "qop",
@@ -282,7 +289,11 @@
         "mashina_other": "mashina",
         "under_fixtures": "jihozlar ostida",
         "banka_one": "banka",
-        "banka_other": "banka"
+        "banka_other": "banka",
+        "seksiya_one": "seksiya",
+        "seksiya_other": "seksiya",
+        "radiator_one": "radiator",
+        "radiator_other": "radiator"
       },
       "warning": {
         "norm_missing": "Bu qism uchun aniq norma topilmadi — standart ko'rsatkich bo'yicha hisoblandi.",
@@ -309,7 +320,8 @@
         "wall_tile_norm": "Narx taxminiy — do'konda plitka topilmadi, o'rtacha narx olindi.",
         "tile_norm": "Narx taxminiy — do'konda bu mahsulot topilmadi, o'rtacha narx olindi.",
         "extras_norm": "Narx taxminiy — do'konda bu jihoz topilmadi, o'rtacha narx olindi.",
-        "fan_cable_len": "Kabel uzunligi taxminiy — ventilyator eng yaqin chiroq liniyasiga ulanadi deb olindi."
+        "fan_cable_len": "Kabel uzunligi taxminiy — ventilyator eng yaqin chiroq liniyasiga ulanadi deb olindi.",
+        "stretch_ceiling": "Taxminiy hisob — baget va kesimlar xona shakliga qarab farq qiladi, ustaga tasdiqlang."
       },
       "toifa": {
         "tayyorlash": "Devorni tayyorlash",
@@ -541,7 +553,14 @@
         "work_light_hanging": "Работа: монтаж люстры или подвесного светильника",
         "work_light_ceiling": "Работа: монтаж потолочного светильника",
         "work_light_spot": "Работа: монтаж точечного светильника",
-        "work_led_strip": "Работа: монтаж LED-ленты"
+        "work_led_strip": "Работа: монтаж LED-ленты",
+        "stretch_matte": "Натяжной потолок (матовый)",
+        "stretch_glossy": "Натяжной потолок (глянцевый)",
+        "work_stretch": "Работа: монтаж натяжного потолка",
+        "work_stretch_hole": "Работа: отверстие под светильник в натяжном потолке",
+        "radiator_section": "Секция радиатора (биметалл)",
+        "radiator_kit": "Комплект подключения радиатора (краны, кронштейны, труба)",
+        "work_radiator": "Работа: установка радиатора"
       },
       "unit": {
         "qop_one": "мешок",
@@ -683,7 +702,15 @@
         "banka_one": "банка",
         "banka_few": "банки",
         "banka_many": "банок",
-        "banka_other": "банки"
+        "banka_other": "банки",
+        "seksiya_one": "секция",
+        "seksiya_few": "секции",
+        "seksiya_many": "секций",
+        "seksiya_other": "секции",
+        "radiator_one": "радиатор",
+        "radiator_few": "радиатора",
+        "radiator_many": "радиаторов",
+        "radiator_other": "радиатора"
       },
       "warning": {
         "norm_missing": "Точной нормы для этой части нет: посчитано по стандартному показателю.",
@@ -710,7 +737,8 @@
         "wall_tile_norm": "Цена ориентировочная — в магазине нет плитки, взята средняя цена.",
         "tile_norm": "Цена ориентировочная — в магазине нет такого товара, взята средняя цена.",
         "extras_norm": "Цена приблизительная — в магазине этого изделия нет, взята средняя цена.",
-        "fan_cable_len": "Длина кабеля приблизительная — принято, что вентилятор подключается к ближайшей линии освещения."
+        "fan_cable_len": "Длина кабеля приблизительная — принято, что вентилятор подключается к ближайшей линии освещения.",
+        "stretch_ceiling": "Ориентировочный расчёт: багет и вырезы зависят от формы комнаты, уточните у мастера."
       },
       "toifa": {
         "tayyorlash": "Подготовка стен",
@@ -944,7 +972,14 @@
         "work_light_hanging": "Work: hanging a chandelier or pendant light",
         "work_light_ceiling": "Work: fitting a ceiling light",
         "work_light_spot": "Work: fitting a spotlight",
-        "work_led_strip": "Work: fitting the LED strip"
+        "work_led_strip": "Work: fitting the LED strip",
+        "stretch_matte": "Stretch ceiling (matte)",
+        "stretch_glossy": "Stretch ceiling (glossy)",
+        "work_stretch": "Work: fitting the stretch ceiling",
+        "work_stretch_hole": "Work: light cut-out in the stretch ceiling",
+        "radiator_section": "Radiator section (bimetal)",
+        "radiator_kit": "Radiator connection kit (valves, brackets, pipe)",
+        "work_radiator": "Work: fitting a radiator"
       },
       "unit": {
         "qop_one": "bag",
@@ -1030,7 +1065,11 @@
         "mashina_other": "machines",
         "under_fixtures": "under fixtures",
         "banka_one": "can",
-        "banka_other": "cans"
+        "banka_other": "cans",
+        "seksiya_one": "section",
+        "seksiya_other": "sections",
+        "radiator_one": "radiator",
+        "radiator_other": "radiators"
       },
       "warning": {
         "norm_missing": "No exact norm was found for this part: it is calculated with the standard rate.",
@@ -1057,7 +1096,8 @@
         "wall_tile_norm": "Approximate price — the shop has no tile, an average price was used.",
         "tile_norm": "Approximate price — the shop has no such product, an average price was used.",
         "extras_norm": "Approximate price — the shop has no such item, an average price was used.",
-        "fan_cable_len": "The cable length is approximate — the fan is taken to be wired to the nearest light circuit."
+        "fan_cable_len": "The cable length is approximate — the fan is taken to be wired to the nearest light circuit.",
+        "stretch_ceiling": "Approximate: the baguette and cut-outs depend on the room's shape; confirm with the installer."
       },
       "toifa": {
         "tayyorlash": "Wall preparation",

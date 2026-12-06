@@ -3456,6 +3456,125 @@ def _ceiling_finish_lines(
     return lines
 
 
+# ---------------------------------------------------------------------------
+# Part D (2026-12-06): a stretch ceiling and the room's radiators
+# ---------------------------------------------------------------------------
+
+STRETCH_CEILING_DESIGN = "stretch"
+STRETCH_FINISH_LABELS: dict[str, str] = {"matte": "Natyajnoy shift (mat)", "glossy": "Natyajnoy shift (yaltiroq)"}
+STRETCH_NOTE = "Taxminiy hisob — baget va kesimlar xona shakliga qarab farq qiladi, ustaga tasdiqlang."
+# Lights that are not cut into the ceiling: a floor lamp stands on the floor, a sconce hangs on a wall.
+_NO_CEILING_HOLE_LIGHTS: frozenset[str] = frozenset({"floor_lamp", "bra"})
+RADIATOR_MAX_SECTIONS = 40
+
+
+def _is_stretch_ceiling(room: "Room") -> bool:
+    cfg = _design_state(room).get("ceiling")
+    return isinstance(cfg, dict) and cfg.get("design") == STRETCH_CEILING_DESIGN
+
+
+def _stretch_finish(room: "Room") -> str:
+    """'glossy' when the user picked a glossy film, else 'matte' (the default)."""
+    cfg = _design_state(room).get("ceiling") or {}
+    settings = cfg.get("settings") if isinstance(cfg, dict) else None
+    return "glossy" if isinstance(settings, dict) and settings.get("finish") == "glossy" else "matte"
+
+
+def _ceiling_light_count(room: "Room") -> int:
+    """The placed lights that hang from the ceiling, each one a ring cut into a stretch film."""
+    count = 0
+    for item in (room.state or {}).get("lights") or []:
+        if not isinstance(item, dict) or item.get("wallId"):
+            continue
+        if (item.get("type") or DEFAULT_LIGHT_TYPE) in _NO_CEILING_HOLE_LIGHTS:
+            continue
+        count += 1
+    return count
+
+
+def _stretch_ceiling_lines(room: "Room") -> list[ComputedLine]:
+    """A stretch ceiling (part D): the film with its baguette over the ceiling's area (the floor's),
+    priced by finish, its fitting by the same m², and a ring cut for each ceiling light. It is the
+    ceiling's finish, so no primer, paint or board is priced with it (compute_estimate)."""
+    from app.services.norm_overrides import merged
+
+    area = _float(room.floor_area)
+    if area <= 0:
+        return []
+    norms = merged("finish_work")["stretch_ceiling"]
+    finish = _stretch_finish(room)
+    price = int(norms[f"{finish}_m2_uzs"])
+    qty = _round2(area)
+    lines = [_make_line(
+        label=STRETCH_FINISH_LABELS[finish], formula=f"{qty:.2f} m² × {price:,} so'm".replace(",", " "),
+        qty=qty, unit="m²", price_uzs=price, category="shift", is_approximate=True, warning=STRETCH_NOTE,
+    )]
+    lines.append(_finish_work_line(
+        "Ish: natyajnoy shift o'rnatish", area, "m²", "stretch_ceiling.work_m2_uzs", "shift",
+    ))
+    holes = _ceiling_light_count(room)
+    if holes:
+        lines.append(_finish_work_line(
+            "Ish: natyajnoy shiftga chiroq teshigi", holes, "dona", "stretch_ceiling.work_light_hole_uzs", "shift",
+        ))
+    return [ln for ln in lines if ln is not None]
+
+
+def valid_radiators(room: "Room") -> list[dict]:
+    """designState.radiators that hang on a wall the room has, with a whole number of sections
+    (1..RADIATOR_MAX_SECTIONS) — the studio's lib/radiator saneRadiators rule."""
+    from app.services.plumbing import _room_walls
+
+    raw = _design_state(room).get("radiators")
+    if not isinstance(raw, list):
+        return []
+    walls = {w["id"] for w in _room_walls(getattr(room, "geometry", None))}
+    out = []
+    for r in raw:
+        if not isinstance(r, dict) or not isinstance(r.get("id"), str) or r.get("wallId") not in walls:
+            continue
+        sections = r.get("sections")
+        if isinstance(sections, bool) or not isinstance(sections, (int, float)) or not math.isfinite(sections):
+            continue
+        if int(sections) != sections or not 1 <= sections <= RADIATOR_MAX_SECTIONS:
+            continue
+        out.append(r)
+    return out
+
+
+def _radiator_lines(room: "Room") -> list[ComputedLine]:
+    """The room's radiators (part D): their sections, one connection kit (two valves, an air valve,
+    brackets and a few metres of pipe) and one fitting per radiator, from finish_work_norms.json
+    "radiator" laid over with the admin's values."""
+    from app.services.norm_overrides import merged
+
+    radiators = valid_radiators(room)
+    if not radiators:
+        return []
+    norms = merged("finish_work")["radiator"]
+    n = len(radiators)
+    sections = int(sum(r["sections"] for r in radiators))
+    section_price, kit_price = int(norms["section_uzs"]), int(norms["kit_uzs"])
+    per = " + ".join(str(int(r["sections"])) for r in radiators)
+    lines = [
+        _make_line(
+            label="Radiator seksiyasi (bimetall)",
+            formula=f"{per} = {sections} seksiya × {section_price:,} so'm".replace(",", " "),
+            qty=sections, unit="dona", price_uzs=section_price, category="santexnika", is_approximate=True,
+            warning=EXTRAS_NORM_NOTE,
+        ),
+        _make_line(
+            label="Radiator ulash to'plami (kran, kronshteyn, quvur)",
+            formula=f"{n} radiator × {kit_price:,} so'm".replace(",", " "),
+            qty=n, unit="komplekt", price_uzs=kit_price, category="santexnika", is_approximate=True,
+        ),
+    ]
+    work = _finish_work_line("Ish: radiator o'rnatish", n, "dona", "radiator.work_uzs", "santexnika")
+    if work is not None:
+        lines.append(work)
+    return lines
+
+
 def _ceiling_construction_lines(
     room: "Room",
     norms_map: "dict[str, Norm]",
@@ -3885,7 +4004,10 @@ def compute_estimate(
     picked = _picked_products(surfaces, materials_map)
     ceiling_catalog = {**catalog, **picked}
     ceiling_already_done = ceiling_state == "tayyor"
-    if not ceiling_already_done:
+    if not ceiling_already_done and _is_stretch_ceiling(room):
+        # A stretch ceiling is the ceiling's finish: no board, primer or paint under it (part D).
+        lines.extend(_stretch_ceiling_lines(room))
+    elif not ceiling_already_done:
         lines.extend(_ceiling_construction_lines(room, norms_map, ceiling_catalog, set(picked)))
         lines.extend(_ceiling_finish_lines(room, norms_map, ceiling_catalog, ceiling_state))
 
@@ -3907,6 +4029,8 @@ def compute_estimate(
     # A towel rail the user picked from a shop (2026-11-15) prices the rails in place of the cheapest.
     rail_picks = {k: v for k, v in picked.items() if k in ("sochiq_quritgich", "sochiq_quritgich_el")}
     lines.extend(_plumbing_lines(room, {**catalog, **rail_picks}))
+    # 4a. Heating radiators placed in the studio (part D, 2026-12-06), in any room.
+    lines.extend(_radiator_lines(room))
 
     # ------------------------------------------------------------------ #
     # 4b. Light fixtures — the purchase price of each placed light. Separate #

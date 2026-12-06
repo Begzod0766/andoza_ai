@@ -270,6 +270,13 @@ const WHOLE_LABELS = {
   "Ish: deraza o'rnatish": "work_window",
   "Ish: mebel yig'ish": "work_furniture_assembly",
   "Ish: oshxona garniturasini yig'ish": "work_kitchen_set",
+  "Natyajnoy shift (mat)": "stretch_matte",
+  "Natyajnoy shift (yaltiroq)": "stretch_glossy",
+  "Ish: natyajnoy shift o'rnatish": "work_stretch",
+  "Ish: natyajnoy shiftga chiroq teshigi": "work_stretch_hole",
+  "Radiator seksiyasi (bimetall)": "radiator_section",
+  "Radiator ulash to'plami (kran, kronshteyn, quvur)": "radiator_kit",
+  "Ish: radiator o'rnatish": "work_radiator",
 } as const;
 
 /** Uzbek light fixture names (smeta.py's LIGHT_TYPE_NAMES) -> the studio's light type. */
@@ -397,10 +404,12 @@ const FORMULA_COUNTED = {
   rakovina: "smeta.formula.rakovina", moyka: "smeta.formula.moyka", vanna: "smeta.formula.vanna", dush: "smeta.formula.dush", bide: "smeta.formula.bide", smesitel: "smeta.formula.smesitel", mashina: "smeta.formula.mashina",
   // Paint bought in whole cans (2026-11-18).
   banka: "smeta.formula.banka",
+  // A radiator's sections (part D, 2026-12-06).
+  seksiya: "smeta.formula.seksiya", radiator: "smeta.formula.radiator",
 } as const;
 
 /** A unit right after a number. Longer units first, so "m²/litr" is never read as "m²". */
-const FORMULA_UNIT = /(\d+(?:\.\d+)?) (kg\/m²|m²\/litr|m²\/quti|m²\/list|qop|dona|rulon|quti|list|komplekt|polosa|qatlam|nuqta|xona burchagi|magistral uchi|tarmoq|stoyak|burchak|uch|unitaz|liniya|ulanish|rakovina|moyka|vanna|dush|bide|smesitel|mashina|banka|litr|m²|kg|m)(?=$|[\s);,:])/g;
+const FORMULA_UNIT = /(\d+(?:\.\d+)?) (kg\/m²|m²\/litr|m²\/quti|m²\/list|qop|dona|rulon|quti|list|komplekt|polosa|qatlam|nuqta|xona burchagi|magistral uchi|tarmoq|stoyak|burchak|uch|unitaz|liniya|ulanish|rakovina|moyka|vanna|dush|bide|smesitel|mashina|banka|seksiya|radiator|litr|m²|kg|m)(?=$|[\s);,:])/g;
 
 function formulaUnit(unit: string, count: number, t: TFunction): string {
   if (has(FORMULA_COUNTED, unit)) return t(FORMULA_COUNTED[unit], { count });
@@ -436,7 +445,7 @@ const WARNING_KEYS = [
   "wallpaper_missing", "pick_material", "texture_pricing", "furniture_approx", "light_approx",
   "galtel_approx", "cable_measured", "cable_points", "cable_guess", "confirm_electrician",
   "ceiling_board", "ceiling_frame", "ceiling_strip", "ai_price", "plumbing_norm", "fittings_norm", "wall_tile_norm", "tile_norm",
-  "extras_norm", "fan_cable_len",
+  "extras_norm", "fan_cable_len", "stretch_ceiling",
 ] as const;
 
 /** A warning is one or more fixed sentences joined by spaces: each known one is translated. */

@@ -26,5 +26,21 @@
   "_source_furniture_assembly": "Approximate: no published price list. Assembling one piece of flat-pack cabinet furniture (wardrobe, chest of drawers, bed, shelving, TV stand, desk, table): assemblers' ads range from ~80 000 for a nightstand to 300 000+ for a large wardrobe; 150 000 as a middle, shown as approximate.",
   "work_furniture_assembly_uzs": 150000,
   "_source_kitchen_set": "Approximate: no published price list. Assembling and hanging a kitchen set, per running metre of the set (units, worktop, hanging the wall units, not the plumbing or appliances): ads quote 200 000 - 350 000 so'm per metre; shown as approximate.",
-  "work_kitchen_set_m_uzs": 250000
+  "work_kitchen_set_m_uzs": 250000,
+  "stretch_ceiling": {
+    "_doc": "A stretch (natyajnoy) PVC ceiling, part D (2026-12-06): the film with its wall baguette and masking insert per m² of the ceiling, by finish, the fitting per m², and a ring cut for each ceiling light. It replaces the ceiling's primer and paint, and a drywall ceiling is a different design, so neither is priced with it.",
+    "_source": "Approximate: Tashkent installers advertise a turnkey stretch ceiling at 50 000 - 80 000 so'm/m² in 2025-2026 (OLX.uz, Telegram usta channels; matte at the low end, glossy/lacquer higher). Split here as film with baguette (matte 30 000, glossy 40 000) plus fitting 25 000, so a turnkey m² comes to 55 000 / 65 000. A light's ring and cut-out: ads 25 000 - 40 000 so'm per point.",
+    "matte_m2_uzs": 30000,
+    "glossy_m2_uzs": 40000,
+    "work_m2_uzs": 25000,
+    "work_light_hole_uzs": 30000
+  },
+  "radiator": {
+    "_doc": "A heating radiator, part D (2026-12-06): sections, one connection kit and one fitting per radiator. The studio suggests one section per m2_per_section of floor.",
+    "_source": "Approximate: Tashkent shops and OLX.uz late 2025 list a 500 mm bimetal section at 60 000 - 110 000 so'm (Chinese brands at the low end, Rifar/Royal Thermo higher), aluminium 45 000 - 65 000; 75 000 is the middle. The kit (two radiator valves, Mayevsky air valve and plugs, three brackets, ~3 m of PPR pipe with fittings) about 200 000 so'm. Fitting one radiator: ads 200 000 - 350 000 so'm. One section gives ~150-180 W and a Tashkent room wants ~100 W/m², so one section per 1.5-2 m²; 1.8.",
+    "section_uzs": 75000,
+    "kit_uzs": 200000,
+    "work_uzs": 250000,
+    "m2_per_section": 1.8
+  }
 }

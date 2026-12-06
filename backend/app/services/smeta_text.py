@@ -367,6 +367,13 @@ _WHOLE_LABELS = {
     "Ish: deraza o'rnatish": "work_window",
     "Ish: mebel yig'ish": "work_furniture_assembly",
     "Ish: oshxona garniturasini yig'ish": "work_kitchen_set",
+    "Natyajnoy shift (mat)": "stretch_matte",
+    "Natyajnoy shift (yaltiroq)": "stretch_glossy",
+    "Ish: natyajnoy shift o'rnatish": "work_stretch",
+    "Ish: natyajnoy shiftga chiroq teshigi": "work_stretch_hole",
+    "Radiator seksiyasi (bimetall)": "radiator_section",
+    "Radiator ulash to'plami (kran, kronshteyn, quvur)": "radiator_kit",
+    "Ish: radiator o'rnatish": "work_radiator",
 }
 
 # Uzbek light fixture names (smeta.py's LIGHT_TYPE_NAMES) -> the studio's light type.
@@ -534,11 +541,13 @@ _FORMULA_COUNTED = {
     "rakovina": "formula.rakovina", "moyka": "formula.moyka", "vanna": "formula.vanna", "dush": "formula.dush", "bide": "formula.bide", "smesitel": "formula.smesitel", "mashina": "formula.mashina",
     # Paint bought in whole cans (2026-11-18).
     "banka": "formula.banka",
+    # A radiator's sections (part D, 2026-12-06).
+    "seksiya": "formula.seksiya", "radiator": "formula.radiator",
 }
 
 # A unit right after a number. Longer units first, so "m²/litr" is never read as "m²".
 _FORMULA_UNIT = re.compile(
-    r"([0-9]+(?:\.[0-9]+)?) (kg/m²|m²/litr|m²/quti|m²/list|qop|dona|rulon|quti|list|komplekt|polosa|qatlam|nuqta|xona burchagi|magistral uchi|tarmoq|stoyak|burchak|uch|unitaz|liniya|ulanish|rakovina|moyka|vanna|dush|bide|smesitel|mashina|banka|litr|m²|kg|m)"
+    r"([0-9]+(?:\.[0-9]+)?) (kg/m²|m²/litr|m²/quti|m²/list|qop|dona|rulon|quti|list|komplekt|polosa|qatlam|nuqta|xona burchagi|magistral uchi|tarmoq|stoyak|burchak|uch|unitaz|liniya|ulanish|rakovina|moyka|vanna|dush|bide|smesitel|mashina|banka|seksiya|radiator|litr|m²|kg|m)"
     r"(?=\Z|[\s);,:])"
 )
 

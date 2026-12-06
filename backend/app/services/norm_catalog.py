@@ -22,6 +22,8 @@ SCREEN = "Vanna va dush to'sig'i"
 CEILING = "Shift (bo'yash)"
 FINISH = "Pardoz ishlari (usta haqqi)"
 EXTRA = "Demontaj, styajka va chiqindi"
+STRETCH = "Natyajnoy shift"
+HEATING = "Isitish (radiator)"
 
 CATALOG: dict[str, dict[str, tuple[str, str, str]]] = {
     "plumbing": {
@@ -194,6 +196,14 @@ CATALOG: dict[str, dict[str, tuple[str, str, str]]] = {
         "work_window_m2_uzs": ("Ish: deraza o'rnatish (taxminiy)", SM2, FINISH),
         "work_furniture_assembly_uzs": ("Ish: mebel yig'ish (taxminiy)", SD, FINISH),
         "work_kitchen_set_m_uzs": ("Ish: oshxona garniturasini yig'ish (taxminiy)", SM, FINISH),
+        "stretch_ceiling.matte_m2_uzs": ("Natyajnoy shift, mat (plyonka va baget)", SM2, STRETCH),
+        "stretch_ceiling.glossy_m2_uzs": ("Natyajnoy shift, yaltiroq (plyonka va baget)", SM2, STRETCH),
+        "stretch_ceiling.work_m2_uzs": ("Ish: natyajnoy shift o'rnatish", SM2, STRETCH),
+        "stretch_ceiling.work_light_hole_uzs": ("Ish: natyajnoy shiftga chiroq teshigi", SD, STRETCH),
+        "radiator.section_uzs": ("Radiator seksiyasi (bimetall)", SD, HEATING),
+        "radiator.kit_uzs": ("Radiator ulash to'plami (kran, kronshteyn, quvur)", "so'm/komplekt", HEATING),
+        "radiator.work_uzs": ("Ish: radiator o'rnatish", SD, HEATING),
+        "radiator.m2_per_section": ("Bir seksiya necha m² xonaga", "m²", HEATING),
     },
     "extra_works": {
         "work_strip_wall_finish_m2_uzs": ("Ish: devordan eski oboy yoki bo'yoqni olib tashlash", SM2, EXTRA),
