@@ -1,5 +1,5 @@
 /**
- * The names under the ring menus' icons (SurfaceRadialMenu, QuarterArcMenu). They were cut to one
+ * The names under the ring menus' icons (SurfaceRadialMenu). They were cut to one
  * line — «Santex…», «Kir yu…», «Санте…» (phone QA 2026-12-02 W4) — so the word was guessed from
  * half of it. Now a name takes up to two lines; a word too long for the button breaks, hyphenated
  * where the browser has the page's language (`<html lang>` follows i18n). WebKit has no Uzbek

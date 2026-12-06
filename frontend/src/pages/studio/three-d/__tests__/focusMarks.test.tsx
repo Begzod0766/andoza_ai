@@ -1,8 +1,6 @@
-import { describe, it, expect, vi } from 'vitest'
+import { describe, it, expect } from 'vitest'
 import { render, screen, fireEvent, renderHook, act } from '@testing-library/react'
-import i18n from '@/i18n'
 import { FocusButton } from '../SiblingRoomLayout'
-import { FlatToggle } from '../FlatToggle'
 import { useRoomFocus } from '../useRoomFocus'
 
 describe('room marks', () => {
@@ -19,19 +17,6 @@ describe('room marks', () => {
     rerender(<FocusButton focused={false} onClick={() => {}} name="Oshxona" active />)
     expect(screen.getByRole('button').getAttribute('data-active')).toBe('true')
     expect(plain).not.toBe('true')
-  })
-})
-
-describe('FlatToggle', () => {
-  it('reads Kvartira while a room is focused and Xona in the flat, with aria-pressed', () => {
-    const onToggle = vi.fn()
-    const { rerender } = render(<FlatToggle flat={false} onToggle={onToggle} />)
-    const b = screen.getByRole('button', { name: new RegExp(i18n.t('studio.three_d.kvartira')) })
-    expect(b).toHaveAttribute('aria-pressed', 'false')
-    fireEvent.click(b)
-    expect(onToggle).toHaveBeenCalled()
-    rerender(<FlatToggle flat onToggle={onToggle} />)
-    expect(screen.getByRole('button', { name: new RegExp(i18n.t('studio.three_d.xona')) })).toHaveAttribute('aria-pressed', 'true')
   })
 })
 

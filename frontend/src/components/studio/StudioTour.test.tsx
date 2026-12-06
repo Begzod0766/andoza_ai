@@ -3,7 +3,7 @@ import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
 import { render, screen, fireEvent, act } from '@testing-library/react'
 import i18n from '@/i18n'
 import { StudioTour } from './StudioTour'
-import { STUDIO_TOUR_STEPS, STUDIO_TOUR_STEPS_DESKTOP, TOUR_SKIP_EVENT, type StudioTourStep, type StudioTourStepId } from '@/lib/studioTour'
+import { STUDIO_TOUR_STEPS, TOUR_SKIP_EVENT, type StudioTourStep, type StudioTourStepId } from '@/lib/studioTour'
 import { emitTourEvent, onTourEvent } from '@/lib/studioTourEvents'
 import { loadPractice, savePractice } from '@/lib/tourPractice'
 import { useRoomStore } from '@/store/roomStore'
@@ -38,7 +38,7 @@ beforeEach(() => {
     menu: { left: 300, top: 10, width: 40, height: 40 },
   }
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
-    // A ring's hand anchor (QuarterArcMenu) is measured as `@hand`.
+    // A ring's hand anchor is measured as `@hand`.
     const id = this.getAttribute('data-tour')
       ?? (this.hasAttribute('data-tour-hand-at') ? '@hand'
         : this.hasAttribute('data-tour-hand-for') ? '@handfor'
@@ -313,9 +313,14 @@ const a: PlacedFurniture = { id: 'a', furniture_id: 'sofa', x: 1, y: 1, rotation
 const b: PlacedFurniture = { id: 'b', furniture_id: 'chair', x: 2, y: 2, rotation: 0 }
 // The furniture step's own target is the floor (`floor-mebel`); the engine's walk through an open
 // menu (a `do` step's deepest target on screen) is tested with two ring levels added to it.
-// A step by id, from the phone's tour or else the desktop's (menu and help are the desktop's now).
+// A step by id, from the tour or else one of the engine's other step kinds (the desktop tour's, gone
+// with the desktop layout on 2026-12-06, still exercise the engine: a `do` stage step, the help step).
+const OTHER_STEPS: readonly StudioTourStep[] = [
+  { id: 'stage', kind: 'do', targets: ['stage'] },
+  { id: 'help', kind: 'show', targets: ['help'] },
+]
 const anyStep = (id: StudioTourStepId) =>
-  STUDIO_TOUR_STEPS.find((s) => s.id === id) ?? STUDIO_TOUR_STEPS_DESKTOP.find((s) => s.id === id)!
+  STUDIO_TOUR_STEPS.find((s) => s.id === id) ?? OTHER_STEPS.find((s) => s.id === id)!
 const STEP = (id: StudioTourStepId) => (id === 'furniture'
   ? { ...anyStep(id), targets: ['floor-mebel', 'ring-0', 'ring-1'] }
   : anyStep(id))
@@ -641,7 +646,7 @@ describe('StudioTour texts', () => {
   it('every step has a body in all three languages', () => {
     const tours = { uz, ru, en } as unknown as Record<string, { studio: { tour: Record<string, { body?: string }> } }>
     for (const [lang, file] of Object.entries(tours)) {
-      for (const s of [...STUDIO_TOUR_STEPS, ...STUDIO_TOUR_STEPS_DESKTOP]) {
+      for (const s of STUDIO_TOUR_STEPS) {
         expect(file.studio.tour[s.id]?.body, `${lang}: studio.tour.${s.id}.body`).toEqual(expect.any(String))
       }
     }

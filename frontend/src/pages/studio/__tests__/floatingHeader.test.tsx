@@ -80,14 +80,12 @@ describe('the studio header over the 3D view', () => {
     expect(document.querySelector('header')!.className).toContain('absolute')
   })
 
-  it('keeps its own row and background in a wide browser', async () => {
+  // 2026-12-06: the studio is the phone's layout on every width.
+  it('floats in a wide browser too', async () => {
     stubPhoneWidth(false)
-
     renderAt('/studio/r1')
     await screen.findByText('scene')
-    const header = document.querySelector('header')!
-    expect(header.className).toContain('bg-card')
-    expect(header.className).not.toContain('absolute')
+    expect(document.querySelector('header')!.className).toContain('absolute')
   })
 
   // Spec 2026-12-01: on a phone's 3D view undo/redo stand at the foot (ThreeDPage), under the thumb.
@@ -99,11 +97,11 @@ describe('the studio header over the 3D view', () => {
     expect(document.querySelector('header [data-tour="help"]')).not.toBeNull()
   })
 
-  it('wide_header_undo: a wide browser keeps undo in the header', async () => {
+  it('wide_header_undo: a wide browser leaves undo to the 3D view\'s bottom row too', async () => {
     stubPhoneWidth(false)
     renderAt('/studio/r1')
     await screen.findByText('scene')
-    expect(document.querySelector('header [data-tour="undo"]')).not.toBeNull()
+    expect(document.querySelector('header [data-tour="undo"]')).toBeNull()
   })
 
   it('floating_slot_passes_taps: the header\'s middle slot lets taps through to the scene', async () => {

@@ -1,4 +1,4 @@
-// The Studio tour over the real Studio (StudioPage + ThreeDPage), on a phone and on a desktop
+// The Studio tour over the real Studio (StudioPage + ThreeDPage), the phone layout on every width
 // (spec 2026-12-02, studio-qollanma-yangilash): every step's target is really on the page, and the
 // tour runs to its end — a room of a known kind, one of none, a flat of several rooms, the lock on.
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest'
@@ -6,17 +6,12 @@ import { render, screen, fireEvent, act, within, waitFor } from '@testing-librar
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import i18n from '@/i18n'
-import { STUDIO_TOUR_KEY, STUDIO_TOUR_STEPS, STUDIO_TOUR_STEPS_DESKTOP } from '@/lib/studioTour'
+import { STUDIO_TOUR_KEY, STUDIO_TOUR_STEPS } from '@/lib/studioTour'
 import { emitTourEvent } from '@/lib/studioTourEvents'
 import { useRoomStore } from '@/store/roomStore'
 import { useViewLockStore } from '@/store/viewLockStore'
 import { getRoom, getRooms, listCatalogFurniture, type CatalogFurniture } from '@/lib/api'
 
-let compact = true
-vi.mock('@/lib/compactStudio', async (orig) => ({
-  ...(await orig<typeof import('@/lib/compactStudio')>()),
-  useCompactStudio: () => compact,
-}))
 vi.mock('@/components/ui/ConfirmDialog', () => ({ useConfirm: () => vi.fn() }))
 vi.mock('@/components/ui/Toast', () => ({ useToast: () => ({ toast: vi.fn() }) }))
 vi.mock('@/components/studio/RoomSettingsSheet', () => ({ default: () => null }))
@@ -75,7 +70,6 @@ const done = () => fireEvent.click(inCard(i18n.t('studio.tour.done')))
 const wait = (ms: number) => act(async () => { await new Promise((r) => setTimeout(r, ms)) })
 
 beforeEach(() => {
-  compact = true
   localStorage.clear()
   useRoomStore.getState().resetRoom()
   // The store holds the room, as after a real load (the ⋮ kind row and its dot wait for that).
@@ -202,16 +196,6 @@ describe('the ⋮ dot on a phone', () => {
     await wait(50)
     expect(screen.queryByTestId('menu-badge')).toBeNull()
   })
-
-  it('is never on a desktop, whose header has the kind', async () => {
-    compact = false
-    vi.mocked(getRoom).mockResolvedValue({ ...ROOM, name: 'Xona 1', room_type: null } as unknown as Awaited<ReturnType<typeof getRoom>>)
-    useRoomStore.setState({ name: 'Xona 1', roomType: null })
-    render(ui())
-    await screen.findByText('canvas')
-    await wait(50)
-    expect(screen.queryByTestId('menu-badge')).toBeNull()
-  })
 })
 
 // QA #456 6d: a picked piece's name card («Стол Double Tower») stood over the open stage list and was
@@ -229,59 +213,6 @@ describe('the ⋮ rows and the 3D labels', () => {
     expect(list.closest('header')).not.toBeNull()
     expect(list.closest('[data-tour="scene"]')).toBeNull()
     expect(document.querySelector('[data-tour="scene"]')!.className).toContain('isolate')
-  })
-})
-
-describe('the desktop tour (11 steps, only from «?»)', () => {
-  beforeEach(() => { compact = false })
-
-  it('lists the eleven desktop steps', () => {
-    expect(STUDIO_TOUR_STEPS_DESKTOP.map((s) => s.id)).toEqual(
-      ['surface', 'furniture', 'stage', 'design', 'room', 'undo', 'camera', 'lock', 'ai', 'menu', 'help'],
-    )
-  })
-
-  it('targets_present: every step\'s first target is on the desktop Studio', async () => {
-    render(ui())
-    await screen.findByText('canvas')
-    await wait(50)
-    for (const step of STUDIO_TOUR_STEPS_DESKTOP) {
-      expect(q(step.targets[0]), step.id).not.toBeNull()
-    }
-    // the stage's desktop target is the left list (the pill is lg:hidden there)
-    expect(document.querySelector('nav[data-tour="stage"]')).not.toBeNull()
-  })
-
-  it('does not start by itself; «?» runs all eleven steps, and remembers nothing', async () => {
-    render(ui())
-    await screen.findByText('canvas')
-    await wait(50)
-    expect(screen.queryByRole('dialog')).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: i18n.t('studio.tour.help_btn') }))
-    await surfaceAndFurniture(11)
-    expect(await card('stage', 'desktop')).toHaveTextContent('3/11')
-    const nav = document.querySelector('nav[data-tour="stage"]') as HTMLElement
-    fireEvent.click(nav.querySelectorAll('button')[1])
-    expect(await card('design')).toHaveTextContent('4/11'); next()
-    expect(await card('room')).toHaveTextContent('5/11'); next()
-    expect(await card('undo', 'desktop')).toHaveTextContent('6/11'); next()
-    expect(await card('camera')).toHaveTextContent('7/11'); next()
-    expect(await card('lock')).toHaveTextContent('8/11'); next()
-    expect(await card('ai')).toHaveTextContent('9/11'); next()
-    expect(await card('menu')).toHaveTextContent('10/11'); next()
-    expect(await card('help')).toHaveTextContent('11/11')
-    done()
-    keepPractice()
-    await wait(20)
-    expect(screen.queryByRole('dialog')).toBeNull()
-    expect(localStorage.getItem(STUDIO_TOUR_KEY)).toBeNull()
-  })
-
-  it('flat: the menu step names moving rooms', async () => {
-    vi.mocked(getRooms).mockResolvedValue([ROOM, { ...ROOM, id: 'r2', name: 'Oshxona', room_type: 'oshxona' }] as Awaited<ReturnType<typeof getRooms>>)
-    render(ui())
-    await screen.findByText('canvas')
-    await waitFor(() => expect(q('menu')).toHaveAttribute('data-tour-variant', 'flat'))
   })
 })
 

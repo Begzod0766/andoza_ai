@@ -63,8 +63,8 @@ export const StudioMenu = forwardRef<HTMLButtonElement | null, StudioMenuProps>(
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}
-        // 44 pt on a phone (QA 2026-12-02 W5); the desktop header keeps 40.
-        className="relative w-11 h-11 lg:w-10 lg:h-10 rounded-full bg-card-soft text-ink-muted flex items-center justify-center hover:bg-line transition-colors"
+        // 44 pt (QA 2026-12-02 W5).
+        className="relative w-11 h-11 rounded-full bg-card-soft text-ink-muted flex items-center justify-center hover:bg-line transition-colors"
       >
         <svg width="18" height="18" viewBox="0 0 18 18" fill="currentColor" aria-hidden="true">
           <circle cx="9" cy="4" r="1.5"/><circle cx="9" cy="9" r="1.5"/><circle cx="9" cy="14" r="1.5"/>

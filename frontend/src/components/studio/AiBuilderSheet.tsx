@@ -2,8 +2,6 @@ import * as React from "react"
 import { Check, ImagePlus } from "lucide-react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { BottomSheet } from "@/components/ui/BottomSheet"
-import { SidePanel } from "@/components/ui/SidePanel"
-import { useWideStudio } from "@/lib/compactStudio"
 import { Dialog } from "@/components/ui/Dialog"
 import { useTranslation } from "react-i18next"
 import i18n from "@/i18n"
@@ -214,7 +212,6 @@ export function AiBuilderSheet({ open, onOpenChange, onSave, roomId, aptId, room
   // Saves go one after another: a second design applied while the first is still being saved must not be skipped.
   const saveChain = React.useRef<Promise<unknown>>(Promise.resolve())
   const catalogFurniture = useRoomStore((s) => s.catalogFurniture)
-  const wide = useWideStudio()
   const wallIds = useRoomStore((s) => s.geometry.walls.map((w) => w.id).join('|'))
 
   /** Saves the room; true when it did (the studio clears its unsaved mark only on success). */
@@ -332,8 +329,8 @@ export function AiBuilderSheet({ open, onOpenChange, onSave, roomId, aptId, room
     setPlan(next)
     setParts(nextParts)
     newSource({ kind: "ai", plan: next, wallIds: wallIds ? wallIds.split("|") : [] })
-    // The sheet covers and dims the room: close it to show the design. The side panel leaves it in view.
-    if (!wide) close()
+    // The sheet covers and dims the room: close it to show the design.
+    close()
     await commit(next, nextParts)
   }
 
@@ -350,7 +347,7 @@ export function AiBuilderSheet({ open, onOpenChange, onSave, roomId, aptId, room
     setPlan(next)
     setParts(nextParts)
     newSource({ kind: "preset", id })
-    if (!wide) close()
+    close()
     await commit(next, nextParts)
   }
 
@@ -533,7 +530,7 @@ export function AiBuilderSheet({ open, onOpenChange, onSave, roomId, aptId, room
         </div>
         <div role="tabpanel" id="ai-panel-styles" aria-labelledby="ai-tab-styles" hidden={tab !== "styles"} className="space-y-1.5">
           <p className="text-xs font-semibold text-gray-500">{t("ai.tayyor_uslublar")}</p>
-          <PresetCards narrow={wide} onPick={(id) => void usePreset(id)} selected={source?.kind === "preset" ? source.id : null} disabled={roomsBusy || !wantsSomething} />
+          <PresetCards onPick={(id) => void usePreset(id)} selected={source?.kind === "preset" ? source.id : null} disabled={roomsBusy || !wantsSomething} />
         </div>
 
         <form
@@ -741,12 +738,7 @@ export function AiBuilderSheet({ open, onOpenChange, onSave, roomId, aptId, room
 
   return (
     <>
-    {/* Desktop: a panel beside the room, so a style shows in the room as it is picked. Phone and app: the sheet. */}
-    {wide ? (
-      <SidePanel open={open} onOpenChange={close} title={t("ai.builder_title")} closeLabel={t("common.yopish")}>{body}</SidePanel>
-    ) : (
-      <BottomSheet open={open} onOpenChange={close} title={t("ai.builder_title")} defaultSnap="full">{body}</BottomSheet>
-    )}
+    <BottomSheet open={open} onOpenChange={close} title={t("ai.builder_title")} defaultSnap="full">{body}</BottomSheet>
 
     {/* With the sheet closed the design is on screen; this says what was done and keeps undo within reach.
         Once undone, it stays while it has the other rooms to tell of. */}

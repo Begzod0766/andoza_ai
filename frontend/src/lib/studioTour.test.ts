@@ -2,9 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   STUDIO_TOUR_KEY,
   STUDIO_TOUR_STEPS,
-  STUDIO_TOUR_STEPS_DESKTOP,
   isStudioTourDone,
-  studioTourSteps,
   markStudioTourDone,
   presentSteps,
   shouldStartStudioTour,
@@ -37,24 +35,6 @@ describe("STUDIO_TOUR_STEPS", () => {
       ["camera", "show", ["camera"]],
       ["lock", "show", ["lock"]],
     ]);
-  });
-
-  it("desktop: eleven steps, opened only from «?»", () => {
-    expect(STUDIO_TOUR_STEPS_DESKTOP.map((s) => [s.id, s.kind, s.targets])).toEqual([
-      ["surface", "do", ["scene"]],
-      ["furniture", "do", ["floor-mebel"]],
-      ["stage", "do", ["stage"]],
-      ["design", "show", ["design"]],
-      ["room", "show", ["room-chip"]],
-      ["undo", "show", ["undo"]],
-      ["camera", "show", ["camera"]],
-      ["lock", "show", ["lock"]],
-      ["ai", "show", ["ai"]],
-      ["menu", "show", ["menu"]],
-      ["help", "show", ["help"]],
-    ]);
-    expect(studioTourSteps(true)).toBe(STUDIO_TOUR_STEPS);
-    expect(studioTourSteps(false)).toBe(STUDIO_TOUR_STEPS_DESKTOP);
   });
 
   it("remembers under the v3 key: a v2 done shows the new tour once more", () => {
@@ -103,9 +83,9 @@ describe("presentSteps", () => {
 });
 
 describe("shouldStartStudioTour", () => {
-  it("starts only when not done, compact and in the editing view", () => {
-    for (const done of [false, true]) for (const compact of [false, true]) for (const editingView of [false, true]) {
-      expect(shouldStartStudioTour({ done, compact, editingView })).toBe(!done && compact && editingView);
+  it("starts only when not done and in the editing view, on every screen width", () => {
+    for (const done of [false, true]) for (const editingView of [false, true]) {
+      expect(shouldStartStudioTour({ done, editingView })).toBe(!done && editingView);
     }
   });
 });

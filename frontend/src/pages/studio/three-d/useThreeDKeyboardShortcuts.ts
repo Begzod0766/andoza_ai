@@ -18,11 +18,10 @@ export function useThreeDKeyboardShortcuts(params: {
   setSelectedPart: Dispatch<SetStateAction<SelectedPart | null>>;
   setSelectedFurId: Dispatch<SetStateAction<string | null>>;
   setSelectedWall: Dispatch<SetStateAction<string | null>>;
-  setShowHelp: Dispatch<SetStateAction<boolean>>;
 }) {
   const {
     setToolMode, setSceneLightOn, setLightsOn, setPresetVersion,
-    selectedFurIdRef, selectedPartRef, setSelectedPart, setSelectedFurId, setSelectedWall, setShowHelp,
+    selectedFurIdRef, selectedPartRef, setSelectedPart, setSelectedFurId, setSelectedWall,
   } = params;
 
   useEffect(() => {
@@ -55,8 +54,7 @@ export function useThreeDKeyboardShortcuts(params: {
           }
           break;
         }
-        case 'escape': setSelectedPart(null); setSelectedFurId(null); setSelectedWall(null); setShowHelp(false); break;
-        case '?': setShowHelp((v) => !v); break;
+        case 'escape': setSelectedPart(null); setSelectedFurId(null); setSelectedWall(null); break;
       }
     };
     window.addEventListener('keydown', onKey);

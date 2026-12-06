@@ -1118,7 +1118,7 @@ describe('applying the design to every room of the apartment', () => {
   })
 })
 
-describe('AiBuilderSheet layout by screen width', () => {
+describe('AiBuilderSheet layout', () => {
   function screenWidth(wide: boolean) {
     const original = window.matchMedia
     window.matchMedia = ((query: string) => ({
@@ -1130,51 +1130,15 @@ describe('AiBuilderSheet layout by screen width', () => {
     return () => { window.matchMedia = original }
   }
 
-  it('on a wide screen it is a side panel, the room left in view and the styles on it', () => {
-    const restore = screenWidth(true)
-    try {
-      renderSheet()
-      const panel = screen.getByRole('dialog')
-      expect(panel).toHaveAttribute('data-variant', 'side')
-      expect(within(panel).getByLabelText('Xona turi')).toBeInTheDocument()
-      expect(document.querySelector('.bg-black\\/40')).toBeNull()
-    } finally { restore() }
-  })
-
-  it('on a wide screen a style or an AI design leaves the panel open, so another can be tried', async () => {
-    const restore = screenWidth(true)
-    try {
-      aiDesign.mockResolvedValueOnce(PLAN)
-      const onSave = savesOk()
-      const { onOpenChange } = renderSheet({ onSave })
-      fireEvent.click(screen.getByText("Qorong'i"))
-      await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1))
-      expect(useRoomStore.getState().designState.wallCoverings.ALL).toEqual({ kind: 'paint', color: '#2c2c2c' })
-      // Still open: ask the AI from the same panel (after a design its button offers another option).
-      fireEvent.change(screen.getByLabelText('Dizayn tavsifi'), { target: { value: "qorong'i xona" } })
-      fireEvent.click(screen.getByText('Boshqa variant'))
-      await screen.findByText("Qorong'i uslub")
-      await waitFor(() => expect(onSave).toHaveBeenCalledTimes(2))
-      expect(onOpenChange).not.toHaveBeenCalledWith(false)
-      expect(screen.getByRole('dialog')).toHaveAttribute('data-variant', 'side')
-    } finally { restore() }
-  })
-
-  it('in the side panel the style cards sit three to a row, names in full', () => {
-    const restore = screenWidth(true)
-    try {
-      renderSheet()
-      const grid = screen.getByRole('button', { name: "Qorong'i" }).parentElement!
-      expect(grid.className).toContain('grid-cols-3')
-      expect(grid.className).not.toContain('sm:grid-cols-5')
-    } finally { restore() }
-  })
-
-  it('on a narrow screen it stays the bottom sheet', () => {
-    const restore = screenWidth(false)
+  // 2026-12-06: the studio is the phone's layout on every width — no desktop side panel.
+  it.each([false, true])('is the bottom sheet whatever the width (wide: %s), its cards three to a row', (wide) => {
+    const restore = screenWidth(wide)
     try {
       renderSheet()
       expect(screen.getByRole('dialog')).not.toHaveAttribute('data-variant', 'side')
+      const grid = screen.getByRole('button', { name: "Qorong'i" }).parentElement!
+      expect(grid.className).toContain('grid-cols-3')
+      expect(grid.className).not.toContain('sm:grid-cols-5')
     } finally { restore() }
   })
 })

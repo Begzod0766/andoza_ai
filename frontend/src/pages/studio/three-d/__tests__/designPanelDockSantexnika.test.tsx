@@ -9,7 +9,7 @@ vi.mock('@/components/studio/DesignPanel', () => ({ DesignPanel: () => <div>pane
 import { DesignPanelDock } from '../DesignPanelDock'
 
 const props = (activePhase: string) => ({
-  showPanel: true, setShowPanel: () => {}, rightOpen: true, setRightOpen: () => {}, room: {} as never,
+  showPanel: true, setShowPanel: () => {}, room: {} as never,
   activePhase: activePhase as never, selectedWall: null, setSelectedWall: () => {}, selectedLightId: null,
   selectLight: () => {}, armedLightType: null, setArmedLightType: () => {}, planMode: false,
 })
@@ -21,9 +21,8 @@ describe('the design panel on a phone', () => {
     expect(panel.className).toContain('w-full')
     expect(panel.className).toContain('bottom-0')
     expect(panel.className).not.toContain('w-1/2')
-    // On a desktop it is the docked sidebar like every other stage.
-    expect(panel.className).toContain('lg:translate-y-0')
-    expect(panel.className).toContain('lg:static')
+    // The same on every screen width (2026-12-06): no docked desktop sidebar.
+    expect(panel.className).not.toContain('lg:')
   })
   // Mobile QA 2026-11-12: scrolled down, the list slid under the sheet's rounded top and the close
   // button scrolled away; the last line sat on the home indicator. A sticky bar did not do: on iOS a
@@ -43,11 +42,9 @@ describe('the design panel on a phone', () => {
     expect(bar.className).toContain('shrink-0')
   })
   // Re-check 2026-11-12, #244: a 1 pt light line down the sheet's left edge — the sidebar's border.
-  it('the left border is a desktop sidebar\'s only', () => {
+  it('the sheet has no left border', () => {
     render(<DesignPanelDock {...props('jihozlar')} />)
-    const panel = screen.getByTestId('design-panel-mobile')
-    expect(panel.className).toContain('lg:border-l')
-    expect(panel.className).not.toMatch(/(^| )border-l( |$)/)
+    expect(screen.getByTestId('design-panel-mobile').className).not.toMatch(/border-l/)
   })
   it('other stages keep the right half, so the wall stays in view', () => {
     render(<DesignPanelDock {...props('boyoq')} />)
@@ -73,11 +70,9 @@ describe('the design panel on a phone', () => {
 
 // QA #380 3: a tap within the 300 ms the closed sheet takes to slide away landed on the sheet, not the 3D.
 describe('the closed design panel on a phone lets taps through as it slides away', () => {
-  it.each(['quvurlar', 'jihozlar', 'devor'])('%s: closed, it catches no taps (on a desktop, docked, it does)', (phase) => {
+  it.each(['quvurlar', 'jihozlar', 'devor'])('%s: closed, it catches no taps', (phase) => {
     render(<DesignPanelDock {...props(phase)} showPanel={false} />)
-    const panel = screen.getByTestId('design-panel-mobile')
-    expect(panel.className).toMatch(/(^| )pointer-events-none( |$)/)
-    expect(panel.className).toContain('lg:pointer-events-auto')
+    expect(screen.getByTestId('design-panel-mobile').className).toMatch(/(^| )pointer-events-none( |$)/)
   })
   it('open, it does', () => {
     render(<DesignPanelDock {...props('jihozlar')} />)

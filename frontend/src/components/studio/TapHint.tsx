@@ -44,8 +44,8 @@ export function TapHint({ onDismiss }: { onDismiss: () => void }) {
  * The phone's room line: the header hides the room's name under sm, so the view says which room
  * and stage.
  *
- * It is also the phone's way between stages. The stage rail is desktop-only (PhaseStageNav,
- * `hidden lg:flex`) and the pill could not be tapped, so on a phone the stage never changed and
+ * It is also the phone's way between stages. The stage rail was desktop-only (the left list,
+ * gone since 2026-12-06) and the pill could not be tapped, so on a phone the stage never changed and
  * the pill said "Paint/Wallpaper" forever (QA 2026-11-05 #17). A tap opens the stage list under
  * it; a pick goes to that stage and closes it. Without `onPick` it is the plain label it was.
  *
