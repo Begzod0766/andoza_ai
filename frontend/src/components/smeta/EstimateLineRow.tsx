@@ -6,9 +6,15 @@ import { GROUP_COLOUR, formatQuantity, groupKeyFor } from "@/lib/smetaGroups";
 import { localizeFormula, localizeLabel, localizeUnit, localizeWarning } from "@/lib/smetaLineText";
 import { GROUP_ICON } from "./groupIcon";
 
-const digits = (text: string) => text.replace(/\D/g, "");
+/** The digits of `text`, a decimal's trailing zeros dropped first: «20.00 m²» is «20 m²». */
+const digits = (text: string) =>
+  text.replace(/(\d)[.,](\d+)/g, (_, whole: string, frac: string) => {
+    const kept = frac.replace(/0+$/, "");
+    return kept ? `${whole}.${kept}` : whole;
+  }).replace(/\D/g, "");
 
-/** "2 dona × 250 000 so'm" under a line that already says "2 dona × 250 000 so'm" adds nothing. */
+/** "2 dona × 250 000 so'm" under a line that already says "2 dona × 250 000 so'm" adds nothing; nor
+ *  does «20.00 m² × 40 000 so'm» under «20 m² × 40 000 so'm» (phone QA 2026-12-06 #3). */
 function repeatsQuantityLine(line: EstimateLine): boolean {
   return digits(line.formula) === digits(`${formatQuantity(line.quantity)}${line.unit_price}`);
 }

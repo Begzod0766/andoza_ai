@@ -41,6 +41,16 @@ const ROLE_ORDER: Record<string, readonly FurnitureRole[]> = {
   kabinet: ['desk', 'desk_chair', 'shelf', 'wardrobe', 'armchair', 'sofa', 'coffee_table', 'rug', 'decor'],
 }
 
+/**
+ * A hallway piece, by name (phone QA 2026-12-06 #7): a shoe rack or a hallway wardrobe filed under no
+ * room. Read by its role it suited the living room, the kitchen and the bedroom at once, and the hallway
+ * had no group of its own; the ring's Mebel lists these under «Dahliz» alone (mebelRing).
+ */
+const HALLWAY_NAME = /dahliz|yo.?lak|prixoj|прихож|коридор|oyoq kiyim|обувн|shoe\s*rack|вешалк/i
+export function isHallwayPiece(f: Pick<CatalogFurniture, 'room_type' | 'name_uz'>): boolean {
+  return (f.room_type === null || f.room_type === undefined) && HALLWAY_NAME.test(f.name_uz)
+}
+
 /** A piece made for children, by name: a children's room offers it whatever room it is filed under. */
 const KIDS_NAME = /bolalar|\bkids?\b|child|детск|baby|chaqaloq/i
 

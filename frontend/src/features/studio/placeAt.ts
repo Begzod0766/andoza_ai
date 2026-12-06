@@ -10,7 +10,7 @@ import { useRoomStore } from '@/store/roomStore'
 import type { FurniturePlacement } from '@/lib/furnitureCatalog'
 import type { CatalogFurniture } from '@/lib/api'
 import type { UserFurnitureEntry } from '@/store/types'
-import { inferRole, isKitchenSet } from '@/lib/furnitureRole'
+import { inferRole, isKitchenSet, placementRole } from '@/lib/furnitureRole'
 import { roomModel } from '@/lib/aiDesignLayout'
 import {
   HANG_CENTRE_MM, alongOnWallMm, ceilingSpotAtMm, fitsInRoom, floorSpotAtMm, freeHangAlongMm, hangElevationMm, hungPose, hungSolid, wallObstacleSolids,
@@ -82,7 +82,7 @@ export function placeOnFloor(pick: MebelPick, pointM: { x: number; z: number }):
   if (pick.placement === 'shift') return hangFromCeiling(pick, pointM)
   const s = useRoomStore.getState()
   if (tooBigForRoom(pick, s)) return null
-  const role = inferRole(pick.category, pick.name)
+  const role = placementRole(inferRole(pick.category, pick.name), pick.name)
   const kind = effectiveRoomType(s.roomType, s.name)
   const keepClear = kind === 'hammom' || kind === 'oshxona' ? riserKeepClear(s.geometry, roomRiser(s.geometry, s.plumbingRiser)) : []
   const size = pick.sizeM.w > 0 && pick.sizeM.d > 0 ? pick.sizeM : UNKNOWN

@@ -409,7 +409,7 @@ const FORMULA_COUNTED = {
 } as const;
 
 /** A unit right after a number. Longer units first, so "m²/litr" is never read as "m²". */
-const FORMULA_UNIT = /(\d+(?:\.\d+)?) (kg\/m²|m²\/litr|m²\/quti|m²\/list|qop|dona|rulon|quti|list|komplekt|polosa|qatlam|nuqta|xona burchagi|magistral uchi|tarmoq|stoyak|burchak|uch|unitaz|liniya|ulanish|rakovina|moyka|vanna|dush|bide|smesitel|mashina|banka|seksiya|radiator|litr|m²|kg|m)(?=$|[\s);,:])/g;
+const FORMULA_UNIT = /(\d+(?:\.\d+)?) (kg\/m²|m²\/litr|m²\/quti|m²\/list|qop|dona|rulon|quti|list|komplekt|polosa|qatlam|nuqta|xona burchagi|magistral uchi|tarmoq|stoyak|burchak|uch|unitaz|liniya|ulanish|rakovina|moyka|vanna|dush|bide|smesitel|mashina|banka|seksiya|radiator|litr|m²|kg|sm|m)(?=$|[\s);,:])/g;
 
 function formulaUnit(unit: string, count: number, t: TFunction): string {
   if (has(FORMULA_COUNTED, unit)) return t(FORMULA_COUNTED[unit], { count });
@@ -424,6 +424,8 @@ function formulaUnit(unit: string, count: number, t: TFunction): string {
     case "m²": return t("smeta.unit.m2");
     case "kg": return t("smeta.unit.kg");
     case "m": return t("smeta.unit.m");
+    // A screed's thickness (2026-12-06): "(5 sm)" is "(5 cm)" in English (phone QA #4).
+    case "sm": return t("smeta.formula.cm");
     default: return unit;
   }
 }

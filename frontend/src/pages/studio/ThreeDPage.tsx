@@ -1089,7 +1089,8 @@ export default function ThreeDPage() {
               roomId={storeRoomId === room.id ? room.id : undefined}
               stages={stages}
               view={viewStage}
-              onPick={pickStage}
+              // Demontaj has nothing to show in the 3D: its panel is the stage (phone QA 2026-12-06 #1).
+              onPick={(p) => { pickStage(p); if (p === 'demontaj') setShowPanel(true); }}
               onFull={() => setViewStage('full')}
               flat={flatShown && showsEditingCorners({ panorama, cameraStation })
                 ? { on: focusedRoomId === null, toggle: () => setFocusedRoomId(focusedRoomId === null ? room.id : null) } : undefined}

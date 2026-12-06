@@ -152,6 +152,9 @@ function surfaceItems(r: NonNullable<RadialState>, deps: RadialDeps): RadialItem
     key, label, icon: <SlidersHorizontal size={20} strokeWidth={1.8} />, closesMenu: true,
     onSelect: () => { setActivePhase(phase); setShowPanel(true); },
   });
+  /** «Demontaj» (phone QA 2026-12-06 #1): the old finish to strip is picked in the Demontaj panel, which
+   *  nothing on a phone opened after #502. On the wall and the floor rings, under «Boshqalar». */
+  const demontajItem = (): RadialItem => panelItem('demontaj', i18n.t('studio.lib.stage.demontaj'), 'demontaj');
   /** The catalog's plumbing fixtures as ring buttons (phone): `place` puts the picked one. */
   const shopFixtures = (placement: 'any' | 'devor', place: (pick: MebelPick) => void): RadialItem[] => {
     const fixtures = plumbingForRoom(mebel?.catalog ?? [], kind)
@@ -420,6 +423,7 @@ function surfaceItems(r: NonNullable<RadialState>, deps: RadialDeps): RadialItem
       },
       ...mebelButton('devor'),
       ...santexnika(),
+      demontajItem(),
     ];
   }
   // A door or a window tapped in the room offers the designs it could be —
@@ -631,5 +635,6 @@ function surfaceItems(r: NonNullable<RadialState>, deps: RadialDeps): RadialItem
       closesMenu: true,
       onSelect: () => { setActivePhase('pol'); setShowPanel(true); },
     },
+    demontajItem(),
   ];
 }

@@ -93,3 +93,35 @@ describe('the catalog\'s lamps on the rings', () => {
     expect(picks[0]).toMatchObject({ furnitureId: 'c', placement: 'shift' })
   })
 })
+
+describe('mebelRingItems: the hallway pieces (phone QA 2026-12-06 #7)', () => {
+  const loose = (id: string, name: string, category = 'shkaf') => ({ ...row(id, 'x', category, name), room_type: null }) as CatalogFurniture
+  const CAT = [row('a', 'mehmonxona'), row('k', 'yotoqxona', 'karavot', 'Karavot'), loose('shoe', "Oyoq kiyim javoni, yog'och"), loose('hall', 'Dahliz shkafi, oynali va ilgichli'), loose('book', 'Kitob javoni')]
+  /** Every catalog piece in a group: group label → piece labels. */
+  const groups = (items: ReturnType<typeof mebelRingItems>) => {
+    const others = items.find((i) => i.key === 'mebel:others')
+    return Object.fromEntries((others?.children ?? items).filter((i) => i.key.startsWith('room:')).map((g) => [g.key, labels(g.children!)]))
+  }
+
+  it('«Boshqa xonalar» has a «Dahliz» group, and the shoe rack and the hallway wardrobe are only there', () => {
+    const items = mebelRingItems('pol', ctx(CAT, 'mehmonxona'))
+    const g = groups(items)
+    expect(g['room:dahliz']).toEqual(["Oyoq kiyim javoni, yog'och", 'Dahliz shkafi, oynali va ilgichli'])
+    for (const [key, pieces] of Object.entries(g)) {
+      if (key !== 'room:dahliz') expect(pieces, key).not.toContain("Oyoq kiyim javoni, yog'och")
+    }
+    // Not among the living room's own pieces either; a bookcase still is.
+    expect(labels(items)).not.toContain("Oyoq kiyim javoni, yog'och")
+    expect(labels(items)).toContain('Kitob javoni')
+    expect(find(items, 'room:dahliz')!.label).toBe(i18n.t('studio.add.room_dahliz'))
+  })
+})
+
+function find(items: ReturnType<typeof mebelRingItems>, key: string): ReturnType<typeof mebelRingItems>[number] | undefined {
+  for (const i of items) {
+    if (i.key === key) return i
+    const hit = i.children ? find(i.children, key) : undefined
+    if (hit) return hit
+  }
+  return undefined
+}

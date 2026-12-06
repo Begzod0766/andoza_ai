@@ -40,7 +40,7 @@ function ScreedControl() {
               onChange={(e) => set(Number(e.target.value))}
               className="flex-1 accent-brand"
             />
-            <span className="w-12 text-right text-xs font-semibold text-ink">{t("studio.dp.screed_cm", { cm })}</span>
+            <span className="min-w-12 shrink-0 whitespace-nowrap text-right text-xs font-semibold tabular-nums text-ink">{t("studio.dp.screed_cm", { cm })}</span>
           </div>
           <p className="mt-1 text-[11px] text-ink-muted leading-snug">{t("studio.dp.screed_hint")}</p>
         </div>
