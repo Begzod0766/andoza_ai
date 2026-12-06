@@ -25,6 +25,7 @@ from app.models.furniture import Furniture
 from app.models.seed_marker import SeedMarker
 from app.schemas.admin_catalog import FURNITURE_CATEGORIES, FURNITURE_STYLES, PLACEMENTS, ROOM_TYPES
 from app.services.ai_designer import _LIGHT_LIKE, infer_role
+from app.services.model_credits import studio_asset_credits
 from tests.test_seed_cc0_models import _Ctx, _FakeSession, _Result
 
 CATALOG = ccby.load_catalog(ccby.DATA_DIR)
@@ -36,13 +37,13 @@ ITEMS = CATALOG["items"]
 # ---------------------------------------------------------------------------
 
 def test_every_row_is_a_valid_catalog_piece():
-    assert len(ITEMS) == 12
+    assert len(ITEMS) == 13
     assert len({i["slug"] for i in ITEMS}) == len(ITEMS)
     assert len({i["name_uz"] for i in ITEMS}) == len(ITEMS)
     for item in ITEMS:
         assert item["category"] in FURNITURE_CATEGORIES, item["slug"]
         assert item["room_type"] is None or item["room_type"] in ROOM_TYPES, item["slug"]
-        assert item["placement"] in PLACEMENTS and item["placement"] != "shift", item["slug"]
+        assert item["placement"] in PLACEMENTS, item["slug"]
         # The GLBs were turned so their front faces +Z: no turn left for the studio.
         assert item["model_yaw"] == 0, item["slug"]
         assert set(item["styles"]) <= set(FURNITURE_STYLES), item["slug"]
@@ -97,13 +98,25 @@ def test_names_read_as_the_piece_they_are():
     assert roles["shkaf-oynali"] == roles["oshxona-osma-shkaf"] == "wardrobe"
     assert roles["oyoq-kiyim-javoni"] == roles["oyinchoq-javoni"] == "shelf"
     assert roles["bolalar-shkafi"] == "wardrobe"
-    assert roles["trelyaj"] == roles["vityajka-1"] == "decor"
+    assert roles["trelyaj"] == roles["vityajka-1"] == roles["vityajka-orol"] == "decor"
     assert not any(_LIGHT_LIKE.search(i["name_uz"]) for i in ITEMS)
 
 
 def test_the_wall_pieces_hang_on_the_wall():
     hung = {i["slug"] for i in ITEMS if i["placement"] == "devor"}
     assert hung == {"oshxona-osma-shkaf", "vityajka-1", "konditsioner"}
+
+
+def test_the_island_hood_hangs_from_the_ceiling():
+    # Catalog v2 (2026-12-06): the studio hangs a `shift` piece with its top at the ceiling (#500),
+    # and offers a kitchen's on the ceiling ring's «Mebel». It is no lamp, so not under «Chiroq».
+    (hood,) = [i for i in ITEMS if i["placement"] == "shift"]
+    assert hood["slug"] == "vityajka-orol" and hood["room_type"] == "oshxona"
+    assert hood["category"] != "lampa" and ccby.item_since(hood) == 2
+    assert not _LIGHT_LIKE.search(hood["name_uz"])
+    # Its chimney stands on the middle of the canopy: wider than deep, as an island hood is.
+    assert hood["footprint_w"] > hood["footprint_d"]
+    assert all(ccby.item_since(i) in (1, 3) for i in ITEMS if i is not hood)
 
 
 # ---------------------------------------------------------------------------
@@ -161,6 +174,20 @@ async def test_its_marker_is_its_own(env):
     result = await ccby.seed_cc_by_models()
     assert result["status"] == "seeded"
     assert sorted(m.key for m in session.of(SeedMarker)) == ["cc0_models_v5", "cc_by_models_v3"]
+
+
+
+async def test_a_database_at_v2_gets_only_the_v3_models(env):
+    # Prod has v2 (the nine models and the island hood) when v3 ships: the deploy adds the three
+    # poly.pizza models alone.
+    session, uploads, _, queued = env
+    session.rows.append(SeedMarker(key="cc_by_models_v2"))
+    result = await ccby.seed_cc_by_models()
+    assert result == {"status": "seeded", "from_version": 2, "version": 3, "furniture": 3, "existing": 0}
+    rows = session.of(Furniture)
+    assert {r.attribution["license"] for r in rows} == {"CC BY 3.0"}
+    assert len(uploads) == 6 and sorted(queued) == sorted(str(r.id) for r in rows)
+    assert [m.key for m in session.of(SeedMarker)] == ["cc_by_models_v3"]
 
 
 async def test_a_deleted_model_is_not_put_back(env):
@@ -221,7 +248,8 @@ def test_the_credits_list_shows_each_complete_credit(credits_db):
     response = TestClient(app).get("/api/v1/model-credits")
     assert response.status_code == 200
     body = response.json()
-    assert [c["name_uz"] for c in body] == ["A"]
+    # The row's credit, and the radiator's (a studio asset, no row), sorted by name.
+    assert [c["name_uz"] for c in body] == ["A", "Isitish radiatori (Studio)"]
     assert {k: body[0][k] for k in full} == full
     assert body[0]["thumbnail_url"].endswith("furniture/cc-by/x_thumb.jpg")
 
@@ -246,9 +274,44 @@ def test_the_poly_pizza_models_credit_their_own_licence():
     assert (v3["konditsioner"]["placement"], v3["konditsioner"]["room_type"]) == ("devor", None)
 
 
-async def test_a_database_at_v1_gets_only_the_v3_models(env):
+async def test_a_database_at_v1_gets_the_hood_and_the_v3_models(env):
     session, uploads, *_ = env
     session.rows.append(SeedMarker(key="cc_by_models_v1"))
     result = await ccby.seed_cc_by_models()
-    assert result["furniture"] == 3 and result["from_version"] == 1 and result["version"] == 3
-    assert {r.attribution["license"] for r in session.of(Furniture)} == {"CC BY 3.0"}
+    # A database still at v1 gets the island hood (v2) and the three poly.pizza models (v3).
+    assert result["furniture"] == 4 and result["from_version"] == 1 and result["version"] == 3
+    assert {r.attribution["license"] for r in session.of(Furniture)} == {"CC BY 3.0", "CC BY 4.0"}
+    assert any(r.name_uz.startswith("Orol vityajkasi") for r in session.of(Furniture))
+
+
+# ---------------------------------------------------------------------------
+# The studio's own CC BY models (no catalog row): the radiator's section
+# ---------------------------------------------------------------------------
+
+REPO = ccby.DATA_DIR.parents[3]
+
+
+def test_the_radiator_section_is_credited_and_on_disk():
+    (asset,) = CATALOG["studio_assets"]
+    assert asset["slug"] == "radiator-section"
+    assert asset["source_url"].startswith("https://sketchfab.com/3d-models/") and asset["author"] == "thethieme"
+    glb = (REPO / asset["file"]).read_bytes()
+    magic, version, length = struct.unpack("<4sII", glb[:12])
+    assert magic == b"glTF" and version == 2 and length == len(glb) and len(glb) < 256 * 1024
+    (json_len,) = struct.unpack("<I", glb[12:16])
+    gltf = json.loads(glb[20:20 + json_len])
+    # One section, repeated by the studio: a single mesh, nothing moving.
+    assert len(gltf["meshes"]) == 1 and not gltf.get("skins") and not gltf.get("animations")
+    thumb = REPO / "frontend" / "public" / asset["thumbnail_url"].lstrip("/")
+    assert thumb.read_bytes()[:3] == b"\xff\xd8\xff"
+
+
+def test_the_studio_asset_credit_is_complete_and_stable():
+    (credit,) = studio_asset_credits(CATALOG)
+    assert {k: credit[k] for k in ("title", "author", "license", "license_url")} == {
+        "title": "Old Radiator", "author": "thethieme",
+        "license": "CC BY 4.0", "license_url": "https://creativecommons.org/licenses/by/4.0/",
+    }
+    assert credit["id"] == studio_asset_credits(CATALOG)[0]["id"]  # the page's key stays put
+    # The seed adds no furniture for it: it is no catalog piece.
+    assert "radiator-section" not in {i["slug"] for i in ITEMS}

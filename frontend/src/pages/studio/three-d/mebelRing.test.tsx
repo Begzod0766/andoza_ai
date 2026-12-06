@@ -4,7 +4,7 @@
 import { describe, it, expect } from 'vitest'
 import i18n from '@/i18n'
 import type { CatalogFurniture } from '@/lib/api'
-import { ceilingLampItems, mebelRingItems } from './mebelRing'
+import { ceilingLampItems, ceilingMebelButton, ceilingMebelPieces, mebelRingItems } from './mebelRing'
 import type { MebelPick } from '@/features/studio/placeAt'
 
 const row = (id: string, room_type: string, category = 'divan', name_uz = 'Divan') =>
@@ -125,3 +125,31 @@ function find(items: ReturnType<typeof mebelRingItems>, key: string): ReturnType
   }
   return undefined
 }
+
+describe('the ceiling ring\'s «Mebel» (island hood, 2026-12-06)', () => {
+  const hood = { ...row('h', 'oshxona', 'boshqa', "Orol vityajkasi, shiftga osiladigan, po'lat"), placement: 'shift' } as CatalogFurniture
+  const lamp = { ...row('l', null as unknown as string, 'lampa', 'Lyustra'), placement: 'shift' } as CatalogFurniture
+  const sofa = row('s', 'oshxona')
+
+  it('offers the ceiling pieces that are not lamps: the lamps are «Chiroq»\'s', () => {
+    expect(ceilingMebelPieces([hood, lamp, sofa], 'oshxona').map((f) => f.id)).toEqual(['h'])
+    expect(ceilingLampItems(ctx([hood, lamp, sofa])).map((i) => i.label)).toEqual(['Lyustra'])
+  })
+
+  it('a kitchen\'s hood in a kitchen, not in a bedroom; any room when its kind is not known', () => {
+    expect(ceilingMebelPieces([hood], 'oshxona')).toHaveLength(1)
+    expect(ceilingMebelPieces([hood], 'yotoqxona')).toHaveLength(0)
+    expect(ceilingMebelPieces([hood], undefined)).toHaveLength(1)
+  })
+
+  it('the hood hangs from the ceiling when picked; no button when there is nothing to hang', () => {
+    const picks: MebelPick[] = []
+    const [button] = ceilingMebelButton({ catalog: [hood, lamp], roomType: 'oshxona', onPick: (p) => picks.push(p) })
+    expect(button.label).toBe(i18n.t('studio.shared.mebel'))
+    expect(button.children!.map((c) => c.label)).toEqual(["Orol vityajkasi, shiftga osiladigan, po'lat"])
+    button.children![0].onSelect()
+    expect(picks).toHaveLength(1)
+    expect(picks[0].placement).toBe('shift')
+    expect(ceilingMebelButton({ catalog: [lamp, sofa], roomType: 'oshxona', onPick: () => {} })).toEqual([])
+  })
+})

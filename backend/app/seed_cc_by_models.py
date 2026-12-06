@@ -9,9 +9,9 @@ What this seeds
 ---------------
 Generic furniture with a 3-D model and no shop, like ``app.seed_cc0_models``: a kids' bed, two
 bathroom basins on stands, a kitchen wall cabinet and a range hood (hung on the wall), a shoe
-rack, a hall wardrobe with a mirror, a dressing table and a TV stand; catalog v3 (poly.pizza, CC BY
-3.0, the licence named per item) a split air conditioner's indoor unit, a children's wardrobe and
-a toy shelf. The difference is the
+rack, a hall wardrobe with a mirror, a dressing table, a TV stand, (catalog v2) an island hood
+hung from the ceiling and (catalog v3: poly.pizza, CC BY 3.0, the licence named per item) a split
+air conditioner's indoor unit, a children's wardrobe and a toy shelf. The difference is the
 licence: CC BY 4.0 lets us use them commercially only if every model's author is credited where
 it is used. So each row carries its credit in ``furniture.attribution`` (title, author, Sketchfab
 link, licence and its link), and the public ``/mualliflar`` page lists the live ones
@@ -22,6 +22,10 @@ The files sit in ``app/seed_data/cc_by_models/``: ``models/<slug>.glb`` (Sketchf
 metres, turned so its front faces +Z, centred on the floor, textures WebP at most 1024 px) and
 ``thumbs/<slug>.jpg`` (the card picture, rendered by the admin upload form's own
 ``convertFilesToGlb``).
+
+``studio_assets`` are CC BY models the studio draws itself rather than catalog furniture: the
+radiator's section (``frontend/public/models/cc-by/``, lib/radiator.ts). The seed adds no row for
+them; ``app.services.model_credits`` hands their credit to ``GET /model-credits``.
 
 When it runs
 ------------

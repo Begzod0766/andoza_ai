@@ -56,7 +56,7 @@ polga markazlandi, `dedup`/`prune`/`weld`, teksturalar WebP. Thumbnail admin for
   bog'langan elektr nuqta); katalogdagisi faqat ko'rinish uchun mebel.
 - Kir mashinasi va rakovina: Studio'ning Jihozlar/Santexnika'si ularni o'z fikstura qoidalari bilan
   beradi; katalog rakovinasi «sink» roli bilan Jihozlarda chiqadi, kir mashinasi Mebel'da.
-- Seed tartibi: CC BY katalogi v3 (v2 = PR #507 dagi orol vityajkasi). #507 avval merge bo'lishi kerak;
-  aks holda vityajka (`since: 2`) v3 marker bilan o'tkazib yuboriladi.
+- Seed tartibi: CC BY katalogi v3, v2 esa #507 dagi orol vityajkasi (master'da). v2 dagi baza faqat
+  uchta v3 modelni oladi, v1 dagi baza vityajka bilan to'rttasini.
 
 Rasmlar: `docs/qa/img-2026-12-06-poly-pizza-modellar/` (375 × 812, lokal).

@@ -42,10 +42,8 @@ Studio ularni Jihozlar/Santexnikada beradi, smeta o'rnatishini hisoblaydi.
 
 ## Qo'shilmagan (8 ta)
 
-- **radiator** (Old Radiator, thethieme). #498 dan beri radiator Studio'da protsedural chiziladi va
-  smeta bilan bog'langan; katalog mebeli qilib qo'shilmadi. Modelni #498 ko'rinishiga ishlatish
-  alohida ish (keyinga qoldirildi): radiator chizmasini GLB bilan almashtirish uning o'lchami,
-  seksiyalar soni va smetasini ham o'zgartiradi.
+- **radiator** (Old Radiator, thethieme): katalog mebeli emas. Studio radiatorining ko'rinishi bo'ldi,
+  pastdagi «Radiator va orol vityajkasi (v2)» bo'limiga qarang.
 - **bolalar-xonasi-toplam** (Stylized Low Poly Kid's Room): devorlari bilan butun xona sahnasi
   (5 × 5 × 5 m), alohida mebel emas.
 - **oshxona-toplam-lowpoly** (Low Poly Kitchen): butun oshxona sahnasi.
@@ -57,8 +55,7 @@ Studio ularni Jihozlar/Santexnikada beradi, smeta o'rnatishini hisoblaydi.
   noma'lum; Studio'da kir mashinasi Jihozlarda bor va santexnikaga bog'langan.
 - **konditsioner-ichki** (Air conditioner pack): bitta mesh ichida faqat **tashqi** bloklar va
   derazalar, ichki blok yo'q. Tashqi blokka Studio'da joy yo'q (CC0'dagi exterior_aircon_unit kabi).
-- **vityajka-2** (GE island hood): orol vityajkasi, shiftga osiladi; `placement = shift` Studio'da
-  hali ishlamaydi (chiroqlar ishi bilan birga keladi).
+- **vityajka-2** (GE island hood): v2 da qo'shildi, pastga qarang.
 
 ## Qanday tayyorlandi
 
@@ -76,3 +73,31 @@ Studio ularni Jihozlar/Santexnikada beradi, smeta o'rnatishini hisoblaydi.
 5. Lokal tekshiruv mobil ko'rinishda (375 px, pol va devor halqalari): osma shkaf va vityajka
    devor halqasining «Mebel»idan devorga osiladi, qolganlari polda haqiqiy o'lchamda turadi.
    Rasmlar: `docs/qa/img-2026-12-06-sketchfab-modellar/`.
+
+## Radiator va orol vityajkasi (v2, 2026-12-06)
+
+**Orol vityajkasi** (katalog v2, `"since": 2`): [GE Stainless Steel Chimney Style Range
+Hood](https://sketchfab.com/3d-models/e7408d63175b4d76b8e7b2ca7435fc10), allenbranch, CC BY 4.0.
+«Orol vityajkasi, shiftga osiladigan, po'lat», oshxona, `placement = shift`, 91 × 61 × 69 sm (eni ×
+chuqurligi × balandligi; mo'risi shisha soyabonning o'rtasida, shuning uchun orol vityajkasi).
+Masshtab ×0.00823 (dyuym → m, 36" eni), old tomoni (tugmalar) +Z ga. Shisha soyabon asli deyarli
+shaffof edi (alpha 0.1): Studio'da ko'rinishi uchun 0.35 qilindi, po'lat qismlarga metallik berildi.
+Studio uni shift halqasining «Mebel»idan beradi (Boshqalar ichida; faqat oshxonada yoki xona turi
+noma'lum bo'lsa), #500 qoidasi bilan osadi: tepasi shiftga tegadi. Prod'da v1 bor, deploy faqat
+shuni qo'shadi.
+
+**Radiator**: [Old Radiator](https://sketchfab.com/3d-models/8a1a2e0263aa401591c1e87d824a79ef),
+thethieme, CC BY 4.0. #498 radiatori seksiyalar soniga qarab eni o'zgaradi (seksiya 80 mm), smeta
+ham shu sonni hisoblaydi. Butun radiator modeli (12 seksiyali) buni qila olmaydi: cho'zilsa 3
+seksiyali radiatorda 12 ta qovurg'a siqilib qoladi. Shuning uchun modeldan **bitta seksiya kesib
+olindi** (o'rtasidan, qadami 70 mm avtokorrelyatsiya bilan topildi, kesish ikki seksiya orasidagi
+eng siyrak joydan) va Studio uni `sections` marta yonma-yon qo'yadi, 80 × 570 mm ga moslab. Eni,
+smeta qatorlari (seksiya, komplekt, o'rnatish) va 1.8 m²/seksiya o'zgarmadi. Model yuklanguncha
+yoki yuklanmasa, #498 ning oddiy oq seksiyalari chiziladi (kod zaxirasi).
+
+Fayl: `frontend/public/models/cc-by/radiator-section.glb` (95 KB, bitta mesh, tekstura WebP 512 px),
+LFS'dan tashqarida (`.gitattributes`). Mebel qatori yo'q, shuning uchun muallifi
+`catalog.json` → `studio_assets` da, `GET /model-credits` uni qatorlar bilan birga beradi
+(`app/services/model_credits.py`); /mualliflar sahifasida «Isitish radiatori (Studio)».
+
+Rasmlar: `docs/qa/img-2026-12-06-radiator-orol-vityajka/` (375 × 812, lokal).
