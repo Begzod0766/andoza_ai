@@ -1,0 +1,70 @@
+/**
+ * «Demontaj» (2026-12-06, part C): the old finish chosen per wall and for the floor goes to
+ * designState.demolition, which the estimate prices; «Yo'q» takes the key out again.
+ */
+import { describe, it, expect, beforeEach } from "vitest";
+import { render, screen, fireEvent, within } from "@testing-library/react";
+import { useRoomStore } from "@/store/roomStore";
+import { DemontajSection } from "./DemontajSection";
+import { withFloorStrip, withWallStrip } from "@/lib/demolition";
+
+const pick = (group: string, option: string) =>
+  fireEvent.click(within(screen.getByRole("radiogroup", { name: group })).getByRole("radio", { name: option }));
+const demolition = () => useRoomStore.getState().designState.demolition;
+
+describe("DemontajSection", () => {
+  beforeEach(() => {
+    useRoomStore.getState().resetDesignState();
+  });
+
+  it("offers every wall, all of them at once and the floor, nothing chosen at first", () => {
+    render(<DemontajSection />);
+    const walls = useRoomStore.getState().geometry.walls;
+    expect(walls.length).toBeGreaterThan(0);
+    expect(screen.getByRole("radiogroup", { name: "Hamma devorlar" })).toBeTruthy();
+    // One group per wall, all walls, and the floor.
+    expect(screen.getAllByRole("radiogroup")).toHaveLength(walls.length + 2);
+    for (const g of screen.getAllByRole("radiogroup")) {
+      expect(within(g).getByRole("radio", { name: "Yo'q" }).getAttribute("aria-checked")).toBe("true");
+    }
+    expect(demolition() ?? null).toBeNull();
+  });
+
+  it("a wall's choice is written under its id", () => {
+    render(<DemontajSection />);
+    const wallId = useRoomStore.getState().geometry.walls[0].id;
+    const group = screen.getAllByRole("radiogroup")[1];
+    fireEvent.click(within(group).getByRole("radio", { name: "Plitka" }));
+    expect(demolition()).toEqual({ walls: { [wallId]: "tile" } });
+    expect(within(group).getByRole("radio", { name: "Plitka" }).getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("«Yo'q» after a choice takes the key out, and an empty choice stores nothing (Review Focus 4)", () => {
+    render(<DemontajSection />);
+    pick("Hamma devorlar", "Oboy yoki bo'yoq");
+    const group = screen.getAllByRole("radiogroup")[1];
+    fireEvent.click(within(group).getByRole("radio", { name: "Plitka" }));
+    fireEvent.click(within(group).getByRole("radio", { name: "Yo'q" }));
+    expect(demolition()).toEqual({ walls: { ALL: "paint_wallpaper" } });
+    pick("Hamma devorlar", "Yo'q");
+    expect(demolition()).toBeNull();
+  });
+
+  it("the floor's choice goes to floor", () => {
+    render(<DemontajSection />);
+    pick("Pol", "Laminat yoki linoleum");
+    expect(demolition()).toEqual({ floor: "board" });
+    pick("Pol", "Plitka");
+    expect(demolition()).toEqual({ floor: "tile" });
+    pick("Pol", "Yo'q");
+    expect(demolition()).toBeNull();
+  });
+});
+
+describe("lib/demolition", () => {
+  it("keeps the other walls and the floor when one wall changes", () => {
+    const s = withFloorStrip(withWallStrip(withWallStrip(null, "A", "tile"), "B", "paint_wallpaper"), "board");
+    expect(withWallStrip(s, "A", null)).toEqual({ walls: { B: "paint_wallpaper" }, floor: "board" });
+    expect(withFloorStrip(withWallStrip(s, "B", null), null)).toEqual({ walls: { A: "tile" } });
+  });
+});

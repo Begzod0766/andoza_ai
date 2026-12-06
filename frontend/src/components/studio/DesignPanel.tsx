@@ -20,6 +20,7 @@ import { WallSection } from "./design-panel/WallSection";
 import { FloorSection } from "./design-panel/FloorSection";
 import { MebelSection } from "./design-panel/MebelSection";
 import { SuvoqSection } from "./design-panel/SuvoqSection";
+import { DemontajSection } from "./design-panel/DemontajSection";
 import { SantexnikaSection } from "./design-panel/SantexnikaSection";
 import { effectiveRoomType } from "@/lib/roomType";
 import { MontajSection } from "./design-panel/MontajSection";
@@ -363,6 +364,7 @@ export function DesignPanel({ room, phase, selectedWall, onWallChange, selectedL
             removeSuvoqTexture={() => applyAllWallsCovering({ kind: 'paint', color: '#D8D3C8' })}
           />
         )}
+        {phase === 'demontaj' && <DemontajSection />}
         {phase === 'montaj' && <MontajSection />}
         {(phase === 'quvurlar' || phase === 'jihozlar') && (
           <SantexnikaSection key={phase} part={phase} bathroom={effectiveRoomType(room.room_type, room.name) === 'hammom'} />

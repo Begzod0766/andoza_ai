@@ -59,7 +59,7 @@ describe('StagePill', () => {
     expect(pill).toHaveAttribute('aria-expanded', 'true')
 
     const list = screen.getByRole('list', { name: i18n.t('studio.three_d.bosqichni_tanlash') })
-    expect(list.querySelectorAll('button')).toHaveLength(7)
+    expect(list.querySelectorAll('button')).toHaveLength(8)
     expect(screen.getByRole('button', { name: i18n.t('studio.lib.stage.boyoq') })).toHaveAttribute('aria-current', 'step')
 
     fireEvent.click(screen.getByRole('button', { name: i18n.t('studio.lib.stage.pol') }))

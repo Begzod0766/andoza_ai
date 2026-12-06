@@ -16,7 +16,7 @@ const selected = () =>
   screen.getAllByRole('button').filter((b) => TYPES.includes(b.textContent ?? '') && b.className.includes('border-brand bg-brand/10'))
 
 beforeEach(() => {
-  useRoomStore.setState((s) => ({ designState: { ...s.designState, floorType: 'parquet', floorConfigured: false, floorTexture: null, floorPattern: null, heatedFloor: undefined }, isDirty: false }))
+  useRoomStore.setState((s) => ({ designState: { ...s.designState, floorType: 'parquet', floorConfigured: false, floorTexture: null, floorPattern: null, heatedFloor: undefined, screed: undefined }, isDirty: false }))
 })
 
 describe('FloorSection', () => {
@@ -58,5 +58,30 @@ describe('FloorSection', () => {
     useRoomStore.setState((s) => ({ roomType: 'mehmonxona', designState: { ...s.designState, floorType: 'tile', floorConfigured: true, skirting: undefined } }))
     renderFloor()
     expect(screen.queryByRole('button', { name: "Plintusni qo'shish" })).toBeNull()
+  })
+
+  // A floor screed (2026-12-06, part C) for the estimate: 3-10 cm, 5 by default; off is null.
+  it('"screed needed" is off at first; ticking it stores 5 cm, unticking stores null', () => {
+    renderFloor()
+    const box = screen.getByLabelText('Styajka kerak') as HTMLInputElement
+    expect(box.checked).toBe(false)
+    expect(screen.queryByLabelText('Styajka qalinligi')).toBeNull()
+    fireEvent.click(box)
+    expect(useRoomStore.getState().designState.screed).toEqual({ thicknessMm: 50 })
+    expect(screen.getByText('5 sm')).toBeInTheDocument()
+    fireEvent.click(box)
+    expect(useRoomStore.getState().designState.screed).toBeNull()
+  })
+  it('the thickness stays within 3-10 cm', () => {
+    renderFloor()
+    fireEvent.click(screen.getByLabelText('Styajka kerak'))
+    const range = screen.getByLabelText('Styajka qalinligi') as HTMLInputElement
+    expect([range.min, range.max, range.value]).toEqual(['3', '10', '5'])
+    fireEvent.change(range, { target: { value: '8' } })
+    expect(useRoomStore.getState().designState.screed).toEqual({ thicknessMm: 80 })
+    fireEvent.change(range, { target: { value: '15' } })
+    expect(useRoomStore.getState().designState.screed!.thicknessMm).toBeLessThanOrEqual(100)
+    fireEvent.change(range, { target: { value: '1' } })
+    expect(useRoomStore.getState().designState.screed!.thicknessMm).toBeGreaterThanOrEqual(30)
   })
 })

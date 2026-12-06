@@ -9,6 +9,7 @@ import type { CeilingDesignId, CeilingSettings } from '@/lib/ceilingDesigns'
 import type { FloorPatternState } from '@/lib/floorGeometry'
 import type { TrimState } from '@/lib/trimProfiles'
 import type { PlasterState } from '@/lib/plasterLayer'
+import type { DemolitionState, ScreedState } from '@/lib/demolition'
 import type { RiserAt } from '@/lib/plumbingRuns'
 
 export interface WallElement {
@@ -325,6 +326,12 @@ export interface DesignState {
   /** The plaster layer set in the Suvoq stage (lib/plasterLayer, phone QA 2026-12 K11): the
    *  estimate prices the plaster at this thickness. Absent or null: none chosen. */
   plaster?: PlasterState | null
+  /** The old finish stripped in the Demontaj stage (lib/demolition, 2026-12-06): the estimate lists
+   *  the stripping and the debris. Absent or null: nothing stripped. */
+  demolition?: DemolitionState | null
+  /** The floor screed ticked in the Pol stage (lib/demolition): the estimate lists the screed and its
+   *  mix at this thickness. Absent or null: no screed. */
+  screed?: ScreedState | null
   floorState?: FloorState
   ceilingState?: CeilingState
   /** The ceiling profile and the numbers behind it. Optional: rooms designed

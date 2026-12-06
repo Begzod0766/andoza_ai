@@ -506,6 +506,7 @@
         }
       },
       "stage": {
+        "demontaj": "Demolition",
         "quvurlar": "Pipes",
         "suvoq": "Plaster",
         "shpaklovka": "Putty",
@@ -932,7 +933,20 @@
       "shop_profile": "Frame profile",
       "shop_strip": "LED strip",
       "shop_pick_note": "A product chosen from the shop goes into the estimate at its shop catalog price.",
-      "el_socket_power": "Cooker outlet (32 A, own line)"
+      "el_socket_power": "Cooker outlet (32 A, own line)",
+      "demontaj_title": "Demolition (optional)",
+      "demontaj_text": "Is an old renovation coming out? Pick the old finish on each wall and the floor. Skip this stage for a new flat.",
+      "demontaj_walls": "Old finish on the walls",
+      "demontaj_floor": "Old finish on the floor",
+      "demontaj_none": "None",
+      "demontaj_wall_finish": "Wallpaper or paint",
+      "demontaj_tile": "Tile",
+      "demontaj_floor_board": "Laminate or linoleum",
+      "demontaj_hint": "A single wall's choice wins over «All walls». The estimate prices the stripping by the walls' net area and the floor area, with carting the debris away.",
+      "screed_needed": "Screed needed",
+      "screed_thickness": "Screed thickness",
+      "screed_cm": "{{cm}} cm",
+      "screed_hint": "The estimate prices pouring the screed and the bags of mix by the floor area."
     },
     "mebel": {
       "drop_here": "Drop the image",
@@ -1451,6 +1465,13 @@
       "work_wallpaper": "Work: hanging wallpaper",
       "work_laminate": "Work: laying laminate",
       "work_parquet": "Work: laying parquet",
+      "work_strip_wall_finish": "Work: stripping old wallpaper or paint off the walls",
+      "work_strip_wall_tile": "Work: removing old wall tile",
+      "work_strip_floor_board": "Work: lifting old laminate or linoleum",
+      "work_strip_floor_tile": "Work: removing old floor tile",
+      "work_screed": "Work: pouring the floor screed",
+      "screed_mix": "Screed mix",
+      "debris": "Removing building debris",
       "work_skirting": "Work: fitting the skirting board",
       "work_board_ceiling": "Work: building the drywall ceiling",
       "work_galtel": "Work: fitting the ceiling cornice",
