@@ -2414,9 +2414,9 @@
     },
     "credits": {
       "title": "3D model credits",
-      "intro": "Some 3D models in the Studio catalog come from Sketchfab under the Creative Commons Attribution 4.0 (CC BY 4.0) licence. It requires crediting each model's author: they are listed below.",
+      "intro": "Some 3D models in the Studio catalog come from Sketchfab and Poly Pizza under the Creative Commons Attribution licence (CC BY 4.0 or 3.0). It requires crediting each model's author: they are listed below.",
       "changes": "The models were adapted for the Studio: scaled to real size, turned, centred on the floor, and their textures compressed.",
-      "by": "by {{author}} (Sketchfab)",
+      "by": "by {{author}} ({{site}})",
       "license": "Licence",
       "loading": "Loading…",
       "empty": "No such models yet.",

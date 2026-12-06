@@ -35,6 +35,16 @@ describe('3D model credits page', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Авторы 3D-моделей' })).toBeInTheDocument()
   })
 
+  it('names the site a model came from, and its own licence (poly.pizza, CC BY 3.0)', async () => {
+    listModelCredits.mockResolvedValue([{
+      ...credit, id: 'a2', name_uz: 'Konditsioner, ichki blok (split)', title: 'Air conditioner', author: 'Poly by Google',
+      source_url: 'https://poly.pizza/m/5KohLH0xc8d', license: 'CC BY 3.0', license_url: 'https://creativecommons.org/licenses/by/3.0/',
+    }])
+    render(<MemoryRouter><CreditsPage /></MemoryRouter>)
+    expect(await screen.findByText(/muallif: Poly by Google \(Poly Pizza\)/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'CC BY 3.0' })).toHaveAttribute('href', 'https://creativecommons.org/licenses/by/3.0/')
+  })
+
   it('says so when the list cannot be loaded', async () => {
     listModelCredits.mockRejectedValue(new Error('offline'))
     render(<MemoryRouter><CreditsPage /></MemoryRouter>)

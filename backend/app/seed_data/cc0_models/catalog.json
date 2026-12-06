@@ -1,6 +1,6 @@
 {
   "_izoh": "Poly Haven'dan CC0 modellar (tijoriy foydalanish mumkin, muallif ko'rsatish shart emas), docs/research/2026-12-06-cc0-poly-haven-modellar.md. Seed: app/seed_cc0_models.py. O'lchamlar sm, model_yaw dan keyin (footprint_w — studiyada eni, footprint_d — chuqurligi).",
-  "version": 2,
+  "version": 3,
   "items": [
     {"slug": "classicnightstand_01", "source": "https://polyhaven.com/a/ClassicNightstand_01",
      "name_uz": "Tumbochka klassik, to'q yog'och", "category": "shkaf", "room_type": "yotoqxona",
@@ -65,6 +65,12 @@
     {"slug": "industrial_wall_sconce", "source": "https://polyhaven.com/a/industrial_wall_sconce",
      "name_uz": "Bra chiroq, loft", "category": "lampa", "room_type": null,
      "placement": "devor", "model_yaw": 0, "footprint_w": 15.0, "footprint_d": 25.0, "height_cm": 34.0,
-     "styles": ["loft"], "since": 2}
+     "styles": ["loft"], "since": 2},
+    {"slug": "kir-mashina", "source": "https://poly.pizza/m/UFxsKNSl8W", "author": "Quaternius", "name_uz": "Kir yuvish mashinasi, old tomondan yuklanadigan", "category": "boshqa", "room_type": "hammom", "placement": "pol", "model_yaw": 0, "footprint_w": 60.0, "footprint_d": 60.0, "height_cm": 85.0, "styles": ["zamonaviy"], "since": 3},
+    {"slug": "hammom-tumba-rakovina", "source": "https://poly.pizza/m/gfhQaeSMWf", "author": "Kenney", "name_uz": "Rakovina, ikki tortmali taglik bilan", "category": "boshqa", "room_type": "hammom", "placement": "pol", "model_yaw": 0, "footprint_w": 70.0, "footprint_d": 46.0, "height_cm": 85.0, "styles": ["zamonaviy", "minimalist"], "since": 3},
+    {"slug": "hammom-oynali-shkafcha", "source": "https://poly.pizza/m/nIpCxu6kvc", "author": "Kenney", "name_uz": "Oynali shkafcha, hammom uchun", "category": "shkaf", "room_type": "hammom", "placement": "devor", "model_yaw": 0, "footprint_w": 45.0, "footprint_d": 15.0, "height_cm": 70.0, "styles": ["zamonaviy", "minimalist"], "since": 3},
+    {"slug": "gaz-plita", "source": "https://poly.pizza/m/uBzXbRF6LQ", "author": "MilkAndBanana", "name_uz": "Gaz plita, duxovkali, po'lat", "category": "boshqa", "room_type": "oshxona", "placement": "pol", "model_yaw": 0, "footprint_w": 60.0, "footprint_d": 60.0, "height_cm": 85.0, "styles": ["zamonaviy"], "since": 3},
+    {"slug": "oshxona-osma-shkaf-2", "source": "https://poly.pizza/m/mM40AmuWwT", "author": "Kenney", "name_uz": "Oshxona osma shkafi, och yog'och", "category": "shkaf", "room_type": "oshxona", "placement": "devor", "model_yaw": 0, "footprint_w": 60.0, "footprint_d": 32.0, "height_cm": 60.0, "styles": ["zamonaviy", "skandinav"], "since": 3},
+    {"slug": "ikki-qavatli-karavot", "source": "https://poly.pizza/m/Aq2K75S8pk", "author": "Kenney", "name_uz": "Ikki qavatli bolalar karavoti", "category": "karavot", "room_type": "yotoqxona", "placement": "pol", "model_yaw": 0, "footprint_w": 98.0, "footprint_d": 195.0, "height_cm": 150.0, "styles": ["zamonaviy", "skandinav"], "since": 3}
   ]
 }

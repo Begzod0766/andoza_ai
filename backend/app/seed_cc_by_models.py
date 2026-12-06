@@ -9,8 +9,9 @@ What this seeds
 ---------------
 Generic furniture with a 3-D model and no shop, like ``app.seed_cc0_models``: a kids' bed, two
 bathroom basins on stands, a kitchen wall cabinet and a range hood (hung on the wall), a shoe
-rack, a hall wardrobe with a mirror, a dressing table, a TV stand and (catalog v2) an island hood
-hung from the ceiling. The difference is the
+rack, a hall wardrobe with a mirror, a dressing table, a TV stand, (catalog v2) an island hood
+hung from the ceiling and (catalog v3: poly.pizza, CC BY 3.0, the licence named per item) a split
+air conditioner's indoor unit, a children's wardrobe and a toy shelf. The difference is the
 licence: CC BY 4.0 lets us use them commercially only if every model's author is credited where
 it is used. So each row carries its credit in ``furniture.attribution`` (title, author, Sketchfab
 link, licence and its link), and the public ``/mualliflar`` page lists the live ones
@@ -66,8 +67,10 @@ def attribution(catalog: dict, item: dict) -> dict[str, str]:
         "title": item["title"],
         "author": item["author"],
         "source_url": item["source_url"],
-        "license": catalog["license"],
-        "license_url": catalog["license_url"],
+        # The file's licence (CC BY 4.0, Sketchfab's) unless the item names its own (poly.pizza's
+        # Google Poly models are CC BY 3.0).
+        "license": item.get("license", catalog["license"]),
+        "license_url": item.get("license_url", catalog["license_url"]),
     }
 
 

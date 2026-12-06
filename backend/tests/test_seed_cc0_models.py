@@ -10,6 +10,7 @@ No database: ``_FakeSession`` answers the few statements the seed issues.
 """
 from __future__ import annotations
 
+import json
 import struct
 import uuid
 
@@ -31,8 +32,8 @@ ITEMS = CATALOG["items"]
 # ---------------------------------------------------------------------------
 
 def test_every_row_is_a_valid_catalog_piece():
-    assert len(ITEMS) == 16
-    assert CATALOG["version"] == 2
+    assert len(ITEMS) == 22
+    assert CATALOG["version"] == 3
     assert len({i["slug"] for i in ITEMS}) == len(ITEMS)
     assert len({i["name_uz"] for i in ITEMS}) == len(ITEMS)
     for item in ITEMS:
@@ -42,7 +43,8 @@ def test_every_row_is_a_valid_catalog_piece():
         assert item["placement"] in PLACEMENTS, item["slug"]
         assert item["model_yaw"] in (0, 90, 180, 270), item["slug"]
         assert set(item["styles"]) <= set(FURNITURE_STYLES), item["slug"]
-        assert item["source"].startswith("https://polyhaven.com/a/"), item["slug"]
+        # Poly Haven's (v1, v2) or poly.pizza's CC0 models (v3: Kenney, Quaternius, MilkAndBanana).
+        assert item["source"].startswith(("https://polyhaven.com/a/", "https://poly.pizza/m/")), item["slug"]
         assert len(item["name_uz"]) <= 200
         # Centimetres, not metres: a nightstand is tens of cm, nothing is over 2.5 m.
         for field in ("footprint_w", "footprint_d", "height_cm"):
@@ -68,8 +70,12 @@ def test_names_read_as_the_piece_they_are():
     for slug in ("drawer_cabinet", "vintage_wooden_drawer_01", "wooden_bookshelf_worn",
                  "wooden_display_shelves_01", "painted_wooden_cabinet"):
         assert roles[slug] == "shelf", slug
-    # No plumbing among them: the bathroom mirror stays in Mebel, not Jihozlar.
-    assert not {"bathtub", "sink", "toilet", "shower", "bidet"} & set(roles.values())
+    # The only plumbing is v3's basin on its drawers (a sink: Jihozlar, its fitting priced); the
+    # bathroom mirror and the mirror cabinet stay in Mebel.
+    plumbing = {s: r for s, r in roles.items() if r in {"bathtub", "sink", "toilet", "shower", "bidet"}}
+    assert plumbing == {"hammom-tumba-rakovina": "sink"}
+    assert roles["ikki-qavatli-karavot"] == "bed"
+    assert roles["hammom-oynali-shkafcha"] == roles["oshxona-osma-shkaf-2"] == "wardrobe"
 
 
 def test_the_lamps_hang_and_come_in_version_2():
@@ -207,21 +213,32 @@ async def test_the_seed_adds_every_model_once(env):
         assert row.glb_key.endswith(".glb") and row.thumbnail_key.endswith("_thumb.jpg")
         assert (row.room_type, row.placement, row.model_yaw) == (item["room_type"], item["placement"], item["model_yaw"])
         assert row.styles_source == "manual"
-    assert [m.key for m in session.of(SeedMarker)] == ["cc0_models_v2"]
+    assert [m.key for m in session.of(SeedMarker)] == ["cc0_models_v3"]
 
     again = await cc0.seed_cc0_models()
-    assert again == {"status": "already_seeded", "version": 2}
+    assert again == {"status": "already_seeded", "version": 3}
     assert len(session.of(Furniture)) == len(ITEMS)
 
 
-async def test_a_database_at_version_1_gets_only_the_lamps(env):
+async def test_a_database_at_version_1_gets_the_lamps_and_the_v3_pieces(env):
     session, uploads, *_ = env
     session.rows.append(SeedMarker(key="cc0_models_v1"))
     result = await cc0.seed_cc0_models()
-    assert result["status"] == "seeded" and result["from_version"] == 1 and result["furniture"] == 3
-    assert sorted(r.name_uz for r in session.of(Furniture)) == ["Bra chiroq, loft", "Osma chiroq, shar plafon", "Qandil chiroq, klassik"]
-    assert {r.placement for r in session.of(Furniture)} == {"shift", "devor"}
-    assert len(uploads) == 6
+    assert result["status"] == "seeded" and result["from_version"] == 1 and result["furniture"] == 9
+    lamps = sorted(r.name_uz for r in session.of(Furniture) if r.category == "lampa")
+    assert lamps == ["Bra chiroq, loft", "Osma chiroq, shar plafon", "Qandil chiroq, klassik"]
+    assert len(uploads) == 18
+
+
+async def test_a_database_at_version_2_gets_only_the_poly_pizza_pieces(env):
+    # Prod had v2 (Poly Haven's 16) when v3 shipped: the deploy adds the six poly.pizza models.
+    session, uploads, *_ = env
+    session.rows.append(SeedMarker(key="cc0_models_v2"))
+    result = await cc0.seed_cc0_models()
+    assert result == {"status": "seeded", "from_version": 2, "version": 3, "furniture": 6, "existing": 0}
+    assert sorted(r.name_uz for r in session.of(Furniture)) == sorted(
+        i["name_uz"] for i in ITEMS if cc0.item_since(i) == 3)
+    assert len(uploads) == 12
 
 
 async def test_a_deleted_model_is_not_put_back(env):
@@ -254,3 +271,19 @@ async def test_a_failed_seed_takes_its_files_back(env):
         await cc0.seed_cc0_models()
     assert uploads and sorted(deleted) == sorted(uploads)
     assert queued == []
+
+
+def test_the_v3_pieces_are_real_size_and_where_they_belong():
+    # The owner's missing list (2026-12-06): sizes in cm as asked, a wall piece hangs.
+    v3 = {i["slug"]: i for i in ITEMS if cc0.item_since(i) == 3}
+    size = {s: (i["footprint_w"], i["footprint_d"], i["height_cm"]) for s, i in v3.items()}
+    assert size["kir-mashina"] == (60.0, 60.0, 85.0) and v3["kir-mashina"]["room_type"] == "hammom"
+    assert size["gaz-plita"] == (60.0, 60.0, 85.0) and v3["gaz-plita"]["room_type"] == "oshxona"
+    assert 60 <= size["hammom-tumba-rakovina"][0] <= 80 and size["hammom-tumba-rakovina"][2] == 85.0
+    assert {s for s, i in v3.items() if i["placement"] == "devor"} == {"hammom-oynali-shkafcha", "oshxona-osma-shkaf-2"}
+    for item in v3.values():
+        glb = (cc0.DATA_DIR / "models" / f"{item['slug']}.glb").read_bytes()
+        (json_len,) = struct.unpack("<I", glb[12:16])
+        gltf = json.loads(glb[20:20 + json_len])
+        tris = sum(gltf["accessors"][p["indices"]]["count"] // 3 for m in gltf["meshes"] for p in m["primitives"])
+        assert tris <= 100_000 and not gltf.get("skins") and not gltf.get("animations"), item["slug"]
