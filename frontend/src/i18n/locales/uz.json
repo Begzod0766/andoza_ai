@@ -424,6 +424,10 @@
         "recessed": {
           "label": "Nishli shift",
           "hint": "Yashirin nish — yumshoq va hashamatli yorug'lik beradi."
+        },
+        "stretch": {
+          "label": "Natyajnoy shift",
+          "hint": "Cho'zma PVX plyonka — tekis, bir kunda o'rnatiladi; bo'yash kerak emas."
         }
       },
       "ceiling_range": {
@@ -947,7 +951,22 @@
       "screed_thickness": "Styajka qalinligi",
       "screed_cm": "{{cm}} sm",
       "screed_hint": "Smetada styajka quyish ishi va aralashma qoplari pol maydoni bo'yicha hisoblanadi.",
-      "demontaj_as_all": "Umumiydek"
+      "demontaj_as_all": "Umumiydek",
+      "stretch_finish": "Plyonka",
+      "stretch_matte": "Mat",
+      "stretch_glossy": "Yaltiroq",
+      "rad_title": "Isitish (radiator)",
+      "rad_hint": "Xona {{area}} m² — taxminan {{count}} seksiya kerak (1 seksiya ≈ {{per}} m²).",
+      "rad_item": "Radiator {{n}}",
+      "rad_wall_label": "Devor",
+      "rad_wall": "Devor {{wall}}",
+      "rad_sections": "Seksiyalar",
+      "rad_less": "Seksiyani kamaytirish",
+      "rad_more": "Seksiya qo'shish",
+      "rad_position": "Devor boshidan",
+      "rad_auto": "Deraza tagiga avtomatik qo'yish",
+      "rad_add": "Devorga radiator qo'shish",
+      "rad_short": "{{placed}} seksiya qo'yildi, xonaga taxminan {{count}} kerak."
     },
     "mebel": {
       "drop_here": "Rasmni qo'yib yuboring",

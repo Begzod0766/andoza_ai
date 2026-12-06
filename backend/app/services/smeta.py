@@ -3555,11 +3555,11 @@ def _radiator_lines(room: "Room") -> list[ComputedLine]:
     n = len(radiators)
     sections = int(sum(r["sections"] for r in radiators))
     section_price, kit_price = int(norms["section_uzs"]), int(norms["kit_uzs"])
-    per = " + ".join(str(int(r["sections"])) for r in radiators)
+    per = " + ".join(str(int(r["sections"])) for r in radiators) + f" = {sections}" if n > 1 else str(sections)
     lines = [
         _make_line(
             label="Radiator seksiyasi (bimetall)",
-            formula=f"{per} = {sections} seksiya × {section_price:,} so'm".replace(",", " "),
+            formula=f"{per} seksiya × {section_price:,} so'm".replace(",", " "),
             qty=sections, unit="dona", price_uzs=section_price, category="santexnika", is_approximate=True,
             warning=EXTRAS_NORM_NOTE,
         ),

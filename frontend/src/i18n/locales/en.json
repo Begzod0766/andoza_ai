@@ -424,6 +424,10 @@
         "recessed": {
           "label": "Recessed ceiling",
           "hint": "A hidden recess — soft, luxurious light."
+        },
+        "stretch": {
+          "label": "Stretch ceiling",
+          "hint": "A PVC film on a wall profile — flat, fitted in a day, no painting."
         }
       },
       "ceiling_range": {
@@ -947,7 +951,22 @@
       "screed_thickness": "Screed thickness",
       "screed_cm": "{{cm}} cm",
       "screed_hint": "The estimate prices pouring the screed and the bags of mix by the floor area.",
-      "demontaj_as_all": "As all walls"
+      "demontaj_as_all": "As all walls",
+      "stretch_finish": "Film",
+      "stretch_matte": "Matte",
+      "stretch_glossy": "Glossy",
+      "rad_title": "Heating (radiator)",
+      "rad_hint": "Room {{area}} m² — about {{count}} sections needed (1 section ≈ {{per}} m²).",
+      "rad_item": "Radiator {{n}}",
+      "rad_wall_label": "Wall",
+      "rad_wall": "Wall {{wall}}",
+      "rad_sections": "Sections",
+      "rad_less": "Remove a section",
+      "rad_more": "Add a section",
+      "rad_position": "From the wall's start",
+      "rad_auto": "Place under the windows automatically",
+      "rad_add": "Add a radiator on a wall",
+      "rad_short": "{{placed}} sections placed; the room wants about {{count}}."
     },
     "mebel": {
       "drop_here": "Drop the image",
@@ -1551,7 +1570,7 @@
       "tile_norm": "Approximate price — the shop has no such product, an average price was used.",
       "extras_norm": "Approximate price — the shop has no such item, an average price was used.",
       "fan_cable_len": "The cable length is approximate — the fan is taken to be wired to the nearest light circuit.",
-      "stretch_ceiling": "Approximate: the baguette and cut-outs depend on the room's shape; confirm with the installer."
+      "stretch_ceiling": "Approximate: the wall profile and cut-outs depend on the room's shape; confirm with the installer."
     },
     "formula": {
       "wall_head": "Wall {{wall}}",

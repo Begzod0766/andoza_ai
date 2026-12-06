@@ -738,7 +738,7 @@
         "tile_norm": "Цена ориентировочная — в магазине нет такого товара, взята средняя цена.",
         "extras_norm": "Цена приблизительная — в магазине этого изделия нет, взята средняя цена.",
         "fan_cable_len": "Длина кабеля приблизительная — принято, что вентилятор подключается к ближайшей линии освещения.",
-        "stretch_ceiling": "Ориентировочный расчёт: багет и вырезы зависят от формы комнаты, уточните у мастера."
+        "stretch_ceiling": "Ориентировочный расчёт: профиль и вырезы зависят от формы комнаты, уточните у мастера."
       },
       "toifa": {
         "tayyorlash": "Подготовка стен",
@@ -1097,7 +1097,7 @@
         "tile_norm": "Approximate price — the shop has no such product, an average price was used.",
         "extras_norm": "Approximate price — the shop has no such item, an average price was used.",
         "fan_cable_len": "The cable length is approximate — the fan is taken to be wired to the nearest light circuit.",
-        "stretch_ceiling": "Approximate: the baguette and cut-outs depend on the room's shape; confirm with the installer."
+        "stretch_ceiling": "Approximate: the wall profile and cut-outs depend on the room's shape; confirm with the installer."
       },
       "toifa": {
         "tayyorlash": "Wall preparation",

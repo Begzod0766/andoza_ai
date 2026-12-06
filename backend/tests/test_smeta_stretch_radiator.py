@@ -108,6 +108,7 @@ def test_radiators_bring_sections_kit_and_fitting():
     sec = lines["Radiator seksiyasi (bimetall)"]
     assert (sec.qty, sec.unit, sec.unit_price_uzs, sec.category) == (12, "dona", 75_000, "santexnika")
     assert sec.formula == "7 + 5 = 12 seksiya × 75 000 so'm"
+    assert _lines(_room(_radiators(7)))["Radiator seksiyasi (bimetall)"].formula == "7 seksiya × 75 000 so'm"
     kit = lines["Radiator ulash to'plami (kran, kronshteyn, quvur)"]
     assert (kit.qty, kit.unit, kit.unit_price_uzs) == (2, "komplekt", 200_000)
     work = lines["Ish: radiator o'rnatish"]
@@ -172,4 +173,4 @@ def test_the_new_formula_and_warning_are_translated():
 
     assert localize_formula("7 + 5 = 12 seksiya × 75 000 so'm", "ru") == "7 + 5 = 12 секций × 75 000 сум"
     assert localize_formula("2 radiator × 200 000 so'm", "en") == "2 radiators × 200 000 UZS"
-    assert localize_warning(STRETCH_NOTE, "en").startswith("Approximate: the baguette")
+    assert localize_warning(STRETCH_NOTE, "en").startswith("Approximate: the wall profile")
