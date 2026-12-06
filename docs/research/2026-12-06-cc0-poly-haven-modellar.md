@@ -26,6 +26,9 @@ Litsenziya matni: https://polyhaven.com/license.
 | Elektr plita, duxovkali | oshxona | boshqa, pol | 50 × 65 × 86 | [electric_stove](https://polyhaven.com/a/electric_stove) |
 | Oshxona bufeti, oq bo'yalgan | oshxona | shkaf, pol | 120 × 62 × 118 | [painted_wooden_cabinet](https://polyhaven.com/a/painted_wooden_cabinet) |
 | Ko'zgu, naqshinkor ramka | hammom | boshqa, devor | 49 × 3 × 74 | [ornate_mirror_01](https://polyhaven.com/a/ornate_mirror_01) |
+| Qandil chiroq, klassik (v2) | — | lampa, shift | 68 × 62 × 85 | [Chandelier_02](https://polyhaven.com/a/Chandelier_02) |
+| Osma chiroq, shar plafon (v2) | — | lampa, shift | 43 × 43 × 95 | [modern_ceiling_lamp_01](https://polyhaven.com/a/modern_ceiling_lamp_01) |
+| Bra chiroq, loft (v2) | — | lampa, devor | 15 × 25 × 34 | [industrial_wall_sconce](https://polyhaven.com/a/industrial_wall_sconce) |
 
 Narx yo'q (`price_uzs` null), do'kon yo'q: admin yuklagan umumiy modellar kabi. Status `approved`.
 
@@ -34,24 +37,27 @@ Narx yo'q (`price_uzs` null), do'kon yo'q: admin yuklagan umumiy modellar kabi. 
 - **exterior_aircon_unit** (konditsionerning tashqi bloki). Studio xona ichini chizadi: tashqi
   devor, fasad yoki balkon panjarasi yo'q, joylash (`placement`) ham faqat pol, devor yoki shift
   (xona ichida). Tashqi blok xona ichidagi devorga osilib qolardi.
-- **Chandelier_02** (qandil), **modern_ceiling_lamp_01** (osma chiroq), **industrial_wall_sconce**
-  (bra). Studio'da katalog chirog'i uchun joy yo'q, sababi pastda.
 
-## Chiroqlar haqida
+## Chiroqlar (versiya 2)
 
-Studio chiroqlari alohida tizim: «Chiroq» halqasidagi turlar (`LIGHT_TYPES`) xonaning
-`state.lights` ga yoziladi, smeta ularni `_light_lines` va `_light_work_lines` bilan hisoblaydi.
-Katalogdagi `lampa` kategoriyali mebel bu tizimga kirmaydi:
+Uchta chiroq `catalog.json` versiya 2 da (`"since": 2`) qo'shildi. Versiya 1 seed'i o'tgan
+bazaga faqat shu uchtasi yoziladi. Studio endi katalog chirog'ini osadi:
 
-- Mebel halqasi (pol va devor) `lampa`ni ko'rsatmaydi (`mebelForRoom`), AI dizayner ham olmaydi
-  (`_LIGHT_LIKE`).
-- «3D Modellar» panelida «Lampa» filtri bor, lekin panel har modelni polga qo'yadi
-  (`nextFurnitureSpot`). `placement = shift` hech qayerda o'qilmaydi. Lokal sinovda qandil xona
-  o'rtasida polda turib qoldi.
-
-Shuning uchun uchta chiroq qo'shilmadi. Ularni qo'shish uchun avval Studio katalog chirog'ini
-shiftga yoki devorga osishi kerak (alohida ish). GLB'lari tayyor, xuddi shu yo'l bilan
-(`catalog.json` da `"since": 2`) qo'shiladi.
+- **Shift chirog'i** (`placement = shift`): `PlacedFurniture.onCeiling = true`, tepasi shift
+  balandligida chiziladi. Halqadan qo'shilsa bosilgan joyga, paneldan qo'shilsa xona o'rtasiga
+  qo'yiladi (boshqa shift chirog'i bilan ustma-ust tushmaydi, `ceilingSpotAtMm`). Sudralganda
+  ham shiftda qoladi.
+- **Bra** (`placement = devor`): boshqa devor mebeli kabi devorga osiladi (`wallId` +
+  `elevationMm`).
+- **Qayerdan qo'shiladi**: shift halqasidagi «Chiroq» (Studio'ning o'z chiroqlari yonida), devor
+  halqasidagi «Mebel» (bra), burchak menyusidagi «Chiroq», Chiroq panelidagi «Do'kon chiroqlari»
+  va «3D Modellar» panelidagi «Lampa» filtri.
+- Katalog chirog'i «Chiroq» bosqichidan boshlab chiziladi (`furnitureStage`).
+- **Smeta**: chiroq modeli faqat «Jihoz:» qatorida bir marta sotib olinadi (`_light_lines` faqat
+  `state.lights` ni o'qiydi, ikki marta sanalmaydi). O'rnatish ishi `_light_work_lines` ga
+  qo'shiladi: shift chirog'i «osma» guruhiga, bra «shiftga/devorga» guruhiga. Kabel nuqtalari
+  (`_electrical_line`) katalog chirog'ini hali sanamaydi.
+- AI dizayner chiroqlarni olmaydi (`_LIGHT_LIKE`), bu ataylab.
 
 ## Qanday tayyorlandi
 

@@ -779,6 +779,7 @@
       "pick_hint": "Pick a type, then click a spot on the 2D plan.",
       "lm_k": "{{lm}} lm · {{k}}K",
       "in_room": "Light fixtures in the room ({{n}})",
+      "shop_lamps": "Shop lamps",
       "clear_all": "Delete all",
       "empty_plan": "No light fixtures yet. Pick a type above, then click the exact spot on the 2D plan.",
       "empty_3d": "No light fixtures yet. Pick a type above — the fixture goes to the middle of the room, then drag it into place in 3D.",

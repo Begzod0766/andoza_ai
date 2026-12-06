@@ -37,7 +37,7 @@ import { nextLightPositionMm } from '@/lib/placement'
 import { nextFurnitureSpot } from './nextFurnitureSpot'
 import { resolveTargetWall } from '@/components/studio/design-panel/shared'
 import type { ArcCategory, ArcItem } from '@/components/studio/QuarterArcMenu'
-import { mebelForRoom, plumbingForRoom } from '@/lib/furnitureRoomFit'
+import { catalogLamps, mebelForRoom, plumbingForRoom } from '@/lib/furnitureRoomFit'
 import { addFromCorner, catalogPick, uploadPick } from './placeAt'
 import { catalogRoomType, effectiveRoomType } from '@/lib/roomType'
 import { visibleStages } from '@/lib/phases'
@@ -104,8 +104,9 @@ export function useArcCategories({ selectedWall, openPanelAt, notify }: ArcCateg
         label: e.name,
         icon: <FurnitureSymbol emoji={e.emoji} size={19} strokeWidth={1.8} />,
         imageUrl: e.thumbnailUrl,
-        // A wall model is hung on the picked wall (spec 2026-12-02); the rest are put as they always were.
-        onSelect: () => (e.placement === 'devor'
+        // A wall model is hung on the picked wall (spec 2026-12-02), a ceiling one from the ceiling; the
+        // rest are put as they always were.
+        onSelect: () => (e.placement === 'devor' || e.placement === 'shift'
           ? addFromCorner(uploadPick(e), selectedWall)
           : placeFurniture({
               id: nanoid(),
@@ -144,7 +145,7 @@ export function useArcCategories({ selectedWall, openPanelAt, notify }: ArcCateg
       }),
     }))
 
-    const fixtures: ArcItem[] = LIGHT_TYPES.map((lt) => ({
+    const fixtures: ArcItem[] = [...LIGHT_TYPES.map((lt): ArcItem => ({
       key: `light:${lt.id}`,
       label: t(lt.nameKey),
       icon: <LightSymbol type={lt.id} size={19} strokeWidth={1.8} />,
@@ -154,7 +155,17 @@ export function useArcCategories({ selectedWall, openPanelAt, notify }: ArcCateg
         ...nextLightPositionMm(geometry, lights),
         ...(lt.mount === 'wall' ? { wallId: 'A' as const } : {}),
       }),
-    }))
+    })),
+    // Then the catalog's lamps: a chandelier hung from the middle of the ceiling, a bra on the picked
+    // wall, as the rings hang them (placeAt addFromCorner).
+    ...[...catalogLamps(catalogFurniture, 'shift'), ...catalogLamps(catalogFurniture, 'devor')]
+      .map((f): ArcItem => ({
+        key: `shop:lampa:${f.id}`,
+        label: f.name_uz,
+        icon: <Store size={19} strokeWidth={1.8} />,
+        imageUrl: f.thumbnail_url ?? undefined,
+        onSelect: () => { addFromCorner(catalogPick(f), selectedWall) },
+      }))]
 
     // Pol — the two materials a floor is, as the surface ring offers them:
     // Parket leads to the laying patterns, Kafel to a tile size and then its

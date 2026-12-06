@@ -18,6 +18,7 @@ import { useGLTF } from "@react-three/drei";
 import { applyMaterialToGlb, listGlbMaterials } from "@/lib/modelConverter";
 import type { GlbMaterialInfo } from "@/lib/modelConverter";
 import { nextFurnitureSpot } from "@/features/studio/nextFurnitureSpot";
+import { addFromCorner, catalogPick, uploadPick, type MebelPick } from "@/features/studio/placeAt";
 import { FurnitureFitWarnings } from "./FurnitureFitWarnings";
 import { deleteUserModel, getStores, updateUserModel } from "@/lib/api";
 import { useQuery } from "@tanstack/react-query";
@@ -469,10 +470,19 @@ export function MebelSection() {
               }}
               count={count}
               busy={texBusy === entry.id}
-              onPlace={() => placeFurniture({
-                id: nanoid(), furniture_id: entry.id,
-                ...nextFurnitureSpot({ name: entry.name, category: 'category' in entry ? entry.category : undefined, sizeM: entry.sizeM }),
-              })}
+              onPlace={() => {
+                // A wall piece (a bra) or a ceiling one (a chandelier) is hung as the rings hang it: on the
+                // first wall with room, from the middle of the ceiling (placeAt addFromCorner). The floor
+                // pieces as the panel always put them.
+                const row = entry.isShop ? catalogFurniture.find((f) => f.id === entry.id) : undefined;
+                const user = entry.isUser ? userFurniture.find((e) => e.id === entry.id) : undefined;
+                const pick: MebelPick | null = row ? catalogPick(row) : user ? uploadPick(user) : null;
+                if (pick && pick.placement !== 'pol') { addFromCorner(pick, null); return; }
+                placeFurniture({
+                  id: nanoid(), furniture_id: entry.id,
+                  ...nextFurnitureSpot({ name: entry.name, category: 'category' in entry ? entry.category : undefined, sizeM: entry.sizeM }),
+                });
+              }}
               onOpenTexEditor={() => openTexEditor(entry.id)}
               onRemove={() => {
                 // Drop the stored GLB too — otherwise deleted models keep

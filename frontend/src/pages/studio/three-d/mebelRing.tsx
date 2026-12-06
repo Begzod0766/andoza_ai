@@ -5,6 +5,11 @@
  * and «Yuklanganlar», so the ring goes one level deep, not two. A room of no known kind, or one with no
  * pieces of its own (a bathroom), gets the rooms, as the corner menu does; a level holding one group
  * alone is left out (QA #456 6e).
+ *
+ * The catalog's lamps (`category = 'lampa'`) are not Mebel's (furnitureRoomFit mebelForRoom): a wall
+ * lamp (a bra, `'devor'`) is offered on the wall's «Mebel» after the room's own pieces, hung as a wall
+ * piece is; a ceiling lamp (`'shift'`) in the ceiling ring's «Chiroq», beside the studio's own fixtures
+ * (`ceilingLampItems`), hung from where the ceiling was tapped.
  */
 import { BedDouble, Bath, ChefHat, Sofa, Store, Upload, Home, SlidersHorizontal } from 'lucide-react'
 import { distinctTags } from '@/lib/catalogLabels'
@@ -14,7 +19,7 @@ import type { CatalogFurniture } from '@/lib/api'
 import type { UserFurnitureEntry } from '@/store/types'
 import type { FurniturePlacement } from '@/lib/furnitureCatalog'
 import { FurnitureSymbol } from '@/lib/catalogIcons'
-import { mebelForRoom } from '@/lib/furnitureRoomFit'
+import { catalogLamps, mebelForRoom } from '@/lib/furnitureRoomFit'
 import { catalogRoomType } from '@/lib/roomType'
 import { catalogPick, uploadPick, type MebelPick } from '@/features/studio/placeAt'
 
@@ -45,30 +50,23 @@ export interface MebelRingContext {
 
 /** The children of the ring's «Mebel» for `placement`; empty when there is nothing to place, and the
  *  ring then shows no «Mebel» at all. */
-export function mebelRingItems(placement: Exclude<FurniturePlacement, 'shift'>, ctx: MebelRingContext): RadialItem[] {
-  const icon = (I: typeof Sofa) => <I size={20} strokeWidth={1.8} />
-  // The room's own pieces are listed by what its kind is furnished with (K1); another room's as the catalog has them.
-  const models = (room: string, kind?: string): RadialItem[] => {
-    const pieces = mebelForRoom(ctx.catalog, room, kind).filter((f) => (f.placement ?? 'pol') === placement && !!f.glb_url)
-    // Same-named pieces are told apart by a size tag (prod QA #453).
-    const tags = distinctTags(pieces, (f) => f.name_uz)
-    return pieces.map((f, i) => ({
-      key: `mebel:${room}:${f.id}`,
-      label: f.name_uz,
-      ...(tags[i] ? { tag: tags[i] } : {}),
-      icon: icon(Store),
-      ...(f.thumbnail_url ? { fill: <img src={f.thumbnail_url} alt="" loading="lazy" draggable={false} className="absolute inset-0 w-full h-full object-cover" /> } : {}),
-      closesMenu: true,
-      onSelect: () => ctx.onPick(catalogPick(f)),
-    }))
-  }
-  const group = (key: string, label: string, I: typeof Sofa, children: RadialItem[]): RadialItem[] =>
-    children.length ? [{ key, label, childLabel: label, icon: icon(I), onSelect: () => {}, children }] : []
-  const roomGroups = (skip?: string) => ROOMS
-    .filter((r) => r.room !== skip)
-    .flatMap((r) => group(r.key, i18n.t(r.label), r.Icon, models(r.room)))
+/** Catalog rows as ring buttons, `room` keying them; same-named pieces told apart by a size tag (prod QA #453). */
+function catalogItems(pieces: readonly CatalogFurniture[], room: string, onPick: (pick: MebelPick) => void): RadialItem[] {
+  const tags = distinctTags(pieces, (f) => f.name_uz)
+  return pieces.map((f, i) => ({
+    key: `mebel:${room}:${f.id}`,
+    label: f.name_uz,
+    ...(tags[i] ? { tag: tags[i] } : {}),
+    icon: <Store size={20} strokeWidth={1.8} />,
+    ...(f.thumbnail_url ? { fill: <img src={f.thumbnail_url} alt="" loading="lazy" draggable={false} className="absolute inset-0 w-full h-full object-cover" /> } : {}),
+    closesMenu: true,
+    onSelect: () => onPick(catalogPick(f)),
+  }))
+}
 
-  const uploads: RadialItem[] = ctx.uploads
+/** A user's uploads marked for `placement`, as ring buttons. */
+function uploadItems(uploads: readonly UserFurnitureEntry[], placement: FurniturePlacement, onPick: (pick: MebelPick) => void): RadialItem[] {
+  return uploads
     .filter((e) => (e.placement ?? 'pol') === placement)
     .map((e) => ({
       key: `mebel:user:${e.id}`,
@@ -76,8 +74,33 @@ export function mebelRingItems(placement: Exclude<FurniturePlacement, 'shift'>, 
       icon: <FurnitureSymbol emoji={e.emoji} size={20} strokeWidth={1.8} />,
       ...(e.thumbnailUrl ? { fill: <img src={e.thumbnailUrl} alt="" draggable={false} className="absolute inset-0 w-full h-full object-cover" /> } : {}),
       closesMenu: true,
-      onSelect: () => ctx.onPick(uploadPick(e)),
+      onSelect: () => onPick(uploadPick(e)),
     }))
+}
+
+/**
+ * What the ceiling ring's «Chiroq» offers besides the studio's own fixtures: the catalog's ceiling lamps
+ * (`category = 'lampa'`, `placement = 'shift'`), then the user's uploads marked «Shift». Picking one hangs
+ * it from where the ceiling was tapped (placeAt hangFromCeiling).
+ */
+export function ceilingLampItems(ctx: Pick<MebelRingContext, 'catalog' | 'uploads' | 'onPick'>): RadialItem[] {
+  return [...catalogItems(catalogLamps(ctx.catalog, 'shift'), 'shift', ctx.onPick), ...uploadItems(ctx.uploads, 'shift', ctx.onPick)]
+}
+
+export function mebelRingItems(placement: Exclude<FurniturePlacement, 'shift'>, ctx: MebelRingContext): RadialItem[] {
+  const icon = (I: typeof Sofa) => <I size={20} strokeWidth={1.8} />
+  // The room's own pieces are listed by what its kind is furnished with (K1); another room's as the catalog has them.
+  const models = (room: string, kind?: string): RadialItem[] =>
+    catalogItems(mebelForRoom(ctx.catalog, room, kind).filter((f) => (f.placement ?? 'pol') === placement && !!f.glb_url), room, ctx.onPick)
+  // A wall lamp (a bra) suits any room: after the room's own pieces, hung as they are.
+  const lamps = placement === 'devor' ? catalogItems(catalogLamps(ctx.catalog, 'devor'), 'lampa', ctx.onPick) : []
+  const group = (key: string, label: string, I: typeof Sofa, children: RadialItem[]): RadialItem[] =>
+    children.length ? [{ key, label, childLabel: label, icon: icon(I), onSelect: () => {}, children }] : []
+  const roomGroups = (skip?: string) => ROOMS
+    .filter((r) => r.room !== skip)
+    .flatMap((r) => group(r.key, i18n.t(r.label), r.Icon, models(r.room)))
+
+  const uploads = uploadItems(ctx.uploads, placement, ctx.onPick)
   const uploadGroup = group('mebel:uploads', i18n.t('studio.radial.uploads'), Upload, uploads)
 
   const panel: RadialItem[] = ctx.panel
@@ -89,8 +112,8 @@ export function mebelRingItems(placement: Exclude<FurniturePlacement, 'shift'>, 
   // A room of no known kind, or one the catalog has no pieces for (a bathroom, QA #456 6e), gets the
   // rooms themselves: «Boshqa xonalar» would be the only thing to open.
   const items = ownModels.length
-    ? [...ownModels, ...group('mebel:others', i18n.t('studio.radial.other_rooms'), Home, roomGroups(own)), ...uploadGroup, ...(ctx.panels ?? []), ...panel]
-    : [...roomGroups(own), ...uploadGroup, ...(ctx.panels ?? []), ...panel]
+    ? [...ownModels, ...lamps, ...group('mebel:others', i18n.t('studio.radial.other_rooms'), Home, roomGroups(own)), ...uploadGroup, ...(ctx.panels ?? []), ...panel]
+    : [...roomGroups(own), ...lamps, ...uploadGroup, ...(ctx.panels ?? []), ...panel]
   // One room's group and nothing beside it opens on what it holds: a tap that only leads to one more
   // tap. «Yuklanganlar» stays a level of its own — it says where the model came from.
   return items.length === 1 && items[0].key.startsWith('room:') && items[0].children?.length ? items[0].children : items

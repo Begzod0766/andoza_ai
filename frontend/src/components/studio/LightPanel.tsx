@@ -9,6 +9,11 @@
  * Every setting is an override that starts *absent*: a light the user never
  * touched keeps following the catalog default, and "Tiklash" removes the
  * override rather than writing the current value back.
+ *
+ * Under the palette, the shop catalog's own lamps (`category = 'lampa'`): a
+ * chandelier hung from the middle of the ceiling, a bra on the first wall with
+ * room — the same add as the corner menu's and the Mebel panel's (placeAt
+ * addFromCorner). They are models, priced on the estimate's «Jihoz» line.
  */
 import * as React from 'react'
 import { formatDecimal } from '@/lib/utils'
@@ -18,6 +23,8 @@ import { useRoomStore } from '@/store/roomStore'
 import type { PlacedLight } from '@/store/roomStore'
 import { LightSymbol } from '@/lib/catalogIcons'
 import { nextLightPositionMm } from '@/lib/placement'
+import { addFromCorner, catalogPick } from '@/features/studio/placeAt'
+import { catalogLamps } from '@/lib/furnitureRoomFit'
 import {
   LIGHT_TYPES,
   LIGHT_LIMITS,
@@ -56,6 +63,11 @@ export function LightPanel({ selectedId, onSelect, armedType, onArm, planMode }:
   const updateLight = useRoomStore((s) => s.updateLight)
   const removeLight = useRoomStore((s) => s.removeLight)
   const clearLights = useRoomStore((s) => s.clearLights)
+  const catalogFurniture = useRoomStore((s) => s.catalogFurniture)
+  const shopLamps = React.useMemo(
+    () => [...catalogLamps(catalogFurniture, 'shift'), ...catalogLamps(catalogFurniture, 'devor')],
+    [catalogFurniture],
+  )
 
   // Fall back to internal selection when the page doesn't drive it
   const [ownSelection, setOwnSelection] = React.useState<string | null>(null)
@@ -128,6 +140,32 @@ export function LightPanel({ selectedId, onSelect, armedType, onArm, planMode }:
           ))}
         </div>
       </div>
+
+      {/* ── The shop's lamps (catalog models) ─────────────────────────── */}
+      {shopLamps.length > 0 && (
+        <div>
+          <p className="text-[10px] font-bold text-gray-500 uppercase tracking-widest mb-2">
+            {t('studio.light.shop_lamps')}
+          </p>
+          <div className="grid grid-cols-2 gap-1.5">
+            {shopLamps.map((f) => (
+              <button
+                key={f.id}
+                onClick={() => addFromCorner(catalogPick(f), null)}
+                className="flex flex-col items-start text-left p-2 rounded-xl border-2 border-gray-200 bg-white hover:border-brand/50 hover:bg-brand/[0.03] transition-colors"
+              >
+                {f.thumbnail_url
+                  ? <img src={f.thumbnail_url} alt="" loading="lazy" draggable={false} className="w-full aspect-square object-contain rounded-lg bg-gray-50" />
+                  : null}
+                <span className="mt-1 text-[11px] font-semibold text-gray-800 leading-tight">{f.name_uz}</span>
+                <span className="text-[9px] text-gray-500 leading-tight">
+                  {t(f.placement === 'shift' ? 'studio.lib.placement.shift' : 'studio.lib.placement.devor')}
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* ── Placed lights ───────────────────────────────────────────── */}
       <div>

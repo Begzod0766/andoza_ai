@@ -67,6 +67,13 @@ export function mebelForRoom<T extends Pick<CatalogFurniture, 'room_type' | 'cat
   return pieces.map((f, i) => ({ f, i, r: rank(f) })).sort((a, b) => a.r - b.r || a.i - b.i).map((x) => x.f)
 }
 
+/** The catalog's lamps (`category = 'lampa'`) that hang `placement` — a bra on a wall, a chandelier from the
+ *  ceiling — and have a model. Mebel leaves the lamps out (`mebelForRoom`); the wall ring's «Mebel», the
+ *  ceiling ring's and the corner menu's «Chiroq» and the Chiroq panel list these (2026-12-06). */
+export function catalogLamps<T extends Pick<CatalogFurniture, 'category' | 'placement' | 'glb_url'>>(catalog: readonly T[], placement: 'pol' | 'devor' | 'shift'): T[] {
+  return catalog.filter((f) => f.category === 'lampa' && (f.placement ?? 'pol') === placement && !!f.glb_url)
+}
+
 /**
  * The catalog's plumbing fixtures (a bath, a shower, a toilet, a basin) for a room, the Jihozlar list:
  * those that fit the room, or all of them when the room's kind is not known. Read by the tablet's

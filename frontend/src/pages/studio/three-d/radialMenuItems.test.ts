@@ -791,14 +791,29 @@ describe('«Mebel» on the floor and wall rings (spec 2026-12-02)', () => {
     expect(keys(others.children![0].children!)).toEqual(['mebel:mehmonxona:sofa'])
   })
 
-  it('the wall lists only the hanging pieces', () => {
+  it('the wall lists only the hanging pieces, the room\'s own first, then the catalog\'s wall lamps (2026-12-06)', () => {
     const m = mebelOf(buildRadialItems(WALL!, withMebel('hammom').deps))!
-    expect(keys(m.children!)).toEqual(['mebel:hammom:mirror'])
+    expect(keys(m.children!)).toEqual(['mebel:hammom:mirror', 'mebel:lampa:bra'])
   })
 
   it('no hanging piece at all: no «Mebel» on the wall (no empty button)', () => {
-    const catalog = CATALOG.filter((r) => r.placement !== 'devor' || r.category === 'lampa')
+    const catalog = CATALOG.filter((r) => r.placement !== 'devor')
     expect(mebelOf(buildRadialItems(WALL!, withMebel('hammom', catalog).deps))).toBeUndefined()
+  })
+
+  it('the ceiling\'s «Chiroq»: the studio\'s fixtures, then the catalog\'s ceiling lamps, hung over the tapped spot (2026-12-06)', () => {
+    const calls: Array<[string, number | undefined]> = []
+    const catalog = [...CATALOG, row('qandil', 'Qandil chiroq', 'lampa', null, 'shift')]
+    const base = withMebel('mehmonxona', catalog).deps as unknown as { mebel: Record<string, unknown> }
+    const deps = { ...base, mebel: { ...base.mebel, onCeiling: (pick: { furnitureId: string }, point?: { x: number }) => calls.push([pick.furnitureId, point?.x]) } }
+    const chiroq = buildRadialItems(CEILING!, deps as never).find((i) => i.key === 'light')!
+    const lamp = chiroq.children!.find((c) => c.key === 'mebel:shift:qandil')!
+    // After the fixtures; the wall lamp and a non-lamp ceiling piece are not here.
+    expect(chiroq.children!.findIndex((c) => c.key === 'mebel:shift:qandil')).toBe(chiroq.children!.length - 1)
+    expect(keys(chiroq.children!)).not.toContain('mebel:shift:bra')
+    expect(keys(chiroq.children!)).not.toContain('mebel:shift:lustr')
+    lamp.onSelect()
+    expect(calls).toEqual([['qandil', 0.4]])
   })
 
   it('an empty catalog and no uploads: no «Mebel» on the floor either', () => {

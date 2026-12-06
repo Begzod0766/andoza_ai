@@ -191,3 +191,43 @@ describe('fitsInRoom: whether a piece fits inside the room at all (phone QA 2026
     expect(fitsInRoom(geometry, { w: 1.6, d: 1.4 })).toBe(true)
   })
 })
+
+describe('a piece hung from the ceiling (a chandelier, placement = shift)', () => {
+  it('isOnCeiling / isOffFloor: a ceiling piece takes no floor, as a hung one', async () => {
+    const { isOnCeiling, isOffFloor } = await import('./furnitureMount')
+    expect(isOnCeiling({ onCeiling: true })).toBe(true)
+    expect(isOnCeiling({})).toBe(false)
+    expect(isOffFloor({ onCeiling: true })).toBe(true)
+    expect(isOffFloor({ wallId: 'A', elevationMm: 1200 })).toBe(true)
+    expect(isOffFloor({})).toBe(false)
+  })
+
+  it('ceilingElevationMm: its top touches the ceiling; taller than the room, on the floor', async () => {
+    const { ceilingElevationMm } = await import('./furnitureMount')
+    expect(ceilingElevationMm(850, 2700)).toBe(1850)
+    expect(ceilingElevationMm(3000, 2700)).toBe(0)
+  })
+
+  it('ceilingSpotAtMm: from a menu, the middle of the room, squared to a wall', async () => {
+    const { ceilingSpotAtMm } = await import('./furnitureMount')
+    const spot = ceilingSpotAtMm(geometry, [], { w: 0.68, d: 0.62 }, null)
+    expect(Math.abs(spot.x)).toBeLessThanOrEqual(1)
+    expect(Math.abs(spot.y)).toBeLessThanOrEqual(1)
+    expect(Math.round(Math.abs(spot.rotation) / (Math.PI / 2)) * (Math.PI / 2)).toBeCloseTo(Math.abs(spot.rotation))
+  })
+
+  it('ceilingSpotAtMm: right where it was tapped, kept inside the room', async () => {
+    const { ceilingSpotAtMm } = await import('./furnitureMount')
+    expect(ceilingSpotAtMm(geometry, [], { w: 0.4, d: 0.4 }, { x: 0.5, z: 0.3 })).toMatchObject({ x: 500, y: 300 })
+    // Tapped at the wall: moved in until the whole lamp is under the ceiling.
+    const atWall = ceilingSpotAtMm(geometry, [], { w: 0.4, d: 0.4 }, { x: 1.24, z: 0 })
+    expect(atWall.x).toBeLessThanOrEqual(1250 - 200)
+  })
+
+  it('ceilingSpotAtMm: off another ceiling piece; a sofa below is not in its way', async () => {
+    const { ceilingSpotAtMm } = await import('./furnitureMount')
+    const lamp: PlacedBox = { x: 0, y: 0, rotation: 0, w: 0.6, d: 0.6, id: 'l1' }
+    const spot = ceilingSpotAtMm(geometry, [lamp], { w: 0.6, d: 0.6 }, { x: 0, z: 0 })
+    expect(Math.hypot(spot.x, spot.y)).toBeGreaterThanOrEqual(600)
+  })
+})
