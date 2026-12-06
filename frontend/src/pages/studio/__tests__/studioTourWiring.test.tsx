@@ -282,7 +282,11 @@ describe('the studio tour, StudioPage side (task 7)', () => {
   it('passes the current step to the page, and null once it ends', async () => {
     render(stepUi())
     await screen.findByRole('dialog', { name: sceneTitle() })
-    expect(screen.getByTestId('step')).toHaveTextContent('surface')
+    // The step reaches the page one render after the card: StudioTour reports it from an effect
+    // (onStepChange) and StudioPage then re-renders with it. The card's own commit therefore still
+    // shows `null`, and findByRole's single setTimeout(0) drain only usually let both scheduler
+    // tasks run first (flaky on CI, run 47632463447). Wait for the step itself.
+    await waitFor(() => expect(screen.getByTestId('step')).toHaveTextContent('surface'))
     fireEvent.click(screen.getByRole('button', { name: i18n.t('studio.tour.skip') }))
     expect(screen.getByTestId('step')).toHaveTextContent('null')
   })
