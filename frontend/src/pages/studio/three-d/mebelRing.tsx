@@ -11,7 +11,7 @@
  * piece is; a ceiling lamp (`'shift'`) in the ceiling ring's «Chiroq», beside the studio's own fixtures
  * (`ceilingLampItems`), hung from where the ceiling was tapped.
  */
-import { BedDouble, Bath, ChefHat, Sofa, Store, Upload, Home, SlidersHorizontal } from 'lucide-react'
+import { BedDouble, Bath, ChefHat, DoorOpen, Sofa, Store, Upload, Home, SlidersHorizontal } from 'lucide-react'
 import { distinctTags } from '@/lib/catalogLabels'
 import i18n from '@/i18n'
 import type { RadialItem } from '@/components/studio/SurfaceRadialMenu'
@@ -19,7 +19,7 @@ import type { CatalogFurniture } from '@/lib/api'
 import type { UserFurnitureEntry } from '@/store/types'
 import type { FurniturePlacement } from '@/lib/furnitureCatalog'
 import { FurnitureSymbol } from '@/lib/catalogIcons'
-import { catalogLamps, mebelForRoom } from '@/lib/furnitureRoomFit'
+import { catalogLamps, isHallwayPiece, mebelForRoom } from '@/lib/furnitureRoomFit'
 import { catalogRoomType } from '@/lib/roomType'
 import { catalogPick, uploadPick, type MebelPick } from '@/features/studio/placeAt'
 
@@ -29,6 +29,8 @@ const ROOMS = [
   { room: 'oshxona', key: 'room:oshxona', label: 'studio.add.room_oshxona', Icon: ChefHat },
   { room: 'yotoqxona', key: 'room:yotoqxona', label: 'studio.add.room_yotoqxona', Icon: BedDouble },
   { room: 'hammom', key: 'room:vanna', label: 'studio.add.room_vanna', Icon: Bath },
+  // No room kind of its own: the hallway pieces (lib/furnitureRoomFit isHallwayPiece), phone QA 2026-12-06 #7.
+  { room: 'dahliz', key: 'room:dahliz', label: 'studio.add.room_dahliz', Icon: DoorOpen },
 ] as const
 
 export interface MebelRingContext {
@@ -90,8 +92,12 @@ export function ceilingLampItems(ctx: Pick<MebelRingContext, 'catalog' | 'upload
 export function mebelRingItems(placement: Exclude<FurniturePlacement, 'shift'>, ctx: MebelRingContext): RadialItem[] {
   const icon = (I: typeof Sofa) => <I size={20} strokeWidth={1.8} />
   // The room's own pieces are listed by what its kind is furnished with (K1); another room's as the catalog has them.
+  // A hallway piece is the «Dahliz» group's alone, not every room's its role would fit.
+  const pieces = (room: string, kind?: string) => room === 'dahliz'
+    ? ctx.catalog.filter((f) => f.category !== 'lampa' && isHallwayPiece(f))
+    : mebelForRoom(ctx.catalog, room, kind).filter((f) => !isHallwayPiece(f))
   const models = (room: string, kind?: string): RadialItem[] =>
-    catalogItems(mebelForRoom(ctx.catalog, room, kind).filter((f) => (f.placement ?? 'pol') === placement && !!f.glb_url), room, ctx.onPick)
+    catalogItems(pieces(room, kind).filter((f) => (f.placement ?? 'pol') === placement && !!f.glb_url), room, ctx.onPick)
   // A wall lamp (a bra) suits any room: after the room's own pieces, hung as they are.
   const lamps = placement === 'devor' ? catalogItems(catalogLamps(ctx.catalog, 'devor'), 'lampa', ctx.onPick) : []
   const group = (key: string, label: string, I: typeof Sofa, children: RadialItem[]): RadialItem[] =>

@@ -277,7 +277,8 @@ def _fixture_room(name: str, design: dict | None = None):
 
 
 SNAPSHOT_NO_ROUTE = [
-    ('Santexnika: Rakovina 50', 1.0, 2000000), ('Santexnika: Unitaz Cersanit', 1.0, 2000000), ('Santexnika: Vanna Roca 170', 1.0, 2000000),
+    # Unpriced fixtures at their kind's price (phone QA 2026-12-06 #2), not a flat 2 000 000.
+    ('Santexnika: Rakovina 50', 1.0, 900000), ('Santexnika: Unitaz Cersanit', 1.0, 1500000), ('Santexnika: Vanna Roca 170', 1.0, 2500000),
     ('Rakovina smesiteli', 1.0, 450000), ('Vanna va dush smesiteli', 1.0, 650000), ('Rakovina sifoni', 1.0, 60000), ('Vanna sifoni', 1.0, 120000),
     ('Unitaz gofrasi', 1.0, 35000), ('Ulash shlangi (podvodka)', 3.0, 75000), ('Kanalizatsiya quvuri Ø50', 3.33, 59940),
     ('Kanalizatsiya quvuri Ø110', 4.26, 178920), ('Suv quvuri PPR Ø20', 15.18, 136620), ('PPR troynik Ø20', 3.0, 9000), ('PPR burchak Ø20', 6.0, 15000),

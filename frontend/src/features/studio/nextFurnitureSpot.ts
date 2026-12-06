@@ -2,7 +2,7 @@ import i18n from '@/i18n'
 import { useRoomStore } from '@/store/roomStore'
 import { FURNITURE_CATALOG } from '@/lib/furnitureCatalog'
 import { resolveCatalogEntry } from '@/lib/furnitureEntry'
-import { inferRole } from '@/lib/furnitureRole'
+import { inferRole, placementRole } from '@/lib/furnitureRole'
 import { ceilingFitSize } from '@/lib/modelSize'
 import { freeFurnitureSpotMm, type PlacedBox } from '@/lib/placement'
 import { roomRiser, wallWalk } from '@/lib/plumbingRuns'
@@ -111,7 +111,7 @@ export function nextFurnitureSpot(item: {
   // A bathroom or kitchen has the riser boxed in with a revision hatch (BathroomBoxes3D): nothing
   // auto-placed stands on the box or in front of the hatch (QA 2026-11-18 #7).
   const kind = effectiveRoomType(s.roomType, s.name)
-  const role = inferRole(item.category, item.name)
+  const role = placementRole(inferRole(item.category, item.name), item.name)
   const keepClear = [
     ...(kind === 'hammom' || kind === 'oshxona' ? riserKeepClear(s.geometry, riser) : []),
     ...(role === 'shower' || role === 'bathtub' ? wallFixtureFloor(s) : []),

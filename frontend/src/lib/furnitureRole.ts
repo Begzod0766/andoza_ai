@@ -84,3 +84,20 @@ export function inferRole(category: string | null | undefined, name: string): Fu
   for (const [pattern, role] of ROLE_BY_NAME) if (pattern.test(name || '')) return role
   return ROLE_BY_CATEGORY[category ?? ''] ?? 'decor'
 }
+
+/** Pieces read as decor that still stand with their back on a wall (phone QA 2026-12-06 #6: an electric
+ *  stove was put in the middle of the kitchen). Low ones keep a window free to stand under; tall ones not. */
+const LOW_WALL_PIECE = /\bplita\b|(?<![а-яё])плита(?![а-яё])|\bstove\b|\bcooker\b|duxovka|духовк|\boven\b|kir yuvish|стиральн|idish yuvish|посудомо/i
+const TALL_WALL_PIECE = /muzlatgich|xolodilnik|holodilnik|холодильник|fridge|refrigerator|trelyaj|трельяж|tryumo|трюмо|bufet|буфет|dresser|konditsioner|кондиционер/i
+
+/**
+ * The role a piece is placed by when added: its own, except that a decor piece named like a stove or a
+ * fridge goes against a wall as a desk (low) or a shelf (tall) would. Only placement reads this; the
+ * layout groups and the backend's infer_role keep the piece's own role.
+ */
+export function placementRole(role: FurnitureRole, name: string | null | undefined): FurnitureRole {
+  if (role !== 'decor' || !name) return role
+  if (LOW_WALL_PIECE.test(name)) return 'desk'
+  if (TALL_WALL_PIECE.test(name)) return 'shelf'
+  return role
+}

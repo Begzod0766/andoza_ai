@@ -54,7 +54,7 @@ def test_a_cornice_brings_its_fitting_work():
     assert (line.qty, line.unit, line.unit_price_uzs, line.category) == (14.0, "m", 25_000, "shift")
     assert N["work_galtel_m_uzs"] == 25_000
     assert line.subtotal_uzs == 14 * 25_000
-    assert line.formula == "14.00 m × 25 000 so'm"
+    assert line.formula == "14 m × 25 000 so'm"
 
 
 def test_no_cornice_no_work():

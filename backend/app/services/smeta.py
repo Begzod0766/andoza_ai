@@ -132,6 +132,46 @@ FURNITURE_CATALOG_PRICES_UZS: dict[str, int] = {
 }
 FURNITURE_FALLBACK_PRICE_UZS: int = 2_000_000
 
+# A catalog piece with no price (phone QA 2026-12-06 #2: the free CC0 / CC BY models — a pendant
+# lamp, a mirror, a stove — were each 2 000 000 so'm): a typical Tashkent price for that kind of
+# piece, still flagged approximate. By name first (the free models' category is often "boshqa"),
+# then by infer_role; anything still unknown ("decor", infer_role's default) keeps FURNITURE_FALLBACK_PRICE_UZS.
+FURNITURE_FALLBACK_BY_NAME: tuple[tuple[re.Pattern[str], int], ...] = tuple(
+    (re.compile(pattern, re.I), price) for pattern, price in (
+        (r"qandil|lyustra|люстр|chandelier", 900_000),
+        (r"\bbra\b|(?<![а-яё])бра(?![а-яё])|sconce", 250_000),
+        (r"chiroq|lampa|plafon|svetilnik|светильн|лампа|torsher|торшер|\blamp\b|pendant", 400_000),
+        (r"trelyaj|трельяж|tryumo|трюмо", 1_500_000),
+        (r"ko.?zgu|oyna\b|зеркал|mirror", 400_000),
+        (r"vityajka|вытяжк|\bhood\b", 1_500_000),
+        (r"\bplita\b|(?<![а-яё])плита(?![а-яё])|\bstove\b|duxovka|духовк|\boven\b", 3_000_000),
+        (r"bufet|буфет|dresser", 2_500_000),
+        (r"osma\s+shkaf|навесн\S*\s+шкаф|wall\s+cabinet", 1_200_000),
+        (r"oyoq\s+kiyim|обувн|shoe", 900_000),
+        (r"bolalar\s+karavot|детск\S*\s+кроват", 2_500_000),
+    )
+)
+FURNITURE_FALLBACK_BY_ROLE: dict[str, int] = {
+    "sofa": 5_000_000, "bed": 3_500_000, "wardrobe": 3_000_000, "armchair": 1_500_000,
+    "dining_table": 2_000_000, "dining_chair": 400_000, "desk": 1_200_000, "desk_chair": 700_000,
+    "shelf": 1_500_000, "tv_unit": 1_500_000, "nightstand": 600_000, "coffee_table": 800_000,
+    "rug": 800_000,
+    "sink": 900_000, "toilet": 1_500_000, "bathtub": 2_500_000, "shower": 2_500_000, "bidet": 1_200_000,
+}
+
+
+def furniture_fallback_price(row: object, name: str) -> int:
+    """The approximate unit price of a piece no shop prices: by its name, its role, else the flat fallback.
+    A piece whose category is "lampa" (a ceiling or wall lamp) is a lamp even when its name says nothing."""
+    for pattern, price in FURNITURE_FALLBACK_BY_NAME:
+        if pattern.search(name or ""):
+            return price
+    if (getattr(row, "category", None) if row is not None else None) == "lampa":
+        return 400_000
+    role = _furniture_role(row, name)
+    return FURNITURE_FALLBACK_BY_ROLE.get(role, FURNITURE_FALLBACK_PRICE_UZS)
+
+
 # On a floor, wallpaper or paint line priced from the median shop product because the
 # user (or the AI designer / a ready-made style) chose the finish but not a product.
 TILE_NORM_NOTE = "Narx taxminiy — do'konda bu mahsulot topilmadi, o'rtacha narx olindi."
@@ -444,6 +484,11 @@ def load_finish_work_norms() -> dict:
     return merged("finish_work")
 
 
+def _qty_text(qty: float) -> str:
+    """A quantity as the estimate's lines show it: two decimals at most, no trailing zeros (20, 8.5, 45.63)."""
+    return f"{qty:.2f}".rstrip("0").rstrip(".")
+
+
 def _finish_work_line(
     label: str, qty: float, unit: str, norm_key: str, category: str,
     *, is_approximate: bool = False, warning: str | None = None, file: str = "finish_work",
@@ -462,7 +507,8 @@ def _finish_work_line(
         node = node[part]
     price = int(node)
     return _make_line(
-        label=label, formula=f"{qty:.2f} {unit} × {price:,} so'm".replace(",", " "),
+        # «20 m² × 40 000 so'm», as the line's own quantity reads (phone QA 2026-12-06 #3: «20.00 m²»).
+        label=label, formula=f"{_qty_text(qty)} {unit} × {price:,} so'm".replace(",", " "),
         qty=qty, unit=unit, price_uzs=price, category=category,
         is_approximate=is_approximate, warning=warning,
     )
@@ -1170,7 +1216,7 @@ def _tile_work_lines(floor_m2: float, wall_m2: float, catalog: dict, backsplash_
         if m2 > 0:
             qty = _round2(m2)
             lines.append(_make_line(
-                label=label, formula=f"{qty:.2f} m² × {int(price):,} so'm".replace(",", " "),
+                label=label, formula=f"{_qty_text(qty)} m² × {int(price):,} so'm".replace(",", " "),
                 qty=qty, unit="m²", price_uzs=int(price), category="plitka_ish",
             ))
     return lines
@@ -1245,7 +1291,7 @@ def _backsplash_lines(room: "Room", catalog: dict) -> tuple[list[ComputedLine], 
         ))
         work = int(n["work_skinali_m2_uzs"])
         lines.append(_make_line(
-            label="Ish: skinali o'rnatish", formula=f"{qty:.2f} m² × {fmt(work)} so'm",
+            label="Ish: skinali o'rnatish", formula=f"{_qty_text(qty)} m² × {fmt(work)} so'm",
             qty=qty, unit="m²", price_uzs=work, category="fartuk",
         ))
     return lines, tile_m2, cover
@@ -2135,7 +2181,7 @@ def _furniture_lines(room: "Room", catalog: "dict | None" = None) -> list[Comput
          set at import time for a user's own uploaded model, since there is
          no shared slug to look up a price by (each upload mints its own id).
       2. FURNITURE_CATALOG_PRICES_UZS, for built-in catalog slugs.
-      3. FURNITURE_FALLBACK_PRICE_UZS, flagged approximate rather than
+      3. furniture_fallback_price (by name and role, else FURNITURE_FALLBACK_PRICE_UZS), flagged approximate rather than
          silently omitted — an "equipment" total that quietly excludes some
          of the room's own furniture would be misleading, not just
          incomplete.
@@ -2180,9 +2226,9 @@ def _furniture_lines(room: "Room", catalog: "dict | None" = None) -> list[Comput
             or FURNITURE_CATALOG_PRICES_UZS.get(furniture_id)
         )
         is_approximate = price is None
-        if price is None:
-            price = FURNITURE_FALLBACK_PRICE_UZS
         label = (getattr(row, "name_uz", None) if row is not None else None) or names.get(furniture_id) or furniture_id
+        if price is None:
+            price = furniture_fallback_price(row, label)
         lines.append(_make_line(
             label=f"Jihoz: {label}",
             formula=f"{qty} dona × {price:,} so'm".replace(",", " "),
@@ -2464,8 +2510,8 @@ def _plumbing_lines(room: "Room", catalog: "dict | None" = None) -> list[Compute
         row_price = getattr(row, "price_uzs", None) if row is not None else None
         price = (int(row_price) if row_price and row_price > 0 else None) or snapshots.get(fid) or FURNITURE_CATALOG_PRICES_UZS.get(fid)
         approx = price is None
-        price = price or FURNITURE_FALLBACK_PRICE_UZS
         label = (getattr(row, "name_uz", None) if row is not None else None) or names.get(fid) or fid
+        price = price or furniture_fallback_price(row, label)
         lines.append(_make_line(
             label=f"Santexnika: {label}",
             formula=f"{qty} dona × {price:,} so'm".replace(",", " "),
@@ -3466,7 +3512,7 @@ def _ceiling_finish_lines(
     work = int(load_tile_norms()["work_ceiling_paint_m2_uzs"])
     qty = _round2(area)
     lines.append(_make_line(
-        label="Ish: shiftni bo'yash", formula=f"{qty:.2f} m² × {work:,} so'm".replace(",", " "),
+        label="Ish: shiftni bo'yash", formula=f"{_qty_text(qty)} m² × {work:,} so'm".replace(",", " "),
         qty=qty, unit="m²", price_uzs=work, category="shift_boyoq",
     ))
     return lines
@@ -3522,7 +3568,7 @@ def _stretch_ceiling_lines(room: "Room") -> list[ComputedLine]:
     price = int(norms[f"{finish}_m2_uzs"])
     qty = _round2(area)
     lines = [_make_line(
-        label=STRETCH_FINISH_LABELS[finish], formula=f"{qty:.2f} m² × {price:,} so'm".replace(",", " "),
+        label=STRETCH_FINISH_LABELS[finish], formula=f"{_qty_text(qty)} m² × {price:,} so'm".replace(",", " "),
         qty=qty, unit="m²", price_uzs=price, category="shift", is_approximate=True, warning=STRETCH_NOTE,
     )]
     lines.append(_finish_work_line(

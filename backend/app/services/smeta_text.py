@@ -547,7 +547,7 @@ _FORMULA_COUNTED = {
 
 # A unit right after a number. Longer units first, so "m²/litr" is never read as "m²".
 _FORMULA_UNIT = re.compile(
-    r"([0-9]+(?:\.[0-9]+)?) (kg/m²|m²/litr|m²/quti|m²/list|qop|dona|rulon|quti|list|komplekt|polosa|qatlam|nuqta|xona burchagi|magistral uchi|tarmoq|stoyak|burchak|uch|unitaz|liniya|ulanish|rakovina|moyka|vanna|dush|bide|smesitel|mashina|banka|seksiya|radiator|litr|m²|kg|m)"
+    r"([0-9]+(?:\.[0-9]+)?) (kg/m²|m²/litr|m²/quti|m²/list|qop|dona|rulon|quti|list|komplekt|polosa|qatlam|nuqta|xona burchagi|magistral uchi|tarmoq|stoyak|burchak|uch|unitaz|liniya|ulanish|rakovina|moyka|vanna|dush|bide|smesitel|mashina|banka|seksiya|radiator|litr|m²|kg|sm|m)"
     r"(?=\Z|[\s);,:])"
 )
 
@@ -569,6 +569,8 @@ def _formula_unit(unit: str, count: float, lang: str) -> str:
         "m²": m2,
         "kg": t("unit.kg", lang),
         "m": t("unit.m", lang),
+        # A screed's thickness (2026-12-06): "(5 sm)" is "(5 cm)" in English (phone QA #4).
+        "sm": t("formula.cm", lang),
     }.get(unit, unit)
 
 

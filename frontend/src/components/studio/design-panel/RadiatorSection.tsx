@@ -80,9 +80,11 @@ export function RadiatorSection() {
                     ))}
                   </select>
                 </div>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] text-ink-muted">{t("studio.dp.rad_sections")}</span>
-                  <span className="flex items-center gap-2">
+                {/* The stepper keeps its size; where the phone's half-width sheet has no room for both, the label
+                    goes on a line of its own above it. «+» ran past the card's edge (phone QA 2026-12-06 #5). */}
+                <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                  <span className="whitespace-nowrap text-[11px] text-ink-muted">{t("studio.dp.rad_sections")}</span>
+                  <span className="flex shrink-0 items-center gap-1">
                     <button
                       type="button"
                       aria-label={t("studio.dp.rad_less")}
@@ -90,7 +92,7 @@ export function RadiatorSection() {
                       onClick={() => patch(r.id, { sections: r.sections - 1 })}
                       className="w-8 h-8 rounded-full border border-line text-ink disabled:opacity-40"
                     >−</button>
-                    <span className="w-6 text-center text-sm tabular-nums text-ink" data-testid="radiator-sections">{r.sections}</span>
+                    <span className="min-w-6 text-center text-sm tabular-nums text-ink" data-testid="radiator-sections">{r.sections}</span>
                     <button
                       type="button"
                       aria-label={t("studio.dp.rad_more")}

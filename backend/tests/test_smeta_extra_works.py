@@ -59,7 +59,7 @@ def test_wall_tile_strip_by_the_chosen_walls_net_area():
     # 4.0 m × 2.5 m − 0.9 × 2.0 door = 8.2 m²
     assert line.qty == pytest.approx(8.2)
     assert (line.unit, line.unit_price_uzs, line.category) == ("m²", 30_000, "demontaj")
-    assert line.formula == "8.20 m² × 30 000 so'm"
+    assert line.formula == "8.2 m² × 30 000 so'm"
     assert WALL_FINISH not in lines
     assert group_key_for(line.category) == "tayyorlash"
 

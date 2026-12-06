@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { inferRole, isKitchenSet, isRole, ROLE_GROUP } from '../furnitureRole'
+import { inferRole, isKitchenSet, isRole, placementRole, ROLE_GROUP } from '../furnitureRole'
 
 describe('furniture roles', () => {
   it.each([
@@ -143,5 +143,22 @@ describe('a kitchen set (prod e2e 2026-11-18)', () => {
   it('a lone kitchen cabinet or sink is not one', () => {
     expect(inferRole('boshqa', 'Oshxona moykasi')).toBe('sink')
     expect(inferRole('boshqa', 'Oshxona shkafi')).toBe('wardrobe')
+  })
+})
+
+describe('placementRole (phone QA 2026-12-06 #6)', () => {
+  it.each([
+    ['Elektr plita, duxovkali', 'boshqa', 'desk'],
+    ['Trelyaj, viktoriancha naqshli', 'boshqa', 'shelf'],
+    ['Oshxona bufeti, oq bo\'yalgan', 'shkaf', 'shelf'],
+    ['Komod-javon, metall ramali', 'shkaf', 'shelf'],
+    ['Puf', 'boshqa', 'decor'],
+    ['Plitka namunasi', 'boshqa', 'decor'],
+  ])('%s stands as a %s', (name, category, want) => {
+    expect(placementRole(inferRole(category, name), name)).toBe(want)
+  })
+
+  it('a piece with a role of its own keeps it', () => {
+    expect(placementRole('sofa', 'Divan plita')).toBe('sofa')
   })
 })

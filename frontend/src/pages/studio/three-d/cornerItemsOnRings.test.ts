@@ -212,3 +212,22 @@ describe('the desktop ring is as it was', () => {
     expect(wall).not.toContain('sx:shop:basin')
   })
 })
+
+describe('Demontaj on a phone (phone QA 2026-12-06 #1)', () => {
+  it.each(ROOMS)('the wall and the floor ring of %s open the Demontaj panel', (room) => {
+    for (const ring of [WALL, FLOOR]) {
+      const { calls, deps } = phoneRing(room)
+      const item = find(buildRadialItems(ring!, deps), 'demontaj')
+      expect(item, `${ring!.surface} ${room}`).toBeDefined()
+      expect(item!.closesMenu).toBe(true)
+      item!.onSelect()
+      expect(calls).toEqual([['phase', 'demontaj'], ['panel', true]])
+    }
+  })
+
+  it('it waits under «Boshqalar» in a room of known type, so the room\'s own buttons keep the front', () => {
+    const wall = buildRadialItems(WALL!, phoneRing('mehmonxona').deps)
+    expect(wall.map((i) => i.key)).not.toContain('demontaj')
+    expect(keysOf(find(wall, 'more')!.children!)).toContain('demontaj')
+  })
+})

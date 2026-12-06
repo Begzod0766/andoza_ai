@@ -381,3 +381,12 @@ describe("estimate text from the 2026-11-18 bathroom test", () => {
       .toBe("6.8 м² × 2 слоя ÷ 9.0 м²/л = 1.5 л → 1 банка (2.5 л) = 2.5 л");
   });
 });
+
+describe("a screed's thickness (phone QA 2026-12-06 #4)", () => {
+  const f = "20.00 m² × 100 kg/m² (5 sm) = 2000.0 kg → 50 qop (40 kg)";
+  it("reads «cm» in English, «см» in Russian, and stays as stored in Uzbek", () => {
+    expect(localizeFormula(f, en)).toContain("(5 cm)");
+    expect(localizeFormula(f, ru)).toContain("(5 см)");
+    expect(localizeFormula(f, uz)).toBe(f);
+  });
+});

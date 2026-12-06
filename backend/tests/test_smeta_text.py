@@ -182,3 +182,11 @@ def test_a_kitchen_set_per_metre_formula_reads_in_russian_and_english():
     f = "10 000 000 so'm ÷ 4.00 m = 2 500 000 so'm/m × 3.42 m"
     assert localize_formula(f, "ru") == "10 000 000 сум ÷ 4.00 м = 2 500 000 сум/м × 3.42 м"
     assert localize_formula(f, "en") == "10 000 000 UZS ÷ 4.00 m = 2 500 000 UZS/m × 3.42 m"
+
+
+def test_screed_thickness_in_centimetres():
+    """Phone QA 2026-12-06 #4: «(5 sm)» stayed Uzbek in English and Russian."""
+    f = "20.00 m² × 100 kg/m² (5 sm) = 2000.0 kg → 50 qop (40 kg)"
+    assert localize_formula(f, "uz") == f
+    assert "(5 cm)" in localize_formula(f, "en")
+    assert "(5 см)" in localize_formula(f, "ru")
