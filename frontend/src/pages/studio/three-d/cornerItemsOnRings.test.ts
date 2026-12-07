@@ -16,6 +16,7 @@
  *   Chiroq → fixture                   → ceiling «Chiroq»
  *   Pol → Parket / Kafel / Pol paneli  → floor «Parket» / «Kafel» / «Pol paneli»
  *   Montaj → Montaj paneli             → wall «Elektr» → «Montaj paneli»
+ *   Montaj → Isitish (radiator)        → wall «Isitish» (Montaj panel, at the radiators)
  *   Plintus / Karniz                   → floor «Plintus» / ceiling «Karniz»
  */
 import { describe, it, expect } from 'vitest'
@@ -27,6 +28,7 @@ import { LIGHT_TYPES } from '@/lib/lightCatalog'
 import { FLOOR_PATTERN_DEFS } from '@/lib/floorGeometry'
 import { TILE_SIZES } from '@/lib/tileCatalog'
 import { trimProfilesOf } from '@/lib/trimProfiles'
+import { takePanelFocus } from '@/lib/panelFocus'
 
 type Call = [string, ...unknown[]]
 
@@ -229,5 +231,33 @@ describe('Demontaj on a phone (phone QA 2026-12-06 #1)', () => {
     const wall = buildRadialItems(WALL!, phoneRing('mehmonxona').deps)
     expect(wall.map((i) => i.key)).not.toContain('demontaj')
     expect(keysOf(find(wall, 'more')!.children!)).toContain('demontaj')
+  })
+})
+
+describe('the radiators on a phone (phone QA 2026-12-07)', () => {
+  it.each(ROOMS)('the wall ring of %s has «Isitish», which opens the Montaj panel at the radiators', (room) => {
+    const { calls, deps } = phoneRing(room)
+    const item = find(buildRadialItems(WALL!, deps), 'radiator')
+    expect(item, String(room)).toBeDefined()
+    expect(item!.label).toBe(i18n.t('studio.radial.isitish'))
+    expect(item!.closesMenu).toBe(true)
+    item!.onSelect()
+    expect(calls).toEqual([['phase', 'montaj'], ['panel', true]])
+    expect(takePanelFocus('radiator')).toBe(true)
+  })
+
+  it('it is in front in a bedroom and the living room, under «Boshqalar» in a bathroom and a kitchen', () => {
+    for (const room of ['yotoqxona', 'mehmonxona', 'kabinet', 'bolalar']) {
+      expect(buildRadialItems(WALL!, phoneRing(room).deps).map((i) => i.key), room).toContain('radiator')
+    }
+    for (const room of ['hammom', 'oshxona', 'balkon']) {
+      const wall = buildRadialItems(WALL!, phoneRing(room).deps)
+      expect(wall.map((i) => i.key), room).not.toContain('radiator')
+      expect(keysOf(find(wall, 'more')!.children!), room).toContain('radiator')
+    }
+  })
+
+  it('not on the floor or the ceiling ring', () => {
+    for (const ring of [FLOOR, CEILING]) expect(keysOf(buildRadialItems(ring!, phoneRing('mehmonxona').deps))).not.toContain('radiator')
   })
 })

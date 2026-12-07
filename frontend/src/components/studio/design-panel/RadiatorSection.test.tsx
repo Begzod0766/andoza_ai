@@ -1,6 +1,7 @@
 /** Part D (2026-12-06): radiators set in the Montaj stage are written to designState.radiators, which the estimate prices. */
-import { describe, it, expect, beforeEach } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { describe, it, expect, beforeEach, vi } from "vitest";
+import { render, screen, fireEvent, act } from "@testing-library/react";
+import { requestPanelFocus, takePanelFocus } from "@/lib/panelFocus";
 import { useRoomStore } from "@/store/roomStore";
 import type { RoomGeometry } from "@/store/types";
 import { RadiatorSection } from "./RadiatorSection";
@@ -41,5 +42,33 @@ describe("RadiatorSection", () => {
     expect(useRoomStore.getState().designState.radiators?.[0]).toMatchObject({ wallId: "B", positionMm: 1500 });
     fireEvent.click(screen.getByRole("button", { name: "Olib tashlash" }));
     expect(useRoomStore.getState().designState.radiators).toEqual([]);
+  });
+
+  describe("opened from the wall ring's «Isitish» (phone QA 2026-12-07)", () => {
+    it("scrolls to the radiators when the panel mounts for them", () => {
+      const spy = vi.fn();
+      Element.prototype.scrollIntoView = spy;
+      requestPanelFocus("radiator");
+      render(<RadiatorSection />);
+      expect(spy).toHaveBeenCalledTimes(1);
+      expect(spy.mock.instances[0]).toBe(screen.getByTestId("radiator-section"));
+      expect(takePanelFocus("radiator")).toBe(false);
+    });
+
+    it("scrolls when the panel is already open at Montaj", () => {
+      const spy = vi.fn();
+      Element.prototype.scrollIntoView = spy;
+      render(<RadiatorSection />);
+      expect(spy).not.toHaveBeenCalled();
+      act(() => requestPanelFocus("radiator"));
+      expect(spy).toHaveBeenCalledTimes(1);
+    });
+
+    it("does not scroll when the panel was opened another way", () => {
+      const spy = vi.fn();
+      Element.prototype.scrollIntoView = spy;
+      render(<RadiatorSection />);
+      expect(spy).not.toHaveBeenCalled();
+    });
   });
 });

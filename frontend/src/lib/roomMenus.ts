@@ -9,6 +9,9 @@
  * The floor's `santexnika` (a bathroom, a kitchen) is a phone's only (2026-12-02): the catalog's
  * fixtures, which were the corner menu's before it was taken off the phone. A desktop floor has none.
  *
+ * `radiator` (2026-12-07) is in front where a room is heated for living in: bedrooms, the living room, the
+ * study. A kitchen, a bathroom and a balcony keep it under «Boshqalar».
+ *
  * Keys are `buildRadialItems`' own. A key the ring does not have at the moment (no `new-room` in a shared
  * view, no `santexnika` outside a bathroom or kitchen) is simply skipped.
  */
@@ -17,12 +20,12 @@ import { isRoomType, type RoomType } from './roomType'
 export type RoomMenu = 'wall' | 'floor' | 'ceiling'
 
 const BEDROOM = {
-  wall: ['paint', 'oboy', 'elektr', 'mebel', 'window', 'door'],
+  wall: ['paint', 'oboy', 'elektr', 'mebel', 'radiator', 'window', 'door'],
   floor: ['parket', 'mebel', 'skirting', 'floor:panel'],
   ceiling: ['light', 'ceiling', 'karniz'],
 }
 const LIVING = {
-  wall: ['paint', 'oboy', 'elektr', 'mebel', 'window', 'door', 'new-room'],
+  wall: ['paint', 'oboy', 'elektr', 'mebel', 'radiator', 'window', 'door', 'new-room'],
   floor: ['parket', 'mebel', 'skirting', 'floor:panel'],
   ceiling: ['light', 'ceiling', 'karniz'],
 }
