@@ -103,3 +103,34 @@ describe('the closed sheet lets taps through as it slides away', () => {
     expect(cls).toContain('translate-y-0')
   })
 })
+
+// Phone QA 2026-12-07 #1: the body kept the last panel's offset, so Suvoq opened with its title cut off and
+// Shpaklovka scrolled down. Each stage's panel now opens at the top.
+describe('each panel opens at its top', () => {
+  it('a new stage starts at the top of the body', () => {
+    const { rerender } = render(<DesignPanelDock {...props('pol')} />)
+    const body = screen.getByTestId('design-panel-scroll')
+    body.scrollTop = 300
+    rerender(<DesignPanelDock {...props('shpaklovka')} />)
+    expect(body.scrollTop).toBe(0)
+  })
+  it('opening the sheet again starts at the top', () => {
+    const { rerender } = render(<DesignPanelDock {...props('suvoq')} />)
+    const body = screen.getByTestId('design-panel-scroll')
+    body.scrollTop = 200
+    rerender(<DesignPanelDock {...props('suvoq')} showPanel={false} />)
+    rerender(<DesignPanelDock {...props('suvoq')} />)
+    expect(body.scrollTop).toBe(0)
+  })
+  it('a re-render at the same stage keeps where the user scrolled to', () => {
+    const { rerender } = render(<DesignPanelDock {...props('pol')} />)
+    const body = screen.getByTestId('design-panel-scroll')
+    body.scrollTop = 120
+    rerender(<DesignPanelDock {...props('pol')} selectedWall="A" />)
+    expect(body.scrollTop).toBe(120)
+  })
+  it('marks the sheet so the wall ring\'s layer stops at its top', () => {
+    render(<DesignPanelDock {...props('boyoq')} />)
+    expect(screen.getByTestId('design-panel-mobile').hasAttribute('data-radial-exempt')).toBe(true)
+  })
+})

@@ -9,6 +9,7 @@ import { routeOf } from "@/lib/pipeScheme";
 import { isElectricRail, withRailPoints } from "@/lib/towelRail";
 import { ShopPickList } from "./ShopPickList";
 import { PlumbingFixtures } from "./PlumbingFixtures";
+import { WallChips } from "./WallChips";
 import { useWallItemClashes } from "@/features/studio/wallItemClashes";
 import { useBoilerHomeless, useFixtureClearances, useFixtureOverlaps, useHatchBlockers } from "@/features/studio/fixtureClearance";
 import { isDishwasher, isKitchenSink, withWasherPoints } from "@/lib/washer";
@@ -178,8 +179,10 @@ export function SantexnikaSection({ part, bathroom = false }: {
   );
   return (
     <section className="space-y-4">
-      <div>
-        <h3 className="mb-1 text-sm font-semibold text-ink">{t(pipes ? "studio.lib.stage.quvurlar" : "studio.lib.stage.jihozlar")}</h3>
+      {/* Jihozlar's title has no hint under it: the list follows it closely instead of a whole section gap
+          (phone QA 2026-12-07). */}
+      <div className={pipes ? undefined : "-mb-2"}>
+        <h3 className={`${pipes ? "mb-1 " : ""}text-sm font-semibold text-ink`}>{t(pipes ? "studio.lib.stage.quvurlar" : "studio.lib.stage.jihozlar")}</h3>
         {/* Jihozlar has no hint any more (2026-11-23); Quvurlar says only that the pipes draw themselves. */}
         {pipes && <p className="text-[11px] leading-snug text-ink-muted">{t("studio.santexnika.hint_quvurlar")}</p>}
       </div>
@@ -250,14 +253,10 @@ export function SantexnikaSection({ part, bathroom = false }: {
       {/* The riser the user moves (2026-11-13): the pipes start here. Also dragged along the walls in 3D. */}
       <div className="space-y-1.5">
         <span className="block text-[10px] font-bold uppercase tracking-widest text-ink-muted">{t("studio.santexnika.riser")}</span>
-        <div className="grid grid-cols-2 gap-2">
-          <label className="text-[10px] text-ink-muted">{t("studio.santexnika.riser_wall")}
-            <select aria-label={t("studio.santexnika.riser_wall")} value={riser.wallId} className={field}
-              onChange={(e) => placeRiser(e.target.value, riser.positionMm)}>
-              {geometry.walls.map((w) => <option key={w.id} value={w.id}>{wallNumber(w.id)}</option>)}
-            </select>
-          </label>
-          <label className="text-[10px] text-ink-muted">{t("studio.santexnika.riser_pos")}
+        <WallChips label={t("studio.santexnika.riser_wall")} walls={geometry.walls} value={riser.wallId}
+          onPick={(id) => placeRiser(id, riser.positionMm)} />
+        <div>
+          <label className="block text-[10px] text-ink-muted">{t("studio.santexnika.riser_pos")}
             <input aria-label={t("studio.santexnika.riser_pos")} inputMode="decimal" className={field}
               value={riserDraft ?? String(Math.round(riser.positionMm / 10))}
               onChange={(e) => setRiserDraft(e.target.value)} onBlur={commitRiserDraft}

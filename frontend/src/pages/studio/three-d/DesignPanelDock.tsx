@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import type { Dispatch, SetStateAction } from "react";
 import { DesignPanel } from "@/components/studio/DesignPanel";
@@ -50,9 +50,19 @@ export function DesignPanelDock({
 }) {
   const { t } = useTranslation();
   const touchY = useRef<number | null>(null);
+  // Each stage's panel opens at its top: the body kept the last panel's offset, so Suvoq opened with its title
+  // cut off and Shpaklovka scrolled down (phone QA 2026-12-07 #1). A layout effect, so it runs before the
+  // radiator's «Isitish» scroll, which waits a frame (RadiatorSection).
+  const bodyRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (showPanel && bodyRef.current) bodyRef.current.scrollTop = 0;
+  }, [activePhase, showPanel]);
   return (
     <div
       data-testid="design-panel-mobile"
+      // The wall ring's full-screen layer stops at this sheet's top, so a swipe in the sheet scrolls it
+      // instead of turning the ring (phone QA 2026-12-07 #2; SurfaceRadialMenu).
+      data-radial-exempt=""
       className={`fixed inset-x-0 bottom-0 z-50 w-full ${sheetCap(activePhase)} rounded-t-3xl shadow-2xl transition-transform duration-300 ease-in-out overflow-hidden flex flex-col bg-card ${showPanel ? 'translate-y-0' : 'translate-y-full pointer-events-none'}`}
     >
       {/* The header stays put and only the body below it scrolls, so the form never slides up under the
@@ -79,7 +89,7 @@ export function DesignPanelDock({
           </svg>
         </button>
       </div>
-      <div data-testid="design-panel-scroll"
+      <div ref={bodyRef} data-testid="design-panel-scroll"
         className="flex-1 min-h-0 overflow-y-auto overscroll-contain pb-[env(safe-area-inset-bottom)]">
         <DesignPanel room={room} phase={activePhase} selectedWall={selectedWall} onWallChange={setSelectedWall}
           selectedLightId={selectedLightId} onLightChange={selectLight}
