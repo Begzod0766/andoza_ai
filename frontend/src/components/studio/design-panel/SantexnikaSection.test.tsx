@@ -114,13 +114,13 @@ describe('SantexnikaSection', () => {
     it('shows where it is: the door corner until one is set', () => {
       render(<SantexnikaSection part="quvurlar" />)
       const auto = riserSpot(useRoomStore.getState().geometry)
-      expect((screen.getByLabelText('Stoyak devori') as HTMLSelectElement).value).toBe(auto.wallId)
+      expect(screen.getByRole('radio', { name: `Devor ${auto.wallId}` }).getAttribute('aria-checked')).toBe('true')
       expect((screen.getByLabelText('Devor boshidan, sm') as HTMLInputElement).value).toBe(String(Math.round(auto.positionMm / 10)))
       expect(screen.getByRole('button', { name: /Avtomatik/ })).toBeDisabled()
     })
     it('a wall and a distance set it by hand; "Avtomatik" puts it back at the door corner', () => {
       render(<SantexnikaSection part="quvurlar" />)
-      fireEvent.change(screen.getByLabelText('Stoyak devori'), { target: { value: 'C' } })
+      fireEvent.click(screen.getByRole('radio', { name: 'Devor C' }))
       expect(useRoomStore.getState().plumbingRiser?.wallId).toBe('C')
       fireEvent.change(screen.getByLabelText('Devor boshidan, sm'), { target: { value: '120' } })
       fireEvent.blur(screen.getByLabelText('Devor boshidan, sm'))
@@ -128,9 +128,16 @@ describe('SantexnikaSection', () => {
       fireEvent.click(screen.getByRole('button', { name: /Avtomatik/ }))
       expect(useRoomStore.getState().plumbingRiser).toBeNull()
     })
+    // Phone QA 2026-12-07 #4: the OS's native select in the sheet; the riser's wall is picked with chips.
+    it('its wall is picked with chips, one per wall, not a native select', () => {
+      render(<SantexnikaSection part="quvurlar" />)
+      const group = screen.getByRole('radiogroup', { name: 'Stoyak devori' })
+      expect(group.querySelectorAll('[role="radio"]').length).toBe(useRoomStore.getState().geometry.walls.length)
+      expect(screen.queryByRole('combobox', { name: 'Stoyak devori' })).toBeNull()
+    })
     it('a distance past the wall\'s end stops at its end', () => {
       render(<SantexnikaSection part="quvurlar" />)
-      fireEvent.change(screen.getByLabelText('Stoyak devori'), { target: { value: 'B' } })
+      fireEvent.click(screen.getByRole('radio', { name: 'Devor B' }))
       fireEvent.change(screen.getByLabelText('Devor boshidan, sm'), { target: { value: '999' } })
       fireEvent.blur(screen.getByLabelText('Devor boshidan, sm'))
       expect(useRoomStore.getState().plumbingRiser).toEqual({ wallId: 'B', positionMm: 2000 })

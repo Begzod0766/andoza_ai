@@ -48,6 +48,10 @@ describe('MontajSection compact (radiators first, phone QA 2026-12-07)', () => {
     render(<MontajSection compact />)
     const note = screen.getByTestId('montaj-empty')
     expect(note.className).not.toContain('py-6')
-    expect(screen.getByText("Elektr nuqtalari yo'q")).toBeInTheDocument()
+    // Phone QA 2026-12-07 #3: one short muted line — no bold heading, no two-line hint under it.
+    expect(note.textContent).toBe("Elektr nuqtalari yo'q")
+    expect(note.className).toContain('text-ink-muted')
+    expect(note.querySelector('.font-semibold')).toBeNull()
+    expect(screen.queryByText(/devorni bosing/i)).toBeNull()
   })
 })

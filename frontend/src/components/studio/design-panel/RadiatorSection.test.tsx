@@ -15,6 +15,8 @@ const geometry: RoomGeometry = {
   ],
 };
 
+const nextFrame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
+
 describe("RadiatorSection", () => {
   beforeEach(() => {
     useRoomStore.getState().resetDesignState();
@@ -65,29 +67,34 @@ describe("RadiatorSection", () => {
   });
 
   describe("opened from the wall ring's «Isitish» (phone QA 2026-12-07)", () => {
-    it("scrolls to the radiators when the panel mounts for them", () => {
+    it("scrolls to the radiators when the panel mounts for them", async () => {
       const spy = vi.fn();
       Element.prototype.scrollIntoView = spy;
       requestPanelFocus("radiator");
       render(<RadiatorSection />);
+      // A frame later, after the sheet put its body back at the top (DesignPanelDock).
+      expect(spy).not.toHaveBeenCalled();
+      await act(nextFrame);
       expect(spy).toHaveBeenCalledTimes(1);
       expect(spy.mock.instances[0]).toBe(screen.getByTestId("radiator-section"));
       expect(takePanelFocus("radiator")).toBe(false);
     });
 
-    it("scrolls when the panel is already open at Montaj", () => {
+    it("scrolls when the panel is already open at Montaj", async () => {
       const spy = vi.fn();
       Element.prototype.scrollIntoView = spy;
       render(<RadiatorSection />);
       expect(spy).not.toHaveBeenCalled();
       act(() => requestPanelFocus("radiator"));
+      await act(nextFrame);
       expect(spy).toHaveBeenCalledTimes(1);
     });
 
-    it("does not scroll when the panel was opened another way", () => {
+    it("does not scroll when the panel was opened another way", async () => {
       const spy = vi.fn();
       Element.prototype.scrollIntoView = spy;
       render(<RadiatorSection />);
+      await act(nextFrame);
       expect(spy).not.toHaveBeenCalled();
     });
   });

@@ -13,7 +13,7 @@
  * so re-opening lands on that choice instead of back at the start — see
  * `lib/lastChoice.ts` for why that is a turn and not a reorder.
  */
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ringAnchor } from '@/lib/ringAnchor'
 import { useTranslation } from 'react-i18next'
 import { angleAt, arcSlots, slotsFromAngleDelta, wrapArcOffset } from '@/lib/arcMenu'
@@ -173,6 +173,18 @@ export default function SurfaceRadialMenu({ x, y, surface, items, onClose, onDis
   /** Live turn gesture; `moved` is what stops a scroll also picking something. */
   const drag = useRef<{ startAngle: number; startOffset: number; moved: boolean } | null>(null)
   const didDrag = useRef(false)
+  /** Where the full-screen layer stops: the top of an open design sheet (`data-radial-exempt`), so touches in
+   *  the sheet reach it and a vertical swipe there scrolls its body instead of turning the ring (phone QA
+   *  2026-12-07 #2). The ring's buttons are drawn over the sheet as before; only the empty layer stops. */
+  const [layerBottom, setLayerBottom] = useState(0)
+  useLayoutEffect(() => {
+    const h = window.innerHeight
+    const tops = Array.from(document.querySelectorAll('[data-radial-exempt]'))
+      .map((el) => el.getBoundingClientRect())
+      .filter((r) => r.height > 0 && r.top < h)
+      .map((r) => r.top)
+    setLayerBottom(tops.length ? Math.max(0, h - Math.min(...tops)) : 0)
+  }, [])
 
   // Escape backs out one level at a time — the submenu first, then the whole
   // menu — so a mis-tap into "Elektr" doesn't cost the whole gesture.
@@ -288,7 +300,7 @@ export default function SurfaceRadialMenu({ x, y, surface, items, onClose, onDis
         }
       }}
       onContextMenu={(e) => e.preventDefault()}
-      style={{ touchAction: 'none' }}
+      style={{ touchAction: 'none', bottom: layerBottom }}
     >
       {/* Faint focus ring at the press point */}
       <div

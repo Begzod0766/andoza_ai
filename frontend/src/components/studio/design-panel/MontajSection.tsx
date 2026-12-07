@@ -41,10 +41,9 @@ export function MontajSection({ compact = false }: {
 
   if (electricals.length === 0 && compact) {
     return (
-      <section data-testid="montaj-empty" className="mt-5 pt-4 border-t border-line space-y-0.5">
-        <p className="text-xs font-semibold text-ink">{t("studio.dp.el_none")}</p>
-        <p className="text-[11px] leading-snug text-ink-muted">{t("studio.dp.el_none_text")}</p>
-      </section>
+      <p data-testid="montaj-empty" className="mt-4 pt-3 border-t border-line text-[11px] text-ink-muted">
+        {t("studio.dp.el_none")}
+      </p>
     );
   }
   if (electricals.length === 0) {

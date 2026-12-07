@@ -3,7 +3,6 @@ import { nanoid } from "nanoid";
 import { useTranslation } from "react-i18next";
 import { useRoomStore } from "@/store/roomStore";
 import type { Radiator } from "@/store/types";
-import { wallNumber } from "@/lib/wallLabel";
 import { wallWalk } from "@/lib/plumbingRuns";
 import { computeFloorArea } from "@/store/utils/geometryHelpers";
 import {
@@ -11,6 +10,7 @@ import {
   autoRadiators, saneRadiators, suggestedSections, windowSpots,
 } from "@/lib/radiator";
 import { onPanelFocus, takePanelFocus } from "@/lib/panelFocus";
+import { WallChips } from "./WallChips";
 
 /**
  * "Isitish" — the room's heating radiators (part D, 2026-12-06), in the Montaj stage. One tap puts
@@ -37,7 +37,9 @@ export function RadiatorSection({ first = false }: {
   // the electrical points (phone QA 2026-12-07).
   const sectionRef = useRef<HTMLElement>(null);
   useEffect(() => {
-    const show = () => sectionRef.current?.scrollIntoView?.({ block: "start", behavior: "smooth" });
+    // A frame later: the sheet puts its body back at the top when it opens or changes stage (DesignPanelDock),
+    // and that must not undo this (phone QA 2026-12-07 #1).
+    const show = () => requestAnimationFrame(() => sectionRef.current?.scrollIntoView?.({ block: "start", behavior: "smooth" }));
     if (takePanelFocus("radiator")) show();
     return onPanelFocus("radiator", show);
   }, []);
@@ -78,30 +80,12 @@ export function RadiatorSection({ first = false }: {
                     {t("studio.dp.el_remove")}
                   </button>
                 </div>
-                {/* The app's chips, not the OS's native select: in the sheet that came up oversized
-                    (phone QA 2026-12-07). They wrap on a room with many walls. */}
-                <div>
-                  <span className="mb-1 block text-[11px] text-ink-muted">{t("studio.dp.rad_wall_label")}</span>
-                  <div role="radiogroup" aria-label={t("studio.dp.rad_wall_label")} className="flex flex-wrap gap-1.5">
-                    {walk.map((w) => {
-                      const active = w.id === r.wallId;
-                      return (
-                        <button
-                          key={w.id}
-                          type="button"
-                          role="radio"
-                          aria-checked={active}
-                          onClick={() => { if (!active) patch(r.id, { wallId: w.id, positionMm: Math.round(w.lengthM * 500) }); }}
-                          className={`min-h-[32px] px-3 rounded-full border-2 text-xs font-semibold transition-colors ${
-                            active ? "border-brand bg-brand/10 text-ink" : "border-line text-ink-muted hover:border-brand/40"
-                          }`}
-                        >
-                          {t("studio.dp.rad_wall", { wall: wallNumber(w.id) })}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
+                <WallChips
+                  label={t("studio.dp.rad_wall_label")}
+                  walls={walk}
+                  value={r.wallId}
+                  onPick={(id) => patch(r.id, { wallId: id, positionMm: Math.round((walk.find((w) => w.id === id)?.lengthM ?? 0) * 500) })}
+                />
                 {/* The stepper keeps its size; where there is no room for both, the label goes on a line of its
                     own above it. «+» ran past the card's edge (phone QA 2026-12-06 #5). */}
                 <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
