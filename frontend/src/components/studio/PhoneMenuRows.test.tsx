@@ -13,6 +13,7 @@ vi.mock('@/lib/api', async (orig) => ({
 }))
 
 const stages = RENO_STAGES.slice(0, 3)
+const stageRow = () => screen.getByRole('button', { name: new RegExp(`^${i18n.t('studio.stage_view.stage')}: `) })
 const rows = (over: Partial<Parameters<typeof PhoneMenuRows>[0]> = {}) => {
   const props = { roomId: 'r1', stages, view: 'full' as const, onPick: vi.fn(), onFull: vi.fn(), onDone: vi.fn(), ...over }
   render(<PhoneMenuRows {...props} />)
@@ -26,6 +27,23 @@ beforeEach(() => {
 })
 
 describe('PhoneMenuRows', () => {
+  it.each(RENO_STAGES.map((s) => s.key))('picking %s opens its panel after the pick (owner 2026-12-07, «Ha, tuzat»)', (key) => {
+    const order: string[] = []
+    const p = rows({ stages: RENO_STAGES, onPick: vi.fn(() => order.push('pick')), onOpenPanel: vi.fn(() => order.push('panel')) })
+    fireEvent.click(stageRow())
+    fireEvent.click(screen.getByRole('button', { name: i18n.t(RENO_STAGES.find((s) => s.key === key)!.labelKey) }))
+    expect(p.onPick).toHaveBeenCalledWith(key)
+    expect(order).toEqual(['pick', 'panel'])
+  })
+
+  it('«Tayyor xona» has no panel: it only changes the view', () => {
+    const p = rows({ onOpenPanel: vi.fn() })
+    fireEvent.click(stageRow())
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('studio.stage_view.full') }))
+    expect(p.onFull).toHaveBeenCalled()
+    expect(p.onOpenPanel).not.toHaveBeenCalled()
+  })
+
   it('the stage row reads «Bosqich: N/N» on the finished room, and a stage pick closes the menu', () => {
     const p = rows()
     const row = screen.getByRole('button', { name: new RegExp(`^${i18n.t('studio.stage_view.stage')}: 3/3`) })

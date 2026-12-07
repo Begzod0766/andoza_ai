@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { RENO_STAGES, visibleStages, initialPhaseFor, initialViewStage, isPlumbingPhase } from '../phases'
+import { RENO_STAGES, visibleStages, initialPhaseFor, initialViewStage, isPlumbingPhase, stageOpensPanel } from '../phases'
 
 describe('Quvurlar and Jihozlar (spec 2026-11-18): Santexnika split in two', () => {
   it('a bathroom goes pipes → plaster … installation → fixtures → lights → furniture', () => {
@@ -93,5 +93,14 @@ describe('Demontaj (2026-12-06): an optional first stage', () => {
     }
     expect(visibleStages('hammom')).toHaveLength(10)
     expect(visibleStages('yotoqxona')).toHaveLength(8)
+  })
+})
+
+describe('stageOpensPanel (owner 2026-12-07, «Ha, tuzat»)', () => {
+  it('every renovation stage opens its panel from the ⋮ list', () => {
+    for (const s of RENO_STAGES) expect(stageOpensPanel(s.key), s.key).toBe(true)
+  })
+  it('«Tayyor xona» (the view \'full\') does not', () => {
+    expect(stageOpensPanel('full')).toBe(false)
   })
 })
