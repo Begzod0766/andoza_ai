@@ -38,10 +38,30 @@ describe("RadiatorSection", () => {
     fireEvent.click(screen.getByRole("button", { name: "Seksiyani kamaytirish" }));
     fireEvent.click(screen.getByRole("button", { name: "Seksiyani kamaytirish" }));
     expect(screen.getByTestId("radiator-sections").textContent).toBe("6");
-    fireEvent.change(screen.getByLabelText("Devor"), { target: { value: "B" } });
+    fireEvent.click(screen.getByRole("radio", { name: "Devor B" }));
     expect(useRoomStore.getState().designState.radiators?.[0]).toMatchObject({ wallId: "B", positionMm: 1500 });
     fireEvent.click(screen.getByRole("button", { name: "Olib tashlash" }));
     expect(useRoomStore.getState().designState.radiators).toEqual([]);
+  });
+
+  // Phone QA 2026-12-07: the OS's oversized native select in the sheet; the wall is picked with the app's chips.
+  it("picks the wall with chips, one per wall, not a native select", () => {
+    useRoomStore.getState().setDesignState({ radiators: [{ id: "r", wallId: "A", positionMm: 2000, sections: 7 }] });
+    render(<RadiatorSection />);
+    expect(screen.queryByRole("combobox")).toBeNull();
+    const group = screen.getByRole("radiogroup", { name: "Devor" });
+    expect(Array.from(group.querySelectorAll('[role="radio"]')).map((b) => b.textContent)).toEqual(["Devor A", "Devor B", "Devor C", "Devor D"]);
+    expect(screen.getByRole("radio", { name: "Devor A" }).getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(screen.getByRole("radio", { name: "Devor C" }));
+    expect(useRoomStore.getState().designState.radiators?.[0]).toMatchObject({ wallId: "C", positionMm: 2000 });
+    expect(screen.getByRole("radio", { name: "Devor C" }).getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("leads the panel without the rule above it when it comes first", () => {
+    const { rerender } = render(<RadiatorSection />);
+    expect(screen.getByTestId("radiator-section").className).toContain("border-t");
+    rerender(<RadiatorSection first />);
+    expect(screen.getByTestId("radiator-section").className).not.toContain("border-t");
   });
 
   describe("opened from the wall ring's «Isitish» (phone QA 2026-12-07)", () => {

@@ -17,7 +17,10 @@ import { onPanelFocus, takePanelFocus } from "@/lib/panelFocus";
  * one under each window with the sections the room's area wants (one per ~1.8 m²); each radiator's
  * wall, place and sections can be changed. The estimate prices what is listed here.
  */
-export function RadiatorSection() {
+export function RadiatorSection({ first = false }: {
+  /** It leads the panel (Montaj with no electrical points): no rule and gap above it. */
+  first?: boolean;
+} = {}) {
   const { t } = useTranslation();
   const geometry = useRoomStore((s) => s.geometry);
   const raw = useRoomStore((s) => s.designState.radiators);
@@ -30,8 +33,8 @@ export function RadiatorSection() {
   const placed = radiators.reduce((n, r) => n + r.sections, 0);
   const hasWindows = windowSpots(geometry).length > 0;
 
-  // The wall ring's «Isitish» opens the Montaj panel for this section: bring it into view, below the
-  // electrical points (phone QA 2026-12-07).
+  // The wall ring's «Isitish» opens the Montaj panel for this section: bring it into view when it sits below
+  // the electrical points (phone QA 2026-12-07).
   const sectionRef = useRef<HTMLElement>(null);
   useEffect(() => {
     const show = () => sectionRef.current?.scrollIntoView?.({ block: "start", behavior: "smooth" });
@@ -50,7 +53,7 @@ export function RadiatorSection() {
   }
 
   return (
-    <section ref={sectionRef} className="space-y-3 mt-6 pt-4 border-t border-line" aria-labelledby="radiator-title" data-testid="radiator-section">
+    <section ref={sectionRef} className={`space-y-3 ${first ? "" : "mt-6 pt-4 border-t border-line"}`} aria-labelledby="radiator-title" data-testid="radiator-section">
       <div>
         <h3 id="radiator-title" className="mb-1 text-sm font-semibold text-ink">{t("studio.dp.rad_title")}</h3>
         <p className="text-[11px] leading-snug text-ink-muted">
@@ -75,24 +78,32 @@ export function RadiatorSection() {
                     {t("studio.dp.el_remove")}
                   </button>
                 </div>
-                <div className="flex items-center justify-between gap-2">
-                  <label className="text-[11px] text-ink-muted" htmlFor={`rad-wall-${r.id}`}>{t("studio.dp.rad_wall_label")}</label>
-                  <select
-                    id={`rad-wall-${r.id}`}
-                    value={r.wallId}
-                    onChange={(e) => {
-                      const w = walk.find((x) => x.id === e.target.value);
-                      patch(r.id, { wallId: e.target.value, positionMm: Math.round((w?.lengthM ?? 0) * 500) });
-                    }}
-                    className="text-[12px] border border-line rounded px-2 py-1 bg-card text-ink"
-                  >
-                    {walk.map((w) => (
-                      <option key={w.id} value={w.id}>{t("studio.dp.rad_wall", { wall: wallNumber(w.id) })}</option>
-                    ))}
-                  </select>
+                {/* The app's chips, not the OS's native select: in the sheet that came up oversized
+                    (phone QA 2026-12-07). They wrap on a room with many walls. */}
+                <div>
+                  <span className="mb-1 block text-[11px] text-ink-muted">{t("studio.dp.rad_wall_label")}</span>
+                  <div role="radiogroup" aria-label={t("studio.dp.rad_wall_label")} className="flex flex-wrap gap-1.5">
+                    {walk.map((w) => {
+                      const active = w.id === r.wallId;
+                      return (
+                        <button
+                          key={w.id}
+                          type="button"
+                          role="radio"
+                          aria-checked={active}
+                          onClick={() => { if (!active) patch(r.id, { wallId: w.id, positionMm: Math.round(w.lengthM * 500) }); }}
+                          className={`min-h-[32px] px-3 rounded-full border-2 text-xs font-semibold transition-colors ${
+                            active ? "border-brand bg-brand/10 text-ink" : "border-line text-ink-muted hover:border-brand/40"
+                          }`}
+                        >
+                          {t("studio.dp.rad_wall", { wall: wallNumber(w.id) })}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
-                {/* The stepper keeps its size; where the phone's half-width sheet has no room for both, the label
-                    goes on a line of its own above it. «+» ran past the card's edge (phone QA 2026-12-06 #5). */}
+                {/* The stepper keeps its size; where there is no room for both, the label goes on a line of its
+                    own above it. «+» ran past the card's edge (phone QA 2026-12-06 #5). */}
                 <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
                   <span className="whitespace-nowrap text-[11px] text-ink-muted">{t("studio.dp.rad_sections")}</span>
                   <span className="flex shrink-0 items-center gap-1">
