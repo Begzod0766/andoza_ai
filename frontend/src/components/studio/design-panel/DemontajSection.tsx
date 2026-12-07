@@ -43,8 +43,10 @@ function StripChoice<K extends string>({ title, noneLabel, options, labels, valu
     </button>
   );
   return (
-    <div>
-      <span className="text-xs text-ink-muted font-medium block mb-1.5">{title}</span>
+    // The wall's name and its chips share a row where they fit in the full-width sheet (2026-12-07); the chips
+    // drop below the name together when they don't.
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+      <span className="min-w-[3.5rem] text-xs text-ink-muted font-medium">{title}</span>
       <div role="radiogroup" aria-label={title} className="flex flex-wrap gap-1.5">
         {chip("none", value === null, noneLabel ?? t("studio.dp.demontaj_none"), () => onPick(null))}
         {options.map((o) => chip(o, value === o, t(labels[o] as TKey), () => onPick(o)))}

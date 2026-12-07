@@ -1,16 +1,33 @@
+import { useRef } from "react";
 import { useTranslation } from "react-i18next";
 import type { Dispatch, SetStateAction } from "react";
 import { DesignPanel } from "@/components/studio/DesignPanel";
 import type { Room } from "@/lib/api";
-import { isPlumbingPhase, type PhaseKey } from "@/lib/phases";
+import type { PhaseKey } from "@/lib/phases";
 import type { LightTypeId } from "@/lib/lightCatalog";
 
+/** The stages that put a finish on a surface: their sheet stops lower so the wall or floor being finished
+ *  stays in view above it while a paint, plaster or floor applies (design 2026-12-07, call 2). */
+const FINISH_STAGES: ReadonlySet<PhaseKey> = new Set<PhaseKey>(["boyoq", "pol", "suvoq", "shpaklovka"]);
+
+/** The sheet's height cap for `phase`: it is sized to its content up to this. */
+export function sheetCap(phase: PhaseKey): string {
+  return FINISH_STAGES.has(phase) ? "max-h-[50vh]" : "max-h-[60vh]";
+}
+
+/** How far down a drag on the header has to go to close the sheet. */
+const SWIPE_CLOSE_PX = 60;
+
 /**
- * The contextual design panel the floor, wall and ceiling rings open (`setActivePhase` +
- * `setShowPanel`): a right-half slide-in panel, so the 3D canvas stays visible while picking a
- * material — the same on every screen width (2026-12-06: the studio is the phone's layout only;
- * the desktop's docked sidebar went). Split out of ThreeDPage.tsx — see that file's header comment
- * for the full picture.
+ * The contextual design panel the floor, wall and ceiling rings open (`setActivePhase` + `setShowPanel`):
+ * one bottom sheet for every stage (2026-12-07). The right half the other stages used to take was ~187 px on
+ * a phone, and the plumbing stages' sheet (mobile QA 2026-11-09 #1) already read well — full width, rounded
+ * top, sized to its content, the 3D in view above. Split out of ThreeDPage.tsx — see that file's header
+ * comment for the full picture.
+ *
+ * No backdrop: a tap on the 3D above the sheet still reaches it, so a wall can be picked and the riser, the
+ * towel rail and the machines dragged while the sheet is open (#299). It closes with ✕ or a swipe down on
+ * its header — not on the body, where the same gesture scrolls the list.
  */
 export function DesignPanelDock({
   showPanel, setShowPanel,
@@ -32,60 +49,42 @@ export function DesignPanelDock({
   planMode: boolean;
 }) {
   const { t } = useTranslation();
-  const panel = (
-    <DesignPanel room={room} phase={activePhase} selectedWall={selectedWall} onWallChange={setSelectedWall}
-      selectedLightId={selectedLightId} onLightChange={selectLight}
-      armedLightType={armedLightType} onArmLight={setArmedLightType} planMode={planMode} />
-  );
+  const touchY = useRef<number | null>(null);
   return (
-    <>
-      {/* Backdrop — transparent, not dimmed: the panel docks to the right half
-          instead of covering the screen, specifically so the 3D view stays
-          fully visible on the left half while it's open (the whole point is
-          watching a material apply to the wall live). Still catches a tap on
-          that left half to close. Not above a plumbing stage's bottom sheet
-          (mobile QA 2026-11-18, #299): there the riser, the towel rail and the
-          machines are dragged in the 3D while the sheet is open, and this
-          layer took every touch; that sheet closes with its own button. */}
-      {showPanel && !isPlumbingPhase(activePhase) && (
-        <div
-          className="fixed inset-0 z-40"
-          onClick={() => setShowPanel(false)}
-        />
-      )}
-
+    <div
+      data-testid="design-panel-mobile"
+      className={`fixed inset-x-0 bottom-0 z-50 w-full ${sheetCap(activePhase)} rounded-t-3xl shadow-2xl transition-transform duration-300 ease-in-out overflow-hidden flex flex-col bg-card ${showPanel ? 'translate-y-0' : 'translate-y-full pointer-events-none'}`}
+    >
+      {/* The header stays put and only the body below it scrolls, so the form never slides up under the
+          rounded top (on iOS a sticky bar still let a row show above it: mobile QA re-check 2026-11-12, #244). */}
       <div
-        data-testid="design-panel-mobile"
-        className={
-          /* The plumbing stages (Quvurlar, Jihozlar) are forms: from the bottom at full width, the 3D and
-             its pipe runs in view above (mobile QA 2026-11-09 #1); every other stage takes the right
-             half, so the wall being finished stays in view. */
-          isPlumbingPhase(activePhase)
-            ? `fixed inset-x-0 bottom-0 z-50 w-full max-h-[60vh] rounded-t-3xl shadow-2xl transition-transform duration-300 ease-in-out overflow-hidden flex flex-col bg-card ${showPanel ? 'translate-y-0' : 'translate-y-full pointer-events-none'}`
-            : `fixed top-0 right-0 bottom-0 z-50 w-1/2 shadow-2xl transition-transform duration-300 ease-in-out overflow-y-auto bg-card ${showPanel ? 'translate-x-0' : 'translate-x-full pointer-events-none'}`
-        }
+        data-testid="design-panel-handle"
+        className="shrink-0 relative h-10 flex items-center justify-end px-2 pt-1 touch-none"
+        onTouchStart={(e) => { touchY.current = e.touches[0]?.clientY ?? null; }}
+        onTouchEnd={(e) => {
+          const start = touchY.current;
+          touchY.current = null;
+          const end = e.changedTouches[0]?.clientY;
+          if (start != null && end != null && end - start >= SWIPE_CLOSE_PX) setShowPanel(false);
+        }}
       >
-        {/* In a plumbing stage's bottom sheet this bar stays put and only the body below it scrolls, so
-            the form never slides up under the rounded top (on iOS a sticky bar still let a row show
-            above it: mobile QA re-check 2026-11-12, #244). */}
-        <div className="shrink-0 flex justify-end p-2">
-          <button
-            onClick={() => setShowPanel(false)}
-            aria-label={t('common.yopish')}
-            className="w-9 h-9 rounded-full bg-card-soft flex items-center justify-center text-ink-muted"
-          >
-            <svg width="12" height="12" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-              <path d="M1 1l12 12M13 1L1 13"/>
-            </svg>
-          </button>
-        </div>
-        {isPlumbingPhase(activePhase) ? (
-          <div data-testid="design-panel-scroll"
-            className="flex-1 min-h-0 overflow-y-auto pb-[env(safe-area-inset-bottom)]">
-            {panel}
-          </div>
-        ) : panel}
+        <span aria-hidden="true" className="absolute left-1/2 top-2 -translate-x-1/2 w-10 h-1 rounded-full bg-line" />
+        <button
+          onClick={() => setShowPanel(false)}
+          aria-label={t('common.yopish')}
+          className="w-9 h-9 rounded-full bg-card-soft flex items-center justify-center text-ink-muted"
+        >
+          <svg width="12" height="12" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+            <path d="M1 1l12 12M13 1L1 13"/>
+          </svg>
+        </button>
       </div>
-    </>
+      <div data-testid="design-panel-scroll"
+        className="flex-1 min-h-0 overflow-y-auto overscroll-contain pb-[env(safe-area-inset-bottom)]">
+        <DesignPanel room={room} phase={activePhase} selectedWall={selectedWall} onWallChange={setSelectedWall}
+          selectedLightId={selectedLightId} onLightChange={selectLight}
+          armedLightType={armedLightType} onArmLight={setArmedLightType} planMode={planMode} />
+      </div>
+    </div>
   );
 }

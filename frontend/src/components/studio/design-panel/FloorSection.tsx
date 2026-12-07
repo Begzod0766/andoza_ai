@@ -39,7 +39,7 @@ function ScreedControl() {
               aria-label={t("studio.dp.screed_thickness")}
               onChange={(e) => set(Number(e.target.value))}
               // min-w-0: a range input keeps WebKit's own ~130px width otherwise, and on the
-              // phone's half-width sheet it pushed the «5 sm» beside it out of sight (phone QA 12-06 c).
+              // phone's old half-width panel it pushed the «5 sm» beside it out of sight (phone QA 12-06 c).
               className="min-w-0 flex-1 accent-brand"
             />
             <span className="min-w-12 shrink-0 whitespace-nowrap text-right text-xs font-semibold tabular-nums text-ink">{t("studio.dp.screed_cm", { cm })}</span>
@@ -155,13 +155,14 @@ export function FloorSection({ onSetFloorType, heatable = false }: {
           {t("studio.pol_tanlanmagan")}
         </p>
       )}
-      <div className="space-y-2">
+      {/* Two a row in the full-width sheet (2026-12-07): four full-width bars took half its height. */}
+      <div className="grid grid-cols-2 gap-2">
         {FLOOR_TYPES.map((ft) => (
           <button
             key={ft.key}
             // Picking a preset clears any custom image so the type takes effect.
             onClick={() => { if (floorTexture) setFloorTexture(null); onSetFloorType(ft.key); }}
-            className={`w-full text-left px-3 py-2.5 rounded-card text-sm border-2 transition-colors ${
+            className={`w-full text-center px-3 py-2.5 rounded-card text-sm border-2 transition-colors ${
               floorConfigured && floorType === ft.key && !floorTexture
                 ? "border-brand bg-brand/10 text-accent font-semibold"
                 : "border-line hover:border-brand/40 text-ink"

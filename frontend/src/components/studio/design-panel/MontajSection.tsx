@@ -31,14 +31,25 @@ function describe(t: TFunction, e: PlacedElectrical): string {
  * wall, pick one), and each one is wiring the estimate counts, so this is where
  * to see what is in the room and take one off.
  */
-export function MontajSection() {
+export function MontajSection({ compact = false }: {
+  /** Below the radiators (no points yet): the empty note is a short line, not a centred block. */
+  compact?: boolean;
+} = {}) {
   const { t } = useTranslation();
   const electricals = useRoomStore((s) => s.electricals);
   const removeElectrical = useRoomStore((s) => s.removeElectrical);
 
+  if (electricals.length === 0 && compact) {
+    return (
+      <section data-testid="montaj-empty" className="mt-5 pt-4 border-t border-line space-y-0.5">
+        <p className="text-xs font-semibold text-ink">{t("studio.dp.el_none")}</p>
+        <p className="text-[11px] leading-snug text-ink-muted">{t("studio.dp.el_none_text")}</p>
+      </section>
+    );
+  }
   if (electricals.length === 0) {
     return (
-      <section className="space-y-2 py-6 text-center">
+      <section data-testid="montaj-empty" className="space-y-2 py-6 text-center">
         <p className="text-sm font-semibold text-ink">{t("studio.dp.el_none")}</p>
         <p className="text-[11px] leading-snug text-ink-muted">
           {t("studio.dp.el_none_text")}

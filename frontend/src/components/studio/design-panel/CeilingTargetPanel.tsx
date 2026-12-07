@@ -266,7 +266,7 @@ export function CorniceGroup({ syncToApi }: { syncToApi: (ds: DesignState) => vo
       <p className="text-xs text-ink-muted mb-3">
         {t("studio.dp.cornice_hint")}
       </p>
-      <div className="grid grid-cols-3 gap-2">
+      <div className="grid grid-cols-4 gap-2">
         {profiles.map((def) => {
           const sel = on && active.def.id === def.id;
           return (

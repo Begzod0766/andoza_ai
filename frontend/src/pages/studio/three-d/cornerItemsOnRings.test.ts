@@ -19,6 +19,7 @@
  *   Montaj → Isitish (radiator)        → wall «Isitish» (Montaj panel, at the radiators)
  *   Plintus / Karniz                   → floor «Plintus» / ceiling «Karniz»
  */
+import { ROOM_TYPES } from '@/lib/roomType'
 import { describe, it, expect } from 'vitest'
 import i18n from '@/i18n'
 import { buildRadialItems } from './radialMenuItems'
@@ -246,15 +247,15 @@ describe('the radiators on a phone (phone QA 2026-12-07)', () => {
     expect(takePanelFocus('radiator')).toBe(true)
   })
 
-  it('it is in front in a bedroom and the living room, under «Boshqalar» in a bathroom and a kitchen', () => {
-    for (const room of ['yotoqxona', 'mehmonxona', 'kabinet', 'bolalar']) {
-      expect(buildRadialItems(WALL!, phoneRing(room).deps).map((i) => i.key), room).toContain('radiator')
-    }
-    for (const room of ['hammom', 'oshxona', 'balkon']) {
-      const wall = buildRadialItems(WALL!, phoneRing(room).deps)
-      expect(wall.map((i) => i.key), room).not.toContain('radiator')
-      expect(keysOf(find(wall, 'more')!.children!), room).toContain('radiator')
-    }
+  // Phone QA on prod b95b677b: in a kitchen «Isitish» sat under «Boshqalar», the ring's ninth button. In Montaj
+  // the wall ring opens facing Elektr and shows three buttons, so nobody found it. Now it stands right before
+  // Elektr in every room, in view as the ring opens.
+  it.each([...ROOM_TYPES])('in %s it is in front, right before Elektr, in view as the Montaj ring opens', (room) => {
+    const wall = buildRadialItems(WALL!, phoneRing(room).deps).map((i) => i.key)
+    expect(wall, String(room)).toContain('radiator')
+    expect(wall.indexOf('radiator'), String(room)).toBe(wall.indexOf('elektr') - 1)
+    const more = find(buildRadialItems(WALL!, phoneRing(room).deps), 'more')
+    if (more) expect(keysOf(more.children!), String(room)).not.toContain('radiator')
   })
 
   it('not on the floor or the ceiling ring', () => {

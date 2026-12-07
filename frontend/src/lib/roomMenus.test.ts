@@ -65,4 +65,11 @@ describe('splitForRoom', () => {
       expect(wall.indexOf('mebel'), room).toBe(wall.indexOf('elektr') + 1)
     }
   })
+
+  it('puts «Isitish» right before Elektr on every room\'s wall (the Montaj ring opens facing Elektr)', () => {
+    for (const room of ROOM_TYPES) {
+      const wall = ROOM_MENUS[room].wall
+      expect(wall.indexOf('radiator'), room).toBe(wall.indexOf('elektr') - 1)
+    }
+  })
 })

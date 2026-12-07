@@ -42,3 +42,12 @@ describe('MontajSection: a hood socket (kitchen re-check 2026-11-19 R5)', () => 
     expect(screen.getByText('Devor C · 110 sm balandlikda')).toBeInTheDocument()
   })
 })
+
+describe('MontajSection compact (radiators first, phone QA 2026-12-07)', () => {
+  it('says there are no points in a short line, not a centred block', () => {
+    render(<MontajSection compact />)
+    const note = screen.getByTestId('montaj-empty')
+    expect(note.className).not.toContain('py-6')
+    expect(screen.getByText("Elektr nuqtalari yo'q")).toBeInTheDocument()
+  })
+})

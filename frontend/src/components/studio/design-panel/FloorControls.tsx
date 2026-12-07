@@ -73,7 +73,7 @@ export function FloorPatternGroup() {
   return (
     <div className="mt-5">
       <h3 className="text-sm font-semibold text-ink mb-2">{t("studio.dp.pattern")}</h3>
-      <div className="grid grid-cols-3 gap-2">
+      <div className="grid grid-cols-4 gap-2">
         {FLOOR_PATTERN_DEFS.map((def) => {
           const active = floorPattern?.id === def.id;
           return (
@@ -161,7 +161,7 @@ export function SkirtingGroup() {
   return (
     <div className="mt-5">
       <h3 className="text-sm font-semibold text-ink mb-2">{t("studio.shared.plintus")}</h3>
-      <div className="grid grid-cols-3 gap-2">
+      <div className="grid grid-cols-4 gap-2">
         {profiles.map((def) => {
           const on = !off && active.def.id === def.id;
           return (
