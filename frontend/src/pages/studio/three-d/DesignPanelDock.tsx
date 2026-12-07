@@ -59,7 +59,7 @@ export function DesignPanelDock({
           rounded top (on iOS a sticky bar still let a row show above it: mobile QA re-check 2026-11-12, #244). */}
       <div
         data-testid="design-panel-handle"
-        className="shrink-0 relative h-11 flex items-center justify-end px-2 touch-none"
+        className="shrink-0 relative h-10 flex items-center justify-end px-2 pt-1 touch-none"
         onTouchStart={(e) => { touchY.current = e.touches[0]?.clientY ?? null; }}
         onTouchEnd={(e) => {
           const start = touchY.current;

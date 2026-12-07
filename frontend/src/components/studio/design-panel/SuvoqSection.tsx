@@ -211,7 +211,7 @@ export function SuvoqSection({
         <span className="text-[10px] font-bold text-ink-muted uppercase tracking-widest block mb-1.5">
           {t("studio.dp.concrete_texture")}
         </span>
-        <div className="grid grid-cols-2 gap-2" role="listbox" aria-label={t("studio.dp.concrete_texture")}>
+        <div className="grid grid-cols-4 gap-2" role="listbox" aria-label={t("studio.dp.concrete_texture")}>
           {PLASTER_FINISHES.map((f) => {
             const url = plasterTextureUrl(f);
             const active = currentCoveringUrl === url;
@@ -230,7 +230,7 @@ export function SuvoqSection({
                   className="block h-12 w-full"
                   style={{ backgroundImage: `url("${url}")`, backgroundSize: '120px 120px' }}
                 />
-                <span className="block px-1.5 py-1 text-[11px] font-semibold text-ink bg-card">
+                <span className="block truncate px-1 py-1 text-[10px] leading-tight font-semibold text-ink bg-card">
                   {t(f.nameKey)}
                 </span>
               </button>

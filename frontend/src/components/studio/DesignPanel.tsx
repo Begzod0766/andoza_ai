@@ -323,7 +323,8 @@ export function DesignPanel({ room, phase, selectedWall, onWallChange, selectedL
         className="hidden"
         onChange={handleTextureUpload}
       />
-      <div className="p-4 space-y-5">
+      {/* The sheet's header (DesignPanelDock) sits right above: no top padding of its own, no empty band. */}
+      <div className="px-4 pt-1 pb-4 space-y-5">
 
         {phase === 'boyoq' && (
           <WallSection
