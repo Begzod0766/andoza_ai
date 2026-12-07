@@ -261,3 +261,18 @@ describe('the radiators on a phone (phone QA 2026-12-07)', () => {
     for (const ring of [FLOOR, CEILING]) expect(keysOf(buildRadialItems(ring!, phoneRing('mehmonxona').deps))).not.toContain('radiator')
   })
 })
+
+describe('Shpaklovka on a phone (phone QA 2026-12-07)', () => {
+  it.each(ROOMS)('the wall ring of %s opens the Shpaklovka panel, next to «Suvoq»', (room) => {
+    const { calls, deps } = phoneRing(room)
+    const wall = buildRadialItems(WALL!, { ...(deps as object), setPlasterLayer: () => {} } as never)
+    const item = find(wall, 'shpaklovka')
+    expect(item, String(room)).toBeDefined()
+    expect(item!.label).toBe(i18n.t('studio.lib.stage.shpaklovka'))
+    expect(item!.closesMenu).toBe(true)
+    const keys = keysOf(wall)
+    expect(keys.indexOf('shpaklovka')).toBeGreaterThan(keys.indexOf('suvoq'))
+    item!.onSelect()
+    expect(calls).toEqual([['phase', 'shpaklovka'], ['panel', true]])
+  })
+})

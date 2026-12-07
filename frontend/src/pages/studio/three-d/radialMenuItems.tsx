@@ -356,6 +356,9 @@ function surfaceItems(r: NonNullable<RadialState>, deps: RadialDeps): RadialItem
           onSelect: () => setPlasterLayer(mm),
         })), panelItem('suvoq:panel', i18n.t('studio.dp.shop_plaster'), 'suvoq')],
       } satisfies RadialItem] : []),
+      // The putty coat over the plaster (phone QA 2026-12-07): its panel was opened by nothing on a phone. Next to
+      // «Suvoq», the coat it goes on; it has no thickness to pick, so the button opens the panel itself.
+      panelItem('shpaklovka', i18n.t('studio.lib.stage.shpaklovka'), 'shpaklovka'),
       {
         // Window styles, straight from the ring. The sheet that asked for
         // width, height, style and colour is still there for a window that

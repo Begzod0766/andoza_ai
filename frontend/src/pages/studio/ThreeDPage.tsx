@@ -1097,8 +1097,10 @@ export default function ThreeDPage() {
               roomId={storeRoomId === room.id ? room.id : undefined}
               stages={stages}
               view={viewStage}
-              // Demontaj has nothing to show in the 3D: its panel is the stage (phone QA 2026-12-06 #1).
-              onPick={(p) => { pickStage(p); if (p === 'demontaj') setShowPanel(true); }}
+              // A stage picked here opens its panel too (owner 2026-12-07, «Ha, tuzat»): before, only Demontaj did
+              // (phone QA 2026-12-06 #1) and the rest only turned the 3D. «Tayyor xona» (onFull) has no panel.
+              onPick={pickStage}
+              onOpenPanel={() => setShowPanel(true)}
               onFull={() => setViewStage('full')}
               flat={flatShown && showsEditingCorners({ panorama, cameraStation })
                 ? { on: focusedRoomId === null, toggle: () => setFocusedRoomId(focusedRoomId === null ? room.id : null) } : undefined}

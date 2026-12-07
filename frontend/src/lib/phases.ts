@@ -35,6 +35,15 @@ export const RENO_STAGES: Array<{ key: PhaseKey; labelKey: TKey }> = [
 ]
 
 /**
+ * Whether picking `stage` in the phone's ⋮ stage list opens the design panel at it (owner 2026-12-07, «Ha,
+ * tuzat»): every renovation stage has a section in DesignPanel, so each does. «Tayyor xona» (the finished
+ * room, view 'full') is not a stage and has no panel: picking it only changes the 3D view.
+ */
+export function stageOpensPanel(stage: PhaseKey | 'full'): stage is PhaseKey {
+  return stage !== 'full' && RENO_STAGES.some((s) => s.key === stage)
+}
+
+/**
  * The two plumbing stages (spec 2026-11-18, once one "Santexnika"): Quvurlar, the pipes run before
  * the walls are plastered, and Jihozlar, the fixtures set after the tiles and the floor.
  */

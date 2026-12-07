@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Baby, Bath, BedDouble, Briefcase, Building2, CookingPot, Fence, Home, Tv, type LucideIcon } from 'lucide-react'
 import { ROOM_TYPES, guessRoomType, type RoomType } from '@/lib/roomType'
-import type { PhaseKey, RENO_STAGES } from '@/lib/phases'
+import { stageOpensPanel, type PhaseKey, type RENO_STAGES } from '@/lib/phases'
 import type { ViewStage } from '@/lib/stageView'
 import { useRoomStore } from '@/store/roomStore'
 import { MENU_ICON, MENU_ROW } from './menuRow'
@@ -45,12 +45,15 @@ function Chevron({ open }: { open: boolean }) {
  * rooms «Butun kvartira» switches the whole flat (the other rooms are listed further down the menu).
  * A pick closes the menu.
  */
-export function PhoneMenuRows({ roomId, stages, view, onPick, onFull, flat, onDone }: {
+export function PhoneMenuRows({ roomId, stages, view, onPick, onOpenPanel, onFull, flat, onDone }: {
   /** The room the store holds, or undefined while it loads (no kind row then: a pick is PATCHed). */
   roomId?: string
   stages: typeof RENO_STAGES
   view: ViewStage
   onPick: (phase: PhaseKey) => void
+  /** Opens the design panel, after `onPick`, for a stage that has one (lib/phases stageOpensPanel): every
+   *  renovation stage; never «Tayyor xona», which only changes the view (owner 2026-12-07, «Ha, tuzat»). */
+  onOpenPanel?: () => void
   onFull: () => void
   flat?: { on: boolean; toggle(): void }
   /** Closes the ⋮ menu. */
@@ -89,7 +92,7 @@ export function PhoneMenuRows({ roomId, stages, view, onPick, onFull, flat, onDo
         {open === 'stage' && (
           <div data-testid="menu-stage-list" className="space-y-0.5 px-2 pb-2">
             {stages.map((s) => (
-              <button key={s.key} type="button" className={SUB_ROW(view === s.key)} onClick={() => pickStage(() => onPick(s.key))}>
+              <button key={s.key} type="button" className={SUB_ROW(view === s.key)} onClick={() => pickStage(() => { onPick(s.key); if (stageOpensPanel(s.key)) onOpenPanel?.() })}>
                 <StageIcon stage={s.key} size={16} />{t(s.labelKey)}
               </button>
             ))}
