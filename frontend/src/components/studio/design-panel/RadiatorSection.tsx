@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { nanoid } from "nanoid";
 import { useTranslation } from "react-i18next";
 import { useRoomStore } from "@/store/roomStore";
@@ -9,6 +10,7 @@ import {
   M2_PER_SECTION, RADIATOR_MAX_SECTIONS, RADIATOR_MIN_SECTIONS,
   autoRadiators, saneRadiators, suggestedSections, windowSpots,
 } from "@/lib/radiator";
+import { onPanelFocus, takePanelFocus } from "@/lib/panelFocus";
 
 /**
  * "Isitish" — the room's heating radiators (part D, 2026-12-06), in the Montaj stage. One tap puts
@@ -28,6 +30,15 @@ export function RadiatorSection() {
   const placed = radiators.reduce((n, r) => n + r.sections, 0);
   const hasWindows = windowSpots(geometry).length > 0;
 
+  // The wall ring's «Isitish» opens the Montaj panel for this section: bring it into view, below the
+  // electrical points (phone QA 2026-12-07).
+  const sectionRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const show = () => sectionRef.current?.scrollIntoView?.({ block: "start", behavior: "smooth" });
+    if (takePanelFocus("radiator")) show();
+    return onPanelFocus("radiator", show);
+  }, []);
+
   const save = (next: Radiator[]) => setDesignState({ radiators: next });
   const patch = (id: string, p: Partial<Radiator>) => save(radiators.map((r) => (r.id === id ? { ...r, ...p } : r)));
 
@@ -39,7 +50,7 @@ export function RadiatorSection() {
   }
 
   return (
-    <section className="space-y-3 mt-6 pt-4 border-t border-line" aria-labelledby="radiator-title">
+    <section ref={sectionRef} className="space-y-3 mt-6 pt-4 border-t border-line" aria-labelledby="radiator-title" data-testid="radiator-section">
       <div>
         <h3 id="radiator-title" className="mb-1 text-sm font-semibold text-ink">{t("studio.dp.rad_title")}</h3>
         <p className="text-[11px] leading-snug text-ink-muted">

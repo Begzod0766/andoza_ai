@@ -4,6 +4,7 @@ import i18n from "@/i18n";
 import type { PhaseKey } from "@/lib/phases";
 import type { RadialState } from "./useSurfaceRadialMenu";
 import { electricalCatalogFor } from "@/pages/studio/placement/constants";
+import { requestPanelFocus } from "@/lib/panelFocus";
 import { LIGHT_TYPES } from "@/lib/lightCatalog";
 import { trimLabel, trimProfilesOf } from "@/lib/trimProfiles";
 import { WINDOW_STYLES } from "@/lib/windowStyles";
@@ -155,6 +156,13 @@ function surfaceItems(r: NonNullable<RadialState>, deps: RadialDeps): RadialItem
   /** «Demontaj» (phone QA 2026-12-06 #1): the old finish to strip is picked in the Demontaj panel, which
    *  nothing on a phone opened after #502. On the wall and the floor rings, under «Boshqalar». */
   const demontajItem = (): RadialItem => panelItem('demontaj', i18n.t('studio.lib.stage.demontaj'), 'demontaj');
+  /** «Isitish» (phone QA 2026-12-07): the radiators are set in the Montaj panel, under the electrical points,
+   *  and a phone reached them only through Elektr's last button. Its own wall button opens the panel at them. */
+  const radiatorItem = (): RadialItem => ({
+    key: 'radiator', label: i18n.t('studio.radial.isitish'), icon: <Heater size={20} strokeWidth={1.8} />,
+    closesMenu: true,
+    onSelect: () => { requestPanelFocus('radiator'); setActivePhase('montaj'); setShowPanel(true); },
+  });
   /** The catalog's plumbing fixtures as ring buttons (phone): `place` puts the picked one. */
   const shopFixtures = (placement: 'any' | 'devor', place: (pick: MebelPick) => void): RadialItem[] => {
     const fixtures = plumbingForRoom(mebel?.catalog ?? [], kind)
@@ -422,6 +430,7 @@ function surfaceItems(r: NonNullable<RadialState>, deps: RadialDeps): RadialItem
         }],
       },
       ...mebelButton('devor'),
+      radiatorItem(),
       ...santexnika(),
       demontajItem(),
     ];
@@ -542,9 +551,9 @@ function surfaceItems(r: NonNullable<RadialState>, deps: RadialDeps): RadialItem
         key: 'ceiling', label: i18n.t('studio.radial.shift_turi'), icon: RadialIcons.ceiling,
         childLabel: i18n.t('studio.radial.shift_turi'),
         onSelect: () => {},
-        // No panel escape here: the shape is the whole choice, and the drop,
-        // border and cove light are still reachable from the design panel
-        // itself.
+        // The shape, then the panel (phone QA 2026-12-07): a stretch ceiling's film, the drop, the border
+        // and the cove light are set in the Bo'yoq panel's «Shift», which a phone reached only through a
+        // wall's Rang and that panel's chips once #502 took the docked panel away.
         children: [
           ...CEILING_DESIGNS.map((cd) => ({
             key: `ceil:${cd.id}`,
@@ -554,6 +563,11 @@ function surfaceItems(r: NonNullable<RadialState>, deps: RadialDeps): RadialItem
             hideLabel: true,
             onSelect: () => setCeilingDesign(cd.id),
           })),
+          {
+            key: 'ceiling:panel', label: i18n.t('studio.radial.panel_shift'), icon: RadialIcons.add,
+            closesMenu: true,
+            onSelect: () => { setSelectedWall('CEILING'); setActivePhase('boyoq'); setShowPanel(true); },
+          },
         ],
       },
     ];

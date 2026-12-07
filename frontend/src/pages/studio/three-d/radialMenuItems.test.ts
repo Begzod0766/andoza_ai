@@ -67,7 +67,7 @@ describe('tapping a wall', () => {
   it('offers paint, paper, tile, a window, a door and the electrics', () => {
     const { deps } = harness()
     expect(buildRadialItems(WALL!, deps as never).map((i) => i.label))
-      .toEqual(['Rang', 'Oboy', 'Kafel', 'Oyna', 'Eshik', 'Elektr', 'Demontaj'])
+      .toEqual(['Rang', 'Oboy', 'Kafel', 'Oyna', 'Eshik', 'Elektr', 'Isitish', 'Demontaj'])
   })
 
   it('tiles the wall with the size and the face that were picked', () => {
@@ -290,15 +290,25 @@ describe('tapping the ceiling', () => {
     const { calls, deps } = harness()
     const shift = buildRadialItems(CEILING!, deps as never).find((i) => i.key === 'ceiling')!
     expect(shift.label).toBe('Shift turi')
-    const profiles = shift.children!
+    // The profiles, then «Shift paneli» last (phone QA 2026-12-07).
+    const profiles = shift.children!.filter((c) => c.key.startsWith('ceil:'))
     expect(profiles.length).toBe(CEILING_DESIGNS.length)
-    // No panel escape: the shape is the whole choice here.
-    expect(profiles.some((c) => c.key === 'ceil:panel')).toBe(false)
+    expect(shift.children!.map((c) => c.key)).toEqual([...profiles.map((c) => c.key), 'ceiling:panel'])
     // Picked by eye: the drawing carries it, a name under each is noise.
     expect(profiles.every((c) => c.hideLabel && c.fill != null)).toBe(true)
     profiles.find((c) => c.key === 'ceil:floating')!.onSelect()
     expect(calls).toContainEqual(['ceiling', 'floating'])
     expect(calls.some((c) => c[0] === 'panel')).toBe(false)
+  })
+
+  it('«Shift paneli» opens the Bo\'yoq panel at the ceiling: a stretch film, the drop, the cove light (phone QA 2026-12-07)', () => {
+    const { calls, deps } = harness()
+    const shift = buildRadialItems(CEILING!, deps as never).find((i) => i.key === 'ceiling')!
+    const panel = shift.children!.find((c) => c.key === 'ceiling:panel')!
+    expect(panel.label).toBe('Shift paneli')
+    expect(panel.closesMenu).toBe(true)
+    panel.onSelect()
+    expect(calls).toEqual([['selectWall', 'CEILING'], ['phase', 'boyoq'], ['panel', true]])
   })
 })
 
@@ -652,7 +662,7 @@ describe('the rings by room type (spec 2026-12-01)', () => {
   it('changes nothing in a room of no known type: no «Boshqalar»', () => {
     for (const roomType of [undefined, 'garaj']) {
       expect(keys(buildRadialItems(WALL!, full(roomType) as never)))
-        .toEqual(['paint', 'oboy', 'wall-kafel', 'window', 'door', 'new-room', 'elektr', 'demontaj'])
+        .toEqual(['paint', 'oboy', 'wall-kafel', 'window', 'door', 'new-room', 'elektr', 'radiator', 'demontaj'])
       expect(keys(buildRadialItems(FLOOR!, full(roomType) as never))).toEqual(['parket', 'kafel', 'skirting', 'floor:panel', 'demontaj'])
       expect(keys(buildRadialItems(CEILING!, full(roomType) as never))).toEqual(['light', 'karniz', 'ceiling'])
     }
@@ -661,27 +671,27 @@ describe('the rings by room type (spec 2026-12-01)', () => {
   it('puts each room\'s own buttons in front and the rest under «Boshqalar», last', () => {
     const expected: Record<string, Record<keyof typeof SURFACES, [string[], string[]]>> = {
       hammom: {
-        WALL: [['wall-kafel', 'paint', 'santexnika', 'elektr', 'window', 'door'], ['oboy', 'new-room', 'demontaj']],
+        WALL: [['wall-kafel', 'paint', 'santexnika', 'elektr', 'window', 'door'], ['oboy', 'new-room', 'radiator', 'demontaj']],
         FLOOR: [['kafel', 'skirting', 'floor:panel'], ['parket', 'demontaj']],
         CEILING: [['light', 'ceiling'], ['karniz']],
       },
       oshxona: {
-        WALL: [['paint', 'wall-kafel', 'santexnika', 'elektr', 'window', 'door', 'oboy'], ['new-room', 'demontaj']],
+        WALL: [['paint', 'wall-kafel', 'santexnika', 'elektr', 'window', 'door', 'oboy'], ['new-room', 'radiator', 'demontaj']],
         FLOOR: [['kafel', 'parket', 'skirting', 'floor:panel'], ['demontaj']],
         CEILING: [['light', 'ceiling', 'karniz'], []],
       },
       yotoqxona: {
-        WALL: [['paint', 'oboy', 'elektr', 'window', 'door'], ['wall-kafel', 'new-room', 'demontaj']],
+        WALL: [['paint', 'oboy', 'elektr', 'radiator', 'window', 'door'], ['wall-kafel', 'new-room', 'demontaj']],
         FLOOR: [['parket', 'skirting', 'floor:panel'], ['kafel', 'demontaj']],
         CEILING: [['light', 'ceiling', 'karniz'], []],
       },
       mehmonxona: {
-        WALL: [['paint', 'oboy', 'elektr', 'window', 'door', 'new-room'], ['wall-kafel', 'demontaj']],
+        WALL: [['paint', 'oboy', 'elektr', 'radiator', 'window', 'door', 'new-room'], ['wall-kafel', 'demontaj']],
         FLOOR: [['parket', 'skirting', 'floor:panel'], ['kafel', 'demontaj']],
         CEILING: [['light', 'ceiling', 'karniz'], []],
       },
       balkon: {
-        WALL: [['paint', 'wall-kafel', 'elektr', 'window', 'door'], ['oboy', 'new-room', 'demontaj']],
+        WALL: [['paint', 'wall-kafel', 'elektr', 'window', 'door'], ['oboy', 'new-room', 'radiator', 'demontaj']],
         FLOOR: [['kafel', 'skirting', 'floor:panel'], ['parket', 'demontaj']],
         CEILING: [['light', 'ceiling'], ['karniz']],
       },
