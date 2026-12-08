@@ -27,16 +27,15 @@ beforeEach(() => {
 describe('SantexnikaSection: water layout', () => {
   it('tees until a collector is picked; the summary then counts a line to each point', () => {
     render(<SantexnikaSection part="quvurlar" bathroom />)
-    const pick = screen.getByLabelText("Suv tarmog'i") as HTMLSelectElement
-    expect(pick.value).toBe('')
+    expect(screen.getByRole('tab', { name: 'Uchlik' })).toHaveAttribute('aria-selected', 'true')
     const tees = waterM()
-    fireEvent.change(pick, { target: { value: 'collector' } })
+    fireEvent.click(screen.getByRole('tab', { name: 'Kollektor' }))
     expect(useRoomStore.getState().designState.waterScheme).toBe('collector')
     expect(useRoomStore.getState().isDirty).toBe(true)
     // 6 m + 1.2 m of risers with tees; 10 m + 1.2 with a collector, both × 1.15.
     expect(tees).toBeCloseTo(8.3, 1)
     expect(waterM()).toBeCloseTo(12.9, 1)
-    fireEvent.change(pick, { target: { value: '' } })
+    fireEvent.click(screen.getByRole('tab', { name: 'Uchlik' }))
     expect(useRoomStore.getState().designState.waterScheme).toBeUndefined()
   })
   it('not in the Jihozlar panel', () => {

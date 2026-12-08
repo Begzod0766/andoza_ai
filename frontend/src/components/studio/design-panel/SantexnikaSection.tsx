@@ -10,6 +10,7 @@ import { isElectricRail, withRailPoints } from "@/lib/towelRail";
 import { ShopPickList } from "./ShopPickList";
 import { PlumbingFixtures } from "./PlumbingFixtures";
 import { WallChips } from "./WallChips";
+import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { useWallItemClashes } from "@/features/studio/wallItemClashes";
 import { useBoilerHomeless, useFixtureClearances, useFixtureOverlaps, useHatchBlockers } from "@/features/studio/fixtureClearance";
 import { isDishwasher, isKitchenSink, withWasherPoints } from "@/lib/washer";
@@ -282,14 +283,20 @@ export function SantexnikaSection({ part, bathroom = false }: {
         {t("studio.santexnika.demolition")}
       </label>
       {/* Tees until a collector is picked (2026-11-18): the estimate reads only an exact "collector". */}
-      <label className="flex items-center justify-between gap-2 text-[12px] text-ink">
-        {t("studio.santexnika.water_scheme")}
-        <select aria-label={t("studio.santexnika.water_scheme")} value={collector ? "collector" : ""} className={`${field} w-auto`}
-          onChange={(e) => setDesignState({ waterScheme: e.target.value === "collector" ? "collector" : undefined })}>
-          <option value="">{t("studio.santexnika.water_scheme_tee")}</option>
-          <option value="collector">{t("studio.santexnika.water_scheme_collector")}</option>
-        </select>
-      </label>
+      {/* Chips, not a native select (2026-12-08): the OS picker is oversized on the phone. */}
+      <div className="space-y-1.5 text-[12px] text-ink">
+        <p>{t("studio.santexnika.water_scheme")}</p>
+        <SegmentedControl size="sm" block aria-label={t("studio.santexnika.water_scheme")}
+          value={collector ? "collector" : "tee"}
+          onChange={(v) => setDesignState({ waterScheme: v === "collector" ? "collector" : undefined })}
+          options={[
+            { value: "tee", label: t("studio.santexnika.water_scheme_tee") },
+            { value: "collector", label: t("studio.santexnika.water_scheme_collector") },
+          ]} />
+        <p className="text-[11px] text-ink-muted">
+          {t(collector ? "studio.santexnika.water_scheme_collector_hint" : "studio.santexnika.water_scheme_tee_hint")}
+        </p>
+      </div>
       <label className="flex items-center gap-2 text-[12px] text-ink">
         <input type="checkbox" checked={pipesInWall !== false} onChange={(e) => setDesignState({ pipesInWall: e.target.checked })} />
         {t("studio.santexnika.in_wall")}
@@ -367,15 +374,17 @@ export function SantexnikaSection({ part, bathroom = false }: {
         ["bathScreen", "screen_bath", bathScreen, screenedBaths(furniture, catalog).length > 0],
         ["showerScreen", "screen_shower", showerScreen, screenedShowers(furniture, catalog).length > 0],
       ] as const).map(([key, label, value, shown]) => shown && (
-        <label key={key} className="flex items-center justify-between gap-2 text-[12px] text-ink">
-          {t(`studio.santexnika.${label}`)}
-          <select aria-label={t(`studio.santexnika.${label}`)} value={value ?? ""} className={`${field} w-auto`}
-            onChange={(e) => setDesignState({ [key]: screenChoice(e.target.value) ?? undefined })}>
-            <option value="">{t("studio.santexnika.screen_none")}</option>
-            <option value="glass">{t("studio.santexnika.screen_glass")}</option>
-            <option value="curtain">{t("studio.santexnika.screen_curtain")}</option>
-          </select>
-        </label>
+        <div key={key} className="space-y-1.5 text-[12px] text-ink">
+          <p>{t(`studio.santexnika.${label}`)}</p>
+          <SegmentedControl size="sm" block aria-label={t(`studio.santexnika.${label}`)}
+            value={value ?? "none"}
+            onChange={(v) => setDesignState({ [key]: screenChoice(v) ?? undefined })}
+            options={[
+              { value: "none", label: t("studio.santexnika.screen_none") },
+              { value: "glass", label: t("studio.santexnika.screen_glass") },
+              { value: "curtain", label: t("studio.santexnika.screen_curtain") },
+            ]} />
+        </div>
       ))}
 
       {bathroom && (
