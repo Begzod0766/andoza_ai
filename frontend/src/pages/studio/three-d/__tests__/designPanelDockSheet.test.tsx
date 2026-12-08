@@ -134,3 +134,25 @@ describe('each panel opens at its top', () => {
     expect(screen.getByTestId('design-panel-mobile').hasAttribute('data-radial-exempt')).toBe(true)
   })
 })
+
+// QA #9 (2026-12-08): the 3D took ~20 s on a phone. The closed sheet still rendered its panel, and the
+// furniture stage's catalog downloaded ~60–140 thumbnails (~1 MB on prod) nobody could see, racing the sky and
+// the walls' textures. The panel now mounts the first time the sheet opens, and stays mounted after.
+describe('the panel waits for the sheet to open', () => {
+  it('closed from the start, the panel is not rendered', () => {
+    render(<DesignPanelDock {...props('mebel')} showPanel={false} />)
+    expect(screen.queryByText('panel')).toBeNull()
+    // The sheet itself is still there, so it can slide up when opened.
+    expect(screen.getByTestId('design-panel-mobile')).toBeTruthy()
+  })
+  it('opening the sheet renders the panel', () => {
+    const { rerender } = render(<DesignPanelDock {...props('mebel')} showPanel={false} />)
+    rerender(<DesignPanelDock {...props('mebel')} />)
+    expect(screen.getByText('panel')).toBeTruthy()
+  })
+  it('closing it again keeps the panel, so it slides away with its content', () => {
+    const { rerender } = render(<DesignPanelDock {...props('mebel')} />)
+    rerender(<DesignPanelDock {...props('mebel')} showPanel={false} />)
+    expect(screen.getByText('panel')).toBeTruthy()
+  })
+})

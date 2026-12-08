@@ -68,7 +68,7 @@ export interface SkyRadiance {
   readonly peakRadiance: number
 }
 
-/** `public/hdri/qwantani_moonrise_puresky_1k.exr`, as measured 2026-10-02. */
+/** `public/hdri/qwantani_moonrise_puresky_1k.exr`, as measured 2026-10-02 (now shipped as the `.hdr` of the same pixels: see `lib/hdri.ts`). */
 export const MOONRISE_SKY: SkyRadiance = {
   meanRadiance: 1.083,
   skyMeanRadiance: 1.782,
