@@ -3,9 +3,9 @@
 Production carries two *separate* real supplier catalogs, seeded months apart:
 
   * `app/seed_catalog.py` — Qurilish Bozori / Stroy Master / Leroy Merlin
-    Tashkent, plus materials, ustalar and the multi-dealer material_offers.
+    Tashkent, plus materials and the multi-dealer material_offers.
   * `app/seeds.py` — Hamkor Qurilish / Unitile Toshkent / LaminatShop, plus
-    9 materials and 5 ustalar. Seeded by hand in September; nothing
+    9 materials. Seeded by hand in September; nothing
     automated ever ran it, so edits to that file reached no database.
 
 `app/seed_partners.py` is the entry point that closes that gap, and the
@@ -176,7 +176,8 @@ async def test_running_both_seeders_twice_leaves_one_row_per_natural_key(session
     assert set(store_names) == (
         {s["name"] for s in seed_catalog.STORES} | {s["name"] for s in seeds.STORES}
     )
-    assert len(usta_phones) == len(seed_catalog.USTALAR) + len(seeds.USTALAR)
+    # QA #6: no seeder writes ustalar any more (see test_no_seeder_writes_ustalar).
+    assert usta_phones == []
     assert len(material_keys) == len(seed_catalog.MATERIALS) + len(seeds.MATERIALS)
 
 
@@ -220,14 +221,10 @@ async def test_each_seeder_only_ever_writes_its_own_stores_materials(session):
 
 @pytest.mark.asyncio
 async def test_seeding_does_not_overwrite_an_edited_row(session):
-    """Admins edit stores/ustalar through /admin/catalog; a deploy-time
+    """Admins edit the catalog through /admin/catalog; a deploy-time
     reseed must not revert those edits back to the literals in the file."""
     await _run_every_seeder()
 
-    usta = next(u for u in session.of(Usta) if u.phone == seeds.USTALAR[0]["phone"])
-    usta.verified = False
-    usta.rating = 3.0
-    usta.jobs_count = 999
     material = next(
         m for m in session.of(Material) if m.name_uz == seeds.MATERIALS[0]["name_uz"]
     )
@@ -235,9 +232,6 @@ async def test_seeding_does_not_overwrite_an_edited_row(session):
 
     await _run_every_seeder()
 
-    assert usta.verified is False
-    assert usta.rating == 3.0
-    assert usta.jobs_count == 999
     assert material.price_uzs == 1
 
 
@@ -245,27 +239,21 @@ async def test_seeding_does_not_overwrite_an_edited_row(session):
 # Completeness of what each seeder writes
 # ---------------------------------------------------------------------------
 
-@pytest.mark.parametrize("module", (seed_catalog, seeds), ids=("seed_catalog", "seeds"))
-def test_every_seeded_usta_has_map_coordinates_and_no_stock_face(module):
-    """An usta without lat/lng is listed in U3 but has no pin on the U1 map.
+@pytest.mark.asyncio
+async def test_no_seeder_writes_ustalar(session):
+    """QA #6: the deploy re-inserted ten made-up craftsmen with real-looking
+    phone numbers on every run, and the app offers a "call" button on each.
+    Ustalar now come only from real sign-ups and the admin panel; the old rows
+    are removed once by ``python -m app.remove_demo_ustalar``."""
+    session.add(Usta(id=uuid.uuid4(), name="Haqiqiy Usta", phone="+998935550000",
+                     category="elektrik", is_active=True))
 
-    No seeded usta gets an avatar_url: the old pravatar URLs were random
-    stock faces keyed by phone, so "Sardor Karimov" showed a woman's photo.
-    Without one the apps draw the name's initial in a circle, which is honest
-    for placeholder craftsmen. Driven off the module data, not a hand-written
-    list, so a row added to either USTALAR fails here instead of on a deploy.
-    """
-    for row in module.USTALAR:
-        for field in ("lat", "lng"):
-            assert row.get(field) is not None, (
-                f"{module.__name__}: usta {row['name']!r} has no {field}"
-            )
-        assert row.get("avatar_url") is None, (
-            f"{module.__name__}: usta {row['name']!r} has a stock avatar"
-        )
-        # Tashkent, loosely — catches a swapped lat/lng or a stray decimal.
-        assert 41.0 <= row["lat"] <= 41.6, row["name"]
-        assert 69.0 <= row["lng"] <= 69.6, row["name"]
+    await _run_every_seeder()
+
+    assert [u.name for u in session.of(Usta)] == ["Haqiqiy Usta"]
+    for module in (seed_catalog, seeds, seed_partners):
+        assert not hasattr(module, "USTALAR"), module.__name__
+    assert not hasattr(seeds, "_seed_ustalar")
 
 
 @pytest.mark.parametrize("module", (seed_catalog, seeds), ids=("seed_catalog", "seeds"))

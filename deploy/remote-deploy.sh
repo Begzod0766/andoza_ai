@@ -136,12 +136,14 @@ echo "==> Seeding (idempotent) + clearing materials cache"
 sleep 10
 # Two separate real catalogs, seeded months apart and both live: this one is
 # Qurilish Bozori / Stroy Master / Leroy Merlin Tashkent (+ dealer offers)...
-run_seed app.seed_catalog "stores/materials/ustalar catalog"
+run_seed app.seed_catalog "stores/materials catalog"
 # ...and this one is Hamkor Qurilish / Unitile Toshkent / LaminatShop, which
 # used to be seeded only by hand — so app/seeds.py was edit-it-and-nothing-
 # happens. Both seeders insert only what is missing, keyed on store name /
-# (name_uz, store_id) / usta phone, and neither touches the other's rows.
-run_seed app.seed_partners "partner stores/materials/ustalar"
+# (name_uz, store_id), and neither touches the other's rows. Neither seeds
+# ustalar any more (QA #6): the ten they did were made up, with phone numbers
+# that may be real people's. app.remove_demo_ustalar took them out once.
+run_seed app.seed_partners "partner stores/materials"
 # Norms are what every smeta line prices against; without them the engine
 # silently falls back to hardcoded constants and flags every line approximate.
 # Deliberately NOT folded into `app.seeds` with the catalog above: that runs

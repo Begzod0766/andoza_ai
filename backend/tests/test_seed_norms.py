@@ -108,7 +108,7 @@ def test_both_catalogs_are_seeded_and_neither_clobbers_the_other():
     can match the other's row and silently rewrite or skip it.
 
     Convergence is allowed, but it has to be deliberate — if a store name
-    or an usta phone is ever shared, the two files must first agree on who
+    or a material is ever shared, the two files must first agree on who
     owns that row, because both will then be looking at it on every deploy.
     """
     from app import seed_catalog, seed_partners, seeds
@@ -121,11 +121,6 @@ def test_both_catalogs_are_seeded_and_neither_clobbers_the_other():
         s["name"] for s in seed_catalog.STORES
     }
     assert not shared_stores, f"both seeders now own store(s) {shared_stores}"
-
-    shared_phones = {u["phone"] for u in seeds.USTALAR} & {
-        u["phone"] for u in seed_catalog.USTALAR
-    }
-    assert not shared_phones, f"both seeders now own usta phone(s) {shared_phones}"
 
     # Materials key on (name_uz, store); with store names disjoint the pairs
     # cannot collide, but pin the names too — they are what a reader compares.
