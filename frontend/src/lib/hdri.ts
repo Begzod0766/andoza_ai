@@ -24,29 +24,30 @@ export const DEFAULT_HDRI = '/hdri/kloofendal_partly_cloudy.hdr'
  * the user supplied and asked for as the scene's background atmosphere. It
  * replaces the flat white backdrop the studio had before.
  *
- * Shipped as the original `.exr` rather than converted, which is a departure
- * from `DEFAULT_HDRI` above and worth being explicit about, because the note up
- * there makes an EXR sound like something to avoid. It is not: the problem that
- * note describes was ffmpeg's decoder, not the format. drei's <Environment>
- * reads the extension off the path and reaches for three-stdlib's EXRLoader on
- * `.exr` (see `getLoader` in `useEnvironment.js`), and that loader handles this
- * file as it stands — PIZ-compressed, 32-bit float, 1024x512, verified by
- * decoding it with the very same loader and checking the pixels come out as
- * sky rather than as the silent black ffmpeg produced.
+ * Shipped as Radiance RGBE (`.hdr`), converted from the original 1k `.exr`
+ * on 2026-12-08 (QA #9: the studio took ~20 s to come up on a phone, and this
+ * file was the biggest single download). The EXR was 5.1 MB — 32-bit float,
+ * PIZ-compressed, which a smooth sky barely shrinks, and served without gzip.
+ * The `.hdr` holds the same 1024x512 pixels in 1.25 MB. It was decoded with
+ * three-stdlib's EXRLoader at FloatType and re-encoded as RLE RGBE, then read
+ * back with the RGBELoader drei's <Environment> reaches for on `.hdr`: mean
+ * per-texel difference 0.34%, mean luminance +0.07%, the moon's peak 91,437
+ * against 91,250 — RGBE keeps an 8-bit mantissa, nothing a viewer can see.
+ * Rows are written top-down, as RGBELoader expects (it sets flipY, EXRLoader
+ * does not), so the moon is where it was. `__tests__/moonriseHdriFile.test.ts`
+ * pins the size, the brightness and which way up it is. (The ffmpeg warning
+ * above is about decoding PIZ EXRs; this conversion never used ffmpeg.)
  *
- * Two consequences of keeping the EXR, both deliberate:
+ * drei does not call `setDataType`, so the loader's default half-float
+ * applies and the single brightest pixel — the moon's core — clamps at the
+ * half-float ceiling of 65,504, exactly as it did with the EXR. Harmless: one
+ * pixel, already far past white at any exposure this scene uses.
  *
- *   - 5.1 MB, roughly a third more than the 2k `.hdr` files here. It is fetched
- *     at runtime and excluded from the service worker precache like the rest of
- *     this folder, so it costs nothing to anyone who never opens the studio.
- *
- *   - drei does not call `setDataType`, so the loader's default half-float
- *     applies and the single brightest pixel — the moon's core, around 112,000
- *     — clamps at the half-float ceiling of 65,504 and logs three
- *     `DataUtils.toHalfFloat(): Value out of range` warnings on load. Harmless:
- *     one pixel, already far past white at any exposure this scene uses.
+ * It is fetched at runtime and excluded from the service worker precache like
+ * the rest of this folder, so it costs nothing to anyone who never opens the
+ * studio.
  *
  * How bright this file is, and what that forces, is the subject of
  * `lib/moonriseSky.ts` — read that before changing any intensity around it.
  */
-export const MOONRISE_HDRI = '/hdri/qwantani_moonrise_puresky_1k.exr'
+export const MOONRISE_HDRI = '/hdri/qwantani_moonrise_puresky_1k.hdr'

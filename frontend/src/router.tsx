@@ -11,6 +11,7 @@ import { AppShell } from "@/components/layout/AppShell";
 import { RootLayout } from "@/components/layout/RootLayout";
 import { BrandLoader } from "@/components/BrandLoader";
 import { untilReload } from "@/lib/untilReload";
+import { preloadStudioSky } from "@/lib/preloadStudioSky";
 import { LandingIntro } from "@/components/LandingIntro";
 
 // ---------- Auth guard ----------
@@ -83,7 +84,8 @@ function NotFoundPage() {
 
 const WizardPage = lazy(untilReload(() => import("@/pages/wizard/WizardPage")));
 const StudioPage = lazy(untilReload(() => import("@/pages/studio/StudioPage")));
-const ThreeDPage = lazy(untilReload(() => import("@/pages/studio/ThreeDPage")));
+// The sky file starts with the chunk, not after the canvas mounts (QA #9: ~20 s to a ready 3D on a phone).
+const ThreeDPage = lazy(untilReload(() => { preloadStudioSky(); return import("@/pages/studio/ThreeDPage"); }));
 const PlacementPage = lazy(untilReload(() => import("@/pages/studio/PlacementPage")));
 const IsometricPage = lazy(untilReload(() => import("@/pages/studio/IsometricPage")));
 const WalkthroughPage = lazy(untilReload(() => import("@/pages/studio/WalkthroughPage")));

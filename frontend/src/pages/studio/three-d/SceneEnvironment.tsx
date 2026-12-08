@@ -95,7 +95,7 @@ export function BrandedSky({ sun }: { sun: SunState }) {
  * specular term can see because it samples the map's peak rather than its mean.
  *
  * The flat colour underneath is not a leftover of the white backdrop. It is
- * what stands in for the sky while a 5 MB EXR is still in flight — and if the
+ * what stands in for the sky while the 1.25 MB sky file is still in flight — and if the
  * decode fails outright, since SafeEnvironment's error boundary then renders
  * nothing — so the room never appears against an unset background. It is the
  * fog colour on purpose: fog and backdrop are derived from the same horizon

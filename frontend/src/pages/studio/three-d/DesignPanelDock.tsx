@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Dispatch, SetStateAction } from "react";
 import { DesignPanel } from "@/components/studio/DesignPanel";
@@ -54,6 +54,11 @@ export function DesignPanelDock({
   // cut off and Shpaklovka scrolled down (phone QA 2026-12-07 #1). A layout effect, so it runs before the
   // radiator's «Isitish» scroll, which waits a frame (RadiatorSection).
   const bodyRef = useRef<HTMLDivElement>(null);
+  // The panel mounts the first time the sheet opens and stays mounted after, so it still slides away with its
+  // content. Closed, it rendered anyway: the furniture stage's catalog then fetched every thumbnail (~1 MB on
+  // prod, all off screen) while the 3D was still loading its sky and textures (QA #9, 2026-12-08: ~20 s).
+  const [panelMounted, setPanelMounted] = useState(showPanel);
+  if (showPanel && !panelMounted) setPanelMounted(true);
   useLayoutEffect(() => {
     if (showPanel && bodyRef.current) bodyRef.current.scrollTop = 0;
   }, [activePhase, showPanel]);
@@ -91,9 +96,11 @@ export function DesignPanelDock({
       </div>
       <div ref={bodyRef} data-testid="design-panel-scroll"
         className="flex-1 min-h-0 overflow-y-auto overscroll-contain pb-[env(safe-area-inset-bottom)]">
-        <DesignPanel room={room} phase={activePhase} selectedWall={selectedWall} onWallChange={setSelectedWall}
-          selectedLightId={selectedLightId} onLightChange={selectLight}
-          armedLightType={armedLightType} onArmLight={setArmedLightType} planMode={planMode} />
+        {panelMounted && (
+          <DesignPanel room={room} phase={activePhase} selectedWall={selectedWall} onWallChange={setSelectedWall}
+            selectedLightId={selectedLightId} onLightChange={selectLight}
+            armedLightType={armedLightType} onArmLight={setArmedLightType} planMode={planMode} />
+        )}
       </div>
     </div>
   );

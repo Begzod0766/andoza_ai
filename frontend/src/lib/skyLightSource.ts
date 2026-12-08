@@ -239,7 +239,8 @@ const MOONRISE_ALTITUDE_DEG = 13.795316
 const MOONRISE_SEAM_AZIMUTH_DEG = 216.063549
 
 /**
- * `public/hdri/qwantani_moonrise_puresky_1k.exr`, measured 2026-10-02.
+ * `public/hdri/qwantani_moonrise_puresky_1k.exr`, measured 2026-10-02 — since
+ * 2026-12-08 shipped as the `.hdr` of the same pixels (see `lib/hdri.ts`).
  *
  * Produced by running `findSkyLightSource` over the file decoded offline with
  * three-stdlib's EXRLoader at `FloatType` — the same loader drei's
