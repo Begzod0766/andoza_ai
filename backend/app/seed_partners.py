@@ -6,12 +6,14 @@ Run inside the backend container (this is what deploy/remote-deploy.sh calls)::
 
 What this seeds
 ---------------
-The stores / materials / ustalar defined in ``app.seeds`` — Hamkor Qurilish,
-Unitile Toshkent and LaminatShop, their 9 materials and 5 ustalar. They are
+The stores / materials defined in ``app.seeds`` — Hamkor Qurilish,
+Unitile Toshkent and LaminatShop and their 9 materials. They are
 real suppliers and have been live since they were seeded by hand in
 September; they are a *second* catalog beside the one ``app.seed_catalog``
 writes (Qurilish Bozori, Stroy Master, Leroy Merlin Tashkent), not a
-duplicate of it. The two share no store name, no material and no usta phone.
+duplicate of it. The two share no store name and no material. It used to
+seed 5 ustalar too; those were made up and are no longer seeded (QA #6, see
+``app.remove_demo_ustalar``).
 
 Why this exists instead of ``python -m app.seeds``
 --------------------------------------------------
@@ -24,9 +26,9 @@ down again. One module per concern, each separately re-runnable by hand.
 
 Idempotency
 -----------
-``_seed_stores`` / ``_seed_materials`` / ``_seed_ustalar`` each look the row
-up by its natural key (store ``name``, material ``(name_uz, store_id)``,
-usta ``phone``) and skip it if it is already there, leaving admin edits
+``_seed_stores`` / ``_seed_materials`` each look the row
+up by its natural key (store ``name``, material ``(name_uz, store_id)``)
+and skip it if it is already there, leaving admin edits
 alone. See tests/test_seed_catalogs.py, which runs both seeders twice and
 asserts one row per natural key across both catalogs.
 """
@@ -40,14 +42,11 @@ from sqlalchemy import func, select
 from app.database import AsyncSessionLocal
 from app.models.material import Material
 from app.models.store import Store
-from app.models.usta import Usta
 from app.seeds import (
     MATERIALS,
     STORES,
-    USTALAR,
     _seed_materials,
     _seed_stores,
-    _seed_ustalar,
 )
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s  %(message)s")
@@ -60,13 +59,11 @@ async def seed_partners() -> dict[str, int]:
         async with session.begin():
             store_map = await _seed_stores(session)
             await _seed_materials(session, store_map)
-            await _seed_ustalar(session)
 
         totals = {}
         for label, model in (
             ("stores", Store),
             ("materials", Material),
-            ("ustalar", Usta),
         ):
             totals[label] = int(
                 await session.scalar(select(func.count()).select_from(model)) or 0
@@ -79,11 +76,11 @@ async def main() -> None:
     print("Partner catalog seed complete.")
     print(
         f"  Defined in app.seeds : {len(STORES)} stores,"
-        f" {len(MATERIALS)} materials, {len(USTALAR)} ustalar"
+        f" {len(MATERIALS)} materials"
     )
     print(
         f"  Now in the database  : {totals['stores']} stores,"
-        f" {totals['materials']} materials, {totals['ustalar']} ustalar"
+        f" {totals['materials']} materials"
         " (both catalogs)"
     )
 

@@ -4,23 +4,23 @@ Defines:
   - NORMS (upsert by material_key)
   - STORES — Hamkor Qurilish, Unitile Toshkent, LaminatShop
   - MATERIALS — 9 rows, realistic Tashkent 2024 prices
-  - USTALAR — 5 craftsmen
 
 Rows carry every field the mobile app renders, on a par with
-``app.seed_catalog``: a material has an ``image_url`` and an usta has
-``lat``/``lng`` (U1 map pin). Ustalar get no ``avatar_url``: a stock face did not
-match the name, so the apps show the name's initial until the usta uploads a
-photo. tests/test_seed_catalogs.py pins both.
+``app.seed_catalog``: a material has an ``image_url``; tests/test_seed_catalogs.py
+pins it. No ustalar are seeded (QA #6, 2026-12-08): the five this file used to
+carry were made up, with phone numbers that may belong to real people, and the
+app shows a "call" button on every usta. ``python -m app.remove_demo_ustalar``
+removes the rows already in a database.
 
 This module is the *data*; the deploy runs it through two single-purpose
 entry points, so editing the lists below does reach production:
 
   - ``python -m app.seed_norms``    -> NORMS
-  - ``python -m app.seed_partners`` -> STORES / MATERIALS / USTALAR
+  - ``python -m app.seed_partners`` -> STORES / MATERIALS
 
 ``app.seed_catalog`` seeds a second, entirely separate real catalog
 (Qurilish Bozori, Stroy Master, Leroy Merlin Tashkent). The two share no
-store name, no material and no usta phone; both are seeded on every deploy
+store name and no material; both are seeded on every deploy
 and neither touches the other's rows — see tests/test_seed_catalogs.py.
 
 ``seed()`` below still runs everything at once for a local/first-time
@@ -33,8 +33,8 @@ On a live database prefer the two entry points: they are independent, so a
 catalog problem cannot roll the norms back with it.
 
 Every function here is insert-guarded on a natural key (store ``name``,
-material ``(name_uz, store_id)``, usta ``phone``), and an existing row is
-left exactly as it is — admins edit stores and ustalar through
+material ``(name_uz, store_id)``), and an existing row is
+left exactly as it is — admins edit stores and materials through
 /admin/catalog, and a deploy-time reseed must not revert those edits.
 Norms are the one exception: nothing but this file writes them, so they are
 upserted and a corrected coverage figure reaches production on the next
@@ -51,7 +51,6 @@ from app.database import AsyncSessionLocal
 from app.models.material import Material
 from app.models.norm import Norm
 from app.models.store import Store
-from app.models.usta import Usta
 # Same slug helper the other catalog uses, so both files build the same
 # image-URL shape from a material name. Data-free formatting helper only —
 # the two catalogs stay independent otherwise.
@@ -348,98 +347,13 @@ MATERIALS: list[dict] = [
     },
 ]
 
-# Ustalar: name, category, district, phone, telegram, lat, lng, verified,
-# rating, jobs_count, price_min, price_max.
-#
-# lat/lng exist so the row gets a pin on the U1 map — an usta without them is
-# listed in U3 but invisible on the map. These are DEMO COORDINATES, not
-# surveyed business addresses: each one is its district's anchor point from
-# app.seed_catalog.USTALAR (which took them from the Flutter mock in
-# lib/providers/masters_provider.dart, since replaced by backend wiring),
-# nudged a few hundred metres so two pins never land on the same spot. Treat
-# them as "somewhere in this district", which is all the U4 profile claims —
-# it draws an approximate-area circle, never an exact pin.
-USTALAR: list[dict] = [
-    {
-        "name": "Sardor Karimov",
-        "category": "elektrik",
-        "district": "Chilonzor",
-        "phone": "+998901111101",
-        "telegram": "@sardor_elektrik",
-        "lat": 41.2962,
-        "lng": 69.2438,
-        "verified": True,
-        "rating": 4.80,
-        "jobs_count": 127,
-        # price per point (nuqta): 50 000 – 80 000 UZS
-        "price_min": 50_000,
-        "price_max": 80_000,
-    },
-    {
-        "name": "Jahongir Toshmatov",
-        "category": "malyar",
-        "district": "Yunusobod",
-        "phone": "+998901111102",
-        "telegram": "@jahongir_malyar",
-        "lat": 41.3148,
-        "lng": 69.2761,
-        "verified": True,
-        "rating": 4.60,
-        "jobs_count": 89,
-        "price_min": 40_000,
-        "price_max": 65_000,
-    },
-    {
-        "name": "Bekzod Ergashev",
-        "category": "laminat",
-        "district": "Mirzo-Ulugbek",
-        "phone": "+998901111103",
-        "telegram": "@bekzod_laminat",
-        "lat": 41.3229,
-        "lng": 69.2335,
-        "verified": True,
-        "rating": 4.90,
-        "jobs_count": 203,
-        "price_min": 35_000,
-        "price_max": 55_000,
-    },
-    {
-        "name": "Ulugbek Nazarov",
-        "category": "santexnik",
-        "district": "Shayxontohur",
-        "phone": "+998901111104",
-        "telegram": "@ulugbek_santex",
-        "lat": 41.2812,
-        "lng": 69.2806,
-        "verified": True,
-        "rating": 4.50,
-        "jobs_count": 56,
-        "price_min": 60_000,
-        "price_max": 100_000,
-    },
-    {
-        "name": "Dilnoza Yusupova",
-        "category": "brigada",
-        "district": "Chilonzor",
-        "phone": "+998901111105",
-        "telegram": "@dilnoza_brigada",
-        "lat": 41.3031,
-        "lng": 69.2367,
-        "verified": True,
-        "rating": 4.70,
-        "jobs_count": 34,
-        "price_min": 200_000,
-        "price_max": 350_000,
-    },
-]
 
 
 # ---------------------------------------------------------------------------
 # Deterministic image URLs, derived so a row added above can't forget them.
 # Same placeholder service and key scheme as app.seed_catalog: materials use
 # picsum keyed by a slug of name_uz (the shop cards S1/S3 fall back to a bare
-# icon without one). Ustalar deliberately get no avatar: random stock faces
-# (pravatar) did not match the names, so the apps show the initial instead.
+# icon without one).
 # ---------------------------------------------------------------------------
 for _m in MATERIALS:
     _m["image_url"] = f"https://picsum.photos/seed/{_slugify(_m['name_uz'])}/600/400"
@@ -538,41 +452,6 @@ async def _seed_materials(session, store_map: dict[str, Store]) -> None:
     await session.flush()
 
 
-async def _seed_ustalar(session) -> None:
-    """Insert ustalar that don't exist (matched by phone).
-
-    An existing usta is left alone: rating/jobs_count/verified are admin- and
-    app-maintained, not ours to reset.
-    """
-    for data in USTALAR:
-        result = await session.execute(
-            select(Usta).where(Usta.phone == data["phone"])
-        )
-        usta = result.scalar_one_or_none()
-        if usta is None:
-            usta = Usta(
-                name=data["name"],
-                category=data["category"],
-                district=data["district"],
-                lat=data["lat"],
-                lng=data["lng"],
-                phone=data["phone"],
-                telegram=data["telegram"],
-                avatar_url=data.get("avatar_url"),
-                verified=data["verified"],
-                rating=data["rating"],
-                jobs_count=data["jobs_count"],
-                price_min=data["price_min"],
-                price_max=data["price_max"],
-                is_active=True,
-            )
-            session.add(usta)
-            log.info("Usta created: %s (%s)", data["name"], data["category"])
-        else:
-            log.info("Usta already exists: %s", data["name"])
-    await session.flush()
-
-
 # ---------------------------------------------------------------------------
 # Entry point
 # ---------------------------------------------------------------------------
@@ -590,7 +469,6 @@ async def seed() -> None:
             await _seed_norms(session)
             store_map = await _seed_stores(session)
             await _seed_materials(session, store_map)
-            await _seed_ustalar(session)
             log.info("=== Seed completed successfully ===")
 
 

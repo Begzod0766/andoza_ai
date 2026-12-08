@@ -1,17 +1,20 @@
-"""Idempotent catalog seed for the mobile Do'kon and Ustalar tabs.
+"""Idempotent catalog seed for the mobile Do'kon tab.
 
 Mirrors the Flutter app's hardcoded mock data so the deployed database is not
 empty:
   * `shopCatalogProvider`  (lib/providers/shop_provider.dart)   -> stores + materials
-  * `mockMastersProvider`  (lib/providers/masters_provider.dart) -> ustalar
 
 Run inside the backend container:
 
     python -m app.seed_catalog
 
 Safe to run repeatedly: every insert checks a natural key first and skips rows
-that already exist (store by name, material by (store_id, name_uz), usta by
-(name, phone)).
+that already exist (store by name, material by (store_id, name_uz)).
+
+It no longer seeds ustalar (QA #6, 2026-12-08): the five craftsmen it used to
+insert were made up, with phone numbers that may belong to real people, and the
+app shows a "call" button on every usta. Ustalar come from real sign-ups and the
+admin panel; ``python -m app.remove_demo_ustalar`` removes the old rows.
 """
 from __future__ import annotations
 
@@ -25,7 +28,6 @@ from app.database import AsyncSessionLocal
 from app.models.material import Material, MaterialCategory, MaterialUnit
 from app.models.material_offer import MaterialOffer
 from app.models.store import Store
-from app.models.usta import Usta, UstaCategory
 
 # ---------------------------------------------------------------------------
 # Guard: fail loudly if any literal below drifts from the DB enum definition.
@@ -34,7 +36,6 @@ from app.models.usta import Usta, UstaCategory
 # ---------------------------------------------------------------------------
 _MATERIAL_CATEGORIES = set(MaterialCategory.enums)
 _MATERIAL_UNITS = set(MaterialUnit.enums)
-_USTA_CATEGORIES = set(UstaCategory.enums)
 
 
 def _cat(value: str) -> str:
@@ -44,11 +45,6 @@ def _cat(value: str) -> str:
 
 def _unit(value: str) -> str:
     assert value in _MATERIAL_UNITS, f"bad material unit {value!r}"
-    return value
-
-
-def _usta_cat(value: str) -> str:
-    assert value in _USTA_CATEGORIES, f"bad usta category {value!r}"
     return value
 
 
@@ -184,89 +180,7 @@ MATERIALS = [
 ]
 
 # ---------------------------------------------------------------------------
-# Ustalar — mirror of mockMastersProvider. Trade -> UstaCategory:
-#   elektrik->elektrik, suvoqchi->malyar, kafelchi->laminat (no tiler enum;
-#   laminat is the closest finishing-surface trade), santexnik->santexnik,
-#   duradgor->brigada (no carpenter enum; brigada = general contractor).
-# lat/lng are the real Tashkent coordinates from the mobile mock.
-# ---------------------------------------------------------------------------
-USTALAR = [
-    {
-        "name": "Akmal Yusupov",
-        "category": _usta_cat("elektrik"),
-        "district": "Chilonzor",
-        "phone": "+998901112201",
-        "telegram": "@akmal_elektrik",
-        "rating": 4.8,
-        "jobs_count": 127,
-        "price_min": 150000,
-        "price_max": 400000,
-        "verified": True,
-        "lat": 41.2995,
-        "lng": 69.2401,
-    },
-    {
-        "name": "Dilnoza Rashidova",
-        "category": _usta_cat("malyar"),
-        "district": "Yunusobod",
-        "phone": "+998901112202",
-        "telegram": "@dilnoza_suvoq",
-        "rating": 4.6,
-        "jobs_count": 84,
-        "price_min": 120000,
-        "price_max": 300000,
-        "verified": True,
-        "lat": 41.3111,
-        "lng": 69.2797,
-    },
-    {
-        "name": "Sherzod Nazarov",
-        "category": _usta_cat("laminat"),
-        "district": "Sergeli",
-        "phone": "+998901112203",
-        "telegram": "@sherzod_kafel",
-        "rating": 4.9,
-        "jobs_count": 203,
-        "price_min": 180000,
-        "price_max": 500000,
-        "verified": True,
-        "lat": 41.2856,
-        "lng": 69.2034,
-    },
-    {
-        "name": "Ravshan Tursunov",
-        "category": _usta_cat("santexnik"),
-        "district": "Mirzo Ulug'bek",
-        "phone": "+998901112204",
-        "telegram": "@ravshan_santex",
-        "rating": 4.5,
-        "jobs_count": 61,
-        "price_min": 140000,
-        "price_max": 350000,
-        "verified": False,
-        "lat": 41.3264,
-        "lng": 69.2298,
-    },
-    {
-        "name": "Botir Ergashev",
-        "category": _usta_cat("brigada"),
-        "district": "Shayxontohur",
-        "phone": "+998901112205",
-        "telegram": "@botir_duradgor",
-        "rating": 4.7,
-        "jobs_count": 95,
-        "price_min": 200000,
-        "price_max": 600000,
-        "verified": True,
-        "lat": 41.2775,
-        "lng": 69.2843,
-    },
-]
-
-# ---------------------------------------------------------------------------
 # Deterministic image URLs. Materials use picsum keyed by a slug of name_uz.
-# Ustalar get no avatar: stock faces did not match the names, so the apps
-# show the name's initial until the usta uploads a photo.
 # ---------------------------------------------------------------------------
 for _m in MATERIALS:
     _m["image_url"] = f"https://picsum.photos/seed/{_slugify(_m['name_uz'])}/600/400"
@@ -287,7 +201,6 @@ _OTHER_FACTORS = [0.92, 1.12, 1.22]
 async def seed() -> None:
     stores_inserted = stores_skipped = 0
     materials_inserted = materials_skipped = materials_backfilled = 0
-    ustalar_inserted = ustalar_skipped = 0
     offers_inserted = offers_skipped = 0
 
     async with AsyncSessionLocal() as session:
@@ -340,20 +253,6 @@ async def seed() -> None:
             material_targets.append((material.id, row["price_uzs"], store_id))
             materials_inserted += 1
 
-        # --- Ustalar ------------------------------------------------------
-        for row in USTALAR:
-            existing = await session.scalar(
-                select(Usta).where(
-                    Usta.name == row["name"],
-                    Usta.phone == row["phone"],
-                )
-            )
-            if existing is not None:
-                ustalar_skipped += 1
-                continue
-            session.add(Usta(is_active=True, **row))
-            ustalar_inserted += 1
-
         # --- Material offers (multi-dealer pricing) -----------------------
         # Each material gets one offer per seeded store: its own store at the
         # base price, and the other two stores at varied prices/delivery.
@@ -396,9 +295,6 @@ async def seed() -> None:
     print(
         f"  Materials : inserted {materials_inserted}, skipped {materials_skipped}"
         f" (image_url backfilled {materials_backfilled})"
-    )
-    print(
-        f"  Ustalar   : inserted {ustalar_inserted}, skipped {ustalar_skipped}"
     )
     print(f"  Offers    : inserted {offers_inserted}, skipped {offers_skipped}")
 
