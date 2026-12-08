@@ -462,3 +462,39 @@ describe('the room ring before it is turned', () => {
     expect(squareOn()[1]).toBe('Santexnika')
   })
 })
+
+/**
+ * The floor ring has five buttons — Mebel, Plintus, Pol paneli, Parket, Boshqalar — the most that
+ * show without scrolling. Fanned over 150° at radius 82 they sat 37.5° apart, 52.7px centre to
+ * centre with 56px buttons: they overlapped, and «Pol paneli» ran under «Boshqalar» on a 402px
+ * phone (mobile role QA 2026-12-08 #13). Every pair of buttons now keeps a gap, at any count.
+ */
+describe('buttons never overlap', () => {
+  const BTN = 56
+  const centres = () => screen.getAllByRole('button').map((b) => [parseFloat(b.style.left), parseFloat(b.style.top)] as const)
+
+  for (const labels of [
+    ['Mebel', 'Plintus', 'Pol paneli', 'Parket', 'Boshqalar'],
+    ['Мебель', 'Плинтус', 'Панель пола', 'Паркет', 'Ещё'],
+    ['A', 'B', 'C', 'D'],
+    ['A', 'B', 'C', 'D', 'E', 'F', 'G'],
+  ]) {
+    it(`${labels.length} buttons at 402px: ${labels[0]}…`, () => {
+      Object.assign(window, { innerWidth: 402, innerHeight: 874 })
+      render(
+        <SurfaceRadialMenu x={201} y={600} surface="floor" onClose={() => {}}
+          items={labels.map((l) => ({ key: l, label: l, icon: RadialIcons.floor, onSelect: () => {} }))} />,
+      )
+      const c = centres()
+      for (let i = 0; i < c.length; i++)
+        for (let j = i + 1; j < c.length; j++)
+          expect(Math.hypot(c[i][0] - c[j][0], c[i][1] - c[j][1])).toBeGreaterThanOrEqual(BTN + 4)
+      // And the ring stays on the screen.
+      for (const [bx] of c) {
+        expect(bx - BTN / 2).toBeGreaterThanOrEqual(0)
+        expect(bx + BTN / 2).toBeLessThanOrEqual(402)
+      }
+      cleanup()
+    })
+  }
+})

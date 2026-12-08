@@ -102,6 +102,18 @@ const BTN = 56
  *  thumbnail's scrim, low in the circle where its curve narrows the line (phone QA #456). */
 const LABEL_W = BTN - 8
 const LABEL_W_SCRIM = BTN - 12
+/** The least room between two neighbouring buttons' edges. */
+const GAP = 6
+
+/**
+ * The ring's radius for buttons `stepDeg` apart: RADIUS, or more where neighbours would touch.
+ * Five buttons fanned over 150° are 37.5° apart — 52.7px centre to centre at RADIUS, with 56px
+ * buttons — so they overlapped and «Pol paneli» ran under «Boshqalar» (mobile role QA 2026-12-08 #13).
+ */
+export function ringRadius(stepDeg: number): number {
+  const chordAtUnit = 2 * Math.sin((stepDeg * Math.PI) / 360)
+  return chordAtUnit > 0 ? Math.max(RADIUS, (BTN + GAP) / chordAtUnit) : RADIUS
+}
 
 /**
  * How many buttons the ring shows at once once it has to scroll: three sitting
@@ -212,10 +224,11 @@ export default function SurfaceRadialMenu({ x, y, surface, items, onClose, onDis
   const slotCount = scrolls ? WINDOW_SLOTS : n
   const step = scrolls ? SLOT_DEG : Math.min(52, 150 / Math.max(1, n - 1))
   const startDeg = -90 - (step * (slotCount - 1)) / 2
+  const radius = ringRadius(step)
 
   // Which item sits in each slot, and how solid it looks there.
   const placed = scrolls
-    ? arcSlots(n, WINDOW_SLOTS, offset, RADIUS, startDeg, step * (WINDOW_SLOTS - 1))
+    ? arcSlots(n, WINDOW_SLOTS, offset, radius, startDeg, step * (WINDOW_SLOTS - 1))
         .map((sl) => {
           // Only the middle three are real targets; the pair either side is a
           // hint. `sl.opacity` is what takes the slots BEYOND the window to
@@ -241,7 +254,7 @@ export default function SurfaceRadialMenu({ x, y, surface, items, onClose, onDis
   const vw = typeof window !== 'undefined' ? window.innerWidth : 1080
   const vh = typeof window !== 'undefined' ? window.innerHeight : 1920
   const { ax, ay } = ringAnchor({
-    x, y, vw, vh, radius: RADIUS, btn: BTN,
+    x, y, vw, vh, radius, btn: BTN,
     // The slots, not the buttons in them: turning the ring moves buttons between slots, and the
     // anchor must not slide under the finger while it does.
     slots: Array.from({ length: slotCount }, (_, i) => ({
@@ -330,8 +343,8 @@ export default function SurfaceRadialMenu({ x, y, surface, items, onClose, onDis
       {placed.map(({ item, key, deg, edge, opacity, scale }) => {
         if (!item) return null
         const rad = (deg * Math.PI) / 180
-        const bx = ax + RADIUS * Math.cos(rad)
-        const by = ay + RADIUS * Math.sin(rad)
+        const bx = ax + radius * Math.cos(rad)
+        const by = ay + radius * Math.sin(rad)
         return (
           <button
             key={key}
