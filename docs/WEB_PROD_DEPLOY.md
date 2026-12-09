@@ -127,6 +127,14 @@ the old containers still serving. A non-x86_64 server, or the script run by hand
 without `IMAGE_TAG`, builds locally as before.
 Media survives via the named `media_data` volume.
 
+**Container logs.** Every service in `docker-compose.prod.yml` has `logging:
+json-file, max-size 10m, max-file 3` (shared `x-logging` anchor), so a container
+keeps at most ~30 MB of logs. The setting is per service, not in the host's
+`daemon.json`, because the server is shared with other projects. It applies only
+to containers created after the change: the first deploy with it recreates all of
+them, including postgres and redis (a few seconds of DB downtime). Check on the
+server: `docker inspect andoza_ai-api-1 --format '{{json .HostConfig.LogConfig}}'`.
+
 > ⚠️ Any push to `master` deploys prod. Review before merging.
 
 Manual redeploy on the VPS (if needed):
