@@ -10,7 +10,7 @@ import { createOboyTexture } from "@/lib/oboyPatterns";
 import type { OboyPatternId } from "@/lib/oboyPatterns";
 import { resolveElementPositions } from "@/lib/wallPositions";
 import { requestSharedTexture, peekSharedTexture } from "@/lib/sharedWallTexture";
-import { liveOpeningDrag } from "@/lib/liveOpeningDrag";
+import { liveOpeningDrag, withLiveDrag, type LiveOpeningDrag } from "@/lib/liveOpeningDrag";
 import { wallDefsFromVertices } from "@/lib/wallDefsFromVertices";
 import { buildTrimGeometry, resolveTrim, type ResolvedTrim } from "@/lib/trimProfiles";
 import { useRoomStore, PLASTER_BASE_COLOR } from "@/store/roomStore";
@@ -510,62 +510,8 @@ function WallPanelGrid({
 }
 
 
-/**
- * Standalone twin of the `makeSeg` helper defined inside `Wall`'s main
- * `segments` useMemo below (~line 428 at the time of writing) — identical
- * geometry/rotation/UV math, deliberately duplicated here (not
- * extracted-and-shared) so that primary useMemo stays completely untouched.
- *
- * Used only to build a single temporary "cover" patch mesh that fills an
- * opening's hole with solid wall material while that opening is actively
- * being dragged — see `dragPatchElId` state inside `Wall` below. Producing a
- * `Seg` with the exact same shape/fields as the real segmentation means the
- * patch renders through the same `<WallSegment>` component with byte-for-byte
- * identical material handling, so it blends in seamlessly.
- */
-function makeCoverSeg(
-  axis: "X" | "Z",
-  wallLengthM: number,
-  thickness: number,
-  posX: number, posY: number, posZ: number,
-  sw: number, sh: number, sd: number,
-  startMm: number,
-): Seg {
-  const segLenM = axis === 'X' ? sw : sd
-
-  let px: number, py: number = posY, pz: number, ry: number, pw: number
-  let mirrored: boolean
-  const ph = sh
-
-  if (axis === 'X') {
-    const faceDir = posZ <= 0 ? 1 : -1
-    px = posX
-    pz = posZ + faceDir * thickness / 2
-    ry = faceDir > 0 ? 0 : Math.PI
-    pw = sw
-    mirrored = faceDir < 0   // Wall C: local U runs against world +X
-  } else {
-    const faceDir = posX >= 0 ? -1 : 1
-    px = posX + faceDir * thickness / 2
-    pz = posZ
-    ry = faceDir > 0 ? Math.PI / 2 : -Math.PI / 2
-    pw = sd
-    mirrored = faceDir > 0   // Wall D: local U runs against world +Z
-  }
-
-  // Segment start measured along the plane's local U axis (see Seg.startMm)
-  const texStartMm = mirrored ? wallLengthM * 1000 - (startMm + segLenM * 1000) : startMm
-  const startM = texStartMm / 1000
-  const uOffset = (startM % WALLPAPER_WIDTH_M) / WALLPAPER_WIDTH_M
-  const uRepeat = segLenM / WALLPAPER_WIDTH_M
-  const vRepeat = sh / WALLPAPER_WIDTH_M
-
-  const startYm = posY - sh / 2
-  return { px, py, pz, ry, pw, ph, uOffset, uRepeat, vRepeat, startMm: texStartMm, startYm }
-}
-
-/** A segment cut to a new height keeps its place along the wall; what follows its height is redone
- *  the way `makeCoverSeg` works it out. */
+/** A segment cut to a new height keeps its place along the wall; what follows its height (the
+ *  texture's V repeat and start) is redone the way `makeSeg` works it out. */
 function recutSeg(seg: Seg, py: number, ph: number): Seg {
   return { ...seg, py, ph, vRepeat: ph / WALLPAPER_WIDTH_M, startYm: py - ph / 2 };
 }
@@ -609,53 +555,30 @@ export const Wall = memo(function Wall({ wallId, length, height, thickness, cove
   useEffect(() => { if (imageTexture) invalidate(); }, [imageTexture, invalidate]);
 
 
-  const resolvedElements = useMemo(
-    () => resolveElementPositions(elements, length * 1000),
-    [elements, length],
-  );
-
-  // ── Mid-drag "cover" patch ────────────────────────────────────────────
+  // ── Mid-drag: the hole goes with the opening ─────────────────────────
   // WindowFrameItem/DoorFrameItem (and DoorLeaf/WindowSash in DoorLeaves.tsx)
-  // already track the live cursor position via `liveOpeningDrag` in their own
-  // `useFrame`s. This wall's own solid-panel segmentation (`segments` below)
-  // does NOT — it only reflects the committed `geometry` store state, updated
-  // once on pointerup. So while a drag is active the opening's hole would
-  // otherwise stay cut out at the OLD, pre-drag spot, while the visible frame
-  // has already moved — reading as a real hole in the wall. `dragPatchElId`
-  // tracks which of THIS wall's own elements (if any) is currently being
-  // dragged, so a single extra solid patch can be rendered over its ORIGINAL
-  // (still-committed) rectangle for the duration of the drag, deliberately
-  // NOT tracking the live position itself (only the frame/glass need to).
-  const [dragPatchElId, setDragPatchElId] = useState<string | null>(null);
+  // track the live cursor through `liveOpeningDrag` in their own `useFrame`s.
+  // The wall must too: it used to keep its hole at the committed spot until
+  // pointerup (and patch that spot over), so at the spot being dragged to the
+  // wall was solid and the opening, set back in its niche, sat BEHIND the wall
+  // face — mid-drag the window or door vanished and only the distance lines
+  // were left (phone, prod, 2026-12-09). Now the wall is cut from the very
+  // numbers pointerup will commit (`withLiveDrag`). setState only when they
+  // change, so a still finger, or no drag, costs no re-render.
+  const [liveCut, setLiveCut] = useState<LiveOpeningDrag | null>(null);
 
   useFrame(() => {
     const live = liveOpeningDrag.current;
-    const matchElId = live && live.wallId === wallId && elements.some((el) => el.id === live.elId)
-      ? live.elId
-      : null;
-    // Only touch state on an actual change — calling setState unconditionally
-    // here would force a re-render every frame of every drag, defeating the
-    // whole point of keeping the main segmentation non-live.
-    if (matchElId !== dragPatchElId) {
-      setDragPatchElId(matchElId);
+    const mine = live && live.wallId === wallId && elements.some((el) => el.id === live.elId) ? live : null;
+    if (mine?.elId !== liveCut?.elId || mine?.position !== liveCut?.position || mine?.sill_height !== liveCut?.sill_height) {
+      setLiveCut(mine ? { ...mine } : null);
     }
   });
 
-  const dragPatchSeg = useMemo(() => {
-    if (!dragPatchElId) return null;
-    const el = resolvedElements.find((e) => e.id === dragPatchElId);
-    if (!el) return null;
-    const s = 1 / 1000;
-    const elLeft = el.position;
-    const elRight = el.position + el.width;
-    const patchH = el.height * s;
-    const patchCY = el.sill_height * s + patchH / 2;
-    const offset = ((elLeft + elRight) / 2 - length * 500) * s;
-    const panW = el.width * s;
-    return axis === 'X'
-      ? makeCoverSeg(axis, length, thickness, cx + offset, patchCY, cz, panW, patchH, thickness, elLeft)
-      : makeCoverSeg(axis, length, thickness, cx, patchCY, cz + offset, thickness, patchH, panW, elLeft);
-  }, [dragPatchElId, resolvedElements, axis, cx, cz, thickness, length]);
+  const resolvedElements = useMemo(
+    () => resolveElementPositions(withLiveDrag(elements, wallId, liveCut), length * 1000),
+    [elements, wallId, liveCut, length],
+  );
 
   const segments = useMemo(() => {
     const segs: Seg[] = [];
@@ -775,8 +698,8 @@ export const Wall = memo(function Wall({ wallId, length, height, thickness, cove
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [covering.kind === 'texture' ? covering.aboveColor : '']);
   const drawn = useMemo(
-    () => bandedSegments(segments, dragPatchSeg, dragPatchElId ?? null, bandM, covering, above, recutSeg),
-    [segments, dragPatchSeg, dragPatchElId, bandM, covering, above],
+    () => bandedSegments(segments, null, null, bandM, covering, above, recutSeg),
+    [segments, bandM, covering, above],
   );
 
   return (
