@@ -1323,12 +1323,16 @@ def _is_bathroom(room: "Room") -> bool:
 _WET_FOOTPRINT_CM = {"bathtub": (170, 70), "shower": (90, 90)}
 
 
+# An owned piece the user replaced or removed is physically gone: it takes no floor and no waterproofing.
+_GONE = ("replaced", "removed")
+
+
 def _wet_fixtures(room: "Room", catalog: dict) -> list[dict]:
     """The placed bathtubs and showers, as app.services.waterproofing takes them: where each
     stands and its footprint (the shop row's, a usual one of its kind when it has none)."""
     out = []
     for item in (room.state or {}).get("furniture") or []:
-        fid = item.get("furniture_id") if isinstance(item, dict) else None
+        fid = item.get("furniture_id") if isinstance(item, dict) and owned_status(item) not in _GONE else None
         if not fid:
             continue
         row = catalog.get(furniture_catalog_key(fid))
@@ -2610,10 +2614,11 @@ def _plumbing_lines(room: "Room", catalog: "dict | None" = None) -> list[Compute
             qty=roles[role], unit="dona", price_uzs=price, category="santexnika",
         ))
     owned_roles = _owned_plumbing_removals(room, catalog)
-    if _design_state(room).get("plumbingDemolition") is True and (roles or (scan_reviewed(room) and owned_roles)):
+    owned_named = scan_reviewed(room) or bool(owned_roles)
+    if _design_state(room).get("plumbingDemolition") is True and (roles or (owned_named and owned_roles)):
         demolition = _demolition_lines(roles, norms, kitchen)
-        # A reviewed scan names the old fixtures itself: the checkbox keeps only the old pipes.
-        lines.extend(demolition[1:] if scan_reviewed(room) else demolition)
+        # Owned fixtures name the old ones themselves: the checkbox keeps only the old pipes.
+        lines.extend(demolition[1:] if owned_named else demolition)
     lines.extend(_owned_fixture_removal_lines(owned_roles, norms, kitchen))
     mixers = sum(n for kind, n in part_kinds.items() if any(k.startswith("smesitel_") for k, _ in FIXTURE_PARTS[kind]))
     if mixers:
@@ -2771,7 +2776,7 @@ def _fixed_footprint_m2(room: "Room", catalog: dict, default_cm: dict[str, tuple
     usual = {**_WET_FOOTPRINT_CM, **default_cm}
     total = 0.0
     for item in (room.state or {}).get("furniture") or []:
-        fid = item.get("furniture_id") if isinstance(item, dict) else None
+        fid = item.get("furniture_id") if isinstance(item, dict) and owned_status(item) not in _GONE else None
         if not fid:
             continue
         row = catalog.get(furniture_catalog_key(fid))

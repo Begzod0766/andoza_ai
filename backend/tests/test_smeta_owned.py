@@ -164,3 +164,53 @@ def test_move_out_is_one_line_per_room():
 def test_new_norms_are_named_for_the_admin():
     for key in ("work_remove_item_uzs", "work_move_furniture_uzs"):
         assert key in norm_catalog.CATALOG["extra_works"]
+
+
+# ─── Review fixes ─────────────────────────────────────────────────────────────
+
+def tub(i="v1", **extra):
+    return {"id": i, "furniture_id": f"slug-{i}", "name": "Vanna 1", "x": 100, "y": 100, "rotation": 0, **extra}
+
+
+def wet(r):
+    from app.services.smeta import _fixed_footprint_m2, _waterproofing_lines, _wet_fixtures
+
+    return (_wet_fixtures(r, {}), _fixed_footprint_m2(r, {}, {}),
+            [(ln.label, ln.qty) for ln in _waterproofing_lines(r, {})])
+
+
+def test_a_removed_owned_bathtub_changes_neither_waterproofing_nor_footprint():
+    assert wet(room([tub(owned=True, removed=True)])) == wet(room([]))
+
+
+def test_a_replaced_owned_bathtub_counts_only_the_new_one():
+    assert wet(room([tub("old", owned=True, replacedBy="new"), tub("new")])) == wet(room([tub("new")]))
+
+
+def test_a_staying_owned_bathtub_still_counts():
+    assert wet(room([tub(owned=True)])) == wet(room([tub()]))
+    assert wet(room([tub(owned=True)]))[1] > 0
+
+
+def test_an_unspecified_ceiling_design_is_not_a_pick():
+    plaster = {"wallCoverings": {"ALL": {"kind": "plaster"}}}
+    assert not labelled(estimate(stay_room({**plaster, "ceiling": {"design": "non_drop"}})), MOVE)
+    assert labelled(estimate(stay_room({**plaster, "ceiling": {"design": "stretch"}})), MOVE)
+
+
+def test_replaced_owned_toilet_is_not_priced_twice_without_review_done():
+    r = room([toilet("old", owned=True, replacedBy="new"), toilet("new")],
+             design={"plumbingDemolition": True}, plumbing=[], scan={"review_done": False})
+    got = [ln.label for ln in _plumbing_lines(r, {})]
+    assert got.count(REMOVE_TOILET) == 1 and OLD_FIXTURES not in got and OLD_PIPES in got
+
+
+def test_a_removed_owned_washing_machine_prices_its_carrying_out():
+    r = room(washers=[{"id": "m1", "wallId": "A", "positionMm": 800, "owned": True, "removed": True}], plumbing=[])
+    got = labelled(estimate(r), "Ish: olib chiqib tashlash — Kir yuvish mashinasi")
+    assert [(ln.qty, ln.unit_price_uzs, ln.category) for ln in got] == [(1, 100_000, "demontaj")]
+
+
+def test_an_owned_washer_that_stays_adds_no_santexnika_to_the_estimate():
+    r = room(washers=[{"id": "m1", "wallId": "A", "positionMm": 800, "owned": True}], plumbing=[])
+    assert not [ln for ln in estimate(r) if ln.category == "santexnika"]

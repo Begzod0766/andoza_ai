@@ -50,7 +50,11 @@ def explicit_finish_picked(room: object) -> bool:
     demolition = ds.get("demolition")
     if isinstance(demolition, dict) and (demolition.get("walls") or demolition.get("floor")):
         return True
-    if isinstance(ds.get("plaster"), dict) or isinstance(ds.get("screed"), dict) or isinstance(ds.get("ceiling"), dict):
+    if isinstance(ds.get("plaster"), dict) or isinstance(ds.get("screed"), dict):
+        return True
+    ceiling = ds.get("ceiling")
+    # The Studio's default ceiling is {design: "non_drop"}: only another design is a pick.
+    if isinstance(ceiling, dict) and isinstance(ceiling.get("design"), str) and ceiling["design"] != "non_drop":
         return True
     surfaces = getattr(room, "surfaces", None)
     return isinstance(surfaces, dict) and any(surfaces.values())
