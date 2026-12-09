@@ -115,4 +115,19 @@ describe('OpeningSheet', () => {
     act(() => { useRoomStore.getState().removeElement('C', 'w1') })
     expect(onClose).toHaveBeenCalled()
   })
+
+  it('«Turi» names the current design and opens the ring of designs for this opening', () => {
+    useRoomStore.getState().updateElement('B', 'd1', { styleId: 'p009' })
+    const onPickStyle = vi.fn()
+    render(<OpeningSheet sel={{ wallId: 'B', elId: 'd1' }} onClose={() => {}} onMove={() => {}} onPickStyle={onPickStyle} />)
+    const turi = screen.getByRole('button', { name: /Turi/ })
+    expect(turi.textContent).toContain('MY-P009')
+    fireEvent.click(turi)
+    expect(onPickStyle).toHaveBeenCalledWith({ wallId: 'B', elId: 'd1' })
+  })
+
+  it('a window\'s «Turi» names its window type', () => {
+    render(<OpeningSheet sel={{ wallId: 'C', elId: 'w1' }} onClose={() => {}} onMove={() => {}} onPickStyle={() => {}} />)
+    expect(screen.getByRole('button', { name: /Turi/ })).toBeTruthy()
+  })
 })

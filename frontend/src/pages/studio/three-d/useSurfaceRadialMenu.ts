@@ -79,8 +79,17 @@ export type RadialState = {
  * Split out of ThreeDPage.tsx — see that file's header comment for the full
  * picture.
  */
-export function useSurfaceRadialMenu(controlsRef: RefObject<OrbitControlsImpl | null>) {
+export function useSurfaceRadialMenu(
+  controlsRef: RefObject<OrbitControlsImpl | null>,
+  opts?: {
+    /** A tap on a door or a window opens its own sheet (OpeningSheet) instead of its ring of designs
+     *  (owner's call, 2026-12-09); the ring is reached from the sheet's «Turi» row (`openRingFor`). */
+    onOpeningTap?: (sel: { wallId: string; elId: string }) => void;
+  },
+) {
   const [radial, setRadial] = useState<RadialState>(null);
+  const optsRef = useRef(opts);
+  optsRef.current = opts;
   /**
    * The opening a double tap has armed for dragging, if any.
    *
@@ -150,6 +159,14 @@ export function useSurfaceRadialMenu(controlsRef: RefObject<OrbitControlsImpl | 
     // The press was a towel rail's, a machine's or the riser's (mobile QA #372 d): the click r3f raycast
     // again reached the wall behind it.
     if (itemPressClaimed()) { tapNote("ring-skip", "an item (pipe, rail, riser) took the press"); return; }
+    // A door or a window: its sheet, once the nearest-surface rule above has said the tap is really its.
+    const onOpeningTap = optsRef.current?.onOpeningTap;
+    if (onOpeningTap && (surface === "door" || surface === "window") && wallId && elId) {
+      tapNote("opening-sheet", `${surface} ${wallId}`);
+      if (armedOpening?.elId !== elId) setArmedOpening(null);
+      onOpeningTap({ wallId, elId });
+      return;
+    }
     tapNote("ring-open", `${surface}${wallId ? ` ${wallId}` : ""}`);
     const x = e?.nativeEvent?.clientX ?? e?.clientX ?? 0;
     const y = e?.nativeEvent?.clientY ?? e?.clientY ?? 0;
@@ -158,6 +175,16 @@ export function useSurfaceRadialMenu(controlsRef: RefObject<OrbitControlsImpl | 
     // Opening a ring on anything else lets go of whatever was armed.
     if (!elId || armedOpening?.elId !== elId) setArmedOpening(null);
     setRadial({ surface, wallId, elId, x, y, point });
+  }
+
+  /**
+   * Opens an opening's ring of designs directly, at `at` — the sheet's «Turi» row. Never a double tap:
+   * closing it straight away does not arm the opening for dragging.
+   */
+  function openRingFor(surface: "door" | "window", wallId: string, elId: string, at: { x: number; y: number }) {
+    if (controlsRef.current) controlsRef.current.enabled = false;
+    openedAt.current = -Infinity;
+    setRadial({ surface, wallId, elId, x: at.x, y: at.y });
   }
 
   /** Lets go of the armed opening — a tap on empty space, or on anything
@@ -245,5 +272,5 @@ export function useSurfaceRadialMenu(controlsRef: RefObject<OrbitControlsImpl | 
     };
   }
 
-  return { radial, holdBind, closeRadial, dismissRadial, armedOpening, disarmOpening, armOpening };
+  return { radial, holdBind, closeRadial, dismissRadial, armedOpening, disarmOpening, armOpening, openRingFor };
 }

@@ -519,7 +519,18 @@ export default function ThreeDPage() {
   // ── Surface radial menu (tap/press "aylana" on a wall/ceiling/floor) ──
   // Tapping a surface opens a ring of context icons at the press point for
   // quick edits without leaving the current phase.
-  const { radial, holdBind, closeRadial, dismissRadial: dismissRing, armedOpening, disarmOpening, armOpening } = useSurfaceRadialMenu(controlsRef);
+  // A tap on a door or a window opens its sheet, selected (owner's call, 2026-12-09) — the leaf's own
+  // handler does not select it the way the editing layer's hit plane does.
+  const { radial, holdBind, closeRadial, dismissRadial: dismissRing, armedOpening, disarmOpening, armOpening, openRingFor } = useSurfaceRadialMenu(controlsRef, {
+    onOpeningTap: (sel) => { selectOpening(sel); openOpeningSheet(sel); },
+  });
+  /** The sheet's «Turi»: the opening's ring of designs, centred in the 3D left above the sheet. */
+  const pickOpeningStyle = useCallback((sel: OpeningSel) => {
+    const el = useRoomStore.getState().geometry.walls.find((w) => w.id === sel.wallId)?.elements.find((e) => e.id === sel.elId);
+    if (!el) return;
+    const sheetTop = document.querySelector('[data-testid="opening-sheet"]')?.getBoundingClientRect().top ?? window.innerHeight;
+    openRingFor(el.type === "eshik" ? "door" : "window", sel.wallId, sel.elId, { x: window.innerWidth / 2, y: Math.max(140, sheetTop / 2 + 20) });
+  }, [openRingFor]);
   /** A tap away from an open ring. One tap selected the surface and opened
    *  its ring; one tap elsewhere takes both away — unless that tap was the
    *  second of a double tap arming a door, which keeps the door selected. */
@@ -1433,6 +1444,7 @@ export default function ThreeDPage() {
         sel={openingSheet}
         onClose={closeOpeningSheet}
         onMove={(sel) => { selectOpening(sel); armOpening(sel.wallId, sel.elId); }}
+        onPickStyle={pickOpeningStyle}
       />
 
       <RenderSheet

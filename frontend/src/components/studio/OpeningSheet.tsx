@@ -4,6 +4,8 @@ import { useRoomStore } from "@/store/roomStore";
 import { wallNumber } from "@/lib/wallLabel";
 import { OpeningSizeSteppers } from "./OpeningSizeSteppers";
 import type { OpeningSel } from "./WallOpenings";
+import { doorStyle } from "@/lib/doorStyles";
+import { resolveWindowStyle } from "@/lib/windowStyles";
 
 /** How far down a drag on the header has to go to close the sheet (DesignPanelDock's figure). */
 const SWIPE_CLOSE_PX = 60;
@@ -13,16 +15,18 @@ const SWIPE_CLOSE_PX = 60;
  * steppers — the very ones «Xona sozlamalari» shows (OpeningSizeSteppers) — and «Ko'chirish» / «O'chirish».
  *
  * Built like the design panels' sheet (#511, DesignPanelDock): no backdrop, so the 3D above stays live and
- * the opening keeps changing in view; ✕ or a swipe down on the header closes it. Kept short (≤ 42vh) so on
+ * the opening keeps changing in view; ✕ or a swipe down on the header closes it. Kept short (≤ 45vh) so on
  * a 375×812 phone the opening it edits is not hidden under it.
  */
 export function OpeningSheet({
-  sel, onClose, onMove,
+  sel, onClose, onMove, onPickStyle,
 }: {
   sel: OpeningSel | null;
   onClose: () => void;
   /** Starts the existing move mode for the opening (select + arm). */
   onMove: (sel: OpeningSel) => void;
+  /** «Turi»: opens the ring of designs for this opening — the one a tap used to open. */
+  onPickStyle?: (sel: OpeningSel) => void;
 }) {
   const { t } = useTranslation();
   const removeElement = useRoomStore((s) => s.removeElement);
@@ -40,6 +44,9 @@ export function OpeningSheet({
   const kind = !el ? "" : el.type === "eshik" ? t("studio.shared.eshik")
     : el.type === "balkon" ? t("studio.shared.balkon_eshigi") : t("studio.shared.deraza");
 
+  // The design it has now, named as its ring names it.
+  const styleName = !el ? "" : el.type === "eshik" ? doorStyle(el.styleId).label : t(resolveWindowStyle(el).labelKey);
+
   return (
     <div
       data-testid="opening-sheet"
@@ -48,7 +55,7 @@ export function OpeningSheet({
       aria-modal="false"
       aria-labelledby="opening-sheet-title"
       aria-hidden={!open}
-      className={`fixed inset-x-0 bottom-0 z-50 w-full max-h-[42vh] rounded-t-3xl shadow-2xl transition-transform duration-300 ease-in-out overflow-hidden flex flex-col bg-white ${open ? 'translate-y-0' : 'translate-y-full pointer-events-none'}`}
+      className={`fixed inset-x-0 bottom-0 z-50 w-full max-h-[45vh] rounded-t-3xl shadow-2xl transition-transform duration-300 ease-in-out overflow-hidden flex flex-col bg-white ${open ? 'translate-y-0' : 'translate-y-full pointer-events-none'}`}
     >
       <div
         data-testid="opening-sheet-handle"
@@ -77,6 +84,20 @@ export function OpeningSheet({
       </div>
       {open && (
         <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 pt-1 pb-[max(12px,env(safe-area-inset-bottom))]">
+          {onPickStyle && (
+            <button
+              onClick={() => onPickStyle(sel)}
+              className="w-full mb-2 flex items-center justify-between h-11 px-4 rounded-2xl bg-[#F9FAFB] text-left"
+            >
+              <span className="text-[14px] font-semibold text-gray-800">{t("studio.room_settings.type")}</span>
+              <span className="flex items-center gap-1.5 text-[13px] font-bold text-[#2E5BFF]">
+                {styleName}
+                <svg width="8" height="12" viewBox="0 0 8 12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M1.5 1l5 5-5 5" />
+                </svg>
+              </span>
+            </button>
+          )}
           <OpeningSizeSteppers wallId={sel.wallId} el={el} variant="rows" />
           <div className="flex gap-2 mt-3">
             <button
