@@ -1,4 +1,5 @@
 import { RadialIcons, type RadialItem } from "@/components/studio/SurfaceRadialMenu";
+import { textureThumbProps } from "@/lib/sharedWallTexture";
 import { distinctTags } from "@/lib/catalogLabels";
 import i18n from "@/i18n";
 import type { PhaseKey } from "@/lib/phases";
@@ -301,7 +302,7 @@ function surfaceItems(r: NonNullable<RadialState>, deps: RadialDeps): RadialItem
             key: `wp:${w.id}`,
             label: wallpaperName(w.name, i18n.t('studio.radial.oboy')),
             icon: RadialIcons.wallpaper,
-            fill: <img src={w.url} alt="" loading="lazy" draggable={false}
+            fill: <img {...textureThumbProps(w.url)} alt="" loading="lazy" draggable={false}
               className="absolute inset-0 w-full h-full object-cover" />,
             onSelect: () => applyWallpaper(w.url),
             onSelectAll: () => applyWallpaper(w.url, true),
@@ -622,7 +623,7 @@ function surfaceItems(r: NonNullable<RadialState>, deps: RadialDeps): RadialItem
           label: i18n.t(face.labelKey),
           icon: RadialIcons.floor,
           fill: face.url
-            ? <img src={face.url} alt="" loading="lazy" draggable={false}
+            ? <img {...textureThumbProps(face.url)} alt="" loading="lazy" draggable={false}
                 className="absolute inset-0 w-full h-full object-cover" />
             : <TileThumb lengthCm={t.lengthCm} widthCm={t.widthCm} color={FLOOR_COLORS.tile} />,
           onSelect: () => setFloorPattern('tile', TILE_PATTERN_ID, tileSettings(t, face)),

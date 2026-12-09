@@ -29,6 +29,21 @@ export function textureFetchUrl(url: string): string {
   if (url.startsWith('data:') || url.startsWith('blob:')) return url;
   return url + (url.includes('?') ? '&' : '?') + 'for=tex';
 }
+/**
+ * Props for an <img> swatch of an image that may be put on a wall or floor.
+ *
+ * The swatch asks for exactly what the texture loader will ask for — the same
+ * `textureFetchUrl` and the same CORS mode (THREE.TextureLoader's default
+ * `crossOrigin = 'anonymous'`). The bytes the thumbnail downloads are then the
+ * bytes the texture is made from: a tap on a swatch the user is looking at is
+ * served from the browser's cache instead of a second download of the
+ * full-size original, which used to keep the wall bare for a whole network
+ * round trip (~0.85–1.5 s per picture on prod) after every pick.
+ */
+export function textureThumbProps(url: string): { src: string; crossOrigin: 'anonymous' } {
+  return { src: textureFetchUrl(url), crossOrigin: 'anonymous' };
+}
+
 const _texCache    = new Map<string, TexEntry>();
 const _texPending  = new Set<string>();
 const _texWaiters  = new Map<string, Array<(e: TexEntry) => void>>();

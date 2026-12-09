@@ -1,4 +1,5 @@
 import * as React from "react";
+import { textureThumbProps } from "@/lib/sharedWallTexture";
 import { withStageTag } from "@/lib/stageView";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -240,7 +241,7 @@ export function DesignPanel({ room, phase, selectedWall, onWallChange, selectedL
                       activeUrl === w.url ? 'border-brand' : 'border-line hover:border-line'
                     }`}
                   >
-                    <img src={w.url} alt={wallpaperName(w.name, t('studio.radial.oboy'))} loading="lazy" className="w-full h-full object-cover" />
+                    <img {...textureThumbProps(w.url)} alt={wallpaperName(w.name, t('studio.radial.oboy'))} loading="lazy" className="w-full h-full object-cover" />
                   </button>
                   {isAdmin && (
                     // w-11 h-11 (44px) invisible hit area centered on the same
