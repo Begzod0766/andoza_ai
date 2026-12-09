@@ -32,6 +32,8 @@ import re
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
+from app.services.owned_items import explicit_finish_picked, is_owned, owned_status, scan_reviewed
+
 if TYPE_CHECKING:
     from app.models.material import Material
     from app.models.norm import Norm
@@ -2196,8 +2198,8 @@ def _furniture_lines(room: "Room", catalog: "dict | None" = None) -> list[Comput
     snapshot_prices: dict[str, int] = {}
     lines: list[ComputedLine] = []
     for item in placed:
-        if not isinstance(item, dict):
-            continue
+        if not isinstance(item, dict) or is_owned(item):
+            continue  # a piece the room already held is never bought (room scan)
         fid = item.get("furniture_id")
         if not fid:
             continue
@@ -2254,7 +2256,7 @@ def _assembly_work_lines(room: "Room", catalog: "dict | None", furniture: list[C
     names: dict[str, str] = {}
     assembled = 0
     for item in (room.state or {}).get("furniture") or []:
-        if not isinstance(item, dict) or not item.get("furniture_id"):
+        if not isinstance(item, dict) or not item.get("furniture_id") or is_owned(item):
             continue
         fid = item["furniture_id"]
         if item.get("name") and fid not in names:
@@ -2375,7 +2377,7 @@ def _derived_points(room: "Room", catalog: dict, names: dict[str, str]) -> list[
     geometry = _plumbing_geometry(room)
     out: list[dict] = []
     for item in (room.state or {}).get("furniture") or []:
-        fid = item.get("furniture_id") if isinstance(item, dict) else None
+        fid = item.get("furniture_id") if isinstance(item, dict) and not is_owned(item) else None
         if not fid:
             continue
         row = catalog.get(furniture_catalog_key(fid))
@@ -2477,7 +2479,7 @@ def _plumbing_lines(room: "Room", catalog: "dict | None" = None) -> list[Compute
     names: dict[str, str] = {}
     snapshots: dict[str, int] = {}
     for item in state.get("furniture") or []:
-        fid = item.get("furniture_id") if isinstance(item, dict) else None
+        fid = item.get("furniture_id") if isinstance(item, dict) and not is_owned(item) else None
         if not fid:
             continue
         counts[fid] = counts.get(fid, 0) + 1
@@ -2542,7 +2544,7 @@ def _plumbing_lines(room: "Room", catalog: "dict | None" = None) -> list[Compute
 
     # Pipes, from the points saved with the room.
     # A fixture's point whose fixture is gone (a design replaced it) belongs to nothing: not priced.
-    placed_ids = {item.get("id") for item in state.get("furniture") or [] if isinstance(item, dict)}
+    placed_ids = {item.get("id") for item in state.get("furniture") or [] if isinstance(item, dict) and not is_owned(item)}
     saved_points = state.get("plumbing") if "plumbing" in state else _derived_points(room, catalog, names)
     points = [
         p for p in saved_points or []
@@ -2607,8 +2609,12 @@ def _plumbing_lines(room: "Room", catalog: "dict | None" = None) -> list[Compute
             formula=f"{roles[role]} dona × {price:,} so'm".replace(",", " "),
             qty=roles[role], unit="dona", price_uzs=price, category="santexnika",
         ))
-    if _design_state(room).get("plumbingDemolition") is True and roles:
-        lines.extend(_demolition_lines(roles, norms, kitchen))
+    owned_roles = _owned_plumbing_removals(room, catalog)
+    if _design_state(room).get("plumbingDemolition") is True and (roles or (scan_reviewed(room) and owned_roles)):
+        demolition = _demolition_lines(roles, norms, kitchen)
+        # A reviewed scan names the old fixtures itself: the checkbox keeps only the old pipes.
+        lines.extend(demolition[1:] if scan_reviewed(room) else demolition)
+    lines.extend(_owned_fixture_removal_lines(owned_roles, norms, kitchen))
     mixers = sum(n for kind, n in part_kinds.items() if any(k.startswith("smesitel_") for k, _ in FIXTURE_PARTS[kind]))
     if mixers:
         price = int(norms["work_mixer_uzs"])
@@ -2928,7 +2934,7 @@ def _shower_zones(state: dict, catalog: dict, names: dict[str, str]) -> list[tup
 
     out = []
     for item in state.get("furniture") or []:
-        fid = item.get("furniture_id") if isinstance(item, dict) else None
+        fid = item.get("furniture_id") if isinstance(item, dict) and not is_owned(item) else None
         if not fid:
             continue
         row = catalog.get(furniture_catalog_key(fid))
@@ -3014,6 +3020,83 @@ def _chase_lines(pipes: dict, norms: dict, water_trunk_in_floor: bool = False) -
             qty=_round2(drain["branchMm"] / 1000), unit="m", price_uzs=p, category="santexnika",
         ))
     return out
+
+
+def _owned_plumbing_removals(room: "Room", catalog: dict) -> dict[str, int]:
+    """{role: count} of the room's own plumbing fixtures (a scan's) that are replaced or removed: the
+    furniture entries with a plumbing role, and the kitchen sinks among the washers (role "sink")."""
+    from app.services.washer import is_kitchen_sink
+
+    state: dict = room.state or {}
+    out: dict[str, int] = {}
+    for item in state.get("furniture") or []:
+        if owned_status(item) not in ("replaced", "removed") or not item.get("furniture_id"):
+            continue
+        fid = item["furniture_id"]
+        row = catalog.get(furniture_catalog_key(fid))
+        if row is not None and not getattr(row, "is_active", False):
+            row = None
+        role = _fixture_role(fid, row, {fid: str(item["name"])} if item.get("name") else {})
+        if role is not None:
+            out[role] = out.get(role, 0) + 1
+    for m in state.get("washers") or []:
+        if owned_status(m) in ("replaced", "removed") and is_kitchen_sink(m):
+            out["sink"] = out.get("sink", 0) + 1
+    return out
+
+
+def _owned_fixture_removal_lines(roles: dict[str, int], norms: dict, kitchen: bool) -> list[ComputedLine]:
+    """«Ish: eski unitazni olib chiqib tashlash»: one line per role, at the fixture-demolition norm."""
+    out = []
+    for role in PLUMBING_ROLES:
+        if not roles.get(role):
+            continue
+        price = int(norms["work_demolition_fixture_uzs"][role])
+        out.append(_make_line(
+            label=f"Ish: eski {_work_names(kitchen)[role]}ni olib chiqib tashlash",
+            formula=f"{roles[role]} dona × {price:,} so'm".replace(",", " "),
+            qty=roles[role], unit="dona", price_uzs=price, category="santexnika",
+        ))
+    return out
+
+
+def _owned_work_lines(room: "Room", catalog: "dict | None" = None) -> list[ComputedLine]:
+    """Work on what the room already held (room scan): carrying out the pieces that are replaced or
+    removed (plumbing fixtures are priced in _plumbing_lines instead), and moving out and back the
+    pieces that stay, once per room, when the user explicitly picked a finish."""
+    catalog = catalog or {}
+    state: dict = room.state or {}
+    removal: dict[str, int] = {}
+    staying = 0
+    for item in state.get("furniture") or []:
+        status = owned_status(item)
+        if status is None or not item.get("furniture_id"):
+            continue
+        fid = item["furniture_id"]
+        row = catalog.get(furniture_catalog_key(fid))
+        if row is not None and not getattr(row, "is_active", False):
+            row = None
+        if _fixture_role(fid, row, {fid: str(item["name"])} if item.get("name") else {}) is not None:
+            continue  # a plumbing fixture: its own rules
+        if status == "stays":
+            staying += 1
+            continue
+        label = (getattr(row, "name_uz", None) if row is not None else None) or item.get("name") or fid
+        removal[str(label)] = removal.get(str(label), 0) + 1
+    from app.services.washer import is_dishwasher, is_kitchen_sink
+
+    for m in state.get("washers") or []:
+        if owned_status(m) in ("replaced", "removed") and not is_kitchen_sink(m):
+            label = "Idish yuvish mashinasi" if is_dishwasher(m) else "Kir yuvish mashinasi"
+            removal[label] = removal.get(label, 0) + 1
+    lines: list[ComputedLine | None] = [
+        _finish_work_line(f"Ish: olib chiqib tashlash — {label}", n, "dona", "work_remove_item_uzs", "demontaj", file="extra_works")
+        for label, n in removal.items()
+    ]
+    if staying and explicit_finish_picked(room):
+        lines.append(_finish_work_line("Ish: mebelni chiqarish va qaytarish", staying, "dona",
+                                       "work_move_furniture_uzs", "demontaj", file="extra_works"))
+    return [ln for ln in lines if ln is not None]
 
 
 def _demolition_lines(roles: dict[str, int], norms: dict, kitchen: bool = False) -> list[ComputedLine]:
@@ -4091,6 +4174,7 @@ def compute_estimate(
     # A towel rail the user picked from a shop (2026-11-15) prices the rails in place of the cheapest.
     rail_picks = {k: v for k, v in picked.items() if k in ("sochiq_quritgich", "sochiq_quritgich_el")}
     lines.extend(_plumbing_lines(room, {**catalog, **rail_picks}))
+    lines.extend(_owned_work_lines(room, catalog))
     # 4a. Heating radiators placed in the studio (part D, 2026-12-06), in any room.
     lines.extend(_radiator_lines(room))
 

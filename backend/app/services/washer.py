@@ -38,9 +38,10 @@ def dishwasher_width(m: dict) -> int:
     return w if isinstance(w, int) and not isinstance(w, bool) and w in DISHWASHER_WIDTHS else 600
 
 
-def valid_washers(washers: object, geometry: dict | None) -> list[dict]:
+def valid_washers(washers: object, geometry: dict | None, include_owned: bool = False) -> list[dict]:
     """The machines that stand on a wall the room has, by the studio's rule (lib/washer saneWashers):
-    a string id and wall id and a finite position."""
+    a string id and wall id and a finite position. Machines the room already owned (a scan's) are left
+    out unless *include_owned*: they are connected already and bring no points."""
     if not isinstance(washers, list):
         return []
     walls = {w["id"] for w in _room_walls(geometry)}
@@ -49,6 +50,7 @@ def valid_washers(washers: object, geometry: dict | None) -> list[dict]:
         if isinstance(m, dict) and isinstance(m.get("id"), str) and m["id"]
         and isinstance(m.get("wallId"), str) and m["wallId"] in walls
         and _number(m.get("positionMm")) is not None
+        and (include_owned or m.get("owned") is not True)
     ]
 
 
