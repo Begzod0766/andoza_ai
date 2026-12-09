@@ -107,6 +107,21 @@ MAX_PER_ITEM = 2
 # A room has one of these; a second sofa or bed is a repeat, not a design.
 # By what the piece is for, not its shop category: the shops file armchairs under "divan".
 ONE_PER_ROOM = ("sofa", "bed")
+
+
+def owned_roles(state_furniture: object, items_by_id: dict[str, dict]) -> frozenset[str]:
+    """Roles of the room's own pieces that stay («Sizniki»): the designer adds no second one.
+    Category and name come from the catalog row, else from the entry's own name."""
+    from app.services.owned_items import owned_status
+
+    roles: set[str] = set()
+    for entry in state_furniture if isinstance(state_furniture, list) else []:
+        if owned_status(entry) != "stays":
+            continue
+        row = items_by_id.get(str(entry.get("furniture_id"))) or {}
+        name = row.get("name_uz") or row.get("name") or entry.get("name") or ""
+        roles.add(infer_role(row.get("category") or entry.get("category"), str(name)))
+    return frozenset(roles)
 # Light fittings sold as furniture: the plan's own lights already cover them.
 _LIGHT_LIKE = re.compile(r"torsher|lyustra|\bbra\b|chiroq|lampa|svetilnik|светиль|люстр|\bбра\b|торшер", re.I)
 
@@ -214,7 +229,7 @@ def _clip_summary(text: str) -> str:
 
 def validate_plan(
     data: dict, furniture_by_label: dict[str, dict], wall_ids: list[str], max_furniture: int = MAX_FURNITURE,
-    starting_preset: dict | None = None,
+    starting_preset: dict | None = None, fixed_roles: frozenset[str] = frozenset(),
 ) -> DesignPlan:
     """Keep only what the studio can apply; note what was dropped. Never raises on a bad
     field, only when nothing at all is left. *wall_ids* are the room's own wall ids;
@@ -298,6 +313,9 @@ def validate_plan(
             continue
         category = item.get("category")
         role = raw.get("role") if raw.get("role") in FURNITURE_ROLES else infer_role(category, item["name"])
+        if role in ONE_PER_ROOM and role in fixed_roles:
+            warn("Xonada sizning o'z mebelingiz bor — ikkinchisi qo'shilmadi")
+            continue
         if role in ONE_PER_ROOM and role in kinds:
             warn("Bir xil turdagi ikkinchi mebel o'tkazib yuborildi")
             continue
@@ -727,6 +745,13 @@ def build_user_message(
         f"Devorlar (id va uzunligi): {walls}",
         f"Mebel soni: {lo}-{hi} ta (xona {area:.1f} m2).",
         *([_SMALL_BEDROOM_LINE] if _is_small_bedroom(room, area) else []),
+        *(
+            [
+                f"Sizniki (foydalanuvchining o'z mebellari, xonada qoladi): {', '.join(sorted(room['owned_roles']))}. "
+                "Ularni o'zgartirmang va shu turdagi (divan, karavot) ikkinchisini qo'shmang."
+            ]
+            if room.get("owned_roles") else []
+        ),
         f"Zonalar: {', '.join(zones_for([w['id'] for w in room['walls']]))}",
         "",
         f"Pol turlari: {', '.join(FLOOR_TYPES)}",
@@ -877,7 +902,7 @@ async def design_room(
     start = starting_preset(message_prompt, None if image else room.get("room_type"))
     plan = validate_plan(
         extract_json(text), by_label, [w["id"] for w in room["walls"]], furniture_budget(area)[1],
-        starting_preset=start,
+        starting_preset=start, fixed_roles=frozenset(room.get("owned_roles") or ()),
     )
     plan.style = start["id"] if start else None
     # The summary must say only what the plan holds: the model promises colours it cannot apply and
