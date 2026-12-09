@@ -319,3 +319,114 @@ class TestShopHidden:
         assert res.status_code == 200, res.text
         assert (w.name, w.status, w.moderation_note, w.storage_key) == ("Yangi", "approved", None, "wallpapers/old.jpg")
         assert db.execute.await_count == 2
+
+
+def _real_jpeg() -> bytes:
+    from PIL import Image
+
+    buf = io.BytesIO()
+    Image.new("RGB", (64, 48), (180, 150, 120)).save(buf, "JPEG")
+    return buf.getvalue()
+
+
+class TestClean:
+    """POST /seller/wallpapers/clean: answers the cleaned picture, stores nothing."""
+
+    def test_answers_cleaned_jpeg_and_stores_nothing(self, client):
+        u = _user()
+        db = _as(u, [R(_store(u))])
+        with patch(UPLOAD) as up:
+            res = client.post(f"{URL}/clean", files={"file": ("w.jpg", io.BytesIO(_real_jpeg()), "image/jpeg")})
+        assert res.status_code == 200, res.text
+        assert res.headers["content-type"] == "image/jpeg"
+        assert res.content[:3] == b"\xff\xd8\xff"
+        up.assert_not_called()
+        db.add.assert_not_called()
+
+    def test_requires_approved_store(self, client):
+        u = _user()
+        _as(u, [R(_store(u, "pending"))])
+        res = client.post(f"{URL}/clean", files={"file": ("w.jpg", io.BytesIO(_real_jpeg()), "image/jpeg")})
+        assert res.status_code == 403
+
+    def test_non_image_is_415(self, client):
+        u = _user()
+        _as(u, [R(_store(u))])
+        res = client.post(f"{URL}/clean", files={"file": ("w.txt", io.BytesIO(b"x"), "text/plain")})
+        assert res.status_code == 415
+
+    def test_unreadable_image_is_422(self, client):
+        u = _user()
+        _as(u, [R(_store(u))])
+        res = client.post(f"{URL}/clean", files={"file": ("w.jpg", io.BytesIO(JPEG), "image/jpeg")})
+        assert res.status_code == 422
+
+
+class TestOriginal:
+    """The uncleaned photo the seller started from is kept beside the chosen one."""
+
+    def test_create_stores_original(self, client):
+        u = _user()
+        db = _as(u, [R(_store(u)), R(None), R(0)])
+        with patch(UPLOAD, side_effect=lambda data, key, content_type: f"/media/{key}") as up:
+            res = client.post(URL, data=FORM, files={
+                "file": ("w.jpg", io.BytesIO(JPEG), "image/jpeg"),
+                "original": ("o.jpg", io.BytesIO(JPEG + b"o"), "image/jpeg"),
+            })
+        assert res.status_code == 201, res.text
+        assert up.call_count == 2
+        w = db.add.call_args.args[0]
+        assert w.original_storage_key.startswith("wallpapers/originals/")
+        assert w.storage_key.startswith("wallpapers/") and "originals" not in w.storage_key
+        assert res.json()["original_url"].endswith(w.original_storage_key)
+
+    def test_create_without_original(self, client):
+        u = _user()
+        db = _as(u, [R(_store(u)), R(None), R(0)])
+        with patch(UPLOAD, return_value="/media/x.jpg"):
+            res = _post(client)
+        assert res.status_code == 201
+        assert db.add.call_args.args[0].original_storage_key is None
+        assert res.json()["original_url"] is None
+
+    def test_original_must_be_an_image(self, client):
+        u = _user()
+        db = _as(u, [R(_store(u)), R(None), R(0)])
+        with patch(UPLOAD, return_value="/media/x.jpg"):
+            res = client.post(URL, data=FORM, files={
+                "file": ("w.jpg", io.BytesIO(JPEG), "image/jpeg"),
+                "original": ("o.txt", io.BytesIO(b"x"), "text/plain"),
+            })
+        assert res.status_code == 415
+        db.add.assert_not_called()
+
+    def test_patch_new_photo_with_original(self, client):
+        u = _user()
+        own = _store(u)
+        w = _wp(own, "pending")
+        _as(u, [R(own), R(w), R(None)])
+        with patch(UPLOAD, side_effect=lambda data, key, content_type: f"/media/{key}"):
+            res = client.patch(f"{URL}/{w.id}", files={
+                "file": ("w.png", io.BytesIO(PNG), "image/png"),
+                "original": ("o.jpg", io.BytesIO(JPEG), "image/jpeg"),
+            })
+        assert res.status_code == 200, res.text
+        assert w.original_storage_key.startswith("wallpapers/originals/")
+
+    def test_patch_new_photo_without_original_clears_it(self, client):
+        u = _user()
+        own = _store(u)
+        w = _wp(own, "pending", original_storage_key="wallpapers/originals/old.jpg")
+        _as(u, [R(own), R(w), R(None)])
+        with patch(UPLOAD, return_value="/media/x.png"):
+            res = _patch(client, w.id, data=PNG)
+        assert res.status_code == 200, res.text
+        assert w.original_storage_key is None
+
+    def test_patch_original_alone_is_422(self, client):
+        u = _user()
+        own = _store(u)
+        w = _wp(own, "pending")
+        _as(u, [R(own), R(w)])
+        res = client.patch(f"{URL}/{w.id}", files={"original": ("o.jpg", io.BytesIO(JPEG), "image/jpeg")})
+        assert res.status_code == 422

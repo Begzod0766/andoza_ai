@@ -96,6 +96,10 @@ class Wallpaper(Base):
     )
     # Storage key (S3 object key, or path under MEDIA_ROOT for local storage)
     storage_key: Mapped[str] = mapped_column(String(255), nullable=False)
+    # The seller's photo before the free cleanup (light, glare, tileable edges),
+    # kept when they chose the cleaned one, so the real pattern can be checked
+    # against it or cleaned again later. Null when there is none.
+    original_storage_key: Mapped[str | None] = mapped_column(String(255), nullable=True)
     content_type: Mapped[str] = mapped_column(String(60), nullable=False)
     size_bytes: Mapped[int] = mapped_column(BigInteger, nullable=False)
     # Which design-panel library this image belongs to (scope bucket):
