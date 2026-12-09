@@ -61,7 +61,7 @@ const KEYBOARD_NUDGE_MM = 100
 const s = 1 / 1000
 
 export function WallOpenings({
-  geometry, W, D, H, hiddenWalls, selected, onSelect, updateElement, removeElement, onInteracting, openMenu, armedId, onArm,
+  geometry, W, D, H, hiddenWalls, selected, onSelect, updateElement, removeElement, onInteracting, openMenu, armedId, onArm, onOpenSheet,
 }: {
   geometry: RoomGeometry
   W: number; D: number; H: number
@@ -77,6 +77,9 @@ export function WallOpenings({
   armedId?: string | null
   /** Arms an opening for dragging, from the hold menu's "Ko'chirish". */
   onArm?: (wallId: string, elId: string) => void
+  /** A hold opens the opening's own bottom sheet (OpeningSheet) instead of
+   *  the floating delete/move buttons. */
+  onOpenSheet?: (sel: OpeningSel) => void
 }) {
   const { t } = useTranslation()
   // The walls as the renderer draws them — the legacy A/B/C/D table or the
@@ -236,6 +239,11 @@ export function WallOpenings({
             // it along the wall (a door stays on the floor; a window also
             // moves up and down). The double tap still arms it too.
             onMove: onArm ? () => { onSelect({ wallId: w.id, elId: el.id }); onArm(w.id, el.id) } : undefined,
+            // The studio's own sheet for the opening (size, move, delete) takes the hold over.
+            onHold: onOpenSheet ? () => {
+              onSelect({ wallId: w.id, elId: el.id })
+              onOpenSheet({ wallId: w.id, elId: el.id })
+            } : undefined,
           })
           return (
             <group key={`op-${w.id}-${el.id}`}>

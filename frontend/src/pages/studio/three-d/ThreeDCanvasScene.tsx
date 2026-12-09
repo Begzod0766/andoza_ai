@@ -187,7 +187,7 @@ export function ThreeDCanvasScene({
   room, geometry, designState,
   showContactShadows, useComposer, lightsOn, cutaway,
   selectedWall, focusSurface, holdBind, panorama, onPanoramaCaptured,
-  cameraStation, cameraAspect, onViewCaptured, armedOpeningId, onArmOpening,
+  cameraStation, cameraAspect, onViewCaptured, armedOpeningId, onArmOpening, onOpenOpeningSheet,
   selOpening, selectOpening, updateElement, removeElement,
   controlsRef, tourCleanRef, poseOverride, tourSnapVersion,
   addingRoom, handleAddRoom, aptRooms, activeLayoutPos,
@@ -234,6 +234,8 @@ export function ThreeDCanvasScene({
   armedOpeningId?: string | null;
   /** Arms an opening for dragging — the hold menu's "Ko'chirish". */
   onArmOpening?: (wallId: string, elId: string) => void;
+  /** A held door or window opens its own bottom sheet (OpeningSheet). */
+  onOpenOpeningSheet?: (sel: OpeningSel) => void;
   selOpening: OpeningSel | null;
   selectOpening: (sel: OpeningSel | null) => void;
   updateElement: (wallId: string, elementId: string, patch: Partial<Omit<WallElement, 'id'>>) => void;
@@ -1056,6 +1058,7 @@ export function ThreeDCanvasScene({
           hiddenWalls={behind}
           armedId={armedOpeningId}
           onArm={onArmOpening}
+          onOpenSheet={onOpenOpeningSheet}
         />
         </group>
         </FocusFade>

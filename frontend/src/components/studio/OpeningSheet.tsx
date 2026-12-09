@@ -1,0 +1,107 @@
+import { useEffect, useRef } from "react";
+import { useTranslation } from "react-i18next";
+import { useRoomStore } from "@/store/roomStore";
+import { wallNumber } from "@/lib/wallLabel";
+import { OpeningSizeSteppers } from "./OpeningSizeSteppers";
+import type { OpeningSel } from "./WallOpenings";
+
+/** How far down a drag on the header has to go to close the sheet (DesignPanelDock's figure). */
+const SWIPE_CLOSE_PX = 60;
+
+/**
+ * A held door or window's own bottom sheet (owner's design, 2026-12-09): "Deraza · Devor C", its size
+ * steppers — the very ones «Xona sozlamalari» shows (OpeningSizeSteppers) — and «Ko'chirish» / «O'chirish».
+ *
+ * Built like the design panels' sheet (#511, DesignPanelDock): no backdrop, so the 3D above stays live and
+ * the opening keeps changing in view; ✕ or a swipe down on the header closes it. Kept short (≤ 42vh) so on
+ * a 375×812 phone the opening it edits is not hidden under it.
+ */
+export function OpeningSheet({
+  sel, onClose, onMove,
+}: {
+  sel: OpeningSel | null;
+  onClose: () => void;
+  /** Starts the existing move mode for the opening (select + arm). */
+  onMove: (sel: OpeningSel) => void;
+}) {
+  const { t } = useTranslation();
+  const removeElement = useRoomStore((s) => s.removeElement);
+  const el = useRoomStore((s) => {
+    if (!sel) return undefined;
+    return s.geometry.walls.find((w) => w.id === sel.wallId)?.elements.find((e) => e.id === sel.elId);
+  });
+  const touchY = useRef<number | null>(null);
+
+  // The opening went away under the sheet (an undo, a delete from the room settings): nothing left to edit.
+  const gone = sel != null && el == null;
+  useEffect(() => { if (gone) onClose(); }, [gone, onClose]);
+
+  const open = sel != null && el != null;
+  const kind = !el ? "" : el.type === "eshik" ? t("studio.shared.eshik")
+    : el.type === "balkon" ? t("studio.shared.balkon_eshigi") : t("studio.shared.deraza");
+
+  return (
+    <div
+      data-testid="opening-sheet"
+      data-radial-exempt=""
+      role="dialog"
+      aria-modal="false"
+      aria-labelledby="opening-sheet-title"
+      aria-hidden={!open}
+      className={`fixed inset-x-0 bottom-0 z-50 w-full max-h-[42vh] rounded-t-3xl shadow-2xl transition-transform duration-300 ease-in-out overflow-hidden flex flex-col bg-white ${open ? 'translate-y-0' : 'translate-y-full pointer-events-none'}`}
+    >
+      <div
+        data-testid="opening-sheet-handle"
+        className="shrink-0 relative flex items-center justify-between pl-5 pr-2 pt-3 pb-1 touch-none"
+        onTouchStart={(e) => { touchY.current = e.touches[0]?.clientY ?? null; }}
+        onTouchEnd={(e) => {
+          const start = touchY.current;
+          touchY.current = null;
+          const end = e.changedTouches[0]?.clientY;
+          if (start != null && end != null && end - start >= SWIPE_CLOSE_PX) onClose();
+        }}
+      >
+        <span aria-hidden="true" className="absolute left-1/2 top-1.5 -translate-x-1/2 w-10 h-1 rounded-full bg-gray-200" />
+        <h2 id="opening-sheet-title" className="text-[16px] font-extrabold text-gray-900">
+          {open ? t("studio.opening.sheet_title", { kind, wall: t("studio.shared.wall_n", { id: wallNumber(sel.wallId) }) }) : ""}
+        </h2>
+        <button
+          onClick={onClose}
+          aria-label={t("common.yopish")}
+          className="w-9 h-9 rounded-full bg-[#F3F4F6] flex items-center justify-center text-gray-500"
+        >
+          <svg width="12" height="12" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+            <path d="M1 1l12 12M13 1L1 13" />
+          </svg>
+        </button>
+      </div>
+      {open && (
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 pt-1 pb-[max(12px,env(safe-area-inset-bottom))]">
+          <OpeningSizeSteppers wallId={sel.wallId} el={el} variant="rows" />
+          <div className="flex gap-2 mt-3">
+            <button
+              onClick={() => { onMove(sel); onClose(); }}
+              className="flex-1 inline-flex items-center justify-center gap-1.5 h-11 rounded-xl border border-gray-200 bg-white text-[14px] font-bold text-[#2E5BFF]"
+            >
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M5 12h14M5 12l4-4M5 12l4 4M19 12l-4-4M19 12l-4 4" />
+              </svg>
+              {t("common.kochirish")}
+            </button>
+            <button
+              onClick={() => { removeElement(sel.wallId, sel.elId); onClose(); }}
+              className="flex-1 inline-flex items-center justify-center gap-1.5 h-11 rounded-xl bg-red-50 text-[14px] font-bold text-[#E5484D]"
+            >
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14" />
+              </svg>
+              {t("common.ochirish")}
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

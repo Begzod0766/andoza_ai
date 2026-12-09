@@ -33,6 +33,8 @@ import { type ScanSwapRequest } from "./three-d/RoomScanOverlay";
 import { nanoid } from "nanoid";
 import { fitDeviceHeightMm } from "@/lib/placement";
 import { HoldDeleteButton } from "@/hooks/useHoldToDelete";
+import { OpeningSheet } from "@/components/studio/OpeningSheet";
+import type { OpeningSel } from "@/components/studio/WallOpenings";
 import { useToast } from "@/components/ui/Toast";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { ELECTRICAL_DIMS } from "./three-d/constants";
@@ -499,6 +501,12 @@ export default function ThreeDPage() {
   });
   const [selectedWall, setSelectedWall] = useState<string | null>(null);
   const [showPanel, setShowPanel] = useState(false);
+  // A held door or window's own sheet (OpeningSheet, 2026-12-09). One sheet at a time at the bottom:
+  // opening it puts the design panel away, and a design panel opening puts it away.
+  const [openingSheet, setOpeningSheet] = useState<OpeningSel | null>(null);
+  const openOpeningSheet = useCallback((sel: OpeningSel) => { setShowPanel(false); setOpeningSheet(sel); }, []);
+  const closeOpeningSheet = useCallback(() => setOpeningSheet(null), []);
+  useEffect(() => { if (showPanel) setOpeningSheet(null); }, [showPanel]);
   useEffect(() => {
     // Off at a camera station or the 360, which every render and saved frame is taken from (2026-11-18).
     const capturing = panorama || cameraStation != null;
@@ -1317,6 +1325,7 @@ export default function ThreeDPage() {
           <ThreeDCanvasScene
           armedOpeningId={armedOpening?.elId ?? null}
           onArmOpening={armOpening}
+          onOpenOpeningSheet={openOpeningSheet}
             panorama={panorama}
             onPanoramaCaptured={savePanorama}
             cameraStation={cameraStation}
@@ -1327,7 +1336,7 @@ export default function ThreeDPage() {
             initCam={initCam}
             dpr={dpr}
             glCanvasRef={glCanvasRef}
-            onPointerMissed={() => { clearAllSelections(); disarmOpening(); }}
+            onPointerMissed={() => { clearAllSelections(); disarmOpening(); setOpeningSheet(null); }}
             topView={topView}
             sceneLightOn={sceneLightOn}
             sun={sun}
@@ -1420,6 +1429,11 @@ export default function ThreeDPage() {
       {/* Press-and-hold delete, mounted once outside the canvas: it is ordinary
           DOM, and whichever item was held supplies its own label and action. */}
       <HoldDeleteButton />
+      <OpeningSheet
+        sel={openingSheet}
+        onClose={closeOpeningSheet}
+        onMove={(sel) => { selectOpening(sel); armOpening(sel.wallId, sel.elId); }}
+      />
 
       <RenderSheet
         open={showRender}

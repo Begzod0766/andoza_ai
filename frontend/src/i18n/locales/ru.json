@@ -703,7 +703,8 @@
       "price_som": "{{price}} сум"
     },
     "opening": {
-      "aria": "{{name}} — стена {{wall}}. Выбрать: Enter, переместить: стрелки, удалить: Delete"
+      "aria": "{{name}} — стена {{wall}}. Выбрать: Enter, переместить: стрелки, удалить: Delete",
+      "sheet_title": "{{kind}} · {{wall}}"
     },
     "tabs": {
       "smeta": "Смета",
