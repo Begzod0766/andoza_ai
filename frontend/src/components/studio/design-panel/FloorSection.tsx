@@ -1,4 +1,5 @@
 import { useRef, useState, type ChangeEvent } from "react";
+import { textureThumbProps } from "@/lib/sharedWallTexture";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { listWallpapers, uploadWallpaper } from "@/lib/api";
 import type { FloorPatternSettings } from "@/lib/floorGeometry";
@@ -203,7 +204,7 @@ export function FloorSection({ onSetFloorType, heatable = false }: {
                     on ? "border-brand" : "border-line hover:border-brand/40"
                   }`}
                 >
-                  <img src={w.url} alt={w.name} className="w-full aspect-square object-cover" />
+                  <img {...textureThumbProps(w.url)} alt={w.name} className="w-full aspect-square object-cover" />
                 </button>
               );
             })}

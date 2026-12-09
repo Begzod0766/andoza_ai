@@ -1,4 +1,5 @@
 import * as React from "react";
+import { textureThumbProps } from "@/lib/sharedWallTexture";
 import { isWallPaint } from "@/lib/wallPaint";
 import { formatDecimal } from "@/lib/utils";
 import { useQuery } from "@tanstack/react-query";
@@ -300,7 +301,7 @@ export function WallSection({
                 <button key={face.slug} type="button" aria-label={label} title={label} aria-pressed={on}
                   onClick={() => applyWallCovering(wallTileCovering(tileSize, face, targetCovering))}
                   className={`flex flex-col items-center gap-1 rounded-lg p-1 border-2 transition-colors ${on ? "border-brand" : "border-transparent hover:border-line"}`}>
-                  <img src={url} alt="" loading="lazy" draggable={false} className="w-full aspect-square rounded-md object-cover" />
+                  <img {...textureThumbProps(url)} alt="" loading="lazy" draggable={false} className="w-full aspect-square rounded-md object-cover" />
                   <span className="text-[10px] leading-tight text-ink-muted text-center">{label}</span>
                 </button>
               );
