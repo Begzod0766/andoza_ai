@@ -1,7 +1,7 @@
 import type { StateCreator } from 'zustand'
 import type { CatalogFurniture } from '@/lib/api'
 import type { FurnitureCategory, FurniturePlacement } from '@/lib/furnitureCatalog'
-import type { PlacedFurniture, UserFurnitureEntry } from '../types'
+import type { PlacedFurniture, UserFurnitureEntry, Washer } from '../types'
 import type { RoomStore } from '../roomStoreTypes'
 import { withFixturePoints } from '@/lib/plumbingPoints'
 import { track } from '@/lib/track'
@@ -27,6 +27,9 @@ export interface FurnitureSlice {
   setOwnedFurnitureChoice(id: string, choice: 'stays' | 'removed'): void
   /** Stands catalog piece `furnitureId` where the owned piece is and marks it replaced; returns the new id. */
   replaceOwnedFurniture(id: string, furnitureId: string): string
+  /** Adds the owned pieces and washers built from a scan: one `set`, one undo step. An index already
+   *  imported (same `scanIndex`) is skipped. */
+  importScanItems(entries: { furniture: PlacedFurniture[]; washers: Washer[] }): void
   /** Removes several items in one `set` (one undo step); unknown ids are ignored. */
   removeFurnitureMany(ids: readonly string[]): void
   setFurnitureColors(id: string, overrides: Record<string, string>): void
@@ -101,6 +104,22 @@ export const createFurnitureSlice: StateCreator<
           return choice === 'removed' ? { ...rest, removed: true as const } : rest
         })
       return { isDirty: true, furniture, plumbing: withFixturePoints(state.plumbing, furniture, state.catalogFurniture, state.geometry) }
+    })
+  },
+
+  importScanItems(entries) {
+    set((state) => {
+      const have = new Set<number>()
+      for (const f of state.furniture) if (f.scanIndex !== undefined) have.add(f.scanIndex)
+      for (const w of state.washers) if (w.scanIndex !== undefined) have.add(w.scanIndex)
+      const newF = entries.furniture.filter((f) => f.scanIndex === undefined || !have.has(f.scanIndex)).map((f) => enrichPlaced(state, f))
+      const newW = entries.washers.filter((w) => w.scanIndex === undefined || !have.has(w.scanIndex))
+      if (!newF.length && !newW.length) return state
+      const furniture = [...state.furniture, ...newF]
+      return {
+        isDirty: true, furniture, washers: [...state.washers, ...newW],
+        plumbing: withFixturePoints(state.plumbing, furniture, state.catalogFurniture, state.geometry),
+      }
     })
   },
 
