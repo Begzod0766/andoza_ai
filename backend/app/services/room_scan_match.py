@@ -1,0 +1,288 @@
+"""Match the objects a LiDAR scan found in a room to catalog models (pure: no database, no I/O).
+
+Scan objects are stored by routers/rooms.py upload_room_scan: category, x, y (metres, origin = the
+room's bbox-min corner, the frame of ``geometry.vertices``), width, depth, height, rotation (angle of
+the object's local X / width axis in the (x, y) plane) and confidence. The Studio's PlacedFurniture is in
+mm, centred on the MEAN of the vertices, with the front of a piece at (sin r, cos r) (see plumbing.py).
+"""
+from __future__ import annotations
+
+import math
+import re
+from dataclasses import dataclass, field
+from typing import Any, Literal
+
+from app.services.plumbing import _js_round, _room_walls, _wall_walk
+
+SIZE_TOLERANCE = 0.35   # longest side further off than this: «o'lchami farq qiladi»
+SCALE_TOLERANCE = 0.12  # within this the model may be scaled to the object (scaleOverride)
+SNAP_DEG = 10.0         # a facing this close to a wall's normal is snapped to it
+WALL_TOUCH_M = 0.25     # an object this close to a wall (edge to wall) stands against it
+MAX_ALTERNATIVES = 8
+INSET_M = 0.1           # how far inside the wall an outside object is put back
+PARALLEL_DEG = 20.0     # a wall this close to the width axis is "behind" the object
+
+SCAN_LABELS: dict[str, str] = {
+    "sofa": "Divan", "bed": "Karavot", "storage": "Shkaf", "table": "Stol", "chair": "Stul",
+    "refrigerator": "Muzlatkich", "stove": "Plita", "television": "Televizor",
+    "washer": "Kir yuvish mashinasi", "sink": "Rakovina", "toilet": "Unitaz", "bathtub": "Vanna",
+    "fireplace": "Kamin", "stairs": "Zina", "other": "Boshqa narsa",
+}
+KITCHEN_SINK_LABEL = "Moyka"
+
+_FURNITURE_CATEGORY = {"sofa": "divan", "bed": "karavot", "table": "stol", "chair": "stul", "storage": "shkaf"}
+_ROLE_CATEGORY = {"toilet": "toilet", "bathtub": "bathtub", "sink": "sink"}
+_NAME = {
+    "refrigerator": (re.compile(r"muzlatkich|холодильник|refrigerator|fridge", re.I), None),
+    "stove": (re.compile(r"plita|плита|stove|cooker|duxovka", re.I), re.compile(r"vityajka|вытяжк|hood", re.I)),
+    "television": (re.compile(r"televizor|телевизор|\btv\b", re.I), re.compile(r"tumba|тумб|stand|stol|стол", re.I)),
+}
+_UNRECOGNISED = ("fireplace", "stairs", "other")
+_MIN_SIDE = 0.05  # metres: a zero or negative scanned side is compared as this
+
+
+@dataclass
+class CatalogPick:
+    furniture_id: str
+    name: str
+    category: str
+    placement: str
+    footprint_w: float | None
+    footprint_d: float | None
+    height_cm: float | None
+    price_uzs: int | None
+    thumbnail_key: str | None
+
+    @classmethod
+    def from_row(cls, row: Any) -> "CatalogPick":
+        return cls(
+            furniture_id=str(row.id), name=row.name_uz or "", category=row.category or "",
+            placement=getattr(row, "placement", None) or "pol",
+            footprint_w=row.footprint_w, footprint_d=row.footprint_d, height_cm=row.height_cm,
+            price_uzs=row.price_uzs, thumbnail_key=row.thumbnail_key,
+        )
+
+
+@dataclass
+class ScanMatch:
+    index: int
+    category: str
+    kind: Literal["furniture", "washer", "kitchen_sink", "unrecognised"]
+    label: str
+    size_m: dict[str, float]
+    confidence: str
+    default_checked: bool
+    size_differs: bool
+    x_mm: int
+    y_mm: int
+    rotation: float
+    scale: float | None
+    wall_id: str | None
+    position_mm: int | None
+    match: CatalogPick | None
+    alternatives: list[CatalogPick] = field(default_factory=list)
+
+
+def _num(v: Any, default: float = 0.0) -> float:
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        return default
+    return f if math.isfinite(f) else default
+
+
+def _role(row: Any) -> str:
+    from app.services.ai_designer import infer_role  # lazy: ai_designer imports smeta
+    return infer_role(row.category, row.name_uz or "")
+
+
+def _candidates(cat: str, rows: list, kitchen: bool, under_tv: bool, touches_wall: bool) -> list:
+    out = []
+    for r in rows:
+        placement = getattr(r, "placement", None) or "pol"
+        if placement == "shift" or (placement == "devor" and not touches_wall):
+            continue
+        name = r.name_uz or ""
+        if cat == "storage" and under_tv:
+            ok = _role(r) == "tv_unit"
+        elif cat in _FURNITURE_CATEGORY:
+            ok = r.category == _FURNITURE_CATEGORY[cat]
+        elif cat in _NAME:
+            inc, exc = _NAME[cat]
+            ok = r.category == "boshqa" and bool(inc.search(name)) and not (exc and exc.search(name))
+        elif cat in _ROLE_CATEGORY:
+            ok = _role(r) == _ROLE_CATEGORY[cat]
+        else:
+            ok = False
+        if ok:
+            out.append(r)
+    return out
+
+
+def _sides(a: float, b: float) -> tuple[float, float]:
+    a, b = max(a, _MIN_SIDE), max(b, _MIN_SIDE)
+    return (a, b) if a >= b else (b, a)
+
+
+def _score(r: Any, ol: float, os_: float, oh: float) -> float | None:
+    if not r.footprint_w or not r.footprint_d or r.footprint_w <= 0 or r.footprint_d <= 0:
+        return None
+    rl, rs = _sides(r.footprint_w / 100, r.footprint_d / 100)
+    s = abs(math.log(rl / ol)) + abs(math.log(rs / os_))
+    if r.height_cm and r.height_cm > 0 and oh > 0:
+        s += 0.5 * abs(math.log(r.height_cm / 100 / oh))
+    return s
+
+
+def _corners(cx: float, cz: float, ax: float, az: float, w: float, d: float) -> list[tuple[float, float]]:
+    bx, bz = -az, ax
+    return [(cx + sa * ax * w / 2 + sb * bx * d / 2, cz + sa * az * w / 2 + sb * bz * d / 2)
+            for sa, sb in ((1, 1), (1, -1), (-1, -1), (-1, 1))]
+
+
+def _overlap(p: list, q: list) -> bool:
+    """Two convex quads overlap (separating-axis test; touching edges do not count)."""
+    for poly in (p, q):
+        for i in range(4):
+            ex, ez = poly[(i + 1) % 4][0] - poly[i][0], poly[(i + 1) % 4][1] - poly[i][1]
+            nx, nz = -ez, ex
+            pa = [nx * x + nz * z for x, z in p]
+            qa = [nx * x + nz * z for x, z in q]
+            if max(pa) <= min(qa) + 1e-9 or max(qa) <= min(pa) + 1e-9:
+                return False
+    return True
+
+
+def _inside(px: float, pz: float, poly: list[tuple[float, float]]) -> bool:
+    inside = False
+    n = len(poly)
+    for i in range(n):
+        (x1, z1), (x2, z2) = poly[i], poly[(i + 1) % n]
+        if (z1 > pz) != (z2 > pz) and px < (x2 - x1) * (pz - z1) / (z2 - z1) + x1:
+            inside = not inside
+    return inside
+
+
+def _seg_nearest(px: float, pz: float, w: dict) -> tuple[float, float, float]:
+    hx, hz = w["dirX"] * w["length"] / 2, w["dirZ"] * w["length"] / 2
+    ax, az = w["midX"] - hx, w["midZ"] - hz
+    t = max(0.0, min(w["length"], (px - ax) * w["dirX"] + (pz - az) * w["dirZ"]))
+    qx, qz = ax + w["dirX"] * t, az + w["dirZ"] * t
+    return qx, qz, math.hypot(px - qx, pz - qz)
+
+
+def _clamp_inside(px: float, pz: float, poly: list, walls: list[dict]) -> tuple[float, float]:
+    if len(poly) < 3 or not walls or _inside(px, pz, poly):
+        return px, pz
+    best = min(((_seg_nearest(px, pz, w), w) for w in walls), key=lambda t: t[0][2])
+    (qx, qz, _), _w = best
+    for w in walls:  # inset from every wall the point is beside (a corner needs two)
+        d = (qx - w["midX"]) * w["nx"] + (qz - w["midZ"]) * w["nz"]
+        along = (qx - w["midX"]) * w["dirX"] + (qz - w["midZ"]) * w["dirZ"]
+        if abs(along) <= w["length"] / 2 + INSET_M and d < INSET_M:
+            qx, qz = qx + w["nx"] * (INSET_M - d), qz + w["nz"] * (INSET_M - d)
+    if not _inside(qx, qz, poly):
+        return 0.0, 0.0
+    return qx, qz
+
+
+def _angle_diff(a: float, b: float) -> float:
+    return abs((a - b + math.pi) % (2 * math.pi) - math.pi)
+
+
+def match_scan_objects(objects: list[dict], rows: list, geometry: dict, kitchen: bool) -> list[ScanMatch]:
+    verts = [(_num(v[0]), _num(v[1])) for v in ((geometry or {}).get("vertices") or []) if len(v) >= 2]
+    n = len(verts)
+    mean_x = sum(v[0] for v in verts) / n if n else 0.0
+    mean_y = sum(v[1] for v in verts) / n if n else 0.0
+    poly = [(x - mean_x, y - mean_y) for x, y in verts]
+    walls = _room_walls(geometry)
+    walk = _wall_walk(walls) if walls else {}
+
+    boxes: list[dict] = []
+    for o in objects:
+        w, d = max(_num(o.get("width")), 0.0), max(_num(o.get("depth")), 0.0)
+        rot = _num(o.get("rotation"))
+        px, pz = _clamp_inside(_num(o.get("x")) - mean_x, _num(o.get("y")) - mean_y, poly, walls)
+        boxes.append({"x": px, "z": pz, "w": w, "d": d, "h": max(_num(o.get("height")), 0.0),
+                      "ax": math.cos(rot), "az": math.sin(rot)})
+
+    tv_quads = [_corners(b["x"], b["z"], b["ax"], b["az"], b["w"], b["d"])
+                for o, b in zip(objects, boxes) if o.get("category") == "television"]
+
+    out: list[ScanMatch] = []
+    for i, (o, b) in enumerate(zip(objects, boxes)):
+        cat = str(o.get("category") or "other")
+        conf = str(o.get("confidence") or "medium")
+        px, pz, ax, az = b["x"], b["z"], b["ax"], b["az"]
+        bx, bz = -az, ax
+
+        # the walls the object stands against (edge to wall within WALL_TOUCH_M)
+        touching = []
+        for w in walls:
+            d = (px - w["midX"]) * w["nx"] + (pz - w["midZ"]) * w["nz"]
+            along = (px - w["midX"]) * w["dirX"] + (pz - w["midZ"]) * w["dirZ"]
+            half = abs(ax * w["nx"] + az * w["nz"]) * b["w"] / 2 + abs(bx * w["nx"] + bz * w["nz"]) * b["d"] / 2
+            if -0.1 <= d <= half + WALL_TOUCH_M and abs(along) <= w["length"] / 2 + WALL_TOUCH_M:
+                touching.append((d - half, w))
+        touching.sort(key=lambda t: t[0])
+
+        # which way the front points
+        front = None
+        for _, w in touching:
+            if abs(w["dirX"] * ax + w["dirZ"] * az) >= math.cos(math.radians(PARALLEL_DEG)):
+                front = (w["nx"], w["nz"])
+                break
+        if front is None:
+            front = (bx, bz) if (bx * -px + bz * -pz) >= 0 else (-bx, -bz)
+        rotation = math.atan2(front[0], front[1])
+        snap = min(((_angle_diff(rotation, math.atan2(w["nx"], w["nz"])), math.atan2(w["nx"], w["nz"]))
+                    for w in walls), default=None)
+        if snap and snap[0] <= math.radians(SNAP_DEG):
+            rotation = snap[1]
+
+        label = SCAN_LABELS.get(cat, SCAN_LABELS["other"])
+        base: dict[str, Any] = dict(
+            index=i, category=cat, label=label, confidence=conf,
+            size_m={"width": round(b["w"], 3), "depth": round(b["d"], 3), "height": round(b["h"], 3)},
+            x_mm=_js_round(px * 1000), y_mm=_js_round(pz * 1000), rotation=rotation,
+            scale=None, wall_id=None, position_mm=None, match=None, alternatives=[], size_differs=False,
+        )
+
+        if cat == "washer" or (cat == "sink" and kitchen):
+            wall = min(walls, key=lambda w: _seg_nearest(px, pz, w)[2], default=None)
+            if wall is not None:
+                st = walk[wall["id"]]
+                along_mm = ((px - st["startX"]) * st["dirX"] + (pz - st["startZ"]) * st["dirZ"]) * 1000
+                base["wall_id"] = wall["id"]
+                base["position_mm"] = _js_round(max(0.0, min(wall["length"] * 1000, along_mm)))
+            kind = "washer" if cat == "washer" else "kitchen_sink"
+            out.append(ScanMatch(kind=kind, default_checked=conf != "low",
+                                 **{**base, "label": label if cat == "washer" else KITCHEN_SINK_LABEL}))
+            continue
+        if cat in _UNRECOGNISED or cat not in (*_FURNITURE_CATEGORY, *_NAME, *_ROLE_CATEGORY):
+            out.append(ScanMatch(kind="unrecognised", default_checked=False, **base))
+            continue
+
+        under_tv = cat == "storage" and any(
+            _overlap(_corners(px, pz, ax, az, b["w"], b["d"]), q) for q in tv_quads)
+        ol, os_ = _sides(b["w"], b["d"])
+        scored = []
+        for r in _candidates(cat, rows, kitchen, under_tv, bool(touching)):
+            s = _score(r, ol, os_, b["h"])
+            if s is not None:
+                scored.append((s, r))
+        scored.sort(key=lambda t: t[0])
+        if not scored:
+            out.append(ScanMatch(kind="furniture", default_checked=False, **base))
+            continue
+        best = scored[0][1]
+        rl, _rs = _sides(best.footprint_w / 100, best.footprint_d / 100)
+        base["size_differs"] = abs(rl / ol - 1) > SIZE_TOLERANCE
+        ratio = ol / rl
+        if abs(ratio - 1) <= SCALE_TOLERANCE and round(ratio, 2) != 1.0:
+            base["scale"] = round(ratio, 2)
+        base["match"] = CatalogPick.from_row(best)
+        base["alternatives"] = [CatalogPick.from_row(r) for _, r in scored[1:1 + MAX_ALTERNATIVES]]
+        out.append(ScanMatch(kind="furniture", default_checked=conf != "low", **base))
+    return out
