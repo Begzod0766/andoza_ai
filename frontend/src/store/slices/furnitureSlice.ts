@@ -91,6 +91,7 @@ export const createFurnitureSlice: StateCreator<
     set((state) => {
       const item = state.furniture.find((f) => f.id === id)
       if (!item || !item.owned) return state
+      if (choice === 'stays' && !item.removed && !item.replacedBy) return state
       const drop = item.replacedBy
       const furniture = state.furniture
         .filter((f) => f.id !== drop)
@@ -105,9 +106,14 @@ export const createFurnitureSlice: StateCreator<
 
   replaceOwnedFurniture(id, furnitureId) {
     const newId = nanoid()
+    let done = false
     set((state) => {
       const old = state.furniture.find((f) => f.id === id)
       if (!old || !old.owned) return state
+      done = true
+      const userEntry = state.userFurniture.find((f) => f.id === furnitureId)
+      const catalogEntry = state.catalogFurniture.find((f) => f.id === furnitureId)
+      track('item_placed', { source: userEntry ? 'user' : catalogEntry ? 'catalog' : 'other' })
       const placed = enrichPlaced(state, {
         id: newId, furniture_id: furnitureId, x: old.x, y: old.y, rotation: old.rotation,
         ...(old.wallId !== undefined ? { wallId: old.wallId } : {}),
@@ -124,7 +130,7 @@ export const createFurnitureSlice: StateCreator<
       furniture.push(placed)
       return { isDirty: true, furniture, plumbing: withFixturePoints(state.plumbing, furniture, state.catalogFurniture, state.geometry) }
     })
-    return newId
+    return done ? newId : ''
   },
 
   moveFurniture(id, x, y, rotation, hang) {

@@ -95,3 +95,26 @@ describe('owned washer choice', () => {
     expect(isHidden(useRoomStore.getState().washers[0])).toBe(true)
   })
 })
+
+describe('review fixes', () => {
+  beforeEach(() => { fresh(); settle() })
+  it('a replacement washer keeps the hidden owned one\'s spot through keepWashers', async () => {
+    const { keepWashers } = await import('@/lib/washer')
+    const geometry = { walls: ['A', 'B', 'C', 'D'].map((id, i) => ({ id, length: i % 2 ? 2000 : 2500, elements: [] })) } as never
+    const owned = { id: 'w', wallId: 'A', positionMm: 1200, owned: true as const }
+    useRoomStore.setState({ washers: [owned], furniture: [] })
+    const id = useRoomStore.getState().replaceOwnedWasher('w')
+    const kept = keepWashers(useRoomStore.getState().washers, geometry, [])
+    expect(kept.find((m) => m.id === id)?.positionMm).toBe(1200)
+  })
+  it('missing ids return empty and change nothing; staying again is a no-op', () => {
+    useRoomStore.setState({ furniture: [sofa], washers: [] })
+    settle()
+    const before = useRoomStore.getState().furniture
+    expect(useRoomStore.getState().replaceOwnedFurniture('nope', 'chair')).toBe('')
+    expect(useRoomStore.getState().replaceOwnedWasher('nope')).toBe('')
+    useRoomStore.getState().setOwnedFurnitureChoice('o1', 'stays')
+    expect(useRoomStore.getState().furniture).toBe(before)
+    expect(useRoomStore.temporal.getState().pastStates).toHaveLength(0)
+  })
+})

@@ -1,3 +1,4 @@
+import { isHidden } from '@/lib/ownedItems'
 import type { StateCreator } from 'zustand'
 import { nanoid } from 'nanoid'
 import type { Washer } from '../types'
@@ -56,7 +57,7 @@ function wallTaken(state: RoomStore, except?: string): WallTaken[] {
     // Only where the box is built: a bathroom or a kitchen (as BathroomBoxes3D draws it).
     ...(wetRoom(state) ? riserBoxTaken(state.geometry, roomRiser(state.geometry, state.plumbingRiser)) : []),
     ...state.towelRails.map((r) => ({ wallId: r.wallId, positionMm: r.positionMm, halfMm: railHalf(r) })),
-    ...state.washers.filter((m) => m.id !== except).map((m) => ({ wallId: m.wallId, positionMm: m.positionMm, halfMm: machineHalf(m) })),
+    ...state.washers.filter((m) => m.id !== except && !isHidden(m)).map((m) => ({ wallId: m.wallId, positionMm: m.positionMm, halfMm: machineHalf(m) })),
   ]
 }
 
@@ -150,6 +151,7 @@ export const createWasherSlice: StateCreator<RoomStore, [], [], WasherSlice> = (
     set((state) => {
       const m = state.washers.find((x) => x.id === id)
       if (!m || !m.owned) return state
+      if (choice === 'stays' && !m.removed && !m.replacedBy) return state
       const washers = state.washers
         .filter((x) => x.id !== m.replacedBy)
         .map((x) => {
@@ -163,9 +165,11 @@ export const createWasherSlice: StateCreator<RoomStore, [], [], WasherSlice> = (
 
   replaceOwnedWasher(id) {
     const newId = nanoid()
+    let done = false
     set((state) => {
       const m = state.washers.find((x) => x.id === id)
       if (!m || !m.owned) return state
+      done = true
       const fresh: Washer = { id: newId, wallId: m.wallId, positionMm: m.positionMm }
       if (m.kind) fresh.kind = m.kind
       if (m.widthMm) fresh.widthMm = m.widthMm
@@ -178,7 +182,7 @@ export const createWasherSlice: StateCreator<RoomStore, [], [], WasherSlice> = (
         })
       return { washers: [...washers, fresh], isDirty: true }
     })
-    return newId
+    return done ? newId : ''
   },
 
   beginWasherDrag() {

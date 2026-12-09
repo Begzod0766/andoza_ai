@@ -20,6 +20,7 @@
  * MILLIMETRES, and the one thing this module hands out in metres is a position
  * in the scene (three.js is metres). Every name says which.
  */
+import { isHidden } from '@/lib/ownedItems'
 import type { Room } from '@/lib/api'
 import type { DesignState, PlacedFurniture, PlacedLight, RoomGeometry } from '@/store/roomStore'
 import { DEFAULT_DESIGN_STATE, repairDesignState } from '@/store/roomStore'
@@ -136,7 +137,7 @@ export function siblingRoomView(
     // them, and the sibling's own library is not loaded. Built-in catalog and
     // do'kon furniture render for real, which is already how the old stand-in
     // drew furniture — the one part of it that was not a placeholder.
-    furniture: (room.state as SavedRoomState | null | undefined)?.furniture ?? [],
+    furniture: ((room.state as SavedRoomState | null | undefined)?.furniture ?? []).filter((f) => !isHidden(f)),
     lights: (room.state as SavedRoomState | null | undefined)?.lights ?? [],
     widthM,
     depthM,

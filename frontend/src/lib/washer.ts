@@ -1,3 +1,4 @@
+import { isHidden } from '@/lib/ownedItems'
 import type { PlumbingPoint, RoomGeometry, TowelRail, Washer } from '@/store/types'
 import { overlaps, roomModel, type Rect } from '@/lib/aiDesignLayout'
 import { pipeRunM, riserPose, wallWalk, RISER_RADIUS_M, type RiserAt } from '@/lib/plumbingRuns'
@@ -212,6 +213,8 @@ export function keepWashers(washers: readonly Washer[], geometry: RoomGeometry, 
     ...(riser ? riserTaken(geometry, riser) : []),
   ]
   for (const m of washers) {
+    // A hidden owned machine takes no wall and is left as it is.
+    if (isHidden(m)) { out.push(m); continue }
     let at = nearestFreeWasher(geometry, m.wallId, m.positionMm, others, undefined, machineHalf(m))
     // One that must move goes to the nearest place clear of the furniture too (mobile QA 2026-11-14, #271:
     // pushed off the riser onto the sink); one that stays put stays, wherever the user stood it.
