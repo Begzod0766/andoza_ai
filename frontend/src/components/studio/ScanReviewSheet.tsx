@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useTranslation } from "react-i18next";
+import type { TFunction } from "i18next";
 import { nanoid } from "nanoid";
 import { useRoomStore } from "@/store/roomStore";
 import { getScanMatches, markScanReviewed, type RoomScan, type ScanCatalogPick, type ScanMatchItem } from "@/lib/api/rooms";
 import { buildScanEntries } from "@/lib/scanImport";
-import { ownedChoiceLabel, ownedStatus, type OwnedStatus } from "@/lib/ownedItems";
+import { ownedStatus, type OwnedStatus } from "@/lib/ownedItems";
 import type { PlacedFurniture, Washer } from "@/store/types";
 
 /** How far down a drag on the header has to go to close the sheet (OpeningSheet's figure). */
@@ -19,6 +21,12 @@ function importable(it: ScanMatchItem, furnitureId: string | null): boolean {
   if (it.kind === "unrecognised") return false;
   if (it.kind === "washer" || it.kind === "kitchen_sink") return it.wall_id !== null && it.position_mm !== null;
   return furnitureId !== null;
+}
+
+/** The scanned thing's name in the interface language (the server's `label` is Uzbek). */
+function scanLabel(t: TFunction, it: ScanMatchItem): string {
+  if (it.kind === "kitchen_sink") return t("studio.scan_review.kitchen_sink");
+  return t(`studio.skan.kategoriya.${it.category}`, { defaultValue: it.label });
 }
 
 function pickOf(it: ScanMatchItem, furnitureId: string | null): ScanCatalogPick | null {
@@ -54,6 +62,8 @@ function Chip({ children, tone }: { children: string; tone: "amber" | "gray" }) 
 
 /** One thing the scan found: thumbnail, name and size, its checkbox, «Boshqa model» and «O'chirish». */
 function FoundLine({ it, st, onChange }: { it: ScanMatchItem; st: LineState; onChange: (next: LineState) => void }) {
+  const { t } = useTranslation();
+  const label = scanLabel(t, it);
   const unrecognised = it.kind === "unrecognised";
   const isFurniture = it.kind === "furniture";
   const pick = pickOf(it, st.furnitureId);
@@ -64,7 +74,7 @@ function FoundLine({ it, st, onChange }: { it: ScanMatchItem; st: LineState; onC
         {!unrecognised && (
           <input
             type="checkbox"
-            aria-label={it.label}
+            aria-label={label}
             checked={st.checked}
             disabled={!canTick}
             onChange={(e) => onChange({ ...st, checked: e.target.checked })}
@@ -73,11 +83,11 @@ function FoundLine({ it, st, onChange }: { it: ScanMatchItem; st: LineState; onC
         )}
         <Thumb url={pick?.thumbnail_url} />
         <div className="flex-1 min-w-0">
-          <p className="text-[14px] font-semibold text-gray-900 truncate">{`${it.label} · ${metres(it.size_m.width)} m`}</p>
-          {isFurniture && <p className="text-[12px] text-gray-500 truncate">{pick ? pick.name : "Katalogda mos model yo'q"}</p>}
+          <p className="text-[14px] font-semibold text-gray-900 truncate">{t("studio.scan_review.line", { label, size: metres(it.size_m.width) })}</p>
+          {isFurniture && <p className="text-[12px] text-gray-500 truncate">{pick ? pick.name : t("studio.scan_review.no_match")}</p>}
           <div className="flex flex-wrap gap-1 mt-0.5">
-            {it.size_differs && <Chip tone="amber">o'lchami farq qiladi</Chip>}
-            {unrecognised && <Chip tone="gray">tanilmadi</Chip>}
+            {it.size_differs && <Chip tone="amber">{t("studio.scan_review.size_differs")}</Chip>}
+            {unrecognised && <Chip tone="gray">{t("studio.scan_review.unrecognised")}</Chip>}
           </div>
         </div>
       </div>
@@ -89,14 +99,14 @@ function FoundLine({ it, st, onChange }: { it: ScanMatchItem; st: LineState; onC
               aria-expanded={st.expanded}
               className="h-8 px-3 rounded-lg bg-[#F3F4F6] text-[12px] font-bold text-[#2E5BFF]"
             >
-              Boshqa model
+              {t("studio.scan_review.other_model")}
             </button>
           )}
           <button
             onClick={() => onChange({ ...st, checked: false })}
             className="h-8 px-3 rounded-lg bg-red-50 text-[12px] font-bold text-[#E5484D]"
           >
-            O'chirish
+            {t("common.ochirish")}
           </button>
         </div>
       )}
@@ -124,6 +134,7 @@ const CHOICES: OwnedStatus[] = ["stays", "replaced", "removed"];
 
 /** An owned piece or machine with its three choices. */
 function OwnedLine({ name, status, onPick }: { name: string; status: OwnedStatus; onPick: (c: OwnedStatus) => void }) {
+  const { t } = useTranslation();
   return (
     <li className="py-2.5">
       <p className="text-[14px] font-semibold text-gray-900 truncate">{name}</p>
@@ -135,19 +146,13 @@ function OwnedLine({ name, status, onPick }: { name: string; status: OwnedStatus
             onClick={() => onPick(c)}
             className={`flex-1 h-8 rounded-lg text-[12px] font-bold ${status === c ? "bg-[#2E5BFF] text-white" : "bg-[#F3F4F6] text-gray-700"}`}
           >
-            {ownedChoiceLabel[c]}
+            {t(`studio.scan_review.choice.${c}`)}
           </button>
         ))}
       </div>
     </li>
   );
 }
-
-const WASHER_NAME: Record<string, string> = {
-  washer: "Kir yuvish mashinasi",
-  dishwasher: "Idish yuvish mashinasi",
-  kitchen_sink: "Oshxona rakovinasi",
-};
 
 /**
  * «Skanerda topildi» (spec 2026-12-09): what the room scan found, each with its proposed catalog model,
@@ -169,6 +174,7 @@ export function ScanReviewSheet({
   /** «Almashtiriladi» on an owned furniture piece: the page opens its catalog picker. */
   onReplaceFurniture: (id: string) => void;
 }) {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const furniture = useRoomStore((s) => s.furniture);
   const washers = useRoomStore((s) => s.washers);
@@ -178,10 +184,14 @@ export function ScanReviewSheet({
 
   // Once per room, on entry: a scan with objects nobody has answered yet.
   const autoOpened = useRef<string | null>(null);
+  // This opening is the first-visit one (not the ⋮ row): closing it answers the question too.
+  const openedByItself = useRef(false);
+  useEffect(() => { if (!open) openedByItself.current = false; }, [open]);
   useEffect(() => {
     if (!canAutoOpen || autoOpened.current === roomId) return;
     if (!hasObjects || scan?.review_done === true) return;
     autoOpened.current = roomId;
+    openedByItself.current = true;
     onOpenChange(true);
   }, [canAutoOpen, roomId, hasObjects, scan?.review_done, onOpenChange]);
 
@@ -224,10 +234,17 @@ export function ScanReviewSheet({
   const hasOwned = ownedFurniture.length + ownedWashers.length > 0;
 
   const review = (imported: boolean) => {
+    openedByItself.current = false;
     onOpenChange(false);
     markScanReviewed(roomId, imported)
       .then(() => queryClient.invalidateQueries({ queryKey: ["room", roomId] }))
       .catch(() => { /* the question comes back next visit; anything imported stays (never offered twice) */ });
+  };
+
+  // ✕ / swipe: on the first-visit opening it counts as «Keyinroq», so the sheet does not come back every visit.
+  const close = () => {
+    if (openedByItself.current && scan?.review_done !== true) review(false);
+    else onOpenChange(false);
   };
 
   const addToRoom = () => {
@@ -249,7 +266,7 @@ export function ScanReviewSheet({
     else useRoomStore.getState().setOwnedWasherChoice(id, c);
   };
   const furnitureName = (f: PlacedFurniture) =>
-    f.name ?? catalog.find((c) => c.id === f.furniture_id)?.name_uz ?? "Mebel";
+    f.name ?? catalog.find((c) => c.id === f.furniture_id)?.name_uz ?? t("studio.scan_review.furniture_fallback");
 
   return (
     <div
@@ -268,14 +285,14 @@ export function ScanReviewSheet({
           const start = touchY.current;
           touchY.current = null;
           const end = e.changedTouches[0]?.clientY;
-          if (start != null && end != null && end - start >= SWIPE_CLOSE_PX) onOpenChange(false);
+          if (start != null && end != null && end - start >= SWIPE_CLOSE_PX) close();
         }}
       >
         <span aria-hidden="true" className="absolute left-1/2 top-1.5 -translate-x-1/2 w-10 h-1 rounded-full bg-gray-200" />
-        <h2 id="scan-review-title" className="text-[16px] font-extrabold text-gray-900">Skanerda topildi</h2>
+        <h2 id="scan-review-title" className="text-[16px] font-extrabold text-gray-900">{t("studio.scan_review.title")}</h2>
         <button
-          onClick={() => onOpenChange(false)}
-          aria-label="Yopish"
+          onClick={close}
+          aria-label={t("common.yopish")}
           className="w-9 h-9 rounded-full bg-[#F3F4F6] flex items-center justify-center text-gray-500"
         >
           <svg width="12" height="12" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
@@ -286,10 +303,10 @@ export function ScanReviewSheet({
       {shown && (
         <>
           <div className={`max-h-[60vh] min-h-0 overflow-y-auto overscroll-contain px-4 pt-1 ${items.length > 0 ? "pb-2" : "pb-[max(12px,env(safe-area-inset-bottom))]"}`}>
-            {isLoading && hasObjects && <p className="py-4 text-[13px] text-gray-500">Yuklanmoqda…</p>}
-            {isError && <p className="py-4 text-[13px] text-gray-500">Skan natijasini yuklab bo'lmadi</p>}
+            {isLoading && hasObjects && <p className="py-4 text-[13px] text-gray-500">{t("common.yuklanmoqda")}</p>}
+            {isError && <p className="py-4 text-[13px] text-gray-500">{t("studio.scan_review.load_error")}</p>}
             {data && items.length === 0 && !hasOwned && (
-              <p className="py-4 text-[13px] text-gray-500">Skanerdagi hamma narsa xonada</p>
+              <p className="py-4 text-[13px] text-gray-500">{t("studio.scan_review.all_added")}</p>
             )}
             {items.length > 0 && (
               <ul className="divide-y divide-gray-100">
@@ -305,13 +322,13 @@ export function ScanReviewSheet({
             )}
             {hasOwned && (
               <section aria-labelledby="scan-review-owned" className="mt-3">
-                <h3 id="scan-review-owned" className="text-[13px] font-extrabold text-gray-500 uppercase tracking-wide">Sizniki</h3>
+                <h3 id="scan-review-owned" className="text-[13px] font-extrabold text-gray-500 uppercase tracking-wide">{t("studio.scan_review.owned")}</h3>
                 <ul className="divide-y divide-gray-100">
                   {ownedFurniture.map((f) => (
                     <OwnedLine key={f.id} name={furnitureName(f)} status={ownedStatus(f)!} onPick={(c) => pickFurniture(f.id, c)} />
                   ))}
                   {ownedWashers.map((w) => (
-                    <OwnedLine key={w.id} name={WASHER_NAME[w.kind ?? "washer"]} status={ownedStatus(w)!} onPick={(c) => pickWasher(w.id, c)} />
+                    <OwnedLine key={w.id} name={t(`studio.scan_review.machine.${w.kind ?? "washer"}`)} status={ownedStatus(w)!} onPick={(c) => pickWasher(w.id, c)} />
                   ))}
                 </ul>
               </section>
@@ -323,14 +340,14 @@ export function ScanReviewSheet({
                 onClick={() => review(false)}
                 className="flex-1 h-11 rounded-xl border border-gray-200 bg-white text-[14px] font-bold text-gray-700"
               >
-                Keyinroq
+                {t("studio.scan_review.later")}
               </button>
               <button
                 onClick={addToRoom}
                 disabled={ticked.length === 0}
                 className="flex-[2] h-11 rounded-xl bg-[#2E5BFF] text-[14px] font-bold text-white disabled:opacity-40"
               >
-                {`Xonaga qo'shish (${ticked.length})`}
+                {t("studio.scan_review.add", { n: ticked.length })}
               </button>
             </div>
           )}

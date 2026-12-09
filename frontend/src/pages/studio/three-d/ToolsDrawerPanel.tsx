@@ -188,7 +188,7 @@ export function ToolsDrawerPanel({
                 <path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3" />
                 <path d="M7 15v-3a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v3M9 11V9h6v2" />
               </svg>
-              <span>Skanerdagi narsalar</span>
+              <span>{t("studio.scan_review.menu_row")}</span>
             </button>
           )}
           {/* The flat's rooms. Nothing for a one-room project. */}

@@ -27,6 +27,32 @@
       "uzunlik": "Longitude",
       "notogri": "Invalid coordinates"
     },
+    "scan_review": {
+      "title": "Found in the scan",
+      "add": "Add to room ({{n}})",
+      "later": "Later",
+      "other_model": "Other model",
+      "size_differs": "size differs",
+      "unrecognised": "not recognised",
+      "no_match": "No matching model in the catalog",
+      "load_error": "Couldn't load the scan results",
+      "all_added": "Everything from the scan is already in the room",
+      "owned": "Yours",
+      "furniture_fallback": "Furniture",
+      "line": "{{label}} · {{size}} m",
+      "kitchen_sink": "Kitchen sink",
+      "menu_row": "Items from the scan",
+      "choice": {
+        "stays": "Stays",
+        "replaced": "Replaced",
+        "removed": "Removed"
+      },
+      "machine": {
+        "washer": "Washing machine",
+        "dishwasher": "Dishwasher",
+        "kitchen_sink": "Kitchen sink"
+      }
+    },
     "skan": {
       "korinishi": "Scan view",
       "korinishi_yoq": "Turn off the scan view",

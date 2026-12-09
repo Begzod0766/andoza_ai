@@ -47,7 +47,10 @@ const scan = (over: Partial<RoomScan> = {}): RoomScan => ({
 function Harness({ s = scan(), onReplace = () => {} }: { s?: RoomScan; onReplace?: (id: string) => void }) {
   const [open, setOpen] = useState(false)
   return (
-    <ScanReviewSheet roomId="r1" scan={s} open={open} onOpenChange={setOpen} canAutoOpen onReplaceFurniture={onReplace} />
+    <>
+      <button onClick={() => setOpen(true)}>menu-row</button>
+      <ScanReviewSheet roomId="r1" scan={s} open={open} onOpenChange={setOpen} canAutoOpen onReplaceFurniture={onReplace} />
+    </>
   )
 }
 
@@ -131,6 +134,24 @@ describe('ScanReviewSheet', () => {
     renderSheet()
     await screen.findByText('Stul · 0.5 m')
     expect(screen.queryByText('Divan · 2.1 m')).toBeNull()
+  })
+
+  it('✕ on the first-visit sheet marks it reviewed, even with everything already imported', async () => {
+    useRoomStore.setState({ furniture: [0, 1, 2].map((i) => ({ id: `f${i}`, furniture_id: 'x', x: 1, y: 1, rotation: 0, owned: true as const, scanIndex: i })) })
+    renderSheet()
+    await screen.findByRole('region', { name: 'Sizniki' })
+    fireEvent.click(screen.getByRole('button', { name: 'Yopish' }))
+    await waitFor(() => expect(markScanReviewed).toHaveBeenCalledWith('r1', false))
+    expect(sheet().className).toContain('translate-y-full')
+  })
+
+  it('✕ on a sheet opened from the ⋮ row only closes it', async () => {
+    renderSheet({ s: scan({ review_done: true }) })
+    fireEvent.click(screen.getByRole('button', { name: 'menu-row' }))
+    await screen.findByText('Divan · 2.1 m')
+    fireEvent.click(screen.getByRole('button', { name: 'Yopish' }))
+    expect(sheet().className).toContain('translate-y-full')
+    expect(markScanReviewed).not.toHaveBeenCalled()
   })
 
   it('owned section lists items with three choices', async () => {

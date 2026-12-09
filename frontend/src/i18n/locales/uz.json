@@ -27,6 +27,32 @@
       "uzunlik": "Uzunlik",
       "notogri": "Koordinatalar noto'g'ri"
     },
+    "scan_review": {
+      "title": "Skanerda topildi",
+      "add": "Xonaga qo'shish ({{n}})",
+      "later": "Keyinroq",
+      "other_model": "Boshqa model",
+      "size_differs": "o'lchami farq qiladi",
+      "unrecognised": "tanilmadi",
+      "no_match": "Katalogda mos model yo'q",
+      "load_error": "Skan natijasini yuklab bo'lmadi",
+      "all_added": "Skanerdagi hamma narsa xonada",
+      "owned": "Sizniki",
+      "furniture_fallback": "Mebel",
+      "line": "{{label}} · {{size}} m",
+      "kitchen_sink": "Moyka",
+      "menu_row": "Skanerdagi narsalar",
+      "choice": {
+        "stays": "Qoladi",
+        "replaced": "Almashtiriladi",
+        "removed": "Olib tashlanadi"
+      },
+      "machine": {
+        "washer": "Kir yuvish mashinasi",
+        "dishwasher": "Idish yuvish mashinasi",
+        "kitchen_sink": "Oshxona rakovinasi"
+      }
+    },
     "skan": {
       "korinishi": "Skan ko'rinishi",
       "korinishi_yoq": "Skan ko'rinishini o'chirish",
