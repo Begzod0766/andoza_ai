@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react"
 import * as Dialog from "@radix-ui/react-dialog"
 import { useTranslation } from "react-i18next";
 import { intlLocale } from "@/i18n";
+import { track } from "@/lib/track"
 import { createRender, createRelight, createUpscale, listRenders, waitForRender, errorMessage, LIGHTING_MOODS } from "@/lib/api"
 import type { SavedRender } from "@/lib/api"
 import { panoramaJpeg } from "@/lib/panoramaSnap"
@@ -157,6 +158,7 @@ export function RenderSheet({
     abortRef.current = controller
     try {
       setPhase("rendering")
+      track("render_started")
       const { job_id } = await createRender(blob, prompt, roomId)
       const outcome = await waitForRender(job_id, controller.signal)
       const first: Version = { url: absolute(outcome.url), key: outcome.key, panorama }

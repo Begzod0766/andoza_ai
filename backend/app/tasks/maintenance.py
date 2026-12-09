@@ -186,3 +186,49 @@ def cleanup_request_logs() -> dict:
     import asyncio
 
     return asyncio.run(cleanup_request_logs_async())
+
+
+def old_user_events_delete(cutoff: datetime):
+    """Delete up to 10 000 events older than *cutoff* (short transactions)."""
+    from sqlalchemy import delete
+
+    from app.models.user_event import UserEvent
+
+    oldest = (
+        select(UserEvent.id)
+        .where(UserEvent.created_at < cutoff)
+        .limit(_LOG_BATCH)
+        .scalar_subquery()
+    )
+    return delete(UserEvent).where(UserEvent.id.in_(oldest))
+
+
+async def cleanup_user_events_async(now: datetime | None = None, session_factory=None) -> dict:
+    now = now or datetime.now(timezone.utc)
+    cutoff = now - timedelta(days=settings.USER_EVENTS_RETENTION_DAYS)
+    engine = None
+    if session_factory is None:
+        engine, session_factory = await _open_session()
+    deleted = 0
+    started = time.monotonic()
+    try:
+        while time.monotonic() - started < _TIME_BUDGET_S:
+            async with session_factory() as db:
+                result = await db.execute(old_user_events_delete(cutoff))
+                await db.commit()
+            n = result.rowcount or 0
+            deleted += n
+            if n < _LOG_BATCH:
+                break
+    finally:
+        if engine is not None:
+            await engine.dispose()
+    logger.info("user_events_cleaned", count=deleted)
+    return {"deleted": deleted}
+
+
+@app.task(name="app.tasks.maintenance.cleanup_user_events")
+def cleanup_user_events() -> dict:
+    import asyncio
+
+    return asyncio.run(cleanup_user_events_async())

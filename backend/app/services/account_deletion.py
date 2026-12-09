@@ -29,6 +29,7 @@ from app.models.room import Room
 from app.models.room_render import RoomRender
 from app.models.store import Store
 from app.models.user import User
+from app.models.user_event import UserEvent
 from app.models.user_model import UserModel
 from app.models.usta import Usta
 from app.models.usta_portfolio import UstaPortfolioItem
@@ -116,6 +117,9 @@ async def delete_account(db: AsyncSession, user: User) -> None:
     for usta in ustalar:
         await db.delete(usta)
     await db.flush()
+
+    # Studio events carry the user id without a FK: erase them with the account.
+    await db.execute(delete(UserEvent).where(UserEvent.user_id == user_id))
 
     # Core DELETE: the DB cascades do the rest. (ORM delete would try to lazy-load
     # the apartments/leads collections, which an async session cannot do.)

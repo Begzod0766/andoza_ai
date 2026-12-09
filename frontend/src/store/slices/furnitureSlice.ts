@@ -4,6 +4,7 @@ import type { FurnitureCategory, FurniturePlacement } from '@/lib/furnitureCatal
 import type { PlacedFurniture, UserFurnitureEntry } from '../types'
 import type { RoomStore } from '../roomStoreTypes'
 import { withFixturePoints } from '@/lib/plumbingPoints'
+import { track } from '@/lib/track'
 
 export interface FurnitureSlice {
   furniture: PlacedFurniture[]
@@ -66,6 +67,8 @@ export const createFurnitureSlice: StateCreator<
           }
         : item
       const furniture = [...state.furniture, enriched]
+      // Only the kind of source, never the model's id or name.
+      track('item_placed', { source: userEntry ? 'user' : catalogEntry ? 'catalog' : 'other' })
       return { isDirty: true, furniture, plumbing: withFixturePoints(state.plumbing, furniture, state.catalogFurniture, state.geometry) }
     })
   },
@@ -87,6 +90,7 @@ export const createFurnitureSlice: StateCreator<
   removeFurniture(id) {
     set((state) => {
       const furniture = state.furniture.filter((f) => f.id !== id)
+      if (furniture.length !== state.furniture.length) track('item_removed')
       return { isDirty: true, furniture, plumbing: withFixturePoints(state.plumbing, furniture, state.catalogFurniture, state.geometry) }
     })
   },
@@ -96,6 +100,7 @@ export const createFurnitureSlice: StateCreator<
       const drop = new Set(ids)
       const furniture = state.furniture.filter((f) => !drop.has(f.id))
       if (furniture.length === state.furniture.length) return state
+      track('item_removed', { count: state.furniture.length - furniture.length })
       return { isDirty: true, furniture, plumbing: withFixturePoints(state.plumbing, furniture, state.catalogFurniture, state.geometry) }
     })
   },

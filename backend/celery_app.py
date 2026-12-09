@@ -64,6 +64,11 @@ app.conf.beat_schedule = {
         "task": "app.tasks.maintenance.cleanup_request_logs",
         "schedule": crontab(hour=4, minute=30),
     },
+    # Studio user events past USER_EVENTS_RETENTION_DAYS (spec 2026-12-09-studio-user-events).
+    "cleanup-user-events": {
+        "task": "app.tasks.maintenance.cleanup_user_events",
+        "schedule": crontab(hour=4, minute=45),
+    },
 }
 
 app.autodiscover_tasks(["app.tasks"])

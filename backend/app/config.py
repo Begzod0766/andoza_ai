@@ -142,6 +142,10 @@ class Settings(BaseSettings):
     # route template, status and duration, kept REQUEST_LOG_RETENTION_DAYS.
     REQUEST_LOG_ENABLED: bool = True
     REQUEST_LOG_RETENTION_DAYS: int = 14
+    # Studio user events (spec 2026-12-09-studio-user-events): named, PII-free
+    # actions from the web Studio, kept USER_EVENTS_RETENTION_DAYS.
+    USER_EVENTS_ENABLED: bool = True
+    USER_EVENTS_RETENTION_DAYS: int = 90
 
     # ------------------------------------------------------------------ #
     # Rate limiting / OTP caps
