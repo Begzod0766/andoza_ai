@@ -511,8 +511,8 @@ export default function ThreeDPage() {
     if (open) { setShowPanel(false); setOpeningSheet(null); }
     setScanSheet(open);
   }, []);
-  // The owned piece whose «Almashtiriladi» was tapped in the scan sheet: its catalog picker (Task 8) opens from this.
-  const [_ownedReplace, setOwnedReplace] = useState<string | null>(null);
+  // The owned piece whose «Almashtiriladi» was tapped (scan sheet or its card): its catalog picker opens from this.
+  const [ownedReplace, setOwnedReplace] = useState<string | null>(null);
   const hasScanObjects = (room.room_scan?.objects?.length ?? 0) > 0;
   const openOpeningSheet = useCallback((sel: OpeningSel) => { setShowPanel(false); setScanSheet(false); setOpeningSheet(sel); }, []);
   const closeOpeningSheet = useCallback(() => setOpeningSheet(null), []);
@@ -1406,6 +1406,7 @@ export default function ThreeDPage() {
             toolMode={toolMode}
             selectedFurId={selectedFurId}
             selectFurniture={pickFurniture}
+            onReplaceOwned={setOwnedReplace}
             // Not while a camera station or the 360 is on: every render and saved frame is taken from one.
             onSelectFixture={panorama || cameraStation != null ? undefined : scenePick(selectFixture)}
             onSelectPipe={panorama || cameraStation != null ? undefined : scenePick(selectPipe)}
@@ -1501,6 +1502,8 @@ export default function ThreeDPage() {
         addSheetSection={addSheetSection}
         scanSwap={scanSwap}
         setScanSwap={setScanSwap}
+        ownedReplace={ownedReplace}
+        setOwnedReplace={setOwnedReplace}
         setReplacedGhosts={setReplacedGhosts}
         elementsSheetOpen={elementsSheetOpen}
         setElementsSheetOpen={setElementsSheetOpen}

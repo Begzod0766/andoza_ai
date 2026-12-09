@@ -19,7 +19,7 @@ import type { WallFrame } from "./openingGeometry";
  */
 export function ThreeDOverlaySheets({
   showAddSheet, setShowAddSheet, addSheetSection,
-  scanSwap, setScanSwap, setReplacedGhosts,
+  scanSwap, setScanSwap, ownedReplace, setOwnedReplace, setReplacedGhosts,
   elementsSheetOpen, setElementsSheetOpen,
   pendingWindowSpot, setPendingWindowSpot,
   wallGeom, computeOpeningRect, addElement, setSelectedWall,
@@ -31,6 +31,9 @@ export function ThreeDOverlaySheets({
   addSheetSection: 'wallpaper' | 'lyustra' | 'furniture';
   scanSwap: ScanSwapRequest | null;
   setScanSwap: Dispatch<SetStateAction<ScanSwapRequest | null>>;
+  /** The owned («Sizniki») piece being replaced: its catalog picker is open while set. */
+  ownedReplace: string | null;
+  setOwnedReplace: Dispatch<SetStateAction<string | null>>;
   setReplacedGhosts: Dispatch<SetStateAction<Set<number>>>;
   elementsSheetOpen: boolean;
   setElementsSheetOpen: Dispatch<SetStateAction<boolean>>;
@@ -67,6 +70,12 @@ export function ThreeDOverlaySheets({
 }) {
   // The wall a new window goes on: a panorama takes its size from it (phone QA 2026-12, K8).
   const ceilingHeightMm = useRoomStore((s) => s.ceilingHeight);
+  // The replaced piece's catalog category scopes the picker; null shows every model.
+  const ownedReplaceCategory = useRoomStore((s) => {
+    if (!ownedReplace) return null;
+    const fid = s.furniture.find((f) => f.id === ownedReplace)?.furniture_id;
+    return s.catalogFurniture.find((c) => c.id === fid)?.category ?? null;
+  });
   const pendingWallFrame = pendingWindowSpot ? wallGeom(pendingWindowSpot.wallId) : null;
   const pendingWallLengthMm = pendingWallFrame ? pendingWallFrame.length * 1000 : undefined;
   function handleNewWindowConfirm(values: NewWindowValues) {
@@ -98,6 +107,16 @@ export function ThreeDOverlaySheets({
           initialCategory={scanSwap.category}
           placementOverride={{ x: scanSwap.x, y: scanSwap.y, rotation: scanSwap.rotation }}
           onPlaced={() => setReplacedGhosts((prev) => new Set(prev).add(scanSwap.index))}
+        />
+      )}
+      {/* An owned piece's «Almashtiriladi»: the same picker, scoped to its category; the store puts
+          the new model where the owned one stood and hides the owned one. */}
+      {ownedReplace && (
+        <AddObjectSheet
+          onClose={() => setOwnedReplace(null)}
+          initialSection="furniture"
+          initialCategory={ownedReplaceCategory}
+          onPick={(furnitureId) => { useRoomStore.getState().replaceOwnedFurniture(ownedReplace, furnitureId); }}
         />
       )}
       <RoomSettingsSheet open={elementsSheetOpen} onClose={() => setElementsSheetOpen(false)} />

@@ -192,7 +192,7 @@ export function ThreeDCanvasScene({
   controlsRef, tourCleanRef, poseOverride, tourSnapVersion,
   addingRoom, handleAddRoom, aptRooms, activeLayoutPos,
   handleDeleteSibling, onSwitchRoom, onSaveRoom, focusedRoomId, setFocusedRoomId,
-  toolMode, selectedFurId, selectFurniture, selectedPart, selectFurniturePart, onSelectFixture, onSelectPipe, onOpenPipes,
+  toolMode, selectedFurId, selectFurniture, onReplaceOwned, selectedPart, selectFurniturePart, onSelectFixture, onSelectPipe, onOpenPipes,
   showScan, showQibla, replacedGhosts, setScanSwap,
   selectedDoorId, selectDoor,
   selectedLightId, selectLight,
@@ -258,6 +258,8 @@ export function ThreeDCanvasScene({
   toolMode: ToolMode;
   selectedFurId: string | null;
   selectFurniture: (id: string | null) => void;
+  /** «Almashtiriladi» on an owned («Sizniki») piece's card: opens its catalog picker. */
+  onReplaceOwned?: (id: string) => void;
   /** A tap on a towel rail or machine selects it, with its card (PR2; it opened the fixtures panel, #359). */
   onSelectFixture?: (sel: FixtureSel) => void;
   /** A tap on a pipe selects it (PR4). */
@@ -1121,7 +1123,7 @@ export function ThreeDCanvasScene({
         <group position={slidingId === room.id && slideLive ? [slideLive.cx, 0, slideLive.cz] : [0, 0, 0]}>
         <DraggableFurnitureModels controlsRef={controlsRef} roomW={W} roomD={D} toolMode={toolMode} selectedId={selectedFurId} onSelectItem={selectFurniture}
           onDelete={(id) => { useRoomStore.getState().removeFurniture(id); selectFurniture(null); }}
-          selectedPart={selectedPart} onSelectPart={selectFurniturePart} />
+          selectedPart={selectedPart} onSelectPart={selectFurniturePart} onReplaceOwned={onReplaceOwned} />
         {/* LiDAR scan reference: GLB overlay + object ghost boxes. Gated by
             the "Skan ko'rinishi" toggle; renders nothing for manual rooms. */}
         <RoomScanReference
