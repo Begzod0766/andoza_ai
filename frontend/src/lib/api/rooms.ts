@@ -89,7 +89,7 @@ export interface ScanMatchItem {
   category: string;
   kind: "furniture" | "washer" | "kitchen_sink" | "unrecognised";
   label: string;
-  size_m: { w: number; d: number; h: number };
+  size_m: { width: number; depth: number; height: number };
   confidence: string;
   default_checked: boolean;
   size_differs: boolean;

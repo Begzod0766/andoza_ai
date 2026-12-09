@@ -260,6 +260,8 @@ def match_scan_objects(objects: list[dict], rows: list, geometry: dict, kitchen:
             out.append(ScanMatch(kind=kind, default_checked=conf != "low",
                                  **{**base, "label": label if cat == "washer" else KITCHEN_SINK_LABEL}))
             continue
+        if touching:
+            base["wall_id"] = touching[0][1]["id"]
         if cat in _UNRECOGNISED or cat not in (*_FURNITURE_CATEGORY, *_NAME, *_ROLE_CATEGORY):
             out.append(ScanMatch(kind="unrecognised", default_checked=False, **base))
             continue

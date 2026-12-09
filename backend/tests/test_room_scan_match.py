@@ -189,3 +189,11 @@ def test_pick_from_row_and_alternatives_cap():
     rows = [row("divan", f"D{i}", 200 + i, 90) for i in range(15)]
     m = one(obj("sofa"), rows)
     assert len(m.alternatives) == MAX_ALTERNATIVES
+
+
+def test_furniture_carries_the_wall_it_touches_and_free_standing_has_none():
+    hung = row("shkaf", "Osma shkaf", 80, 45, 50, placement="devor")
+    against = dict(obj("storage", 0))  # against wall "3"
+    floating = dict(against, x=2.5, y=2.0)
+    assert one(against, [hung]).wall_id == "3"
+    assert one(floating, [hung]).wall_id is None

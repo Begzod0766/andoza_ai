@@ -7,7 +7,7 @@ const pick = (id: string, placement: ScanCatalogPick['placement'] = 'pol'): Scan
   furniture_id: id, name: id, category: 'divan', placement, footprint_w: 2, footprint_d: 1, height_cm: 80, price_uzs: 1, thumbnail_url: null,
 })
 const item = (o: Partial<ScanMatchItem>): ScanMatchItem => ({
-  index: 0, category: 'sofa', kind: 'furniture', label: 'Sofa', size_m: { w: 2, d: 1, h: 0.8 }, confidence: 'high',
+  index: 0, category: 'sofa', kind: 'furniture', label: 'Sofa', size_m: { width: 2, depth: 1, height: 0.8 }, confidence: 'high',
   default_checked: true, size_differs: false, x_mm: 100, y_mm: 200, rotation: 90, scale: null, wall_id: null, position_mm: null,
   match: pick('sofa1'), alternatives: [pick('sofa2')], ...o,
 })
@@ -28,10 +28,21 @@ describe('buildScanEntries', () => {
     expect(r.furniture[0]).toMatchObject({ furniture_id: 'sofa2', scaleOverride: 1.2 })
   })
   it('hangs a devor piece on its wall', () => {
-    const r = buildScanEntries([item({ wall_id: 'w1', match: pick('shelf', 'devor') })], [{ index: 0, furnitureId: 'shelf' }], catalog, newId)
+    const r = buildScanEntries([item({ wall_id: 'w1', match: pick('shelf', 'devor') })], [{ index: 0, furnitureId: 'shelf' }], catalog, newId, new Set(), 3000)
     expect(r.furniture[0].wallId).toBe('w1')
-    expect(typeof r.furniture[0].elevationMm).toBe('number')
+    // 800 mm tall, middle at 1500: bottom at 1100 whatever the ceiling; a low ceiling clamps
+    expect(r.furniture[0].elevationMm).toBe(1100)
+    const low = buildScanEntries([item({ wall_id: 'w1', match: pick('shelf', 'devor') })], [{ index: 0, furnitureId: 'shelf' }], catalog, newId, new Set(), 2000)
+    expect(low.furniture[0].elevationMm).toBe(1100)
+    const tall = buildScanEntries([item({ wall_id: 'w1', match: { ...pick('shelf', 'devor'), height_cm: 190 } })], [{ index: 0, furnitureId: 'shelf' }], [{ ...cat('shelf', 'Shelf', 'devor'), height_cm: 190 } as CatalogFurniture], newId, new Set(), 3000)
+    expect(tall.furniture[0].elevationMm).toBe(550)
+    const tallLow = buildScanEntries([item({ wall_id: 'w1', match: { ...pick('shelf', 'devor'), height_cm: 190 } })], [{ index: 0, furnitureId: 'shelf' }], [{ ...cat('shelf', 'Shelf', 'devor'), height_cm: 190 } as CatalogFurniture], newId, new Set(), 2100)
+    expect(tallLow.furniture[0].elevationMm).toBe(200)
     expect(r.furniture[0].onCeiling).toBeUndefined()
+  })
+  it('skips a devor match with no wall', () => {
+    const r = buildScanEntries([item({ wall_id: null, match: pick('shelf', 'devor') })], [{ index: 0, furnitureId: 'shelf' }], catalog, newId)
+    expect(r.furniture).toEqual([])
   })
   it('maps washer and kitchen sink', () => {
     const r = buildScanEntries(

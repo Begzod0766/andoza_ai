@@ -9,16 +9,13 @@ import { HANG_CENTRE_MM, hangElevationMm } from '@/lib/furnitureMount'
 
 export type ScanPick = { index: number; furnitureId: string | null }
 
-/** Ceiling taken for a hung piece's height when the scan gives none, mm. */
-const DEFAULT_CEILING_MM = 2700
-
 /**
- * `taken` holds scan indices already in the room (never imported twice). Items without a pick,
+ * `ceilingMm` is the room's ceiling (a hung piece stays under it). `taken` holds scan indices already in the room (never imported twice). Items without a pick,
  * unrecognised items and furniture with no chosen model are skipped.
  */
 export function buildScanEntries(
   items: ScanMatchItem[], picks: ScanPick[], catalog: CatalogFurniture[], newId: () => string,
-  taken: ReadonlySet<number> = new Set(),
+  taken: ReadonlySet<number> = new Set(), ceilingMm = 2700,
 ): { furniture: PlacedFurniture[]; washers: Washer[] } {
   const pickOf = new Map(picks.map((p) => [p.index, p]))
   const byId = new Map(catalog.map((c) => [c.id, c]))
@@ -44,10 +41,11 @@ export function buildScanEntries(
       owned: true, scanIndex: it.index, name: row?.name_uz ?? choice?.name,
       ...(it.scale ? { scaleOverride: it.scale } : {}),
     }
-    if (placement === 'devor' && it.wall_id) {
+    if (placement === 'devor') {
+      if (!it.wall_id) continue // a hung piece with no wall would stand on the floor
       const hCm = row?.height_cm ?? choice?.height_cm
       entry.wallId = it.wall_id
-      entry.elevationMm = hangElevationMm(HANG_CENTRE_MM, (hCm ?? 80) * 10, DEFAULT_CEILING_MM)
+      entry.elevationMm = hangElevationMm(HANG_CENTRE_MM, (hCm ?? 80) * 10, ceilingMm)
     }
     furniture.push(entry)
   }
