@@ -2275,7 +2275,7 @@
             "• Photos and scans you upload: LiDAR room scans, your photos, product photos from shop owners, work photos from craftsmen.",
             "• Shop or craftsman profile: name, district, phone, Telegram, price range (public once approved).",
             "• Requests and orders: delivery address, phone number, payment method (a choice only; card details are not stored) and your message to a shop or craftsman.",
-            "• Technical data: a request log for security and troubleshooting: which address was requested, the response status and time, the account ID and the device type. The IP address is not stored as such, only an encrypted trace of it (a hash) that changes every day. The log is kept for 14 days and then deleted."
+            "• Technical data: a request log for security and troubleshooting: for each request the address (route), time, response status, account ID, device type (iOS, Android or web) and app version. The request body, password, token, phone number or email is never written to the log. The IP address is not stored as such, only an encrypted trace of it (a hash) that changes every day. The log is kept for 14 days and then deleted."
           ]
         },
         {
@@ -2307,7 +2307,7 @@
             "• OpenStreetMap: map tiles are requested to show the craftsmen map, which exposes your device's IP address.",
             "• Servers and file storage: data is kept on protected servers.",
             "• Sentry (server errors): when an error happens on the server, its technical details (which request, which line of code) are sent so we can fix it.",
-            "• PostHog and Yandex Metrica (website analytics): only with your consent, see section 11.",
+            "• Google Firebase (Crashlytics and Analytics): crash reports and usage events from the mobile app, see section 10.", "• PostHog and Yandex Metrica (website analytics): only with your consent, see section 11.",
             "We may disclose data to authorities where the law requires it."
           ]
         },
@@ -2346,7 +2346,7 @@
         {
           "title": "10. App statistics and errors",
           "body": [
-            "The mobile app collects crash reports and usage statistics through Google Firebase (Crashlytics and Analytics): which screens were opened, the device type and the app version. This data is linked to an internal account ID and a device identifier; your name, phone number and email are never sent to these services."
+            "The mobile app collects crash reports and usage statistics through Google Firebase (Crashlytics and Analytics): which screens were opened, the main actions in the app (sign-in, creating a room, scanning, viewing an estimate, placing an order or sending a request), the device type and the app version. This runs only in the official (release) build of the app. This data is linked to an internal account ID and a device identifier; your name, phone number and email are never sent to these services."
           ]
         },
         {

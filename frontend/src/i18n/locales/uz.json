@@ -2275,7 +2275,7 @@
             "• Yuklagan rasm va skanlaringiz: xonani LiDAR bilan skanerlash natijasi, siz yuklagan fotosuratlar, do'kon egalari yuklagan mahsulot rasmlari, ustalarning ish rasmlari.",
             "• Do'kon yoki usta profili: nom, tuman, telefon, Telegram, narx oralig'i (profil tasdiqlangach ommaga ko'rinadi).",
             "• Murojaat va buyurtmalar: yetkazish manzili, telefon raqami, to'lov usuli (faqat tanlov sifatida, karta ma'lumotlari saqlanmaydi) va do'kon yoki ustaga yozgan xabaringiz.",
-            "• Texnik ma'lumot: xavfsizlik va xatolarni topish uchun so'rovlar jurnali: qaysi manzilga so'rov kelgani, javob holati va vaqti, hisob ID'si va qurilma turi. IP manzil ochiq saqlanmaydi, faqat kun sayin almashadigan shifrlangan izi (xesh) yoziladi. Jurnal 14 kun saqlanadi va keyin o'chiriladi."
+            "• Texnik ma'lumot: xavfsizlik va xatolarni topish uchun so'rovlar jurnali: har bir so'rov uchun manzil (marshrut), vaqt, javob holati, hisob ID'si, qurilma turi (iOS, Android yoki veb) va ilova versiyasi. So'rov matni, parol, token, telefon raqami va elektron pochta jurnalga yozilmaydi. IP manzil ochiq saqlanmaydi, faqat kun sayin almashadigan shifrlangan izi (xesh) yoziladi. Jurnal 14 kun saqlanadi va keyin o'chiriladi."
           ]
         },
         {
@@ -2307,7 +2307,7 @@
             "• OpenStreetMap: ustalar xaritasini ko'rsatish uchun xarita bo'laklari so'raladi, bunda qurilmangizning IP manzili ko'rinadi.",
             "• Serverlar va fayl saqlash: ma'lumotlar xavfsiz serverlarda saqlanadi.",
             "• Sentry (server xatolari): serverda xato yuz berganda uning texnik tafsilotlari (qaysi so'rovda, qaysi kod qatorida) xatolarni tuzatish uchun yuboriladi.",
-            "• PostHog va Yandex Metrika (sayt analitikasi): faqat roziligingiz bilan, batafsil 11-bo'limda.",
+            "• Google Firebase (Crashlytics va Analytics): mobil ilovadan ilova xatolari va foydalanish hodisalari, batafsil 10-bo'limda.", "• PostHog va Yandex Metrika (sayt analitikasi): faqat roziligingiz bilan, batafsil 11-bo'limda.",
             "Qonun talab qilgan hollarda vakolatli organlarga ma'lumot berishimiz mumkin."
           ]
         },
@@ -2346,7 +2346,7 @@
         {
           "title": "10. Ilova statistikasi va xatolar",
           "body": [
-            "Mobil ilova Google Firebase (Crashlytics va Analytics) orqali ilova xatolari va foydalanish statistikasini yig'adi: qaysi ekranlar ochilgani, qurilma turi va ilova versiyasi. Bu ma'lumotlar ichki hisob raqami (ID) va qurilma identifikatori bilan bog'lanadi; ism, telefon raqami yoki elektron pochta bu xizmatlarga yuborilmaydi."
+            "Mobil ilova Google Firebase (Crashlytics va Analytics) orqali ilova xatolari va foydalanish statistikasini yig'adi: qaysi ekranlar ochilgani, ilovadagi asosiy amallar (kirish, xona yaratish, skanerlash, smeta ko'rish, buyurtma va murojaat yuborish), qurilma turi va ilova versiyasi. Bu faqat ilovaning rasmiy (release) versiyasida ishlaydi. Bu ma'lumotlar ichki hisob raqami (ID) va qurilma identifikatori bilan bog'lanadi; ism, telefon raqami yoki elektron pochta bu xizmatlarga yuborilmaydi."
           ]
         },
         {

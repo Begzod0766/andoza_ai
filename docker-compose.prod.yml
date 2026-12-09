@@ -9,6 +9,15 @@
 #
 # Deploy:  docker compose -f docker-compose.prod.yml up -d --build
 
+# Log rotation for every container of this stack (the host is shared with other
+# projects, so the limit is set per service here, not in /etc/docker/daemon.json).
+# Without it json-file logs grow without bound until the container is recreated.
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   postgres:
     image: postgres:16-alpine
@@ -24,11 +33,13 @@ services:
       timeout: 5s
       retries: 5
     restart: unless-stopped
+    logging: *default-logging
 
   redis:
     image: redis:7-alpine
     command: redis-server --maxmemory 256mb --maxmemory-policy allkeys-lru
     restart: unless-stopped
+    logging: *default-logging
 
   api:
     build: ./backend
@@ -84,6 +95,7 @@ services:
       # place. Without secrets/firebase.json the app runs with push disabled.
       - ${FIREBASE_SECRETS_DIR:-./secrets}:/run/secrets:ro
     restart: unless-stopped
+    logging: *default-logging
 
   worker:
     build: ./backend
@@ -114,6 +126,7 @@ services:
     # it time to.
     stop_grace_period: 300s
     restart: unless-stopped
+    logging: *default-logging
 
   # The AI style pass (`styles` queue): one AI call per unstyled furniture model.
   # A backfill can queue hundreds of them; on `default` they would hold up push
@@ -138,6 +151,7 @@ services:
     # Warm shutdown on deploy: let an AI call in flight finish (under a minute).
     stop_grace_period: 120s
     restart: unless-stopped
+    logging: *default-logging
 
   # Room-scan GLB overlays on the `converter` queue, built in-process from the
   # parametric scan data with numpy + trimesh. No USD reader and no Blender:
@@ -160,6 +174,7 @@ services:
     volumes:
       - media_data:/app/media
     restart: unless-stopped
+    logging: *default-logging
 
   beat:
     build: ./backend
@@ -175,6 +190,7 @@ services:
     volumes:
       - media_data:/app/media
     restart: unless-stopped
+    logging: *default-logging
 
   frontend:
     build:
@@ -192,6 +208,7 @@ services:
       # Loopback only, as api above: reached through the host nginx.
       - "127.0.0.1:5173:80"
     restart: unless-stopped
+    logging: *default-logging
 
 volumes:
   postgres_data:

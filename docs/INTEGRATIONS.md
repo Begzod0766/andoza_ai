@@ -82,3 +82,14 @@ Birinchi marketpleys yoki to'lov ulanishidan oldin qilinadi:
 | Celery `beat_schedule` va qulf | Davriy sinxron va bir vaqtda ikki marta ishlamaslik. |
 | Imzoli webhook endpoint'lari va to'lovlar jadvali | Click/Payme uchun shart. |
 | Hamkorlar uchun API kalitlari va umumiy rate limit | Tashqi tizimlar bizning API'mizga ulanadigan bo'lsa. |
+
+## Foydalanuvchi ma'lumotlari: nima qayerda yoziladi (maxfiylik siyosati bilan mos)
+
+Matn `frontend/src/i18n/locales/*.json` → `landing.privacy` (sahifa `/privacy`, sana `privacyContent.ts`). Kod o'zgarsa siyosat ham o'zgaradi.
+
+| Nima | Qayerda | Nima yoziladi | Muddat |
+|---|---|---|---|
+| So'rovlar jurnali (`request_logs`) | Postgres | route shabloni, vaqt, status, davomiylik, user id, platforma (ios/android/web), ilova versiyasi, IP'ning kunlik tuzli xeshi. Body, token, parol, telefon, email yozilmaydi | `REQUEST_LOG_RETENTION_DAYS` = 14 kun (beat o'chiradi) |
+| Firebase Analytics + Crashlytics | Google (faqat mobil release build) | ichki user id, `account_type`, ekran ko'rishlari, hodisalar (`login`, `room_created`, `scan_finished`, `estimate_viewed`, `order_placed`, `lead_sent`), yiqilishlar. Telefon/email yuborilmaydi | Google sozlamasi |
+| Sentry (server xatolari) | Sentry | xato tafsilotlari | Sentry sozlamasi |
+| Docker konteyner loglari | serverdagi json-file | stdout | har servisda 10 MB × 3 fayl (`docker-compose.prod.yml`, `x-logging`) |

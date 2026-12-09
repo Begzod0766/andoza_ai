@@ -46,7 +46,7 @@ describe('privacy policy page', () => {
   it('never calls the Firebase or analytics data anonymous, and is dated for this change', () => {
     const texts = (['uz', 'ru', 'en'] as const).flatMap((l) => [9, 10].map((i) => PRIVACY[l].sections[i].body.join(' ')))
     for (const text of texts) expect(text).not.toMatch(/anonim|аноним|anonymous/i)
-    expect(PRIVACY_UPDATED).toBe('2026-12-05')
+    expect(PRIVACY_UPDATED).toBe('2026-12-09')
   })
 
   it('names the analytics services, the 14-day request log and the user rights in every language', () => {
@@ -55,6 +55,20 @@ describe('privacy policy page', () => {
       for (const word of ['PostHog', 'Sentry', 'Firebase', '14']) expect(all).toContain(word)
       expect(all).toMatch(/Yandex|Яндекс/)
       expect(PRIVACY[l].sections).toHaveLength(12)
+    }
+  })
+
+  it('matches what is really collected: Firebase recipient, log fields, release-only app analytics', () => {
+    const rx = {
+      uz: { recipient: /Google Firebase \(Crashlytics va Analytics\)/, log: /marshrut.*versiya.*parol, token, telefon raqami va elektron pochta.*yozilmaydi/s, app: /faqat ilovaning rasmiy \(release\) versiyasida/ },
+      ru: { recipient: /Google Firebase \(Crashlytics и Analytics\)/, log: /маршрут.*версия.*пароль, токен, телефон и электронная почта.*не записываются/s, app: /только в официальной \(release\) версии/ },
+      en: { recipient: /Google Firebase \(Crashlytics and Analytics\)/, log: /route.*version.*password, token, phone number or email.*never written/s, app: /only in the official \(release\) build/ },
+    } as const
+    for (const l of ['uz', 'ru', 'en'] as const) {
+      const s = PRIVACY[l].sections
+      expect(s[3].body.join(' ')).toMatch(rx[l].recipient)
+      expect(s[0].body.join(' ')).toMatch(rx[l].log)
+      expect(s[9].body.join(' ')).toMatch(rx[l].app)
     }
   })
 
