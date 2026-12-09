@@ -14,7 +14,8 @@ import uuid as uuid_module
 from typing import get_args
 
 import structlog
-from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request, UploadFile, status
+from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request, Response, UploadFile, status
+from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import selectinload
@@ -39,6 +40,7 @@ from app.routers.wallpapers import _EXT_BY_TYPE, _out as _wallpaper_out, read_wa
 from app.schemas.order import OrderStatusUpdate, SellerOrderOut
 from app.services.order_status import SELLER_CAN_CANCEL, change_status
 from app.services.push import notify
+from app.services.wallpaper_cleanup import CleanupError, clean_wallpaper
 from app.schemas.wallpaper import WallpaperOut
 from app.schemas.seller import (
     FURNITURE_CATEGORIES,
@@ -440,10 +442,10 @@ async def _require_pending_room(db: DbSession, store: Store) -> None:
         )
 
 
-async def _store_wallpaper_image(file: UploadFile, data: bytes) -> tuple[str, str]:
+async def _store_wallpaper_image(file: UploadFile, data: bytes, folder: str = "wallpapers") -> tuple[str, str]:
     """Put the image in storage; returns (storage_key, content_type)."""
     content_type = file.content_type or "image/jpeg"
-    key = f"wallpapers/{uuid_module.uuid4()}.{_EXT_BY_TYPE.get(content_type, 'jpg')}"
+    key = f"{folder}/{uuid_module.uuid4()}.{_EXT_BY_TYPE.get(content_type, 'jpg')}"
     try:
         stored_url = await upload_file(data, key, content_type=content_type)
     except Exception as exc:
@@ -473,6 +475,28 @@ def _clean_wallpaper_name(name: str) -> str:
     return name
 
 
+_ORIGINALS_FOLDER = "wallpapers/originals"
+
+
+@router.post(
+    "/wallpapers/clean",
+    response_class=Response,
+    responses={200: {"content": {"image/jpeg": {}}}},
+    summary="Clean a wallpaper photo (even light, less glare, tileable edges); stores nothing",
+)
+async def clean_wallpaper_photo(current_user: CurrentUser, db: DbSession, file: UploadFile) -> Response:
+    """Free and on our own server: no AI service is called. The phone has already
+    straightened the photo; the seller then picks the cleaned or the original one."""
+    await _require_approved_store(db, current_user)
+    data = await read_wallpaper_image(file)
+    try:
+        cleaned = await run_in_threadpool(clean_wallpaper, data)
+    except CleanupError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Rasmni o'qib bo'lmadi") from exc
+    logger.info("seller_wallpaper_cleaned", user_id=str(current_user.id), in_bytes=len(data), out_bytes=len(cleaned))
+    return Response(content=cleaned, media_type="image/jpeg")
+
+
 @router.get("/wallpapers", response_model=list[WallpaperOut], summary="The caller's own wallpapers, every status")
 async def list_wallpapers(request: Request, current_user: CurrentUser, db: DbSession) -> list[WallpaperOut]:
     store = await _require_store(db, current_user)
@@ -499,18 +523,23 @@ async def create_wallpaper(
     price_uzs: int = Form(..., gt=0),
     width_cm: float = Form(..., ge=30, le=150),
     total_length_m: float = Form(..., ge=1, le=50),
+    original: UploadFile | None = None,
 ) -> WallpaperOut:
     store = await _require_approved_store(db, current_user)
     name = _clean_wallpaper_name(name)
     data = await read_wallpaper_image(file)
+    original_data = await read_wallpaper_image(original) if original is not None else None
     digest = hashlib.sha256(data).hexdigest()
     await _require_free_image(db, store, digest)
     await _require_pending_room(db, store)
     key, content_type = await _store_wallpaper_image(file, data)
+    original_key = None
+    if original is not None:
+        original_key, _ = await _store_wallpaper_image(original, original_data, _ORIGINALS_FOLDER)
 
     w = Wallpaper(
         name=name, kind="oboy", store_id=store.id, price_uzs=price_uzs, width_cm=width_cm,
-        total_length_m=total_length_m, storage_key=key, content_type=content_type,
+        total_length_m=total_length_m, storage_key=key, original_storage_key=original_key, content_type=content_type,
         size_bytes=len(data), sha256=digest, uploaded_by=current_user.id, status="pending",
     )
     w.store = store
@@ -532,8 +561,11 @@ async def update_wallpaper(
     price_uzs: int | None = Form(default=None, gt=0),
     width_cm: float | None = Form(default=None, ge=30, le=150),
     total_length_m: float | None = Form(default=None, ge=1, le=50),
+    original: UploadFile | None = None,
 ) -> WallpaperOut:
     store, w = await _own_wallpaper(db, current_user, wallpaper_id)
+    if original is not None and file is None:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="original faqat yangi rasm bilan yuboriladi")
     hidden = _is_hidden_by_shop(w)
     if file is not None and (w.status == "approved" or hidden):
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Tasdiqlangan oboyning rasmini almashtirib bo'lmaydi")
@@ -546,6 +578,7 @@ async def update_wallpaper(
         digest = hashlib.sha256(data).hexdigest()
         await _require_free_image(db, store, digest, except_id=w.id)
         new_image = (data, digest, file.content_type or "image/jpeg")
+    original_data = await read_wallpaper_image(original) if original is not None else None
 
     # An edit to a rejected oboy sends it back for review, so it takes a place in the queue.
     # (A row the shop hid was approved before, so editing it just shows it again.)
@@ -557,6 +590,10 @@ async def update_wallpaper(
         data, digest, _ = new_image
         w.storage_key, w.content_type = await _store_wallpaper_image(file, data)
         w.sha256, w.size_bytes = digest, len(data)
+        # A new photo brings its own original, or none: an old one would not match it.
+        w.original_storage_key = None
+        if original is not None:
+            w.original_storage_key, _ = await _store_wallpaper_image(original, original_data, _ORIGINALS_FOLDER)
     for field, value in (("name", name), ("price_uzs", price_uzs), ("width_cm", width_cm), ("total_length_m", total_length_m)):
         if value is not None:
             setattr(w, field, value)

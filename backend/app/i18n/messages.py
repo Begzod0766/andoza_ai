@@ -209,6 +209,8 @@ MESSAGES: dict[str, dict[str, str]] = _table(
     ("Faqat GLB model yuklash mumkin", "Можно загружать только модели GLB", "Only GLB models can be uploaded"),
     ("Fayl GLB formatida emas", "Файл не в формате GLB", "The file is not in GLB format"),
     ("Rasmni saqlab bo'lmadi", "Не удалось сохранить изображение", "The image could not be saved"),
+    ("Rasmni o'qib bo'lmadi", "Не удалось прочитать изображение", "The image could not be read"),
+    ("original faqat yangi rasm bilan yuboriladi", "original отправляется только вместе с новым фото", "original is only sent together with a new photo"),
     ("Modelni saqlab bo'lmadi", "Не удалось сохранить модель", "The model could not be saved"),
     ("Ulashish havolasini yaratib bo'lmadi", "Не удалось создать ссылку для обмена", "The share link could not be created"),
     ("Havolani yaratib bo'lmadi", "Не удалось создать ссылку", "The link could not be created"),

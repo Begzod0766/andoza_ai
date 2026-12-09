@@ -38,6 +38,8 @@ class WallpaperOut(BaseModel):
     # Absolute URL — the client loads it straight into a WebGL texture, so it
     # cannot be relative to the frontend origin.
     url: str
+    # The seller's photo before cleanup, when one was kept (absolute, like url).
+    original_url: str | None = None
     content_type: str
     size_bytes: int
     status: str
