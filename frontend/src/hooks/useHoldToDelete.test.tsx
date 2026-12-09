@@ -310,3 +310,41 @@ describe('a plain tap on a thing that opens on a tap', () => {
     expect(screen.queryByRole('button', { name: /chirish/i })).toBeNull()
   })
 })
+
+describe('a held thing with a sheet of its own (doors and windows, 2026-12-09)', () => {
+  beforeEach(() => vi.useFakeTimers())
+  afterEach(() => vi.useRealTimers())
+
+  function SheetHarness({ onHold }: { onHold: () => void }) {
+    const { bind, wasHeld } = useHoldToDelete()
+    return (
+      <>
+        <button data-testid="thing" data-held={String(wasHeld())} {...bind({ label: 'Deraza', onDelete: () => {}, onHold })}>a window</button>
+        <HoldDeleteButton />
+      </>
+    )
+  }
+
+  it('opens its sheet instead of the floating delete/move buttons', () => {
+    const onHold = vi.fn()
+    render(<SheetHarness onHold={onHold} />)
+    holdIt()
+    expect(onHold).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('button', { name: /chirish/i })).toBeNull()
+    expect(screen.queryByText('Deraza')).toBeNull()
+  })
+
+  it('the release after it is still not a tap', () => {
+    const onHold = vi.fn()
+    const { result } = { result: { held: false } }
+    function Probe() {
+      const { bind, wasHeld } = useHoldToDelete()
+      return <button data-testid="thing" onClick={() => { result.held = wasHeld() }} {...bind({ label: 'Deraza', onDelete: () => {}, onHold })}>x</button>
+    }
+    render(<Probe />)
+    holdIt()
+    act(() => { window.dispatchEvent(pointer('pointerup', { clientX: 200, clientY: 300, pointerId: 1 })) })
+    act(() => { screen.getByTestId('thing').dispatchEvent(new MouseEvent('click', { bubbles: true })) })
+    expect(result.held).toBe(true)
+  })
+})

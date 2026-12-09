@@ -685,7 +685,8 @@
       "price_som": "{{price}} so'm"
     },
     "opening": {
-      "aria": "{{name}} — {{wall}} devor. Tanlash: Enter, ko'chirish: strelkalar, o'chirish: Delete"
+      "aria": "{{name}} — {{wall}} devor. Tanlash: Enter, ko'chirish: strelkalar, o'chirish: Delete",
+      "sheet_title": "{{kind}} · {{wall}}"
     },
     "tabs": {
       "smeta": "Smeta",

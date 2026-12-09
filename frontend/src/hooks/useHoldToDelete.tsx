@@ -25,6 +25,9 @@ export interface HoldDeleteItem {
   /** Offered beside delete when the item can be moved: a held door gets
    *  "Ko'chirish", which arms it so the next drag walks it along the wall. */
   onMove?: () => void
+  /** Takes the hold over: a door or a window opens its own bottom sheet (size, move, delete) instead of
+   *  the floating buttons (owner's design, 2026-12-09). */
+  onHold?: () => void
 }
 
 interface HoldDeleteState {
@@ -56,6 +59,7 @@ const tracker = createHoldTracker<HoldDeleteItem>({
   holdMs: HOLD_DELETE_MS,
   onHold: ({ x, y, payload }) => {
     if (fingers.multiTouchSince(pressAt)) return
+    if (payload.onHold) { payload.onHold(); return }
     useHoldDeleteStore.getState().open({ x, y, item: payload })
   },
 })

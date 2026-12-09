@@ -29,3 +29,17 @@ export interface LiveOpeningDrag {
 }
 
 export const liveOpeningDrag: { current: LiveOpeningDrag | null } = { current: null }
+
+/**
+ * A wall's elements as they will be once the drag in progress is dropped: the dragged one at its live
+ * position, explicit from now on (WallOpenings' pointerup commits exactly this). The same array when the
+ * drag is not on one of them, so a memo over it does not recompute.
+ */
+export function withLiveDrag<E extends { id: string; position: number; sill_height: number; positionAuto?: boolean }>(
+  elements: E[], wallId: string, live: LiveOpeningDrag | null,
+): E[] {
+  if (!live || live.wallId !== wallId || !elements.some((e) => e.id === live.elId)) return elements
+  return elements.map((e) => e.id === live.elId
+    ? { ...e, position: live.position, sill_height: live.sill_height, positionAuto: false }
+    : e)
+}

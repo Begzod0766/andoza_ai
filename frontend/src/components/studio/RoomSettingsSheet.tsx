@@ -10,6 +10,7 @@ import { WindowElevation } from "@/features/studio/WindowElevation";
 import NewWindowSheet from "./NewWindowSheet";
 import { hasAbcdWalls } from "@/lib/roomDims";
 import { RoomTypePicker } from "./RoomTypePicker";
+import { OpeningSizeSteppers } from "./OpeningSizeSteppers";
 import { wallNumber } from "@/lib/wallLabel";
 
 // Keeps Tab cycling inside the sheet instead of leaking out to the page
@@ -53,45 +54,6 @@ const DEFAULT_DOOR   = { type: "eshik"  as const, width: 900, height: 2100, sill
 /** "+ Deraza" and "+ Eshik": one kind of button, neither louder than the other. */
 const ADD_OPENING_BUTTON =
   "flex-1 inline-flex items-center justify-center gap-1.5 py-2 rounded-xl border border-gray-200 bg-white text-[13px] font-bold text-gray-700 hover:border-brand hover:text-brand";
-
-function MiniStepper({
-  label,
-  value,
-  onChange,
-  min,
-  max,
-  step,
-}: {
-  label: string;
-  value: number;
-  onChange: (v: number) => void;
-  min: number;
-  max: number;
-  step: number;
-}) {
-  const { t } = useTranslation();
-  return (
-    <div className="flex items-center gap-1.5">
-      <button
-        onClick={() => onChange(Math.max(min, value - step))}
-        aria-label={t('studio.shared.decrease', { label })}
-        className="w-11 h-11 rounded-full bg-[#EDEEF1] text-gray-600 text-base font-bold flex items-center justify-center leading-none"
-      >
-        −
-      </button>
-      <span className="text-[12px] font-bold text-gray-800 w-12 text-center">
-        {formatDecimal(value / 1000, 2)} m
-      </span>
-      <button
-        onClick={() => onChange(Math.min(max, value + step))}
-        aria-label={t('studio.shared.increase', { label })}
-        className="w-11 h-11 rounded-full bg-[#EDEEF1] text-gray-600 text-base font-bold flex items-center justify-center leading-none"
-      >
-        +
-      </button>
-    </div>
-  );
-}
 
 function DimStepper({
   label,
@@ -231,38 +193,8 @@ function ElementRow({
         </button>
       </div>
 
-      {/* Dimension steppers */}
-      <div className="flex gap-3 flex-wrap">
-        <div className="flex flex-col gap-0.5">
-          <span className="text-[10px] text-muted font-semibold uppercase tracking-wide">{t('studio.room_settings.width')}</span>
-          <MiniStepper
-            label={t('studio.room_settings.width')}
-            value={el.width}
-            onChange={(v) => updateElement(wallId, el.id, { width: v })}
-            min={400} max={3000} step={100}
-          />
-        </div>
-        <div className="flex flex-col gap-0.5">
-          <span className="text-[10px] text-muted font-semibold uppercase tracking-wide">{t('studio.room_settings.height')}</span>
-          <MiniStepper
-            label={t('studio.room_settings.height')}
-            value={el.height}
-            onChange={(v) => updateElement(wallId, el.id, { height: v })}
-            min={400} max={3000} step={100}
-          />
-        </div>
-        {isWindow && (
-          <div className="flex flex-col gap-0.5">
-            <span className="text-[10px] text-muted font-semibold uppercase tracking-wide">{t('studio.room_settings.sill_short')}</span>
-            <MiniStepper
-              label={t('studio.room_settings.sill')}
-              value={el.sill_height}
-              onChange={(v) => updateElement(wallId, el.id, { sill_height: v })}
-              min={0} max={2000} step={100}
-            />
-          </div>
-        )}
-      </div>
+      {/* Dimension steppers — shared with the opening's own sheet */}
+      <OpeningSizeSteppers wallId={wallId} el={el} />
 
       {/* Window type — the shapes this opening can take, scroll and tap */}
       {isWindow && (
