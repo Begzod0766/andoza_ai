@@ -197,3 +197,13 @@ def test_furniture_carries_the_wall_it_touches_and_free_standing_has_none():
     floating = dict(against, x=2.5, y=2.0)
     assert one(against, [hung]).wall_id == "3"
     assert one(floating, [hung]).wall_id is None
+
+
+def test_numeric_columns_arrive_as_decimal_from_postgres():
+    """Numeric footprint/height columns come back as Decimal on real Postgres."""
+    from decimal import Decimal
+    rows = [row("divan", "A", Decimal("200.00"), Decimal("90.00"), Decimal("80.0")),
+            row("divan", "B", Decimal("150.00"), Decimal("80.00"))]
+    m = one(obj("sofa"), rows)
+    assert m.match is not None and m.match.name == "A"
+    assert isinstance(m.match.footprint_w, float) and isinstance(m.match.height_cm, float)

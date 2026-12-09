@@ -58,7 +58,8 @@ class CatalogPick:
         return cls(
             furniture_id=str(row.id), name=row.name_uz or "", category=row.category or "",
             placement=getattr(row, "placement", None) or "pol",
-            footprint_w=row.footprint_w, footprint_d=row.footprint_d, height_cm=row.height_cm,
+            footprint_w=_opt(row.footprint_w), footprint_d=_opt(row.footprint_d),
+            height_cm=_opt(row.height_cm),
             price_uzs=row.price_uzs, thumbnail_key=row.thumbnail_key,
         )
 
@@ -81,6 +82,11 @@ class ScanMatch:
     position_mm: int | None
     match: CatalogPick | None
     alternatives: list[CatalogPick] = field(default_factory=list)
+
+
+def _opt(v: Any) -> float | None:
+    """Numeric DB columns arrive as Decimal; the maths and the JSON want float."""
+    return None if v is None else _num(v)
 
 
 def _num(v: Any, default: float = 0.0) -> float:
@@ -125,12 +131,13 @@ def _sides(a: float, b: float) -> tuple[float, float]:
 
 
 def _score(r: Any, ol: float, os_: float, oh: float) -> float | None:
-    if not r.footprint_w or not r.footprint_d or r.footprint_w <= 0 or r.footprint_d <= 0:
+    fw, fd, hc = _num(r.footprint_w), _num(r.footprint_d), _num(r.height_cm)
+    if fw <= 0 or fd <= 0:
         return None
-    rl, rs = _sides(r.footprint_w / 100, r.footprint_d / 100)
+    rl, rs = _sides(fw / 100, fd / 100)
     s = abs(math.log(rl / ol)) + abs(math.log(rs / os_))
-    if r.height_cm and r.height_cm > 0 and oh > 0:
-        s += 0.5 * abs(math.log(r.height_cm / 100 / oh))
+    if hc > 0 and oh > 0:
+        s += 0.5 * abs(math.log(hc / 100 / oh))
     return s
 
 
@@ -279,7 +286,7 @@ def match_scan_objects(objects: list[dict], rows: list, geometry: dict, kitchen:
             out.append(ScanMatch(kind="furniture", default_checked=False, **base))
             continue
         best = scored[0][1]
-        rl, _rs = _sides(best.footprint_w / 100, best.footprint_d / 100)
+        rl, _rs = _sides(_num(best.footprint_w) / 100, _num(best.footprint_d) / 100)
         base["size_differs"] = abs(rl / ol - 1) > SIZE_TOLERANCE
         ratio = ol / rl
         if abs(ratio - 1) <= SCALE_TOLERANCE and round(ratio, 2) != 1.0:
