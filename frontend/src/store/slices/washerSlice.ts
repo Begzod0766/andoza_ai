@@ -36,6 +36,10 @@ export interface WasherSlice {
   /** Slides a machine along its wall, to the free place nearest `positionMm`. */
   moveWasher(id: string, positionMm: number): void
   removeWasher(id: string): void
+  /** An owned machine (from the scan) stays or is taken out; Qoladi also drops a replacement. One undo step. */
+  setOwnedWasherChoice(id: string, choice: 'stays' | 'removed'): void
+  /** Stands a new machine of the owned one's kind in its place and marks it replaced; returns the new id. */
+  replaceOwnedWasher(id: string): string
   /** A machine is being dragged: its moves until `endWasherDrag` make one undo step. */
   beginWasherDrag(): void
   endWasherDrag(): void
@@ -140,6 +144,41 @@ export const createWasherSlice: StateCreator<RoomStore, [], [], WasherSlice> = (
 
   removeWasher(id) {
     set((state) => ({ washers: state.washers.filter((m) => m.id !== id), isDirty: true }))
+  },
+
+  setOwnedWasherChoice(id, choice) {
+    set((state) => {
+      const m = state.washers.find((x) => x.id === id)
+      if (!m || !m.owned) return state
+      const washers = state.washers
+        .filter((x) => x.id !== m.replacedBy)
+        .map((x) => {
+          if (x.id !== id) return x
+          const { replacedBy: _r, removed: _x, ...rest } = x
+          return choice === 'removed' ? { ...rest, removed: true as const } : rest
+        })
+      return { washers, isDirty: true }
+    })
+  },
+
+  replaceOwnedWasher(id) {
+    const newId = nanoid()
+    set((state) => {
+      const m = state.washers.find((x) => x.id === id)
+      if (!m || !m.owned) return state
+      const fresh: Washer = { id: newId, wallId: m.wallId, positionMm: m.positionMm }
+      if (m.kind) fresh.kind = m.kind
+      if (m.widthMm) fresh.widthMm = m.widthMm
+      const washers = state.washers
+        .filter((x) => x.id !== m.replacedBy)
+        .map((x) => {
+          if (x.id !== id) return x
+          const { removed: _x, ...rest } = x
+          return { ...rest, replacedBy: newId }
+        })
+      return { washers: [...washers, fresh], isDirty: true }
+    })
+    return newId
   },
 
   beginWasherDrag() {

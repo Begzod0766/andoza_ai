@@ -10,6 +10,7 @@
  * straight to the room store, so the 3D viewport next to this view updates
  * live — and vice versa.
  */
+import { isHidden } from '@/lib/ownedItems'
 import { useCallback, useRef, useState } from 'react'
 import { formatDecimal } from '@/lib/utils'
 import { useTranslation } from 'react-i18next'
@@ -323,7 +324,7 @@ export function MebelPlanView() {
   /** Everything except `skipId`, as footprints to keep clear of. */
   function furObstacles(skipId: string): Obstacle[] {
     return furniture
-      .filter((f) => f.id !== skipId)
+      .filter((f) => f.id !== skipId && !isHidden(f))
       .map((f) => ({
         at: { x: f.x + W / 2, z: f.y + Dp / 2 },
         box: { ...furExtents(f), rotation: f.rotation },
@@ -599,7 +600,7 @@ export function MebelPlanView() {
           </p>
         ) : (
           <div className="flex flex-col gap-1">
-            {furniture.map((f) => {
+            {furniture.filter((f) => !isHidden(f)).map((f) => {
               const entry = resolveFurnitureEntry(f.furniture_id, userFurniture, catalogFurniture)
               const so = f.scaleOverride ?? 1
               return (
@@ -819,7 +820,7 @@ export function MebelPlanView() {
               bounds the drag clamp uses) purely to give Tab a stop, and its
               handlers call the exact same moveFurniture/removeFurniture store
               actions the mouse drag and the "O'chirish" button already call. */}
-          {furniture.map((item) => {
+          {furniture.filter((item) => !isHidden(item)).map((item) => {
             const entry = resolveFurnitureEntry(item.furniture_id, userFurniture, catalogFurniture)
             const b = furExtents(item)
             const planX = item.x + W / 2

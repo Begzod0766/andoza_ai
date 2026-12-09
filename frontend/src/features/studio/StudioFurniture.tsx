@@ -6,6 +6,7 @@
  * ThreeDPage.tsx, which was a 5300-line single file — this is a pure
  * code-motion extraction, not a rewrite.
  */
+import { isHidden } from '@/lib/ownedItems'
 import { useRoomKind, useRoomStages } from '@/features/studio/useStageView'
 import { drawnAt, furnitureStage } from '@/lib/stageView'
 import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
@@ -291,7 +292,7 @@ export function FurnitureModels() {
   if (furniture.length === 0) return null;
   return (
     <>
-      {furniture.map((item) => (
+      {furniture.filter((item) => !isHidden(item)).map((item) => (
         <FurnitureItem key={item.id} item={item} />
       ))}
     </>
@@ -966,7 +967,7 @@ export function DraggableFurnitureModels({
     const onCeiling = isOnCeiling(furnitureRef.current.find((f) => f.id === skipId) ?? {})
     for (const f of furnitureRef.current) {
       // A piece hung on a wall takes no floor: a cabinet goes under a mirror (spec 2026-12-02).
-      if (f.id === skipId || isHung(f) || isOnCeiling(f) !== onCeiling) continue
+      if (f.id === skipId || isHidden(f) || isHung(f) || isOnCeiling(f) !== onCeiling) continue
       const fp = footprintsRef.current.get(f.id)
       if (!fp) continue
       out.push({
@@ -1371,7 +1372,7 @@ export function DraggableFurnitureModels({
           deleted from the library — must render NOTHING. Drawing it anyway
           made it fall through to the catalog fallback model below, leaving a
           phantom table set standing where the deleted furniture had been. */}
-      {furniture.filter((item) => !!resolveEntry(item.furniture_id) && drawnHere(item)).map((item) => (
+      {furniture.filter((item) => !!resolveEntry(item.furniture_id) && drawnHere(item) && !isHidden(item)).map((item) => (
         <Suspense
           key={item.id}
           fallback={

@@ -170,6 +170,13 @@ export interface PlacedFurniture {
   wallId?: string
   /** Hung pieces only: its bottom edge above the floor, mm (lib/furnitureMount). */
   elevationMm?: number
+  /** From the room's scan (spec 2026-12-09): the owner's own piece, not bought. */
+  owned?: true
+  scanIndex?: number
+  /** Owned and to be taken out. */
+  removed?: true
+  /** Owned and swapped for this placed piece (washer id on a Washer). */
+  replacedBy?: string
   /** Hung from the ceiling (a chandelier, a pendant): its top is drawn at the ceiling, by the size the
    *  model is drawn at, so a new ceiling height or a resize keeps it there (lib/furnitureMount). Set when
    *  a `placement = 'shift'` piece is added; like `wallId`, the catalog is not read again. */
@@ -480,6 +487,13 @@ export interface Washer {
   kind?: 'dishwasher' | 'kitchen_sink'
   /** A dishwasher's width, mm; absent = 600. */
   widthMm?: 600 | 450
+  /** From the room's scan (spec 2026-12-09): the owner's own piece, not bought. */
+  owned?: true
+  scanIndex?: number
+  /** Owned and to be taken out. */
+  removed?: true
+  /** Owned and swapped for this placed piece (washer id on a Washer). */
+  replacedBy?: string
 }
 
 /** A heated towel rail on a wall (spec 2026-11-10): 500 × 800 mm; `positionMm` is its centre along the

@@ -75,6 +75,7 @@ export function withFixturePoints(
 ): PlumbingPoint[] {
   const byId = new Map(catalog.map((c) => [c.id, c]))
   const owned = furniture.flatMap((f) => {
+    if (f.owned) return [] // the owner's own piece: its pipes are already in the wall (spec 2026-12-09)
     const row = byId.get(f.furniture_id)
     // Named as the estimate names it (smeta.py _fixture_role): the row, the placed name, else the slug.
     const role = inferRole(row?.category ?? null, row?.name_uz ?? f.name ?? f.furniture_id)
