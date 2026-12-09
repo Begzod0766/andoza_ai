@@ -11,6 +11,7 @@ import { floorLampSpot, lightSpot, roomModel, type Rect } from '@/lib/aiDesignLa
 import type { Piece } from '@/lib/furnitureGroups'
 import { layoutFurniture } from '@/lib/furnitureLayout'
 import { WARDROBE_NAME, inferRole, isRole, type FurnitureRole } from '@/lib/furnitureRole'
+import { isHidden, ownedStatus } from '@/lib/ownedItems'
 import { catalogRoomType } from '@/lib/roomType'
 import { withFlatOpenings } from '@/lib/layoutOpenings'
 import { ceilingFitSize } from '@/lib/modelSize'
@@ -202,6 +203,9 @@ export interface RoomDesign {
  * size the studio draws them, and one taller than the ceiling is drawn smaller (`sizeOf`). Without
  * it, at the catalog's size.
  */
+/** A room has one of these; a second sofa or bed is a repeat, not a design (mirrors ONE_PER_ROOM in ai_designer.py). */
+export const ONE_PER_ROOM_ROLES: readonly FurnitureRole[] = ['sofa', 'bed']
+
 /** How near a design's ceiling light may come to one the user hung, mm: closer, the two overlap. */
 const OWN_LIGHT_CLEARANCE_MM = 600
 
@@ -263,14 +267,23 @@ export function designRoomState(
     // An earlier design's pieces go before the new ones are placed, so they neither stay nor
     // crowd the new ones out; the user's own stay, and the new ones avoid them.
     const kept = furniture.filter((f) => !f.fromDesign)
-    const taken: Rect[] = kept.map((f) => {
+    // The scan's pieces taken out or swapped are gone from the room: they take no floor and no role.
+    const standing = kept.filter((f) => !isHidden(f))
+    const ownedRoles = new Set<FurnitureRole>(kept.filter((f) => ownedStatus(f) === 'stays').map((f) => {
+      const row = byId.get(f.furniture_id)
+      return inferRole(row?.category, row?.name_uz ?? f.name ?? '')
+    }))
+    const taken: Rect[] = standing.map((f) => {
       const size = sizeOf(byId.get(f.furniture_id), ceilingMm)
       return { x: f.x / 1000, z: f.y / 1000, w: size.w, d: size.d, rotation: f.rotation }
     })
-    const pieces: Piece[] = plan.furniture.map((p) => {
+    const all: Piece[] = plan.furniture.map((p) => {
       const item = byId.get(p.id)
       return { id: p.id, name: p.name, role: roleOf(p, item), ...sizeOf(item, ceilingMm) }
     })
+    // An owned sofa or bed that stays is the room's one: the design adds no second.
+    const ownedDropped = all.filter((p) => ONE_PER_ROOM_ROLES.includes(p.role) && ownedRoles.has(p.role))
+    const pieces = all.filter((p) => !ownedDropped.includes(p))
     const { placed, dropped, swapped } = layoutWithSwaps(pieces, catalog, roomType, (ps) => layoutFurniture(ps, model, roomType, taken), ceilingMm)
     // Each placed piece is its own entry, chairs round a table too (they share one plan line). Each
     // carries its catalog name and price, as the store's placeFurniture snapshots them: the estimate
@@ -284,12 +297,15 @@ export function designRoomState(
     })]
     applied.furniture = placed.length
     // A swap's stand-in is placed, so whatever is left out is a piece of the plan's own.
-    applied.dropped = dropped.map((d) => ({ ...d, role: pieces.find((p) => p.name === d.name)?.role ?? 'decor' }))
+    applied.dropped = [
+      ...dropped.map((d) => ({ ...d, role: pieces.find((p) => p.name === d.name)?.role ?? 'decor' })),
+      ...ownedDropped.map((p) => ({ name: p.name, count: 1, role: p.role })),
+    ]
     applied.swapped = countSwaps(swapped)
     const times = new Map<string, number>()
     for (const { piece } of placed) times.set(piece.name, (times.get(piece.name) ?? 0) + 1)
     applied.placed = [...times].map(([name, count]) => ({ name, count }))
-    applied.skipped = dropped.reduce((s, d) => s + d.count, 0)
+    applied.skipped = dropped.reduce((s, d) => s + d.count, 0) + ownedDropped.length
   }
 
   // After the furniture, so a floor lamp can keep off it: the design's pieces and the user's own.
