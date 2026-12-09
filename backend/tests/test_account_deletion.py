@@ -85,10 +85,10 @@ class TestGuards:
 
 class TestDeletion:
     def test_passwordless_account_ok(self, client):
-        db = _as(_user(), [_R(many=[]), _R(many=[]), _R(many=[]), _R(many=[]), _R(many=[]), _R()])
+        db = _as(_user(), [_R(many=[]), _R(many=[]), _R(many=[]), _R(many=[]), _R(many=[]), _R(), _R()])
         res = client.post(URL, json={})
         assert res.status_code == 204 and res.content == b""
-        assert db.execute.await_count == 6  # 5 key lookups + DELETE users
+        assert db.execute.await_count == 7  # 5 key lookups + DELETE user_events + DELETE users
 
     def test_happy_path_deletes_store_usta_user_and_schedules_files(self, client, monkeypatch):
         u = _user(password="secret123")
@@ -102,6 +102,7 @@ class TestDeletion:
             _R(many=[("t/room.jpg", scan)]),
             _R(many=[("r/1.png", None), ("r/2.png", "r/1.png")]),
             _R(many=[("m/a.glb", "m/a.opt.glb", "m/a.jpg")]),
+            _R(),
             _R(),
         ])
         queued = []

@@ -41,6 +41,14 @@ import {
   type StudioTourStep, type StudioTourStepId,
 } from "@/lib/studioTour";
 
+import { track } from "@/lib/track";
+
+/** What a save says about the room: only counts (spec 2026-12-09-studio-user-events-design). */
+function trackRoomSaved() {
+  const s = useRoomStore.getState();
+  track("room_edit_saved", { items: s.furniture.length, walls: s.geometry.walls.length }, { throttleMs: 60_000 });
+}
+
 // Read live at navigation time (not from the last render): a save marks the
 // store clean and may navigate in the same tick.
 const getIsDirty = () => useRoomStore.getState().isDirty;
@@ -52,6 +60,8 @@ export default function StudioPage() {
   // A pinch here is for the 3D view; the page itself must not zoom, or the
   // bottom buttons and the ⋮ menu end up off screen.
   useNoPageZoom();
+  // Once per opening of the Studio (the tab strip switches inside it without remounting).
+  useEffect(() => { track("studio_opened"); }, []);
   const { roomId } = useParams<{ roomId: string }>();
   const navigate = useNavigate();
   const location = useLocation();
@@ -338,6 +348,7 @@ export default function StudioPage() {
           });
           useRoomStore.getState().markSaved();
           setSaveStatus('saved');
+          trackRoomSaved();
           loadedAtRef.current = saved.updated_at ?? loadedAtRef.current;
           // The fetched room is the saved one now. Leaving for the estimate (its own page)
           // unmounts the studio, and the room stays fresh in the cache for minutes: coming
@@ -385,6 +396,7 @@ export default function StudioPage() {
       useRoomStore.getState().setRoomId(newRoom.id);
       useRoomStore.getState().markSaved();
       setSaveStatus('saved');
+      trackRoomSaved();
       queryClient.invalidateQueries({ queryKey: ["studio-nav-total", newRoom.id] });
       // Replace stale URL with the real room ID
       const currentTab = location.pathname.split('/').pop() ?? 'ichkarida';

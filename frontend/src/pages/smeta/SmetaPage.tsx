@@ -20,6 +20,7 @@ import { StudioTabStrip } from "@/components/studio/StudioTabStrip";
 import { StudioMenu } from "@/components/studio/StudioMenu";
 import { MENU_ROW } from "@/components/studio/menuRow";
 import { useCompactStudio } from "@/lib/compactStudio";
+import { track } from "@/lib/track";
 import { useAppThemeAttribute } from "@/hooks/useAppThemeAttribute";
 import { requestRegistration, useGuestGate } from "@/lib/guestGate";
 
@@ -106,6 +107,7 @@ export default function SmetaPage() {
   useAppThemeAttribute();
   const { roomId } = useParams<{ roomId: string }>();
   const compact = useCompactStudio();
+  useEffect(() => { track("estimate_opened"); }, []);
   const [estimate, setEstimate] = useState<EstimateResponse | null>(null);
   const [pdfLoading, setPdfLoading] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);

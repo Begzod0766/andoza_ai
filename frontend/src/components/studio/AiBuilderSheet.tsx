@@ -21,6 +21,7 @@ import type { RoomOutcome, RoomsUndo } from "@/lib/applyToRooms"
 import type { DesignSource } from "@/lib/planForRoom"
 import { RoomTypePicker } from "./RoomTypePicker"
 import { useGuestGate } from "@/lib/guestGate"
+import { track } from "@/lib/track"
 import { trimLabel, trimProfileDef } from "@/lib/trimProfiles"
 
 const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"]
@@ -305,6 +306,7 @@ export function AiBuilderSheet({ open, onOpenChange, onSave, roomId, aptId, room
     setRunning(true)
     setError("")
     setNotice("")
+    track("ai_build_started", { source: pinUrl ? "pin" : image ? "image" : "text" })
     let next: AiDesignPlan
     try {
       next = pinUrl

@@ -15,13 +15,13 @@ from sqlalchemy.exc import DBAPIError
 
 from app.config import settings
 from app.core.media_types import register_media_types
-from app.core import request_log
+from app.core import request_log, user_events
 from app.i18n import localized, request_language, translate
 from app.routers import (
     auth, apartments, rooms, catalog, leads, media, estimate, draft_rooms, ai,
     wallpapers, user_models, electrical, decoration, finishes, furniture_placements, room_state,
     orders, admin_orders, currency, admin_catalog, admin_materials, admin_norms, admin_products, room_share, mebel, render, photo_model, seller, admin_moderation, usta_profile, usta_portfolio, account,
-    shop_inquiries, devices, reports, waitlist, admin_request_logs,
+    shop_inquiries, devices, reports, waitlist, admin_request_logs, events,
 )
 
 
@@ -125,6 +125,8 @@ def create_app() -> FastAPI:
     app.include_router(waitlist.router, prefix="/api/v1", tags=["waitlist"])
     app.include_router(waitlist.admin_router, prefix="/api/v1", tags=["admin-waitlist"])
     app.include_router(admin_request_logs.router, prefix="/api/v1", tags=["admin-request-logs"])
+    app.include_router(events.router, prefix="/api/v1", tags=["events"])
+    app.include_router(events.admin_router, prefix="/api/v1", tags=["admin-user-events"])
 
     # ------------------------------------------------------------------
     # Uploaded media (wallpapers, photos) when object storage is not set up.
@@ -156,10 +158,13 @@ def create_app() -> FastAPI:
             )
         if settings.REQUEST_LOG_ENABLED:
             request_log.start_writer()
+        if settings.USER_EVENTS_ENABLED:
+            user_events.start_writer()
 
     @app.on_event("shutdown")
     async def on_shutdown() -> None:
         await request_log.stop_writer()
+        await user_events.stop_writer()
 
     # ------------------------------------------------------------------
     # Health check
