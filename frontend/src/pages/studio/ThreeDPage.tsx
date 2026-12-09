@@ -34,6 +34,7 @@ import { nanoid } from "nanoid";
 import { fitDeviceHeightMm } from "@/lib/placement";
 import { HoldDeleteButton } from "@/hooks/useHoldToDelete";
 import { OpeningSheet } from "@/components/studio/OpeningSheet";
+import { ScanReviewSheet } from "@/components/studio/ScanReviewSheet";
 import type { OpeningSel } from "@/components/studio/WallOpenings";
 import { useToast } from "@/components/ui/Toast";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
@@ -504,9 +505,18 @@ export default function ThreeDPage() {
   // A held door or window's own sheet (OpeningSheet, 2026-12-09). One sheet at a time at the bottom:
   // opening it puts the design panel away, and a design panel opening puts it away.
   const [openingSheet, setOpeningSheet] = useState<OpeningSel | null>(null);
-  const openOpeningSheet = useCallback((sel: OpeningSel) => { setShowPanel(false); setOpeningSheet(sel); }, []);
+  // «Skanerda topildi» (ScanReviewSheet, 2026-12-09): the same one-sheet-at-a-time rule.
+  const [scanSheet, setScanSheet] = useState(false);
+  const setScanSheetOpen = useCallback((open: boolean) => {
+    if (open) { setShowPanel(false); setOpeningSheet(null); }
+    setScanSheet(open);
+  }, []);
+  // The owned piece whose «Almashtiriladi» was tapped in the scan sheet: its catalog picker (Task 8) opens from this.
+  const [_ownedReplace, setOwnedReplace] = useState<string | null>(null);
+  const hasScanObjects = (room.room_scan?.objects?.length ?? 0) > 0;
+  const openOpeningSheet = useCallback((sel: OpeningSel) => { setShowPanel(false); setScanSheet(false); setOpeningSheet(sel); }, []);
   const closeOpeningSheet = useCallback(() => setOpeningSheet(null), []);
-  useEffect(() => { if (showPanel) setOpeningSheet(null); }, [showPanel]);
+  useEffect(() => { if (showPanel) { setOpeningSheet(null); setScanSheet(false); } }, [showPanel]);
   useEffect(() => {
     // Off at a camera station or the 360, which every render and saved frame is taken from (2026-11-18).
     const capturing = panorama || cameraStation != null;
@@ -1110,6 +1120,7 @@ export default function ThreeDPage() {
             ? { on: moveRoomsOn, toggle: toggleMoveRooms } : undefined}
           gallery={savedRenders.length > 0 && showsEditingCorners({ panorama, cameraStation })
             ? { count: savedRenders.length, open: () => { setRenderMode('gallery'); setShowRender(true); } } : undefined}
+          scanItems={hasScanObjects ? () => setScanSheetOpen(true) : undefined}
           // The stage and the room's kind lead the menu (owner's brief 2026-12-02, «ha, topshir»).
           top={!planShown ? (
             <PhoneMenuRows
@@ -1445,6 +1456,14 @@ export default function ThreeDPage() {
         onClose={closeOpeningSheet}
         onMove={(sel) => { selectOpening(sel); armOpening(sel.wallId, sel.elId); }}
         onPickStyle={pickOpeningStyle}
+      />
+      <ScanReviewSheet
+        roomId={room.id}
+        scan={room.room_scan}
+        open={scanSheet}
+        onOpenChange={setScanSheetOpen}
+        canAutoOpen={roomReady && !studioTourActive}
+        onReplaceFurniture={setOwnedReplace}
       />
 
       <RenderSheet

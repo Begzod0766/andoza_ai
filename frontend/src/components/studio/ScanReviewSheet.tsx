@@ -1,0 +1,341 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { nanoid } from "nanoid";
+import { useRoomStore } from "@/store/roomStore";
+import { getScanMatches, markScanReviewed, type RoomScan, type ScanCatalogPick, type ScanMatchItem } from "@/lib/api/rooms";
+import { buildScanEntries } from "@/lib/scanImport";
+import { ownedChoiceLabel, ownedStatus, type OwnedStatus } from "@/lib/ownedItems";
+import type { PlacedFurniture, Washer } from "@/store/types";
+
+/** How far down a drag on the header has to go to close the sheet (OpeningSheet's figure). */
+const SWIPE_CLOSE_PX = 60;
+
+type LineState = { checked: boolean; furnitureId: string | null; expanded: boolean };
+
+const metres = (m: number) => String(Math.round(m * 10) / 10);
+
+/** Can this line become an owned entry as it stands (buildScanEntries would not skip it)? */
+function importable(it: ScanMatchItem, furnitureId: string | null): boolean {
+  if (it.kind === "unrecognised") return false;
+  if (it.kind === "washer" || it.kind === "kitchen_sink") return it.wall_id !== null && it.position_mm !== null;
+  return furnitureId !== null;
+}
+
+function pickOf(it: ScanMatchItem, furnitureId: string | null): ScanCatalogPick | null {
+  return [it.match, ...it.alternatives].find((p) => p?.furniture_id === furnitureId) ?? null;
+}
+
+/** Scan indices already in the room — never offered (or imported) again. */
+function takenIndices(furniture: PlacedFurniture[], washers: Washer[]): Set<number> {
+  const s = new Set<number>();
+  for (const f of furniture) if (f.scanIndex !== undefined) s.add(f.scanIndex);
+  for (const w of washers) if (w.scanIndex !== undefined) s.add(w.scanIndex);
+  return s;
+}
+
+function Thumb({ url, size = 44 }: { url: string | null | undefined; size?: number }) {
+  return (
+    <span
+      className="shrink-0 rounded-xl bg-[#F3F4F6] overflow-hidden flex items-center justify-center"
+      style={{ width: size, height: size }}
+    >
+      {url ? <img src={url} alt="" className="w-full h-full object-cover" /> : <span aria-hidden="true" className="text-[20px]">🪑</span>}
+    </span>
+  );
+}
+
+function Chip({ children, tone }: { children: string; tone: "amber" | "gray" }) {
+  return (
+    <span className={`inline-block px-2 py-0.5 rounded-full text-[11px] font-semibold ${tone === "amber" ? "bg-amber-50 text-amber-700" : "bg-gray-100 text-gray-500"}`}>
+      {children}
+    </span>
+  );
+}
+
+/** One thing the scan found: thumbnail, name and size, its checkbox, «Boshqa model» and «O'chirish». */
+function FoundLine({ it, st, onChange }: { it: ScanMatchItem; st: LineState; onChange: (next: LineState) => void }) {
+  const unrecognised = it.kind === "unrecognised";
+  const isFurniture = it.kind === "furniture";
+  const pick = pickOf(it, st.furnitureId);
+  const canTick = importable(it, st.furnitureId);
+  return (
+    <li className={`py-2.5 ${!unrecognised && !st.checked ? "opacity-50" : ""}`}>
+      <div className="flex items-center gap-3">
+        {!unrecognised && (
+          <input
+            type="checkbox"
+            aria-label={it.label}
+            checked={st.checked}
+            disabled={!canTick}
+            onChange={(e) => onChange({ ...st, checked: e.target.checked })}
+            className="w-5 h-5 shrink-0 accent-[#2E5BFF]"
+          />
+        )}
+        <Thumb url={pick?.thumbnail_url} />
+        <div className="flex-1 min-w-0">
+          <p className="text-[14px] font-semibold text-gray-900 truncate">{`${it.label} · ${metres(it.size_m.width)} m`}</p>
+          {isFurniture && <p className="text-[12px] text-gray-500 truncate">{pick ? pick.name : "Katalogda mos model yo'q"}</p>}
+          <div className="flex flex-wrap gap-1 mt-0.5">
+            {it.size_differs && <Chip tone="amber">o'lchami farq qiladi</Chip>}
+            {unrecognised && <Chip tone="gray">tanilmadi</Chip>}
+          </div>
+        </div>
+      </div>
+      {!unrecognised && (
+        <div className="flex gap-2 mt-2 pl-8">
+          {isFurniture && it.alternatives.length > 0 && (
+            <button
+              onClick={() => onChange({ ...st, expanded: !st.expanded })}
+              aria-expanded={st.expanded}
+              className="h-8 px-3 rounded-lg bg-[#F3F4F6] text-[12px] font-bold text-[#2E5BFF]"
+            >
+              Boshqa model
+            </button>
+          )}
+          <button
+            onClick={() => onChange({ ...st, checked: false })}
+            className="h-8 px-3 rounded-lg bg-red-50 text-[12px] font-bold text-[#E5484D]"
+          >
+            O'chirish
+          </button>
+        </div>
+      )}
+      {st.expanded && (
+        <div className="flex gap-2 mt-2 pl-8 overflow-x-auto overscroll-contain pb-1">
+          {[it.match, ...it.alternatives].filter((p): p is ScanCatalogPick => p !== null).map((p) => (
+            <button
+              key={p.furniture_id}
+              aria-label={p.name}
+              aria-pressed={p.furniture_id === st.furnitureId}
+              onClick={() => onChange({ checked: true, furnitureId: p.furniture_id, expanded: false })}
+              className={`shrink-0 w-[72px] flex flex-col items-center gap-1 p-1 rounded-xl border-2 ${p.furniture_id === st.furnitureId ? "border-[#2E5BFF]" : "border-transparent"}`}
+            >
+              <Thumb url={p.thumbnail_url} size={56} />
+              <span className="w-full text-[10px] leading-tight text-gray-700 truncate">{p.name}</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </li>
+  );
+}
+
+const CHOICES: OwnedStatus[] = ["stays", "replaced", "removed"];
+
+/** An owned piece or machine with its three choices. */
+function OwnedLine({ name, status, onPick }: { name: string; status: OwnedStatus; onPick: (c: OwnedStatus) => void }) {
+  return (
+    <li className="py-2.5">
+      <p className="text-[14px] font-semibold text-gray-900 truncate">{name}</p>
+      <div className="flex gap-1.5 mt-1.5">
+        {CHOICES.map((c) => (
+          <button
+            key={c}
+            aria-pressed={status === c}
+            onClick={() => onPick(c)}
+            className={`flex-1 h-8 rounded-lg text-[12px] font-bold ${status === c ? "bg-[#2E5BFF] text-white" : "bg-[#F3F4F6] text-gray-700"}`}
+          >
+            {ownedChoiceLabel[c]}
+          </button>
+        ))}
+      </div>
+    </li>
+  );
+}
+
+const WASHER_NAME: Record<string, string> = {
+  washer: "Kir yuvish mashinasi",
+  dishwasher: "Idish yuvish mashinasi",
+  kitchen_sink: "Oshxona rakovinasi",
+};
+
+/**
+ * «Skanerda topildi» (spec 2026-12-09): what the room scan found, each with its proposed catalog model,
+ * to add as the owner's own pieces («Sizniki»); below, every owned piece with Qoladi / Almashtiriladi /
+ * Olib tashlanadi. Opens by itself once, on the first Studio visit after a scan nobody has answered yet;
+ * the ⋮ row «Skanerdagi narsalar» opens it again.
+ *
+ * Built like OpeningSheet: no backdrop (the 3D stays live), ✕ or a swipe down on the header closes it.
+ */
+export function ScanReviewSheet({
+  roomId, scan, open, onOpenChange, canAutoOpen, onReplaceFurniture,
+}: {
+  roomId: string;
+  scan: RoomScan | null | undefined;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  /** The room is loaded and nothing else (the tour) holds the screen: the first-visit opening may happen. */
+  canAutoOpen: boolean;
+  /** «Almashtiriladi» on an owned furniture piece: the page opens its catalog picker. */
+  onReplaceFurniture: (id: string) => void;
+}) {
+  const queryClient = useQueryClient();
+  const furniture = useRoomStore((s) => s.furniture);
+  const washers = useRoomStore((s) => s.washers);
+  const catalog = useRoomStore((s) => s.catalogFurniture);
+  const touchY = useRef<number | null>(null);
+  const hasObjects = (scan?.objects?.length ?? 0) > 0;
+
+  // Once per room, on entry: a scan with objects nobody has answered yet.
+  const autoOpened = useRef<string | null>(null);
+  useEffect(() => {
+    if (!canAutoOpen || autoOpened.current === roomId) return;
+    if (!hasObjects || scan?.review_done === true) return;
+    autoOpened.current = roomId;
+    onOpenChange(true);
+  }, [canAutoOpen, roomId, hasObjects, scan?.review_done, onOpenChange]);
+
+  // The scan went away under the sheet: nothing left to review.
+  useEffect(() => { if (open && !scan) onOpenChange(false); }, [open, scan, onOpenChange]);
+
+  const shown = open && !!scan;
+  const { data, isLoading, isError } = useQuery({
+    queryKey: ["scan-matches", roomId],
+    queryFn: () => getScanMatches(roomId),
+    enabled: shown && hasObjects,
+    staleTime: 60_000,
+  });
+
+  const taken = useMemo(() => takenIndices(furniture, washers), [furniture, washers]);
+  const items = useMemo(() => (data?.items ?? []).filter((it) => !taken.has(it.index)), [data, taken]);
+
+  const [lines, setLines] = useState<Record<number, LineState>>({});
+  // Another room of the flat: its own scan indices (declared before the fill below, which then runs on {}).
+  useEffect(() => { setLines({}); }, [roomId]);
+  useEffect(() => {
+    if (!data) return;
+    setLines((prev) => {
+      const next = { ...prev };
+      for (const it of data.items) {
+        if (next[it.index]) continue;
+        const furnitureId = it.match?.furniture_id ?? null;
+        next[it.index] = { checked: it.default_checked && importable(it, furnitureId), furnitureId, expanded: false };
+      }
+      return next;
+    });
+  }, [data]);
+
+  const lineOf = (it: ScanMatchItem): LineState =>
+    lines[it.index] ?? { checked: false, furnitureId: it.match?.furniture_id ?? null, expanded: false };
+  const ticked = items.filter((it) => { const st = lineOf(it); return st.checked && importable(it, st.furnitureId); });
+
+  const ownedFurniture = furniture.filter((f) => f.owned === true);
+  const ownedWashers = washers.filter((w) => w.owned === true);
+  const hasOwned = ownedFurniture.length + ownedWashers.length > 0;
+
+  const review = (imported: boolean) => {
+    onOpenChange(false);
+    markScanReviewed(roomId, imported)
+      .then(() => queryClient.invalidateQueries({ queryKey: ["room", roomId] }))
+      .catch(() => { /* the question comes back next visit; anything imported stays (never offered twice) */ });
+  };
+
+  const addToRoom = () => {
+    const st = useRoomStore.getState();
+    const entries = buildScanEntries(
+      items, ticked.map((it) => ({ index: it.index, furnitureId: lineOf(it).furnitureId })),
+      catalog, nanoid, takenIndices(st.furniture, st.washers), st.ceilingHeight,
+    );
+    st.importScanItems(entries);
+    review(true);
+  };
+
+  const pickFurniture = (id: string, c: OwnedStatus) => {
+    if (c === "replaced") onReplaceFurniture(id);
+    else useRoomStore.getState().setOwnedFurnitureChoice(id, c);
+  };
+  const pickWasher = (id: string, c: OwnedStatus) => {
+    if (c === "replaced") useRoomStore.getState().replaceOwnedWasher(id);
+    else useRoomStore.getState().setOwnedWasherChoice(id, c);
+  };
+  const furnitureName = (f: PlacedFurniture) =>
+    f.name ?? catalog.find((c) => c.id === f.furniture_id)?.name_uz ?? "Mebel";
+
+  return (
+    <div
+      data-testid="scan-review-sheet"
+      data-radial-exempt=""
+      role="dialog"
+      aria-modal="false"
+      aria-labelledby="scan-review-title"
+      aria-hidden={!shown}
+      className={`fixed inset-x-0 bottom-0 z-50 w-full rounded-t-3xl shadow-2xl transition-transform duration-300 ease-in-out overflow-hidden flex flex-col bg-white ${shown ? "translate-y-0" : "translate-y-full pointer-events-none"}`}
+    >
+      <div
+        className="shrink-0 relative flex items-center justify-between pl-5 pr-2 pt-3 pb-1 touch-none"
+        onTouchStart={(e) => { touchY.current = e.touches[0]?.clientY ?? null; }}
+        onTouchEnd={(e) => {
+          const start = touchY.current;
+          touchY.current = null;
+          const end = e.changedTouches[0]?.clientY;
+          if (start != null && end != null && end - start >= SWIPE_CLOSE_PX) onOpenChange(false);
+        }}
+      >
+        <span aria-hidden="true" className="absolute left-1/2 top-1.5 -translate-x-1/2 w-10 h-1 rounded-full bg-gray-200" />
+        <h2 id="scan-review-title" className="text-[16px] font-extrabold text-gray-900">Skanerda topildi</h2>
+        <button
+          onClick={() => onOpenChange(false)}
+          aria-label="Yopish"
+          className="w-9 h-9 rounded-full bg-[#F3F4F6] flex items-center justify-center text-gray-500"
+        >
+          <svg width="12" height="12" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+            <path d="M1 1l12 12M13 1L1 13" />
+          </svg>
+        </button>
+      </div>
+      {shown && (
+        <>
+          <div className={`max-h-[60vh] min-h-0 overflow-y-auto overscroll-contain px-4 pt-1 ${items.length > 0 ? "pb-2" : "pb-[max(12px,env(safe-area-inset-bottom))]"}`}>
+            {isLoading && hasObjects && <p className="py-4 text-[13px] text-gray-500">Yuklanmoqda…</p>}
+            {isError && <p className="py-4 text-[13px] text-gray-500">Skan natijasini yuklab bo'lmadi</p>}
+            {data && items.length === 0 && !hasOwned && (
+              <p className="py-4 text-[13px] text-gray-500">Skanerdagi hamma narsa xonada</p>
+            )}
+            {items.length > 0 && (
+              <ul className="divide-y divide-gray-100">
+                {items.map((it) => (
+                  <FoundLine
+                    key={it.index}
+                    it={it}
+                    st={lineOf(it)}
+                    onChange={(next) => setLines((prev) => ({ ...prev, [it.index]: next }))}
+                  />
+                ))}
+              </ul>
+            )}
+            {hasOwned && (
+              <section aria-labelledby="scan-review-owned" className="mt-3">
+                <h3 id="scan-review-owned" className="text-[13px] font-extrabold text-gray-500 uppercase tracking-wide">Sizniki</h3>
+                <ul className="divide-y divide-gray-100">
+                  {ownedFurniture.map((f) => (
+                    <OwnedLine key={f.id} name={furnitureName(f)} status={ownedStatus(f)!} onPick={(c) => pickFurniture(f.id, c)} />
+                  ))}
+                  {ownedWashers.map((w) => (
+                    <OwnedLine key={w.id} name={WASHER_NAME[w.kind ?? "washer"]} status={ownedStatus(w)!} onPick={(c) => pickWasher(w.id, c)} />
+                  ))}
+                </ul>
+              </section>
+            )}
+          </div>
+          {items.length > 0 && (
+            <div className="shrink-0 flex gap-2 px-4 pt-2 pb-[max(12px,env(safe-area-inset-bottom))] border-t border-gray-100">
+              <button
+                onClick={() => review(false)}
+                className="flex-1 h-11 rounded-xl border border-gray-200 bg-white text-[14px] font-bold text-gray-700"
+              >
+                Keyinroq
+              </button>
+              <button
+                onClick={addToRoom}
+                disabled={ticked.length === 0}
+                className="flex-[2] h-11 rounded-xl bg-[#2E5BFF] text-[14px] font-bold text-white disabled:opacity-40"
+              >
+                {`Xonaga qo'shish (${ticked.length})`}
+              </button>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}

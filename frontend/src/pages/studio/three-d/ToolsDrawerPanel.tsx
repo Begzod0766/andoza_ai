@@ -109,6 +109,7 @@ export function ToolsDrawerPanel({
   onOpenSmeta,
   moveRooms,
   gallery,
+  scanItems,
   top,
 }: {
   /** A node inside the header's ⋮ dropdown; null while it is closed. */
@@ -137,6 +138,8 @@ export function ToolsDrawerPanel({
   moveRooms?: { on: boolean; toggle(): void };
   /** Phone: "My renders", for the same reason, while no camera is chosen (with one, CameraBar has it). */
   gallery?: { count: number; open(): void };
+  /** A room with scan objects: «Skanerdagi narsalar» reopens the scan review sheet. Absent: no row. */
+  scanItems?: () => void;
   /** Phone: the stage and the room's kind, first in the menu (PhoneMenuRows). */
   top?: ReactNode;
 }) {
@@ -177,6 +180,15 @@ export function ToolsDrawerPanel({
               </svg>
               <span className="flex-1">{t("render.renderlarim")}</span>
               <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-brand text-white text-[11px] leading-5 text-center">{gallery.count}</span>
+            </button>
+          )}
+          {scanItems && (
+            <button onClick={() => { closeMenu?.(); scanItems(); }} className={MENU_ROW}>
+              <svg className={MENU_ICON} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                <path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3" />
+                <path d="M7 15v-3a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v3M9 11V9h6v2" />
+              </svg>
+              <span>Skanerdagi narsalar</span>
             </button>
           )}
           {/* The flat's rooms. Nothing for a one-room project. */}
