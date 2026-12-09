@@ -202,6 +202,9 @@ _LABEL_HEADS = {
 
 # Labels the estimate writes in full, with no product name in them.
 _WHOLE_LABELS = {
+    "Ish: mebelni chiqarish va qaytarish": "work_move_furniture",
+    "Kir yuvish mashinasi": "owned_washer",
+    "Idish yuvish mashinasi": "owned_dishwasher",
     "Devor foto-bosma (individual)": "foto_bosma",
     "Shift gipsokartoni": "shift_board",
     "Shift profili (karkas)": "shift_frame",
@@ -429,7 +432,22 @@ def fixture_display_name(name: str, lang: str) -> str:
     return f"{label} {rest}" if rest else label
 
 
+# The fixture's plain Uzbek name in "Ish: eski <name>ni olib chiqib tashlash" (smeta.FIXTURE_WORK_NAMES)
+# -> the word the fixture vocabulary (line.fixture_*) uses for it.
+_FIXTURE_WORK_ROLES = {
+    "vanna": "bathtub", "rakovina": "sink", "unitaz": "toilet", "dush": "shower", "bide": "bidet", "moyka": "kitchen_sink",
+}
+
+
 def localize_label(label: str, lang: str) -> str:
+    if m := re.fullmatch(r"Ish: eski (\S+)ni olib chiqib tashlash", label):
+        role = _FIXTURE_WORK_ROLES.get(m[1])
+        if role is None:
+            return label
+        word = m[1] if _lang(lang) == DEFAULT_LANGUAGE else t(f"line.fixture_{role}", lang).lower()
+        return t("line.work_remove_fixture", lang, fixture=word)
+    if m := re.fullmatch(r"Ish: olib chiqib tashlash — (.+)", label, flags=re.DOTALL):
+        return f"{t('line.work_remove_item', lang)} — {_localize_name(m[1], lang)}"
     if m := re.fullmatch(r"Suvoq \(gips\) (\S+) kg qop", label):
         return t("line.suvoq_bag", lang, kg=m[1])
     if m := re.fullmatch(r"Grunt \(asosiy qatlam\) (\S+) kg qop", label):

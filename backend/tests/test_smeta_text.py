@@ -199,3 +199,36 @@ def test_note_decimals_lose_trailing_zeros():
     assert localize_formula("9.0 m² × 0.15 kg/m² = 1.35 kg", "uz") == "9 m² × 0.15 kg/m² = 1.35 kg"
     assert localize_formula("8.20 m² × 1.10 (chiqindi) = 9.02 m²", "uz") == "8.2 m² × 1.1 (chiqindi) = 9.02 m²"
     assert localize_formula("Ø110 quvur 15 000 so'm", "uz") == "Ø110 quvur 15 000 so'm"
+
+
+class TestOwnedItemWorkLines:
+    """The «Sizniki» (scanned, owned) pieces' work lines read in ru/en like the rest."""
+
+    @pytest.mark.parametrize("word, en, ru", [
+        ("unitaz", "toilet", "унитаз"), ("rakovina", "sink", "раковина"),
+        ("vanna", "bathtub", "ванна"), ("dush", "shower", "душ"), ("bide", "bidet", "биде"),
+        ("moyka", "kitchen sink", "кухонная мойка"),
+    ])
+    def test_fixture_removal(self, word, en, ru):
+        label = f"Ish: eski {word}ni olib chiqib tashlash"
+        assert localize_label(label, "uz") == label
+        assert localize_label(label, "en") == f"Work: removing the old {en}"
+        assert localize_label(label, "ru") == f"Работа: демонтаж и вынос — {ru}"
+
+    def test_item_removal_keeps_the_catalog_name_and_translates_the_machines(self):
+        assert localize_label("Ish: olib chiqib tashlash — Divan Milano", "en") == "Work: removing and disposing — Divan Milano"
+        assert localize_label("Ish: olib chiqib tashlash — Divan Milano", "ru") == "Работа: вынос и утилизация — Divan Milano"
+        assert localize_label("Ish: olib chiqib tashlash — Kir yuvish mashinasi", "en") == "Work: removing and disposing — Washing machine"
+        assert localize_label("Ish: olib chiqib tashlash — Idish yuvish mashinasi", "ru") == "Работа: вынос и утилизация — Посудомоечная машина"
+        assert localize_label("Ish: olib chiqib tashlash — Idish yuvish mashinasi", "uz") == "Ish: olib chiqib tashlash — Idish yuvish mashinasi"
+
+    def test_move_furniture(self):
+        label = "Ish: mebelni chiqarish va qaytarish"
+        assert localize_label(label, "en") == "Work: moving the furniture out and back"
+        assert localize_label(label, "ru") == "Работа: вынос и возврат мебели"
+        assert localize_label(label, "uz") == label
+
+    def test_units_and_formula(self):
+        assert localize_unit("dona", 2, "en") == "pcs"
+        assert localize_formula("2 dona × 150 000 so'm", "en") == "2 pcs × 150 000 UZS"
+        assert localize_formula("2 dona × 150 000 so'm", "ru") == "2 шт. × 150 000 сум"
