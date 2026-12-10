@@ -5,6 +5,8 @@ import type { PlanPolygon } from '@/lib/planPolygon'
 import { PAD, SCALE, WALL_STROKE, WIRE_INSET } from './constants'
 import { polyFrames } from './geometry'
 import type { WallFrame } from './types'
+import type { WallElement } from '@/store/types'
+import { doorKindOf, wallStartIsLeft } from '@/lib/doorKinds'
 
 // ─── Wall openings (doors / windows) ─────────────────────────────────────────
 
@@ -36,6 +38,91 @@ function doorArcPts(hingeU: number, dirU: 1 | -1, radius: number, segments = 14)
     const th = (Math.PI / 2) * (i / segments)
     return [hingeU + dirU * radius * Math.cos(th), radius * Math.sin(th)] as [number, number]
   })
+}
+
+const INK = '#3A3020'
+
+/**
+ * A door's plan symbol, per its kind (lib/doorKinds) — the door the 3D view
+ * hangs (DoorLeaves' `doorLeafLayout`):
+ *  - hinged: the jamb stub, the leaf at its open angle and the swept quarter;
+ *    out of the room (`v < 0`) for an outward door;
+ *  - double hinged: two half leaves from both jambs;
+ *  - sliding: the panel just off the wall face with an arrow the way it
+ *    slides; double sliding: two panels parting from the middle;
+ *  - opening: the bare gap between its two jambs.
+ *
+ * `hinge` is left/right as seen from inside, so it lands on the wall's start
+ * (`u1`) or end (`u2`) through `startIsLeft` — the same frame maths the 3D
+ * leaf uses, whichever way the outline winds.
+ */
+export function doorPlanSymbol(
+  el: Pick<WallElement, 'doorKind' | 'hinge' | 'swing' | 'openAngle'>,
+  u1: number,
+  ew: number,
+  hs: number,
+  startIsLeft: boolean,
+  frame: WallFrame,
+): React.ReactElement {
+  const u2 = u1 + ew
+  const kind = doorKindOf(el)
+  const side = el.swing === 'out' ? -1 : 1
+  const jambs = (
+    <>
+      <path d={svgPath(frame, [[u1, -hs], [u1, hs]])} stroke={INK} strokeWidth="1.5" fill="none"/>
+      <path d={svgPath(frame, [[u2, -hs], [u2, hs]])} stroke={INK} strokeWidth="1.5" fill="none"/>
+    </>
+  )
+  if (kind === 'opening') return jambs
+  if (kind === 'sliding' || kind === 'double_sliding') {
+    const v = side * (hs + 2)
+    const arrow = (from: number, to: number, vv: number) => {
+      const d = Math.sign(to - from)
+      return (
+        <path d={svgPath(frame, [[from, vv + side * 4], [to, vv + side * 4], [to - d * 3, vv + side * 2], [to, vv + side * 4], [to - d * 3, vv + side * 6]])}
+          stroke={INK} strokeWidth="0.8" fill="none"/>
+      )
+    }
+    if (kind === 'sliding') {
+      const atStart = (el.hinge !== 'right') === startIsLeft
+      const mid = (u1 + u2) / 2
+      return (
+        <>
+          {jambs}
+          <path d={svgPath(frame, [[u1 - 2, v], [u2 + 2, v]])} stroke={INK} strokeWidth="2" fill="none"/>
+          {arrow(mid, atStart ? u1 + ew * 0.1 : u2 - ew * 0.1, v)}
+        </>
+      )
+    }
+    const mid = (u1 + u2) / 2
+    return (
+      <>
+        {jambs}
+        <path d={svgPath(frame, [[u1 - 2, v], [mid + 1, v]])} stroke={INK} strokeWidth="2" fill="none"/>
+        <path d={svgPath(frame, [[mid - 1, v + side * 2.5], [u2 + 2, v + side * 2.5]])} stroke={INK} strokeWidth="2" fill="none"/>
+        {arrow(mid - ew * 0.1, u1 + ew * 0.1, v + side * 2.5)}
+        {arrow(mid + ew * 0.1, u2 - ew * 0.1, v + side * 2.5)}
+      </>
+    )
+  }
+  const openRad = (Math.abs(el.openAngle ?? 0) * Math.PI) / 180
+  const leaf = (hingeU: number, dirU: 1 | -1, r: number, k: string) => {
+    const tip: [number, number] = [hingeU + dirU * r * Math.cos(openRad), side * r * Math.sin(openRad)]
+    const arc = doorArcPts(hingeU, dirU, r).map(([u, v]) => [u, side * v] as [number, number])
+    return (
+      <g key={k}>
+        {/* Hinge jamb — a stub across the wall marking the pivot */}
+        <path d={svgPath(frame, [[hingeU, -side * hs], [hingeU, side * hs * 3]])} stroke={INK} strokeWidth="1.5" fill="none"/>
+        {/* The leaf, at its actual open angle */}
+        <path d={svgPath(frame, [[hingeU, 0], tip])} stroke={INK} strokeWidth="1.2" fill="none"/>
+        {/* The swept quarter — the clearance the door needs */}
+        <path d={svgPath(frame, arc)} fill="none" stroke={INK} strokeWidth="1" strokeDasharray="3 2"/>
+      </g>
+    )
+  }
+  if (kind === 'double_hinged') return <>{leaf(u1, 1, ew / 2, 'l')}{leaf(u2, -1, ew / 2, 'r')}</>
+  const atStart = (el.hinge !== 'right') === startIsLeft
+  return leaf(atStart ? u1 : u2, atStart ? 1 : -1, ew, 'leaf')
 }
 
 export function WallOpenings({ W, D, poly }: OpeningProps & { poly: PlanPolygon | null }) {
@@ -79,31 +166,7 @@ export function WallOpenings({ W, D, poly }: OpeningProps & { poly: PlanPolygon 
       )
 
       if (el.type === 'eshik') {
-        // Hinge jamb and swing come from the element itself, so the plan shows
-        // the door the 3D view shows — not a fixed left-hung 90° stand-in.
-        const hingeLeft = (el.hinge ?? 'left') === 'left'
-        const hingeU = hingeLeft ? u1 : u2
-        const dirU: 1 | -1 = hingeLeft ? 1 : -1
-        const openRad = ((el.openAngle ?? 0) * Math.PI) / 180
-        const leafTip: [number, number] = [
-          hingeU + dirU * ew * Math.cos(openRad),
-          ew * Math.sin(openRad),
-        ]
-
-        els.push(
-          <g key={key}>
-            {gap}
-            {/* Hinge jamb — a stub across the wall marking the pivot */}
-            <path d={svgPath(frame, [[hingeU, -hs], [hingeU, hs * 3]])}
-              stroke="#3A3020" strokeWidth="1.5" fill="none"/>
-            {/* The leaf, at its actual open angle */}
-            <path d={svgPath(frame, [[hingeU, 0], leafTip])}
-              stroke="#3A3020" strokeWidth="1.2" fill="none"/>
-            {/* The swept quarter — the clearance the door needs */}
-            <path d={svgPath(frame, doorArcPts(hingeU, dirU, ew))}
-              fill="none" stroke="#3A3020" strokeWidth="1" strokeDasharray="3 2"/>
-          </g>
-        )
+        els.push(<g key={key}>{gap}{doorPlanSymbol(el, u1, ew, hs, wallStartIsLeft(geometry, frame.id), frame)}</g>)
       } else if (el.type === 'balkon') {
         // A balcony door reads as one glazed leaf plus its frame post — the
         // same symbol the Mebelirovka plan uses.

@@ -480,6 +480,11 @@ function borrowedCopy(el: WallElement, ownerRoomId: string, leftMm: number, dept
   if (el.type === 'eshik') {
     copy.hinge = (el.hinge ?? 'left') === 'left' ? 'right' : 'left'
     if (el.openAngle) copy.openAngle = -el.openAngle
+    // Kind as is. `swing` is kept too, NOT turned round: negating openAngle
+    // above already turns the signed angle (`signedOpenAngle`), so an
+    // outward door of the owner's opens into this room, as it physically does.
+    if (el.doorKind) copy.doorKind = el.doorKind
+    if (el.swing) copy.swing = el.swing
   }
   if (el.leafColor) copy.leafColor = el.leafColor
   if (el.styleId) copy.styleId = el.styleId

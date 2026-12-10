@@ -48,6 +48,32 @@ class WallElement(BaseModel):
     style_id: str | None = Field(default=None, max_length=40)
     # Casement leaves for a window without an explicit style.
     sashes: int | None = Field(default=None, ge=1, le=2)
+    # ── Door type and swing, from the mobile AR scanner (andoza_ai_mobile #112).
+    # All optional: rooms saved before these existed carry none, and the studio
+    # then draws its old default (one leaf, hung on the left as seen from inside,
+    # opening into the room).
+    #
+    # `hinge` is stated along the WALL'S OWN position axis, not as left/right,
+    # because left/right depends on which side you stand and on which way the
+    # outline winds; start/end does not:
+    #   * "start" — the jamb nearer `vertices[i]` (position 0);
+    #   * "end"   — the jamb nearer `vertices[i + 1]`.
+    # For a sliding door it is the side the leaf slides toward. The studio turns
+    # it into its own left/right per wall (frontend/src/lib/doorKinds.ts).
+    door_kind: Literal["opening", "hinged", "double_hinged", "sliding", "double_sliding"] | None = None
+    hinge: Literal["start", "end"] | None = None
+    # in = opens into this room, out = away from it, both = double-acting.
+    swing: Literal["in", "out", "both"] | None = None
+
+    @model_validator(mode="after")
+    def _door_fields_only_on_doors(self) -> "WallElement":
+        # A window has no leaf to hang or swing: drop door-only details rather
+        # than reject the whole room for them. Balcony doors keep theirs.
+        if self.type == "deraza":
+            self.door_kind = None
+            self.hinge = None
+            self.swing = None
+        return self
 
 
 class Wall(BaseModel):

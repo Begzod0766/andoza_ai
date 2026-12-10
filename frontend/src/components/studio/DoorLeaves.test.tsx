@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { wallFramesFromVertices, openingCentre } from "./DoorLeaves";
+import { wallFramesFromVertices, openingCentre, doorLeafLayout } from "./DoorLeaves";
 
 /**
  * Real production geometry (room 32df8c3b-baa6-496c-905a-15d8d265b804), a
@@ -96,5 +96,96 @@ describe("openingCentre", () => {
     const c = openingCentre(f, { position: 0, width: 0 });
     expect(c.x).toBeCloseTo(pts[0][0], 6);
     expect(c.z).toBeCloseTo(pts[0][1], 6);
+  });
+});
+
+/**
+ * What hangs in the doorway, per kind. The swing sign is the leaf group's Y
+ * rotation: a leaf extending toward +X (dir 1) moves its free edge into the
+ * room (+Z) for a NEGATIVE rotation, so "into the room" is `swingRad * dir < 0`.
+ */
+describe("doorLeafLayout", () => {
+  const W = 0.9;
+  const intoRoom = (p: { swingRad: number; dir: 1 | -1 }) => p.swingRad * p.dir < 0;
+
+  it("hangs nothing in a bare opening", () => {
+    expect(doorLeafLayout({ doorKind: "opening", openAngle: 45 }, W)).toEqual([]);
+  });
+
+  it("keeps an old door (no kind) as one leaf on the left, opening into the room", () => {
+    const parts = doorLeafLayout({ openAngle: 30 }, W);
+    expect(parts).toHaveLength(1);
+    const p = parts[0]!;
+    if (p.mode !== "hinge") throw new Error("expected a hinged leaf");
+    expect(p.pivotX).toBeLessThan(0);
+    expect(p.dir).toBe(1);
+    expect(intoRoom(p)).toBe(true);
+  });
+
+  it("hangs a hinged leaf on its hinge side and turns it out for swing out", () => {
+    const right = doorLeafLayout({ doorKind: "hinged", hinge: "right", openAngle: 30 }, W)[0]!;
+    if (right.mode !== "hinge") throw new Error("expected a hinged leaf");
+    expect(right.pivotX).toBeGreaterThan(0);
+    expect(right.dir).toBe(-1);
+    expect(intoRoom(right)).toBe(true);
+
+    const out = doorLeafLayout({ doorKind: "hinged", hinge: "right", swing: "out", openAngle: 30 }, W)[0]!;
+    if (out.mode !== "hinge") throw new Error("expected a hinged leaf");
+    expect(out.pivotX).toBe(right.pivotX);
+    expect(intoRoom(out)).toBe(false);
+
+    const both = doorLeafLayout({ doorKind: "hinged", hinge: "right", swing: "both", openAngle: 30 }, W)[0]!;
+    if (both.mode !== "hinge") throw new Error("expected a hinged leaf");
+    expect(both.swingRad).toBe(right.swingRad);
+  });
+
+  it("hangs two half leaves on a double door, both opening the same way", () => {
+    for (const swing of ["in", "out"] as const) {
+      const parts = doorLeafLayout({ doorKind: "double_hinged", swing, openAngle: 20 }, W);
+      expect(parts).toHaveLength(2);
+      const [l, r] = parts;
+      if (l!.mode !== "hinge" || r!.mode !== "hinge") throw new Error("expected hinged leaves");
+      expect(l!.pivotX).toBeLessThan(0);
+      expect(r!.pivotX).toBeGreaterThan(0);
+      expect(l!.leafW + r!.leafW).toBeLessThan(W);
+      expect(l!.leafW).toBeGreaterThan(W / 2 - 0.02);
+      expect(intoRoom(l!)).toBe(swing === "in");
+      expect(intoRoom(r!)).toBe(swing === "in");
+    }
+  });
+
+  it("slides one panel over the opening toward its hinge side", () => {
+    const shut = doorLeafLayout({ doorKind: "sliding", hinge: "right" }, W)[0]!;
+    if (shut.mode !== "slide") throw new Error("expected a sliding panel");
+    expect(shut.x).toBe(0);
+    expect(shut.leafW).toBeGreaterThan(W);
+    expect(shut.z).toBeGreaterThan(0); // on the room face
+
+    const open = doorLeafLayout({ doorKind: "sliding", hinge: "right", openAngle: 110 }, W)[0]!;
+    if (open.mode !== "slide") throw new Error("expected a sliding panel");
+    expect(open.x).toBeCloseTo(W, 6);
+    const left = doorLeafLayout({ doorKind: "sliding", hinge: "left", openAngle: 55 }, W)[0]!;
+    if (left.mode !== "slide") throw new Error("expected a sliding panel");
+    expect(left.x).toBeCloseTo(-W / 2, 6);
+
+    const out = doorLeafLayout({ doorKind: "sliding", swing: "out" }, W)[0]!;
+    if (out.mode !== "slide") throw new Error("expected a sliding panel");
+    expect(out.z).toBeLessThan(0); // on the far face
+  });
+
+  it("parts two sliding panels from the middle", () => {
+    const shut = doorLeafLayout({ doorKind: "double_sliding" }, W);
+    expect(shut).toHaveLength(2);
+    const [l, r] = shut;
+    if (l!.mode !== "slide" || r!.mode !== "slide") throw new Error("expected sliding panels");
+    expect(l!.x).toBeLessThan(0);
+    expect(r!.x).toBeGreaterThan(0);
+    // Together they cover the opening, overlapping in the middle.
+    expect(r!.x - r!.leafW / 2).toBeLessThan(l!.x + l!.leafW / 2);
+    expect(l!.z).not.toBe(r!.z);
+
+    const open = doorLeafLayout({ doorKind: "double_sliding", openAngle: 110 }, W);
+    expect((open[0] as { x: number }).x).toBeLessThan(l!.x);
+    expect((open[1] as { x: number }).x).toBeGreaterThan(r!.x);
   });
 });
