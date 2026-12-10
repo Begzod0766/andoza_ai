@@ -7,7 +7,8 @@ import type { ScanMatchItem } from '@/lib/api/rooms'
 import type { PlacedFurniture, Washer } from '@/store/types'
 import { HANG_CENTRE_MM, hangElevationMm } from '@/lib/furnitureMount'
 
-export type ScanPick = { index: number; furnitureId: string | null }
+/** `machine`: a scanned washer the owner marked as a dishwasher (RoomPlan's stored category cannot tell them apart). */
+export type ScanPick = { index: number; furnitureId: string | null; machine?: 'dishwasher' }
 
 /**
  * `ceilingMm` is the room's ceiling (a hung piece stays under it). `taken` holds scan indices already in the room (never imported twice). Items without a pick,
@@ -29,6 +30,9 @@ export function buildScanEntries(
       washers.push({
         id: newId(), wallId: it.wall_id, positionMm: it.position_mm, owned: true, scanIndex: it.index,
         ...(it.kind === 'kitchen_sink' ? { kind: 'kitchen_sink' as const } : {}),
+        ...(it.kind === 'washer' && pick.machine === 'dishwasher'
+          ? { kind: 'dishwasher' as const, widthMm: (it.size_m.width < 0.5 ? 450 : 600) as 450 | 600 }
+          : {}),
       })
       continue
     }

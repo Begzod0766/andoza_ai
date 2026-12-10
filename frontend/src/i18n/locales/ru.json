@@ -51,6 +51,11 @@
         "washer": "Стиральная машина",
         "dishwasher": "Посудомоечная машина",
         "kitchen_sink": "Кухонная мойка"
+      },
+      "machine_toggle": {
+        "label": "Тип машины",
+        "washer": "Стиральная",
+        "dishwasher": "Посудомоечная"
       }
     },
     "skan": {

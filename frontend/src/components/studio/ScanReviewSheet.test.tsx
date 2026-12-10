@@ -98,6 +98,26 @@ describe('ScanReviewSheet', () => {
     await waitFor(() => expect(sheet().className).toContain('translate-y-full'))
   })
 
+  it('a scanned washer can be marked a dishwasher before it is added (M-e)', async () => {
+    getScanMatches.mockResolvedValue({ review_done: false, items: [
+      item({ index: 4, category: 'washer', kind: 'washer', label: 'Kir yuvish mashinasi', match: null, wall_id: 'A', position_mm: 800,
+        size_m: { width: 0.6, depth: 0.6, height: 0.85 } }),
+    ] })
+    renderSheet()
+    const line = (await screen.findByRole('checkbox')).closest('li')!
+    const laundry = within(line).getByRole('button', { name: 'Kir yuvish' })
+    const dishes = within(line).getByRole('button', { name: 'Idish yuvish' })
+    expect(laundry.getAttribute('aria-pressed')).toBe('true')
+    expect(dishes.className).toContain('h-11')
+    fireEvent.click(dishes)
+    expect(dishes.getAttribute('aria-pressed')).toBe('true')
+    expect(within(line).getByText(/Idish yuvish mashinasi/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: "Xonaga qo'shish (1)" }))
+    expect(useRoomStore.getState().washers).toEqual([
+      { id: expect.any(String), wallId: 'A', positionMm: 800, owned: true, scanIndex: 4, kind: 'dishwasher', widthMm: 600 },
+    ])
+  })
+
   it('unrecognised line has no checkbox', async () => {
     renderSheet()
     const line = (await screen.findByText('tanilmadi')).closest('li')!

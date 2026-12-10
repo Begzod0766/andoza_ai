@@ -54,6 +54,16 @@ describe('buildScanEntries', () => {
       { id: expect.any(String), wallId: 'w3', positionMm: 700, owned: true, scanIndex: 2, kind: 'kitchen_sink' },
     ])
   })
+  it('a washer line marked «Idish yuvish» becomes a dishwasher, narrow under 0.5 m', () => {
+    const r = buildScanEntries(
+      [item({ index: 1, kind: 'washer', wall_id: 'w2', position_mm: 500, match: null, size_m: { width: 0.6, depth: 0.6, height: 0.85 } }),
+       item({ index: 2, kind: 'washer', wall_id: 'w2', position_mm: 1500, match: null, size_m: { width: 0.45, depth: 0.6, height: 0.85 } })],
+      [{ index: 1, furnitureId: null, machine: 'dishwasher' }, { index: 2, furnitureId: null, machine: 'dishwasher' }], catalog, newId)
+    expect(r.washers).toEqual([
+      { id: expect.any(String), wallId: 'w2', positionMm: 500, owned: true, scanIndex: 1, kind: 'dishwasher', widthMm: 600 },
+      { id: expect.any(String), wallId: 'w2', positionMm: 1500, owned: true, scanIndex: 2, kind: 'dishwasher', widthMm: 450 },
+    ])
+  })
   it('skips unpicked, unrecognised, no-pick furniture and existing scanIndex', () => {
     const items = [item({ index: 0 }), item({ index: 1, kind: 'unrecognised', match: null }), item({ index: 2 }), item({ index: 3 })]
     const r = buildScanEntries(items, [{ index: 1, furnitureId: null }, { index: 2, furnitureId: null }, { index: 3, furnitureId: 'sofa1' }], catalog, newId, new Set([3]))

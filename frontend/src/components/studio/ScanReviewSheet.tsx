@@ -12,7 +12,8 @@ import type { PlacedFurniture, Washer } from "@/store/types";
 /** How far down a drag on the header has to go to close the sheet (OpeningSheet's figure). */
 const SWIPE_CLOSE_PX = 60;
 
-type LineState = { checked: boolean; furnitureId: string | null; expanded: boolean };
+/** `machine`: a washer line the owner marked as a dishwasher. */
+type LineState = { checked: boolean; furnitureId: string | null; expanded: boolean; machine?: "dishwasher" };
 
 const metres = (m: number) => String(Math.round(m * 10) / 10);
 
@@ -24,8 +25,9 @@ function importable(it: ScanMatchItem, furnitureId: string | null): boolean {
 }
 
 /** The scanned thing's name in the interface language (the server's `label` is Uzbek). */
-function scanLabel(t: TFunction, it: ScanMatchItem): string {
+function scanLabel(t: TFunction, it: ScanMatchItem, machine?: "dishwasher"): string {
   if (it.kind === "kitchen_sink") return t("studio.scan_review.kitchen_sink");
+  if (it.kind === "washer" && machine === "dishwasher") return t("studio.scan_review.machine.dishwasher");
   return t(`studio.skan.kategoriya.${it.category}`, { defaultValue: it.label });
 }
 
@@ -63,7 +65,7 @@ function Chip({ children, tone }: { children: string; tone: "amber" | "gray" }) 
 /** One thing the scan found: thumbnail, name and size, its checkbox, «Boshqa model» and «O'chirish». */
 function FoundLine({ it, st, onChange }: { it: ScanMatchItem; st: LineState; onChange: (next: LineState) => void }) {
   const { t } = useTranslation();
-  const label = scanLabel(t, it);
+  const label = scanLabel(t, it, st.machine);
   const unrecognised = it.kind === "unrecognised";
   const isFurniture = it.kind === "furniture";
   const pick = pickOf(it, st.furnitureId);
@@ -91,6 +93,22 @@ function FoundLine({ it, st, onChange }: { it: ScanMatchItem; st: LineState; onC
           </div>
         </div>
       </div>
+      {it.kind === "washer" && (
+        // The stored scan names a dishwasher a washer too: the owner says which it is.
+        <div role="group" aria-label={t("studio.scan_review.machine_toggle.label")} className="flex gap-1.5 mt-2 pl-8">
+          {([undefined, "dishwasher"] as const).map((m) => (
+            <button
+              key={m ?? "washer"}
+              type="button"
+              aria-pressed={st.machine === m}
+              onClick={() => onChange({ ...st, machine: m })}
+              className={`flex-1 h-11 rounded-lg text-[12px] font-bold ${st.machine === m ? "bg-[#2E5BFF] text-white" : "bg-[#F3F4F6] text-gray-700"}`}
+            >
+              {t(`studio.scan_review.machine_toggle.${m ?? "washer"}`)}
+            </button>
+          ))}
+        </div>
+      )}
       {!unrecognised && (
         <div className="flex gap-2 mt-2 pl-8">
           {isFurniture && it.alternatives.length > 0 && (
@@ -250,7 +268,7 @@ export function ScanReviewSheet({
   const addToRoom = () => {
     const st = useRoomStore.getState();
     const entries = buildScanEntries(
-      items, ticked.map((it) => ({ index: it.index, furnitureId: lineOf(it).furnitureId })),
+      items, ticked.map((it) => { const l = lineOf(it); return { index: it.index, furnitureId: l.furnitureId, ...(l.machine ? { machine: l.machine } : {}) }; }),
       catalog, nanoid, takenIndices(st.furniture, st.washers), st.ceilingHeight,
     );
     st.importScanItems(entries);

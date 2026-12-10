@@ -51,6 +51,11 @@
         "washer": "Washing machine",
         "dishwasher": "Dishwasher",
         "kitchen_sink": "Kitchen sink"
+      },
+      "machine_toggle": {
+        "label": "Machine type",
+        "washer": "Laundry",
+        "dishwasher": "Dishwasher"
       }
     },
     "skan": {

@@ -51,6 +51,11 @@
         "washer": "Kir yuvish mashinasi",
         "dishwasher": "Idish yuvish mashinasi",
         "kitchen_sink": "Oshxona rakovinasi"
+      },
+      "machine_toggle": {
+        "label": "Mashina turi",
+        "washer": "Kir yuvish",
+        "dishwasher": "Idish yuvish"
       }
     },
     "skan": {
