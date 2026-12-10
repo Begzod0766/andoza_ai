@@ -9,9 +9,22 @@ is dropped or clamped here, never stored as-is.
 """
 from __future__ import annotations
 
+import base64
 import math
 import re
+import shutil
+import tempfile
+from pathlib import Path
+from typing import Literal
 
+from app.services.llm import (
+    BudgetExceededError,
+    ToolUseBlock,
+    call_llm,
+    check_and_increment_budget_for,
+    refund_budget,
+    vision_model,
+)
 from app.schemas.room_scan import ScanConfidence, ScanSurface, ScanTransform, Vec3
 from app.services.room_scan_converter import (
     Point,
@@ -220,3 +233,114 @@ def merge_walls(per_image: list[tuple[str, dict]]) -> dict[str, dict]:
         if cur is None or res.get("confidence", 0.0) > cur.get("confidence", 0.0):
             merged[wid] = res
     return merged
+
+
+# ── limits ────────────────────────────────────────────────────────────────
+#: (per room, per user) tries a day, per source.
+LIMITS = {"photos": (3, 10), "scan_frames": (3, 40)}
+
+#: Where the photos live for the few seconds of one analysis (tests monkeypatch it).
+FINISH_WORK_DIR: Path = Path(tempfile.gettempdir()) / "andoza-finish"
+
+
+def _pools(room_id: str, source: str) -> tuple[str, str]:
+    return f"finish_{source}:{room_id}", f"finish_{source}"
+
+
+async def charge_finish(user_id: str, room_id: str, source: str) -> None:
+    """Count one try against the room and the user pool; raise BudgetExceededError
+    (leaving nothing counted) when either is used up."""
+    room_limit, user_limit = LIMITS[source]
+    room_pool, user_pool = _pools(room_id, source)
+    try:
+        await check_and_increment_budget_for(user_id, room_pool, room_limit)
+    except BudgetExceededError:
+        await refund_budget(user_id, room_pool)
+        raise
+    try:
+        await check_and_increment_budget_for(user_id, user_pool, user_limit)
+    except BudgetExceededError:
+        await refund_budget(user_id, user_pool)
+        await refund_budget(user_id, room_pool)
+        raise
+
+
+async def refund_finish(user_id: str, room_id: str, source: str) -> None:
+    room_pool, user_pool = _pools(room_id, source)
+    await refund_budget(user_id, room_pool)
+    await refund_budget(user_id, user_pool)
+
+
+# ── analysis ──────────────────────────────────────────────────────────────
+_PROMPT = (
+    "These images show one room. Report the room's CURRENT (existing, old) finish "
+    "by calling report_finish. For each image that shows a wall, give one wall entry "
+    "(image_index is the 0-based order of the images): the finish kind (paint, "
+    "wallpaper -> oboy, ceramic tile, or other), the dominant colour as #RRGGBB, for "
+    "wallpaper the accent (pattern) colour, and for tile the height in mm where the "
+    "tile stops if it stops below the ceiling. Also report the floor type and its "
+    "colour. Ignore furniture, decor and people. Use a low confidence when unsure."
+)
+_EXT = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/heic": "heic"}
+
+
+async def analyze_finish(
+    *,
+    user_id: str,
+    room_id: str,
+    source: Literal["photos", "scan_frames"],
+    images: list[tuple[bytes, str]],
+    wall_ids: list[str | None] | None,
+) -> dict:
+    """One vision call over all *images*; returns the ``finish_analysis`` dict.
+
+    The images only exist on disk for the duration of the call and are deleted in
+    ``finally``. Does not charge (the router does); any failure refunds the try.
+    """
+    work: Path | None = None
+    try:
+        FINISH_WORK_DIR.mkdir(parents=True, exist_ok=True)
+        work = Path(tempfile.mkdtemp(dir=FINISH_WORK_DIR))
+        blocks: list[dict] = [{"type": "text", "text": _PROMPT}]
+        for i, (data, media_type) in enumerate(images):
+            path = work / f"{i}.{_EXT.get(media_type, 'img')}"
+            path.write_bytes(data)
+            blocks.append({"type": "image", "source": {
+                "type": "base64", "media_type": media_type,
+                "data": base64.b64encode(path.read_bytes()).decode("ascii"),
+            }})
+        resp = await call_llm(
+            model=vision_model(),
+            system="You read the existing wall and floor finish of a room from photos.",
+            messages=[{"role": "user", "content": blocks}],
+            tools=[FINISH_TOOL],
+            tool_choice="report_finish",
+            max_tokens=800,
+            max_retries=2,
+        )
+    except BaseException:
+        await refund_finish(user_id, room_id, source)
+        raise
+    finally:
+        if work is not None:
+            shutil.rmtree(work, ignore_errors=True)
+
+    try:
+        tool = next((b for b in resp.content
+                     if isinstance(b, ToolUseBlock) and b.name == "report_finish"), None)
+        if tool is None:
+            raise FinishAnswerError("model did not call report_finish")
+        walls, floor = parse_finish_answer(tool.input, len(images))
+        if source == "photos":
+            per_image = [("ALL", w) for w in walls]
+        else:
+            ids = wall_ids or []
+            per_image = [
+                (ids[w["image_index"]], w) for w in walls
+                if w["image_index"] < len(ids) and ids[w["image_index"]] is not None
+            ]
+        merged = merge_walls(per_image)
+    except BaseException:
+        await refund_finish(user_id, room_id, source)
+        raise
+    return {"walls": merged, "floor": floor}
