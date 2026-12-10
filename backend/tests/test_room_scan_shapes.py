@@ -174,11 +174,11 @@ def test_the_extreme_shapes_convert_to_the_floor_areas_they_were_built_with():
     assert len([i for i in range(4) if _edge_mm(corridor, i) > 5000.0]) == 2
 
 
-def test_a_notch_shorter_than_the_schema_floor_is_clamped_up_to_it():
-    """A polygon edge may be shorter than `WallSchema`'s 0.51 m floor. The
-    straightener keeps it as a real short edge on `corners`, while the stored
-    `Wall.length` is the clamped number — so anything measuring a wall must
-    measure the edge, not the stored length.
+def test_a_notch_shorter_than_half_a_metre_keeps_its_true_length():
+    """A polygon edge may be shorter than the old 0.51 m floor. The stored
+    `Wall.length` used to be clamped up to it, so it disagreed with the edge the
+    studio draws; a polygon room's lengths now follow its corners
+    (RoomGeometry._normalize_polygon).
     """
     # A 6-wall room with a 0.25 m notch.
     points = [(0.0, 0.0), (4.0, 0.0), (4.0, 3.0), (3.75, 3.0), (3.75, 3.4), (0.0, 3.4)]
@@ -188,7 +188,7 @@ def test_a_notch_shorter_than_the_schema_floor_is_clamped_up_to_it():
     ]))
     short = min(range(len(conv.corners)), key=lambda i: _edge_mm(conv, i))
     assert _edge_mm(conv, short) < 510.0
-    assert conv.geometry.walls[short].length * 1000.0 > _edge_mm(conv, short)
+    assert conv.geometry.walls[short].length * 1000.0 == pytest.approx(_edge_mm(conv, short), abs=1.0)
 
 
 # ---------------------------------------------------------------------------

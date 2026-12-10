@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+import math
 from typing import Literal
 from uuid import UUID
 import uuid
@@ -112,11 +113,14 @@ class RoomGeometry(BaseModel):
 
     @model_validator(mode="after")
     def _normalize_polygon(self) -> "RoomGeometry":
-        """Auto-compute rectangular vertices for legacy 4-wall rooms."""
+        """Auto-compute rectangular vertices for legacy 4-wall rooms, and make a
+        polygon room's wall lengths agree with its outline."""
         if self.vertices is None and len(self.walls) == 4:
             a = self.walls[0].length
             b = self.walls[1].length
             self.vertices = [(0.0, 0.0), (a, 0.0), (a, b), (0.0, b)]
+        else:
+            sync_wall_lengths_to_vertices(self)
         return self
 
 
@@ -180,6 +184,53 @@ def _fit_area(wall: Wall, ceiling_h: float) -> None:
     while wall.elements and _elements_area(wall) > wall_area:
         largest = max(wall.elements, key=lambda e: e.width * e.height)
         wall.elements.remove(largest)
+
+
+# Below the Wall minimum (gt=0.05) a stored room could no longer be read back,
+# so a near-degenerate edge keeps a length just above it. The studio skips an
+# edge under a centimetre anyway (lib/polyEdges).
+_MIN_SYNCED_WALL_M = 0.051
+
+
+def is_legacy_abcd(walls: list) -> bool:
+    ids = [w.id if hasattr(w, "id") else w.get("id") for w in walls]
+    return ids == ["A", "B", "C", "D"]
+
+
+def edge_lengths(vertices: list) -> list[float]:
+    """Length of each outline edge i → i+1 (metres, rounded to the millimetre)."""
+    n = len(vertices)
+    out = []
+    for i in range(n):
+        x1, z1 = vertices[i]
+        x2, z2 = vertices[(i + 1) % n]
+        out.append(max(round(math.hypot(x2 - x1, z2 - z1), 3), _MIN_SYNCED_WALL_M))
+    return out
+
+
+def sync_wall_lengths_to_vertices(geometry: "RoomGeometry") -> bool:
+    """A polygon room is drawn from its vertices (the studio's NWallRoomShell:
+    walls, floor, cornice, skirting), so the outline is the one source of truth
+    and each ``walls[i].length`` is rewritten to the edge ``vertices[i] →
+    vertices[i + 1]``. The mobile app clamps every wall to at least 0.51 m
+    (andoza_ai_mobile lib/utils/room_geometry_mapper.dart), so a 0.25 m jog
+    used to be saved as 0.51 m: the perimeter, the estimate and the openings'
+    positions on that wall all read the wrong number.
+
+    Left alone: a legacy A/B/C/D rectangle (drawn from its lengths, its
+    vertices are generated from them) and a geometry whose wall and vertex
+    counts differ (no edge to pair a wall with). Openings are stored as a 0..1
+    fraction of their wall, so they stay where they are on the wall.
+    Returns whether any length changed."""
+    verts = geometry.vertices
+    if not verts or len(verts) != len(geometry.walls) or is_legacy_abcd(geometry.walls):
+        return False
+    changed = False
+    for wall, length in zip(geometry.walls, edge_lengths(verts)):
+        if abs(wall.length - length) > 1e-6:
+            wall.length = length
+            changed = True
+    return changed
 
 
 class RoomCreate(BaseModel):

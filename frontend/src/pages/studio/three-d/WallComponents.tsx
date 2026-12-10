@@ -1330,8 +1330,10 @@ export function TrimRun({
 }: {
   trim: ResolvedTrim;
   lengthM: number;
-  mitreStart: boolean;
-  mitreEnd: boolean;
+  /** See `TrimGeometryOpts`: true / 1 for a 90° inside corner, a number for
+   *  any other angle (lib/polyEdges `mitreFactor`). */
+  mitreStart: boolean | number;
+  mitreEnd: boolean | number;
   /** World (or parent-local) position of the run's CENTRE on the wall face. */
   position: [number, number, number];
   yaw: number;
