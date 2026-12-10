@@ -189,6 +189,8 @@ class Settings(BaseSettings):
     OPENAI_BASE_URL: str = ""
     AI_MODEL_BUILDER: str = "gpt-4-turbo"
     AI_MODEL_EXPLAINER: str = "gpt-4-mini"
+    # Reads photos (room finish analysis). Empty = a cheap default of the active provider.
+    AI_MODEL_VISION: str = ""
 
     # Market prices — Gemini with Google Search finds a shop's real price for a
     # material (app/services/market_prices.py). Off until a billing-enabled key
