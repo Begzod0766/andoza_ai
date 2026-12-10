@@ -3,9 +3,11 @@ import { useTranslation } from "react-i18next";
 import { useRoomStore } from "@/store/roomStore";
 import type { TKey } from "@/i18n";
 import {
-  FLOOR_STRIPS, WALL_STRIPS, withFloorStrip, withWallStrip,
+  FLOOR_STRIPS, WALL_STRIPS, withFloorStrip, withWallStrip, withWallStripHeight,
   type FloorStrip, type WallStrip,
 } from "@/lib/demolition";
+import { acceptSuggestion, dismissSuggestion } from "@/lib/demolitionSuggestions";
+import { oldWallOf } from "@/lib/existingFinish";
 import { getWallTargets, targetLabel } from "./shared";
 
 const WALL_LABEL: Record<WallStrip, TKey> = {
@@ -65,9 +67,32 @@ export function DemontajSection() {
   const { t } = useTranslation();
   const geometry = useRoomStore((s) => s.geometry);
   const demolition = useRoomStore((s) => s.designState.demolition ?? null);
+  const designState = useRoomStore((s) => s.designState);
+  const existingFinish = designState.existingFinish;
+  const suggestions = designState.demolitionSuggestions;
   const setDesignState = useRoomStore((s) => s.setDesignState);
   const targets = useMemo(() => getWallTargets(geometry), [geometry.walls]);
   const walls = demolition?.walls ?? {};
+
+  // «AI taklifi» rows: unticked until the user accepts; only a ticked one is in `demolition` (and priced).
+  const rows = [
+    ...Object.entries(suggestions?.walls ?? {}).map(([id, strip]) => ({
+      key: `wall:${id}`,
+      label: (() => { const w = targets.find((x) => x.key === id); return w ? targetLabel(w) : id; })(),
+      strip: t(WALL_LABEL[strip] as TKey),
+    })),
+    ...(suggestions?.floor
+      ? [{ key: "floor", label: t("studio.shared.pol"), strip: t(FLOOR_LABEL[suggestions.floor] as TKey) }]
+      : []),
+  ];
+
+  // A manual «Plitka» over an old tile with a known height strips only that high.
+  const pickWall = (key: string, v: WallStrip | null) => {
+    let next = withWallStrip(demolition, key, v);
+    const mm = v === "tile" && existingFinish ? oldWallOf(existingFinish, key) : undefined;
+    if (mm?.kind === "tile" && mm.tileHeightMm != null) next = withWallStripHeight(next, key, mm.tileHeightMm);
+    setDesignState({ demolition: next });
+  };
 
   return (
     <section className="space-y-4">
@@ -75,6 +100,37 @@ export function DemontajSection() {
         <h3 className="text-sm font-semibold text-ink mb-1">{t("studio.dp.demontaj_title")}</h3>
         <p className="text-[11px] text-ink-muted leading-snug">{t("studio.dp.demontaj_text")}</p>
       </div>
+
+      {rows.length > 0 && (
+        <div className="space-y-2">
+          {rows.map((r) => (
+            <div key={r.key} className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl border border-line px-2">
+              <label className="flex items-center gap-2 min-h-[44px] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={false}
+                  onChange={() => setDesignState(acceptSuggestion(designState, r.key))}
+                  aria-label={`${r.label}: ${r.strip}`}
+                  className="h-5 w-5 accent-brand"
+                />
+                <span className="text-xs font-medium text-ink">{r.label}</span>
+                <span className="text-xs text-ink-muted">{r.strip}</span>
+              </label>
+              <span className="rounded-full bg-brand/10 px-2 py-0.5 text-[10px] font-semibold text-ink">
+                {t("studio.dp.ai_suggestion")}
+              </span>
+              <button
+                type="button"
+                onClick={() => setDesignState(dismissSuggestion(designState, r.key))}
+                className="ml-auto min-h-[44px] px-3 text-xs font-semibold text-ink-muted hover:text-ink"
+              >
+                {t("studio.dp.ai_suggestion_dismiss")}
+              </button>
+            </div>
+          ))}
+          <p className="text-[11px] text-ink-muted leading-snug">{t("studio.dp.ai_suggestion_hint")}</p>
+        </div>
+      )}
 
       <div className="space-y-3">
         <span className="text-[10px] font-bold text-ink-muted uppercase tracking-widest block">
@@ -89,7 +145,7 @@ export function DemontajSection() {
             options={WALL_STRIPS}
             labels={WALL_LABEL}
             value={walls[w.key] ?? null}
-            onPick={(v) => setDesignState({ demolition: withWallStrip(demolition, w.key, v) })}
+            onPick={(v) => pickWall(w.key, v)}
           />
         ))}
       </div>
