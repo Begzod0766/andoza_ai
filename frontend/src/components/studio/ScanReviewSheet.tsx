@@ -202,6 +202,12 @@ export function ScanReviewSheet({
   const touchY = useRef<number | null>(null);
   const hasObjects = (scan?.objects?.length ?? 0) > 0;
   const analysis = scan?.finish_analysis ?? null;
+  // «Devor va pol» rows kept (ticked = in existingFinish): the add button counts them with the furniture.
+  const finishTicked = useRoomStore((s) => {
+    const ef = s.designState.existingFinish;
+    if (!analysis || !ef) return 0;
+    return Object.keys(analysis.walls ?? {}).filter((k) => ef.walls[k]).length + (analysis.floor && ef.floor ? 1 : 0);
+  });
   const objectsPending = hasObjects && scan?.review_done !== true;
   const finishPending = !!analysis && scan?.finish_review_done !== true;
   usePendingFinishPoll(roomId, scan);
@@ -389,10 +395,10 @@ export function ScanReviewSheet({
               )}
               <button
                 onClick={addToRoom}
-                disabled={ticked.length === 0 && !analysis}
+                disabled={items.length > 0 ? ticked.length + finishTicked === 0 : !analysis}
                 className="flex-[2] h-11 rounded-xl bg-[#2E5BFF] text-[14px] font-bold text-white disabled:opacity-40"
               >
-                {items.length > 0 ? t("studio.scan_review.add", { n: ticked.length }) : t("studio.scan_review.finish.add")}
+                {items.length > 0 ? t("studio.scan_review.add", { n: ticked.length + finishTicked }) : t("studio.scan_review.finish.add")}
               </button>
             </div>
           )}

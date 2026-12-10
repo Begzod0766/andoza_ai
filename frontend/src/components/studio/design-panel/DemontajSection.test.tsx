@@ -84,6 +84,17 @@ describe("DemontajSection «AI taklifi» rows", () => {
     expect(demolition() ?? null).toBeNull();
   });
 
+  it("a compact one-line card: no wrap, «Kerak emas» beside the row, 44 px tall", () => {
+    render(<DemontajSection />);
+    const box = screen.getAllByRole("checkbox")[0];
+    const card = box.closest("label")!.parentElement!;
+    expect(card.className).not.toContain("flex-wrap");
+    const dismiss = within(card).getByRole("button", { name: "Kerak emas" });
+    expect(dismiss.parentElement).toBe(card);
+    expect(dismiss.className).toContain("min-h-[44px]");
+    expect(within(card).getByText("AI taklifi").closest("label")).toBe(box.closest("label"));
+  });
+
   it("ticking copies into demolition", () => {
     render(<DemontajSection />);
     fireEvent.click(screen.getAllByRole("checkbox")[0]);

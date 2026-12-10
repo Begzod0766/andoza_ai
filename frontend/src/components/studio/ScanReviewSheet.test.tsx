@@ -10,6 +10,7 @@ import { useState } from 'react'
 import { useRoomStore } from '@/store/roomStore'
 import type { FinishAnalysis, RoomScan, ScanMatchItem, ScanCatalogPick } from '@/lib/api/rooms'
 import { ScanReviewSheet } from './ScanReviewSheet'
+import { fromAnalysis } from '@/lib/existingFinish'
 
 const getScanMatches = vi.fn()
 const markScanReviewed = vi.fn()
@@ -273,13 +274,32 @@ describe('ScanReviewSheet', () => {
   })
 
   it("finish confirmed with no furniture ticked answers the objects with imported=false", async () => {
+    useRoomStore.getState().setExistingFinish(fromAnalysis(ANALYSIS))
     renderSheet({ s: scan({ finish_analysis: ANALYSIS }) })
     const line = (await screen.findByText('Divan · 2.1 m')).closest('li')!
     fireEvent.click(within(line).getByRole('button', { name: "O'chirish" }))
-    fireEvent.click(screen.getByRole('button', { name: "Xonaga qo'shish (0)" }))
+    // the ticked wall and floor rows count: the button never reads «(0)» while something is kept
+    const add = screen.getByRole('button', { name: "Xonaga qo'shish (2)" })
+    expect(add).toHaveProperty('disabled', false)
+    fireEvent.click(add)
     await waitFor(() => expect(markScanReviewed).toHaveBeenCalledWith('r1', false))
     await waitFor(() => expect(markFinishReviewed).toHaveBeenCalledWith('r1'))
     expect(useRoomStore.getState().furniture).toHaveLength(0)
+  })
+
+  it('the button counts ticked furniture plus ticked wall and floor rows', async () => {
+    useRoomStore.getState().setExistingFinish(fromAnalysis(ANALYSIS))
+    renderSheet({ s: scan({ finish_analysis: ANALYSIS }) })
+    await screen.findByRole('button', { name: "Xonaga qo'shish (3)" })
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Pol' }))
+    expect(screen.getByRole('button', { name: "Xonaga qo'shish (2)" })).toBeTruthy()
+  })
+
+  it('with nothing ticked at all the button is disabled', async () => {
+    renderSheet({ s: scan({ finish_analysis: ANALYSIS }) })
+    const line = (await screen.findByText('Divan · 2.1 m')).closest('li')!
+    fireEvent.click(within(line).getByRole('button', { name: "O'chirish" }))
+    expect(screen.getByRole('button', { name: "Xonaga qo'shish (0)" })).toHaveProperty('disabled', true)
   })
 
   it('no footer action while the found objects are still loading', async () => {

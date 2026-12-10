@@ -104,25 +104,26 @@ export function DemontajSection() {
       {rows.length > 0 && (
         <div className="space-y-2">
           {rows.map((r) => (
-            <div key={r.key} className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl border border-line px-2">
-              <label className="flex items-center gap-2 min-h-[44px] cursor-pointer">
+            <div key={r.key} className="flex items-center gap-1 rounded-xl border border-line pl-2">
+              {/* One line (QA 2026-12-10): the row, its badge and «Kerak emas» side by side, no empty band. */}
+              <label className="flex flex-1 min-w-0 items-center gap-2 min-h-[44px] cursor-pointer">
                 <input
                   type="checkbox"
                   checked={false}
                   onChange={() => setDesignState(acceptSuggestion(designState, r.key))}
                   aria-label={`${r.label}: ${r.strip}`}
-                  className="h-5 w-5 accent-brand"
+                  className="h-5 w-5 shrink-0 accent-brand"
                 />
-                <span className="text-xs font-medium text-ink">{r.label}</span>
-                <span className="text-xs text-ink-muted">{r.strip}</span>
+                <span className="shrink-0 text-xs font-medium text-ink">{r.label}</span>
+                <span className="min-w-0 truncate text-xs text-ink-muted">{r.strip}</span>
+                <span className="shrink-0 rounded-full bg-brand/10 px-2 py-0.5 text-[10px] font-semibold text-ink">
+                  {t("studio.dp.ai_suggestion")}
+                </span>
               </label>
-              <span className="rounded-full bg-brand/10 px-2 py-0.5 text-[10px] font-semibold text-ink">
-                {t("studio.dp.ai_suggestion")}
-              </span>
               <button
                 type="button"
                 onClick={() => setDesignState(dismissSuggestion(designState, r.key))}
-                className="ml-auto min-h-[44px] px-3 text-xs font-semibold text-ink-muted hover:text-ink"
+                className="shrink-0 min-h-[44px] px-3 text-xs font-semibold text-ink-muted hover:text-ink"
               >
                 {t("studio.dp.ai_suggestion_dismiss")}
               </button>
