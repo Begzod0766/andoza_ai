@@ -54,3 +54,14 @@ def test_the_dry_run_lines_say_nothing_is_written():
     lines = script.describe(fix, apply=False)
     assert lines[0].startswith("DRY")
     assert any("wall 4: 0.51 -> 0.25" in l for l in lines)
+
+
+def test_the_biggest_mismatch_is_reported():
+    fix = script.plan_room("x", "x", _geometry(), 2.5, None, None)
+    assert fix.max_diff_m == pytest.approx(0.26)
+    assert fix.max_diff_m > script.REPORT_M
+
+
+def test_the_scripts_lengths_match_the_schemas():
+    from app.schemas.room import edge_lengths
+    assert script.edge_lengths(VERTS) == edge_lengths([tuple(v) for v in VERTS])

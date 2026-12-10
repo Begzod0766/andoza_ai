@@ -24,11 +24,29 @@ from __future__ import annotations
 import argparse
 import asyncio
 import copy
+import math
 from dataclasses import dataclass
 
-from app.schemas.room import edge_lengths, is_legacy_abcd
-
 TOLERANCE_M = 0.005
+# What the summary counts as a real mismatch (asked for by the orchestrator, 2026-12-10).
+REPORT_M = 0.02
+_MIN_WALL_M = 0.051
+
+
+# Self-contained copies of app.schemas.room's edge_lengths / is_legacy_abcd, so
+# the dry run also runs on a server whose code predates them
+# (`... exec -T api python - < scripts/room_wall_lengths_sync.py`).
+def is_legacy_abcd(walls: list) -> bool:
+    return [w.get("id") for w in walls] == ["A", "B", "C", "D"]
+
+
+def edge_lengths(vertices: list) -> list[float]:
+    n = len(vertices)
+    return [
+        max(round(math.hypot(vertices[(i + 1) % n][0] - vertices[i][0],
+                             vertices[(i + 1) % n][1] - vertices[i][1]), 3), _MIN_WALL_M)
+        for i in range(n)
+    ]
 
 
 @dataclass(frozen=True)
@@ -37,6 +55,7 @@ class Fix:
     name: str
     geometry: dict
     walls: list[tuple[str, float, float]]  # (wall id, stored, from the outline)
+    max_diff_m: float
     perimeter: tuple[float | None, float]
     net_wall_area: tuple[float | None, float]
 
@@ -70,6 +89,7 @@ def plan_room(room_id: str, name: str, geometry: dict | None, ceiling_h: float |
     new_net = round(max(0.0, new_perimeter * h - openings), 2)
     return Fix(
         room_id=room_id, name=name, geometry=fixed, walls=changed,
+        max_diff_m=max(abs(old - new) for _, old, new in changed),
         perimeter=(float(perimeter) if perimeter is not None else None, new_perimeter),
         net_wall_area=(float(net_wall_area) if net_wall_area is not None else None, new_net),
     )
@@ -77,6 +97,7 @@ def plan_room(room_id: str, name: str, geometry: dict | None, ceiling_h: float |
 
 def describe(fix: Fix, apply: bool) -> list[str]:
     lines = [f"{'WRITE' if apply else 'DRY  '} room {fix.room_id} {fix.name!r}: "
+             f"max off {fix.max_diff_m:.3f} m, "
              f"perimeter {fix.perimeter[0]} -> {fix.perimeter[1]}, "
              f"net_wall_area {fix.net_wall_area[0]} -> {fix.net_wall_area[1]}"]
     for wall_id, old, new in fix.walls:
@@ -102,6 +123,8 @@ async def main(apply: bool, only: str | None) -> None:
             if apply:
                 await c.execute(update(Room).where(Room.id == f.room_id).values(
                     geometry=f.geometry, perimeter=f.perimeter[1], net_wall_area=f.net_wall_area[1]))
+        over = sum(1 for f in fixes if f.max_diff_m > REPORT_M)
+        print(f"{over} room(s) with a wall length more than {REPORT_M * 100:.0f} cm off its vertices")
         print(f"{len(rows)} room(s) read, {len(fixes)} to fix"
               f"{' — written' if apply else ' (dry run, nothing written)'}")
         if not apply:
