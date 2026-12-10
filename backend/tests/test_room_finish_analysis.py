@@ -1,6 +1,7 @@
 """Finish analysis service: limits, one vision call, images deleted."""
 from __future__ import annotations
 
+import datetime
 import json
 import os
 
@@ -94,12 +95,39 @@ async def test_images_deleted_after_analysis(work_dir):
 
 
 async def test_images_deleted_when_model_fails(work_dir, redis):
+    await rf.charge_finish("u", "r", "photos")
     m = AsyncMock(side_effect=RuntimeError("boom"))
     with patch("app.services.room_finish.call_llm", m):
         with pytest.raises(RuntimeError):
             await rf.analyze_finish(user_id="u", room_id="r", source="photos",
                                     images=IMGS, wall_ids=None)
     assert list(work_dir.rglob("*")) == []
+    assert await _count(redis, "u", "finish_photos:r") == 0
+    assert await _count(redis, "u", "finish_photos") == 0
+
+
+async def test_failing_refund_does_not_mask_original_error(redis):
+    m = AsyncMock(side_effect=RuntimeError("boom"))
+    with patch("app.services.room_finish.call_llm", m), \
+         patch("app.services.room_finish.refund_finish",
+               AsyncMock(side_effect=ConnectionError("redis down"))):
+        with pytest.raises(RuntimeError, match="boom"):
+            await rf.analyze_finish(user_id="u", room_id="r", source="photos",
+                                    images=IMGS, wall_ids=None)
+
+
+async def test_result_has_full_contract():
+    floor = {"type": "tile", "color": "#112233", "confidence": 0.7}
+    m = AsyncMock(return_value=_answer([_wall(0)], floor))
+    with patch("app.services.room_finish.call_llm", m):
+        res = await rf.analyze_finish(user_id="u", room_id="r", source="photos",
+                                      images=IMGS[:1], wall_ids=None)
+    assert res["source"] == "photos"
+    ts = datetime.datetime.fromisoformat(res["analyzed_at"])
+    assert ts.tzinfo is not None
+    assert set(res) == {"source", "analyzed_at", "walls", "floor"}
+    assert res["walls"]["ALL"]["kind"] == "paint"
+    assert res["floor"] == floor
 
 
 async def test_one_call_with_all_images():
@@ -136,6 +164,8 @@ async def test_room_limit_photos(redis):
     with pytest.raises(BudgetExceededError):
         await rf.charge_finish("u", "r1", "photos")
     await rf.charge_finish("u", "r2", "photos")
+    assert await _count(redis, "u", "finish_photos:r1") == 3
+    assert await _count(redis, "u", "finish_photos") == 4
 
 
 async def test_user_limit_photos(redis):

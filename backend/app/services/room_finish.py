@@ -1,8 +1,9 @@
 """Room scan phase 2 — the room's current (old) wall and floor finish.
 
 This module turns a vision model's ``report_finish`` tool answer into clean,
-bounded values and maps RoomPlan's captured walls onto Studio wall ids. Nothing
-here calls a model; the analysis itself lives alongside (added later).
+bounded values, maps RoomPlan's captured walls onto Studio wall ids, enforces the
+daily limits (charge_finish / refund_finish) and runs the one vision call
+(analyze_finish), deleting the images afterwards.
 
 Junk from the model (unknown kinds, colour names instead of hex, confidence 7)
 is dropped or clamped here, never stored as-is.
@@ -10,12 +11,15 @@ is dropped or clamped here, never stored as-is.
 from __future__ import annotations
 
 import base64
+import datetime
 import math
 import re
 import shutil
 import tempfile
 from pathlib import Path
 from typing import Literal
+
+import structlog
 
 from app.services.llm import (
     BudgetExceededError,
@@ -35,6 +39,8 @@ from app.services.room_scan_converter import (
     _sub,
     _world_to_plane,
 )
+
+log = structlog.get_logger(__name__)
 
 #: Below this the UI doesn't pre-tick a finish (frontend uses the same value).
 FINISH_CONFIDENCE_MIN = 0.5
@@ -271,6 +277,14 @@ async def refund_finish(user_id: str, room_id: str, source: str) -> None:
     await refund_budget(user_id, user_pool)
 
 
+async def _safe_refund(user_id: str, room_id: str, source: str) -> None:
+    """Refund, but never let a failing refund (Redis down) mask the original error."""
+    try:
+        await refund_finish(user_id, room_id, source)
+    except Exception as exc:  # noqa: BLE001
+        log.warning("finish_refund_failed", room_id=room_id, source=source, error=str(exc))
+
+
 # ── analysis ──────────────────────────────────────────────────────────────
 _PROMPT = (
     "These images show one room. Report the room's CURRENT (existing, old) finish "
@@ -318,8 +332,8 @@ async def analyze_finish(
             max_tokens=800,
             max_retries=2,
         )
-    except BaseException:
-        await refund_finish(user_id, room_id, source)
+    except Exception:
+        await _safe_refund(user_id, room_id, source)
         raise
     finally:
         if work is not None:
@@ -340,7 +354,12 @@ async def analyze_finish(
                 if w["image_index"] < len(ids) and ids[w["image_index"]] is not None
             ]
         merged = merge_walls(per_image)
-    except BaseException:
-        await refund_finish(user_id, room_id, source)
+    except Exception:
+        await _safe_refund(user_id, room_id, source)
         raise
-    return {"walls": merged, "floor": floor}
+    return {
+        "source": source,
+        "analyzed_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+        "walls": merged,
+        "floor": floor,
+    }
