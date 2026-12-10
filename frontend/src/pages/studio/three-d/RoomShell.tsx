@@ -694,8 +694,11 @@ function NWallRoomShell({
                     trim={cornice}
                     lengthM={s.len}
                     flipY
-                    mitreStart={fwd ? atLeft : atRight}
-                    mitreEnd={fwd ? atRight : atLeft}
+                    // The corner's own angle, not a 45° cut: a pillar's
+                    // outside corners need the face run past them, and a
+                    // slanted wall meets its neighbours off square.
+                    mitreStart={fwd ? (atLeft ? e.mitreStart : 0) : (atRight ? e.mitreEnd : 0)}
+                    mitreEnd={fwd ? (atRight ? e.mitreEnd : 0) : (atLeft ? e.mitreStart : 0)}
                     position={[s.center, H, 0]}
                     yaw={fwd ? 0 : Math.PI}
                   />
@@ -714,8 +717,11 @@ function NWallRoomShell({
                     onHoldDown={readOnly ? undefined : holdSkirting.onPointerDown}
                     trim={trim}
                     lengthM={s.len}
-                    mitreStart={fwd ? atLeft : atRight}
-                    mitreEnd={fwd ? atRight : atLeft}
+                    // The corner's own angle, not a 45° cut: a pillar's
+                    // outside corners need the face run past them, and a
+                    // slanted wall meets its neighbours off square.
+                    mitreStart={fwd ? (atLeft ? e.mitreStart : 0) : (atRight ? e.mitreEnd : 0)}
+                    mitreEnd={fwd ? (atRight ? e.mitreEnd : 0) : (atLeft ? e.mitreStart : 0)}
                     position={[s.center, 0, 0]}
                     yaw={fwd ? 0 : Math.PI}
                   />

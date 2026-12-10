@@ -482,7 +482,10 @@ def convert_captured_room(room: CapturedRoom) -> RoomScanConversion:
     walls = [
         Wall(
             id=str(i),
-            length=_clamp(_dist(corners[i], corners[(i + 1) % n]), 0.51, 24.9),
+            # The true edge (RoomGeometry rewrites it from the corners anyway):
+            # clamping a short jog up to 0.51 m made the stored length disagree
+            # with the outline the studio draws.
+            length=_clamp(_dist(corners[i], corners[(i + 1) % n]), 0.051, 24.9),
             elements=openings_per_wall[i],
         )
         for i in range(n)

@@ -658,10 +658,14 @@ export interface TrimGeometryOpts {
   widthM: number
   /** Length of this run along the wall. */
   lengthM: number
-  /** Cut the end back at 45° so it meets the neighbouring wall's run in a
-   *  mitre. False leaves a square end — what a run stopped by a doorway wants. */
-  mitreStart: boolean
-  mitreEnd: boolean
+  /** How the end is cut to meet the neighbouring wall's run in a mitre: the
+   *  face end moves back along the run by this much per metre of depth —
+   *  `cot(θ / 2)` of the corner's interior angle θ (lib/polyEdges
+   *  `mitreFactor`). `true` is 1, the 45° cut of an ordinary inside corner;
+   *  a negative number runs the face PAST the end, for an outside corner.
+   *  False / 0 leaves a square end — what a run stopped by a doorway wants. */
+  mitreStart: boolean | number
+  mitreEnd: boolean | number
   /** Hang the profile DOWNWARD from y = 0 instead of standing it up: what a
    *  ceiling cornice needs, measuring its height down from the ceiling. */
   flipY?: boolean
@@ -678,6 +682,10 @@ export interface TrimGeometryOpts {
  * side walls span the whole run, so moving an end's ring slants those faces
  * into a true 45° plane rather than just angling the cap.
  */
+function mitreAmount(m: boolean | number): number {
+  return typeof m === 'number' ? m : m ? 1 : 0
+}
+
 export function buildTrimGeometry(opts: TrimGeometryOpts): THREE.BufferGeometry {
   const { def, heightM, widthM, lengthM, mitreStart, mitreEnd, flipY = false } = opts
   const key = [def.id, heightM, widthM, lengthM, mitreStart, mitreEnd, flipY].join('|')
@@ -700,13 +708,15 @@ export function buildTrimGeometry(opts: TrimGeometryOpts): THREE.BufferGeometry 
 
   const half = lengthM / 2
   const EPS = 1e-6
-  if (mitreStart || mitreEnd) {
+  const kStart = mitreAmount(mitreStart)
+  const kEnd = mitreAmount(mitreEnd)
+  if (kStart !== 0 || kEnd !== 0) {
     const pos = geo.attributes.position
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i)
       const z = pos.getZ(i)               // 0 at the wall, widthM at the face
-      if (mitreEnd && x > half - EPS) pos.setX(i, x - z)
-      else if (mitreStart && x < -half + EPS) pos.setX(i, x + z)
+      if (x > half - EPS) pos.setX(i, x - z * kEnd)
+      else if (x < -half + EPS) pos.setX(i, x + z * kStart)
     }
     pos.needsUpdate = true
   }
