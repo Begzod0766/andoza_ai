@@ -1,0 +1,227 @@
+"""room-scan /frames, /photos, /finish-review endpoints (mocked DB, mocked analysis)."""
+from __future__ import annotations
+
+import json
+import uuid
+from datetime import datetime, timezone
+from pathlib import Path
+from unittest.mock import AsyncMock, MagicMock, patch
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.api.v1.deps import get_current_active_user
+from app.database import get_db
+from app.main import app
+from app.models.room import Room
+from app.schemas.room_scan import parse_captured_room
+from app.services.llm import BudgetExceededError
+from app.services.room_finish import captured_wall_ids
+from app.services.room_scan_converter import convert_captured_room
+
+_FIX = Path(__file__).parent / "fixtures"
+_JPG = b"\xff\xd8\xff\xe0" + b"0" * 100
+_RESULT = {"walls": {"ALL": {"kind": "paint", "color": "#AABBCC", "confidence": 0.9}}, "floor": None}
+
+
+def _user():
+    u = MagicMock()
+    u.id = uuid.uuid4()
+    u.is_active = True
+    u.is_admin = False
+    return u
+
+
+def _room(scan=True, with_raw=True, **extra) -> Room:
+    conv = convert_captured_room(
+        parse_captured_room(json.loads((_FIX / "captured_room_rect.json").read_text())))
+    rs = None
+    if scan:
+        rs = {"raw": conv.raw if with_raw else {}, "objects": [], **extra}
+    return Room(
+        id=uuid.uuid4(), apartment_id=uuid.uuid4(), name="Xona", room_type="living",
+        ceiling_h=2.7, geometry=conv.geometry.model_dump(), furniture_layout=[],
+        room_scan=rs, updated_at=datetime.now(timezone.utc), deleted=False,
+    )
+
+
+class _Result:
+    def __init__(self, v):
+        self._v = v
+
+    def scalar_one_or_none(self):
+        return self._v
+
+
+def _client(room):
+    db = AsyncMock()
+    db.execute = AsyncMock(return_value=_Result(room))
+    db.add = MagicMock()
+    db.flush = AsyncMock()
+    db.commit = AsyncMock()
+
+    async def _get_db_override():
+        yield db
+
+    app.dependency_overrides[get_current_active_user] = _user
+    app.dependency_overrides[get_db] = _get_db_override
+    return TestClient(app), db
+
+
+@pytest.fixture(autouse=True)
+def _clear():
+    yield
+    app.dependency_overrides.clear()
+
+
+def _photos(n, data=_JPG, ctype="image/jpeg"):
+    return [("photos", (f"p{i}.jpg", data, ctype)) for i in range(n)]
+
+
+def _frames(n, ctype="image/jpeg"):
+    return [("frames", (f"f{i}.jpg", _JPG, ctype)) for i in range(n)]
+
+
+def _patches(analyze=None, charge=None):
+    a = analyze or AsyncMock(return_value=_RESULT)
+    c = charge or AsyncMock()
+    return a, c, patch("app.routers.room_scan_review.analyze_finish", a), \
+        patch("app.routers.room_scan_review.charge_finish", c)
+
+
+def _url(room, tail):
+    return f"/api/v1/rooms/{room.id}/room-scan/{tail}"
+
+
+def test_photos_writes_room_level_analysis():
+    room = _room()
+    client, db = _client(room)
+    a, c, pa, pc = _patches()
+    with pa, pc:
+        r = client.post(_url(room, "photos"), files=_photos(3))
+    assert r.status_code == 200, r.text
+    assert r.json() == {"finish_analysis": _RESULT, "finish_review_done": False}
+    c.assert_awaited_once()
+    kw = a.await_args.kwargs
+    assert kw["source"] == "photos" and kw["wall_ids"] is None and len(kw["images"]) == 3
+    assert room.room_scan["finish_analysis"] == _RESULT
+    assert room.room_scan["finish_status"] == "done"
+    assert db.commit.await_count >= 2
+
+
+@pytest.mark.parametrize("n", [2, 7])
+def test_photos_needs_3_to_6(n):
+    room = _room()
+    client, _ = _client(room)
+    a, c, pa, pc = _patches()
+    with pa, pc:
+        r = client.post(_url(room, "photos"), files=_photos(n))
+    assert r.status_code == 422
+    c.assert_not_awaited()
+    a.assert_not_awaited()
+
+
+def test_photos_rejects_big_and_wrong_type():
+    room = _room()
+    client, _ = _client(room)
+    a, c, pa, pc = _patches()
+    with pa, pc:
+        big = client.post(_url(room, "photos"), files=_photos(3, data=b"0" * (3 * 1024 * 1024 + 1)))
+        bad = client.post(_url(room, "photos"), files=_photos(3, ctype="image/gif"))
+    assert big.status_code == 413
+    assert bad.status_code == 415
+    c.assert_not_awaited()
+
+
+def test_frames_maps_indexes_to_wall_ids():
+    room = _room()
+    ids = captured_wall_ids(room.room_scan["raw"], room.geometry)
+    assert len(ids) >= 2
+    client, _ = _client(room)
+    a, c, pa, pc = _patches()
+    with pa, pc:
+        r = client.post(_url(room, "frames"), files=_frames(3),
+                        data={"wall_indexes": json.dumps([1, 0, 1])})
+    assert r.status_code == 200, r.text
+    kw = a.await_args.kwargs
+    assert kw["source"] == "scan_frames"
+    assert kw["wall_ids"] == [ids[1], ids[0], ids[1]]
+    assert room.room_scan["finish_analysis"] == _RESULT
+
+
+def test_frames_rejects_bad_index_and_mismatch():
+    room = _room()
+    n = len(room.room_scan["raw"]["captured"]["walls"])
+    client, _ = _client(room)
+    a, c, pa, pc = _patches()
+    with pa, pc:
+        cases = [
+            ("[0,1]", 3), (f"[0,0,{n}]", 3), ("[0,-1,0]", 3), ("nope", 3),
+            ("[0,0,0]", 3),  # >2 per wall
+        ]
+        for idx, k in cases:
+            r = client.post(_url(room, "frames"), files=_frames(k), data={"wall_indexes": idx})
+            assert r.status_code == 422, (idx, r.text)
+    c.assert_not_awaited()
+
+
+def test_frames_without_raw_is_422():
+    room = _room(with_raw=False)
+    client, _ = _client(room)
+    a, c, pa, pc = _patches()
+    with pa, pc:
+        r = client.post(_url(room, "frames"), files=_frames(1), data={"wall_indexes": "[0]"})
+    assert r.status_code == 422
+    c.assert_not_awaited()
+
+
+def test_frames_without_scan_is_404():
+    room = _room(scan=False)
+    client, _ = _client(room)
+    r = client.post(_url(room, "frames"), files=_frames(1), data={"wall_indexes": "[0]"})
+    assert r.status_code == 404
+
+
+def test_over_limit_is_429_with_uzbek_message():
+    room = _room()
+    client, _ = _client(room)
+    exc = BudgetExceededError()
+    a, c, pa, pc = _patches(charge=AsyncMock(side_effect=exc))
+    with pa, pc:
+        r = client.post(_url(room, "photos"), files=_photos(3))
+    assert r.status_code == 429
+    assert r.json()["detail"] == str(exc)
+    a.assert_not_awaited()
+
+
+def test_model_failure_is_502_and_status_failed():
+    room = _room()
+    client, db = _client(room)
+    a, c, pa, pc = _patches(analyze=AsyncMock(side_effect=RuntimeError("boom")))
+    with pa, pc:
+        r = client.post(_url(room, "photos"), files=_photos(3))
+    assert r.status_code == 502
+    assert r.json()["detail"] == "Tahlil qilib bo'lmadi, keyinroq urinib ko'ring"
+    assert room.room_scan["finish_status"] == "failed"
+    assert "finish_analysis" not in room.room_scan
+    db.commit.assert_awaited()
+
+
+def test_finish_review_sets_flag():
+    room = _room()
+    client, db = _client(room)
+    r = client.post(_url(room, "finish-review"))
+    assert r.status_code == 200
+    assert r.json() == {"finish_review_done": True}
+    assert room.room_scan["finish_review_done"] is True
+    assert _client(_room(scan=False))[0].post(_url(_room(scan=False), "finish-review")).status_code == 404
+
+
+def test_new_analysis_reopens_review():
+    room = _room(finish_review_done=True)
+    client, _ = _client(room)
+    a, c, pa, pc = _patches()
+    with pa, pc:
+        r = client.post(_url(room, "photos"), files=_photos(3))
+    assert r.status_code == 200
+    assert room.room_scan["finish_review_done"] is False

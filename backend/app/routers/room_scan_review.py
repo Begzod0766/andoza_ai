@@ -6,10 +6,13 @@ construction stage yet sets it to «tayyor» (a lived-in room is finished). An e
 """
 from __future__ import annotations
 
+import json
+import logging
 from dataclasses import asdict
+from datetime import datetime, timezone
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, Request, status
+from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile, status
 from pydantic import BaseModel
 from sqlalchemy import select
 
@@ -18,10 +21,18 @@ from app.core.storage import absolute_media_url
 from app.models.furniture import Furniture
 from app.models.room_state import RoomState
 from app.routers.rooms import _get_owned_room
+from app.services.llm import BudgetExceededError
+from app.services.room_finish import analyze_finish, captured_wall_ids, charge_finish
 from app.services.room_scan_match import CatalogPick, match_scan_objects
 from app.services.smeta import _is_kitchen
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
+
+_MAX_BYTES = 3 * 1024 * 1024
+_FAIL_UZ = "Tahlil qilib bo'lmadi, keyinroq urinib ko'ring"
+_FRAME_TYPES = {"image/jpeg"}
+_PHOTO_TYPES = {"image/jpeg", "image/png", "image/webp"}
 
 
 class ReviewBody(BaseModel):
@@ -85,3 +96,98 @@ async def room_scan_review(room_id: UUID, body: ReviewBody, current_user: Curren
             stage = existing.current_state
     await db.flush()
     return {"review_done": True, "stage": stage}
+
+
+async def _read_images(files: list[UploadFile], allowed: set[str]) -> list[tuple[bytes, str]]:
+    out: list[tuple[bytes, str]] = []
+    for f in files:
+        ctype = (f.content_type or "").lower()
+        if ctype not in allowed:
+            raise HTTPException(status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, "Rasm turi qo'llab-quvvatlanmaydi")
+        data = await f.read(_MAX_BYTES + 1)
+        if len(data) > _MAX_BYTES:
+            raise HTTPException(status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, "Rasm juda katta (3 MB gacha)")
+        out.append((data, ctype))
+    return out
+
+
+async def _run_finish(room, db, current_user, source: str, images, wall_ids) -> dict:
+    uid, rid = str(current_user.id), str(room.id)
+    try:
+        await charge_finish(uid, rid, source)
+    except BudgetExceededError as exc:
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, str(exc))
+    now = datetime.now(timezone.utc).isoformat()
+    room.room_scan = {**room.room_scan, "finish_status": "pending", "finish_status_at": now}
+    await db.commit()
+    try:
+        result = await analyze_finish(
+            user_id=uid, room_id=rid, source=source, images=images, wall_ids=wall_ids)
+    except Exception:
+        logger.exception("finish analysis failed room=%s", rid)
+        room.room_scan = {**room.room_scan, "finish_status": "failed",
+                          "finish_status_at": datetime.now(timezone.utc).isoformat()}
+        await db.commit()
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, _FAIL_UZ)
+    room.room_scan = {
+        **room.room_scan, "finish_analysis": result, "finish_status": "done",
+        "finish_status_at": datetime.now(timezone.utc).isoformat(), "finish_review_done": False,
+    }
+    await db.commit()
+    return {"finish_analysis": result, "finish_review_done": False}
+
+
+@router.post("/rooms/{room_id}/room-scan/frames")
+async def room_scan_frames(
+    room_id: UUID,
+    current_user: CurrentUser,
+    db: DbSession,
+    frames: list[UploadFile] = File(...),
+    wall_indexes: str = Form(...),
+):
+    room = await _get_owned_room(room_id, current_user.id, db)
+    if not room.room_scan:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Skan topilmadi")
+    raw = room.room_scan.get("raw") or {}
+    walls = (raw.get("captured") or {}).get("walls") if isinstance(raw, dict) else None
+    if not isinstance(walls, list) or not walls:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Skanda devor ma'lumotlari yo'q")
+    try:
+        idx = json.loads(wall_indexes)
+    except ValueError:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "wall_indexes noto'g'ri")
+    if (not isinstance(idx, list) or len(idx) != len(frames)
+            or not all(isinstance(i, int) and not isinstance(i, bool) and 0 <= i < len(walls) for i in idx)):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "wall_indexes kadrlarga mos emas")
+    if not 1 <= len(frames) <= 24 or any(idx.count(i) > 2 for i in set(idx)):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Kadrlar soni noto'g'ri")
+    images = await _read_images(frames, _FRAME_TYPES)
+    ids = captured_wall_ids(raw, room.geometry or {})
+    wall_ids = [ids[i] if i < len(ids) else None for i in idx]
+    return await _run_finish(room, db, current_user, "scan_frames", images, wall_ids)
+
+
+@router.post("/rooms/{room_id}/room-scan/photos")
+async def room_scan_photos(
+    room_id: UUID,
+    current_user: CurrentUser,
+    db: DbSession,
+    photos: list[UploadFile] = File(...),
+):
+    room = await _get_owned_room(room_id, current_user.id, db)
+    if not room.room_scan:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Skan topilmadi")
+    if not 3 <= len(photos) <= 6:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "3 dan 6 gacha rasm kerak")
+    images = await _read_images(photos, _PHOTO_TYPES)
+    return await _run_finish(room, db, current_user, "photos", images, None)
+
+
+@router.post("/rooms/{room_id}/room-scan/finish-review")
+async def room_scan_finish_review(room_id: UUID, current_user: CurrentUser, db: DbSession):
+    room = await _get_owned_room(room_id, current_user.id, db)
+    if not room.room_scan:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Skan topilmadi")
+    room.room_scan = {**room.room_scan, "finish_review_done": True}
+    await db.flush()
+    return {"finish_review_done": True}
