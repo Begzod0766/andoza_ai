@@ -12,6 +12,7 @@ import { RootLayout } from "@/components/layout/RootLayout";
 import { BrandLoader } from "@/components/BrandLoader";
 import { untilReload } from "@/lib/untilReload";
 import { preloadStudioSky } from "@/lib/preloadStudioSky";
+import { StudioSceneFallback } from "@/pages/studio/three-d/SceneLoadingPill";
 import { LandingIntro } from "@/components/LandingIntro";
 
 // ---------- Auth guard ----------
@@ -62,6 +63,12 @@ function withSuspense(node: ReactNode) {
   return <Suspense fallback={<BrandLoader />}>{node}</Suspense>;
 }
 
+// The studio's 3D tabs wait for their code inside the studio's own frame: the viewport says the scene is
+// loading (StudioSceneFallback) instead of the full-page brand loader.
+function with3DSuspense(node: ReactNode) {
+  return <Suspense fallback={<StudioSceneFallback />}>{node}</Suspense>;
+}
+
 // ---------- 404 ----------
 
 function NotFoundPage() {
@@ -85,6 +92,10 @@ function NotFoundPage() {
 const WizardPage = lazy(untilReload(() => import("@/pages/wizard/WizardPage")));
 const StudioPage = lazy(untilReload(() => import("@/pages/studio/StudioPage")));
 // The sky file starts with the chunk, not after the canvas mounts (QA #9: ~20 s to a ready 3D on a phone).
+// Not any earlier, and the chunk not before StudioPage asks for it: started with the app (measured
+// 2026-12-10, Fast 3G and 4G), both took the bandwidth the studio frame needs and held it back by
+// 0.5-3.3 s while the 3D came only 0.1-0.3 s sooner. The three.js vendor chunks are modulepreloaded
+// from index.html already.
 const ThreeDPage = lazy(untilReload(() => { preloadStudioSky(); return import("@/pages/studio/ThreeDPage"); }));
 const PlacementPage = lazy(untilReload(() => import("@/pages/studio/PlacementPage")));
 const IsometricPage = lazy(untilReload(() => import("@/pages/studio/IsometricPage")));
@@ -239,17 +250,17 @@ const routes: RouteObject[] = [
       },
       {
         path: "ichkarida",
-        element: withSuspense(<ThreeDPage />),
+        element: with3DSuspense(<ThreeDPage />),
       },
       {
         // Same editor, opened in the furnishing phase (Mebelirovka tab)
         path: "mebel",
-        element: withSuspense(<ThreeDPage />),
+        element: with3DSuspense(<ThreeDPage />),
       },
       {
         // Same editor, opened in the lighting phase (Chiroqlar tab)
         path: "chiroqlar",
-        element: withSuspense(<ThreeDPage />),
+        element: with3DSuspense(<ThreeDPage />),
       },
       {
         path: "elektr",

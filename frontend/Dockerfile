@@ -32,6 +32,10 @@ FROM nginx:alpine
 
 COPY --from=build /app/dist /usr/share/nginx/html
 
+# The sky maps (.hdr/.exr, 1-1.3 MB each) go out gzipped: nginx serves these .gz copies via gzip_static
+# (nginx.conf), at -9 once here instead of a quicker, weaker gzip on every request.
+RUN find /usr/share/nginx/html -type f \( -name '*.hdr' -o -name '*.exr' \) -exec gzip -9 -k {} +
+
 # SPA fallback (client-side routes resolve to index.html) and cache headers: see nginx.conf.
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 
