@@ -120,6 +120,68 @@ class RoomGeometry(BaseModel):
         return self
 
 
+# How far an opening's top may poke above the ceiling before it counts —
+# the tolerance the old strict check used.
+_HEIGHT_SLACK_M = 0.01
+_MIN_OPENING_M = 0.3  # WallElement's own minimum width / height
+
+
+def fit_openings(geometry: RoomGeometry, ceiling_h: float) -> None:
+    """Make every opening fit its room, in place, instead of refusing the room.
+
+    Used where a room is created from measured data — RoomCreate (the phone's
+    scan / drawing / wizard, the Studio's new room) and the room-scan upload,
+    which re-converts the raw scan. A PATCH of an existing room does NOT call
+    it: there a value that does not fit is a mistake the editor should see, so
+    ``compute_metrics`` keeps refusing it.
+
+    * An opening taller than the room (``height + sill_height`` over the
+      ceiling) is cut to the ceiling. If its sill leaves less than the minimum
+      opening, the sill is lowered so that ``_MIN_OPENING_M`` still fits.
+    * Openings that together cover more than their wall (the check in
+      ``compute_metrics``) are first narrowed to the wall's length, then shrunk
+      in proportion, and only if that still cannot fit — a wall too short for
+      even minimum-size openings — the largest are dropped. Such an opening was
+      pinned to the wrong wall by the scan; keeping the room matters more.
+
+    A room that already fits is left exactly as sent.
+    """
+    for wall in geometry.walls:
+        for el in wall.elements:
+            _fit_height(el, ceiling_h)
+        _fit_area(wall, ceiling_h)
+
+
+def _fit_height(el: WallElement, ceiling_h: float) -> None:
+    if el.height + el.sill_height <= ceiling_h + _HEIGHT_SLACK_M:
+        return
+    if el.sill_height > ceiling_h - _MIN_OPENING_M:
+        el.sill_height = max(0.0, ceiling_h - _MIN_OPENING_M)
+    el.height = max(_MIN_OPENING_M, min(el.height, ceiling_h - el.sill_height))
+
+
+def _elements_area(wall: Wall) -> float:
+    return sum(el.width * el.height for el in wall.elements)
+
+
+def _fit_area(wall: Wall, ceiling_h: float) -> None:
+    wall_area = wall.length * ceiling_h
+    if _elements_area(wall) <= wall_area:
+        return
+    for el in wall.elements:
+        el.width = max(_MIN_OPENING_M, min(el.width, wall.length))
+    total = _elements_area(wall)
+    if total > wall_area:
+        # A hair under the exact ratio, so float rounding cannot leave the
+        # sum a few ulps over and drop an opening below for nothing.
+        scale = wall_area / total * 0.999
+        for el in wall.elements:
+            el.width = max(_MIN_OPENING_M, el.width * scale)
+    while wall.elements and _elements_area(wall) > wall_area:
+        largest = max(wall.elements, key=lambda e: e.width * e.height)
+        wall.elements.remove(largest)
+
+
 class RoomCreate(BaseModel):
     name: str = Field(min_length=1, max_length=100)
     ceiling_h: float = Field(ge=1.8, le=6.0)
@@ -127,13 +189,12 @@ class RoomCreate(BaseModel):
     room_type: RoomType | None = None
 
     @model_validator(mode="after")
-    def check_element_heights(self) -> "RoomCreate":
-        for wall in self.geometry.walls:
-            for el in wall.elements:
-                if el.height + el.sill_height > self.ceiling_h + 0.01:
-                    raise ValueError(
-                        "Eshik/deraza balandligi shift balandligidan oshib ketmoqda"
-                    )
+    def fit_elements_to_room(self) -> "RoomCreate":
+        # A new room is fitted, not refused: one opening that a LiDAR scan
+        # measured a few cm too tall, or pinned to a short jog of the outline,
+        # used to 422 the WHOLE room (prod, 2026-12-10, App Store 1.0.7). Edits
+        # (PATCH) keep the strict checks — see fit_openings.
+        fit_openings(self.geometry, self.ceiling_h)
         return self
 
 
