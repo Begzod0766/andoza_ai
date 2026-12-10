@@ -66,6 +66,7 @@ import { RoomScene } from "./three-d/RoomShell";
 import { useExclusiveSelection } from "./three-d/useExclusiveSelection";
 import { useSurfaceRadialMenu } from "./three-d/useSurfaceRadialMenu";
 import { buildRadialItems, type RingFixture } from "./three-d/radialMenuItems";
+import { canRestoreExistingFinish } from "@/lib/existingFinish";
 import type { RadialItem } from "@/components/studio/SurfaceRadialMenu";
 import { mebelRingHasPieces } from "./three-d/mebelRing";
 import { hangFromCeiling, hangOnWall, placeOnFloor, type MebelPick } from "@/features/studio/placeAt";
@@ -1544,6 +1545,13 @@ export default function ThreeDPage() {
           setCornice: (trim) => useRoomStore.getState().setDesignState({ cornice: trim }),
           setSkirting: (trim) => useRoomStore.getState().setDesignState({ skirting: trim }),
           setPlasterLayer: (mm) => useRoomStore.getState().setDesignState({ plaster: { thicknessMm: mm } }),
+          restoreExistingFinish: {
+            can: (target) => {
+              const st = useRoomStore.getState();
+              return canRestoreExistingFinish(st.designState, target, st.geometry.walls.map((w) => w.id));
+            },
+            run: (target) => useRoomStore.getState().restoreExistingFinish(target),
+          },
           // Settings ride across a switch, as the panel does it: a border
           // width chosen for one profile is still what the room wants.
           setCeilingDesign: (id) => useRoomStore.getState().setDesignState({

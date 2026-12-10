@@ -1,9 +1,9 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useRoomStore } from "@/store/roomStore";
 import { formatDecimal } from "@/lib/utils";
 import {
-  floorTouched, isWallUntouched, oldWallOf, wallTouched,
+  floorTouched, isWallUntouched, oldWallOf, safeHex, wallTouched,
   type FinishFloor, type FinishWall,
 } from "@/lib/existingFinish";
 
@@ -27,6 +27,8 @@ export function ExistingFinishCard({ target, className = "" }: { target: string;
   const setExistingFinish = useRoomStore((s) => s.setExistingFinish);
   const restore = useRoomStore((s) => s.restoreExistingFinish);
   const [editing, setEditing] = useState(false);
+  // Another wall (or the floor) picked: its editor starts closed.
+  useEffect(() => setEditing(false), [target]);
 
   const ef = ds.existingFinish;
   const isFloor = target === "floor";
@@ -89,7 +91,7 @@ export function ExistingFinishCard({ target, className = "" }: { target: string;
                   {t(`studio.existing_finish.kind.${k}`)}
                 </button>
               ))}
-          <input type="color" aria-label={t("studio.existing_finish.color")} value={color}
+          <input type="color" aria-label={t("studio.existing_finish.color")} value={safeHex(color)}
             onChange={(e) => (isFloor ? writeFloor({ color: e.target.value }) : writeWall({ color: e.target.value }))}
             className="w-11 h-11 rounded-full border border-line cursor-pointer bg-transparent" />
         </div>

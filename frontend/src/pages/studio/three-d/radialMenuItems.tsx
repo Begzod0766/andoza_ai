@@ -51,12 +51,21 @@ export function buildRadialItems(r: NonNullable<RadialState>, deps: RadialDeps):
   const items = surfaceItems(r, deps);
   const menu: RoomMenu | null = r.surface === 'wall' || r.surface === 'floor' || r.surface === 'ceiling' ? r.surface : null;
   if (!menu) return items;
+  // «Hozirgi holat» (spec 2026-12-10): a new pick sits over the room's old finish; one tap takes the pick
+  // off and the old finish shows again. First, whatever the room type: it undoes the last decision.
+  const restoreTarget = r.surface === 'floor' ? 'floor' : r.surface === 'wall' ? (r.wallId || 'ALL') : null;
+  const restore: RadialItem[] = restoreTarget && deps.restoreExistingFinish?.can(restoreTarget) ? [{
+    key: 'existing-finish', label: i18n.t('studio.existing_finish.current_state'),
+    icon: r.surface === 'floor' ? RadialIcons.floor : RadialIcons.paint,
+    closesMenu: true,
+    onSelect: () => deps.restoreExistingFinish!.run(restoreTarget),
+  }] : [];
   // The room's own buttons in front, the rest under one «Boshqalar», last (spec 2026-12-01). A room of
   // no known type keeps the ring as it was, with no «Boshqalar».
   const { front, rest } = splitForRoom(items, menu, deps.roomType);
-  if (rest.length === 0) return front;
+  if (rest.length === 0) return [...restore, ...front];
   const label = i18n.t('studio.radial.boshqalar');
-  return [...front, {
+  return [...restore, ...front, {
     key: 'more', label, childLabel: label,
     icon: <MoreHorizontal size={20} strokeWidth={1.8} />,
     onSelect: () => {},
@@ -135,6 +144,9 @@ type RadialDeps = {
     /** The wall ring's «Suvoq» (phone QA 2026-12 K11): sets the plaster layer the estimate prices
      *  (designState.plaster). Undefined: no «Suvoq» on the ring. */
     setPlasterLayer?: (mm: number) => void;
+    /** «Hozirgi holat» on the wall and floor rings (spec 2026-12-10): `can` says whether the target (a wall
+     *  id, 'ALL' or 'floor') has an old finish under a new pick; `run` restores it. Undefined: no button. */
+    restoreExistingFinish?: { can: (target: string) => boolean; run: (target: string) => void };
 };
 
 function surfaceItems(r: NonNullable<RadialState>, deps: RadialDeps): RadialItem[] {

@@ -60,6 +60,27 @@ export function floorTouched(ds: DesignState): boolean {
   return ds.floorConfigured === true
 }
 
+/**
+ * The ring's «Hozirgi holat» (spec 2026-12-10): `target` (a wall id, 'ALL' or 'floor') has an old finish
+ * and a new pick on it, so restoring would change something. For ALL, any wall picked counts.
+ */
+export function canRestoreExistingFinish(ds: DesignState, target: string, wallIds: readonly string[]): boolean {
+  const ef = ds.existingFinish
+  if (!ef) return false
+  if (target === 'floor') return !!ef.floor && floorTouched(ds)
+  if (!oldWallOf(ef, target)) return false
+  if (target === 'ALL') return !isWallUntouched(ds.wallCoverings.ALL) || wallIds.some((id) => wallTouched(ds, id))
+  return wallTouched(ds, target)
+}
+
+/** `hex` as `<input type="color">` takes it: #rrggbb in lower case, #rgb expanded, else `fallback`. */
+export function safeHex(hex: string, fallback = '#cccccc'): string {
+  const v = (hex ?? '').trim().toLowerCase()
+  if (/^#[0-9a-f]{6}$/.test(v)) return v
+  const m = /^#([0-9a-f])([0-9a-f])([0-9a-f])$/.exec(v)
+  return m ? `#${m[1]}${m[1]}${m[2]}${m[2]}${m[3]}${m[3]}` : fallback
+}
+
 /** The old finish of a wall: its own, else the one read for every wall. */
 export function oldWallOf(ef: ExistingFinish, wallId: string): FinishWall | undefined {
   return ef.walls[wallId] ?? ef.walls.ALL

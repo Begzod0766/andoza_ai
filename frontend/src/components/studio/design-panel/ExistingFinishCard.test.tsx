@@ -52,6 +52,32 @@ describe('ExistingFinishCard', () => {
     expect(st().designState.existingFinish?.walls.ALL).toEqual(ef.walls.ALL)
   })
 
+  it('the «Boshqacha» editor closes when another wall is picked', () => {
+    st().setExistingFinish(ef)
+    const { rerender } = render(<ExistingFinishCard target="A" />)
+    fireEvent.click(screen.getByRole('button', { name: 'Boshqacha' }))
+    expect(screen.getByLabelText('Rang')).toBeInTheDocument()
+    rerender(<ExistingFinishCard target="B" />)
+    expect(screen.queryByLabelText('Rang')).toBeNull()
+  })
+
+  it('the colour input always gets a #rrggbb value', () => {
+    st().setExistingFinish({ ...ef, walls: { ALL: { kind: 'paint', color: 'beige' } } })
+    render(<ExistingFinishCard target="A" />)
+    fireEvent.click(screen.getByRole('button', { name: 'Boshqacha' }))
+    expect((screen.getByLabelText('Rang') as HTMLInputElement).getAttribute('value')).toMatch(/^#[0-9a-f]{6}$/)
+  })
+
+  it('the floor picker drops «Pol hali tanlanmagan» while the old floor shows', () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const ui = () => <QueryClientProvider client={client}><FloorSection onSetFloorType={() => {}} /></QueryClientProvider>
+    const { rerender } = render(ui())
+    expect(screen.getByText(/Pol hali tanlanmagan/)).toBeInTheDocument()
+    st().setExistingFinish(ef)
+    rerender(ui())
+    expect(screen.queryByText(/Pol hali tanlanmagan/)).toBeNull()
+  })
+
   it('in the floor picker: shown with an old floor, restores it after a new pick', () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     const ui = () => <QueryClientProvider client={client}><FloorSection onSetFloorType={() => {}} /></QueryClientProvider>

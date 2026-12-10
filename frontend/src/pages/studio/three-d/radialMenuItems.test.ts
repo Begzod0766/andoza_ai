@@ -862,3 +862,44 @@ describe('«Mebel» on the floor and wall rings (spec 2026-12-02)', () => {
     expect(mebelOf(buildRadialItems(FLOOR!, harness().deps as never))).toBeUndefined()
   })
 })
+
+describe('«Hozirgi holat» on the wall and floor rings (spec 2026-12-10)', () => {
+  const withRestore = (can: boolean) => {
+    const h = harness()
+    const asked: string[] = []
+    const deps = { ...h.deps, restoreExistingFinish: {
+      can: (target: string) => { asked.push(target); return can },
+      run: (target: string) => h.calls.push(['restore', target]),
+    } }
+    return { h, asked, deps }
+  }
+  const find = (items: RadialItem[]) => items.find((it) => it.key === 'existing-finish')
+
+  it('is first on the wall ring when the wall has an old finish under a new pick, and restores that wall', () => {
+    const { h, asked, deps } = withRestore(true)
+    const items = buildRadialItems(WALL, deps as never)
+    expect(items[0].key).toBe('existing-finish')
+    expect(items[0].label).toBe(i18n.t('studio.existing_finish.current_state'))
+    expect(asked).toContain('A')
+    items[0].onSelect()
+    expect(h.calls).toContainEqual(['restore', 'A'])
+    expect(items[0].closesMenu).toBe(true)
+  })
+  it('in a room of known type it stays in front, not under «Boshqalar»', () => {
+    const { deps } = withRestore(true)
+    const items = buildRadialItems(FLOOR, { ...deps, roomType: 'yotoqxona' } as never)
+    expect(items[0].key).toBe('existing-finish')
+  })
+  it('on the floor ring it restores the floor', () => {
+    const { h, deps } = withRestore(true)
+    const item = find(buildRadialItems(FLOOR, deps as never))!
+    item.onSelect()
+    expect(h.calls).toContainEqual(['restore', 'floor'])
+  })
+  it('absent when there is nothing to restore, or no restore wired', () => {
+    expect(find(buildRadialItems(WALL, withRestore(false).deps as never))).toBeUndefined()
+    expect(find(buildRadialItems(FLOOR, withRestore(false).deps as never))).toBeUndefined()
+    expect(find(buildRadialItems(WALL, harness().deps as never))).toBeUndefined()
+    expect(find(buildRadialItems(CEILING, withRestore(true).deps as never))).toBeUndefined()
+  })
+})

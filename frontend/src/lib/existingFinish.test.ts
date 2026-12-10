@@ -5,7 +5,7 @@ import type { DesignState } from '@/store/types'
 import type { FinishAnalysis } from '@/lib/api/rooms'
 import {
   fromAnalysis, coveringFor, effectiveDesignState, floorTypeFor, oldWallOf,
-  isWallUntouched, FINISH_CONFIDENCE_MIN, type ExistingFinish,
+  isWallUntouched, FINISH_CONFIDENCE_MIN, canRestoreExistingFinish, safeHex, type ExistingFinish,
 } from './existingFinish'
 
 const stages = RENO_STAGES.map((s) => s.key)
@@ -157,5 +157,31 @@ describe('effectiveDesignState', () => {
       expect(effectiveDesignState(ds, v, stages, walls)).toEqual(stagedDesignState(ds, v, stages))
     }
     expect(effectiveDesignState(ds, 'full', stages, walls)).toBe(ds)
+  })
+})
+
+describe('canRestoreExistingFinish (the ring\'s «Hozirgi holat»)', () => {
+  it('only with an old finish for the target and a new pick on it', () => {
+    expect(canRestoreExistingFinish(base(), 'A', walls)).toBe(false)
+    const ds = base({ existingFinish: ef })
+    expect(canRestoreExistingFinish(ds, 'A', walls)).toBe(false)
+    expect(canRestoreExistingFinish(ds, 'floor', walls)).toBe(false)
+    const picked = base({ existingFinish: ef, floorConfigured: true, wallCoverings: { ALL: { kind: 'plaster' }, A: { kind: 'paint', color: '#0000FF' } } })
+    expect(canRestoreExistingFinish(picked, 'A', walls)).toBe(true)
+    expect(canRestoreExistingFinish(picked, 'B', walls)).toBe(false)
+    expect(canRestoreExistingFinish(picked, 'ALL', walls)).toBe(true)
+    expect(canRestoreExistingFinish(picked, 'floor', walls)).toBe(true)
+    const noFloor = { ...picked, existingFinish: { analyzedAt: 'x', walls: { B: ef.walls.B } } }
+    expect(canRestoreExistingFinish(noFloor, 'floor', walls)).toBe(false)
+    expect(canRestoreExistingFinish(noFloor, 'A', walls)).toBe(false)
+  })
+})
+
+describe('safeHex', () => {
+  it('a #rrggbb value as is (lower case), #rgb expanded, anything else the fallback', () => {
+    expect(safeHex('#AABBCC')).toBe('#aabbcc')
+    expect(safeHex('#abc')).toBe('#aabbcc')
+    expect(safeHex('beige')).toBe('#cccccc')
+    expect(safeHex('')).toBe('#cccccc')
   })
 })
