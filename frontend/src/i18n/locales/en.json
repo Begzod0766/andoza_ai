@@ -87,6 +87,7 @@
         "failed": "Could not analyze, try again later",
         "count": "{{n}} / 6 photos",
         "remove_photo": "Remove photo",
+        "redo": "Analyse again",
         "add": "Add to room"
       }
     },

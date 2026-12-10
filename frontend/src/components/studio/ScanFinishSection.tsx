@@ -137,7 +137,7 @@ const objectUrl = (f: File): string | null =>
 const revoke = (url: string | null) => { if (url && typeof URL.revokeObjectURL === "function") URL.revokeObjectURL(url); };
 
 /** No analysis yet: 3–6 photos of the room, picked one at a time or several at once. */
-function PhotoStep({ roomId }: { roomId: string }) {
+function PhotoStep({ roomId, onDone }: { roomId: string; onDone?: () => void }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [photos, setPhotos] = useState<Photo[]>([]);
@@ -168,6 +168,7 @@ function PhotoStep({ roomId }: { roomId: string }) {
       await queryClient.invalidateQueries({ queryKey: ["room", roomId] });
       photos.forEach((p) => revoke(p.url));
       setPhotos([]);
+      onDone?.();
     } catch (e) {
       setError(e instanceof ApiError && e.status === 429 ? errorMessage(e) : t("studio.scan_review.finish.failed"));
     } finally {
@@ -220,6 +221,8 @@ export function ScanFinishSection({ roomId, scan }: { roomId: string; scan: Room
   const { t } = useTranslation();
   const analysis = scan.finish_analysis ?? null;
   const t0 = analysis ? null : pendingSince(scan.finish_status, scan.finish_status_at);
+  // Redo (spec: "a user can redo the analysis within the daily limit"): the same photo step.
+  const [redo, setRedo] = useState(false);
   // Re-render when a pending analysis gets too old, so the photo step comes back.
   const [, setExpired] = useState(0);
   useEffect(() => {
@@ -234,7 +237,15 @@ export function ScanFinishSection({ roomId, scan }: { roomId: string; scan: Room
         {t("studio.scan_review.finish.title")}
       </h3>
       {analysis
-        ? <AnalysisRows analysis={analysis} />
+        ? <>
+            <AnalysisRows analysis={analysis} />
+            {redo
+              ? <PhotoStep roomId={roomId} onDone={() => setRedo(false)} />
+              : <button type="button" onClick={() => setRedo(true)}
+                  className="mt-1 h-11 px-1 text-[14px] font-bold text-accent">
+                  {t("studio.scan_review.finish.redo")}
+                </button>}
+          </>
         : t0 !== null
           ? <p role="status" className="py-3 text-[13px] text-ink-muted">{t("studio.scan_review.finish.analyzing")}</p>
           : <PhotoStep roomId={roomId} />}

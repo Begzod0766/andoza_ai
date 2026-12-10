@@ -67,10 +67,10 @@ FINISH_TOOL: dict = {
                     "properties": {
                         "image_index": {"type": "integer", "minimum": 0},
                         "kind": {"type": "string", "enum": list(WALL_KINDS)},
-                        "color": {"type": "string", "pattern": _HEX.pattern},
+                        "color": {"type": "string", "description": "#RRGGBB"},
                         "accent_color": {
-                            "type": "string", "pattern": _HEX.pattern,
-                            "description": "Pattern colour, wallpaper (oboy) only.",
+                            "type": "string",
+                            "description": "#RRGGBB pattern colour, wallpaper (oboy) only.",
                         },
                         "tile_height_mm": {
                             "type": "integer",
@@ -83,16 +83,18 @@ FINISH_TOOL: dict = {
                 },
             },
             "floor": {
-                "type": ["object", "null"],
+                # Plain object, left out when the floor isn't visible: Gemini's OpenAI-compatible
+                # endpoint rejects type arrays and `pattern` (hex is checked on our side).
+                "type": "object",
                 "properties": {
                     "type": {"type": "string", "enum": list(FLOOR_TYPES)},
-                    "color": {"type": "string", "pattern": _HEX.pattern},
+                    "color": {"type": "string", "description": "#RRGGBB"},
                     "confidence": {"type": "number", "minimum": 0, "maximum": 1},
                 },
                 "required": ["type", "color", "confidence"],
             },
         },
-        "required": ["walls", "floor"],
+        "required": ["walls"],
     },
 }
 
@@ -331,6 +333,7 @@ async def analyze_finish(
             tool_choice="report_finish",
             max_tokens=800,
             max_retries=2,
+            timeout=60,
         )
     except Exception:
         await _safe_refund(user_id, room_id, source)
@@ -353,7 +356,10 @@ async def analyze_finish(
                 (ids[w["image_index"]], w) for w in walls
                 if w["image_index"] < len(ids) and ids[w["image_index"]] is not None
             ]
-        merged = merge_walls(per_image)
+        merged = {wid: {k: v for k, v in w.items() if k != "image_index"}
+                  for wid, w in merge_walls(per_image).items()}
+        if not merged and floor is None:
+            raise FinishAnswerError("nothing usable in the finish answer")
     except Exception:
         await _safe_refund(user_id, room_id, source)
         raise

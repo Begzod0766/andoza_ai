@@ -196,3 +196,36 @@ async def test_result_never_contains_image_bytes():
                                       images=IMGS, wall_ids=None)
     s = json.dumps(res)
     assert "base64" not in s and "data:" not in s
+
+
+@pytest.mark.parametrize("source,walls,wall_ids", [
+    ("photos", [{"image_index": 0, "kind": "marble", "color": "#AABBCC", "confidence": 0.9}], None),
+    ("scan_frames", [_wall(0), _wall(1)], [None, None]),
+])
+async def test_answer_with_nothing_usable_is_failure_and_refunds(redis, source, walls, wall_ids):
+    await rf.charge_finish("u", "r", source)
+    m = AsyncMock(return_value=_answer(walls, {"type": "carpet", "color": "#112233", "confidence": 0.9}))
+    with patch("app.services.room_finish.call_llm", m):
+        with pytest.raises(rf.FinishAnswerError):
+            await rf.analyze_finish(user_id="u", room_id="r", source=source,
+                                    images=IMGS[:2], wall_ids=wall_ids)
+    assert await _count(redis, "u", f"finish_{source}:r") == 0
+    assert await _count(redis, "u", f"finish_{source}") == 0
+
+
+async def test_floor_only_answer_is_kept():
+    floor = {"type": "parquet", "color": "#112233", "confidence": 0.7}
+    m = AsyncMock(return_value=_answer([], floor))
+    with patch("app.services.room_finish.call_llm", m):
+        res = await rf.analyze_finish(user_id="u", room_id="r", source="photos",
+                                      images=IMGS[:1], wall_ids=None)
+    assert res["walls"] == {} and res["floor"] == floor
+
+
+async def test_stored_walls_have_no_image_index_and_call_has_timeout():
+    m = AsyncMock(return_value=_answer([_wall(0)]))
+    with patch("app.services.room_finish.call_llm", m):
+        res = await rf.analyze_finish(user_id="u", room_id="r", source="photos",
+                                      images=IMGS[:1], wall_ids=None)
+    assert "image_index" not in res["walls"]["ALL"]
+    assert m.await_args.kwargs["timeout"] == 60

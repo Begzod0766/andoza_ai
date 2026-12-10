@@ -127,6 +127,22 @@ describe('ScanFinishSection with an analysis', () => {
   })
 })
 
+describe('ScanFinishSection redo', () => {
+  it('with an analysis, «Qayta tahlil qilish» opens the photo step (44 px) and a success closes it', async () => {
+    uploadFinishPhotos.mockResolvedValue({ finish_analysis: ANALYSIS, finish_review_done: false })
+    const { container } = renderSection(scan({ finish_analysis: ANALYSIS }))
+    expect(container.querySelector('input[type="file"]')).toBeNull()
+    const redo = screen.getByRole('button', { name: 'Qayta tahlil qilish' })
+    expect(redo.className).toMatch(/h-11|min-h-\[44px\]/)
+    fireEvent.click(redo)
+    fireEvent.change(container.querySelector('input[type="file"]')!, { target: { files: [file('1.jpg'), file('2.jpg'), file('3.jpg')] } })
+    fireEvent.click(screen.getByRole('button', { name: 'Tahlil qilish' }))
+    await waitFor(() => expect(uploadFinishPhotos).toHaveBeenCalled())
+    await waitFor(() => expect(container.querySelector('input[type="file"]')).toBeNull())
+    expect(screen.getByRole('button', { name: 'Qayta tahlil qilish' })).toBeTruthy()
+  })
+})
+
 describe('ScanFinishSection without an analysis', () => {
   it('without analysis offers the photo step; input has accept image/* multiple and no capture', () => {
     const { container } = renderSection(scan())

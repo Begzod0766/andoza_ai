@@ -87,6 +87,7 @@
         "failed": "Tahlil qilib bo'lmadi, keyinroq urinib ko'ring",
         "count": "{{n}} / 6 ta rasm",
         "remove_photo": "Rasmni olib tashlash",
+        "redo": "Qayta tahlil qilish",
         "add": "Xonaga qo'shish"
       }
     },

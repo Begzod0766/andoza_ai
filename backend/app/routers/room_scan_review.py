@@ -124,6 +124,7 @@ async def _run_finish(room, db, current_user, source: str, images, wall_ids) -> 
         await charge_finish(uid, rid, source)
     except BudgetExceededError as exc:
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, str(exc))
+    await _lock_fresh(room, db)
     now = datetime.now(timezone.utc).isoformat()
     room.room_scan = {**room.room_scan, "finish_status": "pending", "finish_status_at": now}
     await db.commit()

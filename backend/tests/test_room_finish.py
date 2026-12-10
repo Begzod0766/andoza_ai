@@ -180,3 +180,21 @@ def test_merge_keeps_higher_confidence():
     d = {"kind": "paint", "color": "#444444", "confidence": 0.7}
     merged = merge_walls([("0", a), ("0", b), ("0", c), ("1", d)])
     assert merged == {"0": b, "1": d}
+
+
+def test_tool_schema_is_portable_no_union_types_or_patterns():
+    """Gemini's OpenAI-compatible function schema rejects type arrays and `pattern`."""
+    def keys(node):
+        if isinstance(node, dict):
+            for k, v in node.items():
+                yield k, v
+                yield from keys(v)
+        elif isinstance(node, list):
+            for v in node:
+                yield from keys(v)
+    found = list(keys(FINISH_TOOL["input_schema"]))
+    assert not [k for k, _ in found if k == "pattern"]
+    assert not [v for k, v in found if k == "type" and isinstance(v, list)]
+    floor = FINISH_TOOL["input_schema"]["properties"]["floor"]
+    assert floor["type"] == "object"
+    assert FINISH_TOOL["input_schema"]["required"] == ["walls"]
