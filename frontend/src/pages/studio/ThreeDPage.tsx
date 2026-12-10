@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useDropHiddenSelection } from './three-d/useDropHiddenSelection';
+import { useScanHoldsTour } from './three-d/scanTourGate';
 import { nearestWallAlong } from "@/lib/furnitureMount";
 import { CameraBar } from "./three-d/CameraBar";
 import { PhoneTopTools } from "./three-d/PhoneTopTools";
@@ -514,6 +515,8 @@ export default function ThreeDPage() {
   }, []);
   // The owned piece whose «Almashtiriladi» was tapped (scan sheet or its card): its catalog picker opens from this.
   const [ownedReplace, setOwnedReplace] = useState<string | null>(null);
+  // The tour waits for the scan review sheet: shown first, and closed, before the tour opens.
+  const scanHoldsTour = useScanHoldsTour(room.id, room.room_scan, scanSheet);
   // A selected owned piece that stops being drawn (a choice from the card, the scan sheet or a
   // replace) lets go of the selection: the Delete key must not reach a piece the user cannot see.
   useDropHiddenSelection(selectedFurId, setSelectedFurId);
@@ -599,7 +602,7 @@ export default function ThreeDPage() {
   const lockTourVariant = studioTourActive && tourHoldsLock ? "restored" : undefined;
   useStudioTourWiring({
     active: studioTourActive,
-    ready: tourViewReady && (catalogQuerySettled || catalogWaitOver) && (sceneDrawn || sceneWaitOver),
+    ready: tourViewReady && (catalogQuerySettled || catalogWaitOver) && (sceneDrawn || sceneWaitOver) && !scanHoldsTour,
     setReady: setStudioTourReady,
     onStart: () => {
       closeRadial(); clearAllSelections(); disarmOpening(); setSelectedWall(null); setCameraListOpen(false);
