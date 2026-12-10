@@ -191,6 +191,12 @@ export interface RoomDesign {
   lights: PlacedLight[]
 }
 
+/** A room has one of these; a second sofa or bed is a repeat, not a design (mirrors ONE_PER_ROOM in ai_designer.py). */
+export const ONE_PER_ROOM_ROLES: readonly FurnitureRole[] = ['sofa', 'bed']
+
+/** How near a design's ceiling light may come to one the user hung, mm: closer, the two overlap. */
+const OWN_LIGHT_CLEARANCE_MM = 600
+
 /**
  * Puts the chosen parts of a plan into a room, on top of what is there, and gives back the room it
  * makes, with what was applied; it changes neither `prev` nor the store, so a room that is not open
@@ -203,12 +209,6 @@ export interface RoomDesign {
  * size the studio draws them, and one taller than the ceiling is drawn smaller (`sizeOf`). Without
  * it, at the catalog's size.
  */
-/** A room has one of these; a second sofa or bed is a repeat, not a design (mirrors ONE_PER_ROOM in ai_designer.py). */
-export const ONE_PER_ROOM_ROLES: readonly FurnitureRole[] = ['sofa', 'bed']
-
-/** How near a design's ceiling light may come to one the user hung, mm: closer, the two overlap. */
-const OWN_LIGHT_CLEARANCE_MM = 600
-
 export function designRoomState(
   prev: RoomDesign, geometry: RoomGeometry, plan: AiDesignPlan, parts: DesignParts, catalog: CatalogFurniture[], roomType?: string,
   ceilingMm?: number,
