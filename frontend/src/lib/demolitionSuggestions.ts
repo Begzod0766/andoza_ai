@@ -45,10 +45,11 @@ export function deriveSuggestions(ds: DesignState, wallIds: readonly string[]): 
     for (const id of wallIds) {
       const old = oldWallOf(ef, id)
       if (!old || !wallTouched(ds, id)) continue
-      if (ds.demolition?.walls?.[id] ?? ds.demolition?.walls?.ALL) continue
       if (dismissed.includes(`wall:${id}`)) continue
       const strip = wallSuggestion(old.kind, resolveWallCovering(ds.wallCoverings, id))
-      if (strip) walls[id] = strip
+      // Already stripped the way the old finish needs (its own key, else ALL): nothing to suggest.
+      // A different strip (ALL = paint_wallpaper over an old tile) still gets the suggestion.
+      if (strip && (ds.demolition?.walls?.[id] ?? ds.demolition?.walls?.ALL) !== strip) walls[id] = strip
     }
     if (ef.floor && floorTouched(ds) && !ds.demolition?.floor && !dismissed.includes('floor')) {
       floor = floorSuggestion(ef.floor.type) ?? undefined

@@ -15,6 +15,7 @@ import { SkirtingGroup } from "./FloorControls";
 import { CorniceGroup } from "./CeilingTargetPanel";
 import { CeilingTargetPanel } from "./CeilingTargetPanel";
 import { WallFloorTargetPanel } from "./WallFloorTargetPanel";
+import { ExistingFinishCard } from "./ExistingFinishCard";
 import { WallTargetChips } from "./WallTargetChips";
 import { WallPanelGenerator } from "./WallPanelGenerator";
 import { MaterialSwatch } from "../MaterialSwatch";
@@ -249,6 +250,8 @@ export function WallSection({
        * showed "0 dona" since no wall in geometry has id 'CEILING'. */}
       {targetWall !== 'FLOOR' && targetWall !== 'CEILING'
         && targetWall !== 'SKIRTING' && targetWall !== 'CORNICE' && (<>
+      {/* «Hozirgi holat»: the wall's old finish, when known, and the way back to it. */}
+      <ExistingFinishCard target={targetWall} className="pt-5 border-t border-line" />
       {/* A tiled wall: how high the tile goes, and the paint above it. Above the tabs, so it is
        * there whichever tab is open (tile laid from the ring leaves the tab where it was). */}
       {isTileCovering(targetCovering) && (

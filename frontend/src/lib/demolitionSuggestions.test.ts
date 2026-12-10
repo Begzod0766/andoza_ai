@@ -57,9 +57,22 @@ describe('deriveSuggestions', () => {
     const removed = { ...picked, wallCoverings: { ALL: { kind: 'plaster' as const } }, demolitionSuggestions: s }
     expect(deriveSuggestions(removed, ids)).toBeNull()
   })
-  it('a wall already stripped by ALL gets no suggestion', () => {
-    const s = deriveSuggestions(ds({ wallCoverings: { ALL: paint }, demolition: { walls: { ALL: 'paint_wallpaper' } } }), ids)
+  it('a wall already stripped by ALL (the strip it needs) gets no suggestion', () => {
+    const s = deriveSuggestions(ds({ wallCoverings: { ALL: paint }, demolition: { walls: { ALL: 'paint_wallpaper' } } }), ['A', 'C'])
     expect(s).toBeNull()
+  })
+})
+
+describe('deriveSuggestions: a strip that does not fit the old finish', () => {
+  it('ALL stripped as paint_wallpaper still suggests tile on the old-tile wall', () => {
+    const s = deriveSuggestions(ds({ wallCoverings: { ALL: paint }, demolition: { walls: { ALL: 'paint_wallpaper' } } }), ids)
+    expect(s).toEqual({ walls: { B: 'tile' } })
+  })
+  it('its own key with the needed strip suppresses it; a different one does not', () => {
+    const own = deriveSuggestions(ds({ wallCoverings: { ALL: paint }, demolition: { walls: { ALL: 'paint_wallpaper', B: 'tile' } } }), ids)
+    expect(own).toBeNull()
+    const wrong = deriveSuggestions(ds({ wallCoverings: { ALL: { kind: 'plaster' }, A: paint }, demolition: { walls: { A: 'tile' } } }), ids)
+    expect(wrong).toEqual({ walls: { A: 'paint_wallpaper' } })
   })
 })
 

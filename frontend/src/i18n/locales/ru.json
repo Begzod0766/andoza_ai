@@ -3,6 +3,25 @@
     "profil": "Профиль"
   },
   "studio": {
+    "existing_finish": {
+      "current_state": "Текущее состояние",
+      "other": "Изменить",
+      "color": "Цвет",
+      "kind": {
+        "paint": "Краска",
+        "oboy": "Обои",
+        "tile": "Плитка",
+        "other": "Другое"
+      },
+      "floor": {
+        "laminate": "Ламинат",
+        "parquet": "Паркет",
+        "tile": "Плитка",
+        "linoleum": "Линолеум",
+        "concrete": "Бетон"
+      },
+      "tile_to": "Плитка до {{m}} м"
+    },
     "stage_view": {
       "stage": "Этап",
       "full": "Готовая комната",

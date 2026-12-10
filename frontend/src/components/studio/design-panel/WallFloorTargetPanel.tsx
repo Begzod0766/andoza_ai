@@ -9,6 +9,7 @@ import { useRoomStore } from "@/store/roomStore";
 import { useDebounce } from "@/hooks/useDebounce";
 import { FLOOR_TYPES } from "./shared";
 import { FloorPatternGroup, SkirtingGroup } from "./FloorControls";
+import { ExistingFinishCard } from "./ExistingFinishCard";
 
 const DEFAULT_FLOOR_TEX_SETTINGS = { repeatX: 1, repeatY: 1, offsetX: 0, offsetY: 0, rotation: 0 };
 
@@ -162,6 +163,7 @@ export function WallFloorTargetPanel({ handleSetFloorType }: {
       {floorMode === 'turi' && (
         <section>
           <h3 className="text-sm font-semibold text-ink mb-3">{t("studio.pol_turi")}</h3>
+          <ExistingFinishCard target="floor" className="mb-3" />
           <div className="space-y-2">
             {FLOOR_TYPES.map((ft) => (
               <button

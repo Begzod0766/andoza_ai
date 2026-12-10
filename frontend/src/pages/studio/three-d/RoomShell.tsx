@@ -18,7 +18,7 @@ import {
 import { ShadowShell, PolyShadowShell } from "@/features/studio/shadowShell";
 import type { RadialSurface } from "@/components/studio/SurfaceRadialMenu";
 import { roomExtents } from "@/lib/roomDims";
-import { WALL_T, FLOOR_COLORS, UNCONFIGURED_FLOOR_COLOR, noRaycast, OPENING_REVEAL_D } from "./constants";
+import { WALL_T, floorBaseColor, UNCONFIGURED_FLOOR_COLOR, noRaycast, OPENING_REVEAL_D } from "./constants";
 import { wallDefsFromVertices } from "@/lib/wallDefsFromVertices";
 import { polyEdges, type PolyEdge } from "@/lib/polyEdges";
 import { shadeCovering, boardSegments, trimSegments } from "./helpers";
@@ -470,7 +470,7 @@ function NWallRoomShell({
   // the flat polygon becomes the dark under-slab and the instanced planks
   // are clipped to this very outline. Same centred frame as the walls.
   const floorPattern = designState.floorPattern ?? null
-  const floorBase = FLOOR_COLORS[designState.floorType] ?? '#C9AB7E'
+  const floorBase = floorBaseColor(designState)
   const patternExtents = useMemo(() => {
     let mx = 0, mz = 0
     for (const [x, z] of filteredCentred) { mx = Math.max(mx, Math.abs(x)); mz = Math.max(mz, Math.abs(z)) }
@@ -1027,7 +1027,7 @@ export const RoomScene = memo(function RoomScene({
         <>
           <group {...(holdBind?.('floor') ?? {})}>
             <WoodFloor
-              width={W} depth={D} floorType={designState.floorType}
+              width={W} depth={D} floorType={designState.floorType} baseColor={designState.renderFloorColor}
               floorTexture={designState.floorTexture}
               floorTextureSettings={designState.floorTextureSettings}
               floorPattern={designState.floorPattern}
@@ -1043,7 +1043,7 @@ export const RoomScene = memo(function RoomScene({
                 pattern={designState.floorPattern}
                 width={W}
                 depth={D}
-                fallbackColor={FLOOR_COLORS[designState.floorType] ?? FLOOR_COLORS.parquet}
+                fallbackColor={floorBaseColor(designState)}
                 floorType={designState.floorType}
               />
             )}

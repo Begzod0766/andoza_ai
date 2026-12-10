@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { listWallpapers, uploadWallpaper } from "@/lib/api";
 import type { FloorPatternSettings } from "@/lib/floorGeometry";
 import { useRoomStore } from "@/store/roomStore";
+import { ExistingFinishCard } from "./ExistingFinishCard";
 import { useTranslation } from "react-i18next";
 import { FLOOR_TYPES } from "./shared";
 import { FloorPatternGroup, SkirtingGroup } from "./FloorControls";
@@ -151,6 +152,8 @@ export function FloorSection({ onSetFloorType, heatable = false }: {
         </label>
       )}
       <ScreedControl />
+      {/* «Hozirgi holat»: the room's old floor, when known, and the way back to it. */}
+      <ExistingFinishCard target="floor" className="mb-3" />
       {!floorConfigured && !floorTexture && !floorPattern && (
         <p className="mb-2 text-[11px] leading-snug text-ink-muted">
           {t("studio.pol_tanlanmagan")}

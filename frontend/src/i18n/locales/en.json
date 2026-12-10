@@ -3,6 +3,25 @@
     "profil": "Profile"
   },
   "studio": {
+    "existing_finish": {
+      "current_state": "Current state",
+      "other": "Change",
+      "color": "Colour",
+      "kind": {
+        "paint": "Paint",
+        "oboy": "Wallpaper",
+        "tile": "Tile",
+        "other": "Other"
+      },
+      "floor": {
+        "laminate": "Laminate",
+        "parquet": "Parquet",
+        "tile": "Tile",
+        "linoleum": "Linoleum",
+        "concrete": "Concrete"
+      },
+      "tile_to": "Tile up to {{m}} m"
+    },
     "stage_view": {
       "stage": "Stage",
       "full": "Finished room",

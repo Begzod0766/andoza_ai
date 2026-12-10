@@ -158,15 +158,16 @@ export function effectiveDesignState(
     out.wallCoverings[id] = c
   }
 
-  if (ef.floor) {
-    const showOld = !drawnAt('pol', view, stages) ? !ds.demolition?.floor : !floorTouched(ds)
-    if (showOld) {
-      out.floorType = floorTypeFor(ef.floor.type)
-      out.floorConfigured = true
-      out.floorTexture = null
-      out.floorPattern = null
-      out.renderFloorColor = ef.floor.color
-    }
+  const showOld = !!ef.floor && (!drawnAt('pol', view, stages) ? !ds.demolition?.floor : !floorTouched(ds))
+  if (ef.floor && showOld) {
+    out.floorType = floorTypeFor(ef.floor.type)
+    out.floorConfigured = true
+    out.floorTexture = null
+    out.floorPattern = null
+    out.renderFloorColor = ef.floor.color
+  } else {
+    // Render-only: never carried over from `ds` when the old floor is not what is drawn.
+    delete out.renderFloorColor
   }
   return out
 }

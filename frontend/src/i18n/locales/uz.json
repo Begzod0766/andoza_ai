@@ -3,6 +3,25 @@
     "profil": "Profil"
   },
   "studio": {
+    "existing_finish": {
+      "current_state": "Hozirgi holat",
+      "other": "Boshqacha",
+      "color": "Rang",
+      "kind": {
+        "paint": "Bo'yoq",
+        "oboy": "Oboy",
+        "tile": "Kafel",
+        "other": "Boshqa"
+      },
+      "floor": {
+        "laminate": "Laminat",
+        "parquet": "Parket",
+        "tile": "Kafel",
+        "linoleum": "Linoleum",
+        "concrete": "Beton"
+      },
+      "tile_to": "Kafel {{m}} m gacha"
+    },
     "stage_view": {
       "stage": "Bosqich",
       "full": "Tayyor xona",

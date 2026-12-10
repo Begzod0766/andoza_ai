@@ -141,6 +141,12 @@ describe('effectiveDesignState', () => {
     // Early stage, not stripped: the old floor even under a new pick.
     expect(effectiveDesignState(picked, 'quvurlar', stages, walls)).toMatchObject({ floorType: 'parquet', renderFloorColor: '#9A6A3A' })
   })
+  it('a stale renderFloorColor never survives when the old floor is not drawn', () => {
+    const picked = base({ existingFinish: ef, floorConfigured: true, floorType: 'tile', renderFloorColor: '#111111' })
+    expect(effectiveDesignState(picked, 'full', stages, walls).renderFloorColor).toBeUndefined()
+    const noFloor = base({ existingFinish: { analyzedAt: 'x', walls: ef.walls }, renderFloorColor: '#111111' })
+    expect(effectiveDesignState(noFloor, 'full', stages, walls).renderFloorColor).toBeUndefined()
+  })
   it('linoleum draws as laminate with its colour', () => {
     const ds = base({ existingFinish: { analyzedAt: 'x', walls: {}, floor: { type: 'linoleum', color: '#556677' } } })
     expect(effectiveDesignState(ds, 'full', stages, walls)).toMatchObject({ floorType: 'laminate', renderFloorColor: '#556677' })
