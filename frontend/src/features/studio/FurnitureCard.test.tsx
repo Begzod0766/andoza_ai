@@ -23,4 +23,13 @@ describe('FurnitureCard', () => {
       expect(i18n.getFixedT(lng)('studio.furn.turn')).not.toBe('studio.furn.turn')
     }
   })
+
+  it('owned choice chips are a 44 px touch target and report the choice', () => {
+    const onOwnedChoice = vi.fn()
+    render(<FurnitureCard name="Divan" widthM={2} depthM={0.9} priceUzs={null} owned="stays" onOwnedChoice={onOwnedChoice} />)
+    const chip = screen.getByRole('button', { name: i18n.t('studio.scan_review.choice.replaced') })
+    expect(chip.className).toContain('h-11')
+    fireEvent.click(chip)
+    expect(onOwnedChoice).toHaveBeenCalledWith('replaced')
+  })
 })

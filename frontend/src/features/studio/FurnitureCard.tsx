@@ -61,7 +61,7 @@ export const FurnitureCard = forwardRef<HTMLDivElement, {
               type="button"
               aria-pressed={owned === c}
               onClick={(e) => { e.stopPropagation(); onOwnedChoice?.(c) }}
-              className={`h-8 flex-1 rounded-full px-2 text-[11px] font-bold active:scale-95 ${
+              className={`h-11 flex-1 rounded-full px-2 text-[11px] font-bold active:scale-95 ${
                 owned === c ? 'bg-white text-brand shadow-sm' : 'text-gray-600'
               }`}
             >

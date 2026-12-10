@@ -97,14 +97,14 @@ function FoundLine({ it, st, onChange }: { it: ScanMatchItem; st: LineState; onC
             <button
               onClick={() => onChange({ ...st, expanded: !st.expanded })}
               aria-expanded={st.expanded}
-              className="h-8 px-3 rounded-lg bg-[#F3F4F6] text-[12px] font-bold text-[#2E5BFF]"
+              className="h-11 px-3 rounded-lg bg-[#F3F4F6] text-[12px] font-bold text-[#2E5BFF]"
             >
               {t("studio.scan_review.other_model")}
             </button>
           )}
           <button
             onClick={() => onChange({ ...st, checked: false })}
-            className="h-8 px-3 rounded-lg bg-red-50 text-[12px] font-bold text-[#E5484D]"
+            className="h-11 px-3 rounded-lg bg-red-50 text-[12px] font-bold text-[#E5484D]"
           >
             {t("common.ochirish")}
           </button>
@@ -144,7 +144,7 @@ function OwnedLine({ name, status, onPick }: { name: string; status: OwnedStatus
             key={c}
             aria-pressed={status === c}
             onClick={() => onPick(c)}
-            className={`flex-1 h-8 rounded-lg text-[12px] font-bold ${status === c ? "bg-[#2E5BFF] text-white" : "bg-[#F3F4F6] text-gray-700"}`}
+            className={`flex-1 h-11 rounded-lg text-[12px] font-bold ${status === c ? "bg-[#2E5BFF] text-white" : "bg-[#F3F4F6] text-gray-700"}`}
           >
             {t(`studio.scan_review.choice.${c}`)}
           </button>
