@@ -18,6 +18,7 @@ import { liveOpeningDrag } from "@/lib/liveOpeningDrag";
 import { wallDefsFromVertices } from "@/lib/wallDefsFromVertices";
 import { OPENING_REVEAL_D, WINDOW_SASH_RECESS, openingRevealDepth, noRaycast } from "@/pages/studio/three-d/constants";
 import { DOOR_IVORY, doorStyle, panelFlutes } from "@/lib/doorStyles";
+import { doorKindOf, signedOpenAngle } from "@/lib/doorKinds";
 import { buildPanelGeometry, innerPanel } from "@/lib/doorPanelGeometry";
 
 export type DoorToolMode = "select" | "move" | "rotate" | "scale";
@@ -536,6 +537,154 @@ function LeafPanels({ styleId, leafW, leafH, color }: {
   );
 }
 
+/**
+ * One leaf or panel of a door, in the door's own frame (local +X along the
+ * wall, +Z into the room, origin at the opening's centre on the wall face).
+ *
+ *  - `hinge`: turns about a vertical axis at `pivotX`, recessed `pivotZ`; the
+ *    leaf extends `dir` (+1 toward +X) from it and stands `swingRad` open
+ *    (three.js Y rotation, already signed for hinge side and swing).
+ *  - `slide`: hangs flat at (`x`, `z`), its handle on the `handleSide` edge.
+ */
+export type DoorLeafPart =
+  | { key: string; mode: "hinge"; leafW: number; pivotX: number; pivotZ: number; dir: 1 | -1; swingRad: number }
+  | { key: string; mode: "slide"; leafW: number; x: number; z: number; handleSide: 1 | -1 };
+
+/** How far a sliding panel runs past each jamb, so it covers the opening. */
+const SLIDE_OVERLAP = 0.03;
+
+/**
+ * What hangs in a doorway `w` metres wide, per the door's kind, hinge side
+ * and swing (lib/doorKinds). Pure, so it is tested without a renderer.
+ *
+ *  - `opening`: nothing — a bare doorway.
+ *  - `hinged` (and every door saved before kinds existed): one leaf on
+ *    `hinge` (default left, as seen from inside).
+ *  - `double_hinged`: two half leaves, one on each jamb, meeting in the
+ *    middle; `hinge` does not apply.
+ *  - `sliding`: one panel a little wider than the opening, on the room face
+ *    of the wall, sliding toward `hinge` as `openAngle` grows (a share of
+ *    MAX_SWING); `double_sliding`: two panels parting from the middle.
+ *  - `swing: 'out'` turns a hinged leaf out of the room (and hangs a sliding
+ *    panel on the wall's far face); `'both'` — a double-acting door — is
+ *    drawn opening into the room, the side its owner stands on.
+ */
+export function doorLeafLayout(
+  el: Pick<WallElement, "doorKind" | "hinge" | "swing" | "openAngle">,
+  w: number,
+  leafRecess: number = DOOR_LEAF_RECESS,
+): DoorLeafPart[] {
+  const kind = doorKindOf(el);
+  const angle = THREE.MathUtils.degToRad(signedOpenAngle(el));
+  if (kind === "opening") return [];
+  if (kind === "hinged") {
+    const hingeLeft = (el.hinge ?? "left") === "left";
+    const dir = hingeLeft ? 1 : -1;
+    return [{
+      key: "leaf", mode: "hinge", leafW: Math.max(0.1, w - GAP * 2),
+      pivotX: hingeLeft ? -w / 2 + GAP : w / 2 - GAP, pivotZ: -leafRecess, dir,
+      // Free edge into the room is +θ from a right hinge, −θ from a left one.
+      swingRad: angle * -dir,
+    }];
+  }
+  if (kind === "double_hinged") {
+    const leafW = Math.max(0.1, (w - GAP * 3) / 2);
+    return [
+      { key: "left", mode: "hinge", leafW, pivotX: -w / 2 + GAP, pivotZ: -leafRecess, dir: 1, swingRad: -angle },
+      { key: "right", mode: "hinge", leafW, pivotX: w / 2 - GAP, pivotZ: -leafRecess, dir: -1, swingRad: angle },
+    ];
+  }
+  // Sliding. A panel rides proud of the wall face on its own track: on the
+  // room side, or the far side (past the whole lining) for an outward one.
+  const z = el.swing === "out" ? -(leafRecess + LEAF_T) - 0.01 : LEAF_T / 2 + 0.01;
+  const frac = clamp(Math.abs(el.openAngle ?? 0) / MAX_SWING, 0, 1);
+  if (kind === "sliding") {
+    const toward: 1 | -1 = (el.hinge ?? "left") === "left" ? -1 : 1;
+    const leafW = w + SLIDE_OVERLAP * 2;
+    // Pull on the edge that leads the way the opening appears.
+    return [{ key: "panel", mode: "slide", leafW, x: toward * frac * w, z, handleSide: (-toward) as 1 | -1 }];
+  }
+  // Each runs SLIDE_OVERLAP past its jamb AND past the middle, so the two
+  // overlap where they meet instead of leaving a hairline between them.
+  const leafW = w / 2 + SLIDE_OVERLAP * 2;
+  const off = frac * (w / 2);
+  return [
+    { key: "left", mode: "slide", leafW, x: -(w / 4 + SLIDE_OVERLAP / 2) - off, z, handleSide: 1 },
+    // The second panel on a track just in front, so the two can pass.
+    { key: "right", mode: "slide", leafW, x: w / 4 + SLIDE_OVERLAP / 2 + off, z: z + Math.sign(z) * (LEAF_T + 0.004), handleSide: -1 },
+  ];
+}
+
+/** A leaf's body: the slab, its moulded panels, its handle and, selected,
+ *  its outline — centred on the leaf, whatever hangs it. */
+function LeafBody({
+  leafW, leafH, sill, styleId, color, handleSide, handle, selected, onPointerDown, onTap, cursor,
+}: {
+  leafW: number; leafH: number; sill: number; styleId?: string; color: string;
+  handleSide: 1 | -1; handle: "lever" | "pull"; selected: boolean;
+  onPointerDown: (e: ThreeEvent<PointerEvent>) => void;
+  onTap: (e: ThreeEvent<MouseEvent>) => void;
+  cursor: string;
+}) {
+  return (
+    <>
+      <mesh
+        castShadow
+        receiveShadow
+        onPointerDown={onPointerDown}
+        onClick={onTap}
+        onPointerEnter={() => { document.body.style.cursor = cursor; }}
+        onPointerLeave={() => { document.body.style.cursor = ""; }}
+      >
+        <boxGeometry args={[leafW, leafH, LEAF_T]} />
+        <meshStandardMaterial color={color} roughness={0.55} metalness={0.05} />
+      </mesh>
+
+      {/* The style's own panels, moulded into both faces — what reads as
+          "a door" rather than a slab. */}
+      {[1, -1].map((face) => (
+        <group key={face} position={[0, 0, (face * LEAF_T) / 2]} rotation={[0, face > 0 ? 0 : Math.PI, 0]}>
+          <LeafPanels styleId={styleId} leafW={leafW} leafH={leafH} color={color} />
+        </group>
+      ))}
+
+      {/* Handle on the FREE edge, at the usual 1.05 m. A hinged leaf's lever
+          points back toward the hinge, as a real one does; a sliding panel
+          gets a flush vertical pull. */}
+      <group position={[handleSide * (leafW / 2 - 0.075), 1.05 - (sill + leafH / 2), 0]}>
+        {[1, -1].map((face) => (
+          <group key={face} position={[0, 0, face * (LEAF_T / 2 + (handle === "lever" ? 0.018 : 0.004))]}>
+            {handle === "lever" ? (
+              <>
+                <mesh rotation={[Math.PI / 2, 0, 0]}>
+                  <cylinderGeometry args={[0.017, 0.017, 0.036, 16]} />
+                  <meshStandardMaterial color={BRASS} roughness={0.3} metalness={0.85} />
+                </mesh>
+                <mesh position={[-handleSide * 0.05, 0, 0]}>
+                  <boxGeometry args={[0.1, 0.022, 0.022]} />
+                  <meshStandardMaterial color={BRASS} roughness={0.3} metalness={0.85} />
+                </mesh>
+              </>
+            ) : (
+              <mesh>
+                <boxGeometry args={[0.025, 0.3, 0.008]} />
+                <meshStandardMaterial color={BRASS} roughness={0.3} metalness={0.85} />
+              </mesh>
+            )}
+          </group>
+        ))}
+      </group>
+
+      {selected && (
+        <lineSegments>
+          <edgesGeometry args={[new THREE.BoxGeometry(leafW + 0.02, leafH + 0.02, LEAF_T + 0.02)]} />
+          <lineBasicMaterial color="#2563EB" />
+        </lineSegments>
+      )}
+    </>
+  );
+}
+
 function DoorLeaf({
   wf,
   el,
@@ -561,19 +710,11 @@ function DoorLeaf({
   const h = el.height * S;
   const sill = el.sill_height * S;
 
-  const leafW = Math.max(0.1, w - GAP * 2);
   const leafH = Math.max(0.1, h - GAP);
-  const hingeLeft = (el.hinge ?? "left") === "left";
   // At the outer edge of THIS opening's lining, which in a shared partition
   // is the measured gap rather than the default (see `openingRevealDepth`).
   const leafRecess = el.revealDepthMm ? openingRevealDepth(el) - LEAF_T / 2 : DOOR_LEAF_RECESS;
-  const angleDeg = el.openAngle ?? 0;
-
-  // Hinge sits at one jamb; the leaf extends toward the other. Swinging the
-  // free edge into the room is +θ from a right hinge, −θ from a left one.
-  const hingeX = hingeLeft ? -w / 2 + GAP : w / 2 - GAP;
-  const dir = hingeLeft ? 1 : -1;
-  const swing = THREE.MathUtils.degToRad(angleDeg) * -dir;
+  const parts = doorLeafLayout(el, w, leafRecess);
 
   const woodColor = el.leafColor ?? DOOR_IVORY;
   // Scenery gets no hover affordance — nothing happens if you click it.
@@ -599,62 +740,47 @@ function DoorLeaf({
     groupRef.current.position.set(lc.x, live.sill_height * S, lc.z);
   });
 
+  const body = { leafH, sill, styleId: el.styleId, color: woodColor, selected, onPointerDown, onTap, cursor };
+
   return (
     <group ref={groupRef} position={[c.x, sill, c.z]} rotation={[0, wf.yaw, 0]}>
-      {/* Hinge pivot — the whole leaf turns about this vertical edge. The
-          pivot itself carries the reveal recess (local +Z points into the
-          room, so outward is −Z): the hinge axis moves out to the reveal's
-          outer edge WITH the leaf, rather than leaving the leaf swinging
-          about the old wall-plane axis, which would have swept it through
-          the jamb. From inside you now look down the 200 mm niche at the
-          leaf, and it still opens about the jamb it is hung on. */}
-      <group position={[hingeX, 0, -leafRecess]} rotation={[0, swing, 0]}>
-        <group position={[(dir * leafW) / 2, leafH / 2, 0]}>
-          <mesh
-            castShadow
-            receiveShadow
-            onPointerDown={onPointerDown}
-            onClick={onTap}
-            onPointerEnter={() => { document.body.style.cursor = cursor; }}
-            onPointerLeave={() => { document.body.style.cursor = ""; }}
-          >
-            <boxGeometry args={[leafW, leafH, LEAF_T]} />
-            <meshStandardMaterial color={woodColor} roughness={0.55} metalness={0.05} />
-          </mesh>
-
-          {/* The style's own panels, moulded into both faces — what reads as
-              "a door" rather than a slab. */}
-          {[1, -1].map((face) => (
-            <group key={face} position={[0, 0, (face * LEAF_T) / 2]} rotation={[0, face > 0 ? 0 : Math.PI, 0]}>
-              <LeafPanels styleId={el.styleId} leafW={leafW} leafH={leafH} color={woodColor} />
+      {parts.map((p) =>
+        p.mode === "hinge" ? (
+          /* Hinge pivot — the whole leaf turns about this vertical edge. The
+             pivot itself carries the reveal recess (local +Z points into the
+             room, so outward is −Z): the hinge axis moves out to the reveal's
+             outer edge WITH the leaf, rather than leaving the leaf swinging
+             about the old wall-plane axis, which would have swept it through
+             the jamb. From inside you now look down the 200 mm niche at the
+             leaf, and it still opens about the jamb it is hung on. */
+          <group key={p.key} position={[p.pivotX, 0, p.pivotZ]} rotation={[0, p.swingRad, 0]}>
+            <group position={[(p.dir * p.leafW) / 2, leafH / 2, 0]}>
+              <LeafBody {...body} leafW={p.leafW} handleSide={p.dir} handle="lever" />
             </group>
-          ))}
-
-          {/* Handle on the FREE edge (opposite the hinge), at the usual 1.05 m.
-              The lever points back toward the hinge, as a real one does. */}
-          <group position={[dir * (leafW / 2 - 0.075), 1.05 - (sill + leafH / 2), 0]}>
-            {[1, -1].map((face) => (
-              <group key={face} position={[0, 0, face * (LEAF_T / 2 + 0.018)]}>
-                <mesh rotation={[Math.PI / 2, 0, 0]}>
-                  <cylinderGeometry args={[0.017, 0.017, 0.036, 16]} />
-                  <meshStandardMaterial color={BRASS} roughness={0.3} metalness={0.85} />
-                </mesh>
-                <mesh position={[-dir * 0.05, 0, 0]}>
-                  <boxGeometry args={[0.1, 0.022, 0.022]} />
-                  <meshStandardMaterial color={BRASS} roughness={0.3} metalness={0.85} />
-                </mesh>
-              </group>
-            ))}
           </group>
+        ) : (
+          <group key={p.key} position={[p.x, leafH / 2, p.z]}>
+            <LeafBody {...body} leafW={p.leafW} handleSide={p.handleSide} handle="pull" />
+          </group>
+        ),
+      )}
 
+      {parts.length === 0 && (
+        /* A bare doorway still has to be tappable and show it is selected:
+           an invisible pane where a leaf would hang, outlined when selected. */
+        <group position={[0, leafH / 2, -leafRecess]}>
+          <mesh onPointerDown={onPointerDown} onClick={onTap}>
+            <planeGeometry args={[Math.max(0.1, w - GAP * 2), leafH]} />
+            <meshBasicMaterial transparent opacity={0} depthWrite={false} side={THREE.DoubleSide} />
+          </mesh>
           {selected && (
             <lineSegments>
-              <edgesGeometry args={[new THREE.BoxGeometry(leafW + 0.02, leafH + 0.02, LEAF_T + 0.02)]} />
+              <edgesGeometry args={[new THREE.BoxGeometry(w, leafH + 0.02, 0.02)]} />
               <lineBasicMaterial color="#2563EB" />
             </lineSegments>
           )}
         </group>
-      </group>
+      )}
 
       {selected && (
         <Html

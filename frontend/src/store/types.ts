@@ -45,8 +45,17 @@ export interface WallElement {
   //    carry none, and fall back to a closed, left-hung, wooden leaf. ──
   /** Hinge jamb, in the wall's own frame. */
   hinge?: 'left' | 'right'
-  /** Swing in degrees into the room; 0 is shut. */
+  /** How far the leaf stands open, degrees; 0 is shut. Which way it opens is
+   *  `swing` (see `signedOpenAngle` in lib/doorKinds). For a sliding door it
+   *  is how far the panel has slid, as a share of MAX_SWING. */
   openAngle?: number
+  /** Door only: what hangs in the doorway (lib/doorKinds). Absent on doors
+   *  saved before the AR scanner sent it — one hinged leaf. With `hinge`, the
+   *  side a sliding panel slides toward. */
+  doorKind?: 'opening' | 'hinged' | 'double_hinged' | 'sliding' | 'double_sliding'
+  /** Door only: into the room (default), out of it, or both ways (drawn as
+   *  into the room). */
+  swing?: 'in' | 'out' | 'both'
   leafColor?: string
   /** Window only: number of casement leaves. Defaults by width. */
   sashes?: 1 | 2
@@ -443,6 +452,11 @@ export interface RoomPayloadGeometry {
       position?: number | null
       style_id?: string | null
       sashes?: number | null
+      /** Door type, hinge jamb along the wall's position axis, and swing —
+       *  see lib/doorKinds for how `hinge` becomes the store's left/right. */
+      door_kind?: string | null
+      hinge?: string | null
+      swing?: string | null
     }>
   }>
   /** Polygon corners as [x, z] in METRES, counter-clockwise. */

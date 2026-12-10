@@ -15,6 +15,11 @@ export interface WallElement {
   style_id?: string | null;
   /** Casement leaves, for windows saved without a style. */
   sashes?: number | null;
+  /** Door type (lib/doorKinds). */
+  door_kind?: "opening" | "hinged" | "double_hinged" | "sliding" | "double_sliding" | null;
+  /** Hinge jamb: nearer `vertices[i]` (start) or `vertices[i + 1]` (end). */
+  hinge?: "start" | "end" | null;
+  swing?: "in" | "out" | "both" | null;
 }
 
 export interface RoomWall {

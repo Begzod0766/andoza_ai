@@ -27,6 +27,13 @@ import { nanoid } from 'nanoid'
 import { apiPositionToStoreMm, wallElementsToApiPositions } from '@/lib/wallPositions'
 import type { RoomGeometry, RoomPayloadGeometry, WallElement } from '@/store/types'
 import type { RoomGeometryData } from '@/lib/api/rooms'
+import {
+  apiHingeToStore,
+  isDoorKind,
+  isDoorSwing,
+  storeHingeToApi,
+  wallStartIsLeft,
+} from '@/lib/doorKinds'
 
 /**
  * How an element's id is minted.
@@ -76,8 +83,16 @@ export function apiGeometryToStoreGeometry(
   mintId: MintElementId = randomElementId,
 ): RoomGeometry | null {
   if (!api?.walls?.length) return null
+  const vertices = api.vertices?.map(([xM, zM]) => [
+    Math.round(xM * 1000),
+    Math.round(zM * 1000),
+  ]) as [number, number][] | undefined
   return {
     walls: api.walls.map((w) => {
+      // `hinge` arrives as start/end along this wall's position axis; the
+      // store says left/right as seen from inside, which depends on how the
+      // wall's frame is turned (and so on the outline's winding).
+      const startIsLeft = wallStartIsLeft({ walls: api.walls, vertices }, w.id)
       const lengthMm = Math.round(w.length * 1000)
       return {
         id: w.id,
@@ -102,21 +117,24 @@ export function apiGeometryToStoreGeometry(
             positionAuto: false,
             ...(e.style_id ? { styleId: e.style_id } : {}),
             ...(e.sashes === 1 || e.sashes === 2 ? { sashes: e.sashes as 1 | 2 } : {}),
+            ...(isDoorKind(e.door_kind) ? { doorKind: e.door_kind } : {}),
+            ...(e.hinge === 'start' || e.hinge === 'end'
+              ? { hinge: apiHingeToStore(e.hinge, startIsLeft) }
+              : {}),
+            ...(isDoorSwing(e.swing) ? { swing: e.swing } : {}),
           }
         }),
       }
     }),
-    vertices: api.vertices?.map(([xM, zM]) => [
-      Math.round(xM * 1000),
-      Math.round(zM * 1000),
-    ]) as [number, number][] | undefined,
+    vertices,
   }
 }
 
 /**
  * Store geometry → the API's: lengths in metres, openings as centre
  * fractions (auto placeholders resolved first, so what is saved is what was
- * drawn), the window style and sashes kept, and a polygon's outline in
+ * drawn), the window style and sashes kept, a door's kind, hinge and swing
+ * kept, and a polygon's outline in
  * metres. The one conversion on the way out — the studio's save and saving a
  * neighbouring room the user resized in place both go through it.
  */
@@ -124,6 +142,7 @@ export function storeGeometryToApiGeometry(geometry: RoomGeometry): RoomGeometry
   return {
     walls: geometry.walls.map((w) => {
       const positions = wallElementsToApiPositions(w.elements, w.length)
+      const startIsLeft = wallStartIsLeft(geometry, w.id)
       return {
         id: w.id,
         length: w.length / 1000,
@@ -135,6 +154,11 @@ export function storeGeometryToApiGeometry(geometry: RoomGeometry): RoomGeometry
           position: positions[i],
           style_id: e.styleId ?? null,
           sashes: e.sashes ?? null,
+          // Door details, sent only when the door has them: a window, or a
+          // door drawn before they existed, keeps the old body exactly.
+          ...(e.doorKind ? { door_kind: e.doorKind } : {}),
+          ...(e.hinge && e.type !== 'deraza' ? { hinge: storeHingeToApi(e.hinge, startIsLeft) } : {}),
+          ...(e.swing ? { swing: e.swing } : {}),
         })),
       }
     }),

@@ -2,6 +2,7 @@ import type { RoomGeometry } from '@/store/types'
 import { ROLE_GROUP, type FurnitureRole } from '@/lib/furnitureRole'
 import { overlaps, rectCorners, roomModel, type Rect } from '@/lib/aiDesignLayout'
 import { resolveElementPositions } from '@/lib/wallPositions'
+import { doorKindOf, wallStartIsLeft } from '@/lib/doorKinds'
 import { wallHungShiftM } from '@/lib/bathroomBoxes'
 
 /**
@@ -52,16 +53,26 @@ function doorSwings(geometry: RoomGeometry): Seg[] {
     const sx = w.midX - (w.dirX * w.length) / 2, sz = w.midZ - (w.dirZ * w.length) / 2
     for (const e of resolveElementPositions(wall.elements, wall.length)) {
       if (e.type !== 'eshik' || !Number.isFinite(e.position) || !(e.width > 0)) continue
-      // Hung on its left jamb (the wall's low-position side) unless said otherwise, swinging into the room.
-      const right = e.hinge === 'right'
-      const along = (right ? e.position + e.width : e.position) / 1000, s = right ? -1 : 1, r = e.width / 1000
-      const hx = sx + w.dirX * along, hz = sz + w.dirZ * along
-      const pts = Array.from({ length: SWING_STEPS + 1 }, (_, i) => {
-        const a = (Math.PI / 2) * (i / SWING_STEPS)
-        return [hx + r * (Math.cos(a) * s * w.dirX + Math.sin(a) * w.nx), hz + r * (Math.cos(a) * s * w.dirZ + Math.sin(a) * w.nz)]
-      })
-      for (let i = 0; i < SWING_STEPS; i++) out.push([pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1]])
-      out.push([hx, hz, pts[SWING_STEPS][0], pts[SWING_STEPS][1]])
+      // Only a leaf that turns INTO the room sweeps its floor: a bare doorway,
+      // a sliding panel and an outward leaf take none ('both' is drawn as in).
+      const kind = doorKindOf(e)
+      if (kind === 'opening' || kind === 'sliding' || kind === 'double_sliding' || e.swing === 'out') continue
+      // `hinge` is left/right as seen from inside (lib/doorKinds); which end of
+      // the wall that is depends on the outline's winding. Left by default.
+      const atStart = (e.hinge !== 'right') === wallStartIsLeft(geometry, w.id)
+      const leaves: Array<[number, 1 | -1, number]> = kind === 'double_hinged'
+        ? [[e.position, 1, e.width / 2], [e.position + e.width, -1, e.width / 2]]
+        : [[atStart ? e.position : e.position + e.width, atStart ? 1 : -1, e.width]]
+      for (const [alongMm, s, rMm] of leaves) {
+        const along = alongMm / 1000, r = rMm / 1000
+        const hx = sx + w.dirX * along, hz = sz + w.dirZ * along
+        const pts = Array.from({ length: SWING_STEPS + 1 }, (_, i) => {
+          const a = (Math.PI / 2) * (i / SWING_STEPS)
+          return [hx + r * (Math.cos(a) * s * w.dirX + Math.sin(a) * w.nx), hz + r * (Math.cos(a) * s * w.dirZ + Math.sin(a) * w.nz)]
+        })
+        for (let i = 0; i < SWING_STEPS; i++) out.push([pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1]])
+        out.push([hx, hz, pts[SWING_STEPS][0], pts[SWING_STEPS][1]])
+      }
     }
   }
   return out
