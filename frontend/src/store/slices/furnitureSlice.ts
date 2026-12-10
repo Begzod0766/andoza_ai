@@ -5,6 +5,7 @@ import type { PlacedFurniture, UserFurnitureEntry, Washer } from '../types'
 import type { RoomStore } from '../roomStoreTypes'
 import { withFixturePoints } from '@/lib/plumbingPoints'
 import { track } from '@/lib/track'
+import { removeEntries } from '@/lib/ownedItems'
 import { nanoid } from 'nanoid'
 
 export interface FurnitureSlice {
@@ -168,18 +169,18 @@ export const createFurnitureSlice: StateCreator<
 
   removeFurniture(id) {
     set((state) => {
-      const furniture = state.furniture.filter((f) => f.id !== id)
-      if (furniture.length !== state.furniture.length) track('item_removed')
+      const furniture = removeEntries(state.furniture, [id])
+      if (furniture === state.furniture) return state
+      track('item_removed')
       return { isDirty: true, furniture, plumbing: withFixturePoints(state.plumbing, furniture, state.catalogFurniture, state.geometry) }
     })
   },
 
   removeFurnitureMany(ids) {
     set((state) => {
-      const drop = new Set(ids)
-      const furniture = state.furniture.filter((f) => !drop.has(f.id))
-      if (furniture.length === state.furniture.length) return state
-      track('item_removed', { count: state.furniture.length - furniture.length })
+      const furniture = removeEntries(state.furniture, ids)
+      if (furniture === state.furniture) return state
+      track('item_removed', { count: ids.length })
       return { isDirty: true, furniture, plumbing: withFixturePoints(state.plumbing, furniture, state.catalogFurniture, state.geometry) }
     })
   },

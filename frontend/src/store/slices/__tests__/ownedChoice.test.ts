@@ -118,3 +118,61 @@ describe('review fixes', () => {
     expect(useRoomStore.temporal.getState().pastStates).toHaveLength(0)
   })
 })
+
+describe('deleting owned entries', () => {
+  beforeEach(() => { fresh(); settle() })
+  it('removeFurniture on an owned piece keeps it as removed', () => {
+    useRoomStore.setState({ furniture: [sofa], washers: [] })
+    useRoomStore.getState().removeFurniture('o1')
+    const f = useRoomStore.getState().furniture
+    expect(f).toHaveLength(1)
+    expect(f[0]).toMatchObject({ id: 'o1', removed: true })
+  })
+  it('removeFurniture on a replaced owned piece drops the replacement too', () => {
+    useRoomStore.setState({ furniture: [sofa], washers: [] })
+    useRoomStore.getState().replaceOwnedFurniture('o1', 'chair')
+    useRoomStore.getState().removeFurniture('o1')
+    const f = useRoomStore.getState().furniture
+    expect(f).toHaveLength(1)
+    expect(f[0].removed).toBe(true)
+    expect(f[0].replacedBy).toBeUndefined()
+  })
+  it('removing the replacement puts the owned piece back to stays', () => {
+    useRoomStore.setState({ furniture: [sofa], washers: [] })
+    const id = useRoomStore.getState().replaceOwnedFurniture('o1', 'chair')
+    useRoomStore.getState().removeFurniture(id)
+    const f = useRoomStore.getState().furniture
+    expect(f).toHaveLength(1)
+    expect(f[0].replacedBy).toBeUndefined()
+    expect(isHidden(f[0])).toBe(false)
+  })
+  it('removeFurnitureMany mixes owned and ordinary ids', () => {
+    const chair = { id: 'c1', furniture_id: 'chair', x: 0, y: 0, rotation: 0 }
+    const table = { id: 't1', furniture_id: 'table', x: 0, y: 0, rotation: 0 }
+    useRoomStore.setState({ furniture: [sofa, chair, table], washers: [] })
+    useRoomStore.getState().removeFurnitureMany(['o1', 'c1'])
+    const f = useRoomStore.getState().furniture
+    expect(f.map((x) => x.id)).toEqual(['o1', 't1'])
+    expect(f[0].removed).toBe(true)
+  })
+  it('removeWasher on an owned washer keeps it as removed', () => {
+    useRoomStore.setState({ furniture: [], washers: [{ id: 'w', wallId: 'A', positionMm: 500, owned: true }] })
+    useRoomStore.getState().removeWasher('w')
+    const ws = useRoomStore.getState().washers
+    expect(ws).toHaveLength(1)
+    expect(ws[0]).toMatchObject({ id: 'w', removed: true })
+  })
+  it('removing the replacement washer puts the owned one back to stays', () => {
+    useRoomStore.setState({ furniture: [], washers: [{ id: 'w', wallId: 'A', positionMm: 500, owned: true }] })
+    const id = useRoomStore.getState().replaceOwnedWasher('w')
+    useRoomStore.getState().removeWasher(id)
+    const ws = useRoomStore.getState().washers
+    expect(ws.map((x) => x.id)).toEqual(['w'])
+    expect(isHidden(ws[0])).toBe(false)
+  })
+  it('an ordinary washer is still deleted', () => {
+    useRoomStore.setState({ furniture: [], washers: [{ id: 'p', wallId: 'A', positionMm: 500 }] })
+    useRoomStore.getState().removeWasher('p')
+    expect(useRoomStore.getState().washers).toEqual([])
+  })
+})

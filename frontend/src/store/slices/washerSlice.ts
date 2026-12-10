@@ -1,4 +1,4 @@
-import { isHidden } from '@/lib/ownedItems'
+import { isHidden, removeEntries } from '@/lib/ownedItems'
 import type { StateCreator } from 'zustand'
 import { nanoid } from 'nanoid'
 import type { Washer } from '../types'
@@ -144,7 +144,10 @@ export const createWasherSlice: StateCreator<RoomStore, [], [], WasherSlice> = (
   },
 
   removeWasher(id) {
-    set((state) => ({ washers: state.washers.filter((m) => m.id !== id), isDirty: true }))
+    set((state) => {
+      const washers = removeEntries(state.washers, [id])
+      return washers === state.washers ? state : { washers, isDirty: true }
+    })
   },
 
   setOwnedWasherChoice(id, choice) {

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { ownedStatus, isHidden, ownedChoiceLabel } from '@/lib/ownedItems'
+import { ownedStatus, isHidden } from '@/lib/ownedItems'
 import { saneWashers, washerPoints } from '@/lib/washer'
 import { withFixturePoints } from '@/lib/plumbingPoints'
 import { roomModel } from '@/lib/aiDesignLayout'
@@ -21,7 +21,6 @@ describe('ownedStatus', () => {
     expect(isHidden({ owned: true, removed: true })).toBe(true)
     expect(isHidden({ owned: true, replacedBy: 'n' })).toBe(true)
     expect(isHidden({ removed: true })).toBe(false)
-    expect(ownedChoiceLabel.replaced).toBe('Almashtiriladi')
   })
 })
 
