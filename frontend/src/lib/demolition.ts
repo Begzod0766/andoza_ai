@@ -14,6 +14,16 @@ export interface DemolitionState {
   /** By wall id, or "ALL" for every wall; a wall's own key wins over "ALL". */
   walls?: Record<string, WallStrip>
   floor?: FloorStrip
+  /** A tile strip's height, mm from the floor, by wall id (an old tile that stops below the ceiling). */
+  wallStripHeightMm?: Record<string, number>
+}
+
+/** What the AI suggests stripping in Demontaj (lib/demolitionSuggestions, spec 2026-12-10). Not priced:
+ *  ticking a row copies it into DemolitionState. `dismissed` keys are "wall:<id>" / "floor". */
+export interface DemolitionSuggestions {
+  walls?: Record<string, WallStrip>
+  floor?: FloorStrip
+  dismissed?: string[]
 }
 
 /** `state` with wall `key` (a wall id or "ALL") set to `strip`, or its key taken out when null.
@@ -22,7 +32,18 @@ export function withWallStrip(state: DemolitionState | null | undefined, key: st
   const walls = { ...(state?.walls ?? {}) }
   if (strip) walls[key] = strip
   else delete walls[key]
-  return tidy({ ...state, walls })
+  const heights = { ...(state?.wallStripHeightMm ?? {}) }
+  if (strip !== 'tile') delete heights[key]
+  return tidy({ ...state, walls, wallStripHeightMm: heights })
+}
+
+/** `state` with wall `key`'s tile strip height set, or taken out when null. Only a `tile` strip has one. */
+export function withWallStripHeight(state: DemolitionState | null | undefined, key: string, mm: number | null): DemolitionState | null {
+  if (!state) return null
+  const heights = { ...(state.wallStripHeightMm ?? {}) }
+  if (mm != null && state.walls?.[key] === 'tile') heights[key] = mm
+  else delete heights[key]
+  return tidy({ ...state, wallStripHeightMm: heights })
 }
 
 /** `state` with the floor's strip set, or taken out when null. */
@@ -37,6 +58,7 @@ function tidy(state: DemolitionState): DemolitionState | null {
   const out: DemolitionState = {}
   if (state.walls && Object.keys(state.walls).length > 0) out.walls = state.walls
   if (state.floor) out.floor = state.floor
+  if (out.walls && state.wallStripHeightMm && Object.keys(state.wallStripHeightMm).length > 0) out.wallStripHeightMm = state.wallStripHeightMm
   return out.walls || out.floor ? out : null
 }
 

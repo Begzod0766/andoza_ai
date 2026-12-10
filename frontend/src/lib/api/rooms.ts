@@ -69,6 +69,35 @@ export interface RoomScan {
   features?: ServiceFeature[];
   /** The owner has answered the "import what you own?" question for this scan. */
   review_done?: boolean;
+  /** The room's old wall and floor finish read by the vision model (spec 2026-12-10). */
+  finish_analysis?: FinishAnalysis | null;
+  finish_status?: "pending" | "done" | "failed";
+  finish_status_at?: string;
+  /** The owner has answered the "use the current finish?" sheet. */
+  finish_review_done?: boolean;
+}
+
+/** One wall's old finish as the server sends it (room_scan.finish_analysis.walls[id]). */
+export interface FinishAnalysisWall {
+  kind: "paint" | "oboy" | "tile" | "other";
+  color: string;
+  accent_color?: string;
+  tile_height_mm?: number;
+  confidence: number;
+}
+
+export interface FinishAnalysisFloor {
+  type: "laminate" | "parquet" | "tile" | "linoleum" | "concrete";
+  color: string;
+  confidence: number;
+}
+
+/** room_scan.finish_analysis: keyed by Studio wall id, or "ALL". */
+export interface FinishAnalysis {
+  source: "scan_frames" | "photos";
+  analyzed_at: string;
+  walls: Record<string, FinishAnalysisWall>;
+  floor: FinishAnalysisFloor | null;
 }
 
 /** A catalog piece offered for a scanned object (GET /rooms/{id}/room-scan/matches). */
