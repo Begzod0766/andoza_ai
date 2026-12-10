@@ -225,3 +225,22 @@ def test_new_analysis_reopens_review():
         r = client.post(_url(room, "photos"), files=_photos(3))
     assert r.status_code == 200
     assert room.room_scan["finish_review_done"] is False
+
+
+@pytest.mark.parametrize("fail", [False, True])
+def test_concurrent_glb_write_is_not_lost(fail):
+    room = _room()
+    client, db = _client(room)
+
+    async def _refresh(obj):
+        # the Celery GLB task wrote while the model call ran
+        obj.room_scan = {**obj.room_scan, "glb_path": "x.glb"}
+
+    db.refresh = AsyncMock(side_effect=_refresh)
+    a, c, pa, pc = _patches(analyze=AsyncMock(side_effect=RuntimeError("x")) if fail else None)
+    with pa, pc:
+        client.post(_url(room, "photos"), files=_photos(3))
+    assert room.room_scan["glb_path"] == "x.glb"
+    assert ("finish_status" in room.room_scan) and (
+        room.room_scan["finish_status"] == ("failed" if fail else "done"))
+    assert ("finish_analysis" in room.room_scan) is (not fail)

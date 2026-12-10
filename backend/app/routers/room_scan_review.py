@@ -125,10 +125,12 @@ async def _run_finish(room, db, current_user, source: str, images, wall_ids) -> 
             user_id=uid, room_id=rid, source=source, images=images, wall_ids=wall_ids)
     except Exception:
         logger.exception("finish analysis failed room=%s", rid)
+        await db.refresh(room)  # keep keys written meanwhile (e.g. glb_path)
         room.room_scan = {**room.room_scan, "finish_status": "failed",
                           "finish_status_at": datetime.now(timezone.utc).isoformat()}
         await db.commit()
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, _FAIL_UZ)
+    await db.refresh(room)  # keep keys written meanwhile (e.g. glb_path)
     room.room_scan = {
         **room.room_scan, "finish_analysis": result, "finish_status": "done",
         "finish_status_at": datetime.now(timezone.utc).isoformat(), "finish_review_done": False,
