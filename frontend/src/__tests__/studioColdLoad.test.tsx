@@ -65,3 +65,18 @@ describe("index.html fonts", () => {
     expect(html).toMatch(/<noscript><link href="https:\/\/fonts\.googleapis\.com\/css2[^"]*display=swap" rel="stylesheet" \/><\/noscript>/);
   });
 });
+
+// Mobile measure 2026-12-10 (#1): one pill from the route to the first frame. The router's fallback
+// covers the 3D page's code; the canvas overlay must then stay until the scene has drawn.
+describe("3D loading pill wiring", () => {
+  const src = (p: string) => readFileSync(resolve(root, "src", p), "utf8");
+
+  it("the 3D page hands the scene's first-frame state to the canvas overlay", () => {
+    expect(src("pages/studio/ThreeDPage.tsx")).toMatch(/sceneDrawn=\{sceneDrawn\}/);
+    expect(src("pages/studio/three-d/ThreeDCanvasScene.tsx")).toMatch(/<SceneLoadingOverlay drawn=\{sceneDrawn \|\| glFailedAt === glAttempt\} \/>/);
+  });
+
+  it("the 3D tabs' Suspense fallback is the same pill", () => {
+    expect(src("router.tsx")).toMatch(/fallback=\{<StudioSceneFallback \/>\}/);
+  });
+});

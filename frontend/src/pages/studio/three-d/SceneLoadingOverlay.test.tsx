@@ -31,4 +31,60 @@ describe("SceneLoadingOverlay", () => {
     render(<SceneLoadingOverlay />);
     expect(screen.queryByRole("status")).toBeNull();
   });
+  // Mobile measure 2026-12-10 (#1): the pill went away when the studio UI came up (+2.8 s), and a
+  // blank viewport stood for 1.9 s until the canvas drew (+4.7 s). drei's loaders are idle in that
+  // gap (the page code is parsing, WebGL is starting, the next file has not been asked for yet), so
+  // the pill now stays until the scene's first frame.
+  it("stays up, with no loader running, until the scene has drawn its first frame", () => {
+    const { rerender } = render(<SceneLoadingOverlay drawn={false} />);
+    expect(screen.getByRole("status").textContent).toBe("3D sahna yuklanmoqda…");
+    rerender(<SceneLoadingOverlay drawn />);
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("is gone once drawn and loaded, but back while later files load", () => {
+    const { rerender } = render(<SceneLoadingOverlay drawn />);
+    expect(screen.queryByRole("status")).toBeNull();
+    progress.value = { active: true, progress: 30 };
+    rerender(<SceneLoadingOverlay drawn />);
+    expect(screen.getByRole("status").textContent).toBe("3D sahna yuklanmoqda… 30%");
+  });
+
+  // The same measure: 93% fell back to 78% as new files joined drei's count.
+  it("never counts backwards while it is up", () => {
+    progress.value = { active: true, progress: 93 };
+    const { rerender } = render(<SceneLoadingOverlay drawn={false} />);
+    expect(screen.getByRole("status").textContent).toBe("3D sahna yuklanmoqda… 93%");
+    progress.value = { active: true, progress: 78 };
+    rerender(<SceneLoadingOverlay drawn={false} />);
+    expect(screen.getByRole("status").textContent).toBe("3D sahna yuklanmoqda… 93%");
+    // A gap between loaders, before the first frame: still up, still 93%.
+    progress.value = { active: false, progress: 100 };
+    rerender(<SceneLoadingOverlay drawn={false} />);
+    expect(screen.getByRole("status").textContent).toBe("3D sahna yuklanmoqda… 93%");
+    progress.value = { active: true, progress: 96 };
+    rerender(<SceneLoadingOverlay drawn={false} />);
+    expect(screen.getByRole("status").textContent).toBe("3D sahna yuklanmoqda… 96%");
+  });
+
+  it("starts from nothing again on the next load, once it was gone", () => {
+    progress.value = { active: true, progress: 90 };
+    const { rerender } = render(<SceneLoadingOverlay drawn />);
+    progress.value = { active: false, progress: 100 };
+    rerender(<SceneLoadingOverlay drawn />);
+    expect(screen.queryByRole("status")).toBeNull();
+    progress.value = { active: true, progress: 20 };
+    rerender(<SceneLoadingOverlay drawn />);
+    expect(screen.getByRole("status").textContent).toBe("3D sahna yuklanmoqda… 20%");
+  });
+});
+
+describe("monotonicProgress", () => {
+  it("holds the highest share while up, and forgets it once down", async () => {
+    const { monotonicProgress } = await import("./SceneLoadingOverlay");
+    expect(monotonicProgress(0, 40, true)).toBe(40);
+    expect(monotonicProgress(40, 10, true)).toBe(40);
+    expect(monotonicProgress(40, 70, true)).toBe(70);
+    expect(monotonicProgress(70, 100, false)).toBe(0);
+  });
 });

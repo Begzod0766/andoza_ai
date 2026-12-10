@@ -131,4 +131,60 @@ describe('useResumedStage', () => {
     renderHook(() => useResumedStage('r1', true, apply))
     expect(apply).not.toHaveBeenCalled()
   })
+
+  // Mobile measure 2026-12-10 (#3): «Davom etish» opened /studio/:id?phase=suvoq, the scene drew the
+  // bare room, then ~1.2 s later a kept «full» swapped it to the finished room. The link is the newer
+  // intent: it wins over a kept stage, and is applied again once the room (and its kind) has loaded.
+  it('a ?phase= link that opened the page wins over the kept stage', async () => {
+    const { renderHook } = await import('@testing-library/react')
+    const { useResumedStage } = await import('../studioResume')
+    rememberStudioPhase('r1', 'mebel')
+    useRoomStore.setState({ viewStage: 'full' })
+    writeStudioResume('r1', 'u1')
+    const apply = vi.fn()
+    const h = renderHook(({ ready }) => useResumedStage('r1', ready, apply, 'suvoq'), { initialProps: { ready: false } })
+    h.rerender({ ready: true })
+    expect(apply).toHaveBeenCalledTimes(1)
+    expect(apply).toHaveBeenCalledWith({ phase: 'suvoq', viewStage: 'suvoq' })
+    // The kept copy is spent: a later open does not bring «full» back.
+    expect(peekStudioPhase('r1')).toBeNull()
+  })
+
+  it('a ?phase= link alone is applied again once the room has loaded', async () => {
+    const { renderHook } = await import('@testing-library/react')
+    const { useResumedStage } = await import('../studioResume')
+    const apply = vi.fn()
+    const h = renderHook(({ ready }) => useResumedStage('r1', ready, apply, 'quvurlar'), { initialProps: { ready: false } })
+    expect(apply).not.toHaveBeenCalled()
+    h.rerender({ ready: true })
+    expect(apply).toHaveBeenCalledWith({ phase: 'quvurlar', viewStage: 'quvurlar' })
+  })
+
+  // Mobile measure 2026-12-10 (#3): «Davom etish» opened /studio/:id?phase=suvoq, the scene drew the
+  // bare room, then ~1.2 s later a kept «full» swapped it to the finished room. The link is the newer
+  // intent: it wins over a kept stage, and is applied again once the room (and its kind) has loaded.
+  it('a ?phase= link that opened the page wins over the kept stage', async () => {
+    const { renderHook } = await import('@testing-library/react')
+    const { useResumedStage } = await import('../studioResume')
+    rememberStudioPhase('r1', 'mebel')
+    useRoomStore.setState({ viewStage: 'full' })
+    writeStudioResume('r1', 'u1')
+    const apply = vi.fn()
+    const h = renderHook(({ ready }) => useResumedStage('r1', ready, apply, 'suvoq'), { initialProps: { ready: false } })
+    h.rerender({ ready: true })
+    expect(apply).toHaveBeenCalledTimes(1)
+    expect(apply).toHaveBeenCalledWith({ phase: 'suvoq', viewStage: 'suvoq' })
+    // The kept copy is spent: a later open does not bring «full» back.
+    expect(peekStudioPhase('r1')).toBeNull()
+  })
+
+  it('a ?phase= link alone is applied again once the room has loaded', async () => {
+    const { renderHook } = await import('@testing-library/react')
+    const { useResumedStage } = await import('../studioResume')
+    const apply = vi.fn()
+    const h = renderHook(({ ready }) => useResumedStage('r1', ready, apply, 'quvurlar'), { initialProps: { ready: false } })
+    expect(apply).not.toHaveBeenCalled()
+    h.rerender({ ready: true })
+    expect(apply).toHaveBeenCalledWith({ phase: 'quvurlar', viewStage: 'quvurlar' })
+  })
 })

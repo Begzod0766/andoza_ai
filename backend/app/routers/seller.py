@@ -28,6 +28,7 @@ from app.database import run_after_commit
 from app.core.model_files import is_glb_with_meshes, model_keys, served_key
 from app.services.furniture_style_queue import enqueue_style_after_commit
 from app.services.model_optimize_queue import enqueue_optimize_after_commit
+from app.services.wallpaper_optimize import stored_form
 from app.models.furniture import Furniture
 from app.models.order import Order
 from app.models.store import Store
@@ -443,9 +444,13 @@ async def _require_pending_room(db: DbSession, store: Store) -> None:
 
 
 async def _store_wallpaper_image(file: UploadFile, data: bytes, folder: str = "wallpapers") -> tuple[str, str]:
-    """Put the image in storage; returns (storage_key, content_type)."""
+    """Put the image in storage; returns (storage_key, content_type). The image the studio draws
+    is stored optimized (app.services.wallpaper_optimize); the seller's original photo as sent."""
     content_type = file.content_type or "image/jpeg"
-    key = f"{folder}/{uuid_module.uuid4()}.{_EXT_BY_TYPE.get(content_type, 'jpg')}"
+    ext = _EXT_BY_TYPE.get(content_type, 'jpg')
+    if folder != _ORIGINALS_FOLDER:
+        data, content_type, ext = await stored_form(data, content_type, ext)
+    key = f"{folder}/{uuid_module.uuid4()}.{ext}"
     try:
         stored_url = await upload_file(data, key, content_type=content_type)
     except Exception as exc:

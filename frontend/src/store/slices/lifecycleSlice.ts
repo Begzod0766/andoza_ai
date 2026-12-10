@@ -145,7 +145,9 @@ export const createLifecycleSlice: StateCreator<
       wizardStep: 0,
       designState: DEFAULT_DESIGN_STATE,
       layoutPos: null,
-      viewStage: 'full',
+      // Not viewStage: the 3D page sets it per room (and back to 'full' when it closes). Reset here,
+      // a room's server copy loading put a linked ?phase= view back to the finished room ~1.2 s after
+      // its first frame (mobile measure 2026-12-10 #3).
     })
   },
 })

@@ -109,19 +109,29 @@ export function restoreStudioHistory(roomId: string, updatedAt: string | null, n
  * loading it (resetRoom) puts the view back to the finished room — applied when the page opened,
  * the stage never showed (phone QA 2026-11-24, #393 #10). Given once, then forgotten; a page
  * opened again before the room loaded still gets it.
+ *
+ * `linkPhase` is the `?phase=` the page was opened with (the mobile «Davom etish», the wizard's
+ * hand-off). It is the newer intent, so it wins over a kept stage, which is spent unused, and it is
+ * given again once the room has loaded, now that the room's kind is known (a plumbing stage only
+ * exists in a bathroom or kitchen). Mobile measure 2026-12-10 #3: a kept «full» swapped the linked
+ * bare room for the finished one ~1.2 s after the first frame.
  */
 export function useResumedStage(
   roomId: string,
   roomReady: boolean,
   apply: (kept: { phase: string | null; viewStage: string | null }) => void,
+  linkPhase: string | null = null,
 ): void {
   const applyRef = useRef(apply)
   applyRef.current = apply
+  const linkRef = useRef(linkPhase)
+  linkRef.current = linkPhase
   useEffect(() => {
     if (!roomReady) return
     const kept = peekStudioPhase(roomId)
-    if (!kept) return
-    clearStudioPhase()
-    applyRef.current(kept)
+    if (kept) clearStudioPhase()
+    const link = linkRef.current
+    if (link !== null) applyRef.current({ phase: link, viewStage: link })
+    else if (kept) applyRef.current(kept)
   }, [roomId, roomReady])
 }

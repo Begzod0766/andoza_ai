@@ -13,6 +13,7 @@ import { isHidden } from '@/lib/ownedItems'
 import { Component, Suspense, useEffect, useMemo, type ReactNode } from 'react'
 import * as THREE from 'three'
 import { useGLTF } from '@react-three/drei'
+import { withOriginalFallback } from '@/lib/modelFallback'
 import { FURNITURE_CATALOG, catalogToFurnitureEntry, type FurnitureCatalogEntry, type ResolvedCatalogEntry } from '@/lib/furnitureCatalog'
 import type { PlacedFurniture, UserFurnitureEntry } from '@/store/roomStore'
 import type { CatalogFurniture } from '@/lib/api'
@@ -169,7 +170,7 @@ function BoxSymbol(props: ShapeProps) {
 /** The real thing: traced from the loaded model. */
 function ModelSymbol(props: ShapeProps) {
   const { entry } = props
-  const { scene } = useGLTF(entry.modelPath)
+  const { scene } = useGLTF(entry.modelPath, true, true, withOriginalFallback)
   // Traced from the raw GLB, then turned by the model's yaw. The box symbol
   // needs no such turn: a catalog entry's sizeM is already the turned size.
   const modelYaw = 'modelYaw' in entry ? entry.modelYaw : 0
