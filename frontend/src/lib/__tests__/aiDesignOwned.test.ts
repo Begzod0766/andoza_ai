@@ -38,7 +38,7 @@ const plan = (ids: string[]): AiDesignPlan => ({
 const ownedSofa = (extra: Partial<PlacedFurniture> = {}): PlacedFurniture =>
   ({ id: 'own-sofa', furniture_id: 'sofa', name: 'Диван DIOUS Grey', x: 2500, y: 2000, rotation: 0, owned: true, scanIndex: 0, ...extra }) as PlacedFurniture
 const ownedBed = (extra: Partial<PlacedFurniture> = {}): PlacedFurniture =>
-  ({ id: 'own-bed', furniture_id: 'bed', name: 'Krovat Luna', x: 2500, y: 2000, rotation: 0, owned: true, scanIndex: 1, ...extra }) as PlacedFurniture
+  ({ id: 'own-bed', furniture_id: 'bed', name: 'Krovat Luna', x: 0, y: 0, rotation: 0, owned: true, scanIndex: 1, ...extra }) as PlacedFurniture
 
 const design = (furniture: PlacedFurniture[], ids: string[], roomType = 'mehmonxona') =>
   designRoomState({ ...EMPTY, furniture }, ROOM, plan(ids), ALL_PARTS, catalog, roomType, 2700)
@@ -75,11 +75,23 @@ describe('a design in a room with scanned (owned) pieces', () => {
     const next = design([ownedBed()], ['bed', 'nstand'], 'yotoqxona')
     expect(next.furniture.filter((f) => f.furniture_id === 'bed')).toHaveLength(1)
     const stand = next.furniture.find((f) => f.furniture_id === 'nstand')
-    if (stand) {
-      // bed 2000 x 1600 centred at (2500, 2000); stand 450 x 400
-      const clearX = Math.abs(stand.x - 2500) >= 1000 + 225
-      const clearY = Math.abs(stand.y - 2000) >= 800 + 200
-      expect(clearX || clearY).toBe(true)
-    }
+    expect(stand).toBeDefined()
+    // bed 2000 x 1600 in the middle of the room (store mm are centred on the room); stand 450 x 400
+    const clearX = Math.abs(stand!.x) >= 1000 + 225
+    const clearY = Math.abs(stand!.y) >= 800 + 200
+    expect(clearX || clearY).toBe(true)
+  })
+
+  it('a floor lamp does not keep off an owned piece that is removed', () => {
+    // A piece as big as the room: while it stands, no corner is clear for a lamp.
+    const huge = item('huge', 'Shkaf katta', 'shkaf', 600, 500, 200)
+    const lampPlan: AiDesignPlan = { ...plan([]), lights: [{ type: 'floor_lamp', zone: 'corner_0_1' }] }
+    const run = (extra: Partial<PlacedFurniture>) => designRoomState(
+      { ...EMPTY, furniture: [{ id: 'own-huge', furniture_id: 'huge', name: 'Shkaf katta', x: 0, y: 0, rotation: 0, owned: true, ...extra } as PlacedFurniture] },
+      ROOM, lampPlan, ALL_PARTS, [...catalog, huge], 'mehmonxona', 2700)
+    expect(run({}).applied.droppedLights).toEqual([{ type: 'floor_lamp', count: 1 }])
+    const next = run({ removed: true })
+    expect(next.applied.droppedLights).toEqual([])
+    expect(next.lights.filter((l) => l.type === 'floor_lamp')).toHaveLength(1)
   })
 })

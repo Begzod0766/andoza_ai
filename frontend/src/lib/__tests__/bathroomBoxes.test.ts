@@ -91,6 +91,10 @@ describe('wetSpans: the stretch of each wall a bath or a shower stands against',
     const shower = { id: 'd1', furniture_id: 'slug-d', name: 'Dush', x: 0, y: 0, rotation: 0 } as unknown as PlacedFurniture
     expect(wetSpans([shower], [], geometry)).toEqual([])
   })
+  it('an owned bath that is removed leaves the wall free', () => {
+    const bath = { id: 'b1', furniture_id: 'slug-b', name: 'Vanna 170', x: 400, y: -650, rotation: 0, owned: true, removed: true } as unknown as PlacedFurniture
+    expect(wetSpans([bath], [], geometry)).toEqual([])
+  })
 })
 
 describe('frameBoxSpots: the box a wall-hung toilet hangs on', () => {
@@ -103,6 +107,10 @@ describe('frameBoxSpots: the box a wall-hung toilet hangs on', () => {
   })
   it('a floor-standing toilet has none', () => {
     expect(frameBoxSpots([toilet('Unitaz kompakt')], catalog, geometry)).toEqual([])
+  })
+  it('a removed or replaced owned wall-hung toilet has none', () => {
+    expect(frameBoxSpots([{ ...toilet('Osma unitaz'), owned: true, removed: true }], catalog, geometry)).toEqual([])
+    expect(frameBoxSpots([{ ...toilet('Osma unitaz'), owned: true, replacedBy: 'n' }], catalog, geometry)).toEqual([])
   })
   it('wall-hung is read as the estimate reads it', () => {
     for (const n of ['Osma unitaz', 'Унитаз подвесной', 'Wall-hung WC', 'Installyatsiya bilan', 'Инсталляция Grohe']) expect(isWallHung(n)).toBe(true)

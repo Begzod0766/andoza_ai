@@ -1,6 +1,7 @@
 import type { PlacedFurniture } from '@/store/types'
 import type { CatalogFurniture } from '@/lib/api'
 import { inferRole } from '@/lib/furnitureRole'
+import { isHidden } from '@/lib/ownedItems'
 
 /**
  * A tray-less shower's sloped zone (spec 2026-11-14): the shower's catalog footprint times its scale,
@@ -34,7 +35,8 @@ export function showerZonesAreaM2(zones: { w: number; d: number }[]): number {
 /** Each placed shower's zone, named as the estimate names it (the row, the placed name, else the slug). */
 export function showerZones(furniture: PlacedFurniture[], catalog: CatalogFurniture[]): ShowerZone[] {
   const byId = new Map(catalog.map((c) => [c.id, c]))
-  return furniture.flatMap((f) => {
+  // An owned shower that is removed or replaced is not in the room.
+  return furniture.filter((f) => !isHidden(f)).flatMap((f) => {
     const row = byId.get(f.furniture_id)
     if (inferRole(row?.category ?? null, row?.name_uz ?? f.name ?? f.furniture_id) !== 'shower') return []
     const { w, d } = showerZoneSize(row?.footprint_w, row?.footprint_d, f.scaleOverride)

@@ -314,7 +314,7 @@ export function designRoomState(
     lights = lights.filter((l) => !l.fromDesign)
     const ownOnCeiling = lights.filter((l) => { const m = lightType(l.type).mount; return m !== 'wall' && m !== 'floor' })
     // A rug lies under things, and a piece hung on the wall is above them: a lamp may stand there.
-    const solid: Rect[] = furniture.flatMap((f) => {
+    const solid: Rect[] = furniture.filter((f) => !isHidden(f)).flatMap((f) => {
       const item = byId.get(f.furniture_id)
       if (item && (item.placement === 'devor' || RUG_CATEGORY.test(item.category) || inferRole(item.category, item.name_uz) === 'rug')) return []
       const size = sizeOf(item, ceilingMm)

@@ -1,6 +1,7 @@
 import type { CatalogFurniture } from '@/lib/api'
 import type { PlacedFurniture, RoomGeometry, TowelRail } from '@/store/types'
 import { inferRole } from '@/lib/furnitureRole'
+import { isHidden } from '@/lib/ownedItems'
 import { wallWalk, type RiserAt } from '@/lib/plumbingRuns'
 import { fixturePoints } from '@/lib/plumbingPoints'
 import { openingSpans } from '@/lib/towelRail'
@@ -76,7 +77,8 @@ const AGAINST_MM = 150
 export function wetSpans(furniture: PlacedFurniture[], catalog: CatalogFurniture[], geometry: RoomGeometry, roles: readonly WetRole[] = ['bathtub', 'shower']): WallSpan[] {
   const byId = new Map(catalog.map((c) => [c.id, c]))
   const walk = wallWalk(geometry)
-  return furniture.flatMap((f) => {
+  // An owned piece that is removed or replaced is not in the room: the wall is free.
+  return furniture.filter((f) => !isHidden(f)).flatMap((f) => {
     const row = byId.get(f.furniture_id)
     const role = inferRole(row?.category ?? null, row?.name_uz ?? f.name ?? f.furniture_id)
     if (!(roles as readonly string[]).includes(role)) return []
@@ -177,7 +179,8 @@ export const isWallHung = (name: string): boolean => /osma|подвес|wall[- ]
 /** The box each wall-hung toilet hangs on: on the wall behind it, centred where its drain is. */
 export function frameBoxSpots(furniture: PlacedFurniture[], catalog: CatalogFurniture[], geometry: RoomGeometry): Array<WallSpot & { fixtureId: string }> {
   const byId = new Map(catalog.map((c) => [c.id, c]))
-  return furniture.flatMap((f) => {
+  // A removed or replaced owned toilet needs no frame.
+  return furniture.filter((f) => !isHidden(f)).flatMap((f) => {
     const row = byId.get(f.furniture_id)
     const name = row?.name_uz ?? f.name ?? f.furniture_id
     if (inferRole(row?.category ?? null, name) !== 'toilet' || !isWallHung(name)) return []

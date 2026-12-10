@@ -1,6 +1,7 @@
 import type { CatalogFurniture } from '@/lib/api'
 import type { PlacedFurniture, RoomGeometry } from '@/store/types'
 import { inferRole } from '@/lib/furnitureRole'
+import { isHidden } from '@/lib/ownedItems'
 import { showerZoneSize } from '@/lib/floorDrain'
 import { wallWalk } from '@/lib/plumbingRuns'
 
@@ -77,7 +78,8 @@ export function curtainParts(r: WetRect, geometry: RoomGeometry, kind: 'bath' | 
 
 function placedRects(furniture: PlacedFurniture[], catalog: CatalogFurniture[], role: 'bathtub' | 'shower'): WetRect[] {
   const byId = new Map(catalog.map((c) => [c.id, c]))
-  return furniture.flatMap((f) => {
+  // An owned piece that is removed or replaced is not in the room.
+  return furniture.filter((f) => !isHidden(f)).flatMap((f) => {
     const row = byId.get(f.furniture_id)
     const name = row?.name_uz ?? f.name ?? f.furniture_id
     if (inferRole(row?.category ?? null, name) !== role) return []
