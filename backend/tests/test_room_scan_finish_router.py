@@ -232,7 +232,7 @@ def test_concurrent_glb_write_is_not_lost(fail):
     room = _room()
     client, db = _client(room)
 
-    async def _refresh(obj):
+    async def _refresh(obj, **_kw):
         # the Celery GLB task wrote while the model call ran
         obj.room_scan = {**obj.room_scan, "glb_path": "x.glb"}
 
@@ -244,3 +244,24 @@ def test_concurrent_glb_write_is_not_lost(fail):
     assert ("finish_status" in room.room_scan) and (
         room.room_scan["finish_status"] == ("failed" if fail else "done"))
     assert ("finish_analysis" in room.room_scan) is (not fail)
+
+
+@pytest.mark.parametrize("tail,body,other,mine", [
+    ("finish-review", None, "review_done", "finish_review_done"),
+    ("review", {"imported": False}, "finish_review_done", "review_done"),
+])
+def test_review_flags_lock_the_row_and_keep_the_other_flag(tail, body, other, mine):
+    room = _room()
+    client, db = _client(room)
+    calls = []
+
+    async def _refresh(obj, **kw):
+        calls.append(kw)
+        # the other answer, sent at the same moment, committed its flag first
+        obj.room_scan = {**obj.room_scan, other: True}
+
+    db.refresh = AsyncMock(side_effect=_refresh)
+    r = client.post(_url(room, tail), json=body) if body is not None else client.post(_url(room, tail))
+    assert r.status_code == 200
+    assert calls == [{"with_for_update": True}]
+    assert room.room_scan[other] is True and room.room_scan[mine] is True

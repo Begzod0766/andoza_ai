@@ -268,11 +268,13 @@ export function ScanReviewSheet({
   const review = (imported: boolean, objects = true) => {
     openedByItself.current = false;
     onOpenChange(false);
-    const answers: Promise<unknown>[] = [];
-    if (objects) answers.push(markScanReviewed(roomId, imported));
-    if (finishPending) answers.push(markFinishReviewed(roomId));
-    if (answers.length === 0) return;
-    Promise.all(answers)
+    if (!objects && !finishPending) return;
+    const finish = finishPending;
+    // One after the other: both answers rewrite the same room_scan JSON, so together they could drop a flag.
+    (async () => {
+      if (objects) await markScanReviewed(roomId, imported);
+      if (finish) await markFinishReviewed(roomId);
+    })()
       .then(() => queryClient.invalidateQueries({ queryKey: ["room", roomId] }))
       .catch(() => { /* the question comes back next visit; anything imported stays (never offered twice) */ });
   };

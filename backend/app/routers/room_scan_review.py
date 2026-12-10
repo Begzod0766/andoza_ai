@@ -35,6 +35,12 @@ _FRAME_TYPES = {"image/jpeg"}
 _PHOTO_TYPES = {"image/jpeg", "image/png", "image/webp"}
 
 
+async def _lock_fresh(room, db) -> None:
+    """Re-read the room under a row lock before rewriting room_scan: every writer replaces the whole
+    JSON, so a key another request wrote meanwhile (review_done, finish_review_done, glb_path) is kept."""
+    await db.refresh(room, with_for_update=True)
+
+
 class ReviewBody(BaseModel):
     imported: bool = False
 
@@ -82,6 +88,7 @@ async def room_scan_review(room_id: UUID, body: ReviewBody, current_user: Curren
     room = await _get_owned_room(room_id, current_user.id, db)
     if not room.room_scan:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Skan topilmadi")
+    await _lock_fresh(room, db)
     room.room_scan = {**room.room_scan, "review_done": True}
 
     stage = None
@@ -125,12 +132,12 @@ async def _run_finish(room, db, current_user, source: str, images, wall_ids) -> 
             user_id=uid, room_id=rid, source=source, images=images, wall_ids=wall_ids)
     except Exception:
         logger.exception("finish analysis failed room=%s", rid)
-        await db.refresh(room)  # keep keys written meanwhile (e.g. glb_path)
+        await _lock_fresh(room, db)
         room.room_scan = {**room.room_scan, "finish_status": "failed",
                           "finish_status_at": datetime.now(timezone.utc).isoformat()}
         await db.commit()
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, _FAIL_UZ)
-    await db.refresh(room)  # keep keys written meanwhile (e.g. glb_path)
+    await _lock_fresh(room, db)
     room.room_scan = {
         **room.room_scan, "finish_analysis": result, "finish_status": "done",
         "finish_status_at": datetime.now(timezone.utc).isoformat(), "finish_review_done": False,
@@ -190,6 +197,7 @@ async def room_scan_finish_review(room_id: UUID, current_user: CurrentUser, db: 
     room = await _get_owned_room(room_id, current_user.id, db)
     if not room.room_scan:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Skan topilmadi")
+    await _lock_fresh(room, db)
     room.room_scan = {**room.room_scan, "finish_review_done": True}
     await db.flush()
     return {"finish_review_done": True}

@@ -246,6 +246,17 @@ describe('ScanReviewSheet', () => {
     await waitFor(() => expect(markFinishReviewed).toHaveBeenCalledWith('r1'))
   })
 
+  it('sends the finish answer only after the objects answer is saved (no lost flag)', async () => {
+    let saveObjects: (v: unknown) => void = () => {}
+    markScanReviewed.mockReturnValue(new Promise((res) => { saveObjects = res }))
+    renderSheet({ s: scan({ finish_analysis: ANALYSIS }) })
+    fireEvent.click(await screen.findByRole('button', { name: "Xonaga qo'shish (1)" }))
+    await waitFor(() => expect(markScanReviewed).toHaveBeenCalledWith('r1', true))
+    expect(markFinishReviewed).not.toHaveBeenCalled()
+    saveObjects({ review_done: true, stage: 'tayyor' })
+    await waitFor(() => expect(markFinishReviewed).toHaveBeenCalledWith('r1'))
+  })
+
   it("with only the finish part, Xonaga qo'shish confirms it", async () => {
     renderSheet({ s: scan({ ...noObjects, finish_analysis: ANALYSIS }) })
     fireEvent.click(await screen.findByRole('button', { name: "Xonaga qo'shish" }))
