@@ -75,6 +75,19 @@
         "label": "Machine type",
         "washer": "Laundry",
         "dishwasher": "Dishwasher"
+      },
+      "finish": {
+        "title": "Walls and floor",
+        "all_walls": "All walls",
+        "floor": "Floor",
+        "add_photos": "Show the room as it really is — add 3–6 photos",
+        "pick": "Add a photo",
+        "analyze": "Analyze",
+        "analyzing": "Analyzing…",
+        "failed": "Could not analyze, try again later",
+        "count": "{{n}} / 6 photos",
+        "remove_photo": "Remove photo",
+        "add": "Add to room"
       }
     },
     "skan": {
@@ -2364,11 +2377,13 @@
             "We use outside services to run the app; they receive only what they need:",
             "• SMS provider (Eskiz or Playmobile): your phone number, to send the sign-in code.",
             "• AI services (OpenAI or Google Gemini): your text prompt and general information about the room, for the AI designer and explanations.",
+            "• Wall and floor analysis (through an AI service): photos and scan frames sent to read the room's finish are deleted right after the analysis; only the result (finish type and colour) is kept.",
             "• Tripo (3D model generation): a product photo when a 3D model is made from it.",
             "• OpenStreetMap: map tiles are requested to show the craftsmen map, which exposes your device's IP address.",
             "• Servers and file storage: data is kept on protected servers.",
             "• Sentry (server errors): when an error happens on the server, its technical details (which request, which line of code) are sent so we can fix it.",
-            "• Google Firebase (Crashlytics and Analytics): crash reports and usage events from the mobile app, see section 10.", "• PostHog and Yandex Metrica (website analytics): only with your consent, see section 11.",
+            "• Google Firebase (Crashlytics and Analytics): crash reports and usage events from the mobile app, see section 10.",
+            "• PostHog and Yandex Metrica (website analytics): only with your consent, see section 11.",
             "We may disclose data to authorities where the law requires it."
           ]
         },

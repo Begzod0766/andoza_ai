@@ -6,4 +6,4 @@
  */
 export const PRIVACY_CONTACT = "rimefara22@gmail.com";
 
-export const PRIVACY_UPDATED = "2026-12-09";
+export const PRIVACY_UPDATED = "2026-12-10";

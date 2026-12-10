@@ -8,16 +8,18 @@ import { render, screen, fireEvent, waitFor, within } from '@testing-library/rea
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useRoomStore } from '@/store/roomStore'
-import type { RoomScan, ScanMatchItem, ScanCatalogPick } from '@/lib/api/rooms'
+import type { FinishAnalysis, RoomScan, ScanMatchItem, ScanCatalogPick } from '@/lib/api/rooms'
 import { ScanReviewSheet } from './ScanReviewSheet'
 
 const getScanMatches = vi.fn()
 const markScanReviewed = vi.fn()
+const markFinishReviewed = vi.fn()
 
 vi.mock('@/lib/api/rooms', async (orig) => ({
   ...(await orig<typeof import('@/lib/api/rooms')>()),
   getScanMatches: (...a: unknown[]) => getScanMatches(...a),
   markScanReviewed: (...a: unknown[]) => markScanReviewed(...a),
+  markFinishReviewed: (...a: unknown[]) => markFinishReviewed(...a),
 }))
 
 const pick = (id: string, name: string, extra: Partial<ScanCatalogPick> = {}): ScanCatalogPick => ({
@@ -65,14 +67,22 @@ beforeEach(() => {
   useRoomStore.getState().resetRoom()
   getScanMatches.mockReset().mockResolvedValue({ review_done: false, items: ITEMS })
   markScanReviewed.mockReset().mockResolvedValue({ review_done: true, stage: 'tayyor' })
+  markFinishReviewed.mockReset().mockResolvedValue({ finish_review_done: true })
 })
+
+const ANALYSIS: FinishAnalysis = {
+  source: 'photos', analyzed_at: '2026-12-10T10:00:00Z',
+  walls: { ALL: { kind: 'paint', color: '#EEEEEE', confidence: 0.9 } },
+  floor: { type: 'laminate', color: '#A07850', confidence: 0.8 },
+}
+const noObjects = { object_count: 0, objects: [] }
 
 describe('ScanReviewSheet', () => {
   it('opens with the found items, low confidence unticked', async () => {
     renderSheet()
     await screen.findByText('Divan · 2.1 m')
     expect(sheet().className).toContain('translate-y-0')
-    expect(screen.getByRole('heading').textContent).toBe('Skanerda topildi')
+    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Skanerda topildi')
     expect(getScanMatches).toHaveBeenCalledWith('r1')
     expect((screen.getByRole('checkbox', { name: 'Divan' }) as HTMLInputElement).checked).toBe(true)
     expect((screen.getByRole('checkbox', { name: 'Stul' }) as HTMLInputElement).checked).toBe(false)
@@ -196,5 +206,58 @@ describe('ScanReviewSheet', () => {
     const washer = within(owned).getByText('Kir yuvish mashinasi').closest('li')!
     fireEvent.click(within(washer).getByRole('button', { name: 'Almashtiriladi' }))
     expect(useRoomStore.getState().washers.find((w) => w.id === 'w0')!.replacedBy).toBeTruthy()
+  })
+
+  it('opens by itself with an analysis and no objects', async () => {
+    renderSheet({ s: scan({ ...noObjects, finish_analysis: ANALYSIS }) })
+    await screen.findByRole('heading', { name: 'Devor va pol' })
+    expect(sheet().className).toContain('translate-y-0')
+    expect(getScanMatches).not.toHaveBeenCalled()
+  })
+
+  it('does not open by itself once the finish is reviewed', () => {
+    renderSheet({ s: scan({ ...noObjects, finish_analysis: ANALYSIS, finish_review_done: true }) })
+    expect(sheet().className).toContain('translate-y-full')
+  })
+
+  it('opens again when an analysis arrives after the furniture review', async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const ui = (s: RoomScan) => <QueryClientProvider client={qc}><Harness s={s} /></QueryClientProvider>
+    const { rerender } = render(ui(scan({ review_done: true })))
+    expect(sheet().className).toContain('translate-y-full')
+    rerender(ui(scan({ review_done: true, finish_analysis: ANALYSIS })))
+    await screen.findByRole('heading', { name: 'Devor va pol' })
+    expect(sheet().className).toContain('translate-y-0')
+  })
+
+  it('✕ on a self-opened finish sheet marks the finish reviewed (not the furniture)', async () => {
+    renderSheet({ s: scan({ ...noObjects, finish_analysis: ANALYSIS }) })
+    await screen.findByRole('heading', { name: 'Devor va pol' })
+    fireEvent.click(screen.getByRole('button', { name: 'Yopish' }))
+    await waitFor(() => expect(markFinishReviewed).toHaveBeenCalledWith('r1'))
+    expect(markScanReviewed).not.toHaveBeenCalled()
+    expect(sheet().className).toContain('translate-y-full')
+  })
+
+  it("Xonaga qo'shish marks both reviews", async () => {
+    renderSheet({ s: scan({ finish_analysis: ANALYSIS }) })
+    fireEvent.click(await screen.findByRole('button', { name: "Xonaga qo'shish (1)" }))
+    await waitFor(() => expect(markScanReviewed).toHaveBeenCalledWith('r1', true))
+    await waitFor(() => expect(markFinishReviewed).toHaveBeenCalledWith('r1'))
+  })
+
+  it("with only the finish part, Xonaga qo'shish confirms it", async () => {
+    renderSheet({ s: scan({ ...noObjects, finish_analysis: ANALYSIS }) })
+    fireEvent.click(await screen.findByRole('button', { name: "Xonaga qo'shish" }))
+    await waitFor(() => expect(markFinishReviewed).toHaveBeenCalledWith('r1'))
+    expect(markScanReviewed).not.toHaveBeenCalled()
+    await waitFor(() => expect(sheet().className).toContain('translate-y-full'))
+  })
+
+  it('from the ⋮ row a scan without objects or analysis offers the photo step', async () => {
+    renderSheet({ s: scan(noObjects) })
+    fireEvent.click(screen.getByRole('button', { name: 'menu-row' }))
+    await screen.findByRole('button', { name: 'Tahlil qilish' })
+    expect(sheet().className).toContain('translate-y-0')
   })
 })

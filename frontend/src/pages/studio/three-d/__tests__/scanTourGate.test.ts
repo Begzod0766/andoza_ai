@@ -18,6 +18,10 @@ describe('scanHoldsTour', () => {
     expect(scanNeedsReview(scan({ review_done: true }))).toBe(false)
     expect(scanNeedsReview(scan({ objects: [] }))).toBe(false)
     expect(scanNeedsReview(null)).toBe(false)
+    // a finish analysis not reviewed yet holds the tour too, even with no objects (2026-12-10)
+    const fa = { source: 'photos', analyzed_at: 'x', walls: {}, floor: null } as const
+    expect(scanNeedsReview(scan({ objects: [], finish_analysis: fa }))).toBe(true)
+    expect(scanNeedsReview(scan({ objects: [], finish_analysis: fa, finish_review_done: true }))).toBe(false)
   })
 })
 

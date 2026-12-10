@@ -75,6 +75,19 @@
         "label": "Mashina turi",
         "washer": "Kir yuvish",
         "dishwasher": "Idish yuvish"
+      },
+      "finish": {
+        "title": "Devor va pol",
+        "all_walls": "Hamma devorlar",
+        "floor": "Pol",
+        "add_photos": "Xonani haqiqiy ko'rinishga keltirish — 3–6 ta rasm qo'shing",
+        "pick": "Rasm qo'shish",
+        "analyze": "Tahlil qilish",
+        "analyzing": "Tahlil qilinmoqda…",
+        "failed": "Tahlil qilib bo'lmadi, keyinroq urinib ko'ring",
+        "count": "{{n}} / 6 ta rasm",
+        "remove_photo": "Rasmni olib tashlash",
+        "add": "Xonaga qo'shish"
       }
     },
     "skan": {
@@ -2364,11 +2377,13 @@
             "Xizmat ishlashi uchun quyidagi tashqi xizmatlardan foydalanamiz; ularga faqat kerakli ma'lumot yuboriladi:",
             "• SMS provayder (Eskiz yoki Playmobile): kirish kodini yuborish uchun telefon raqamingiz.",
             "• Sun'iy intellekt xizmatlari (OpenAI yoki Google Gemini): AI dizayner va tushuntirishlar uchun sizning matn so'rovingiz va xona haqidagi umumiy ma'lumot.",
+            "• Devor va pol tahlili (sun'iy intellekt xizmati orqali): xona qoplamasini aniqlash uchun yuborilgan rasmlar va skaner kadrlari tahlildan so'ng darhol o'chiriladi; faqat natija (qoplama turi va rangi) saqlanadi.",
             "• Tripo (3D model yaratish): mahsulot rasmidan 3D model yaratilganda o'sha rasm.",
             "• OpenStreetMap: ustalar xaritasini ko'rsatish uchun xarita bo'laklari so'raladi, bunda qurilmangizning IP manzili ko'rinadi.",
             "• Serverlar va fayl saqlash: ma'lumotlar xavfsiz serverlarda saqlanadi.",
             "• Sentry (server xatolari): serverda xato yuz berganda uning texnik tafsilotlari (qaysi so'rovda, qaysi kod qatorida) xatolarni tuzatish uchun yuboriladi.",
-            "• Google Firebase (Crashlytics va Analytics): mobil ilovadan ilova xatolari va foydalanish hodisalari, batafsil 10-bo'limda.", "• PostHog va Yandex Metrika (sayt analitikasi): faqat roziligingiz bilan, batafsil 11-bo'limda.",
+            "• Google Firebase (Crashlytics va Analytics): mobil ilovadan ilova xatolari va foydalanish hodisalari, batafsil 10-bo'limda.",
+            "• PostHog va Yandex Metrika (sayt analitikasi): faqat roziligingiz bilan, batafsil 11-bo'limda.",
             "Qonun talab qilgan hollarda vakolatli organlarga ma'lumot berishimiz mumkin."
           ]
         },

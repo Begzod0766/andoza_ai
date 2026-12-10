@@ -230,6 +230,26 @@ export async function markScanReviewed(
 }
 
 /**
+ * The fallback photos of the room (spec 2026-12-10): 3–6 images (already downscaled), read by the vision
+ * model into room_scan.finish_analysis. 429 carries the daily-limit message, 502 a model failure.
+ */
+export async function uploadFinishPhotos(
+  roomId: string,
+  files: Blob[],
+): Promise<{ finish_analysis: FinishAnalysis; finish_review_done: false }> {
+  const form = new FormData();
+  files.forEach((f, i) => form.append("photos", f, `photo-${i + 1}.jpg`));
+  return apiClient<{ finish_analysis: FinishAnalysis; finish_review_done: false }>(
+    `/rooms/${roomId}/room-scan/photos`, { method: "POST", body: form },
+  );
+}
+
+/** The owner has answered «Devor va pol» in the scan sheet. */
+export async function markFinishReviewed(roomId: string): Promise<{ finish_review_done: true }> {
+  return apiClient<{ finish_review_done: true }>(`/rooms/${roomId}/room-scan/finish-review`, { method: "POST" });
+}
+
+/**
  * The room was changed elsewhere after the `expected_updated_at` the PATCH sent (409), so nothing was
  * written. Told by the status: the server's message is in the app's language.
  */
