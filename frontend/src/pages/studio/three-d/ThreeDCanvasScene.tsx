@@ -1123,7 +1123,7 @@ export function ThreeDCanvasScene({
         <group position={slidingId === room.id && slideLive ? [slideLive.cx, 0, slideLive.cz] : [0, 0, 0]}>
         <DraggableFurnitureModels controlsRef={controlsRef} roomW={W} roomD={D} toolMode={toolMode} selectedId={selectedFurId} onSelectItem={selectFurniture}
           onDelete={(id) => { useRoomStore.getState().removeFurniture(id); selectFurniture(null); }}
-          selectedPart={selectedPart} onSelectPart={selectFurniturePart} onReplaceOwned={onReplaceOwned} />
+          selectedPart={selectedPart} onSelectPart={selectFurniturePart} onReplaceOwned={onReplaceOwned} onDeselect={() => selectFurniture(null)} />
         {/* LiDAR scan reference: GLB overlay + object ghost boxes. Gated by
             the "Skan ko'rinishi" toggle; renders nothing for manual rooms. */}
         <RoomScanReference

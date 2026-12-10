@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useDropHiddenSelection } from './three-d/useDropHiddenSelection';
 import { nearestWallAlong } from "@/lib/furnitureMount";
 import { CameraBar } from "./three-d/CameraBar";
 import { PhoneTopTools } from "./three-d/PhoneTopTools";
@@ -513,6 +514,9 @@ export default function ThreeDPage() {
   }, []);
   // The owned piece whose «Almashtiriladi» was tapped (scan sheet or its card): its catalog picker opens from this.
   const [ownedReplace, setOwnedReplace] = useState<string | null>(null);
+  // A selected owned piece that stops being drawn (a choice from the card, the scan sheet or a
+  // replace) lets go of the selection: the Delete key must not reach a piece the user cannot see.
+  useDropHiddenSelection(selectedFurId, setSelectedFurId);
   const hasScanObjects = (room.room_scan?.objects?.length ?? 0) > 0;
   const openOpeningSheet = useCallback((sel: OpeningSel) => { setShowPanel(false); setScanSheet(false); setOpeningSheet(sel); }, []);
   const closeOpeningSheet = useCallback(() => setOpeningSheet(null), []);
@@ -1504,6 +1508,7 @@ export default function ThreeDPage() {
         setScanSwap={setScanSwap}
         ownedReplace={ownedReplace}
         setOwnedReplace={setOwnedReplace}
+        onOwnedReplaced={pickFurniture}
         setReplacedGhosts={setReplacedGhosts}
         elementsSheetOpen={elementsSheetOpen}
         setElementsSheetOpen={setElementsSheetOpen}

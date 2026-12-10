@@ -11,6 +11,33 @@ import type { RadialState } from "./useSurfaceRadialMenu";
 import type { WallFrame } from "./openingGeometry";
 
 /**
+ * An owned piece's «Almashtiriladi»: the catalog picker scoped to the piece's category (null shows
+ * every model). Picking a model puts it where the owned one stood, hides the owned one, and hands
+ * the new id back.
+ */
+export function OwnedReplacePicker({ ownedId, onClose, onReplaced }: {
+  ownedId: string;
+  onClose: () => void;
+  onReplaced?: (newId: string) => void;
+}) {
+  const category = useRoomStore((s) => {
+    const fid = s.furniture.find((f) => f.id === ownedId)?.furniture_id;
+    return s.catalogFurniture.find((c) => c.id === fid)?.category ?? null;
+  });
+  return (
+    <AddObjectSheet
+      onClose={onClose}
+      initialSection="furniture"
+      initialCategory={category}
+      onPick={(furnitureId) => {
+        const newId = useRoomStore.getState().replaceOwnedFurniture(ownedId, furnitureId);
+        if (newId) onReplaced?.(newId);
+      }}
+    />
+  );
+}
+
+/**
  * Floating sheets and overlays anchored to the 3D studio page (not the
  * canvas itself): the "add object" / catalog-swap sheets, the door/window
  * settings sheet, the new-window confirmation sheet, the AI builder sheet,
@@ -19,7 +46,7 @@ import type { WallFrame } from "./openingGeometry";
  */
 export function ThreeDOverlaySheets({
   showAddSheet, setShowAddSheet, addSheetSection,
-  scanSwap, setScanSwap, ownedReplace, setOwnedReplace, setReplacedGhosts,
+  scanSwap, setScanSwap, ownedReplace, setOwnedReplace, onOwnedReplaced, setReplacedGhosts,
   elementsSheetOpen, setElementsSheetOpen,
   pendingWindowSpot, setPendingWindowSpot,
   wallGeom, computeOpeningRect, addElement, setSelectedWall,
@@ -34,6 +61,8 @@ export function ThreeDOverlaySheets({
   /** The owned («Sizniki») piece being replaced: its catalog picker is open while set. */
   ownedReplace: string | null;
   setOwnedReplace: Dispatch<SetStateAction<string | null>>;
+  /** The new piece that took the owned one's place: the page selects it, so the swap shows. */
+  onOwnedReplaced?: (newId: string) => void;
   setReplacedGhosts: Dispatch<SetStateAction<Set<number>>>;
   elementsSheetOpen: boolean;
   setElementsSheetOpen: Dispatch<SetStateAction<boolean>>;
@@ -70,12 +99,6 @@ export function ThreeDOverlaySheets({
 }) {
   // The wall a new window goes on: a panorama takes its size from it (phone QA 2026-12, K8).
   const ceilingHeightMm = useRoomStore((s) => s.ceilingHeight);
-  // The replaced piece's catalog category scopes the picker; null shows every model.
-  const ownedReplaceCategory = useRoomStore((s) => {
-    if (!ownedReplace) return null;
-    const fid = s.furniture.find((f) => f.id === ownedReplace)?.furniture_id;
-    return s.catalogFurniture.find((c) => c.id === fid)?.category ?? null;
-  });
   const pendingWallFrame = pendingWindowSpot ? wallGeom(pendingWindowSpot.wallId) : null;
   const pendingWallLengthMm = pendingWallFrame ? pendingWallFrame.length * 1000 : undefined;
   function handleNewWindowConfirm(values: NewWindowValues) {
@@ -112,12 +135,7 @@ export function ThreeDOverlaySheets({
       {/* An owned piece's «Almashtiriladi»: the same picker, scoped to its category; the store puts
           the new model where the owned one stood and hides the owned one. */}
       {ownedReplace && (
-        <AddObjectSheet
-          onClose={() => setOwnedReplace(null)}
-          initialSection="furniture"
-          initialCategory={ownedReplaceCategory}
-          onPick={(furnitureId) => { useRoomStore.getState().replaceOwnedFurniture(ownedReplace, furnitureId); }}
-        />
+        <OwnedReplacePicker ownedId={ownedReplace} onClose={() => setOwnedReplace(null)} onReplaced={onOwnedReplaced} />
       )}
       <RoomSettingsSheet open={elementsSheetOpen} onClose={() => setElementsSheetOpen(false)} />
       <NewWindowSheet

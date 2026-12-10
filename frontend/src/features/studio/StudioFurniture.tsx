@@ -24,6 +24,7 @@ import { multiTouchGuard } from '@/lib/multiTouchGuard'
 import { useHoldToDelete } from "@/hooks/useHoldToDelete";
 import { useInViewCard } from "./useInViewCard";
 import { FurnitureCard } from "./FurnitureCard";
+import { ownedChoiceHandler } from "./ownedChoice";
 import { turnFurnitureBy } from "@/lib/furnitureTurn";
 import { showToast } from "@/components/ui/Toast";
 import { useTranslation } from "react-i18next";
@@ -769,6 +770,7 @@ export function DraggableFurnitureModels({
   selectedPart,
   onSelectPart,
   onReplaceOwned,
+  onDeselect,
 }: {
   controlsRef: RefObject<OrbitControlsImpl | null>
   roomW: number
@@ -781,6 +783,8 @@ export function DraggableFurnitureModels({
   onSelectPart: (part: SelectedPart | null) => void
   /** «Almashtiriladi» on an owned piece's card: the page opens its catalog picker. */
   onReplaceOwned?: (id: string) => void
+  /** Lets go of the selection: an owned piece set to anything but «Qoladi» is no longer drawn. */
+  onDeselect?: () => void
 }) {
   const { t } = useTranslation()
   const furniture = useRoomStore((s) => s.furniture)
@@ -1411,10 +1415,7 @@ export function DraggableFurnitureModels({
             onSelectPart={onSelectPart}
             displayInfo={resolveDisplayInfo(item)}
             onTurn={isHung(item) ? undefined : () => turnBy(item.id)}
-            onOwnedChoice={item.owned ? (c) => {
-              if (c === 'replaced') onReplaceOwned?.(item.id)
-              else useRoomStore.getState().setOwnedFurnitureChoice(item.id, c)
-            } : undefined}
+            onOwnedChoice={item.owned ? ownedChoiceHandler(item.id, onReplaceOwned, onDeselect) : undefined}
           />
         </Suspense>
       ))}
