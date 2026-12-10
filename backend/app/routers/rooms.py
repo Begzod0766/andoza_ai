@@ -16,7 +16,17 @@ from app.api.v1.deps import CurrentUser, DbSession
 from app.core.storage import absolute_media_url, delete_file, download_file, upload_file
 from app.models.apartment import Apartment
 from app.models.room import Room
-from app.schemas.room import RoomCreate, RoomGeometry, RoomOut, RoomUpdate, Wall, WallCreate, WallElement, WallUpdate
+from app.schemas.room import (
+    RoomCreate,
+    RoomGeometry,
+    RoomOut,
+    RoomUpdate,
+    Wall,
+    WallCreate,
+    WallElement,
+    WallUpdate,
+    fit_openings,
+)
 from app.schemas.room_scan import parse_captured_room
 from app.services.room_geometry import compute_metrics as _compute_metrics_impl
 from app.services.room_scan_converter import convert_captured_room
@@ -144,6 +154,10 @@ async def upload_room_scan(
     usdz_key = f"scans/{current_user.id}/{uuid_module.uuid4()}.usdz"
     await upload_file(data, usdz_key, content_type="model/vnd.usdz+zip")
 
+    # The re-converted scan gets the same fitting as a new room (RoomCreate):
+    # an opening a bit taller than the ceiling or wider than a short jog wall
+    # must not 422 the upload and lose the scan.
+    fit_openings(conv.geometry, conv.ceiling_h)
     # Overwrite geometry + metrics from the server conversion (source of truth).
     room.geometry = conv.geometry.model_dump()
     room.ceiling_h = conv.ceiling_h
