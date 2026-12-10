@@ -953,6 +953,15 @@ def screed_thickness_mm(room: "Room") -> float | None:
     return float(min(SCREED_MM_MAX, max(SCREED_MM_MIN, mm)))
 
 
+def _strip_band_m(heights: dict, wall_id: str, ceiling_h_m: float) -> float | None:
+    """How high the old tile goes on a wall, metres (its own wallStripHeightMm, else "ALL"; never
+    under 30 cm, never past the ceiling); None when no usable height was given: the whole wall."""
+    mm = heights[wall_id] if wall_id in heights else heights.get("ALL")
+    if isinstance(mm, bool) or not isinstance(mm, (int, float)) or not math.isfinite(mm) or mm <= 0:
+        return None
+    return min(ceiling_h_m, max(TILE_BAND_MIN_M, mm / 1000))
+
+
 def _wall_strip_areas(room: "Room") -> dict[str, float]:
     """{"paint_wallpaper"|"tile": net m²} of the walls whose old finish comes off
     (designState.demolition.walls, keyed by wall id or "ALL"; a wall's own key wins over "ALL",
@@ -962,6 +971,8 @@ def _wall_strip_areas(room: "Room") -> dict[str, float]:
     if not isinstance(walls_pick, dict):
         return {}
     ceiling_h_m = _to_metres(_float(room.ceiling_h, 2.7))
+    heights = demolition.get("wallStripHeightMm")
+    strip_heights = heights if isinstance(heights, dict) else {}
     out: dict[str, float] = {}
     for wall in (room.geometry or {}).get("walls", []) or []:
         wall_id = str(wall.get("id", ""))
@@ -969,11 +980,17 @@ def _wall_strip_areas(room: "Room") -> dict[str, float]:
         if kind not in _WALL_STRIP:
             continue
         length_m = _to_metres(float(wall.get("length", 0) or 0))
-        openings = sum(
-            _to_metres(float(el.get("width", 0) or 0)) * _to_metres(float(el.get("height", 0) or 0))
-            for el in wall.get("elements", []) or []
-        )
-        out[kind] = out.get(kind, 0.0) + max(0.0, length_m * ceiling_h_m - openings)
+        band_m = _strip_band_m(strip_heights, wall_id, ceiling_h_m) if kind == "tile" else None
+        if band_m is not None:
+            openings = sum(_band_opening_m2(el, band_m) for el in wall.get("elements", []) or [])
+            area = length_m * band_m - openings
+        else:
+            openings = sum(
+                _to_metres(float(el.get("width", 0) or 0)) * _to_metres(float(el.get("height", 0) or 0))
+                for el in wall.get("elements", []) or []
+            )
+            area = length_m * ceiling_h_m - openings
+        out[kind] = out.get(kind, 0.0) + max(0.0, area)
     return out
 
 

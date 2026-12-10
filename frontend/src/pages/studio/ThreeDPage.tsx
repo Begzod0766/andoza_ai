@@ -37,6 +37,7 @@ import { fitDeviceHeightMm } from "@/lib/placement";
 import { HoldDeleteButton } from "@/hooks/useHoldToDelete";
 import { OpeningSheet } from "@/components/studio/OpeningSheet";
 import { ScanReviewSheet } from "@/components/studio/ScanReviewSheet";
+import { useApplyFinishAnalysis } from "@/components/studio/ScanFinishSection";
 import type { OpeningSel } from "@/components/studio/WallOpenings";
 import { useToast } from "@/components/ui/Toast";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
@@ -66,6 +67,7 @@ import { RoomScene } from "./three-d/RoomShell";
 import { useExclusiveSelection } from "./three-d/useExclusiveSelection";
 import { useSurfaceRadialMenu } from "./three-d/useSurfaceRadialMenu";
 import { buildRadialItems, type RingFixture } from "./three-d/radialMenuItems";
+import { canRestoreExistingFinish } from "@/lib/existingFinish";
 import type { RadialItem } from "@/components/studio/SurfaceRadialMenu";
 import { mebelRingHasPieces } from "./three-d/mebelRing";
 import { hangFromCeiling, hangOnWall, placeOnFloor, type MebelPick } from "@/features/studio/placeAt";
@@ -520,7 +522,8 @@ export default function ThreeDPage() {
   // A selected owned piece that stops being drawn (a choice from the card, the scan sheet or a
   // replace) lets go of the selection: the Delete key must not reach a piece the user cannot see.
   useDropHiddenSelection(selectedFurId, setSelectedFurId);
-  const hasScanObjects = (room.room_scan?.objects?.length ?? 0) > 0;
+  // A finish analysis the design has not taken yet: its confident items become «Hozirgi holat».
+  useApplyFinishAnalysis(room.room_scan, roomReady);
   const openOpeningSheet = useCallback((sel: OpeningSel) => { setShowPanel(false); setScanSheet(false); setOpeningSheet(sel); }, []);
   const closeOpeningSheet = useCallback(() => setOpeningSheet(null), []);
   useEffect(() => { if (showPanel) { setOpeningSheet(null); setScanSheet(false); } }, [showPanel]);
@@ -1127,7 +1130,8 @@ export default function ThreeDPage() {
             ? { on: moveRoomsOn, toggle: toggleMoveRooms } : undefined}
           gallery={savedRenders.length > 0 && showsEditingCorners({ panorama, cameraStation })
             ? { count: savedRenders.length, open: () => { setRenderMode('gallery'); setShowRender(true); } } : undefined}
-          scanItems={hasScanObjects ? () => setScanSheetOpen(true) : undefined}
+          // The sheet (furniture and «Devor va pol» with its photo step) is there for any scanned room.
+          scanItems={hasScan ? () => setScanSheetOpen(true) : undefined}
           // The stage and the room's kind lead the menu (owner's brief 2026-12-02, «ha, topshir»).
           top={!planShown ? (
             <PhoneMenuRows
@@ -1544,6 +1548,13 @@ export default function ThreeDPage() {
           setCornice: (trim) => useRoomStore.getState().setDesignState({ cornice: trim }),
           setSkirting: (trim) => useRoomStore.getState().setDesignState({ skirting: trim }),
           setPlasterLayer: (mm) => useRoomStore.getState().setDesignState({ plaster: { thicknessMm: mm } }),
+          restoreExistingFinish: {
+            can: (target) => {
+              const st = useRoomStore.getState();
+              return canRestoreExistingFinish(st.designState, target, st.geometry.walls.map((w) => w.id));
+            },
+            run: (target) => useRoomStore.getState().restoreExistingFinish(target),
+          },
           // Settings ride across a switch, as the panel does it: a border
           // width chosen for one profile is still what the room wants.
           setCeilingDesign: (id) => useRoomStore.getState().setDesignState({

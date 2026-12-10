@@ -43,3 +43,39 @@ async def test_newer_models_take_max_completion_tokens_and_their_own_temperature
     sent = await _send(model)
     assert sent["max_completion_tokens"] == 900
     assert "max_tokens" not in sent and "temperature" not in sent
+
+
+_TOOLS = [{"name": "report_finish", "description": "d", "input_schema": {"type": "object", "properties": {}}}]
+
+
+async def _send_tools(**extra) -> dict:
+    sent: dict = {}
+    with patch.object(llm.settings, "AI_FEATURES_ENABLED", True), \
+         patch.object(llm, "get_client", return_value=_client(sent)):
+        await llm.call_llm(model="gpt-4.1-mini", system="s", messages=[{"role": "user", "content": "hi"}],
+                           tools=_TOOLS, **extra)
+    return sent
+
+
+@pytest.mark.asyncio
+async def test_tool_choice_forces_named_function():
+    sent = await _send_tools(tool_choice="report_finish")
+    assert sent["tool_choice"] == {"type": "function", "function": {"name": "report_finish"}}
+
+
+@pytest.mark.asyncio
+async def test_no_tool_choice_by_default():
+    sent = await _send_tools()
+    assert "tool_choice" not in sent
+
+
+def test_vision_model_defaults():
+    with patch.object(llm.settings, "AI_MODEL_VISION", ""), \
+         patch.object(llm.settings, "AI_MODEL_BUILDER", "gpt-4.1"):
+        assert llm.vision_model() == "gpt-4o-mini"
+    with patch.object(llm.settings, "AI_MODEL_VISION", ""), \
+         patch.object(llm.settings, "AI_MODEL_BUILDER", "gemini-2.5-flash"):
+        assert llm.vision_model() == "gemini-2.5-flash-lite"
+    with patch.object(llm.settings, "AI_MODEL_VISION", "my-vision"), \
+         patch.object(llm.settings, "AI_MODEL_BUILDER", "gemini-2.5-flash"):
+        assert llm.vision_model() == "my-vision"

@@ -106,12 +106,27 @@ async def check_and_increment_budget_for(user_id: str, pool: str, limit: int) ->
         raise BudgetExceededError()
 
 
+async def refund_budget(user_id: str, pool: str) -> None:
+    """Give back one try of *pool* (the work it paid for failed), never below 0."""
+    redis = get_redis()
+    key = _budget_key(user_id, pool)
+    if int(await redis.decr(key)) < 0:
+        await redis.set(key, 0, keepttl=True)
+
+
 async def budget_exhausted(user_id: str, pool: str, limit: int) -> bool:
     """Whether *pool* is already used up today, without counting a try. For a caller
     that must refuse an over-limit user before doing outside work (fetching a
     Pinterest pin), but counts the try only once that work has succeeded."""
     count = await get_redis().get(_budget_key(user_id, pool))
     return count is not None and int(count) >= limit
+
+
+def vision_model() -> str:
+    """The model for reading photos: AI_MODEL_VISION, else a cheap one of the active provider."""
+    if settings.AI_MODEL_VISION:
+        return settings.AI_MODEL_VISION
+    return "gemini-2.5-flash-lite" if settings.AI_MODEL_BUILDER.startswith("gemini") else "gpt-4o-mini"
 
 
 # ---------------------------------------------------------------------------
@@ -336,6 +351,7 @@ async def call_llm(
     timeout: Optional[float] = None,
     max_retries: int = 3,
     temperature: Optional[float] = None,
+    tool_choice: Optional[str] = None,
 ) -> LLMMessage:
     """Call the OpenAI API with exponential backoff.
 
@@ -388,6 +404,8 @@ async def call_llm(
 
     if tools:
         kwargs["tools"] = _to_openai_tools(tools)
+        if tool_choice:
+            kwargs["tool_choice"] = {"type": "function", "function": {"name": tool_choice}}
 
     last_exc: Optional[Exception] = None
     for attempt in range(max_retries):

@@ -15,7 +15,7 @@ const CEILING_ENV = surfaceFinish('plaster').envMapIntensity;
 import { parquetBoardsFor, withBoardGrain } from "@/lib/parquetBoards";
 import { kelvinToHex } from "@/lib/lightCatalog";
 import { requestSharedTexture, textureFetchUrl } from "@/lib/sharedWallTexture";
-import { FLOOR_COLORS, UNCONFIGURED_FLOOR_COLOR, noRaycast } from "./constants";
+import { floorBaseColor, UNCONFIGURED_FLOOR_COLOR, noRaycast } from "./constants";
 import { WallFade } from "@/features/studio/diorama";
 
 /**
@@ -24,9 +24,11 @@ import { WallFade } from "@/features/studio/diorama";
  */
 
 export const WoodFloor = memo(function WoodFloor({
-  width, depth, floorType, floorTexture, floorTextureSettings, floorPattern, floorConfigured = true, isSelected, onClick,
+  width, depth, floorType, baseColor, floorTexture, floorTextureSettings, floorPattern, floorConfigured = true, isSelected, onClick,
 }: {
   width: number; depth: number; floorType: string;
+  /** The colour to draw the type in (the room's old floor colour, «Hozirgi holat»); default the type's. */
+  baseColor?: string;
   floorTexture?: string | null;
   floorTextureSettings?: { repeatX: number; repeatY: number; offsetX: number; offsetY: number; rotation: number } | null;
   /** Real-geometry laying pattern (Naqsh). When set (and no custom image
@@ -40,7 +42,7 @@ export const WoodFloor = memo(function WoodFloor({
   onClick?: () => void;
 }) {
   const { invalidate } = useThree();
-  const floorColor = FLOOR_COLORS[floorType] ?? FLOOR_COLORS.parquet;
+  const floorColor = floorBaseColor({ floorType, renderFloorColor: baseColor });
   // Kafel is glossy, parket half so — the name is what says how it behaves in
   // light, and one set of numbers for every floor made them all look alike.
   const flatFinish = floorFinish(floorType);

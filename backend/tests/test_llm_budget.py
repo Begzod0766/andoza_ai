@@ -104,3 +104,23 @@ async def _exhaustion_steps(budget_exhausted, check_and_increment_budget_for):
     await check_and_increment_budget_for("u-ex", "image_design", 2)
     assert await budget_exhausted("u-ex", "image_design", 2) is True
     assert await budget_exhausted("someone-else", "image_design", 2) is False
+
+
+@pytest.mark.asyncio
+async def test_refund_budget_gives_one_back(fake_redis):
+    from app.services.llm import _budget_key, check_and_increment_budget_for, refund_budget
+    with patch("app.services.llm.get_redis", return_value=fake_redis):
+        for _ in range(3):
+            await check_and_increment_budget_for("u1", "scan_finish", 10)
+        await refund_budget("u1", "scan_finish")
+        assert int(await fake_redis.get(_budget_key("u1", "scan_finish"))) == 2
+
+
+@pytest.mark.asyncio
+async def test_refund_never_negative(fake_redis):
+    from app.services.llm import _budget_key, refund_budget
+    with patch("app.services.llm.get_redis", return_value=fake_redis):
+        await refund_budget("u1", "scan_finish")
+        await refund_budget("u1", "scan_finish")
+        val = await fake_redis.get(_budget_key("u1", "scan_finish"))
+        assert val is None or int(val) == 0

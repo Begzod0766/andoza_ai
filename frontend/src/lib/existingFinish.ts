@@ -1,0 +1,194 @@
+import type { DesignState, FloorType, WallCovering } from '@/store/types'
+import { resolveWallCovering } from '@/store/types'
+import type { FinishAnalysis } from '@/lib/api/rooms'
+import type { PhaseKey } from '@/lib/phases'
+import { drawnAt, stagedDesignState, type ViewStage } from '@/lib/stageView'
+
+/**
+ * The room's old finish (spec 2026-12-10, «Hozirgi holat»): what the vision model read off the walls
+ * and floor before the renovation. Kept in designState.existingFinish and drawn wherever the user
+ * has not picked a new finish. The estimate never reads it.
+ */
+export interface FinishWall {
+  kind: 'paint' | 'oboy' | 'tile' | 'other'
+  color: string
+  accentColor?: string
+  tileHeightMm?: number
+}
+
+export interface FinishFloor {
+  type: 'laminate' | 'parquet' | 'tile' | 'linoleum' | 'concrete'
+  color: string
+}
+
+export interface ExistingFinish {
+  analyzedAt: string
+  /** By Studio wall id, or "ALL"; a wall's own key wins over "ALL". */
+  walls: Record<string, FinishWall>
+  floor?: FinishFloor
+}
+
+/** Below this the model's guess is not used unless the user picks it (same value as the backend). */
+export const FINISH_CONFIDENCE_MIN = 0.5
+
+/** The server's analysis as an ExistingFinish: the confident items, or exactly the ones in `only`. */
+export function fromAnalysis(a: FinishAnalysis, only?: { walls: string[]; floor: boolean }): ExistingFinish {
+  const walls: Record<string, FinishWall> = {}
+  for (const [id, w] of Object.entries(a.walls ?? {})) {
+    if (only ? !only.walls.includes(id) : !(w.confidence >= FINISH_CONFIDENCE_MIN)) continue
+    const fw: FinishWall = { kind: w.kind, color: w.color }
+    if (w.accent_color) fw.accentColor = w.accent_color
+    if (w.tile_height_mm != null) fw.tileHeightMm = w.tile_height_mm
+    walls[id] = fw
+  }
+  const out: ExistingFinish = { analyzedAt: a.analyzed_at, walls }
+  const f = a.floor
+  if (f && (only ? only.floor : f.confidence >= FINISH_CONFIDENCE_MIN)) out.floor = { type: f.type, color: f.color }
+  return out
+}
+
+/** No new finish picked on this wall: untagged plaster (every room's default), or nothing. */
+export function isWallUntouched(c: WallCovering | undefined): boolean {
+  return !c || (c.kind === 'plaster' && !c.stage)
+}
+
+export function wallTouched(ds: DesignState, wallId: string): boolean {
+  return !isWallUntouched(resolveWallCovering(ds.wallCoverings, wallId))
+}
+
+export function floorTouched(ds: DesignState): boolean {
+  return ds.floorConfigured === true
+}
+
+/**
+ * The ring's «Hozirgi holat» (spec 2026-12-10): `target` (a wall id, 'ALL' or 'floor') has an old finish
+ * and a new pick on it, so restoring would change something. For ALL, any wall picked counts.
+ */
+export function canRestoreExistingFinish(ds: DesignState, target: string, wallIds: readonly string[]): boolean {
+  const ef = ds.existingFinish
+  if (!ef) return false
+  if (target === 'floor') return !!ef.floor && floorTouched(ds)
+  if (!oldWallOf(ef, target)) return false
+  if (target === 'ALL') return !isWallUntouched(ds.wallCoverings.ALL) || wallIds.some((id) => wallTouched(ds, id))
+  return wallTouched(ds, target)
+}
+
+/** `hex` as `<input type="color">` takes it: #rrggbb in lower case, #rgb expanded, else `fallback`. */
+export function safeHex(hex: string, fallback = '#cccccc'): string {
+  const v = (hex ?? '').trim().toLowerCase()
+  if (/^#[0-9a-f]{6}$/.test(v)) return v
+  const m = /^#([0-9a-f])([0-9a-f])([0-9a-f])$/.exec(v)
+  return m ? `#${m[1]}${m[1]}${m[2]}${m[2]}${m[3]}${m[3]}` : fallback
+}
+
+/** The old finish of a wall: its own, else the one read for every wall. */
+export function oldWallOf(ef: ExistingFinish, wallId: string): FinishWall | undefined {
+  return ef.walls[wallId] ?? ef.walls.ALL
+}
+
+/** Paint above an old tile that stops below the ceiling. */
+const ABOVE_TILE = '#F4F2EE'
+
+/** How the 3D draws an old wall finish. A tile without a canvas (tests) falls back to paint. */
+export function coveringFor(w: FinishWall): WallCovering {
+  if (w.kind === 'oboy') {
+    return { kind: 'oboy', patternId: 'tekstura', baseColor: w.color, accentColor: w.accentColor ?? w.color }
+  }
+  if (w.kind === 'tile') {
+    const url = genericTileUrl(w.color)
+    if (url) {
+      const c: WallCovering = {
+        kind: 'texture', finish: 'tile', url, color: w.color,
+        repeatX: 4, repeatY: 4, offsetX: 0, offsetY: 0, rotation: 0, aboveColor: ABOVE_TILE,
+      }
+      if (w.tileHeightMm != null) c.tileHeightMm = w.tileHeightMm
+      return c
+    }
+  }
+  return { kind: 'paint', color: w.color }
+}
+
+const tileCache = new Map<string, string>()
+
+/** `hex` halfway to white, for the grout. */
+function lighter(hex: string): string {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex)
+  if (!m) return '#F4F4F4'
+  const n = parseInt(m[1], 16)
+  const ch = (s: number) => Math.round(((n >> s) & 255) + (255 - ((n >> s) & 255)) / 2)
+  return '#' + [16, 8, 0].map((s) => ch(s).toString(16).padStart(2, '0')).join('')
+}
+
+/** A plain square tile in `color` with a 4 px lighter grout, as a data URL (memoised by colour).
+ *  '' when there is no canvas (jsdom): callers then draw paint. */
+export function genericTileUrl(color: string): string {
+  const hit = tileCache.get(color)
+  if (hit) return hit
+  if (typeof document === 'undefined') return ''
+  try {
+    const canvas = document.createElement('canvas')
+    canvas.width = 200
+    canvas.height = 200
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return ''
+    ctx.fillStyle = lighter(color)
+    ctx.fillRect(0, 0, 200, 200)
+    ctx.fillStyle = color
+    // 2 px each side: 4 px of grout between two tiles once repeated.
+    ctx.fillRect(2, 2, 196, 196)
+    const url = canvas.toDataURL('image/png')
+    if (!url || url === 'data:,') return ''
+    tileCache.set(color, url)
+    return url
+  } catch {
+    return ''
+  }
+}
+
+/** There is no linoleum floor type: it draws with the laminate look. */
+export function floorTypeFor(t: FinishFloor['type']): FloorType {
+  return t === 'linoleum' ? 'laminate' : t
+}
+
+/**
+ * The design as the 3D draws it at `view`, with the old finish where it still stands (spec
+ * "Stage views"): at the early stages an old finish shows unless its strip is ticked (bare plaster
+ * at Demontaj itself); from Bo'yoq (walls) and Pol (floor) on, the new pick if any, else the old.
+ * Never changes `ds`; without an existingFinish it is stagedDesignState.
+ */
+export function effectiveDesignState(
+  ds: DesignState, view: ViewStage, stages: readonly PhaseKey[], wallIds: readonly string[],
+): DesignState {
+  const staged = stagedDesignState(ds, view, stages)
+  const ef = ds.existingFinish
+  if (!ef) return staged
+  const out: DesignState = { ...staged, wallCoverings: { ...staged.wallCoverings } }
+
+  const wallsEarly = !drawnAt('boyoq', view, stages)
+  for (const id of ['ALL', ...wallIds.filter((w) => w !== 'ALL')]) {
+    const old = oldWallOf(ef, id)
+    if (!old) continue
+    const stagedC = resolveWallCovering(staged.wallCoverings, id)
+    let c: WallCovering
+    if (wallsEarly) {
+      const stripped = !!(ds.demolition?.walls?.[id] ?? ds.demolition?.walls?.ALL)
+      c = !stripped ? coveringFor(old) : view === 'demontaj' ? { kind: 'plaster' } : stagedC
+    } else {
+      c = wallTouched(ds, id) ? stagedC : coveringFor(old)
+    }
+    out.wallCoverings[id] = c
+  }
+
+  const showOld = !!ef.floor && (!drawnAt('pol', view, stages) ? !ds.demolition?.floor : !floorTouched(ds))
+  if (ef.floor && showOld) {
+    out.floorType = floorTypeFor(ef.floor.type)
+    out.floorConfigured = true
+    out.floorTexture = null
+    out.floorPattern = null
+    out.renderFloorColor = ef.floor.color
+  } else {
+    // Render-only: never carried over from `ds` when the old floor is not what is drawn.
+    delete out.renderFloorColor
+  }
+  return out
+}

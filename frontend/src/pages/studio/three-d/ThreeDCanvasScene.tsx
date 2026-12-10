@@ -1,6 +1,7 @@
 import i18n from "@/i18n";
 import { useRoomStages } from "@/features/studio/useStageView";
-import { drawnAt, stagedDesignState, type ItemStage } from "@/lib/stageView";
+import { drawnAt, type ItemStage } from "@/lib/stageView";
+import { effectiveDesignState } from "@/lib/existingFinish";
 import { Suspense, useEffect, useMemo, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
 import { updateRoom } from "@/lib/api";
 import { useQueryClient } from "@tanstack/react-query";
@@ -340,9 +341,12 @@ export function ThreeDCanvasScene({
   const activeRoomType = useRoomStore((s) => (s.roomId === room.id ? s.roomType : room.room_type ?? null));
   const roomStages = useRoomStages();
   const drawn = (item: ItemStage) => drawnAt(item, viewStage, roomStages);
+  // The room's old finish («Hozirgi holat», lib/existingFinish) where no new one is picked, on top
+  // of the stage look. Render-only: never written back to the store, so never saved.
+  const wallIdsKey = geometry.walls.map((w) => w.id).join("|");
   const stagedDesign = useMemo(
-    () => stagedDesignState(designState, viewStage, roomStages),
-    [designState, viewStage, roomStages],
+    () => effectiveDesignState(designState, viewStage, roomStages, wallIdsKey ? wallIdsKey.split("|") : []),
+    [designState, viewStage, roomStages, wallIdsKey],
   );
   /**
    * The camera's framing, moved onto what is being looked at: the focused

@@ -3,6 +3,25 @@
     "profil": "Profil"
   },
   "studio": {
+    "existing_finish": {
+      "current_state": "Hozirgi holat",
+      "other": "Boshqacha",
+      "color": "Rang",
+      "kind": {
+        "paint": "Bo'yoq",
+        "oboy": "Oboy",
+        "tile": "Kafel",
+        "other": "Boshqa"
+      },
+      "floor": {
+        "laminate": "Laminat",
+        "parquet": "Parket",
+        "tile": "Kafel",
+        "linoleum": "Linoleum",
+        "concrete": "Beton"
+      },
+      "tile_to": "Kafel {{m}} m gacha"
+    },
     "stage_view": {
       "stage": "Bosqich",
       "full": "Tayyor xona",
@@ -56,6 +75,20 @@
         "label": "Mashina turi",
         "washer": "Kir yuvish",
         "dishwasher": "Idish yuvish"
+      },
+      "finish": {
+        "title": "Devor va pol",
+        "all_walls": "Hamma devorlar",
+        "floor": "Pol",
+        "add_photos": "Xonani haqiqiy ko'rinishga keltirish — 3–6 ta rasm qo'shing",
+        "pick": "Rasm qo'shish",
+        "analyze": "Tahlil qilish",
+        "analyzing": "Tahlil qilinmoqda…",
+        "failed": "Tahlil qilib bo'lmadi, keyinroq urinib ko'ring",
+        "count": "{{n}} / 6 ta rasm",
+        "remove_photo": "Rasmni olib tashlash",
+        "redo": "Qayta tahlil qilish",
+        "add": "Xonaga qo'shish"
       }
     },
     "skan": {
@@ -983,6 +1016,9 @@
       "demontaj_tile": "Plitka",
       "demontaj_floor_board": "Laminat yoki linoleum",
       "demontaj_hint": "Alohida devor tanlovi «Hamma devorlar» dan ustun turadi. Smetada olib tashlash ishi devorlarning sof maydoni va pol maydoni bo'yicha, chiqindini olib chiqish bilan birga hisoblanadi.",
+      "ai_suggestion": "AI taklifi",
+      "ai_suggestion_dismiss": "Kerak emas",
+      "ai_suggestion_hint": "AI taklifi faqat belgilangandan keyin smetaga kiradi.",
       "screed_needed": "Styajka kerak",
       "screed_thickness": "Styajka qalinligi",
       "screed_cm": "{{cm}} sm",
@@ -2342,11 +2378,13 @@
             "Xizmat ishlashi uchun quyidagi tashqi xizmatlardan foydalanamiz; ularga faqat kerakli ma'lumot yuboriladi:",
             "• SMS provayder (Eskiz yoki Playmobile): kirish kodini yuborish uchun telefon raqamingiz.",
             "• Sun'iy intellekt xizmatlari (OpenAI yoki Google Gemini): AI dizayner va tushuntirishlar uchun sizning matn so'rovingiz va xona haqidagi umumiy ma'lumot.",
+            "• Devor va pol tahlili (sun'iy intellekt xizmati orqali): xona qoplamasini aniqlash uchun yuborilgan rasmlar va skaner kadrlari tahlildan so'ng darhol o'chiriladi; faqat natija (qoplama turi va rangi) saqlanadi.",
             "• Tripo (3D model yaratish): mahsulot rasmidan 3D model yaratilganda o'sha rasm.",
             "• OpenStreetMap: ustalar xaritasini ko'rsatish uchun xarita bo'laklari so'raladi, bunda qurilmangizning IP manzili ko'rinadi.",
             "• Serverlar va fayl saqlash: ma'lumotlar xavfsiz serverlarda saqlanadi.",
             "• Sentry (server xatolari): serverda xato yuz berganda uning texnik tafsilotlari (qaysi so'rovda, qaysi kod qatorida) xatolarni tuzatish uchun yuboriladi.",
-            "• Google Firebase (Crashlytics va Analytics): mobil ilovadan ilova xatolari va foydalanish hodisalari, batafsil 10-bo'limda.", "• PostHog va Yandex Metrika (sayt analitikasi): faqat roziligingiz bilan, batafsil 11-bo'limda.",
+            "• Google Firebase (Crashlytics va Analytics): mobil ilovadan ilova xatolari va foydalanish hodisalari, batafsil 10-bo'limda.",
+            "• PostHog va Yandex Metrika (sayt analitikasi): faqat roziligingiz bilan, batafsil 11-bo'limda.",
             "Qonun talab qilgan hollarda vakolatli organlarga ma'lumot berishimiz mumkin."
           ]
         },

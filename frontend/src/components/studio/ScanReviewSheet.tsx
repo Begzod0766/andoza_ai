@@ -4,10 +4,11 @@ import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { nanoid } from "nanoid";
 import { useRoomStore } from "@/store/roomStore";
-import { getScanMatches, markScanReviewed, type RoomScan, type ScanCatalogPick, type ScanMatchItem } from "@/lib/api/rooms";
+import { getScanMatches, markFinishReviewed, markScanReviewed, type RoomScan, type ScanCatalogPick, type ScanMatchItem } from "@/lib/api/rooms";
 import { buildScanEntries } from "@/lib/scanImport";
 import { ownedStatus, type OwnedStatus } from "@/lib/ownedItems";
 import type { PlacedFurniture, Washer } from "@/store/types";
+import { ScanFinishSection, usePendingFinishPoll } from "./ScanFinishSection";
 
 /** How far down a drag on the header has to go to close the sheet (OpeningSheet's figure). */
 const SWIPE_CLOSE_PX = 60;
@@ -175,8 +176,9 @@ function OwnedLine({ name, status, onPick }: { name: string; status: OwnedStatus
 /**
  * «Skanerda topildi» (spec 2026-12-09): what the room scan found, each with its proposed catalog model,
  * to add as the owner's own pieces («Sizniki»); below, every owned piece with Qoladi / Almashtiriladi /
- * Olib tashlanadi. Opens by itself once, on the first Studio visit after a scan nobody has answered yet;
- * the ⋮ row «Skanerdagi narsalar» opens it again.
+ * Olib tashlanadi. Below, «Devor va pol» (spec 2026-12-10): the room's old finish, or the photo step.
+ * Opens by itself once per open question — objects nobody has answered, or a finish analysis not yet
+ * reviewed (also when it lands after the furniture review); the ⋮ row «Skanerdagi narsalar» opens it again.
  *
  * Built like OpeningSheet: no backdrop (the 3D stays live), ✕ or a swipe down on the header closes it.
  */
@@ -199,19 +201,35 @@ export function ScanReviewSheet({
   const catalog = useRoomStore((s) => s.catalogFurniture);
   const touchY = useRef<number | null>(null);
   const hasObjects = (scan?.objects?.length ?? 0) > 0;
+  const analysis = scan?.finish_analysis ?? null;
+  // «Devor va pol» rows kept (ticked = in existingFinish): the add button counts them with the furniture.
+  const finishTicked = useRoomStore((s) => {
+    const ef = s.designState.existingFinish;
+    if (!analysis || !ef) return 0;
+    return Object.keys(analysis.walls ?? {}).filter((k) => ef.walls[k]).length + (analysis.floor && ef.floor ? 1 : 0);
+  });
+  const objectsPending = hasObjects && scan?.review_done !== true;
+  const finishPending = !!analysis && scan?.finish_review_done !== true;
+  usePendingFinishPoll(roomId, scan);
 
-  // Once per room, on entry: a scan with objects nobody has answered yet.
-  const autoOpened = useRef<string | null>(null);
+  // Each open question opens the sheet by itself once: a scan with objects nobody has answered yet,
+  // and a finish analysis not reviewed yet (keyed on analyzed_at, so a new one asks again).
+  const autoOpened = useRef<Set<string>>(new Set());
   // This opening is the first-visit one (not the ⋮ row): closing it answers the question too.
   const openedByItself = useRef(false);
   useEffect(() => { if (!open) openedByItself.current = false; }, [open]);
   useEffect(() => {
-    if (!canAutoOpen || autoOpened.current === roomId) return;
-    if (!hasObjects || scan?.review_done === true) return;
-    autoOpened.current = roomId;
+    if (!canAutoOpen) return;
+    const reasons = [
+      ...(objectsPending ? [`${roomId}:objects`] : []),
+      ...(finishPending ? [`${roomId}:finish:${analysis!.analyzed_at}`] : []),
+    ];
+    if (!reasons.some((r) => !autoOpened.current.has(r))) return;
+    for (const r of reasons) autoOpened.current.add(r);
+    // Already open from the ⋮ row (an analysis landing under it): it now asks the question as well.
     openedByItself.current = true;
     onOpenChange(true);
-  }, [canAutoOpen, roomId, hasObjects, scan?.review_done, onOpenChange]);
+  }, [canAutoOpen, roomId, objectsPending, finishPending, analysis, onOpenChange]);
 
   // The scan went away under the sheet: nothing left to review.
   useEffect(() => { if (open && !scan) onOpenChange(false); }, [open, scan, onOpenChange]);
@@ -251,17 +269,25 @@ export function ScanReviewSheet({
   const ownedWashers = washers.filter((w) => w.owned === true);
   const hasOwned = ownedFurniture.length + ownedWashers.length > 0;
 
-  const review = (imported: boolean) => {
+  /** Closes the sheet and records the answers: the objects one (`objects`, with `imported`) and the
+   *  finish one whenever it is still open. */
+  const review = (imported: boolean, objects = true) => {
     openedByItself.current = false;
     onOpenChange(false);
-    markScanReviewed(roomId, imported)
+    if (!objects && !finishPending) return;
+    const finish = finishPending;
+    // One after the other: both answers rewrite the same room_scan JSON, so together they could drop a flag.
+    (async () => {
+      if (objects) await markScanReviewed(roomId, imported);
+      if (finish) await markFinishReviewed(roomId);
+    })()
       .then(() => queryClient.invalidateQueries({ queryKey: ["room", roomId] }))
       .catch(() => { /* the question comes back next visit; anything imported stays (never offered twice) */ });
   };
 
   // ✕ / swipe: on the first-visit opening it counts as «Keyinroq», so the sheet does not come back every visit.
   const close = () => {
-    if (openedByItself.current && scan?.review_done !== true) review(false);
+    if (openedByItself.current && (objectsPending || finishPending)) review(false, objectsPending);
     else onOpenChange(false);
   };
 
@@ -271,8 +297,9 @@ export function ScanReviewSheet({
       items, ticked.map((it) => { const l = lineOf(it); return { index: it.index, furnitureId: l.furnitureId, ...(l.machine ? { machine: l.machine } : {}) }; }),
       catalog, nanoid, takenIndices(st.furniture, st.washers), st.ceilingHeight,
     );
-    st.importScanItems(entries);
-    review(true);
+    if (items.length > 0) st.importScanItems(entries);
+    // Only the old finish confirmed: the objects are answered as not imported (no «tayyor» from nothing).
+    review(ticked.length > 0, items.length > 0);
   };
 
   const pickFurniture = (id: string, c: OwnedStatus) => {
@@ -283,6 +310,9 @@ export function ScanReviewSheet({
     if (c === "replaced") useRoomStore.getState().replaceOwnedWasher(id);
     else useRoomStore.getState().setOwnedWasherChoice(id, c);
   };
+  // «Xonaga qo'shish» confirms the found objects and the old finish together.
+  // Not while the found objects are loading: the finish-only button must not stand in for them.
+  const hasFooter = items.length > 0 || (!!analysis && !(isLoading && hasObjects));
   const furnitureName = (f: PlacedFurniture) =>
     f.name ?? catalog.find((c) => c.id === f.furniture_id)?.name_uz ?? t("studio.scan_review.furniture_fallback");
 
@@ -320,7 +350,7 @@ export function ScanReviewSheet({
       </div>
       {shown && (
         <>
-          <div className={`max-h-[60vh] min-h-0 overflow-y-auto overscroll-contain px-4 pt-1 ${items.length > 0 ? "pb-2" : "pb-[max(12px,env(safe-area-inset-bottom))]"}`}>
+          <div className={`max-h-[60vh] min-h-0 overflow-y-auto overscroll-contain px-4 pt-1 ${hasFooter ? "pb-2" : "pb-[max(12px,env(safe-area-inset-bottom))]"}`}>
             {isLoading && hasObjects && <p className="py-4 text-[13px] text-gray-500">{t("common.yuklanmoqda")}</p>}
             {isError && <p className="py-4 text-[13px] text-gray-500">{t("studio.scan_review.load_error")}</p>}
             {data && items.length === 0 && !hasOwned && (
@@ -351,21 +381,24 @@ export function ScanReviewSheet({
                 </ul>
               </section>
             )}
+            {scan && <ScanFinishSection roomId={roomId} scan={scan} />}
           </div>
-          {items.length > 0 && (
+          {hasFooter && (
             <div className="shrink-0 flex gap-2 px-4 pt-2 pb-[max(12px,env(safe-area-inset-bottom))] border-t border-gray-100">
-              <button
-                onClick={() => review(false)}
-                className="flex-1 h-11 rounded-xl border border-gray-200 bg-white text-[14px] font-bold text-gray-700"
-              >
-                {t("studio.scan_review.later")}
-              </button>
+              {items.length > 0 && (
+                <button
+                  onClick={() => review(false)}
+                  className="flex-1 h-11 rounded-xl border border-gray-200 bg-white text-[14px] font-bold text-gray-700"
+                >
+                  {t("studio.scan_review.later")}
+                </button>
+              )}
               <button
                 onClick={addToRoom}
-                disabled={ticked.length === 0}
+                disabled={items.length > 0 ? ticked.length + finishTicked === 0 : !analysis}
                 className="flex-[2] h-11 rounded-xl bg-[#2E5BFF] text-[14px] font-bold text-white disabled:opacity-40"
               >
-                {t("studio.scan_review.add", { n: ticked.length })}
+                {items.length > 0 ? t("studio.scan_review.add", { n: ticked.length + finishTicked }) : t("studio.scan_review.finish.add")}
               </button>
             </div>
           )}

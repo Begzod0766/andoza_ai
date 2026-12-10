@@ -27,6 +27,12 @@ export const FLOOR_COLORS: Record<string, string> = {
   concrete: "#9E9E9E",
 };
 
+/** The floor's base colour as drawn: the room's old floor colour when effectiveDesignState put it
+ *  there («Hozirgi holat», render-only), else the type's colour. */
+export function floorBaseColor(ds: { floorType: string; renderFloorColor?: string }): string {
+  return ds.renderFloorColor ?? FLOOR_COLORS[ds.floorType] ?? FLOOR_COLORS.parquet;
+}
+
 
 // Bare-screed placeholder shown until the user actually visits Pol and picks
 // something — a plank/tile pattern no one chose read as a rendering bug

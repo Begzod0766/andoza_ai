@@ -46,7 +46,7 @@ describe('privacy policy page', () => {
   it('never calls the Firebase or analytics data anonymous, and is dated for this change', () => {
     const texts = (['uz', 'ru', 'en'] as const).flatMap((l) => [9, 10].map((i) => PRIVACY[l].sections[i].body.join(' ')))
     for (const text of texts) expect(text).not.toMatch(/anonim|аноним|anonymous/i)
-    expect(PRIVACY_UPDATED).toBe('2026-12-09')
+    expect(PRIVACY_UPDATED).toBe('2026-12-10')
   })
 
   it('names the analytics services, the 14-day request log and the user rights in every language', () => {
@@ -70,6 +70,17 @@ describe('privacy policy page', () => {
       expect(s[0].body.join(' ')).toMatch(rx[l].log)
       expect(s[9].body.join(' ')).toMatch(rx[l].app)
     }
+  })
+
+  it('privacy page mentions photos deleted after analysis', () => {
+    const rx = {
+      uz: /rasmlar.*tahlildan so'ng darhol o'chiriladi.*faqat natija/s,
+      ru: /фото.*удаляются сразу после анализа.*только результат/s,
+      en: /photos.*deleted right after the analysis.*only the result/s,
+    } as const
+    for (const l of ['uz', 'ru', 'en'] as const) expect(PRIVACY[l].sections[3].body.join(' ')).toMatch(rx[l])
+    render(<MemoryRouter><PrivacyPage /></MemoryRouter>)
+    expect(screen.getByText(/tahlildan so'ng darhol o'chiriladi/)).toBeInTheDocument()
   })
 
   it('offers the cookie settings', () => {

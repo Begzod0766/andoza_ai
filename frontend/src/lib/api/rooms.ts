@@ -69,6 +69,35 @@ export interface RoomScan {
   features?: ServiceFeature[];
   /** The owner has answered the "import what you own?" question for this scan. */
   review_done?: boolean;
+  /** The room's old wall and floor finish read by the vision model (spec 2026-12-10). */
+  finish_analysis?: FinishAnalysis | null;
+  finish_status?: "pending" | "done" | "failed";
+  finish_status_at?: string;
+  /** The owner has answered the "use the current finish?" sheet. */
+  finish_review_done?: boolean;
+}
+
+/** One wall's old finish as the server sends it (room_scan.finish_analysis.walls[id]). */
+export interface FinishAnalysisWall {
+  kind: "paint" | "oboy" | "tile" | "other";
+  color: string;
+  accent_color?: string;
+  tile_height_mm?: number;
+  confidence: number;
+}
+
+export interface FinishAnalysisFloor {
+  type: "laminate" | "parquet" | "tile" | "linoleum" | "concrete";
+  color: string;
+  confidence: number;
+}
+
+/** room_scan.finish_analysis: keyed by Studio wall id, or "ALL". */
+export interface FinishAnalysis {
+  source: "scan_frames" | "photos";
+  analyzed_at: string;
+  walls: Record<string, FinishAnalysisWall>;
+  floor: FinishAnalysisFloor | null;
 }
 
 /** A catalog piece offered for a scanned object (GET /rooms/{id}/room-scan/matches). */
@@ -198,6 +227,26 @@ export async function markScanReviewed(
     method: "POST",
     body: JSON.stringify({ imported }),
   });
+}
+
+/**
+ * The fallback photos of the room (spec 2026-12-10): 3–6 images (already downscaled), read by the vision
+ * model into room_scan.finish_analysis. 429 carries the daily-limit message, 502 a model failure.
+ */
+export async function uploadFinishPhotos(
+  roomId: string,
+  files: Blob[],
+): Promise<{ finish_analysis: FinishAnalysis; finish_review_done: false }> {
+  const form = new FormData();
+  files.forEach((f, i) => form.append("photos", f, `photo-${i + 1}.jpg`));
+  return apiClient<{ finish_analysis: FinishAnalysis; finish_review_done: false }>(
+    `/rooms/${roomId}/room-scan/photos`, { method: "POST", body: form },
+  );
+}
+
+/** The owner has answered «Devor va pol» in the scan sheet. */
+export async function markFinishReviewed(roomId: string): Promise<{ finish_review_done: true }> {
+  return apiClient<{ finish_review_done: true }>(`/rooms/${roomId}/room-scan/finish-review`, { method: "POST" });
 }
 
 /**

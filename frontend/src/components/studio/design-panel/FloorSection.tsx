@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { listWallpapers, uploadWallpaper } from "@/lib/api";
 import type { FloorPatternSettings } from "@/lib/floorGeometry";
 import { useRoomStore } from "@/store/roomStore";
+import { ExistingFinishCard } from "./ExistingFinishCard";
 import { useTranslation } from "react-i18next";
 import { FLOOR_TYPES } from "./shared";
 import { FloorPatternGroup, SkirtingGroup } from "./FloorControls";
@@ -72,6 +73,7 @@ export function FloorSection({ onSetFloorType, heatable = false }: {
   const floorConfigured = useRoomStore((s) => s.designState.floorConfigured);
   const floorPattern = useRoomStore((s) => s.designState.floorPattern);
   const heatedFloor = useRoomStore((s) => s.designState.heatedFloor);
+  const oldFloorShown = useRoomStore((s) => !!s.designState.existingFinish?.floor);
   const setFloorTexture = useRoomStore((s) => s.setFloorTexture);
   const setDesignState = useRoomStore((s) => s.setDesignState);
   const queryClient = useQueryClient();
@@ -151,7 +153,10 @@ export function FloorSection({ onSetFloorType, heatable = false }: {
         </label>
       )}
       <ScreedControl />
-      {!floorConfigured && !floorTexture && !floorPattern && (
+      {/* «Hozirgi holat»: the room's old floor, when known, and the way back to it. */}
+      <ExistingFinishCard target="floor" className="mb-3" />
+      {/* Not while the room's old floor is what shows (an existingFinish floor, «Hozirgi holat»). */}
+      {!floorConfigured && !floorTexture && !floorPattern && !oldFloorShown && (
         <p className="mb-2 text-[11px] leading-snug text-ink-muted">
           {t("studio.pol_tanlanmagan")}
         </p>

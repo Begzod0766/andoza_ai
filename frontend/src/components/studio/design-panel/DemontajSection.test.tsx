@@ -62,6 +62,62 @@ describe("DemontajSection", () => {
   });
 });
 
+describe("DemontajSection «AI taklifi» rows", () => {
+  const wallId = () => useRoomStore.getState().geometry.walls[0].id;
+  beforeEach(() => {
+    useRoomStore.getState().resetDesignState();
+    const id = wallId();
+    useRoomStore.getState().setDesignState({
+      // floorConfigured keeps the floor suggestion alive when the store re-derives them after a tick.
+      floorConfigured: true,
+      existingFinish: { walls: { [id]: { kind: "tile", color: "#EEE", tileHeightMm: 1800 } }, floor: { type: "laminate", color: "#CCC" } },
+    });
+    useRoomStore.getState().setDesignState({ demolitionSuggestions: { walls: { [id]: "tile" }, floor: "board" } });
+  });
+
+  it("shows an unticked AI taklifi row per suggestion", () => {
+    render(<DemontajSection />);
+    const boxes = screen.getAllByRole("checkbox");
+    expect(boxes).toHaveLength(2);
+    for (const b of boxes) expect((b as HTMLInputElement).checked).toBe(false);
+    expect(screen.getAllByText("AI taklifi")).toHaveLength(2);
+    expect(demolition() ?? null).toBeNull();
+  });
+
+  it("a compact one-line card: no wrap, «Kerak emas» beside the row, 44 px tall", () => {
+    render(<DemontajSection />);
+    const box = screen.getAllByRole("checkbox")[0];
+    const card = box.closest("label")!.parentElement!;
+    expect(card.className).not.toContain("flex-wrap");
+    const dismiss = within(card).getByRole("button", { name: "Kerak emas" });
+    expect(dismiss.parentElement).toBe(card);
+    expect(dismiss.className).toContain("min-h-[44px]");
+    expect(within(card).getByText("AI taklifi").closest("label")).toBe(box.closest("label"));
+  });
+
+  it("ticking copies into demolition", () => {
+    render(<DemontajSection />);
+    fireEvent.click(screen.getAllByRole("checkbox")[0]);
+    expect(demolition()).toEqual({ walls: { [wallId()]: "tile" }, wallStripHeightMm: { [wallId()]: 1800 } });
+    expect(screen.getAllByRole("checkbox")).toHaveLength(1);
+  });
+
+  it("Kerak emas removes it", () => {
+    render(<DemontajSection />);
+    fireEvent.click(screen.getAllByRole("button", { name: "Kerak emas" })[1]);
+    expect(screen.getAllByRole("checkbox")).toHaveLength(1);
+    expect(useRoomStore.getState().designState.demolitionSuggestions?.dismissed).toEqual(["floor"]);
+    expect(demolition() ?? null).toBeNull();
+  });
+
+  it("manual tile pick carries the old tile height", () => {
+    render(<DemontajSection />);
+    const group = screen.getAllByRole("radiogroup")[1];
+    fireEvent.click(within(group).getByRole("radio", { name: "Plitka" }));
+    expect(demolition()).toEqual({ walls: { [wallId()]: "tile" }, wallStripHeightMm: { [wallId()]: 1800 } });
+  });
+});
+
 describe("lib/demolition", () => {
   it("keeps the other walls and the floor when one wall changes", () => {
     const s = withFloorStrip(withWallStrip(withWallStrip(null, "A", "tile"), "B", "paint_wallpaper"), "board");

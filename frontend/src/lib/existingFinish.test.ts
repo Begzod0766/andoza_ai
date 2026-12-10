@@ -1,0 +1,187 @@
+import { describe, it, expect, vi, afterEach } from 'vitest'
+import { RENO_STAGES } from '@/lib/phases'
+import { stagedDesignState } from '@/lib/stageView'
+import type { DesignState } from '@/store/types'
+import type { FinishAnalysis } from '@/lib/api/rooms'
+import {
+  fromAnalysis, coveringFor, effectiveDesignState, floorTypeFor, oldWallOf,
+  isWallUntouched, FINISH_CONFIDENCE_MIN, canRestoreExistingFinish, safeHex, type ExistingFinish,
+} from './existingFinish'
+
+const stages = RENO_STAGES.map((s) => s.key)
+const walls = ['A', 'B', 'C', 'D']
+
+const analysis: FinishAnalysis = {
+  source: 'photos',
+  analyzed_at: '2026-12-10T10:00:00Z',
+  walls: {
+    A: { kind: 'oboy', color: '#C8B89A', accent_color: '#8A7A5C', confidence: 0.9 },
+    B: { kind: 'tile', color: '#FFFFFF', tile_height_mm: 1500, confidence: 0.7 },
+    C: { kind: 'paint', color: '#DDDDDD', confidence: 0.3 },
+  },
+  floor: { type: 'linoleum', color: '#7A5A3A', confidence: 0.8 },
+}
+
+const ef: ExistingFinish = {
+  analyzedAt: '2026-12-10T10:00:00Z',
+  walls: { ALL: { kind: 'paint', color: '#E0D8C8' }, B: { kind: 'oboy', color: '#C8B89A', accentColor: '#8A7A5C' } },
+  floor: { type: 'parquet', color: '#9A6A3A' },
+}
+
+function base(over: Partial<DesignState> = {}): DesignState {
+  return { wallCoverings: { ALL: { kind: 'plaster' } }, floorType: 'parquet', ...over }
+}
+
+afterEach(() => vi.restoreAllMocks())
+
+describe('fromAnalysis', () => {
+  it('fromAnalysis keeps only confident items', () => {
+    expect(FINISH_CONFIDENCE_MIN).toBe(0.5)
+    const out = fromAnalysis(analysis)
+    expect(out.analyzedAt).toBe('2026-12-10T10:00:00Z')
+    expect(out.walls).toEqual({
+      A: { kind: 'oboy', color: '#C8B89A', accentColor: '#8A7A5C' },
+      B: { kind: 'tile', color: '#FFFFFF', tileHeightMm: 1500 },
+    })
+    expect(out.floor).toEqual({ type: 'linoleum', color: '#7A5A3A' })
+  })
+  it('fromAnalysis with explicit selection', () => {
+    const out = fromAnalysis(analysis, { walls: ['C'], floor: false })
+    expect(out.walls).toEqual({ C: { kind: 'paint', color: '#DDDDDD' } })
+    expect(out.floor).toBeUndefined()
+  })
+})
+
+describe('coveringFor', () => {
+  it('coveringFor maps paint/oboy/tile', () => {
+    expect(coveringFor({ kind: 'paint', color: '#111111' })).toEqual({ kind: 'paint', color: '#111111' })
+    expect(coveringFor({ kind: 'other', color: '#222222' })).toEqual({ kind: 'paint', color: '#222222' })
+    expect(coveringFor({ kind: 'oboy', color: '#333333' })).toEqual({
+      kind: 'oboy', patternId: 'tekstura', baseColor: '#333333', accentColor: '#333333',
+    })
+    expect(coveringFor({ kind: 'oboy', color: '#333333', accentColor: '#444444' })).toMatchObject({ accentColor: '#444444' })
+    // jsdom has no canvas: a tile falls back to paint in its colour.
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
+    expect(coveringFor({ kind: 'tile', color: '#ABCDEF' })).toEqual({ kind: 'paint', color: '#ABCDEF' })
+    // With a canvas: a baked tile up to its height, paint above.
+    const ctx = { fillStyle: '', fillRect: vi.fn() }
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(ctx as unknown as CanvasRenderingContext2D)
+    vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/png;base64,TILE')
+    expect(coveringFor({ kind: 'tile', color: '#ABCDEF', tileHeightMm: 1200 })).toEqual({
+      kind: 'texture', finish: 'tile', url: 'data:image/png;base64,TILE', color: '#ABCDEF',
+      repeatX: 4, repeatY: 4, offsetX: 0, offsetY: 0, rotation: 0, tileHeightMm: 1200, aboveColor: '#F4F2EE',
+    })
+  })
+  it('floorTypeFor: linoleum is laminate', () => {
+    expect(floorTypeFor('linoleum')).toBe('laminate')
+    expect(floorTypeFor('tile')).toBe('tile')
+    expect(floorTypeFor('concrete')).toBe('concrete')
+  })
+  it('oldWallOf: own key, else ALL; untouched = untagged plaster', () => {
+    expect(oldWallOf(ef, 'B')?.kind).toBe('oboy')
+    expect(oldWallOf(ef, 'A')?.kind).toBe('paint')
+    expect(isWallUntouched(undefined)).toBe(true)
+    expect(isWallUntouched({ kind: 'plaster' })).toBe(true)
+    expect(isWallUntouched({ kind: 'plaster', stage: 'suvoq' })).toBe(false)
+    expect(isWallUntouched({ kind: 'paint', color: '#fff' })).toBe(false)
+  })
+})
+
+describe('effectiveDesignState', () => {
+  it('effectiveDesignState shows old finish on an untouched wall at full', () => {
+    const ds = base({ existingFinish: ef })
+    const out = effectiveDesignState(ds, 'full', stages, walls)
+    expect(out.wallCoverings.A).toEqual({ kind: 'paint', color: '#E0D8C8' })
+    expect(out.wallCoverings.ALL).toEqual({ kind: 'paint', color: '#E0D8C8' })
+    expect(out.wallCoverings.B).toMatchObject({ kind: 'oboy', baseColor: '#C8B89A', accentColor: '#8A7A5C' })
+    expect(ds.wallCoverings).toEqual({ ALL: { kind: 'plaster' } })
+  })
+  it('a new pick wins at full and removing it brings the old back', () => {
+    const picked = base({ existingFinish: ef, wallCoverings: { ALL: { kind: 'plaster' }, A: { kind: 'paint', color: '#0000FF' } } })
+    const out = effectiveDesignState(picked, 'full', stages, walls)
+    expect(out.wallCoverings.A).toEqual({ kind: 'paint', color: '#0000FF' })
+    expect(out.wallCoverings.C).toEqual({ kind: 'paint', color: '#E0D8C8' })
+    const removed = { ...picked, wallCoverings: { ALL: { kind: 'plaster' as const } } }
+    expect(effectiveDesignState(removed, 'full', stages, walls).wallCoverings.A).toEqual({ kind: 'paint', color: '#E0D8C8' })
+  })
+  it('at Suvoq an unstripped old finish shows even under a new pick', () => {
+    const ds = base({ existingFinish: ef, wallCoverings: { ALL: { kind: 'plaster' }, A: { kind: 'paint', color: '#0000FF' } } })
+    const out = effectiveDesignState(ds, 'suvoq', stages, walls)
+    expect(out.wallCoverings.A).toEqual({ kind: 'paint', color: '#E0D8C8' })
+    expect(out.wallCoverings.B).toMatchObject({ kind: 'oboy' })
+    // At Bo'yoq the new pick shows.
+    expect(effectiveDesignState(ds, 'boyoq', stages, walls).wallCoverings.A).toEqual({ kind: 'paint', color: '#0000FF' })
+  })
+  it('a ticked strip shows plaster at Demontaj', () => {
+    const ds = base({ existingFinish: ef, demolition: { walls: { B: 'paint_wallpaper' } } })
+    expect(effectiveDesignState(ds, 'demontaj', stages, walls).wallCoverings.B).toEqual({ kind: 'plaster' })
+    expect(effectiveDesignState(ds, 'demontaj', stages, walls).wallCoverings.A).toEqual({ kind: 'paint', color: '#E0D8C8' })
+    // From Suvoq on, the staged look (Suvoq's bare plaster).
+    const suvoq = effectiveDesignState(ds, 'suvoq', stages, walls)
+    expect(suvoq.wallCoverings.B).toEqual(stagedDesignState(ds, 'suvoq', stages).wallCoverings.ALL)
+    // A strip on ALL strips every wall.
+    const all = base({ existingFinish: ef, demolition: { walls: { ALL: 'paint_wallpaper' } } })
+    const dem = effectiveDesignState(all, 'demontaj', stages, walls)
+    for (const w of ['ALL', ...walls]) expect(dem.wallCoverings[w]).toEqual({ kind: 'plaster' })
+  })
+  it('floor: old floor until floorConfigured; hidden-floor stages show the old floor unless stripped', () => {
+    const ds = base({ existingFinish: ef })
+    const full = effectiveDesignState(ds, 'full', stages, walls)
+    expect(full).toMatchObject({ floorType: 'parquet', floorConfigured: true, floorTexture: null, floorPattern: null, renderFloorColor: '#9A6A3A' })
+    const early = effectiveDesignState(ds, 'suvoq', stages, walls)
+    expect(early).toMatchObject({ floorConfigured: true, renderFloorColor: '#9A6A3A' })
+    const stripped = base({ existingFinish: ef, demolition: { floor: 'board' } })
+    const s = effectiveDesignState(stripped, 'suvoq', stages, walls)
+    expect(s.floorConfigured).toBe(false)
+    expect(s.renderFloorColor).toBeUndefined()
+    const picked = base({ existingFinish: ef, floorConfigured: true, floorType: 'tile', floorTexture: 'x.jpg' })
+    const p = effectiveDesignState(picked, 'pol', stages, walls)
+    expect(p).toMatchObject({ floorType: 'tile', floorTexture: 'x.jpg' })
+    expect(p.renderFloorColor).toBeUndefined()
+    // Early stage, not stripped: the old floor even under a new pick.
+    expect(effectiveDesignState(picked, 'quvurlar', stages, walls)).toMatchObject({ floorType: 'parquet', renderFloorColor: '#9A6A3A' })
+  })
+  it('a stale renderFloorColor never survives when the old floor is not drawn', () => {
+    const picked = base({ existingFinish: ef, floorConfigured: true, floorType: 'tile', renderFloorColor: '#111111' })
+    expect(effectiveDesignState(picked, 'full', stages, walls).renderFloorColor).toBeUndefined()
+    const noFloor = base({ existingFinish: { analyzedAt: 'x', walls: ef.walls }, renderFloorColor: '#111111' })
+    expect(effectiveDesignState(noFloor, 'full', stages, walls).renderFloorColor).toBeUndefined()
+  })
+  it('linoleum draws as laminate with its colour', () => {
+    const ds = base({ existingFinish: { analyzedAt: 'x', walls: {}, floor: { type: 'linoleum', color: '#556677' } } })
+    expect(effectiveDesignState(ds, 'full', stages, walls)).toMatchObject({ floorType: 'laminate', renderFloorColor: '#556677' })
+  })
+  it('no existingFinish → identical to stagedDesignState', () => {
+    const ds = base({ wallCoverings: { ALL: { kind: 'paint', color: '#123456' } } })
+    for (const v of ['full', 'suvoq', 'boyoq', 'pol', 'demontaj'] as const) {
+      expect(effectiveDesignState(ds, v, stages, walls)).toEqual(stagedDesignState(ds, v, stages))
+    }
+    expect(effectiveDesignState(ds, 'full', stages, walls)).toBe(ds)
+  })
+})
+
+describe('canRestoreExistingFinish (the ring\'s «Hozirgi holat»)', () => {
+  it('only with an old finish for the target and a new pick on it', () => {
+    expect(canRestoreExistingFinish(base(), 'A', walls)).toBe(false)
+    const ds = base({ existingFinish: ef })
+    expect(canRestoreExistingFinish(ds, 'A', walls)).toBe(false)
+    expect(canRestoreExistingFinish(ds, 'floor', walls)).toBe(false)
+    const picked = base({ existingFinish: ef, floorConfigured: true, wallCoverings: { ALL: { kind: 'plaster' }, A: { kind: 'paint', color: '#0000FF' } } })
+    expect(canRestoreExistingFinish(picked, 'A', walls)).toBe(true)
+    expect(canRestoreExistingFinish(picked, 'B', walls)).toBe(false)
+    expect(canRestoreExistingFinish(picked, 'ALL', walls)).toBe(true)
+    expect(canRestoreExistingFinish(picked, 'floor', walls)).toBe(true)
+    const noFloor = { ...picked, existingFinish: { analyzedAt: 'x', walls: { B: ef.walls.B } } }
+    expect(canRestoreExistingFinish(noFloor, 'floor', walls)).toBe(false)
+    expect(canRestoreExistingFinish(noFloor, 'A', walls)).toBe(false)
+  })
+})
+
+describe('safeHex', () => {
+  it('a #rrggbb value as is (lower case), #rgb expanded, anything else the fallback', () => {
+    expect(safeHex('#AABBCC')).toBe('#aabbcc')
+    expect(safeHex('#abc')).toBe('#aabbcc')
+    expect(safeHex('beige')).toBe('#cccccc')
+    expect(safeHex('')).toBe('#cccccc')
+  })
+})

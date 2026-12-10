@@ -9,7 +9,8 @@ import type { CeilingDesignId, CeilingSettings } from '@/lib/ceilingDesigns'
 import type { FloorPatternState } from '@/lib/floorGeometry'
 import type { TrimState } from '@/lib/trimProfiles'
 import type { PlasterState } from '@/lib/plasterLayer'
-import type { DemolitionState, ScreedState } from '@/lib/demolition'
+import type { DemolitionState, DemolitionSuggestions, ScreedState } from '@/lib/demolition'
+import type { ExistingFinish } from '@/lib/existingFinish'
 import type { RiserAt } from '@/lib/plumbingRuns'
 
 export interface WallElement {
@@ -350,6 +351,14 @@ export interface DesignState {
   /** The old finish stripped in the Demontaj stage (lib/demolition, 2026-12-06): the estimate lists
    *  the stripping and the debris. Absent or null: nothing stripped. */
   demolition?: DemolitionState | null
+  /** The room's old finish as read from the scan or photos (lib/existingFinish, spec 2026-12-10):
+   *  drawn where no new finish is picked. The estimate never reads it. */
+  existingFinish?: ExistingFinish | null
+  /** Stripping the AI suggests in Demontaj (lib/demolitionSuggestions): never priced until the user
+   *  ticks it, which copies it into `demolition`. */
+  demolitionSuggestions?: DemolitionSuggestions | null
+  /** Render-only: the old floor's colour, set by effectiveDesignState, never saved. */
+  renderFloorColor?: string
   /** The floor screed ticked in the Pol stage (lib/demolition): the estimate lists the screed and its
    *  mix at this thickness. Absent or null: no screed. */
   screed?: ScreedState | null
