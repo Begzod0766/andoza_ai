@@ -290,7 +290,8 @@ export function ScanReviewSheet({
       catalog, nanoid, takenIndices(st.furniture, st.washers), st.ceilingHeight,
     );
     if (items.length > 0) st.importScanItems(entries);
-    review(true, items.length > 0);
+    // Only the old finish confirmed: the objects are answered as not imported (no «tayyor» from nothing).
+    review(ticked.length > 0, items.length > 0);
   };
 
   const pickFurniture = (id: string, c: OwnedStatus) => {
@@ -302,7 +303,8 @@ export function ScanReviewSheet({
     else useRoomStore.getState().setOwnedWasherChoice(id, c);
   };
   // «Xonaga qo'shish» confirms the found objects and the old finish together.
-  const hasFooter = items.length > 0 || !!analysis;
+  // Not while the found objects are loading: the finish-only button must not stand in for them.
+  const hasFooter = items.length > 0 || (!!analysis && !(isLoading && hasObjects));
   const furnitureName = (f: PlacedFurniture) =>
     f.name ?? catalog.find((c) => c.id === f.furniture_id)?.name_uz ?? t("studio.scan_review.furniture_fallback");
 

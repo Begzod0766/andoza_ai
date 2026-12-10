@@ -84,6 +84,16 @@ describe('ScanFinishSection with an analysis', () => {
     expect(ef()).toEqual({ analyzedAt: ANALYSIS.analyzed_at, walls: { B: { kind: 'tile', color: '#FFFFFF', tileHeightMm: 1500 } } })
   })
 
+  it('the whole row label is the tap target (44 px)', () => {
+    renderSection(scan({ finish_analysis: ANALYSIS }))
+    const b = screen.getByRole('checkbox', { name: 'Devor B' }) as HTMLInputElement
+    const label = b.closest('label')!
+    expect(label.className).toContain('min-h-11')
+    fireEvent.click(within(label).getByText('Kafel 1.5 m gacha'))
+    expect(b.checked).toBe(true)
+    expect(ef()!.walls.B).toEqual({ kind: 'tile', color: '#FFFFFF', tileHeightMm: 1500 })
+  })
+
   it('Boshqacha opens the inline editor for the row', () => {
     act(() => useRoomStore.getState().setExistingFinish({
       analyzedAt: ANALYSIS.analyzed_at, walls: { ALL: { kind: 'oboy', color: '#E8DCC8' } },

@@ -260,4 +260,21 @@ describe('ScanReviewSheet', () => {
     await screen.findByRole('button', { name: 'Tahlil qilish' })
     expect(sheet().className).toContain('translate-y-0')
   })
+
+  it("finish confirmed with no furniture ticked answers the objects with imported=false", async () => {
+    renderSheet({ s: scan({ finish_analysis: ANALYSIS }) })
+    const line = (await screen.findByText('Divan · 2.1 m')).closest('li')!
+    fireEvent.click(within(line).getByRole('button', { name: "O'chirish" }))
+    fireEvent.click(screen.getByRole('button', { name: "Xonaga qo'shish (0)" }))
+    await waitFor(() => expect(markScanReviewed).toHaveBeenCalledWith('r1', false))
+    await waitFor(() => expect(markFinishReviewed).toHaveBeenCalledWith('r1'))
+    expect(useRoomStore.getState().furniture).toHaveLength(0)
+  })
+
+  it('no footer action while the found objects are still loading', async () => {
+    getScanMatches.mockReturnValue(new Promise(() => {}))
+    renderSheet({ s: scan({ finish_analysis: ANALYSIS }) })
+    await screen.findByRole('heading', { name: 'Devor va pol' })
+    expect(screen.queryByRole('button', { name: /Xonaga qo'shish/ })).toBeNull()
+  })
 })

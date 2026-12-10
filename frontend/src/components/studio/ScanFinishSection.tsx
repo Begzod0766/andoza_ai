@@ -17,9 +17,9 @@ const PENDING_WAIT_MS = 3 * 60_000;
 const POLL_MS = 4000;
 
 /** The analysis of a scan's frames is still running, started less than 3 min ago. */
-function pendingSince(scan: RoomScan | null | undefined): number | null {
-  if (scan?.finish_status !== "pending" || !scan.finish_status_at) return null;
-  const t0 = Date.parse(scan.finish_status_at);
+function pendingSince(status: RoomScan["finish_status"], at: string | undefined): number | null {
+  if (status !== "pending" || !at) return null;
+  const t0 = Date.parse(at);
   return Number.isFinite(t0) && Date.now() - t0 < PENDING_WAIT_MS ? t0 : null;
 }
 
@@ -43,7 +43,7 @@ export function usePendingFinishPoll(roomId: string, scan: RoomScan | null | und
   const queryClient = useQueryClient();
   const at = scan?.finish_status === "pending" ? scan.finish_status_at : undefined;
   useEffect(() => {
-    const t0 = pendingSince({ finish_status: "pending", finish_status_at: at } as RoomScan);
+    const t0 = pendingSince("pending", at);
     if (t0 === null) return;
     const id = window.setInterval(() => {
       if (Date.now() - t0 >= PENDING_WAIT_MS) { window.clearInterval(id); return; }
@@ -66,13 +66,16 @@ function FinishRow({ name, color, label, checked, onToggle, target }: {
   return (
     <li className={`py-2 ${checked ? "" : "opacity-60"}`}>
       <div className="flex items-center gap-3">
-        <input type="checkbox" aria-label={name} checked={checked} onChange={(e) => onToggle(e.target.checked)}
-          className="w-5 h-5 shrink-0 accent-[#2E5BFF]" />
-        <Swatch color={color} />
-        <div className="flex-1 min-w-0">
-          <p className="text-[14px] font-semibold text-ink truncate">{name}</p>
-          <p className="text-[12px] text-ink-muted truncate">{label}</p>
-        </div>
+        {/* The whole row (checkbox, swatch, name) is the 44 px tap target. */}
+        <label className="flex-1 min-w-0 min-h-11 flex items-center gap-3 cursor-pointer">
+          <input type="checkbox" aria-label={name} checked={checked} onChange={(e) => onToggle(e.target.checked)}
+            className="w-5 h-5 shrink-0 accent-[#2E5BFF]" />
+          <Swatch color={color} />
+          <span className="flex-1 min-w-0">
+            <span className="block text-[14px] font-semibold text-ink truncate">{name}</span>
+            <span className="block text-[12px] text-ink-muted truncate">{label}</span>
+          </span>
+        </label>
         <button type="button" aria-expanded={editing}
           onClick={() => { if (!checked) onToggle(true); setEditing((v) => !v); }}
           className="h-11 px-2 text-xs text-accent hover:underline">
@@ -216,7 +219,7 @@ function PhotoStep({ roomId }: { roomId: string }) {
 export function ScanFinishSection({ roomId, scan }: { roomId: string; scan: RoomScan }) {
   const { t } = useTranslation();
   const analysis = scan.finish_analysis ?? null;
-  const t0 = analysis ? null : pendingSince(scan);
+  const t0 = analysis ? null : pendingSince(scan.finish_status, scan.finish_status_at);
   // Re-render when a pending analysis gets too old, so the photo step comes back.
   const [, setExpired] = useState(0);
   useEffect(() => {
