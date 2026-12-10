@@ -16,6 +16,15 @@ describe("newFurnitureIds", () => {
   it("returns [] for empty current", () => {
     expect(newFurnitureIds(["a"], [])).toEqual([]);
   });
+  it("never counts the owner's own («Sizniki») pieces, or the piece that replaces one, as practice", () => {
+    const current = [
+      { id: "own", owned: true as const, replacedBy: "rep" },
+      { id: "own2", owned: true as const },
+      { id: "rep" },
+      { id: "table" },
+    ];
+    expect(newFurnitureIds([], current)).toEqual(["table"]);
+  });
 });
 
 describe("practice record", () => {
