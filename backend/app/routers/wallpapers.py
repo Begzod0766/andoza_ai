@@ -14,6 +14,7 @@ from app.core.storage import absolute_media_url, delete_file, upload_file
 from app.models.store import Store, in_open_shop
 from app.models.wallpaper import Wallpaper
 from app.schemas.wallpaper import WallpaperOut, WallpaperUpdate
+from app.services.wallpaper_optimize import stored_form
 
 logger = structlog.get_logger(__name__)
 
@@ -272,10 +273,14 @@ async def upload_wallpaper(
         await db.refresh(found, attribute_names=["store"])
         return _out(found, request)
 
-    ext = _EXT_BY_TYPE.get(file.content_type or "", "jpg")
+    # Stored no bigger than the studio needs (a 2.9 MB PNG held a room's first open for 18 s, mobile
+    # measure 2026-12-10). The sha256 above stays the upload's, so the same file again still dedups.
+    stored_bytes, stored_type, ext = await stored_form(
+        file_bytes, file.content_type or "image/jpeg", _EXT_BY_TYPE.get(file.content_type or "", "jpg"),
+    )
     key = f"wallpapers/{uuid_module.uuid4()}.{ext}"
     try:
-        stored_url = await upload_file(file_bytes, key, content_type=file.content_type or "image/jpeg")
+        stored_url = await upload_file(stored_bytes, key, content_type=stored_type)
     except Exception as exc:
         logger.error("wallpaper_upload_failed", key=key, error=str(exc))
         raise HTTPException(
@@ -294,7 +299,7 @@ async def upload_wallpaper(
         total_length_m=total_length_m,
         # S3 hands back an absolute URL; local storage a key under MEDIA_ROOT
         storage_key=stored_url if stored_url.startswith("http") else key,
-        content_type=file.content_type or "image/jpeg",
+        content_type=stored_type,
         size_bytes=len(file_bytes),
         sha256=digest,
         uploaded_by=current_user.id,

@@ -1,0 +1,78 @@
+"""Store an uploaded wallpaper (or floor/wall photo) small enough for the studio.
+
+The studio drew an uploaded 2.9 MB PNG as-is: a furnished room's first open took
+18 s on a phone (mobile measure 2026-12-10). Uploads are now capped at
+``MAX_SIDE`` px on the long side (the GLB optimizer's texture limit too, see
+app.services.glb_optimizer) and stored as a good JPEG, or as WebP when the image
+has see-through pixels a JPEG would lose. A small JPEG or WebP is left as it is;
+re-encoding it would only cost quality. Anything Pillow cannot read (HEIC
+without a plugin, a broken file) or an animated GIF is left as it is too, and so
+is a result that came out no smaller.
+
+Blocking (Pillow): call it from a worker thread, never on the event loop.
+"""
+from __future__ import annotations
+
+import io
+from dataclasses import dataclass
+
+from PIL import Image, ImageOps
+
+MAX_SIDE = 2048
+# Below this, a JPEG or WebP within MAX_SIDE is already light enough.
+SMALL_BYTES = 400 * 1024
+JPEG_QUALITY = 85
+WEBP_QUALITY = 85
+
+
+@dataclass(frozen=True)
+class OptimizedImage:
+    data: bytes
+    content_type: str
+    ext: str
+
+
+def optimize_wallpaper(data: bytes) -> OptimizedImage | None:
+    """The smaller copy to store instead of *data*, or None to keep *data* as it is."""
+    if not data:
+        return None
+    try:
+        im = Image.open(io.BytesIO(data))
+        fmt = im.format
+        if getattr(im, "n_frames", 1) > 1:
+            return None
+        if fmt in ("JPEG", "WEBP") and max(im.size) <= MAX_SIDE and len(data) <= SMALL_BYTES:
+            return None
+        im.load()
+        im = ImageOps.exif_transpose(im)
+        if max(im.size) > MAX_SIDE:
+            im.thumbnail((MAX_SIDE, MAX_SIDE), Image.Resampling.LANCZOS)
+        out = _encode(im)
+    except Exception:  # noqa: BLE001 — not an image Pillow can rewrite: keep the upload
+        return None
+    return out if len(out.data) < len(data) else None
+
+
+def _has_transparency(im: Image.Image) -> bool:
+    if im.mode in ("RGBA", "LA", "PA") or (im.mode == "P" and "transparency" in im.info):
+        alpha = im.convert("RGBA").getchannel("A")
+        lo, _ = alpha.getextrema()
+        return lo < 255
+    return False
+
+
+def _encode(im: Image.Image) -> OptimizedImage:
+    buf = io.BytesIO()
+    if _has_transparency(im):
+        im.convert("RGBA").save(buf, "WEBP", quality=WEBP_QUALITY, method=4)
+        return OptimizedImage(buf.getvalue(), "image/webp", "webp")
+    im.convert("RGB").save(buf, "JPEG", quality=JPEG_QUALITY, optimize=True, progressive=True)
+    return OptimizedImage(buf.getvalue(), "image/jpeg", "jpg")
+
+
+async def stored_form(data: bytes, content_type: str, ext: str) -> tuple[bytes, str, str]:
+    """``(bytes, content_type, ext)`` to store for an upload: the optimized copy, else the upload."""
+    from starlette.concurrency import run_in_threadpool
+
+    out = await run_in_threadpool(optimize_wallpaper, data)
+    return (out.data, out.content_type, out.ext) if out else (data, content_type, ext)

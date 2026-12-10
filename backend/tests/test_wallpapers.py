@@ -142,6 +142,25 @@ class TestUpload:
         assert stored.call_args.args[1].startswith("wallpapers/")
         db.add.assert_called_once()
 
+    def test_a_big_png_photo_is_stored_as_a_jpeg_the_studio_can_load_quickly(self, client):
+        # Mobile measure 2026-12-10: a 2.9 MB uploaded PNG held a furnished room's first open.
+        from tests.test_wallpaper_optimize import _photo
+
+        big = _photo(3000, 1500)
+        db = _db()
+        _as(_user(), db)
+        with patch("app.routers.wallpapers.upload_file", side_effect=lambda data, key, content_type: f"/media/{key}") as up:
+            response = client.post("/api/v1/wallpapers", files={"file": ("oboy.png", io.BytesIO(big), "image/png")})
+        assert response.status_code == 201, response.text
+        data, key = up.call_args.args[0], up.call_args.args[1]
+        assert key.endswith(".jpg") and up.call_args.kwargs["content_type"] == "image/jpeg"
+        assert data[:3] == b"\xff\xd8\xff" and len(data) < len(big) / 4
+        w = db.add.call_args.args[0]
+        assert w.content_type == "image/jpeg" and w.storage_key == key
+        # Still deduped by the bytes the user sent.
+        import hashlib
+        assert w.sha256 == hashlib.sha256(big).hexdigest()
+
     def test_non_admin_cannot_set_metadata(self, client):
         db = _db()
         _as(_user(is_admin=False), db)

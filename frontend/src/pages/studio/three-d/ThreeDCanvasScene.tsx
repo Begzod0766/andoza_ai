@@ -199,7 +199,7 @@ export function ThreeDCanvasScene({
   selectedLightId, selectLight,
   topMinDist, maxPolarAngle,
   cam, presetVersion, setPresetVersion,
-  setDpr, setDeclineCount, onSceneDrawn,
+  setDpr, setDeclineCount, onSceneDrawn, sceneDrawn = true,
 }: {
   glAttempt: number;
   setGlAttempt: Dispatch<SetStateAction<number>>;
@@ -292,6 +292,8 @@ export function ThreeDCanvasScene({
   setDeclineCount: Dispatch<SetStateAction<number>>;
   /** Called once, on the first frame drawn with the room in it (the Studio tour waits for it). */
   onSceneDrawn?: () => void;
+  /** The scene has drawn its first frame with this room in it: until then the loading pill stays. */
+  sceneDrawn?: boolean;
 }) {
   // focusedRoomId: which room the user is looking at alone, or null for the whole flat. Held by
   // ThreeDPage (useRoomFocus), since the phone's room chip switches it too.
@@ -393,6 +395,8 @@ export function ThreeDCanvasScene({
   // across is typed. Each finished move is saved.
   const moveMode = useRoomMoveStore((st) => st.active);
   const setMoveMode = useRoomMoveStore((st) => st.set);
+  /** The GL attempt that threw (CanvasErrorBoundary): no first frame is coming from it. */
+  const [glFailedAt, setGlFailedAt] = useState(-1);
   const [slidingId, setSlidingId] = useState<string | null>(null);
   const cameraRef = useRef<THREE.Camera | null>(null);
   /** Two fingers are down: the controls' zoomSpeed belongs to ProportionalPinch. */
@@ -837,6 +841,7 @@ export function ThreeDCanvasScene({
     <CanvasErrorBoundary
       key={glAttempt}
       onError={() => {
+        setGlFailedAt(glAttempt);
         // One automatic retry with safer GL settings — pressured iGPUs
         // often accept a modest context after refusing the fancy one
         if (glAttempt === 0) setTimeout(() => setGlAttempt(1), 150);
@@ -1371,7 +1376,9 @@ export function ThreeDCanvasScene({
       </Suspense>
     </Canvas>
     </CanvasErrorBoundary>
-    <SceneLoadingOverlay />
+    {/* Up until the first frame, so the router's pill flows into it with no blank gap; not over
+        the boundary's «3D ochilmadi» card once WebGL has failed. */}
+    <SceneLoadingOverlay drawn={sceneDrawn || glFailedAt === glAttempt} />
     {/* The Flat toggle is the ⋮ menu's «Butun kvartira» row (owner's brief 2026-12-02, «B2»). */}
     {/* Only in the flat view, where the overlap is on screen, and not while
         the rooms are being moved — the user is already doing what it asks. */}
