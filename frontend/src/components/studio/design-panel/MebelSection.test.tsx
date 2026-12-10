@@ -176,3 +176,23 @@ describe('Mebel panel — shop inquiry in guest mode', () => {
     expect(post).not.toHaveBeenCalled()
   })
 })
+
+describe('Mebel panel — owned («Sizniki») pieces in the placed list', () => {
+  const sofa = { id: 'o1', furniture_id: 'sofa-x', name: 'Divan Sizniki', x: 0, y: 0, rotation: 0, owned: true as const }
+  it('a removed owned piece is dimmed with its status, has no ✕, and «Qoladi» brings it back', () => {
+    getStores.mockResolvedValue([])
+    useRoomStore.setState({ furniture: [{ ...sofa, removed: true }] })
+    renderPanel()
+    expect(screen.getByText('Divan Sizniki')).toBeInTheDocument()
+    expect(screen.getByText('Olib tashlanadi')).toBeInTheDocument()
+    expect(screen.queryByText('✕')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Qoladi' }))
+    expect(useRoomStore.getState().furniture[0].removed).toBeUndefined()
+  })
+  it('a staying owned piece keeps its ✕', () => {
+    getStores.mockResolvedValue([])
+    useRoomStore.setState({ furniture: [sofa] })
+    renderPanel()
+    expect(screen.getByText('✕')).toBeInTheDocument()
+  })
+})
