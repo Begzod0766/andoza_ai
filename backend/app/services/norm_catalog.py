@@ -215,6 +215,8 @@ CATALOG: dict[str, dict[str, tuple[str, str, str]]] = {
         "screed_bag_kg": ("Styajka aralashmasi qopi og'irligi", "kg", EXTRA),
         "screed_bag_uzs": ("Styajka aralashmasi qopi narxi", SQ, EXTRA),
         "work_debris_m2_uzs": ("Qurilish chiqindisini olib chiqish (pol m² ga)", SM2, EXTRA),
+        "work_remove_item_uzs": ("Ish: eski mebel yoki texnikani olib chiqib tashlash", SD, EXTRA),
+        "work_move_furniture_uzs": ("Ish: mebelni chiqarish va qaytarish", SD, EXTRA),
     },
 }
 

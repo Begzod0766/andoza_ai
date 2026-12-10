@@ -38,6 +38,11 @@ describe('showerZones', () => {
     expect([z.w, z.d]).toEqual([0.6, 0.4])
   })
 
+  it('not an owned shower that is removed or replaced', () => {
+    const got = showerZones([piece('a', 'Dush poddoni', { owned: true, removed: true }), piece('b', 'Dush poddoni', { owned: true })], [])
+    expect(got.map((z) => z.id)).toEqual(['b'])
+  })
+
   it('no showers, no zones', () => {
     expect(showerZones([piece('b', 'Unitaz')], [])).toEqual([])
   })

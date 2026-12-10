@@ -27,6 +27,37 @@
       "uzunlik": "Longitude",
       "notogri": "Invalid coordinates"
     },
+    "scan_review": {
+      "title": "Found in the scan",
+      "add": "Add to room ({{n}})",
+      "later": "Later",
+      "other_model": "Other model",
+      "size_differs": "size differs",
+      "unrecognised": "not recognised",
+      "no_match": "No matching model in the catalog",
+      "load_error": "Couldn't load the scan results",
+      "all_added": "Everything from the scan is already in the room",
+      "owned": "Yours",
+      "furniture_fallback": "Furniture",
+      "line": "{{label}} · {{size}} m",
+      "kitchen_sink": "Kitchen sink",
+      "menu_row": "Items from the scan",
+      "choice": {
+        "stays": "Stays",
+        "replaced": "Replaced",
+        "removed": "Removed"
+      },
+      "machine": {
+        "washer": "Washing machine",
+        "dishwasher": "Dishwasher",
+        "kitchen_sink": "Kitchen sink"
+      },
+      "machine_toggle": {
+        "label": "Machine type",
+        "washer": "Laundry",
+        "dishwasher": "Dishwasher"
+      }
+    },
     "skan": {
       "korinishi": "Scan view",
       "korinishi_yoq": "Turn off the scan view",
@@ -1030,6 +1061,7 @@
       "add": "Add"
     },
     "furn": {
+      "owned_no_purchase": "Yours — no purchase",
       "detach_failed": "The part could not be detached",
       "no_wall_title": "No wall has room for {{name}}",
       "no_wall_desc": "It stands in the middle for now: move it, or make room on a wall.",
@@ -1407,6 +1439,12 @@
       "hose": "Flexible hose",
       "work_mixer": "Work: fitting a mixer",
       "work_demolish_fixtures": "Work: removing the old fixtures",
+      "work_remove_fixture": "Work: removing the old {{fixture}}",
+      "work_remove_item": "Work: removing and disposing",
+      "work_move_furniture": "Work: moving the furniture out and back",
+      "owned_washer": "Washing machine",
+      "owned_dishwasher": "Dishwasher",
+      "fixture_kitchen_sink": "Kitchen sink",
       "work_demolish_pipes": "Work: removing the old pipes",
       "work_chase_water": "Work: wall chasing (water pipe)",
       "work_chase_drain": "Work: wall chasing (drain Ø50)",

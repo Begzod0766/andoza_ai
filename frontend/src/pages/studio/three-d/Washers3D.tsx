@@ -1,3 +1,4 @@
+import { isHidden } from '@/lib/ownedItems'
 import { useMemo, useRef } from "react";
 import * as THREE from "three";
 import { useThree, type ThreeEvent } from "@react-three/fiber";
@@ -57,6 +58,7 @@ export function washerPose(m: Washer, geometry: RoomGeometry): { x: number; y: n
  */
 export function shownWashers<T extends Washer>(washers: readonly T[], geometry: RoomGeometry, kitchenSets: readonly Rect[]): T[] {
   return washers.filter((m) => {
+    if (isHidden(m)) return false
     // A dishwasher too (mobile QA 2026-11-19, #345): built in behind the set's front, its body showed under the plinth.
     if ((!isKitchenSink(m) && !isDishwasher(m)) || !kitchenSets.length) return true
     const box = washerBox(geometry, m)

@@ -1,0 +1,199 @@
+{
+ "room_type": "mehmonxona",
+ "geometry": {
+  "walls": [
+   {
+    "id": "0",
+    "length": 5.0,
+    "elements": []
+   },
+   {
+    "id": "1",
+    "length": 4.0,
+    "elements": []
+   },
+   {
+    "id": "2",
+    "length": 5.0,
+    "elements": []
+   },
+   {
+    "id": "3",
+    "length": 4.0,
+    "elements": []
+   }
+  ],
+  "vertices": [
+   [
+    0,
+    0
+   ],
+   [
+    5,
+    0
+   ],
+   [
+    5,
+    4
+   ],
+   [
+    0,
+    4
+   ]
+  ]
+ },
+ "room_scan": {
+  "objects": [
+   {
+    "category": "sofa",
+    "x": 2.5,
+    "y": 0.45,
+    "width": 2.1,
+    "depth": 0.9,
+    "height": 0.85,
+    "rotation": 0.0,
+    "confidence": "high"
+   },
+   {
+    "category": "bed",
+    "x": 4.0,
+    "y": 2.0,
+    "width": 1.6,
+    "depth": 2.0,
+    "height": 0.5,
+    "rotation": 1.5707963267948966,
+    "confidence": "high"
+   },
+   {
+    "category": "storage",
+    "x": 0.3,
+    "y": 3.5,
+    "width": 0.8,
+    "depth": 0.45,
+    "height": 0.5,
+    "rotation": 1.5707963267948966,
+    "confidence": "high"
+   },
+   {
+    "category": "storage",
+    "x": 1.5,
+    "y": 3.7,
+    "width": 1.2,
+    "depth": 0.45,
+    "height": 0.5,
+    "rotation": 0.0,
+    "confidence": "high"
+   },
+   {
+    "category": "television",
+    "x": 1.5,
+    "y": 3.7,
+    "width": 1.1,
+    "depth": 0.08,
+    "height": 0.65,
+    "rotation": 0.0,
+    "confidence": "high"
+   },
+   {
+    "category": "table",
+    "x": 2.0,
+    "y": 2.0,
+    "width": 1.4,
+    "depth": 0.8,
+    "height": 0.75,
+    "rotation": 0.0,
+    "confidence": "high"
+   },
+   {
+    "category": "chair",
+    "x": 2.0,
+    "y": 2.8,
+    "width": 0.45,
+    "depth": 0.45,
+    "height": 0.9,
+    "rotation": 0.0,
+    "confidence": "high"
+   },
+   {
+    "category": "refrigerator",
+    "x": 4.6,
+    "y": 3.6,
+    "width": 0.65,
+    "depth": 0.7,
+    "height": 1.8,
+    "rotation": 3.141592653589793,
+    "confidence": "high"
+   },
+   {
+    "category": "stove",
+    "x": 4.6,
+    "y": 0.4,
+    "width": 0.6,
+    "depth": 0.6,
+    "height": 0.9,
+    "rotation": 0.0,
+    "confidence": "high"
+   },
+   {
+    "category": "washer",
+    "x": 4.6,
+    "y": 1.4,
+    "width": 0.6,
+    "depth": 0.6,
+    "height": 0.85,
+    "rotation": 0.0,
+    "confidence": "high"
+   },
+   {
+    "category": "sink",
+    "x": 0.4,
+    "y": 0.4,
+    "width": 0.6,
+    "depth": 0.5,
+    "height": 0.85,
+    "rotation": 0.0,
+    "confidence": "high"
+   },
+   {
+    "category": "toilet",
+    "x": 1.3,
+    "y": 0.35,
+    "width": 0.4,
+    "depth": 0.65,
+    "height": 0.4,
+    "rotation": 0.0,
+    "confidence": "high"
+   },
+   {
+    "category": "bathtub",
+    "x": 3.2,
+    "y": 3.3,
+    "width": 1.7,
+    "depth": 0.75,
+    "height": 0.55,
+    "rotation": 0.0,
+    "confidence": "high"
+   },
+   {
+    "category": "fireplace",
+    "x": 0.3,
+    "y": 2.0,
+    "width": 0.3,
+    "depth": 1.0,
+    "height": 1.1,
+    "rotation": 1.5707963267948966,
+    "confidence": "high"
+   },
+   {
+    "category": "other",
+    "x": 3.0,
+    "y": 1.0,
+    "width": 0.5,
+    "depth": 0.5,
+    "height": 0.5,
+    "rotation": 0.0,
+    "confidence": "low"
+   }
+  ]
+ }
+}

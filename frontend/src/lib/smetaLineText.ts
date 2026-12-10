@@ -1,4 +1,5 @@
 import type { TFunction } from "i18next";
+import i18n from "@/i18n";
 import { fixtureDisplayName } from "@/lib/fixtureName";
 
 /**
@@ -105,6 +106,9 @@ const LABEL_HEADS = {
 
 /** Labels the estimate writes in full, with no product name in them. */
 const WHOLE_LABELS = {
+  "Ish: mebelni chiqarish va qaytarish": "work_move_furniture",
+  "Kir yuvish mashinasi": "owned_washer",
+  "Idish yuvish mashinasi": "owned_dishwasher",
   "Devor foto-bosma (individual)": "foto_bosma",
   "Shift gipsokartoni": "shift_board",
   "Shift profili (karkas)": "shift_frame",
@@ -306,8 +310,22 @@ function localizeName(name: string, t: TFunction): string {
   return name;
 }
 
+/** The fixture's plain Uzbek name in "Ish: eski <name>ni olib chiqib tashlash" (smeta.py FIXTURE_WORK_NAMES). */
+const FIXTURE_WORK_ROLES = {
+  vanna: "bathtub", rakovina: "sink", unitaz: "toilet", dush: "shower", bide: "bidet", moyka: "kitchen_sink",
+} as const;
+
 export function localizeLabel(label: string, t: TFunction): string {
-  let m = /^Suvoq \(gips\) (\S+) kg qop$/.exec(label);
+  let m = /^Ish: eski (\S+)ni olib chiqib tashlash$/.exec(label);
+  if (m) {
+    if (!has(FIXTURE_WORK_ROLES, m[1])) return label;
+    const lng = (t as unknown as { lng?: string }).lng ?? i18n.language;
+    const word = !lng || lng.startsWith("uz") ? m[1] : t(`smeta.line.fixture_${FIXTURE_WORK_ROLES[m[1]]}`).toLowerCase();
+    return t("smeta.line.work_remove_fixture", { fixture: word });
+  }
+  m = /^Ish: olib chiqib tashlash — ([\s\S]+)$/.exec(label);
+  if (m) return `${t("smeta.line.work_remove_item")} — ${localizeName(m[1], t)}`;
+  m = /^Suvoq \(gips\) (\S+) kg qop$/.exec(label);
   if (m) return t("smeta.line.suvoq_bag", { kg: m[1] });
   m = /^Grunt \(asosiy qatlam\) (\S+) kg qop$/.exec(label);
   if (m) return t("smeta.line.grunt_bag", { kg: m[1] });

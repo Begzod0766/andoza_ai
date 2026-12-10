@@ -61,6 +61,19 @@ describe('removePracticeOutOfHistory', () => {
     expect(history().futureStates).toHaveLength(0)
   })
 
+  // Scan QA 2026-12-10: «Xonaga qo'shish» during the tour, then «Olib tashlash», erased the owner's pieces.
+  it("never takes out the owner's own («Sizniki») pieces, even from an older record", () => {
+    const own: PlacedFurniture = { id: 'own-1', furniture_id: 'shelf', x: 500, y: 0, rotation: 0, owned: true }
+    step(() => useRoomStore.getState().importScanItems({ furniture: [own], washers: [] }))
+    step(() => useRoomStore.getState().placeFurniture(shelf))
+
+    removePracticeOutOfHistory([own.id, shelf.id])
+
+    const f = useRoomStore.getState().furniture
+    expect(f.map((x) => x.id)).toEqual(['sink-1', 'own-1'])
+    expect(f[1].removed).toBeUndefined()
+  })
+
   // Prod QA 2026-12-03 (#459): in a bathroom the practice piece can be a fixture. Its steps also
   // wrote its own water points into plumbing, which stayed in the history once the furniture was
   // stripped, so undo stayed lit after «Olib tashlash».

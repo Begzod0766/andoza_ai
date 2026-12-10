@@ -30,7 +30,7 @@ from app.models.norm import Norm
 from app.models.room import Room
 from app.schemas.estimate import EstimateResponse
 from app.services.ai_builder import RoomDraft, run_ai_builder
-from app.services.ai_designer import DesignError, design_room, room_type_in_prompt
+from app.services.ai_designer import DesignError, design_room, owned_roles, room_type_in_prompt
 from app.services.design_image import (
     DESIGN_IMAGE_TYPES,
     MAX_DESIGN_IMAGE_BYTES,
@@ -213,10 +213,11 @@ async def _run_design(
         }
         for f in result.scalars().all()
     ]
+    summary = _room_summary(room, _design_room_type(room_type, room, prompt))
+    state = room.state if isinstance(getattr(room, "state", None), dict) else {}
+    summary["owned_roles"] = sorted(owned_roles(state.get("furniture"), {f["id"]: f for f in furniture}))
     try:
-        plan = await design_room(
-            prompt, _room_summary(room, _design_room_type(room_type, room, prompt)), furniture, user_id=user_id, image=image,
-        )
+        plan = await design_room(prompt, summary, furniture, user_id=user_id, image=image)
     except BudgetExceededError as exc:
         raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=str(exc))
     except DesignError as exc:

@@ -16,5 +16,9 @@
   "screed_bag_kg": 40,
   "screed_bag_uzs": 40000,
   "_source_debris": "Approximate: no published price per m². Bagging and carting away building debris (loading, a truck, the dump) is quoted per trip at 300 000-600 000 so'm; spread over a typical 20-40 m² job, ~15 000 so'm per m² of floor.",
-  "work_debris_m2_uzs": 15000
+  "work_debris_m2_uzs": 15000,
+  "_source_remove_item": "Starting value, not a published price: carrying an old piece of furniture or an appliance out of the flat and dumping it, ~100 000 so'm per piece. The owner to review in «Normalar».",
+  "work_remove_item_uzs": 100000,
+  "_source_move_furniture": "Starting value, not a published price: moving a piece out of the room before the finishing work and back after it, ~50 000 so'm per piece. The owner to review in «Normalar».",
+  "work_move_furniture_uzs": 50000
 }

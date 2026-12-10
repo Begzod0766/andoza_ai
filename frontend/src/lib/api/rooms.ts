@@ -67,6 +67,45 @@ export interface RoomScan {
   objects: RoomScanObject[];
   /** Pipe risers / wall boxes found in the scan (see `lib/serviceFeatures`). */
   features?: ServiceFeature[];
+  /** The owner has answered the "import what you own?" question for this scan. */
+  review_done?: boolean;
+}
+
+/** A catalog piece offered for a scanned object (GET /rooms/{id}/room-scan/matches). */
+export interface ScanCatalogPick {
+  furniture_id: string;
+  name: string;
+  category: string;
+  placement: "pol" | "devor" | "shift";
+  footprint_w: number | null;
+  footprint_d: number | null;
+  height_cm: number | null;
+  price_uzs: number | null;
+  thumbnail_url: string | null;
+}
+
+export interface ScanMatchItem {
+  index: number;
+  category: string;
+  kind: "furniture" | "washer" | "kitchen_sink" | "unrecognised";
+  label: string;
+  size_m: { width: number; depth: number; height: number };
+  confidence: string;
+  default_checked: boolean;
+  size_differs: boolean;
+  x_mm: number;
+  y_mm: number;
+  rotation: number;
+  scale: number | null;
+  wall_id: string | null;
+  position_mm: number | null;
+  match: ScanCatalogPick | null;
+  alternatives: ScanCatalogPick[];
+}
+
+export interface ScanMatchesResponse {
+  review_done: boolean;
+  items: ScanMatchItem[];
 }
 
 export interface Room {
@@ -145,6 +184,20 @@ export async function createRoom(
 
 export async function getRoom(roomId: string): Promise<Room> {
   return apiClient<Room>(`/rooms/${roomId}`);
+}
+
+export async function getScanMatches(roomId: string): Promise<ScanMatchesResponse> {
+  return apiClient<ScanMatchesResponse>(`/rooms/${roomId}/room-scan/matches`);
+}
+
+export async function markScanReviewed(
+  roomId: string,
+  imported: boolean,
+): Promise<{ review_done: true; stage: string | null }> {
+  return apiClient<{ review_done: true; stage: string | null }>(`/rooms/${roomId}/room-scan/review`, {
+    method: "POST",
+    body: JSON.stringify({ imported }),
+  });
 }
 
 /**

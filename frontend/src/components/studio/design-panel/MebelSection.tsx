@@ -28,6 +28,7 @@ import { useGuestGate } from "@/lib/guestGate";
 import { fitsCatalogRoom } from '@/lib/furnitureRoomFit';
 import { catalogRoomType, effectiveRoomType } from '@/lib/roomType';
 import { inferRole, ROLE_GROUP } from '@/lib/furnitureRole';
+import { isHidden, ownedStatus } from '@/lib/ownedItems';
 
 /**
  * One row of the material editor. Accepts image drops so a texture can be
@@ -288,6 +289,7 @@ export function MebelSection() {
   const furniture = useRoomStore((s) => s.furniture);
   const placeFurniture = useRoomStore((s) => s.placeFurniture);
   const removeFurniture = useRoomStore((s) => s.removeFurniture);
+  const setOwnedFurnitureChoice = useRoomStore((s) => s.setOwnedFurnitureChoice);
   const setFurnitureColors = useRoomStore((s) => s.setFurnitureColors);
   const userFurniture = useRoomStore((s) => s.userFurniture);
   const removeUserFurniture = useRoomStore((s) => s.removeUserFurniture);
@@ -598,11 +600,27 @@ export function MebelSection() {
             // A kitchen set cut to its wall shows the length it was cut to (2026-11-18).
             const actualW = formatDecimal(f.lengthCm && f.lengthCm > 0 ? f.lengthCm / 100 : (entry?.sizeM.w ?? shopSizeM?.w ?? 0) * so, 2);
             const actualD = formatDecimal((entry?.sizeM.d ?? shopSizeM?.d ?? 0) * so, 2);
+            const label = entry?.name ?? f.name ?? shopEntry?.name_uz ?? t('studio.mebel.model');
+            // An owned piece taken out or swapped is not in the room: a dimmed row with its status
+            // and a way back to «Qoladi», never a ✕ (deleting it would drop its estimate work).
+            const status = ownedStatus(f);
+            if (status && isHidden(f)) {
+              return (
+                <div key={f.id} className="flex items-center gap-2 text-xs px-2 py-1.5 mb-1 border border-line rounded-lg opacity-60">
+                  <span className="flex-1 text-ink truncate font-medium line-through">{label}</span>
+                  <span className="text-[10px] text-ink-muted shrink-0">{t(`studio.scan_review.choice.${status}`)}</span>
+                  <button type="button" onClick={() => setOwnedFurnitureChoice(f.id, 'stays')}
+                    className="min-h-[44px] -my-1.5 px-2 text-[11px] font-semibold text-accent shrink-0">
+                    {t('studio.scan_review.choice.stays')}
+                  </button>
+                </div>
+              );
+            }
             return (
               <div key={f.id} className="border border-line rounded-lg overflow-hidden mb-1">
                 <div className="flex items-center gap-2 text-xs px-2 py-1.5 bg-card-soft">
                   <span className="text-ink-muted"><FurnitureSymbol emoji={entry?.emoji ?? (shopEntry ? '🏪' : '📦')} size={15} /></span>
-                  <span className="flex-1 text-ink truncate font-medium">{entry?.name ?? f.name ?? shopEntry?.name_uz ?? t('studio.mebel.model')}</span>
+                  <span className="flex-1 text-ink truncate font-medium">{label}</span>
                   <span className="text-[10px] text-ink-muted tabular-nums shrink-0">{actualW}×{actualD} m</span>
                   <button
                     onClick={() => setColorEditorId(isEditing ? null : f.id)}

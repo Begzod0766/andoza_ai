@@ -12,9 +12,17 @@ function defaultStorage(): Storage | null {
   try { return localStorage; } catch { return null; }
 }
 
-/** Ids in `current` that were not in `baseline`, in `current` order. */
-export function newFurnitureIds(baseline: readonly string[], current: readonly { id: string }[]): string[] {
+/**
+ * Ids in `current` that were not in `baseline`, in `current` order. The owner's own («Sizniki»)
+ * pieces imported from a scan are never practice, and neither is the piece that replaces one:
+ * taking them out would erase the owner's furniture and their choice for it.
+ */
+export function newFurnitureIds(
+  baseline: readonly string[],
+  current: readonly { id: string; owned?: true; replacedBy?: string }[],
+): string[] {
   const seen = new Set(baseline);
+  for (const f of current) if (f.owned) { seen.add(f.id); if (f.replacedBy) seen.add(f.replacedBy); }
   return current.filter((f) => !seen.has(f.id)).map((f) => f.id);
 }
 

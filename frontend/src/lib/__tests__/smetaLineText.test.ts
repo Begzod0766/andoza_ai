@@ -410,3 +410,36 @@ describe("keepUnitsTogether (phone QA 2026-12-06 c, #4)", () => {
     expect(keepUnitsTogether("5 + 1 = 6")).toBe("5 + 1 = 6");
   });
 });
+
+describe("owned-item work lines", () => {
+  it.each([
+    ["unitaz", "toilet", "унитаз"], ["rakovina", "sink", "раковина"], ["vanna", "bathtub", "ванна"],
+    ["dush", "shower", "душ"], ["bide", "bidet", "биде"], ["moyka", "kitchen sink", "кухонная мойка"],
+  ])("fixture removal: %s", (word, enWord, ruWord) => {
+    const label = `Ish: eski ${word}ni olib chiqib tashlash`;
+    expect(localizeLabel(label, uz)).toBe(label);
+    expect(localizeLabel(label, en)).toBe(`Work: removing the old ${enWord}`);
+    expect(localizeLabel(label, ru)).toBe(`Работа: демонтаж и вынос — ${ruWord}`);
+  });
+
+  it("item removal keeps the catalog name and translates the machines", () => {
+    expect(localizeLabel("Ish: olib chiqib tashlash — Divan Milano", en)).toBe("Work: removing and disposing — Divan Milano");
+    expect(localizeLabel("Ish: olib chiqib tashlash — Divan Milano", ru)).toBe("Работа: вынос и утилизация — Divan Milano");
+    expect(localizeLabel("Ish: olib chiqib tashlash — Kir yuvish mashinasi", en)).toBe("Work: removing and disposing — Washing machine");
+    expect(localizeLabel("Ish: olib chiqib tashlash — Idish yuvish mashinasi", ru)).toBe("Работа: вынос и утилизация — Посудомоечная машина");
+    expect(localizeLabel("Ish: olib chiqib tashlash — Idish yuvish mashinasi", uz)).toBe("Ish: olib chiqib tashlash — Idish yuvish mashinasi");
+  });
+
+  it("move furniture is a whole label", () => {
+    const label = "Ish: mebelni chiqarish va qaytarish";
+    expect(localizeLabel(label, en)).toBe("Work: moving the furniture out and back");
+    expect(localizeLabel(label, ru)).toBe("Работа: вынос и возврат мебели");
+    expect(localizeLabel(label, uz)).toBe(label);
+  });
+
+  it("units and formula already translate", () => {
+    expect(localizeUnit("dona", 2, en)).toBe("pcs");
+    expect(localizeFormula("2 dona × 150 000 so'm", en)).toBe("2 pcs × 150 000 UZS");
+    expect(localizeFormula("2 dona × 150 000 so'm", ru)).toBe("2 шт. × 150 000 сум");
+  });
+});

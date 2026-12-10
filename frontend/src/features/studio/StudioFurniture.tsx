@@ -6,6 +6,7 @@
  * ThreeDPage.tsx, which was a 5300-line single file — this is a pure
  * code-motion extraction, not a rewrite.
  */
+import { isHidden, ownedStatus, type OwnedStatus } from '@/lib/ownedItems'
 import { useRoomKind, useRoomStages } from '@/features/studio/useStageView'
 import { drawnAt, furnitureStage } from '@/lib/stageView'
 import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
@@ -23,6 +24,7 @@ import { multiTouchGuard } from '@/lib/multiTouchGuard'
 import { useHoldToDelete } from "@/hooks/useHoldToDelete";
 import { useInViewCard } from "./useInViewCard";
 import { FurnitureCard } from "./FurnitureCard";
+import { ownedChoiceHandler } from "./ownedChoice";
 import { turnFurnitureBy } from "@/lib/furnitureTurn";
 import { showToast } from "@/components/ui/Toast";
 import { useTranslation } from "react-i18next";
@@ -291,7 +293,7 @@ export function FurnitureModels() {
   if (furniture.length === 0) return null;
   return (
     <>
-      {furniture.map((item) => (
+      {furniture.filter((item) => !isHidden(item)).map((item) => (
         <FurnitureItem key={item.id} item={item} />
       ))}
     </>
@@ -338,6 +340,7 @@ export function DraggableFurnitureItem({
   onSelectPart,
   displayInfo,
   onTurn,
+  onOwnedChoice,
 }: {
   item: PlacedFurniture
   isDragging: boolean
@@ -355,6 +358,8 @@ export function DraggableFurnitureItem({
   onSelectPart: (part: SelectedPart | null) => void
   /** The card's «Burish»: a quarter turn. Undefined for a piece hung on a wall. */
   onTurn?: () => void
+  /** An owned («Sizniki») piece's choice chip on the card. */
+  onOwnedChoice?: (c: OwnedStatus) => void
 }) {
   const { t } = useTranslation()
   const entry = useFurnitureEntry(item.furniture_id)
@@ -746,7 +751,8 @@ export function DraggableFurnitureItem({
       {/* What this is, and its «Burish» button (FurnitureCard), shown on selection alone, in any tool mode. */}
       {isSelected && (
         <Html position={[0, buttonH + 0.22, 0]} center zIndexRange={[110, 0]} style={{ pointerEvents: 'none' }}>
-          <FurnitureCard ref={cardRef} name={displayInfo.name} widthM={fw} depthM={fd} priceUzs={displayInfo.priceUzs} onTurn={onTurn} />
+          <FurnitureCard ref={cardRef} name={displayInfo.name} widthM={fw} depthM={fd} priceUzs={displayInfo.priceUzs} onTurn={onTurn}
+            owned={ownedStatus(item)} onOwnedChoice={onOwnedChoice} />
         </Html>
       )}
     </group>
@@ -763,6 +769,8 @@ export function DraggableFurnitureModels({
   onDelete,
   selectedPart,
   onSelectPart,
+  onReplaceOwned,
+  onDeselect,
 }: {
   controlsRef: RefObject<OrbitControlsImpl | null>
   roomW: number
@@ -773,6 +781,10 @@ export function DraggableFurnitureModels({
   onDelete: (id: string) => void
   selectedPart: SelectedPart | null
   onSelectPart: (part: SelectedPart | null) => void
+  /** «Almashtiriladi» on an owned piece's card: the page opens its catalog picker. */
+  onReplaceOwned?: (id: string) => void
+  /** Lets go of the selection: an owned piece set to anything but «Qoladi» is no longer drawn. */
+  onDeselect?: () => void
 }) {
   const { t } = useTranslation()
   const furniture = useRoomStore((s) => s.furniture)
@@ -966,7 +978,7 @@ export function DraggableFurnitureModels({
     const onCeiling = isOnCeiling(furnitureRef.current.find((f) => f.id === skipId) ?? {})
     for (const f of furnitureRef.current) {
       // A piece hung on a wall takes no floor: a cabinet goes under a mirror (spec 2026-12-02).
-      if (f.id === skipId || isHung(f) || isOnCeiling(f) !== onCeiling) continue
+      if (f.id === skipId || isHidden(f) || isHung(f) || isOnCeiling(f) !== onCeiling) continue
       const fp = footprintsRef.current.get(f.id)
       if (!fp) continue
       out.push({
@@ -1371,7 +1383,7 @@ export function DraggableFurnitureModels({
           deleted from the library — must render NOTHING. Drawing it anyway
           made it fall through to the catalog fallback model below, leaving a
           phantom table set standing where the deleted furniture had been. */}
-      {furniture.filter((item) => !!resolveEntry(item.furniture_id) && drawnHere(item)).map((item) => (
+      {furniture.filter((item) => !!resolveEntry(item.furniture_id) && drawnHere(item) && !isHidden(item)).map((item) => (
         <Suspense
           key={item.id}
           fallback={
@@ -1403,6 +1415,7 @@ export function DraggableFurnitureModels({
             onSelectPart={onSelectPart}
             displayInfo={resolveDisplayInfo(item)}
             onTurn={isHung(item) ? undefined : () => turnBy(item.id)}
+            onOwnedChoice={item.owned ? ownedChoiceHandler(item.id, onReplaceOwned, onDeselect) : undefined}
           />
         </Suspense>
       ))}

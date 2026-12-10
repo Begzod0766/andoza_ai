@@ -1,10 +1,12 @@
 import type { StateCreator } from 'zustand'
 import type { CatalogFurniture } from '@/lib/api'
 import type { FurnitureCategory, FurniturePlacement } from '@/lib/furnitureCatalog'
-import type { PlacedFurniture, UserFurnitureEntry } from '../types'
+import type { PlacedFurniture, UserFurnitureEntry, Washer } from '../types'
 import type { RoomStore } from '../roomStoreTypes'
 import { withFixturePoints } from '@/lib/plumbingPoints'
 import { track } from '@/lib/track'
+import { removeEntries } from '@/lib/ownedItems'
+import { nanoid } from 'nanoid'
 
 export interface FurnitureSlice {
   furniture: PlacedFurniture[]
@@ -21,6 +23,14 @@ export interface FurnitureSlice {
   moveFurniture(id: string, x: number, y: number, rotation: number, hang?: { wallId: string; elevationMm: number }): void
   resizeFurniture(id: string, scaleOverride: number): void
   removeFurniture(id: string): void
+  /** An owned piece (from the scan) stays or is taken out; Qoladi also drops a replacement standing in
+   *  its place. One undo step. */
+  setOwnedFurnitureChoice(id: string, choice: 'stays' | 'removed'): void
+  /** Stands catalog piece `furnitureId` where the owned piece is and marks it replaced; returns the new id. */
+  replaceOwnedFurniture(id: string, furnitureId: string): string
+  /** Adds the owned pieces and washers built from a scan: one `set`, one undo step. An index already
+   *  imported (same `scanIndex`) is skipped. */
+  importScanItems(entries: { furniture: PlacedFurniture[]; washers: Washer[] }): void
   /** Removes several items in one `set` (one undo step); unknown ids are ignored. */
   removeFurnitureMany(ids: readonly string[]): void
   setFurnitureColors(id: string, overrides: Record<string, string>): void
@@ -35,6 +45,30 @@ export interface FurnitureSlice {
   setCatalogFurniture(items: CatalogFurniture[]): void
 }
 
+/** The placed item with its name/price snapshot when it is a user or shop model. */
+function enrichPlaced(state: RoomStore, item: PlacedFurniture): PlacedFurniture {
+  // A user-uploaded model has no shared catalog slug to price by later —
+  // snapshot its name/price onto the placed instance now, at the one
+  // point every placement path (drag-in, AI builder, add-object sheet)
+  // funnels through, so callers don't each need to know about pricing.
+  // A do'kon (shop) catalog model DOES have a shared id, but the backend
+  // smeta engine has no DB access to that catalog either — it only reads
+  // the room's own saved state — so the same per-instance snapshot is the
+  // only way its real price/name reach the estimate.
+  const userEntry = state.userFurniture.find((f) => f.id === item.furniture_id)
+  const catalogEntry = state.catalogFurniture.find((f) => f.id === item.furniture_id)
+  const priceSource = userEntry?.priceUzs ?? catalogEntry?.price_uzs ?? undefined
+  const nameSource = userEntry?.name ?? catalogEntry?.name_uz
+  const enriched = (userEntry || catalogEntry)
+    ? {
+        ...item,
+        name: item.name ?? nameSource,
+        unitPriceUzs: item.unitPriceUzs ?? priceSource,
+      }
+    : item
+  return enriched
+}
+
 export const createFurnitureSlice: StateCreator<
   RoomStore,
   [],
@@ -47,30 +81,76 @@ export const createFurnitureSlice: StateCreator<
 
   placeFurniture(item) {
     set((state) => {
-      // A user-uploaded model has no shared catalog slug to price by later —
-      // snapshot its name/price onto the placed instance now, at the one
-      // point every placement path (drag-in, AI builder, add-object sheet)
-      // funnels through, so callers don't each need to know about pricing.
-      // A do'kon (shop) catalog model DOES have a shared id, but the backend
-      // smeta engine has no DB access to that catalog either — it only reads
-      // the room's own saved state — so the same per-instance snapshot is the
-      // only way its real price/name reach the estimate.
-      const userEntry = state.userFurniture.find((f) => f.id === item.furniture_id)
-      const catalogEntry = state.catalogFurniture.find((f) => f.id === item.furniture_id)
-      const priceSource = userEntry?.priceUzs ?? catalogEntry?.price_uzs ?? undefined
-      const nameSource = userEntry?.name ?? catalogEntry?.name_uz
-      const enriched = (userEntry || catalogEntry)
-        ? {
-            ...item,
-            name: item.name ?? nameSource,
-            unitPriceUzs: item.unitPriceUzs ?? priceSource,
-          }
-        : item
+      const enriched = enrichPlaced(state, item)
       const furniture = [...state.furniture, enriched]
       // Only the kind of source, never the model's id or name.
+      const userEntry = state.userFurniture.find((f) => f.id === item.furniture_id)
+      const catalogEntry = state.catalogFurniture.find((f) => f.id === item.furniture_id)
       track('item_placed', { source: userEntry ? 'user' : catalogEntry ? 'catalog' : 'other' })
       return { isDirty: true, furniture, plumbing: withFixturePoints(state.plumbing, furniture, state.catalogFurniture, state.geometry) }
     })
+  },
+
+  setOwnedFurnitureChoice(id, choice) {
+    set((state) => {
+      const item = state.furniture.find((f) => f.id === id)
+      if (!item || !item.owned) return state
+      if (choice === 'stays' && !item.removed && !item.replacedBy) return state
+      const drop = item.replacedBy
+      const furniture = state.furniture
+        .filter((f) => f.id !== drop)
+        .map((f) => {
+          if (f.id !== id) return f
+          const { replacedBy: _r, removed: _x, ...rest } = f
+          return choice === 'removed' ? { ...rest, removed: true as const } : rest
+        })
+      return { isDirty: true, furniture, plumbing: withFixturePoints(state.plumbing, furniture, state.catalogFurniture, state.geometry) }
+    })
+  },
+
+  importScanItems(entries) {
+    set((state) => {
+      const have = new Set<number>()
+      for (const f of state.furniture) if (f.scanIndex !== undefined) have.add(f.scanIndex)
+      for (const w of state.washers) if (w.scanIndex !== undefined) have.add(w.scanIndex)
+      const newF = entries.furniture.filter((f) => f.scanIndex === undefined || !have.has(f.scanIndex)).map((f) => enrichPlaced(state, f))
+      const newW = entries.washers.filter((w) => w.scanIndex === undefined || !have.has(w.scanIndex))
+      if (!newF.length && !newW.length) return state
+      const furniture = [...state.furniture, ...newF]
+      return {
+        isDirty: true, furniture, washers: [...state.washers, ...newW],
+        plumbing: withFixturePoints(state.plumbing, furniture, state.catalogFurniture, state.geometry),
+      }
+    })
+  },
+
+  replaceOwnedFurniture(id, furnitureId) {
+    const newId = nanoid()
+    let done = false
+    set((state) => {
+      const old = state.furniture.find((f) => f.id === id)
+      if (!old || !old.owned) return state
+      done = true
+      const userEntry = state.userFurniture.find((f) => f.id === furnitureId)
+      const catalogEntry = state.catalogFurniture.find((f) => f.id === furnitureId)
+      track('item_placed', { source: userEntry ? 'user' : catalogEntry ? 'catalog' : 'other' })
+      const placed = enrichPlaced(state, {
+        id: newId, furniture_id: furnitureId, x: old.x, y: old.y, rotation: old.rotation,
+        ...(old.wallId !== undefined ? { wallId: old.wallId } : {}),
+        ...(old.elevationMm !== undefined ? { elevationMm: old.elevationMm } : {}),
+        ...(old.onCeiling ? { onCeiling: old.onCeiling } : {}),
+      })
+      const furniture = state.furniture
+        .filter((f) => f.id !== old.replacedBy)
+        .map((f) => {
+          if (f.id !== id) return f
+          const { removed: _x, ...rest } = f
+          return { ...rest, replacedBy: newId }
+        })
+      furniture.push(placed)
+      return { isDirty: true, furniture, plumbing: withFixturePoints(state.plumbing, furniture, state.catalogFurniture, state.geometry) }
+    })
+    return done ? newId : ''
   },
 
   moveFurniture(id, x, y, rotation, hang) {
@@ -89,18 +169,18 @@ export const createFurnitureSlice: StateCreator<
 
   removeFurniture(id) {
     set((state) => {
-      const furniture = state.furniture.filter((f) => f.id !== id)
-      if (furniture.length !== state.furniture.length) track('item_removed')
+      const furniture = removeEntries(state.furniture, [id])
+      if (furniture === state.furniture) return state
+      track('item_removed')
       return { isDirty: true, furniture, plumbing: withFixturePoints(state.plumbing, furniture, state.catalogFurniture, state.geometry) }
     })
   },
 
   removeFurnitureMany(ids) {
     set((state) => {
-      const drop = new Set(ids)
-      const furniture = state.furniture.filter((f) => !drop.has(f.id))
-      if (furniture.length === state.furniture.length) return state
-      track('item_removed', { count: state.furniture.length - furniture.length })
+      const furniture = removeEntries(state.furniture, ids)
+      if (furniture === state.furniture) return state
+      track('item_removed', { count: ids.length })
       return { isDirty: true, furniture, plumbing: withFixturePoints(state.plumbing, furniture, state.catalogFurniture, state.geometry) }
     })
   },

@@ -1,3 +1,4 @@
+import { isHidden } from '@/lib/ownedItems'
 import type { PlumbingPoint, RoomGeometry, TowelRail, Washer } from '@/store/types'
 import { overlaps, roomModel, type Rect } from '@/lib/aiDesignLayout'
 import { pipeRunM, riserPose, wallWalk, RISER_RADIUS_M, type RiserAt } from '@/lib/plumbingRuns'
@@ -79,6 +80,7 @@ export function washerPoints(washers: readonly Washer[], geometry: RoomGeometry)
   if (washers.length === 0) return []
   const lengthMm = new Map(wallWalk(geometry).map((w) => [w.id, w.lengthM * 1000]))
   return washers.flatMap((m) => {
+    if (m.owned) return []
     const length = lengthMm.get(m.wallId)
     return length == null ? [] : onePoints(m, length)
   })
@@ -211,6 +213,8 @@ export function keepWashers(washers: readonly Washer[], geometry: RoomGeometry, 
     ...(riser ? riserTaken(geometry, riser) : []),
   ]
   for (const m of washers) {
+    // A hidden owned machine takes no wall and is left as it is.
+    if (isHidden(m)) { out.push(m); continue }
     let at = nearestFreeWasher(geometry, m.wallId, m.positionMm, others, undefined, machineHalf(m))
     // One that must move goes to the nearest place clear of the furniture too (mobile QA 2026-11-14, #271:
     // pushed off the riser onto the sink); one that stays put stays, wherever the user stood it.
@@ -251,6 +255,10 @@ export function saneWashers(saved: unknown): Washer[] {
       && typeof m.positionMm === 'number' && Number.isFinite(m.positionMm))
     .map((m) => {
       const out: Washer = { id: m.id, wallId: m.wallId, positionMm: m.positionMm }
+      if (m.owned === true) out.owned = true
+      if (typeof m.scanIndex === 'number' && Number.isFinite(m.scanIndex)) out.scanIndex = m.scanIndex
+      if (m.removed === true) out.removed = true
+      if (typeof m.replacedBy === 'string' && m.replacedBy) out.replacedBy = m.replacedBy
       if (m.kind === 'kitchen_sink') out.kind = 'kitchen_sink'
       if (m.kind === 'dishwasher') {
         out.kind = 'dishwasher'

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { isHidden, ownedStatus } from "@/lib/ownedItems";
 import { nanoid } from "nanoid";
 import { useTranslation } from "react-i18next";
 import { useRoomStore } from "@/store/roomStore";
@@ -32,6 +33,7 @@ export function PlumbingFixtures({ children, optional = false, title = true }: {
   const userFurniture = useRoomStore((s) => s.userFurniture);
   const placeFurniture = useRoomStore((s) => s.placeFurniture);
   const removeFurniture = useRoomStore((s) => s.removeFurniture);
+  const setOwnedFurnitureChoice = useRoomStore((s) => s.setOwnedFurnitureChoice);
   const roomKind = useRoomStore((s) => catalogRoomType(effectiveRoomType(s.roomType, s.name)));
   const [open, setOpen] = useState(false);
   // A rail or machine is a fixture too, listed by the section around this (phone QA #392 2a).
@@ -41,7 +43,7 @@ export function PlumbingFixtures({ children, optional = false, title = true }: {
   const fixtures = furniture.flatMap((f) => {
     const row = byId.get(f.furniture_id);
     const name = row?.name_uz ?? userFurniture.find((e) => e.id === f.furniture_id)?.name ?? f.name ?? f.furniture_id;
-    return isPlumbing(row?.category, name) ? [{ id: f.id, name: fixtureDisplayName(name, t) }] : [];
+    return isPlumbing(row?.category, name) ? [{ id: f.id, name: fixtureDisplayName(name, t), status: isHidden(f) ? ownedStatus(f) : null }] : [];
   });
 
   // The shop's plumbing models (for this room's kind, as Mebel offers them) and the user's own.
@@ -74,7 +76,15 @@ export function PlumbingFixtures({ children, optional = false, title = true }: {
         ? !hasMachines && <p className="text-[11px] text-ink-muted">{t("studio.santexnika.no_fixtures")}</p>
         : (
           <ul className="flex flex-wrap gap-1.5">
-            {fixtures.map((f) => (
+            {fixtures.map((f) => f.status ? (
+              // An owned fixture taken out or swapped: dimmed, with its status and a way back, no ×.
+              <li key={f.id} className="flex items-center gap-1 rounded-full border border-line py-1 pl-2.5 pr-1.5 text-[11px] text-ink opacity-60">
+                <span className="line-through">{f.name}</span>
+                <span className="text-ink-muted">· {t(`studio.scan_review.choice.${f.status}`)}</span>
+                <button type="button" onClick={() => setOwnedFurnitureChoice(f.id, 'stays')}
+                  className="-my-1 min-h-[44px] px-1.5 font-semibold text-accent">{t("studio.scan_review.choice.stays")}</button>
+              </li>
+            ) : (
               <li key={f.id} className="flex items-center gap-1 rounded-full border border-line py-1 pl-2.5 pr-1.5 text-[11px] text-ink">
                 {f.name}
                 <button type="button" onClick={() => removeFurniture(f.id)} aria-label={t("studio.santexnika.remove_named", { name: f.name })}
@@ -93,7 +103,7 @@ export function PlumbingFixtures({ children, optional = false, title = true }: {
         : (
           <ul aria-label={t("studio.santexnika.catalog")} className="mt-2 max-h-72 space-y-1 overflow-y-auto">
             {entries.map((e) => {
-              const count = furniture.filter((f) => f.furniture_id === e.id).length;
+              const count = furniture.filter((f) => f.furniture_id === e.id && !isHidden(f)).length;
               return (
                 <li key={e.id} className="flex items-center gap-2 rounded-lg border border-line bg-card px-2 py-1.5">
                   {e.thumbnailUrl

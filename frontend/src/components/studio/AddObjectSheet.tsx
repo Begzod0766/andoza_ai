@@ -50,6 +50,9 @@ interface AddObjectSheetProps {
   /** Called after a furniture item is placed via `placementOverride` — e.g.
    *  so the caller can hide the ghost that was just replaced. */
   onPlaced?: () => void;
+  /** Swap mode for an owned («Sizniki») piece: «+» hands the picked model back
+   *  (the caller replaces the piece) and closes, instead of placing anything. */
+  onPick?: (furnitureId: string) => void;
 }
 
 // Uzbek tab label -> the admin catalog's real room_type key (ADMIN_ROOM_TYPES
@@ -103,11 +106,12 @@ export function AddObjectSheet({
   initialCategory,
   placementOverride,
   onPlaced,
+  onPick,
 }: AddObjectSheetProps) {
   const { t } = useTranslation();
   const fmtPrice = (uzs: number | null): string | null =>
     uzs == null ? null : t("studio.shared.price_som", { price: uzs.toLocaleString(intlLocale()) });
-  const isSwap = !!placementOverride;
+  const isSwap = !!placementOverride || !!onPick;
   const [section, setSection] = useState<Section>(initialSection);
   const [roomTab, setRoomTab] = useState<RoomTab>("Mehmonxona");
   // Mebel: picking an item from the catalog list advances to a size-confirm
@@ -569,7 +573,10 @@ export function AddObjectSheet({
                         </div>
                         <button
                           onClick={() => {
-                            if (placementOverride) {
+                            if (onPick) {
+                              onPick(item.id);
+                              onClose();
+                            } else if (placementOverride) {
                               // Swap mode — drop the scanned object's replacement
                               // exactly where it was (position/rotation in mm).
                               placeFurniture({

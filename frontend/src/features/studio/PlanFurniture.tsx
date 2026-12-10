@@ -9,6 +9,7 @@
  * While the model loads (or if it fails / has no blob yet after a refresh) its
  * bounding rectangle stands in, so an item is never missing from the plan.
  */
+import { isHidden } from '@/lib/ownedItems'
 import { Component, Suspense, useEffect, useMemo, type ReactNode } from 'react'
 import * as THREE from 'three'
 import { useGLTF } from '@react-three/drei'
@@ -225,7 +226,7 @@ export function PlanFurnitureLayer({
 }) {
   return (
     <g>
-      {furniture.map((item) => {
+      {furniture.filter((item) => !isHidden(item)).map((item) => {
         const entry = resolveFurnitureEntry(item.furniture_id, userFurniture, catalogFurniture)
         if (!entry) return null
         const shared: ShapeProps = {

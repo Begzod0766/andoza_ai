@@ -28,7 +28,12 @@ export function sameValue(a: unknown, b: unknown): boolean {
  * the one before it and is dropped. What the user did before the tour, and any other step taken
  * during it, stays undoable.
  */
-export function removePracticeOutOfHistory(ids: readonly string[]): void {
+export function removePracticeOutOfHistory(allIds: readonly string[]): void {
+  // The owner's own («Sizniki») pieces and their replacements are never practice, whatever an
+  // older record says.
+  const keep = new Set<string>()
+  for (const f of useRoomStore.getState().furniture) if (f.owned) { keep.add(f.id); if (f.replacedBy) keep.add(f.replacedBy) }
+  const ids = allIds.filter((i) => !keep.has(i))
   if (ids.length === 0) return
   const temporal = useRoomStore.temporal
   temporal.getState().pause()

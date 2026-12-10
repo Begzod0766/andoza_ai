@@ -1,3 +1,4 @@
+import { isHidden } from '@/lib/ownedItems'
 import i18n from '@/i18n'
 import { useRoomStore } from '@/store/roomStore'
 import { FURNITURE_CATALOG } from '@/lib/furnitureCatalog'
@@ -50,7 +51,7 @@ export function placedFurnitureBoxes(s: ReturnType<typeof useRoomStore.getState>
     const name = s.userFurniture.find((e) => e.id === id)?.name ?? FURNITURE_CATALOG.find((e) => e.id === id)?.name
     return name ? inferRole(null, name) : undefined
   }
-  return s.furniture.map((f) => {
+  return s.furniture.filter((f) => !isHidden(f)).map((f) => {
     const size = sizeOf(f.furniture_id) ?? UNKNOWN
     const k = f.scaleOverride ?? 1
     const w = f.lengthCm && f.lengthCm > 0 ? f.lengthCm / 100 : size.w * k

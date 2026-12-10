@@ -76,4 +76,9 @@ describe('which pieces get one', () => {
     expect(got.map((r) => r.id)).toEqual(['d'])
     expect(got[0]).toMatchObject({ w: 0.9, d: 0.9 })
   })
+  it('not an owned bath or shower that is removed or replaced (it is not in the room)', () => {
+    const gone = (name: string, id: string, over: object) => ({ ...placed(name, id), owned: true, ...over }) as PlacedFurniture
+    expect(screenedBaths([gone('Vanna 170', 'v', { removed: true }), gone('Vanna 160', 'k', {})], none).map((r) => r.id)).toEqual(['k'])
+    expect(screenedShowers([gone('Dush poddoni', 'd', { replacedBy: 'n' })], none)).toEqual([])
+  })
 })
