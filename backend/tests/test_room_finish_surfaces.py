@@ -127,9 +127,10 @@ async def test_floor_and_ceiling_come_from_their_own_high_detail_call():
     assert res["ceiling"] == GRID
     assert set(res["walls"]) == {"0", "1"}
 
-    walls_kw = fake.calls["report_finish"][0]
-    assert len(_images(walls_kw)) == 2
-    assert all(b["detail"] == "low" for b in _images(walls_kw))
+    assert len(fake.calls["report_finish"]) == 2  # one per wall
+    for walls_kw in fake.calls["report_finish"]:
+        assert len(_images(walls_kw)) == 1
+        assert all(b["detail"] == "low" for b in _images(walls_kw))
 
     (surf_kw,) = fake.calls["report_surfaces"]
     assert surf_kw["tools"] == [rf.SURFACES_TOOL]
@@ -215,3 +216,54 @@ async def test_surface_images_are_deleted(work_dir):
     await _run(Spy())
     assert seen  # the images were on disk during the calls
     assert not [p for p in work_dir.rglob("*") if p.is_file()]
+
+
+# ── counts in the log (2026-12-11: a scan came back with no floor, no ceiling and no
+# pattern, and the logs could not tell which step lost them) ─────────────────────
+def _event(logs, name):
+    found = [e for e in logs if e["event"] == name]
+    assert len(found) == 1, [e["event"] for e in logs]
+    return found[0]
+
+
+async def test_log_counts_frames_per_surface():
+    from structlog.testing import capture_logs
+    with capture_logs() as logs:
+        await _run(FakeLLM(), surfaces=(FLOOR, CEIL, (b"\xff\xd8f1", "image/jpeg", "floor")))
+    e = _event(logs, "finish_request")
+    assert (e["walls"], e["floor"], e["ceiling"]) == (2, 2, 1)
+
+
+async def test_log_says_when_the_phone_sent_no_floor_or_ceiling_frame():
+    # The payload the app sent for the office when the user never looked 50° down or up.
+    from structlog.testing import capture_logs
+    with capture_logs() as logs:
+        res = await _run(FakeLLM(), surfaces=())
+    e = _event(logs, "finish_request")
+    assert (e["walls"], e["floor"], e["ceiling"]) == (2, 0, 0)
+    assert res["floor"] is None and res["ceiling"] is None
+
+
+async def test_log_counts_parsed_wall_fields_and_dropped_patterns():
+    from structlog.testing import capture_logs
+    stripes = {"type": "stripes", "accent_color": "#5A3A22", "accent_kind": "wood",
+               "accent_width_m": 0.12, "spacing_m": 1.2, "orientation": "vertical"}
+    no_width = {k: v for k, v in stripes.items() if k != "accent_width_m"}
+    by_wall = {"0": stripes, "1": no_width}
+
+    class PerWall(FakeLLM):
+        async def __call__(self, **kw):
+            if kw["tool_choice"] == "report_finish":
+                wid = _texts(kw)[1].split("wall ")[1].rstrip(":")
+                return LLMMessage([ToolUseBlock(name="report_finish", input={"walls": [
+                    {**_wall(0), "kind": "other", "wall_pattern": by_wall[wid]}]})])
+            return await super().__call__(**kw)
+
+    with capture_logs() as logs:
+        await _run(PerWall())
+    e = _event(logs, "finish_walls_parsed")
+    assert e["entries"] == 2
+    assert e["kinds"] == {"other": 2}
+    assert (e["patterns_given"], e["patterns_kept"]) == (2, 1)
+    # Counts only: never a colour or anything else from the answer.
+    assert "#5A3A22" not in repr(logs) and "#C8C8C4" not in repr(logs)
