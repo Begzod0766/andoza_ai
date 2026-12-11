@@ -835,6 +835,7 @@
       "depth": "Length",
       "height": "Height",
       "wall_thickness": "Wall thickness",
+      "name": "Room name",
       "title": "New room",
       "behind": "Behind this wall ({{side}} side)",
       "create": "Create",
@@ -3332,6 +3333,8 @@
   },
   "rooms": {
     "type_label": "Room type",
+    "name_label": "Name",
+    "name_save": "Save",
     "type_none": "Not set",
     "type": {
       "mehmonxona": "Living room",

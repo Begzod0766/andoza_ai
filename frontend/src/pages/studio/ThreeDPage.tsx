@@ -6,6 +6,7 @@ import { CameraBar } from "./three-d/CameraBar";
 import { PhoneTopTools } from "./three-d/PhoneTopTools";
 import { UndoRedoButtons } from "@/components/studio/UndoRedoButtons";
 import { useRoomMoveStore } from "@/store/roomMoveStore";
+import { nextNewRoomName } from "@/lib/defaultNames";
 import { beginRoomSwitch } from "@/lib/roomSwitch";
 import { useViewLockStore } from "@/store/viewLockStore";
 import { createPortal } from "react-dom";
@@ -1044,6 +1045,9 @@ export default function ThreeDPage() {
    *  since the phone's room chip switches it too (owner's brief 2026-12-02, «B2»). */
   const [focusedRoomId, setFocusedRoomId] = useRoomFocus(room.id, location.search);
   const flatShown = (aptRooms?.length ?? 0) > 1;
+  // «Yangi xona N»: the next number the flat has not used. Unknown until its rooms load —
+  // then the name is worked out from them when the room is made.
+  const newRoomName = aptRooms ? nextNewRoomName(aptRooms.map((r) => r.name)) : undefined;
   // The camera around the tour: the normal view before each step, back where it was after (K1–K4).
   const { cleanRef: tourCleanRef, override: tourPoseOverride, snapVersion: tourSnapVersion, prepare: prepareTourStep, end: endTourCamera } = useTourCamera({
     controlsRef, presetVersion, setPresetVersion, focusedRoomId, setFocusedRoomId, roomId: room.id,
@@ -1522,13 +1526,15 @@ export default function ThreeDPage() {
         isOpen={newRoomWall != null}
         side={newRoomWall?.side ?? null}
         defaultHeightMm={H * 1000}
+        title={newRoomName}
+        current={{ widthMm: W * 1000, depthMm: D * 1000, heightMm: H * 1000 }}
         busy={addingRoom}
         onClose={() => setNewRoomWall(null)}
-        onConfirm={(dims) => {
+        onConfirm={(dims, name) => {
           const wall = newRoomWall;
           if (!wall) return;
           setNewRoomWall(null);
-          void createRoomThroughWall(wall, dims);
+          void createRoomThroughWall(wall, { ...dims, name: name ?? newRoomName });
         }}
       />
       <ThreeDOverlaySheets
