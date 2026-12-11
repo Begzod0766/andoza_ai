@@ -151,15 +151,16 @@ async def _run_finish(room, db, current_user, source: str, images, wall_ids,
     return {"finish_analysis": result, "finish_review_done": False}
 
 
-def _json_list(raw: str | None, what: str) -> list:
+def _json_list(raw: str | None, bad: str) -> list:
+    """A JSON list form field; absent = []; anything else 422 with *bad*."""
     if raw is None:
         return []
     try:
         v = json.loads(raw)
     except ValueError:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, f"{what} noto'g'ri")
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, bad)
     if not isinstance(v, list):
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, f"{what} noto'g'ri")
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, bad)
     return v
 
 
@@ -185,11 +186,11 @@ async def room_scan_frames(
     walls = (raw.get("captured") or {}).get("walls") if isinstance(raw, dict) else None
     if not isinstance(walls, list) or not walls:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Skanda devor ma'lumotlari yo'q")
-    idx = _json_list(wall_indexes, "wall_indexes")
+    idx = _json_list(wall_indexes, "wall_indexes noto'g'ri")
     if (len(idx) != len(frames)
             or not all(isinstance(i, int) and not isinstance(i, bool) and 0 <= i < len(walls) for i in idx)):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "wall_indexes kadrlarga mos emas")
-    kinds = _json_list(surfaces, "surfaces")
+    kinds = _json_list(surfaces, "surfaces noto'g'ri")
     if (len(kinds) != len(surface_frames) or not all(k in SURFACE_KINDS for k in kinds)
             or any(kinds.count(k) > 2 for k in SURFACE_KINDS)):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "surfaces kadrlarga mos emas")
