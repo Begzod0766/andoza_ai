@@ -211,7 +211,7 @@ describe('ScanReviewSheet', () => {
 
   it('opens by itself with an analysis and no objects', async () => {
     renderSheet({ s: scan({ ...noObjects, finish_analysis: ANALYSIS }) })
-    await screen.findByRole('heading', { name: 'Devor va pol' })
+    await screen.findByRole('heading', { name: 'Devor, pol va ship' })
     expect(sheet().className).toContain('translate-y-0')
     expect(getScanMatches).not.toHaveBeenCalled()
   })
@@ -227,13 +227,13 @@ describe('ScanReviewSheet', () => {
     const { rerender } = render(ui(scan({ review_done: true })))
     expect(sheet().className).toContain('translate-y-full')
     rerender(ui(scan({ review_done: true, finish_analysis: ANALYSIS })))
-    await screen.findByRole('heading', { name: 'Devor va pol' })
+    await screen.findByRole('heading', { name: 'Devor, pol va ship' })
     expect(sheet().className).toContain('translate-y-0')
   })
 
   it('✕ on a self-opened finish sheet marks the finish reviewed (not the furniture)', async () => {
     renderSheet({ s: scan({ ...noObjects, finish_analysis: ANALYSIS }) })
-    await screen.findByRole('heading', { name: 'Devor va pol' })
+    await screen.findByRole('heading', { name: 'Devor, pol va ship' })
     fireEvent.click(screen.getByRole('button', { name: 'Yopish' }))
     await waitFor(() => expect(markFinishReviewed).toHaveBeenCalledWith('r1'))
     expect(markScanReviewed).not.toHaveBeenCalled()
@@ -305,7 +305,7 @@ describe('ScanReviewSheet', () => {
   it('no footer action while the found objects are still loading', async () => {
     getScanMatches.mockReturnValue(new Promise(() => {}))
     renderSheet({ s: scan({ finish_analysis: ANALYSIS }) })
-    await screen.findByRole('heading', { name: 'Devor va pol' })
+    await screen.findByRole('heading', { name: 'Devor, pol va ship' })
     expect(screen.queryByRole('button', { name: /Xonaga qo'shish/ })).toBeNull()
   })
 })

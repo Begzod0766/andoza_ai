@@ -3,6 +3,7 @@ import { resolveWallCovering } from '@/store/types'
 import type { FinishAnalysis } from '@/lib/api/rooms'
 import type { PhaseKey } from '@/lib/phases'
 import { drawnAt, stagedDesignState, type ViewStage } from '@/lib/stageView'
+import { DEFAULT_CEILING_DESIGN } from '@/lib/ceilingDesigns'
 
 /**
  * The room's old finish (spec 2026-12-10, «Hozirgi holat»): what the vision model read off the walls
@@ -17,7 +18,14 @@ export interface FinishWall {
 }
 
 export interface FinishFloor {
-  type: 'laminate' | 'parquet' | 'tile' | 'linoleum' | 'concrete'
+  type: 'laminate' | 'parquet' | 'tile' | 'linoleum' | 'concrete' | 'carpet'
+  color: string
+}
+
+/** The old ceiling (scan ceiling frames, 2026-12-11). Only its colour is drawn; a stretch film
+ *  draws as the stretch design. */
+export interface FinishCeiling {
+  kind: 'plain' | 'grid' | 'panels' | 'stretch' | 'other'
   color: string
 }
 
@@ -26,13 +34,16 @@ export interface ExistingFinish {
   /** By Studio wall id, or "ALL"; a wall's own key wins over "ALL". */
   walls: Record<string, FinishWall>
   floor?: FinishFloor
+  ceiling?: FinishCeiling
 }
 
 /** Below this the model's guess is not used unless the user picks it (same value as the backend). */
 export const FINISH_CONFIDENCE_MIN = 0.5
 
 /** The server's analysis as an ExistingFinish: the confident items, or exactly the ones in `only`. */
-export function fromAnalysis(a: FinishAnalysis, only?: { walls: string[]; floor: boolean }): ExistingFinish {
+export function fromAnalysis(
+  a: FinishAnalysis, only?: { walls: string[]; floor: boolean; ceiling?: boolean },
+): ExistingFinish {
   const walls: Record<string, FinishWall> = {}
   for (const [id, w] of Object.entries(a.walls ?? {})) {
     if (only ? !only.walls.includes(id) : !(w.confidence >= FINISH_CONFIDENCE_MIN)) continue
@@ -44,6 +55,8 @@ export function fromAnalysis(a: FinishAnalysis, only?: { walls: string[]; floor:
   const out: ExistingFinish = { analyzedAt: a.analyzed_at, walls }
   const f = a.floor
   if (f && (only ? only.floor : f.confidence >= FINISH_CONFIDENCE_MIN)) out.floor = { type: f.type, color: f.color }
+  const c = a.ceiling
+  if (c && (only ? only.ceiling : c.confidence >= FINISH_CONFIDENCE_MIN)) out.ceiling = { kind: c.kind, color: c.color }
   return out
 }
 
@@ -58,6 +71,12 @@ export function wallTouched(ds: DesignState, wallId: string): boolean {
 
 export function floorTouched(ds: DesignState): boolean {
   return ds.floorConfigured === true
+}
+
+/** A ceiling designed in the Studio: another profile than the default, or a colour of its own. */
+export function ceilingTouched(ds: DesignState): boolean {
+  const c = ds.ceiling
+  return !!c && (c.design !== DEFAULT_CEILING_DESIGN || c.settings?.color != null)
 }
 
 /**
@@ -145,9 +164,12 @@ export function genericTileUrl(color: string): string {
   }
 }
 
-/** There is no linoleum floor type: it draws with the laminate look. */
+/** There is no linoleum or carpet floor type: linoleum draws with the laminate look, carpet as a
+ *  plain floor (the concrete look) in its colour. */
 export function floorTypeFor(t: FinishFloor['type']): FloorType {
-  return t === 'linoleum' ? 'laminate' : t
+  if (t === 'linoleum') return 'laminate'
+  if (t === 'carpet') return 'concrete'
+  return t
 }
 
 /**
@@ -189,6 +211,14 @@ export function effectiveDesignState(
   } else {
     // Render-only: never carried over from `ds` when the old floor is not what is drawn.
     delete out.renderFloorColor
+  }
+
+  // The ceiling has no strip: the old one stands until a new ceiling is built (Bo'yoq on).
+  if (ef.ceiling && (!drawnAt('boyoq', view, stages) || !ceilingTouched(ds))) {
+    out.ceiling = {
+      design: ef.ceiling.kind === 'stretch' ? 'stretch' : DEFAULT_CEILING_DESIGN,
+      settings: { color: ef.ceiling.color },
+    }
   }
   return out
 }
