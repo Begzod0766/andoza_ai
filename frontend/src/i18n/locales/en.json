@@ -316,6 +316,7 @@
       "quritgich_bu_tomonga_joy_yoq": "The towel rail can't move this way: there is no free {{sm}} cm on that side.",
       "orqasida_xona_bor": "There is already a room behind this wall: \"{{name}}\".",
       "boshqa_devor": "Add the new room behind a different wall.",
+      "xona_surildi": "The new room was slid along the wall to clear the room next to it",
       "eshik_deraza": "Door / Window",
       "kameralar": "Cameras",
       "tahrirlashni_yoqish": "Enable editing",

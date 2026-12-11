@@ -14,7 +14,7 @@ import {
   type LayoutRect,
   type WallAnchor,
 } from "@/lib/newRoomFromWall";
-import { connectingDoorFor } from "@/lib/sharedOpenings";
+import { CONNECTING_DOOR_MM, DOOR_EDGE_MM, connectingDoorFor } from "@/lib/sharedOpenings";
 import { computeAbsolutePositions, roomFootprint } from "./helpers";
 import type { RoomSide } from "./constants";
 
@@ -77,14 +77,70 @@ export function occupantOfNewRoomSlot(
   activeW: number,
   activeD: number,
 ): Room | null {
-  if (!siblings || siblings.length === 0) return null;
+  return siblingRects(siblings, activeId, activeW, activeD).find(({ rect }) => roomsOverlap(slot, rect))?.room ?? null;
+}
+
+/** The flat's other rooms where they are drawn (`computeAbsolutePositions`), as layout rectangles. */
+function siblingRects(
+  siblings: Room[] | null | undefined,
+  activeId: string,
+  activeW: number,
+  activeD: number,
+): { room: Room; rect: LayoutRect }[] {
+  if (!siblings || siblings.length === 0) return [];
   const abs = computeAbsolutePositions(siblings, activeId, activeW, activeD);
+  const out: { room: Room; rect: LayoutRect }[] = [];
   for (const r of siblings) {
     if (r.id === activeId) continue;
     const at = abs.get(r.id);
     if (!at) continue;
     const { w, d } = roomFootprint(r, activeId, activeW, activeD);
-    if (roomsOverlap(slot, { x: at.x, z: at.z, widthM: w, depthM: d })) return r;
+    out.push({ room: r, rect: { x: at.x, z: at.z, widthM: w, depthM: d } });
+  }
+  return out;
+}
+
+/**
+ * How far to slide a new room ALONG the tapped wall so it stands clear of the flat's other rooms,
+ * in metres along the wall's axis (z for a wall facing east/west, x for north/south); 0 when it is
+ * clear where it is, null when no slide will do.
+ *
+ * A new room is centred on the tapped wall, so one wider than that wall reaches past its ends — and
+ * in a flat it reached into the room round the corner: «Bu devor orqasida allaqachon xona bor» for
+ * a wall with nothing behind it (2026-12-12). Behind the same wall, slid to one side, it fits. It
+ * still has to stand behind THAT wall: the two keep a stretch of wall in common wide enough for the
+ * door between them (`minSharedM`), or the slide is refused.
+ *
+ * `place` gives the new room's rectangle for a slide: the caller's, because how far out it stands
+ * can depend on where along a slanted wall it is (`newRoomCentreFromWall`). The slides tried are
+ * the ones that put the new room's edge against an overlapping room's edge, nearest first.
+ */
+export function slideClearOfRooms(
+  place: (shiftM: number) => LayoutRect,
+  others: readonly LayoutRect[],
+  slideAlongX: boolean,
+  wallHalfSpanM: number,
+  minSharedM: number,
+): number | null {
+  const clear = (r: LayoutRect) => !others.some((o) => roomsOverlap(r, o));
+  const start = place(0);
+  if (clear(start)) return 0;
+  const EPS = 0.001;
+  const halfNew = (slideAlongX ? start.widthM : start.depthM) / 2;
+  // A slide past this leaves less shared wall than a door needs.
+  const maxShift = wallHalfSpanM + halfNew - minSharedM;
+  if (maxShift < 0) return null;
+  const centre = slideAlongX ? start.x : start.z;
+  const candidates: number[] = [];
+  for (const o of others) {
+    const lo = (slideAlongX ? o.x - o.widthM / 2 : o.z - o.depthM / 2);
+    const hi = (slideAlongX ? o.x + o.widthM / 2 : o.z + o.depthM / 2);
+    candidates.push(hi - (centre - halfNew) + EPS, lo - (centre + halfNew) - EPS);
+  }
+  candidates.sort((a, b) => Math.abs(a) - Math.abs(b));
+  for (const shift of candidates) {
+    if (Math.abs(shift) > maxShift) continue;
+    if (clear(place(shift))) return shift;
   }
   return null;
 }
@@ -222,8 +278,27 @@ export function useAddRoomNavigation(params: {
       // middle ran into this one — walls crossing, and move mode then unable
       // to slide it (tester, 2026-12-03). See `newRoomReach`.
       const added = { widthM: widthMm / 1000, depthM: depthMm / 1000 };
+      // Slid along the wall (its midpoint moved) when centred it would run into a neighbour.
+      const slideAlongX = wall.outX === 0;
+      const shifted = (shiftM: number): WallAnchor => slideAlongX
+        ? { ...wall, midXM: wall.midXM + shiftM }
+        : { ...wall, midZM: wall.midZM + shiftM };
+      const place = (shiftM: number): LayoutRect => ({
+        ...newRoomCentreFromWall(myPos, shifted(shiftM), added, dims.wallThicknessMm / 1000, store.geometry),
+        ...added,
+      });
+      const tappedWall = store.geometry.walls.find((w) => w.id === wall.wallId);
+      const wallHalfSpanM = tappedWall ? tappedWall.length / 2000 : 0;
+      const shiftM = slideClearOfRooms(
+        place,
+        siblingRects(siblings, room.id, W, D).map((s) => s.rect),
+        slideAlongX,
+        wallHalfSpanM,
+        (CONNECTING_DOOR_MM.width + 2 * DOOR_EDGE_MM) / 1000,
+      ) ?? 0;
+      const anchorWall = shifted(shiftM);
       const pos = newRoomCentreFromWall(
-        myPos, wall, added, dims.wallThicknessMm / 1000, store.geometry,
+        myPos, anchorWall, added, dims.wallThicknessMm / 1000, store.geometry,
       );
 
       // Worked out BEFORE the room is created, because a room that cannot be
@@ -268,8 +343,8 @@ export function useAddRoomNavigation(params: {
       // Only when the two rooms meet face to face: pushed clear of a slanted
       // wall, the new room shares no wall with this one, and a door in it
       // would open onto the gap between them.
-      const connectingDoor = newRoomReach(store.geometry, wall, added).flush
-        ? connectingDoorFor(store.geometry, wall.wallId, { widthMm, depthMm })
+      const connectingDoor = newRoomReach(store.geometry, anchorWall, added).flush
+        ? connectingDoorFor(store.geometry, wall.wallId, { widthMm, depthMm }, Math.round(shiftM * 1000))
         : null;
       const created = await createRoom(aptId, {
         // «Yangi xona N», the name the sheet showed; worked out from the flat if it was not given.
@@ -288,6 +363,8 @@ export function useAddRoomNavigation(params: {
 
       // The studio bails out of creating a room when roomId is already set, so
       // the store has to be cleared before navigating into the new one.
+      // Said, so the room not standing centred on the wall is not a surprise.
+      if (shiftM !== 0) toast({ variant: "default", title: i18n.t('studio.three_d.xona_surildi') });
       resetRoom();
       navigate(`/studio/${created.id}/ichkarida`);
     } finally {
