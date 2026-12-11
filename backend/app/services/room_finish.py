@@ -121,7 +121,9 @@ FINISH_TOOL: dict = {
                         },
                         "confidence": {"type": "number", "minimum": 0, "maximum": 1},
                     },
-                    "required": ["image_index", "kind", "color", "confidence"],
+                    # wall_pattern required: gpt-4o-mini tends to fill only the required
+                    # fields, and the office's walnut stripes never came back (2026-12-11).
+                    "required": ["image_index", "kind", "color", "wall_pattern", "confidence"],
                 },
             },
             "floor": {
@@ -521,11 +523,6 @@ def _patterns_given(tool_input: object) -> int:
                and e["wall_pattern"].get("type") not in (None, "none"))
 
 
-def _per_wall(walls: list[dict], ids: list[str | None]) -> list[tuple[str, dict]]:
-    return [(ids[w["image_index"]], w) for w in walls
-            if w["image_index"] < len(ids) and ids[w["image_index"]] is not None]
-
-
 async def analyze_finish(
     *,
     user_id: str,
@@ -537,11 +534,11 @@ async def analyze_finish(
 ) -> dict:
     """Read the finish from *images*; returns the ``finish_analysis`` dict.
 
-    Walls: one vision call over all wall images (low detail), each labelled with its
-    index (and, for scan frames, its Studio wall id). The model tends to collapse
-    similar frames into a few answers, so for scan frames every wall id still without
-    an answer gets one follow-up call with only its frames. A failing follow-up keeps
-    the first answer.
+    Walls: for photos, one vision call over all images (low detail). For scan frames,
+    one call per Studio wall id with only that wall's frames (≤ 2), all at once: over
+    every frame in one call the model collapsed similar frames into a few answers and
+    let a colour stick to the wrong wall. A failing wall call loses only that wall;
+    all of them failing fails the analysis. A frame on no wall is not sent.
 
     Floor and ceiling: scan frames may come with *surface_images* ``(bytes, media type,
     "floor" | "ceiling")``. They get their own call (high detail, ``report_surfaces``),
@@ -578,32 +575,37 @@ async def analyze_finish(
         async def walls_pass() -> tuple[list[tuple[str, dict]], dict | None]:
             if not encoded:
                 return [], None
-            answer = _tool_input(await _ask(encoded, labels))
-            walls, floor = parse_finish_answer(answer, len(images))
-            given, parsed = _patterns_given(answer), list(walls)
             if source == "photos":
-                _log_walls(parsed, given, floor)
+                answer = _tool_input(await _ask(encoded, labels))
+                walls, floor = parse_finish_answer(answer, len(images))
+                _log_walls(walls, _patterns_given(answer), floor)
                 return [("ALL", w) for w in walls], floor
-            per_image = _per_wall(walls, ids)
-            answered = {wid for wid, _ in per_image}
-            retry = [i for i in range(len(encoded))
-                     if i < len(ids) and ids[i] is not None and ids[i] not in answered]
-            log.info("finish_first_pass", room_id=room_id, images=len(encoded),
-                     entries=len(walls), walls_missing=len({ids[i] for i in retry}))
-            if retry:
-                try:
-                    more_answer = _tool_input(await _ask([encoded[i] for i in retry],
-                                                         [labels[i] for i in retry]))
-                    more, more_floor = parse_finish_answer(more_answer, len(retry))
-                except Exception as exc:  # noqa: BLE001 — keep the first answer
-                    log.warning("finish_followup_failed", room_id=room_id,
-                                error=type(exc).__name__)
-                else:
-                    per_image += _per_wall(more, [ids[i] for i in retry])
-                    floor = floor or more_floor
-                    given += _patterns_given(more_answer)
-                    parsed += more
-            _log_walls(parsed, given, floor)
+            # One call per wall, with only that wall's frames (prod d92686db, 2026-12-11:
+            # over all frames at once the model copied the long walls' light grey onto
+            # the dark back wall). A frame on no wall is not sent.
+            groups: dict[str, list[int]] = {}
+            for i in range(len(encoded)):
+                if i < len(ids) and ids[i] is not None:
+                    groups.setdefault(ids[i], []).append(i)
+
+            async def one(wid: str, idx: list[int]):
+                answer = _tool_input(await _ask([encoded[i] for i in idx],
+                                                [labels[i] for i in idx]))
+                walls, floor = parse_finish_answer(answer, len(idx))
+                return wid, walls, floor, _patterns_given(answer)
+
+            results = await asyncio.gather(*(one(w, i) for w, i in groups.items()),
+                                           return_exceptions=True)
+            ok = [r for r in results if not isinstance(r, BaseException)]
+            failed = [r for r in results if isinstance(r, BaseException)]
+            if failed:
+                log.warning("finish_wall_calls_failed", room_id=room_id, failed=len(failed),
+                            calls=len(results), error=type(failed[0]).__name__)
+            if not ok and failed:
+                raise failed[0]
+            per_image = [(wid, w) for wid, walls, _, _ in ok for w in walls]
+            floor = next((f for _, _, f, _ in ok if f is not None), None)
+            _log_walls([w for _, w in per_image], sum(g for *_, g in ok), floor)
             return per_image, floor
 
         def _log_walls(parsed: list[dict], given: int, floor: dict | None) -> None:

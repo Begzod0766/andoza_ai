@@ -127,9 +127,10 @@ async def test_floor_and_ceiling_come_from_their_own_high_detail_call():
     assert res["ceiling"] == GRID
     assert set(res["walls"]) == {"0", "1"}
 
-    walls_kw = fake.calls["report_finish"][0]
-    assert len(_images(walls_kw)) == 2
-    assert all(b["detail"] == "low" for b in _images(walls_kw))
+    assert len(fake.calls["report_finish"]) == 2  # one per wall
+    for walls_kw in fake.calls["report_finish"]:
+        assert len(_images(walls_kw)) == 1
+        assert all(b["detail"] == "low" for b in _images(walls_kw))
 
     (surf_kw,) = fake.calls["report_surfaces"]
     assert surf_kw["tools"] == [rf.SURFACES_TOOL]
@@ -248,10 +249,18 @@ async def test_log_counts_parsed_wall_fields_and_dropped_patterns():
     stripes = {"type": "stripes", "accent_color": "#5A3A22", "accent_kind": "wood",
                "accent_width_m": 0.12, "spacing_m": 1.2, "orientation": "vertical"}
     no_width = {k: v for k, v in stripes.items() if k != "accent_width_m"}
-    walls = [{**_wall(0), "kind": "other", "wall_pattern": stripes},
-             {**_wall(1), "kind": "other", "wall_pattern": no_width}]
+    by_wall = {"0": stripes, "1": no_width}
+
+    class PerWall(FakeLLM):
+        async def __call__(self, **kw):
+            if kw["tool_choice"] == "report_finish":
+                wid = _texts(kw)[1].split("wall ")[1].rstrip(":")
+                return LLMMessage([ToolUseBlock(name="report_finish", input={"walls": [
+                    {**_wall(0), "kind": "other", "wall_pattern": by_wall[wid]}]})])
+            return await super().__call__(**kw)
+
     with capture_logs() as logs:
-        await _run(FakeLLM(walls=walls))
+        await _run(PerWall())
     e = _event(logs, "finish_walls_parsed")
     assert e["entries"] == 2
     assert e["kinds"] == {"other": 2}

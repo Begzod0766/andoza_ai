@@ -244,45 +244,92 @@ def _texts_in(kw):
     return [b["text"] for b in kw["messages"][0]["content"] if b["type"] == "text"]
 
 
-async def test_missing_walls_get_one_followup_with_only_their_frames():
-    ids = ["0", "2", "3", "1", "1", "1"]
-    first = _answer([_wall(0, color="#000000"), _wall(1, color="#222222"), _wall(2, color="#333333")])
-    # Follow-up has the three wall-"1" frames, re-indexed 0..2.
-    second = _answer([_wall(0, 0.5, "#111111"), _wall(2, 0.9, "#121212")])
-    m = AsyncMock(side_effect=[first, second])
-    with patch("app.services.room_finish.call_llm", m):
+import re as _re
+
+_LABEL = _re.compile(r"^Image (\d+) of (\d+), wall (\S+):$")
+
+
+def _walls_labelled(kw):
+    """The wall id of each image in one report_finish call, from its labels."""
+    out = []
+    for t in _texts_in(kw):
+        m = _LABEL.match(t)
+        if m:
+            out.append(m.group(3))
+    return out
+
+
+class CopyingModel:
+    """Answers one entry per image but gives every entry the colour of the call's
+    FIRST image: what gpt-4o-mini did with many similar frames in one call (prod
+    2026-12-10/11). Colours by wall id in *colours*. Records each call."""
+
+    def __init__(self, colours, fail_for=()):
+        self.colours, self.fail_for, self.calls = colours, set(fail_for), []
+
+    async def __call__(self, **kw):
+        self.calls.append(kw)
+        walls = _walls_labelled(kw)
+        if self.fail_for & set(walls):
+            raise RuntimeError("boom")
+        first = self.colours[walls[0]]
+        return _answer([_wall(i, color=first) for i in range(len(walls))])
+
+
+# ── one call per wall (prod d92686db, 2026-12-11: the dark back wall came back with the
+# long walls' light grey; one call over every frame lets an answer stick to the wrong
+# image) ─────────────────────────────────────────────────────────────────────
+async def test_each_wall_gets_its_own_call_with_only_its_frames():
+    ids = ["0", "7", "6", "0", "7"]
+    model = CopyingModel({"0": "#C9C9C9", "6": "#C8C8C8", "7": "#4A4A4D"})
+    imgs = SIX[:5]
+    with patch("app.services.room_finish.call_llm", model):
         res = await rf.analyze_finish(user_id="u", room_id="r", source="scan_frames",
-                                      images=SIX, wall_ids=ids)
-    assert m.await_count == 2
-    follow = m.await_args_list[1].kwargs
-    assert [b["source"]["data"] for b in _images_in(follow)] == [
-        rf.base64.b64encode(SIX[i][0]).decode() for i in (3, 4, 5)]
-    assert "Image 0 of 3, wall 1:" in _texts_in(follow)
-    assert set(res["walls"]) == {"0", "1", "2", "3"}
-    assert res["walls"]["1"]["color"] == "#121212"
-    assert res["walls"]["2"]["color"] == "#222222"
+                                      images=imgs, wall_ids=ids)
+    assert sorted(tuple(_walls_labelled(kw)) for kw in model.calls) == [
+        ("0", "0"), ("6",), ("7", "7")]
+    for kw in model.calls:
+        wid = _walls_labelled(kw)[0]
+        sent = [b["source"]["data"] for b in _images_in(kw)]
+        assert sent == [rf.base64.b64encode(imgs[i][0]).decode()
+                        for i, w in enumerate(ids) if w == wid]
+    assert res["walls"]["7"]["color"] == "#4A4A4D"  # not a long wall's grey
+    assert res["walls"]["0"]["color"] == "#C9C9C9"
+    assert res["walls"]["6"]["color"] == "#C8C8C8"
 
 
-async def test_no_followup_when_every_wall_answered():
-    m = AsyncMock(return_value=_answer([_wall(0), _wall(1), _wall(2)]))
-    with patch("app.services.room_finish.call_llm", m):
-        res = await rf.analyze_finish(user_id="u", room_id="r", source="scan_frames",
-                                      images=IMGS, wall_ids=["0", "1", "1"])
-    m.assert_awaited_once()
-    assert set(res["walls"]) == {"0", "1"}
-
-
-async def test_failing_followup_keeps_first_answer_and_does_not_refund(redis):
+async def test_a_failing_wall_call_loses_only_that_wall_and_does_not_refund(redis):
     await rf.charge_finish("u", "r", "scan_frames")
-    m = AsyncMock(side_effect=[_answer([_wall(0)]), RuntimeError("boom")])
-    with patch("app.services.room_finish.call_llm", m):
+    model = CopyingModel({"0": "#111111", "1": "#222222"}, fail_for={"1"})
+    with patch("app.services.room_finish.call_llm", model):
         res = await rf.analyze_finish(user_id="u", room_id="r", source="scan_frames",
                                       images=IMGS[:2], wall_ids=["0", "1"])
     assert set(res["walls"]) == {"0"}
     assert await _count(redis, "u", "finish_scan_frames:r") == 1
 
 
-async def test_photos_never_followup():
+async def test_every_wall_call_failing_is_a_failure_and_refunds(redis):
+    await rf.charge_finish("u", "r", "scan_frames")
+    model = CopyingModel({"0": "#111111", "1": "#222222"}, fail_for={"0", "1"})
+    with patch("app.services.room_finish.call_llm", model):
+        with pytest.raises(Exception):
+            await rf.analyze_finish(user_id="u", room_id="r", source="scan_frames",
+                                    images=IMGS[:2], wall_ids=["0", "1"])
+    assert await _count(redis, "u", "finish_scan_frames:r") == 0
+
+
+async def test_frames_on_no_wall_are_not_sent():
+    model = CopyingModel({"0": "#111111"})
+    with patch("app.services.room_finish.call_llm", model):
+        res = await rf.analyze_finish(user_id="u", room_id="r", source="scan_frames",
+                                      images=IMGS[:2], wall_ids=[None, "0"])
+    (kw,) = model.calls
+    assert [b["source"]["data"] for b in _images_in(kw)] == [
+        rf.base64.b64encode(IMGS[1][0]).decode()]
+    assert set(res["walls"]) == {"0"}
+
+
+async def test_photos_are_one_call():
     m = AsyncMock(return_value=_answer([_wall(0)]))
     with patch("app.services.room_finish.call_llm", m):
         await rf.analyze_finish(user_id="u", room_id="r", source="photos",
@@ -297,18 +344,21 @@ async def test_wall_indexes_map_through_captured_wall_ids():
     ids = rf.captured_wall_ids(conv.raw, conv.geometry.model_dump())
     wall_indexes = [3, 0, 2, 1]  # phone order differs from captured order
     wall_ids = [ids[i] for i in wall_indexes]
-    first = _answer([_wall(0, color="#000003"), _wall(1, color="#000000")])
-    second = _answer([_wall(0, color="#000002"), _wall(1, color="#000001")])
-    m = AsyncMock(side_effect=[first, second])
-    imgs = SIX[:4]
-    with patch("app.services.room_finish.call_llm", m):
+    model = CopyingModel({ids[cap]: f"#00000{cap}" for cap in wall_indexes})
+    with patch("app.services.room_finish.call_llm", model):
         res = await rf.analyze_finish(user_id="u", room_id="r", source="scan_frames",
-                                      images=imgs, wall_ids=wall_ids)
+                                      images=SIX[:4], wall_ids=wall_ids)
     assert set(res["walls"]) == set(ids)
-    for k, cap in enumerate(wall_indexes):
+    for cap in wall_indexes:
         assert res["walls"][ids[cap]]["color"] == f"#00000{cap}"
-    labels = _texts_in(m.await_args_list[0].kwargs)
-    assert f"Image 0 of 4, wall {ids[3]}:" in labels
+
+
+def test_wall_pattern_is_required_so_the_model_decides_on_every_wall():
+    # gpt-4o-mini tends to fill only the required fields; the office's walnut stripes
+    # never came back. "none" stays allowed for a plain wall.
+    item = rf.FINISH_TOOL["input_schema"]["properties"]["walls"]["items"]
+    assert "wall_pattern" in item["required"]
+    assert "none" in item["properties"]["wall_pattern"]["properties"]["type"]["enum"]
 
 
 async def test_floor_stays_null_when_no_frame_shows_it():
@@ -326,11 +376,13 @@ async def test_low_detail_and_room_for_every_entry(monkeypatch):
     with patch("app.services.room_finish.call_llm", m):
         await rf.analyze_finish(user_id="u", room_id="r", source="scan_frames",
                                 images=SIX, wall_ids=["0", "1", "2", "3", "4", "5"])
-    kw = m.await_args.kwargs
-    assert all(b["detail"] == "low" for b in _images_in(kw))
-    assert kw["max_tokens"] >= 6 * 60
+    assert m.await_count == 6  # one call per wall
+    for call in m.await_args_list:
+        kw = call.kwargs
+        assert all(b["detail"] == "low" for b in _images_in(kw))
+        assert kw["max_tokens"] >= 60
+        assert "exactly 1 wall entries" in _texts_in(kw)[0]
     assert rf._max_tokens(24) >= 24 * 60  # 24 frames × ~45 tokens must fit at the cap
-    assert "exactly 6 wall entries" in _texts_in(kw)[0]
 
 
 async def test_gemini_gets_no_detail_key(monkeypatch):
