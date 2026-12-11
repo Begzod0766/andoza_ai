@@ -228,3 +228,23 @@ open-grid ceiling was never analysed, the dark back wall came out light grey.
   tokens ≈ $0.02.
 - Studio: the old ceiling draws in its colour until a ceiling is designed (Bo'yoq on); a stretch
   film as the stretch design. Carpet draws as a plain floor and suggests the «board» strip.
+
+## Addendum 2026-12-11 — wall patterns (#4)
+
+The owner's office walls are light grey concrete-look panels with vertical walnut strips, and
+one dark grey panelled wall; one colour per wall drew them flat.
+
+- Each wall entry may carry `pattern = {type: stripes|panels, accent_color, accent_kind:
+  wood|paint|stone|other, accent_width_m (stripes only), spacing_m, orientation:
+  vertical|horizontal}`. Absent for a plain wall. The wall's `color` stays the base colour, so old
+  clients keep drawing the base.
+- stripes: strips `accent_width_m` wide, `spacing_m` from centre to centre (width < spacing).
+  panels: panels `spacing_m` wide with joints in `accent_color`.
+- The model is asked for `wall_pattern` (Gemini reads a property called `pattern` as the regex
+  keyword it rejects); junk (`none`, bad hex, width ≥ spacing, spacing outside 0.1–6 m) drops the
+  pattern and keeps the wall.
+- Wall frames stay at `low` detail: at 512 px a 0.5 m strip is ~60 px wide.
+- Studio: the pattern draws as a procedural texture (one period, repeated every `spacing_m`);
+  the scan sheet's «Boshqacha» edits type, accent colour and kind, width, spacing, direction.
+- Cost: output grows by ~50 tokens a wall entry, max_tokens is 300 + 140 n; about $0.0003 a scan.
+- Not done: a single horizontal band (dado) — not repeating; tile height already covers the usual case.

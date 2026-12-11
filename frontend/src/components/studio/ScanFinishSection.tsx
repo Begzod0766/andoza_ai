@@ -8,7 +8,8 @@ import { uploadFinishPhotos, type FinishAnalysis, type RoomScan } from "@/lib/ap
 import { downscaleToJpeg } from "@/lib/downscaleImage";
 import { fromAnalysis, type ExistingFinish, type FinishCeiling, type FinishFloor, type FinishWall } from "@/lib/existingFinish";
 import { wallNumber } from "@/lib/wallLabel";
-import { ExistingFinishEditor, finishLabel } from "./design-panel/ExistingFinishEditor";
+import { ExistingFinishEditor, finishLabel, takesPattern } from "./design-panel/ExistingFinishEditor";
+import { patternSwatch } from "@/lib/wallPattern";
 
 const MIN_PHOTOS = 3;
 const MAX_PHOTOS = 6;
@@ -53,13 +54,13 @@ export function usePendingFinishPoll(roomId: string, scan: RoomScan | null | und
   }, [roomId, at, queryClient]);
 }
 
-function Swatch({ color }: { color: string }) {
-  return <span aria-hidden className="w-6 h-6 rounded-full border border-line shrink-0" style={{ backgroundColor: color }} />;
+function Swatch({ color, background }: { color: string; background?: string }) {
+  return <span aria-hidden className="w-6 h-6 rounded-full border border-line shrink-0" style={{ backgroundColor: color, backgroundImage: background }} />;
 }
 
 /** One wall (or «Hamma devorlar»), the floor or the ceiling: ticked while it is in existingFinish. */
-function FinishRow({ name, color, label, checked, onToggle, target }: {
-  name: string; color: string; label: string; checked: boolean; onToggle: (on: boolean) => void; target: string;
+function FinishRow({ name, color, background, label, checked, onToggle, target }: {
+  name: string; color: string; background?: string; label: string; checked: boolean; onToggle: (on: boolean) => void; target: string;
 }) {
   const { t } = useTranslation();
   const [editing, setEditing] = useState(false);
@@ -70,7 +71,7 @@ function FinishRow({ name, color, label, checked, onToggle, target }: {
         <label className="flex-1 min-w-0 min-h-11 flex items-center gap-3 cursor-pointer">
           <input type="checkbox" aria-label={name} checked={checked} onChange={(e) => onToggle(e.target.checked)}
             className="w-5 h-5 shrink-0 accent-[#2E5BFF]" />
-          <Swatch color={color} />
+          <Swatch color={color} background={background} />
           <span className="flex-1 min-w-0">
             <span className="block text-[14px] font-semibold text-ink truncate">{name}</span>
             <span className="block text-[12px] text-ink-muted truncate">{label}</span>
@@ -120,6 +121,7 @@ function AnalysisRows({ analysis }: { analysis: FinishAnalysis }) {
           : t("studio.shared.wall_n", { id: wallNumber(key) });
         return (
           <FinishRow key={key} target={key} name={name} color={w.color} label={finishLabel(t, { wall: w })}
+            background={w.pattern && takesPattern(w.kind) ? patternSwatch(w.color, w.pattern) : undefined}
             checked={!!own} onToggle={(on) => toggle(key, on)} />
         );
       })}

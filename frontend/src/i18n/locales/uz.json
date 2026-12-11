@@ -28,6 +28,26 @@
         "panels": "Reykali / panel",
         "stretch": "Natyajnoy",
         "other": "Boshqa"
+      },
+      "pattern": {
+        "title": "Naqsh",
+        "none": "Yo'q",
+        "stripes": "Chiziqlar",
+        "panels": "Panellar",
+        "accent_color": "Chiziq yoki chok rangi",
+        "accent_kind": "Chiziq nimadan",
+        "width": "Chiziq eni, m",
+        "spacing": "Oraliq, m",
+        "panel_width": "Panel eni, m",
+        "direction": "Yo'nalish",
+        "vertical": "Tik",
+        "horizontal": "Yotiq",
+        "accent": {
+          "wood": "Yog'och",
+          "paint": "Bo'yoq",
+          "stone": "Tosh",
+          "other": "Boshqa"
+        }
       }
     },
     "stage_view": {

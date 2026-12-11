@@ -198,3 +198,66 @@ def test_tool_schema_is_portable_no_union_types_or_patterns():
     floor = FINISH_TOOL["input_schema"]["properties"]["floor"]
     assert floor["type"] == "object"
     assert FINISH_TOOL["input_schema"]["required"] == ["walls"]
+
+
+# ── wall pattern (#4, 2026-12-11) ─────────────────────────────────────────
+from app.services.room_finish import ACCENT_KINDS, PATTERN_TYPES  # noqa: E402
+
+_STRIPES = {"type": "stripes", "accent_color": "#6B4A2E", "accent_kind": "wood",
+            "accent_width_m": 0.6, "spacing_m": 2.0, "orientation": "vertical"}
+
+
+def test_tool_offers_pattern_without_type_arrays():
+    item = FINISH_TOOL["input_schema"]["properties"]["walls"]["items"]["properties"]
+    p = item["wall_pattern"]
+    assert p["type"] == "object"
+    assert p["properties"]["type"]["enum"] == list(PATTERN_TYPES)
+    assert p["properties"]["accent_kind"]["enum"] == list(ACCENT_KINDS)
+    assert "none" in PATTERN_TYPES and "stripes" in PATTERN_TYPES and "panels" in PATTERN_TYPES
+    # Gemini's OpenAI endpoint rejects type arrays anywhere in the schema.
+    assert all(not isinstance(v.get("type"), list) for v in p["properties"].values())
+
+
+def test_parse_keeps_stripes_pattern():
+    walls, _ = parse_finish_answer(
+        {"walls": [_wall(kind="other", color="#C9C9C6", wall_pattern=dict(_STRIPES))]}, n_images=1)
+    assert walls[0]["pattern"] == _STRIPES
+    assert walls[0]["color"] == "#C9C9C6"  # the base stays the wall colour
+
+
+def test_parse_wall_without_pattern_is_unchanged():
+    walls, _ = parse_finish_answer({"walls": [_wall()]}, n_images=1)
+    assert "pattern" not in walls[0]
+
+
+@pytest.mark.parametrize("bad", [
+    {"type": "none", "accent_color": "#000000", "spacing_m": 1.0},
+    {"type": "zigzag", "accent_color": "#000000", "spacing_m": 1.0},
+    {"type": "stripes", "accent_color": "brown", "accent_width_m": 0.5, "spacing_m": 1.5},
+    {"type": "stripes", "accent_color": "#6B4A2E", "spacing_m": 1.5},  # no width
+    {"type": "stripes", "accent_color": "#6B4A2E", "accent_width_m": 2.0, "spacing_m": 1.5},  # wider than period
+    {"type": "stripes", "accent_color": "#6B4A2E", "accent_width_m": 0.5, "spacing_m": 40},
+    {"type": "panels", "accent_color": "#333333", "spacing_m": 0.01},
+    {"type": "panels", "accent_color": "#333333", "spacing_m": True},
+    "stripes",
+])
+def test_parse_drops_bad_pattern_but_keeps_wall(bad):
+    walls, _ = parse_finish_answer({"walls": [_wall(wall_pattern=bad)]}, n_images=1)
+    assert len(walls) == 1 and "pattern" not in walls[0]
+
+
+def test_parse_pattern_defaults_and_clamps():
+    walls, _ = parse_finish_answer({"walls": [_wall(wall_pattern={
+        "type": "panels", "accent_color": "#333333", "spacing_m": 1.2,
+        "accent_kind": "glitter", "orientation": "diagonal", "accent_width_m": 9,
+    })]}, n_images=1)
+    assert walls[0]["pattern"] == {"type": "panels", "accent_color": "#333333",
+                                   "accent_kind": "other", "spacing_m": 1.2,
+                                   "orientation": "vertical"}
+
+
+def test_parse_pattern_rounds_metres():
+    walls, _ = parse_finish_answer({"walls": [_wall(wall_pattern={
+        **_STRIPES, "accent_width_m": 0.6123456, "spacing_m": 1.98765})]}, n_images=1)
+    assert walls[0]["pattern"]["accent_width_m"] == 0.61
+    assert walls[0]["pattern"]["spacing_m"] == 1.99

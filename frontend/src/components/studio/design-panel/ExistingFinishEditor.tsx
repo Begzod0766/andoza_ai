@@ -3,6 +3,7 @@ import type { TFunction } from "i18next";
 import { useRoomStore } from "@/store/roomStore";
 import { formatDecimal } from "@/lib/utils";
 import { oldWallOf, safeHex, type FinishCeiling, type FinishFloor, type FinishWall } from "@/lib/existingFinish";
+import { WallPatternEditor } from "./WallPatternEditor";
 
 const WALL_KINDS: FinishWall["kind"][] = ["paint", "oboy", "tile", "other"];
 const FLOOR_KINDS: FinishFloor["type"][] = ["laminate", "parquet", "tile", "linoleum", "carpet", "concrete"];
@@ -12,16 +13,22 @@ export const FINISH_CHIP = "h-11 px-3 rounded-full text-xs border transition-col
 export const finishChipState = (on: boolean) =>
   on ? "border-brand bg-brand/10 text-accent font-semibold" : "border-line text-ink-muted hover:border-brand/50";
 
-/** An old finish in words: the floor type, the ceiling kind, the wall kind, or «Kafel 1.5 m gacha». */
+/** A pattern is drawn (and edited) only on paint and «other» walls. */
+export const takesPattern = (kind: FinishWall["kind"]) => kind === "paint" || kind === "other";
+
+/** An old finish in words: the floor type, the ceiling kind, the wall kind (with its pattern,
+ *  «Bo'yoq · Chiziqlar»), or «Kafel 1.5 m gacha». */
 export function finishLabel(
   t: TFunction, f: { floor: FinishFloor } | { wall: FinishWall } | { ceiling: FinishCeiling },
 ): string {
   if ("floor" in f) return t(`studio.existing_finish.floor.${f.floor.type}`);
   if ("ceiling" in f) return t(`studio.existing_finish.ceiling.${f.ceiling.kind}`);
   const w = f.wall;
-  return w.kind === "tile" && w.tileHeightMm != null
-    ? t("studio.existing_finish.tile_to", { m: formatDecimal(w.tileHeightMm / 1000, 1) })
-    : t(`studio.existing_finish.kind.${w.kind}`);
+  if (w.kind === "tile" && w.tileHeightMm != null) {
+    return t("studio.existing_finish.tile_to", { m: formatDecimal(w.tileHeightMm / 1000, 1) });
+  }
+  const kind = t(`studio.existing_finish.kind.${w.kind}`);
+  return w.pattern && takesPattern(w.kind) ? `${kind} · ${t(`studio.existing_finish.pattern.${w.pattern.type}`)}` : kind;
 }
 
 /**
@@ -45,6 +52,7 @@ export function ExistingFinishEditor({ target, className = "" }: { target: strin
     const next: FinishWall = { ...oldWall!, ...patch };
     if (next.kind !== "tile") delete next.tileHeightMm;
     if (next.kind !== "oboy") delete next.accentColor;
+    if (!takesPattern(next.kind) || !next.pattern) delete next.pattern;
     setExistingFinish({ ...ef!, walls: { ...ef!.walls, [target]: next } });
   }
   function writeFloor(patch: Partial<FinishFloor>) {
@@ -81,6 +89,10 @@ export function ExistingFinishEditor({ target, className = "" }: { target: strin
       <input type="color" aria-label={t("studio.existing_finish.color")} value={safeHex(color)}
         onChange={(e) => writeColor(e.target.value)}
         className="w-11 h-11 rounded-full border border-line cursor-pointer bg-transparent" />
+      {oldWall && takesPattern(oldWall.kind) && (
+        <WallPatternEditor base={oldWall.color} pattern={oldWall.pattern}
+          onChange={(p) => writeWall({ pattern: p })} />
+      )}
     </div>
   );
 }

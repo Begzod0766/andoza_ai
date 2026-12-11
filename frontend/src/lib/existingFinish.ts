@@ -4,6 +4,7 @@ import type { FinishAnalysis } from '@/lib/api/rooms'
 import type { PhaseKey } from '@/lib/phases'
 import { drawnAt, stagedDesignState, type ViewStage } from '@/lib/stageView'
 import { DEFAULT_CEILING_DESIGN } from '@/lib/ceilingDesigns'
+import { patternTextureUrl, type WallPattern } from '@/lib/wallPattern'
 
 /**
  * The room's old finish (spec 2026-12-10, «Hozirgi holat»): what the vision model read off the walls
@@ -15,6 +16,8 @@ export interface FinishWall {
   color: string
   accentColor?: string
   tileHeightMm?: number
+  /** Strips or panels over `color` (paint and other only). */
+  pattern?: WallPattern
 }
 
 export interface FinishFloor {
@@ -50,6 +53,14 @@ export function fromAnalysis(
     const fw: FinishWall = { kind: w.kind, color: w.color }
     if (w.accent_color) fw.accentColor = w.accent_color
     if (w.tile_height_mm != null) fw.tileHeightMm = w.tile_height_mm
+    const p = w.pattern
+    if (p) {
+      fw.pattern = {
+        type: p.type, accentColor: p.accent_color, accentKind: p.accent_kind,
+        ...(p.accent_width_m != null ? { accentWidthM: p.accent_width_m } : {}),
+        spacingM: p.spacing_m, orientation: p.orientation,
+      }
+    }
     walls[id] = fw
   }
   const out: ExistingFinish = { analyzedAt: a.analyzed_at, walls }
@@ -108,8 +119,18 @@ export function oldWallOf(ef: ExistingFinish, wallId: string): FinishWall | unde
 /** Paint above an old tile that stops below the ceiling. */
 const ABOVE_TILE = '#F4F2EE'
 
-/** How the 3D draws an old wall finish. A tile without a canvas (tests) falls back to paint. */
+/** How the 3D draws an old wall finish. A tile or a pattern without a canvas (tests) falls back
+ *  to paint. A pattern is one period repeated every spacingM (repeatX is tiles per metre). */
 export function coveringFor(w: FinishWall): WallCovering {
+  if (w.pattern && (w.kind === 'paint' || w.kind === 'other')) {
+    const url = patternTextureUrl(w.color, w.pattern)
+    if (url) {
+      return {
+        kind: 'texture', url, color: w.color,
+        repeatX: 1 / w.pattern.spacingM, repeatY: 1, offsetX: 0, offsetY: 0, rotation: 0,
+      }
+    }
+  }
   if (w.kind === 'oboy') {
     return { kind: 'oboy', patternId: 'tekstura', baseColor: w.color, accentColor: w.accentColor ?? w.color }
   }
