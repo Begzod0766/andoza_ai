@@ -142,10 +142,19 @@ describe('a flat of several rooms on a phone (B)', () => {
     expect(screen.queryByTestId('move-mode-bar')).toBeNull()
     fireEvent.click(row)
     const bar = screen.getByTestId('move-mode-bar')
-    expect(bar).toHaveTextContent(i18n.t('studio.three_d.siljitish_rejimi'))
+    expect(within(bar).getByRole('toolbar', { name: i18n.t('studio.three_d.siljitish_rejimi') })).toBeTruthy()
+    // Two tools, one at a time: moving first, the wall dots («O'lcham») on demand.
+    const moveTool = within(bar).getByRole('button', { name: i18n.t('studio.three_d.siljitish_tool') })
+    const sizeTool = within(bar).getByRole('button', { name: i18n.t('studio.three_d.olcham_tool') })
+    expect(moveTool).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(sizeTool)
+    expect(useRoomMoveStore.getState().tool).toBe('resize')
+    expect(sizeTool).toHaveAttribute('aria-pressed', 'true')
     fireEvent.click(within(bar).getByRole('button', { name: i18n.t('studio.three_d.siljitish_tayyor') }))
     expect(screen.queryByTestId('move-mode-bar')).toBeNull()
     expect(useRoomMoveStore.getState().active).toBe(false)
+    // Put down, the mode starts on moving again next time.
+    expect(useRoomMoveStore.getState().tool).toBe('move')
   })
 
   it('the ⋮ menu switches the whole flat and lists the other rooms', async () => {

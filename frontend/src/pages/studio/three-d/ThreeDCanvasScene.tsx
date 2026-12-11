@@ -7,10 +7,11 @@ import { updateRoom } from "@/lib/api";
 import { useQueryClient } from "@tanstack/react-query";
 import { useViewLockStore } from "@/store/viewLockStore";
 import { shiftedPose } from "@/lib/roomSwitch";
-import { CameraRefBridge, DoorDimensions, GapField, RoomMoveArrows, RoomMoveInput, handlePoints, type WallHandle } from "./RoomSlide";
+import { CameraRefBridge, CutOutline, DoorDimensions, GapField, PolygonGhost, ResizeGhost, ResizeHandles, RoomMoveArrows, RoomMoveInput, handlePoints, type WallHandle } from "./RoomSlide";
+import { formatDecimal } from "@/lib/utils";
 import { edgeSweep, facingGap, isRectilinear, moveEdge, outwardNormal, polygonCentre, type EdgeMove } from "@/lib/resizePolygon";
 import { keepContentInPlace, type RoomThings } from "@/lib/keepContent";
-import { clipRoom, type RoomContent } from "@/lib/clipRoom";
+import { clipRoom, outlineOf, type RoomContent } from "@/lib/clipRoom";
 import { showToast } from "@/components/ui/Toast";
 import { flatBoxOf, flatBounds, flatOutlineOf, overlappingRooms } from "@/lib/flatBoxes";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
@@ -247,9 +248,9 @@ export function ThreeDCanvasScene({
   aptRooms: Room[] | undefined;
   activeLayoutPos: { x: number; z: number } | null;
   handleDeleteSibling: (id: string, name: string) => Promise<void>;
-  /** Opens a tapped neighbour in place, keeping the view (lib/roomSwitch). */
   /** Deletes the open room only (its project and other rooms stay). */
   handleDeleteActiveRoom: () => Promise<void>;
+  /** Opens a tapped neighbour in place, keeping the view (lib/roomSwitch). */
   /** `tap` is replayed on the room once open; null opens it with nothing replayed (from its mark). */
   onSwitchRoom: (roomId: string, offset: { offsetXM: number; offsetZM: number }, tap: { x: number; y: number } | null) => void;
   /** Saves the open room — after sliding it along its neighbour. */
@@ -395,6 +396,8 @@ export function ThreeDCanvasScene({
   // across is typed. Each finished move is saved.
   const moveMode = useRoomMoveStore((st) => st.active);
   const setMoveMode = useRoomMoveStore((st) => st.set);
+  // The mode's «O'lcham» tool: the wall dots, and no arrow to press by mistake.
+  const resizeTool = useRoomMoveStore((st) => st.active && st.tool === 'resize');
   const [slidingId, setSlidingId] = useState<string | null>(null);
   const cameraRef = useRef<THREE.Camera | null>(null);
   /** Two fingers are down: the controls' zoomSpeed belongs to ProportionalPinch. */
@@ -534,6 +537,8 @@ export function ThreeDCanvasScene({
     const c = contentOf(id);
     return c ? { furniture: c.furniture, lights: c.lights, electricals: c.electricals } : {};
   };
+  const selHeight = !selBox || selBox.id === room.id ? H
+    : (aptRooms?.find((x) => x.id === selBox.id)?.ceiling_h ?? H);
   type ResizeLive = { side: Side; box: RoomBox; cuts: RoomCut[]; blocked?: string; poly?: { edge: number; move: EdgeMove } };
   const [resizeLive, setResizeLive] = useState<ResizeLive | null>(null);
   const resizeLiveRef = useRef<ResizeLive | null>(null);
@@ -1083,12 +1088,12 @@ export function ThreeDCanvasScene({
             focused={focusedRoomId === room.id}
             onClick={() => setFocusedRoomId(toggleRoomFocus(focusedRoomId, room.id))}
             name={focusedRoomId === null ? roomShownName(room.name, activeRoomType) : undefined}
+            onDelete={() => { void handleDeleteActiveRoom(); }}
           />
         )}
         {aptRooms && aptRooms.length > 1 && <RoomChipDeclutter />}
         <SwapButtons W={W} D={D} H={H} />
         {topView && (
-            onDelete={() => { void handleDeleteActiveRoom(); }}
           <AddRoomButtons
             W={W} D={D} H={H} onAdd={handleAddRoom} disabled={addingRoom}
             occupiedSides={aptRooms ? computeOccupiedSides(aptRooms, room.id, W, D, activeLayoutPos) : undefined}
@@ -1199,10 +1204,10 @@ export function ThreeDCanvasScene({
           <RoomMoveInput
             rooms={flatBoxes.map((b) => (liveBox && b.id === liveBox.id ? liveBox : b))}
             selected={liveBox}
-            axis={moveSlide?.axis ?? null}
-            // No wall handles: the mode moves rooms only (prod QA 2026-12-03 — a press meant for
-            // the arrow resized the room).
-            handles={moveModeHandles(true, wallHandles)}
+            // One thing to grab at a time (prod QA 2026-12-03: a press meant for the arrow resized
+            // the room): «Siljitish» has the arrow only, «O'lcham» the wall dots only.
+            axis={resizeTool ? null : moveSlide?.axis ?? null}
+            handles={resizeTool ? wallHandles : moveModeHandles(true, wallHandles)}
             phone
             onResize={(key, delta) => {
               if (!selBox || !selGeometry) return;
@@ -1243,7 +1248,33 @@ export function ThreeDCanvasScene({
             }}
           />
         )}
-        {moveMode && liveBox && moveSlide && !resizeLive && (() => {
+        {resizeTool && liveBox && (resizable || polyResizable) && (
+          resizeLive?.poly && selGeometry
+            ? (() => {
+              const { edge, move } = resizeLive.poly;
+              const pts = polyWorld(move.geometry, { x: selOrigin.x + move.shiftM.dx, z: selOrigin.z + move.shiftM.dz });
+              const n = pts.length;
+              const labels = [(edge - 1 + n) % n, (edge + 1) % n].map((k) => {
+                const [x1, z1] = pts[k], [x2, z2] = pts[(k + 1) % n];
+                return { x: (x1 + x2) / 2, z: (z1 + z2) / 2, text: `${formatDecimal(move.geometry.walls[k].length / 1000, 2)} ${i18n.t('common.m')}` };
+              });
+              return (
+                <>
+                  <PolygonGhost outline={pts} labels={labels} note={resizeLive.blocked} />
+                  {resizeLive.cuts.map((c) => <CutOutline key={c.id} outline={outlineOf(c.content)} />)}
+                </>
+              );
+            })()
+            : resizeLive
+            ? (
+              <>
+                <ResizeGhost box={resizeLive.box} side={resizeLive.side} height={selHeight} note={resizeLive.blocked} />
+                {resizeLive.cuts.map((c) => <CutOutline key={c.id} outline={outlineOf(c.content)} />)}
+              </>
+            )
+            : <ResizeHandles points={wallHandles} />
+        )}
+        {moveMode && !resizeTool && liveBox && moveSlide && !resizeLive && (() => {
           const axis = moveSlide.axis;
           const across = axis === 'x' ? 'z' : 'x';
           const n = moveSlide.neighbour;
