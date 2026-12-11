@@ -55,6 +55,10 @@ export interface RoomScanObject {
    *  GET /rooms/{id}/room-scan/objects/{index}/model.glb streams it (auth). */
   usdz_path?: string | null;
   glb_path?: string | null;
+  /** RoomPlan attribute values (iOS 17+ scans only), e.g. "TableShapeType.circularElliptic". */
+  attributes?: string[];
+  /** The kind RoomPlan saw: "round_table", "corner_sofa", "armchair"... Absent on older scans. */
+  subtype?: string;
 }
 
 /** LiDAR room-scan metadata attached to `RoomOut` for scanned (RoomPlan)
@@ -157,6 +161,8 @@ export interface ScanMatchItem {
   position_mm: number | null;
   match: ScanCatalogPick | null;
   alternatives: ScanCatalogPick[];
+  /** The kind RoomPlan saw (iOS 17+ scans); null or absent otherwise. Catalog picks of that kind come first. */
+  subtype?: string | null;
 }
 
 export interface ScanMatchesResponse {

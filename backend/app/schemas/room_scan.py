@@ -10,6 +10,7 @@ like the Dart parser.
 from __future__ import annotations
 
 import math
+import re
 from enum import Enum
 from typing import Any
 
@@ -77,6 +78,18 @@ class ScanObject(BaseModel):
     dimensions: Vec3
     transform: ScanTransform
     confidence: ScanConfidence = ScanConfidence.medium
+    #: RoomPlan attribute values (iOS 17+), e.g. "TableShapeType.circularElliptic".
+    attributes: list[str] = []
+
+
+class ScanSection(BaseModel):
+    """A RoomPlan section (iOS 17+): what kind of room part of the scan is.
+    ``label`` is Apple's Section.Label raw value (livingRoom, bedroom, bathroom,
+    kitchen, diningRoom, unidentified); ``center`` is in the scan's world frame."""
+
+    label: str
+    center: Vec3
+    story: int = 0
 
 
 class CapturedRoom(BaseModel):
@@ -85,6 +98,7 @@ class CapturedRoom(BaseModel):
     windows: list[ScanSurface] = []
     openings: list[ScanSurface] = []
     objects: list[ScanObject] = []
+    sections: list[ScanSection] = []
 
 
 # ─────────────────────────── defensive parsing ───────────────────────────
@@ -199,7 +213,41 @@ def _objects(raw: Any) -> list[ScanObject]:
             dimensions=dims,
             transform=_transform(e.get("transform")),
             confidence=_confidence(e.get("confidence")),
+            attributes=_attributes(e.get("attributeValues")),
         ))
+    return out
+
+
+_ATTRIBUTE = re.compile(r"^[A-Za-z]{1,40}\.[A-Za-z]{1,40}$")
+_MAX_ATTRIBUTES = 16
+
+
+def _attributes(raw: Any) -> list[str]:
+    """The phone's ``attributeValues``: "<type>.<case>" strings, junk and repeats dropped."""
+    out: list[str] = []
+    if not isinstance(raw, list):
+        return out
+    for v in raw:
+        if isinstance(v, str) and _ATTRIBUTE.match(v) and v not in out:
+            out.append(v)
+        if len(out) >= _MAX_ATTRIBUTES:
+            break
+    return out
+
+
+def _sections(raw: Any) -> list[ScanSection]:
+    out: list[ScanSection] = []
+    if not isinstance(raw, list):
+        return out
+    for e in raw:
+        if not isinstance(e, dict):
+            continue
+        label, center = e.get("label"), _vec3(e.get("center"))
+        if not isinstance(label, str) or not label or len(label) > 40 or center is None:
+            continue
+        story = e.get("story")
+        out.append(ScanSection(label=label, center=center,
+                               story=int(story) if isinstance(story, (int, float)) and not isinstance(story, bool) else 0))
     return out
 
 
@@ -211,4 +259,7 @@ def parse_captured_room(raw: dict) -> CapturedRoom:
         windows=_surfaces(raw.get("windows")),
         openings=_surfaces(raw.get("openings")),
         objects=_objects(raw.get("objects")),
+        # `roomSections` is what the phone writes itself (RoomScanExtras.swift);
+        # Apple's own `sections` encoding is read only when that is absent.
+        sections=_sections(raw.get("roomSections") if raw.get("roomSections") is not None else raw.get("sections")),
     )

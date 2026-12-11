@@ -24,6 +24,7 @@ from dataclasses import dataclass, field
 
 from app.schemas.room import RoomGeometry, Wall, WallElement
 from app.schemas.room_scan import CapturedRoom, ScanSurface, ScanTransform
+from app.services.room_scan_subtype import scan_subtypes
 from app.services.service_features import detect_service_features
 
 # Tuning — must match the Dart converter's constants.
@@ -52,6 +53,10 @@ class ScanObjectPlacement:
     height: float
     rotation_rad: float
     confidence: str
+    #: RoomPlan attribute values (iOS 17+); empty for older scans.
+    attributes: list[str] = field(default_factory=list)
+    #: The most telling of `scan_subtypes` ("round_table", "corner_sofa"...), or None.
+    subtype: str | None = None
 
 
 @dataclass
@@ -406,7 +411,11 @@ def _captured_dump(room: CapturedRoom) -> dict:
         "doors": [_surface_dump(d) for d in room.doors],
         "windows": [_surface_dump(w) for w in room.windows],
         "openings": [_surface_dump(o) for o in room.openings],
-        "objects": [{**_surface_dump(o), "category": o.category.value} for o in room.objects],
+        "objects": [{**_surface_dump(o), "category": o.category.value,
+                     **({"attributes": list(o.attributes)} if o.attributes else {})}
+                    for o in room.objects],
+        **({"sections": [{"label": s.label, "center": [_r(s.center.x), _r(s.center.y), _r(s.center.z)],
+                          "story": s.story} for s in room.sections]} if room.sections else {}),
     }
 
 
@@ -520,6 +529,8 @@ def convert_captured_room(room: CapturedRoom) -> RoomScanConversion:
             height=o.dimensions.y,
             rotation_rad=o.transform.y_rotation_rad,
             confidence=o.confidence.value,
+            attributes=list(o.attributes),
+            subtype=next(iter(scan_subtypes(o.category.value, o.attributes)), None),
         )
         for o in room.objects
     ]

@@ -143,6 +143,19 @@
         "fireplace": "Kamin",
         "stairs": "Zina",
         "other": "Boshqa"
+      },
+      "subtur": {
+        "round_table": "Dumaloq stol",
+        "l_table": "Burchakli stol",
+        "coffee_table": "Jurnal stoli",
+        "dining_table": "Ovqatlanish stoli",
+        "corner_sofa": "Burchakli divan",
+        "armchair": "Kreslo",
+        "office_chair": "Ofis stuli",
+        "stool": "Taburet",
+        "dining_chair": "Stul",
+        "shelf": "Javon",
+        "cabinet": "Shkaf"
       }
     },
     "oflayn_saqlandi": "Oflayn rejimda — o'zgarishlar saqlandi",

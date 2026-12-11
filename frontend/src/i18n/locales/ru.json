@@ -143,6 +143,19 @@
         "fireplace": "Камин",
         "stairs": "Лестница",
         "other": "Другое"
+      },
+      "subtur": {
+        "round_table": "Круглый стол",
+        "l_table": "Угловой стол",
+        "coffee_table": "Журнальный столик",
+        "dining_table": "Обеденный стол",
+        "corner_sofa": "Угловой диван",
+        "armchair": "Кресло",
+        "office_chair": "Офисный стул",
+        "stool": "Табурет",
+        "dining_chair": "Стул",
+        "shelf": "Стеллаж",
+        "cabinet": "Шкаф"
       }
     },
     "oflayn_saqlandi": "Офлайн-режим — изменения сохранены",
