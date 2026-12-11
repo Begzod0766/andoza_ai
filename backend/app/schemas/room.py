@@ -6,8 +6,9 @@ from typing import Literal
 from uuid import UUID
 import uuid
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, model_serializer, model_validator
 
+from app.services.floor_polygon import clean_floor_polygon, lines_up
 from app.services.room_type import ROOM_TYPES  # noqa: F401  (re-exported for callers)
 
 RoomType = Literal["mehmonxona", "yotoqxona", "bolalar", "oshxona", "kabinet", "hammom", "balkon"]
@@ -117,6 +118,15 @@ class RoomGeometry(BaseModel):
     # For legacy 4-wall rooms, auto-populated from walls[0].length × walls[1].length
     # by _normalize_polygon so callers don't need to supply them.
     vertices: list[tuple[float, float]] | None = None
+    # The floor's own outline as RoomPlan measured it (iOS 17 `floors`): metres,
+    # in the frame of `vertices`. Optional, from LiDAR scans only. When present
+    # the floor (and ceiling) area comes from it — an L-shaped room whose wall
+    # loop was traced badly still gets its real area — and the Studio draws the
+    # floor and ceiling from it. A polygon that is not a simple 1..400 m²
+    # outline lining up with the walls is dropped here, never refused
+    # (app/services/floor_polygon.py). Left out of model_dump when absent, so
+    # rooms without one are stored exactly as before.
+    floor_polygon: list[tuple[float, float]] | None = None
 
     @model_validator(mode="after")
     def _normalize_polygon(self) -> "RoomGeometry":
@@ -128,7 +138,17 @@ class RoomGeometry(BaseModel):
             self.vertices = [(0.0, 0.0), (a, 0.0), (a, b), (0.0, b)]
         else:
             sync_wall_lengths_to_vertices(self)
+        if self.floor_polygon is not None:
+            floor = clean_floor_polygon(self.floor_polygon)
+            self.floor_polygon = floor if floor and lines_up(floor, self.vertices) else None
         return self
+
+    @model_serializer(mode="wrap")
+    def _omit_absent_floor(self, handler):
+        data = handler(self)
+        if isinstance(data, dict) and data.get("floor_polygon") is None:
+            data.pop("floor_polygon", None)
+        return data
 
 
 # How far an opening's top may poke above the ceiling before it counts —

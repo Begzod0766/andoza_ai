@@ -5,6 +5,7 @@
 // and reasoned about independently of the Zustand wiring.
 
 import { hasAbcdWalls } from '@/lib/roomDims'
+import { scannedFloorAreaMm2 } from '@/lib/floorPolygon'
 import type { RoomGeometry } from '../types'
 
 export const defaultGeometry = (): RoomGeometry => ({
@@ -105,6 +106,10 @@ export function resizeWall(
  * Assumes a rectangular room where A/C are parallel and B/D are parallel.
  */
 export function computeFloorArea(geometry: RoomGeometry): number {
+  // A LiDAR scan's own floor outline, while the walls are as scanned — the
+  // same area the server's estimate uses (lib/floorPolygon).
+  const scanned = scannedFloorAreaMm2(geometry)
+  if (scanned != null) return scanned
   if (geometry.vertices && geometry.vertices.length >= 3) {
     // Shoelace formula — vertices in mm
     const verts = geometry.vertices

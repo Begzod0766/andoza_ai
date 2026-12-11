@@ -29,6 +29,7 @@ from app.schemas.room import (
 )
 from app.schemas.room_scan import parse_captured_room
 from app.services.room_geometry import compute_metrics as _compute_metrics_impl
+from app.services.room_geometry import keep_scanned_floor
 from app.services.room_scan_converter import convert_captured_room
 from app.services.room_scan_dedupe import retire_earlier_scans
 
@@ -383,6 +384,7 @@ async def update_room(
     if body.ceiling_h is not None:
         room.ceiling_h = body.ceiling_h
     if body.geometry is not None:
+        keep_scanned_floor(body.geometry, room.geometry)
         room.geometry = body.geometry.model_dump()
 
     if geometry_changed or ceiling_changed:
@@ -512,6 +514,8 @@ async def add_wall(room_id: UUID, wall: WallCreate, db: DbSession, current_user:
     # Add to geometry
     geometry_dict = room.geometry or {"walls": [], "vertices": None}
     geometry_dict["walls"].append(wall_obj.model_dump())
+    # A new wall is a new shape: RoomPlan's floor outline no longer fits it.
+    geometry_dict.pop("floor_polygon", None)
 
     # Validate new geometry
     geom = RoomGeometry(**geometry_dict)
@@ -571,6 +575,8 @@ async def update_wall(
     # Update wall
     if wall_update.length is not None:
         geom.walls[wall_idx].length = wall_update.length
+        # The room's shape changed: RoomPlan's floor outline no longer fits it.
+        geom.floor_polygon = None
     if wall_update.elements is not None:
         geom.walls[wall_idx].elements = wall_update.elements
 

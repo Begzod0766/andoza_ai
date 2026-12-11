@@ -31,6 +31,8 @@ export interface RoomWall {
 export interface RoomGeometryData {
   walls: RoomWall[];
   vertices?: [number, number][];
+  /** RoomPlan's floor outline (metres, the frame of `vertices`); LiDAR scans only. */
+  floor_polygon?: [number, number][] | null;
 }
 
 /** One furniture/appliance object detected by the LiDAR RoomPlan scan.

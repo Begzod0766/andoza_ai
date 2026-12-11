@@ -24,6 +24,7 @@
  * into millimetres by `apiPositionToStoreMm` rather than by hand here.
  */
 import { nanoid } from 'nanoid'
+import { apiFloorToStore, storeFloorToApi } from '@/lib/floorPolygon'
 import { apiPositionToStoreMm, wallElementsToApiPositions } from '@/lib/wallPositions'
 import type { RoomGeometry, RoomPayloadGeometry, WallElement } from '@/store/types'
 import type { RoomGeometryData } from '@/lib/api/rooms'
@@ -154,6 +155,10 @@ export function apiGeometryToStoreGeometry(
       }
     }),
     vertices,
+    ...((): Pick<RoomGeometry, 'floorPolygon'> => {
+      const floorPolygon = apiFloorToStore(api.floor_polygon, vertices)
+      return floorPolygon ? { floorPolygon } : {}
+    })(),
   }
 }
 
@@ -194,5 +199,11 @@ export function storeGeometryToApiGeometry(geometry: RoomGeometry): RoomGeometry
     ...(geometry.vertices
       ? { vertices: geometry.vertices.map(([x, z]) => [x / 1000, z / 1000] as [number, number]) }
       : {}),
+    // The scanned floor, only while the outline it was measured with is
+    // unchanged (lib/floorPolygon); otherwise the server drops it too.
+    ...((): Pick<RoomGeometryData, 'floor_polygon'> => {
+      const floor = storeFloorToApi(geometry)
+      return floor ? { floor_polygon: floor } : {}
+    })(),
   } as RoomGeometryData
 }
