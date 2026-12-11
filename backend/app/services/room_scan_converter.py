@@ -414,6 +414,7 @@ def _captured_dump(room: CapturedRoom) -> dict:
         "objects": [{**_surface_dump(o), "category": o.category.value,
                      **({"attributes": list(o.attributes)} if o.attributes else {})}
                     for o in room.objects],
+        **({"floors": [[_rp(p) for p in f] for f in room.floors]} if room.floors else {}),
         **({"sections": [{"label": s.label, "center": [_r(s.center.x), _r(s.center.y), _r(s.center.z)],
                           "story": s.story} for s in room.sections]} if room.sections else {}),
     }
@@ -517,6 +518,7 @@ def convert_captured_room(room: CapturedRoom) -> RoomScanConversion:
     geometry = RoomGeometry(
         walls=walls if len(walls) >= 3 else _fallback_walls(),
         vertices=[(c[0], c[1]) for c in corners] if n >= 3 else None,
+        floor_polygon=_floor_outline(room.floors, origin) if n >= 3 else None,
     )
 
     objects = [
@@ -541,6 +543,17 @@ def convert_captured_room(room: CapturedRoom) -> RoomScanConversion:
                          floor_y, closure_gap, raw_openings),
         features=detect_service_features(room.walls, objects, corners, origin, ceiling),
     )
+
+
+def _floor_outline(floors: list[list[Point]], origin: Point) -> list[Point] | None:
+    """RoomPlan's largest floor outline in the walls' frame (minus the same
+    origin), tidied like the walls (±3° snap, 5 cm lengths). RoomGeometry then
+    keeps it only if it is a sane outline lining up with the walls."""
+    if not floors:
+        return None
+    largest = max(floors, key=lambda f: abs(_polygon_area(f)))
+    local = _ensure_ccw([_sub(p, origin) for p in largest])
+    return _straighten(local) if len(local) >= 3 else None
 
 
 def _fallback_walls() -> list[Wall]:

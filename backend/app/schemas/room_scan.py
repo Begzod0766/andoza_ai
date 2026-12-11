@@ -99,6 +99,8 @@ class CapturedRoom(BaseModel):
     openings: list[ScanSurface] = []
     objects: list[ScanObject] = []
     sections: list[ScanSection] = []
+    #: RoomPlan's floor outlines (iOS 17+), each a list of world (x, z) points, metres.
+    floors: list[list[tuple[float, float]]] = []
 
 
 # ─────────────────────────── defensive parsing ───────────────────────────
@@ -251,6 +253,60 @@ def _sections(raw: Any) -> list[ScanSection]:
     return out
 
 
+_MAX_FLOOR_CORNERS = 64
+_MAX_FLOORS = 8
+
+
+def _xz(p: Any) -> tuple[float, float] | None:
+    if not isinstance(p, list) or len(p) < 2:
+        return None
+    x, z = _to_float(p[0]), _to_float(p[1])
+    if x is None or z is None or not (math.isfinite(x) and math.isfinite(z)):
+        return None
+    return (x, z)
+
+
+def _floor_polygons(raw: Any) -> list[list[tuple[float, float]]]:
+    """The phone's ``floorPolygons``: ``[[[x, z], ...], ...]`` in world metres.
+    An outline with a bad point, or under 3 / over 64 points, is dropped whole."""
+    out: list[list[tuple[float, float]]] = []
+    if not isinstance(raw, list):
+        return out
+    for poly in raw[:_MAX_FLOORS]:
+        if not isinstance(poly, list) or not 3 <= len(poly) <= _MAX_FLOOR_CORNERS:
+            continue
+        pts = [_xz(p) for p in poly]
+        if all(p is not None for p in pts):
+            out.append(pts)  # type: ignore[arg-type]
+    return out
+
+
+def _apple_floors(raw: Any) -> list[list[tuple[float, float]]]:
+    """Apple's own ``floors`` encoding (a CapturedRoom.Surface each): its
+    ``polygonCorners`` are local to its ``transform``; world XZ is
+    ``transform * (corner, 1)`` — the same column-major matrix walls use."""
+    out: list[list[tuple[float, float]]] = []
+    if not isinstance(raw, list):
+        return out
+    for e in raw[:_MAX_FLOORS]:
+        if not isinstance(e, dict):
+            continue
+        corners = e.get("polygonCorners")
+        if not isinstance(corners, list) or not 3 <= len(corners) <= _MAX_FLOOR_CORNERS:
+            continue
+        m = _transform(e.get("transform")).m
+        pts: list[tuple[float, float]] = []
+        for c in corners:
+            v = _vec3(c)
+            if v is None:
+                break
+            pts.append((m[0] * v.x + m[4] * v.y + m[8] * v.z + m[12],
+                        m[2] * v.x + m[6] * v.y + m[10] * v.z + m[14]))
+        else:
+            out.append(pts)
+    return out
+
+
 def parse_captured_room(raw: dict) -> CapturedRoom:
     """Defensively parse a raw RoomPlan JSON dict into a [CapturedRoom]."""
     return CapturedRoom(
@@ -262,4 +318,8 @@ def parse_captured_room(raw: dict) -> CapturedRoom:
         # `roomSections` is what the phone writes itself (RoomScanExtras.swift);
         # Apple's own `sections` encoding is read only when that is absent.
         sections=_sections(raw.get("roomSections") if raw.get("roomSections") is not None else raw.get("sections")),
+        # `floorPolygons` is the phone's own (RoomScanExtras.swift, world XZ);
+        # Apple's `floors` surfaces are read only when that is absent.
+        floors=(_floor_polygons(raw.get("floorPolygons")) if raw.get("floorPolygons") is not None
+                else _apple_floors(raw.get("floors"))),
     )
