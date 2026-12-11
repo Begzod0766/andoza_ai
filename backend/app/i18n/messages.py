@@ -294,6 +294,8 @@ MESSAGES: dict[str, dict[str, str]] = _table(
     ("Skanda devor ma'lumotlari yo'q", "В скане нет данных о стенах", "The scan has no wall data"),
     ("wall_indexes noto'g'ri", "wall_indexes некорректен", "wall_indexes is invalid"),
     ("wall_indexes kadrlarga mos emas", "wall_indexes не соответствует кадрам", "wall_indexes does not match the frames"),
+    ("surfaces kadrlarga mos emas", "surfaces не соответствует кадрам", "surfaces does not match the frames"),
+    ("surfaces noto'g'ri", "surfaces некорректен", "surfaces is invalid"),
     ("Kadrlar soni noto'g'ri", "Неверное количество кадров", "Wrong number of frames"),
     ("3 dan 6 gacha rasm kerak", "Нужно от 3 до 6 фото", "3 to 6 photos are needed"),
     ("GLB hali tayyor emas", "GLB ещё не готов", "The GLB is not ready yet"),

@@ -22,7 +22,9 @@ from app.models.furniture import Furniture
 from app.models.room_state import RoomState
 from app.routers.rooms import _get_owned_room
 from app.services.llm import BudgetExceededError
-from app.services.room_finish import analyze_finish, captured_wall_ids, charge_finish
+from app.services.room_finish import (
+    SURFACE_KINDS, analyze_finish, captured_wall_ids, charge_finish,
+)
 from app.services.room_scan_match import CatalogPick, match_scan_objects
 from app.services.smeta import _is_kitchen
 
@@ -118,7 +120,8 @@ async def _read_images(files: list[UploadFile], allowed: set[str]) -> list[tuple
     return out
 
 
-async def _run_finish(room, db, current_user, source: str, images, wall_ids) -> dict:
+async def _run_finish(room, db, current_user, source: str, images, wall_ids,
+                      surface_images=None) -> dict:
     uid, rid = str(current_user.id), str(room.id)
     try:
         await charge_finish(uid, rid, source)
@@ -130,7 +133,8 @@ async def _run_finish(room, db, current_user, source: str, images, wall_ids) -> 
     await db.commit()
     try:
         result = await analyze_finish(
-            user_id=uid, room_id=rid, source=source, images=images, wall_ids=wall_ids)
+            user_id=uid, room_id=rid, source=source, images=images, wall_ids=wall_ids,
+            surface_images=surface_images or [])
     except Exception:
         logger.exception("finish analysis failed room=%s", rid)
         await _lock_fresh(room, db)
@@ -147,34 +151,59 @@ async def _run_finish(room, db, current_user, source: str, images, wall_ids) -> 
     return {"finish_analysis": result, "finish_review_done": False}
 
 
+def _json_list(raw: str | None, bad: str) -> list:
+    """A JSON list form field; absent = []; anything else 422 with *bad*."""
+    if raw is None:
+        return []
+    try:
+        v = json.loads(raw)
+    except ValueError:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, bad)
+    if not isinstance(v, list):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, bad)
+    return v
+
+
 @router.post("/rooms/{room_id}/room-scan/frames")
 async def room_scan_frames(
     room_id: UUID,
     current_user: CurrentUser,
     db: DbSession,
-    frames: list[UploadFile] = File(...),
-    wall_indexes: str = Form(...),
+    frames: list[UploadFile] | None = File(None),
+    wall_indexes: str | None = Form(None),
+    surface_frames: list[UploadFile] | None = File(None),
+    surfaces: str | None = Form(None),
 ):
+    """Wall frames (`frames` + `wall_indexes`, one captured-wall index each) and, since
+    2026-12-11, floor/ceiling frames (`surface_frames` + `surfaces`, "floor" or "ceiling"
+    each, ≤ 2 of a kind). Either part may be missing, not both. Older apps send walls only."""
     room = await _get_owned_room(room_id, current_user.id, db)
     if not room.room_scan:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Skan topilmadi")
+    frames = frames or []
+    surface_frames = surface_frames or []
     raw = room.room_scan.get("raw") or {}
     walls = (raw.get("captured") or {}).get("walls") if isinstance(raw, dict) else None
     if not isinstance(walls, list) or not walls:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Skanda devor ma'lumotlari yo'q")
-    try:
-        idx = json.loads(wall_indexes)
-    except ValueError:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "wall_indexes noto'g'ri")
-    if (not isinstance(idx, list) or len(idx) != len(frames)
+    idx = _json_list(wall_indexes, "wall_indexes noto'g'ri")
+    if (len(idx) != len(frames)
             or not all(isinstance(i, int) and not isinstance(i, bool) and 0 <= i < len(walls) for i in idx)):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "wall_indexes kadrlarga mos emas")
-    if not 1 <= len(frames) <= 24 or any(idx.count(i) > 2 for i in set(idx)):
+    kinds = _json_list(surfaces, "surfaces noto'g'ri")
+    if (len(kinds) != len(surface_frames) or not all(k in SURFACE_KINDS for k in kinds)
+            or any(kinds.count(k) > 2 for k in SURFACE_KINDS)):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "surfaces kadrlarga mos emas")
+    if (len(frames) > 24 or not frames and not surface_frames
+            or any(idx.count(i) > 2 for i in set(idx))):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Kadrlar soni noto'g'ri")
     images = await _read_images(frames, _FRAME_TYPES)
+    surface_images = [(d, t, k) for (d, t), k in
+                      zip(await _read_images(surface_frames, _FRAME_TYPES), kinds)]
     ids = captured_wall_ids(raw, room.geometry or {})
     wall_ids = [ids[i] if i < len(ids) else None for i in idx]
-    return await _run_finish(room, db, current_user, "scan_frames", images, wall_ids)
+    return await _run_finish(room, db, current_user, "scan_frames", images, wall_ids,
+                             surface_images)
 
 
 @router.post("/rooms/{room_id}/room-scan/photos")

@@ -74,7 +74,7 @@ export interface RoomScan {
   features?: ServiceFeature[];
   /** The owner has answered the "import what you own?" question for this scan. */
   review_done?: boolean;
-  /** The room's old wall and floor finish read by the vision model (spec 2026-12-10). */
+  /** The room's old wall, floor and ceiling finish read by the vision model (spec 2026-12-10). */
   finish_analysis?: FinishAnalysis | null;
   finish_status?: "pending" | "done" | "failed";
   finish_status_at?: string;
@@ -92,7 +92,14 @@ export interface FinishAnalysisWall {
 }
 
 export interface FinishAnalysisFloor {
-  type: "laminate" | "parquet" | "tile" | "linoleum" | "concrete";
+  type: "laminate" | "parquet" | "tile" | "linoleum" | "concrete" | "carpet";
+  color: string;
+  confidence: number;
+}
+
+/** The old ceiling, read from the scan's ceiling frames (since 2026-12-11). */
+export interface FinishAnalysisCeiling {
+  kind: "plain" | "grid" | "panels" | "stretch" | "other";
   color: string;
   confidence: number;
 }
@@ -103,6 +110,8 @@ export interface FinishAnalysis {
   analyzed_at: string;
   walls: Record<string, FinishAnalysisWall>;
   floor: FinishAnalysisFloor | null;
+  /** Absent in analyses made before 2026-12-11 and for photos. */
+  ceiling?: FinishAnalysisCeiling | null;
 }
 
 /** A catalog piece offered for a scanned object (GET /rooms/{id}/room-scan/matches). */

@@ -29,6 +29,7 @@ describe('floor rules', () => {
     expect(floorSuggestion('linoleum')).toBe('board')
   })
   it('floor tile → tile', () => expect(floorSuggestion('tile')).toBe('tile'))
+  it('carpet comes up like a sheet floor → board', () => expect(floorSuggestion('carpet')).toBe('board'))
   it('concrete → none', () => expect(floorSuggestion('concrete')).toBeNull())
 })
 

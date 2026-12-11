@@ -18,9 +18,17 @@
         "parquet": "Parquet",
         "tile": "Tile",
         "linoleum": "Linoleum",
-        "concrete": "Concrete"
+        "concrete": "Concrete",
+        "carpet": "Carpet"
       },
-      "tile_to": "Tile up to {{m}} m"
+      "tile_to": "Tile up to {{m}} m",
+      "ceiling": {
+        "plain": "Plain",
+        "grid": "Grid (Armstrong)",
+        "panels": "Slats / panels",
+        "stretch": "Stretch",
+        "other": "Other"
+      }
     },
     "stage_view": {
       "stage": "Stage",
@@ -77,7 +85,7 @@
         "dishwasher": "Dishwasher"
       },
       "finish": {
-        "title": "Walls and floor",
+        "title": "Walls, floor and ceiling",
         "all_walls": "All walls",
         "floor": "Floor",
         "add_photos": "Show the room as it really is — add 3–6 photos",
@@ -88,7 +96,8 @@
         "count": "{{n}} / 6 photos",
         "remove_photo": "Remove photo",
         "redo": "Analyse again",
-        "add": "Add to room"
+        "add": "Add to room",
+        "ceiling": "Ceiling"
       }
     },
     "skan": {
