@@ -248,3 +248,20 @@ one dark grey panelled wall; one colour per wall drew them flat.
   the scan sheet's «Boshqacha» edits type, accent colour and kind, width, spacing, direction.
 - Cost: output grows by ~50 tokens a wall entry, max_tokens is 300 + 140 n; about $0.0003 a scan.
 - Not done: a single horizontal band (dado) — not repeating; tile height already covers the usual case.
+
+## Addendum 2026-12-11 — patterns kept, opposite wall inferred
+
+Office re-scan (room 1687f83a): `patterns_given 4, patterns_kept 2`, and the 10.75 m wall lost the
+walnut strips its twin kept.
+
+- `_parse_pattern` fills in rather than drops: a missing or named accent colour comes from
+  `accent_kind` (wood `#7A5230`, stone `#8C8C88`) or the base darkened to 65 %; stripes without a
+  spacing get 0.6 m, without a width 0.15 m (< 0.4 × spacing); lengths are clamped to the ranges; a
+  width ≥ spacing is read as width + gap; "0.6 m" strings, type synonyms (strips, slats, panel…) and
+  `#RGB` / missing `#` / alpha hex are accepted. Unknown types and "none" still mean no pattern.
+- `merge_walls`: a pattern seen on any frame of the wall survives a more confident plain frame.
+- `infer_opposite_patterns` (scan frames, with the room geometry): a pattern with confidence ≥ 0.5
+  is copied onto a wall that is parallel (≤ 10°), across the room (> 0.5 m apart), overlapping ≥ 60 %
+  of the shorter, ≥ 1.5 m long, analysed itself (kind paint/other) and of the same base colour
+  (RGB distance ≤ 30). The copy carries `"inferred": true`; the Studio ignores the extra key.
+  Logged as `finish_patterns` (patterns, inferred).

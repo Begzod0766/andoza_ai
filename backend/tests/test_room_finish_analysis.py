@@ -422,3 +422,25 @@ async def test_pattern_reaches_the_result_and_prompt_asks_for_it():
 def test_max_tokens_has_room_for_a_pattern_on_every_entry():
     # A wall entry with a pattern is ~90 tokens.
     assert rf._max_tokens(24) >= 24 * 110
+
+
+async def test_frames_infer_the_opposite_wall_pattern_from_the_room_geometry():
+    stripes = {"type": "stripes", "accent_color": "#6B4A2E", "accent_kind": "wood",
+               "accent_width_m": 0.2, "spacing_m": 0.6, "orientation": "vertical"}
+    answers = {
+        "1": _answer([{**_wall(0, color="#D1CFCF"), "kind": "other", "wall_pattern": stripes}]),
+        "3": _answer([{**_wall(0, color="#D6D2C4"), "kind": "other",
+                       "wall_pattern": {"type": "none"}}]),
+    }
+
+    async def fake(**kw):
+        text = _texts_in(kw)[0] + " ".join(_texts_in(kw))
+        return answers["1"] if "wall 1" in text else answers["3"]
+
+    geometry = {"vertices": [[0, 0], [5.45, 0], [5.45, 11.1], [0, 11.1]],
+                "walls": [{"id": "0"}, {"id": "1"}, {"id": "2"}, {"id": "3"}]}
+    with patch("app.services.room_finish.call_llm", AsyncMock(side_effect=fake)):
+        res = await rf.analyze_finish(user_id="u", room_id="r", source="scan_frames",
+                                      images=IMGS[:2], wall_ids=["1", "3"], geometry=geometry)
+    assert res["walls"]["1"]["pattern"] == stripes
+    assert res["walls"]["3"]["pattern"] == {**stripes, "inferred": True}

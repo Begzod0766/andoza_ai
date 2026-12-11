@@ -46,26 +46,49 @@ function takenIndices(furniture: PlacedFurniture[], washers: Washer[]): Set<numb
   return s;
 }
 
-function Thumb({ url, size = 44 }: { url: string | null | undefined; size?: number }) {
+/** A catalog model's picture; with no model, a dashed tile with a plain furniture outline. */
+function Thumb({ url, size = 40, empty = false }: { url: string | null | undefined; size?: number; empty?: boolean }) {
   return (
     <span
-      className="shrink-0 rounded-xl bg-[#F3F4F6] overflow-hidden flex items-center justify-center"
+      data-testid={empty ? "scan-thumb-empty" : undefined}
+      className={`shrink-0 rounded-md overflow-hidden flex items-center justify-center ${empty ? "border border-dashed border-gray-300 bg-white text-gray-300" : "bg-[#F3F4F6] text-gray-400"}`}
       style={{ width: size, height: size }}
     >
-      {url ? <img src={url} alt="" className="w-full h-full object-cover" /> : <span aria-hidden="true" className="text-[20px]">🪑</span>}
+      {url ? (
+        <img src={url} alt="" className="w-full h-full object-cover" />
+      ) : (
+        <svg width={size / 2} height={size / 2} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M5 11V7a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v4" />
+          <path d="M3 13a2 2 0 0 1 4 0v2h10v-2a2 2 0 0 1 4 0v4H3z" />
+          <path d="M5 17v3M19 17v3" />
+        </svg>
+      )}
     </span>
   );
 }
 
 function Chip({ children, tone }: { children: string; tone: "amber" | "gray" }) {
   return (
-    <span className={`inline-block px-2 py-0.5 rounded-full text-[11px] font-semibold ${tone === "amber" ? "bg-amber-50 text-amber-700" : "bg-gray-100 text-gray-500"}`}>
+    <span className={`shrink-0 inline-block px-1.5 py-px rounded-full text-[10px] font-semibold ${tone === "amber" ? "bg-amber-50 text-amber-700" : "bg-gray-100 text-gray-500"}`}>
       {children}
     </span>
   );
 }
 
-/** One thing the scan found: thumbnail, name and size, its checkbox, «Boshqa model» and «O'chirish». */
+function Chevron({ open }: { open: boolean }) {
+  return (
+    <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"
+      className={`shrink-0 transition-transform duration-200 motion-reduce:transition-none ${open ? "rotate-180" : ""}`}>
+      <path d="M2 3.5l3 3 3-3" />
+    </svg>
+  );
+}
+
+/**
+ * One thing the scan found, on one compact row: checkbox (ticked = added), model picture, «Stol · 1.6 m»
+ * and below it the proposed model. The model's name is the button that opens the other models inline;
+ * with no fitting model the line says so beside a neutral tile and offers «Tanlash» when there is a choice.
+ */
 function FoundLine({ it, st, onChange }: { it: ScanMatchItem; st: LineState; onChange: (next: LineState) => void }) {
   const { t } = useTranslation();
   const label = scanLabel(t, it, st.machine);
@@ -73,8 +96,12 @@ function FoundLine({ it, st, onChange }: { it: ScanMatchItem; st: LineState; onC
   const isFurniture = it.kind === "furniture";
   const pick = pickOf(it, st.furnitureId);
   const canTick = importable(it, st.furnitureId);
+  const choices = [it.match, ...it.alternatives].filter((p): p is ScanCatalogPick => p !== null);
+  const canChange = isFurniture && choices.length > (pick ? 1 : 0);
+  const modelText = pick ? pick.name : t("studio.scan_review.no_match");
   return (
-    <li className={`py-2.5 ${!unrecognised && !st.checked ? "opacity-50" : ""}`}>
+    // Greyed when the owner left it out; a line with no model yet stays clear so «Tanlash» reads.
+    <li className={`py-2 ${canTick && !st.checked ? "opacity-60" : ""}`}>
       <div className="flex items-center gap-3">
         {!unrecognised && (
           <input
@@ -86,14 +113,28 @@ function FoundLine({ it, st, onChange }: { it: ScanMatchItem; st: LineState; onC
             className="w-5 h-5 shrink-0 accent-[#2E5BFF]"
           />
         )}
-        <Thumb url={pick?.thumbnail_url} />
+        <Thumb url={pick?.thumbnail_url} empty={isFurniture && !pick} />
         <div className="flex-1 min-w-0">
-          <p className="text-[14px] font-semibold text-gray-900 truncate">{t("studio.scan_review.line", { label, size: metres(it.size_m.width) })}</p>
-          {isFurniture && <p className="text-[12px] text-gray-500 truncate">{pick ? pick.name : t("studio.scan_review.no_match")}</p>}
-          <div className="flex flex-wrap gap-1 mt-0.5">
-            {it.size_differs && <Chip tone="amber">{t("studio.scan_review.size_differs")}</Chip>}
+          <div className="flex items-center gap-1.5 min-w-0">
+            <p className="text-[14px] font-semibold text-gray-900 truncate">{t("studio.scan_review.line", { label, size: metres(it.size_m.width) })}</p>
+            {it.size_differs && pick && <Chip tone="amber">{t("studio.scan_review.size_differs")}</Chip>}
             {unrecognised && <Chip tone="gray">{t("studio.scan_review.unrecognised")}</Chip>}
           </div>
+          {isFurniture && (canChange ? (
+            <button
+              type="button"
+              onClick={() => onChange({ ...st, expanded: !st.expanded })}
+              aria-expanded={st.expanded}
+              aria-label={pick ? t("studio.scan_review.change_model", { name: pick.name }) : t("studio.scan_review.pick_model")}
+              className="-my-1 py-1 max-w-full flex items-center gap-1 text-left text-[12px]"
+            >
+              <span className={`truncate ${pick ? "text-gray-600" : "text-gray-400"}`}>{modelText}</span>
+              {!pick && <span className="shrink-0 font-semibold text-[#2E5BFF]">{t("studio.scan_review.pick")}</span>}
+              <span className="text-[#2E5BFF]"><Chevron open={st.expanded} /></span>
+            </button>
+          ) : (
+            <p className={`text-[12px] truncate ${pick ? "text-gray-600" : "text-gray-400"}`}>{modelText}</p>
+          ))}
         </div>
       </div>
       {it.kind === "washer" && (
@@ -112,34 +153,16 @@ function FoundLine({ it, st, onChange }: { it: ScanMatchItem; st: LineState; onC
           ))}
         </div>
       )}
-      {!unrecognised && (
-        <div className="flex gap-2 mt-2 pl-8">
-          {isFurniture && it.alternatives.length > 0 && (
-            <button
-              onClick={() => onChange({ ...st, expanded: !st.expanded })}
-              aria-expanded={st.expanded}
-              className="h-11 px-3 rounded-lg bg-[#F3F4F6] text-[12px] font-bold text-[#2E5BFF]"
-            >
-              {t("studio.scan_review.other_model")}
-            </button>
-          )}
-          <button
-            onClick={() => onChange({ ...st, checked: false })}
-            className="h-11 px-3 rounded-lg bg-red-50 text-[12px] font-bold text-[#E5484D]"
-          >
-            {t("common.ochirish")}
-          </button>
-        </div>
-      )}
       {st.expanded && (
         <div className="flex gap-2 mt-2 pl-8 overflow-x-auto overscroll-contain pb-1">
-          {[it.match, ...it.alternatives].filter((p): p is ScanCatalogPick => p !== null).map((p) => (
+          {choices.map((p) => (
             <button
               key={p.furniture_id}
+              type="button"
               aria-label={p.name}
               aria-pressed={p.furniture_id === st.furnitureId}
               onClick={() => onChange({ checked: true, furnitureId: p.furniture_id, expanded: false })}
-              className={`shrink-0 w-[72px] flex flex-col items-center gap-1 p-1 rounded-xl border-2 ${p.furniture_id === st.furnitureId ? "border-[#2E5BFF]" : "border-transparent"}`}
+              className={`shrink-0 w-[72px] flex flex-col items-center gap-1 p-1 rounded-lg border-2 ${p.furniture_id === st.furnitureId ? "border-[#2E5BFF]" : "border-transparent"}`}
             >
               <Thumb url={p.thumbnail_url} size={56} />
               <span className="w-full text-[10px] leading-tight text-gray-700 truncate">{p.name}</span>
@@ -149,6 +172,16 @@ function FoundLine({ it, st, onChange }: { it: ScanMatchItem; st: LineState; onC
       )}
     </li>
   );
+}
+
+/** The found lines by category, in the order each first appears: 23 rows read as «Stol 3», «Stul 6»... */
+function groupByCategory(items: ScanMatchItem[]): ScanMatchItem[][] {
+  const groups = new Map<string, ScanMatchItem[]>();
+  for (const it of items) {
+    const key = it.kind === "unrecognised" ? "__unrecognised" : it.category;
+    groups.set(key, [...(groups.get(key) ?? []), it]);
+  }
+  return [...groups.values()];
 }
 
 const CHOICES: OwnedStatus[] = ["stays", "replaced", "removed"];
@@ -358,18 +391,31 @@ export function ScanReviewSheet({
             {data && items.length === 0 && !hasOwned && (
               <p className="py-4 text-[13px] text-gray-500">{t("studio.scan_review.all_added")}</p>
             )}
-            {items.length > 0 && (
-              <ul className="divide-y divide-gray-100">
-                {items.map((it) => (
-                  <FoundLine
-                    key={it.index}
-                    it={it}
-                    st={lineOf(it)}
-                    onChange={(next) => setLines((prev) => ({ ...prev, [it.index]: next }))}
-                  />
-                ))}
-              </ul>
-            )}
+            {items.length > 0 && groupByCategory(items).map((group) => {
+              const first = group[0];
+              const title = first.kind === "unrecognised"
+                ? t("studio.scan_review.group_unrecognised")
+                : t(`studio.skan.kategoriya.${first.category}`, { defaultValue: first.label });
+              const id = `scan-review-group-${first.kind === "unrecognised" ? "unrecognised" : first.category}`;
+              return (
+                <section key={id} aria-labelledby={id} className="pt-2 first:pt-0">
+                  <h3 id={id} className="flex items-center gap-1.5 pt-1 text-[12px] font-bold text-gray-500">
+                    {title}
+                    <span className="min-w-[18px] px-1 rounded-full bg-gray-100 text-center text-[11px] font-semibold text-gray-500">{group.length}</span>
+                  </h3>
+                  <ul className="divide-y divide-gray-100">
+                    {group.map((it) => (
+                      <FoundLine
+                        key={it.index}
+                        it={it}
+                        st={lineOf(it)}
+                        onChange={(next) => setLines((prev) => ({ ...prev, [it.index]: next }))}
+                      />
+                    ))}
+                  </ul>
+                </section>
+              );
+            })}
             {hasOwned && (
               <section aria-labelledby="scan-review-owned" className="mt-3">
                 <h3 id="scan-review-owned" className="text-[13px] font-extrabold text-gray-500 uppercase tracking-wide">{t("studio.scan_review.owned")}</h3>
