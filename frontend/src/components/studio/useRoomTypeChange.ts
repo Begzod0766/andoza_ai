@@ -5,6 +5,7 @@ import { showToast } from '@/components/ui/Toast'
 import { updateRoom } from '@/lib/api'
 import type { RoomType } from '@/lib/roomType'
 import { useRoomStore } from '@/store/roomStore'
+import { isDefaultRoomName, isRoomTypeName } from '@/lib/roomList'
 
 /**
  * Picking the room's kind, shared by RoomTypePicker (the header's popover) and PhoneMenuRows (the
@@ -29,6 +30,10 @@ export function useRoomTypeChange(roomId?: string | null, onPicked?: () => void)
     if (otherRoom) return
     const previous = stored
     setRoomType(next)
+    // The name follows the kind while it is one the app gave («Xona», «Yangi xona 3») or an earlier
+    // kind's («Oshxona» → «Yotoqxona»). A name the person typed stays.
+    const { name, setName } = useRoomStore.getState()
+    if (next && (isDefaultRoomName(name) || isRoomTypeName(name))) setName(t(`rooms.type.${next}`))
     onPicked?.()
     if (!roomId || roomId === 'local') return
     try {

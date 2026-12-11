@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Baby, Bath, BedDouble, Briefcase, Building2, CookingPot, Fence, Home, Tv, type LucideIcon } from 'lucide-react'
+import { Baby, Bath, BedDouble, Briefcase, Building2, CookingPot, Fence, Home, Pencil, Tv, type LucideIcon } from 'lucide-react'
 import { ROOM_TYPES, guessRoomType, type RoomType } from '@/lib/roomType'
 import { stageOpensPanel, type PhaseKey, type RENO_STAGES } from '@/lib/phases'
 import type { ViewStage } from '@/lib/stageView'
@@ -60,9 +60,17 @@ export function PhoneMenuRows({ roomId, stages, view, onPick, onOpenPanel, onFul
   onDone?: () => void
 }) {
   const { t } = useTranslation()
-  const [open, setOpen] = useState<'stage' | 'type' | null>(null)
+  const [open, setOpen] = useState<'stage' | 'type' | 'name' | null>(null)
   const stored = useRoomStore((s) => s.roomType)
   const name = useRoomStore((s) => s.name)
+  const setName = useRoomStore((s) => s.setName)
+  const [nameDraft, setNameDraft] = useState('')
+  const saveName = () => {
+    const next = nameDraft.trim()
+    if (next && next !== name) setName(next)
+    setOpen(null)
+    onDone?.()
+  }
   const { change } = useRoomTypeChange(roomId, () => { setOpen(null); onDone?.() })
 
   const full = t('studio.stage_view.full')
@@ -124,6 +132,27 @@ export function PhoneMenuRows({ roomId, stages, view, onPick, onOpenPanel, onFul
                 )
               })}
             </div>
+          )}
+        </div>
+      )}
+      {roomId && (
+        <div>
+          <button type="button" aria-expanded={open === 'name'} aria-label={`${t('rooms.name_label')}: ${name}`}
+            onClick={() => { setNameDraft(name ?? ''); setOpen(open === 'name' ? null : 'name') }} className={MENU_ROW}>
+            <Pencil className={MENU_ICON} aria-hidden="true" />
+            <span className="flex-1 truncate">{t('rooms.name_label')}: {name}</span>
+            <Chevron open={open === 'name'} />
+          </button>
+          {open === 'name' && (
+            <form className="flex gap-2 px-2 pb-2" onSubmit={(e) => { e.preventDefault(); saveName() }}>
+              <input autoFocus value={nameDraft} maxLength={60} aria-label={t('rooms.name_label')}
+                onChange={(e) => setNameDraft(e.target.value)}
+                className="h-10 min-w-0 flex-1 rounded-lg border border-line bg-card-soft px-3 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-brand" />
+              <button type="submit" disabled={!nameDraft.trim()}
+                className="h-10 rounded-lg bg-brand px-3 text-sm font-semibold text-white disabled:opacity-50">
+                {t('rooms.name_save')}
+              </button>
+            </form>
           )}
         </div>
       )}

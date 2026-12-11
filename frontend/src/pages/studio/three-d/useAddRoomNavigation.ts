@@ -1,5 +1,5 @@
 import i18n from "@/i18n";
-import { defaultRoomName } from "@/lib/defaultNames";
+import { nextNewRoomName } from "@/lib/defaultNames";
 import { useRef, useState } from "react";
 import type { NavigateFunction } from "react-router-dom";
 import { useRoomStore } from "@/store/roomStore";
@@ -157,7 +157,7 @@ export function useAddRoomNavigation(params: {
    */
   async function createRoomThroughWall(
     wall: WallAnchor,
-    dims: { widthMm: number; depthMm: number; heightMm: number; wallThicknessMm: number },
+    dims: { widthMm: number; depthMm: number; heightMm: number; wallThicknessMm: number; name?: string },
   ): Promise<void> {
     const side = wall.side;
     if (busy.current) return;
@@ -272,7 +272,8 @@ export function useAddRoomNavigation(params: {
         ? connectingDoorFor(store.geometry, wall.wallId, { widthMm, depthMm })
         : null;
       const created = await createRoom(aptId, {
-        name: defaultRoomName(),
+        // «Yangi xona N», the name the sheet showed; worked out from the flat if it was not given.
+        name: dims.name ?? nextNewRoomName(siblings?.map((r) => r.name) ?? []),
         ceiling_h: dims.heightMm / 1000,
         geometry: newRoomGeometry(widthMm, depthMm, connectingDoor),
       });

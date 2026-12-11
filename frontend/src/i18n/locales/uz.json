@@ -835,6 +835,7 @@
       "depth": "Bo‘yi",
       "height": "Balandligi",
       "wall_thickness": "Devor qalinligi",
+      "name": "Xona nomi",
       "title": "Yangi xona",
       "behind": "Shu devor orqasida ({{side}} tomon)",
       "create": "Yaratish",
@@ -3332,6 +3333,8 @@
   },
   "rooms": {
     "type_label": "Xona turi",
+    "name_label": "Nomi",
+    "name_save": "Saqlash",
     "type_none": "Belgilanmagan",
     "type": {
       "mehmonxona": "Mehmonxona",
