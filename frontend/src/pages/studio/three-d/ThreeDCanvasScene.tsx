@@ -192,7 +192,7 @@ export function ThreeDCanvasScene({
   selOpening, selectOpening, updateElement, removeElement,
   controlsRef, tourCleanRef, poseOverride, tourSnapVersion,
   addingRoom, handleAddRoom, aptRooms, activeLayoutPos,
-  handleDeleteSibling, onSwitchRoom, onSaveRoom, focusedRoomId, setFocusedRoomId,
+  handleDeleteSibling, handleDeleteActiveRoom, onSwitchRoom, onSaveRoom, focusedRoomId, setFocusedRoomId,
   toolMode, selectedFurId, selectFurniture, onReplaceOwned, selectedPart, selectFurniturePart, onSelectFixture, onSelectPipe, onOpenPipes,
   showScan, showQibla, replacedGhosts, setScanSwap,
   selectedDoorId, selectDoor,
@@ -248,6 +248,8 @@ export function ThreeDCanvasScene({
   activeLayoutPos: { x: number; z: number } | null;
   handleDeleteSibling: (id: string, name: string) => Promise<void>;
   /** Opens a tapped neighbour in place, keeping the view (lib/roomSwitch). */
+  /** Deletes the open room only (its project and other rooms stay). */
+  handleDeleteActiveRoom: () => Promise<void>;
   /** `tap` is replayed on the room once open; null opens it with nothing replayed (from its mark). */
   onSwitchRoom: (roomId: string, offset: { offsetXM: number; offsetZM: number }, tap: { x: number; y: number } | null) => void;
   /** Saves the open room — after sliding it along its neighbour. */
@@ -1086,6 +1088,7 @@ export function ThreeDCanvasScene({
         {aptRooms && aptRooms.length > 1 && <RoomChipDeclutter />}
         <SwapButtons W={W} D={D} H={H} />
         {topView && (
+            onDelete={() => { void handleDeleteActiveRoom(); }}
           <AddRoomButtons
             W={W} D={D} H={H} onAdd={handleAddRoom} disabled={addingRoom}
             occupiedSides={aptRooms ? computeOccupiedSides(aptRooms, room.id, W, D, activeLayoutPos) : undefined}
