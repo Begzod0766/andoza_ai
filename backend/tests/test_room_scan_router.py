@@ -280,3 +280,29 @@ def test_a_failing_duplicate_check_never_loses_the_scan(ctx, monkeypatch):
     resp = client.post(f"/api/v1/rooms/{room.id}/room-scan", data={"room_json": _FIXTURE}, files=_usdz())
     assert resp.status_code == 200, resp.text
     assert resp.json()["room_scan"]["source"] == "lidar"
+
+
+def test_stores_object_subtype_and_attributes_when_the_phone_sends_them(ctx):
+    client, room, _ = ctx
+    raw = json.loads(_FIXTURE)
+    raw["objects"][0]["attributeValues"] = ["TableShapeType.circularElliptic", "TableType.coffee"]
+    raw["roomSections"] = [{"label": "livingRoom", "center": [0, -0.4, 0], "story": 0}]
+    resp = client.post(f"/api/v1/rooms/{room.id}/room-scan",
+                       data={"room_json": json.dumps(raw)}, files=_usdz())
+    assert resp.status_code == 200, resp.text
+    scan = resp.json()["room_scan"]
+    table, chair = scan["objects"]
+    assert table["subtype"] == "round_table"
+    assert table["attributes"] == ["TableShapeType.circularElliptic", "TableType.coffee"]
+    # Nothing sent for the chair: its stored shape is exactly the old one.
+    assert "subtype" not in chair and "attributes" not in chair
+    assert scan["raw"]["captured"]["sections"][0]["label"] == "livingRoom"
+
+
+def test_an_old_scan_is_stored_without_the_new_keys(ctx):
+    client, room, _ = ctx
+    resp = client.post(f"/api/v1/rooms/{room.id}/room-scan", data={"room_json": _FIXTURE}, files=_usdz())
+    assert resp.status_code == 200, resp.text
+    scan = resp.json()["room_scan"]
+    assert all("subtype" not in o and "attributes" not in o for o in scan["objects"])
+    assert "sections" not in scan["raw"]["captured"]

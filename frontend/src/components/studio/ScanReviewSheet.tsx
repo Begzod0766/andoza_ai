@@ -29,7 +29,9 @@ function importable(it: ScanMatchItem, furnitureId: string | null): boolean {
 function scanLabel(t: TFunction, it: ScanMatchItem, machine?: "dishwasher"): string {
   if (it.kind === "kitchen_sink") return t("studio.scan_review.kitchen_sink");
   if (it.kind === "washer" && machine === "dishwasher") return t("studio.scan_review.machine.dishwasher");
-  return t(`studio.skan.kategoriya.${it.category}`, { defaultValue: it.label });
+  const category = t(`studio.skan.kategoriya.${it.category}`, { defaultValue: it.label });
+  // What kind of table / sofa / chair RoomPlan saw (iOS 17+): «Dumaloq stol», «Burchakli divan».
+  return it.subtype ? t(`studio.skan.subtur.${it.subtype}`, { defaultValue: category }) : category;
 }
 
 function pickOf(it: ScanMatchItem, furnitureId: string | null): ScanCatalogPick | null {

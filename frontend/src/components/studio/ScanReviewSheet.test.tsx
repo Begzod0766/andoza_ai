@@ -145,6 +145,21 @@ describe('ScanReviewSheet', () => {
     expect(useRoomStore.getState().furniture.map((x) => x.furniture_id)).toEqual(['sofa-b'])
   })
 
+  it('names a scanned piece by the subtype RoomPlan saw (round table, corner sofa)', async () => {
+    getScanMatches.mockResolvedValue({ review_done: false, items: [
+      item({ index: 0, subtype: 'corner_sofa', label: 'Burchakli divan' }),
+      item({ index: 1, category: 'table', subtype: 'round_table', label: 'Dumaloq stol',
+        size_m: { width: 1.1, depth: 1.1, height: 0.75 }, match: pick('t', 'Stol T') }),
+      item({ index: 2, category: 'chair', subtype: 'no_such_kind', label: 'Stul',
+        size_m: { width: 0.5, depth: 0.5, height: 0.9 }, match: pick('c', 'Stul C') }),
+    ] })
+    renderSheet()
+    await screen.findByText('Burchakli divan · 2.1 m')
+    expect(screen.getByText('Dumaloq stol · 1.1 m')).toBeTruthy()
+    // An unknown subtype from a newer server falls back to the category name.
+    expect(screen.getByText('Stul · 0.5 m')).toBeTruthy()
+  })
+
   it("O'chirish unticks and greys the line", async () => {
     renderSheet()
     const line = (await screen.findByText('Divan · 2.1 m')).closest('li')!

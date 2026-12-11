@@ -143,6 +143,19 @@
         "fireplace": "Fireplace",
         "stairs": "Stairs",
         "other": "Other"
+      },
+      "subtur": {
+        "round_table": "Round table",
+        "l_table": "Corner desk",
+        "coffee_table": "Coffee table",
+        "dining_table": "Dining table",
+        "corner_sofa": "Corner sofa",
+        "armchair": "Armchair",
+        "office_chair": "Office chair",
+        "stool": "Stool",
+        "dining_chair": "Chair",
+        "shelf": "Shelf",
+        "cabinet": "Cabinet"
       }
     },
     "oflayn_saqlandi": "Offline mode — changes saved",

@@ -178,6 +178,10 @@ async def upload_room_scan(
                 "category": o.category, "x": o.x, "y": o.y,
                 "width": o.width, "depth": o.depth, "height": o.height,
                 "rotation": o.rotation_rad, "confidence": o.confidence,
+                # iOS 17 RoomPlan attributes: only when the phone sent them, so an old
+                # scan's objects keep exactly their old shape.
+                **({"attributes": o.attributes} if o.attributes else {}),
+                **({"subtype": o.subtype} if o.subtype else {}),
             }
             for o in conv.objects
         ],
