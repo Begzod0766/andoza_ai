@@ -121,7 +121,7 @@ async def _read_images(files: list[UploadFile], allowed: set[str]) -> list[tuple
 
 
 async def _run_finish(room, db, current_user, source: str, images, wall_ids,
-                      surface_images=None) -> dict:
+                      surface_images=None, geometry: dict | None = None) -> dict:
     uid, rid = str(current_user.id), str(room.id)
     try:
         await charge_finish(uid, rid, source)
@@ -134,7 +134,7 @@ async def _run_finish(room, db, current_user, source: str, images, wall_ids,
     try:
         result = await analyze_finish(
             user_id=uid, room_id=rid, source=source, images=images, wall_ids=wall_ids,
-            surface_images=surface_images or [])
+            surface_images=surface_images or [], geometry=geometry)
     except Exception:
         logger.exception("finish analysis failed room=%s", rid)
         await _lock_fresh(room, db)
@@ -203,7 +203,7 @@ async def room_scan_frames(
     ids = captured_wall_ids(raw, room.geometry or {})
     wall_ids = [ids[i] if i < len(ids) else None for i in idx]
     return await _run_finish(room, db, current_user, "scan_frames", images, wall_ids,
-                             surface_images)
+                             surface_images, geometry=room.geometry or None)
 
 
 @router.post("/rooms/{room_id}/room-scan/photos")
