@@ -190,6 +190,9 @@ export function sharedOpeningsFor(
   geometry: RoomGeometry,
   tappedWallId: string,
   newRoomMm: { widthMm: number; depthMm: number },
+  /** How far the new room was slid along the tapped wall, off its midpoint, in mm along the shared
+   *  world axis (+x or +z) — `slideClearOfRooms`. 0: centred on the wall. */
+  shiftMm = 0,
 ): SharedOpenings | null {
   const side = wallSideOf(geometry, tappedWallId)
   if (!side) return null
@@ -232,7 +235,7 @@ export function sharedOpeningsFor(
     // `positionDirectionOf`). Stated rather than multiplied in so that the one
     // assumption this line rests on is visible: were the new room ever created
     // as a drawn outline, this is the term that would have to flip with it.
-    const centreOnFacingMm = facingLenMm / 2 + offsetFromSharedCentreMm
+    const centreOnFacingMm = facingLenMm / 2 + offsetFromSharedCentreMm - shiftMm
     const leftOnFacingMm = centreOnFacingMm - el.width / 2
 
     if (
@@ -284,19 +287,36 @@ export function connectingDoorFor(
   geometry: RoomGeometry,
   tappedWallId: string,
   newRoomMm: { widthMm: number; depthMm: number },
+  /** The new room's slide along the wall (`sharedOpeningsFor`). Slid, the door goes in the middle
+   *  of the stretch the two walls share, not of the new room's wall; none if no door fits there. */
+  shiftMm = 0,
 ): { wallId: string; elements: ApiWallElement[] } | null {
-  const shared = sharedOpeningsFor(geometry, tappedWallId, newRoomMm)
+  const shared = sharedOpeningsFor(geometry, tappedWallId, newRoomMm, shiftMm)
   if (!shared || shared.elements.length > 0) return null
   const side = wallSideOf(geometry, tappedWallId)
-  return doorOn(shared.wallId, newRoomMm, side === 'east' || side === 'west')
+  const alongZ = side === 'east' || side === 'west'
+  const facingLenMm = alongZ ? newRoomMm.depthMm : newRoomMm.widthMm
+  if (shiftMm === 0) return doorOn(shared.wallId, facingLenMm, facingLenMm / 2)
+  const tapped = geometry.walls.find((w) => w.id === tappedWallId)
+  const dir = positionDirectionOf(geometry, tappedWallId)
+  if (!tapped || !dir) return null
+  // Both walls measured from the tapped wall's midpoint, along the shared axis.
+  const half = (tapped.length * Math.abs(alongZ ? dir.dz : dir.dx)) / 2
+  const lo = Math.max(-half, shiftMm - facingLenMm / 2)
+  const hi = Math.min(half, shiftMm + facingLenMm / 2)
+  if (hi - lo < CONNECTING_DOOR_MM.width + 2 * DOOR_EDGE_MM) return null
+  return doorOn(shared.wallId, facingLenMm, facingLenMm / 2 + (lo + hi) / 2 - shiftMm)
 }
+
+/** Wall left each side of a connecting door, mm: a door is not cut into a corner. */
+export const DOOR_EDGE_MM = 50
 
 function doorOn(
   wallId: string,
-  newRoomMm: { widthMm: number; depthMm: number },
-  alongZ: boolean,
+  facingLenMm: number,
+  /** Where the door's middle goes on the new room's wall, mm from its start. */
+  centreMm: number,
 ): { wallId: string; elements: ApiWallElement[] } {
-  const facingLenMm = alongZ ? newRoomMm.depthMm : newRoomMm.widthMm
   const { width, height } = CONNECTING_DOOR_MM
   return {
     wallId,
@@ -305,7 +325,7 @@ function doorOn(
       width: width / 1000,
       height: height / 1000,
       sill_height: 0,
-      position: storeElementToApiPosition({ position: (facingLenMm - width) / 2, width }, facingLenMm),
+      position: storeElementToApiPosition({ position: centreMm - width / 2, width }, facingLenMm),
       style_id: null,
       sashes: null,
     }],
