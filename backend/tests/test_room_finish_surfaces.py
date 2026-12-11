@@ -248,8 +248,9 @@ async def test_log_counts_parsed_wall_fields_and_dropped_patterns():
     from structlog.testing import capture_logs
     stripes = {"type": "stripes", "accent_color": "#5A3A22", "accent_kind": "wood",
                "accent_width_m": 0.12, "spacing_m": 1.2, "orientation": "vertical"}
-    no_width = {k: v for k, v in stripes.items() if k != "accent_width_m"}
-    by_wall = {"0": stripes, "1": no_width}
+    # A missing width is filled in since 2026-12-11; an unknown type is still dropped.
+    unknown = {**stripes, "type": "zigzag"}
+    by_wall = {"0": stripes, "1": unknown}
 
     class PerWall(FakeLLM):
         async def __call__(self, **kw):

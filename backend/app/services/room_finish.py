@@ -178,39 +178,103 @@ def _is_hex(v: object) -> bool:
     return isinstance(v, str) and bool(_HEX.match(v))
 
 
+def _hex(v: object) -> str | None:
+    """A colour as ``#RRGGBB``: accepts a missing ``#``, ``#RGB`` and a trailing alpha
+    (``#RRGGBBAA``); ``None`` for anything else (names like "brown")."""
+    if not isinstance(v, str):
+        return None
+    h = v.strip().lstrip("#")
+    if not re.fullmatch(r"[0-9A-Fa-f]+", h or "-"):
+        return None
+    if len(h) == 3:
+        return "#" + "".join(c * 2 for c in h).upper()
+    if len(h) in (6, 8):
+        return "#" + h[:6]
+    return None
+
+
 def _confidence(v: object) -> float:
     if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
         return 0.0
     return max(0.0, min(1.0, float(v)))
 
 
+def _number(v: object) -> float | None:
+    """A finite number, also from a string like "0.6" or "0.6 m"; ``None`` otherwise."""
+    if isinstance(v, bool):
+        return None
+    if isinstance(v, str):
+        m = re.match(r"^\s*(-?\d+(?:\.\d+)?)", v)
+        v = float(m.group(1)) if m else None
+    if not isinstance(v, (int, float)) or not math.isfinite(v):
+        return None
+    return float(v)
+
+
 def _metres(v: object, lo: float, hi: float) -> float | None:
     """A length in metres within [lo, hi], rounded to 1 cm; ``None`` when not a usable number."""
-    if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
-        return None
-    return round(float(v), 2) if lo <= v <= hi else None
+    n = _number(v)
+    return round(n, 2) if n is not None and lo <= n <= hi else None
 
 
-def _parse_pattern(p: object) -> dict | None:
-    """A wall's pattern, or ``None`` for a plain wall or anything unusable."""
-    if not isinstance(p, dict):
+def _clamped_metres(v: object, lo: float, hi: float) -> float | None:
+    """A positive length clamped into [lo, hi], rounded to 1 cm; ``None`` when not a number."""
+    n = _number(v)
+    if n is None or n <= 0:
         return None
-    kind = p.get("type")
-    if kind not in PATTERN_TYPES or kind == "none" or not _is_hex(p.get("accent_color")):
+    return round(max(lo, min(hi, n)), 2)
+
+
+#: What the model writes for the two pattern types besides the enum (case ignored).
+_PATTERN_ALIASES = {
+    "stripes": "stripes", "stripe": "stripes", "strips": "stripes", "strip": "stripes",
+    "slats": "stripes", "lines": "stripes", "battens": "stripes",
+    "panels": "panels", "panel": "panels", "paneling": "panels", "panelling": "panels",
+}
+#: An accent colour the model left out or named in words, by what the accent is.
+_ACCENT_DEFAULT = {"wood": "#7A5230", "stone": "#8C8C88"}
+_STRIPE_SPACING_DEFAULT = 0.6  # m, centre to centre
+_STRIPE_WIDTH_DEFAULT = 0.15  # m
+_PANEL_WIDTH_DEFAULT = 1.2  # m
+
+
+def _darker(color: str, f: float = 0.65) -> str:
+    r, g, b = (int(color[i:i + 2], 16) for i in (1, 3, 5))
+    return "#{:02X}{:02X}{:02X}".format(*(round(c * f) for c in (r, g, b)))
+
+
+def _parse_pattern(p: object, base_color: str) -> dict | None:
+    """A wall's pattern, or ``None`` for a plain wall or an unknown type.
+
+    Lenient since the office re-scan of 2026-12-11 (4 patterns given, 2 kept): a sane
+    answer with a field missing or out of range is filled in rather than dropped —
+    a missing accent colour comes from the accent kind (or a darker base), a missing
+    spacing or strip width gets a default, lengths are clamped, and a strip width
+    ≥ its spacing is read as width + gap.
+    """
+    if not isinstance(p, dict) or not isinstance(p.get("type"), str):
         return None
-    spacing = _metres(p.get("spacing_m"), _SPACING_MIN, _SPACING_MAX)
-    if spacing is None:
+    kind = _PATTERN_ALIASES.get(p["type"].strip().lower())
+    if kind is None:
         return None
-    out: dict = {
-        "type": kind,
-        "accent_color": p["accent_color"],
-        "accent_kind": p["accent_kind"] if p.get("accent_kind") in ACCENT_KINDS else "other",
-    }
+    accent_kind = p["accent_kind"] if p.get("accent_kind") in ACCENT_KINDS else "other"
+    accent = _hex(p.get("accent_color")) or _ACCENT_DEFAULT.get(accent_kind) or _darker(base_color)
+    out: dict = {"type": kind, "accent_color": accent, "accent_kind": accent_kind}
+    spacing = _clamped_metres(p.get("spacing_m"), _SPACING_MIN, _SPACING_MAX)
     if kind == "stripes":
-        width = _metres(p.get("accent_width_m"), _ACCENT_W_MIN, _SPACING_MAX)
-        if width is None or width >= spacing:
+        width = _clamped_metres(p.get("accent_width_m"), _ACCENT_W_MIN, _SPACING_MAX)
+        if spacing is None:
+            spacing = max(_STRIPE_SPACING_DEFAULT, round(3 * width, 2)) if width else _STRIPE_SPACING_DEFAULT
+            spacing = min(spacing, _SPACING_MAX)
+        if width is None:
+            width = round(min(_STRIPE_WIDTH_DEFAULT, spacing * 0.4), 2)
+        if width >= spacing:
+            spacing = round(min(_SPACING_MAX, width + spacing), 2)
+        if width >= spacing:
             return None
         out["accent_width_m"] = width
+    elif spacing is None:
+        spacing = _PANEL_WIDTH_DEFAULT
     out["spacing_m"] = spacing
     out["orientation"] = p["orientation"] if p.get("orientation") in ORIENTATIONS else "vertical"
     return out
@@ -223,17 +287,18 @@ def _parse_wall(e: object, n_images: int) -> dict | None:
     if isinstance(idx, bool) or not isinstance(idx, int) or not 0 <= idx < n_images:
         return None
     kind = e.get("kind")
-    if kind not in WALL_KINDS or not _is_hex(e.get("color")):
+    color = _hex(e.get("color"))
+    if kind not in WALL_KINDS or color is None:
         return None
-    out: dict = {"image_index": idx, "kind": kind, "color": e["color"]}
-    if kind == "oboy" and _is_hex(e.get("accent_color")):
-        out["accent_color"] = e["accent_color"]
+    out: dict = {"image_index": idx, "kind": kind, "color": color}
+    if kind == "oboy" and _hex(e.get("accent_color")):
+        out["accent_color"] = _hex(e["accent_color"])
     if kind == "tile":
         h = e.get("tile_height_mm")
         if (not isinstance(h, bool) and isinstance(h, int)
                 and _TILE_H_MIN <= h < _TILE_H_MAX):
             out["tile_height_mm"] = h
-    pattern = _parse_pattern(e.get("wall_pattern"))
+    pattern = _parse_pattern(e.get("wall_pattern"), color)
     if pattern is not None:
         out["pattern"] = pattern
     out["confidence"] = _confidence(e.get("confidence"))
@@ -355,13 +420,111 @@ def captured_wall_ids(raw: dict, geometry: dict) -> list[str | None]:
 
 
 def merge_walls(per_image: list[tuple[str, dict]]) -> dict[str, dict]:
-    """Several results on one wall id → keep the one with the higher confidence."""
+    """Several results on one wall id → keep the one with the higher confidence.
+
+    A pattern seen on any frame of the wall is kept even when a more confident frame
+    saw it plain (a close-up between two strips looks plain): the most confident
+    pattern goes onto the winner when it has none.
+    """
     merged: dict[str, dict] = {}
+    patterned: dict[str, dict] = {}
     for wid, res in per_image:
         cur = merged.get(wid)
         if cur is None or res.get("confidence", 0.0) > cur.get("confidence", 0.0):
             merged[wid] = res
+        if "pattern" in res:
+            best = patterned.get(wid)
+            if best is None or res.get("confidence", 0.0) > best.get("confidence", 0.0):
+                patterned[wid] = res
+    for wid, src in patterned.items():
+        if "pattern" not in merged[wid] and merged[wid].get("kind") in _PATTERN_WALL_KINDS:
+            merged[wid] = {**merged[wid], "pattern": src["pattern"]}
     return merged
+
+
+#: Walls the Studio draws a pattern on (a tile or wallpaper wall never shows one).
+_PATTERN_WALL_KINDS = ("paint", "other")
+#: Inferring a pattern onto the opposite wall (office re-scan 2026-12-11: wall 7 lost the
+#: walnut strips that its twin, wall 1, kept): only from a pattern the model was sure of,
+#: onto a wall that is parallel (≤ 10°), faces it across the room, overlaps it along its
+#: length by ≥ 60 % of the shorter of the two, is ≥ 1.5 m long, has a photo of its own
+#: (so its kind and colour are known) and the same base colour within this RGB distance.
+_INFER_MIN_CONF = FINISH_CONFIDENCE_MIN
+_INFER_MAX_ANGLE = math.radians(10)
+_INFER_MIN_OVERLAP = 0.6
+_INFER_MIN_LEN = 1.5
+_INFER_MAX_COLOUR_DIST = 30.0
+
+
+def _rgb_distance(a: str, b: str) -> float:
+    ca = [int(a[i:i + 2], 16) for i in (1, 3, 5)]
+    cb = [int(b[i:i + 2], 16) for i in (1, 3, 5)]
+    return math.dist(ca, cb)
+
+
+def _studio_edges(geometry: dict) -> dict[str, tuple[tuple[float, float], tuple[float, float]]]:
+    """Studio wall id → its two ends: ``walls[i]`` runs from ``vertices[i]`` to ``vertices[i+1]``."""
+    verts = geometry.get("vertices") if isinstance(geometry, dict) else None
+    walls = geometry.get("walls") if isinstance(geometry, dict) else None
+    if not isinstance(verts, list) or not isinstance(walls, list) or len(verts) < 3:
+        return {}
+    try:
+        pts = [(float(v[0]), float(v[1])) for v in verts]
+    except (TypeError, ValueError, IndexError):
+        return {}
+    out = {}
+    for i, w in enumerate(walls[:len(pts)]):
+        if isinstance(w, dict) and w.get("id") is not None:
+            out[str(w["id"])] = (pts[i], pts[(i + 1) % len(pts)])
+    return out
+
+
+def _faces_across(a, b) -> bool:
+    """Whether edge *b* is parallel to *a*, long enough and overlaps it along its length."""
+    (ax, ay), (bx, by) = a
+    dx, dy = bx - ax, by - ay
+    la = math.hypot(dx, dy)
+    (cx, cy), (ex, ey) = b
+    lb = math.hypot(ex - cx, ey - cy)
+    if la < _INFER_MIN_LEN or lb < _INFER_MIN_LEN:
+        return False
+    cos = abs(dx * (ex - cx) + dy * (ey - cy)) / (la * lb)
+    if cos < math.cos(_INFER_MAX_ANGLE):
+        return False
+    ux, uy = dx / la, dy / la
+    t1 = (cx - ax) * ux + (cy - ay) * uy
+    t2 = (ex - ax) * ux + (ey - ay) * uy
+    overlap = min(la, max(t1, t2)) - max(0.0, min(t1, t2))
+    # Not the same line (a wall split in two is not "opposite").
+    gap = abs((cx - ax) * -uy + (cy - ay) * ux)
+    return gap > 0.5 and overlap >= _INFER_MIN_OVERLAP * min(la, lb)
+
+
+def infer_opposite_patterns(walls: dict[str, dict], geometry: dict) -> dict[str, dict]:
+    """Copy a confident pattern onto the opposite parallel wall when that wall has a
+    photo, no pattern of its own, a kind that shows one and the same base colour.
+
+    The copy carries ``"inferred": True`` (the Studio reads only the pattern fields it
+    knows). The source walls and anything that does not qualify are returned unchanged.
+    """
+    edges = _studio_edges(geometry)
+    if not edges:
+        return walls
+    out = dict(walls)
+    for src_id, src in walls.items():
+        p = src.get("pattern")
+        if (not p or p.get("inferred") or src.get("confidence", 0.0) < _INFER_MIN_CONF
+                or src_id not in edges):
+            continue
+        for dst_id, dst in walls.items():
+            if (dst_id == src_id or dst_id not in edges or "pattern" in out[dst_id]
+                    or dst.get("kind") not in _PATTERN_WALL_KINDS
+                    or not _is_hex(dst.get("color")) or not _is_hex(src.get("color"))
+                    or _rgb_distance(src["color"], dst["color"]) > _INFER_MAX_COLOUR_DIST
+                    or not _faces_across(edges[src_id], edges[dst_id])):
+                continue
+            out[dst_id] = {**dst, "pattern": {**p, "inferred": True}}
+    return out
 
 
 # ── limits ────────────────────────────────────────────────────────────────
@@ -531,6 +694,7 @@ async def analyze_finish(
     images: list[tuple[bytes, str]],
     wall_ids: list[str | None] | None,
     surface_images: list[tuple[bytes, str, str]] | None = None,
+    geometry: dict | None = None,
 ) -> dict:
     """Read the finish from *images*; returns the ``finish_analysis`` dict.
 
@@ -544,6 +708,9 @@ async def analyze_finish(
     "floor" | "ceiling")``. They get their own call (high detail, ``report_surfaces``),
     run alongside the walls; its floor wins over a floor glimpsed in wall frames. A
     failing surface call keeps the walls. Photos never have surface images.
+
+    With the room's *geometry* (scan frames only), a confident pattern is copied onto
+    the opposite parallel wall of the same base colour (:func:`infer_opposite_patterns`).
 
     The images only exist on disk for the duration of the calls and are deleted in
     ``finally``. Does not charge (the router does); any failure refunds the try.
@@ -636,6 +803,12 @@ async def analyze_finish(
         floor = surf_floor or floor
         merged = {wid: {k: v for k, v in w.items() if k != "image_index"}
                   for wid, w in merge_walls(per_image).items()}
+        if source == "scan_frames" and geometry:
+            before = sum(1 for w in merged.values() if "pattern" in w)
+            merged = infer_opposite_patterns(merged, geometry)
+            after = sum(1 for w in merged.values() if "pattern" in w)
+            log.info("finish_patterns", room_id=room_id, walls=len(merged),
+                     patterns=before, inferred=after - before)
         if not merged and floor is None and ceiling is None:
             raise FinishAnswerError("nothing usable in the finish answer")
     except Exception:
