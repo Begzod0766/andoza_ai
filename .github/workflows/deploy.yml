@@ -1,15 +1,13 @@
 name: Deploy to server
 
-# Deploys only after CI ("CI", ci.yml) has passed for the same commit. Before this the
-# deploy ran on the push itself, in parallel with CI, so a red test still shipped to
-# andozaai.uz with its migrations. workflow_run always uses this file as it is on the
-# default branch, and runs with the repository's secrets.
+# Deploys on the push to master itself, in parallel with master's own CI run. The tests
+# already ran on the pull request (CI's backend/frontend checks); running them a second time
+# before deploying added 4-7 minutes to every merge (2026-12-11). The PR checks must be
+# required checks on master for this to be safe: a red PR merged anyway would ship.
 on:
-  workflow_run:
-    workflows: ["CI"]
-    types: [completed]
+  push:
     branches: [master]
-  # Manual deploy of the chosen ref; does not wait for CI.
+  # Manual redeploy of master's tip; does not wait for CI.
   workflow_dispatch:
 
 # One deploy at a time; cancel superseded runs.
@@ -27,45 +25,23 @@ permissions:
 # The images live under the repository's owner (ghcr.io names are lower case), so the
 # workflow keeps working if the repository moves to another account.
 jobs:
-  # Decides whether this run deploys, and which commit.
+  # Only master deploys: `branches: [master]` covers pushes, and this also stops a
+  # workflow_dispatch started on any other branch. Concurrency (above) queues pushes in
+  # order, so an older commit never deploys over a newer one.
   gate:
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    # `event == 'push'`: `branches: [master]` matches the head branch NAME, so a pull
-    # request from a fork whose branch is called master would also trigger this.
-    if: >-
-      github.event_name == 'workflow_dispatch' ||
-      (github.event.workflow_run.conclusion == 'success' &&
-       github.event.workflow_run.event == 'push')
+    if: github.ref == 'refs/heads/master'
     outputs:
       sha: ${{ steps.sha.outputs.sha }}
-      deploy: ${{ steps.tip.outputs.deploy }}
+      deploy: ${{ steps.sha.outputs.deploy }}
     steps:
       - id: sha
         env:
-          SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
-        run: echo "sha=$SHA" >> "$GITHUB_OUTPUT"
-
-      # CI runs for two quick merges can finish out of order. Deploying the older one last
-      # would put old code on top of the newer commit's migrations, so only master's tip
-      # deploys; an older commit is skipped (the tip's own CI run deploys it).
-      - id: tip
-        env:
-          GH_TOKEN: ${{ github.token }}
-          SHA: ${{ steps.sha.outputs.sha }}
-          EVENT: ${{ github.event_name }}
+          SHA: ${{ github.sha }}
         run: |
-          set -euo pipefail
-          if [ "$EVENT" = workflow_dispatch ]; then
-            echo "deploy=true" >> "$GITHUB_OUTPUT"; exit 0
-          fi
-          tip="$(gh api "repos/$GITHUB_REPOSITORY/commits/master" --jq .sha)"
-          if [ "$tip" = "$SHA" ]; then
-            echo "deploy=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "::notice::$SHA is no longer master's tip ($tip); skipping, the tip's CI run deploys it."
-            echo "deploy=false" >> "$GITHUB_OUTPUT"
-          fi
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+          echo "deploy=true" >> "$GITHUB_OUTPUT"
 
   build:
     needs: gate

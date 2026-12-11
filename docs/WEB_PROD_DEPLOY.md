@@ -135,7 +135,13 @@ to containers created after the change: the first deploy with it recreates all o
 them, including postgres and redis (a few seconds of DB downtime). Check on the
 server: `docker inspect andoza_ai-api-1 --format '{{json .HostConfig.LogConfig}}'`.
 
-> ⚠️ Any push to `master` deploys prod. Review before merging.
+The deploy starts on the push itself, in parallel with master's own CI run: it does
+not wait for the tests to run again (they already passed on the pull request, and
+waiting cost 4-7 minutes per merge). A manual run (Actions → Deploy to server → Run
+workflow) redeploys master's tip; started on any other branch it does nothing.
+
+> ⚠️ Any push to `master` deploys prod, before master's CI finishes. Merge only
+> pull requests whose `backend` and `frontend` checks are green.
 
 Manual redeploy on the VPS (if needed):
 ```bash
