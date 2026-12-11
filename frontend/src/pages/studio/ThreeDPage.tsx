@@ -1070,6 +1070,23 @@ export default function ThreeDPage() {
     }
   }
 
+  /** Deletes the open room only — never the project. Shown only while the
+   *  flat has another room, so it opens that one afterwards. */
+  async function handleDeleteActiveRoom() {
+    const next = aptRooms?.find((r) => r.id !== room.id);
+    if (!next) return;
+    if (!(await confirm({ title: t('studio.three_d.xonani_ochirish_tasdiq', { name: room.name }), description: t('studio.page.qaytarib_bolmaydi'), destructive: true }))) return;
+    try {
+      await deleteRoom(room.id);
+      // The room is gone, so its unsaved edits are too: no save, no leave-guard.
+      useRoomStore.getState().markSaved();
+      queryClient.invalidateQueries({ queryKey: ['apt-rooms', aptId] });
+      navigate(`/studio/${next.id}/ichkarida`);
+    } catch (err) {
+      toast({ variant: 'error', title: t('studio.page.xona_ochirilmadi'), description: err instanceof Error ? err.message : undefined });
+    }
+  }
+
   // Backfill: an unpositioned room is given its slot and saved — through
   // onSave, never a state write of its own (see useLayoutPosBackfill).
   useLayoutPosBackfill({ aptRooms, roomId: room.id, roomReady, W, D, onSave });
@@ -1405,6 +1422,7 @@ export default function ThreeDPage() {
             aptRooms={aptRooms}
             activeLayoutPos={activeLayoutPos}
             handleDeleteSibling={handleDeleteSibling}
+            handleDeleteActiveRoom={handleDeleteActiveRoom}
             onSaveRoom={onSave}
             focusedRoomId={focusedRoomId}
             setFocusedRoomId={setFocusedRoomId}

@@ -121,20 +121,47 @@ export function FocusButton({ focused, onClick, name, active = false }: {
 
 /** The same button for the room the user is actually editing, floated above
  *  it. The active room has no sibling label bar to live in. */
-export function ActiveRoomFocusButton({ H, focused, onClick, name, at = [0, 0] }: {
+export function ActiveRoomFocusButton({ H, focused, onClick, name, at = [0, 0], onDelete }: {
   H: number; focused: boolean; onClick: () => void;
   /** Where over the floor it floats (open room's frame): the room's middle,
    *  or off the arrow while the room is being moved. */
   at?: [number, number];
   /** Named only in the flat view, where the other rooms (and their names) show too. */
   name?: string;
+  /** Deletes this one room (not the project). Omitted → no delete button. */
+  onDelete?: () => void;
 }) {
   return (
     <Html position={[at[0], H + 0.3, at[1]]} center zIndexRange={[90, 0]} style={{ pointerEvents: 'none' }}>
-      <div data-room-chip="" data-room-chip-first="true">
+      <div data-room-chip="" data-room-chip-first="true" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
         <FocusButton focused={focused} onClick={onClick} name={name} active />
+        {onDelete && <RoomDeleteButton onClick={onDelete} />}
       </div>
     </Html>
+  );
+}
+
+/** Trash button beside a room's focus mark: deletes that one room only. */
+function RoomDeleteButton({ onClick }: { onClick: () => void }) {
+  const { t } = useTranslation();
+  return (
+    <button
+      onClick={(e) => { e.stopPropagation(); onClick(); }}
+      title={t('studio.three_d.xonani_ochirish')}
+      aria-label={t('studio.three_d.xonani_ochirish')}
+      style={{
+        height: 26, width: 26, borderRadius: 8, border: 'none', padding: 0,
+        display: 'flex', alignItems: 'center', justifyContent: 'center',
+        cursor: 'pointer', pointerEvents: 'auto',
+        background: 'rgba(255,255,255,0.95)', color: '#DC2626',
+        boxShadow: '0 2px 8px rgba(0,0,0,0.18)',
+      }}
+    >
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+        strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M4 7h16M10 11v6M14 11v6M6 7l1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13M9 7V4h6v3" />
+      </svg>
+    </button>
   );
 }
 
