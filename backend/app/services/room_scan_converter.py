@@ -32,10 +32,12 @@ _STRAIGHTEN_TOL_DEG = 3.0
 _WALL_STEP_M = 0.05
 _COLLINEAR_TOL_DEG = 8.0
 _MIN_H, _MAX_H, _DEFAULT_H = 2.0, 5.0, 2.8
-# Sill limits, all measured from the room's own floor plane.
-_MAX_SILL_M = 2.5          # schema cap (RoomGeometry.WallElement)
-_SILL_SLACK_M = 0.25       # tolerate a little noise below the floor
+# Sill limits, all measured from the room's own floor plane. There is no fixed
+# upper cap: a clerestory window sits ~3.6 m up in a 4.4 m room. The room's own
+# ceiling bounds it (a sill above the ceiling is bad data).
+_SILL_SLACK_M = 0.25       # tolerate a little noise below the floor / above the ceiling
 _FALLBACK_SILL_M = 0.9     # only for missing / absurd data
+_MIN_OPENING_M = 0.3       # WallElement's minimum height: what must fit under the ceiling
 
 Point = tuple[float, float]
 
@@ -289,20 +291,31 @@ def _floor_level(walls: list[ScanSurface]) -> float | None:
     return min(bases) if bases else None
 
 
-def _window_sill(s: ScanSurface, height: float, floor_y: float | None) -> float:
+def _window_sill(s: ScanSurface, height: float, floor_y: float | None,
+                 ceiling: float) -> float:
     """Height of a window's lower edge above the floor, in metres.
 
     The surface transform's Y is the opening's *centre* in RoomPlan world
     space; subtracting the floor plane is what makes it a sill. The old code
     used the absolute world Y, which on every real scan is negative and so hit
     the fallback every time.
+
+    The real sill is kept up to ``ceiling - _MIN_OPENING_M`` (a high window
+    stays high; ``fit_openings`` then trims its height under the ceiling). Until
+    2026-12-11 anything above 2.5 m fell back to 0.9 m, so the clerestory
+    windows of a 4.39 m room (real sills ~3.6 m) were saved at 0.9 m. The
+    fallback is only for bad data: non-finite, well below the floor, or with
+    the bottom edge above the ceiling.
     """
     if floor_y is None:
         return _FALLBACK_SILL_M
     sill = s.transform.m[13] - height / 2.0 - floor_y
-    if not math.isfinite(sill) or sill < -_SILL_SLACK_M or sill > _MAX_SILL_M:
+    if (not math.isfinite(sill) or sill < -_SILL_SLACK_M
+            or sill > ceiling + _SILL_SLACK_M):
         return _FALLBACK_SILL_M
-    return max(0.0, sill)  # a hair below the floor plane is measurement noise
+    # A hair below the floor plane is measurement noise; a sill so high that
+    # not even a minimum opening fits is lowered just enough for one.
+    return max(0.0, min(sill, ceiling - _MIN_OPENING_M))
 
 
 def _clamp(v: float, lo: float, hi: float) -> float:
@@ -466,7 +479,7 @@ def convert_captured_room(room: CapturedRoom) -> RoomScanConversion:
                 type=el_type,  # type: ignore[arg-type]
                 width=_clamp(s.dimensions.x, 0.3, 5.0),
                 height=height,
-                sill_height=(_window_sill(s, height, floor_y)
+                sill_height=(_window_sill(s, height, floor_y, ceiling)
                              if el_type == "deraza" else 0.0),
                 position=_clamp(pos, 0.0, 1.0),
             ))
