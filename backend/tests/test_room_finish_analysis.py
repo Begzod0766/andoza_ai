@@ -125,7 +125,8 @@ async def test_result_has_full_contract():
     assert res["source"] == "photos"
     ts = datetime.datetime.fromisoformat(res["analyzed_at"])
     assert ts.tzinfo is not None
-    assert set(res) == {"source", "analyzed_at", "walls", "floor"}
+    assert set(res) == {"source", "analyzed_at", "walls", "floor", "ceiling"}
+    assert res["ceiling"] is None
     assert res["walls"]["ALL"]["kind"] == "paint"
     assert res["floor"] == floor
 
@@ -204,7 +205,7 @@ async def test_result_never_contains_image_bytes():
 ])
 async def test_answer_with_nothing_usable_is_failure_and_refunds(redis, source, walls, wall_ids):
     await rf.charge_finish("u", "r", source)
-    m = AsyncMock(return_value=_answer(walls, {"type": "carpet", "color": "#112233", "confidence": 0.9}))
+    m = AsyncMock(return_value=_answer(walls, {"type": "marble", "color": "#112233", "confidence": 0.9}))
     with patch("app.services.room_finish.call_llm", m):
         with pytest.raises(rf.FinishAnswerError):
             await rf.analyze_finish(user_id="u", room_id="r", source=source,

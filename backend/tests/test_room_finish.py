@@ -60,7 +60,7 @@ def test_parse_drops_unknown_kind_and_bad_colour():
     walls, floor = parse_finish_answer(
         {"walls": [_wall(kind="marble"), _wall(color="beige"), _wall(color="#ABC"),
                    _wall(kind="oboy", color="#112233")],
-         "floor": {"type": "carpet", "color": "#112233", "confidence": 0.9}},
+         "floor": {"type": "marble", "color": "#112233", "confidence": 0.9}},
         n_images=1,
     )
     assert [w["kind"] for w in walls] == ["oboy"]
