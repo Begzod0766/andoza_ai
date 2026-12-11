@@ -236,10 +236,11 @@ def _to_openai_messages(messages: list[dict]) -> list[dict]:
                         continue
                     if item.get("type") == "image":
                         src = item["source"]
-                        parts.append({
-                            "type": "image_url",
-                            "image_url": {"url": f"data:{src['media_type']};base64,{src['data']}"},
-                        })
+                        image_url = {"url": f"data:{src['media_type']};base64,{src['data']}"}
+                        # Optional OpenAI "low"/"high"/"auto"; low caps a frame at ~2.8k tokens.
+                        if item.get("detail") in ("low", "high", "auto"):
+                            image_url["detail"] = item["detail"]
+                        parts.append({"type": "image_url", "image_url": image_url})
                     elif item.get("type") == "text":
                         parts.append({"type": "text", "text": item.get("text", "")})
                 openai_messages.append({"role": "user", "content": parts})
