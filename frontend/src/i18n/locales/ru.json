@@ -855,6 +855,7 @@
       "depth": "Длина",
       "height": "Высота",
       "wall_thickness": "Толщина стены",
+      "name": "Название комнаты",
       "title": "Новая комната",
       "behind": "За этой стеной (сторона: {{side}})",
       "create": "Создать",
@@ -2783,7 +2784,8 @@
     "shift_xato": "Значение должно быть от 2,0 до 4,0 м",
     "uzunligini_kiriting": "Укажите длину",
     "uzunlik": "Длина",
-    "a_bilan_bir_xil": "Как стена A ({{length}} м)",
+    "devor_bilan_bir_xil": "Как стена {{wall}} ({{length}} м)",
+    "uzunligi_olindi": "Как стена {{wall}} — добавьте дверь или окно, если есть",
     "almashtirish": "⇄ Поменять местами дверь и окно",
     "eshik_deraza_qoshish": "Добавить дверь / окно",
     "olchamlar_tayyor": "Размеры готовы",
@@ -3457,6 +3459,8 @@
   },
   "rooms": {
     "type_label": "Тип комнаты",
+    "name_label": "Название",
+    "name_save": "Сохранить",
     "type_none": "Не указан",
     "type": {
       "mehmonxona": "Гостиная",
