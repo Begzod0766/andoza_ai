@@ -5,6 +5,8 @@ on:
     branches: [master, main]
   pull_request:
     branches: [master, main]
+  # Called by deploy.yml's full (release) path before it deploys.
+  workflow_call:
 
 jobs:
   backend:

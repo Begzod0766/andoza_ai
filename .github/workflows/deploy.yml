@@ -1,14 +1,24 @@
 name: Deploy to server
 
-# Deploys on the push to master itself, in parallel with master's own CI run. The tests
-# already ran on the pull request (CI's backend/frontend checks); running them a second time
-# before deploying added 4-7 minutes to every merge (2026-12-11). The PR checks must be
-# required checks on master for this to be safe: a red PR merged anyway would ship.
+# Two paths:
+# - Fast (every merge): deploys on the push to master itself, in parallel with master's own
+#   CI run. The tests already ran on the pull request (CI's backend/frontend checks);
+#   running them a second time first added 4-7 minutes to every merge (2026-12-11). The PR
+#   checks must be required checks on master for this to be safe.
+# - Full (a release, «reliz»): push a `release-*` tag on master's tip, or run this workflow
+#   by hand with `full: true`. The complete CI (ci.yml, called below) runs first, and the
+#   deploy starts only if it passes.
 on:
   push:
     branches: [master]
-  # Manual redeploy of master's tip; does not wait for CI.
+    tags: ['release-*']
+  # Manual redeploy of master's tip.
   workflow_dispatch:
+    inputs:
+      full:
+        description: Run the full CI first and deploy only if it passes
+        type: boolean
+        default: false
 
 # One deploy at a time; cancel superseded runs.
 concurrency:
@@ -25,27 +35,57 @@ permissions:
 # The images live under the repository's owner (ghcr.io names are lower case), so the
 # workflow keeps working if the repository moves to another account.
 jobs:
-  # Only master deploys: `branches: [master]` covers pushes, and this also stops a
-  # workflow_dispatch started on any other branch. Concurrency (above) queues pushes in
+  # Only master deploys. Pushes: `branches: [master]`; a manual run started on any other
+  # branch is stopped here; a release tag must point at master's tip (so a release never
+  # rolls an older commit over newer migrations). Concurrency (above) queues runs in
   # order, so an older commit never deploys over a newer one.
   gate:
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    if: github.ref == 'refs/heads/master'
+    if: >-
+      github.ref == 'refs/heads/master' ||
+      (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/release-'))
     outputs:
       sha: ${{ steps.sha.outputs.sha }}
       deploy: ${{ steps.sha.outputs.deploy }}
+      full: ${{ steps.sha.outputs.full }}
     steps:
       - id: sha
         env:
+          GH_TOKEN: ${{ github.token }}
           SHA: ${{ github.sha }}
+          REF: ${{ github.ref }}
+          FULL_INPUT: ${{ inputs.full }}
         run: |
+          set -euo pipefail
           echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+          if [[ "$REF" == refs/tags/release-* ]]; then
+            tip="$(gh api "repos/$GITHUB_REPOSITORY/commits/master" --jq .sha)"
+            if [ "$tip" != "$SHA" ]; then
+              echo "::error::Tag ${REF#refs/tags/} is on $SHA, not on master's tip ($tip); not deploying."
+              exit 1
+            fi
+            echo "full=true" >> "$GITHUB_OUTPUT"
+          elif [ "$FULL_INPUT" = true ]; then
+            echo "full=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "full=false" >> "$GITHUB_OUTPUT"
+          fi
           echo "deploy=true" >> "$GITHUB_OUTPUT"
 
-  build:
+  # Full path only: the whole CI (backend + frontend) on the commit being deployed.
+  tests:
     needs: gate
-    if: needs.gate.outputs.deploy == 'true'
+    if: needs.gate.outputs.full == 'true'
+    uses: ./.github/workflows/ci.yml
+
+  build:
+    needs: [gate, tests]
+    # Fast path: `tests` is skipped. Full path: it must have passed.
+    if: >-
+      !cancelled() && needs.gate.outputs.deploy == 'true' &&
+      (needs.tests.result == 'success' ||
+       (needs.tests.result == 'skipped' && needs.gate.outputs.full != 'true'))
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -106,6 +146,7 @@ jobs:
 
   deploy:
     needs: [gate, build]
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
     runs-on: ubuntu-latest
     # The server pulls the images from ghcr.io over its own uplink. On 2026-11-09 that ran at
     # ~100 KB/s and the 30-minute limit cancelled the deploy mid-pull (the site stayed on the
