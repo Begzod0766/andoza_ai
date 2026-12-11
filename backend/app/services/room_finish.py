@@ -289,15 +289,66 @@ async def _safe_refund(user_id: str, room_id: str, source: str) -> None:
 
 # ── analysis ──────────────────────────────────────────────────────────────
 _PROMPT = (
-    "These images show one room. Report the room's CURRENT (existing, old) finish "
-    "by calling report_finish. For each image that shows a wall, give one wall entry "
-    "(image_index is the 0-based order of the images): the finish kind (paint, "
-    "wallpaper -> oboy, ceramic tile, or other), the dominant colour as #RRGGBB, for "
-    "wallpaper the accent (pattern) colour, and for tile the height in mm where the "
-    "tile stops if it stops below the ceiling. Also report the floor type and its "
-    "colour. Ignore furniture, decor and people. Use a low confidence when unsure."
+    "These {n} images show one room. Each image is preceded by its label "
+    "\"Image <i> of {n}\". Report the room's CURRENT (existing, old) finish by calling "
+    "report_finish. Return exactly {n} wall entries, one for EVERY image_index from 0 "
+    "to {last}, even when two images show the same wall or look alike: the finish kind "
+    "(paint, wallpaper -> oboy, ceramic tile, or other), the dominant colour as #RRGGBB, "
+    "for wallpaper the accent (pattern) colour, and for tile the height in mm where the "
+    "tile stops if it stops below the ceiling. Report the floor type and colour only if "
+    "the floor is visible; leave floor out otherwise. Ignore furniture, decor and people. "
+    "Use a low confidence when unsure."
 )
+_SYSTEM = "You read the existing wall and floor finish of a room from photos."
 _EXT = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/heic": "heic"}
+#: OpenAI "low" detail: one 512 px pass, ~2.8k tokens an image in gpt-4o-mini instead of
+#: ~25k for a 1280 px frame at "high". Enough for a wall's dominant colour and kind.
+IMAGE_DETAIL = "low"
+
+
+def _max_tokens(n_images: int) -> int:
+    """Room for one ~40-token wall entry per image plus the floor, with margin."""
+    return 300 + 80 * n_images
+
+
+def _request(encoded: list[tuple[str, str]], labels: list[str]) -> list[dict]:
+    n = len(encoded)
+    blocks: list[dict] = [{"type": "text", "text": _PROMPT.format(n=n, last=n - 1)}]
+    for i, ((data, media_type), label) in enumerate(zip(encoded, labels)):
+        blocks.append({"type": "text", "text": f"Image {i} of {n}{label}:"})
+        image: dict = {"type": "image", "source": {
+            "type": "base64", "media_type": media_type, "data": data,
+        }}
+        if not vision_model().startswith("gemini"):  # OpenAI-only knob
+            image["detail"] = IMAGE_DETAIL
+        blocks.append(image)
+    return [{"role": "user", "content": blocks}]
+
+
+async def _ask(encoded: list[tuple[str, str]], labels: list[str]):
+    return await call_llm(
+        model=vision_model(),
+        system=_SYSTEM,
+        messages=_request(encoded, labels),
+        tools=[FINISH_TOOL],
+        tool_choice="report_finish",
+        max_tokens=_max_tokens(len(encoded)),
+        max_retries=2,
+        timeout=60,
+    )
+
+
+def _tool_input(resp) -> dict:
+    tool = next((b for b in resp.content
+                 if isinstance(b, ToolUseBlock) and b.name == "report_finish"), None)
+    if tool is None:
+        raise FinishAnswerError("model did not call report_finish")
+    return tool.input
+
+
+def _per_wall(walls: list[dict], ids: list[str | None]) -> list[tuple[str, dict]]:
+    return [(ids[w["image_index"]], w) for w in walls
+            if w["image_index"] < len(ids) and ids[w["image_index"]] is not None]
 
 
 async def analyze_finish(
@@ -308,54 +359,54 @@ async def analyze_finish(
     images: list[tuple[bytes, str]],
     wall_ids: list[str | None] | None,
 ) -> dict:
-    """One vision call over all *images*; returns the ``finish_analysis`` dict.
+    """Read the finish from *images*; returns the ``finish_analysis`` dict.
 
-    The images only exist on disk for the duration of the call and are deleted in
+    One vision call over all images, each labelled with its index (and, for scan
+    frames, its Studio wall id). The model tends to collapse similar frames into a
+    few answers, so for scan frames every wall id still without an answer gets one
+    follow-up call with only its frames. A failing follow-up keeps the first answer.
+
+    The images only exist on disk for the duration of the calls and are deleted in
     ``finally``. Does not charge (the router does); any failure refunds the try.
     """
+    ids = (wall_ids or []) if source == "scan_frames" else []
     work: Path | None = None
     try:
         FINISH_WORK_DIR.mkdir(parents=True, exist_ok=True)
         work = Path(tempfile.mkdtemp(dir=FINISH_WORK_DIR))
-        blocks: list[dict] = [{"type": "text", "text": _PROMPT}]
+        encoded: list[tuple[str, str]] = []
         for i, (data, media_type) in enumerate(images):
             path = work / f"{i}.{_EXT.get(media_type, 'img')}"
             path.write_bytes(data)
-            blocks.append({"type": "image", "source": {
-                "type": "base64", "media_type": media_type,
-                "data": base64.b64encode(path.read_bytes()).decode("ascii"),
-            }})
-        resp = await call_llm(
-            model=vision_model(),
-            system="You read the existing wall and floor finish of a room from photos.",
-            messages=[{"role": "user", "content": blocks}],
-            tools=[FINISH_TOOL],
-            tool_choice="report_finish",
-            max_tokens=800,
-            max_retries=2,
-            timeout=60,
-        )
-    except Exception:
-        await _safe_refund(user_id, room_id, source)
-        raise
-    finally:
-        if work is not None:
-            shutil.rmtree(work, ignore_errors=True)
+            encoded.append((base64.b64encode(path.read_bytes()).decode("ascii"), media_type))
+        labels = [
+            f", wall {ids[i]}" if i < len(ids) and ids[i] is not None else ""
+            for i in range(len(encoded))
+        ]
 
-    try:
-        tool = next((b for b in resp.content
-                     if isinstance(b, ToolUseBlock) and b.name == "report_finish"), None)
-        if tool is None:
-            raise FinishAnswerError("model did not call report_finish")
-        walls, floor = parse_finish_answer(tool.input, len(images))
+        walls, floor = parse_finish_answer(_tool_input(await _ask(encoded, labels)),
+                                           len(images))
         if source == "photos":
             per_image = [("ALL", w) for w in walls]
         else:
-            ids = wall_ids or []
-            per_image = [
-                (ids[w["image_index"]], w) for w in walls
-                if w["image_index"] < len(ids) and ids[w["image_index"]] is not None
-            ]
+            per_image = _per_wall(walls, ids)
+            answered = {wid for wid, _ in per_image}
+            retry = [i for i in range(len(encoded))
+                     if i < len(ids) and ids[i] is not None and ids[i] not in answered]
+            log.info("finish_first_pass", room_id=room_id, images=len(encoded),
+                     entries=len(walls), walls_missing=len({ids[i] for i in retry}))
+            if retry:
+                try:
+                    more, more_floor = parse_finish_answer(
+                        _tool_input(await _ask([encoded[i] for i in retry],
+                                               [labels[i] for i in retry])),
+                        len(retry))
+                except Exception as exc:  # noqa: BLE001 — keep the first answer
+                    log.warning("finish_followup_failed", room_id=room_id,
+                                error=type(exc).__name__)
+                else:
+                    per_image += _per_wall(more, [ids[i] for i in retry])
+                    floor = floor or more_floor
         merged = {wid: {k: v for k, v in w.items() if k != "image_index"}
                   for wid, w in merge_walls(per_image).items()}
         if not merged and floor is None:
@@ -363,6 +414,9 @@ async def analyze_finish(
     except Exception:
         await _safe_refund(user_id, room_id, source)
         raise
+    finally:
+        if work is not None:
+            shutil.rmtree(work, ignore_errors=True)
     return {
         "source": source,
         "analyzed_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
