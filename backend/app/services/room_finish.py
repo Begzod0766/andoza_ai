@@ -53,6 +53,14 @@ FLOOR_TYPES = ("laminate", "parquet", "tile", "linoleum", "concrete", "carpet")
 CEILING_KINDS = ("plain", "grid", "panels", "stretch", "other")
 #: What the phone may label a floor/ceiling frame (`surfaces` form field).
 SURFACE_KINDS = ("floor", "ceiling")
+#: A composite wall (#4, 2026-12-11): stripes = accent strips over the base colour every
+#: spacing_m (centre to centre); panels = panels spacing_m wide with accent-coloured joints.
+#: "none" is what the model says for a plain wall; it is never stored.
+PATTERN_TYPES = ("none", "stripes", "panels")
+ACCENT_KINDS = ("wood", "paint", "stone", "other")
+ORIENTATIONS = ("vertical", "horizontal")
+_SPACING_MIN, _SPACING_MAX = 0.1, 6.0  # m, a period or panel width
+_ACCENT_W_MIN = 0.02  # m; a stripe must also be narrower than its period
 _TILE_H_MIN, _TILE_H_MAX = 300, 3500  # mm, min inclusive, max exclusive
 _HEX = re.compile(r"^#[0-9A-Fa-f]{6}$")
 
@@ -82,6 +90,34 @@ FINISH_TOOL: dict = {
                             "type": "integer",
                             "minimum": _TILE_H_MIN, "maximum": _TILE_H_MAX - 1,
                             "description": "Height of the tiled band from the floor, tile only.",
+                        },
+                        # Not "pattern": Gemini takes a property of that name for the regex
+                        # keyword it rejects. Stored as walls[id].pattern.
+                        "wall_pattern": {
+                            # Plain object, no type arrays (Gemini); checked on our side.
+                            "type": "object",
+                            "description": (
+                                "A composite wall: strips or panels of a second finish on "
+                                "the base colour. type none for a plain wall."
+                            ),
+                            "properties": {
+                                "type": {"type": "string", "enum": list(PATTERN_TYPES)},
+                                "accent_color": {"type": "string", "description": "#RRGGBB"},
+                                "accent_kind": {"type": "string", "enum": list(ACCENT_KINDS)},
+                                "accent_width_m": {
+                                    "type": "number",
+                                    "description": "Width of one strip in metres, stripes only.",
+                                },
+                                "spacing_m": {
+                                    "type": "number",
+                                    "description": (
+                                        "Stripes: metres from one strip's centre to the "
+                                        "next. Panels: width of one panel."
+                                    ),
+                                },
+                                "orientation": {"type": "string", "enum": list(ORIENTATIONS)},
+                            },
+                            "required": ["type"],
                         },
                         "confidence": {"type": "number", "minimum": 0, "maximum": 1},
                     },
@@ -146,6 +182,38 @@ def _confidence(v: object) -> float:
     return max(0.0, min(1.0, float(v)))
 
 
+def _metres(v: object, lo: float, hi: float) -> float | None:
+    """A length in metres within [lo, hi], rounded to 1 cm; ``None`` when not a usable number."""
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
+        return None
+    return round(float(v), 2) if lo <= v <= hi else None
+
+
+def _parse_pattern(p: object) -> dict | None:
+    """A wall's pattern, or ``None`` for a plain wall or anything unusable."""
+    if not isinstance(p, dict):
+        return None
+    kind = p.get("type")
+    if kind not in PATTERN_TYPES or kind == "none" or not _is_hex(p.get("accent_color")):
+        return None
+    spacing = _metres(p.get("spacing_m"), _SPACING_MIN, _SPACING_MAX)
+    if spacing is None:
+        return None
+    out: dict = {
+        "type": kind,
+        "accent_color": p["accent_color"],
+        "accent_kind": p["accent_kind"] if p.get("accent_kind") in ACCENT_KINDS else "other",
+    }
+    if kind == "stripes":
+        width = _metres(p.get("accent_width_m"), _ACCENT_W_MIN, _SPACING_MAX)
+        if width is None or width >= spacing:
+            return None
+        out["accent_width_m"] = width
+    out["spacing_m"] = spacing
+    out["orientation"] = p["orientation"] if p.get("orientation") in ORIENTATIONS else "vertical"
+    return out
+
+
 def _parse_wall(e: object, n_images: int) -> dict | None:
     if not isinstance(e, dict):
         return None
@@ -163,6 +231,9 @@ def _parse_wall(e: object, n_images: int) -> dict | None:
         if (not isinstance(h, bool) and isinstance(h, int)
                 and _TILE_H_MIN <= h < _TILE_H_MAX):
             out["tile_height_mm"] = h
+    pattern = _parse_pattern(e.get("wall_pattern"))
+    if pattern is not None:
+        out["pattern"] = pattern
     out["confidence"] = _confidence(e.get("confidence"))
     return out
 
@@ -348,7 +419,14 @@ _PROMPT = (
     "highlight, a reflection, a lit spot or a shadow. Ignore everything mounted on or "
     "standing in front of the wall: TVs, monitors and other screens, lights and lamps, "
     "windows, doors, pictures, furniture, decor and people. A dark wall stays dark even "
-    "when bright objects hang on it. Report the floor type (carpet, tile, laminate, "
+    "when bright objects hang on it. If the wall is composite, add its wall_pattern: stripes "
+    "when strips of a second finish (often wood or a darker paint) run over the base, "
+    "with the strip colour, what it is, one strip's width and the distance from one "
+    "strip's centre to the next in metres (a wall is usually about 2.7 m high: use that "
+    "as the scale), and whether they run vertical or horizontal; panels when the wall is "
+    "made of large panels with visible joints, with the joint colour and one panel's "
+    "width. The colour above stays the base colour that covers most of the wall. Use "
+    "wall_pattern type none for a plain wall. Report the floor type (carpet, tile, laminate, "
     "parquet, linoleum or concrete) and colour only if the floor is clearly visible; leave "
     "floor out otherwise. Use a low confidence when unsure."
 )
@@ -380,8 +458,8 @@ SURFACE_IMAGE_DETAIL = "high"
 
 
 def _max_tokens(n_images: int) -> int:
-    """Room for one ~40-token wall entry per image plus the floor, with margin."""
-    return 300 + 80 * n_images
+    """Room for one wall entry per image (~40 tokens, ~90 with a pattern) plus the floor."""
+    return 300 + 140 * n_images
 
 
 def _request(encoded: list[tuple[str, str]], labels: list[str],

@@ -28,6 +28,26 @@
         "panels": "Slats / panels",
         "stretch": "Stretch",
         "other": "Other"
+      },
+      "pattern": {
+        "title": "Pattern",
+        "none": "None",
+        "stripes": "Stripes",
+        "panels": "Panels",
+        "accent_color": "Stripe or joint colour",
+        "accent_kind": "Stripe material",
+        "width": "Stripe width, m",
+        "spacing": "Spacing, m",
+        "panel_width": "Panel width, m",
+        "direction": "Direction",
+        "vertical": "Vertical",
+        "horizontal": "Horizontal",
+        "accent": {
+          "wood": "Wood",
+          "paint": "Paint",
+          "stone": "Stone",
+          "other": "Other"
+        }
       }
     },
     "stage_view": {

@@ -88,7 +88,20 @@ export interface FinishAnalysisWall {
   color: string;
   accent_color?: string;
   tile_height_mm?: number;
+  /** A composite wall (since 2026-12-11): strips or panels over the base `color`. */
+  pattern?: FinishAnalysisPattern;
   confidence: number;
+}
+
+export interface FinishAnalysisPattern {
+  type: "stripes" | "panels";
+  accent_color: string;
+  accent_kind: "wood" | "paint" | "stone" | "other";
+  /** Stripes only. */
+  accent_width_m?: number;
+  /** Stripes: centre to centre; panels: one panel's width. */
+  spacing_m: number;
+  orientation: "vertical" | "horizontal";
 }
 
 export interface FinishAnalysisFloor {
