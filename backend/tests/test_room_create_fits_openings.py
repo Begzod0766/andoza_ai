@@ -49,7 +49,7 @@ def _fits(body: RoomCreate) -> None:
         for el in wall.elements:
             assert el.height + el.sill_height <= body.ceiling_h + 0.01
             assert 0.3 <= el.height <= 3.5
-            assert 0.0 <= el.sill_height <= 2.5
+            assert 0.0 <= el.sill_height <= body.ceiling_h - 0.3 + 1e-9
             assert 0.3 <= el.width <= 5.0
     # The router computes metrics next; it must not refuse the room either.
     compute_metrics(body.geometry, body.ceiling_h)
@@ -150,7 +150,7 @@ def test_out_of_range_values_are_still_refused():
     with pytest.raises(ValidationError):
         RoomCreate.model_validate(_rect_body([], ceiling_h=1.5))
     with pytest.raises(ValidationError):
-        RoomCreate.model_validate(_rect_body([{"type": "deraza", "width": 1, "height": 1, "sill_height": 2.6}]))
+        RoomCreate.model_validate(_rect_body([{"type": "deraza", "width": 1, "height": 1, "sill_height": 6.1}]))
 
 
 # ── edits keep the strict checks ────────────────────────────────────────────

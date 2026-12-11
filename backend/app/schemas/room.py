@@ -13,12 +13,19 @@ from app.services.room_type import ROOM_TYPES  # noqa: F401  (re-exported for ca
 RoomType = Literal["mehmonxona", "yotoqxona", "bolalar", "oshxona", "kabinet", "hammom", "balkon"]
 
 
+MAX_SILL_M = 6.0  # = the max ceiling_h; the room's own ceiling is the real limit
+
+
 class WallElement(BaseModel):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()), description="Unique opening identifier")
     type: Literal["eshik", "deraza", "balkon"]
     width: float = Field(ge=0.3, le=5.0)
     height: float = Field(ge=0.3, le=3.5)
-    sill_height: float = Field(default=0.0, ge=0.0, le=2.5)
+    # Up to the highest ceiling a room may have (RoomCreate.ceiling_h le=6.0):
+    # a clerestory window just under a 4.4 m ceiling has a ~3.6 m sill (prod,
+    # 2026-12-11). The real bound is the room's own ceiling — RoomCreate checks
+    # (and on create fits) `sill_height + height <= ceiling_h`.
+    sill_height: float = Field(default=0.0, ge=0.0, le=MAX_SILL_M)
     # Where the opening's CENTRE sits along the wall, as a 0..1 fraction of the
     # wall's length, measured from `vertices[i]` toward `vertices[i + 1]` —
     # i.e. from `walls[i]`'s own start corner (see RoomGeometry.vertices below).

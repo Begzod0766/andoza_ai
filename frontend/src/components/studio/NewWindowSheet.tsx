@@ -3,6 +3,8 @@ import { formatDecimal } from "@/lib/utils";
 import { useTranslation } from "react-i18next";
 import { WindowStylePicker } from "@/features/studio/WindowStylePicker";
 import { DEFAULT_WINDOW_STYLE, windowStyleSize } from "@/lib/windowStyles";
+import { useRoomStore } from "@/store/roomStore";
+import { windowSillMaxMm } from "@/components/studio/OpeningSizeSteppers";
 
 // Matches the DEFAULT_WINDOW values in RoomSettingsSheet.tsx — this sheet's
 // starting point before the user adjusts anything.
@@ -123,6 +125,7 @@ export default function NewWindowSheet({ isOpen, onClose, onConfirm, initialSill
   const [width, setWidth] = useState(DEFAULT_WIDTH);
   const [height, setHeight] = useState(DEFAULT_HEIGHT);
   const [sillHeight, setSillHeight] = useState(DEFAULT_SILL_HEIGHT);
+  const ceilingHeight = useRoomStore((s) => s.ceilingHeight);
   const [leafColor, setLeafColor] = useState(DEFAULT_FRAME_COLOR);
 
   const panelRef = useRef<HTMLDivElement>(null);
@@ -235,7 +238,7 @@ export default function NewWindowSheet({ isOpen, onClose, onConfirm, initialSill
             <DimStepper
               label={t('studio.new_window.sill')}
               value={sillHeight} onChange={setSillHeight}
-              min={0} max={2000} step={100}
+              min={0} max={windowSillMaxMm(ceilingHeight, height)} step={100}
             />
           </div>
 
