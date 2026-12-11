@@ -1,15 +1,20 @@
 from __future__ import annotations
 
 from datetime import datetime
+import math
 from typing import Literal
 from uuid import UUID
 import uuid
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, model_serializer, model_validator
 
+from app.services.floor_polygon import clean_floor_polygon, lines_up
 from app.services.room_type import ROOM_TYPES  # noqa: F401  (re-exported for callers)
 
 RoomType = Literal["mehmonxona", "yotoqxona", "bolalar", "oshxona", "kabinet", "hammom", "balkon"]
+
+
+MAX_SILL_M = 6.0  # = the max ceiling_h; the room's own ceiling is the real limit
 
 
 class WallElement(BaseModel):
@@ -17,7 +22,11 @@ class WallElement(BaseModel):
     type: Literal["eshik", "deraza", "balkon"]
     width: float = Field(ge=0.3, le=5.0)
     height: float = Field(ge=0.3, le=3.5)
-    sill_height: float = Field(default=0.0, ge=0.0, le=2.5)
+    # Up to the highest ceiling a room may have (RoomCreate.ceiling_h le=6.0):
+    # a clerestory window just under a 4.4 m ceiling has a ~3.6 m sill (prod,
+    # 2026-12-11). The real bound is the room's own ceiling — RoomCreate checks
+    # (and on create fits) `sill_height + height <= ceiling_h`.
+    sill_height: float = Field(default=0.0, ge=0.0, le=MAX_SILL_M)
     # Where the opening's CENTRE sits along the wall, as a 0..1 fraction of the
     # wall's length, measured from `vertices[i]` toward `vertices[i + 1]` —
     # i.e. from `walls[i]`'s own start corner (see RoomGeometry.vertices below).
@@ -109,15 +118,146 @@ class RoomGeometry(BaseModel):
     # For legacy 4-wall rooms, auto-populated from walls[0].length × walls[1].length
     # by _normalize_polygon so callers don't need to supply them.
     vertices: list[tuple[float, float]] | None = None
+    # The floor's own outline as RoomPlan measured it (iOS 17 `floors`): metres,
+    # in the frame of `vertices`. Optional, from LiDAR scans only. When present
+    # the floor (and ceiling) area comes from it — an L-shaped room whose wall
+    # loop was traced badly still gets its real area — and the Studio draws the
+    # floor and ceiling from it. A polygon that is not a simple 1..400 m²
+    # outline lining up with the walls is dropped here, never refused
+    # (app/services/floor_polygon.py). Left out of model_dump when absent, so
+    # rooms without one are stored exactly as before.
+    floor_polygon: list[tuple[float, float]] | None = None
 
     @model_validator(mode="after")
     def _normalize_polygon(self) -> "RoomGeometry":
-        """Auto-compute rectangular vertices for legacy 4-wall rooms."""
+        """Auto-compute rectangular vertices for legacy 4-wall rooms, and make a
+        polygon room's wall lengths agree with its outline."""
         if self.vertices is None and len(self.walls) == 4:
             a = self.walls[0].length
             b = self.walls[1].length
             self.vertices = [(0.0, 0.0), (a, 0.0), (a, b), (0.0, b)]
+        else:
+            sync_wall_lengths_to_vertices(self)
+        if self.floor_polygon is not None:
+            floor = clean_floor_polygon(self.floor_polygon)
+            self.floor_polygon = floor if floor and lines_up(floor, self.vertices) else None
         return self
+
+    @model_serializer(mode="wrap")
+    def _omit_absent_floor(self, handler):
+        data = handler(self)
+        if isinstance(data, dict) and data.get("floor_polygon") is None:
+            data.pop("floor_polygon", None)
+        return data
+
+
+# How far an opening's top may poke above the ceiling before it counts —
+# the tolerance the old strict check used.
+_HEIGHT_SLACK_M = 0.01
+_MIN_OPENING_M = 0.3  # WallElement's own minimum width / height
+
+
+def fit_openings(geometry: RoomGeometry, ceiling_h: float) -> None:
+    """Make every opening fit its room, in place, instead of refusing the room.
+
+    Used where a room is created from measured data — RoomCreate (the phone's
+    scan / drawing / wizard, the Studio's new room) and the room-scan upload,
+    which re-converts the raw scan. A PATCH of an existing room does NOT call
+    it: there a value that does not fit is a mistake the editor should see, so
+    ``compute_metrics`` keeps refusing it.
+
+    * An opening taller than the room (``height + sill_height`` over the
+      ceiling) is cut to the ceiling. If its sill leaves less than the minimum
+      opening, the sill is lowered so that ``_MIN_OPENING_M`` still fits.
+    * Openings that together cover more than their wall (the check in
+      ``compute_metrics``) are first narrowed to the wall's length, then shrunk
+      in proportion, and only if that still cannot fit — a wall too short for
+      even minimum-size openings — the largest are dropped. Such an opening was
+      pinned to the wrong wall by the scan; keeping the room matters more.
+
+    A room that already fits is left exactly as sent.
+    """
+    for wall in geometry.walls:
+        for el in wall.elements:
+            _fit_height(el, ceiling_h)
+        _fit_area(wall, ceiling_h)
+
+
+def _fit_height(el: WallElement, ceiling_h: float) -> None:
+    if el.height + el.sill_height <= ceiling_h + _HEIGHT_SLACK_M:
+        return
+    if el.sill_height > ceiling_h - _MIN_OPENING_M:
+        el.sill_height = max(0.0, ceiling_h - _MIN_OPENING_M)
+    el.height = max(_MIN_OPENING_M, min(el.height, ceiling_h - el.sill_height))
+
+
+def _elements_area(wall: Wall) -> float:
+    return sum(el.width * el.height for el in wall.elements)
+
+
+def _fit_area(wall: Wall, ceiling_h: float) -> None:
+    wall_area = wall.length * ceiling_h
+    if _elements_area(wall) <= wall_area:
+        return
+    for el in wall.elements:
+        el.width = max(_MIN_OPENING_M, min(el.width, wall.length))
+    total = _elements_area(wall)
+    if total > wall_area:
+        # A hair under the exact ratio, so float rounding cannot leave the
+        # sum a few ulps over and drop an opening below for nothing.
+        scale = wall_area / total * 0.999
+        for el in wall.elements:
+            el.width = max(_MIN_OPENING_M, el.width * scale)
+    while wall.elements and _elements_area(wall) > wall_area:
+        largest = max(wall.elements, key=lambda e: e.width * e.height)
+        wall.elements.remove(largest)
+
+
+# Below the Wall minimum (gt=0.05) a stored room could no longer be read back,
+# so a near-degenerate edge keeps a length just above it. The studio skips an
+# edge under a centimetre anyway (lib/polyEdges).
+_MIN_SYNCED_WALL_M = 0.051
+
+
+def is_legacy_abcd(walls: list) -> bool:
+    ids = [w.id if hasattr(w, "id") else w.get("id") for w in walls]
+    return ids == ["A", "B", "C", "D"]
+
+
+def edge_lengths(vertices: list) -> list[float]:
+    """Length of each outline edge i → i+1 (metres, rounded to the millimetre)."""
+    n = len(vertices)
+    out = []
+    for i in range(n):
+        x1, z1 = vertices[i]
+        x2, z2 = vertices[(i + 1) % n]
+        out.append(max(round(math.hypot(x2 - x1, z2 - z1), 3), _MIN_SYNCED_WALL_M))
+    return out
+
+
+def sync_wall_lengths_to_vertices(geometry: "RoomGeometry") -> bool:
+    """A polygon room is drawn from its vertices (the studio's NWallRoomShell:
+    walls, floor, cornice, skirting), so the outline is the one source of truth
+    and each ``walls[i].length`` is rewritten to the edge ``vertices[i] →
+    vertices[i + 1]``. The mobile app clamps every wall to at least 0.51 m
+    (andoza_ai_mobile lib/utils/room_geometry_mapper.dart), so a 0.25 m jog
+    used to be saved as 0.51 m: the perimeter, the estimate and the openings'
+    positions on that wall all read the wrong number.
+
+    Left alone: a legacy A/B/C/D rectangle (drawn from its lengths, its
+    vertices are generated from them) and a geometry whose wall and vertex
+    counts differ (no edge to pair a wall with). Openings are stored as a 0..1
+    fraction of their wall, so they stay where they are on the wall.
+    Returns whether any length changed."""
+    verts = geometry.vertices
+    if not verts or len(verts) != len(geometry.walls) or is_legacy_abcd(geometry.walls):
+        return False
+    changed = False
+    for wall, length in zip(geometry.walls, edge_lengths(verts)):
+        if abs(wall.length - length) > 1e-6:
+            wall.length = length
+            changed = True
+    return changed
 
 
 class RoomCreate(BaseModel):
@@ -127,13 +267,12 @@ class RoomCreate(BaseModel):
     room_type: RoomType | None = None
 
     @model_validator(mode="after")
-    def check_element_heights(self) -> "RoomCreate":
-        for wall in self.geometry.walls:
-            for el in wall.elements:
-                if el.height + el.sill_height > self.ceiling_h + 0.01:
-                    raise ValueError(
-                        "Eshik/deraza balandligi shift balandligidan oshib ketmoqda"
-                    )
+    def fit_elements_to_room(self) -> "RoomCreate":
+        # A new room is fitted, not refused: one opening that a LiDAR scan
+        # measured a few cm too tall, or pinned to a short jog of the outline,
+        # used to 422 the WHOLE room (prod, 2026-12-10, App Store 1.0.7). Edits
+        # (PATCH) keep the strict checks — see fit_openings.
+        fit_openings(self.geometry, self.ceiling_h)
         return self
 
 

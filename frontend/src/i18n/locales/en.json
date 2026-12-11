@@ -18,9 +18,37 @@
         "parquet": "Parquet",
         "tile": "Tile",
         "linoleum": "Linoleum",
-        "concrete": "Concrete"
+        "concrete": "Concrete",
+        "carpet": "Carpet"
       },
-      "tile_to": "Tile up to {{m}} m"
+      "tile_to": "Tile up to {{m}} m",
+      "ceiling": {
+        "plain": "Plain",
+        "grid": "Grid (Armstrong)",
+        "panels": "Slats / panels",
+        "stretch": "Stretch",
+        "other": "Other"
+      },
+      "pattern": {
+        "title": "Pattern",
+        "none": "None",
+        "stripes": "Stripes",
+        "panels": "Panels",
+        "accent_color": "Stripe or joint colour",
+        "accent_kind": "Stripe material",
+        "width": "Stripe width, m",
+        "spacing": "Spacing, m",
+        "panel_width": "Panel width, m",
+        "direction": "Direction",
+        "vertical": "Vertical",
+        "horizontal": "Horizontal",
+        "accent": {
+          "wood": "Wood",
+          "paint": "Paint",
+          "stone": "Stone",
+          "other": "Other"
+        }
+      }
     },
     "stage_view": {
       "stage": "Stage",
@@ -77,7 +105,7 @@
         "dishwasher": "Dishwasher"
       },
       "finish": {
-        "title": "Walls and floor",
+        "title": "Walls, floor and ceiling",
         "all_walls": "All walls",
         "floor": "Floor",
         "add_photos": "Show the room as it really is — add 3–6 photos",
@@ -88,7 +116,8 @@
         "count": "{{n}} / 6 photos",
         "remove_photo": "Remove photo",
         "redo": "Analyse again",
-        "add": "Add to room"
+        "add": "Add to room",
+        "ceiling": "Ceiling"
       }
     },
     "skan": {
@@ -114,6 +143,19 @@
         "fireplace": "Fireplace",
         "stairs": "Stairs",
         "other": "Other"
+      },
+      "subtur": {
+        "round_table": "Round table",
+        "l_table": "Corner desk",
+        "coffee_table": "Coffee table",
+        "dining_table": "Dining table",
+        "corner_sofa": "Corner sofa",
+        "armchair": "Armchair",
+        "office_chair": "Office chair",
+        "stool": "Stool",
+        "dining_chair": "Chair",
+        "shelf": "Shelf",
+        "cabinet": "Cabinet"
       }
     },
     "oflayn_saqlandi": "Offline mode — changes saved",

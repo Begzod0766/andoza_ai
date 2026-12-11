@@ -380,6 +380,24 @@ class TestOriginal:
         assert w.storage_key.startswith("wallpapers/") and "originals" not in w.storage_key
         assert res.json()["original_url"].endswith(w.original_storage_key)
 
+    def test_the_drawn_image_is_optimized_and_the_original_kept_as_sent(self, client):
+        from tests.test_wallpaper_optimize import _photo
+
+        big = _photo(3000, 1500)
+        u = _user()
+        db = _as(u, [R(_store(u)), R(None), R(0)])
+        with patch(UPLOAD, side_effect=lambda data, key, content_type: f"/media/{key}") as up:
+            res = client.post(URL, data=FORM, files={
+                "file": ("w.png", io.BytesIO(big), "image/png"),
+                "original": ("o.png", io.BytesIO(big + b"o"), "image/png"),
+            })
+        assert res.status_code == 201, res.text
+        stored = {c.args[1]: (c.args[0], c.kwargs["content_type"]) for c in up.call_args_list}
+        w = db.add.call_args.args[0]
+        assert w.storage_key.endswith(".jpg") and stored[w.storage_key][1] == "image/jpeg"
+        assert len(stored[w.storage_key][0]) < len(big) / 4
+        assert w.original_storage_key.endswith(".png") and stored[w.original_storage_key][0] == big + b"o"
+
     def test_create_without_original(self, client):
         u = _user()
         db = _as(u, [R(_store(u)), R(None), R(0)])

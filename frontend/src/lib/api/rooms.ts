@@ -31,6 +31,8 @@ export interface RoomWall {
 export interface RoomGeometryData {
   walls: RoomWall[];
   vertices?: [number, number][];
+  /** RoomPlan's floor outline (metres, the frame of `vertices`); LiDAR scans only. */
+  floor_polygon?: [number, number][] | null;
 }
 
 /** One furniture/appliance object detected by the LiDAR RoomPlan scan.
@@ -55,6 +57,10 @@ export interface RoomScanObject {
    *  GET /rooms/{id}/room-scan/objects/{index}/model.glb streams it (auth). */
   usdz_path?: string | null;
   glb_path?: string | null;
+  /** RoomPlan attribute values (iOS 17+ scans only), e.g. "TableShapeType.circularElliptic". */
+  attributes?: string[];
+  /** The kind RoomPlan saw: "round_table", "corner_sofa", "armchair"... Absent on older scans. */
+  subtype?: string;
 }
 
 /** LiDAR room-scan metadata attached to `RoomOut` for scanned (RoomPlan)
@@ -74,7 +80,7 @@ export interface RoomScan {
   features?: ServiceFeature[];
   /** The owner has answered the "import what you own?" question for this scan. */
   review_done?: boolean;
-  /** The room's old wall and floor finish read by the vision model (spec 2026-12-10). */
+  /** The room's old wall, floor and ceiling finish read by the vision model (spec 2026-12-10). */
   finish_analysis?: FinishAnalysis | null;
   finish_status?: "pending" | "done" | "failed";
   finish_status_at?: string;
@@ -88,11 +94,31 @@ export interface FinishAnalysisWall {
   color: string;
   accent_color?: string;
   tile_height_mm?: number;
+  /** A composite wall (since 2026-12-11): strips or panels over the base `color`. */
+  pattern?: FinishAnalysisPattern;
   confidence: number;
 }
 
+export interface FinishAnalysisPattern {
+  type: "stripes" | "panels";
+  accent_color: string;
+  accent_kind: "wood" | "paint" | "stone" | "other";
+  /** Stripes only. */
+  accent_width_m?: number;
+  /** Stripes: centre to centre; panels: one panel's width. */
+  spacing_m: number;
+  orientation: "vertical" | "horizontal";
+}
+
 export interface FinishAnalysisFloor {
-  type: "laminate" | "parquet" | "tile" | "linoleum" | "concrete";
+  type: "laminate" | "parquet" | "tile" | "linoleum" | "concrete" | "carpet";
+  color: string;
+  confidence: number;
+}
+
+/** The old ceiling, read from the scan's ceiling frames (since 2026-12-11). */
+export interface FinishAnalysisCeiling {
+  kind: "plain" | "grid" | "panels" | "stretch" | "other";
   color: string;
   confidence: number;
 }
@@ -103,6 +129,8 @@ export interface FinishAnalysis {
   analyzed_at: string;
   walls: Record<string, FinishAnalysisWall>;
   floor: FinishAnalysisFloor | null;
+  /** Absent in analyses made before 2026-12-11 and for photos. */
+  ceiling?: FinishAnalysisCeiling | null;
 }
 
 /** A catalog piece offered for a scanned object (GET /rooms/{id}/room-scan/matches). */
@@ -135,6 +163,8 @@ export interface ScanMatchItem {
   position_mm: number | null;
   match: ScanCatalogPick | null;
   alternatives: ScanCatalogPick[];
+  /** The kind RoomPlan saw (iOS 17+ scans); null or absent otherwise. Catalog picks of that kind come first. */
+  subtype?: string | null;
 }
 
 export interface ScanMatchesResponse {

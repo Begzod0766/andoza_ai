@@ -18,9 +18,37 @@
         "parquet": "Parket",
         "tile": "Kafel",
         "linoleum": "Linoleum",
-        "concrete": "Beton"
+        "concrete": "Beton",
+        "carpet": "Gilam"
       },
-      "tile_to": "Kafel {{m}} m gacha"
+      "tile_to": "Kafel {{m}} m gacha",
+      "ceiling": {
+        "plain": "Oddiy",
+        "grid": "Panjarali (Armstrong)",
+        "panels": "Reykali / panel",
+        "stretch": "Natyajnoy",
+        "other": "Boshqa"
+      },
+      "pattern": {
+        "title": "Naqsh",
+        "none": "Yo'q",
+        "stripes": "Chiziqlar",
+        "panels": "Panellar",
+        "accent_color": "Chiziq yoki chok rangi",
+        "accent_kind": "Chiziq nimadan",
+        "width": "Chiziq eni, m",
+        "spacing": "Oraliq, m",
+        "panel_width": "Panel eni, m",
+        "direction": "Yo'nalish",
+        "vertical": "Tik",
+        "horizontal": "Yotiq",
+        "accent": {
+          "wood": "Yog'och",
+          "paint": "Bo'yoq",
+          "stone": "Tosh",
+          "other": "Boshqa"
+        }
+      }
     },
     "stage_view": {
       "stage": "Bosqich",
@@ -77,7 +105,7 @@
         "dishwasher": "Idish yuvish"
       },
       "finish": {
-        "title": "Devor va pol",
+        "title": "Devor, pol va ship",
         "all_walls": "Hamma devorlar",
         "floor": "Pol",
         "add_photos": "Xonani haqiqiy ko'rinishga keltirish — 3–6 ta rasm qo'shing",
@@ -88,7 +116,8 @@
         "count": "{{n}} / 6 ta rasm",
         "remove_photo": "Rasmni olib tashlash",
         "redo": "Qayta tahlil qilish",
-        "add": "Xonaga qo'shish"
+        "add": "Xonaga qo'shish",
+        "ceiling": "Ship"
       }
     },
     "skan": {
@@ -114,6 +143,19 @@
         "fireplace": "Kamin",
         "stairs": "Zina",
         "other": "Boshqa"
+      },
+      "subtur": {
+        "round_table": "Dumaloq stol",
+        "l_table": "Burchakli stol",
+        "coffee_table": "Jurnal stoli",
+        "dining_table": "Ovqatlanish stoli",
+        "corner_sofa": "Burchakli divan",
+        "armchair": "Kreslo",
+        "office_chair": "Ofis stuli",
+        "stool": "Taburet",
+        "dining_chair": "Stul",
+        "shelf": "Javon",
+        "cabinet": "Shkaf"
       }
     },
     "oflayn_saqlandi": "Oflayn rejimda — o'zgarishlar saqlandi",

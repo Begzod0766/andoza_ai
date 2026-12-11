@@ -137,7 +137,7 @@ def test_old_absolute_y_rule_would_have_returned_the_fallback():
     height = min(3.5, max(0.3, w.dimensions.y))
     old = w.transform.m[13] - height / 2.0            # absolute world Y
     assert old < 0.05                                 # → old code returned 0.9
-    new = _window_sill(w, height, _floor_level(room.walls))
+    new = _window_sill(w, height, _floor_level(room.walls), 2.5)
     assert abs(new - 1.081) < 0.005
 
 
@@ -174,12 +174,12 @@ def test_nan_and_absurd_sills_still_fall_back():
             transform=ScanTransform(m=[1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, ty, 0, 1]),
         )
 
-    assert _window_sill(window_at(float("nan")), 1.2, -1.25) == 0.9
-    assert _window_sill(window_at(0.15), 1.2, None) == 0.9        # no floor found
-    assert _window_sill(window_at(9.0), 1.2, -1.25) == 0.9        # absurdly high
-    assert _window_sill(window_at(-1.0), 1.2, -1.25) == 0.9       # below the floor
+    assert _window_sill(window_at(float("nan")), 1.2, -1.25, 2.5) == 0.9
+    assert _window_sill(window_at(0.15), 1.2, None, 2.5) == 0.9        # no floor found
+    assert _window_sill(window_at(9.0), 1.2, -1.25, 2.5) == 0.9        # bottom edge above the ceiling
+    assert _window_sill(window_at(-1.0), 1.2, -1.25, 2.5) == 0.9       # below the floor
     # Slightly-below-floor noise clamps to a floor-level sill, not the fallback.
-    assert _window_sill(window_at(-0.7), 1.2, -1.25) == 0.0
+    assert _window_sill(window_at(-0.7), 1.2, -1.25, 2.5) == 0.0
 
 
 # ── raw (pre-tidy) capture ────────────────────────────────────────────────

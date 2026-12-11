@@ -101,10 +101,19 @@ export interface Wall {
   elements: WallElement[]
 }
 
+/** RoomPlan's floor outline (mm) and the wall outline it was measured with —
+ *  see lib/floorPolygon. */
+export interface ScannedFloor {
+  points: [number, number][]
+  vertices: [number, number][]
+}
+
 export interface RoomGeometry {
   walls: Wall[]
   /** Polygon vertices [x, z] in mm, counter-clockwise. Auto-populated for 4-wall rooms. */
   vertices?: [number, number][]
+  /** A LiDAR scan's floor outline; counts only while `vertices` is unchanged (lib/floorPolygon). */
+  floorPolygon?: ScannedFloor
 }
 
 export type AppliedSurfaces = Record<string, string>
@@ -461,6 +470,8 @@ export interface RoomPayloadGeometry {
   }>
   /** Polygon corners as [x, z] in METRES, counter-clockwise. */
   vertices?: [number, number][]
+  /** RoomPlan's floor outline, METRES, the frame of `vertices` (LiDAR scans only). */
+  floor_polygon?: [number, number][] | null
 }
 
 export interface RoomPayload {

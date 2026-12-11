@@ -16,9 +16,20 @@ from app.api.v1.deps import CurrentUser, DbSession
 from app.core.storage import absolute_media_url, delete_file, download_file, upload_file
 from app.models.apartment import Apartment
 from app.models.room import Room
-from app.schemas.room import RoomCreate, RoomGeometry, RoomOut, RoomUpdate, Wall, WallCreate, WallElement, WallUpdate
+from app.schemas.room import (
+    RoomCreate,
+    RoomGeometry,
+    RoomOut,
+    RoomUpdate,
+    Wall,
+    WallCreate,
+    WallElement,
+    WallUpdate,
+    fit_openings,
+)
 from app.schemas.room_scan import parse_captured_room
 from app.services.room_geometry import compute_metrics as _compute_metrics_impl
+from app.services.room_geometry import keep_scanned_floor
 from app.services.room_scan_converter import convert_captured_room
 from app.services.room_scan_dedupe import retire_earlier_scans
 
@@ -144,6 +155,10 @@ async def upload_room_scan(
     usdz_key = f"scans/{current_user.id}/{uuid_module.uuid4()}.usdz"
     await upload_file(data, usdz_key, content_type="model/vnd.usdz+zip")
 
+    # The re-converted scan gets the same fitting as a new room (RoomCreate):
+    # an opening a bit taller than the ceiling or wider than a short jog wall
+    # must not 422 the upload and lose the scan.
+    fit_openings(conv.geometry, conv.ceiling_h)
     # Overwrite geometry + metrics from the server conversion (source of truth).
     room.geometry = conv.geometry.model_dump()
     room.ceiling_h = conv.ceiling_h
@@ -164,6 +179,10 @@ async def upload_room_scan(
                 "category": o.category, "x": o.x, "y": o.y,
                 "width": o.width, "depth": o.depth, "height": o.height,
                 "rotation": o.rotation_rad, "confidence": o.confidence,
+                # iOS 17 RoomPlan attributes: only when the phone sent them, so an old
+                # scan's objects keep exactly their old shape.
+                **({"attributes": o.attributes} if o.attributes else {}),
+                **({"subtype": o.subtype} if o.subtype else {}),
             }
             for o in conv.objects
         ],
@@ -365,6 +384,7 @@ async def update_room(
     if body.ceiling_h is not None:
         room.ceiling_h = body.ceiling_h
     if body.geometry is not None:
+        keep_scanned_floor(body.geometry, room.geometry)
         room.geometry = body.geometry.model_dump()
 
     if geometry_changed or ceiling_changed:
@@ -494,6 +514,8 @@ async def add_wall(room_id: UUID, wall: WallCreate, db: DbSession, current_user:
     # Add to geometry
     geometry_dict = room.geometry or {"walls": [], "vertices": None}
     geometry_dict["walls"].append(wall_obj.model_dump())
+    # A new wall is a new shape: RoomPlan's floor outline no longer fits it.
+    geometry_dict.pop("floor_polygon", None)
 
     # Validate new geometry
     geom = RoomGeometry(**geometry_dict)
@@ -553,6 +575,8 @@ async def update_wall(
     # Update wall
     if wall_update.length is not None:
         geom.walls[wall_idx].length = wall_update.length
+        # The room's shape changed: RoomPlan's floor outline no longer fits it.
+        geom.floor_polygon = None
     if wall_update.elements is not None:
         geom.walls[wall_idx].elements = wall_update.elements
 

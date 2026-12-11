@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from typing import Any, Literal
 
 from app.services.plumbing import _js_round, _room_walls, _wall_walk
+from app.services.room_scan_subtype import scan_subtypes
 
 SIZE_TOLERANCE = 0.35   # longest side further off than this: «o'lchami farq qiladi»
 SCALE_TOLERANCE = 0.12  # within this the model may be scaled to the object (scaleOverride)
@@ -29,6 +30,24 @@ SCAN_LABELS: dict[str, str] = {
     "fireplace": "Kamin", "stairs": "Zina", "other": "Boshqa narsa",
 }
 KITCHEN_SINK_LABEL = "Moyka"
+#: A scanned object's subtype (room_scan_subtype) names it more closely than its category.
+SUBTYPE_LABELS: dict[str, str] = {
+    "round_table": "Dumaloq stol", "l_table": "Burchakli stol", "coffee_table": "Jurnal stoli",
+    "dining_table": "Ovqatlanish stoli", "corner_sofa": "Burchakli divan", "armchair": "Kreslo",
+    "office_chair": "Ofis stuli", "stool": "Taburet", "dining_chair": "Stul", "shelf": "Javon",
+    "cabinet": "Shkaf",
+}
+_SHAPE = {
+    "round_table": re.compile(r"dumaloq|oval|круг|овал|round", re.I),
+    "l_table": re.compile(r"burchak|углов|corner|l-shaped|г-образ", re.I),
+    "corner_sofa": re.compile(r"burchak|углов|corner|l-shaped|г-образ|п-образ", re.I),
+    "stool": re.compile(r"taburet|табурет|stool|\bbar\b|барн", re.I),
+}
+# Subtypes a catalog piece fits by what it is for (ai_designer.infer_role).
+_SUBTYPE_ROLE = {
+    "coffee_table": "coffee_table", "dining_table": "dining_table", "armchair": "armchair",
+    "office_chair": "desk_chair", "dining_chair": "dining_chair", "shelf": "shelf", "cabinet": "wardrobe",
+}
 
 _FURNITURE_CATEGORY = {"sofa": "divan", "bed": "karavot", "table": "stol", "chair": "stul", "storage": "shkaf"}
 _ROLE_CATEGORY = {"toilet": "toilet", "bathtub": "bathtub", "sink": "sink"}
@@ -82,6 +101,8 @@ class ScanMatch:
     position_mm: int | None
     match: CatalogPick | None
     alternatives: list[CatalogPick] = field(default_factory=list)
+    #: What kind of table / sofa / chair / storage RoomPlan saw (iOS 17+), or None.
+    subtype: str | None = None
 
 
 def _opt(v: Any) -> float | None:
@@ -123,6 +144,22 @@ def _candidates(cat: str, rows: list, kitchen: bool, under_tv: bool, touches_wal
         if ok:
             out.append(r)
     return out
+
+
+def _subtype_hits(r: Any, subtypes: list[str]) -> int:
+    """How many of the scanned object's subtypes this catalog piece fits (by name or role)."""
+    if not subtypes:
+        return 0
+    name = r.name_uz or ""
+    role = None
+    hits = 0
+    for st in subtypes:
+        if st in _SHAPE:
+            hits += bool(_SHAPE[st].search(name))
+        elif st in _SUBTYPE_ROLE:
+            role = role or _role(r)
+            hits += role == _SUBTYPE_ROLE[st]
+    return hits
 
 
 def _sides(a: float, b: float) -> tuple[float, float]:
@@ -248,9 +285,13 @@ def match_scan_objects(objects: list[dict], rows: list, geometry: dict, kitchen:
         if snap and snap[0] <= math.radians(SNAP_DEG):
             rotation = snap[1]
 
-        label = SCAN_LABELS.get(cat, SCAN_LABELS["other"])
+        subtypes = scan_subtypes(cat, o.get("attributes") if isinstance(o.get("attributes"), list) else [])
+        if not subtypes and isinstance(o.get("subtype"), str) and o["subtype"] in SUBTYPE_LABELS:
+            subtypes = [o["subtype"]]
+        subtype = subtypes[0] if subtypes else None
+        label = SUBTYPE_LABELS.get(subtype or "") or SCAN_LABELS.get(cat, SCAN_LABELS["other"])
         base: dict[str, Any] = dict(
-            index=i, category=cat, label=label, confidence=conf,
+            index=i, category=cat, label=label, confidence=conf, subtype=subtype,
             size_m={"width": round(b["w"], 3), "depth": round(b["d"], 3), "height": round(b["h"], 3)},
             x_mm=_js_round(px * 1000), y_mm=_js_round(pz * 1000), rotation=rotation,
             scale=None, wall_id=None, position_mm=None, match=None, alternatives=[], size_differs=False,
@@ -280,8 +321,10 @@ def match_scan_objects(objects: list[dict], rows: list, geometry: dict, kitchen:
         for r in _candidates(cat, rows, kitchen, under_tv, bool(touching)):
             s = _score(r, ol, os_, b["h"])
             if s is not None:
-                scored.append((s, r))
-        scored.sort(key=lambda t: t[0])
+                scored.append((s, r, _subtype_hits(r, subtypes)))
+        # A piece of the kind RoomPlan saw (a round table, a corner sofa) comes before a
+        # closer-sized one of another kind; without a subtype this is the size order as before.
+        scored.sort(key=lambda t: (-t[2], t[0]))
         if not scored:
             out.append(ScanMatch(kind="furniture", default_checked=False, **base))
             continue
@@ -292,6 +335,6 @@ def match_scan_objects(objects: list[dict], rows: list, geometry: dict, kitchen:
         if abs(ratio - 1) <= SCALE_TOLERANCE and round(ratio, 2) != 1.0:
             base["scale"] = round(ratio, 2)
         base["match"] = CatalogPick.from_row(best)
-        base["alternatives"] = [CatalogPick.from_row(r) for _, r in scored[1:1 + MAX_ALTERNATIVES]]
+        base["alternatives"] = [CatalogPick.from_row(r) for _, r, _ in scored[1:1 + MAX_ALTERNATIVES]]
         out.append(ScanMatch(kind="furniture", default_checked=conf != "low", **base))
     return out

@@ -1,4 +1,4 @@
-"""Room scan phase 2 — the room's current (old) wall and floor finish.
+"""Room scan phase 2 — the room's current (old) wall, floor and ceiling finish.
 
 This module turns a vision model's ``report_finish`` tool answer into clean,
 bounded values, maps RoomPlan's captured walls onto Studio wall ids, enforces the
@@ -10,6 +10,7 @@ is dropped or clamped here, never stored as-is.
 """
 from __future__ import annotations
 
+import asyncio
 import base64
 import datetime
 import math
@@ -46,7 +47,20 @@ log = structlog.get_logger(__name__)
 FINISH_CONFIDENCE_MIN = 0.5
 
 WALL_KINDS = ("paint", "oboy", "tile", "other")
-FLOOR_TYPES = ("laminate", "parquet", "tile", "linoleum", "concrete")
+FLOOR_TYPES = ("laminate", "parquet", "tile", "linoleum", "concrete", "carpet")
+#: plain = painted plaster or plasterboard; grid = suspended grid (tiles or open cells);
+#: panels = slats, rack or cassette panels; stretch = stretch film.
+CEILING_KINDS = ("plain", "grid", "panels", "stretch", "other")
+#: What the phone may label a floor/ceiling frame (`surfaces` form field).
+SURFACE_KINDS = ("floor", "ceiling")
+#: A composite wall (#4, 2026-12-11): stripes = accent strips over the base colour every
+#: spacing_m (centre to centre); panels = panels spacing_m wide with accent-coloured joints.
+#: "none" is what the model says for a plain wall; it is never stored.
+PATTERN_TYPES = ("none", "stripes", "panels")
+ACCENT_KINDS = ("wood", "paint", "stone", "other")
+ORIENTATIONS = ("vertical", "horizontal")
+_SPACING_MIN, _SPACING_MAX = 0.1, 6.0  # m, a period or panel width
+_ACCENT_W_MIN = 0.02  # m; a stripe must also be narrower than its period
 _TILE_H_MIN, _TILE_H_MAX = 300, 3500  # mm, min inclusive, max exclusive
 _HEX = re.compile(r"^#[0-9A-Fa-f]{6}$")
 
@@ -77,6 +91,34 @@ FINISH_TOOL: dict = {
                             "minimum": _TILE_H_MIN, "maximum": _TILE_H_MAX - 1,
                             "description": "Height of the tiled band from the floor, tile only.",
                         },
+                        # Not "pattern": Gemini takes a property of that name for the regex
+                        # keyword it rejects. Stored as walls[id].pattern.
+                        "wall_pattern": {
+                            # Plain object, no type arrays (Gemini); checked on our side.
+                            "type": "object",
+                            "description": (
+                                "A composite wall: strips or panels of a second finish on "
+                                "the base colour. type none for a plain wall."
+                            ),
+                            "properties": {
+                                "type": {"type": "string", "enum": list(PATTERN_TYPES)},
+                                "accent_color": {"type": "string", "description": "#RRGGBB"},
+                                "accent_kind": {"type": "string", "enum": list(ACCENT_KINDS)},
+                                "accent_width_m": {
+                                    "type": "number",
+                                    "description": "Width of one strip in metres, stripes only.",
+                                },
+                                "spacing_m": {
+                                    "type": "number",
+                                    "description": (
+                                        "Stripes: metres from one strip's centre to the "
+                                        "next. Panels: width of one panel."
+                                    ),
+                                },
+                                "orientation": {"type": "string", "enum": list(ORIENTATIONS)},
+                            },
+                            "required": ["type"],
+                        },
                         "confidence": {"type": "number", "minimum": 0, "maximum": 1},
                     },
                     "required": ["image_index", "kind", "color", "confidence"],
@@ -98,6 +140,32 @@ FINISH_TOOL: dict = {
     },
 }
 
+_FLOOR_SCHEMA: dict = FINISH_TOOL["input_schema"]["properties"]["floor"]
+
+SURFACES_TOOL: dict = {
+    "name": "report_surfaces",
+    "description": (
+        "Report the room's CURRENT (existing, old) floor and ceiling finish as seen in "
+        "the images, each labelled floor or ceiling. Colours are #RRGGBB. Leave a "
+        "surface out when no image shows it."
+    ),
+    "input_schema": {
+        "type": "object",
+        "properties": {
+            "floor": _FLOOR_SCHEMA,
+            "ceiling": {
+                "type": "object",
+                "properties": {
+                    "kind": {"type": "string", "enum": list(CEILING_KINDS)},
+                    "color": {"type": "string", "description": "#RRGGBB"},
+                    "confidence": {"type": "number", "minimum": 0, "maximum": 1},
+                },
+                "required": ["kind", "color", "confidence"],
+            },
+        },
+    },
+}
+
 
 class FinishAnswerError(ValueError):
     """The model's answer is unusable (no tool input, or neither walls nor floor)."""
@@ -112,6 +180,38 @@ def _confidence(v: object) -> float:
     if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
         return 0.0
     return max(0.0, min(1.0, float(v)))
+
+
+def _metres(v: object, lo: float, hi: float) -> float | None:
+    """A length in metres within [lo, hi], rounded to 1 cm; ``None`` when not a usable number."""
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
+        return None
+    return round(float(v), 2) if lo <= v <= hi else None
+
+
+def _parse_pattern(p: object) -> dict | None:
+    """A wall's pattern, or ``None`` for a plain wall or anything unusable."""
+    if not isinstance(p, dict):
+        return None
+    kind = p.get("type")
+    if kind not in PATTERN_TYPES or kind == "none" or not _is_hex(p.get("accent_color")):
+        return None
+    spacing = _metres(p.get("spacing_m"), _SPACING_MIN, _SPACING_MAX)
+    if spacing is None:
+        return None
+    out: dict = {
+        "type": kind,
+        "accent_color": p["accent_color"],
+        "accent_kind": p["accent_kind"] if p.get("accent_kind") in ACCENT_KINDS else "other",
+    }
+    if kind == "stripes":
+        width = _metres(p.get("accent_width_m"), _ACCENT_W_MIN, _SPACING_MAX)
+        if width is None or width >= spacing:
+            return None
+        out["accent_width_m"] = width
+    out["spacing_m"] = spacing
+    out["orientation"] = p["orientation"] if p.get("orientation") in ORIENTATIONS else "vertical"
+    return out
 
 
 def _parse_wall(e: object, n_images: int) -> dict | None:
@@ -131,6 +231,9 @@ def _parse_wall(e: object, n_images: int) -> dict | None:
         if (not isinstance(h, bool) and isinstance(h, int)
                 and _TILE_H_MIN <= h < _TILE_H_MAX):
             out["tile_height_mm"] = h
+    pattern = _parse_pattern(e.get("wall_pattern"))
+    if pattern is not None:
+        out["pattern"] = pattern
     out["confidence"] = _confidence(e.get("confidence"))
     return out
 
@@ -142,6 +245,22 @@ def _parse_floor(f: object) -> dict | None:
         return None
     return {"type": f["type"], "color": f["color"],
             "confidence": _confidence(f.get("confidence"))}
+
+
+def _parse_ceiling(c: object) -> dict | None:
+    if not isinstance(c, dict):
+        return None
+    if c.get("kind") not in CEILING_KINDS or not _is_hex(c.get("color")):
+        return None
+    return {"kind": c["kind"], "color": c["color"],
+            "confidence": _confidence(c.get("confidence"))}
+
+
+def parse_surface_answer(tool_input: dict) -> tuple[dict | None, dict | None]:
+    """Validate a ``report_surfaces`` tool input: ``(floor, ceiling)``, each or ``None``."""
+    if not isinstance(tool_input, dict):
+        raise FinishAnswerError("surface answer is not an object")
+    return _parse_floor(tool_input.get("floor")), _parse_ceiling(tool_input.get("ceiling"))
 
 
 def parse_finish_answer(tool_input: dict, n_images: int) -> tuple[list[dict], dict | None]:
@@ -289,15 +408,113 @@ async def _safe_refund(user_id: str, room_id: str, source: str) -> None:
 
 # ── analysis ──────────────────────────────────────────────────────────────
 _PROMPT = (
-    "These images show one room. Report the room's CURRENT (existing, old) finish "
-    "by calling report_finish. For each image that shows a wall, give one wall entry "
-    "(image_index is the 0-based order of the images): the finish kind (paint, "
-    "wallpaper -> oboy, ceramic tile, or other), the dominant colour as #RRGGBB, for "
-    "wallpaper the accent (pattern) colour, and for tile the height in mm where the "
-    "tile stops if it stops below the ceiling. Also report the floor type and its "
-    "colour. Ignore furniture, decor and people. Use a low confidence when unsure."
+    "These {n} images show one room. Each image is preceded by its label "
+    "\"Image <i> of {n}\". Report the room's CURRENT (existing, old) finish by calling "
+    "report_finish. Return exactly {n} wall entries, one for EVERY image_index from 0 "
+    "to {last}, even when two images show the same wall or look alike: the finish kind "
+    "(paint, wallpaper -> oboy, ceramic tile, or other), the dominant colour as #RRGGBB, "
+    "for wallpaper the accent (pattern) colour, and for tile the height in mm where the "
+    "tile stops if it stops below the ceiling. The dominant colour is the colour of the "
+    "wall surface itself that covers the largest area of the wall: not the brightest "
+    "highlight, a reflection, a lit spot or a shadow. Ignore everything mounted on or "
+    "standing in front of the wall: TVs, monitors and other screens, lights and lamps, "
+    "windows, doors, pictures, furniture, decor and people. A dark wall stays dark even "
+    "when bright objects hang on it. If the wall is composite, add its wall_pattern: stripes "
+    "when strips of a second finish (often wood or a darker paint) run over the base, "
+    "with the strip colour, what it is, one strip's width and the distance from one "
+    "strip's centre to the next in metres (a wall is usually about 2.7 m high: use that "
+    "as the scale), and whether they run vertical or horizontal; panels when the wall is "
+    "made of large panels with visible joints, with the joint colour and one panel's "
+    "width. The colour above stays the base colour that covers most of the wall. Use "
+    "wall_pattern type none for a plain wall. Report the floor type (carpet, tile, laminate, "
+    "parquet, linoleum or concrete) and colour only if the floor is clearly visible; leave "
+    "floor out otherwise. Use a low confidence when unsure."
 )
+_SURFACES_PROMPT = (
+    "These {n} images show the floor and the ceiling of one room. Each image is preceded "
+    "by its label \"Image <i> of {n}, floor\" or \"Image <i> of {n}, ceiling\". Report "
+    "the CURRENT (existing, old) finish by calling report_surfaces. Floor: the material "
+    "(carpet: soft textile with no joints; tile: hard squares with grout lines; laminate "
+    "or parquet: wooden planks or strips; linoleum: a smooth seamless sheet; concrete: bare "
+    "or polished screed) and its dominant colour. Ceiling: the kind (plain: painted plaster "
+    "or plasterboard; grid: a suspended grid of tiles or open cells; panels: slats, rack or "
+    "cassette panels; stretch: a stretch film, often glossy; other) and the colour of the "
+    "ceiling surface or grid itself. Report the colour that covers the largest area as "
+    "#RRGGBB. Ignore lights and spot lights, lamps, vents, cables, furniture, rugs on "
+    "a different floor, people, reflections and bright highlights; a dark ceiling stays "
+    "dark around bright lights. Leave a surface out when no image shows it. Use a low "
+    "confidence when unsure."
+)
+_SYSTEM_SURFACES = "You read the existing floor and ceiling finish of a room from photos."
+_SYSTEM = "You read the existing wall and floor finish of a room from photos."
 _EXT = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/heic": "heic"}
+#: OpenAI "low" detail: one 512 px pass, ~2.8k tokens an image in gpt-4o-mini instead of
+#: ~25k for a 1280 px frame at "high". Enough for a wall's dominant colour and kind.
+IMAGE_DETAIL = "low"
+#: Floor and ceiling frames (≤ 2 each) go at "high": at 512 px a grey carpet, grey tile and
+#: concrete look alike and a ceiling grid blurs into a flat colour. ~25.5k tokens a frame in
+#: gpt-4o-mini, about $0.004; at most 4 frames, so ≤ ~$0.016 a scan on top of the walls.
+SURFACE_IMAGE_DETAIL = "high"
+
+
+def _max_tokens(n_images: int) -> int:
+    """Room for one wall entry per image (~40 tokens, ~90 with a pattern) plus the floor."""
+    return 300 + 140 * n_images
+
+
+def _request(encoded: list[tuple[str, str]], labels: list[str],
+             prompt: str = _PROMPT, detail: str = IMAGE_DETAIL) -> list[dict]:
+    n = len(encoded)
+    blocks: list[dict] = [{"type": "text", "text": prompt.format(n=n, last=n - 1)}]
+    for i, ((data, media_type), label) in enumerate(zip(encoded, labels)):
+        blocks.append({"type": "text", "text": f"Image {i} of {n}{label}:"})
+        image: dict = {"type": "image", "source": {
+            "type": "base64", "media_type": media_type, "data": data,
+        }}
+        if not vision_model().startswith("gemini"):  # OpenAI-only knob
+            image["detail"] = detail
+        blocks.append(image)
+    return [{"role": "user", "content": blocks}]
+
+
+async def _ask(encoded: list[tuple[str, str]], labels: list[str]):
+    return await call_llm(
+        model=vision_model(),
+        system=_SYSTEM,
+        messages=_request(encoded, labels),
+        tools=[FINISH_TOOL],
+        tool_choice="report_finish",
+        max_tokens=_max_tokens(len(encoded)),
+        max_retries=2,
+        timeout=60,
+    )
+
+
+async def _ask_surfaces(encoded: list[tuple[str, str]], kinds: list[str]):
+    return await call_llm(
+        model=vision_model(),
+        system=_SYSTEM_SURFACES,
+        messages=_request(encoded, [f", {k}" for k in kinds],
+                          prompt=_SURFACES_PROMPT, detail=SURFACE_IMAGE_DETAIL),
+        tools=[SURFACES_TOOL],
+        tool_choice="report_surfaces",
+        max_tokens=300,
+        max_retries=2,
+        timeout=60,
+    )
+
+
+def _tool_input(resp, name: str = "report_finish") -> dict:
+    tool = next((b for b in resp.content
+                 if isinstance(b, ToolUseBlock) and b.name == name), None)
+    if tool is None:
+        raise FinishAnswerError(f"model did not call {name}")
+    return tool.input
+
+
+def _per_wall(walls: list[dict], ids: list[str | None]) -> list[tuple[str, dict]]:
+    return [(ids[w["image_index"]], w) for w in walls
+            if w["image_index"] < len(ids) and ids[w["image_index"]] is not None]
 
 
 async def analyze_finish(
@@ -307,65 +524,103 @@ async def analyze_finish(
     source: Literal["photos", "scan_frames"],
     images: list[tuple[bytes, str]],
     wall_ids: list[str | None] | None,
+    surface_images: list[tuple[bytes, str, str]] | None = None,
 ) -> dict:
-    """One vision call over all *images*; returns the ``finish_analysis`` dict.
+    """Read the finish from *images*; returns the ``finish_analysis`` dict.
 
-    The images only exist on disk for the duration of the call and are deleted in
+    Walls: one vision call over all wall images (low detail), each labelled with its
+    index (and, for scan frames, its Studio wall id). The model tends to collapse
+    similar frames into a few answers, so for scan frames every wall id still without
+    an answer gets one follow-up call with only its frames. A failing follow-up keeps
+    the first answer.
+
+    Floor and ceiling: scan frames may come with *surface_images* ``(bytes, media type,
+    "floor" | "ceiling")``. They get their own call (high detail, ``report_surfaces``),
+    run alongside the walls; its floor wins over a floor glimpsed in wall frames. A
+    failing surface call keeps the walls. Photos never have surface images.
+
+    The images only exist on disk for the duration of the calls and are deleted in
     ``finally``. Does not charge (the router does); any failure refunds the try.
     """
+    ids = (wall_ids or []) if source == "scan_frames" else []
+    surfaces = list(surface_images or []) if source == "scan_frames" else []
     work: Path | None = None
     try:
         FINISH_WORK_DIR.mkdir(parents=True, exist_ok=True)
         work = Path(tempfile.mkdtemp(dir=FINISH_WORK_DIR))
-        blocks: list[dict] = [{"type": "text", "text": _PROMPT}]
-        for i, (data, media_type) in enumerate(images):
-            path = work / f"{i}.{_EXT.get(media_type, 'img')}"
+
+        def encode(prefix: str, data: bytes, media_type: str, i: int) -> tuple[str, str]:
+            path = work / f"{prefix}{i}.{_EXT.get(media_type, 'img')}"
             path.write_bytes(data)
-            blocks.append({"type": "image", "source": {
-                "type": "base64", "media_type": media_type,
-                "data": base64.b64encode(path.read_bytes()).decode("ascii"),
-            }})
-        resp = await call_llm(
-            model=vision_model(),
-            system="You read the existing wall and floor finish of a room from photos.",
-            messages=[{"role": "user", "content": blocks}],
-            tools=[FINISH_TOOL],
-            tool_choice="report_finish",
-            max_tokens=800,
-            max_retries=2,
-            timeout=60,
-        )
+            return base64.b64encode(path.read_bytes()).decode("ascii"), media_type
+
+        encoded = [encode("", d, t, i) for i, (d, t) in enumerate(images)]
+        surf_encoded = [encode("s", d, t, i) for i, (d, t, _) in enumerate(surfaces)]
+        surf_kinds = [k for _, _, k in surfaces]
+        labels = [
+            f", wall {ids[i]}" if i < len(ids) and ids[i] is not None else ""
+            for i in range(len(encoded))
+        ]
+
+        async def walls_pass() -> tuple[list[tuple[str, dict]], dict | None]:
+            if not encoded:
+                return [], None
+            walls, floor = parse_finish_answer(_tool_input(await _ask(encoded, labels)),
+                                               len(images))
+            if source == "photos":
+                return [("ALL", w) for w in walls], floor
+            per_image = _per_wall(walls, ids)
+            answered = {wid for wid, _ in per_image}
+            retry = [i for i in range(len(encoded))
+                     if i < len(ids) and ids[i] is not None and ids[i] not in answered]
+            log.info("finish_first_pass", room_id=room_id, images=len(encoded),
+                     entries=len(walls), walls_missing=len({ids[i] for i in retry}))
+            if retry:
+                try:
+                    more, more_floor = parse_finish_answer(
+                        _tool_input(await _ask([encoded[i] for i in retry],
+                                               [labels[i] for i in retry])),
+                        len(retry))
+                except Exception as exc:  # noqa: BLE001 — keep the first answer
+                    log.warning("finish_followup_failed", room_id=room_id,
+                                error=type(exc).__name__)
+                else:
+                    per_image += _per_wall(more, [ids[i] for i in retry])
+                    floor = floor or more_floor
+            return per_image, floor
+
+        async def surfaces_pass() -> tuple[dict | None, dict | None]:
+            if not surf_encoded:
+                return None, None
+            try:
+                found = parse_surface_answer(_tool_input(
+                    await _ask_surfaces(surf_encoded, surf_kinds), "report_surfaces"))
+            except Exception as exc:  # noqa: BLE001 — keep the walls
+                log.warning("finish_surfaces_failed", room_id=room_id,
+                            error=type(exc).__name__)
+                return None, None
+            log.info("finish_surfaces", room_id=room_id, images=len(surf_encoded),
+                     floor=found[0] is not None, ceiling=found[1] is not None)
+            return found
+
+        walls_res, (surf_floor, ceiling) = await asyncio.gather(
+            walls_pass(), surfaces_pass(), return_exceptions=False)
+        per_image, floor = walls_res
+        floor = surf_floor or floor
+        merged = {wid: {k: v for k, v in w.items() if k != "image_index"}
+                  for wid, w in merge_walls(per_image).items()}
+        if not merged and floor is None and ceiling is None:
+            raise FinishAnswerError("nothing usable in the finish answer")
     except Exception:
         await _safe_refund(user_id, room_id, source)
         raise
     finally:
         if work is not None:
             shutil.rmtree(work, ignore_errors=True)
-
-    try:
-        tool = next((b for b in resp.content
-                     if isinstance(b, ToolUseBlock) and b.name == "report_finish"), None)
-        if tool is None:
-            raise FinishAnswerError("model did not call report_finish")
-        walls, floor = parse_finish_answer(tool.input, len(images))
-        if source == "photos":
-            per_image = [("ALL", w) for w in walls]
-        else:
-            ids = wall_ids or []
-            per_image = [
-                (ids[w["image_index"]], w) for w in walls
-                if w["image_index"] < len(ids) and ids[w["image_index"]] is not None
-            ]
-        merged = {wid: {k: v for k, v in w.items() if k != "image_index"}
-                  for wid, w in merge_walls(per_image).items()}
-        if not merged and floor is None:
-            raise FinishAnswerError("nothing usable in the finish answer")
-    except Exception:
-        await _safe_refund(user_id, room_id, source)
-        raise
     return {
         "source": source,
         "analyzed_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
         "walls": merged,
         "floor": floor,
+        "ceiling": ceiling,
     }

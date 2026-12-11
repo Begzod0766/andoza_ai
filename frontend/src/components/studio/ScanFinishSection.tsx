@@ -6,9 +6,10 @@ import { ApiError } from "@/lib/api/client";
 import { errorMessage } from "@/lib/api/render";
 import { uploadFinishPhotos, type FinishAnalysis, type RoomScan } from "@/lib/api/rooms";
 import { downscaleToJpeg } from "@/lib/downscaleImage";
-import { fromAnalysis, type ExistingFinish, type FinishFloor, type FinishWall } from "@/lib/existingFinish";
+import { fromAnalysis, type ExistingFinish, type FinishCeiling, type FinishFloor, type FinishWall } from "@/lib/existingFinish";
 import { wallNumber } from "@/lib/wallLabel";
-import { ExistingFinishEditor, finishLabel } from "./design-panel/ExistingFinishEditor";
+import { ExistingFinishEditor, finishLabel, takesPattern } from "./design-panel/ExistingFinishEditor";
+import { patternSwatch } from "@/lib/wallPattern";
 
 const MIN_PHOTOS = 3;
 const MAX_PHOTOS = 6;
@@ -53,13 +54,13 @@ export function usePendingFinishPoll(roomId: string, scan: RoomScan | null | und
   }, [roomId, at, queryClient]);
 }
 
-function Swatch({ color }: { color: string }) {
-  return <span aria-hidden className="w-6 h-6 rounded-full border border-line shrink-0" style={{ backgroundColor: color }} />;
+function Swatch({ color, background }: { color: string; background?: string }) {
+  return <span aria-hidden className="w-6 h-6 rounded-full border border-line shrink-0" style={{ backgroundColor: color, backgroundImage: background }} />;
 }
 
-/** One wall (or «Hamma devorlar») or the floor: ticked while it is in existingFinish. */
-function FinishRow({ name, color, label, checked, onToggle, target }: {
-  name: string; color: string; label: string; checked: boolean; onToggle: (on: boolean) => void; target: string;
+/** One wall (or «Hamma devorlar»), the floor or the ceiling: ticked while it is in existingFinish. */
+function FinishRow({ name, color, background, label, checked, onToggle, target }: {
+  name: string; color: string; background?: string; label: string; checked: boolean; onToggle: (on: boolean) => void; target: string;
 }) {
   const { t } = useTranslation();
   const [editing, setEditing] = useState(false);
@@ -70,7 +71,7 @@ function FinishRow({ name, color, label, checked, onToggle, target }: {
         <label className="flex-1 min-w-0 min-h-11 flex items-center gap-3 cursor-pointer">
           <input type="checkbox" aria-label={name} checked={checked} onChange={(e) => onToggle(e.target.checked)}
             className="w-5 h-5 shrink-0 accent-[#2E5BFF]" />
-          <Swatch color={color} />
+          <Swatch color={color} background={background} />
           <span className="flex-1 min-w-0">
             <span className="block text-[14px] font-semibold text-ink truncate">{name}</span>
             <span className="block text-[12px] text-ink-muted truncate">{label}</span>
@@ -96,10 +97,14 @@ function AnalysisRows({ analysis }: { analysis: FinishAnalysis }) {
     const cur = useRoomStore.getState().designState.existingFinish;
     // Never null: an empty reading still records that this analysis was taken (auto-apply stays off).
     const next: ExistingFinish = cur ? { ...cur, walls: { ...cur.walls } } : { analyzedAt: analysis.analyzed_at, walls: {} };
-    const fresh = fromAnalysis(analysis, { walls: key === "floor" ? [] : [key], floor: key === "floor" });
+    const surface = key === "floor" || key === "ceiling";
+    const fresh = fromAnalysis(analysis, { walls: surface ? [] : [key], floor: key === "floor", ceiling: key === "ceiling" });
     if (key === "floor") {
       if (on && fresh.floor) next.floor = fresh.floor;
       else delete next.floor;
+    } else if (key === "ceiling") {
+      if (on && fresh.ceiling) next.ceiling = fresh.ceiling;
+      else delete next.ceiling;
     } else if (on && fresh.walls[key]) next.walls[key] = fresh.walls[key];
     else delete next.walls[key];
     setExistingFinish(next);
@@ -116,6 +121,7 @@ function AnalysisRows({ analysis }: { analysis: FinishAnalysis }) {
           : t("studio.shared.wall_n", { id: wallNumber(key) });
         return (
           <FinishRow key={key} target={key} name={name} color={w.color} label={finishLabel(t, { wall: w })}
+            background={w.pattern && takesPattern(w.kind) ? patternSwatch(w.color, w.pattern) : undefined}
             checked={!!own} onToggle={(on) => toggle(key, on)} />
         );
       })}
@@ -124,6 +130,13 @@ function AnalysisRows({ analysis }: { analysis: FinishAnalysis }) {
         return (
           <FinishRow target="floor" name={t("studio.scan_review.finish.floor")} color={f.color}
             label={finishLabel(t, { floor: f })} checked={!!ef?.floor} onToggle={(on) => toggle("floor", on)} />
+        );
+      })()}
+      {analysis.ceiling && (() => {
+        const c: FinishCeiling = ef?.ceiling ?? { kind: analysis.ceiling.kind, color: analysis.ceiling.color };
+        return (
+          <FinishRow target="ceiling" name={t("studio.scan_review.finish.ceiling")} color={c.color}
+            label={finishLabel(t, { ceiling: c })} checked={!!ef?.ceiling} onToggle={(on) => toggle("ceiling", on)} />
         );
       })()}
     </ul>

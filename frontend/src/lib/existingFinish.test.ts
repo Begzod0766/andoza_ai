@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { RENO_STAGES } from '@/lib/phases'
 import { stagedDesignState } from '@/lib/stageView'
+import { DEFAULT_CEILING_DESIGN } from '@/lib/ceilingDesigns'
 import type { DesignState } from '@/store/types'
 import type { FinishAnalysis } from '@/lib/api/rooms'
 import {
@@ -183,5 +184,91 @@ describe('safeHex', () => {
     expect(safeHex('#abc')).toBe('#aabbcc')
     expect(safeHex('beige')).toBe('#cccccc')
     expect(safeHex('')).toBe('#cccccc')
+  })
+})
+
+describe('floor and ceiling from scan frames (2026-12-11)', () => {
+  const scanned: FinishAnalysis = {
+    source: 'scan_frames',
+    analyzed_at: '2026-12-11T10:00:00Z',
+    walls: {},
+    floor: { type: 'carpet', color: '#9A9A98', confidence: 0.8 },
+    ceiling: { kind: 'grid', color: '#1C1C1C', confidence: 0.7 },
+  }
+  const withCeiling = (over: Partial<DesignState> = {}) => base({
+    existingFinish: fromAnalysis(scanned), ceiling: { design: DEFAULT_CEILING_DESIGN }, ...over,
+  })
+
+  it('fromAnalysis keeps a confident ceiling, and only the picked one with `only`', () => {
+    expect(fromAnalysis(scanned).ceiling).toEqual({ kind: 'grid', color: '#1C1C1C' })
+    expect(fromAnalysis({ ...scanned, ceiling: { kind: 'plain', color: '#FFFFFF', confidence: 0.3 } }).ceiling).toBeUndefined()
+    expect(fromAnalysis(scanned, { walls: [], floor: false }).ceiling).toBeUndefined()
+    expect(fromAnalysis(scanned, { walls: [], floor: false, ceiling: true }).ceiling).toEqual({ kind: 'grid', color: '#1C1C1C' })
+    // An analysis from before the ceiling existed.
+    expect(fromAnalysis(analysis).ceiling).toBeUndefined()
+  })
+  it('carpet draws as a plain floor in its colour', () => {
+    expect(floorTypeFor('carpet')).toBe('concrete')
+    expect(effectiveDesignState(withCeiling(), 'full', stages, walls)).toMatchObject({ floorType: 'concrete', renderFloorColor: '#9A9A98' })
+  })
+  it('the old ceiling draws in its colour until a ceiling is designed', () => {
+    const full = effectiveDesignState(withCeiling(), 'full', stages, walls)
+    expect(full.ceiling).toEqual({ design: DEFAULT_CEILING_DESIGN, settings: { color: '#1C1C1C' } })
+    // Before Bo'yoq the staged view has no ceiling design: the old one still shows.
+    expect(effectiveDesignState(withCeiling(), 'suvoq', stages, walls).ceiling).toEqual(full.ceiling)
+    // A designed ceiling (another profile, or a colour of its own) wins from Bo'yoq on.
+    const designed = withCeiling({ ceiling: { design: 'border' } })
+    expect(effectiveDesignState(designed, 'full', stages, walls).ceiling).toEqual({ design: 'border' })
+    const painted = withCeiling({ ceiling: { design: DEFAULT_CEILING_DESIGN, settings: { color: '#FAFAFA' } } })
+    expect(effectiveDesignState(painted, 'full', stages, walls).ceiling?.settings?.color).toBe('#FAFAFA')
+    // …but not before Bo'yoq, where the new ceiling is not built yet.
+    expect(effectiveDesignState(designed, 'suvoq', stages, walls).ceiling).toEqual(full.ceiling)
+  })
+  it('a stretch ceiling draws as the stretch design', () => {
+    const ds = base({ existingFinish: { analyzedAt: 'x', walls: {}, ceiling: { kind: 'stretch', color: '#FFFFFF' } } })
+    expect(effectiveDesignState(ds, 'full', stages, walls).ceiling).toEqual({ design: 'stretch', settings: { color: '#FFFFFF' } })
+  })
+  it('no old ceiling → the staged ceiling as before', () => {
+    const ds = base({ existingFinish: ef, ceiling: { design: 'border' } })
+    expect(effectiveDesignState(ds, 'full', stages, walls).ceiling).toEqual({ design: 'border' })
+    expect(effectiveDesignState(ds, 'suvoq', stages, walls).ceiling).toBeUndefined()
+  })
+})
+
+describe('wall patterns (#4, 2026-12-11)', () => {
+  const stripesApi = {
+    type: 'stripes' as const, accent_color: '#6B4A2E', accent_kind: 'wood' as const,
+    accent_width_m: 0.6, spacing_m: 2, orientation: 'vertical' as const,
+  }
+  it('fromAnalysis carries the pattern; a wall without one has none', () => {
+    const a: FinishAnalysis = {
+      source: 'scan_frames', analyzed_at: '2026-12-11T12:00:00Z', floor: null,
+      walls: {
+        '0': { kind: 'other', color: '#C9C9C6', pattern: stripesApi, confidence: 0.8 },
+        '1': { kind: 'paint', color: '#444444', confidence: 0.8 },
+      },
+    }
+    const out = fromAnalysis(a)
+    expect(out.walls['0']).toEqual({
+      kind: 'other', color: '#C9C9C6',
+      pattern: { type: 'stripes', accentColor: '#6B4A2E', accentKind: 'wood', accentWidthM: 0.6, spacingM: 2, orientation: 'vertical' },
+    })
+    expect(out.walls['1']).toEqual({ kind: 'paint', color: '#444444' })
+  })
+  it('coveringFor draws a pattern as a texture repeating every spacing_m', () => {
+    const ctx = { fillStyle: '', fillRect: vi.fn(), globalAlpha: 1 }
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(ctx as unknown as CanvasRenderingContext2D)
+    vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/png;base64,PAT')
+    const pattern = { type: 'panels' as const, accentColor: '#111111', accentKind: 'other' as const, spacingM: 1.25, orientation: 'vertical' as const }
+    expect(coveringFor({ kind: 'other', color: '#555555', pattern })).toEqual({
+      kind: 'texture', url: 'data:image/png;base64,PAT', color: '#555555',
+      repeatX: 0.8, repeatY: 1, offsetX: 0, offsetY: 0, rotation: 0,
+    })
+  })
+  it('coveringFor: without a canvas a pattern falls back to paint; tile and oboy ignore it', () => {
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
+    const pattern = { type: 'panels' as const, accentColor: '#111111', accentKind: 'other' as const, spacingM: 1.2, orientation: 'vertical' as const }
+    expect(coveringFor({ kind: 'paint', color: '#555555', pattern })).toEqual({ kind: 'paint', color: '#555555' })
+    expect(coveringFor({ kind: 'oboy', color: '#555555', pattern })).toMatchObject({ kind: 'oboy' })
   })
 })

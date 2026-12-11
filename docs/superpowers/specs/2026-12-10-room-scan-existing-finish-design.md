@@ -207,3 +207,44 @@ In `ios/Runner/RoomScan/RoomScanViewController.swift` (and `MultiRoomScanViewCon
   - removing a new finish brings the old one back.
 - Mobile 375×812 screenshots: a room showing its old finish, the «Devor va pol» list, the photo fallback, and Demontaj with an «AI taklifi» row.
 - One real analysis on a sample photo only if the owner allows it. Otherwise the report says it is untested with the real model.
+
+## Addendum 2026-12-11 — floor and ceiling frames
+
+Owner's office check (room d69defc2): the carpet was read as «tile» or not at all, the black
+open-grid ceiling was never analysed, the dark back wall came out light grey.
+
+- `POST /rooms/{id}/room-scan/frames` takes two more optional fields: `surface_frames` (JPEG files)
+  and `surfaces` (JSON list, `"floor"` or `"ceiling"` per file, ≤ 2 of each). `frames` and
+  `wall_indexes` are optional now, but one of the two parts must be there. Apps from before
+  ignore the new fields; this server ignores nothing old.
+- Floor/ceiling frames get their own call (`report_surfaces`, detail `high`), run alongside the
+  wall call; its floor wins. A failing surface call keeps the walls.
+- `finish_analysis.ceiling = {kind: plain|grid|panels|stretch|other, color, confidence} | null`;
+  `floor.type` may be `carpet`.
+- The wall prompt asks for the colour covering the largest wall area and to ignore TVs, screens,
+  lights, windows, doors, furniture, reflections and highlights.
+- Cost (gpt-4o-mini): walls ~2.8k tokens a frame (low); floor/ceiling ~25.5k a frame (high),
+  ≤ 4 frames ≈ 102k tokens ≈ $0.016. A typical scan (8 wall + 4 surface frames) ≈ 125k input
+  tokens ≈ $0.02.
+- Studio: the old ceiling draws in its colour until a ceiling is designed (Bo'yoq on); a stretch
+  film as the stretch design. Carpet draws as a plain floor and suggests the «board» strip.
+
+## Addendum 2026-12-11 — wall patterns (#4)
+
+The owner's office walls are light grey concrete-look panels with vertical walnut strips, and
+one dark grey panelled wall; one colour per wall drew them flat.
+
+- Each wall entry may carry `pattern = {type: stripes|panels, accent_color, accent_kind:
+  wood|paint|stone|other, accent_width_m (stripes only), spacing_m, orientation:
+  vertical|horizontal}`. Absent for a plain wall. The wall's `color` stays the base colour, so old
+  clients keep drawing the base.
+- stripes: strips `accent_width_m` wide, `spacing_m` from centre to centre (width < spacing).
+  panels: panels `spacing_m` wide with joints in `accent_color`.
+- The model is asked for `wall_pattern` (Gemini reads a property called `pattern` as the regex
+  keyword it rejects); junk (`none`, bad hex, width ≥ spacing, spacing outside 0.1–6 m) drops the
+  pattern and keeps the wall.
+- Wall frames stay at `low` detail: at 512 px a 0.5 m strip is ~60 px wide.
+- Studio: the pattern draws as a procedural texture (one period, repeated every `spacing_m`);
+  the scan sheet's «Boshqacha» edits type, accent colour and kind, width, spacing, direction.
+- Cost: output grows by ~50 tokens a wall entry, max_tokens is 300 + 140 n; about $0.0003 a scan.
+- Not done: a single horizontal band (dado) — not repeating; tile height already covers the usual case.

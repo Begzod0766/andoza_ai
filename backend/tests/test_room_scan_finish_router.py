@@ -265,3 +265,70 @@ def test_review_flags_lock_the_row_and_keep_the_other_flag(tail, body, other, mi
     assert r.status_code == 200
     assert calls == [{"with_for_update": True}]
     assert room.room_scan[other] is True and room.room_scan[mine] is True
+
+
+# ── floor and ceiling frames (2026-12-11) ──────────────────────────────────
+def _surface_frames(n):
+    return [("surface_frames", (f"s{i}.jpg", _JPG + bytes([i]), "image/jpeg")) for i in range(n)]
+
+
+def test_frames_pass_floor_and_ceiling_frames_with_their_kind():
+    room = _room()
+    ids = captured_wall_ids(room.room_scan["raw"], room.geometry)
+    client, _ = _client(room)
+    a, c, pa, pc = _patches()
+    with pa, pc:
+        r = client.post(_url(room, "frames"), files=_frames(2) + _surface_frames(3),
+                        data={"wall_indexes": "[0,1]",
+                              "surfaces": json.dumps(["floor", "ceiling", "floor"])})
+    assert r.status_code == 200, r.text
+    kw = a.await_args.kwargs
+    assert kw["wall_ids"] == [ids[0], ids[1]]
+    assert [(k, t) for _, t, k in kw["surface_images"]] == [
+        ("floor", "image/jpeg"), ("ceiling", "image/jpeg"), ("floor", "image/jpeg")]
+    assert kw["surface_images"][1][0] == _JPG + bytes([1])
+
+
+def test_old_clients_send_no_surface_frames():
+    room = _room()
+    client, _ = _client(room)
+    a, c, pa, pc = _patches()
+    with pa, pc:
+        r = client.post(_url(room, "frames"), files=_frames(1), data={"wall_indexes": "[0]"})
+    assert r.status_code == 200, r.text
+    assert a.await_args.kwargs["surface_images"] == []
+
+
+def test_floor_and_ceiling_frames_alone_are_enough():
+    room = _room()
+    client, _ = _client(room)
+    a, c, pa, pc = _patches()
+    with pa, pc:
+        r = client.post(_url(room, "frames"), files=_surface_frames(2),
+                        data={"surfaces": '["floor","ceiling"]'})
+    assert r.status_code == 200, r.text
+    assert a.await_args.kwargs["wall_ids"] == []
+    assert len(a.await_args.kwargs["surface_images"]) == 2
+
+
+def test_frames_rejects_bad_surfaces():
+    room = _room()
+    client, _ = _client(room)
+    a, c, pa, pc = _patches()
+    with pa, pc:
+        cases = [
+            ('["floor"]', 2),                       # count mismatch
+            ('["floor","wall"]', 2),                 # unknown kind
+            ('["floor","floor","floor"]', 3),        # > 2 of one kind
+            ("nope", 1),
+            (None, 1),                               # files without kinds
+        ]
+        for kinds, k in cases:
+            data = {"wall_indexes": "[0]"}
+            if kinds is not None:
+                data["surfaces"] = kinds
+            r = client.post(_url(room, "frames"), files=_frames(1) + _surface_frames(k), data=data)
+            assert r.status_code == 422, (kinds, r.text)
+        r = client.post(_url(room, "frames"), data={"wall_indexes": "[]"})
+        assert r.status_code == 422, r.text
+    c.assert_not_awaited()

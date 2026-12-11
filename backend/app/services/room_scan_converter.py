@@ -24,6 +24,7 @@ from dataclasses import dataclass, field
 
 from app.schemas.room import RoomGeometry, Wall, WallElement
 from app.schemas.room_scan import CapturedRoom, ScanSurface, ScanTransform
+from app.services.room_scan_subtype import scan_subtypes
 from app.services.service_features import detect_service_features
 
 # Tuning — must match the Dart converter's constants.
@@ -32,10 +33,12 @@ _STRAIGHTEN_TOL_DEG = 3.0
 _WALL_STEP_M = 0.05
 _COLLINEAR_TOL_DEG = 8.0
 _MIN_H, _MAX_H, _DEFAULT_H = 2.0, 5.0, 2.8
-# Sill limits, all measured from the room's own floor plane.
-_MAX_SILL_M = 2.5          # schema cap (RoomGeometry.WallElement)
-_SILL_SLACK_M = 0.25       # tolerate a little noise below the floor
+# Sill limits, all measured from the room's own floor plane. There is no fixed
+# upper cap: a clerestory window sits ~3.6 m up in a 4.4 m room. The room's own
+# ceiling bounds it (a sill above the ceiling is bad data).
+_SILL_SLACK_M = 0.25       # tolerate a little noise below the floor / above the ceiling
 _FALLBACK_SILL_M = 0.9     # only for missing / absurd data
+_MIN_OPENING_M = 0.3       # WallElement's minimum height: what must fit under the ceiling
 
 Point = tuple[float, float]
 
@@ -50,6 +53,10 @@ class ScanObjectPlacement:
     height: float
     rotation_rad: float
     confidence: str
+    #: RoomPlan attribute values (iOS 17+); empty for older scans.
+    attributes: list[str] = field(default_factory=list)
+    #: The most telling of `scan_subtypes` ("round_table", "corner_sofa"...), or None.
+    subtype: str | None = None
 
 
 @dataclass
@@ -289,20 +296,31 @@ def _floor_level(walls: list[ScanSurface]) -> float | None:
     return min(bases) if bases else None
 
 
-def _window_sill(s: ScanSurface, height: float, floor_y: float | None) -> float:
+def _window_sill(s: ScanSurface, height: float, floor_y: float | None,
+                 ceiling: float) -> float:
     """Height of a window's lower edge above the floor, in metres.
 
     The surface transform's Y is the opening's *centre* in RoomPlan world
     space; subtracting the floor plane is what makes it a sill. The old code
     used the absolute world Y, which on every real scan is negative and so hit
     the fallback every time.
+
+    The real sill is kept up to ``ceiling - _MIN_OPENING_M`` (a high window
+    stays high; ``fit_openings`` then trims its height under the ceiling). Until
+    2026-12-11 anything above 2.5 m fell back to 0.9 m, so the clerestory
+    windows of a 4.39 m room (real sills ~3.6 m) were saved at 0.9 m. The
+    fallback is only for bad data: non-finite, well below the floor, or with
+    the bottom edge above the ceiling.
     """
     if floor_y is None:
         return _FALLBACK_SILL_M
     sill = s.transform.m[13] - height / 2.0 - floor_y
-    if not math.isfinite(sill) or sill < -_SILL_SLACK_M or sill > _MAX_SILL_M:
+    if (not math.isfinite(sill) or sill < -_SILL_SLACK_M
+            or sill > ceiling + _SILL_SLACK_M):
         return _FALLBACK_SILL_M
-    return max(0.0, sill)  # a hair below the floor plane is measurement noise
+    # A hair below the floor plane is measurement noise; a sill so high that
+    # not even a minimum opening fits is lowered just enough for one.
+    return max(0.0, min(sill, ceiling - _MIN_OPENING_M))
 
 
 def _clamp(v: float, lo: float, hi: float) -> float:
@@ -393,7 +411,12 @@ def _captured_dump(room: CapturedRoom) -> dict:
         "doors": [_surface_dump(d) for d in room.doors],
         "windows": [_surface_dump(w) for w in room.windows],
         "openings": [_surface_dump(o) for o in room.openings],
-        "objects": [{**_surface_dump(o), "category": o.category.value} for o in room.objects],
+        "objects": [{**_surface_dump(o), "category": o.category.value,
+                     **({"attributes": list(o.attributes)} if o.attributes else {})}
+                    for o in room.objects],
+        **({"floors": [[_rp(p) for p in f] for f in room.floors]} if room.floors else {}),
+        **({"sections": [{"label": s.label, "center": [_r(s.center.x), _r(s.center.y), _r(s.center.z)],
+                          "story": s.story} for s in room.sections]} if room.sections else {}),
     }
 
 
@@ -466,7 +489,7 @@ def convert_captured_room(room: CapturedRoom) -> RoomScanConversion:
                 type=el_type,  # type: ignore[arg-type]
                 width=_clamp(s.dimensions.x, 0.3, 5.0),
                 height=height,
-                sill_height=(_window_sill(s, height, floor_y)
+                sill_height=(_window_sill(s, height, floor_y, ceiling)
                              if el_type == "deraza" else 0.0),
                 position=_clamp(pos, 0.0, 1.0),
             ))
@@ -482,7 +505,10 @@ def convert_captured_room(room: CapturedRoom) -> RoomScanConversion:
     walls = [
         Wall(
             id=str(i),
-            length=_clamp(_dist(corners[i], corners[(i + 1) % n]), 0.51, 24.9),
+            # The true edge (RoomGeometry rewrites it from the corners anyway):
+            # clamping a short jog up to 0.51 m made the stored length disagree
+            # with the outline the studio draws.
+            length=_clamp(_dist(corners[i], corners[(i + 1) % n]), 0.051, 24.9),
             elements=openings_per_wall[i],
         )
         for i in range(n)
@@ -492,6 +518,7 @@ def convert_captured_room(room: CapturedRoom) -> RoomScanConversion:
     geometry = RoomGeometry(
         walls=walls if len(walls) >= 3 else _fallback_walls(),
         vertices=[(c[0], c[1]) for c in corners] if n >= 3 else None,
+        floor_polygon=_floor_outline(room.floors, origin) if n >= 3 else None,
     )
 
     objects = [
@@ -504,6 +531,8 @@ def convert_captured_room(room: CapturedRoom) -> RoomScanConversion:
             height=o.dimensions.y,
             rotation_rad=o.transform.y_rotation_rad,
             confidence=o.confidence.value,
+            attributes=list(o.attributes),
+            subtype=next(iter(scan_subtypes(o.category.value, o.attributes)), None),
         )
         for o in room.objects
     ]
@@ -514,6 +543,17 @@ def convert_captured_room(room: CapturedRoom) -> RoomScanConversion:
                          floor_y, closure_gap, raw_openings),
         features=detect_service_features(room.walls, objects, corners, origin, ceiling),
     )
+
+
+def _floor_outline(floors: list[list[Point]], origin: Point) -> list[Point] | None:
+    """RoomPlan's largest floor outline in the walls' frame (minus the same
+    origin), tidied like the walls (±3° snap, 5 cm lengths). RoomGeometry then
+    keeps it only if it is a sane outline lining up with the walls."""
+    if not floors:
+        return None
+    largest = max(floors, key=lambda f: abs(_polygon_area(f)))
+    local = _ensure_ccw([_sub(p, origin) for p in largest])
+    return _straighten(local) if len(local) >= 3 else None
 
 
 def _fallback_walls() -> list[Wall]:

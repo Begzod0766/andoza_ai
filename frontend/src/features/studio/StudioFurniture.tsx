@@ -12,6 +12,7 @@ import { drawnAt, furnitureStage } from '@/lib/stageView'
 import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
 import { Html, useGLTF } from "@react-three/drei";
+import { withOriginalFallback } from "@/lib/modelFallback";
 import { FurniturePlaceholder, appearScale, placeholderSize, type PlaceholderSize } from "./FurniturePlaceholder";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import { useRoomStore } from "@/store/roomStore";
@@ -224,7 +225,7 @@ export function FurnitureItem({ item }: { item: PlacedFurniture }) {
   const entry = useFurnitureEntry(item.furniture_id)
   const shift = useDrawnShift(item)
   const modelPath = entry?.modelPath ?? ''
-  const { scene } = useGLTF(modelPath || '/models/table_boconcept_hauge.glb')
+  const { scene } = useGLTF(modelPath || '/models/table_boconcept_hauge.glb', true, true, withOriginalFallback)
   // Only user-imported models are worth reporting on — catalog GLBs are known good
   const debugLabel = entry && 'blobId' in entry ? entry.id : undefined
   // Depends on `debugLabel` (a string), NOT on `entry` (an object): the clone's
@@ -365,7 +366,7 @@ export function DraggableFurnitureItem({
   const entry = useFurnitureEntry(item.furniture_id)
   const shift = useDrawnShift(item)
   const modelPath = entry?.modelPath ?? ''
-  const { scene } = useGLTF(modelPath || '/models/table_boconcept_hauge.glb')
+  const { scene } = useGLTF(modelPath || '/models/table_boconcept_hauge.glb', true, true, withOriginalFallback)
   // Only user-imported models are worth reporting on — catalog GLBs are known good
   const debugLabel = entry && 'blobId' in entry ? entry.id : undefined
   // Depends on `debugLabel` (a string), NOT on `entry` (an object): the clone's

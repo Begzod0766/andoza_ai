@@ -125,7 +125,8 @@ async def test_result_has_full_contract():
     assert res["source"] == "photos"
     ts = datetime.datetime.fromisoformat(res["analyzed_at"])
     assert ts.tzinfo is not None
-    assert set(res) == {"source", "analyzed_at", "walls", "floor"}
+    assert set(res) == {"source", "analyzed_at", "walls", "floor", "ceiling"}
+    assert res["ceiling"] is None
     assert res["walls"]["ALL"]["kind"] == "paint"
     assert res["floor"] == floor
 
@@ -204,7 +205,7 @@ async def test_result_never_contains_image_bytes():
 ])
 async def test_answer_with_nothing_usable_is_failure_and_refunds(redis, source, walls, wall_ids):
     await rf.charge_finish("u", "r", source)
-    m = AsyncMock(return_value=_answer(walls, {"type": "carpet", "color": "#112233", "confidence": 0.9}))
+    m = AsyncMock(return_value=_answer(walls, {"type": "marble", "color": "#112233", "confidence": 0.9}))
     with patch("app.services.room_finish.call_llm", m):
         with pytest.raises(rf.FinishAnswerError):
             await rf.analyze_finish(user_id="u", room_id="r", source=source,
@@ -229,3 +230,143 @@ async def test_stored_walls_have_no_image_index_and_call_has_timeout():
                                       images=IMGS[:1], wall_ids=None)
     assert "image_index" not in res["walls"]["ALL"]
     assert m.await_args.kwargs["timeout"] == 60
+
+
+# ── every wall gets an answer (prod 2026-12-10: 6–7 frames → only 3 walls) ──
+SIX = [(b"\xff\xd8" + bytes([i]), "image/jpeg") for i in range(6)]
+
+
+def _images_in(kw):
+    return [b for b in kw["messages"][0]["content"] if b["type"] == "image"]
+
+
+def _texts_in(kw):
+    return [b["text"] for b in kw["messages"][0]["content"] if b["type"] == "text"]
+
+
+async def test_missing_walls_get_one_followup_with_only_their_frames():
+    ids = ["0", "2", "3", "1", "1", "1"]
+    first = _answer([_wall(0, color="#000000"), _wall(1, color="#222222"), _wall(2, color="#333333")])
+    # Follow-up has the three wall-"1" frames, re-indexed 0..2.
+    second = _answer([_wall(0, 0.5, "#111111"), _wall(2, 0.9, "#121212")])
+    m = AsyncMock(side_effect=[first, second])
+    with patch("app.services.room_finish.call_llm", m):
+        res = await rf.analyze_finish(user_id="u", room_id="r", source="scan_frames",
+                                      images=SIX, wall_ids=ids)
+    assert m.await_count == 2
+    follow = m.await_args_list[1].kwargs
+    assert [b["source"]["data"] for b in _images_in(follow)] == [
+        rf.base64.b64encode(SIX[i][0]).decode() for i in (3, 4, 5)]
+    assert "Image 0 of 3, wall 1:" in _texts_in(follow)
+    assert set(res["walls"]) == {"0", "1", "2", "3"}
+    assert res["walls"]["1"]["color"] == "#121212"
+    assert res["walls"]["2"]["color"] == "#222222"
+
+
+async def test_no_followup_when_every_wall_answered():
+    m = AsyncMock(return_value=_answer([_wall(0), _wall(1), _wall(2)]))
+    with patch("app.services.room_finish.call_llm", m):
+        res = await rf.analyze_finish(user_id="u", room_id="r", source="scan_frames",
+                                      images=IMGS, wall_ids=["0", "1", "1"])
+    m.assert_awaited_once()
+    assert set(res["walls"]) == {"0", "1"}
+
+
+async def test_failing_followup_keeps_first_answer_and_does_not_refund(redis):
+    await rf.charge_finish("u", "r", "scan_frames")
+    m = AsyncMock(side_effect=[_answer([_wall(0)]), RuntimeError("boom")])
+    with patch("app.services.room_finish.call_llm", m):
+        res = await rf.analyze_finish(user_id="u", room_id="r", source="scan_frames",
+                                      images=IMGS[:2], wall_ids=["0", "1"])
+    assert set(res["walls"]) == {"0"}
+    assert await _count(redis, "u", "finish_scan_frames:r") == 1
+
+
+async def test_photos_never_followup():
+    m = AsyncMock(return_value=_answer([_wall(0)]))
+    with patch("app.services.room_finish.call_llm", m):
+        await rf.analyze_finish(user_id="u", room_id="r", source="photos",
+                                images=IMGS, wall_ids=None)
+    m.assert_awaited_once()
+
+
+async def test_wall_indexes_map_through_captured_wall_ids():
+    """Router flow: frame wall_indexes → captured_wall_ids → Studio ids in the result."""
+    from tests.test_room_finish import _convert
+    _, conv = _convert("captured_room_rect.json")
+    ids = rf.captured_wall_ids(conv.raw, conv.geometry.model_dump())
+    wall_indexes = [3, 0, 2, 1]  # phone order differs from captured order
+    wall_ids = [ids[i] for i in wall_indexes]
+    first = _answer([_wall(0, color="#000003"), _wall(1, color="#000000")])
+    second = _answer([_wall(0, color="#000002"), _wall(1, color="#000001")])
+    m = AsyncMock(side_effect=[first, second])
+    imgs = SIX[:4]
+    with patch("app.services.room_finish.call_llm", m):
+        res = await rf.analyze_finish(user_id="u", room_id="r", source="scan_frames",
+                                      images=imgs, wall_ids=wall_ids)
+    assert set(res["walls"]) == set(ids)
+    for k, cap in enumerate(wall_indexes):
+        assert res["walls"][ids[cap]]["color"] == f"#00000{cap}"
+    labels = _texts_in(m.await_args_list[0].kwargs)
+    assert f"Image 0 of 4, wall {ids[3]}:" in labels
+
+
+async def test_floor_stays_null_when_no_frame_shows_it():
+    m = AsyncMock(return_value=_answer([_wall(0), _wall(1)]))
+    with patch("app.services.room_finish.call_llm", m):
+        res = await rf.analyze_finish(user_id="u", room_id="r", source="scan_frames",
+                                      images=IMGS[:2], wall_ids=["0", "1"])
+    assert res["floor"] is None
+    assert set(res["walls"]) == {"0", "1"}
+
+
+async def test_low_detail_and_room_for_every_entry(monkeypatch):
+    monkeypatch.setattr(rf, "vision_model", lambda: "gpt-4o-mini")
+    m = AsyncMock(return_value=_answer([_wall(i) for i in range(6)]))
+    with patch("app.services.room_finish.call_llm", m):
+        await rf.analyze_finish(user_id="u", room_id="r", source="scan_frames",
+                                images=SIX, wall_ids=["0", "1", "2", "3", "4", "5"])
+    kw = m.await_args.kwargs
+    assert all(b["detail"] == "low" for b in _images_in(kw))
+    assert kw["max_tokens"] >= 6 * 60
+    assert rf._max_tokens(24) >= 24 * 60  # 24 frames × ~45 tokens must fit at the cap
+    assert "exactly 6 wall entries" in _texts_in(kw)[0]
+
+
+async def test_gemini_gets_no_detail_key(monkeypatch):
+    monkeypatch.setattr(rf, "vision_model", lambda: "gemini-2.5-flash-lite")
+    m = AsyncMock(return_value=_answer([_wall(0)]))
+    with patch("app.services.room_finish.call_llm", m):
+        await rf.analyze_finish(user_id="u", room_id="r", source="photos",
+                                images=IMGS[:1], wall_ids=None)
+    assert "detail" not in _images_in(m.await_args.kwargs)[0]
+
+
+def test_openai_conversion_passes_detail():
+    from app.services.llm import _to_openai_messages
+    msgs = _to_openai_messages([{"role": "user", "content": [
+        {"type": "image", "detail": "low",
+         "source": {"type": "base64", "media_type": "image/jpeg", "data": "AA=="}},
+        {"type": "image",
+         "source": {"type": "base64", "media_type": "image/jpeg", "data": "AA=="}},
+    ]}])
+    parts = msgs[0]["content"]
+    assert parts[0]["image_url"]["detail"] == "low"
+    assert "detail" not in parts[1]["image_url"]
+
+
+async def test_pattern_reaches_the_result_and_prompt_asks_for_it():
+    stripes = {"type": "stripes", "accent_color": "#6B4A2E", "accent_kind": "wood",
+               "accent_width_m": 0.6, "spacing_m": 2.0, "orientation": "vertical"}
+    m = AsyncMock(return_value=_answer([{**_wall(0), "kind": "other", "wall_pattern": stripes}]))
+    with patch("app.services.room_finish.call_llm", m):
+        res = await rf.analyze_finish(user_id="u", room_id="r", source="scan_frames",
+                                      images=IMGS[:1], wall_ids=["0"])
+    assert res["walls"]["0"]["pattern"] == stripes
+    prompt = _texts_in(m.await_args.kwargs)[0]
+    assert "wall_pattern" in prompt and "stripes" in prompt and "panels" in prompt
+
+
+def test_max_tokens_has_room_for_a_pattern_on_every_entry():
+    # A wall entry with a pattern is ~90 tokens.
+    assert rf._max_tokens(24) >= 24 * 110

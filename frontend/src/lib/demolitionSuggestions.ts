@@ -22,7 +22,7 @@ export function wallSuggestion(old: FinishWall['kind'], _picked: WallCovering): 
 }
 
 export function floorSuggestion(old: FinishFloor['type']): FloorStrip | null {
-  if (old === 'laminate' || old === 'parquet' || old === 'linoleum') return 'board'
+  if (old === 'laminate' || old === 'parquet' || old === 'linoleum' || old === 'carpet') return 'board'
   if (old === 'tile') return 'tile'
   return null
 }

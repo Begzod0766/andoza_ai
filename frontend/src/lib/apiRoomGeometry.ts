@@ -24,6 +24,7 @@
  * into millimetres by `apiPositionToStoreMm` rather than by hand here.
  */
 import { nanoid } from 'nanoid'
+import { apiFloorToStore, storeFloorToApi } from '@/lib/floorPolygon'
 import { apiPositionToStoreMm, wallElementsToApiPositions } from '@/lib/wallPositions'
 import type { RoomGeometry, RoomPayloadGeometry, WallElement } from '@/store/types'
 import type { RoomGeometryData } from '@/lib/api/rooms'
@@ -69,6 +70,25 @@ export function roomScopedElementId(roomId: string): MintElementId {
 }
 
 /**
+ * Each wall's length as its outline edge `vertices[i] → vertices[i + 1]`
+ * (millimetres), or `null` when the lengths are the truth: no outline, a wall
+ * count that does not pair with it, or a legacy A/B/C/D rectangle (drawn from
+ * its lengths; its vertices are generated from them). Mirrors the server's
+ * `sync_wall_lengths_to_vertices`.
+ */
+export function polygonEdgeLengthsMm(
+  wallIds: readonly string[],
+  vertices: readonly (readonly [number, number])[] | undefined,
+): number[] | null {
+  if (!vertices || vertices.length < 3 || vertices.length !== wallIds.length) return null
+  if (wallIds.length === 4 && ['A', 'B', 'C', 'D'].every((id, i) => wallIds[i] === id)) return null
+  return vertices.map(([x1, z1], i) => {
+    const [x2, z2] = vertices[(i + 1) % vertices.length]
+    return Math.round(Math.hypot(x2 - x1, z2 - z1))
+  })
+}
+
+/**
  * API geometry → store geometry, or `null` when there is nothing to convert.
  *
  * `null` rather than a default room on purpose: the two callers want different
@@ -87,13 +107,21 @@ export function apiGeometryToStoreGeometry(
     Math.round(xM * 1000),
     Math.round(zM * 1000),
   ]) as [number, number][] | undefined
+  // A polygon room is drawn from its outline, so each wall's length is its
+  // edge. The stored number can disagree: the mobile app clamps every wall to
+  // at least 0.51 m, so a 0.25 m jog arrived as 0.51 m (prod room 9fda9652,
+  // 2026-12-10). The server now rewrites lengths from the vertices on save
+  // (RoomGeometry._normalize_polygon); this keeps rooms saved before that
+  // agreeing with themselves — the openings on that wall are placed against
+  // the length the shell draws.
+  const edgeMm = polygonEdgeLengthsMm(api.walls.map((w) => w.id), vertices)
   return {
-    walls: api.walls.map((w) => {
+    walls: api.walls.map((w, wi) => {
       // `hinge` arrives as start/end along this wall's position axis; the
       // store says left/right as seen from inside, which depends on how the
       // wall's frame is turned (and so on the outline's winding).
       const startIsLeft = wallStartIsLeft({ walls: api.walls, vertices }, w.id)
-      const lengthMm = Math.round(w.length * 1000)
+      const lengthMm = edgeMm?.[wi] ?? Math.round(w.length * 1000)
       return {
         id: w.id,
         length: lengthMm,
@@ -127,6 +155,10 @@ export function apiGeometryToStoreGeometry(
       }
     }),
     vertices,
+    ...((): Pick<RoomGeometry, 'floorPolygon'> => {
+      const floorPolygon = apiFloorToStore(api.floor_polygon, vertices)
+      return floorPolygon ? { floorPolygon } : {}
+    })(),
   }
 }
 
@@ -167,5 +199,11 @@ export function storeGeometryToApiGeometry(geometry: RoomGeometry): RoomGeometry
     ...(geometry.vertices
       ? { vertices: geometry.vertices.map(([x, z]) => [x / 1000, z / 1000] as [number, number]) }
       : {}),
+    // The scanned floor, only while the outline it was measured with is
+    // unchanged (lib/floorPolygon); otherwise the server drops it too.
+    ...((): Pick<RoomGeometryData, 'floor_polygon'> => {
+      const floor = storeFloorToApi(geometry)
+      return floor ? { floor_polygon: floor } : {}
+    })(),
   } as RoomGeometryData
 }

@@ -831,10 +831,9 @@ export function chamferedPrismGeometry(
 //
 // Clipping planes only express convex boundaries, so an L-shaped room can't
 // use them. Instead, pieces are clipped analytically: fully-inside pieces stay
-// instanced, boundary-crossing pieces are cut against the near wall edges and
-// merged into one static mesh, outside pieces are dropped. At a reflex (inner)
-// corner the two half-plane cuts remove a wedge of at most one plank — a small
-// dark notch under the baseboard, invisible in practice.
+// instanced, boundary-crossing pieces are cut against the outline's convex
+// cells (convexCells) and merged into one static mesh, outside pieces are
+// dropped.
 
 /** Even-odd point-in-polygon (handles concave outlines). */
 function pointInPoly(px: number, pz: number, poly: Vec2[]): boolean {
@@ -876,65 +875,120 @@ function clipByLine(poly: Vec2[], ax: number, az: number, bx: number, bz: number
   return out
 }
 
-function segsCross(p: Vec2, p2: Vec2, q: Vec2, q2: Vec2): boolean {
-  const d = (a: Vec2, b: Vec2, c: Vec2) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
-  const d1 = d(q, q2, p), d2 = d(q, q2, p2), d3 = d(p, p2, q), d4 = d(p, p2, q2)
-  return ((d1 > 0) !== (d2 > 0)) && ((d3 > 0) !== (d4 > 0))
+/**
+ * Split a simple room outline into convex cells (CCW), once per floor.
+ *
+ * At each reflex (inner) vertex the outline is cut along the extension of the
+ * wall arriving there, up to the first wall that extension meets, until no
+ * reflex vertex is left. In a squared room the cuts therefore run along wall
+ * lines — the seam a fitter would saw a plank on — rather than across it.
+ *
+ * This replaced a per-plank "clip by the half-plane of every wall the plank
+ * touches" that split only at ONE reflex vertex per pair of walls: two reflex
+ * corners in a row (a pillar or a jog sticking into the room, prod room
+ * 9fda9652 on 2026-12-10) had the second wall's half-plane cut the floor away
+ * beside the pillar, leaving black strips of under-slab along it.
+ */
+export function convexCells(outline: Vec2[], depth = 0): Vec2[][] {
+  const p = cleanPoly(ensureCCW(outline))
+  const n = p.length
+  if (n < 3) return []
+  if (depth > 64) return [p]
+  const cross = (o: Vec2, a: Vec2, b: Vec2) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+  let i = -1
+  for (let k = 0; k < n; k++) {
+    const a = p[(k - 1 + n) % n], v = p[k], b = p[(k + 1) % n]
+    const la = Math.hypot(v[0] - a[0], v[1] - a[1]), lb = Math.hypot(b[0] - v[0], b[1] - v[1])
+    if (cross(a, v, b) < -1e-6 * la * lb) { i = k; break }
+  }
+  if (i < 0) return [p]
+  const v = p[i], prev = p[(i - 1 + n) % n]
+  const dl = Math.hypot(v[0] - prev[0], v[1] - prev[1])
+  const dx = (v[0] - prev[0]) / dl, dz = (v[1] - prev[1]) / dl
+  let bestT = Infinity, bestJ = -1, hit: Vec2 = v
+  for (let j = 0; j < n; j++) {
+    if (j === i || j === (i - 1 + n) % n) continue
+    const a = p[j], b = p[(j + 1) % n]
+    const ex = b[0] - a[0], ez = b[1] - a[1]
+    const den = dx * ez - dz * ex
+    if (Math.abs(den) < 1e-12) continue
+    const wx = a[0] - v[0], wz = a[1] - v[1]
+    const t = (wx * ez - wz * ex) / den
+    const sOn = (wx * dz - wz * dx) / den
+    if (t > 1e-9 && sOn >= -1e-9 && sOn <= 1 + 1e-9 && t < bestT) {
+      bestT = t; bestJ = j; hit = [v[0] + dx * t, v[1] + dz * t]
+    }
+  }
+  if (bestJ < 0) return [p]
+  const part1: Vec2[] = [v]
+  for (let k = i; k !== bestJ; ) { k = (k + 1) % n; part1.push(p[k]) }
+  part1.push(hit)
+  const part2: Vec2[] = [hit]
+  for (let k = bestJ; k !== i; ) { k = (k + 1) % n; part2.push(p[k]) }
+  return [...convexCells(part1, depth + 1), ...convexCells(part2, depth + 1)]
 }
 
-/** Does wall segment a→b actually touch the (convex) piece polygon? */
-function segTouchesPoly(a: Vec2, b: Vec2, poly: Vec2[]): boolean {
-  if (pointInPoly(a[0], a[1], poly) || pointInPoly(b[0], b[1], poly)) return true
-  for (let i = 0; i < poly.length; i++) {
-    if (segsCross(a, b, poly[i], poly[(i + 1) % poly.length])) return true
+/** Andrew's monotone chain, CCW. */
+function convexHull(points: Vec2[]): Vec2[] {
+  const pts = points.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1])
+  if (pts.length < 3) return pts
+  const cross = (o: Vec2, a: Vec2, b: Vec2) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+  const lower: Vec2[] = []
+  for (const q of pts) {
+    while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], q) <= 1e-12) lower.pop()
+    lower.push(q)
   }
-  return false
+  const upper: Vec2[] = []
+  for (let k = pts.length - 1; k >= 0; k--) {
+    const q = pts[k]
+    while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], q) <= 1e-12) upper.pop()
+    upper.push(q)
+  }
+  return [...lower.slice(0, -1), ...upper.slice(0, -1)]
 }
 
 /**
- * Cut one plank footprint (world coords, convex) to a CCW room outline.
- * Returns the convex parts to keep (0 = drop). Only edges the piece really
- * touches are used: a piece is clipped by an edge's half-plane where the
- * boundary is locally convex, while at a reflex (inner) corner whose BOTH
- * edges touch the piece the interior is the union of the two half-planes,
- * so the piece is split into P∩H1 and P∩H2∖H1 — exact, with one seam inside
- * that plank instead of a bite out of the floor.
+ * Cut one plank footprint (world coords, convex) to the room: its overlap
+ * with each convex cell of the outline (`convexCells`), then any two parts
+ * whose union is still convex put back together — so a plank that only
+ * crosses a cell seam stays one board, and a seam is left only where the
+ * room's shape needs one (a plank wrapping a pillar's corner). Returns the
+ * convex parts to keep (none = drop).
  */
-function clipPieceToOutline(piece: Vec2[], outline: Vec2[], reflex: boolean[]): Vec2[][] {
-  const n = outline.length
-  const hits: boolean[] = new Array(n).fill(false)
-  let any = false
-  for (let i = 0; i < n; i++) {
-    hits[i] = segTouchesPoly(outline[i], outline[(i + 1) % n], piece)
-    any ||= hits[i]
+export function clipPieceToCells(piece: Vec2[], cells: Vec2[][]): Vec2[][] {
+  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity
+  for (const [x, z] of piece) {
+    minX = Math.min(minX, x); maxX = Math.max(maxX, x); minZ = Math.min(minZ, z); maxZ = Math.max(maxZ, z)
   }
-  if (!any) {
-    const [cx, cz] = piece.reduce<[number, number]>((s, p) => [s[0] + p[0] / piece.length, s[1] + p[1] / piece.length], [0, 0])
-    return pointInPoly(cx, cz, outline) ? [piece] : []
-  }
-  let parts: Vec2[][] = [piece]
-  const used: boolean[] = new Array(n).fill(false)
-  // Reflex vertices touched by both adjacent edges: split, don't intersect.
-  for (let v = 0; v < n; v++) {
-    const e1 = (v - 1 + n) % n, e2 = v
-    if (!reflex[v] || !hits[e1] || !hits[e2] || used[e1] || used[e2]) continue
-    const a1 = outline[e1], b1 = outline[v], a2 = outline[v], b2 = outline[(v + 1) % n]
-    const next: Vec2[][] = []
-    for (const P of parts) {
-      const inH1 = clipByLine(P, a1[0], a1[1], b1[0], b1[1])
-      const notH1 = clipByLine(P, a1[0], a1[1], b1[0], b1[1], true)
-      const inH2only = notH1.length >= 3 ? clipByLine(notH1, a2[0], a2[1], b2[0], b2[1]) : []
-      if (inH1.length >= 3) next.push(inH1)
-      if (inH2only.length >= 3) next.push(inH2only)
+  let parts: Vec2[][] = []
+  for (const cell of cells) {
+    let cMinX = Infinity, cMaxX = -Infinity, cMinZ = Infinity, cMaxZ = -Infinity
+    for (const [x, z] of cell) {
+      cMinX = Math.min(cMinX, x); cMaxX = Math.max(cMaxX, x); cMinZ = Math.min(cMinZ, z); cMaxZ = Math.max(cMaxZ, z)
     }
-    parts = next
-    used[e1] = used[e2] = true
+    if (cMaxX < minX || cMinX > maxX || cMaxZ < minZ || cMinZ > maxZ) continue
+    let P = piece
+    for (let e = 0; e < cell.length && P.length >= 3; e++) {
+      const a = cell[e], b = cell[(e + 1) % cell.length]
+      P = clipByLine(P, a[0], a[1], b[0], b[1])
+    }
+    if (P.length >= 3 && Math.abs(signedArea(P)) > 1e-9) parts.push(P)
   }
-  // Everything else: ordinary half-plane cuts.
-  for (let e = 0; e < n; e++) {
-    if (!hits[e] || used[e]) continue
-    const a = outline[e], b = outline[(e + 1) % n]
-    parts = parts.map((P) => clipByLine(P, a[0], a[1], b[0], b[1])).filter((P) => P.length >= 3)
+  // Glue back what the cell seams cut but the room did not.
+  let merged = true
+  while (merged && parts.length > 1) {
+    merged = false
+    outer: for (let a = 0; a < parts.length; a++) {
+      for (let b = a + 1; b < parts.length; b++) {
+        const hull = convexHull([...parts[a], ...parts[b]])
+        const sum = Math.abs(signedArea(parts[a])) + Math.abs(signedArea(parts[b]))
+        if (Math.abs(Math.abs(signedArea(hull)) - sum) < 1e-7) {
+          parts = [...parts.slice(0, a), hull, ...parts.slice(a + 1, b), ...parts.slice(b + 1)]
+          merged = true
+          break outer
+        }
+      }
+    }
   }
   return parts.filter((P) => Math.abs(signedArea(P)) > 2e-4) // drop < 2 cm² slivers
 }
@@ -1041,14 +1095,8 @@ export function buildFloorGroup(
   // outward expansion: the polygon shell's wall boxes sit centred on these
   // edges, so a cut exactly at the edge line already hides under the wall.
   const outline = clipPoly ? ensureCCW(clipPoly) : null
-  // Reflex (inner) corners of the outline: cross product of adjacent edges < 0 for CCW.
-  const reflex = outline
-    ? outline.map((v, i) => {
-      const p = outline[(i - 1 + outline.length) % outline.length]
-      const q = outline[(i + 1) % outline.length]
-      return (v[0] - p[0]) * (q[1] - v[1]) - (v[1] - p[1]) * (q[0] - v[0]) < 0
-    })
-    : null
+  // Its convex cells, which each boundary plank is cut against.
+  const cells = outline ? convexCells(outline) : null
 
   const group = new THREE.Group()
   const geometries: THREE.BufferGeometry[] = []
@@ -1076,7 +1124,7 @@ export function buildFloorGroup(
       : localUvFrame(cls.poly)
 
     let pieces = cls.pieces
-    if (outline && reflex) {
+    if (outline && cells) {
       const kept: FloorPiece[] = []
       const n = outline.length
       for (const p of pieces) {
@@ -1094,7 +1142,7 @@ export function buildFloorGroup(
         // Boundary piece: exact cut of its world footprint against the outline.
         const cos = Math.cos(p.rot), sin = Math.sin(p.rot)
         const world: Vec2[] = footprint.map(([x, z]) => [p.x + x * cos - z * sin, p.z + x * sin + z * cos])
-        const parts = clipPieceToOutline(ensureCCW(world), outline, reflex)
+        const parts = clipPieceToCells(ensureCCW(world), cells)
         if (parts.length === 0) continue
         const c = new THREE.Color(shadeColor(resolved.baseColor, pieceShade(p, resolved)))
         // The cut parts keep the UNCUT plank's uv frame, so a sawn plank

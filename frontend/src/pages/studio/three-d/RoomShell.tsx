@@ -30,6 +30,7 @@ import { rectangleFrame } from "@/lib/roomOutline";
 import { effectiveRoomType } from "@/lib/roomType";
 import { buildCeilingParts } from "@/lib/ceilingDesigns";
 import { floorSlabColorFor } from "@/lib/floorGeometry";
+import { centredFloorOutline } from "@/lib/floorPolygon";
 import { surfaceFinish } from "@/lib/surfaceFinish";
 import { Wall, WindowFrames, DoorFrames, Baseboard, Cornice, WindowFrameItem, DoorFrameItem, TrimRun, type FrameWallDef } from "./WallComponents";
 import { resolveTrim, roomSkirting } from "@/lib/trimProfiles";
@@ -355,7 +356,17 @@ function NWallRoomShell({
     return new THREE.ShapeGeometry(shape)
   }
 
-  const polyGeo = useMemo(() => buildShape(filteredCentred), [filteredCentred])
+  // The floor and the ceiling slab: a LiDAR scan's own floor outline when it
+  // has one and the walls are as scanned (lib/floorPolygon), centred on the
+  // same point as the walls so it sits where they stand; otherwise the walls'
+  // outline, as always. The walls themselves are drawn from the vertices.
+  const floorKey = geometry.floorPolygon?.points.map((v) => v.join(',')).join(';') ?? ''
+  const floorOutline = useMemo(
+    () => centredFloorOutline(geometry, cxM, czM) ?? filteredCentred,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [filteredCentred, floorKey, cxM, czM],
+  )
+  const polyGeo = useMemo(() => buildShape(floorOutline), [floorOutline])
 
   // Which face of the ceiling slab points DOWN into the room: always the back
   // one. This used to be derived from the polygon's signed area, on the theory
@@ -473,9 +484,9 @@ function NWallRoomShell({
   const floorBase = floorBaseColor(designState)
   const patternExtents = useMemo(() => {
     let mx = 0, mz = 0
-    for (const [x, z] of filteredCentred) { mx = Math.max(mx, Math.abs(x)); mz = Math.max(mz, Math.abs(z)) }
+    for (const [x, z] of floorOutline) { mx = Math.max(mx, Math.abs(x)); mz = Math.max(mz, Math.abs(z)) }
     return { W: 2 * mx, D: 2 * mz }
-  }, [filteredCentred])
+  }, [floorOutline])
 
   return (
     <group>
@@ -512,7 +523,7 @@ function NWallRoomShell({
             width={patternExtents.W}
             depth={patternExtents.D}
             fallbackColor={floorBase}
-            clipPolygon={filteredCentred}
+            clipPolygon={floorOutline}
             floorType={designState.floorType}
             baseAngleRad={floorBaseAngleRad}
           />
@@ -694,8 +705,11 @@ function NWallRoomShell({
                     trim={cornice}
                     lengthM={s.len}
                     flipY
-                    mitreStart={fwd ? atLeft : atRight}
-                    mitreEnd={fwd ? atRight : atLeft}
+                    // The corner's own angle, not a 45° cut: a pillar's
+                    // outside corners need the face run past them, and a
+                    // slanted wall meets its neighbours off square.
+                    mitreStart={fwd ? (atLeft ? e.mitreStart : 0) : (atRight ? e.mitreEnd : 0)}
+                    mitreEnd={fwd ? (atRight ? e.mitreEnd : 0) : (atLeft ? e.mitreStart : 0)}
                     position={[s.center, H, 0]}
                     yaw={fwd ? 0 : Math.PI}
                   />
@@ -714,8 +728,11 @@ function NWallRoomShell({
                     onHoldDown={readOnly ? undefined : holdSkirting.onPointerDown}
                     trim={trim}
                     lengthM={s.len}
-                    mitreStart={fwd ? atLeft : atRight}
-                    mitreEnd={fwd ? atRight : atLeft}
+                    // The corner's own angle, not a 45° cut: a pillar's
+                    // outside corners need the face run past them, and a
+                    // slanted wall meets its neighbours off square.
+                    mitreStart={fwd ? (atLeft ? e.mitreStart : 0) : (atRight ? e.mitreEnd : 0)}
+                    mitreEnd={fwd ? (atRight ? e.mitreEnd : 0) : (atLeft ? e.mitreStart : 0)}
                     position={[s.center, 0, 0]}
                     yaw={fwd ? 0 : Math.PI}
                   />

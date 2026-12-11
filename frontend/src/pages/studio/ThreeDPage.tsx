@@ -393,11 +393,16 @@ export default function ThreeDPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [room.id]);
   // Back from a reload of the app's own (a new version, lib/safeReload): the stage the user was on,
-  // over the link's, once the room has loaded (phone QA 2026-11-24 #12 and #393 #10).
+  // once the room has loaded (phone QA 2026-11-24 #12 and #393 #10) — unless this room was opened
+  // with a ?phase= link: the address drops it at once (above), but it is the newer intent, so it
+  // wins over the kept stage and is applied again once the room and its kind have loaded (mobile
+  // measure 2026-12-10 #3, lib/studioResume).
+  const [arrivalLink] = useState(() => ({ roomId: room.id, phase: phaseParam }));
+  const linkPhase = arrivalLink.roomId === room.id && !isMebelTab && !isChiroqTab ? arrivalLink.phase : null;
   useResumedStage(room.id, roomReady, (kept) => {
     if (kept.phase) setActivePhase(initialPhaseFor({ ...openArgs, phaseParam: kept.phase }));
     setViewStage(initialViewStage({ ...openArgs, tab: undefined, phaseParam: kept.viewStage }));
-  });
+  }, linkPhase);
   /** A stage picked in the stage list: the panel and the 3D both go to it. */
   const pickStage = useCallback((phase: PhaseKey) => {
     setActivePhase(phase);
@@ -1458,6 +1463,7 @@ export default function ThreeDPage() {
             setDpr={setDpr}
             setDeclineCount={setDeclineCount}
             onSceneDrawn={onSceneDrawn}
+            sceneDrawn={sceneDrawn}
           />
         </div>
         </div>

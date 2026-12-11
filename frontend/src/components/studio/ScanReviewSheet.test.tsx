@@ -145,6 +145,21 @@ describe('ScanReviewSheet', () => {
     expect(useRoomStore.getState().furniture.map((x) => x.furniture_id)).toEqual(['sofa-b'])
   })
 
+  it('names a scanned piece by the subtype RoomPlan saw (round table, corner sofa)', async () => {
+    getScanMatches.mockResolvedValue({ review_done: false, items: [
+      item({ index: 0, subtype: 'corner_sofa', label: 'Burchakli divan' }),
+      item({ index: 1, category: 'table', subtype: 'round_table', label: 'Dumaloq stol',
+        size_m: { width: 1.1, depth: 1.1, height: 0.75 }, match: pick('t', 'Stol T') }),
+      item({ index: 2, category: 'chair', subtype: 'no_such_kind', label: 'Stul',
+        size_m: { width: 0.5, depth: 0.5, height: 0.9 }, match: pick('c', 'Stul C') }),
+    ] })
+    renderSheet()
+    await screen.findByText('Burchakli divan · 2.1 m')
+    expect(screen.getByText('Dumaloq stol · 1.1 m')).toBeTruthy()
+    // An unknown subtype from a newer server falls back to the category name.
+    expect(screen.getByText('Stul · 0.5 m')).toBeTruthy()
+  })
+
   it("O'chirish unticks and greys the line", async () => {
     renderSheet()
     const line = (await screen.findByText('Divan · 2.1 m')).closest('li')!
@@ -211,7 +226,7 @@ describe('ScanReviewSheet', () => {
 
   it('opens by itself with an analysis and no objects', async () => {
     renderSheet({ s: scan({ ...noObjects, finish_analysis: ANALYSIS }) })
-    await screen.findByRole('heading', { name: 'Devor va pol' })
+    await screen.findByRole('heading', { name: 'Devor, pol va ship' })
     expect(sheet().className).toContain('translate-y-0')
     expect(getScanMatches).not.toHaveBeenCalled()
   })
@@ -227,13 +242,13 @@ describe('ScanReviewSheet', () => {
     const { rerender } = render(ui(scan({ review_done: true })))
     expect(sheet().className).toContain('translate-y-full')
     rerender(ui(scan({ review_done: true, finish_analysis: ANALYSIS })))
-    await screen.findByRole('heading', { name: 'Devor va pol' })
+    await screen.findByRole('heading', { name: 'Devor, pol va ship' })
     expect(sheet().className).toContain('translate-y-0')
   })
 
   it('✕ on a self-opened finish sheet marks the finish reviewed (not the furniture)', async () => {
     renderSheet({ s: scan({ ...noObjects, finish_analysis: ANALYSIS }) })
-    await screen.findByRole('heading', { name: 'Devor va pol' })
+    await screen.findByRole('heading', { name: 'Devor, pol va ship' })
     fireEvent.click(screen.getByRole('button', { name: 'Yopish' }))
     await waitFor(() => expect(markFinishReviewed).toHaveBeenCalledWith('r1'))
     expect(markScanReviewed).not.toHaveBeenCalled()
@@ -305,7 +320,7 @@ describe('ScanReviewSheet', () => {
   it('no footer action while the found objects are still loading', async () => {
     getScanMatches.mockReturnValue(new Promise(() => {}))
     renderSheet({ s: scan({ finish_analysis: ANALYSIS }) })
-    await screen.findByRole('heading', { name: 'Devor va pol' })
+    await screen.findByRole('heading', { name: 'Devor, pol va ship' })
     expect(screen.queryByRole('button', { name: /Xonaga qo'shish/ })).toBeNull()
   })
 })

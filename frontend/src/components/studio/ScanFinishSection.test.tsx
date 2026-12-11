@@ -1,5 +1,5 @@
 /**
- * «Devor va pol» in the scan sheet (spec 2026-12-10): the room's old finish as the vision model read
+ * «Devor, pol va ship» in the scan sheet (spec 2026-12-10): the room's old finish as the vision model read
  * it, ticked rows written to designState.existingFinish; without an analysis, the 3–6 photo step.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
@@ -56,7 +56,7 @@ describe('ScanFinishSection with an analysis', () => {
       floor: { type: 'laminate', color: '#A07850' },
     }))
     renderSection(scan({ finish_analysis: ANALYSIS }))
-    expect(screen.getByRole('heading', { name: 'Devor va pol' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Devor, pol va ship' })).toBeTruthy()
     const all = screen.getByRole('checkbox', { name: 'Hamma devorlar' }) as HTMLInputElement
     const b = screen.getByRole('checkbox', { name: 'Devor B' }) as HTMLInputElement
     const floor = screen.getByRole('checkbox', { name: 'Pol' }) as HTMLInputElement
@@ -103,6 +103,67 @@ describe('ScanFinishSection with an analysis', () => {
     fireEvent.click(within(row).getByRole('button', { name: 'Boshqacha' }))
     fireEvent.click(within(row).getByRole('button', { name: "Bo'yoq" }))
     expect(ef()!.walls.ALL).toEqual({ kind: 'paint', color: '#E8DCC8' })
+  })
+
+  it('Boshqacha edits the wall pattern: type, accent kind, width, spacing, direction', () => {
+    act(() => useRoomStore.getState().setExistingFinish({
+      analyzedAt: ANALYSIS.analyzed_at, walls: { ALL: { kind: 'paint', color: '#C9C9C6' } },
+    }))
+    renderSection(scan({ finish_analysis: ANALYSIS }))
+    const row = screen.getByRole('checkbox', { name: 'Hamma devorlar' }).closest('li')!
+    fireEvent.click(within(row).getByRole('button', { name: 'Boshqacha' }))
+    expect(within(row).getByRole('button', { name: "Yo'q" }).getAttribute('aria-pressed')).toBe('true')
+    fireEvent.click(within(row).getByRole('button', { name: 'Chiziqlar' }))
+    expect(ef()!.walls.ALL.pattern).toMatchObject({ type: 'stripes', accentKind: 'wood', accentWidthM: 0.5, spacingM: 1.5 })
+    fireEvent.change(within(row).getByLabelText('Chiziq eni, m'), { target: { value: '0.6' } })
+    fireEvent.change(within(row).getByLabelText("Oraliq, m"), { target: { value: '2' } })
+    fireEvent.click(within(row).getByRole('button', { name: 'Yotiq' }))
+    fireEvent.click(within(row).getByRole('button', { name: 'Tosh' }))
+    expect(ef()!.walls.ALL.pattern).toMatchObject({ accentWidthM: 0.6, spacingM: 2, orientation: 'horizontal', accentKind: 'stone' })
+    expect(within(row).getByText("Bo'yoq · Chiziqlar")).toBeTruthy()
+    fireEvent.click(within(row).getByRole('button', { name: "Yo'q" }))
+    expect(ef()!.walls.ALL.pattern).toBeUndefined()
+  })
+
+  it('switching a patterned wall to tile drops the pattern', () => {
+    act(() => useRoomStore.getState().setExistingFinish({
+      analyzedAt: ANALYSIS.analyzed_at,
+      walls: { ALL: { kind: 'paint', color: '#C9C9C6', pattern: { type: 'panels', accentColor: '#111111', accentKind: 'other', spacingM: 1.2, orientation: 'vertical' } } },
+    }))
+    renderSection(scan({ finish_analysis: ANALYSIS }))
+    const row = screen.getByRole('checkbox', { name: 'Hamma devorlar' }).closest('li')!
+    fireEvent.click(within(row).getByRole('button', { name: 'Boshqacha' }))
+    fireEvent.click(within(row).getByRole('button', { name: 'Kafel' }))
+    expect(ef()!.walls.ALL).toEqual({ kind: 'tile', color: '#C9C9C6' })
+    expect(within(row).queryByRole('button', { name: 'Chiziqlar' })).toBeNull()
+  })
+
+  it('a scan with ceiling frames lists the ceiling and carpet; ticking, unticking and the editor', () => {
+    const scanned: FinishAnalysis = {
+      source: 'scan_frames', analyzed_at: '2026-12-11T10:00:00Z', walls: {},
+      floor: { type: 'carpet', color: '#9A9A98', confidence: 0.8 },
+      ceiling: { kind: 'grid', color: '#1C1C1C', confidence: 0.7 },
+    }
+    act(() => useRoomStore.getState().setExistingFinish({ analyzedAt: scanned.analyzed_at, walls: {} }))
+    renderSection(scan({ finish_analysis: scanned }))
+    const floor = screen.getByRole('checkbox', { name: 'Pol' }) as HTMLInputElement
+    expect(within(floor.closest('li')!).getByText('Gilam')).toBeTruthy()
+    const ceiling = screen.getByRole('checkbox', { name: 'Ship' }) as HTMLInputElement
+    expect(ceiling.checked).toBe(false)
+    expect(within(ceiling.closest('li')!).getByText('Panjarali (Armstrong)')).toBeTruthy()
+    fireEvent.click(ceiling)
+    expect(ef()!.ceiling).toEqual({ kind: 'grid', color: '#1C1C1C' })
+    const row = ceiling.closest('li')!
+    fireEvent.click(within(row).getByRole('button', { name: 'Boshqacha' }))
+    fireEvent.click(within(row).getByRole('button', { name: 'Natyajnoy' }))
+    expect(ef()!.ceiling).toEqual({ kind: 'stretch', color: '#1C1C1C' })
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Ship' }))
+    expect(ef()!.ceiling).toBeUndefined()
+  })
+
+  it('an analysis without a ceiling shows no ceiling row', () => {
+    renderSection(scan({ finish_analysis: ANALYSIS }))
+    expect(screen.queryByRole('checkbox', { name: 'Ship' })).toBeNull()
   })
 
   it('auto-apply writes confident items once per analyzed_at', () => {

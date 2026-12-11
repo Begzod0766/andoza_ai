@@ -8,6 +8,7 @@ import type { ThreeEvent } from "@react-three/fiber";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import { useHoldToDelete } from "@/hooks/useHoldToDelete";
 import { useRoomStore } from "@/store/roomStore";
+import { OPENING_LIMITS, windowSillMaxMm } from "@/components/studio/OpeningSizeSteppers";
 import type { RoomGeometry, WallElement } from "@/store/roomStore";
 import { resolveElementPositions } from "@/lib/wallPositions";
 import { drawsOpeningLeaf, hiddenByCamera } from "@/lib/flatOpenings";
@@ -68,7 +69,9 @@ const MAX_SWING = 110;
  *  may not. Sill is only meaningful for a window — a door sits on the floor. */
 const LIMITS = {
   door:   { minW: 500, maxW: 2400, minH: 1400, maxH: 2600, minSill: 0,  maxSill: 0    },
-  window: { minW: 300, maxW: 3000, minH: 300,  maxH: 2400, minSill: 0,  maxSill: 1800 },
+  // A window's sill is bounded by the room's own ceiling (windowSillMaxMm), not by a fixed 1800: a clerestory
+  // window sits ~3.6 m up in a 4.4 m room (prod, 2026-12-11).
+  window: { minW: 300, maxW: 3000, minH: 300,  maxH: 2400, minSill: 0,  maxSill: OPENING_LIMITS.sill.max },
 } as const;
 
 const SASH_COLORS = ["#E8E2D8", "#FFFFFF", "#8B5E34", "#5A5A5A", "#2F4858"];
@@ -1096,6 +1099,8 @@ function WindowEditor({
 }) {
   const { t } = useTranslation();
   const lim = LIMITS.window;
+  const ceilingHeight = useRoomStore((s) => s.ceilingHeight);
+  const maxSill = windowSillMaxMm(ceilingHeight, el.height);
   const angle = el.openAngle ?? 0;
 
   return (
@@ -1108,7 +1113,7 @@ function WindowEditor({
       </div>
 
       <div style={{ marginBottom: 8 }}>
-        <NumField label={t("studio.door.sill_mm")} value={el.sill_height} min={lim.minSill} max={lim.maxSill}
+        <NumField label={t("studio.door.sill_mm")} value={el.sill_height} min={lim.minSill} max={maxSill}
           onCommit={(v) => onPatch({ sill_height: snap(v) })} />
       </div>
 
