@@ -190,3 +190,63 @@ def test_objects_stored_before_subtypes_match_as_before():
     m = match_scan_objects([_obj("table", 1.0, 1.0, 0.75)], [small, big], GEOM, False)[0]
     assert m.match.furniture_id == str(big.id)
     assert m.subtype is None and m.label == "Stol"
+
+
+# ── the kind of piece: a desk is not a coffee table, an office chair not a dining chair ─────────
+# Office scan 2026-12-11: desks (1.6 / 1.9 / 1.6 m) came back as «Jurnal stoli Space» and a swivel
+# chair as «Ovqatlanish stuli ERGO Jardin». Without a kind the match was by size alone.
+
+
+def test_a_desk_height_table_prefers_a_desk_over_a_closer_sized_coffee_table():
+    coffee = _row("stol", "Jurnal stoli Space", 120, 60, 55)
+    desk = _row("stol", "Ish stoli Cluster 4", 300, 140, 80)
+    m = match_scan_objects([_obj("table", 1.6, 0.6, 0.75)], [coffee, desk], GEOM, False)[0]
+    assert m.match is not None and m.match.furniture_id == str(desk.id)
+    assert [a.furniture_id for a in m.alternatives] == [str(coffee.id)]
+
+
+def test_a_desk_prefers_a_desk_to_a_dining_table_and_both_to_a_coffee_table():
+    coffee = _row("stol", "Jurnal stoli Space", 160, 80, 75)
+    dining = _row("stol", "Ovqatlanish stoli Maria", 160, 80, 75)
+    desk = _row("stol", "Ish stoli Practical", 130, 70, 76)
+    m = match_scan_objects([_obj("table", 1.6, 0.8, 0.75)], [coffee, dining, desk], GEOM, False)[0]
+    assert m.match.furniture_id == str(desk.id)
+    assert [a.furniture_id for a in m.alternatives] == [str(dining.id), str(coffee.id)]
+
+
+def test_a_desk_with_only_coffee_tables_in_the_catalog_gets_no_match_but_alternatives():
+    coffee = _row("stol", "Jurnal stoli Space", 120, 60, 55)
+    m = match_scan_objects([_obj("table", 1.6, 0.8, 0.75)], [coffee], GEOM, False)[0]
+    assert m.kind == "furniture" and m.match is None and m.default_checked is False
+    assert [a.furniture_id for a in m.alternatives] == [str(coffee.id)]
+    assert m.size_differs is False and m.scale is None
+
+
+def test_a_low_table_prefers_a_coffee_table_over_a_closer_sized_desk():
+    desk = _row("stol", "Ish stoli Easy", 100, 50, 76)
+    coffee = _row("stol", "Jurnal stoli Pluton", 120, 60, 45)
+    m = match_scan_objects([_obj("table", 1.0, 0.5, 0.45)], [desk, coffee], GEOM, False)[0]
+    assert m.match.furniture_id == str(coffee.id)
+
+
+def test_an_office_chair_prefers_an_office_chair_over_a_closer_sized_dining_chair():
+    dining = _row("stul", "Ovqatlanish stuli ERGO Jardin", 60, 60, 85)
+    office = _row("stul", "Ofis stuli Chairman", 70, 70, 120)
+    o = _obj("chair", 0.6, 0.6, 0.85, "office_chair", ["ChairType.swivel", "ChairLegType.star"])
+    m = match_scan_objects([o], [dining, office], GEOM, False)[0]
+    assert m.match.furniture_id == str(office.id)
+    assert m.label == "Ofis stuli"
+
+
+def test_an_office_chair_with_only_dining_chairs_gets_no_match_but_alternatives():
+    dining = _row("stul", "Ovqatlanish stuli ERGO Jardin", 60, 60, 85)
+    o = _obj("chair", 0.6, 0.6, 0.9, "office_chair")  # stored before attributes: subtype only
+    m = match_scan_objects([o], [dining], GEOM, False)[0]
+    assert m.match is None and m.default_checked is False
+    assert [a.furniture_id for a in m.alternatives] == [str(dining.id)]
+
+
+def test_a_chair_of_no_known_kind_still_matches_by_size():
+    dining = _row("stul", "Ovqatlanish stuli ERGO Jardin", 60, 60, 85)
+    m = match_scan_objects([_obj("chair", 0.6, 0.6, 0.9)], [dining], GEOM, False)[0]
+    assert m.match.furniture_id == str(dining.id)

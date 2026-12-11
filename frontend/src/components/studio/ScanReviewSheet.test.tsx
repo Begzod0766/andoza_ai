@@ -136,10 +136,13 @@ describe('ScanReviewSheet', () => {
     expect(within(line).queryByRole('button')).toBeNull()
   })
 
-  it('Boshqa model swaps the pick', async () => {
+  it('tapping the model name opens the other models inline and swaps the pick', async () => {
     renderSheet()
     const line = (await screen.findByText('Divan · 2.1 m')).closest('li')!
-    fireEvent.click(within(line).getByRole('button', { name: 'Boshqa model' }))
+    const toggle = within(line).getByRole('button', { name: 'Modelni almashtirish: Divan A' })
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    fireEvent.click(toggle)
+    expect(toggle.getAttribute('aria-expanded')).toBe('true')
     fireEvent.click(within(line).getByRole('button', { name: 'Divan B' }))
     fireEvent.click(screen.getByRole('button', { name: "Xonaga qo'shish (1)" }))
     expect(useRoomStore.getState().furniture.map((x) => x.furniture_id)).toEqual(['sofa-b'])
@@ -160,12 +163,13 @@ describe('ScanReviewSheet', () => {
     expect(screen.getByText('Stul · 0.5 m')).toBeTruthy()
   })
 
-  it("O'chirish unticks and greys the line", async () => {
+  it('unticking a line leaves it out and greys it (no separate remove button)', async () => {
     renderSheet()
     const line = (await screen.findByText('Divan · 2.1 m')).closest('li')!
-    fireEvent.click(within(line).getByRole('button', { name: "O'chirish" }))
+    expect(within(line).queryByRole('button', { name: "O'chirish" })).toBeNull()
+    fireEvent.click(within(line).getByRole('checkbox', { name: 'Divan' }))
     expect((within(line).getByRole('checkbox') as HTMLInputElement).checked).toBe(false)
-    expect(line.className).toContain('opacity-50')
+    expect(line.className).toContain('opacity-60')
     expect(screen.getByRole('button', { name: "Xonaga qo'shish (0)" })).toHaveProperty('disabled', true)
   })
 
@@ -292,7 +296,7 @@ describe('ScanReviewSheet', () => {
     useRoomStore.getState().setExistingFinish(fromAnalysis(ANALYSIS))
     renderSheet({ s: scan({ finish_analysis: ANALYSIS }) })
     const line = (await screen.findByText('Divan · 2.1 m')).closest('li')!
-    fireEvent.click(within(line).getByRole('button', { name: "O'chirish" }))
+    fireEvent.click(within(line).getByRole('checkbox', { name: 'Divan' }))
     // the ticked wall and floor rows count: the button never reads «(0)» while something is kept
     const add = screen.getByRole('button', { name: "Xonaga qo'shish (2)" })
     expect(add).toHaveProperty('disabled', false)
@@ -313,7 +317,7 @@ describe('ScanReviewSheet', () => {
   it('with nothing ticked at all the button is disabled', async () => {
     renderSheet({ s: scan({ finish_analysis: ANALYSIS }) })
     const line = (await screen.findByText('Divan · 2.1 m')).closest('li')!
-    fireEvent.click(within(line).getByRole('button', { name: "O'chirish" }))
+    fireEvent.click(within(line).getByRole('checkbox', { name: 'Divan' }))
     expect(screen.getByRole('button', { name: "Xonaga qo'shish (0)" })).toHaveProperty('disabled', true)
   })
 
@@ -322,5 +326,55 @@ describe('ScanReviewSheet', () => {
     renderSheet({ s: scan({ finish_analysis: ANALYSIS }) })
     await screen.findByRole('heading', { name: 'Devor, pol va ship' })
     expect(screen.queryByRole('button', { name: /Xonaga qo'shish/ })).toBeNull()
+  })
+
+  it('a line with no fitting model shows a neutral placeholder and lets the owner choose one', async () => {
+    getScanMatches.mockResolvedValue({ review_done: false, items: [
+      item({ index: 0, category: 'chair', subtype: 'office_chair', label: 'Ofis stuli', default_checked: false,
+        size_m: { width: 0.6, depth: 0.6, height: 1.1 }, match: null,
+        alternatives: [pick('jardin', 'Ovqatlanish stuli ERGO Jardin', { category: 'stul' })] }),
+    ] })
+    renderSheet()
+    const line = (await screen.findByText('Ofis stuli · 0.6 m')).closest('li')!
+    expect(within(line).getByText('Mos model topilmadi')).toBeTruthy()
+    expect(within(line).getByTestId('scan-thumb-empty')).toBeTruthy()
+    expect(within(line).queryByText(/Jardin/)).toBeNull()
+    const box = within(line).getByRole('checkbox', { name: 'Ofis stuli' }) as HTMLInputElement
+    expect(box.checked).toBe(false)
+    expect(box.disabled).toBe(true)
+    // not greyed: the «Tanlash» choice must read
+    expect(line.className).not.toContain('opacity-60')
+    expect(screen.getByRole('button', { name: "Xonaga qo'shish (0)" })).toHaveProperty('disabled', true)
+    fireEvent.click(within(line).getByRole('button', { name: 'Katalogdan model tanlash' }))
+    fireEvent.click(within(line).getByRole('button', { name: 'Ovqatlanish stuli ERGO Jardin' }))
+    expect(box.checked).toBe(true)
+    expect(within(line).queryByTestId('scan-thumb-empty')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: "Xonaga qo'shish (1)" }))
+    expect(useRoomStore.getState().furniture.map((x) => x.furniture_id)).toEqual(['jardin'])
+  })
+
+  it('a line with no model and nothing to choose has no button', async () => {
+    getScanMatches.mockResolvedValue({ review_done: false, items: [
+      item({ index: 0, match: null, alternatives: [], default_checked: false }),
+    ] })
+    renderSheet()
+    const line = (await screen.findByText('Divan · 2.1 m')).closest('li')!
+    expect(within(line).getByText('Mos model topilmadi')).toBeTruthy()
+    expect(within(line).queryByRole('button')).toBeNull()
+  })
+
+  it('groups the found lines by category with a count', async () => {
+    getScanMatches.mockResolvedValue({ review_done: false, items: [
+      item({ index: 0, category: 'table', label: 'Stol', size_m: { width: 1.6, depth: 0.8, height: 0.75 } }),
+      item({ index: 1 }),
+      item({ index: 2, category: 'table', label: 'Stol', size_m: { width: 1.9, depth: 0.8, height: 0.75 } }),
+      item({ index: 3, category: 'other', kind: 'unrecognised', label: 'Boshqa narsa', match: null, default_checked: false }),
+    ] })
+    renderSheet()
+    const tables = await screen.findByRole('region', { name: 'Stol 2' })
+    expect(within(tables).getByText('Stol · 1.6 m')).toBeTruthy()
+    expect(within(tables).getByText('Stol · 1.9 m')).toBeTruthy()
+    expect(within(screen.getByRole('region', { name: 'Divan 1' })).getByText('Divan · 2.1 m')).toBeTruthy()
+    expect(screen.getByRole('region', { name: 'Tanilmagan narsalar 1' })).toBeTruthy()
   })
 })

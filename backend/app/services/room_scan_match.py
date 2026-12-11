@@ -49,6 +49,31 @@ _SUBTYPE_ROLE = {
     "office_chair": "desk_chair", "dining_chair": "dining_chair", "shelf": "shelf", "cabinet": "wardrobe",
 }
 
+# What kind of piece the scanned object is, as the roles a catalog piece may have (ai_designer.infer_role),
+# best first. A piece of another role is never the match (only an alternative): RoomPlan says just
+# "table" for a desk and a coffee table alike, and the size alone picked «Jurnal stoli» for office
+# desks (2026-12-11). None: the kind is not known, any piece of the category may match by size.
+_KIND_ROLES = {
+    "coffee_table": ("coffee_table",), "dining_table": ("dining_table", "desk"),
+    "office_chair": ("desk_chair",), "dining_chair": ("dining_chair",), "armchair": ("armchair",),
+}
+LOW_TABLE_M = 0.6        # a table lower than this is a coffee table; at or above, a desk or dining table
+DESK_LONG_M = (1.0, 2.2)  # a desk-height table this long ...
+DESK_DEEP_M = 0.85        # ... and at most this deep is read as a desk first
+
+
+def _kind_roles(cat: str, subtypes: list[str], ol: float, os_: float, h: float) -> tuple[str, ...] | None:
+    for st in subtypes:
+        if st in _KIND_ROLES:
+            return _KIND_ROLES[st]
+    if cat != "table" or h <= 0:
+        return None
+    if h < LOW_TABLE_M:
+        return ("coffee_table",)
+    desk_like = "round_table" not in subtypes and DESK_LONG_M[0] <= ol <= DESK_LONG_M[1] and os_ <= DESK_DEEP_M
+    return ("desk", "dining_table") if desk_like else ("dining_table", "desk")
+
+
 _FURNITURE_CATEGORY = {"sofa": "divan", "bed": "karavot", "table": "stol", "chair": "stul", "storage": "shkaf"}
 _ROLE_CATEGORY = {"toilet": "toilet", "bathtub": "bathtub", "sink": "sink"}
 _NAME = {
@@ -123,7 +148,8 @@ def _role(row: Any) -> str:
     return infer_role(row.category, row.name_uz or "")
 
 
-def _candidates(cat: str, rows: list, kitchen: bool, under_tv: bool, touches_wall: bool) -> list:
+def _candidates(cat: str, rows: list, kitchen: bool, under_tv: bool, touches_wall: bool,
+                kind: tuple[str, ...] | None = None) -> list:
     out = []
     for r in rows:
         placement = getattr(r, "placement", None) or "pol"
@@ -134,6 +160,9 @@ def _candidates(cat: str, rows: list, kitchen: bool, under_tv: bool, touches_wal
             ok = _role(r) == "tv_unit"
         elif cat in _FURNITURE_CATEGORY:
             ok = r.category == _FURNITURE_CATEGORY[cat]
+            # an office chair or an armchair the shop filed elsewhere (an armchair under "divan")
+            if not ok and kind and r.category in _FURNITURE_CATEGORY.values():
+                ok = _role(r) in kind
         elif cat in _NAME:
             inc, exc = _NAME[cat]
             ok = r.category == "boshqa" and bool(inc.search(name)) and not (exc and exc.search(name))
@@ -317,15 +346,25 @@ def match_scan_objects(objects: list[dict], rows: list, geometry: dict, kitchen:
         under_tv = cat == "storage" and any(
             _overlap(_corners(px, pz, ax, az, b["w"], b["d"]), q) for q in tv_quads)
         ol, os_ = _sides(b["w"], b["d"])
+        kind = _kind_roles(cat, subtypes, ol, os_, b["h"])
         scored = []
-        for r in _candidates(cat, rows, kitchen, under_tv, bool(touching)):
+        for r in _candidates(cat, rows, kitchen, under_tv, bool(touching), kind):
             s = _score(r, ol, os_, b["h"])
             if s is not None:
-                scored.append((s, r, _subtype_hits(r, subtypes)))
-        # A piece of the kind RoomPlan saw (a round table, a corner sofa) comes before a
-        # closer-sized one of another kind; without a subtype this is the size order as before.
-        scored.sort(key=lambda t: (-t[2], t[0]))
+                role = _role(r) if kind else None
+                rank = 0 if kind is None else (kind.index(role) if role in kind else len(kind))
+                scored.append((s, r, _subtype_hits(r, subtypes), rank))
+        # A piece of the kind the object is (a desk, an office chair) comes first, then one of the
+        # shape RoomPlan saw (a round table, a corner sofa), then the closest size; with no kind and
+        # no subtype this is the size order as before.
+        scored.sort(key=lambda t: (t[3], -t[2], t[0]))
         if not scored:
+            out.append(ScanMatch(kind="furniture", default_checked=False, **base))
+            continue
+        alts = [CatalogPick.from_row(r) for _, r, _, _ in scored]
+        if kind is not None and scored[0][3] == len(kind):
+            # Nothing of its kind in the catalog: no wrong product on the line, the others to pick from.
+            base["alternatives"] = alts[:MAX_ALTERNATIVES]
             out.append(ScanMatch(kind="furniture", default_checked=False, **base))
             continue
         best = scored[0][1]
@@ -335,6 +374,6 @@ def match_scan_objects(objects: list[dict], rows: list, geometry: dict, kitchen:
         if abs(ratio - 1) <= SCALE_TOLERANCE and round(ratio, 2) != 1.0:
             base["scale"] = round(ratio, 2)
         base["match"] = CatalogPick.from_row(best)
-        base["alternatives"] = [CatalogPick.from_row(r) for _, r, _ in scored[1:1 + MAX_ALTERNATIVES]]
+        base["alternatives"] = alts[1:1 + MAX_ALTERNATIVES]
         out.append(ScanMatch(kind="furniture", default_checked=conf != "low", **base))
     return out
