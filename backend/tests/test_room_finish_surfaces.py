@@ -215,3 +215,46 @@ async def test_surface_images_are_deleted(work_dir):
     await _run(Spy())
     assert seen  # the images were on disk during the calls
     assert not [p for p in work_dir.rglob("*") if p.is_file()]
+
+
+# ── counts in the log (2026-12-11: a scan came back with no floor, no ceiling and no
+# pattern, and the logs could not tell which step lost them) ─────────────────────
+def _event(logs, name):
+    found = [e for e in logs if e["event"] == name]
+    assert len(found) == 1, [e["event"] for e in logs]
+    return found[0]
+
+
+async def test_log_counts_frames_per_surface():
+    from structlog.testing import capture_logs
+    with capture_logs() as logs:
+        await _run(FakeLLM(), surfaces=(FLOOR, CEIL, (b"\xff\xd8f1", "image/jpeg", "floor")))
+    e = _event(logs, "finish_request")
+    assert (e["walls"], e["floor"], e["ceiling"]) == (2, 2, 1)
+
+
+async def test_log_says_when_the_phone_sent_no_floor_or_ceiling_frame():
+    # The payload the app sent for the office when the user never looked 50° down or up.
+    from structlog.testing import capture_logs
+    with capture_logs() as logs:
+        res = await _run(FakeLLM(), surfaces=())
+    e = _event(logs, "finish_request")
+    assert (e["walls"], e["floor"], e["ceiling"]) == (2, 0, 0)
+    assert res["floor"] is None and res["ceiling"] is None
+
+
+async def test_log_counts_parsed_wall_fields_and_dropped_patterns():
+    from structlog.testing import capture_logs
+    stripes = {"type": "stripes", "accent_color": "#5A3A22", "accent_kind": "wood",
+               "accent_width_m": 0.12, "spacing_m": 1.2, "orientation": "vertical"}
+    no_width = {k: v for k, v in stripes.items() if k != "accent_width_m"}
+    walls = [{**_wall(0), "kind": "other", "wall_pattern": stripes},
+             {**_wall(1), "kind": "other", "wall_pattern": no_width}]
+    with capture_logs() as logs:
+        await _run(FakeLLM(walls=walls))
+    e = _event(logs, "finish_walls_parsed")
+    assert e["entries"] == 2
+    assert e["kinds"] == {"other": 2}
+    assert (e["patterns_given"], e["patterns_kept"]) == (2, 1)
+    # Counts only: never a colour or anything else from the answer.
+    assert "#5A3A22" not in repr(logs) and "#C8C8C4" not in repr(logs)

@@ -512,6 +512,15 @@ def _tool_input(resp, name: str = "report_finish") -> dict:
     return tool.input
 
 
+def _patterns_given(tool_input: object) -> int:
+    """How many wall entries the model gave a non-plain ``wall_pattern`` (for the log)."""
+    walls = tool_input.get("walls") if isinstance(tool_input, dict) else None
+    if not isinstance(walls, list):
+        return 0
+    return sum(1 for e in walls if isinstance(e, dict) and isinstance(e.get("wall_pattern"), dict)
+               and e["wall_pattern"].get("type") not in (None, "none"))
+
+
 def _per_wall(walls: list[dict], ids: list[str | None]) -> list[tuple[str, dict]]:
     return [(ids[w["image_index"]], w) for w in walls
             if w["image_index"] < len(ids) and ids[w["image_index"]] is not None]
@@ -561,13 +570,19 @@ async def analyze_finish(
             f", wall {ids[i]}" if i < len(ids) and ids[i] is not None else ""
             for i in range(len(encoded))
         ]
+        # Counts only (never the pictures or the answer): which step lost a floor,
+        # a ceiling or a pattern can then be read from the log.
+        log.info("finish_request", room_id=room_id, source=source, walls=len(encoded),
+                 floor=surf_kinds.count("floor"), ceiling=surf_kinds.count("ceiling"))
 
         async def walls_pass() -> tuple[list[tuple[str, dict]], dict | None]:
             if not encoded:
                 return [], None
-            walls, floor = parse_finish_answer(_tool_input(await _ask(encoded, labels)),
-                                               len(images))
+            answer = _tool_input(await _ask(encoded, labels))
+            walls, floor = parse_finish_answer(answer, len(images))
+            given, parsed = _patterns_given(answer), list(walls)
             if source == "photos":
+                _log_walls(parsed, given, floor)
                 return [("ALL", w) for w in walls], floor
             per_image = _per_wall(walls, ids)
             answered = {wid for wid, _ in per_image}
@@ -577,17 +592,27 @@ async def analyze_finish(
                      entries=len(walls), walls_missing=len({ids[i] for i in retry}))
             if retry:
                 try:
-                    more, more_floor = parse_finish_answer(
-                        _tool_input(await _ask([encoded[i] for i in retry],
-                                               [labels[i] for i in retry])),
-                        len(retry))
+                    more_answer = _tool_input(await _ask([encoded[i] for i in retry],
+                                                         [labels[i] for i in retry]))
+                    more, more_floor = parse_finish_answer(more_answer, len(retry))
                 except Exception as exc:  # noqa: BLE001 — keep the first answer
                     log.warning("finish_followup_failed", room_id=room_id,
                                 error=type(exc).__name__)
                 else:
                     per_image += _per_wall(more, [ids[i] for i in retry])
                     floor = floor or more_floor
+                    given += _patterns_given(more_answer)
+                    parsed += more
+            _log_walls(parsed, given, floor)
             return per_image, floor
+
+        def _log_walls(parsed: list[dict], given: int, floor: dict | None) -> None:
+            kinds: dict[str, int] = {}
+            for w in parsed:
+                kinds[w["kind"]] = kinds.get(w["kind"], 0) + 1
+            log.info("finish_walls_parsed", room_id=room_id, entries=len(parsed), kinds=kinds,
+                     patterns_given=given, patterns_kept=sum(1 for w in parsed if "pattern" in w),
+                     floor=floor is not None)
 
         async def surfaces_pass() -> tuple[dict | None, dict | None]:
             if not surf_encoded:
