@@ -838,6 +838,7 @@
       "depth": "Length",
       "height": "Height",
       "wall_thickness": "Wall thickness",
+      "name": "Room name",
       "title": "New room",
       "behind": "Behind this wall ({{side}} side)",
       "create": "Create",
@@ -2670,7 +2671,8 @@
     "shift_xato": "Must be between 2.0 and 4.0 m",
     "uzunligini_kiriting": "Enter the length",
     "uzunlik": "Length",
-    "a_bilan_bir_xil": "Same as wall A ({{length}} m)",
+    "devor_bilan_bir_xil": "Same as wall {{wall}} ({{length}} m)",
+    "uzunligi_olindi": "Same as wall {{wall}} — add a door or window if it has one",
     "almashtirish": "⇄ Swap door and window",
     "eshik_deraza_qoshish": "Add door / window",
     "olchamlar_tayyor": "Measurements ready",
@@ -3334,6 +3336,8 @@
   },
   "rooms": {
     "type_label": "Room type",
+    "name_label": "Name",
+    "name_save": "Save",
     "type_none": "Not set",
     "type": {
       "mehmonxona": "Living room",

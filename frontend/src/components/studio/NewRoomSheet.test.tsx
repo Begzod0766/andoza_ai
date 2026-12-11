@@ -143,4 +143,41 @@ describe('NewRoomSheet', () => {
     expect((screen.getByLabelText('Devor qalinligi, mm') as HTMLInputElement).value)
       .toBe(String(NEW_ROOM_DEFAULT_MM.wallThickness + 10))
   })
+
+  it('shows the name the room will get, and draws it beside the room it is added to', () => {
+    render(
+      <NewRoomSheet isOpen side="east" title="Yangi xona 3"
+        current={{ widthMm: 4000, depthMm: 3000, heightMm: 2700 }} onClose={noop} onConfirm={noop} />,
+    )
+    expect(screen.getByDisplayValue('Yangi xona 3')).toBeTruthy()
+    const svg = screen.getByTestId('new-room-pair')
+    expect(svg.querySelector('[data-room="current"]')).toBeTruthy()
+    const added = svg.querySelector('[data-room="added"]')!
+    const before = added.querySelector('polygon')!.getAttribute('points')
+    fireEvent.click(screen.getAllByRole('button', { name: /\+|increase|oshir/i })[0])
+    expect(added.querySelector('polygon')!.getAttribute('points')).not.toBe(before)
+  })
+
+  it('writes the new room\'s numbers on the drawing, and they follow the fields', () => {
+    render(
+      <NewRoomSheet isOpen side="south" title="Yangi xona 1"
+        current={{ widthMm: 4000, depthMm: 3000, heightMm: 2700 }} onClose={noop} onConfirm={noop} />,
+    )
+    const dimsText = () => screen.getByTestId('new-room-dims').textContent
+    expect(dimsText()).toContain('3.5 m')
+    const [width] = screen.getAllByRole('spinbutton')
+    fireEvent.change(width, { target: { value: '5200' } })
+    expect(dimsText()).toContain('5.2 m')
+  })
+
+  it('creates the room under the name typed over the title', () => {
+    const onConfirm = vi.fn()
+    render(
+      <NewRoomSheet isOpen side="south" title="Yangi xona 2"
+        current={{ widthMm: 4000, depthMm: 3000, heightMm: 2700 }} onClose={noop} onConfirm={onConfirm} />,
+    )
+    fireEvent.change(screen.getByDisplayValue('Yangi xona 2'), { target: { value: 'Mehmonxona katta' } })
+    fireEvent.click(screen.getAllByRole('button').at(-1)!)
+    expect(onConfirm.mock.calls[0][1]).toBe('Mehmonxona katta')
+  })
 })

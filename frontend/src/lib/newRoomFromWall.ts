@@ -253,6 +253,109 @@ export function isometricRoom(
   }
 }
 
+/** One box of an isometric drawing, in the drawing's own coordinates. */
+export interface IsometricBox {
+  /** The three faces a viewer above and in front sees: top, south (z = d), east (x = w). */
+  top: string
+  left: string
+  right: string
+  /** Every edge the viewer sees, as an SVG path. */
+  edges: string
+  /** The three edges behind the box (from its bottom north-west corner), as an SVG path:
+   *  drawn dashed, so a see-through box shows all of its sides. */
+  hiddenEdges: string
+  /** Where its width (along x), depth (along z) and height are written: beside the middle of a
+   *  front edge, nudged out from the box so the text sits off the line. Frame coordinates. */
+  labels: { width: [number, number]; depth: [number, number]; height: [number, number] }
+}
+
+/**
+ * The room being added and the room it is added to, drawn together in isometric, to one scale.
+ *
+ * The new room stands where `newRoomLayoutPos` would put it: on `side` of the current room, one
+ * wall thickness away, centred on it, its WIDTH along x (east) and its DEPTH along z (south), as
+ * `newRoomGeometry` builds it. Both boxes are fitted into the frame together, so changing any
+ * number redraws the pair in proportion — the new room growing beside a room that keeps its size.
+ */
+export function isometricPair(
+  current: { widthMm: number; depthMm: number; heightMm: number },
+  added: { widthMm: number; depthMm: number; heightMm: number },
+  side: RoomSide,
+  gapMm: number,
+  frame: { width: number; height: number; padding?: number } = { width: 240, height: 150 },
+): { current: IsometricBox; added: IsometricBox; viewBox: string; addedInFront: boolean } {
+  const cw = Math.max(current.widthMm, 1), cd = Math.max(current.depthMm, 1), ch = Math.max(current.heightMm, 1)
+  const aw = Math.max(added.widthMm, 1), ad = Math.max(added.depthMm, 1), ah = Math.max(added.heightMm, 1)
+  const g = Math.max(gapMm, 0)
+  // Current room's north-west corner at the origin; the new room's corner from the side it is on.
+  const ax = side === 'east' ? cw + g : side === 'west' ? -g - aw : (cw - aw) / 2
+  const az = side === 'south' ? cd + g : side === 'north' ? -g - ad : (cd - ad) / 2
+  const boxes = [
+    { x: 0, z: 0, w: cw, d: cd, h: ch },
+    { x: ax, z: az, w: aw, d: ad, h: ah },
+  ]
+
+  const COS30 = Math.cos(Math.PI / 6)
+  const project = (x: number, y: number, z: number): [number, number] => [(x - z) * COS30, (x + z) * 0.5 - y]
+  const cornersOf = (b: (typeof boxes)[number]) => {
+    const x1 = b.x + b.w, z1 = b.z + b.d
+    return {
+      tNW: project(b.x, b.h, b.z), tNE: project(x1, b.h, b.z), tSE: project(x1, b.h, z1), tSW: project(b.x, b.h, z1),
+      bNW: project(b.x, 0, b.z), bNE: project(x1, 0, b.z), bSE: project(x1, 0, z1), bSW: project(b.x, 0, z1),
+    }
+  }
+  const corners = boxes.map(cornersOf)
+  const all = corners.flatMap((c) => Object.values(c))
+  // Room round the edge for the numbers written beside the new room.
+  const pad = frame.padding ?? 24
+  const minX = Math.min(...all.map((p) => p[0])), maxX = Math.max(...all.map((p) => p[0]))
+  const minY = Math.min(...all.map((p) => p[1])), maxY = Math.max(...all.map((p) => p[1]))
+  const scale = Math.min(
+    (frame.width - pad * 2) / Math.max(maxX - minX, 1e-6),
+    (frame.height - pad * 2) / Math.max(maxY - minY, 1e-6),
+  )
+  const offX = (frame.width - (maxX - minX) * scale) / 2 - minX * scale
+  const offY = (frame.height - (maxY - minY) * scale) / 2 - minY * scale
+  const to = ([x, y]: [number, number]): [number, number] => [x * scale + offX, y * scale + offY]
+  const at = (p: [number, number]) => { const [x, y] = to(p); return `${x.toFixed(1)},${y.toFixed(1)}` }
+  const poly = (...pts: [number, number][]) => pts.map(at).join(' ')
+  const path = (...segs: [number, number][][]) => segs.map((seg) => `M${seg.map(at).join(' L')}`).join(' ')
+  // The middle of an edge, moved `by` px further from the box's middle.
+  const label = (c: (typeof corners)[number], a: [number, number], b: [number, number], by = 11): [number, number] => {
+    const vs = Object.values(c).map(to)
+    const cx = vs.reduce((n, v) => n + v[0], 0) / vs.length
+    const cy = vs.reduce((n, v) => n + v[1], 0) / vs.length
+    const [ax, ay] = to(a), [bx, by2] = to(b)
+    const mx = (ax + bx) / 2, my = (ay + by2) / 2
+    const len = Math.hypot(mx - cx, my - cy) || 1
+    return [mx + ((mx - cx) / len) * by, my + ((my - cy) / len) * by]
+  }
+
+  const draw = (c: (typeof corners)[number]): IsometricBox => ({
+    labels: {
+      width: label(c, c.bSW, c.bSE),
+      depth: label(c, c.bSE, c.bNE),
+      height: label(c, c.tSW, c.bSW, 16),
+    },
+    top: poly(c.tNW, c.tNE, c.tSE, c.tSW),
+    left: poly(c.tSW, c.tSE, c.bSE, c.bSW),
+    right: poly(c.tNE, c.tSE, c.bSE, c.bNE),
+    edges: path(
+      [c.tNW, c.tNE, c.tSE, c.tSW, c.tNW],
+      [c.tSW, c.bSW, c.bSE, c.bNE, c.tNE],
+      [c.tSE, c.bSE],
+    ),
+    hiddenEdges: path([c.bSW, c.bNW, c.bNE], [c.bNW, c.tNW]),
+  })
+  return {
+    current: draw(corners[0]),
+    added: draw(corners[1]),
+    viewBox: `0 0 ${frame.width} ${frame.height}`,
+    // Nearer the viewer = further south-east: painted last.
+    addedInFront: side === 'east' || side === 'south',
+  }
+}
+
 /** Where a wall sits in its room, and which way it faces out. */
 export interface WallAnchor {
   /** The wall this was read off, as `geometry.walls[].id` spells it — 'A'..'D'

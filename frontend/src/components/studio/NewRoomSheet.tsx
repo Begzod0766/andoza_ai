@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { formatDecimal } from "@/lib/utils";
 import { useTranslation } from "react-i18next";
 import {
-  isometricRoom, clampRoomDimension,
+  isometricRoom, isometricPair, clampRoomDimension,
   NEW_ROOM_DEFAULT_MM, NEW_ROOM_LIMITS_MM,
   type RoomSide, type RoomDimensionKey,
 } from "@/lib/newRoomFromWall";
@@ -20,6 +20,9 @@ import {
  * its doors — is better decided once it exists and you can see it, and the
  * wizard is still there for anyone who wants to go the long way round.
  */
+
+/** Millimetres as metres for the drawing: «3.5 m», «3.55 m» — no trailing zeros. */
+const metres = (mm: number) => `${formatDecimal(Number((mm / 1000).toFixed(2)), 2).replace(/([.,]\d*?)0+$/, '$1').replace(/[.,]$/, '')} m`;
 
 /** Which wall the room is going through, as a key of the locale files. */
 const SIDE_LABEL = {
@@ -64,8 +67,12 @@ export interface NewRoomValues {
   wallThicknessMm: number;
 }
 
-export function NewRoomSheet({ isOpen, side, defaultHeightMm, busy, onClose, onConfirm }: {
+export function NewRoomSheet({ isOpen, side, defaultHeightMm, busy, onClose, onConfirm, title, current }: {
   isOpen: boolean;
+  /** The name the room will get («Yangi xona 3»); without one, the plain title. */
+  title?: string;
+  /** The room the new one is added to, millimetres: drawn beside it, to the same scale. */
+  current?: { widthMm: number; depthMm: number; heightMm: number };
   /** The side the tapped wall faces — null while the sheet is closed. */
   side: RoomSide | null;
   /** This room's ceiling height, so the new room starts level with it rather
@@ -73,7 +80,8 @@ export function NewRoomSheet({ isOpen, side, defaultHeightMm, busy, onClose, onC
   defaultHeightMm?: number;
   busy?: boolean;
   onClose: () => void;
-  onConfirm: (values: NewRoomValues) => void;
+  /** The dimensions, and the name as it stands in the field (the title, unless it was changed). */
+  onConfirm: (values: NewRoomValues, name?: string) => void;
 }) {
   const { t } = useTranslation();
   const [dims, setDims] = useState<NewRoomValues>({
@@ -89,6 +97,9 @@ export function NewRoomSheet({ isOpen, side, defaultHeightMm, busy, onClose, onC
   // the field drops the draft so it shows that value.
   const [drafts, setDrafts] = useState<Partial<Record<RoomDimensionKey, string>>>({});
   const panelRef = useRef<HTMLDivElement>(null);
+  // The name the room is created with: «Yangi xona N», which the person can change here.
+  const [name, setName] = useState(title ?? '');
+  useEffect(() => { if (isOpen) setName(title ?? ''); }, [isOpen, title]);
 
   // Fresh defaults each time it opens: the sheet is a one-shot decision, and
   // last time's numbers are not a better starting point than the flat's own.
@@ -135,6 +146,13 @@ export function NewRoomSheet({ isOpen, side, defaultHeightMm, busy, onClose, onC
     () => isometricRoom(dims.widthMm, dims.depthMm, dims.heightMm),
     [dims.widthMm, dims.depthMm, dims.heightMm],
   );
+  // The new room where it will stand: beside this one, one wall away, both to one scale.
+  const pair = useMemo(
+    () => current && side
+      ? isometricPair(current, { widthMm: dims.widthMm, depthMm: dims.depthMm, heightMm: dims.heightMm }, side, dims.wallThicknessMm)
+      : null,
+    [current, side, dims.widthMm, dims.depthMm, dims.heightMm, dims.wallThicknessMm],
+  );
 
   if (!isOpen || !side) return null;
 
@@ -149,12 +167,23 @@ export function NewRoomSheet({ isOpen, side, defaultHeightMm, busy, onClose, onC
         ref={panelRef}
         role="dialog"
         aria-modal="true"
-        aria-label={t('studio.new_room.title')}
+        aria-label={title ?? t('studio.new_room.title')}
         className="w-full max-w-[340px] rounded-2xl bg-white shadow-2xl ring-1 ring-black/5 overflow-hidden"
         onPointerDown={(e) => e.stopPropagation()}
       >
         <div className="px-4 pt-4 pb-2">
-          <p className="text-[15px] font-bold text-gray-900">{t('studio.new_room.title')}</p>
+          {title !== undefined ? (
+            <input
+              value={name}
+              maxLength={60}
+              onChange={(e) => setName(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
+              aria-label={t('studio.new_room.name')}
+              className="-mx-1 w-full rounded-md px-1 text-[15px] font-bold text-gray-900 bg-transparent hover:bg-[#F6F7F9] focus:bg-[#F6F7F9] focus:outline-none focus:ring-2 focus:ring-brand"
+            />
+          ) : (
+            <p className="text-[15px] font-bold text-gray-900">{t('studio.new_room.title')}</p>
+          )}
           <p className="text-[11px] text-muted">
             {t('studio.new_room.behind', { side: t(SIDE_LABEL[side]) })}
           </p>
@@ -164,16 +193,45 @@ export function NewRoomSheet({ isOpen, side, defaultHeightMm, busy, onClose, onC
             makes the numbers mean something before the room exists. */}
         <div className="px-4">
           <div className="rounded-xl bg-[#F6F7F9] py-2">
-            <svg viewBox={iso.viewBox} className="w-full h-[150px]" aria-hidden="true">
-              <polygon points={iso.left} fill="#C9D2E3" />
-              <polygon points={iso.right} fill="#AEB9CE" />
-              <polygon points={iso.top} fill="#E7ECF4" />
-              <g fill="none" stroke="#1E40AF" strokeWidth="1.25" strokeLinejoin="round">
-                <polygon points={iso.top} />
-                <polygon points={iso.left} />
-                <polygon points={iso.right} />
-              </g>
-            </svg>
+            {pair ? (
+              <svg viewBox={pair.viewBox} className="w-full h-[150px]" aria-hidden="true" data-testid="new-room-pair">
+                {/* Painted far to near, so the nearer box's faces sit over the other's. */}
+                {(pair.addedInFront ? (['current', 'added'] as const) : (['added', 'current'] as const)).map((which) => {
+                  const box = pair[which];
+                  const isNew = which === 'added';
+                  const stroke = isNew ? '#16A34A' : '#64748B';
+                  return (
+                    <g key={which} data-room={which}>
+                      <g fill={isNew ? '#22C55E' : '#94A3B8'} fillOpacity={isNew ? 0.28 : 0.18}>
+                        <polygon points={box.left} />
+                        <polygon points={box.right} />
+                        <polygon points={box.top} fillOpacity={isNew ? 0.18 : 0.1} />
+                      </g>
+                      <path d={box.hiddenEdges} fill="none" stroke={stroke} strokeWidth="1" strokeDasharray="3 3" strokeOpacity="0.7" />
+                      <path d={box.edges} fill="none" stroke={stroke} strokeWidth="1.4" strokeLinejoin="round" />
+                    </g>
+                  );
+                })}
+                {/* The new room's numbers, on it: they change as they are typed. */}
+                <g data-testid="new-room-dims" fontSize="10" fontWeight="700" fill="#15803D" textAnchor="middle"
+                  dominantBaseline="middle" stroke="#F6F7F9" strokeWidth="3" paintOrder="stroke">
+                  <text x={pair.added.labels.width[0]} y={pair.added.labels.width[1]}>{metres(dims.widthMm)}</text>
+                  <text x={pair.added.labels.depth[0]} y={pair.added.labels.depth[1]}>{metres(dims.depthMm)}</text>
+                  <text x={pair.added.labels.height[0]} y={pair.added.labels.height[1]}>{metres(dims.heightMm)}</text>
+                </g>
+              </svg>
+            ) : (
+              <svg viewBox={iso.viewBox} className="w-full h-[150px]" aria-hidden="true">
+                <polygon points={iso.left} fill="#C9D2E3" />
+                <polygon points={iso.right} fill="#AEB9CE" />
+                <polygon points={iso.top} fill="#E7ECF4" />
+                <g fill="none" stroke="#1E40AF" strokeWidth="1.25" strokeLinejoin="round">
+                  <polygon points={iso.top} />
+                  <polygon points={iso.left} />
+                  <polygon points={iso.right} />
+                </g>
+              </svg>
+            )}
             <p className="text-center text-[11px] font-semibold text-gray-500">
               {formatDecimal(areaM2, 1)} m²
             </p>
@@ -236,7 +294,7 @@ export function NewRoomSheet({ isOpen, side, defaultHeightMm, busy, onClose, onC
             {t('common.bekor')}
           </button>
           <button
-            onClick={() => onConfirm(dims)}
+            onClick={() => (title !== undefined ? onConfirm(dims, name.trim() || title) : onConfirm(dims))}
             disabled={busy}
             className="flex-1 h-11 rounded-xl bg-brand text-[14px] font-bold text-white disabled:opacity-60"
           >

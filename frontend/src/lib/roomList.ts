@@ -10,7 +10,7 @@
  * identical rows.
  */
 import i18n from '@/i18n'
-import { isRoomType } from '@/lib/roomType'
+import { isRoomType, ROOM_TYPES } from '@/lib/roomType'
 
 export interface RoomListEntry { id: string; label: string; current: boolean }
 
@@ -18,7 +18,7 @@ export interface RoomListEntry { id: string; label: string; current: boolean }
 function defaultRoomNames(): string[] {
   const names = new Set(['xona', 'комната', 'room'])
   for (const lng of ['uz', 'ru', 'en']) {
-    for (const key of ['wizard.xona', 'studio.lib.unnamed_room'] as const) names.add(i18n.t(key, { lng }).toLowerCase())
+    for (const key of ['wizard.xona', 'studio.lib.unnamed_room', 'studio.new_room.title'] as const) names.add(i18n.t(key, { lng }).toLowerCase())
   }
   return [...names]
 }
@@ -28,9 +28,22 @@ function defaultRoomNames(): string[] {
  * is known shows the kind: a room made through a wall is "Xona", and picking «Oshxona» for it left
  * the flat view reading «Xona» (prod QA #453). A name the person typed is never replaced.
  */
+/** A name the app gave the room («Xona», «Yangi xona 3», …), not one the person typed. */
+export function isDefaultRoomName(name: string | null | undefined): boolean {
+  const n = (name ?? '').trim()
+  return !n || defaultRoomNames().some((d) => new RegExp(`^${d.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(\\s+\\d+)?$`, 'i').test(n))
+}
+
+/** The name of a room kind in any interface language («Oshxona», «Кухня», «Kitchen»)? */
+export function isRoomTypeName(name: string | null | undefined): boolean {
+  const n = (name ?? '').trim().toLowerCase()
+  if (!n) return false
+  return ROOM_TYPES.some((type) => ['uz', 'ru', 'en'].some((lng) => i18n.t(`rooms.type.${type}`, { lng }).toLowerCase() === n))
+}
+
 export function roomShownName(name: string | null | undefined, type: string | null | undefined): string {
   const n = (name ?? '').trim()
-  const isDefault = !n || defaultRoomNames().some((d) => new RegExp(`^${d.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(\\s+\\d+)?$`, 'i').test(n))
+  const isDefault = isDefaultRoomName(n)
   if (isDefault && isRoomType(type)) return i18n.t(`rooms.type.${type}`)
   return n || i18n.t('studio.lib.unnamed_room')
 }

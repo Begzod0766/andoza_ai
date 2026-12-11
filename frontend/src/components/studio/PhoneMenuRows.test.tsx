@@ -79,4 +79,34 @@ describe('PhoneMenuRows', () => {
     expect(roomKindKnown(null, 'Oshxona')).toBe(true)
     expect(roomKindKnown(null, 'Xona 1')).toBe(false)
   })
+
+  it('picking a kind renames a room still on the app\'s name, and keeps a name the person typed', () => {
+    const pick = (type: string) => {
+      fireEvent.click(screen.getByRole('button', { name: new RegExp(i18n.t('rooms.type_choose') + '|' + i18n.t('rooms.type_label')) }))
+      fireEvent.click(screen.getByRole('option', { name: i18n.t(`rooms.type.${type}`) }))
+    }
+    useRoomStore.setState({ name: 'Yangi xona 2', roomType: null })
+    const { unmount } = render(<PhoneMenuRows roomId="r1" stages={stages} view="full" onPick={vi.fn()} onFull={vi.fn()} />)
+    pick('oshxona')
+    expect(useRoomStore.getState().name).toBe(i18n.t('rooms.type.oshxona'))
+    // One kind's name follows the next kind.
+    pick('yotoqxona')
+    expect(useRoomStore.getState().name).toBe(i18n.t('rooms.type.yotoqxona'))
+    unmount()
+    useRoomStore.setState({ name: 'Bobomning xonasi', roomType: null })
+    render(<PhoneMenuRows roomId="r1" stages={stages} view="full" onPick={vi.fn()} onFull={vi.fn()} />)
+    pick('hammom')
+    expect(useRoomStore.getState().name).toBe('Bobomning xonasi')
+  })
+
+  it('the name row renames the room, and the rename is an edit the autosave writes', () => {
+    useRoomStore.setState({ name: 'Xona', isDirty: false })
+    const p = rows()
+    fireEvent.click(screen.getByRole('button', { name: `${i18n.t('rooms.name_label')}: Xona` }))
+    fireEvent.change(screen.getByRole('textbox', { name: i18n.t('rooms.name_label') }), { target: { value: '  Ota-onam xonasi ' } })
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('rooms.name_save') }))
+    expect(useRoomStore.getState().name).toBe('Ota-onam xonasi')
+    expect(useRoomStore.getState().isDirty).toBe(true)
+    expect(p.onDone).toHaveBeenCalled()
+  })
 })

@@ -334,7 +334,8 @@ function Step0({ ceilingHeight, onChange, onNext, onValidChange }: Step0Props) {
 interface WallStepProps {
   wallIndex: number
   wall: Wall
-  wallA: Wall
+  /** The wall across from this one in a plain rectangle (C ↔ A, D ↔ B), or null. */
+  oppositeWall: Wall | null
   ceilingHeight: number
   onLengthChange(wallId: string, mm: number): void
   onAddElement(wallId: string, el: Omit<WallElement, 'id'>): void
@@ -346,7 +347,7 @@ interface WallStepProps {
 function WallStep({
   wallIndex,
   wall,
-  wallA,
+  oppositeWall,
   ceilingHeight,
   onLengthChange,
   onAddElement,
@@ -356,9 +357,15 @@ function WallStep({
 }: WallStepProps) {
   const { t } = useTranslation()
   const [sheetOpen, setSheetOpen] = React.useState(false)
-  const [copyA, setCopyA] = React.useState(false)
-
-  const isC = wall.id === 'C'
+  // A rectangle's opposite walls are equal, so C and D start as "same as A / B": nothing to
+  // type, only «Keyingi» (or a door). Unticked, the length is the user's own.
+  const [copyA, setCopyA] = React.useState(() => !!oppositeWall && wall.length === oppositeWall.length)
+  const linked = !!oppositeWall && copyA
+  // While linked, it follows the opposite wall — also if that one is changed later.
+  React.useEffect(() => {
+    if (linked && oppositeWall && wall.length !== oppositeWall.length) onLengthChange(wall.id, oppositeWall.length)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [linked, oppositeWall?.length, wall.length])
   const lenM = wall.length / 1000
   const label = wallStepLabel(t, wall, wallIndex)
 
@@ -375,8 +382,8 @@ function WallStep({
 
   function handleCopyA(checked: boolean) {
     setCopyA(checked)
-    if (checked) {
-      onLengthChange(wall.id, wallA.length)
+    if (checked && oppositeWall) {
+      onLengthChange(wall.id, oppositeWall.length)
     }
   }
 
@@ -384,7 +391,11 @@ function WallStep({
     <div className="space-y-4">
       <div>
         <h2 className="text-xl font-extrabold text-ink">{label}</h2>
-        <p className="text-sm text-muted mt-0.5">{t('wizard.uzunligini_kiriting')}</p>
+        <p className="text-sm text-muted mt-0.5">
+          {linked && oppositeWall
+            ? t('wizard.uzunligi_olindi', { wall: oppositeWall.id })
+            : t('wizard.uzunligini_kiriting')}
+        </p>
       </div>
 
       <div className="rounded-2xl bg-[#F4F6FB] p-2">
@@ -406,7 +417,7 @@ function WallStep({
               min={1}
               max={12}
               step={0.1}
-              disabled={isC && copyA}
+              disabled={linked}
               onChange={(e) => handleInput(e.target.value)}
               className="w-16 rounded-lg border border-line bg-card-soft px-2 py-1 text-sm text-right text-ink focus:outline-none focus:ring-2 focus:ring-brand disabled:opacity-50"
             />
@@ -419,14 +430,14 @@ function WallStep({
           max={12}
           step={0.1}
           value={lenM}
-          disabled={isC && copyA}
+          disabled={linked}
           onChange={(e) => handleSlider(parseFloat(e.target.value))}
           className="w-full accent-brand disabled:opacity-50"
         />
       </div>
 
-      {/* Copy wall A checkbox (only for wall C) */}
-      {isC && (
+      {/* Same as the opposite wall (C ↔ A, D ↔ B) */}
+      {oppositeWall && (
         <label className="flex items-center gap-3 cursor-pointer">
           <input
             type="checkbox"
@@ -434,7 +445,7 @@ function WallStep({
             onChange={(e) => handleCopyA(e.target.checked)}
             className="w-4 h-4 accent-brand rounded"
           />
-          <span className="text-sm text-ink">{t('wizard.a_bilan_bir_xil', { length: formatDecimal(wallA.length / 1000, 1) })}</span>
+          <span className="text-sm text-ink">{t('wizard.devor_bilan_bir_xil', { wall: oppositeWall.id, length: formatDecimal(oppositeWall.length / 1000, 1) })}</span>
         </label>
       )}
 
@@ -765,9 +776,11 @@ export default function WizardPage() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [roomType])
 
-  // Keep first-wall lookup for the "link to A" feature in WallStep
-  const wallA = geometry.walls.find((w) => w.id === 'A') ?? geometry.walls[0]!
   const walls = geometry.walls
+  // The wall across in a plain rectangle (the same rule as setWallLengthLinked): C ↔ A, D ↔ B.
+  const isRect = walls.length === 4 && walls.map((w) => w.id).join('') === 'ABCD'
+  const oppositeOf = (id: string) =>
+    isRect ? walls.find((w) => w.id === ({ C: 'A', D: 'B' } as Record<string, string>)[id]) ?? null : null
 
   // Step 0 = ceiling, Steps 1–N = walls, Step N+1 = results
   const totalSteps = geometry.walls.length + 2
@@ -1039,9 +1052,11 @@ export default function WizardPage() {
 
               {step >= 1 && step <= geometry.walls.length && (
                 <WallStep
+                  // Its own state per wall: the C step's tick is not carried to D.
+                  key={(walls[step - 1] ?? walls[0]).id}
                   wallIndex={step - 1}
                   wall={walls[step - 1] ?? walls[0]}
-                  wallA={wallA}
+                  oppositeWall={oppositeOf((walls[step - 1] ?? walls[0]).id)}
                   ceilingHeight={ceilingHeight}
                   onLengthChange={setWallLengthLinked}
                   onAddElement={addElement}

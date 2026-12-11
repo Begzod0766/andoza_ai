@@ -16,6 +16,8 @@ export interface IdentitySlice {
   setRoomId(id: string): void
   setApartmentId(id: string | null): void
   setRoomType(type: RoomType | null): void
+  /** Renames the room: an edit, so the autosave writes it. */
+  setName(name: string): void
   setWizardStep(step: number): void
   markSaved(): void
 }
@@ -46,6 +48,10 @@ export const createIdentitySlice: StateCreator<
 
   setRoomType(type) {
     set({ roomType: type })
+  },
+
+  setName(name) {
+    set({ name, isDirty: true })
   },
 
   setApartmentId(id) {
