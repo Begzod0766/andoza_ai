@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import logging
+import uuid
 from dataclasses import asdict
 from datetime import datetime, timezone
 from uuid import UUID
@@ -17,7 +18,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 
 from app.api.v1.deps import CurrentUser, DbSession
-from app.core.storage import absolute_media_url
+from app.core.storage import absolute_media_url, upload_file
 from app.models.furniture import Furniture
 from app.models.room_state import RoomState
 from app.routers.rooms import _get_owned_room
@@ -120,8 +121,22 @@ async def _read_images(files: list[UploadFile], allowed: set[str]) -> list[tuple
     return out
 
 
+def _mural_store(request: Request | None, room_id: str):
+    """Keeps a mural crop under the room in our storage; its URL as the client fetches it.
+    A crop outlives a re-analysis: the owner's designState may still show it."""
+    if request is None:
+        return None
+
+    async def store(data: bytes) -> dict:
+        key = f"room-scan-murals/{room_id}/{uuid.uuid4().hex}.jpg"
+        await upload_file(data, key, "image/jpeg")
+        return {"image_key": key, "image_url": absolute_media_url(request, key)}
+    return store
+
+
 async def _run_finish(room, db, current_user, source: str, images, wall_ids,
-                      surface_images=None, geometry: dict | None = None) -> dict:
+                      surface_images=None, geometry: dict | None = None,
+                      request: Request | None = None) -> dict:
     uid, rid = str(current_user.id), str(room.id)
     try:
         await charge_finish(uid, rid, source)
@@ -134,7 +149,8 @@ async def _run_finish(room, db, current_user, source: str, images, wall_ids,
     try:
         result = await analyze_finish(
             user_id=uid, room_id=rid, source=source, images=images, wall_ids=wall_ids,
-            surface_images=surface_images or [], geometry=geometry)
+            surface_images=surface_images or [], geometry=geometry,
+            store_image=_mural_store(request, rid))
     except Exception:
         logger.exception("finish analysis failed room=%s", rid)
         await _lock_fresh(room, db)
@@ -167,6 +183,7 @@ def _json_list(raw: str | None, bad: str) -> list:
 @router.post("/rooms/{room_id}/room-scan/frames")
 async def room_scan_frames(
     room_id: UUID,
+    request: Request,
     current_user: CurrentUser,
     db: DbSession,
     frames: list[UploadFile] | None = File(None),
@@ -203,12 +220,13 @@ async def room_scan_frames(
     ids = captured_wall_ids(raw, room.geometry or {})
     wall_ids = [ids[i] if i < len(ids) else None for i in idx]
     return await _run_finish(room, db, current_user, "scan_frames", images, wall_ids,
-                             surface_images, geometry=room.geometry or None)
+                             surface_images, geometry=room.geometry or None, request=request)
 
 
 @router.post("/rooms/{room_id}/room-scan/photos")
 async def room_scan_photos(
     room_id: UUID,
+    request: Request,
     current_user: CurrentUser,
     db: DbSession,
     photos: list[UploadFile] = File(...),
@@ -219,7 +237,7 @@ async def room_scan_photos(
     if not 3 <= len(photos) <= 6:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "3 dan 6 gacha rasm kerak")
     images = await _read_images(photos, _PHOTO_TYPES)
-    return await _run_finish(room, db, current_user, "photos", images, None)
+    return await _run_finish(room, db, current_user, "photos", images, None, request=request)
 
 
 @router.post("/rooms/{room_id}/room-scan/finish-review")

@@ -13,10 +13,12 @@ from __future__ import annotations
 import asyncio
 import base64
 import datetime
+import io
 import math
 import re
 import shutil
 import tempfile
+from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Literal
 
@@ -55,12 +57,24 @@ CEILING_KINDS = ("plain", "grid", "panels", "stretch", "other")
 SURFACE_KINDS = ("floor", "ceiling")
 #: A composite wall (#4, 2026-12-11): stripes = accent strips over the base colour every
 #: spacing_m (centre to centre); panels = panels spacing_m wide with accent-coloured joints.
+#: Since 2026-12-12 (computer classroom 44ef415a): diagonal = stripes at angle_deg from the
+#: floor, optionally alternating with a second colour; chevron = one band of arrows
+#: band_height_m high whose top is band_top_m below the ceiling (over a window, say).
 #: "none" is what the model says for a plain wall; it is never stored.
-PATTERN_TYPES = ("none", "stripes", "panels")
+PATTERN_TYPES = ("none", "stripes", "panels", "diagonal", "chevron")
 ACCENT_KINDS = ("wood", "paint", "stone", "other")
 ORIENTATIONS = ("vertical", "horizontal")
+CHEVRON_POINTS = ("left", "right")
 _SPACING_MIN, _SPACING_MAX = 0.1, 6.0  # m, a period or panel width
 _ACCENT_W_MIN = 0.02  # m; a stripe must also be narrower than its period
+#: A diagonal's angle from the floor in degrees, by its size; steeper or flatter reads as
+#: vertical or horizontal stripes. Positive rises to the right, as seen facing the wall.
+_ANGLE_MIN, _ANGLE_MAX = 15.0, 75.0
+_BAND_H_MIN, _BAND_H_MAX = 0.1, 1.5  # m, a chevron band's height
+_BAND_TOP_MAX = 3.0  # m from the ceiling to the band's top
+#: A mural (a painted picture or a large decal) as fractions of the wall: at least this big.
+_MURAL_MIN = 0.05
+_MURAL_COLOURS = 4
 _TILE_H_MIN, _TILE_H_MAX = 300, 3500  # mm, min inclusive, max exclusive
 _HEX = re.compile(r"^#[0-9A-Fa-f]{6}$")
 
@@ -116,14 +130,67 @@ FINISH_TOOL: dict = {
                                     ),
                                 },
                                 "orientation": {"type": "string", "enum": list(ORIENTATIONS)},
+                                "second_color": {
+                                    "type": "string",
+                                    "description": "#RRGGBB, diagonal only: a second stripe colour "
+                                                   "alternating with accent_color.",
+                                },
+                                "angle_deg": {
+                                    "type": "number",
+                                    "description": "Diagonal only: the stripes' angle from the floor, "
+                                                   "15 to 75; negative when they fall to the right.",
+                                },
+                                "band_top_m": {
+                                    "type": "number",
+                                    "description": "Chevron only: metres from the ceiling down to the "
+                                                   "band's top edge (0 = at the ceiling).",
+                                },
+                                "band_height_m": {
+                                    "type": "number",
+                                    "description": "Chevron only: the band's height in metres.",
+                                },
+                                "points": {"type": "string", "enum": list(CHEVRON_POINTS),
+                                           "description": "Chevron only: where the arrows point."},
                             },
                             "required": ["type"],
                         },
+                        "mural": {
+                            "type": "object",
+                            "description": (
+                                "A large painted picture, portrait or decal ON the wall surface "
+                                "itself (not a framed picture, poster, screen or board). "
+                                "present false when there is none."
+                            ),
+                            "properties": {
+                                "present": {"type": "boolean"},
+                                "x": {"type": "number",
+                                      "description": "Left edge as a fraction 0-1 of the wall's length, "
+                                                     "from the wall's left end as seen facing it."},
+                                "y": {"type": "number",
+                                      "description": "Top edge as a fraction 0-1 of the wall's height, "
+                                                     "from the ceiling."},
+                                "width": {"type": "number", "description": "Fraction 0-1 of the wall's length."},
+                                "height": {"type": "number", "description": "Fraction 0-1 of the wall's height."},
+                                "colors": {"type": "array", "items": {"type": "string"},
+                                           "description": "Up to 4 main colours, #RRGGBB."},
+                                "image_box": {
+                                    "type": "object",
+                                    "description": "Where the mural is in the image, fractions 0-1 of the image.",
+                                    "properties": {
+                                        "left": {"type": "number"}, "top": {"type": "number"},
+                                        "right": {"type": "number"}, "bottom": {"type": "number"},
+                                    },
+                                    "required": ["left", "top", "right", "bottom"],
+                                },
+                            },
+                            "required": ["present"],
+                        },
                         "confidence": {"type": "number", "minimum": 0, "maximum": 1},
                     },
-                    # wall_pattern required: gpt-4o-mini tends to fill only the required
-                    # fields, and the office's walnut stripes never came back (2026-12-11).
-                    "required": ["image_index", "kind", "color", "wall_pattern", "confidence"],
+                    # wall_pattern and mural required: gpt-4o-mini tends to fill only the
+                    # required fields, and the office's walnut stripes never came back (2026-12-11).
+                    "required": ["image_index", "kind", "color", "wall_pattern", "mural",
+                                 "confidence"],
                 },
             },
             "floor": {
@@ -230,12 +297,17 @@ _PATTERN_ALIASES = {
     "stripes": "stripes", "stripe": "stripes", "strips": "stripes", "strip": "stripes",
     "slats": "stripes", "lines": "stripes", "battens": "stripes",
     "panels": "panels", "panel": "panels", "paneling": "panels", "panelling": "panels",
+    "diagonal": "diagonal", "diagonals": "diagonal", "diagonal_stripes": "diagonal",
+    "slanted": "diagonal",
+    "chevron": "chevron", "chevrons": "chevron", "zigzag": "chevron", "arrows": "chevron",
 }
 #: An accent colour the model left out or named in words, by what the accent is.
 _ACCENT_DEFAULT = {"wood": "#7A5230", "stone": "#8C8C88"}
 _STRIPE_SPACING_DEFAULT = 0.6  # m, centre to centre
 _STRIPE_WIDTH_DEFAULT = 0.15  # m
 _PANEL_WIDTH_DEFAULT = 1.2  # m
+_DIAGONAL_ANGLE_DEFAULT = 45.0
+_BAND_H_DEFAULT = 0.4  # m
 
 
 def _darker(color: str, f: float = 0.65) -> str:
@@ -260,8 +332,10 @@ def _parse_pattern(p: object, base_color: str) -> dict | None:
     accent_kind = p["accent_kind"] if p.get("accent_kind") in ACCENT_KINDS else "other"
     accent = _hex(p.get("accent_color")) or _ACCENT_DEFAULT.get(accent_kind) or _darker(base_color)
     out: dict = {"type": kind, "accent_color": accent, "accent_kind": accent_kind}
+    if kind == "chevron":
+        return _parse_chevron(p, out)
     spacing = _clamped_metres(p.get("spacing_m"), _SPACING_MIN, _SPACING_MAX)
-    if kind == "stripes":
+    if kind in ("stripes", "diagonal"):
         width = _clamped_metres(p.get("accent_width_m"), _ACCENT_W_MIN, _SPACING_MAX)
         if spacing is None:
             spacing = max(_STRIPE_SPACING_DEFAULT, round(3 * width, 2)) if width else _STRIPE_SPACING_DEFAULT
@@ -276,7 +350,75 @@ def _parse_pattern(p: object, base_color: str) -> dict | None:
     elif spacing is None:
         spacing = _PANEL_WIDTH_DEFAULT
     out["spacing_m"] = spacing
+    if kind == "diagonal":
+        out["angle_deg"] = _angle(p.get("angle_deg"))
+        second = _hex(p.get("second_color"))
+        # Two stripes a period: the second one must fit beside the first.
+        if second and second.upper() != accent.upper() and 2 * out["accent_width_m"] < spacing:
+            out["second_color"] = second
+        return out
     out["orientation"] = p["orientation"] if p.get("orientation") in ORIENTATIONS else "vertical"
+    return out
+
+
+def _angle(v: object) -> float:
+    """A diagonal's angle: its size clamped into 15–75°, its sign kept; 45° when missing."""
+    n = _number(v)
+    if n is None or n == 0:
+        return _DIAGONAL_ANGLE_DEFAULT
+    n = max(-90.0, min(90.0, n))
+    return round(math.copysign(max(_ANGLE_MIN, min(_ANGLE_MAX, abs(n))), n), 1)
+
+
+def _parse_chevron(p: dict, out: dict) -> dict:
+    """A chevron band: its height (default 0.4 m), how far below the ceiling it starts,
+    the arrow period (default the band's height) and where the arrows point."""
+    height = _clamped_metres(p.get("band_height_m"), _BAND_H_MIN, _BAND_H_MAX) or _BAND_H_DEFAULT
+    top = _number(p.get("band_top_m"))
+    out["band_top_m"] = round(max(0.0, min(_BAND_TOP_MAX, top)), 2) if top is not None else 0.0
+    out["band_height_m"] = height
+    out["spacing_m"] = _clamped_metres(p.get("spacing_m"), _SPACING_MIN, _SPACING_MAX) or height
+    out["points"] = p["points"] if p.get("points") in CHEVRON_POINTS else "right"
+    return out
+
+
+def _fraction(v: object) -> float | None:
+    n = _number(v)
+    return n if n is not None and 0.0 <= n <= 1.0 else None
+
+
+def _parse_mural(m: object, n_images: int, image_index: int) -> dict | None:
+    """A mural on the wall, or ``None`` when absent or unusable.
+
+    Kept: where it is on the wall (x, y from the left end and the ceiling, width, height,
+    all fractions, clipped to the wall), up to 4 main colours and — when the model gave a
+    sane box — where it is in the frame, for the crop (``_box`` and ``_image_index``, both
+    private: :func:`analyze_finish` turns them into the stored image and drops them).
+    """
+    if not isinstance(m, dict) or m.get("present") is not True:
+        return None
+    x, y = _fraction(m.get("x")), _fraction(m.get("y"))
+    w, h = _fraction(m.get("width")), _fraction(m.get("height"))
+    if w is None or h is None or w < _MURAL_MIN or h < _MURAL_MIN:
+        return None
+    x = min(x if x is not None else (1 - w) / 2, 1 - w)
+    y = min(y if y is not None else (1 - h) / 2, 1 - h)
+    colours: list[str] = []
+    raw = m.get("colors")
+    for c in raw if isinstance(raw, list) else []:
+        hx = _hex(c)
+        if hx and hx not in colours:
+            colours.append(hx)
+        if len(colours) == _MURAL_COLOURS:
+            break
+    out: dict = {"x": round(x, 3), "y": round(y, 3), "width": round(w, 3),
+                 "height": round(h, 3), "colors": colours}
+    box = m.get("image_box")
+    if isinstance(box, dict) and 0 <= image_index < n_images:
+        b = [_fraction(box.get(k)) for k in ("left", "top", "right", "bottom")]
+        if (None not in b and b[2] - b[0] >= _MURAL_MIN and b[3] - b[1] >= _MURAL_MIN):
+            out["_box"] = [round(v, 4) for v in b]
+            out["_image_index"] = image_index
     return out
 
 
@@ -301,6 +443,9 @@ def _parse_wall(e: object, n_images: int) -> dict | None:
     pattern = _parse_pattern(e.get("wall_pattern"), color)
     if pattern is not None:
         out["pattern"] = pattern
+    mural = _parse_mural(e.get("mural"), n_images, idx)
+    if mural is not None:
+        out["mural"] = mural
     out["confidence"] = _confidence(e.get("confidence"))
     return out
 
@@ -424,26 +569,35 @@ def merge_walls(per_image: list[tuple[str, dict]]) -> dict[str, dict]:
 
     A pattern seen on any frame of the wall is kept even when a more confident frame
     saw it plain (a close-up between two strips looks plain): the most confident
-    pattern goes onto the winner when it has none.
+    pattern goes onto the winner when it has none. A mural likewise (the other frame
+    may show the wall's other half), whatever the winner's kind.
     """
     merged: dict[str, dict] = {}
     patterned: dict[str, dict] = {}
+    with_mural: dict[str, dict] = {}
     for wid, res in per_image:
         cur = merged.get(wid)
         if cur is None or res.get("confidence", 0.0) > cur.get("confidence", 0.0):
             merged[wid] = res
-        if "pattern" in res:
-            best = patterned.get(wid)
-            if best is None or res.get("confidence", 0.0) > best.get("confidence", 0.0):
-                patterned[wid] = res
+        for key, best_of in (("pattern", patterned), ("mural", with_mural)):
+            if key in res:
+                best = best_of.get(wid)
+                if best is None or res.get("confidence", 0.0) > best.get("confidence", 0.0):
+                    best_of[wid] = res
     for wid, src in patterned.items():
         if "pattern" not in merged[wid] and merged[wid].get("kind") in _PATTERN_WALL_KINDS:
             merged[wid] = {**merged[wid], "pattern": src["pattern"]}
+    for wid, src in with_mural.items():
+        if "mural" not in merged[wid]:
+            merged[wid] = {**merged[wid], "mural": src["mural"]}
     return merged
 
 
 #: Walls the Studio draws a pattern on (a tile or wallpaper wall never shows one).
 _PATTERN_WALL_KINDS = ("paint", "other")
+#: Only a repeating pattern is copied across the room: a diagonal, a chevron band over a
+#: window or a mural is one wall's decor.
+_INFER_PATTERN_TYPES = ("stripes", "panels")
 #: Inferring a pattern onto the opposite wall (office re-scan 2026-12-11: wall 7 lost the
 #: walnut strips that its twin, wall 1, kept): only from a pattern the model was sure of,
 #: onto a wall that is parallel (≤ 10°), faces it across the room, overlaps it along its
@@ -514,7 +668,7 @@ def infer_opposite_patterns(walls: dict[str, dict], geometry: dict) -> dict[str,
     for src_id, src in walls.items():
         p = src.get("pattern")
         if (not p or p.get("inferred") or src.get("confidence", 0.0) < _INFER_MIN_CONF
-                or src_id not in edges):
+                or p.get("type") not in _INFER_PATTERN_TYPES or src_id not in edges):
             continue
         for dst_id, dst in walls.items():
             if (dst_id == src_id or dst_id not in edges or "pattern" in out[dst_id]
@@ -590,8 +744,15 @@ _PROMPT = (
     "strip's centre to the next in metres (a wall is usually about 2.7 m high: use that "
     "as the scale), and whether they run vertical or horizontal; panels when the wall is "
     "made of large panels with visible joints, with the joint colour and one panel's "
-    "width. The colour above stays the base colour that covers most of the wall. Use "
-    "wall_pattern type none for a plain wall. Report the floor type (carpet, tile, laminate, "
+    "width; diagonal when wide stripes run at a slant, with angle_deg from the floor "
+    "(negative when they fall to the right) and, when they alternate two colours, "
+    "second_color; chevron when a band of arrows or a zigzag runs along the wall (often "
+    "above a window), with its colour, band_top_m below the ceiling, band_height_m and "
+    "which way the arrows point. The colour above stays the base colour that covers most "
+    "of the wall. Use wall_pattern type none for a plain wall. If a large picture or "
+    "portrait is painted on the wall itself, set mural present with where it is on the "
+    "wall as fractions, its main colours and its box in the image; present false "
+    "otherwise. Report the floor type (carpet, tile, laminate, "
     "parquet, linoleum or concrete) and colour only if the floor is clearly visible; leave "
     "floor out otherwise. Use a low confidence when unsure."
 )
@@ -623,8 +784,9 @@ SURFACE_IMAGE_DETAIL = "high"
 
 
 def _max_tokens(n_images: int) -> int:
-    """Room for one wall entry per image (~40 tokens, ~90 with a pattern) plus the floor."""
-    return 300 + 140 * n_images
+    """Room for one wall entry per image (~45 tokens, ~110 with a pattern, ~200 with a
+    pattern and a mural) plus the floor."""
+    return 300 + 220 * n_images
 
 
 def _request(encoded: list[tuple[str, str]], labels: list[str],
@@ -686,6 +848,64 @@ def _patterns_given(tool_input: object) -> int:
                and e["wall_pattern"].get("type") not in (None, "none"))
 
 
+#: A mural crop's longest side in px, and a margin around the model's box (its boxes run tight).
+MURAL_CROP_MAX_PX = 768
+_MURAL_CROP_PAD = 0.02
+
+
+def crop_mural(data: bytes, box: list[float]) -> bytes | None:
+    """The part of a frame inside *box* (``[left, top, right, bottom]`` fractions), padded a
+    little, upright, at most :data:`MURAL_CROP_MAX_PX` a side, as JPEG; ``None`` when the
+    image can't be read or the box is empty."""
+    from PIL import Image, ImageOps, UnidentifiedImageError
+
+    try:
+        with Image.open(io.BytesIO(data)) as im:
+            im = ImageOps.exif_transpose(im).convert("RGB")
+            w, h = im.size
+            left, top, right, bottom = box
+            if right <= left or bottom <= top:
+                return None
+            pad = _MURAL_CROP_PAD
+            rect = (max(0, round((left - pad) * w)), max(0, round((top - pad) * h)),
+                    min(w, round((right + pad) * w)), min(h, round((bottom + pad) * h)))
+            if rect[2] - rect[0] < 8 or rect[3] - rect[1] < 8:
+                return None
+            crop = im.crop(rect)
+            crop.thumbnail((MURAL_CROP_MAX_PX, MURAL_CROP_MAX_PX))
+            out = io.BytesIO()
+            crop.save(out, "JPEG", quality=85)
+            return out.getvalue()
+    except (UnidentifiedImageError, OSError, ValueError):
+        return None
+
+
+#: Stores a mural crop (JPEG bytes) and returns ``{"image_key", "image_url"}``; the router
+#: passes one bound to the room, tests a fake. No crop is kept without one.
+StoreImage = Callable[[bytes], Awaitable[dict]]
+
+
+async def _keep_mural_crops(walls: dict[str, dict], images: list[tuple[bytes, str]],
+                            store_image: StoreImage | None, room_id: str) -> None:
+    """Turn each mural's private box into a stored crop (``image_key``/``image_url``) and
+    drop the private keys. A crop that fails leaves the mural drawn from its colours."""
+    for wid, w in walls.items():
+        m = w.get("mural")
+        if not m:
+            continue
+        box, idx = m.pop("_box", None), m.pop("_image_index", None)
+        if store_image is None or box is None or idx is None or not 0 <= idx < len(images):
+            continue
+        try:
+            data = await asyncio.to_thread(crop_mural, images[idx][0], box)
+            if data is not None:
+                stored = await store_image(data)
+                m["image_key"], m["image_url"] = stored["image_key"], stored["image_url"]
+        except Exception as exc:  # noqa: BLE001 — the mural stays, without its picture
+            log.warning("finish_mural_crop_failed", room_id=room_id, wall=wid,
+                        error=type(exc).__name__)
+
+
 async def analyze_finish(
     *,
     user_id: str,
@@ -695,6 +915,7 @@ async def analyze_finish(
     wall_ids: list[str | None] | None,
     surface_images: list[tuple[bytes, str, str]] | None = None,
     geometry: dict | None = None,
+    store_image: StoreImage | None = None,
 ) -> dict:
     """Read the finish from *images*; returns the ``finish_analysis`` dict.
 
@@ -711,6 +932,9 @@ async def analyze_finish(
 
     With the room's *geometry* (scan frames only), a confident pattern is copied onto
     the opposite parallel wall of the same base colour (:func:`infer_opposite_patterns`).
+
+    A mural the model boxed in a frame is cropped from that frame and kept through
+    *store_image* (our storage, never a link elsewhere) before the frames are deleted.
 
     The images only exist on disk for the duration of the calls and are deleted in
     ``finally``. Does not charge (the router does); any failure refunds the try.
@@ -759,6 +983,9 @@ async def analyze_finish(
                 answer = _tool_input(await _ask([encoded[i] for i in idx],
                                                 [labels[i] for i in idx]))
                 walls, floor = parse_finish_answer(answer, len(idx))
+                for w in walls:  # this call's image order -> the request's, for the crop
+                    if "_image_index" in w.get("mural", {}):
+                        w["mural"]["_image_index"] = idx[w["mural"]["_image_index"]]
                 return wid, walls, floor, _patterns_given(answer)
 
             results = await asyncio.gather(*(one(w, i) for w, i in groups.items()),
@@ -781,6 +1008,7 @@ async def analyze_finish(
                 kinds[w["kind"]] = kinds.get(w["kind"], 0) + 1
             log.info("finish_walls_parsed", room_id=room_id, entries=len(parsed), kinds=kinds,
                      patterns_given=given, patterns_kept=sum(1 for w in parsed if "pattern" in w),
+                     murals=sum(1 for w in parsed if "mural" in w),
                      floor=floor is not None)
 
         async def surfaces_pass() -> tuple[dict | None, dict | None]:
@@ -811,6 +1039,7 @@ async def analyze_finish(
                      patterns=before, inferred=after - before)
         if not merged and floor is None and ceiling is None:
             raise FinishAnswerError("nothing usable in the finish answer")
+        await _keep_mural_crops(merged, images, store_image, room_id)
     except Exception:
         await _safe_refund(user_id, room_id, source)
         raise

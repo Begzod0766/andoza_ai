@@ -94,20 +94,44 @@ export interface FinishAnalysisWall {
   color: string;
   accent_color?: string;
   tile_height_mm?: number;
-  /** A composite wall (since 2026-12-11): strips or panels over the base `color`. */
+  /** A composite wall (since 2026-12-11): strips or panels over the base `color`; diagonal
+   *  stripes or a chevron band since 2026-12-12. */
   pattern?: FinishAnalysisPattern;
+  /** A picture painted on the wall (since 2026-12-12). */
+  mural?: FinishAnalysisMural;
   confidence: number;
 }
 
 export interface FinishAnalysisPattern {
-  type: "stripes" | "panels";
+  type: "stripes" | "panels" | "diagonal" | "chevron";
   accent_color: string;
   accent_kind: "wood" | "paint" | "stone" | "other";
-  /** Stripes only. */
+  /** Stripes and diagonal. */
   accent_width_m?: number;
-  /** Stripes: centre to centre; panels: one panel's width. */
+  /** Stripes and diagonal: centre to centre; panels: one panel's width; chevron: one arrow. */
   spacing_m: number;
-  orientation: "vertical" | "horizontal";
+  /** Stripes and panels only. */
+  orientation?: "vertical" | "horizontal";
+  /** Diagonal: degrees from the floor, negative falling to the right. */
+  angle_deg?: number;
+  /** Diagonal: a second stripe colour. */
+  second_color?: string;
+  /** Chevron: metres from the ceiling to the band's top, and its height. */
+  band_top_m?: number;
+  band_height_m?: number;
+  points?: "left" | "right";
+}
+
+export interface FinishAnalysisMural {
+  /** Fractions of the wall: x from its left end as seen facing it, y from the ceiling. */
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  colors: string[];
+  /** The crop from the scan frame, in our storage. */
+  image_key?: string;
+  image_url?: string;
 }
 
 export interface FinishAnalysisFloor {

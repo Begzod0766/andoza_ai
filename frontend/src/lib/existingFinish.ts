@@ -4,7 +4,8 @@ import type { FinishAnalysis } from '@/lib/api/rooms'
 import type { PhaseKey } from '@/lib/phases'
 import { drawnAt, stagedDesignState, type ViewStage } from '@/lib/stageView'
 import { DEFAULT_CEILING_DESIGN } from '@/lib/ceilingDesigns'
-import { patternTextureUrl, type WallPattern } from '@/lib/wallPattern'
+import { DEFAULT_WALL_HEIGHT_M, patternTexture, type WallPattern } from '@/lib/wallPattern'
+import { muralDecal, type WallMural } from '@/lib/wallMural'
 
 /**
  * The room's old finish (spec 2026-12-10, «Hozirgi holat»): what the vision model read off the walls
@@ -16,8 +17,10 @@ export interface FinishWall {
   color: string
   accentColor?: string
   tileHeightMm?: number
-  /** Strips or panels over `color` (paint and other only). */
+  /** Strips, panels, diagonal stripes or a chevron band over `color` (paint and other only). */
   pattern?: WallPattern
+  /** A picture painted on the wall (since 2026-12-12), drawn over any kind. */
+  mural?: WallMural
 }
 
 export interface FinishFloor {
@@ -58,8 +61,19 @@ export function fromAnalysis(
       fw.pattern = {
         type: p.type, accentColor: p.accent_color, accentKind: p.accent_kind,
         ...(p.accent_width_m != null ? { accentWidthM: p.accent_width_m } : {}),
-        spacingM: p.spacing_m, orientation: p.orientation,
+        // A diagonal or chevron has no orientation; the type ignores it.
+        spacingM: p.spacing_m, orientation: p.orientation ?? 'vertical',
+        ...(p.angle_deg != null ? { angleDeg: p.angle_deg } : {}),
+        ...(p.second_color ? { secondColor: p.second_color } : {}),
+        ...(p.band_top_m != null ? { bandTopM: p.band_top_m } : {}),
+        ...(p.band_height_m != null ? { bandHeightM: p.band_height_m } : {}),
+        ...(p.points ? { points: p.points } : {}),
       }
+    }
+    const m = w.mural
+    if (m) {
+      fw.mural = { x: m.x, y: m.y, width: m.width, height: m.height, colors: m.colors ?? [] }
+      if (m.image_url) fw.mural.imageUrl = m.image_url
     }
     walls[id] = fw
   }
@@ -119,15 +133,23 @@ export function oldWallOf(ef: ExistingFinish, wallId: string): FinishWall | unde
 /** Paint above an old tile that stops below the ceiling. */
 const ABOVE_TILE = '#F4F2EE'
 
-/** How the 3D draws an old wall finish. A tile or a pattern without a canvas (tests) falls back
- *  to paint. A pattern is one period repeated every spacingM (repeatX is tiles per metre). */
-export function coveringFor(w: FinishWall): WallCovering {
+/** How the 3D draws an old wall finish, with its mural (if any) as a decal on top. */
+export function coveringFor(w: FinishWall, opts: { wallHeightM?: number; mural?: boolean } = {}): WallCovering {
+  const c = baseCoveringFor(w, opts.wallHeightM ?? DEFAULT_WALL_HEIGHT_M)
+  const decal = w.mural && opts.mural !== false ? muralDecal(w.mural) : null
+  return decal ? { ...c, decals: [decal] } : c
+}
+
+/** A tile or a pattern without a canvas (tests) falls back to paint. A pattern is one tile
+ *  repeated every widthM along the wall (repeatX is tiles per metre); the texture's aspect makes
+ *  it heightM tall. A chevron tile is the wall's height, so its band stays where it was seen. */
+function baseCoveringFor(w: FinishWall, wallHeightM: number): WallCovering {
   if (w.pattern && (w.kind === 'paint' || w.kind === 'other')) {
-    const url = patternTextureUrl(w.color, w.pattern)
-    if (url) {
+    const tex = patternTexture(w.color, w.pattern, wallHeightM)
+    if (tex) {
       return {
-        kind: 'texture', url, color: w.color,
-        repeatX: 1 / w.pattern.spacingM, repeatY: 1, offsetX: 0, offsetY: 0, rotation: 0,
+        kind: 'texture', url: tex.url, color: w.color,
+        repeatX: 1 / tex.widthM, repeatY: 1, offsetX: 0, offsetY: 0, rotation: 0,
       }
     }
   }
@@ -201,6 +223,7 @@ export function floorTypeFor(t: FinishFloor['type']): FloorType {
  */
 export function effectiveDesignState(
   ds: DesignState, view: ViewStage, stages: readonly PhaseKey[], wallIds: readonly string[],
+  wallHeightM: number = DEFAULT_WALL_HEIGHT_M,
 ): DesignState {
   const staged = stagedDesignState(ds, view, stages)
   const ef = ds.existingFinish
@@ -212,12 +235,14 @@ export function effectiveDesignState(
     const old = oldWallOf(ef, id)
     if (!old) continue
     const stagedC = resolveWallCovering(staged.wallCoverings, id)
+    // A mural belongs to one wall: one read for every wall (photos, "ALL") draws none.
+    const opts = { wallHeightM, mural: id !== 'ALL' && !!ef.walls[id] }
     let c: WallCovering
     if (wallsEarly) {
       const stripped = !!(ds.demolition?.walls?.[id] ?? ds.demolition?.walls?.ALL)
-      c = !stripped ? coveringFor(old) : view === 'demontaj' ? { kind: 'plaster' } : stagedC
+      c = !stripped ? coveringFor(old, opts) : view === 'demontaj' ? { kind: 'plaster' } : stagedC
     } else {
-      c = wallTouched(ds, id) ? stagedC : coveringFor(old)
+      c = wallTouched(ds, id) ? stagedC : coveringFor(old, opts)
     }
     out.wallCoverings[id] = c
   }

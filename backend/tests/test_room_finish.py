@@ -234,7 +234,7 @@ def test_parse_wall_without_pattern_is_unchanged():
 
 @pytest.mark.parametrize("bad", [
     {"type": "none", "accent_color": "#000000", "spacing_m": 1.0},
-    {"type": "zigzag", "accent_color": "#000000", "spacing_m": 1.0},
+    {"type": "polka_dots", "accent_color": "#000000", "spacing_m": 1.0},
     {"accent_color": "#000000", "spacing_m": 1.0},
     "stripes",
 ])

@@ -28,7 +28,10 @@ export function finishLabel(
     return t("studio.existing_finish.tile_to", { m: formatDecimal(w.tileHeightMm / 1000, 1) });
   }
   const kind = t(`studio.existing_finish.kind.${w.kind}`);
-  return w.pattern && takesPattern(w.kind) ? `${kind} · ${t(`studio.existing_finish.pattern.${w.pattern.type}`)}` : kind;
+  const parts = [kind];
+  if (w.pattern && takesPattern(w.kind)) parts.push(t(`studio.existing_finish.pattern.${w.pattern.type}`));
+  if (w.mural) parts.push(t("studio.existing_finish.pattern.mural"));
+  return parts.join(" · ");
 }
 
 /**

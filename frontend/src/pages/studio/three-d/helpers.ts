@@ -338,7 +338,10 @@ export function shadeCovering(covering: WallCovering, factor: number): WallCover
   // do the shading, so a per-wall tint here would only fight them.
   if (covering.kind === 'plaster') return covering
   if (covering.kind === 'paint') {
-    return { kind: 'paint', color: shadeHex(covering.color, factor) }
+    // An old mural rides on the paint (lib/wallMural); it is a picture, never shaded.
+    const shaded: WallCovering = { kind: 'paint', color: shadeHex(covering.color, factor) }
+    if (covering.decals) shaded.decals = covering.decals
+    return shaded
   }
   if (covering.kind === 'texture') {
     return { ...covering }

@@ -350,8 +350,9 @@ export function ThreeDCanvasScene({
   // of the stage look. Render-only: never written back to the store, so never saved.
   const wallIdsKey = geometry.walls.map((w) => w.id).join("|");
   const stagedDesign = useMemo(
-    () => effectiveDesignState(designState, viewStage, roomStages, wallIdsKey ? wallIdsKey.split("|") : []),
-    [designState, viewStage, roomStages, wallIdsKey],
+    () => effectiveDesignState(designState, viewStage, roomStages, wallIdsKey ? wallIdsKey.split("|") : [],
+      room.ceiling_height > 0 ? room.ceiling_height : undefined),
+    [designState, viewStage, roomStages, wallIdsKey, room.ceiling_height],
   );
   /**
    * The camera's framing, moved onto what is being looked at: the focused

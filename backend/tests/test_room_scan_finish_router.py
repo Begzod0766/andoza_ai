@@ -332,3 +332,21 @@ def test_frames_rejects_bad_surfaces():
         r = client.post(_url(room, "frames"), data={"wall_indexes": "[]"})
         assert r.status_code == 422, r.text
     c.assert_not_awaited()
+
+
+def test_frames_store_mural_crops_under_the_room_in_our_storage():
+    """analyze_finish gets a store that writes to our storage (never a link elsewhere)."""
+    room = _room()
+    client, _ = _client(room)
+    a, c, pa, pc = _patches()
+    up = AsyncMock(return_value="ignored")
+    with pa, pc, patch("app.routers.room_scan_review.upload_file", up):
+        r = client.post(_url(room, "frames"), files=_frames(1), data={"wall_indexes": "[0]"})
+        assert r.status_code == 200, r.text
+        store = a.await_args.kwargs["store_image"]
+        import asyncio
+        out = asyncio.run(store(b"\xff\xd8crop"))
+    key = out["image_key"]
+    assert key.startswith(f"room-scan-murals/{room.id}/") and key.endswith(".jpg")
+    assert up.await_args.args == (b"\xff\xd8crop", key, "image/jpeg")
+    assert out["image_url"].endswith(key) and out["image_url"].startswith("http")
