@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import math
 import re
+import uuid
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
@@ -1192,6 +1193,66 @@ def _wall_tile_line(area_m2: float, wall_ids: list[str], catalog: dict, sizes: l
         warning=FINISH_STAND_IN_NOTE if shop_price else WALL_TILE_NORM_NOTE,
         **(_shop(shop) if shop_price and named else {}),
     )
+
+
+def wall_tile_product_ids(room: "Room") -> list[str]:
+    """The shop tile products picked for the room's tiled walls (the covering's
+    ``shopMaterialId``, set by the studio's «Do'kondan tanlang», 2026-12-13): the routers load
+    these with the surfaces' products, so the estimate can price the tile the user chose."""
+    out: list[str] = []
+    for covering in (_design_state(room).get("wallCoverings") or {}).values():
+        mid = covering.get("shopMaterialId") if _is_tile(covering) else None
+        try:
+            key = str(uuid.UUID(str(mid))) if mid else None
+        except ValueError:
+            key = None  # not an id the studio writes; the wall is priced at the median
+        if key and key not in out:
+            out.append(key)
+    return out
+
+
+def _wall_tile_product(covering: dict, materials_map: "dict[str, Material] | None") -> "Material | None":
+    """The shop tile picked for a tiled wall, when it is loaded and sold by the square metre."""
+    mid = covering.get("shopMaterialId")
+    material = (materials_map or {}).get(str(mid)) if mid else None
+    if material is None or str(getattr(material, "category", "")) != "plitka":
+        return None
+    return material if _price_per(material, "m2") else None
+
+
+def _wall_tile_lines(
+    room: "Room", tiled: list[tuple[str, float]], catalog: dict, materials_map: "dict[str, Material] | None",
+) -> list[ComputedLine]:
+    """The wall tile to buy: a line per shop tile the user picked for its walls, at that product's
+    own price, and the rest of the tiled walls at the shops' median (``_wall_tile_line``). Before,
+    a picked tile was priced at the median too (2026-12-13)."""
+    coverings = {key: covering for key, _, covering, _ in _tiled_walls(room)}
+    by_product: dict[str, tuple["Material", list[tuple[str, float]]]] = {}
+    rest: list[tuple[str, float]] = []
+    for wall, area in tiled:
+        if area <= 0:
+            continue
+        material = _wall_tile_product(coverings.get(wall) or {}, materials_map)
+        if material is None:
+            rest.append((wall, area))
+        else:
+            by_product.setdefault(str(material.id), (material, []))[1].append((wall, area))
+    lines: list[ComputedLine] = []
+    for material, walls in by_product.values():
+        area_m2 = sum(a for _, a in walls)
+        qty = _round2(area_m2 * TILE_WASTE)
+        lines.append(_make_line(
+            label=f"Devor plitkasi: {material.name_uz}",
+            formula=f"{area_m2:.2f} m² × {TILE_WASTE:.2f} (chiqindi) = {qty:.2f} m² (devor {', '.join(w for w, _ in walls)})",
+            qty=qty, unit="m²", price_uzs=int(_price_per(material, "m2") or 0), category="plitka_devor",
+            **_shop(material),
+        ))
+    if rest:
+        lines.append(_wall_tile_line(
+            sum(a for _, a in rest), [w for w, _ in rest], catalog,
+            [_covering_tile_size(coverings.get(w)) for w, _ in rest],
+        ))
+    return lines
 
 
 def _floor_tile_area_m2(room: "Room", floor_mat: "Material | None", floor_already_done: bool) -> float:
@@ -4143,11 +4204,7 @@ def compute_estimate(
             lines.append(_texture_line(url, area, wall_ids))
         # Wall tile is a texture to the studio, but it is bought by the square metre.
         if wall_tile_m2 > 0:
-            sizes = {key: _covering_tile_size(covering) for key, _, covering, _ in _tiled_walls(room)}
-            lines.append(_wall_tile_line(
-                wall_tile_m2, [wall for wall, area in tiled if area > 0], catalog,
-                [sizes.get(wall) for wall, area in tiled if area > 0],
-            ))
+            lines.extend(_wall_tile_lines(room, tiled, catalog, materials_map))
 
     # Hanging the wallpaper, a shop's roll or the user's own print alike (2026-12-05).
     lines.append(_finish_work_line("Ish: oboy yopishtirish", _wallpaper_wall_m2(room), "m²", "work_wallpaper_m2_uzs", "oboy"))

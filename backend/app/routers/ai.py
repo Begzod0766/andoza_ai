@@ -51,7 +51,7 @@ from app.services.pinterest_pin import (
     resolve_pin_id,
 )
 from app.services.estimate_catalog import load_estimate_catalog
-from app.services.smeta import compute_estimate
+from app.services.smeta import compute_estimate, wall_tile_product_ids
 
 log = structlog.get_logger(__name__)
 router = APIRouter(tags=["ai"])
@@ -413,7 +413,7 @@ async def ai_build(
         uuid.UUID(m["id"])
         for mats in materials_by_cat.values()
         for m in mats
-    }
+    } | {uuid.UUID(mid) for mid in wall_tile_product_ids(room)}
     mat_result = await db.execute(
         select(Material)
         .options(selectinload(Material.store))
@@ -517,7 +517,7 @@ async def smeta_ask(
     materials_map_full: dict[str, Material] = {}
 
     surfaces = room.surfaces or {}
-    surface_mat_ids = [v for v in surfaces.values() if v]
+    surface_mat_ids = [v for v in surfaces.values() if v] + wall_tile_product_ids(room)
     if surface_mat_ids:
         mat_uuids = [uuid.UUID(mid) for mid in surface_mat_ids if mid]
         mat_result = await db.execute(

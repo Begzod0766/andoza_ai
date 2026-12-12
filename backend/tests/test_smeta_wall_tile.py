@@ -176,3 +176,54 @@ def test_putty_only_for_the_part_of_the_walls_that_is_not_tile():
 def test_putty_is_unchanged_in_a_room_without_tile():
     prep = _prep(room({"ALL": {"kind": "paint", "color": "#ffffff"}}))
     assert prep["shpatlyovka"].formula.startswith("24.3 m² × ")
+
+
+# --- a shop tile picked for the walls (studio «Do'kondan tanlang», 2026-12-13) ---
+
+SELLER_TILE = SimpleNamespace(
+    id=uuid.uuid4(), name_uz="Sotuvchi kafeli 20x40", category="plitka", unit="m2", price_uzs=210_000,
+    pack_qty=None, pack_unit=None, smeta_key=None, is_active=True, image_url=None, store=SimpleNamespace(name="Kafel Uy"),
+)
+MEDIAN = SimpleNamespace(id=uuid.uuid4(), name_uz="Median", category="plitka", unit="m2", price_uzs=90_000,
+                         pack_qty=None, pack_unit=None, smeta_key=None, is_active=True, store=SimpleNamespace(name="X"))
+
+
+def picked(mid=None):
+    return {**TILE, "url": "https://cdn/seller/tile.jpg", "shopMaterialId": str(mid or SELLER_TILE.id)}
+
+
+def wall_tile_lines(r, materials):
+    est = compute_estimate(r, materials, {}, catalog={"finish:plitka": MEDIAN})
+    return [ln for ln in est.lines if ln.category == "plitka_devor"]
+
+
+def test_a_picked_shop_tile_is_priced_at_its_own_price():
+    from app.services.smeta import wall_tile_product_ids
+
+    r = room({"ALL": picked()})
+    assert wall_tile_product_ids(r) == [str(SELLER_TILE.id)]
+    (line,) = wall_tile_lines(r, {str(SELLER_TILE.id): SELLER_TILE})
+    assert line.unit_price_uzs == 210_000
+    assert line.label == "Devor plitkasi: Sotuvchi kafeli 20x40"
+    assert line.material_id == str(SELLER_TILE.id)
+    assert not line.is_approximate
+
+
+def test_walls_without_a_product_keep_the_median_line():
+    r = room({"ALL": {"kind": "paint", "color": "#fff"}, "A": picked(), "B": TILE})
+    got = {ln.unit_price_uzs: ln for ln in wall_tile_lines(r, {str(SELLER_TILE.id): SELLER_TILE})}
+    assert set(got) == {210_000, 90_000}
+    assert got[210_000].qty == pytest.approx(round(2.5 * 2.7 * 1.10, 2))
+    assert got[90_000].is_approximate
+
+
+def test_a_product_that_is_not_loaded_falls_back_to_the_median():
+    (line,) = wall_tile_lines(room({"ALL": picked()}), {})
+    assert line.unit_price_uzs == 90_000
+    assert line.is_approximate
+
+
+def test_a_bad_product_id_is_ignored():
+    from app.services.smeta import wall_tile_product_ids
+
+    assert wall_tile_product_ids(room({"ALL": {**TILE, "shopMaterialId": "not-a-uuid"}})) == []
