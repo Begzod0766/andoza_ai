@@ -102,3 +102,41 @@ async def test_picked_material_loaders_require_approved(loader):
         from app.routers.estimate import _load_materials
         await _load_materials(room, db)
     assert seen and "materials.status = " in _sql(seen[-1])
+
+
+def _list_sql(params: str):
+    db, seen = _capturing_db()
+    app.dependency_overrides[get_db] = lambda: db
+    keys: list = []
+    try:
+        with patch("app.routers.catalog.cache_get", new=AsyncMock(side_effect=lambda k: keys.append(k))), \
+             patch("app.routers.catalog.cache_set", new=AsyncMock()):
+            res = TestClient(app).get(f"/api/v1/materials{params}")
+    finally:
+        app.dependency_overrides.pop(get_db, None)
+    return res, [_sql(s) for s in seen], keys
+
+
+def test_surface_pol_filter():
+    res, sqls, keys = _list_sql("?category=plitka&surface=pol")
+    assert res.status_code == 200
+    assert sqls and all("materials.surface IS NULL OR materials.surface IN" in s for s in sqls)
+    assert "pol" in keys[0]
+
+
+def test_no_surface_param_unchanged():
+    res, sqls, _ = _list_sql("?category=plitka")
+    assert res.status_code == 200 and sqls
+    assert all("materials.surface IS NULL" not in s and "materials.surface IN" not in s for s in sqls)
+
+
+def test_bad_surface_422():
+    res, _, _ = _list_sql("?surface=both")
+    assert res.status_code == 422
+
+
+def test_public_out_carries_tile_fields():
+    from app.schemas.material import MaterialOut
+
+    for f in ("finish", "tile_w_mm", "tile_h_mm", "surface", "thickness_mm"):
+        assert f in MaterialOut.model_fields, f
