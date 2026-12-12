@@ -216,6 +216,9 @@ async def room_scan_frames(
     room = await _get_owned_room(room_id, current_user.id, db)
     if not room.room_scan:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Skan topilmadi")
+    if room.room_scan.get("mode") == "simple":
+        # «Oddiy» skan: geometry only, never the (token-costing) finish analysis.
+        raise HTTPException(status.HTTP_409_CONFLICT, "Oddiy skan: rang tahlili yo'q")
     frames = frames or []
     surface_frames = surface_frames or []
     raw = room.room_scan.get("raw") or {}

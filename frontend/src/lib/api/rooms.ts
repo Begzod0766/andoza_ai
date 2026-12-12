@@ -68,6 +68,8 @@ export interface RoomScanObject {
  *  `room_scan` field (Phase 4). */
 export interface RoomScan {
   source: "lidar";
+  /** «Oddiy» (geometry only, no finish analysis) or «Real»; absent on scans before 2026-12-12 (= real). */
+  mode?: "simple" | "real";
   roomplan_version: string;
   scanned_at: string;
   usdz_path: string;
