@@ -12,6 +12,7 @@ from app.services.room_finish import (
     FINISH_CONFIDENCE_MIN,
     FINISH_TOOL,
     FinishAnswerError,
+    MIN_FRAME_WALL_M,
     captured_wall_ids,
     merge_walls,
     parse_finish_answer,
@@ -157,7 +158,9 @@ def test_mapping_survives_dropped_walls():
     valid = {w["id"] for w in geometry["walls"]}
     assert len(conv.raw["captured"]["walls"]) != len(geometry["walls"])
     assert len(ids) == len(conv.raw["captured"]["walls"])
-    assert all(i in valid for i in ids)
+    for dump, i in zip(conv.raw["captured"]["walls"], ids):
+        # A sliver at a corner maps to none (MIN_FRAME_WALL_M); every other wall to a Studio wall.
+        assert i is None if dump["dims"][0] < MIN_FRAME_WALL_M else i in valid
 
 
 def test_mapping_real_scan1_all_valid():

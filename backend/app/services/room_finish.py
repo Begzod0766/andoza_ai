@@ -38,7 +38,10 @@ from app.services.room_scan_extras import (
     EQUIPMENT_TYPES,
     MAX_COUNT,
     MOUNTS,
+    _axis,
+    _row_table,
     merge_extras,
+    merge_table_rows,
     parse_extras,
 )
 from app.services.room_scan_converter import (
@@ -83,6 +86,8 @@ _BAND_TOP_MAX = 3.0  # m from the ceiling to the band's top
 #: A mural (a painted picture or a large decal) as fractions of the wall: at least this big.
 _MURAL_MIN = 0.05
 _MURAL_COLOURS = 4
+#: A mural the model said is there but gave no size or box for: fractions of the wall.
+_MURAL_DEFAULT_W, _MURAL_DEFAULT_H = 0.3, 0.5
 _TILE_H_MIN, _TILE_H_MAX = 300, 3500  # mm, min inclusive, max exclusive
 _HEX = re.compile(r"^#[0-9A-Fa-f]{6}$")
 
@@ -277,7 +282,14 @@ SURFACES_TOOL: dict = {
                 },
                 "required": ["kind", "color", "confidence"],
             },
+            # A ceiling projector hangs in the room's middle, out of the wall frames; the
+            # ceiling frame is where it shows (computer classroom ac3dbc02, 2026-12-12).
+            "projectors": {
+                "type": "integer", "minimum": 0, "maximum": 2,
+                "description": "Projectors hanging from the ceiling in the images; 0 when none.",
+            },
         },
+        "required": ["projectors"],
     },
 }
 
@@ -445,6 +457,20 @@ def _parse_mural(m: object, n_images: int, image_index: int) -> dict | None:
         return None
     x, y = _fraction(m.get("x")), _fraction(m.get("y"))
     w, h = _fraction(m.get("width")), _fraction(m.get("height"))
+    box = m.get("image_box")
+    b = ([_fraction(box.get(k)) for k in ("left", "top", "right", "bottom")]
+         if isinstance(box, dict) else [None] * 4)
+    sane_box = None not in b and b[2] - b[0] >= _MURAL_MIN and b[3] - b[1] >= _MURAL_MIN
+    if w is None and h is None:
+        # gpt-4o-mini fills the required fields only: "present": true and nothing else lost
+        # the classroom portrait (ac3dbc02, 2026-12-12). The box in the frame, else a typical
+        # portrait's size, stands in for the size on the wall; the Studio lets the owner move it.
+        if sane_box:
+            w, h = b[2] - b[0], b[3] - b[1]
+            x = b[0] if x is None else x
+            y = b[1] if y is None else y
+        else:
+            w, h = _MURAL_DEFAULT_W, _MURAL_DEFAULT_H
     if w is None or h is None or w < _MURAL_MIN or h < _MURAL_MIN:
         return None
     x = min(x if x is not None else (1 - w) / 2, 1 - w)
@@ -459,12 +485,9 @@ def _parse_mural(m: object, n_images: int, image_index: int) -> dict | None:
             break
     out: dict = {"x": round(x, 3), "y": round(y, 3), "width": round(w, 3),
                  "height": round(h, 3), "colors": colours}
-    box = m.get("image_box")
-    if isinstance(box, dict) and 0 <= image_index < n_images:
-        b = [_fraction(box.get(k)) for k in ("left", "top", "right", "bottom")]
-        if (None not in b and b[2] - b[0] >= _MURAL_MIN and b[3] - b[1] >= _MURAL_MIN):
-            out["_box"] = [round(v, 4) for v in b]
-            out["_image_index"] = image_index
+    if sane_box and 0 <= image_index < n_images:
+        out["_box"] = [round(v, 4) for v in b]
+        out["_image_index"] = image_index
     return out
 
 
@@ -489,11 +512,29 @@ def _parse_wall(e: object, n_images: int) -> dict | None:
     pattern = _parse_pattern(e.get("wall_pattern"), color)
     if pattern is not None:
         out["pattern"] = pattern
+        if kind == "oboy" and _painted_pattern(pattern):
+            # Broad stripes, a slant or arrows are paint: the classroom's blue wall with
+            # yellow and black stripes came back as wallpaper (ac3dbc02, 2026-12-12), and the
+            # Studio draws no pattern on wallpaper.
+            out["kind"] = "paint"
+            out.pop("accent_color", None)
     mural = _parse_mural(e.get("mural"), n_images, idx)
     if mural is not None:
         out["mural"] = mural
     out["confidence"] = _confidence(e.get("confidence"))
     return out
+
+
+#: Printed wallpaper stripes repeat closer than this (m, centre to centre); wider are painted.
+_PAINTED_STRIPE_MIN_SPACING = 0.3
+
+
+def _painted_pattern(p: dict) -> bool:
+    """Whether a pattern can't be printed wallpaper: a diagonal, a chevron band, panels, or
+    stripes at least :data:`_PAINTED_STRIPE_MIN_SPACING` apart."""
+    if p["type"] == "stripes":
+        return p.get("spacing_m", 0.0) >= _PAINTED_STRIPE_MIN_SPACING
+    return True
 
 
 def _parse_floor(f: object) -> dict | None:
@@ -519,6 +560,14 @@ def parse_surface_answer(tool_input: dict) -> tuple[dict | None, dict | None]:
     if not isinstance(tool_input, dict):
         raise FinishAnswerError("surface answer is not an object")
     return _parse_floor(tool_input.get("floor")), _parse_ceiling(tool_input.get("ceiling"))
+
+
+def parse_projectors(tool_input: object) -> int:
+    """How many ceiling projectors a ``report_surfaces`` answer counted (0-2; 0 for junk)."""
+    n = tool_input.get("projectors") if isinstance(tool_input, dict) else None
+    if isinstance(n, bool) or not isinstance(n, (int, float)) or not math.isfinite(n):
+        return 0
+    return max(0, min(2, int(round(n))))
 
 
 def parse_finish_answer(tool_input: dict, n_images: int) -> tuple[list[dict], dict | None]:
@@ -565,6 +614,12 @@ def _surface_from_dump(d: object) -> ScanSurface | None:
     )
 
 
+#: A captured wall shorter than this (m) is a sliver at a corner: its frame shows the two
+#: walls beside it, so it is mapped to none and its frames are not sent (ac3dbc02 had a
+#: 13 cm piece mapped onto the 6.7 m wall next to it).
+MIN_FRAME_WALL_M = 0.5
+
+
 def captured_wall_ids(raw: dict, geometry: dict) -> list[str | None]:
     """For each ``raw["captured"]["walls"][i]``, the Studio wall id it lies on.
 
@@ -572,7 +627,8 @@ def captured_wall_ids(raw: dict, geometry: dict) -> list[str | None]:
     the origin shift, then picks the nearest Studio edge to the wall's centre.
     The dumps are rounded to 0.1 mm, so the recomputed origin may be off by
     millimetres — irrelevant for nearest-edge picking. ``None`` for an entry
-    that can't be read or mapped; ``[]`` when there are no captured walls.
+    that can't be read or mapped, or shorter than :data:`MIN_FRAME_WALL_M`; ``[]`` when
+    there are no captured walls.
     """
     captured = (raw or {}).get("captured") if isinstance(raw, dict) else None
     dumps = captured.get("walls") if isinstance(captured, dict) else None
@@ -599,7 +655,7 @@ def captured_wall_ids(raw: dict, geometry: dict) -> list[str | None]:
 
     out: list[str | None] = []
     for s in surfaces:
-        if s is None:
+        if s is None or s.dimensions.x < MIN_FRAME_WALL_M:
             out.append(None)
             continue
         hit = _nearest_wall(corners, _sub(_world_to_plane(s.transform), origin))
@@ -776,37 +832,47 @@ _PROMPT = (
     "These {n} images show one room. Each image is preceded by its label "
     "\"Image <i> of {n}\". Report the room's CURRENT (existing, old) finish by calling "
     "report_finish. Return exactly {n} wall entries, one for EVERY image_index from 0 "
-    "to {last}, even when two images show the same wall or look alike: the finish kind "
-    "(paint, wallpaper -> oboy, ceramic tile, or other), the dominant colour as #RRGGBB, "
-    "for wallpaper the accent (pattern) colour, and for tile the height in mm where the "
-    "tile stops if it stops below the ceiling. The dominant colour is the colour of the "
-    "wall surface itself that covers the largest area of the wall: not the brightest "
-    "highlight, a reflection, a lit spot or a shadow. Ignore everything mounted on or "
-    "standing in front of the wall: TVs, monitors and other screens, lights and lamps, "
-    "windows, doors, pictures, furniture, decor and people. A dark wall stays dark even "
-    "when bright objects hang on it. If the wall is composite, add its wall_pattern: stripes "
-    "when strips of a second finish (often wood or a darker paint) run over the base, "
-    "with the strip colour, what it is, one strip's width and the distance from one "
-    "strip's centre to the next in metres (a wall is usually about 2.7 m high: use that "
-    "as the scale), and whether they run vertical or horizontal; panels when the wall is "
-    "made of large panels with visible joints, with the joint colour and one panel's "
-    "width; diagonal when wide stripes run at a slant, with angle_deg from the floor "
-    "(negative when they fall to the right) and, when they alternate two colours, "
+    "to {last}, even when two images show the same wall or look alike.{context}\n"
+    "1. Finish: the kind (paint, wallpaper -> oboy, ceramic tile, or other), the dominant "
+    "colour as #RRGGBB, for wallpaper the accent (pattern) colour, and for tile the height "
+    "in mm where the tile stops if it stops below the ceiling. Wallpaper (oboy) is printed "
+    "paper with a small repeating motif or thin printed stripes; broad painted stripes, "
+    "slanted bands and arrows are paint with a wall_pattern. The dominant colour is the "
+    "colour of the wall surface itself that covers the largest area of the wall: not the "
+    "brightest highlight, a reflection, a lit spot or a shadow. On a striped wall it is the "
+    "background the stripes run over, even when the stripes are brighter. When you pick "
+    "the colour, ignore everything mounted on or standing in front of the wall: TVs, "
+    "monitors and other screens, lights and lamps, windows, doors, pictures, furniture, "
+    "decor and people (they still go into objects below). A dark wall stays dark even "
+    "when bright objects hang on it.\n"
+    "2. Pattern: if the wall is composite, add its wall_pattern: stripes when strips of a "
+    "second finish (often wood or a darker paint) run over the base, with the strip colour, "
+    "what it is, one strip's width and the distance from one strip's centre to the next in "
+    "metres (use the wall height given above, or about 2.7 m, as the scale), and whether "
+    "they run vertical or horizontal; panels when the wall is made of large panels with "
+    "visible joints, with the joint colour and one panel's width; diagonal when wide "
+    "stripes run at a slant, even over only part of the wall, with angle_deg from the "
+    "floor (negative when they fall to the right) and, when they alternate two colours, "
     "second_color; chevron when a band of arrows or a zigzag runs along the wall (often "
     "above a window), with its colour, band_top_m below the ceiling, band_height_m and "
-    "which way the arrows point. The colour above stays the base colour that covers most "
-    "of the wall. Use wall_pattern type none for a plain wall. If a large picture or "
-    "portrait is painted on the wall itself, set mural present with where it is on the "
-    "wall as fractions, its main colours and its box in the image; present false "
-    "otherwise. In objects, list the monitors, PC towers, air conditioners, projectors, "
-    "whiteboards (a large white board, interactive or not) and TVs you see on this wall or on the "
-    "desks and floor right in front of it, grouped by type with a count, where along the wall they "
-    "are, how they are mounted and, for desks, how far out from the wall; an empty list when there are none. Do not list laptops, "
-    "pictures or windows. In chairs, say which chairs the room has: office (swivel, on castors), "
-    "visitor (four fixed legs or a sled base, standing at desks), dining, or none. "
-    "Report the floor type (carpet, tile, laminate, "
-    "parquet, linoleum or concrete) and colour only if the floor is clearly visible; leave "
-    "floor out otherwise. Use a low confidence when unsure."
+    "which way the arrows point. The colour above stays the base colour. Use "
+    "wall_pattern type none for a plain wall.\n"
+    "3. Mural: if a large picture or portrait is painted or printed straight onto the wall "
+    "(often multicoloured pop art, no frame), set mural present with x, y, width and "
+    "height as fractions of the wall, its main colours and its box in the image; present "
+    "false otherwise.\n"
+    "4. Objects: list EVERY monitor, PC tower, air conditioner (a white box high up near "
+    "the ceiling), projector (hanging from the ceiling), whiteboard (a large white board, "
+    "interactive or not) and TV visible anywhere in the images, on this wall or on the "
+    "desks and floor in front of it, grouped by type with a count, where along the wall "
+    "they are, how they are mounted and, for desks, how far out from the wall; for a row "
+    "of monitors count every screen you can see. An empty list when there are none. Do "
+    "not list laptops, pictures or windows.\n"
+    "5. Chairs: which chairs the room has: office (swivel, on castors), visitor (four "
+    "fixed legs or a sled base, standing at desks), dining, or none.\n"
+    "6. Floor: the type (carpet, tile, laminate, parquet, linoleum or concrete) and colour "
+    "only if the floor is clearly visible; leave floor out otherwise. Use a low "
+    "confidence when unsure."
 )
 _SURFACES_PROMPT = (
     "These {n} images show the floor and the ceiling of one room. Each image is preceded "
@@ -821,7 +887,8 @@ _SURFACES_PROMPT = (
     "#RRGGBB. Ignore lights and spot lights, lamps, vents, cables, furniture, rugs on "
     "a different floor, people, reflections and bright highlights; a dark ceiling stays "
     "dark around bright lights. Leave a surface out when no image shows it. Use a low "
-    "confidence when unsure."
+    "confidence when unsure. In projectors, count the projectors hanging from the ceiling "
+    "(0 when there are none)."
 )
 _SYSTEM_SURFACES = "You read the existing floor and ceiling finish of a room from photos."
 _SYSTEM = "You read the existing wall and floor finish of a room from photos."
@@ -842,9 +909,10 @@ def _max_tokens(n_images: int) -> int:
 
 
 def _request(encoded: list[tuple[str, str]], labels: list[str],
-             prompt: str = _PROMPT, detail: str = IMAGE_DETAIL) -> list[dict]:
+             prompt: str = _PROMPT, detail: str = IMAGE_DETAIL, context: str = "") -> list[dict]:
     n = len(encoded)
-    blocks: list[dict] = [{"type": "text", "text": prompt.format(n=n, last=n - 1)}]
+    blocks: list[dict] = [{"type": "text",
+                           "text": prompt.format(n=n, last=n - 1, context=context)}]
     for i, ((data, media_type), label) in enumerate(zip(encoded, labels)):
         blocks.append({"type": "text", "text": f"Image {i} of {n}{label}:"})
         image: dict = {"type": "image", "source": {
@@ -856,11 +924,11 @@ def _request(encoded: list[tuple[str, str]], labels: list[str],
     return [{"role": "user", "content": blocks}]
 
 
-async def _ask(encoded: list[tuple[str, str]], labels: list[str]):
+async def _ask(encoded: list[tuple[str, str]], labels: list[str], context: str = ""):
     return await call_llm(
         model=vision_model(),
         system=_SYSTEM,
-        messages=_request(encoded, labels),
+        messages=_request(encoded, labels, context=context),
         tools=[FINISH_TOOL],
         tool_choice="report_finish",
         max_tokens=_max_tokens(len(encoded)),
@@ -899,6 +967,26 @@ def _patterns_given(tool_input: object) -> int:
     return sum(1 for e in walls if isinstance(e, dict) and isinstance(e.get("wall_pattern"), dict)
                and e["wall_pattern"].get("type") not in (None, "none"))
 
+
+def _type_counts(objects: object) -> dict[str, int]:
+    """``{type: entries}`` of an objects list (raw or parsed), for the log."""
+    out: dict[str, int] = {}
+    for o in objects if isinstance(objects, list) else []:
+        t = o.get("type") if isinstance(o, dict) else None
+        if isinstance(t, str):
+            out[t[:20]] = out.get(t[:20], 0) + 1
+    return out
+
+
+def _murals_given(tool_input: object) -> int:
+    """How many wall entries said a mural is present (before parsing), for the log."""
+    walls = tool_input.get("walls") if isinstance(tool_input, dict) else None
+    return sum(1 for e in walls if isinstance(e, dict) and isinstance(e.get("mural"), dict)
+               and e["mural"].get("present") is True) if isinstance(walls, list) else 0
+
+
+#: A projector counted on the ceiling frames: below a wall's own sighting (usually ≥ 0.7).
+CEILING_PROJECTOR_CONFIDENCE = 0.6
 
 #: A mural crop's longest side in px, and a margin around the model's box (its boxes run tight).
 MURAL_CROP_MAX_PX = 768
@@ -958,6 +1046,56 @@ async def _keep_mural_crops(walls: dict[str, dict], images: list[tuple[bytes, st
                         error=type(exc).__name__)
 
 
+_ELEMENT_WORDS = {"deraza": "a window", "eshik": "a door"}
+#: A desk row long enough to name in the prompt (m).
+_HINT_ROW_MIN_M = 1.0
+
+
+def room_hint(scan_objects: list[dict] | None) -> str:
+    """One sentence on the desk rows and chairs the scan found, for every wall call: the
+    model then knows a row of screens in a frame is one of several rows (the classroom
+    ac3dbc02 came back with 2 monitors for ~20). ``""`` when the scan has no desk row."""
+    objs = [o for o in (scan_objects or []) if isinstance(o, dict)]
+    try:
+        rows = [o for o in merge_table_rows(objs) if isinstance(o, dict) and _row_table(o)
+                and _axis(o)[2] >= _HINT_ROW_MIN_M]
+    except Exception:  # noqa: BLE001 — a hint, never a failure
+        return ""
+    if not rows:
+        return ""
+    chairs = sum(1 for o in objs if o.get("category") == "chair")
+    rows_txt = "1 desk row" if len(rows) == 1 else f"{len(rows)} desk rows"
+    chairs_txt = f" and {chairs} chairs" if chairs else ""
+    return f" The 3D scan found {rows_txt}{chairs_txt} in this room."
+
+
+def wall_context(wall_id: str, geometry: dict | None, ceiling_h: float | None,
+                 hint: str = "") -> str:
+    """What the scan knows about one wall, for its call: length, height and its windows and
+    doors (a scale for stripe spacing and mural size), then *hint*."""
+    walls = (geometry or {}).get("walls") if isinstance(geometry, dict) else None
+    wall = next((w for w in walls or [] if isinstance(w, dict) and str(w.get("id")) == wall_id),
+                None)
+    parts: list[str] = []
+    length = _number(wall.get("length")) if wall else None
+    if length and length > 0:
+        parts.append(f"about {length:.1f} m long")
+    h = _number(ceiling_h)
+    if h and 1.5 <= h <= 6:
+        parts.append(f"{h:.1f} m high")
+    text = f" The images show wall {wall_id}"
+    if parts:
+        text += ": " + " and ".join(parts)
+    kinds = []
+    for e in (wall or {}).get("elements") or []:
+        word = _ELEMENT_WORDS.get(e.get("type")) if isinstance(e, dict) else None
+        if word and word not in kinds:
+            kinds.append(word)
+    if kinds:
+        text += (", with " if parts else " with ") + " and ".join(kinds)
+    return text + "." + hint
+
+
 async def analyze_finish(
     *,
     user_id: str,
@@ -968,6 +1106,8 @@ async def analyze_finish(
     surface_images: list[tuple[bytes, str, str]] | None = None,
     geometry: dict | None = None,
     store_image: StoreImage | None = None,
+    scan_objects: list[dict] | None = None,
+    ceiling_h: float | None = None,
 ) -> dict:
     """Read the finish from *images*; returns the ``finish_analysis`` dict.
 
@@ -984,6 +1124,9 @@ async def analyze_finish(
 
     With the room's *geometry* (scan frames only), a confident pattern is copied onto
     the opposite parallel wall of the same base colour (:func:`infer_opposite_patterns`).
+    Each wall call is told that wall's length, height (*ceiling_h*), windows and doors and
+    the desk rows and chairs in *scan_objects* (:func:`wall_context`). A ceiling projector
+    counted on the ceiling frames joins the objects when no wall saw one.
 
     A mural the model boxed in a frame is cropped from that frame and kept through
     *store_image* (our storage, never a link elsewhere) before the frames are deleted.
@@ -1013,6 +1156,8 @@ async def analyze_finish(
         # Counts only (never the pictures or the answer): which step lost a floor,
         # a ceiling or a pattern can then be read from the log.
         log.info("finish_request", room_id=room_id, source=source, walls=len(encoded),
+                 unmapped=sum(1 for i in range(len(encoded)) if i >= len(ids) or ids[i] is None)
+                 if source == "scan_frames" else 0,
                  floor=surf_kinds.count("floor"), ceiling=surf_kinds.count("ceiling"))
 
         # Equipment per wall and chair votes (room_scan_extras); photos have no wall, so chairs only.
@@ -1040,14 +1185,22 @@ async def analyze_finish(
                 if i < len(ids) and ids[i] is not None:
                     groups.setdefault(ids[i], []).append(i)
 
+            hint = room_hint(scan_objects)
+
             async def one(wid: str, idx: list[int]):
                 answer = _tool_input(await _ask([encoded[i] for i in idx],
-                                                [labels[i] for i in idx]))
+                                                [labels[i] for i in idx],
+                                                wall_context(wid, geometry, ceiling_h, hint)))
                 walls, floor = parse_finish_answer(answer, len(idx))
                 for w in walls:  # this call's image order -> the request's, for the crop
                     if "_image_index" in w.get("mural", {}):
                         w["mural"]["_image_index"] = idx[w["mural"]["_image_index"]]
                 objects, chairs = parse_extras(answer)
+                # Types only (never the pictures): which wall saw what, and what parsing dropped.
+                log.info("finish_wall_objects", room_id=room_id, wall=wid, frames=len(idx),
+                         given=_type_counts(answer.get("objects") if isinstance(answer, dict)
+                                            else None),
+                         kept=_type_counts(objects), murals_given=_murals_given(answer))
                 extras.append((wid, objects))
                 _vote(chairs, walls)
                 return wid, walls, floor, _patterns_given(answer)
@@ -1075,22 +1228,30 @@ async def analyze_finish(
                      murals=sum(1 for w in parsed if "mural" in w),
                      floor=floor is not None)
 
-        async def surfaces_pass() -> tuple[dict | None, dict | None]:
+        async def surfaces_pass() -> tuple[dict | None, dict | None, int]:
             if not surf_encoded:
-                return None, None
+                return None, None, 0
             try:
-                found = parse_surface_answer(_tool_input(
-                    await _ask_surfaces(surf_encoded, surf_kinds), "report_surfaces"))
+                answer = _tool_input(
+                    await _ask_surfaces(surf_encoded, surf_kinds), "report_surfaces")
+                found = parse_surface_answer(answer)
             except Exception as exc:  # noqa: BLE001 — keep the walls
                 log.warning("finish_surfaces_failed", room_id=room_id,
                             error=type(exc).__name__)
-                return None, None
+                return None, None, 0
+            projectors = parse_projectors(answer) if "ceiling" in surf_kinds else 0
             log.info("finish_surfaces", room_id=room_id, images=len(surf_encoded),
-                     floor=found[0] is not None, ceiling=found[1] is not None)
-            return found
+                     floor=found[0] is not None, ceiling=found[1] is not None,
+                     projectors=projectors)
+            return found[0], found[1], projectors
 
-        walls_res, (surf_floor, ceiling) = await asyncio.gather(
+        walls_res, (surf_floor, ceiling, projectors) = await asyncio.gather(
             walls_pass(), surfaces_pass(), return_exceptions=False)
+        if projectors:
+            # Wall id "": on no wall; equipment_boxes hangs it over the room's middle. A wall's
+            # own projector entry (more confident, placed by that wall) wins in merge_extras.
+            extras.append(("", [{"type": "projector", "count": projectors, "mount": "ceiling",
+                                 "x": 0.5, "confidence": CEILING_PROJECTOR_CONFIDENCE}]))
         per_image, floor = walls_res
         floor = surf_floor or floor
         merged = {wid: {k: v for k, v in w.items() if k != "image_index"}

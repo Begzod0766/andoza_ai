@@ -58,6 +58,14 @@ DESK_OFF_WALL_M = 0.4    # a desk group's distance from its wall when the model 
 MAX_OFF_WALL_M = 6.0
 NEAR_ROW_M = 0.8         # a desk row this close to where the model put a desk group carries it
 MONITOR_PITCH_M = 0.5    # at most one monitor per this much row length
+#: Filling desk rows from the scan (computer classroom ac3dbc02, 2026-12-12: ~20 monitors on 3 rows,
+#: the per-wall calls saw 2). A frame shows the few screens in front of one wall; the scan knows every
+#: row and the chairs at it. Once the model has seen monitors on desks, a row gets one monitor a seat:
+#: the chairs within SEAT_NEAR_M of it, or, with no chair there, one per SEAT_PITCH_M of its length.
+SEAT_NEAR_M = 1.0
+SEAT_PITCH_M = 0.8
+FILL_ROW_MIN_M = 1.0     # a shorter table is a side table, never filled
+FILL_MIN_ROWS = 2        # every long row is filled only in a room with this many (a classroom, an office)
 
 # ── table rows ────────────────────────────────────────────────────────────────
 ROW_ANGLE_DEG = 10.0     # tables whose long axes differ by less than this are parallel
@@ -295,6 +303,38 @@ def apply_chair_kind(objects: list[dict], chair_kind: str | None, room_type: str
 
 
 # ── boxes ─────────────────────────────────────────────────────────────────────
+def _seats(row: dict, chairs: list[dict]) -> int:
+    """The chairs within :data:`SEAT_NEAR_M` of the row's footprint, else one per
+    :data:`SEAT_PITCH_M` of its length (RoomPlan may have lost the chairs)."""
+    ux, uy, ln, dp = _axis(row)
+    near = 0
+    for c in chairs:
+        dx, dy = _num(c.get("x")) - _num(row.get("x")), _num(c.get("y")) - _num(row.get("y"))
+        a, b = dx * ux + dy * uy, -dx * uy + dy * ux
+        if math.hypot(max(abs(a) - ln / 2, 0.0), max(abs(b) - dp / 2, 0.0)) <= SEAT_NEAR_M:
+            near += 1
+    return near or max(1, int(ln / SEAT_PITCH_M))
+
+
+def _fill_rows(rows: list[dict], on_rows: dict[int, dict[str, int]], entries: list[dict],
+               objects: list[dict]) -> None:
+    """Raise the desk monitors on the rows to one a seat, in place (see :data:`SEAT_NEAR_M`).
+
+    Only once the model saw at least one monitor on a desk. A row the model's monitors landed on
+    gets ``max(its count, seats)``; in a room with :data:`FILL_MIN_ROWS` long rows every long row
+    is filled, the rows no frame showed too. A home's one dining table stays as it was. The usual
+    one-per-:data:`MONITOR_PITCH_M` cap still applies when the boxes are laid out."""
+    if not any(e.get("type") == "monitor" and e.get("mount") == "desk" for e in entries):
+        return
+    long_rows = [ri for ri, o in enumerate(rows) if _axis(o)[2] >= FILL_ROW_MIN_M]
+    targets = set(long_rows) if len(long_rows) >= FILL_MIN_ROWS else set()
+    targets |= {ri for ri, slot in on_rows.items() if "monitor:desk" in slot and ri in long_rows}
+    chairs = [o for o in objects if isinstance(o, dict) and o.get("category") == "chair"]
+    for ri in targets:
+        slot = on_rows.setdefault(ri, {})
+        slot["monitor:desk"] = max(slot.get("monitor:desk", 0), _seats(rows[ri], chairs))
+
+
 def _box(t: str, x: float, y: float, rotation: float, elevation: float, wall_id: str | None,
          ceiling: float, size: tuple[float, float, float] | None = None) -> dict:
     w, d, h = size or SIZES[t]
@@ -328,6 +368,13 @@ def equipment_boxes(entries: list[dict], geometry: dict | None, objects: list[di
     on_rows: dict[int, dict[str, int]] = {}      # row -> type -> count
     for e in entries:
         w = walls.get(str(e.get("wall_id")))
+        if w is None and e.get("mount") == "ceiling" and e.get("type") in EQUIPMENT_TYPES:
+            # On no wall (a projector counted on the ceiling frames): over the room's middle.
+            n = int(e.get("count") or 1)
+            for k in range(n):
+                out.append(_box(e["type"], mx + (k - (n - 1) / 2) * 1.0, my, 0.0,
+                                ceiling - SIZES[e["type"]][2] - PROJECTOR_DROP_M, None, ceiling))
+            continue
         if w is None or e.get("type") not in EQUIPMENT_TYPES:
             continue
         t, n = e["type"], int(e.get("count") or 1)
@@ -375,6 +422,7 @@ def equipment_boxes(entries: list[dict], geometry: dict | None, objects: list[di
         for k in range(n):
             s = (k + 0.5) / n - 0.5
             out.append(_box(t, px + rx * s * span, py + ry * s * span, rot, elev, w["id"], ceiling))
+    _fill_rows(rows, on_rows, entries, objects or [])
     for ri, slot in on_rows.items():
         o = rows[ri]
         ux, uy, ln, _ = _axis(o)

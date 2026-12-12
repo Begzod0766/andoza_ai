@@ -1,0 +1,608 @@
+{
+ "_note": "prod room ac3dbc02 (computer classroom, iOS LiDAR scan 2026-12-12): geometry, captured walls, scan objects, and the finish answer that came back (objects only).",
+ "ceiling_h": 3.16,
+ "geometry": {
+  "walls": [
+   {
+    "id": "0",
+    "length": 5.753,
+    "elements": []
+   },
+   {
+    "id": "1",
+    "length": 1.202,
+    "elements": []
+   },
+   {
+    "id": "2",
+    "length": 4.9,
+    "elements": [
+     {
+      "id": "841804ed-26ce-4f52-a75e-e9942edc4117",
+      "type": "deraza",
+      "hinge": null,
+      "swing": null,
+      "width": 4.036,
+      "height": 1.803,
+      "sashes": null,
+      "position": 0.4114285714285714,
+      "style_id": null,
+      "door_kind": null,
+      "sill_height": 0.95
+     }
+    ]
+   },
+   {
+    "id": "3",
+    "length": 6.696,
+    "elements": [
+     {
+      "id": "b00dcdb3-688b-4b9e-b321-415f0c7b38c0",
+      "type": "eshik",
+      "hinge": null,
+      "swing": null,
+      "width": 1.232,
+      "height": 2.12,
+      "sashes": null,
+      "position": 0.9075567502986858,
+      "style_id": null,
+      "door_kind": null,
+      "sill_height": 0.0
+     }
+    ]
+   },
+   {
+    "id": "4",
+    "length": 5.651,
+    "elements": []
+   }
+  ],
+  "vertices": [
+   [
+    5.113,
+    8.436
+   ],
+   [
+    0.354,
+    5.204
+   ],
+   [
+    0.0,
+    4.055
+   ],
+   [
+    2.751,
+    0.0
+   ],
+   [
+    8.29,
+    3.763
+   ]
+  ],
+  "floor_polygon": [
+   [
+    5.113,
+    8.436
+   ],
+   [
+    0.354,
+    5.204
+   ],
+   [
+    0.0,
+    4.055
+   ],
+   [
+    2.751,
+    0.0
+   ],
+   [
+    8.29,
+    3.763
+   ]
+  ]
+ },
+ "raw": {
+  "captured": {
+   "walls": [
+    {
+     "c": "medium",
+     "t": [
+      -0.8272,
+      0.0,
+      -0.5619,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.5619,
+      0.0,
+      -0.8272,
+      0.0,
+      -2.077,
+      0.3256,
+      1.2013,
+      1.0
+     ],
+     "dims": [
+      5.76,
+      3.16,
+      0.0
+     ]
+    },
+    {
+     "c": "medium",
+     "t": [
+      -0.5619,
+      0.0,
+      0.8272,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      -0.8272,
+      0.0,
+      -0.5619,
+      0.0,
+      1.8962,
+      0.3256,
+      0.4773,
+      1.0
+     ],
+     "dims": [
+      5.6625,
+      3.16,
+      0.0
+     ]
+    },
+    {
+     "c": "medium",
+     "t": [
+      0.5619,
+      0.0,
+      -0.8272,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.8272,
+      0.0,
+      0.5619,
+      0.0,
+      -3.4299,
+      0.3256,
+      -3.5928,
+      1.0
+     ],
+     "dims": [
+      4.9135,
+      3.16,
+      0.0
+     ]
+    },
+    {
+     "c": "medium",
+     "t": [
+      -0.2932,
+      0.0,
+      -0.9561,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.9561,
+      0.0,
+      -0.2932,
+      0.0,
+      -4.6348,
+      0.3256,
+      -0.9887,
+      1.0
+     ],
+     "dims": [
+      1.1962,
+      3.16,
+      0.0
+     ]
+    },
+    {
+     "c": "medium",
+     "t": [
+      0.8272,
+      0.0,
+      0.5619,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      -0.5619,
+      0.0,
+      0.8272,
+      0.0,
+      3.4343,
+      0.3256,
+      -1.9005,
+      1.0
+     ],
+     "dims": [
+      0.1272,
+      3.16,
+      0.0
+     ]
+    },
+    {
+     "c": "medium",
+     "t": [
+      0.8272,
+      0.0,
+      0.5619,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      -0.5619,
+      0.0,
+      0.8272,
+      0.0,
+      0.7187,
+      0.3256,
+      -3.7449,
+      1.0
+     ],
+     "dims": [
+      6.6927,
+      3.16,
+      0.0
+     ]
+    }
+   ]
+  }
+ },
+ "objects": [
+  {
+   "category": "chair",
+   "subtype": "dining_chair",
+   "x": 1.5658590527078329,
+   "y": 3.4858513746688136,
+   "width": 0.62128437,
+   "depth": 0.645836,
+   "height": 0.94787806,
+   "rotation": 0.5966243323509558,
+   "attributes": [
+    "ChairArmType.missing",
+    "ChairType.dining",
+    "ChairBackType.existing",
+    "ChairLegType.four"
+   ],
+   "confidence": "medium"
+  },
+  {
+   "category": "chair",
+   "subtype": "dining_chair",
+   "x": 4.153808252707833,
+   "y": 5.243566424668813,
+   "width": 0.6212841,
+   "depth": 0.6458359,
+   "height": 0.9478782,
+   "rotation": 0.5966244431673102,
+   "attributes": [
+    "ChairType.dining",
+    "ChairBackType.existing",
+    "ChairArmType.missing",
+    "ChairLegType.four"
+   ],
+   "confidence": "medium"
+  },
+  {
+   "category": "chair",
+   "subtype": "dining_chair",
+   "x": 2.690196052707833,
+   "y": 2.9962873746688135,
+   "width": 0.55883783,
+   "depth": 0.6037597,
+   "height": 0.76749384,
+   "rotation": -2.4992207890030884,
+   "attributes": [
+    "ChairArmType.missing",
+    "ChairType.dining",
+    "ChairBackType.existing",
+    "ChairLegType.four"
+   ],
+   "confidence": "medium"
+  },
+  {
+   "category": "table",
+   "x": 5.5318064527078326,
+   "y": 6.756715874668814,
+   "width": 1.1944069,
+   "depth": 0.7888059,
+   "height": 0.79502475,
+   "rotation": 0.5966240826255862,
+   "attributes": [
+    "TableShapeType.rectangular",
+    "TableType.unidentified"
+   ],
+   "confidence": "medium"
+  },
+  {
+   "category": "chair",
+   "subtype": "dining_chair",
+   "x": 3.180212152707833,
+   "y": 1.0547913746688131,
+   "width": 0.5644533,
+   "depth": 0.6245115,
+   "height": 0.7483532,
+   "rotation": 0.33121650635202216,
+   "attributes": [
+    "ChairType.dining",
+    "ChairBackType.existing",
+    "ChairArmType.missing",
+    "ChairLegType.four"
+   ],
+   "confidence": "medium"
+  },
+  {
+   "category": "chair",
+   "subtype": "dining_chair",
+   "x": 3.570057752707833,
+   "y": 6.103044374668814,
+   "width": 0.6212843,
+   "depth": 0.6458359,
+   "height": 0.9478782,
+   "rotation": -2.544969242413414,
+   "attributes": [
+    "ChairArmType.missing",
+    "ChairType.dining",
+    "ChairBackType.existing",
+    "ChairLegType.four"
+   ],
+   "confidence": "medium"
+  },
+  {
+   "category": "table",
+   "x": 3.916910212707833,
+   "y": 2.7355113746688136,
+   "width": 4.166975,
+   "depth": 1.0206274,
+   "height": 0.79683733,
+   "rotation": 0.5966241822048817,
+   "attributes": [
+    "TableShapeType.rectangular",
+    "TableType.unidentified"
+   ],
+   "confidence": "medium"
+  },
+  {
+   "category": "chair",
+   "subtype": "dining_chair",
+   "x": 3.2911585527078326,
+   "y": 4.657661314668814,
+   "width": 0.6212843,
+   "depth": 0.645836,
+   "height": 0.94787806,
+   "rotation": 0.5966250005246235,
+   "attributes": [
+    "ChairType.dining",
+    "ChairBackType.existing",
+    "ChairArmType.missing",
+    "ChairLegType.four"
+   ],
+   "confidence": "medium"
+  },
+  {
+   "category": "chair",
+   "subtype": "dining_chair",
+   "x": 4.152111052707832,
+   "y": 2.3892162746688133,
+   "width": 0.5224612,
+   "depth": 0.6113161,
+   "height": 0.84391284,
+   "rotation": 0.5966239685336956,
+   "attributes": [
+    "ChairArmType.missing",
+    "ChairType.dining",
+    "ChairBackType.existing",
+    "ChairLegType.four"
+   ],
+   "confidence": "medium"
+  },
+  {
+   "category": "table",
+   "x": 2.567958552707833,
+   "y": 4.794447834668813,
+   "width": 4.171233,
+   "depth": 1.2327249,
+   "height": 0.8224293,
+   "rotation": -2.544968554108617,
+   "attributes": [
+    "TableShapeType.rectangular",
+    "TableType.unidentified"
+   ],
+   "confidence": "medium"
+  },
+  {
+   "category": "chair",
+   "subtype": "dining_chair",
+   "x": 2.707407952707833,
+   "y": 5.517139614668814,
+   "width": 0.62128425,
+   "depth": 0.6458362,
+   "height": 0.9478782,
+   "rotation": -2.5449698966962275,
+   "attributes": [
+    "ChairType.dining",
+    "ChairBackType.existing",
+    "ChairArmType.missing",
+    "ChairLegType.four"
+   ],
+   "confidence": "medium"
+  },
+  {
+   "category": "chair",
+   "subtype": "dining_chair",
+   "x": 2.8199406527078326,
+   "y": 2.4964988746688133,
+   "width": 0.5224609,
+   "depth": 0.6113156,
+   "height": 0.8439127,
+   "rotation": -2.5444814417683523,
+   "attributes": [
+    "ChairArmType.missing",
+    "ChairType.dining",
+    "ChairBackType.existing",
+    "ChairLegType.four"
+   ],
+   "confidence": "medium"
+  },
+  {
+   "category": "chair",
+   "subtype": "dining_chair",
+   "x": 2.428508752707833,
+   "y": 4.071756074668814,
+   "width": 0.6212844,
+   "depth": 0.6458359,
+   "height": 0.94787806,
+   "rotation": 0.5971086228885237,
+   "attributes": [
+    "ChairType.dining",
+    "ChairBackType.existing",
+    "ChairArmType.missing",
+    "ChairLegType.four"
+   ],
+   "confidence": "medium"
+  },
+  {
+   "category": "chair",
+   "subtype": "dining_chair",
+   "x": 0.982108052707833,
+   "y": 4.345329174668813,
+   "width": 0.62128454,
+   "depth": 0.64583594,
+   "height": 0.94787806,
+   "rotation": -2.5449686271495016,
+   "attributes": [
+    "ChairArmType.missing",
+    "ChairType.dining",
+    "ChairBackType.existing",
+    "ChairLegType.four"
+   ],
+   "confidence": "medium"
+  },
+  {
+   "category": "chair",
+   "subtype": "dining_chair",
+   "x": 5.301136352707833,
+   "y": 3.1696253746688132,
+   "width": 0.52246124,
+   "depth": 0.61131567,
+   "height": 0.84391284,
+   "rotation": 0.5969694309537248,
+   "attributes": [
+    "ChairType.dining",
+    "ChairBackType.existing",
+    "ChairArmType.missing",
+    "ChairLegType.four"
+   ],
+   "confidence": "medium"
+  },
+  {
+   "category": "storage",
+   "subtype": "cabinet",
+   "x": 2.6654038527078328,
+   "y": 0.5208857746688134,
+   "width": 0.98130864,
+   "depth": 0.44131184,
+   "height": 0.96027875,
+   "rotation": -0.9741712621234119,
+   "attributes": [
+    "StorageType.cabinet"
+   ],
+   "confidence": "medium"
+  },
+  {
+   "category": "chair",
+   "subtype": "dining_chair",
+   "x": 4.543478522707833,
+   "y": 3.6671127746688135,
+   "width": 0.52246076,
+   "depth": 0.6113156,
+   "height": 0.8439127,
+   "rotation": -2.5449670957078743,
+   "attributes": [
+    "ChairArmType.missing",
+    "ChairType.dining",
+    "ChairBackType.existing",
+    "ChairLegType.four"
+   ],
+   "confidence": "medium"
+  },
+  {
+   "category": "chair",
+   "subtype": "dining_chair",
+   "x": 5.354684252707833,
+   "y": 7.017499274668813,
+   "width": 0.49792495,
+   "depth": 0.52770996,
+   "height": 0.8263137,
+   "rotation": -2.5449663184389792,
+   "attributes": [
+    "ChairType.dining",
+    "ChairBackType.existing",
+    "ChairArmType.missing",
+    "ChairLegType.four"
+   ],
+   "confidence": "medium"
+  },
+  {
+   "category": "chair",
+   "subtype": "dining_chair",
+   "x": 1.8447584527078327,
+   "y": 4.931234234668813,
+   "width": 0.62128437,
+   "depth": 0.6458359,
+   "height": 0.9478782,
+   "rotation": -2.5449689034132974,
+   "attributes": [
+    "ChairArmType.missing",
+    "ChairLegType.four",
+    "ChairType.dining",
+    "ChairBackType.existing"
+   ],
+   "confidence": "medium"
+  },
+  {
+   "category": "chair",
+   "subtype": "dining_chair",
+   "x": 3.0030854527078326,
+   "y": 1.6088068746688133,
+   "width": 0.522461,
+   "depth": 0.61131567,
+   "height": 0.84391284,
+   "rotation": 0.5962787190468046,
+   "attributes": [
+    "ChairBackType.existing",
+    "ChairType.dining",
+    "ChairArmType.missing",
+    "ChairLegType.four"
+   ],
+   "confidence": "medium"
+  }
+ ],
+ "recorded_objects": [
+  {
+   "x": 0.5,
+   "type": "monitor",
+   "count": 2,
+   "mount": "desk",
+   "wall_id": "1",
+   "height_m": 0.8,
+   "confidence": 0.9
+  }
+ ]
+}

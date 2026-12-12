@@ -206,19 +206,23 @@ def test_wall_boxes_stay_under_the_ceiling():
 def test_desk_monitors_go_onto_the_desk_row_there():
     out = _boxes([{"type": "monitor", "count": 6, "mount": "desk", "x": 0.5, "off_wall_m": 2.0,
                    "confidence": 0.9, "wall_id": "3"}])  # left wall, row B at x ~2.03
-    assert len(out) == 6
-    assert all(abs(b["x"] - 2.03) < 0.25 for b in out)  # the row leans ~5°
-    assert all(b["elevation"] == pytest.approx(0.82, abs=0.01) for b in out)
-    ys = sorted(b["y"] for b in out)
+    row_b = [b for b in out if abs(b["x"] - 2.03) < 0.25]  # the row leans ~5°
+    assert len(row_b) == 6  # the model's 6 beat row B's 4 chairs
+    assert all(b["elevation"] == pytest.approx(0.82, abs=0.01) for b in row_b)
+    ys = sorted(b["y"] for b in row_b)
     assert ys[-1] - ys[0] > 3.0  # spread along the 4.3 m row
+    # Two long rows: row A, which no frame showed, gets one monitor for each of its 5 chairs.
+    assert len(out) == 11
 
 
 def test_desk_monitors_with_no_row_there_stand_along_the_wall():
     out = _boxes([{"type": "monitor", "count": 4, "mount": "desk", "x": 0.5, "off_wall_m": 0.4,
                    "confidence": 0.9, "wall_id": "0"}])  # right wall: RoomPlan found no desk there
-    monitors = [b for b in out if b["type"] == "monitor"]
-    assert len(monitors) == 4 and all(b["x"] > 5.0 for b in monitors)
+    monitors = [b for b in out if b["type"] == "monitor" and b["x"] > 5.0]
+    assert len(monitors) == 4
     assert all(b["elevation"] == 0.75 for b in monitors)
+    # The scan's two desk rows are filled a monitor a chair (5 + 4).
+    assert sum(1 for b in out if b["type"] == "monitor") == 13
     [desk] = [b for b in out if b["type"] == "desk"]  # the desk RoomPlan missed, drawn under them
     assert desk["elevation"] == 0 and desk["height"] == 0.75 and desk["width"] == pytest.approx(2.3)
 

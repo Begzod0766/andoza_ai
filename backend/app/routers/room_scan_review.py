@@ -155,7 +155,9 @@ async def _run_finish(room, db, current_user, source: str, images, wall_ids,
         result = await analyze_finish(
             user_id=uid, room_id=rid, source=source, images=images, wall_ids=wall_ids,
             surface_images=surface_images or [], geometry=geometry,
-            store_image=_mural_store(request, rid))
+            store_image=_mural_store(request, rid),
+            scan_objects=list((room.room_scan or {}).get("objects") or []),
+            ceiling_h=float(room.ceiling_h) if room.ceiling_h is not None else None)
     except Exception:
         logger.exception("finish analysis failed room=%s", rid)
         await _lock_fresh(room, db)
