@@ -211,13 +211,36 @@ export interface PendingQueue {
   ustalar?: PendingUsta[];
   /** Absent on a server that predates seller wallpapers. */
   wallpapers?: Wallpaper[];
+  /** Shops' tile and parquet/laminate (2026-12-12); absent on an older server. */
+  materials?: PendingMaterial[];
+}
+
+/** A shop's own tile or parquet/laminate waiting for review. */
+export interface PendingMaterial {
+  id: string;
+  category: "plitka" | "parket" | "laminat" | string;
+  name: string;
+  price_uzs: number;
+  image_url: string | null;
+  status: ModerationStatus;
+  moderation_note: string | null;
+  /** Tile only. */
+  finish: "glossy" | "matte" | null;
+  tile_w_mm: number | null;
+  tile_h_mm: number | null;
+  surface: "pol" | "devor" | "both" | null;
+  /** Parquet / laminate only, optional. */
+  thickness_mm: number | null;
+  created_at: string;
+  store_id: string;
+  store_name: string | null;
 }
 
 export async function getPendingQueue(): Promise<PendingQueue> {
   return apiClient<PendingQueue>("/admin/moderation/pending");
 }
 
-export type ModerationTarget = "stores" | "furniture" | "ustalar" | "wallpapers";
+export type ModerationTarget = "stores" | "furniture" | "ustalar" | "wallpapers" | "materials";
 
 export async function approvePending(target: ModerationTarget, id: string): Promise<void> {
   return apiClient<void>(`/admin/moderation/${target}/${id}/approve`, { method: "POST" });

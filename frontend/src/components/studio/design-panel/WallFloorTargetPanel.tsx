@@ -1,4 +1,5 @@
 import * as React from "react";
+import { floorMaterialParams } from "@/lib/floorMaterials";
 import { formatDecimal } from "@/lib/utils";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { getMaterials, uploadWallpaper } from "@/lib/api";
@@ -60,7 +61,7 @@ export function WallFloorTargetPanel({ handleSetFloorType }: {
   const floorMaterialCategory = FLOOR_TYPE_TO_MATERIAL_CATEGORY[floorType];
   const { data: floorProducts = [] } = useQuery({
     queryKey: ["materials", floorMaterialCategory, debouncedFloorQuery],
-    queryFn: () => getMaterials({ category: floorMaterialCategory!, q: debouncedFloorQuery || undefined, per_page: 20 }),
+    queryFn: () => getMaterials(floorMaterialParams(floorMaterialCategory!, debouncedFloorQuery)),
     enabled: !!floorMaterialCategory,
     staleTime: 10 * 60 * 1000,
   });

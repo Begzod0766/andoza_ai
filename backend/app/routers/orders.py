@@ -15,7 +15,7 @@ from app.models.user import User
 from app.models.furniture import Furniture
 from app.models.material import Material
 from app.models.order import Order, OrderLine
-from app.models.store import in_open_shop
+from app.models.store import in_open_shop, material_live
 from app.services.admin_notify import notify_admin
 from app.schemas.order import OrderCancel, OrderCreate, OrderLineCreate, OrderOut
 from app.services.order_status import BUYER_CAN_CANCEL, change_status
@@ -46,7 +46,7 @@ async def _resolve_line_prices(
 
     material_prices: dict = {}
     if material_ids:
-        result = await db.execute(select(Material).where(Material.id.in_(material_ids), in_open_shop(Material)))
+        result = await db.execute(select(Material).where(Material.id.in_(material_ids), material_live()))
         materials = result.scalars().all()
         material_prices = {m.id: m.price_uzs for m in materials}
         store_ids |= {m.store_id for m in materials}

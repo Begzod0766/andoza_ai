@@ -9,7 +9,9 @@ import {
   getPendingQueue,
   rejectPending,
   type ModerationTarget,
+  type PendingMaterial,
 } from "@/lib/api";
+import type { TFunction } from "i18next";
 import type { TKey } from "@/i18n";
 import { intlLocale } from "@/i18n";
 import { categoryLabel } from "./labels";
@@ -26,6 +28,21 @@ const USTA_TRADES: Record<string, TKey> = {
   laminat: "dokon.mod.trade.laminat",
   brigada: "dokon.mod.trade.brigada",
 };
+
+/** «Shop · Kafel · Glyanets · 60×60 sm · Pol · 150 000 so'm/m²» for a shop's tile or board. */
+function materialLine(m: PendingMaterial, t: TFunction): string {
+  const kind = m.category === "plitka" || m.category === "parket" || m.category === "laminat"
+    ? t(`dokon.mod.material.${m.category}`) : m.category;
+  return [
+    m.store_name ?? "—",
+    kind,
+    m.finish ? t(`dokon.mod.material.finish_${m.finish}`) : null,
+    m.tile_w_mm && m.tile_h_mm ? t("dokon.mod.material.size", { w: m.tile_w_mm / 10, h: m.tile_h_mm / 10 }) : null,
+    m.surface ? t(`dokon.mod.material.surface_${m.surface}`) : null,
+    m.thickness_mm != null ? t("dokon.mod.material.thickness", { mm: m.thickness_mm }) : null,
+    t("dokon.mod.material.price_m2", { price: m.price_uzs.toLocaleString(intlLocale()) }),
+  ].filter(Boolean).join(" · ");
+}
 
 /** What sellers have submitted and is waiting for a decision: shop applications,
  *  craftsman (usta) applications and uploaded 3D models and shops' wallpapers. Approving makes it live; rejecting needs a reason the
@@ -66,7 +83,8 @@ export function ModerationQueue({ onError }: { onError: (msg: FormError) => void
   const models = queue.data?.furniture ?? [];
   const ustalar = queue.data?.ustalar ?? [];
   const wallpapers = queue.data?.wallpapers ?? [];
-  const total = stores.length + models.length + ustalar.length + wallpapers.length;
+  const materials = queue.data?.materials ?? [];
+  const total = stores.length + models.length + ustalar.length + wallpapers.length + materials.length;
   if (queue.isLoading || total === 0) return null;
 
   return (
@@ -144,6 +162,22 @@ export function ModerationQueue({ onError }: { onError: (msg: FormError) => void
           </div>
           <Button size="sm" onClick={() => approve.mutate({ target: "wallpapers", id: w.id })} disabled={approve.isPending}>{t("common.tasdiqlash")}</Button>
           <Button size="sm" variant="tertiary" onClick={() => setRejecting({ target: "wallpapers", id: w.id, label: w.name })}>{t("dokon.mod.reject")}</Button>
+        </Card>
+      ))}
+
+      {materials.map((m) => (
+        <Card key={m.id} size="sm" className="flex items-center gap-3">
+          {m.image_url ? (
+            <img src={m.image_url} alt="" className="h-12 w-12 shrink-0 rounded-lg object-cover border border-line" />
+          ) : (
+            <div className="h-12 w-12 shrink-0 rounded-lg bg-card-soft" />
+          )}
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-semibold text-ink truncate">{m.name}</p>
+            <p className="text-xs text-ink-muted truncate">{materialLine(m, t)}</p>
+          </div>
+          <Button size="sm" onClick={() => approve.mutate({ target: "materials", id: m.id })} disabled={approve.isPending}>{t("common.tasdiqlash")}</Button>
+          <Button size="sm" variant="tertiary" onClick={() => setRejecting({ target: "materials", id: m.id, label: m.name })}>{t("dokon.mod.reject")}</Button>
         </Card>
       ))}
 

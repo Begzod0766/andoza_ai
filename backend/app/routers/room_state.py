@@ -21,6 +21,7 @@ from sqlalchemy.orm import selectinload
 from app.api.v1.deps import CurrentUser, DbSession
 from app.models.electrical import RoomElectrical
 from app.models.material import Material
+from app.models.store import material_approved
 from app.models.norm import Norm
 from app.models.room_state import RoomState
 from app.schemas.delta import DeltaResponse, DeltaStage
@@ -60,7 +61,7 @@ async def _load_materials_for_room(room, db: DbSession) -> dict[str, Material]:
     except ValueError:
         return {}
     result = await db.execute(
-        select(Material).options(selectinload(Material.store)).where(Material.id.in_(mid_uuids))
+        select(Material).options(selectinload(Material.store)).where(Material.id.in_(mid_uuids), material_approved())
     )
     return {str(m.id): m for m in result.scalars().all()}
 

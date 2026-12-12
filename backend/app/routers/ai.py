@@ -26,6 +26,7 @@ from app.models.apartment import Apartment
 from app.models.electrical import RoomElectrical
 from app.models.furniture import Furniture
 from app.models.material import Material
+from app.models.store import material_approved, material_live
 from app.models.norm import Norm
 from app.models.room import Room
 from app.schemas.estimate import EstimateResponse
@@ -75,7 +76,7 @@ async def _get_owned_room(room_id: uuid.UUID, user_id: Any, db: DbSession) -> Ro
 async def _load_all_materials(db: DbSession) -> dict[str, list[dict]]:
     """Return {category: [{id, name_uz, unit, price_uzs, color_hex}]} for all active materials."""
     result = await db.execute(
-        select(Material).where(Material.is_active.is_(True))
+        select(Material).where(material_live())
     )
     by_cat: dict[str, list[dict]] = {}
     for m in result.scalars().all():
@@ -416,7 +417,7 @@ async def ai_build(
     mat_result = await db.execute(
         select(Material)
         .options(selectinload(Material.store))
-        .where(Material.id.in_(material_ids))
+        .where(Material.id.in_(material_ids), material_approved())
     )
     materials_map = {str(m.id): m for m in mat_result.scalars().all()}
 
@@ -522,7 +523,7 @@ async def smeta_ask(
         mat_result = await db.execute(
             select(Material)
             .options(selectinload(Material.store))
-            .where(Material.id.in_(mat_uuids))
+            .where(Material.id.in_(mat_uuids), material_approved())
         )
         materials_map_full = {str(m.id): m for m in mat_result.scalars().all()}
 

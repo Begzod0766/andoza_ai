@@ -713,13 +713,17 @@
       "unnamed_room": "Xona",
       "default_apartment": "Xonadon",
       "category": {
-        "divan": "Divan",
+        "divan": "Divan / kreslo",
         "stol": "Stol",
         "stul": "Stul",
-        "karavot": "Karavot",
-        "shkaf": "Shkaf",
-        "lampa": "Lampa",
-        "boshqa": "Boshqa"
+        "karavot": "Yotoqxona mebeli",
+        "shkaf": "Shkaf / javon",
+        "lampa": "Yoritish",
+        "boshqa": "Boshqa",
+        "oshxona": "Oshxona mebeli",
+        "bolalar": "Bolalar mebeli",
+        "ofis": "Ofis mebeli",
+        "hammom": "Hammom mebeli"
       },
       "placement": {
         "pol": "Polda",
@@ -3126,6 +3130,19 @@
         "oboy": "Oboychi",
         "laminat": "Laminatchi",
         "brigada": "Brigada"
+      },
+      "material": {
+        "plitka": "Kafel",
+        "parket": "Parket",
+        "laminat": "Laminat",
+        "finish_glossy": "Glyanets",
+        "finish_matte": "Mat",
+        "size": "{{w}}×{{h}} sm",
+        "surface_pol": "Pol",
+        "surface_devor": "Devor",
+        "surface_both": "Pol va devor",
+        "thickness": "{{mm}} mm",
+        "price_m2": "{{price}} so'm/m²"
       }
     },
     "store": {
@@ -3192,12 +3209,12 @@
     },
     "shop": {
       "category": {
-        "divan": "Divan",
+        "divan": "Divan / kreslo",
         "stol": "Stol",
         "stul": "Stul",
-        "shkaf": "Shkaf",
-        "karavot": "Karavot",
-        "lampa": "Lampa",
+        "shkaf": "Shkaf / javon",
+        "karavot": "Yotoqxona mebeli",
+        "lampa": "Yoritish",
         "boshqa": "Boshqa",
         "boyoq": "Bo'yoq",
         "oboy": "Oboy",
@@ -3215,7 +3232,11 @@
         "mdf": "MDF",
         "hdf": "HDF",
         "kromka": "Kromka",
-        "furnitura": "Mebel furniturasi"
+        "furnitura": "Mebel furniturasi",
+        "oshxona": "Oshxona mebeli",
+        "bolalar": "Bolalar mebeli",
+        "ofis": "Ofis mebeli",
+        "hammom": "Hammom mebeli"
       },
       "subtitle": "Mebel va materiallar: narxlar do'konlar bo'yicha.",
       "search_ph": "Qidirish…",

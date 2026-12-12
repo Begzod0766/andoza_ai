@@ -75,7 +75,7 @@ from app.models.norm import Norm
 from app.models.room import Room
 from app.models.room_finish import RoomFinish
 from app.models.room_state import RoomState
-from app.models.store import Store
+from app.models.store import Store, material_approved
 from app.schemas.estimate import (
     EstimateLine,
     EstimateResponse,
@@ -151,7 +151,7 @@ async def _load_materials(
     result = await db.execute(
         select(Material)
         .options(selectinload(Material.store))
-        .where(Material.id.in_(mid_uuids))
+        .where(Material.id.in_(mid_uuids), material_approved())
     )
     return {str(m.id): m for m in result.scalars().all()}
 

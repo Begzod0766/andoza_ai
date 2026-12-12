@@ -20,7 +20,7 @@ from app.i18n import localized, request_language, translate
 from app.routers import (
     auth, apartments, rooms, room_scan_review, catalog, leads, media, estimate, draft_rooms, ai,
     wallpapers, user_models, electrical, decoration, finishes, furniture_placements, room_state,
-    orders, admin_orders, currency, admin_catalog, admin_materials, admin_norms, admin_products, room_share, mebel, render, photo_model, seller, admin_moderation, usta_profile, usta_portfolio, account,
+    orders, admin_orders, currency, admin_catalog, admin_materials, admin_norms, admin_products, room_share, mebel, render, photo_model, seller, seller_materials, admin_moderation, usta_profile, usta_portfolio, account,
     shop_inquiries, devices, reports, waitlist, admin_request_logs, events,
 )
 
@@ -95,6 +95,7 @@ def create_app() -> FastAPI:
     app.include_router(render.router, prefix="/api/v1", tags=["render"])
     app.include_router(photo_model.router, prefix="/api/v1", tags=["photo-model"])
     app.include_router(seller.router, prefix="/api/v1", tags=["seller"])
+    app.include_router(seller_materials.router, prefix="/api/v1", tags=["seller"])
     app.include_router(admin_moderation.router, prefix="/api/v1", tags=["admin-moderation"])
     app.include_router(usta_profile.router, prefix="/api/v1", tags=["usta"])
     app.include_router(usta_portfolio.router, prefix="/api/v1", tags=["usta"])

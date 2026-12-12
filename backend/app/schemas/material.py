@@ -21,6 +21,12 @@ class MaterialOut(BaseModel):
     pack_qty: float | None = None
     pack_unit: str | None = None
     smeta_key: str | None = None
+    # Tile: glossy|matte, size in mm (short side first), pol|devor|both. Boards: thickness.
+    finish: str | None = None
+    tile_w_mm: int | None = None
+    tile_h_mm: int | None = None
+    surface: str | None = None
+    thickness_mm: float | None = None
     # Filled in by the public list, which loads the shop with each row.
     store_name: str | None = None
 

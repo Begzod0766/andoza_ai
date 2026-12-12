@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import json
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 import structlog
@@ -19,7 +19,7 @@ from app.database import get_db
 from app.models.furniture import Furniture
 from app.models.material import Material
 from app.models.material_offer import MaterialOffer
-from app.models.store import Store, in_open_shop
+from app.models.store import Store, in_open_shop, material_live
 from app.models.usta import Usta
 from app.schemas.catalog import FurnitureOut, ModelCreditOut, PaginatedFurniture, RegionOut, StoreOut
 from app.schemas.material import MaterialOut, PaginatedMaterials
@@ -51,16 +51,19 @@ async def list_materials(
     store: UUID | None = Query(default=None),
     q: str | None = Query(default=None, description="Search by name_uz substring"),
     smeta_key: str | None = Query(default=None, max_length=40, description="Products that price this estimate line"),
+    surface: Literal["pol", "devor"] | None = Query(
+        default=None, description="Tiles for this surface: its own and 'both', plus rows that name none"
+    ),
     page: int = Query(default=1, ge=1),
     per_page: int = Query(default=20, ge=1, le=100),
 ) -> PaginatedMaterials:
-    # v2: entries cached before store_name was added would lack it for the TTL.
-    cache_key = f"materials:v2:{category}:{store}:{q}:{smeta_key}:{page}:{per_page}"
+    # v3: the surface filter and the tile/board fields joined the key and the payload.
+    cache_key = f"materials:v3:{category}:{store}:{q}:{smeta_key}:{surface}:{page}:{per_page}"
     cached = await cache_get(cache_key)
     if cached is not None:
         return PaginatedMaterials.model_validate(cached)
 
-    live = Material.is_active.is_(True) & in_open_shop(Material)
+    live = material_live()
     query = select(Material).options(selectinload(Material.store)).where(live)
     count_query = select(func.count()).select_from(Material).where(live)
 
@@ -76,6 +79,10 @@ async def list_materials(
     if q:
         query = query.where(Material.name_uz.ilike(f"%{q}%"))
         count_query = count_query.where(Material.name_uz.ilike(f"%{q}%"))
+    if surface:
+        fits = Material.surface.is_(None) | Material.surface.in_([surface, "both"])
+        query = query.where(fits)
+        count_query = count_query.where(fits)
 
     total_result = await db.execute(count_query)
     total = total_result.scalar_one()

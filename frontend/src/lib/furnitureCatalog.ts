@@ -18,6 +18,10 @@ export type FurnitureCategory =
   | 'shkaf'
   | 'lampa'
   | 'boshqa'
+  | 'oshxona'
+  | 'bolalar'
+  | 'ofis'
+  | 'hammom'
 
 /** Locale keys of the category names (the studio renders them with `t`). */
 export const CATEGORY_LABELS = {
@@ -28,6 +32,10 @@ export const CATEGORY_LABELS = {
   shkaf:  'studio.lib.category.shkaf',
   lampa:  'studio.lib.category.lampa',
   boshqa: 'studio.lib.category.boshqa',
+  oshxona:'studio.lib.category.oshxona',
+  bolalar:'studio.lib.category.bolalar',
+  ofis:   'studio.lib.category.ofis',
+  hammom: 'studio.lib.category.hammom',
 } as const satisfies Record<FurnitureCategory, string>
 
 /** Where a model sits once placed in the room. Matches the admin catalog's
@@ -54,6 +62,10 @@ const DEFAULT_PRICE_BY_CATEGORY_UZS: Record<FurnitureCategory, number> = {
   shkaf:   4_000_000,
   lampa:     900_000,
   boshqa:  1_500_000,
+  oshxona: 8_000_000,
+  bolalar: 3_000_000,
+  ofis:    2_500_000,
+  hammom:  2_000_000,
 }
 
 export function estimateFurniturePriceUzs(category?: FurnitureCategory): number {

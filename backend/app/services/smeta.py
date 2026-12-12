@@ -1145,17 +1145,29 @@ def _floor_tile_size(room: "Room") -> tuple[int, int] | None:
     return (int(round(min(a, b))), int(round(max(a, b))))
 
 
-def _tile_stand_in(catalog: dict, sizes: list) -> tuple["Material | None", bool]:
+def _surface_key(catalog: dict, key: str, surface: str | None):
+    """catalog[key + "@surface"]. A catalogue built with surface groups (any "@" tile key) never
+    falls back to the plain key, which also holds tiles for the other surface: a wall-only tile
+    must not price or name a floor (review 2026-12-12). A catalogue without them (an older one)
+    keeps the plain key."""
+    if surface is None:
+        return catalog.get(key)
+    if any(k.startswith("finish:plitka") and "@" in k for k in catalog):
+        return catalog.get(f"{key}@{surface}")
+    return catalog.get(key)
+
+
+def _tile_stand_in(catalog: dict, sizes: list, surface: str | None = None) -> tuple["Material | None", bool]:
     """The shop tile a tile nobody picked a product for is priced from, and whether the line may
     name it (2026-11-18): the median shop tile of the one size chosen, when there is one, else the
     median of all the shop's tiles, which is no product the user chose and is not named."""
     from app.services.estimate_catalog import tile_size_key
 
     if sizes and len(set(sizes)) == 1 and sizes[0] is not None:
-        shop = catalog.get(tile_size_key(sizes[0]))
+        shop = _surface_key(catalog, tile_size_key(sizes[0]), surface)
         if _price_per(shop, "m2"):
             return shop, True
-    return catalog.get("finish:plitka"), False
+    return _surface_key(catalog, "finish:plitka", surface), False
 
 
 def _wall_tile_line(area_m2: float, wall_ids: list[str], catalog: dict, sizes: list | None = None) -> ComputedLine:
@@ -1164,7 +1176,7 @@ def _wall_tile_line(area_m2: float, wall_ids: list[str], catalog: dict, sizes: l
     price. Approximate either way; only a tile of the chosen size is named."""
     from app.services.tile_work import load_tile_norms
 
-    shop, named = _tile_stand_in(catalog, sizes or [])
+    shop, named = _tile_stand_in(catalog, sizes or [], "devor")
     shop_price = _price_per(shop, "m2")
     price = shop_price or int(load_tile_norms()["wall_tile_m2_uzs"])
     qty = _round2(area_m2 * TILE_WASTE)
@@ -1284,7 +1296,7 @@ def _backsplash_lines(room: "Room", catalog: dict) -> tuple[list[ComputedLine], 
     tile_m2 = 0.0
     if by_material["tile"]:
         tile_m2, text = expr(by_material["tile"])
-        shop = catalog.get("finish:plitka")
+        shop = _surface_key(catalog, "finish:plitka", "devor")
         shop_price = _price_per(shop, "m2")
         qty = _round2(tile_m2 * TILE_WASTE)
         lines.append(_make_line(
@@ -1940,7 +1952,7 @@ def _designed_floor_lines(
     kind, keys = laid
     named = True
     if kind == "plitka":
-        stand_in, named = _tile_stand_in(catalog, [_floor_tile_size(room)])
+        stand_in, named = _tile_stand_in(catalog, [_floor_tile_size(room)], "pol")
     else:
         key = next((k for k in keys if catalog.get(k) is not None), None)
         stand_in = catalog[key] if key else None

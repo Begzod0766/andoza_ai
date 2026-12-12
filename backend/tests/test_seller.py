@@ -520,8 +520,33 @@ class TestModeration:
         store = _store(owner, "pending")
         m = _model(store, "pending")
         m.store = store
-        _as(_user(is_admin=True), [_R(many=[store]), _R(many=[m]), _R(many=[]), _R(many=[])])  # shops, models, ustalar, wallpapers
+        _as(_user(is_admin=True), [_R(many=[store]), _R(many=[m]), _R(many=[]), _R(many=[]), _R(many=[])])  # shops, models, ustalar, wallpapers, materials
         body = client.get("/api/v1/admin/moderation/pending").json()
         assert [s["id"] for s in body["stores"]] == [str(store.id)]
         assert body["furniture"][0]["store_name"] == "Mebel Plus"
         assert body["furniture"][0]["status"] == "pending"
+
+
+class TestFurnitureTypes:
+    """2026-12-12: the seller picks one of 11 furniture types; four are new codes."""
+
+    def test_new_types_round_trip(self, client):
+        for code in ("oshxona", "bolalar", "ofis", "hammom"):
+            u = _user()
+            _as(u, [_R(_store(u)), _R(0)])
+            with patch("app.routers.seller.upload_file", new=AsyncMock(return_value="furniture/x.glb")):
+                res = _upload(client, category=code)
+            assert res.status_code == 201, code
+            assert res.json()["category"] == code
+
+        u = _user()
+        store = _store(u)
+        m = _model(store)
+        _as(u, [_R(store), _R(m)])
+        res = client.patch(f"/api/v1/seller/furniture/{m.id}", json={"category": "hammom"})
+        assert res.status_code == 200 and m.category == "hammom"
+
+    def test_a_finish_is_not_a_furniture_type(self, client):
+        u = _user()
+        _as(u, [_R(_store(u)), _R(0)])
+        assert _upload(client, category="kafel").status_code == 422

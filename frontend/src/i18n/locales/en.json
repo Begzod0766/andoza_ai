@@ -713,13 +713,17 @@
       "unnamed_room": "Room",
       "default_apartment": "Apartment",
       "category": {
-        "divan": "Sofa",
+        "divan": "Sofa / armchair",
         "stol": "Table",
         "stul": "Chair",
-        "karavot": "Bed",
-        "shkaf": "Wardrobe",
-        "lampa": "Lamp",
-        "boshqa": "Other"
+        "karavot": "Bedroom furniture",
+        "shkaf": "Wardrobe / shelving",
+        "lampa": "Lighting",
+        "boshqa": "Other",
+        "oshxona": "Kitchen furniture",
+        "bolalar": "Kids furniture",
+        "ofis": "Office furniture",
+        "hammom": "Bathroom furniture"
       },
       "placement": {
         "pol": "On the floor",
@@ -3126,6 +3130,19 @@
         "oboy": "Wallpaper hanger",
         "laminat": "Laminate installer",
         "brigada": "Crew"
+      },
+      "material": {
+        "plitka": "Tile",
+        "parket": "Parquet",
+        "laminat": "Laminate",
+        "finish_glossy": "Glossy",
+        "finish_matte": "Matte",
+        "size": "{{w}}×{{h}} cm",
+        "surface_pol": "Floor",
+        "surface_devor": "Wall",
+        "surface_both": "Floor and wall",
+        "thickness": "{{mm}} mm",
+        "price_m2": "{{price}} so'm/m²"
       }
     },
     "store": {
@@ -3192,12 +3209,12 @@
     },
     "shop": {
       "category": {
-        "divan": "Sofa",
+        "divan": "Sofa / armchair",
         "stol": "Table",
         "stul": "Chair",
-        "shkaf": "Wardrobe",
-        "karavot": "Bed",
-        "lampa": "Lamp",
+        "shkaf": "Wardrobe / shelving",
+        "karavot": "Bedroom furniture",
+        "lampa": "Lighting",
         "boshqa": "Other",
         "boyoq": "Paint",
         "oboy": "Wallpaper",
@@ -3215,7 +3232,11 @@
         "mdf": "MDF",
         "hdf": "HDF",
         "kromka": "Edge banding",
-        "furnitura": "Furniture fittings"
+        "furnitura": "Furniture fittings",
+        "oshxona": "Kitchen furniture",
+        "bolalar": "Kids furniture",
+        "ofis": "Office furniture",
+        "hammom": "Bathroom furniture"
       },
       "subtitle": "Furniture and materials: prices by shop.",
       "search_ph": "Search…",
