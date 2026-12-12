@@ -44,13 +44,24 @@ export function cancelledByLabel(who: string, t: TFunction): string {
   return who in CANCELLED_BY_KEYS ? t(CANCELLED_BY_KEYS[who]) : who;
 }
 
-/** The little status pill, readable on both the day and the night card. */
+/** The little status pill, readable on both the day and the night card: the blue, amber, green and red
+ *  come from the themed card tokens (dark by day, light by night); violet has no token, so it is
+ *  switched by hand. Five hues that stay apart from each other in both themes. */
 export const ORDER_STATUS_STYLES: Record<OrderStatus, string> = {
-  accepted: "bg-sky-500/15 text-sky-400 border-sky-500/30",
-  gathering: "bg-violet-500/15 text-violet-400 border-violet-500/30",
-  on_the_way: "bg-amber-500/15 text-amber-500 border-amber-500/30",
-  delivered: "bg-emerald-500/15 text-emerald-500 border-emerald-500/30",
-  cancelled: "bg-red-500/15 text-red-500 border-red-500/30",
+  accepted: "bg-accent/10 text-accent border-accent/30",
+  gathering: "bg-violet-500/10 text-violet-700 border-violet-500/35 [[data-app-theme=night]_&]:text-violet-300",
+  on_the_way: "bg-warn/10 text-warn border-warn/35",
+  delivered: "bg-ok/10 text-ok border-ok/30",
+  cancelled: "bg-bad/10 text-bad border-bad/30",
+};
+
+/** The same hues as a solid dot, for the stage filter chips and the stage track. */
+export const ORDER_STATUS_DOTS: Record<OrderStatus, string> = {
+  accepted: "bg-accent",
+  gathering: "bg-violet-600 [[data-app-theme=night]_&]:bg-violet-300",
+  on_the_way: "bg-warn",
+  delivered: "bg-ok",
+  cancelled: "bg-bad",
 };
 
 /** 08.10.2026 14:22 — the browser's own "uz-UZ" medium format reads as "2026 M10 8". */
