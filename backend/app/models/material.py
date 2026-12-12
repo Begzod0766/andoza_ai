@@ -151,6 +151,15 @@ class Material(Base):
         nullable=False,
     )
 
+    @property
+    def texture_url(self) -> str | None:
+        """The photo the Studio may lay on a surface as this product's own face: a shop's
+        uploaded tile or board (stored under ``materials/``). Admin and seed rows keep their
+        image as a picture of the product, not a surface, so the 3D view never draws them."""
+        key = self.texture_key or ""
+        from_shop = self.uploaded_by is not None or key.startswith("materials/") or "/materials/" in key
+        return self.image_url if from_shop and key and self.image_url else None
+
     # Relationships
     store: Mapped["Store"] = relationship(  # noqa: F821
         "Store",

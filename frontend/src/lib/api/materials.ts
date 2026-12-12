@@ -22,6 +22,16 @@ export interface Material {
   roll_length_m?: number | null;
   /** A product photo, when the shop has one. */
   image_url?: string | null;
+  /** A shop's own photo of the tile/board face, which the 3D lays on the surface; null for
+   * admin and seed rows, whose image_url is a picture of the product (lib/shopSurfaceTexture). */
+  texture_url?: string | null;
+  /** Tile only: glossy | matte, size in mm (short side first), pol | devor | both. */
+  finish?: string | null;
+  tile_w_mm?: number | null;
+  tile_h_mm?: number | null;
+  surface?: string | null;
+  /** Parket / laminat only. */
+  thickness_mm?: number | null;
   /** The shop's name, from the public list (GET /materials). */
   store_name?: string | null;
 }

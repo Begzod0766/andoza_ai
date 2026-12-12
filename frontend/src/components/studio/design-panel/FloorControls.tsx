@@ -57,6 +57,13 @@ export function FloorPatternGroup() {
     const kept: FloorPatternSettings = {};
     const carried = prev?.textureUrl ?? floorTexture ?? null;
     if (carried) kept.textureUrl = carried;
+    // A shop product's photo keeps what goes with it: which product it is (so another pick can
+    // take it off), its turn on the plank and its roughness (lib/shopSurfaceTexture).
+    if (prev?.shopMaterialId && prev.textureUrl) {
+      kept.shopMaterialId = prev.shopMaterialId;
+      if (prev.textureRotation !== undefined) kept.textureRotation = prev.textureRotation;
+      if (prev.roughness !== undefined) kept.roughness = prev.roughness;
+    }
     setDesignState({
       floorPattern: { id, settings: kept },
       floorConfigured: true,

@@ -259,3 +259,32 @@ class TestFilterBySmetaKey:
         assert response.status_code == 200
         assert sum("materials.smeta_key = 'gipsokarton'" in sql for sql in db.executed_sql) == 2
         assert any("gipsokarton" in key for key in cache.store)
+
+
+class TestTextureUrl:
+    """`texture_url` (2026-12-12): the photo the Studio lays on a surface. Only a shop's own
+    uploaded tile/board has one; an admin or seed row's image is a picture of the product."""
+
+    def test_a_shops_uploaded_tile_carries_its_photo(self):
+        from app.schemas.material import MaterialOut
+
+        m = _material(category="plitka", unit="m2", texture_key="materials/x.jpg",
+                      image_url="/media/materials/x.jpg", uploaded_by=uuid.uuid4(),
+                      tile_w_mm=300, tile_h_mm=600, surface="devor", finish="glossy", pbr_roughness=0.15)
+        out = MaterialOut.model_validate(m)
+        assert out.texture_url == "/media/materials/x.jpg"
+        assert (out.tile_w_mm, out.tile_h_mm, out.pbr_roughness) == (300, 600, 0.15)
+
+    def test_admin_and_seed_rows_carry_none(self):
+        from app.schemas.material import MaterialOut
+
+        seed = _material(category="parket", texture_key="parquet", image_url="https://cdn/x.jpg")
+        demo = _material(category="laminat", texture_key=None, image_url="/media/materials/demo/1.webp")
+        assert MaterialOut.model_validate(seed).texture_url is None
+        assert MaterialOut.model_validate(demo).texture_url is None
+
+    def test_a_shop_row_whose_seller_is_gone_keeps_its_photo(self):
+        from app.schemas.material import MaterialOut
+
+        m = _material(category="plitka", texture_key="materials/y.png", image_url="/media/materials/y.png")
+        assert MaterialOut.model_validate(m).texture_url == "/media/materials/y.png"

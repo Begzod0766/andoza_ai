@@ -58,7 +58,7 @@ async def list_materials(
     per_page: int = Query(default=20, ge=1, le=100),
 ) -> PaginatedMaterials:
     # v3: the surface filter and the tile/board fields joined the key and the payload.
-    cache_key = f"materials:v3:{category}:{store}:{q}:{smeta_key}:{surface}:{page}:{per_page}"
+    cache_key = f"materials:v4:{category}:{store}:{q}:{smeta_key}:{surface}:{page}:{per_page}"
     cached = await cache_get(cache_key)
     if cached is not None:
         return PaginatedMaterials.model_validate(cached)

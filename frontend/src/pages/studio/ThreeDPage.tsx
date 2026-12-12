@@ -84,6 +84,7 @@ import { SUN_INTENSITY } from "./three-d/SceneEnvironment";
 import { ToolsDrawerPanel } from "./three-d/ToolsDrawerPanel";
 import { MoveModeBar } from "./three-d/MoveModeBar";
 import { applyFloorPick } from "@/features/studio/applyFloorPick";
+import { wallpaperRepeatX } from "@/lib/shopSurfaceTexture";
 import { useRoomFocus } from "./three-d/useRoomFocus";
 import { DesignPanelDock } from "./three-d/DesignPanelDock";
 import { ThreeDOverlaySheets } from "./three-d/ThreeDOverlaySheets";
@@ -863,12 +864,13 @@ export default function ThreeDPage() {
    * Papers the tapped wall — or every wall, when the tap carried none, or when
    * the user tapped the same swatch twice to say they meant the whole room.
    */
-  function applyWallpaperTo(wallId: string | undefined, url: string, allWalls = false) {
+  function applyWallpaperTo(wallId: string | undefined, url: string, allWalls = false, widthCm?: number | null) {
     useRoomStore.getState().setWallCovering(allWalls ? 'ALL' : resolveTargetWall(wallId ?? null), {
-      // The design panel's own default mapping: repeatX is tiles per metre,
-      // so 1.0 is a 100 x 100 cm sheet, undistorted.
+      // The design panel's own mapping: repeatX is tiles per metre — one image
+      // per roll width when the paper's width is known, else a 100 x 100 cm
+      // sheet — undistorted.
       kind: 'texture', url, color: '#ffffff',
-      repeatX: 1.0, repeatY: 1.0, offsetX: 0, offsetY: 0, rotation: 0,
+      repeatX: wallpaperRepeatX(widthCm), repeatY: 1.0, offsetX: 0, offsetY: 0, rotation: 0,
     });
   }
 
@@ -1593,7 +1595,7 @@ export default function ThreeDPage() {
             ceiling: { design: id, settings: useRoomStore.getState().designState.ceiling?.settings },
           }),
           wallpapers,
-          applyWallpaper: (url, allWalls) => applyWallpaperTo(r.wallId, url, allWalls),
+          applyWallpaper: (url, allWalls, widthCm) => applyWallpaperTo(r.wallId, url, allWalls, widthCm),
           applyWallTile: (size, face, allWalls) => applyWallTileTo(r.wallId, size, face, allWalls),
           // Only where the wall's own side can be worked out — a slanted or
           // unidentifiable wall has no side to put a room through, and an

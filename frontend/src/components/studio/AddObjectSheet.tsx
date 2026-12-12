@@ -14,6 +14,7 @@ import { buildFurnitureGroups } from "@/lib/furnitureSwapGroups";
 import { useDebounce } from "@/hooks/useDebounce";
 import { LightSymbol } from "@/lib/catalogIcons";
 import { MaterialSwatch } from "./MaterialSwatch";
+import { applyShopFloorProduct, dropShopFloorFace } from "@/features/studio/applyShopFloorProduct";
 import { FLOOR_TYPES, getWallTargets, targetLabel, type WallTarget } from "./design-panel/shared";
 
 type Section = "wallpaper" | "lyustra" | "furniture" | "floor";
@@ -205,11 +206,12 @@ export function AddObjectSheet({
     setDesignState({ floorType: ft, floorConfigured: true });
     setFloorTexture(null);
     applySurface("floor", "");
+    dropShopFloorFace();
     if (!FLOOR_TYPE_TO_MATERIAL_CATEGORY[ft]) onClose();
   }
 
-  function applyFloorProduct(materialId: string) {
-    applySurface("floor", materialId);
+  function applyFloorProduct(m: Material) {
+    void applyShopFloorProduct(m);
     onClose();
   }
 
@@ -376,7 +378,7 @@ export function AddObjectSheet({
                           key={m.id}
                           material={m}
                           isActive={surfaces.floor === m.id}
-                          onClick={() => applyFloorProduct(m.id)}
+                          onClick={() => applyFloorProduct(m)}
                         />
                       ))}
                     </div>

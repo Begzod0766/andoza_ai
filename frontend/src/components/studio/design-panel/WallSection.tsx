@@ -33,6 +33,8 @@ import type { Backsplash } from "@/store/types";
 import { isTileCovering } from "@/lib/tileBand";
 import { wallNumber } from "@/lib/wallLabel";
 import { TILE_FACES, TILE_SIZES, wallTileCovering, wallTileUrl, type TileSize } from "@/lib/tileCatalog";
+import { loadImageAspect, shopTextureUrl, shopTileSizeMm, shopWallTileCovering } from "@/lib/shopSurfaceTexture";
+import { intlLocale } from "@/i18n";
 
 /** "tile" (Kafel) only in a bathroom or kitchen (QA 2026-11-18 #6): the same tiles as the radial ring. */
 type CoveringMode = "paint" | "texture" | "tile";
@@ -59,10 +61,10 @@ interface WallSectionProps {
   handleSetFloorType: (type: string) => void;
   renderTexturePicker: (
     intent: 'wallpaper' | 'plaster',
-    onPick: (url: string) => void,
+    onPick: (url: string, widthCm?: number | null) => void,
     libraryLabel: string,
   ) => React.ReactNode;
-  applyWallpaper: (url: string) => void;
+  applyWallpaper: (url: string, widthCm?: number | null) => void;
 }
 
 /**
@@ -140,6 +142,23 @@ export function WallSection({
     select: (rows) => rows.filter((m) => isWallPaint(m.name_uz)),
     staleTime: 10 * 60 * 1000,
   });
+
+  // The shops' wall tiles that bring their own face (a photo and a size), for the Kafel tab:
+  // laid on the target at their real size. Picked by look only — the estimate still prices a
+  // wall tile from the shops' median, as before (smeta.py _wall_tile_line).
+  const { data: shopWallTiles = [] } = useQuery({
+    queryKey: ["materials", "plitka", "devor"],
+    queryFn: () => getMaterials({ category: "plitka", surface: "devor", per_page: 20 }),
+    select: (rows) => rows.filter((m) => shopTextureUrl(m) && shopTileSizeMm(m)),
+    enabled: wet && coveringMode === "tile",
+    staleTime: 10 * 60 * 1000,
+  });
+  async function applyShopWallTile(m: Material) {
+    const url = shopTextureUrl(m);
+    const aspect = url ? await loadImageAspect(url) : null;
+    const covering = shopWallTileCovering(m, aspect, targetCovering);
+    if (covering) applyWallCovering(covering);
+  }
 
   // Sync local mode/pattern state when the selected wall changes
   React.useEffect(() => {
@@ -310,6 +329,27 @@ export function WallSection({
               );
             })}
           </div>
+          {shopWallTiles.length > 0 && (
+            <div className="mt-4">
+              <h3 className="text-xs font-semibold text-ink-muted uppercase tracking-wide mb-2">{t("studio.dokondan_tanlang")}</h3>
+              <div className="grid grid-cols-3 gap-2" role="listbox" aria-label={t("studio.radial.kafel")}>
+                {shopWallTiles.map((m) => {
+                  const url = shopTextureUrl(m)!;
+                  const [a, b] = shopTileSizeMm(m)!;
+                  const on = targetCovering.kind === "texture" && targetCovering.url === url;
+                  return (
+                    <button key={m.id} type="button" role="option" aria-selected={on} title={m.name_uz}
+                      onClick={() => { void applyShopWallTile(m); }}
+                      className={`flex flex-col gap-1 rounded-lg p-1 border-2 text-left transition-colors ${on ? "border-brand" : "border-transparent hover:border-line"}`}>
+                      <img {...textureThumbProps(url)} alt="" loading="lazy" draggable={false} className="w-full aspect-square rounded-md object-cover" />
+                      <span className="text-[10px] leading-tight text-ink line-clamp-2">{m.name_uz}</span>
+                      <span className="text-[10px] leading-tight text-ink-muted">{a}×{b} · {t("common.price_per_unit", { price: m.price_uzs.toLocaleString(intlLocale()), unit: m.unit })}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </section>
       )}
 

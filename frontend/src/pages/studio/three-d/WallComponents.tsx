@@ -994,7 +994,10 @@ function DoorwayFloorMat({ wM, dM }: { wM: number; dM: number }) {
 
   useEffect(() => () => { tex?.dispose(); }, [tex]);
 
-  const finish = floorFinish(designState.floorType);
+  const typeFinish = floorFinish(designState.floorType);
+  // The shop product's own roughness, as the room's floor (PatternFloor) wears it.
+  const own = pattern?.settings?.roughness;
+  const finish = typeof own === "number" ? { ...typeFinish, roughness: own } : typeFinish;
   return (
     <meshStandardMaterial
       color={tex ? "#ffffff" : base}

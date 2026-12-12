@@ -287,7 +287,12 @@ export function PatternFloor({ pattern, width, depth, fallbackColor, clipPolygon
   // Nothing else in the app uses clipping, so leaving it on is inert.
   useEffect(() => { gl.localClippingEnabled = true; }, [gl]);
 
-  const finish = useMemo(() => floorFinish(floorType), [floorType]);
+  // A shop product's own roughness (glossy tile near a mirror, matte rougher) over the type's.
+  const ownRoughness = pattern.settings?.roughness;
+  const finish = useMemo(() => {
+    const f = floorFinish(floorType);
+    return typeof ownRoughness === "number" ? { ...f, roughness: ownRoughness } : f;
+  }, [floorType, ownRoughness]);
   // The boards a parquet is laid from, unless the user has chosen an image of
   // their own — then that image is the whole floor.
   const boards = useMemo(
