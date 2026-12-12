@@ -474,6 +474,9 @@ _PROMPT_ROOM_TYPES: tuple[tuple[str, re.Pattern[str]], ...] = tuple(
         ("kabinet", r"kabinet|ish xona|кабинет|\bstudy\b|home office"),
         ("hammom", r"hammom|\bvanna|ванн|санузел|bathroom"),
         ("balkon", r"balkon|балкон|balcony"),
+        ("dahliz", r"dahliz|koridor|коридор|прихож|hallway|corridor"),
+        ("ofis", r"\bofis|офис|office"),
+        ("sinf", r"\bsinf|класс|classroom|o[\'ʻ‘]quv"),
         ("mehmonxona", rf"mehmon|(?<![\w{_APOS[1:-1]}])zal(?:da|ga|ni|i)?\b|гостин|living room|lounge"),
     )
 )
@@ -491,6 +494,7 @@ _ROOM_TYPE_PRESETS: dict[str, str] = {
     "mehmonxona": "zamonaviy", "oshxona": "zamonaviy",
     "yotoqxona": "skandinav", "bolalar": "skandinav", "balkon": "skandinav",
     "kabinet": "minimalist", "hammom": "minimalist",
+    "ofis": "minimalist", "sinf": "minimalist", "dahliz": "zamonaviy",
 }
 
 
@@ -553,7 +557,8 @@ def _starting_plan(preset: dict, wall_ids: list[str]) -> dict:
     }
 
 
-_CATALOG_ROOM_TYPE = {"bolalar": "yotoqxona", "kabinet": "mehmonxona"}
+# The catalog files pieces under five rooms only: an office and a classroom are furnished like a study.
+_CATALOG_ROOM_TYPE = {"bolalar": "yotoqxona", "kabinet": "mehmonxona", "ofis": "mehmonxona", "sinf": "mehmonxona"}
 _KIDS_NAME = re.compile(r"bolalar|детск|kids", re.I)
 _PREFERRED_PIECES = {
     "bolalar": lambda i: bool(_KIDS_NAME.search(i.get("name_uz") or "")),
@@ -561,7 +566,11 @@ _PREFERRED_PIECES = {
 # Roles a room type always offers, whatever room the catalog files the piece under, ahead of the
 # rest: a study borrows living-room pieces, but its desk may be filed under the bedroom. (A
 # children's room needs no entry: it takes bedroom pieces, and beds and desks are filed there.)
-_ALWAYS_ROLES = {"kabinet": ("desk", "desk_chair", "shelf")}
+_ALWAYS_ROLES = {
+    "kabinet": ("desk", "desk_chair", "shelf"),
+    "ofis": ("desk", "desk_chair", "shelf"),
+    "sinf": ("desk", "desk_chair", "shelf"),
+}
 MAX_ALWAYS_PER_ROLE = 3
 # A study's shelf is one for books: not a chest of drawers or a display case (infer_role's "shelf"
 # takes those too), and not a kitchen's or a bathroom's. A book cupboard ("kitob shkafi") is one.

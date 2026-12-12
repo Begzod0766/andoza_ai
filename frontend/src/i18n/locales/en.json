@@ -3357,7 +3357,10 @@
       "oshxona": "Kitchen",
       "kabinet": "Study",
       "hammom": "Bathroom",
-      "balkon": "Balcony"
+      "balkon": "Balcony",
+      "dahliz": "Hallway",
+      "ofis": "Office",
+      "sinf": "Classroom"
     },
     "type_guess": "Guess: {{type}}",
     "type_guess_preselected": "Guessed from the room's name. Pick another and it's saved to the room.",

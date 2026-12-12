@@ -10,6 +10,7 @@ const ROOM_ROLES: Record<string, ReadonlySet<FurnitureRole>> = {
   oshxona: new Set(['kitchen_set', 'dining_table', 'dining_chair', 'shelf', 'sink']),
   yotoqxona: new Set(['bed', 'nightstand', 'wardrobe', 'shelf', 'desk', 'desk_chair', 'armchair', 'tv_unit']),
   hammom: new Set(['bathtub', 'sink', 'toilet', 'shower', 'bidet']),
+  dahliz: new Set(['wardrobe', 'shelf', 'armchair']),
 }
 const ANY_ROOM: ReadonlySet<FurnitureRole> = new Set(['rug', 'decor'])
 
@@ -39,6 +40,9 @@ const ROLE_ORDER: Record<string, readonly FurnitureRole[]> = {
   bolalar: ['bed', 'wardrobe', 'desk', 'desk_chair', 'nightstand', 'shelf', 'armchair', 'rug', 'decor'],
   oshxona: ['kitchen_set', 'dining_table', 'dining_chair', 'shelf', 'rug', 'decor'],
   kabinet: ['desk', 'desk_chair', 'shelf', 'wardrobe', 'armchair', 'sofa', 'coffee_table', 'rug', 'decor'],
+  ofis: ['desk', 'desk_chair', 'shelf', 'wardrobe', 'armchair', 'sofa', 'coffee_table', 'rug', 'decor'],
+  sinf: ['desk', 'desk_chair', 'shelf', 'wardrobe', 'rug', 'decor'],
+  dahliz: ['wardrobe', 'shelf', 'armchair', 'rug', 'decor'],
 }
 
 /**
