@@ -14,7 +14,13 @@ from app.schemas.store_location import StoreLocationIn
 ModelYaw = Literal[0, 90, 180, 270]
 
 # Kept in sync with frontend/src/lib/furnitureCatalog.ts (FurnitureCategory)
-FURNITURE_CATEGORIES = {"divan", "stol", "stul", "karavot", "shkaf", "lampa", "boshqa"}
+# The seller's 11 furniture types (2026-12-12). The first seven are the old codes and keep
+# their meaning (scan matching and the AI designer read karavot, divan, stol, stul, shkaf);
+# only their labels changed: karavot = "Yotoqxona mebeli", lampa = "Yoritish".
+FURNITURE_CATEGORIES = {
+    "divan", "stol", "stul", "karavot", "shkaf", "lampa", "boshqa",
+    "oshxona", "bolalar", "ofis", "hammom",
+}
 
 # Kept in sync with frontend/src/locale/uz.ts wizard room-type labels.
 # A model with room_type=None is usable in every room ("barchasi").
