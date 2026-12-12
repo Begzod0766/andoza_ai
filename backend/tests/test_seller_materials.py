@@ -84,7 +84,7 @@ class TestCreate:
         m = db.add.call_args.args[0]
         assert (m.store_id, m.status, m.unit, m.category) == (store.id, "pending", "m2", "plitka")
         assert (m.finish, m.tile_w_mm, m.tile_h_mm, m.surface) == ("glossy", 600, 600, "pol")
-        assert float(m.pbr_roughness) == 0.15 and m.uploaded_by == u.id and m.is_active is True
+        assert float(m.pbr_roughness) == 0.15 and m.uploaded_by == u.id and m.is_active is False
         body = res.json()
         assert body["status"] == "pending" and body["name"] == "Kafel Oq" and "/materials/" in body["image_url"] and m.texture_key.startswith("materials/")
 
@@ -274,3 +274,51 @@ class TestEdit:
         assert client.get(URL).status_code == 200
         sql = str(db.execute.call_args_list[1].args[0].compile(compile_kwargs={"literal_binds": True}))
         assert "olib tashladi" in sql
+
+
+class TestReviewFixes:
+    """Review minors, 2026-12-12."""
+
+    def test_price_edit_on_approved_also_goes_inactive(self, client):
+        """A row waiting for review reads as inactive in the admin products tab; approve turns it on."""
+        u = _user()
+        store = _store(u)
+        m = _row(store, uploaded_by=u.id)
+        _as(u, [_R(store), _R(m), _R(0)])
+        assert _patch(client, m.id, {"price_uzs": "200000"}).status_code == 200
+        assert m.status == "pending" and m.is_active is False
+
+    def test_thickness_rounded_to_one_decimal(self, client):
+        u = _user()
+        db = _as(u, [_R(_store(u)), _R(0)])
+        with patch(UPLOAD, new=AsyncMock(return_value="materials/x.webp")):
+            assert _post(client, {**BOARD, "thickness_mm": "8.25"}).status_code == 201
+        assert float(db.add.call_args.args[0].thickness_mm) == 8.3
+
+    def test_same_thickness_after_rounding_is_no_change(self, client):
+        u = _user()
+        store = _store(u)
+        m = _row(store, uploaded_by=u.id, category="laminat", finish=None, tile_w_mm=None,
+                 tile_h_mm=None, surface=None, thickness_mm=8.3, pbr_roughness=0.5)
+        _as(u, [_R(store), _R(m)])
+        assert _patch(client, m.id, {"thickness_mm": "8.25"}).status_code == 200
+        assert m.status == "approved"
+
+    def test_replaced_photo_file_is_deleted_after_commit(self, client):
+        u = _user()
+        store = _store(u)
+        m = _row(store, "pending", uploaded_by=u.id)
+        _as(u, [_R(store), _R(m)])
+        with patch(UPLOAD, new=AsyncMock(return_value="materials/y.webp")), \
+                patch("app.routers.seller_materials._delete_files_after_commit") as gone:
+            assert _patch(client, m.id, {}, data=JPEG).status_code == 200
+        assert gone.call_args.args[1] == ["materials/a.webp"]
+
+    def test_hard_deleted_row_file_is_deleted_after_commit(self, client):
+        u = _user()
+        store = _store(u)
+        m = _row(store, "pending", uploaded_by=u.id)
+        _as(u, [_R(store), _R(m)])
+        with patch("app.routers.seller_materials._delete_files_after_commit") as gone:
+            assert client.delete(f"{URL}/{m.id}").status_code == 204
+        assert gone.call_args.args[1] == ["materials/a.webp"]
