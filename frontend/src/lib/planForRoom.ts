@@ -24,7 +24,7 @@ export interface TargetRoom {
 const ROOM_DEFAULT_STYLE: Partial<Record<string, string>> = {
   mehmonxona: 'zamonaviy', oshxona: 'zamonaviy',
   yotoqxona: 'skandinav', bolalar: 'skandinav', balkon: 'skandinav',
-  kabinet: 'minimalist', hammom: 'minimalist',
+  kabinet: 'minimalist', hammom: 'minimalist', ofis: 'minimalist', sinf: 'minimalist',
 }
 const defaultStyle = (roomType: string) => ROOM_DEFAULT_STYLE[roomType] ?? 'zamonaviy'
 

@@ -23,7 +23,9 @@ _BODY = {"name": "Zal", "ceiling_h": 2.7, "geometry": {"walls": _WALLS}}
 
 
 def test_room_types_order():
-    assert ROOM_TYPES == ("mehmonxona", "yotoqxona", "bolalar", "oshxona", "kabinet", "hammom", "balkon")
+    assert ROOM_TYPES == (
+        "mehmonxona", "yotoqxona", "bolalar", "oshxona", "kabinet", "hammom", "balkon", "dahliz", "ofis", "sinf",
+    )
     assert SCHEMA_ROOM_TYPES is ROOM_TYPES
 
 
@@ -113,6 +115,13 @@ def test_create_room_with_type(client_db):
     assert created[0].room_type == "oshxona"
 
 
+@pytest.mark.parametrize("room_type", ["ofis", "sinf", "dahliz"])
+def test_create_room_with_new_type(client_db, room_type):
+    resp, created = _create(client_db, room_type=room_type)
+    assert resp.status_code == 201, resp.text
+    assert created[0].room_type == room_type
+
+
 def test_create_room_without_type_is_null(client_db):
     resp, _ = _create(client_db)
     assert resp.status_code == 201
@@ -162,8 +171,9 @@ def _migration():
 def test_migration_revision_chain_and_frozen_table_matches_service():
     mod = _migration()
     assert (mod.revision, mod.down_revision) == ("1786000042", "1786000041")
-    assert mod._TYPES == ROOM_TYPES
-    assert mod._RULES == GUESS_RULES
+    # Frozen at the first seven types; the kinds added later (1786000061) are not back-filled.
+    assert mod._TYPES == ROOM_TYPES[:7]
+    assert mod._RULES == tuple(r for r in GUESS_RULES if r[0] in mod._TYPES)
 
 
 def test_migration_backfill_statements():

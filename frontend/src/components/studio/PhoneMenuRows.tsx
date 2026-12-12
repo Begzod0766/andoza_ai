@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Baby, Bath, BedDouble, Briefcase, Building2, CookingPot, Fence, Home, Pencil, Tv, type LucideIcon } from 'lucide-react'
+import { Baby, Bath, BedDouble, Briefcase, Building2, CookingPot, DoorOpen, Fence, GraduationCap, Home, Monitor, Pencil, Tv, type LucideIcon } from 'lucide-react'
 import { ROOM_TYPES, guessRoomType, type RoomType } from '@/lib/roomType'
 import { stageOpensPanel, type PhaseKey, type RENO_STAGES } from '@/lib/phases'
 import type { ViewStage } from '@/lib/stageView'
@@ -18,6 +18,9 @@ export const ROOM_TYPE_ICONS: Record<RoomType, LucideIcon> = {
   kabinet: Briefcase,
   hammom: Bath,
   balkon: Fence,
+  dahliz: DoorOpen,
+  ofis: Monitor,
+  sinf: GraduationCap,
 }
 
 /** Whether the room's kind is known — picked, or guessed from its name. Unknown, ⋮ wears a dot. */

@@ -46,6 +46,14 @@ export const ROOM_MENUS: Record<RoomType, Record<RoomMenu, readonly string[]>> =
   bolalar: BEDROOM,
   mehmonxona: LIVING,
   kabinet: LIVING,
+  ofis: LIVING,
+  sinf: LIVING,
+  // A hallway: tile or parquet underfoot, no curtains.
+  dahliz: {
+    wall: ['paint', 'oboy', 'radiator', 'elektr', 'mebel', 'door', 'window'],
+    floor: ['kafel', 'parket', 'mebel', 'skirting', 'floor:panel'],
+    ceiling: ['light', 'ceiling'],
+  },
   balkon: {
     wall: ['paint', 'wall-kafel', 'radiator', 'elektr', 'mebel', 'window', 'door'],
     floor: ['kafel', 'mebel', 'skirting', 'floor:panel'],
