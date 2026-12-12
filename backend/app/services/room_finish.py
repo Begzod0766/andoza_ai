@@ -33,6 +33,14 @@ from app.services.llm import (
     vision_model,
 )
 from app.schemas.room_scan import ScanConfidence, ScanSurface, ScanTransform, Vec3
+from app.services.room_scan_extras import (
+    CHAIR_KINDS,
+    EQUIPMENT_TYPES,
+    MAX_COUNT,
+    MOUNTS,
+    merge_extras,
+    parse_extras,
+)
 from app.services.room_scan_converter import (
     Point,
     _build_corners,
@@ -204,8 +212,46 @@ FINISH_TOOL: dict = {
                 },
                 "required": ["type", "color", "confidence"],
             },
+            # Things RoomPlan has no category for (room_scan_extras). Top level: one call is one
+            # wall in a scan, so every entry is on this call's wall.
+            "objects": {
+                "type": "array",
+                "description": (
+                    "Monitors, PC towers, air conditioners, projectors, whiteboards and TVs on, "
+                    "against or in front of the wall in the images; empty when there are none. "
+                    "Group alike things: one entry for a row of monitors, with count."
+                ),
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "type": {"type": "string", "enum": list(EQUIPMENT_TYPES)},
+                        "count": {"type": "integer", "minimum": 1, "maximum": MAX_COUNT},
+                        "mount": {"type": "string", "enum": list(MOUNTS),
+                                  "description": "wall: hung on the wall; desk: standing on a desk; "
+                                                 "floor: on the floor; ceiling: hung from the ceiling."},
+                        "x": {"type": "number",
+                              "description": "Centre as a fraction 0-1 of the wall's length, from "
+                                             "the wall's left end as seen facing it."},
+                        "spread": {"type": "number",
+                                   "description": "Fraction 0-1 of the wall's length a group spans."},
+                        "height_m": {"type": "number",
+                                     "description": "Wall items: the bottom edge above the floor, metres."},
+                        "off_wall_m": {"type": "number",
+                                       "description": "Desk and floor items: metres out from the wall "
+                                                      "to the group (0 = against the wall)."},
+                        "confidence": {"type": "number", "minimum": 0, "maximum": 1},
+                    },
+                    "required": ["type", "count", "mount", "x", "confidence"],
+                },
+            },
+            "chairs": {
+                "type": "string", "enum": list(CHAIR_KINDS),
+                "description": "The chairs seen: office (swivel, on castors), visitor (fixed legs "
+                               "or a sled base, at desks), dining, or none.",
+            },
         },
-        "required": ["walls"],
+        # objects and chairs required for the same reason as wall_pattern (gpt-4o-mini).
+        "required": ["walls", "objects", "chairs"],
     },
 }
 
@@ -752,7 +798,13 @@ _PROMPT = (
     "of the wall. Use wall_pattern type none for a plain wall. If a large picture or "
     "portrait is painted on the wall itself, set mural present with where it is on the "
     "wall as fractions, its main colours and its box in the image; present false "
-    "otherwise. Report the floor type (carpet, tile, laminate, "
+    "otherwise. In objects, list the monitors, PC towers, air conditioners, projectors, "
+    "whiteboards (a large white board, interactive or not) and TVs you see on this wall or on the "
+    "desks and floor right in front of it, grouped by type with a count, where along the wall they "
+    "are, how they are mounted and, for desks, how far out from the wall; an empty list when there are none. Do not list laptops, "
+    "pictures or windows. In chairs, say which chairs the room has: office (swivel, on castors), "
+    "visitor (four fixed legs or a sled base, standing at desks), dining, or none. "
+    "Report the floor type (carpet, tile, laminate, "
     "parquet, linoleum or concrete) and colour only if the floor is clearly visible; leave "
     "floor out otherwise. Use a low confidence when unsure."
 )
@@ -786,7 +838,7 @@ SURFACE_IMAGE_DETAIL = "high"
 def _max_tokens(n_images: int) -> int:
     """Room for one wall entry per image (~45 tokens, ~110 with a pattern, ~200 with a
     pattern and a mural) plus the floor."""
-    return 300 + 220 * n_images
+    return 300 + 220 * n_images + 150  # + objects and chairs (~20 tokens an entry)
 
 
 def _request(encoded: list[tuple[str, str]], labels: list[str],
@@ -963,12 +1015,21 @@ async def analyze_finish(
         log.info("finish_request", room_id=room_id, source=source, walls=len(encoded),
                  floor=surf_kinds.count("floor"), ceiling=surf_kinds.count("ceiling"))
 
+        # Equipment per wall and chair votes (room_scan_extras); photos have no wall, so chairs only.
+        extras: list[tuple[str, list[dict]]] = []
+        chair_votes: list[tuple[str, float]] = []
+
+        def _vote(chairs: str | None, walls: list[dict]) -> None:
+            if chairs:
+                chair_votes.append((chairs, max((w.get("confidence", 0.0) for w in walls), default=0.5)))
+
         async def walls_pass() -> tuple[list[tuple[str, dict]], dict | None]:
             if not encoded:
                 return [], None
             if source == "photos":
                 answer = _tool_input(await _ask(encoded, labels))
                 walls, floor = parse_finish_answer(answer, len(images))
+                _vote(parse_extras(answer)[1], walls)
                 _log_walls(walls, _patterns_given(answer), floor)
                 return [("ALL", w) for w in walls], floor
             # One call per wall, with only that wall's frames (prod d92686db, 2026-12-11:
@@ -986,6 +1047,9 @@ async def analyze_finish(
                 for w in walls:  # this call's image order -> the request's, for the crop
                     if "_image_index" in w.get("mural", {}):
                         w["mural"]["_image_index"] = idx[w["mural"]["_image_index"]]
+                objects, chairs = parse_extras(answer)
+                extras.append((wid, objects))
+                _vote(chairs, walls)
                 return wid, walls, floor, _patterns_given(answer)
 
             results = await asyncio.gather(*(one(w, i) for w, i in groups.items()),
@@ -1040,6 +1104,9 @@ async def analyze_finish(
         if not merged and floor is None and ceiling is None:
             raise FinishAnswerError("nothing usable in the finish answer")
         await _keep_mural_crops(merged, images, store_image, room_id)
+        objects, chair_kind = merge_extras(sorted(extras), chair_votes)
+        log.info("finish_extras", room_id=room_id, entries=len(objects),
+                 pieces=sum(o["count"] for o in objects), chairs=chair_kind)
     except Exception:
         await _safe_refund(user_id, room_id, source)
         raise
@@ -1052,4 +1119,7 @@ async def analyze_finish(
         "walls": merged,
         "floor": floor,
         "ceiling": ceiling,
+        # Wall-relative; the router adds the placed boxes as "equipment" (room_scan_extras).
+        "objects": objects,
+        "chair_kind": chair_kind,
     }

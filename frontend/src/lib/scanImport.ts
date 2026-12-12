@@ -7,6 +7,16 @@ import type { ScanMatchItem } from '@/lib/api/rooms'
 import type { PlacedFurniture, Washer } from '@/store/types'
 import { HANG_CENTRE_MM, hangElevationMm } from '@/lib/furnitureMount'
 
+/** The scan objects a line stands for: a desk row joined from several tables stands for all of them. */
+export function scanIndicesOf(it: Pick<ScanMatchItem, 'index' | 'merged_from'>): number[] {
+  return it.merged_from?.length ? it.merged_from : [it.index]
+}
+
+/** Is any scan object of this line already in the room? */
+export function isTaken(it: Pick<ScanMatchItem, 'index' | 'merged_from'>, taken: ReadonlySet<number>): boolean {
+  return taken.has(it.index) || scanIndicesOf(it).some((i) => taken.has(i))
+}
+
 /** `machine`: a scanned washer the owner marked as a dishwasher (RoomPlan's stored category cannot tell them apart). */
 export type ScanPick = { index: number; furnitureId: string | null; machine?: 'dishwasher' }
 
@@ -24,7 +34,7 @@ export function buildScanEntries(
   const washers: Washer[] = []
   for (const it of items) {
     const pick = pickOf.get(it.index)
-    if (!pick || taken.has(it.index) || it.kind === 'unrecognised') continue
+    if (!pick || isTaken(it, taken) || it.kind === 'unrecognised') continue
     if (it.kind === 'washer' || it.kind === 'kitchen_sink') {
       if (it.wall_id === null || it.position_mm === null) continue
       washers.push({
@@ -51,7 +61,35 @@ export function buildScanEntries(
       entry.wallId = it.wall_id
       entry.elevationMm = hangElevationMm(HANG_CENTRE_MM, (hCm ?? 80) * 10, ceilingMm)
     }
+    const fw = row?.footprint_w ?? choice?.footprint_w
+    const fd = row?.footprint_d ?? choice?.footprint_d
+    if (it.merged_from?.length && placement !== 'devor' && fw && fd) {
+      furniture.push(...alongRow(entry, it, Math.max(fw, fd) * 10, newId))
+      continue
+    }
     furniture.push(entry)
   }
   return { furniture, washers }
+}
+
+/** Most copies of one desk laid along a joined row. */
+const MAX_ROW_COPIES = 12
+
+/**
+ * A desk row joined from several scanned tables (backend room_scan_extras.merge_table_rows) as copies
+ * of the chosen desk laid end to end along it, as many as fit its length (at least one), evenly
+ * spaced over it. The row's long side is `size_m.width`; its front faces (sin r, cos r), so its length
+ * runs along (cos r, -sin r). Each copy is the owner's own and names the row's scan index.
+ */
+export function alongRow(entry: PlacedFurniture, it: ScanMatchItem, modelLenMm: number, newId: () => string): PlacedFurniture[] {
+  const rowMm = it.size_m.width * 1000
+  const n = Math.max(1, Math.min(MAX_ROW_COPIES, Math.round(rowMm / Math.max(modelLenMm, 1))))
+  if (n === 1) return [entry]
+  const pitch = rowMm / n
+  const ax = Math.cos(it.rotation)
+  const az = -Math.sin(it.rotation)
+  return Array.from({ length: n }, (_, k) => {
+    const s = (k + 0.5 - n / 2) * pitch
+    return { ...entry, id: k === 0 ? entry.id : newId(), x: Math.round(entry.x + ax * s) + 0, y: Math.round(entry.y + az * s) + 0 }
+  })
 }

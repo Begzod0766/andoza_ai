@@ -134,3 +134,18 @@ def test_later_without_import_sets_no_stage():
     r = c.post(f"/api/v1/rooms/{room.id}/room-scan/review", json={"imported": False})
     assert r.json() == {"review_done": True, "stage": None}
     db.add.assert_not_called()
+
+
+def test_matches_join_desk_rows_and_retype_chairs_in_the_classroom():
+    cls = json.loads((Path(__file__).parent / "fixtures" / "room_scan_classroom.json").read_text())
+    room = _room()
+    room.geometry = cls["geometry"]
+    room.room_scan = {"objects": cls["objects"], "finish_analysis": {"chair_kind": "visitor"}}
+    rows = [_furn("stul", "Stul", 45, 50, 85), _furn("stol", "Stol", 140, 70, 75)]
+    c, _ = _client(_Result(room), _Result(rows=rows))
+    body = c.get(f"/api/v1/rooms/{room.id}/room-scan/matches").json()
+    tables = [i for i in body["items"] if i["category"] == "table"]
+    assert len(tables) == 2 and sorted(len(t["merged_from"]) for t in tables) == [2, 3]
+    chairs = [i for i in body["items"] if i["category"] == "chair"]
+    assert sorted(i["label"] for i in chairs) == ["Mehmon stuli"] * 7 + ["Ofis stuli"]
+    assert len(body["items"]) == len(cls["objects"]) - 3

@@ -26,6 +26,7 @@ from app.services.llm import BudgetExceededError
 from app.services.room_finish import (
     SURFACE_KINDS, analyze_finish, captured_wall_ids, charge_finish,
 )
+from app.services.room_scan_extras import apply_chair_kind, equipment_boxes, merge_table_rows
 from app.services.room_scan_match import CatalogPick, match_scan_objects
 from app.services.smeta import _is_kitchen
 
@@ -76,6 +77,10 @@ async def room_scan_matches(room_id: UUID, request: Request, current_user: Curre
         )
     )
     rows = list(result.scalars().all())
+    # RoomPlan's pieces of one desk row become one table; its "dining" chairs at desks are re-typed
+    # by the vision model's chair answer or the room (room_scan_extras).
+    fa = scan.get("finish_analysis") if isinstance(scan.get("finish_analysis"), dict) else {}
+    objects = apply_chair_kind(merge_table_rows(objects), fa.get("chair_kind"), room.room_type)
     matches = match_scan_objects(objects, rows, room.geometry or {}, _is_kitchen(room))
     items = []
     for m in matches:
@@ -158,6 +163,18 @@ async def _run_finish(room, db, current_user, source: str, images, wall_ids,
                           "finish_status_at": datetime.now(timezone.utc).isoformat()}
         await db.commit()
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, _FAIL_UZ)
+    if result.get("objects"):
+        # The monitors, AC, projector... the model saw, placed as boxes the Studio draws (owned,
+        # never priced). Placed here, where the scan's own objects (the desk rows) are at hand.
+        try:
+            boxes = equipment_boxes(
+                result["objects"], room.geometry or {},
+                merge_table_rows(list((room.room_scan or {}).get("objects") or [])),
+                float(room.ceiling_h) if room.ceiling_h is not None else None)
+        except Exception:  # noqa: BLE001 — the finish stays without the boxes
+            logger.exception("equipment boxes failed room=%s", rid)
+            boxes = []
+        result = {**result, "equipment": boxes}
     await _lock_fresh(room, db)
     room.room_scan = {
         **room.room_scan, "finish_analysis": result, "finish_status": "done",

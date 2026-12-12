@@ -52,6 +52,7 @@ import { computeAbsolutePositions, computeOccupiedSides, placedSiblingRooms } fr
 import { flatRenderPlan } from "@/lib/flatOpenings";
 import { QiblaMarker } from "./QiblaMarker";
 import { RoomScanReference, type ScanSwapRequest } from "./RoomScanOverlay";
+import { ScanEquipment3D } from "./ScanEquipment3D";
 import { DraggableLightModels } from "./LightingComponents";
 import { DraggableElectricalModels } from "./ElectricalComponents";
 import { PlumbingPoints3D } from "./PlumbingPoints3D";
@@ -1152,6 +1153,8 @@ export function ThreeDCanvasScene({
           replaced={replacedGhosts}
           onReplace={setScanSwap}
         />
+        {/* Monitors, AC, projector, whiteboard... the scan's vision call saw: owned, never priced. */}
+        <ScanEquipment3D roomScan={room.room_scan} geometry={geometry} ceilingM={H} />
         <QiblaMarker W={W} D={D} visible={showQibla} />
         {drawn('montaj') && <DraggableElectricalModels controlsRef={controlsRef} W={W} D={D} hiddenWalls={behind} />}
         {drawn('montaj') && <Radiators3D hiddenWalls={behind} />}
