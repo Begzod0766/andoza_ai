@@ -238,9 +238,39 @@ class TestEdit:
         assert (m.category, m.status) == ("laminat", "pending")
 
     def test_delete_204(self, client):
+        """A pending row is really deleted."""
         u = _user()
         store = _store(u)
-        m = _row(store, uploaded_by=u.id)
+        m = _row(store, status="pending", uploaded_by=u.id)
         db = _as(u, [_R(store), _R(m)])
         assert client.delete(f"{URL}/{m.id}").status_code == 204
         db.delete.assert_awaited_once_with(m)
+
+    def test_delete_approved_hides_it_and_keeps_rooms_priced(self, client):
+        """Review 2026-12-12: a room that picked an approved floor keeps it (room_finishes would
+        lose it on a hard delete); the row only leaves the catalogue and the seller's list."""
+        u = _user()
+        store = _store(u)
+        m = _row(store, status="approved", uploaded_by=u.id)
+        db = _as(u, [_R(store), _R(m)])
+        assert client.delete(f"{URL}/{m.id}").status_code == 204
+        db.delete.assert_not_awaited()
+        assert m.is_active is False
+        assert m.status == "approved"  # id lookups (rooms, estimate) still find it
+        assert m.moderation_note == "Do'kon olib tashladi"
+
+    def test_removed_row_is_gone_for_the_seller(self, client):
+        u = _user()
+        store = _store(u)
+        m = _row(store, status="approved", uploaded_by=u.id, is_active=False,
+                 moderation_note="Do'kon olib tashladi")
+        _as(u, [_R(store), _R(m)])
+        assert client.delete(f"{URL}/{m.id}").status_code == 404
+
+    def test_list_leaves_out_removed_rows(self, client):
+        u = _user()
+        store = _store(u)
+        db = _as(u, [_R(store), _R(many=[])])
+        assert client.get(URL).status_code == 200
+        sql = str(db.execute.call_args_list[1].args[0].compile(compile_kwargs={"literal_binds": True}))
+        assert "olib tashladi" in sql

@@ -442,3 +442,18 @@ class TestShopTileFields:
 
         old = self.tile(90_000)
         assert _tile_stand_in({"finish:plitka": old}, [], "pol")[0] is old
+
+    def test_wall_only_tile_never_prices_a_floor(self):
+        """Review 2026-12-12: a floor of a size only a wall tile comes in, or a catalogue of
+        wall tiles only, must not be priced from (or named after) that wall tile."""
+        from app.services.smeta import _tile_stand_in
+
+        wall = self.tile(40_000, w=300, h=600, surface="devor")
+        floor = self.tile(400_000, w=600, h=600, surface="pol")
+        cat = ec.pick_median_finishes([wall, floor])
+        shop, named = _tile_stand_in(cat, [(300, 600)], "pol")
+        assert shop is floor and named is False
+        only_wall = ec.pick_median_finishes([wall])
+        assert _tile_stand_in(only_wall, [(300, 600)], "pol")[0] is None
+        assert _tile_stand_in(only_wall, [], "pol")[0] is None
+        assert _tile_stand_in(only_wall, [(300, 600)], "devor") == (wall, True)

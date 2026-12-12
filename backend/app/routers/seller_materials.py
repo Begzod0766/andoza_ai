@@ -15,7 +15,7 @@ from __future__ import annotations
 import uuid as uuid_module
 import structlog
 from fastapi import APIRouter, Depends, Form, HTTPException, Request, UploadFile, status
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 
 from app.api.v1.deps import CurrentUser, DbSession, registered_user
 from app.core.storage import absolute_media_url, public_url
@@ -109,12 +109,22 @@ async def _require_pending_room(db: DbSession, store: Store) -> None:
         )
 
 
+# An approved row the shop deleted (review 2026-12-12): rooms that picked it keep it, so it is
+# hidden (inactive, out of the catalogue and of this list), not removed. Same note as wallpapers.
+_REMOVED_BY_SHOP = "Do'kon olib tashladi"
+
+
+def _removed_by_shop(m: Material) -> bool:
+    return m.status == "approved" and m.is_active is False and m.moderation_note == _REMOVED_BY_SHOP
+
+
 async def _own_row(db: DbSession, user, material_id: uuid_module.UUID) -> tuple[Store, Material]:
     """The row, only if the caller's approved shop uploaded it from the app. A foreign,
     missing or admin-entered row answers the same 404, so ids cannot be probed."""
     store = await _require_approved_store(db, user)
     m = (await db.execute(select(Material).where(Material.id == material_id))).scalar_one_or_none()
-    if m is None or m.store_id != store.id or m.uploaded_by is None or m.category not in SELLER_MATERIAL_CATEGORIES:
+    if (m is None or m.store_id != store.id or m.uploaded_by is None
+            or m.category not in SELLER_MATERIAL_CATEGORIES or _removed_by_shop(m)):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Mahsulot topilmadi")
     return store, m
 
@@ -128,6 +138,7 @@ async def list_materials(request: Request, current_user: CurrentUser, db: DbSess
             Material.store_id == store.id,
             Material.uploaded_by.is_not(None),
             Material.category.in_(SELLER_MATERIAL_CATEGORIES),
+            or_(Material.moderation_note.is_(None), Material.moderation_note != _REMOVED_BY_SHOP),
         )
         .order_by(Material.created_at.desc())
     )).scalars().all()
@@ -238,7 +249,11 @@ async def update_material(
 async def delete_material(material_id: uuid_module.UUID, current_user: CurrentUser, db: DbSession) -> None:
     _, m = await _own_row(db, current_user, material_id)
     was_live = m.status == "approved"
-    await db.delete(m)
+    if was_live:
+        m.is_active = False
+        m.moderation_note = _REMOVED_BY_SHOP
+    else:
+        await db.delete(m)
     await db.flush()
     if was_live:
         _invalidate_after_commit(db, "materials:")

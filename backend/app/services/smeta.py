@@ -1146,9 +1146,14 @@ def _floor_tile_size(room: "Room") -> tuple[int, int] | None:
 
 
 def _surface_key(catalog: dict, key: str, surface: str | None):
-    """catalog[key + "@surface"] when the shops have a tile for that surface, else catalog[key]."""
-    if surface is not None and catalog.get(f"{key}@{surface}") is not None:
-        return catalog[f"{key}@{surface}"]
+    """catalog[key + "@surface"]. A catalogue built with surface groups (any "@" tile key) never
+    falls back to the plain key, which also holds tiles for the other surface: a wall-only tile
+    must not price or name a floor (review 2026-12-12). A catalogue without them (an older one)
+    keeps the plain key."""
+    if surface is None:
+        return catalog.get(key)
+    if any(k.startswith("finish:plitka") and "@" in k for k in catalog):
+        return catalog.get(f"{key}@{surface}")
     return catalog.get(key)
 
 
