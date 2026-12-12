@@ -61,13 +61,13 @@ def _bad(detail: str) -> HTTPException:
 def _clean_name(name: str) -> str:
     name = name.strip()
     if not name or len(name) > 200:
-        raise _bad("name 1–200 belgi bo'lishi kerak")
+        raise _bad("Nomi 1–200 belgi bo'lishi kerak")
     return name
 
 
 def _check_price(price: int) -> None:
     if not MIN_PRICE_UZS <= price <= MAX_PRICE_UZS:
-        raise _bad(f"price_uzs {MIN_PRICE_UZS}–{MAX_PRICE_UZS} so'm/m² oralig'ida bo'lishi kerak")
+        raise _bad("Narx 1 000 – 20 000 000 so'm/m² oralig'ida bo'lishi kerak")
 
 
 def _validated(category: str, finish: str | None, w: int | None, h: int | None,
@@ -75,7 +75,7 @@ def _validated(category: str, finish: str | None, w: int | None, h: int | None,
     """The kind-specific fields as they will be stored, or a 422: a tile needs its finish,
     size and surface and takes no thickness; a board takes only an optional thickness."""
     if category not in SELLER_MATERIAL_CATEGORIES:
-        raise _bad(f"category {', '.join(SELLER_MATERIAL_CATEGORIES)} dan biri bo'lishi kerak")
+        raise _bad("category plitka, parket yoki laminat bo'lishi kerak")
     if category == "plitka":
         if finish not in TILE_FINISHES:
             raise _bad("finish glossy yoki matte bo'lishi kerak")
@@ -84,15 +84,15 @@ def _validated(category: str, finish: str | None, w: int | None, h: int | None,
         if w is None or h is None:
             raise _bad("tile_w_mm va tile_h_mm kerak")
         if not (MIN_TILE_MM <= w <= MAX_TILE_MM and MIN_TILE_MM <= h <= MAX_TILE_MM):
-            raise _bad(f"kafel tomoni {MIN_TILE_MM}–{MAX_TILE_MM} mm bo'lishi kerak")
+            raise _bad("Kafel tomoni 50–2000 mm bo'lishi kerak")
         if thickness is not None:
-            raise _bad("kafelda thickness_mm bo'lmaydi")
+            raise _bad("Kafelda qalinlik bo'lmaydi")
         return {"finish": finish, "tile_w_mm": min(w, h), "tile_h_mm": max(w, h), "surface": surface,
                 "thickness_mm": None, "pbr_roughness": _ROUGHNESS[finish]}
     if finish is not None or surface is not None or w is not None or h is not None:
-        raise _bad("parket/laminatda finish, o'lcham va surface bo'lmaydi")
+        raise _bad("Parket va laminatda yuza, o'lcham va joy bo'lmaydi")
     if thickness is not None and not MIN_THICKNESS_MM <= thickness <= MAX_THICKNESS_MM:
-        raise _bad(f"thickness_mm {MIN_THICKNESS_MM}–{MAX_THICKNESS_MM} bo'lishi kerak")
+        raise _bad("Qalinlik 2–30 mm bo'lishi kerak")
     return {"finish": None, "tile_w_mm": None, "tile_h_mm": None, "surface": None,
             "thickness_mm": thickness, "pbr_roughness": _BOARD_ROUGHNESS}
 
@@ -104,7 +104,7 @@ async def _require_pending_room(db: DbSession, store: Store) -> None:
     if pending >= MAX_PENDING_MATERIALS:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail=f"Tekshiruvni kutayotgan mahsulotlar juda ko'p ({MAX_PENDING_MATERIALS})",
+            detail="Tekshiruvni kutayotgan mahsulotlar juda ko'p (50)",
         )
 
 
@@ -190,7 +190,7 @@ async def update_material(
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Tasdiqlangan mahsulot rasmini almashtirib bo'lmaydi")
     new_category = category if category is not None else m.category
     if (new_category == "plitka") != (m.category == "plitka"):
-        raise _bad("kafelni parketga (yoki aksincha) aylantirib bo'lmaydi, yangisini qo'shing")
+        raise _bad("Kafelni parketga aylantirib bo'lmaydi, yangisini qo'shing")
     if name is not None:
         name = _clean_name(name)
     if price_uzs is not None:
