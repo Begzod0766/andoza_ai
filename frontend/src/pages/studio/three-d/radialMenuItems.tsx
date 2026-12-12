@@ -89,7 +89,7 @@ type RadialDeps = {
     setSkirting: (trim: { id: string; heightMm: number; widthMm: number } | null) => void;
     /** The wallpapers the design panel's Oboy tab lists — the same query, so
      *  one upload shows up in both. */
-    wallpapers: { id: string | number; name: string; url: string; width_cm?: number | null }[];
+    wallpapers: { id: string | number; name: string; url: string; width_cm?: number | null; rapport_cm?: number | null }[];
     /**
      * Papers the tapped wall (or every wall, when none is picked).
      *
