@@ -306,3 +306,45 @@ def test_an_old_scan_is_stored_without_the_new_keys(ctx):
     scan = resp.json()["room_scan"]
     assert all("subtype" not in o and "attributes" not in o for o in scan["objects"])
     assert "sections" not in scan["raw"]["captured"]
+
+
+# ── Scan mode: «Oddiy» (simple) or «Real» (2026-12-12) ─────────────────────
+
+def _usage_rows(db):
+    from app.models.room_scan_usage import RoomScanUsage
+    return [c.args[0] for c in db.add.call_args_list if isinstance(c.args[0], RoomScanUsage)]
+
+
+def test_old_clients_scan_is_real(ctx):
+    """An app that sends no scan_mode is an app that uploads frames: a real scan."""
+    client, room, db = ctx
+    db.add = MagicMock()
+    resp = client.post(f"/api/v1/rooms/{room.id}/room-scan",
+                       data={"room_json": _FIXTURE}, files=_usdz())
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["room_scan"]["mode"] == "real"
+    [row] = _usage_rows(db)
+    assert row.mode == "real" and row.room_id == room.id
+
+
+def test_simple_scan_is_recorded_per_user(ctx):
+    client, room, db = ctx
+    db.add = MagicMock()
+    user = _user()
+    app.dependency_overrides[get_current_active_user] = lambda: user
+    resp = client.post(f"/api/v1/rooms/{room.id}/room-scan",
+                       data={"room_json": _FIXTURE, "scan_mode": "simple"}, files=_usdz())
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["room_scan"]["mode"] == "simple"
+    [row] = _usage_rows(db)
+    assert (row.user_id, row.room_id, row.mode) == (user.id, room.id, "simple")
+
+
+def test_unknown_scan_mode_is_rejected(ctx):
+    client, room, db = ctx
+    db.add = MagicMock()
+    resp = client.post(f"/api/v1/rooms/{room.id}/room-scan",
+                       data={"room_json": _FIXTURE, "scan_mode": "premium"}, files=_usdz())
+    assert resp.status_code == 422
+    assert room.room_scan is None
+    assert _usage_rows(db) == []

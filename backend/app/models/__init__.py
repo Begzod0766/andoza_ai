@@ -39,6 +39,7 @@ from app.models.mebel_offcut import MebelOffcut  # noqa: F401
 from app.models.waitlist import WaitlistSignup, WaitlistVisit  # noqa: F401
 from app.models.request_log import RequestLog  # noqa: F401
 from app.models.user_event import UserEvent  # noqa: F401
+from app.models.room_scan_usage import RoomScanUsage  # noqa: F401
 
 __all__ = [
     "User",

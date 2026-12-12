@@ -369,3 +369,28 @@ def test_frames_store_the_equipment_boxes_placed_in_the_room():
     assert sorted(b["type"] for b in eq) == ["desk"] + ["monitor"] * 3 + ["whiteboard"]  # no table scanned: a desk is drawn
     assert all({"x", "y", "width", "depth", "height", "elevation", "rotation", "label"} <= set(b) for b in eq)
     assert r.json()["finish_analysis"]["chair_kind"] == "visitor"
+
+
+def test_frames_never_analysed_for_a_simple_scan():
+    """«Oddiy» skan: no AI finish analysis, whatever the client sends (2026-12-12)."""
+    room = _room(mode="simple")
+    client, _ = _client(room)
+    a, c, pa, pc = _patches()
+    with pa, pc:
+        r = client.post(_url(room, "frames"), files=_frames(2),
+                        data={"wall_indexes": json.dumps([0, 1])})
+    assert r.status_code == 409
+    a.assert_not_awaited()
+    c.assert_not_awaited()
+    assert "finish_status" not in room.room_scan
+
+
+def test_frames_still_analysed_for_a_real_scan():
+    room = _room(mode="real")
+    client, _ = _client(room)
+    a, c, pa, pc = _patches()
+    with pa, pc:
+        r = client.post(_url(room, "frames"), files=_frames(1),
+                        data={"wall_indexes": json.dumps([0])})
+    assert r.status_code == 200, r.text
+    a.assert_awaited_once()
