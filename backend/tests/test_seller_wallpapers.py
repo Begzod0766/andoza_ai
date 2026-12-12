@@ -448,3 +448,43 @@ class TestOriginal:
         _as(u, [R(own), R(w)])
         res = client.patch(f"{URL}/{w.id}", files={"original": ("o.jpg", io.BytesIO(JPEG), "image/jpeg")})
         assert res.status_code == 422
+
+
+class TestRapport:
+    """The pattern's repeat height (rapport, cm): optional, kept and returned (2026-12-13)."""
+
+    def test_create_with_rapport(self, client):
+        u = _user()
+        db = _as(u, [R(_store(u)), R(None), R(0)])
+        with patch(UPLOAD, return_value="/media/x.jpg"):
+            res = _post(client, rapport_cm="64")
+        assert res.status_code == 201, res.text
+        assert db.add.call_args.args[0].rapport_cm == 64
+        assert res.json()["rapport_cm"] == 64.0
+
+    def test_create_without_rapport_is_null(self, client):
+        u = _user()
+        _as(u, [R(_store(u)), R(None), R(0)])
+        with patch(UPLOAD, return_value="/media/x.jpg"):
+            res = _post(client)
+        assert res.status_code == 201, res.text
+        assert res.json()["rapport_cm"] is None
+
+    @pytest.mark.parametrize("bad", ["0", "-5", "250"])
+    def test_create_rejects_a_nonsense_rapport(self, client, bad):
+        u = _user()
+        _as(u, [R(_store(u)), R(None), R(0)])
+        with patch(UPLOAD, return_value="/media/x.jpg"):
+            assert _post(client, rapport_cm=bad).status_code == 422
+
+    def test_patch_sets_and_clears_rapport(self, client):
+        u = _user()
+        own = _store(u)
+        w = _wp(own)
+        _as(u, [R(own), R(w)])
+        assert _patch(client, w.id, rapport_cm="53").status_code == 200
+        assert (w.rapport_cm, w.status) == (53, "approved")
+        _as(u, [R(own), R(w)])
+        res = _patch(client, w.id, rapport_cm="0")
+        assert res.status_code == 200, res.text
+        assert w.rapport_cm is None and res.json()["rapport_cm"] is None

@@ -28,6 +28,7 @@ import { MontajStage } from "./design-panel/MontajStage";
 import { wallpaperName } from "@/lib/wallpaperName";
 import { dropShopFloorFace } from "@/features/studio/applyShopFloorProduct";
 import { wallpaperRepeatX } from "@/lib/shopSurfaceTexture";
+import { applyWallpaperRapport } from "@/features/studio/wallpaperRapport";
 
 export function DesignPanel({ room, phase, selectedWall, onWallChange, selectedLightId, onLightChange, armedLightType, onArmLight, planMode }: {
   room: Room;
@@ -159,11 +160,13 @@ export function DesignPanel({ room, phase, selectedWall, onWallChange, selectedL
   const [wallpaperBusy, setWallpaperBusy] = React.useState(false);
   const [wallpaperError, setWallpaperError] = React.useState<string | null>(null);
 
-  function applyWallpaper(url: string, widthCm?: number | null) {
+  function applyWallpaper(url: string, widthCm?: number | null, rapportCm?: number | null) {
     // repeatX is tiles-per-metre (see WallComponents): one image per roll width
     // when the paper's width is known (a 106 cm roll => 1/1.06), else the old
     // 100 cm × 100 cm default. repeatY 1.0 keeps the pattern aspect-preserved.
     applyWallCovering({ kind: 'texture', url, color: '#ffffff', repeatX: wallpaperRepeatX(widthCm), repeatY: 1.0, offsetX: 0, offsetY: 0, rotation: 0 });
+    // A rapport given: repeated down the wall at that height once the photo's shape is known.
+    void applyWallpaperRapport(url, widthCm, rapportCm);
   }
 
   // One picker for every phase that uploads a wall image.
@@ -202,7 +205,7 @@ export function DesignPanel({ room, phase, selectedWall, onWallChange, selectedL
    */
   function renderTexturePicker(
     intent: 'wallpaper' | 'plaster',
-    onPick: (url: string, widthCm?: number | null) => void,
+    onPick: (url: string, widthCm?: number | null, rapportCm?: number | null) => void,
     libraryLabel: string,
   ) {
     const active = targetWall === "ALL"
@@ -239,7 +242,7 @@ export function DesignPanel({ room, phase, selectedWall, onWallChange, selectedL
               {wallpapers.map((w) => (
                 <div key={w.id} className="relative">
                   <button
-                    onClick={() => onPick(w.url, w.width_cm)}
+                    onClick={() => onPick(w.url, w.width_cm, w.rapport_cm)}
                     title={wallpaperName(w.name, t('studio.radial.oboy'))}
                     className={`block w-full aspect-square rounded-lg overflow-hidden border-2 transition-colors ${
                       activeUrl === w.url ? 'border-brand' : 'border-line hover:border-line'

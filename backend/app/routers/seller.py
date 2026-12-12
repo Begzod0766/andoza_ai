@@ -531,6 +531,11 @@ async def list_wallpapers(request: Request, current_user: CurrentUser, db: DbSes
     return [_wallpaper_out(w, request) for w in rows]
 
 
+# A pattern's repeat height (rapport): an ordinary paper's is under a metre; a mural's
+# panel is sold by its height (height_cm), not repeated.
+WALLPAPER_RAPPORT_MAX_CM = 200
+
+
 @router.post(
     "/wallpapers",
     response_model=WallpaperOut,
@@ -546,6 +551,7 @@ async def create_wallpaper(
     price_uzs: int = Form(..., gt=0),
     width_cm: float = Form(..., ge=30, le=150),
     total_length_m: float = Form(..., ge=1, le=50),
+    rapport_cm: float | None = Form(default=None, ge=1, le=WALLPAPER_RAPPORT_MAX_CM),
     original: UploadFile | None = None,
 ) -> WallpaperOut:
     store = await _require_approved_store(db, current_user)
@@ -562,7 +568,7 @@ async def create_wallpaper(
 
     w = Wallpaper(
         name=name, kind="oboy", store_id=store.id, price_uzs=price_uzs, width_cm=width_cm,
-        total_length_m=total_length_m, storage_key=key, original_storage_key=original_key, content_type=content_type,
+        total_length_m=total_length_m, rapport_cm=rapport_cm, storage_key=key, original_storage_key=original_key, content_type=content_type,
         size_bytes=len(data), sha256=digest, uploaded_by=current_user.id, status="pending",
     )
     w.store = store
@@ -589,6 +595,8 @@ async def update_wallpaper(
     price_uzs: int | None = Form(default=None, gt=0),
     width_cm: float | None = Form(default=None, ge=30, le=150),
     total_length_m: float | None = Form(default=None, ge=1, le=50),
+    # 0 clears it: a pattern with no repeat the shop wants to give.
+    rapport_cm: float | None = Form(default=None, ge=0, le=WALLPAPER_RAPPORT_MAX_CM),
     original: UploadFile | None = None,
 ) -> WallpaperOut:
     store, w = await _own_wallpaper(db, current_user, wallpaper_id)
@@ -625,6 +633,8 @@ async def update_wallpaper(
     for field, value in (("name", name), ("price_uzs", price_uzs), ("width_cm", width_cm), ("total_length_m", total_length_m)):
         if value is not None:
             setattr(w, field, value)
+    if rapport_cm is not None:
+        w.rapport_cm = rapport_cm or None
     if resubmit:
         w.status, w.moderation_note = "pending", None
     elif hidden:

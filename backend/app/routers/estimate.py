@@ -89,7 +89,7 @@ from app.services.estimate_catalog import load_estimate_catalog
 from app.services.llm import BudgetExceededError
 from app.services.market_prices import apply_market_prices, market_prices_available
 from app.services.room_finishes import apply_finishes_to_room
-from app.services.smeta import ComputedEstimate, ComputedLine, compute_estimate
+from app.services.smeta import ComputedEstimate, ComputedLine, compute_estimate, wall_tile_product_ids
 from app.services.smeta_ai import fill_ai_price_gaps
 from app.services.smeta_groups import GROUP_COLOUR, format_share, group_lines, share
 from app.services.smeta_text import (
@@ -141,7 +141,8 @@ async def _load_materials(
 ) -> dict[str, Material]:
     """Return {str(material_id): Material} for all surfaces on *room*."""
     surfaces: dict = room.surfaces or {}
-    raw_ids = [v for v in surfaces.values() if v]
+    # The surfaces' products, and the shop tiles picked for tiled walls (priced at their own price).
+    raw_ids = [v for v in surfaces.values() if v] + wall_tile_product_ids(room)
     if not raw_ids:
         return {}
     try:

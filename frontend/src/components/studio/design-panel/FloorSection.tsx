@@ -8,6 +8,7 @@ import { ExistingFinishCard } from "./ExistingFinishCard";
 import { useTranslation } from "react-i18next";
 import { FLOOR_TYPES } from "./shared";
 import { FloorPatternGroup, SkirtingGroup } from "./FloorControls";
+import { ShopFloorPicker } from "./ShopFloorPicker";
 import { SCREED_CM_DEFAULT, SCREED_CM_MAX, SCREED_CM_MIN } from "@/lib/demolition";
 
 /** «Styajka kerak» (2026-12-06, part C): a floor screed of 3-10 cm, 5 by default, kept in
@@ -57,8 +58,8 @@ function ScreedControl() {
  * "Pol" phase — the floor-type picker, the laying pattern (Naqsh) and
  * skirting (Plintus) shared with the Bo'yoq panel's "Pol" target (see
  * FloorControls.tsx), plus the floor-image library and a custom upload.
- * (Do'kon material search and the whole-floor UVW map are the extras that
- * stay in WallSection's own "Pol" wall-target.)
+ * Do'kon products of the chosen type (ShopFloorPicker) are offered here too;
+ * the whole-floor UVW map is the extra that stays in WallSection's "Pol" target.
  */
 export function FloorSection({ onSetFloorType, heatable = false }: {
   onSetFloorType(type: string): void;
@@ -178,6 +179,10 @@ export function FloorSection({ onSetFloorType, heatable = false }: {
           </button>
         ))}
       </div>
+
+      {/* The shops' products of the chosen type, seller tile and parquet among them: once a type is
+          picked, as the floor ring's «Rang» panel offers them (ShopFloorPicker). */}
+      {floorConfigured && <ShopFloorPicker />}
 
       {/* Naqsh + Plintus — shared with the Bo'yoq panel's "Pol" target so
           the floor offers the same controls wherever it is edited. */}

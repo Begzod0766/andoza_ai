@@ -23,6 +23,8 @@ export interface Wallpaper {
   width_cm: number | null;
   /** Fixed panel height, cm — mural-style oboy sold as one piece. */
   height_cm: number | null;
+  /** How tall one repeat of the pattern is, cm (the seller's rapport); null: the photo's own aspect. */
+  rapport_cm?: number | null;
   /** Total roll length in stock, metres — repeating-pattern oboy sold by the metre. */
   total_length_m: number | null;
   /** Absolute URL — loaded straight into a WebGL texture. */

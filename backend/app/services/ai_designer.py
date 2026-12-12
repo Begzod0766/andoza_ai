@@ -610,6 +610,25 @@ def always_offered(items: list[dict], room_type: str | None, prompt: str = "", h
     ]
 
 
+# The catalog rooms a seller's type is made for, when the piece is filed under no room (the Studio's
+# lib/furnitureRoomFit CATEGORY_ROOMS, #555): taken as "every room", an office desk was offered for the
+# bathroom. A children's piece is a children's room's alone (the Studio's mebelForRoom): not the parents'
+# bedroom's, nor a room of no known type's.
+_CATEGORY_ROOMS = {"ofis": {"mehmonxona", "yotoqxona"}}
+_KIDS_ONLY_CATEGORY = "bolalar"
+
+
+def fits_room_by_category(item: dict, room_type: str | None) -> bool:
+    """May *item* be offered for a room of *room_type* at all, by its seller's type?"""
+    category = item.get("category")
+    if category == _KIDS_ONLY_CATEGORY:
+        return room_type == "bolalar"
+    rooms = _CATEGORY_ROOMS.get(category or "")
+    if rooms and item.get("room_type") is None and room_type is not None:
+        return _CATALOG_ROOM_TYPE.get(room_type, room_type) in rooms
+    return True
+
+
 def furniture_menu(
     items: list[dict], room_type: str | None, prompt: str = "", has_image: bool = False,
 ) -> tuple[list[str], dict[str, dict]]:
@@ -643,7 +662,10 @@ def furniture_menu(
     # Shuffled first, so a catalog bigger than the prompt shows a different slice, and a different
     # choice, each time (the sort is stable and keeps this room type's pieces in front).
     # Lamps are the plan's lights, not furniture: offered here, a model picks a torsher twice.
-    pool = [i for i in items if i.get("category") != "lampa" and not _LIGHT_LIKE.search(i["name_uz"])]
+    pool = [
+        i for i in items
+        if i.get("category") != "lampa" and not _LIGHT_LIKE.search(i["name_uz"]) and fits_room_by_category(i, room_type)
+    ]
     random.shuffle(pool)
     always = {i["id"] for i in always_offered(pool, room_type, prompt, has_image)}
     pool.sort(key=lambda i: (rank(i), always_rank(i), preferred_rank(i), style_rank(i)))

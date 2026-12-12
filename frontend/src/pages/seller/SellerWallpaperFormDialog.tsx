@@ -30,21 +30,27 @@ export function SellerWallpaperFormDialog({
   const [price, setPrice] = useState(wallpaper?.price_uzs != null ? String(wallpaper.price_uzs) : "");
   const [width, setWidth] = useState(wallpaper?.width_cm != null ? String(wallpaper.width_cm) : "");
   const [length, setLength] = useState(wallpaper?.total_length_m != null ? String(wallpaper.total_length_m) : "");
+  const [rapport, setRapport] = useState(wallpaper?.rapport_cm != null ? String(wallpaper.rapport_cm) : "");
   const [file, setFile] = useState<File | null>(null);
   const [error, setError] = useState<FormError>(null);
   const [done, setDone] = useState(false);
 
   function reset() {
-    setName(""); setPrice(""); setWidth(""); setLength(""); setFile(null); setError(null); setDone(false);
+    setName(""); setPrice(""); setWidth(""); setLength(""); setRapport(""); setFile(null); setError(null); setDone(false);
   }
 
   const complete =
     !!name.trim() && Number.isInteger(Number(price)) && Number(price) > 0 &&
-    Number(width) >= 30 && Number(width) <= 150 && Number(length) >= 1 && Number(length) <= 50 && (editing || !!file);
+    Number(width) >= 30 && Number(width) <= 150 && Number(length) >= 1 && Number(length) <= 50 && (editing || !!file) &&
+    // Optional: empty, or a repeat height of 1–200 cm.
+    (!rapport.trim() || (Number(rapport) >= 1 && Number(rapport) <= 200));
 
   const save = useMutation({
     mutationFn: () => {
-      const fields = { name: name.trim(), priceUzs: Number(price), widthCm: Number(width), totalLengthM: Number(length) };
+      const fields = {
+        name: name.trim(), priceUzs: Number(price), widthCm: Number(width), totalLengthM: Number(length),
+        rapportCm: rapport.trim() ? Number(rapport) : null,
+      };
       if (wallpaper) return updateMyWallpaper(wallpaper.id, { ...fields, ...(file ? { file } : {}) });
       return uploadMyWallpaper({ file: file as File, ...fields });
     },
@@ -102,6 +108,7 @@ export function SellerWallpaperFormDialog({
             <Input themed label={t("seller.wallpapers.width")} type="number" min={30} max={150} step="any" value={width} onChange={(e) => setWidth(e.target.value)} placeholder="106" />
             <Input themed label={t("seller.wallpapers.length")} type="number" min={1} max={50} step="any" value={length} onChange={(e) => setLength(e.target.value)} placeholder="10" />
           </div>
+          <Input themed label={t("seller.wallpapers.rapport")} type="number" min={1} max={200} step="any" value={rapport} onChange={(e) => setRapport(e.target.value)} placeholder="64" helperText={t("seller.wallpapers.rapport_hint")} />
 
           {error && <p role="alert" className="text-sm text-red-500">{formErrorText(t, error)}</p>}
 

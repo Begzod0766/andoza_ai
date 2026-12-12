@@ -3385,6 +3385,8 @@
       "price": "Price per roll (UZS)",
       "width": "Width (cm)",
       "length": "Roll length (m)",
+      "rapport": "Pattern repeat (cm, optional)",
+      "rapport_hint": "How tall one repeat of the pattern is. Empty: the photo repeats at its own proportions.",
       "save": "Save",
       "saved": "It shows in the Studio once an admin approves it.",
       "close": "Close",

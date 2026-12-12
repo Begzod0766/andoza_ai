@@ -142,6 +142,8 @@ export interface UploadMyWallpaperInput {
   priceUzs: number;
   widthCm: number;
   totalLengthM: number;
+  /** The pattern's repeat height, cm; null/absent: none given (0 clears it on an edit). */
+  rapportCm?: number | null;
 }
 
 export async function listMyWallpapers(): Promise<Wallpaper[]> {
@@ -156,6 +158,7 @@ export async function uploadMyWallpaper(input: UploadMyWallpaperInput): Promise<
   form.append("price_uzs", String(input.priceUzs));
   form.append("width_cm", String(input.widthCm));
   form.append("total_length_m", String(input.totalLengthM));
+  if (input.rapportCm) form.append("rapport_cm", String(input.rapportCm));
   return apiClient<Wallpaper>("/seller/wallpapers", { method: "POST", body: form });
 }
 
@@ -170,6 +173,7 @@ export async function updateMyWallpaper(
   if (patch.priceUzs !== undefined) form.append("price_uzs", String(patch.priceUzs));
   if (patch.widthCm !== undefined) form.append("width_cm", String(patch.widthCm));
   if (patch.totalLengthM !== undefined) form.append("total_length_m", String(patch.totalLengthM));
+  if (patch.rapportCm !== undefined) form.append("rapport_cm", String(patch.rapportCm ?? 0));
   return apiClient<Wallpaper>(`/seller/wallpapers/${encodeURIComponent(id)}`, { method: "PATCH", body: form });
 }
 

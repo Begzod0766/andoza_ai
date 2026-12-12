@@ -89,7 +89,7 @@ type RadialDeps = {
     setSkirting: (trim: { id: string; heightMm: number; widthMm: number } | null) => void;
     /** The wallpapers the design panel's Oboy tab lists — the same query, so
      *  one upload shows up in both. */
-    wallpapers: { id: string | number; name: string; url: string; width_cm?: number | null }[];
+    wallpapers: { id: string | number; name: string; url: string; width_cm?: number | null; rapport_cm?: number | null }[];
     /**
      * Papers the tapped wall (or every wall, when none is picked).
      *
@@ -98,7 +98,7 @@ type RadialDeps = {
      * ring and finding the same swatch again.
      */
     /** `widthCm`: the paper's roll width, which sets its scale on the wall (lib/shopSurfaceTexture). */
-    applyWallpaper: (url: string, allWalls?: boolean, widthCm?: number | null) => void;
+    applyWallpaper: (url: string, allWalls?: boolean, widthCm?: number | null, rapportCm?: number | null) => void;
     /** Paints it a flat colour instead, with the same second-tap rule. */
     applyWallColor: (hex: string, allWalls?: boolean) => void;
     /** Tiles it, in the size and face picked off the ring. */
@@ -317,8 +317,8 @@ function surfaceItems(r: NonNullable<RadialState>, deps: RadialDeps): RadialItem
             icon: RadialIcons.wallpaper,
             fill: <img {...textureThumbProps(w.url)} alt="" loading="lazy" draggable={false}
               className="absolute inset-0 w-full h-full object-cover" />,
-            onSelect: () => applyWallpaper(w.url, false, w.width_cm),
-            onSelectAll: () => applyWallpaper(w.url, true, w.width_cm),
+            onSelect: () => applyWallpaper(w.url, false, w.width_cm, w.rapport_cm),
+            onSelectAll: () => applyWallpaper(w.url, true, w.width_cm, w.rapport_cm),
           })),
           // Where a paper is uploaded, and where the shop's paints are: with no paper yet it is the
           // ring's only button, rather than an empty ring.

@@ -64,7 +64,7 @@ interface WallSectionProps {
     onPick: (url: string, widthCm?: number | null) => void,
     libraryLabel: string,
   ) => React.ReactNode;
-  applyWallpaper: (url: string, widthCm?: number | null) => void;
+  applyWallpaper: (url: string, widthCm?: number | null, rapportCm?: number | null) => void;
 }
 
 /**
@@ -144,8 +144,8 @@ export function WallSection({
   });
 
   // The shops' wall tiles that bring their own face (a photo and a size), for the Kafel tab:
-  // laid on the target at their real size. Picked by look only — the estimate still prices a
-  // wall tile from the shops' median, as before (smeta.py _wall_tile_line).
+  // laid on the target at their real size. The covering keeps the product's id, so the estimate
+  // prices those walls at its price (smeta.py _wall_tile_lines).
   const { data: shopWallTiles = [] } = useQuery({
     queryKey: ["materials", "plitka", "devor"],
     queryFn: () => getMaterials({ category: "plitka", surface: "devor", per_page: 20 }),
