@@ -13,6 +13,8 @@ swapped (as with wallpapers).
 from __future__ import annotations
 
 import uuid as uuid_module
+from decimal import ROUND_HALF_UP, Decimal
+
 import structlog
 from fastapi import APIRouter, Depends, Form, HTTPException, Request, UploadFile, status
 from sqlalchemy import func, or_, select
@@ -21,7 +23,7 @@ from app.api.v1.deps import CurrentUser, DbSession, registered_user
 from app.core.storage import absolute_media_url, public_url
 from app.models.material import SELLER_MATERIAL_CATEGORIES, TILE_FINISHES, TILE_SURFACES, Material
 from app.models.store import Store
-from app.routers.admin_catalog import _invalidate_after_commit
+from app.routers.admin_catalog import _delete_files_after_commit, _invalidate_after_commit
 from app.routers.seller import _require_approved_store, _require_store, _store_wallpaper_image
 from app.routers.wallpapers import read_wallpaper_image
 from app.schemas.seller import SellerMaterialOut
@@ -92,6 +94,10 @@ def _validated(category: str, finish: str | None, w: int | None, h: int | None,
                 "thickness_mm": None, "pbr_roughness": _ROUGHNESS[finish]}
     if finish is not None or surface is not None or w is not None or h is not None:
         raise _bad("Parket va laminatda yuza, o'lcham va joy bo'lmaydi")
+    if thickness is not None:
+        # One decimal, as Numeric(4,1) keeps it (half up, like Postgres): compared unrounded,
+        # a resent 8.25 would differ from the stored 8.3 and re-review an approved row.
+        thickness = float(Decimal(str(thickness)).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP))
     if thickness is not None and not MIN_THICKNESS_MM <= thickness <= MAX_THICKNESS_MM:
         raise _bad("Qalinlik 2–30 mm bo'lishi kerak")
     return {"finish": None, "tile_w_mm": None, "tile_h_mm": None, "surface": None,
@@ -171,7 +177,8 @@ async def create_material(
 
     m = Material(
         store_id=store.id, category=category, name_uz=name, unit="m2", price_uzs=price_uzs,
-        texture_key=key, image_url=public_url(key), is_active=True, status="pending",
+        # Inactive until approved (approve turns it on): the admin products tab reads is_active.
+        texture_key=key, image_url=public_url(key), is_active=False, status="pending",
         uploaded_by=current_user.id, **kind,
     )
     db.add(m)
@@ -229,7 +236,10 @@ async def update_material(
         await _require_pending_room(db, store)
     if file is not None:
         data = await read_wallpaper_image(file)
+        old_key = m.texture_key
         m.texture_key, _ = await _store_wallpaper_image(file, data, _FOLDER)
+        if old_key and old_key != m.texture_key:
+            _delete_files_after_commit(db, [old_key], "seller_material_photo_delete_failed")
         m.image_url = public_url(m.texture_key)
     if name is not None:
         m.name_uz = name
@@ -237,7 +247,7 @@ async def update_material(
         setattr(m, field, value)
     was_live = m.status == "approved"
     if resubmit:
-        m.status, m.moderation_note = "pending", None
+        m.status, m.moderation_note, m.is_active = "pending", None, False
     await db.flush()
     if was_live:
         _invalidate_after_commit(db, "materials:")
@@ -253,7 +263,10 @@ async def delete_material(material_id: uuid_module.UUID, current_user: CurrentUs
         m.is_active = False
         m.moderation_note = _REMOVED_BY_SHOP
     else:
+        key = m.texture_key
         await db.delete(m)
+        if key:
+            _delete_files_after_commit(db, [key], "seller_material_photo_delete_failed")
     await db.flush()
     if was_live:
         _invalidate_after_commit(db, "materials:")
