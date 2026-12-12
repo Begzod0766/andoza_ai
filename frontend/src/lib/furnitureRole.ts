@@ -68,8 +68,12 @@ const ROLE_BY_NAME: Array<[RegExp, FurnitureRole]> = [
 // The admin's "shkaf" holds wardrobes and open shelving alike; one whose name says neither
 // ("LOFT", "Quadro") is read as a shelf: a shelf stands anywhere, a wardrobe in a living room or
 // study does not. A bedroom's wardrobe is picked by name (`WARDROBE_NAME`), not by this.
+// The seller's types of 2026-12-12: an office piece named neither a chair nor a shelf is a desk; a kitchen
+// or bathroom piece named for nothing else is a cabinet, which stands on a wall as a shelf does. A
+// children's piece keeps no role: it may be a bed or a desk (its rooms are furnitureRoomFit's).
 const ROLE_BY_CATEGORY: Record<string, FurnitureRole> = {
   divan: 'sofa', karavot: 'bed', stol: 'dining_table', stul: 'dining_chair', shkaf: 'shelf',
+  ofis: 'desk', oshxona: 'shelf', hammom: 'shelf',
 }
 
 /**

@@ -12,7 +12,7 @@ import {
   type AdminPlacement,
 } from "@/lib/api";
 import { CATEGORY_KEYS, PLACEMENT_KEYS } from "@/pages/dokon/admin/labels";
-import { FURNITURE_TYPES, roomTypeFor } from "@/lib/furnitureTypes";
+import { FURNITURE_TYPES, placementFor, roomTypeFor } from "@/lib/furnitureTypes";
 import { ModelPreview3D } from "@/pages/dokon/admin/ModelPreview3D";
 import { ModelFrontField } from "@/pages/dokon/admin/ModelFrontField";
 import { sizeFields, turnedMeasuredSize, type MeasuredSize } from "@/lib/modelSize";
@@ -41,7 +41,10 @@ export function SellerModelFormDialog({
   const queryClient = useQueryClient();
   const [nameUz, setNameUz] = useState("");
   const [category, setCategory] = useState<AdminFurnitureCategory>("divan");
-  const [placement, setPlacement] = useState<AdminPlacement>("pol");
+  // Where it goes in the studio: worked out from the type and name (placementFor) until the
+  // seller picks one; then theirs.
+  const [pickedPlacement, setPickedPlacement] = useState<AdminPlacement | null>(null);
+  const placement: AdminPlacement = pickedPlacement ?? placementFor(category, nameUz);
   const [styles, setStyles] = useState<FurnitureStyle[]>([]);
   const [priceUzs, setPriceUzs] = useState("");
   const [file, setFile] = useState<File | null>(null);
@@ -61,7 +64,7 @@ export function SellerModelFormDialog({
   const [building, setBuilding] = useState(false);
 
   function reset() {
-    setNameUz(""); setCategory("divan"); setPlacement("pol"); setStyles([]);
+    setNameUz(""); setCategory("divan"); setPickedPlacement(null); setStyles([]);
     setPriceUzs(""); setFile(null); setThumbnail(null); setError(null);
     setYaw(0); setFoundYaw(null);
   }
@@ -147,7 +150,7 @@ export function SellerModelFormDialog({
         <StyleChips value={styles} onChange={setStyles} />
 
         <div className="grid grid-cols-2 gap-3">
-          <Select themed label={t("dokon.admin.placement")} value={placement} onChange={(e) => setPlacement(e.target.value as AdminPlacement)}>
+          <Select themed label={t("dokon.admin.placement")} value={placement} onChange={(e) => setPickedPlacement(e.target.value as AdminPlacement)}>
             {ADMIN_PLACEMENTS.map((p) => <option key={p} value={p}>{t(PLACEMENT_KEYS[p])}</option>)}
           </Select>
           <Input themed label={t("dokon.admin.narxi_som")} type="number" min={0} value={priceUzs} onChange={(e) => setPriceUzs(e.target.value)} placeholder="4500000" />

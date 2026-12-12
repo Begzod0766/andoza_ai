@@ -15,6 +15,21 @@ const ROOM_ROLES: Record<string, ReadonlySet<FurnitureRole>> = {
 const ANY_ROOM: ReadonlySet<FurnitureRole> = new Set(['rug', 'decor'])
 
 /**
+ * The catalog rooms a seller's type is made for, when the model is filed under no room (seller types,
+ * 2026-12-12; a seller's kitchen, bedroom and bathroom pieces are filed under their room). Read before the role:
+ * an office or children's piece is not an "any room" decor piece, and showed in the bathroom.
+ * A study, an office and a classroom are furnished from the living room's pieces, a children's room
+ * from the bedroom's (lib/roomType catalogRoomType).
+ */
+const CATEGORY_ROOMS: Record<string, ReadonlySet<string>> = {
+  ofis: new Set(['mehmonxona', 'yotoqxona']),
+  bolalar: new Set(['yotoqxona']),
+}
+
+/** The room kinds whose own pieces an office piece is: listed first there (`mebelForRoom`). */
+const WORK_KINDS = new Set(['kabinet', 'ofis', 'sinf'])
+
+/**
  * Does a room of catalog type `roomTypeKey` offer this piece? A piece filed under a room only
  * there. A piece with no room of its own (the online shops' imports have none) where what it is
  * for belongs: taken as "every room", the shelves and office desks showed in the bathroom
@@ -22,6 +37,8 @@ const ANY_ROOM: ReadonlySet<FurnitureRole> = new Set(['rug', 'decor'])
  */
 export function fitsCatalogRoom(item: Pick<CatalogFurniture, 'room_type' | 'category' | 'name_uz'>, roomTypeKey: string): boolean {
   if (item.room_type !== null && item.room_type !== undefined) return item.room_type === roomTypeKey
+  const rooms = CATEGORY_ROOMS[item.category ?? '']
+  if (rooms) return rooms.has(roomTypeKey)
   const role = inferRole(item.category, item.name_uz)
   if (ANY_ROOM.has(role)) return true
   const roles = ROOM_ROLES[roomTypeKey]
@@ -57,6 +74,8 @@ export function isHallwayPiece(f: Pick<CatalogFurniture, 'room_type' | 'name_uz'
 
 /** A piece made for children, by name: a children's room offers it whatever room it is filed under. */
 const KIDS_NAME = /bolalar|\bkids?\b|child|детск|baby|chaqaloq/i
+/** A children's piece: of the seller's «Bolalar mebeli» type, or named so. */
+const isKidsPiece = (f: Pick<CatalogFurniture, 'category' | 'name_uz'>) => f.category === 'bolalar' || KIDS_NAME.test(f.name_uz)
 
 /**
  * The catalog rows Mebel offers for one room, wherever Mebel is (the corner menu, the floor and wall
@@ -69,13 +88,18 @@ const KIDS_NAME = /bolalar|\bkids?\b|child|детск|baby|chaqaloq/i
  */
 export function mebelForRoom<T extends Pick<CatalogFurniture, 'room_type' | 'category' | 'name_uz'>>(catalog: readonly T[], roomTypeKey: string, kind?: string): T[] {
   const kids = kind === 'bolalar'
+  const work = !!kind && WORK_KINDS.has(kind)
+  // A room of a known kind other than a children's: the «Bolalar mebeli» type is not its (a cot in the
+  // parents' bedroom). Without a kind (a ring's «Boshqa xonalar» group), the bedroom's as filed.
   const pieces = catalog.filter((f) => f.category !== 'lampa' && ROLE_GROUP[inferRole(f.category, f.name_uz)] !== 'plumbing'
-    && (fitsCatalogRoom(f, roomTypeKey) || (kids && KIDS_NAME.test(f.name_uz))))
+    && !(kind && !kids && f.category === 'bolalar')
+    && (fitsCatalogRoom(f, roomTypeKey) || (kids && isKidsPiece(f))))
   const order = kind ? ROLE_ORDER[kind] ?? ROLE_ORDER[roomTypeKey] : undefined
   if (!order) return pieces
   const rank = (f: T) => {
     const at = order.indexOf(inferRole(f.category, f.name_uz))
-    return (kids && KIDS_NAME.test(f.name_uz) ? -order.length - 1 : 0) + (at < 0 ? order.length : at)
+    const first = (kids && isKidsPiece(f)) || (work && f.category === 'ofis')
+    return (first ? -order.length - 1 : 0) + (at < 0 ? order.length : at)
   }
   // A stable sort: pieces of one role keep the catalog's order.
   return pieces.map((f, i) => ({ f, i, r: rank(f) })).sort((a, b) => a.r - b.r || a.i - b.i).map((x) => x.f)
