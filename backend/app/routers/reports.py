@@ -19,6 +19,7 @@ from app.api.v1.deps import AdminUser, CurrentUser, DbSession
 from app.core.cache import get_redis
 from app.models.content_report import ContentReport
 from app.routers.auth import _enforce_rate_limit
+from app.services.admin_notify import notify_admin
 from app.schemas.content_report import (
     ReportCreate,
     ReportCreated,
@@ -86,6 +87,7 @@ async def create_report(body: ReportCreate, user: CurrentUser, db: DbSession) ->
                 target_id=body.target_id,
                 reason=body.reason,
             )
+            notify_admin(db, "report", {"target_type": body.target_type, "reason": body.reason, "details": details})
     return ReportCreated(id=report.id, status=report.status)
 
 
