@@ -159,3 +159,19 @@ class PendingOut(BaseModel):
     # Craftsman applications. Defaulted so a client that predates them still parses.
     ustalar: list[PendingUstaOut] = []
     wallpapers: list[PendingWallpaperOut] = []
+
+
+class SellerMaterialOut(BaseModel):
+    id: UUID
+    category: str
+    name: str
+    price_uzs: int
+    image_url: str | None
+    status: str
+    moderation_note: str | None
+    finish: str | None
+    tile_w_mm: int | None
+    tile_h_mm: int | None
+    surface: str | None
+    thickness_mm: float | None
+    created_at: datetime
