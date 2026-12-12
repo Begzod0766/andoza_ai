@@ -40,6 +40,8 @@ export interface MaterialParams {
   q?: string;
   /** Only the products that price this estimate line (e.g. "gipsokarton"). */
   smeta_key?: string;
+  /** Tiles for this surface (plus 'both' and tiles that name none). */
+  surface?: 'pol' | 'devor';
   page?: number;
   per_page?: number;
 }

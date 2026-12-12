@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { floorMaterialParams } from "@/lib/floorMaterials";
 import { formatDecimal } from "@/lib/utils";
 import { useTranslation } from "react-i18next";
 import { intlLocale } from "@/i18n";
@@ -189,7 +190,7 @@ export function AddObjectSheet({
   const floorMaterialCategory = FLOOR_TYPE_TO_MATERIAL_CATEGORY[floorType];
   const { data: floorProducts = [] } = useQuery({
     queryKey: ["materials", floorMaterialCategory, debouncedFloorQuery],
-    queryFn: () => getMaterials({ category: floorMaterialCategory!, q: debouncedFloorQuery || undefined, per_page: 20 }),
+    queryFn: () => getMaterials(floorMaterialParams(floorMaterialCategory!, debouncedFloorQuery)),
     enabled: section === "floor" && !!floorMaterialCategory,
     staleTime: 10 * 60 * 1000,
   });
