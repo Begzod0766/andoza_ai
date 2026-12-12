@@ -9,7 +9,7 @@ import type { Material, CatalogFurniture } from "@/lib/api";
 import { useRoomStore, type FloorType } from "@/store/roomStore";
 import { LIGHT_TYPES } from "@/lib/lightCatalog";
 import { nextLightPositionMm } from "@/lib/placement";
-import { nextFurnitureSpot } from "@/features/studio/nextFurnitureSpot";
+import { addFromCorner, catalogPick } from "@/features/studio/placeAt";
 import { buildFurnitureGroups } from "@/lib/furnitureSwapGroups";
 import { useDebounce } from "@/hooks/useDebounce";
 import { LightSymbol } from "@/lib/catalogIcons";
@@ -488,13 +488,14 @@ export function AddObjectSheet({
                 onClick={() => {
                   const item = pendingFurniture;
                   const scaleOverride = item.footprint_w ? furnitureWidthCm / item.footprint_w : 1;
-                  placeFurniture({
-                    id: `furn_${item.id}_${Date.now()}`, furniture_id: item.id,
-                    ...nextFurnitureSpot({ name: item.name_uz, category: item.category, sizeM: {
-                      w: ((item.footprint_w ?? 0) / 100) * scaleOverride,
-                      d: ((item.footprint_d ?? 0) / 100) * scaleOverride,
-                    }, heightM: item.height_cm ? (item.height_cm / 100) * scaleOverride : undefined }), scaleOverride,
-                  });
+                  const pick = catalogPick(item);
+                  // Where the shop said it goes (2026-12-12 audit: a chandelier or a mirror added here
+                  // stood on the floor): a wall piece on a wall, a ceiling piece from the ceiling.
+                  addFromCorner({
+                    ...pick,
+                    sizeM: { w: pick.sizeM.w * scaleOverride, d: pick.sizeM.d * scaleOverride },
+                    heightM: pick.heightM !== undefined ? pick.heightM * scaleOverride : undefined,
+                  }, null, scaleOverride);
                   setPendingFurniture(null);
                   onClose();
                 }}

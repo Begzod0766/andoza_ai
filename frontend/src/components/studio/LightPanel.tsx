@@ -25,6 +25,7 @@ import { LightSymbol } from '@/lib/catalogIcons'
 import { nextLightPositionMm } from '@/lib/placement'
 import { addFromCorner, catalogPick } from '@/features/studio/placeAt'
 import { catalogLamps } from '@/lib/furnitureRoomFit'
+import { PLACEMENT_LABELS } from '@/lib/furnitureCatalog'
 import {
   LIGHT_TYPES,
   LIGHT_LIMITS,
@@ -65,7 +66,7 @@ export function LightPanel({ selectedId, onSelect, armedType, onArm, planMode }:
   const clearLights = useRoomStore((s) => s.clearLights)
   const catalogFurniture = useRoomStore((s) => s.catalogFurniture)
   const shopLamps = React.useMemo(
-    () => [...catalogLamps(catalogFurniture, 'shift'), ...catalogLamps(catalogFurniture, 'devor')],
+    () => [...catalogLamps(catalogFurniture, 'shift'), ...catalogLamps(catalogFurniture, 'devor'), ...catalogLamps(catalogFurniture, 'pol')],
     [catalogFurniture],
   )
 
@@ -159,7 +160,7 @@ export function LightPanel({ selectedId, onSelect, armedType, onArm, planMode }:
                   : null}
                 <span className="mt-1 text-[11px] font-semibold text-gray-800 leading-tight">{f.name_uz}</span>
                 <span className="text-[9px] text-gray-500 leading-tight">
-                  {t(f.placement === 'shift' ? 'studio.lib.placement.shift' : 'studio.lib.placement.devor')}
+                  {t(PLACEMENT_LABELS[f.placement ?? 'pol'])}
                 </span>
               </button>
             ))}

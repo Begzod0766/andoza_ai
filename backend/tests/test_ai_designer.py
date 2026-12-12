@@ -520,6 +520,13 @@ def test_the_endpoint_hands_the_designer_each_piece_s_styles(client):
     # the name still decides when it says what the piece is
     ("shkaf", "Шкаф Quadro", "wardrobe"),
     ("shkaf", "Kiyim shkafi", "wardrobe"),
+    # the seller types of 2026-12-12 (audit): a bare office piece is a desk, a kitchen or bathroom one a
+    # cabinet (shelf); a children's piece keeps no role. The name still decides first.
+    ("ofis", "Model X", "desk"),
+    ("ofis", "Ofis stuli Boss", "desk_chair"),
+    ("oshxona", "Model X", "shelf"),
+    ("hammom", "Model X", "shelf"),
+    ("bolalar", "Model X", "decor"),
 ])
 def test_infer_role(category, name, role):
     assert ad.infer_role(category, name) == role
