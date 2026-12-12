@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { FURNITURE_TYPES } from "@/lib/furnitureTypes";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import type { TKey } from "@/i18n";
@@ -28,7 +29,8 @@ const TAB_KEYS: Record<Tab, TKey> = { mebel: "dokon.shop.tab_mebel", material: "
 const CATEGORY_KEYS: Record<string, TKey> = {
   divan: "dokon.shop.category.divan", stol: "dokon.shop.category.stol", stul: "dokon.shop.category.stul",
   shkaf: "dokon.shop.category.shkaf", karavot: "dokon.shop.category.karavot", lampa: "dokon.shop.category.lampa",
-  boshqa: "dokon.shop.category.boshqa",
+  boshqa: "dokon.shop.category.boshqa", oshxona: "dokon.shop.category.oshxona",
+  bolalar: "dokon.shop.category.bolalar", ofis: "dokon.shop.category.ofis", hammom: "dokon.shop.category.hammom",
   boyoq: "dokon.shop.category.boyoq", oboy: "dokon.shop.category.oboy", laminat: "dokon.shop.category.laminat",
   parket: "dokon.shop.category.parket", plitka: "dokon.shop.category.plitka", gips: "dokon.shop.category.gips",
   sement: "dokon.shop.category.sement", elektr_mat: "dokon.shop.category.elektr_mat",
@@ -36,7 +38,7 @@ const CATEGORY_KEYS: Record<string, TKey> = {
   deraza: "dokon.shop.category.deraza", dekorativ: "dokon.shop.category.dekorativ",
 };
 /** Every furniture category (app/schemas/admin_catalog.py FURNITURE_CATEGORIES), in chip order. */
-const FURNITURE_CATEGORIES = ["divan", "stol", "stul", "karavot", "shkaf", "lampa", "boshqa"];
+const FURNITURE_CATEGORIES: readonly string[] = FURNITURE_TYPES;
 /** Furniture comes in pages of this many. */
 const FURNITURE_PAGE = 60;
 

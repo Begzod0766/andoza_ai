@@ -10,6 +10,10 @@ export const CATEGORY_KEYS: Record<AdminFurnitureCategory, TKey> = {
   shkaf: "studio.lib.category.shkaf",
   lampa: "studio.lib.category.lampa",
   boshqa: "studio.lib.category.boshqa",
+  oshxona: "studio.lib.category.oshxona",
+  bolalar: "studio.lib.category.bolalar",
+  ofis: "studio.lib.category.ofis",
+  hammom: "studio.lib.category.hammom",
 };
 
 export const ROOM_TYPE_KEYS: Record<AdminRoomType, TKey> = {

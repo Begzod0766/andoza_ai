@@ -6,15 +6,13 @@ import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
 import {
-  ADMIN_FURNITURE_CATEGORIES,
   ADMIN_PLACEMENTS,
-  ADMIN_ROOM_TYPES,
   uploadMyModel,
   type AdminFurnitureCategory,
   type AdminPlacement,
-  type AdminRoomType,
 } from "@/lib/api";
-import { CATEGORY_KEYS, PLACEMENT_KEYS, ROOM_TYPE_KEYS } from "@/pages/dokon/admin/labels";
+import { CATEGORY_KEYS, PLACEMENT_KEYS } from "@/pages/dokon/admin/labels";
+import { FURNITURE_TYPES, roomTypeFor } from "@/lib/furnitureTypes";
 import { ModelPreview3D } from "@/pages/dokon/admin/ModelPreview3D";
 import { ModelFrontField } from "@/pages/dokon/admin/ModelFrontField";
 import { sizeFields, turnedMeasuredSize, type MeasuredSize } from "@/lib/modelSize";
@@ -43,7 +41,6 @@ export function SellerModelFormDialog({
   const queryClient = useQueryClient();
   const [nameUz, setNameUz] = useState("");
   const [category, setCategory] = useState<AdminFurnitureCategory>("divan");
-  const [roomType, setRoomType] = useState<AdminRoomType | "">("");
   const [placement, setPlacement] = useState<AdminPlacement>("pol");
   const [styles, setStyles] = useState<FurnitureStyle[]>([]);
   const [priceUzs, setPriceUzs] = useState("");
@@ -64,7 +61,7 @@ export function SellerModelFormDialog({
   const [building, setBuilding] = useState(false);
 
   function reset() {
-    setNameUz(""); setCategory("divan"); setRoomType(""); setPlacement("pol"); setStyles([]);
+    setNameUz(""); setCategory("divan"); setPlacement("pol"); setStyles([]);
     setPriceUzs(""); setFile(null); setThumbnail(null); setError(null);
     setYaw(0); setFoundYaw(null);
   }
@@ -90,7 +87,8 @@ export function SellerModelFormDialog({
         thumbnail,
         name_uz: nameUz.trim(),
         category,
-        room_type: roomType || null,
+        // The form asks no room any more (2026-12-12): it follows from the type.
+        room_type: roomTypeFor(category),
         placement,
         styles,
         price_uzs: priceUzs ? Number(priceUzs) : null,
@@ -142,11 +140,7 @@ export function SellerModelFormDialog({
 
         <div className="grid grid-cols-2 gap-3">
           <Select themed label={t("dokon.admin.turi")} value={category} onChange={(e) => setCategory(e.target.value as AdminFurnitureCategory)}>
-            {ADMIN_FURNITURE_CATEGORIES.map((c) => <option key={c} value={c}>{t(CATEGORY_KEYS[c])}</option>)}
-          </Select>
-          <Select themed label={t("dokon.admin.xona")} value={roomType} onChange={(e) => setRoomType(e.target.value as AdminRoomType | "")}>
-            <option value="">{t("dokon.admin.all_rooms")}</option>
-            {ADMIN_ROOM_TYPES.map((r) => <option key={r} value={r}>{t(ROOM_TYPE_KEYS[r])}</option>)}
+            {FURNITURE_TYPES.map((c) => <option key={c} value={c}>{t(CATEGORY_KEYS[c])}</option>)}
           </Select>
         </div>
 

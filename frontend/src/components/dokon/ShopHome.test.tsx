@@ -41,7 +41,7 @@ describe('ShopHome', () => {
   it('shows the first piece large, with its price and shop, and the rest as cards', async () => {
     mount()
     expect(await screen.findByRole('button', { name: /Divan 2, 4\s500\s000/ })).toBeInTheDocument()
-    expect(screen.getByText('Divan · Mebel Plaza')).toBeInTheDocument() // the featured card's line, upper-cased by CSS
+    expect(screen.getByText('Divan / kreslo · Mebel Plaza')).toBeInTheDocument() // the featured card's line, upper-cased by CSS
     expect(screen.getByRole('button', { name: /Stol 1, 1\s850\s000/ })).toBeInTheDocument()
   })
 
@@ -105,7 +105,10 @@ describe('ShopHome', () => {
   it('offers every category, not only those on the first page', async () => {
     mount()
     await screen.findByRole('button', { name: /Divan 2/ })
-    for (const label of ['Divan', 'Stol', 'Stul', 'Karavot', 'Shkaf', 'Lampa', 'Boshqa']) {
+    for (const label of [
+      'Oshxona mebeli', 'Yotoqxona mebeli', 'Divan / kreslo', 'Stol', 'Stul', 'Shkaf / javon',
+      'Bolalar mebeli', 'Ofis mebeli', 'Hammom mebeli', 'Yoritish', 'Boshqa',
+    ]) {
       expect(screen.getByRole('button', { name: label })).toBeInTheDocument()
     }
   })

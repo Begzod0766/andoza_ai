@@ -108,7 +108,7 @@ describe('ProductsTab — overview', () => {
     expect(entries[0]).toHaveTextContent('Hamma kategoriyalar')
     expect(entries[0]).toHaveTextContent('14')
     fireEvent.change(screen.getByLabelText('Kategoriya qidirish'), { target: { value: 'div' } })
-    expect(within(side()).getAllByRole('button').map((b) => b.textContent)).toEqual(['Hamma kategoriyalar14', 'Divan1'])
+    expect(within(side()).getAllByRole('button').map((b) => b.textContent)).toEqual(['Hamma kategoriyalar14', 'Divan / kreslo1'])
   })
 
   it('two kinds with the same label are told apart by a kind icon', async () => {
