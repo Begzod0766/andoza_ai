@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Material } from '@/lib/api/materials'
 import {
-  shopFloorPattern, shopTileSizeMm, shopWallTileCovering, wallpaperRepeatX, withoutShopFloorFace,
+  shopFloorPattern, shopTileSizeMm, shopWallTileCovering, wallpaperRepeatX, wallpaperRepeatY, withoutShopFloorFace,
 } from './shopSurfaceTexture'
 
 function mat(over: Partial<Material>): Material {
@@ -86,6 +86,10 @@ describe('shopWallTileCovering', () => {
     expect(shopWallTileCovering(mat({}), 1, prev)).toMatchObject({ tileHeightMm: 1500, aboveColor: '#eee' })
   })
 
+  it('names the product, so the estimate prices it', () => {
+    expect(shopWallTileCovering(mat({ id: 'tile-42' }), 1)?.shopMaterialId).toBe('tile-42')
+  })
+
   it('gives nothing without a photo or a size', () => {
     expect(shopWallTileCovering(mat({ texture_url: null }), 1)).toBeNull()
     expect(shopWallTileCovering(mat({ tile_w_mm: null, tile_h_mm: null }), 1)).toBeNull()
@@ -106,5 +110,23 @@ describe('wallpaperRepeatX', () => {
     expect(wallpaperRepeatX(null)).toBe(1)
     expect(wallpaperRepeatX(undefined)).toBe(1)
     expect(wallpaperRepeatX(5)).toBe(1)
+  })
+})
+
+describe('wallpaperRepeatY', () => {
+  it('repeats the pattern down the wall at the rapport', () => {
+    // 53 cm roll, 64 cm rapport, a square photo: images per metre up = repeatX * aspect * repeatY.
+    const y = wallpaperRepeatY(53, 64, 1)
+    expect(wallpaperRepeatX(53) * 1 * y).toBeCloseTo(100 / 64)
+    const tall = wallpaperRepeatY(106, 53, 0.5)
+    expect(wallpaperRepeatX(106) * 0.5 * tall).toBeCloseTo(100 / 53)
+  })
+
+  it('keeps the photo\'s own aspect without a rapport or a shape', () => {
+    expect(wallpaperRepeatY(53, null, 1)).toBe(1)
+    expect(wallpaperRepeatY(53, undefined, 1)).toBe(1)
+    expect(wallpaperRepeatY(53, 0, 1)).toBe(1)
+    expect(wallpaperRepeatY(53, 64, null)).toBe(1)
+    expect(wallpaperRepeatY(53, 900, 1)).toBe(1)
   })
 })

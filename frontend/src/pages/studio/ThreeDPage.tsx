@@ -85,6 +85,7 @@ import { ToolsDrawerPanel } from "./three-d/ToolsDrawerPanel";
 import { MoveModeBar } from "./three-d/MoveModeBar";
 import { applyFloorPick } from "@/features/studio/applyFloorPick";
 import { wallpaperRepeatX } from "@/lib/shopSurfaceTexture";
+import { applyWallpaperRapport } from "@/features/studio/wallpaperRapport";
 import { useRoomFocus } from "./three-d/useRoomFocus";
 import { DesignPanelDock } from "./three-d/DesignPanelDock";
 import { ThreeDOverlaySheets } from "./three-d/ThreeDOverlaySheets";
@@ -864,7 +865,7 @@ export default function ThreeDPage() {
    * Papers the tapped wall — or every wall, when the tap carried none, or when
    * the user tapped the same swatch twice to say they meant the whole room.
    */
-  function applyWallpaperTo(wallId: string | undefined, url: string, allWalls = false, widthCm?: number | null) {
+  function applyWallpaperTo(wallId: string | undefined, url: string, allWalls = false, widthCm?: number | null, rapportCm?: number | null) {
     useRoomStore.getState().setWallCovering(allWalls ? 'ALL' : resolveTargetWall(wallId ?? null), {
       // The design panel's own mapping: repeatX is tiles per metre — one image
       // per roll width when the paper's width is known, else a 100 x 100 cm
@@ -872,6 +873,8 @@ export default function ThreeDPage() {
       kind: 'texture', url, color: '#ffffff',
       repeatX: wallpaperRepeatX(widthCm), repeatY: 1.0, offsetX: 0, offsetY: 0, rotation: 0,
     });
+    // A rapport given: repeated down the wall at that height (features/studio/wallpaperRapport).
+    void applyWallpaperRapport(url, widthCm, rapportCm);
   }
 
   /** Tiles it instead — the same tile the floor would be laid in. */
@@ -1595,7 +1598,7 @@ export default function ThreeDPage() {
             ceiling: { design: id, settings: useRoomStore.getState().designState.ceiling?.settings },
           }),
           wallpapers,
-          applyWallpaper: (url, allWalls, widthCm) => applyWallpaperTo(r.wallId, url, allWalls, widthCm),
+          applyWallpaper: (url, allWalls, widthCm, rapportCm) => applyWallpaperTo(r.wallId, url, allWalls, widthCm, rapportCm),
           applyWallTile: (size, face, allWalls) => applyWallTileTo(r.wallId, size, face, allWalls),
           // Only where the wall's own side can be worked out — a slanted or
           // unidentifiable wall has no side to put a room through, and an

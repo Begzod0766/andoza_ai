@@ -265,6 +265,10 @@ export type WallCovering = (
       tileHeightMm?: number
       /** The paint above a tile that stops below the ceiling. Default white. */
       aboveColor?: string
+      /** Only with `finish === 'tile'`: the shop tile product whose photo this is (WallSection's
+       *  «Do'kondan tanlang», 2026-12-13). The estimate prices those walls at its price (smeta.py
+       *  _wall_tile_lines); absent, at the shops' median as before. */
+      shopMaterialId?: string
     }
 ) & {
   /** The stage it was put on in, when that was Suvoq or Shpaklovka (spec 2026-11-18): the 3D shows

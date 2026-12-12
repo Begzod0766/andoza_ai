@@ -3385,6 +3385,8 @@
       "price": "1 rulon narxi (so'm)",
       "width": "Eni (sm)",
       "length": "Rulon uzunligi (m)",
+      "rapport": "Rapport (sm, ixtiyoriy)",
+      "rapport_hint": "Naqsh qancha balandlikda takrorlanadi. Bo'sh qolsa, rasm o'z nisbatida takrorlanadi.",
       "save": "Saqlash",
       "saved": "Admin tasdiqlagach Studio'da ko'rinadi.",
       "close": "Yopish",

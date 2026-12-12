@@ -143,6 +143,8 @@ export function shopWallTileCovering(
     offsetY: 0,
     rotation: 0,
     finish: 'tile',
+    // Which product this is, so the estimate prices it (smeta.py _wall_tile_lines).
+    shopMaterialId: m.id,
   }
 }
 
@@ -154,6 +156,18 @@ export function shopWallTileCovering(
 export function wallpaperRepeatX(widthCm: number | null | undefined): number {
   const w = Number(widthCm)
   return Number.isFinite(w) && w >= 20 && w <= 400 ? 100 / w : 1
+}
+
+/**
+ * `repeatY` for a paper whose pattern repeats every `rapportCm` down the wall (the seller's
+ * rapport, 2026-12-13): one image is one roll width across and one rapport tall. The 3D draws
+ * `repeatX * aspect * repeatY` images per metre up (WallComponents), so that is 100 / rapport.
+ * 1 (the photo's own aspect, as before) with no rapport, no roll width or no photo shape.
+ */
+export function wallpaperRepeatY(widthCm: number | null | undefined, rapportCm: number | null | undefined, aspect: number | null): number {
+  const r = Number(rapportCm)
+  if (!Number.isFinite(r) || r < 1 || r > 200 || !aspect || !Number.isFinite(aspect) || aspect <= 0) return 1
+  return 100 / r / (wallpaperRepeatX(widthCm) * aspect)
 }
 
 /** A photo's width / height, or null if it will not load. */
