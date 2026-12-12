@@ -1,0 +1,157 @@
+import { describe, expect, it } from 'vitest'
+import {
+  MAX_PROMPT_CHARS, PROMPT_GUARDS, buildRenderPrompt, colourWord, describePiece, hasFurniture, pluralize,
+  promptSceneFromStore, type PromptScene,
+} from '@/lib/renderPrompt'
+import { DEFAULT_DESIGN_STATE } from '@/store/roomStore'
+import type { DesignState, Wall } from '@/store/types'
+
+const walls = (n = 4): Wall[] => Array.from({ length: n }, (_, i) => ({ id: String.fromCharCode(65 + i), length: 3000, elements: [] }))
+
+function scene(over: Partial<PromptScene> = {}): PromptScene {
+  return {
+    roomType: 'mehmonxona',
+    walls: walls(),
+    designState: { ...DEFAULT_DESIGN_STATE, wallCoverings: { ALL: { kind: 'paint', color: '#f5f3ee' } }, floorType: 'parquet', floorConfigured: true } as DesignState,
+    furniture: [],
+    lights: [],
+    ...over,
+  }
+}
+
+describe('describePiece: shape words', () => {
+  it('a round catalogue piece stays round', () => {
+    expect(describePiece({ name: 'Jurnal stoli, dumaloq', category: 'stol' })?.one).toBe('round coffee table')
+    expect(describePiece({ name: "Devor ko'zgusi Bubble", category: 'boshqa' })?.one).toBe('round mirror')
+    expect(describePiece({ name: 'Jurnal stoli ERGO OVALE', category: 'stol' })?.one).toBe('oval coffee table')
+  })
+
+  it('a straight-edged catalogue piece is called straight or rectangular', () => {
+    expect(describePiece({ name: 'Divan 1', category: 'divan' })?.one).toBe('straight sofa')
+    expect(describePiece({ name: "Jurnal stoli, to'rtburchak", category: 'stol' })?.one).toBe('rectangular coffee table')
+    expect(describePiece({ name: "Oshxona to'plami 1", category: 'boshqa' })?.one).toBe('straight run of kitchen cabinets with a countertop')
+    expect(describePiece({ name: 'Ish stoli Double Tower', category: 'stol' })?.one).toBe('rectangular desk')
+    // An L-shaped sofa is straight runs already: no "straight L-shaped".
+    expect(describePiece({ name: 'Burchak divan Loft', category: 'divan' })?.one).toBe('L-shaped corner sofa')
+  })
+
+  it('reads colour and material from the name, and a colour override wins', () => {
+    expect(describePiece({ name: 'Kreslo ERGO Veloce Lounge Black', category: 'divan' })?.one).toBe('black armchair')
+    expect(describePiece({ name: "Kitob javoni, eski yog'och", category: 'shkaf' })?.one).toBe('straight wooden bookcase')
+    expect(describePiece({ name: 'Divan 1', category: 'divan', colorOverrides: { '*': '#2b3a67' } })?.one).toBe('straight navy blue sofa')
+  })
+
+  it('a nightstand is not a TV stand, and an unnamed "other" piece is left out', () => {
+    expect(describePiece({ name: "Tumbochka klassik, to'q yog'och", category: 'shkaf' })?.one).toBe('straight wooden nightstand')
+    expect(describePiece({ name: 'STB31-03', category: 'boshqa' })).toBeNull()
+  })
+
+  it('catalogue lights are lights', () => {
+    expect(describePiece({ name: 'Qandil 7311P 800', category: 'lampa', placement: 'shift' })).toMatchObject({ kind: 'light', one: 'chandelier', ceiling: true })
+    expect(describePiece({ name: 'Bra chiroq, loft', category: 'lampa', placement: 'devor' })).toMatchObject({ kind: 'light', one: 'wall sconce', ceiling: false })
+  })
+})
+
+describe('buildRenderPrompt', () => {
+  it('counts the real light fixtures by type', () => {
+    const p = buildRenderPrompt(scene({
+      lights: [
+        { xMm: 1000, zMm: 1000, type: 'chandelier' },
+        { xMm: 2000, zMm: 1000, type: 'chandelier' },
+        { xMm: 1500, zMm: 2000, type: 'pendant' },
+        { xMm: 2500, zMm: 2500, type: 'floor_lamp' },
+      ],
+    }))
+    expect(p).toContain('with only two chandeliers and one pendant light')
+    expect(p).toContain('one floor lamp')
+  })
+
+  it('a fixture doubled on one spot counts once', () => {
+    const p = buildRenderPrompt(scene({ lights: [{ xMm: 726, zMm: 1303, type: 'chandelier' }, { xMm: 726, zMm: 1303, type: 'chandelier' }] }))
+    expect(p).toContain('with only one chandelier')
+  })
+
+  it('a catalogue chandelier counts with the ceiling fixtures, and no lights says so', () => {
+    expect(buildRenderPrompt(scene({ furniture: [{ name: 'Qandil TILDA', category: 'lampa', placement: 'shift', onCeiling: true }] })))
+      .toContain('with only one chandelier')
+    expect(buildRenderPrompt(scene())).toContain('with no light fixtures')
+  })
+
+  it('merges duplicates into counts', () => {
+    const chair = { name: 'Ovqatlanish stuli ERGO Roero', category: 'stul' }
+    const p = buildRenderPrompt(scene({ furniture: [chair, chair, chair, chair, { name: 'Ovqatlanish stoli Maria', category: 'stol' }] }))
+    expect(p).toContain('four dining chairs')
+    expect(p).toContain('one rectangular dining table')
+  })
+
+  it('starts with the room type and ends with the guards', () => {
+    const p = buildRenderPrompt(scene({ roomType: 'oshxona' }))
+    expect(p.startsWith('photorealistic interior of a kitchen')).toBe(true)
+    expect(p.endsWith(PROMPT_GUARDS)).toBe(true)
+    expect(p).toContain('no added lights')
+  })
+
+  it('takes the room type from the name when the room has none', () => {
+    expect(buildRenderPrompt(scene({ roomType: null, roomName: 'Yotoqxona 2' }))).toContain('interior of a bedroom')
+    expect(buildRenderPrompt(scene({ roomType: null, roomName: 'Mening xonam' }))).toContain('interior of a room')
+  })
+
+  it('describes the walls, the accent wall and the floor', () => {
+    const ds = {
+      ...scene().designState,
+      wallCoverings: { ALL: { kind: 'paint', color: '#f5f3ee' }, C: { kind: 'paint', color: '#6D6A41' } },
+      floorPattern: { id: 'herringbone', settings: {} },
+    } as DesignState
+    const p = buildRenderPrompt(scene({ designState: ds }))
+    expect(p).toContain('walls painted warm white, one wall painted olive')
+    expect(p).toContain('herringbone wooden parquet floor')
+  })
+
+  it('an empty room says so', () => {
+    expect(buildRenderPrompt(scene())).toContain('empty room with no furniture')
+  })
+
+  it('stays under the 2000-character limit, keeping the guards', () => {
+    const many = Array.from({ length: 300 }, (_, i) => ({ name: `Stellaj Model-${i} ${i % 2 ? 'oq' : 'qora'}`, category: 'shkaf', colorOverrides: { '*': `#${(i * 40503).toString(16).padStart(6, '0').slice(0, 6)}` } }))
+    const p = buildRenderPrompt(scene({ furniture: many }))
+    expect(p.length).toBeLessThanOrEqual(MAX_PROMPT_CHARS)
+    expect(p.endsWith(PROMPT_GUARDS)).toBe(true)
+  })
+})
+
+describe('helpers', () => {
+  it('colour words', () => {
+    expect(colourWord('#ffffff')).toBe('white')
+    expect(colourWord('#000000')).toBe('black')
+    expect(colourWord('#4a4a4a')).toBe('dark grey')
+    expect(colourWord('#E7DAC9')).toBe('beige')
+    expect(colourWord('not a colour')).toBeNull()
+  })
+
+  it('plurals', () => {
+    expect(pluralize('sofa')).toBe('sofas')
+    expect(pluralize('wall sconce')).toBe('wall sconces')
+    expect(pluralize('chest of drawers')).toBe('chests of drawers')
+    expect(pluralize('pouf')).toBe('poufs')
+    expect(pluralize('vanity')).toBe('vanities')
+  })
+
+  it('hasFurniture: lights and rugs alone are an empty room', () => {
+    expect(hasFurniture(scene({ furniture: [{ name: 'Gilam 1', category: 'boshqa' }, { name: 'Qandil', category: 'lampa' }] }))).toBe(false)
+    expect(hasFurniture(scene({ furniture: [{ name: 'Divan 1', category: 'divan' }] }))).toBe(true)
+  })
+
+  it('reads the store: catalogue name and category, hidden owned pieces left out', () => {
+    const sc = promptSceneFromStore({
+      geometry: { walls: walls() },
+      designState: scene().designState,
+      lights: [],
+      catalogFurniture: [{ id: 'c1', name_uz: 'Divan 1', category: 'divan', placement: 'pol' } as never],
+      furniture: [
+        { id: 'a', furniture_id: 'c1', x: 0, y: 0, rotation: 0 },
+        { id: 'b', furniture_id: 'gone', name: 'Katta shkaf', x: 0, y: 0, rotation: 0, owned: true, removed: true },
+      ],
+    }, { roomType: 'mehmonxona' })
+    expect(sc.furniture).toEqual([expect.objectContaining({ name: 'Divan 1', category: 'divan', placement: 'pol' })])
+  })
+})
