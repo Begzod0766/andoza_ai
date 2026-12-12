@@ -15,7 +15,7 @@ REDIS_URL = os.getenv("REDIS_URL", "redis://localhost:6379/0")
 # every dispatched job as "Received unregistered task of type ...".
 app = Celery(
     "uytamir",
-    include=["app.tasks.media", "app.tasks.push", "app.tasks.furniture_styles", "app.tasks.maintenance"],
+    include=["app.tasks.media", "app.tasks.push", "app.tasks.admin_notify", "app.tasks.furniture_styles", "app.tasks.maintenance"],
 )
 
 app.conf.update(
