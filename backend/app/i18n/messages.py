@@ -173,7 +173,6 @@ MESSAGES: dict[str, dict[str, str]] = _table(
     ("Parket va laminatda yuza, o'lcham va joy bo'lmaydi", "У паркета и ламината нет поверхности, размера и места", "Parquet and laminate take no finish, size or surface"),
     ("Qalinlik 2–30 mm bo'lishi kerak", "Толщина должна быть 2–30 мм", "The thickness must be 2–30 mm"),
     ("Tekshiruvni kutayotgan mahsulotlar juda ko'p (50)", "Слишком много товаров ожидают проверки (50)", "Too many products are awaiting review (50)"),
-    ("Mahsulot topilmadi", "Товар не найден", "Product not found"),
     ("Tasdiqlangan mahsulot rasmini almashtirib bo'lmaydi", "Фото одобренного товара нельзя заменить", "The photo of an approved product cannot be replaced"),
     ("Kafelni parketga aylantirib bo'lmaydi, yangisini qo'shing", "Плитку нельзя превратить в паркет, добавьте новый товар", "A tile cannot become a parquet; add a new product"),
     ("Tasdiqlangan oboyning rasmini almashtirib bo'lmaydi", "Изображение подтверждённых обоев нельзя заменить", "The image of an approved wallpaper cannot be replaced"),
