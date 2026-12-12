@@ -16,6 +16,7 @@ from app.models.furniture import Furniture
 from app.models.material import Material
 from app.models.order import Order, OrderLine
 from app.models.store import in_open_shop, material_live
+from app.services.admin_notify import notify_admin
 from app.schemas.order import OrderCancel, OrderCreate, OrderLineCreate, OrderOut
 from app.services.order_status import BUYER_CAN_CANCEL, change_status
 
@@ -146,6 +147,12 @@ async def create_order(
         total_uzs=total_uzs,
         line_count=len(body.lines),
     )
+    notify_admin(db, "order", {
+        "order_id": str(order.id),
+        "store_name": order.dealer_name if order.store_id is not None else None,
+        "total_uzs": total_uzs,
+        "line_count": len(body.lines),
+    })
     return OrderOut.model_validate(order)
 
 

@@ -63,7 +63,8 @@ export default function AdminCatalogPanel() {
   if (asked === "requests") return <Navigate to="/admin/sorovlar" replace />;
 
   return (
-    <div className="max-w-5xl mx-auto p-4 space-y-4">
+    // The orders table uses the width of a desktop screen; the other tabs keep their narrower column.
+    <div className={cn("mx-auto space-y-4 p-4", tab === "orders" ? "max-w-[1440px] lg:px-6" : "max-w-5xl")}>
       <h1 className="text-lg font-semibold text-on-app">{t("dokon.admin.title")}</h1>
 
       <div role="tablist" aria-label={t("dokon.admin.tabs.label")} className="flex gap-1 overflow-x-auto rounded-2xl border border-line bg-card p-1">

@@ -1517,6 +1517,8 @@ export default function ThreeDPage() {
         mode={renderMode}
         canRender={panorama}
         initialSaved={savedRenders}
+        roomType={menuRoomTypeNow}
+        roomName={room.name}
       />
       <ViewStillSheet still={viewStill} onClose={closeViewStill} />
 

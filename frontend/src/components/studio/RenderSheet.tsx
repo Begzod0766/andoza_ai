@@ -9,6 +9,8 @@ import { panoramaJpeg } from "@/lib/panoramaSnap"
 import { PanoramaViewer } from "./PanoramaViewer"
 import { useGuestGate } from "@/lib/guestGate"
 import type { LightingMood } from "@/lib/api"
+import { buildRenderPrompt, hasFurniture, promptSceneFromStore } from "@/lib/renderPrompt"
+import { useRoomStore } from "@/store/roomStore"
 
 type Phase = "idle" | "capturing" | "rendering" | "relighting" | "upscaling" | "done" | "error"
 
@@ -44,7 +46,7 @@ function Sparkle({ className = "" }: { className?: string }) {
  * the studio's own overlays, including the ⋮ menu and the edge arrows.
  */
 export function RenderSheet({
-  open, onOpenChange, roomId, mode = "render", canRender = true, initialSaved,
+  open, onOpenChange, roomId, mode = "render", canRender = true, initialSaved, roomType, roomName,
 }: {
   open: boolean
   onOpenChange(open: boolean): void
@@ -59,13 +61,20 @@ export function RenderSheet({
    *  "My renders" button comes from this list), so the gallery has something
    *  to show before its own fetch comes back. */
   initialSaved?: SavedRender[]
+  /** The room's kind and name, for the prompt written from the scene (lib/renderPrompt). */
+  roomType?: string | null
+  roomName?: string
 }) {
   const { t } = useTranslation()
   // A guest of the app is asked to sign up instead of rendering (renders are paid).
   const { gate, promptIfRequired } = useGuestGate()
   const [prompt, setPrompt] = useState("")
-  // True while the box holds the description the API wrote, not the user's own words.
+  // True while the box holds the description written from the scene, not the user's own words.
   const [generated, setGenerated] = useState(false)
+  // The user typed in the box: their text is sent as it is and never written over.
+  const userEdited = useRef(false)
+  // No furniture in the room: the render will be of an empty room (spec 2026-12-12, part 3).
+  const [emptyRoom, setEmptyRoom] = useState(false)
   // The description is written for the user and rarely touched, so its box
   // stays folded away until asked for — the panorama gets the room instead.
   const [editPrompt, setEditPrompt] = useState(false)
@@ -85,6 +94,25 @@ export function RenderSheet({
 
   // Stop polling if the page goes away mid-render.
   useEffect(() => () => abortRef.current?.abort(), [])
+
+  /** The prompt written from the room as it is now (lib/renderPrompt), and whether it has furniture. */
+  function sceneNow() {
+    const scene = promptSceneFromStore(useRoomStore.getState(), { roomType, roomName })
+    return { text: buildRenderPrompt(scene), furnished: hasFurniture(scene) }
+  }
+
+  // Each opening writes the prompt from the room as it is now — so the service is told what is
+  // really there instead of guessing from the panorama (render review 2026-12-12) — unless the user
+  // has written their own, which is kept as it is.
+  useEffect(() => {
+    if (!open) return
+    const { text, furnished } = sceneNow()
+    setEmptyRoom(!furnished)
+    if (userEdited.current) return
+    setPrompt(text)
+    setGenerated(true)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- on opening only
+  }, [open])
 
   // Every opening of the gallery starts on the newest picture. The sheet stays
   // mounted between openings, so whatever the last one left behind — a failed
@@ -159,18 +187,20 @@ export function RenderSheet({
     try {
       setPhase("rendering")
       track("render_started")
-      const { job_id } = await createRender(blob, prompt, roomId)
+      // The user's own words as they are; an emptied box falls back to the scene's prompt, which
+      // also spares the paid description step on the server.
+      let sent = prompt
+      if (!sent.trim()) {
+        sent = sceneNow().text
+        userEdited.current = false
+        setPrompt(sent)
+        setGenerated(true)
+      }
+      const { job_id } = await createRender(blob, sent, roomId)
       const outcome = await waitForRender(job_id, controller.signal)
       const first: Version = { url: absolute(outcome.url), key: outcome.key, panorama }
       setVersions([first])
       setActive(0)
-      // The prompt the picture was actually made from: when the user wrote none
-      // this is the generated one, ready to edit for the next go (and sent as
-      // theirs, so the next render skips the description step).
-      if (!prompt.trim() && outcome.prompt) {
-        setPrompt(outcome.prompt)
-        setGenerated(true)
-      }
       setPhase("done")
       // A 360° picture spreads its pixels over the whole room, so the first
       // render is too soft to look around in. The 4K copy is made at once and
@@ -444,7 +474,7 @@ export function RenderSheet({
                 <div className="mt-2 flex flex-col gap-2">
                   <textarea
                     value={prompt}
-                    onChange={(e) => { setPrompt(e.target.value); setGenerated(false) }}
+                    onChange={(e) => { setPrompt(e.target.value); setGenerated(false); userEdited.current = true }}
                     placeholder={t("render.placeholder")}
                     aria-label={t("render.placeholder")}
                     maxLength={2000}
@@ -452,12 +482,23 @@ export function RenderSheet({
                     disabled={busy}
                     className="w-full resize-none rounded-2xl border border-transparent bg-gray-100 px-4 py-3 text-sm text-gray-900 placeholder:text-gray-400 transition focus:border-brand/40 focus:bg-white focus:outline-none focus:ring-4 focus:ring-brand/10 disabled:opacity-60"
                   />
-                  {done && generated && prompt && (
+                  {generated && prompt && (
                     <p className="text-xs text-gray-400">{t("render.avtomatik_tavsif")}</p>
                   )}
                 </div>
               )}
+              {/* Folded, the box still shows what will be sent: the description is written
+                  from the room, and the user can see it is there before opening it. */}
+              {!editPrompt && prompt && (
+                <p className="mt-1 line-clamp-2 text-xs text-gray-400" data-testid="render-prompt-preview">{prompt}</p>
+              )}
             </div>
+
+            {mode === "render" && emptyRoom && !busy && (
+              <p role="note" className="-mb-1 rounded-xl bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">
+                {t("render.bosh_xona")}
+              </p>
+            )}
 
             <div className="flex gap-3">
               {done && (

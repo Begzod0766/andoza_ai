@@ -1,10 +1,10 @@
-import { useEffect, useMemo } from "react";
+import { useEffect } from "react";
 import { useThree } from "@react-three/fiber";
 import { capturePanoramaCanvas, panoramaSeamYaw } from "@/lib/panorama360";
 import { useRoomStore } from "@/store/roomStore";
 import { placedFurnitureBoxes } from "@/features/studio/nextFurnitureSpot";
 import { SNAP_EVENT, type SnapRequest } from "@/lib/panoramaSnap";
-import { roomCentreWorld } from "@/lib/roomCentre";
+import { cameraSpotWorld } from "@/lib/roomCentre";
 import type { RoomGeometry } from "@/store/roomStore";
 
 /**
@@ -15,8 +15,9 @@ import type { RoomGeometry } from "@/store/roomStore";
  * the user happens to be looking at.
  */
 export function PanoramaSnap({ geometry }: {
-  /** The room's outline. The snapshot is taken from the middle of the floor —
-   *  `roomCentreWorld` — and not from the world origin, which is only the
+  /** The room's outline. The snapshot is taken from the middle of the floor, or
+   *  the nearest free floor when furniture stands there — `cameraSpotWorld` —
+   *  and not from the world origin, which is only the
    *  middle of a rectangle. In a drawn L-shaped room the origin is the mean of
    *  the outline's vertices and sits in the cut-away notch, so the render sheet
    *  used to send the gateway a panorama of the inside of a wall. */
@@ -24,20 +25,17 @@ export function PanoramaSnap({ geometry }: {
 }) {
   const { gl, scene, invalidate } = useThree();
 
-  // Keyed on the outline's own numbers, because the store replaces the
-  // geometry object on every unrelated design change and this component is
-  // mounted for the whole life of the scene.
-  const eyeKey = JSON.stringify([geometry.vertices ?? null, geometry.walls.map((w) => [w.id, w.length])]);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const eye = useMemo(() => roomCentreWorld(geometry), [eyeKey]);
-
   useEffect(() => {
     const handler = (e: Event) => {
       const request = (e as CustomEvent<SnapRequest>).detail;
       try {
         // Turned so the picture's seam, which the render service blurs, is not on the furniture (kitchen
         // re-check 2026-11-19). Read at the moment of the request: the room as it is now. A rug lies flat.
-        const pieces = placedFurnitureBoxes(useRoomStore.getState()).filter((p) => p.role !== "rug")
+        const boxes = placedFurnitureBoxes(useRoomStore.getState());
+        // Clear of the furniture (cameraSpotWorld): never from inside the sofa. The 360 view
+        // stands at the same point, so the user looks round what is sent.
+        const eye = cameraSpotWorld(geometry, boxes);
+        const pieces = boxes.filter((p) => p.role !== "rug")
           .map((p) => ({ x: p.x / 1000, z: p.y / 1000, w: p.w, d: p.d, rotation: p.rotation }));
         request.resolve(capturePanoramaCanvas(gl, scene, eye, panoramaSeamYaw(eye, pieces)));
       } catch {
@@ -48,7 +46,7 @@ export function PanoramaSnap({ geometry }: {
     };
     window.addEventListener(SNAP_EVENT, handler);
     return () => window.removeEventListener(SNAP_EVENT, handler);
-  }, [gl, scene, eye, invalidate]);
+  }, [gl, scene, geometry, invalidate]);
 
   return null;
 }
