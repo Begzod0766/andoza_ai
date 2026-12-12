@@ -88,6 +88,11 @@ class Wallpaper(Base):
         comment="Fixed panel height in cm — mural-style oboy sold as one "
                 "piece rather than a roll (e.g. a photo wallpaper panel)",
     )
+    rapport_cm: Mapped[float | None] = mapped_column(
+        Numeric(6, 1),
+        nullable=True,
+        comment="Pattern repeat height in cm",
+    )
     total_length_m: Mapped[float | None] = mapped_column(
         Numeric(6, 2),
         nullable=True,

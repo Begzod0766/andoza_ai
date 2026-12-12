@@ -85,6 +85,7 @@ def _out(w: Wallpaper, request: Request) -> WallpaperOut:
         description=w.description,
         width_cm=float(w.width_cm) if w.width_cm is not None else None,
         height_cm=float(w.height_cm) if w.height_cm is not None else None,
+        rapport_cm=float(w.rapport_cm) if w.rapport_cm is not None else None,
         total_length_m=float(w.total_length_m) if w.total_length_m is not None else None,
         url=absolute_media_url(request, w.storage_key),
         original_url=absolute_media_url(request, w.original_storage_key) if w.original_storage_key else None,
