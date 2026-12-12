@@ -388,7 +388,10 @@ def _parse_pattern(p: object, base_color: str) -> dict | None:
     if kind is None:
         return None
     accent_kind = p["accent_kind"] if p.get("accent_kind") in ACCENT_KINDS else "other"
-    accent = _hex(p.get("accent_color")) or _ACCENT_DEFAULT.get(accent_kind) or _darker(base_color)
+    accent = _distinct_accent(base_color, _hex(p.get("accent_color")),
+                              _ACCENT_DEFAULT.get(accent_kind), _darker(base_color))
+    if accent is None:
+        return None
     out: dict = {"type": kind, "accent_color": accent, "accent_kind": accent_kind}
     if kind == "chevron":
         return _parse_chevron(p, out)
@@ -417,6 +420,20 @@ def _parse_pattern(p: object, base_color: str) -> dict | None:
         return out
     out["orientation"] = p["orientation"] if p.get("orientation") in ORIENTATIONS else "vertical"
     return out
+
+
+#: An accent this close to the base colour (RGB distance) can't be seen: the window wall of
+#: classroom 28b77c10 (2026-12-12) came back black with a black chevron band.
+_ACCENT_MIN_DIST = 48.0
+
+
+def _distinct_accent(base: str, *candidates: str | None) -> str | None:
+    """The first candidate accent that stands out from *base*; ``None`` when none does (the
+    pattern is then dropped: an invisible pattern only hides a frame that saw it)."""
+    for c in candidates:
+        if c and _rgb_distance(c, base) >= _ACCENT_MIN_DIST:
+            return c
+    return None
 
 
 def _angle(v: object) -> float:
@@ -840,7 +857,9 @@ _PROMPT = (
     "slanted bands and arrows are paint with a wall_pattern. The dominant colour is the "
     "colour of the wall surface itself that covers the largest area of the wall: not the "
     "brightest highlight, a reflection, a lit spot or a shadow. On a striped wall it is the "
-    "background the stripes run over, even when the stripes are brighter. When you pick "
+    "background the stripes run over, even when the stripes are brighter; a chevron band or "
+    "slanted bands over part of the wall do not change it: it is the plain wall around them. "
+    "When you pick "
     "the colour, ignore everything mounted on or standing in front of the wall: TVs, "
     "monitors and other screens, lights and lamps, windows, doors, pictures, furniture, "
     "decor and people (they still go into objects below). A dark wall stays dark even "
@@ -1020,6 +1039,94 @@ def crop_mural(data: bytes, box: list[float]) -> bytes | None:
         return None
 
 
+# ── backlit frames ────────────────────────────────────────────────────────
+# Facing a window the phone exposes for the daylight and the wall around it comes out far
+# darker than it is: classroom 28b77c10 (2026-12-12) had its yellow window wall (windows over
+# 46 % of it) come back #000000 with a #000000 chevron band. Measured here, free (no AI call).
+#: A pixel at or above this grey level is blown out (a window, a lamp).
+_BLOWN_PX = 235
+#: A frame is backlit when at least this share of it is blown out ...
+_BACKLIT_BLOWN_SHARE = 0.10
+#: ... and the median grey of the rest is below this (the wall underexposed).
+_BACKLIT_REST_MEDIAN = 100
+#: A backlit frame is brightened (linear gain, at most _LIFT_MAX) so the rest's median
+#: reaches this grey level; the window, already white, stays white.
+_LIFT_TARGET = 125
+_LIFT_MAX = 1.8
+_LIFT_MIN = 1.15
+#: A wall answer this dark (luminance 0…1) from a backlit frame or a wall mostly window,
+#: or this light from a backlit frame, is kept below FINISH_CONFIDENCE_MIN: the Studio then
+#: shows it unticked instead of painting the wall black. Another frame of the wall wins.
+_DARK_LUM = 0.12
+_LIGHT_LUM = 0.94
+_WINDOW_WALL_SHARE = 0.3
+EXTREME_CONFIDENCE = 0.45
+
+
+def frame_light(data: bytes) -> tuple[bool, float]:
+    """``(backlit, gain)`` of a frame: whether a bright window has left the rest of it
+    underexposed, and the gain that brings the rest back (1.0 when not backlit or unreadable)."""
+    from PIL import Image, ImageOps, UnidentifiedImageError
+
+    try:
+        with Image.open(io.BytesIO(data)) as im:
+            im = ImageOps.exif_transpose(im).convert("L")
+            im.thumbnail((160, 160))
+            hist = im.histogram()
+    except (UnidentifiedImageError, OSError, ValueError):
+        return False, 1.0
+    total = sum(hist)
+    rest = hist[:_BLOWN_PX]
+    n_rest = sum(rest)
+    if not total or not n_rest or (total - n_rest) / total < _BACKLIT_BLOWN_SHARE:
+        return False, 1.0
+    acc, median = 0, 0
+    for level, count in enumerate(rest):
+        acc += count
+        if acc * 2 >= n_rest:
+            median = level
+            break
+    if median >= _BACKLIT_REST_MEDIAN:
+        return False, 1.0
+    return True, min(_LIFT_MAX, _LIFT_TARGET / max(median, 1))
+
+
+def relight(data: bytes, media_type: str) -> tuple[bytes, str, bool]:
+    """A wall frame as sent to the model: a backlit one brightened (as JPEG). Returns
+    ``(bytes, media type, backlit)``; anything unreadable goes as it came."""
+    from PIL import Image, ImageOps, UnidentifiedImageError
+
+    backlit, gain = frame_light(data)
+    if not backlit or gain < _LIFT_MIN:
+        return data, media_type, backlit
+    try:
+        with Image.open(io.BytesIO(data)) as im:
+            im = ImageOps.exif_transpose(im).convert("RGB")
+            lut = [min(255, round(v * gain)) for v in range(256)]
+            out = io.BytesIO()
+            im.point(lut * 3).save(out, "JPEG", quality=90)
+            return out.getvalue(), "image/jpeg", True
+    except (UnidentifiedImageError, OSError, ValueError):
+        return data, media_type, True
+
+
+def _luminance(color: str) -> float:
+    r, g, b = (int(color[i:i + 2], 16) for i in (1, 3, 5))
+    return (0.299 * r + 0.587 * g + 0.114 * b) / 255
+
+
+def guard_extreme(wall: dict, backlit: bool, share: float) -> bool:
+    """Keep a near-black answer from a backlit frame or a wall that is mostly window (*share*
+    ≥ :data:`_WINDOW_WALL_SHARE`), or a near-white one from a backlit frame, below the
+    confidence the Studio applies. Changes *wall* in place; ``True`` when it did."""
+    lum = _luminance(wall["color"])
+    if not (lum < _DARK_LUM and (backlit or share >= _WINDOW_WALL_SHARE)
+            or lum > _LIGHT_LUM and backlit):
+        return False
+    wall["confidence"] = min(wall.get("confidence", 0.0), EXTREME_CONFIDENCE)
+    return True
+
+
 #: Stores a mural crop (JPEG bytes) and returns ``{"image_key", "image_url"}``; the router
 #: passes one bound to the room, tests a fake. No crop is kept without one.
 StoreImage = Callable[[bytes], Awaitable[dict]]
@@ -1069,6 +1176,33 @@ def room_hint(scan_objects: list[dict] | None) -> str:
     return f" The 3D scan found {rows_txt}{chairs_txt} in this room."
 
 
+#: Told on a wall with a window: facing the daylight the phone exposes for the window and the
+#: wall around it comes out far darker than it is (classroom 28b77c10, 2026-12-12: the yellow
+#: window wall came back #000000).
+_WINDOW_NOTE = (" The window is far brighter than the wall, so the wall around it may look "
+                "darker in the image than it is: report its colour as in normal room light.")
+
+
+def window_share(wall_id: str, geometry: dict | None, ceiling_h: float | None) -> float:
+    """How much of the wall's area (length × *ceiling_h*, 2.7 m when unknown) its windows
+    cover, 0…1; 0 for an unknown wall."""
+    walls = (geometry or {}).get("walls") if isinstance(geometry, dict) else None
+    wall = next((w for w in walls or [] if isinstance(w, dict) and str(w.get("id")) == wall_id),
+                None)
+    length = _number(wall.get("length")) if wall else None
+    if not length or length <= 0:
+        return 0.0
+    h = _number(ceiling_h)
+    h = h if h and 1.5 <= h <= 6 else 2.7
+    area = 0.0
+    for e in wall.get("elements") or []:
+        if isinstance(e, dict) and e.get("type") == "deraza":
+            w, eh = _number(e.get("width")), _number(e.get("height"))
+            if w and eh and w > 0 and eh > 0:
+                area += min(w, length) * min(eh, h)
+    return max(0.0, min(1.0, area / (length * h)))
+
+
 def wall_context(wall_id: str, geometry: dict | None, ceiling_h: float | None,
                  hint: str = "") -> str:
     """What the scan knows about one wall, for its call: length, height and its windows and
@@ -1093,7 +1227,10 @@ def wall_context(wall_id: str, geometry: dict | None, ceiling_h: float | None,
             kinds.append(word)
     if kinds:
         text += (", with " if parts else " with ") + " and ".join(kinds)
-    return text + "." + hint
+    text += "."
+    if "a window" in kinds:
+        text += _WINDOW_NOTE
+    return text + hint
 
 
 async def analyze_finish(
@@ -1128,6 +1265,10 @@ async def analyze_finish(
     the desk rows and chairs in *scan_objects* (:func:`wall_context`). A ceiling projector
     counted on the ceiling frames joins the objects when no wall saw one.
 
+    A wall frame left underexposed by a bright window is sent brightened (:func:`relight`),
+    and a near-black (or washed-out) answer from it, or from a wall that is mostly window,
+    is kept below :data:`FINISH_CONFIDENCE_MIN` (:func:`guard_extreme`).
+
     A mural the model boxed in a frame is cropped from that frame and kept through
     *store_image* (our storage, never a link elsewhere) before the frames are deleted.
 
@@ -1146,7 +1287,18 @@ async def analyze_finish(
             path.write_bytes(data)
             return base64.b64encode(path.read_bytes()).decode("ascii"), media_type
 
-        encoded = [encode("", d, t, i) for i, (d, t) in enumerate(images)]
+        backlit = [False] * len(images)
+        sent = list(images)
+        if source == "scan_frames":
+            # The model sees a backlit frame brightened; the mural crop uses the original.
+            lit = await asyncio.to_thread(lambda: [relight(d, t) for d, t in images])
+            sent = [(d, t) for d, t, _ in lit]
+            backlit = [b for _, _, b in lit]
+            if any(backlit):
+                log.info("finish_frame_light", room_id=room_id, frames=len(images),
+                         backlit=sum(backlit),
+                         lifted=sum(1 for (a, _), (b, _) in zip(images, sent) if a is not b))
+        encoded = [encode("", d, t, i) for i, (d, t) in enumerate(sent)]
         surf_encoded = [encode("s", d, t, i) for i, (d, t, _) in enumerate(surfaces)]
         surf_kinds = [k for _, _, k in surfaces]
         labels = [
@@ -1192,6 +1344,9 @@ async def analyze_finish(
                                                 [labels[i] for i in idx],
                                                 wall_context(wid, geometry, ceiling_h, hint)))
                 walls, floor = parse_finish_answer(answer, len(idx))
+                share = window_share(wid, geometry, ceiling_h)
+                guarded = sum(guard_extreme(w, backlit[idx[w["image_index"]]], share)
+                              for w in walls)
                 for w in walls:  # this call's image order -> the request's, for the crop
                     if "_image_index" in w.get("mural", {}):
                         w["mural"]["_image_index"] = idx[w["mural"]["_image_index"]]
@@ -1200,7 +1355,8 @@ async def analyze_finish(
                 log.info("finish_wall_objects", room_id=room_id, wall=wid, frames=len(idx),
                          given=_type_counts(answer.get("objects") if isinstance(answer, dict)
                                             else None),
-                         kept=_type_counts(objects), murals_given=_murals_given(answer))
+                         kept=_type_counts(objects), murals_given=_murals_given(answer),
+                         backlit=sum(backlit[i] for i in idx), extreme=guarded)
                 extras.append((wid, objects))
                 _vote(chairs, walls)
                 return wid, walls, floor, _patterns_given(answer)
