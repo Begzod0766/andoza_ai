@@ -40,6 +40,7 @@ from app.routers.admin_catalog import (
 from app.routers.wallpapers import _EXT_BY_TYPE, _out as _wallpaper_out, read_wallpaper_image
 from app.schemas.order import OrderStatusUpdate, SellerOrderOut
 from app.services.order_status import SELLER_CAN_CANCEL, change_status
+from app.services.admin_notify import notify_admin
 from app.services.push import notify
 from app.services.wallpaper_cleanup import CleanupError, clean_wallpaper
 from app.schemas.wallpaper import WallpaperOut
@@ -143,6 +144,11 @@ async def get_store(current_user: CurrentUser, db: DbSession) -> Store | None:
     return await _own_store(db, current_user)
 
 
+def _store_item(store: Store, resubmit: bool = False) -> dict:
+    """What the admin's Telegram message says about a shop application."""
+    return {"name": store.name, "district": store.district, "phone": store.phone, "resubmit": resubmit}
+
+
 @router.post(
     "/store",
     response_model=SellerStoreOut,
@@ -171,6 +177,7 @@ async def apply_for_store(body: StoreApply, current_user: CurrentUser, db: DbSes
     await db.flush()
     await db.refresh(store)
     logger.info("seller_applied", store_id=str(store.id), user_id=str(current_user.id))
+    notify_admin(db, "store_application", _store_item(store))
     return store
 
 
@@ -187,18 +194,24 @@ async def resubmit_store(current_user: CurrentUser, db: DbSession) -> Store:
     store.moderation_note = None
     await db.flush()
     await db.refresh(store)
+    notify_admin(db, "store_application", _store_item(store, resubmit=True))
     return store
 
 
 @router.patch("/store", response_model=SellerStoreOut, summary="Edit the caller's own shop")
 async def update_store(body: SellerStoreUpdate, current_user: CurrentUser, db: DbSession) -> Store:
     store = await _require_store(db, current_user)
+    changed = []
     for field, value in body.model_dump(exclude_unset=True).items():
         if field == "name" and value is not None:
             value = value.strip()
+        if getattr(store, field) != value:
+            changed.append(field)
         setattr(store, field, value)
     await db.flush()
     await db.refresh(store)
+    if changed:
+        notify_admin(db, "store_update", {"store_name": store.name, "fields": changed}, group=str(store.id))
     if store.status == "approved":
         _invalidate_after_commit(db, "stores:")
         _invalidate_after_commit(db, "furniture:")
@@ -339,6 +352,11 @@ async def upload_furniture(
     if not style_list:
         enqueue_style_after_commit(db, str(furniture.id))
     logger.info("seller_model_uploaded", id=str(furniture.id), store_id=str(store.id), user_id=str(current_user.id))
+    notify_admin(
+        db, "product",
+        {"type": "model", "name": furniture.name_uz, "price_uzs": furniture.price_uzs, "store_name": store.name},
+        group=str(store.id),
+    )
     return _out(furniture, request)
 
 
@@ -552,6 +570,11 @@ async def create_wallpaper(
     await _flush_new_image(db)
     await db.refresh(w, attribute_names=["created_at"])
     logger.info("seller_wallpaper_added", id=str(w.id), store_id=str(store.id), user_id=str(current_user.id))
+    notify_admin(
+        db, "product",
+        {"type": "wallpaper", "name": w.name, "price_uzs": w.price_uzs, "store_name": store.name},
+        group=str(store.id),
+    )
     return _wallpaper_out(w, request)
 
 
@@ -611,6 +634,12 @@ async def update_wallpaper(
     else:
         await db.flush()
     logger.info("seller_wallpaper_updated", id=str(w.id), user_id=str(current_user.id))
+    if resubmit:
+        notify_admin(
+            db, "product",
+            {"type": "wallpaper", "name": w.name, "price_uzs": w.price_uzs, "store_name": store.name, "resubmit": True},
+            group=str(store.id),
+        )
     return _wallpaper_out(w, request)
 
 

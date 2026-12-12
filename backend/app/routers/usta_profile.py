@@ -21,6 +21,7 @@ from app.models.room import Room
 from app.models.usta import Usta
 from app.models.user import User
 from app.routers.admin_catalog import _invalidate_after_commit
+from app.services.admin_notify import notify_admin
 from app.services.push import notify
 from app.schemas.usta_profile import UstaApply, UstaLeadOut, UstaLeadUpdate, UstaProfileOut, UstaProfileUpdate
 
@@ -49,6 +50,14 @@ async def _require_profile(db: DbSession, user) -> Usta:
 async def get_profile(current_user: CurrentUser, db: DbSession) -> Usta | None:
     # null, not 404: "no profile yet" is the normal first state.
     return await _own_profile(db, current_user)
+
+
+def _usta_item(usta: Usta, resubmit: bool = False) -> dict:
+    """What the admin's Telegram message says about an usta application."""
+    return {
+        "name": usta.name, "category": usta.category, "district": usta.district,
+        "phone": usta.phone, "resubmit": resubmit,
+    }
 
 
 @router.post(
@@ -81,6 +90,7 @@ async def apply_as_usta(body: UstaApply, current_user: CurrentUser, db: DbSessio
     await db.flush()
     await db.refresh(usta)
     logger.info("usta_applied", usta_id=str(usta.id), user_id=str(current_user.id))
+    notify_admin(db, "usta_application", _usta_item(usta))
     return usta
 
 
@@ -97,6 +107,7 @@ async def resubmit_profile(current_user: CurrentUser, db: DbSession) -> Usta:
     usta.moderation_note = None
     await db.flush()
     await db.refresh(usta)
+    notify_admin(db, "usta_application", _usta_item(usta, resubmit=True))
     return usta
 
 

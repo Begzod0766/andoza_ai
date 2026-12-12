@@ -76,6 +76,14 @@ class Settings(BaseSettings):
     # as a file, never committed). Empty or missing file = pushes are off.
     FIREBASE_CREDENTIALS_FILE: str = ""
 
+    # Admin notifications in Telegram (app/services/admin_notify.py): a new shop
+    # application, uploaded products, a new order... Either empty = off.
+    TELEGRAM_ADMIN_BOT_TOKEN: str = ""
+    TELEGRAM_ADMIN_CHAT_ID: str = ""
+    # Seconds a burst of events of one kind (one shop's uploads) is collected
+    # before it goes out as one message.
+    ADMIN_NOTIFY_DEBOUNCE_S: int = 180
+
     # ------------------------------------------------------------------ #
     # SMS Gateway  (Eskiz or Playmobile)
     # ------------------------------------------------------------------ #

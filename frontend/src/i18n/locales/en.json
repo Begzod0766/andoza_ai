@@ -2896,7 +2896,16 @@
         "col_items": "Items",
         "col_sum": "Total",
         "col_status": "Status",
-        "more": "Show more"
+        "more": "Show more",
+        "filter_status": "Status",
+        "filter_store": "Shop",
+        "reset": "Reset filters",
+        "empty_filtered": "No orders match these filters.",
+        "empty_none": "New orders will show up here.",
+        "delivery": "Delivery",
+        "payment": "Payment",
+        "not_given": "Not specified",
+        "stages": "Order stages"
       },
       "products": {
         "kind": "Kind",
