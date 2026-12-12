@@ -147,13 +147,46 @@ describe('AdminOrders', () => {
     expect(screen.queryByText('Chilonzor 5')).toBeNull()
   })
 
-  it('a phone row shows a short sum, and the wide columns wait for md', async () => {
+  it('a phone row shows a short sum; the date waits for md, phone and items for lg', async () => {
     api.listAdminOrders.mockResolvedValue([order()])
     mount()
     const row = await screen.findByRole('button', { name: /AAAABBBB/ })
     expect(within(row).getByText("4.5 mln so'm")).toHaveClass('md:hidden')
     expect(within(row).getByText('4 500 000 soʻm')).toHaveClass('hidden', 'md:inline')
-    expect(within(row).getByText('+998 90 123 45 67')).toHaveClass('hidden', 'md:block')
+    expect(within(row).getByText('+998 90 123 45 67')).toHaveClass('hidden', 'lg:block')
+    expect(within(row).getAllByRole('cell')[3]).toHaveClass('hidden', 'md:block')
+  })
+
+  it('an open order shows its stage track, payment, and keeps cancel apart from the next step', async () => {
+    api.listAdminOrders.mockResolvedValue([order({ status: 'gathering', payment_method: 'card' })])
+    mount()
+    await open()
+    const track = screen.getByRole('list', { name: 'Buyurtma bosqichlari' })
+    expect(within(track).getAllByRole('listitem')).toHaveLength(4)
+    expect(within(track).getByText("Yig'ilmoqda").closest('li')).toHaveAttribute('aria-current', 'step')
+    expect(screen.getByText('Karta')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: '+998 90 123 45 67' })).toHaveAttribute('href', 'tel:+998901234567')
+    expect(screen.getByRole('button', { name: 'Bekor qilish' })).toHaveClass('ml-auto')
+  })
+
+  it('a delivered order says it is finished instead of offering actions', async () => {
+    api.listAdminOrders.mockResolvedValue([order({ status: 'delivered', phone: null, payment_method: null })])
+    mount()
+    await open()
+    expect(screen.getByText('Bu buyurtma yakunlangan')).toBeInTheDocument()
+    expect(screen.getAllByText("Ko'rsatilmagan")).toHaveLength(2)
+  })
+
+  it('an empty filtered list offers to reset the filters', async () => {
+    api.listAdminOrders.mockResolvedValue([])
+    mount()
+    await screen.findByText('Buyurtma topilmadi.')
+    expect(screen.getByText("Yangi buyurtmalar shu yerda paydo bo'ladi.")).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Bugun' }))
+    expect(await screen.findByText("Tanlangan filtrlarga mos buyurtma yo'q.")).toBeInTheDocument()
+    fireEvent.click(screen.getAllByRole('button', { name: 'Filtrlarni tozalash' })[0])
+    await waitFor(() => expect(api.listAdminOrders).toHaveBeenLastCalledWith(called({ since: undefined })))
+    expect(screen.getByRole('button', { name: 'Butun davr' })).toHaveAttribute('aria-pressed', 'true')
   })
 
   it('closes the open row when a filter drops its order', async () => {
