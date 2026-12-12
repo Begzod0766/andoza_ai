@@ -288,7 +288,7 @@ def test_parse_accepts_panel_synonyms(raw_type):
 
 
 @pytest.mark.parametrize("raw, want", [
-    ("6B4A2E", "#6B4A2E"), ("#6b4a2e", "#6b4a2e"), ("#6B4A2EFF", "#6B4A2E"), ("#abc", "#AABBCC"),
+    ("6B4A2E", "#6B4A2E"), ("#6b4a2e", "#6b4a2e"), ("#6B4A2EFF", "#6B4A2E"), ("#a53", "#AA5533"),
 ])
 def test_parse_normalises_accent_hex(raw, want):
     walls, _ = parse_finish_answer({"walls": [_wall(wall_pattern={**_STRIPES, "accent_color": raw})]},
