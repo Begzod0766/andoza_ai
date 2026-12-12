@@ -16,6 +16,7 @@ import { buildTrimGeometry, resolveTrim, type ResolvedTrim } from "@/lib/trimPro
 import { useRoomStore, PLASTER_BASE_COLOR } from "@/store/roomStore";
 import { DOOR_IVORY } from "@/lib/doorStyles";
 import { aboveCovering, bandedSegments, tileBandM } from "@/lib/tileBand";
+import { decalPlacement, type WallDecal } from "@/lib/wallMural";
 import { WALLPAPER_WIDTH_M, OPENING_REVEAL_D, openingRevealDepth, noRaycast, FLOOR_COLORS } from "./constants";
 import { architraveFaces, drawsOpeningLining, hiddenByCamera } from "@/lib/flatOpenings";
 import { rendersAsAbcdRectangle } from "@/lib/borrowedOpenings";
@@ -510,6 +511,48 @@ function WallPanelGrid({
 }
 
 
+/** A texture by url from the shared cache: the first of `urls` that loads (null meanwhile). */
+function useFirstTexture(urls: readonly string[]): THREE.Texture | null {
+  const [tex, setTex] = useState<THREE.Texture | null>(null);
+  const key = urls.join("\n");
+  useEffect(() => {
+    const list = key ? key.split("\n") : [];
+    let cancelled = false;
+    let unsub = () => {};
+    const tryAt = (i: number) => {
+      if (cancelled) return;
+      if (i >= list.length) { setTex(null); return; }
+      const hit = peekSharedTexture(list[i]);
+      if (hit) { setTex(hit.tex); return; }
+      unsub = requestSharedTexture(list[i], (e) => { if (!cancelled) setTex(e.tex); }, () => tryAt(i + 1));
+    };
+    // The fallback first, so something shows at once; then the real picture replaces it.
+    const fb = list.length > 1 ? peekSharedTexture(list[list.length - 1]) : undefined;
+    if (fb) setTex(fb.tex);
+    tryAt(0);
+    return () => { cancelled = true; unsub(); };
+  }, [key]);
+  return tex;
+}
+
+/** One picture on the wall's inner face (an old mural), a few mm into the room so it never
+ *  z-fights with the finish. Placed in the face's own frame: local +X is "right" seen from inside. */
+function WallDecalMesh({ decal, lengthM, heightM }: { decal: WallDecal; lengthM: number; heightM: number }) {
+  const urls = decal.fallbackUrl ? [decal.url, decal.fallbackUrl] : [decal.url];
+  const tex = useFirstTexture(urls);
+  const { invalidate } = useThree();
+  useEffect(() => { invalidate(); }, [tex, invalidate]);
+  const { cxM, cyM, wM, hM } = decalPlacement(decal, lengthM, heightM);
+  if (!tex || wM <= 0 || hM <= 0) return null;
+  return (
+    <mesh position={[cxM, cyM, 0.004]} raycast={noRaycast} receiveShadow>
+      <planeGeometry args={[wM, hM]} />
+      <meshStandardMaterial map={tex} roughness={0.9} metalness={0} envMapIntensity={PAINT_FINISH.envMapIntensity}
+        polygonOffset polygonOffsetFactor={-2} polygonOffsetUnits={-2} />
+    </mesh>
+  );
+}
+
 /** A segment cut to a new height keeps its place along the wall; what follows its height (the
  *  texture's V repeat and start) is redone the way `makeSeg` works it out. */
 function recutSeg(seg: Seg, py: number, ph: number): Seg {
@@ -728,6 +771,22 @@ export const Wall = memo(function Wall({ wallId, length, height, thickness, cove
           plaster={plaster}
         />
       ))}
+      {!plaster && covering.decals?.length ? (() => {
+        // The inner face's frame, as the selection outline works it out.
+        const faceDir = axis === 'X' ? (innerFaceDir ?? (cz <= 0 ? 1 : -1)) : (innerFaceDir ?? (cx >= 0 ? -1 : 1));
+        const ry = axis === 'X' ? (faceDir > 0 ? 0 : Math.PI) : (faceDir > 0 ? Math.PI / 2 : -Math.PI / 2);
+        const off = thickness / 2;
+        const pos: [number, number, number] = axis === 'X'
+          ? [cx, height / 2, cz + faceDir * off]
+          : [cx + faceDir * off, height / 2, cz];
+        return (
+          <group position={pos} rotation={[0, ry, 0]}>
+            {covering.decals.map((d, i) => (
+              <WallDecalMesh key={`${i}-${d.url.slice(0, 64)}`} decal={d} lengthM={length} heightM={height} />
+            ))}
+          </group>
+        );
+      })() : null}
       {panelSettings?.enabled && (
         <WallPanelGrid
           wallLengthM={length}

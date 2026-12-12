@@ -11,6 +11,7 @@ import type { TrimState } from '@/lib/trimProfiles'
 import type { PlasterState } from '@/lib/plasterLayer'
 import type { DemolitionState, DemolitionSuggestions, ScreedState } from '@/lib/demolition'
 import type { ExistingFinish } from '@/lib/existingFinish'
+import type { WallDecal } from '@/lib/wallMural'
 import type { RiserAt } from '@/lib/plumbingRuns'
 
 export interface WallElement {
@@ -269,6 +270,8 @@ export type WallCovering = (
   /** The stage it was put on in, when that was Suvoq or Shpaklovka (spec 2026-11-18): the 3D shows
    *  it from that stage on. Absent: plaster belongs to Suvoq, anything else to Bo'yoq (stageView). */
   stage?: 'suvoq' | 'shpaklovka'
+  /** Pictures on the wall face over the finish (render-only: an old mural, lib/wallMural). */
+  decals?: WallDecal[]
 }
 
 export interface WallPanelSettings {

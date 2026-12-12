@@ -249,7 +249,7 @@ async def test_log_counts_parsed_wall_fields_and_dropped_patterns():
     stripes = {"type": "stripes", "accent_color": "#5A3A22", "accent_kind": "wood",
                "accent_width_m": 0.12, "spacing_m": 1.2, "orientation": "vertical"}
     # A missing width is filled in since 2026-12-11; an unknown type is still dropped.
-    unknown = {**stripes, "type": "zigzag"}
+    unknown = {**stripes, "type": "polka_dots"}
     by_wall = {"0": stripes, "1": unknown}
 
     class PerWall(FakeLLM):
