@@ -1,333 +1,300 @@
 /**
- * Hand-drawn room shape — the 4th "Yangi loyiha" entry point.
+ * Hand-drawn room — the «Xonani chizish» entry point (`/scan/draw`), also what
+ * the mobile app opens for «O'zingiz chizing».
  *
- * Tap out the room's corners on a grid-snapped canvas; once the shape is
- * closed it feeds into the exact same downstream pipeline the LiDAR scan
- * uses (see LidarPage.tsx): build a RoomGeometry, loadRoom() it into the
- * store, then hand off to the wizard's existing per-wall review steps.
+ * Draw the room wall by wall with a finger; each wall straightens and steps to
+ * 5 cm on its own, and the last one snaps onto the first corner to close the
+ * room. Once closed, the outline goes down the exact pipeline the LiDAR scan
+ * uses (see LidarPage.tsx): a RoomPayload into loadRoom(), then the wizard's
+ * `from=draw` path, which only asks the ceiling height before saving and
+ * opening the 3D studio.
  *
- * Coordinate transform and the tap-to-place idiom mirror
- * ChiroqPlanView.tsx's svgPointFromClient/placeAt pattern; header chrome
- * mirrors LidarPage.tsx/Photo360Page.tsx's full-screen dark scan flows.
+ * The pieces, kept apart on purpose:
+ *   features/roomDraw/machine.ts     interaction state (phases, undo/redo)
+ *   features/roomDraw/geometry.ts    the outline in mm → walls, area, payload
+ *   features/roomDraw/dimensions.ts  snapping, lengths, label layout
+ *   features/roomDraw/viewport.ts    zoom/pan (never touches mm)
+ *   features/roomDraw/DrawCanvas.tsx rendering + pointers
+ *   this page                        the controls around it
  */
-import { useRef, useState } from 'react'
+import { useEffect, useReducer, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
+import { Check, Pencil, Redo2, Trash2, Undo2, X } from 'lucide-react'
 import { useRoomStore } from '@/store/roomStore'
-import type { Wall } from '@/store/roomStore'
 import { Button } from '@/components/ui/Button'
+import { Dialog } from '@/components/ui/Dialog'
+import { DrawCanvas } from '@/features/roomDraw/DrawCanvas'
+import { drawReducer, initialDrawState, type Phase } from '@/features/roomDraw/machine'
+import { areaMm2, bounds, toRoomPayload, wallsOf, MIN_WALL_MM, MAX_WALL_MM } from '@/features/roomDraw/geometry'
+import { formatArea, formatLength, parseLengthInput } from '@/features/roomDraw/dimensions'
+import { haptic } from '@/features/roomDraw/haptics'
 
-type Point = [number, number] // [x, z] mm, already snapped to SNAP_MM
-
-/** Visual grid spacing — every 1m line is drawn and labeled. */
-const GRID_MM = 1000
-/** Placed points snap to this resolution — finer than the visible grid. */
-const SNAP_MM = 100
-/** Fixed logical drawing area (square), mm. Comfortably covers real rooms. */
-const CANVAS_MM = 8000
-/** Screen-pixel radius that counts as "tapped the first point" to close the shape. */
-const CLOSE_PX = 28
-const MIN_POINTS_TO_CLOSE = 3
 /** Matches the wizard's own displayed "typical" ceiling default. */
 const DEFAULT_CEILING_M = 2.7
 
-const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
-const snapMm = (mm: number) => Math.round(mm / SNAP_MM) * SNAP_MM
-
-/**
- * Signed area via the shoelace trapezoid formula, sum((x2-x1)*(z2+z1)).
- * In this SVG's z-down plan convention, a NEGATIVE sum means the points
- * wind clockwise on screen; a positive sum means counter-clockwise —
- * the winding RoomGeometry.vertices documents.
- */
-function isClockwise(points: Point[]): boolean {
-  let sum = 0
-  for (let i = 0; i < points.length; i++) {
-    const [x1, z1] = points[i]
-    const [x2, z2] = points[(i + 1) % points.length]
-    sum += (x2 - x1) * (z2 + z1)
-  }
-  return sum < 0
-}
-
-/** Polygon area (mm²) via the plain shoelace formula — same formula computeFloorArea uses. */
-function polygonAreaMm2(points: Point[]): number {
-  let area = 0
-  for (let i = 0; i < points.length; i++) {
-    const [x1, z1] = points[i]
-    const [x2, z2] = points[(i + 1) % points.length]
-    area += x1 * z2 - x2 * z1
-  }
-  return Math.abs(area) / 2
-}
+const HINT = {
+  idle: 'scan.draw.hint_idle',
+  placing_first_point: 'scan.draw.hint_first',
+  drawing_wall: 'scan.draw.hint_drawing',
+  wall_completed: 'scan.draw.hint_next',
+  closing_room: 'scan.draw.hint_closing',
+  room_completed: 'scan.draw.hint_done',
+} as const satisfies Record<Phase, string>
 
 export default function DrawRoomPage() {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const loadRoom = useRoomStore((s) => s.loadRoom)
 
-  const svgRef = useRef<SVGSVGElement | null>(null)
-  const [points, setPoints] = useState<Point[]>([])
-  const [closed, setClosed] = useState(false)
-  const [hover, setHover] = useState<Point | null>(null)
+  const [state, dispatch] = useReducer(drawReducer, initialDrawState)
+  const [fitSignal, setFitSignal] = useState(0)
+  const [reject, setReject] = useState(0)
+  const [rejectHint, setRejectHint] = useState(false)
+  const [editing, setEditing] = useState<number | null>(null)
+  const [confirm, setConfirm] = useState<'clear' | 'leave' | null>(null)
 
-  /** Client (screen) coords → this SVG's local (mm) coords, plus the
-   *  current px-per-local-unit scale — same idiom as ChiroqPlanView's
-   *  planPoint / svgPointFromClient. */
-  function svgPointFromClient(clientX: number, clientY: number) {
-    const svg = svgRef.current
-    if (!svg) return { x: 0, z: 0, pxPerUnit: 1 }
-    const pt = svg.createSVGPoint()
-    pt.x = clientX
-    pt.y = clientY
-    const m = svg.getScreenCTM()
-    if (!m) return { x: 0, z: 0, pxPerUnit: 1 }
-    const p = pt.matrixTransform(m.inverse())
-    return { x: p.x, z: p.y, pxPerUnit: m.a || 1 }
-  }
-
-  function handlePointerDown(e: React.PointerEvent<SVGSVGElement>) {
-    if (closed) return
-    const { x, z, pxPerUnit } = svgPointFromClient(e.clientX, e.clientY)
-
-    // (a) Tapping near the first point closes the shape, once there is
-    // enough of one to close.
-    if (points.length >= MIN_POINTS_TO_CLOSE) {
-      const [fx, fz] = points[0]
-      const distMm = Math.hypot(x - fx, z - fz)
-      const closeThresholdMm = CLOSE_PX / pxPerUnit
-      if (distMm <= closeThresholdMm) {
-        setClosed(true)
-        setHover(null)
-        return
-      }
+  // Side effects of what the reducer reports: haptics, the shake, framing the finished room.
+  const handledSeq = useRef(0)
+  useEffect(() => {
+    if (state.seq === handledSeq.current) return
+    handledSeq.current = state.seq
+    for (const e of state.events) {
+      if (e === 'axis') haptic('snap')
+      if (e === 'wall' || e === 'edit') haptic('wall')
+      if (e === 'close') haptic('close')
+      if (e === 'reject') { haptic('reject'); setReject((n) => n + 1); setRejectHint(true) }
     }
+    if (state.events.includes('close') && state.phase === 'room_completed') setFitSignal((n) => n + 1)
+    if (!state.events.includes('reject')) setRejectHint(false)
+  }, [state.seq, state.events, state.phase])
 
-    const snapped: Point = [clamp(snapMm(x), 0, CANVAS_MM), clamp(snapMm(z), 0, CANVAS_MM)]
-    setPoints((prev) => [...prev, snapped])
-  }
+  // Keyboard: Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z (or Ctrl+Y).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || editing !== null || confirm) return
+      const k = e.key.toLowerCase()
+      if (k === 'z' && !e.shiftKey) { e.preventDefault(); dispatch({ type: 'undo' }) }
+      else if ((k === 'z' && e.shiftKey) || k === 'y') { e.preventDefault(); dispatch({ type: 'redo' }) }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [editing, confirm])
 
-  function handlePointerMove(e: React.PointerEvent<SVGSVGElement>) {
-    if (closed) return
-    const { x, z } = svgPointFromClient(e.clientX, e.clientY)
-    setHover([clamp(snapMm(x), 0, CANVAS_MM), clamp(snapMm(z), 0, CANVAS_MM)])
-  }
-
-  function undo() {
-    if (closed) return
-    setPoints((prev) => prev.slice(0, -1))
-  }
-
-  function clearAll() {
-    setPoints([])
-    setClosed(false)
-  }
-
-  /** Explicit fallback for closing — the "Yopish" button. */
-  function tryClose() {
-    if (points.length >= MIN_POINTS_TO_CLOSE) setClosed(true)
-  }
+  const { outline, phase } = state
+  const walls = wallsOf(outline)
+  const hasDrawing = outline.vertices.length > 0
+  const canUndo = state.past.length > 0 || outline.vertices.length === 1
+  const canRedo = state.future.length > 0
+  const canClose = !outline.closed && outline.vertices.length >= 3
+  const lastWall = !outline.closed && walls.length ? walls[walls.length - 1] : null
+  const done = phase === 'room_completed'
 
   function handleContinue() {
-    if (points.length < MIN_POINTS_TO_CLOSE) return
-
-    // Guarantee counter-clockwise winding, per RoomGeometry.vertices' contract.
-    const ordered = isClockwise(points) ? [...points].reverse() : points
-
-    // One wall per drawn edge — the real shape, not its bounding box.
-    // Ids are always generic W1..Wn, NEVER A/B/C/D, regardless of point
-    // count: RoomScene's isLegacyAbcd check routes any exactly-4-walls
-    // literally named A/B/C/D into the legacy axis-aligned-rectangle
-    // renderer, which bakes in equal-opposite-walls/exact-90°-corners math.
-    // A hand-drawn quadrilateral that merely looks rectangular isn't
-    // guaranteed to be exactly axis-aligned, so it must always go through
-    // NWallRoomShell (the N-wall/polygon renderer) instead — generic ids
-    // are what routes it there.
-    const wallsMm: Wall[] = ordered.map((p, i) => {
-      const next = ordered[(i + 1) % ordered.length]
-      const length = Math.hypot(next[0] - p[0], next[1] - p[1])
-      return { id: `W${i + 1}`, length, elements: [] }
-    })
-
-    // loadRoom() takes the same payload shape the API returns (RoomPayload):
-    // wall lengths AND vertices in METRES — it multiplies both by 1000
-    // internally to build the store's mm-based RoomGeometry. Points on this
-    // canvas are tracked in mm (see the `Point` type above), so both must be
-    // converted here; passing them straight through fed loadRoom values
-    // already 1000x too large (a 3m wall became a 3000m wall), which
-    // produced a technically valid but astronomically oversized room — one
-    // the 3D camera's far plane never reaches, rendering as a blank canvas,
-    // and one the backend rejects outright (Wall.length must be < 25m), so
-    // the room was never actually saved either.
-    //
-    // Same call shape LidarPage.tsx uses: load into the store, then hand
-    // off to the wizard — no custom review/save UI here. `from=draw` tells
-    // the wizard the wall lengths are already exact (drawn, not guessed),
-    // so it only asks for ceiling height before saving and going straight
-    // into the 3D studio, skipping the per-wall review steps.
-    loadRoom({
-      geometry: {
-        walls: wallsMm.map((w) => ({ ...w, length: w.length / 1000 })),
-        vertices: ordered.map(([x, z]) => [x / 1000, z / 1000]),
-      },
-      ceiling_h: DEFAULT_CEILING_M,
-    })
+    if (!outline.closed) return
+    // Same call shape LidarPage.tsx uses: load into the store, then hand off
+    // to the wizard. `from=draw` = the lengths are exact, only the ceiling
+    // height is left to ask.
+    loadRoom(toRoomPayload(outline, DEFAULT_CEILING_M))
     navigate('/wizard?from=draw')
   }
 
-  const canClose = !closed && points.length >= MIN_POINTS_TO_CLOSE
-  const areaM2 = closed ? polygonAreaMm2(points) / 1_000_000 : null
+  function handleBack() {
+    if (state.past.length > 0 || hasDrawing) setConfirm('leave')
+    else navigate(-1)
+  }
+
+  const b = outline.closed ? bounds(outline.vertices) : null
 
   return (
     <div
       className="fixed inset-0 flex flex-col"
       style={{ background: 'radial-gradient(ellipse at center, #2A2545 0%, #1D1A2E 100%)' }}
     >
-      {/* Back */}
-      <button
-        onClick={() => navigate(-1)}
-        className="absolute top-14 left-5 z-10 w-10 h-10 rounded-full flex items-center justify-center border border-white/10 hover:bg-white/20 transition-colors"
-        style={{ background: 'rgba(255,255,255,0.12)', backdropFilter: 'blur(8px)' }}
-        aria-label={t('common.orqaga')}
-      >
-        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="white" strokeWidth="2" strokeLinecap="round">
-          <path d="M2 2l12 12M14 2L2 14" />
-        </svg>
-      </button>
-
-      {/* Header */}
-      <div className="pt-14 pb-2 px-16 flex flex-col items-center gap-1 text-center shrink-0">
-        <p className="text-white text-[20px] font-extrabold mt-12">{t('scan.draw.title')}</p>
-        <p className="text-white/60 text-[13px]">
-          {t('scan.draw.hint')}
-          {areaM2 !== null && <span className="text-white/80 font-semibold"> · {areaM2.toFixed(2)} {t('common.m2')}</span>}
-        </p>
+      {/* Header: back, title, one line of plain-language guidance. */}
+      <div className="shrink-0 flex items-start gap-3 px-4" style={{ paddingTop: 'max(env(safe-area-inset-top), 14px)' }}>
+        <button
+          onClick={handleBack}
+          className="w-11 h-11 shrink-0 rounded-full flex items-center justify-center border border-white/10 hover:bg-white/20 transition-colors"
+          style={{ background: 'rgba(255,255,255,0.12)' }}
+          aria-label={t('scan.draw.exit')}
+        >
+          <X size={18} color="white" />
+        </button>
+        <div className="flex-1 min-w-0 pt-0.5">
+          <h1 className="text-white text-[18px] font-extrabold leading-tight">{t('scan.draw.title')}</h1>
+          {/* Always two lines tall: a hint that changes length must not resize
+              the canvas mid-gesture (the room would slide under the finger). */}
+          <p className="text-white/70 text-[13px] leading-[18px] h-[36px] mt-0.5 overflow-hidden line-clamp-2" aria-live="polite" data-testid="draw-hint">
+            {rejectHint ? t('scan.draw.hint_rejected') : t(HINT[phase])}
+          </p>
+        </div>
       </div>
 
-      {/* Canvas */}
-      <div className="flex-1 min-h-0 mx-4 mb-3 rounded-3xl overflow-hidden border border-white/10 shadow-panel">
-        <svg
-          ref={svgRef}
-          viewBox={`0 0 ${CANVAS_MM} ${CANVAS_MM}`}
-          preserveAspectRatio="xMidYMid meet"
-          className="w-full h-full touch-none"
-          style={{ background: '#F0EDE5' }}
-          onPointerDown={handlePointerDown}
-          onPointerMove={handlePointerMove}
-          onPointerLeave={() => setHover(null)}
-          onContextMenu={(e) => e.preventDefault()}
-        >
-          {/* metre grid */}
-          {Array.from({ length: CANVAS_MM / GRID_MM }, (_, i) => (i + 1) * GRID_MM).map((v) => (
-            <g key={`v${v}`}>
-              <line x1={v} y1={0} x2={v} y2={CANVAS_MM} stroke="#DDD8CC" strokeWidth={8} />
-              <text x={v + 40} y={130} fontSize={130} fill="#9CA3AF">{v / 1000}m</text>
-            </g>
-          ))}
-          {Array.from({ length: CANVAS_MM / GRID_MM }, (_, i) => (i + 1) * GRID_MM).map((v) => (
-            <g key={`h${v}`}>
-              <line x1={0} y1={v} x2={CANVAS_MM} y2={v} stroke="#DDD8CC" strokeWidth={8} />
-              <text x={40} y={v - 30} fontSize={130} fill="#9CA3AF">{v / 1000}m</text>
-            </g>
-          ))}
+      {/* Live measurement while a wall is being drawn. */}
+      <div className="h-9 shrink-0 flex items-center justify-center">
+        {state.draft && state.gesture?.kind === 'draw' && outline.vertices.length > 0 && (() => {
+          const a = outline.vertices[outline.vertices.length - 1]
+          const len = Math.hypot(state.draft.end.x - a.x, state.draft.end.z - a.z)
+          if (len < 1) return null
+          return (
+            <span data-testid="live-length" className="px-3 py-1 rounded-full bg-white text-[#2A2545] text-[15px] font-extrabold tabular-nums shadow">
+              {formatLength(len)}
+            </span>
+          )
+        })()}
+      </div>
 
-          {/* completed polygon fill, once closed */}
-          {closed && (
-            <polygon
-              points={points.map(([x, z]) => `${x},${z}`).join(' ')}
-              fill="#2563EB"
-              opacity={0.12}
-            />
-          )}
-
-          {/* placed segments — each consecutive pair, in drawing order */}
-          {points.slice(1).map((p, idx) => (
-            <Segment key={`seg${idx}`} a={points[idx]} b={p} />
-          ))}
-          {/* closing edge, drawn only once the shape is closed */}
-          {closed && points.length >= 2 && (
-            <Segment a={points[points.length - 1]} b={points[0]} />
-          )}
-
-          {/* live rubber-band from the last point to the pointer, while drawing */}
-          {!closed && hover && points.length > 0 && (
-            <line
-              x1={points[points.length - 1][0]}
-              y1={points[points.length - 1][1]}
-              x2={hover[0]}
-              y2={hover[1]}
-              stroke="#2563EB"
-              strokeWidth={16}
-              strokeDasharray="60 40"
-              opacity={0.5}
-            />
-          )}
-
-          {/* placed corner points */}
-          {points.map(([x, z], i) => (
-            <circle key={`pt${i}`} cx={x} cy={z} r={i === 0 && canClose ? 130 : 90} fill="#3D5FD6" stroke="white" strokeWidth={20} />
-          ))}
-          {/* ring around the first point once closing is possible — the close target */}
-          {canClose && (
-            <circle cx={points[0][0]} cy={points[0][1]} r={260} fill="none" stroke="#F97316" strokeWidth={24} strokeDasharray="50 40" />
-          )}
-
-          {/* ghost of the next point about to be placed */}
-          {!closed && hover && (
-            <circle cx={hover[0]} cy={hover[1]} r={70} fill="none" stroke="#2563EB" strokeWidth={16} opacity={0.6} />
-          )}
-        </svg>
+      <div className="flex-1 min-h-0 mx-3 rounded-3xl overflow-hidden border border-white/10 shadow-panel">
+        <DrawCanvas state={state} dispatch={dispatch} onEditWall={setEditing} fitSignal={fitSignal} reject={reject} />
       </div>
 
       {/* Controls */}
-      <div
-        className="shrink-0 px-5 pt-2 flex flex-col gap-3"
-        style={{ paddingBottom: 'max(env(safe-area-inset-bottom), 24px)' }}
-      >
-        <div className="flex items-center justify-center gap-3">
-          {!closed && (
-            <Button variant="soft" size="sm" onClick={undo} disabled={points.length === 0}>
-              {t('common.orqaga')}
-            </Button>
-          )}
-          <Button variant="soft" size="sm" onClick={clearAll} disabled={points.length === 0}>
-            {t('scan.draw.clear')}
-          </Button>
-          {!closed && (
-            <Button variant="accent" size="sm" onClick={tryClose} disabled={!canClose}>
-              {t('common.yopish')}
+      <div className="shrink-0 w-full max-w-md self-center px-4 pt-3 flex flex-col gap-3" style={{ paddingBottom: 'max(env(safe-area-inset-bottom), 16px)' }}>
+        {/* Fixed-height info row (summary / last wall / nothing), for the same reason. */}
+        <div className="h-11 flex items-center justify-center">
+        {done && b ? (
+          <p data-testid="room-summary" className="text-center text-white/85 text-[14px] tabular-nums">
+            {t('scan.draw.summary', {
+              area: formatArea(areaMm2(outline.vertices)),
+              walls: walls.length,
+              width: formatLength(b.width),
+              depth: formatLength(b.depth),
+            })}
+          </p>
+        ) : lastWall ? (
+          <button
+            type="button"
+            onClick={() => setEditing(lastWall.index)}
+            className="flex items-center gap-2 px-4 h-11 rounded-full bg-white/10 border border-white/15 text-white text-[14px]"
+          >
+            <span className="text-white/70">{t('scan.draw.last_wall')}</span>
+            <span className="font-bold tabular-nums">{formatLength(lastWall.length)}</span>
+            <Pencil size={14} className="opacity-70" />
+          </button>
+        ) : null}
+        </div>
+
+        <div className="flex items-center justify-center gap-2">
+          <ToolButton label={t('scan.draw.undo')} onClick={() => dispatch({ type: 'undo' })} disabled={!canUndo}><Undo2 size={20} /></ToolButton>
+          <ToolButton label={t('scan.draw.redo')} onClick={() => dispatch({ type: 'redo' })} disabled={!canRedo}><Redo2 size={20} /></ToolButton>
+          <ToolButton label={t('scan.draw.clear')} onClick={() => setConfirm('clear')} disabled={!hasDrawing}><Trash2 size={20} /></ToolButton>
+          {canClose && (
+            <Button variant="accent" size="sm" leftIcon={<Check size={16} />} onClick={() => dispatch({ type: 'close' })} className="h-14 px-4 ml-1 whitespace-nowrap rounded-2xl">
+              {t('scan.draw.close_room')}
             </Button>
           )}
         </div>
 
-        {closed && (
+        {done && (
           <Button size="lg" className="w-full" onClick={handleContinue}>
             {t('scan.draw.next')}
           </Button>
         )}
       </div>
+
+      <LengthDialog
+        wallIndex={editing}
+        currentMm={editing !== null ? walls[editing]?.length ?? 0 : 0}
+        onClose={() => setEditing(null)}
+        onSave={(mm) => {
+          if (editing !== null) dispatch({ type: 'setLength', index: editing, mm })
+          setEditing(null)
+        }}
+      />
+
+      <Dialog
+        open={confirm !== null}
+        onOpenChange={(o) => { if (!o) setConfirm(null) }}
+        title={confirm === 'leave' ? t('scan.draw.leave_title') : t('scan.draw.clear_title')}
+        description={confirm === 'leave' ? t('scan.draw.leave_body') : t('scan.draw.clear_body')}
+      >
+        <div className="flex gap-2 justify-end mt-2">
+          <Button variant="soft" onClick={() => setConfirm(null)}>{t('scan.draw.cancel')}</Button>
+          <Button
+            variant="danger"
+            data-testid="confirm-yes"
+            onClick={() => {
+              if (confirm === 'clear') dispatch({ type: 'clear' })
+              else navigate(-1)
+              setConfirm(null)
+            }}
+          >
+            {confirm === 'leave' ? t('scan.draw.leave_yes') : t('scan.draw.clear_yes')}
+          </Button>
+        </div>
+      </Dialog>
     </div>
   )
 }
 
-/** One placed wall segment: the connecting line plus its live length label. */
-function Segment({ a, b }: { a: Point; b: Point }) {
-  const [ax, az] = a
-  const [bx, bz] = b
-  const mx = (ax + bx) / 2
-  const mz = (az + bz) / 2
-  const lengthM = Math.hypot(bx - ax, bz - az) / 1000
-  const label = `${lengthM.toFixed(2)} m`
-  const w = Math.max(360, label.length * 95 + 100)
-  const h = 260
+function ToolButton({ label, onClick, disabled, children }: { label: string; onClick(): void; disabled?: boolean; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      onClick={onClick}
+      disabled={disabled}
+      className="min-w-[64px] h-14 px-2 rounded-2xl flex flex-col items-center justify-center gap-0.5 text-white bg-white/10 border border-white/10 disabled:opacity-35 active:scale-95 transition-transform"
+    >
+      {children}
+      <span className="text-[11px] leading-none text-white/80">{label}</span>
+    </button>
+  )
+}
+
+/** Type an exact wall length, in metres. */
+function LengthDialog({ wallIndex, currentMm, onClose, onSave }: {
+  wallIndex: number | null
+  currentMm: number
+  onClose(): void
+  onSave(mm: number): void
+}) {
+  const { t } = useTranslation()
+  const [text, setText] = useState('')
+  const [error, setError] = useState(false)
+  useEffect(() => {
+    if (wallIndex !== null) { setText((Math.round(currentMm / 10) / 100).toFixed(2)); setError(false) }
+  }, [wallIndex, currentMm])
+
+  const submit = () => {
+    const mm = parseLengthInput(text)
+    if (mm === null || mm < MIN_WALL_MM || mm > MAX_WALL_MM) { setError(true); return }
+    onSave(mm)
+  }
 
   return (
-    <g>
-      <line x1={ax} y1={az} x2={bx} y2={bz} stroke="#3D5FD6" strokeWidth={26} strokeLinecap="round" />
-      <rect x={mx - w / 2} y={mz - h / 2} width={w} height={h} rx={60} fill="#2A2545" />
-      <text x={mx} y={mz} fontSize={160} fontWeight={700} fill="white" textAnchor="middle" dominantBaseline="central">
-        {label}
-      </text>
-    </g>
+    <Dialog
+      open={wallIndex !== null}
+      onOpenChange={(o) => { if (!o) onClose() }}
+      title={t('scan.draw.edit_length_title', { n: (wallIndex ?? 0) + 1 })}
+    >
+      <form onSubmit={(e) => { e.preventDefault(); submit() }} className="flex flex-col gap-3">
+        <label className="flex items-center gap-2">
+          <span className="sr-only">{t('scan.draw.edit_length_label')}</span>
+          <input
+            data-testid="length-input"
+            autoFocus
+            inputMode="decimal"
+            enterKeyHint="done"
+            value={text}
+            onChange={(e) => { setText(e.target.value); setError(false) }}
+            onFocus={(e) => e.currentTarget.select()}
+            aria-invalid={error}
+            className="flex-1 h-12 px-3 rounded-xl border border-black/15 text-[18px] font-bold tabular-nums bg-white text-[#1D1A2E]"
+          />
+          <span className="text-[16px] font-semibold opacity-70">m</span>
+        </label>
+        {error && (
+          <p role="alert" className="text-[13px] text-red-600">
+            {t('scan.draw.edit_length_invalid', { min: formatLength(MIN_WALL_MM), max: formatLength(MAX_WALL_MM) })}
+          </p>
+        )}
+        <div className="flex gap-2 justify-end">
+          <Button type="button" variant="soft" onClick={onClose}>{t('scan.draw.cancel')}</Button>
+          <Button type="submit" data-testid="length-save">{t('scan.draw.save')}</Button>
+        </div>
+      </form>
+    </Dialog>
   )
 }
