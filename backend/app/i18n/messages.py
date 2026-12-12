@@ -182,6 +182,7 @@ MESSAGES: dict[str, dict[str, str]] = _table(
     ("Murojaat topilmadi", "Обращение не найдено", "Inquiry not found"),
     ("So'rov topilmadi", "Запрос не найден", "Request not found"),
     ("Mahsulot topilmadi", "Товар не найден", "Product not found"),
+    ("Bu mahsulot tekshiruvni kutmayapti", "Этот товар не ожидает проверки", "This product is not awaiting review"),
     ("Xona topilmadi", "Комната не найдена", "Room not found"),
     ("Pin topilmadi yoki u yopiq", "Пин не найден или закрыт", "Pin not found or it is private"),
     # --- AI and Pinterest ----------------------------------------------

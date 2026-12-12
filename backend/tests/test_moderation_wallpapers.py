@@ -23,13 +23,13 @@ def test_pending_lists_wallpapers(client):
     store = _store(_user())
     w = _wp(store, "pending")
     w.store = store
-    db = _as(_user(is_admin=True), [_R(many=[]), _R(many=[]), _R(many=[]), _R(many=[w])])
+    db = _as(_user(is_admin=True), [_R(many=[]), _R(many=[]), _R(many=[]), _R(many=[w]), _R(many=[])])
     res = client.get(f"{BASE}/pending")
     assert res.status_code == 200
     body = res.json()["wallpapers"]
     assert [x["id"] for x in body] == [str(w.id)]
     assert body[0]["store_name"] == store.name and body[0]["status"] == "pending"
-    sql = str(db.execute.call_args_list[-1].args[0].compile(compile_kwargs={"literal_binds": True}))
+    sql = str(db.execute.call_args_list[3].args[0].compile(compile_kwargs={"literal_binds": True}))
     assert "status = 'pending'" in sql and "ORDER BY wallpapers.created_at" in sql
 
 

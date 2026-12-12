@@ -159,6 +159,8 @@ class PendingOut(BaseModel):
     # Craftsman applications. Defaulted so a client that predates them still parses.
     ustalar: list[PendingUstaOut] = []
     wallpapers: list[PendingWallpaperOut] = []
+    # Shops' tile and parquet/laminate (2026-12-12); defaulted for older clients.
+    materials: list["PendingMaterialOut"] = []
 
 
 class SellerMaterialOut(BaseModel):
@@ -175,3 +177,13 @@ class SellerMaterialOut(BaseModel):
     surface: str | None
     thickness_mm: float | None
     created_at: datetime
+
+
+class PendingMaterialOut(SellerMaterialOut):
+    """A shop's tile or parquet in the review queue."""
+
+    store_id: UUID
+    store_name: str | None = None
+
+
+PendingOut.model_rebuild()

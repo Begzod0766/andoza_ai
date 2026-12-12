@@ -21,6 +21,7 @@ from app.api.v1.deps import CurrentUser, DbSession, registered_user
 from app.core.storage import absolute_media_url, public_url
 from app.models.material import SELLER_MATERIAL_CATEGORIES, TILE_FINISHES, TILE_SURFACES, Material
 from app.models.store import Store
+from app.routers.admin_catalog import _invalidate_after_commit
 from app.routers.seller import _require_approved_store, _require_store, _store_wallpaper_image
 from app.routers.wallpapers import read_wallpaper_image
 from app.schemas.seller import SellerMaterialOut
@@ -223,9 +224,12 @@ async def update_material(
         m.name_uz = name
     for field, value in after.items():
         setattr(m, field, value)
+    was_live = m.status == "approved"
     if resubmit:
         m.status, m.moderation_note = "pending", None
     await db.flush()
+    if was_live:
+        _invalidate_after_commit(db, "materials:")
     logger.info("seller_material_updated", id=str(m.id), resubmitted=resubmit)
     return material_out(m, request)
 
@@ -233,6 +237,9 @@ async def update_material(
 @router.delete("/{material_id}", status_code=status.HTTP_204_NO_CONTENT, summary="Delete one of the caller's tile or parquet")
 async def delete_material(material_id: uuid_module.UUID, current_user: CurrentUser, db: DbSession) -> None:
     _, m = await _own_row(db, current_user, material_id)
+    was_live = m.status == "approved"
     await db.delete(m)
     await db.flush()
+    if was_live:
+        _invalidate_after_commit(db, "materials:")
     logger.info("seller_material_removed", id=str(material_id))

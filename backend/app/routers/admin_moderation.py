@@ -15,13 +15,22 @@ from sqlalchemy.orm import selectinload
 
 from app.api.v1.deps import AdminUser, DbSession
 from app.models.furniture import Furniture
+from app.models.material import Material
 from app.models.store import Store
 from app.models.usta import Usta
 from app.models.wallpaper import Wallpaper
 from app.routers.admin_catalog import _invalidate_after_commit
 from app.routers.seller import _HIDDEN_BY_SHOP, _out as _furniture_out
 from app.routers.wallpapers import _out as _wallpaper_out
-from app.schemas.seller import PendingFurnitureOut, PendingOut, PendingStoreOut, PendingWallpaperOut, RejectIn
+from app.routers.seller_materials import material_out
+from app.schemas.seller import (
+    PendingFurnitureOut,
+    PendingMaterialOut,
+    PendingOut,
+    PendingStoreOut,
+    PendingWallpaperOut,
+    RejectIn,
+)
 from app.schemas.usta_profile import PendingUstaOut
 
 logger = structlog.get_logger(__name__)
@@ -45,6 +54,10 @@ async def pending(request: Request, admin: AdminUser, db: DbSession) -> PendingO
         select(Wallpaper).options(selectinload(Wallpaper.store))
         .where(Wallpaper.status == "pending").order_by(Wallpaper.created_at)
     )).scalars().all()
+    materials = (await db.execute(
+        select(Material).options(selectinload(Material.store))
+        .where(Material.status == "pending").order_by(Material.created_at)
+    )).scalars().all()
     return PendingOut(
         stores=[PendingStoreOut.model_validate(s, from_attributes=True) for s in stores],
         ustalar=[PendingUstaOut.model_validate(u, from_attributes=True) for u in ustalar],
@@ -57,6 +70,14 @@ async def pending(request: Request, admin: AdminUser, db: DbSession) -> PendingO
             for f in models
         ],
         wallpapers=[PendingWallpaperOut(**_wallpaper_out(w, request).model_dump()) for w in wallpapers],
+        materials=[
+            PendingMaterialOut(
+                **material_out(m, request).model_dump(),
+                store_id=m.store_id,
+                store_name=m.store.name if m.store else None,
+            )
+            for m in materials
+        ],
     )
 
 
@@ -182,3 +203,31 @@ async def reject_usta(usta_id: uuid_module.UUID, body: RejectIn, admin: AdminUse
     await db.flush()
     _invalidate_after_commit(db, "ustalar:")
     logger.info("usta_rejected", id=str(usta_id), admin_id=str(admin.id))
+
+
+async def _material(db: DbSession, material_id: uuid_module.UUID) -> Material:
+    m = (await db.execute(select(Material).where(Material.id == material_id))).scalar_one_or_none()
+    if m is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Mahsulot topilmadi")
+    if m.status != "pending":
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Bu mahsulot tekshiruvni kutmayapti")
+    return m
+
+
+@router.post("/materials/{material_id}/approve", status_code=status.HTTP_204_NO_CONTENT)
+async def approve_material(material_id: uuid_module.UUID, admin: AdminUser, db: DbSession) -> None:
+    """A shop's tile or parquet goes live: the public list, the floor picker, estimates."""
+    m = await _material(db, material_id)
+    _decide(m, True, None)
+    await db.flush()
+    _invalidate_after_commit(db, "materials:")
+    logger.info("material_approved", id=str(material_id), admin_id=str(admin.id))
+
+
+@router.post("/materials/{material_id}/reject", status_code=status.HTTP_204_NO_CONTENT)
+async def reject_material(material_id: uuid_module.UUID, body: RejectIn, admin: AdminUser, db: DbSession) -> None:
+    m = await _material(db, material_id)
+    # Rejecting leaves is_active alone: status alone keeps a rejected row from buyers.
+    _decide_status(m, False, body.note.strip())
+    await db.flush()
+    logger.info("material_rejected", id=str(material_id), admin_id=str(admin.id))
