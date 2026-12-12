@@ -399,3 +399,46 @@ def test_an_enamel_is_not_the_stand_in_wall_paint():
             paint("Эмаль ПФ-115 белая", 39_000), paint("Tikkurila Euro 3 Oq", 45_000), paint("Dulux Mos Sariq", 42_000)]
     got = pick_median_finishes(rows)["finish:boyoq"]
     assert got.name_uz in ("Tikkurila Euro 3 Oq", "Dulux Mos Sariq")
+
+
+class TestShopTileFields:
+    """2026-12-12: a shop's own tile states its size and where it goes; the medians follow."""
+
+    @staticmethod
+    def tile(price, name="Kafel", w=None, h=None, surface=None):
+        return SimpleNamespace(id=uuid.uuid4(), name_uz=name, unit="m2", price_uzs=price, pack_qty=None,
+                               pack_unit=None, smeta_key=None, is_active=True, store=STORE, category="plitka",
+                               tile_w_mm=w, tile_h_mm=h, surface=surface)
+
+    def test_size_from_columns_beats_name(self):
+        t = self.tile(100_000, name="Kafel 30x30", w=600, h=600)
+        picked = ec.pick_median_finishes([t])
+        assert picked.get("finish:plitka:600x600") is t
+        assert "finish:plitka:300x300" not in picked
+
+    def test_name_size_still_used_without_columns(self):
+        t = self.tile(100_000, name="Kafel 30x60")
+        assert ec.pick_median_finishes([t]).get("finish:plitka:300x600") is t
+
+    def test_surface_groups(self):
+        wall = self.tile(50_000, surface="devor")
+        both = self.tile(70_000, surface="both")
+        picked = ec.pick_median_finishes([wall, both])
+        assert picked["finish:plitka@pol"] is both
+        assert picked["finish:plitka@devor"] in (wall, both)
+        assert picked["finish:plitka"] in (wall, both)
+
+    def test_stand_in_prefers_surface(self):
+        from app.services.smeta import _tile_stand_in
+
+        cheap_wall = self.tile(40_000, surface="devor")
+        dear_floor = self.tile(400_000, surface="pol")
+        cat = ec.pick_median_finishes([cheap_wall, dear_floor])
+        assert _tile_stand_in(cat, [], "pol")[0] is dear_floor
+        assert _tile_stand_in(cat, [], "devor")[0] is cheap_wall
+
+    def test_stand_in_falls_back_without_surface_groups(self):
+        from app.services.smeta import _tile_stand_in
+
+        old = self.tile(90_000)
+        assert _tile_stand_in({"finish:plitka": old}, [], "pol")[0] is old

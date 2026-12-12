@@ -93,6 +93,21 @@ def tile_size_mm(name: str) -> tuple[int, int] | None:
     return (min(a, b), max(a, b))
 
 
+def material_tile_size(m: Any) -> tuple[int, int] | None:
+    """A tile's size in mm, short side first: the size its shop stated (2026-12-12), else
+    the one its name gives (``tile_size_mm``)."""
+    w, h = getattr(m, "tile_w_mm", None), getattr(m, "tile_h_mm", None)
+    if w and h:
+        return (min(int(w), int(h)), max(int(w), int(h)))
+    return tile_size_mm(m.name_uz)
+
+
+def tile_surfaces(m: Any) -> tuple[str, ...]:
+    """The surfaces a tile may price: its own, both for 'both' or for a tile that names none."""
+    s = getattr(m, "surface", None)
+    return ("pol", "devor") if s in (None, "both") else (s,)
+
+
 def tile_size_key(size: tuple[int, int]) -> str:
     """The ``catalog`` key of the median shop tile of *size* (short side first, mm)."""
     return f"finish:plitka:{size[0]}x{size[1]}"
@@ -120,9 +135,16 @@ def pick_median_finishes(materials: Iterable[Material]) -> dict[str, Material]:
         if m.category in ("laminat", "parket"):
             # A parquet pattern's stand-in: every board floor, see smeta.BOARD_FLOOR_KEY.
             groups.setdefault(BOARD_FLOOR_KEY, []).append(m)
-        size = tile_size_mm(m.name_uz) if m.category == "plitka" else None
+        size = material_tile_size(m) if m.category == "plitka" else None
         if size is not None:
             groups.setdefault(tile_size_key(size), []).append(m)
+        if m.category == "plitka":
+            # The same groups per surface, so a wall-only tile never prices a floor (and the
+            # reverse); the plain keys above keep every tile, as before.
+            for surface in tile_surfaces(m):
+                groups.setdefault(f"finish:plitka@{surface}", []).append(m)
+                if size is not None:
+                    groups.setdefault(f"{tile_size_key(size)}@{surface}", []).append(m)
     return {
         key: sorted(items, key=unit_cost)[(len(items) - 1) // 2]
         for key, items in groups.items()
