@@ -11,6 +11,9 @@ import { useDebounce } from "@/hooks/useDebounce";
 import { FLOOR_TYPES } from "./shared";
 import { FloorPatternGroup, SkirtingGroup } from "./FloorControls";
 import { ExistingFinishCard } from "./ExistingFinishCard";
+import { applyShopFloorProduct } from "@/features/studio/applyShopFloorProduct";
+import { shopTextureUrl } from "@/lib/shopSurfaceTexture";
+import { textureThumbProps } from "@/lib/sharedWallTexture";
 
 const DEFAULT_FLOOR_TEX_SETTINGS = { repeatX: 1, repeatY: 1, offsetX: 0, offsetY: 0, rotation: 0 };
 
@@ -39,7 +42,6 @@ export function WallFloorTargetPanel({ handleSetFloorType }: {
   const floorPattern = useRoomStore((s) => s.designState.floorPattern);
   const setDesignState = useRoomStore((s) => s.setDesignState);
   const setFloorTexture = useRoomStore((s) => s.setFloorTexture);
-  const applySurface = useRoomStore((s) => s.applySurface);
   const surfaces = useRoomStore((s) => s.surfaces);
   const queryClient = useQueryClient();
 
@@ -71,9 +73,10 @@ export function WallFloorTargetPanel({ handleSetFloorType }: {
     : null;
 
   /** A real, priced do'kon floor product — links `surfaces.floor` so the
-   * smeta prices this floor exactly instead of skipping it entirely. */
-  function handleSetFloorProduct(materialId: string) {
-    applySurface("floor", materialId);
+   * smeta prices this floor exactly instead of skipping it entirely, and lays
+   * the shop's own photo on the 3D floor at its real size when it has one. */
+  function handleSetFloorProduct(product: Material) {
+    void applyShopFloorProduct(product);
   }
 
   /** The image currently on the floor — the pattern's plank texture when a
@@ -203,17 +206,23 @@ export function WallFloorTargetPanel({ handleSetFloorType }: {
                       return (
                         <button
                           key={product.id}
-                          onClick={() => handleSetFloorProduct(product.id)}
+                          onClick={() => handleSetFloorProduct(product)}
                           role="option"
                           aria-selected={isActive}
                           className={`w-full flex items-center gap-3 p-2.5 rounded-card text-left border-2 transition-colors ${
                             isActive ? "border-brand bg-brand/10" : "border-line hover:border-brand/40"
                           }`}
                         >
-                          <div
-                            className="w-9 h-9 rounded-lg flex-shrink-0"
-                            style={{ backgroundColor: product.color_hex ?? "#D8D3C8" }}
-                          />
+                          {shopTextureUrl(product) ? (
+                            // The face the floor will wear, fetched the way the 3D fetches it.
+                            <img {...textureThumbProps(shopTextureUrl(product)!)} alt="" loading="lazy" draggable={false}
+                              className="w-9 h-9 rounded-lg flex-shrink-0 object-cover border border-line" />
+                          ) : (
+                            <div
+                              className="w-9 h-9 rounded-lg flex-shrink-0"
+                              style={{ backgroundColor: product.color_hex ?? "#D8D3C8" }}
+                            />
+                          )}
                           <div className="min-w-0">
                             <p className="text-sm font-semibold text-ink truncate">{product.name_uz}</p>
                             <p className="text-xs text-ink-muted">{t("common.price_per_unit", { price: product.price_uzs.toLocaleString(intlLocale()), unit: product.unit })}</p>

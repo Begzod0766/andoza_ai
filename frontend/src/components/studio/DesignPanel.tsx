@@ -26,6 +26,8 @@ import { SantexnikaSection } from "./design-panel/SantexnikaSection";
 import { effectiveRoomType } from "@/lib/roomType";
 import { MontajStage } from "./design-panel/MontajStage";
 import { wallpaperName } from "@/lib/wallpaperName";
+import { dropShopFloorFace } from "@/features/studio/applyShopFloorProduct";
+import { wallpaperRepeatX } from "@/lib/shopSurfaceTexture";
 
 export function DesignPanel({ room, phase, selectedWall, onWallChange, selectedLightId, onLightChange, armedLightType, onArmLight, planMode }: {
   room: Room;
@@ -121,11 +123,13 @@ export function DesignPanel({ room, phase, selectedWall, onWallChange, selectedL
     const ft = type as FloorType;
     setDesignState({ floorType: ft, floorConfigured: true });
     setFloorTexture(null);
-    syncToApi({ ...designState, floorType: ft, floorConfigured: true, floorTexture: null });
     // Switching category invalidates any material picked for the old one
     // (e.g. a laminate product doesn't belong on a "tile" floor) — clear it
-    // rather than leave the smeta pricing the new floor against it.
+    // rather than leave the smeta pricing the new floor against it, and the
+    // product's photo off the floor with it.
     applySurface("floor", "");
+    dropShopFloorFace();
+    syncToApi({ ...useRoomStore.getState().designState });
   }
 
   // ─── Wallpaper library ──────────────────────────────────────────────────────
@@ -155,11 +159,11 @@ export function DesignPanel({ room, phase, selectedWall, onWallChange, selectedL
   const [wallpaperBusy, setWallpaperBusy] = React.useState(false);
   const [wallpaperError, setWallpaperError] = React.useState<string | null>(null);
 
-  function applyWallpaper(url: string) {
-    // Default wallpaper UVW map size = 100 cm × 100 cm: repeatX is tiles-per-metre
-    // (see WallComponents), so 1.0 => one tile per metre = 100 cm; repeatY 1.0 keeps
-    // the pattern aspect-preserved (undistorted) at ~100 cm tall.
-    applyWallCovering({ kind: 'texture', url, color: '#ffffff', repeatX: 1.0, repeatY: 1.0, offsetX: 0, offsetY: 0, rotation: 0 });
+  function applyWallpaper(url: string, widthCm?: number | null) {
+    // repeatX is tiles-per-metre (see WallComponents): one image per roll width
+    // when the paper's width is known (a 106 cm roll => 1/1.06), else the old
+    // 100 cm × 100 cm default. repeatY 1.0 keeps the pattern aspect-preserved.
+    applyWallCovering({ kind: 'texture', url, color: '#ffffff', repeatX: wallpaperRepeatX(widthCm), repeatY: 1.0, offsetX: 0, offsetY: 0, rotation: 0 });
   }
 
   // One picker for every phase that uploads a wall image.
@@ -198,7 +202,7 @@ export function DesignPanel({ room, phase, selectedWall, onWallChange, selectedL
    */
   function renderTexturePicker(
     intent: 'wallpaper' | 'plaster',
-    onPick: (url: string) => void,
+    onPick: (url: string, widthCm?: number | null) => void,
     libraryLabel: string,
   ) {
     const active = targetWall === "ALL"
@@ -235,7 +239,7 @@ export function DesignPanel({ room, phase, selectedWall, onWallChange, selectedL
               {wallpapers.map((w) => (
                 <div key={w.id} className="relative">
                   <button
-                    onClick={() => onPick(w.url)}
+                    onClick={() => onPick(w.url, w.width_cm)}
                     title={wallpaperName(w.name, t('studio.radial.oboy'))}
                     className={`block w-full aspect-square rounded-lg overflow-hidden border-2 transition-colors ${
                       activeUrl === w.url ? 'border-brand' : 'border-line hover:border-line'
@@ -288,7 +292,7 @@ export function DesignPanel({ room, phase, selectedWall, onWallChange, selectedL
       // walls with the fixed 100 cm mapping, whatever wall is selected.
       if (phase === 'suvoq') applyAllWallsCovering(suvoqFixedCovering(wallpaper.url));
       else if (intent === 'plaster') applyWallCovering(plasterUploadCovering(wallpaper.url));
-      else applyWallpaper(wallpaper.url);
+      else applyWallpaper(wallpaper.url, wallpaper.width_cm);
       queryClient.invalidateQueries({ queryKey: ["wallpapers", libraryScope] });
     } catch (err) {
       setWallpaperError(
