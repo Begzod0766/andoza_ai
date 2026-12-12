@@ -116,8 +116,9 @@ export function mebelRingItems(placement: Exclude<FurniturePlacement, 'shift'>, 
     : mebelForRoom(ctx.catalog, room, kind).filter((f) => !isHallwayPiece(f))
   const models = (room: string, kind?: string): RadialItem[] =>
     catalogItems(pieces(room, kind).filter((f) => (f.placement ?? 'pol') === placement && !!f.glb_url), room, ctx.onPick)
-  // A wall lamp (a bra) suits any room: after the room's own pieces, hung as they are.
-  const lamps = placement === 'devor' ? catalogItems(catalogLamps(ctx.catalog, 'devor'), 'lampa', ctx.onPick) : []
+  // A lamp of this surface suits any room, after the room's own pieces: a wall lamp (a bra) on the wall
+  // ring, a floor lamp (a torshir) on the floor ring (2026-12-12 audit: no phone menu listed the torshirs).
+  const lamps = catalogItems(catalogLamps(ctx.catalog, placement), 'lampa', ctx.onPick)
   const group = (key: string, label: string, I: typeof Sofa, children: RadialItem[]): RadialItem[] =>
     children.length ? [{ key, label, childLabel: label, icon: icon(I), onSelect: () => {}, children }] : []
   const roomGroups = (skip?: string) => ROOMS

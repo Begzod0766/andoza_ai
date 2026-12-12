@@ -88,8 +88,11 @@ _ROLE_BY_NAME: tuple[tuple[re.Pattern[str], str], ...] = tuple(
 # The admin's "shkaf" holds wardrobes and open shelving alike; one whose name says neither
 # ("LOFT", "Quadro") is read as a shelf: a shelf stands anywhere, a wardrobe in a living room or
 # study does not. A bedroom's wardrobe is picked by name (the frontend's WARDROBE_NAME), not by this.
+# The seller's types of 2026-12-12 (mirrors ROLE_BY_CATEGORY in frontend/src/lib/furnitureRole.ts): an
+# office piece is a desk, a kitchen or bathroom piece named for nothing else a cabinet (a shelf).
 _ROLE_BY_CATEGORY = {
     "divan": "sofa", "karavot": "bed", "stol": "dining_table", "stul": "dining_chair", "shkaf": "shelf",
+    "ofis": "desk", "oshxona": "shelf", "hammom": "shelf",
 }
 
 
