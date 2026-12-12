@@ -136,3 +136,41 @@ describe('admin moderation queue — wallpaper library refresh', () => {
     await waitFor(() => expect(spy).toHaveBeenCalledWith({ queryKey: ['wallpapers'] }))
   })
 })
+
+describe('admin moderation queue — shop tile and parquet (2026-12-12)', () => {
+  const tile = {
+    id: 'mt1', category: 'plitka', name: 'Kafel Oq', price_uzs: 150000, image_url: 'https://x/t.webp',
+    status: 'pending', moderation_note: null, finish: 'glossy', tile_w_mm: 600, tile_h_mm: 600, surface: 'pol',
+    thickness_mm: null, created_at: '2026-12-12T10:00:00Z', store_id: 's1', store_name: 'Kafel Uy',
+  }
+  const board = {
+    ...tile, id: 'mb1', category: 'laminat', name: 'Laminat Dub', finish: null, tile_w_mm: null,
+    tile_h_mm: null, surface: null, thickness_mm: 8,
+  }
+
+  it('shows a pending tile with its finish, size and surface, and approves it as a material', async () => {
+    api.getPendingQueue.mockResolvedValue({ stores: [], furniture: [], materials: [tile] })
+    api.approvePending.mockResolvedValue(undefined)
+    renderQueue()
+    expect(await screen.findByText('Kafel Oq')).toBeInTheDocument()
+    const line = screen.getByText(/Kafel Uy · Kafel/)
+    expect(line.textContent).toContain('Glyanets')
+    expect(line.textContent).toContain('60×60')
+    expect(line.textContent).toContain('Pol')
+    fireEvent.click(screen.getByRole('button', { name: 'Tasdiqlash' }))
+    await waitFor(() => expect(api.approvePending).toHaveBeenCalledWith('materials', 'mt1'))
+  })
+
+  it('shows a laminate with its thickness', async () => {
+    api.getPendingQueue.mockResolvedValue({ stores: [], furniture: [], materials: [board] })
+    renderQueue()
+    const line = await screen.findByText(/Kafel Uy · Laminat/)
+    expect(line.textContent).toContain('8 mm')
+  })
+
+  it('still works against a server that does not send materials', async () => {
+    api.getPendingQueue.mockResolvedValue({ stores: [], furniture: [], ustalar: [usta] })
+    renderQueue()
+    expect(await screen.findByText('Aziz usta')).toBeInTheDocument()
+  })
+})

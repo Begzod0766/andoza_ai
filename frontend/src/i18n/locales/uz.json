@@ -3120,6 +3120,19 @@
         "oboy": "Oboychi",
         "laminat": "Laminatchi",
         "brigada": "Brigada"
+      },
+      "material": {
+        "plitka": "Kafel",
+        "parket": "Parket",
+        "laminat": "Laminat",
+        "finish_glossy": "Glyanets",
+        "finish_matte": "Mat",
+        "size": "{{w}}×{{h}} sm",
+        "surface_pol": "Pol",
+        "surface_devor": "Devor",
+        "surface_both": "Pol va devor",
+        "thickness": "{{mm}} mm",
+        "price_m2": "{{price}} so'm/m²"
       }
     },
     "store": {

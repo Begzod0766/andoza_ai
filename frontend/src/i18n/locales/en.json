@@ -3120,6 +3120,19 @@
         "oboy": "Wallpaper hanger",
         "laminat": "Laminate installer",
         "brigada": "Crew"
+      },
+      "material": {
+        "plitka": "Tile",
+        "parket": "Parquet",
+        "laminat": "Laminate",
+        "finish_glossy": "Glossy",
+        "finish_matte": "Matte",
+        "size": "{{w}}×{{h}} cm",
+        "surface_pol": "Floor",
+        "surface_devor": "Wall",
+        "surface_both": "Floor and wall",
+        "thickness": "{{mm}} mm",
+        "price_m2": "{{price}} so'm/m²"
       }
     },
     "store": {

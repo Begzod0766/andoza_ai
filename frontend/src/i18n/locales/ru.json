@@ -3236,6 +3236,19 @@
         "oboy": "Мастер по обоям",
         "laminat": "Укладчик ламината",
         "brigada": "Бригада"
+      },
+      "material": {
+        "plitka": "Плитка",
+        "parket": "Паркет",
+        "laminat": "Ламинат",
+        "finish_glossy": "Глянцевая",
+        "finish_matte": "Матовая",
+        "size": "{{w}}×{{h}} см",
+        "surface_pol": "Пол",
+        "surface_devor": "Стена",
+        "surface_both": "Пол и стена",
+        "thickness": "{{mm}} мм",
+        "price_m2": "{{price}} сум/м²"
       }
     },
     "store": {
