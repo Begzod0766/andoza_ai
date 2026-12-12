@@ -85,3 +85,14 @@ describe('RoomTypeBadge', () => {
     })
   })
 })
+
+describe('RoomTypeBadge with the kinds RoomPlan cannot name (2026-12-12)', () => {
+  it('shows a classroom and lets an office be picked', async () => {
+    useRoomStore.setState({ name: 'Xona', roomType: 'sinf' })
+    render(<RoomTypeBadge roomId="room-9" />)
+    fireEvent.click(screen.getByRole('button', { name: /O'quv xonasi/ }))
+    fireEvent.change(screen.getByLabelText('Xona turi'), { target: { value: 'ofis' } })
+    await waitFor(() => expect(updateRoom).toHaveBeenCalledWith('room-9', { room_type: 'ofis' }))
+    expect(screen.getByRole('button', { name: /Ofis/ })).toBeInTheDocument()
+  })
+})

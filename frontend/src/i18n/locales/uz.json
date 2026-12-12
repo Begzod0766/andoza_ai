@@ -3347,7 +3347,10 @@
       "oshxona": "Oshxona",
       "kabinet": "Kabinet",
       "hammom": "Hammom",
-      "balkon": "Balkon"
+      "balkon": "Balkon",
+      "dahliz": "Dahliz",
+      "ofis": "Ofis",
+      "sinf": "O'quv xonasi"
     },
     "type_guess": "Taxmin: {{type}}",
     "type_guess_preselected": "Xona nomidan taxmin qilindi. Boshqasini tanlasangiz, xonaga saqlanadi.",

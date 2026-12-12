@@ -19,8 +19,8 @@ describe('guessRoomType', () => {
     expect(guessRoomType(name)).toBe(expected)
   })
 
-  it('lists the seven types in the backend order', () => {
-    expect(ROOM_TYPES).toEqual(['mehmonxona', 'yotoqxona', 'bolalar', 'oshxona', 'kabinet', 'hammom', 'balkon'])
+  it('lists the types in the backend order', () => {
+    expect(ROOM_TYPES).toEqual(['mehmonxona', 'yotoqxona', 'bolalar', 'oshxona', 'kabinet', 'hammom', 'balkon', 'dahliz', 'ofis', 'sinf'])
   })
 
   it('has the same rules as the backend GUESS_RULES', () => {

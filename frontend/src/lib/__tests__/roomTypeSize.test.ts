@@ -12,6 +12,7 @@ describe('ROOM_TYPE_SIZE_MM', () => {
     expect(ROOM_TYPE_SIZE_MM).toEqual({
       hammom: [2500, 2000], oshxona: [3000, 3000], yotoqxona: [4000, 3500], bolalar: [3500, 3000],
       mehmonxona: [5000, 4000], kabinet: [3000, 2500], balkon: [3000, 1200],
+      dahliz: [4000, 1500], ofis: [6000, 5000], sinf: [8000, 6000],
     })
   })
 })

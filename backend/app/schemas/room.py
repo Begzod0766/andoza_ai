@@ -11,7 +11,9 @@ from pydantic import BaseModel, Field, model_serializer, model_validator
 from app.services.floor_polygon import clean_floor_polygon, lines_up
 from app.services.room_type import ROOM_TYPES  # noqa: F401  (re-exported for callers)
 
-RoomType = Literal["mehmonxona", "yotoqxona", "bolalar", "oshxona", "kabinet", "hammom", "balkon"]
+RoomType = Literal[
+    "mehmonxona", "yotoqxona", "bolalar", "oshxona", "kabinet", "hammom", "balkon", "dahliz", "ofis", "sinf",
+]
 
 
 MAX_SILL_M = 6.0  # = the max ceiling_h; the room's own ceiling is the real limit

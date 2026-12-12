@@ -1,11 +1,15 @@
 /**
- * The room's kind, the same seven ids as the backend (`app/services/room_type.py`).
+ * The room's kind, the same ids as the backend (`app/services/room_type.py`).
  * `guessRoomType` is that file's GUESS_RULES: first matching rule wins, so
  * "Bolalar yotoqxonasi" is `bolalar`, not `yotoqxona`.
  */
 export type RoomType = 'mehmonxona' | 'yotoqxona' | 'bolalar' | 'oshxona' | 'kabinet' | 'hammom' | 'balkon'
+  // Kinds RoomPlan cannot name (2026-12-12): a hallway, an office, a classroom or training room.
+  | 'dahliz' | 'ofis' | 'sinf'
 
-export const ROOM_TYPES: RoomType[] = ['mehmonxona', 'yotoqxona', 'bolalar', 'oshxona', 'kabinet', 'hammom', 'balkon']
+export const ROOM_TYPES: RoomType[] = [
+  'mehmonxona', 'yotoqxona', 'bolalar', 'oshxona', 'kabinet', 'hammom', 'balkon', 'dahliz', 'ofis', 'sinf',
+]
 
 export const GUESS_RULES: ReadonlyArray<readonly [RoomType, readonly string[]]> = [
   ['bolalar', ['bolalar', 'детск']],
@@ -14,6 +18,9 @@ export const GUESS_RULES: ReadonlyArray<readonly [RoomType, readonly string[]]> 
   ['kabinet', ['kabinet', 'ish xona', 'кабинет']],
   ['hammom', ['hammom', 'vanna', 'ванн', 'санузел']],
   ['balkon', ['balkon', 'балкон']],
+  ['dahliz', ['dahliz', 'koridor', 'коридор', 'прихож', 'hallway']],
+  ['ofis', ['ofis', 'офис', 'office']],
+  ['sinf', ['sinf', 'класс', 'classroom', "o'quv", 'oʻquv', 'o‘quv']],
   ['mehmonxona', ['mehmon', 'zal', 'гостин']],
 ]
 
@@ -30,10 +37,12 @@ export function guessRoomType(name: string): RoomType | null {
 }
 
 /**
- * The catalog's room for a room type: the catalog has no children's room or study (the backend's
- * `_CATALOG_ROOM_TYPE`), so a children's room takes bedroom pieces and a study living-room ones.
+ * The catalog's room for a room type: the catalog has no children's room, study, office or classroom (the
+ * backend's `_CATALOG_ROOM_TYPE`), so a children's room takes bedroom pieces and the others living-room ones.
  */
-const CATALOG_ROOM_TYPE: Partial<Record<string, string>> = { bolalar: 'yotoqxona', kabinet: 'mehmonxona' }
+const CATALOG_ROOM_TYPE: Partial<Record<string, string>> = {
+  bolalar: 'yotoqxona', kabinet: 'mehmonxona', ofis: 'mehmonxona', sinf: 'mehmonxona',
+}
 
 export function catalogRoomType(type: string | undefined): string | undefined {
   return type === undefined ? undefined : CATALOG_ROOM_TYPE[type] ?? type
