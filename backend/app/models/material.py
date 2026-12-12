@@ -3,7 +3,19 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from sqlalchemy import BigInteger, Boolean, DateTime, Enum, ForeignKey, Numeric, String, func
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    Enum,
+    ForeignKey,
+    Integer,
+    Numeric,
+    String,
+    Text,
+    func,
+)
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -47,8 +59,21 @@ MaterialUnit = Enum(
 )
 
 
+# The categories a shop adds itself from the app (2026-12-12): tile and floor boards.
+SELLER_MATERIAL_CATEGORIES = ("plitka", "parket", "laminat")
+MATERIAL_STATUSES = ("pending", "approved", "rejected")
+TILE_FINISHES = ("glossy", "matte")
+TILE_SURFACES = ("pol", "devor", "both")
+
+
 class Material(Base):
     __tablename__ = "materials"
+    __table_args__ = (
+        CheckConstraint("status IN ('pending', 'approved', 'rejected')", name="ck_materials_status"),
+        CheckConstraint("finish IS NULL OR finish IN ('glossy', 'matte')", name="ck_materials_finish"),
+        CheckConstraint("surface IS NULL OR surface IN ('pol', 'devor', 'both')", name="ck_materials_surface"),
+        CheckConstraint("(tile_w_mm IS NULL) = (tile_h_mm IS NULL)", name="ck_materials_tile_size_pair"),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
@@ -100,6 +125,26 @@ class Material(Base):
     # Unset for the products a user picks by hand (paint, wallpaper, floor).
     smeta_key: Mapped[str | None] = mapped_column(String(40), nullable=True, index=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    # Review state. Admin and seed rows are approved; a shop's own tile or board starts
+    # pending and reaches buyers (lists, orders, estimates) only once approved, see
+    # app.models.store.material_live / material_approved.
+    status: Mapped[str] = mapped_column(
+        String(16), nullable=False, default="approved", server_default="approved", index=True
+    )
+    moderation_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Tile only: glossy | matte, its size in mm (short side first) and where it goes
+    # (pol | devor | both). Null on every other row; a null surface means "any".
+    finish: Mapped[str | None] = mapped_column(String(8), nullable=True)
+    tile_w_mm: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    tile_h_mm: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    surface: Mapped[str | None] = mapped_column(String(8), nullable=True)
+    # Parquet / laminate only, optional: board thickness in mm.
+    thickness_mm: Mapped[float | None] = mapped_column(Numeric(4, 1), nullable=True)
+    # The seller who added the row from the app; null for admin and seed rows, which the
+    # seller neither sees nor edits.
+    uploaded_by: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         server_default=func.now(),

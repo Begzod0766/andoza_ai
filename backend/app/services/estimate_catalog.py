@@ -21,6 +21,7 @@ from sqlalchemy.orm import joinedload, selectinload
 from app.core.storage import public_url
 from app.models.furniture import Furniture
 from app.models.material import Material
+from app.models.store import material_live
 from app.models.wallpaper import Wallpaper
 from app.services.smeta import BOARD_FLOOR_KEY, WallpaperRoll, _price_per, furniture_catalog_key, wallpaper_catalog_key
 
@@ -237,7 +238,7 @@ async def load_estimate_catalog(db: Any, room: Any = None) -> dict[str, Any]:
             select(Material)
             .options(selectinload(Material.store))
             .where(
-                Material.is_active.is_(True),
+                material_live(),
                 or_(Material.smeta_key.is_not(None), Material.category.in_([*FINISH_UNITS, "santexnika"])),
             )
         )

@@ -19,7 +19,7 @@ from app.database import get_db
 from app.models.furniture import Furniture
 from app.models.material import Material
 from app.models.material_offer import MaterialOffer
-from app.models.store import Store, in_open_shop
+from app.models.store import Store, in_open_shop, material_live
 from app.models.usta import Usta
 from app.schemas.catalog import FurnitureOut, ModelCreditOut, PaginatedFurniture, RegionOut, StoreOut
 from app.schemas.material import MaterialOut, PaginatedMaterials
@@ -60,7 +60,7 @@ async def list_materials(
     if cached is not None:
         return PaginatedMaterials.model_validate(cached)
 
-    live = Material.is_active.is_(True) & in_open_shop(Material)
+    live = material_live()
     query = select(Material).options(selectinload(Material.store)).where(live)
     count_query = select(func.count()).select_from(Material).where(live)
 
