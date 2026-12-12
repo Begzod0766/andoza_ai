@@ -85,6 +85,8 @@
       "notogri": "Koordinatalar noto'g'ri"
     },
     "scan_review": {
+      "equipment_title": "Yana topildi",
+      "equipment_note": "Sizniki — smetaga kirmaydi",
       "title": "Skanerda topildi",
       "add": "Xonaga qo'shish ({{n}})",
       "later": "Keyinroq",
@@ -165,10 +167,19 @@
         "corner_sofa": "Burchakli divan",
         "armchair": "Kreslo",
         "office_chair": "Ofis stuli",
+        "visitor_chair": "Mehmon stuli",
         "stool": "Taburet",
         "dining_chair": "Stul",
         "shelf": "Javon",
         "cabinet": "Shkaf"
+      },
+      "jihoz": {
+        "monitor": "Monitor",
+        "pc": "Kompyuter bloki",
+        "ac": "Konditsioner",
+        "projector": "Proyektor",
+        "whiteboard": "Doska",
+        "tv": "Televizor"
       }
     },
     "oflayn_saqlandi": "Oflayn rejimda — o'zgarishlar saqlandi",

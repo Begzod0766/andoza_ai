@@ -147,6 +147,26 @@ export interface FinishAnalysisCeiling {
   confidence: number;
 }
 
+/** "desk": a plain desk drawn under desk items RoomPlan found no table for. */
+export type ScanEquipmentType = "monitor" | "pc" | "ac" | "projector" | "whiteboard" | "tv" | "desk";
+
+/** A thing RoomPlan has no category for, seen by the per-wall vision call and placed by the server
+ *  (backend room_scan_extras.equipment_boxes): one box per piece, in the scan frame (metres, bbox-min
+ *  corner of `geometry.vertices` at 0,0), `rotation` the angle of its width axis there. */
+export interface ScanEquipmentBox {
+  type: ScanEquipmentType;
+  label: string;
+  x: number;
+  y: number;
+  width: number;
+  depth: number;
+  height: number;
+  /** Bottom edge above the floor, metres. */
+  elevation: number;
+  rotation: number;
+  wall_id: string | null;
+}
+
 /** room_scan.finish_analysis: keyed by Studio wall id, or "ALL". */
 export interface FinishAnalysis {
   source: "scan_frames" | "photos";
@@ -155,6 +175,10 @@ export interface FinishAnalysis {
   floor: FinishAnalysisFloor | null;
   /** Absent in analyses made before 2026-12-11 and for photos. */
   ceiling?: FinishAnalysisCeiling | null;
+  /** Since 2026-12-12: the chairs the model saw (re-types RoomPlan's «dining» chairs). */
+  chair_kind?: "office" | "visitor" | "dining" | null;
+  /** Since 2026-12-12: monitors, PCs, AC, projector, whiteboard, TV — the owner's own, never priced. */
+  equipment?: ScanEquipmentBox[];
 }
 
 /** A catalog piece offered for a scanned object (GET /rooms/{id}/room-scan/matches). */
@@ -189,6 +213,8 @@ export interface ScanMatchItem {
   alternatives: ScanCatalogPick[];
   /** The kind RoomPlan saw (iOS 17+ scans); null or absent otherwise. Catalog picks of that kind come first. */
   subtype?: string | null;
+  /** A desk row joined from several scanned tables (since 2026-12-12): all their scan indexes. */
+  merged_from?: number[] | null;
 }
 
 export interface ScanMatchesResponse {

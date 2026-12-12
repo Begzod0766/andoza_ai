@@ -199,7 +199,7 @@ def test_tool_schema_is_portable_no_union_types_or_patterns():
     assert not [v for k, v in found if k == "type" and isinstance(v, list)]
     floor = FINISH_TOOL["input_schema"]["properties"]["floor"]
     assert floor["type"] == "object"
-    assert FINISH_TOOL["input_schema"]["required"] == ["walls"]
+    assert FINISH_TOOL["input_schema"]["required"] == ["walls", "objects", "chairs"]
 
 
 # ── wall pattern (#4, 2026-12-11) ─────────────────────────────────────────

@@ -125,7 +125,7 @@ async def test_result_has_full_contract():
     assert res["source"] == "photos"
     ts = datetime.datetime.fromisoformat(res["analyzed_at"])
     assert ts.tzinfo is not None
-    assert set(res) == {"source", "analyzed_at", "walls", "floor", "ceiling"}
+    assert set(res) == {"source", "analyzed_at", "walls", "floor", "ceiling", "objects", "chair_kind"}
     assert res["ceiling"] is None
     assert res["walls"]["ALL"]["kind"] == "paint"
     assert res["floor"] == floor

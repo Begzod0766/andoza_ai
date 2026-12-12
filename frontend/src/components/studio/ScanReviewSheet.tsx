@@ -5,7 +5,8 @@ import type { TFunction } from "i18next";
 import { nanoid } from "nanoid";
 import { useRoomStore } from "@/store/roomStore";
 import { getScanMatches, markFinishReviewed, markScanReviewed, type RoomScan, type ScanCatalogPick, type ScanMatchItem } from "@/lib/api/rooms";
-import { buildScanEntries } from "@/lib/scanImport";
+import { buildScanEntries, isTaken } from "@/lib/scanImport";
+import { equipmentSummary } from "@/lib/scanEquipment";
 import { ownedStatus, type OwnedStatus } from "@/lib/ownedItems";
 import type { PlacedFurniture, Washer } from "@/store/types";
 import { ScanFinishSection, usePendingFinishPoll } from "./ScanFinishSection";
@@ -237,6 +238,7 @@ export function ScanReviewSheet({
   const touchY = useRef<number | null>(null);
   const hasObjects = (scan?.objects?.length ?? 0) > 0;
   const analysis = scan?.finish_analysis ?? null;
+  const equipment = useMemo(() => equipmentSummary(analysis?.equipment), [analysis]);
   // «Devor va pol» rows kept (ticked = in existingFinish): the add button counts them with the furniture.
   const finishTicked = useRoomStore((s) => {
     const ef = s.designState.existingFinish;
@@ -271,14 +273,15 @@ export function ScanReviewSheet({
 
   const shown = open && !!scan;
   const { data, isLoading, isError } = useQuery({
-    queryKey: ["scan-matches", roomId],
+    // The analysis re-types chairs (chair_kind): a new one asks for the matches again.
+    queryKey: ["scan-matches", roomId, analysis?.analyzed_at ?? null],
     queryFn: () => getScanMatches(roomId),
     enabled: shown && hasObjects,
     staleTime: 60_000,
   });
 
   const taken = useMemo(() => takenIndices(furniture, washers), [furniture, washers]);
-  const items = useMemo(() => (data?.items ?? []).filter((it) => !taken.has(it.index)), [data, taken]);
+  const items = useMemo(() => (data?.items ?? []).filter((it) => !isTaken(it, taken)), [data, taken]);
 
   const [lines, setLines] = useState<Record<number, LineState>>({});
   // Another room of the flat: its own scan indices (declared before the fill below, which then runs on {}).
@@ -427,6 +430,16 @@ export function ScanReviewSheet({
                     <OwnedLine key={w.id} name={t(`studio.scan_review.machine.${w.kind ?? "washer"}`)} status={ownedStatus(w)!} onPick={(c) => pickWasher(w.id, c)} />
                   ))}
                 </ul>
+              </section>
+            )}
+            {equipment.length > 0 && (
+              // What RoomPlan has no category for, seen by the vision call: drawn as the owner's own, never priced.
+              <section aria-labelledby="scan-review-equipment" data-testid="scan-review-equipment" className="mt-3">
+                <h3 id="scan-review-equipment" className="text-[13px] font-extrabold text-gray-500 uppercase tracking-wide">{t("studio.scan_review.equipment_title")}</h3>
+                <p className="mt-1 text-[14px] font-semibold text-gray-900">
+                  {equipment.map((e) => `${t(`studio.skan.jihoz.${e.type}`, { defaultValue: e.label })} × ${e.count}`).join(" · ")}
+                </p>
+                <p className="text-[12px] text-gray-500">{t("studio.scan_review.equipment_note")}</p>
               </section>
             )}
             {scan && <ScanFinishSection roomId={roomId} scan={scan} />}

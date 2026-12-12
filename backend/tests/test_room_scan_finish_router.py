@@ -350,3 +350,22 @@ def test_frames_store_mural_crops_under_the_room_in_our_storage():
     assert key.startswith(f"room-scan-murals/{room.id}/") and key.endswith(".jpg")
     assert up.await_args.args == (b"\xff\xd8crop", key, "image/jpeg")
     assert out["image_url"].endswith(key) and out["image_url"].startswith("http")
+
+
+def test_frames_store_the_equipment_boxes_placed_in_the_room():
+    room = _room()
+    wall = str(room.geometry["walls"][0]["id"])
+    result = {**_RESULT, "objects": [
+        {"type": "whiteboard", "count": 1, "mount": "wall", "x": 0.5, "confidence": 0.9, "wall_id": wall},
+        {"type": "monitor", "count": 3, "mount": "desk", "x": 0.5, "confidence": 0.9, "wall_id": wall},
+    ], "chair_kind": "visitor"}
+    client, _ = _client(room)
+    _, _, pa, pc = _patches(analyze=AsyncMock(return_value=result))
+    n = len(room.room_scan["raw"]["captured"]["walls"])
+    with pa, pc:
+        r = client.post(_url(room, "frames"), files=_frames(n), data={"wall_indexes": json.dumps(list(range(n)))})
+    assert r.status_code == 200, r.text
+    eq = room.room_scan["finish_analysis"]["equipment"]
+    assert sorted(b["type"] for b in eq) == ["desk"] + ["monitor"] * 3 + ["whiteboard"]  # no table scanned: a desk is drawn
+    assert all({"x", "y", "width", "depth", "height", "elevation", "rotation", "label"} <= set(b) for b in eq)
+    assert r.json()["finish_analysis"]["chair_kind"] == "visitor"

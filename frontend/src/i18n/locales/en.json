@@ -85,6 +85,8 @@
       "notogri": "Invalid coordinates"
     },
     "scan_review": {
+      "equipment_title": "Also found",
+      "equipment_note": "Yours — not in the estimate",
       "title": "Found in the scan",
       "add": "Add to room ({{n}})",
       "later": "Later",
@@ -165,10 +167,19 @@
         "corner_sofa": "Corner sofa",
         "armchair": "Armchair",
         "office_chair": "Office chair",
+        "visitor_chair": "Visitor chair",
         "stool": "Stool",
         "dining_chair": "Chair",
         "shelf": "Shelf",
         "cabinet": "Cabinet"
+      },
+      "jihoz": {
+        "monitor": "Monitor",
+        "pc": "PC tower",
+        "ac": "Air conditioner",
+        "projector": "Projector",
+        "whiteboard": "Whiteboard",
+        "tv": "TV"
       }
     },
     "oflayn_saqlandi": "Offline mode — changes saved",

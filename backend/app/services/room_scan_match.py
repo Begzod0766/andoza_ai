@@ -34,7 +34,8 @@ KITCHEN_SINK_LABEL = "Moyka"
 SUBTYPE_LABELS: dict[str, str] = {
     "round_table": "Dumaloq stol", "l_table": "Burchakli stol", "coffee_table": "Jurnal stoli",
     "dining_table": "Ovqatlanish stoli", "corner_sofa": "Burchakli divan", "armchair": "Kreslo",
-    "office_chair": "Ofis stuli", "stool": "Taburet", "dining_chair": "Stul", "shelf": "Javon",
+    "office_chair": "Ofis stuli", "visitor_chair": "Mehmon stuli", "stool": "Taburet",
+    "dining_chair": "Stul", "shelf": "Javon",
     "cabinet": "Shkaf",
 }
 _SHAPE = {
@@ -56,6 +57,8 @@ _SUBTYPE_ROLE = {
 _KIND_ROLES = {
     "coffee_table": ("coffee_table",), "dining_table": ("dining_table", "desk"),
     "office_chair": ("desk_chair",), "dining_chair": ("dining_chair",), "armchair": ("armchair",),
+    # A four-legged chair at a desk (room_scan_extras.apply_chair_kind): a plain chair stands in.
+    "visitor_chair": ("dining_chair", "desk_chair"),
 }
 LOW_TABLE_M = 0.6        # a table lower than this is a coffee table; at or above, a desk or dining table
 DESK_LONG_M = (1.0, 2.2)  # a desk-height table this long ...
@@ -128,6 +131,9 @@ class ScanMatch:
     alternatives: list[CatalogPick] = field(default_factory=list)
     #: What kind of table / sofa / chair / storage RoomPlan saw (iOS 17+), or None.
     subtype: str | None = None
+    #: A desk row joined from several scanned tables (room_scan_extras.merge_table_rows): all their
+    #: indexes; None for an object as scanned.
+    merged_from: list[int] | None = None
 
 
 def _opt(v: Any) -> float | None:
@@ -317,10 +323,14 @@ def match_scan_objects(objects: list[dict], rows: list, geometry: dict, kitchen:
         subtypes = scan_subtypes(cat, o.get("attributes") if isinstance(o.get("attributes"), list) else [])
         if not subtypes and isinstance(o.get("subtype"), str) and o["subtype"] in SUBTYPE_LABELS:
             subtypes = [o["subtype"]]
+        override = o.get("subtype_override")
+        if isinstance(override, str) and override in SUBTYPE_LABELS:
+            subtypes = [override, *(s for s in subtypes if s not in (override, "dining_chair"))]
         subtype = subtypes[0] if subtypes else None
         label = SUBTYPE_LABELS.get(subtype or "") or SCAN_LABELS.get(cat, SCAN_LABELS["other"])
         base: dict[str, Any] = dict(
-            index=i, category=cat, label=label, confidence=conf, subtype=subtype,
+            index=int(o.get("_index", i)), category=cat, label=label, confidence=conf, subtype=subtype,
+            merged_from=list(o["merged_from"]) if isinstance(o.get("merged_from"), list) else None,
             size_m={"width": round(b["w"], 3), "depth": round(b["d"], 3), "height": round(b["h"], 3)},
             x_mm=_js_round(px * 1000), y_mm=_js_round(pz * 1000), rotation=rotation,
             scale=None, wall_id=None, position_mm=None, match=None, alternatives=[], size_differs=False,
