@@ -22,6 +22,11 @@ import { resolveWallCovering, type DesignState, type PlacedFurniture, type Place
 /** The backend's `_MAX_PROMPT_CHARS` (routers/render.py) and the textarea's maxLength. */
 export const MAX_PROMPT_CHARS = 2000
 
+/** Right after the room: with no word on light the service chose an evening mood, wall lights
+ *  on and little daylight, and rooms came out dark (renders 2026-12-13). A mood the user wants
+ *  is a relight of the finished render, so the first render is always the bright daytime one. */
+export const PROMPT_LIGHTING = 'bright natural daylight from the windows, well-lit, bright and airy'
+
 /** Always last: what the service kept getting wrong (render review 2026-12-12). */
 export const PROMPT_GUARDS =
   'straight walls and straight furniture edges as in the image, keep the exact furniture and fixtures shown, '
@@ -46,6 +51,10 @@ export interface PromptScene {
   designState: DesignState
   furniture: PromptPiece[]
   lights: Pick<PlacedLight, 'type' | 'xMm' | 'zMm' | 'wallId'>[]
+  /** The average colour of each photo covering (texture url → hex), sampled from the image
+   *  (`lib/textureColour`). A papered wall's own `color` is a white tint, so without this the
+   *  prompt said only "wallpaper" and the service picked dark grey paper (renders 2026-12-13). */
+  textureColours?: Record<string, string>
 }
 
 // ─── Words ────────────────────────────────────────────────────────────────────
@@ -283,7 +292,7 @@ export function describePiece(p: PromptPiece): Described | null {
 
 // ─── Surfaces ─────────────────────────────────────────────────────────────────
 
-function wallWords(c: WallCovering): string {
+function wallWords(c: WallCovering, textureColours?: Record<string, string>): string {
   switch (c.kind) {
     case 'plaster': return 'bare grey plaster'
     case 'paint': return `painted ${colourWord(c.color) ?? 'white'}`
@@ -292,23 +301,26 @@ function wallWords(c: WallCovering): string {
       return `${base ? `${base} ` : ''}patterned wallpaper`
     }
     case 'texture': {
-      const tint = colourWord(c.color)
+      const own = colourWord(c.color)
+      // A white tint says nothing about the paper; its photo does.
+      const sampled = colourWord(textureColours?.[c.url])
+      const tint = own && own !== 'white' ? own : sampled ?? own
       if (c.finish === 'tile') {
         const tiles = `${tint && tint !== 'white' ? `${tint} ` : ''}glazed tiles`
         const above = c.tileHeightMm && c.tileHeightMm > 0 ? colourWord(c.aboveColor ?? '#ffffff') : null
         return above ? `${tiles} to ${(c.tileHeightMm! / 1000).toFixed(1)} m with ${above} paint above` : tiles
       }
-      return `${tint && tint !== 'white' ? `${tint} ` : ''}wallpaper`
+      return `${tint && (tint !== 'white' || sampled) ? `${tint} ` : ''}wallpaper`
     }
   }
 }
 
 /** "walls painted warm white, one wall painted olive green, one wall with wallpaper". */
-function wallsPhrase(walls: Wall[], ds: DesignState): string {
+function wallsPhrase(walls: Wall[], ds: DesignState, textureColours?: Record<string, string>): string {
   const ids = walls.length ? walls.map((w) => w.id) : ['ALL']
   const groups = new Map<string, number>()
   for (const id of ids) {
-    const words = wallWords(resolveWallCovering(ds.wallCoverings, id))
+    const words = wallWords(resolveWallCovering(ds.wallCoverings, id), textureColours)
     groups.set(words, (groups.get(words) ?? 0) + 1)
   }
   const sorted = [...groups.entries()].sort((a, b) => b[1] - a[1])
@@ -417,7 +429,8 @@ export function buildRenderPrompt(scene: PromptScene): string {
 
   const head = [
     `photorealistic interior of a ${room}`,
-    wallsPhrase(scene.walls, ds),
+    PROMPT_LIGHTING,
+    wallsPhrase(scene.walls, ds, scene.textureColours),
     floorPhrase(ds),
     ceiling,
     ...(otherLights.length ? [listPhrase(tally(otherLights))] : []),
@@ -487,6 +500,15 @@ export function promptSceneFromStore(
     furniture,
     lights: s.lights,
   }
+}
+
+/** The photo coverings on the room's walls, whose colour the prompt wants (`textureColours`). */
+export function textureUrls(scene: PromptScene): string[] {
+  const ids = scene.walls.length ? scene.walls.map((w) => w.id) : ['ALL']
+  const urls = ids
+    .map((id) => resolveWallCovering(scene.designState.wallCoverings, id))
+    .flatMap((c) => (c.kind === 'texture' && c.url ? [c.url] : []))
+  return [...new Set(urls)]
 }
 
 /** Whether the room holds any piece of furniture (lights and rugs aside) — the render sheet warns
