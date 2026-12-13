@@ -1,0 +1,1209 @@
+{
+ "_note": "faces: picture is the surface (crop cuts the label/handle/edge off). no_face: stays estimate-only, with why. sizes: tile size from the name with no face. Looked at one by one on 2026-12-13 from prod /media/materials/demo.",
+ "faces": [
+  {
+   "id": "dadad37d-0fd4-4fd3-84bf-1f8dabb77bac",
+   "name": "Ламинат Alsapan Strong 465 — 12 мм",
+   "image_url": "/media/materials/demo/7fb025ab-c57b-48b6-b332-a857717e77ed.webp",
+   "crop": [
+    4,
+    219,
+    796,
+    636
+   ],
+   "plank_mm": 214,
+   "plank_px": 290,
+   "plank_from": "label 1286x214",
+   "face_mm": [
+    584,
+    308
+   ]
+  },
+  {
+   "id": "117f84b7-de27-4cb9-a0c9-ac37533967fa",
+   "name": "Ламинат Alsapan Strong 466 — 12 мм",
+   "image_url": "/media/materials/demo/c96c8b80-22ae-4007-869e-7fff7c74a345.webp",
+   "crop": [
+    4,
+    219,
+    796,
+    636
+   ],
+   "plank_mm": 214,
+   "plank_px": 289,
+   "plank_from": "label 1286x214",
+   "face_mm": [
+    586,
+    309
+   ]
+  },
+  {
+   "id": "e14884b3-c097-4036-a306-8e4e143c2c07",
+   "name": "Ламинат HARO 526678 — 8×193×1282 мм, 32 класс",
+   "image_url": "/media/materials/demo/00c821e9-6a8b-4cee-8af3-533e8bb30928.webp",
+   "crop": [
+    4,
+    174,
+    767,
+    765
+   ],
+   "plank_mm": 193,
+   "plank_px": 266,
+   "plank_from": "name 8x193x1282",
+   "face_mm": [
+    554,
+    429
+   ]
+  },
+  {
+   "id": "aba8b0e4-81c5-4ccc-b8d5-e0adcdb61bc4",
+   "name": "Ламинат HARO 530335 — 8×193×1282 мм, 32 класс",
+   "image_url": "/media/materials/demo/94d89342-2a64-49f6-8c10-5b75ab22292f.webp",
+   "crop": [
+    4,
+    189,
+    794,
+    796
+   ],
+   "plank_mm": 193,
+   "plank_px": 272,
+   "plank_from": "name 8x193x1282",
+   "face_mm": [
+    561,
+    431
+   ]
+  },
+  {
+   "id": "ebb19365-86ba-4e40-b5db-e0c2a3054c21",
+   "name": "Ламинат HARO 540239 — 8×193×1282 мм, 33 класс",
+   "image_url": "/media/materials/demo/67ceeacd-16fb-4fd0-be7e-2f3c725c5786.webp",
+   "crop": [
+    4,
+    189,
+    796,
+    796
+   ],
+   "plank_mm": 193,
+   "plank_px": 272,
+   "plank_from": "name 8x193x1282",
+   "face_mm": [
+    562,
+    431
+   ]
+  },
+  {
+   "id": "90e91cd5-ff47-4475-ab91-318d270c981f",
+   "name": "Ламинат HARO 541558 — 8×193×1282 мм, 33 класс",
+   "image_url": "/media/materials/demo/5c6bda14-0e92-4b46-a1d9-50b35bd57403.webp",
+   "crop": [
+    4,
+    189,
+    796,
+    791
+   ],
+   "plank_mm": 193,
+   "plank_px": 276,
+   "plank_from": "name 8x193x1282",
+   "face_mm": [
+    554,
+    421
+   ]
+  },
+  {
+   "id": "cc87ff84-2201-47cb-b1ca-a217288487ab",
+   "name": "Ламинат Kaisher CXI 145 — 8×190×1261 мм",
+   "image_url": "/media/materials/demo/7837b190-b73b-435b-8a28-4544c6b78c04.webp",
+   "crop": [
+    4,
+    114,
+    796,
+    796
+   ],
+   "plank_mm": 190,
+   "plank_px": 300,
+   "plank_from": "name 8x190x1261",
+   "face_mm": [
+    502,
+    432
+   ]
+  },
+  {
+   "id": "e61bbc67-2de6-4d79-8b29-aed1370dcdba",
+   "name": "Ламинат Kaisher CXI 148 — 8×190×1261 мм",
+   "image_url": "/media/materials/demo/e3c31a7a-849a-45ba-ad15-5a79d3d304d1.webp",
+   "crop": [
+    4,
+    114,
+    796,
+    796
+   ],
+   "plank_mm": 190,
+   "plank_px": 304,
+   "plank_from": "name 8x190x1261",
+   "face_mm": [
+    495,
+    426
+   ]
+  },
+  {
+   "id": "a6b3b3a8-2f32-487b-95c8-20abc600d915",
+   "name": "Ламинат Kaisher CXI 149 — 8×190×1261 мм",
+   "image_url": "/media/materials/demo/a82c0da2-08da-4cf9-af42-78a14a5e8111.webp",
+   "crop": [
+    4,
+    114,
+    796,
+    796
+   ],
+   "plank_mm": 190,
+   "plank_px": 300,
+   "plank_from": "name 8x190x1261",
+   "face_mm": [
+    502,
+    432
+   ]
+  },
+  {
+   "id": "3a950701-468e-459c-ab0c-cb7a1de7908a",
+   "name": "Ламинат Kaisher CXI 151 — 8×190×1261 мм",
+   "image_url": "/media/materials/demo/72ad9978-fb3c-4049-9818-891da5868a23.webp",
+   "crop": [
+    4,
+    114,
+    796,
+    796
+   ],
+   "plank_mm": 190,
+   "plank_px": 296,
+   "plank_from": "name 8x190x1261",
+   "face_mm": [
+    508,
+    438
+   ]
+  },
+  {
+   "id": "b0b1514d-ba4c-4b5a-9b8e-2f5f8cabcb8e",
+   "name": "Ламинат Kaisher Rivers Amazone — 10×132×1390 мм",
+   "image_url": "/media/materials/demo/0c4965de-2b49-4900-8adf-880c3f691b20.webp",
+   "crop": [
+    4,
+    204,
+    796,
+    746
+   ],
+   "plank_mm": 132,
+   "plank_px": 206,
+   "plank_from": "name 10x132x1390",
+   "face_mm": [
+    507,
+    347
+   ]
+  },
+  {
+   "id": "79b7968b-f801-425c-8b6b-b23ab2e26c98",
+   "name": "Ламинат Kaisher Rivers Tiger — 10×132×1390 мм",
+   "image_url": "/media/materials/demo/93d36ad8-2390-4fc2-91f0-dc3775b6078d.webp",
+   "crop": [
+    4,
+    204,
+    796,
+    746
+   ],
+   "plank_mm": 132,
+   "plank_px": 204,
+   "plank_from": "name 10x132x1390",
+   "face_mm": [
+    512,
+    351
+   ]
+  },
+  {
+   "id": "1c78f4c8-7fdf-4110-a496-784d859df814",
+   "name": "Ламинат Laminelli Elegante Dub Rodos — 8×193×1382 мм, 33 класс",
+   "image_url": "/media/materials/demo/5bad828f-fe59-47e5-aa1b-cb98ce96f2b8.webp",
+   "crop": [
+    4,
+    4,
+    696,
+    637
+   ],
+   "plank_mm": 193,
+   "plank_px": 95.8,
+   "plank_from": "name 8x193x1382",
+   "face_mm": [
+    1394,
+    1275
+   ]
+  },
+  {
+   "id": "aff70cff-ca5d-4df5-958d-3da6b5c07bec",
+   "name": "Ламинат Quick Step CLH 5798 — 8×190×1200 мм",
+   "image_url": "/media/materials/demo/58618e6b-e50a-42f8-a7e1-425887c02c64.webp",
+   "crop": [
+    4,
+    69,
+    296,
+    296
+   ],
+   "plank_mm": 190,
+   "plank_px": 108,
+   "plank_from": "name 8x190x1200",
+   "face_mm": [
+    514,
+    399
+   ]
+  },
+  {
+   "id": "4aad0d25-07b7-4002-8a77-7cd235e79a2c",
+   "name": "Ламинат Quick Step IM 4663 — 8×190×1380 мм",
+   "image_url": "/media/materials/demo/12a919f4-d1c5-4703-9af5-738877666bf9.webp",
+   "crop": [
+    4,
+    174,
+    796,
+    791
+   ],
+   "plank_mm": 190,
+   "plank_px": 297,
+   "plank_from": "name 8x190x1380",
+   "face_mm": [
+    507,
+    395
+   ]
+  },
+  {
+   "id": "064a42c6-eb0f-4b8c-b18d-d3d0d75550c8",
+   "name": "Ламинат Quick Step IMU 1851 — 12×190×1380 мм",
+   "image_url": "/media/materials/demo/b762f314-cc41-4270-9f04-6cff824b5c79.webp",
+   "crop": [
+    4,
+    174,
+    796,
+    794
+   ],
+   "plank_mm": 190,
+   "plank_px": 284,
+   "plank_from": "name 12x190x1380",
+   "face_mm": [
+    530,
+    415
+   ]
+  },
+  {
+   "id": "e00de3de-71ae-46fc-9933-ef6897885aac",
+   "name": "Ламинат Quick Step IMU 4663 — 12×190×1380 мм",
+   "image_url": "/media/materials/demo/c324564b-4b30-44ca-b217-203c5f4c716a.webp",
+   "crop": [
+    4,
+    174,
+    796,
+    791
+   ],
+   "plank_mm": 190,
+   "plank_px": 296,
+   "plank_from": "name 12x190x1380",
+   "face_mm": [
+    508,
+    396
+   ]
+  },
+  {
+   "id": "ea57fe99-b192-47eb-938d-5b25ea5e78d8",
+   "name": "Паркетная доска Avazzo 10110719A6155124",
+   "image_url": "/media/materials/demo/5c02a673-aa4b-4fa6-8850-936ae87b67ad.webp",
+   "crop": [
+    4,
+    174,
+    796,
+    789
+   ],
+   "plank_mm": 188,
+   "plank_px": 299,
+   "plank_from": "label 14x188x1800",
+   "face_mm": [
+    498,
+    387
+   ]
+  },
+  {
+   "id": "6ed67fda-cb28-4107-87ee-1957dc20d70a",
+   "name": "Паркетная доска Avazzo 10110747A5242111",
+   "image_url": "/media/materials/demo/15798b9e-8d4e-4be1-9921-5132cedc47cc.webp",
+   "crop": [
+    4,
+    169,
+    760,
+    761
+   ],
+   "plank_mm": 138,
+   "plank_px": 191.5,
+   "plank_from": "label 14x138x1800",
+   "face_mm": [
+    545,
+    427
+   ]
+  },
+  {
+   "id": "d47c785f-ed1c-4da1-a09f-3478e28cba9e",
+   "name": "Паркетная доска HARO 00826",
+   "image_url": "/media/materials/demo/09657ea6-47d7-40d4-a995-29d1e0ec4d8c.webp",
+   "crop": [
+    4,
+    164,
+    796,
+    796
+   ],
+   "plank_mm": 180,
+   "plank_px": 201,
+   "plank_from": "label 2200x180",
+   "face_mm": [
+    709,
+    566
+   ]
+  },
+  {
+   "id": "64ff7ec9-0c6a-40ab-8fca-cee2b304ca95",
+   "name": "Паркетная доска HARO 528682",
+   "image_url": "/media/materials/demo/f113c362-340c-47fe-bff3-4968f3548486.webp",
+   "crop": [
+    4,
+    204,
+    796,
+    794
+   ],
+   "plank_mm": 180,
+   "plank_px": 276,
+   "plank_from": "label 2200x180",
+   "face_mm": [
+    517,
+    385
+   ]
+  },
+  {
+   "id": "e2165265-a649-4f9c-a14a-975d6b54144a",
+   "name": "Паркетная доска HARO 535582",
+   "image_url": "/media/materials/demo/b957b444-5580-4a0b-8ff2-50bf76c161b8.webp",
+   "crop": [
+    4,
+    204,
+    796,
+    796
+   ],
+   "plank_mm": 180,
+   "plank_px": 281,
+   "plank_from": "label 2200x180",
+   "face_mm": [
+    507,
+    379
+   ]
+  },
+  {
+   "id": "e3fac0f9-203f-4f4d-a5f4-81b7d765c56c",
+   "name": "Паркетная доска HARO 538946",
+   "image_url": "/media/materials/demo/fab03a08-d6da-4302-ae31-80b4287e546e.webp",
+   "crop": [
+    4,
+    204,
+    796,
+    796
+   ],
+   "plank_mm": 180,
+   "plank_px": 279,
+   "plank_from": "label 2200x180",
+   "face_mm": [
+    511,
+    382
+   ]
+  },
+  {
+   "id": "9fcc512d-bd4f-438e-9838-2e2541dc5a37",
+   "name": "Паркетная доска HARO 541859",
+   "image_url": "/media/materials/demo/864c05d4-6afa-495e-97eb-9f46a3777933.webp",
+   "crop": [
+    4,
+    204,
+    796,
+    796
+   ],
+   "plank_mm": 180,
+   "plank_px": 275,
+   "plank_from": "label 2200x180",
+   "face_mm": [
+    518,
+    387
+   ]
+  },
+  {
+   "id": "47910252-25a5-4aa2-ac02-77aa816e7af8",
+   "name": "Паркетная доска HARO 547501",
+   "image_url": "/media/materials/demo/41dfbe95-ef31-4500-bbc1-724563a9f3aa.webp",
+   "crop": [
+    4,
+    204,
+    793,
+    796
+   ],
+   "plank_mm": 180,
+   "plank_px": 278,
+   "plank_from": "label 2200x180",
+   "face_mm": [
+    511,
+    383
+   ]
+  },
+  {
+   "id": "8e7cb3b2-1d72-4a57-adbd-853145c2833b",
+   "name": "Паркетная доска HARO 547518",
+   "image_url": "/media/materials/demo/6e955755-7489-40da-adbe-a1393b764137.webp",
+   "crop": [
+    4,
+    204,
+    796,
+    796
+   ],
+   "plank_mm": 180,
+   "plank_px": 289,
+   "plank_from": "label 2200x180",
+   "face_mm": [
+    493,
+    369
+   ]
+  },
+  {
+   "id": "b46594e2-b7a9-4cb6-b1bd-4d26a66dc875",
+   "name": "Паркетная доска HARO 547608",
+   "image_url": "/media/materials/demo/d7e360be-8b90-49db-b59f-74c317a69116.webp",
+   "crop": [
+    4,
+    204,
+    796,
+    796
+   ],
+   "plank_mm": 180,
+   "plank_px": 272,
+   "plank_from": "label 2200x180",
+   "face_mm": [
+    524,
+    392
+   ]
+  },
+  {
+   "id": "41d1b9b7-2ebf-430b-bd5d-19c434753999",
+   "name": "Керамогранит (кафель) Lux ceramics group, R CASTELLO B, 600x600 мм",
+   "image_url": "/media/materials/demo/e4663598-5101-434d-98a7-46cc22e9bc86.webp",
+   "crop": [
+    0,
+    0,
+    400,
+    383
+   ],
+   "tile_mm": [
+    600,
+    600
+   ],
+   "tile_from": "name: 600x600 мм",
+   "surface": "both",
+   "surface_from": "керамогранит: pol va devorga yotqiziladi"
+  },
+  {
+   "id": "a90a2174-f1a1-4205-8fe5-a8d2a54d72e1",
+   "name": "Керамогранит (кафель) Lux ceramics group, R HERMES G, 600x600 мм",
+   "image_url": "/media/materials/demo/cf63045b-63f5-4552-b22b-724c9cf4e235.webp",
+   "crop": [
+    0,
+    0,
+    400,
+    383
+   ],
+   "tile_mm": [
+    600,
+    600
+   ],
+   "tile_from": "name: 600x600 мм",
+   "surface": "both",
+   "surface_from": "керамогранит: pol va devorga yotqiziladi"
+  },
+  {
+   "id": "fc57d372-1a65-4f16-ad89-c9515664f2c4",
+   "name": "Керамогранит (кафель) Lux ceramics group, RC ALPICA BR, 600x600 мм",
+   "image_url": "/media/materials/demo/e0acd8df-d157-4e2e-b8ac-c03f77b85057.webp",
+   "crop": [
+    0,
+    0,
+    400,
+    382
+   ],
+   "tile_mm": [
+    600,
+    600
+   ],
+   "tile_from": "name: 600x600 мм",
+   "surface": "both",
+   "surface_from": "керамогранит: pol va devorga yotqiziladi"
+  },
+  {
+   "id": "f01a9958-64f5-4a8e-9597-4f3d45ceeb85",
+   "name": "Керамогранит (кафель) Lux ceramics group, RC DAMAR BL, 600x600 мм",
+   "image_url": "/media/materials/demo/df8b58bd-1d88-4bcd-8062-7d58f3d2c2ba.webp",
+   "crop": [
+    0,
+    0,
+    400,
+    382
+   ],
+   "tile_mm": [
+    600,
+    600
+   ],
+   "tile_from": "name: 600x600 мм",
+   "surface": "both",
+   "surface_from": "керамогранит: pol va devorga yotqiziladi"
+  },
+  {
+   "id": "a6660693-18c5-402c-a9b1-9dcd425a4734",
+   "name": "Керамогранит (кафель) Lux ceramics group, RC GREYS G, 600x600 мм",
+   "image_url": "/media/materials/demo/246822dc-add7-4129-b883-823dc6e86a27.webp",
+   "crop": [
+    0,
+    0,
+    400,
+    382
+   ],
+   "tile_mm": [
+    600,
+    600
+   ],
+   "tile_from": "name: 600x600 мм",
+   "surface": "both",
+   "surface_from": "керамогранит: pol va devorga yotqiziladi"
+  },
+  {
+   "id": "a5333d27-24cf-48cb-bdc8-b358b526ea22",
+   "name": "Керамогранит (кафель) Lux ceramics group, RC XIVA LB, 600x600 мм",
+   "image_url": "/media/materials/demo/4b924e85-5eb0-458a-8f27-e6bf9fed357b.webp",
+   "crop": [
+    0,
+    0,
+    400,
+    384
+   ],
+   "tile_mm": [
+    600,
+    600
+   ],
+   "tile_from": "name: 600x600 мм",
+   "surface": "both",
+   "surface_from": "керамогранит: pol va devorga yotqiziladi"
+  },
+  {
+   "id": "015f7a3c-4578-4877-995f-1fead228f836",
+   "name": "Керамогранит Geolam стекловидная плитка 60х120см Ice onice (Глянцевый)",
+   "image_url": "/media/materials/demo/788837f3-4851-428b-b6fc-7bb9f361fb06.webp",
+   "crop": [
+    0,
+    0,
+    288,
+    577
+   ],
+   "tile_mm": [
+    600,
+    1200
+   ],
+   "tile_from": "name: 60х120см",
+   "surface": "both",
+   "surface_from": "керамогранит: pol va devorga yotqiziladi"
+  },
+  {
+   "id": "5cb6e8b8-aa75-4b7a-a097-6babebfbea67",
+   "name": "Керамогранит Geolam стекловидная плитка 60х120см Marazzi grey (Глянцевый)",
+   "image_url": "/media/materials/demo/d8764fd1-ff9e-4171-903d-627fa3895bde.webp",
+   "crop": [
+    0,
+    0,
+    292,
+    587
+   ],
+   "tile_mm": [
+    600,
+    1200
+   ],
+   "tile_from": "name: 60х120см",
+   "surface": "both",
+   "surface_from": "керамогранит: pol va devorga yotqiziladi"
+  },
+  {
+   "id": "f4e13b28-2d28-42bb-8949-f9a32966add2",
+   "name": "Керамогранит Geolam стекловидная плитка 60х120см Naos Brillo Lienzo (Маттовый)",
+   "image_url": "/media/materials/demo/bba4a5c9-9676-4bf7-baeb-52c1a62be934.webp",
+   "crop": [
+    0,
+    0,
+    326,
+    648
+   ],
+   "tile_mm": [
+    600,
+    1200
+   ],
+   "tile_from": "name: 60х120см",
+   "surface": "both",
+   "surface_from": "керамогранит: pol va devorga yotqiziladi"
+  },
+  {
+   "id": "96a79f7e-cf37-470f-b951-c0c1b6bdffb2",
+   "name": "Керамогранит Geolam стекловидная плитка 60х120см Nero marqiano (Глянцевый)",
+   "image_url": "/media/materials/demo/144f07de-6aef-456a-8226-75cf02b43e1b.webp",
+   "crop": [
+    0,
+    0,
+    291,
+    590
+   ],
+   "tile_mm": [
+    600,
+    1200
+   ],
+   "tile_from": "name: 60х120см",
+   "surface": "both",
+   "surface_from": "керамогранит: pol va devorga yotqiziladi"
+  },
+  {
+   "id": "7b407fe2-3317-443c-ac7e-de73aedd3bcc",
+   "name": "Керамогранит Geolam стекловидная плитка 60х120см Oyster grey (Маттовый)",
+   "image_url": "/media/materials/demo/ae946c44-1ada-44e1-909b-ad7e1be32f9f.webp",
+   "crop": [
+    0,
+    0,
+    327,
+    652
+   ],
+   "tile_mm": [
+    600,
+    1200
+   ],
+   "tile_from": "name: 60х120см",
+   "surface": "both",
+   "surface_from": "керамогранит: pol va devorga yotqiziladi"
+  },
+  {
+   "id": "9e584729-caa3-4aa9-b551-7e719a54e159",
+   "name": "Керамогранит Geolam стекловидная плитка 60х120см Plain white (Маттовый)",
+   "image_url": "/media/materials/demo/ec049817-93b0-473d-80a9-d773db676efa.webp",
+   "crop": [
+    0,
+    0,
+    290,
+    586
+   ],
+   "tile_mm": [
+    600,
+    1200
+   ],
+   "tile_from": "name: 60х120см",
+   "surface": "both",
+   "surface_from": "керамогранит: pol va devorga yotqiziladi"
+  },
+  {
+   "id": "6c90594b-24b9-4809-a12e-01f13bb57f7b",
+   "name": "Керамогранит Geolam стекловидная плитка 60х120см Tegal grey (Маттовый)",
+   "image_url": "/media/materials/demo/e9f29460-9da3-4f64-8f8a-f6cf3e942da6.webp",
+   "crop": [
+    0,
+    0,
+    323,
+    650
+   ],
+   "tile_mm": [
+    600,
+    1200
+   ],
+   "tile_from": "name: 60х120см",
+   "surface": "both",
+   "surface_from": "керамогранит: pol va devorga yotqiziladi"
+  },
+  {
+   "id": "68ab8e2a-c1dc-43b9-bc23-287401cbc272",
+   "name": "Керамогранит Geolam стекловидная плитка 60х120см Tegal nero (Маттовый)",
+   "image_url": "/media/materials/demo/3a176cc0-dfea-479e-b296-77288b45488c.webp",
+   "crop": [
+    0,
+    0,
+    325,
+    651
+   ],
+   "tile_mm": [
+    600,
+    1200
+   ],
+   "tile_from": "name: 60х120см",
+   "surface": "both",
+   "surface_from": "керамогранит: pol va devorga yotqiziladi"
+  },
+  {
+   "id": "5bd10b5f-a96e-4cf2-ac68-a93cf5bd41af",
+   "name": "Керамогранит Geolam стекловидная плитка 60х120см Thunder black (Глянцевый)",
+   "image_url": "/media/materials/demo/739616cf-d2e9-44fa-9efd-92ff130c95bc.webp",
+   "crop": [
+    0,
+    0,
+    290,
+    590
+   ],
+   "tile_mm": [
+    600,
+    1200
+   ],
+   "tile_from": "name: 60х120см",
+   "surface": "both",
+   "surface_from": "керамогранит: pol va devorga yotqiziladi"
+  },
+  {
+   "id": "ce4acaa0-aa99-45e2-80d0-985f790fe352",
+   "name": "Керамогранит Geolam стекловидная плитка 60х120см White fusion (Глянцевый)",
+   "image_url": "/media/materials/demo/25021293-3439-4a47-8893-b40eb5e1017c.webp",
+   "crop": [
+    0,
+    0,
+    292,
+    588
+   ],
+   "tile_mm": [
+    600,
+    1200
+   ],
+   "tile_from": "name: 60х120см",
+   "surface": "both",
+   "surface_from": "керамогранит: pol va devorga yotqiziladi"
+  }
+ ],
+ "sizes": [
+  {
+   "id": "23269a92-09a6-4494-847a-53ad61a06998",
+   "name": "Estima Beton 60×60",
+   "tile_mm": [
+    600,
+    600
+   ],
+   "tile_from": "name: 60×60"
+  },
+  {
+   "id": "2bd3eea3-f44b-41a0-9667-6fd5d80d8ac0",
+   "name": "Estima Oq 60×60",
+   "tile_mm": [
+    600,
+    600
+   ],
+   "tile_from": "name: 60×60"
+  }
+ ],
+ "no_face": [
+  {
+   "id": "b1b39941-69e8-4e74-a728-f8898bff0909",
+   "name": "Effect Premium 12мм PRK907 1,195*0,189 EFFECT URAL",
+   "image_url": "/media/materials/demo/5bc1d855-a086-4484-8df9-d0d731aaaff6.webp",
+   "reason": "taxta choklari rasmda ko'rinmaydi yoki bittagina: rasm qoplagan maydonni o'lchab bo'lmaydi"
+  },
+  {
+   "id": "35b95367-dd82-47d3-9d99-1f4ce5d14158",
+   "name": "PRUVA (8*188*1200) LIKYA-PRK215",
+   "image_url": "/media/materials/demo/50f315e7-c206-46e2-bfcd-4b7a923933a4.webp",
+   "reason": "archa/blok naqsh: taxta eni rasmda ishonchli o'lchanmaydi"
+  },
+  {
+   "id": "d1d1698d-a66d-418f-b3d9-53183f165c3a",
+   "name": "SPC ламинат Gardenia цвет дуба",
+   "image_url": "/media/materials/demo/cf16ef69-060c-4538-ade0-713c59cadcee.webp",
+   "reason": "taxta o'lchami nomida ham, yorliqda ham yo'q: rasmni real o'lchamda qo'yib bo'lmaydi"
+  },
+  {
+   "id": "75b490e9-89c2-446e-bca9-8615bcd09901",
+   "name": "SPC ламинат Jacaranda цвет дуба",
+   "image_url": "/media/materials/demo/0c0d5314-7b5e-48f3-8349-50f564f6c94e.webp",
+   "reason": "taxta o'lchami nomida ham, yorliqda ham yo'q: rasmni real o'lchamda qo'yib bo'lmaydi"
+  },
+  {
+   "id": "dff944e3-c434-49b0-b8f6-4e3baeafdaf2",
+   "name": "SPC ламинат Lantana Ёлочка",
+   "image_url": "/media/materials/demo/c69a1fe2-25e8-43fb-a1a3-091ba60ada4a.webp",
+   "reason": "taxta o'lchami nomida ham, yorliqda ham yo'q: rasmni real o'lchamda qo'yib bo'lmaydi"
+  },
+  {
+   "id": "7c24fc40-23c5-42d1-a990-29ff9ee05423",
+   "name": "SPC ламинат Magnolia Ёлочка",
+   "image_url": "/media/materials/demo/c4bba3e0-05aa-40cd-aede-bec1663bddaa.webp",
+   "reason": "taxta o'lchami nomida ham, yorliqda ham yo'q: rasmni real o'lchamda qo'yib bo'lmaydi"
+  },
+  {
+   "id": "769d25d4-0407-4adf-b172-cbff1eb8d91e",
+   "name": "SPC ламинат Narcissus Ёлочка",
+   "image_url": "/media/materials/demo/082368e8-82bf-4818-96ea-145b5f2dcbbc.webp",
+   "reason": "taxta o'lchami nomida ham, yorliqda ham yo'q: rasmni real o'lchamda qo'yib bo'lmaydi"
+  },
+  {
+   "id": "2f2346b1-ffa5-49f1-9648-697197e70b1c",
+   "name": "SPC ламинат Sanvitalia Ёлочка",
+   "image_url": "/media/materials/demo/64f2ad47-f27e-4b2d-8aa1-76d565c86449.webp",
+   "reason": "taxta o'lchami nomida ham, yorliqda ham yo'q: rasmni real o'lchamda qo'yib bo'lmaydi"
+  },
+  {
+   "id": "aa73fec2-5c3f-4e16-8b48-ca2abba727f1",
+   "name": "ЛП 10мм 33кл 0,683х0,123х10 Мирабо А",
+   "image_url": "/media/materials/demo/2235c733-6b20-41b0-9d05-d05af4db620e.webp",
+   "reason": "interyer surati: mebel/xona ko'rinadi, toza yuza emas"
+  },
+  {
+   "id": "df534890-fe9c-4731-911f-fe8257c9358f",
+   "name": "ЛП 8мм 32кл 1875 Caspian Кристо Aqua Lock",
+   "image_url": "/media/materials/demo/e39dcc32-c00d-4853-a6a7-578a0d9a5092.webp",
+   "reason": "taxta o'lchami nomida ham, yorliqda ham yo'q: rasmni real o'lchamda qo'yib bo'lmaydi"
+  },
+  {
+   "id": "d2c57b91-7904-4c93-bcc5-20bf2f282893",
+   "name": "ЛП 8мм 32кл фаска EPL209 Дуб Гирлевик коричневый",
+   "image_url": "/media/materials/demo/1053693d-7bb2-4423-a5ad-df4738e50c47.webp",
+   "reason": "taxta o'lchami nomida ham, yorliqda ham yo'q: rasmni real o'lchamda qo'yib bo'lmaydi"
+  },
+  {
+   "id": "7adaa60e-c66a-4d21-b794-778c4fc2c87f",
+   "name": "ЛП 8мм 32кл фаска EPL210 Дуб Гирлевик бежевый",
+   "image_url": "/media/materials/demo/06c1fc2c-d901-4229-abb2-5e4054168566.webp",
+   "reason": "taxta o'lchami nomida ham, yorliqda ham yo'q: rasmni real o'lchamda qo'yib bo'lmaydi"
+  },
+  {
+   "id": "a2f798f3-bfe1-46d3-8019-080138b85ed6",
+   "name": "ЛП 8мм 33кл EPL242 (Right) Дуб Кестинкорт Шампань",
+   "image_url": "/media/materials/demo/61fbaeff-51a9-4631-b1ff-7134e684d85e.webp",
+   "reason": "taxta o'lchami nomida ham, yorliqda ham yo'q: rasmni real o'lchamda qo'yib bo'lmaydi"
+  },
+  {
+   "id": "d61b6245-57ed-456f-b72f-4568c7ec26d6",
+   "name": "ЛП 8мм 33кл EPL246 Камень Пьетра Гриджиа черный",
+   "image_url": "/media/materials/demo/1310d057-1e4f-49a7-bd28-5fd198878d3a.webp",
+   "reason": "taxta o'lchami nomida ham, yorliqda ham yo'q: rasmni real o'lchamda qo'yib bo'lmaydi"
+  },
+  {
+   "id": "d22ef765-9030-4142-ad96-c2c8153f470e",
+   "name": "ЛП 8мм 33кл фаска Aqua EPL248 Дуб Марчена Браун",
+   "image_url": "/media/materials/demo/d16b2a21-3ee3-4e68-b4cd-fb290c5eedab.webp",
+   "reason": "taxta o'lchami nomida ham, yorliqda ham yo'q: rasmni real o'lchamda qo'yib bo'lmaydi"
+  },
+  {
+   "id": "0f6b0271-77a0-4ffe-a2a1-a7cc0405f3fa",
+   "name": "Ламинат Alsapan Creativ 518 — 12 мм",
+   "image_url": "/media/materials/demo/61813dd1-40e2-4a18-8f93-3cb50b2c371e.webp",
+   "reason": "taxta choklari rasmda ko'rinmaydi yoki bittagina: rasm qoplagan maydonni o'lchab bo'lmaydi"
+  },
+  {
+   "id": "40f64633-8176-4b60-b079-fab9a920cdbd",
+   "name": "Ламинат Alsapan Liberte 608 — 10 мм",
+   "image_url": "/media/materials/demo/40969363-6735-4315-be9f-6bb418de791c.webp",
+   "reason": "archa/blok naqsh: taxta eni rasmda ishonchli o'lchanmaydi"
+  },
+  {
+   "id": "3ca22909-203d-4e75-b6c0-f5e339eefdc0",
+   "name": "Ламинат Finfloor Albar Kalas Oak",
+   "image_url": "/media/materials/demo/6945c150-a96e-4f95-aa99-1788963ea2fa.webp",
+   "reason": "qiya (perspektiv) surat: yuza tekis tushmagan, polga yotqizib bo'lmaydi"
+  },
+  {
+   "id": "face8569-a3b3-4c90-97d6-7a94c443a831",
+   "name": "Ламинат Finfloor Artic Sovereign Oak",
+   "image_url": "/media/materials/demo/a68c6c6d-2479-40a6-9460-a6ed300ed823.webp",
+   "reason": "qiya (perspektiv) surat: yuza tekis tushmagan, polga yotqizib bo'lmaydi"
+  },
+  {
+   "id": "0ab26867-726c-49bd-87a3-76938fc04ad5",
+   "name": "Ламинат Finfloor Belle Epoque Winter",
+   "image_url": "/media/materials/demo/c6477fd5-f21f-4009-97f0-8da03f16895a.webp",
+   "reason": "taxta o'lchami nomida ham, yorliqda ham yo'q: rasmni real o'lchamda qo'yib bo'lmaydi"
+  },
+  {
+   "id": "c3c3f5aa-3ead-4354-b892-0cdf91c919c2",
+   "name": "Ламинат Finfloor Bruno Kalas Oak",
+   "image_url": "/media/materials/demo/9041feed-f34e-4fff-8672-19907dd1e2a4.webp",
+   "reason": "qiya (perspektiv) surat: yuza tekis tushmagan, polga yotqizib bo'lmaydi"
+  },
+  {
+   "id": "4f2dd82d-f42f-4152-816c-5361c6c39c05",
+   "name": "Ламинат Finfloor Magno Oak",
+   "image_url": "/media/materials/demo/3a39b4c0-42bc-4bf2-ba94-5060f690652a.webp",
+   "reason": "qiya (perspektiv) surat: yuza tekis tushmagan, polga yotqizib bo'lmaydi"
+  },
+  {
+   "id": "c8e808f9-fbbb-4f8a-8c94-a49d7c92ff45",
+   "name": "Ламинат Finfloor Orleans Chevron",
+   "image_url": "/media/materials/demo/a7d926e2-9434-4868-8762-c892aac79172.webp",
+   "reason": "qiya (perspektiv) surat: yuza tekis tushmagan, polga yotqizib bo'lmaydi"
+  },
+  {
+   "id": "4bfc6de3-7565-4f5d-9c7a-d43b4a47d46e",
+   "name": "Ламинат Finfloor Roble Eyre Miel",
+   "image_url": "/media/materials/demo/17e10e00-29a3-449c-b13b-07da6ff122da.webp",
+   "reason": "taxta o'lchami nomida ham, yorliqda ham yo'q: rasmni real o'lchamda qo'yib bo'lmaydi"
+  },
+  {
+   "id": "3d955b2d-7258-4efe-91d9-87b034b8198c",
+   "name": "Ламинат Finfloor Дуб Хани Эйр",
+   "image_url": "/media/materials/demo/d4dfa024-5382-4595-8a84-aac552d95a0f.webp",
+   "reason": "qiya (perspektiv) surat: yuza tekis tushmagan, polga yotqizib bo'lmaydi"
+  },
+  {
+   "id": "042df8ad-ffd7-4693-b773-ee43c3563325",
+   "name": "Ламинат Kaisher Peaks Cheget — 12×132×694 мм",
+   "image_url": "/media/materials/demo/32a674a4-da75-40a3-b63a-bbaed8464bad.webp",
+   "reason": "archa/blok naqsh: taxta eni rasmda ishonchli o'lchanmaydi"
+  },
+  {
+   "id": "f15ada8b-f3ab-4c73-823c-078eaf6ade67",
+   "name": "Ламинат Kaisher Peaks Elbrus — 12×132×694 мм",
+   "image_url": "/media/materials/demo/39c207f3-45bc-4cd0-8a04-c695e7dffd78.webp",
+   "reason": "archa/blok naqsh: taxta eni rasmda ishonchli o'lchanmaydi"
+  },
+  {
+   "id": "5cf1fba3-0063-46fc-865a-8bf31949ef61",
+   "name": "Ламинат Kastamonu Floorpan Cherry FP460 Дуб Валенсия",
+   "image_url": "/media/materials/demo/656ebaa0-0ec6-4099-b3bb-67218d1e1c40.webp",
+   "reason": "interyer surati: mebel/xona ko'rinadi, toza yuza emas"
+  },
+  {
+   "id": "a7b2546f-a398-4e19-bce1-b7278e912969",
+   "name": "Ламинат Kastamonu Floorpan Green FP103 Дуб Джакарта (без фаски)",
+   "image_url": "/media/materials/demo/8eef78d7-285e-4f9b-a2a1-d3a891866f7a.webp",
+   "reason": "interyer surati: mebel/xona ko'rinadi, toza yuza emas"
+  },
+  {
+   "id": "8a6d0f74-bf88-41da-988d-c7061a3917d1",
+   "name": "Ламинат Kastamonu Floorpan Green FP104 Дуб Ливерпуль (без фаски)",
+   "image_url": "/media/materials/demo/e50aee86-9546-4605-89b7-5a4a3fdf84d6.webp",
+   "reason": "interyer surati: mebel/xona ko'rinadi, toza yuza emas"
+  },
+  {
+   "id": "797105d5-983c-4b85-bcc1-66822ce03666",
+   "name": "Ламинат Kastamonu Nanoclick Дуб Арчер",
+   "image_url": "/media/materials/demo/cfc44a5c-23ba-40bb-bcff-5510c5bc8f8f.webp",
+   "reason": "taxta o'lchami nomida ham, yorliqda ham yo'q: rasmni real o'lchamda qo'yib bo'lmaydi"
+  },
+  {
+   "id": "a888f0f3-1d13-4e05-a3ac-5e01966d1b6b",
+   "name": "Ламинат Kastamonu SunFloor Дуб Бремен SF61",
+   "image_url": "/media/materials/demo/9ee5464e-18de-499c-b30e-1e42b4f6cfd5.webp",
+   "reason": "interyer surati: mebel/xona ko'rinadi, toza yuza emas"
+  },
+  {
+   "id": "b35a5fc2-3328-474e-8545-5efebb0714a0",
+   "name": "Ламинат Kastamonu SunFloor Дуб Маори SF111",
+   "image_url": "/media/materials/demo/1444ba55-ef8b-4a91-a5c7-3dba85f4ff50.webp",
+   "reason": "interyer surati: mebel/xona ko'rinadi, toza yuza emas"
+  },
+  {
+   "id": "a1e6e6b0-beb3-4f05-adad-97acc3022171",
+   "name": "Ламинат Laminelli Elegante Dub Elba — 8×193×1382 мм, 33 класс",
+   "image_url": "/media/materials/demo/ede4b38a-fd2b-4da0-bd60-74b618f08c58.webp",
+   "reason": "rasm juda kichik (224 px)"
+  },
+  {
+   "id": "760891bd-6831-4126-82a2-21a54699d156",
+   "name": "Ламинат Laminelli Elite Dub Parri — 12×193×1382 мм, 33 класс",
+   "image_url": "/media/materials/demo/bfa9bb39-f4d6-47bb-9f42-7397b410204d.webp",
+   "reason": "qiya (perspektiv) surat: yuza tekis tushmagan, polga yotqizib bo'lmaydi"
+  },
+  {
+   "id": "8fa93414-cfb2-45d8-8d5d-6b1e88b5daf5",
+   "name": "Ламинат Laminelli Primore Dub Sitsiliya — 8×193×1382 мм, 33 класс",
+   "image_url": "/media/materials/demo/baec17ba-eb53-473f-ad9e-b2ee8e09cdda.webp",
+   "reason": "taxta choklari rasmda ko'rinmaydi yoki bittagina: rasm qoplagan maydonni o'lchab bo'lmaydi"
+  },
+  {
+   "id": "bdcd01d9-ee9b-4cb7-8218-cfce65bcf9de",
+   "name": "Ламинат Quick Step Capture SIU 4762",
+   "image_url": "/media/materials/demo/c40c5e12-1080-4e5d-8260-7806e0b8076a.webp",
+   "reason": "taxta o'lchami nomida ham, yorliqda ham yo'q: rasmni real o'lchamda qo'yib bo'lmaydi"
+  },
+  {
+   "id": "39bc7654-3a74-4d5b-b22b-8851c6813b75",
+   "name": "Мега плюс 8мм 4739 1,380*0,326 Цемент бетон",
+   "image_url": "/media/materials/demo/706f2b60-d918-4c18-86dc-da1c668d2815.webp",
+   "reason": "qiya (perspektiv) surat: yuza tekis tushmagan, polga yotqizib bo'lmaydi"
+  },
+  {
+   "id": "02cef6c9-e1d7-4417-bc6e-f7ba3994abe2",
+   "name": "Паркет Coswick Кедр рустикальный — английская ёлка, Таверн",
+   "image_url": "/media/materials/demo/d4f1aba0-1edc-4308-b576-24215cee9607.webp",
+   "reason": "taxta o'lchami nomida ham, yorliqda ham yo'q: rasmni real o'lchamda qo'yib bo'lmaydi"
+  },
+  {
+   "id": "511ea230-3867-49ba-bbd5-b192a3e03cc9",
+   "name": "Паркет Coswick Миндальный — французская ёлка, Селект энд Бэттер",
+   "image_url": "/media/materials/demo/fca139a0-ace6-4a34-b5c9-409f9dd9791b.webp",
+   "reason": "taxta o'lchami nomida ham, yorliqda ham yo'q: rasmni real o'lchamda qo'yib bo'lmaydi"
+  },
+  {
+   "id": "c59904e0-1552-4bef-a7cc-62c434d72d67",
+   "name": "Паркет Coswick Молочный шоколад — английская ёлка, Таверн",
+   "image_url": "/media/materials/demo/f54de5d1-b658-4a88-9191-832da1d2661a.webp",
+   "reason": "taxta o'lchami nomida ham, yorliqda ham yo'q: rasmni real o'lchamda qo'yib bo'lmaydi"
+  },
+  {
+   "id": "a57ebdb8-14fc-4981-ba11-1746dfb9eb90",
+   "name": "Паркет Coswick Пастель — английская ёлка, Селект энд Бэттер",
+   "image_url": "/media/materials/demo/073f98b3-1bfd-4da1-93ad-9af04fb64175.webp",
+   "reason": "taxta o'lchami nomida ham, yorliqda ham yo'q: rasmni real o'lchamda qo'yib bo'lmaydi"
+  },
+  {
+   "id": "7fcca4af-221a-40f4-821b-f6509466af0c",
+   "name": "Паркетная доска Avazzo 10110736681012",
+   "image_url": "/media/materials/demo/eaa10cb1-fa00-41de-aa28-2a547bfd5ee2.webp",
+   "reason": "taxta o'lchami nomida ham, yorliqda ham yo'q: rasmni real o'lchamda qo'yib bo'lmaydi"
+  },
+  {
+   "id": "b94e2865-3c2d-4771-9d1b-868e7785f786",
+   "name": "Паркетная доска Avazzo 10111115660732",
+   "image_url": "/media/materials/demo/a8ba4605-12ef-405c-a36f-d3c8a4d9b81a.webp",
+   "reason": "taxta choklari rasmda ko'rinmaydi yoki bittagina: rasm qoplagan maydonni o'lchab bo'lmaydi"
+  },
+  {
+   "id": "d6de0de7-234f-4910-b443-81cb4fde3c63",
+   "name": "Паркетная доска Avazzo 10112036640002",
+   "image_url": "/media/materials/demo/9b159ae7-73a1-4d68-b937-e1561100ee3a.webp",
+   "reason": "taxta o'lchami nomida ham, yorliqda ham yo'q: rasmni real o'lchamda qo'yib bo'lmaydi"
+  },
+  {
+   "id": "5d44da07-4839-4b8f-9169-9474a66775db",
+   "name": "Паркетная доска Avazzo 10313148A5254111",
+   "image_url": "/media/materials/demo/a7cb893f-2428-443a-859b-6c7ffce4429d.webp",
+   "reason": "taxta o'lchami nomida ham, yorliqda ham yo'q: rasmni real o'lchamda qo'yib bo'lmaydi"
+  },
+  {
+   "id": "fee509ba-b868-4c39-9415-aeebc088dc56",
+   "name": "Паркетная доска Avazzo 1171334650100111",
+   "image_url": "/media/materials/demo/31ce8080-5af3-4c56-8077-09128a421864.webp",
+   "reason": "qiya (perspektiv) surat: yuza tekis tushmagan, polga yotqizib bo'lmaydi"
+  },
+  {
+   "id": "12795ff3-8826-4379-93d1-a2003bd5ce65",
+   "name": "Паркетная доска Avazzo 30111181677032",
+   "image_url": "/media/materials/demo/86c3bca9-c6e2-4da7-8cb6-3cf66dad5336.webp",
+   "reason": "taxta o'lchami nomida ham, yorliqda ham yo'q: rasmni real o'lchamda qo'yib bo'lmaydi"
+  },
+  {
+   "id": "091b346f-47d6-4ba6-890d-a45deb3cdeaa",
+   "name": "Паркетная доска Avazzo 30111281620212",
+   "image_url": "/media/materials/demo/a607e823-a9e1-4fde-a55e-6d0e59cc3e0e.webp",
+   "reason": "taxta o'lchami nomida ham, yorliqda ham yo'q: rasmni real o'lchamda qo'yib bo'lmaydi"
+  },
+  {
+   "id": "3a8d3269-f817-49b0-8872-cebb65a6cdda",
+   "name": "Паркетная доска Avazzo 3011168168006110",
+   "image_url": "/media/materials/demo/a500b77c-eb8e-43e2-9c1b-1d146a663266.webp",
+   "reason": "taxta o'lchami nomida ham, yorliqda ham yo'q: rasmni real o'lchamda qo'yib bo'lmaydi"
+  },
+  {
+   "id": "1a7bc039-23d6-43d1-bd6d-4042be3a17e3",
+   "name": "Паркетная доска Avazzo 30119081682732",
+   "image_url": "/media/materials/demo/d20f29f7-6f74-4ab7-85c8-8219bf9ea463.webp",
+   "reason": "rasmda boshqa sayt suv belgisi (mos-parket.ru) bor"
+  },
+  {
+   "id": "b0be1ff7-400d-45cd-9934-5c0a7a5663bc",
+   "name": "Паркетная доска Coswick Натуральный — Селект энд Бэттер",
+   "image_url": "/media/materials/demo/e39435f6-80cf-4e3d-a4ba-704666728249.webp",
+   "reason": "taxta o'lchami nomida ham, yorliqda ham yo'q: rasmni real o'lchamda qo'yib bo'lmaydi"
+  },
+  {
+   "id": "117f50a3-f26b-49fd-9bd5-4dbec0aa9008",
+   "name": "Паркетная доска Coswick Соломенный — Таверн",
+   "image_url": "/media/materials/demo/40017c93-8b24-491a-a276-94b32602b36d.webp",
+   "reason": "taxta o'lchami nomida ham, yorliqda ham yo'q: rasmni real o'lchamda qo'yib bo'lmaydi"
+  },
+  {
+   "id": "da1ee6c1-f6ab-4095-aac3-19acd62fea42",
+   "name": "Паркетная доска Foglie D'Oro Listoni Ca Dona",
+   "image_url": "/media/materials/demo/a2c47b2b-b35c-475d-bc0b-5436510ce63b.webp",
+   "reason": "qiya (perspektiv) surat: yuza tekis tushmagan, polga yotqizib bo'lmaydi"
+  },
+  {
+   "id": "c419b7e4-1ce6-4fd9-99e4-69321e0a8991",
+   "name": "Паркетная доска HARO 00435",
+   "image_url": "/media/materials/demo/e78b4107-abde-4b4a-92bb-79663963424f.webp",
+   "reason": "mahsulot surati: bitta taxta 3D ko'rinishda, oq fonda"
+  },
+  {
+   "id": "c59b632c-caba-4d99-86c6-70d76f7cdebf",
+   "name": "Паркетная доска HARO 00519",
+   "image_url": "/media/materials/demo/7d421a5f-d5e3-411d-9a1a-3344acdda630.webp",
+   "reason": "mahsulot surati: bitta taxta 3D ko'rinishda, oq fonda"
+  },
+  {
+   "id": "831630fd-937a-4162-8e72-88d63877bc2a",
+   "name": "Паркетная доска HARO 01082",
+   "image_url": "/media/materials/demo/04db3626-d969-47f0-9b55-bb6e367039e1.webp",
+   "reason": "mahsulot surati: bitta taxta 3D ko'rinishda, oq fonda"
+  },
+  {
+   "id": "855286c3-b1ce-4e17-91f1-56c3d1986829",
+   "name": "Паркетная доска HARO 547505",
+   "image_url": "/media/materials/demo/7d70aa87-cc31-447a-89a2-25f87127ef72.webp",
+   "reason": "taxta o'lchami nomida ham, yorliqda ham yo'q: rasmni real o'lchamda qo'yib bo'lmaydi"
+  },
+  {
+   "id": "0ec7b6e9-d588-4cbc-9c2d-61c10f693bf5",
+   "name": "Laminat pol qoplamasi",
+   "image_url": null,
+   "reason": "rasm tasodifiy namuna surati (picsum.photos), mahsulot yuzasi emas"
+  },
+  {
+   "id": "3cfc2c2d-75fc-4920-b1cc-724238023883",
+   "name": "Podloshka (izolyatsiya)",
+   "image_url": null,
+   "reason": "rasm tasodifiy namuna surati (picsum.photos), mahsulot yuzasi emas"
+  },
+  {
+   "id": "55de0cae-b5b2-402e-9035-3a7adc7fcae1",
+   "name": "Quick-Step Yong'och",
+   "image_url": null,
+   "reason": "rasm tasodifiy namuna surati (picsum.photos), mahsulot yuzasi emas"
+  },
+  {
+   "id": "b486f2c2-ac27-48f0-9dec-886c963354e2",
+   "name": "Tarkett Tik",
+   "image_url": null,
+   "reason": "rasm tasodifiy namuna surati (picsum.photos), mahsulot yuzasi emas"
+  },
+  {
+   "id": "2078e7c6-782e-4421-b129-6379e6e7c85e",
+   "name": "Massiv parket",
+   "image_url": null,
+   "reason": "rasm tasodifiy namuna surati (picsum.photos), mahsulot yuzasi emas"
+  },
+  {
+   "id": "23269a92-09a6-4494-847a-53ad61a06998",
+   "name": "Estima Beton 60×60",
+   "image_url": null,
+   "reason": "rasm tasodifiy namuna surati (picsum.photos), mahsulot yuzasi emas"
+  },
+  {
+   "id": "2bd3eea3-f44b-41a0-9667-6fd5d80d8ac0",
+   "name": "Estima Oq 60×60",
+   "image_url": null,
+   "reason": "rasm tasodifiy namuna surati (picsum.photos), mahsulot yuzasi emas"
+  },
+  {
+   "id": "3915f833-d168-4074-ac58-c8973ad0f4ab",
+   "name": "Keramik kafel",
+   "image_url": null,
+   "reason": "rasm tasodifiy namuna surati (picsum.photos), mahsulot yuzasi emas"
+  },
+  {
+   "id": "7118c61d-39f8-49c6-b6b3-083310cbe335",
+   "name": "PVX plintus 2.5 m",
+   "image_url": null,
+   "reason": "plintus: rasm yo'q, pol yuzasi emas"
+  },
+  {
+   "id": "4dbd86a8-4955-4565-b0e8-02252ed79ce0",
+   "name": "Polistirol plintus 2.5 m",
+   "image_url": null,
+   "reason": "plintus: rasm yo'q, pol yuzasi emas"
+  }
+ ]
+}
