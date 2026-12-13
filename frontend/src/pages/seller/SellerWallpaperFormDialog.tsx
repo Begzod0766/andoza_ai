@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/Input";
 import { updateMyWallpaper, uploadMyWallpaper, type Wallpaper } from "@/lib/api";
 import { isRemovedByShop } from "./removedByShop";
 import { type FormError, formErrorText, requestError } from "@/lib/formError";
+import { STANDARD_ROLL_WIDTHS_CM, isStandardRollWidth } from "@/lib/wallpaperWidth";
 
 export const WALLPAPERS_KEY = ["seller", "wallpapers"] as const;
 
@@ -28,7 +29,9 @@ export function SellerWallpaperFormDialog({
   const canReplaceImage = !wallpaper || wallpaper.status !== "approved" && !isRemovedByShop(wallpaper);
   const [name, setName] = useState(wallpaper?.name ?? "");
   const [price, setPrice] = useState(wallpaper?.price_uzs != null ? String(wallpaper.price_uzs) : "");
+  // 53 / 106 / other: the width is the seller's own choice, never a value filled in for them.
   const [width, setWidth] = useState(wallpaper?.width_cm != null ? String(wallpaper.width_cm) : "");
+  const [otherWidth, setOtherWidth] = useState(wallpaper?.width_cm != null && !isStandardRollWidth(wallpaper.width_cm));
   const [length, setLength] = useState(wallpaper?.total_length_m != null ? String(wallpaper.total_length_m) : "");
   const [rapport, setRapport] = useState(wallpaper?.rapport_cm != null ? String(wallpaper.rapport_cm) : "");
   const [file, setFile] = useState<File | null>(null);
@@ -36,7 +39,7 @@ export function SellerWallpaperFormDialog({
   const [done, setDone] = useState(false);
 
   function reset() {
-    setName(""); setPrice(""); setWidth(""); setLength(""); setRapport(""); setFile(null); setError(null); setDone(false);
+    setName(""); setPrice(""); setWidth(""); setOtherWidth(false); setLength(""); setRapport(""); setFile(null); setError(null); setDone(false);
   }
 
   const complete =
@@ -104,10 +107,30 @@ export function SellerWallpaperFormDialog({
 
           <Input themed label={t("seller.wallpapers.name")} value={name} onChange={(e) => setName(e.target.value)} placeholder={t("seller.wallpapers.name_ph")} maxLength={120} />
           <Input themed label={t("seller.wallpapers.price")} type="number" min={1} value={price} onChange={(e) => setPrice(e.target.value)} placeholder="120000" />
-          <div className="grid grid-cols-2 gap-3">
-            <Input themed label={t("seller.wallpapers.width")} type="number" min={30} max={150} step="any" value={width} onChange={(e) => setWidth(e.target.value)} placeholder="106" />
-            <Input themed label={t("seller.wallpapers.length")} type="number" min={1} max={50} step="any" value={length} onChange={(e) => setLength(e.target.value)} placeholder="10" />
+          <div role="radiogroup" aria-label={t("seller.wallpapers.width")}>
+            <span className="block text-sm font-medium text-ink mb-1.5">{t("seller.wallpapers.width")}</span>
+            <div className="flex flex-wrap gap-1.5">
+              {STANDARD_ROLL_WIDTHS_CM.map((w) => {
+                const on = !otherWidth && Number(width) === w;
+                return (
+                  <button key={w} type="button" role="radio" aria-checked={on}
+                    onClick={() => { setOtherWidth(false); setWidth(String(w)); }}
+                    className={`min-h-[44px] px-3 rounded-xl border text-sm font-semibold ${on ? "border-brand bg-brand-tint text-accent" : "border-line text-ink"}`}>
+                    {t("seller.wallpapers.width_cm", { w })}
+                  </button>
+                );
+              })}
+              <button type="button" role="radio" aria-checked={otherWidth}
+                onClick={() => { setOtherWidth(true); if (isStandardRollWidth(Number(width))) setWidth(""); }}
+                className={`min-h-[44px] px-3 rounded-xl border text-sm font-semibold ${otherWidth ? "border-brand bg-brand-tint text-accent" : "border-line text-ink"}`}>
+                {t("seller.wallpapers.width_custom")}
+              </button>
+            </div>
           </div>
+          {otherWidth && (
+            <Input themed label={t("seller.wallpapers.width_custom_label")} type="number" min={30} max={150} step="any" value={width} onChange={(e) => setWidth(e.target.value)} helperText={t("seller.wallpapers.width_custom_hint")} />
+          )}
+          <Input themed label={t("seller.wallpapers.length")} type="number" min={1} max={50} step="any" value={length} onChange={(e) => setLength(e.target.value)} placeholder="10" />
           <Input themed label={t("seller.wallpapers.rapport")} type="number" min={1} max={200} step="any" value={rapport} onChange={(e) => setRapport(e.target.value)} placeholder="64" helperText={t("seller.wallpapers.rapport_hint")} />
 
           {error && <p role="alert" className="text-sm text-red-500">{formErrorText(t, error)}</p>}

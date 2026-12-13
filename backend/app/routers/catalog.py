@@ -40,6 +40,10 @@ DbSession = Annotated[AsyncSession, Depends(get_db)]
 # Materials
 # ---------------------------------------------------------------------------
 
+# The categories the Studio's floor pickers list (lib/floorMaterials.ts).
+FLOOR_COVER_CATEGORIES = ("laminat", "parket", "plitka")
+
+
 @router.get(
     "/materials",
     response_model=PaginatedMaterials,
@@ -70,6 +74,12 @@ async def list_materials(
     if category:
         query = query.where(Material.category == category)
         count_query = count_query.where(Material.category == category)
+    if category in FLOOR_COVER_CATEGORIES and not smeta_key:
+        # A floor list is of floor coverings. A row with a smeta_key is a part an estimate line
+        # prices (the skirting board, "plintus", sat in "laminat" and was offered as a floor,
+        # 2026-12-13); it is listed by its smeta_key instead (ShopPickList).
+        query = query.where(Material.smeta_key.is_(None))
+        count_query = count_query.where(Material.smeta_key.is_(None))
     if store:
         query = query.where(Material.store_id == store)
         count_query = count_query.where(Material.store_id == store)

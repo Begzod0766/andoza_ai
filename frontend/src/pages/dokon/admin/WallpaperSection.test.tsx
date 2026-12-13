@@ -52,4 +52,16 @@ describe('admin wallpaper library', () => {
     expect(screen.getAllByText('Rad etilgan')).toHaveLength(1)
     expect(screen.getByText('Olib tashlangan')).toBeInTheDocument()
   })
+
+  it("marks a shop roll whose width is missing or not 53/106 cm, but not a mural panel", async () => {
+    api.listAllWallpapers.mockResolvedValue([
+      row({ id: 'a', name: 'Yuz', width_cm: 100 }),
+      row({ id: 'b', name: 'Falaj', width_cm: null, total_length_m: null }),
+      row({ id: 'c', name: 'Odatiy', width_cm: 106 }),
+      row({ id: 'd', name: 'Panno', width_cm: 300, height_cm: 270, total_length_m: null }),
+    ])
+    renderSection()
+    expect(await screen.findByText('Yuz')).toBeInTheDocument()
+    expect(screen.getAllByText('Eni tekshirilmagan')).toHaveLength(2)
+  })
 })

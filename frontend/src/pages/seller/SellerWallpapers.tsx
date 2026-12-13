@@ -10,6 +10,7 @@ import { intlLocale } from "@/i18n";
 import { type FormError, formErrorText, requestError } from "@/lib/formError";
 import { isRemovedByShop } from "./removedByShop";
 import { StatusBadge } from "./StatusBadge";
+import { widthNeedsCheck } from "@/lib/wallpaperWidth";
 import { SellerWallpaperFormDialog, WALLPAPERS_KEY } from "./SellerWallpaperFormDialog";
 
 /** The shop's oboy: list, add, edit, remove. New ones wait for an admin. */
@@ -81,6 +82,13 @@ export function SellerWallpapers({
                 )}
                 {w.width_cm != null && w.total_length_m != null && (
                   <p className="text-xs text-ink-muted">{t("seller.wallpapers.size", { w: num(w.width_cm), l: num(w.total_length_m) })}</p>
+                )}
+                {!isRemovedByShop(w) && widthNeedsCheck(w.width_cm) && (
+                  // A width that is no usual roll width (53/106) is likely a guess: the Studio sizes the pattern by it.
+                  <p className="inline-flex items-center rounded-full border border-warn/40 bg-warn/10 px-2.5 py-0.5 text-[11px] font-bold text-warn"
+                    title={t("seller.wallpapers.width_unchecked_hint")}>
+                    {t("seller.wallpapers.width_unchecked")}
+                  </p>
                 )}
                 {w.status === "rejected" && !isRemovedByShop(w) && w.moderation_note && (
                   <p className="text-xs text-red-500">{t("seller.wallpapers.reason", { note: w.moderation_note })}</p>
