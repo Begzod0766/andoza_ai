@@ -9,7 +9,8 @@ import { panoramaJpeg } from "@/lib/panoramaSnap"
 import { PanoramaViewer } from "./PanoramaViewer"
 import { useGuestGate } from "@/lib/guestGate"
 import type { LightingMood } from "@/lib/api"
-import { buildRenderPrompt, hasFurniture, promptSceneFromStore } from "@/lib/renderPrompt"
+import { buildRenderPrompt, hasFurniture, promptSceneFromStore, textureUrls } from "@/lib/renderPrompt"
+import { sampleTextureColours } from "@/lib/textureColour"
 import { useRoomStore } from "@/store/roomStore"
 
 type Phase = "idle" | "capturing" | "rendering" | "relighting" | "upscaling" | "done" | "error"
@@ -111,6 +112,17 @@ export function RenderSheet({
     if (userEdited.current) return
     setPrompt(text)
     setGenerated(true)
+    // A papered wall's colour is in its photo, not its tint: read it, then write the prompt again
+    // with it — unless the user has started editing in the meantime.
+    const scene = promptSceneFromStore(useRoomStore.getState(), { roomType, roomName })
+    const urls = textureUrls(scene)
+    if (!urls.length) return
+    let live = true
+    void sampleTextureColours(urls).then((textureColours) => {
+      if (!live || userEdited.current || !Object.keys(textureColours).length) return
+      setPrompt(buildRenderPrompt({ ...scene, textureColours }))
+    })
+    return () => { live = false }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- on opening only
   }, [open])
 

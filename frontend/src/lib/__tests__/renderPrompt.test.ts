@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  MAX_PROMPT_CHARS, PROMPT_GUARDS, buildRenderPrompt, colourWord, describePiece, hasFurniture, pluralize,
+  MAX_PROMPT_CHARS, PROMPT_GUARDS, PROMPT_LIGHTING, buildRenderPrompt, textureUrls, colourWord, describePiece, hasFurniture, pluralize,
   promptSceneFromStore, type PromptScene,
 } from '@/lib/renderPrompt'
 import { DEFAULT_DESIGN_STATE } from '@/store/roomStore'
@@ -153,5 +153,39 @@ describe('helpers', () => {
       ],
     }, { roomType: 'mehmonxona' })
     expect(sc.furniture).toEqual([expect.objectContaining({ name: 'Divan 1', category: 'divan', placement: 'pol' })])
+  })
+})
+
+describe('light and papered walls (renders 2026-12-13 came out dark)', () => {
+  const paper = { kind: 'texture', url: '/media/wallpapers/a.jpg', color: '#ffffff', repeatX: 1, repeatY: 1, offsetX: 0, offsetY: 0, rotation: 0 } as const
+  const papered = (over: Partial<PromptScene> = {}) => scene({
+    designState: { ...DEFAULT_DESIGN_STATE, wallCoverings: { ALL: paper }, floorType: 'parquet', floorConfigured: true } as DesignState,
+    ...over,
+  })
+
+  it('every prompt asks for bright daylight, right after the room', () => {
+    const out = buildRenderPrompt(scene())
+    expect(out.startsWith(`photorealistic interior of a living room, ${PROMPT_LIGHTING},`)).toBe(true)
+  })
+
+  it('a papered wall takes its colour from the photo', () => {
+    const out = buildRenderPrompt(papered({ textureColours: { '/media/wallpapers/a.jpg': '#e8e2d6' } }))
+    expect(out).toContain('all walls with beige wallpaper')
+    expect(out).not.toContain('all walls with wallpaper')
+  })
+
+  it('without a sampled colour it says only wallpaper, as before', () => {
+    expect(buildRenderPrompt(papered())).toContain('all walls with wallpaper')
+  })
+
+  it('a tinted paper keeps its own tint over the photo', () => {
+    const tinted = papered({ textureColours: { '/media/wallpapers/a.jpg': '#e8e2d6' } })
+    tinted.designState = { ...tinted.designState, wallCoverings: { ALL: { ...paper, color: '#6D6A41' } } } as DesignState
+    expect(buildRenderPrompt(tinted)).not.toMatch(/beige[a-z ]* wallpaper/)
+  })
+
+  it('lists each photo covering once', () => {
+    expect(textureUrls(papered())).toEqual(['/media/wallpapers/a.jpg'])
+    expect(textureUrls(scene())).toEqual([])
   })
 })
