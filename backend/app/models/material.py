@@ -19,6 +19,7 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from app.core.storage import public_url
 from app.database import Base
 
 # ---------------------------------------------------------------------------
@@ -64,6 +65,9 @@ SELLER_MATERIAL_CATEGORIES = ("plitka", "parket", "laminat")
 MATERIAL_STATUSES = ("pending", "approved", "rejected")
 TILE_FINISHES = ("glossy", "matte")
 TILE_SURFACES = ("pol", "devor", "both")
+# Where a catalogue row's own surface photo lives (2026-12-13): a face cut from an admin or demo
+# row's product picture (scripts/catalog_3d_faces.py), stored apart from that picture.
+FACE_KEY_PREFIX = "materials/faces/"
 
 
 class Material(Base):
@@ -73,6 +77,7 @@ class Material(Base):
         CheckConstraint("finish IS NULL OR finish IN ('glossy', 'matte')", name="ck_materials_finish"),
         CheckConstraint("surface IS NULL OR surface IN ('pol', 'devor', 'both')", name="ck_materials_surface"),
         CheckConstraint("(tile_w_mm IS NULL) = (tile_h_mm IS NULL)", name="ck_materials_tile_size_pair"),
+        CheckConstraint("(face_w_mm IS NULL) = (face_h_mm IS NULL)", name="ck_materials_face_size_pair"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(
@@ -140,6 +145,11 @@ class Material(Base):
     surface: Mapped[str | None] = mapped_column(String(8), nullable=True)
     # Parquet / laminate only, optional: board thickness in mm.
     thickness_mm: Mapped[float | None] = mapped_column(Numeric(4, 1), nullable=True)
+    # The real floor area, mm, that the face photo (texture_url) shows: width across the image,
+    # height down it. Set for a board whose face is a patch of several planks, so the Studio lays
+    # the patch at its true size; unset for a tile (its face is one tile, tile_w/h_mm).
+    face_w_mm: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    face_h_mm: Mapped[int | None] = mapped_column(Integer, nullable=True)
     # The seller who added the row from the app; null for admin and seed rows, which the
     # seller neither sees nor edits.
     uploaded_by: Mapped[uuid.UUID | None] = mapped_column(
@@ -153,10 +163,17 @@ class Material(Base):
 
     @property
     def texture_url(self) -> str | None:
-        """The photo the Studio may lay on a surface as this product's own face: a shop's
-        uploaded tile or board (stored under ``materials/``). Admin and seed rows keep their
-        image as a picture of the product, not a surface, so the 3D view never draws them."""
+        """The photo the Studio may lay on a surface as this product's own face.
+
+        * A face file cut for a catalogue row (``texture_key`` under ``materials/faces/``): served
+          from that key, while ``image_url`` stays the product picture.
+        * A shop's uploaded tile or board (``uploaded_by``, or a key under ``materials/``): its photo.
+
+        Any other admin or seed row gives none: its image is a picture of the product (a box, a
+        room, a collage), not a surface, so the 3D view never draws it."""
         key = self.texture_key or ""
+        if key.startswith(FACE_KEY_PREFIX):
+            return public_url(key)
         from_shop = self.uploaded_by is not None or key.startswith("materials/") or "/materials/" in key
         return self.image_url if from_shop and key and self.image_url else None
 

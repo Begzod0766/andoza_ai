@@ -288,3 +288,23 @@ class TestTextureUrl:
 
         m = _material(category="plitka", texture_key="materials/y.png", image_url="/media/materials/y.png")
         assert MaterialOut.model_validate(m).texture_url == "/media/materials/y.png"
+
+    def test_a_catalogue_rows_face_file_is_its_face_and_its_picture_stays(self):
+        """2026-12-13: a face cut from an admin row's picture (scripts/catalog_3d_faces.py) is
+        served from its own key; the product picture stays image_url."""
+        from app.schemas.material import MaterialOut
+
+        m = _material(category="parket", texture_key="materials/faces/abc.webp",
+                      image_url="/media/materials/demo/1.webp", face_w_mm=554, face_h_mm=429)
+        out = MaterialOut.model_validate(m)
+        assert out.texture_url == "/media/materials/faces/abc.webp"
+        assert out.image_url == "/media/materials/demo/1.webp"
+        assert (out.face_w_mm, out.face_h_mm) == (554, 429)
+
+    def test_a_shops_upload_is_still_its_photo_not_a_face_key(self):
+        from app.schemas.material import MaterialOut
+
+        m = _material(category="plitka", texture_key="materials/z.jpg", image_url="/media/materials/z.jpg",
+                      uploaded_by=uuid.uuid4())
+        assert MaterialOut.model_validate(m).texture_url == "/media/materials/z.jpg"
+

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Material } from '@/lib/api/materials'
 import {
-  shopFloorPattern, shopTileSizeMm, shopWallTileCovering, wallpaperRepeatX, wallpaperRepeatY, withoutShopFloorFace,
+  shopFaceSizeMm, shopFloorPattern, shopTileSizeMm, shopWallTileCovering, wallpaperRepeatX, wallpaperRepeatY, withoutShopFloorFace,
 } from './shopSurfaceTexture'
 
 function mat(over: Partial<Material>): Material {
@@ -43,6 +43,40 @@ describe('shopFloorPattern', () => {
     const board = mat({ category: 'laminat', tile_w_mm: null, tile_h_mm: null })
     expect(shopFloorPattern(board, 'laminate', null)!.id).toBe('wood_strip')
     expect(shopFloorPattern(board, 'laminate', { id: 'stake_bond', settings: {} })!.id).toBe('wood_strip')
+  })
+})
+
+describe('a catalogue board face (a patch of planks with its real size)', () => {
+  const board = mat({
+    category: 'laminat', tile_w_mm: null, tile_h_mm: null, pbr_roughness: 0.5,
+    texture_key: 'materials/faces/m1.webp', texture_url: '/media/materials/faces/m1.webp',
+    face_w_mm: 554, face_h_mm: 429,
+  })
+
+  it('lays the patch edge to edge at its real size, whatever pattern the floor had', () => {
+    const current = { id: 'herringbone' as const, settings: { plankLengthCm: 50, plankWidthCm: 8, gapMm: 1, rotationDeg: 90 as const } }
+    const p = shopFloorPattern(board, 'laminate', current)!
+    expect(p.id).toBe('stake_bond')
+    expect(p.settings).toMatchObject({
+      plankLengthCm: 55.4, plankWidthCm: 42.9, gapMm: 0, bevelMm: 0, colorVariation: 0,
+      textureUrl: '/media/materials/faces/m1.webp', textureRotation: 0, rotationDeg: 90, shopMaterialId: 'm1',
+    })
+  })
+
+  it('turns a patch taller than wide, from its size not the photo', () => {
+    const p = shopFloorPattern({ ...board, face_w_mm: 300, face_h_mm: 600 }, 'parquet', null, 1.5)!
+    expect(p.settings).toMatchObject({ plankLengthCm: 60, plankWidthCm: 30, textureRotation: 90 })
+  })
+
+  it('a nonsense size falls back to the photo on every plank', () => {
+    const p = shopFloorPattern({ ...board, face_w_mm: 5, face_h_mm: 429 }, 'laminate', null)!
+    expect(p.id).toBe('wood_strip')
+  })
+
+  it('shopFaceSizeMm reads the pair and refuses nonsense', () => {
+    expect(shopFaceSizeMm({ face_w_mm: 554, face_h_mm: 429 })).toEqual([554, 429])
+    expect(shopFaceSizeMm({ face_w_mm: null, face_h_mm: 429 })).toBeNull()
+    expect(shopFaceSizeMm({ face_w_mm: 9000, face_h_mm: 429 })).toBeNull()
   })
 })
 
