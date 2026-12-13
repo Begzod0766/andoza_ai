@@ -22,9 +22,14 @@ export interface Material {
   roll_length_m?: number | null;
   /** A product photo, when the shop has one. */
   image_url?: string | null;
-  /** A shop's own photo of the tile/board face, which the 3D lays on the surface; null for
-   * admin and seed rows, whose image_url is a picture of the product (lib/shopSurfaceTexture). */
+  /** The tile/board's own face photo, which the 3D lays on the surface: a shop's upload, or a
+   * face cut from a catalogue row's picture (materials/faces/). Null for a row whose image_url is
+   * only a picture of the product (lib/shopSurfaceTexture). */
   texture_url?: string | null;
+  /** Board: the real floor area, mm, its face photo shows (width across the image, height
+   * down it). Unset for a tile, whose face is one tile (tile_w_mm/tile_h_mm). */
+  face_w_mm?: number | null;
+  face_h_mm?: number | null;
   /** Tile only: glossy | matte, size in mm (short side first), pol | devor | both. */
   finish?: string | null;
   tile_w_mm?: number | null;

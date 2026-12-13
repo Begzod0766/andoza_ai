@@ -17,8 +17,9 @@ import { textureFetchUrl } from './sharedWallTexture'
 /** Plank pattern a board photo is laid in when the floor has none of its own yet. */
 const BOARD_PATTERN_ID = 'wood_strip'
 
-/** The photo the 3D may lay as this product's face; admin and seed rows give none (backend
- *  Material.texture_url), since their image is a picture of the product, not a surface. */
+/** The photo the 3D may lay as this product's face (backend Material.texture_url): a shop's
+ *  upload, or a face cut from a catalogue row's picture. A row whose image is only a picture
+ *  of the product (a box, a room) gives none. */
 export function shopTextureUrl(m: Pick<Material, 'texture_url'>): string | null {
   return m.texture_url || null
 }
@@ -28,6 +29,14 @@ export function shopTileSizeMm(m: Pick<Material, 'tile_w_mm' | 'tile_h_mm'>): [n
   const a = Number(m.tile_w_mm), b = Number(m.tile_h_mm)
   if (!Number.isFinite(a) || !Number.isFinite(b) || a < 20 || b < 20 || a > 4000 || b > 4000) return null
   return [Math.min(a, b), Math.max(a, b)]
+}
+
+/** The floor area a board's face photo shows, mm [across the image, down it]; null when the
+ *  row gives none or a nonsense one. Each slab of the floor is then that patch of planks. */
+export function shopFaceSizeMm(m: Pick<Material, 'face_w_mm' | 'face_h_mm'>): [number, number] | null {
+  const w = Number(m.face_w_mm), h = Number(m.face_h_mm)
+  if (!Number.isFinite(w) || !Number.isFinite(h) || w < 50 || h < 50 || w > 5000 || h > 5000) return null
+  return [w, h]
 }
 
 function roughnessOf(m: Pick<Material, 'pbr_roughness'>): number | undefined {
@@ -40,8 +49,11 @@ function roughnessOf(m: Pick<Material, 'pbr_roughness'>): number | undefined {
  * (no photo; a tile with no size).
  *
  * A tile is laid like the ring's tiles (stack bond, fine joint), each slab the product's own
- * size with its photo on it. A board keeps the floor's plank pattern when it has one, else a
- * plain strip, with the photo on every plank: a board row carries no plank size.
+ * size with its photo on it. A board whose photo is a patch of several planks with its real
+ * size (`face_w_mm`/`face_h_mm`, a catalogue face) is laid as that patch, edge to edge with no
+ * joint of its own, so the planks in the photo are the planks on the floor at their true width.
+ * Any other board keeps the floor's plank pattern when it has one, else a plain strip, with the
+ * photo on every plank: such a row carries no plank size.
  *
  * Each piece maps the image's width down its long side (floorGeometry localUvFrame), so a
  * portrait photo (`aspect` = width / height below 1) is turned a quarter to run the same way.
@@ -76,7 +88,29 @@ export function shopFloorPattern(
       },
     }
   }
-  // Parket / laminat. The tile's stack bond is no board pattern.
+  // Parket / laminat.
+  const face = shopFaceSizeMm(m)
+  if (face) {
+    const [w, h] = face
+    return {
+      id: TILE_PATTERN_ID,
+      settings: {
+        plankLengthCm: Math.max(w, h) / 10,
+        plankWidthCm: Math.min(w, h) / 10,
+        textureUrl: url,
+        // The patch's long side is its width unless it is taller than wide.
+        textureRotation: w < h ? 90 : 0,
+        baseColor: '#ffffff',
+        gapMm: 0,
+        bevelMm: 0,
+        colorVariation: 0,
+        rotationDeg: current?.settings?.rotationDeg,
+        roughness,
+        shopMaterialId: m.id,
+      },
+    }
+  }
+  // The tile's stack bond is no board pattern.
   const keep = current && current.id !== TILE_PATTERN_ID ? current : null
   const id = keep?.id ?? BOARD_PATTERN_ID
   const def = floorPatternDef(id)

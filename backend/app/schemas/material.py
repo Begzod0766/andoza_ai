@@ -27,7 +27,10 @@ class MaterialOut(BaseModel):
     tile_h_mm: int | None = None
     surface: str | None = None
     thickness_mm: float | None = None
-    # A shop's own photo of the tile/board face, for the Studio's 3D surface (Material.texture_url).
+    # Real floor area, mm, a board's face photo shows (Material.face_w_mm); null for tiles.
+    face_w_mm: int | None = None
+    face_h_mm: int | None = None
+    # The tile/board's own face photo (a shop's upload, or a face cut for a catalogue row), for the Studio's 3D surface (Material.texture_url).
     texture_url: str | None = None
     # Filled in by the public list, which loads the shop with each row.
     store_name: str | None = None
