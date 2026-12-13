@@ -13,6 +13,7 @@
 import { isHidden } from '@/lib/ownedItems'
 import { useCallback, useRef, useState } from 'react'
 import { formatDecimal } from '@/lib/utils'
+import { placedSizeM, sizeLabelM } from './placedSize'
 import { useTranslation } from 'react-i18next'
 import { useRoomStore } from '@/store/roomStore'
 import type { PlacedFurniture, WallElement } from '@/store/roomStore'
@@ -615,7 +616,7 @@ export function MebelPlanView() {
                   <span className="min-w-0">
                     <span className="block text-[11px] font-semibold text-gray-800 truncate">{entry?.name ?? t('studio.mebel.model')}</span>
                     <span className="block text-[9px] text-gray-400 tabular-nums">
-                      {formatDecimal((entry?.sizeM.w ?? 0) * so, 2)}×{formatDecimal((entry?.sizeM.d ?? 0) * so, 2)} m
+                      {sizeLabelM(placedSizeM(f.id, (entry?.sizeM.w ?? 0) * so, (entry?.sizeM.d ?? 0) * so))}
                     </span>
                   </span>
                 </button>
@@ -1018,8 +1019,7 @@ export function MebelPlanView() {
               <FurnitureSymbol emoji={selFurEntry?.emoji} size={13} className="mr-1 inline -mt-0.5" />{selFurEntry?.name ?? t('studio.mebel.model')}
             </span>
             <span className="text-[10px] text-gray-400 tabular-nums">
-              {formatDecimal((selFurEntry?.sizeM.w ?? 0) * (selFur.scaleOverride ?? 1), 2)}×
-              {formatDecimal((selFurEntry?.sizeM.d ?? 0) * (selFur.scaleOverride ?? 1), 2)} m
+              {sizeLabelM(placedSizeM(selFur.id, (selFurEntry?.sizeM.w ?? 0) * (selFur.scaleOverride ?? 1), (selFurEntry?.sizeM.d ?? 0) * (selFur.scaleOverride ?? 1)))}
             </span>
             <label className="flex items-center gap-1 text-[11px] text-gray-500">
               {t('studio.mplan.rotate')}

@@ -7,7 +7,9 @@ app.services.glb_optimizer) and stored as a good JPEG, or as WebP when the image
 has see-through pixels a JPEG would lose. A small JPEG or WebP is left as it is;
 re-encoding it would only cost quality. Anything Pillow cannot read (HEIC
 without a plugin, a broken file) or an animated GIF is left as it is too, and so
-is a result that came out no smaller.
+is a result that came out no smaller. A thin plain frame round the picture (a white
+margin off a shop page) is cut off first (app.services.wallpaper_frame), and that copy
+is stored whatever its size.
 
 Blocking (Pillow): call it from a worker thread, never on the event loop.
 """
@@ -17,6 +19,8 @@ import io
 from dataclasses import dataclass
 
 from PIL import Image, ImageOps
+
+from app.services.wallpaper_frame import without_frame
 
 MAX_SIDE = 2048
 # Below this, a JPEG or WebP within MAX_SIDE is already light enough.
@@ -41,16 +45,20 @@ def optimize_wallpaper(data: bytes) -> OptimizedImage | None:
         fmt = im.format
         if getattr(im, "n_frames", 1) > 1:
             return None
-        if fmt in ("JPEG", "WEBP") and max(im.size) <= MAX_SIDE and len(data) <= SMALL_BYTES:
-            return None
         im.load()
         im = ImageOps.exif_transpose(im)
+        # A plain strip round the picture would come back as a line every repeat on the wall.
+        trimmed = without_frame(im)
+        if trimmed is None and fmt in ("JPEG", "WEBP") and max(im.size) <= MAX_SIDE and len(data) <= SMALL_BYTES:
+            return None
+        im = trimmed or im
         if max(im.size) > MAX_SIDE:
             im.thumbnail((MAX_SIDE, MAX_SIDE), Image.Resampling.LANCZOS)
         out = _encode(im)
     except Exception:  # noqa: BLE001 — not an image Pillow can rewrite: keep the upload
         return None
-    return out if len(out.data) < len(data) else None
+    # A cut frame is kept even when the file came out no smaller.
+    return out if trimmed is not None or len(out.data) < len(data) else None
 
 
 def _has_transparency(im: Image.Image) -> bool:

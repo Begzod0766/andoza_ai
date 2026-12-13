@@ -308,3 +308,27 @@ class TestTextureUrl:
                       uploaded_by=uuid.uuid4())
         assert MaterialOut.model_validate(m).texture_url == "/media/materials/z.jpg"
 
+class TestFloorListLeavesOutEstimateParts:
+    """«PVX plintus 2.5 m» sat in "laminat" with smeta_key "plintus" and was offered as a floor
+    (2026-12-13). A floor category's list is of floor coverings only."""
+
+    @pytest.mark.parametrize("category", ["laminat", "parket", "plitka"])
+    def test_a_floor_category_lists_no_row_with_a_smeta_key(self, client, category):
+        db = _FakeDb([_material(name_uz="Laminat 32", category=category)])
+        _as_db(db)
+        with patch("app.routers.catalog.cache_get", new=AsyncMock(return_value=None)), patch(
+            "app.routers.catalog.cache_set", new=AsyncMock()
+        ):
+            assert client.get(f"/api/v1/materials?category={category}").status_code == 200
+        assert sum("materials.smeta_key IS NULL" in sql for sql in db.executed_sql) == 2
+
+    def test_other_lists_and_a_smeta_key_list_are_as_before(self, client):
+        db = _FakeDb([_material(name_uz="PVX plintus 2.5 m", category="laminat", smeta_key="plintus")])
+        _as_db(db)
+        with patch("app.routers.catalog.cache_get", new=AsyncMock(return_value=None)), patch(
+            "app.routers.catalog.cache_set", new=AsyncMock()
+        ):
+            client.get("/api/v1/materials?category=boyoq")
+            client.get("/api/v1/materials?smeta_key=plintus")
+            client.get("/api/v1/materials?category=laminat&smeta_key=plintus")
+        assert not any("smeta_key IS NULL" in sql for sql in db.executed_sql)
