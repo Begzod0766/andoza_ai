@@ -29,9 +29,12 @@ const USTA_TRADES: Record<string, TKey> = {
   brigada: "dokon.mod.trade.brigada",
 };
 
+/** A shop's ceiling materials (seller catalogue step 3). */
+const CEILING_KINDS = ["natyajnoy", "gipsokarton", "profil", "led_lenta", "galtel"];
+
 /** «Shop · Kafel · Glyanets · 60×60 sm · Pol · 150 000 so'm/m²» for a shop's tile or board. */
 function materialLine(m: PendingMaterial, t: TFunction): string {
-  const kind = ["plitka", "parket", "laminat", "boyoq", "eshik", "deraza"].includes(m.category)
+  const kind = ["plitka", "parket", "laminat", "boyoq", "eshik", "deraza", ...CEILING_KINDS].includes(m.category)
     ? t(`dokon.mod.material.${m.category}` as TKey) : m.category;
   const price = m.price_uzs.toLocaleString(intlLocale());
   if (m.category === "eshik" || m.category === "deraza") {
@@ -46,6 +49,20 @@ function materialLine(m: PendingMaterial, t: TFunction): string {
          m.glazing ? t("dokon.mod.material.glazing", { n: m.glazing }) : null];
     return [m.store_name ?? "—", kind, m.brand, size, ...details, m.color_hex,
       t("dokon.mod.material.price_piece", { price })].filter(Boolean).join(" · ");
+  }
+  if (CEILING_KINDS.includes(m.category)) {
+    // A shop's ceiling material (2026-12-14): film per m² with its gloss and colour, a board by the
+    // sheet with its size, a profile / strip / cornice by the piece with its length.
+    const finish = m.category === "natyajnoy" && (m.finish === "glossy" || m.finish === "matte")
+      ? t(`dokon.mod.material.film_${m.finish}` as TKey) : null;
+    const size = m.width_mm && m.height_mm ? t("dokon.mod.material.size_mm", { w: m.width_mm, h: m.height_mm }) : null;
+    const thickness = m.thickness_mm != null ? t("dokon.mod.material.thickness", { mm: m.thickness_mm }) : null;
+    const length = m.pack_unit === "m" && m.pack_qty != null ? `${m.pack_qty} m` : null;
+    const priceText = m.category === "natyajnoy" ? t("dokon.mod.material.price_m2", { price })
+      : m.category === "gipsokarton" ? t("dokon.mod.material.price_sheet", { price })
+      : t("dokon.mod.material.price_piece", { price });
+    return [m.store_name ?? "—", kind, m.brand, m.color_hex, finish, size, thickness, length, priceText]
+      .filter(Boolean).join(" · ");
   }
   if (m.category === "boyoq") {
     // A shop's paint (2026-12-14), sold by the can: «… · Polisan · #F5F0E8 · Yarim mat · 14 kg · 6 m²/kg · 99 000 so'm/banka».

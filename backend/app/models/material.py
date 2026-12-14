@@ -45,6 +45,13 @@ MaterialCategory = Enum(
     "hdf",
     "kromka",
     "furnitura",
+    # A shop's own ceiling materials (2026-12-14, seller catalogue step 3): each its own kind,
+    # named as the estimate line it prices (app.services.seller_kinds).
+    "natyajnoy",
+    "gipsokarton",
+    "profil",
+    "led_lenta",
+    "galtel",
     name="material_category",
 )
 
@@ -62,8 +69,12 @@ MaterialUnit = Enum(
 
 # The categories a shop adds itself from the app: tile and floor boards (2026-12-12), wall paint
 # (2026-12-14). What each one takes and how the estimate prices it: app.services.seller_kinds.
-# Doors and windows (2026-12-14, step 2).
-SELLER_MATERIAL_CATEGORIES = ("plitka", "parket", "laminat", "boyoq", "eshik", "deraza")
+# Doors and windows (2026-12-14, step 2). Ceiling materials (step 3): stretch film, gypsum board,
+# frame profile, LED strip, cornice.
+CEILING_MATERIAL_CATEGORIES = ("natyajnoy", "gipsokarton", "profil", "led_lenta", "galtel")
+SELLER_MATERIAL_CATEGORIES = ("plitka", "parket", "laminat", "boyoq", "eshik", "deraza", *CEILING_MATERIAL_CATEGORIES)
+# A stretch film's sheen.
+FILM_FINISHES = ("matte", "glossy")
 MATERIAL_STATUSES = ("pending", "approved", "rejected")
 TILE_FINISHES = ("glossy", "matte")
 # A paint's sheen: mat, yarim-mat, glyanets.

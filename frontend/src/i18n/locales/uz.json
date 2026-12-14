@@ -1084,6 +1084,7 @@
       "rolls_one": "{{count}} rulon",
       "rolls_other": "{{count}} rulon",
       "shop_board": "Gipsokarton",
+      "shop_film": "Do'kondagi plyonka",
       "shop_profile": "Karkas profili",
       "shop_strip": "LED lenta",
       "shop_pick_note": "Do'kondan tanlangan mahsulot smetaga do'kon katalogidagi narxi bilan kiradi.",
@@ -3201,7 +3202,15 @@
         "frame_pvc": "PVX",
         "frame_aluminum": "Alyuminiy",
         "frame_wood": "Yog'och",
-        "glazing": "{{n}} qavat oyna"
+        "glazing": "{{n}} qavat oyna",
+        "natyajnoy": "Natyajnoy plyonka",
+        "gipsokarton": "Gipsokarton",
+        "profil": "Profil",
+        "led_lenta": "LED lenta",
+        "galtel": "Galtel",
+        "film_matte": "Mat",
+        "film_glossy": "Yaltiroq",
+        "price_sheet": "{{price}} so'm/list"
       }
     },
     "store": {

@@ -14,7 +14,8 @@ How the estimate prices a kind:
   category (``estimate_key``, ``"finish:<category>"``) stands in where nobody picked one.
 
 Doors and windows (step 2) are picked per opening and priced by the piece, with no stand-in.
-The seller catalogue steps after them (ceiling, electrical, plumbing,
+Ceiling materials (step 3) carry the key of the ceiling line they price; the film's key is priced
+only when picked (its colour and gloss are the user's choice). The steps after them (electrical, plumbing,
 plinth/radiator, plaster and the other estimate materials) add an entry here with its
 validator; a fixed ``smeta_key`` is checked against the engine with ``smeta_key_problem``.
 """
@@ -30,6 +31,7 @@ from fastapi import HTTPException, status
 from app.models.material import (
     DOOR_KINDS,
     DOOR_USES,
+    FILM_FINISHES,
     FRAME_MATERIALS,
     PAINT_FINISHES,
     TILE_FINISHES,
@@ -259,6 +261,76 @@ def _window(form: KindForm) -> dict:
             "pbr_roughness": _WINDOW_ROUGHNESS}
 
 
+# --- ceiling materials (step 3) ---------------------------------------------------------------
+# A gypsum board sheet, mm (1200×2500 is the common one; 600 and 1500 wide exist).
+BOARD_W_MM, BOARD_H_MM = (500, 1500), (1500, 4000)
+BOARD_THICKNESS_MM = (6, 25)
+# A piece's length, m: profile 3–4 m, an LED roll 5–50 m, a cornice strip 2 m. A shop selling
+# by the metre enters 1 m.
+PROFILE_M, STRIP_M, CORNICE_M = (0.5, 6.0), (0.5, 100.0), (0.5, 4.0)
+# How the 3D ceiling shines: as lib/ceilingDesigns.ceilingSlabFinish draws the film.
+_FILM_ROUGHNESS = {"matte": 0.8, "glossy": 0.12}
+_CEILING_PART_ROUGHNESS = 0.6
+
+
+def _brand(form: KindForm) -> str | None:
+    brand = (form.brand or "").strip() or None
+    if brand is not None and len(brand) > MAX_BRAND:
+        raise bad("Brend 80 belgidan oshmasin")
+    return brand
+
+
+def _film(form: KindForm) -> dict:
+    """A stretch film, sold per m²: its finish and colour are required (the Studio shows both)."""
+    _refuse_others(form, ("finish", "color_hex", "brand"), "Natyajnoy plyonkaga bu maydonlar kerak emas")
+    if form.finish not in FILM_FINISHES:
+        raise bad("finish matte yoki glossy bo'lishi kerak")
+    if form.color_hex is None or not _HEX.fullmatch(form.color_hex):
+        raise bad("Rang #RRGGBB ko'rinishida bo'lishi kerak")
+    return {**_empty(), "finish": form.finish, "color_hex": form.color_hex.upper(), "brand": _brand(form),
+            "pbr_roughness": _FILM_ROUGHNESS[form.finish]}
+
+
+def _gypsum_board(form: KindForm) -> dict:
+    """A gypsum board, sold by the sheet: its size (the sheet's area is what the estimate buys
+    by) and an optional thickness. The pack (m² per sheet) is worked out from the size, so a
+    stored one coming back on an edit is ignored."""
+    if form.pack_unit not in (None, "m2"):
+        raise bad("Gipsokarton list bilan sotiladi")
+    _refuse_others(form, ("width_mm", "height_mm", "thickness_mm", "brand", "pack_qty", "pack_unit"),
+                   "Gipsokartonga bu maydonlar kerak emas")
+    w, h = _size(form, BOARD_W_MM, BOARD_H_MM)
+    thickness = _one_decimal(form.thickness_mm) if form.thickness_mm is not None else None
+    if thickness is not None and not BOARD_THICKNESS_MM[0] <= thickness <= BOARD_THICKNESS_MM[1]:
+        raise bad("Qalinlik 6–25 mm bo'lishi kerak")
+    return {**_empty(), "width_mm": w, "height_mm": h, "thickness_mm": thickness,
+            "pack_qty": _two_decimals(w * h / 1_000_000), "pack_unit": "m2", "brand": _brand(form),
+            "pbr_roughness": _CEILING_PART_ROUGHNESS}
+
+
+def _length_kind(bounds: tuple[float, float], with_colour: bool, refuse: str, out_of_range: str
+                 ) -> Callable[[KindForm], dict]:
+    """A piece of a known length in metres (profile, LED strip roll, cornice strip)."""
+
+    def validate(form: KindForm) -> dict:
+        if form.pack_unit not in (None, "m"):
+            raise bad("Uzunlik metrda bo'lishi kerak")
+        own = ("pack_qty", "pack_unit", "brand", *(("color_hex",) if with_colour else ()))
+        _refuse_others(form, own, refuse)
+        if form.pack_qty is None:
+            raise bad("Uzunlik kerak")
+        length = _two_decimals(form.pack_qty)
+        if not bounds[0] <= length <= bounds[1]:
+            raise bad(out_of_range)
+        colour = None
+        if with_colour:
+            colour, _ = _colour_and_brand(form)
+        return {**_empty(), "pack_qty": length, "pack_unit": "m", "color_hex": colour, "brand": _brand(form),
+                "pbr_roughness": _CEILING_PART_ROUGHNESS}
+
+    return validate
+
+
 _TILE_REVIEWED = ("finish", "tile_w_mm", "tile_h_mm", "surface")
 _BOARD_REVIEWED = ("thickness_mm", "face_w_mm", "face_h_mm")
 
@@ -274,6 +346,21 @@ SELLER_KINDS: dict[str, SellerKind] = {
                         reviewed=("width_mm", "height_mm", "door_kind", "door_use")),
     "deraza": SellerKind("deraza", "dona", "window", True, _window,
                          reviewed=("width_mm", "height_mm", "window_opening", "frame_material", "glazing")),
+    # Ceiling materials (step 3): each prices its own ceiling line (smeta_key = category). The
+    # Studio lists show them as text with a swatch, so a photo is optional.
+    "natyajnoy": SellerKind("natyajnoy", "m2", "film", False, _film, smeta_key="natyajnoy",
+                            reviewed=("finish", "color_hex")),
+    "gipsokarton": SellerKind("gipsokarton", "dona", "gypsum_board", False, _gypsum_board, smeta_key="gipsokarton",
+                              reviewed=("width_mm", "height_mm", "thickness_mm", "pack_qty")),
+    "profil": SellerKind("profil", "dona", "profile", False, _length_kind(
+        PROFILE_M, False, "Profilga bu maydonlar kerak emas", "Profil uzunligi 0.5–6 m bo'lishi kerak"),
+                         smeta_key="profil", reviewed=("pack_qty",)),
+    "led_lenta": SellerKind("led_lenta", "dona", "led_strip", False, _length_kind(
+        STRIP_M, False, "LED lentaga bu maydonlar kerak emas", "LED lenta uzunligi 0.5–100 m bo'lishi kerak"),
+                            smeta_key="led_lenta", reviewed=("pack_qty",)),
+    "galtel": SellerKind("galtel", "dona", "cornice", False, _length_kind(
+        CORNICE_M, True, "Galtelga bu maydonlar kerak emas", "Galtel uzunligi 0.5–4 m bo'lishi kerak"),
+                         smeta_key="galtel", reviewed=("pack_qty",)),
 }
 
 

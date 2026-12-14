@@ -7,7 +7,7 @@ import { intlLocale } from "@/i18n";
 /** The estimate lines the studio lets the user price with a shop product of their own
  *  choosing: the pick is kept in surfaces["smeta:<key>"], which the smeta engine reads
  *  (app.services.smeta.PICKED_PRODUCT_PREFIX) in place of the shop's cheapest product. */
-export type PickableSmetaKey = "gipsokarton" | "profil" | "led_lenta" | "galtel" | "sochiq_quritgich" | "sochiq_quritgich_el" | "suvoq";
+export type PickableSmetaKey = "gipsokarton" | "profil" | "led_lenta" | "galtel" | "sochiq_quritgich" | "sochiq_quritgich_el" | "suvoq" | "natyajnoy";
 
 export const pickedSurfaceKey = (key: PickableSmetaKey) => `smeta:${key}`;
 
@@ -15,8 +15,16 @@ export const pickedSurfaceKey = (key: PickableSmetaKey) => `smeta:${key}`;
  * The shop products for one estimate line, as a pick list. Nothing at all when no shop
  * sells one: an empty heading would only promise a choice that is not there. Picking the
  * active product again clears the pick, and the line goes back to the cheapest product.
+ *
+ * Each product says what one unit of it is (a sheet's size, a piece's length, 2026-12-14 seller
+ * ceiling materials) and shows its colour when it has one. `onPick` hears the product picked,
+ * or null when the pick is cleared.
  */
-export function ShopPickList({ smetaKey, title }: { smetaKey: PickableSmetaKey; title: string }) {
+export function ShopPickList({ smetaKey, title, onPick }: {
+  smetaKey: PickableSmetaKey;
+  title: string;
+  onPick?: (product: Material | null) => void;
+}) {
   const { t } = useTranslation();
   const surfaceKey = pickedSurfaceKey(smetaKey);
   const picked = useRoomStore((s) => s.surfaces[surfaceKey]);
@@ -39,17 +47,29 @@ export function ShopPickList({ smetaKey, title }: { smetaKey: PickableSmetaKey; 
           return (
             <button
               key={product.id}
-              onClick={() => applySurface(surfaceKey, isActive ? "" : product.id)}
+              onClick={() => {
+                applySurface(surfaceKey, isActive ? "" : product.id);
+                onPick?.(isActive ? null : product);
+              }}
               role="option"
               aria-selected={isActive}
               className={`w-full flex items-center gap-3 p-2.5 rounded-card text-left border-2 transition-colors ${
                 isActive ? "border-brand bg-brand/10" : "border-line hover:border-brand/40"
               }`}
             >
+              {product.color_hex && (
+                <span
+                  aria-hidden
+                  data-swatch={product.color_hex}
+                  style={{ background: product.color_hex }}
+                  className="w-6 h-6 flex-shrink-0 rounded-full border border-line"
+                />
+              )}
               <div className="min-w-0">
                 <p className="text-sm font-semibold text-ink truncate">{product.name_uz}</p>
                 <p className="text-xs text-ink-muted">
                   {t("common.price_per_unit", { price: product.price_uzs.toLocaleString(intlLocale()), unit: product.unit })}
+                  {unitSize(product) ? ` · ${unitSize(product)}` : ""}
                   {product.store_name ? ` · ${product.store_name}` : ""}
                 </p>
               </div>
@@ -59,4 +79,12 @@ export function ShopPickList({ smetaKey, title }: { smetaKey: PickableSmetaKey; 
       </div>
     </div>
   );
+}
+
+/** What one selling unit is, when the product says: a sheet's size, else a piece's length or area. */
+export function unitSize(m: Material): string | null {
+  if (m.width_mm && m.height_mm && m.pack_unit === "m2") return `${m.width_mm}×${m.height_mm} mm`;
+  if (m.pack_qty && m.pack_unit === "m") return `${m.pack_qty} m`;
+  if (m.pack_qty && m.pack_unit === "m2") return `${m.pack_qty} m²`;
+  return null;
 }

@@ -1110,6 +1110,7 @@
       "rolls_few": "{{count}} рулона",
       "rolls_many": "{{count}} рулонов",
       "shop_board": "Гипсокартон",
+      "shop_film": "Плёнка из магазина",
       "shop_profile": "Профиль каркаса",
       "shop_strip": "LED-лента",
       "shop_pick_note": "Выбранный в магазине товар попадает в смету по цене из каталога магазина.",
@@ -3317,7 +3318,15 @@
         "frame_pvc": "ПВХ",
         "frame_aluminum": "Алюминий",
         "frame_wood": "Дерево",
-        "glazing": "{{n}}-камерный стеклопакет"
+        "glazing": "{{n}}-камерный стеклопакет",
+        "natyajnoy": "Натяжная плёнка",
+        "gipsokarton": "Гипсокартон",
+        "profil": "Профиль",
+        "led_lenta": "LED-лента",
+        "galtel": "Галтель",
+        "film_matte": "Матовая",
+        "film_glossy": "Глянцевая",
+        "price_sheet": "{{price}} сум/лист"
       }
     },
     "store": {

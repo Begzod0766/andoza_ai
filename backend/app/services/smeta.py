@@ -243,7 +243,7 @@ NON_WALL_SURFACE_KEYS: frozenset[str] = frozenset({"floor", "ceiling"})
 # estimate's own lines (the ceiling's board, profile, strip, cornice). It prices that line in
 # place of the shop's cheapest product, and, the price being the user's own pick, exactly.
 PICKED_PRODUCT_PREFIX = "smeta:"
-PICKABLE_SMETA_KEYS: frozenset[str] = frozenset({"gipsokarton", "profil", "led_lenta", "galtel", "sochiq_quritgich", "sochiq_quritgich_el", "suvoq"})
+PICKABLE_SMETA_KEYS: frozenset[str] = frozenset({"gipsokarton", "profil", "led_lenta", "galtel", "sochiq_quritgich", "sochiq_quritgich_el", "suvoq", "natyajnoy"})
 
 
 def _is_wall_surface_key(key: str) -> bool:
@@ -3825,10 +3825,14 @@ def _ceiling_light_count(room: "Room") -> int:
     return count
 
 
-def _stretch_ceiling_lines(room: "Room") -> list[ComputedLine]:
+def _stretch_ceiling_lines(room: "Room", film: "Material | None" = None) -> list[ComputedLine]:
     """A stretch ceiling (part D): the film with its baguette over the ceiling's area (the floor's),
     priced by finish, its fitting by the same m², and a ring cut for each ceiling light. It is the
-    ceiling's finish, so no primer, paint or board is priced with it (compute_estimate)."""
+    ceiling's finish, so no primer, paint or board is priced with it (compute_estimate).
+
+    *film*: the shop film the user picked in the Studio (2026-12-14), sold per m²; it prices the
+    film at its own price. Only a pick does: a shop's cheapest film is no stand-in, as its colour
+    and gloss are the user's choice and the norm is already per finish."""
     from app.services.norm_overrides import merged
 
     area = _float(room.floor_area)
@@ -3836,11 +3840,18 @@ def _stretch_ceiling_lines(room: "Room") -> list[ComputedLine]:
         return []
     norms = merged("finish_work")["stretch_ceiling"]
     finish = _stretch_finish(room)
-    price = int(norms[f"{finish}_m2_uzs"])
     qty = _round2(area)
+    shop_price = _price_per(film, "m2")
+    if shop_price:
+        price = shop_price
+        label, shop, approximate = f"Natyajnoy shift: {film.name_uz}", _shop(film), False
+    else:
+        price = int(norms[f"{finish}_m2_uzs"])
+        label, shop, approximate = STRETCH_FINISH_LABELS[finish], {}, True
     lines = [_make_line(
-        label=STRETCH_FINISH_LABELS[finish], formula=f"{_qty_text(qty)} m² × {price:,} so'm".replace(",", " "),
-        qty=qty, unit="m²", price_uzs=price, category="shift", is_approximate=True, warning=STRETCH_NOTE,
+        label=label, formula=f"{_qty_text(qty)} m² × {price:,} so'm".replace(",", " "),
+        qty=qty, unit="m²", price_uzs=price, category="shift", is_approximate=approximate, warning=STRETCH_NOTE,
+        **shop,
     )]
     lines.append(_finish_work_line(
         "Ish: natyajnoy shift o'rnatish", area, "m²", "stretch_ceiling.work_m2_uzs", "shift",
@@ -4335,7 +4346,7 @@ def compute_estimate(
     ceiling_already_done = ceiling_state == "tayyor"
     if not ceiling_already_done and _is_stretch_ceiling(room):
         # A stretch ceiling is the ceiling's finish: no board, primer or paint under it (part D).
-        lines.extend(_stretch_ceiling_lines(room))
+        lines.extend(_stretch_ceiling_lines(room, picked.get("natyajnoy")))
     elif not ceiling_already_done:
         lines.extend(_ceiling_construction_lines(room, norms_map, ceiling_catalog, set(picked)))
         lines.extend(_ceiling_finish_lines(room, norms_map, ceiling_catalog, ceiling_state))
