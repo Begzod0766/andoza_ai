@@ -24,6 +24,8 @@ describe('material kinds', () => {
       natyajnoy: 'm2', gipsokarton: 'sheet', profil: 'piece', led_lenta: 'piece', galtel: 'piece', plintus: 'piece',
       rozetka: 'piece', vyklyuchatel: 'piece', kabel: 'm', shchit: 'piece', chiroq: 'piece',
       smesitel: 'piece', sifon: 'piece', sochiq_quritgich: 'piece', boyler: 'piece', installyatsiya: 'piece', santex_qism: 'piece', radiator: 'piece',
+      suvoq: 'bag', shpatlyovka: 'bag', grunt: 'pack', plitka_yelimi: 'bag', zatirka: 'pack', gidro_mastika: 'pack',
+      gidro_lenta: 'roll', skinali: 'm2', styajka: 'pack', silikon: 'tube',
     })
     expect(MATERIAL_KINDS.filter((k) => k.photoRequired).map((k) => k.category)).toEqual(['plitka', 'parket', 'laminat', 'eshik', 'deraza'])
     expect(MATERIAL_KINDS.filter((k) => k.group === 'elektr').map((k) => k.category)).toEqual(['rozetka', 'vyklyuchatel', 'kabel', 'shchit', 'chiroq'])
@@ -37,6 +39,8 @@ describe('material kinds', () => {
     expect(pricePer({ category: 'yangi', unit: 'dona' } as SellerMaterial)).toBe('piece')
     expect(pricePer({ category: 'yangi', unit: 'm2' } as SellerMaterial)).toBe('m2')
     expect(pricePer({ category: 'kabel', unit: 'm' } as SellerMaterial)).toBe('m')
+    expect(pricePer({ category: 'yangi', unit: 'qop' } as SellerMaterial)).toBe('bag')
+    expect(pricePer({ category: 'yangi', unit: 'rulon' } as SellerMaterial)).toBe('roll')
   })
 
   it('a tile needs where, size and finish, with nothing picked for the seller', () => {
@@ -297,5 +301,59 @@ describe('material kinds', () => {
       .toBe('Bimetall · 10 seksiya · 1800 Vt')
     expect(materialSummary({ category: 'radiator', body_material: 'steel', width_mm: 800, height_mm: 500 } as SellerMaterial, t))
       .toBe("Po'lat panel · 800×500 mm")
+  })
+
+  it('building materials: a mix sends its kg pack (pack_unit fixed), use per m² optional and in bounds', () => {
+    const plaster = materialKind('suvoq')!
+    expect(MATERIAL_KINDS.filter((k) => k.group === 'qurilish').map((k) => k.category)).toEqual([
+      'suvoq', 'shpatlyovka', 'grunt', 'plitka_yelimi', 'zatirka', 'gidro_mastika', 'gidro_lenta', 'skinali', 'styajka', 'silikon',
+    ])
+    expect(readFields(plaster, {}, NEW)).toEqual({ ok: false })
+    expect(readFields(plaster, { pack_qty: '30' }, NEW)).toEqual({ ok: true, fields: { pack_unit: 'kg', pack_qty: 30 } })
+    expect(readFields(plaster, { pack_qty: '30', consumption_m2: '8.5', brand: 'Knauf' }, NEW))
+      .toEqual({ ok: true, fields: { pack_unit: 'kg', pack_qty: 30, consumption_m2: 8.5, brand: 'Knauf' } })
+    expect(readFields(plaster, { pack_qty: '61' }, NEW)).toEqual({ ok: false })
+    expect(readFields(plaster, { pack_qty: '30', consumption_m2: '2' }, NEW)).toEqual({ ok: false })
+    // Grout from 0.5 kg, screed from 5 kg and no use per m²; tape a roll of 1–100 m.
+    expect(readFields(materialKind('zatirka')!, { pack_qty: '0.5', color_hex: 'ffffff' }, NEW))
+      .toEqual({ ok: true, fields: { pack_unit: 'kg', pack_qty: 0.5, color_hex: '#FFFFFF' } })
+    expect(readFields(materialKind('styajka')!, { pack_qty: '4' }, NEW)).toEqual({ ok: false })
+    expect(materialKind('styajka')!.fields.some((f) => f.key === 'consumption_m2')).toBe(false)
+    expect(readFields(materialKind('gidro_lenta')!, { pack_qty: '10' }, NEW)).toEqual({ ok: true, fields: { pack_unit: 'm', pack_qty: 10 } })
+    expect(readFields(materialKind('gidro_lenta')!, { pack_qty: '101' }, NEW)).toEqual({ ok: false })
+    // Skinali and silicone: a colour and a brand, both optional, no pack.
+    expect(readFields(materialKind('skinali')!, {}, NEW)).toEqual({ ok: true, fields: {} })
+    expect(readFields(materialKind('silikon')!, { color_hex: '#1f1f1f' }, NEW)).toEqual({ ok: true, fields: { color_hex: '#1F1F1F' } })
+  })
+
+  it('a primer picks kg or litres (none picked); in litres its use per m² is required, 1–30 l', () => {
+    const primer = materialKind('grunt')!
+    expect(readFields(primer, { pack_qty: '10' }, NEW)).toEqual({ ok: false })
+    expect(readFields(primer, { pack_unit: 'kg', pack_qty: '10' }, NEW)).toEqual({ ok: true, fields: { pack_unit: 'kg', pack_qty: 10 } })
+    expect(readFields(primer, { pack_unit: 'litr', pack_qty: '10' }, NEW)).toEqual({ ok: false })
+    expect(readFields(primer, { pack_unit: 'litr', pack_qty: '40', consumption_m2: '0.1' }, NEW)).toEqual({ ok: false })
+    expect(readFields(primer, { pack_unit: 'kg', pack_qty: '40' }, NEW)).toEqual({ ok: true, fields: { pack_unit: 'kg', pack_qty: 40 } })
+    expect(readFields(primer, { pack_unit: 'litr', pack_qty: '10', consumption_m2: '0.1' }, NEW))
+      .toEqual({ ok: true, fields: { pack_unit: 'litr', pack_qty: 10, consumption_m2: 0.1 } })
+  })
+
+  it('an edit sends an emptied use per m², colour and brand empty, to clear them', () => {
+    const grout = materialKind('zatirka')!
+    const saved = { category: 'zatirka', pack_qty: 2, pack_unit: 'kg', consumption_m2: 0.3, color_hex: '#FFFFFF', brand: 'Ceresit' } as SellerMaterial
+    const v = initialValues(grout, saved)
+    expect(v).toEqual({ brand: 'Ceresit', pack_qty: '2', consumption_m2: '0.3', color_hex: '#FFFFFF' })
+    expect(readFields(grout, { ...v, consumption_m2: '', color_hex: '', brand: '' }, EDIT))
+      .toEqual({ ok: true, fields: { pack_unit: 'kg', pack_qty: 2, consumption_m2: '', color_hex: '', brand: '' } })
+  })
+
+  it('sums building materials up under the row', () => {
+    const t = i18n.getFixedT('uz')
+    expect(materialSummary({ category: 'suvoq', pack_qty: 30, pack_unit: 'kg', consumption_m2: 8.5, brand: 'Knauf' } as SellerMaterial, t))
+      .toBe('30 kg · 8.5 kg/m² · Knauf')
+    expect(materialSummary({ category: 'grunt', pack_qty: 10, pack_unit: 'litr', consumption_m2: 0.1 } as SellerMaterial, t))
+      .toBe('10 litr · 0.1 litr/m²')
+    expect(materialSummary({ category: 'zatirka', pack_qty: 2, pack_unit: 'kg', color_hex: '#FFFFFF' } as SellerMaterial, t))
+      .toBe('#FFFFFF · 2 kg')
+    expect(materialSummary({ category: 'gidro_lenta', pack_qty: 10, pack_unit: 'm' } as SellerMaterial, t)).toBe('10 m')
   })
 })

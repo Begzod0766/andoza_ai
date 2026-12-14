@@ -3554,7 +3554,7 @@
       "title_count": "Materiallar ({{count}})",
       "new": "+ Yangi mahsulot",
       "none": "Hali material qo'shilmagan.",
-      "none_hint": "Kafel, parket, laminat, bo'yoq, eshik, deraza, shift materiallari, plintus, elektr mahsulotlari, santexnika qismlari yoki radiator qo'shing: administrator tasdiqlagach Studio'da va smetada ko'rinadi.",
+      "none_hint": "Kafel, parket, laminat, bo'yoq, eshik, deraza, shift materiallari, plintus, elektr mahsulotlari, santexnika qismlari, radiator yoki qurilish materiallari (suvoq, grunt, kafel yelimi…) qo'shing: administrator tasdiqlagach Studio'da va smetada ko'rinadi.",
       "pick_kind": "Nima qo'shasiz?",
       "form_new": "Yangi mahsulot",
       "form_edit": "Mahsulotni tahrirlash",
@@ -3582,7 +3582,17 @@
         "installyatsiya": "Installyatsiya",
         "santex_qism": "Kran va boshqa qismlar",
         "plintus": "Plintus",
-        "radiator": "Radiator"
+        "radiator": "Radiator",
+        "suvoq": "Suvoq (shtukaturka)",
+        "shpatlyovka": "Shpaklyovka",
+        "grunt": "Grunt",
+        "plitka_yelimi": "Kafel yelimi",
+        "zatirka": "Zatirka",
+        "gidro_mastika": "Gidroizolyatsiya mastikasi",
+        "gidro_lenta": "Gidroizolyatsiya lentasi",
+        "skinali": "Skinali (shisha fartuk)",
+        "styajka": "Styajka aralashmasi",
+        "silikon": "Sanitariya silikoni"
       },
       "add": {
         "plitka": "Kafel qo'shish",
@@ -3608,7 +3618,17 @@
         "installyatsiya": "Installyatsiya qo'shish",
         "santex_qism": "Kran va boshqa qismlar qo'shish",
         "plintus": "Plintus qo'shish",
-        "radiator": "Radiator qo'shish"
+        "radiator": "Radiator qo'shish",
+        "suvoq": "Suvoq (shtukaturka) qo'shish",
+        "shpatlyovka": "Shpaklyovka qo'shish",
+        "grunt": "Grunt qo'shish",
+        "plitka_yelimi": "Kafel yelimi qo'shish",
+        "zatirka": "Zatirka qo'shish",
+        "gidro_mastika": "Gidroizolyatsiya mastikasi qo'shish",
+        "gidro_lenta": "Gidroizolyatsiya lentasi qo'shish",
+        "skinali": "Skinali (shisha fartuk) qo'shish",
+        "styajka": "Styajka aralashmasi qo'shish",
+        "silikon": "Sanitariya silikoni qo'shish"
       },
       "hint": {
         "plitka": "Bitta kafelning yuzasi, to'g'ridan va tekis yorug'likda. Studio uni kafel o'lchamida yotqizadi.",
@@ -3634,7 +3654,17 @@
         "installyatsiya": "Dona bilan sotiladi: osma unitaz uchun rama, nomi va narxi.",
         "santex_qism": "Dona bilan sotiladi: qaysi qism ekanini tanlang va narxini yozing.",
         "plintus": "Dona bilan sotiladi: materiali, balandligi, qalinligi, bir dona uzunligi va narxi. Studio'da plintus shu o'lchamda chiziladi.",
-        "radiator": "Dona bilan sotiladi: materiali, seksiyalari yoki o'lchami va narxi. Studio'da «Do'kondagi radiatorlar» da taklif qilinadi."
+        "radiator": "Dona bilan sotiladi: materiali, seksiyalari yoki o'lchami va narxi. Studio'da «Do'kondagi radiatorlar» da taklif qilinadi.",
+        "suvoq": "Qop bilan sotiladi: qadoq hajmi (kg), 1 m² ga sarf (ixtiyoriy) va qop narxi. Smeta devor suvog'ini shu bilan hisoblaydi.",
+        "shpatlyovka": "Qop bilan sotiladi: qadoq hajmi (kg), 1 m² ga sarf (ixtiyoriy) va qop narxi.",
+        "grunt": "Kanistra yoki qop: kg yoki litr, qadoq hajmi va narxi. Litrli grunt 1 m² ga sarfini aytishi kerak.",
+        "plitka_yelimi": "Qop bilan sotiladi: qadoq hajmi (kg), 1 m² ga sarf (ixtiyoriy) va qop narxi.",
+        "zatirka": "Qadoq bilan sotiladi: hajmi (kg), 1 m² ga sarf (ixtiyoriy), rangi va narxi.",
+        "gidro_mastika": "Chelak bilan sotiladi: hajmi (kg), 1 m² ga sarf (ixtiyoriy) va narxi.",
+        "gidro_lenta": "Rulon bilan sotiladi: rulon uzunligi (m) va narxi.",
+        "skinali": "1 m² narxi, rangi bilan. Studio'da shisha fartuk shu rangda bo'yaladi.",
+        "styajka": "Qop bilan sotiladi: qadoq hajmi (kg) va narxi. Sarfni smeta qalinlikdan hisoblaydi.",
+        "silikon": "Tyubik bilan sotiladi: rangi va narxi."
       },
       "image": "Rasm",
       "image_hint": "Yuzasini yaqindan, tekis yorug'likda suratga oling.",
@@ -3792,7 +3822,15 @@
         "sections": "Seksiyalar soni",
         "sections_hint": "Bir dona necha seksiyadan iborat. Seksiyalab sotsangiz 1 yozing — smeta seksiya bo'yicha hisoblanadi.",
         "panel_hint": "Studioda radiator shu enida chiziladi.",
-        "heat_w": "Issiqlik quvvati, Vt (ixtiyoriy)"
+        "heat_w": "Issiqlik quvvati, Vt (ixtiyoriy)",
+        "bm_pack_kg": "Qadoq hajmi, kg",
+        "bm_pack_litr": "Qadoq hajmi, l",
+        "bm_pack_size": "Qadoq hajmi",
+        "bm_tape_m": "Rulon uzunligi, m",
+        "bm_rate_plaster": "1 m² ga sarf, 10 mm qatlamda, kg (ixtiyoriy)",
+        "bm_rate_kg": "1 m² ga sarf, kg (ixtiyoriy)",
+        "bm_rate_litr": "1 m² ga sarf, l",
+        "bm_rate_hint": "Qadoqda yoziladi. Bo'sh qolsa, smeta o'z me'yorini oladi."
       },
       "face_result": "Rasm polda {{w}}×{{h}} sm bo'lib yotadi",
       "face_need_photo": "O'lcham rasm yuklangach hisoblanadi",
@@ -3814,7 +3852,8 @@
         "eshik": "Eshikni old tomondan, to'liq ko'rinadigan qilib suratga oling: Studio shu rasmni eshik tabaqasiga qo'yadi.",
         "deraza": "Derazani old tomondan, to'liq ko'rinadigan qilib suratga oling: Studio shu rasmni derazaga qo'yadi.",
         "ceiling": "Rasm ixtiyoriy: Studio'da nomi, narxi va rangi ko'rinadi.",
-        "shop": "Rasm ixtiyoriy: Studioda nomi, narxi va do'koningiz ko'rinadi."
+        "shop": "Rasm ixtiyoriy: Studioda nomi, narxi va do'koningiz ko'rinadi.",
+        "building": "Rasm ixtiyoriy: Studio ro'yxatida nomi, qadog'i, do'kon va narx ko'rinadi."
       },
       "image_optional": "Rasm (ixtiyoriy)",
       "price_label": {
@@ -3822,14 +3861,22 @@
         "can": "Bir banka narxi, so'm",
         "piece": "Bir dona narxi, so'm",
         "sheet": "Bir list narxi, so'm",
-        "m": "Bir metr narxi, so'm"
+        "m": "Bir metr narxi, so'm",
+        "bag": "Qop narxi, so'm",
+        "pack": "Qadoq narxi, so'm",
+        "roll": "Rulon narxi, so'm",
+        "tube": "Tyubik narxi, so'm"
       },
       "price_per": {
         "m2": "{{price}} so'm/m²",
         "can": "{{price}} so'm/banka",
         "piece": "{{price}} so'm/dona",
         "sheet": "{{price}} so'm/list",
-        "m": "{{price}} so'm/m"
+        "m": "{{price}} so'm/m",
+        "bag": "{{price}} so'm/qop",
+        "pack": "{{price}} so'm/qadoq",
+        "roll": "{{price}} so'm/rulon",
+        "tube": "{{price}} so'm/tyubik"
       },
       "size_mm": "{{w}}×{{h}} mm",
       "pack": "{{qty}} {{unit}}",
@@ -3855,19 +3902,32 @@
         "installyatsiya": "Masalan: Geberit Duofix",
         "santex_qism": "Masalan: Valtec kollektor",
         "plintus": "Masalan: MDF plintus 80 mm, oq",
-        "radiator": "Masalan: Royal Thermo 10 seksiya"
+        "radiator": "Masalan: Royal Thermo 10 seksiya",
+        "suvoq": "Masalan: Knauf Rotband 30 kg",
+        "shpatlyovka": "Masalan: Knauf HP Finish 25 kg",
+        "grunt": "Masalan: Ceresit CT 17, 10 litr",
+        "plitka_yelimi": "Masalan: Ceresit CM 11, 25 kg",
+        "zatirka": "Masalan: Ceresit CE 40, 2 kg, oq",
+        "gidro_mastika": "Masalan: Ceresit CR 65, 20 kg",
+        "gidro_lenta": "Masalan: Ceresit CL 152, 10 m",
+        "skinali": "Masalan: Skinali, oq shisha",
+        "styajka": "Masalan: Knauf Ubo, 25 kg",
+        "silikon": "Masalan: Ceresit CS 25, oq"
       },
       "group": {
         "finish": "Pardozlash",
         "elektr": "Elektr",
         "santex": "Santexnika",
-        "isitish": "Isitish"
+        "isitish": "Isitish",
+        "qurilish": "Qurilish materiallari"
       },
       "modules_n": "{{n}} modul",
       "volume_n": "{{n}} L",
       "sections_n": "{{n}} seksiya",
       "heat_n": "{{n}} Vt",
-      "length_m_n": "{{m}} m"
+      "length_m_n": "{{m}} m",
+      "consumption_n": "{{n}} {{unit}}/m²",
+      "enamel_note": "Nomida «emal» yoki «ПФ-115» bor: bunday emal metall va yog'och uchun, Studio uni devor bo'yoqlari ro'yxatida ko'rsatmaydi."
     }
   },
   "rooms": {

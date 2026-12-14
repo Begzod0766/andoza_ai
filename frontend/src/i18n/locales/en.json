@@ -3554,7 +3554,7 @@
       "title_count": "Materials ({{count}})",
       "new": "+ New product",
       "none": "No materials yet.",
-      "none_hint": "Add tile, parquet, laminate, paint, doors, windows, ceiling materials, skirting boards, electrical products, plumbing parts or radiators: once an admin approves them, they show in the Studio and the estimate.",
+      "none_hint": "Add tile, parquet, laminate, paint, doors, windows, ceiling materials, skirting boards, electrical products, plumbing parts, radiators or building materials (plaster, primer, tile adhesive…): once an admin approves them, they show in the Studio and the estimate.",
       "pick_kind": "What are you adding?",
       "form_new": "New product",
       "form_edit": "Edit product",
@@ -3582,7 +3582,17 @@
         "installyatsiya": "WC frame",
         "santex_qism": "Taps and other parts",
         "plintus": "Skirting board",
-        "radiator": "Radiator"
+        "radiator": "Radiator",
+        "suvoq": "Plaster",
+        "shpatlyovka": "Putty",
+        "grunt": "Primer",
+        "plitka_yelimi": "Tile adhesive",
+        "zatirka": "Grout",
+        "gidro_mastika": "Waterproofing mastic",
+        "gidro_lenta": "Waterproofing tape",
+        "skinali": "Glass backsplash (skinali)",
+        "styajka": "Screed mix",
+        "silikon": "Sanitary silicone"
       },
       "add": {
         "plitka": "Add tile",
@@ -3608,7 +3618,17 @@
         "installyatsiya": "Add: WC frame",
         "santex_qism": "Add: Taps and other parts",
         "plintus": "Add: Skirting board",
-        "radiator": "Add: Radiator"
+        "radiator": "Add: Radiator",
+        "suvoq": "Add: Plaster",
+        "shpatlyovka": "Add: Putty",
+        "grunt": "Add: Primer",
+        "plitka_yelimi": "Add: Tile adhesive",
+        "zatirka": "Add: Grout",
+        "gidro_mastika": "Add: Waterproofing mastic",
+        "gidro_lenta": "Add: Waterproofing tape",
+        "skinali": "Add: Glass backsplash (skinali)",
+        "styajka": "Add: Screed mix",
+        "silikon": "Add: Sanitary silicone"
       },
       "hint": {
         "plitka": "The face of one tile, straight on, in even light. The Studio lays it at the tile's size.",
@@ -3634,7 +3654,17 @@
         "installyatsiya": "Sold by the piece: a frame for a wall-hung toilet, name and price.",
         "santex_qism": "Sold by the piece: pick the part and enter its price.",
         "plintus": "Sold by the piece: material, height, thickness, one piece's length and price. The Studio draws the skirting at this size.",
-        "radiator": "Sold by the piece: material, sections or size and price. The Studio offers it under «Radiators from shops»."
+        "radiator": "Sold by the piece: material, sections or size and price. The Studio offers it under «Radiators from shops».",
+        "suvoq": "Sold by the bag: pack size (kg), use per m² (optional) and the bag's price. The estimate prices wall plaster with it.",
+        "shpatlyovka": "Sold by the bag: pack size (kg), use per m² (optional) and the bag's price.",
+        "grunt": "A can or a bag: kg or litres, the pack size and price. A primer in litres must say its use per m².",
+        "plitka_yelimi": "Sold by the bag: pack size (kg), use per m² (optional) and the bag's price.",
+        "zatirka": "Sold by the pack: size (kg), use per m² (optional), colour and price.",
+        "gidro_mastika": "Sold by the bucket: size (kg), use per m² (optional) and price.",
+        "gidro_lenta": "Sold by the roll: the roll's length (m) and price.",
+        "skinali": "Price per m², with its colour. The Studio paints the glass backsplash in it.",
+        "styajka": "Sold by the bag: pack size (kg) and price. The estimate works out the use from the thickness.",
+        "silikon": "Sold by the tube: colour and price."
       },
       "image": "Photo",
       "image_hint": "Shoot the surface close up, in even light.",
@@ -3792,7 +3822,15 @@
         "sections": "Number of sections",
         "sections_hint": "How many sections one piece has. Selling per section? Enter 1: the estimate counts sections.",
         "panel_hint": "The Studio draws the radiator this wide.",
-        "heat_w": "Heat output, W (optional)"
+        "heat_w": "Heat output, W (optional)",
+        "bm_pack_kg": "Pack size, kg",
+        "bm_pack_litr": "Pack size, l",
+        "bm_pack_size": "Pack size",
+        "bm_tape_m": "Roll length, m",
+        "bm_rate_plaster": "Per m² for a 10 mm layer, kg (optional)",
+        "bm_rate_kg": "Per m², kg (optional)",
+        "bm_rate_litr": "Per m², l",
+        "bm_rate_hint": "It is on the pack. Left empty, the estimate uses its own norm."
       },
       "face_result": "On the floor the photo covers {{w}}×{{h}} cm",
       "face_need_photo": "The size is worked out once the photo is uploaded",
@@ -3814,7 +3852,8 @@
         "eshik": "Photograph the door from the front, all of it: the Studio puts this photo on the door leaf.",
         "deraza": "Photograph the window from the front, all of it: the Studio puts this photo in the window.",
         "ceiling": "A photo is optional: the Studio shows the name, price and colour.",
-        "shop": "A photo is optional: the Studio shows the name, price and your shop."
+        "shop": "A photo is optional: the Studio shows the name, price and your shop.",
+        "building": "A photo is optional: the Studio list shows the name, pack, shop and price."
       },
       "image_optional": "Photo (optional)",
       "price_label": {
@@ -3822,14 +3861,22 @@
         "can": "Price per can, UZS",
         "piece": "Price per piece, UZS",
         "sheet": "Price per sheet, UZS",
-        "m": "Price per metre, UZS"
+        "m": "Price per metre, UZS",
+        "bag": "Price per bag, UZS",
+        "pack": "Price per pack, UZS",
+        "roll": "Price per roll, UZS",
+        "tube": "Price per tube, UZS"
       },
       "price_per": {
         "m2": "{{price}} UZS/m²",
         "can": "{{price}} UZS/can",
         "piece": "{{price}} UZS/pc",
         "sheet": "{{price}} UZS/sheet",
-        "m": "{{price}} UZS/m"
+        "m": "{{price}} UZS/m",
+        "bag": "{{price}} UZS/bag",
+        "pack": "{{price}} UZS/pack",
+        "roll": "{{price}} UZS/roll",
+        "tube": "{{price}} UZS/tube"
       },
       "size_mm": "{{w}}×{{h}} mm",
       "pack": "{{qty}} {{unit}}",
@@ -3855,19 +3902,32 @@
         "installyatsiya": "E.g. Geberit Duofix",
         "santex_qism": "E.g. Valtec collector",
         "plintus": "E.g. MDF skirting 80 mm, white",
-        "radiator": "E.g. Royal Thermo, 10 sections"
+        "radiator": "E.g. Royal Thermo, 10 sections",
+        "suvoq": "E.g. Knauf Rotband 30 kg",
+        "shpatlyovka": "E.g. Knauf HP Finish 25 kg",
+        "grunt": "E.g. Ceresit CT 17, 10 l",
+        "plitka_yelimi": "E.g. Ceresit CM 11, 25 kg",
+        "zatirka": "E.g. Ceresit CE 40, 2 kg, white",
+        "gidro_mastika": "E.g. Ceresit CR 65, 20 kg",
+        "gidro_lenta": "E.g. Ceresit CL 152, 10 m",
+        "skinali": "E.g. skinali, white glass",
+        "styajka": "E.g. Knauf Ubo, 25 kg",
+        "silikon": "E.g. Ceresit CS 25, white"
       },
       "group": {
         "finish": "Finishes",
         "elektr": "Electrical",
         "santex": "Plumbing",
-        "isitish": "Heating"
+        "isitish": "Heating",
+        "qurilish": "Building materials"
       },
       "modules_n": "{{n}} modules",
       "volume_n": "{{n}} L",
       "sections_n": "{{n}} sections",
       "heat_n": "{{n}} W",
-      "length_m_n": "{{m}} m"
+      "length_m_n": "{{m}} m",
+      "consumption_n": "{{n}} {{unit}}/m²",
+      "enamel_note": "The name says «enamel» or «ПФ-115»: such enamel is for metal and wood, and the Studio leaves it out of the wall paint list."
     }
   },
   "rooms": {

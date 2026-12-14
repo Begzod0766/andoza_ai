@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { addMyMaterial, updateMyMaterial, type SellerMaterial, type SellerMaterialFields } from "@/lib/api";
 import { fileAspect, urlAspect } from "./photoAspect";
+import { isWallPaint } from "@/lib/wallPaint";
 import { type FormError, formErrorText, requestError } from "@/lib/formError";
 import {
   KIND_GROUPS,
@@ -24,6 +25,7 @@ import {
   materialKind,
   normalHex,
   numberBad,
+  numberRange,
   plankFaceMm,
   plankInputs,
   readFields,
@@ -105,11 +107,12 @@ function Field({ field, values, set, aspect }: {
 
   if (field.type === "number") {
     const raw = values[field.key];
+    const [min, max] = numberRange(field, values);
     return (
-      <Input themed label={t(field.labelFor?.(values) ?? field.labelKey)} type="number" min={field.min} max={field.max}
+      <Input themed label={t(field.labelFor?.(values) ?? field.labelKey)} type="number" min={min} max={max}
         step={field.integer ? 1 : "any"} value={raw ?? ""} placeholder={field.placeholder}
         onChange={(e) => set({ [field.key]: e.target.value })}
-        error={numberBad(field, raw) ? t("seller.materials.f.range", { min: field.min, max: field.max }) : undefined}
+        error={numberBad(field, raw, values) ? t("seller.materials.f.range", { min, max }) : undefined}
         helperText={field.hintKey ? t(field.hintKey) : undefined} />
     );
   }
@@ -206,7 +209,8 @@ function changedFields(m: SellerMaterial, next: SellerMaterialFields): SellerMat
 }
 
 /**
- * Add a shop's material (first pick the kind: a finish, an electrical product or a plumbing part), or edit one. The fields come
+ * Add a shop's material (first pick the kind: a finish, an electrical product, a plumbing part, a radiator or a
+ * building material), or edit one. The fields come
  * from the kind (materialKinds.ts). A new row waits for an admin; an approved row keeps its
  * photo, and a price or property change sends it back to review (the server decides).
  */
@@ -313,6 +317,10 @@ export function SellerMaterialFormDialog({ open, onOpenChange, material }: {
           )}
 
           <Input themed label={t("seller.materials.name")} value={name} onChange={(e) => setName(e.target.value)} placeholder={t(kind.namePhKey)} maxLength={200} />
+          {/* An enamel (ПФ-115…) is for metal and wood: the Studio's wall paint list leaves it out by its name. */}
+          {kind.category === "boyoq" && name.trim() && !isWallPaint(name) && (
+            <p role="note" className="text-xs text-warn">{t("seller.materials.enamel_note")}</p>
+          )}
           <Input themed label={t(`seller.materials.price_label.${kind.per}` as TKey)} type="number" min={MIN_PRICE} max={MAX_PRICE} value={price} onChange={(e) => setPrice(e.target.value)} placeholder="150000"
             error={price.trim() && !priceOk ? t("seller.materials.price_bad") : undefined} />
 
