@@ -40,6 +40,15 @@ export interface Material {
   /** A shop's own paint (2026-12-14): the maker, and the m² one litre/kg covers in one coat. */
   brand?: string | null;
   coverage_m2?: number | null;
+  /** A shop door or window (2026-12-14): its size in mm, a door's kind (hinged | double_hinged |
+   * sliding | double_sliding) and use (ichki | kirish), a window's opening scheme, frame and panes. */
+  width_mm?: number | null;
+  height_mm?: number | null;
+  door_kind?: string | null;
+  door_use?: string | null;
+  window_opening?: string | null;
+  frame_material?: string | null;
+  glazing?: number | null;
   /** The shop's name, from the public list (GET /materials). */
   store_name?: string | null;
 }

@@ -823,7 +823,14 @@
     },
     "opening": {
       "aria": "{{name}} — {{wall}} devor. Tanlash: Enter, ko'chirish: strelkalar, o'chirish: Delete",
-      "sheet_title": "{{kind}} · {{wall}}"
+      "sheet_title": "{{kind}} · {{wall}}",
+      "shop_kind_door": "eshik",
+      "shop_kind_window": "deraza",
+      "shop_none": "Bu o'lchamga do'konda {{kind}} yo'q",
+      "shop_clear": "Olib tashlash",
+      "shop_size": "{{w}}×{{h}} mm",
+      "shop_price": "{{price}} so'm / dona",
+      "shop_note": "Do'kondan tanlangan eshik va deraza smetaga do'kon narxi bilan dona hisobida kiradi."
     },
     "tabs": {
       "smeta": "Smeta",
@@ -3176,7 +3183,25 @@
         "paint_glossy": "Glyanets",
         "litr": "l",
         "price_can": "{{price}} so'm/banka",
-        "face": "Rasm {{w}}×{{h}} sm"
+        "face": "Rasm {{w}}×{{h}} sm",
+        "eshik": "Eshik",
+        "deraza": "Deraza",
+        "size_mm": "{{w}}×{{h}} mm",
+        "price_piece": "{{price}} so'm/dona",
+        "door_hinged": "Bir tabaqali",
+        "door_double_hinged": "Ikki tabaqali",
+        "door_sliding": "Ko'chma",
+        "door_double_sliding": "Ikki tabaqali ko'chma",
+        "use_ichki": "Ichki",
+        "use_kirish": "Kirish",
+        "window_fixed": "Ochilmaydigan",
+        "window_casement": "Ochiladigan",
+        "window_tilt_turn": "Burilib-qayriladigan",
+        "window_sliding": "Surma",
+        "frame_pvc": "PVX",
+        "frame_aluminum": "Alyuminiy",
+        "frame_wood": "Yog'och",
+        "glazing": "{{n}} qavat oyna"
       }
     },
     "store": {

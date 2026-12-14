@@ -62,12 +62,20 @@ MaterialUnit = Enum(
 
 # The categories a shop adds itself from the app: tile and floor boards (2026-12-12), wall paint
 # (2026-12-14). What each one takes and how the estimate prices it: app.services.seller_kinds.
-SELLER_MATERIAL_CATEGORIES = ("plitka", "parket", "laminat", "boyoq")
+# Doors and windows (2026-12-14, step 2).
+SELLER_MATERIAL_CATEGORIES = ("plitka", "parket", "laminat", "boyoq", "eshik", "deraza")
 MATERIAL_STATUSES = ("pending", "approved", "rejected")
 TILE_FINISHES = ("glossy", "matte")
 # A paint's sheen: mat, yarim-mat, glyanets.
 PAINT_FINISHES = ("matte", "satin", "glossy")
 TILE_SURFACES = ("pol", "devor", "both")
+# A shop door (2026-12-14): how it opens (the Studio's door kinds, lib/doorKinds.ts, minus the bare
+# 'opening') and whether it is an interior or an entrance door.
+DOOR_KINDS = ("hinged", "double_hinged", "sliding", "double_sliding")
+DOOR_USES = ("ichki", "kirish")
+# A shop window: its opening scheme, frame material and number of panes.
+WINDOW_OPENINGS = ("fixed", "casement", "tilt_turn", "sliding")
+FRAME_MATERIALS = ("pvc", "aluminum", "wood")
 # Where a catalogue row's own surface photo lives (2026-12-13): a face cut from an admin or demo
 # row's product picture (scripts/catalog_3d_faces.py), stored apart from that picture.
 FACE_KEY_PREFIX = "materials/faces/"
@@ -81,6 +89,15 @@ class Material(Base):
         CheckConstraint("surface IS NULL OR surface IN ('pol', 'devor', 'both')", name="ck_materials_surface"),
         CheckConstraint("(tile_w_mm IS NULL) = (tile_h_mm IS NULL)", name="ck_materials_tile_size_pair"),
         CheckConstraint("(face_w_mm IS NULL) = (face_h_mm IS NULL)", name="ck_materials_face_size_pair"),
+        CheckConstraint("(width_mm IS NULL) = (height_mm IS NULL)", name="ck_materials_piece_size_pair"),
+        CheckConstraint("door_kind IS NULL OR door_kind IN ('hinged', 'double_hinged', 'sliding', 'double_sliding')",
+                        name="ck_materials_door_kind"),
+        CheckConstraint("door_use IS NULL OR door_use IN ('ichki', 'kirish')", name="ck_materials_door_use"),
+        CheckConstraint("window_opening IS NULL OR window_opening IN ('fixed', 'casement', 'tilt_turn', 'sliding')",
+                        name="ck_materials_window_opening"),
+        CheckConstraint("frame_material IS NULL OR frame_material IN ('pvc', 'aluminum', 'wood')",
+                        name="ck_materials_frame_material"),
+        CheckConstraint("glazing IS NULL OR glazing BETWEEN 1 AND 3", name="ck_materials_glazing"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(
@@ -158,6 +175,16 @@ class Material(Base):
     # the patch at its true size; unset for a tile (its face is one tile, tile_w/h_mm).
     face_w_mm: Mapped[int | None] = mapped_column(Integer, nullable=True)
     face_h_mm: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # A shop door or window (2026-12-14): the product's own size, mm (both or neither), which the
+    # Studio matches against an opening; a door's kind and use; a window's opening scheme, frame
+    # material and number of panes (1–3).
+    width_mm: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    height_mm: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    door_kind: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    door_use: Mapped[str | None] = mapped_column(String(8), nullable=True)
+    window_opening: Mapped[str | None] = mapped_column(String(12), nullable=True)
+    frame_material: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    glazing: Mapped[int | None] = mapped_column(Integer, nullable=True)
     # The seller who added the row from the app; null for admin and seed rows, which the
     # seller neither sees nor edits.
     uploaded_by: Mapped[uuid.UUID | None] = mapped_column(

@@ -1211,6 +1211,39 @@ def wall_tile_product_ids(room: "Room") -> list[str]:
     return out
 
 
+def _uuid_text(raw: object) -> str | None:
+    try:
+        return str(uuid.UUID(str(raw))) if raw else None
+    except ValueError:
+        return None
+
+
+def _openings(room: "Room"):
+    """Every opening of the room's own geometry, as stored (borrowed ``bare`` ones included)."""
+    for wall in (room.geometry or {}).get("walls", []) or []:
+        for el in wall.get("elements", []) or []:
+            if isinstance(el, dict):
+                yield el
+
+
+def opening_product_ids(room: "Room") -> list[str]:
+    """The shop doors and windows picked for the room's openings (the element's
+    ``shop_material_id``, set by the studio's «Do'kondan tanlang», 2026-12-14)."""
+    out: list[str] = []
+    for el in _openings(room):
+        key = None if el.get("bare") else _uuid_text(el.get("shop_material_id"))
+        if key and key not in out:
+            out.append(key)
+    return out
+
+
+def picked_product_ids(room: "Room") -> list[str]:
+    """Every shop product the user picked in the studio outside ``surfaces``: tiles for tiled
+    walls and doors and windows for openings. The routers load these with the surfaces' products."""
+    out = wall_tile_product_ids(room)
+    return out + [k for k in opening_product_ids(room) if k not in out]
+
+
 def _wall_tile_product(covering: dict, materials_map: "dict[str, Material] | None") -> "Material | None":
     """The shop tile picked for a tiled wall, when it is loaded and sold by the square metre."""
     mid = covering.get("shopMaterialId")
@@ -2145,6 +2178,38 @@ def _install_work_lines(room: "Room") -> list[ComputedLine]:
         _finish_work_line("Ish: eshik o'rnatish", doors, "dona", "work_door_uzs", "boshqa"),
         _finish_work_line("Ish: deraza o'rnatish", window_m2, "m²", "work_window_m2_uzs", "boshqa", is_approximate=True),
     ) if ln is not None]
+
+
+# Which shop category an opening takes: a door a door; a window or a balcony door (a glazed
+# unit, as _WINDOW_LIKE fits it) a window.
+_OPENING_PRODUCT = {"eshik": ("eshik", "Eshik"), "deraza": ("deraza", "Deraza"), "balkon": ("deraza", "Deraza")}
+
+
+def _opening_product_lines(room: "Room", materials_map: "dict[str, Material] | None") -> list[ComputedLine]:
+    """«Eshik: <name>» / «Deraza: <name>»: the shop door or window picked for each opening
+    (2026-12-14), by the piece at the shop's price, one line per product counting the openings
+    that picked it. An opening with no pick, a product not loaded (not approved), of the wrong
+    category or not sold by the piece adds nothing: no stand-in price is guessed for a door."""
+    picked: dict[str, tuple["Material", str, int]] = {}
+    for el in _openings(room):
+        if el.get("bare"):
+            continue
+        want = _OPENING_PRODUCT.get(str(el.get("type")))
+        key = _uuid_text(el.get("shop_material_id"))
+        material = (materials_map or {}).get(key) if key and want else None
+        if material is None or str(getattr(material, "category", "")) != want[0] or str(material.unit) != "dona":
+            continue
+        _, label, n = picked.get(key, (material, want[1], 0))
+        picked[key] = (material, label, n + 1)
+    return [
+        _make_line(
+            label=f"{label}: {material.name_uz}",
+            formula=f"{n} dona × {int(material.price_uzs):,} so'm".replace(",", " "),
+            qty=n, unit="dona", price_uzs=int(material.price_uzs), category="boshqa",
+            **_shop(material),
+        )
+        for material, label, n in picked.values()
+    ]
 
 
 def _tile_lines(
@@ -4281,7 +4346,9 @@ def compute_estimate(
     if galtel is not None:
         lines.append(galtel)
         lines.append(_galtel_work_line(room))
-    # 3c. Fitting the room's doors and windows (2026-12-05), whatever the stage.
+    # 3c. The shop doors and windows picked for the openings (2026-12-14) and fitting the room's
+    # doors and windows (2026-12-05), whatever the stage.
+    lines.extend(_opening_product_lines(room, materials_map))
     lines.extend(_install_work_lines(room))
 
     # ------------------------------------------------------------------ #

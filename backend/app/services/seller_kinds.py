@@ -13,7 +13,8 @@ How the estimate prices a kind:
   the wall or floor it is put on is priced at it, and the median approved product of its
   category (``estimate_key``, ``"finish:<category>"``) stands in where nobody picked one.
 
-The seller catalogue steps after paint (doors and windows, ceiling, electrical, plumbing,
+Doors and windows (step 2) are picked per opening and priced by the piece, with no stand-in.
+The seller catalogue steps after them (ceiling, electrical, plumbing,
 plinth/radiator, plaster and the other estimate materials) add an entry here with its
 validator; a fixed ``smeta_key`` is checked against the engine with ``smeta_key_problem``.
 """
@@ -26,7 +27,15 @@ from typing import Callable
 
 from fastapi import HTTPException, status
 
-from app.models.material import PAINT_FINISHES, TILE_FINISHES, TILE_SURFACES
+from app.models.material import (
+    DOOR_KINDS,
+    DOOR_USES,
+    FRAME_MATERIALS,
+    PAINT_FINISHES,
+    TILE_FINISHES,
+    TILE_SURFACES,
+    WINDOW_OPENINGS,
+)
 from app.services.smeta_keys import smeta_key_problem
 
 
@@ -46,6 +55,13 @@ class KindForm:
     pack_unit: str | None = None
     coverage_m2: float | None = None
     brand: str | None = None
+    width_mm: int | None = None
+    height_mm: int | None = None
+    door_kind: str | None = None
+    door_use: str | None = None
+    window_opening: str | None = None
+    frame_material: str | None = None
+    glazing: int | None = None
 
 
 # Every field a kind may own; a kind's validator returns all of them (None for those it does
@@ -182,6 +198,67 @@ def _paint(form: KindForm) -> dict:
             "pbr_roughness": _PAINT_ROUGHNESS[form.finish]}
 
 
+# --- doors and windows -----------------------------------------------------------------------
+# The product's size, mm: a door 300–3000 wide (a double door) and 1500–3000 high; a window
+# 300–3000 each way. The Studio offers it on openings within 100 mm of that size.
+DOOR_W_MM, DOOR_H_MM = (300, 3000), (1500, 3000)
+WINDOW_W_MM, WINDOW_H_MM = (300, 3000), (300, 3000)
+_DOOR_ROUGHNESS = 0.5
+_WINDOW_ROUGHNESS = 0.3
+
+
+def _colour_and_brand(form: KindForm) -> tuple[str | None, str | None]:
+    colour = form.color_hex or None
+    if colour is not None and not _HEX.fullmatch(colour):
+        raise bad("Rang #RRGGBB ko'rinishida bo'lishi kerak")
+    brand = (form.brand or "").strip() or None
+    if brand is not None and len(brand) > MAX_BRAND:
+        raise bad("Brend 80 belgidan oshmasin")
+    return (colour.upper() if colour else None), brand
+
+
+def _size(form: KindForm, w_range: tuple[int, int], h_range: tuple[int, int]) -> tuple[int, int]:
+    w, h = form.width_mm, form.height_mm
+    if w is None or h is None:
+        raise bad("width_mm va height_mm kerak")
+    if not (w_range[0] <= w <= w_range[1] and h_range[0] <= h <= h_range[1]):
+        raise bad("O'lcham chegaradan tashqarida")
+    return w, h
+
+
+def _door(form: KindForm) -> dict:
+    """A door: its size, how it opens and whether it is an interior or an entrance door;
+    colour and brand optional."""
+    _refuse_others(form, ("width_mm", "height_mm", "door_kind", "door_use", "color_hex", "brand"),
+                   "Eshikka bu maydonlar kerak emas")
+    w, h = _size(form, DOOR_W_MM, DOOR_H_MM)
+    if form.door_kind not in DOOR_KINDS:
+        raise bad("door_kind hinged, double_hinged, sliding yoki double_sliding bo'lishi kerak")
+    if form.door_use not in DOOR_USES:
+        raise bad("door_use ichki yoki kirish bo'lishi kerak")
+    colour, brand = _colour_and_brand(form)
+    return {**_empty(), "width_mm": w, "height_mm": h, "door_kind": form.door_kind, "door_use": form.door_use,
+            "color_hex": colour, "brand": brand, "pbr_roughness": _DOOR_ROUGHNESS}
+
+
+def _window(form: KindForm) -> dict:
+    """A window: its size, opening scheme, frame material and panes (1–3); colour and brand
+    optional."""
+    _refuse_others(form, ("width_mm", "height_mm", "window_opening", "frame_material", "glazing", "color_hex", "brand"),
+                   "Derazaga bu maydonlar kerak emas")
+    w, h = _size(form, WINDOW_W_MM, WINDOW_H_MM)
+    if form.window_opening not in WINDOW_OPENINGS:
+        raise bad("window_opening fixed, casement, tilt_turn yoki sliding bo'lishi kerak")
+    if form.frame_material not in FRAME_MATERIALS:
+        raise bad("frame_material pvc, aluminum yoki wood bo'lishi kerak")
+    if form.glazing not in (1, 2, 3):
+        raise bad("glazing 1, 2 yoki 3 bo'lishi kerak")
+    colour, brand = _colour_and_brand(form)
+    return {**_empty(), "width_mm": w, "height_mm": h, "window_opening": form.window_opening,
+            "frame_material": form.frame_material, "glazing": form.glazing, "color_hex": colour, "brand": brand,
+            "pbr_roughness": _WINDOW_ROUGHNESS}
+
+
 _TILE_REVIEWED = ("finish", "tile_w_mm", "tile_h_mm", "surface")
 _BOARD_REVIEWED = ("thickness_mm", "face_w_mm", "face_h_mm")
 
@@ -191,6 +268,12 @@ SELLER_KINDS: dict[str, SellerKind] = {
     "laminat": SellerKind("laminat", "m2", "board", True, _board, reviewed=_BOARD_REVIEWED),
     "boyoq": SellerKind("boyoq", "dona", "paint", False, _paint,
                         reviewed=("color_hex", "finish", "pack_qty", "pack_unit", "coverage_m2")),
+    # Picked by hand on an opening in the Studio and priced per piece; no stand-in price for an
+    # opening nobody picked one for (smeta._opening_product_lines).
+    "eshik": SellerKind("eshik", "dona", "door", True, _door,
+                        reviewed=("width_mm", "height_mm", "door_kind", "door_use")),
+    "deraza": SellerKind("deraza", "dona", "window", True, _window,
+                         reviewed=("width_mm", "height_mm", "window_opening", "frame_material", "glazing")),
 }
 
 

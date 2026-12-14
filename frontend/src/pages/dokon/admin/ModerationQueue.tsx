@@ -31,9 +31,22 @@ const USTA_TRADES: Record<string, TKey> = {
 
 /** «Shop · Kafel · Glyanets · 60×60 sm · Pol · 150 000 so'm/m²» for a shop's tile or board. */
 function materialLine(m: PendingMaterial, t: TFunction): string {
-  const kind = m.category === "plitka" || m.category === "parket" || m.category === "laminat" || m.category === "boyoq"
-    ? t(`dokon.mod.material.${m.category}`) : m.category;
+  const kind = ["plitka", "parket", "laminat", "boyoq", "eshik", "deraza"].includes(m.category)
+    ? t(`dokon.mod.material.${m.category}` as TKey) : m.category;
   const price = m.price_uzs.toLocaleString(intlLocale());
+  if (m.category === "eshik" || m.category === "deraza") {
+    // A shop's door or window (2026-12-14), sold by the piece:
+    // «… · Eshik · Porta · 800×2000 mm · Ko'chma · Kirish · 1 450 000 so'm/dona».
+    const size = m.width_mm && m.height_mm ? t("dokon.mod.material.size_mm", { w: m.width_mm, h: m.height_mm }) : null;
+    const details = m.category === "eshik"
+      ? [m.door_kind ? t(`dokon.mod.material.door_${m.door_kind}` as TKey) : null,
+         m.door_use ? t(`dokon.mod.material.use_${m.door_use}` as TKey) : null]
+      : [m.window_opening ? t(`dokon.mod.material.window_${m.window_opening}` as TKey) : null,
+         m.frame_material ? t(`dokon.mod.material.frame_${m.frame_material}` as TKey) : null,
+         m.glazing ? t("dokon.mod.material.glazing", { n: m.glazing }) : null];
+    return [m.store_name ?? "—", kind, m.brand, size, ...details, m.color_hex,
+      t("dokon.mod.material.price_piece", { price })].filter(Boolean).join(" · ");
+  }
   if (m.category === "boyoq") {
     // A shop's paint (2026-12-14), sold by the can: «… · Polisan · #F5F0E8 · Yarim mat · 14 kg · 6 m²/kg · 99 000 so'm/banka».
     const measure = m.pack_unit === "kg" ? "kg" : t("dokon.mod.material.litr");

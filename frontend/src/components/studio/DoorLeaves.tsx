@@ -21,6 +21,8 @@ import { OPENING_REVEAL_D, WINDOW_SASH_RECESS, openingRevealDepth, noRaycast } f
 import { DOOR_IVORY, doorStyle, panelFlutes } from "@/lib/doorStyles";
 import { doorKindOf, signedOpenAngle } from "@/lib/doorKinds";
 import { buildPanelGeometry, innerPanel } from "@/lib/doorPanelGeometry";
+import { leafPhotoSpan } from "@/lib/shopOpenings";
+import { peekSharedTexture, requestSharedTexture } from "@/lib/sharedWallTexture";
 
 export type DoorToolMode = "select" | "move" | "rotate" | "scale";
 
@@ -618,12 +620,59 @@ export function doorLeafLayout(
   ];
 }
 
+/** The photo of a shop's door or window picked for an opening (lib/shopOpenings), loaded once per
+ *  URL and shared; null with none, while it loads, or when it fails (the built-in look stays). */
+function useShopPhoto(url: string | undefined): THREE.Texture | null {
+  const [tex, setTex] = useState<THREE.Texture | null>(() => (url ? peekSharedTexture(url)?.tex ?? null : null));
+  useEffect(() => {
+    if (!url) { setTex(null); return; }
+    const cached = peekSharedTexture(url);
+    if (cached) { setTex(cached.tex); return; }
+    setTex(null);
+    return requestSharedTexture(url, (e) => setTex(e.tex), () => setTex(null));
+  }, [url]);
+  return tex;
+}
+
+/** A w × h plane showing the photo's columns u0…u1, its whole height. */
+function photoPlane(w: number, h: number, [u0, u1]: [number, number]): THREE.PlaneGeometry {
+  const g = new THREE.PlaneGeometry(w, h);
+  const uv = g.attributes.uv as THREE.BufferAttribute;
+  for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) === 0 ? u0 : u1);
+  uv.needsUpdate = true;
+  return g;
+}
+
+/** A shop photo on both faces of a slab `depth` thick: the room face (+Z) and, turned round, the
+ *  far one, each showing its own `span` so both viewers see the photo the right way round. */
+function PhotoFaces({ w, h, depth, tex, partKey, onPointerDown, onTap }: {
+  w: number; h: number; depth: number; tex: THREE.Texture; partKey: string;
+  onPointerDown?: (e: ThreeEvent<PointerEvent>) => void;
+  onTap?: (e: ThreeEvent<MouseEvent>) => void;
+}) {
+  const front = useMemo(() => photoPlane(w, h, leafPhotoSpan(partKey, 1)), [w, h, partKey]);
+  const back = useMemo(() => photoPlane(w, h, leafPhotoSpan(partKey, -1)), [w, h, partKey]);
+  useEffect(() => () => { front.dispose(); back.dispose(); }, [front, back]);
+  return (
+    <>
+      {([[front, 1], [back, -1]] as const).map(([geo, face]) => (
+        <mesh key={face} geometry={geo} position={[0, 0, face * (depth / 2 + 0.001)]}
+          rotation={[0, face > 0 ? 0 : Math.PI, 0]} onPointerDown={onPointerDown} onClick={onTap}>
+          <meshStandardMaterial map={tex} roughness={0.55} metalness={0.03} />
+        </mesh>
+      ))}
+    </>
+  );
+}
+
 /** A leaf's body: the slab, its moulded panels, its handle and, selected,
  *  its outline — centred on the leaf, whatever hangs it. */
 function LeafBody({
-  leafW, leafH, sill, styleId, color, handleSide, handle, selected, onPointerDown, onTap, cursor,
+  leafW, leafH, sill, styleId, color, handleSide, handle, selected, onPointerDown, onTap, cursor, photo, partKey,
 }: {
   leafW: number; leafH: number; sill: number; styleId?: string; color: string;
+  /** A shop door's photo (lib/shopOpenings): laid on both faces in place of the style's panels. */
+  photo?: THREE.Texture | null; partKey: string;
   handleSide: 1 | -1; handle: "lever" | "pull"; selected: boolean;
   onPointerDown: (e: ThreeEvent<PointerEvent>) => void;
   onTap: (e: ThreeEvent<MouseEvent>) => void;
@@ -644,8 +693,10 @@ function LeafBody({
       </mesh>
 
       {/* The style's own panels, moulded into both faces — what reads as
-          "a door" rather than a slab. */}
-      {[1, -1].map((face) => (
+          "a door" rather than a slab. A shop door's photo has its own. */}
+      {photo ? (
+        <PhotoFaces w={leafW} h={leafH} depth={LEAF_T} tex={photo} partKey={partKey} />
+      ) : [1, -1].map((face) => (
         <group key={face} position={[0, 0, (face * LEAF_T) / 2]} rotation={[0, face > 0 ? 0 : Math.PI, 0]}>
           <LeafPanels styleId={styleId} leafW={leafW} leafH={leafH} color={color} />
         </group>
@@ -743,7 +794,8 @@ function DoorLeaf({
     groupRef.current.position.set(lc.x, live.sill_height * S, lc.z);
   });
 
-  const body = { leafH, sill, styleId: el.styleId, color: woodColor, selected, onPointerDown, onTap, cursor };
+  const photo = useShopPhoto(el.shopPhotoUrl);
+  const body = { leafH, sill, styleId: el.styleId, color: woodColor, selected, onPointerDown, onTap, cursor, photo };
 
   return (
     <group ref={groupRef} position={[c.x, sill, c.z]} rotation={[0, wf.yaw, 0]}>
@@ -758,12 +810,12 @@ function DoorLeaf({
              leaf, and it still opens about the jamb it is hung on. */
           <group key={p.key} position={[p.pivotX, 0, p.pivotZ]} rotation={[0, p.swingRad, 0]}>
             <group position={[(p.dir * p.leafW) / 2, leafH / 2, 0]}>
-              <LeafBody {...body} leafW={p.leafW} handleSide={p.dir} handle="lever" />
+              <LeafBody {...body} leafW={p.leafW} handleSide={p.dir} handle="lever" partKey={p.key} />
             </group>
           </group>
         ) : (
           <group key={p.key} position={[p.x, leafH / 2, p.z]}>
-            <LeafBody {...body} leafW={p.leafW} handleSide={p.handleSide} handle="pull" />
+            <LeafBody {...body} leafW={p.leafW} handleSide={p.handleSide} handle="pull" partKey={p.key} />
           </group>
         ),
       )}
@@ -979,7 +1031,9 @@ function WindowSash({
   const midY = h / 2;
 
   const style = resolveWindowStyle(el);
-  const panes = useMemo(() => layoutPanes(style), [style]);
+  // A shop window's photo (lib/shopOpenings) fills the sash area in place of the drawn sashes.
+  const photo = useShopPhoto(el.shopPhotoUrl);
+  const panes = useMemo(() => (photo ? [] : layoutPanes(style)), [style, photo]);
   const soleOpen = panes.filter((p) => p.opens).length === 1;
   const angleDeg = el.openAngle ?? 0;
   const frameColor = el.leafColor ?? "#E8E2D8";
@@ -1068,6 +1122,13 @@ function WindowSash({
           </group>
         );
       })}
+
+      {photo && (
+        <group position={[0, midY, 0]}>
+          <PhotoFaces w={innerW} h={innerH} depth={SASH_FACE_T} tex={photo} partKey="window"
+            onPointerDown={onPointerDown} onTap={onTap} />
+        </group>
+      )}
 
       {selected && (
         <lineSegments position={[0, midY, 0]}>
