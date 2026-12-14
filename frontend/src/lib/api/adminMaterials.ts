@@ -134,6 +134,9 @@ export const MATERIAL_CATEGORIES: LabelledOption[] = [
   { id: "boyler", labelKey: "dokon.admin.category.boyler" },
   { id: "installyatsiya", labelKey: "dokon.admin.category.installyatsiya" },
   { id: "santex_qism", labelKey: "dokon.admin.category.santex_qism" },
+  // A shop's own skirting boards and radiators (2026-12-14).
+  { id: "plintus", labelKey: "dokon.admin.category.plintus" },
+  { id: "radiator", labelKey: "dokon.admin.category.radiator" },
 ];
 
 export const MATERIAL_UNITS: LabelledOption[] = [
@@ -216,6 +219,8 @@ export const SMETA_KEYS: SmetaKeyOption[] = [
   // A wall-hung toilet's frame and a water heater (2026-11-13): sold by the piece
   { id: "installyatsiya", labelKey: "dokon.admin.smeta_key.installyatsiya", packUnit: null, unit: "dona" },
   { id: "boyler", labelKey: "dokon.admin.smeta_key.boyler", packUnit: null, unit: "dona" },
+  // A shop's radiator (2026-12-14): sold by the piece, priced only when picked in the Studio
+  { id: "radiator", labelKey: "dokon.admin.smeta_key.radiator", packUnit: null, unit: "dona" },
   // A washing machine's tap and trap (2026-11-13): sold by the piece
   { id: "kran_kir", labelKey: "dokon.admin.smeta_key.kran_kir", packUnit: null, unit: "dona" },
   { id: "sifon_kir", labelKey: "dokon.admin.smeta_key.sifon_kir", packUnit: null, unit: "dona" },

@@ -25,6 +25,8 @@ type Item = { r: Radiator; pose: NonNullable<ReturnType<typeof radiatorPose>> };
 export function Radiators3D({ hiddenWalls }: { hiddenWalls?: ReadonlySet<string> }) {
   const geometry = useRoomStore((s) => s.geometry);
   const raw = useRoomStore((s) => s.designState.radiators);
+  // The shop radiator's colour (2026-12-14), else the model's own / plain white.
+  const color = useRoomStore((s) => s.designState.radiatorColor) ?? null;
   const items = useMemo(
     () => saneRadiators(raw, geometry)
       .filter((r) => !hiddenWalls?.has(r.wallId))
@@ -33,18 +35,18 @@ export function Radiators3D({ hiddenWalls }: { hiddenWalls?: ReadonlySet<string>
     [raw, geometry, hiddenWalls],
   );
   if (items.length === 0) return null;
-  const boxes = <BoxRadiators items={items} />;
+  const boxes = <BoxRadiators items={items} color={color} />;
   return (
     <ModelFailed fallback={boxes}>
       <Suspense fallback={boxes}>
-        <ModelRadiators items={items} />
+        <ModelRadiators items={items} color={color} />
       </Suspense>
     </ModelFailed>
   );
 }
 
 /** The section model, repeated along each radiator and fitted to one section's width, height, depth. */
-function ModelRadiators({ items }: { items: Item[] }) {
+function ModelRadiators({ items, color }: { items: Item[]; color: string | null }) {
   const { scene } = useGLTF(RADIATOR_SECTION_GLB);
   const part = useMemo(() => {
     let mesh: THREE.Mesh | null = null;
@@ -61,7 +63,16 @@ function ModelRadiators({ items }: { items: Item[] }) {
     const y = -H / 2 - min.y * scale[1];
     return { geo, material: m.material, scale, y };
   }, [scene]);
-  if (!part) return <BoxRadiators items={items} />;
+  // The model's own material, or a copy tinted the picked radiator's colour (never the shared one).
+  const material = useMemo(() => {
+    if (!part || !color) return part?.material;
+    const base = Array.isArray(part.material) ? part.material[0] : part.material;
+    const tinted = (base as THREE.MeshStandardMaterial).clone();
+    tinted.color = new THREE.Color(color);
+    tinted.map = null;
+    return tinted;
+  }, [part, color]);
+  if (!part) return <BoxRadiators items={items} color={color} />;
   return (
     <>
       {items.map(({ r, pose }) => (
@@ -70,7 +81,7 @@ function ModelRadiators({ items }: { items: Item[] }) {
             <mesh
               key={i}
               geometry={part.geo}
-              material={part.material}
+              material={material}
               position={[x, part.y, 0]}
               scale={part.scale}
               raycast={noRaycast}
@@ -85,7 +96,7 @@ function ModelRadiators({ items }: { items: Item[] }) {
 }
 
 /** The plain sections #498 drew: while the model loads, and if it cannot be loaded. */
-function BoxRadiators({ items }: { items: Item[] }) {
+function BoxRadiators({ items, color }: { items: Item[]; color: string | null }) {
   return (
     <>
       {items.map(({ r, pose }) => (
@@ -94,14 +105,14 @@ function BoxRadiators({ items }: { items: Item[] }) {
             <mesh key={i} position={[x, 0, 0]} raycast={noRaycast} castShadow receiveShadow>
               {/* A section a little narrower than its pitch, so the gaps between them read. */}
               <boxGeometry args={[SEC_W - 0.008, H, DEPTH]} />
-              <meshStandardMaterial color={WHITE} roughness={0.35} metalness={0.05} />
+              <meshStandardMaterial color={color ?? WHITE} roughness={0.35} metalness={0.05} />
             </mesh>
           ))}
           {/* The top and bottom collectors that join the sections. */}
           {[H / 2 - 0.04, -H / 2 + 0.04].map((y) => (
             <mesh key={y} position={[0, y, -0.005]} raycast={noRaycast}>
               <boxGeometry args={[r.sections * SEC_W, 0.05, DEPTH - 0.02]} />
-              <meshStandardMaterial color={WHITE} roughness={0.35} metalness={0.05} />
+              <meshStandardMaterial color={color ?? WHITE} roughness={0.35} metalness={0.05} />
             </mesh>
           ))}
         </group>

@@ -1436,7 +1436,13 @@ export function TrimRun({
       onClick={onClick ? (e: ThreeEvent<MouseEvent>) => { e.stopPropagation(); onClick(e); } : undefined}
       onPointerDown={onHoldDown ? (e: ThreeEvent<PointerEvent>) => { e.stopPropagation(); onHoldDown(e); } : undefined}
     >
-      {material ?? (isSelected ? trimSelectedMat : trimMat)}
+      {material ?? (trim.color
+        // The shop product's colour (2026-12-14), lit and selected as the plain board is.
+        ? <meshStandardMaterial
+            color={trim.color} roughness={0.35} metalness={0.02} envMapIntensity={0.4}
+            {...(isSelected ? { emissive: "#1E40AF", emissiveIntensity: 0.25 } : {})}
+          />
+        : (isSelected ? trimSelectedMat : trimMat))}
     </mesh>
   );
 }

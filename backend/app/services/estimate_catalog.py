@@ -44,6 +44,8 @@ _PIECE_KEYS = frozenset({
     "hisoblagich_suv", "filtr_suv", "reduktor", "klapan_teskari", "gipsokarton_nam",
     # The wall devices and the cooker line's breaker (2026-11-18).
     "rozetka", "rozetka_2", "rozetka_media", "rozetka_kuch", "vyklyuchatel", "vyklyuchatel_2", "shchit", "avtomat_32",
+    # A shop's radiator (2026-12-14), priced only when picked.
+    "radiator",
 })
 
 

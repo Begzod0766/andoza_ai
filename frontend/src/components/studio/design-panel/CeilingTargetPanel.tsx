@@ -8,7 +8,7 @@ import {
   type CeilingDesignId, type CeilingSettings, type CeilingSettingKey,
 } from "@/lib/ceilingDesigns";
 import {
-  trimProfilesOf, trimProfileSvgPath, resolveTrim,
+  trimProfilesOf, trimProfileSvgPath, resolveTrim, trimFromProduct,
   TRIM_HEIGHT_RANGE_MM, TRIM_WIDTH_RANGE_MM, trimLabel, type TrimProfileDef,
 } from "@/lib/trimProfiles";
 import { LightSymbol } from "@/lib/catalogIcons";
@@ -272,9 +272,12 @@ export function CorniceGroup({ syncToApi }: { syncToApi: (ds: DesignState) => vo
     syncToApi({ ...designState, cornice });
   }
 
+  // The colour of the shop cornice picked for it (2026-12-14): kept through a profile or size change.
+  const color = active.color ? { color: active.color } : {};
+
   /** Switching profile adopts that profile's own catalogue sizes. */
   function pick(def: TrimProfileDef) {
-    apply({ id: def.id, heightMm: def.defaultHeightMm, widthMm: def.defaultWidthMm });
+    apply({ id: def.id, heightMm: def.defaultHeightMm, widthMm: def.defaultWidthMm, ...color });
   }
 
   function patch(p: { heightMm?: number; widthMm?: number }) {
@@ -282,6 +285,7 @@ export function CorniceGroup({ syncToApi }: { syncToApi: (ds: DesignState) => vo
       id: active.def.id,
       heightMm: Math.round(active.heightM * 1000),
       widthMm: Math.round(active.widthM * 1000),
+      ...color,
       ...p,
     });
   }
@@ -329,7 +333,13 @@ export function CorniceGroup({ syncToApi }: { syncToApi: (ds: DesignState) => vo
             />
           </div>
           <div className="mt-3">
-            <ShopPickList smetaKey="galtel" title={t("studio.dokondan_tanlang")} />
+            <ShopPickList
+              smetaKey="galtel" title={t("studio.dokondan_tanlang")}
+              // A cornice is sold by length: the pick gives the 3D moulding its colour only.
+              onPick={(product) => apply(trimFromProduct({
+                id: active.def.id, heightMm: Math.round(active.heightM * 1000), widthMm: Math.round(active.widthM * 1000),
+              }, "cornice", product && { color_hex: product.color_hex }))}
+            />
           </div>
           <button
             onClick={() => apply(null)}

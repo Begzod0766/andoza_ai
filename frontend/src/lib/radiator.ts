@@ -38,6 +38,31 @@ export function sectionOffsetsM(sections: number): number[] {
   return Array.from({ length: Math.max(0, sections) }, (_, i) => (i - (sections - 1) / 2) * pitch)
 }
 
+/** What the studio needs of a shop radiator (2026-12-14): a steel panel's width, a sectional one's sections. */
+export interface RadiatorProduct {
+  sections?: number | null
+  width_mm?: number | null
+  height_mm?: number | null
+  color_hex?: string | null
+}
+
+/** A shop radiator's colour, when it is a #RRGGBB one; null draws the model's own white. */
+export function radiatorColorOf(product: RadiatorProduct | null): string | null {
+  const c = product?.color_hex
+  return c && /^#[0-9A-Fa-f]{6}$/.test(c) ? c : null
+}
+
+/**
+ * The radiators once a shop radiator is picked (2026-12-14). A steel panel is as wide as it is sold:
+ * each radiator takes the sections that make its width (one per RADIATOR_SECTION_MM). A sectional
+ * radiator is priced per section, so the user's sections stay as they are.
+ */
+export function radiatorsForProduct(radiators: Radiator[], product: RadiatorProduct | null): Radiator[] {
+  if (!product || product.sections || !product.width_mm) return radiators
+  const sections = Math.min(RADIATOR_MAX_SECTIONS, Math.max(RADIATOR_MIN_SECTIONS, Math.round(product.width_mm / RADIATOR_SECTION_MM)))
+  return radiators.map((r) => ({ ...r, sections }))
+}
+
 /** The sections a room of `areaM2` wants: one per M2_PER_SECTION m², at least three. */
 export function suggestedSections(areaM2: number): number {
   if (!Number.isFinite(areaM2) || areaM2 <= 0) return MIN_SUGGESTED

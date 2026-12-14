@@ -49,6 +49,10 @@ class MaterialOut(BaseModel):
     panel_modules: int | None = None
     # A shop's water heater (2026-12-14): its tank, litres.
     volume_l: int | None = None
+    # A shop's skirting board or radiator (2026-12-14): its body, a radiator's sections and heat output, W.
+    body_material: str | None = None
+    sections: int | None = None
+    heat_w: int | None = None
     # Filled in by the public list, which loads the shop with each row.
     store_name: str | None = None
 

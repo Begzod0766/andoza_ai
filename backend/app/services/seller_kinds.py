@@ -34,6 +34,8 @@ from app.models.material import (
     FILM_FINISHES,
     FRAME_MATERIALS,
     PAINT_FINISHES,
+    PLINTH_MATERIALS,
+    RADIATOR_MATERIALS,
     TILE_FINISHES,
     TILE_SURFACES,
     WINDOW_OPENINGS,
@@ -69,6 +71,9 @@ class KindForm:
     cable_mm2: float | None = None
     panel_modules: int | None = None
     volume_l: int | None = None
+    body_material: str | None = None
+    sections: int | None = None
+    heat_w: int | None = None
     # The estimate line the product prices, for a kind whose seller picks it (a double socket,
     # a pendant light, 2026-12-14). Not one of the row's own fields: kind_fields sets smeta_key.
     smeta_key: str | None = None
@@ -448,6 +453,66 @@ def _wc_frame(form: KindForm) -> dict:
     return {**_empty(), "brand": _brand(form), "pbr_roughness": _METAL_ROUGHNESS}
 
 
+# --- skirting boards and radiators (step 6) ---------------------------------------------------
+# A plinth's height × thickness, mm: the Studio's skirting sliders (lib/trimProfiles
+# TRIM_HEIGHT_RANGE_MM / TRIM_WIDTH_RANGE_MM), so the picked board reads true in 3D. A piece's
+# length, m (a shop selling by the metre enters 1).
+PLINTH_H_MM, PLINTH_T_MM, PLINTH_M = (30, 200), (10, 40), (0.5, 4.0)
+# A sectional radiator's sections as the piece is sold (the Studio's 1–40); a steel panel's size, mm;
+# the heat output, W.
+RADIATOR_SECTIONS = (1, 40)
+PANEL_W_MM, PANEL_H_MM = (300, 3000), (200, 1000)
+HEAT_W = (50, 10_000)
+SECTIONAL_RADIATORS = ("aluminum", "bimetal")
+_PLINTH_ROUGHNESS = 0.5
+
+
+def _plinth(form: KindForm) -> dict:
+    """A skirting board: its body, height × thickness and a piece's length; colour and brand optional."""
+    if form.pack_unit not in (None, "m"):
+        raise bad("Uzunlik metrda bo'lishi kerak")
+    _refuse_others(form, ("body_material", "width_mm", "height_mm", "pack_qty", "pack_unit", "color_hex", "brand"),
+                   "Plintusga bu maydonlar kerak emas")
+    if form.body_material not in PLINTH_MATERIALS:
+        raise bad("Plintus materiali mdf, pvc, wood, aluminum yoki polyurethane bo'lishi kerak")
+    if form.width_mm is None or form.height_mm is None:
+        raise bad("Plintus balandligi va qalinligi kerak")
+    if not (PLINTH_H_MM[0] <= form.height_mm <= PLINTH_H_MM[1] and PLINTH_T_MM[0] <= form.width_mm <= PLINTH_T_MM[1]):
+        raise bad("Plintus balandligi 30–200 mm, qalinligi 10–40 mm bo'lishi kerak")
+    if form.pack_qty is None:
+        raise bad("Uzunlik kerak")
+    length = _two_decimals(form.pack_qty)
+    if not PLINTH_M[0] <= length <= PLINTH_M[1]:
+        raise bad("Plintus uzunligi 0.5–4 m bo'lishi kerak")
+    colour, brand = _colour_and_brand(form)
+    return {**_empty(), "body_material": form.body_material, "width_mm": form.width_mm,
+            "height_mm": form.height_mm, "pack_qty": length, "pack_unit": "m", "color_hex": colour,
+            "brand": brand, "pbr_roughness": _PLINTH_ROUGHNESS}
+
+
+def _radiator(form: KindForm) -> dict:
+    """A radiator: aluminium or bimetal with its sections (as sold), or a steel panel with its size;
+    heat output, colour and brand optional."""
+    if form.body_material not in RADIATOR_MATERIALS:
+        raise bad("Radiator materiali aluminum, bimetal yoki steel bo'lishi kerak")
+    sectional = form.body_material in SECTIONAL_RADIATORS
+    own = ("body_material", "heat_w", "color_hex", "brand",
+           *(("sections",) if sectional else ("width_mm", "height_mm")))
+    _refuse_others(form, own, "Radiatorga bu maydonlar kerak emas")
+    sections = w = h = None
+    if sectional:
+        if form.sections is None or not RADIATOR_SECTIONS[0] <= form.sections <= RADIATOR_SECTIONS[1]:
+            raise bad("Radiator seksiyalari 1–40 bo'lishi kerak")
+        sections = form.sections
+    else:
+        w, h = _size(form, PANEL_W_MM, PANEL_H_MM)
+    if form.heat_w is not None and not HEAT_W[0] <= form.heat_w <= HEAT_W[1]:
+        raise bad("Issiqlik quvvati 50–10000 Vt bo'lishi kerak")
+    colour, brand = _colour_and_brand(form)
+    return {**_empty(), "body_material": form.body_material, "sections": sections, "width_mm": w, "height_mm": h,
+            "heat_w": form.heat_w, "color_hex": colour, "brand": brand, "pbr_roughness": _METAL_ROUGHNESS}
+
+
 _TILE_REVIEWED = ("finish", "tile_w_mm", "tile_h_mm", "surface")
 _BOARD_REVIEWED = ("thickness_mm", "face_w_mm", "face_h_mm")
 
@@ -507,6 +572,13 @@ SELLER_KINDS: dict[str, SellerKind] = {
     "santex_qism": SellerKind("santex_qism", "dona", "plumbing_part", False,
                               _variant_part(PART_KEYS, False, "Bu qismga bu maydonlar kerak emas"),
                               reviewed=("smeta_key",), variants=PART_KEYS),
+    # Skirting boards and radiators (step 6). A plinth prices the skirting line (a pick, else the
+    # cheapest); a radiator prices the room's radiators only when the user picks it (its type is
+    # theirs to choose, as a stretch film's colour is). Photo optional, as the Studio lists show text.
+    "plintus": SellerKind("plintus", "dona", "plinth", False, _plinth, smeta_key="plintus",
+                          reviewed=("body_material", "width_mm", "height_mm", "pack_qty")),
+    "radiator": SellerKind("radiator", "dona", "radiator", False, _radiator, smeta_key="radiator",
+                           reviewed=("body_material", "sections", "width_mm", "height_mm")),
 }
 
 
