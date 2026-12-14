@@ -3474,7 +3474,7 @@
       "title_count": "Materials ({{count}})",
       "new": "+ New product",
       "none": "No materials yet.",
-      "none_hint": "Add tile, parquet, laminate, paint, doors or windows: once an admin approves them, they show in the Studio and the estimate.",
+      "none_hint": "Add tile, parquet, laminate, paint, doors, windows or ceiling materials: once an admin approves them, they show in the Studio and the estimate.",
       "pick_kind": "What are you adding?",
       "form_new": "New product",
       "form_edit": "Edit product",
@@ -3484,7 +3484,12 @@
         "laminat": "Laminate",
         "boyoq": "Paint",
         "eshik": "Door",
-        "deraza": "Window"
+        "deraza": "Window",
+        "natyajnoy": "Stretch film",
+        "gipsokarton": "Plasterboard",
+        "profil": "Profile",
+        "led_lenta": "LED strip",
+        "galtel": "Cornice"
       },
       "add": {
         "plitka": "Add tile",
@@ -3492,7 +3497,12 @@
         "laminat": "Add laminate",
         "boyoq": "Add paint",
         "eshik": "Add a door",
-        "deraza": "Add a window"
+        "deraza": "Add a window",
+        "natyajnoy": "Add stretch film",
+        "gipsokarton": "Add plasterboard",
+        "profil": "Add a profile",
+        "led_lenta": "Add an LED strip",
+        "galtel": "Add a cornice"
       },
       "hint": {
         "plitka": "The face of one tile, straight on, in even light. The Studio lays it at the tile's size.",
@@ -3500,7 +3510,12 @@
         "laminat": "The laminate surface from above, boards running along the photo. The Studio lays it at its real size.",
         "boyoq": "Sold by the can: its colour, finish and can size. The Studio paints walls in this colour and the estimate counts the cans.",
         "eshik": "Sold by the piece. The Studio offers it under «Choose from the shop» on doors of a similar size.",
-        "deraza": "Sold by the piece. The Studio offers it under «Choose from the shop» on windows of a similar size."
+        "deraza": "Sold by the piece. The Studio offers it under «Choose from the shop» on windows of a similar size.",
+        "natyajnoy": "Sold per m²: its finish and colour. Picked for a stretch ceiling in the Studio and priced in the estimate at this price.",
+        "gipsokarton": "Sold by the sheet: one sheet's size and price.",
+        "profil": "Sold by the piece: one profile's length and price.",
+        "led_lenta": "Sold by the roll: one roll's length and price.",
+        "galtel": "Sold by the strip: one strip's length, colour and price."
       },
       "image": "Photo",
       "image_hint": "Shoot the surface close up, in even light.",
@@ -3537,7 +3552,8 @@
         "pack_unit": "Can measured in",
         "pack_unit_v": {
           "litr": "l",
-          "kg": "kg"
+          "kg": "kg",
+          "m": "m"
         },
         "pack": "Can size",
         "coverage_litr": "m² one litre covers (optional)",
@@ -3573,7 +3589,14 @@
           "wood": "Wood"
         },
         "glazing": "Panes",
-        "glazing_n": "{{n}} panes"
+        "glazing_n": "{{n}} panes",
+        "film_v": {
+          "matte": "Matte",
+          "glossy": "Glossy"
+        },
+        "sheet_hint": "One sheet's size, mm. Usually 1200×2500.",
+        "length_m": "Length, m",
+        "length_hint": "The length of one piece (roll, strip). If you sell by the metre, enter 1."
       },
       "face_result": "On the floor the photo covers {{w}}×{{h}} cm",
       "face_need_photo": "The size is worked out once the photo is uploaded",
@@ -3593,18 +3616,21 @@
       "photo_hint": {
         "boyoq": "A photo of the can — optional.",
         "eshik": "Photograph the door from the front, all of it: the Studio puts this photo on the door leaf.",
-        "deraza": "Photograph the window from the front, all of it: the Studio puts this photo in the window."
+        "deraza": "Photograph the window from the front, all of it: the Studio puts this photo in the window.",
+        "ceiling": "A photo is optional: the Studio shows the name, price and colour."
       },
       "image_optional": "Photo (optional)",
       "price_label": {
         "m2": "Price (UZS/m²)",
         "can": "Price per can, UZS",
-        "piece": "Price per piece, UZS"
+        "piece": "Price per piece, UZS",
+        "sheet": "Price per sheet, UZS"
       },
       "price_per": {
         "m2": "{{price}} UZS/m²",
         "can": "{{price}} UZS/can",
-        "piece": "{{price}} UZS/pc"
+        "piece": "{{price}} UZS/pc",
+        "sheet": "{{price}} UZS/sheet"
       },
       "size_mm": "{{w}}×{{h}} mm",
       "pack": "{{qty}} {{unit}}",
@@ -3612,7 +3638,12 @@
       "name_ph_kind": {
         "boyoq": "E.g. Dufa Superweiss, white",
         "eshik": "E.g. MDF door, walnut",
-        "deraza": "E.g. PVC window, 2 sashes"
+        "deraza": "E.g. PVC window, 2 sashes",
+        "natyajnoy": "E.g. MSD matte white",
+        "gipsokarton": "E.g. Knauf 12.5 mm",
+        "profil": "E.g. CD 60×27, 3 m",
+        "led_lenta": "E.g. LED strip 2835, 5 m",
+        "galtel": "E.g. Cornice 50 mm, white"
       }
     }
   },

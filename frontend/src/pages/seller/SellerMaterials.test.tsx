@@ -199,4 +199,42 @@ describe('SellerMaterials', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Saqlash' }))
     await waitFor(() => expect(api.updateMyMaterial).toHaveBeenCalledWith('d1', { door_use: 'kirish', color_hex: '' }, null))
   })
+
+  it('adds a stretch film without a photo: finish and colour, priced per m²', async () => {
+    api.listMyMaterials.mockResolvedValue([])
+    api.addMyMaterial.mockResolvedValue(row({ status: 'pending', category: 'natyajnoy' }))
+    renderIt()
+    fireEvent.click(await screen.findByRole('button', { name: '+ Yangi mahsulot' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Natyajnoy plyonka' }))
+    const save = screen.getByRole('button', { name: 'Saqlash' })
+    fireEvent.change(screen.getByLabelText('Nomi'), { target: { value: 'MSD mat oq' } })
+    fireEvent.change(screen.getByLabelText("Narxi (so'm/m²)"), { target: { value: '85000' } })
+    for (const name of ['Mat', 'Yaltiroq', '#FFFFFF']) {
+      expect(screen.getByRole('radio', { name })).toHaveAttribute('aria-checked', 'false')
+    }
+    fireEvent.click(screen.getByRole('radio', { name: 'Mat' }))
+    expect(save).toBeDisabled()
+    fireEvent.click(screen.getByRole('radio', { name: '#FFFFFF' }))
+    expect(save).toBeEnabled()
+    fireEvent.click(save)
+    await waitFor(() => expect(api.addMyMaterial).toHaveBeenCalledWith(null, {
+      category: 'natyajnoy', name: 'MSD mat oq', priceUzs: 85000, finish: 'matte', color_hex: '#FFFFFF',
+    }))
+  })
+
+  it('lists a gypsum board per sheet and edits its thickness', async () => {
+    api.listMyMaterials.mockResolvedValue([row({
+      id: 'g1', category: 'gipsokarton', unit: 'dona', name: 'Knauf', status: 'approved', price_uzs: 65000, image_url: null,
+      finish: null, tile_w_mm: null, tile_h_mm: null, surface: null, width_mm: 1200, height_mm: 2500, thickness_mm: 12.5, pack_qty: 3, pack_unit: 'm2',
+    })])
+    api.updateMyMaterial.mockResolvedValue(row({ status: 'pending', category: 'gipsokarton' }))
+    renderIt()
+    expect(await screen.findByText("65 000 so'm/list")).toBeInTheDocument()
+    expect(screen.getByText('1200×2500 mm · 12.5 mm')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Tahrirlash' }))
+    expect(await screen.findByLabelText('Bir list narxi, so\'m')).toHaveValue(65000)
+    fireEvent.change(screen.getByLabelText('Qalinligi (mm, ixtiyoriy)'), { target: { value: '9.5' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Saqlash' }))
+    await waitFor(() => expect(api.updateMyMaterial).toHaveBeenCalledWith('g1', { thickness_mm: 9.5 }, null))
+  })
 })
