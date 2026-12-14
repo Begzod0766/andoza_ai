@@ -3,6 +3,7 @@ import type { LucideIcon } from "lucide-react";
 import {
   AppWindow, Cable, Droplet, DoorOpen, Flame, Frame, Grid3x3, Heater, Layers, Lightbulb, PaintBucket, PanelTop, Plug,
   RectangleHorizontal, RectangleVertical, Rows3, Ruler, ServerCog, Thermometer, ToggleRight, Waves, Wrench,
+  BrickWall, Droplets, Grid2x2, PaintRoller, Pipette, ShieldCheck, Square, Umbrella,
 } from "lucide-react";
 import type { TKey } from "@/i18n";
 import type { SellerMaterial, SellerMaterialCategory, SellerMaterialFields } from "@/lib/api";
@@ -15,7 +16,8 @@ import type { SellerMaterial, SellerMaterialCategory, SellerMaterialFields } fro
  * is a new entry here plus, only if it needs one, a new field type in the form. The fields and
  * bounds follow the mobile app (add_finish_screen.dart, add_paint_screen.dart,
  * add_opening_screen.dart, add_ceiling_screen.dart, add_electrical_screen.dart,
- * add_plumbing_screen.dart, add_plinth_radiator_screen.dart) and the server (app.services.seller_kinds).
+ * add_plumbing_screen.dart, add_plinth_radiator_screen.dart, add_building_material_screen.dart) and the
+ * server (app.services.seller_kinds).
  *
  * Every choice starts unpicked: nothing is filled in for the seller (as the oboy roll width).
  */
@@ -73,6 +75,8 @@ export type FieldSpec =
       hintKey?: TKey;
       min: number;
       max: number;
+      /** Bounds that follow the other values (a primer's pack: 1–60 kg or 1–30 litres). */
+      rangeFor?: (v: FieldValues) => [number, number];
       /** Whole numbers only (sizes in mm). */
       integer?: boolean;
       optional: boolean;
@@ -114,9 +118,9 @@ export type FieldSpec =
     };
 
 /** The kind chooser's sections: finishes (and skirting, step 6), electrical (step 4), plumbing
- *  parts (step 5), heating (radiators, step 6). */
-export type KindGroup = "finish" | "elektr" | "santex" | "isitish";
-export const KIND_GROUPS: KindGroup[] = ["finish", "elektr", "santex", "isitish"];
+ *  parts (step 5), heating (radiators, step 6), building materials (step 7). */
+export type KindGroup = "finish" | "elektr" | "santex" | "isitish" | "qurilish";
+export const KIND_GROUPS: KindGroup[] = ["finish", "elektr", "santex", "isitish", "qurilish"];
 
 export interface MaterialKind {
   category: SellerMaterialCategory;
@@ -128,8 +132,9 @@ export interface MaterialKind {
   hintKey: TKey;
   /** What the price is for: a m² (tile, boards, stretch film), a can (paint), a sheet
    *  (gypsum board), a metre (cable) or a piece (door, window, profile, LED strip, cornice,
-   *  the other electrical and every plumbing part). */
-  per: "m2" | "can" | "sheet" | "m" | "piece";
+   *  the other electrical and every plumbing part), a bag, a pack, a roll or a tube (the
+   *  building materials). */
+  per: "m2" | "can" | "sheet" | "m" | "piece" | "bag" | "pack" | "roll" | "tube";
   /** Paint and the ceiling materials may come without a photo (the Studio shows their
    *  colour, name and price). */
   photoRequired: boolean;
@@ -138,6 +143,8 @@ export interface MaterialKind {
   /** An example name for the name input. */
   namePhKey: TKey;
   fields: FieldSpec[];
+  /** Fields the kind always sends with no input of their own (a mix's pack is in kg). */
+  fixed?: SellerMaterialFields;
 }
 
 // ---------- shared fields ----------
@@ -702,6 +709,101 @@ const radiatorKind: MaterialKind = {
   ],
 };
 
+// ---------- building materials (step 7) ----------
+
+/** A mix's pack, kg (grout from 0.5, screed from 5), a primer's also in litres; a tape roll, m. */
+const MIX_KG: [number, number] = [1, 60];
+const GROUT_KG: [number, number] = [0.5, 60];
+const SCREED_KG: [number, number] = [5, 60];
+const PRIMER_L: [number, number] = [1, 30];
+const TAPE_M: [number, number] = [1, 100];
+/** What one m² takes, in the pack's unit (plaster: a 10 mm layer). */
+const CONSUMPTION: Partial<Record<SellerMaterialCategory, [number, number]>> = {
+  suvoq: [3, 20], shpatlyovka: [0.3, 5], grunt: [0.03, 1], plitka_yelimi: [1, 10], zatirka: [0.05, 2], gidro_mastika: [0.3, 5],
+};
+/** White, light grey, grey, anthracite, beige, black: grout, glass and silicone (the app's buildingColorPresets). */
+export const BUILDING_PRESETS = ["#FFFFFF", "#D9D6CF", "#9CA3AF", "#3F4247", "#E6D8BF", "#1F1F1F"];
+
+const isLitre = (v: FieldValues) => v.pack_unit === "litr";
+
+function packField(labelKey: TKey, range: [number, number], primer = false): FieldSpec {
+  return {
+    type: "number", key: "pack_qty", labelKey, min: range[0], max: range[1], optional: false,
+    ...(primer ? {
+      labelFor: (v: FieldValues): TKey => (isLitre(v) ? "seller.materials.f.bm_pack_litr" : "seller.materials.f.bm_pack_kg"),
+      rangeFor: (v: FieldValues): [number, number] => (isLitre(v) ? PRIMER_L : MIX_KG),
+      // Its unit picked first: until then the pack has no bounds to check.
+      when: (v: FieldValues) => !!v.pack_unit,
+    } : {}),
+    initial: (m): FieldValues => (m.pack_qty != null ? { pack_qty: String(m.pack_qty) } : {}),
+  };
+}
+
+function consumptionField(category: SellerMaterialCategory): FieldSpec {
+  const [min, max] = CONSUMPTION[category]!;
+  const primer = category === "grunt";
+  return {
+    type: "number", key: "consumption_m2",
+    labelKey: category === "suvoq" ? "seller.materials.f.bm_rate_plaster" : "seller.materials.f.bm_rate_kg",
+    labelFor: primer ? (v): TKey => (isLitre(v) ? "seller.materials.f.bm_rate_litr" : "seller.materials.f.bm_rate_kg") : undefined,
+    hintKey: "seller.materials.f.bm_rate_hint", min, max, optional: true, clearable: true,
+    // A kilogram of primer has no litre to assume: a litre primer must say its l/m².
+    requiredWhen: primer ? isLitre : undefined,
+    ...(primer ? { when: (v: FieldValues) => !!v.pack_unit } : {}),
+    initial: (m): FieldValues => (m.consumption_m2 != null ? { consumption_m2: String(m.consumption_m2) } : {}),
+  };
+}
+
+function buildingKind(
+  category: SellerMaterialCategory, icon: LucideIcon, per: MaterialKind["per"], fields: FieldSpec[], fixed?: SellerMaterialFields,
+): MaterialKind {
+  return {
+    category,
+    group: "qurilish",
+    icon,
+    titleKey: `seller.materials.kind.${category}` as TKey,
+    addKey: `seller.materials.add.${category}` as TKey,
+    hintKey: `seller.materials.hint.${category}` as TKey,
+    per,
+    photoRequired: false,
+    photoHintKey: "seller.materials.photo_hint.building",
+    namePhKey: `seller.materials.name_ph_kind.${category}` as TKey,
+    fields,
+    fixed,
+  };
+}
+
+/** A mix sold by the pack in kg: brand, the pack's kg, maybe what one m² takes (and a colour). */
+function mixKind(category: SellerMaterialCategory, icon: LucideIcon, per: MaterialKind["per"], kg: [number, number],
+  more: { rate?: boolean; colour?: boolean } = {}): MaterialKind {
+  return buildingKind(category, icon, per, [
+    brandField,
+    packField("seller.materials.f.bm_pack_kg", kg),
+    ...(more.rate === false ? [] : [consumptionField(category)]),
+    ...(more.colour ? [shopColor(BUILDING_PRESETS)] : []),
+  ], { pack_unit: "kg" });
+}
+
+/** Plaster, putty, primer, tile adhesive, grout, mastic, tape, skinali, screed, silicone: each
+ *  prices its own estimate line (the server sets smeta_key; it is not sent). */
+const buildingKinds: MaterialKind[] = [
+  mixKind("suvoq", BrickWall, "bag", MIX_KG),
+  mixKind("shpatlyovka", PaintRoller, "bag", MIX_KG),
+  buildingKind("grunt", Droplets, "pack", [
+    brandField,
+    chips("pack_unit", "seller.materials.f.bm_pack_size", ["kg", "litr"]),
+    packField("seller.materials.f.bm_pack_kg", MIX_KG, true),
+    consumptionField("grunt"),
+  ]),
+  mixKind("plitka_yelimi", Grid3x3, "bag", MIX_KG),
+  mixKind("zatirka", Grid2x2, "pack", GROUT_KG, { colour: true }),
+  mixKind("gidro_mastika", ShieldCheck, "pack", MIX_KG),
+  buildingKind("gidro_lenta", Umbrella, "roll", [brandField, packField("seller.materials.f.bm_tape_m", TAPE_M)], { pack_unit: "m" }),
+  buildingKind("skinali", Square, "m2", [brandField, shopColor(BUILDING_PRESETS)]),
+  mixKind("styajka", Layers, "pack", SCREED_KG, { rate: false }),
+  buildingKind("silikon", Pipette, "tube", [brandField, shopColor(BUILDING_PRESETS)]),
+];
+
 // ---------- the kinds ----------
 
 /** Laminate planks are mostly 190–245 mm wide, parquet boards 70–190 mm. */
@@ -748,6 +850,7 @@ export const MATERIAL_KINDS: MaterialKind[] = [
   ...electricalKinds,
   ...plumbingKinds,
   radiatorKind,
+  ...buildingKinds,
 ];
 
 export function materialKind(category: string): MaterialKind | undefined {
@@ -759,7 +862,7 @@ export function materialKind(category: string): MaterialKind | undefined {
 export function pricePer(m: SellerMaterial): MaterialKind["per"] {
   const kind = materialKind(m.category);
   if (kind) return kind.per;
-  return m.unit === "dona" ? "piece" : m.unit === "m" ? "m" : "m2";
+  return m.unit === "dona" ? "piece" : m.unit === "m" ? "m" : m.unit === "qop" ? "bag" : m.unit === "rulon" ? "roll" : "m2";
 }
 
 /** The values that show a saved row in its kind's fields. */
@@ -773,11 +876,17 @@ export function numberRequired(f: Extract<FieldSpec, { type: "number" }>, v: Fie
   return !f.optional || !!f.requiredWhen?.(v);
 }
 
+/** A number field's bounds, given the other values. */
+export function numberRange(f: Extract<FieldSpec, { type: "number" }>, v: FieldValues = {}): [number, number] {
+  return f.rangeFor?.(v) ?? [f.min, f.max];
+}
+
 /** A typed number outside its field's bounds (or not whole where it must be): show why. */
-export function numberBad(f: Extract<FieldSpec, { type: "number" }>, raw: string | undefined): boolean {
+export function numberBad(f: Extract<FieldSpec, { type: "number" }>, raw: string | undefined, v: FieldValues = {}): boolean {
   if (!raw?.trim()) return false;
   const n = num(raw);
-  return n == null || n < f.min || n > f.max || (!!f.integer && !Number.isInteger(n));
+  const [min, max] = numberRange(f, v);
+  return n == null || n < min || n > max || (!!f.integer && !Number.isInteger(n));
 }
 
 export type ReadResult =
@@ -787,7 +896,7 @@ export type ReadResult =
 
 /** Reads every field of a kind into the server's fields, or says the form is not complete. */
 export function readFields(kind: MaterialKind, v: FieldValues, ctx: FieldContext): ReadResult {
-  const out: SellerMaterialFields = {};
+  const out: SellerMaterialFields = { ...kind.fixed };
   for (const f of kind.fields) {
     if (f.type === "chips") {
       const r = f.read(v);
@@ -804,7 +913,7 @@ export function readFields(kind: MaterialKind, v: FieldValues, ctx: FieldContext
         if (f.clearable && ctx.editing) (out as Record<string, string>)[f.key] = "";
         continue;
       }
-      if (numberBad(f, raw)) return { ok: false };
+      if (numberBad(f, raw, v)) return { ok: false };
       (out as Record<string, number>)[f.key] = num(raw) as number;
     } else if (f.type === "color") {
       if (!v.color_hex?.trim()) {
@@ -838,6 +947,7 @@ export function readFields(kind: MaterialKind, v: FieldValues, ctx: FieldContext
 /** The kinds whose colour is a field of their own (shown in the summary). */
 const COLOURED = [
   "boyoq", "natyajnoy", "galtel", "rozetka", "vyklyuchatel", "chiroq", "smesitel", "sochiq_quritgich", "plintus", "radiator",
+  "zatirka", "skinali", "silikon",
 ];
 
 /** «Pol · 60×60 sm · Glyanets» / «Rasm 76×57 sm · 8 mm» / «#F5F0E8 · Mat · 10 litr» /
@@ -871,6 +981,7 @@ export function materialSummary(m: SellerMaterial, t: TFunction): string {
     m.thickness_mm != null ? t("seller.materials.thickness_mm", { mm: m.thickness_mm }) : null,
     m.pack_qty != null && m.pack_unit && m.pack_unit !== "m2" ? t("seller.materials.pack", { qty: m.pack_qty, unit: t(`seller.materials.f.pack_unit_v.${m.pack_unit}` as TKey) }) : null,
     m.coverage_m2 != null && m.pack_unit ? t("seller.materials.coverage", { m2: m.coverage_m2, unit: t(`seller.materials.f.pack_unit_v.${m.pack_unit}` as TKey) }) : null,
+    m.consumption_m2 != null && m.pack_unit ? t("seller.materials.consumption_n", { n: Number(m.consumption_m2), unit: t(`seller.materials.f.pack_unit_v.${m.pack_unit}` as TKey) }) : null,
     m.brand || null,
   ].filter(Boolean).join(" · ");
 }

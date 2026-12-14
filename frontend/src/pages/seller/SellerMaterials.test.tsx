@@ -368,5 +368,36 @@ describe('SellerMaterials', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Saqlash' }))
     await waitFor(() => expect(api.updateMyMaterial).toHaveBeenCalledWith('p1', { height_mm: 100 }, null))
   })
-})
 
+  it('adds a litre primer: unit picked first, then its use per m² is required', async () => {
+    api.listMyMaterials.mockResolvedValue([])
+    api.addMyMaterial.mockResolvedValue(row({ status: 'pending', category: 'grunt' }))
+    renderIt()
+    fireEvent.click(await screen.findByRole('button', { name: '+ Yangi mahsulot' }))
+    expect(screen.getByRole('heading', { name: 'Qurilish materiallari' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Grunt' }))
+    fireEvent.change(screen.getByLabelText('Nomi'), { target: { value: 'Ceresit CT 17' } })
+    fireEvent.change(screen.getByLabelText("Qadoq narxi, so'm"), { target: { value: '180000' } })
+    expect(screen.queryByLabelText('Qadoq hajmi, kg')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('radio', { name: 'litr' }))
+    fireEvent.change(screen.getByLabelText('Qadoq hajmi, l'), { target: { value: '10' } })
+    const save = screen.getByRole('button', { name: 'Saqlash' })
+    expect(save).toBeDisabled()
+    fireEvent.change(screen.getByLabelText('1 m² ga sarf, l'), { target: { value: '0.1' } })
+    fireEvent.click(save)
+    await waitFor(() => expect(api.addMyMaterial).toHaveBeenCalledWith(null, {
+      category: 'grunt', name: 'Ceresit CT 17', priceUzs: 180000, pack_unit: 'litr', pack_qty: 10, consumption_m2: 0.1,
+    }))
+  })
+
+  it('a paint named as an enamel says the Studio leaves it out of the wall paints', async () => {
+    api.listMyMaterials.mockResolvedValue([])
+    renderIt()
+    fireEvent.click(await screen.findByRole('button', { name: '+ Yangi mahsulot' }))
+    fireEvent.click(screen.getByRole('button', { name: "Bo'yoq" }))
+    fireEvent.change(screen.getByLabelText('Nomi'), { target: { value: 'Oq interyer bo\'yog\'i' } })
+    expect(screen.queryByRole('note')).not.toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('Nomi'), { target: { value: 'Emal ПФ-115 oq' } })
+    expect(screen.getByRole('note')).toHaveTextContent('ПФ-115')
+  })
+})
