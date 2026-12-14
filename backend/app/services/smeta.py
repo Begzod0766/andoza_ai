@@ -1638,6 +1638,21 @@ def _paint_litres(material: object, need_l: float) -> tuple[float, str]:
     return liters, f"{need_l:.1f} litr → {cans} banka ({can:g} litr) = {liters:g} litr"
 
 
+def paint_can(material: object) -> tuple[float, str] | None:
+    """(what one can holds, "litr" | "kg") for a paint priced by the can (a shop's own paint,
+    2026-12-14: unit dona, pack_qty + pack_unit); None for a paint priced by the litre. A kg can
+    needs its own coverage, as the paint norm is per litre."""
+    if str(getattr(material, "unit", "")) not in _SOLD_BY_PACK_UNITS:
+        return None
+    measure = getattr(material, "pack_unit", None)
+    pack = _float(getattr(material, "pack_qty", None))
+    if pack <= 0 or measure not in ("litr", "kg"):
+        return None
+    if measure == "kg" and _float(getattr(material, "coverage_m2", None)) <= 0:
+        return None
+    return pack, measure
+
+
 class _PaintMaterialLike:
     """Duck-typed stand-in for Material when a painted wall resolves to no
     real boyoq row anywhere — not even a same-room fallback. Lets
@@ -1682,14 +1697,27 @@ def _paint_only_line(
         warning = f"{warning} {norm_note}" if warning else norm_note
 
     wall_note = f" (devor {', '.join(wall_ids)})" if wall_ids else ""
-    working = f"{net_wall_m2:.1f} m²{wall_note} × {coats} qatlam ÷ {coverage:.1f} m²/litr"
-    liters, can_working = _paint_litres(material, net_wall_m2 * coats / coverage)
     has_id = getattr(material, "id", None) is not None
+    sold_by_can = paint_can(material)
+    if sold_by_can is not None:
+        # A shop's can (2026-12-14): whole cans at the can's price, worked out in what it holds.
+        pack, measure = sold_by_can
+        own = _float(getattr(material, "coverage_m2", None))
+        coverage = own if own > 0 else coverage
+        need = net_wall_m2 * coats / coverage
+        cans = max(1, math.ceil(need / pack - 1e-9))
+        working = (f"{net_wall_m2:.1f} m²{wall_note} × {coats} qatlam ÷ {coverage:.1f} m²/{measure}"
+                   f" = {need:.1f} {measure} → {cans} banka ({pack:g} {measure})")
+        qty, unit = cans, "dona"
+    else:
+        working = f"{net_wall_m2:.1f} m²{wall_note} × {coats} qatlam ÷ {coverage:.1f} m²/litr"
+        qty, can_working = _paint_litres(material, net_wall_m2 * coats / coverage)
+        working, unit = f"{working} = {can_working}", "litr"
     return _make_line(
         label=f"{label_head}: {material.name_uz}",
-        formula=f"{working} = {can_working}",
-        qty=liters,
-        unit="litr",
+        formula=working,
+        qty=qty,
+        unit=unit,
         price_uzs=material.price_uzs,
         category=category,
         material_id=str(material.id) if has_id else None,

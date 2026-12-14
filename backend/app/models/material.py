@@ -60,10 +60,13 @@ MaterialUnit = Enum(
 )
 
 
-# The categories a shop adds itself from the app (2026-12-12): tile and floor boards.
-SELLER_MATERIAL_CATEGORIES = ("plitka", "parket", "laminat")
+# The categories a shop adds itself from the app: tile and floor boards (2026-12-12), wall paint
+# (2026-12-14). What each one takes and how the estimate prices it: app.services.seller_kinds.
+SELLER_MATERIAL_CATEGORIES = ("plitka", "parket", "laminat", "boyoq")
 MATERIAL_STATUSES = ("pending", "approved", "rejected")
 TILE_FINISHES = ("glossy", "matte")
+# A paint's sheen: mat, yarim-mat, glyanets.
+PAINT_FINISHES = ("matte", "satin", "glossy")
 TILE_SURFACES = ("pol", "devor", "both")
 # Where a catalogue row's own surface photo lives (2026-12-13): a face cut from an admin or demo
 # row's product picture (scripts/catalog_3d_faces.py), stored apart from that picture.
@@ -74,7 +77,7 @@ class Material(Base):
     __tablename__ = "materials"
     __table_args__ = (
         CheckConstraint("status IN ('pending', 'approved', 'rejected')", name="ck_materials_status"),
-        CheckConstraint("finish IS NULL OR finish IN ('glossy', 'matte')", name="ck_materials_finish"),
+        CheckConstraint("finish IS NULL OR finish IN ('glossy', 'matte', 'satin')", name="ck_materials_finish"),
         CheckConstraint("surface IS NULL OR surface IN ('pol', 'devor', 'both')", name="ck_materials_surface"),
         CheckConstraint("(tile_w_mm IS NULL) = (tile_h_mm IS NULL)", name="ck_materials_tile_size_pair"),
         CheckConstraint("(face_w_mm IS NULL) = (face_h_mm IS NULL)", name="ck_materials_face_size_pair"),
@@ -137,12 +140,17 @@ class Material(Base):
         String(16), nullable=False, default="approved", server_default="approved", index=True
     )
     moderation_note: Mapped[str | None] = mapped_column(Text, nullable=True)
-    # Tile only: glossy | matte, its size in mm (short side first) and where it goes
-    # (pol | devor | both). Null on every other row; a null surface means "any".
+    # Tile: glossy | matte, its size in mm (short side first) and where it goes
+    # (pol | devor | both); a null surface means "any". Paint: matte | satin | glossy.
     finish: Mapped[str | None] = mapped_column(String(8), nullable=True)
     tile_w_mm: Mapped[int | None] = mapped_column(Integer, nullable=True)
     tile_h_mm: Mapped[int | None] = mapped_column(Integer, nullable=True)
     surface: Mapped[str | None] = mapped_column(String(8), nullable=True)
+    # Paint only, optional: the m² one litre/kg (pack_unit) covers in one coat, from the can's
+    # label; the estimate uses it instead of the paint norm. A kg can always has it.
+    coverage_m2: Mapped[float | None] = mapped_column(Numeric(5, 2), nullable=True)
+    # A shop's own paint (for now), optional: the maker's name, shown beside the product's own.
+    brand: Mapped[str | None] = mapped_column(String(80), nullable=True)
     # Parquet / laminate only, optional: board thickness in mm.
     thickness_mm: Mapped[float | None] = mapped_column(Numeric(4, 1), nullable=True)
     # The real floor area, mm, that the face photo (texture_url) shows: width across the image,

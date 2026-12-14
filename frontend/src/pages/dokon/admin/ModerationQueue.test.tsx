@@ -168,6 +168,20 @@ describe('admin moderation queue — shop tile and parquet (2026-12-12)', () => 
     expect(line.textContent).toContain('8 mm')
   })
 
+  it("shows a shop's paint with its colour, finish, brand, can and price per can (2026-12-14)", async () => {
+    const paint = {
+      ...tile, id: 'mp1', category: 'boyoq', name: 'Interyer oq', price_uzs: 99000, image_url: null,
+      finish: 'satin', tile_w_mm: null, tile_h_mm: null, surface: null, color_hex: '#F5F0E8',
+      pack_qty: 14, pack_unit: 'kg', coverage_m2: 6, brand: 'Polisan', unit: 'dona',
+    }
+    api.getPendingQueue.mockResolvedValue({ stores: [], furniture: [], materials: [paint] })
+    renderQueue()
+    const line = await screen.findByText(/Kafel Uy · Bo'yoq/)
+    for (const part of ['Polisan', '#F5F0E8', 'Yarim mat', '14 kg', '6 m²/kg', "99 000 so'm/banka"]) {
+      expect(line.textContent?.replace(/\u00a0|\u202f/g, ' ')).toContain(part)
+    }
+  })
+
   it('still works against a server that does not send materials', async () => {
     api.getPendingQueue.mockResolvedValue({ stores: [], furniture: [], ustalar: [usta] })
     renderQueue()

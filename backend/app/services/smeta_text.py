@@ -565,7 +565,7 @@ _FORMULA_COUNTED = {
 
 # A unit right after a number. Longer units first, so "m²/litr" is never read as "m²".
 _FORMULA_UNIT = re.compile(
-    r"([0-9]+(?:\.[0-9]+)?) (kg/m²|m²/litr|m²/quti|m²/list|qop|dona|rulon|quti|list|komplekt|polosa|qatlam|nuqta|xona burchagi|magistral uchi|tarmoq|stoyak|burchak|uch|unitaz|liniya|ulanish|rakovina|moyka|vanna|dush|bide|smesitel|mashina|banka|seksiya|radiator|litr|m²|kg|sm|m)"
+    r"([0-9]+(?:\.[0-9]+)?) (kg/m²|m²/litr|m²/kg|m²/quti|m²/list|qop|dona|rulon|quti|list|komplekt|polosa|qatlam|nuqta|xona burchagi|magistral uchi|tarmoq|stoyak|burchak|uch|unitaz|liniya|ulanish|rakovina|moyka|vanna|dush|bide|smesitel|mashina|banka|seksiya|radiator|litr|m²|kg|sm|m)"
     r"(?=\Z|[\s);,:])"
 )
 
@@ -581,6 +581,7 @@ def _formula_unit(unit: str, count: float, lang: str) -> str:
     return {
         "kg/m²": f"{t('unit.kg', lang)}/{m2}",
         "m²/litr": f"{m2}/{per('litr')}",
+        "m²/kg": f"{m2}/{t('unit.kg', lang)}",
         "m²/quti": f"{m2}/{per('quti')}",
         "m²/list": f"{m2}/{per('list')}",
         "litr": t("unit.litr", lang),

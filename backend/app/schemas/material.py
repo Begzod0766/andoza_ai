@@ -32,6 +32,9 @@ class MaterialOut(BaseModel):
     face_h_mm: int | None = None
     # The tile/board's own face photo (a shop's upload, or a face cut for a catalogue row), for the Studio's 3D surface (Material.texture_url).
     texture_url: str | None = None
+    # A shop's own paint (2026-12-14): the maker, and the m² one litre/kg (pack_unit) covers in one coat.
+    brand: str | None = None
+    coverage_m2: float | None = None
     # Filled in by the public list, which loads the shop with each row.
     store_name: str | None = None
 

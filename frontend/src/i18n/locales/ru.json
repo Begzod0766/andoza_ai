@@ -3285,7 +3285,13 @@
         "surface_devor": "Стена",
         "surface_both": "Пол и стена",
         "thickness": "{{mm}} мм",
-        "price_m2": "{{price}} сум/м²"
+        "price_m2": "{{price}} сум/м²",
+        "boyoq": "Краска",
+        "paint_matte": "Матовая",
+        "paint_satin": "Полуматовая",
+        "paint_glossy": "Глянцевая",
+        "litr": "л",
+        "price_can": "{{price}} сум/банка"
       }
     },
     "store": {

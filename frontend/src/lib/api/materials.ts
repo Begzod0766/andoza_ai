@@ -37,6 +37,9 @@ export interface Material {
   surface?: string | null;
   /** Parket / laminat only. */
   thickness_mm?: number | null;
+  /** A shop's own paint (2026-12-14): the maker, and the m² one litre/kg covers in one coat. */
+  brand?: string | null;
+  coverage_m2?: number | null;
   /** The shop's name, from the public list (GET /materials). */
   store_name?: string | null;
 }

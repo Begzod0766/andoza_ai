@@ -176,11 +176,18 @@ class SellerMaterialOut(BaseModel):
     tile_h_mm: int | None
     surface: str | None
     thickness_mm: float | None
+    # Paint (2026-12-14): sold by the can, `price_uzs` is the can's price.
+    unit: str | None = None
+    color_hex: str | None = None
+    pack_qty: float | None = None
+    pack_unit: str | None = None
+    coverage_m2: float | None = None
+    brand: str | None = None
     created_at: datetime
 
 
 class PendingMaterialOut(SellerMaterialOut):
-    """A shop's tile or parquet in the review queue."""
+    """A shop's tile, parquet or paint in the review queue."""
 
     store_id: UUID
     store_name: str | None = None
