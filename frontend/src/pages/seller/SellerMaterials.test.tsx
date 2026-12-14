@@ -329,4 +329,44 @@ describe('SellerMaterials', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Saqlash' }))
     await waitFor(() => expect(api.updateMyMaterial).toHaveBeenCalledWith('h1', { volume_l: 100 }, null))
   })
+
+  it('adds a radiator: sections for bimetal, size once it turns to a steel panel', async () => {
+    api.listMyMaterials.mockResolvedValue([])
+    api.addMyMaterial.mockResolvedValue(row({ status: 'pending', category: 'radiator' }))
+    renderIt()
+    fireEvent.click(await screen.findByRole('button', { name: '+ Yangi mahsulot' }))
+    expect(screen.getByRole('heading', { name: 'Isitish' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Radiator' }))
+    fireEvent.change(screen.getByLabelText('Nomi'), { target: { value: 'Purmo 22' } })
+    fireEvent.change(screen.getByLabelText("Bir dona narxi, so'm"), { target: { value: '1500000' } })
+    expect(screen.queryByLabelText('Seksiyalar soni')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('radio', { name: 'Bimetall' }))
+    fireEvent.change(screen.getByLabelText('Seksiyalar soni'), { target: { value: '10' } })
+    fireEvent.click(screen.getByRole('radio', { name: "Po'lat panel" }))
+    expect(screen.queryByLabelText('Seksiyalar soni')).not.toBeInTheDocument()
+    const save = screen.getByRole('button', { name: 'Saqlash' })
+    expect(save).toBeDisabled()
+    fireEvent.change(screen.getByLabelText('Eni, mm'), { target: { value: '800' } })
+    fireEvent.change(screen.getByLabelText('Balandligi, mm'), { target: { value: '500' } })
+    fireEvent.click(save)
+    await waitFor(() => expect(api.addMyMaterial).toHaveBeenCalledWith(null, {
+      category: 'radiator', name: 'Purmo 22', priceUzs: 1500000, body_material: 'steel', width_mm: 800, height_mm: 500,
+    }))
+  })
+
+  it('edits a skirting board: only the changed height is sent', async () => {
+    api.listMyMaterials.mockResolvedValue([row({
+      id: 'p1', category: 'plintus', unit: 'dona', name: 'MDF 80', status: 'approved', price_uzs: 45000, image_url: null,
+      finish: null, tile_w_mm: null, tile_h_mm: null, surface: null, body_material: 'mdf', height_mm: 80, width_mm: 16, pack_qty: 2.5, pack_unit: 'm',
+    })])
+    api.updateMyMaterial.mockResolvedValue(row({ status: 'pending', category: 'plintus' }))
+    renderIt()
+    expect(await screen.findByText("45 000 so'm/dona")).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Tahrirlash' }))
+    expect(await screen.findByLabelText('Balandligi, mm')).toHaveValue(80)
+    fireEvent.change(screen.getByLabelText('Balandligi, mm'), { target: { value: '100' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Saqlash' }))
+    await waitFor(() => expect(api.updateMyMaterial).toHaveBeenCalledWith('p1', { height_mm: 100 }, null))
+  })
 })
+

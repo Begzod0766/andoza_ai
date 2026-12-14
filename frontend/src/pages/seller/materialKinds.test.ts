@@ -21,9 +21,9 @@ describe('material kinds', () => {
     const per = Object.fromEntries(MATERIAL_KINDS.map((k) => [k.category, k.per]))
     expect(per).toEqual({
       plitka: 'm2', parket: 'm2', laminat: 'm2', boyoq: 'can', eshik: 'piece', deraza: 'piece',
-      natyajnoy: 'm2', gipsokarton: 'sheet', profil: 'piece', led_lenta: 'piece', galtel: 'piece',
+      natyajnoy: 'm2', gipsokarton: 'sheet', profil: 'piece', led_lenta: 'piece', galtel: 'piece', plintus: 'piece',
       rozetka: 'piece', vyklyuchatel: 'piece', kabel: 'm', shchit: 'piece', chiroq: 'piece',
-      smesitel: 'piece', sifon: 'piece', sochiq_quritgich: 'piece', boyler: 'piece', installyatsiya: 'piece', santex_qism: 'piece',
+      smesitel: 'piece', sifon: 'piece', sochiq_quritgich: 'piece', boyler: 'piece', installyatsiya: 'piece', santex_qism: 'piece', radiator: 'piece',
     })
     expect(MATERIAL_KINDS.filter((k) => k.photoRequired).map((k) => k.category)).toEqual(['plitka', 'parket', 'laminat', 'eshik', 'deraza'])
     expect(MATERIAL_KINDS.filter((k) => k.group === 'elektr').map((k) => k.category)).toEqual(['rozetka', 'vyklyuchatel', 'kabel', 'shchit', 'chiroq'])
@@ -252,5 +252,50 @@ describe('material kinds', () => {
       .toBe('Suvli · 500×800 mm · #C9CDD2')
     expect(materialSummary({ category: 'boyler', smeta_key: 'boyler', volume_l: 80, brand: 'Ariston' } as SellerMaterial, t)).toBe('80 L · Ariston')
     expect(materialSummary({ category: 'santex_qism', smeta_key: 'filtr_suv' } as SellerMaterial, t)).toBe("Dag'al filtr")
+  })
+
+  it('a skirting board needs its material, height 30–200, thickness 10–40 and a piece of 0.5–4 m', () => {
+    const plinth = materialKind('plintus')!
+    const full = { body_material: 'mdf', height_mm: '80', width_mm: '16', pack_qty: '2.5' }
+    expect(readFields(plinth, {}, NEW)).toEqual({ ok: false })
+    expect(readFields(plinth, full, NEW)).toEqual({ ok: true, fields: { body_material: 'mdf', height_mm: 80, width_mm: 16, pack_qty: 2.5 } })
+    expect(readFields(plinth, { ...full, height_mm: '20' }, NEW).ok).toBe(false)
+    expect(readFields(plinth, { ...full, width_mm: '50' }, NEW).ok).toBe(false)
+    expect(readFields(plinth, { ...full, pack_qty: '5' }, NEW).ok).toBe(false)
+    expect(readFields(plinth, { ...full, body_material: 'steel' }, NEW).ok).toBe(false)
+    expect(readFields(plinth, { ...full, color_hex: '#8b5a2b' }, NEW)).toMatchObject({ ok: true, fields: { color_hex: '#8B5A2B' } })
+  })
+
+  it('a sectional radiator needs its sections, a steel panel its size; heat output optional', () => {
+    const rad = materialKind('radiator')!
+    expect(readFields(rad, {}, NEW)).toEqual({ ok: false })
+    expect(readFields(rad, { body_material: 'bimetal' }, NEW)).toEqual({ ok: false })
+    expect(readFields(rad, { body_material: 'bimetal', sections: '10' }, NEW)).toEqual({ ok: true, fields: { body_material: 'bimetal', sections: 10 } })
+    // A panel ignores sections typed before the switch, and asks its size instead.
+    expect(readFields(rad, { body_material: 'steel', sections: '10' }, NEW)).toEqual({ ok: false })
+    expect(readFields(rad, { body_material: 'steel', sections: '10', width_mm: '800', height_mm: '500', heat_w: '1200' }, NEW)).toEqual({
+      ok: true, fields: { body_material: 'steel', width_mm: 800, height_mm: 500, heat_w: 1200 },
+    })
+    expect(readFields(rad, { body_material: 'steel', width_mm: '800', height_mm: '1500' }, NEW).ok).toBe(false)
+    expect(readFields(rad, { body_material: 'aluminum', sections: '41' }, NEW).ok).toBe(false)
+  })
+
+  it('a radiator edited from sectional to panel sends its sections empty, to clear them', () => {
+    const rad = materialKind('radiator')!
+    expect(readFields(rad, { body_material: 'steel', sections: '10', width_mm: '800', height_mm: '500', heat_w: '' }, EDIT)).toEqual({
+      ok: true, fields: { body_material: 'steel', sections: '', width_mm: 800, height_mm: 500, heat_w: '', brand: '', color_hex: '' },
+    })
+    expect(initialValues(rad, { body_material: 'aluminum', sections: 8, heat_w: 1400, width_mm: null, height_mm: null, color_hex: null, brand: null } as SellerMaterial))
+      .toEqual({ body_material: 'aluminum', sections: '8', heat_w: '1400' })
+  })
+
+  it('sums a skirting board and radiators up under the row', () => {
+    const t = i18n.getFixedT('uz')
+    expect(materialSummary({ category: 'plintus', body_material: 'mdf', height_mm: 80, width_mm: 16, pack_qty: 2.5, pack_unit: 'm', color_hex: '#FFFFFF' } as SellerMaterial, t))
+      .toBe('MDF · 80×16 mm · #FFFFFF · 2.5 m')
+    expect(materialSummary({ category: 'radiator', body_material: 'bimetal', sections: 10, heat_w: 1800 } as SellerMaterial, t))
+      .toBe('Bimetall · 10 seksiya · 1800 Vt')
+    expect(materialSummary({ category: 'radiator', body_material: 'steel', width_mm: 800, height_mm: 500 } as SellerMaterial, t))
+      .toBe("Po'lat panel · 800×500 mm")
   })
 })

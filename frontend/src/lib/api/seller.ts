@@ -266,8 +266,8 @@ export interface SellerMaterialFields {
   coverage_m2?: number | "";
   consumption_m2?: number | "";
   brand?: string;
-  width_mm?: number;
-  height_mm?: number;
+  width_mm?: number | "";
+  height_mm?: number | "";
   door_kind?: string;
   door_use?: string;
   window_opening?: string;
@@ -278,7 +278,7 @@ export interface SellerMaterialFields {
   smeta_key?: string;
   volume_l?: number;
   body_material?: string;
-  sections?: number;
+  sections?: number | "";
   heat_w?: number | "";
 }
 

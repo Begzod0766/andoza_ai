@@ -3554,7 +3554,7 @@
       "title_count": "Materiallar ({{count}})",
       "new": "+ Yangi mahsulot",
       "none": "Hali material qo'shilmagan.",
-      "none_hint": "Kafel, parket, laminat, bo'yoq, eshik, deraza, shift materiallari, elektr mahsulotlari yoki santexnika qismlarini qo'shing: administrator tasdiqlagach Studio'da va smetada ko'rinadi.",
+      "none_hint": "Kafel, parket, laminat, bo'yoq, eshik, deraza, shift materiallari, plintus, elektr mahsulotlari, santexnika qismlari yoki radiator qo'shing: administrator tasdiqlagach Studio'da va smetada ko'rinadi.",
       "pick_kind": "Nima qo'shasiz?",
       "form_new": "Yangi mahsulot",
       "form_edit": "Mahsulotni tahrirlash",
@@ -3580,7 +3580,9 @@
         "sochiq_quritgich": "Sochiq quritgich",
         "boyler": "Boyler",
         "installyatsiya": "Installyatsiya",
-        "santex_qism": "Kran va boshqa qismlar"
+        "santex_qism": "Kran va boshqa qismlar",
+        "plintus": "Plintus",
+        "radiator": "Radiator"
       },
       "add": {
         "plitka": "Kafel qo'shish",
@@ -3604,7 +3606,9 @@
         "sochiq_quritgich": "Sochiq quritgich qo'shish",
         "boyler": "Boyler qo'shish",
         "installyatsiya": "Installyatsiya qo'shish",
-        "santex_qism": "Kran va boshqa qismlar qo'shish"
+        "santex_qism": "Kran va boshqa qismlar qo'shish",
+        "plintus": "Plintus qo'shish",
+        "radiator": "Radiator qo'shish"
       },
       "hint": {
         "plitka": "Bitta kafelning yuzasi, to'g'ridan va tekis yorug'likda. Studio uni kafel o'lchamida yotqizadi.",
@@ -3628,7 +3632,9 @@
         "sochiq_quritgich": "Dona bilan sotiladi: suvli yoki elektr, Studio'dagi o'lchami, rangi va narxi.",
         "boyler": "Dona bilan sotiladi: hajmi (litr) va narxi.",
         "installyatsiya": "Dona bilan sotiladi: osma unitaz uchun rama, nomi va narxi.",
-        "santex_qism": "Dona bilan sotiladi: qaysi qism ekanini tanlang va narxini yozing."
+        "santex_qism": "Dona bilan sotiladi: qaysi qism ekanini tanlang va narxini yozing.",
+        "plintus": "Dona bilan sotiladi: materiali, balandligi, qalinligi, bir dona uzunligi va narxi. Studio'da plintus shu o'lchamda chiziladi.",
+        "radiator": "Dona bilan sotiladi: materiali, seksiyalari yoki o'lchami va narxi. Studio'da «Do'kondagi radiatorlar» da taklif qilinadi."
       },
       "image": "Rasm",
       "image_hint": "Yuzasini yaqindan, tekis yorug'likda suratga oling.",
@@ -3767,7 +3773,26 @@
           "filtr_suv": "Dag'al filtr",
           "reduktor": "Bosim reduktori",
           "klapan_teskari": "Teskari klapan"
-        }
+        },
+        "body_material": "Materiali",
+        "body_material_v": {
+          "mdf": "MDF",
+          "pvc": "PVX",
+          "wood": "Yog'och",
+          "aluminum": "Alyuminiy",
+          "polyurethane": "Poliuretan",
+          "bimetal": "Bimetall",
+          "steel": "Po'lat panel"
+        },
+        "pr_height": "Balandligi, mm",
+        "pr_thickness": "Qalinligi, mm",
+        "pr_width": "Eni, mm",
+        "pr_length": "Bir dona uzunligi, m",
+        "pr_plinth_hint": "Studioda plintus shu o'lchamda chiziladi. Metrlab sotsangiz uzunlikka 1 yozing.",
+        "sections": "Seksiyalar soni",
+        "sections_hint": "Bir dona necha seksiyadan iborat. Seksiyalab sotsangiz 1 yozing — smeta seksiya bo'yicha hisoblanadi.",
+        "panel_hint": "Studioda radiator shu enida chiziladi.",
+        "heat_w": "Issiqlik quvvati, Vt (ixtiyoriy)"
       },
       "face_result": "Rasm polda {{w}}×{{h}} sm bo'lib yotadi",
       "face_need_photo": "O'lcham rasm yuklangach hisoblanadi",
@@ -3828,15 +3853,21 @@
         "sochiq_quritgich": "Masalan: Terminus 500×800",
         "boyler": "Masalan: Ariston 80 L",
         "installyatsiya": "Masalan: Geberit Duofix",
-        "santex_qism": "Masalan: Valtec kollektor"
+        "santex_qism": "Masalan: Valtec kollektor",
+        "plintus": "Masalan: MDF plintus 80 mm, oq",
+        "radiator": "Masalan: Royal Thermo 10 seksiya"
       },
       "group": {
         "finish": "Pardozlash",
         "elektr": "Elektr",
-        "santex": "Santexnika"
+        "santex": "Santexnika",
+        "isitish": "Isitish"
       },
       "modules_n": "{{n}} modul",
-      "volume_n": "{{n}} L"
+      "volume_n": "{{n}} L",
+      "sections_n": "{{n}} seksiya",
+      "heat_n": "{{n}} Vt",
+      "length_m_n": "{{m}} m"
     }
   },
   "rooms": {

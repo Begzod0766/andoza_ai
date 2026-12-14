@@ -3554,7 +3554,7 @@
       "title_count": "Materials ({{count}})",
       "new": "+ New product",
       "none": "No materials yet.",
-      "none_hint": "Add tile, parquet, laminate, paint, doors, windows, ceiling materials, electrical products or plumbing parts: once an admin approves them, they show in the Studio and the estimate.",
+      "none_hint": "Add tile, parquet, laminate, paint, doors, windows, ceiling materials, skirting boards, electrical products, plumbing parts or radiators: once an admin approves them, they show in the Studio and the estimate.",
       "pick_kind": "What are you adding?",
       "form_new": "New product",
       "form_edit": "Edit product",
@@ -3580,7 +3580,9 @@
         "sochiq_quritgich": "Towel rail",
         "boyler": "Water heater",
         "installyatsiya": "WC frame",
-        "santex_qism": "Taps and other parts"
+        "santex_qism": "Taps and other parts",
+        "plintus": "Skirting board",
+        "radiator": "Radiator"
       },
       "add": {
         "plitka": "Add tile",
@@ -3604,7 +3606,9 @@
         "sochiq_quritgich": "Add: Towel rail",
         "boyler": "Add: Water heater",
         "installyatsiya": "Add: WC frame",
-        "santex_qism": "Add: Taps and other parts"
+        "santex_qism": "Add: Taps and other parts",
+        "plintus": "Add: Skirting board",
+        "radiator": "Add: Radiator"
       },
       "hint": {
         "plitka": "The face of one tile, straight on, in even light. The Studio lays it at the tile's size.",
@@ -3628,7 +3632,9 @@
         "sochiq_quritgich": "Sold by the piece: water or electric, a Studio size, colour and price.",
         "boyler": "Sold by the piece: tank (litres) and price.",
         "installyatsiya": "Sold by the piece: a frame for a wall-hung toilet, name and price.",
-        "santex_qism": "Sold by the piece: pick the part and enter its price."
+        "santex_qism": "Sold by the piece: pick the part and enter its price.",
+        "plintus": "Sold by the piece: material, height, thickness, one piece's length and price. The Studio draws the skirting at this size.",
+        "radiator": "Sold by the piece: material, sections or size and price. The Studio offers it under «Radiators from shops»."
       },
       "image": "Photo",
       "image_hint": "Shoot the surface close up, in even light.",
@@ -3767,7 +3773,26 @@
           "filtr_suv": "Coarse filter",
           "reduktor": "Pressure reducer",
           "klapan_teskari": "Check valve"
-        }
+        },
+        "body_material": "Material",
+        "body_material_v": {
+          "mdf": "MDF",
+          "pvc": "PVC",
+          "wood": "Wood",
+          "aluminum": "Aluminium",
+          "polyurethane": "Polyurethane",
+          "bimetal": "Bimetal",
+          "steel": "Steel panel"
+        },
+        "pr_height": "Height, mm",
+        "pr_thickness": "Thickness, mm",
+        "pr_width": "Width, mm",
+        "pr_length": "Length of one piece, m",
+        "pr_plinth_hint": "The Studio draws the skirting at this size. Selling by the metre? Enter a length of 1.",
+        "sections": "Number of sections",
+        "sections_hint": "How many sections one piece has. Selling per section? Enter 1: the estimate counts sections.",
+        "panel_hint": "The Studio draws the radiator this wide.",
+        "heat_w": "Heat output, W (optional)"
       },
       "face_result": "On the floor the photo covers {{w}}×{{h}} cm",
       "face_need_photo": "The size is worked out once the photo is uploaded",
@@ -3828,15 +3853,21 @@
         "sochiq_quritgich": "E.g. Terminus 500×800",
         "boyler": "E.g. Ariston 80 L",
         "installyatsiya": "E.g. Geberit Duofix",
-        "santex_qism": "E.g. Valtec collector"
+        "santex_qism": "E.g. Valtec collector",
+        "plintus": "E.g. MDF skirting 80 mm, white",
+        "radiator": "E.g. Royal Thermo, 10 sections"
       },
       "group": {
         "finish": "Finishes",
         "elektr": "Electrical",
-        "santex": "Plumbing"
+        "santex": "Plumbing",
+        "isitish": "Heating"
       },
       "modules_n": "{{n}} modules",
-      "volume_n": "{{n}} L"
+      "volume_n": "{{n}} L",
+      "sections_n": "{{n}} sections",
+      "heat_n": "{{n}} W",
+      "length_m_n": "{{m}} m"
     }
   },
   "rooms": {
