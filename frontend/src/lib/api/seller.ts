@@ -188,7 +188,8 @@ export type SellerMaterialCategory =
   | "plitka" | "parket" | "laminat" | "boyoq" | "eshik" | "deraza"
   | "natyajnoy" | "gipsokarton" | "profil" | "led_lenta" | "galtel"
   | "rozetka" | "vyklyuchatel" | "kabel" | "shchit" | "chiroq"
-  | "smesitel" | "sifon" | "sochiq_quritgich" | "boyler" | "installyatsiya" | "santex_qism";
+  | "smesitel" | "sifon" | "sochiq_quritgich" | "boyler" | "installyatsiya" | "santex_qism"
+  | "plintus" | "radiator";
 
 /** One of the shop's own material rows (tile, board, paint, door, window), any status. */
 export interface SellerMaterial {
@@ -236,6 +237,12 @@ export interface SellerMaterial {
   panel_modules?: number | null;
   /** Plumbing (2026-12-14): a water heater's tank, litres. */
   volume_l?: number | null;
+  /** Skirting / radiator (2026-12-14): its body (mdf, pvc, wood, aluminum, polyurethane / aluminum,
+   *  bimetal, steel), a sectional radiator's sections as sold, its heat output in W. A plinth keeps
+   *  its height × thickness in height_mm × width_mm and a piece's length in pack_qty (m). */
+  body_material?: string | null;
+  sections?: number | null;
+  heat_w?: number | null;
   created_at: string;
 }
 
@@ -265,6 +272,9 @@ export interface SellerMaterialFields {
   panel_modules?: number;
   smeta_key?: string;
   volume_l?: number;
+  body_material?: string;
+  sections?: number;
+  heat_w?: number | "";
 }
 
 /** Every kind field, in the order they go in the form data. */
@@ -272,7 +282,7 @@ const MATERIAL_FIELD_KEYS = [
   "finish", "tile_w_mm", "tile_h_mm", "surface", "thickness_mm", "face_w_mm", "face_h_mm",
   "color_hex", "pack_qty", "pack_unit", "coverage_m2", "brand",
   "width_mm", "height_mm", "door_kind", "door_use", "window_opening", "frame_material", "glazing",
-  "cable_mm2", "panel_modules", "smeta_key", "volume_l",
+  "cable_mm2", "panel_modules", "smeta_key", "volume_l", "body_material", "sections", "heat_w",
 ] as const satisfies readonly (keyof SellerMaterialFields)[];
 
 export interface SellerMaterialInput extends SellerMaterialFields {
@@ -397,6 +407,9 @@ export interface PendingMaterial {
   cable_mm2?: number | null;
   panel_modules?: number | null;
   volume_l?: number | null;
+  body_material?: string | null;
+  sections?: number | null;
+  heat_w?: number | null;
   created_at: string;
   store_id: string;
   store_name: string | null;

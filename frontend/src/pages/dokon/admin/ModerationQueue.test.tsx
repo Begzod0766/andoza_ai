@@ -258,6 +258,24 @@ describe('admin moderation queue — shop tile and parquet (2026-12-12)', () => 
     expect(clean(screen.getByText(/Kafel Uy · Santexnika qismi/))).toContain('Bosim reduktori')
   })
 
+  it("shows a shop's plinths and radiators with body, size, sections and heat (2026-12-14)", async () => {
+    const base = { ...tile, finish: null, tile_w_mm: null, tile_h_mm: null, surface: null, unit: 'dona' }
+    const plinth = { ...base, id: 'pr1', category: 'plintus', name: 'Deconika', price_uzs: 38000, smeta_key: 'plintus',
+      body_material: 'pvc', height_mm: 85, width_mm: 22, pack_qty: 2.5, pack_unit: 'm', color_hex: '#5A3E2B' }
+    const bimetal = { ...base, id: 'pr2', category: 'radiator', name: 'Rifar', price_uzs: 1150000, smeta_key: 'radiator',
+      body_material: 'bimetal', sections: 10, heat_w: 2040 }
+    const panel = { ...base, id: 'pr3', category: 'radiator', name: 'Kermi', price_uzs: 1900000, smeta_key: 'radiator',
+      body_material: 'steel', width_mm: 800, height_mm: 500 }
+    api.getPendingQueue.mockResolvedValue({ stores: [], furniture: [], materials: [plinth, bimetal, panel] })
+    renderQueue()
+    const clean = (el: HTMLElement) => el.textContent?.replace(/\u00a0|\u202f/g, ' ')
+    const plinthLine = await screen.findByText(/Kafel Uy · Plintus/)
+    for (const part of ['PVX', '85×22 mm', '2.5 m', '#5A3E2B', "38 000 so'm/dona"]) expect(clean(plinthLine)).toContain(part)
+    const [rifar, kermi] = screen.getAllByText(/Kafel Uy · Radiator/)
+    for (const part of ['Bimetall', '10 seksiya', '2040 Vt']) expect(clean(rifar)).toContain(part)
+    for (const part of ["Po'lat panel", '800×500 mm']) expect(clean(kermi)).toContain(part)
+  })
+
   it('still works against a server that does not send materials', async () => {
     api.getPendingQueue.mockResolvedValue({ stores: [], furniture: [], ustalar: [usta] })
     renderQueue()

@@ -202,6 +202,10 @@ class SellerMaterialOut(BaseModel):
     panel_modules: int | None = None
     # Plumbing (2026-12-14): a water heater's tank, litres.
     volume_l: int | None = None
+    # Skirting and radiators (2026-12-14): the body, a radiator's sections and heat output, W.
+    body_material: str | None = None
+    sections: int | None = None
+    heat_w: int | None = None
     created_at: datetime
 
 

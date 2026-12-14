@@ -1150,7 +1150,9 @@
       "rad_short": "Поставлено {{placed}} секций, комнате нужно около {{count}}.",
       "shop_cable": "Кабель из магазина",
       "shop_cable_power": "Кабель линии плиты (3×6 мм²)",
-      "shop_modules": "{{n}} мод."
+      "shop_modules": "{{n}} мод.",
+      "shop_radiator": "Радиаторы из магазинов",
+      "shop_sections": "{{n}} секц."
     },
     "mebel": {
       "drop_here": "Отпустите изображение",
@@ -1529,6 +1531,7 @@
       "shift": "Потолок",
       "shift_profili": "Профиль потолка",
       "natyajnoy_shift": "Натяжной потолок",
+      "radiator": "Радиатор",
       "led_lenta": "LED-лента",
       "oboy_devor": "Обои, стена {{wall}}",
       "suvoq_bag": "Штукатурка (гипсовая), мешок {{kg}} кг",
@@ -2921,7 +2924,9 @@
         "sochiq_quritgich": "Полотенцесушитель",
         "boyler": "Бойлер",
         "installyatsiya": "Инсталляция",
-        "santex_qism": "Сантехническая деталь"
+        "santex_qism": "Сантехническая деталь",
+        "plintus": "Плинтус",
+        "radiator": "Радиатор"
       },
       "unit": {
         "litr": "литр",
@@ -2964,6 +2969,7 @@
         "podvodka": "Гибкая подводка",
         "installyatsiya": "Инсталляция (для подвесного унитаза)",
         "boyler": "Водонагреватель (бойлер)",
+        "radiator": "Радиатор",
         "kran_kir": "Кран для стиральной машины",
         "sifon_kir": "Сифон для стиральной машины",
         "trap_pol": "Трап",
@@ -3362,6 +3368,18 @@
         "installyatsiya": "Инсталляция",
         "santex_qism": "Сантехническая деталь",
         "volume_l": "{{n}} л",
+        "plintus": "Плинтус",
+        "radiator": "Радиатор",
+        "body_mdf": "МДФ",
+        "body_pvc": "ПВХ",
+        "body_wood": "Дерево",
+        "body_aluminum": "Алюминий",
+        "body_polyurethane": "Полиуретан",
+        "body_bimetal": "Биметалл",
+        "body_steel": "Стальной панельный",
+        "sections": "{{n}} секц.",
+        "heat_w": "{{n}} Вт",
+        "plinth_size": "{{h}}×{{w}} мм",
         "cable_mm2": "3×{{mm2}} мм²",
         "modules": "{{n}} мод.",
         "price_metre": "{{price}} сум/м"

@@ -277,7 +277,9 @@ class TestSeedData:
                        "rozetka", "rozetka_2", "rozetka_media", "rozetka_kuch", "vyklyuchatel", "vyklyuchatel_2", "shchit",
                        "avtomat_32", "kabel_kuch",
                        # A shop's stretch film (2026-12-14): priced only when picked, else the norm by finish.
-                       "natyajnoy"}
+                       "natyajnoy",
+                       # A shop's radiator (2026-12-14): priced only when picked, else the norm's sections.
+                       "radiator"}
         assert set(seed.KEY_PACK_UNIT) - admin_added <= keys
         assert {f"light:{t}" for t in LIGHT_CATALOG_PRICES_UZS} <= keys
 

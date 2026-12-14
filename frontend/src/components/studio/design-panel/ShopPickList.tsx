@@ -10,6 +10,8 @@ import type { PlumbingSmetaKey } from "@/lib/plumbingParts";
  *  choosing: the pick is kept in surfaces["smeta:<key>"], which the smeta engine reads
  *  (app.services.smeta.PICKED_PRODUCT_PREFIX) in place of the shop's cheapest product. */
 export type PickableSmetaKey = "gipsokarton" | "profil" | "led_lenta" | "galtel" | "sochiq_quritgich" | "sochiq_quritgich_el" | "suvoq" | "natyajnoy"
+  // A skirting board and a radiator (seller catalogue step 6, 2026-12-14).
+  | "plintus" | "radiator"
   | ElectricalSmetaKey | PlumbingSmetaKey;
 
 /** The wall devices, cables and light fixtures (seller catalogue step 4, 2026-12-14); a light's
@@ -79,6 +81,8 @@ export function ShopPickList({ smetaKey, title, onPick }: {
                   {t("common.price_per_unit", { price: product.price_uzs.toLocaleString(intlLocale()), unit: product.unit })}
                   {unitSize(product) ? ` · ${unitSize(product)}` : ""}
                   {product.panel_modules ? ` · ${t("studio.dp.shop_modules", { n: product.panel_modules })}` : ""}
+                  {product.sections ? ` · ${t("studio.dp.shop_sections", { n: product.sections })}` : ""}
+                  {product.heat_w ? ` · ${t("dokon.mod.material.heat_w", { n: product.heat_w })}` : ""}
                   {product.store_name ? ` · ${product.store_name}` : ""}
                 </p>
               </div>
@@ -97,6 +101,8 @@ export function unitSize(m: Material): string | null {
   if (m.volume_l) return `${m.volume_l} L`;
   if (m.width_mm && m.height_mm && !m.pack_unit) return `${m.width_mm}×${m.height_mm} mm`;
   if (m.width_mm && m.height_mm && m.pack_unit === "m2") return `${m.width_mm}×${m.height_mm} mm`;
+  // A skirting board (2026-12-14): a piece's length, then its height × thickness.
+  if (m.width_mm && m.height_mm && m.pack_qty && m.pack_unit === "m") return `${m.pack_qty} m · ${m.height_mm}×${m.width_mm} mm`;
   if (m.pack_qty && m.pack_unit === "m") return `${m.pack_qty} m`;
   if (m.pack_qty && m.pack_unit === "m2") return `${m.pack_qty} m²`;
   return null;
