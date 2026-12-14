@@ -1124,7 +1124,9 @@
       "rad_short": "{{placed}} seksiya qo'yildi, xonaga taxminan {{count}} kerak.",
       "shop_cable": "Do'kondagi kabel",
       "shop_cable_power": "Plita liniyasi kabeli (3×6 mm²)",
-      "shop_modules": "{{n}} modul"
+      "shop_modules": "{{n}} modul",
+      "shop_radiator": "Do'kondagi radiatorlar",
+      "shop_sections": "{{n}} seksiya"
     },
     "mebel": {
       "drop_here": "Rasmni qo'yib yuboring",
@@ -1497,6 +1499,7 @@
       "shift": "Shift",
       "shift_profili": "Shift profili",
       "natyajnoy_shift": "Natyajnoy shift",
+      "radiator": "Radiator",
       "led_lenta": "LED lenta",
       "oboy_devor": "Oboy devor {{wall}}",
       "suvoq_bag": "Suvoq (gips) {{kg}} kg qop",
@@ -2805,7 +2808,9 @@
         "sochiq_quritgich": "Sochiq quritgich",
         "boyler": "Boyler",
         "installyatsiya": "Installyatsiya",
-        "santex_qism": "Santexnika qismi"
+        "santex_qism": "Santexnika qismi",
+        "plintus": "Plintus",
+        "radiator": "Radiator"
       },
       "unit": {
         "litr": "litr",
@@ -2848,6 +2853,7 @@
         "podvodka": "Ulash shlangi (podvodka)",
         "installyatsiya": "Installyatsiya (osma unitaz uchun)",
         "boyler": "Suv isitgich (boyler)",
+        "radiator": "Radiator",
         "kran_kir": "Kir yuvish mashinasi krani",
         "sifon_kir": "Kir yuvish mashinasi sifoni",
         "trap_pol": "Pol trapi",
@@ -3246,6 +3252,18 @@
         "installyatsiya": "Installyatsiya",
         "santex_qism": "Santexnika qismi",
         "volume_l": "{{n}} l",
+        "plintus": "Plintus",
+        "radiator": "Radiator",
+        "body_mdf": "MDF",
+        "body_pvc": "PVX",
+        "body_wood": "Yog'och",
+        "body_aluminum": "Alyuminiy",
+        "body_polyurethane": "Poliuretan",
+        "body_bimetal": "Bimetall",
+        "body_steel": "Po'lat panel",
+        "sections": "{{n}} seksiya",
+        "heat_w": "{{n}} Vt",
+        "plinth_size": "{{h}}×{{w}} mm",
         "cable_mm2": "3×{{mm2}} mm²",
         "modules": "{{n}} modul",
         "price_metre": "{{price}} so'm/m"

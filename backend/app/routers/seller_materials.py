@@ -56,7 +56,7 @@ def material_out(m: Material, request: Request) -> SellerMaterialOut:
         width_mm=m.width_mm, height_mm=m.height_mm, door_kind=m.door_kind, door_use=m.door_use,
         window_opening=m.window_opening, frame_material=m.frame_material, glazing=m.glazing,
         cable_mm2=num(m.cable_mm2), panel_modules=m.panel_modules, smeta_key=m.smeta_key,
-        volume_l=m.volume_l,
+        volume_l=m.volume_l, body_material=m.body_material, sections=m.sections, heat_w=m.heat_w,
         created_at=m.created_at,
     )
 
@@ -76,7 +76,7 @@ def _check_price(price: int) -> None:
 def _kind_or_422(category: str | None) -> SellerKind:
     kind = seller_kind(category)
     if kind is None:
-        raise bad("category plitka, parket, laminat, boyoq, eshik, deraza, natyajnoy, gipsokarton, profil, led_lenta, galtel, rozetka, vyklyuchatel, kabel, shchit, chiroq, smesitel, sifon, sochiq_quritgich, boyler, installyatsiya yoki santex_qism bo'lishi kerak")
+        raise bad("category plitka, parket, laminat, boyoq, eshik, deraza, natyajnoy, gipsokarton, profil, led_lenta, galtel, rozetka, vyklyuchatel, kabel, shchit, chiroq, smesitel, sifon, sochiq_quritgich, boyler, installyatsiya, santex_qism, plintus yoki radiator bo'lishi kerak")
     return kind
 
 
@@ -159,6 +159,9 @@ async def create_material(
     cable_mm2: float | None = Form(default=None),
     panel_modules: int | None = Form(default=None),
     volume_l: int | None = Form(default=None),
+    body_material: str | None = Form(default=None),
+    sections: int | None = Form(default=None),
+    heat_w: int | None = Form(default=None),
     smeta_key: str | None = Form(default=None),
 ) -> SellerMaterialOut:
     name = _clean_name(name)
@@ -170,6 +173,7 @@ async def create_material(
         width_mm=width_mm, height_mm=height_mm, door_kind=door_kind, door_use=door_use,
         window_opening=window_opening, frame_material=frame_material, glazing=glazing,
         cable_mm2=cable_mm2, panel_modules=panel_modules, smeta_key=smeta_key, volume_l=volume_l,
+        body_material=body_material, sections=sections, heat_w=heat_w,
     ))
     if file is None and kind.photo_required:
         raise bad("Rasm kerak")
@@ -225,6 +229,9 @@ async def update_material(
     cable_mm2: float | None = Form(default=None),
     panel_modules: int | None = Form(default=None),
     volume_l: int | None = Form(default=None),
+    body_material: str | None = Form(default=None),
+    sections: int | None = Form(default=None),
+    heat_w: int | None = Form(default=None),
     smeta_key: str | None = Form(default=None),
 ) -> SellerMaterialOut:
     store, m = await _own_row(db, current_user, material_id)
@@ -248,11 +255,13 @@ async def update_material(
             "coverage_m2": coverage_m2, "brand": brand, "width_mm": width_mm, "height_mm": height_mm,
             "door_kind": door_kind, "door_use": door_use, "window_opening": window_opening,
             "frame_material": frame_material, "glazing": glazing, "cable_mm2": cable_mm2,
-            "panel_modules": panel_modules, "volume_l": volume_l}
+            "panel_modules": panel_modules, "volume_l": volume_l,
+            "body_material": body_material, "sections": sections, "heat_w": heat_w}
     # An empty optional field reaches us as None, the same as one not sent: a brand, coverage or
-    # (a door's or window's) colour sent empty is the seller clearing it.
+    # (a door's or window's) colour sent empty is the seller clearing it; so is a radiator's heat
+    # output, and its sections or size when it turns from sectional to a steel panel or back.
     raw = await request.form()
-    cleared = {f for f in ("brand", "coverage_m2", "color_hex") if f in raw and not str(raw[f]).strip()}
+    cleared = {f for f in ("brand", "coverage_m2", "color_hex", "heat_w", "sections", "width_mm", "height_mm") if f in raw and not str(raw[f]).strip()}
     form = KindForm(**{f: None if f in cleared else sent[f] if sent[f] is not None else stored(f)
                      for f in KIND_FIELDS}, smeta_key=smeta_key if smeta_key is not None else m.smeta_key)
     fields = kind_fields(kind, form)

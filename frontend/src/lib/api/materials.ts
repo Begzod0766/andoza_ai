@@ -54,6 +54,11 @@ export interface Material {
   panel_modules?: number | null;
   /** A shop's water heater (2026-12-14): its tank, litres. */
   volume_l?: number | null;
+  /** A shop's skirting board or radiator (2026-12-14): its body, a sectional radiator's sections as
+   *  sold, its heat output, W. */
+  body_material?: string | null;
+  sections?: number | null;
+  heat_w?: number | null;
   /** The shop's name, from the public list (GET /materials). */
   store_name?: string | null;
 }

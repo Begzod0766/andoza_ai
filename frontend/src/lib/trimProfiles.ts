@@ -616,12 +616,15 @@ export interface TrimState {
   heightMm?: number
   /** How far off the wall, in mm. Falls back to the profile's own default. */
   widthMm?: number
+  /** The colour of the shop product picked for it (#RRGGBB, 2026-12-14); absent = the plain board. */
+  color?: string
 }
 
 export interface ResolvedTrim {
   def: TrimProfileDef
   heightM: number
   widthM: number
+  color?: string
 }
 
 /** Fill a stored choice out to real metres, applying per-profile defaults. */
@@ -631,6 +634,26 @@ export function resolveTrim(state: TrimState | null | undefined, kind: TrimKind)
     def,
     heightM: (state?.heightMm ?? def.defaultHeightMm) / 1000,
     widthM: (state?.widthMm ?? def.defaultWidthMm) / 1000,
+    ...(state?.color && /^#[0-9A-Fa-f]{6}$/.test(state.color) ? { color: state.color } : {}),
+  }
+}
+
+/** A stored trim with the size and colour of the shop product picked for it (2026-12-14): its
+ *  height and thickness clamped to the sliders' ranges, its colour (none clears it). The profile
+ *  stays the one the user chose. */
+export function trimFromProduct(
+  state: TrimState,
+  kind: TrimKind,
+  product: { height_mm?: number | null; width_mm?: number | null; color_hex?: string | null } | null,
+): TrimState {
+  const { color: _old, ...rest } = state
+  if (!product) return rest
+  const clamp = (v: number, r: { min: number; max: number }) => Math.min(r.max, Math.max(r.min, Math.round(v)))
+  return {
+    ...rest,
+    ...(product.height_mm ? { heightMm: clamp(product.height_mm, TRIM_HEIGHT_RANGE_MM[kind]) } : {}),
+    ...(product.width_mm ? { widthMm: clamp(product.width_mm, TRIM_WIDTH_RANGE_MM[kind]) } : {}),
+    ...(product.color_hex ? { color: product.color_hex } : {}),
   }
 }
 

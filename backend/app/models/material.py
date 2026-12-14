@@ -67,6 +67,10 @@ MaterialCategory = Enum(
     "boyler",
     "installyatsiya",
     "santex_qism",
+    # A shop's own skirting boards and radiators (2026-12-14, step 6), priced on the estimate's
+    # skirting line and (when picked) its radiators.
+    "plintus",
+    "radiator",
     name="material_category",
 )
 
@@ -91,8 +95,14 @@ CEILING_MATERIAL_CATEGORIES = ("natyajnoy", "gipsokarton", "profil", "led_lenta"
 ELECTRICAL_MATERIAL_CATEGORIES = ("rozetka", "vyklyuchatel", "kabel", "shchit", "chiroq")
 # Plumbing parts (step 5): mixer, trap/drain, towel rail, water heater, WC frame, taps and other parts.
 PLUMBING_MATERIAL_CATEGORIES = ("smesitel", "sifon", "sochiq_quritgich", "boyler", "installyatsiya", "santex_qism")
+# Skirting boards and radiators (step 6).
+PLINTH_RADIATOR_CATEGORIES = ("plintus", "radiator")
 SELLER_MATERIAL_CATEGORIES = ("plitka", "parket", "laminat", "boyoq", "eshik", "deraza", *CEILING_MATERIAL_CATEGORIES,
-                              *ELECTRICAL_MATERIAL_CATEGORIES, *PLUMBING_MATERIAL_CATEGORIES)
+                              *ELECTRICAL_MATERIAL_CATEGORIES, *PLUMBING_MATERIAL_CATEGORIES,
+                              *PLINTH_RADIATOR_CATEGORIES)
+# What a skirting board is made of, and a radiator (aluminium and bimetal are sectional, steel a panel).
+PLINTH_MATERIALS = ("mdf", "pvc", "wood", "aluminum", "polyurethane")
+RADIATOR_MATERIALS = ("aluminum", "bimetal", "steel")
 # A stretch film's sheen.
 FILM_FINISHES = ("matte", "glossy")
 MATERIAL_STATUSES = ("pending", "approved", "rejected")
@@ -221,6 +231,11 @@ class Material(Base):
     panel_modules: Mapped[int | None] = mapped_column(Integer, nullable=True)
     # Plumbing (2026-12-14): a water heater's tank, litres.
     volume_l: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # A skirting board's or a radiator's body (2026-12-14, step 6): PLINTH_MATERIALS / RADIATOR_MATERIALS;
+    # a sectional radiator's sections (as the piece is sold; 1 = per section); its heat output, W.
+    body_material: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    sections: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    heat_w: Mapped[int | None] = mapped_column(Integer, nullable=True)
     # The seller who added the row from the app; null for admin and seed rows, which the
     # seller neither sees nor edits.
     uploaded_by: Mapped[uuid.UUID | None] = mapped_column(

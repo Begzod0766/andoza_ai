@@ -7,8 +7,9 @@ import { wallWalk } from "@/lib/plumbingRuns";
 import { computeFloorArea } from "@/store/utils/geometryHelpers";
 import {
   M2_PER_SECTION, RADIATOR_MAX_SECTIONS, RADIATOR_MIN_SECTIONS,
-  autoRadiators, saneRadiators, suggestedSections, windowSpots,
+  autoRadiators, radiatorColorOf, radiatorsForProduct, saneRadiators, suggestedSections, windowSpots,
 } from "@/lib/radiator";
+import { ShopPickList } from "./ShopPickList";
 import { onPanelFocus, takePanelFocus } from "@/lib/panelFocus";
 import { WallChips } from "./WallChips";
 
@@ -16,6 +17,10 @@ import { WallChips } from "./WallChips";
  * "Isitish" — the room's heating radiators (part D, 2026-12-06), in the Montaj stage. One tap puts
  * one under each window with the sections the room's area wants (one per ~1.8 m²); each radiator's
  * wall, place and sections can be changed. The estimate prices what is listed here.
+ *
+ * Under the list, the shops' radiators (2026-12-14): a pick prices the room's radiators at it (a
+ * sectional one per section, a steel panel per radiator) and tints them in its colour; a panel also
+ * makes each radiator as wide as it is.
  */
 export function RadiatorSection({ first = false }: {
   /** It leads the panel (Montaj with no electrical points): no rule and gap above it. */
@@ -147,6 +152,16 @@ export function RadiatorSection({ first = false }: {
       </div>
       {radiators.length > 0 && placed < wanted && (
         <p className="text-[11px] text-warn">{t("studio.dp.rad_short", { placed, count: wanted })}</p>
+      )}
+      {radiators.length > 0 && (
+        <ShopPickList
+          smetaKey="radiator"
+          title={t("studio.dp.shop_radiator")}
+          onPick={(product) => {
+            const color = radiatorColorOf(product);
+            setDesignState({ radiators: radiatorsForProduct(radiators, product), radiatorColor: color ?? undefined });
+          }}
+        />
       )}
     </section>
   );
