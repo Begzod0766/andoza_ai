@@ -35,6 +35,7 @@ class MaterialOut(BaseModel):
     # A shop's own paint (2026-12-14): the maker, and the m² one litre/kg (pack_unit) covers in one coat.
     brand: str | None = None
     coverage_m2: float | None = None
+    consumption_m2: float | None = None
     # A shop door or window (2026-12-14): its size in mm, which the Studio matches against an
     # opening; a door's kind and use, a window's opening scheme, frame material and panes.
     width_mm: int | None = None

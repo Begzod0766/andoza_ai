@@ -71,6 +71,17 @@ MaterialCategory = Enum(
     # skirting line and (when picked) its radiators.
     "plintus",
     "radiator",
+    # A shop's own building materials (2026-12-14, step 7): each named as the estimate key it prices.
+    "suvoq",
+    "shpatlyovka",
+    "grunt",
+    "plitka_yelimi",
+    "zatirka",
+    "gidro_mastika",
+    "gidro_lenta",
+    "skinali",
+    "styajka",
+    "silikon",
     name="material_category",
 )
 
@@ -97,9 +108,12 @@ ELECTRICAL_MATERIAL_CATEGORIES = ("rozetka", "vyklyuchatel", "kabel", "shchit", 
 PLUMBING_MATERIAL_CATEGORIES = ("smesitel", "sifon", "sochiq_quritgich", "boyler", "installyatsiya", "santex_qism")
 # Skirting boards and radiators (step 6).
 PLINTH_RADIATOR_CATEGORIES = ("plintus", "radiator")
+# Building materials (step 7): the mixes bought by the pack, waterproofing, glass backsplash, silicone.
+BUILDING_MATERIAL_CATEGORIES = ("suvoq", "shpatlyovka", "grunt", "plitka_yelimi", "zatirka", "gidro_mastika",
+                                "gidro_lenta", "skinali", "styajka", "silikon")
 SELLER_MATERIAL_CATEGORIES = ("plitka", "parket", "laminat", "boyoq", "eshik", "deraza", *CEILING_MATERIAL_CATEGORIES,
                               *ELECTRICAL_MATERIAL_CATEGORIES, *PLUMBING_MATERIAL_CATEGORIES,
-                              *PLINTH_RADIATOR_CATEGORIES)
+                              *PLINTH_RADIATOR_CATEGORIES, *BUILDING_MATERIAL_CATEGORIES)
 # What a skirting board is made of, and a radiator (aluminium and bimetal are sectional, steel a panel).
 PLINTH_MATERIALS = ("mdf", "pvc", "wood", "aluminum", "polyurethane")
 RADIATOR_MATERIALS = ("aluminum", "bimetal", "steel")
@@ -207,6 +221,9 @@ class Material(Base):
     # Paint only, optional: the m² one litre/kg (pack_unit) covers in one coat, from the can's
     # label; the estimate uses it instead of the paint norm. A kg can always has it.
     coverage_m2: Mapped[float | None] = mapped_column(Numeric(5, 2), nullable=True)
+    # A building material's consumption (2026-12-14, step 7): how much of its pack unit (kg, litre) one
+    # m² takes; for plaster, a 10 mm layer. None: the estimate's norm.
+    consumption_m2: Mapped[float | None] = mapped_column(Numeric(6, 3), nullable=True)
     # A shop's own paint (for now), optional: the maker's name, shown beside the product's own.
     brand: Mapped[str | None] = mapped_column(String(80), nullable=True)
     # Parquet / laminate only, optional: board thickness in mm.

@@ -414,6 +414,10 @@ export function SantexnikaSection({ part, bathroom = false }: {
         </div>
       ))}
 
+      {/* The shops' sanitary silicone and, in a bathroom, its waterproofing (seller catalogue step 7). */}
+      <ShopPickList smetaKey="silikon" title={t("studio.dp.shop_silicone")} />
+      {bathroom && <ShopPickList smetaKey="gidro_mastika" title={t("studio.dp.shop_mastic")} />}
+      {bathroom && <ShopPickList smetaKey="gidro_lenta" title={t("studio.dp.shop_tape")} />}
       {bathroom && (
         <label className="flex items-center gap-2 text-[12px] text-ink">
           {/* On unless switched off: the estimate reads only an exact false (smeta.py _fan_lines). */}

@@ -39,10 +39,12 @@ const ELECTRICAL_KINDS = ["rozetka", "vyklyuchatel", "kabel", "shchit", "chiroq"
 const PLUMBING_KINDS = ["smesitel", "sifon", "sochiq_quritgich", "boyler", "installyatsiya", "santex_qism"];
 /** A shop's skirting boards and radiators (seller catalogue step 6). */
 const PLINTH_RADIATOR_KINDS = ["plintus", "radiator"];
+/** A shop's building materials (seller catalogue step 7). */
+const BUILDING_KINDS = ["suvoq", "shpatlyovka", "grunt", "plitka_yelimi", "zatirka", "gidro_mastika", "gidro_lenta", "skinali", "styajka", "silikon"];
 
 /** «Shop · Kafel · Glyanets · 60×60 sm · Pol · 150 000 so'm/m²» for a shop's tile or board. */
 function materialLine(m: PendingMaterial, t: TFunction): string {
-  const kind = ["plitka", "parket", "laminat", "boyoq", "eshik", "deraza", ...CEILING_KINDS, ...ELECTRICAL_KINDS, ...PLUMBING_KINDS, ...PLINTH_RADIATOR_KINDS].includes(m.category)
+  const kind = ["plitka", "parket", "laminat", "boyoq", "eshik", "deraza", ...CEILING_KINDS, ...ELECTRICAL_KINDS, ...PLUMBING_KINDS, ...PLINTH_RADIATOR_KINDS, ...BUILDING_KINDS].includes(m.category)
     ? t(`dokon.mod.material.${m.category}` as TKey) : m.category;
   const price = m.price_uzs.toLocaleString(intlLocale());
   if (m.category === "eshik" || m.category === "deraza") {
@@ -68,6 +70,16 @@ function materialLine(m: PendingMaterial, t: TFunction): string {
       : t("dokon.mod.material.price_piece", { price });
     return [m.store_name ?? "—", kind, variant, m.brand, m.color_hex, section, modules, priceText]
       .filter(Boolean).join(" · ");
+  }
+  if (BUILDING_KINDS.includes(m.category)) {
+    // A shop's building material (2026-12-14), by the pack: «… · Suvoq · Knauf · 30 kg · 8.5 kg/m² · 95 000 so'm/qop».
+    const pack = m.pack_qty != null && m.pack_unit
+      ? `${m.pack_qty} ${t(`dokon.admin.unit.${m.pack_unit}` as TKey)}` : null;
+    const consumption = m.consumption_m2 != null && m.pack_unit
+      ? t("dokon.mod.material.consumption", { n: m.consumption_m2, unit: t(`dokon.admin.unit.${m.pack_unit}` as TKey) }) : null;
+    const unit = t(`dokon.admin.unit.${m.unit ?? "dona"}` as TKey);
+    return [m.store_name ?? "—", kind, m.brand, m.color_hex, pack, consumption,
+      t("dokon.mod.material.price_unit", { price, unit })].filter(Boolean).join(" · ");
   }
   if (PLINTH_RADIATOR_KINDS.includes(m.category)) {
     // A shop's skirting board or radiator (2026-12-14), by the piece: its body; a plinth's height ×

@@ -10,6 +10,8 @@ import { FLOOR_TYPES } from "./shared";
 import { FloorPatternGroup, SkirtingGroup } from "./FloorControls";
 import { ShopFloorPicker } from "./ShopFloorPicker";
 import { SCREED_CM_DEFAULT, SCREED_CM_MAX, SCREED_CM_MIN } from "@/lib/demolition";
+import { TileWorkPicks } from "./TileWorkPicks";
+import { ShopPickList } from "./ShopPickList";
 
 /** «Styajka kerak» (2026-12-06, part C): a floor screed of 3-10 cm, 5 by default, kept in
  *  designState.screed for the estimate (smeta._extra_work_lines); unticked it is null. */
@@ -48,6 +50,8 @@ function ScreedControl() {
             <span className="min-w-12 shrink-0 whitespace-nowrap text-right text-xs font-semibold tabular-nums text-ink">{t("studio.dp.screed_cm", { cm })}</span>
           </div>
           <p className="mt-1 text-[11px] text-ink-muted leading-snug">{t("studio.dp.screed_hint")}</p>
+          {/* The shops' screed mix (seller catalogue step 7): the estimate buys its bags. */}
+          <div className="mt-2"><ShopPickList smetaKey="styajka" title={t("studio.dp.shop_screed")} /></div>
         </div>
       )}
     </div>
@@ -183,6 +187,8 @@ export function FloorSection({ onSetFloorType, heatable = false }: {
       {/* The shops' products of the chosen type, seller tile and parquet among them: once a type is
           picked, as the floor ring's «Rang» panel offers them (ShopFloorPicker). */}
       {floorConfigured && <ShopFloorPicker />}
+      {/* A tile floor: the shops' adhesive and grout (seller catalogue step 7). */}
+      {floorConfigured && floorType === "tile" && !floorTexture && <div className="mt-3"><TileWorkPicks /></div>}
 
       {/* Naqsh + Plintus — shared with the Bo'yoq panel's "Pol" target so
           the floor offers the same controls wherever it is edited. */}
