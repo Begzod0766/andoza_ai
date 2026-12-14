@@ -1,14 +1,17 @@
 import type { TFunction } from "i18next";
+import type { LucideIcon } from "lucide-react";
+import { AppWindow, DoorOpen, Grid3x3, PaintBucket, Rows3 } from "lucide-react";
 import type { TKey } from "@/i18n";
 import type { SellerMaterial, SellerMaterialCategory, SellerMaterialFields } from "@/lib/api";
 
 /**
- * What a shop can add as a surface product, and which fields each kind asks (2026-12-14).
+ * What a shop can add to the materials catalogue, and which fields each kind asks (2026-12-14).
  *
  * A kind is a list of fields; the form (SellerMaterialFormDialog) draws each field from its
- * type and merges what each one reads into the request. A new kind (bo'yoq, shift, plintus…)
+ * type and merges what each one reads into the request. A new kind (shift, elektr, plintus…)
  * is a new entry here plus, only if it needs one, a new field type in the form. The fields and
- * bounds follow the mobile app's add_finish_screen.dart and the server (/seller/materials).
+ * bounds follow the mobile app (add_finish_screen.dart, add_paint_screen.dart,
+ * add_opening_screen.dart) and the server (app.services.seller_kinds).
  *
  * Every choice starts unpicked: nothing is filled in for the seller (as the oboy roll width).
  */
@@ -61,11 +64,36 @@ export type FieldSpec =
       type: "number";
       key: keyof SellerMaterialFields;
       labelKey: TKey;
+      /** A label that follows the other values (paint coverage: per litre or per kg). */
+      labelFor?: (v: FieldValues) => TKey;
       hintKey?: TKey;
       min: number;
       max: number;
+      /** Whole numbers only (sizes in mm). */
+      integer?: boolean;
       optional: boolean;
+      /** An optional field that the other values make required (coverage of a kg can). */
+      requiredWhen?: (v: FieldValues) => boolean;
+      /** Emptied on an edit, it is sent empty so the server clears it. */
+      clearable?: boolean;
       placeholder?: string;
+      initial: (m: SellerMaterial) => FieldValues;
+    }
+  /** A colour: preset swatches and a #RRGGBB code. */
+  | {
+      type: "color";
+      key: "color_hex";
+      labelKey: TKey;
+      optional: boolean;
+      presets: string[];
+      initial: (m: SellerMaterial) => FieldValues;
+    }
+  /** A short free text (brand); optional ones are cleared when emptied on an edit. */
+  | {
+      type: "text";
+      key: "brand";
+      labelKey: TKey;
+      maxLength: number;
       initial: (m: SellerMaterial) => FieldValues;
     }
   /** A board's plank width and how many planks lie side by side in the photo: with the
@@ -80,10 +108,19 @@ export type FieldSpec =
 
 export interface MaterialKind {
   category: SellerMaterialCategory;
+  icon: LucideIcon;
   /** i18n keys under seller.materials. */
   titleKey: TKey;
   addKey: TKey;
   hintKey: TKey;
+  /** What the price is for: a m² (tile, boards), a can (paint) or a piece (door, window). */
+  per: "m2" | "can" | "piece";
+  /** Only paint may come without a photo (the Studio paints with its colour). */
+  photoRequired: boolean;
+  /** What to photograph, under the photo input. */
+  photoHintKey: TKey;
+  /** An example name for the name input. */
+  namePhKey: TKey;
   fields: FieldSpec[];
 }
 
@@ -209,15 +246,160 @@ export function plankTouched(v: FieldValues): boolean {
   return !!(v.plank_w || v.planks);
 }
 
+// ---------- paint, doors, windows ----------
+
+/** Common wall colours to start from (the app's paintPresets); any other is typed. */
+export const PAINT_PRESETS = [
+  "#FFFFFF", "#F5F0E8", "#EDE6D6", "#E8DCC8", "#D9C7A7", "#C8B89A",
+  "#D9D9D9", "#B0B5B9", "#7D8287", "#D6E4E5", "#A9C6D9", "#5B7FA6",
+  "#DDE8D3", "#A8BF9A", "#6E8B5E", "#F3D9C9", "#E4B7A0", "#B5654A",
+];
+
+const HEX_RE = /^#?[0-9A-Fa-f]{6}$/;
+
+/** A typed colour as the server stores it (#RRGGBB, upper case), or null. */
+export function normalHex(raw: string | undefined): string | null {
+  const s = (raw ?? "").trim();
+  return HEX_RE.test(s) ? `#${s.replace("#", "").toUpperCase()}` : null;
+}
+
+const brandField: FieldSpec = {
+  type: "text",
+  key: "brand",
+  labelKey: "seller.materials.f.brand",
+  maxLength: 80,
+  initial: (m): FieldValues => (m.brand ? { brand: m.brand } : {}),
+};
+
+const colorInitial = (m: SellerMaterial): FieldValues => (m.color_hex ? { color_hex: m.color_hex } : {});
+
+function chips(key: keyof SellerMaterial & keyof SellerMaterialFields, labelKey: TKey, values: string[]): FieldSpec {
+  return {
+    type: "chips",
+    key,
+    labelKey,
+    options: values.map((value) => ({ value, labelKey: `seller.materials.f.${key}_v.${value}` as TKey })),
+    read: (v) => (v[key] && values.includes(v[key]) ? { [key]: v[key] } : null),
+    initial: (m): FieldValues => (m[key] != null ? { [key]: String(m[key]) } : {}),
+  };
+}
+
+function mmField(key: "width_mm" | "height_mm", labelKey: TKey, [min, max]: [number, number], hintKey?: TKey): FieldSpec {
+  return {
+    type: "number", key, labelKey, hintKey, min, max, integer: true, optional: false,
+    initial: (m): FieldValues => (m[key] != null ? { [key]: String(m[key]) } : {}),
+  };
+}
+
+/** A door 300–3000 wide and 1500–3000 high, a window 300–3000 each way (the server's bounds). */
+const DOOR_W: [number, number] = [300, 3000];
+const DOOR_H: [number, number] = [1500, 3000];
+const WINDOW_W: [number, number] = [300, 3000];
+const WINDOW_H: [number, number] = [300, 3000];
+
+const paintKind: MaterialKind = {
+  category: "boyoq",
+  icon: PaintBucket,
+  titleKey: "seller.materials.kind.boyoq",
+  addKey: "seller.materials.add.boyoq",
+  hintKey: "seller.materials.hint.boyoq",
+  per: "can",
+  photoRequired: false,
+  photoHintKey: "seller.materials.photo_hint.boyoq",
+  namePhKey: "seller.materials.name_ph_kind.boyoq",
+  fields: [
+    brandField,
+    { type: "color", key: "color_hex", labelKey: "seller.materials.f.color", optional: false, presets: PAINT_PRESETS, initial: colorInitial },
+    {
+      type: "chips",
+      key: "finish",
+      labelKey: "seller.materials.f.finish",
+      options: [
+        { value: "matte", labelKey: "seller.materials.f.matte" },
+        { value: "satin", labelKey: "seller.materials.f.satin" },
+        { value: "glossy", labelKey: "seller.materials.f.glossy" },
+      ],
+      read: (v) => (v.finish ? { finish: v.finish } : null),
+      initial: (m): FieldValues => (m.finish ? { finish: m.finish } : {}),
+    },
+    chips("pack_unit", "seller.materials.f.pack_unit", ["litr", "kg"]),
+    {
+      type: "number", key: "pack_qty", labelKey: "seller.materials.f.pack", min: 0.1, max: 100, optional: false, placeholder: "10",
+      initial: (m): FieldValues => (m.pack_qty != null ? { pack_qty: String(m.pack_qty) } : {}),
+    },
+    {
+      type: "number", key: "coverage_m2", labelKey: "seller.materials.f.coverage_litr",
+      labelFor: (v) => (v.pack_unit === "kg" ? "seller.materials.f.coverage_kg" : "seller.materials.f.coverage_litr"),
+      hintKey: "seller.materials.f.coverage_hint", min: 1, max: 30, optional: true, clearable: true,
+      // The estimate's paint norm is per litre: a kg can has to say what it covers.
+      requiredWhen: (v) => v.pack_unit === "kg",
+      initial: (m): FieldValues => (m.coverage_m2 != null ? { coverage_m2: String(m.coverage_m2) } : {}),
+    },
+  ],
+};
+
+const doorKind: MaterialKind = {
+  category: "eshik",
+  icon: DoorOpen,
+  titleKey: "seller.materials.kind.eshik",
+  addKey: "seller.materials.add.eshik",
+  hintKey: "seller.materials.hint.eshik",
+  per: "piece",
+  photoRequired: true,
+  photoHintKey: "seller.materials.photo_hint.eshik",
+  namePhKey: "seller.materials.name_ph_kind.eshik",
+  fields: [
+    brandField,
+    mmField("width_mm", "seller.materials.f.width_mm", DOOR_W),
+    mmField("height_mm", "seller.materials.f.height_mm", DOOR_H, "seller.materials.f.size_hint"),
+    chips("door_kind", "seller.materials.f.door_kind", ["hinged", "double_hinged", "sliding", "double_sliding"]),
+    chips("door_use", "seller.materials.f.door_use", ["ichki", "kirish"]),
+    { type: "color", key: "color_hex", labelKey: "seller.materials.f.color_optional", optional: true, presets: PAINT_PRESETS, initial: colorInitial },
+  ],
+};
+
+const windowKind: MaterialKind = {
+  category: "deraza",
+  icon: AppWindow,
+  titleKey: "seller.materials.kind.deraza",
+  addKey: "seller.materials.add.deraza",
+  hintKey: "seller.materials.hint.deraza",
+  per: "piece",
+  photoRequired: true,
+  photoHintKey: "seller.materials.photo_hint.deraza",
+  namePhKey: "seller.materials.name_ph_kind.deraza",
+  fields: [
+    brandField,
+    mmField("width_mm", "seller.materials.f.width_mm", WINDOW_W),
+    mmField("height_mm", "seller.materials.f.height_mm", WINDOW_H, "seller.materials.f.size_hint"),
+    chips("window_opening", "seller.materials.f.window_opening", ["fixed", "casement", "tilt_turn", "sliding"]),
+    chips("frame_material", "seller.materials.f.frame_material", ["pvc", "aluminum", "wood"]),
+    {
+      type: "chips",
+      key: "glazing",
+      labelKey: "seller.materials.f.glazing",
+      options: [1, 2, 3].map((n) => ({ value: String(n), labelKey: "seller.materials.f.glazing_n" as TKey, vars: { n } })),
+      read: (v) => (["1", "2", "3"].includes(v.glazing) ? { glazing: Number(v.glazing) } : null),
+      initial: (m): FieldValues => (m.glazing != null ? { glazing: String(m.glazing) } : {}),
+    },
+    { type: "color", key: "color_hex", labelKey: "seller.materials.f.color_optional", optional: true, presets: PAINT_PRESETS, initial: colorInitial },
+  ],
+};
+
 // ---------- the kinds ----------
 
 /** Laminate planks are mostly 190–245 mm wide, parquet boards 70–190 mm. */
 function boardKind(category: "parket" | "laminat", widths: number[]): MaterialKind {
   return {
     category,
+    icon: Rows3,
     titleKey: `seller.materials.kind.${category}` as TKey,
     addKey: `seller.materials.add.${category}` as TKey,
     hintKey: `seller.materials.hint.${category}` as TKey,
+    per: "m2",
+    photoRequired: true,
+    photoHintKey: "seller.materials.image_hint",
+    namePhKey: "seller.materials.name_ph",
     fields: [
       { type: "plankFace", key: "face", labelKey: "seller.materials.f.plank_w", hintKey: "seller.materials.f.plank_hint", widthPresetsMm: widths },
       thicknessField,
@@ -228,13 +410,21 @@ function boardKind(category: "parket" | "laminat", widths: number[]): MaterialKi
 export const MATERIAL_KINDS: MaterialKind[] = [
   {
     category: "plitka",
+    icon: Grid3x3,
     titleKey: "seller.materials.kind.plitka",
     addKey: "seller.materials.add.plitka",
     hintKey: "seller.materials.hint.plitka",
+    per: "m2",
+    photoRequired: true,
+    photoHintKey: "seller.materials.image_hint",
+    namePhKey: "seller.materials.name_ph",
     fields: [surfaceField, tileSizeField, finishField],
   },
   boardKind("parket", [70, 120, 190]),
   boardKind("laminat", [190, 195, 245]),
+  paintKind,
+  doorKind,
+  windowKind,
 ];
 
 export function materialKind(category: string): MaterialKind | undefined {
@@ -245,6 +435,18 @@ export function materialKind(category: string): MaterialKind | undefined {
 export function initialValues(kind: MaterialKind, m: SellerMaterial | null | undefined): FieldValues {
   if (!m) return {};
   return Object.assign({}, ...kind.fields.map((f) => (f.type === "plankFace" ? {} : f.initial(m))));
+}
+
+/** Whether a number field must be filled, given the other values. */
+export function numberRequired(f: Extract<FieldSpec, { type: "number" }>, v: FieldValues): boolean {
+  return !f.optional || !!f.requiredWhen?.(v);
+}
+
+/** A typed number outside its field's bounds (or not whole where it must be): show why. */
+export function numberBad(f: Extract<FieldSpec, { type: "number" }>, raw: string | undefined): boolean {
+  if (!raw?.trim()) return false;
+  const n = num(raw);
+  return n == null || n < f.min || n > f.max || (!!f.integer && !Number.isInteger(n));
 }
 
 export type ReadResult =
@@ -263,12 +465,26 @@ export function readFields(kind: MaterialKind, v: FieldValues, ctx: FieldContext
     } else if (f.type === "number") {
       const raw = v[f.key];
       if (!raw?.trim()) {
-        if (!f.optional) return { ok: false };
+        if (numberRequired(f, v)) return { ok: false };
+        if (f.clearable && ctx.editing) (out as Record<string, string>)[f.key] = "";
         continue;
       }
-      const n = num(raw);
-      if (n == null || n < f.min || n > f.max) return { ok: false };
-      (out as Record<string, number>)[f.key] = n;
+      if (numberBad(f, raw)) return { ok: false };
+      (out as Record<string, number>)[f.key] = num(raw) as number;
+    } else if (f.type === "color") {
+      if (!v.color_hex?.trim()) {
+        if (!f.optional) return { ok: false };
+        if (ctx.editing) out.color_hex = "";
+        continue;
+      }
+      const hex = normalHex(v.color_hex);
+      if (!hex) return { ok: false };
+      out.color_hex = hex;
+    } else if (f.type === "text") {
+      const s = (v[f.key] ?? "").trim();
+      if (s.length > f.maxLength) return { ok: false };
+      if (s) out[f.key] = s;
+      else if (ctx.editing) out[f.key] = "";
     } else {
       // A saved row may keep its face (or have none, from the app): the group is then optional.
       if (ctx.editing && !plankTouched(v)) continue;
@@ -284,13 +500,26 @@ export function readFields(kind: MaterialKind, v: FieldValues, ctx: FieldContext
   return { ok: true, fields: out };
 }
 
-/** «Pol · 60×60 sm · Glyanets» / «Rasm 76×57 sm · 8 mm» under a row in the seller's list. */
+/** «Pol · 60×60 sm · Glyanets» / «Rasm 76×57 sm · 8 mm» / «#F5F0E8 · Mat · 10 litr» /
+ *  «800×2000 mm · Bir tabaqali · Ichki» under a row in the seller's list. */
 export function materialSummary(m: SellerMaterial, t: TFunction): string {
+  const v = (key: string, value: string | number | null | undefined) =>
+    value != null ? t(`seller.materials.f.${key}_v.${value}` as TKey) : null;
   return [
     m.surface ? t(`seller.materials.f.${m.surface}` as TKey) : null,
+    m.width_mm && m.height_mm ? t("seller.materials.size_mm", { w: m.width_mm, h: m.height_mm }) : null,
+    m.category === "boyoq" && m.color_hex ? m.color_hex : null,
+    v("door_kind", m.door_kind),
+    v("door_use", m.door_use),
+    v("window_opening", m.window_opening),
+    v("frame_material", m.frame_material),
+    m.glazing != null ? t("seller.materials.f.glazing_n", { n: m.glazing }) : null,
     m.tile_w_mm && m.tile_h_mm ? t("seller.materials.f.size_cm", { w: m.tile_w_mm / 10, h: m.tile_h_mm / 10 }) : null,
     m.finish ? t(`seller.materials.f.${m.finish}` as TKey) : null,
     m.face_w_mm && m.face_h_mm ? t("seller.materials.face_cm", { w: Math.round(m.face_w_mm / 10), h: Math.round(m.face_h_mm / 10) }) : null,
     m.thickness_mm != null ? t("seller.materials.thickness_mm", { mm: m.thickness_mm }) : null,
+    m.pack_qty != null && m.pack_unit ? t("seller.materials.pack", { qty: m.pack_qty, unit: t(`seller.materials.f.pack_unit_v.${m.pack_unit}` as TKey) }) : null,
+    m.coverage_m2 != null && m.pack_unit ? t("seller.materials.coverage", { m2: m.coverage_m2, unit: t(`seller.materials.f.pack_unit_v.${m.pack_unit}` as TKey) }) : null,
+    m.brand || null,
   ].filter(Boolean).join(" · ");
 }

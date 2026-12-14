@@ -6,13 +6,13 @@ import { Button } from "@/components/ui/Button";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { IconBubble, Panel } from "@/components/ui/Panel";
 import { deleteMyMaterial, listMyMaterials, type SellerMaterial } from "@/lib/api";
-import { intlLocale } from "@/i18n";
+import { intlLocale, type TKey } from "@/i18n";
 import { type FormError, formErrorText, requestError } from "@/lib/formError";
 import { StatusBadge } from "./StatusBadge";
 import { materialKind, materialSummary } from "./materialKinds";
 import { MATERIALS_KEY, SellerMaterialFormDialog } from "./SellerMaterialFormDialog";
 
-/** The shop's tile, parquet and laminate: list, add, edit, remove. New ones wait for an admin. */
+/** The shop's materials (tile, boards, paint, doors, windows): list, add, edit, remove. New ones wait for an admin. */
 export function SellerMaterials() {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
@@ -52,7 +52,12 @@ export function SellerMaterials() {
             const kind = materialKind(m.category);
             return (
               <Panel key={m.id} className="space-y-2.5 p-3">
-                {m.image_url && <img src={m.image_url} alt={m.name} className="w-full aspect-square rounded-2xl object-cover border border-line" />}
+                {m.image_url ? (
+                  <img src={m.image_url} alt={m.name} className="w-full aspect-square rounded-2xl object-cover border border-line" />
+                ) : m.color_hex ? (
+                  // A paint without a photo: its colour.
+                  <div role="img" aria-label={m.color_hex} className="w-full aspect-square rounded-2xl border border-line" style={{ backgroundColor: m.color_hex }} />
+                ) : null}
                 <div className="space-y-1">
                   <h4 className="font-bold text-ink text-sm leading-tight truncate" title={m.name}>{m.name}</h4>
                   <div className="flex flex-wrap items-center gap-1">
@@ -61,7 +66,7 @@ export function SellerMaterials() {
                     </span>
                     <StatusBadge status={m.status} />
                   </div>
-                  <p className="text-sm font-bold text-ink">{t("seller.materials.price_m2", { price: m.price_uzs.toLocaleString(intlLocale()) })}</p>
+                  <p className="text-sm font-bold text-ink">{t(`seller.materials.price_per.${kind?.per ?? (m.unit === "dona" ? "piece" : "m2")}` as TKey, { price: m.price_uzs.toLocaleString(intlLocale()) })}</p>
                   <p className="text-xs text-ink-muted">{materialSummary(m, t)}</p>
                   {m.status === "rejected" && m.moderation_note && (
                     <p className="text-xs text-red-500">{t("seller.materials.reason", { note: m.moderation_note })}</p>

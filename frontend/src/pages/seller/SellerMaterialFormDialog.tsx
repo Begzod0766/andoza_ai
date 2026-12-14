@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { Grid3x3, Rows3 } from "lucide-react";
+import type { TKey } from "@/i18n";
 import { Dialog } from "@/components/ui/Dialog";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
@@ -21,6 +21,8 @@ import {
   type MaterialKind,
   initialValues,
   materialKind,
+  normalHex,
+  numberBad,
   plankFaceMm,
   plankInputs,
   readFields,
@@ -101,11 +103,51 @@ function Field({ field, values, set, aspect }: {
   }
 
   if (field.type === "number") {
+    const raw = values[field.key];
     return (
-      <Input themed label={t(field.labelKey)} type="number" min={field.min} max={field.max} step="any"
-        value={values[field.key] ?? ""} placeholder={field.placeholder}
+      <Input themed label={t(field.labelFor?.(values) ?? field.labelKey)} type="number" min={field.min} max={field.max}
+        step={field.integer ? 1 : "any"} value={raw ?? ""} placeholder={field.placeholder}
         onChange={(e) => set({ [field.key]: e.target.value })}
+        error={numberBad(field, raw) ? t("seller.materials.f.range", { min: field.min, max: field.max }) : undefined}
         helperText={field.hintKey ? t(field.hintKey) : undefined} />
+    );
+  }
+
+  if (field.type === "text") {
+    return (
+      <Input themed label={t(field.labelKey)} value={values[field.key] ?? ""} maxLength={field.maxLength}
+        onChange={(e) => set({ [field.key]: e.target.value })} />
+    );
+  }
+
+  if (field.type === "color") {
+    const raw = values.color_hex ?? "";
+    const hex = normalHex(raw);
+    return (
+      <div className="space-y-2">
+        <div role="radiogroup" aria-label={t(field.labelKey)}>
+          <span className="block text-sm font-medium text-ink mb-1.5">{t(field.labelKey)}</span>
+          <div className="flex flex-wrap gap-1.5">
+            {field.presets.map((p) => {
+              const on = hex === p;
+              return (
+                <button key={p} type="button" role="radio" aria-checked={on} aria-label={p} title={p}
+                  onClick={() => set({ color_hex: on && field.optional ? "" : p })}
+                  className={`h-10 w-10 rounded-lg border ${on ? "border-brand ring-2 ring-brand" : "border-line"}`}
+                  style={{ backgroundColor: p }} />
+              );
+            })}
+          </div>
+        </div>
+        <div className="flex items-end gap-2">
+          <span aria-hidden="true" className="mb-2 h-8 w-8 shrink-0 rounded-md border border-line" style={{ backgroundColor: hex ?? "transparent" }} />
+          <div className="flex-1">
+            <Input themed label={t("seller.materials.f.color_hex")} value={raw} maxLength={7} placeholder="#F5F0E8"
+              onChange={(e) => set({ color_hex: e.target.value.replace(/[^#0-9A-Fa-f]/g, "") })}
+              error={raw.trim() && !hex ? t("seller.materials.f.color_bad") : undefined} />
+          </div>
+        </div>
+      </div>
     );
   }
 
@@ -151,17 +193,19 @@ function Field({ field, values, set, aspect }: {
   );
 }
 
-/** The fields of `next` that differ from the saved row (only those go in a PATCH). */
+/** The fields of `next` that differ from the saved row (only those go in a PATCH). An emptied
+ *  optional field ("") is sent only when the row has a value to clear. */
 function changedFields(m: SellerMaterial, next: SellerMaterialFields): SellerMaterialFields {
   const out: SellerMaterialFields = {};
   for (const [k, v] of Object.entries(next) as [keyof SellerMaterialFields, string | number][]) {
-    if (v !== (m as unknown as Record<string, unknown>)[k]) (out as Record<string, unknown>)[k] = v;
+    const saved = (m as unknown as Record<string, unknown>)[k] ?? "";
+    if (v !== saved) (out as Record<string, unknown>)[k] = v;
   }
   return out;
 }
 
 /**
- * Add a shop's tile, parquet or laminate (first pick the kind), or edit one. The fields come
+ * Add a shop's material (first pick the kind: tile, parquet, laminate, paint, door, window), or edit one. The fields come
  * from the kind (materialKinds.ts). A new row waits for an admin; an approved row keeps its
  * photo, and a price or property change sends it back to review (the server decides).
  */
@@ -195,13 +239,13 @@ export function SellerMaterialFormDialog({ open, onOpenChange, material }: {
   const priceNum = Number(price);
   const priceOk = Number.isInteger(priceNum) && priceNum >= MIN_PRICE && priceNum <= MAX_PRICE;
   const read = kind ? readFields(kind, values, { editing, aspect }) : { ok: false as const };
-  const complete = !!kind && read.ok && !!name.trim() && priceOk && (editing || !!file);
+  const complete = !!kind && read.ok && !!name.trim() && priceOk && (editing || !!file || !kind.photoRequired);
 
   const save = useMutation({
     mutationFn: () => {
       if (!kind || !read.ok) throw new Error("incomplete");
       if (!material) {
-        return addMyMaterial(file as File, { category: kind.category, name: name.trim(), priceUzs: priceNum, ...read.fields });
+        return addMyMaterial(file, { category: kind.category, name: name.trim(), priceUzs: priceNum, ...read.fields });
       }
       return updateMyMaterial(material.id, {
         ...(name.trim() !== material.name ? { name: name.trim() } : {}),
@@ -230,11 +274,11 @@ export function SellerMaterialFormDialog({ open, onOpenChange, material }: {
           </div>
         </div>
       ) : !kind ? (
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
           {MATERIAL_KINDS.map((k) => (
             <button key={k.category} type="button" onClick={() => { setKind(k); setValues({}); }}
               className="flex items-center gap-3 sm:flex-col sm:items-start min-h-[56px] rounded-2xl border border-line bg-card-soft p-3 text-left hover:border-brand">
-              {k.category === "plitka" ? <Grid3x3 size={22} className="text-accent" aria-hidden="true" /> : <Rows3 size={22} className="text-accent" aria-hidden="true" />}
+              <k.icon size={22} className="text-accent shrink-0" aria-hidden="true" />
               <span className="text-sm font-bold text-ink">{t(k.titleKey)}</span>
             </button>
           ))}
@@ -252,14 +296,16 @@ export function SellerMaterialFormDialog({ open, onOpenChange, material }: {
             <p className="text-xs text-ink-muted">{t("seller.materials.image_locked")}</p>
           ) : (
             <div>
-              <label htmlFor="mat-image" className="block text-sm font-medium text-ink mb-1.5">{t("seller.materials.image")}</label>
+              <label htmlFor="mat-image" className="block text-sm font-medium text-ink mb-1.5">
+                {t(kind.photoRequired ? "seller.materials.image" : "seller.materials.image_optional")}
+              </label>
               <input id="mat-image" type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => setFile(e.target.files?.[0] ?? null)} className="text-xs w-full" />
-              <p className="text-xs text-ink-muted mt-1">{t("seller.materials.image_hint")}</p>
+              <p className="text-xs text-ink-muted mt-1">{t(kind.photoHintKey)}</p>
             </div>
           )}
 
-          <Input themed label={t("seller.materials.name")} value={name} onChange={(e) => setName(e.target.value)} placeholder={t("seller.materials.name_ph")} maxLength={200} />
-          <Input themed label={t("seller.materials.price")} type="number" min={MIN_PRICE} max={MAX_PRICE} value={price} onChange={(e) => setPrice(e.target.value)} placeholder="150000"
+          <Input themed label={t("seller.materials.name")} value={name} onChange={(e) => setName(e.target.value)} placeholder={t(kind.namePhKey)} maxLength={200} />
+          <Input themed label={t(`seller.materials.price_label.${kind.per}` as TKey)} type="number" min={MIN_PRICE} max={MAX_PRICE} value={price} onChange={(e) => setPrice(e.target.value)} placeholder="150000"
             error={price.trim() && !priceOk ? t("seller.materials.price_bad") : undefined} />
 
           {kind.fields.map((f) => (

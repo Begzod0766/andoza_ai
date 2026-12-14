@@ -181,12 +181,12 @@ export async function deleteMyWallpaper(id: string): Promise<void> {
   return apiClient<void>(`/seller/wallpapers/${encodeURIComponent(id)}`, { method: "DELETE" });
 }
 
-// ---------- Shop tile / parquet / laminate (/seller/materials) ----------
+// ---------- Shop tile / boards / paint / doors / windows (/seller/materials) ----------
 
-/** The kinds a shop adds as a `materials` row (backend SELLER_MATERIAL_CATEGORIES). */
-export type SellerMaterialCategory = "plitka" | "parket" | "laminat";
+/** The kinds a shop adds as a `materials` row (backend app.services.seller_kinds.SELLER_KINDS). */
+export type SellerMaterialCategory = "plitka" | "parket" | "laminat" | "boyoq" | "eshik" | "deraza";
 
-/** One of the shop's own tile or parquet/laminate rows, any status. */
+/** One of the shop's own material rows (tile, board, paint, door, window), any status. */
 export interface SellerMaterial {
   id: string;
   category: SellerMaterialCategory | string;
@@ -205,10 +205,29 @@ export interface SellerMaterial {
   /** Board only: the real floor area its photo shows, mm (across the image, down it). */
   face_w_mm?: number | null;
   face_h_mm?: number | null;
+  /** What `price_uzs` is for: m2 (tile, boards) or dona (a can of paint, a door, a window). */
+  unit?: string | null;
+  /** Paint (required), door / window (optional): #RRGGBB. */
+  color_hex?: string | null;
+  /** Paint: the can's size, in litr or kg, and m² one litre / kg covers (one coat). */
+  pack_qty?: number | null;
+  pack_unit?: "litr" | "kg" | null;
+  coverage_m2?: number | null;
+  /** Paint, door, window: optional. */
+  brand?: string | null;
+  /** Door / window: the product's size, mm. */
+  width_mm?: number | null;
+  height_mm?: number | null;
+  door_kind?: "hinged" | "double_hinged" | "sliding" | "double_sliding" | null;
+  door_use?: "ichki" | "kirish" | null;
+  window_opening?: "fixed" | "casement" | "tilt_turn" | "sliding" | null;
+  frame_material?: "pvc" | "aluminum" | "wood" | null;
+  glazing?: number | null;
   created_at: string;
 }
 
-/** The kind-specific fields the server takes (each field type of a kind fills some). */
+/** The kind-specific fields the server takes (each field type of a kind fills some). An
+ *  optional text field sent empty ("") clears it on an edit (brand, coverage_m2, color_hex). */
 export interface SellerMaterialFields {
   finish?: string;
   tile_w_mm?: number;
@@ -217,7 +236,26 @@ export interface SellerMaterialFields {
   thickness_mm?: number;
   face_w_mm?: number;
   face_h_mm?: number;
+  color_hex?: string;
+  pack_qty?: number;
+  pack_unit?: string;
+  coverage_m2?: number | "";
+  brand?: string;
+  width_mm?: number;
+  height_mm?: number;
+  door_kind?: string;
+  door_use?: string;
+  window_opening?: string;
+  frame_material?: string;
+  glazing?: number;
 }
+
+/** Every kind field, in the order they go in the form data. */
+const MATERIAL_FIELD_KEYS = [
+  "finish", "tile_w_mm", "tile_h_mm", "surface", "thickness_mm", "face_w_mm", "face_h_mm",
+  "color_hex", "pack_qty", "pack_unit", "coverage_m2", "brand",
+  "width_mm", "height_mm", "door_kind", "door_use", "window_opening", "frame_material", "glazing",
+] as const satisfies readonly (keyof SellerMaterialFields)[];
 
 export interface SellerMaterialInput extends SellerMaterialFields {
   category: SellerMaterialCategory;
@@ -231,7 +269,7 @@ function materialForm(fields: Partial<SellerMaterialInput>, file?: File | null):
   if (fields.category !== undefined) form.append("category", fields.category);
   if (fields.name !== undefined) form.append("name", fields.name);
   if (fields.priceUzs !== undefined) form.append("price_uzs", String(fields.priceUzs));
-  for (const key of ["finish", "tile_w_mm", "tile_h_mm", "surface", "thickness_mm", "face_w_mm", "face_h_mm"] as const) {
+  for (const key of MATERIAL_FIELD_KEYS) {
     const v = fields[key];
     if (v !== undefined && v !== null) form.append(key, String(v));
   }
@@ -242,8 +280,8 @@ export async function listMyMaterials(): Promise<SellerMaterial[]> {
   return apiClient<SellerMaterial[]>("/seller/materials");
 }
 
-/** Add a tile or a parquet/laminate to the caller's shop; it waits for an admin. */
-export async function addMyMaterial(file: File, input: SellerMaterialInput): Promise<SellerMaterial> {
+/** Add a material to the caller's shop; it waits for an admin. Only paint may come without a photo. */
+export async function addMyMaterial(file: File | null, input: SellerMaterialInput): Promise<SellerMaterial> {
   return apiClient<SellerMaterial>("/seller/materials", { method: "POST", body: materialForm(input, file) });
 }
 

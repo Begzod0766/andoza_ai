@@ -3470,35 +3470,43 @@
       "saved": "Manzil saqlandi"
     },
     "materials": {
-      "title": "Kafel, parket, laminat",
-      "title_count": "Kafel, parket, laminat ({{count}})",
+      "title": "Materiallar",
+      "title_count": "Materiallar ({{count}})",
       "new": "+ Yangi mahsulot",
-      "none": "Hali kafel, parket yoki laminat qo'shilmagan.",
-      "none_hint": "Yuzasining rasmini yuklang: administrator tasdiqlagach Studio'da polga va devorga yotqiziladi.",
+      "none": "Hali material qo'shilmagan.",
+      "none_hint": "Kafel, parket, laminat, bo'yoq, eshik yoki deraza qo'shing: administrator tasdiqlagach Studio'da va smetada ko'rinadi.",
       "pick_kind": "Nima qo'shasiz?",
       "form_new": "Yangi mahsulot",
       "form_edit": "Mahsulotni tahrirlash",
       "kind": {
         "plitka": "Kafel",
         "parket": "Parket",
-        "laminat": "Laminat"
+        "laminat": "Laminat",
+        "boyoq": "Bo'yoq",
+        "eshik": "Eshik",
+        "deraza": "Deraza"
       },
       "add": {
         "plitka": "Kafel qo'shish",
         "parket": "Parket qo'shish",
-        "laminat": "Laminat qo'shish"
+        "laminat": "Laminat qo'shish",
+        "boyoq": "Bo'yoq qo'shish",
+        "eshik": "Eshik qo'shish",
+        "deraza": "Deraza qo'shish"
       },
       "hint": {
         "plitka": "Bitta kafelning yuzasi, to'g'ridan va tekis yorug'likda. Studio uni kafel o'lchamida yotqizadi.",
         "parket": "Parket yuzasi, tepadan, taxtalar rasm bo'ylab yotgan holda. Studio uni haqiqiy o'lchamda yotqizadi.",
-        "laminat": "Laminat yuzasi, tepadan, taxtalar rasm bo'ylab yotgan holda. Studio uni haqiqiy o'lchamda yotqizadi."
+        "laminat": "Laminat yuzasi, tepadan, taxtalar rasm bo'ylab yotgan holda. Studio uni haqiqiy o'lchamda yotqizadi.",
+        "boyoq": "Banka bilan sotiladi: rangi, yuzasi va banka hajmi. Studio devorni shu rang bilan bo'yaydi, smeta kerakli bankalar sonini hisoblaydi.",
+        "eshik": "Dona bilan sotiladi. Studio uni shu o'lchamga yaqin eshiklarga «Do'kondan tanlang» da taklif qiladi.",
+        "deraza": "Dona bilan sotiladi. Studio uni shu o'lchamga yaqin derazalarga «Do'kondan tanlang» da taklif qiladi."
       },
       "image": "Rasm",
       "image_hint": "Yuzasini yaqindan, tekis yorug'likda suratga oling.",
       "image_locked": "Tasdiqlangan mahsulot rasmini almashtirib bo'lmaydi: yangisini qo'shing.",
       "name": "Nomi",
       "name_ph": "Masalan: Oq marmar",
-      "price": "Narxi (so'm/m²)",
       "price_bad": "1 000 dan 20 000 000 so'mgacha",
       "f": {
         "finish": "Yuzasi",
@@ -3519,14 +3527,59 @@
         "plank_w_custom": "Taxta eni (mm)",
         "planks": "Rasmda yonma-yon nechta taxta?",
         "planks_custom": "Taxtalar soni",
-        "plank_hint": "Taxtalar rasmning uzun tomoni bo'ylab yotgan bo'lsin. Eni qadoqda yoziladi."
+        "plank_hint": "Taxtalar rasmning uzun tomoni bo'ylab yotgan bo'lsin. Eni qadoqda yoziladi.",
+        "satin": "Yarim mat",
+        "brand": "Brend (ixtiyoriy)",
+        "color": "Rang",
+        "color_optional": "Rang (ixtiyoriy)",
+        "color_hex": "Rang kodi (#RRGGBB)",
+        "color_bad": "Kod #RRGGBB ko'rinishida bo'lsin, masalan #F5F0E8",
+        "pack_unit": "Banka o'lchovi",
+        "pack_unit_v": {
+          "litr": "litr",
+          "kg": "kg"
+        },
+        "pack": "Banka hajmi",
+        "coverage_litr": "1 litr necha m² bo'yaydi (ixtiyoriy)",
+        "coverage_kg": "1 kg necha m² bo'yaydi",
+        "coverage_hint": "Banka yorlig'ida yozilgan, bir qatlam uchun. Smeta shu bilan hisoblanadi.",
+        "width_mm": "Eni, mm",
+        "height_mm": "Bo'yi, mm",
+        "size_hint": "Studio buni shu o'lchamga (±10 sm) yaqin teshiklarga taklif qiladi.",
+        "range": "{{min}} dan {{max}} gacha bo'lsin",
+        "door_kind": "Ochilishi",
+        "door_kind_v": {
+          "hinged": "Bir tabaqali",
+          "double_hinged": "Ikki tabaqali",
+          "sliding": "Ko'chma",
+          "double_sliding": "Ikki tabaqali ko'chma"
+        },
+        "door_use": "Qaysi eshik",
+        "door_use_v": {
+          "ichki": "Ichki",
+          "kirish": "Kirish"
+        },
+        "window_opening": "Ochilish sxemasi",
+        "window_opening_v": {
+          "fixed": "Ochilmaydigan",
+          "casement": "Ochiladigan",
+          "tilt_turn": "Burilib-qayriladigan",
+          "sliding": "Surma"
+        },
+        "frame_material": "Rom",
+        "frame_material_v": {
+          "pvc": "PVX",
+          "aluminum": "Alyuminiy",
+          "wood": "Yog'och"
+        },
+        "glazing": "Oyna qavati",
+        "glazing_n": "{{n}} qavat"
       },
       "face_result": "Rasm polda {{w}}×{{h}} sm bo'lib yotadi",
       "face_need_photo": "O'lcham rasm yuklangach hisoblanadi",
       "face_bad": "Bu eni va soni bilan rasm juda katta yoki juda kichik chiqadi: tekshiring.",
       "face_cm": "Rasm {{w}}×{{h}} sm",
       "thickness_mm": "{{mm}} mm",
-      "price_m2": "{{price}} so'm/m²",
       "reason": "Sabab: {{note}}",
       "recheck": "Narx yoki xususiyat o'zgarsa, mahsulot qayta tekshiruvga tushadi.",
       "resubmit": "Rad etilgan. Saqlasangiz, qayta tekshiruvga yuboriladi.",
@@ -3536,7 +3589,31 @@
       "save_failed": "Mahsulotni saqlab bo'lmadi",
       "remove_failed": "Mahsulotni olib tashlab bo'lmadi",
       "delete_title": "\"{{name}}\" olib tashlansinmi?",
-      "delete_desc": "Mahsulot do'kondan va Studio tanlovidan olib tashlanadi."
+      "delete_desc": "Mahsulot do'kondan va Studio tanlovidan olib tashlanadi.",
+      "photo_hint": {
+        "boyoq": "Banka rasmi — ixtiyoriy.",
+        "eshik": "Eshikni old tomondan, to'liq ko'rinadigan qilib suratga oling: Studio shu rasmni eshik tabaqasiga qo'yadi.",
+        "deraza": "Derazani old tomondan, to'liq ko'rinadigan qilib suratga oling: Studio shu rasmni derazaga qo'yadi."
+      },
+      "image_optional": "Rasm (ixtiyoriy)",
+      "price_label": {
+        "m2": "Narxi (so'm/m²)",
+        "can": "Bir banka narxi, so'm",
+        "piece": "Bir dona narxi, so'm"
+      },
+      "price_per": {
+        "m2": "{{price}} so'm/m²",
+        "can": "{{price}} so'm/banka",
+        "piece": "{{price}} so'm/dona"
+      },
+      "size_mm": "{{w}}×{{h}} mm",
+      "pack": "{{qty}} {{unit}}",
+      "coverage": "{{m2}} m²/{{unit}}",
+      "name_ph_kind": {
+        "boyoq": "Masalan: Dufa Superweiss, oq",
+        "eshik": "Masalan: MDF eshik, yong'oq",
+        "deraza": "Masalan: PVX deraza, 2 tabaqali"
+      }
     }
   },
   "rooms": {
