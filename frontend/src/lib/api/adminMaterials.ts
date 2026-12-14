@@ -115,6 +115,12 @@ export const MATERIAL_CATEGORIES: LabelledOption[] = [
   { id: "hdf", labelKey: "dokon.admin.category.hdf" },
   { id: "kromka", labelKey: "dokon.admin.category.kromka" },
   { id: "furnitura", labelKey: "dokon.admin.category.furnitura" },
+  // A shop's own ceiling materials (2026-12-14), each named as the estimate line it prices.
+  { id: "natyajnoy", labelKey: "dokon.admin.category.natyajnoy" },
+  { id: "gipsokarton", labelKey: "dokon.admin.category.gipsokarton" },
+  { id: "profil", labelKey: "dokon.admin.category.profil" },
+  { id: "led_lenta", labelKey: "dokon.admin.category.led_lenta" },
+  { id: "galtel", labelKey: "dokon.admin.category.galtel" },
 ];
 
 export const MATERIAL_UNITS: LabelledOption[] = [
@@ -172,6 +178,8 @@ export const SMETA_KEYS: SmetaKeyOption[] = [
   { id: "led_lenta", labelKey: "dokon.admin.smeta_key.led_lenta", packUnit: "m" },
   { id: "kabel", labelKey: "dokon.admin.smeta_key.kabel", packUnit: null, unit: "m" },
   { id: "galtel", labelKey: "dokon.admin.smeta_key.galtel", packUnit: "m" },
+  // A stretch-ceiling film (2026-12-14), per m²; priced only when picked in the Studio.
+  { id: "natyajnoy", labelKey: "dokon.admin.smeta_key.natyajnoy", packUnit: "m2" },
   // Tile work and waterproofing (spec 2026-11-10)
   { id: "plitka_yelimi", labelKey: "dokon.admin.smeta_key.plitka_yelimi", packUnit: "kg" },
   { id: "zatirka", labelKey: "dokon.admin.smeta_key.zatirka", packUnit: "kg" },

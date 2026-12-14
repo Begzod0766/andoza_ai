@@ -2784,7 +2784,12 @@
         "mdf": "MDF",
         "hdf": "HDF",
         "kromka": "Edge banding",
-        "furnitura": "Furniture fittings"
+        "furnitura": "Furniture fittings",
+        "natyajnoy": "Stretch film",
+        "gipsokarton": "Plasterboard",
+        "profil": "Ceiling profile",
+        "led_lenta": "LED strip",
+        "galtel": "Cornice"
       },
       "unit": {
         "litr": "liter",
@@ -2806,6 +2811,7 @@
         "led_lenta": "LED strip",
         "kabel": "Cable",
         "galtel": "Cornice",
+        "natyajnoy": "Stretch film",
         "light": "Light fixture: {{name}}",
         "plitka_yelimi": "Tile adhesive",
         "zatirka": "Grout",
