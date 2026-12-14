@@ -255,7 +255,10 @@ PLUMBING_PICKABLE_KEYS: frozenset[str] = frozenset(
      "sifon_rakovina", "sifon_oshxona", "sifon_vanna", "sifon_dush", "trap_pol", "gofra_unitaz", "sifon_kir",
      "sifon_idish", "kran_kir", "kran_idish", "podvodka", "kollektor", "hisoblagich_suv", "filtr_suv", "reduktor",
      "klapan_teskari", "boyler", "installyatsiya", "sochiq_quritgich", "sochiq_quritgich_el"})
-PICKABLE_SMETA_KEYS: frozenset[str] = frozenset({"gipsokarton", "profil", "led_lenta", "galtel", "suvoq", "natyajnoy"}) | ELECTRICAL_PICKABLE_KEYS | PLUMBING_PICKABLE_KEYS
+# A skirting board and a radiator (step 6, 2026-12-14): a plinth pick prices the skirting line, a
+# radiator pick the room's radiators (_radiator_lines).
+PICKABLE_SMETA_KEYS: frozenset[str] = frozenset({"gipsokarton", "profil", "led_lenta", "galtel", "suvoq", "natyajnoy",
+                                                  "plintus", "radiator"}) | ELECTRICAL_PICKABLE_KEYS | PLUMBING_PICKABLE_KEYS
 
 
 def _is_wall_surface_key(key: str) -> bool:
@@ -3898,10 +3901,39 @@ def valid_radiators(room: "Room") -> list[dict]:
     return out
 
 
-def _radiator_lines(room: "Room") -> list[ComputedLine]:
+def _picked_radiator_line(product: "Material", n: int, sections: int, per: str) -> ComputedLine | None:
+    """«Radiator: <name>» for the shop radiator the user picked (2026-12-14): a sectional one (its
+    ``sections`` as the piece is sold) priced per section over every section in the room, a steel
+    panel per radiator. None when the product says neither (it then cannot be priced)."""
+    price = int(getattr(product, "price_uzs", 0) or 0)
+    sold_sections = getattr(product, "sections", None)
+    if price <= 0:
+        return None
+    if sold_sections:
+        per_section = round(price / int(sold_sections))
+        return _make_line(
+            label=f"Radiator: {product.name_uz}",
+            formula=f"{per} seksiya × {per_section:,} so'm".replace(",", " "),
+            qty=sections, unit="dona", price_uzs=per_section, category="santexnika", is_approximate=False,
+            **_shop(product),
+        )
+    if getattr(product, "width_mm", None) and getattr(product, "height_mm", None):
+        return _make_line(
+            label=f"Radiator: {product.name_uz}",
+            formula=f"{n} radiator × {price:,} so'm".replace(",", " "),
+            qty=n, unit="dona", price_uzs=price, category="santexnika", is_approximate=False, **_shop(product),
+        )
+    return None
+
+
+def _radiator_lines(room: "Room", product: "Material | None" = None) -> list[ComputedLine]:
     """The room's radiators (part D): their sections, one connection kit (two valves, an air valve,
     brackets and a few metres of pipe) and one fitting per radiator, from finish_work_norms.json
-    "radiator" laid over with the admin's values."""
+    "radiator" laid over with the admin's values.
+
+    *product*: the shop radiator the user picked in the Studio (2026-12-14); it prices the radiators
+    in place of the norm's sections. Only a pick does: a sectional radiator and a steel panel are
+    priced on different bases, and which one is the user's choice."""
     from app.services.norm_overrides import merged
 
     radiators = valid_radiators(room)
@@ -3912,8 +3944,9 @@ def _radiator_lines(room: "Room") -> list[ComputedLine]:
     sections = int(sum(r["sections"] for r in radiators))
     section_price, kit_price = int(norms["section_uzs"]), int(norms["kit_uzs"])
     per = " + ".join(str(int(r["sections"])) for r in radiators) + f" = {sections}" if n > 1 else str(sections)
+    shop_line = _picked_radiator_line(product, n, sections, per) if product is not None else None
     lines = [
-        _make_line(
+        shop_line or _make_line(
             label="Radiator seksiyasi (bimetall)",
             formula=f"{per} seksiya × {section_price:,} so'm".replace(",", " "),
             qty=sections, unit="dona", price_uzs=section_price, category="santexnika", is_approximate=True,
@@ -4330,16 +4363,20 @@ def compute_estimate(
     # ------------------------------------------------------------------ #
     floor_already_done = floor_state == "tayyor"
     floor_mat = materials_map.get(floor_mid) if floor_mid else None
+    # The shop products the user picked in the studio for the estimate's own lines; a plinth pick
+    # (2026-12-14) prices the skirting in place of the cheapest one.
+    picked = _picked_products(surfaces, materials_map)
+    plinth = picked.get("plintus") or catalog.get("plintus")
     if floor_mat is None and not floor_already_done:
-        lines.extend(_designed_floor_lines(room, norms_map, catalog))
+        lines.extend(_designed_floor_lines(room, norms_map, {**catalog, "plintus": plinth} if plinth else catalog))
     if floor_mat is not None and not floor_already_done:
         if floor_mat.category in ("laminat", "parket"):
             laminat_norm = norms_map.get("laminat") or norms_map.get("parket")
             if _float(room.floor_area) > 0:
-                lines.extend(_laminate_lines(room, floor_mat, laminat_norm, norms_map, catalog.get("plintus")))
+                lines.extend(_laminate_lines(room, floor_mat, laminat_norm, norms_map, plinth))
         elif floor_mat.category == "plitka":
             if _float(room.floor_area) > 0:
-                lines.extend(_tile_lines(room, floor_mat, norms_map, catalog.get("plintus")))
+                lines.extend(_tile_lines(room, floor_mat, norms_map, plinth))
 
     # 3a. Tile work: adhesive, grout and laying, for the floor and wall tile together.
     lines.extend(splash_lines)
@@ -4353,7 +4390,6 @@ def compute_estimate(
     # 3b. Ceiling construction — skipped entirely when ceiling_state is   #
     #     finished, same reasoning as floor_already_done above.           #
     # ------------------------------------------------------------------ #
-    picked = _picked_products(surfaces, materials_map)
     ceiling_catalog = {**catalog, **picked}
     ceiling_already_done = ceiling_state == "tayyor"
     if not ceiling_already_done and _is_stretch_ceiling(room):
@@ -4386,7 +4422,7 @@ def compute_estimate(
     lines.extend(_plumbing_lines(room, {**catalog, **plumbing_picks}))
     lines.extend(_owned_work_lines(room, catalog))
     # 4a. Heating radiators placed in the studio (part D, 2026-12-06), in any room.
-    lines.extend(_radiator_lines(room))
+    lines.extend(_radiator_lines(room, picked.get("radiator")))
 
     # ------------------------------------------------------------------ #
     # 4b. Light fixtures — the purchase price of each placed light. Separate #

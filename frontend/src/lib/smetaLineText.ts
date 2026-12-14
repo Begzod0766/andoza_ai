@@ -30,6 +30,9 @@ const LABEL_HEADS = {
   "Shift": "shift",
   "Shift profili": "shift_profili",
   "LED lenta": "led_lenta",
+  // A shop's stretch film and radiator the user picked (2026-12-14): "<head>: <product>".
+  "Natyajnoy shift": "natyajnoy_shift",
+  "Radiator": "radiator",
   "Santexnika": "santexnika",
   // A shop's pipe: "Kanalizatsiya quvuri Ø50: <product>".
   "Kanalizatsiya quvuri Ø50": "pipe_drain_50",

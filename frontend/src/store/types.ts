@@ -343,6 +343,8 @@ export interface DesignState {
   heatedFloor?: boolean
   /** Heating radiators (part D, 2026-12-06, lib/radiator); absent = none. */
   radiators?: Radiator[]
+  /** The colour of the shop radiator the user picked (2026-12-14): tints the 3D radiators; absent = the model's own. */
+  radiatorColor?: string
   /** Kitchen backsplashes (spec 2026-11-14); absent = none. */
   backsplashes?: Backsplash[]
   wallCoverings: { ALL: WallCovering } & Partial<Record<string, WallCovering>>

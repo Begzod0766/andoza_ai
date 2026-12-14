@@ -1124,7 +1124,9 @@
       "rad_short": "{{placed}} sections placed; the room wants about {{count}}.",
       "shop_cable": "Cable from a shop",
       "shop_cable_power": "Cooker line cable (3×6 mm²)",
-      "shop_modules": "{{n}} modules"
+      "shop_modules": "{{n}} modules",
+      "shop_radiator": "Radiators from shops",
+      "shop_sections": "{{n}} sections"
     },
     "mebel": {
       "drop_here": "Drop the image",
@@ -1497,6 +1499,7 @@
       "shift": "Ceiling",
       "shift_profili": "Ceiling profile",
       "natyajnoy_shift": "Stretch ceiling",
+      "radiator": "Radiator",
       "led_lenta": "LED strip",
       "oboy_devor": "Wallpaper, wall {{wall}}",
       "suvoq_bag": "Plaster (gypsum), {{kg}} kg bag",
@@ -2805,7 +2808,9 @@
         "sochiq_quritgich": "Towel rail",
         "boyler": "Water heater",
         "installyatsiya": "WC frame",
-        "santex_qism": "Plumbing part"
+        "santex_qism": "Plumbing part",
+        "plintus": "Skirting board",
+        "radiator": "Radiator"
       },
       "unit": {
         "litr": "liter",
@@ -2848,6 +2853,7 @@
         "podvodka": "Flexible hose",
         "installyatsiya": "Installation frame (wall-hung toilet)",
         "boyler": "Water heater",
+        "radiator": "Radiator",
         "kran_kir": "Washing machine valve",
         "sifon_kir": "Washing machine trap",
         "trap_pol": "Floor drain",
@@ -3246,6 +3252,18 @@
         "installyatsiya": "WC frame",
         "santex_qism": "Plumbing part",
         "volume_l": "{{n}} L",
+        "plintus": "Skirting board",
+        "radiator": "Radiator",
+        "body_mdf": "MDF",
+        "body_pvc": "PVC",
+        "body_wood": "Wood",
+        "body_aluminum": "Aluminium",
+        "body_polyurethane": "Polyurethane",
+        "body_bimetal": "Bimetal",
+        "body_steel": "Steel panel",
+        "sections": "{{n}} sections",
+        "heat_w": "{{n}} W",
+        "plinth_size": "{{h}}×{{w}} mm",
         "cable_mm2": "3×{{mm2}} mm²",
         "modules": "{{n}} modules",
         "price_metre": "{{price}} UZS/m"

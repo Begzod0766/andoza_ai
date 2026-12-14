@@ -33,6 +33,9 @@ KEY_PACK_UNIT: dict[str, str | None] = {
     "sifon_dush": None, "gofra_unitaz": None, "podvodka": None,
     # A wall-hung toilet's frame and a water heater (2026-11-13), sold by the piece
     "installyatsiya": None, "boyler": None,
+    # A shop's radiator (2026-12-14), sold by the piece; priced only when the user picks it in the Studio
+    # (smeta._radiator_lines), per section for a sectional one.
+    "radiator": None,
     # A washing machine's tap and trap (2026-11-13), sold by the piece
     "kran_kir": None, "sifon_kir": None,
     # A dishwasher's tap with a tee and its outlet trap (2026-11-16), sold by the piece

@@ -1,10 +1,20 @@
 /** Part D (2026-12-06): radiators set in the Montaj stage are written to designState.radiators, which the estimate prices. */
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { render, screen, fireEvent, act } from "@testing-library/react";
+import { render as rtlRender, screen, fireEvent, act } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { ReactElement, ReactNode } from "react";
 import { requestPanelFocus, takePanelFocus } from "@/lib/panelFocus";
 import { useRoomStore } from "@/store/roomStore";
 import type { RoomGeometry } from "@/store/types";
 import { RadiatorSection } from "./RadiatorSection";
+
+// The shops' radiators list under the radiators (2026-12-14): none here.
+vi.mock("@/lib/api/materials", () => ({ getMaterials: vi.fn(() => Promise.resolve([])) }));
+
+function Client({ children }: { children: ReactNode }) {
+  return <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{children}</QueryClientProvider>;
+}
+const render = (ui: ReactElement) => rtlRender(ui, { wrapper: Client });
 
 const geometry: RoomGeometry = {
   walls: [

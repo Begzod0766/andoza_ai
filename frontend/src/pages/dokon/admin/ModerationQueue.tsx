@@ -37,10 +37,12 @@ const CEILING_KINDS = ["natyajnoy", "gipsokarton", "profil", "led_lenta", "galte
 const ELECTRICAL_KINDS = ["rozetka", "vyklyuchatel", "kabel", "shchit", "chiroq"];
 /** A shop's plumbing parts (seller catalogue step 5). */
 const PLUMBING_KINDS = ["smesitel", "sifon", "sochiq_quritgich", "boyler", "installyatsiya", "santex_qism"];
+/** A shop's skirting boards and radiators (seller catalogue step 6). */
+const PLINTH_RADIATOR_KINDS = ["plintus", "radiator"];
 
 /** «Shop · Kafel · Glyanets · 60×60 sm · Pol · 150 000 so'm/m²» for a shop's tile or board. */
 function materialLine(m: PendingMaterial, t: TFunction): string {
-  const kind = ["plitka", "parket", "laminat", "boyoq", "eshik", "deraza", ...CEILING_KINDS, ...ELECTRICAL_KINDS, ...PLUMBING_KINDS].includes(m.category)
+  const kind = ["plitka", "parket", "laminat", "boyoq", "eshik", "deraza", ...CEILING_KINDS, ...ELECTRICAL_KINDS, ...PLUMBING_KINDS, ...PLINTH_RADIATOR_KINDS].includes(m.category)
     ? t(`dokon.mod.material.${m.category}` as TKey) : m.category;
   const price = m.price_uzs.toLocaleString(intlLocale());
   if (m.category === "eshik" || m.category === "deraza") {
@@ -66,6 +68,20 @@ function materialLine(m: PendingMaterial, t: TFunction): string {
       : t("dokon.mod.material.price_piece", { price });
     return [m.store_name ?? "—", kind, variant, m.brand, m.color_hex, section, modules, priceText]
       .filter(Boolean).join(" · ");
+  }
+  if (PLINTH_RADIATOR_KINDS.includes(m.category)) {
+    // A shop's skirting board or radiator (2026-12-14), by the piece: its body; a plinth's height ×
+    // thickness and length, a radiator's sections or panel size and heat output.
+    const body = m.body_material ? t(`dokon.mod.material.body_${m.body_material}` as TKey) : null;
+    const size = m.width_mm && m.height_mm
+      ? (m.category === "plintus" ? t("dokon.mod.material.plinth_size", { h: m.height_mm, w: m.width_mm })
+        : t("dokon.mod.material.size_mm", { w: m.width_mm, h: m.height_mm }))
+      : null;
+    const length = m.pack_unit === "m" && m.pack_qty != null ? `${m.pack_qty} m` : null;
+    const sections = m.sections != null ? t("dokon.mod.material.sections", { n: m.sections }) : null;
+    const heat = m.heat_w != null ? t("dokon.mod.material.heat_w", { n: m.heat_w }) : null;
+    return [m.store_name ?? "—", kind, body, m.brand, m.color_hex, size, length, sections, heat,
+      t("dokon.mod.material.price_piece", { price })].filter(Boolean).join(" · ");
   }
   if (PLUMBING_KINDS.includes(m.category)) {
     // A shop's plumbing part (2026-12-14), by the piece: the line it prices (its variant), a rail's
