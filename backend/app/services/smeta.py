@@ -643,7 +643,7 @@ def _consumption(material: "Material | None") -> float | None:
 
 
 def _primer_from_shop(material: "Material | None") -> tuple[float, str, int, float | None] | None:
-    """(pack size, its unit "kg" or "l", pack price, the product's own rate) of a primer sold by the
+    """(pack size, its unit "kg" or "litr", pack price, the product's own rate) of a primer sold by the
     pack: a kg one as any bag; a litre one only with its own litres per m², as the norm is per kg."""
     bag = _bag_from_shop(material)
     if bag:
@@ -651,7 +651,7 @@ def _primer_from_shop(material: "Material | None") -> tuple[float, str, int, flo
     litres = _pack_of(material, "litr")
     rate = _consumption(material)
     if litres and rate and str(getattr(material, "unit", "")) in _SOLD_BY_PACK_UNITS:
-        return litres, "l", int(material.price_uzs), rate
+        return litres, "litr", int(material.price_uzs), rate
     return None
 
 
@@ -740,7 +740,7 @@ def _grunt_line(
             primer_rate, grunt_approximate, grunt_warning = own_rate, False, None
         label = f"Grunt: {_named(material.name_uz, f'{primer_bag_kg:g} {pack_unit}')}"
         # A can of liquid primer is a piece, not a bag.
-        line_unit = "dona" if pack_unit == "l" else "qop"
+        line_unit = "dona" if pack_unit == "litr" else "qop"
 
     kg_primer = math.ceil(net_wall * primer_rate)
     bags_primer = math.ceil(kg_primer / primer_bag_kg)
@@ -3817,7 +3817,7 @@ def _ceiling_finish_lines(
             bag_kg, pack_unit, bag_price, own_rate = shop
             rate = own_rate or rate
             label = f"Shift grunti: {_named(material.name_uz, f'{bag_kg:g} {pack_unit}')}"
-            line_unit = "dona" if pack_unit == "l" else "qop"
+            line_unit = "dona" if pack_unit == "litr" else "qop"
         kg = math.ceil(area * rate)
         bags = max(1, math.ceil(kg / bag_kg))
         lines.append(_make_line(

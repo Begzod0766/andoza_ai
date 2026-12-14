@@ -224,9 +224,9 @@ class TestWallPrepEstimate:
         put = _one(lines, "Shpatlyovka")
         assert (put.qty, put.unit_price_uzs, put.material_id) == (math.ceil(35 * 1.2 / 20), 70000, "p1")
         pr = _one(lines, "Grunt")
-        # 35 m² × 0.1 l/m² = 3.5 l → one 10 l can
+        # 35 m² × 0.1 litr/m² = 3.5 litr → one 10 litr can
         assert (pr.qty, pr.unit_price_uzs, pr.material_id, pr.unit) == (1, 210000, "p2", "dona")
-        assert "l/m²" in pr.formula and "10 l" in pr.label
+        assert "litr/m²" in pr.formula and "10 litr" in pr.label
 
     def test_a_litre_primer_without_consumption_keeps_the_norm(self):
         primer = _product("p2", "grunt", 210000, "dona", pack_qty=10, pack_unit="litr")
