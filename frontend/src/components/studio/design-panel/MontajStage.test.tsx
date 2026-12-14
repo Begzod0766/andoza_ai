@@ -3,11 +3,21 @@
  * radiators below it. With no electrical points the radiators come first and the empty note is one short line
  * after them; with points, the list leads and «Isitish» scrolls down to the radiators (lib/panelFocus).
  */
-import { describe, it, expect, beforeEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { describe, it, expect, beforeEach, vi } from "vitest";
+import { render as rtlRender, screen } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { ReactElement } from "react";
 import { useRoomStore } from "@/store/roomStore";
 import type { RoomGeometry } from "@/store/types";
 import { MontajStage } from "./MontajStage";
+
+// The points list offers shop products per device type (2026-12-14): none here.
+vi.mock("@/lib/api/materials", () => ({ getMaterials: async () => [] }));
+
+function render(ui: ReactElement) {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return rtlRender(<QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>);
+}
 
 const geometry: RoomGeometry = {
   walls: [
