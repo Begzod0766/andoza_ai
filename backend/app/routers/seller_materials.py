@@ -1,4 +1,7 @@
-"""A shop's own tile and parquet/laminate (2026-12-12 categories design).
+"""A shop's own tile and parquet/laminate (2026-12-12 categories design) and wall paint (2026-12-14).
+
+What each kind takes, the unit it is sold in and how the estimate prices it live in
+``app.services.seller_kinds``; this router only stores, lists and reviews the rows.
 
 They are rows of the same ``materials`` catalogue the Studio floor picker, the shop
 pages and the estimate read, so an approved one appears there with nothing else to wire.
@@ -13,7 +16,6 @@ swapped (as with wallpapers).
 from __future__ import annotations
 
 import uuid as uuid_module
-from decimal import ROUND_HALF_UP, Decimal
 
 import structlog
 from fastapi import APIRouter, Depends, Form, HTTPException, Request, UploadFile, status
@@ -21,12 +23,13 @@ from sqlalchemy import func, or_, select
 
 from app.api.v1.deps import CurrentUser, DbSession, registered_user
 from app.core.storage import absolute_media_url, public_url
-from app.models.material import SELLER_MATERIAL_CATEGORIES, TILE_FINISHES, TILE_SURFACES, Material
+from app.models.material import SELLER_MATERIAL_CATEGORIES, Material
 from app.models.store import Store
 from app.routers.admin_catalog import _delete_files_after_commit, _invalidate_after_commit
 from app.routers.seller import _require_approved_store, _require_store, _store_wallpaper_image
 from app.routers.wallpapers import read_wallpaper_image
 from app.schemas.seller import SellerMaterialOut
+from app.services.seller_kinds import KIND_FIELDS, KindForm, SellerKind, bad, kind_fields, seller_kind
 
 logger = structlog.get_logger(__name__)
 
@@ -34,90 +37,42 @@ router = APIRouter(prefix="/seller/materials", tags=["seller"], dependencies=[De
 
 MIN_PRICE_UZS = 1_000
 MAX_PRICE_UZS = 20_000_000
-MIN_TILE_MM, MAX_TILE_MM = 50, 2000
-MIN_THICKNESS_MM, MAX_THICKNESS_MM = 2, 30
-# The floor area a board photo shows (Material.face_w_mm/face_h_mm), mm; as the Studio takes it.
-MIN_FACE_MM, MAX_FACE_MM = 50, 5000
 MAX_PENDING_MATERIALS = 50
 _FOLDER = "materials"
-_BOARDS = ("parket", "laminat")
-# How the 3D floor shines: glossy tile near a mirror, matte tile and boards rougher.
-_ROUGHNESS = {"glossy": 0.15, "matte": 0.7}
-_BOARD_ROUGHNESS = 0.5
-# Fields whose change on an approved row needs a new review (the name does not).
-_REVIEWED = ("category", "price_uzs", "finish", "tile_w_mm", "tile_h_mm", "surface", "thickness_mm",
-             "face_w_mm", "face_h_mm")
 
 
 def material_out(m: Material, request: Request) -> SellerMaterialOut:
+    def num(v):
+        return float(v) if v is not None else None
+
     return SellerMaterialOut(
-        id=m.id, category=m.category, name=m.name_uz, price_uzs=m.price_uzs,
+        id=m.id, category=m.category, name=m.name_uz, price_uzs=m.price_uzs, unit=m.unit,
         image_url=absolute_media_url(request, m.texture_key) if m.texture_key else m.image_url,
         status=m.status, moderation_note=m.moderation_note, finish=m.finish,
         tile_w_mm=m.tile_w_mm, tile_h_mm=m.tile_h_mm, surface=m.surface,
-        thickness_mm=float(m.thickness_mm) if m.thickness_mm is not None else None,
-        face_w_mm=m.face_w_mm, face_h_mm=m.face_h_mm,
+        thickness_mm=num(m.thickness_mm), face_w_mm=m.face_w_mm, face_h_mm=m.face_h_mm, color_hex=m.color_hex, pack_qty=num(m.pack_qty),
+        pack_unit=m.pack_unit, coverage_m2=num(m.coverage_m2), brand=m.brand,
         created_at=m.created_at,
     )
-
-
-def _bad(detail: str) -> HTTPException:
-    return HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=detail)
 
 
 def _clean_name(name: str) -> str:
     name = name.strip()
     if not name or len(name) > 200:
-        raise _bad("Nomi 1–200 belgi bo'lishi kerak")
+        raise bad("Nomi 1–200 belgi bo'lishi kerak")
     return name
 
 
 def _check_price(price: int) -> None:
     if not MIN_PRICE_UZS <= price <= MAX_PRICE_UZS:
-        raise _bad("Narx 1 000 – 20 000 000 so'm/m² oralig'ida bo'lishi kerak")
+        raise bad("Narx 1 000 – 20 000 000 so'm oralig'ida bo'lishi kerak")
 
 
-def _validated(category: str, finish: str | None, w: int | None, h: int | None,
-               surface: str | None, thickness: float | None) -> dict:
-    """The kind-specific fields as they will be stored, or a 422: a tile needs its finish,
-    size and surface and takes no thickness; a board takes only an optional thickness."""
-    if category not in SELLER_MATERIAL_CATEGORIES:
-        raise _bad("category plitka, parket yoki laminat bo'lishi kerak")
-    if category == "plitka":
-        if finish not in TILE_FINISHES:
-            raise _bad("finish glossy yoki matte bo'lishi kerak")
-        if surface not in TILE_SURFACES:
-            raise _bad("surface pol, devor yoki both bo'lishi kerak")
-        if w is None or h is None:
-            raise _bad("tile_w_mm va tile_h_mm kerak")
-        if not (MIN_TILE_MM <= w <= MAX_TILE_MM and MIN_TILE_MM <= h <= MAX_TILE_MM):
-            raise _bad("Kafel tomoni 50–2000 mm bo'lishi kerak")
-        if thickness is not None:
-            raise _bad("Kafelda qalinlik bo'lmaydi")
-        return {"finish": finish, "tile_w_mm": min(w, h), "tile_h_mm": max(w, h), "surface": surface,
-                "thickness_mm": None, "pbr_roughness": _ROUGHNESS[finish]}
-    if finish is not None or surface is not None or w is not None or h is not None:
-        raise _bad("Parket va laminatda yuza, o'lcham va joy bo'lmaydi")
-    if thickness is not None:
-        # One decimal, as Numeric(4,1) keeps it (half up, like Postgres): compared unrounded,
-        # a resent 8.25 would differ from the stored 8.3 and re-review an approved row.
-        thickness = float(Decimal(str(thickness)).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP))
-    if thickness is not None and not MIN_THICKNESS_MM <= thickness <= MAX_THICKNESS_MM:
-        raise _bad("Qalinlik 2–30 mm bo'lishi kerak")
-    return {"finish": None, "tile_w_mm": None, "tile_h_mm": None, "surface": None,
-            "thickness_mm": thickness, "pbr_roughness": _BOARD_ROUGHNESS}
-
-
-def _face(category: str, w: int | None, h: int | None) -> dict:
-    """A board photo's real floor size (both or neither), so the Studio lays it at its size;
-    a tile's face is one tile (tile_w/h_mm) and takes none."""
-    if w is None and h is None:
-        return {"face_w_mm": None, "face_h_mm": None}
-    if category not in _BOARDS:
-        raise _bad("Rasm o'lchami faqat parket va laminatda bo'ladi")
-    if w is None or h is None or not (MIN_FACE_MM <= w <= MAX_FACE_MM and MIN_FACE_MM <= h <= MAX_FACE_MM):
-        raise _bad("face_w_mm va face_h_mm birga, 50–5000 mm bo'lishi kerak")
-    return {"face_w_mm": w, "face_h_mm": h}
+def _kind_or_422(category: str | None) -> SellerKind:
+    kind = seller_kind(category)
+    if kind is None:
+        raise bad("category plitka, parket, laminat yoki boyoq bo'lishi kerak")
+    return kind
 
 
 async def _require_pending_room(db: DbSession, store: Store) -> None:
@@ -151,7 +106,7 @@ async def _own_row(db: DbSession, user, material_id: uuid_module.UUID) -> tuple[
     return store, m
 
 
-@router.get("", response_model=list[SellerMaterialOut], summary="The caller's own tile and parquet, every status")
+@router.get("", response_model=list[SellerMaterialOut], summary="The caller's own tile, parquet and paint, every status")
 async def list_materials(request: Request, current_user: CurrentUser, db: DbSession) -> list[SellerMaterialOut]:
     store = await _require_store(db, current_user)
     rows = (await db.execute(
@@ -168,12 +123,12 @@ async def list_materials(request: Request, current_user: CurrentUser, db: DbSess
 
 
 @router.post("", response_model=SellerMaterialOut, status_code=status.HTTP_201_CREATED,
-             summary="Add a tile or a parquet/laminate to the caller's shop; it waits for an admin")
+             summary="Add a tile, a parquet/laminate or a paint to the caller's shop; it waits for an admin")
 async def create_material(
     request: Request,
     current_user: CurrentUser,
     db: DbSession,
-    file: UploadFile,
+    file: UploadFile | None = None,
     category: str = Form(...),
     name: str = Form(...),
     price_uzs: int = Form(...),
@@ -184,30 +139,42 @@ async def create_material(
     thickness_mm: float | None = Form(default=None),
     face_w_mm: int | None = Form(default=None),
     face_h_mm: int | None = Form(default=None),
+    color_hex: str | None = Form(default=None),
+    pack_qty: float | None = Form(default=None),
+    pack_unit: str | None = Form(default=None),
+    coverage_m2: float | None = Form(default=None),
+    brand: str | None = Form(default=None),
 ) -> SellerMaterialOut:
     name = _clean_name(name)
     _check_price(price_uzs)
-    kind = _validated(category, finish, tile_w_mm, tile_h_mm, surface, thickness_mm)
-    kind.update(_face(category, face_w_mm, face_h_mm))
+    kind = _kind_or_422(category)
+    fields = kind_fields(kind, KindForm(
+        finish=finish, tile_w_mm=tile_w_mm, tile_h_mm=tile_h_mm, surface=surface, thickness_mm=thickness_mm,
+        face_w_mm=face_w_mm, face_h_mm=face_h_mm, color_hex=color_hex, pack_qty=pack_qty, pack_unit=pack_unit, coverage_m2=coverage_m2, brand=brand,
+    ))
+    if file is None and kind.photo_required:
+        raise bad("Rasm kerak")
     store = await _require_approved_store(db, current_user)
     await _require_pending_room(db, store)
-    data = await read_wallpaper_image(file)
-    key, _ = await _store_wallpaper_image(file, data, _FOLDER)
+    key = None
+    if file is not None:
+        data = await read_wallpaper_image(file)
+        key, _ = await _store_wallpaper_image(file, data, _FOLDER)
 
     m = Material(
-        store_id=store.id, category=category, name_uz=name, unit="m2", price_uzs=price_uzs,
+        store_id=store.id, category=kind.category, name_uz=name, price_uzs=price_uzs,
         # Inactive until approved (approve turns it on): the admin products tab reads is_active.
-        texture_key=key, image_url=public_url(key), is_active=False, status="pending",
-        uploaded_by=current_user.id, **kind,
+        texture_key=key, image_url=public_url(key) if key else None, is_active=False, status="pending",
+        uploaded_by=current_user.id, **fields,
     )
     db.add(m)
     await db.flush()
     await db.refresh(m, attribute_names=["created_at"])
-    logger.info("seller_material_added", id=str(m.id), store_id=str(store.id), category=category)
+    logger.info("seller_material_added", id=str(m.id), store_id=str(store.id), category=kind.category)
     return material_out(m, request)
 
 
-@router.patch("/{material_id}", response_model=SellerMaterialOut, summary="Edit one of the caller's tile or parquet")
+@router.patch("/{material_id}", response_model=SellerMaterialOut, summary="Edit one of the caller's own materials")
 async def update_material(
     material_id: uuid_module.UUID,
     request: Request,
@@ -224,34 +191,41 @@ async def update_material(
     thickness_mm: float | None = Form(default=None),
     face_w_mm: int | None = Form(default=None),
     face_h_mm: int | None = Form(default=None),
+    color_hex: str | None = Form(default=None),
+    pack_qty: float | None = Form(default=None),
+    pack_unit: str | None = Form(default=None),
+    coverage_m2: float | None = Form(default=None),
+    brand: str | None = Form(default=None),
 ) -> SellerMaterialOut:
     store, m = await _own_row(db, current_user, material_id)
     if file is not None and m.status == "approved":
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Tasdiqlangan mahsulot rasmini almashtirib bo'lmaydi")
-    new_category = category if category is not None else m.category
-    if (new_category == "plitka") != (m.category == "plitka"):
-        raise _bad("Kafelni parketga aylantirib bo'lmaydi, yangisini qo'shing")
+    old_kind = _kind_or_422(m.category)
+    kind = _kind_or_422(category if category is not None else m.category)
+    if kind.family != old_kind.family:
+        raise bad("Mahsulot turini boshqasiga aylantirib bo'lmaydi, yangisini qo'shing")
     if name is not None:
         name = _clean_name(name)
     if price_uzs is not None:
         _check_price(price_uzs)
 
-    def pick(new, old):
-        return new if new is not None else old
+    def stored(field: str):
+        v = getattr(m, field)
+        return float(v) if field in _DECIMALS and v is not None else v
 
-    kind = _validated(
-        new_category,
-        pick(finish, m.finish),
-        pick(tile_w_mm, m.tile_w_mm),
-        pick(tile_h_mm, m.tile_h_mm),
-        pick(surface, m.surface),
-        pick(thickness_mm, float(m.thickness_mm) if m.thickness_mm is not None else None),
-    )
-    kind.update(_face(new_category, pick(face_w_mm, m.face_w_mm), pick(face_h_mm, m.face_h_mm)))
-    after = {"category": new_category, "price_uzs": pick(price_uzs, m.price_uzs), **kind}
-    before = {f: getattr(m, f) for f in _REVIEWED}
-    before["thickness_mm"] = float(m.thickness_mm) if m.thickness_mm is not None else None
-    reviewed_change = any(after[f] != before[f] for f in _REVIEWED)
+    sent = {"finish": finish, "tile_w_mm": tile_w_mm, "tile_h_mm": tile_h_mm, "surface": surface,
+            "thickness_mm": thickness_mm, "face_w_mm": face_w_mm, "face_h_mm": face_h_mm, "color_hex": color_hex, "pack_qty": pack_qty, "pack_unit": pack_unit,
+            "coverage_m2": coverage_m2, "brand": brand}
+    # An empty optional field reaches us as None, the same as one not sent: a brand or coverage
+    # sent empty is the seller clearing it.
+    raw = await request.form()
+    cleared = {f for f in ("brand", "coverage_m2") if f in raw and not str(raw[f]).strip()}
+    form = KindForm(**{f: None if f in cleared else sent[f] if sent[f] is not None else stored(f)
+                     for f in KIND_FIELDS})
+    fields = kind_fields(kind, form)
+    after = {"category": kind.category, "price_uzs": price_uzs if price_uzs is not None else m.price_uzs, **fields}
+    reviewed = ("category", "price_uzs", *kind.reviewed)
+    reviewed_change = any(after[f] != stored(f) for f in reviewed)
 
     resubmit = m.status == "rejected" or (m.status == "approved" and reviewed_change)
     if resubmit:
@@ -277,7 +251,11 @@ async def update_material(
     return material_out(m, request)
 
 
-@router.delete("/{material_id}", status_code=status.HTTP_204_NO_CONTENT, summary="Delete one of the caller's tile or parquet")
+# Numeric columns, read back as Decimal: compared and re-validated as float.
+_DECIMALS = ("thickness_mm", "pack_qty", "coverage_m2")
+
+
+@router.delete("/{material_id}", status_code=status.HTTP_204_NO_CONTENT, summary="Delete one of the caller's own materials")
 async def delete_material(material_id: uuid_module.UUID, current_user: CurrentUser, db: DbSession) -> None:
     _, m = await _own_row(db, current_user, material_id)
     was_live = m.status == "approved"

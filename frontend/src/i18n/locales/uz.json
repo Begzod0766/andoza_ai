@@ -3170,6 +3170,12 @@
         "surface_both": "Pol va devor",
         "thickness": "{{mm}} mm",
         "price_m2": "{{price}} so'm/m²",
+        "boyoq": "Bo'yoq",
+        "paint_matte": "Mat",
+        "paint_satin": "Yarim mat",
+        "paint_glossy": "Glyanets",
+        "litr": "l",
+        "price_can": "{{price}} so'm/banka",
         "face": "Rasm {{w}}×{{h}} sm"
       }
     },

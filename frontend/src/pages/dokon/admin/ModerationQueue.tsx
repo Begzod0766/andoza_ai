@@ -31,17 +31,32 @@ const USTA_TRADES: Record<string, TKey> = {
 
 /** «Shop · Kafel · Glyanets · 60×60 sm · Pol · 150 000 so'm/m²» for a shop's tile or board. */
 function materialLine(m: PendingMaterial, t: TFunction): string {
-  const kind = m.category === "plitka" || m.category === "parket" || m.category === "laminat"
+  const kind = m.category === "plitka" || m.category === "parket" || m.category === "laminat" || m.category === "boyoq"
     ? t(`dokon.mod.material.${m.category}`) : m.category;
+  const price = m.price_uzs.toLocaleString(intlLocale());
+  if (m.category === "boyoq") {
+    // A shop's paint (2026-12-14), sold by the can: «… · Polisan · #F5F0E8 · Yarim mat · 14 kg · 6 m²/kg · 99 000 so'm/banka».
+    const measure = m.pack_unit === "kg" ? "kg" : t("dokon.mod.material.litr");
+    return [
+      m.store_name ?? "—",
+      kind,
+      m.brand,
+      m.color_hex,
+      m.finish ? t(`dokon.mod.material.paint_${m.finish}`) : null,
+      m.pack_qty != null ? `${m.pack_qty} ${measure}` : null,
+      m.coverage_m2 != null ? `${m.coverage_m2} m²/${measure}` : null,
+      t("dokon.mod.material.price_can", { price }),
+    ].filter(Boolean).join(" · ");
+  }
   return [
     m.store_name ?? "—",
     kind,
-    m.finish ? t(`dokon.mod.material.finish_${m.finish}`) : null,
+    m.finish === "glossy" || m.finish === "matte" ? t(`dokon.mod.material.finish_${m.finish}`) : null,
     m.tile_w_mm && m.tile_h_mm ? t("dokon.mod.material.size", { w: m.tile_w_mm / 10, h: m.tile_h_mm / 10 }) : null,
     m.surface ? t(`dokon.mod.material.surface_${m.surface}`) : null,
     m.thickness_mm != null ? t("dokon.mod.material.thickness", { mm: m.thickness_mm }) : null,
     m.face_w_mm && m.face_h_mm ? t("dokon.mod.material.face", { w: Math.round(m.face_w_mm / 10), h: Math.round(m.face_h_mm / 10) }) : null,
-    t("dokon.mod.material.price_m2", { price: m.price_uzs.toLocaleString(intlLocale()) }),
+    t("dokon.mod.material.price_m2", { price }),
   ].filter(Boolean).join(" · ");
 }
 

@@ -1,0 +1,208 @@
+"""What a shop may add from the app to the ``materials`` catalogue, kind by kind.
+
+One entry per kind (``SELLER_KINDS``): which ``Material.category`` it becomes, the unit it is sold
+in, whether a photo is required, the family it may switch within on an edit, how the estimate
+prices it, and the check that turns the submitted form into the row's own fields.
+
+How the estimate prices a kind:
+
+* ``smeta_key`` set — the product is a shop price for a fixed estimate line (``plintus``,
+  ``rozetka``, …; ``app.services.smeta_keys``). The row is stored with that key, so the cheapest
+  approved one prices the line (``estimate_catalog.pick_cheapest``).
+* ``smeta_key`` None — the user picks the product by hand in the Studio (paint, tile, boards):
+  the wall or floor it is put on is priced at it, and the median approved product of its
+  category (``estimate_key``, ``"finish:<category>"``) stands in where nobody picked one.
+
+The seller catalogue steps after paint (doors and windows, ceiling, electrical, plumbing,
+plinth/radiator, plaster and the other estimate materials) add an entry here with its
+validator; a fixed ``smeta_key`` is checked against the engine with ``smeta_key_problem``.
+"""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from decimal import ROUND_HALF_UP, Decimal
+from typing import Callable
+
+from fastapi import HTTPException, status
+
+from app.models.material import PAINT_FINISHES, TILE_FINISHES, TILE_SURFACES
+from app.services.smeta_keys import smeta_key_problem
+
+
+@dataclass(frozen=True)
+class KindForm:
+    """The kind-specific fields as the seller sent them (None: not sent)."""
+
+    finish: str | None = None
+    tile_w_mm: int | None = None
+    tile_h_mm: int | None = None
+    surface: str | None = None
+    thickness_mm: float | None = None
+    face_w_mm: int | None = None
+    face_h_mm: int | None = None
+    color_hex: str | None = None
+    pack_qty: float | None = None
+    pack_unit: str | None = None
+    coverage_m2: float | None = None
+    brand: str | None = None
+
+
+# Every field a kind may own; a kind's validator returns all of them (None for those it does
+# not use), so an edit that changes nothing compares equal and no stale field survives.
+KIND_FIELDS = tuple(KindForm.__dataclass_fields__)
+
+
+@dataclass(frozen=True)
+class SellerKind:
+    category: str
+    unit: str
+    family: str
+    photo_required: bool
+    validate: Callable[[KindForm], dict]
+    smeta_key: str | None = None
+    # The fields an edit of an approved row sends back to review, besides category and price.
+    reviewed: tuple[str, ...] = ()
+
+    @property
+    def estimate_key(self) -> str:
+        return self.smeta_key or f"finish:{self.category}"
+
+
+def bad(detail: str) -> HTTPException:
+    return HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=detail)
+
+
+def _empty() -> dict:
+    return {f: None for f in KIND_FIELDS}
+
+
+def _one_decimal(v: float) -> float:
+    # As Numeric(…, 1) keeps it (half up, like Postgres): compared unrounded, a resent 8.25
+    # would differ from the stored 8.3 and re-review an approved row.
+    return float(Decimal(str(v)).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP))
+
+
+def _two_decimals(v: float) -> float:
+    return float(Decimal(str(v)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+
+
+def _refuse_others(form: KindForm, own: tuple[str, ...], message: str) -> None:
+    if any(getattr(form, f) is not None for f in KIND_FIELDS if f not in own):
+        raise bad(message)
+
+
+# --- tile -------------------------------------------------------------------------------------
+MIN_TILE_MM, MAX_TILE_MM = 50, 2000
+# How the 3D floor shines: glossy tile near a mirror, matte tile rougher.
+_TILE_ROUGHNESS = {"glossy": 0.15, "matte": 0.7}
+
+
+def _tile(form: KindForm) -> dict:
+    """A tile needs its finish, size and surface and takes nothing else."""
+    if form.thickness_mm is not None:
+        raise bad("Kafelda qalinlik bo'lmaydi")
+    _refuse_others(form, ("finish", "tile_w_mm", "tile_h_mm", "surface"), "Kafelga bu maydonlar kerak emas")
+    if form.finish not in TILE_FINISHES:
+        raise bad("finish glossy yoki matte bo'lishi kerak")
+    if form.surface not in TILE_SURFACES:
+        raise bad("surface pol, devor yoki both bo'lishi kerak")
+    w, h = form.tile_w_mm, form.tile_h_mm
+    if w is None or h is None:
+        raise bad("tile_w_mm va tile_h_mm kerak")
+    if not (MIN_TILE_MM <= w <= MAX_TILE_MM and MIN_TILE_MM <= h <= MAX_TILE_MM):
+        raise bad("Kafel tomoni 50–2000 mm bo'lishi kerak")
+    return {**_empty(), "finish": form.finish, "tile_w_mm": min(w, h), "tile_h_mm": max(w, h),
+            "surface": form.surface, "pbr_roughness": _TILE_ROUGHNESS[form.finish]}
+
+
+# --- parquet / laminate -----------------------------------------------------------------------
+MIN_THICKNESS_MM, MAX_THICKNESS_MM = 2, 30
+# The floor area a board photo shows (Material.face_w_mm/face_h_mm), mm; as the Studio takes it.
+MIN_FACE_MM, MAX_FACE_MM = 50, 5000
+_BOARD_ROUGHNESS = 0.5
+
+
+def _board(form: KindForm) -> dict:
+    """A board takes an optional thickness and an optional real floor size of its photo
+    (both or neither), so the Studio lays the photo at its size."""
+    if form.face_w_mm is not None or form.face_h_mm is not None:
+        _refuse_others(form, ("thickness_mm", "face_w_mm", "face_h_mm"),
+                       "Parket va laminatda yuza, o'lcham va joy bo'lmaydi")
+    else:
+        _refuse_others(form, ("thickness_mm",), "Parket va laminatda yuza, o'lcham va joy bo'lmaydi")
+    thickness = _one_decimal(form.thickness_mm) if form.thickness_mm is not None else None
+    if thickness is not None and not MIN_THICKNESS_MM <= thickness <= MAX_THICKNESS_MM:
+        raise bad("Qalinlik 2–30 mm bo'lishi kerak")
+    w, h = form.face_w_mm, form.face_h_mm
+    if (w is None) != (h is None) or (w is not None and not (
+            MIN_FACE_MM <= w <= MAX_FACE_MM and MIN_FACE_MM <= h <= MAX_FACE_MM)):
+        raise bad("face_w_mm va face_h_mm birga, 50–5000 mm bo'lishi kerak")
+    return {**_empty(), "thickness_mm": thickness, "face_w_mm": w, "face_h_mm": h,
+            "pbr_roughness": _BOARD_ROUGHNESS}
+
+
+# --- paint ------------------------------------------------------------------------------------
+PAINT_PACK_UNITS = ("litr", "kg")
+MIN_PACK, MAX_PACK = 0.1, 100.0
+MIN_COVERAGE_M2, MAX_COVERAGE_M2 = 1.0, 30.0
+MAX_BRAND = 80
+_HEX = re.compile(r"#[0-9A-Fa-f]{6}")
+# How a painted wall shines in 3D: mat, yarim-mat, glyanets.
+_PAINT_ROUGHNESS = {"matte": 0.85, "satin": 0.5, "glossy": 0.2}
+
+
+def _paint(form: KindForm) -> dict:
+    """A paint is sold by the can: its colour, finish and the can's size (litres or kg) are
+    required; coverage per litre/kg is optional for a litre can and required for a kg one, as
+    the estimate's norm is per litre and a kilogram has no litre we could honestly assume."""
+    _refuse_others(form, ("color_hex", "finish", "pack_qty", "pack_unit", "coverage_m2", "brand"),
+                   "Bo'yoqda o'lcham, joy va qalinlik bo'lmaydi")
+    if form.color_hex is None or not _HEX.fullmatch(form.color_hex):
+        raise bad("Rang #RRGGBB ko'rinishida bo'lishi kerak")
+    if form.finish not in PAINT_FINISHES:
+        raise bad("finish matte, satin yoki glossy bo'lishi kerak")
+    if form.pack_unit not in PAINT_PACK_UNITS:
+        raise bad("Qadoq litr yoki kg bo'lishi kerak")
+    if form.pack_qty is None:
+        raise bad("Qadoq hajmi kerak")
+    pack = _two_decimals(form.pack_qty)
+    if not MIN_PACK <= pack <= MAX_PACK:
+        raise bad("Qadoq 0.1–100 litr/kg bo'lishi kerak")
+    coverage = _two_decimals(form.coverage_m2) if form.coverage_m2 is not None else None
+    if coverage is not None and not MIN_COVERAGE_M2 <= coverage <= MAX_COVERAGE_M2:
+        raise bad("Sarf 1–30 m² bo'lishi kerak")
+    if coverage is None and form.pack_unit == "kg":
+        raise bad("Kg qadoqli bo'yoqqa 1 kg necha m² bo'yashi kerak")
+    brand = (form.brand or "").strip() or None
+    if brand is not None and len(brand) > MAX_BRAND:
+        raise bad("Brend 80 belgidan oshmasin")
+    return {**_empty(), "color_hex": form.color_hex.upper(), "finish": form.finish, "pack_qty": pack,
+            "pack_unit": form.pack_unit, "coverage_m2": coverage, "brand": brand,
+            "pbr_roughness": _PAINT_ROUGHNESS[form.finish]}
+
+
+_TILE_REVIEWED = ("finish", "tile_w_mm", "tile_h_mm", "surface")
+_BOARD_REVIEWED = ("thickness_mm", "face_w_mm", "face_h_mm")
+
+SELLER_KINDS: dict[str, SellerKind] = {
+    "plitka": SellerKind("plitka", "m2", "tile", True, _tile, reviewed=_TILE_REVIEWED),
+    "parket": SellerKind("parket", "m2", "board", True, _board, reviewed=_BOARD_REVIEWED),
+    "laminat": SellerKind("laminat", "m2", "board", True, _board, reviewed=_BOARD_REVIEWED),
+    "boyoq": SellerKind("boyoq", "dona", "paint", False, _paint,
+                        reviewed=("color_hex", "finish", "pack_qty", "pack_unit", "coverage_m2")),
+}
+
+
+def seller_kind(name: str | None) -> SellerKind | None:
+    return SELLER_KINDS.get(name or "")
+
+
+def kind_fields(kind: SellerKind, form: KindForm) -> dict:
+    """The row's own fields for *form* (unit and smeta_key included), or a 422."""
+    fields = kind.validate(form)
+    if kind.smeta_key is not None:
+        problem = smeta_key_problem(kind.smeta_key, kind.unit, fields.get("pack_qty"), fields.get("pack_unit"))
+        if problem:
+            raise bad(problem)
+    return {**fields, "unit": kind.unit, "smeta_key": kind.smeta_key}

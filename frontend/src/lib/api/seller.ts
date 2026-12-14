@@ -311,8 +311,8 @@ export interface PendingMaterial {
   image_url: string | null;
   status: ModerationStatus;
   moderation_note: string | null;
-  /** Tile only. */
-  finish: "glossy" | "matte" | null;
+  /** Tile: glossy | matte. Paint: matte | satin | glossy. */
+  finish: "glossy" | "matte" | "satin" | null;
   tile_w_mm: number | null;
   tile_h_mm: number | null;
   surface: "pol" | "devor" | "both" | null;
@@ -321,6 +321,13 @@ export interface PendingMaterial {
   /** Parquet / laminate only: the floor area its photo shows, mm. */
   face_w_mm?: number | null;
   face_h_mm?: number | null;
+  /** Paint (2026-12-14): sold by the can, `price_uzs` is the can's price; finish matte|satin|glossy. */
+  unit?: string | null;
+  color_hex?: string | null;
+  pack_qty?: number | null;
+  pack_unit?: "litr" | "kg" | string | null;
+  coverage_m2?: number | null;
+  brand?: string | null;
   created_at: string;
   store_id: string;
   store_name: string | null;

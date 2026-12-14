@@ -82,6 +82,7 @@ describe("estimate formulas (QA re-check R10)", () => {
     "Joylashtirilgan sxema bo'yicha o'lchangan (12.34 m, zaxira bilan) = 13 m",
     "8.4 m² (devor B) — o'lchamiga qarab chop etiladi",
     "2 dona × 250 000 so'm",
+    "6.8 m² (devor C) × 2 qatlam ÷ 6.0 m²/kg = 2.2 kg → 1 banka (14 kg)",
   ];
 
   it("translates the formula's words and units and leaves every number as it is", () => {
@@ -379,6 +380,11 @@ describe("estimate text from the 2026-11-18 bathroom test", () => {
       .toBe("4.5 м² − 1.67 м² (под приборами) = 2.83 м² → 2.5 м²");
     expect(localizeFormula("6.8 m² × 2 qatlam ÷ 9.0 m²/litr = 1.5 litr → 1 banka (2.5 litr) = 2.5 litr", ru))
       .toBe("6.8 м² × 2 слоя ÷ 9 м²/л = 1.5 л → 1 банка (2.5 л) = 2.5 л");
+  });
+
+  it("translates a shop's kg paint can (2026-12-14)", () => {
+    expect(localizeFormula("6.8 m² × 2 qatlam ÷ 6.0 m²/kg = 2.2 kg → 1 banka (14 kg)", ru))
+      .toBe("6.8 м² × 2 слоя ÷ 6 м²/кг = 2.2 кг → 1 банка (14 кг)");
   });
 });
 

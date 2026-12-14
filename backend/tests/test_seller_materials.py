@@ -131,10 +131,10 @@ class TestCreate:
         _as(u, [_R(_store(u)), _R(0)])
         assert _post(client, {**TILE, "thickness_mm": "8"}).status_code == 422
 
-    def test_only_tile_and_boards(self, client):
+    def test_only_seller_kinds(self, client):
         u = _user()
         _as(u, [_R(_store(u)), _R(0)])
-        assert _post(client, {**BOARD, "category": "boyoq"}).status_code == 422
+        assert _post(client, {**BOARD, "category": "oboy"}).status_code == 422
 
     def test_price_bounds(self, client):
         for price in ("999", "20000001"):

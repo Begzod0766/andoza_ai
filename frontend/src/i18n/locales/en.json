@@ -3170,6 +3170,12 @@
         "surface_both": "Floor and wall",
         "thickness": "{{mm}} mm",
         "price_m2": "{{price}} so'm/m²",
+        "boyoq": "Paint",
+        "paint_matte": "Matte",
+        "paint_satin": "Satin",
+        "paint_glossy": "Gloss",
+        "litr": "L",
+        "price_can": "{{price}} so'm/can",
         "face": "Photo {{w}}×{{h}} cm"
       }
     },
