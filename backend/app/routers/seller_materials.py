@@ -74,7 +74,7 @@ def _check_price(price: int) -> None:
 def _kind_or_422(category: str | None) -> SellerKind:
     kind = seller_kind(category)
     if kind is None:
-        raise bad("category plitka, parket, laminat, boyoq, eshik yoki deraza bo'lishi kerak")
+        raise bad("category plitka, parket, laminat, boyoq, eshik, deraza, natyajnoy, gipsokarton, profil, led_lenta yoki galtel bo'lishi kerak")
     return kind
 
 

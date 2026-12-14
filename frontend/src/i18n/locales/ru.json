@@ -1110,6 +1110,7 @@
       "rolls_few": "{{count}} рулона",
       "rolls_many": "{{count}} рулонов",
       "shop_board": "Гипсокартон",
+      "shop_film": "Плёнка из магазина",
       "shop_profile": "Профиль каркаса",
       "shop_strip": "LED-лента",
       "shop_pick_note": "Выбранный в магазине товар попадает в смету по цене из каталога магазина.",
@@ -1522,6 +1523,7 @@
       "chiroq": "Светильник",
       "shift": "Потолок",
       "shift_profili": "Профиль потолка",
+      "natyajnoy_shift": "Натяжной потолок",
       "led_lenta": "LED-лента",
       "oboy_devor": "Обои, стена {{wall}}",
       "suvoq_bag": "Штукатурка (гипсовая), мешок {{kg}} кг",
@@ -2898,7 +2900,12 @@
         "mdf": "МДФ",
         "hdf": "ХДФ",
         "kromka": "Кромка",
-        "furnitura": "Мебельная фурнитура"
+        "furnitura": "Мебельная фурнитура",
+        "natyajnoy": "Натяжная плёнка",
+        "gipsokarton": "Гипсокартон",
+        "profil": "Профиль потолка",
+        "led_lenta": "LED-лента",
+        "galtel": "Галтель"
       },
       "unit": {
         "litr": "литр",
@@ -2920,6 +2927,7 @@
         "led_lenta": "LED-лента",
         "kabel": "Кабель",
         "galtel": "Потолочный плинтус",
+        "natyajnoy": "Натяжная плёнка",
         "light": "Светильник: {{name}}",
         "plitka_yelimi": "Плиточный клей",
         "zatirka": "Затирка",
@@ -3317,7 +3325,15 @@
         "frame_pvc": "ПВХ",
         "frame_aluminum": "Алюминий",
         "frame_wood": "Дерево",
-        "glazing": "{{n}}-камерный стеклопакет"
+        "glazing": "{{n}}-камерный стеклопакет",
+        "natyajnoy": "Натяжная плёнка",
+        "gipsokarton": "Гипсокартон",
+        "profil": "Профиль",
+        "led_lenta": "LED-лента",
+        "galtel": "Галтель",
+        "film_matte": "Матовая",
+        "film_glossy": "Глянцевая",
+        "price_sheet": "{{price}} сум/лист"
       }
     },
     "store": {

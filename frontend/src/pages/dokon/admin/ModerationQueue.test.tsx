@@ -200,6 +200,25 @@ describe('admin moderation queue — shop tile and parquet (2026-12-12)', () => 
     }
   })
 
+  it("shows a shop's ceiling materials with what one unit is and its price (2026-12-14)", async () => {
+    const base = { ...tile, finish: null, tile_w_mm: null, tile_h_mm: null, surface: null, unit: 'dona' }
+    const film = { ...base, id: 'mf1', category: 'natyajnoy', name: 'MSD oq', price_uzs: 38000, unit: 'm2',
+      finish: 'glossy', color_hex: '#FFFFFF', brand: 'MSD' }
+    const board = { ...base, id: 'mg1', category: 'gipsokarton', name: 'Knauf GKL', price_uzs: 96000,
+      width_mm: 1200, height_mm: 2500, thickness_mm: 12.5, pack_qty: 3, pack_unit: 'm2' }
+    const cornice = { ...base, id: 'mc1', category: 'galtel', name: 'P-50', price_uzs: 11000, pack_qty: 2,
+      pack_unit: 'm', color_hex: '#F5F5F0' }
+    api.getPendingQueue.mockResolvedValue({ stores: [], furniture: [], materials: [film, board, cornice] })
+    renderQueue()
+    const clean = (el: HTMLElement) => el.textContent?.replace(/\u00a0|\u202f/g, ' ')
+    const filmLine = await screen.findByText(/Kafel Uy · Natyajnoy plyonka/)
+    for (const part of ['MSD', '#FFFFFF', 'Yaltiroq', "38 000 so'm/m²"]) expect(clean(filmLine)).toContain(part)
+    const boardLine = screen.getByText(/Kafel Uy · Gipsokarton/)
+    for (const part of ['1200×2500 mm', '12.5 mm', "96 000 so'm/list"]) expect(clean(boardLine)).toContain(part)
+    const corniceLine = screen.getByText(/Kafel Uy · Galtel/)
+    for (const part of ['2 m', '#F5F5F0', "11 000 so'm/dona"]) expect(clean(corniceLine)).toContain(part)
+  })
+
   it('still works against a server that does not send materials', async () => {
     api.getPendingQueue.mockResolvedValue({ stores: [], furniture: [], ustalar: [usta] })
     renderQueue()

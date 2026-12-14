@@ -13,6 +13,9 @@ KEY_PACK_UNIT: dict[str, str | None] = {
     "suvoq": "kg", "grunt": "kg", "shpatlyovka": "kg",
     "plintus": "m", "gipsokarton": "m2", "profil": "m", "led_lenta": "m",
     "galtel": "m",
+    # A shop's stretch-ceiling film (2026-12-14), sold by the square metre; priced only when the
+    # user picks it in the Studio (smeta._stretch_ceiling_lines), never as the cheapest stand-in.
+    "natyajnoy": "m2",
     # Tile work and waterproofing (spec 2026-11-10)
     "plitka_yelimi": "kg", "zatirka": "kg", "gidro_mastika": "kg", "gidro_lenta": "m",
     # A kitchen backsplash in glass (spec 2026-11-14), priced by the square metre

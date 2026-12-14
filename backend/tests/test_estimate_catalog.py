@@ -275,7 +275,9 @@ class TestSeedData:
                        "sochiq_quritgich_el", "rozetka_ip44", "styajka", "issiq_pol", "termoregulyator", "shtorka_vanna", "dush_shisha", "parda_hammom", "kollektor",
                        # The wall devices (2026-11-18): bathroom_extras_norms.json "electrics" until tagged.
                        "rozetka", "rozetka_2", "rozetka_media", "rozetka_kuch", "vyklyuchatel", "vyklyuchatel_2", "shchit",
-                       "avtomat_32", "kabel_kuch"}
+                       "avtomat_32", "kabel_kuch",
+                       # A shop's stretch film (2026-12-14): priced only when picked, else the norm by finish.
+                       "natyajnoy"}
         assert set(seed.KEY_PACK_UNIT) - admin_added <= keys
         assert {f"light:{t}" for t in LIGHT_CATALOG_PRICES_UZS} <= keys
 

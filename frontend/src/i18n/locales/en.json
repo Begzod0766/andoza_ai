@@ -1084,6 +1084,7 @@
       "rolls_one": "{{count}} roll",
       "rolls_other": "{{count}} rolls",
       "shop_board": "Plasterboard",
+      "shop_film": "Shop film",
       "shop_profile": "Frame profile",
       "shop_strip": "LED strip",
       "shop_pick_note": "A product chosen from the shop goes into the estimate at its shop catalog price.",
@@ -1490,6 +1491,7 @@
       "chiroq": "Light fixture",
       "shift": "Ceiling",
       "shift_profili": "Ceiling profile",
+      "natyajnoy_shift": "Stretch ceiling",
       "led_lenta": "LED strip",
       "oboy_devor": "Wallpaper, wall {{wall}}",
       "suvoq_bag": "Plaster (gypsum), {{kg}} kg bag",
@@ -2782,7 +2784,12 @@
         "mdf": "MDF",
         "hdf": "HDF",
         "kromka": "Edge banding",
-        "furnitura": "Furniture fittings"
+        "furnitura": "Furniture fittings",
+        "natyajnoy": "Stretch film",
+        "gipsokarton": "Plasterboard",
+        "profil": "Ceiling profile",
+        "led_lenta": "LED strip",
+        "galtel": "Cornice"
       },
       "unit": {
         "litr": "liter",
@@ -2804,6 +2811,7 @@
         "led_lenta": "LED strip",
         "kabel": "Cable",
         "galtel": "Cornice",
+        "natyajnoy": "Stretch film",
         "light": "Light fixture: {{name}}",
         "plitka_yelimi": "Tile adhesive",
         "zatirka": "Grout",
@@ -3201,7 +3209,15 @@
         "frame_pvc": "PVC",
         "frame_aluminum": "Aluminium",
         "frame_wood": "Wood",
-        "glazing": "{{n}} panes"
+        "glazing": "{{n}} panes",
+        "natyajnoy": "Stretch film",
+        "gipsokarton": "Plasterboard",
+        "profil": "Profile",
+        "led_lenta": "LED strip",
+        "galtel": "Cornice",
+        "film_matte": "Matte",
+        "film_glossy": "Glossy",
+        "price_sheet": "{{price}} so'm/sheet"
       }
     },
     "store": {
