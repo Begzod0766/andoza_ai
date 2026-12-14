@@ -75,6 +75,13 @@ class WallElement(BaseModel):
     hinge: Literal["start", "end"] | None = None
     # in = opens into this room, out = away from it, both = double-acting.
     swing: Literal["in", "out", "both"] | None = None
+    # ── A shop's door or window picked for this opening in the Studio («Do'kondan tanlang»,
+    # 2026-12-14): the product (a `materials` row of category eshik, or deraza for a window or a
+    # balcony door) the estimate prices by the piece, and its photo the Studio draws on the leaf
+    # or in the window. Both absent on an opening with a built-in style.
+    shop_material_id: str | None = Field(
+        default=None, pattern=r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
+    shop_photo_url: str | None = Field(default=None, max_length=500, pattern=r"^(https?://|/)\S+$")
 
     @model_validator(mode="after")
     def _door_fields_only_on_doors(self) -> "WallElement":

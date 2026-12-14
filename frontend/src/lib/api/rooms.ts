@@ -20,6 +20,9 @@ export interface WallElement {
   /** Hinge jamb: nearer `vertices[i]` (start) or `vertices[i + 1]` (end). */
   hinge?: "start" | "end" | null;
   swing?: "in" | "out" | "both" | null;
+  /** A shop door or window picked for the opening (lib/shopOpenings), and its photo. */
+  shop_material_id?: string | null;
+  shop_photo_url?: string | null;
 }
 
 export interface RoomWall {

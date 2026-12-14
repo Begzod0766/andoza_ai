@@ -62,6 +62,11 @@ export interface WallElement {
   sashes?: 1 | 2
   /** Window only: type id from the windowStyles catalog (sash/transom layout). */
   styleId?: string
+  /** A shop's door or window picked for this opening («Do'kondan tanlang», 2026-12-14,
+   *  lib/shopOpenings): the product the estimate prices by the piece, and its photo the 3D lays
+   *  on the leaf or in the window. Cleared when a built-in style is picked. */
+  shopMaterialId?: string
+  shopPhotoUrl?: string
   // ── Render-only. Set by lib/borrowedOpenings on the geometry handed to the
   //    shell renderer, NEVER on the store's geometry, so none of these is ever
   //    saved, counted by the smeta or offered to the editor. ──
@@ -473,6 +478,9 @@ export interface RoomPayloadGeometry {
       door_kind?: string | null
       hinge?: string | null
       swing?: string | null
+      /** A shop door or window picked for the opening, and its photo. */
+      shop_material_id?: string | null
+      shop_photo_url?: string | null
     }>
   }>
   /** Polygon corners as [x, z] in METRES, counter-clockwise. */

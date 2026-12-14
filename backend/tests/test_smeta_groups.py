@@ -23,7 +23,8 @@ class TestTable:
         source = (Path(sg.__file__).parent / "smeta.py").read_text()
         emitted = set(re.findall(r'category="(\w+)"', source))
         assert emitted  # the pattern found something
-        missing = {c for c in emitted if sg.group_key_for(c) == "boshqa"}
+        # Mapped on purpose to "boshqa" (a shop door or window, beside its fitting work) is fine.
+        missing = {c for c in emitted if c not in sg.CATEGORY_TO_GROUP}
         assert missing == set()
 
     def test_every_group_has_a_label_and_a_colour(self):

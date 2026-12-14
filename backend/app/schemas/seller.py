@@ -186,6 +186,15 @@ class SellerMaterialOut(BaseModel):
     pack_unit: str | None = None
     coverage_m2: float | None = None
     brand: str | None = None
+    # Door / window (2026-12-14): its size in mm, a door's kind and use, a window's scheme,
+    # frame and panes; `price_uzs` is per piece.
+    width_mm: int | None = None
+    height_mm: int | None = None
+    door_kind: str | None = None
+    door_use: str | None = None
+    window_opening: str | None = None
+    frame_material: str | None = None
+    glazing: int | None = None
     created_at: datetime
 
 

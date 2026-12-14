@@ -182,6 +182,24 @@ describe('admin moderation queue — shop tile and parquet (2026-12-12)', () => 
     }
   })
 
+  it("shows a shop's door and window with size, kind and price per piece (2026-12-14)", async () => {
+    const base = { ...tile, finish: null, tile_w_mm: null, tile_h_mm: null, surface: null, unit: 'dona' }
+    const door = { ...base, id: 'md1', category: 'eshik', name: 'MDF eshik', price_uzs: 1450000, width_mm: 800,
+      height_mm: 2000, door_kind: 'sliding', door_use: 'kirish', brand: 'Porta' }
+    const win = { ...base, id: 'mw1', category: 'deraza', name: 'PVX deraza', price_uzs: 2100000, width_mm: 1200,
+      height_mm: 1400, window_opening: 'tilt_turn', frame_material: 'pvc', glazing: 2 }
+    api.getPendingQueue.mockResolvedValue({ stores: [], furniture: [], materials: [door, win] })
+    renderQueue()
+    const doorLine = await screen.findByText(/Kafel Uy · Eshik/)
+    for (const part of ['Porta', '800×2000 mm', "Ko'chma", 'Kirish', "1 450 000 so'm/dona"]) {
+      expect(doorLine.textContent?.replace(/\u00a0|\u202f/g, ' ')).toContain(part)
+    }
+    const winLine = screen.getByText(/Kafel Uy · Deraza/)
+    for (const part of ['1200×1400 mm', 'Burilib-qayriladigan', 'PVX', '2 qavat oyna', "2 100 000 so'm/dona"]) {
+      expect(winLine.textContent?.replace(/\u00a0|\u202f/g, ' ')).toContain(part)
+    }
+  })
+
   it('still works against a server that does not send materials', async () => {
     api.getPendingQueue.mockResolvedValue({ stores: [], furniture: [], ustalar: [usta] })
     renderQueue()

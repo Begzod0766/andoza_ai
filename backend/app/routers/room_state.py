@@ -29,7 +29,7 @@ from app.schemas.estimate import EstimateLine
 from app.schemas.room_state import RoomStateIn, RoomStateOut, RoomStatePatch
 from app.services.estimate_catalog import load_estimate_catalog
 from app.services.delta import compute_delta
-from app.services.smeta import ComputedLine, wall_tile_product_ids
+from app.services.smeta import ComputedLine, picked_product_ids
 from app.services.room_access import get_owned_room
 from app.services.room_rows import get_or_create_room_row
 
@@ -54,7 +54,7 @@ async def _get_or_default_state(room_id: UUID, db: DbSession) -> RoomState:
 async def _load_materials_for_room(room, db: DbSession) -> dict[str, Material]:
     surfaces: dict = room.surfaces or {}
     # The surfaces' products, and the shop tiles picked for tiled walls (priced at their own price).
-    raw_ids = [v for v in surfaces.values() if v] + wall_tile_product_ids(room)
+    raw_ids = [v for v in surfaces.values() if v] + picked_product_ids(room)
     if not raw_ids:
         return {}
     try:

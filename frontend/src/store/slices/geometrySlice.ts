@@ -106,6 +106,11 @@ export const createGeometrySlice: StateCreator<
   },
 
   updateElement(wallId, elementId, patch) {
+    // A built-in style picked on an opening replaces a shop door or window picked on it
+    // (lib/shopOpenings): the two never mix, and the estimate stops pricing the shop's.
+    if ('styleId' in patch && !('shopMaterialId' in patch)) {
+      patch = { ...patch, shopMaterialId: undefined, shopPhotoUrl: undefined }
+    }
     set((state) => withRails(state, {
       isDirty: true,
       geometry: {

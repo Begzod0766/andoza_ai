@@ -823,7 +823,14 @@
     },
     "opening": {
       "aria": "{{name}} — wall {{wall}}. Select: Enter, move: arrow keys, delete: Delete",
-      "sheet_title": "{{kind}} · {{wall}}"
+      "sheet_title": "{{kind}} · {{wall}}",
+      "shop_kind_door": "doors",
+      "shop_kind_window": "windows",
+      "shop_none": "No shop {{kind}} fit this size",
+      "shop_clear": "Remove",
+      "shop_size": "{{w}}×{{h}} mm",
+      "shop_price": "{{price}} so'm / pc",
+      "shop_note": "A door or window picked from a shop goes into the estimate at the shop's price, per piece."
     },
     "tabs": {
       "smeta": "Estimate",
@@ -3176,7 +3183,25 @@
         "paint_glossy": "Gloss",
         "litr": "L",
         "price_can": "{{price}} so'm/can",
-        "face": "Photo {{w}}×{{h}} cm"
+        "face": "Photo {{w}}×{{h}} cm",
+        "eshik": "Door",
+        "deraza": "Window",
+        "size_mm": "{{w}}×{{h}} mm",
+        "price_piece": "{{price}} so'm/pc",
+        "door_hinged": "Single hinged",
+        "door_double_hinged": "Double hinged",
+        "door_sliding": "Sliding",
+        "door_double_sliding": "Double sliding",
+        "use_ichki": "Interior",
+        "use_kirish": "Entrance",
+        "window_fixed": "Fixed",
+        "window_casement": "Casement",
+        "window_tilt_turn": "Tilt and turn",
+        "window_sliding": "Sliding",
+        "frame_pvc": "PVC",
+        "frame_aluminum": "Aluminium",
+        "frame_wood": "Wood",
+        "glazing": "{{n}} panes"
       }
     },
     "store": {

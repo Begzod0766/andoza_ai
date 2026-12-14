@@ -150,6 +150,8 @@ export function apiGeometryToStoreGeometry(
               ? { hinge: apiHingeToStore(e.hinge, startIsLeft) }
               : {}),
             ...(isDoorSwing(e.swing) ? { swing: e.swing } : {}),
+            ...(e.shop_material_id ? { shopMaterialId: e.shop_material_id } : {}),
+            ...(e.shop_photo_url ? { shopPhotoUrl: e.shop_photo_url } : {}),
           }
         }),
       }
@@ -191,6 +193,9 @@ export function storeGeometryToApiGeometry(geometry: RoomGeometry): RoomGeometry
           ...(e.doorKind ? { door_kind: e.doorKind } : {}),
           ...(e.hinge && e.type !== 'deraza' ? { hinge: storeHingeToApi(e.hinge, startIsLeft) } : {}),
           ...(e.swing ? { swing: e.swing } : {}),
+          // A shop door or window picked for it (lib/shopOpenings), sent only when there is one.
+          ...(e.shopMaterialId ? { shop_material_id: e.shopMaterialId } : {}),
+          ...(e.shopMaterialId && e.shopPhotoUrl ? { shop_photo_url: e.shopPhotoUrl } : {}),
         })),
       }
     }),

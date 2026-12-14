@@ -328,6 +328,15 @@ export interface PendingMaterial {
   pack_unit?: "litr" | "kg" | string | null;
   coverage_m2?: number | null;
   brand?: string | null;
+  /** Door / window (2026-12-14), sold by the piece: size in mm, a door's kind and use, a
+   *  window's opening scheme, frame material and panes. */
+  width_mm?: number | null;
+  height_mm?: number | null;
+  door_kind?: string | null;
+  door_use?: string | null;
+  window_opening?: string | null;
+  frame_material?: string | null;
+  glazing?: number | null;
   created_at: string;
   store_id: string;
   store_name: string | null;

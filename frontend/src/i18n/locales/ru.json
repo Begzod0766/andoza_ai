@@ -841,7 +841,14 @@
     },
     "opening": {
       "aria": "{{name}} — стена {{wall}}. Выбрать: Enter, переместить: стрелки, удалить: Delete",
-      "sheet_title": "{{kind}} · {{wall}}"
+      "sheet_title": "{{kind}} · {{wall}}",
+      "shop_kind_door": "дверей",
+      "shop_kind_window": "окон",
+      "shop_none": "Под этот размер в магазинах нет {{kind}}",
+      "shop_clear": "Убрать",
+      "shop_size": "{{w}}×{{h}} мм",
+      "shop_price": "{{price}} сум / шт",
+      "shop_note": "Выбранные в магазине дверь или окно попадают в смету по цене магазина, поштучно."
     },
     "tabs": {
       "smeta": "Смета",
@@ -3292,7 +3299,25 @@
         "paint_glossy": "Глянцевая",
         "litr": "л",
         "price_can": "{{price}} сум/банка",
-        "face": "Фото {{w}}×{{h}} см"
+        "face": "Фото {{w}}×{{h}} см",
+        "eshik": "Дверь",
+        "deraza": "Окно",
+        "size_mm": "{{w}}×{{h}} мм",
+        "price_piece": "{{price}} сум/шт",
+        "door_hinged": "Распашная",
+        "door_double_hinged": "Двустворчатая",
+        "door_sliding": "Раздвижная",
+        "door_double_sliding": "Двойная раздвижная",
+        "use_ichki": "Межкомнатная",
+        "use_kirish": "Входная",
+        "window_fixed": "Глухое",
+        "window_casement": "Поворотное",
+        "window_tilt_turn": "Поворотно-откидное",
+        "window_sliding": "Раздвижное",
+        "frame_pvc": "ПВХ",
+        "frame_aluminum": "Алюминий",
+        "frame_wood": "Дерево",
+        "glazing": "{{n}}-камерный стеклопакет"
       }
     },
     "store": {
