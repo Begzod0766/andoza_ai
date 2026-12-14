@@ -5,7 +5,7 @@ import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import { useRoomStore } from "@/store/roomStore";
 import type { RoomGeometry, TowelRail } from "@/store/types";
 import { wallWalk } from "@/lib/plumbingRuns";
-import { isElectricRail, railSize } from "@/lib/towelRail";
+import { isElectricRail, railColour, railSize } from "@/lib/towelRail";
 import { noRaycast } from "./constants";
 import { clashRedShown } from "@/lib/plumbingStageOn";
 import { clashColor, clashMetalness } from "@/lib/wallItemClash";
@@ -29,7 +29,6 @@ const OFF_WALL = 0.03;
 const RUNG_INSET = 0.05;
 const UPRIGHT_R = 0.012;
 const RUNG_R = 0.009;
-const CHROME = "#C9CDD2";
 /** The hit area reaches this far past the rail all round, in total per side pair, metres: room for a fingertip. */
 const HIT_MARGIN = 0.16;
 
@@ -144,6 +143,8 @@ export function TowelRails3D({ controlsRef, hiddenWalls, onSelect }: {
   const { bind: holdBind, wasHeld } = useHoldToDelete();
   const selected = useFixtureSelection((s) => (s.sel?.kind === "rail" ? s.sel.id : null));
   const towelRails = useRoomStore((s) => s.towelRails);
+  // The shop rail picked for each kind tints its rails (2026-12-14); chrome otherwise.
+  const railColors = useRoomStore((s) => s.designState.railColors);
   const geometry = useRoomStore((s) => s.geometry);
   const moveTowelRail = useRoomStore((s) => s.moveTowelRail);
   // Caught and dragged in a plumbing stage, with a phone's sheet closed too (#359).
@@ -226,7 +227,7 @@ export function TowelRails3D({ controlsRef, hiddenWalls, onSelect }: {
             {bars.map((b, i) => (
               <mesh key={i} position={[b.x, b.y, 0]} rotation={b.vertical ? [0, 0, 0] : [0, 0, Math.PI / 2]} castShadow raycast={noRaycast}>
                 <cylinderGeometry args={[b.vertical ? UPRIGHT_R : RUNG_R, b.vertical ? UPRIGHT_R : RUNG_R, b.length, 12]} />
-                <meshStandardMaterial color={clashColor(CHROME, red, !!clashes[rail.id])} metalness={clashMetalness(0.9, red, !!clashes[rail.id])} roughness={0.25} />
+                <meshStandardMaterial color={clashColor(railColour(rail, railColors), red, !!clashes[rail.id])} metalness={clashMetalness(0.9, red, !!clashes[rail.id])} roughness={0.25} />
               </mesh>
             ))}
             {/* Selected (PR2): furniture's blue line round each bar, and its card over the rail. */}

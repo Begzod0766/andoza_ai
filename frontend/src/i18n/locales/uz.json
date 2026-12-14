@@ -1313,6 +1313,7 @@
       "rail_size_option": "{{w}}×{{h}} sm",
       "rail_size_no_room": "Bu o'lcham devorga sig'maydi",
       "rail_shop": "Do'kondan: suvli sochiq quritgich",
+      "part_shop": "Do'kondan: {{name}}",
       "rail_shop_el": "Do'kondan: elektr sochiq quritgich",
       "rail_own": "quritgichniki",
       "rail_no_room": "Devorda sochiq quritgich uchun joy yo'q.",
@@ -2798,7 +2799,13 @@
         "vyklyuchatel": "Kalit (vyklyuchatel)",
         "kabel": "Kabel",
         "shchit": "Elektr shchiti",
-        "chiroq": "Chiroq (yoritgich)"
+        "chiroq": "Chiroq (yoritgich)",
+        "smesitel": "Smesitel",
+        "sifon": "Sifon va trap",
+        "sochiq_quritgich": "Sochiq quritgich",
+        "boyler": "Boyler",
+        "installyatsiya": "Installyatsiya",
+        "santex_qism": "Santexnika qismi"
       },
       "unit": {
         "litr": "litr",
@@ -3232,6 +3239,13 @@
         "kabel": "Kabel",
         "shchit": "Elektr shchiti",
         "chiroq": "Chiroq (yoritgich)",
+        "smesitel": "Smesitel",
+        "sifon": "Sifon va trap",
+        "sochiq_quritgich": "Sochiq quritgich",
+        "boyler": "Boyler",
+        "installyatsiya": "Installyatsiya",
+        "santex_qism": "Santexnika qismi",
+        "volume_l": "{{n}} l",
         "cable_mm2": "3×{{mm2}} mm²",
         "modules": "{{n}} modul",
         "price_metre": "{{price}} so'm/m"

@@ -4,12 +4,13 @@ import { useRoomStore } from "@/store/roomStore";
 import { getMaterials, type Material } from "@/lib/api/materials";
 import { intlLocale } from "@/i18n";
 import type { LightTypeId } from "@/lib/lightCatalog";
+import type { PlumbingSmetaKey } from "@/lib/plumbingParts";
 
 /** The estimate lines the studio lets the user price with a shop product of their own
  *  choosing: the pick is kept in surfaces["smeta:<key>"], which the smeta engine reads
  *  (app.services.smeta.PICKED_PRODUCT_PREFIX) in place of the shop's cheapest product. */
 export type PickableSmetaKey = "gipsokarton" | "profil" | "led_lenta" | "galtel" | "sochiq_quritgich" | "sochiq_quritgich_el" | "suvoq" | "natyajnoy"
-  | ElectricalSmetaKey;
+  | ElectricalSmetaKey | PlumbingSmetaKey;
 
 /** The wall devices, cables and light fixtures (seller catalogue step 4, 2026-12-14); a light's
  *  pick prices every light of its type in the room. */
@@ -92,6 +93,9 @@ export function ShopPickList({ smetaKey, title, onPick }: {
 /** What one selling unit is, when the product says: a sheet's size, else a piece's length or area. */
 export function unitSize(m: Material): string | null {
   if (m.cable_mm2) return `3×${m.cable_mm2} mm²`;
+  // A water heater's tank, a towel rail's size (2026-12-14).
+  if (m.volume_l) return `${m.volume_l} L`;
+  if (m.width_mm && m.height_mm && !m.pack_unit) return `${m.width_mm}×${m.height_mm} mm`;
   if (m.width_mm && m.height_mm && m.pack_unit === "m2") return `${m.width_mm}×${m.height_mm} mm`;
   if (m.pack_qty && m.pack_unit === "m") return `${m.pack_qty} m`;
   if (m.pack_qty && m.pack_unit === "m2") return `${m.pack_qty} m²`;

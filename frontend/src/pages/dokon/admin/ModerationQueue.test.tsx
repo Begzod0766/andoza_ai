@@ -239,6 +239,25 @@ describe('admin moderation queue — shop tile and parquet (2026-12-12)', () => 
     expect(clean(screen.getByText(/Kafel Uy · Chiroq/))).toContain('Osma chiroq')
   })
 
+  it("shows a shop's plumbing parts with their variant, size or tank (2026-12-14)", async () => {
+    const base = { ...tile, finish: null, tile_w_mm: null, tile_h_mm: null, surface: null, unit: 'dona' }
+    const mixer = { ...base, id: 'mp1', category: 'smesitel', name: 'Eurosmart', price_uzs: 850000,
+      smeta_key: 'smesitel_oshxona', color_hex: '#C9CDD2', brand: 'Grohe' }
+    const rail = { ...base, id: 'mp2', category: 'sochiq_quritgich', name: 'Foxtrot', price_uzs: 1200000,
+      smeta_key: 'sochiq_quritgich_el', width_mm: 500, height_mm: 800 }
+    const heater = { ...base, id: 'mp3', category: 'boyler', name: 'Pro1', price_uzs: 2400000, smeta_key: 'boyler', volume_l: 80 }
+    const part = { ...base, id: 'mp4', category: 'santex_qism', name: 'Valtec', price_uzs: 180000, smeta_key: 'reduktor' }
+    api.getPendingQueue.mockResolvedValue({ stores: [], furniture: [], materials: [mixer, rail, heater, part] })
+    renderQueue()
+    const clean = (el: HTMLElement) => el.textContent?.replace(/\u00a0|\u202f/g, ' ')
+    const mixerLine = await screen.findByText(/Kafel Uy · Smesitel/)
+    for (const part of ['Oshxona smesiteli', 'Grohe', '#C9CDD2', "850 000 so'm/dona"]) expect(clean(mixerLine)).toContain(part)
+    const railLine = screen.getByText(/Kafel Uy · Sochiq quritgich/)
+    for (const part of ['Elektr sochiq quritgich', '500×800 mm']) expect(clean(railLine)).toContain(part)
+    expect(clean(screen.getByText(/Kafel Uy · Boyler/))).toContain('80 l')
+    expect(clean(screen.getByText(/Kafel Uy · Santexnika qismi/))).toContain('Bosim reduktori')
+  })
+
   it('still works against a server that does not send materials', async () => {
     api.getPendingQueue.mockResolvedValue({ stores: [], furniture: [], ustalar: [usta] })
     renderQueue()

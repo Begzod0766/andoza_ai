@@ -248,7 +248,14 @@ PICKED_PRODUCT_PREFIX = "smeta:"
 ELECTRICAL_PICKABLE_KEYS: frozenset[str] = frozenset(
     {"rozetka", "rozetka_2", "rozetka_media", "rozetka_kuch", "vyklyuchatel", "vyklyuchatel_2", "shchit",
      "kabel", "kabel_kuch"} | {f"light:{t}" for t in LIGHT_CATALOG_PRICES_UZS})
-PICKABLE_SMETA_KEYS: frozenset[str] = frozenset({"gipsokarton", "profil", "led_lenta", "galtel", "sochiq_quritgich", "sochiq_quritgich_el", "suvoq", "natyajnoy"}) | ELECTRICAL_PICKABLE_KEYS
+# The plumbing parts (seller catalogue step 5, 2026-12-14): a pick prices that part's line in the room
+# (a fixture's mixer, trap or hose, the WC frame, a machine's tap, the heater, the inlet parts, the collector).
+PLUMBING_PICKABLE_KEYS: frozenset[str] = frozenset(
+    {"smesitel_rakovina", "smesitel_oshxona", "smesitel_vanna", "smesitel_dush", "smesitel_bide",
+     "sifon_rakovina", "sifon_oshxona", "sifon_vanna", "sifon_dush", "trap_pol", "gofra_unitaz", "sifon_kir",
+     "sifon_idish", "kran_kir", "kran_idish", "podvodka", "kollektor", "hisoblagich_suv", "filtr_suv", "reduktor",
+     "klapan_teskari", "boyler", "installyatsiya", "sochiq_quritgich", "sochiq_quritgich_el"})
+PICKABLE_SMETA_KEYS: frozenset[str] = frozenset({"gipsokarton", "profil", "led_lenta", "galtel", "suvoq", "natyajnoy"}) | ELECTRICAL_PICKABLE_KEYS | PLUMBING_PICKABLE_KEYS
 
 
 def _is_wall_surface_key(key: str) -> bool:
@@ -4373,9 +4380,10 @@ def compute_estimate(
     furniture = _furniture_lines(room, catalog)
     lines.extend(furniture)
     lines.extend(_assembly_work_lines(room, catalog, furniture))
-    # A towel rail the user picked from a shop (2026-11-15) prices the rails in place of the cheapest.
-    rail_picks = {k: v for k, v in picked.items() if k in ("sochiq_quritgich", "sochiq_quritgich_el")}
-    lines.extend(_plumbing_lines(room, {**catalog, **rail_picks}))
+    # A towel rail the user picked from a shop (2026-11-15), and every other plumbing part (2026-12-14),
+    # prices its line in place of the cheapest.
+    plumbing_picks = {k: v for k, v in picked.items() if k in PLUMBING_PICKABLE_KEYS}
+    lines.extend(_plumbing_lines(room, {**catalog, **plumbing_picks}))
     lines.extend(_owned_work_lines(room, catalog))
     # 4a. Heating radiators placed in the studio (part D, 2026-12-06), in any room.
     lines.extend(_radiator_lines(room))

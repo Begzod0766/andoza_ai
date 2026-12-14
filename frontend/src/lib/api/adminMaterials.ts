@@ -127,6 +127,13 @@ export const MATERIAL_CATEGORIES: LabelledOption[] = [
   { id: "kabel", labelKey: "dokon.admin.category.kabel" },
   { id: "shchit", labelKey: "dokon.admin.category.shchit" },
   { id: "chiroq", labelKey: "dokon.admin.category.chiroq" },
+  // A shop's own plumbing parts (2026-12-14); the variant is the row's smeta key.
+  { id: "smesitel", labelKey: "dokon.admin.category.smesitel" },
+  { id: "sifon", labelKey: "dokon.admin.category.sifon" },
+  { id: "sochiq_quritgich", labelKey: "dokon.admin.category.sochiq_quritgich" },
+  { id: "boyler", labelKey: "dokon.admin.category.boyler" },
+  { id: "installyatsiya", labelKey: "dokon.admin.category.installyatsiya" },
+  { id: "santex_qism", labelKey: "dokon.admin.category.santex_qism" },
 ];
 
 export const MATERIAL_UNITS: LabelledOption[] = [
