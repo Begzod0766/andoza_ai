@@ -246,9 +246,11 @@ def render_room_image(
     return asyncio.run(_render_room_image(user_id, source_key, content_type, prompt, room_id))
 
 
-async def _keep_remote_image(user_id: str, url: str) -> tuple[str, str]:
+async def _keep_remote_image(user_id: str, url: str, *, wrap_pad: float | None = None) -> tuple[str, str]:
     """Copy a provider-hosted image into our storage. The provider's link is not
-    ours to keep alive. Returns (storage key, public url)."""
+    ours to keep alive. Returns (storage key, public url). ``wrap_pad`` is the share of
+    the width a panorama was padded by before it was rendered (see pano_seam): the
+    padding is laid back over the left edge before the picture is kept."""
     import uuid
 
     import httpx
@@ -258,12 +260,15 @@ async def _keep_remote_image(user_id: str, url: str) -> tuple[str, str]:
     async with httpx.AsyncClient(timeout=60.0) as http:
         fetched = await http.get(url)
         fetched.raise_for_status()
-    from app.services.pano_seam import make_wrap_seamless
+    from app.services.pano_seam import make_wrap_seamless, unwrap_padded
 
     key = f"renders/{user_id}/{uuid.uuid4()}.jpg"
     # The render service does not know a 360 picture's edges meet, so its left and right
-    # edge differ in tone and show as a line through the room: see pano_seam.
-    content = make_wrap_seamless(fetched.content)
+    # edge differ in shape and tone and show as a line through the room: see pano_seam.
+    content = fetched.content
+    if wrap_pad:
+        content = unwrap_padded(content, wrap_pad)
+    content = make_wrap_seamless(content)
     return key, await upload_file(content, key, content_type="image/jpeg")
 
 
@@ -313,11 +318,17 @@ async def _render_room_image(
 ) -> dict:
     from app.core.storage import delete_file, download_file
     from app.services.myarchitect import MyArchitectError, get_myarchitect_client, to_data_uri
+    from app.services.pano_seam import pad_for_wrap
 
     try:
         source = await download_file(source_key)
         client = get_myarchitect_client()
         image = to_data_uri(source, content_type)
+        # A 360 panorama (2:1, as the Studio sends) goes out with a strip of its left edge after
+        # its right edge, so its two ends come back drawn as one: see pano_seam. A plain frame
+        # goes as it is.
+        padded = pad_for_wrap(source)
+        render_image, wrap_pad = (to_data_uri(padded[0], "image/jpeg"), padded[1]) if padded else (image, None)
 
         # No prompt from the user: have the API describe the scene (one cent).
         # Best-effort — a failed description must not cost the user the render.
@@ -329,8 +340,8 @@ async def _render_room_image(
                 logger.warning("render_room_image auto_prompt skipped user=%s: %s", user_id, exc)
                 used_prompt = None
 
-        result_url = await client.render_interior(image, prompt=used_prompt, output_format="jpg")
-        key, url = await _keep_remote_image(user_id, result_url)
+        result_url = await client.render_interior(render_image, prompt=used_prompt, output_format="jpg")
+        key, url = await _keep_remote_image(user_id, result_url, wrap_pad=wrap_pad)
         await _save_render(user_id, key=key, url=url, kind="render", room_id=room_id, prompt=used_prompt)
         # Best-effort: the picture is saved and returned either way.
         try:
