@@ -101,9 +101,9 @@ def _plinth_row(store, **kw):
 
 
 def _radiator_row(store, **kw):
-    return _row(store, category="radiator", unit="dona", finish=None, tile_w_mm=None, tile_h_mm=None,
-                surface=None, smeta_key="radiator", body_material="bimetal", sections=10, heat_w=None,
-                color_hex=None, brand=None, **kw)
+    fields = dict(category="radiator", unit="dona", finish=None, tile_w_mm=None, tile_h_mm=None, surface=None,
+                  smeta_key="radiator", body_material="bimetal", sections=10, heat_w=None, color_hex=None, brand=None)
+    return _row(store, **{**fields, **kw})
 
 
 class TestEdit:
@@ -139,6 +139,25 @@ class TestEdit:
         _as(u, [_R(store), _R(m)])
         assert _patch(client, m.id, {"heat_w": "1900"}).status_code == 200
         assert (m.heat_w, m.status) == (1900, "approved")
+
+    def test_a_bimetal_radiator_can_become_a_steel_panel(self, client):
+        # The app sends the sections empty to clear them, with the panel's size.
+        u = _user()
+        store = _store(u)
+        m = _radiator_row(store, width_mm=None, height_mm=None)
+        _as(u, [_R(store), _R(m), _R(0)])
+        res = _patch(client, m.id, {"body_material": "steel", "sections": "", "width_mm": "800", "height_mm": "500"})
+        assert res.status_code == 200, res.text
+        assert (m.body_material, m.sections, m.width_mm, m.height_mm, m.status) == ("steel", None, 800, 500, "pending")
+
+    def test_a_steel_panel_can_become_sectional(self, client):
+        u = _user()
+        store = _store(u)
+        m = _radiator_row(store, body_material="steel", sections=None, width_mm=800, height_mm=500)
+        _as(u, [_R(store), _R(m), _R(0)])
+        res = _patch(client, m.id, {"body_material": "aluminum", "sections": "8", "width_mm": "", "height_mm": ""})
+        assert res.status_code == 200, res.text
+        assert (m.body_material, m.sections, m.width_mm, m.height_mm) == ("aluminum", 8, None, None)
 
     def test_a_plinth_cannot_become_a_radiator(self, client):
         u = _user()

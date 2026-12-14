@@ -258,9 +258,10 @@ async def update_material(
             "panel_modules": panel_modules, "volume_l": volume_l,
             "body_material": body_material, "sections": sections, "heat_w": heat_w}
     # An empty optional field reaches us as None, the same as one not sent: a brand, coverage or
-    # (a door's or window's) colour sent empty is the seller clearing it.
+    # (a door's or window's) colour sent empty is the seller clearing it; so is a radiator's heat
+    # output, and its sections or size when it turns from sectional to a steel panel or back.
     raw = await request.form()
-    cleared = {f for f in ("brand", "coverage_m2", "color_hex", "heat_w") if f in raw and not str(raw[f]).strip()}
+    cleared = {f for f in ("brand", "coverage_m2", "color_hex", "heat_w", "sections", "width_mm", "height_mm") if f in raw and not str(raw[f]).strip()}
     form = KindForm(**{f: None if f in cleared else sent[f] if sent[f] is not None else stored(f)
                      for f in KIND_FIELDS}, smeta_key=smeta_key if smeta_key is not None else m.smeta_key)
     fields = kind_fields(kind, form)
