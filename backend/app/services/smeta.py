@@ -1220,7 +1220,7 @@ def _uuid_text(raw: object) -> str | None:
 
 def _openings(room: "Room"):
     """Every opening of the room's own geometry, as stored (borrowed ``bare`` ones included)."""
-    for wall in (room.geometry or {}).get("walls", []) or []:
+    for wall in (getattr(room, "geometry", None) or {}).get("walls", []) or []:
         for el in wall.get("elements", []) or []:
             if isinstance(el, dict):
                 yield el
@@ -2205,7 +2205,7 @@ def _opening_product_lines(room: "Room", materials_map: "dict[str, Material] | N
         _make_line(
             label=f"{label}: {material.name_uz}",
             formula=f"{n} dona × {int(material.price_uzs):,} so'm".replace(",", " "),
-            qty=n, unit="dona", price_uzs=int(material.price_uzs), category="boshqa",
+            qty=n, unit="dona", price_uzs=int(material.price_uzs), category="eshik_deraza",
             **_shop(material),
         )
         for material, label, n in picked.values()

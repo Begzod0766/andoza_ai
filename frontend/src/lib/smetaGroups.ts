@@ -39,6 +39,7 @@ const CATEGORY_TO_GROUP: Record<string, GroupKey> = {
   jihoz: "jihoz",
   santexnika: "santexnika",
   chiqindi: "boshqa",
+  eshik_deraza: "boshqa",
 };
 
 /** Segment and icon-bubble colours, one per group (distinct enough to tell apart in a thin bar). */

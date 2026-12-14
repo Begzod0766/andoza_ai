@@ -63,6 +63,8 @@ CATEGORY_TO_GROUP = {
     "jihoz": "jihoz",
     "santexnika": "santexnika",
     "chiqindi": "boshqa",
+    # A shop door or window picked on an opening (2026-12-14), beside the fitting work.
+    "eshik_deraza": "boshqa",
 }
 
 
