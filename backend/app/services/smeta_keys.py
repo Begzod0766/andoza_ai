@@ -58,6 +58,9 @@ KEY_PACK_UNIT: dict[str, str | None] = {
     # the cooker line's 3×6 mm² cable, sold per metre
     "rozetka": None, "rozetka_2": None, "rozetka_media": None, "rozetka_kuch": None, "vyklyuchatel": None, "vyklyuchatel_2": None, "shchit": None, "avtomat_32": None, "kabel_kuch": None,
 }
+# A second pack unit a key may be sold in (2026-12-14, seller step 7): a primer by the litre can, priced
+# only with its own litres per m² (smeta._grunt_line); no density is assumed.
+KEY_ALT_PACK_UNIT: dict[str, str] = {"grunt": "litr"}
 # The sale unit a key with no pack must have.
 _PER_METRE = ("kabel", "kabel_kuch")
 KEY_SALE_UNIT: dict[str, str] = {**{k: "m" for k in _PER_METRE}, **{k: "dona" for k, pack in KEY_PACK_UNIT.items() if pack is None and k not in _PER_METRE}}
@@ -81,6 +84,7 @@ def smeta_key_problem(key: str | None, unit: str, pack_qty: float | None,
             return None if unit == "m" else "kabel metrlab (m) sotilishi kerak"
         return None if unit == KEY_SALE_UNIT[key] else "bu mahsulot donalab sotilishi kerak"
     # A pack only counts for the engine when the product is sold by the pack.
-    if unit == need or (pack_qty is not None and pack_unit == need and unit in _SOLD_BY_PACK_UNITS):
+    if unit == need or (pack_qty is not None and pack_unit in (need, KEY_ALT_PACK_UNIT.get(key))
+                        and unit in _SOLD_BY_PACK_UNITS):
         return None
     return translate_detail("{key} uchun qadoq birligi {need} bo'lishi kerak", key=key, need=need)

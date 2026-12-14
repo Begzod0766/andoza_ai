@@ -1126,7 +1126,16 @@
       "shop_cable_power": "Plita liniyasi kabeli (3×6 mm²)",
       "shop_modules": "{{n}} modul",
       "shop_radiator": "Do'kondagi radiatorlar",
-      "shop_sections": "{{n}} seksiya"
+      "shop_sections": "{{n}} seksiya",
+      "shop_primer": "Do'kondan grunt",
+      "shop_putty": "Do'kondan shpaklyovka",
+      "shop_tile_glue": "Do'kondan kafel yelimi",
+      "shop_grout": "Do'kondan zatirka",
+      "shop_screed": "Do'kondan styajka aralashmasi",
+      "shop_skinali": "Do'kondan skinali",
+      "shop_silicone": "Do'kondan silikon",
+      "shop_mastic": "Do'kondan gidroizolyatsiya mastikasi",
+      "shop_tape": "Do'kondan gidroizolyatsiya lentasi"
     },
     "mebel": {
       "drop_here": "Rasmni qo'yib yuboring",
@@ -2810,7 +2819,17 @@
         "installyatsiya": "Installyatsiya",
         "santex_qism": "Santexnika qismi",
         "plintus": "Plintus",
-        "radiator": "Radiator"
+        "radiator": "Radiator",
+        "suvoq": "Suvoq (shtukaturka)",
+        "shpatlyovka": "Shpaklyovka",
+        "grunt": "Grunt",
+        "plitka_yelimi": "Kafel yelimi",
+        "zatirka": "Zatirka",
+        "gidro_mastika": "Gidroizolyatsiya mastikasi",
+        "gidro_lenta": "Gidroizolyatsiya lentasi",
+        "skinali": "Skinali (shisha fartuk)",
+        "styajka": "Styajka aralashmasi",
+        "silikon": "Sanitariya silikoni"
       },
       "unit": {
         "litr": "litr",
@@ -3266,7 +3285,19 @@
         "plinth_size": "{{h}}×{{w}} mm",
         "cable_mm2": "3×{{mm2}} mm²",
         "modules": "{{n}} modul",
-        "price_metre": "{{price}} so'm/m"
+        "price_metre": "{{price}} so'm/m",
+        "suvoq": "Suvoq (shtukaturka)",
+        "shpatlyovka": "Shpaklyovka",
+        "grunt": "Grunt",
+        "plitka_yelimi": "Kafel yelimi",
+        "zatirka": "Zatirka",
+        "gidro_mastika": "Gidroizolyatsiya mastikasi",
+        "gidro_lenta": "Gidroizolyatsiya lentasi",
+        "skinali": "Skinali (shisha fartuk)",
+        "styajka": "Styajka aralashmasi",
+        "silikon": "Sanitariya silikoni",
+        "consumption": "{{n}} {{unit}}/m²",
+        "price_unit": "{{price}} so'm/{{unit}}"
       }
     },
     "store": {

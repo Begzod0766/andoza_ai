@@ -16,7 +16,7 @@ How the estimate prices a kind:
 Doors and windows (step 2) are picked per opening and priced by the piece, with no stand-in.
 Ceiling materials (step 3) carry the key of the ceiling line they price; the film's key is priced
 only when picked (its colour and gloss are the user's choice). The steps after them (electrical, plumbing,
-plinth/radiator, plaster and the other estimate materials) add an entry here with its
+plinth/radiator, and the building materials of step 7) add an entry here with its
 validator; a fixed ``smeta_key`` is checked against the engine with ``smeta_key_problem``.
 """
 from __future__ import annotations
@@ -60,6 +60,7 @@ class KindForm:
     pack_qty: float | None = None
     pack_unit: str | None = None
     coverage_m2: float | None = None
+    consumption_m2: float | None = None
     brand: str | None = None
     width_mm: int | None = None
     height_mm: int | None = None
@@ -513,6 +514,99 @@ def _radiator(form: KindForm) -> dict:
             "heat_w": form.heat_w, "color_hex": colour, "brand": brand, "pbr_roughness": _METAL_ROUGHNESS}
 
 
+# --- building materials (step 7) --------------------------------------------------------------
+# A mix bought by the pack (a bag, a bucket, a can): the pack's size and, optionally, how much of its
+# unit one m² takes (the estimate's norm otherwise). The ranges are what the products really come in.
+MIX_KG = (1.0, 60.0)
+GROUT_KG = (0.5, 60.0)
+SCREED_KG = (5.0, 60.0)
+PRIMER_LITRES = (1.0, 30.0)
+TAPE_M = (1.0, 100.0)
+# Consumption per m², in the pack's unit: plaster for a 10 mm layer (as the norm is), a litre primer in l/m².
+CONSUMPTION = {"suvoq": (3.0, 20.0), "shpatlyovka": (0.3, 5.0), "grunt": (0.03, 1.0), "plitka_yelimi": (1.0, 10.0),
+               "zatirka": (0.05, 2.0), "gidro_mastika": (0.3, 5.0)}
+_MIX_ROUGHNESS = 0.8
+
+
+def _three_decimals(v: float) -> float:
+    return float(Decimal(str(v)).quantize(Decimal("0.001"), rounding=ROUND_HALF_UP))
+
+
+def _mix(key: str, kg: tuple[float, float], *, litres: bool = False, with_colour: bool = False,
+         with_consumption: bool = True) -> Callable[[KindForm], dict]:
+    """A mix sold by the pack in kg (a primer also in litres, which must then say its l/m²: a kilogram
+    of it has no litre we could honestly assume)."""
+    units = ("kg", "litr") if litres else ("kg",)
+    own = ("pack_qty", "pack_unit", "brand", *(("consumption_m2",) if with_consumption else ()),
+           *(("color_hex",) if with_colour else ()))
+
+    def validate(form: KindForm) -> dict:
+        _refuse_others(form, own, "Bu materialga bu maydonlar kerak emas")
+        if form.pack_unit not in units:
+            raise bad("Qadoq litr yoki kg bo'lishi kerak" if litres else "Qadoq kg bo'lishi kerak")
+        if form.pack_qty is None:
+            raise bad("Qadoq hajmi kerak")
+        pack = _two_decimals(form.pack_qty)
+        low, high = PRIMER_LITRES if form.pack_unit == "litr" else kg
+        if not low <= pack <= high:
+            raise bad("Qadoq hajmi chegaradan tashqarida")
+        consumption = _three_decimals(form.consumption_m2) if form.consumption_m2 is not None else None
+        if consumption is not None:
+            c_low, c_high = CONSUMPTION[key]
+            if not c_low <= consumption <= c_high:
+                raise bad("1 m² ga sarf chegaradan tashqarida")
+        elif form.pack_unit == "litr":
+            raise bad("Litrli gruntga 1 m² ga necha litr ketishi kerak")
+        colour, brand = _colour_and_brand(form) if with_colour else (None, _brand(form))
+        return {**_empty(), "pack_qty": pack, "pack_unit": form.pack_unit, "consumption_m2": consumption,
+                "color_hex": colour, "brand": brand, "pbr_roughness": _MIX_ROUGHNESS}
+
+    return validate
+
+
+def _tape(form: KindForm) -> dict:
+    """Waterproofing tape, sold by the roll: its length in metres."""
+    if form.pack_unit not in (None, "m"):
+        raise bad("Uzunlik metrda bo'lishi kerak")
+    _refuse_others(form, ("pack_qty", "pack_unit", "brand"), "Bu materialga bu maydonlar kerak emas")
+    if form.pack_qty is None:
+        raise bad("Uzunlik kerak")
+    length = _two_decimals(form.pack_qty)
+    if not TAPE_M[0] <= length <= TAPE_M[1]:
+        raise bad("Lenta uzunligi 1–100 m bo'lishi kerak")
+    return {**_empty(), "pack_qty": length, "pack_unit": "m", "brand": _brand(form), "pbr_roughness": _MIX_ROUGHNESS}
+
+
+def _priced_by_unit(form: KindForm) -> dict:
+    """Glass backsplash per m², silicone per tube: a colour and a brand, nothing else."""
+    _refuse_others(form, ("color_hex", "brand"), "Bu materialga bu maydonlar kerak emas")
+    colour, brand = _colour_and_brand(form)
+    return {**_empty(), "color_hex": colour, "brand": brand, "pbr_roughness": _MIX_ROUGHNESS}
+
+
+_PACK_REVIEWED = ("pack_qty", "pack_unit", "consumption_m2")
+
+
+def _building(key: str, unit: str, validate: Callable[[KindForm], dict], reviewed=_PACK_REVIEWED) -> SellerKind:
+    return SellerKind(key, unit, key, False, validate, smeta_key=key, reviewed=reviewed)
+
+
+BUILDING_KINDS: dict[str, SellerKind] = {
+    "suvoq": _building("suvoq", "qop", _mix("suvoq", MIX_KG)),
+    "shpatlyovka": _building("shpatlyovka", "qop", _mix("shpatlyovka", MIX_KG)),
+    "grunt": _building("grunt", "dona", _mix("grunt", MIX_KG, litres=True)),
+    "plitka_yelimi": _building("plitka_yelimi", "qop", _mix("plitka_yelimi", MIX_KG)),
+    "zatirka": _building("zatirka", "dona", _mix("zatirka", GROUT_KG, with_colour=True)),
+    "gidro_mastika": _building("gidro_mastika", "dona", _mix("gidro_mastika", MIX_KG)),
+    "gidro_lenta": _building("gidro_lenta", "rulon", _tape, reviewed=("pack_qty",)),
+    "skinali": _building("skinali", "m2", _priced_by_unit, reviewed=()),
+    # The screed norm is per cm of thickness (extra_works): a product's own rate is not asked.
+    "styajka": _building("styajka", "dona", _mix("styajka", SCREED_KG, with_consumption=False),
+                         reviewed=("pack_qty", "pack_unit")),
+    "silikon": _building("silikon", "dona", _priced_by_unit, reviewed=()),
+}
+
+
 _TILE_REVIEWED = ("finish", "tile_w_mm", "tile_h_mm", "surface")
 _BOARD_REVIEWED = ("thickness_mm", "face_w_mm", "face_h_mm")
 
@@ -579,6 +673,9 @@ SELLER_KINDS: dict[str, SellerKind] = {
                           reviewed=("body_material", "width_mm", "height_mm", "pack_qty")),
     "radiator": SellerKind("radiator", "dona", "radiator", False, _radiator, smeta_key="radiator",
                            reviewed=("body_material", "sections", "width_mm", "height_mm")),
+    # Building materials (step 7): each prices the estimate line it is named after (a pick, else the
+    # cheapest, else the norm), whole packs at the shop's pack price.
+    **BUILDING_KINDS,
 }
 
 

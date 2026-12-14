@@ -182,6 +182,10 @@ export function SuvoqSection({
         </p>
       </div>
 
+      {/* The shops' primer and putty (seller catalogue step 7): a pick prices the estimate's line. */}
+      <ShopPickList smetaKey="grunt" title={t("studio.dp.shop_primer")} />
+      <ShopPickList smetaKey="shpatlyovka" title={t("studio.dp.shop_putty")} />
+
       {/* Which wall the finish lands on */}
       <div>
         <span className="text-[10px] font-bold text-ink-muted uppercase tracking-widest block mb-1.5">

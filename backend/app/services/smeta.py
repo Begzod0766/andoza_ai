@@ -257,8 +257,14 @@ PLUMBING_PICKABLE_KEYS: frozenset[str] = frozenset(
      "klapan_teskari", "boyler", "installyatsiya", "sochiq_quritgich", "sochiq_quritgich_el"})
 # A skirting board and a radiator (step 6, 2026-12-14): a plinth pick prices the skirting line, a
 # radiator pick the room's radiators (_radiator_lines).
+# The building materials (step 7, 2026-12-14): a pick prices its line wherever the estimate uses that key
+# (the wall prep, the tile work, the waterproofing, the backsplash, the screed, the silicone).
+BUILDING_PICKABLE_KEYS: frozenset[str] = frozenset(
+    {"suvoq", "shpatlyovka", "grunt", "plitka_yelimi", "zatirka", "gidro_mastika", "gidro_lenta", "skinali",
+     "styajka", "silikon"})
 PICKABLE_SMETA_KEYS: frozenset[str] = frozenset({"gipsokarton", "profil", "led_lenta", "galtel", "suvoq", "natyajnoy",
-                                                  "plintus", "radiator"}) | ELECTRICAL_PICKABLE_KEYS | PLUMBING_PICKABLE_KEYS
+                                                  "plintus", "radiator"}) | ELECTRICAL_PICKABLE_KEYS | PLUMBING_PICKABLE_KEYS \
+    | BUILDING_PICKABLE_KEYS
 
 
 def _is_wall_surface_key(key: str) -> bool:
@@ -629,6 +635,26 @@ def _shop(material: "Material | None") -> dict:
 # Wall-prep line-item computation functions (suvoq → shpaklovka stages)
 # ---------------------------------------------------------------------------
 
+def _consumption(material: "Material | None") -> float | None:
+    """How much of its pack unit one m² takes, when the product says (a seller's mix, 2026-12-14);
+    None: the norm's rate."""
+    v = _float(getattr(material, "consumption_m2", None)) if material is not None else 0.0
+    return v if v > 0 else None
+
+
+def _primer_from_shop(material: "Material | None") -> tuple[float, str, int, float | None] | None:
+    """(pack size, its unit "kg" or "litr", pack price, the product's own rate) of a primer sold by the
+    pack: a kg one as any bag; a litre one only with its own litres per m², as the norm is per kg."""
+    bag = _bag_from_shop(material)
+    if bag:
+        return bag[0], "kg", bag[1], _consumption(material)
+    litres = _pack_of(material, "litr")
+    rate = _consumption(material)
+    if litres and rate and str(getattr(material, "unit", "")) in _SOLD_BY_PACK_UNITS:
+        return litres, "litr", int(material.price_uzs), rate
+    return None
+
+
 def _bag_from_shop(material: "Material | None") -> tuple[float, int] | None:
     """(kg per bag, price per bag) of a catalog product sold by the bag, when it says how
     many kg a bag holds; None otherwise (the caller keeps the norm's defaults)."""
@@ -660,8 +686,6 @@ def _plaster_line(
     plaster_norm = norms_map.get("suvoq")
     plaster_params = plaster_norm.params if plaster_norm and plaster_norm.params else {}
     rate = float(plaster_params.get("rate_kg_m2", PLASTER_RATE_KG_M2))
-    if thickness_mm:
-        rate = round(rate * thickness_mm / PLASTER_NORM_LAYER_MM, 2)
     bag_kg = int(plaster_params.get("bag_kg", PLASTER_BAG_KG))
     price = int(plaster_params.get("bag_price_uzs", PLASTER_BAG_PRICE_UZS))
     approximate = plaster_norm is None
@@ -671,6 +695,11 @@ def _plaster_line(
     shop = _bag_from_shop(material)
     if shop:
         (bag_kg, price), label = shop, f"Suvoq: {_named(material.name_uz, f'{shop[0]:g} kg')}"
+        # The shop's own rate (for a 10 mm layer, as the norm's), when it gives one: no longer a guess.
+        if _consumption(material):
+            rate, approximate, warning = _consumption(material), False, None
+    if thickness_mm:
+        rate = round(rate * thickness_mm / PLASTER_NORM_LAYER_MM, 2)
 
     kg = net_wall * rate
     bags = math.ceil(kg / bag_kg) if bag_kg > 0 else 0
@@ -703,20 +732,26 @@ def _grunt_line(
     grunt_warning = APPROXIMATE_NORM_NOTE if grunt_norm is None else None
 
     label = f"Grunt (asosiy qatlam) {primer_bag_kg} kg qop"
-    shop = _bag_from_shop(material)
+    pack_unit, line_unit = "kg", "qop"
+    shop = _primer_from_shop(material)
     if shop:
-        (primer_bag_kg, primer_price), label = shop, f"Grunt: {_named(material.name_uz, f'{shop[0]:g} kg')}"
+        primer_bag_kg, pack_unit, primer_price, own_rate = shop
+        if own_rate:
+            primer_rate, grunt_approximate, grunt_warning = own_rate, False, None
+        label = f"Grunt: {_named(material.name_uz, f'{primer_bag_kg:g} {pack_unit}')}"
+        # A can of liquid primer is a piece, not a bag.
+        line_unit = "dona" if pack_unit == "litr" else "qop"
 
     kg_primer = math.ceil(net_wall * primer_rate)
     bags_primer = math.ceil(kg_primer / primer_bag_kg)
     return _make_line(
         label=label,
         formula=(
-            f"{net_wall:.1f} m² × {primer_rate} kg/m² "
-            f"= {kg_primer} kg → {bags_primer} qop"
+            f"{net_wall:.1f} m² × {primer_rate:g} {pack_unit}/m² "
+            f"= {kg_primer} {pack_unit} → {bags_primer} {line_unit}"
         ),
         qty=bags_primer,
-        unit="qop",
+        unit=line_unit,
         price_uzs=primer_price,
         category="grunt",
         is_approximate=grunt_approximate,
@@ -746,6 +781,8 @@ def _putty_line(
     shop = _bag_from_shop(material)
     if shop:
         (putty_bag_kg, putty_price), label = shop, f"Shpatlyovka: {_named(material.name_uz, f'{shop[0]:g} kg')}"
+        if _consumption(material):
+            putty_rate, putty_approximate, putty_warning = _consumption(material), False, None
 
     kg_putty = net_wall * putty_rate
     bags_putty = math.ceil(kg_putty / putty_bag_kg)
@@ -1320,8 +1357,10 @@ def _packed_line(*, label: str, area_m2: float, kg_m2: float, norm_pack_kg: floa
                  unit: str, shop: "Material | None") -> ComputedLine:
     """A material bought in whole packs for an area: the shop's tagged product in its own pack, else
     the norm pack at the norm price, marked approximate."""
-    kg = area_m2 * kg_m2
     bag = _bag_from_shop(shop)
+    if bag:
+        kg_m2 = _consumption(shop) or kg_m2
+    kg = area_m2 * kg_m2
     pack_kg, price = bag if bag else (norm_pack_kg, norm_pack_uzs)
     packs = max(1, math.ceil(kg / pack_kg - 1e-9))
     return _make_line(
@@ -1503,13 +1542,14 @@ def _waterproofing_lines(room: "Room", catalog: "dict | None" = None, floor_alre
     a = waterproof_areas(_plumbing_geometry(room), _wet_fixtures(room, catalog), _floor_covering_area_m2(room), _door_widths_m(room))
     if a["total"] <= 0:
         return []
-    kg = a["total"] * n["mastic_kg_m2"]
-    working = (
-        f"Pol {a['floor']:.2f} m² + devor tagi {a['base']:.2f} m² + ho'l zona {a['wet']:.2f} m² "
-        f"= {a['total']:.2f} m² × {n['mastic_kg_m2']:g} kg/m² = {kg:.1f} kg"
-    )
     mastic = catalog.get("gidro_mastika")
     bag = _bag_from_shop(mastic)
+    kg_m2 = (_consumption(mastic) if bag else None) or float(n["mastic_kg_m2"])
+    kg = a["total"] * kg_m2
+    working = (
+        f"Pol {a['floor']:.2f} m² + devor tagi {a['base']:.2f} m² + ho'l zona {a['wet']:.2f} m² "
+        f"= {a['total']:.2f} m² × {kg_m2:g} kg/m² = {kg:.1f} kg"
+    )
     per_kg = None if bag else _price_per(mastic, "kg")
     if bag:
         packs = max(1, math.ceil(kg / bag[0] - 1e-9))
@@ -3159,9 +3199,12 @@ def _shower_slope_lines(zones: list[tuple[float, float]], catalog: dict, norms: 
     n = norms["floor_slope"]
     area = shower_zones_area_m2(zones)
     kg = area * float(n["mix_kg_m2"])
-    bags = max(1, math.ceil(round(kg / float(n["bag_kg"]), 6)))
     shop = catalog.get("styajka")
-    priced = shop is not None and str(getattr(shop, "unit", "")) == "dona" and int(shop.price_uzs) > 0
+    # The shop's own bag size when it says one (2026-12-14), else a piece priced at the norm's bag.
+    bag = _bag_from_shop(shop)
+    bag_kg = bag[0] if bag else float(n["bag_kg"])
+    bags = max(1, math.ceil(round(kg / bag_kg, 6)))
+    priced = shop is not None and (bag is not None or str(getattr(shop, "unit", "")) == "dona") and int(shop.price_uzs) > 0
     bag_price = int(shop.price_uzs) if priced else int(n["bag_uzs"])
     work = int(n["work_m2_uzs"])
     fmt = lambda v: f"{v:,}".replace(",", " ")  # noqa: E731
@@ -3170,7 +3213,7 @@ def _shower_slope_lines(zones: list[tuple[float, float]], catalog: dict, norms: 
     return [
         _make_line(
             label="Qiyalik styajkasi aralashmasi: " + shop.name_uz if priced else "Qiyalik styajkasi aralashmasi",
-            formula=f"{area:.2f} m² × {n['mix_kg_m2']:g} kg = {kg:.1f} kg ÷ {n['bag_kg']:g} kg → {bags} qop",
+            formula=f"{area:.2f} m² × {n['mix_kg_m2']:g} kg = {kg:.1f} kg ÷ {bag_kg:g} kg → {bags} qop",
             qty=bags, unit="qop", price_uzs=bag_price, category="santexnika",
             is_approximate=not priced, warning=None if priced else EXTRAS_NORM_NOTE, **(_shop(shop) if priced else {}),
         ),
@@ -3767,15 +3810,19 @@ def _ceiling_finish_lines(
         rate = float(params.get("rate_kg_m2", PRIMER_RATE_KG_M2))
         bag_kg, bag_price = int(params.get("bag_kg", PRIMER_BAG_KG)), int(params.get("bag_price_uzs", PRIMER_BAG_PRICE_UZS))
         material = catalog.get("grunt")
-        shop = _bag_from_shop(material)
+        shop = _primer_from_shop(material)
         label = f"Shift grunti (asosiy qatlam) {bag_kg} kg qop"
+        pack_unit, line_unit = "kg", "qop"
         if shop:
-            (bag_kg, bag_price), label = shop, f"Shift grunti: {_named(material.name_uz, f'{shop[0]:g} kg')}"
+            bag_kg, pack_unit, bag_price, own_rate = shop
+            rate = own_rate or rate
+            label = f"Shift grunti: {_named(material.name_uz, f'{bag_kg:g} {pack_unit}')}"
+            line_unit = "dona" if pack_unit == "litr" else "qop"
         kg = math.ceil(area * rate)
         bags = max(1, math.ceil(kg / bag_kg))
         lines.append(_make_line(
-            label=label, formula=f"{area:.1f} m² × {rate} kg/m² = {kg} kg → {bags} qop",
-            qty=bags, unit="qop", price_uzs=bag_price, category="shift_boyoq",
+            label=label, formula=f"{area:.1f} m² × {rate:g} {pack_unit}/m² = {kg} {pack_unit} → {bags} {line_unit}",
+            qty=bags, unit=line_unit, price_uzs=bag_price, category="shift_boyoq",
             is_approximate=grunt_norm is None, warning=APPROXIMATE_NORM_NOTE if grunt_norm is None else None,
             **(_shop(material) if shop else {}),
         ))
@@ -4201,8 +4248,11 @@ def compute_estimate(
     ComputedEstimate
         All line items and rolled-up totals.  No DB writes.
     """
-    catalog = catalog or {}
     surfaces: dict[str, str] = room.surfaces or {}
+    # The building materials the user picked in the studio (2026-12-14, seller step 7) price their keys
+    # everywhere the estimate uses them, in place of the cheapest.
+    catalog = {**(catalog or {}), **{k: v for k, v in _picked_products(surfaces, materials_map).items()
+                                     if k in BUILDING_PICKABLE_KEYS}}
     lines: list[ComputedLine] = []
 
     # Identify wall vs floor surfaces

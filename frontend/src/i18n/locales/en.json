@@ -1126,7 +1126,16 @@
       "shop_cable_power": "Cooker line cable (3×6 mm²)",
       "shop_modules": "{{n}} modules",
       "shop_radiator": "Radiators from shops",
-      "shop_sections": "{{n}} sections"
+      "shop_sections": "{{n}} sections",
+      "shop_primer": "Primer from a shop",
+      "shop_putty": "Putty from a shop",
+      "shop_tile_glue": "Tile adhesive from a shop",
+      "shop_grout": "Grout from a shop",
+      "shop_screed": "Screed mix from a shop",
+      "shop_skinali": "Glass backsplash from a shop",
+      "shop_silicone": "Silicone from a shop",
+      "shop_mastic": "Waterproofing mastic from a shop",
+      "shop_tape": "Waterproofing tape from a shop"
     },
     "mebel": {
       "drop_here": "Drop the image",
@@ -2810,7 +2819,17 @@
         "installyatsiya": "WC frame",
         "santex_qism": "Plumbing part",
         "plintus": "Skirting board",
-        "radiator": "Radiator"
+        "radiator": "Radiator",
+        "suvoq": "Plaster",
+        "shpatlyovka": "Putty",
+        "grunt": "Primer",
+        "plitka_yelimi": "Tile adhesive",
+        "zatirka": "Grout",
+        "gidro_mastika": "Waterproofing mastic",
+        "gidro_lenta": "Waterproofing tape",
+        "skinali": "Glass backsplash (skinali)",
+        "styajka": "Screed mix",
+        "silikon": "Sanitary silicone"
       },
       "unit": {
         "litr": "liter",
@@ -3266,7 +3285,19 @@
         "plinth_size": "{{h}}×{{w}} mm",
         "cable_mm2": "3×{{mm2}} mm²",
         "modules": "{{n}} modules",
-        "price_metre": "{{price}} UZS/m"
+        "price_metre": "{{price}} UZS/m",
+        "suvoq": "Plaster",
+        "shpatlyovka": "Putty",
+        "grunt": "Primer",
+        "plitka_yelimi": "Tile adhesive",
+        "zatirka": "Grout",
+        "gidro_mastika": "Waterproofing mastic",
+        "gidro_lenta": "Waterproofing tape",
+        "skinali": "Glass backsplash (skinali)",
+        "styajka": "Screed mix",
+        "silikon": "Sanitary silicone",
+        "consumption": "{{n}} {{unit}}/m²",
+        "price_unit": "{{price}} so'm/{{unit}}"
       }
     },
     "store": {
