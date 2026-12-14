@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { SellerMaterial } from '@/lib/api'
-import { MATERIAL_KINDS, initialValues, materialKind, materialSummary, plankFaceMm, readFields } from './materialKinds'
+import { MATERIAL_KINDS, initialValues, materialKind, materialSummary, plankFaceMm, pricePer, readFields } from './materialKinds'
 import i18n from '@/i18n'
 
 const tile = materialKind('plitka')!
@@ -17,14 +17,26 @@ const cornice = materialKind('galtel')!
 const NEW = { editing: false, aspect: 4 / 3 }
 
 describe('material kinds', () => {
-  it('lists every server kind, each priced per m², can or piece', () => {
-    expect(MATERIAL_KINDS.map((k) => k.category)).toEqual([
-      'plitka', 'parket', 'laminat', 'boyoq', 'eshik', 'deraza', 'natyajnoy', 'gipsokarton', 'profil', 'led_lenta', 'galtel',
+  it('lists every server kind with the unit its price is for (the app\'s saleUnit)', () => {
+    const per = Object.fromEntries(MATERIAL_KINDS.map((k) => [k.category, k.per]))
+    expect(per).toEqual({
+      plitka: 'm2', parket: 'm2', laminat: 'm2', boyoq: 'can', eshik: 'piece', deraza: 'piece',
+      natyajnoy: 'm2', gipsokarton: 'sheet', profil: 'piece', led_lenta: 'piece', galtel: 'piece',
+      rozetka: 'piece', vyklyuchatel: 'piece', kabel: 'm', shchit: 'piece', chiroq: 'piece',
+      smesitel: 'piece', sifon: 'piece', sochiq_quritgich: 'piece', boyler: 'piece', installyatsiya: 'piece', santex_qism: 'piece',
+    })
+    expect(MATERIAL_KINDS.filter((k) => k.photoRequired).map((k) => k.category)).toEqual(['plitka', 'parket', 'laminat', 'eshik', 'deraza'])
+    expect(MATERIAL_KINDS.filter((k) => k.group === 'elektr').map((k) => k.category)).toEqual(['rozetka', 'vyklyuchatel', 'kabel', 'shchit', 'chiroq'])
+    expect(MATERIAL_KINDS.filter((k) => k.group === 'santex').map((k) => k.category)).toEqual([
+      'smesitel', 'sifon', 'sochiq_quritgich', 'boyler', 'installyatsiya', 'santex_qism',
     ])
-    expect(MATERIAL_KINDS.map((k) => k.per)).toEqual(['m2', 'm2', 'm2', 'can', 'piece', 'piece', 'm2', 'sheet', 'piece', 'piece', 'piece'])
-    expect(MATERIAL_KINDS.filter((k) => !k.photoRequired).map((k) => k.category)).toEqual([
-      'boyoq', 'natyajnoy', 'gipsokarton', 'profil', 'led_lenta', 'galtel',
-    ])
+  })
+
+  it('a row of a kind this build does not know is priced by its own unit', () => {
+    expect(pricePer({ category: 'yangi', unit: 'm' } as SellerMaterial)).toBe('m')
+    expect(pricePer({ category: 'yangi', unit: 'dona' } as SellerMaterial)).toBe('piece')
+    expect(pricePer({ category: 'yangi', unit: 'm2' } as SellerMaterial)).toBe('m2')
+    expect(pricePer({ category: 'kabel', unit: 'm' } as SellerMaterial)).toBe('m')
   })
 
   it('a tile needs where, size and finish, with nothing picked for the seller', () => {
@@ -174,5 +186,71 @@ describe('material kinds', () => {
       .toBe('1200×2500 mm · 12.5 mm')
     expect(materialSummary({ category: 'galtel', pack_qty: 2, pack_unit: 'm', color_hex: '#F4F1EA', brand: 'Decor' } as SellerMaterial, t))
       .toBe('#F4F1EA · 2 m · Decor')
+  })
+
+  it('a socket, switch and light need their variant (none picked); colour and brand are optional', () => {
+    const socket = materialKind('rozetka')!
+    const sw = materialKind('vyklyuchatel')!
+    const light = materialKind('chiroq')!
+    expect(readFields(socket, {}, NEW)).toEqual({ ok: false })
+    expect(readFields(socket, { smeta_key: 'vyklyuchatel' }, NEW)).toEqual({ ok: false })
+    expect(readFields(socket, { smeta_key: 'rozetka_ip44' }, NEW)).toEqual({ ok: true, fields: { smeta_key: 'rozetka_ip44' } })
+    expect(readFields(socket, { smeta_key: 'rozetka_2', brand: 'Legrand', color_hex: 'f3eee3' }, NEW)).toEqual({
+      ok: true, fields: { smeta_key: 'rozetka_2', brand: 'Legrand', color_hex: '#F3EEE3' },
+    })
+    expect(readFields(sw, { smeta_key: 'vyklyuchatel_2' }, NEW)).toEqual({ ok: true, fields: { smeta_key: 'vyklyuchatel_2' } })
+    expect(light.fields[0].type === 'chips' && light.fields[0].options.length).toBe(13)
+    expect(readFields(light, { smeta_key: 'light:led_panel' }, NEW)).toEqual({ ok: true, fields: { smeta_key: 'light:led_panel' } })
+    expect(initialValues(light, { smeta_key: 'light:bra', color_hex: null, brand: null } as SellerMaterial)).toEqual({ smeta_key: 'light:bra' })
+  })
+
+  it('a cable needs its section (no smeta_key: the server picks it); a panel 2–72 whole modules', () => {
+    const cable = materialKind('kabel')!
+    const panel = materialKind('shchit')!
+    expect(readFields(cable, {}, NEW)).toEqual({ ok: false })
+    expect(readFields(cable, { cable_mm2: '2.5' }, NEW)).toEqual({ ok: true, fields: { cable_mm2: 2.5 } })
+    expect(readFields(cable, { cable_mm2: '10' }, NEW)).toEqual({ ok: false })
+    expect(initialValues(cable, { cable_mm2: 6, brand: null } as SellerMaterial)).toEqual({ cable_mm2: '6' })
+    expect(readFields(panel, {}, NEW)).toEqual({ ok: false })
+    expect(readFields(panel, { panel_modules: '24' }, NEW)).toEqual({ ok: true, fields: { panel_modules: 24 } })
+    expect(readFields(panel, { panel_modules: '1' }, NEW).ok).toBe(false)
+    expect(readFields(panel, { panel_modules: '12.5' }, NEW).ok).toBe(false)
+  })
+
+  it('plumbing: a mixer, trap and part need their variant; a rail its kind and a Studio size; a heater 10–300 L', () => {
+    const mixer = materialKind('smesitel')!
+    const trap = materialKind('sifon')!
+    const rail = materialKind('sochiq_quritgich')!
+    const heater = materialKind('boyler')!
+    const frame = materialKind('installyatsiya')!
+    const part = materialKind('santex_qism')!
+    expect(readFields(mixer, {}, NEW)).toEqual({ ok: false })
+    expect(readFields(mixer, { smeta_key: 'smesitel_bide', color_hex: '#c8a24a' }, NEW)).toEqual({ ok: true, fields: { smeta_key: 'smesitel_bide', color_hex: '#C8A24A' } })
+    expect(trap.fields.some((f) => f.type === 'color')).toBe(false)
+    expect(readFields(trap, { smeta_key: 'trap_pol' }, NEW)).toEqual({ ok: true, fields: { smeta_key: 'trap_pol' } })
+    expect(readFields(rail, { smeta_key: 'sochiq_quritgich_el' }, NEW)).toEqual({ ok: false })
+    expect(readFields(rail, { smeta_key: 'sochiq_quritgich_el', rail_size: '500x800' }, NEW)).toEqual({
+      ok: true, fields: { smeta_key: 'sochiq_quritgich_el', width_mm: 500, height_mm: 800 },
+    })
+    expect(initialValues(rail, { smeta_key: 'sochiq_quritgich', width_mm: 600, height_mm: 1000, color_hex: null, brand: null } as SellerMaterial))
+      .toEqual({ smeta_key: 'sochiq_quritgich', rail_size: '600x1000' })
+    expect(readFields(heater, {}, NEW)).toEqual({ ok: false })
+    expect(readFields(heater, { volume_l: '80' }, NEW)).toEqual({ ok: true, fields: { volume_l: 80 } })
+    expect(readFields(heater, { volume_l: '5' }, NEW).ok).toBe(false)
+    expect(readFields(frame, {}, NEW)).toEqual({ ok: true, fields: {} })
+    expect(readFields(part, { smeta_key: 'kollektor', brand: 'Valtec' }, NEW)).toEqual({ ok: true, fields: { smeta_key: 'kollektor', brand: 'Valtec' } })
+  })
+
+  it('sums electrical and plumbing rows up under the row', () => {
+    const t = i18n.getFixedT('uz')
+    expect(materialSummary({ category: 'rozetka', smeta_key: 'rozetka_kuch', color_hex: '#FFFFFF', brand: 'Legrand' } as SellerMaterial, t))
+      .toBe('Plita uchun (32 A) · #FFFFFF · Legrand')
+    expect(materialSummary({ category: 'kabel', smeta_key: 'kabel_kuch', cable_mm2: 6 } as SellerMaterial, t)).toBe('3×6 mm²')
+    expect(materialSummary({ category: 'shchit', smeta_key: 'shchit', panel_modules: 24 } as SellerMaterial, t)).toBe('24 modul')
+    expect(materialSummary({ category: 'chiroq', smeta_key: 'light:floor_lamp' } as SellerMaterial, t)).toBe('Torsher')
+    expect(materialSummary({ category: 'sochiq_quritgich', smeta_key: 'sochiq_quritgich', width_mm: 500, height_mm: 800, color_hex: '#C9CDD2' } as SellerMaterial, t))
+      .toBe('Suvli · 500×800 mm · #C9CDD2')
+    expect(materialSummary({ category: 'boyler', smeta_key: 'boyler', volume_l: 80, brand: 'Ariston' } as SellerMaterial, t)).toBe('80 L · Ariston')
+    expect(materialSummary({ category: 'santex_qism', smeta_key: 'filtr_suv' } as SellerMaterial, t)).toBe("Dag'al filtr")
   })
 })
