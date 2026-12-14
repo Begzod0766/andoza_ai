@@ -24,6 +24,10 @@ const api = vi.hoisted(() => ({
   uploadMyWallpaper: vi.fn(),
   updateMyWallpaper: vi.fn(),
   deleteMyWallpaper: vi.fn(),
+  listMyMaterials: vi.fn(),
+  addMyMaterial: vi.fn(),
+  updateMyMaterial: vi.fn(),
+  deleteMyMaterial: vi.fn(),
 }))
 vi.mock('@/lib/api', () => ({
   ...Object.fromEntries(Object.entries(api).map(([k, v]) => [k, (...a: unknown[]) => v(...a)])),
@@ -68,6 +72,7 @@ beforeEach(() => {
   Object.values(api).forEach((f) => f.mockReset())
   api.listMyOrders.mockResolvedValue([])
   api.listMyWallpapers.mockResolvedValue([])
+  api.listMyMaterials.mockResolvedValue([])
 })
 
 describe('SellerPage', () => {

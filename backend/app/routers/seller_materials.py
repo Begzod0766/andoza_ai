@@ -36,6 +36,8 @@ MIN_PRICE_UZS = 1_000
 MAX_PRICE_UZS = 20_000_000
 MIN_TILE_MM, MAX_TILE_MM = 50, 2000
 MIN_THICKNESS_MM, MAX_THICKNESS_MM = 2, 30
+# The floor area a board photo shows (Material.face_w_mm/face_h_mm), mm; as the Studio takes it.
+MIN_FACE_MM, MAX_FACE_MM = 50, 5000
 MAX_PENDING_MATERIALS = 50
 _FOLDER = "materials"
 _BOARDS = ("parket", "laminat")
@@ -43,7 +45,8 @@ _BOARDS = ("parket", "laminat")
 _ROUGHNESS = {"glossy": 0.15, "matte": 0.7}
 _BOARD_ROUGHNESS = 0.5
 # Fields whose change on an approved row needs a new review (the name does not).
-_REVIEWED = ("category", "price_uzs", "finish", "tile_w_mm", "tile_h_mm", "surface", "thickness_mm")
+_REVIEWED = ("category", "price_uzs", "finish", "tile_w_mm", "tile_h_mm", "surface", "thickness_mm",
+             "face_w_mm", "face_h_mm")
 
 
 def material_out(m: Material, request: Request) -> SellerMaterialOut:
@@ -53,6 +56,7 @@ def material_out(m: Material, request: Request) -> SellerMaterialOut:
         status=m.status, moderation_note=m.moderation_note, finish=m.finish,
         tile_w_mm=m.tile_w_mm, tile_h_mm=m.tile_h_mm, surface=m.surface,
         thickness_mm=float(m.thickness_mm) if m.thickness_mm is not None else None,
+        face_w_mm=m.face_w_mm, face_h_mm=m.face_h_mm,
         created_at=m.created_at,
     )
 
@@ -102,6 +106,18 @@ def _validated(category: str, finish: str | None, w: int | None, h: int | None,
         raise _bad("Qalinlik 2–30 mm bo'lishi kerak")
     return {"finish": None, "tile_w_mm": None, "tile_h_mm": None, "surface": None,
             "thickness_mm": thickness, "pbr_roughness": _BOARD_ROUGHNESS}
+
+
+def _face(category: str, w: int | None, h: int | None) -> dict:
+    """A board photo's real floor size (both or neither), so the Studio lays it at its size;
+    a tile's face is one tile (tile_w/h_mm) and takes none."""
+    if w is None and h is None:
+        return {"face_w_mm": None, "face_h_mm": None}
+    if category not in _BOARDS:
+        raise _bad("Rasm o'lchami faqat parket va laminatda bo'ladi")
+    if w is None or h is None or not (MIN_FACE_MM <= w <= MAX_FACE_MM and MIN_FACE_MM <= h <= MAX_FACE_MM):
+        raise _bad("face_w_mm va face_h_mm birga, 50–5000 mm bo'lishi kerak")
+    return {"face_w_mm": w, "face_h_mm": h}
 
 
 async def _require_pending_room(db: DbSession, store: Store) -> None:
@@ -166,10 +182,13 @@ async def create_material(
     tile_h_mm: int | None = Form(default=None),
     surface: str | None = Form(default=None),
     thickness_mm: float | None = Form(default=None),
+    face_w_mm: int | None = Form(default=None),
+    face_h_mm: int | None = Form(default=None),
 ) -> SellerMaterialOut:
     name = _clean_name(name)
     _check_price(price_uzs)
     kind = _validated(category, finish, tile_w_mm, tile_h_mm, surface, thickness_mm)
+    kind.update(_face(category, face_w_mm, face_h_mm))
     store = await _require_approved_store(db, current_user)
     await _require_pending_room(db, store)
     data = await read_wallpaper_image(file)
@@ -203,6 +222,8 @@ async def update_material(
     tile_h_mm: int | None = Form(default=None),
     surface: str | None = Form(default=None),
     thickness_mm: float | None = Form(default=None),
+    face_w_mm: int | None = Form(default=None),
+    face_h_mm: int | None = Form(default=None),
 ) -> SellerMaterialOut:
     store, m = await _own_row(db, current_user, material_id)
     if file is not None and m.status == "approved":
@@ -226,6 +247,7 @@ async def update_material(
         pick(surface, m.surface),
         pick(thickness_mm, float(m.thickness_mm) if m.thickness_mm is not None else None),
     )
+    kind.update(_face(new_category, pick(face_w_mm, m.face_w_mm), pick(face_h_mm, m.face_h_mm)))
     after = {"category": new_category, "price_uzs": pick(price_uzs, m.price_uzs), **kind}
     before = {f: getattr(m, f) for f in _REVIEWED}
     before["thickness_mm"] = float(m.thickness_mm) if m.thickness_mm is not None else None

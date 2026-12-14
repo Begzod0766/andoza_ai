@@ -1,0 +1,281 @@
+import { useEffect, useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useTranslation } from "react-i18next";
+import { Grid3x3, Rows3 } from "lucide-react";
+import { Dialog } from "@/components/ui/Dialog";
+import { Button } from "@/components/ui/Button";
+import { Input } from "@/components/ui/Input";
+import { addMyMaterial, updateMyMaterial, type SellerMaterial, type SellerMaterialFields } from "@/lib/api";
+import { fileAspect, urlAspect } from "./photoAspect";
+import { type FormError, formErrorText, requestError } from "@/lib/formError";
+import {
+  MATERIAL_KINDS,
+  OTHER,
+  PLANK_COUNTS,
+  PLANK_MAX_MM,
+  PLANK_MIN_MM,
+  PLANKS_MAX,
+  type ChipOption,
+  type FieldSpec,
+  type FieldValues,
+  type MaterialKind,
+  initialValues,
+  materialKind,
+  plankFaceMm,
+  plankInputs,
+  readFields,
+} from "./materialKinds";
+
+export const MATERIALS_KEY = ["seller", "materials"] as const;
+
+const MIN_PRICE = 1_000;
+const MAX_PRICE = 20_000_000;
+
+function Chips({ label, options, value, onPick, otherOn, onOther }: {
+  label: string;
+  options: { value: string; text: string }[];
+  value: string | undefined;
+  onPick: (v: string) => void;
+  /** With «Boshqa»: whether it is on, and what picking it does. */
+  otherOn?: boolean;
+  onOther?: () => void;
+}) {
+  const { t } = useTranslation();
+  const chip = (on: boolean) =>
+    `min-h-[44px] px-3 rounded-xl border text-sm font-semibold ${on ? "border-brand bg-brand-tint text-accent" : "border-line text-ink"}`;
+  return (
+    <div role="radiogroup" aria-label={label}>
+      <span className="block text-sm font-medium text-ink mb-1.5">{label}</span>
+      <div className="flex flex-wrap gap-1.5">
+        {options.map((o) => {
+          const on = !otherOn && value === o.value;
+          return (
+            <button key={o.value} type="button" role="radio" aria-checked={on} onClick={() => onPick(o.value)} className={chip(on)}>
+              {o.text}
+            </button>
+          );
+        })}
+        {onOther && (
+          <button type="button" role="radio" aria-checked={!!otherOn} onClick={onOther} className={chip(!!otherOn)}>
+            {t("seller.materials.f.other")}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** Draws one field of a kind from its type. */
+function Field({ field, values, set, aspect }: {
+  field: FieldSpec;
+  values: FieldValues;
+  set: (patch: FieldValues) => void;
+  aspect: number | null;
+}) {
+  const { t } = useTranslation();
+  const optionText = (o: ChipOption) => t(o.labelKey, o.vars);
+
+  if (field.type === "chips") {
+    const otherOn = values[field.key] === OTHER;
+    return (
+      <div className="space-y-2">
+        <Chips
+          label={t(field.labelKey)}
+          options={field.options.map((o) => ({ value: o.value, text: optionText(o) }))}
+          value={values[field.key]}
+          onPick={(v) => set({ [field.key]: v })}
+          otherOn={field.other ? otherOn : undefined}
+          onOther={field.other ? () => set({ [field.key]: OTHER }) : undefined}
+        />
+        {field.other && otherOn && (
+          <div className="grid grid-cols-2 gap-2">
+            {field.other.map((o) => (
+              <Input key={o.key} themed label={t(o.labelKey)} type="number" min={o.min} max={o.max} step="any"
+                value={values[o.key] ?? ""} onChange={(e) => set({ [o.key]: e.target.value })} />
+            ))}
+          </div>
+        )}
+        {field.hintKey && <p className="text-xs text-ink-muted">{t(field.hintKey)}</p>}
+      </div>
+    );
+  }
+
+  if (field.type === "number") {
+    return (
+      <Input themed label={t(field.labelKey)} type="number" min={field.min} max={field.max} step="any"
+        value={values[field.key] ?? ""} placeholder={field.placeholder}
+        onChange={(e) => set({ [field.key]: e.target.value })}
+        helperText={field.hintKey ? t(field.hintKey) : undefined} />
+    );
+  }
+
+  // plankFace: plank width (chips + «Boshqa»), planks side by side in the photo, and the size it gives.
+  const { width, count } = plankInputs(values);
+  const face = plankFaceMm(width, count, aspect);
+  const given = width != null && count != null;
+  return (
+    <div className="space-y-2 rounded-2xl border border-line p-3">
+      <Chips
+        label={t(field.labelKey)}
+        options={field.widthPresetsMm.map((mm) => ({ value: String(mm), text: t("seller.materials.f.mm", { mm }) }))}
+        value={values.plank_w}
+        onPick={(v) => set({ plank_w: v })}
+        otherOn={values.plank_w === OTHER}
+        onOther={() => set({ plank_w: OTHER })}
+      />
+      {values.plank_w === OTHER && (
+        <Input themed label={t("seller.materials.f.plank_w_custom")} type="number" min={PLANK_MIN_MM} max={PLANK_MAX_MM} step="any"
+          value={values.plank_w_mm ?? ""} onChange={(e) => set({ plank_w_mm: e.target.value })} />
+      )}
+      <Chips
+        label={t("seller.materials.f.planks")}
+        options={PLANK_COUNTS.map((n) => ({ value: String(n), text: String(n) }))}
+        value={values.planks}
+        onPick={(v) => set({ planks: v })}
+        otherOn={values.planks === OTHER}
+        onOther={() => set({ planks: OTHER })}
+      />
+      {values.planks === OTHER && (
+        <Input themed label={t("seller.materials.f.planks_custom")} type="number" min={1} max={PLANKS_MAX} step={1}
+          value={values.planks_n ?? ""} onChange={(e) => set({ planks_n: e.target.value })} />
+      )}
+      {field.hintKey && <p className="text-xs text-ink-muted">{t(field.hintKey)}</p>}
+      {given && (
+        <p role="status" className={`text-xs font-semibold ${face ? "text-ink" : aspect == null ? "text-ink-muted" : "text-red-500"}`}>
+          {face
+            ? t("seller.materials.face_result", { w: Math.round(face[0] / 10), h: Math.round(face[1] / 10) })
+            : aspect == null ? t("seller.materials.face_need_photo") : t("seller.materials.face_bad")}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** The fields of `next` that differ from the saved row (only those go in a PATCH). */
+function changedFields(m: SellerMaterial, next: SellerMaterialFields): SellerMaterialFields {
+  const out: SellerMaterialFields = {};
+  for (const [k, v] of Object.entries(next) as [keyof SellerMaterialFields, string | number][]) {
+    if (v !== (m as unknown as Record<string, unknown>)[k]) (out as Record<string, unknown>)[k] = v;
+  }
+  return out;
+}
+
+/**
+ * Add a shop's tile, parquet or laminate (first pick the kind), or edit one. The fields come
+ * from the kind (materialKinds.ts). A new row waits for an admin; an approved row keeps its
+ * photo, and a price or property change sends it back to review (the server decides).
+ */
+export function SellerMaterialFormDialog({ open, onOpenChange, material }: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  material?: SellerMaterial | null;
+}) {
+  const { t } = useTranslation();
+  const queryClient = useQueryClient();
+  const editing = !!material;
+  const [kind, setKind] = useState<MaterialKind | null>(material ? materialKind(material.category) ?? null : null);
+  const [values, setValues] = useState<FieldValues>(() => (kind ? initialValues(kind, material) : {}));
+  const [name, setName] = useState(material?.name ?? "");
+  const [price, setPrice] = useState(material ? String(material.price_uzs) : "");
+  const [file, setFile] = useState<File | null>(null);
+  const [aspect, setAspect] = useState<number | null>(null);
+  const [error, setError] = useState<FormError>(null);
+  const [done, setDone] = useState(false);
+  const approved = material?.status === "approved";
+
+  // The photo's shape: a board's real size follows it.
+  useEffect(() => {
+    let live = true;
+    setAspect(null);
+    const load = file ? fileAspect(file) : material?.image_url ? urlAspect(material.image_url) : Promise.resolve(null);
+    load.then((a) => { if (live) setAspect(a); });
+    return () => { live = false; };
+  }, [file, material?.image_url]);
+
+  const priceNum = Number(price);
+  const priceOk = Number.isInteger(priceNum) && priceNum >= MIN_PRICE && priceNum <= MAX_PRICE;
+  const read = kind ? readFields(kind, values, { editing, aspect }) : { ok: false as const };
+  const complete = !!kind && read.ok && !!name.trim() && priceOk && (editing || !!file);
+
+  const save = useMutation({
+    mutationFn: () => {
+      if (!kind || !read.ok) throw new Error("incomplete");
+      if (!material) {
+        return addMyMaterial(file as File, { category: kind.category, name: name.trim(), priceUzs: priceNum, ...read.fields });
+      }
+      return updateMyMaterial(material.id, {
+        ...(name.trim() !== material.name ? { name: name.trim() } : {}),
+        ...(priceNum !== material.price_uzs ? { priceUzs: priceNum } : {}),
+        ...changedFields(material, read.fields),
+      }, file);
+    },
+    onSuccess: (saved) => {
+      queryClient.invalidateQueries({ queryKey: MATERIALS_KEY });
+      // Still live after an edit (a name-only change): just close. Anything waiting for review: say so.
+      if (editing && saved.status === "approved") onOpenChange(false);
+      else setDone(true);
+    },
+    onError: (err) => setError(requestError(err, "seller.materials.save_failed")),
+  });
+
+  const title = editing ? t("seller.materials.form_edit") : kind ? t(kind.addKey) : t("seller.materials.form_new");
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange} title={title} description={kind ? t(kind.hintKey) : t("seller.materials.pick_kind")} themed>
+      {done ? (
+        <div className="space-y-4">
+          <p role="status" className="text-sm text-ink">{t("seller.materials.saved")}</p>
+          <div className="flex justify-end">
+            <Button type="button" onClick={() => onOpenChange(false)}>{t("seller.materials.close")}</Button>
+          </div>
+        </div>
+      ) : !kind ? (
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+          {MATERIAL_KINDS.map((k) => (
+            <button key={k.category} type="button" onClick={() => { setKind(k); setValues({}); }}
+              className="flex items-center gap-3 sm:flex-col sm:items-start min-h-[56px] rounded-2xl border border-line bg-card-soft p-3 text-left hover:border-brand">
+              {k.category === "plitka" ? <Grid3x3 size={22} className="text-accent" aria-hidden="true" /> : <Rows3 size={22} className="text-accent" aria-hidden="true" />}
+              <span className="text-sm font-bold text-ink">{t(k.titleKey)}</span>
+            </button>
+          ))}
+        </div>
+      ) : (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            setError(null);
+            if (complete) save.mutate();
+          }}
+          className="space-y-4"
+        >
+          {approved ? (
+            <p className="text-xs text-ink-muted">{t("seller.materials.image_locked")}</p>
+          ) : (
+            <div>
+              <label htmlFor="mat-image" className="block text-sm font-medium text-ink mb-1.5">{t("seller.materials.image")}</label>
+              <input id="mat-image" type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => setFile(e.target.files?.[0] ?? null)} className="text-xs w-full" />
+              <p className="text-xs text-ink-muted mt-1">{t("seller.materials.image_hint")}</p>
+            </div>
+          )}
+
+          <Input themed label={t("seller.materials.name")} value={name} onChange={(e) => setName(e.target.value)} placeholder={t("seller.materials.name_ph")} maxLength={200} />
+          <Input themed label={t("seller.materials.price")} type="number" min={MIN_PRICE} max={MAX_PRICE} value={price} onChange={(e) => setPrice(e.target.value)} placeholder="150000"
+            error={price.trim() && !priceOk ? t("seller.materials.price_bad") : undefined} />
+
+          {kind.fields.map((f) => (
+            <Field key={f.key} field={f} values={values} set={(p) => setValues((v) => ({ ...v, ...p }))} aspect={aspect} />
+          ))}
+
+          {approved && <p className="text-xs text-ink-muted">{t("seller.materials.recheck")}</p>}
+          {material?.status === "rejected" && <p className="text-xs text-ink-muted">{t("seller.materials.resubmit")}</p>}
+          {error && <p role="alert" className="text-sm text-red-500">{formErrorText(t, error)}</p>}
+
+          <div className="flex justify-end gap-2 pt-2">
+            {!editing && <Button type="button" variant="soft" onClick={() => setKind(null)}>{t("common.orqaga")}</Button>}
+            <Button type="submit" disabled={!complete} loading={save.isPending}>{t("seller.materials.save")}</Button>
+          </div>
+        </form>
+      )}
+    </Dialog>
+  );
+}

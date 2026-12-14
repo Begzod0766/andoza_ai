@@ -3169,7 +3169,8 @@
         "surface_devor": "Wall",
         "surface_both": "Floor and wall",
         "thickness": "{{mm}} mm",
-        "price_m2": "{{price}} so'm/m²"
+        "price_m2": "{{price}} so'm/m²",
+        "face": "Photo {{w}}×{{h}} cm"
       }
     },
     "store": {
@@ -3420,6 +3421,75 @@
       "hint": "Buyers see your shop on the estimate's map and can get directions",
       "edit": "Address and map",
       "saved": "Address saved"
+    },
+    "materials": {
+      "title": "Tile, parquet, laminate",
+      "title_count": "Tile, parquet, laminate ({{count}})",
+      "new": "+ New product",
+      "none": "No tile, parquet or laminate yet.",
+      "none_hint": "Upload a photo of the surface: once an admin approves it, the Studio lays it on floors and walls.",
+      "pick_kind": "What are you adding?",
+      "form_new": "New product",
+      "form_edit": "Edit product",
+      "kind": {
+        "plitka": "Tile",
+        "parket": "Parquet",
+        "laminat": "Laminate"
+      },
+      "add": {
+        "plitka": "Add tile",
+        "parket": "Add parquet",
+        "laminat": "Add laminate"
+      },
+      "hint": {
+        "plitka": "The face of one tile, straight on, in even light. The Studio lays it at the tile's size.",
+        "parket": "The parquet surface from above, boards running along the photo. The Studio lays it at its real size.",
+        "laminat": "The laminate surface from above, boards running along the photo. The Studio lays it at its real size."
+      },
+      "image": "Photo",
+      "image_hint": "Shoot the surface close up, in even light.",
+      "image_locked": "An approved product's photo can't be replaced: add a new one.",
+      "name": "Name",
+      "name_ph": "E.g. White marble",
+      "price": "Price (UZS/m²)",
+      "price_bad": "From 1,000 to 20,000,000 UZS",
+      "f": {
+        "finish": "Finish",
+        "glossy": "Glossy",
+        "matte": "Matte",
+        "surface": "Where",
+        "pol": "Floor",
+        "devor": "Wall",
+        "both": "Floor and wall",
+        "tile_size": "Size",
+        "size_cm": "{{w}}×{{h}} cm",
+        "other": "Other",
+        "tile_w_cm": "Width (cm)",
+        "tile_h_cm": "Length (cm)",
+        "thickness": "Thickness (mm, optional)",
+        "plank_w": "Width of one board",
+        "mm": "{{mm}} mm",
+        "plank_w_custom": "Board width (mm)",
+        "planks": "How many boards side by side in the photo?",
+        "planks_custom": "Number of boards",
+        "plank_hint": "Boards should run along the photo's long side. The width is on the pack."
+      },
+      "face_result": "On the floor the photo covers {{w}}×{{h}} cm",
+      "face_need_photo": "The size is worked out once the photo is uploaded",
+      "face_bad": "With this width and count the photo comes out too large or too small: check them.",
+      "face_cm": "Photo {{w}}×{{h}} cm",
+      "thickness_mm": "{{mm}} mm",
+      "price_m2": "{{price}} UZS/m²",
+      "reason": "Reason: {{note}}",
+      "recheck": "Changing the price or a property sends the product back to review.",
+      "resubmit": "Rejected. Saving sends it back to review.",
+      "save": "Save",
+      "saved": "It shows in the Studio once an admin approves it.",
+      "close": "Close",
+      "save_failed": "Couldn't save the product",
+      "remove_failed": "Couldn't remove the product",
+      "delete_title": "Remove \"{{name}}\"?",
+      "delete_desc": "The product leaves the shop and the Studio picker."
     }
   },
   "rooms": {
