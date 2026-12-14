@@ -9,13 +9,22 @@ const paint = materialKind('boyoq')!
 const door = materialKind('eshik')!
 const win = materialKind('deraza')!
 const EDIT = { editing: true, aspect: null }
+const film = materialKind('natyajnoy')!
+const board = materialKind('gipsokarton')!
+const profile = materialKind('profil')!
+const strip = materialKind('led_lenta')!
+const cornice = materialKind('galtel')!
 const NEW = { editing: false, aspect: 4 / 3 }
 
 describe('material kinds', () => {
   it('lists every server kind, each priced per m², can or piece', () => {
-    expect(MATERIAL_KINDS.map((k) => k.category)).toEqual(['plitka', 'parket', 'laminat', 'boyoq', 'eshik', 'deraza'])
-    expect(MATERIAL_KINDS.map((k) => k.per)).toEqual(['m2', 'm2', 'm2', 'can', 'piece', 'piece'])
-    expect(MATERIAL_KINDS.filter((k) => !k.photoRequired).map((k) => k.category)).toEqual(['boyoq'])
+    expect(MATERIAL_KINDS.map((k) => k.category)).toEqual([
+      'plitka', 'parket', 'laminat', 'boyoq', 'eshik', 'deraza', 'natyajnoy', 'gipsokarton', 'profil', 'led_lenta', 'galtel',
+    ])
+    expect(MATERIAL_KINDS.map((k) => k.per)).toEqual(['m2', 'm2', 'm2', 'can', 'piece', 'piece', 'm2', 'sheet', 'piece', 'piece', 'piece'])
+    expect(MATERIAL_KINDS.filter((k) => !k.photoRequired).map((k) => k.category)).toEqual([
+      'boyoq', 'natyajnoy', 'gipsokarton', 'profil', 'led_lenta', 'galtel',
+    ])
   })
 
   it('a tile needs where, size and finish, with nothing picked for the seller', () => {
@@ -129,5 +138,41 @@ describe('material kinds', () => {
       .toBe('800×2000 mm · Ikki tabaqali · Kirish')
     expect(materialSummary({ category: 'deraza', width_mm: 1200, height_mm: 1400, window_opening: 'tilt_turn', frame_material: 'pvc', glazing: 2 } as SellerMaterial, t))
       .toBe('1200×1400 mm · Burilib-qayriladigan · PVX · 2 qavat')
+  })
+
+  it('a stretch film needs its finish and colour, nothing picked for the seller', () => {
+    expect(readFields(film, {}, NEW)).toEqual({ ok: false })
+    expect(readFields(film, { finish: 'glossy' }, NEW)).toEqual({ ok: false })
+    expect(readFields(film, { finish: 'glossy', color_hex: 'f4f1ea', brand: 'MSD' }, NEW)).toEqual({
+      ok: true, fields: { brand: 'MSD', finish: 'glossy', color_hex: '#F4F1EA' },
+    })
+  })
+
+  it('a gypsum board needs its sheet size in whole mm; thickness is optional, 6–25 mm', () => {
+    expect(readFields(board, { width_mm: '1200' }, NEW)).toEqual({ ok: false })
+    expect(readFields(board, { width_mm: '1200', height_mm: '2500' }, NEW)).toEqual({ ok: true, fields: { width_mm: 1200, height_mm: 2500 } })
+    expect(readFields(board, { width_mm: '1200', height_mm: '2500', thickness_mm: '12,5' }, NEW)).toMatchObject({ ok: true, fields: { thickness_mm: 12.5 } })
+    expect(readFields(board, { width_mm: '1200', height_mm: '1000' }, NEW).ok).toBe(false)
+    expect(readFields(board, { width_mm: '1200', height_mm: '2500', thickness_mm: '40' }, NEW).ok).toBe(false)
+  })
+
+  it('a profile, LED strip and cornice need one piece\'s length in m, each within its own bounds', () => {
+    expect(readFields(profile, {}, NEW)).toEqual({ ok: false })
+    expect(readFields(profile, { pack_qty: '3' }, NEW)).toEqual({ ok: true, fields: { pack_qty: 3 } })
+    expect(readFields(profile, { pack_qty: '10' }, NEW).ok).toBe(false)
+    expect(readFields(strip, { pack_qty: '50' }, NEW)).toEqual({ ok: true, fields: { pack_qty: 50 } })
+    expect(readFields(cornice, { pack_qty: '5' }, NEW).ok).toBe(false)
+    expect(readFields(cornice, { pack_qty: '2', color_hex: '#ffffff' }, NEW)).toEqual({ ok: true, fields: { pack_qty: 2, color_hex: '#FFFFFF' } })
+    // An emptied cornice colour on an edit is sent empty, to clear it.
+    expect(readFields(cornice, { pack_qty: '2', color_hex: '', brand: '' }, EDIT)).toEqual({ ok: true, fields: { brand: '', pack_qty: 2, color_hex: '' } })
+  })
+
+  it('sums the ceiling materials up under the row', () => {
+    const t = i18n.getFixedT('uz')
+    expect(materialSummary({ category: 'natyajnoy', finish: 'glossy', color_hex: '#FFFFFF' } as SellerMaterial, t)).toBe('Yaltiroq · #FFFFFF')
+    expect(materialSummary({ category: 'gipsokarton', width_mm: 1200, height_mm: 2500, thickness_mm: 12.5, pack_qty: 3, pack_unit: 'm2' } as SellerMaterial, t))
+      .toBe('1200×2500 mm · 12.5 mm')
+    expect(materialSummary({ category: 'galtel', pack_qty: 2, pack_unit: 'm', color_hex: '#F4F1EA', brand: 'Decor' } as SellerMaterial, t))
+      .toBe('#F4F1EA · 2 m · Decor')
   })
 })

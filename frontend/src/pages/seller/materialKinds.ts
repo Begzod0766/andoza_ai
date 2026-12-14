@@ -1,6 +1,6 @@
 import type { TFunction } from "i18next";
 import type { LucideIcon } from "lucide-react";
-import { AppWindow, DoorOpen, Grid3x3, PaintBucket, Rows3 } from "lucide-react";
+import { AppWindow, DoorOpen, Grid3x3, Layers, Lightbulb, PaintBucket, PanelTop, RectangleVertical, Rows3, Ruler } from "lucide-react";
 import type { TKey } from "@/i18n";
 import type { SellerMaterial, SellerMaterialCategory, SellerMaterialFields } from "@/lib/api";
 
@@ -11,7 +11,7 @@ import type { SellerMaterial, SellerMaterialCategory, SellerMaterialFields } fro
  * type and merges what each one reads into the request. A new kind (shift, elektr, plintus…)
  * is a new entry here plus, only if it needs one, a new field type in the form. The fields and
  * bounds follow the mobile app (add_finish_screen.dart, add_paint_screen.dart,
- * add_opening_screen.dart) and the server (app.services.seller_kinds).
+ * add_opening_screen.dart, add_ceiling_screen.dart) and the server (app.services.seller_kinds).
  *
  * Every choice starts unpicked: nothing is filled in for the seller (as the oboy roll width).
  */
@@ -113,9 +113,11 @@ export interface MaterialKind {
   titleKey: TKey;
   addKey: TKey;
   hintKey: TKey;
-  /** What the price is for: a m² (tile, boards), a can (paint) or a piece (door, window). */
-  per: "m2" | "can" | "piece";
-  /** Only paint may come without a photo (the Studio paints with its colour). */
+  /** What the price is for: a m² (tile, boards, stretch film), a can (paint), a sheet
+   *  (gypsum board) or a piece (door, window, profile, LED strip, cornice). */
+  per: "m2" | "can" | "sheet" | "piece";
+  /** Paint and the ceiling materials may come without a photo (the Studio shows their
+   *  colour, name and price). */
   photoRequired: boolean;
   /** What to photograph, under the photo input. */
   photoHintKey: TKey;
@@ -386,6 +388,76 @@ const windowKind: MaterialKind = {
   ],
 };
 
+// ---------- ceiling materials ----------
+
+/** Ceiling white and the warm whites and greys a stretch film or cornice usually comes in
+ *  (the app's ceilingPresets). */
+export const CEILING_PRESETS = ["#FFFFFF", "#F4F1EA", "#EDE9E0", "#E3E6E8", "#D8D3C8", "#1F1F1F"];
+
+/** A gypsum board sheet, mm (1200×2500 is the common one), and its optional thickness. */
+const SHEET_W: [number, number] = [500, 1500];
+const SHEET_H: [number, number] = [1500, 4000];
+
+/** One piece's length, m: a profile 0.5–6, an LED strip roll 0.5–100, a cornice strip 0.5–4. */
+function lengthField([min, max]: [number, number]): FieldSpec {
+  return {
+    type: "number", key: "pack_qty", labelKey: "seller.materials.f.length_m", hintKey: "seller.materials.f.length_hint",
+    min, max, optional: false,
+    initial: (m): FieldValues => (m.pack_qty != null ? { pack_qty: String(m.pack_qty) } : {}),
+  };
+}
+
+function ceilingKind(
+  category: "natyajnoy" | "gipsokarton" | "profil" | "led_lenta" | "galtel",
+  icon: LucideIcon,
+  per: MaterialKind["per"],
+  fields: FieldSpec[],
+): MaterialKind {
+  return {
+    category,
+    icon,
+    titleKey: `seller.materials.kind.${category}` as TKey,
+    addKey: `seller.materials.add.${category}` as TKey,
+    hintKey: `seller.materials.hint.${category}` as TKey,
+    per,
+    photoRequired: false,
+    photoHintKey: "seller.materials.photo_hint.ceiling",
+    namePhKey: `seller.materials.name_ph_kind.${category}` as TKey,
+    fields: [brandField, ...fields],
+  };
+}
+
+const ceilingKinds: MaterialKind[] = [
+  ceilingKind("natyajnoy", Layers, "m2", [
+    {
+      type: "chips",
+      key: "finish",
+      labelKey: "seller.materials.f.finish",
+      options: [
+        { value: "matte", labelKey: "seller.materials.f.film_v.matte" },
+        { value: "glossy", labelKey: "seller.materials.f.film_v.glossy" },
+      ],
+      read: (v) => (v.finish ? { finish: v.finish } : null),
+      initial: (m): FieldValues => (m.finish ? { finish: m.finish } : {}),
+    },
+    { type: "color", key: "color_hex", labelKey: "seller.materials.f.color", optional: false, presets: CEILING_PRESETS, initial: colorInitial },
+  ]),
+  ceilingKind("gipsokarton", RectangleVertical, "sheet", [
+    mmField("width_mm", "seller.materials.f.width_mm", SHEET_W),
+    mmField("height_mm", "seller.materials.f.height_mm", SHEET_H, "seller.materials.f.sheet_hint"),
+    {
+      type: "number", key: "thickness_mm", labelKey: "seller.materials.f.thickness", min: 6, max: 25, optional: true, placeholder: "12.5",
+      initial: (m): FieldValues => (m.thickness_mm != null ? { thickness_mm: String(m.thickness_mm) } : {}),
+    },
+  ]),
+  ceilingKind("profil", Ruler, "piece", [lengthField([0.5, 6])]),
+  ceilingKind("led_lenta", Lightbulb, "piece", [lengthField([0.5, 100])]),
+  ceilingKind("galtel", PanelTop, "piece", [
+    lengthField([0.5, 4]),
+    { type: "color", key: "color_hex", labelKey: "seller.materials.f.color_optional", optional: true, presets: CEILING_PRESETS, initial: colorInitial },
+  ]),
+];
+
 // ---------- the kinds ----------
 
 /** Laminate planks are mostly 190–245 mm wide, parquet boards 70–190 mm. */
@@ -425,6 +497,7 @@ export const MATERIAL_KINDS: MaterialKind[] = [
   paintKind,
   doorKind,
   windowKind,
+  ...ceilingKinds,
 ];
 
 export function materialKind(category: string): MaterialKind | undefined {
@@ -500,6 +573,9 @@ export function readFields(kind: MaterialKind, v: FieldValues, ctx: FieldContext
   return { ok: true, fields: out };
 }
 
+/** The kinds whose colour is a field of their own (shown in the summary). */
+const COLOURED = ["boyoq", "natyajnoy", "galtel"];
+
 /** «Pol · 60×60 sm · Glyanets» / «Rasm 76×57 sm · 8 mm» / «#F5F0E8 · Mat · 10 litr» /
  *  «800×2000 mm · Bir tabaqali · Ichki» under a row in the seller's list. */
 export function materialSummary(m: SellerMaterial, t: TFunction): string {
@@ -508,17 +584,18 @@ export function materialSummary(m: SellerMaterial, t: TFunction): string {
   return [
     m.surface ? t(`seller.materials.f.${m.surface}` as TKey) : null,
     m.width_mm && m.height_mm ? t("seller.materials.size_mm", { w: m.width_mm, h: m.height_mm }) : null,
-    m.category === "boyoq" && m.color_hex ? m.color_hex : null,
+    m.category === "natyajnoy" && m.finish ? t(`seller.materials.f.film_v.${m.finish}` as TKey) : null,
+    COLOURED.includes(m.category) && m.color_hex ? m.color_hex : null,
     v("door_kind", m.door_kind),
     v("door_use", m.door_use),
     v("window_opening", m.window_opening),
     v("frame_material", m.frame_material),
     m.glazing != null ? t("seller.materials.f.glazing_n", { n: m.glazing }) : null,
     m.tile_w_mm && m.tile_h_mm ? t("seller.materials.f.size_cm", { w: m.tile_w_mm / 10, h: m.tile_h_mm / 10 }) : null,
-    m.finish ? t(`seller.materials.f.${m.finish}` as TKey) : null,
+    m.finish && m.category !== "natyajnoy" ? t(`seller.materials.f.${m.finish}` as TKey) : null,
     m.face_w_mm && m.face_h_mm ? t("seller.materials.face_cm", { w: Math.round(m.face_w_mm / 10), h: Math.round(m.face_h_mm / 10) }) : null,
     m.thickness_mm != null ? t("seller.materials.thickness_mm", { mm: m.thickness_mm }) : null,
-    m.pack_qty != null && m.pack_unit ? t("seller.materials.pack", { qty: m.pack_qty, unit: t(`seller.materials.f.pack_unit_v.${m.pack_unit}` as TKey) }) : null,
+    m.pack_qty != null && m.pack_unit && m.pack_unit !== "m2" ? t("seller.materials.pack", { qty: m.pack_qty, unit: t(`seller.materials.f.pack_unit_v.${m.pack_unit}` as TKey) }) : null,
     m.coverage_m2 != null && m.pack_unit ? t("seller.materials.coverage", { m2: m.coverage_m2, unit: t(`seller.materials.f.pack_unit_v.${m.pack_unit}` as TKey) }) : null,
     m.brand || null,
   ].filter(Boolean).join(" · ");

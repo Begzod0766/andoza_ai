@@ -3474,7 +3474,7 @@
       "title_count": "Materiallar ({{count}})",
       "new": "+ Yangi mahsulot",
       "none": "Hali material qo'shilmagan.",
-      "none_hint": "Kafel, parket, laminat, bo'yoq, eshik yoki deraza qo'shing: administrator tasdiqlagach Studio'da va smetada ko'rinadi.",
+      "none_hint": "Kafel, parket, laminat, bo'yoq, eshik, deraza yoki shift materiallarini qo'shing: administrator tasdiqlagach Studio'da va smetada ko'rinadi.",
       "pick_kind": "Nima qo'shasiz?",
       "form_new": "Yangi mahsulot",
       "form_edit": "Mahsulotni tahrirlash",
@@ -3484,7 +3484,12 @@
         "laminat": "Laminat",
         "boyoq": "Bo'yoq",
         "eshik": "Eshik",
-        "deraza": "Deraza"
+        "deraza": "Deraza",
+        "natyajnoy": "Natyajnoy plyonka",
+        "gipsokarton": "Gipsokarton",
+        "profil": "Profil",
+        "led_lenta": "LED lenta",
+        "galtel": "Galtel"
       },
       "add": {
         "plitka": "Kafel qo'shish",
@@ -3492,7 +3497,12 @@
         "laminat": "Laminat qo'shish",
         "boyoq": "Bo'yoq qo'shish",
         "eshik": "Eshik qo'shish",
-        "deraza": "Deraza qo'shish"
+        "deraza": "Deraza qo'shish",
+        "natyajnoy": "Natyajnoy plyonka qo'shish",
+        "gipsokarton": "Gipsokarton qo'shish",
+        "profil": "Profil qo'shish",
+        "led_lenta": "LED lenta qo'shish",
+        "galtel": "Galtel qo'shish"
       },
       "hint": {
         "plitka": "Bitta kafelning yuzasi, to'g'ridan va tekis yorug'likda. Studio uni kafel o'lchamida yotqizadi.",
@@ -3500,7 +3510,12 @@
         "laminat": "Laminat yuzasi, tepadan, taxtalar rasm bo'ylab yotgan holda. Studio uni haqiqiy o'lchamda yotqizadi.",
         "boyoq": "Banka bilan sotiladi: rangi, yuzasi va banka hajmi. Studio devorni shu rang bilan bo'yaydi, smeta kerakli bankalar sonini hisoblaydi.",
         "eshik": "Dona bilan sotiladi. Studio uni shu o'lchamga yaqin eshiklarga «Do'kondan tanlang» da taklif qiladi.",
-        "deraza": "Dona bilan sotiladi. Studio uni shu o'lchamga yaqin derazalarga «Do'kondan tanlang» da taklif qiladi."
+        "deraza": "Dona bilan sotiladi. Studio uni shu o'lchamga yaqin derazalarga «Do'kondan tanlang» da taklif qiladi.",
+        "natyajnoy": "m² bilan sotiladi: yuzasi va rangi. Studio'da natyajnoy shiftga tanlanadi va smetaga shu narx bilan kiradi.",
+        "gipsokarton": "List bilan sotiladi: bitta list o'lchami va narxi.",
+        "profil": "Dona bilan sotiladi: bitta profil uzunligi va narxi.",
+        "led_lenta": "O'ram bilan sotiladi: bitta o'ram uzunligi va narxi.",
+        "galtel": "Polosa bilan sotiladi: bitta polosa uzunligi, rangi va narxi."
       },
       "image": "Rasm",
       "image_hint": "Yuzasini yaqindan, tekis yorug'likda suratga oling.",
@@ -3537,7 +3552,8 @@
         "pack_unit": "Banka o'lchovi",
         "pack_unit_v": {
           "litr": "litr",
-          "kg": "kg"
+          "kg": "kg",
+          "m": "m"
         },
         "pack": "Banka hajmi",
         "coverage_litr": "1 litr necha m² bo'yaydi (ixtiyoriy)",
@@ -3573,7 +3589,14 @@
           "wood": "Yog'och"
         },
         "glazing": "Oyna qavati",
-        "glazing_n": "{{n}} qavat"
+        "glazing_n": "{{n}} qavat",
+        "film_v": {
+          "matte": "Mat",
+          "glossy": "Yaltiroq"
+        },
+        "sheet_hint": "Bitta list o'lchami, mm. Odatda 1200×2500.",
+        "length_m": "Uzunligi, m",
+        "length_hint": "Bitta dona (o'ram, polosa) uzunligi. Metrlab sotsangiz 1 yozing."
       },
       "face_result": "Rasm polda {{w}}×{{h}} sm bo'lib yotadi",
       "face_need_photo": "O'lcham rasm yuklangach hisoblanadi",
@@ -3593,18 +3616,21 @@
       "photo_hint": {
         "boyoq": "Banka rasmi — ixtiyoriy.",
         "eshik": "Eshikni old tomondan, to'liq ko'rinadigan qilib suratga oling: Studio shu rasmni eshik tabaqasiga qo'yadi.",
-        "deraza": "Derazani old tomondan, to'liq ko'rinadigan qilib suratga oling: Studio shu rasmni derazaga qo'yadi."
+        "deraza": "Derazani old tomondan, to'liq ko'rinadigan qilib suratga oling: Studio shu rasmni derazaga qo'yadi.",
+        "ceiling": "Rasm ixtiyoriy: Studio'da nomi, narxi va rangi ko'rinadi."
       },
       "image_optional": "Rasm (ixtiyoriy)",
       "price_label": {
         "m2": "Narxi (so'm/m²)",
         "can": "Bir banka narxi, so'm",
-        "piece": "Bir dona narxi, so'm"
+        "piece": "Bir dona narxi, so'm",
+        "sheet": "Bir list narxi, so'm"
       },
       "price_per": {
         "m2": "{{price}} so'm/m²",
         "can": "{{price}} so'm/banka",
-        "piece": "{{price}} so'm/dona"
+        "piece": "{{price}} so'm/dona",
+        "sheet": "{{price}} so'm/list"
       },
       "size_mm": "{{w}}×{{h}} mm",
       "pack": "{{qty}} {{unit}}",
@@ -3612,7 +3638,12 @@
       "name_ph_kind": {
         "boyoq": "Masalan: Dufa Superweiss, oq",
         "eshik": "Masalan: MDF eshik, yong'oq",
-        "deraza": "Masalan: PVX deraza, 2 tabaqali"
+        "deraza": "Masalan: PVX deraza, 2 tabaqali",
+        "natyajnoy": "Masalan: MSD mat oq",
+        "gipsokarton": "Masalan: Knauf 12.5 mm",
+        "profil": "Masalan: CD 60×27, 3 m",
+        "led_lenta": "Masalan: LED lenta 2835, 5 m",
+        "galtel": "Masalan: Galtel 50 mm, oq"
       }
     }
   },

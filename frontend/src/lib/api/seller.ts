@@ -184,7 +184,9 @@ export async function deleteMyWallpaper(id: string): Promise<void> {
 // ---------- Shop tile / boards / paint / doors / windows (/seller/materials) ----------
 
 /** The kinds a shop adds as a `materials` row (backend app.services.seller_kinds.SELLER_KINDS). */
-export type SellerMaterialCategory = "plitka" | "parket" | "laminat" | "boyoq" | "eshik" | "deraza";
+export type SellerMaterialCategory =
+  | "plitka" | "parket" | "laminat" | "boyoq" | "eshik" | "deraza"
+  | "natyajnoy" | "gipsokarton" | "profil" | "led_lenta" | "galtel";
 
 /** One of the shop's own material rows (tile, board, paint, door, window), any status. */
 export interface SellerMaterial {
@@ -209,13 +211,14 @@ export interface SellerMaterial {
   unit?: string | null;
   /** Paint (required), door / window (optional): #RRGGBB. */
   color_hex?: string | null;
-  /** Paint: the can's size, in litr or kg, and m² one litre / kg covers (one coat). */
+  /** Paint: the can's size, in litr or kg, and m² one litre / kg covers (one coat).
+   *  Profile, LED strip, cornice: one piece's length in m. Gypsum board: the sheet's m². */
   pack_qty?: number | null;
-  pack_unit?: "litr" | "kg" | null;
+  pack_unit?: "litr" | "kg" | "m" | "m2" | null;
   coverage_m2?: number | null;
   /** Paint, door, window: optional. */
   brand?: string | null;
-  /** Door / window: the product's size, mm. */
+  /** Door / window / gypsum board sheet: the product's size, mm. */
   width_mm?: number | null;
   height_mm?: number | null;
   door_kind?: "hinged" | "double_hinged" | "sliding" | "double_sliding" | null;

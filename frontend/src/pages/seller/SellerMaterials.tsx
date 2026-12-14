@@ -55,8 +55,13 @@ export function SellerMaterials() {
                 {m.image_url ? (
                   <img src={m.image_url} alt={m.name} className="w-full aspect-square rounded-2xl object-cover border border-line" />
                 ) : m.color_hex ? (
-                  // A paint without a photo: its colour.
+                  // A paint, film or cornice without a photo: its colour.
                   <div role="img" aria-label={m.color_hex} className="w-full aspect-square rounded-2xl border border-line" style={{ backgroundColor: m.color_hex }} />
+                ) : kind ? (
+                  // A board, profile or LED strip without a photo: its kind's icon.
+                  <div aria-hidden className="w-full aspect-square rounded-2xl border border-line bg-card-soft flex items-center justify-center text-ink-muted">
+                    <kind.icon className="w-12 h-12" strokeWidth={1.5} />
+                  </div>
                 ) : null}
                 <div className="space-y-1">
                   <h4 className="font-bold text-ink text-sm leading-tight truncate" title={m.name}>{m.name}</h4>
