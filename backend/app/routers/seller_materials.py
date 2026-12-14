@@ -55,6 +55,7 @@ def material_out(m: Material, request: Request) -> SellerMaterialOut:
         pack_unit=m.pack_unit, coverage_m2=num(m.coverage_m2), brand=m.brand,
         width_mm=m.width_mm, height_mm=m.height_mm, door_kind=m.door_kind, door_use=m.door_use,
         window_opening=m.window_opening, frame_material=m.frame_material, glazing=m.glazing,
+        cable_mm2=num(m.cable_mm2), panel_modules=m.panel_modules, smeta_key=m.smeta_key,
         created_at=m.created_at,
     )
 
@@ -74,7 +75,7 @@ def _check_price(price: int) -> None:
 def _kind_or_422(category: str | None) -> SellerKind:
     kind = seller_kind(category)
     if kind is None:
-        raise bad("category plitka, parket, laminat, boyoq, eshik, deraza, natyajnoy, gipsokarton, profil, led_lenta yoki galtel bo'lishi kerak")
+        raise bad("category plitka, parket, laminat, boyoq, eshik, deraza, natyajnoy, gipsokarton, profil, led_lenta, galtel, rozetka, vyklyuchatel, kabel, shchit yoki chiroq bo'lishi kerak")
     return kind
 
 
@@ -154,6 +155,9 @@ async def create_material(
     window_opening: str | None = Form(default=None),
     frame_material: str | None = Form(default=None),
     glazing: int | None = Form(default=None),
+    cable_mm2: float | None = Form(default=None),
+    panel_modules: int | None = Form(default=None),
+    smeta_key: str | None = Form(default=None),
 ) -> SellerMaterialOut:
     name = _clean_name(name)
     _check_price(price_uzs)
@@ -163,6 +167,7 @@ async def create_material(
         face_w_mm=face_w_mm, face_h_mm=face_h_mm, color_hex=color_hex, pack_qty=pack_qty, pack_unit=pack_unit, coverage_m2=coverage_m2, brand=brand,
         width_mm=width_mm, height_mm=height_mm, door_kind=door_kind, door_use=door_use,
         window_opening=window_opening, frame_material=frame_material, glazing=glazing,
+        cable_mm2=cable_mm2, panel_modules=panel_modules, smeta_key=smeta_key,
     ))
     if file is None and kind.photo_required:
         raise bad("Rasm kerak")
@@ -215,6 +220,9 @@ async def update_material(
     window_opening: str | None = Form(default=None),
     frame_material: str | None = Form(default=None),
     glazing: int | None = Form(default=None),
+    cable_mm2: float | None = Form(default=None),
+    panel_modules: int | None = Form(default=None),
+    smeta_key: str | None = Form(default=None),
 ) -> SellerMaterialOut:
     store, m = await _own_row(db, current_user, material_id)
     if file is not None and m.status == "approved":
@@ -236,13 +244,14 @@ async def update_material(
             "thickness_mm": thickness_mm, "face_w_mm": face_w_mm, "face_h_mm": face_h_mm, "color_hex": color_hex, "pack_qty": pack_qty, "pack_unit": pack_unit,
             "coverage_m2": coverage_m2, "brand": brand, "width_mm": width_mm, "height_mm": height_mm,
             "door_kind": door_kind, "door_use": door_use, "window_opening": window_opening,
-            "frame_material": frame_material, "glazing": glazing}
+            "frame_material": frame_material, "glazing": glazing, "cable_mm2": cable_mm2,
+            "panel_modules": panel_modules}
     # An empty optional field reaches us as None, the same as one not sent: a brand, coverage or
     # (a door's or window's) colour sent empty is the seller clearing it.
     raw = await request.form()
     cleared = {f for f in ("brand", "coverage_m2", "color_hex") if f in raw and not str(raw[f]).strip()}
     form = KindForm(**{f: None if f in cleared else sent[f] if sent[f] is not None else stored(f)
-                     for f in KIND_FIELDS})
+                     for f in KIND_FIELDS}, smeta_key=smeta_key if smeta_key is not None else m.smeta_key)
     fields = kind_fields(kind, form)
     after = {"category": kind.category, "price_uzs": price_uzs if price_uzs is not None else m.price_uzs, **fields}
     reviewed = ("category", "price_uzs", *kind.reviewed)
@@ -273,7 +282,7 @@ async def update_material(
 
 
 # Numeric columns, read back as Decimal: compared and re-validated as float.
-_DECIMALS = ("thickness_mm", "pack_qty", "coverage_m2")
+_DECIMALS = ("thickness_mm", "pack_qty", "coverage_m2", "cable_mm2")
 
 
 @router.delete("/{material_id}", status_code=status.HTTP_204_NO_CONTENT, summary="Delete one of the caller's own materials")

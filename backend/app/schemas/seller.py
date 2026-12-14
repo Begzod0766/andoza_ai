@@ -195,6 +195,11 @@ class SellerMaterialOut(BaseModel):
     window_opening: str | None = None
     frame_material: str | None = None
     glazing: int | None = None
+    # Electrical (2026-12-14): the estimate line it prices (a socket's or a light's variant), a
+    # cable's core section in mm², a panel's module count.
+    smeta_key: str | None = None
+    cable_mm2: float | None = None
+    panel_modules: int | None = None
     created_at: datetime
 
 

@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import type { ElectricalType, PlacedElectrical } from "@/store/roomStore";
 import { wallNumber } from "@/lib/wallLabel";
 import { KITCHEN_HOOD_MM } from "@/pages/studio/placement/constants";
+import { ShopPickList, type ElectricalSmetaKey } from "./ShopPickList";
 
 /** What each electrical point is called, in the order they are listed. */
 const ELECTRICAL_LABELS = {
@@ -17,6 +18,18 @@ const ELECTRICAL_LABELS = {
   panel: "studio.dp.el_panel",
 } as const satisfies Record<ElectricalType, string>;
 const ORDER = Object.keys(ELECTRICAL_LABELS) as ElectricalType[];
+
+/** The estimate line each device is priced on (backend smeta._ELECTRICAL_DEVICES); a shop's product
+ *  picked for it prices every device of that type in the room. The air conditioner has none. */
+const SHOP_KEYS: Partial<Record<ElectricalType, ElectricalSmetaKey>> = {
+  socket1: "rozetka",
+  socket2: "rozetka_2",
+  socket_media: "rozetka_media",
+  socket_power: "rozetka_kuch",
+  switch1: "vyklyuchatel",
+  switch2: "vyklyuchatel_2",
+  panel: "shchit",
+};
 
 /** Where on the wall, in the units a person measures with: "Devor A · 30 sm balandlikda". */
 function describe(t: TFunction, e: PlacedElectrical): string {
@@ -93,8 +106,19 @@ export function MontajSection({ compact = false }: {
               </li>
             ))}
           </ul>
+          {SHOP_KEYS[type] && (
+            <div className="mt-2">
+              <ShopPickList smetaKey={SHOP_KEYS[type]!} title={t("studio.dokondan_tanlang")} />
+            </div>
+          )}
         </div>
       ))}
+
+      {/* The cable for those points, and the cooker's own 3×6 line when there is a cooker socket. */}
+      <ShopPickList smetaKey="kabel" title={t("studio.dp.shop_cable")} />
+      {electricals.some((e) => e.type === "socket_power") && (
+        <ShopPickList smetaKey="kabel_kuch" title={t("studio.dp.shop_cable_power")} />
+      )}
     </section>
   );
 }

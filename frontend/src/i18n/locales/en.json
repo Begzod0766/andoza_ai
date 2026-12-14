@@ -946,7 +946,8 @@
       "tilt": "Tilt",
       "delete": "Delete the light fixture",
       "reset_title": "Reset to the default value",
-      "reset": "Reset"
+      "reset": "Reset",
+      "shop_pick": "Pick from a shop — for every «{{name}}» in the room"
     },
     "add": {
       "title": "Add an item",
@@ -1120,7 +1121,10 @@
       "rad_position": "From the wall's start",
       "rad_auto": "Place under the windows automatically",
       "rad_add": "Add a radiator on a wall",
-      "rad_short": "{{placed}} sections placed; the room wants about {{count}}."
+      "rad_short": "{{placed}} sections placed; the room wants about {{count}}.",
+      "shop_cable": "Cable from a shop",
+      "shop_cable_power": "Cooker line cable (3×6 mm²)",
+      "shop_modules": "{{n}} modules"
     },
     "mebel": {
       "drop_here": "Drop the image",
@@ -2789,7 +2793,12 @@
         "gipsokarton": "Plasterboard",
         "profil": "Ceiling profile",
         "led_lenta": "LED strip",
-        "galtel": "Cornice"
+        "galtel": "Cornice",
+        "rozetka": "Socket",
+        "vyklyuchatel": "Switch",
+        "kabel": "Cable",
+        "shchit": "Distribution panel",
+        "chiroq": "Light fixture"
       },
       "unit": {
         "litr": "liter",
@@ -3217,7 +3226,15 @@
         "galtel": "Cornice",
         "film_matte": "Matte",
         "film_glossy": "Glossy",
-        "price_sheet": "{{price}} so'm/sheet"
+        "price_sheet": "{{price}} so'm/sheet",
+        "rozetka": "Socket",
+        "vyklyuchatel": "Switch",
+        "kabel": "Cable",
+        "shchit": "Distribution panel",
+        "chiroq": "Light fixture",
+        "cable_mm2": "3×{{mm2}} mm²",
+        "modules": "{{n}} modules",
+        "price_metre": "{{price}} UZS/m"
       }
     },
     "store": {

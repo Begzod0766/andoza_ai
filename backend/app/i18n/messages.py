@@ -172,7 +172,18 @@ MESSAGES: dict[str, dict[str, str]] = _table(
     # Seller doors and windows (services/seller_kinds.py, 2026-12-14).
     ("category plitka, parket, laminat, boyoq, eshik yoki deraza bo'lishi kerak", "category должна быть plitka, parket, laminat, boyoq, eshik или deraza", "category must be plitka, parket, laminat, boyoq, eshik or deraza"),
     # Seller ceiling materials (services/seller_kinds.py, 2026-12-14, step 3).
-    ("category plitka, parket, laminat, boyoq, eshik, deraza, natyajnoy, gipsokarton, profil, led_lenta yoki galtel bo'lishi kerak", "category должна быть plitka, parket, laminat, boyoq, eshik, deraza, natyajnoy, gipsokarton, profil, led_lenta или galtel", "category must be plitka, parket, laminat, boyoq, eshik, deraza, natyajnoy, gipsokarton, profil, led_lenta or galtel"),
+    ("category plitka, parket, laminat, boyoq, eshik, deraza, natyajnoy, gipsokarton, profil, led_lenta, galtel, rozetka, vyklyuchatel, kabel, shchit yoki chiroq bo'lishi kerak", "category должна быть plitka, parket, laminat, boyoq, eshik, deraza, natyajnoy, gipsokarton, profil, led_lenta, galtel, rozetka, vyklyuchatel, kabel, shchit или chiroq", "category must be plitka, parket, laminat, boyoq, eshik, deraza, natyajnoy, gipsokarton, profil, led_lenta, galtel, rozetka, vyklyuchatel, kabel, shchit or chiroq"),
+    # Electrical products (seller catalogue step 4, 2026-12-14)
+    ("Rozetkaga bu maydonlar kerak emas", "Для розетки эти поля не нужны", "A socket does not take these fields"),
+    ("Kalitga bu maydonlar kerak emas", "Для выключателя эти поля не нужны", "A switch does not take these fields"),
+    ("Chiroqqa bu maydonlar kerak emas", "Для светильника эти поля не нужны", "A light fixture does not take these fields"),
+    ("Kabelga bu maydonlar kerak emas", "Для кабеля эти поля не нужны", "A cable does not take these fields"),
+    ("Shchitga bu maydonlar kerak emas", "Для щита эти поля не нужны", "A distribution panel does not take these fields"),
+    ("Turini tanlang", "Выберите тип", "Choose the type"),
+    ("Kabel kesimi kerak", "Нужно сечение кабеля", "The cable's cross-section is required"),
+    ("Kabel kesimi 1.5, 2.5, 4 yoki 6 mm² bo'lishi kerak", "Сечение кабеля должно быть 1.5, 2.5, 4 или 6 мм²", "The cable's cross-section must be 1.5, 2.5, 4 or 6 mm²"),
+    ("Shchit modullari 2–72 bo'lishi kerak", "Модулей в щите должно быть 2–72", "A panel must have 2–72 modules"),
+    ("Bu mahsulotga smeta kaliti tanlanmaydi", "Для этого товара ключ сметы не выбирается", "This product takes no estimate key"),
     ("Natyajnoy plyonkaga bu maydonlar kerak emas", "Для натяжной плёнки эти поля не нужны", "A stretch film does not take these fields"),
     ("finish matte yoki glossy bo'lishi kerak", "finish должен быть matte или glossy", "finish must be matte or glossy"),
     ("Gipsokarton list bilan sotiladi", "Гипсокартон продаётся листами", "Gypsum board is sold by the sheet"),
