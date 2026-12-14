@@ -164,3 +164,39 @@ describe('buildCeilingParts', () => {
     expect(shallow - deep).toBeCloseTo(0.24, 5)
   })
 })
+
+describe('a lit strip does not share a face with the plaster around it', () => {
+  // Two coplanar faces z-fight: the GPU draws a ragged mix of LED and plaster
+  // along the lip (prod screenshot, 2026-12-14). Check every strip box against
+  // every panel box: where they overlap in the other two axes, no face of the
+  // strip may lie on a face of the panel.
+  type Box = { min: number[]; max: number[] }
+  const box = (p: { position: number[]; size: number[] }): Box => ({
+    min: p.position.map((c, i) => c - p.size[i] / 2),
+    max: p.position.map((c, i) => c + p.size[i] / 2),
+  })
+  const EPS = 1e-6
+  const overlaps = (a: Box, b: Box, axis: number) =>
+    a.min[axis] < b.max[axis] - EPS && b.min[axis] < a.max[axis] - EPS
+
+  for (const id of ALL_IDS) {
+    it(`${id}`, () => {
+      const parts = partsFor(id, { strip: true })
+      const strips = parts.filter((p) => p.kind === 'strip').map(box)
+      const panels = parts.filter((p) => p.kind === 'panel').map(box)
+      for (const s of strips) {
+        for (const p of panels) {
+          for (const axis of [0, 1, 2]) {
+            const others = [0, 1, 2].filter((a) => a !== axis)
+            if (!others.every((a) => overlaps(s, p, a))) continue
+            for (const sf of [s.min[axis], s.max[axis]]) {
+              for (const pf of [p.min[axis], p.max[axis]]) {
+                expect(Math.abs(sf - pf)).toBeGreaterThan(EPS)
+              }
+            }
+          }
+        }
+      }
+    })
+  }
+})
