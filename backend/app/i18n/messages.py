@@ -172,7 +172,16 @@ MESSAGES: dict[str, dict[str, str]] = _table(
     # Seller doors and windows (services/seller_kinds.py, 2026-12-14).
     ("category plitka, parket, laminat, boyoq, eshik yoki deraza bo'lishi kerak", "category должна быть plitka, parket, laminat, boyoq, eshik или deraza", "category must be plitka, parket, laminat, boyoq, eshik or deraza"),
     # Seller ceiling materials (services/seller_kinds.py, 2026-12-14, step 3).
-    ("category plitka, parket, laminat, boyoq, eshik, deraza, natyajnoy, gipsokarton, profil, led_lenta, galtel, rozetka, vyklyuchatel, kabel, shchit yoki chiroq bo'lishi kerak", "category должна быть plitka, parket, laminat, boyoq, eshik, deraza, natyajnoy, gipsokarton, profil, led_lenta, galtel, rozetka, vyklyuchatel, kabel, shchit или chiroq", "category must be plitka, parket, laminat, boyoq, eshik, deraza, natyajnoy, gipsokarton, profil, led_lenta, galtel, rozetka, vyklyuchatel, kabel, shchit or chiroq"),
+    ("category plitka, parket, laminat, boyoq, eshik, deraza, natyajnoy, gipsokarton, profil, led_lenta, galtel, rozetka, vyklyuchatel, kabel, shchit, chiroq, smesitel, sifon, sochiq_quritgich, boyler, installyatsiya yoki santex_qism bo'lishi kerak", "category должна быть plitka, parket, laminat, boyoq, eshik, deraza, natyajnoy, gipsokarton, profil, led_lenta, galtel, rozetka, vyklyuchatel, kabel, shchit, chiroq, smesitel, sifon, sochiq_quritgich, boyler, installyatsiya или santex_qism", "category must be plitka, parket, laminat, boyoq, eshik, deraza, natyajnoy, gipsokarton, profil, led_lenta, galtel, rozetka, vyklyuchatel, kabel, shchit, chiroq, smesitel, sifon, sochiq_quritgich, boyler, installyatsiya or santex_qism"),
+    # Plumbing parts (seller catalogue step 5, 2026-12-14)
+    ("Smesitelga bu maydonlar kerak emas", "Для смесителя эти поля не нужны", "A mixer does not take these fields"),
+    ("Sifonga bu maydonlar kerak emas", "Для сифона эти поля не нужны", "A trap does not take these fields"),
+    ("Sochiq quritgichga bu maydonlar kerak emas", "Для полотенцесушителя эти поля не нужны", "A towel rail does not take these fields"),
+    ("Boylerga bu maydonlar kerak emas", "Для бойлера эти поля не нужны", "A water heater does not take these fields"),
+    ("Installyatsiyaga bu maydonlar kerak emas", "Для инсталляции эти поля не нужны", "A WC frame does not take these fields"),
+    ("Bu qismga bu maydonlar kerak emas", "Для этой детали эти поля не нужны", "This part does not take these fields"),
+    ("Sochiq quritgich o'lchami 500×500, 500×600, 500×800, 600×800 yoki 600×1000 mm bo'lishi kerak", "Размер полотенцесушителя должен быть 500×500, 500×600, 500×800, 600×800 или 600×1000 мм", "A towel rail's size must be 500×500, 500×600, 500×800, 600×800 or 600×1000 mm"),
+    ("Boyler hajmi 10–300 litr bo'lishi kerak", "Объём бойлера должен быть 10–300 литров", "A water heater must hold 10–300 litres"),
     # Electrical products (seller catalogue step 4, 2026-12-14)
     ("Rozetkaga bu maydonlar kerak emas", "Для розетки эти поля не нужны", "A socket does not take these fields"),
     ("Kalitga bu maydonlar kerak emas", "Для выключателя эти поля не нужны", "A switch does not take these fields"),

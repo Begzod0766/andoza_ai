@@ -337,6 +337,8 @@ export interface DesignState {
   /** A bath's and a shower's screen, drawn and priced (2026-11-18): 'glass' or 'curtain'; anything else = none. */
   bathScreen?: 'glass' | 'curtain'
   showerScreen?: 'glass' | 'curtain'
+  /** The colour of the shop towel rail the user picked, per kind (2026-12-14): tints the 3D rails; absent = chrome. */
+  railColors?: { water?: string; electric?: string }
   /** An electric heated floor under the tile, in the estimate: off unless exactly true (2026-11-18). */
   heatedFloor?: boolean
   /** Heating radiators (part D, 2026-12-06, lib/radiator); absent = none. */

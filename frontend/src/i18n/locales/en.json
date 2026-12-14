@@ -1313,6 +1313,7 @@
       "rail_size_option": "{{w}}×{{h}} cm",
       "rail_size_no_room": "This size does not fit on the wall",
       "rail_shop": "From a shop: water towel rail",
+      "part_shop": "From a shop: {{name}}",
       "rail_shop_el": "From a shop: electric towel rail",
       "rail_own": "the rail's",
       "rail_no_room": "No wall has room for a towel rail.",
@@ -2798,7 +2799,13 @@
         "vyklyuchatel": "Switch",
         "kabel": "Cable",
         "shchit": "Distribution panel",
-        "chiroq": "Light fixture"
+        "chiroq": "Light fixture",
+        "smesitel": "Mixer",
+        "sifon": "Trap and drain",
+        "sochiq_quritgich": "Towel rail",
+        "boyler": "Water heater",
+        "installyatsiya": "WC frame",
+        "santex_qism": "Plumbing part"
       },
       "unit": {
         "litr": "liter",
@@ -3232,6 +3239,13 @@
         "kabel": "Cable",
         "shchit": "Distribution panel",
         "chiroq": "Light fixture",
+        "smesitel": "Mixer",
+        "sifon": "Trap and drain",
+        "sochiq_quritgich": "Towel rail",
+        "boyler": "Water heater",
+        "installyatsiya": "WC frame",
+        "santex_qism": "Plumbing part",
+        "volume_l": "{{n}} L",
         "cable_mm2": "3×{{mm2}} mm²",
         "modules": "{{n}} modules",
         "price_metre": "{{price}} UZS/m"

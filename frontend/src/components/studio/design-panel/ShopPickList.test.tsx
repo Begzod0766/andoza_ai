@@ -86,6 +86,18 @@ describe("ShopPickList: what each product is (seller ceiling materials, 2026-12-
     expect(option.textContent).toContain("1200×2500 mm");
   });
 
+  it("shows a water heater's tank and a towel rail's size (2026-12-14)", async () => {
+    getMaterials.mockResolvedValue([{ ...BOARD, id: "b", name_uz: "Ariston", unit: "dona", volume_l: 80 }]);
+    renderKey("boyler");
+    expect((await screen.findByRole("option", { name: /Ariston/ })).textContent).toContain("80 L");
+  });
+
+  it("shows a towel rail's size", async () => {
+    getMaterials.mockResolvedValue([{ ...BOARD, id: "r", name_uz: "Terminus", unit: "dona", width_mm: 500, height_mm: 800 }]);
+    renderKey("sochiq_quritgich");
+    expect((await screen.findByRole("option", { name: /Terminus/ })).textContent).toContain("500×800 mm");
+  });
+
   it("draws a swatch for a product with a colour", async () => {
     getMaterials.mockResolvedValue([{ ...BOARD, id: "g", name_uz: "Galtel", color_hex: "#F5F5F0", pack_qty: 2, pack_unit: "m" }]);
     const { container } = renderKey("galtel");

@@ -47,6 +47,8 @@ class MaterialOut(BaseModel):
     # A shop's electrical product (2026-12-14): a cable's core section, mm², a panel's modules.
     cable_mm2: float | None = None
     panel_modules: int | None = None
+    # A shop's water heater (2026-12-14): its tank, litres.
+    volume_l: int | None = None
     # Filled in by the public list, which loads the shop with each row.
     store_name: str | None = None
 

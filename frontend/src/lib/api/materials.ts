@@ -52,6 +52,8 @@ export interface Material {
   /** A shop's electrical product (2026-12-14): a cable's core section (mm², 3-core), a panel's modules. */
   cable_mm2?: number | null;
   panel_modules?: number | null;
+  /** A shop's water heater (2026-12-14): its tank, litres. */
+  volume_l?: number | null;
   /** The shop's name, from the public list (GET /materials). */
   store_name?: string | null;
 }

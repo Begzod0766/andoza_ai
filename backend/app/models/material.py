@@ -59,6 +59,14 @@ MaterialCategory = Enum(
     "kabel",
     "shchit",
     "chiroq",
+    # A shop's own plumbing parts (2026-12-14, step 5): mixers, traps, towel rails, water heaters,
+    # WC frames, taps and the other parts, each priced by the variant the seller picks.
+    "smesitel",
+    "sifon",
+    "sochiq_quritgich",
+    "boyler",
+    "installyatsiya",
+    "santex_qism",
     name="material_category",
 )
 
@@ -81,8 +89,10 @@ MaterialUnit = Enum(
 CEILING_MATERIAL_CATEGORIES = ("natyajnoy", "gipsokarton", "profil", "led_lenta", "galtel")
 # Electrical products (step 4): socket, switch, cable, distribution panel, light fixture.
 ELECTRICAL_MATERIAL_CATEGORIES = ("rozetka", "vyklyuchatel", "kabel", "shchit", "chiroq")
+# Plumbing parts (step 5): mixer, trap/drain, towel rail, water heater, WC frame, taps and other parts.
+PLUMBING_MATERIAL_CATEGORIES = ("smesitel", "sifon", "sochiq_quritgich", "boyler", "installyatsiya", "santex_qism")
 SELLER_MATERIAL_CATEGORIES = ("plitka", "parket", "laminat", "boyoq", "eshik", "deraza", *CEILING_MATERIAL_CATEGORIES,
-                              *ELECTRICAL_MATERIAL_CATEGORIES)
+                              *ELECTRICAL_MATERIAL_CATEGORIES, *PLUMBING_MATERIAL_CATEGORIES)
 # A stretch film's sheen.
 FILM_FINISHES = ("matte", "glossy")
 MATERIAL_STATUSES = ("pending", "approved", "rejected")
@@ -209,6 +219,8 @@ class Material(Base):
     # Electrical (2026-12-14): a cable's core cross-section, mm² (3-core), and a panel's module count.
     cable_mm2: Mapped[float | None] = mapped_column(Numeric(3, 1), nullable=True)
     panel_modules: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Plumbing (2026-12-14): a water heater's tank, litres.
+    volume_l: Mapped[int | None] = mapped_column(Integer, nullable=True)
     # The seller who added the row from the app; null for admin and seed rows, which the
     # seller neither sees nor edits.
     uploaded_by: Mapped[uuid.UUID | None] = mapped_column(

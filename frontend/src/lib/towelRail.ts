@@ -40,6 +40,15 @@ export function towelRailPoints(rail: TowelRail, wallLengthMm: number): Plumbing
   return [point('feed', -half), point('return', half)]
 }
 
+/** A rail's chrome, until the user picks a shop rail of another colour. */
+export const RAIL_CHROME = '#C9CDD2'
+
+/** The colour a rail is drawn in (2026-12-14): the shop rail picked for its kind (designState.railColors), else chrome. */
+export function railColour(rail: TowelRail, colours: { water?: string; electric?: string } | undefined): string {
+  const c = colours?.[isElectricRail(rail) ? 'electric' : 'water']
+  return c && /^#[0-9A-Fa-f]{6}$/.test(c) ? c : RAIL_CHROME
+}
+
 /** An electric rail (2026-11-14): `kind` exactly 'electric'; anything else is heated by water. */
 export function isElectricRail(rail: TowelRail): boolean {
   return rail.kind === 'electric'

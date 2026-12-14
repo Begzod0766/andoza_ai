@@ -56,6 +56,7 @@ def material_out(m: Material, request: Request) -> SellerMaterialOut:
         width_mm=m.width_mm, height_mm=m.height_mm, door_kind=m.door_kind, door_use=m.door_use,
         window_opening=m.window_opening, frame_material=m.frame_material, glazing=m.glazing,
         cable_mm2=num(m.cable_mm2), panel_modules=m.panel_modules, smeta_key=m.smeta_key,
+        volume_l=m.volume_l,
         created_at=m.created_at,
     )
 
@@ -75,7 +76,7 @@ def _check_price(price: int) -> None:
 def _kind_or_422(category: str | None) -> SellerKind:
     kind = seller_kind(category)
     if kind is None:
-        raise bad("category plitka, parket, laminat, boyoq, eshik, deraza, natyajnoy, gipsokarton, profil, led_lenta, galtel, rozetka, vyklyuchatel, kabel, shchit yoki chiroq bo'lishi kerak")
+        raise bad("category plitka, parket, laminat, boyoq, eshik, deraza, natyajnoy, gipsokarton, profil, led_lenta, galtel, rozetka, vyklyuchatel, kabel, shchit, chiroq, smesitel, sifon, sochiq_quritgich, boyler, installyatsiya yoki santex_qism bo'lishi kerak")
     return kind
 
 
@@ -157,6 +158,7 @@ async def create_material(
     glazing: int | None = Form(default=None),
     cable_mm2: float | None = Form(default=None),
     panel_modules: int | None = Form(default=None),
+    volume_l: int | None = Form(default=None),
     smeta_key: str | None = Form(default=None),
 ) -> SellerMaterialOut:
     name = _clean_name(name)
@@ -167,7 +169,7 @@ async def create_material(
         face_w_mm=face_w_mm, face_h_mm=face_h_mm, color_hex=color_hex, pack_qty=pack_qty, pack_unit=pack_unit, coverage_m2=coverage_m2, brand=brand,
         width_mm=width_mm, height_mm=height_mm, door_kind=door_kind, door_use=door_use,
         window_opening=window_opening, frame_material=frame_material, glazing=glazing,
-        cable_mm2=cable_mm2, panel_modules=panel_modules, smeta_key=smeta_key,
+        cable_mm2=cable_mm2, panel_modules=panel_modules, smeta_key=smeta_key, volume_l=volume_l,
     ))
     if file is None and kind.photo_required:
         raise bad("Rasm kerak")
@@ -222,6 +224,7 @@ async def update_material(
     glazing: int | None = Form(default=None),
     cable_mm2: float | None = Form(default=None),
     panel_modules: int | None = Form(default=None),
+    volume_l: int | None = Form(default=None),
     smeta_key: str | None = Form(default=None),
 ) -> SellerMaterialOut:
     store, m = await _own_row(db, current_user, material_id)
@@ -245,7 +248,7 @@ async def update_material(
             "coverage_m2": coverage_m2, "brand": brand, "width_mm": width_mm, "height_mm": height_mm,
             "door_kind": door_kind, "door_use": door_use, "window_opening": window_opening,
             "frame_material": frame_material, "glazing": glazing, "cable_mm2": cable_mm2,
-            "panel_modules": panel_modules}
+            "panel_modules": panel_modules, "volume_l": volume_l}
     # An empty optional field reaches us as None, the same as one not sent: a brand, coverage or
     # (a door's or window's) colour sent empty is the seller clearing it.
     raw = await request.form()

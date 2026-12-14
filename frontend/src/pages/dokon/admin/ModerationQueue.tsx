@@ -35,10 +35,12 @@ const USTA_TRADES: Record<string, TKey> = {
 const CEILING_KINDS = ["natyajnoy", "gipsokarton", "profil", "led_lenta", "galtel"];
 /** A shop's electrical products (seller catalogue step 4). */
 const ELECTRICAL_KINDS = ["rozetka", "vyklyuchatel", "kabel", "shchit", "chiroq"];
+/** A shop's plumbing parts (seller catalogue step 5). */
+const PLUMBING_KINDS = ["smesitel", "sifon", "sochiq_quritgich", "boyler", "installyatsiya", "santex_qism"];
 
 /** «Shop · Kafel · Glyanets · 60×60 sm · Pol · 150 000 so'm/m²» for a shop's tile or board. */
 function materialLine(m: PendingMaterial, t: TFunction): string {
-  const kind = ["plitka", "parket", "laminat", "boyoq", "eshik", "deraza", ...CEILING_KINDS, ...ELECTRICAL_KINDS].includes(m.category)
+  const kind = ["plitka", "parket", "laminat", "boyoq", "eshik", "deraza", ...CEILING_KINDS, ...ELECTRICAL_KINDS, ...PLUMBING_KINDS].includes(m.category)
     ? t(`dokon.mod.material.${m.category}` as TKey) : m.category;
   const price = m.price_uzs.toLocaleString(intlLocale());
   if (m.category === "eshik" || m.category === "deraza") {
@@ -63,6 +65,15 @@ function materialLine(m: PendingMaterial, t: TFunction): string {
     const priceText = m.category === "kabel" ? t("dokon.mod.material.price_metre", { price })
       : t("dokon.mod.material.price_piece", { price });
     return [m.store_name ?? "—", kind, variant, m.brand, m.color_hex, section, modules, priceText]
+      .filter(Boolean).join(" · ");
+  }
+  if (PLUMBING_KINDS.includes(m.category)) {
+    // A shop's plumbing part (2026-12-14), by the piece: the line it prices (its variant), a rail's
+    // size, a heater's tank.
+    const variant = m.smeta_key && m.smeta_key !== m.category ? smetaLabel(SMETA_KEYS, m.smeta_key, t) : null;
+    const size = m.width_mm && m.height_mm ? t("dokon.mod.material.size_mm", { w: m.width_mm, h: m.height_mm }) : null;
+    const tank = m.volume_l != null ? t("dokon.mod.material.volume_l", { n: m.volume_l }) : null;
+    return [m.store_name ?? "—", kind, variant, m.brand, m.color_hex, size, tank, t("dokon.mod.material.price_piece", { price })]
       .filter(Boolean).join(" · ");
   }
   if (CEILING_KINDS.includes(m.category)) {

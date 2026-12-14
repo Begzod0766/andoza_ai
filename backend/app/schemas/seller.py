@@ -200,6 +200,8 @@ class SellerMaterialOut(BaseModel):
     smeta_key: str | None = None
     cable_mm2: float | None = None
     panel_modules: int | None = None
+    # Plumbing (2026-12-14): a water heater's tank, litres.
+    volume_l: int | None = None
     created_at: datetime
 
 

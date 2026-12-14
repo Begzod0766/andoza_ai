@@ -40,6 +40,7 @@ from app.models.material import (
 )
 from app.services.smeta import LIGHT_CATALOG_PRICES_UZS
 from app.services.smeta_keys import smeta_key_problem
+from app.services.towel_rail import RAIL_SIZES
 
 
 @dataclass(frozen=True)
@@ -67,6 +68,7 @@ class KindForm:
     glazing: int | None = None
     cable_mm2: float | None = None
     panel_modules: int | None = None
+    volume_l: int | None = None
     # The estimate line the product prices, for a kind whose seller picks it (a double socket,
     # a pendant light, 2026-12-14). Not one of the row's own fields: kind_fields sets smeta_key.
     smeta_key: str | None = None
@@ -389,6 +391,63 @@ def _panel(form: KindForm) -> dict:
             "pbr_roughness": _DEVICE_ROUGHNESS}
 
 
+# --- plumbing (step 5) -----------------------------------------------------------------------
+MIXER_KEYS = ("smesitel_rakovina", "smesitel_oshxona", "smesitel_vanna", "smesitel_dush", "smesitel_bide")
+# A fixture's trap, a tray-less shower's floor drain, a toilet's pan connector, a machine's outlet trap.
+TRAP_KEYS = ("sifon_rakovina", "sifon_oshxona", "sifon_vanna", "sifon_dush", "trap_pol", "gofra_unitaz",
+             "sifon_kir", "sifon_idish")
+RAIL_KEYS = ("sochiq_quritgich", "sochiq_quritgich_el")
+# A machine's tap, a hose, a collector and the water inlet unit's parts.
+PART_KEYS = ("kran_kir", "kran_idish", "podvodka", "kollektor", "hisoblagich_suv", "filtr_suv", "reduktor",
+             "klapan_teskari")
+# The Studio's rail sizes (towel_rail.RAIL_SIZES), width × height mm: the product's size reads true in 3D.
+RAIL_SIZES_MM = tuple(tuple(int(v) for v in size.split("x")) for size in RAIL_SIZES)
+HEATER_LITRES = (10, 300)
+_METAL_ROUGHNESS = 0.25
+
+
+def _variant_part(variants: tuple[str, ...], with_colour: bool, refuse: str) -> Callable[[KindForm], dict]:
+    """A plumbing part the seller says the variant of (a kitchen mixer, a bath trap, a reducer);
+    a mixer has a colour (chrome, black, gold), the rest only a brand."""
+    own = ("color_hex", "brand") if with_colour else ("brand",)
+
+    def validate(form: KindForm) -> dict:
+        _refuse_others(form, own, refuse)
+        if form.smeta_key not in variants:
+            raise bad("Turini tanlang")
+        colour, brand = _colour_and_brand(form)
+        return {**_empty(), "color_hex": colour, "brand": brand, "smeta_key": form.smeta_key,
+                "pbr_roughness": _METAL_ROUGHNESS}
+
+    return validate
+
+
+def _towel_rail(form: KindForm) -> dict:
+    """A towel rail: heated by water or electric (its key), one of the Studio's sizes, a colour."""
+    _refuse_others(form, ("width_mm", "height_mm", "color_hex", "brand"), "Sochiq quritgichga bu maydonlar kerak emas")
+    if form.smeta_key not in RAIL_KEYS:
+        raise bad("Turini tanlang")
+    if (form.width_mm, form.height_mm) not in RAIL_SIZES_MM:
+        raise bad("Sochiq quritgich o'lchami 500×500, 500×600, 500×800, 600×800 yoki 600×1000 mm bo'lishi kerak")
+    colour, brand = _colour_and_brand(form)
+    return {**_empty(), "width_mm": form.width_mm, "height_mm": form.height_mm, "color_hex": colour,
+            "brand": brand, "smeta_key": form.smeta_key, "pbr_roughness": _METAL_ROUGHNESS}
+
+
+def _water_heater(form: KindForm) -> dict:
+    """A water heater: its tank in litres (10–300)."""
+    _refuse_others(form, ("volume_l", "brand"), "Boylerga bu maydonlar kerak emas")
+    if form.volume_l is None or not HEATER_LITRES[0] <= form.volume_l <= HEATER_LITRES[1]:
+        raise bad("Boyler hajmi 10–300 litr bo'lishi kerak")
+    return {**_empty(), "volume_l": form.volume_l, "brand": _brand(form), "pbr_roughness": _METAL_ROUGHNESS}
+
+
+def _wc_frame(form: KindForm) -> dict:
+    """A wall-hung toilet's frame: nothing but a brand."""
+    _refuse_others(form, ("brand",), "Installyatsiyaga bu maydonlar kerak emas")
+    return {**_empty(), "brand": _brand(form), "pbr_roughness": _METAL_ROUGHNESS}
+
+
 _TILE_REVIEWED = ("finish", "tile_w_mm", "tile_h_mm", "surface")
 _BOARD_REVIEWED = ("thickness_mm", "face_w_mm", "face_h_mm")
 
@@ -432,6 +491,22 @@ SELLER_KINDS: dict[str, SellerKind] = {
     "chiroq": SellerKind("chiroq", "dona", "light", False,
                          _variant_device(LIGHT_VARIANT_KEYS, "Chiroqqa bu maydonlar kerak emas"),
                          reviewed=("smeta_key",), variants=LIGHT_VARIANT_KEYS),
+    # Plumbing parts (step 5): the seller picks the variant (the estimate line); a rail has one of the
+    # Studio's sizes, a heater its tank. Photo optional, as the Studio lists show text.
+    "smesitel": SellerKind("smesitel", "dona", "mixer", False,
+                           _variant_part(MIXER_KEYS, True, "Smesitelga bu maydonlar kerak emas"),
+                           reviewed=("smeta_key",), variants=MIXER_KEYS),
+    "sifon": SellerKind("sifon", "dona", "trap", False,
+                        _variant_part(TRAP_KEYS, False, "Sifonga bu maydonlar kerak emas"),
+                        reviewed=("smeta_key",), variants=TRAP_KEYS),
+    "sochiq_quritgich": SellerKind("sochiq_quritgich", "dona", "towel_rail", False, _towel_rail,
+                                   reviewed=("smeta_key", "width_mm", "height_mm"), variants=RAIL_KEYS),
+    "boyler": SellerKind("boyler", "dona", "water_heater", False, _water_heater, smeta_key="boyler",
+                         reviewed=("volume_l",)),
+    "installyatsiya": SellerKind("installyatsiya", "dona", "wc_frame", False, _wc_frame, smeta_key="installyatsiya"),
+    "santex_qism": SellerKind("santex_qism", "dona", "plumbing_part", False,
+                              _variant_part(PART_KEYS, False, "Bu qismga bu maydonlar kerak emas"),
+                              reviewed=("smeta_key",), variants=PART_KEYS),
 }
 
 
