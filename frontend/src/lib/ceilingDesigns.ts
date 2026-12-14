@@ -198,6 +198,16 @@ const SHEET = 0.03
 const STRIP_T = 0.035
 
 /**
+ * How far a strip stands proud of the lip it is mounted on, toward the room's centre.
+ *
+ * A strip's ring is laid out on the same lines as the band it sits in, so its inner face
+ * fell exactly on the band's inner face: two coplanar faces, and the GPU drew a ragged mix
+ * of LED and plaster along every lip (prod, 2026-12-14). Pulled in by a few millimetres,
+ * the strip's face is in front and wins the depth test everywhere.
+ */
+export const STRIP_PROUD = 0.004
+
+/**
  * Four boxes forming a rectangular ring.
  *
  * The two that run along X take the full width and the two along Z are cut
@@ -219,6 +229,11 @@ function ring(
     { position: [-(halfW - band / 2), y, 0], size: [band, height, innerD], kind },
     { position: [halfW - band / 2, y, 0], size: [band, height, innerD], kind },
   ]
+}
+
+/** A lit strip's ring: `ring` pulled toward the centre by `STRIP_PROUD`, see there. */
+function stripRing(halfW: number, halfD: number, band: number, y: number): CeilingPart[] {
+  return ring(halfW - STRIP_PROUD, halfD - STRIP_PROUD, band, y, STRIP_T, 'strip')
 }
 
 /**
@@ -266,7 +281,7 @@ export function buildCeilingParts(
         kind: 'panel',
       })
       if (lit) {
-        parts.push(...ring(halfW, halfD, gap, H - drop + STRIP_T, STRIP_T, 'strip'))
+        parts.push(...stripRing(halfW, halfD, gap, H - drop + STRIP_T))
       }
       break
     }
@@ -276,7 +291,7 @@ export function buildCeilingParts(
       if (lit) {
         // On the inner lip, pointing up the open centre.
         parts.push(
-          ...ring(halfW - border + gap, halfD - border + gap, gap, H - drop + STRIP_T, STRIP_T, 'strip'),
+          ...stripRing(halfW - border + gap, halfD - border + gap, gap, H - drop + STRIP_T),
         )
       }
       break
@@ -293,7 +308,7 @@ export function buildCeilingParts(
       })
       if (lit) {
         parts.push(
-          ...ring(halfW - border + gap, halfD - border + gap, gap, H - drop + STRIP_T, STRIP_T, 'strip'),
+          ...stripRing(halfW - border + gap, halfD - border + gap, gap, H - drop + STRIP_T),
         )
       }
       break
@@ -306,14 +321,7 @@ export function buildCeilingParts(
       parts.push(...ring(halfW, halfD, border, H - drop - SHEET - innerDrop / 2, innerDrop))
       if (lit) {
         parts.push(
-          ...ring(
-            halfW - border + gap,
-            halfD - border + gap,
-            gap,
-            H - drop - SHEET - innerDrop + STRIP_T,
-            STRIP_T,
-            'strip',
-          ),
+          ...stripRing(halfW - border + gap, halfD - border + gap, gap, H - drop - SHEET - innerDrop + STRIP_T),
         )
       }
       break
@@ -327,14 +335,7 @@ export function buildCeilingParts(
       parts.push(...ring(halfW - border + gap, halfD - border + gap, gap, troughY, drop * 0.35))
       if (lit) {
         parts.push(
-          ...ring(
-            halfW - border + gap,
-            halfD - border + gap,
-            gap * 0.6,
-            troughY + drop * 0.2,
-            STRIP_T,
-            'strip',
-          ),
+          ...stripRing(halfW - border + gap, halfD - border + gap, gap * 0.6, troughY + drop * 0.2),
         )
       }
       break
