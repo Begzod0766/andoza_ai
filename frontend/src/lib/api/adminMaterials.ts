@@ -137,6 +137,17 @@ export const MATERIAL_CATEGORIES: LabelledOption[] = [
   // A shop's own skirting boards and radiators (2026-12-14).
   { id: "plintus", labelKey: "dokon.admin.category.plintus" },
   { id: "radiator", labelKey: "dokon.admin.category.radiator" },
+  // A shop's own building materials (2026-12-14), each named as the estimate key it prices.
+  { id: "suvoq", labelKey: "dokon.admin.category.suvoq" },
+  { id: "shpatlyovka", labelKey: "dokon.admin.category.shpatlyovka" },
+  { id: "grunt", labelKey: "dokon.admin.category.grunt" },
+  { id: "plitka_yelimi", labelKey: "dokon.admin.category.plitka_yelimi" },
+  { id: "zatirka", labelKey: "dokon.admin.category.zatirka" },
+  { id: "gidro_mastika", labelKey: "dokon.admin.category.gidro_mastika" },
+  { id: "gidro_lenta", labelKey: "dokon.admin.category.gidro_lenta" },
+  { id: "skinali", labelKey: "dokon.admin.category.skinali" },
+  { id: "styajka", labelKey: "dokon.admin.category.styajka" },
+  { id: "silikon", labelKey: "dokon.admin.category.silikon" },
 ];
 
 export const MATERIAL_UNITS: LabelledOption[] = [

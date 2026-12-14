@@ -59,6 +59,8 @@ export interface Material {
   body_material?: string | null;
   sections?: number | null;
   heat_w?: number | null;
+  /** A shop's building material (2026-12-14): how much of its pack unit one m² takes. */
+  consumption_m2?: number | null;
   /** The shop's name, from the public list (GET /materials). */
   store_name?: string | null;
 }

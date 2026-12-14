@@ -12,12 +12,19 @@ import type { PlumbingSmetaKey } from "@/lib/plumbingParts";
 export type PickableSmetaKey = "gipsokarton" | "profil" | "led_lenta" | "galtel" | "sochiq_quritgich" | "sochiq_quritgich_el" | "suvoq" | "natyajnoy"
   // A skirting board and a radiator (seller catalogue step 6, 2026-12-14).
   | "plintus" | "radiator"
+  // The building materials (seller catalogue step 7, 2026-12-14).
+  | BuildingSmetaKey
   | ElectricalSmetaKey | PlumbingSmetaKey;
 
 /** The wall devices, cables and light fixtures (seller catalogue step 4, 2026-12-14); a light's
  *  pick prices every light of its type in the room. */
 export type ElectricalSmetaKey = "rozetka" | "rozetka_2" | "rozetka_media" | "rozetka_kuch" | "vyklyuchatel"
   | "vyklyuchatel_2" | "shchit" | "kabel" | "kabel_kuch" | `light:${LightTypeId}`;
+
+/** Plaster, putty, primer, tile adhesive, grout, waterproofing, glass backsplash, screed mix, silicone:
+ *  a pick prices the estimate's line of that key wherever it is used (smeta BUILDING_PICKABLE_KEYS). */
+export type BuildingSmetaKey = "suvoq" | "shpatlyovka" | "grunt" | "plitka_yelimi" | "zatirka" | "gidro_mastika"
+  | "gidro_lenta" | "skinali" | "styajka" | "silikon";
 
 export const pickedSurfaceKey = (key: PickableSmetaKey) => `smeta:${key}`;
 
@@ -105,5 +112,10 @@ export function unitSize(m: Material): string | null {
   if (m.width_mm && m.height_mm && m.pack_qty && m.pack_unit === "m") return `${m.pack_qty} m · ${m.height_mm}×${m.width_mm} mm`;
   if (m.pack_qty && m.pack_unit === "m") return `${m.pack_qty} m`;
   if (m.pack_qty && m.pack_unit === "m2") return `${m.pack_qty} m²`;
+  // A mix by the pack (2026-12-14): «25 kg», «10 l», and what one m² takes when the shop says.
+  if (m.pack_qty && (m.pack_unit === "kg" || m.pack_unit === "litr")) {
+    const unit = m.pack_unit === "kg" ? "kg" : "l";
+    return `${m.pack_qty} ${unit}` + (m.consumption_m2 ? ` · ${m.consumption_m2} ${unit}/m²` : "");
+  }
   return null;
 }

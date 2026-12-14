@@ -24,7 +24,9 @@ const geometry = { walls: [
   { id: 'C', length: 2500, elements: [] }, { id: 'D', length: 2000, elements: [] },
 ] } as unknown as RoomGeometry
 const piece = (id: string, name: string) => ({ id, furniture_id: `slug-${id}`, name, x: 0, y: 0, z: 0, rotation: 0 })
-const lists = () => screen.queryAllByTestId(/^pick-/).map((el) => el.dataset.testid)
+// The building materials' lists (seller catalogue step 7) are always there in a bathroom: left out here.
+const BUILDING = ['pick-silikon', 'pick-gidro_mastika', 'pick-gidro_lenta']
+const lists = () => screen.queryAllByTestId(/^pick-/).map((el) => el.dataset.testid).filter((id) => !BUILDING.includes(id!))
 
 beforeEach(() => {
   useRoomStore.getState().resetRoom()
@@ -32,6 +34,11 @@ beforeEach(() => {
 })
 
 describe('SantexnikaSection: shop plumbing parts', () => {
+  it("offers the shops' silicone and, in a bathroom, the waterproofing mastic and tape (step 7)", () => {
+    render(<SantexnikaSection part="jihozlar" bathroom />)
+    for (const id of BUILDING) expect(screen.getByTestId(id)).toBeInTheDocument()
+  })
+
   it('lists nothing for a room with no fixtures', () => {
     render(<SantexnikaSection part="jihozlar" bathroom />)
     expect(lists()).toEqual([])

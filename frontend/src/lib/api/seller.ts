@@ -189,7 +189,9 @@ export type SellerMaterialCategory =
   | "natyajnoy" | "gipsokarton" | "profil" | "led_lenta" | "galtel"
   | "rozetka" | "vyklyuchatel" | "kabel" | "shchit" | "chiroq"
   | "smesitel" | "sifon" | "sochiq_quritgich" | "boyler" | "installyatsiya" | "santex_qism"
-  | "plintus" | "radiator";
+  | "plintus" | "radiator"
+  // Building materials (step 7): each named as the estimate key it prices.
+  | "suvoq" | "shpatlyovka" | "grunt" | "plitka_yelimi" | "zatirka" | "gidro_mastika" | "gidro_lenta" | "skinali" | "styajka" | "silikon";
 
 /** One of the shop's own material rows (tile, board, paint, door, window), any status. */
 export interface SellerMaterial {
@@ -219,6 +221,8 @@ export interface SellerMaterial {
   pack_qty?: number | null;
   pack_unit?: "litr" | "kg" | "m" | "m2" | null;
   coverage_m2?: number | null;
+  /** A building material (2026-12-14): how much of its pack unit one m² takes (plaster: a 10 mm layer). */
+  consumption_m2?: number | null;
   /** Paint, door, window: optional. */
   brand?: string | null;
   /** Door / window / gypsum board sheet: the product's size, mm. */
@@ -260,6 +264,7 @@ export interface SellerMaterialFields {
   pack_qty?: number;
   pack_unit?: string;
   coverage_m2?: number | "";
+  consumption_m2?: number | "";
   brand?: string;
   width_mm?: number;
   height_mm?: number;
@@ -280,7 +285,7 @@ export interface SellerMaterialFields {
 /** Every kind field, in the order they go in the form data. */
 const MATERIAL_FIELD_KEYS = [
   "finish", "tile_w_mm", "tile_h_mm", "surface", "thickness_mm", "face_w_mm", "face_h_mm",
-  "color_hex", "pack_qty", "pack_unit", "coverage_m2", "brand",
+  "color_hex", "pack_qty", "pack_unit", "coverage_m2", "consumption_m2", "brand",
   "width_mm", "height_mm", "door_kind", "door_use", "window_opening", "frame_material", "glazing",
   "cable_mm2", "panel_modules", "smeta_key", "volume_l", "body_material", "sections", "heat_w",
 ] as const satisfies readonly (keyof SellerMaterialFields)[];
@@ -393,6 +398,7 @@ export interface PendingMaterial {
   pack_qty?: number | null;
   pack_unit?: "litr" | "kg" | string | null;
   coverage_m2?: number | null;
+  consumption_m2?: number | null;
   brand?: string | null;
   /** Door / window (2026-12-14), sold by the piece: size in mm, a door's kind and use, a
    *  window's opening scheme, frame material and panes. */

@@ -24,6 +24,7 @@ import { MaterialSwatch } from "../MaterialSwatch";
  *  uploaded/library wallpaper image. */
 import { WALL_COLORS, wallColorName } from "@/lib/wallPalette";
 import { TileHeightControls } from "./TileHeightControls";
+import { TileWorkPicks } from "./TileWorkPicks";
 import { BacksplashControls } from "./BacksplashControls";
 import { kitchenSetWall } from "@/lib/backsplash";
 import { isKitchenSet } from "@/lib/furnitureRole";
@@ -350,6 +351,7 @@ export function WallSection({
               </div>
             </div>
           )}
+          <div className="mt-4"><TileWorkPicks /></div>
         </section>
       )}
 

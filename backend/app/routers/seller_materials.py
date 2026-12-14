@@ -52,7 +52,7 @@ def material_out(m: Material, request: Request) -> SellerMaterialOut:
         status=m.status, moderation_note=m.moderation_note, finish=m.finish,
         tile_w_mm=m.tile_w_mm, tile_h_mm=m.tile_h_mm, surface=m.surface,
         thickness_mm=num(m.thickness_mm), face_w_mm=m.face_w_mm, face_h_mm=m.face_h_mm, color_hex=m.color_hex, pack_qty=num(m.pack_qty),
-        pack_unit=m.pack_unit, coverage_m2=num(m.coverage_m2), brand=m.brand,
+        pack_unit=m.pack_unit, coverage_m2=num(m.coverage_m2), consumption_m2=num(m.consumption_m2), brand=m.brand,
         width_mm=m.width_mm, height_mm=m.height_mm, door_kind=m.door_kind, door_use=m.door_use,
         window_opening=m.window_opening, frame_material=m.frame_material, glazing=m.glazing,
         cable_mm2=num(m.cable_mm2), panel_modules=m.panel_modules, smeta_key=m.smeta_key,
@@ -76,7 +76,7 @@ def _check_price(price: int) -> None:
 def _kind_or_422(category: str | None) -> SellerKind:
     kind = seller_kind(category)
     if kind is None:
-        raise bad("category plitka, parket, laminat, boyoq, eshik, deraza, natyajnoy, gipsokarton, profil, led_lenta, galtel, rozetka, vyklyuchatel, kabel, shchit, chiroq, smesitel, sifon, sochiq_quritgich, boyler, installyatsiya, santex_qism, plintus yoki radiator bo'lishi kerak")
+        raise bad("category plitka, parket, laminat, boyoq, eshik, deraza, natyajnoy, gipsokarton, profil, led_lenta, galtel, rozetka, vyklyuchatel, kabel, shchit, chiroq, smesitel, sifon, sochiq_quritgich, boyler, installyatsiya, santex_qism, plintus, radiator, suvoq, shpatlyovka, grunt, plitka_yelimi, zatirka, gidro_mastika, gidro_lenta, skinali, styajka yoki silikon bo'lishi kerak")
     return kind
 
 
@@ -148,6 +148,7 @@ async def create_material(
     pack_qty: float | None = Form(default=None),
     pack_unit: str | None = Form(default=None),
     coverage_m2: float | None = Form(default=None),
+    consumption_m2: float | None = Form(default=None),
     brand: str | None = Form(default=None),
     width_mm: int | None = Form(default=None),
     height_mm: int | None = Form(default=None),
@@ -169,7 +170,7 @@ async def create_material(
     kind = _kind_or_422(category)
     fields = kind_fields(kind, KindForm(
         finish=finish, tile_w_mm=tile_w_mm, tile_h_mm=tile_h_mm, surface=surface, thickness_mm=thickness_mm,
-        face_w_mm=face_w_mm, face_h_mm=face_h_mm, color_hex=color_hex, pack_qty=pack_qty, pack_unit=pack_unit, coverage_m2=coverage_m2, brand=brand,
+        face_w_mm=face_w_mm, face_h_mm=face_h_mm, color_hex=color_hex, pack_qty=pack_qty, pack_unit=pack_unit, coverage_m2=coverage_m2, consumption_m2=consumption_m2, brand=brand,
         width_mm=width_mm, height_mm=height_mm, door_kind=door_kind, door_use=door_use,
         window_opening=window_opening, frame_material=frame_material, glazing=glazing,
         cable_mm2=cable_mm2, panel_modules=panel_modules, smeta_key=smeta_key, volume_l=volume_l,
@@ -218,6 +219,7 @@ async def update_material(
     pack_qty: float | None = Form(default=None),
     pack_unit: str | None = Form(default=None),
     coverage_m2: float | None = Form(default=None),
+    consumption_m2: float | None = Form(default=None),
     brand: str | None = Form(default=None),
     width_mm: int | None = Form(default=None),
     height_mm: int | None = Form(default=None),
@@ -252,7 +254,7 @@ async def update_material(
 
     sent = {"finish": finish, "tile_w_mm": tile_w_mm, "tile_h_mm": tile_h_mm, "surface": surface,
             "thickness_mm": thickness_mm, "face_w_mm": face_w_mm, "face_h_mm": face_h_mm, "color_hex": color_hex, "pack_qty": pack_qty, "pack_unit": pack_unit,
-            "coverage_m2": coverage_m2, "brand": brand, "width_mm": width_mm, "height_mm": height_mm,
+            "coverage_m2": coverage_m2, "consumption_m2": consumption_m2, "brand": brand, "width_mm": width_mm, "height_mm": height_mm,
             "door_kind": door_kind, "door_use": door_use, "window_opening": window_opening,
             "frame_material": frame_material, "glazing": glazing, "cable_mm2": cable_mm2,
             "panel_modules": panel_modules, "volume_l": volume_l,
@@ -261,7 +263,7 @@ async def update_material(
     # (a door's or window's) colour sent empty is the seller clearing it; so is a radiator's heat
     # output, and its sections or size when it turns from sectional to a steel panel or back.
     raw = await request.form()
-    cleared = {f for f in ("brand", "coverage_m2", "color_hex", "heat_w", "sections", "width_mm", "height_mm") if f in raw and not str(raw[f]).strip()}
+    cleared = {f for f in ("brand", "coverage_m2", "consumption_m2", "color_hex", "heat_w", "sections", "width_mm", "height_mm") if f in raw and not str(raw[f]).strip()}
     form = KindForm(**{f: None if f in cleared else sent[f] if sent[f] is not None else stored(f)
                      for f in KIND_FIELDS}, smeta_key=smeta_key if smeta_key is not None else m.smeta_key)
     fields = kind_fields(kind, form)
@@ -294,7 +296,7 @@ async def update_material(
 
 
 # Numeric columns, read back as Decimal: compared and re-validated as float.
-_DECIMALS = ("thickness_mm", "pack_qty", "coverage_m2", "cable_mm2")
+_DECIMALS = ("thickness_mm", "pack_qty", "coverage_m2", "consumption_m2", "cable_mm2")
 
 
 @router.delete("/{material_id}", status_code=status.HTTP_204_NO_CONTENT, summary="Delete one of the caller's own materials")

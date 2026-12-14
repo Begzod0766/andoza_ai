@@ -4,6 +4,8 @@ import type { Backsplash, RoomGeometry } from "@/store/types";
 import { BACKSPLASH_COLOR, backsplashAreaM2, backsplashPieces, newBacksplash, saneBacksplashes } from "@/lib/backsplash";
 import { WALL_COLORS, wallColorName } from "@/lib/wallPalette";
 import { wallNumber } from "@/lib/wallLabel";
+import { ShopPickList } from "./ShopPickList";
+import { TileWorkPicks } from "./TileWorkPicks";
 
 /** The usual heights, mm: worktop to wall cabinets. */
 const HEIGHT_CHIPS: ReadonlyArray<[number, number]> = [[850, 1450], [900, 1500], [850, 1600]];
@@ -46,6 +48,15 @@ export function BacksplashControls({ geometry, ceilingMm, targetWall, value, onC
         className="w-full rounded-lg border border-dashed border-brand/60 py-1.5 text-[12px] font-medium text-ink hover:bg-brand/5">
         {t("studio.backsplash.add")}
       </button>
+      {/* The shops' glass (seller catalogue step 7): the pick prices every skinali; its colour, when it
+          has one, is what the glass backsplashes show. A tile backsplash takes the shops' adhesive and grout. */}
+      {list.some((b) => b.material === "skinali") && (
+        <ShopPickList smetaKey="skinali" title={t("studio.dp.shop_skinali")} onPick={(product) => {
+          const color = product?.color_hex;
+          if (color) onChange(list.map((b) => (b.material === "skinali" ? { ...b, color } : b)));
+        }} />
+      )}
+      {list.some((b) => b.material === "tile") && <TileWorkPicks />}
     </div>
   );
 }

@@ -276,6 +276,21 @@ describe('admin moderation queue — shop tile and parquet (2026-12-12)', () => 
     for (const part of ["Po'lat panel", '800×500 mm']) expect(clean(kermi)).toContain(part)
   })
 
+  it("shows a shop's building materials with pack, consumption and price per unit (2026-12-14)", async () => {
+    const base = { ...tile, finish: null, tile_w_mm: null, tile_h_mm: null, surface: null }
+    const plaster = { ...base, id: 'bm1', category: 'suvoq', name: 'Rotband', price_uzs: 95000, smeta_key: 'suvoq',
+      unit: 'qop', pack_qty: 30, pack_unit: 'kg', consumption_m2: 8.5, brand: 'Knauf' }
+    const glass = { ...base, id: 'bm2', category: 'skinali', name: 'Skinali', price_uzs: 450000, smeta_key: 'skinali',
+      unit: 'm2', color_hex: '#1F1F1F' }
+    api.getPendingQueue.mockResolvedValue({ stores: [], furniture: [], materials: [plaster, glass] })
+    renderQueue()
+    const clean = (el: HTMLElement) => el.textContent?.replace(/\u00a0|\u202f/g, ' ')
+    const plasterLine = await screen.findByText(/Kafel Uy · Suvoq/)
+    for (const part of ['Knauf', '30 kg', '8.5 kg/m²', "95 000 so'm/qop"]) expect(clean(plasterLine)).toContain(part)
+    const glassLine = screen.getByText(/Kafel Uy · Skinali/)
+    for (const part of ['#1F1F1F', "450 000 so'm/m²"]) expect(clean(glassLine)).toContain(part)
+  })
+
   it('still works against a server that does not send materials', async () => {
     api.getPendingQueue.mockResolvedValue({ stores: [], furniture: [], ustalar: [usta] })
     renderQueue()
