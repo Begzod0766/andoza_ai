@@ -9,10 +9,18 @@ import { deleteMyMaterial, listMyMaterials, type SellerMaterial } from "@/lib/ap
 import { intlLocale, type TKey } from "@/i18n";
 import { type FormError, formErrorText, requestError } from "@/lib/formError";
 import { StatusBadge } from "./StatusBadge";
-import { materialKind, materialSummary } from "./materialKinds";
+import { materialKind, materialSummary, pricePer } from "./materialKinds";
 import { MATERIALS_KEY, SellerMaterialFormDialog } from "./SellerMaterialFormDialog";
 
-/** The shop's materials (tile, boards, paint, doors, windows): list, add, edit, remove. New ones wait for an admin. */
+/** Whether a #RRGGBB colour is light (a dark icon reads on it). */
+function isLight(hex: string): boolean {
+  const n = parseInt(hex.replace("#", ""), 16);
+  if (Number.isNaN(n)) return true;
+  const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  return 0.299 * r + 0.587 * g + 0.114 * b > 150;
+}
+
+/** The shop's materials (finishes, electrical, plumbing parts): list, add, edit, remove. New ones wait for an admin. */
 export function SellerMaterials() {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
@@ -55,8 +63,13 @@ export function SellerMaterials() {
                 {m.image_url ? (
                   <img src={m.image_url} alt={m.name} className="w-full aspect-square rounded-2xl object-cover border border-line" />
                 ) : m.color_hex ? (
-                  // A paint, film or cornice without a photo: its colour.
-                  <div role="img" aria-label={m.color_hex} className="w-full aspect-square rounded-2xl border border-line" style={{ backgroundColor: m.color_hex }} />
+                  // A paint, film or cornice without a photo: its colour; a socket, light, mixer
+                  // or rail also its kind's icon (a white socket alone reads as an empty tile).
+                  <div role="img" aria-label={m.color_hex} className="w-full aspect-square rounded-2xl border border-line flex items-center justify-center" style={{ backgroundColor: m.color_hex }}>
+                    {kind && kind.group !== "finish" && (
+                      <kind.icon aria-hidden className="w-12 h-12" strokeWidth={1.5} style={{ color: isLight(m.color_hex) ? "#3F4651" : "#F4F5F7" }} />
+                    )}
+                  </div>
                 ) : kind ? (
                   // A board, profile or LED strip without a photo: its kind's icon.
                   <div aria-hidden className="w-full aspect-square rounded-2xl border border-line bg-card-soft flex items-center justify-center text-ink-muted">
@@ -71,7 +84,7 @@ export function SellerMaterials() {
                     </span>
                     <StatusBadge status={m.status} />
                   </div>
-                  <p className="text-sm font-bold text-ink">{t(`seller.materials.price_per.${kind?.per ?? (m.unit === "dona" ? "piece" : "m2")}` as TKey, { price: m.price_uzs.toLocaleString(intlLocale()) })}</p>
+                  <p className="text-sm font-bold text-ink">{t(`seller.materials.price_per.${pricePer(m)}` as TKey, { price: m.price_uzs.toLocaleString(intlLocale()) })}</p>
                   <p className="text-xs text-ink-muted">{materialSummary(m, t)}</p>
                   {m.status === "rejected" && m.moderation_note && (
                     <p className="text-xs text-red-500">{t("seller.materials.reason", { note: m.moderation_note })}</p>

@@ -1,6 +1,9 @@
 import type { TFunction } from "i18next";
 import type { LucideIcon } from "lucide-react";
-import { AppWindow, DoorOpen, Grid3x3, Layers, Lightbulb, PaintBucket, PanelTop, RectangleVertical, Rows3, Ruler } from "lucide-react";
+import {
+  AppWindow, Cable, Droplet, DoorOpen, Flame, Frame, Grid3x3, Heater, Layers, Lightbulb, PaintBucket, PanelTop, Plug,
+  RectangleVertical, Rows3, Ruler, ServerCog, ToggleRight, Waves, Wrench,
+} from "lucide-react";
 import type { TKey } from "@/i18n";
 import type { SellerMaterial, SellerMaterialCategory, SellerMaterialFields } from "@/lib/api";
 
@@ -11,7 +14,8 @@ import type { SellerMaterial, SellerMaterialCategory, SellerMaterialFields } fro
  * type and merges what each one reads into the request. A new kind (shift, elektr, plintus…)
  * is a new entry here plus, only if it needs one, a new field type in the form. The fields and
  * bounds follow the mobile app (add_finish_screen.dart, add_paint_screen.dart,
- * add_opening_screen.dart, add_ceiling_screen.dart) and the server (app.services.seller_kinds).
+ * add_opening_screen.dart, add_ceiling_screen.dart, add_electrical_screen.dart,
+ * add_plumbing_screen.dart) and the server (app.services.seller_kinds).
  *
  * Every choice starts unpicked: nothing is filled in for the seller (as the oboy roll width).
  */
@@ -106,16 +110,22 @@ export type FieldSpec =
       widthPresetsMm: number[];
     };
 
+/** The kind chooser's sections: finishes, electrical (step 4), plumbing parts (step 5). */
+export type KindGroup = "finish" | "elektr" | "santex";
+export const KIND_GROUPS: KindGroup[] = ["finish", "elektr", "santex"];
+
 export interface MaterialKind {
   category: SellerMaterialCategory;
+  group: KindGroup;
   icon: LucideIcon;
   /** i18n keys under seller.materials. */
   titleKey: TKey;
   addKey: TKey;
   hintKey: TKey;
   /** What the price is for: a m² (tile, boards, stretch film), a can (paint), a sheet
-   *  (gypsum board) or a piece (door, window, profile, LED strip, cornice). */
-  per: "m2" | "can" | "sheet" | "piece";
+   *  (gypsum board), a metre (cable) or a piece (door, window, profile, LED strip, cornice,
+   *  the other electrical and every plumbing part). */
+  per: "m2" | "can" | "sheet" | "m" | "piece";
   /** Paint and the ceiling materials may come without a photo (the Studio shows their
    *  colour, name and price). */
   photoRequired: boolean;
@@ -301,6 +311,7 @@ const WINDOW_H: [number, number] = [300, 3000];
 
 const paintKind: MaterialKind = {
   category: "boyoq",
+  group: "finish",
   icon: PaintBucket,
   titleKey: "seller.materials.kind.boyoq",
   addKey: "seller.materials.add.boyoq",
@@ -342,6 +353,7 @@ const paintKind: MaterialKind = {
 
 const doorKind: MaterialKind = {
   category: "eshik",
+  group: "finish",
   icon: DoorOpen,
   titleKey: "seller.materials.kind.eshik",
   addKey: "seller.materials.add.eshik",
@@ -362,6 +374,7 @@ const doorKind: MaterialKind = {
 
 const windowKind: MaterialKind = {
   category: "deraza",
+  group: "finish",
   icon: AppWindow,
   titleKey: "seller.materials.kind.deraza",
   addKey: "seller.materials.add.deraza",
@@ -415,6 +428,7 @@ function ceilingKind(
 ): MaterialKind {
   return {
     category,
+    group: "finish",
     icon,
     titleKey: `seller.materials.kind.${category}` as TKey,
     addKey: `seller.materials.add.${category}` as TKey,
@@ -458,12 +472,159 @@ const ceilingKinds: MaterialKind[] = [
   ]),
 ];
 
+// ---------- electrical (step 4) and plumbing parts (step 5) ----------
+
+/** The estimate line a socket, switch, light, mixer, trap, rail or other part prices: the
+ *  seller picks it, the server stores it as the row's smeta_key. */
+function variantField(labelKey: TKey, values: string[], hintKey?: TKey): FieldSpec {
+  return {
+    type: "chips",
+    key: "smeta_key",
+    labelKey,
+    hintKey,
+    // "light:pendant" → "light_pendant": a ":" would read as an i18n namespace.
+    options: values.map((value) => ({ value, labelKey: `seller.materials.f.variant_v.${value.replace(":", "_")}` as TKey })),
+    read: (v) => (v.smeta_key && values.includes(v.smeta_key) ? { smeta_key: v.smeta_key } : null),
+    initial: (m): FieldValues => (m.smeta_key && values.includes(m.smeta_key) ? { smeta_key: m.smeta_key } : {}),
+  };
+}
+
+/** The name of a row's variant, or null for a key this build does not know. */
+export function variantText(m: SellerMaterial, t: TFunction): string | null {
+  const key = m.smeta_key;
+  if (!key || !KNOWN_VARIANTS.has(key)) return null;
+  return t(`seller.materials.f.variant_v.${key.replace(":", "_")}` as TKey);
+}
+
+export const SOCKET_VARIANTS = ["rozetka", "rozetka_2", "rozetka_media", "rozetka_kuch", "rozetka_ip44"];
+export const SWITCH_VARIANTS = ["vyklyuchatel", "vyklyuchatel_2"];
+/** The Studio's 13 light types (LIGHT_TYPES). */
+export const LIGHT_VARIANTS = [
+  "pendant", "chandelier", "ceiling", "downlight", "spotlight", "ies", "led_panel", "led_linear",
+  "track", "led_track", "bra", "bath", "floor_lamp",
+].map((t) => `light:${t}`);
+export const MIXER_VARIANTS = ["smesitel_rakovina", "smesitel_oshxona", "smesitel_vanna", "smesitel_dush", "smesitel_bide"];
+export const TRAP_VARIANTS = [
+  "sifon_rakovina", "sifon_oshxona", "sifon_vanna", "sifon_dush", "trap_pol", "gofra_unitaz", "sifon_kir", "sifon_idish",
+];
+export const RAIL_VARIANTS = ["sochiq_quritgich", "sochiq_quritgich_el"];
+export const PART_VARIANTS = [
+  "kran_kir", "kran_idish", "podvodka", "kollektor", "hisoblagich_suv", "filtr_suv", "reduktor", "klapan_teskari",
+];
+const KNOWN_VARIANTS = new Set([
+  ...SOCKET_VARIANTS, ...SWITCH_VARIANTS, ...LIGHT_VARIANTS, ...MIXER_VARIANTS, ...TRAP_VARIANTS, ...RAIL_VARIANTS, ...PART_VARIANTS,
+]);
+
+/** The frame colours sockets, switches and fittings usually come in (the app's electricalPresets). */
+export const ELECTRICAL_PRESETS = ["#FFFFFF", "#F3EEE3", "#C0C0C0", "#5A5D63", "#1F1F1F", "#C9A45C"];
+/** Chrome, black, gold, white, bronze, graphite: mixers and towel rails (plumbingColorPresets). */
+export const PLUMBING_PRESETS = ["#C9CDD2", "#1F1F1F", "#C8A24A", "#FFFFFF", "#8C6A43", "#5A5D63"];
+
+/** A 3-core cable's sections the server takes; 6 mm² prices the cooker's own line. */
+export const CABLE_SECTIONS = [1.5, 2.5, 4, 6];
+/** The Studio's towel rail sizes, width × height mm (RAIL_SIZES; the server takes only these). */
+export const RAIL_SIZES: [number, number][] = [[500, 500], [500, 600], [500, 800], [600, 800], [600, 1000]];
+
+const cableField: FieldSpec = {
+  type: "chips",
+  key: "cable_mm2",
+  labelKey: "seller.materials.f.cable_mm2",
+  hintKey: "seller.materials.f.cable_hint",
+  options: CABLE_SECTIONS.map((mm2) => ({ value: String(mm2), labelKey: "seller.materials.f.cable_v", vars: { mm2 } })),
+  read: (v) => (CABLE_SECTIONS.map(String).includes(v.cable_mm2) ? { cable_mm2: Number(v.cable_mm2) } : null),
+  initial: (m): FieldValues => (m.cable_mm2 != null ? { cable_mm2: String(Number(m.cable_mm2)) } : {}),
+};
+
+const railSizeField: FieldSpec = {
+  type: "chips",
+  key: "rail_size",
+  labelKey: "seller.materials.f.rail_size",
+  hintKey: "seller.materials.f.rail_size_hint",
+  options: RAIL_SIZES.map(([w, h]) => ({ value: `${w}x${h}`, labelKey: "seller.materials.size_mm", vars: { w, h } })),
+  read: (v) => {
+    const size = RAIL_SIZES.find(([w, h]) => `${w}x${h}` === v.rail_size);
+    return size ? { width_mm: size[0], height_mm: size[1] } : null;
+  },
+  initial: (m): FieldValues => {
+    const size = RAIL_SIZES.find(([w, h]) => w === m.width_mm && h === m.height_mm);
+    return size ? { rail_size: `${size[0]}x${size[1]}` } : {};
+  },
+};
+
+function shopColor(presets: string[]): FieldSpec {
+  return { type: "color", key: "color_hex", labelKey: "seller.materials.f.color_optional", optional: true, presets, initial: colorInitial };
+}
+
+function shopKind(
+  group: "elektr" | "santex",
+  category: SellerMaterialCategory,
+  icon: LucideIcon,
+  fields: FieldSpec[],
+  per: MaterialKind["per"] = "piece",
+): MaterialKind {
+  return {
+    category,
+    group,
+    icon,
+    titleKey: `seller.materials.kind.${category}` as TKey,
+    addKey: `seller.materials.add.${category}` as TKey,
+    hintKey: `seller.materials.hint.${category}` as TKey,
+    per,
+    photoRequired: false,
+    photoHintKey: "seller.materials.photo_hint.shop",
+    namePhKey: `seller.materials.name_ph_kind.${category}` as TKey,
+    fields,
+  };
+}
+
+/** Socket, switch, light: a variant and maybe a colour; cable: its section, per metre (the
+ *  server picks kabel or kabel_kuch); panel: its module count. Brand optional for all. */
+const electricalKinds: MaterialKind[] = [
+  shopKind("elektr", "rozetka", Plug, [variantField("seller.materials.f.variant", SOCKET_VARIANTS), brandField, shopColor(ELECTRICAL_PRESETS)]),
+  shopKind("elektr", "vyklyuchatel", ToggleRight, [variantField("seller.materials.f.variant", SWITCH_VARIANTS), brandField, shopColor(ELECTRICAL_PRESETS)]),
+  shopKind("elektr", "kabel", Cable, [cableField, brandField], "m"),
+  shopKind("elektr", "shchit", ServerCog, [
+    brandField,
+    {
+      type: "number", key: "panel_modules", labelKey: "seller.materials.f.panel_modules", min: 2, max: 72, integer: true, optional: false, placeholder: "12",
+      initial: (m): FieldValues => (m.panel_modules != null ? { panel_modules: String(m.panel_modules) } : {}),
+    },
+  ]),
+  shopKind("elektr", "chiroq", Lightbulb, [
+    variantField("seller.materials.f.light_type", LIGHT_VARIANTS, "seller.materials.f.light_type_hint"),
+    brandField,
+    shopColor(ELECTRICAL_PRESETS),
+  ]),
+];
+
+/** Mixer, trap, other part: what it is for; towel rail: water or electric and a Studio size;
+ *  water heater: its tank; WC frame: name, brand and price. All by the piece. */
+const plumbingKinds: MaterialKind[] = [
+  shopKind("santex", "smesitel", Droplet, [
+    variantField("seller.materials.f.plumb_variant", MIXER_VARIANTS, "seller.materials.f.plumb_variant_hint"), brandField, shopColor(PLUMBING_PRESETS),
+  ]),
+  shopKind("santex", "sifon", Waves, [variantField("seller.materials.f.plumb_variant", TRAP_VARIANTS, "seller.materials.f.plumb_variant_hint"), brandField]),
+  shopKind("santex", "sochiq_quritgich", Heater, [
+    variantField("seller.materials.f.rail_kind", RAIL_VARIANTS), railSizeField, brandField, shopColor(PLUMBING_PRESETS),
+  ]),
+  shopKind("santex", "boyler", Flame, [
+    brandField,
+    {
+      type: "number", key: "volume_l", labelKey: "seller.materials.f.volume_l", min: 10, max: 300, integer: true, optional: false, placeholder: "80",
+      initial: (m): FieldValues => (m.volume_l != null ? { volume_l: String(m.volume_l) } : {}),
+    },
+  ]),
+  shopKind("santex", "installyatsiya", Frame, [brandField]),
+  shopKind("santex", "santex_qism", Wrench, [variantField("seller.materials.f.plumb_variant", PART_VARIANTS, "seller.materials.f.plumb_variant_hint"), brandField]),
+];
+
 // ---------- the kinds ----------
 
 /** Laminate planks are mostly 190–245 mm wide, parquet boards 70–190 mm. */
 function boardKind(category: "parket" | "laminat", widths: number[]): MaterialKind {
   return {
     category,
+    group: "finish",
     icon: Rows3,
     titleKey: `seller.materials.kind.${category}` as TKey,
     addKey: `seller.materials.add.${category}` as TKey,
@@ -482,6 +643,7 @@ function boardKind(category: "parket" | "laminat", widths: number[]): MaterialKi
 export const MATERIAL_KINDS: MaterialKind[] = [
   {
     category: "plitka",
+    group: "finish",
     icon: Grid3x3,
     titleKey: "seller.materials.kind.plitka",
     addKey: "seller.materials.add.plitka",
@@ -498,10 +660,20 @@ export const MATERIAL_KINDS: MaterialKind[] = [
   doorKind,
   windowKind,
   ...ceilingKinds,
+  ...electricalKinds,
+  ...plumbingKinds,
 ];
 
 export function materialKind(category: string): MaterialKind | undefined {
   return MATERIAL_KINDS.find((k) => k.category === category);
+}
+
+/** What a row's price is for, as the shop list says it (the app's saleUnit): its kind's, or for
+ *  a kind this build does not know, the row's own unit. */
+export function pricePer(m: SellerMaterial): MaterialKind["per"] {
+  const kind = materialKind(m.category);
+  if (kind) return kind.per;
+  return m.unit === "dona" ? "piece" : m.unit === "m" ? "m" : "m2";
 }
 
 /** The values that show a saved row in its kind's fields. */
@@ -574,7 +746,7 @@ export function readFields(kind: MaterialKind, v: FieldValues, ctx: FieldContext
 }
 
 /** The kinds whose colour is a field of their own (shown in the summary). */
-const COLOURED = ["boyoq", "natyajnoy", "galtel"];
+const COLOURED = ["boyoq", "natyajnoy", "galtel", "rozetka", "vyklyuchatel", "chiroq", "smesitel", "sochiq_quritgich"];
 
 /** «Pol · 60×60 sm · Glyanets» / «Rasm 76×57 sm · 8 mm» / «#F5F0E8 · Mat · 10 litr» /
  *  «800×2000 mm · Bir tabaqali · Ichki» under a row in the seller's list. */
@@ -582,6 +754,10 @@ export function materialSummary(m: SellerMaterial, t: TFunction): string {
   const v = (key: string, value: string | number | null | undefined) =>
     value != null ? t(`seller.materials.f.${key}_v.${value}` as TKey) : null;
   return [
+    variantText(m, t),
+    m.cable_mm2 != null ? t("seller.materials.f.cable_v", { mm2: Number(m.cable_mm2) }) : null,
+    m.panel_modules != null ? t("seller.materials.modules_n", { n: m.panel_modules }) : null,
+    m.volume_l != null ? t("seller.materials.volume_n", { n: m.volume_l }) : null,
     m.surface ? t(`seller.materials.f.${m.surface}` as TKey) : null,
     m.width_mm && m.height_mm ? t("seller.materials.size_mm", { w: m.width_mm, h: m.height_mm }) : null,
     m.category === "natyajnoy" && m.finish ? t(`seller.materials.f.film_v.${m.finish}` as TKey) : null,

@@ -237,4 +237,96 @@ describe('SellerMaterials', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Saqlash' }))
     await waitFor(() => expect(api.updateMyMaterial).toHaveBeenCalledWith('g1', { thickness_mm: 9.5 }, null))
   })
+
+  it('lists each kind with its own price unit: m² film, list board, m cable, dona for the rest', async () => {
+    const bare = { finish: null, tile_w_mm: null, tile_h_mm: null, surface: null, image_url: null, status: 'pending' }
+    api.listMyMaterials.mockResolvedValue([
+      row({ ...bare, id: 'a', category: 'natyajnoy', unit: 'm2', price_uzs: 1000, color_hex: '#FFFFFF', finish: 'matte' }),
+      row({ ...bare, id: 'b', category: 'gipsokarton', unit: 'dona', price_uzs: 2000, width_mm: 1200, height_mm: 2500 }),
+      row({ ...bare, id: 'c', category: 'kabel', unit: 'm', price_uzs: 3000, smeta_key: 'kabel', cable_mm2: 2.5 }),
+      row({ ...bare, id: 'd', category: 'profil', unit: 'dona', price_uzs: 4000, pack_qty: 3, pack_unit: 'm' }),
+      row({ ...bare, id: 'e', category: 'rozetka', unit: 'dona', price_uzs: 5000, smeta_key: 'rozetka' }),
+      row({ ...bare, id: 'f', category: 'boyler', unit: 'dona', price_uzs: 6000, smeta_key: 'boyler', volume_l: 80 }),
+    ])
+    renderIt()
+    expect(await screen.findByText("1 000 so'm/m²")).toBeInTheDocument()
+    expect(screen.getByText("2 000 so'm/list")).toBeInTheDocument()
+    expect(screen.getByText("3 000 so'm/m")).toBeInTheDocument()
+    expect(screen.getByText("4 000 so'm/dona")).toBeInTheDocument()
+    expect(screen.getByText("5 000 so'm/dona")).toBeInTheDocument()
+    expect(screen.getByText("6 000 so'm/dona")).toBeInTheDocument()
+    expect(screen.getByText('3×2.5 mm²')).toBeInTheDocument()
+    // Every kind can be edited now.
+    expect(screen.getAllByRole('button', { name: 'Tahrirlash' })).toHaveLength(6)
+  })
+
+  it('adds a socket without a photo: variant required, colour optional, nothing chosen in advance', async () => {
+    api.listMyMaterials.mockResolvedValue([])
+    api.addMyMaterial.mockResolvedValue(row({ status: 'pending', category: 'rozetka' }))
+    renderIt()
+    fireEvent.click(await screen.findByRole('button', { name: '+ Yangi mahsulot' }))
+    expect(screen.getByRole('heading', { name: 'Elektr' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Santexnika' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Rozetka' }))
+    const save = screen.getByRole('button', { name: 'Saqlash' })
+    fireEvent.change(screen.getByLabelText('Nomi'), { target: { value: 'Atlas' } })
+    fireEvent.change(screen.getByLabelText("Bir dona narxi, so'm"), { target: { value: '45000' } })
+    for (const r of screen.getAllByRole('radio')) expect(r).toHaveAttribute('aria-checked', 'false')
+    expect(save).toBeDisabled()
+    fireEvent.click(screen.getByRole('radio', { name: 'Namga chidamli (IP44)' }))
+    expect(save).toBeEnabled()
+    fireEvent.click(save)
+    await waitFor(() => expect(api.addMyMaterial).toHaveBeenCalledWith(null, {
+      category: 'rozetka', name: 'Atlas', priceUzs: 45000, smeta_key: 'rozetka_ip44',
+    }))
+  })
+
+  it('adds a cable per metre by its section, sending no smeta_key', async () => {
+    api.listMyMaterials.mockResolvedValue([])
+    api.addMyMaterial.mockResolvedValue(row({ status: 'pending', category: 'kabel' }))
+    renderIt()
+    fireEvent.click(await screen.findByRole('button', { name: '+ Yangi mahsulot' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Kabel' }))
+    fireEvent.change(screen.getByLabelText('Nomi'), { target: { value: 'VVG 3×6' } })
+    fireEvent.change(screen.getByLabelText("Bir metr narxi, so'm"), { target: { value: '18000' } })
+    fireEvent.click(screen.getByRole('radio', { name: '3×6 mm²' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Saqlash' }))
+    await waitFor(() => expect(api.addMyMaterial).toHaveBeenCalledWith(null, {
+      category: 'kabel', name: 'VVG 3×6', priceUzs: 18000, cable_mm2: 6,
+    }))
+  })
+
+  it('adds a towel rail: kind and a Studio size, both required', async () => {
+    api.listMyMaterials.mockResolvedValue([])
+    api.addMyMaterial.mockResolvedValue(row({ status: 'pending', category: 'sochiq_quritgich' }))
+    renderIt()
+    fireEvent.click(await screen.findByRole('button', { name: '+ Yangi mahsulot' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Sochiq quritgich' }))
+    const save = screen.getByRole('button', { name: 'Saqlash' })
+    fireEvent.change(screen.getByLabelText('Nomi'), { target: { value: 'Terminus' } })
+    fireEvent.change(screen.getByLabelText("Bir dona narxi, so'm"), { target: { value: '900000' } })
+    fireEvent.click(screen.getByRole('radio', { name: 'Elektr' }))
+    expect(save).toBeDisabled()
+    fireEvent.click(screen.getByRole('radio', { name: '500×800 mm' }))
+    fireEvent.click(screen.getByRole('radio', { name: '#C9CDD2' }))
+    fireEvent.click(save)
+    await waitFor(() => expect(api.addMyMaterial).toHaveBeenCalledWith(null, {
+      category: 'sochiq_quritgich', name: 'Terminus', priceUzs: 900000, smeta_key: 'sochiq_quritgich_el', width_mm: 500, height_mm: 800, color_hex: '#C9CDD2',
+    }))
+  })
+
+  it('edits a water heater: only the changed tank size is sent', async () => {
+    api.listMyMaterials.mockResolvedValue([row({
+      id: 'h1', category: 'boyler', unit: 'dona', name: 'Ariston', status: 'approved', price_uzs: 2500000, image_url: null,
+      finish: null, tile_w_mm: null, tile_h_mm: null, surface: null, smeta_key: 'boyler', volume_l: 80, brand: 'Ariston',
+    })])
+    api.updateMyMaterial.mockResolvedValue(row({ status: 'pending', category: 'boyler' }))
+    renderIt()
+    expect(await screen.findByText('80 L · Ariston')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Tahrirlash' }))
+    expect(await screen.findByLabelText('Hajmi, litr')).toHaveValue(80)
+    fireEvent.change(screen.getByLabelText('Hajmi, litr'), { target: { value: '100' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Saqlash' }))
+    await waitFor(() => expect(api.updateMyMaterial).toHaveBeenCalledWith('h1', { volume_l: 100 }, null))
+  })
 })

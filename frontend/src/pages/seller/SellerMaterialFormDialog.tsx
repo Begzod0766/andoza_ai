@@ -9,6 +9,7 @@ import { addMyMaterial, updateMyMaterial, type SellerMaterial, type SellerMateri
 import { fileAspect, urlAspect } from "./photoAspect";
 import { type FormError, formErrorText, requestError } from "@/lib/formError";
 import {
+  KIND_GROUPS,
   MATERIAL_KINDS,
   OTHER,
   PLANK_COUNTS,
@@ -205,7 +206,7 @@ function changedFields(m: SellerMaterial, next: SellerMaterialFields): SellerMat
 }
 
 /**
- * Add a shop's material (first pick the kind: tile, parquet, laminate, paint, door, window), or edit one. The fields come
+ * Add a shop's material (first pick the kind: a finish, an electrical product or a plumbing part), or edit one. The fields come
  * from the kind (materialKinds.ts). A new row waits for an admin; an approved row keeps its
  * photo, and a price or property change sends it back to review (the server decides).
  */
@@ -274,13 +275,20 @@ export function SellerMaterialFormDialog({ open, onOpenChange, material }: {
           </div>
         </div>
       ) : !kind ? (
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-          {MATERIAL_KINDS.map((k) => (
-            <button key={k.category} type="button" onClick={() => { setKind(k); setValues({}); }}
-              className="flex items-center gap-3 sm:flex-col sm:items-start min-h-[56px] rounded-2xl border border-line bg-card-soft p-3 text-left hover:border-brand">
-              <k.icon size={22} className="text-accent shrink-0" aria-hidden="true" />
-              <span className="text-sm font-bold text-ink">{t(k.titleKey)}</span>
-            </button>
+        <div className="space-y-4">
+          {KIND_GROUPS.map((g) => (
+            <section key={g} aria-labelledby={`kind-group-${g}`} className="space-y-2">
+              <h3 id={`kind-group-${g}`} className="text-xs font-bold uppercase tracking-wide text-ink-muted">{t(`seller.materials.group.${g}` as TKey)}</h3>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                {MATERIAL_KINDS.filter((k) => k.group === g).map((k) => (
+                  <button key={k.category} type="button" onClick={() => { setKind(k); setValues({}); }}
+                    className="flex items-center gap-2 sm:gap-3 sm:flex-col sm:items-start min-h-[56px] rounded-2xl border border-line bg-card-soft p-2.5 sm:p-3 text-left hover:border-brand">
+                    <k.icon size={20} className="text-accent shrink-0" aria-hidden="true" />
+                    <span className="min-w-0 break-words text-[13px] sm:text-sm font-bold leading-tight text-ink">{t(k.titleKey)}</span>
+                  </button>
+                ))}
+              </div>
+            </section>
           ))}
         </div>
       ) : (
