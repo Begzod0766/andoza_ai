@@ -3523,7 +3523,7 @@
       "title_count": "Materiallar ({{count}})",
       "new": "+ Yangi mahsulot",
       "none": "Hali material qo'shilmagan.",
-      "none_hint": "Kafel, parket, laminat, bo'yoq, eshik, deraza, shift materiallari, elektr mahsulotlari yoki santexnika qismlarini qo'shing: administrator tasdiqlagach Studio'da va smetada ko'rinadi.",
+      "none_hint": "Kafel, parket, laminat, bo'yoq, eshik, deraza, shift materiallari, plintus, elektr mahsulotlari, santexnika qismlari yoki radiator qo'shing: administrator tasdiqlagach Studio'da va smetada ko'rinadi.",
       "pick_kind": "Nima qo'shasiz?",
       "form_new": "Yangi mahsulot",
       "form_edit": "Mahsulotni tahrirlash",

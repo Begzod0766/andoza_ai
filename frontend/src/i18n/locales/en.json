@@ -3523,7 +3523,7 @@
       "title_count": "Materials ({{count}})",
       "new": "+ New product",
       "none": "No materials yet.",
-      "none_hint": "Add tile, parquet, laminate, paint, doors, windows, ceiling materials, electrical products or plumbing parts: once an admin approves them, they show in the Studio and the estimate.",
+      "none_hint": "Add tile, parquet, laminate, paint, doors, windows, ceiling materials, skirting boards, electrical products, plumbing parts or radiators: once an admin approves them, they show in the Studio and the estimate.",
       "pick_kind": "What are you adding?",
       "form_new": "New product",
       "form_edit": "Edit product",
