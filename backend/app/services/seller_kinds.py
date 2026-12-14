@@ -38,6 +38,7 @@ from app.models.material import (
     TILE_SURFACES,
     WINDOW_OPENINGS,
 )
+from app.services.smeta import LIGHT_CATALOG_PRICES_UZS
 from app.services.smeta_keys import smeta_key_problem
 
 
@@ -64,11 +65,16 @@ class KindForm:
     window_opening: str | None = None
     frame_material: str | None = None
     glazing: int | None = None
+    cable_mm2: float | None = None
+    panel_modules: int | None = None
+    # The estimate line the product prices, for a kind whose seller picks it (a double socket,
+    # a pendant light, 2026-12-14). Not one of the row's own fields: kind_fields sets smeta_key.
+    smeta_key: str | None = None
 
 
 # Every field a kind may own; a kind's validator returns all of them (None for those it does
 # not use), so an edit that changes nothing compares equal and no stale field survives.
-KIND_FIELDS = tuple(KindForm.__dataclass_fields__)
+KIND_FIELDS = tuple(f for f in KindForm.__dataclass_fields__ if f != "smeta_key")
 
 
 @dataclass(frozen=True)
@@ -81,6 +87,8 @@ class SellerKind:
     smeta_key: str | None = None
     # The fields an edit of an approved row sends back to review, besides category and price.
     reviewed: tuple[str, ...] = ()
+    # The estimate keys the seller picks from (electrical, step 4); the pick is the row's smeta_key.
+    variants: tuple[str, ...] = ()
 
     @property
     def estimate_key(self) -> str:
@@ -331,6 +339,56 @@ def _length_kind(bounds: tuple[float, float], with_colour: bool, refuse: str, ou
     return validate
 
 
+# --- electrical (step 4) ---------------------------------------------------------------------
+SOCKET_KEYS = ("rozetka", "rozetka_2", "rozetka_media", "rozetka_kuch", "rozetka_ip44")
+SWITCH_KEYS = ("vyklyuchatel", "vyklyuchatel_2")
+# The Studio's 13 light types (frontend lib/lightCatalog.ts), as the estimate prices them.
+LIGHT_VARIANT_KEYS = tuple(f"light:{t}" for t in LIGHT_CATALOG_PRICES_UZS)
+# A 3-core cable's core section, mm². 3×6 is the cooker's own 32 A line (smeta "kabel_kuch");
+# the rest is the room's ordinary wiring ("kabel").
+CABLE_SECTIONS_MM2 = (1.5, 2.5, 4.0, 6.0)
+COOKER_CABLE_MM2 = 6.0
+PANEL_MODULES = (2, 72)
+_DEVICE_ROUGHNESS = 0.4
+
+
+def _variant_device(variants: tuple[str, ...], refuse: str) -> Callable[[KindForm], dict]:
+    """A device the seller says the variant of (a double socket, a 2-key switch, a pendant
+    light); colour and brand optional."""
+
+    def validate(form: KindForm) -> dict:
+        _refuse_others(form, ("color_hex", "brand"), refuse)
+        if form.smeta_key not in variants:
+            raise bad("Turini tanlang")
+        colour, brand = _colour_and_brand(form)
+        return {**_empty(), "color_hex": colour, "brand": brand, "smeta_key": form.smeta_key,
+                "pbr_roughness": _DEVICE_ROUGHNESS}
+
+    return validate
+
+
+def _cable(form: KindForm) -> dict:
+    """A cable sold per metre: its core section says which estimate line it prices."""
+    _refuse_others(form, ("cable_mm2", "brand"), "Kabelga bu maydonlar kerak emas")
+    if form.cable_mm2 is None:
+        raise bad("Kabel kesimi kerak")
+    section = _one_decimal(form.cable_mm2)
+    if section not in CABLE_SECTIONS_MM2:
+        raise bad("Kabel kesimi 1.5, 2.5, 4 yoki 6 mm² bo'lishi kerak")
+    return {**_empty(), "cable_mm2": section, "brand": _brand(form),
+            "smeta_key": "kabel_kuch" if section == COOKER_CABLE_MM2 else "kabel",
+            "pbr_roughness": _DEVICE_ROUGHNESS}
+
+
+def _panel(form: KindForm) -> dict:
+    """A distribution panel: its module count (2–72)."""
+    _refuse_others(form, ("panel_modules", "brand"), "Shchitga bu maydonlar kerak emas")
+    if form.panel_modules is None or not PANEL_MODULES[0] <= form.panel_modules <= PANEL_MODULES[1]:
+        raise bad("Shchit modullari 2–72 bo'lishi kerak")
+    return {**_empty(), "panel_modules": form.panel_modules, "brand": _brand(form),
+            "pbr_roughness": _DEVICE_ROUGHNESS}
+
+
 _TILE_REVIEWED = ("finish", "tile_w_mm", "tile_h_mm", "surface")
 _BOARD_REVIEWED = ("thickness_mm", "face_w_mm", "face_h_mm")
 
@@ -361,6 +419,19 @@ SELLER_KINDS: dict[str, SellerKind] = {
     "galtel": SellerKind("galtel", "dona", "cornice", False, _length_kind(
         CORNICE_M, True, "Galtelga bu maydonlar kerak emas", "Galtel uzunligi 0.5–4 m bo'lishi kerak"),
                          smeta_key="galtel", reviewed=("pack_qty",)),
+    # Electrical (step 4): the seller picks the variant (the estimate line); a cable's follows its
+    # section. The Studio lists show text with a swatch, so a photo is optional.
+    "rozetka": SellerKind("rozetka", "dona", "socket", False,
+                          _variant_device(SOCKET_KEYS, "Rozetkaga bu maydonlar kerak emas"),
+                          reviewed=("smeta_key",), variants=SOCKET_KEYS),
+    "vyklyuchatel": SellerKind("vyklyuchatel", "dona", "switch", False,
+                               _variant_device(SWITCH_KEYS, "Kalitga bu maydonlar kerak emas"),
+                               reviewed=("smeta_key",), variants=SWITCH_KEYS),
+    "kabel": SellerKind("kabel", "m", "cable", False, _cable, reviewed=("cable_mm2", "smeta_key")),
+    "shchit": SellerKind("shchit", "dona", "panel", False, _panel, smeta_key="shchit", reviewed=("panel_modules",)),
+    "chiroq": SellerKind("chiroq", "dona", "light", False,
+                         _variant_device(LIGHT_VARIANT_KEYS, "Chiroqqa bu maydonlar kerak emas"),
+                         reviewed=("smeta_key",), variants=LIGHT_VARIANT_KEYS),
 }
 
 
@@ -371,8 +442,15 @@ def seller_kind(name: str | None) -> SellerKind | None:
 def kind_fields(kind: SellerKind, form: KindForm) -> dict:
     """The row's own fields for *form* (unit and smeta_key included), or a 422."""
     fields = kind.validate(form)
-    if kind.smeta_key is not None:
-        problem = smeta_key_problem(kind.smeta_key, kind.unit, fields.get("pack_qty"), fields.get("pack_unit"))
+    if "smeta_key" in fields:
+        # Picked by the seller (a variant) or following the product (a cable's section).
+        key = fields.pop("smeta_key")
+    else:
+        key = kind.smeta_key
+        if form.smeta_key not in (None, key):
+            raise bad("Bu mahsulotga smeta kaliti tanlanmaydi")
+    if key is not None:
+        problem = smeta_key_problem(key, kind.unit, fields.get("pack_qty"), fields.get("pack_unit"))
         if problem:
             raise bad(problem)
-    return {**fields, "unit": kind.unit, "smeta_key": kind.smeta_key}
+    return {**fields, "unit": kind.unit, "smeta_key": key}

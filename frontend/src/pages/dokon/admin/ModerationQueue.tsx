@@ -15,6 +15,8 @@ import type { TFunction } from "i18next";
 import type { TKey } from "@/i18n";
 import { intlLocale } from "@/i18n";
 import { categoryLabel } from "./labels";
+import { smetaLabel } from "./materialLabels";
+import { SMETA_KEYS } from "@/lib/api/adminMaterials";
 import { requestError, type FormError } from "@/lib/formError";
 
 const KEY = ["admin", "moderation"] as const;
@@ -31,10 +33,12 @@ const USTA_TRADES: Record<string, TKey> = {
 
 /** A shop's ceiling materials (seller catalogue step 3). */
 const CEILING_KINDS = ["natyajnoy", "gipsokarton", "profil", "led_lenta", "galtel"];
+/** A shop's electrical products (seller catalogue step 4). */
+const ELECTRICAL_KINDS = ["rozetka", "vyklyuchatel", "kabel", "shchit", "chiroq"];
 
 /** «Shop · Kafel · Glyanets · 60×60 sm · Pol · 150 000 so'm/m²» for a shop's tile or board. */
 function materialLine(m: PendingMaterial, t: TFunction): string {
-  const kind = ["plitka", "parket", "laminat", "boyoq", "eshik", "deraza", ...CEILING_KINDS].includes(m.category)
+  const kind = ["plitka", "parket", "laminat", "boyoq", "eshik", "deraza", ...CEILING_KINDS, ...ELECTRICAL_KINDS].includes(m.category)
     ? t(`dokon.mod.material.${m.category}` as TKey) : m.category;
   const price = m.price_uzs.toLocaleString(intlLocale());
   if (m.category === "eshik" || m.category === "deraza") {
@@ -49,6 +53,17 @@ function materialLine(m: PendingMaterial, t: TFunction): string {
          m.glazing ? t("dokon.mod.material.glazing", { n: m.glazing }) : null];
     return [m.store_name ?? "—", kind, m.brand, size, ...details, m.color_hex,
       t("dokon.mod.material.price_piece", { price })].filter(Boolean).join(" · ");
+  }
+  if (ELECTRICAL_KINDS.includes(m.category)) {
+    // A shop's electrical product (2026-12-14): the line it prices (its variant), a cable's section
+    // per metre, a panel's modules, by the piece.
+    const variant = m.smeta_key ? smetaLabel(SMETA_KEYS, m.smeta_key, t) : null;
+    const section = m.cable_mm2 != null ? t("dokon.mod.material.cable_mm2", { mm2: m.cable_mm2 }) : null;
+    const modules = m.panel_modules != null ? t("dokon.mod.material.modules", { n: m.panel_modules }) : null;
+    const priceText = m.category === "kabel" ? t("dokon.mod.material.price_metre", { price })
+      : t("dokon.mod.material.price_piece", { price });
+    return [m.store_name ?? "—", kind, variant, m.brand, m.color_hex, section, modules, priceText]
+      .filter(Boolean).join(" · ");
   }
   if (CEILING_KINDS.includes(m.category)) {
     // A shop's ceiling material (2026-12-14): film per m² with its gloss and colour, a board by the

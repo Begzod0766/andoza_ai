@@ -121,6 +121,12 @@ export const MATERIAL_CATEGORIES: LabelledOption[] = [
   { id: "profil", labelKey: "dokon.admin.category.profil" },
   { id: "led_lenta", labelKey: "dokon.admin.category.led_lenta" },
   { id: "galtel", labelKey: "dokon.admin.category.galtel" },
+  // A shop's own electrical products (2026-12-14); the variant is the row's smeta key.
+  { id: "rozetka", labelKey: "dokon.admin.category.rozetka" },
+  { id: "vyklyuchatel", labelKey: "dokon.admin.category.vyklyuchatel" },
+  { id: "kabel", labelKey: "dokon.admin.category.kabel" },
+  { id: "shchit", labelKey: "dokon.admin.category.shchit" },
+  { id: "chiroq", labelKey: "dokon.admin.category.chiroq" },
 ];
 
 export const MATERIAL_UNITS: LabelledOption[] = [

@@ -3,11 +3,18 @@ import { useTranslation } from "react-i18next";
 import { useRoomStore } from "@/store/roomStore";
 import { getMaterials, type Material } from "@/lib/api/materials";
 import { intlLocale } from "@/i18n";
+import type { LightTypeId } from "@/lib/lightCatalog";
 
 /** The estimate lines the studio lets the user price with a shop product of their own
  *  choosing: the pick is kept in surfaces["smeta:<key>"], which the smeta engine reads
  *  (app.services.smeta.PICKED_PRODUCT_PREFIX) in place of the shop's cheapest product. */
-export type PickableSmetaKey = "gipsokarton" | "profil" | "led_lenta" | "galtel" | "sochiq_quritgich" | "sochiq_quritgich_el" | "suvoq" | "natyajnoy";
+export type PickableSmetaKey = "gipsokarton" | "profil" | "led_lenta" | "galtel" | "sochiq_quritgich" | "sochiq_quritgich_el" | "suvoq" | "natyajnoy"
+  | ElectricalSmetaKey;
+
+/** The wall devices, cables and light fixtures (seller catalogue step 4, 2026-12-14); a light's
+ *  pick prices every light of its type in the room. */
+export type ElectricalSmetaKey = "rozetka" | "rozetka_2" | "rozetka_media" | "rozetka_kuch" | "vyklyuchatel"
+  | "vyklyuchatel_2" | "shchit" | "kabel" | "kabel_kuch" | `light:${LightTypeId}`;
 
 export const pickedSurfaceKey = (key: PickableSmetaKey) => `smeta:${key}`;
 
@@ -70,6 +77,7 @@ export function ShopPickList({ smetaKey, title, onPick }: {
                 <p className="text-xs text-ink-muted">
                   {t("common.price_per_unit", { price: product.price_uzs.toLocaleString(intlLocale()), unit: product.unit })}
                   {unitSize(product) ? ` · ${unitSize(product)}` : ""}
+                  {product.panel_modules ? ` · ${t("studio.dp.shop_modules", { n: product.panel_modules })}` : ""}
                   {product.store_name ? ` · ${product.store_name}` : ""}
                 </p>
               </div>
@@ -83,6 +91,7 @@ export function ShopPickList({ smetaKey, title, onPick }: {
 
 /** What one selling unit is, when the product says: a sheet's size, else a piece's length or area. */
 export function unitSize(m: Material): string | null {
+  if (m.cable_mm2) return `3×${m.cable_mm2} mm²`;
   if (m.width_mm && m.height_mm && m.pack_unit === "m2") return `${m.width_mm}×${m.height_mm} mm`;
   if (m.pack_qty && m.pack_unit === "m") return `${m.pack_qty} m`;
   if (m.pack_qty && m.pack_unit === "m2") return `${m.pack_qty} m²`;

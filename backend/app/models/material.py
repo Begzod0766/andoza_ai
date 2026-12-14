@@ -52,6 +52,13 @@ MaterialCategory = Enum(
     "profil",
     "led_lenta",
     "galtel",
+    # A shop's own electrical products (2026-12-14, step 4): each kind priced by the variant the
+    # seller picks (its smeta_key).
+    "rozetka",
+    "vyklyuchatel",
+    "kabel",
+    "shchit",
+    "chiroq",
     name="material_category",
 )
 
@@ -72,7 +79,10 @@ MaterialUnit = Enum(
 # Doors and windows (2026-12-14, step 2). Ceiling materials (step 3): stretch film, gypsum board,
 # frame profile, LED strip, cornice.
 CEILING_MATERIAL_CATEGORIES = ("natyajnoy", "gipsokarton", "profil", "led_lenta", "galtel")
-SELLER_MATERIAL_CATEGORIES = ("plitka", "parket", "laminat", "boyoq", "eshik", "deraza", *CEILING_MATERIAL_CATEGORIES)
+# Electrical products (step 4): socket, switch, cable, distribution panel, light fixture.
+ELECTRICAL_MATERIAL_CATEGORIES = ("rozetka", "vyklyuchatel", "kabel", "shchit", "chiroq")
+SELLER_MATERIAL_CATEGORIES = ("plitka", "parket", "laminat", "boyoq", "eshik", "deraza", *CEILING_MATERIAL_CATEGORIES,
+                              *ELECTRICAL_MATERIAL_CATEGORIES)
 # A stretch film's sheen.
 FILM_FINISHES = ("matte", "glossy")
 MATERIAL_STATUSES = ("pending", "approved", "rejected")
@@ -196,6 +206,9 @@ class Material(Base):
     window_opening: Mapped[str | None] = mapped_column(String(12), nullable=True)
     frame_material: Mapped[str | None] = mapped_column(String(10), nullable=True)
     glazing: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Electrical (2026-12-14): a cable's core cross-section, mm² (3-core), and a panel's module count.
+    cable_mm2: Mapped[float | None] = mapped_column(Numeric(3, 1), nullable=True)
+    panel_modules: Mapped[int | None] = mapped_column(Integer, nullable=True)
     # The seller who added the row from the app; null for admin and seed rows, which the
     # seller neither sees nor edits.
     uploaded_by: Mapped[uuid.UUID | None] = mapped_column(

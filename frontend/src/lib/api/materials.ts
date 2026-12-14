@@ -49,6 +49,9 @@ export interface Material {
   window_opening?: string | null;
   frame_material?: string | null;
   glazing?: number | null;
+  /** A shop's electrical product (2026-12-14): a cable's core section (mm², 3-core), a panel's modules. */
+  cable_mm2?: number | null;
+  panel_modules?: number | null;
   /** The shop's name, from the public list (GET /materials). */
   store_name?: string | null;
 }

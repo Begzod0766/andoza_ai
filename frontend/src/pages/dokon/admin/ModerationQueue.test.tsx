@@ -219,6 +219,26 @@ describe('admin moderation queue — shop tile and parquet (2026-12-12)', () => 
     for (const part of ['2 m', '#F5F5F0', "11 000 so'm/dona"]) expect(clean(corniceLine)).toContain(part)
   })
 
+  it("shows a shop's electrical products with their variant, section or modules (2026-12-14)", async () => {
+    const base = { ...tile, finish: null, tile_w_mm: null, tile_h_mm: null, surface: null, unit: 'dona' }
+    const socket = { ...base, id: 'me1', category: 'rozetka', name: 'Atlas', price_uzs: 38000, smeta_key: 'rozetka_2',
+      color_hex: '#FFFFFF', brand: 'Schneider' }
+    const cable = { ...base, id: 'me2', category: 'kabel', name: 'VVG', price_uzs: 9500, unit: 'm', smeta_key: 'kabel',
+      cable_mm2: 2.5 }
+    const panel = { ...base, id: 'me3', category: 'shchit', name: 'Mistral', price_uzs: 410000, smeta_key: 'shchit',
+      panel_modules: 12 }
+    const lamp = { ...base, id: 'me4', category: 'chiroq', name: 'Loft', price_uzs: 320000, smeta_key: 'light:pendant' }
+    api.getPendingQueue.mockResolvedValue({ stores: [], furniture: [], materials: [socket, cable, panel, lamp] })
+    renderQueue()
+    const clean = (el: HTMLElement) => el.textContent?.replace(/\u00a0|\u202f/g, ' ')
+    const socketLine = await screen.findByText(/Kafel Uy · Rozetka/)
+    for (const part of ['Schneider', '#FFFFFF', "38 000 so'm/dona"]) expect(clean(socketLine)).toContain(part)
+    const cableLine = screen.getByText(/Kafel Uy · Kabel/)
+    for (const part of ['3×2.5 mm²', "9 500 so'm/m"]) expect(clean(cableLine)).toContain(part)
+    expect(clean(screen.getByText(/Kafel Uy · Elektr shchiti/))).toContain('12 modul')
+    expect(clean(screen.getByText(/Kafel Uy · Chiroq/))).toContain('Osma chiroq')
+  })
+
   it('still works against a server that does not send materials', async () => {
     api.getPendingQueue.mockResolvedValue({ stores: [], furniture: [], ustalar: [usta] })
     renderQueue()

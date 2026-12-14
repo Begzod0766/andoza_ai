@@ -186,7 +186,8 @@ export async function deleteMyWallpaper(id: string): Promise<void> {
 /** The kinds a shop adds as a `materials` row (backend app.services.seller_kinds.SELLER_KINDS). */
 export type SellerMaterialCategory =
   | "plitka" | "parket" | "laminat" | "boyoq" | "eshik" | "deraza"
-  | "natyajnoy" | "gipsokarton" | "profil" | "led_lenta" | "galtel";
+  | "natyajnoy" | "gipsokarton" | "profil" | "led_lenta" | "galtel"
+  | "rozetka" | "vyklyuchatel" | "kabel" | "shchit" | "chiroq";
 
 /** One of the shop's own material rows (tile, board, paint, door, window), any status. */
 export interface SellerMaterial {
@@ -226,6 +227,12 @@ export interface SellerMaterial {
   window_opening?: "fixed" | "casement" | "tilt_turn" | "sliding" | null;
   frame_material?: "pvc" | "aluminum" | "wood" | null;
   glazing?: number | null;
+  /** Electrical (2026-12-14): the estimate line it prices (a socket's, switch's or light's variant,
+   *  e.g. "rozetka_2", "light:pendant"; a cable's follows its section), a cable's section in mm²,
+   *  a panel's module count. */
+  smeta_key?: string | null;
+  cable_mm2?: number | null;
+  panel_modules?: number | null;
   created_at: string;
 }
 
@@ -251,6 +258,9 @@ export interface SellerMaterialFields {
   window_opening?: string;
   frame_material?: string;
   glazing?: number;
+  cable_mm2?: number;
+  panel_modules?: number;
+  smeta_key?: string;
 }
 
 /** Every kind field, in the order they go in the form data. */
@@ -258,6 +268,7 @@ const MATERIAL_FIELD_KEYS = [
   "finish", "tile_w_mm", "tile_h_mm", "surface", "thickness_mm", "face_w_mm", "face_h_mm",
   "color_hex", "pack_qty", "pack_unit", "coverage_m2", "brand",
   "width_mm", "height_mm", "door_kind", "door_use", "window_opening", "frame_material", "glazing",
+  "cable_mm2", "panel_modules", "smeta_key",
 ] as const satisfies readonly (keyof SellerMaterialFields)[];
 
 export interface SellerMaterialInput extends SellerMaterialFields {
@@ -378,6 +389,9 @@ export interface PendingMaterial {
   window_opening?: string | null;
   frame_material?: string | null;
   glazing?: number | null;
+  smeta_key?: string | null;
+  cable_mm2?: number | null;
+  panel_modules?: number | null;
   created_at: string;
   store_id: string;
   store_name: string | null;

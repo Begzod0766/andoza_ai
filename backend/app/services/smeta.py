@@ -243,7 +243,12 @@ NON_WALL_SURFACE_KEYS: frozenset[str] = frozenset({"floor", "ceiling"})
 # estimate's own lines (the ceiling's board, profile, strip, cornice). It prices that line in
 # place of the shop's cheapest product, and, the price being the user's own pick, exactly.
 PICKED_PRODUCT_PREFIX = "smeta:"
-PICKABLE_SMETA_KEYS: frozenset[str] = frozenset({"gipsokarton", "profil", "led_lenta", "galtel", "sochiq_quritgich", "sochiq_quritgich_el", "suvoq", "natyajnoy"})
+# The electrical devices, cables and light fixtures (seller catalogue step 4, 2026-12-14): a pick
+# prices that device's, cable's or light type's line in the room.
+ELECTRICAL_PICKABLE_KEYS: frozenset[str] = frozenset(
+    {"rozetka", "rozetka_2", "rozetka_media", "rozetka_kuch", "vyklyuchatel", "vyklyuchatel_2", "shchit",
+     "kabel", "kabel_kuch"} | {f"light:{t}" for t in LIGHT_CATALOG_PRICES_UZS})
+PICKABLE_SMETA_KEYS: frozenset[str] = frozenset({"gipsokarton", "profil", "led_lenta", "galtel", "sochiq_quritgich", "sochiq_quritgich_el", "suvoq", "natyajnoy"}) | ELECTRICAL_PICKABLE_KEYS
 
 
 def _is_wall_surface_key(key: str) -> bool:
@@ -4379,7 +4384,10 @@ def compute_estimate(
     # 4b. Light fixtures — the purchase price of each placed light. Separate #
     #     from the electrical line below, which only prices the wiring.    #
     # ------------------------------------------------------------------ #
-    lines.extend(_light_lines(room, catalog))
+    # The electrical products the user picked in the studio (2026-12-14) price their lines in
+    # place of the cheapest: lights by type here, the cable and the wall devices below.
+    elec_catalog = {**catalog, **{k: v for k, v in picked.items() if k in ELECTRICAL_PICKABLE_KEYS}}
+    lines.extend(_light_lines(room, elec_catalog))
     lines.extend(_light_work_lines(room, catalog))
     # 4b'. A bathroom's extractor fan, with the electrics but not of the wiring plan.
     lines.extend(_fan_lines(room, catalog, norms_map))
@@ -4388,7 +4396,7 @@ def compute_estimate(
     # 5. Electrical — measured cable run when the room has a placed plan,  #
     #    otherwise actual point counts from state, otherwise a guess.      #
     # ------------------------------------------------------------------ #
-    elec_line = _electrical_line(room, norms_map, wiring_meters, catalog.get("kabel"))
+    elec_line = _electrical_line(room, norms_map, wiring_meters, elec_catalog.get("kabel"))
     if elec_line is not None:
         lines.append(elec_line)
         # 5a. The electrician's chase for that cable and the laying of it, by the same metres and
@@ -4398,7 +4406,7 @@ def compute_estimate(
             lines.append(_finish_work_line(label, elec_line.qty, "m", key, "elektr",
                                            is_approximate=elec_line.is_approximate, file="bathroom_extras"))
     # 5b. The devices on those points, and the work of fitting them.
-    lines.extend(_electrical_device_lines(room, catalog))
+    lines.extend(_electrical_device_lines(room, elec_catalog))
 
     lines = [ln for ln in lines if ln is not None]  # a work line with nothing to work
         # Totals — total_uzs is the FULL expected spend (exact + approximate).

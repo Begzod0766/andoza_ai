@@ -946,7 +946,8 @@
       "tilt": "Egilish",
       "delete": "Chiroqni o'chirish",
       "reset_title": "Standart qiymatga qaytarish",
-      "reset": "Tiklash"
+      "reset": "Tiklash",
+      "shop_pick": "Do'kondan tanlang — xonadagi barcha «{{name}}» uchun"
     },
     "add": {
       "title": "Buyum qo'shish",
@@ -1120,7 +1121,10 @@
       "rad_position": "Devor boshidan",
       "rad_auto": "Deraza tagiga avtomatik qo'yish",
       "rad_add": "Devorga radiator qo'shish",
-      "rad_short": "{{placed}} seksiya qo'yildi, xonaga taxminan {{count}} kerak."
+      "rad_short": "{{placed}} seksiya qo'yildi, xonaga taxminan {{count}} kerak.",
+      "shop_cable": "Do'kondagi kabel",
+      "shop_cable_power": "Plita liniyasi kabeli (3×6 mm²)",
+      "shop_modules": "{{n}} modul"
     },
     "mebel": {
       "drop_here": "Rasmni qo'yib yuboring",
@@ -2789,7 +2793,12 @@
         "gipsokarton": "Gipsokarton",
         "profil": "Shift profili",
         "led_lenta": "LED lenta",
-        "galtel": "Galtel"
+        "galtel": "Galtel",
+        "rozetka": "Rozetka",
+        "vyklyuchatel": "Kalit (vyklyuchatel)",
+        "kabel": "Kabel",
+        "shchit": "Elektr shchiti",
+        "chiroq": "Chiroq (yoritgich)"
       },
       "unit": {
         "litr": "litr",
@@ -3217,7 +3226,15 @@
         "galtel": "Galtel",
         "film_matte": "Mat",
         "film_glossy": "Yaltiroq",
-        "price_sheet": "{{price}} so'm/list"
+        "price_sheet": "{{price}} so'm/list",
+        "rozetka": "Rozetka",
+        "vyklyuchatel": "Kalit (vyklyuchatel)",
+        "kabel": "Kabel",
+        "shchit": "Elektr shchiti",
+        "chiroq": "Chiroq (yoritgich)",
+        "cable_mm2": "3×{{mm2}} mm²",
+        "modules": "{{n}} modul",
+        "price_metre": "{{price}} so'm/m"
       }
     },
     "store": {

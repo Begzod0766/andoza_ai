@@ -22,6 +22,7 @@ import { nanoid } from 'nanoid'
 import { useRoomStore } from '@/store/roomStore'
 import type { PlacedLight } from '@/store/roomStore'
 import { LightSymbol } from '@/lib/catalogIcons'
+import { ShopPickList } from '@/components/studio/design-panel/ShopPickList'
 import { nextLightPositionMm } from '@/lib/placement'
 import { addFromCorner, catalogPick } from '@/features/studio/placeAt'
 import { catalogLamps } from '@/lib/furnitureRoomFit'
@@ -395,6 +396,10 @@ function LightSettings({ light, ceilingHeight, onPatch, onDelete }: {
           onReset={light.tiltRad === undefined ? undefined : () => onPatch({ tiltRad: undefined })}
         />
       )}
+
+      {/* A shop's fixture of this type (2026-12-14): the estimate prices lights by type, so the
+          pick holds for every light of this type in the room. */}
+      <ShopPickList smetaKey={`light:${t.id}`} title={tr('studio.light.shop_pick', { name: tr(t.nameKey) })} />
 
       <button
         onClick={onDelete}
