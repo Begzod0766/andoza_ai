@@ -21,6 +21,7 @@ import { SellerModelCard } from "./SellerModelCard";
 import { SellerOrders } from "./SellerOrders";
 import { SellerModelFormDialog } from "./SellerModelFormDialog";
 import { SellerWallpapers } from "./SellerWallpapers";
+import { SellerMaterials } from "./SellerMaterials";
 import { StatusBadge } from "./StatusBadge";
 import { StoreApplyForm } from "./StoreApplyForm";
 import { StoreEditDialog } from "./StoreEditDialog";
@@ -176,6 +177,8 @@ export default function SellerPage() {
             {store.status === "approved" && (
               <SellerWallpapers openNew={addingWallpaper} onOpenNewChange={setAddingWallpaper} />
             )}
+
+            {store.status === "approved" && <SellerMaterials />}
 
             <StoreEditDialog key={store.id + store.name} store={store} open={editingStore} onOpenChange={setEditingStore} onSaved={setStore} />
             <SellerModelFormDialog open={uploading} onOpenChange={setUploading} onAddWallpaper={() => setAddingWallpaper(true)} />

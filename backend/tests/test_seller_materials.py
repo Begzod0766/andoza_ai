@@ -322,3 +322,38 @@ class TestReviewFixes:
         with patch("app.routers.seller_materials._delete_files_after_commit") as gone:
             assert client.delete(f"{URL}/{m.id}").status_code == 204
         assert gone.call_args.args[1] == ["materials/a.webp"]
+
+
+class TestBoardFace:
+    """A board photo's real floor size (face_w_mm/face_h_mm), so the Studio lays it at its size."""
+
+    def test_board_keeps_its_face_size(self, client):
+        u = _user()
+        db = _as(u, [_R(_store(u)), _R(0)])
+        with patch(UPLOAD, new=AsyncMock(return_value="materials/x.webp")):
+            res = _post(client, {**BOARD, "face_w_mm": "760", "face_h_mm": "570"})
+        assert res.status_code == 201, res.text
+        m = db.add.call_args.args[0]
+        assert (m.face_w_mm, m.face_h_mm) == (760, 570)
+        assert (res.json()["face_w_mm"], res.json()["face_h_mm"]) == (760, 570)
+
+    def test_face_is_a_pair_within_bounds_and_boards_only(self, client):
+        for form in (
+            {**BOARD, "face_w_mm": "760"},
+            {**BOARD, "face_w_mm": "40", "face_h_mm": "570"},
+            {**BOARD, "face_w_mm": "760", "face_h_mm": "6000"},
+            {**TILE, "face_w_mm": "760", "face_h_mm": "570"},
+        ):
+            u = _user()
+            _as(u, [_R(_store(u)), _R(0)])
+            assert _post(client, form).status_code == 422, form
+
+    def test_face_change_on_approved_board_goes_back_to_review(self, client):
+        u = _user()
+        store = _store(u)
+        m = _row(store, uploaded_by=u.id, category="laminat", finish=None, tile_w_mm=None, tile_h_mm=None,
+                 surface=None, pbr_roughness=0.5)
+        _as(u, [_R(store), _R(m), _R(0)])
+        res = _patch(client, m.id, {"face_w_mm": "800", "face_h_mm": "600"})
+        assert res.status_code == 200, res.text
+        assert (m.face_w_mm, m.face_h_mm, m.status) == (800, 600, "pending")
