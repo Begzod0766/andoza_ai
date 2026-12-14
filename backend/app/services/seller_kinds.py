@@ -39,6 +39,8 @@ class KindForm:
     tile_h_mm: int | None = None
     surface: str | None = None
     thickness_mm: float | None = None
+    face_w_mm: int | None = None
+    face_h_mm: int | None = None
     color_hex: str | None = None
     pack_qty: float | None = None
     pack_unit: str | None = None
@@ -116,16 +118,28 @@ def _tile(form: KindForm) -> dict:
 
 # --- parquet / laminate -----------------------------------------------------------------------
 MIN_THICKNESS_MM, MAX_THICKNESS_MM = 2, 30
+# The floor area a board photo shows (Material.face_w_mm/face_h_mm), mm; as the Studio takes it.
+MIN_FACE_MM, MAX_FACE_MM = 50, 5000
 _BOARD_ROUGHNESS = 0.5
 
 
 def _board(form: KindForm) -> dict:
-    """A board takes only an optional thickness."""
-    _refuse_others(form, ("thickness_mm",), "Parket va laminatda yuza, o'lcham va joy bo'lmaydi")
+    """A board takes an optional thickness and an optional real floor size of its photo
+    (both or neither), so the Studio lays the photo at its size."""
+    if form.face_w_mm is not None or form.face_h_mm is not None:
+        _refuse_others(form, ("thickness_mm", "face_w_mm", "face_h_mm"),
+                       "Parket va laminatda yuza, o'lcham va joy bo'lmaydi")
+    else:
+        _refuse_others(form, ("thickness_mm",), "Parket va laminatda yuza, o'lcham va joy bo'lmaydi")
     thickness = _one_decimal(form.thickness_mm) if form.thickness_mm is not None else None
     if thickness is not None and not MIN_THICKNESS_MM <= thickness <= MAX_THICKNESS_MM:
         raise bad("Qalinlik 2–30 mm bo'lishi kerak")
-    return {**_empty(), "thickness_mm": thickness, "pbr_roughness": _BOARD_ROUGHNESS}
+    w, h = form.face_w_mm, form.face_h_mm
+    if (w is None) != (h is None) or (w is not None and not (
+            MIN_FACE_MM <= w <= MAX_FACE_MM and MIN_FACE_MM <= h <= MAX_FACE_MM)):
+        raise bad("face_w_mm va face_h_mm birga, 50–5000 mm bo'lishi kerak")
+    return {**_empty(), "thickness_mm": thickness, "face_w_mm": w, "face_h_mm": h,
+            "pbr_roughness": _BOARD_ROUGHNESS}
 
 
 # --- paint ------------------------------------------------------------------------------------
@@ -169,11 +183,12 @@ def _paint(form: KindForm) -> dict:
 
 
 _TILE_REVIEWED = ("finish", "tile_w_mm", "tile_h_mm", "surface")
+_BOARD_REVIEWED = ("thickness_mm", "face_w_mm", "face_h_mm")
 
 SELLER_KINDS: dict[str, SellerKind] = {
     "plitka": SellerKind("plitka", "m2", "tile", True, _tile, reviewed=_TILE_REVIEWED),
-    "parket": SellerKind("parket", "m2", "board", True, _board, reviewed=("thickness_mm",)),
-    "laminat": SellerKind("laminat", "m2", "board", True, _board, reviewed=("thickness_mm",)),
+    "parket": SellerKind("parket", "m2", "board", True, _board, reviewed=_BOARD_REVIEWED),
+    "laminat": SellerKind("laminat", "m2", "board", True, _board, reviewed=_BOARD_REVIEWED),
     "boyoq": SellerKind("boyoq", "dona", "paint", False, _paint,
                         reviewed=("color_hex", "finish", "pack_qty", "pack_unit", "coverage_m2")),
 }

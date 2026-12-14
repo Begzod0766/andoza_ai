@@ -176,6 +176,9 @@ class SellerMaterialOut(BaseModel):
     tile_h_mm: int | None
     surface: str | None
     thickness_mm: float | None
+    # Board only: the real floor area, mm, its photo shows (Material.face_w_mm/face_h_mm).
+    face_w_mm: int | None = None
+    face_h_mm: int | None = None
     # Paint (2026-12-14): sold by the can, `price_uzs` is the can's price.
     unit: str | None = None
     color_hex: str | None = None

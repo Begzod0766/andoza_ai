@@ -50,7 +50,7 @@ def material_out(m: Material, request: Request) -> SellerMaterialOut:
         image_url=absolute_media_url(request, m.texture_key) if m.texture_key else m.image_url,
         status=m.status, moderation_note=m.moderation_note, finish=m.finish,
         tile_w_mm=m.tile_w_mm, tile_h_mm=m.tile_h_mm, surface=m.surface,
-        thickness_mm=num(m.thickness_mm), color_hex=m.color_hex, pack_qty=num(m.pack_qty),
+        thickness_mm=num(m.thickness_mm), face_w_mm=m.face_w_mm, face_h_mm=m.face_h_mm, color_hex=m.color_hex, pack_qty=num(m.pack_qty),
         pack_unit=m.pack_unit, coverage_m2=num(m.coverage_m2), brand=m.brand,
         created_at=m.created_at,
     )
@@ -137,6 +137,8 @@ async def create_material(
     tile_h_mm: int | None = Form(default=None),
     surface: str | None = Form(default=None),
     thickness_mm: float | None = Form(default=None),
+    face_w_mm: int | None = Form(default=None),
+    face_h_mm: int | None = Form(default=None),
     color_hex: str | None = Form(default=None),
     pack_qty: float | None = Form(default=None),
     pack_unit: str | None = Form(default=None),
@@ -148,7 +150,7 @@ async def create_material(
     kind = _kind_or_422(category)
     fields = kind_fields(kind, KindForm(
         finish=finish, tile_w_mm=tile_w_mm, tile_h_mm=tile_h_mm, surface=surface, thickness_mm=thickness_mm,
-        color_hex=color_hex, pack_qty=pack_qty, pack_unit=pack_unit, coverage_m2=coverage_m2, brand=brand,
+        face_w_mm=face_w_mm, face_h_mm=face_h_mm, color_hex=color_hex, pack_qty=pack_qty, pack_unit=pack_unit, coverage_m2=coverage_m2, brand=brand,
     ))
     if file is None and kind.photo_required:
         raise bad("Rasm kerak")
@@ -187,6 +189,8 @@ async def update_material(
     tile_h_mm: int | None = Form(default=None),
     surface: str | None = Form(default=None),
     thickness_mm: float | None = Form(default=None),
+    face_w_mm: int | None = Form(default=None),
+    face_h_mm: int | None = Form(default=None),
     color_hex: str | None = Form(default=None),
     pack_qty: float | None = Form(default=None),
     pack_unit: str | None = Form(default=None),
@@ -210,7 +214,7 @@ async def update_material(
         return float(v) if field in _DECIMALS and v is not None else v
 
     sent = {"finish": finish, "tile_w_mm": tile_w_mm, "tile_h_mm": tile_h_mm, "surface": surface,
-            "thickness_mm": thickness_mm, "color_hex": color_hex, "pack_qty": pack_qty, "pack_unit": pack_unit,
+            "thickness_mm": thickness_mm, "face_w_mm": face_w_mm, "face_h_mm": face_h_mm, "color_hex": color_hex, "pack_qty": pack_qty, "pack_unit": pack_unit,
             "coverage_m2": coverage_m2, "brand": brand}
     # An empty optional field reaches us as None, the same as one not sent: a brand or coverage
     # sent empty is the seller clearing it.

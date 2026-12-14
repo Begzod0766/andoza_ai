@@ -181,6 +181,89 @@ export async function deleteMyWallpaper(id: string): Promise<void> {
   return apiClient<void>(`/seller/wallpapers/${encodeURIComponent(id)}`, { method: "DELETE" });
 }
 
+// ---------- Shop tile / parquet / laminate (/seller/materials) ----------
+
+/** The kinds a shop adds as a `materials` row (backend SELLER_MATERIAL_CATEGORIES). */
+export type SellerMaterialCategory = "plitka" | "parket" | "laminat";
+
+/** One of the shop's own tile or parquet/laminate rows, any status. */
+export interface SellerMaterial {
+  id: string;
+  category: SellerMaterialCategory | string;
+  name: string;
+  price_uzs: number;
+  image_url: string | null;
+  status: ModerationStatus;
+  moderation_note: string | null;
+  /** Tile only. */
+  finish: "glossy" | "matte" | null;
+  tile_w_mm: number | null;
+  tile_h_mm: number | null;
+  surface: "pol" | "devor" | "both" | null;
+  /** Board only, optional. */
+  thickness_mm: number | null;
+  /** Board only: the real floor area its photo shows, mm (across the image, down it). */
+  face_w_mm?: number | null;
+  face_h_mm?: number | null;
+  created_at: string;
+}
+
+/** The kind-specific fields the server takes (each field type of a kind fills some). */
+export interface SellerMaterialFields {
+  finish?: string;
+  tile_w_mm?: number;
+  tile_h_mm?: number;
+  surface?: string;
+  thickness_mm?: number;
+  face_w_mm?: number;
+  face_h_mm?: number;
+}
+
+export interface SellerMaterialInput extends SellerMaterialFields {
+  category: SellerMaterialCategory;
+  name: string;
+  priceUzs: number;
+}
+
+function materialForm(fields: Partial<SellerMaterialInput>, file?: File | null): FormData {
+  const form = new FormData();
+  if (file) form.append("file", file);
+  if (fields.category !== undefined) form.append("category", fields.category);
+  if (fields.name !== undefined) form.append("name", fields.name);
+  if (fields.priceUzs !== undefined) form.append("price_uzs", String(fields.priceUzs));
+  for (const key of ["finish", "tile_w_mm", "tile_h_mm", "surface", "thickness_mm", "face_w_mm", "face_h_mm"] as const) {
+    const v = fields[key];
+    if (v !== undefined && v !== null) form.append(key, String(v));
+  }
+  return form;
+}
+
+export async function listMyMaterials(): Promise<SellerMaterial[]> {
+  return apiClient<SellerMaterial[]>("/seller/materials");
+}
+
+/** Add a tile or a parquet/laminate to the caller's shop; it waits for an admin. */
+export async function addMyMaterial(file: File, input: SellerMaterialInput): Promise<SellerMaterial> {
+  return apiClient<SellerMaterial>("/seller/materials", { method: "POST", body: materialForm(input, file) });
+}
+
+/** Only the fields given are sent. A new photo is refused once approved; a price or property
+ *  change on an approved row sends it back to review. */
+export async function updateMyMaterial(
+  id: string,
+  patch: Partial<SellerMaterialInput>,
+  file?: File | null,
+): Promise<SellerMaterial> {
+  return apiClient<SellerMaterial>(`/seller/materials/${encodeURIComponent(id)}`, {
+    method: "PATCH", body: materialForm(patch, file),
+  });
+}
+
+/** A pending/rejected row is deleted; an approved one is taken out of the shop. */
+export async function deleteMyMaterial(id: string): Promise<void> {
+  return apiClient<void>(`/seller/materials/${encodeURIComponent(id)}`, { method: "DELETE" });
+}
+
 // ---------- Admin moderation ----------
 
 export interface PendingStore extends SellerStore {
@@ -235,6 +318,9 @@ export interface PendingMaterial {
   surface: "pol" | "devor" | "both" | null;
   /** Parquet / laminate only, optional. */
   thickness_mm: number | null;
+  /** Parquet / laminate only: the floor area its photo shows, mm. */
+  face_w_mm?: number | null;
+  face_h_mm?: number | null;
   /** Paint (2026-12-14): sold by the can, `price_uzs` is the can's price; finish matte|satin|glossy. */
   unit?: string | null;
   color_hex?: string | null;

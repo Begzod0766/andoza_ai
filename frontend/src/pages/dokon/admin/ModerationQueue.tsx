@@ -55,6 +55,7 @@ function materialLine(m: PendingMaterial, t: TFunction): string {
     m.tile_w_mm && m.tile_h_mm ? t("dokon.mod.material.size", { w: m.tile_w_mm / 10, h: m.tile_h_mm / 10 }) : null,
     m.surface ? t(`dokon.mod.material.surface_${m.surface}`) : null,
     m.thickness_mm != null ? t("dokon.mod.material.thickness", { mm: m.thickness_mm }) : null,
+    m.face_w_mm && m.face_h_mm ? t("dokon.mod.material.face", { w: Math.round(m.face_w_mm / 10), h: Math.round(m.face_h_mm / 10) }) : null,
     t("dokon.mod.material.price_m2", { price }),
   ].filter(Boolean).join(" · ");
 }

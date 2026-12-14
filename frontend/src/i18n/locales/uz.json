@@ -3175,7 +3175,8 @@
         "paint_satin": "Yarim mat",
         "paint_glossy": "Glyanets",
         "litr": "l",
-        "price_can": "{{price}} so'm/banka"
+        "price_can": "{{price}} so'm/banka",
+        "face": "Rasm {{w}}×{{h}} sm"
       }
     },
     "store": {
@@ -3426,6 +3427,75 @@
       "hint": "Mijozlar smetada do'koningizni xaritada ko'radi va yo'l topadi",
       "edit": "Manzil va xarita",
       "saved": "Manzil saqlandi"
+    },
+    "materials": {
+      "title": "Kafel, parket, laminat",
+      "title_count": "Kafel, parket, laminat ({{count}})",
+      "new": "+ Yangi mahsulot",
+      "none": "Hali kafel, parket yoki laminat qo'shilmagan.",
+      "none_hint": "Yuzasining rasmini yuklang: administrator tasdiqlagach Studio'da polga va devorga yotqiziladi.",
+      "pick_kind": "Nima qo'shasiz?",
+      "form_new": "Yangi mahsulot",
+      "form_edit": "Mahsulotni tahrirlash",
+      "kind": {
+        "plitka": "Kafel",
+        "parket": "Parket",
+        "laminat": "Laminat"
+      },
+      "add": {
+        "plitka": "Kafel qo'shish",
+        "parket": "Parket qo'shish",
+        "laminat": "Laminat qo'shish"
+      },
+      "hint": {
+        "plitka": "Bitta kafelning yuzasi, to'g'ridan va tekis yorug'likda. Studio uni kafel o'lchamida yotqizadi.",
+        "parket": "Parket yuzasi, tepadan, taxtalar rasm bo'ylab yotgan holda. Studio uni haqiqiy o'lchamda yotqizadi.",
+        "laminat": "Laminat yuzasi, tepadan, taxtalar rasm bo'ylab yotgan holda. Studio uni haqiqiy o'lchamda yotqizadi."
+      },
+      "image": "Rasm",
+      "image_hint": "Yuzasini yaqindan, tekis yorug'likda suratga oling.",
+      "image_locked": "Tasdiqlangan mahsulot rasmini almashtirib bo'lmaydi: yangisini qo'shing.",
+      "name": "Nomi",
+      "name_ph": "Masalan: Oq marmar",
+      "price": "Narxi (so'm/m²)",
+      "price_bad": "1 000 dan 20 000 000 so'mgacha",
+      "f": {
+        "finish": "Yuzasi",
+        "glossy": "Glyanets",
+        "matte": "Mat",
+        "surface": "Qayerga",
+        "pol": "Pol",
+        "devor": "Devor",
+        "both": "Pol va devor",
+        "tile_size": "O'lchami",
+        "size_cm": "{{w}}×{{h}} sm",
+        "other": "Boshqa",
+        "tile_w_cm": "Eni (sm)",
+        "tile_h_cm": "Bo'yi (sm)",
+        "thickness": "Qalinligi (mm, ixtiyoriy)",
+        "plank_w": "Bitta taxtaning eni",
+        "mm": "{{mm}} mm",
+        "plank_w_custom": "Taxta eni (mm)",
+        "planks": "Rasmda yonma-yon nechta taxta?",
+        "planks_custom": "Taxtalar soni",
+        "plank_hint": "Taxtalar rasmning uzun tomoni bo'ylab yotgan bo'lsin. Eni qadoqda yoziladi."
+      },
+      "face_result": "Rasm polda {{w}}×{{h}} sm bo'lib yotadi",
+      "face_need_photo": "O'lcham rasm yuklangach hisoblanadi",
+      "face_bad": "Bu eni va soni bilan rasm juda katta yoki juda kichik chiqadi: tekshiring.",
+      "face_cm": "Rasm {{w}}×{{h}} sm",
+      "thickness_mm": "{{mm}} mm",
+      "price_m2": "{{price}} so'm/m²",
+      "reason": "Sabab: {{note}}",
+      "recheck": "Narx yoki xususiyat o'zgarsa, mahsulot qayta tekshiruvga tushadi.",
+      "resubmit": "Rad etilgan. Saqlasangiz, qayta tekshiruvga yuboriladi.",
+      "save": "Saqlash",
+      "saved": "Admin tasdiqlagach Studio'da ko'rinadi.",
+      "close": "Yopish",
+      "save_failed": "Mahsulotni saqlab bo'lmadi",
+      "remove_failed": "Mahsulotni olib tashlab bo'lmadi",
+      "delete_title": "\"{{name}}\" olib tashlansinmi?",
+      "delete_desc": "Mahsulot do'kondan va Studio tanlovidan olib tashlanadi."
     }
   },
   "rooms": {
