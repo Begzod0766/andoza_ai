@@ -316,7 +316,7 @@ export function SellerMaterialFormDialog({ open, onOpenChange, material }: {
           <Input themed label={t(`seller.materials.price_label.${kind.per}` as TKey)} type="number" min={MIN_PRICE} max={MAX_PRICE} value={price} onChange={(e) => setPrice(e.target.value)} placeholder="150000"
             error={price.trim() && !priceOk ? t("seller.materials.price_bad") : undefined} />
 
-          {kind.fields.map((f) => (
+          {kind.fields.filter((f) => f.type !== "number" || !f.when || f.when(values)).map((f) => (
             <Field key={f.key} field={f} values={values} set={(p) => setValues((v) => ({ ...v, ...p }))} aspect={aspect} />
           ))}
 

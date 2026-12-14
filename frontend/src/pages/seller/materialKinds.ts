@@ -2,7 +2,7 @@ import type { TFunction } from "i18next";
 import type { LucideIcon } from "lucide-react";
 import {
   AppWindow, Cable, Droplet, DoorOpen, Flame, Frame, Grid3x3, Heater, Layers, Lightbulb, PaintBucket, PanelTop, Plug,
-  RectangleVertical, Rows3, Ruler, ServerCog, ToggleRight, Waves, Wrench,
+  RectangleHorizontal, RectangleVertical, Rows3, Ruler, ServerCog, Thermometer, ToggleRight, Waves, Wrench,
 } from "lucide-react";
 import type { TKey } from "@/i18n";
 import type { SellerMaterial, SellerMaterialCategory, SellerMaterialFields } from "@/lib/api";
@@ -15,7 +15,7 @@ import type { SellerMaterial, SellerMaterialCategory, SellerMaterialFields } fro
  * is a new entry here plus, only if it needs one, a new field type in the form. The fields and
  * bounds follow the mobile app (add_finish_screen.dart, add_paint_screen.dart,
  * add_opening_screen.dart, add_ceiling_screen.dart, add_electrical_screen.dart,
- * add_plumbing_screen.dart) and the server (app.services.seller_kinds).
+ * add_plumbing_screen.dart, add_plinth_radiator_screen.dart) and the server (app.services.seller_kinds).
  *
  * Every choice starts unpicked: nothing is filled in for the seller (as the oboy roll width).
  */
@@ -80,6 +80,9 @@ export type FieldSpec =
       requiredWhen?: (v: FieldValues) => boolean;
       /** Emptied on an edit, it is sent empty so the server clears it. */
       clearable?: boolean;
+      /** Shown and read only when this holds (a radiator's sections, or its size); hidden on an
+       *  edit, it is sent empty so the server clears what the row had. */
+      when?: (v: FieldValues) => boolean;
       placeholder?: string;
       initial: (m: SellerMaterial) => FieldValues;
     }
@@ -110,9 +113,10 @@ export type FieldSpec =
       widthPresetsMm: number[];
     };
 
-/** The kind chooser's sections: finishes, electrical (step 4), plumbing parts (step 5). */
-export type KindGroup = "finish" | "elektr" | "santex";
-export const KIND_GROUPS: KindGroup[] = ["finish", "elektr", "santex"];
+/** The kind chooser's sections: finishes (and skirting, step 6), electrical (step 4), plumbing
+ *  parts (step 5), heating (radiators, step 6). */
+export type KindGroup = "finish" | "elektr" | "santex" | "isitish";
+export const KIND_GROUPS: KindGroup[] = ["finish", "elektr", "santex", "isitish"];
 
 export interface MaterialKind {
   category: SellerMaterialCategory;
@@ -618,6 +622,86 @@ const plumbingKinds: MaterialKind[] = [
   shopKind("santex", "santex_qism", Wrench, [variantField("seller.materials.f.plumb_variant", PART_VARIANTS, "seller.materials.f.plumb_variant_hint"), brandField]),
 ];
 
+// ---------- skirting boards and radiators (step 6) ----------
+
+/** What a skirting board is made of; a radiator's body (aluminium and bimetal are sectional,
+ *  steel a panel). */
+export const PLINTH_MATERIALS = ["mdf", "pvc", "wood", "aluminum", "polyurethane"];
+export const RADIATOR_MATERIALS = ["aluminum", "bimetal", "steel"];
+const SECTIONAL = ["aluminum", "bimetal"];
+/** White, cream, walnut, wenge, grey, black; radiators white, anthracite, black. */
+export const PLINTH_PRESETS = ["#FFFFFF", "#F5F0E6", "#8B5A2B", "#4A3426", "#9E9E9E", "#1F1F1F"];
+export const RADIATOR_PRESETS = ["#FFFFFF", "#3C3F44", "#1F1F1F"];
+
+function intField(
+  key: "width_mm" | "height_mm" | "sections" | "heat_w",
+  labelKey: TKey,
+  [min, max]: [number, number],
+  more: { hintKey?: TKey; optional?: boolean; when?: (v: FieldValues) => boolean } = {},
+): FieldSpec {
+  return {
+    type: "number", key, labelKey, min, max, integer: true, optional: !!more.optional, clearable: !!more.optional,
+    hintKey: more.hintKey, when: more.when,
+    initial: (m): FieldValues => (m[key] != null ? { [key]: String(m[key]) } : {}),
+  };
+}
+
+/** A skirting board: its body, height × thickness (the Studio's skirting sliders, 30–200 ×
+ *  10–40 mm; the server keeps them in height_mm × width_mm) and one piece's length, 0.5–4 m. */
+const plinthKind: MaterialKind = {
+  category: "plintus",
+  group: "finish",
+  icon: RectangleHorizontal,
+  titleKey: "seller.materials.kind.plintus",
+  addKey: "seller.materials.add.plintus",
+  hintKey: "seller.materials.hint.plintus",
+  per: "piece",
+  photoRequired: false,
+  photoHintKey: "seller.materials.photo_hint.shop",
+  namePhKey: "seller.materials.name_ph_kind.plintus",
+  fields: [
+    chips("body_material", "seller.materials.f.body_material", PLINTH_MATERIALS),
+    intField("height_mm", "seller.materials.f.pr_height", [30, 200]),
+    intField("width_mm", "seller.materials.f.pr_thickness", [10, 40]),
+    {
+      type: "number", key: "pack_qty", labelKey: "seller.materials.f.pr_length", hintKey: "seller.materials.f.pr_plinth_hint",
+      min: 0.5, max: 4, optional: false,
+      initial: (m): FieldValues => (m.pack_qty != null ? { pack_qty: String(m.pack_qty) } : {}),
+    },
+    brandField,
+    shopColor(PLINTH_PRESETS),
+  ],
+};
+
+/** A radiator: aluminium or bimetal with its sections as sold (1 = priced per section), or a
+ *  steel panel with its width × height; heat output optional. Switching between the two on an
+ *  edit clears the other's fields. */
+const radiatorKind: MaterialKind = {
+  category: "radiator",
+  group: "isitish",
+  icon: Thermometer,
+  titleKey: "seller.materials.kind.radiator",
+  addKey: "seller.materials.add.radiator",
+  hintKey: "seller.materials.hint.radiator",
+  per: "piece",
+  photoRequired: false,
+  photoHintKey: "seller.materials.photo_hint.shop",
+  namePhKey: "seller.materials.name_ph_kind.radiator",
+  fields: [
+    chips("body_material", "seller.materials.f.body_material", RADIATOR_MATERIALS),
+    intField("sections", "seller.materials.f.sections", [1, 40], {
+      hintKey: "seller.materials.f.sections_hint", when: (v) => SECTIONAL.includes(v.body_material),
+    }),
+    intField("width_mm", "seller.materials.f.pr_width", [300, 3000], { when: (v) => v.body_material === "steel" }),
+    intField("height_mm", "seller.materials.f.pr_height", [200, 1000], {
+      hintKey: "seller.materials.f.panel_hint", when: (v) => v.body_material === "steel",
+    }),
+    intField("heat_w", "seller.materials.f.heat_w", [50, 10000], { optional: true, when: (v) => RADIATOR_MATERIALS.includes(v.body_material) }),
+    brandField,
+    shopColor(RADIATOR_PRESETS),
+  ],
+};
+
 // ---------- the kinds ----------
 
 /** Laminate planks are mostly 190–245 mm wide, parquet boards 70–190 mm. */
@@ -660,8 +744,10 @@ export const MATERIAL_KINDS: MaterialKind[] = [
   doorKind,
   windowKind,
   ...ceilingKinds,
+  plinthKind,
   ...electricalKinds,
   ...plumbingKinds,
+  radiatorKind,
 ];
 
 export function materialKind(category: string): MaterialKind | undefined {
@@ -708,6 +794,10 @@ export function readFields(kind: MaterialKind, v: FieldValues, ctx: FieldContext
       if (!r) return { ok: false };
       Object.assign(out, r);
     } else if (f.type === "number") {
+      if (f.when && !f.when(v)) {
+        if (ctx.editing) (out as Record<string, string>)[f.key] = "";
+        continue;
+      }
       const raw = v[f.key];
       if (!raw?.trim()) {
         if (numberRequired(f, v)) return { ok: false };
@@ -746,7 +836,9 @@ export function readFields(kind: MaterialKind, v: FieldValues, ctx: FieldContext
 }
 
 /** The kinds whose colour is a field of their own (shown in the summary). */
-const COLOURED = ["boyoq", "natyajnoy", "galtel", "rozetka", "vyklyuchatel", "chiroq", "smesitel", "sochiq_quritgich"];
+const COLOURED = [
+  "boyoq", "natyajnoy", "galtel", "rozetka", "vyklyuchatel", "chiroq", "smesitel", "sochiq_quritgich", "plintus", "radiator",
+];
 
 /** «Pol · 60×60 sm · Glyanets» / «Rasm 76×57 sm · 8 mm» / «#F5F0E8 · Mat · 10 litr» /
  *  «800×2000 mm · Bir tabaqali · Ichki» under a row in the seller's list. */
@@ -759,7 +851,13 @@ export function materialSummary(m: SellerMaterial, t: TFunction): string {
     m.panel_modules != null ? t("seller.materials.modules_n", { n: m.panel_modules }) : null,
     m.volume_l != null ? t("seller.materials.volume_n", { n: m.volume_l }) : null,
     m.surface ? t(`seller.materials.f.${m.surface}` as TKey) : null,
-    m.width_mm && m.height_mm ? t("seller.materials.size_mm", { w: m.width_mm, h: m.height_mm }) : null,
+    m.body_material ? t(`seller.materials.f.body_material_v.${m.body_material}` as TKey) : null,
+    m.sections != null ? t("seller.materials.sections_n", { n: m.sections }) : null,
+    // A skirting board reads height × thickness; a door, window, sheet, rail or panel width × height.
+    m.width_mm && m.height_mm
+      ? t("seller.materials.size_mm", m.category === "plintus" ? { w: m.height_mm, h: m.width_mm } : { w: m.width_mm, h: m.height_mm })
+      : null,
+    m.heat_w != null ? t("seller.materials.heat_n", { n: m.heat_w }) : null,
     m.category === "natyajnoy" && m.finish ? t(`seller.materials.f.film_v.${m.finish}` as TKey) : null,
     COLOURED.includes(m.category) && m.color_hex ? m.color_hex : null,
     v("door_kind", m.door_kind),
