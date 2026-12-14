@@ -112,4 +112,91 @@ describe('SellerMaterials', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Saqlash' }))
     await waitFor(() => expect(api.updateMyMaterial).toHaveBeenCalledWith('m1', { priceUzs: 160000, finish: 'matte' }, null))
   })
+
+  it('lists paint per can and a door per piece, both with an edit button', async () => {
+    const none = { finish: null, tile_w_mm: null, tile_h_mm: null, surface: null }
+    api.listMyMaterials.mockResolvedValue([
+      row({ id: 'p1', category: 'boyoq', unit: 'dona', name: 'Oq bo\'yoq', price_uzs: 95000, ...none, finish: 'matte', color_hex: '#FFFFFF', pack_qty: 10, pack_unit: 'litr', coverage_m2: null, brand: null }),
+      row({ id: 'd1', category: 'eshik', unit: 'dona', name: 'Yong\'oq eshik', price_uzs: 1200000, ...none, width_mm: 800, height_mm: 2000, door_kind: 'hinged', door_use: 'ichki' }),
+    ])
+    renderIt()
+    expect(await screen.findByText('Oq bo\'yoq')).toBeInTheDocument()
+    expect(screen.getByText("95 000 so'm/banka")).toBeInTheDocument()
+    expect(screen.getByText("1 200 000 so'm/dona")).toBeInTheDocument()
+    expect(screen.getByText("Bo'yoq")).toBeInTheDocument()
+    expect(screen.getByText('Eshik')).toBeInTheDocument()
+    expect(screen.getByText('#FFFFFF · Mat · 10 litr')).toBeInTheDocument()
+    expect(screen.getByText('800×2000 mm · Bir tabaqali · Ichki')).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: 'Tahrirlash' })).toHaveLength(2)
+  })
+
+  it('adds a paint without a photo: colour, finish, can unit and size, nothing chosen in advance', async () => {
+    api.listMyMaterials.mockResolvedValue([])
+    api.addMyMaterial.mockResolvedValue(row({ status: 'pending', category: 'boyoq' }))
+    renderIt()
+    fireEvent.click(await screen.findByRole('button', { name: '+ Yangi mahsulot' }))
+    fireEvent.click(screen.getByRole('button', { name: "Bo'yoq" }))
+    expect(screen.getByLabelText('Rasm (ixtiyoriy)')).toBeInTheDocument()
+    const save = screen.getByRole('button', { name: 'Saqlash' })
+    fireEvent.change(screen.getByLabelText('Nomi'), { target: { value: 'Oq bo\'yoq' } })
+    fireEvent.change(screen.getByLabelText("Bir banka narxi, so'm"), { target: { value: '95000' } })
+    for (const name of ['Mat', 'Yarim mat', 'Glyanets', 'litr', 'kg', '#F5F0E8']) {
+      expect(screen.getByRole('radio', { name })).toHaveAttribute('aria-checked', 'false')
+    }
+    fireEvent.click(screen.getByRole('radio', { name: '#F5F0E8' }))
+    fireEvent.click(screen.getByRole('radio', { name: 'Yarim mat' }))
+    fireEvent.change(screen.getByLabelText('Banka hajmi'), { target: { value: '2.5' } })
+    expect(save).toBeDisabled()
+    fireEvent.click(screen.getByRole('radio', { name: 'kg' }))
+    // A kg can needs its coverage: the label drops «ixtiyoriy».
+    expect(save).toBeDisabled()
+    fireEvent.change(screen.getByLabelText("1 kg necha m² bo'yaydi"), { target: { value: '6' } })
+    expect(save).toBeEnabled()
+    fireEvent.click(save)
+    await waitFor(() => expect(api.addMyMaterial).toHaveBeenCalledWith(null, {
+      category: 'boyoq', name: 'Oq bo\'yoq', priceUzs: 95000, color_hex: '#F5F0E8', finish: 'satin', pack_unit: 'kg', pack_qty: 2.5, coverage_m2: 6,
+    }))
+  })
+
+  it('adds a window: photo, size, scheme, frame and panes', async () => {
+    api.listMyMaterials.mockResolvedValue([])
+    api.addMyMaterial.mockResolvedValue(row({ status: 'pending', category: 'deraza' }))
+    renderIt()
+    fireEvent.click(await screen.findByRole('button', { name: '+ Yangi mahsulot' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Deraza' }))
+    const save = screen.getByRole('button', { name: 'Saqlash' })
+    fireEvent.change(screen.getByLabelText('Nomi'), { target: { value: 'PVX deraza' } })
+    fireEvent.change(screen.getByLabelText("Bir dona narxi, so'm"), { target: { value: '1500000' } })
+    fireEvent.change(screen.getByLabelText('Eni, mm'), { target: { value: '1200' } })
+    fireEvent.change(screen.getByLabelText("Bo'yi, mm"), { target: { value: '140' } })
+    expect(screen.getByText("300 dan 3000 gacha bo'lsin")).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText("Bo'yi, mm"), { target: { value: '1400' } })
+    fireEvent.click(screen.getByRole('radio', { name: 'Burilib-qayriladigan' }))
+    fireEvent.click(screen.getByRole('radio', { name: 'PVX' }))
+    fireEvent.click(screen.getByRole('radio', { name: '2 qavat' }))
+    expect(save).toBeDisabled()
+    fireEvent.change(screen.getByLabelText('Rasm'), { target: { files: [file()] } })
+    expect(save).toBeEnabled()
+    fireEvent.click(save)
+    await waitFor(() => expect(api.addMyMaterial).toHaveBeenCalledWith(expect.any(File), {
+      category: 'deraza', name: 'PVX deraza', priceUzs: 1500000, width_mm: 1200, height_mm: 1400,
+      window_opening: 'tilt_turn', frame_material: 'pvc', glazing: 2,
+    }))
+  })
+
+  it('edits a door: shows its fields, sends what changed and clears an emptied colour', async () => {
+    api.listMyMaterials.mockResolvedValue([row({
+      id: 'd1', category: 'eshik', unit: 'dona', name: 'Eshik', status: 'pending', price_uzs: 1200000, finish: null, tile_w_mm: null, tile_h_mm: null, surface: null,
+      width_mm: 800, height_mm: 2000, door_kind: 'hinged', door_use: 'ichki', color_hex: '#8B5A2B', brand: null,
+    })])
+    api.updateMyMaterial.mockResolvedValue(row({ status: 'pending', category: 'eshik' }))
+    renderIt()
+    fireEvent.click(await screen.findByRole('button', { name: 'Tahrirlash' }))
+    expect(await screen.findByLabelText('Eni, mm')).toHaveValue(800)
+    expect(screen.getByRole('radio', { name: 'Bir tabaqali' })).toHaveAttribute('aria-checked', 'true')
+    fireEvent.click(screen.getByRole('radio', { name: 'Kirish' }))
+    fireEvent.change(screen.getByLabelText('Rang kodi (#RRGGBB)'), { target: { value: '' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Saqlash' }))
+    await waitFor(() => expect(api.updateMyMaterial).toHaveBeenCalledWith('d1', { door_use: 'kirish', color_hex: '' }, null))
+  })
 })

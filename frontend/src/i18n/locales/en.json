@@ -3454,35 +3454,43 @@
       "saved": "Address saved"
     },
     "materials": {
-      "title": "Tile, parquet, laminate",
-      "title_count": "Tile, parquet, laminate ({{count}})",
+      "title": "Materials",
+      "title_count": "Materials ({{count}})",
       "new": "+ New product",
-      "none": "No tile, parquet or laminate yet.",
-      "none_hint": "Upload a photo of the surface: once an admin approves it, the Studio lays it on floors and walls.",
+      "none": "No materials yet.",
+      "none_hint": "Add tile, parquet, laminate, paint, doors or windows: once an admin approves them, they show in the Studio and the estimate.",
       "pick_kind": "What are you adding?",
       "form_new": "New product",
       "form_edit": "Edit product",
       "kind": {
         "plitka": "Tile",
         "parket": "Parquet",
-        "laminat": "Laminate"
+        "laminat": "Laminate",
+        "boyoq": "Paint",
+        "eshik": "Door",
+        "deraza": "Window"
       },
       "add": {
         "plitka": "Add tile",
         "parket": "Add parquet",
-        "laminat": "Add laminate"
+        "laminat": "Add laminate",
+        "boyoq": "Add paint",
+        "eshik": "Add a door",
+        "deraza": "Add a window"
       },
       "hint": {
         "plitka": "The face of one tile, straight on, in even light. The Studio lays it at the tile's size.",
         "parket": "The parquet surface from above, boards running along the photo. The Studio lays it at its real size.",
-        "laminat": "The laminate surface from above, boards running along the photo. The Studio lays it at its real size."
+        "laminat": "The laminate surface from above, boards running along the photo. The Studio lays it at its real size.",
+        "boyoq": "Sold by the can: its colour, finish and can size. The Studio paints walls in this colour and the estimate counts the cans.",
+        "eshik": "Sold by the piece. The Studio offers it under «Choose from the shop» on doors of a similar size.",
+        "deraza": "Sold by the piece. The Studio offers it under «Choose from the shop» on windows of a similar size."
       },
       "image": "Photo",
       "image_hint": "Shoot the surface close up, in even light.",
       "image_locked": "An approved product's photo can't be replaced: add a new one.",
       "name": "Name",
       "name_ph": "E.g. White marble",
-      "price": "Price (UZS/m²)",
       "price_bad": "From 1,000 to 20,000,000 UZS",
       "f": {
         "finish": "Finish",
@@ -3503,14 +3511,59 @@
         "plank_w_custom": "Board width (mm)",
         "planks": "How many boards side by side in the photo?",
         "planks_custom": "Number of boards",
-        "plank_hint": "Boards should run along the photo's long side. The width is on the pack."
+        "plank_hint": "Boards should run along the photo's long side. The width is on the pack.",
+        "satin": "Satin",
+        "brand": "Brand (optional)",
+        "color": "Colour",
+        "color_optional": "Colour (optional)",
+        "color_hex": "Colour code (#RRGGBB)",
+        "color_bad": "Use #RRGGBB, e.g. #F5F0E8",
+        "pack_unit": "Can measured in",
+        "pack_unit_v": {
+          "litr": "l",
+          "kg": "kg"
+        },
+        "pack": "Can size",
+        "coverage_litr": "m² one litre covers (optional)",
+        "coverage_kg": "m² one kg covers",
+        "coverage_hint": "Printed on the can's label, for one coat. The estimate uses it.",
+        "width_mm": "Width, mm",
+        "height_mm": "Height, mm",
+        "size_hint": "The Studio offers it on openings close to this size (±10 cm).",
+        "range": "Between {{min}} and {{max}}",
+        "door_kind": "Opening",
+        "door_kind_v": {
+          "hinged": "Single leaf",
+          "double_hinged": "Double leaf",
+          "sliding": "Sliding",
+          "double_sliding": "Double sliding"
+        },
+        "door_use": "Which door",
+        "door_use_v": {
+          "ichki": "Interior",
+          "kirish": "Entrance"
+        },
+        "window_opening": "Opening scheme",
+        "window_opening_v": {
+          "fixed": "Fixed",
+          "casement": "Casement",
+          "tilt_turn": "Tilt and turn",
+          "sliding": "Sliding"
+        },
+        "frame_material": "Frame",
+        "frame_material_v": {
+          "pvc": "PVC",
+          "aluminum": "Aluminium",
+          "wood": "Wood"
+        },
+        "glazing": "Panes",
+        "glazing_n": "{{n}} panes"
       },
       "face_result": "On the floor the photo covers {{w}}×{{h}} cm",
       "face_need_photo": "The size is worked out once the photo is uploaded",
       "face_bad": "With this width and count the photo comes out too large or too small: check them.",
       "face_cm": "Photo {{w}}×{{h}} cm",
       "thickness_mm": "{{mm}} mm",
-      "price_m2": "{{price}} UZS/m²",
       "reason": "Reason: {{note}}",
       "recheck": "Changing the price or a property sends the product back to review.",
       "resubmit": "Rejected. Saving sends it back to review.",
@@ -3520,7 +3573,31 @@
       "save_failed": "Couldn't save the product",
       "remove_failed": "Couldn't remove the product",
       "delete_title": "Remove \"{{name}}\"?",
-      "delete_desc": "The product leaves the shop and the Studio picker."
+      "delete_desc": "The product leaves the shop and the Studio picker.",
+      "photo_hint": {
+        "boyoq": "A photo of the can — optional.",
+        "eshik": "Photograph the door from the front, all of it: the Studio puts this photo on the door leaf.",
+        "deraza": "Photograph the window from the front, all of it: the Studio puts this photo in the window."
+      },
+      "image_optional": "Photo (optional)",
+      "price_label": {
+        "m2": "Price (UZS/m²)",
+        "can": "Price per can, UZS",
+        "piece": "Price per piece, UZS"
+      },
+      "price_per": {
+        "m2": "{{price}} UZS/m²",
+        "can": "{{price}} UZS/can",
+        "piece": "{{price}} UZS/pc"
+      },
+      "size_mm": "{{w}}×{{h}} mm",
+      "pack": "{{qty}} {{unit}}",
+      "coverage": "{{m2}} m²/{{unit}}",
+      "name_ph_kind": {
+        "boyoq": "E.g. Dufa Superweiss, white",
+        "eshik": "E.g. MDF door, walnut",
+        "deraza": "E.g. PVC window, 2 sashes"
+      }
     }
   },
   "rooms": {
