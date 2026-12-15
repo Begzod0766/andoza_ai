@@ -345,6 +345,8 @@ export interface DesignState {
   radiators?: Radiator[]
   /** The colour of the shop radiator the user picked (2026-12-14): tints the 3D radiators; absent = the model's own. */
   radiatorColor?: string
+  /** The shop steel panel radiator's size (2026-12-15, lib/radiator radiatorPanelOf): drawn as a flat panel; absent = sections. */
+  radiatorPanel?: { widthMm: number; heightMm: number }
   /** Kitchen backsplashes (spec 2026-11-14); absent = none. */
   backsplashes?: Backsplash[]
   wallCoverings: { ALL: WallCovering } & Partial<Record<string, WallCovering>>

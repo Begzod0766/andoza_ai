@@ -1,7 +1,7 @@
 /** Seller plinths and radiators (2026-12-14): how a picked product shapes the 3D trim and radiators. */
 import { describe, it, expect } from "vitest";
 import { resolveTrim, trimFromProduct } from "@/lib/trimProfiles";
-import { radiatorColorOf, radiatorsForProduct } from "@/lib/radiator";
+import { radiatorColorOf, radiatorPanelOf, radiatorsForProduct, sanePanel } from "@/lib/radiator";
 import { unitSize } from "@/components/studio/design-panel/ShopPickList";
 import type { Material } from "@/lib/api/materials";
 
@@ -33,6 +33,27 @@ describe("radiatorsForProduct", () => {
     expect(radiatorColorOf({ color_hex: "#FFFFFF" })).toBe("#FFFFFF");
     expect(radiatorColorOf({ color_hex: null })).toBeNull();
     expect(radiatorColorOf(null)).toBeNull();
+  });
+});
+
+describe("radiatorPanelOf (2026-12-15): a steel panel is drawn as a panel of its own size", () => {
+  it("a steel panel keeps the seller's width × height", () => {
+    expect(radiatorPanelOf({ body_material: "steel", width_mm: 1000, height_mm: 300 })).toEqual({ widthMm: 1000, heightMm: 300 });
+    expect(radiatorPanelOf({ body_material: "steel", width_mm: 800, height_mm: 900 })).toEqual({ widthMm: 800, heightMm: 900 });
+  });
+  it("a panel without a height takes 500 mm; sizes stay in the seller form's ranges", () => {
+    expect(radiatorPanelOf({ body_material: "steel", width_mm: 1200 })).toEqual({ widthMm: 1200, heightMm: 500 });
+    expect(radiatorPanelOf({ width_mm: 5000, height_mm: 50 })).toEqual({ widthMm: 3000, heightMm: 200 });
+  });
+  it("a sectional radiator, a product without a width or none is not a panel", () => {
+    expect(radiatorPanelOf({ body_material: "bimetal", sections: 10 })).toBeNull();
+    expect(radiatorPanelOf({ body_material: "steel" })).toBeNull();
+    expect(radiatorPanelOf(null)).toBeNull();
+  });
+  it("sanePanel drops a broken stored value", () => {
+    expect(sanePanel({ widthMm: 1000, heightMm: 300 })).toEqual({ widthMm: 1000, heightMm: 300 });
+    expect(sanePanel({ widthMm: "x" })).toBeNull();
+    expect(sanePanel(undefined)).toBeNull();
   });
 });
 

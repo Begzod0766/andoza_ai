@@ -7,7 +7,7 @@ import { wallWalk } from "@/lib/plumbingRuns";
 import { computeFloorArea } from "@/store/utils/geometryHelpers";
 import {
   M2_PER_SECTION, RADIATOR_MAX_SECTIONS, RADIATOR_MIN_SECTIONS,
-  autoRadiators, radiatorColorOf, radiatorsForProduct, saneRadiators, suggestedSections, windowSpots,
+  autoRadiators, radiatorColorOf, radiatorPanelOf, radiatorsForProduct, saneRadiators, suggestedSections, windowSpots,
 } from "@/lib/radiator";
 import { ShopPickList } from "./ShopPickList";
 import { onPanelFocus, takePanelFocus } from "@/lib/panelFocus";
@@ -159,7 +159,11 @@ export function RadiatorSection({ first = false }: {
           title={t("studio.dp.shop_radiator")}
           onPick={(product) => {
             const color = radiatorColorOf(product);
-            setDesignState({ radiators: radiatorsForProduct(radiators, product), radiatorColor: color ?? undefined });
+            setDesignState({
+              radiators: radiatorsForProduct(radiators, product),
+              radiatorColor: color ?? undefined,
+              radiatorPanel: radiatorPanelOf(product) ?? undefined,
+            });
           }}
         />
       )}

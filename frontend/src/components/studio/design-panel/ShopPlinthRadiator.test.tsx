@@ -113,15 +113,18 @@ describe("Isitish: a shop's radiator", () => {
     expect(useRoomStore.getState().surfaces["smeta:radiator"]).toBe("rad-1");
     expect(useRoomStore.getState().designState.radiators?.map((r) => r.sections)).toEqual([8, 6]);
     expect(useRoomStore.getState().designState.radiatorColor).toBeUndefined();
+    expect(useRoomStore.getState().designState.radiatorPanel).toBeUndefined();
 
     fireEvent.click(screen.getByRole("option", { name: /Kermi FKO 22/ }));
     expect(useRoomStore.getState().surfaces["smeta:radiator"]).toBe("rad-2");
     expect(useRoomStore.getState().designState.radiators?.map((r) => r.sections)).toEqual([10, 10]);
     expect(useRoomStore.getState().designState.radiatorColor).toBe("#F2F2F0");
+    expect(useRoomStore.getState().designState.radiatorPanel).toEqual({ widthMm: 800, heightMm: 500 });
 
     fireEvent.click(screen.getByRole("option", { name: /Kermi FKO 22/ }));
     expect(useRoomStore.getState().surfaces["smeta:radiator"]).toBe("");
     expect(useRoomStore.getState().designState.radiatorColor).toBeUndefined();
+    expect(useRoomStore.getState().designState.radiatorPanel).toBeUndefined();
   });
 });
 
