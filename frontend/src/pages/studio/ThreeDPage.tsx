@@ -289,6 +289,10 @@ export default function ThreeDPage() {
   // Project-card thumbnail: grabbed from the live canvas when the user
   // leaves this room's 3D view, so the pixels shown are what they last saw.
   const glCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  // The Studio tour's hand anchors, kept on the room as the camera sees it (TourHandAnchors).
+  const tourWallAnchorRef = useRef<HTMLDivElement | null>(null);
+  const tourFloorAnchorRef = useRef<HTMLDivElement | null>(null);
+  const tourHandAnchors = useMemo(() => ({ wall: tourWallAnchorRef, floor: tourFloorAnchorRef }), []);
   useRoomThumbnailCapture(glCanvasRef, room.id);
   // Manual "Skrinshot" export — same glCanvasRef/preserveDrawingBuffer setup
   // as the thumbnail capture above, but PNG (lossless) and downloaded to the
@@ -1252,6 +1256,11 @@ export default function ThreeDPage() {
           data-tour-hand-y="0.3"
           onPointerDownCapture={() => { if (tapHintShown) markTapHintSeen(); }}
         >
+          {/* The tour's hand points here while it runs: on a wall the camera faces (TourHandAnchors,
+              lib/tourHandSpots). A fixed height of the view missed the room when it does not fill the
+              view (a turned scan, owner's phone 2026-12-15); data-tour-hand-y stays the fallback. */}
+          <div ref={tourWallAnchorRef} data-tour-hand-for="scene" aria-hidden="true"
+            className="pointer-events-none absolute h-0.5 w-0.5" style={{ display: 'none' }} />
 
           {/* The 3D at a stage (spec 2026-11-18): what is not in yet and the way back to the finished room. */}
           {/* Spec 2026-12-01 (laid out again 2026-12-02, «ha, topshir»): the bottom row is
@@ -1383,7 +1392,10 @@ export default function ThreeDPage() {
               points at the floor; there only while the floor's Mebel has a piece to place (the step is
               dropped otherwise, as it was with an empty corner menu). Taps go through. */}
           {showsEditingCorners({ panorama, cameraStation }) && floorMebelHasPieces && (
-            <div data-tour="floor-mebel" data-tour-hand-y="0.78" aria-hidden="true" className="pointer-events-none absolute inset-0" />
+            <div data-tour="floor-mebel" data-tour-hand-y="0.78" aria-hidden="true" className="pointer-events-none absolute inset-0">
+              <div ref={tourFloorAnchorRef} data-tour-hand-for="floor-mebel"
+                className="pointer-events-none absolute h-0.5 w-0.5" style={{ display: 'none' }} />
+            </div>
           )}
 
           <ThreeDCanvasScene
@@ -1426,6 +1438,8 @@ export default function ThreeDPage() {
             tourCleanRef={tourCleanRef}
             poseOverride={tourPoseOverride}
             tourSnapVersion={tourSnapVersion}
+            tourActive={studioTourActive}
+            tourHandAnchors={tourHandAnchors}
             addingRoom={addingRoom}
             handleAddRoom={handleAddRoom}
             aptRooms={aptRooms}
