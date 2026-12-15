@@ -202,8 +202,11 @@ export function ThreeDCanvasScene({
   selectedLightId, selectLight,
   topMinDist, maxPolarAngle,
   cam, presetVersion, setPresetVersion,
-  setDpr, setDeclineCount, onSceneDrawn, sceneDrawn = true,
+  setDpr, setDeclineCount, onSceneDrawn, sceneDrawn = true, paused = false,
 }: {
+  /** The estimate is open over the studio (lib/smetaOverlay): the scene stays mounted but draws
+   *  no frames until it is shown again. */
+  paused?: boolean;
   glAttempt: number;
   setGlAttempt: Dispatch<SetStateAction<number>>;
   initCam: { position: [number, number, number]; target: [number, number, number] };
@@ -862,6 +865,7 @@ export function ThreeDCanvasScene({
       }}
     >
     <Canvas
+      frameloop={paused ? "never" : "always"}
       shadows="soft"
       camera={{ position: initCam.position, fov: CAMERA_FOV, near: 0.1, far: 60 }}
       // Absolute, so the canvas is out of flow and its pixel width can

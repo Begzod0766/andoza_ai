@@ -77,6 +77,7 @@ import { wallWalk } from "@/lib/plumbingRuns";
 import { useOpeningCreation } from "./three-d/useOpeningCreation";
 import { useRoomThumbnailCapture } from "./three-d/useCanvasCapture";
 import { useCanvasFraming } from "./three-d/useCanvasFraming";
+import { useSmetaOverlay } from "@/lib/smetaOverlay";
 import { useThreeDKeyboardShortcuts } from "./three-d/useThreeDKeyboardShortcuts";
 import { useAddRoomNavigation } from "./three-d/useAddRoomNavigation";
 import { useFlatRooms } from "./three-d/useFlatRooms";
@@ -335,6 +336,8 @@ export default function ThreeDPage() {
   // The Mebelirovka and Chiroqlar tabs open the same editor, pre-set to the
   // furnishing / lighting phase
   const location = useLocation();
+  // «Рассчитать» opens the estimate over this page, which stays mounted under it (lib/smetaOverlay).
+  const { open: smetaOpen, openSmeta } = useSmetaOverlay();
   const pathname = location.pathname;
   const isMebelTab = pathname.endsWith('/mebel');
   const isChiroqTab = pathname.endsWith('/chiroqlar');
@@ -1158,7 +1161,7 @@ export default function ThreeDPage() {
           rooms={aptRooms}
           activeRoomId={room.id}
           onOpenRoom={openRoom}
-          onOpenSmeta={() => navigate(`/smeta/${room.id}${studioHopSearch(location.search)}`)}
+          onOpenSmeta={openSmeta}
           // Move-rooms and "My renders" are rows here rather than a second row of
           // buttons over the 3D (owner's brief 2026-12-02, «B1»).
           moveRooms={flatShown && !viewLocked && showsEditingCorners({ panorama, cameraStation })
@@ -1399,6 +1402,7 @@ export default function ThreeDPage() {
           )}
 
           <ThreeDCanvasScene
+          paused={smetaOpen}
           armedOpeningId={armedOpening?.elId ?? null}
           onArmOpening={armOpening}
           onOpenOpeningSheet={openOpeningSheet}

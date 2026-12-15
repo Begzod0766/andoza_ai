@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import i18n from '@/i18n'
 import { useLocation, useNavigate } from "react-router-dom";
 import { studioHopSearch } from "@/lib/phases";
+import { isSmetaOpen, useSmetaOverlay } from "@/lib/smetaOverlay";
 
 /**
  * Stories-style navigation between the studio's view tabs: one rounded bar
@@ -72,7 +73,10 @@ export function useStudioTabNav(roomId: string): TabNav | null {
   const navigate = useNavigate();
   const tabs = tabsFor(roomId);
 
-  const seg = location.pathname.startsWith("/smeta/")
+  const { openSmeta, closeSmeta } = useSmetaOverlay();
+  // The estimate is either its own page (/smeta/:roomId) or drawn over the studio (?smeta=1).
+  const overlay = location.pathname.startsWith("/studio/");
+  const seg = location.pathname.startsWith("/smeta/") || (overlay && isSmetaOpen(location.search))
     ? "smeta"
     : location.pathname.split("/").filter(Boolean)[2] ?? "ichkarida";
   const idx = tabs.findIndex((t) => t.seg === seg);
@@ -86,7 +90,13 @@ export function useStudioTabNav(roomId: string): TabNav | null {
   const prev2 = tabs[(idx - 2 + n) % n];
   const next2 = tabs[(idx + 2) % n];
   // The app's flags survive the hop; the wizard's one-time ?phase= does not (lib/phases).
-  const go = (t: TabDef) => navigate(t.to + studioHopSearch(location.search));
+  // Inside the studio the estimate opens over it and closes back onto it, so the 3D scene is never
+  // unmounted (lib/smetaOverlay); from the /smeta/ page the 3D tab is a route as before.
+  const go = (t: TabDef) => {
+    if (overlay && t.seg === "smeta") return openSmeta();
+    if (overlay && seg === "smeta") return closeSmeta();
+    navigate(t.to + studioHopSearch(location.search));
+  };
   
   return {
     all: tabs,

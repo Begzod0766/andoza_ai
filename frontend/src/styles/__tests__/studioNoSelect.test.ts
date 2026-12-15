@@ -20,7 +20,8 @@ describe('the studio takes no text selection or callout', () => {
   })
 
   it('the whole studio wears it, its header too: a press-and-hold on «?» there selected the "?" (iPhone QA #409)', () => {
-    expect(src('pages/studio/StudioPage.tsx')).toMatch(/<div className="studio-no-select relative flex flex-col h-\[100dvh\] overflow-hidden bg-paper">/)
+    // The root's position changes while the estimate is open over the studio (lib/smetaOverlay).
+    expect(src('pages/studio/StudioPage.tsx')).toMatch(/className=\{`studio-no-select flex flex-col h-\[100dvh\] overflow-hidden bg-paper /)
   })
 
   it('the 3D page wears it at its root', () => {

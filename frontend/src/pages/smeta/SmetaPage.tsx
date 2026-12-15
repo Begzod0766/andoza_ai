@@ -101,7 +101,9 @@ function floorNote(
   return { kind: "stand_in", floor, pattern };
 }
 
-export default function SmetaPage() {
+/** `onClose`: the estimate is open over the studio (lib/smetaOverlay), and "back" closes it there
+ *  rather than opening the studio as a new page. */
+export default function SmetaPage({ onClose }: { onClose?: () => void } = {}) {
   const { t } = useTranslation()
   // Opened by direct link, outside AppShell — apply the theme here too.
   useAppThemeAttribute();
@@ -373,9 +375,15 @@ export default function SmetaPage() {
             3D | Smeta control in the middle. */}
         <div className="mx-auto grid max-w-5xl grid-cols-[1fr_auto_1fr] items-center gap-4 px-4 py-3">
           <div className="flex min-w-0 items-center gap-3">
-            <Link to={`/studio/${roomId}`} className="shrink-0 text-sm text-ink-muted hover:text-ink">
-              ← {t("common.orqaga")}
-            </Link>
+            {onClose ? (
+              <button type="button" onClick={onClose} className="shrink-0 text-sm text-ink-muted hover:text-ink">
+                ← {t("common.orqaga")}
+              </button>
+            ) : (
+              <Link to={`/studio/${roomId}`} className="shrink-0 text-sm text-ink-muted hover:text-ink">
+                ← {t("common.orqaga")}
+              </Link>
+            )}
             <div className="min-w-0">
               <h1 data-testid="smeta-room" className="truncate text-base font-extrabold text-ink">{room?.name ?? t("smeta.sarlavha")}</h1>
               <p className="text-[11px] text-ink-muted">
