@@ -132,7 +132,7 @@ async function runTour(steps: string[], angle: Vec3) {
   await wait(30)
   return seen
 }
-const PHONE = ['surface', 'furniture', 'menu', 'undo', 'camera', 'lock']
+const PHONE = ['surface', 'furniture', 'shop', 'menu', 'undo', 'camera', 'lock']
 
 function viewport(w: number, h: number) {
   Object.defineProperty(window, 'innerWidth', { configurable: true, value: w })
@@ -192,8 +192,9 @@ describe('the tour camera, phone', () => {
     render(ui())
     await card('surface'); act(() => emitTourEvent('surface-picked'))
     await card('furniture'); act(() => { useRoomStore.getState().placeFurniture({ id: 'practice', furniture_id: 'sofa', x: 0, y: 0, rotation: 0 }) })
+    await card('shop'); fireEvent.click(inCard(i18n.t('studio.tour.next')))
     await card('menu')
-    await waitFor(() => expect(screen.getByRole('dialog')).toHaveTextContent('3/6'))
+    await waitFor(() => expect(screen.getByRole('dialog')).toHaveTextContent('4/7'))
     point(ANGLES.corner)
     const before = cam.versions.length
     fireEvent.click(inCard(i18n.t('studio.tour.next')))

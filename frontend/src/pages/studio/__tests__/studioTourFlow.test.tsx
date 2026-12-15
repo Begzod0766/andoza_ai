@@ -92,12 +92,14 @@ afterEach(() => {
   useViewLockStore.setState({ locked: false })
 })
 
-/** Steps 1–2 of either tour: the surface, then a piece of furniture from the floor's ring. */
+/** Steps 1–3: the surface, a piece of furniture from the floor's ring, then the shop pointer (2026-12-15). */
 async function surfaceAndFurniture(total: number) {
   expect(await card('surface')).toHaveTextContent(`1/${total}`)
   act(() => emitTourEvent('surface-picked'))
   expect(await card('furniture')).toHaveTextContent(`2/${total}`)
   act(() => { useRoomStore.getState().placeFurniture({ id: 'practice', furniture_id: 'sofa', x: 0, y: 0, rotation: 0 }) })
+  await cardAt('shop', `3/${total}`)
+  next()
 }
 
 /** The keep-or-remove question after Done, when practice furniture is still in the room. */
@@ -105,9 +107,9 @@ function keepPractice() {
   fireEvent.click(screen.getByRole('button', { name: i18n.t('studio.tour.practice_keep') }))
 }
 
-describe('the phone tour (6 steps)', () => {
-  it('lists the six steps: the room kind and the stage are one ⋮ step (2026-12-02, «ha, topshir»)', () => {
-    expect(STUDIO_TOUR_STEPS.map((s) => s.id)).toEqual(['surface', 'furniture', 'menu', 'undo', 'camera', 'lock'])
+describe('the phone tour (7 steps)', () => {
+  it('lists the seven steps: the room kind and the stage are one ⋮ step (2026-12-02), the shop step is new (2026-12-15)', () => {
+    expect(STUDIO_TOUR_STEPS.map((s) => s.id)).toEqual(['surface', 'furniture', 'shop', 'menu', 'undo', 'camera', 'lock'])
   })
 
   it('targets_present: every step\'s first target is on the phone\'s Studio, and none twice', async () => {
@@ -124,49 +126,49 @@ describe('the phone tour (6 steps)', () => {
     expect(document.querySelector('[data-tour="room-chip"]')).toBeNull()
   })
 
-  it('room_of_a_known_kind: runs 1/6 … 6/6 to the end, and remembers it under v3', async () => {
+  it('room_of_a_known_kind: runs 1/7 … 7/7 to the end, and remembers it under v4', async () => {
     render(ui())
-    await surfaceAndFurniture(6)
-    await cardAt('menu', '3/6', 'phone')
+    await surfaceAndFurniture(7)
+    await cardAt('menu', '4/7', 'phone')
     next()
-    await cardAt('undo', '4/6')
+    await cardAt('undo', '5/7')
     next()
-    await cardAt('camera', '5/6')
+    await cardAt('camera', '6/7')
     next()
-    await cardAt('lock', '6/6')
+    await cardAt('lock', '7/7')
     done()
     keepPractice()
     await wait(20)
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(localStorage.getItem(STUDIO_TOUR_KEY)).toBe('1')
-    expect(STUDIO_TOUR_KEY).toBe('studio.tour.v3.done')
+    expect(STUDIO_TOUR_KEY).toBe('studio.tour.v4.done')
   })
 
   it('room_of_no_kind: the ⋮ step points at the dot and asks for a kind', async () => {
     vi.mocked(getRoom).mockResolvedValue({ ...ROOM, name: 'Xona 1', room_type: null } as unknown as Awaited<ReturnType<typeof getRoom>>)
     useRoomStore.setState({ name: 'Xona 1', roomType: null })
     render(ui())
-    await surfaceAndFurniture(6)
-    await cardAt('menu', '3/6', 'phone_untyped')
+    await surfaceAndFurniture(7)
+    await cardAt('menu', '4/7', 'phone_untyped')
     expect(screen.getByTestId('menu-badge')).toBeInTheDocument()
   })
 
   it('flat: the ⋮ step names the whole flat and the other rooms', async () => {
     vi.mocked(getRooms).mockResolvedValue([ROOM, { ...ROOM, id: 'r2', name: 'Oshxona', room_type: 'oshxona' }] as Awaited<ReturnType<typeof getRooms>>)
     render(ui())
-    await surfaceAndFurniture(6)
-    await cardAt('menu', '3/6', 'phone_flat')
+    await surfaceAndFurniture(7)
+    await cardAt('menu', '4/7', 'phone_flat')
   })
 
   it('lock_on: the tour lifts the lock, says it comes back, and puts it back at the end', async () => {
     useViewLockStore.setState({ locked: true })
     render(ui())
-    await surfaceAndFurniture(6)
+    await surfaceAndFurniture(7)
     expect(useViewLockStore.getState().locked).toBe(false)
-    await cardAt('menu', '3/6', 'phone'); next()
-    await cardAt('undo', '4/6'); next()
-    await cardAt('camera', '5/6'); next()
-    await cardAt('lock', '6/6', 'restored')
+    await cardAt('menu', '4/7', 'phone'); next()
+    await cardAt('undo', '5/7'); next()
+    await cardAt('camera', '6/7'); next()
+    await cardAt('lock', '7/7', 'restored')
     done()
     keepPractice()
     await wait(20)
@@ -219,7 +221,7 @@ describe('the ⋮ rows and the 3D labels', () => {
 describe('the tour copy', () => {
   it('has every step\'s text, and its variants, in uz, ru and en', () => {
     const keys = [
-      'surface.body', 'furniture.body', 'room.body', 'room.body_untyped', 'room.body_flat', 'stage.body', 'stage.body_desktop',
+      'surface.body', 'furniture.body', 'shop.body', 'room.body', 'room.body_untyped', 'room.body_flat', 'stage.body', 'stage.body_desktop',
       'design.body', 'undo.body', 'undo.body_desktop', 'camera.body', 'lock.body', 'lock.body_restored', 'ai.body',
       'menu.body', 'menu.body_flat', 'menu.body_phone', 'menu.body_phone_untyped', 'menu.body_phone_flat', 'help.body',
     ]
