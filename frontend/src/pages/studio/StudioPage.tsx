@@ -1,4 +1,4 @@
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { riserToSave } from "@/lib/plumbingRuns";
 import { createAutosave, roomContentChanged } from "@/lib/autosave";
 import { onBeforeReload } from "@/lib/safeReload";
@@ -42,6 +42,12 @@ import {
 } from "@/lib/studioTour";
 
 import { track } from "@/lib/track";
+import { untilReload } from "@/lib/untilReload";
+import { useSmetaOverlay } from "@/lib/smetaOverlay";
+import { BrandLoader } from "@/components/BrandLoader";
+
+// The estimate drawn over the studio (lib/smetaOverlay); its code loads only when it is opened.
+const SmetaPage = lazy(untilReload(() => import("@/pages/smeta/SmetaPage")));
 
 /** What a save says about the room: only counts (spec 2026-12-09-studio-user-events-design). */
 function trackRoomSaved() {
@@ -65,6 +71,7 @@ export default function StudioPage() {
   const { roomId } = useParams<{ roomId: string }>();
   const navigate = useNavigate();
   const location = useLocation();
+  const { open: smetaOpen, closeSmeta } = useSmetaOverlay();
   const queryClient = useQueryClient();
   // Narrow selectors only — a whole-store subscription here (`useRoomStore()`)
   // would re-run this component's memoized `localRoom` derivation (and every
@@ -649,7 +656,15 @@ export default function StudioPage() {
   }
 
   return (
-    <div className="studio-no-select relative flex flex-col h-[100dvh] overflow-hidden bg-paper">
+    <>
+    {/* While the estimate is open over it (?smeta=1) the studio stays mounted, so the 3D scene is
+        not loaded again on the way back: fixed and invisible, it keeps its size (the canvas is not
+        resized to nothing) while the estimate scrolls the page as it does at /smeta/:roomId. */}
+    <div
+      data-testid="studio-root"
+      aria-hidden={smetaOpen || undefined}
+      className={`studio-no-select flex flex-col h-[100dvh] overflow-hidden bg-paper ${smetaOpen ? "fixed inset-x-0 top-0 invisible pointer-events-none" : "relative"}`}
+    >
       {/* Header — was two rows (title bar, then a separate tab-nav row);
           merged into one grid row so the canvas gets a full row of vertical
           space back. Three columns: [back+title] auto-width and left-aligned,
@@ -875,5 +890,11 @@ export default function StudioPage() {
 
       {tourSteps && <StudioTour steps={tourSteps} roomId={roomId ?? "local"} onStepChange={setTourStep} onFinish={finishTour} prepare={(id, force) => tourPrepareRef.current?.(id, force) ?? 0} />}
     </div>
+    {smetaOpen && (
+      <Suspense fallback={<BrandLoader />}>
+        <SmetaPage onClose={closeSmeta} />
+      </Suspense>
+    )}
+    </>
   );
 }
