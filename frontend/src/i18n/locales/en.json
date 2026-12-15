@@ -1248,6 +1248,9 @@
       "furniture": {
         "body": "Tap the floor → Furniture → an item"
       },
+      "shop": {
+        "body": "Tap a surface, a door or a window → «Choose from the shop». The estimate then uses the shop's price"
+      },
       "room": {
         "body": "Room type: the rings show items for this room first, the rest under “Other”",
         "body_untyped": "Choose the room type: the rings adapt to it",
@@ -1277,7 +1280,7 @@
       "menu": {
         "body": "Sizes, doors and windows, sharing, qibla and sun time are here",
         "body_flat": "Sizes, sharing, qibla, sun time and the flat's other rooms are here",
-        "body_phone": "In ⋮: the stage, the room type, sizes, sharing and more",
+        "body_phone": "In ⋮: the stage, the room type, size, doors and windows, sharing",
         "body_phone_untyped": "The dot on ⋮ — choose the room type, the rings adapt to it. The stage is here too",
         "body_phone_flat": "In ⋮: the stage, the room type, “Whole flat” and the other rooms"
       },

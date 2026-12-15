@@ -1248,6 +1248,9 @@
       "furniture": {
         "body": "Polni bosing → Mebel → buyum"
       },
+      "shop": {
+        "body": "Sirt, eshik yoki derazani bosing → «Do'kondan tanlang». Smeta do'kon narxi bilan hisoblanadi"
+      },
       "room": {
         "body": "Xona turi: halqalarda shu xonaga mos narsalar oldinda, qolganlari «Boshqalar»da",
         "body_untyped": "Xona turini tanlang: halqalar shunga moslashadi",
@@ -1277,7 +1280,7 @@
       "menu": {
         "body": "O'lchamlar, eshik-derazalar, ulashish, qibla va quyosh vaqti shu yerda",
         "body_flat": "O'lchamlar, ulashish, qibla, quyosh vaqti va kvartiraning boshqa xonalari shu yerda",
-        "body_phone": "⋮ ichida: bosqich, xona turi, o'lchamlar, ulashish va boshqalar",
+        "body_phone": "⋮ ichida: bosqich, xona turi, o'lcham va eshik-derazalar, ulashish",
         "body_phone_untyped": "⋮ dagi nuqta — xona turini tanlang, halqalar shunga moslashadi. Bosqich ham shu yerda",
         "body_phone_flat": "⋮ ichida: bosqich, xona turi, «Butun kvartira» va boshqa xonalar"
       },

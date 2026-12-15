@@ -1,5 +1,5 @@
 export type StudioTourStepId =
-  | "surface" | "furniture" | "room" | "stage" | "design" | "undo" | "camera" | "lock" | "ai" | "menu" | "help";
+  | "surface" | "furniture" | "shop" | "room" | "stage" | "design" | "undo" | "camera" | "lock" | "ai" | "menu" | "help";
 
 /**
  * `targets` are `data-tour` values, shallowest first; a `do` step asks the user to act, a `show` step only
@@ -13,10 +13,14 @@ const SURFACE: StudioTourStep = { id: "surface", kind: "do", targets: ["scene"] 
 // the corner menu's Mebel until the owner had that menu taken off the phone).
 const FURNITURE: StudioTourStep = { id: "furniture", kind: "do", targets: ["floor-mebel"] };
 
-/** The phone's tour: six steps (2026-12-02, spec studio-qollanma-yangilash; the room and stage steps became one ⋮ step). */
+/** The phone's tour: seven steps (2026-12-02, spec studio-qollanma-yangilash; the room and stage steps became one ⋮ step). */
 export const STUDIO_TOUR_STEPS: readonly StudioTourStep[] = [
   SURFACE,
   FURNITURE,
+  // «Do'kondan tanlang» (2026-12-15): the shops' paint, tile, parquet, doors, windows, ceilings,
+  // electrics, plumbing, skirting and radiators are picked in a surface's ring or an opening's sheet,
+  // and the estimate then prices them at the shop's price. One pointer over the scene says so.
+  { id: "shop", kind: "show", targets: ["scene"] },
   // The stage and the room's kind are ⋮ rows on a phone now (owner's brief 2026-12-02, «ha, topshir»):
   // one step shows ⋮ and says what is in it (its text follows the room: data-tour-variant on ⋮).
   { id: "menu", kind: "show", targets: ["menu"] },
@@ -25,8 +29,8 @@ export const STUDIO_TOUR_STEPS: readonly StudioTourStep[] = [
   { id: "lock", kind: "show", targets: ["lock"] },
 ];
 
-/** v3 (2026-12-02): the phone's tour changed a lot, so it is shown once more to everyone. */
-export const STUDIO_TOUR_KEY = "studio.tour.v3.done";
+/** v4 (2026-12-15): the shop step is new, so the tour is shown once more to everyone (v3: 2026-12-02). */
+export const STUDIO_TOUR_KEY = "studio.tour.v4.done";
 
 const TAP_HINT_KEY = "studio.tapHint.seen";
 

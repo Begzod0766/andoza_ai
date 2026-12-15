@@ -30,6 +30,7 @@ describe("STUDIO_TOUR_STEPS", () => {
     expect(STUDIO_TOUR_STEPS.map((s) => [s.id, s.kind, s.targets])).toEqual([
       ["surface", "do", ["scene"]],
       ["furniture", "do", ["floor-mebel"]],
+      ["shop", "show", ["scene"]],
       ["menu", "show", ["menu"]],
       ["undo", "show", ["undo"]],
       ["camera", "show", ["camera"]],
@@ -37,10 +38,10 @@ describe("STUDIO_TOUR_STEPS", () => {
     ]);
   });
 
-  it("remembers under the v3 key: a v2 done shows the new tour once more", () => {
-    expect(STUDIO_TOUR_KEY).toBe("studio.tour.v3.done");
+  it("remembers under the v4 key: a v3 done shows the new tour once more", () => {
+    expect(STUDIO_TOUR_KEY).toBe("studio.tour.v4.done");
     const s = memoryStorage();
-    s.setItem("studio.tour.v2.done", "1");
+    s.setItem("studio.tour.v3.done", "1");
     expect(isStudioTourDone(s)).toBe(false);
   });
 });
@@ -78,7 +79,7 @@ describe("presentSteps", () => {
   });
 
   it("keeps a step when its first target is on screen", () => {
-    expect(presentSteps(STUDIO_TOUR_STEPS, (t) => t === "scene").map((s) => s.id)).toEqual(["surface"]);
+    expect(presentSteps(STUDIO_TOUR_STEPS, (t) => t === "scene").map((s) => s.id)).toEqual(["surface", "shop"]);
   });
 });
 
