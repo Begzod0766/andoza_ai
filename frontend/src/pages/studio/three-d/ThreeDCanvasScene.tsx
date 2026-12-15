@@ -73,6 +73,7 @@ import { AddRoomButtons, SiblingRooms, OpeningLayer, ActiveRoomFocusButton, Room
 import { RealismEffects, SceneLighting, MoonriseSky, SUN_INTENSITY } from "./SceneEnvironment";
 import { MOONRISE_FOG_COLOR, STUDIO_TONE_MAPPING_EXPOSURE } from "@/lib/moonriseSky";
 import { skyPinnedSun } from "@/lib/skyPinnedSun";
+import { TourHandAnchors, type TourHandAnchorRefs } from "./TourHandAnchors";
 import { DoubleClickFocus, KeepAutoClear, DevSceneHandle, CameraAnimator, ProportionalPinch, ViewMovedWatcher } from "./CameraControls";
 import { FreeViewCapture } from "./FreeViewCapture";
 import { WallsBehindCamera } from "./useWallsBehindCamera";
@@ -192,7 +193,7 @@ export function ThreeDCanvasScene({
   selectedWall, focusSurface, holdBind, panorama, onPanoramaCaptured,
   cameraStation, cameraAspect, onViewCaptured, armedOpeningId, onArmOpening, onOpenOpeningSheet,
   selOpening, selectOpening, updateElement, removeElement,
-  controlsRef, tourCleanRef, poseOverride, tourSnapVersion,
+  controlsRef, tourCleanRef, poseOverride, tourSnapVersion, tourActive = false, tourHandAnchors,
   addingRoom, handleAddRoom, aptRooms, activeLayoutPos,
   handleDeleteSibling, handleDeleteActiveRoom, onSwitchRoom, onSaveRoom, focusedRoomId, setFocusedRoomId,
   toolMode, selectedFurId, selectFurniture, onReplaceOwned, selectedPart, selectFurniturePart, onSelectFixture, onSelectPipe, onOpenPipes,
@@ -288,6 +289,10 @@ export function ThreeDCanvasScene({
   poseOverride?: TourPoseOverride | null;
   /** The presetVersion the camera jumps to rather than glides (useTourCamera, QA #456 4a). */
   tourSnapVersion?: number | null;
+  /** The Studio tour is open: its hand anchors follow the room on screen (TourHandAnchors). */
+  tourActive?: boolean;
+  /** The tour's hand anchors (in the page, outside the canvas) for a wall and for the floor. */
+  tourHandAnchors?: TourHandAnchorRefs;
   presetVersion: number;
   setPresetVersion: Dispatch<SetStateAction<number>>;
   topMinDist: number;
@@ -1397,6 +1402,13 @@ export function ThreeDCanvasScene({
           version={cameraGoal.version}
           instant={reducedMotion || (tourSnapVersion != null && tourSnapVersion === presetVersion)}
         />
+        {tourHandAnchors && geometry.vertices && (
+          <TourHandAnchors
+            active={tourActive}
+            room={{ vertices: geometry.vertices, wallIds, heightM: H }}
+            anchors={tourHandAnchors}
+          />
+        )}
 
         {/* Double-click to focus; empty double-click recenters the room */}
         {/* The free view: the room lower and bigger (spec 2026-12-01). */}
