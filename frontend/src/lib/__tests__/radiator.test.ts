@@ -50,6 +50,12 @@ describe('radiator', () => {
     expect(pose).not.toBeNull()
     expect(pose!.y).toBeCloseTo(0.385)
   })
+
+  it('hangs a steel panel by its own height (2026-12-15)', () => {
+    const r = { id: 'a', wallId: 'A', positionMm: 0, sections: 10 }
+    expect(radiatorPose(r, room(), { widthMm: 1000, heightMm: 300 })!.y).toBeCloseTo(0.25)
+    expect(radiatorPose(r, room(), { widthMm: 1000, heightMm: 900 })!.y).toBeCloseTo(0.55)
+  })
 })
 
 describe('radiator model (2026-12-06): one CC BY section repeated, as wide as the estimate prices it', () => {

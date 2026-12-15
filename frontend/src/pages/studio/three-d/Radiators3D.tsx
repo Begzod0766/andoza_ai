@@ -4,7 +4,8 @@ import { useGLTF } from "@react-three/drei";
 import { useRoomStore } from "@/store/roomStore";
 import type { Radiator } from "@/store/types";
 import {
-  RADIATOR_H_MM, RADIATOR_SECTION_GLB, RADIATOR_SECTION_MM, radiatorPose, saneRadiators, sectionOffsetsM,
+  RADIATOR_H_MM, RADIATOR_SECTION_GLB, RADIATOR_SECTION_MM, radiatorPose, sanePanel, saneRadiators, sectionOffsetsM,
+  type RadiatorPanel,
 } from "@/lib/radiator";
 import { noRaycast } from "./constants";
 
@@ -27,14 +28,18 @@ export function Radiators3D({ hiddenWalls }: { hiddenWalls?: ReadonlySet<string>
   const raw = useRoomStore((s) => s.designState.radiators);
   // The shop radiator's colour (2026-12-14), else the model's own / plain white.
   const color = useRoomStore((s) => s.designState.radiatorColor) ?? null;
+  // A shop steel panel (2026-12-15) is drawn as a flat panel of its own width × height.
+  const rawPanel = useRoomStore((s) => s.designState.radiatorPanel);
+  const panel = useMemo(() => sanePanel(rawPanel), [rawPanel]);
   const items = useMemo(
     () => saneRadiators(raw, geometry)
       .filter((r) => !hiddenWalls?.has(r.wallId))
-      .map((r) => ({ r, pose: radiatorPose(r, geometry) }))
+      .map((r) => ({ r, pose: radiatorPose(r, geometry, panel) }))
       .filter((x): x is Item => x.pose !== null),
-    [raw, geometry, hiddenWalls],
+    [raw, geometry, hiddenWalls, panel],
   );
   if (items.length === 0) return null;
+  if (panel) return <PanelRadiators items={items} panel={panel} color={color} />;
   const boxes = <BoxRadiators items={items} color={color} />;
   return (
     <ModelFailed fallback={boxes}>
@@ -115,6 +120,46 @@ function BoxRadiators({ items, color }: { items: Item[]; color: string | null })
               <meshStandardMaterial color={color ?? WHITE} roughness={0.35} metalness={0.05} />
             </mesh>
           ))}
+        </group>
+      ))}
+    </>
+  );
+}
+
+/** Ribs pressed into a steel panel's front, one per this many metres of its width. */
+const PANEL_RIB_PITCH = 0.033;
+
+/**
+ * Steel panel radiators (2026-12-15): a flat body of the shop panel's width × height with its fine
+ * vertical ribs, a top grille and the side caps, all in the panel's colour. Not the section model:
+ * a panel has no sections, and is as high as it is sold (a 300 mm one is low, a 900 mm one tall).
+ */
+function PanelRadiators({ items, panel, color }: { items: Item[]; panel: RadiatorPanel; color: string | null }) {
+  const w = panel.widthMm / 1000;
+  const h = panel.heightMm / 1000;
+  const depth = 0.1;
+  const ribs = Math.max(2, Math.floor((w - 0.04) / PANEL_RIB_PITCH));
+  const tint = color ?? WHITE;
+  return (
+    <>
+      {items.map(({ r, pose }) => (
+        <group key={r.id} position={[pose.x, pose.y, pose.z]} rotation={[0, pose.rotY, 0]}>
+          <mesh raycast={noRaycast} castShadow receiveShadow>
+            <boxGeometry args={[w, h, depth]} />
+            <meshStandardMaterial color={tint} roughness={0.4} metalness={0.05} />
+          </mesh>
+          {/* The pressed vertical ribs on the front face. */}
+          {Array.from({ length: ribs }, (_, i) => (
+            <mesh key={i} position={[(i - (ribs - 1) / 2) * PANEL_RIB_PITCH, 0, depth / 2 + 0.002]} raycast={noRaycast}>
+              <boxGeometry args={[0.012, h - 0.05, 0.004]} />
+              <meshStandardMaterial color={tint} roughness={0.5} metalness={0.05} />
+            </mesh>
+          ))}
+          {/* The top grille. */}
+          <mesh position={[0, h / 2 + 0.001, 0]} raycast={noRaycast}>
+            <boxGeometry args={[w - 0.02, 0.002, depth - 0.02]} />
+            <meshStandardMaterial color={tint} roughness={0.8} metalness={0} />
+          </mesh>
         </group>
       ))}
     </>

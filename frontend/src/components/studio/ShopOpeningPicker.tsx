@@ -32,9 +32,12 @@ export function ShopOpeningPicker({ wallId, el }: { wallId: string; el: WallElem
   }
 
   return (
+    // The opening sheet is always light (OpeningSheet's own white and grey), so this list keeps fixed
+    // light-sheet colours, not the theme's ink: at night ink is near-white and the picked card's name
+    // read white on lavender (seller E2E, 2026-12-14). Name gray-900 / details gray-600 on brand-tint.
     <div className="mt-3" data-testid="shop-opening-picker">
       <div className="flex items-center justify-between mb-2">
-        <h3 className="text-xs font-semibold text-ink-muted uppercase tracking-wide">{t("studio.dokondan_tanlang")}</h3>
+        <h3 className="text-xs font-semibold text-gray-600 uppercase tracking-wide">{t("studio.dokondan_tanlang")}</h3>
         {el.shopMaterialId && (
           <button
             onClick={() => updateElement(wallId, el.id, clearShopPick())}
@@ -45,7 +48,7 @@ export function ShopOpeningPicker({ wallId, el }: { wallId: string; el: WallElem
         )}
       </div>
       {isSuccess && choices.length === 0 ? (
-        <p className="text-xs text-ink-muted">{t("studio.opening.shop_none", { kind })}</p>
+        <p className="text-xs text-gray-600">{t("studio.opening.shop_none", { kind })}</p>
       ) : (
         <>
           <div className="flex flex-col gap-2" role="listbox" aria-label={t("studio.dokondan_tanlang")}>
@@ -59,21 +62,21 @@ export function ShopOpeningPicker({ wallId, el }: { wallId: string; el: WallElem
                   role="option"
                   aria-selected={active}
                   className={`w-full flex items-center gap-3 p-2.5 rounded-card text-left border-2 transition-colors ${
-                    active ? "border-brand bg-brand/10" : "border-line hover:border-brand/40"
+                    active ? "border-brand bg-brand-tint" : "border-gray-200 bg-white hover:border-brand/40"
                   }`}
                 >
                   {photo ? (
                     <img {...textureThumbProps(photo)} alt="" loading="lazy" draggable={false}
-                      className="w-9 h-12 rounded-md flex-shrink-0 object-cover border border-line" />
+                      className="w-9 h-12 rounded-md flex-shrink-0 object-cover border border-gray-200" />
                   ) : (
                     <div className="w-9 h-12 rounded-md flex-shrink-0 bg-[#D8D3C8]" />
                   )}
                   <div className="min-w-0">
-                    <p className="text-sm font-semibold text-ink truncate">{m.name_uz}</p>
-                    <p className="text-xs text-ink-muted truncate">
+                    <p className="text-sm font-semibold text-gray-900 truncate">{m.name_uz}</p>
+                    <p className="text-xs text-gray-600 truncate">
                       {[m.store_name, t("studio.opening.shop_size", { w: m.width_mm, h: m.height_mm })].filter(Boolean).join(" · ")}
                     </p>
-                    <p className="text-xs font-semibold text-ink">
+                    <p className="text-xs font-semibold text-gray-900">
                       {t("studio.opening.shop_price", { price: m.price_uzs.toLocaleString(intlLocale()) })}
                     </p>
                   </div>
@@ -81,7 +84,7 @@ export function ShopOpeningPicker({ wallId, el }: { wallId: string; el: WallElem
               );
             })}
           </div>
-          {choices.length > 0 && <p className="text-[11px] text-ink-muted mt-1.5">{t("studio.opening.shop_note")}</p>}
+          {choices.length > 0 && <p className="text-[11px] text-gray-600 mt-1.5">{t("studio.opening.shop_note")}</p>}
         </>
       )}
     </div>

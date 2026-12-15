@@ -44,6 +44,39 @@ export interface RadiatorProduct {
   width_mm?: number | null
   height_mm?: number | null
   color_hex?: string | null
+  /** aluminium / bimetal are sectional, steel is a panel (the seller form's RADIATOR_MATERIALS). */
+  body_material?: string | null
+}
+
+/** A steel panel radiator's size as sold, mm: the studio draws a flat panel of it, not sections. */
+export interface RadiatorPanel {
+  widthMm: number
+  heightMm: number
+}
+
+/** The default panel height when a shop panel has none (the common 500 mm type 22). */
+export const PANEL_DEFAULT_H_MM = 500
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
+
+/**
+ * A shop radiator's panel size (2026-12-15), or null for a sectional one. A panel is a steel body,
+ * or any radiator sold by width without sections; its height is the seller's (200–1000 mm, as the
+ * seller form allows), else PANEL_DEFAULT_H_MM.
+ */
+export function radiatorPanelOf(product: RadiatorProduct | null): RadiatorPanel | null {
+  if (!product || !product.width_mm || product.width_mm <= 0) return null
+  const steel = product.body_material === 'steel'
+  if (!steel && product.sections) return null
+  const h = product.height_mm && product.height_mm > 0 ? product.height_mm : PANEL_DEFAULT_H_MM
+  return { widthMm: clamp(Math.round(product.width_mm), 300, 3000), heightMm: clamp(Math.round(h), 200, 1000) }
+}
+
+/** A designState panel that is safe to draw, else null (a stale or hand-edited value draws sections). */
+export function sanePanel(raw: unknown): RadiatorPanel | null {
+  if (!raw || typeof raw !== 'object') return null
+  const { widthMm, heightMm } = raw as Partial<RadiatorPanel>
+  if (!Number.isFinite(widthMm) || !Number.isFinite(heightMm)) return null
+  return { widthMm: clamp(widthMm as number, 300, 3000), heightMm: clamp(heightMm as number, 200, 1000) }
 }
 
 /** A shop radiator's colour, when it is a #RRGGBB one; null draws the model's own white. */
@@ -124,15 +157,18 @@ export function autoRadiators(geometry: RoomGeometry, makeId: () => string): Rad
 }
 
 /** Where a radiator hangs: its centre, just off its wall, facing into the room (local +Z = inward). */
-export function radiatorPose(r: Radiator, geometry: RoomGeometry): { x: number; y: number; z: number; rotY: number } | null {
+export function radiatorPose(
+  r: Radiator, geometry: RoomGeometry, panel: RadiatorPanel | null = null,
+): { x: number; y: number; z: number; rotY: number } | null {
   const w = wallWalk(geometry).find((x) => x.id === r.wallId)
   if (!w) return null
-  const half = radiatorWidthMm(r) / 2000
+  const half = (panel ? panel.widthMm : radiatorWidthMm(r)) / 2000
+  const heightMm = panel ? panel.heightMm : RADIATOR_H_MM
   const t = Math.min(Math.max(r.positionMm / 1000, half), Math.max(half, w.lengthM - half))
   const off = 0.06
   return {
     x: w.startX + w.dirX * t + w.nx * off,
-    y: (RADIATOR_FLOOR_GAP_MM + RADIATOR_H_MM / 2) / 1000,
+    y: (RADIATOR_FLOOR_GAP_MM + heightMm / 2) / 1000,
     z: w.startZ + w.dirZ * t + w.nz * off,
     rotY: Math.atan2(w.nx, w.nz),
   }
