@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { RENO_STAGES, visibleStages, initialPhaseFor, initialViewStage, isPlumbingPhase, stageOpensPanel } from '../phases'
+import { RENO_STAGES, visibleStages, initialPhaseFor, isPlumbingPhase, stageOpensPanel } from '../phases'
 
 describe('Quvurlar and Jihozlar (spec 2026-11-18): Santexnika split in two', () => {
   it('a bathroom goes pipes → plaster … installation → fixtures → lights → furniture', () => {
@@ -26,13 +26,6 @@ describe('Quvurlar and Jihozlar (spec 2026-11-18): Santexnika split in two', () 
 })
 
 describe('the stage a link opens at', () => {
-  it('initialViewStage: a valid ?phase= draws that stage; anything else the finished room', () => {
-    expect(initialViewStage({ phaseParam: 'suvoq', roomKind: 'hammom' })).toBe('suvoq')
-    expect(initialViewStage({ phaseParam: 'santexnika', roomKind: 'hammom' })).toBe('jihozlar')
-    expect(initialViewStage({ phaseParam: 'quvurlar', roomKind: 'yotoqxona' })).toBe('full')
-    expect(initialViewStage({ phaseParam: null, roomKind: 'hammom' })).toBe('full')
-    expect(initialViewStage({ phaseParam: 'suvoq', roomKind: 'hammom', tab: 'mebel' })).toBe('full')
-  })
   it('an old ?phase=santexnika opens Jihozlar in a bathroom, the default in a bedroom', () => {
     expect(initialPhaseFor({ phaseParam: 'santexnika', roomKind: 'hammom' })).toBe('jihozlar')
     expect(initialPhaseFor({ phaseParam: 'santexnika', roomKind: 'oshxona' })).toBe('jihozlar')
@@ -63,9 +56,8 @@ describe('a new room opens at its first stage (QA 2026-11-18 #4)', () => {
     expect(newRoomStudioPath('r1', 'bolalar')).toBe('/studio/r1/ichkarida?phase=suvoq')
     expect(newRoomStudioPath('r1', null)).toBe('/studio/r1/ichkarida?phase=suvoq')
   })
-  it('the studio honours that link: a bathroom opens its panel and its 3D at Quvurlar', () => {
+  it('the studio honours that link: a bathroom opens its panel at Quvurlar', () => {
     expect(initialPhaseFor({ phaseParam: 'quvurlar', roomKind: 'hammom' })).toBe('quvurlar')
-    expect(initialViewStage({ phaseParam: 'quvurlar', roomKind: 'hammom' })).toBe('quvurlar')
   })
 })
 
@@ -88,7 +80,6 @@ describe('Demontaj (2026-12-06): an optional first stage', () => {
     for (const kind of ['hammom', 'oshxona', 'yotoqxona']) {
       for (const { key } of visibleStages(kind)) {
         expect(initialPhaseFor({ phaseParam: key, roomKind: kind })).toBe(key)
-        expect(initialViewStage({ phaseParam: key, roomKind: kind })).toBe(key)
       }
     }
     expect(visibleStages('hammom')).toHaveLength(10)

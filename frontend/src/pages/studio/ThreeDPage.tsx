@@ -55,7 +55,7 @@ import { roomExtents } from "@/lib/roomDims";
 import { sunPosition, dayOfYear, siteOf } from "@/lib/sunPosition";
 import { ChiroqPlanView } from "@/features/studio/ChiroqPlanView";
 import type { LightTypeId } from "@/lib/lightCatalog";
-import { initialPhaseFor, initialViewStage, studioHopSearch, visibleStages, type PhaseKey } from "@/lib/phases";
+import { initialPhaseFor, studioHopSearch, visibleStages, type PhaseKey } from "@/lib/phases";
 import { forgetStudioPhase, rememberStudioPhase, useResumedStage } from "@/lib/studioResume";
 import { stageAfterPlacing } from "@/lib/stageView";
 import { catalogRoomType, effectiveRoomType, menuRoomType } from "@/lib/roomType";
@@ -393,19 +393,21 @@ export default function ThreeDPage() {
   }, [room.id, activePhase])
   useEffect(() => () => forgetStudioPhase(room.id), [room.id])
   // The stage the 3D draws (lib/stageView, spec 2026-11-18) is separate from the panel's: only the
-  // stage list (and a ?phase= link) changes it. Every quick path — the radial ring, placing from it,
+  // stage list changes it. The 3D always opens on the finished room (owner, 2026-12-17): a ?phase=
+  // link or a kept stage opens the panel at that stage, never the 3D, which had shown a room
+  // without its lights and furniture and the user had to find «Tayyor xona» to get them back. Every quick path — the radial ring, placing from it,
   // the render cameras — goes back to the finished room, so a user repainting the wall beside the
   // sofa never sees the sofa vanish. Set again whenever another room opens in this page.
   const setViewStage = useRoomStore((s) => s.setViewStage);
   const viewStage = useRoomStore((s) => s.viewStage);
   /** The corner menu's rings are open: the stage banner steps aside, as they rise over it. */
   useEffect(() => {
-    setViewStage(initialViewStage(openArgs));
+    setViewStage('full');
     return () => setViewStage('full');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [room.id]);
-  // Back from a reload of the app's own (a new version, lib/safeReload): the stage the user was on,
-  // once the room has loaded (phone QA 2026-11-24 #12 and #393 #10) — unless this room was opened
+  // Back from a reload of the app's own (a new version, lib/safeReload): the panel stage the user was
+  // on (the 3D stays on the finished room), once the room has loaded (phone QA 2026-11-24 #12 and #393 #10) — unless this room was opened
   // with a ?phase= link: the address drops it at once (above), but it is the newer intent, so it
   // wins over the kept stage and is applied again once the room and its kind have loaded (mobile
   // measure 2026-12-10 #3, lib/studioResume).
@@ -413,7 +415,7 @@ export default function ThreeDPage() {
   const linkPhase = arrivalLink.roomId === room.id && !isMebelTab && !isChiroqTab ? arrivalLink.phase : null;
   useResumedStage(room.id, roomReady, (kept) => {
     if (kept.phase) setActivePhase(initialPhaseFor({ ...openArgs, phaseParam: kept.phase }));
-    setViewStage(initialViewStage({ ...openArgs, tab: undefined, phaseParam: kept.viewStage }));
+    setViewStage('full');
   }, linkPhase);
   /** A stage picked in the stage list: the panel and the 3D both go to it. */
   const pickStage = useCallback((phase: PhaseKey) => {
