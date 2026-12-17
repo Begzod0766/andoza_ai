@@ -14,6 +14,7 @@
  * `lib/lastChoice.ts` for why that is a turn and not a reorder.
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { ringAnchor } from '@/lib/ringAnchor'
 import { useTranslation } from 'react-i18next'
 import { angleAt, arcSlots, slotsFromAngleDelta, wrapArcOffset } from '@/lib/arcMenu'
@@ -25,6 +26,22 @@ import { ARC_LABEL, arcLabelPx } from './arcLabel'
 import { ArcLabelText } from './ArcLabelText'
 
 export type RadialSurface = 'wall' | 'ceiling' | 'floor' | 'skirting' | 'cornice' | 'door' | 'window'
+
+/**
+ * A button in the empty middle of the ring, for while one item's children are the level shown, that opens
+ * a sheet of every choice at once (Oboy, 2026-12-17): ~130 papers turn past five at a time, and finding one
+ * meant a long turn. An icon only — the owner found «Hammasi» too long for the middle of a ring.
+ */
+export interface RadialCentreAction {
+  /** Its name to a screen reader, and its tooltip. */
+  label: string
+  icon: React.ReactNode
+  /**
+   * The sheet the button opens, drawn over the ring. `done`: a pick made there — the sheet and the ring
+   * both close. `close`: the sheet alone closes (its own ✕, its backdrop, Escape) and the ring is back.
+   */
+  sheet: (ctl: { done: () => void; close: () => void }) => React.ReactNode
+}
 
 export interface RadialItem {
   key: string
@@ -64,7 +81,16 @@ export interface RadialItem {
    *  to be reopened for each one. Set for the items that hand over to a panel
    *  or a sheet, which would otherwise open behind it. */
   closesMenu?: boolean
+  /** The ring's middle button while THIS item's children are shown (RadialCentreAction). Rang and Kafel
+   *  can take one the same way. */
+  centreAction?: RadialCentreAction
 }
+
+/** The middle button's size: a thumb's target, inside the ring's empty middle (its buttons' inner edges
+ *  are RADIUS - BTN/2 = 54px out at the least, this reaches 22 + 18 = 40px). */
+const CENTRE_BTN = 44
+/** Raised off the press point so it clears the surface's name chip below it. */
+const CENTRE_LIFT = 18
 
 interface Props {
   x: number
@@ -173,6 +199,11 @@ export default function SurfaceRadialMenu({ x, y, surface, items, onClose, onDis
    *  because a choice can lead to another (a tile size, then its texture). */
   const [trail, setTrail] = useState<RadialItem[]>([])
   const drill = trail[trail.length - 1] ?? null
+  const centre = drill?.centreAction ?? null
+  /** The middle button's sheet is open. It belongs to the level it was opened from: any move to another
+   *  level shuts it (`go`). */
+  const [centreOpen, setCentreOpen] = useState(false)
+  const go = (next: RadialItem[]) => { setTrail(next); setCentreOpen(false) }
   /** How far the ring has been turned, in slots. It starts turned to whatever
    *  was last picked on this surface rather than at zero, which is the whole
    *  point: the user asked not to scroll back to the same swatch every time. */
@@ -203,18 +234,20 @@ export default function SurfaceRadialMenu({ x, y, surface, items, onClose, onDis
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return
+      // The sheet first: Escape shuts it and leaves the ring as it was.
+      if (centreOpen) { setCentreOpen(false); return }
       if (drill) {
         // Backing out returns to the level above turned to ITS remembered
         // choice, the same as opening it would be — anything else would make
         // Escape a different place from where the user had just been.
         const back = trail.slice(0, -1)
-        setTrail(back)
+        go(back)
         setOffset(openingOffsetFor(surface, back, shownFor(back, items), memoryScope))
       } else dismiss()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [dismiss, drill, trail, surface, items, memoryScope])
+  }, [dismiss, drill, trail, surface, items, memoryScope, centreOpen])
 
   const shown = drill?.children ?? items
   const n = shown.length
@@ -315,8 +348,8 @@ export default function SurfaceRadialMenu({ x, y, surface, items, onClose, onDis
       onContextMenu={(e) => e.preventDefault()}
       style={{ touchAction: 'none', bottom: layerBottom }}
     >
-      {/* Faint focus ring at the press point */}
-      <div
+      {/* Faint focus ring at the press point — not under the middle button, which covers it */}
+      {!centre && <div
         className="absolute rounded-full border-2 border-brand/40"
         style={{
           left: ax,
@@ -326,7 +359,50 @@ export default function SurfaceRadialMenu({ x, y, surface, items, onClose, onDis
           transform: 'translate(-50%, -50%)',
           pointerEvents: 'none',
         }}
-      />
+      />}
+      {centre && (
+        <button
+          type="button"
+          aria-label={centre.label}
+          title={centre.label}
+          data-testid="radial-centre-action"
+          // Its own gesture: not the start of a turn (an angle at the centre means nothing), not a tap on
+          // the backdrop that would dismiss the ring. A turn begun on the ring may still pass over it and
+          // end here: it moves on through (onPointerMove bubbles) and is settled.
+          onPointerDown={(e) => e.stopPropagation()}
+          onPointerUp={(e) => { e.stopPropagation(); onTurnEnd() }}
+          onClick={(e) => { e.stopPropagation(); setCentreOpen(true) }}
+          className="absolute flex items-center justify-center rounded-full bg-white text-brand shadow-lg ring-1 ring-black/5 active:scale-95 transition-transform"
+          style={{
+            left: ax,
+            top: ay - CENTRE_LIFT,
+            width: CENTRE_BTN,
+            height: CENTRE_BTN,
+            transform: 'translate(-50%, -50%)',
+            touchAction: 'none',
+          }}
+        >
+          {centre.icon}
+        </button>
+      )}
+      {/* The sheet sits outside the ring's layer in the page, so its list scrolls (the layer is
+          touch-action: none); React still bubbles its events up here, and they stop before the layer's
+          handlers would turn the ring or dismiss it. */}
+      {centre && centreOpen && typeof document !== 'undefined' && createPortal(
+        <div
+          onPointerDown={(e) => e.stopPropagation()}
+          onPointerMove={(e) => e.stopPropagation()}
+          onPointerUp={(e) => e.stopPropagation()}
+          onClick={(e) => e.stopPropagation()}
+          onContextMenu={(e) => e.stopPropagation()}
+        >
+          {centre.sheet({
+            done: () => { setCentreOpen(false); onClose() },
+            close: () => setCentreOpen(false),
+          })}
+        </div>,
+        document.body,
+      )}
       {/* Centre chip naming the surface */}
       <div
         className="absolute px-2 py-0.5 rounded-full bg-brand text-white text-[10px] font-bold shadow"
@@ -378,7 +454,7 @@ export default function SurfaceRadialMenu({ x, y, surface, items, onClose, onDis
               // the user was heading.
               if (item.children?.length) {
                 const next = [...trail, item]
-                setTrail(next)
+                go(next)
                 setOffset(openingOffsetFor(surface, next, item.children))
                 return
               }
