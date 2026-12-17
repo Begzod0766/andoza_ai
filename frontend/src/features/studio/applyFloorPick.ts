@@ -3,6 +3,8 @@ import { visibleStages } from '@/lib/phases'
 import { catalogRoomType, effectiveRoomType } from '@/lib/roomType'
 import { stageAfterPlacing } from '@/lib/stageView'
 import type { FloorPatternId, FloorPatternSettings } from '@/lib/floorGeometry'
+import type { Material } from '@/lib/api/materials'
+import { applyShopFloorProduct, dropShopFloorFace } from './applyShopFloorProduct'
 
 /**
  * Lays the floor picked off the floor ring, and moves the 3D forward to the Pol stage when it is at an
@@ -19,4 +21,19 @@ export function applyFloorPick(floorType: 'parquet' | 'tile', patternId: string,
   })
   const kind = catalogRoomType(effectiveRoomType(s.roomType, s.name))
   s.setViewStage(stageAfterPlacing('pol', useRoomStore.getState().viewStage, visibleStages(kind).map((st) => st.key)))
+}
+
+/**
+ * A shop tile picked off the floor ring's «Kafel» (2026-12-17): the floor turns tile (whatever it was),
+ * the product is linked for the estimate and its photo laid at its own size (applyShopFloorProduct), and
+ * the view moves on to Pol as for any floor pick. A floor type change drops another product's face first,
+ * as the panel's type switch does.
+ */
+export async function pickShopFloorTile(m: Material): Promise<void> {
+  const s = useRoomStore.getState()
+  if (s.designState.floorType !== 'tile') dropShopFloorFace()
+  useRoomStore.getState().setDesignState({ floorType: 'tile', floorConfigured: true })
+  const kind = catalogRoomType(effectiveRoomType(s.roomType, s.name))
+  s.setViewStage(stageAfterPlacing('pol', useRoomStore.getState().viewStage, visibleStages(kind).map((st) => st.key)))
+  await applyShopFloorProduct(m)
 }

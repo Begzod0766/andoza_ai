@@ -37,6 +37,8 @@ import { catalogPick, type MebelPick } from "@/features/studio/placeAt";
 import { plumbingForRoom } from "@/lib/furnitureRoomFit";
 import { fixtureDisplayName } from "@/lib/fixtureName";
 import { PLASTER_LAYERS_MM } from "@/lib/plasterLayer";
+import type { Material } from "@/lib/api/materials";
+import { shopTileItems } from "./ringShopTiles";
 
 /** What the wall ring's Santexnika puts on the tapped wall (PR3, 2026-11-24). */
 export type RingFixture = 'rail' | 'washer' | 'dish' | 'sink' | 'heater' | 'cold' | 'hot' | 'drain';
@@ -148,6 +150,13 @@ type RadialDeps = {
     /** «Hozirgi holat» on the wall and floor rings (spec 2026-12-10): `can` says whether the target (a wall
      *  id, 'ALL' or 'floor') has an old finish under a new pick; `run` restores it. Undefined: no button. */
     restoreExistingFinish?: { can: (target: string) => boolean; run: (target: string) => void };
+    /** The shops' approved floor tiles (plitka, pol), listed on the floor's «Kafel» after its stock
+     *  sizes (2026-12-17), and what picking one does. Unset or not loaded yet: the sizes alone. */
+    shopFloorTiles?: readonly Material[];
+    applyShopFloorTile?: (m: Material) => void;
+    /** The same for the wall's «Kafel» (plitka, devor): `allWalls` is the second tap. */
+    shopWallTiles?: readonly Material[];
+    applyShopWallTile?: (m: Material, allWalls?: boolean) => void;
 };
 
 function surfaceItems(r: NonNullable<RadialState>, deps: RadialDeps): RadialItem[] {
@@ -156,7 +165,7 @@ function surfaceItems(r: NonNullable<RadialState>, deps: RadialDeps): RadialItem
     placeElectrical, placeLight, setCornice, wallpapers, applyWallpaper, applyWallColor, applyWallTile, addRoomThroughWall,
     createWindowStyled, createDoorStyled,
     setFloorPattern, setSkirting, setCeilingDesign, restyleOpening, roomType, placeFixture, waterHeater, mebel, phone, nearestWall,
-    setPlasterLayer,
+    setPlasterLayer, shopFloorTiles, applyShopFloorTile, shopWallTiles, applyShopWallTile,
   } = deps;
   const kind = catalogRoomType(roomType);
   /** A room with a Jihozlar stage (a bathroom, a kitchen): the only rooms with «Santexnika». */
@@ -333,7 +342,7 @@ function surfaceItems(r: NonNullable<RadialState>, deps: RadialDeps): RadialItem
         key: 'wall-kafel', label: i18n.t('studio.radial.kafel'), icon: RadialIcons.floor,
         childLabel: i18n.t('studio.radial.kafel'),
         onSelect: () => {},
-        children: TILE_SIZES.map((t) => ({
+        children: [...TILE_SIZES.map((t) => ({
           key: `wall-kafel:${t.label}`,
           label: t.label,
           icon: RadialIcons.floor,
@@ -354,6 +363,10 @@ function surfaceItems(r: NonNullable<RadialState>, deps: RadialDeps): RadialItem
             onSelectAll: () => applyWallTile(t, face, true),
           })),
         })),
+          // The shops' wall tiles, after the stock sizes (2026-12-17): each laid at its own size.
+          ...(applyShopWallTile
+            ? shopTileItems(shopWallTiles, 'wall-kafel', (m) => applyShopWallTile(m), (m) => applyShopWallTile(m, true))
+            : [])],
       },
       ...(setPlasterLayer ? [{
         // The plaster under every finish (phone QA 2026-12 K11): a wall tap offered paint,
@@ -617,7 +630,7 @@ function surfaceItems(r: NonNullable<RadialState>, deps: RadialDeps): RadialItem
       key: 'kafel', label: i18n.t('studio.radial.kafel'), icon: RadialIcons.floor,
       childLabel: i18n.t('studio.radial.kafel'),
       onSelect: () => {},
-      children: TILE_SIZES.map((t) => ({
+      children: [...TILE_SIZES.map((t) => ({
         key: `kafel:${t.label}`,
         label: t.label,
         icon: RadialIcons.floor,
@@ -642,6 +655,9 @@ function surfaceItems(r: NonNullable<RadialState>, deps: RadialDeps): RadialItem
           onSelect: () => setFloorPattern('tile', TILE_PATTERN_ID, tileSettings(t, face)),
         })),
       })),
+        // The shops' floor tiles, after the stock sizes (2026-12-17): a seller's tile was only in the
+        // Pol panel, listed once the floor was already tile. One tap makes the floor tile and lays it.
+        ...(applyShopFloorTile ? shopTileItems(shopFloorTiles, 'kafel', applyShopFloorTile) : [])],
     },
     ...mebelButton('pol'),
     {
