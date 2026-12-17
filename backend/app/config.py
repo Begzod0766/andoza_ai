@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import re
 
 from typing import List, Optional
 
@@ -178,6 +179,18 @@ class Settings(BaseSettings):
     GUEST_CLEANUP_IDLE_DAYS: int = 100     # any idle guest
 
     # ------------------------------------------------------------------ #
+    # Mobile app update policy (GET /api/v1/app/version, spec
+    # andoza_ai_mobile docs/superpowers/specs/2026-12-17-app-update-prompt-design.md).
+    # MIN: an installed app below it shows a blocking "update" screen.
+    # LATEST (optional): the iPhone app's "new version" prompt uses it instead
+    # of the App Store lookup. "X.Y" or "X.Y.Z"; empty = not set (no forcing).
+    # ------------------------------------------------------------------ #
+    APP_MIN_VERSION_IOS: str = ""
+    APP_MIN_VERSION_ANDROID: str = ""
+    APP_LATEST_VERSION_IOS: str = ""
+    APP_LATEST_VERSION_ANDROID: str = ""
+
+    # ------------------------------------------------------------------ #
     # AI features
     # ------------------------------------------------------------------ #
     AI_FEATURES_ENABLED: bool = False
@@ -269,6 +282,19 @@ class Settings(BaseSettings):
     # ------------------------------------------------------------------ #
     # Validators
     # ------------------------------------------------------------------ #
+    @field_validator(
+        "APP_MIN_VERSION_IOS",
+        "APP_MIN_VERSION_ANDROID",
+        "APP_LATEST_VERSION_IOS",
+        "APP_LATEST_VERSION_ANDROID",
+    )
+    @classmethod
+    def _app_version_format(cls, v: str) -> str:
+        v = (v or "").strip()
+        if v and not re.fullmatch(r"\d+(\.\d+){1,2}", v):
+            raise ValueError(f"app version must look like 1.0 or 1.0.10, got {v!r}")
+        return v
+
     @field_validator("SECRET_KEY")
     @classmethod
     def require_real_secret_key(cls, value: str) -> str:
