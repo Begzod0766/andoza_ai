@@ -2,6 +2,14 @@ import { EffectComposer, N8AO, SMAA } from "@react-three/postprocessing";
 import type { SunState } from "@/lib/sunPosition";
 import { skyIntensity } from "@/lib/skyEnvironment";
 import { fitShadowFrustum } from "@/lib/shadowFrustum";
+import {
+  AMBIENT_FILL_COLOR,
+  AMBIENT_FILL_INTENSITY,
+  SKY_FILL_COLOR,
+  SKY_FILL_GROUND_COLOR,
+  SKY_FILL_INTENSITY,
+  skyFillDaylight,
+} from "@/lib/roomLightRig";
 import { SafeEnvironment } from "@/components/studio/SafeEnvironment";
 import { MOONRISE_HDRI } from "@/lib/hdri";
 import {
@@ -204,9 +212,8 @@ export function SceneLighting({
   // evening. The floor keeps a night/late-hour room legible while editing —
   // raised from 0.18 after users reported walls reading as unreadably dark
   // at hours like 23:20 while actively painting in Bo'yoq/Oboi.
-  const daylight = sun
-    ? Math.max(0.55, Math.pow(Math.sin(Math.max(sun.altitude, 0) * (Math.PI / 180)), 0.6))
-    : 1
+  // The numbers live in lib/roomLightRig: shop wallpaper is calibrated against them.
+  const daylight = sun ? skyFillDaylight(sun.altitude) : 1
 
   return (
     <>
@@ -236,7 +243,7 @@ export function SceneLighting({
       {/* Cool sky-bounce fill light — scaled by daylight for time-of-day mood,
           on top of the flat floor below (so evening still looks like evening,
           it just never goes unreadable) */}
-      <hemisphereLight color="#DCE8FF" groundColor="#CFC6B4" intensity={0.35 * daylight} />
+      <hemisphereLight color={SKY_FILL_COLOR} groundColor={SKY_FILL_GROUND_COLOR} intensity={SKY_FILL_INTENSITY * daylight} />
       {/* Flat visibility floor, deliberately NOT scaled by daylight/sun angle:
           a wall facing away from the single directional "sun" used to fall
           back on 0.18*daylight alone and could read as near-black, which
@@ -249,7 +256,7 @@ export function SceneLighting({
           eyeballing a screenshot) as barely different — RGB ~54/255 on the
           unlit plaster wall at 23:xx, well below "clearly legible". 1.0 is
           the value that actually moved that reading into a readable range. */}
-      <ambientLight color="#FFFFFF" intensity={1.0} />
+      <ambientLight color={AMBIENT_FILL_COLOR} intensity={AMBIENT_FILL_INTENSITY} />
     </>
   );
 }
