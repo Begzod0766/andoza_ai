@@ -383,7 +383,9 @@
       "panel_quvurlar": "Pipes panel",
       "boshqalar": "More",
       "other_rooms": "Other rooms",
-      "uploads": "Uploaded"
+      "uploads": "Uploaded",
+      "dokon_hammasi": "All",
+      "dokon_kafel": "Shop tiles"
     },
     "page": {
       "havola_yaratilmadi": "Could not create the link",

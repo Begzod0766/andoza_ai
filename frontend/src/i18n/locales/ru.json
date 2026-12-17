@@ -393,7 +393,9 @@
       "panel_quvurlar": "Панель труб",
       "boshqalar": "Ещё",
       "other_rooms": "Другие комнаты",
-      "uploads": "Загруженные"
+      "uploads": "Загруженные",
+      "dokon_hammasi": "Все",
+      "dokon_kafel": "Плитка магазинов"
     },
     "page": {
       "havola_yaratilmadi": "Не удалось создать ссылку",

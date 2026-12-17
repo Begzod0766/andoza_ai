@@ -84,8 +84,10 @@ import { useFlatRooms } from "./three-d/useFlatRooms";
 import { SUN_INTENSITY } from "./three-d/SceneEnvironment";
 import { ToolsDrawerPanel } from "./three-d/ToolsDrawerPanel";
 import { MoveModeBar } from "./three-d/MoveModeBar";
-import { applyFloorPick } from "@/features/studio/applyFloorPick";
-import { wallpaperRepeatX } from "@/lib/shopSurfaceTexture";
+import { applyFloorPick, pickShopFloorTile } from "@/features/studio/applyFloorPick";
+import { loadImageAspect, shopTextureUrl, shopWallTileCovering, wallpaperRepeatX } from "@/lib/shopSurfaceTexture";
+import { getMaterials, type Material } from "@/lib/api";
+import { floorMaterialParams } from "@/lib/floorMaterials";
 import { applyWallpaperRapport } from "@/features/studio/wallpaperRapport";
 import { useRoomFocus } from "./three-d/useRoomFocus";
 import { DesignPanelDock } from "./three-d/DesignPanelDock";
@@ -894,6 +896,16 @@ export default function ThreeDPage() {
     useRoomStore.getState().setWallCovering(target, wallTileCovering(size, face, coverings[target] ?? coverings.ALL));
   }
 
+  /** A shop wall tile off the ring: its photo at its own size, priced as that product (WallSection's own). */
+  async function applyShopWallTileTo(wallId: string | undefined, m: Material, allWalls = false) {
+    const target = allWalls ? 'ALL' : resolveTargetWall(wallId ?? null);
+    const url = shopTextureUrl(m);
+    const aspect = url ? await loadImageAspect(url) : null;
+    const coverings = useRoomStore.getState().designState.wallCoverings;
+    const covering = shopWallTileCovering(m, aspect, coverings[target] ?? coverings.ALL);
+    if (covering) useRoomStore.getState().setWallCovering(target, covering);
+  }
+
   /**
    * A window of a chosen style, at the tapped spot, in one go.
    *
@@ -1012,6 +1024,18 @@ export default function ThreeDPage() {
     queryKey: ['wallpapers', 'oboy'],
     queryFn: () => listWallpapers({ kind: 'oboy' }),
     staleTime: 60_000,
+  });
+  // The shops' tiles for the floor's and the wall's «Kafel» rings (2026-12-17): the same queries the Pol
+  // panel (ShopFloorPicker) and the wall panel's Kafel tab make, so one fetch serves both.
+  const { data: shopFloorTiles } = useQuery({
+    queryKey: ['materials', 'plitka', ''],
+    queryFn: () => getMaterials(floorMaterialParams('plitka', '')),
+    staleTime: 10 * 60 * 1000,
+  });
+  const { data: shopWallTiles } = useQuery({
+    queryKey: ['materials', 'plitka', 'devor'],
+    queryFn: () => getMaterials({ category: 'plitka', surface: 'devor', per_page: 20 }),
+    staleTime: 10 * 60 * 1000,
   });
 
   const { wallGeom, computeOpeningRect, createOpening } = useOpeningCreation({
@@ -1618,6 +1642,10 @@ export default function ThreeDPage() {
           wallpapers,
           applyWallpaper: (url, allWalls, widthCm, rapportCm) => applyWallpaperTo(r.wallId, url, allWalls, widthCm, rapportCm),
           applyWallTile: (size, face, allWalls) => applyWallTileTo(r.wallId, size, face, allWalls),
+          shopFloorTiles,
+          applyShopFloorTile: (m) => { void pickShopFloorTile(m); },
+          shopWallTiles,
+          applyShopWallTile: (m, allWalls) => { void applyShopWallTileTo(r.wallId, m, allWalls); },
           // Only where the wall's own side can be worked out — a slanted or
           // unidentifiable wall has no side to put a room through, and an
           // item that silently does nothing is worse than no item.
