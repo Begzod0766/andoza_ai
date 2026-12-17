@@ -42,6 +42,24 @@ kirmaydi. Kalitlarni hech qachon commit qilmang.
 | `PLAYMOBILE_URL`, `PLAYMOBILE_LOGIN`, `PLAYMOBILE_PASSWORD` | — | Playmobile hisobi. |
 | `OTP_GLOBAL_DAILY_LIMIT` | `2000` | Kuniga jami OTP SMS chegarasi. |
 
+## Mobil ilova yangilanishi
+`GET /api/v1/app/version` (ochiq, auth yo'q) shularni qaytaradi. Spec:
+`andoza_ai_mobile/docs/superpowers/specs/2026-12-17-app-update-prompt-design.md`.
+Format `1.0` yoki `1.0.10` (build raqamisiz); boshqa qiymatda api ishga tushmaydi.
+
+| O'zgaruvchi | Standart | Vazifasi |
+|---|---|---|
+| `APP_MIN_VERSION_IOS` | bo'sh | iPhone ilovasi bundan eski bo'lsa, faqat «Yangilash» tugmali to'siq ekran chiqadi. Bo'sh — majburlash yo'q. |
+| `APP_MIN_VERSION_ANDROID` | bo'sh | Android uchun xuddi shunday (avval Google Play'ning to'liq ekranli yangilanishi ochiladi). |
+| `APP_LATEST_VERSION_IOS` | bo'sh | Ixtiyoriy. iPhone'dagi «Yangi versiya bor» taklifi App Store qidiruvi o'rniga shuni oladi. Bo'sh — App Store'dan. |
+| `APP_LATEST_VERSION_ANDROID` | bo'sh | Hozircha ilova ishlatmaydi (Android'da Google Play o'zi aytadi). |
+
+Qo'yish: serverdagi `backend/.env` ga masalan `APP_MIN_VERSION_ANDROID=1.0.10` yozib,
+api'ni qayta ishga tushiring (`docker compose -f docker-compose.prod.yml -f
+docker-compose.images.yml up -d --no-build api`). Minimalni faqat o'sha versiya
+ikkala do'konda ham LIVE bo'lgandan keyin qo'ying: aks holda foydalanuvchi
+yangilay olmaydigan to'siqqa tushadi.
+
 ## Mehmon rejimi (ro'yxatdan o'tmasdan)
 Spec: `docs/superpowers/specs/2026-11-20-mehmon-rejimi-design.md`.
 

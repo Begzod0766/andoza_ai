@@ -21,7 +21,7 @@ from app.routers import (
     auth, apartments, rooms, room_scan_review, catalog, leads, media, estimate, draft_rooms, ai,
     wallpapers, user_models, electrical, decoration, finishes, furniture_placements, room_state,
     orders, admin_orders, currency, admin_catalog, admin_materials, admin_norms, admin_products, room_share, mebel, render, photo_model, seller, seller_materials, admin_moderation, usta_profile, usta_portfolio, account,
-    shop_inquiries, devices, reports, waitlist, admin_request_logs, events,
+    shop_inquiries, devices, reports, waitlist, admin_request_logs, events, app_version,
 )
 
 
@@ -116,6 +116,7 @@ def create_app() -> FastAPI:
     app.include_router(orders.router, prefix="/api/v1", tags=["orders"])
     app.include_router(admin_orders.router, prefix="/api/v1", tags=["admin-orders"])
     app.include_router(currency.router, prefix="/api/v1", tags=["currency"])
+    app.include_router(app_version.router, prefix="/api/v1", tags=["app-version"])
     app.include_router(admin_catalog.router, prefix="/api/v1", tags=["admin-catalog"])
     app.include_router(admin_norms.router, prefix="/api/v1", tags=["admin-norms"])
     app.include_router(admin_materials.router, prefix="/api/v1", tags=["admin-materials"])
