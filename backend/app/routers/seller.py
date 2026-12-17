@@ -43,6 +43,7 @@ from app.services.order_status import SELLER_CAN_CANCEL, change_status
 from app.services.admin_notify import notify_admin
 from app.services.push import notify
 from app.services.wallpaper_cleanup import CleanupError, clean_wallpaper
+from app.services.wallpaper_photo import FlattenUnavailable, set_flattened
 from app.schemas.wallpaper import WallpaperOut
 from app.schemas.seller import (
     FURNITURE_CATEGORIES,
@@ -553,6 +554,8 @@ async def create_wallpaper(
     total_length_m: float = Form(..., ge=1, le=50),
     rapport_cm: float | None = Form(default=None, ge=1, le=WALLPAPER_RAPPORT_MAX_CM),
     original: UploadFile | None = None,
+    # «Fotoni tekislash»: store the photo with its own light evened out (app.services.wallpaper_photo).
+    flattened: bool = Form(default=False),
 ) -> WallpaperOut:
     store = await _require_approved_store(db, current_user)
     name = _clean_wallpaper_name(name)
@@ -574,6 +577,9 @@ async def create_wallpaper(
     w.store = store
     db.add(w)
     await _flush_new_image(db)
+    if flattened:
+        await _switch_flattened(w, True)
+        await db.flush()
     await db.refresh(w, attribute_names=["created_at"])
     logger.info("seller_wallpaper_added", id=str(w.id), store_id=str(store.id), user_id=str(current_user.id))
     notify_admin(
@@ -598,6 +604,8 @@ async def update_wallpaper(
     # 0 clears it: a pattern with no repeat the shop wants to give.
     rapport_cm: float | None = Form(default=None, ge=0, le=WALLPAPER_RAPPORT_MAX_CM),
     original: UploadFile | None = None,
+    # Absent leaves the «Fotoni tekislash» switch as it is.
+    flattened: bool | None = Form(default=None),
 ) -> WallpaperOut:
     store, w = await _own_wallpaper(db, current_user, wallpaper_id)
     if original is not None and file is None:
@@ -630,6 +638,10 @@ async def update_wallpaper(
         w.original_storage_key = None
         if original is not None:
             w.original_storage_key, _ = await _store_wallpaper_image(original, original_data, _ORIGINALS_FOLDER)
+        # A new picture under a new key, stored as it came: the switch starts over for it.
+        w.flattened = False
+    if flattened is not None:
+        await _switch_flattened(w, flattened)
     for field, value in (("name", name), ("price_uzs", price_uzs), ("width_cm", width_cm), ("total_length_m", total_length_m)):
         if value is not None:
             setattr(w, field, value)
@@ -651,6 +663,13 @@ async def update_wallpaper(
             group=str(store.id),
         )
     return _wallpaper_out(w, request)
+
+
+async def _switch_flattened(w: Wallpaper, on: bool) -> None:
+    try:
+        await set_flattened(w, on)
+    except FlattenUnavailable as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Bu rasmni tekislab bo'lmadi") from exc
 
 
 @router.delete("/wallpapers/{wallpaper_id}", status_code=status.HTTP_204_NO_CONTENT, summary="Remove one of the caller's wallpapers")

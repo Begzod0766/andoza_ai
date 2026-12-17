@@ -5,15 +5,18 @@ from datetime import datetime
 
 from sqlalchemy import (
     BigInteger,
+    Boolean,
     CheckConstraint,
     DateTime,
     ForeignKey,
+    Integer,
     Numeric,
     String,
     Text,
     UniqueConstraint,
     func,
 )
+from sqlalchemy import false as sa_false
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -123,6 +126,23 @@ class Wallpaper(Base):
     # Uniqueness is the (sha256, kind) pair (see __table_args__), so the same
     # image can still be added to a different panel's library.
     sha256: Mapped[str] = mapped_column(String(64), index=True, nullable=False)
+    flattened: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        default=False,
+        server_default=sa_false(),
+        comment="«Fotoni tekislash» is on: the stored picture is the photo with its own light "
+                "evened out; the picture as uploaded is kept at wallpapers/pre-flatten/… "
+                "(app.services.wallpaper_photo)",
+    )
+    image_rev: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        default=0,
+        server_default="0",
+        comment="Bumped each time the picture is rewritten in place; the public URL carries it "
+                "as ?v= because /media is served immutable",
+    )
     uploaded_by: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True),
         ForeignKey("users.id", ondelete="SET NULL"),

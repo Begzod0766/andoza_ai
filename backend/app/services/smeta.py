@@ -1618,6 +1618,8 @@ def _shop_wallpaper(catalog: "dict | None", url: str) -> "WallpaperRoll | None":
     stored key itself; under local storage it is ``<origin><MEDIA_URL_PREFIX>/<key>``."""
     if not catalog or not url:
         return None
+    # A flattened picture is handed out as …?v=<rev> (app.services.wallpaper_photo.served_url).
+    url = url.split("?", 1)[0]
     found = catalog.get(wallpaper_catalog_key(url))
     if found is None:
         from app.config import settings

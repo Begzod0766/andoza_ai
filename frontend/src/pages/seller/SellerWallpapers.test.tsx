@@ -174,6 +174,32 @@ describe('SellerWallpapers', () => {
     expect(await screen.findByText("Admin tasdiqlagach Studio'da ko'rinadi.")).toBeInTheDocument()
   })
 
+  // 2026-12-17: «Asl oboy», a shop photo lit in bands, quilted on the wall. Evening it out is the
+  // shop's (or the admin's) choice per wallpaper, never automatic.
+  it('sends «Fotoni tekislash» only when the switch is changed', async () => {
+    api.listMyWallpapers.mockResolvedValue([wp({ flattened: false })])
+    api.updateMyWallpaper.mockResolvedValue(wp({ flattened: true }))
+    renderIt()
+    fireEvent.click(await screen.findByRole('button', { name: 'Tahrirlash' }))
+    const sw = await screen.findByRole('switch', { name: 'Fotoni tekislash' })
+    expect(sw).toHaveAttribute('aria-checked', 'false')
+    fireEvent.click(sw)
+    fireEvent.click(screen.getByRole('button', { name: 'Saqlash' }))
+    await waitFor(() => expect(api.updateMyWallpaper).toHaveBeenCalledWith('w1', expect.objectContaining({ flattened: true })))
+  })
+
+  it('leaves the switch out of an edit that did not touch it', async () => {
+    api.listMyWallpapers.mockResolvedValue([wp({ flattened: true })])
+    api.updateMyWallpaper.mockResolvedValue(wp({ flattened: true }))
+    renderIt()
+    fireEvent.click(await screen.findByRole('button', { name: 'Tahrirlash' }))
+    expect(await screen.findByRole('switch', { name: 'Fotoni tekislash' })).toHaveAttribute('aria-checked', 'true')
+    fireEvent.change(screen.getByLabelText('Nomi'), { target: { value: 'Yangi' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Saqlash' }))
+    await waitFor(() => expect(api.updateMyWallpaper).toHaveBeenCalled())
+    expect(api.updateMyWallpaper.mock.calls[0][1]).not.toHaveProperty('flattened')
+  })
+
   it('closes silently after editing an approved wallpaper', async () => {
     api.listMyWallpapers.mockResolvedValue([wp()])
     api.updateMyWallpaper.mockResolvedValue(wp())

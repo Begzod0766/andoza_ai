@@ -19,6 +19,8 @@ class WallpaperUpdate(BaseModel):
     height_cm: float | None = Field(default=None, gt=0)
     rapport_cm: float | None = Field(default=None, gt=0)
     total_length_m: float | None = Field(default=None, gt=0)
+    # «Fotoni tekislash»: even out a photo's own light (app.services.wallpaper_photo).
+    flattened: bool | None = None
 
 
 class WallpaperOut(BaseModel):
@@ -49,3 +51,5 @@ class WallpaperOut(BaseModel):
     status: str
     moderation_note: str | None
     created_at: datetime
+    # «Fotoni tekislash» is on: the picture at `url` is the photo with its own light evened out.
+    flattened: bool = False

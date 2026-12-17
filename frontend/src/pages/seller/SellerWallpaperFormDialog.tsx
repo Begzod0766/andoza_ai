@@ -5,6 +5,7 @@ import { Dialog } from "@/components/ui/Dialog";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { updateMyWallpaper, uploadMyWallpaper, type Wallpaper } from "@/lib/api";
+import { FlattenPhotoField } from "@/components/dokon/FlattenPhotoField";
 import { isRemovedByShop } from "./removedByShop";
 import { type FormError, formErrorText, requestError } from "@/lib/formError";
 import { STANDARD_ROLL_WIDTHS_CM, isStandardRollWidth } from "@/lib/wallpaperWidth";
@@ -35,11 +36,12 @@ export function SellerWallpaperFormDialog({
   const [length, setLength] = useState(wallpaper?.total_length_m != null ? String(wallpaper.total_length_m) : "");
   const [rapport, setRapport] = useState(wallpaper?.rapport_cm != null ? String(wallpaper.rapport_cm) : "");
   const [file, setFile] = useState<File | null>(null);
+  const [flattened, setFlattened] = useState(!!wallpaper?.flattened);
   const [error, setError] = useState<FormError>(null);
   const [done, setDone] = useState(false);
 
   function reset() {
-    setName(""); setPrice(""); setWidth(""); setOtherWidth(false); setLength(""); setRapport(""); setFile(null); setError(null); setDone(false);
+    setName(""); setPrice(""); setWidth(""); setOtherWidth(false); setLength(""); setRapport(""); setFlattened(false); setFile(null); setError(null); setDone(false);
   }
 
   const complete =
@@ -54,8 +56,12 @@ export function SellerWallpaperFormDialog({
         name: name.trim(), priceUzs: Number(price), widthCm: Number(width), totalLengthM: Number(length),
         rapportCm: rapport.trim() ? Number(rapport) : null,
       };
-      if (wallpaper) return updateMyWallpaper(wallpaper.id, { ...fields, ...(file ? { file } : {}) });
-      return uploadMyWallpaper({ file: file as File, ...fields });
+      // «Fotoni tekislash» is only sent when it changed: switching rewrites the picture on the server.
+      if (wallpaper) {
+        const flat = flattened !== !!wallpaper.flattened ? { flattened } : {};
+        return updateMyWallpaper(wallpaper.id, { ...fields, ...(file ? { file } : {}), ...flat });
+      }
+      return uploadMyWallpaper({ file: file as File, ...fields, ...(flattened ? { flattened } : {}) });
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: WALLPAPERS_KEY });
@@ -132,6 +138,8 @@ export function SellerWallpaperFormDialog({
           )}
           <Input themed label={t("seller.wallpapers.length")} type="number" min={1} max={50} step="any" value={length} onChange={(e) => setLength(e.target.value)} placeholder="10" />
           <Input themed label={t("seller.wallpapers.rapport")} type="number" min={1} max={200} step="any" value={rapport} onChange={(e) => setRapport(e.target.value)} placeholder="64" helperText={t("seller.wallpapers.rapport_hint")} />
+
+          <FlattenPhotoField checked={flattened} onChange={setFlattened} />
 
           {error && <p role="alert" className="text-sm text-red-500">{formErrorText(t, error)}</p>}
 

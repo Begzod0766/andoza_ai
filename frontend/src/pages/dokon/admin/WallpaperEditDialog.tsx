@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
 import { updateWallpaper, type AdminStore, type Wallpaper } from "@/lib/api";
 import { requestError, type FormError } from "@/lib/formError";
+import { FlattenPhotoField } from "@/components/dokon/FlattenPhotoField";
 
 /** Edit an existing oboy's metadata — name/shop/price/dimensions/details.
  * The image itself isn't editable here — delete and re-upload instead. */
@@ -32,6 +33,7 @@ export function WallpaperEditDialog({
   const [widthCm, setWidthCm] = useState("");
   const [heightCm, setHeightCm] = useState("");
   const [totalLengthM, setTotalLengthM] = useState("");
+  const [flattened, setFlattened] = useState(false);
 
   // Re-seed the form whenever a different oboy is opened for editing.
   useEffect(() => {
@@ -43,6 +45,7 @@ export function WallpaperEditDialog({
     setWidthCm(wallpaper.width_cm != null ? String(wallpaper.width_cm) : "");
     setHeightCm(wallpaper.height_cm != null ? String(wallpaper.height_cm) : "");
     setTotalLengthM(wallpaper.total_length_m != null ? String(wallpaper.total_length_m) : "");
+    setFlattened(!!wallpaper.flattened);
   }, [wallpaper]);
 
   const updateMutation = useMutation({
@@ -56,6 +59,8 @@ export function WallpaperEditDialog({
         width_cm: widthCm ? Number(widthCm) : null,
         height_cm: heightCm ? Number(heightCm) : null,
         total_length_m: totalLengthM ? Number(totalLengthM) : null,
+        // Only a change is sent: switching rewrites the picture on the server.
+        ...(flattened !== !!wallpaper.flattened ? { flattened } : {}),
       });
     },
     onSuccess: () => {
@@ -141,6 +146,8 @@ export function WallpaperEditDialog({
             className="w-full rounded-xl border border-line bg-card-soft px-3 py-2 text-sm text-ink placeholder:text-ink-muted/70 focus:outline-none focus:ring-2 focus:ring-[#5B84F5]/70"
           />
         </div>
+
+        <FlattenPhotoField checked={flattened} onChange={setFlattened} />
 
         <div className="flex justify-end gap-2 pt-2">
           <Button type="button" variant="soft" onClick={() => onOpenChange(false)}>
