@@ -36,10 +36,31 @@ class OptimizedImage:
     ext: str
 
 
-def optimize_wallpaper(data: bytes) -> OptimizedImage | None:
-    """The smaller copy to store instead of *data*, or None to keep *data* as it is."""
+def optimize_wallpaper(data: bytes, *, flatten: bool = False) -> OptimizedImage | None:
+    """The smaller copy to store instead of *data*, or None to keep *data* as it is.
+
+    *flatten*: the wallpaper's «Fotoni tekislash» switch is on, so the stored copy is the photo
+    with its own light evened out (app.services.wallpaper_cleanup.flatten_photo), always a JPEG.
+    Off by default: it would also soften a pattern as large as the light it removes.
+    """
     if not data:
         return None
+    if flatten:
+        from app.services.wallpaper_cleanup import CleanupError, flatten_photo
+
+        try:
+            # Frame first: a plain strip round the picture is not light to even out.
+            framed = Image.open(io.BytesIO(data))
+            framed.load()
+            framed = ImageOps.exif_transpose(framed)
+            trimmed = without_frame(framed)
+            if trimmed is not None:
+                buf = io.BytesIO()
+                trimmed.convert("RGB").save(buf, "PNG")
+                data = buf.getvalue()
+            return OptimizedImage(flatten_photo(data), "image/jpeg", "jpg")
+        except (CleanupError, OSError, ValueError, Image.DecompressionBombError):
+            return None
     try:
         im = Image.open(io.BytesIO(data))
         fmt = im.format

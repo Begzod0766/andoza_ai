@@ -35,6 +35,8 @@ export interface Wallpaper {
   /** Only "approved" rows show in the public library. */
   status: ModerationStatus;
   moderation_note: string | null;
+  /** «Fotoni tekislash» is on: `url` is the photo with its own light evened out (it then ends in ?v=). Absent on older servers. */
+  flattened?: boolean;
 }
 
 /** Every wallpaper anyone has uploaded. The library is global and permanent. */
@@ -126,6 +128,8 @@ export async function updateWallpaper(
     width_cm: number | null;
     height_cm: number | null;
     total_length_m: number | null;
+    /** «Fotoni tekislash»: even out the photo's own light; the server rewrites the picture. */
+    flattened: boolean;
   }>,
 ): Promise<Wallpaper> {
   return apiClient<Wallpaper>(`/wallpapers/${id}`, {

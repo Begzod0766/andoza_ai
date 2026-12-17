@@ -64,6 +64,52 @@ def clean_wallpaper(data: bytes) -> bytes:
     return _encode(rgb)
 
 
+# «Fotoni tekislash»: the photo's own light, smoothed over this share of its short side.
+_LOCAL_LIGHT_SHARE = 1 / 64
+_LOCAL_LIGHT_WORK_SIDE = 512
+
+
+def flatten_photo(data: bytes) -> bytes:
+    """A photo of a wallpaper with its large-scale light (and colour cast) divided out, edges cross-faded.
+
+    For a photo lit in narrow bands — a bright strip under one edge, darker sides — that
+    ``clean_wallpaper``'s whole-sheet polynomial is too stiff to follow (prod 2026-12-17,
+    «Asl oboy»: repeated every metre, the bands made the wall look quilted). The light is the
+    luminance blurred over ~1/64 of the short side (mirrored at the edges): wider than the
+    print's own strokes, so the print keeps its contrast, but narrow enough to follow a band
+    ~3 % of the sheet wide, as that photo's were.
+
+    It also takes away any pattern as large as that — a broad stripe or a big damask motif —
+    which is why it is never applied on its own: an admin or the seller switches it on for one
+    wallpaper (``Wallpaper.flattened``). Deterministic, like ``clean_wallpaper``.
+    """
+    rgb = _decode(data)
+    rgb = _flatten_local_light(rgb)
+    rgb = _make_tileable(rgb)
+    return _encode(rgb)
+
+
+def _flatten_local_light(rgb: np.ndarray) -> np.ndarray:
+    """Each channel divided by its own blurred self: the light's bands and its colour casts both
+    go (a photo that is bluish in one corner tints every repeat's corner the same way)."""
+    h, w = rgb.shape[:2]
+    scale = min(1.0, _LOCAL_LIGHT_WORK_SIDE / max(h, w))
+    sw, sh = max(2, round(w * scale)), max(2, round(h * scale))
+    # Three box passes of radius r are close to a Gaussian of sigma r; edges mirrored, so a band
+    # along an edge is measured from the band itself, not from the far side of the sheet.
+    radius = max(1, round(min(sw, sh) * _LOCAL_LIGHT_SHARE))
+    out = np.empty_like(rgb)
+    for c in range(3):
+        channel = np.ascontiguousarray(rgb[..., c])
+        small = np.asarray(Image.fromarray(channel, "F").resize((sw, sh), Image.Resampling.BOX), dtype=np.float32)
+        light = np.asarray(
+            Image.fromarray(_blur(small, radius), "F").resize((w, h), Image.Resampling.BILINEAR), dtype=np.float32
+        )
+        gain = np.clip(float(channel.mean()) / np.maximum(light, 1.0), _GAIN_MIN, _GAIN_MAX)
+        out[..., c] = np.clip(channel * gain, 0, 255)
+    return out
+
+
 # ── steps ────────────────────────────────────────────────────────────────────
 
 

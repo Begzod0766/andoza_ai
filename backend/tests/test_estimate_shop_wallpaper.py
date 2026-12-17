@@ -51,6 +51,17 @@ def test_a_shop_wallpaper_on_s3_matches_by_its_url():
     assert [ln.qty for ln in est.lines if ln.category == "oboy" and not ln.label.startswith("Ish:")] == [3]
 
 
+def test_a_flattened_wallpapers_revision_mark_still_matches():
+    """«Fotoni tekislash» hands the picture out as …?v=<rev> (/media is immutable)."""
+    for url, key in (
+        ("https://andoza.ai/media/wallpapers/demo/abc.webp?v=2", "wallpapers/demo/abc.webp"),
+        ("https://bucket.s3.eu-central-1.amazonaws.com/wallpapers/demo/abc.webp?v=1",
+         "https://bucket.s3.eu-central-1.amazonaws.com/wallpapers/demo/abc.webp"),
+    ):
+        est = compute_estimate(_room(url), {}, {}, catalog={wallpaper_catalog_key(key): ROLL})
+        assert [ln.qty for ln in est.lines if ln.category == "oboy" and not ln.label.startswith("Ish:")] == [3], url
+
+
 def test_a_users_own_photo_stays_an_ai_priced_placeholder():
     est = compute_estimate(_room("https://andoza.ai/media/wallpapers/mine.jpg"), {}, {},
                            catalog={wallpaper_catalog_key("wallpapers/demo/abc.webp"): ROLL})
