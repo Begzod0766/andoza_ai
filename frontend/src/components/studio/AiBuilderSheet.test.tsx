@@ -1444,6 +1444,13 @@ describe('three variants with the pictures the AI drew (spec 2026-12-18)', () =>
     expect(concepts.start).not.toHaveBeenCalled()
   })
 
+  it("the last set brings its words back, so «Boshqa variant» can ask again", async () => {
+    concepts.latest.mockResolvedValue(SET)
+    renderSheet()
+    expect(await screen.findByDisplayValue("yorug' yotoqxona")).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Boshqa variant' })).toBeEnabled()
+  })
+
   it('no picture could be drawn: the fallback plan is put in like a single design', async () => {
     concepts.start.mockResolvedValue({ ...SET, status: 'fallback', variants: [], fallback_plan: plan('#abcdef', 'Oddiy') })
     renderSheet({ onSave: savesOk() })

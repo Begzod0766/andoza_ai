@@ -258,7 +258,15 @@ export function AiBuilderSheet({ open, onOpenChange, onSave, roomId, aptId, room
     latestAsked.current = roomId
     const forRoom = roomId
     getLatestAiConcepts(roomId)
-      .then((found) => { if (found && roomIdRef.current === forRoom) setConcepts(found) })
+      .then((found) => {
+        if (!found || roomIdRef.current !== forRoom) return
+        setConcepts(found)
+        // «Boshqa variant» asks again with the same words: they come back with the set.
+        if (found.prompt) {
+          setPrompt((now) => now || found.prompt)
+          setTab((now) => (now === "styles" ? "words" : now))
+        }
+      })
       .catch(() => undefined)
   }, [open, guest, concepts, roomId, setConcepts])
   const onSaveRef = React.useRef(onSave)
