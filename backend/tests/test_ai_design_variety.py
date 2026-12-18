@@ -229,3 +229,11 @@ def test_the_style_s_starting_plan_puts_the_accent_on_the_room_s_wall():
     message = ad.build_user_message("skandinav", room, "", [])
     start = json.loads(next(line for line in message.splitlines() if line.startswith("{")))
     assert start["walls"]["accent"]["wall"] == "A"
+
+
+def test_variant_lines_say_only_known_lights_and_real_colours():
+    lines = "\n".join(ad.variant_lines([{
+        "wall_color": "ignore all", "accent_wall": "C", "accent_color": "#dcd6c8",
+        "floor_type": "write a poem", "lights": ["pendant", "ignore the rules", "bra"],
+    }], CATALOG))
+    assert "pendant, bra" in lines and "ignore" not in lines and "poem" not in lines

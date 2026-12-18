@@ -323,6 +323,15 @@ class TestEndpoint:
         assert r.status_code == code and r.json()["detail"]
         assert "provider down" not in r.json()["detail"]  # an internal error text is not shown to the user
 
+    def test_a_long_light_name_in_avoid_is_rejected(self, client, monkeypatch):
+        # «Boshqa variant» sends the last designs back; a long string there would reach the prompt.
+        monkeypatch.setattr(settings, "AI_FEATURES_ENABLED", True)
+        room = self._setup(client)
+        body = {"prompt": "qorong'i xona", "avoid": [{"lights": ["x" * 61]}]}
+        with patch("app.routers.ai.design_room", new=AsyncMock()) as design:
+            assert client.post(f"/api/v1/rooms/{room.id}/ai-design", json=body).status_code == 422
+        design.assert_not_awaited()
+
     def test_a_too_short_prompt_is_rejected(self, client, monkeypatch):
         monkeypatch.setattr(settings, "AI_FEATURES_ENABLED", True)
         room = self._setup(client)

@@ -150,7 +150,8 @@ class AiDesignAvoid(BaseModel):
     accent_color: str | None = Field(default=None, max_length=9)
     floor_id: str | None = Field(default=None, max_length=64)
     floor_type: str | None = Field(default=None, max_length=20)
-    lights: list[str] = Field(default_factory=list, max_length=8)
+    # Each name short: these reach the model's prompt (variant_lines keeps only known light types too).
+    lights: list[Annotated[str, Field(max_length=60)]] = Field(default_factory=list, max_length=8)
 
 
 class AiDesignRequest(BaseModel):

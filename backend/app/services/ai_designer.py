@@ -962,7 +962,9 @@ _MAX_AVOID = 3
 
 
 def variant_lines(avoid: list[dict], catalog: ShopCatalog | None) -> list[str]:
-    """The lines telling the model which designs the user has already seen, by name, not by label."""
+    """The lines telling the model which designs the user has already seen, by name, not by label. The
+    entries come from the client: only a colour code, one of this room's wall ids... is said, nothing else
+    of theirs reaches the prompt (a product only by the catalog's own name, a light only by its type)."""
     names: dict[str, str] = {}
     if catalog is not None:
         for item in [*catalog.wallpapers, *catalog.floors, *catalog.paints]:
@@ -972,17 +974,20 @@ def variant_lines(avoid: list[dict], catalog: ShopCatalog | None) -> list[str]:
         bits: list[str] = []
         if a.get("wallpaper_id") and names.get(str(a["wallpaper_id"])):
             bits.append(f"devor «{names[str(a['wallpaper_id'])]}» oboyi")
-        elif a.get("wall_color"):
+        elif wall := _hex(a.get("wall_color")):
             paint = names.get(str(a.get("paint_id") or ""))
-            bits.append(f"devor bo'yoq {a['wall_color']}" + (f" («{paint}»)" if paint else ""))
-        if a.get("accent_wall"):
-            bits.append(f"aksent {a['accent_wall']} devor" + (f" {a['accent_color']}" if a.get("accent_color") else ""))
+            bits.append(f"devor bo'yoq {wall}" + (f" («{paint}»)" if paint else ""))
+        accent_wall = str(a.get("accent_wall") or "")
+        if re.fullmatch(r"[A-Za-z]\w{0,3}", accent_wall):
+            accent = _hex(a.get("accent_color"))
+            bits.append(f"aksent {accent_wall} devor" + (f" {accent}" if accent else ""))
         if a.get("floor_id") and names.get(str(a["floor_id"])):
             bits.append(f"pol «{names[str(a['floor_id'])]}»")
-        elif a.get("floor_type"):
+        elif a.get("floor_type") in (*FLOOR_TYPES, "shop_floor"):
             bits.append(f"pol {a['floor_type']}")
-        if a.get("lights"):
-            bits.append("chiroqlar: " + ", ".join(map(str, a["lights"])))
+        lights = [t for t in (a.get("lights") or []) if t in LIGHT_TYPES]
+        if lights:
+            bits.append("chiroqlar: " + ", ".join(lights))
         if bits:
             lines.append(f"{n}) " + "; ".join(bits))
     return lines if len(lines) > 2 else [_VARIANT_RULE]
