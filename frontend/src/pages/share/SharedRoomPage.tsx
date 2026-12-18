@@ -7,6 +7,7 @@ import { Canvas } from "@react-three/fiber";
 import { OrbitControls } from "@react-three/drei";
 import { MultiTouchPan } from "@/pages/studio/three-d/MultiTouchPan";
 import * as THREE from "three";
+import { STUDIO_TONE_MAPPING, STUDIO_TONE_MAPPING_EXPOSURE } from "@/lib/studioToneMapping";
 import { useQuery } from "@tanstack/react-query";
 import { getPublicRoom } from "@/lib/api";
 import type { Room } from "@/lib/api";
@@ -180,8 +181,9 @@ export default function SharedRoomPage() {
           style={{ position: "absolute", inset: 0, width: "100%", height: "100%" }}
           gl={{
             antialias: true,
-            toneMapping: THREE.ACESFilmicToneMapping,
-            toneMappingExposure: 1.15,
+            // The Studio's own pair (lib/studioToneMapping), so a shared room shows the same colours.
+            toneMapping: STUDIO_TONE_MAPPING,
+            toneMappingExposure: STUDIO_TONE_MAPPING_EXPOSURE,
             outputColorSpace: THREE.SRGBColorSpace,
           }}
           dpr={[1, 2]}

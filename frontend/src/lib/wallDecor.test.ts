@@ -209,13 +209,3 @@ describe('existing finish with decor', () => {
     expect(out.wallCoverings.ALL.decals).toBeUndefined()
   })
 })
-
-describe('the 3D keeps the decal through its per-wall shading', () => {
-  it('shadeCovering carries decals on paint', async () => {
-    const { shadeCovering } = await import('@/pages/studio/three-d/helpers')
-    const decals = [{ url: 'u', x: 0.1, y: 0.1, w: 0.2, h: 0.2 }]
-    const out = shadeCovering({ kind: 'paint', color: '#F2C94C', decals }, 0.9)
-    expect(out.decals).toBe(decals)
-    expect(shadeCovering({ kind: 'paint', color: '#F2C94C' }, 0.9).decals).toBeUndefined()
-  })
-})

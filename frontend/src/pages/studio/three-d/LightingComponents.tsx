@@ -13,6 +13,7 @@ import type { PlacedLight } from "@/store/roomStore";
 import type { ToolMode } from "@/features/studio/StudioFurniture";
 import { lightType, kelvinToHex, lumensToIntensity, type LightType } from "@/lib/lightCatalog";
 import { CameraClearance } from "./CameraClearance"
+import { useLampGain } from "./lampGain"
 import { fixtureRadiusM } from "@/lib/cameraClearance"
 import { LightFixture, fixturePose } from "@/components/studio/LightFixtures";
 import {
@@ -175,6 +176,7 @@ export function CeilingLights({
   const userLightsCount = useRoomStore((s) => s.lights.length);
   const geometry = useRoomStore((s) => s.geometry);
   const setup = useIesSpotProfile();
+  const lampGain = useLampGain();
 
   const maxEmitters = highQuality
     ? DEFAULT_LIGHT_MAX_EMITTERS_HIGH
@@ -196,7 +198,7 @@ export function CeilingLights({
   // records why this is a constant of the default array rather than a change
   // to the catalogue's own `ies` fixture.
   const color = kelvinToHex(DEFAULT_LIGHT_COLOR_K);
-  const intensity = defaultLightIntensity(setup.lumens, lamps.ideal, lamps.spots.length);
+  const intensity = defaultLightIntensity(setup.lumens, lamps.ideal, lamps.spots.length) * lampGain;
 
   return (
     <group>
@@ -257,6 +259,7 @@ function PooledLightEmitters({
   lightsOn: boolean
   highQuality: boolean
 }) {
+  const lampGain = useLampGain()
   if (!lightsOn || lights.length === 0) return null
 
   const nLights = highQuality ? Math.min(4, lights.length) : Math.min(2, lights.length)
@@ -272,7 +275,7 @@ function PooledLightEmitters({
         const t = lightType(l.type)
         const pose = fixturePose(l, t, roomW, roomD, roomH)
         const color = kelvinToHex(l.colorK ?? t.colorK)
-        const intensity = perIntensity * lumensToIntensity(t.lumens, l.brightnessPct ?? 100)
+        const intensity = perIntensity * lumensToIntensity(t.lumens, l.brightnessPct ?? 100) * lampGain
         const beam = l.beamDeg ?? t.beamDeg
 
         // A beam angle means a cone: aim it down, tilted by the fixture's own
