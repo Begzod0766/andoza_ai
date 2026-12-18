@@ -259,12 +259,15 @@ async def _run_design(
             "placement": f.placement, "styles": list(f.styles or []),
             "footprint_w": float(f.footprint_w) if f.footprint_w else None,
             "footprint_d": float(f.footprint_d) if f.footprint_d else None,
+            "store_id": f.store_id,
         }
         for f in result.scalars().all()
     ]
     summary = _room_summary(room, _design_room_type(room_type, room, prompt))
     state = room.state if isinstance(getattr(room, "state", None), dict) else {}
+    # Every piece counts for what the room already has; only a shop's piece is offered (owner, 2026-12-18).
     summary["owned_roles"] = sorted(owned_roles(state.get("furniture"), {f["id"]: f for f in furniture}))
+    furniture = [{k: v for k, v in f.items() if k != "store_id"} for f in furniture if f["store_id"] is not None]
     try:
         shop = await _load_shop_catalog(db, request)
     except Exception as exc:  # noqa: BLE001 — the shop's products are a bonus: design without them

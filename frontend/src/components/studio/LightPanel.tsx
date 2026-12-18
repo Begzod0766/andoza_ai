@@ -1,3 +1,4 @@
+import { isOfferedFurniture } from "@/lib/catalogOffer";
 /**
  * Chiroqlar panel — pick a fixture, drop it in, tune it.
  *
@@ -67,7 +68,7 @@ export function LightPanel({ selectedId, onSelect, armedType, onArm, planMode }:
   const clearLights = useRoomStore((s) => s.clearLights)
   const catalogFurniture = useRoomStore((s) => s.catalogFurniture)
   const shopLamps = React.useMemo(
-    () => [...catalogLamps(catalogFurniture, 'shift'), ...catalogLamps(catalogFurniture, 'devor'), ...catalogLamps(catalogFurniture, 'pol')],
+    () => { const offered = catalogFurniture.filter(isOfferedFurniture); return [...catalogLamps(offered, 'shift'), ...catalogLamps(offered, 'devor'), ...catalogLamps(offered, 'pol')] },
     [catalogFurniture],
   )
 

@@ -1,3 +1,4 @@
+import { isOfferedFurniture } from "@/lib/catalogOffer";
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { act, render as rtlRender, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -499,7 +500,7 @@ describe('ready-made styles', () => {
 
 describe('a ready-made style in this room', () => {
   const bed = (id: string, name: string, w: number, styles: string[]) => ({
-    id, name_uz: name, category: 'karavot', store_id: null, store_name: null, room_type: 'yotoqxona', placement: 'pol',
+    id, name_uz: name, category: 'karavot', store_id: 's1', store_name: null, room_type: 'yotoqxona', placement: 'pol',
     price_uzs: null, glb_url: 'x', thumbnail_url: null, footprint_w: w, footprint_d: 200, styles,
   })
   const BEDS = [bed('single', 'Bir kishilik karavot', 90, []), bed('double', 'Karavot 160', 160, ['skandinav'])]
@@ -537,7 +538,7 @@ describe('a ready-made style in this room', () => {
 
   it('in a kitchen, places a dining table with its chairs, not a sofa', async () => {
     const piece = (id: string, name: string, category: string, room_type: string, w: number, d: number) => ({
-      id, name_uz: name, category, store_id: null, store_name: null, room_type, placement: 'pol',
+      id, name_uz: name, category, store_id: 's1', store_name: null, room_type, placement: 'pol',
       price_uzs: null, glb_url: 'x', thumbnail_url: null, footprint_w: w, footprint_d: d, styles: [],
     })
     const catalog = [
@@ -558,7 +559,7 @@ describe('a ready-made style in this room', () => {
 
   it("a kitchen cabinet too big for the room is never swapped for a clothes wardrobe", async () => {
     const piece = (id: string, name: string, category: string, room_type: string | null, w: number, d: number) => ({
-      id, name_uz: name, category, store_id: null, store_name: null, room_type, placement: 'pol',
+      id, name_uz: name, category, store_id: 's1', store_name: null, room_type, placement: 'pol',
       price_uzs: null, glb_url: 'x', thumbnail_url: null, footprint_w: w, footprint_d: d, styles: [],
     })
     const catalog = [
@@ -1294,5 +1295,13 @@ describe('AiBuilderSheet in guest mode', () => {
     fireEvent.click(screen.getByText('Qorong\'i'))
     expect(screen.getByText("Qorong'i, iliq atmosfera")).toBeInTheDocument()
     expect(post).not.toHaveBeenCalled()
+  })
+})
+
+describe('a ready-made style offers only shop pieces (owner, 2026-12-18)', () => {
+  it('never places a piece from the admin library (no shop)', () => {
+    const libraryBed = { id: 'lib-bed', name_uz: 'Karavot', category: 'karavot', store_id: null }
+    const shopBed = { id: 'shop-bed', name_uz: 'Karavot', category: 'karavot', store_id: 's1' }
+    expect([libraryBed, shopBed].filter(isOfferedFurniture).map((f) => f.id)).toEqual(['shop-bed'])
   })
 })

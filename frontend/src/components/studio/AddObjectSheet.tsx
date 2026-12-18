@@ -1,3 +1,4 @@
+import { isOfferedFurniture } from "@/lib/catalogOffer";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { floorMaterialParams } from "@/lib/floorMaterials";
 import { formatDecimal } from "@/lib/utils";
@@ -221,7 +222,7 @@ export function AddObjectSheet({
   // Lamps are excluded throughout so they only show once, under "Chiroq".
   const roomTypeKey = ROOM_TAB_TO_ROOM_TYPE[roomTab];
   const furnitureGroups = useMemo(
-    () => buildFurnitureGroups(catalogFurniture, { isSwap, initialCategory, roomTypeKey }),
+    () => buildFurnitureGroups(catalogFurniture.filter(isOfferedFurniture), { isSwap, initialCategory, roomTypeKey }),
     [catalogFurniture, isSwap, initialCategory, roomTypeKey]
   );
 

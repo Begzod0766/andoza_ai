@@ -1,3 +1,4 @@
+import { isOfferedFurniture } from "@/lib/catalogOffer";
 import * as React from "react";
 import { formatDecimal } from "@/lib/utils";
 import { placedSizeM, sizeLabelM } from "@/features/studio/placedSize";
@@ -393,7 +394,7 @@ export function MebelSection() {
     ...userFurniture.map(e => ({ ...e, isUser: true as const, isShop: false as const })),
     // Do'kon-managed 3D models (admin catalog) — footprint-derived w×d, no
     // recategorize/price editing here (that lives in the admin panel).
-    ...catalogFurniture.filter((f) => !roomKind || fitsCatalogRoom(f, roomKind)).map(f => ({
+    ...catalogFurniture.filter((f) => isOfferedFurniture(f) && (!roomKind || fitsCatalogRoom(f, roomKind))).map(f => ({
       id: f.id,
       name: f.name_uz,
       emoji: '🏪',
