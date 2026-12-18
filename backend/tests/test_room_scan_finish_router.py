@@ -146,6 +146,7 @@ def test_frames_maps_indexes_to_wall_ids():
     kw = a.await_args.kwargs
     assert kw["source"] == "scan_frames"
     assert kw["wall_ids"] == [ids[1], ids[0], ids[1]]
+    assert kw["room_type"] == "living"  # the wall calls are told the room's type
     assert room.room_scan["finish_analysis"] == _RESULT
 
 
