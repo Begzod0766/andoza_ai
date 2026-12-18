@@ -25,7 +25,7 @@ import { CEILING_DESIGNS, type CeilingDesignId } from "@/lib/ceilingDesigns";
 import { CeilingPreview } from "@/lib/ceilingPreview";
 import { LightPreview } from "@/lib/lightPreview";
 import { FaceplatePreview } from "@/lib/faceplatePreview";
-import { Droplets, Heater, MoreHorizontal, Rows3, SlidersHorizontal, Square, Store, WashingMachine } from "lucide-react";
+import { Droplets, Heater, LayoutGrid, MoreHorizontal, Rows3, SlidersHorizontal, Square, Store, WashingMachine } from "lucide-react";
 import { visibleStages } from "@/lib/phases";
 import { catalogRoomType } from "@/lib/roomType";
 import { splitForRoom, type RoomMenu } from "@/lib/roomMenus";
@@ -39,6 +39,46 @@ import { fixtureDisplayName } from "@/lib/fixtureName";
 import { PLASTER_LAYERS_MM } from "@/lib/plasterLayer";
 import type { Material } from "@/lib/api/materials";
 import { shopTileItems } from "./ringShopTiles";
+import WallpaperGridSheet, { type GridWallpaper } from "@/components/studio/WallpaperGridSheet";
+import { useLastChoiceStore } from "@/store/lastChoiceStore";
+
+/** The ring's memory of the Oboy level: where a paper picked in the grid is noted, as a ring pick is. */
+const OBOY_MEMORY = { surface: 'wall', trail: ['oboy'] } as const;
+
+/**
+ * The Oboy ring's middle button: the sheet of every paper (WallpaperGridSheet). One tap puts a paper on
+ * this wall and closes the sheet and the ring; «Barcha devorlarga» puts the marked one — the paper on
+ * this wall, or else the last paper picked, here or on the ring — on every wall.
+ */
+export function wallpaperGridAction(
+  wallpapers: readonly GridWallpaper[],
+  applyWallpaper: RadialDeps['applyWallpaper'],
+  currentWallpaperUrl?: () => string | undefined,
+): NonNullable<RadialItem['centreAction']> {
+  const label = i18n.t('studio.radial.barcha_oboylar');
+  const remember = (w: GridWallpaper) =>
+    useLastChoiceStore.getState().remember(OBOY_MEMORY.surface, OBOY_MEMORY.trail, `wp:${w.id}`);
+  const markedId = (): string | number | undefined => {
+    const url = currentWallpaperUrl?.();
+    const onWall = url ? wallpapers.find((w) => w.url === url) : undefined;
+    if (onWall) return onWall.id;
+    const last = useLastChoiceStore.getState().lastChoice(OBOY_MEMORY.surface, OBOY_MEMORY.trail);
+    return last?.startsWith('wp:') ? wallpapers.find((w) => `wp:${w.id}` === last)?.id : undefined;
+  };
+  return {
+    label,
+    icon: <LayoutGrid size={20} strokeWidth={1.8} aria-hidden="true" />,
+    sheet: ({ done, close }) => (
+      <WallpaperGridSheet
+        wallpapers={wallpapers}
+        markedId={markedId()}
+        onPick={(w) => { applyWallpaper(w.url, false, w.width_cm, w.rapport_cm); remember(w); done(); }}
+        onPickAll={(w) => { applyWallpaper(w.url, true, w.width_cm, w.rapport_cm); remember(w); done(); }}
+        onClose={close}
+      />
+    ),
+  };
+}
 
 /** What the wall ring's Santexnika puts on the tapped wall (PR3, 2026-11-24). */
 export type RingFixture = 'rail' | 'washer' | 'dish' | 'sink' | 'heater' | 'cold' | 'hot' | 'drain';
@@ -101,6 +141,9 @@ type RadialDeps = {
      */
     /** `widthCm`: the paper's roll width, which sets its scale on the wall (lib/shopSurfaceTexture). */
     applyWallpaper: (url: string, allWalls?: boolean, widthCm?: number | null, rapportCm?: number | null) => void;
+    /** The paper on the tapped wall now (its texture url), if it has one: the one «Barcha oboylar»'s
+     *  «Barcha devorlarga» carries. Unset: the last paper picked instead. */
+    currentWallpaperUrl?: () => string | undefined;
     /** Paints it a flat colour instead, with the same second-tap rule. */
     applyWallColor: (hex: string, allWalls?: boolean) => void;
     /** Tiles it, in the size and face picked off the ring. */
@@ -165,7 +208,7 @@ function surfaceItems(r: NonNullable<RadialState>, deps: RadialDeps): RadialItem
     placeElectrical, placeLight, setCornice, wallpapers, applyWallpaper, applyWallColor, applyWallTile, addRoomThroughWall,
     createWindowStyled, createDoorStyled,
     setFloorPattern, setSkirting, setCeilingDesign, restyleOpening, roomType, placeFixture, waterHeater, mebel, phone, nearestWall,
-    setPlasterLayer, shopFloorTiles, applyShopFloorTile, shopWallTiles, applyShopWallTile,
+    setPlasterLayer, shopFloorTiles, applyShopFloorTile, shopWallTiles, applyShopWallTile, currentWallpaperUrl,
   } = deps;
   const kind = catalogRoomType(roomType);
   /** A room with a Jihozlar stage (a bathroom, a kitchen): the only rooms with «Santexnika». */
@@ -319,6 +362,8 @@ function surfaceItems(r: NonNullable<RadialState>, deps: RadialDeps): RadialItem
         key: 'oboy', label: i18n.t('studio.radial.oboy'), icon: RadialIcons.wallpaper,
         childLabel: i18n.t('studio.radial.oboy'),
         onSelect: () => openPaintPanel(r.wallId),
+        // Every paper at once, from the ring's middle (2026-12-17): the ring itself is unchanged.
+        ...(wallpapers.length > 0 ? { centreAction: wallpaperGridAction(wallpapers, applyWallpaper, currentWallpaperUrl) } : {}),
         children: [
           ...wallpapers.map((w) => ({
             key: `wp:${w.id}`,
