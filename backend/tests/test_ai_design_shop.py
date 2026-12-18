@@ -158,10 +158,10 @@ def test_paint_is_tied_to_the_exact_colour_product():
     assert p.walls["main"]["material_id"] == "pt-green" and p.walls["main"]["color"] == "#2e7d32"
 
 
-def test_paint_with_no_colour_match_is_the_cheapest_base():
+def test_paint_with_no_colour_match_is_a_base():
+    # A base at random, not the cheapest every time (prod 2026-12-18: one enamel in all 12 designs).
     p = _validate({"walls": {"main": {"type": "paint", "color": "#d9c7a7"}}})
-    assert p.walls["main"]["material_id"] == "pt-base"
-    assert p.walls["main"]["price_uzs"] == 90_000
+    assert p.walls["main"]["material_id"] in ("pt-base", "pt-base2")
 
 
 def test_no_shop_keeps_the_old_kinds():

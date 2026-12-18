@@ -106,6 +106,29 @@ def infer_role(category: str | None, name: str) -> str:
     return _ROLE_BY_CATEGORY.get(category or "", "decor")
 
 
+# What a piece is, in plain Uzbek: said for a catalog entry whose own name is a file's ("table1").
+ROLE_NAMES_UZ = {
+    "sofa": "Divan", "armchair": "Kreslo", "coffee_table": "Jurnal stoli", "tv_unit": "TV tumba",
+    "dining_table": "Ovqat stoli", "dining_chair": "Ovqat stuli", "bed": "Karavot", "nightstand": "Tumbochka",
+    "desk": "Yozuv stoli", "desk_chair": "Ish stuli", "wardrobe": "Kiyim shkafi", "shelf": "Javon",
+    "decor": "Bezak", "rug": "Gilam", "bathtub": "Vanna", "sink": "Rakovina", "toilet": "Unitaz",
+    "shower": "Dush", "bidet": "Bide", "kitchen_set": "Oshxona to'plami",
+}
+# A name nobody wrote for a buyer: one lower-case Latin word run into a number or an underscore
+# ("table1", "chair_02", "sofa-3"). Prod 2026-12-18 showed «table1» in the summary and the card.
+_RAW_NAME = re.compile(r"[a-z]+(?:[_-]?[a-z]+)*(?:[_-]?\d+)|[a-z]+(?:_[a-z0-9]+)+")
+
+
+def display_name(name: str, category: str | None) -> str:
+    """*name* as the user reads it: a raw catalog name ("table1") becomes what the piece is."""
+    if _RAW_NAME.fullmatch((name or "").strip()):
+        role = infer_role(category, name)
+        if role == "decor" and category:
+            role = _ROLE_BY_CATEGORY.get(category, role)
+        return ROLE_NAMES_UZ.get(role, name)
+    return name
+
+
 MAX_LIGHTS = 6
 MAX_FURNITURE = 8
 MAX_PER_ITEM = 2
@@ -241,6 +264,7 @@ def validate_plan(
     data: dict, furniture_by_label: dict[str, dict], wall_ids: list[str], max_furniture: int = MAX_FURNITURE,
     starting_preset: dict | None = None, fixed_roles: frozenset[str] = frozenset(),
     shop: ShopMenus | None = None, paints: list[dict] | None = None, prompt: str = "",
+    avoid_paints: frozenset[str] = frozenset(),
 ) -> DesignPlan:
     """Keep only what the studio can apply; note what was dropped. Never raises on a bad
     field, only when nothing at all is left. *wall_ids* are the room's own wall ids;
@@ -258,6 +282,15 @@ def validate_plan(
     walls = data.get("walls") if isinstance(data.get("walls"), dict) else {}
     main = walls.get("main") if isinstance(walls.get("main"), dict) else {}
     wall_want, floor_want = shop_.wants_for(prompt)
+    k_menu = shop.k_by_label if shop else {}
+
+    def paint_for(color: str) -> dict | None:
+        """The paint the model chose from the menu when it can be this colour, else the server's."""
+        chosen = k_menu.get(main.get("paint")) if isinstance(main.get("paint"), str) else None
+        if chosen is not None and shop_.paint_fits(chosen, color):
+            return chosen
+        return shop_.tie_paint(color, paints or [], avoid_paints)
+
     o_menu = shop.o_by_label if shop else {}
     p_menu = shop.p_by_label if shop else {}
     if o_menu and main.get("type") == "paint" and shop_.asks_wallpaper(prompt, wall_want):
@@ -280,7 +313,7 @@ def validate_plan(
     elif main.get("type") == "shop_oboy" and _hex(main.get("want_color")):
         # No wallpaper offered (none in the shop, or a bathroom): the colour it wanted, painted.
         color = _hex(main.get("want_color"))
-        plan.walls["main"] = shop_.paint_entry(color, shop_.tie_paint(color, paints or []))
+        plan.walls["main"] = shop_.paint_entry(color, paint_for(color))
     elif main.get("type") == "shop_oboy":
         warn("Do'konda oboy yo'q, devor o'zgarmadi")
     elif main.get("type") == "oboy" and main.get("pattern") in OBOY_PATTERNS:
@@ -292,7 +325,7 @@ def validate_plan(
     elif main.get("type") == "paint" or ("color" in main and "type" not in main):
         color = _hex(main.get("color"))
         if color:
-            plan.walls["main"] = shop_.paint_entry(color, shop_.tie_paint(color, paints or []))
+            plan.walls["main"] = shop_.paint_entry(color, paint_for(color))
         else:
             warn("Devor rangi noto'g'ri, o'tkazib yuborildi")
     elif main:
@@ -586,15 +619,43 @@ def furniture_styles_for_prompt(prompt: str, room_type: str | None = None) -> se
     return {preset["furnitureStyle"]} if preset and preset.get("furnitureStyle") else set()
 
 
-def _starting_plan(preset: dict, wall_ids: list[str]) -> dict:
+def accent_wall_for(walls: list[dict], avoid: set[str] | frozenset[str] = frozenset()) -> str | None:
+    """The wall an accent colour suits in this room: the one facing the door (seen on coming in), else
+    a longest wall, the studio's first choice for the bed or sofa (its alongWalls tries the longest wall
+    first). Never a wall with a window, nor the door's own; at random between equals, and a wall of the
+    last design (*avoid*) only when no other is left. The presets all said wall C: prod put the accent
+    on C in 6 designs of 6 (2026-12-18). None when no wall will do."""
+    def has(w: dict, kinds: tuple[str, ...]) -> bool:
+        return any(k in str(o).lower() for o in w.get("openings") or [] for k in kinds)
+
+    # The room's elements are typed in Uzbek ("eshik", "deraza"); English kept for older data.
+    window, door = ("deraza", "window"), ("eshik", "door", "arka")
+    free = [w for w in walls if not has(w, window) and not has(w, door)]
+    if not free:
+        return None
+    fresh = [w for w in free if w["id"] not in avoid] or free
+    doors = [i for i, w in enumerate(walls) if has(w, door)]
+    if len(walls) == 4 and doors:
+        facing = [walls[(i + 2) % 4] for i in doors]
+        facing = [w for w in facing if w in fresh]
+        if facing:
+            return random.choice(facing)["id"]
+    longest = max(float(w.get("length") or 0) for w in fresh)
+    return random.choice([w for w in fresh if float(w.get("length") or 0) >= longest - 0.05])["id"]
+
+
+def _starting_plan(preset: dict, wall_ids: list[str], accent_wall: str | None = None) -> dict:
     """The preset's walls, floor, lights and trim as the model answers them: walls and zones in this
     room's own wall ids, by position (A is the first wall, B the second...), anything on a wall the room
-    does not have left out; trim by profile id. Works on a copy: the presets are cached."""
+    does not have left out; trim by profile id. The accent goes on *accent_wall* (accent_wall_for) when
+    one is given, not on the preset's own. Works on a copy: the presets are cached."""
     wall_of = dict(zip(_PRESET_WALLS, wall_ids))
     walls = copy.deepcopy(preset["walls"])
     accent = walls.get("accent")
     if accent:
-        if accent.get("wall") in wall_of:
+        if accent_wall in wall_ids:
+            accent["wall"] = accent_wall
+        elif accent.get("wall") in wall_of:
             accent["wall"] = wall_of[accent["wall"]]
         else:
             del walls["accent"]
@@ -733,8 +794,9 @@ def furniture_menu(
     lines: list[str] = []
     for n, item in enumerate(chosen, start=1):
         label = f"F{n}"
+        name = display_name(item["name_uz"], item.get("category"))
         by_label[label] = {
-            "id": item["id"], "name": item["name_uz"], "category": item["category"], "styles": item.get("styles") or [],
+            "id": item["id"], "name": name, "category": item["category"], "styles": item.get("styles") or [],
         }
         size = ""
         if item.get("footprint_w") and item.get("footprint_d"):
@@ -743,7 +805,7 @@ def furniture_menu(
         where = {"pol": "polga", "devor": "devorga", "shift": "shiftga"}.get(item.get("placement") or "", "")
         styles = [STYLE_LABELS[st] for st in (item.get("styles") or []) if st in STYLE_LABELS]
         style = f", uslub: {', '.join(styles)}" if styles else ""
-        lines.append(f"{label}: {item['name_uz']} ({item['category']}{size}{', ' + where if where else ''}{style})")
+        lines.append(f"{label}: {name} ({item['category']}{size}{', ' + where if where else ''}{style})")
     return lines, by_label
 
 
@@ -754,7 +816,10 @@ Qoidalar:
 - Barcha tanlovlar faqat quyida berilgan ro'yxatlardan bo'lsin. Ro'yxatda yo'q narsani o'ylab topmang.
 - Ranglar '#RRGGBB' ko'rinishida. Atmosferaga mos, bir-biri bilan uyg'un palitra tuzing: devor, pol, mebel va yorug'lik BIR G'OYAGA xizmat qilsin.
 - Atmosfera yorug'ligini (iliq/sovuq, yorqin/xira) chiroq turi va devor rangi orqali bering. Qorong'i atmosfera: to'q devor, to'q pol, kam va iliq chiroqlar. Yorqin: och ranglar, ko'proq yorug'lik.
-- Devorni bo'yoq (paint) yoki oboy bilan qoplang. Bitta devorni boshqa rangda (accent) ajratish mumkin.
+- Devorni bo'yoq (paint) yoki oboy bilan qoplang. Bitta devorni boshqa rangda (accent) ajratish mumkin;
+  aksent uchun xabardagi "Aksent uchun mos devor" qatoridagi devorni oling.
+  Xabarda "Do'kon bo'yoqlari" ro'yxati bo'lsa, bo'yoq mahsulotini shu ro'yxatdan tanlang: "paint": "K<n>" (baza istalgan rangga
+  tus beriladi; o'z rangi bor bo'yoqni faqat shu rang uchun oling). Ro'yxatning birinchi qatorini avtomatik tanlamang.
   Xabarda "Do'kon oboylari" ro'yxati bo'lsa, oboy FAQAT shu ro'yxatdan: {"type": "shop_oboy", "id": "O<n>"}; naqshli "oboy" turini ishlatmang.
   Foydalanuvchi "oboy" yoki gulli/chiziqli/geometrik naqsh so'rasa, devorga bo'yoq EMAS, shop_oboy qo'ying.
 - Pol: xabarda "Do'kon pollari" ro'yxati bo'lsa, polni FAQAT shu ro'yxatdan oling: {"type": "shop_floor", "id": "P<n>"}. Hammom va oshxonada kafel.
@@ -772,7 +837,7 @@ Qoidalar:
 - summary: 2-3 jumla, O'zbek tilida, nima uchun shunday tanlaganingizni tushuntiring. Uni ENG OXIRIDA, hamma narsani tanlab bo'lgach yozing.
   summary FAQAT siz yuqorida tanlagan narsalarni tasvirlasin: devor va pol rangini/materialini, tanlangan chiroq va mebel nomlarini.
   Bitta jumlada tanlangan mebelni nomi bilan sanang (masalan "Chester divan, Barokko kreslo"). Ichki belgilarni
-  (F1, F2, O1, P1, wall_A, corner_C_D, led_panel) summary'da yozmang. Do'kon oboyi va polini nomi bilan ayting.
+  (F1, F2, O1, P1, K1, wall_A, corner_C_D, led_panel) summary'da yozmang. Do'kon oboyi va polini nomi bilan ayting.
   Tanlamagan narsangizni (ro'yxatdagi boshqa mebel, boshqa rang, boshqa pol) tilga olmang va va'da bermang.
   Chiroq va mebelning RANGINI tanlab bo'lmaydi (faqat turini), shuning uchun ularga rang bermang ("oltin chiroq", "qora divan" demang).
   Agar so'rovdagi biror narsani bajarib bo'lmasa (masalan, "oltin detallar"), buni yashirmang: nima qilganingizni ayting
@@ -782,7 +847,7 @@ JSON shakli:
 {
   "title": "...",
   "walls": {
-    "main": {"type": "paint", "color": "#RRGGBB"}  yoki  {"type": "shop_oboy", "id": "O1", "want_color": "#RRGGBB", "want_pattern": "<naqsh>"}
+    "main": {"type": "paint", "color": "#RRGGBB", "paint": "K1"}  yoki  {"type": "shop_oboy", "id": "O1", "want_color": "#RRGGBB", "want_pattern": "<naqsh>"}
             yoki (faqat do'kon oboylari ro'yxati bo'lmasa) {"type": "oboy", "pattern": "<oboy naqshi>", "base_color": "#RRGGBB", "accent_color": "#RRGGBB"},
     "accent": {"wall": "<devor id>", "color": "#RRGGBB"}   (ixtiyoriy, bo'lmasa null; devor id "Devorlar" ro'yxatidan)
   },
@@ -825,7 +890,8 @@ def _is_small_bedroom(room: dict, area: float) -> bool:
 
 def build_user_message(
     prompt: str, room: dict, light_menu: str, furniture_lines: list[str], has_image: bool = False,
-    shop: ShopMenus | None = None,
+    shop: ShopMenus | None = None, variant_lines: list[str] | None = None,
+    avoid_accent: frozenset[str] = frozenset(),
 ) -> str:
     walls = "; ".join(
         f"{w['id']} {w['length']:g} m" + (f" ({', '.join(w['openings'])})" if w["openings"] else "")
@@ -835,9 +901,11 @@ def build_user_message(
     area = room.get("area") or room["width"] * room["depth"]
     lo, hi = furniture_budget(area)
     profiles = trim_profiles()
+    accent_wall = accent_wall_for(room["walls"], avoid_accent)
     return "\n".join([
         f"Foydalanuvchi so'rovi: {prompt.strip()}",
         "",
+        *([*variant_lines, ""] if variant_lines else []),
         f"Xona: {room['name']} ({room_type}), "
         f"o'lchami {room['width']:g} x {room['depth']:g} m, shift {room['ceiling_h']:g} m.",
         f"Devorlar (id va uzunligi): {walls}",
@@ -851,6 +919,7 @@ def build_user_message(
             if room.get("owned_roles") else []
         ),
         f"Zonalar: {', '.join(zones_for([w['id'] for w in room['walls']]))}",
+        *([f"Aksent uchun mos devor (aksent qo'ysangiz): {accent_wall}"] if accent_wall else []),
         "",
         *(
             [f"Pol turlari: {', '.join(FLOOR_TYPES)}", f"Yog'och pol naqshlari: {', '.join(FLOOR_PATTERNS)}"]
@@ -865,12 +934,63 @@ def build_user_message(
         f"Plintus profillari: {', '.join(profiles['skirting'])}",
         f"Galtel profillari: {', '.join(profiles['cornice'])}",
         "",
-        *_style_guidance(prompt, [w["id"] for w in room["walls"]], room.get("room_type"), has_image),
+        *_style_guidance(
+            prompt, [w["id"] for w in room["walls"]], room.get("room_type"), has_image,
+            accent_wall=accent_wall, variant=bool(variant_lines),
+        ),
         *(["Do'kon oboylari (nomi — ranglari, naqshi; rulon eni; narxi ming so'm/rulon):", *shop.o_lines, ""] if shop and shop.o_lines else []),
         *(["Do'kon pollari (nomi — ranglari, naqshi; turi; narxi ming so'm/m²):", *shop.p_lines, ""] if shop and shop.p_lines else []),
+        *(["Do'kon bo'yoqlari (nomi — rangi; do'kon; narxi ming so'm):", *shop.k_lines, ""] if shop and shop.k_lines else []),
         "Mebel katalogi:",
         *(furniture_lines or ["(katalogda mebel yo'q: furniture bo'sh qolsin)"]),
     ])
+
+
+# «Boshqa variant»: the same request again, after the designs it gave. Without this the model, at
+# temperature 0.7 and held to a named style's plan, gave the same walls, accent, floor and lights three
+# times running (prod 2026-12-18, minimalism and Scandinavian requests).
+_VARIANT_RULE = (
+    "Bu \"Boshqa variant\" so'rovi: foydalanuvchi oldingi variant(lar)ni ko'rdi va BOSHQASINI istaydi. "
+    "So'rov va uslubdan chiqmang, lekin oldingilarni TAKRORLAMANG: devorga sezilarli boshqa rang (yoki oboy), "
+    "boshqa pol, boshqa chiroqlar to'plami va boshqa mebel tanlang."
+)
+_VARIANT_PLAN_RULE = (
+    "Bu reja uslubning shift va plintusini beradi; devor, pol va chiroqlarni shu uslub ruhida, lekin oldingi "
+    "variantlardan farqli tanlang."
+)
+_MAX_AVOID = 3
+
+
+def variant_lines(avoid: list[dict], catalog: ShopCatalog | None) -> list[str]:
+    """The lines telling the model which designs the user has already seen, by name, not by label. The
+    entries come from the client: only a colour code, one of this room's wall ids... is said, nothing else
+    of theirs reaches the prompt (a product only by the catalog's own name, a light only by its type)."""
+    names: dict[str, str] = {}
+    if catalog is not None:
+        for item in [*catalog.wallpapers, *catalog.floors, *catalog.paints]:
+            names[str(item.get("id"))] = str(item.get("name") or "")
+    lines = [_VARIANT_RULE, "Oldingi variantlar:"]
+    for n, a in enumerate(avoid, start=1):
+        bits: list[str] = []
+        if a.get("wallpaper_id") and names.get(str(a["wallpaper_id"])):
+            bits.append(f"devor «{names[str(a['wallpaper_id'])]}» oboyi")
+        elif wall := _hex(a.get("wall_color")):
+            paint = names.get(str(a.get("paint_id") or ""))
+            bits.append(f"devor bo'yoq {wall}" + (f" («{paint}»)" if paint else ""))
+        accent_wall = str(a.get("accent_wall") or "")
+        if re.fullmatch(r"[A-Za-z]\w{0,3}", accent_wall):
+            accent = _hex(a.get("accent_color"))
+            bits.append(f"aksent {accent_wall} devor" + (f" {accent}" if accent else ""))
+        if a.get("floor_id") and names.get(str(a["floor_id"])):
+            bits.append(f"pol «{names[str(a['floor_id'])]}»")
+        elif a.get("floor_type") in (*FLOOR_TYPES, "shop_floor"):
+            bits.append(f"pol {a['floor_type']}")
+        lights = [t for t in (a.get("lights") or []) if t in LIGHT_TYPES]
+        if lights:
+            bits.append("chiroqlar: " + ", ".join(lights))
+        if bits:
+            lines.append(f"{n}) " + "; ".join(bits))
+    return lines if len(lines) > 2 else [_VARIANT_RULE]
 
 
 _STARTING_PLAN_RULE = (
@@ -932,6 +1052,7 @@ def _room_type_plan(preset: dict, wall_ids: list[str], prompt: str, room_type: s
 
 def _style_guidance(
     prompt: str, wall_ids: list[str], room_type: str | None = None, has_image: bool = False,
+    accent_wall: str | None = None, variant: bool = False,
 ) -> list[str]:
     """The starting plan of the style or mood the request names; when it names none, the room type's
     own as a suggestion, with the general guidance (only that guidance for a room of no known type,
@@ -942,17 +1063,24 @@ def _style_guidance(
     lines: list[str] = []
     if choice:
         label, preset = choice
-        start = _starting_plan(preset, wall_ids)
+        start = _starting_plan(preset, wall_ids, accent_wall)
         if room_type in _TILE_ROOMS:
             start["floor"] = {"type": "tile", "pattern": None, "tint": None}
+        if variant:
+            # Another design of the same style: the style's walls, floor and lights are what repeated.
+            for key in ("walls", "floor", "lights"):
+                start.pop(key, None)
         lines += [
             f"Boshlang'ich reja ({label}):",
             json.dumps(start, ensure_ascii=False),
-            _STARTING_PLAN_RULE,
+            _VARIANT_PLAN_RULE if variant else _STARTING_PLAN_RULE,
         ]
     elif default:
         label, preset = default
         start = _room_type_plan(preset, wall_ids, prompt, room_type)
+        if variant:
+            for key in ("walls", "floor", "lights"):
+                start.pop(key, None)
         # The rule first, so the model reads the plan as the suggestion it is.
         lines += [
             _DEFAULT_PLAN_RULE,
@@ -969,24 +1097,41 @@ def _style_guidance(
     return [*lines, ""]
 
 
+def menu_labels(by_label: dict[str, dict], menus: ShopMenus | None) -> dict[str, str]:
+    """Every label the prompt used (F, O, P, K) and the name it stands for: the summary says names."""
+    labels = {label: item["name"] for label, item in by_label.items()}
+    return {**labels, **(menus.labels() if menus else {})}
+
+
 async def design_room(
     prompt: str, room: dict, furniture_items: list[dict], *, user_id: str,
     image: PreparedImage | None = None, shop: ShopCatalog | None = None,
+    avoid: list[dict] | None = None,
 ) -> DesignPlan:
     """The plan for *room* from *prompt*, and from *image* when the user sent an
     inspiration picture. Raises DesignError when the answer is unusable;
     BudgetExceededError and provider errors pass through for the router to report.
 
     With an image the daily limit is the router's own pool, so it is not counted
-    against the text designer's here (user_id=None)."""
+    against the text designer's here (user_id=None).
+
+    *avoid* are the designs the user has already seen for this request («Boshqa variant»): their
+    wallpaper and floor are not offered again, the model is told what they were, and it answers at a
+    higher temperature."""
+    avoid = [a for a in (avoid or []) if isinstance(a, dict)][-_MAX_AVOID:]
+    avoid_ids = frozenset(str(a[k]) for a in avoid for k in ("wallpaper_id", "floor_id", "paint_id") if a.get(k))
+    avoid_paints = frozenset(str(a["paint_id"]) for a in avoid if a.get("paint_id"))
+    avoid_accent = frozenset(str(a["accent_wall"]) for a in avoid if a.get("accent_wall"))
+    variant = variant_lines(avoid, shop) if avoid else None
     lines, by_label = furniture_menu(furniture_items, room.get("room_type"), prompt, has_image=image is not None)
     light_menu = ", ".join(f"{k} ({v})" for k, v in LIGHT_TYPE_NAMES.items())
     message_prompt = prompt if image is None else (prompt or _IMAGE_DEFAULT_PROMPT)
-    menus = shop_.shop_menus(shop, prompt, room.get("room_type"))
+    menus = shop_.shop_menus(shop, prompt, room.get("room_type"), avoid_ids=avoid_ids)
+    extra = {"variant_lines": variant, "avoid_accent": avoid_accent}
     if image is None:
-        content: str | list[dict] = build_user_message(message_prompt, room, light_menu, lines, shop=menus)
+        content: str | list[dict] = build_user_message(message_prompt, room, light_menu, lines, shop=menus, **extra)
     else:
-        text = build_user_message(message_prompt, room, light_menu, lines, has_image=True, shop=menus)
+        text = build_user_message(message_prompt, room, light_menu, lines, has_image=True, shop=menus, **extra)
         content = [
             {"type": "image", "source": {"type": "base64", "media_type": image.media_type, "data": image.data_b64}},
             {"type": "text", "text": text + "\n\n" + _IMAGE_INSTRUCTIONS},
@@ -1000,7 +1145,7 @@ async def design_room(
         model_type="builder",
         timeout=60.0,
         max_retries=2,
-        temperature=0.7,
+        temperature=0.95 if avoid else 0.7,
     )
     text = "".join(b.text for b in response.content if getattr(b, "type", None) == "text")
     usage = getattr(response, "usage", None)
@@ -1014,7 +1159,7 @@ async def design_room(
     plan = validate_plan(
         extract_json(text), by_label, [w["id"] for w in room["walls"]], furniture_budget(area)[1],
         starting_preset=start, fixed_roles=frozenset(room.get("owned_roles") or ()),
-        shop=menus, paints=shop.paints if shop else None, prompt=prompt,
+        shop=menus, paints=shop.paints if shop else None, prompt=prompt, avoid_paints=avoid_paints,
     )
     plan.style = start["id"] if start else None
     # The summary must say only what the plan holds: the model promises colours it cannot apply and
@@ -1022,7 +1167,7 @@ async def design_room(
     # left, the plan's own description is shown instead.
     wrong = reconcile_summary(
         plan, [item["name"] for item in by_label.values()], {item["name"]: item["styles"] for item in by_label.values()},
-        {label: item["name"] for label, item in by_label.items()},
+        menu_labels(by_label, menus),
     )
     if wrong:
         # Trimmed: only the false sentences went, the model's other words are kept.

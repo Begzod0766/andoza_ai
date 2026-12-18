@@ -7,6 +7,8 @@ import { Dialog } from "@/components/ui/Dialog"
 import { useTranslation } from "react-i18next"
 import i18n from "@/i18n"
 import { aiDesign, aiDesignFromImage, aiDesignFromPin, findPinUrl, getRooms, looksLikePinUrl } from "@/lib/api"
+import type { AiDesignAvoid } from "@/lib/api"
+import { avoidOf } from "@/lib/aiDesignVariants"
 import type { AiDesignPlan } from "@/lib/api"
 import { isShopFloor } from "@/lib/api/ai"
 import { formatUZS } from "@/lib/utils"
@@ -189,6 +191,8 @@ export function AiBuilderSheet({ open, onOpenChange, onSave, roomId, aptId, room
   const fileInput = React.useRef<HTMLInputElement>(null)
   const [running, setRunning] = React.useState(false)
   const [plan, setPlan] = React.useState<AiDesignPlan | null>(null)
+  // The designs this same request already gave: "Boshqa variant" sends them, so the next one differs.
+  const seen = React.useRef<{ key: string; avoid: AiDesignAvoid[] }>({ key: "", avoid: [] })
   const [parts, setParts] = React.useState<DesignParts>(ALL_PARTS)
   // What the user wants changed, chosen before a design: a style or an AI design touches only these.
   const [wanted, setWanted] = React.useState<DesignParts>(ALL_PARTS)
@@ -333,12 +337,16 @@ export function AiBuilderSheet({ open, onOpenChange, onSave, roomId, aptId, room
     setNotice("")
     track("ai_build_started", { source: pinUrl ? "pin" : image ? "image" : "text" })
     let next: AiDesignPlan
+    const key = `${roomId}|${roomType ?? ""}|${prompt.trim()}`
+    const avoid = plan && seen.current.key === key ? seen.current.avoid : []
     try {
       next = pinUrl
         ? await aiDesignFromPin(roomId, pinUrl, prompt.trim(), roomType)
         : image
           ? await aiDesignFromImage(roomId, image, prompt.trim(), roomType)
-          : await aiDesign(roomId, prompt.trim(), roomType)
+          : avoid.length
+            ? await aiDesign(roomId, prompt.trim(), roomType, avoid)
+            : await aiDesign(roomId, prompt.trim(), roomType)
     } catch (err) {
       if (promptIfRequired(err)) return
       setPlan(null)
@@ -348,6 +356,7 @@ export function AiBuilderSheet({ open, onOpenChange, onSave, roomId, aptId, room
     } finally {
       setRunning(false)
     }
+    seen.current = pinUrl || image ? { key: "", avoid: [] } : { key, avoid: [...avoid, avoidOf(next)].slice(-3) }
     const nextParts = {
       walls: wanted.walls && !!next.walls.main, floor: wanted.floor && !!next.floor,
       lights: wanted.lights && next.lights.length > 0, furniture: wanted.furniture && next.furniture.length > 0,

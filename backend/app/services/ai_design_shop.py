@@ -7,8 +7,10 @@ room. When the label is unknown, or the request asked for a colour or pattern th
 does not have while another one does, the closest product is used instead and the plan says so in
 plain Uzbek («Do'konda … yo'q, eng yaqini: …»).
 
-The paint stays a colour the model picks; it is tied to a shop paint product: one whose colour is
-that colour, else the cheapest base (paint is tinted in the shop), else any approved paint.
+The paint stays a colour the model picks; it is tied to a shop paint product: the one the model chose
+from a short third menu (``K1…``, bases and paints of that colour), else one whose colour is that
+colour, else a base picked at random (paint is tinted in the shop), else the cheapest paint. Not the
+cheapest base every time: prod (2026-12-18) put the same «Inoria» enamel in all 12 painted designs.
 
 Each product reaches the plan as everything the Studio needs to apply it as a hand pick (the
 wallpaper's URL and roll width, the floor's MaterialOut), plus what the result card shows.
@@ -16,6 +18,7 @@ wallpaper's URL and roll width, the floor's MaterialOut), plus what the result c
 from __future__ import annotations
 
 import re
+import random
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -31,6 +34,7 @@ from app.services.product_description import (
 )
 
 MAX_SHOP_MENU = 30
+MAX_PAINT_MENU = 12
 # ΔE between what was asked and the nearest colour of a product: under this it is "that colour".
 CLOSE_COLOR = 22.0
 # The old procedural wallpaper patterns, as the shop's pattern words.
@@ -56,6 +60,13 @@ class ShopMenus:
     p_lines: list[str]
     o_by_label: dict[str, dict]
     p_by_label: dict[str, dict]
+    k_lines: list[str] = field(default_factory=list)
+    k_by_label: dict[str, dict] = field(default_factory=dict)
+
+    def labels(self) -> dict[str, str]:
+        """Every shop label of the menus and the product name it stands for."""
+        return {label: str(item["name"]) for menu in (self.o_by_label, self.p_by_label, self.k_by_label)
+                for label, item in menu.items() if item.get("name")}
 
 
 @dataclass
@@ -173,16 +184,47 @@ def _ranked(items: list[dict], want: Wanted, cap: int) -> list[dict]:
     return head + mixed
 
 
-def shop_menus(catalog: ShopCatalog | None, prompt: str, room_type: str | None, cap: int = MAX_SHOP_MENU) -> ShopMenus:
-    """The labelled wallpaper and floor menus for *prompt* in a room of *room_type*. A wet room is
-    offered tiles only (when the shop has any); a dry one boards first, tiles after. A bathroom is
-    offered no wallpaper."""
+def _without(items: list[dict], ids: set[str]) -> list[dict]:
+    """*items* less those of *ids*, unless that would leave none."""
+    kept = [i for i in items if str(i.get("id")) not in ids]
+    return kept or items
+
+
+def paint_menu(paints: list[dict], avoid_ids: set[str] | frozenset[str] = frozenset(), cap: int = MAX_PAINT_MENU) -> list[dict]:
+    """Up to *cap* shop paints, one per name, in a new order each time: the model is not to read the
+    first line as the answer. A paint of the last design goes last."""
+    seen: set[str] = set()
+    unique = []
+    for p in paints:
+        key = str(p.get("name") or "").strip().lower()
+        if key and key not in seen:
+            seen.add(key)
+            unique.append(p)
+    random.shuffle(unique)
+    unique.sort(key=lambda p: str(p.get("id")) in avoid_ids)
+    return unique[:cap]
+
+
+def _paint_line(label: str, item: dict) -> str:
+    colour = f"rangi {color_words_uz([item['color_hex']])}" if item.get("color_hex") else "baza, istalgan rangga tus beriladi"
+    bits = [colour, item.get("store_name") or "", _price(item)]
+    return f"{label}: {str(item['name'])[:40]} — " + "; ".join(b for b in bits if b)
+
+
+def shop_menus(
+    catalog: ShopCatalog | None, prompt: str, room_type: str | None, cap: int = MAX_SHOP_MENU,
+    avoid_ids: set[str] | frozenset[str] = frozenset(),
+) -> ShopMenus:
+    """The labelled wallpaper, floor and paint menus for *prompt* in a room of *room_type*. A wet room
+    is offered tiles only (when the shop has any); a dry one boards first, tiles after. A bathroom is
+    offered no wallpaper. *avoid_ids* are the products of the designs the user has already seen
+    («Boshqa variant»): their wallpaper and floor are not offered again while another one is."""
     if catalog is None:
         return ShopMenus([], [], {}, {})
     want, floor_want = wants_for(prompt)
     # No wallpaper in a bathroom (the studio paints a bathroom's walls): its walls get paint.
-    walls = [] if room_type == "hammom" else _ranked(catalog.wallpapers, want, cap)
-    floors = list(catalog.floors)
+    walls = [] if room_type == "hammom" else _ranked(_without(catalog.wallpapers, set(avoid_ids)), want, cap)
+    floors = _without(list(catalog.floors), set(avoid_ids))
     tiles = [f for f in floors if f.get("category") == "plitka"]
     if room_type in _WET_ROOMS and tiles:
         floors = tiles
@@ -200,10 +242,12 @@ def shop_menus(catalog: ShopCatalog | None, prompt: str, room_type: str | None, 
         size = f" {i['tile_w_mm'] // 10}x{i['tile_h_mm'] // 10}sm" if i.get("tile_w_mm") and i.get("tile_h_mm") else ""
         return kind + size
 
+    k_by_label = {f"K{n}": item for n, item in enumerate(paint_menu(catalog.paints, avoid_ids), start=1)}
     return ShopMenus(
         [_line(label, item, wall_extra(item)) for label, item in o_by_label.items()],
         [_line(label, item, floor_extra(item)) for label, item in p_by_label.items()],
         o_by_label, p_by_label,
+        [_paint_line(label, item) for label, item in k_by_label.items()], k_by_label,
     )
 
 
@@ -227,16 +271,24 @@ def floor_entry(item: dict) -> dict:
     }
 
 
-def tie_paint(color: str, paints: list[dict]) -> dict | None:
-    """The shop paint for *color*: one of exactly that colour (ΔE < 3), else the cheapest base (no
-    colour of its own: tinted in the shop), else the cheapest paint. None when the shop has none."""
+def paint_fits(paint: dict, color: str) -> bool:
+    """Can *paint* be *color*: a base (tinted in the shop to any colour), or a paint of that colour."""
+    return not paint.get("color_hex") or hex_distance(paint["color_hex"], color) < 3
+
+
+def tie_paint(color: str, paints: list[dict], avoid_ids: set[str] | frozenset[str] = frozenset()) -> dict | None:
+    """The shop paint for *color*: one of exactly that colour (ΔE < 3, the cheapest), else a base (no
+    colour of its own: tinted in the shop) picked at random, one of *avoid_ids* only when no other
+    base is left, else the cheapest paint. None when the shop has none."""
     if not paints:
         return None
     exact = [p for p in paints if p.get("color_hex") and hex_distance(p["color_hex"], color) < 3]
     if exact:
         return min(exact, key=lambda p: p.get("price_uzs") or 0)
-    bases = [p for p in paints if not p.get("color_hex")]
-    return min(bases or paints, key=lambda p: p.get("price_uzs") or 0)
+    bases = _without([p for p in paints if not p.get("color_hex")], set(avoid_ids))
+    if bases:
+        return random.choice(bases)
+    return min(paints, key=lambda p: p.get("price_uzs") or 0)
 
 
 def paint_entry(color: str, paint: dict | None) -> dict:

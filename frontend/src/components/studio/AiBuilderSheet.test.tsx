@@ -274,6 +274,37 @@ describe('AiBuilderSheet', () => {
     expect(useRoomStore.getState().furniture).toHaveLength(1)
   })
 
+  it('"Boshqa variant" sends the designs already seen, so the next one differs (prod 2026-12-18)', async () => {
+    const shopPlan: AiDesignPlan = {
+      ...PLAN,
+      walls: { main: { type: 'paint', color: '#f5f3ee', material_id: 'pt-1' }, accent: { wall: 'C', color: '#dcd6c8' } },
+    }
+    aiDesign.mockResolvedValueOnce(shopPlan).mockResolvedValueOnce({ ...PLAN, title: 'Ikkinchi' })
+      .mockResolvedValueOnce({ ...PLAN, title: 'Uchinchi' })
+    renderSheet({ onSave: savesOk() })
+    await generate()
+    expect(aiDesign.mock.calls[0]).toHaveLength(3)
+    fireEvent.click(screen.getByText('Boshqa variant'))
+    expect(await screen.findByText('Ikkinchi')).toBeInTheDocument()
+    expect(aiDesign.mock.calls[1][3]).toEqual([{
+      wall_color: '#f5f3ee', paint_id: 'pt-1', wallpaper_id: null, accent_wall: 'C', accent_color: '#dcd6c8',
+      floor_id: null, floor_type: 'parquet', lights: ['chandelier'],
+    }])
+    fireEvent.click(screen.getByText('Boshqa variant'))
+    expect(await screen.findByText('Uchinchi')).toBeInTheDocument()
+    expect(aiDesign.mock.calls[2][3]).toHaveLength(2)
+  })
+
+  it('a new request does not carry the variants of the last one', async () => {
+    aiDesign.mockResolvedValue(PLAN)
+    renderSheet({ onSave: savesOk() })
+    await generate()
+    fireEvent.change(screen.getByLabelText('Dizayn tavsifi'), { target: { value: 'yorug\' xona' } })
+    fireEvent.click(screen.getByText('Boshqa variant'))
+    await waitFor(() => expect(aiDesign).toHaveBeenCalledTimes(2))
+    expect(aiDesign.mock.calls[1]).toHaveLength(3)
+  })
+
   it("keeps the user's own pieces when it undoes the design", async () => {
     useRoomStore.setState({ furniture: [{ id: 'mine', furniture_id: 'x', x: 0, y: 0, rotation: 0 }] as never })
     aiDesign.mockResolvedValueOnce(PLAN)
