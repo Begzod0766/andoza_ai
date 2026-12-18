@@ -257,6 +257,16 @@ class Settings(BaseSettings):
     # Each "design from an inspiration image" is one paid vision call; this caps a
     # user's tries per day, in its own pool (not the text designer's).
     IMAGE_DESIGN_DAILY_LIMIT: int = 10
+    # «3 variantli dizayn» (spec 2026-12-18 «AI o'zi chizgan ilhom»): one tap = 1 text + 3 image +
+    # 3 vision calls, counted once in its own pool. 0 turns it off: the panel gives the single design.
+    AI_CONCEPT_DAILY_LIMIT: int = 5
+    # The model that draws the inspiration pictures: an OpenAI image model (gpt-image-*) on
+    # OPENAI_API_KEY, or a Gemini one (gemini-*-image, imagen-*) on GEMINI_API_KEY.
+    AI_IMAGE_MODEL: str = "gpt-image-1-mini"
+    # OpenAI's low | medium | high (ignored by Gemini).
+    AI_IMAGE_QUALITY: str = "medium"
+    # Days a set and its pictures are kept.
+    AI_INSPIRATION_RETENTION_DAYS: int = 30
 
     # ------------------------------------------------------------------ #
     # Application
