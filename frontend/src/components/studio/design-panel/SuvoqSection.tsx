@@ -2,6 +2,7 @@ import type * as React from "react";
 import { useTranslation } from "react-i18next";
 import { useEffect, useMemo } from "react";
 import { useRoomStore } from "@/store/roomStore";
+import { useAuthStore } from "@/store/authStore";
 import type { WallCovering } from "@/store/roomStore";
 import { PLASTER_FINISHES, plasterTextureUrl, plasterRepeat } from "@/lib/plasterFinishes";
 import type { PlasterFinish } from "@/lib/plasterFinishes";
@@ -53,6 +54,9 @@ interface SuvoqSectionProps {
     onPick: (url: string) => void,
     libraryLabel: string,
   ) => React.ReactNode;
+  /** True when the picker would render nothing (no upload for a non-admin, no
+   *  library image): its heading goes with it. */
+  texturePickerEmpty?: boolean;
   plasterUploadCovering: (url: string) => WallCovering;
   /** Suvoq phase only: hide the wall-target chips, the generated beton
    * finishes and every mapping control — the panel is just "upload an image /
@@ -76,10 +80,11 @@ interface SuvoqSectionProps {
  */
 export function SuvoqSection({
   selectedWall, onWallChange, applyWallCovering, handleSetPaintColor,
-  renderTexturePicker, plasterUploadCovering,
+  renderTexturePicker, texturePickerEmpty = false, plasterUploadCovering,
   simplified, applySuvoqTexture, removeSuvoqTexture,
 }: SuvoqSectionProps) {
   const { t } = useTranslation();
+  const isAdmin = useAuthStore((s) => s.user?.is_admin === true);
   const wallCoverings = useRoomStore((s) => s.designState.wallCoverings);
   const geometry = useRoomStore((s) => s.geometry);
   const ceilingHeight = useRoomStore((s) => s.ceilingHeight);
@@ -124,20 +129,22 @@ export function SuvoqSection({
         <div>
           <h3 className="text-sm font-semibold text-ink mb-1">{t("studio.dp.suvoq_title")}</h3>
           <p className="text-[11px] text-ink-muted leading-snug">
-            {t("studio.dp.suvoq_text")}
+            {t(isAdmin ? "studio.dp.suvoq_text" : "studio.dp.suvoq_text_shop")}
           </p>
         </div>
 
         <PlasterLayerChips />
         <ShopPickList smetaKey="suvoq" title={t("studio.dp.shop_plaster")} />
 
-        <div className="space-y-3">
-          {renderTexturePicker(
-            'plaster',
-            (url) => applySuvoqTexture?.(url),
-            t('studio.dp.library'),
-          )}
-        </div>
+        {!texturePickerEmpty && (
+          <div className="space-y-3">
+            {renderTexturePicker(
+              'plaster',
+              (url) => applySuvoqTexture?.(url),
+              t('studio.dp.library'),
+            )}
+          </div>
+        )}
 
         <button
           onClick={() => removeSuvoqTexture?.()}
@@ -243,15 +250,17 @@ export function SuvoqSection({
         </div>
       </div>
 
-      {/* Own image — goes to the shared library so the URL keeps resolving */}
-      <div className="space-y-3">
-        <h3 className="text-sm font-semibold text-ink">{t("studio.dp.putty_image")}</h3>
-        {renderTexturePicker(
-          'plaster',
-          (url) => applyWallCovering(plasterUploadCovering(url)),
-          t('studio.dp.library'),
-        )}
-      </div>
+      {/* Own image (admins) and the library — the upload goes to the shared library so the URL keeps resolving */}
+      {!texturePickerEmpty && (
+        <div className="space-y-3">
+          <h3 className="text-sm font-semibold text-ink">{t("studio.dp.putty_image")}</h3>
+          {renderTexturePicker(
+            'plaster',
+            (url) => applyWallCovering(plasterUploadCovering(url)),
+            t('studio.dp.library'),
+          )}
+        </div>
+      )}
 
       <button
         onClick={() => handleSetPaintColor('#D8D3C8')}

@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { listStudioWallpapers, uploadWallpaper } from "@/lib/api";
 import type { FloorPatternSettings } from "@/lib/floorGeometry";
 import { useRoomStore } from "@/store/roomStore";
+import { useAuthStore } from "@/store/authStore";
 import { ExistingFinishCard } from "./ExistingFinishCard";
 import { useTranslation } from "react-i18next";
 import { FLOOR_TYPES } from "./shared";
@@ -110,6 +111,10 @@ export function FloorSection({ onSetFloorType, heatable = false }: {
     });
   }
 
+  // Own-image upload is for admins only: the Studio offers the shops' priced
+  // products (#588), and a user's own photo is a floor nobody sells.
+  const isAdmin = useAuthStore((s) => s.user?.is_admin === true);
+  const hasLibrary = (polLibrary.data?.length ?? 0) > 0;
   const fileRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -198,6 +203,8 @@ export function FloorSection({ onSetFloorType, heatable = false }: {
 
       {/* Floor image: the plank texture when a pattern is laid, otherwise the
           whole-floor image. Same 'pol' library either way. */}
+      {/* Hidden whole when it would hold nothing: no upload, no library image, none on the floor. */}
+      {(isAdmin || hasLibrary || activeTextureUrl) && (
       <div className="mt-5 space-y-2">
         <h3 className="text-sm font-semibold text-ink">
           {floorPattern ? t("studio.dp.board_texture") : t("studio.dp.floor_image")}
@@ -207,7 +214,7 @@ export function FloorSection({ onSetFloorType, heatable = false }: {
             ? t("studio.dp.board_hint")
             : t("studio.dp.floor_hint")}
         </p>
-        {polLibrary.data && polLibrary.data.length > 0 && (
+        {hasLibrary && polLibrary.data && (
           <div className="grid grid-cols-4 gap-1.5">
             {polLibrary.data.map((w) => {
               const on = activeTextureUrl === w.url;
@@ -256,6 +263,7 @@ export function FloorSection({ onSetFloorType, heatable = false }: {
             {t("studio.dp.remove_texture")}
           </button>
         )}
+        {isAdmin && (<>
         <h3 className="text-xs font-semibold text-ink-muted uppercase tracking-wide pt-1">{t("studio.oz_rasmingiz")}</h3>
         <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={handleUpload} />
         <button
@@ -272,6 +280,7 @@ export function FloorSection({ onSetFloorType, heatable = false }: {
           <span className="text-xs text-ink-muted">{t("studio.shared.rasm_format")}</span>
         </button>
         {error && <p className="text-xs text-warn leading-snug">{error}</p>}
+        </>)}
         {activeTextureUrl && (
           <div className="flex items-center gap-2">
             <img src={activeTextureUrl} alt={t("studio.dp.floor_image")} className="w-10 h-10 rounded-lg object-cover border border-line" />
@@ -287,6 +296,7 @@ export function FloorSection({ onSetFloorType, heatable = false }: {
           </div>
         )}
       </div>
+      )}
     </section>
   );
 }
