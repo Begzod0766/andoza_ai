@@ -169,10 +169,25 @@ export async function* aiBuildStream(
 }
 
 /** A whole-room design from one sentence. The plan is only a proposal: nothing is changed until the studio applies it. */
-export async function aiDesign(roomId: string, prompt: string, roomType?: string): Promise<AiDesignPlan> {
+/** A design the user has already seen for a request: «Boshqa variant» sends these back, so the next
+ *  design differs from them (prod 2026-12-18: three identical designs in a row). Shop ids, never labels. */
+export interface AiDesignAvoid {
+  wall_color: string | null;
+  paint_id: string | null;
+  wallpaper_id: string | null;
+  accent_wall: string | null;
+  accent_color: string | null;
+  floor_id: string | null;
+  floor_type: string | null;
+  lights: string[];
+}
+
+export async function aiDesign(
+  roomId: string, prompt: string, roomType?: string, avoid?: AiDesignAvoid[],
+): Promise<AiDesignPlan> {
   return apiClient<AiDesignPlan>(`/rooms/${roomId}/ai-design`, {
     method: "POST",
-    body: JSON.stringify({ prompt, room_type: roomType ?? null }),
+    body: JSON.stringify({ prompt, room_type: roomType ?? null, ...(avoid?.length ? { avoid } : {}) }),
   });
 }
 

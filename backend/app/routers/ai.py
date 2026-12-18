@@ -140,8 +140,23 @@ async def _load_wiring_meters(room_id: uuid.UUID, db: DbSession) -> float | None
 # AI designer — a whole-room design from one sentence
 # ---------------------------------------------------------------------------
 
+class AiDesignAvoid(BaseModel):
+    """A design the user has already seen for this request, as «Boshqa variant» sends it back: the
+    next one is to differ from it. Ids are the shop's product ids from the plan, never the menu labels."""
+    wall_color: str | None = Field(default=None, max_length=9)
+    paint_id: str | None = Field(default=None, max_length=64)
+    wallpaper_id: str | None = Field(default=None, max_length=64)
+    accent_wall: str | None = Field(default=None, max_length=12)
+    accent_color: str | None = Field(default=None, max_length=9)
+    floor_id: str | None = Field(default=None, max_length=64)
+    floor_type: str | None = Field(default=None, max_length=20)
+    lights: list[str] = Field(default_factory=list, max_length=8)
+
+
 class AiDesignRequest(BaseModel):
     prompt: str = Field(min_length=3, max_length=500)
+    # «Boshqa variant»: the designs this request already gave, newest last (spec 2026-12-18).
+    avoid: list[AiDesignAvoid] = Field(default_factory=list, max_length=5)
     # The room's kind as the studio has it, which may be newer than the stored rooms.room_type.
     # Used to put the pieces made for that kind of room first in the catalog the model sees;
     # left out or unknown, the stored type is used (see _design_room_type).
@@ -242,7 +257,7 @@ async def _load_shop_catalog(db: DbSession, request: Request | None) -> ShopCata
 
 async def _run_design(
     room: Room, prompt: str, room_type: str | None, db: DbSession, user_id: str,
-    image: PreparedImage | None = None, request: Request | None = None,
+    image: PreparedImage | None = None, request: Request | None = None, avoid: list[dict] | None = None,
 ) -> dict:
     """The designer's plan for *room*, as both /ai-design endpoints answer it: the live
     catalog, the room's summary, and the model's errors turned into HTTP ones."""
@@ -274,7 +289,7 @@ async def _run_design(
         log.warning("ai_design.shop_catalog_failed", error=str(exc))
         shop = None
     try:
-        plan = await design_room(prompt, summary, furniture, user_id=user_id, image=image, shop=shop)
+        plan = await design_room(prompt, summary, furniture, user_id=user_id, image=image, shop=shop, avoid=avoid)
     except BudgetExceededError as exc:
         raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=str(exc))
     except DesignError as exc:
@@ -309,7 +324,10 @@ async def ai_design(
 ) -> dict:
     _require_ai()
     room = await _get_owned_room(room_id, current_user.id, db)
-    return await _run_design(room, body.prompt, body.room_type, db, str(current_user.id), request=request)
+    return await _run_design(
+        room, body.prompt, body.room_type, db, str(current_user.id), request=request,
+        avoid=[a.model_dump() for a in body.avoid],
+    )
 
 
 @router.post(

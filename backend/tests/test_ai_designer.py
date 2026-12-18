@@ -891,7 +891,8 @@ def test_starting_plan_keeps_letters_in_an_a_to_d_room():
 
 def test_starting_plan_translates_walls_to_the_room_s_own_ids():
     start = _starting("zamonaviy", ["W1", "W2", "W3", "W4"])
-    assert start["walls"]["accent"]["wall"] == "W3"
+    # The accent goes on a wall of this room (accent_wall_for), not on the preset's own C.
+    assert start["walls"]["accent"]["wall"] in ("W1", "W2", "W3", "W4")
     assert [l["zone"] for l in start["lights"]] == ["center", "wall_W1", "corner_W3_W4"]
     neo = _starting("neoklassika", ["W1", "W2", "W3", "W4"])
     assert [l["zone"] for l in neo["lights"]] == ["center", "wall_W2", "wall_W4"]
@@ -900,7 +901,7 @@ def test_starting_plan_translates_walls_to_the_room_s_own_ids():
 def test_starting_plan_drops_what_a_smaller_room_lacks():
     start = _starting("zamonaviy", ["W1", "W2", "W3"])  # corner_CD needs a fourth wall
     assert [l["zone"] for l in start["lights"]] == ["center", "wall_W1"]
-    assert start["walls"]["accent"]["wall"] == "W3"
+    assert start["walls"]["accent"]["wall"] in ("W1", "W2", "W3")
     neo = _starting("neoklassika", ["W1", "W2", "W3"])
     assert [l["zone"] for l in neo["lights"]] == ["center", "wall_W2"]
 
@@ -1021,7 +1022,7 @@ def test_the_dark_mood_starts_from_the_dark_preset_where_it_comes_first(prompt, 
 
 def test_a_dark_request_starts_from_the_dark_plan():
     start = _starting("qorong'i, sokin mehmonxona", ["A", "B", "C", "D"])
-    assert start["walls"]["accent"] == {"wall": "C", "color": "#1a1a1a"}
+    assert start["walls"]["accent"]["color"] == "#1a1a1a" and start["walls"]["accent"]["wall"] in "ABCD"
     assert start["trim"]["ceiling"] == "border"
     assert "Boshlang'ich reja (Qorong'i)" in _message("qorong'i, sokin mehmonxona")
 
