@@ -7,8 +7,10 @@ script (scripts/wallpaper_flatten.py) and for the automatic pass on a new upload
 (app.tasks.wallpaper_flatten):
 
 * ``band_strength``: the spread of the photo's row and column light, in % of its mean.
-* ``stripe_axis``: the print itself is stripes (one direction, repeating): evening the light out
-  would take the stripes away, so such a photo is never flattened automatically.
+* ``stripe_axis``: the print itself is stripes (one direction, repeating), or long thin straight
+  lines running one way (prod «yoʻl yoʻl» and «yengi», lines over a plaster texture): evening the
+  light out takes them away or makes the photo worse, so such a photo is never flattened
+  automatically.
 * ``banding_repeats``: the banding repeats across the sheet, so it is the print's own big motif
   (a damask), not the light: left alone too.
 * ``auto_flatten_verdict``: the rule for a new upload. Flatten only when the photo bands at least
@@ -38,6 +40,15 @@ _STRIPE_MIN_RATIO = 2.0
 # A banding profile that repeats this well is the print's motif (two light bands reach ~0.5).
 _MOTIF_MIN_REPEAT = 0.6
 _WORK_SIDE = 512
+
+# Thin straight lines one way (``_line_kept``): the print's fine detail (the picture minus its blur
+# over 1/32 of the side), averaged along a run of half the side, keeps at least this share of its
+# variation along the lines... (prod 2026-12-18, 46 shop wallpapers: «yoʻl yoʻl» 0.132, «yengi»
+# 0.198, «Oboy 2» 0.296; the highest of the rest 0.114 «Вита 4247-2», 0.096 «Oleron 285652»)
+_LINES_MIN_KEPT = 0.12
+# ...and this many times what it keeps across them (yoʻl yoʻl 5.5, Вита 3.2: a texture with a
+# grain keeps a fair share both ways).
+_LINES_MIN_RATIO = 4.0
 
 
 def _gray(data: bytes) -> np.ndarray:
@@ -103,14 +114,8 @@ def _repeat(p: np.ndarray) -> float:
     return float(max(0.0, ac[dips[0] + 1:].max(initial=0.0)))
 
 
-def stripe_axis(data: bytes) -> str | None:
-    """"vertical" or "horizontal" when the print is stripes running that way, else None.
-
-    The light is taken out first (the profile minus its own average over 1/6 of the side), so a
-    photo's one or two bright bands do not count; stripes repeat across the whole sheet, and the
-    profile across them carries most of the picture's variation, which a floral or damask
-    print's does not.
-    """
+def _work_gray(data: bytes) -> np.ndarray:
+    """The picture's luminance, no bigger than ``_WORK_SIDE`` (box-averaged down)."""
     y = _gray(data)
     h, w = y.shape
     scale = min(1.0, _WORK_SIDE / max(h, w))
@@ -119,6 +124,54 @@ def stripe_axis(data: bytes) -> str | None:
             (max(2, round(w * scale)), max(2, round(h * scale))), Image.Resampling.BOX
         )
         y = np.asarray(im, dtype=np.float64)
+    return y
+
+
+def _box(a: np.ndarray, n: int, axis: int) -> np.ndarray:
+    """*a* averaged over a run of *n* (odd) along *axis*, edges mirrored."""
+    n = max(1, n) | 1
+    pad = [(0, 0), (0, 0)]
+    pad[axis] = (n // 2, n // 2)
+    c = np.cumsum(np.pad(a, pad, mode="reflect"), axis=axis, dtype=np.float64)
+    c = np.concatenate([np.zeros_like(np.take(c, [0], axis=axis)), c], axis=axis)
+    m = c.shape[axis]
+    return (np.take(c, range(n, m), axis=axis) - np.take(c, range(0, m - n), axis=axis)) / n
+
+
+def _line_kept(y: np.ndarray) -> dict[str, float]:
+    """How much of the fine detail survives a long average along each direction.
+
+    Long straight lines survive an average along themselves and vanish across; a texture's specks,
+    a floral's curves and a photo's light do not survive it either way.
+    """
+    m = min(y.shape)
+    r = max(2, m // 32)
+    detail = y - _box(_box(y, 2 * r + 1, 0), 2 * r + 1, 1)
+    total = float(detail.var())
+    if total <= 1e-6:
+        return {"horizontal": 0.0, "vertical": 0.0}
+    run = m // 2
+    return {
+        "horizontal": float(_box(detail, run, 1).var()) / total,  # along x: horizontal lines
+        "vertical": float(_box(detail, run, 0).var()) / total,
+    }
+
+
+def stripe_axis(data: bytes) -> str | None:
+    """"vertical" or "horizontal" when the print is stripes running that way, else None.
+
+    Two kinds count. Broad stripes: the light is taken out first (the profile minus its own
+    average over 1/6 of the side), so a photo's one or two bright bands do not count; stripes
+    repeat across the whole sheet, and the profile across them carries most of the picture's
+    variation, which a floral or damask print's does not. Thin lines: long straight lines one way
+    over a busy ground (``_line_kept``), which the profile misses because they are segments,
+    not full-width, and the ground's specks swamp them.
+    """
+    y = _work_gray(data)
+    kept = _line_kept(y)
+    for name, other in (("vertical", "horizontal"), ("horizontal", "vertical")):
+        if kept[name] >= _LINES_MIN_KEPT and kept[name] >= _LINES_MIN_RATIO * kept[other]:
+            return name
     total = float(y.var())
     if total <= 1e-6:
         return None
