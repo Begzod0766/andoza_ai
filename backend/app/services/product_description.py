@@ -326,3 +326,45 @@ def _sniff(data: bytes) -> str:
     if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
         return "image/webp"
     return "image/jpeg"
+
+
+# --- reading and writing rows ------------------------------------------------------------------
+
+def picture_key(kind: str, row) -> str | None:
+    """The storage key of the picture to describe: a wallpaper's own image, a floor's 3D face."""
+    from app.core.storage import storage_key_from
+
+    if kind == "oboy":
+        return storage_key_from(row.storage_key) if row.storage_key else None
+    url = row.texture_url
+    return storage_key_from(url) if url else None
+
+
+async def load_picture(kind: str, row) -> bytes | None:
+    """The picture's bytes, or None when it has none (a /media URL is read from local storage)."""
+    from app.core.storage import download_file
+
+    key = picture_key(kind, row)
+    if not key:
+        return None
+    if key.startswith("http"):
+        # A public URL that is not ours to strip (a local /media one): its path after /media/.
+        if "/media/" not in key:
+            return None
+        key = key.split("/media/", 1)[1].split("?", 1)[0]
+    return await download_file(key)
+
+
+async def save_description(kind: str, row_id, values: dict) -> None:
+    """Write the description columns of one row (only those in *values*)."""
+    from sqlalchemy import update
+
+    from app.database import AsyncSessionLocal
+    from app.models.material import Material
+    from app.models.wallpaper import Wallpaper
+
+    model = Wallpaper if kind == "oboy" else Material
+    allowed = {k: v for k, v in values.items() if k in ("ai_colors", "ai_pattern", "ai_tone", "ai_described_at")}
+    async with AsyncSessionLocal() as db:
+        await db.execute(update(model).where(model.id == row_id).values(**allowed))
+        await db.commit()
