@@ -232,3 +232,59 @@ def cleanup_user_events() -> dict:
     import asyncio
 
     return asyncio.run(cleanup_user_events_async())
+
+
+# --- AI design inspiration pictures (spec 2026-12-18 «AI o'zi chizgan ilhom») ----------------------
+
+_INSPIRATION_BATCH = 500
+
+
+async def cleanup_ai_inspiration_async(now: datetime | None = None, session_factory=None, delete=None) -> dict:
+    """Delete three-variant sets older than AI_INSPIRATION_RETENTION_DAYS, or whose room is deleted,
+    with their pictures. A picture that cannot be deleted is logged; its row goes anyway."""
+    from sqlalchemy import delete as sql_delete
+
+    from app.core.storage import delete_file
+    from app.models.ai_concept import AiConceptSet
+
+    delete = delete or delete_file
+    now = now or datetime.now(timezone.utc)
+    cutoff = now - timedelta(days=settings.AI_INSPIRATION_RETENTION_DAYS)
+    engine = None
+    if session_factory is None:
+        engine, session_factory = await _open_session()
+    rows_deleted = files = 0
+    try:
+        async with session_factory() as db:
+            gone_room = exists().where(Room.id == AiConceptSet.room_id, Room.deleted.is_(True))
+            rows = (await db.execute(
+                select(AiConceptSet.id, AiConceptSet.variants)
+                .where(or_(AiConceptSet.created_at < cutoff, gone_room))
+                .limit(_INSPIRATION_BATCH)
+            )).all()
+            for _, variants in rows:
+                for v in variants or []:
+                    key = v.get("image_key") if isinstance(v, dict) else None
+                    if not key:
+                        continue
+                    try:
+                        await delete(key)
+                        files += 1
+                    except Exception as exc:  # noqa: BLE001
+                        logger.warning("ai_inspiration_file_delete_failed", key=key, error=str(exc))
+            if rows:
+                await db.execute(sql_delete(AiConceptSet).where(AiConceptSet.id.in_([r[0] for r in rows])))
+                await db.commit()
+                rows_deleted = len(rows)
+    finally:
+        if engine is not None:
+            await engine.dispose()
+    logger.info("ai_inspiration_cleaned", sets=rows_deleted, files=files)
+    return {"sets": rows_deleted, "files": files}
+
+
+@app.task(name="app.tasks.maintenance.cleanup_ai_inspiration")
+def cleanup_ai_inspiration() -> dict:
+    import asyncio
+
+    return asyncio.run(cleanup_ai_inspiration_async())

@@ -15,7 +15,7 @@ REDIS_URL = os.getenv("REDIS_URL", "redis://localhost:6379/0")
 # every dispatched job as "Received unregistered task of type ...".
 app = Celery(
     "uytamir",
-    include=["app.tasks.media", "app.tasks.push", "app.tasks.admin_notify", "app.tasks.furniture_styles", "app.tasks.maintenance", "app.tasks.product_describe", "app.tasks.wallpaper_flatten"],
+    include=["app.tasks.media", "app.tasks.push", "app.tasks.admin_notify", "app.tasks.furniture_styles", "app.tasks.maintenance", "app.tasks.product_describe", "app.tasks.wallpaper_flatten", "app.tasks.ai_concepts"],
 )
 
 app.conf.update(
@@ -68,6 +68,12 @@ app.conf.beat_schedule = {
     "cleanup-user-events": {
         "task": "app.tasks.maintenance.cleanup_user_events",
         "schedule": crontab(hour=4, minute=45),
+    },
+    # The AI design's inspiration pictures past AI_INSPIRATION_RETENTION_DAYS, or of a deleted room
+    # (spec 2026-12-18 «AI o'zi chizgan ilhom»).
+    "cleanup-ai-inspiration": {
+        "task": "app.tasks.maintenance.cleanup_ai_inspiration",
+        "schedule": crontab(hour=5, minute=0),
     },
 }
 
