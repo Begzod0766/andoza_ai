@@ -348,3 +348,46 @@ def test_unknown_scan_mode_is_rejected(ctx):
     assert resp.status_code == 422
     assert room.room_scan is None
     assert _usage_rows(db) == []
+
+
+def _f6bae692_room_json() -> str:
+    """The real living room f6bae692 (2026-12-18) as the phone sent it, rebuilt from its stored raw."""
+    fix = json.loads((Path(__file__).parent / "fixtures" / "room_scan_f6bae692.json").read_text())
+    cap = fix["room_scan"]["raw"]["captured"]
+
+    def surf(s, cat):
+        d = list(s["dims"]) + [0.0] * (3 - len(s["dims"]))
+        return {"category": {cat: {}}, "confidence": s["c"], "dimensions": d, "transform": s["t"]}
+
+    return json.dumps({
+        "version": 1, "story": 0,
+        "walls": [surf(s, "wall") for s in cap["walls"]],
+        "doors": [surf(s, "door") for s in cap["doors"]],
+        "windows": [surf(s, "window") for s in cap["windows"]],
+        "openings": [],
+        "objects": [{**surf(o, o["category"]), "category": {o["category"]: {}}} for o in cap["objects"]],
+    })
+
+
+def test_a_floor_to_ceiling_window_is_stored_as_an_unconfirmed_check(ctx):
+    client, room, db = ctx
+    db.add = MagicMock()
+    resp = client.post(f"/api/v1/rooms/{room.id}/room-scan",
+                       data={"room_json": _f6bae692_room_json()}, files=_usdz())
+    assert resp.status_code == 200, resp.text
+    checks = resp.json()["room_scan"]["checks"]
+    assert [c["code"] for c in checks] == ["window_floor_to_ceiling"]
+    c = checks[0]
+    assert c["status"] == "unconfirmed" and c["hint"] == "curtain_or_balcony_door"
+    assert c["values"]["sill_m"] == 0.0 and c["values"]["height_m"] > 2.2
+    wall = next(w for w in room.geometry["walls"] if w["id"] == c["target"]["wall_id"])
+    assert any(e["id"] == c["target"]["element_id"] for e in wall["elements"])
+
+
+def test_an_ordinary_scan_has_no_checks(ctx):
+    client, room, db = ctx
+    db.add = MagicMock()
+    resp = client.post(f"/api/v1/rooms/{room.id}/room-scan",
+                       data={"room_json": _FIXTURE}, files=_usdz())
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["room_scan"]["checks"] == []

@@ -1,0 +1,574 @@
+{
+ "_source": "prod room f6bae692 (2026-12-18), read-only SELECT; ids, paths, times removed",
+ "room_type": "mehmonxona",
+ "ceiling_h": 2.51,
+ "geometry": {
+  "walls": [
+   {
+    "id": "0",
+    "length": 4.85,
+    "elements": [
+     {
+      "id": "6c50a414-bb4f-41c3-9284-71aa85e2ef84",
+      "type": "eshik",
+      "hinge": null,
+      "swing": null,
+      "width": 0.92,
+      "height": 2.05,
+      "sashes": null,
+      "position": 0.11278350515463917,
+      "style_id": null,
+      "door_kind": null,
+      "sill_height": 0.0,
+      "shop_photo_url": null,
+      "shop_material_id": null
+     }
+    ]
+   },
+   {
+    "id": "1",
+    "length": 3.35,
+    "elements": [
+     {
+      "id": "1d32be7e-0da2-4978-847f-741a74fbe340",
+      "type": "deraza",
+      "hinge": null,
+      "swing": null,
+      "width": 2.533,
+      "height": 2.344,
+      "sashes": null,
+      "position": 0.5073134328358209,
+      "style_id": null,
+      "door_kind": null,
+      "sill_height": 0.0,
+      "shop_photo_url": null,
+      "shop_material_id": null
+     }
+    ]
+   },
+   {
+    "id": "2",
+    "length": 4.85,
+    "elements": []
+   },
+   {
+    "id": "3",
+    "length": 3.349,
+    "elements": []
+   }
+  ],
+  "vertices": [
+   [
+    2.35,
+    5.866
+   ],
+   [
+    0.0,
+    1.623
+   ],
+   [
+    2.931,
+    0.0
+   ],
+   [
+    5.28,
+    4.243
+   ]
+  ],
+  "floor_polygon": [
+   [
+    2.35,
+    5.866
+   ],
+   [
+    0.0,
+    1.623
+   ],
+   [
+    2.931,
+    0.0
+   ],
+   [
+    5.28,
+    4.243
+   ]
+  ]
+ },
+ "room_scan": {
+  "source": "lidar",
+  "mode": "real",
+  "objects": [
+   {
+    "x": 3.7787719565406777,
+    "y": 4.849447390635795,
+    "depth": 0.39353856,
+    "width": 1.8406447,
+    "height": 0.85004985,
+    "subtype": "cabinet",
+    "category": "storage",
+    "rotation": 2.635817419756254,
+    "attributes": [
+     "StorageType.cabinet"
+    ],
+    "confidence": "medium"
+   },
+   {
+    "x": 3.105331706540677,
+    "y": 3.2335450906357948,
+    "depth": 1.1765635,
+    "width": 1.5709068,
+    "height": 0.46541762,
+    "category": "table",
+    "rotation": -2.0765715704543894,
+    "attributes": [
+     "TableShapeType.rectangular",
+     "TableType.unidentified"
+    ],
+    "confidence": "medium"
+   }
+  ],
+  "raw": {
+   "deltas": {
+    "area_m2": {
+     "raw": 16.2285,
+     "delta": 0.019,
+     "processed": 16.2475
+    },
+    "ceiling_h": 0.0,
+    "closure_gap": [
+     0.0,
+     0.0
+    ],
+    "wall_length": [
+     0.0013,
+     0.003,
+     0.0013,
+     0.003
+    ],
+    "corner_count": {
+     "raw": 4,
+     "processed": 4
+    },
+    "closure_gap_m": 0.0
+   },
+   "schema": 1,
+   "corners": [
+    [
+     2.3498,
+     5.8658
+    ],
+    [
+     0.0006,
+     1.6242
+    ],
+    [
+     2.9286,
+     0.0026
+    ],
+    [
+     5.2777,
+     4.2442
+    ]
+   ],
+   "floor_y": -1.4179,
+   "captured": {
+    "doors": [
+     {
+      "c": "medium",
+      "t": [
+       -0.4845,
+       0.0,
+       -0.8748,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.8748,
+       0.0,
+       -0.4845,
+       0.0,
+       -0.4647,
+       -0.3931,
+       1.7924,
+       1.0
+      ],
+      "dims": [
+       0.92,
+       2.0495,
+       0.0
+      ]
+     }
+    ],
+    "walls": [
+     {
+      "c": "medium",
+      "t": [
+       -0.4845,
+       0.0,
+       -0.8748,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.8748,
+       0.0,
+       -0.4845,
+       0.0,
+       -1.3744,
+       -0.1616,
+       0.1497,
+       1.0
+      ],
+      "dims": [
+       4.8487,
+       2.5125,
+       0.0
+      ]
+     },
+     {
+      "c": "medium",
+      "t": [
+       0.4845,
+       0.0,
+       0.8748,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       -0.8748,
+       0.0,
+       0.4845,
+       0.0,
+       1.5535,
+       -0.1616,
+       -1.4718,
+       1.0
+      ],
+      "dims": [
+       4.8487,
+       2.5125,
+       0.0
+      ]
+     },
+     {
+      "c": "medium",
+      "t": [
+       0.8748,
+       0.0,
+       -0.4845,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.4845,
+       0.0,
+       0.8748,
+       0.0,
+       -1.085,
+       -0.1616,
+       -2.7819,
+       1.0
+      ],
+      "dims": [
+       3.347,
+       2.5125,
+       0.0
+      ]
+     },
+     {
+      "c": "medium",
+      "t": [
+       -0.8748,
+       0.0,
+       0.4845,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       -0.4845,
+       0.0,
+       -0.8748,
+       0.0,
+       1.2641,
+       -0.1616,
+       1.4598,
+       1.0
+      ],
+      "dims": [
+       3.347,
+       2.5125,
+       0.0
+      ]
+     }
+    ],
+    "floors": [
+     [
+      [
+       -0.1999,
+       2.2705
+      ],
+      [
+       -2.549,
+       -1.9711
+      ],
+      [
+       0.3789,
+       -3.5927
+      ],
+      [
+       2.728,
+       0.649
+      ]
+     ]
+    ],
+    "objects": [
+     {
+      "c": "medium",
+      "t": [
+       -0.8748,
+       0.0,
+       0.4845,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       -0.4845,
+       0.0,
+       -0.8748,
+       0.0,
+       1.2291,
+       -0.9929,
+       1.2542,
+       1.0
+      ],
+      "dims": [
+       1.8406,
+       0.85,
+       0.3935
+      ],
+      "category": "storage",
+      "attributes": [
+       "StorageType.cabinet"
+      ]
+     },
+     {
+      "c": "medium",
+      "t": [
+       -0.4845,
+       0.0,
+       -0.8748,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.8748,
+       0.0,
+       -0.4845,
+       0.0,
+       0.5557,
+       -1.1852,
+       -0.3617,
+       1.0
+      ],
+      "dims": [
+       1.5709,
+       0.4654,
+       1.1766
+      ],
+      "category": "table",
+      "attributes": [
+       "TableShapeType.rectangular",
+       "TableType.unidentified"
+      ]
+     }
+    ],
+    "windows": [
+     {
+      "c": "medium",
+      "t": [
+       0.8748,
+       0.0,
+       -0.4845,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.4845,
+       0.0,
+       0.8748,
+       0.0,
+       -1.0622,
+       -0.2458,
+       -2.7945,
+       1.0
+      ],
+      "dims": [
+       2.5326,
+       2.3443,
+       0.0
+      ]
+     },
+     {
+      "c": "medium",
+      "t": [
+       -0.8748,
+       0.0,
+       0.4845,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       -0.4845,
+       0.0,
+       -0.8748,
+       0.0,
+       1.3719,
+       0.0949,
+       1.4,
+       1.0
+      ],
+      "dims": [
+       0.9936,
+       0.552,
+       0.0
+      ]
+     }
+    ],
+    "openings": [],
+    "sections": [
+     {
+      "label": "diningRoom",
+      "story": 0,
+      "center": [
+       0.3713,
+       -0.114,
+       -0.1109
+      ]
+     },
+     {
+      "label": "kitchen",
+      "story": 0,
+      "center": [
+       -0.8227,
+       -0.114,
+       -2.1402
+      ]
+     }
+    ]
+   },
+   "openings": [
+    {
+     "type": "eshik",
+     "wall": 0,
+     "width": 0.92,
+     "height": 2.0495,
+     "position": 0.1127,
+     "confidence": "medium",
+     "sill_height": 0.0
+    },
+    {
+     "type": "deraza",
+     "wall": 1,
+     "width": 2.5326,
+     "height": 2.3443,
+     "position": 0.5074,
+     "confidence": "medium",
+     "sill_height": 0.0
+    },
+    {
+     "type": "deraza",
+     "wall": 3,
+     "width": 0.9936,
+     "height": 0.552,
+     "position": 0.4637,
+     "confidence": "medium",
+     "sill_height": 1.2368
+    }
+   ],
+   "ceiling_h": 2.5125,
+   "wall_heights": [
+    2.5125,
+    2.5125,
+    2.5125,
+    2.5125
+   ],
+   "wall_lengths": [
+    4.8487,
+    3.347,
+    4.8487,
+    3.347
+   ]
+  },
+  "finish_analysis": {
+   "floor": {
+    "type": "carpet",
+    "color": "#D6CFC4",
+    "confidence": 0.7
+   },
+   "walls": {
+    "0": {
+     "kind": "oboy",
+     "color": "#E1CFC5",
+     "confidence": 0.9
+    },
+    "1": {
+     "kind": "other",
+     "color": "#D3CFCF",
+     "confidence": 0.8
+    },
+    "2": {
+     "kind": "tile",
+     "color": "#E4D6C7",
+     "confidence": 0.9,
+     "tile_height_mm": 2500
+    },
+    "3": {
+     "kind": "other",
+     "color": "#E2D5C5",
+     "confidence": 0.9
+    }
+   },
+   "source": "scan_frames",
+   "ceiling": {
+    "kind": "plain",
+    "color": "#D0D0D0",
+    "confidence": 0.8
+   },
+   "objects": [
+    {
+     "x": 0.5,
+     "type": "tv",
+     "count": 1,
+     "mount": "wall",
+     "wall_id": "3",
+     "height_m": 1.5,
+     "confidence": 0.9
+    }
+   ],
+   "equipment": [
+    {
+     "x": 3.798,
+     "y": 5.024,
+     "type": "tv",
+     "depth": 0.07,
+     "label": "Televizor",
+     "width": 1.2,
+     "height": 0.7,
+     "wall_id": "3",
+     "rotation": 2.6358,
+     "elevation": 1.5
+    }
+   ],
+   "chair_kind": null
+  }
+ }
+}

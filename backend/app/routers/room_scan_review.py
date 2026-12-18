@@ -26,6 +26,7 @@ from app.services.llm import BudgetExceededError
 from app.services.room_finish import (
     SURFACE_KINDS, analyze_finish, captured_wall_ids, charge_finish,
 )
+from app.services.room_scan_checks import finish_checks, guard_finish, merge_checks
 from app.services.room_scan_extras import apply_chair_kind, equipment_boxes, merge_table_rows
 from app.services.room_scan_match import CatalogPick, match_scan_objects
 from app.services.smeta import _is_kitchen
@@ -178,10 +179,15 @@ async def _run_finish(room, db, current_user, source: str, images, wall_ids,
             logger.exception("equipment boxes failed room=%s", rid)
             boxes = []
         result = {**result, "equipment": boxes}
+    # Tile on a living room's wall (marble-look wallpaper, f6bae692): kept «unconfirmed» below the
+    # pre-tick confidence, never taken in silence (room_scan_checks).
+    checks = finish_checks(result, room.room_type)
+    result = guard_finish(result, checks)
     await _lock_fresh(room, db)
     room.room_scan = {
         **room.room_scan, "finish_analysis": result, "finish_status": "done",
         "finish_status_at": datetime.now(timezone.utc).isoformat(), "finish_review_done": False,
+        "checks": merge_checks(room.room_scan.get("checks"), checks, "finish"),
     }
     await db.commit()
     return {"finish_analysis": result, "finish_review_done": False}
