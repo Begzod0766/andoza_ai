@@ -4,7 +4,7 @@ import { withStageTag } from "@/lib/stageView";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  updateRoom, listWallpapers, uploadWallpaper, deleteWallpaper,
+  updateRoom, listStudioWallpapers, uploadWallpaper, deleteWallpaper,
 } from "@/lib/api";
 import type { Room, Wallpaper } from "@/lib/api";
 import { useAuthStore } from "@/store/authStore";
@@ -154,7 +154,7 @@ export function DesignPanel({ room, phase, selectedWall, onWallChange, selectedL
 
   const { data: wallpapers = [] } = useQuery<Wallpaper[]>({
     queryKey: ["wallpapers", libraryScope],
-    queryFn: () => listWallpapers({ kind: libraryScope }),
+    queryFn: () => listStudioWallpapers(libraryScope),
     staleTime: 60_000,
   });
   const [wallpaperBusy, setWallpaperBusy] = React.useState(false);

@@ -46,7 +46,7 @@ import { ELECTRICAL_DIMS } from "./three-d/constants";
 import { clearOfOpenings } from "@/lib/electricalClearance";
 import { windowSpotKey, restylesExisting, type StyledWindow } from "@/lib/windowSpot";
 import { windowStyleSize } from "@/lib/windowStyles";
-import { listWallpapers, type Wallpaper as WallpaperEntry } from "@/lib/api";
+import { listStudioWallpapers, type Wallpaper as WallpaperEntry } from "@/lib/api";
 import { resolveTargetWall } from "@/components/studio/design-panel/shared";
 import { LIGHT_TYPES } from "@/lib/lightCatalog";
 import type { PlacedElectrical } from "@/store/roomStore";
@@ -1024,7 +1024,7 @@ export default function ThreeDPage() {
   // and the panel share one cache entry and an upload in either shows in both.
   const { data: wallpapers = [] } = useQuery<WallpaperEntry[]>({
     queryKey: ['wallpapers', 'oboy'],
-    queryFn: () => listWallpapers({ kind: 'oboy' }),
+    queryFn: () => listStudioWallpapers('oboy'),
     staleTime: 60_000,
   });
   // The shops' tiles for the floor's and the wall's «Kafel» rings (2026-12-17): the same queries the Pol

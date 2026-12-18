@@ -1,7 +1,7 @@
 import { useRef, useState, type ChangeEvent } from "react";
 import { textureThumbProps } from "@/lib/sharedWallTexture";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { listWallpapers, uploadWallpaper } from "@/lib/api";
+import { listStudioWallpapers, uploadWallpaper } from "@/lib/api";
 import type { FloorPatternSettings } from "@/lib/floorGeometry";
 import { useRoomStore } from "@/store/roomStore";
 import { ExistingFinishCard } from "./ExistingFinishCard";
@@ -87,7 +87,7 @@ export function FloorSection({ onSetFloorType, heatable = false }: {
    *  its own 'pol' bucket, so floor images never show up in a wall picker. */
   const polLibrary = useQuery({
     queryKey: ["wallpapers", "pol"],
-    queryFn: () => listWallpapers({ kind: "pol" }),
+    queryFn: () => listStudioWallpapers("pol"),
     staleTime: 60_000,
   });
 

@@ -1,3 +1,4 @@
+import { isOfferedFurniture } from "@/lib/catalogOffer";
 import * as React from "react"
 import { Check, ImagePlus } from "lucide-react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
@@ -365,7 +366,7 @@ export function AiBuilderSheet({ open, onOpenChange, onSave, roomId, aptId, room
     if (roomsBusy || !wantsSomething) return
     // The bed is picked to fit the room's size, read as the backend reads it for the AI.
     const roomSize = roomSizeOf(useRoomStore.getState().geometry)
-    const next = presetPlan(id, catalogFurniture, roomType, wallIds ? wallIds.split('|') : undefined, roomSize)
+    const next = presetPlan(id, catalogFurniture.filter(isOfferedFurniture), roomType, wallIds ? wallIds.split('|') : undefined, roomSize)
     if (!next) return
     setError("")
     const nextParts = { ...wanted, furniture: wanted.furniture && next.furniture.length > 0 }

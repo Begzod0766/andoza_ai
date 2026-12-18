@@ -66,6 +66,13 @@ export async function listWallpapers(params: { store_id?: string; kind?: string 
   return all;
 }
 
+/** The Studio's photo choice (owner, 2026-12-18): only the shops' images, the ones a user can buy,
+ * for every scope (oboy, pol, suvoq, shpaklovka). The admin library (no `store_id`) stays in the
+ * database and on the surfaces it is already on, but is no longer offered. */
+export async function listStudioWallpapers(kind: "oboy" | "pol" | "suvoq" | "shpaklovka" = "oboy"): Promise<Wallpaper[]> {
+  return (await listWallpapers({ kind })).filter((w) => w.store_id != null);
+}
+
 /** Admins only: the library across every moderation status (the public list shows approved only). */
 export async function listAllWallpapers(params: { store_id?: string; kind?: string } = {}): Promise<Wallpaper[]> {
   const PER_PAGE = 100;
