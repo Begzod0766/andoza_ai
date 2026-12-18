@@ -141,7 +141,10 @@ const mountOf = (type: string) => LIGHT_TYPES.find((t) => t.id === type)?.mount
 
 export function bathroomWalls(walls: AiDesignPlan['walls']): AiDesignPlan['walls'] {
   const main = walls.main
-  return main?.type === 'oboy' ? { ...walls, main: { type: 'paint', color: main.base_color } } : walls
+  if (main?.type === 'oboy') return { ...walls, main: { type: 'paint', color: main.base_color } }
+  // A shop wallpaper is no bathroom's either: painted its own main colour instead.
+  if (main?.type === 'shop_oboy') return { ...walls, main: { type: 'paint', color: main.colors[0] ?? '#f2f0eb' } }
+  return walls
 }
 
 export function bathroomLights(lights: AiDesignPlan['lights']): AiDesignPlan['lights'] {

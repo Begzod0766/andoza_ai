@@ -2,6 +2,7 @@ import { apiClient, BASE_URL, handleUnauthorized, languageHeaders } from "./clie
 import type { CeilingDesignId, CeilingSettings } from "@/lib/ceilingDesigns";
 import type { TrimState } from "@/lib/trimProfiles";
 import type { FurnitureRole } from "@/lib/furnitureRole";
+import type { Material } from "./materials";
 
 // ---------- AI types ----------
 
@@ -40,16 +41,70 @@ export interface DesignTrim {
   cornice: TrimState | null;
 }
 
+/** A seller's wallpaper the AI design chose (spec 2026-12-18): put on like the ring's shop wallpaper pick. */
+export interface AiShopWallpaper {
+  type: "shop_oboy";
+  id: string;
+  name: string;
+  store_name: string | null;
+  price_uzs: number | null;
+  url: string;
+  width_cm: number | null;
+  rapport_cm: number | null;
+  colors: string[];
+  ai_pattern: string | null;
+}
+
+/** A shop floor the AI design chose: laid like a hand pick (applyShopFloorProduct). */
+export interface AiShopFloor {
+  type: "shop_floor";
+  id: string;
+  name: string;
+  store_name: string | null;
+  price_uzs: number | null;
+  unit: string | null;
+  category: string;
+  /** The studio's floor type for it: laminate, parquet or tile. */
+  floor_type: "laminate" | "parquet" | "tile";
+  image_url: string | null;
+  colors: string[];
+  ai_pattern: string | null;
+  material: Material;
+  pattern: null;
+  tint: null;
+}
+
+/** Paint; the server ties it to a shop paint (material_id and the product's name and price) when the shop has one. */
+export interface AiPaint {
+  type: "paint";
+  color: string;
+  material_id?: string;
+  name?: string;
+  store_name?: string | null;
+  price_uzs?: number | null;
+  unit?: string | null;
+  image_url?: string | null;
+}
+
+export type AiPlanFloor = { type: string; pattern: string | null; tint: string | null };
+
+export function isShopFloor(floor: AiPlanFloor | AiShopFloor | null | undefined): floor is AiShopFloor {
+  return floor?.type === "shop_floor";
+}
+
 export interface AiDesignPlan {
   title: string;
   summary: string;
   walls: {
     main?:
-      | { type: "paint"; color: string }
-      | { type: "oboy"; pattern: string; base_color: string; accent_color: string };
+      | AiPaint
+      | { type: "oboy"; pattern: string; base_color: string; accent_color: string }
+      | AiShopWallpaper;
     accent?: { wall: string; color: string };
   };
-  floor: { type: string; pattern: string | null; tint: string | null } | null;
+  floor: AiPlanFloor | AiShopFloor | null;
+  /** Where a shop product was put in as the closest to what was asked, in plain Uzbek. */
+  shop_notes?: string[];
   lights: Array<{ type: string; zone: string }>;
   furniture: Array<{ id: string; name: string; role?: FurnitureRole; zone?: string }>;
   /** The ceiling profile, the skirting and the cornice (a null cornice takes it off). A ready-made
