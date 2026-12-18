@@ -276,7 +276,7 @@ from tests.test_estimate_router import _Result, _as, _db, _room, _user, client  
 
 def _furniture_row(**kw):
     d = dict(id=uuid.uuid4(), name_uz="Divan", category="divan", room_type="mehmonxona", placement="pol",
-             footprint_w=210, footprint_d=95, styles=[])
+             footprint_w=210, footprint_d=95, styles=[], store_id=uuid.uuid4())
     d.update(kw)
     return SimpleNamespace(**d)
 
