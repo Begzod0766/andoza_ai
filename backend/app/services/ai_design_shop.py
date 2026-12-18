@@ -175,11 +175,13 @@ def _ranked(items: list[dict], want: Wanted, cap: int) -> list[dict]:
 
 def shop_menus(catalog: ShopCatalog | None, prompt: str, room_type: str | None, cap: int = MAX_SHOP_MENU) -> ShopMenus:
     """The labelled wallpaper and floor menus for *prompt* in a room of *room_type*. A wet room is
-    offered tiles only (when the shop has any); a dry one boards first, tiles after."""
+    offered tiles only (when the shop has any); a dry one boards first, tiles after. A bathroom is
+    offered no wallpaper."""
     if catalog is None:
         return ShopMenus([], [], {}, {})
     want, floor_want = wants_for(prompt)
-    walls = _ranked(catalog.wallpapers, want, cap)
+    # No wallpaper in a bathroom (the studio paints a bathroom's walls): its walls get paint.
+    walls = [] if room_type == "hammom" else _ranked(catalog.wallpapers, want, cap)
     floors = list(catalog.floors)
     tiles = [f for f in floors if f.get("category") == "plitka"]
     if room_type in _WET_ROOMS and tiles:

@@ -277,6 +277,10 @@ def validate_plan(
             label = None
         item = shop_.pick(label, o_menu, want, "oboy", plan.shop_notes, warn, asked=wall_want)
         plan.walls["main"] = shop_.wallpaper_entry(item)
+    elif main.get("type") == "shop_oboy" and _hex(main.get("want_color")):
+        # No wallpaper offered (none in the shop, or a bathroom): the colour it wanted, painted.
+        color = _hex(main.get("want_color"))
+        plan.walls["main"] = shop_.paint_entry(color, shop_.tie_paint(color, paints or []))
     elif main.get("type") == "shop_oboy":
         warn("Do'konda oboy yo'q, devor o'zgarmadi")
     elif main.get("type") == "oboy" and main.get("pattern") in OBOY_PATTERNS:

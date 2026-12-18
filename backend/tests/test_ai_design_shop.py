@@ -227,3 +227,13 @@ def test_summary_naming_the_replaced_product_loses_that_sentence():
     wrong = reconcile_summary(p, [], {}, {})
     assert any("Roza" in w for w in wrong)
     assert "Roza" not in p.summary
+
+
+def test_a_bathroom_is_offered_no_wallpaper_and_gets_paint():
+    # Live: «hammom, oq kafel» put «Oq Tekstura» wallpaper on bathroom walls the studio paints.
+    menus = shop.shop_menus(CATALOG, "hammom, oq kafel", "hammom")
+    assert menus.o_by_label == {} and menus.o_lines == []
+    p = ad.validate_plan({"walls": {"main": {"type": "shop_oboy", "id": "O1", "want_color": "#f2f2f0"}}},
+                         {}, WALLS, shop=menus, paints=CATALOG.paints, prompt="hammom, oq kafel")
+    assert p.walls["main"]["type"] == "paint"
+    assert p.walls["main"]["color"] == "#f2f2f0"
