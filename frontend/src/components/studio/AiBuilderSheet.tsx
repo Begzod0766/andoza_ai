@@ -7,6 +7,10 @@ import { Dialog } from "@/components/ui/Dialog"
 import { useTranslation } from "react-i18next"
 import i18n from "@/i18n"
 import { aiDesign, aiDesignFromImage, aiDesignFromPin, findPinUrl, getRooms, looksLikePinUrl } from "@/lib/api"
+import { conceptRefusal, getLatestAiConcepts, retryAiConceptVariant, startAiConcepts } from "@/lib/api"
+import type { AiConceptVariant, ConceptKind } from "@/lib/api"
+import { useAiConceptSet } from "@/hooks/useAiConceptSet"
+import { AiConceptCards, AiConceptThumbs } from "./AiConceptCards"
 import type { AiDesignAvoid } from "@/lib/api"
 import { avoidOf } from "@/lib/aiDesignVariants"
 import type { AiDesignPlan } from "@/lib/api"
@@ -16,7 +20,7 @@ import { useRoomStore } from "@/store/roomStore"
 import { ALL_PARTS, applyDesignPlan, restoreDesign, snapshotDesign } from "@/lib/aiDesign"
 import type { AppliedCounts, DesignParts, DesignSnapshot } from "@/lib/aiDesign"
 import { lightType } from "@/lib/lightCatalog"
-import { presetPlan, roomSizeOf } from "@/lib/aiDesignPresets"
+import { DESIGN_PRESETS, presetPlan, roomSizeOf } from "@/lib/aiDesignPresets"
 import { PresetCards } from "@/components/studio/PresetCards"
 import { summaryWithout } from "@/lib/aiSummary"
 import { ceilingDesign } from "@/lib/ceilingDesigns"
@@ -163,7 +167,7 @@ export function mergeRoomsUndo(before: RoomsUndo | null, written: RoomsUndo): Ro
 export function AiBuilderSheet({ open, onOpenChange, onSave, roomId, aptId, roomType: roomTypeProp, initialPinUrl }: AiBuilderSheetProps) {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
-  const { gate, promptIfRequired } = useGuestGate()
+  const { guest, gate, promptIfRequired } = useGuestGate()
   // The apartment's rooms, shared with the studio's own list (`useFlatRooms`).
   const { data: aptRooms } = useQuery({
     queryKey: ["apt-rooms", aptId],
@@ -191,6 +195,14 @@ export function AiBuilderSheet({ open, onOpenChange, onSave, roomId, aptId, room
   const fileInput = React.useRef<HTMLInputElement>(null)
   const [running, setRunning] = React.useState(false)
   const [plan, setPlan] = React.useState<AiDesignPlan | null>(null)
+  // The three variants with the pictures the AI drew (spec 2026-12-18): filled by polling while they run.
+  const { set: concepts, replace: setConcepts } = useAiConceptSet()
+  const [appliedKind, setAppliedKind] = React.useState<ConceptKind | null>(null)
+  // «Bugungi 3 variantli dizaynlar tugadi»: the single design is given instead, and this says why.
+  const [limitNote, setLimitNote] = React.useState("")
+  // The fallback plan of a set already put in the room: not applied twice.
+  const fallbackDone = React.useRef<string | null>(null)
+  const latestAsked = React.useRef<string | null>(null)
   // The designs this same request already gave: "Boshqa variant" sends them, so the next one differs.
   const seen = React.useRef<{ key: string; avoid: AiDesignAvoid[] }>({ key: "", avoid: [] })
   const [parts, setParts] = React.useState<DesignParts>(ALL_PARTS)
@@ -236,7 +248,19 @@ export function AiBuilderSheet({ open, onOpenChange, onSave, roomId, aptId, room
     setNotice("")
     setConfirmRooms(false)
     setFurnitureOffByUser(false)
-  }, [roomId])
+    setConcepts(null)
+    setAppliedKind(null)
+  }, [roomId, setConcepts])
+
+  // Opening the panel on a room with a recent set shows it again: no request to the AI, no charge.
+  React.useEffect(() => {
+    if (!open || guest || concepts || latestAsked.current === roomId) return
+    latestAsked.current = roomId
+    const forRoom = roomId
+    getLatestAiConcepts(roomId)
+      .then((found) => { if (found && roomIdRef.current === forRoom) setConcepts(found) })
+      .catch(() => undefined)
+  }, [open, guest, concepts, roomId, setConcepts])
   const onSaveRef = React.useRef(onSave)
   onSaveRef.current = onSave
   // Saves go one after another: a second design applied while the first is still being saved must not be skipped.
@@ -325,7 +349,66 @@ export function AiBuilderSheet({ open, onOpenChange, onSave, roomId, aptId, room
   }
 
   // No new design while the other rooms are being written from this one.
-  const canSend = !running && !roomsBusy && wantsSomething && (pinUrl !== null || image !== null || prompt.trim().length >= 3)
+  const conceptsRunning = concepts?.status === "running"
+  const canSend = !running && !conceptsRunning && !roomsBusy && wantsSomething && (pinUrl !== null || image !== null || prompt.trim().length >= 3)
+
+  /**
+   * Starts the three variants for *text*: true when it started (the cards fill in the panel), false
+   * when the server would not (off, today's used up, AI down): the caller then gives the single
+   * design. A guest is never sent here: the gate asked them to sign up already.
+   */
+  async function startConcepts(text: string): Promise<boolean> {
+    try {
+      const started = await startAiConcepts(roomId, text, roomType, concepts?.id)
+      setConcepts(started)
+      setAppliedKind(null)
+      return true
+    } catch (err) {
+      if (promptIfRequired(err)) return true
+      if (conceptRefusal(err) === "ai_concepts_limit") setLimitNote(t("ai.konsepsiya_limit"))
+      return false
+    }
+  }
+
+  /** A single plan (a picture, a pin, the fallback of a set, or no three variants today): shown and put in. */
+  async function showSingle(next: AiDesignPlan) {
+    const nextParts = {
+      walls: wanted.walls && !!next.walls.main, floor: wanted.floor && !!next.floor,
+      lights: wanted.lights && next.lights.length > 0, furniture: wanted.furniture && next.furniture.length > 0,
+    }
+    setFurnitureOffByUser(!wanted.furniture)
+    setPlan(next)
+    setParts(nextParts)
+    newSource({ kind: "ai", plan: next, wallIds: wallIds ? wallIds.split("|") : [] })
+    // The sheet covers and dims the room: close it to show the design.
+    close()
+    await commit(next, nextParts)
+  }
+
+  /** A card's «Qo'llash»: that variant replaces whatever variant is in the room. */
+  async function applyVariant(variant: AiConceptVariant) {
+    if (!variant.plan || roomsBusy) return
+    setAppliedKind(variant.kind)
+    await showSingle(variant.plan)
+  }
+
+  async function retryVariant(kind: ConceptKind) {
+    if (!concepts) return
+    setError("")
+    try {
+      setConcepts(await retryAiConceptVariant(concepts.id, kind))
+    } catch (err) {
+      setError(errorText(err))
+    }
+  }
+
+  // No picture could be drawn: the server made the single design instead, and it is shown as one.
+  React.useEffect(() => {
+    if (concepts?.status !== "fallback" || !concepts.fallback_plan || fallbackDone.current === concepts.id) return
+    fallbackDone.current = concepts.id
+    void showSingle(concepts.fallback_plan)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [concepts?.status, concepts?.id])
 
   async function generate(e?: React.FormEvent) {
     e?.preventDefault()
@@ -336,6 +419,14 @@ export function AiBuilderSheet({ open, onOpenChange, onSave, roomId, aptId, room
     setError("")
     setNotice("")
     track("ai_build_started", { source: pinUrl ? "pin" : image ? "image" : "text" })
+    // Words alone: three variants with the pictures the AI draws, when the server offers them today.
+    if (!pinUrl && !image) {
+      const started = await startConcepts(prompt.trim())
+      if (started) {
+        setRunning(false)
+        return
+      }
+    }
     let next: AiDesignPlan
     const key = `${roomId}|${roomType ?? ""}|${prompt.trim()}`
     const avoid = plan && seen.current.key === key ? seen.current.avoid : []
@@ -357,22 +448,31 @@ export function AiBuilderSheet({ open, onOpenChange, onSave, roomId, aptId, room
       setRunning(false)
     }
     seen.current = pinUrl || image ? { key: "", avoid: [] } : { key, avoid: [...avoid, avoidOf(next)].slice(-3) }
-    const nextParts = {
-      walls: wanted.walls && !!next.walls.main, floor: wanted.floor && !!next.floor,
-      lights: wanted.lights && next.lights.length > 0, furniture: wanted.furniture && next.furniture.length > 0,
-    }
-    setFurnitureOffByUser(!wanted.furniture)
-    setPlan(next)
-    setParts(nextParts)
-    newSource({ kind: "ai", plan: next, wallIds: wallIds ? wallIds.split("|") : [] })
-    // The sheet covers and dims the room: close it to show the design.
-    close()
-    await commit(next, nextParts)
+    setAppliedKind(null)
+    await showSingle(next)
   }
 
-  /** A ready-made style: no request, so it works with the AI down and costs nothing. */
+  /**
+   * A ready-made style. A signed-up user gets three AI variants of it (spec 2026-12-18); a guest, or
+   * when the server offers none today, gets the style itself: no request, it works with the AI down.
+   */
   async function usePreset(id: string) {
-    if (roomsBusy || !wantsSomething) return
+    if (roomsBusy || running || conceptsRunning || !wantsSomething) return
+    const preset = DESIGN_PRESETS.find((p) => p.id === id)
+    if (preset && !guest) {
+      const text = t(preset.labelKey)
+      setRunning(true)
+      setError("")
+      setNotice("")
+      const started = await startConcepts(text)
+      setRunning(false)
+      if (started) {
+        // «Boshqa variant» asks again from the words tab, with the style's name as the request.
+        setPrompt(text)
+        setTab("words")
+        return
+      }
+    }
     // The bed is picked to fit the room's size, read as the backend reads it for the AI.
     const roomSize = roomSizeOf(useRoomStore.getState().geometry)
     const next = presetPlan(id, catalogFurniture.filter(isOfferedFurniture), roomType, wallIds ? wallIds.split('|') : undefined, roomSize)
@@ -448,6 +548,7 @@ export function AiBuilderSheet({ open, onOpenChange, onSave, roomId, aptId, room
     if (!undo || roomsInFlight.current) return
     restoreDesign(undo)
     setUndo(null)
+    setAppliedKind(null)
     setPlan(null)
     setApplied(null)
     setSource(null)
@@ -670,9 +771,15 @@ export function AiBuilderSheet({ open, onOpenChange, onSave, roomId, aptId, room
             disabled={!canSend}
             className="w-full rounded-full bg-gradient-to-br from-[#6C87F2] to-[#3B63DE] py-3 text-sm font-semibold text-white shadow-soft-accent transition-[box-shadow,transform] duration-200 ease-out hover:-translate-y-[1px] active:scale-[0.97] disabled:opacity-60 disabled:hover:translate-y-0"
           >
-            {running ? t("ai.oylayapti") : plan ? t("ai.boshqa_variant") : pinUrl ? t("ai.pindan_yarat") : image ? t("ai.rasmdan_yarat") : t("ai.dizayn_yarat")}
+            {running || conceptsRunning ? t("ai.oylayapti") : plan || concepts ? t("ai.boshqa_variant") : pinUrl ? t("ai.pindan_yarat") : image ? t("ai.rasmdan_yarat") : t("ai.dizayn_yarat")}
           </button>
         </form>
+
+        {limitNote && <p role="status" className="text-xs text-amber-700">{limitNote}</p>}
+
+        {concepts && concepts.status !== "fallback" && tab !== "image" && (
+          <AiConceptCards set={concepts} appliedKind={appliedKind} onApply={(v) => void applyVariant(v)} onRetry={(k) => void retryVariant(k)} disabled={roomsBusy} />
+        )}
 
         {error && !running && (
           <div role="alert" className="space-y-1">
@@ -797,8 +904,12 @@ export function AiBuilderSheet({ open, onOpenChange, onSave, roomId, aptId, room
         <div className="min-w-0 flex-1 basis-[11rem]">
           {undo && <p className="truncate text-sm font-bold text-gray-900">{plan?.title ?? t("ai.qollandi_sarlavha")}</p>}
           <p className="text-xs leading-snug text-gray-600">{notice}</p>
+          {limitNote && <p className="text-xs leading-snug text-amber-700">{limitNote}</p>}
           {roomsNotice && <p className="text-xs leading-snug text-gray-600">{roomsNotice}</p>}
         </div>
+        {undo && concepts && appliedKind && (
+          <AiConceptThumbs set={concepts} appliedKind={appliedKind} onApply={(v) => void applyVariant(v)} disabled={roomsBusy} />
+        )}
         <div className="ml-auto flex flex-wrap items-center justify-end gap-1">
         {canApplyToRooms && (
           <button type="button" disabled={roomsBusy} onClick={() => setConfirmRooms(true)} className="rounded-full bg-[#3B63DE]/10 px-3 py-1.5 text-xs font-semibold text-[#2F55D4] hover:bg-[#3B63DE]/20 disabled:opacity-60">
