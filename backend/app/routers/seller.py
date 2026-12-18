@@ -26,6 +26,7 @@ from app.api.v1.deps import CurrentUser, DbSession, registered_user
 from app.core.storage import absolute_media_url, upload_file
 from app.database import run_after_commit
 from app.core.model_files import is_glb_with_meshes, model_keys, served_key
+from app.services.product_describe_queue import enqueue_describe_after_commit
 from app.services.furniture_style_queue import enqueue_style_after_commit
 from app.services.model_optimize_queue import enqueue_optimize_after_commit
 from app.services.wallpaper_optimize import stored_form
@@ -655,6 +656,9 @@ async def update_wallpaper(
         await _flush_new_image(db)
     else:
         await db.flush()
+    if w.status == "approved" and (flattened is not None or new_image is not None):
+        # The picture changed on a live oboy: described again for the AI designer.
+        enqueue_describe_after_commit(db, "oboy", str(w.id))
     logger.info("seller_wallpaper_updated", id=str(w.id), user_id=str(current_user.id))
     if resubmit:
         notify_admin(

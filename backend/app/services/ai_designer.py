@@ -28,6 +28,8 @@ from typing import Any
 import structlog
 
 from app.config import settings
+from app.services import ai_design_shop as shop_
+from app.services.ai_design_shop import ShopCatalog, ShopMenus
 from app.services.ai_design_text import _ANY_COLOUR, describe_plan, reconcile_summary
 from app.services.design_presets import load_presets, trim_profiles
 from app.services.design_image import PreparedImage
@@ -180,6 +182,9 @@ class DesignPlan:
     # The id of the ready-made style the plan started from (the room type's default included);
     # None when there was none, as with an image and no named style.
     style: str | None = None
+    # Where a shop product was put in as the closest to what was asked (spec 2026-12-18): one plain
+    # Uzbek sentence each, also at the end of the summary.
+    shop_notes: list[str] = field(default_factory=list)
 
     def is_empty(self) -> bool:
         return not (self.walls or self.floor or self.lights or self.furniture or self.trim)
@@ -233,6 +238,7 @@ def _clip_summary(text: str) -> str:
 def validate_plan(
     data: dict, furniture_by_label: dict[str, dict], wall_ids: list[str], max_furniture: int = MAX_FURNITURE,
     starting_preset: dict | None = None, fixed_roles: frozenset[str] = frozenset(),
+    shop: ShopMenus | None = None, paints: list[dict] | None = None, prompt: str = "",
 ) -> DesignPlan:
     """Keep only what the studio can apply; note what was dropped. Never raises on a bad
     field, only when nothing at all is left. *wall_ids* are the room's own wall ids;
@@ -249,7 +255,24 @@ def validate_plan(
     # --- walls ---
     walls = data.get("walls") if isinstance(data.get("walls"), dict) else {}
     main = walls.get("main") if isinstance(walls.get("main"), dict) else {}
-    if main.get("type") == "oboy" and main.get("pattern") in OBOY_PATTERNS:
+    wall_want, floor_want = shop_.wants_for(prompt)
+    o_menu = shop.o_by_label if shop else {}
+    p_menu = shop.p_by_label if shop else {}
+    if o_menu and main.get("type") in ("shop_oboy", "oboy"):
+        # A shop's wallpaper, never an invented pattern while the shop has one (an old-style answer is
+        # turned into the closest product).
+        if main.get("type") == "shop_oboy":
+            want = shop_._model_want(main, wall_want)
+            label = main.get("id") if main.get("id") is not None else ""
+        else:
+            old = shop_.from_old_oboy(main)
+            want = shop_.Wanted(wall_want.colors or old.colors, wall_want.patterns or old.patterns, wall_want.tone)
+            label = None
+        item = shop_.pick(label, o_menu, want, "oboy", plan.shop_notes, warn)
+        plan.walls["main"] = shop_.wallpaper_entry(item)
+    elif main.get("type") == "shop_oboy":
+        warn("Do'konda oboy yo'q, devor o'zgarmadi")
+    elif main.get("type") == "oboy" and main.get("pattern") in OBOY_PATTERNS:
         base, accent = _hex(main.get("base_color")), _hex(main.get("accent_color"))
         if base and accent:
             plan.walls["main"] = {"type": "oboy", "pattern": main["pattern"], "base_color": base, "accent_color": accent}
@@ -258,7 +281,7 @@ def validate_plan(
     elif main.get("type") == "paint" or ("color" in main and "type" not in main):
         color = _hex(main.get("color"))
         if color:
-            plan.walls["main"] = {"type": "paint", "color": color}
+            plan.walls["main"] = shop_.paint_entry(color, shop_.tie_paint(color, paints or []))
         else:
             warn("Devor rangi noto'g'ri, o'tkazib yuborildi")
     elif main:
@@ -269,7 +292,24 @@ def validate_plan(
 
     # --- floor ---
     floor = data.get("floor")
-    if isinstance(floor, dict) and floor.get("type") in FLOOR_TYPES:
+    old_shop_floor = isinstance(floor, dict) and floor.get("type") in shop_.OLD_FLOOR_CATEGORY
+    if p_menu and isinstance(floor, dict) and (floor.get("type") == "shop_floor" or old_shop_floor):
+        if floor.get("type") == "shop_floor":
+            item = shop_.pick(
+                floor.get("id") if floor.get("id") is not None else "", p_menu,
+                shop_._model_want(floor, floor_want), "pol", plan.shop_notes, warn,
+            )
+        else:
+            # An old-style floor (a type and a tint): the closest product of that kind.
+            category = shop_.OLD_FLOOR_CATEGORY[floor["type"]]
+            tint = _hex(floor.get("tint"))
+            same = [i for i in p_menu.values() if i.get("category") == category]
+            want = shop_.Wanted(floor_want.colors or ([tint] if tint else []), floor_want.patterns, floor_want.tone)
+            item = shop_.pick(None, p_menu, want, "pol", plan.shop_notes, warn, candidates=same or None)
+        plan.floor = shop_.floor_entry(item)
+    elif isinstance(floor, dict) and floor.get("type") == "shop_floor":
+        warn("Do'konda pol yo'q, pol o'zgarmadi")
+    elif isinstance(floor, dict) and floor.get("type") in FLOOR_TYPES:
         ftype = floor["type"]
         pattern = floor.get("pattern") if floor.get("pattern") in FLOOR_PATTERNS else None
         tint = _hex(floor.get("tint"))
@@ -698,7 +738,12 @@ Qoidalar:
 - Barcha tanlovlar faqat quyida berilgan ro'yxatlardan bo'lsin. Ro'yxatda yo'q narsani o'ylab topmang.
 - Ranglar '#RRGGBB' ko'rinishida. Atmosferaga mos, bir-biri bilan uyg'un palitra tuzing: devor, pol, mebel va yorug'lik BIR G'OYAGA xizmat qilsin.
 - Atmosfera yorug'ligini (iliq/sovuq, yorqin/xira) chiroq turi va devor rangi orqali bering. Qorong'i atmosfera: to'q devor, to'q pol, kam va iliq chiroqlar. Yorqin: och ranglar, ko'proq yorug'lik.
-- Devorni yo'p bo'yoq (paint) yoki oboy (oboy) bilan qoplang. Bitta devorni boshqa rangda (accent) ajratish mumkin.
+- Devorni bo'yoq (paint) yoki oboy bilan qoplang. Bitta devorni boshqa rangda (accent) ajratish mumkin.
+  Xabarda "Do'kon oboylari" ro'yxati bo'lsa, oboy FAQAT shu ro'yxatdan: {"type": "shop_oboy", "id": "O<n>"}; naqshli "oboy" turini ishlatmang.
+- Pol: xabarda "Do'kon pollari" ro'yxati bo'lsa, polni FAQAT shu ro'yxatdan oling: {"type": "shop_floor", "id": "P<n>"}. Hammom va oshxonada kafel.
+- Do'kon mahsulotini so'rovdagi rang va naqshga qarab tanlang (qatordagi ranglar va naqsh). Aynan mosi bo'lmasa, ENG YAQININI oling
+  va summary'da bitta jumla bilan ayting: "Do'konda <so'ralgan narsa> yo'q, eng yaqini: <mahsulot nomi>". shop_oboy va shop_floor'ga
+  o'zingiz xohlagan rangni "want_color" ('#RRGGBB') va naqshni "want_pattern" qilib ham yozing.
 - Chiroq: odatda 1 ta asosiy (markazda) va 1-3 ta yordamchi. Devor chiroqlari (bra, bath) faqat devorga: zone = wall_<devor id>.
 - Mebel: xona turi va o'lchamiga mos narsalar tanlang; soni xabarda "Mebel soni" qatorida beriladi, undan oshirmang va kamaytirmang. Faqat xona turiga mos narsalarni oling va bir xil turdan (masalan ikkita divan) ikkitasini tanlamang. Mebellarni TURLICHA tanlang: har safar bir xil to'plamga yopishib qolmang, katalogdagi boshqa mos narsalarga ham e'tibor bering. Chiroq turini (lyustra, torsher, bra) mebel sifatida qaytadan tanlamang.
   Har bir mebelga vazifa (role) bering, "Vazifalar" qatoridan. Joyini o'zimiz hisoblaymiz.
@@ -710,7 +755,7 @@ Qoidalar:
 - summary: 2-3 jumla, O'zbek tilida, nima uchun shunday tanlaganingizni tushuntiring. Uni ENG OXIRIDA, hamma narsani tanlab bo'lgach yozing.
   summary FAQAT siz yuqorida tanlagan narsalarni tasvirlasin: devor va pol rangini/materialini, tanlangan chiroq va mebel nomlarini.
   Bitta jumlada tanlangan mebelni nomi bilan sanang (masalan "Chester divan, Barokko kreslo"). Ichki belgilarni
-  (F1, F2, wall_A, corner_C_D, led_panel) summary'da yozmang.
+  (F1, F2, O1, P1, wall_A, corner_C_D, led_panel) summary'da yozmang. Do'kon oboyi va polini nomi bilan ayting.
   Tanlamagan narsangizni (ro'yxatdagi boshqa mebel, boshqa rang, boshqa pol) tilga olmang va va'da bermang.
   Chiroq va mebelning RANGINI tanlab bo'lmaydi (faqat turini), shuning uchun ularga rang bermang ("oltin chiroq", "qora divan" demang).
   Agar so'rovdagi biror narsani bajarib bo'lmasa (masalan, "oltin detallar"), buni yashirmang: nima qilganingizni ayting
@@ -720,10 +765,11 @@ JSON shakli:
 {
   "title": "...",
   "walls": {
-    "main": {"type": "paint", "color": "#RRGGBB"}  yoki  {"type": "oboy", "pattern": "<oboy naqshi>", "base_color": "#RRGGBB", "accent_color": "#RRGGBB"},
+    "main": {"type": "paint", "color": "#RRGGBB"}  yoki  {"type": "shop_oboy", "id": "O1", "want_color": "#RRGGBB", "want_pattern": "<naqsh>"}
+            yoki (faqat do'kon oboylari ro'yxati bo'lmasa) {"type": "oboy", "pattern": "<oboy naqshi>", "base_color": "#RRGGBB", "accent_color": "#RRGGBB"},
     "accent": {"wall": "<devor id>", "color": "#RRGGBB"}   (ixtiyoriy, bo'lmasa null; devor id "Devorlar" ro'yxatidan)
   },
-  "floor": {"type": "<pol turi>", "pattern": "<yog'och pol naqshi yoki null>", "tint": "#RRGGBB yoki null"},
+  "floor": {"type": "shop_floor", "id": "P1", "want_color": "#RRGGBB"}  yoki (do'kon pollari bo'lmasa, yoki beton pol) {"type": "<pol turi>", "pattern": "<yog'och pol naqshi yoki null>", "tint": "#RRGGBB yoki null"},
   "lights": [{"type": "<chiroq turi>", "zone": "<zona>"}],
   "furniture": [{"id": "F1", "role": "<vazifa>"}],
   "trim": {"ceiling": "<shift profili yoki null>", "skirting": "<plintus profili yoki null>", "cornice": "<galtel profili yoki null>"},
@@ -762,6 +808,7 @@ def _is_small_bedroom(room: dict, area: float) -> bool:
 
 def build_user_message(
     prompt: str, room: dict, light_menu: str, furniture_lines: list[str], has_image: bool = False,
+    shop: ShopMenus | None = None,
 ) -> str:
     walls = "; ".join(
         f"{w['id']} {w['length']:g} m" + (f" ({', '.join(w['openings'])})" if w["openings"] else "")
@@ -788,15 +835,22 @@ def build_user_message(
         ),
         f"Zonalar: {', '.join(zones_for([w['id'] for w in room['walls']]))}",
         "",
-        f"Pol turlari: {', '.join(FLOOR_TYPES)}",
-        f"Yog'och pol naqshlari: {', '.join(FLOOR_PATTERNS)}",
-        f"Oboy naqshlari: {', '.join(p for p in OBOY_PATTERNS if p != 'bolalar')} (bolalar: faqat bolalar xonasi uchun)",
+        *(
+            [f"Pol turlari: {', '.join(FLOOR_TYPES)}", f"Yog'och pol naqshlari: {', '.join(FLOOR_PATTERNS)}"]
+            if not (shop and shop.p_lines) else ["Pol turlari: faqat beton uchun concrete; qolgani do'kon pollaridan"]
+        ),
+        *(
+            [f"Oboy naqshlari: {', '.join(p for p in OBOY_PATTERNS if p != 'bolalar')} (bolalar: faqat bolalar xonasi uchun)"]
+            if not (shop and shop.o_lines) else []
+        ),
         f"Chiroq turlari: {light_menu}",
         f"Shift profillari: {', '.join(profiles['ceiling'])}",
         f"Plintus profillari: {', '.join(profiles['skirting'])}",
         f"Galtel profillari: {', '.join(profiles['cornice'])}",
         "",
         *_style_guidance(prompt, [w["id"] for w in room["walls"]], room.get("room_type"), has_image),
+        *(["Do'kon oboylari (nomi — ranglari, naqshi; ton; eni; narxi):", *shop.o_lines, ""] if shop and shop.o_lines else []),
+        *(["Do'kon pollari (nomi — ranglari, naqshi; ton; turi; narxi):", *shop.p_lines, ""] if shop and shop.p_lines else []),
         "Mebel katalogi:",
         *(furniture_lines or ["(katalogda mebel yo'q: furniture bo'sh qolsin)"]),
     ])
@@ -900,7 +954,7 @@ def _style_guidance(
 
 async def design_room(
     prompt: str, room: dict, furniture_items: list[dict], *, user_id: str,
-    image: PreparedImage | None = None,
+    image: PreparedImage | None = None, shop: ShopCatalog | None = None,
 ) -> DesignPlan:
     """The plan for *room* from *prompt*, and from *image* when the user sent an
     inspiration picture. Raises DesignError when the answer is unusable;
@@ -911,10 +965,11 @@ async def design_room(
     lines, by_label = furniture_menu(furniture_items, room.get("room_type"), prompt, has_image=image is not None)
     light_menu = ", ".join(f"{k} ({v})" for k, v in LIGHT_TYPE_NAMES.items())
     message_prompt = prompt if image is None else (prompt or _IMAGE_DEFAULT_PROMPT)
+    menus = shop_.shop_menus(shop, prompt, room.get("room_type"))
     if image is None:
-        content: str | list[dict] = build_user_message(message_prompt, room, light_menu, lines)
+        content: str | list[dict] = build_user_message(message_prompt, room, light_menu, lines, shop=menus)
     else:
-        text = build_user_message(message_prompt, room, light_menu, lines, has_image=True)
+        text = build_user_message(message_prompt, room, light_menu, lines, has_image=True, shop=menus)
         content = [
             {"type": "image", "source": {"type": "base64", "media_type": image.media_type, "data": image.data_b64}},
             {"type": "text", "text": text + "\n\n" + _IMAGE_INSTRUCTIONS},
@@ -931,12 +986,18 @@ async def design_room(
         temperature=0.7,
     )
     text = "".join(b.text for b in response.content if getattr(b, "type", None) == "text")
-    log.info("ai_design.answered", chars=len(text))
+    usage = getattr(response, "usage", None)
+    log.info(
+        "ai_design.answered", chars=len(text),
+        input_tokens=getattr(usage, "input_tokens", None), output_tokens=getattr(usage, "output_tokens", None),
+        shop_wallpapers=len(menus.o_lines), shop_floors=len(menus.p_lines),
+    )
     area = room.get("area") or room["width"] * room["depth"]
     start = starting_preset(message_prompt, None if image else room.get("room_type"))
     plan = validate_plan(
         extract_json(text), by_label, [w["id"] for w in room["walls"]], furniture_budget(area)[1],
         starting_preset=start, fixed_roles=frozenset(room.get("owned_roles") or ()),
+        shop=menus, paints=shop.paints if shop else None, prompt=prompt,
     )
     plan.style = start["id"] if start else None
     # The summary must say only what the plan holds: the model promises colours it cannot apply and
@@ -950,4 +1011,7 @@ async def design_room(
         # Trimmed: only the false sentences went, the model's other words are kept.
         replaced = plan.summary == describe_plan(plan)
         log.info("ai_design.summary_replaced" if replaced else "ai_design.summary_trimmed", problems=wrong)
+    # The closest-product notes the server wrote itself, unless the model already said it.
+    if plan.shop_notes and "eng yaqin" not in plan.summary.lower():
+        plan.summary = " ".join([plan.summary.strip(), *plan.shop_notes]).strip()
     return plan

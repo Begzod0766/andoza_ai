@@ -212,6 +212,10 @@ class Settings(BaseSettings):
     AI_MODEL_EXPLAINER: str = "gpt-4-mini"
     # Reads photos (room finish analysis). Empty = a cheap default of the active provider.
     AI_MODEL_VISION: str = ""
+    # A new or re-pictured shop wallpaper/floor is described for the AI designer in the background
+    # (app.tasks.product_describe): colours from the pixels always; its pattern by one paid vision call
+    # only when this is on (the owner decides; the backfill script has its own --vision).
+    AI_DESCRIBE_VISION: bool = False
 
     # Market prices — Gemini with Google Search finds a shop's real price for a
     # material (app/services/market_prices.py). Off until a billing-enabled key

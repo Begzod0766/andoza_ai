@@ -30,6 +30,7 @@ from app.routers.admin_catalog import _delete_files_after_commit, _invalidate_af
 from app.routers.seller import _require_approved_store, _require_store, _store_wallpaper_image
 from app.routers.wallpapers import read_wallpaper_image
 from app.schemas.seller import SellerMaterialOut
+from app.services.product_describe_queue import describe_material_after_commit
 from app.services.seller_kinds import KIND_FIELDS, KindForm, SellerKind, bad, kind_fields, seller_kind
 
 logger = structlog.get_logger(__name__)
@@ -291,6 +292,8 @@ async def update_material(
     await db.flush()
     if was_live:
         _invalidate_after_commit(db, "materials:")
+    if file is not None and m.status == "approved":
+        describe_material_after_commit(db, m)
     logger.info("seller_material_updated", id=str(m.id), resubmitted=resubmit)
     return material_out(m, request)
 

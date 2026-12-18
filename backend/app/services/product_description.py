@@ -147,6 +147,14 @@ def hex_distance(a: str, b: str) -> float:
     return math.dist(la, lb)
 
 
+def match_distance(a: str, b: str) -> float:
+    """How far a product's colour is from an asked one, for choosing: hue and saturation count three
+    times as much as lightness, so a dark grey is not "dark green" and a light green is nearer to
+    it than a grey is (ΔE alone, at low lightness, says the opposite)."""
+    la, lb = _lab(a), _lab(b)
+    return math.sqrt((0.5 * (la[0] - lb[0])) ** 2 + (1.5 * (la[1] - lb[1])) ** 2 + (1.5 * (la[2] - lb[2])) ** 2)
+
+
 def tone_of(colors: list[str]) -> str | None:
     """light / mid / dark by the dominant colour's lightness."""
     if not colors:
@@ -170,6 +178,17 @@ _COLOR_NAMES: tuple[tuple[str, str], ...] = (
 
 def color_name(hex_: str) -> str:
     return min(_COLOR_NAMES, key=lambda n: hex_distance(hex_, n[1]))[0]
+
+
+_FAMILY = {"zaytun": "yashil", "yalpiz": "yashil", "havorang": "ko'k", "firuza": "ko'k", "lavanda": "binafsha",
+           "bordo": "qizil", "terrakota": "qizil", "sut rang": "bej", "qum rang": "bej", "yong'oq": "jigarrang",
+           "och yog'och": "jigarrang", "oltin": "sariq", "to'q sariq": "sariq", "qora": "kulrang", "oq": "oq"}
+
+
+def color_family(hex_: str) -> str:
+    """The colour's family: «to'q yashil», «och yashil» and «zaytun» are all yashil."""
+    name = color_name(hex_)
+    return _FAMILY.get(name, name.split()[-1])
 
 
 def color_words_uz(colors: list[str] | None) -> str:
