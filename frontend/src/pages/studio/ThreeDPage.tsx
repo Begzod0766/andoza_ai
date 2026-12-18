@@ -1392,6 +1392,7 @@ export default function ThreeDPage() {
                 onToggleLock={onToggleViewLock}
                 onOpenAi={() => setShowAiSheet(true)}
                 lockTourVariant={lockTourVariant}
+                onResetView={resetView}
               />
             );
             return tabSlot ? createPortal(tools, tabSlot) : <div className="absolute right-3 top-3 z-30">{tools}</div>;
@@ -1407,7 +1408,6 @@ export default function ThreeDPage() {
             showViews={!moveRoomsOn}
             onSnapshot={snapshotView}
             onRender={renderFromList}
-            onResetView={resetView}
             aspect={cameraAspect}
             onAspect={setCameraAspect}
             onRender360={() => { setRenderMode('render'); setShowRender(true); }}

@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { ArrowDownToLine, Camera, Home, PanelLeft, PanelRight, RotateCcw, Sparkles, Square } from "lucide-react";
+import { ArrowDownToLine, Camera, Home, PanelLeft, PanelRight, Sparkles, Square } from "lucide-react";
 import { VIEW_CHOICES, type ViewChoice } from "@/lib/viewPresets";
 import { CAMERA_CHOICES, cameraLabel, cameraTitle, RENDER_ASPECTS, type RenderAspect } from "@/lib/roomCameras";
 import { showsEditingCorners } from "./cameraViewChrome";
@@ -24,8 +24,6 @@ export interface CameraBarProps extends CameraViewProps {
   onOpenGallery(): void;
   /** Whether the Flat toggle stands at the top right (a flat of several rooms): the row stops short of it. */
   flatShown: boolean;
-  /** ⟲: back to the opening view (spec 2026-12-04, 6A). */
-  onResetView(): void;
 }
 
 const VIEW_ICONS: Record<ViewChoice, typeof Home> = {
@@ -148,7 +146,7 @@ export function CameraList({ place, onPick, panorama, cameraStation, view, onVie
 }
 
 /**
- * Under the header: what the chosen camera still needs (⟲, "My renders", the picture shape,
+ * Under the header: what the chosen camera still needs ("My renders", the picture shape,
  * Render). The camera button and its list are in the header (PhoneTopTools); the list closes the
  * moment a camera is chosen, and the only thing left on screen after that is the one control that
  * camera still needs: render.
@@ -164,7 +162,6 @@ export function CameraBar(p: CameraBarProps) {
   const inset = cornersShown && p.flatShown ? 'right-[9.5rem]' : 'right-3';
   // While the camera list is open (it drops from the header over this row) all of it steps aside.
   const hide = p.listOpen ? "invisible" : "";
-  const free = !p.panorama && p.cameraStation == null;
   // Spec 2026-12-01: the camera, the AI designer and the lock stand in the header (PhoneTopTools),
   // and the rest of the row under it, away from the thumb — Render is never tapped by accident.
   const place = `top-16 left-3 ${inset}`;
@@ -187,20 +184,6 @@ export function CameraBar(p: CameraBarProps) {
         className="relative flex w-full flex-wrap items-center gap-2 [&>*]:pointer-events-auto"
       >
 
-        {/* ⟲ (tester item 6): back to the opening view, once the free camera has left it — after a
-            ready view or the user's own turning. Not at a picture camera: the list leads out of
-            that. Icon-only, so it carries its name. */}
-        {free && p.view !== "overview" && (
-          <button
-            type="button"
-            onClick={p.onResetView}
-            aria-label={t("studio.lib.camera.qaytarish")}
-            title={t("studio.lib.camera.qaytarish")}
-            className={`${hide} h-11 w-11 shrink-0 rounded-full bg-white/95 text-brand shadow-lg ring-1 ring-black/5 flex items-center justify-center`}
-          >
-            <RotateCcw className="w-5 h-5" aria-hidden />
-          </button>
-        )}
 
         {/* The pictures already made for this room, from any camera: looking
             at one again must not cost another render. */}
