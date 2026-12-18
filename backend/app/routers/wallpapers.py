@@ -15,6 +15,7 @@ from app.models.store import Store, in_open_shop
 from app.models.wallpaper import Wallpaper
 from app.schemas.wallpaper import WallpaperOut, WallpaperUpdate
 from app.services.wallpaper_optimize import stored_form
+from app.services.wallpaper_flatten_queue import auto_flatten_after_commit
 from app.services.wallpaper_photo import FlattenUnavailable, served_url, set_flattened
 from app.services.product_describe_queue import enqueue_describe_after_commit
 
@@ -320,6 +321,8 @@ async def upload_wallpaper(
 
     if wallpaper.store_id is not None and wallpaper.kind == "oboy":
         enqueue_describe_after_commit(db, "oboy", str(wallpaper.id))
+        # A shop's photo: measured, and evened out if it bands (app.tasks.wallpaper_flatten).
+        auto_flatten_after_commit(db, wallpaper)
     logger.info("wallpaper_uploaded", id=str(wallpaper.id), user_id=str(current_user.id))
     return _out(wallpaper, request)
 

@@ -1,6 +1,7 @@
 """Switch «Fotoni tekislash» on for one wallpaper already in the library (one-off, by id).
 
-New uploads get the switch on the wallpaper card (admin or the shop). This is for a wallpaper whose
+New shop uploads are measured and evened out automatically (app.tasks.wallpaper_flatten), and the
+card has the switch (admin or the shop). This is for a wallpaper whose
 owner has agreed, from the server, e.g. «Asl oboy» (prod 2026-12-17: its photo's light bands made
 the wall look quilted).
 
@@ -21,15 +22,13 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-import io
 import sys
 import uuid
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-import numpy as np  # noqa: E402
-
+from app.services.wallpaper_bands import auto_flatten_verdict, band_strength  # noqa: E402
 from app.services.wallpaper_photo import (  # noqa: E402
     FlattenUnavailable,
     _key,
@@ -37,24 +36,6 @@ from app.services.wallpaper_photo import (  # noqa: E402
     flattened_bytes,
     set_flattened,
 )
-
-
-def band_strength(data: bytes) -> float:
-    """How strongly a picture bands, in % of its mean: the spread of its row and column light.
-
-    Rows (and columns) are averaged, then smoothed over 1/40 of the side so the print's own
-    strokes drop out; what is left is the light that comes back as a line every repeat.
-    """
-    from PIL import Image
-
-    im = Image.open(io.BytesIO(data)).convert("L")
-    y = np.asarray(im, dtype=np.float64)
-    worst = 0.0
-    for prof in (y.mean(axis=1), y.mean(axis=0)):
-        n = max(3, len(prof) // 40) | 1
-        sm = np.convolve(np.pad(prof, n // 2, mode="edge"), np.ones(n) / n, mode="valid")
-        worst = max(worst, float(np.ptp(sm) / max(sm.mean(), 1.0) * 100))
-    return worst
 
 
 async def _load(wallpaper_id: uuid.UUID):
@@ -117,6 +98,8 @@ async def main(argv: list[str] | None = None) -> None:
             return
         print(f"hajm: {len(data)} -> {len(flat)} bayt")
         print(f"yorug'lik tasmalari: {band_strength(data):.1f} % -> {band_strength(flat):.1f} %")
+        # What the automatic pass on a new upload would decide (app.tasks.wallpaper_flatten).
+        print(f"avtomatik qaror: {auto_flatten_verdict(data, flat, ai_pattern=getattr(w, 'ai_pattern', None)).reason}")
         if args.preview:
             args.preview.write_bytes(flat)
             print(f"ko'rib chiqish uchun: {args.preview}")

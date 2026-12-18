@@ -60,11 +60,20 @@ async def set_flattened(w: Wallpaper, on: bool) -> None:
     key = _key(w)
     if on:
         original = await download_file(key)
-        flat = await flattened_bytes(original)
-        await upload_file(original, backup_key_for(key), content_type=w.content_type)
-        await upload_file(flat, key, content_type="image/jpeg")
-    else:
-        original = await download_file(backup_key_for(key))
-        await upload_file(original, key, content_type=w.content_type)
-    w.flattened = on
+        await write_flattened(w, original, await flattened_bytes(original))
+        return
+    original = await download_file(backup_key_for(key))
+    await upload_file(original, key, content_type=w.content_type)
+    w.flattened = False
+    w.image_rev = (w.image_rev or 0) + 1
+
+
+async def write_flattened(w: Wallpaper, original: bytes, flat: bytes) -> None:
+    """Switch on with both pictures in hand (*original* as stored now, *flat* its evened-out
+    copy): the backup first, then the picture in place (caller flushes). The automatic pass on a
+    new upload (app.tasks.wallpaper_flatten) has measured both already."""
+    key = _key(w)
+    await upload_file(original, backup_key_for(key), content_type=w.content_type)
+    await upload_file(flat, key, content_type="image/jpeg")
+    w.flattened = True
     w.image_rev = (w.image_rev or 0) + 1
