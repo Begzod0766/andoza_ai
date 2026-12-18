@@ -65,6 +65,9 @@ interface WallSectionProps {
     onPick: (url: string, widthCm?: number | null) => void,
     libraryLabel: string,
   ) => React.ReactNode;
+  /** True when the picker would render nothing (no upload for a non-admin, no
+   *  library image): the «Devor rasmi» heading goes with it. */
+  texturePickerEmpty?: boolean;
   applyWallpaper: (url: string, widthCm?: number | null, rapportCm?: number | null) => void;
 }
 
@@ -76,7 +79,7 @@ interface WallSectionProps {
  */
 export function WallSection({
   room, selectedWall, onWallChange, syncToApi, applyWallCovering,
-  handleSetPaintColor, handleSetFloorType, renderTexturePicker, applyWallpaper,
+  handleSetPaintColor, handleSetFloorType, renderTexturePicker, texturePickerEmpty = false, applyWallpaper,
 }: WallSectionProps) {
   const { t } = useTranslation()
   const textureUvwIdBase = React.useId();
@@ -428,8 +431,10 @@ export function WallSection({
       {/* Texture upload */}
       {coveringMode === "texture" && (
         <section className="space-y-3 pt-5 border-t border-line">
-          <h3 className="text-sm font-semibold text-ink">{t("studio.dp.wall_image")}</h3>
-          {renderTexturePicker('wallpaper', applyWallpaper, t('studio.dp.wallpaper_library'))}
+          {!texturePickerEmpty && (<>
+            <h3 className="text-sm font-semibold text-ink">{t("studio.dp.wall_image")}</h3>
+            {renderTexturePicker('wallpaper', applyWallpaper, t('studio.dp.wallpaper_library'))}
+          </>)}
           {(() => {
             const c = targetWall === "ALL"
               ? designState.wallCoverings.ALL

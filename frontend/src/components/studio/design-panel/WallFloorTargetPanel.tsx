@@ -4,6 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { uploadWallpaper } from "@/lib/api";
 import { useTranslation } from "react-i18next";
 import { useRoomStore } from "@/store/roomStore";
+import { useAuthStore } from "@/store/authStore";
 import { FLOOR_TYPES } from "./shared";
 import { FloorPatternGroup, SkirtingGroup } from "./FloorControls";
 import { ExistingFinishCard } from "./ExistingFinishCard";
@@ -48,6 +49,13 @@ export function WallFloorTargetPanel({ handleSetFloorType }: {
    *  FloorSection uses, so the two panels never disagree about which image
    *  the floor is actually wearing. */
   const activeFloorImage = floorPattern ? (floorPattern.settings?.textureUrl ?? null) : (floorTexture ?? null);
+
+  /** Own-image upload is for admins only: the Studio offers the shops' priced
+   *  products (#588). Without it the «Rasm» tab is only there while the floor
+   *  still wears an image (to adjust or remove it), else the panel is «Turi». */
+  const isAdmin = useAuthStore((s) => s.user?.is_admin === true);
+  const showImageTab = isAdmin || activeFloorImage != null;
+  const mode = showImageTab ? floorMode : 'turi';
 
   /** Apply (or clear) an image on whatever the floor currently is. Writing
    *  `floorTexture` while a pattern is laid would store an image the 3D floor
@@ -112,6 +120,7 @@ export function WallFloorTargetPanel({ handleSetFloorType }: {
   return (
     <>
       {/* Turi / Rasm tabs */}
+      {showImageTab && (
       <section>
         <div className="flex gap-1 p-0.5 bg-card-soft rounded-lg">
           {(['turi', 'rasm'] as const).map((mode) => (
@@ -127,8 +136,9 @@ export function WallFloorTargetPanel({ handleSetFloorType }: {
           ))}
         </div>
       </section>
+      )}
 
-      {floorMode === 'turi' && (
+      {mode === 'turi' && (
         <section>
           <h3 className="text-sm font-semibold text-ink mb-3">{t("studio.pol_turi")}</h3>
           <ExistingFinishCard target="floor" className="mb-3" />
@@ -156,9 +166,10 @@ export function WallFloorTargetPanel({ handleSetFloorType }: {
         </section>
       )}
 
-      {floorMode === 'rasm' && (
+      {mode === 'rasm' && (
         <section className="space-y-3">
           <h3 className="text-sm font-semibold text-ink">{t("studio.dp.floor_image")}</h3>
+          {isAdmin && (<>
           <input
             ref={floorFileRef}
             type="file"
@@ -180,6 +191,7 @@ export function WallFloorTargetPanel({ handleSetFloorType }: {
             <span className="text-xs text-ink-muted">{t("studio.shared.rasm_format")}</span>
           </button>
           {floorError && <p className="text-xs text-warn leading-snug">{floorError}</p>}
+          </>)}
           {activeFloorImage && (() => {
             const fs = floorTextureSettings ?? DEFAULT_FLOOR_TEX_SETTINGS;
             return (

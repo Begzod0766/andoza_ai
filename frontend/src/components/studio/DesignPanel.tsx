@@ -157,6 +157,9 @@ export function DesignPanel({ room, phase, selectedWall, onWallChange, selectedL
     queryFn: () => listStudioWallpapers(libraryScope),
     staleTime: 60_000,
   });
+  // Nothing for the picker to show: no upload (not an admin) and no shop image
+  // in this phase's library. The sections then drop the heading above it too.
+  const texturePickerEmpty = !isAdmin && wallpapers.length === 0;
   const [wallpaperBusy, setWallpaperBusy] = React.useState(false);
   const [wallpaperError, setWallpaperError] = React.useState<string | null>(null);
 
@@ -214,6 +217,9 @@ export function DesignPanel({ room, phase, selectedWall, onWallChange, selectedL
     const activeUrl = active.kind === 'texture' ? active.url : null;
     return (
       <>
+        {/* Own-image upload: admins only. The Studio offers the shops' priced
+            products (#588); a user's own photo is a surface nobody sells. */}
+        {isAdmin && (<>
         <button
           onClick={() => openTexturePicker(intent)}
           disabled={wallpaperBusy}
@@ -230,6 +236,7 @@ export function DesignPanel({ room, phase, selectedWall, onWallChange, selectedL
           <span className="text-xs text-ink-muted">{t('studio.shared.rasm_format')}</span>
         </button>
         {wallpaperError && <p className="text-xs text-red-500">{wallpaperError}</p>}
+        </>)}
 
         {/* Shared library — uploaded once, stays for everyone */}
         {wallpapers.length > 0 && (
@@ -269,9 +276,9 @@ export function DesignPanel({ room, phase, selectedWall, onWallChange, selectedL
                 </div>
               ))}
             </div>
-            <p className="text-[10px] leading-4 text-ink-muted">
-              {isAdmin ? t("studio.yuklangan_rasmlar_admin") : t("studio.yuklangan_rasmlar")}
-            </p>
+            {isAdmin && (
+              <p className="text-[10px] leading-4 text-ink-muted">{t("studio.yuklangan_rasmlar_admin")}</p>
+            )}
           </div>
         )}
       </>
@@ -324,13 +331,15 @@ export function DesignPanel({ room, phase, selectedWall, onWallChange, selectedL
   return (
     <aside className="w-full bg-card overflow-y-auto">
       {/* Mounted at the root so every phase's upload button can reach it */}
-      <input
-        ref={textureFileRef}
-        type="file"
-        accept="image/*"
-        className="hidden"
-        onChange={handleTextureUpload}
-      />
+      {isAdmin && (
+        <input
+          ref={textureFileRef}
+          type="file"
+          accept="image/*"
+          className="hidden"
+          onChange={handleTextureUpload}
+        />
+      )}
       {/* The sheet's header (DesignPanelDock) sits right above: no top padding of its own, no empty band. */}
       <div className="px-4 pt-1 pb-4 space-y-5">
 
@@ -344,6 +353,7 @@ export function DesignPanel({ room, phase, selectedWall, onWallChange, selectedL
             handleSetPaintColor={handleSetPaintColor}
             handleSetFloorType={handleSetFloorType}
             renderTexturePicker={renderTexturePicker}
+            texturePickerEmpty={texturePickerEmpty}
             applyWallpaper={applyWallpaper}
           />
         )}
@@ -361,6 +371,7 @@ export function DesignPanel({ room, phase, selectedWall, onWallChange, selectedL
             applyWallCovering={applyWallCovering}
             handleSetPaintColor={handleSetPaintColor}
             renderTexturePicker={renderTexturePicker}
+            texturePickerEmpty={texturePickerEmpty}
             plasterUploadCovering={plasterUploadCovering}
             // Suvoq only — Shpaklovka shares this section and keeps its full UI.
             simplified={phase === 'suvoq'}

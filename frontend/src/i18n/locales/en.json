@@ -219,7 +219,6 @@
       "markazlash": "— Center"
     },
     "yuklangan_rasmlar_admin": "Uploaded images are saved for all users.",
-    "yuklangan_rasmlar": "Uploaded images are saved for all users; only an administrator can delete them.",
     "placement": {
       "tab_elektr": "Electrical devices",
       "tab_chiroq": "Light fixtures",
@@ -987,6 +986,7 @@
     "dp": {
       "suvoq_title": "Plaster",
       "suvoq_text": "Plaster for a raw wall: upload an image or pick one from the library. It applies to all walls.",
+      "suvoq_text_shop": "Plaster for a raw wall: pick one from the library. It applies to all walls.",
       "library": "Image library",
       "remove_texture": "Remove the texture",
       "suvoq_layer": "Plaster layer",

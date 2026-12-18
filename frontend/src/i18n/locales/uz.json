@@ -219,7 +219,6 @@
       "markazlash": "— Markazlash"
     },
     "yuklangan_rasmlar_admin": "Yuklangan rasmlar hamma foydalanuvchilar uchun saqlanadi.",
-    "yuklangan_rasmlar": "Yuklangan rasmlar hamma foydalanuvchilar uchun saqlanadi; ularni faqat administrator o'chira oladi.",
     "placement": {
       "tab_elektr": "Elektr qurilmalar",
       "tab_chiroq": "Chiroqlar",
@@ -987,6 +986,7 @@
     "dp": {
       "suvoq_title": "Suvoq",
       "suvoq_text": "Xom devor suvog'i: rasm yuklang yoki kutubxonadan tanlang. U barcha devorlarga qo'llanadi.",
+      "suvoq_text_shop": "Xom devor suvog'i: kutubxonadan tanlang. U barcha devorlarga qo'llanadi.",
       "library": "Rasm kutubxonasi",
       "remove_texture": "Teksturani olib tashlash",
       "suvoq_layer": "Suvoq qatlami",
