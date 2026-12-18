@@ -33,6 +33,7 @@ from app.schemas.room_scan import parse_captured_room
 from app.services.room_geometry import compute_metrics as _compute_metrics_impl
 from app.services.room_geometry import keep_scanned_floor
 from app.services.room_scan_converter import convert_captured_room
+from app.services.room_scan_checks import opening_checks
 from app.services.room_scan_dedupe import retire_earlier_scans
 
 logger = structlog.get_logger(__name__)
@@ -201,6 +202,9 @@ async def upload_room_scan(
         "raw": conv.raw,
         # Risers / wall boxes found in the scan (new-build pipe boxes): additive.
         "features": conv.features,
+        # What looks wrong (a curtain read as a floor-to-ceiling window): kept «unconfirmed»
+        # for the review, never taken in silence (room_scan_checks). The finish adds its own.
+        "checks": opening_checks(room.geometry, conv.ceiling_h),
     }
     # The phone makes a new room for every scan: scanning this room again must
     # not leave the earlier, untouched copy standing beside it. Best-effort — a

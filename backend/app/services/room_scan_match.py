@@ -16,6 +16,11 @@ from app.services.plumbing import _js_round, _room_walls, _wall_walk
 from app.services.room_scan_subtype import scan_subtypes
 
 SIZE_TOLERANCE = 0.35   # longest side further off than this: «o'lchami farq qiladi»
+#: A catalog piece is in the scanned object's size class when neither footprint side (longest to
+#: longest, shortest to shortest) is more than this many times larger or smaller. Out of the class it
+#: is never the match, only an alternative: the 1.57 × 1.18 m table of f6bae692 (2026-12-18) became an
+#: oval 163 × 92 cm coffee table. With nothing in the class the object stays generic (its own size).
+SIZE_CLASS_RATIO = 1.25
 SCALE_TOLERANCE = 0.12  # within this the model may be scaled to the object (scaleOverride)
 SNAP_DEG = 10.0         # a facing this close to a wall's normal is snapped to it
 WALL_TOUCH_M = 0.25     # an object this close to a wall (edge to wall) stands against it
@@ -85,6 +90,8 @@ _NAME = {
     "television": (re.compile(r"televizor|телевизор|\btv\b", re.I), re.compile(r"tumba|тумб|stand|stol|стол", re.I)),
 }
 _UNRECOGNISED = ("fireplace", "stairs", "other")
+#: RoomPlan's rectangular table: a round or oval piece is the last pick (f6bae692's oval table).
+_RECTANGULAR = "TableShapeType.rectangular"
 _MIN_SIDE = 0.05  # metres: a zero or negative scanned side is compared as this
 
 
@@ -134,6 +141,9 @@ class ScanMatch:
     #: A desk row joined from several scanned tables (room_scan_extras.merge_table_rows): all their
     #: indexes; None for an object as scanned.
     merged_from: list[int] | None = None
+    #: Furniture with no catalog piece of its kind and size class: it stays a generic object of its
+    #: scanned size (size_m) at the scanned place; the alternatives are only offered.
+    generic: bool = False
 
 
 def _opt(v: Any) -> float | None:
@@ -211,6 +221,16 @@ def _score(r: Any, ol: float, os_: float, oh: float) -> float | None:
     if hc > 0 and oh > 0:
         s += 0.5 * abs(math.log(hc / 100 / oh))
     return s
+
+
+#: Corner pieces: RoomPlan's box may hold one arm only, so just the longest side is compared.
+_CORNER_SUBTYPES = ("corner_sofa", "l_table")
+
+
+def _in_size_class(r: Any, ol: float, os_: float, long_only: bool = False) -> bool:
+    rl, rs = _sides(_num(r.footprint_w) / 100, _num(r.footprint_d) / 100)
+    lim = math.log(SIZE_CLASS_RATIO) + 1e-9
+    return abs(math.log(rl / ol)) <= lim and (long_only or abs(math.log(rs / os_)) <= lim)
 
 
 def _corners(cx: float, cz: float, ax: float, az: float, w: float, d: float) -> list[tuple[float, float]]:
@@ -357,33 +377,41 @@ def match_scan_objects(objects: list[dict], rows: list, geometry: dict, kitchen:
             _overlap(_corners(px, pz, ax, az, b["w"], b["d"]), q) for q in tv_quads)
         ol, os_ = _sides(b["w"], b["d"])
         kind = _kind_roles(cat, subtypes, ol, os_, b["h"])
+        rectangular = cat == "table" and _RECTANGULAR in (o.get("attributes") or [])
         scored = []
         for r in _candidates(cat, rows, kitchen, under_tv, bool(touching), kind):
             s = _score(r, ol, os_, b["h"])
             if s is not None:
                 role = _role(r) if kind else None
                 rank = 0 if kind is None else (kind.index(role) if role in kind else len(kind))
-                scored.append((s, r, _subtype_hits(r, subtypes), rank))
+                hits = _subtype_hits(r, subtypes)
+                clash = rectangular and bool(_SHAPE["round_table"].search(r.name_uz or ""))
+                eligible = not clash and _in_size_class(
+                    r, ol, os_, long_only=hits > 0 and any(st in _CORNER_SUBTYPES for st in subtypes))
+                scored.append((s, r, hits - clash, rank, eligible))
         # A piece of the kind the object is (a desk, an office chair) comes first, then one of the
         # shape RoomPlan saw (a round table, a corner sofa), then the closest size; with no kind and
         # no subtype this is the size order as before.
         scored.sort(key=lambda t: (t[3], -t[2], t[0]))
         if not scored:
-            out.append(ScanMatch(kind="furniture", default_checked=False, **base))
+            out.append(ScanMatch(kind="furniture", default_checked=False, generic=True, **base))
             continue
-        alts = [CatalogPick.from_row(r) for _, r, _, _ in scored]
-        if kind is not None and scored[0][3] == len(kind):
-            # Nothing of its kind in the catalog: no wrong product on the line, the others to pick from.
-            base["alternatives"] = alts[:MAX_ALTERNATIVES]
-            out.append(ScanMatch(kind="furniture", default_checked=False, **base))
+        # The match is the first piece of its kind in the size class; none: no wrong product on the
+        # line, the object stays generic and the others are there to pick from.
+        # A round piece for a rectangular table is never the match either.
+        pick = next((t for t in scored if (kind is None or t[3] < len(kind)) and t[4]), None)
+        if pick is None:
+            base["alternatives"] = [CatalogPick.from_row(t[1]) for t in scored][:MAX_ALTERNATIVES]
+            out.append(ScanMatch(kind="furniture", default_checked=False, generic=True, **base))
             continue
-        best = scored[0][1]
+        alts = [CatalogPick.from_row(t[1]) for t in scored if t[1] is not pick[1]]
+        best = pick[1]
         rl, _rs = _sides(_num(best.footprint_w) / 100, _num(best.footprint_d) / 100)
         base["size_differs"] = abs(rl / ol - 1) > SIZE_TOLERANCE
         ratio = ol / rl
         if abs(ratio - 1) <= SCALE_TOLERANCE and round(ratio, 2) != 1.0:
             base["scale"] = round(ratio, 2)
         base["match"] = CatalogPick.from_row(best)
-        base["alternatives"] = alts[1:1 + MAX_ALTERNATIVES]
+        base["alternatives"] = alts[:MAX_ALTERNATIVES]
         out.append(ScanMatch(kind="furniture", default_checked=conf != "low", **base))
     return out

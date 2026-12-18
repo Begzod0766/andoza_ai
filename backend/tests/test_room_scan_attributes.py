@@ -169,7 +169,8 @@ def test_an_l_sofa_prefers_a_corner_sofa_and_a_single_seat_an_armchair():
 
 def test_both_subtypes_of_a_round_coffee_table_count():
     plain_coffee = _row("stol", "Jurnal stoli", 60, 60, 45)
-    round_coffee = _row("stol", "Jurnal stoli dumaloq", 90, 90, 45)
+    # 70 cm: in the 60 cm table's size class (room_scan_match.SIZE_CLASS_RATIO)
+    round_coffee = _row("stol", "Jurnal stoli dumaloq", 70, 70, 45)
     round_dining = _row("stol", "Dumaloq stol", 60, 60, 45)
     m = match_scan_objects(
         [_obj("table", 0.6, 0.6, 0.45, "round_table", ["TableShapeType.circularElliptic", "TableType.coffee"])],
@@ -198,8 +199,8 @@ def test_objects_stored_before_subtypes_match_as_before():
 
 
 def test_a_desk_height_table_prefers_a_desk_over_a_closer_sized_coffee_table():
-    coffee = _row("stol", "Jurnal stoli Space", 120, 60, 55)
-    desk = _row("stol", "Ish stoli Cluster 4", 300, 140, 80)
+    coffee = _row("stol", "Jurnal stoli Space", 160, 60, 55)
+    desk = _row("stol", "Ish stoli Cluster", 170, 70, 80)
     m = match_scan_objects([_obj("table", 1.6, 0.6, 0.75)], [coffee, desk], GEOM, False)[0]
     assert m.match is not None and m.match.furniture_id == str(desk.id)
     assert [a.furniture_id for a in m.alternatives] == [str(coffee.id)]
