@@ -249,3 +249,67 @@ export async function smetaAsk(
     body: JSON.stringify({ question }),
   });
 }
+
+// ---------- Three variants with the pictures the AI drew (spec 2026-12-18 «AI o'zi chizgan ilhom») ----------
+
+export type ConceptKind = "safe" | "bold" | "unexpected";
+export const CONCEPT_KINDS: readonly ConceptKind[] = ["safe", "bold", "unexpected"];
+
+export interface AiConceptVariant {
+  kind: ConceptKind;
+  status: "pending" | "drawing" | "planning" | "ready" | "failed";
+  name: string;
+  idea: string;
+  palette: string[];
+  image_url: string | null;
+  plan: AiDesignPlan | null;
+  price_uzs: number | null;
+  error: string | null;
+}
+
+export interface AiConceptSet {
+  id: string;
+  status: "running" | "done" | "fallback" | "failed";
+  prompt: string;
+  variants: AiConceptVariant[];
+  /** The plain single design, when no picture could be drawn (the try was given back). */
+  fallback_plan: AiDesignPlan | null;
+  created_at: string | null;
+}
+
+/** Why the server would not start a set: the studio then gives the single design. */
+export type ConceptRefusal = "ai_concepts_off" | "ai_concepts_limit";
+
+export function conceptRefusal(err: unknown): ConceptRefusal | null {
+  if (!(err instanceof Error)) return null;
+  try {
+    const code = (JSON.parse(err.message) as { detail?: { code?: unknown } })?.detail?.code;
+    return code === "ai_concepts_off" || code === "ai_concepts_limit" ? code : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Starts a three-variant design (one try of the day); the set fills in the background. */
+export async function startAiConcepts(
+  roomId: string, prompt: string, roomType?: string, previousSetId?: string,
+): Promise<AiConceptSet> {
+  return apiClient<AiConceptSet>(`/rooms/${roomId}/ai-concepts`, {
+    method: "POST",
+    body: JSON.stringify({ prompt, room_type: roomType ?? null, ...(previousSetId ? { previous_set_id: previousSetId } : {}) }),
+  });
+}
+
+export async function getAiConceptSet(setId: string): Promise<AiConceptSet> {
+  return apiClient<AiConceptSet>(`/ai-concepts/${setId}`);
+}
+
+/** The room's newest set (≤ 30 days), shown again for free; null when there is none. */
+export async function getLatestAiConcepts(roomId: string): Promise<AiConceptSet | null> {
+  return (await apiClient<AiConceptSet | undefined>(`/rooms/${roomId}/ai-concepts/latest`)) ?? null;
+}
+
+/** One failed card again: free, twice at most. */
+export async function retryAiConceptVariant(setId: string, kind: ConceptKind): Promise<AiConceptSet> {
+  return apiClient<AiConceptSet>(`/ai-concepts/${setId}/variants/${kind}/retry`, { method: "POST" });
+}
