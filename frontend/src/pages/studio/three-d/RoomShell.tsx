@@ -21,7 +21,7 @@ import { roomExtents } from "@/lib/roomDims";
 import { WALL_T, floorBaseColor, UNCONFIGURED_FLOOR_COLOR, noRaycast, OPENING_REVEAL_D } from "./constants";
 import { wallDefsFromVertices } from "@/lib/wallDefsFromVertices";
 import { polyEdges, type PolyEdge } from "@/lib/polyEdges";
-import { shadeCovering, boardSegments, trimSegments } from "./helpers";
+import { boardSegments, trimSegments } from "./helpers";
 import { WoodFloor, Ceiling, PatternFloor, CeilingProfile, DoorwayFloors } from "./FloorCeiling";
 import { doorwayNiches, shownNiches } from "@/lib/doorwayNiches";
 import { rendersAsAbcdRectangle } from "@/lib/borrowedOpenings";
@@ -617,13 +617,9 @@ function NWallRoomShell({
       {edges.map((e) => {
         const wall = geometry.walls[e.index]
         const elements = wall?.elements ?? []
-        // Alternate shade factor for depth cues (avoid all walls looking identical),
-        // same 0.92/0.82 pair the ABCD shell uses for its A/C vs B/D walls.
-        const shadeFactor = e.index % 2 === 0 ? 0.92 : 0.82
-        const covering = shadeCovering(
-          resolveWallCovering(designState.wallCoverings, e.wallId),
-          shadeFactor,
-        )
+        // The covering's own colour. Neighbouring walls are told apart by the light
+        // (SceneLighting's wall shape fill, lib/roomLightRig), not by darkening the paint.
+        const covering = resolveWallCovering(designState.wallCoverings, e.wallId)
         // Two independent signs, both needed (see `FrameWallDef`):
         //  • `alongSign: 1` — this def lives in the edge's OWN rotated group,
         //    whose local +X already points from vertices[i] to vertices[i+1],
@@ -863,29 +859,14 @@ export const RoomScene = memo(function RoomScene({
   const wallC = geometry.walls.find((w) => w.id === "C");
   const wallD = geometry.walls.find((w) => w.id === "D");
 
-  // Per-wall coverings with depth shading. `shadeCovering` allocates a new
-  // object on every call (except for the 'plaster' kind) — without memoizing
-  // here, each of the four <Wall> below would receive a fresh `covering`
-  // object on every RoomScene render regardless of whether that wall's own
-  // covering actually changed, making `React.memo` on <Wall> a no-op for this
-  // prop. Keyed on `designState.wallCoverings`, which the store only replaces
-  // (immutably) when a covering is actually edited.
-  const coveringA = useMemo(
-    () => shadeCovering(resolveWallCovering(designState.wallCoverings, 'A'), 0.92),
-    [designState.wallCoverings],
-  );
-  const coveringB = useMemo(
-    () => shadeCovering(resolveWallCovering(designState.wallCoverings, 'B'), 0.82),
-    [designState.wallCoverings],
-  );
-  const coveringC = useMemo(
-    () => shadeCovering(resolveWallCovering(designState.wallCoverings, 'C'), 0.92),
-    [designState.wallCoverings],
-  );
-  const coveringD = useMemo(
-    () => shadeCovering(resolveWallCovering(designState.wallCoverings, 'D'), 0.82),
-    [designState.wallCoverings],
-  );
+  // Per-wall coverings, at their own colour. They used to be darkened to 0.92 / 0.82 here so
+  // that neighbouring walls would not look identical — which put a paint 8 % or 18 % off the
+  // colour the user picked. The light tells the walls apart now instead (SceneLighting's wall
+  // shape fill, lib/roomLightRig). Memoized so `React.memo` on <Wall> still sees a stable prop.
+  const coveringA = useMemo(() => resolveWallCovering(designState.wallCoverings, 'A'), [designState.wallCoverings]);
+  const coveringB = useMemo(() => resolveWallCovering(designState.wallCoverings, 'B'), [designState.wallCoverings]);
+  const coveringC = useMemo(() => resolveWallCovering(designState.wallCoverings, 'C'), [designState.wallCoverings]);
+  const coveringD = useMemo(() => resolveWallCovering(designState.wallCoverings, 'D'), [designState.wallCoverings]);
 
   // Per-wall panel settings
   const panelsA = resolveWallPanel(designState.wallPanels, 'A');

@@ -2,7 +2,7 @@ import { useTranslation } from "react-i18next";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { PointerLockControls } from "@react-three/drei";
 import { useRef, useState, useEffect, useMemo, Suspense } from "react";
-import * as THREE from "three";
+import { STUDIO_TONE_MAPPING, STUDIO_TONE_MAPPING_EXPOSURE } from "@/lib/studioToneMapping";
 import type { PointerLockControls as PointerLockControlsImpl } from "three-stdlib";
 import { useOutletContext } from "react-router-dom";
 import { useRoomStore } from "@/store/roomStore";
@@ -147,7 +147,7 @@ export default function WalkthroughPage() {
       {/* 3D scene */}
       <Canvas
         camera={{ fov: 75, near: 0.05, far: 60, position: [0, 1.65, 0] }}
-        gl={{ antialias: true, toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.1 }}
+        gl={{ antialias: true, toneMapping: STUDIO_TONE_MAPPING, toneMappingExposure: STUDIO_TONE_MAPPING_EXPOSURE }}
         shadows="soft"
         style={{ width: "100%", height: "100%" }}
       >

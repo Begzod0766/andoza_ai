@@ -1,7 +1,15 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { acesFilmicToneMap, linearToSrgbHex, srgbHexToLinear } from '@/lib/moonriseSky'
+import { linearToSrgbHex, srgbHexToLinear } from '@/lib/moonriseSky'
+import { neutralToneMap, STUDIO_TONE_MAPPING_EXPOSURE } from '@/lib/studioToneMapping'
+import {
+  ROOM_DAYLIGHT_LAMP_GAIN,
+  ROOM_LIGHT_GAIN,
+  referenceFloorIrradiance,
+  referenceWallIrradiance,
+} from '@/lib/roomLightRig'
+import { SKY_SUN_ALTITUDE_DEG } from '@/lib/skyPinnedSun'
 import { iesRelativeOutputAt, parseIes } from '@/lib/iesPhotometry'
 import { kelvinToHex } from '@/lib/lightCatalog'
 import {
@@ -290,8 +298,10 @@ describe('a drawn polygon room', () => {
  * what the fragment shader will accumulate — `getAmbientLightIrradiance` and
  * `getHemisphereLightIrradiance` for the fills, the spot's own
  * `intensity * profile * cos / d²` for each lamp — and runs it through the
- * studio's ACES and the sRGB transfer function, which `lib/moonriseSky.ts`
- * already carries for exactly this purpose. It is the table in
+ * studio's tone mapping (Neutral, `lib/studioToneMapping`) and the sRGB
+ * transfer function. In daylight the fills carry `ROOM_LIGHT_GAIN` and the
+ * lamps `ROOM_DAYLIGHT_LAMP_GAIN` (lib/roomLightRig); with the scene light off
+ * the lamps run at full strength over the small night fills. It is the table in
  * `DEFAULT_LIGHT_BRIGHTNESS_PCT`'s comment, pinned, so changing the dim
  * percentage, the colour temperature, the spacing rule or the `.ies` file
  * cannot quietly invalidate the argument for any of them.
@@ -307,16 +317,15 @@ describe('what the default array does on screen', () => {
   const lamps = plan.spots.map((p) => ({ x: p.x / 1000, z: p.z / 1000 }))
   const MOUNT = 2.7 - 0.05
 
-  /** `SceneLighting`'s fills: ambient #FFFFFF at 1.0 plus the hemisphere. */
-  const AMBIENT: [number, number, number] = [1, 1, 1]
-  const SKY = srgbHexToLinear('#DCE8FF').map((v) => v * 0.35) as [number, number, number]
-  /** And the much smaller pair `ThreeDCanvasScene` swaps in with the scene light off. */
+  /** The much smaller pair `ThreeDCanvasScene` swaps in with the scene light off. */
   const NIGHT = srgbHexToLinear('#8090B0')
     .map((v, i) => v * 0.22 + srgbHexToLinear('#4a5570')[i] * 0.35) as [number, number, number]
 
-  const DAY_UP: [number, number, number] = [
-    AMBIENT[0] + SKY[0], AMBIENT[1] + SKY[1], AMBIENT[2] + SKY[2],
-  ]
+  /** The daylight fills on the floor (ambient + the hemisphere's sky at its daylight floor), gained. */
+  const DAY_UP = referenceFloorIrradiance().map((v) => v * ROOM_LIGHT_GAIN) as [number, number, number]
+  /** The same on the wall the shape fill faces — the brighter kind of wall. */
+  const DAY_SIDE = referenceWallIrradiance(SKY_SUN_ALTITUDE_DEG, 1)
+    .map((v) => v * ROOM_LIGHT_GAIN) as [number, number, number]
 
   /** Direct irradiance from the whole array on an up-facing patch of floor. */
   function onFloor(x: number, z: number): [number, number, number] {
@@ -350,9 +359,10 @@ describe('what the default array does on screen', () => {
     irradiance: [number, number, number],
     fill: [number, number, number],
     albedo: number,
+    lampGain: number = ROOM_DAYLIGHT_LAMP_GAIN,
   ): [number, number, number] {
-    const radiance = irradiance.map((v, i) => ((v + fill[i]) * albedo) / Math.PI) as [number, number, number]
-    const hex = linearToSrgbHex(acesFilmicToneMap(radiance))
+    const radiance = irradiance.map((v, i) => ((v * lampGain + fill[i]) * albedo) / Math.PI) as [number, number, number]
+    const hex = linearToSrgbHex(neutralToneMap(radiance, STUDIO_TONE_MAPPING_EXPOSURE))
     const n = parseInt(hex.slice(1), 16)
     return [(n >> 16) & 255, (n >> 8) & 255, n & 255]
   }
@@ -366,58 +376,53 @@ describe('what the default array does on screen', () => {
     expect(intensity).toBeCloseTo(8.233, 2)
   })
 
-  it('lifts the daylight floor clearly, without going near white', () => {
+  it('leaves the daylight floor at its own colour, the lamps a visible pool on it', () => {
+    // FLOOR_ALBEDO is sRGB 179. The fills alone bring it back as itself (the
+    // calibration), and the lamps — at ROOM_DAYLIGHT_LAMP_GAIN in daylight —
+    // lift the middle of the room by a step you can see, not a third.
     const off = screen(NONE, DAY_UP, FLOOR_ALBEDO)
     const middle = screen(onFloor(1.5, 2.0), DAY_UP, FLOOR_ALBEDO)
     const under = screen(onFloor(lamps[0].x, lamps[0].z), DAY_UP, FLOOR_ALBEDO)
-    expect(off[1]).toBeCloseTo(139, -1)
-    expect(middle[1]).toBeCloseTo(199, -1)
-    expect(under[1]).toBeCloseTo(193, -1)
-    // A lift well past anything the room's own shading varies by...
-    expect(middle[1] - off[1]).toBeGreaterThan(50)
-    // ...and short of the 230 that #FFFFFF itself tone-maps to, so there is
-    // still headroom for the sun to land on the same floor.
-    expect(middle[1]).toBeLessThan(225)
+    expect(Math.abs(off[1] - 179)).toBeLessThanOrEqual(3)
+    expect(middle[1]).toBeCloseTo(202, -1)
+    expect(under[1]).toBeCloseTo(198, -1)
+    expect(middle[1] - off[1]).toBeGreaterThan(15)
+    expect(middle[1]).toBeLessThan(179 * 1.15)
   })
 
   it('keeps a readable gradient out to the corners, so the layout reads as one', () => {
     const middle = screen(onFloor(1.5, 2.0), DAY_UP, FLOOR_ALBEDO)
     const corner = screen(onFloor(0.15, 0.15), DAY_UP, FLOOR_ALBEDO)
-    expect(corner[1]).toBeCloseTo(165, -1)
-    expect(middle[1] - corner[1]).toBeGreaterThan(25)
+    expect(corner[1]).toBeCloseTo(187, -1)
+    expect(middle[1] - corner[1]).toBeGreaterThan(10)
   })
 
   it('does not blow out the wall nearest a lamp', () => {
     // The brightest patch of plaster the array makes: the side wall 1.5 m from
-    // the nearer lamp, 1.2 m below the ceiling. A vertical surface sees the
-    // hemisphere's sky and ground mixed half and half rather than the sky
-    // alone, which is the only reason its fill differs from the floor's.
-    const GROUND = srgbHexToLinear('#CFC6B4').map((v) => v * 0.35) as [number, number, number]
-    const daySide = AMBIENT.map((v, i) => v + (SKY[i] + GROUND[i]) / 2) as [number, number, number]
-    const off = screen(NONE, daySide, WALL_ALBEDO)
-    const on = screen(onSideWall(lamps[0].z, 1.2), daySide, WALL_ALBEDO)
-    expect(off[1]).toBeCloseTo(181, -1)
-    expect(on[1]).toBeCloseTo(201, -1)
-    // Short of the 230 that #FFFFFF itself tone-maps to, with the sun still to
-    // be added on top of it.
-    expect(on[1]).toBeLessThan(215)
-    for (const c of on) expect(c).toBeLessThan(255)
+    // the nearer lamp, 1.2 m below the ceiling, on the kind of wall the shape
+    // fill faces. WALL_ALBEDO is sRGB 237.
+    const off = screen(NONE, DAY_SIDE, WALL_ALBEDO)
+    const on = screen(onSideWall(lamps[0].z, 1.2), DAY_SIDE, WALL_ALBEDO)
+    expect(off[1]).toBeCloseTo(243, -1)
+    expect(on[1]).toBeCloseTo(244, -1)
+    // Short of white, with the sun still to be added on top of it.
+    for (const c of on) expect(c).toBeLessThan(250)
   })
 
   it('is plainly the light source when the scene light is off', () => {
-    const off = screen(NONE, NIGHT, FLOOR_ALBEDO)
-    const middle = screen(onFloor(1.5, 2.0), NIGHT, FLOOR_ALBEDO)
+    const off = screen(NONE, NIGHT, FLOOR_ALBEDO, 1)
+    const middle = screen(onFloor(1.5, 2.0), NIGHT, FLOOR_ALBEDO, 1)
     expect(off[1]).toBeLessThan(30)
     expect(middle[1]).toBeCloseTo(170, -1)
   })
 
   it('reads as electric light against the cool daylight fill', () => {
     // 6500 K displacing the #DCE8FF hemisphere: the unlit floor is faintly
-    // blue, the lit one neutral. That difference is the only colour cue that
+    // blue, the lit one less so. That difference is the only colour cue that
     // the room's own lamps are doing the lighting.
     const off = screen(NONE, DAY_UP, FLOOR_ALBEDO)
     const middle = screen(onFloor(1.5, 2.0), DAY_UP, FLOOR_ALBEDO)
     expect(off[2] - off[0]).toBeGreaterThan(2)
-    expect(Math.abs(middle[2] - middle[0])).toBeLessThanOrEqual(2)
+    expect(middle[2] - middle[0]).toBeLessThan(off[2] - off[0])
   })
 })
