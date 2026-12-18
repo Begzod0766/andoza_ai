@@ -200,6 +200,8 @@ export function AiBuilderSheet({ open, onOpenChange, onSave, roomId, aptId, room
   const [appliedKind, setAppliedKind] = React.useState<ConceptKind | null>(null)
   // «Bugungi 3 variantli dizaynlar tugadi»: the single design is given instead, and this says why.
   const [limitNote, setLimitNote] = React.useState("")
+  // The server offers no three variants today (turned off): the style card's button is not shown.
+  const [conceptsOff, setConceptsOff] = React.useState(false)
   // The fallback plan of a set already put in the room: not applied twice.
   const fallbackDone = React.useRef<string | null>(null)
   const latestAsked = React.useRef<string | null>(null)
@@ -373,7 +375,9 @@ export function AiBuilderSheet({ open, onOpenChange, onSave, roomId, aptId, room
       return true
     } catch (err) {
       if (promptIfRequired(err)) return true
-      if (conceptRefusal(err) === "ai_concepts_limit") setLimitNote(t("ai.konsepsiya_limit"))
+      const refusal = conceptRefusal(err)
+      if (refusal === "ai_concepts_limit") setLimitNote(t("ai.konsepsiya_limit"))
+      if (refusal === "ai_concepts_off") setConceptsOff(true)
       return false
     }
   }
@@ -461,26 +465,11 @@ export function AiBuilderSheet({ open, onOpenChange, onSave, roomId, aptId, room
   }
 
   /**
-   * A ready-made style. A signed-up user gets three AI variants of it (spec 2026-12-18); a guest, or
-   * when the server offers none today, gets the style itself: no request, it works with the AI down.
+   * A ready-made style: free and at once, no request, it works with the AI down (owner's choice C,
+   * 2026-12-19). Three AI variants of it are asked for apart, with the button under the cards.
    */
   async function usePreset(id: string) {
     if (roomsBusy || running || conceptsRunning || !wantsSomething) return
-    const preset = DESIGN_PRESETS.find((p) => p.id === id)
-    if (preset && !guest) {
-      const text = t(preset.labelKey)
-      setRunning(true)
-      setError("")
-      setNotice("")
-      const started = await startConcepts(text)
-      setRunning(false)
-      if (started) {
-        // «Boshqa variant» asks again from the words tab, with the style's name as the request.
-        setPrompt(text)
-        setTab("words")
-        return
-      }
-    }
     // The bed is picked to fit the room's size, read as the backend reads it for the AI.
     const roomSize = roomSizeOf(useRoomStore.getState().geometry)
     const next = presetPlan(id, catalogFurniture.filter(isOfferedFurniture), roomType, wallIds ? wallIds.split('|') : undefined, roomSize)
@@ -493,6 +482,22 @@ export function AiBuilderSheet({ open, onOpenChange, onSave, roomId, aptId, room
     newSource({ kind: "preset", id })
     close()
     await commit(next, nextParts)
+  }
+
+  /** «✨ AI bilan 3 variant» under an applied style card: the paid three variants, with the style's name as the words. */
+  async function presetConcepts(id: string) {
+    const preset = DESIGN_PRESETS.find((p) => p.id === id)
+    if (!preset || guest || running || conceptsRunning || roomsBusy) return
+    const text = t(preset.labelKey)
+    setRunning(true)
+    setError("")
+    const started = await startConcepts(text)
+    setRunning(false)
+    if (started) {
+      // The cards and «Boshqa variant» live on the words tab, with the style's name as the request.
+      setPrompt(text)
+      setTab("words")
+    }
   }
 
   /**
@@ -676,6 +681,19 @@ export function AiBuilderSheet({ open, onOpenChange, onSave, roomId, aptId, room
         <div role="tabpanel" id="ai-panel-styles" aria-labelledby="ai-tab-styles" hidden={tab !== "styles"} className="space-y-1.5">
           <p className="text-xs font-semibold text-gray-500">{t("ai.tayyor_uslublar")}</p>
           <PresetCards onPick={(id) => void usePreset(id)} selected={source?.kind === "preset" ? source.id : null} disabled={roomsBusy || !wantsSomething} />
+          {source?.kind === "preset" && !guest && !conceptsOff && (
+            <div className="space-y-1 pt-1">
+              <button
+                type="button"
+                disabled={!!limitNote || running || conceptsRunning || roomsBusy}
+                onClick={() => void presetConcepts(source.id)}
+                className="w-full rounded-full border border-[#3B63DE]/30 bg-[#3B63DE]/10 px-4 py-2 text-sm font-semibold text-[#2F55D4] hover:bg-[#3B63DE]/20 disabled:opacity-60"
+              >
+                {t("ai.konsepsiya_uslubdan")}
+              </button>
+              {limitNote && <p className="text-xs text-amber-700">{limitNote}</p>}
+            </div>
+          )}
         </div>
 
         <form

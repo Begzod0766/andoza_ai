@@ -1338,6 +1338,8 @@ describe('AiBuilderSheet in guest mode', () => {
     fireEvent.click(screen.getByText('Qorong\'i'))
     expect(screen.getByText("Qorong'i, iliq atmosfera")).toBeInTheDocument()
     expect(post).not.toHaveBeenCalled()
+    // The paid three variants are not offered to a guest.
+    expect(screen.queryByRole('button', { name: '✨ AI bilan 3 variant' })).not.toBeInTheDocument()
   })
 })
 
@@ -1459,12 +1461,37 @@ describe('three variants with the pictures the AI drew (spec 2026-12-18)', () =>
     expect(aiDesign).not.toHaveBeenCalled()
   })
 
-  it('a style card gives three variants of that style to a signed-up user', async () => {
-    concepts.start.mockResolvedValue({ ...SET, status: 'running', variants: [] })
-    renderSheet()
+  it('a style card stays free and at once: no AI request, the style is put in', async () => {
+    renderSheet({ onSave: savesOk() })
     fireEvent.click(screen.getByText('Skandinav'))
+    await waitFor(() => expect(useRoomStore.getState().designState.floorType).toBe('laminate'))
+    expect(concepts.start).not.toHaveBeenCalled()
+    expect(aiDesign).not.toHaveBeenCalled()
+  })
+
+  it('under an applied style card, «✨ AI bilan 3 variant» starts three variants of that style', async () => {
+    concepts.start.mockResolvedValue({ ...SET, status: 'running', variants: [] })
+    renderSheet({ onSave: savesOk() })
+    fireEvent.click(screen.getByText('Skandinav'))
+    fireEvent.click(await screen.findByRole('button', { name: '✨ AI bilan 3 variant' }))
     await waitFor(() => expect(concepts.start).toHaveBeenCalledWith('room-1', 'Skandinav', 'mehmonxona', undefined))
     expect(await screen.findByText(/AI ilhom chizmoqda/)).toBeInTheDocument()
-    expect(useRoomStore.getState().designState.floorType).not.toBe('laminate')
+  })
+
+  it("today's used up: the style button turns off and says why", async () => {
+    concepts.start.mockRejectedValue(new ApiError(JSON.stringify({ detail: { code: 'ai_concepts_limit', message: 'x' } }), 429))
+    renderSheet({ onSave: savesOk() })
+    fireEvent.click(screen.getByText('Skandinav'))
+    fireEvent.click(await screen.findByRole('button', { name: '✨ AI bilan 3 variant' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: '✨ AI bilan 3 variant' })).toBeDisabled())
+    expect(screen.getAllByText('Bugungi 3 variantli dizaynlar tugadi').length).toBeGreaterThan(0)
+    expect(aiDesign).not.toHaveBeenCalled()
+  })
+
+  it('turned off: no style button after the server says so', async () => {
+    renderSheet({ onSave: savesOk() })
+    fireEvent.click(screen.getByText('Skandinav'))
+    fireEvent.click(await screen.findByRole('button', { name: '✨ AI bilan 3 variant' }))
+    await waitFor(() => expect(screen.queryByRole('button', { name: '✨ AI bilan 3 variant' })).not.toBeInTheDocument())
   })
 })

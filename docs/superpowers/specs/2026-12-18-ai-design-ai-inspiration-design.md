@@ -16,7 +16,7 @@ Egasining g'oyasi: haqiqiy dizayner avval ilhom qidiradi (Pinterest va h.k.), ke
 
 ## Foydalanuvchi nimani ko'radi
 
-1. Studio'da AI dizayn paneli, odatdagidek: «zamonaviy yotoqxona» yozadi (yoki uslub kartasi, xona turi).
+1. Studio'da AI dizayn paneli, odatdagidek: «zamonaviy yotoqxona» yozadi (yoki qo'llangan uslub kartasi ostidagi «✨ AI bilan 3 variant» tugmasini bosadi).
 2. 3 ta karta paydo bo'ladi va birma-bir to'ladi (kutish 20–40 soniya, har karta o'z holatini ko'rsatadi):
    - **Xavfsiz** — so'rovga eng yaqin, klassik talqin.
    - **Jasur** — kuchli rang yoki naqsh, aksent devor, kontrast.
@@ -91,7 +91,8 @@ Telefon (375×812, halqali Studio) asosiy ko'rinish. Matn eskizi:
 - **Limit:** alohida pul `ai_concept`, **kuniga 5 ta** «3 variantli dizayn» bir foydalanuvchiga. Bitta bosish = 1 matn + 3 rasm + 3 vision chaqiruvi. Admin uchun limit yo'q. Sozlamada `AI_CONCEPT_DAILY_LIMIT`, 0 bo'lsa funksiya o'chadi va panel eski bitta dizayn rejimida ishlaydi.
 - **Xato bo'lsa:** bitta variant yiqilsa, qolgan ikkitasi ko'rsatiladi, yiqilgan karta «qayta urinish» tugmasi bilan; uchala rasm yiqilsa, eski bitta dizayn qaytariladi va limitdan olinmaydi.
 - **Farqlilik rasmga moslikdan ustun:** 3 ta reja tayyor bo'lgach, server tekshiradi: ikki variantda bir xil pol mahsuloti yoki bir xil bo'yoq/oboy bo'lsa, keyingisi uchun rasmga eng yaqin **boshqa** mahsulot olinadi (bir xil material turi ichida, masalan boshqa yog'och laminat). Sabab: egasining asosiy shikoyati — takrorlanish. Konsepsiya bosqichi 9 ta tayyor shablonga qulflanmaydi: uslub so'zi faqat ilhom sifatida beriladi.
-- **Limit tugasa:** panel jim holda eski bitta dizaynga o'tadi (matnli 100/kun puli) va «Bugungi 3 variantli dizaynlar tugadi» degan kichik yozuv chiqadi. Uslub kartalari va xona turi tugmalari ham 3 variantli oqimdan o'tadi.
+- **Limit tugasa:** panel jim holda eski bitta dizaynga o'tadi (matnli 100/kun puli) va «Bugungi 3 variantli dizaynlar tugadi» degan kichik yozuv chiqadi.
+- **Uslub kartalari va xona turi tugmalari (egasi 2026-12-19 da C ni tanladi):** avvalgidek bepul va darhol — tayyor uslubni qo'yadi, kunlik limitdan olmaydi, «Bepul, darhol» yozuvi qoladi. Karta qo'llangach, uning ostida «✨ AI bilan 3 variant» tugmasi chiqadi: bosilsa, shu uslub nomi so'rov bo'lib pullik 3 variant boshlanadi (kunlik 5 tadan 1 ta). Mehmonga tugma ko'rinmaydi; limit tugasa tugma o'chiq turadi va «Bugungi 3 variantli dizaynlar tugadi» deb yozadi; server 3 variantni o'chirgan bo'lsa tugma ko'rinmaydi. Xona turi tugmalari faqat xona turini o'zgartiradi, AI so'rovi yubormaydi.
 - **Qayta urinish va «Boshqa variant»:** yiqilgan bitta kartani qayta urinish faqat shu kartaning rasmi va rejasini qayta qiladi va limitdan olinmaydi. «Boshqa variant» yangi 3 talik to'plam yaratadi (yangi konsepsiyalar, oldingilaridan farqli) va limitdan 1 ta oladi.
 - **Kim ishlata oladi:** faqat ro'yxatdan o'tgan foydalanuvchilar (hozirgi `registered_user("ai_design")` qoidasi). Mehmonlar eski bitta dizaynni ishlatadi.
 - **Rasmlarni o'chirish:** 30 kundan keyin, shuningdek xona yoki hisob o'chirilganda (`ai-inspiration/` prefiksi `account_deletion` tozalashiga qo'shiladi).
