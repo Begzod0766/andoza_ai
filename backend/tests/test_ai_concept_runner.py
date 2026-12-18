@@ -186,3 +186,9 @@ def test_avoid_of_reads_shop_ids():
     plan = _plan("safe")
     a = r.avoid_of(plan)
     assert a["floor_id"] == "f1" and a["wall_color"] == WALLS["safe"] and a["wallpaper_id"] is None
+
+
+async def test_ready_plan_carries_the_card_name_as_its_title():
+    row = _row()
+    await r.run_set(FakeDb(row), row, None, _deps())
+    assert all(v["plan"]["title"] == v["name"] for v in row.variants)

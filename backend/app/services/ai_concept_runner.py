@@ -156,6 +156,9 @@ async def _run_variant(
         # Kept apart from what is on screen by now (another variant may have finished meanwhile).
         taken = [v["plan"] for v in row.variants if v["status"] == "ready" and v["kind"] != kind and v.get("plan")]
         diversify(plan, concept, taken, shop)
+        # The bar over the 3D shows the plan's title: the same name as on the card the user tapped.
+        if concept.name:
+            plan["title"] = concept.name
         ids = [str(f.get("id")) for f in plan.get("furniture") or [] if f.get("id")]
         try:
             prices = await deps.furniture_prices(ids, db) if ids else {}
