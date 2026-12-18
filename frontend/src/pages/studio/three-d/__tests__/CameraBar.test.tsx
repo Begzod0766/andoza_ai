@@ -20,7 +20,7 @@ function props(over: Partial<CameraBarProps> = {}): CameraBarProps {
     onRender360: vi.fn(), onRenderStill: vi.fn(),
     savedCount: 3, onOpenGallery: vi.fn(),
     flatShown: true,
-    view: 'overview', onView: vi.fn(), showViews: true, onSnapshot: vi.fn(), onRender: vi.fn(), onResetView: vi.fn(),
+    view: 'overview', onView: vi.fn(), showViews: true, onSnapshot: vi.fn(), onRender: vi.fn(),
     ...over,
   }
 }
@@ -183,32 +183,10 @@ describe('the camera list: ready views and picture cameras', () => {
   })
 })
 
-// Tester item 6: back to the opening view in one tap, once the camera has left it.
+// The owner's brief 2026-12-18: ⟲ went up into the header row (PhoneTopTools.test).
 describe('the reset-view button (⟲)', () => {
-  const reset = () => screen.queryByRole('button', { name: "Boshlang'ich ko'rinish" })
-
-  it('is not there while the opening view is on screen', () => {
-    render(<CameraBar {...props({ view: 'overview' })} />)
-    expect(reset()).toBeNull()
-  })
-
-  it.each([['a ready view', 'front'], ['a camera the user moved', null]] as const)(
-    'shows after %s and brings the opening view back', (_n, view) => {
-      const onResetView = vi.fn()
-      render(<CameraBar {...props({ view, onResetView })} />)
-      fireEvent.click(reset()!)
-      expect(onResetView).toHaveBeenCalledTimes(1)
-    })
-
-  it('not at a picture camera (it has its own way out), and it steps aside under the open list', () => {
-    const { rerender } = render(<CameraBar {...props({ view: null, cameraStation: 2 })} />)
-    expect(reset()).toBeNull()
-    rerender(<CameraBar {...props({ view: null, listOpen: true })} />)
-    expect(reset()!.className).toMatch(/\binvisible\b/)
-  })
-
-  it('is 44 px', () => {
+  it('is no longer in the row under the header', () => {
     render(<CameraBar {...props({ view: null })} />)
-    expect(reset()!.className).toMatch(/\bh-11\b/)
+    expect(screen.queryByRole('button', { name: "Boshlang'ich ko'rinish" })).toBeNull()
   })
 })

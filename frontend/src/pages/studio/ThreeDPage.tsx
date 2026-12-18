@@ -3,7 +3,7 @@ import { useDropHiddenSelection } from './three-d/useDropHiddenSelection';
 import { useScanHoldsTour } from './three-d/scanTourGate';
 import { nearestWallAlong } from "@/lib/furnitureMount";
 import { CameraBar } from "./three-d/CameraBar";
-import { PhoneTopTools } from "./three-d/PhoneTopTools";
+import { PhoneTopTools, showsResetView, useResetFitsHeader } from "./three-d/PhoneTopTools";
 import { UndoRedoButtons } from "@/components/studio/UndoRedoButtons";
 import { useRoomMoveStore } from "@/store/roomMoveStore";
 import { nextNewRoomName } from "@/lib/defaultNames";
@@ -472,6 +472,7 @@ export default function ThreeDPage() {
     if (view === "overview") { setPresetVersion((n) => n + 1); focus.setView("overview"); }
     else focus.requestView(view);
   }, []);
+  const resetFitsHeader = useResetFitsHeader(tabSlot);
   const resetView = useCallback(() => {
     setPresetVersion((n) => n + 1);
     useWallFocusStore.getState().setView("overview");
@@ -1196,6 +1197,8 @@ export default function ThreeDPage() {
             ? { count: savedRenders.length, open: () => { setRenderMode('gallery'); setShowRender(true); } } : undefined}
           // The sheet (furniture and «Devor va pol» with its photo step) is there for any scanned room.
           scanItems={hasScan ? () => setScanSheetOpen(true) : undefined}
+          // ⟲ where the header slot is too narrow for it beside the camera, AI and lock (a phone browser).
+          resetView={!resetFitsHeader && showsResetView({ panorama, cameraStation, view: pickedView }) ? resetView : undefined}
           // The stage and the room's kind lead the menu (owner's brief 2026-12-02, «ha, topshir»).
           top={!planShown ? (
             <PhoneMenuRows
@@ -1392,6 +1395,8 @@ export default function ThreeDPage() {
                 onToggleLock={onToggleViewLock}
                 onOpenAi={() => setShowAiSheet(true)}
                 lockTourVariant={lockTourVariant}
+                onResetView={resetView}
+                resetInMenu={!resetFitsHeader}
               />
             );
             return tabSlot ? createPortal(tools, tabSlot) : <div className="absolute right-3 top-3 z-30">{tools}</div>;
@@ -1407,7 +1412,6 @@ export default function ThreeDPage() {
             showViews={!moveRoomsOn}
             onSnapshot={snapshotView}
             onRender={renderFromList}
-            onResetView={resetView}
             aspect={cameraAspect}
             onAspect={setCameraAspect}
             onRender360={() => { setRenderMode('render'); setShowRender(true); }}

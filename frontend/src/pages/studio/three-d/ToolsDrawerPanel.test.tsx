@@ -3,7 +3,7 @@ import { render, screen, fireEvent } from '@testing-library/react'
 import { ToolsDrawerPanel } from './ToolsDrawerPanel'
 import i18n from '@/i18n'
 
-function renderPanel(onOpenSmeta?: () => void) {
+function renderPanel(onOpenSmeta?: () => void, resetView?: () => void) {
   const slot = document.createElement('div')
   document.body.appendChild(slot)
   const closeMenu = vi.fn()
@@ -20,6 +20,7 @@ function renderPanel(onOpenSmeta?: () => void) {
       activeRoomId="r1"
       onOpenRoom={vi.fn()}
       onOpenSmeta={onOpenSmeta}
+      resetView={resetView}
     />,
   )
   return { closeMenu }
@@ -44,5 +45,21 @@ describe('the ⋮ menu and the AI designer', () => {
   it('no longer lists it: it is a button at the foot of the 3D view now (2026-11-22)', () => {
     renderPanel()
     expect(screen.queryByRole('button', { name: i18n.t('ai.builder_title') })).toBeNull()
+  })
+})
+
+// ⟲ where the header slot is too narrow for it (a phone browser: PhoneTopTools' useResetFitsHeader).
+describe('the ⋮ menu reset-view row', () => {
+  it('brings the opening view back and closes the menu', () => {
+    const reset = vi.fn()
+    const { closeMenu } = renderPanel(undefined, reset)
+    fireEvent.click(screen.getByRole('button', { name: "Boshlang'ich ko'rinish" }))
+    expect(closeMenu).toHaveBeenCalled()
+    expect(reset).toHaveBeenCalledTimes(1)
+  })
+
+  it('is not there when ⟲ fits in the header row', () => {
+    renderPanel()
+    expect(screen.queryByRole('button', { name: "Boshlang'ich ko'rinish" })).toBeNull()
   })
 })
