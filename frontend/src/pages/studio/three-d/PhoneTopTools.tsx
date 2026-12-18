@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { CameraList, type CameraViewProps } from "./CameraBar";
 import { AiDesignerButton, CameraButton, LockButton, ResetViewButton } from "./CanvasButtons";
 
@@ -16,6 +17,38 @@ export interface PhoneTopToolsProps extends CameraViewProps {
   lockTourVariant?: string;
   /** ⟲: back to the opening view (spec 2026-12-04, 6A). */
   onResetView(): void;
+  /** The header slot is too narrow for four buttons: ⟲ is a ⋮ row instead (ToolsDrawerPanel). */
+  resetInMenu?: boolean;
+}
+
+/**
+ * ⟲ only once the free camera has left the opening view — after a ready view or the user's own
+ * turning. Not at a picture camera: the list leads out of that.
+ */
+export function showsResetView(p: { panorama: boolean; cameraStation: number | null; view: CameraViewProps["view"] }): boolean {
+  return !p.panorama && p.cameraStation == null && p.view !== "overview";
+}
+
+/** The four buttons with ⟲, 44 px each with 8 px between: the header slot's width they need. */
+export const TOOLS_WITH_RESET_PX = 4 * 44 + 3 * 8;
+
+/**
+ * Whether ⟲ fits in the header slot beside the camera, AI and lock. A phone browser has ‹ at the
+ * left and ? ⋮ at the right, which leave the slot ~179 px at 375 px — then ⟲ goes to ⋮. The app's
+ * WebView has no ‹ (its AppBar has one), so there the slot is ~223 px and ⟲ stays in the row.
+ * No slot (the tools float at the top right of the view) or no ResizeObserver: it fits.
+ */
+export function useResetFitsHeader(slot: HTMLElement | null | undefined): boolean {
+  const [width, setWidth] = useState<number | null>(null);
+  useEffect(() => {
+    if (!slot || typeof ResizeObserver === "undefined") { setWidth(null); return; }
+    const read = () => setWidth(slot.clientWidth);
+    read();
+    const ro = new ResizeObserver(read);
+    ro.observe(slot);
+    return () => ro.disconnect();
+  }, [slot]);
+  return width == null || width >= TOOLS_WITH_RESET_PX;
 }
 
 /**
@@ -27,9 +60,7 @@ export interface PhoneTopToolsProps extends CameraViewProps {
  * header's own buttons. The paid button sits behind a camera (Render), not here.
  */
 export function PhoneTopTools(p: PhoneTopToolsProps) {
-  // ⟲ only once the free camera has left the opening view — after a ready view or the user's own
-  // turning. Not at a picture camera: the list leads out of that.
-  const showReset = !p.panorama && p.cameraStation == null && p.view !== "overview";
+  const showReset = !p.resetInMenu && showsResetView(p);
   return (
     <div data-testid="phone-top-tools" className="flex items-center gap-2">
       {showReset && <ResetViewButton onClick={p.onResetView} />}

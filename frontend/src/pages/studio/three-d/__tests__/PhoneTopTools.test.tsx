@@ -1,8 +1,8 @@
 /** The phone's top-row tools (spec 2026-12-01): the camera, the AI designer and the lock. */
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen, fireEvent, within } from '@testing-library/react'
+import { render, screen, fireEvent, within, renderHook, act } from '@testing-library/react'
 import i18n from '@/i18n'
-import { PhoneTopTools, type PhoneTopToolsProps } from '../PhoneTopTools'
+import { PhoneTopTools, TOOLS_WITH_RESET_PX, useResetFitsHeader, type PhoneTopToolsProps } from '../PhoneTopTools'
 
 function props(over: Partial<PhoneTopToolsProps> = {}): PhoneTopToolsProps {
   return {
@@ -92,5 +92,38 @@ describe('the reset-view button (⟲) in the header row', () => {
     expect(cls).toMatch(/\bw-11\b/)
     expect(cls).toMatch(/\brounded-full\b/)
     expect(cls.trim()).toBe(screen.getByRole('button', { name: i18n.t('ai.builder_title') }).className.trim())
+  })
+})
+
+// A phone browser's header (‹ … ? ⋮) leaves the slot ~179 px at 375 px: four buttons need 200.
+describe('⟲ when the header slot is too narrow', () => {
+  it('resetInMenu: not in the row (it is a ⋮ row then)', () => {
+    render(<PhoneTopTools {...props({ view: null, resetInMenu: true })} />)
+    expect(screen.queryByRole('button', { name: "Boshlang'ich ko'rinish" })).toBeNull()
+    expect(screen.getAllByRole('button')).toHaveLength(3)
+  })
+
+  it('useResetFitsHeader reads the slot width and follows its changes', () => {
+    let cb: () => void = () => {}
+    const disconnect = vi.fn()
+    const RO = vi.fn(function (this: unknown, f: () => void) { cb = f; return { observe: vi.fn(), disconnect } })
+    vi.stubGlobal('ResizeObserver', RO)
+    const slot = document.createElement('div')
+    let width = 179
+    Object.defineProperty(slot, 'clientWidth', { get: () => width })
+    const { result, unmount } = renderHook(() => useResetFitsHeader(slot))
+    expect(TOOLS_WITH_RESET_PX).toBe(200)
+    expect(result.current).toBe(false)
+    width = 223 // the app's WebView: no ‹
+    act(() => cb())
+    expect(result.current).toBe(true)
+    unmount()
+    expect(disconnect).toHaveBeenCalled()
+    vi.unstubAllGlobals()
+  })
+
+  it('no slot (the tools float over the view): it fits', () => {
+    const { result } = renderHook(() => useResetFitsHeader(null))
+    expect(result.current).toBe(true)
   })
 })
