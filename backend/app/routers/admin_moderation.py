@@ -20,6 +20,7 @@ from app.models.store import Store
 from app.models.usta import Usta
 from app.models.wallpaper import Wallpaper
 from app.routers.admin_catalog import _invalidate_after_commit
+from app.services.product_describe_queue import describe_material_after_commit, enqueue_describe_after_commit
 from app.routers.seller import _HIDDEN_BY_SHOP, _out as _furniture_out
 from app.routers.wallpapers import _out as _wallpaper_out
 from app.routers.seller_materials import material_out
@@ -170,6 +171,8 @@ async def approve_wallpaper(wallpaper_id: uuid_module.UUID, admin: AdminUser, db
     _must_be_pending(w)
     _decide_status(w, True, None)
     await db.flush()
+    # Live now: described for the AI designer (a seller's oboy only; the task checks).
+    enqueue_describe_after_commit(db, "oboy", str(w.id))
     logger.info("wallpaper_approved", id=str(wallpaper_id), admin_id=str(admin.id))
 
 
@@ -221,6 +224,7 @@ async def approve_material(material_id: uuid_module.UUID, admin: AdminUser, db: 
     _decide(m, True, None)
     await db.flush()
     _invalidate_after_commit(db, "materials:")
+    describe_material_after_commit(db, m)
     logger.info("material_approved", id=str(material_id), admin_id=str(admin.id))
 
 

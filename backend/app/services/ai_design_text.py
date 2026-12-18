@@ -66,13 +66,18 @@ _ANY_COLOUR = re.compile(
 )
 
 
+def floor_type_of(floor: dict) -> str | None:
+    """A plan floor's kind (parquet / laminate / tile / concrete), a shop floor's too."""
+    return floor.get("floor_type") if floor.get("type") == "shop_floor" else floor.get("type")
+
+
 def _plan_colours(plan: Any) -> list[str]:
     out: list[str] = []
     main = plan.walls.get("main") or {}
-    out += [main.get("color"), main.get("base_color"), main.get("accent_color")]
+    out += [main.get("color"), main.get("base_color"), main.get("accent_color"), *(main.get("colors") or [])]
     out.append((plan.walls.get("accent") or {}).get("color"))
     if plan.floor:
-        out.append(plan.floor.get("tint"))
+        out += [plan.floor.get("tint"), *(plan.floor.get("colors") or [])]
     return [c for c in out if isinstance(c, str) and re.fullmatch(r"#[0-9a-f]{6}", c)]
 
 
@@ -97,7 +102,7 @@ _COMPOUND = re.compile(r"\b([a-z']+)-([a-z']+)\b")
 
 def _colour_problems(text: str, plan: Any) -> list[str]:
     colours = [_hls(c) for c in _plan_colours(plan)]
-    wood_floor = bool(plan.floor and plan.floor.get("type") in _WOOD_FLOORS)
+    wood_floor = bool(plan.floor and floor_type_of(plan.floor) in _WOOD_FLOORS)
 
     def backed(family: str) -> bool:
         if family == "jigarrang" and wood_floor:  # a wooden floor is brown, tint or not
@@ -340,12 +345,12 @@ _FLOOR_WORDS = {
 
 def _surface_problems(text: str, plan: Any) -> list[str]:
     problems = []
-    floor_type = plan.floor.get("type") if plan.floor else None
+    floor_type = floor_type_of(plan.floor) if plan.floor else None
     for ftype, words in _FLOOR_WORDS.items():
         if words.search(text) and floor_type != ftype:
             problems.append(f"'{ftype}' pol aytilgan, lekin rejada boshqa pol")
     main = plan.walls.get("main") or {}
-    if re.search(r"\boboy", text) and main.get("type") != "oboy":
+    if re.search(r"\boboy", text) and main.get("type") not in ("oboy", "shop_oboy"):
         problems.append("oboy aytilgan, lekin devorlar oboy bilan qoplanmaydi")
     if re.search(r"\bbo'yoq|\bbo'yal", text) and main.get("type") != "paint" and not plan.walls.get("accent"):
         problems.append("bo'yoq aytilgan, lekin devorlar bo'yalmaydi")
@@ -397,6 +402,17 @@ def _catalog_problems(text: str, plan: Any, catalog_names: list[str]) -> list[st
     return problems
 
 
+def _shop_name_problems(text: str, plan: Any) -> list[str]:
+    """A shop wallpaper or floor the plan did not take, named in the text (the model named its own
+    pick, the server put the closest product in its place)."""
+    problems: list[str] = []
+    for name in getattr(plan, "other_shop_names", None) or []:
+        norm = _norm(name).strip()
+        if len(norm) >= 4 and re.search(rf"(?<![\w']){re.escape(norm)}(?![\w])", text):
+            problems.append(f"'{name}' aytilgan, lekin rejada boshqa mahsulot")
+    return problems
+
+
 # A word said twice running ("spot spot", "chiroq chiroqlar"): what is left when an id was put in Uzbek badly.
 _REPEAT = re.compile(r"\b(\w[\w']*)\s+\1\b|\bchiro(?:q|g'i)\w*\s+chiro(?:q|g'i)")
 
@@ -414,6 +430,7 @@ def summary_problems(
     text = _norm(summary)
     return [
         *(_catalog_problems(text, plan, catalog_names) if catalog_names else []),
+        *_shop_name_problems(text, plan),
         *(_style_problems(text, plan, piece_styles) if piece_styles is not None else []),
         *_language_problems(text, plan, catalog_names),
         *_colour_of_things_problems(text, plan),
@@ -502,13 +519,16 @@ def describe_plan(plan: Any) -> str:
     parts: list[str] = []
 
     main = plan.walls.get("main")
-    if main and main.get("type") == "oboy":
+    if main and main.get("type") == "shop_oboy":
+        parts.append(f"Devorlar «{main['name']}» oboyi bilan qoplanadi")
+    elif main and main.get("type") == "oboy":
         text = f"Devorlar {_PATTERN_NAMES.get(main['pattern'], main['pattern'])} oboy bilan qoplanadi ({colour_name(main['base_color'])} asosda)"
         parts.append(text)
     elif main:
         parts.append(f"Devorlar {_in_colour(main['color'])} bo'yaladi")
     accent = plan.walls.get("accent")
-    main_colour = (main or {}).get("base_color" if (main or {}).get("type") == "oboy" else "color")
+    main_colour = (main or {}).get("base_color" if (main or {}).get("type") == "oboy" else "color") \
+        or ((main or {}).get("colors") or [None])[0]
     if accent and main_colour and _delta_e(accent["color"], main_colour) < 10:
         accent = None  # the same colour as the walls: nothing is set apart
     if accent:
@@ -518,7 +538,9 @@ def describe_plan(plan: Any) -> str:
         else:
             parts.append(sentence[0].upper() + sentence[1:])
 
-    if plan.floor:
+    if plan.floor and plan.floor.get("type") == "shop_floor":
+        parts.append(f"Pol — {_FLOOR_NAMES.get(plan.floor['floor_type'], 'pol')} «{plan.floor['name']}»")
+    elif plan.floor:
         floor = _FLOOR_NAMES.get(plan.floor["type"], plan.floor["type"])
         pattern = f", {_LAYING_NAMES.get(plan.floor['pattern'], 'maxsus')} terishda" if plan.floor.get("pattern") else ""
         parts.append(f"Pol — {floor}{pattern}")

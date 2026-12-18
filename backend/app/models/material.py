@@ -16,7 +16,7 @@ from sqlalchemy import (
     Text,
     func,
 )
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.dialects.postgresql import ARRAY, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.storage import public_url
@@ -258,6 +258,13 @@ class Material(Base):
     uploaded_by: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
     )
+    # What the AI designer knows of the picture (spec 2026-12-18, app.services.product_description):
+    # its dominant colours, dominant first; a pattern kind (PATTERNS) when a vision pass ran; light/mid/dark.
+    # All null until described; an undescribed product is still offered by name.
+    ai_colors: Mapped[list[str] | None] = mapped_column(ARRAY(String(7)), nullable=True)
+    ai_pattern: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    ai_tone: Mapped[str | None] = mapped_column(String(8), nullable=True)
+    ai_described_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         server_default=func.now(),

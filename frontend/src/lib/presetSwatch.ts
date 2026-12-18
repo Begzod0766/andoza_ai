@@ -25,7 +25,7 @@ const luminance = (c: string) => (parseInt(c.slice(1, 3), 16) * 299 + parseInt(c
 
 export function presetSwatch(preset: Preset): PresetSwatch {
   const main = preset.walls.main
-  const wall = (main?.type === 'paint' ? hex(main.color) : hex(main?.base_color)) ?? FALLBACK_WALL
+  const wall = (main?.type === 'paint' ? hex(main.color) : main?.type === 'oboy' ? hex(main.base_color) : hex(main?.colors[0])) ?? FALLBACK_WALL
   const accent = hex(preset.walls.accent?.color) ?? (main?.type === 'oboy' ? hex(main.accent_color) : null) ?? wall
   const floor = hex(preset.floor.tint) ?? FLOOR_BY_TYPE[preset.floor.type] ?? FLOOR_BY_TYPE.parquet
   const sofa = luminance(wall) < 110 ? '#c9c6bf' : '#6f6d69'

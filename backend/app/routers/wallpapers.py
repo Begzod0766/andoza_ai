@@ -16,6 +16,7 @@ from app.models.wallpaper import Wallpaper
 from app.schemas.wallpaper import WallpaperOut, WallpaperUpdate
 from app.services.wallpaper_optimize import stored_form
 from app.services.wallpaper_photo import FlattenUnavailable, served_url, set_flattened
+from app.services.product_describe_queue import enqueue_describe_after_commit
 
 logger = structlog.get_logger(__name__)
 
@@ -317,6 +318,8 @@ async def upload_wallpaper(
     # just set above, which breaks in this async context without eager loading.
     await db.refresh(wallpaper, attribute_names=["created_at"])
 
+    if wallpaper.store_id is not None and wallpaper.kind == "oboy":
+        enqueue_describe_after_commit(db, "oboy", str(wallpaper.id))
     logger.info("wallpaper_uploaded", id=str(wallpaper.id), user_id=str(current_user.id))
     return _out(wallpaper, request)
 
@@ -364,6 +367,9 @@ async def update_wallpaper(
         setattr(wallpaper, field, value)
 
     await db.flush()
+    if flatten is not None or "store_id" in updates:
+        # A rewritten picture (or a wallpaper newly a shop's): described again for the AI designer.
+        enqueue_describe_after_commit(db, "oboy", str(wallpaper.id))
     await db.refresh(wallpaper)
     wallpaper.store = new_store  # refresh() above expired it; restore without a lazy load
     logger.info(

@@ -296,3 +296,30 @@ describe('plumbing points go with the furniture a design replaces (final review)
     expect(sentFor('bed').state.plumbing).toEqual([hand])
   })
 })
+
+describe('applyToOtherRooms with a shop floor (spec 2026-12-18)', () => {
+  const laminate = {
+    type: 'shop_floor' as const, id: 'fl-1', name: 'Dub', store_name: 'Pol Uyi', price_uzs: 120_000, unit: 'm2',
+    category: 'laminat', floor_type: 'laminate' as const, image_url: 'https://x/dub.jpg', colors: ['#c8a477'],
+    ai_pattern: 'wood', pattern: null, tint: null,
+    material: { id: 'fl-1', store_id: 's', category: 'laminat', name_uz: 'Dub', unit: 'm2', price_uzs: 120_000, color_hex: null,
+      texture_key: 'materials/dub.jpg', pbr_roughness: 0.5, texture_url: 'https://x/dub.jpg', face_w_mm: 1200, face_h_mm: 600 },
+  }
+  const aiSource = (): DesignSource => ({
+    kind: 'ai', wallIds: ['A', 'B', 'C', 'D'],
+    plan: { title: 't', summary: 's', warnings: [], walls: {}, floor: laminate as never, lights: [], furniture: [] },
+  })
+
+  it('links the floor product in every dry room it lays, and keeps the links it had to undo', async () => {
+    api.getRooms.mockResolvedValue([CURRENT, room('liv', 'Zal', { room_type: 'mehmonxona', state: SAVED_STATE, surfaces: { floor: 'old' } })])
+    const { undo } = await applyToOtherRooms({ ...args, source: aiSource() })
+    expect(sentFor('liv').surfaces).toEqual({ floor: 'fl-1' })
+    expect(undo[0].prevSurfaces).toEqual({ floor: 'old' })
+  })
+
+  it('a wet room gets its own tiles, not the dry room\'s laminate, and no link', async () => {
+    api.getRooms.mockResolvedValue([CURRENT, room('bath', 'Hammom', { room_type: 'hammom', state: SAVED_STATE })])
+    await applyToOtherRooms({ ...args, source: aiSource() })
+    expect(sentFor('bath').surfaces).toBeUndefined()
+  })
+})

@@ -16,6 +16,11 @@ import { catalogRoomType } from '@/lib/roomType'
 import { withFlatOpenings } from '@/lib/layoutOpenings'
 import { ceilingFitSize } from '@/lib/modelSize'
 import { withFixturePoints } from '@/lib/plumbingPoints'
+import { isShopFloor } from '@/lib/api/ai'
+import type { AppliedSurfaces } from '@/store/types'
+import { shopFloorPattern, wallpaperRepeatX } from '@/lib/shopSurfaceTexture'
+import { applyShopFloorProduct } from '@/features/studio/applyShopFloorProduct'
+import { applyWallpaperRapport } from '@/features/studio/wallpaperRapport'
 
 /** Which parts of a plan to apply. Everything is on by default; the reader may switch parts off. */
 export interface DesignParts { walls: boolean; floor: boolean; lights: boolean; furniture: boolean }
@@ -26,11 +31,13 @@ export interface DesignSnapshot {
   designState: DesignState
   lights: PlacedLight[]
   furniture: PlacedFurniture[]
+  /** The shop products linked for the estimate: a design's floor and paint change them (spec 2026-12-18). */
+  surfaces?: AppliedSurfaces
 }
 
 export function snapshotDesign(): DesignSnapshot {
   const s = useRoomStore.getState()
-  return structuredClone({ designState: s.designState, lights: s.lights, furniture: s.furniture })
+  return structuredClone({ designState: s.designState, lights: s.lights, furniture: s.furniture, surfaces: s.surfaces })
 }
 
 export function restoreDesign(snapshot: DesignSnapshot): void {
@@ -39,6 +46,7 @@ export function restoreDesign(snapshot: DesignSnapshot): void {
     designState: snapshot.designState,
     lights: snapshot.lights,
     furniture: snapshot.furniture,
+    ...(snapshot.surfaces && { surfaces: snapshot.surfaces }),
     plumbing: withFixturePoints(s.plumbing, snapshot.furniture, s.catalogFurniture, s.geometry),
     isDirty: true,
   })
@@ -189,6 +197,8 @@ export interface RoomDesign {
   designState: DesignState
   furniture: PlacedFurniture[]
   lights: PlacedLight[]
+  /** The room's shop product links (the store's `surfaces`): a shop floor and a shop paint are linked here. */
+  surfaces?: AppliedSurfaces
 }
 
 /** A room has one of these; a second sofa or bed is a repeat, not a design (mirrors ONE_PER_ROOM in ai_designer.py). */
@@ -217,14 +227,25 @@ export function designRoomState(
   let designState = prev.designState
   let furniture = prev.furniture
   let lights = prev.lights
+  let surfaces = prev.surfaces
 
   if (parts.walls && plan.walls.main) {
     const main = plan.walls.main
     // A finish for every wall clears the walls' own ones (as the store's setWallCovering('ALL') does).
+    // A shop wallpaper goes on as the ring's shop pick does (one picture per roll width; the estimate
+    // prices it by its URL); a shop paint is linked for every wall, as the paint picker links it.
     const wallCoverings: DesignState['wallCoverings'] = {
       ALL: main.type === 'paint'
         ? { kind: 'paint', color: main.color }
-        : { kind: 'oboy', patternId: main.pattern, baseColor: main.base_color, accentColor: main.accent_color },
+        : main.type === 'shop_oboy'
+          ? { kind: 'texture', url: main.url, color: '#ffffff', repeatX: wallpaperRepeatX(main.width_cm), repeatY: 1.0, offsetX: 0, offsetY: 0, rotation: 0 }
+          : { kind: 'oboy', patternId: main.pattern, baseColor: main.base_color, accentColor: main.accent_color },
+    }
+    if (main.type === 'paint' && main.material_id) {
+      // The walls' own links go with their own coverings: the estimate would read them before ALL.
+      const wallIds = new Set(geometry.walls.map((w) => w.id))
+      const kept = Object.fromEntries(Object.entries(surfaces ?? {}).filter(([k]) => !wallIds.has(k)))
+      surfaces = { ...kept, ALL: main.material_id }
     }
     if (plan.walls.accent) wallCoverings[plan.walls.accent.wall] = { kind: 'paint', color: plan.walls.accent.color }
     designState = { ...designState, wallCoverings }
@@ -245,7 +266,20 @@ export function designRoomState(
     applied.walls = true
   }
 
-  if (parts.floor && plan.floor) {
+  if (parts.floor && isShopFloor(plan.floor)) {
+    // A shop floor: its kind, its own face at its size (the hand pick's, without the photo's shape,
+    // which applyDesignPlan reads after), and the product linked for the estimate.
+    const floorType = plan.floor.floor_type as DesignState['floorType']
+    designState = {
+      ...designState,
+      floorType,
+      floorConfigured: true,
+      floorTexture: null,
+      floorPattern: shopFloorPattern(plan.floor.material, floorType, null, null),
+    }
+    surfaces = { ...(surfaces ?? {}), floor: plan.floor.id }
+    applied.floor = true
+  } else if (parts.floor && plan.floor) {
     const known = FLOOR_PATTERN_DEFS.some((d) => d.id === plan.floor!.pattern)
     designState = {
       ...designState,
@@ -353,7 +387,7 @@ export function designRoomState(
       applied.lights++
     }
   }
-  return { designState, furniture, lights, applied }
+  return { designState, furniture, lights, applied, ...(surfaces !== prev.surfaces && { surfaces }) }
 }
 
 /** Do two lists hold the very same items, in the same order? */
@@ -375,12 +409,17 @@ export function applyDesignPlan(
   flat?: { roomId: string; rooms: readonly Room[] },
 ): AppliedCounts {
   const store = useRoomStore.getState()
-  const prev: RoomDesign = { designState: store.designState, furniture: store.furniture, lights: store.lights }
+  const prev: RoomDesign = { designState: store.designState, furniture: store.furniture, lights: store.lights, surfaces: store.surfaces }
   const geometry = flat ? withFlatOpenings(store.geometry, flat.roomId, flat.rooms, store.layoutPos) : store.geometry
   const { applied, ...next } = designRoomState(prev, geometry, plan, parts, catalog, roomType, store.ceilingHeight)
-  const changed = next.designState !== prev.designState
+  const changed = next.designState !== prev.designState || (next.surfaces ?? prev.surfaces) !== prev.surfaces
     || !sameItems(next.furniture, prev.furniture) || !sameItems(next.lights, prev.lights)
   // A fixture the design placed brings its drain and water points (spec 2026-11-08), in the same update.
   if (changed) useRoomStore.setState({ ...next, plumbing: withFixturePoints(store.plumbing, next.furniture, catalog, store.geometry), isDirty: true })
+  // Then what a hand pick does once the photo's shape is known: a wallpaper's rapport down the wall, a
+  // floor's face turned to run down the plank (both no-ops when there is nothing to change).
+  const main = plan.walls.main
+  if (parts.walls && main?.type === 'shop_oboy') void applyWallpaperRapport(main.url, main.width_cm, main.rapport_cm)
+  if (parts.floor && isShopFloor(plan.floor)) void applyShopFloorProduct(plan.floor.material)
   return applied
 }

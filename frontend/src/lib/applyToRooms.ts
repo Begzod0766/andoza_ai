@@ -18,7 +18,9 @@ import { roomLayoutPos } from '@/pages/studio/three-d/helpers'
 export type RoomOutcome = { roomId: string; name: string; status: 'applied' | 'changed' | 'failed'; dropped?: string[] }
 
 /** The rooms written, each with its `state` as it was and the `updated_at` our write gave it. */
-export type RoomsUndo = Array<{ roomId: string; name: string; prevState: unknown; writtenAt: string }>
+export type RoomsUndo = Array<{ roomId: string; name: string; prevState: unknown; writtenAt: string
+  /** The room's shop product links before, when the design changed them (a shop floor or paint). */
+  prevSurfaces?: Record<string, unknown> }>
 
 /** The keys of the saved `state` blob a design changes; every other key (geometry, electricals…) stays. */
 interface SavedDesign {
@@ -62,6 +64,7 @@ function savedDesign(room: Room): RoomDesign {
     designState: siblingDesignState(isObject(saved?.designState) ? { designState: saved.designState } : null),
     furniture: listOr<PlacedFurniture>(saved?.furniture),
     lights: listOr<PlacedLight>(saved?.lights),
+    surfaces: isObject(room.surfaces) ? (room.surfaces as Record<string, string>) : {},
   }
 }
 
@@ -121,7 +124,8 @@ export async function applyToOtherRooms(args: {
 
   // Every room is worked out before anything is written: a room that cannot be is that room's
   // failure alone, and never one that leaves rooms written with nothing to tell of them or undo them.
-  type Work = { room: Room; state: Record<string, unknown> | null; guard: string | null; dropped?: string[] }
+  type Work = { room: Room; state: Record<string, unknown> | null; guard: string | null; dropped?: string[]
+    surfaces?: Record<string, string> }
   const work: Work[] = rooms.flatMap((room): Work[] => {
     const target = targetOf(room)
     if (!target) return []
@@ -131,7 +135,7 @@ export async function applyToOtherRooms(args: {
       const plan = planForRoom(source, target, catalog)
       // Laid out round the doors its neighbours store in the walls they share with it, too.
       const layout = withFlatOpenings(target.geometry, room.id, flat, roomLayoutPos(room))
-      const { designState, furniture, lights, applied } = designRoomState(
+      const { designState, furniture, lights, applied, surfaces } = designRoomState(
         savedDesign(room), layout, plan, parts, catalog, target.roomType, ceilingMmOf(room),
       )
       const saved = isObject(room.state) ? room.state : {}
@@ -141,23 +145,24 @@ export async function applyToOtherRooms(args: {
       )
       const state = { ...saved, designState, furniture, lights, ...((plumbing.length > 0 || 'plumbing' in saved) && { plumbing }) }
       const dropped = applied.dropped.map((d) => d.name)
-      return [{ room, state, guard: room.updated_at, ...(dropped.length > 0 && { dropped }) }]
+      return [{ room, state, guard: room.updated_at, ...(dropped.length > 0 && { dropped }), ...(surfaces && { surfaces }) }]
     } catch {
       return [{ room, state: null, guard: null }]
     }
   })
-  const results = await Promise.allSettled(work.map(({ room, state, guard }) => (state && guard
-    ? updateRoom(room.id, { state, expected_updated_at: guard })
+  const results = await Promise.allSettled(work.map(({ room, state, guard, surfaces }) => (state && guard
+    ? updateRoom(room.id, { state, ...(surfaces && { surfaces }), expected_updated_at: guard })
     : Promise.reject(new Error('Room not designed')))))
 
   const outcomes: RoomOutcome[] = []
   const undo: RoomsUndo = []
   results.forEach((r, i) => {
-    const { room, dropped } = work[i]
+    const { room, dropped, surfaces } = work[i]
     const status = statusOf(r)
     outcomes.push({ roomId: room.id, name: room.name, status, ...(status === 'applied' && dropped && { dropped }) })
     if (r.status === 'fulfilled') {
-      undo.push({ roomId: room.id, name: room.name, prevState: room.state ?? null, writtenAt: r.value.updated_at ?? '' })
+      undo.push({ roomId: room.id, name: room.name, prevState: room.state ?? null, writtenAt: r.value.updated_at ?? '',
+        ...(surfaces && { prevSurfaces: isObject(room.surfaces) ? room.surfaces : {} }) })
     }
   })
   return { outcomes, undo }
@@ -171,7 +176,7 @@ export async function applyToOtherRooms(args: {
  */
 export async function undoOtherRooms(undo: RoomsUndo): Promise<RoomOutcome[]> {
   const results = await Promise.allSettled(undo.map((u) => (u.writtenAt
-    ? updateRoom(u.roomId, { state: (u.prevState ?? {}) as Record<string, unknown>, expected_updated_at: u.writtenAt })
+    ? updateRoom(u.roomId, { state: (u.prevState ?? {}) as Record<string, unknown>, ...(u.prevSurfaces && { surfaces: u.prevSurfaces }), expected_updated_at: u.writtenAt })
     : Promise.reject(new Error('No updated_at to guard the undo')))))
   return results.map((r, i) => ({ roomId: undo[i].roomId, name: undo[i].name, status: statusOf(r) }))
 }

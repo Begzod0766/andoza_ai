@@ -31,6 +31,8 @@ from app.models.norm import Norm
 from app.models.room import Room
 from app.schemas.estimate import EstimateResponse
 from app.services.ai_builder import RoomDraft, run_ai_builder
+from app.core.storage import absolute_media_url, public_url
+from app.services.ai_design_shop import ShopCatalog
 from app.services.ai_designer import DesignError, design_room, owned_roles, room_type_in_prompt
 from app.services.design_image import (
     DESIGN_IMAGE_TYPES,
@@ -192,9 +194,55 @@ def _room_summary(room: Room, room_type: str | None) -> dict:
     }
 
 
+async def _load_shop_catalog(db: DbSession, request: Request | None) -> ShopCatalog:
+    """The shop's wallpapers, floors and paints the designer may offer (spec 2026-12-18): seller
+    wallpapers only, floors with a 3D face, live paints. Each as the plan carries it."""
+    from app.schemas.material import MaterialOut
+    from app.services import product_description as pd
+    from app.services.wallpaper_photo import served_url
+
+    def media(key: str | None) -> str | None:
+        if not key:
+            return None
+        return absolute_media_url(request, key) if request is not None else public_url(key)
+
+    def num(v):
+        return float(v) if v is not None else None
+
+    wallpapers = [
+        {
+            "id": str(w.id), "name": w.name, "store_name": w.store.name if w.store else None,
+            "price_uzs": w.price_uzs, "unit": "rulon", "url": served_url(media(w.storage_key), w.image_rev),
+            "width_cm": num(w.width_cm), "rapport_cm": num(w.rapport_cm),
+            "colors": list(w.ai_colors or []), "ai_pattern": w.ai_pattern, "tone": w.ai_tone,
+        }
+        for w in (await db.execute(pd.eligible_wallpapers_query())).scalars().all()
+    ]
+    floors = []
+    for m in (await db.execute(pd.eligible_floors_query())).scalars().all():
+        if not pd.has_face(m):
+            continue
+        out = MaterialOut.model_validate(m).model_copy(update={"store_name": m.store.name if m.store else None})
+        floors.append({
+            "id": str(m.id), "name": m.name_uz, "store_name": out.store_name, "price_uzs": m.price_uzs,
+            "unit": m.unit, "category": m.category, "image_url": m.image_url or m.texture_url,
+            "tile_w_mm": m.tile_w_mm, "tile_h_mm": m.tile_h_mm,
+            "colors": list(m.ai_colors or []), "ai_pattern": m.ai_pattern, "tone": m.ai_tone,
+            "material": out.model_dump(mode="json"),
+        })
+    paints = [
+        {
+            "id": str(m.id), "name": m.name_uz, "store_name": m.store.name if m.store else None,
+            "price_uzs": m.price_uzs, "unit": m.unit, "color_hex": m.color_hex, "image_url": m.image_url,
+        }
+        for m in (await db.execute(pd.paints_query())).scalars().all()
+    ]
+    return ShopCatalog(wallpapers=wallpapers, floors=floors, paints=paints)
+
+
 async def _run_design(
     room: Room, prompt: str, room_type: str | None, db: DbSession, user_id: str,
-    image: PreparedImage | None = None,
+    image: PreparedImage | None = None, request: Request | None = None,
 ) -> dict:
     """The designer's plan for *room*, as both /ai-design endpoints answer it: the live
     catalog, the room's summary, and the model's errors turned into HTTP ones."""
@@ -218,7 +266,12 @@ async def _run_design(
     state = room.state if isinstance(getattr(room, "state", None), dict) else {}
     summary["owned_roles"] = sorted(owned_roles(state.get("furniture"), {f["id"]: f for f in furniture}))
     try:
-        plan = await design_room(prompt, summary, furniture, user_id=user_id, image=image)
+        shop = await _load_shop_catalog(db, request)
+    except Exception as exc:  # noqa: BLE001 — the shop's products are a bonus: design without them
+        log.warning("ai_design.shop_catalog_failed", error=str(exc))
+        shop = None
+    try:
+        plan = await design_room(prompt, summary, furniture, user_id=user_id, image=image, shop=shop)
     except BudgetExceededError as exc:
         raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=str(exc))
     except DesignError as exc:
@@ -247,12 +300,13 @@ def _require_ai() -> None:
 async def ai_design(
     room_id: uuid.UUID,
     body: AiDesignRequest,
+    request: Request,
     current_user: Annotated[User, Depends(registered_user("ai_design"))],
     db: DbSession,
 ) -> dict:
     _require_ai()
     room = await _get_owned_room(room_id, current_user.id, db)
-    return await _run_design(room, body.prompt, body.room_type, db, str(current_user.id))
+    return await _run_design(room, body.prompt, body.room_type, db, str(current_user.id), request=request)
 
 
 @router.post(
@@ -261,6 +315,7 @@ async def ai_design(
 )
 async def ai_design_from_image(
     room_id: uuid.UUID,
+    request: Request,
     current_user: Annotated[User, Depends(registered_user("ai_design"))],
     db: DbSession,
     image: UploadFile = File(...),
@@ -296,7 +351,7 @@ async def ai_design_from_image(
         raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail="Bugungi rasmdan dizayn limiti tugadi")
     log.info("ai_design.image", bytes=len(data), width=prepared.width, height=prepared.height)
     return await _run_design(
-        room, (prompt or "").strip(), room_type, db, str(current_user.id), image=prepared,
+        room, (prompt or "").strip(), room_type, db, str(current_user.id), image=prepared, request=request,
     )
 
 
@@ -362,7 +417,7 @@ async def ai_design_from_pin(
         raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail="Bugungi rasmdan dizayn limiti tugadi")
     log.info("ai_design.pin", pin_id=pin_id, width=prepared.width, height=prepared.height)
     plan = await _run_design(
-        room, (body.prompt or "").strip(), body.room_type, db, str(current_user.id), image=prepared,
+        room, (body.prompt or "").strip(), body.room_type, db, str(current_user.id), image=prepared, request=request,
     )
     return {**plan, "pin_image_url": pin.url}
 
