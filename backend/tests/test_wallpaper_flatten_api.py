@@ -110,3 +110,92 @@ class TestSeller:
         assert res.status_code == 201, res.text
         sw.assert_awaited_once()
         assert sw.await_args.args[0] is db.add.call_args.args[0] and sw.await_args.args[1] is True
+
+
+AUTO_SELLER = "app.routers.seller.auto_flatten_after_commit"
+AUTO_ADMIN = "app.routers.wallpapers.auto_flatten_after_commit"
+_JPEG = b"\xff\xd8\xff" + b"0" * 64
+
+
+class TestAutoFlatten:
+    """A new shop photo is queued for the background measurement (app.tasks.wallpaper_flatten),
+    unless the form switched «Fotoni tekislash» on (done at once) or explicitly off."""
+
+    URL = "/api/v1/seller/wallpapers"
+
+    def _create(self, client, **fields):
+        u = _seller_user()
+        own = _store(u)
+        db = _seller_as(u, [R(own), R(None), R(0)])
+        with patch(UPLOAD, return_value="/media/x.jpg"), patch(SWITCH_SELLER, AsyncMock()) as sw, \
+                patch(AUTO_SELLER) as auto:
+            res = client.post(self.URL, data={**FORM, **fields}, files={"file": ("w.jpg", io.BytesIO(_JPEG), "image/jpeg")})
+        assert res.status_code == 201, res.text
+        return db, sw, auto
+
+    def test_create_without_the_field_is_queued(self, client):
+        db, sw, auto = self._create(client)
+        sw.assert_not_awaited()
+        auto.assert_called_once()
+        assert auto.call_args.args[1] is db.add.call_args.args[0]
+
+    def test_create_with_the_switch_on_is_done_at_once_not_queued(self, client):
+        _, sw, auto = self._create(client, flattened="true")
+        sw.assert_awaited_once()
+        auto.assert_not_called()
+
+    def test_create_with_the_switch_explicitly_off_is_left_alone(self, client):
+        _, sw, auto = self._create(client, flattened="false")
+        sw.assert_not_awaited()
+        auto.assert_not_called()
+
+    def test_new_photo_on_edit_is_queued(self, client):
+        u = _seller_user()
+        own = _store(u)
+        w = _wp(own, "pending", flattened=True, image_rev=3)
+        _seller_as(u, [R(own), R(w), R(None)])
+        with patch(UPLOAD, return_value="/media/x.png"), patch(AUTO_SELLER) as auto:
+            res = client.patch(f"{self.URL}/{w.id}", files={"file": ("w.png", io.BytesIO(b"\x89PNG" + b"y" * 32), "image/png")})
+        assert res.status_code == 200, res.text
+        auto.assert_called_once()
+        row = auto.call_args.args[1]
+        assert row is w and row.flattened is False and row.storage_key.endswith(".png")
+        assert row.image_rev == 3  # only a rewrite in place bumps it; the new photo has a new key
+
+    def test_edit_without_a_new_photo_is_not_queued(self, client):
+        u = _seller_user()
+        own = _store(u)
+        w = _wp(own, "pending")
+        _seller_as(u, [R(own), R(w)])
+        with patch(AUTO_SELLER) as auto:
+            res = client.patch(f"{self.URL}/{w.id}", data={"name": "Yangi"})
+        assert res.status_code == 200
+        auto.assert_not_called()
+
+    def test_new_photo_with_the_switch_off_is_left_alone(self, client):
+        u = _seller_user()
+        own = _store(u)
+        w = _wp(own, "pending", flattened=True, image_rev=1)
+        _seller_as(u, [R(own), R(w), R(None)])
+        with patch(UPLOAD, return_value="/media/x.png"), patch(SWITCH_SELLER, AsyncMock()), patch(AUTO_SELLER) as auto:
+            res = client.patch(
+                f"{self.URL}/{w.id}", data={"flattened": "false"},
+                files={"file": ("w.png", io.BytesIO(b"\x89PNG" + b"y" * 32), "image/png")},
+            )
+        assert res.status_code == 200, res.text
+        auto.assert_not_called()
+
+    def test_admin_upload_into_a_shop_is_queued(self, client):
+        own = _store(_seller_user())
+        db = _db()
+        db.execute = AsyncMock(side_effect=[_Result(one=own), _Result()])
+        _admin_as(_admin_user(is_admin=True), db)
+        with patch("app.routers.wallpapers.upload_file", return_value="/media/wallpapers/abc.png"), \
+                patch("app.routers.wallpapers.enqueue_describe_after_commit"), patch(AUTO_ADMIN) as auto:
+            res = client.post(
+                "/api/v1/wallpapers", data={"kind": "oboy", "store_id": str(own.id), "name": "Gul"},
+                files={"file": ("oboy.png", io.BytesIO(b"\x89PNG\r\n\x1a\n" + b"0" * 64), "image/png")},
+            )
+        assert res.status_code == 201, res.text
+        auto.assert_called_once()
+        assert auto.call_args.args[1].store_id == own.id

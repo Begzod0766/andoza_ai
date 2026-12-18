@@ -44,6 +44,7 @@ from app.services.order_status import SELLER_CAN_CANCEL, change_status
 from app.services.admin_notify import notify_admin
 from app.services.push import notify
 from app.services.wallpaper_cleanup import CleanupError, clean_wallpaper
+from app.services.wallpaper_flatten_queue import auto_flatten_after_commit
 from app.services.wallpaper_photo import FlattenUnavailable, set_flattened
 from app.schemas.wallpaper import WallpaperOut
 from app.schemas.seller import (
@@ -555,8 +556,10 @@ async def create_wallpaper(
     total_length_m: float = Form(..., ge=1, le=50),
     rapport_cm: float | None = Form(default=None, ge=1, le=WALLPAPER_RAPPORT_MAX_CM),
     original: UploadFile | None = None,
-    # «Fotoni tekislash»: store the photo with its own light evened out (app.services.wallpaper_photo).
-    flattened: bool = Form(default=False),
+    # «Fotoni tekislash»: true evens the photo's own light out at once (app.services.wallpaper_photo).
+    # Absent: the photo is measured in the background and evened out only if it bands
+    # (app.tasks.wallpaper_flatten). An explicit false: left as uploaded.
+    flattened: bool | None = Form(default=None),
 ) -> WallpaperOut:
     store = await _require_approved_store(db, current_user)
     name = _clean_wallpaper_name(name)
@@ -581,6 +584,8 @@ async def create_wallpaper(
     if flattened:
         await _switch_flattened(w, True)
         await db.flush()
+    elif flattened is None:
+        auto_flatten_after_commit(db, w)
     await db.refresh(w, attribute_names=["created_at"])
     logger.info("seller_wallpaper_added", id=str(w.id), store_id=str(store.id), user_id=str(current_user.id))
     notify_admin(
@@ -605,7 +610,8 @@ async def update_wallpaper(
     # 0 clears it: a pattern with no repeat the shop wants to give.
     rapport_cm: float | None = Form(default=None, ge=0, le=WALLPAPER_RAPPORT_MAX_CM),
     original: UploadFile | None = None,
-    # Absent leaves the «Fotoni tekislash» switch as it is.
+    # Absent leaves the «Fotoni tekislash» switch as it is; with a new photo, absent lets the
+    # background pass measure it (app.tasks.wallpaper_flatten) and an explicit false does not.
     flattened: bool | None = Form(default=None),
 ) -> WallpaperOut:
     store, w = await _own_wallpaper(db, current_user, wallpaper_id)
@@ -654,6 +660,8 @@ async def update_wallpaper(
         w.status, w.moderation_note = "approved", None
     if new_image is not None:
         await _flush_new_image(db)
+        if flattened is None:
+            auto_flatten_after_commit(db, w)
     else:
         await db.flush()
     if w.status == "approved" and (flattened is not None or new_image is not None):
