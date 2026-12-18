@@ -265,12 +265,13 @@ def _model_want(raw: dict, fallback: Wanted) -> Wanted:
 
 def pick(
     label: Any, by_label: dict[str, dict], want: Wanted, surface: str, notes: list[str], warn,
-    candidates: list[dict] | None = None,
+    candidates: list[dict] | None = None, asked: Wanted | None = None,
 ) -> dict | None:
     """The product for a label the model gave: the labelled one when it fits what was asked, else
     the closest of the menu, with a note. With no label at all (an old-style answer turned into a
     product) the closest of *candidates* (default: the whole menu) is taken without a warning.
-    None when the menu is empty."""
+    None when the menu is empty. *asked* is what the request itself said of this surface: the
+    «eng yaqini» note is for a wish of the user's, never for a colour the model chose on its own."""
     items = list(by_label.values())
     if not items:
         return None
@@ -289,8 +290,19 @@ def pick(
             best = closest(items, want)
             if best is not None and score(best, want) < score(chosen, want):
                 chosen = best
-            notes.append(closest_note(chosen, want, surface))
+            if asked is None or asked.colors or asked.patterns:
+                notes.append(closest_note(chosen, asked if asked and (asked.colors or asked.patterns) else want, surface))
     return chosen
+
+
+_WALLPAPER_WORD = re.compile(r"oboy(?!siz)|обо[иь]|wallpaper", re.I)
+# A wall pattern only a wallpaper has (paint is plain).
+_WALLPAPER_PATTERNS = ("stripes", "geometric", "floral", "damask", "kids")
+
+
+def asks_wallpaper(prompt: str, wall: Wanted) -> bool:
+    """The request wants wallpaper on the walls: it says «oboy» or names a wallpaper pattern."""
+    return bool(_WALLPAPER_WORD.search(prompt or "")) or any(p in _WALLPAPER_PATTERNS for p in wall.patterns)
 
 
 def from_old_oboy(main: dict) -> Wanted:

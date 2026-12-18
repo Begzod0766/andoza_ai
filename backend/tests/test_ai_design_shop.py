@@ -101,6 +101,26 @@ def test_nothing_matches_closest_with_a_plain_uzbek_note():
     assert p.walls["main"]["id"] == "wp-1"
 
 
+def test_paint_answer_to_a_wallpaper_request_becomes_the_closest_wallpaper():
+    # Live gpt-4.1-mini answered «to'q yashil gulli oboy» with dark green paint: wallpaper was asked.
+    p = _validate({"walls": {"main": {"type": "paint", "color": "#1a401a"}}}, "to'q yashil gulli oboy")
+    assert p.walls["main"]["type"] == "shop_oboy"
+    assert p.walls["main"]["id"] == "wp-1"
+    assert p.shop_notes == ["Do'konda to'q yashil gulli oboy yo'q, eng yaqini: Jakon (och yashil, oq, geometrik)."]
+
+
+def test_paint_stays_paint_when_no_wallpaper_was_asked():
+    p = _validate({"walls": {"main": {"type": "paint", "color": "#1a401a"}}}, "to'q yashil devor")
+    assert p.walls["main"]["type"] == "paint"
+
+
+def test_no_note_for_a_floor_colour_only_the_model_chose():
+    # The request said nothing of the floor: the model's own floor colour is no «eng yaqini» wish.
+    p = _validate({"floor": {"type": "shop_floor", "id": "P1", "want_color": "#1a401a"}}, "to'q yashil gulli oboy")
+    assert p.floor["type"] == "shop_floor"
+    assert not any("pol" in n for n in p.shop_notes)
+
+
 def test_an_old_style_wallpaper_answer_becomes_a_shop_product():
     p = _validate({"walls": {"main": {"type": "oboy", "pattern": "gul", "base_color": "#e7b3bd", "accent_color": "#ffffff"}}})
     assert p.walls["main"]["type"] == "shop_oboy" and p.walls["main"]["id"] == "wp-2"

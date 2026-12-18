@@ -258,6 +258,11 @@ def validate_plan(
     wall_want, floor_want = shop_.wants_for(prompt)
     o_menu = shop.o_by_label if shop else {}
     p_menu = shop.p_by_label if shop else {}
+    if o_menu and main.get("type") == "paint" and shop_.asks_wallpaper(prompt, wall_want):
+        # Wallpaper was asked for and the shop has some: the model's paint becomes the closest
+        # wallpaper (its colour stands in for a colour the request did not name).
+        paint = _hex(main.get("color"))
+        main = {"type": "shop_oboy", "want_color": paint} if paint else {"type": "shop_oboy"}
     if o_menu and main.get("type") in ("shop_oboy", "oboy"):
         # A shop's wallpaper, never an invented pattern while the shop has one (an old-style answer is
         # turned into the closest product).
@@ -268,7 +273,7 @@ def validate_plan(
             old = shop_.from_old_oboy(main)
             want = shop_.Wanted(wall_want.colors or old.colors, wall_want.patterns or old.patterns, wall_want.tone)
             label = None
-        item = shop_.pick(label, o_menu, want, "oboy", plan.shop_notes, warn)
+        item = shop_.pick(label, o_menu, want, "oboy", plan.shop_notes, warn, asked=wall_want)
         plan.walls["main"] = shop_.wallpaper_entry(item)
     elif main.get("type") == "shop_oboy":
         warn("Do'konda oboy yo'q, devor o'zgarmadi")
@@ -297,7 +302,7 @@ def validate_plan(
         if floor.get("type") == "shop_floor":
             item = shop_.pick(
                 floor.get("id") if floor.get("id") is not None else "", p_menu,
-                shop_._model_want(floor, floor_want), "pol", plan.shop_notes, warn,
+                shop_._model_want(floor, floor_want), "pol", plan.shop_notes, warn, asked=floor_want,
             )
         else:
             # An old-style floor (a type and a tint): the closest product of that kind.
@@ -305,7 +310,7 @@ def validate_plan(
             tint = _hex(floor.get("tint"))
             same = [i for i in p_menu.values() if i.get("category") == category]
             want = shop_.Wanted(floor_want.colors or ([tint] if tint else []), floor_want.patterns, floor_want.tone)
-            item = shop_.pick(None, p_menu, want, "pol", plan.shop_notes, warn, candidates=same or None)
+            item = shop_.pick(None, p_menu, want, "pol", plan.shop_notes, warn, candidates=same or None, asked=floor_want)
         plan.floor = shop_.floor_entry(item)
     elif isinstance(floor, dict) and floor.get("type") == "shop_floor":
         warn("Do'konda pol yo'q, pol o'zgarmadi")
@@ -740,6 +745,7 @@ Qoidalar:
 - Atmosfera yorug'ligini (iliq/sovuq, yorqin/xira) chiroq turi va devor rangi orqali bering. Qorong'i atmosfera: to'q devor, to'q pol, kam va iliq chiroqlar. Yorqin: och ranglar, ko'proq yorug'lik.
 - Devorni bo'yoq (paint) yoki oboy bilan qoplang. Bitta devorni boshqa rangda (accent) ajratish mumkin.
   Xabarda "Do'kon oboylari" ro'yxati bo'lsa, oboy FAQAT shu ro'yxatdan: {"type": "shop_oboy", "id": "O<n>"}; naqshli "oboy" turini ishlatmang.
+  Foydalanuvchi "oboy" yoki gulli/chiziqli/geometrik naqsh so'rasa, devorga bo'yoq EMAS, shop_oboy qo'ying.
 - Pol: xabarda "Do'kon pollari" ro'yxati bo'lsa, polni FAQAT shu ro'yxatdan oling: {"type": "shop_floor", "id": "P<n>"}. Hammom va oshxonada kafel.
 - Do'kon mahsulotini so'rovdagi rang va naqshga qarab tanlang (qatordagi ranglar va naqsh). Aynan mosi bo'lmasa, ENG YAQININI oling
   va summary'da bitta jumla bilan ayting: "Do'konda <so'ralgan narsa> yo'q, eng yaqini: <mahsulot nomi>". shop_oboy va shop_floor'ga
