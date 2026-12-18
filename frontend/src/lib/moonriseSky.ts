@@ -41,6 +41,8 @@
  * it belongs.
  */
 
+import { LEGACY_ACES_EXPOSURE } from './studioToneMapping'
+
 /** Linear RGB, in the renderer's working colour space. */
 export type LinearRgb = readonly [number, number, number]
 
@@ -78,17 +80,12 @@ export const MOONRISE_SKY: SkyRadiance = {
 }
 
 /**
- * The studio canvas's `toneMappingExposure`.
- *
- * Exported so `ThreeDCanvasScene` can read it instead of repeating the literal:
- * every judgement in this file about what the sky will look like on screen runs
- * through ACES at this exposure, so the two drifting apart would quietly
- * invalidate all of it.
- */
-export const STUDIO_TONE_MAPPING_EXPOSURE = 1.15
-
-/**
  * three's ACESFilmicToneMapping, in TypeScript.
+ *
+ * The studio ran ACES at `LEGACY_ACES_EXPOSURE` until 2026-12-18 and now runs Khronos PBR
+ * Neutral (lib/studioToneMapping), at an exposure chosen to match this curve through the
+ * shadows and mid-tones — which is why every sky judgement below, made with ACES, still holds,
+ * and why the tests now check the sky through both curves.
  *
  * This is the same arithmetic as `tonemapping_pars_fragment.glsl` — the input
  * and output matrices, the RRT/ODT rational fit, the 0.6 pre-divide and the
@@ -99,7 +96,7 @@ export const STUDIO_TONE_MAPPING_EXPOSURE = 1.15
  */
 export function acesFilmicToneMap(
   rgb: LinearRgb,
-  exposure = STUDIO_TONE_MAPPING_EXPOSURE,
+  exposure = LEGACY_ACES_EXPOSURE,
 ): [number, number, number] {
   const input: LinearRgb[] = [
     [0.59719, 0.35458, 0.04823],
@@ -243,6 +240,11 @@ export const MOONRISE_ENVIRONMENT_INTENSITY = moonriseEnvironmentIntensity()
  * moon's glow along the horizon reaches 172 — a sky with a light source in it,
  * and still bright enough along the horizon for the room's near-white walls to
  * keep the silhouette they were in danger of losing against #FFFFFF.
+ *
+ * Since 2026-12-18 the screen is Neutral at 1.5, not ACES at 1.15 (lib/studioToneMapping),
+ * and 0.22 still reads as the same moonrise through it: horizon glow ~169 instead of 172,
+ * zenith a deep navy of ~18,46,75 instead of 25,42,65 — the exposure was matched to ACES in
+ * exactly this range so this table did not have to be redone.
  *
  * Separate from the environment intensity on purpose, and ~6x larger. They are
  * answering different questions: this one is "does the picture outside the

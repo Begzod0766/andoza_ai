@@ -71,7 +71,10 @@ import { ShowerScreens3D } from "./ShowerScreens3D";
 import { FloorDrains3D } from "./FloorDrains3D";
 import { AddRoomButtons, SiblingRooms, OpeningLayer, ActiveRoomFocusButton, RoomChipDeclutter } from "./SiblingRoomLayout";
 import { RealismEffects, SceneLighting, MoonriseSky, SUN_INTENSITY } from "./SceneEnvironment";
-import { MOONRISE_FOG_COLOR, STUDIO_TONE_MAPPING_EXPOSURE } from "@/lib/moonriseSky";
+import { MOONRISE_FOG_COLOR } from "@/lib/moonriseSky";
+import { STUDIO_TONE_MAPPING, STUDIO_TONE_MAPPING_EXPOSURE } from "@/lib/studioToneMapping";
+import { ROOM_DAYLIGHT_LAMP_GAIN } from "@/lib/roomLightRig";
+import { LampGainContext } from "./lampGain";
 import { skyPinnedSun } from "@/lib/skyPinnedSun";
 import { TourHandAnchors, type TourHandAnchorRefs } from "./TourHandAnchors";
 import { DoubleClickFocus, KeepAutoClear, DevSceneHandle, CameraAnimator, ProportionalPinch, ViewMovedWatcher } from "./CameraControls";
@@ -892,12 +895,11 @@ export function ThreeDCanvasScene({
       onContextMenu={(e) => e.preventDefault()}
       gl={{
         antialias: glAttempt === 0,
-        toneMapping: THREE.ACESFilmicToneMapping,
-        // Read from lib/moonriseSky rather than written here, because every
-        // judgement in that file about how the sky will look on screen — the
-        // table that settled its background intensity, the fog colour derived
-        // to match it — is ACES evaluated at this exposure. Two copies of the
-        // number would let those conclusions go stale without a test failing.
+        // One pair for every Studio-like view (this, the shared room, the walkthrough):
+        // Khronos PBR Neutral, so a material shows at its own colour — see
+        // lib/studioToneMapping for the curve and lib/roomLightRig for the light
+        // calibrated against it.
+        toneMapping: STUDIO_TONE_MAPPING,
         toneMappingExposure: STUDIO_TONE_MAPPING_EXPOSURE,
         outputColorSpace: THREE.SRGBColorSpace,
         powerPreference: glAttempt === 0 ? 'high-performance' : 'default',
@@ -912,6 +914,9 @@ export function ThreeDCanvasScene({
       onPointerMissed={() => { tapNote("r3f-missed", "a click hit nothing: selections cleared"); onPointerMissed(); }}
       dpr={glAttempt === 0 ? dpr : 1}
     >
+      {/* The lamps wear the daylight gain beside the calibrated daylight rig and their
+          full strength when they are the only light (see ./lampGain). */}
+      <LampGainContext.Provider value={sceneLightOn ? ROOM_DAYLIGHT_LAMP_GAIN : 1}>
       {/* Drop resolution during interaction, restore at rest */}
       <AdaptiveDpr />
       <AdaptiveEvents />
@@ -1428,6 +1433,7 @@ export function ThreeDCanvasScene({
             frame is the first one with the room drawn. */}
         <FirstFrame onDrawn={onSceneDrawn} />
       </Suspense>
+      </LampGainContext.Provider>
     </Canvas>
     </CanvasErrorBoundary>
     {/* Up until the first frame, so the router's pill flows into it with no blank gap; not over
