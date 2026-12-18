@@ -21,6 +21,7 @@ import { WALLPAPER_WIDTH_M, OPENING_REVEAL_D, openingRevealDepth, noRaycast, FLO
 import { architraveFaces, drawsOpeningLining, hiddenByCamera } from "@/lib/flatOpenings";
 import { rendersAsAbcdRectangle } from "@/lib/borrowedOpenings";
 import { floorFinish, surfaceFinish } from "@/lib/surfaceFinish";
+import { WALLPAPER_PHOTO_GAIN } from "@/lib/wallpaperPhotoTone";
 
 /** Paper has a weave, and its own image says where. */
 const WALLPAPER = surfaceFinish('wallpaper');
@@ -28,6 +29,12 @@ const PAINT_FINISH = surfaceFinish('paint');
 const PLASTER_FINISH = surfaceFinish('plaster');
 /** Wall tile is the same glazed porcelain as the floor's. */
 const TILE_FINISH = surfaceFinish('tile');
+/**
+ * A shop wallpaper is a photo of how the paper already looks, so the room's
+ * light would darken it a second time (-26..-34 % measured, 2026-12-17): its
+ * material wears this gain instead of white — see lib/wallpaperPhotoTone.
+ */
+const WALLPAPER_PHOTO_COLOR = new THREE.Color().setRGB(...WALLPAPER_PHOTO_GAIN);
 import { trimSegments } from "./helpers";
 
 /**
@@ -308,7 +315,9 @@ function WallSegment({
           envMapIntensity={TILE_FINISH.envMapIntensity} />
       ) : covering.kind === 'texture' ? (
         <meshStandardMaterial ref={matRef} map={imgMat ?? undefined} {...surface}
-          aoMapIntensity={0.2} color="#ffffff" roughness={WALLPAPER.roughness} metalness={0} envMapIntensity={WALLPAPER.envMapIntensity} />
+          // Before the photo has loaded there is no map, and a bare 1.9x white
+          // would flash brighter than the room: white until the paper is on.
+          aoMapIntensity={0.2} color={imgMat ? WALLPAPER_PHOTO_COLOR : '#ffffff'} roughness={WALLPAPER.roughness} metalness={0} envMapIntensity={WALLPAPER.envMapIntensity} />
       ) : (
         <meshStandardMaterial ref={matRef} map={mat ?? undefined} {...surface}
           aoMapIntensity={0.2} color="#ffffff" roughness={WALLPAPER.roughness} metalness={0} envMapIntensity={WALLPAPER.envMapIntensity} />
