@@ -355,8 +355,11 @@ def picture_key(kind: str, row) -> str | None:
 
     if kind == "oboy":
         return storage_key_from(row.storage_key) if row.storage_key else None
-    url = row.texture_url
-    return storage_key_from(url) if url else None
+    # A floor's face is its texture_key (a catalogue face file, or the shop's own photo): the same
+    # object Material.texture_url hands out, by key rather than by URL.
+    if not row.texture_url or not row.texture_key:
+        return None
+    return storage_key_from(row.texture_key)
 
 
 async def load_picture(kind: str, row) -> bytes | None:
@@ -366,8 +369,8 @@ async def load_picture(kind: str, row) -> bytes | None:
     key = picture_key(kind, row)
     if not key:
         return None
-    if key.startswith("http"):
-        # A public URL that is not ours to strip (a local /media one): its path after /media/.
+    if key.startswith("http") or key.startswith("/media/"):
+        # A local-storage URL (/media/<key>, or absolute): its key after /media/.
         if "/media/" not in key:
             return None
         key = key.split("/media/", 1)[1].split("?", 1)[0]

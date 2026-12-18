@@ -84,3 +84,24 @@ async def test_describe_image_with_vision_asks_once(monkeypatch):
     monkeypatch.setattr(pd, "describe_pattern", fake)
     out = await pd.describe_image(_png(("#2e7d32", 1.0)), "oboy", vision=True)
     assert out["ai_pattern"] == "floral"
+
+
+async def test_load_picture_reads_a_floor_face_by_its_key(monkeypatch):
+    from types import SimpleNamespace
+    import app.core.storage as storage
+    asked = []
+
+    async def fake_download(key):
+        asked.append(key)
+        return b"x"
+    monkeypatch.setattr(storage, "download_file", fake_download)
+    row = SimpleNamespace(texture_key="materials/qa/fl0.jpg", texture_url="/media/materials/qa/fl0.jpg")
+    assert await pd.load_picture("laminat", row) == b"x"
+    wall = SimpleNamespace(storage_key="/media/wallpapers/a.jpg")
+    await pd.load_picture("oboy", wall)
+    assert asked == ["materials/qa/fl0.jpg", "wallpapers/a.jpg"]
+
+
+async def test_a_floor_without_a_face_has_no_picture():
+    from types import SimpleNamespace
+    assert await pd.load_picture("plitka", SimpleNamespace(texture_key="materials/x.jpg", texture_url=None)) is None

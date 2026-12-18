@@ -22,7 +22,6 @@ from typing import Any
 from app.services.product_description import (
     FLOOR_TYPE_OF,
     PATTERN_WORDS_UZ,
-    TONE_WORDS_UZ,
     color_family,
     color_words_uz,
     colors_in_request,
@@ -31,7 +30,7 @@ from app.services.product_description import (
     patterns_in_request,
 )
 
-MAX_SHOP_MENU = 40
+MAX_SHOP_MENU = 30
 # ΔE between what was asked and the nearest colour of a product: under this it is "that colour".
 CLOSE_COLOR = 22.0
 # The old procedural wallpaper patterns, as the shop's pattern words.
@@ -141,16 +140,16 @@ def closest_note(item: dict, want: Wanted, surface: str) -> str:
 # --- menus -------------------------------------------------------------------------------------
 
 def _price(item: dict) -> str:
+    """«95k»: thousands of so'm, short (the menu header says the unit)."""
     price = item.get("price_uzs")
-    if not price:
-        return ""
-    unit = {"m2": "m²", "dona": "dona", "rulon": "rulon"}.get(item.get("unit") or "", item.get("unit") or "")
-    return f"{price:,}".replace(",", " ") + " so'm" + (f"/{unit}" if unit else "")
+    return f"{round(price / 1000):g}k" if price else ""
 
 
 def _line(label: str, item: dict, extra: str) -> str:
-    bits = [describe_item(item) or "tavsifsiz", TONE_WORDS_UZ.get(item.get("tone") or "", ""), extra, _price(item)]
-    return f"{label}: {item['name']} — " + "; ".join(b for b in bits if b)
+    """«O3: Jakon — och yashil, oq, geometrik; 106sm; 95k». Short on purpose: up to 60 lines go in every
+    request. The colour names carry the tone ("to'q yashil"), so it is not repeated."""
+    bits = [describe_item(item) or "tavsifsiz", extra, _price(item)]
+    return f"{label}: {item['name'][:40]} — " + "; ".join(b for b in bits if b)
 
 
 def _ranked(items: list[dict], want: Wanted, cap: int) -> list[dict]:
@@ -192,11 +191,11 @@ def shop_menus(catalog: ShopCatalog | None, prompt: str, room_type: str | None, 
     p_by_label = {f"P{n}": item for n, item in enumerate(ranked_floors, start=1)}
 
     def wall_extra(i: dict) -> str:
-        return f"eni {i['width_cm']:g} sm" if i.get("width_cm") else ""
+        return f"{i['width_cm']:g}sm" if i.get("width_cm") else ""
 
     def floor_extra(i: dict) -> str:
         kind = {"laminat": "laminat", "parket": "parket", "plitka": "kafel"}.get(i.get("category") or "", "")
-        size = f" {i['tile_w_mm']}x{i['tile_h_mm']} mm" if i.get("tile_w_mm") and i.get("tile_h_mm") else ""
+        size = f" {i['tile_w_mm'] // 10}x{i['tile_h_mm'] // 10}sm" if i.get("tile_w_mm") and i.get("tile_h_mm") else ""
         return kind + size
 
     return ShopMenus(

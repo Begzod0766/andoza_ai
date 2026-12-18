@@ -849,8 +849,8 @@ def build_user_message(
         f"Galtel profillari: {', '.join(profiles['cornice'])}",
         "",
         *_style_guidance(prompt, [w["id"] for w in room["walls"]], room.get("room_type"), has_image),
-        *(["Do'kon oboylari (nomi — ranglari, naqshi; ton; eni; narxi):", *shop.o_lines, ""] if shop and shop.o_lines else []),
-        *(["Do'kon pollari (nomi — ranglari, naqshi; ton; turi; narxi):", *shop.p_lines, ""] if shop and shop.p_lines else []),
+        *(["Do'kon oboylari (nomi — ranglari, naqshi; rulon eni; narxi ming so'm/rulon):", *shop.o_lines, ""] if shop and shop.o_lines else []),
+        *(["Do'kon pollari (nomi — ranglari, naqshi; turi; narxi ming so'm/m²):", *shop.p_lines, ""] if shop and shop.p_lines else []),
         "Mebel katalogi:",
         *(furniture_lines or ["(katalogda mebel yo'q: furniture bo'sh qolsin)"]),
     ])

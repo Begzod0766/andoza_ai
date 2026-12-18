@@ -56,7 +56,7 @@ def test_menus_label_every_product_with_words():
     menus = shop.shop_menus(CATALOG, "", "mehmonxona")
     assert len(menus.o_lines) == 3 and len(menus.p_lines) == 4
     line = next(l for l in menus.o_lines if "Jakon" in l)
-    assert line.startswith("O") and "och yashil" in line and "geometrik" in line and "85 000 so'm/rulon" in line
+    assert line.startswith("O") and "och yashil" in line and "geometrik" in line and "106sm" in line and "85k" in line
     # A dry room: boards before tiles.
     assert menus.p_by_label["P1"]["category"] != "plitka"
 

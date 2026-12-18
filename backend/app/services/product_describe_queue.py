@@ -32,7 +32,10 @@ def enqueue_describe_after_commit(db: AsyncSession, kind: Literal["oboy", "mater
     async def _hook() -> None:
         enqueue_describe(kind, row_id)
 
-    run_after_commit(db, _hook)
+    try:
+        run_after_commit(db, _hook)
+    except Exception as exc:  # noqa: BLE001 — best-effort: the write itself must not fail
+        log.warning("product_describe_hook_failed", kind=kind, row_id=row_id, error=str(exc))
 
 
 def describe_material_after_commit(db: AsyncSession, material) -> None:
