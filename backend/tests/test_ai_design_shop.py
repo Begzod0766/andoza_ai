@@ -211,3 +211,19 @@ async def test_design_room_without_a_shop_sends_the_old_menu():
         await ad.design_room("oq xona", ROOM, [], user_id="u")
     message = call.await_args.kwargs["messages"][0]["content"]
     assert "Oboy naqshlari" in message and "Do'kon oboylari" not in message
+
+
+def test_summary_naming_the_replaced_product_loses_that_sentence():
+    # Live: the model wrote «Roza oboyi» while the server put Jakon in its place.
+    from app.services.ai_design_text import reconcile_summary
+
+    menus = shop.shop_menus(CATALOG, "to'q yashil gulli oboy", None)
+    roza = _label(menus.o_by_label, "wp-2")
+    p = ad.validate_plan({
+        "summary": "Devorda to'q yashil gulli Roza oboyi. Pol yorug'.",
+        "walls": {"main": {"type": "shop_oboy", "id": roza}},
+    }, {}, WALLS, shop=menus, paints=CATALOG.paints, prompt="to'q yashil gulli oboy")
+    assert p.walls["main"]["name"] == "Jakon"
+    wrong = reconcile_summary(p, [], {}, {})
+    assert any("Roza" in w for w in wrong)
+    assert "Roza" not in p.summary

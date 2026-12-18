@@ -185,6 +185,8 @@ class DesignPlan:
     # Where a shop product was put in as the closest to what was asked (spec 2026-12-18): one plain
     # Uzbek sentence each, also at the end of the summary.
     shop_notes: list[str] = field(default_factory=list)
+    # The shop's wallpapers and floors the plan did not take: a summary naming one is wrong.
+    other_shop_names: list[str] = field(default_factory=list)
 
     def is_empty(self) -> bool:
         return not (self.walls or self.floor or self.lights or self.furniture or self.trim)
@@ -327,6 +329,11 @@ def validate_plan(
         plan.floor = {"type": ftype, "pattern": pattern, "tint": tint}
     elif floor:
         warn("Pol turi noma'lum, o'tkazib yuborildi")
+
+    chosen_names = {str(e.get("name")) for e in (plan.walls.get("main"), plan.floor) if isinstance(e, dict) and e.get("name")}
+    plan.other_shop_names = [
+        str(i["name"]) for i in [*o_menu.values(), *p_menu.values()] if i.get("name") and i["name"] not in chosen_names
+    ]
 
     # --- lights ---
     for raw in (data.get("lights") if isinstance(data.get("lights"), list) else []):

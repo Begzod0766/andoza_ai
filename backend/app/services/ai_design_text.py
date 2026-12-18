@@ -402,6 +402,17 @@ def _catalog_problems(text: str, plan: Any, catalog_names: list[str]) -> list[st
     return problems
 
 
+def _shop_name_problems(text: str, plan: Any) -> list[str]:
+    """A shop wallpaper or floor the plan did not take, named in the text (the model named its own
+    pick, the server put the closest product in its place)."""
+    problems: list[str] = []
+    for name in getattr(plan, "other_shop_names", None) or []:
+        norm = _norm(name).strip()
+        if len(norm) >= 4 and re.search(rf"(?<![\w']){re.escape(norm)}(?![\w])", text):
+            problems.append(f"'{name}' aytilgan, lekin rejada boshqa mahsulot")
+    return problems
+
+
 # A word said twice running ("spot spot", "chiroq chiroqlar"): what is left when an id was put in Uzbek badly.
 _REPEAT = re.compile(r"\b(\w[\w']*)\s+\1\b|\bchiro(?:q|g'i)\w*\s+chiro(?:q|g'i)")
 
@@ -419,6 +430,7 @@ def summary_problems(
     text = _norm(summary)
     return [
         *(_catalog_problems(text, plan, catalog_names) if catalog_names else []),
+        *_shop_name_problems(text, plan),
         *(_style_problems(text, plan, piece_styles) if piece_styles is not None else []),
         *_language_problems(text, plan, catalog_names),
         *_colour_of_things_problems(text, plan),
