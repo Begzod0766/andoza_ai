@@ -7,6 +7,8 @@ import { useTranslation } from "react-i18next"
 import i18n from "@/i18n"
 import { aiDesign, aiDesignFromImage, aiDesignFromPin, findPinUrl, getRooms, looksLikePinUrl } from "@/lib/api"
 import type { AiDesignPlan } from "@/lib/api"
+import { isShopFloor } from "@/lib/api/ai"
+import { formatUZS } from "@/lib/utils"
 import { useRoomStore } from "@/store/roomStore"
 import { ALL_PARTS, applyDesignPlan, restoreDesign, snapshotDesign } from "@/lib/aiDesign"
 import type { AppliedCounts, DesignParts, DesignSnapshot } from "@/lib/aiDesign"
@@ -70,6 +72,28 @@ function Swatch({ color, label }: { color: string; label?: string }) {
     <span className="inline-flex items-center gap-1.5">
       <span className="h-5 w-5 rounded-full border border-black/10" style={{ backgroundColor: color }} aria-hidden="true" />
       {label && <span className="text-xs text-gray-600">{label}</span>}
+    </span>
+  )
+}
+
+const UNIT_KEYS = { rulon: "ai.birlik_rulon", m2: "ai.birlik_m2", dona: "ai.birlik_dona", litr: "ai.birlik_litr" } as const
+
+/** A shop product the design chose (spec 2026-12-18): its picture, name, shop and price, as furniture is shown. */
+export function ShopLine({ name, storeName, price, unit, imageUrl, color }: {
+  name: string; storeName?: string | null; price?: number | null; unit?: string | null; imageUrl?: string | null; color?: string
+}) {
+  const unitKey = unit && unit in UNIT_KEYS ? UNIT_KEYS[unit as keyof typeof UNIT_KEYS] : undefined
+  return (
+    <span className="mt-1 flex items-center gap-2" data-testid="ai-shop-line">
+      {imageUrl
+        ? <img src={imageUrl} alt="" className="h-10 w-10 flex-none rounded-lg border border-black/10 object-cover" />
+        : <span className="h-10 w-10 flex-none rounded-lg border border-black/10" style={{ backgroundColor: color ?? "#e5e7eb" }} aria-hidden="true" />}
+      <span className="min-w-0">
+        <span className="block truncate text-xs font-semibold text-gray-900">{name}</span>
+        <span className="block truncate text-[11px] text-gray-600">
+          {[storeName, price ? `${formatUZS(price)}${unitKey ? ` / ${i18n.t(unitKey)}` : ""}` : null].filter(Boolean).join(" · ")}
+        </span>
+      </span>
     </span>
   )
 }
@@ -674,6 +698,12 @@ export function AiBuilderSheet({ open, onOpenChange, onSave, roomId, aptId, room
 
             <PartRow id="walls" title={plan.trim ? t("ai.qism_devor_shift") : t("ai.qism_devor")} enabled={!!main} checked={parts.walls} onChange={(on) => changeParts({ ...parts, walls: on })}>
               {main?.type === "paint" && <Swatch color={main.color} label={main.color} />}
+              {main?.type === "paint" && main.name && (
+                <ShopLine name={main.name} storeName={main.store_name} price={main.price_uzs} unit={main.unit} imageUrl={main.image_url} color={main.color} />
+              )}
+              {main?.type === "shop_oboy" && (
+                <ShopLine name={main.name} storeName={main.store_name} price={main.price_uzs} unit="rulon" imageUrl={main.url} />
+              )}
               {main?.type === "oboy" && (
                 <span className="inline-flex flex-wrap items-center gap-2">
                   <span>{t("studio.radial.oboy")}: {main.pattern}</span>
@@ -690,7 +720,10 @@ export function AiBuilderSheet({ open, onOpenChange, onSave, roomId, aptId, room
             </PartRow>
 
             <PartRow id="floor" title={t("ai.qism_pol")} enabled={!!plan.floor} checked={parts.floor} onChange={(on) => changeParts({ ...parts, floor: on })}>
-              {plan.floor && (
+              {isShopFloor(plan.floor) && (
+                <ShopLine name={plan.floor.name} storeName={plan.floor.store_name} price={plan.floor.price_uzs} unit={plan.floor.unit} imageUrl={plan.floor.image_url} />
+              )}
+              {plan.floor && !isShopFloor(plan.floor) && (
                 <span className="inline-flex flex-wrap items-center gap-2">
                   <span>{plan.floor.type}{plan.floor.pattern ? ` · ${plan.floor.pattern}` : ""}</span>
                   {plan.floor.tint && <Swatch color={plan.floor.tint} />}
