@@ -23,28 +23,32 @@ from typing import Any
 
 from app.services.plumbing import _room_walls
 
-EQUIPMENT_TYPES = ("monitor", "pc", "ac", "projector", "whiteboard", "tv")
+#: radiator since 2026-12-19 (living room f6bae692: the one under the window was never reported).
+EQUIPMENT_TYPES = ("monitor", "pc", "ac", "projector", "whiteboard", "tv", "radiator")
 MOUNTS = ("wall", "desk", "floor", "ceiling")
 CHAIR_KINDS = ("office", "visitor", "dining", "none")
 
 EQUIPMENT_LABELS: dict[str, str] = {
     "monitor": "Monitor", "pc": "Kompyuter bloki", "ac": "Konditsioner",
     "projector": "Proyektor", "whiteboard": "Doska", "tv": "Televizor", "desk": "Stol",
+    "radiator": "Radiator",
 }
 #: Box size (width along the wall or row, depth, height), metres.
 SIZES: dict[str, tuple[float, float, float]] = {
     "monitor": (0.55, 0.18, 0.42), "pc": (0.2, 0.45, 0.42), "ac": (0.9, 0.22, 0.3),
     "projector": (0.35, 0.3, 0.12), "whiteboard": (1.8, 0.03, 1.2), "tv": (1.2, 0.07, 0.7),
+    "radiator": (0.8, 0.1, 0.55),
 }
 #: Where a type is when the model names no usable mount.
 DEFAULT_MOUNT = {"monitor": "desk", "pc": "floor", "ac": "wall", "projector": "ceiling",
-                 "whiteboard": "wall", "tv": "wall"}
+                 "whiteboard": "wall", "tv": "wall", "radiator": "wall"}
 #: Bottom edge above the floor for a wall-mounted type when the model gives no height, metres.
 DEFAULT_WALL_ELEVATION = {"ac": 2.3, "whiteboard": 0.9, "tv": 1.0, "monitor": 1.2, "pc": 0.8,
-                          "projector": 2.2}
+                          "projector": 2.2, "radiator": 0.12}
 #: The most of a type kept in a room: monitors and PCs come in rows; the rest are a few at most.
 #: "desk" is never asked of the model: it is the desk drawn under desk items RoomPlan found no table for.
-MAX_PER_TYPE = {"monitor": 40, "pc": 40, "ac": 3, "projector": 2, "whiteboard": 2, "tv": 3, "desk": 6}
+MAX_PER_TYPE = {"monitor": 40, "pc": 40, "ac": 3, "projector": 2, "whiteboard": 2, "tv": 3, "desk": 6,
+                "radiator": 6}
 DESK_DEPTH_M = 0.6
 DESK_MARGIN_M = 0.3      # the drawn desk runs this much past its outer items
 MAX_COUNT = 30           # one entry's count (a row of monitors along one wall)

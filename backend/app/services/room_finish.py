@@ -89,6 +89,8 @@ _MURAL_COLOURS = 4
 #: A mural the model said is there but gave no size or box for: fractions of the wall.
 _MURAL_DEFAULT_W, _MURAL_DEFAULT_H = 0.3, 0.5
 _TILE_H_MIN, _TILE_H_MAX = 300, 3500  # mm, min inclusive, max exclusive
+#: Ceiling lights counted on the ceiling frames (living room f6bae692: 1 chandelier, 8+ spots).
+MAX_CHANDELIERS, MAX_SPOTS = 6, 60
 _HEX = re.compile(r"^#[0-9A-Fa-f]{6}$")
 
 FINISH_TOOL: dict = {
@@ -222,8 +224,9 @@ FINISH_TOOL: dict = {
             "objects": {
                 "type": "array",
                 "description": (
-                    "Monitors, PC towers, air conditioners, projectors, whiteboards and TVs on, "
-                    "against or in front of the wall in the images; empty when there are none. "
+                    "Monitors, PC towers, air conditioners, projectors, whiteboards, TVs and "
+                    "heating radiators on, against or in front of the wall in the images; empty "
+                    "when there are none. "
                     "Group alike things: one entry for a row of monitors, with count."
                 ),
                 "items": {
@@ -278,9 +281,23 @@ SURFACES_TOOL: dict = {
                 "properties": {
                     "kind": {"type": "string", "enum": list(CEILING_KINDS)},
                     "color": {"type": "string", "description": "#RRGGBB"},
+                    # Required: gpt-4o-mini fills the required fields only (see wall_pattern).
+                    "tiered": {"type": "boolean",
+                               "description": "Two-level ceiling: a lowered plasterboard box or "
+                                              "border along the walls, the middle higher."},
                     "confidence": {"type": "number", "minimum": 0, "maximum": 1},
                 },
-                "required": ["kind", "color", "confidence"],
+                "required": ["kind", "color", "tiered", "confidence"],
+            },
+            "lights": {
+                "type": "object",
+                "description": "Ceiling lights in the images; 0 when none.",
+                "properties": {
+                    "chandeliers": {"type": "integer", "minimum": 0, "maximum": MAX_CHANDELIERS},
+                    "spots": {"type": "integer", "minimum": 0, "maximum": MAX_SPOTS,
+                              "description": "Small round recessed spot lights (downlights)."},
+                },
+                "required": ["chandeliers", "spots"],
             },
             # A ceiling projector hangs in the room's middle, out of the wall frames; the
             # ceiling frame is where it shows (computer classroom ac3dbc02, 2026-12-12).
@@ -289,7 +306,7 @@ SURFACES_TOOL: dict = {
                 "description": "Projectors hanging from the ceiling in the images; 0 when none.",
             },
         },
-        "required": ["projectors"],
+        "required": ["projectors", "lights"],
     },
 }
 
@@ -568,8 +585,11 @@ def _parse_ceiling(c: object) -> dict | None:
         return None
     if c.get("kind") not in CEILING_KINDS or not _is_hex(c.get("color")):
         return None
-    return {"kind": c["kind"], "color": c["color"],
-            "confidence": _confidence(c.get("confidence"))}
+    out: dict = {"kind": c["kind"], "color": c["color"]}
+    if isinstance(c.get("tiered"), bool):
+        out["tiered"] = c["tiered"]
+    out["confidence"] = _confidence(c.get("confidence"))
+    return out
 
 
 def parse_surface_answer(tool_input: dict) -> tuple[dict | None, dict | None]:
@@ -585,6 +605,23 @@ def parse_projectors(tool_input: object) -> int:
     if isinstance(n, bool) or not isinstance(n, (int, float)) or not math.isfinite(n):
         return 0
     return max(0, min(2, int(round(n))))
+
+
+def _count(v: object, hi: int) -> int:
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
+        return 0
+    return max(0, min(hi, int(round(v))))
+
+
+def parse_lights(tool_input: object) -> dict | None:
+    """``{"chandeliers": n, "spots": n}`` a ``report_surfaces`` answer counted; ``None`` when it
+    gave none or junk, or counted nothing."""
+    lights = tool_input.get("lights") if isinstance(tool_input, dict) else None
+    if not isinstance(lights, dict):
+        return None
+    out = {"chandeliers": _count(lights.get("chandeliers"), MAX_CHANDELIERS),
+           "spots": _count(lights.get("spots"), MAX_SPOTS)}
+    return out if any(out.values()) else None
 
 
 def parse_finish_answer(tool_input: dict, n_images: int) -> tuple[list[dict], dict | None]:
@@ -854,7 +891,14 @@ _PROMPT = (
     "colour as #RRGGBB, for wallpaper the accent (pattern) colour, and for tile the height "
     "in mm where the tile stops if it stops below the ceiling. Wallpaper (oboy) is printed "
     "paper with a small repeating motif or thin printed stripes; broad painted stripes, "
-    "slanted bands and arrows are paint with a wall_pattern. The dominant colour is the "
+    "slanted bands and arrows are paint with a wall_pattern. Tile or wallpaper: real ceramic "
+    "tile is a grid of separate plates with grout joints (thin straight lines, usually every "
+    "20-60 cm) and plate edges, often with a gloss break at each plate. Marble-look wallpaper "
+    "is one continuous surface whose veins run across the whole wall with no grout and no "
+    "grid: that is oboy, not tile, even when it shines. With no grout lines you can see, do "
+    "not report tile. In Uzbekistan living rooms and bedrooms very often have marble-look "
+    "wallpaper or decorative plaster (venetian or textured, a continuous trowelled surface: "
+    "other); ceramic tile on walls is usual in the bathroom and kitchen. The dominant colour is the "
     "colour of the wall surface itself that covers the largest area of the wall: not the "
     "brightest highlight, a reflection, a lit spot or a shadow. On a striped wall it is the "
     "background the stripes run over, even when the stripes are brighter; a chevron band or "
@@ -882,7 +926,8 @@ _PROMPT = (
     "false otherwise.\n"
     "4. Objects: list EVERY monitor, PC tower, air conditioner (a white box high up near "
     "the ceiling), projector (hanging from the ceiling), whiteboard (a large white board, "
-    "interactive or not) and TV visible anywhere in the images, on this wall or on the "
+    "interactive or not), heating radiator (ribbed metal sections on the wall low down, "
+    "usually under a window, even when a curtain half hides it) and TV visible anywhere in the images, on this wall or on the "
     "desks and floor in front of it, grouped by type with a count, where along the wall "
     "they are, how they are mounted and, for desks, how far out from the wall; for a row "
     "of monitors count every screen you can see. An empty list when there are none. Do "
@@ -902,12 +947,17 @@ _SURFACES_PROMPT = (
     "or polished screed) and its dominant colour. Ceiling: the kind (plain: painted plaster "
     "or plasterboard; grid: a suspended grid of tiles or open cells; panels: slats, rack or "
     "cassette panels; stretch: a stretch film, often glossy; other) and the colour of the "
-    "ceiling surface or grid itself. Report the colour that covers the largest area as "
+    "ceiling surface or grid itself. Set tiered true for a two-level ceiling, very common in "
+    "Uzbekistan: a lowered plasterboard box or border runs along the walls, with a cornice "
+    "(moulding) at its edges and often spot lights in it, and the middle is higher; tiered "
+    "false for one flat level. Report the colour that covers the largest area as "
     "#RRGGBB. Ignore lights and spot lights, lamps, vents, cables, furniture, rugs on "
     "a different floor, people, reflections and bright highlights; a dark ceiling stays "
     "dark around bright lights. Leave a surface out when no image shows it. Use a low "
     "confidence when unsure. In projectors, count the projectors hanging from the ceiling "
-    "(0 when there are none)."
+    "(0 when there are none). In lights, count the chandeliers (a large hanging or "
+    "ceiling-mounted lamp, often with crystals) and the spot lights (small round recessed "
+    "downlights, often in a row along the lowered border) you can see; 0 when none."
 )
 _SYSTEM_SURFACES = "You read the existing floor and ceiling finish of a room from photos."
 _SYSTEM = "You read the existing wall and floor finish of a room from photos."
@@ -964,7 +1014,7 @@ async def _ask_surfaces(encoded: list[tuple[str, str]], kinds: list[str]):
                           prompt=_SURFACES_PROMPT, detail=SURFACE_IMAGE_DETAIL),
         tools=[SURFACES_TOOL],
         tool_choice="report_surfaces",
-        max_tokens=300,
+        max_tokens=350,  # + tiered and lights (~25 tokens)
         max_retries=2,
         timeout=60,
     )
@@ -1154,6 +1204,20 @@ async def _keep_mural_crops(walls: dict[str, dict], images: list[tuple[bytes, st
 
 
 _ELEMENT_WORDS = {"deraza": "a window", "eshik": "a door"}
+#: Dry rooms (room_scan_checks.DRY_ROOM_TYPES), named for the wall calls: tile there is rare.
+_DRY_ROOM_NAMES = {"mehmonxona": "a living room", "yotoqxona": "a bedroom",
+                   "bolalar": "a children's room", "kabinet": "a study", "ofis": "an office",
+                   "sinf": "a classroom"}
+
+
+def room_type_note(room_type: object) -> str:
+    """One sentence for every wall call of a dry room: tile on its walls is rare (living room
+    f6bae692 came back with tile for marble-look wallpaper). ``""`` elsewhere."""
+    name = _DRY_ROOM_NAMES.get(room_type) if isinstance(room_type, str) else None
+    if not name:
+        return ""
+    return (f" This room is {name}: ceramic tile on its walls is rare, so report tile only "
+            "when you can see grout joints.")
 #: A desk row long enough to name in the prompt (m).
 _HINT_ROW_MIN_M = 1.0
 
@@ -1245,6 +1309,7 @@ async def analyze_finish(
     store_image: StoreImage | None = None,
     scan_objects: list[dict] | None = None,
     ceiling_h: float | None = None,
+    room_type: str | None = None,
 ) -> dict:
     """Read the finish from *images*; returns the ``finish_analysis`` dict.
 
@@ -1337,7 +1402,7 @@ async def analyze_finish(
                 if i < len(ids) and ids[i] is not None:
                     groups.setdefault(ids[i], []).append(i)
 
-            hint = room_hint(scan_objects)
+            hint = room_hint(scan_objects) + room_type_note(room_type)
 
             async def one(wid: str, idx: list[int]):
                 answer = _tool_input(await _ask([encoded[i] for i in idx],
@@ -1384,9 +1449,9 @@ async def analyze_finish(
                      murals=sum(1 for w in parsed if "mural" in w),
                      floor=floor is not None)
 
-        async def surfaces_pass() -> tuple[dict | None, dict | None, int]:
+        async def surfaces_pass() -> tuple[dict | None, dict | None, int, dict | None]:
             if not surf_encoded:
-                return None, None, 0
+                return None, None, 0, None
             try:
                 answer = _tool_input(
                     await _ask_surfaces(surf_encoded, surf_kinds), "report_surfaces")
@@ -1394,14 +1459,16 @@ async def analyze_finish(
             except Exception as exc:  # noqa: BLE001 — keep the walls
                 log.warning("finish_surfaces_failed", room_id=room_id,
                             error=type(exc).__name__)
-                return None, None, 0
+                return None, None, 0, None
             projectors = parse_projectors(answer) if "ceiling" in surf_kinds else 0
+            lights = parse_lights(answer) if "ceiling" in surf_kinds else None
             log.info("finish_surfaces", room_id=room_id, images=len(surf_encoded),
                      floor=found[0] is not None, ceiling=found[1] is not None,
-                     projectors=projectors)
-            return found[0], found[1], projectors
+                     projectors=projectors, lights=lights,
+                     tiered=bool(found[1] and found[1].get("tiered")))
+            return found[0], found[1], projectors, lights
 
-        walls_res, (surf_floor, ceiling, projectors) = await asyncio.gather(
+        walls_res, (surf_floor, ceiling, projectors, lights) = await asyncio.gather(
             walls_pass(), surfaces_pass(), return_exceptions=False)
         if projectors:
             # Wall id "": on no wall; equipment_boxes hangs it over the room's middle. A wall's
@@ -1436,6 +1503,8 @@ async def analyze_finish(
         "walls": merged,
         "floor": floor,
         "ceiling": ceiling,
+        # Ceiling lights counted on the ceiling frames, or None (Studio lights: a later step).
+        "lights": lights,
         # Wall-relative; the router adds the placed boxes as "equipment" (room_scan_extras).
         "objects": objects,
         "chair_kind": chair_kind,

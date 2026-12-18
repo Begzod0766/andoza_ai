@@ -142,7 +142,7 @@ def test_tool_asks_for_objects_and_chairs_on_every_call():
     assert item["properties"]["mount"]["enum"] == list(MOUNTS)
     assert set(item["required"]) == {"type", "count", "mount", "x", "confidence"}
     assert schema["properties"]["chairs"]["enum"] == list(CHAIR_KINDS)
-    assert {"monitor", "pc", "ac", "projector", "whiteboard", "tv"} == set(EQUIPMENT_TYPES)
+    assert {"monitor", "pc", "ac", "projector", "whiteboard", "tv", "radiator"} == set(EQUIPMENT_TYPES)
 
 
 def test_parse_keeps_valid_entries_and_clamps():
