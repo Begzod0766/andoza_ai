@@ -256,14 +256,11 @@ async def _load_shop_catalog(db: DbSession, request: Request | None) -> ShopCata
     return ShopCatalog(wallpapers=wallpapers, floors=floors, paints=paints)
 
 
-async def _run_design(
-    room: Room, prompt: str, room_type: str | None, db: DbSession, user_id: str,
-    image: PreparedImage | None = None, request: Request | None = None, avoid: list[dict] | None = None,
-) -> dict:
-    """The designer's plan for *room*, as both /ai-design endpoints answer it: the live
-    catalog, the room's summary, and the model's errors turned into HTTP ones."""
-    from app.services.llm import BudgetExceededError
-
+async def load_design_inputs(
+    room: Room, prompt: str, room_type: str | None, db: DbSession, request: Request | None = None,
+) -> tuple[dict, list[dict], ShopCatalog | None]:
+    """What the designer works from: the room's summary, the furniture it may place and the shop's
+    surfaces. Shared by the /ai-design endpoints and the three-variant task (app.tasks.ai_concepts)."""
     # Only pieces with a 3-D model: a shop listing without one (a photo-only demo
     # product, an entry whose GLB is not uploaded yet) cannot be placed in the studio.
     result = await db.execute(
@@ -289,6 +286,18 @@ async def _run_design(
     except Exception as exc:  # noqa: BLE001 — the shop's products are a bonus: design without them
         log.warning("ai_design.shop_catalog_failed", error=str(exc))
         shop = None
+    return summary, furniture, shop
+
+
+async def _run_design(
+    room: Room, prompt: str, room_type: str | None, db: DbSession, user_id: str,
+    image: PreparedImage | None = None, request: Request | None = None, avoid: list[dict] | None = None,
+) -> dict:
+    """The designer's plan for *room*, as both /ai-design endpoints answer it: the live
+    catalog, the room's summary, and the model's errors turned into HTTP ones."""
+    from app.services.llm import BudgetExceededError
+
+    summary, furniture, shop = await load_design_inputs(room, prompt, room_type, db, request)
     try:
         plan = await design_room(prompt, summary, furniture, user_id=user_id, image=image, shop=shop, avoid=avoid)
     except BudgetExceededError as exc:
