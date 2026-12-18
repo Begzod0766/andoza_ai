@@ -262,9 +262,9 @@ class Settings(BaseSettings):
     AI_CONCEPT_DAILY_LIMIT: int = 5
     # The model that draws the inspiration pictures: an OpenAI image model (gpt-image-*) on
     # OPENAI_API_KEY, or a Gemini one (gemini-*-image, imagen-*) on GEMINI_API_KEY.
-    AI_IMAGE_MODEL: str = "gpt-image-1-mini"
+    AI_IMAGE_MODEL: str = "gpt-image-2"
     # OpenAI's low | medium | high (ignored by Gemini).
-    AI_IMAGE_QUALITY: str = "medium"
+    AI_IMAGE_QUALITY: str = "low"
     # Days a set and its pictures are kept.
     AI_INSPIRATION_RETENTION_DAYS: int = 30
 

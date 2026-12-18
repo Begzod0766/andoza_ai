@@ -84,7 +84,7 @@ def _openai_client() -> AsyncOpenAI:
     )
 
 
-async def _openai(prompt: str, model: str, quality: str) -> bytes:
+async def _openai(prompt: str, model: str, quality: str, meta: dict) -> bytes:
     client = _openai_client()
     try:
         resp = await client.images.generate(model=model, prompt=prompt, size="1536x1024", quality=quality, n=1)
@@ -97,6 +97,10 @@ async def _openai(prompt: str, model: str, quality: str) -> bytes:
         raise ImageGenError(f"openai {getattr(exc, 'status_code', '')}") from exc
     except (httpx.HTTPError, asyncio.TimeoutError) as exc:
         raise ImageGenError(type(exc).__name__) from exc
+    usage = getattr(resp, "usage", None)
+    if usage is not None:
+        meta["input_tokens"] = getattr(usage, "input_tokens", None)
+        meta["output_tokens"] = getattr(usage, "output_tokens", None)
     data = resp.data[0] if resp.data else None
     if data is None or not getattr(data, "b64_json", None):
         raise ImageRefused("no image")
@@ -137,18 +141,23 @@ async def _gemini(prompt: str, model: str) -> bytes:
     raise last or ImageGenError("gemini")
 
 
-async def generate_image(prompt: str, *, model: str | None = None, quality: str | None = None) -> bytes:
+async def generate_image(
+    prompt: str, *, model: str | None = None, quality: str | None = None, meta: dict | None = None,
+) -> bytes:
     """One picture for *prompt*: JPEG bytes, long side ≤ 1024 px. One paid call (and at most one
-    retry of a provider error)."""
+    retry of a provider error). *meta*, when given, gets the provider's token counts (OpenAI bills
+    its image models by tokens) and the seconds it took."""
+    meta = meta if meta is not None else {}
     model = model or settings.AI_IMAGE_MODEL
     started = time.monotonic()
     if provider_of(model) == "gemini":
         raw = await _gemini(prompt, model)
     else:
-        raw = await _openai(prompt, model, quality or settings.AI_IMAGE_QUALITY)
+        raw = await _openai(prompt, model, quality or settings.AI_IMAGE_QUALITY, meta)
     try:
         jpeg = await asyncio.to_thread(_to_jpeg, raw)
     except Exception as exc:  # noqa: BLE001 — a picture we cannot read is the provider's failure
         raise ImageGenError("unreadable image") from exc
-    log.info("image_gen.ok", model=model, seconds=round(time.monotonic() - started, 1), bytes=len(jpeg))
+    meta["seconds"] = round(time.monotonic() - started, 1)
+    log.info("image_gen.ok", model=model, seconds=meta["seconds"], bytes=len(jpeg), output_tokens=meta.get("output_tokens"))
     return jpeg
