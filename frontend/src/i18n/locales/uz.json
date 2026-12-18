@@ -385,7 +385,13 @@
       "other_rooms": "Boshqa xonalar",
       "uploads": "Yuklanganlar",
       "dokon_hammasi": "Hammasi",
-      "dokon_kafel": "Do'kon kafellari"
+      "dokon_kafel": "Do'kon kafellari",
+      "barcha_oboylar": "Barcha oboylar",
+      "oboy_qidirish": "Oboy nomi bo'yicha qidirish",
+      "oboy_topilmadi": "Bunday oboy topilmadi",
+      "barcha_devorlarga": "Barcha devorlarga",
+      "barcha_devorlarga_izoh": "Bu devorda hali oboy yo'q",
+      "yopish": "Yopish"
     },
     "page": {
       "havola_yaratilmadi": "Havolani yaratib bo'lmadi",

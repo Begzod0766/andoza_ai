@@ -395,7 +395,13 @@
       "other_rooms": "Другие комнаты",
       "uploads": "Загруженные",
       "dokon_hammasi": "Все",
-      "dokon_kafel": "Плитка магазинов"
+      "dokon_kafel": "Плитка магазинов",
+      "barcha_oboylar": "Все обои",
+      "oboy_qidirish": "Поиск обоев по названию",
+      "oboy_topilmadi": "Таких обоев нет",
+      "barcha_devorlarga": "На все стены",
+      "barcha_devorlarga_izoh": "На этой стене ещё нет обоев",
+      "yopish": "Закрыть"
     },
     "page": {
       "havola_yaratilmadi": "Не удалось создать ссылку",

@@ -385,7 +385,13 @@
       "other_rooms": "Other rooms",
       "uploads": "Uploaded",
       "dokon_hammasi": "All",
-      "dokon_kafel": "Shop tiles"
+      "dokon_kafel": "Shop tiles",
+      "barcha_oboylar": "All wallpapers",
+      "oboy_qidirish": "Search wallpapers by name",
+      "oboy_topilmadi": "No wallpaper found",
+      "barcha_devorlarga": "All walls",
+      "barcha_devorlarga_izoh": "This wall has no wallpaper yet",
+      "yopish": "Close"
     },
     "page": {
       "havola_yaratilmadi": "Could not create the link",

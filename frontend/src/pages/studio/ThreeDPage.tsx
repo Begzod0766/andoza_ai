@@ -1643,6 +1643,11 @@ export default function ThreeDPage() {
           }),
           wallpapers,
           applyWallpaper: (url, allWalls, widthCm, rapportCm) => applyWallpaperTo(r.wallId, url, allWalls, widthCm, rapportCm),
+          currentWallpaperUrl: () => {
+            const c = useRoomStore.getState().designState.wallCoverings;
+            const cov = c[resolveTargetWall(r.wallId ?? null)] ?? c.ALL;
+            return cov?.kind === 'texture' && cov.finish !== 'tile' ? cov.url : undefined;
+          },
           applyWallTile: (size, face, allWalls) => applyWallTileTo(r.wallId, size, face, allWalls),
           shopFloorTiles,
           applyShopFloorTile: (m) => { void pickShopFloorTile(m); },
