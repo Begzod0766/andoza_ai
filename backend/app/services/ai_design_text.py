@@ -793,3 +793,34 @@ def reconcile_summary(
     keep = len(rest.split()) >= 2 and not problems_of(rest)
     plan.summary = rest if keep else describe_plan(plan)
     return problems
+
+
+def clean_image_notes(text: str, labels: dict[str, str] | None = None, plan: Any = None) -> str:
+    """The image notes as the user reads them: menu labels said by name («F19» -> the piece), and a
+    sentence in English or with the studio's ids left out (prod 2026-12-19: «F19 va F4 tanlandi»)."""
+    localised = _localise(text or "", labels)
+    sentences = _SENTENCE_END.split(localised.strip())
+    empty = plan if plan is not None else type("P", (), {"furniture": [], "walls": {}, "floor": None, "other_shop_names": []})()
+    return " ".join(
+        s for s in sentences if s and not _FIELD_NAME.search(s) and not _language_problems(_norm(s), empty)
+    ).strip()
+
+
+# A field of the model's answer said in its prose («image_accent sifatida»): snake_case, two words or more.
+_FIELD_NAME = re.compile(r"\b[a-z]+_[a-z_]+\b")
+# A word of a piece's name that names it («izzy», «ergo»): four letters or more.
+_SWAP_WORD = re.compile(r"[a-z']{4,}")
+
+
+def names_swapped_out(summary: str, plan: Any) -> bool:
+    """Whether *summary* names a piece the server swapped out (``plan.swapped_names``) by a word of its
+    name no piece in the plan has («ERGO IZZY» after the orange sofa gave way to the white one)."""
+    text = _norm(summary or "")
+    chosen = set(_SWAP_WORD.findall(_norm(" ".join(f.get("name", "") for f in plan.furniture))))
+    for name in getattr(plan, "swapped_names", None) or []:
+        for word in set(_SWAP_WORD.findall(_norm(name))) - chosen:
+            if word in _NAME_FILLER or word.startswith(COMMON_NAME_STEMS):
+                continue
+            if re.search(rf"(?<![\w']){re.escape(word)}", text):
+                return True
+    return False

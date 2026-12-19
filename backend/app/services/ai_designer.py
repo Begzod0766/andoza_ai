@@ -30,7 +30,7 @@ import structlog
 from app.config import settings
 from app.services import ai_design_shop as shop_
 from app.services.ai_design_shop import ShopCatalog, ShopMenus
-from app.services.ai_design_text import _ANY_COLOUR, describe_plan, reconcile_summary
+from app.services.ai_design_text import _ANY_COLOUR, clean_image_notes, describe_plan, names_swapped_out, reconcile_summary
 from app.services.design_presets import load_presets, trim_profiles
 from app.services.design_image import PreparedImage
 from app.services.llm import call_llm
@@ -83,7 +83,7 @@ _ROLE_BY_NAME: tuple[tuple[re.Pattern[str], str], ...] = tuple(
         (r"\btv\b|televizor|tumba|(?<![а-яё])тв(?![а-яё])|телевизор|тумб", "tv_unit"),
         (r"\bish stuli|ofis stuli|kompyuter stuli|kreslo-kompyuter|office chair|desk chair|(офисн|компьютерн)\S*\s+(стул|кресл)", "desk_chair"),
         (r"yozuv|kompyuter|desk|\bish stoli|(компьютерн|письменн|офисн|рабоч)\S*\s+стол|^\s*стол(?![-а-яё])(?!.*(?:обеден|кухон))", "desk"),
-        (r"kreslo|armchair|кресл", "armchair"),
+        (r"kreslo|armchair|кресл|bir\s+kishilik\s+divan|bir\s+o.?rinli\s+divan", "armchair"),
         (r"shkaf|garderob|wardrobe|шкаф|гардероб", "wardrobe"),
         (r"javon|komod|stellaj|vitrina|bookcase|стеллаж|комод|витрин", "shelf"),
     )
@@ -230,6 +230,9 @@ class DesignPlan:
     # Image designs: the picture's accent colour (a green armchair, cushions) and where the plan holds
     # it: {"color": hex, "held": "furniture" | "wall" | None}. None when the picture had none.
     accent: dict[str, Any] | None = None
+    # The names of pieces the model chose that the server swapped for one of the picture's colour: a
+    # summary naming one speaks of a piece that is not in the room.
+    swapped_names: list[str] = field(default_factory=list)
 
     def is_empty(self) -> bool:
         return not (self.walls or self.floor or self.lights or self.furniture or self.trim)
@@ -440,13 +443,16 @@ def validate_plan(
             continue
         # The picture's colour of this piece, when the model said it: a piece of that colour, if the
         # menu has one; failing that a quiet one, never a loud piece of another colour.
+        asked_item = item
         item = _closer_in_colour(item, role, _hex(raw.get("want_color")), furniture_by_label,
                                  {f["id"] for f in plan.furniture})
+        if item is not asked_item:
+            plan.swapped_names.append(asked_item["name"])
         label = next((lb for lb, it in furniture_by_label.items() if it is item), label)
         if counts.get(label, 0) >= MAX_PER_ITEM:
             continue
         counts[label] = counts.get(label, 0) + 1
-        plan.furniture.append(_piece_entry(item, role))
+        plan.furniture.append(_piece_entry(item, role, _hex(raw.get("want_color"))))
         kinds.append(role)
 
     accent_hex = _hex(data.get("image_accent"))
@@ -473,11 +479,14 @@ QUIET_CHROMA = 18.0
 _ACCENT_ROLES = ("armchair", "rug", "decor")
 
 
-def _piece_entry(item: dict, role: str) -> dict:
-    """A piece as the plan holds it; its colours when they are known."""
+def _piece_entry(item: dict, role: str, want: str | None = None) -> dict:
+    """A piece as the plan holds it; its colours when they are known, and the picture's colour of it
+    (``want_color``) so that a variant kept apart from another swaps it for one of that colour."""
     entry = {"id": item["id"], "name": item["name"], "role": role}
     if item.get("colors"):
         entry["colors"] = list(item["colors"])
+    if want:
+        entry["want_color"] = want
     return entry
 
 
@@ -538,7 +547,10 @@ def _carry_accent(
     """Make the picture's accent colour (a green armchair, cushions) show in the room: a piece of the plan
     that has it already; else a piece of an accent role swapped for (or, with room, joined by) one of that
     colour; else an accent wall in it. ``plan.accent`` says which, and the image notes say it plainly."""
-    near = lambda i: any(match_distance(c, accent) <= FURNITURE_CLOSE for c in (i.get("colors") or []))  # noqa: E731
+    family = color_family(accent)
+    # Of the accent's colour: near it and of its family (a grey sofa is near a greyish sage, and no accent).
+    near = lambda i: any(match_distance(c, accent) <= FURNITURE_CLOSE and color_family(c) == family  # noqa: E731
+                         for c in (i.get("colors") or []))
     held: str | None = None
     if any(near(f) for f in plan.furniture):
         held = "furniture"
@@ -1014,6 +1026,7 @@ JSON shakli:
   "lights": [{"type": "<chiroq turi>", "zone": "<zona>"}],
   "furniture": [{"id": "F1", "role": "<vazifa>", "want_color": "#RRGGBB (rasm bo'lsa: shu mebelning rasmdagi rangi)"}],
   "trim": {"ceiling": "<shift profili yoki null>", "skirting": "<plintus profili yoki null>", "cornice": "<galtel profili yoki null>"},
+  "image_accent": "#RRGGBB yoki null (faqat rasm bo'lsa: rasmdagi aksent rang — kreslo, yostiq, gilam)",
   "summary": "..."
 }
 Pol naqshi va tint faqat parquet va laminate uchun; plitka va beton uchun null."""
@@ -1343,6 +1356,11 @@ async def design_room(
         # Trimmed: only the false sentences went, the model's other words are kept.
         replaced = plan.summary == describe_plan(plan)
         log.info("ai_design.summary_replaced" if replaced else "ai_design.summary_trimmed", problems=wrong)
+    if plan.swapped_names and names_swapped_out(plan.summary, plan):
+        log.info("ai_design.summary_replaced", problems=["names a piece swapped for its colour"])
+        plan.summary = describe_plan(plan)
+    if plan.image_notes:
+        plan.image_notes = clean_image_notes(plan.image_notes, menu_labels(by_label, menus), plan)
     # The closest-product notes the server wrote itself, unless the model already said it.
     if plan.shop_notes and "eng yaqin" not in plan.summary.lower():
         plan.summary = " ".join([plan.summary.strip(), *plan.shop_notes]).strip()

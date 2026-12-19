@@ -40,6 +40,7 @@ from app.services.product_description import (
     PATTERN_WORDS_UZ,
     color_words_uz,
     hex_distance,
+    match_distance,
 )
 
 log = structlog.get_logger(__name__)
@@ -418,9 +419,11 @@ def _diversify_furniture(plan: dict, taken: list[dict], offers: list[dict], note
         if not others:
             notes.append(f"furniture {piece.get('id')} repeats: no other {role}")
             continue
-        colours = piece.get("colors") or next((o["colors"] for o in offers if o["id"] == str(piece.get("id"))), [])
+        # Towards the picture's colour of the piece when the plan kept it, else the piece's own.
+        want = piece.get("want_color")
+        colours = [want] if want else (piece.get("colors") or next((o["colors"] for o in offers if o["id"] == str(piece.get("id"))), []))
         pick = min(others, key=lambda o: (
-            min((hex_distance(a, b) for a in colours[:1] for b in o["colors"][:1]), default=50.0)))
+            min((match_distance(a, b) + 6 * k for a in colours[:1] for k, b in enumerate(o["colors"][:3])), default=50.0)))
         pieces[n] = {**piece, "id": pick["id"], "name": pick["name"], "colors": pick["colors"]}
         notes.append(f"furniture {piece.get('id')} -> {pick['id']}")
         changed = True

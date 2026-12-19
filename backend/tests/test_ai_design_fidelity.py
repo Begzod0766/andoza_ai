@@ -191,3 +191,74 @@ def test_the_summary_may_say_the_green_armchair_the_plan_holds_but_not_a_red_one
     plan = _validate([{"id": _label(by_label, "kreslo-green"), "role": "armchair"}], by_label, image_accent=GREEN)
     assert not summary_problems("Yashil kreslo xonaga aksent beradi.", plan)
     assert summary_problems("Qizil kreslo xonaga aksent beradi.", plan)
+
+
+def test_a_one_seat_sofa_is_an_armchair():
+    assert ad.infer_role("divan", "Bir kishilik divan DIOUS Monica (DG41-SF-161) Beige") == "armchair"
+    assert ad.infer_role("divan", "Uch kishilik divan ERGO IZZY") == "sofa"
+
+
+def test_the_picture_s_colour_of_a_piece_stays_in_the_plan_for_diversify():
+    _, by_label = _menu()
+    plan = _validate([{"id": _label(by_label, "white"), "role": "sofa", "want_color": "#f4f1ea"}], by_label)
+    assert plan.furniture[0]["want_color"] == "#f4f1ea"
+
+
+def test_image_notes_say_names_not_menu_labels():
+    from app.services.ai_design_text import clean_image_notes
+
+    notes = clean_image_notes("Mebelda oq divan bor, shuning uchun F19 va F4 tanlandi. The floor is herringbone.",
+                              {"F19": "TERASA divan", "F4": "Kreslo LINEA"})
+    assert "F19" not in notes and "TERASA divan" in notes
+    assert "herringbone" not in notes
+
+
+def test_diversify_swaps_towards_the_picture_s_colour():
+    from app.services import ai_concepts as ac
+
+    furniture = [{"id": "green", "name_uz": "TERASA pista", "category": "divan", "colors": ["#8f8f8d"], "room_type": None},
+                 {"id": "grey", "name_uz": "Divan Loft", "category": "divan", "colors": ["#8f8f8d"], "room_type": None},
+                 {"id": "sage", "name_uz": "LINEA modulli divan", "category": "divan", "colors": ["#6f8f5a"], "room_type": None}]
+    taken = [{"walls": {"main": {"type": "paint", "color": "#ffffff"}}, "furniture": [{"id": "green", "role": "sofa"}]}]
+    plan = {"title": "t", "summary": "s", "walls": {"main": {"type": "paint", "color": "#1f5e4f"}}, "floor": None, "lights": [],
+            "furniture": [{"id": "green", "name": "TERASA pista", "role": "sofa", "colors": ["#8f8f8d"], "want_color": "#6f8f5a"}],
+            "trim": None}
+    concept = ac.Concept(kind="safe", name="n", idea="i", palette=["#1f5e4f"], wall={"kind": "paint", "color": "#1f5e4f", "pattern": None},
+                         floor={"category": "laminat", "color": "#7a5634"}, image_prompt="p")
+    ac.diversify(plan, concept, taken, None, furniture)
+    assert plan["furniture"][0]["id"] == "sage"
+
+
+def test_a_grey_piece_does_not_count_as_holding_a_sage_accent():
+    _, by_label = _menu([c for c in CATALOG if c["id"] != "kreslo-green"])
+    data = {"walls": {"main": {"type": "paint", "color": "#f2efe8"}}, "lights": [],
+            "furniture": [{"id": _label(by_label, "grey2"), "role": "sofa"}], "image_accent": "#a3be8c"}
+    plan = ad.validate_plan(data, by_label, WALLS)
+    assert plan.accent["held"] == "wall" and plan.walls["accent"]["color"] == "#a3be8c"
+
+
+def test_image_notes_drop_a_sentence_with_a_field_name():
+    from app.services.ai_design_text import clean_image_notes
+
+    notes = clean_image_notes("Devor yashil. Shuning uchun image_accent sifatida yashil olindi.", {})
+    assert notes == "Devor yashil."
+
+
+def test_a_summary_naming_the_piece_swapped_out_for_its_colour_is_rewritten(monkeypatch):
+    import json as _json
+    from unittest.mock import AsyncMock
+
+    from app.services.llm import LLMMessage, TextBlock
+
+    items = CATALOG
+    _, by_label = _menu(items)
+    answer = {"title": "t", "walls": {"main": {"type": "paint", "color": "#f2efe8"}}, "lights": [],
+              "furniture": [{"id": _label(by_label, "izzy"), "role": "sofa", "want_color": "#f4f1ea"}],
+              "summary": "Oq devorlar. Mebelda ERGO IZZY divani markazda turadi."}
+    monkeypatch.setattr(ad, "call_llm", AsyncMock(return_value=LLMMessage(content=[TextBlock(text=_json.dumps(answer))])))
+    room = {"name": "X", "room_type": "mehmonxona", "width": 4.0, "depth": 3.0, "ceiling_h": 2.7,
+            "walls": [{"id": w, "length": 4.0, "openings": []} for w in WALLS]}
+    import asyncio
+    plan = asyncio.run(ad.design_room("oq", room, items, user_id="u"))
+    assert [f["id"] for f in plan.furniture] == ["white"]
+    assert "IZZY" not in plan.summary

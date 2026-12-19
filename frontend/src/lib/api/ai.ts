@@ -291,12 +291,22 @@ export function conceptRefusal(err: unknown): ConceptRefusal | null {
 }
 
 /** Starts a three-variant design (one try of the day); the set fills in the background. */
+/** The ready-made style a three-variant set is asked from: the preset's id and the card's description. */
+export interface ConceptStyle {
+  id: string;
+  note: string;
+}
+
 export async function startAiConcepts(
-  roomId: string, prompt: string, roomType?: string, previousSetId?: string,
+  roomId: string, prompt: string, roomType?: string, previousSetId?: string, style?: ConceptStyle,
 ): Promise<AiConceptSet> {
   return apiClient<AiConceptSet>(`/rooms/${roomId}/ai-concepts`, {
     method: "POST",
-    body: JSON.stringify({ prompt, room_type: roomType ?? null, ...(previousSetId ? { previous_set_id: previousSetId } : {}) }),
+    body: JSON.stringify({
+      prompt, room_type: roomType ?? null,
+      ...(previousSetId ? { previous_set_id: previousSetId } : {}),
+      ...(style ? { style_id: style.id, style_note: style.note.slice(0, 400) } : {}),
+    }),
   });
 }
 
