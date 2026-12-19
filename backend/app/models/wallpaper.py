@@ -145,6 +145,20 @@ class Wallpaper(Base):
                 "picture without it is kept at wallpapers/pre-tone/… while it is not 1 "
                 "(app.services.wallpaper_tone)",
     )
+    brightness_auto: Mapped[float | None] = mapped_column(
+        Float,
+        nullable=True,
+        comment="The server's suggested brightness for the picture's base (app.services.wallpaper_tone."
+                "auto_brightness); null for rows from before the suggestion (spec 2026-12-20)",
+    )
+    brightness_is_auto: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        default=False,
+        server_default=sa_false(),
+        comment="``brightness`` is the suggestion, not a value the shop chose: it follows the picture "
+                "when the photo is evened out later",
+    )
     image_rev: Mapped[int] = mapped_column(
         Integer,
         nullable=False,

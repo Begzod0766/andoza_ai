@@ -288,6 +288,7 @@ MESSAGES: dict[str, dict[str, str]] = _table(
     ("Rasmni o'qib bo'lmadi", "Не удалось прочитать изображение", "The image could not be read"),
     ("Bu rasmni tekislab bo'lmadi", "Это фото не удалось выровнять", "This photo could not be evened out"),
     ("Rasm yorqinligini o'zgartirib bo'lmadi", "Не удалось изменить яркость фото", "The photo's brightness could not be changed"),
+    ("brightness va auto_brightness birga yuborilmaydi", "brightness и auto_brightness нельзя отправлять вместе", "brightness and auto_brightness cannot be sent together"),
     ("original faqat yangi rasm bilan yuboriladi", "original отправляется только вместе с новым фото", "original is only sent together with a new photo"),
     ("Modelni saqlab bo'lmadi", "Не удалось сохранить модель", "The model could not be saved"),
     ("Ulashish havolasini yaratib bo'lmadi", "Не удалось создать ссылку для обмена", "The share link could not be created"),

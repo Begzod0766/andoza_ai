@@ -16,6 +16,11 @@ The shop's brightness slider (app.services.wallpaper_tone, spec 2026-12-19) sits
 upload → (evened out?) → (brightness?) → the picture. While ``brightness`` is not 1 the picture
 without it (the *base*) is kept at ``wallpapers/pre-tone/…``; every change starts from that base, so
 neither step ever stacks on the other, in any order.
+
+The server's suggestion for that slider (``auto_brightness``, spec 2026-12-20) is measured on the
+base: ``measured_auto`` for a picture in hand, ``suggest_brightness`` for a photo the form has not
+stored yet (evened out first when the automatic pass would even it out, so the suggestion is the one
+the stored oboy ends up with).
 """
 from __future__ import annotations
 
@@ -24,7 +29,8 @@ from starlette.concurrency import run_in_threadpool
 from app.core.storage import download_file, storage_key_from, upload_file
 from app.models.wallpaper import Wallpaper
 from app.services.wallpaper_optimize import optimize_wallpaper
-from app.services.wallpaper_tone import apply_brightness, is_neutral
+from app.services.wallpaper_bands import auto_flatten_verdict
+from app.services.wallpaper_tone import apply_brightness, auto_brightness, is_neutral
 
 BACKUP_FOLDER = "wallpapers/pre-flatten"
 TONE_BASE_FOLDER = "wallpapers/pre-tone"
@@ -128,3 +134,42 @@ async def set_brightness(w: Wallpaper, b: float) -> None:
         w.brightness = previous
         raise
     w.image_rev = (w.image_rev or 0) + 1
+
+
+async def measured_auto(data: bytes) -> float | None:
+    """The suggested brightness for *data*, or None when it cannot be read."""
+    try:
+        return await run_in_threadpool(auto_brightness, data)
+    except ValueError:
+        return None
+
+
+async def base_auto(w: Wallpaper) -> float | None:
+    """The suggestion for *w*'s base as stored now (after the switch, before the slider); None when
+    it is not stored here or cannot be read."""
+    try:
+        return await measured_auto(await current_base(w))
+    except Exception:  # noqa: BLE001 — storage down, external URL: no suggestion, nothing breaks
+        return None
+
+
+async def suggest_brightness(data: bytes, flattened: bool | None = None) -> float:
+    """The suggestion for a photo about to be uploaded: measured on its evened-out copy when
+    *flattened* is true, or when it is None (the automatic pass decides) and that pass would even it
+    out (app.services.wallpaper_bands.auto_flatten_verdict). Raises FlattenUnavailable when the
+    photo cannot be read."""
+    picture = data
+    if flattened is not False:
+        try:
+            if flattened or (await run_in_threadpool(auto_flatten_verdict, data, None)).flatten:
+                flat = await flattened_bytes(data)
+                if flattened or (await run_in_threadpool(auto_flatten_verdict, data, flat)).flatten:
+                    picture = flat
+        except FlattenUnavailable:
+            raise
+        except Exception:  # noqa: BLE001 — the measurement could not read it: try the photo itself
+            picture = data
+    value = await measured_auto(picture)
+    if value is None:
+        raise FlattenUnavailable("picture cannot be read")
+    return value

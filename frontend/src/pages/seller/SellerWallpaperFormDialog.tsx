@@ -1,13 +1,12 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { Dialog } from "@/components/ui/Dialog";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
-import { updateMyWallpaper, uploadMyWallpaper, type Wallpaper } from "@/lib/api";
+import { suggestWallpaperBrightness, updateMyWallpaper, uploadMyWallpaper, type Wallpaper } from "@/lib/api";
 import { FlattenPhotoField } from "@/components/dokon/FlattenPhotoField";
 import { BrightnessField } from "@/components/dokon/BrightnessField";
-import { isNeutralBrightness } from "@/lib/wallpaperTone";
 import { isRemovedByShop } from "./removedByShop";
 import { type FormError, formErrorText, requestError } from "@/lib/formError";
 import { STANDARD_ROLL_WIDTHS_CM, isStandardRollWidth } from "@/lib/wallpaperWidth";
@@ -40,11 +39,42 @@ export function SellerWallpaperFormDialog({
   const [file, setFile] = useState<File | null>(null);
   const [flattened, setFlattened] = useState(!!wallpaper?.flattened);
   const [brightness, setBrightness] = useState(wallpaper?.brightness ?? 1);
+  // The server's suggestion (spec 2026-12-20-wallpaper-auto-brightness): its value for the picture
+  // in the form, and whether the slider is on it. A new oboy starts on it.
+  const [autoValue, setAutoValue] = useState<number | null>(wallpaper?.brightness_auto ?? null);
+  const [isAuto, setIsAuto] = useState(wallpaper ? !!wallpaper.brightness_is_auto : true);
+  const [autoLoading, setAutoLoading] = useState(false);
+
+  // A new photo (or the switch flipped for it): the slider starts from the server's suggestion,
+  // measured on what the upload will store. No answer: the slider waits at 1 and the server decides.
+  useEffect(() => {
+    if (!file) return;
+    let live = true;
+    setIsAuto(true);
+    setAutoValue(null);
+    setBrightness(1);
+    setAutoLoading(true);
+    suggestWallpaperBrightness(file, flattened ? true : undefined)
+      .then((v) => { if (live) { setAutoValue(v); setBrightness(v); } })
+      .catch(() => {})
+      .finally(() => { if (live) setAutoLoading(false); });
+    return () => { live = false; };
+  }, [file, flattened]);
+
+  function moveBrightness(v: number) {
+    setBrightness(v);
+    setIsAuto(false);
+  }
+
+  function backToAuto() {
+    setIsAuto(true);
+    if (autoValue != null) setBrightness(autoValue);
+  }
   const [error, setError] = useState<FormError>(null);
   const [done, setDone] = useState(false);
 
   function reset() {
-    setName(""); setPrice(""); setWidth(""); setOtherWidth(false); setLength(""); setRapport(""); setFlattened(false); setBrightness(1); setFile(null); setError(null); setDone(false);
+    setName(""); setPrice(""); setWidth(""); setOtherWidth(false); setLength(""); setRapport(""); setFlattened(false); setBrightness(1); setAutoValue(null); setIsAuto(true); setFile(null); setError(null); setDone(false);
   }
 
   const complete =
@@ -60,17 +90,25 @@ export function SellerWallpaperFormDialog({
         rapportCm: rapport.trim() ? Number(rapport) : null,
       };
       // «Fotoni tekislash» is only sent when it changed: switching rewrites the picture on the server.
-      // Brightness too: only when it changed (a new photo starts at 1 on the server, so it is sent
-      // with one whenever it is not 1). A tone-only edit keeps an approved oboy approved.
+      // Brightness: left out while the slider is on the server's suggestion (with a new photo the
+      // server applies it itself, and it follows the photo if it is evened out later); the shop's
+      // own value is sent, 1 included. On an edit it is sent only when it changed; «Avtoga
+      // qaytarish» on a stored photo sends autoBrightness. A tone-only edit keeps an approved oboy approved.
       if (wallpaper) {
         const flat = flattened !== !!wallpaper.flattened ? { flattened } : {};
-        const toneChanged = file ? !isNeutralBrightness(brightness) : Math.abs(brightness - (wallpaper.brightness ?? 1)) >= 1e-3;
-        const tone = toneChanged ? { brightness } : {};
+        let tone: { brightness?: number; autoBrightness?: boolean } = {};
+        if (file) {
+          tone = isAuto ? {} : { brightness };
+        } else if (isAuto) {
+          tone = wallpaper.brightness_is_auto ? {} : { autoBrightness: true };
+        } else if (wallpaper.brightness_is_auto || Math.abs(brightness - (wallpaper.brightness ?? 1)) >= 1e-3) {
+          tone = { brightness };
+        }
         return updateMyWallpaper(wallpaper.id, { ...fields, ...(file ? { file } : {}), ...flat, ...tone });
       }
       return uploadMyWallpaper({
         file: file as File, ...fields, ...(flattened ? { flattened } : {}),
-        ...(isNeutralBrightness(brightness) ? {} : { brightness }),
+        ...(isAuto ? {} : { brightness }),
       });
     },
     onSuccess: () => {
@@ -154,7 +192,10 @@ export function SellerWallpaperFormDialog({
           {(file || wallpaper) && (
             <BrightnessField
               value={brightness}
-              onChange={setBrightness}
+              onChange={moveBrightness}
+              auto={isAuto}
+              onAuto={backToAuto}
+              autoLoading={autoLoading}
               file={file}
               baseUrl={wallpaper ? (wallpaper.brightness_base_url ?? wallpaper.url) : null}
             />

@@ -111,6 +111,8 @@ def _out(w: Wallpaper, request: Request) -> WallpaperOut:
         flattened=bool(w.flattened),
         brightness=1.0 if is_neutral(w.brightness) else float(w.brightness),
         brightness_base_url=_tone_base_url(w, request),
+        brightness_auto=float(w.brightness_auto) if w.brightness_auto is not None else None,
+        brightness_is_auto=bool(w.brightness_is_auto),
     )
 
 

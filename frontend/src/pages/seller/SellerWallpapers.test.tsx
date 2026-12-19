@@ -10,6 +10,7 @@ const api = vi.hoisted(() => ({
   uploadMyWallpaper: vi.fn(),
   updateMyWallpaper: vi.fn(),
   deleteMyWallpaper: vi.fn(),
+  suggestWallpaperBrightness: vi.fn(),
 }))
 vi.mock('@/lib/api', () => ({
   ...Object.fromEntries(Object.entries(api).map(([k, v]) => [k, (...a: unknown[]) => v(...a)])),
@@ -31,7 +32,11 @@ function renderIt(props: { openNew?: boolean; onOpenNewChange?: (o: boolean) => 
   )
 }
 
-beforeEach(() => Object.values(api).forEach((f) => f.mockReset()))
+beforeEach(() => {
+  Object.values(api).forEach((f) => f.mockReset())
+  // No suggestion by default (an older server, or the photo could not be read): the server decides.
+  api.suggestWallpaperBrightness.mockRejectedValue(new Error('no suggestion'))
+})
 
 describe('SellerWallpapers', () => {
   it('lists name, roll price, size, status and the rejection reason', async () => {
@@ -291,5 +296,98 @@ describe('SellerWallpapers', () => {
     renderIt()
     await screen.findByText('Yuz')
     expect(screen.getAllByText('Eni tekshirilmagan')).toHaveLength(2)
+  })
+
+  // 2026-12-20: «home», a white marble, was set to 0.85 by hand and turned grey. The server
+  // suggests the brightness itself (spec wallpaper-auto-brightness).
+  describe('automatic brightness', () => {
+    async function pickPhoto() {
+      const file = new File(['x'], 'a.png', { type: 'image/png' })
+      fireEvent.change(await screen.findByLabelText('Rasm'), { target: { files: [file] } })
+      return file
+    }
+    function fillRest() {
+      fireEvent.change(screen.getByLabelText('Nomi'), { target: { value: 'Gul' } })
+      fireEvent.change(screen.getByLabelText("1 rulon narxi (so'm)"), { target: { value: '120000' } })
+      fireEvent.click(screen.getByRole('radio', { name: '106 sm' }))
+      fireEvent.change(screen.getByLabelText('Rulon uzunligi (m)'), { target: { value: '10' } })
+    }
+
+    it('starts the slider at the suggestion for a new photo, marked «Avto», and leaves it to the server', async () => {
+      api.listMyWallpapers.mockResolvedValue([])
+      api.suggestWallpaperBrightness.mockResolvedValue(1.55)
+      api.uploadMyWallpaper.mockResolvedValue(wp({ status: 'pending' }))
+      renderIt({ openNew: true })
+      const file = await pickPhoto()
+      await waitFor(() => expect(screen.getByRole('slider')).toHaveValue('1.55'))
+      expect(api.suggestWallpaperBrightness).toHaveBeenCalledWith(file, undefined)
+      expect(screen.getByText('Avto')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Avtoga qaytarish' })).toBeDisabled()
+      fillRest()
+      fireEvent.click(screen.getByRole('button', { name: 'Saqlash' }))
+      await waitFor(() => expect(api.uploadMyWallpaper).toHaveBeenCalled())
+      expect(api.uploadMyWallpaper.mock.calls[0][0]).not.toHaveProperty('brightness')
+    })
+
+    it('a moved slider is the shop\'s own value: sent, and «Avtoga qaytarish» brings the suggestion back', async () => {
+      api.listMyWallpapers.mockResolvedValue([])
+      api.suggestWallpaperBrightness.mockResolvedValue(1.55)
+      api.uploadMyWallpaper.mockResolvedValue(wp({ status: 'pending' }))
+      renderIt({ openNew: true })
+      await pickPhoto()
+      const slider = await screen.findByRole('slider')
+      await waitFor(() => expect(slider).toHaveValue('1.55'))
+      fireEvent.change(slider, { target: { value: '1' } })
+      expect(screen.queryByText('Avto')).toBeNull()
+      const back = screen.getByRole('button', { name: 'Avtoga qaytarish' })
+      expect(back).toBeEnabled()
+      fireEvent.click(back)
+      expect(slider).toHaveValue('1.55')
+      expect(screen.getByText('Avto')).toBeInTheDocument()
+      fireEvent.change(slider, { target: { value: '1' } })
+      fillRest()
+      fireEvent.click(screen.getByRole('button', { name: 'Saqlash' }))
+      await waitFor(() => expect(api.uploadMyWallpaper).toHaveBeenCalledWith(expect.objectContaining({ brightness: 1 })))
+    })
+
+    it('asks again for an evened-out photo when «Fotoni tekislash» is switched on', async () => {
+      api.listMyWallpapers.mockResolvedValue([])
+      api.suggestWallpaperBrightness.mockResolvedValue(1.2)
+      renderIt({ openNew: true })
+      const file = await pickPhoto()
+      await waitFor(() => expect(api.suggestWallpaperBrightness).toHaveBeenCalledTimes(1))
+      fireEvent.click(screen.getByRole('switch', { name: 'Fotoni tekislash' }))
+      await waitFor(() => expect(api.suggestWallpaperBrightness).toHaveBeenLastCalledWith(file, true))
+    })
+
+    it('shows an old oboy\'s own value, and «Avtoga qaytarish» asks the server for its suggestion', async () => {
+      api.listMyWallpapers.mockResolvedValue([wp({ brightness: 0.85, brightness_auto: null, brightness_is_auto: false })])
+      api.updateMyWallpaper.mockResolvedValue(wp())
+      renderIt()
+      fireEvent.click(await screen.findByRole('button', { name: 'Tahrirlash' }))
+      expect(await screen.findByRole('slider')).toHaveValue('0.85')
+      expect(screen.queryByText('Avto')).toBeNull()
+      fireEvent.click(screen.getByRole('button', { name: 'Avtoga qaytarish' }))
+      expect(screen.getByText('Avto')).toBeInTheDocument()
+      fireEvent.click(screen.getByRole('button', { name: 'Saqlash' }))
+      await waitFor(() => expect(api.updateMyWallpaper).toHaveBeenCalled())
+      const sent = api.updateMyWallpaper.mock.calls[0][1]
+      expect(sent).toMatchObject({ autoBrightness: true })
+      expect(sent).not.toHaveProperty('brightness')
+    })
+
+    it('an oboy already on its suggestion sends nothing about brightness on an unrelated edit', async () => {
+      api.listMyWallpapers.mockResolvedValue([wp({ brightness: 1.4, brightness_auto: 1.4, brightness_is_auto: true })])
+      api.updateMyWallpaper.mockResolvedValue(wp())
+      renderIt()
+      fireEvent.click(await screen.findByRole('button', { name: 'Tahrirlash' }))
+      expect(await screen.findByText('Avto')).toBeInTheDocument()
+      fireEvent.change(screen.getByLabelText('Nomi'), { target: { value: 'Yangi' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Saqlash' }))
+      await waitFor(() => expect(api.updateMyWallpaper).toHaveBeenCalled())
+      const sent = api.updateMyWallpaper.mock.calls[0][1]
+      expect(sent).not.toHaveProperty('brightness')
+      expect(sent).not.toHaveProperty('autoBrightness')
+    })
   })
 })

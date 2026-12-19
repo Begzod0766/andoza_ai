@@ -45,8 +45,15 @@ from app.services.admin_notify import notify_admin
 from app.services.push import notify
 from app.services.wallpaper_cleanup import CleanupError, clean_wallpaper
 from app.services.wallpaper_flatten_queue import auto_flatten_after_commit
-from app.services.wallpaper_photo import FlattenUnavailable, set_brightness, set_flattened
-from app.services.wallpaper_tone import BRIGHTNESS_MAX, BRIGHTNESS_MIN
+from app.services.wallpaper_photo import (
+    FlattenUnavailable,
+    base_auto,
+    measured_auto,
+    set_brightness,
+    set_flattened,
+    suggest_brightness,
+)
+from app.services.wallpaper_tone import BRIGHTNESS_MAX, BRIGHTNESS_MIN, is_neutral
 from app.schemas.wallpaper import WallpaperOut
 from app.schemas.seller import (
     FURNITURE_CATEGORIES,
@@ -524,6 +531,29 @@ async def clean_wallpaper_photo(current_user: CurrentUser, db: DbSession, file: 
     return Response(content=cleaned, media_type="image/jpeg")
 
 
+@router.post(
+    "/wallpapers/auto-brightness",
+    summary="The server's suggested brightness for a photo the form holds; stores nothing",
+)
+async def auto_brightness_for_photo(
+    current_user: CurrentUser,
+    db: DbSession,
+    image: UploadFile,
+    # As the upload will send it: true evens the photo out first, false leaves it, absent lets the
+    # automatic pass decide (the suggestion is then measured on what that pass would store).
+    flattened: bool | None = Form(default=None),
+) -> dict[str, float]:
+    """Free and on our own server (spec 2026-12-20-wallpaper-auto-brightness): the photo's bright
+    spots (luminance p95) brought near white, 1.0–1.8 in 0.05 steps (never darker), 1.0 when it is already close."""
+    await _require_approved_store(db, current_user)
+    data = await read_wallpaper_image(image)
+    try:
+        value = await suggest_brightness(data, flattened)
+    except FlattenUnavailable as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Rasmni o'qib bo'lmadi") from exc
+    return {"brightness": value}
+
+
 @router.get("/wallpapers", response_model=list[WallpaperOut], summary="The caller's own wallpapers, every status")
 async def list_wallpapers(request: Request, current_user: CurrentUser, db: DbSession) -> list[WallpaperOut]:
     store = await _require_store(db, current_user)
@@ -561,7 +591,8 @@ async def create_wallpaper(
     # Absent: the photo is measured in the background and evened out only if it bands
     # (app.tasks.wallpaper_flatten). An explicit false: left as uploaded.
     flattened: bool | None = Form(default=None),
-    # The shop's brightness slider (app.services.wallpaper_tone): absent = 1, the photo as it is.
+    # The shop's brightness slider (app.services.wallpaper_tone). Absent: the server's suggestion
+    # (auto_brightness), which follows the photo if the automatic pass evens it out later.
     brightness: float | None = Form(default=None, ge=BRIGHTNESS_MIN, le=BRIGHTNESS_MAX),
 ) -> WallpaperOut:
     store = await _require_approved_store(db, current_user)
@@ -587,12 +618,17 @@ async def create_wallpaper(
     if flattened:
         await _switch_flattened(w, True)
         await db.flush()
-    elif flattened is None:
-        # Measures the picture before the brightness step (wallpaper_photo.current_base).
-        auto_flatten_after_commit(db, w)
-    if brightness is not None:
-        await _set_brightness(w, brightness)
-        await db.flush()
+        w.brightness_auto = await _base_auto(w)
+    else:
+        w.brightness_auto = await measured_auto(data)
+        if flattened is None:
+            # Measures the picture before the brightness step (wallpaper_photo.current_base), and
+            # measures the suggestion again on the evened-out photo.
+            auto_flatten_after_commit(db, w)
+    target = _choose_brightness(w, brightness)
+    if target is not None and not is_neutral(target):
+        await _set_brightness(w, target)
+    await db.flush()
     await db.refresh(w, attribute_names=["created_at"])
     logger.info("seller_wallpaper_added", id=str(w.id), store_id=str(store.id), user_id=str(current_user.id))
     notify_admin(
@@ -624,7 +660,12 @@ async def update_wallpaper(
     # photo without it starts at 1. Allowed on a live oboy too and does NOT send it back for review:
     # the picture is the same photo (same sha256), only its tone changes.
     brightness: float | None = Form(default=None, ge=BRIGHTNESS_MIN, le=BRIGHTNESS_MAX),
+    # true: back to the server's suggestion («Avtoga qaytarish»). Not with `brightness`. A new photo
+    # without `brightness` gets the suggestion anyway.
+    auto_brightness: bool | None = Form(default=None),
 ) -> WallpaperOut:
+    if brightness is not None and auto_brightness:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="brightness va auto_brightness birga yuborilmaydi")
     store, w = await _own_wallpaper(db, current_user, wallpaper_id)
     if original is not None and file is None:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="original faqat yangi rasm bilan yuboriladi")
@@ -659,10 +700,24 @@ async def update_wallpaper(
         # A new picture under a new key, stored as it came: the switch and the slider start over.
         w.flattened = False
         w.brightness = 1.0
+        w.brightness_auto = await measured_auto(data)
+        w.brightness_is_auto = False
+    base_changed = False
     if flattened is not None:
+        was = bool(w.flattened)
         await _switch_flattened(w, flattened)
+        if bool(w.flattened) != was:
+            base_changed = True
+            w.brightness_auto = await _base_auto(w)
     if brightness is not None:
+        _choose_brightness(w, brightness)
         await _set_brightness(w, brightness)
+    elif auto_brightness or new_image is not None or (base_changed and w.brightness_is_auto):
+        if w.brightness_auto is None and new_image is None and not base_changed:
+            w.brightness_auto = await _base_auto(w)  # a row from before the suggestion, on the shop's ask
+        if w.brightness_auto is not None:
+            w.brightness_is_auto = True
+            await _set_brightness(w, w.brightness_auto)
     for field, value in (("name", name), ("price_uzs", price_uzs), ("width_cm", width_cm), ("total_length_m", total_length_m)):
         if value is not None:
             setattr(w, field, value)
@@ -678,7 +733,7 @@ async def update_wallpaper(
             auto_flatten_after_commit(db, w)
     else:
         await db.flush()
-    if w.status == "approved" and (flattened is not None or new_image is not None or brightness is not None):
+    if w.status == "approved" and (flattened is not None or new_image is not None or brightness is not None or auto_brightness):
         # The picture changed on a live oboy: described again for the AI designer (ai_colors).
         enqueue_describe_after_commit(db, "oboy", str(w.id))
     logger.info("seller_wallpaper_updated", id=str(w.id), user_id=str(current_user.id))
@@ -696,6 +751,21 @@ async def _switch_flattened(w: Wallpaper, on: bool) -> None:
         await set_flattened(w, on)
     except FlattenUnavailable as exc:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Bu rasmni tekislab bo'lmadi") from exc
+
+
+def _choose_brightness(w: Wallpaper, sent: float | None) -> float | None:
+    """The brightness to apply now that ``w.brightness_auto`` is known: the one the shop sent, else
+    the suggestion. Marks whether it is the suggestion (a sent value equal to it counts as auto)."""
+    auto = w.brightness_auto
+    if sent is None:
+        w.brightness_is_auto = auto is not None
+        return auto
+    w.brightness_is_auto = auto is not None and abs(float(sent) - float(auto)) < 1e-3
+    return sent
+
+
+async def _base_auto(w: Wallpaper) -> float | None:
+    return await base_auto(w)
 
 
 async def _set_brightness(w: Wallpaper, b: float) -> None:
