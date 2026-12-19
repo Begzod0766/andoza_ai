@@ -59,3 +59,10 @@ def test_article_and_no_repeated_lights():
     by_id = {p["id"]: p for p in PRESETS}
     assert preset_images.preset_prompt(by_id["loft"]).startswith("An industrial loft")
     assert preset_images.preset_prompt(by_id["neoklassika"]).count("wall sconces") == 1
+
+
+@pytest.mark.parametrize("preset", PRESETS, ids=[p["id"] for p in PRESETS])
+def test_a_preset_without_a_rug_asks_for_none(preset):
+    prompt = preset_images.preset_prompt(preset)
+    has_rug = any(i["kind"] == "gilam" for i in preset["furniture"])
+    assert ("No rug" in prompt) is (not has_rug)

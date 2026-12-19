@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { presetSwatch } from '../presetSwatch'
+import { presetImageUrl, presetSwatch } from '../presetSwatch'
 import { DESIGN_PRESETS } from '../aiDesignPresets'
 
 const preset = (id: string) => DESIGN_PRESETS.find((p) => p.id === id)!
@@ -31,6 +31,20 @@ describe('presetSwatch: the colours a ready-made style card is drawn in', () => 
       expect(new Set(s.palette).size).toBe(s.palette.length)
       expect(s.palette.length).toBeLessThanOrEqual(4)
       for (const c of [s.wall, s.accent, s.floor, s.sofa, ...s.palette]) expect(c).toMatch(/^#[0-9a-f]{6}$/)
+    }
+  })
+})
+
+describe('presetImageUrl: every ready-made style has its photo in public/presets', () => {
+  it('names a webp under presets/ that exists and stays small', async () => {
+    const { existsSync, statSync } = await import('node:fs')
+    const { resolve } = await import('node:path')
+    for (const p of DESIGN_PRESETS) {
+      const url = presetImageUrl(p.id)
+      expect(url).toBe(`/presets/${p.id}.webp`)
+      const file = resolve(__dirname, '../../../public', url.slice(1))
+      expect(existsSync(file), file).toBe(true)
+      expect(statSync(file).size).toBeLessThanOrEqual(80_000)
     }
   })
 })

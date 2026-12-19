@@ -56,7 +56,7 @@ CEILING_EN = {
 }
 NEGATIVE = (
     "No fireplace, no columns, no stairs, no plants taller than the sofa, no colours other than those named "
-    "(neutral sofa and rug are fine). "
+    "(a neutral sofa is fine). "
     "Photorealistic interior photograph, eye-level wide shot from the doorway, natural daylight from a window "
     "on the left. No text, no letters, no words, no logos, no watermark, no people, no faces."
 )
@@ -141,7 +141,8 @@ def preset_prompt(preset: dict) -> str:
         f"{'An' if style[0].lower() in 'aeiou' else 'A'} {style} style living room, about 5 by 4 metres, ceiling 2.8 m, in a modern apartment.",
         _walls(preset), _floor(preset), _ceiling(preset),
         f"Lighting: {lights}, all switched on softly.",
-        f"Furniture in {style} style: {furniture} — only these pieces, uncluttered.",
+        f"Furniture in {style} style: {furniture} — only these pieces, uncluttered."
+        + ("" if any(i["kind"] == "gilam" for i in preset["furniture"]) else " No rug on the floor."),
         NEGATIVE,
     ])
 
