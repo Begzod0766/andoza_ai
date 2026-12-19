@@ -434,3 +434,32 @@ def test_tile_in_a_bathroom_is_normal():
     assert r.status_code == 200, r.text
     assert room.room_scan["checks"] == []
     assert room.room_scan["finish_analysis"]["walls"]["2"]["confidence"] == 0.9
+
+
+def test_the_office_rescan_finish_refines_the_curtain_check_and_puts_the_pc_on_the_table():
+    """The office daa356c3 (2026-12-19) as prod answered it: a radiator under the curtain-wide window,
+    a monitor and a PC on wall 0 that stood on the conference table."""
+    from app.services.room_scan_checks import opening_checks
+
+    fix = json.loads((_FIX / "room_scan_daa356c3.json").read_text())
+    scan = {k: v for k, v in fix["room_scan"].items() if k not in ("finish_analysis", "checks")}
+    room = Room(
+        id=uuid.uuid4(), apartment_id=uuid.uuid4(), name="Ofis", room_type="ofis",
+        ceiling_h=fix["ceiling_h"], geometry=fix["geometry"], furniture_layout=[],
+        room_scan={**scan, "checks": opening_checks(fix["geometry"], fix["ceiling_h"])},
+        updated_at=datetime.now(timezone.utc), deleted=False,
+    )
+    result = {k: v for k, v in fix["room_scan"]["finish_analysis"].items() if k != "equipment"}
+    client, _ = _client(room)
+    _, _, pa, pc = _patches(analyze=AsyncMock(return_value=result))
+    n = len(scan["raw"]["captured"]["walls"])
+    with pa, pc:
+        r = client.post(_url(room, "frames"), files=_frames(n), data={"wall_indexes": json.dumps(list(range(n)))})
+    assert r.status_code == 200, r.text
+    [check] = room.room_scan["checks"]              # the curtain check, no second one for the sill
+    assert check["stage"] == "geometry" and check["hint"] == "curtain"
+    assert check["values"]["radiator_top_m"] > 0
+    assert check["values"]["window_guess"]["sill_m"] == pytest.approx(0.8)
+    eq = room.room_scan["finish_analysis"]["equipment"]
+    assert not any(b["type"] == "desk" for b in eq)
+    assert sorted(b["type"] for b in eq) == ["monitor", "pc", "radiator"]

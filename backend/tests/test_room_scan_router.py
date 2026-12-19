@@ -393,9 +393,10 @@ def test_an_ordinary_scan_has_no_checks(ctx):
     assert resp.json()["room_scan"]["checks"] == []
 
 
-def _office_room_json() -> str:
-    """The real office 24fffda9 (2026-12-19) as the phone sent it, rebuilt from its stored raw."""
-    fix = json.loads((Path(__file__).parent / "fixtures" / "room_scan_24fffda9.json").read_text())
+def _office_room_json(scan: str = "24fffda9") -> str:
+    """The real office 24fffda9 (2026-12-19) as the phone sent it, rebuilt from its stored raw (or its
+    rescan daa356c3)."""
+    fix = json.loads((Path(__file__).parent / "fixtures" / f"room_scan_{scan}.json").read_text())
     cap = fix["room_scan"]["raw"]["captured"]
 
     def surf(s, cat):
@@ -428,3 +429,26 @@ def test_the_office_tv_is_not_stored_as_a_window(ctx):
     assert any(o["category"] == "television" for o in scan["objects"])
     # the raw capture keeps what RoomPlan said
     assert len(scan["raw"]["openings"]) == 3
+
+
+def test_the_office_rescan_curtain_window_is_kept_for_the_owner_to_check(ctx):
+    """daa356c3 (2026-12-19): the curtain over the window wall came back as a 3.35 m window, sill 1.10."""
+    client, room, db = ctx
+    db.add = MagicMock()
+    resp = client.post(f"/api/v1/rooms/{room.id}/room-scan",
+                       data={"room_json": _office_room_json("daa356c3")}, files=_usdz())
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    [c] = body["room_scan"]["checks"]
+    assert c["hint"] == "curtain" and "wall_wide" in c["values"]["reasons"]
+    wall = next(w for w in body["geometry"]["walls"] if w["id"] == c["target"]["wall_id"])
+    assert any(e["id"] == c["target"]["element_id"] and e["type"] == "deraza" for e in wall["elements"])
+
+
+def test_the_first_office_scan_has_no_curtain_check(ctx):
+    client, room, db = ctx
+    db.add = MagicMock()
+    resp = client.post(f"/api/v1/rooms/{room.id}/room-scan",
+                       data={"room_json": _office_room_json()}, files=_usdz())
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["room_scan"]["checks"] == []

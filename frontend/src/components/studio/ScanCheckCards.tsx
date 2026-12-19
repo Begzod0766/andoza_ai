@@ -19,11 +19,15 @@ function CheckCard({ roomId, check, onAnswered }: { roomId: string; check: ScanC
   const [busy, setBusy] = useState<ScanCheckAnswer | null>(null);
   const [failed, setFailed] = useState(false);
   const isWindow = check.code === "window_floor_to_ceiling";
+  // Off the floor, as wide as the wall or up to the ceiling: a curtain over a narrower window?
+  const curtain = isWindow && check.hint === "curtain";
   const wall = wallNumber(check.target.wall_id);
   const title = isWindow
-    ? t("studio.scan_review.checks.window_title", { wall, w: metres(check.values.width_m), h: metres(check.values.height_m) })
+    ? t(curtain ? "studio.scan_review.checks.window_curtain_title" : "studio.scan_review.checks.window_title",
+      { wall, w: metres(check.values.width_m), h: metres(check.values.height_m) })
     : t("studio.scan_review.checks.tile_title", { wall });
-  const question = t(isWindow ? "studio.scan_review.checks.window_question" : "studio.scan_review.checks.tile_question");
+  const question = t(curtain ? "studio.scan_review.checks.window_curtain_question"
+    : isWindow ? "studio.scan_review.checks.window_question" : "studio.scan_review.checks.tile_question");
 
   const answer = async (a: ScanCheckAnswer) => {
     setBusy(a);
