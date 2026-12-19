@@ -65,6 +65,31 @@ describe('applyCheckAnswer', () => {
     expect(st.removeElement).toHaveBeenCalledWith('1', 'big')
   })
 
+  // The office daa356c3 (2026-12-19): the curtain over the window wall read as a 3.35 m window off
+  // the floor. «Parda» leaves the real, narrower window behind it, centred where the curtain was.
+  const curtain: ScanCheck = {
+    code: 'window_floor_to_ceiling', status: 'unconfirmed', stage: 'geometry', hint: 'curtain',
+    target: { type: 'opening', wall_id: '1', element_id: 'api-id', kind: 'deraza' },
+    values: { width_m: 2.53, height_m: 2.34, sill_m: 1.1, ceiling_m: 2.85, wall_m: 3.35,
+      reasons: ['wall_wide'], window_guess: { width_m: 1.4, height_m: 1.75, sill_m: 0.8 } },
+  }
+
+  it('a curtain over a window leaves the window behind it, narrower, centred', () => {
+    const st = store()
+    expect(applyCheckAnswer(st, curtain, 'curtain', null)).toBe(true)
+    expect(st.removeElement).not.toHaveBeenCalled()
+    // the big one: 2530 wide from 300 → centre 1565; 1400 wide → left edge 865
+    expect(st.updateElement).toHaveBeenCalledWith('1', 'big',
+      { width: 1400, height: 1750, sill_height: 800, position: 865 })
+  })
+
+  it('a guess with junk in it falls back to taking the curtain away', () => {
+    const st = store()
+    const junk = { ...curtain, values: { ...curtain.values, window_guess: { width_m: 'x' } } }
+    applyCheckAnswer(st, junk, 'curtain', null)
+    expect(st.removeElement).toHaveBeenCalledWith('1', 'big')
+  })
+
   it('a balcony door turns the window into one, from the floor', () => {
     const st = store()
     applyCheckAnswer(st, window, 'balcony_door', null)

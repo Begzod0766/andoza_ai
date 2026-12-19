@@ -11,6 +11,11 @@ never ask again. Every rewrite bumps ``Wallpaper.image_rev``, and the library ha
 as ``…?v=<rev>`` (``served_url``): the next pick of the wallpaper is fresh. A room saved earlier
 keeps its plain URL; a phone that already cached that URL shows the old picture until its cache
 lets it go.
+
+The shop's brightness slider (app.services.wallpaper_tone, spec 2026-12-19) sits after the switch:
+upload → (evened out?) → (brightness?) → the picture. While ``brightness`` is not 1 the picture
+without it (the *base*) is kept at ``wallpapers/pre-tone/…``; every change starts from that base, so
+neither step ever stacks on the other, in any order.
 """
 from __future__ import annotations
 
@@ -19,8 +24,10 @@ from starlette.concurrency import run_in_threadpool
 from app.core.storage import download_file, storage_key_from, upload_file
 from app.models.wallpaper import Wallpaper
 from app.services.wallpaper_optimize import optimize_wallpaper
+from app.services.wallpaper_tone import apply_brightness, is_neutral
 
 BACKUP_FOLDER = "wallpapers/pre-flatten"
+TONE_BASE_FOLDER = "wallpapers/pre-tone"
 
 
 class FlattenUnavailable(Exception):
@@ -30,6 +37,11 @@ class FlattenUnavailable(Exception):
 def backup_key_for(key: str) -> str:
     rest = key[len("wallpapers/"):] if key.startswith("wallpapers/") else key
     return f"{BACKUP_FOLDER}/{rest}"
+
+
+def tone_base_key_for(key: str) -> str:
+    rest = key[len("wallpapers/"):] if key.startswith("wallpapers/") else key
+    return f"{TONE_BASE_FOLDER}/{rest}"
 
 
 def served_url(url: str, rev: int | None) -> str:
@@ -53,27 +65,66 @@ async def flattened_bytes(data: bytes) -> bytes:
     return out.data
 
 
+async def current_base(w: Wallpaper) -> bytes:
+    """The picture before the brightness step (as uploaded, or evened out)."""
+    key = _key(w)
+    return await download_file(key if is_neutral(w.brightness) else tone_base_key_for(key))
+
+
+async def _write_picture(w: Wallpaper, base: bytes, content_type: str) -> None:
+    """Store *base* as the picture before the brightness step, and the picture itself under its own
+    key: the base as it is, or (brightness not 1) the base first, then its brightened copy."""
+    key = _key(w)
+    if is_neutral(w.brightness):
+        await upload_file(base, key, content_type=content_type)
+        return
+    toned = await run_in_threadpool(apply_brightness, base, float(w.brightness))
+    if toned is None:
+        raise FlattenUnavailable("picture cannot be read")
+    await upload_file(base, tone_base_key_for(key), content_type=content_type)
+    await upload_file(toned.data, key, content_type=toned.content_type)
+
+
 async def set_flattened(w: Wallpaper, on: bool) -> None:
     """Switch «Fotoni tekislash» on or off for *w*: storage first, then the row (caller flushes)."""
     if bool(w.flattened) == on:
         return
     key = _key(w)
     if on:
-        original = await download_file(key)
+        original = await current_base(w)
         await write_flattened(w, original, await flattened_bytes(original))
         return
     original = await download_file(backup_key_for(key))
-    await upload_file(original, key, content_type=w.content_type)
+    await _write_picture(w, original, w.content_type)
     w.flattened = False
     w.image_rev = (w.image_rev or 0) + 1
 
 
 async def write_flattened(w: Wallpaper, original: bytes, flat: bytes) -> None:
-    """Switch on with both pictures in hand (*original* as stored now, *flat* its evened-out
-    copy): the backup first, then the picture in place (caller flushes). The automatic pass on a
-    new upload (app.tasks.wallpaper_flatten) has measured both already."""
+    """Switch on with both pictures in hand (*original* the base as stored now — see
+    ``current_base`` —, *flat* its evened-out copy): the backup first, then the picture in place
+    (caller flushes). The automatic pass on a new upload (app.tasks.wallpaper_flatten) has measured
+    both already."""
     key = _key(w)
     await upload_file(original, backup_key_for(key), content_type=w.content_type)
-    await upload_file(flat, key, content_type="image/jpeg")
+    await _write_picture(w, flat, "image/jpeg")
     w.flattened = True
+    w.image_rev = (w.image_rev or 0) + 1
+
+
+async def set_brightness(w: Wallpaper, b: float) -> None:
+    """The shop's brightness for *w* (0.6–1.8, checked by the caller), always from the base:
+    storage first, then the row (caller flushes). The same value writes nothing."""
+    old = None if is_neutral(w.brightness) else float(w.brightness)
+    new = None if is_neutral(b) else float(b)
+    if old == new or (old is not None and new is not None and abs(old - new) < 1e-3):
+        return
+    base = await current_base(w)
+    previous = w.brightness
+    w.brightness = 1.0 if new is None else new
+    try:
+        await _write_picture(w, base, w.content_type)
+    except Exception:
+        w.brightness = previous
+        raise
     w.image_rev = (w.image_rev or 0) + 1

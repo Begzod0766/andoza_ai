@@ -61,6 +61,13 @@ DESK_H_DEFAULT = 0.75    # no table to stand on: a desk this high, this far off 
 DESK_OFF_WALL_M = 0.4    # a desk group's distance from its wall when the model gives none
 MAX_OFF_WALL_M = 6.0
 NEAR_ROW_M = 0.8         # a desk row this close to where the model put a desk group carries it
+#: Desk items with no row that near go onto the nearest meeting table (at least MEETING_TABLE_DEPTH_M
+#: deep: worked at from both sides) this close (m) rather than a desk drawn along the wall (office
+#: daa356c3, 2026-12-19: a monitor and a PC "on a desk" 0.4 m off wall 0, the 3.01 × 1.35 m
+#: conference table's edge 1.06 m further, two plain desks drawn where none stand). A classroom's
+#: 0.7 m desk rows are as near to the wall desks RoomPlan missed, so a row alone is not enough.
+FAR_ROW_M = 2.0
+MEETING_TABLE_DEPTH_M = 1.0
 MONITOR_PITCH_M = 0.5    # at most one monitor per this much row length
 #: Filling desk rows from the scan (computer classroom ac3dbc02, 2026-12-12: ~20 monitors on 3 rows,
 #: the per-wall calls saw 2). A frame shows the few screens in front of one wall; the scan knows every
@@ -400,8 +407,10 @@ def equipment_boxes(entries: list[dict], geometry: dict | None, objects: list[di
     left end seen facing it, mount, count). Wall items hang on that wall at ``height_m`` (or the
     type's usual height), *count* of them spread over ``spread`` of the wall. Desk and floor items
     stand ``off_wall_m`` out from that point of the wall: on the desk row there (*objects*, after
-    :func:`merge_table_rows`), evenly along it, on top or under it; with no row there (RoomPlan
-    missed the desk), on a desk-height line parallel to the wall, desk items on a plain ``desk`` box.
+    :func:`merge_table_rows`), evenly along it, on top or under it; desk items with no row there go
+    onto the nearest table when it is a meeting table within :data:`FAR_ROW_M` (or however far, when
+    their spot is inside a bookcase); with no table at hand (RoomPlan missed the desk), on a desk-height line parallel to
+    the wall, desk items on a plain ``desk`` box.
     A projector hangs halfway between its wall and the room's middle. Entries on an unknown wall are
     dropped."""
     verts = [(_num(v[0]), _num(v[1])) for v in ((geometry or {}).get("vertices") or []) if len(v) >= 2]
@@ -471,9 +480,13 @@ def equipment_boxes(entries: list[dict], geometry: dict | None, objects: list[di
             dist = math.hypot(max(abs(a) - ln / 2, 0.0), max(abs(c) - dp / 2, 0.0))
             if dist < best_d:
                 best, best_d = ri, dist
-        if best is None and e.get("mount") == "desk" and rows and any(_inside_box(o, px, py) for o in standing):
-            best = min(range(len(rows)), key=lambda ri: _box_distance(rows[ri], px, py))
-            moved.add(best)
+        if best is None and e.get("mount") == "desk" and rows:
+            near = min(range(len(rows)), key=lambda ri: _box_distance(rows[ri], px, py))
+            meeting = _axis(rows[near])[3] >= MEETING_TABLE_DEPTH_M \
+                and _box_distance(rows[near], px, py) <= FAR_ROW_M
+            if meeting or any(_inside_box(o, px, py) for o in standing):
+                best = near
+                moved.add(best)
         if best is not None:
             slot = on_rows.setdefault(best, {})
             slot[f"{t}:{e.get('mount')}"] = slot.get(f"{t}:{e.get('mount')}", 0) + n

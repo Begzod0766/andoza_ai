@@ -37,6 +37,10 @@ export interface Wallpaper {
   moderation_note: string | null;
   /** «Fotoni tekislash» is on: `url` is the photo with its own light evened out (it then ends in ?v=). Absent on older servers. */
   flattened?: boolean;
+  /** The shop's brightness slider, 0.6–1.8 (1 = as is), already applied to `url`. Absent on older servers. */
+  brightness?: number;
+  /** The picture without the brightness step (for a live preview of another value); null at 1. */
+  brightness_base_url?: string | null;
 }
 
 /** Every wallpaper anyone has uploaded. The library is global and permanent. */

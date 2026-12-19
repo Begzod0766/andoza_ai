@@ -8,6 +8,7 @@ from sqlalchemy import (
     Boolean,
     CheckConstraint,
     DateTime,
+    Float,
     ForeignKey,
     Integer,
     Numeric,
@@ -134,6 +135,15 @@ class Wallpaper(Base):
         comment="«Fotoni tekislash» is on: the stored picture is the photo with its own light "
                 "evened out; the picture as uploaded is kept at wallpapers/pre-flatten/… "
                 "(app.services.wallpaper_photo)",
+    )
+    brightness: Mapped[float] = mapped_column(
+        Float,
+        nullable=False,
+        default=1.0,
+        server_default="1.0",
+        comment="The shop's brightness slider, 0.6–1.8 (1 = as is), applied to the stored picture; the "
+                "picture without it is kept at wallpapers/pre-tone/… while it is not 1 "
+                "(app.services.wallpaper_tone)",
     )
     image_rev: Mapped[int] = mapped_column(
         Integer,

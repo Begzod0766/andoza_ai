@@ -53,3 +53,9 @@ class WallpaperOut(BaseModel):
     created_at: datetime
     # «Fotoni tekislash» is on: the picture at `url` is the photo with its own light evened out.
     flattened: bool = False
+    # The shop's brightness slider, 0.6–1.8 (1 = as is), already applied to the picture at `url`
+    # (spec 2026-12-19-wallpaper-brightness, app.services.wallpaper_tone).
+    brightness: float = 1.0
+    # The picture without the brightness step, for a live preview of another value; null at 1
+    # (`url` is that picture then).
+    brightness_base_url: str | None = None

@@ -42,6 +42,18 @@ export function findCheckedOpening(geometry: RoomGeometry, check: ScanCheck): Wa
   return windows.reduce((a, b) => (off(b) < off(a) ? b : a))
 }
 
+/**
+ * The window behind the curtain a check guessed (`values.window_guess`, metres) in the Studio's
+ * millimetres, or null when the check has none (a curtain from the floor: nothing behind it).
+ */
+export function windowGuess(check: ScanCheck): { width: number; height: number; sill_height: number } | null {
+  const g = check.values.window_guess as Record<string, unknown> | null | undefined
+  if (!g || typeof g !== 'object') return null
+  const w = num(g.width_m), h = num(g.height_m), s = num(g.sill_m)
+  if (w === null || h === null || s === null || w <= 0 || h <= 0 || s < 0) return null
+  return { width: Math.round(w * 1000), height: Math.round(h * 1000), sill_height: Math.round(s * 1000) }
+}
+
 /** What the store's actions the answer needs: the slice of RoomStore it touches. */
 export interface CheckStore {
   geometry: RoomGeometry
@@ -52,7 +64,8 @@ export interface CheckStore {
 }
 
 /**
- * The answer applied to the Studio: a curtain takes the window away, a balcony door turns it into one
+ * The answer applied to the Studio: a curtain takes the window away (or, when the check guessed the
+ * window behind it, leaves that one), a balcony door turns it into one
  * (from the floor), a window stays. A wall answer gives that wall's old finish the owner's kind, ticked
  * (`analysis` is the server's rewritten one when there is one). Returns whether anything changed.
  */
@@ -63,8 +76,16 @@ export function applyCheckAnswer(
     if (answer === 'window') return false
     const el = findCheckedOpening(st.geometry, check)
     if (!el) return false
-    if (answer === 'curtain') st.removeElement(check.target.wall_id, el.id)
-    else st.updateElement(check.target.wall_id, el.id, { type: 'balkon', sill_height: 0 })
+    if (answer === 'curtain') {
+      const guess = windowGuess(check)
+      if (!guess) st.removeElement(check.target.wall_id, el.id)
+      else {
+        // The curtain hung over a real window (office daa356c3): the window behind it, centred there.
+        const centre = el.position + el.width / 2
+        st.updateElement(check.target.wall_id, el.id,
+          { ...guess, position: Math.max(0, Math.round(centre - guess.width / 2)) })
+      }
+    } else st.updateElement(check.target.wall_id, el.id, { type: 'balkon', sill_height: 0 })
     return true
   }
   if (check.code === 'tile_in_dry_room') {

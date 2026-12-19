@@ -28,7 +28,8 @@ from app.services.room_finish import (
     SURFACE_KINDS, analyze_finish, captured_wall_ids, charge_finish,
 )
 from app.services.room_scan_checks import (
-    answer_check, attach_frames, finish_checks, guard_finish, merge_checks,
+    answer_check, attach_frames, finish_checks, guard_finish, merge_checks, refine_window_guess,
+    window_sill_checks,
 )
 from app.services.room_scan_extras import apply_chair_kind, equipment_boxes, merge_table_rows
 from app.services.room_scan_match import CatalogPick, match_scan_objects
@@ -196,7 +197,14 @@ async def _run_finish(room, db, current_user, source: str, images, wall_ids,
     checks = finish_checks(result, room.room_type)
     result = guard_finish(result, checks)
     await _lock_fresh(room, db)
-    all_checks = merge_checks(room.room_scan.get("checks"), checks, "finish")
+    # A radiator under a window (office daa356c3): the window behind a curtain gets its sill just
+    # above it, and a sill far above it is asked about (room_scan_checks).
+    ceiling = float(room.ceiling_h) if room.ceiling_h is not None else None
+    kept = refine_window_guess([c for c in room.room_scan.get("checks") or []
+                                if isinstance(c, dict) and c.get("stage") != "finish"],
+                               result, room.geometry, ceiling)
+    checks = checks + window_sill_checks(result, room.geometry, ceiling, kept)
+    all_checks = merge_checks(kept, checks, "finish")
     if source == "scan_frames" and request is not None and wall_ids:
         # Each check's card shows the owner's own frame of that wall (the frames are not kept).
         try:
