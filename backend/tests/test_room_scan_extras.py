@@ -273,3 +273,46 @@ async def test_an_answer_without_objects_still_gives_the_finish(_env):
                                       images=[(b"x", "image/jpeg")], wall_ids=["3"])
     assert res["objects"] == [] and res["chair_kind"] is None
     assert res["walls"]["3"]["color"] == "#1E9BD7"
+
+
+# ── a radiator goes under the window of its wall (2026-12-19) ──────────────────
+_F6 = json.loads((Path(__file__).parent / "fixtures" / "room_scan_f6bae692.json").read_text())
+
+
+def _window_centre(geometry, wall_id):
+    from app.services.plumbing import _room_walls
+    verts = geometry["vertices"]
+    mx = sum(v[0] for v in verts) / len(verts)
+    my = sum(v[1] for v in verts) / len(verts)
+    w = next(x for x in _room_walls(geometry) if x["id"] == wall_id)
+    e = next(e for x in geometry["walls"] if x["id"] == wall_id for e in x["elements"] if e["type"] == "deraza")
+    t = (e["position"] - 0.5) * w["length"]
+    return w["midX"] + w["dirX"] * t + mx, w["midZ"] + w["dirZ"] * t + my, w
+
+
+def test_a_radiator_is_centred_under_the_window_of_its_wall():
+    g = _F6["geometry"]
+    [b] = equipment_boxes([{"type": "radiator", "count": 1, "mount": "wall", "x": 0.1,
+                            "confidence": 0.9, "wall_id": "1"}], g, [], _F6["ceiling_h"])
+    cx, cy, w = _window_centre(g, "1")
+    along = (b["x"] - cx) * w["dirX"] + (b["y"] - cy) * w["dirZ"]
+    assert abs(along) < 0.01  # not at 0.1 of the wall where the model put it
+    assert b["wall_id"] == "1" and b["elevation"] == 0.12
+
+
+def test_a_radiator_stays_under_a_low_sill():
+    g = json.loads(json.dumps(_F6["geometry"]))
+    win = g["walls"][1]["elements"][0]
+    win.update(sill_height=0.6, height=1.5)
+    [b] = equipment_boxes([{"type": "radiator", "count": 1, "mount": "wall", "x": 0.5,
+                            "confidence": 0.9, "wall_id": "1"}], g, [], _F6["ceiling_h"])
+    assert b["elevation"] + b["height"] <= 0.6 - 0.04
+
+
+def test_a_radiator_on_a_wall_without_a_window_stays_where_the_model_put_it():
+    g = _F6["geometry"]
+    [b] = equipment_boxes([{"type": "radiator", "count": 1, "mount": "wall", "x": 0.5,
+                            "confidence": 0.9, "wall_id": "2"}], g, [], _F6["ceiling_h"])
+    [ref] = equipment_boxes([{"type": "whiteboard", "count": 1, "mount": "wall", "x": 0.5,
+                              "confidence": 0.9, "wall_id": "2"}], g, [], _F6["ceiling_h"])
+    assert abs(b["x"] - ref["x"]) < 0.1 and abs(b["y"] - ref["y"]) < 0.1

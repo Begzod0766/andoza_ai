@@ -4,7 +4,7 @@
  */
 import type { CatalogFurniture } from '@/lib/api'
 import type { ScanMatchItem } from '@/lib/api/rooms'
-import type { PlacedFurniture, Washer } from '@/store/types'
+import type { PlacedFurniture, ScanBox, Washer } from '@/store/types'
 import { HANG_CENTRE_MM, hangElevationMm } from '@/lib/furnitureMount'
 
 /** The scan objects a line stands for: a desk row joined from several tables stands for all of them. */
@@ -17,21 +17,32 @@ export function isTaken(it: Pick<ScanMatchItem, 'index' | 'merged_from'>, taken:
   return taken.has(it.index) || scanIndicesOf(it).some((i) => taken.has(i))
 }
 
-/** `machine`: a scanned washer the owner marked as a dishwasher (RoomPlan's stored category cannot tell them apart). */
-export type ScanPick = { index: number; furnitureId: string | null; machine?: 'dishwasher' }
+/** `machine`: a scanned washer the owner marked as a dishwasher (RoomPlan's stored category cannot tell them apart).
+ *  `box`: a piece with no model picked, kept as a plain box of its scanned size (a `generic` line). */
+export type ScanPick = { index: number; furnitureId: string | null; machine?: 'dishwasher'; box?: true }
+
+/** A scanned piece as a plain box of its scanned size, where the scan saw it. */
+export function scanBoxOf(it: ScanMatchItem, id: string): ScanBox {
+  return {
+    id, scanIndex: it.index, xMm: it.x_mm, yMm: it.y_mm, rotation: it.rotation,
+    widthMm: Math.round(it.size_m.width * 1000), depthMm: Math.round(it.size_m.depth * 1000),
+    heightMm: Math.round(it.size_m.height * 1000), category: it.category,
+  }
+}
 
 /**
  * `ceilingMm` is the room's ceiling (a hung piece stays under it). `taken` holds scan indices already in the room (never imported twice). Items without a pick,
- * unrecognised items and furniture with no chosen model are skipped.
+ * unrecognised items and furniture with no chosen model are skipped (a `box` pick becomes a plain box).
  */
 export function buildScanEntries(
   items: ScanMatchItem[], picks: ScanPick[], catalog: CatalogFurniture[], newId: () => string,
   taken: ReadonlySet<number> = new Set(), ceilingMm = 2700,
-): { furniture: PlacedFurniture[]; washers: Washer[] } {
+): { furniture: PlacedFurniture[]; washers: Washer[]; boxes: ScanBox[] } {
   const pickOf = new Map(picks.map((p) => [p.index, p]))
   const byId = new Map(catalog.map((c) => [c.id, c]))
   const furniture: PlacedFurniture[] = []
   const washers: Washer[] = []
+  const boxes: ScanBox[] = []
   for (const it of items) {
     const pick = pickOf.get(it.index)
     if (!pick || isTaken(it, taken) || it.kind === 'unrecognised') continue
@@ -46,7 +57,10 @@ export function buildScanEntries(
       })
       continue
     }
-    if (!pick.furnitureId) continue
+    if (!pick.furnitureId) {
+      if (pick.box && it.size_m.width > 0 && it.size_m.depth > 0 && it.size_m.height > 0) boxes.push(scanBoxOf(it, newId()))
+      continue
+    }
     const row = byId.get(pick.furnitureId)
     const choice = [it.match, ...it.alternatives].find((p) => p?.furniture_id === pick.furnitureId)
     const placement = row?.placement ?? choice?.placement
@@ -69,7 +83,7 @@ export function buildScanEntries(
     }
     furniture.push(entry)
   }
-  return { furniture, washers }
+  return { furniture, washers, boxes }
 }
 
 /** Most copies of one desk laid along a joined row. */

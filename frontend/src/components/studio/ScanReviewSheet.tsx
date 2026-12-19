@@ -8,22 +8,25 @@ import { getScanMatches, markFinishReviewed, markScanReviewed, type RoomScan, ty
 import { buildScanEntries, isTaken } from "@/lib/scanImport";
 import { equipmentSummary } from "@/lib/scanEquipment";
 import { ownedStatus, type OwnedStatus } from "@/lib/ownedItems";
-import type { PlacedFurniture, Washer } from "@/store/types";
+import type { PlacedFurniture, ScanBox, Washer } from "@/store/types";
 import { ScanFinishSection, usePendingFinishPoll } from "./ScanFinishSection";
+import { ScanCheckCards } from "./ScanCheckCards";
+import { checkKey, openChecks } from "@/lib/scanChecks";
 
 /** How far down a drag on the header has to go to close the sheet (OpeningSheet's figure). */
 const SWIPE_CLOSE_PX = 60;
 
-/** `machine`: a washer line the owner marked as a dishwasher. */
-type LineState = { checked: boolean; furnitureId: string | null; expanded: boolean; machine?: "dishwasher" };
+/** `machine`: a washer line the owner marked as a dishwasher. `box`: a piece kept as a plain box of its
+ *  scanned size (a `generic` line, no model picked). */
+type LineState = { checked: boolean; furnitureId: string | null; expanded: boolean; machine?: "dishwasher"; box?: boolean };
 
 const metres = (m: number) => String(Math.round(m * 10) / 10);
 
 /** Can this line become an owned entry as it stands (buildScanEntries would not skip it)? */
-function importable(it: ScanMatchItem, furnitureId: string | null): boolean {
+function importable(it: ScanMatchItem, furnitureId: string | null, box = false): boolean {
   if (it.kind === "unrecognised") return false;
   if (it.kind === "washer" || it.kind === "kitchen_sink") return it.wall_id !== null && it.position_mm !== null;
-  return furnitureId !== null;
+  return furnitureId !== null || box;
 }
 
 /** The scanned thing's name in the interface language (the server's `label` is Uzbek). */
@@ -40,10 +43,11 @@ function pickOf(it: ScanMatchItem, furnitureId: string | null): ScanCatalogPick 
 }
 
 /** Scan indices already in the room — never offered (or imported) again. */
-function takenIndices(furniture: PlacedFurniture[], washers: Washer[]): Set<number> {
+function takenIndices(furniture: PlacedFurniture[], washers: Washer[], boxes: readonly ScanBox[] = []): Set<number> {
   const s = new Set<number>();
   for (const f of furniture) if (f.scanIndex !== undefined) s.add(f.scanIndex);
   for (const w of washers) if (w.scanIndex !== undefined) s.add(w.scanIndex);
+  for (const b of boxes) s.add(b.scanIndex);
   return s;
 }
 
@@ -64,6 +68,18 @@ function Thumb({ url, size = 40, empty = false }: { url: string | null | undefin
           <path d="M5 17v3M19 17v3" />
         </svg>
       )}
+    </span>
+  );
+}
+
+/** A generic line's plain box: a neutral cube, the colour the 3D draws it in. */
+function BoxThumb({ size = 40 }: { size?: number }) {
+  return (
+    <span data-testid="scan-thumb-box" className="shrink-0 rounded-md bg-[#F3F4F6] flex items-center justify-center" style={{ width: size, height: size }}>
+      <svg width={size / 2} height={size / 2} viewBox="0 0 24 24" fill="none" stroke="#8f897f" strokeWidth="1.6" strokeLinejoin="round" aria-hidden="true">
+        <path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z" fill="#c9c4bb" />
+        <path d="M4 7.5l8 4.5 8-4.5M12 12v9" />
+      </svg>
     </span>
   );
 }
@@ -96,10 +112,12 @@ function FoundLine({ it, st, onChange }: { it: ScanMatchItem; st: LineState; onC
   const unrecognised = it.kind === "unrecognised";
   const isFurniture = it.kind === "furniture";
   const pick = pickOf(it, st.furnitureId);
-  const canTick = importable(it, st.furnitureId);
+  const box = !pick && st.box === true;
+  const canTick = importable(it, st.furnitureId, box);
   const choices = [it.match, ...it.alternatives].filter((p): p is ScanCatalogPick => p !== null);
-  const canChange = isFurniture && choices.length > (pick ? 1 : 0);
-  const modelText = pick ? pick.name : t("studio.scan_review.no_match");
+  // A generic line can go back to its plain box from the models.
+  const canChange = isFurniture && (choices.length > (pick ? 1 : 0) || (!!it.generic && !!pick));
+  const modelText = pick ? pick.name : box ? t("studio.scan_review.plain_box") : t("studio.scan_review.no_match");
   return (
     // Greyed when the owner left it out; a line with no model yet stays clear so «Tanlash» reads.
     <li className={`py-2 ${canTick && !st.checked ? "opacity-60" : ""}`}>
@@ -114,10 +132,14 @@ function FoundLine({ it, st, onChange }: { it: ScanMatchItem; st: LineState; onC
             className="w-5 h-5 shrink-0 accent-[#2E5BFF]"
           />
         )}
-        <Thumb url={pick?.thumbnail_url} empty={isFurniture && !pick} />
+        {box ? <BoxThumb /> : <Thumb url={pick?.thumbnail_url} empty={isFurniture && !pick} />}
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-1.5 min-w-0">
-            <p className="text-[14px] font-semibold text-gray-900 truncate">{t("studio.scan_review.line", { label, size: metres(it.size_m.width) })}</p>
+            <p className="text-[14px] font-semibold text-gray-900 truncate">
+              {box
+                ? t("studio.scan_review.box_line", { label, w: metres(it.size_m.width), d: metres(it.size_m.depth) })
+                : t("studio.scan_review.line", { label, size: metres(it.size_m.width) })}
+            </p>
             {it.size_differs && pick && <Chip tone="amber">{t("studio.scan_review.size_differs")}</Chip>}
             {unrecognised && <Chip tone="gray">{t("studio.scan_review.unrecognised")}</Chip>}
           </div>
@@ -129,12 +151,12 @@ function FoundLine({ it, st, onChange }: { it: ScanMatchItem; st: LineState; onC
               aria-label={pick ? t("studio.scan_review.change_model", { name: pick.name }) : t("studio.scan_review.pick_model")}
               className="-my-1 py-1 max-w-full flex items-center gap-1 text-left text-[12px]"
             >
-              <span className={`truncate ${pick ? "text-gray-600" : "text-gray-400"}`}>{modelText}</span>
-              {!pick && <span className="shrink-0 font-semibold text-[#2E5BFF]">{t("studio.scan_review.pick")}</span>}
+              <span className={`truncate ${pick || box ? "text-gray-600" : "text-gray-400"}`}>{modelText}</span>
+              {!pick && <span className="shrink-0 font-semibold text-[#2E5BFF]">{t(box ? "studio.scan_review.pick_instead" : "studio.scan_review.pick")}</span>}
               <span className="text-[#2E5BFF]"><Chevron open={st.expanded} /></span>
             </button>
           ) : (
-            <p className={`text-[12px] truncate ${pick ? "text-gray-600" : "text-gray-400"}`}>{modelText}</p>
+            <p className={`text-[12px] truncate ${pick || box ? "text-gray-600" : "text-gray-400"}`}>{modelText}</p>
           ))}
         </div>
       </div>
@@ -156,13 +178,25 @@ function FoundLine({ it, st, onChange }: { it: ScanMatchItem; st: LineState; onC
       )}
       {st.expanded && (
         <div className="flex gap-2 mt-2 pl-8 overflow-x-auto overscroll-contain pb-1">
+          {it.generic && (
+            <button
+              type="button"
+              aria-label={t("studio.scan_review.plain_box")}
+              aria-pressed={box}
+              onClick={() => onChange({ checked: true, furnitureId: null, expanded: false, box: true })}
+              className={`shrink-0 w-[72px] flex flex-col items-center gap-1 p-1 rounded-lg border-2 ${box ? "border-[#2E5BFF]" : "border-transparent"}`}
+            >
+              <BoxThumb size={56} />
+              <span className="w-full text-[10px] leading-tight text-gray-700 truncate">{t("studio.scan_review.plain_box")}</span>
+            </button>
+          )}
           {choices.map((p) => (
             <button
               key={p.furniture_id}
               type="button"
               aria-label={p.name}
               aria-pressed={p.furniture_id === st.furnitureId}
-              onClick={() => onChange({ checked: true, furnitureId: p.furniture_id, expanded: false })}
+              onClick={() => onChange({ checked: true, furnitureId: p.furniture_id, expanded: false, box: false })}
               className={`shrink-0 w-[72px] flex flex-col items-center gap-1 p-1 rounded-lg border-2 ${p.furniture_id === st.furnitureId ? "border-[#2E5BFF]" : "border-transparent"}`}
             >
               <Thumb url={p.thumbnail_url} size={56} />
@@ -234,6 +268,7 @@ export function ScanReviewSheet({
   const queryClient = useQueryClient();
   const furniture = useRoomStore((s) => s.furniture);
   const washers = useRoomStore((s) => s.washers);
+  const scanBoxes = useRoomStore((s) => s.designState.scanBoxes);
   const catalog = useRoomStore((s) => s.catalogFurniture);
   const touchY = useRef<number | null>(null);
   const hasObjects = (scan?.objects?.length ?? 0) > 0;
@@ -247,6 +282,7 @@ export function ScanReviewSheet({
   });
   const objectsPending = hasObjects && scan?.review_done !== true;
   const finishPending = !!analysis && scan?.finish_review_done !== true;
+  const checkKeys = openChecks(scan?.checks).map(checkKey).join("|");
   usePendingFinishPoll(roomId, scan);
 
   // Each open question opens the sheet by itself once: a scan with objects nobody has answered yet,
@@ -260,13 +296,15 @@ export function ScanReviewSheet({
     const reasons = [
       ...(objectsPending ? [`${roomId}:objects`] : []),
       ...(finishPending ? [`${roomId}:finish:${analysis!.analyzed_at}`] : []),
+      // An open check of the scan (a curtain? wallpaper?) asks once too.
+      ...(checkKeys ? [`${roomId}:checks:${checkKeys}`] : []),
     ];
     if (!reasons.some((r) => !autoOpened.current.has(r))) return;
     for (const r of reasons) autoOpened.current.add(r);
     // Already open from the ⋮ row (an analysis landing under it): it now asks the question as well.
     openedByItself.current = true;
     onOpenChange(true);
-  }, [canAutoOpen, roomId, objectsPending, finishPending, analysis, onOpenChange]);
+  }, [canAutoOpen, roomId, objectsPending, finishPending, analysis, checkKeys, onOpenChange]);
 
   // The scan went away under the sheet: nothing left to review.
   useEffect(() => { if (open && !scan) onOpenChange(false); }, [open, scan, onOpenChange]);
@@ -280,7 +318,7 @@ export function ScanReviewSheet({
     staleTime: 60_000,
   });
 
-  const taken = useMemo(() => takenIndices(furniture, washers), [furniture, washers]);
+  const taken = useMemo(() => takenIndices(furniture, washers, scanBoxes), [furniture, washers, scanBoxes]);
   const items = useMemo(() => (data?.items ?? []).filter((it) => !isTaken(it, taken)), [data, taken]);
 
   const [lines, setLines] = useState<Record<number, LineState>>({});
@@ -293,7 +331,9 @@ export function ScanReviewSheet({
       for (const it of data.items) {
         if (next[it.index]) continue;
         const furnitureId = it.match?.furniture_id ?? null;
-        next[it.index] = { checked: it.default_checked && importable(it, furnitureId), furnitureId, expanded: false };
+        // No model of its size (generic): a plain box of the scanned size, ticked — not a wrong product.
+        const box = it.kind === "furniture" && it.generic === true && furnitureId === null;
+        next[it.index] = { checked: (it.default_checked || box) && importable(it, furnitureId, box), furnitureId, expanded: false, ...(box ? { box } : {}) };
       }
       return next;
     });
@@ -301,7 +341,7 @@ export function ScanReviewSheet({
 
   const lineOf = (it: ScanMatchItem): LineState =>
     lines[it.index] ?? { checked: false, furnitureId: it.match?.furniture_id ?? null, expanded: false };
-  const ticked = items.filter((it) => { const st = lineOf(it); return st.checked && importable(it, st.furnitureId); });
+  const ticked = items.filter((it) => { const st = lineOf(it); return st.checked && importable(it, st.furnitureId, st.box); });
 
   const ownedFurniture = furniture.filter((f) => f.owned === true);
   const ownedWashers = washers.filter((w) => w.owned === true);
@@ -332,8 +372,11 @@ export function ScanReviewSheet({
   const addToRoom = () => {
     const st = useRoomStore.getState();
     const entries = buildScanEntries(
-      items, ticked.map((it) => { const l = lineOf(it); return { index: it.index, furnitureId: l.furnitureId, ...(l.machine ? { machine: l.machine } : {}) }; }),
-      catalog, nanoid, takenIndices(st.furniture, st.washers), st.ceilingHeight,
+      items, ticked.map((it) => {
+        const l = lineOf(it);
+        return { index: it.index, furnitureId: l.furnitureId, ...(l.machine ? { machine: l.machine } : {}), ...(l.box && !l.furnitureId ? { box: true as const } : {}) };
+      }),
+      catalog, nanoid, takenIndices(st.furniture, st.washers, st.designState.scanBoxes), st.ceilingHeight,
     );
     if (items.length > 0) st.importScanItems(entries);
     // Only the old finish confirmed: the objects are answered as not imported (no «tayyor» from nothing).
@@ -389,6 +432,7 @@ export function ScanReviewSheet({
       {shown && (
         <>
           <div className={`max-h-[60vh] min-h-0 overflow-y-auto overscroll-contain px-4 pt-1 ${hasFooter ? "pb-2" : "pb-[max(12px,env(safe-area-inset-bottom))]"}`}>
+            {scan && <ScanCheckCards roomId={roomId} checks={scan.checks} />}
             {isLoading && hasObjects && <p className="py-4 text-[13px] text-gray-500">{t("common.yuklanmoqda")}</p>}
             {isError && <p className="py-4 text-[13px] text-gray-500">{t("studio.scan_review.load_error")}</p>}
             {data && items.length === 0 && !hasOwned && (

@@ -88,3 +88,17 @@ def test_different_types_produce_separate_lines():
 def test_ignores_non_dict_entries():
     room = _room(["not-a-dict"])  # type: ignore[list-item]
     assert _light_lines(room) == []
+
+
+def test_the_rooms_own_lights_from_the_scan_are_not_bought_fitted_or_wired():
+    """Lights counted on the room's scan (2026-12-19, owned) are already there: like an owned piece of
+    furniture they are not in the estimate; the user's own new lights still are."""
+    from app.services.smeta import _light_work_lines
+
+    own = {"type": "chandelier", "xMm": 0, "zMm": 0, "owned": True, "fromScan": True}
+    new = {"type": "downlight", "xMm": 0, "zMm": 0}
+    assert _light_lines(_room([own, own])) == []
+    assert _light_work_lines(_room([own])) == []
+    [line] = _light_lines(_room([own, new]))
+    assert line.qty == 1 and "Qandil" not in line.label
+    assert sum(x.qty for x in _light_work_lines(_room([own, new]))) == 1

@@ -3548,7 +3548,8 @@ def _light_lines(room: "Room", catalog: "dict[str, Material] | None" = None) -> 
 
     counts: dict[str, int] = {}
     for item in placed:
-        if not isinstance(item, dict):
+        # The room's own light, counted on its scan (2026-12-19): already there, never bought.
+        if not isinstance(item, dict) or is_owned(item):
             continue
         light_type = item.get("type") or DEFAULT_LIGHT_TYPE
         counts[light_type] = counts.get(light_type, 0) + 1
@@ -3608,7 +3609,7 @@ def _light_work_lines(room: "Room", catalog: "dict | None" = None) -> list[Compu
     nuqtalarini o'rnatish» counts only the wall devices, never a light."""
     groups: dict[str, int] = {}
     for item in (room.state or {}).get("lights") or []:
-        if not isinstance(item, dict):
+        if not isinstance(item, dict) or is_owned(item):  # the room's own: already fitted
             continue
         kind = item.get("type") or DEFAULT_LIGHT_TYPE
         if kind in _NOT_FITTED_LIGHTS:
@@ -3759,7 +3760,8 @@ def _electrical_line(
     # Derive point count from user-placed electricals and ceiling lights.
     state: dict = room.state or {}
     placed_electricals = state.get("electricals") or []
-    placed_lights = state.get("lights") or []
+    # The room's own lights (counted on its scan) are wired already.
+    placed_lights = [x for x in state.get("lights") or [] if not is_owned(x)]
     actual_count = len(placed_electricals) + len(placed_lights)
 
     # No point placed and no measured run: no cable. Billing a guessed 8 points here put

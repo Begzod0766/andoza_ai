@@ -228,6 +228,14 @@ describe('floor and ceiling from scan frames (2026-12-11)', () => {
     const ds = base({ existingFinish: { analyzedAt: 'x', walls: {}, ceiling: { kind: 'stretch', color: '#FFFFFF' } } })
     expect(effectiveDesignState(ds, 'full', stages, walls).ceiling).toEqual({ design: 'stretch', settings: { color: '#FFFFFF' } })
   })
+  it('a two-level ceiling (f6bae692) draws as the two-level design and keeps its flag', () => {
+    const tiered = { ...scanned, ceiling: { kind: 'plain' as const, color: '#F7F5F0', confidence: 0.8, tiered: true } }
+    expect(fromAnalysis(tiered).ceiling).toEqual({ kind: 'plain', color: '#F7F5F0', tiered: true })
+    // an older analysis (no flag) or a flat one: no flag at all
+    expect(fromAnalysis(scanned).ceiling).not.toHaveProperty('tiered')
+    const ds = base({ existingFinish: fromAnalysis(tiered) })
+    expect(effectiveDesignState(ds, 'full', stages, walls).ceiling).toEqual({ design: 'double_layer', settings: { color: '#F7F5F0' } })
+  })
   it('no old ceiling → the staged ceiling as before', () => {
     const ds = base({ existingFinish: ef, ceiling: { design: 'border' } })
     expect(effectiveDesignState(ds, 'full', stages, walls).ceiling).toEqual({ design: 'border' })

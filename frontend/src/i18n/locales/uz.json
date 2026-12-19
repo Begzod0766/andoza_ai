@@ -58,7 +58,8 @@
           "stone": "Tosh",
           "other": "Boshqa"
         }
-      }
+      },
+      "tiered": "Ikki pog'onali"
     },
     "stage_view": {
       "stage": "Bosqich",
@@ -132,7 +133,32 @@
         "remove_photo": "Rasmni olib tashlash",
         "redo": "Qayta tahlil qilish",
         "add": "Xonaga qo'shish",
-        "ceiling": "Ship"
+        "ceiling": "Ship",
+        "lights": "Chiroqlar",
+        "chandeliers_one": "{{count}} ta qandil",
+        "chandeliers_other": "{{count}} ta qandil",
+        "spots_one": "{{count}} ta spot",
+        "spots_other": "{{count}} ta spot"
+      },
+      "plain_box": "Oddiy quti",
+      "box_line": "{{label}} · {{w}}×{{d}} m",
+      "pick_instead": "Model tanlash",
+      "checks": {
+        "title": "Tekshiring",
+        "window_title": "Devor {{wall}}: poldan shiftgacha deraza ({{w}}×{{h}} m)",
+        "window_question": "Bu haqiqatan derazami?",
+        "tile_title": "Devor {{wall}}: kafel chiqdi",
+        "tile_question": "Bu xonada kafel kam uchraydi. Devorda nima bor?",
+        "frame_alt": "Devor {{wall}} skan kadri",
+        "failed": "Javobni saqlab bo'lmadi, qayta urinib ko'ring",
+        "answer": {
+          "window": "Deraza",
+          "curtain": "Parda",
+          "balcony_door": "Balkon eshigi",
+          "oboy": "Oboy",
+          "tile": "Kafel",
+          "other": "Boshqa"
+        }
       }
     },
     "skan": {
@@ -179,7 +205,8 @@
         "ac": "Konditsioner",
         "projector": "Proyektor",
         "whiteboard": "Doska",
-        "tv": "Televizor"
+        "tv": "Televizor",
+        "radiator": "Radiator"
       }
     },
     "oflayn_saqlandi": "Oflayn rejimda — o'zgarishlar saqlandi",

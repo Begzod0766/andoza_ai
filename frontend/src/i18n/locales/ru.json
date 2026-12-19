@@ -58,7 +58,8 @@
           "stone": "Камень",
           "other": "Другое"
         }
-      }
+      },
+      "tiered": "Двухуровневый"
     },
     "stage_view": {
       "stage": "Этап",
@@ -132,7 +133,36 @@
         "remove_photo": "Убрать фото",
         "redo": "Проанализировать заново",
         "add": "Добавить в комнату",
-        "ceiling": "Потолок"
+        "ceiling": "Потолок",
+        "lights": "Светильники",
+        "chandeliers_one": "{{count}} люстра",
+        "chandeliers_few": "{{count}} люстры",
+        "chandeliers_many": "{{count}} люстр",
+        "chandeliers_other": "{{count}} люстры",
+        "spots_one": "{{count}} спот",
+        "spots_few": "{{count}} спота",
+        "spots_many": "{{count}} спотов",
+        "spots_other": "{{count}} спота"
+      },
+      "plain_box": "Простой короб",
+      "box_line": "{{label}} · {{w}}×{{d}} м",
+      "pick_instead": "Выбрать модель",
+      "checks": {
+        "title": "Проверьте",
+        "window_title": "Стена {{wall}}: окно от пола до потолка ({{w}}×{{h}} м)",
+        "window_question": "Это точно окно?",
+        "tile_title": "Стена {{wall}}: найдена плитка",
+        "tile_question": "В такой комнате плитка редкость. Что на стене?",
+        "frame_alt": "Кадр скана стены {{wall}}",
+        "failed": "Не удалось сохранить ответ, попробуйте ещё раз",
+        "answer": {
+          "window": "Окно",
+          "curtain": "Штора",
+          "balcony_door": "Балконная дверь",
+          "oboy": "Обои",
+          "tile": "Плитка",
+          "other": "Другое"
+        }
       }
     },
     "skan": {
@@ -179,7 +209,8 @@
         "ac": "Кондиционер",
         "projector": "Проектор",
         "whiteboard": "Доска",
-        "tv": "Телевизор"
+        "tv": "Телевизор",
+        "radiator": "Радиатор"
       }
     },
     "oflayn_saqlandi": "Офлайн-режим — изменения сохранены",

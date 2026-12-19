@@ -1,7 +1,7 @@
 import type { StateCreator } from 'zustand'
 import type { CatalogFurniture } from '@/lib/api'
 import type { FurnitureCategory, FurniturePlacement } from '@/lib/furnitureCatalog'
-import type { PlacedFurniture, UserFurnitureEntry, Washer } from '../types'
+import type { PlacedFurniture, ScanBox, UserFurnitureEntry, Washer } from '../types'
 import type { RoomStore } from '../roomStoreTypes'
 import { withFixturePoints } from '@/lib/plumbingPoints'
 import { track } from '@/lib/track'
@@ -30,7 +30,8 @@ export interface FurnitureSlice {
   replaceOwnedFurniture(id: string, furnitureId: string): string
   /** Adds the owned pieces and washers built from a scan: one `set`, one undo step. An index already
    *  imported (same `scanIndex`) is skipped. */
-  importScanItems(entries: { furniture: PlacedFurniture[]; washers: Washer[] }): void
+  /** `boxes`: scanned pieces kept as plain boxes (designState.scanBoxes). */
+  importScanItems(entries: { furniture: PlacedFurniture[]; washers: Washer[]; boxes?: ScanBox[] }): void
   /** Removes several items in one `set` (one undo step); unknown ids are ignored. */
   removeFurnitureMany(ids: readonly string[]): void
   setFurnitureColors(id: string, overrides: Record<string, string>): void
@@ -113,12 +114,15 @@ export const createFurnitureSlice: StateCreator<
       const have = new Set<number>()
       for (const f of state.furniture) if (f.scanIndex !== undefined) have.add(f.scanIndex)
       for (const w of state.washers) if (w.scanIndex !== undefined) have.add(w.scanIndex)
+      for (const b of state.designState.scanBoxes ?? []) have.add(b.scanIndex)
       const newF = entries.furniture.filter((f) => f.scanIndex === undefined || !have.has(f.scanIndex)).map((f) => enrichPlaced(state, f))
       const newW = entries.washers.filter((w) => w.scanIndex === undefined || !have.has(w.scanIndex))
-      if (!newF.length && !newW.length) return state
+      const newB = (entries.boxes ?? []).filter((b) => !have.has(b.scanIndex))
+      if (!newF.length && !newW.length && !newB.length) return state
       const furniture = [...state.furniture, ...newF]
       return {
         isDirty: true, furniture, washers: [...state.washers, ...newW],
+        ...(newB.length ? { designState: { ...state.designState, scanBoxes: [...(state.designState.scanBoxes ?? []), ...newB] } } : {}),
         plumbing: withFixturePoints(state.plumbing, furniture, state.catalogFurniture, state.geometry),
       }
     })

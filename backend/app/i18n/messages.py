@@ -361,6 +361,8 @@ MESSAGES: dict[str, dict[str, str]] = _table(
     ("Faqat .usdz fayl qabul qilinadi", "Принимаются только файлы .usdz", "Only .usdz files are accepted"),
     ("Bo'sh fayl", "Пустой файл", "Empty file"),
     ("Skan topilmadi", "Скан не найден", "Scan not found"),
+    ("Javob noto'g'ri", "Неверный ответ", "Invalid answer"),
+    ("Tekshiruv topilmadi", "Проверка не найдена", "Check not found"),
     ("Oddiy skan: rang tahlili yo'q", "Простой скан: без анализа цветов", "Simple scan: no colour analysis"),
     ("USDZ fayl 50 MB dan katta", "Файл USDZ больше 50 МБ", "The USDZ file is larger than 50 MB"),
     ("room_json obyekt bo'lishi kerak", "room_json должен быть объектом", "room_json must be an object"),
