@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { render, screen, fireEvent, renderHook, act } from '@testing-library/react'
 import { FocusButton } from '../SiblingRoomLayout'
-import { useRoomFocus } from '../useRoomFocus'
+import { keepFocusOnNextSwitch, useRoomFocus } from '../useRoomFocus'
 
 describe('room marks', () => {
   it('a mark shows its room name, cut at 16 with the full name in its title', () => {
@@ -44,5 +44,26 @@ describe('a neighbouring room\'s mark opens that room', () => {
     expect(siblingMarkTap(null, 'mehmonxona')).toBe('open')
     expect(siblingMarkTap('room', 'mehmonxona')).toBe('open')
     expect(siblingMarkTap('mehmonxona', 'mehmonxona')).toBe('flat')
+  })
+})
+
+describe('a tap on a neighbouring room (2026-12-19)', () => {
+  it('opens it in the flat view: only its focus button shows a room alone', () => {
+    const { result, rerender } = renderHook(({ id }) => useRoomFocus(id, ''), { initialProps: { id: 'r1' } })
+    act(() => result.current[1](null)) // the whole flat is showing
+    keepFocusOnNextSwitch() // the neighbour r2 is tapped
+    rerender({ id: 'r2' })
+    expect(result.current[0]).toBeNull()
+    // The next switch, from the ⋮ list or a focus button, focuses the room again as before.
+    rerender({ id: 'r3' })
+    expect(result.current[0]).toBe('r3')
+  })
+
+  it('hands a room shown alone over to the room opened', () => {
+    const { result, rerender } = renderHook(({ id }) => useRoomFocus(id, ''), { initialProps: { id: 'r1' } })
+    expect(result.current[0]).toBe('r1')
+    keepFocusOnNextSwitch()
+    rerender({ id: 'r2' })
+    expect(result.current[0]).toBe('r2')
   })
 })
