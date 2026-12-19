@@ -149,6 +149,8 @@
         "title": "Tekshiring",
         "window_title": "Devor {{wall}}: poldan shiftgacha deraza ({{w}}×{{h}} m)",
         "window_question": "Bu haqiqatan derazami?",
+        "window_curtain_title": "Devor {{wall}}: deraza {{w}}×{{h}} m — parda bo'lishi mumkin",
+        "window_curtain_question": "Parda bo'lsa, ortidagi deraza torroq qilib qo'yiladi",
         "tile_title": "Devor {{wall}}: kafel chiqdi",
         "tile_question": "Bu xonada kafel kam uchraydi. Devorda nima bor?",
         "frame_alt": "Devor {{wall}} skan kadri",

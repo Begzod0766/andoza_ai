@@ -94,6 +94,13 @@ _MURAL_DEFAULT_W, _MURAL_DEFAULT_H = 0.3, 0.5
 _TILE_H_MIN, _TILE_H_MAX = 300, 3500  # mm, min inclusive, max exclusive
 #: Ceiling lights counted on the ceiling frames (living room f6bae692: 1 chandelier, 8+ spots).
 MAX_CHANDELIERS, MAX_SPOTS = 6, 60
+#: A «tiered» ceiling whose step the model put below this (cm) is one level with a cornice.
+MIN_TIER_STEP_CM = 5.0
+#: Spots in a grid over the ceiling (office daa356c3: the one ceiling frame showed 4 of 9+): the
+#: room's count is its floor area over the spacing squared, the spacing kept to what ceilings have
+#: (gpt-4o-mini guessed 1.0 and 1.5 m for the same office), from at least this many seen.
+SPOT_SPACING_MIN_M, SPOT_SPACING_MAX_M = 1.3, 2.5
+SPOT_GRID_MIN_SEEN = 3
 _HEX = re.compile(r"^#[0-9A-Fa-f]{6}$")
 
 FINISH_TOOL: dict = {
@@ -300,10 +307,18 @@ SURFACES_TOOL: dict = {
                     # Required: gpt-4o-mini fills the required fields only (see wall_pattern).
                     "tiered": {"type": "boolean",
                                "description": "Two-level ceiling: a lowered plasterboard box or "
-                                              "border along the walls, the middle higher."},
+                                              "border along the walls with its own vertical "
+                                              "face, the middle higher. A thin cornice or "
+                                              "moulding where a flat ceiling meets the wall is "
+                                              "not a second level."},
+                    # Asked as a number so a dark cornice is not called a second level on a
+                    # yes/no guess (office daa356c3, 2026-12-19: tiered on one up-frame).
+                    "step_cm": {"type": "number", "minimum": 0, "maximum": 60,
+                                "description": "Depth of the vertical step between the two "
+                                               "levels in cm; 0 for one flat level."},
                     "confidence": {"type": "number", "minimum": 0, "maximum": 1},
                 },
-                "required": ["kind", "color", "tiered", "confidence"],
+                "required": ["kind", "color", "tiered", "step_cm", "confidence"],
             },
             "lights": {
                 "type": "object",
@@ -312,8 +327,17 @@ SURFACES_TOOL: dict = {
                     "chandeliers": {"type": "integer", "minimum": 0, "maximum": MAX_CHANDELIERS},
                     "spots": {"type": "integer", "minimum": 0, "maximum": MAX_SPOTS,
                               "description": "Small round recessed spot lights (downlights)."},
+                    # One ceiling frame shows a part of the ceiling (office daa356c3: 4 of 9+).
+                    # How far apart the spots are and whether they cover the ceiling give the rest.
+                    "spot_grid": {"type": "boolean",
+                                  "description": "The spots are spread in a regular grid over "
+                                                 "the whole ceiling, not a line or a few in "
+                                                 "one place."},
+                    "spot_spacing_m": {"type": "number", "minimum": 0, "maximum": 5,
+                                       "description": "Distance between neighbouring spots, "
+                                                      "metres; 0 with fewer than two."},
                 },
-                "required": ["chandeliers", "spots"],
+                "required": ["chandeliers", "spots", "spot_grid", "spot_spacing_m"],
             },
             # A ceiling projector hangs in the room's middle, out of the wall frames; the
             # ceiling frame is where it shows (computer classroom ac3dbc02, 2026-12-12).
@@ -604,6 +628,11 @@ def _parse_ceiling(c: object) -> dict | None:
     out: dict = {"kind": c["kind"], "color": c["color"]}
     if isinstance(c.get("tiered"), bool):
         out["tiered"] = c["tiered"]
+        step = c.get("step_cm")
+        if c["tiered"] and not isinstance(step, bool) and isinstance(step, (int, float)) \
+                and math.isfinite(step) and step < MIN_TIER_STEP_CM:
+            # «Two levels» with no step between them: a cornice (office daa356c3).
+            out["tiered"] = False
     out["confidence"] = _confidence(c.get("confidence"))
     return out
 
@@ -654,10 +683,41 @@ def radiator_from_answer(tool_input: object, objects: list[dict], wall_id: str,
                        "confidence": RADIATOR_ANSWER_CONFIDENCE}]
 
 
-def merge_lights(ceiling: dict | None, wall_spots: list[int]) -> dict | None:
+def floor_area(geometry: object) -> float | None:
+    """The room's floor area (m²) from its ``vertices``; None without three of them."""
+    verts = geometry.get("vertices") if isinstance(geometry, dict) else None
+    pts = [(float(v[0]), float(v[1])) for v in verts or []
+           if isinstance(v, (list, tuple)) and len(v) >= 2
+           and all(isinstance(c, (int, float)) and not isinstance(c, bool) for c in v[:2])]
+    if len(pts) < 3:
+        return None
+    a = sum(pts[i][0] * pts[(i + 1) % len(pts)][1] - pts[(i + 1) % len(pts)][0] * pts[i][1]
+            for i in range(len(pts)))
+    return abs(a) / 2 or None
+
+
+def parse_spot_spacing(tool_input: object) -> float | None:
+    """The spacing (m) of the spot grid a ``report_surfaces`` answer saw over the whole ceiling;
+    None for no grid, no spacing or junk."""
+    lights = tool_input.get("lights") if isinstance(tool_input, dict) else None
+    if not isinstance(lights, dict) or lights.get("spot_grid") is not True:
+        return None
+    v = lights.get("spot_spacing_m")
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or v <= 0:
+        return None
+    return float(v)
+
+
+def merge_lights(ceiling: dict | None, wall_spots: list[int], spacing: float | None = None,
+                 area: float | None = None) -> dict | None:
     """The ceiling call's count with the spots raised to the most any wall call saw (each wall
-    frame shows part of the ceiling; the same spots are seen from several walls, so no sum)."""
+    frame shows part of the ceiling; the same spots are seen from several walls, so no sum), and
+    to the grid's count when the ceiling call saw the spots in a grid with *spacing* m between
+    them over a room of *area* m² (:data:`SPOT_SPACING_MIN_M`)."""
     spots = max([*wall_spots, (ceiling or {}).get("spots", 0)], default=0)
+    if spacing and area and spots >= SPOT_GRID_MIN_SEEN:
+        s = max(SPOT_SPACING_MIN_M, min(spacing, SPOT_SPACING_MAX_M))
+        spots = max(spots, min(MAX_SPOTS, int(round(area / (s * s)))))
     out = {"chandeliers": (ceiling or {}).get("chandeliers", 0), "spots": spots}
     return out if any(out.values()) else None
 
@@ -1015,16 +1075,23 @@ _SURFACES_PROMPT = (
     "or plasterboard; grid: a suspended grid of tiles or open cells; panels: slats, rack or "
     "cassette panels; stretch: a stretch film, often glossy; other) and the colour of the "
     "ceiling surface or grid itself. Set tiered true for a two-level ceiling, very common in "
-    "Uzbekistan: a lowered plasterboard box or border runs along the walls, with a cornice "
-    "(moulding) at its edges and often spot lights in it, and the middle is higher; tiered "
-    "false for one flat level. Report the colour that covers the largest area as "
+    "Uzbekistan: a lowered plasterboard box or border runs along the walls, with its own "
+    "vertical face (a step at least about 10 cm deep) where it meets the higher middle; tiered "
+    "false for one flat level. A flat (often stretch) ceiling with only a thin cornice, "
+    "moulding or skirting strip where it meets the walls is one level: tiered false, however "
+    "dark that strip is. In step_cm give the depth of the step between the levels in cm (0 "
+    "for one level). Report the colour that covers the largest area as "
     "#RRGGBB. Ignore lights and spot lights, lamps, vents, cables, furniture, rugs on "
     "a different floor, people, reflections and bright highlights; a dark ceiling stays "
     "dark around bright lights. Leave a surface out when no image shows it. Use a low "
     "confidence when unsure. In projectors, count the projectors hanging from the ceiling "
     "(0 when there are none). In lights, count the chandeliers (a large hanging or "
     "ceiling-mounted lamp, often with crystals) and the spot lights (small round recessed "
-    "downlights, often in a row along the lowered border) you can see; 0 when none."
+    "downlights, often in a row along the lowered border) you can see; 0 when none. "
+    "Set spot_grid true when the spots are spread in a regular grid over the whole ceiling "
+    "(rows and columns), false for a single line, a border or a few in one place, and give "
+    "spot_spacing_m, the distance between two neighbouring spots in metres (the room's "
+    "ceiling is about 2.7 m high; a spot is about 8-10 cm wide)."
 )
 _SYSTEM_SURFACES = "You read the existing floor and ceiling finish of a room from photos."
 _SYSTEM = "You read the existing wall and floor finish of a room from photos."
@@ -1081,7 +1148,7 @@ async def _ask_surfaces(encoded: list[tuple[str, str]], kinds: list[str]):
                           prompt=_SURFACES_PROMPT, detail=SURFACE_IMAGE_DETAIL),
         tools=[SURFACES_TOOL],
         tool_choice="report_surfaces",
-        max_tokens=350,  # + tiered and lights (~25 tokens)
+        max_tokens=400,  # + tiered, step and lights with their grid (~50 tokens)
         max_retries=2,
         timeout=60,
     )
@@ -1519,9 +1586,9 @@ async def analyze_finish(
                      murals=sum(1 for w in parsed if "mural" in w),
                      floor=floor is not None)
 
-        async def surfaces_pass() -> tuple[dict | None, dict | None, int, dict | None]:
+        async def surfaces_pass() -> tuple[dict | None, dict | None, int, dict | None, float | None]:
             if not surf_encoded:
-                return None, None, 0, None
+                return None, None, 0, None, None
             try:
                 answer = _tool_input(
                     await _ask_surfaces(surf_encoded, surf_kinds), "report_surfaces")
@@ -1529,16 +1596,19 @@ async def analyze_finish(
             except Exception as exc:  # noqa: BLE001 — keep the walls
                 log.warning("finish_surfaces_failed", room_id=room_id,
                             error=type(exc).__name__)
-                return None, None, 0, None
+                return None, None, 0, None, None
             projectors = parse_projectors(answer) if "ceiling" in surf_kinds else 0
             lights = parse_lights(answer) if "ceiling" in surf_kinds else None
+            spacing = parse_spot_spacing(answer) if "ceiling" in surf_kinds else None
+            ceiling_given = answer.get("ceiling") if isinstance(answer, dict) else None
             log.info("finish_surfaces", room_id=room_id, images=len(surf_encoded),
                      floor=found[0] is not None, ceiling=found[1] is not None,
-                     projectors=projectors, lights=lights,
-                     tiered=bool(found[1] and found[1].get("tiered")))
-            return found[0], found[1], projectors, lights
+                     projectors=projectors, lights=lights, spot_spacing=spacing,
+                     tiered=bool(found[1] and found[1].get("tiered")),
+                     step_cm=ceiling_given.get("step_cm") if isinstance(ceiling_given, dict) else None)
+            return found[0], found[1], projectors, lights, spacing
 
-        walls_res, (surf_floor, ceiling, projectors, lights) = await asyncio.gather(
+        walls_res, (surf_floor, ceiling, projectors, lights, spacing) = await asyncio.gather(
             walls_pass(), surfaces_pass(), return_exceptions=False)
         if projectors:
             # Wall id "": on no wall; equipment_boxes hangs it over the room's middle. A wall's
@@ -1546,7 +1616,7 @@ async def analyze_finish(
             extras.append(("", [{"type": "projector", "count": projectors, "mount": "ceiling",
                                  "x": 0.5, "confidence": CEILING_PROJECTOR_CONFIDENCE}]))
         per_image, floor = walls_res
-        lights = merge_lights(lights, wall_spots)
+        lights = merge_lights(lights, wall_spots, spacing, floor_area(geometry))
         if wall_spots:
             log.info("finish_lights", room_id=room_id, wall_spots=wall_spots, lights=lights)
         floor = surf_floor or floor
@@ -1576,7 +1646,8 @@ async def analyze_finish(
         "walls": merged,
         "floor": floor,
         "ceiling": ceiling,
-        # Ceiling lights counted on the ceiling frames, spots raised to the walls' best view, or None.
+        # Ceiling lights counted on the ceiling frames, spots raised to the walls' best view and to
+        # the grid the ceiling frame saw (over the floor area), or None.
         "lights": lights,
         # Wall-relative; the router adds the placed boxes as "equipment" (room_scan_extras).
         "objects": objects,

@@ -31,6 +31,25 @@ FLOOR_SILL_MAX_M = 0.1
 FLOOR_WINDOW_MIN_H_M = 2.2
 NEAR_CEILING_M = 0.3
 
+# ── a curtain read as a window off the floor (office daa356c3, 2026-12-19) ─────────────────────
+#: RoomPlan took the curtain over the window wall (3.35 × 1.72 m, sill 1.10, top 2.82 under a 2.85
+#: ceiling, 92 % of the 3.6 m wall) for the window. A window this share of its wall ...
+WALL_WIDE_SHARE = 0.8
+#: ... or one whose top is this close to the ceiling (m) and at least this wide (m) is likely the
+#: curtain; a narrow window may well reach the ceiling (24fffda9: 1.14 m wide, 0.07 m below it).
+CEILING_TOP_GAP_M = 0.1
+CEILING_WIDE_MIN_M = 2.0
+#: The window behind the curtain, as the card's «Parda» answer sets it: this wide at most (never
+#: more than half the wall), its sill at this height, its top this far below the ceiling.
+GUESS_WIDTH_M = 1.4
+GUESS_SILL_M = 0.8
+GUESS_TOP_GAP_M = 0.3
+GUESS_MIN_H_M, GUESS_MAX_H_M = 1.2, 2.0
+#: A sill this much higher (m) than the top of the radiator under it is doubtful; the guessed sill
+#: is the radiator's top plus RADIATOR_SILL_GAP_M (or GUESS_SILL_M, whichever is higher).
+SILL_OVER_RADIATOR_M = 0.35
+RADIATOR_SILL_GAP_M = 0.1
+
 #: Rooms whose walls are hardly ever tiled; a bathroom, kitchen, hallway or balcony may be.
 DRY_ROOM_TYPES = frozenset({"mehmonxona", "yotoqxona", "bolalar", "kabinet", "ofis", "sinf"})
 #: A flagged wall's confidence is kept below the Studio's pre-tick threshold (0.5).
@@ -38,6 +57,7 @@ GUARDED_CONFIDENCE = 0.45
 
 _MESSAGES = {
     "window_floor_to_ceiling": "Parda yoki balkon eshigi bo'lishi mumkin — tekshiring",
+    "window_floor_to_ceiling:curtain": "Parda bo'lishi mumkin — haqiqiy deraza torroq, tekshiring",
     "tile_in_dry_room": "Quruq xonada kafel chiqdi — tekshirish kerak (oboy bo'lishi mumkin)",
 }
 
@@ -52,8 +72,30 @@ def _check(code: str, stage: str, target: dict, values: dict, hint: str | None =
     out = {"code": code, "status": UNCONFIRMED, "stage": stage, "target": target, "values": values}
     if hint:
         out["hint"] = hint
-    out["message"] = _MESSAGES[code]
+    out["message"] = _MESSAGES.get(f"{code}:{hint}", _MESSAGES[code])
     return out
+
+
+def _window_guess(width: float | None, wall_m: float | None, ceiling: float | None,
+                  sill: float = GUESS_SILL_M) -> dict:
+    """The window behind a curtain: :data:`GUESS_WIDTH_M` wide at most, its sill at *sill*."""
+    w = GUESS_WIDTH_M if width is None else min(width, GUESS_WIDTH_M)
+    if wall_m:
+        w = min(w, wall_m / 2)
+    h = (ceiling if ceiling is not None else 2.7) - GUESS_TOP_GAP_M - sill
+    return {"width_m": round(w, 3), "height_m": round(max(GUESS_MIN_H_M, min(h, GUESS_MAX_H_M)), 3),
+            "sill_m": round(sill, 3)}
+
+
+def _curtain_reasons(w: float | None, h: float | None, sill: float | None, wall_m: float | None,
+                     ceiling: float | None) -> list[str]:
+    reasons: list[str] = []
+    if w is not None and wall_m and w >= WALL_WIDE_SHARE * wall_m:
+        reasons.append("wall_wide")
+    if (w is not None and h is not None and sill is not None and ceiling is not None
+            and w >= CEILING_WIDE_MIN_M and ceiling - (sill + h) <= CEILING_TOP_GAP_M):
+        reasons.append("reaches_ceiling")
+    return reasons
 
 
 def opening_checks(geometry: object, ceiling_h: object) -> list[dict]:
@@ -68,17 +110,104 @@ def opening_checks(geometry: object, ceiling_h: object) -> list[dict]:
             if not isinstance(e, dict) or e.get("type") != "deraza":
                 continue
             w, h, sill = _num(e.get("width")), _num(e.get("height")), _num(e.get("sill_height"))
-            if h is None or sill is None or sill > FLOOR_SILL_MAX_M:
+            if h is None or sill is None:
+                continue
+            target = {"type": "opening", "wall_id": str(wall.get("id")),
+                      "element_id": e.get("id"), "kind": "deraza"}
+            if sill > FLOOR_SILL_MAX_M:
+                # Off the floor: as wide as its wall, or wide and up to the ceiling — a curtain?
+                wall_m = _num(wall.get("length"))
+                reasons = _curtain_reasons(w, h, sill, wall_m, ceiling)
+                if reasons:
+                    out.append(_check(
+                        "window_floor_to_ceiling", "geometry", target,
+                        {"width_m": w, "height_m": h, "sill_m": sill, "ceiling_m": ceiling,
+                         "wall_m": wall_m, "reasons": reasons,
+                         "window_guess": _window_guess(w, wall_m, ceiling)},
+                        hint="curtain"))
                 continue
             near_ceiling = ceiling is not None and ceiling - (sill + h) <= NEAR_CEILING_M
             if h <= FLOOR_WINDOW_MIN_H_M and not near_ceiling:
                 continue
             out.append(_check(
-                "window_floor_to_ceiling", "geometry",
-                {"type": "opening", "wall_id": str(wall.get("id")),
-                 "element_id": e.get("id"), "kind": "deraza"},
+                "window_floor_to_ceiling", "geometry", target,
                 {"width_m": w, "height_m": h, "sill_m": sill, "ceiling_m": ceiling},
                 hint="curtain_or_balcony_door"))
+    return out
+
+
+def _radiator_tops(finish: object) -> dict[str, float]:
+    """The highest radiator top (m) on each wall among the finish's placed ``equipment``."""
+    out: dict[str, float] = {}
+    for b in (finish.get("equipment") if isinstance(finish, dict) else None) or []:
+        if not isinstance(b, dict) or b.get("type") != "radiator" or b.get("wall_id") is None:
+            continue
+        top = (_num(b.get("elevation")) or 0.0) + (_num(b.get("height")) or 0.0)
+        wid = str(b["wall_id"])
+        out[wid] = max(out.get(wid, 0.0), top)
+    return out
+
+
+def _radiator_sill(top: float) -> float:
+    """Just above the radiator, never below the usual :data:`GUESS_SILL_M`."""
+    return max(GUESS_SILL_M, top + RADIATOR_SILL_GAP_M)
+
+
+def refine_window_guess(checks: object, finish: object, geometry: object,
+                        ceiling_h: object) -> list[dict]:
+    """*checks* (copies) whose open curtain check sits on a wall with a radiator: the guessed window's
+    sill just above the radiator's top. The rest are passed as they are."""
+    tops = _radiator_tops(finish)
+    ceiling = _num(ceiling_h)
+    out: list[dict] = []
+    for c in checks if isinstance(checks, list) else []:
+        t = c.get("target") if isinstance(c, dict) else None
+        guess = (c.get("values") or {}).get("window_guess") if isinstance(c, dict) else None
+        wid = str(t.get("wall_id")) if isinstance(t, dict) else None
+        if not isinstance(guess, dict) or c.get("status") != UNCONFIRMED or wid not in tops:
+            out.append(c)
+            continue
+        c = copy.deepcopy(c)
+        v = c["values"]
+        v["radiator_top_m"] = round(tops[wid], 3)
+        v["window_guess"] = _window_guess(_num(guess.get("width_m")), _num(v.get("wall_m")),
+                                          ceiling, _radiator_sill(tops[wid]))
+        out.append(c)
+    return out
+
+
+def window_sill_checks(finish: object, geometry: object, ceiling_h: object,
+                       existing: object) -> list[dict]:
+    """A window whose sill is far above the radiator under it (the finish found the radiator; RoomPlan
+    may have taken the curtain's bottom hem for the sill). A window a check already names (open or
+    answered by the owner) is left to that check."""
+    tops = _radiator_tops(finish)
+    walls = geometry.get("walls") if isinstance(geometry, dict) else None
+    ceiling = _num(ceiling_h)
+    named = {(str((c.get("target") or {}).get("wall_id")), (c.get("target") or {}).get("element_id"))
+             for c in existing if isinstance(c, dict)} \
+        if isinstance(existing, list) else set()
+    out: list[dict] = []
+    for wall in walls if isinstance(walls, list) else []:
+        if not isinstance(wall, dict) or str(wall.get("id")) not in tops:
+            continue
+        wid, top = str(wall.get("id")), tops[str(wall.get("id"))]
+        for e in wall.get("elements") or []:
+            if not isinstance(e, dict) or e.get("type") != "deraza" or (wid, e.get("id")) in named:
+                continue
+            w, h, sill = _num(e.get("width")), _num(e.get("height")), _num(e.get("sill_height"))
+            if sill is None or sill - top <= SILL_OVER_RADIATOR_M:
+                continue
+            wall_m = _num(wall.get("length"))
+            guess = _window_guess(w, wall_m, ceiling, _radiator_sill(top))
+            guess["width_m"] = round(w, 3) if w is not None else guess["width_m"]  # the width may be right
+            out.append(_check(
+                "window_floor_to_ceiling", "finish",
+                {"type": "opening", "wall_id": wid, "element_id": e.get("id"), "kind": "deraza"},
+                {"width_m": w, "height_m": h, "sill_m": sill, "ceiling_m": ceiling, "wall_m": wall_m,
+                 "reasons": ["sill_above_radiator"], "radiator_top_m": round(top, 3),
+                 "window_guess": guess},
+                hint="curtain"))
     return out
 
 
