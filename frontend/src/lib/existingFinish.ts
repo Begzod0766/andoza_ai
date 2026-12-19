@@ -13,11 +13,13 @@ import { muralDecal, type WallMural } from '@/lib/wallMural'
  * has not picked a new finish. The estimate never reads it.
  */
 export interface FinishWall {
-  kind: 'paint' | 'oboy' | 'tile' | 'other'
+  /** panel: decorative wall panels with joints; decor_plaster: venetian / textured decorative
+   *  plaster (both since 2026-12-19, office 24fffda9). */
+  kind: 'paint' | 'oboy' | 'tile' | 'panel' | 'decor_plaster' | 'other'
   color: string
   accentColor?: string
   tileHeightMm?: number
-  /** Strips, panels, diagonal stripes or a chevron band over `color` (paint and other only). */
+  /** Strips, panels, diagonal stripes or a chevron band over `color` (paint, panel and other only). */
   pattern?: WallPattern
   /** A picture painted on the wall (since 2026-12-12), drawn over any kind. */
   mural?: WallMural
@@ -154,12 +156,23 @@ export function coveringFor(w: FinishWall, opts: { wallHeightM?: number; mural?:
  *  repeated every widthM along the wall (repeatX is tiles per metre); the texture's aspect makes
  *  it heightM tall. A chevron tile is the wall's height, so its band stays where it was seen. */
 function baseCoveringFor(w: FinishWall, wallHeightM: number): WallCovering {
-  if (w.pattern && (w.kind === 'paint' || w.kind === 'other')) {
-    const tex = patternTexture(w.color, w.pattern, wallHeightM)
+  // A panel wall with nothing more seen on it shows its joints.
+  const pattern = w.pattern ?? (w.kind === 'panel' ? panelJoints(w.color) : undefined)
+  if (pattern && (w.kind === 'paint' || w.kind === 'other' || w.kind === 'panel')) {
+    const tex = patternTexture(w.color, pattern, wallHeightM)
     if (tex) {
       return {
         kind: 'texture', url: tex.url, color: w.color,
         repeatX: 1 / tex.widthM, repeatY: 1, offsetX: 0, offsetY: 0, rotation: 0,
+      }
+    }
+  }
+  if (w.kind === 'decor_plaster') {
+    const url = decorPlasterUrl(w.color, w.accentColor ?? lighter(w.color))
+    if (url) {
+      return {
+        kind: 'texture', url, color: w.color,
+        repeatX: 1 / DECOR_PLASTER_TILE_M, repeatY: 1, offsetX: 0, offsetY: 0, rotation: 0,
       }
     }
   }
@@ -178,6 +191,69 @@ function baseCoveringFor(w: FinishWall, wallHeightM: number): WallCovering {
     }
   }
   return { kind: 'paint', color: w.color }
+}
+
+/** A panel wall's joints when the scan saw no pattern on it: one joint every this many metres. */
+export const PANEL_JOINT_M = 0.9
+
+function panelJoints(color: string): WallPattern {
+  return { type: 'panels', accentColor: darker(color), accentKind: 'other', spacingM: PANEL_JOINT_M, orientation: 'vertical' }
+}
+
+/** `hex` a little darker, for a panel joint. */
+function darker(hex: string, f = 0.7): string {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex)
+  if (!m) return '#777777'
+  const n = parseInt(m[1], 16)
+  return '#' + [16, 8, 0].map((s) => Math.round(((n >> s) & 255) * f).toString(16).padStart(2, '0')).join('')
+}
+
+/** Decorative plaster's mottle repeats every this many metres along (and up) the wall. */
+const DECOR_PLASTER_TILE_M = 1.2
+const plasterCache = new Map<string, string>()
+
+/** Decorative plaster: `color` with soft irregular `accent` patches (the silvery clouds of a
+ *  venetian plaster), always the same for a colour pair; memoised. '' when there is no canvas. */
+export function decorPlasterUrl(color: string, accent: string): string {
+  const key = `${color}|${accent}`
+  const hit = plasterCache.get(key)
+  if (hit) return hit
+  if (typeof document === 'undefined') return ''
+  try {
+    const size = 256
+    const canvas = document.createElement('canvas')
+    canvas.width = size
+    canvas.height = size
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return ''
+    ctx.fillStyle = color
+    ctx.fillRect(0, 0, size, size)
+    // A fixed pseudo-random walk (no Math.random): the same wall looks the same on every load.
+    let seed = 7
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
+    ctx.fillStyle = accent
+    for (let i = 0; i < 60; i++) {
+      const x = rnd() * size, y = rnd() * size
+      const rx = 6 + rnd() * 26, ry = 4 + rnd() * 16
+      ctx.globalAlpha = 0.25 + rnd() * 0.45
+      const turn = rnd() * Math.PI
+      // drawn again one tile over on every side, so the tile repeats without a seam
+      for (const dx of [-size, 0, size]) {
+        for (const dy of [-size, 0, size]) {
+          ctx.beginPath()
+          ctx.ellipse(x + dx, y + dy, rx, ry, turn, 0, Math.PI * 2)
+          ctx.fill()
+        }
+      }
+    }
+    ctx.globalAlpha = 1
+    const url = canvas.toDataURL('image/png')
+    if (!url || url === 'data:,') return ''
+    plasterCache.set(key, url)
+    return url
+  } catch {
+    return ''
+  }
 }
 
 const tileCache = new Map<string, string>()

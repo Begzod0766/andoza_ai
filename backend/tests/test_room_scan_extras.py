@@ -316,3 +316,47 @@ def test_a_radiator_on_a_wall_without_a_window_stays_where_the_model_put_it():
     [ref] = equipment_boxes([{"type": "whiteboard", "count": 1, "mount": "wall", "x": 0.5,
                               "confidence": 0.9, "wall_id": "2"}], g, [], _F6["ceiling_h"])
     assert abs(b["x"] - ref["x"]) < 0.1 and abs(b["y"] - ref["y"]) < 0.1
+
+
+# ── office 24fffda9 (2026-12-19): monitors on the conference table, a TV RoomPlan saw ─────────
+_OF = json.loads((Path(__file__).parent / "fixtures" / "room_scan_24fffda9.json").read_text())
+_OF_ENTRIES = [  # finish_analysis.objects as the model answered
+    {"x": 0.6, "type": "monitor", "count": 3, "mount": "desk", "wall_id": "4", "height_m": 0.4, "confidence": 0.9},
+    {"x": 0.5, "type": "pc", "count": 1, "mount": "desk", "wall_id": "4", "height_m": 0.8, "confidence": 0.9},
+    {"x": 0.95, "type": "tv", "count": 1, "mount": "wall", "wall_id": "5", "confidence": 0.9},
+    {"x": 0.9, "type": "tv", "count": 1, "mount": "wall", "wall_id": "4", "confidence": 0.7},
+]
+
+
+def _of_boxes(entries=_OF_ENTRIES, objects=None):
+    objs = merge_table_rows(_OF["room_scan"]["objects"] if objects is None else objects)
+    return equipment_boxes(entries, _OF["geometry"], objs, _OF["ceiling_h"])
+
+
+def test_office_desk_items_go_onto_the_conference_table_not_a_desk_in_the_bookcase():
+    boxes = _of_boxes()
+    assert not any(b["type"] == "desk" for b in boxes)
+    table = next(o for o in _OF["room_scan"]["objects"] if o["category"] == "table")
+    on_desk = [b for b in boxes if b["type"] in ("monitor", "pc")]
+    assert len(on_desk) == 4
+    for b in on_desk:
+        assert math.hypot(b["x"] - table["x"], b["y"] - table["y"]) <= table["width"] / 2 + 0.01
+        assert b["elevation"] == pytest.approx(table["height"], abs=0.01)
+
+
+def test_no_model_tv_when_roomplan_scanned_the_tv():
+    assert not any(b["type"] == "tv" for b in _of_boxes())
+    without = [o for o in _OF["room_scan"]["objects"] if o["category"] != "television"]
+    assert sum(b["type"] == "tv" for b in _of_boxes(objects=without)) == 2
+
+
+def test_a_desk_item_with_free_floor_there_still_gets_a_plain_desk():
+    # the same answer with the bookcase and cabinet gone: nothing stands there, so the old rule holds
+    free = [o for o in _OF["room_scan"]["objects"] if o["category"] != "storage"]
+    assert any(b["type"] == "desk" for b in _of_boxes(objects=free))
+
+
+def test_a_four_legged_chair_is_never_made_an_office_chair():
+    four = _chair(["ChairType.dining", "ChairLegType.four"])
+    assert apply_chair_kind([four], "office", "ofis")[0]["subtype_override"] == "visitor_chair"
+    assert apply_chair_kind([_chair()], "office", "ofis")[0]["subtype_override"] == "office_chair"

@@ -6,7 +6,7 @@ import type { DesignState } from '@/store/types'
 import type { FinishAnalysis } from '@/lib/api/rooms'
 import {
   fromAnalysis, coveringFor, effectiveDesignState, floorTypeFor, oldWallOf,
-  isWallUntouched, FINISH_CONFIDENCE_MIN, canRestoreExistingFinish, safeHex, type ExistingFinish,
+  isWallUntouched, FINISH_CONFIDENCE_MIN, canRestoreExistingFinish, safeHex, PANEL_JOINT_M, type ExistingFinish,
 } from './existingFinish'
 
 const stages = RENO_STAGES.map((s) => s.key)
@@ -278,5 +278,36 @@ describe('wall patterns (#4, 2026-12-11)', () => {
     const pattern = { type: 'panels' as const, accentColor: '#111111', accentKind: 'other' as const, spacingM: 1.2, orientation: 'vertical' as const }
     expect(coveringFor({ kind: 'paint', color: '#555555', pattern })).toEqual({ kind: 'paint', color: '#555555' })
     expect(coveringFor({ kind: 'oboy', color: '#555555', pattern })).toMatchObject({ kind: 'oboy' })
+  })
+  // office 24fffda9 (2026-12-19): grey stone-look panels and silver decorative plaster
+  it('fromAnalysis keeps a panel wall and decorative plaster with its pattern colour', () => {
+    const a: FinishAnalysis = {
+      source: 'scan_frames', analyzed_at: '2026-12-19T13:30:00Z',
+      walls: {
+        '5': { kind: 'panel', color: '#C8C8C4', confidence: 0.8 },
+        '4': { kind: 'decor_plaster', color: '#D0D0D0', accent_color: '#EEEEEA', confidence: 0.9 },
+      },
+    }
+    const out = fromAnalysis(a)
+    expect(out.walls['5']).toEqual({ kind: 'panel', color: '#C8C8C4' })
+    expect(out.walls['4']).toEqual({ kind: 'decor_plaster', color: '#D0D0D0', accentColor: '#EEEEEA' })
+  })
+  it('coveringFor draws a panel wall with its joints and decorative plaster as a texture', () => {
+    const ctx = { fillStyle: '', fillRect: vi.fn(), globalAlpha: 1, beginPath: vi.fn(), ellipse: vi.fn(), fill: vi.fn() }
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(ctx as unknown as CanvasRenderingContext2D)
+    vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/png;base64,TEX')
+    const panel = coveringFor({ kind: 'panel', color: '#C8C8C4' })
+    expect(panel).toMatchObject({ kind: 'texture', url: 'data:image/png;base64,TEX', color: '#C8C8C4' })
+    expect((panel as { repeatX: number }).repeatX).toBeCloseTo(1 / PANEL_JOINT_M)
+    // slats seen on a panel wall are drawn as its pattern
+    const slats = { type: 'stripes' as const, accentColor: '#3B2A20', accentKind: 'wood' as const, accentWidthM: 0.1, spacingM: 0.2, orientation: 'vertical' as const }
+    expect(coveringFor({ kind: 'panel', color: '#C8C8C4', pattern: slats })).toMatchObject({ kind: 'texture', repeatX: 5 })
+    const plaster = coveringFor({ kind: 'decor_plaster', color: '#D0D0D0', accentColor: '#EEEEEA' })
+    expect(plaster).toMatchObject({ kind: 'texture', url: 'data:image/png;base64,TEX', color: '#D0D0D0' })
+  })
+  it('coveringFor: without a canvas panel and decorative plaster are paint in their colour', () => {
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
+    expect(coveringFor({ kind: 'panel', color: '#C8C8C5' })).toEqual({ kind: 'paint', color: '#C8C8C5' })
+    expect(coveringFor({ kind: 'decor_plaster', color: '#D0D0D1' })).toEqual({ kind: 'paint', color: '#D0D0D1' })
   })
 })

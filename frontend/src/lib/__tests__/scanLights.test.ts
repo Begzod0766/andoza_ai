@@ -48,4 +48,19 @@ describe('scanLights', () => {
   it('caps the count', () => {
     expect(scanLights({ chandeliers: 40, spots: 500 }, rect, id)).toHaveLength(66)
   })
+
+  // office 24fffda9 (2026-12-19): a six-sided room turned 61° in the plan. One spot was put on the
+  // ring's far corner, outside the room, and dropped: state.lights stayed empty.
+  const office: RoomGeometry = {
+    walls: [
+      { id: '0', length: 6500, elements: [] }, { id: '1', length: 3599, elements: [] },
+      { id: '2', length: 3201, elements: [] }, { id: '3', length: 400, elements: [] },
+      { id: '4', length: 3301, elements: [] }, { id: '5', length: 4000, elements: [] },
+    ],
+    vertices: [[3122, 7430], [0, 1729], [3157, 0], [4695, 2807], [5045, 2614], [6631, 5509]],
+  } as RoomGeometry
+  it('every counted spot is drawn in a room that is no rectangle (office 24fffda9)', () => {
+    expect(scanLights({ chandeliers: 0, spots: 1 }, office, id)).toHaveLength(1)
+    expect(scanLights({ chandeliers: 0, spots: 9 }, office, id)).toHaveLength(9)
+  })
 })

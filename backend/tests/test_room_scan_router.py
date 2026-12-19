@@ -391,3 +391,40 @@ def test_an_ordinary_scan_has_no_checks(ctx):
                        data={"room_json": _FIXTURE}, files=_usdz())
     assert resp.status_code == 200, resp.text
     assert resp.json()["room_scan"]["checks"] == []
+
+
+def _office_room_json() -> str:
+    """The real office 24fffda9 (2026-12-19) as the phone sent it, rebuilt from its stored raw."""
+    fix = json.loads((Path(__file__).parent / "fixtures" / "room_scan_24fffda9.json").read_text())
+    cap = fix["room_scan"]["raw"]["captured"]
+
+    def surf(s, cat):
+        d = list(s["dims"]) + [0.0] * (3 - len(s["dims"]))
+        return {"category": {cat: {}}, "confidence": s["c"], "dimensions": d, "transform": s["t"]}
+
+    return json.dumps({
+        "version": 1, "story": 0,
+        "walls": [surf(s, "wall") for s in cap["walls"]],
+        "doors": [surf(s, "door") for s in cap["doors"]],
+        "windows": [surf(s, "window") for s in cap["windows"]],
+        "openings": [],
+        "objects": [{**surf(o, o["category"]), "category": {o["category"]: {}},
+                     "attributes": o.get("attributes", [])} for o in cap["objects"]],
+    })
+
+
+def test_the_office_tv_is_not_stored_as_a_window(ctx):
+    client, room, db = ctx
+    db.add = MagicMock()
+    resp = client.post(f"/api/v1/rooms/{room.id}/room-scan",
+                       data={"room_json": _office_room_json()}, files=_usdz())
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    windows = [e for w in body["geometry"]["walls"] for e in w["elements"] if e["type"] == "deraza"]
+    assert [round(e["width"], 2) for e in windows] == [1.14]
+    assert body["openings_count"] == 2  # the door and the real window
+    scan = body["room_scan"]
+    assert [round(t["width"], 2) for t in scan["tv_windows"]] == [1.67]
+    assert any(o["category"] == "television" for o in scan["objects"])
+    # the raw capture keeps what RoomPlan said
+    assert len(scan["raw"]["openings"]) == 3

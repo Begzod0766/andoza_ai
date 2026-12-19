@@ -5,7 +5,7 @@ import { formatDecimal } from "@/lib/utils";
 import { oldWallOf, safeHex, type FinishCeiling, type FinishFloor, type FinishWall } from "@/lib/existingFinish";
 import { WallPatternEditor } from "./WallPatternEditor";
 
-const WALL_KINDS: FinishWall["kind"][] = ["paint", "oboy", "tile", "other"];
+const WALL_KINDS: FinishWall["kind"][] = ["paint", "oboy", "tile", "panel", "decor_plaster", "other"];
 const FLOOR_KINDS: FinishFloor["type"][] = ["laminate", "parquet", "tile", "linoleum", "carpet", "concrete"];
 const CEILING_KINDS: FinishCeiling["kind"][] = ["plain", "grid", "panels", "stretch", "other"];
 
@@ -13,8 +13,8 @@ export const FINISH_CHIP = "h-11 px-3 rounded-full text-xs border transition-col
 export const finishChipState = (on: boolean) =>
   on ? "border-brand bg-brand/10 text-accent font-semibold" : "border-line text-ink-muted hover:border-brand/50";
 
-/** A pattern is drawn (and edited) only on paint and «other» walls. */
-export const takesPattern = (kind: FinishWall["kind"]) => kind === "paint" || kind === "other";
+/** A pattern is drawn (and edited) only on paint, panel and «other» walls. */
+export const takesPattern = (kind: FinishWall["kind"]) => kind === "paint" || kind === "panel" || kind === "other";
 
 /** An old finish in words: the floor type, the ceiling kind, the wall kind (with its pattern,
  *  «Bo'yoq · Chiziqlar»), or «Kafel 1.5 m gacha». */

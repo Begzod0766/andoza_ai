@@ -289,7 +289,24 @@ def _angle_diff(a: float, b: float) -> float:
     return abs((a - b + math.pi) % (2 * math.pi) - math.pi)
 
 
-def match_scan_objects(objects: list[dict], rows: list, geometry: dict, kitchen: bool) -> list[ScanMatch]:
+#: A storage piece is in the size class only when its height is too (office 24fffda9, 2026-12-19:
+#: a 1.64 m bookcase became a 0.68 m TV stand of the same footprint). Other categories compare the
+#: footprint only: a bed's or a sofa's scanned height is not the catalog's headboard or backrest.
+_HEIGHT_CLASS_CATEGORIES = ("storage",)
+#: A piece made for children: the match only in a children's room (rooms.room_type "bolalar").
+_KIDS = re.compile(r"bolalar|\bkids?\b|детск|child", re.I)
+KIDS_ROOM_TYPES = ("bolalar",)
+
+
+def _height_in_class(r: Any, oh: float) -> bool:
+    hc = _num(r.height_cm)
+    if hc <= 0 or oh <= 0:
+        return True
+    return abs(math.log(hc / 100 / oh)) <= math.log(SIZE_CLASS_RATIO) + 1e-9
+
+
+def match_scan_objects(objects: list[dict], rows: list, geometry: dict, kitchen: bool,
+                       room_type: str | None = None) -> list[ScanMatch]:
     verts = [(_num(v[0]), _num(v[1])) for v in ((geometry or {}).get("vertices") or []) if len(v) >= 2]
     n = len(verts)
     mean_x = sum(v[0] for v in verts) / n if n else 0.0
@@ -388,6 +405,13 @@ def match_scan_objects(objects: list[dict], rows: list, geometry: dict, kitchen:
                 clash = rectangular and bool(_SHAPE["round_table"].search(r.name_uz or ""))
                 eligible = not clash and _in_size_class(
                     r, ol, os_, long_only=hits > 0 and any(st in _CORNER_SUBTYPES for st in subtypes))
+                if cat in _HEIGHT_CLASS_CATEGORIES:
+                    eligible = eligible and _height_in_class(r, b["h"])
+                # A TV stand is storage under a TV only; a kids' piece belongs in a kids' room.
+                if cat == "storage" and not under_tv and _role(r) == "tv_unit":
+                    eligible = False
+                if room_type not in KIDS_ROOM_TYPES and _KIDS.search(r.name_uz or ""):
+                    eligible = False
                 scored.append((s, r, hits - clash, rank, eligible))
         # A piece of the kind the object is (a desk, an office chair) comes first, then one of the
         # shape RoomPlan saw (a round table, a corner sofa), then the closest size; with no kind and
