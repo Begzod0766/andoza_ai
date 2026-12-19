@@ -208,3 +208,109 @@ async def test_a_photo_brightened_in_the_same_request_is_measured_from_its_base(
     assert flat != original
     assert bucket.files[KEY] not in (flat, original)
     assert (w.flattened, w.brightness, w.image_rev) == (True, 1.4, 1)
+
+
+# ── The suggestion follows the evened-out photo (spec 2026-12-20-wallpaper-auto-brightness) ──────
+
+AUTO_OF = "app.services.wallpaper_photo.auto_brightness"
+
+
+async def test_an_auto_brightness_is_measured_again_on_the_evened_out_photo(bucket):
+    from app.services.wallpaper_photo import tone_base_key_for
+
+    original = img.banded()
+    bucket.files[tone_base_key_for(KEY)] = original
+    bucket.files[KEY] = b"brightened with the upload's suggestion"
+    w = _row(brightness=1.4, brightness_auto=1.4, brightness_is_auto=True)
+    seen = []
+
+    def _auto(data):
+        seen.append(data)
+        return 1.25
+
+    with patch(AUTO_OF, side_effect=_auto):
+        out, _ = await _run(w)
+    assert out["status"] == "flattened"
+    flat = bucket.files[tone_base_key_for(KEY)]
+    assert seen == [flat]
+    assert (w.flattened, w.brightness, w.brightness_auto, w.brightness_is_auto) == (True, 1.25, 1.25, True)
+    assert bucket.files[KEY] not in (flat, original)
+
+
+async def test_a_suggestion_of_one_leaves_the_evened_out_photo_as_it_is(bucket):
+    from app.services.wallpaper_photo import tone_base_key_for
+
+    original = img.banded()
+    bucket.files[tone_base_key_for(KEY)] = original
+    bucket.files[KEY] = b"brightened"
+    w = _row(brightness=1.4, brightness_auto=1.4, brightness_is_auto=True)
+    with patch(AUTO_OF, return_value=1.0):
+        out, _ = await _run(w)
+    assert out["status"] == "flattened"
+    assert w.brightness == 1.0
+    # The picture is the evened-out photo itself, not brightened.
+    assert bucket.writes == [backup_key_for(KEY), KEY]
+    assert bucket.files[KEY] not in (b"brightened", original)
+
+
+async def test_a_hand_set_brightness_is_kept(bucket):
+    from app.services.wallpaper_photo import tone_base_key_for
+
+    bucket.files[tone_base_key_for(KEY)] = img.banded()
+    bucket.files[KEY] = b"brightened by hand"
+    w = _row(brightness=1.4, brightness_auto=1.6, brightness_is_auto=False)
+    with patch(AUTO_OF, return_value=1.25):
+        out, _ = await _run(w)
+    assert out["status"] == "flattened"
+    assert (w.brightness, w.brightness_auto, w.brightness_is_auto) == (1.4, 1.25, False)
+
+
+async def test_a_skipped_photo_keeps_its_suggestion(bucket):
+    from app.services.wallpaper_photo import tone_base_key_for
+
+    bucket.files[tone_base_key_for(KEY)] = img.even()
+    bucket.files[KEY] = b"brightened"
+    w = _row(brightness_auto=1.3, brightness_is_auto=True, brightness=1.3)
+    with patch(AUTO_OF, return_value=9.0) as auto:
+        out, _ = await _run(w)
+    assert out["status"] == "skipped"
+    auto.assert_not_called()
+    assert (w.brightness, w.brightness_auto) == (1.3, 1.3)
+
+
+class TestSuggestion:
+    """wallpaper_photo.suggest_brightness: what the form's slider starts from, measured on what the
+    upload will store (the evened-out copy when the automatic pass would make one)."""
+
+    async def test_a_banded_photo_is_measured_evened_out(self):
+        from app.services.wallpaper_photo import suggest_brightness
+
+        data = img.banded()
+        seen = []
+        with patch(AUTO_OF, side_effect=lambda d: seen.append(d) or 1.3):
+            assert await suggest_brightness(data) == 1.3
+        assert seen and seen[0] != data
+
+    async def test_an_even_photo_is_measured_as_it_is(self):
+        from app.services.wallpaper_photo import suggest_brightness
+
+        data = img.even()
+        seen = []
+        with patch(AUTO_OF, side_effect=lambda d: seen.append(d) or 1.1):
+            assert await suggest_brightness(data) == 1.1
+        assert seen == [data]
+
+    async def test_flatten_off_measures_the_photo_itself(self):
+        from app.services.wallpaper_photo import suggest_brightness
+
+        data = img.banded()
+        seen = []
+        with patch(AUTO_OF, side_effect=lambda d: seen.append(d) or 1.0):
+            await suggest_brightness(data, False)
+        assert seen == [data]
+
+    async def test_unreadable_raises(self):
+        from app.services.wallpaper_photo import FlattenUnavailable, suggest_brightness
+
+        with pytest.raises(FlattenUnavailable):
+            await suggest_brightness(b"not an image")

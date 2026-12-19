@@ -9,6 +9,10 @@ uploaded goes to ``wallpapers/pre-flatten/…`` first, the evened-out one replac
 key, ``flattened`` turns on and ``image_rev`` goes up (the URL's ``?v=``). Switching it off on the
 card puts the upload back, as for a hand-made switch.
 
+The server's brightness suggestion (``brightness_auto``) is measured again on the evened-out photo,
+and when the picture's brightness is that suggestion (``brightness_is_auto``) it takes the new value;
+a brightness the shop chose stays.
+
 Left alone: a photo that bands less than 5 %, stripes, a print whose banding repeats (its motif),
 one that the evened-out copy does not make clearly better, and a row that changed in the meantime
 (another photo, the switch already used by hand, or deleted).
@@ -74,6 +78,13 @@ async def run_auto_flatten(wallpaper_id: str, storage_key: str, session_factory=
                                 wallpaper_id, verdict.reason, verdict.before, verdict.after)
                     return {"status": "skipped", "reason": verdict.reason,
                             "before": verdict.before, "after": verdict.after}
+                # The suggestion follows the evened-out photo (spec 2026-12-20); the picture takes it
+                # only when the shop did not choose a brightness itself.
+                auto = await wallpaper_photo.measured_auto(flat)
+                if auto is not None:
+                    w.brightness_auto = auto
+                    if getattr(w, "brightness_is_auto", False):
+                        w.brightness = auto
                 await wallpaper_photo.write_flattened(w, original, flat)
             except Exception:  # noqa: BLE001 — unreadable, storage down: the upload stays as it came
                 logger.exception("wallpaper_auto_flatten_failed id=%s", wallpaper_id)

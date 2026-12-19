@@ -386,7 +386,8 @@ class TestOriginal:
         big = _photo(3000, 1500)
         u = _user()
         db = _as(u, [R(_store(u)), R(None), R(0)])
-        with patch(UPLOAD, side_effect=lambda data, key, content_type: f"/media/{key}") as up:
+        # The suggestion is pinned at 1: only the stored forms are under test here.
+        with patch(UPLOAD, side_effect=lambda data, key, content_type: f"/media/{key}") as up, _measure(1.0):
             res = client.post(URL, data=FORM, files={
                 "file": ("w.png", io.BytesIO(big), "image/png"),
                 "original": ("o.png", io.BytesIO(big + b"o"), "image/png"),
@@ -605,3 +606,255 @@ class TestBrightness:
             res = _patch(client, w.id, data=PNG, brightness="1.2")
         assert res.status_code == 200, res.text
         assert len(seen) == 1 and seen[0][0].endswith(".png") and seen[0][1:] == (1.0, 1.2)
+
+
+MEASURE = "app.routers.seller.measured_auto"
+BASE_AUTO = "app.routers.seller._base_auto"
+SUGGEST = "app.routers.seller.suggest_brightness"
+
+
+def _measure(value):
+    return patch(MEASURE, AsyncMock(return_value=value))
+
+
+class TestAutoBrightness:
+    """The server's own brightness suggestion (spec 2026-12-20-wallpaper-auto-brightness): applied
+    when the shop sends none with a new photo; a value the shop sends wins; old rows keep theirs."""
+
+    def test_create_without_brightness_applies_the_suggestion(self, client):
+        u = _user()
+        own = _store(u)
+        db = _as(u, [R(own), R(None), R(0)])
+        with patch(UPLOAD, return_value="/media/x.jpg"), _measure(1.55), \
+             patch(TONE, AsyncMock()) as tone, patch(AUTO):
+            res = _post(client)
+        assert res.status_code == 201, res.text
+        w = db.add.call_args.args[0]
+        tone.assert_awaited_once_with(w, 1.55)
+        assert (w.brightness_auto, w.brightness_is_auto) == (1.55, True)
+        body = res.json()
+        assert body["brightness_auto"] == 1.55 and body["brightness_is_auto"] is True
+
+    def test_create_with_a_suggestion_of_one_writes_nothing(self, client):
+        u = _user()
+        own = _store(u)
+        db = _as(u, [R(own), R(None), R(0)])
+        with patch(UPLOAD, return_value="/media/x.jpg"), _measure(1.0), \
+             patch(TONE, AsyncMock()) as tone, patch(AUTO):
+            res = _post(client)
+        assert res.status_code == 201, res.text
+        tone.assert_not_awaited()
+        w = db.add.call_args.args[0]
+        assert (w.brightness_auto, w.brightness_is_auto) == (1.0, True)
+
+    def test_create_with_brightness_wins_over_the_suggestion(self, client):
+        u = _user()
+        own = _store(u)
+        db = _as(u, [R(own), R(None), R(0)])
+        with patch(UPLOAD, return_value="/media/x.jpg"), _measure(1.55), \
+             patch(TONE, AsyncMock()) as tone, patch(AUTO):
+            res = _post(client, brightness="1.2")
+        assert res.status_code == 201, res.text
+        w = db.add.call_args.args[0]
+        tone.assert_awaited_once_with(w, 1.2)
+        assert (w.brightness_auto, w.brightness_is_auto) == (1.55, False)
+        assert res.json()["brightness_is_auto"] is False
+
+    def test_create_sending_the_suggested_value_counts_as_auto(self, client):
+        u = _user()
+        own = _store(u)
+        db = _as(u, [R(own), R(None), R(0)])
+        with patch(UPLOAD, return_value="/media/x.jpg"), _measure(1.55), \
+             patch(TONE, AsyncMock()), patch(AUTO):
+            assert _post(client, brightness="1.55").status_code == 201
+        assert db.add.call_args.args[0].brightness_is_auto is True
+
+    def test_create_unreadable_photo_keeps_one(self, client):
+        u = _user()
+        own = _store(u)
+        db = _as(u, [R(own), R(None), R(0)])
+        with patch(UPLOAD, return_value="/media/x.jpg"), _measure(None), \
+             patch(TONE, AsyncMock()) as tone, patch(AUTO):
+            res = _post(client)
+        assert res.status_code == 201, res.text
+        tone.assert_not_awaited()
+        w = db.add.call_args.args[0]
+        assert (w.brightness_auto, w.brightness_is_auto) == (None, False)
+        assert res.json()["brightness_auto"] is None
+
+    def test_create_flattened_measures_the_evened_out_base(self, client):
+        u = _user()
+        own = _store(u)
+        db = _as(u, [R(own), R(None), R(0)])
+        with patch(UPLOAD, return_value="/media/x.jpg"), _measure(0.9) as raw, \
+             patch("app.routers.seller.set_flattened", AsyncMock()), \
+             patch(BASE_AUTO, AsyncMock(return_value=1.3)), patch(TONE, AsyncMock()) as tone:
+            res = _post(client, flattened="true")
+        assert res.status_code == 201, res.text
+        raw.assert_not_awaited()
+        w = db.add.call_args.args[0]
+        tone.assert_awaited_once_with(w, 1.3)
+        assert w.brightness_auto == 1.3
+
+    def test_a_new_photo_without_brightness_applies_the_suggestion(self, client):
+        u = _user()
+        own = _store(u)
+        w = _wp(own, "pending", brightness=1.3, brightness_is_auto=False)
+        _as(u, [R(own), R(w), R(None)])
+        seen = []
+
+        async def _tone(row, b):
+            seen.append((row.brightness, b))
+
+        with patch(UPLOAD, return_value="/media/x.png"), _measure(1.45), \
+             patch(TONE, AsyncMock(side_effect=_tone)), patch(AUTO):
+            res = _patch(client, w.id, data=PNG)
+        assert res.status_code == 200, res.text
+        assert seen == [(1.0, 1.45)]
+        assert (w.brightness_auto, w.brightness_is_auto) == (1.45, True)
+
+    def test_a_new_photo_with_brightness_is_not_auto(self, client):
+        u = _user()
+        own = _store(u)
+        w = _wp(own, "pending", brightness=1.3)
+        _as(u, [R(own), R(w), R(None)])
+        with patch(UPLOAD, return_value="/media/x.png"), _measure(1.45), \
+             patch(TONE, AsyncMock()) as tone, patch(AUTO):
+            assert _patch(client, w.id, data=PNG, brightness="1.1").status_code == 200
+        tone.assert_awaited_once_with(w, 1.1)
+        assert (w.brightness_auto, w.brightness_is_auto) == (1.45, False)
+
+    def test_a_brightness_only_edit_turns_auto_off(self, client):
+        u = _user()
+        own = _store(u)
+        w = _wp(own, brightness=1.45, brightness_auto=1.45, brightness_is_auto=True)
+        _as(u, [R(own), R(w)])
+        with patch(TONE, AsyncMock()), patch(DESCRIBE), _measure(9) as m:
+            assert _patch(client, w.id, brightness="1.2").status_code == 200
+        m.assert_not_awaited()
+        assert (w.brightness_auto, w.brightness_is_auto) == (1.45, False)
+
+    def test_back_to_auto_uses_the_stored_suggestion(self, client):
+        u = _user()
+        own = _store(u)
+        w = _wp(own, brightness=1.2, brightness_auto=1.45, brightness_is_auto=False)
+        _as(u, [R(own), R(w)])
+        with patch(TONE, AsyncMock()) as tone, patch(DESCRIBE) as describe, \
+             patch(BASE_AUTO, AsyncMock()) as base:
+            res = _patch(client, w.id, auto_brightness="true")
+        assert res.status_code == 200, res.text
+        base.assert_not_awaited()
+        tone.assert_awaited_once_with(w, 1.45)
+        assert w.brightness_is_auto is True and w.status == "approved"
+        describe.assert_called_once()
+
+    def test_back_to_auto_on_an_old_row_measures_its_base(self, client):
+        """A row from before the suggestion has none stored: it is measured now, on the shop's ask."""
+        u = _user()
+        own = _store(u)
+        w = _wp(own, brightness=0.85)
+        _as(u, [R(own), R(w)])
+        with patch(TONE, AsyncMock()) as tone, patch(DESCRIBE), \
+             patch(BASE_AUTO, AsyncMock(return_value=1.0)):
+            res = _patch(client, w.id, auto_brightness="true")
+        assert res.status_code == 200, res.text
+        tone.assert_awaited_once_with(w, 1.0)
+        assert (w.brightness_auto, w.brightness_is_auto) == (1.0, True)
+        assert res.json()["brightness_auto"] == 1.0
+
+    def test_brightness_and_auto_together_is_422(self, client):
+        u = _user()
+        own = _store(u)
+        w = _wp(own)
+        _as(u, [R(own), R(w)])
+        with patch(TONE, AsyncMock()) as tone:
+            assert _patch(client, w.id, brightness="1.2", auto_brightness="true").status_code == 422
+        tone.assert_not_awaited()
+
+    def test_switching_flatten_re_measures_and_follows_when_auto(self, client):
+        u = _user()
+        own = _store(u)
+        w = _wp(own, "pending", brightness=1.45, brightness_auto=1.45, brightness_is_auto=True, flattened=False)
+
+        async def _switch(row, on):
+            row.flattened = on
+
+        _as(u, [R(own), R(w)])
+        with patch("app.routers.seller.set_flattened", AsyncMock(side_effect=_switch)), \
+             patch(BASE_AUTO, AsyncMock(return_value=1.3)), patch(TONE, AsyncMock()) as tone:
+            assert _patch(client, w.id, flattened="true").status_code == 200
+        tone.assert_awaited_once_with(w, 1.3)
+        assert w.brightness_auto == 1.3
+
+    def test_switching_flatten_keeps_a_hand_set_value(self, client):
+        u = _user()
+        own = _store(u)
+        w = _wp(own, "pending", brightness=1.2, brightness_auto=1.45, brightness_is_auto=False, flattened=False)
+
+        async def _switch(row, on):
+            row.flattened = on
+
+        _as(u, [R(own), R(w)])
+        with patch("app.routers.seller.set_flattened", AsyncMock(side_effect=_switch)), \
+             patch(BASE_AUTO, AsyncMock(return_value=1.3)), patch(TONE, AsyncMock()) as tone:
+            assert _patch(client, w.id, flattened="true").status_code == 200
+        tone.assert_not_awaited()
+        assert (w.brightness, w.brightness_auto) == (1.2, 1.3)
+
+    def test_old_rows_are_shown_with_no_suggestion(self, client):
+        u = _user()
+        own = _store(u)
+        w = _wp(own, brightness=0.85)
+        _as(u, [R(own), R(many=[w])])
+        res = client.get(URL)
+        assert res.status_code == 200, res.text
+        assert (res.json()[0]["brightness"], res.json()[0]["brightness_auto"], res.json()[0]["brightness_is_auto"]) == (0.85, None, False)
+
+
+class TestAutoBrightnessEndpoint:
+    """POST /seller/wallpapers/auto-brightness: the suggestion for a photo the form holds; stores
+    nothing."""
+
+    def test_answers_the_suggestion(self, client):
+        u = _user()
+        _as(u, [R(_store(u))])
+        with patch(SUGGEST, AsyncMock(return_value=1.55)) as s, patch(UPLOAD) as up:
+            res = client.post(f"{URL}/auto-brightness", files={"image": ("w.jpg", io.BytesIO(JPEG), "image/jpeg")})
+        assert res.status_code == 200, res.text
+        assert res.json() == {"brightness": 1.55}
+        assert s.await_args.args == (JPEG, None)
+        up.assert_not_called()
+
+    def test_passes_the_flatten_choice(self, client):
+        u = _user()
+        _as(u, [R(_store(u))])
+        with patch(SUGGEST, AsyncMock(return_value=1.0)) as s:
+            res = client.post(f"{URL}/auto-brightness", data={"flattened": "false"},
+                              files={"image": ("w.jpg", io.BytesIO(JPEG), "image/jpeg")})
+        assert res.status_code == 200
+        assert s.await_args.args == (JPEG, False)
+
+    def test_real_photo_end_to_end(self, client):
+        u = _user()
+        _as(u, [R(_store(u))])
+        res = client.post(f"{URL}/auto-brightness", files={"image": ("w.jpg", io.BytesIO(_real_jpeg()), "image/jpeg")})
+        assert res.status_code == 200, res.text
+        assert 0.6 <= res.json()["brightness"] <= 1.8
+
+    def test_unreadable_is_422(self, client):
+        u = _user()
+        _as(u, [R(_store(u))])
+        res = client.post(f"{URL}/auto-brightness", files={"image": ("w.jpg", io.BytesIO(JPEG), "image/jpeg")})
+        assert res.status_code == 422
+
+    def test_not_an_image_is_415(self, client):
+        u = _user()
+        _as(u, [R(_store(u))])
+        res = client.post(f"{URL}/auto-brightness", files={"image": ("w.txt", io.BytesIO(b"x"), "text/plain")})
+        assert res.status_code == 415
+
+    def test_unapproved_shop_is_403(self, client):
+        u = _user()
+        _as(u, [R(_store(u, status="pending"))])
+        res = client.post(f"{URL}/auto-brightness", files={"image": ("w.jpg", io.BytesIO(_real_jpeg()), "image/jpeg")})
+        assert res.status_code == 403

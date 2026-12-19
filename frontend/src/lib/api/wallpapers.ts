@@ -41,6 +41,10 @@ export interface Wallpaper {
   brightness?: number;
   /** The picture without the brightness step (for a live preview of another value); null at 1. */
   brightness_base_url?: string | null;
+  /** The server's suggested brightness for this picture; null for oboys added before it existed. */
+  brightness_auto?: number | null;
+  /** `brightness` is that suggestion (it follows the photo if it is evened out later). */
+  brightness_is_auto?: boolean;
 }
 
 /** Every wallpaper anyone has uploaded. The library is global and permanent. */

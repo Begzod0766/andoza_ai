@@ -89,3 +89,83 @@ def test_apply_brightness_keeps_transparency():
 
 def test_unreadable_is_none():
     assert apply_brightness(b"not an image", 1.2) is None
+
+
+# ── The automatic suggestion (spec 2026-12-20-wallpaper-auto-brightness) ─────────────────────────
+
+from app.services.wallpaper_tone import AUTO_TARGET, auto_brightness  # noqa: E402
+
+
+def _grey(level: int, light: int | None = None, mode: str = "RGB") -> bytes:
+    """A photo mostly at *level*, with 10 % of it at *light* (its bright spots, the p95)."""
+    a = np.full((100, 100, 3), level, np.uint8)
+    if light is not None:
+        a[:10] = light
+    buf = io.BytesIO()
+    Image.fromarray(a).convert(mode).save(buf, "PNG")
+    return buf.getvalue()
+
+
+def _toned_p95(data: bytes, b: float) -> float:
+    out = apply_brightness(data, b)
+    a = np.asarray(Image.open(io.BytesIO(out.data)).convert("L"), dtype=np.float64)
+    return float(np.percentile(a, 95))
+
+
+def test_auto_target_is_near_white():
+    assert 235 <= AUTO_TARGET <= 240
+
+
+def test_a_grey_photographed_white_is_brightened_to_near_white():
+    """«Almaty» (prod 2026-12-19, evened out): mean 147, p95 163 → about 1.55."""
+    data = _grey(147, 163)
+    b = auto_brightness(data)
+    assert b == pytest.approx(1.55)
+    assert 232 <= _toned_p95(data, b) <= 242
+
+
+def test_a_white_photo_already_bright_stays_as_it_is():
+    """«home» (prod, evened out): p95 247 → the raw value 0.955 is within 0.05 of 1."""
+    assert auto_brightness(_grey(226, 247)) == 1.0
+
+
+def test_a_too_bright_photo_is_darkened():
+    assert auto_brightness(_grey(250, 255)) == 0.95  # 236/255 = 0.925 → 0.95 (rounded to 0.05)
+
+
+def test_within_the_dead_band_is_one():
+    assert auto_brightness(_grey(243)) == 1.0  # 0.971
+    assert auto_brightness(_grey(240)) == 1.0  # 0.983
+    assert auto_brightness(_grey(230)) == 1.1  # 1.106: outside the band
+
+
+@pytest.mark.parametrize("level,expected", [(0, 1.8), (20, 1.8), (255, 0.95)])
+def test_clamped_to_the_range(level, expected):
+    assert auto_brightness(_grey(level)) == expected
+
+
+def test_a_dark_paper_is_brought_up_but_stays_in_range():
+    b = auto_brightness(_grey(60, 90))
+    assert BRIGHTNESS_MIN <= b <= BRIGHTNESS_MAX and b == 1.8
+
+
+@pytest.mark.parametrize("level", [40, 100, 150, 180, 200, 215, 240])
+def test_on_the_grid(level):
+    b = auto_brightness(_grey(level))
+    assert BRIGHTNESS_MIN <= b <= BRIGHTNESS_MAX
+    assert round(b * 20) == pytest.approx(b * 20)
+
+
+def test_transparent_pixels_do_not_count():
+    a = np.zeros((100, 100, 4), np.uint8)
+    a[..., :3] = 160
+    a[:50, :, 3] = 255  # half the picture, the rest fully transparent white
+    a[50:, :, :3] = 255
+    buf = io.BytesIO()
+    Image.fromarray(a, "RGBA").save(buf, "PNG")
+    assert auto_brightness(buf.getvalue()) == auto_brightness(_grey(160))
+
+
+def test_unreadable_raises():
+    with pytest.raises(ValueError):
+        auto_brightness(b"not an image")
