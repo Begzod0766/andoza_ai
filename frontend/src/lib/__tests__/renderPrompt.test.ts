@@ -189,3 +189,75 @@ describe('light and papered walls (renders 2026-12-13 came out dark)', () => {
     expect(textureUrls(scene())).toEqual([])
   })
 })
+
+describe('lights follow their mount and the room (render 2026-12-19: «bathroom ceiling light» in a living room)', () => {
+  // The Anjan room: two sconces and a bath light bar, all on wall A.
+  const anjanLights = [
+    { xMm: 1584, zMm: 2044, type: 'bra', wallId: 'A' },
+    { xMm: 1460, zMm: 1918, type: 'bra', wallId: 'A' },
+    { xMm: 1460, zMm: 1918, type: 'bath', wallId: 'A' },
+  ]
+
+  it('a wall light bar is never a ceiling fixture, and outside a bathroom it is not a bathroom light', () => {
+    const p = buildRenderPrompt(scene({ roomType: 'mehmonxona', lights: anjanLights }))
+    expect(p).toContain('ceiling with no light fixtures')
+    expect(p).not.toContain('bathroom')
+    expect(p).toContain('two wall sconces and one wall-mounted linear light')
+  })
+
+  it('in a bathroom the same fixture is the vanity light', () => {
+    const p = buildRenderPrompt(scene({ roomType: 'hammom', lights: [{ xMm: 1000, zMm: 0, type: 'bath', wallId: 'A' }] }))
+    expect(p).toContain('ceiling with no light fixtures')
+    expect(p).toContain('one wall-mounted bathroom vanity light')
+  })
+
+  it('recessed and track fixtures still count as ceiling ones', () => {
+    const p = buildRenderPrompt(scene({ lights: [{ xMm: 1000, zMm: 1000, type: 'downlight' }, { xMm: 2000, zMm: 1000, type: 'track' }] }))
+    expect(p).toContain('with only one recessed downlight and one track light')
+  })
+})
+
+describe('a photo wallpaper is described from its photo (Anjan, 2026-12-19)', () => {
+  const paper = { kind: 'texture', url: '/media/wallpapers/anjan.jpg', color: '#ffffff', repeatX: 1, repeatY: 1, offsetX: 0, offsetY: 0, rotation: 0 } as const
+  const papered = (over: Partial<PromptScene> = {}) => scene({
+    designState: { ...DEFAULT_DESIGN_STATE, wallCoverings: { ALL: paper }, floorType: 'parquet', floorConfigured: true } as DesignState,
+    ...over,
+  })
+  // Measured from the prod photo (256 px sample): ground, the 8 % darkest and the 8 % lightest pixels.
+  const anjan = { base: '#d2ccc2', dark: '#c3bbb0', light: '#ded9d0', std: 7.9 }
+
+  it('names the ground and the colours of the drawing, not just «beige wallpaper»', () => {
+    const out = buildRenderPrompt(papered({ textureProfiles: { [paper.url]: anjan } }))
+    expect(out).toContain('all walls with warm light grey wallpaper with a subtle taupe and off-white pattern')
+    expect(out).not.toContain('beige')
+  })
+
+  it('a strong drawing is called distinct, and a plain paper has no pattern words', () => {
+    const bold = { base: '#a5a9ab', dark: '#7b8082', light: '#c2c8c9', std: 18.3 }
+    expect(buildRenderPrompt(papered({ textureProfiles: { [paper.url]: bold } }))).toMatch(/wallpaper with a distinct [a-z ]+ pattern/)
+    const plain = { base: '#adb1b1', dark: '#a9adad', light: '#b1b5b5', std: 2.5 }
+    const out = buildRenderPrompt(papered({ textureProfiles: { [paper.url]: plain } }))
+    expect(out).toContain('all walls with plain light grey wallpaper')
+    expect(out).not.toContain('pattern')
+  })
+
+  it('a drawing in the ground colour itself is tone-on-tone', () => {
+    const grey = { base: '#878a89', dark: '#7a7c7b', light: '#969999', std: 7.5 }
+    expect(buildRenderPrompt(papered({ textureProfiles: { [paper.url]: grey } }))).toContain('grey wallpaper with a subtle tone-on-tone pattern')
+  })
+
+  it('a tinted paper keeps its own tint and says nothing about the photo', () => {
+    const tinted = papered({ textureProfiles: { [paper.url]: anjan } })
+    tinted.designState = { ...tinted.designState, wallCoverings: { ALL: { ...paper, color: '#6D6A41' } } } as DesignState
+    const out = buildRenderPrompt(tinted)
+    expect(out).toContain('all walls with olive wallpaper')
+    expect(out).not.toContain('taupe')
+  })
+
+  it('pale low-chroma warm colours are warm light grey, mid ones taupe; real beige stays beige', () => {
+    expect(colourWord('#d1ccc1')).toBe('warm light grey')
+    expect(colourWord('#c3bbb0')).toBe('taupe')
+    expect(colourWord('#E7DAC9')).toBe('beige')
+    expect(colourWord('#e8e2d6')).toBe('beige')
+  })
+})

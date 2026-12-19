@@ -20,6 +20,7 @@ import {
 } from "@/lib/api";
 import type { Room } from "@/lib/api";
 import { useTranslation } from "react-i18next";
+import { noteRoomSaved } from "@/lib/roomThumbnailRefresh";
 import { useRoomStore, computeFloorArea } from "@/store/roomStore";
 import { effectiveRoomType } from "@/lib/roomType";
 import { usePlumbingPricesLoad } from "./usePlumbingPricesLoad";
@@ -356,6 +357,8 @@ export default function StudioPage() {
           useRoomStore.getState().markSaved();
           setSaveStatus('saved');
           trackRoomSaved();
+          // The card follows the saved design while the 3D view is open (lib/roomThumbnailRefresh).
+          noteRoomSaved(roomId);
           loadedAtRef.current = saved.updated_at ?? loadedAtRef.current;
           // The fetched room is the saved one now. Leaving for the estimate (its own page)
           // unmounts the studio, and the room stays fresh in the cache for minutes: coming
