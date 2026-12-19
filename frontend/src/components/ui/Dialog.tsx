@@ -15,6 +15,8 @@ interface DialogProps {
   className?: string
   /** Follow the app's day/night theme (the default); false keeps the old fixed white sheet. */
   themed?: boolean
+  /** No ✕: a question that must be answered with one of its own buttons. */
+  hideClose?: boolean
 }
 
 // ─── Component ────────────────────────────────────────────────────────────────
@@ -30,7 +32,7 @@ interface DialogProps {
  * </Dialog>
  * ```
  */
-export function Dialog({ open, onOpenChange, title, description, children, className, themed = true }: DialogProps) {
+export function Dialog({ open, onOpenChange, title, description, children, className, themed = true, hideClose = false }: DialogProps) {
   const { t } = useTranslation()
   return (
     <RadixDialog.Root open={open} onOpenChange={onOpenChange}>
@@ -59,14 +61,16 @@ export function Dialog({ open, onOpenChange, title, description, children, class
                 </RadixDialog.Description>
               )}
             </div>
-            <RadixDialog.Close asChild>
-              <button
-                aria-label={t('common.yopish')}
-                className={cn('transition-colors rounded p-1 -mr-1 -mt-1', themed ? 'text-ink-muted hover:text-ink' : 'text-neutral-400 hover:text-neutral-700')}
-              >
-                <X size={18} />
-              </button>
-            </RadixDialog.Close>
+            {!hideClose && (
+              <RadixDialog.Close asChild>
+                <button
+                  aria-label={t('common.yopish')}
+                  className={cn('transition-colors rounded p-1 -mr-1 -mt-1', themed ? 'text-ink-muted hover:text-ink' : 'text-neutral-400 hover:text-neutral-700')}
+                >
+                  <X size={18} />
+                </button>
+              </RadixDialog.Close>
+            )}
           </div>
           <div className="p-5">{children}</div>
         </RadixDialog.Content>

@@ -17,3 +17,12 @@ export function roomCopyStamp(roomId: string | undefined): { current: string | n
     },
   }
 }
+
+/**
+ * This tab wrote room `roomId` and the server answered with `at`. The stamp follows only when it is
+ * that room's: the studio holds it, and must not refuse its own next save because of this tab's own
+ * write (tashqi tahlil 01, 2026-12-20). Another room's write changes nothing.
+ */
+export function noteOwnRoomWrite(roomId: string, at: string): void {
+  if (last?.id === roomId) last = { id: roomId, at }
+}

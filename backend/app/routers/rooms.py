@@ -10,7 +10,7 @@ from uuid import UUID
 import structlog
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile, status
 from fastapi.responses import Response
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from app.i18n import translate_detail
 from app.api.v1.deps import CurrentUser, DbSession
@@ -73,12 +73,19 @@ async def _get_owned_apartment(apartment_id: UUID, user_id: object, db: DbSessio
     return apartment
 
 
-async def _get_owned_room(room_id: UUID, user_id: object, db: DbSession) -> Room:
-    result = await db.execute(
+async def _get_owned_room(
+    room_id: UUID, user_id: object, db: DbSession, *, for_update: bool = False
+) -> Room:
+    query = (
         select(Room)
         .join(Apartment, Room.apartment_id == Apartment.id)
         .where(Room.id == room_id, Apartment.user_id == user_id, Room.deleted == False)
     )
+    if for_update:
+        # Row lock until commit: a second guarded PATCH waits here, then reads the first one's
+        # updated_at and is refused, instead of passing the check on a stale read.
+        query = query.with_for_update(of=Room).execution_options(populate_existing=True)
+    result = await db.execute(query)
     room = result.scalar_one_or_none()
     if room is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Room not found")
@@ -380,7 +387,9 @@ async def get_room(room_id: UUID, db: DbSession, current_user: CurrentUser, requ
 async def update_room(
     room_id: UUID, body: RoomUpdate, db: DbSession, current_user: CurrentUser, request: Request
 ) -> RoomOut:
-    room = await _get_owned_room(room_id, current_user.id, db)
+    room = await _get_owned_room(
+        room_id, current_user.id, db, for_update=body.expected_updated_at is not None
+    )
 
     if body.expected_updated_at is not None:
         expected = body.expected_updated_at
@@ -482,8 +491,15 @@ async def upload_room_thumbnail(
     old_key = room.thumbnail_key
     # S3 hands back an absolute URL; local storage a key under MEDIA_ROOT —
     # same shape the wallpaper library stores, so public_url() handles both.
-    room.thumbnail_key = stored_url if stored_url.startswith("http") else key
-    await db.flush()
+    new_key = stored_url if stored_url.startswith("http") else key
+    # updated_at is written back as it was: a card picture is not an edit, and moving it made the
+    # studio's next guarded save (expected_updated_at, tashqi tahlil 01) refuse its own room.
+    await db.execute(
+        update(Room)
+        .where(Room.id == room.id)
+        .values(thumbnail_key=new_key, updated_at=Room.updated_at)
+        .execution_options(synchronize_session=False)
+    )
     await db.refresh(room)
 
     if old_key and old_key != room.thumbnail_key:
