@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Dialog } from "@/components/ui/Dialog";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
+import { PriceInput } from "@/components/ui/PriceInput";
 import { updateMyModel, type SellerModel } from "@/lib/api";
 import { StyleChips } from "@/components/dokon/StyleChips";
 import { knownStyles, stylesPatch, type FurnitureStyle } from "@/lib/furnitureStyles";
@@ -51,7 +52,7 @@ export function ModelEditDialog({
         className="space-y-4"
       >
         <Input themed label={t("dokon.admin.nomi")} value={name} onChange={(e) => setName(e.target.value)} />
-        <Input themed label={t("dokon.admin.narxi_som")} type="number" min={0} value={price} onChange={(e) => setPrice(e.target.value)} />
+        <PriceInput themed label={t("dokon.admin.narxi_som")} value={price} onValueChange={setPrice} />
         <StyleChips value={styles} onChange={setStyles} />
         {error && <p role="alert" className="text-sm text-red-500">{formErrorText(t, error)}</p>}
         <div className="flex justify-end gap-2 pt-2">

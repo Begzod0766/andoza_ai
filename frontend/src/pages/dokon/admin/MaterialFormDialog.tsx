@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Dialog } from "@/components/ui/Dialog";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
+import { PriceInput } from "@/components/ui/PriceInput";
 import { Select } from "@/components/ui/Select";
 import {
   MATERIAL_CATEGORIES, MATERIAL_UNITS, PACK_UNITS, SMETA_KEYS, createAdminMaterial, updateAdminMaterial,
@@ -135,7 +136,7 @@ export function MaterialFormDialog({ open, onOpenChange, material, stores, onSav
             <option value="">{t("dokon.admin.tanlang")}</option>
             {MATERIAL_UNITS.map((u) => <option key={u.id} value={u.id}>{t(u.labelKey)}</option>)}
           </Select>
-          <Input themed label={t("dokon.admin.narxi_som")} type="number" min={0} value={priceStr} onChange={(e) => setPriceStr(e.target.value)} />
+          <PriceInput themed label={t("dokon.admin.narxi_som")} value={priceStr} onValueChange={setPriceStr} />
         </div>
 
         <div className="grid grid-cols-2 gap-3">
