@@ -488,3 +488,120 @@ class TestRapport:
         res = _patch(client, w.id, rapport_cm="0")
         assert res.status_code == 200, res.text
         assert w.rapport_cm is None and res.json()["rapport_cm"] is None
+
+
+TONE = "app.routers.seller.set_brightness"
+DESCRIBE = "app.routers.seller.enqueue_describe_after_commit"
+AUTO = "app.routers.seller.auto_flatten_after_commit"
+
+
+class TestBrightness:
+    """The shop's brightness slider (spec 2026-12-19-wallpaper-brightness): 0.6–1.8, applied on
+    the server; a tone-only edit of a live oboy keeps it live (the picture itself is the same)."""
+
+    def test_create_with_brightness(self, client):
+        u = _user()
+        own = _store(u)
+        db = _as(u, [R(own), R(None), R(0)])
+        with patch(UPLOAD, return_value="/media/x.jpg"), patch(TONE, AsyncMock()) as tone, patch(AUTO):
+            res = _post(client, brightness="1.5")
+        assert res.status_code == 201, res.text
+        tone.assert_awaited_once()
+        assert tone.await_args.args[0] is db.add.call_args.args[0] and tone.await_args.args[1] == 1.5
+
+    def test_create_without_brightness_does_not_tone(self, client):
+        u = _user()
+        own = _store(u)
+        _as(u, [R(own), R(None), R(0)])
+        with patch(UPLOAD, return_value="/media/x.jpg"), patch(TONE, AsyncMock()) as tone, patch(AUTO):
+            res = _post(client)
+        assert res.status_code == 201, res.text
+        tone.assert_not_awaited()
+        assert res.json()["brightness"] == 1.0 and res.json()["brightness_base_url"] is None
+
+    @pytest.mark.parametrize("bad", ["0.59", "1.81", "0", "abc"])
+    def test_create_rejects_out_of_range(self, client, bad):
+        u = _user()
+        own = _store(u)
+        _as(u, [R(own), R(None), R(0)])
+        with patch(UPLOAD) as up, patch(TONE, AsyncMock()) as tone:
+            res = _post(client, brightness=bad)
+        assert res.status_code == 422
+        up.assert_not_called()
+        tone.assert_not_awaited()
+
+    def test_patch_brightness_on_approved_stays_approved_and_is_described_again(self, client):
+        u = _user()
+        own = _store(u)
+        w = _wp(own, brightness=1.0, image_rev=0)
+        _as(u, [R(own), R(w)])
+
+        async def _tone(row, b):
+            row.brightness, row.image_rev = b, row.image_rev + 1
+
+        with patch(TONE, AsyncMock(side_effect=_tone)) as tone, patch(DESCRIBE) as describe:
+            res = _patch(client, w.id, brightness="1.4")
+        assert res.status_code == 200, res.text
+        tone.assert_awaited_once_with(w, 1.4)
+        assert (w.status, w.moderation_note) == ("approved", None)
+        describe.assert_called_once()
+        body = res.json()
+        assert body["brightness"] == 1.4 and body["status"] == "approved"
+        assert body["url"].endswith("/wallpapers/old.jpg?v=1")
+        assert body["brightness_base_url"].endswith("/wallpapers/pre-tone/old.jpg?v=1")
+
+    def test_patch_out_of_range_is_422(self, client):
+        u = _user()
+        own = _store(u)
+        w = _wp(own)
+        _as(u, [R(own), R(w)])
+        with patch(TONE, AsyncMock()) as tone:
+            assert _patch(client, w.id, brightness="2").status_code == 422
+        tone.assert_not_awaited()
+
+    def test_patch_unreadable_is_422(self, client):
+        from app.services.wallpaper_photo import FlattenUnavailable
+
+        u = _user()
+        own = _store(u)
+        w = _wp(own)
+        _as(u, [R(own), R(w)])
+        with patch(TONE, AsyncMock(side_effect=FlattenUnavailable("x"))):
+            assert _patch(client, w.id, brightness="1.3").status_code == 422
+
+    def test_patch_without_brightness_does_not_tone(self, client):
+        u = _user()
+        own = _store(u)
+        w = _wp(own, brightness=1.3)
+        _as(u, [R(own), R(w)])
+        with patch(TONE, AsyncMock()) as tone:
+            res = _patch(client, w.id, name="Yangi")
+        assert res.status_code == 200
+        tone.assert_not_awaited()
+        assert res.json()["brightness"] == 1.3
+
+    def test_a_new_photo_starts_at_one(self, client):
+        u = _user()
+        own = _store(u)
+        w = _wp(own, "pending", brightness=1.3)
+        _as(u, [R(own), R(w), R(None)])
+        with patch(UPLOAD, return_value="/media/x.png"), patch(TONE, AsyncMock()) as tone, patch(AUTO):
+            res = _patch(client, w.id, data=PNG)
+        assert res.status_code == 200, res.text
+        tone.assert_not_awaited()
+        assert w.brightness == 1.0
+
+    def test_a_new_photo_with_brightness(self, client):
+        u = _user()
+        own = _store(u)
+        w = _wp(own, "pending", brightness=1.3)
+        _as(u, [R(own), R(w), R(None)])
+        seen = []
+
+        async def _tone(row, b):
+            seen.append((row.storage_key, row.brightness, b))
+
+        with patch(UPLOAD, return_value="/media/x.png"), patch(TONE, AsyncMock(side_effect=_tone)), patch(AUTO):
+            res = _patch(client, w.id, data=PNG, brightness="1.2")
+        assert res.status_code == 200, res.text
+        assert len(seen) == 1 and seen[0][0].endswith(".png") and seen[0][1:] == (1.0, 1.2)

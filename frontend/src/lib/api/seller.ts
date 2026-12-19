@@ -146,6 +146,8 @@ export interface UploadMyWallpaperInput {
   rapportCm?: number | null;
   /** «Fotoni tekislash»: even out the photo's own light. Absent: left as it is. */
   flattened?: boolean;
+  /** Brightness 0.6–1.8 applied on the server (1 = as is). Absent: 1 on a new oboy, unchanged on an edit. */
+  brightness?: number;
 }
 
 export async function listMyWallpapers(): Promise<Wallpaper[]> {
@@ -162,6 +164,7 @@ export async function uploadMyWallpaper(input: UploadMyWallpaperInput): Promise<
   form.append("total_length_m", String(input.totalLengthM));
   if (input.rapportCm) form.append("rapport_cm", String(input.rapportCm));
   if (input.flattened) form.append("flattened", "true");
+  if (input.brightness !== undefined) form.append("brightness", String(input.brightness));
   return apiClient<Wallpaper>("/seller/wallpapers", { method: "POST", body: form });
 }
 
@@ -178,6 +181,7 @@ export async function updateMyWallpaper(
   if (patch.totalLengthM !== undefined) form.append("total_length_m", String(patch.totalLengthM));
   if (patch.rapportCm !== undefined) form.append("rapport_cm", String(patch.rapportCm ?? 0));
   if (patch.flattened !== undefined) form.append("flattened", String(patch.flattened));
+  if (patch.brightness !== undefined) form.append("brightness", String(patch.brightness));
   return apiClient<Wallpaper>(`/seller/wallpapers/${encodeURIComponent(id)}`, { method: "PATCH", body: form });
 }
 

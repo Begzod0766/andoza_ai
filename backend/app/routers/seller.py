@@ -45,7 +45,8 @@ from app.services.admin_notify import notify_admin
 from app.services.push import notify
 from app.services.wallpaper_cleanup import CleanupError, clean_wallpaper
 from app.services.wallpaper_flatten_queue import auto_flatten_after_commit
-from app.services.wallpaper_photo import FlattenUnavailable, set_flattened
+from app.services.wallpaper_photo import FlattenUnavailable, set_brightness, set_flattened
+from app.services.wallpaper_tone import BRIGHTNESS_MAX, BRIGHTNESS_MIN
 from app.schemas.wallpaper import WallpaperOut
 from app.schemas.seller import (
     FURNITURE_CATEGORIES,
@@ -560,6 +561,8 @@ async def create_wallpaper(
     # Absent: the photo is measured in the background and evened out only if it bands
     # (app.tasks.wallpaper_flatten). An explicit false: left as uploaded.
     flattened: bool | None = Form(default=None),
+    # The shop's brightness slider (app.services.wallpaper_tone): absent = 1, the photo as it is.
+    brightness: float | None = Form(default=None, ge=BRIGHTNESS_MIN, le=BRIGHTNESS_MAX),
 ) -> WallpaperOut:
     store = await _require_approved_store(db, current_user)
     name = _clean_wallpaper_name(name)
@@ -585,7 +588,11 @@ async def create_wallpaper(
         await _switch_flattened(w, True)
         await db.flush()
     elif flattened is None:
+        # Measures the picture before the brightness step (wallpaper_photo.current_base).
         auto_flatten_after_commit(db, w)
+    if brightness is not None:
+        await _set_brightness(w, brightness)
+        await db.flush()
     await db.refresh(w, attribute_names=["created_at"])
     logger.info("seller_wallpaper_added", id=str(w.id), store_id=str(store.id), user_id=str(current_user.id))
     notify_admin(
@@ -613,6 +620,10 @@ async def update_wallpaper(
     # Absent leaves the «Fotoni tekislash» switch as it is; with a new photo, absent lets the
     # background pass measure it (app.tasks.wallpaper_flatten) and an explicit false does not.
     flattened: bool | None = Form(default=None),
+    # The shop's brightness slider (app.services.wallpaper_tone). Absent leaves it as it is; a new
+    # photo without it starts at 1. Allowed on a live oboy too and does NOT send it back for review:
+    # the picture is the same photo (same sha256), only its tone changes.
+    brightness: float | None = Form(default=None, ge=BRIGHTNESS_MIN, le=BRIGHTNESS_MAX),
 ) -> WallpaperOut:
     store, w = await _own_wallpaper(db, current_user, wallpaper_id)
     if original is not None and file is None:
@@ -645,10 +656,13 @@ async def update_wallpaper(
         w.original_storage_key = None
         if original is not None:
             w.original_storage_key, _ = await _store_wallpaper_image(original, original_data, _ORIGINALS_FOLDER)
-        # A new picture under a new key, stored as it came: the switch starts over for it.
+        # A new picture under a new key, stored as it came: the switch and the slider start over.
         w.flattened = False
+        w.brightness = 1.0
     if flattened is not None:
         await _switch_flattened(w, flattened)
+    if brightness is not None:
+        await _set_brightness(w, brightness)
     for field, value in (("name", name), ("price_uzs", price_uzs), ("width_cm", width_cm), ("total_length_m", total_length_m)):
         if value is not None:
             setattr(w, field, value)
@@ -664,8 +678,8 @@ async def update_wallpaper(
             auto_flatten_after_commit(db, w)
     else:
         await db.flush()
-    if w.status == "approved" and (flattened is not None or new_image is not None):
-        # The picture changed on a live oboy: described again for the AI designer.
+    if w.status == "approved" and (flattened is not None or new_image is not None or brightness is not None):
+        # The picture changed on a live oboy: described again for the AI designer (ai_colors).
         enqueue_describe_after_commit(db, "oboy", str(w.id))
     logger.info("seller_wallpaper_updated", id=str(w.id), user_id=str(current_user.id))
     if resubmit:
@@ -682,6 +696,13 @@ async def _switch_flattened(w: Wallpaper, on: bool) -> None:
         await set_flattened(w, on)
     except FlattenUnavailable as exc:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Bu rasmni tekislab bo'lmadi") from exc
+
+
+async def _set_brightness(w: Wallpaper, b: float) -> None:
+    try:
+        await set_brightness(w, b)
+    except FlattenUnavailable as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Rasm yorqinligini o'zgartirib bo'lmadi") from exc
 
 
 @router.delete("/wallpapers/{wallpaper_id}", status_code=status.HTTP_204_NO_CONTENT, summary="Remove one of the caller's wallpapers")

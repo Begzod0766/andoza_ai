@@ -10,13 +10,14 @@ from sqlalchemy.orm import selectinload
 
 from app.i18n import translate_detail
 from app.api.v1.deps import AdminUser, CurrentUser, DbSession
-from app.core.storage import absolute_media_url, delete_file, upload_file
+from app.core.storage import absolute_media_url, delete_file, storage_key_from, upload_file
 from app.models.store import Store, in_open_shop
 from app.models.wallpaper import Wallpaper
 from app.schemas.wallpaper import WallpaperOut, WallpaperUpdate
 from app.services.wallpaper_optimize import stored_form
 from app.services.wallpaper_flatten_queue import auto_flatten_after_commit
-from app.services.wallpaper_photo import FlattenUnavailable, served_url, set_flattened
+from app.services.wallpaper_photo import FlattenUnavailable, served_url, set_flattened, tone_base_key_for
+from app.services.wallpaper_tone import is_neutral
 from app.services.product_describe_queue import enqueue_describe_after_commit
 
 logger = structlog.get_logger(__name__)
@@ -77,6 +78,16 @@ async def read_wallpaper_image(file: UploadFile) -> bytes:
     return file_bytes
 
 
+def _tone_base_url(w: Wallpaper, request: Request) -> str | None:
+    """Where the picture without the brightness step is (rewritten in place too, so ?v= as well)."""
+    if is_neutral(w.brightness):
+        return None
+    key = storage_key_from(w.storage_key or "")
+    if not key or key.startswith(("http://", "https://")):
+        return None
+    return served_url(absolute_media_url(request, tone_base_key_for(key)), w.image_rev)
+
+
 def _out(w: Wallpaper, request: Request) -> WallpaperOut:
     return WallpaperOut(
         id=w.id,
@@ -98,6 +109,8 @@ def _out(w: Wallpaper, request: Request) -> WallpaperOut:
         moderation_note=w.moderation_note,
         created_at=w.created_at,
         flattened=bool(w.flattened),
+        brightness=1.0 if is_neutral(w.brightness) else float(w.brightness),
+        brightness_base_url=_tone_base_url(w, request),
     )
 
 

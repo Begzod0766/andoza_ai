@@ -6,6 +6,8 @@ import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { updateMyWallpaper, uploadMyWallpaper, type Wallpaper } from "@/lib/api";
 import { FlattenPhotoField } from "@/components/dokon/FlattenPhotoField";
+import { BrightnessField } from "@/components/dokon/BrightnessField";
+import { isNeutralBrightness } from "@/lib/wallpaperTone";
 import { isRemovedByShop } from "./removedByShop";
 import { type FormError, formErrorText, requestError } from "@/lib/formError";
 import { STANDARD_ROLL_WIDTHS_CM, isStandardRollWidth } from "@/lib/wallpaperWidth";
@@ -37,11 +39,12 @@ export function SellerWallpaperFormDialog({
   const [rapport, setRapport] = useState(wallpaper?.rapport_cm != null ? String(wallpaper.rapport_cm) : "");
   const [file, setFile] = useState<File | null>(null);
   const [flattened, setFlattened] = useState(!!wallpaper?.flattened);
+  const [brightness, setBrightness] = useState(wallpaper?.brightness ?? 1);
   const [error, setError] = useState<FormError>(null);
   const [done, setDone] = useState(false);
 
   function reset() {
-    setName(""); setPrice(""); setWidth(""); setOtherWidth(false); setLength(""); setRapport(""); setFlattened(false); setFile(null); setError(null); setDone(false);
+    setName(""); setPrice(""); setWidth(""); setOtherWidth(false); setLength(""); setRapport(""); setFlattened(false); setBrightness(1); setFile(null); setError(null); setDone(false);
   }
 
   const complete =
@@ -57,11 +60,18 @@ export function SellerWallpaperFormDialog({
         rapportCm: rapport.trim() ? Number(rapport) : null,
       };
       // «Fotoni tekislash» is only sent when it changed: switching rewrites the picture on the server.
+      // Brightness too: only when it changed (a new photo starts at 1 on the server, so it is sent
+      // with one whenever it is not 1). A tone-only edit keeps an approved oboy approved.
       if (wallpaper) {
         const flat = flattened !== !!wallpaper.flattened ? { flattened } : {};
-        return updateMyWallpaper(wallpaper.id, { ...fields, ...(file ? { file } : {}), ...flat });
+        const toneChanged = file ? !isNeutralBrightness(brightness) : Math.abs(brightness - (wallpaper.brightness ?? 1)) >= 1e-3;
+        const tone = toneChanged ? { brightness } : {};
+        return updateMyWallpaper(wallpaper.id, { ...fields, ...(file ? { file } : {}), ...flat, ...tone });
       }
-      return uploadMyWallpaper({ file: file as File, ...fields, ...(flattened ? { flattened } : {}) });
+      return uploadMyWallpaper({
+        file: file as File, ...fields, ...(flattened ? { flattened } : {}),
+        ...(isNeutralBrightness(brightness) ? {} : { brightness }),
+      });
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: WALLPAPERS_KEY });
@@ -140,6 +150,15 @@ export function SellerWallpaperFormDialog({
           <Input themed label={t("seller.wallpapers.rapport")} type="number" min={1} max={200} step="any" value={rapport} onChange={(e) => setRapport(e.target.value)} placeholder="64" helperText={t("seller.wallpapers.rapport_hint")} />
 
           <FlattenPhotoField checked={flattened} onChange={setFlattened} />
+
+          {(file || wallpaper) && (
+            <BrightnessField
+              value={brightness}
+              onChange={setBrightness}
+              file={file}
+              baseUrl={wallpaper ? (wallpaper.brightness_base_url ?? wallpaper.url) : null}
+            />
+          )}
 
           {error && <p role="alert" className="text-sm text-red-500">{formErrorText(t, error)}</p>}
 

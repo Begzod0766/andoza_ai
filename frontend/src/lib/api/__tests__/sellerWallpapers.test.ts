@@ -42,6 +42,18 @@ describe('seller wallpapers', () => {
     expect(f.has('total_length_m')).toBe(false)
   })
 
+  it('sends brightness only when given', async () => {
+    const file = new File(['x'], 'a.png')
+    await uploadMyWallpaper({ file, name: 'Gul', priceUzs: 90000, widthCm: 53, totalLengthM: 10, brightness: 1.35 })
+    expect(form().get('brightness')).toBe('1.35')
+    client.apiClient.mockClear()
+    await updateMyWallpaper('w1', { brightness: 1 })
+    expect(form().get('brightness')).toBe('1')
+    client.apiClient.mockClear()
+    await updateMyWallpaper('w1', { name: 'X' })
+    expect(form().has('brightness')).toBe(false)
+  })
+
   it('deletes', async () => {
     await deleteMyWallpaper('w1')
     expect(call()[0]).toBe('/seller/wallpapers/w1')
