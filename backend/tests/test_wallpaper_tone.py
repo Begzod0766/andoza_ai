@@ -129,8 +129,12 @@ def test_a_white_photo_already_bright_stays_as_it_is():
     assert auto_brightness(_grey(226, 247)) == 1.0
 
 
-def test_a_too_bright_photo_is_darkened():
-    assert auto_brightness(_grey(250, 255)) == 0.95  # 236/255 = 0.925 → 0.95 (rounded to 0.05)
+def test_a_very_white_photo_is_never_darkened():
+    """Owner's decision 2026-12-20: the suggestion only brightens. A white paper (p95 255) would
+    otherwise get ~0.93 and turn grey, the «home» problem again; darkening is the shop's own slider."""
+    assert auto_brightness(_grey(250, 255)) == 1.0
+    assert auto_brightness(_grey(255)) == 1.0
+    assert auto_brightness(_grey(220, 240)) == 1.0  # p95 240
 
 
 def test_within_the_dead_band_is_one():
@@ -139,7 +143,7 @@ def test_within_the_dead_band_is_one():
     assert auto_brightness(_grey(230)) == 1.1  # 1.106: outside the band
 
 
-@pytest.mark.parametrize("level,expected", [(0, 1.8), (20, 1.8), (255, 0.95)])
+@pytest.mark.parametrize("level,expected", [(0, 1.8), (20, 1.8), (255, 1.0)])
 def test_clamped_to_the_range(level, expected):
     assert auto_brightness(_grey(level)) == expected
 
@@ -152,7 +156,7 @@ def test_a_dark_paper_is_brought_up_but_stays_in_range():
 @pytest.mark.parametrize("level", [40, 100, 150, 180, 200, 215, 240])
 def test_on_the_grid(level):
     b = auto_brightness(_grey(level))
-    assert BRIGHTNESS_MIN <= b <= BRIGHTNESS_MAX
+    assert 1.0 <= b <= BRIGHTNESS_MAX
     assert round(b * 20) == pytest.approx(b * 20)
 
 

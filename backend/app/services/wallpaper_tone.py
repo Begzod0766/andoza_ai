@@ -18,6 +18,8 @@ an already brightened copy (app.services.wallpaper_photo).
 The shop rarely knows the right value (prod 2026-12-20: «home», a white marble, set to 0.85 and
 turned grey), so the server suggests one (``auto_brightness``, spec 2026-12-20-wallpaper-auto-
 brightness): the value that brings the photo's bright spots (luminance p95) to ``AUTO_TARGET``.
+It only ever brightens (1.0–1.8, owner's decision 2026-12-20): a photo already that bright is left
+as it is, since darkening a white paper turns it grey; darkening stays the shop's own slider.
 """
 from __future__ import annotations
 
@@ -41,7 +43,9 @@ KNEE = 0.8
 AUTO_TARGET = 236.0
 AUTO_PERCENTILE = 95
 AUTO_STEP = 0.05
-# Closer to 1 than this on either side: the photo is left as it is.
+# The suggestion never darkens (owner 2026-12-20): its floor is 1, the slider's stays 0.6.
+AUTO_MIN = 1.0
+# Closer to 1 than this: the photo is left as it is.
 AUTO_DEAD_BAND = 0.05
 _AUTO_SIDE = 512  # measured on a copy this big: the percentile does not need every pixel
 
@@ -108,12 +112,12 @@ def _bright_spots(data: bytes) -> float:
 def _value_for(p: float) -> float:
     """The continuous brightness that takes *p* (0–255) to AUTO_TARGET through the curve, clamped.
 
-    Darkening (or as is) is the plain gain. Brightening is searched on the eased curve, which rises
-    with b above 1 (it starts below the identity there, so the two parts are solved apart)."""
+    Already that bright: 1, never darker (AUTO_MIN). Brightening is searched on the eased curve,
+    which rises with b above 1."""
     if p <= 0:
         return BRIGHTNESS_MAX
     if p >= AUTO_TARGET:
-        return max(BRIGHTNESS_MIN, AUTO_TARGET / p)
+        return AUTO_MIN
     x = p / 255
     if tone_value(x, BRIGHTNESS_MAX) * 255 <= AUTO_TARGET:
         return BRIGHTNESS_MAX
@@ -129,10 +133,10 @@ def _value_for(p: float) -> float:
 
 def auto_brightness(data: bytes) -> float:
     """The suggested brightness for a photo: its bright spots (luminance p95) brought to
-    AUTO_TARGET, on the slider's grid (0.05 steps, 0.6–1.8); 1.0 when that is closer to 1 than
-    0.05. Raises ValueError when the bytes cannot be read."""
+    AUTO_TARGET, on the slider's grid (0.05 steps), 1.0–1.8: it never darkens; 1.0 when that is
+    closer to 1 than 0.05. Raises ValueError when the bytes cannot be read."""
     b = _value_for(_bright_spots(data))
     if abs(b - 1.0) < AUTO_DEAD_BAND:
         return 1.0
     stepped = math.floor(b / AUTO_STEP + 0.5) * AUTO_STEP
-    return round(min(BRIGHTNESS_MAX, max(BRIGHTNESS_MIN, stepped)), 2)
+    return round(min(BRIGHTNESS_MAX, max(AUTO_MIN, stepped)), 2)
