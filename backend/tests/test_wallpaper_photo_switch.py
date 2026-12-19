@@ -22,7 +22,9 @@ from app.services.wallpaper_photo import (
     FlattenUnavailable,
     backup_key_for,
     served_url,
+    set_brightness,
     set_flattened,
+    tone_base_key_for,
 )
 
 
@@ -129,3 +131,85 @@ async def test_an_unreadable_picture_is_refused_and_untouched(store):
 def test_served_url_changes_with_every_switch():
     assert served_url("https://x/media/wallpapers/abc.jpg", 0) == "https://x/media/wallpapers/abc.jpg"
     assert served_url("https://x/media/wallpapers/abc.jpg", 2) == "https://x/media/wallpapers/abc.jpg?v=2"
+
+
+# ── Brightness (spec 2026-12-19-wallpaper-brightness) ─────────────────────────
+
+
+def _mean(data: bytes) -> float:
+    return float(np.asarray(Image.open(io.BytesIO(data)).convert("L")).mean())
+
+
+async def test_brightness_backs_up_the_base_first_then_writes_in_place(store):
+    original = store.files["wallpapers/abc.jpg"]
+    w = _wp()
+    await set_brightness(w, 1.3)
+    assert store.writes == ["wallpapers/pre-tone/abc.jpg", "wallpapers/abc.jpg"]
+    assert store.files["wallpapers/pre-tone/abc.jpg"] == original
+    assert _mean(store.files["wallpapers/abc.jpg"]) > _mean(original) + 15
+    assert (w.brightness, w.image_rev) == (1.3, 1)
+    assert tone_base_key_for("wallpapers/abc.jpg") == "wallpapers/pre-tone/abc.jpg"
+
+
+async def test_brightness_never_stacks(store):
+    """1.3 then 1.3 again (or 1.6 then 1.3) is always computed from the base."""
+    w = _wp()
+    await set_brightness(w, 1.3)
+    once = store.files["wallpapers/abc.jpg"]
+    await set_brightness(w, 1.6)
+    await set_brightness(w, 1.3)
+    assert abs(_mean(store.files["wallpapers/abc.jpg"]) - _mean(once)) < 1.0
+    assert w.image_rev == 3
+
+
+async def test_back_to_one_restores_the_base_exactly(store):
+    original = store.files["wallpapers/abc.jpg"]
+    w = _wp()
+    await set_brightness(w, 0.7)
+    await set_brightness(w, 1.0)
+    assert store.files["wallpapers/abc.jpg"] == original
+    assert (w.brightness, w.image_rev) == (1.0, 2)
+
+
+async def test_the_same_brightness_writes_nothing(store):
+    w = _wp()
+    await set_brightness(w, 1.0)
+    w2 = _wp(brightness=1.2)
+    store.files["wallpapers/pre-tone/abc.jpg"] = store.files["wallpapers/abc.jpg"]
+    await set_brightness(w2, 1.2)
+    assert store.writes == [] and w.image_rev == 0 and w2.image_rev == 0
+
+
+async def test_flatten_on_a_brightened_picture_works_from_the_base(store):
+    """The pre-flatten backup is the upload, never a brightened copy; the result is brightened."""
+    original = store.files["wallpapers/abc.jpg"]
+    w = _wp()
+    await set_brightness(w, 1.4)
+    await set_flattened(w, True)
+    assert store.files["wallpapers/pre-flatten/abc.jpg"] == original
+    flat_base = store.files["wallpapers/pre-tone/abc.jpg"]
+    assert flat_base != original
+    assert _mean(store.files["wallpapers/abc.jpg"]) > _mean(flat_base) + 15
+    await set_flattened(w, False)
+    assert store.files["wallpapers/pre-tone/abc.jpg"] == original
+    assert _mean(store.files["wallpapers/abc.jpg"]) > _mean(original) + 15
+    await set_brightness(w, 1.0)
+    assert store.files["wallpapers/abc.jpg"] == original
+    assert (w.flattened, w.brightness) == (False, 1.0)
+
+
+async def test_brightness_on_a_flattened_picture_keeps_the_flat_base(store):
+    w = _wp()
+    await set_flattened(w, True)
+    flat = store.files["wallpapers/abc.jpg"]
+    await set_brightness(w, 1.5)
+    assert store.files["wallpapers/pre-tone/abc.jpg"] == flat
+    await set_brightness(w, 1.0)
+    assert store.files["wallpapers/abc.jpg"] == flat
+
+
+async def test_brightness_on_a_picture_kept_elsewhere_is_refused(store):
+    w = _wp(storage_key="https://example.com/x.jpg")
+    with pytest.raises(FlattenUnavailable):
+        await set_brightness(w, 1.3)
+    assert store.writes == [] and w.brightness in (None, 1.0)

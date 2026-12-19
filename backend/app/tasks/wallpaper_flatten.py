@@ -62,8 +62,9 @@ async def run_auto_flatten(wallpaper_id: str, storage_key: str, session_factory=
             if w is None or w.storage_key != storage_key or w.flattened:
                 return {"status": "skipped", "reason": "changed"}
             try:
-                key = wallpaper_photo._key(w)
-                original = await wallpaper_photo.download_file(key)
+                # The picture before the shop's brightness step (spec 2026-12-19): a POST with a
+                # brightness has already brightened the stored copy.
+                original = await wallpaper_photo.current_base(w)
                 verdict = auto_flatten_verdict(original, None, ai_pattern=getattr(w, "ai_pattern", None))
                 if verdict.flatten:
                     flat = await wallpaper_photo.flattened_bytes(original)

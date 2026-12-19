@@ -190,3 +190,21 @@ class TestQueue:
 
         monkeypatch.setattr(task.auto_flatten_task, "delay", boom)
         queue.enqueue_auto_flatten("x", KEY)
+
+
+async def test_a_photo_brightened_in_the_same_request_is_measured_from_its_base(bucket):
+    """POST with brightness: the picture is already brightened when this runs. The measurement and
+    the pre-flatten backup use the base (pre-tone), and the brightness is put back on top."""
+    from app.services.wallpaper_photo import tone_base_key_for
+
+    original = img.banded()
+    bucket.files[tone_base_key_for(KEY)] = original
+    bucket.files[KEY] = b"brightened copy, not the base"
+    w = _row(brightness=1.4)
+    out, _ = await _run(w)
+    assert out["status"] == "flattened"
+    assert bucket.files[backup_key_for(KEY)] == original
+    flat = bucket.files[tone_base_key_for(KEY)]
+    assert flat != original
+    assert bucket.files[KEY] not in (flat, original)
+    assert (w.flattened, w.brightness, w.image_rev) == (True, 1.4, 1)
