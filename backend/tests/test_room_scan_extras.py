@@ -351,9 +351,17 @@ def test_no_model_tv_when_roomplan_scanned_the_tv():
 
 
 def test_a_desk_item_with_free_floor_there_still_gets_a_plain_desk():
-    # the same answer with the bookcase and cabinet gone: nothing stands there, so the old rule holds
-    free = [o for o in _OF["room_scan"]["objects"] if o["category"] != "storage"]
+    # the same answer with the bookcase and cabinet gone and the table a narrow desk row: nothing
+    # stands there and no meeting table is near, so the old rule holds
+    free = [o if o["category"] != "table" else {**o, "depth": 0.7}
+            for o in _OF["room_scan"]["objects"] if o["category"] != "storage"]
     assert any(b["type"] == "desk" for b in _of_boxes(objects=free))
+
+
+def test_a_desk_item_with_free_floor_by_the_meeting_table_goes_onto_it():
+    # since daa356c3 (2026-12-19): the 1.38 m deep conference table 1.3 m off takes them
+    free = [o for o in _OF["room_scan"]["objects"] if o["category"] != "storage"]
+    assert not any(b["type"] == "desk" for b in _of_boxes(objects=free))
 
 
 def test_a_four_legged_chair_is_never_made_an_office_chair():

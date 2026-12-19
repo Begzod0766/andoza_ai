@@ -149,6 +149,8 @@
         "title": "Please check",
         "window_title": "Wall {{wall}}: a floor-to-ceiling window ({{w}}×{{h}} m)",
         "window_question": "Is it really a window?",
+        "window_curtain_title": "Wall {{wall}}: a {{w}}×{{h}} m window — may be a curtain",
+        "window_curtain_question": "If it's a curtain, a narrower window is kept behind it",
         "tile_title": "Wall {{wall}}: tile found",
         "tile_question": "Tile is rare in this room. What is on the wall?",
         "frame_alt": "Scan frame of wall {{wall}}",

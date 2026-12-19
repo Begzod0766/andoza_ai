@@ -56,3 +56,22 @@ def test_the_guest_cleanup_runs_on_a_production_worker_and_beat_is_deployed():
     assert queue in _consumed_queues(text)
     # beat_schedule only fires if a beat process runs.
     assert "celery -A celery_app beat" in text
+
+
+def test_every_beat_task_is_registered_in_the_worker():
+    """A beat entry whose module is missing from Celery(include=[...]) is sent every
+    period and rejected by the worker as "unregistered task" (furniture_colors, 2026-12-19)."""
+    import importlib
+
+    for module in celery_app.app.conf.include:
+        importlib.import_module(module)
+    registered = set(celery_app.app.tasks)
+    scheduled = {e["task"] for e in celery_app.app.conf.beat_schedule.values()}
+    assert scheduled, "beat_schedule is empty"
+    missing = scheduled - registered
+    assert not missing, f"beat tasks not registered (add the module to include=[...]): {sorted(missing)}"
+
+
+def test_the_furniture_colors_task_runs_on_the_default_queue():
+    name = "app.tasks.furniture_colors.fill_furniture_colors"
+    assert celery_app.app.amqp.router.route({}, name)["queue"].name == "default"
