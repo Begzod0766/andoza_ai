@@ -154,7 +154,24 @@ describe('SellerWallpapers', () => {
     expect(screen.getByRole('button', { name: 'Qaytarish' })).toBeInTheDocument()
   })
 
-  it('keeps Save disabled for a fractional price', async () => {
+  it('groups the price by three as it is typed and uploads the clean number', async () => {
+    api.listMyWallpapers.mockResolvedValue([])
+    api.uploadMyWallpaper.mockResolvedValue(wp({ status: 'pending' }))
+    renderIt({ openNew: true })
+    const file = new File(['x'], 'a.png', { type: 'image/png' })
+    fireEvent.change(await screen.findByLabelText('Rasm'), { target: { files: [file] } })
+    fireEvent.change(screen.getByLabelText('Nomi'), { target: { value: 'Gul' } })
+    const price = screen.getByLabelText("1 rulon narxi (so'm)")
+    fireEvent.change(price, { target: { value: '1,250,000' } })
+    expect(price).toHaveValue('1 250 000')
+    expect(price).toHaveAttribute('inputmode', 'numeric')
+    fireEvent.click(screen.getByRole('radio', { name: '106 sm' }))
+    fireEvent.change(screen.getByLabelText('Rulon uzunligi (m)'), { target: { value: '10' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Saqlash' }))
+    await waitFor(() => expect(api.uploadMyWallpaper).toHaveBeenCalledWith({ file, name: 'Gul', priceUzs: 1250000, widthCm: 106, totalLengthM: 10, rapportCm: null }))
+  })
+
+  it('keeps the price whole: a typed decimal part never gets in', async () => {
     api.listMyWallpapers.mockResolvedValue([])
     renderIt({ openNew: true })
     fireEvent.change(await screen.findByLabelText('Rasm'), { target: { files: [new File(['x'], 'a.png', { type: 'image/png' })] } })
@@ -162,9 +179,10 @@ describe('SellerWallpapers', () => {
     fireEvent.click(screen.getByRole('radio', { name: '106 sm' }))
     fireEvent.change(screen.getByLabelText('Rulon uzunligi (m)'), { target: { value: '10' } })
     const save = screen.getByRole('button', { name: 'Saqlash' })
-    fireEvent.change(screen.getByLabelText("1 rulon narxi (so'm)"), { target: { value: '120000.5' } })
+    fireEvent.change(screen.getByLabelText("1 rulon narxi (so'm)"), { target: { value: '0' } })
     expect(save).toBeDisabled()
-    fireEvent.change(screen.getByLabelText("1 rulon narxi (so'm)"), { target: { value: '120000' } })
+    fireEvent.change(screen.getByLabelText("1 rulon narxi (so'm)"), { target: { value: '120000.5' } })
+    expect(screen.getByLabelText("1 rulon narxi (so'm)")).toHaveValue('120 000')
     expect(save).toBeEnabled()
   })
 

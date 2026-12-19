@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Dialog } from "@/components/ui/Dialog";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
+import { PriceInput } from "@/components/ui/PriceInput";
 import { suggestWallpaperBrightness, updateMyWallpaper, uploadMyWallpaper, type Wallpaper } from "@/lib/api";
 import { FlattenPhotoField } from "@/components/dokon/FlattenPhotoField";
 import { BrightnessField } from "@/components/dokon/BrightnessField";
@@ -160,7 +161,7 @@ export function SellerWallpaperFormDialog({
           )}
 
           <Input themed label={t("seller.wallpapers.name")} value={name} onChange={(e) => setName(e.target.value)} placeholder={t("seller.wallpapers.name_ph")} maxLength={120} />
-          <Input themed label={t("seller.wallpapers.price")} type="number" min={1} value={price} onChange={(e) => setPrice(e.target.value)} placeholder="120000" />
+          <PriceInput themed label={t("seller.wallpapers.price")} value={price} onValueChange={setPrice} placeholder="120000" />
           <div role="radiogroup" aria-label={t("seller.wallpapers.width")}>
             <span className="block text-sm font-medium text-ink mb-1.5">{t("seller.wallpapers.width")}</span>
             <div className="flex flex-wrap gap-1.5">
