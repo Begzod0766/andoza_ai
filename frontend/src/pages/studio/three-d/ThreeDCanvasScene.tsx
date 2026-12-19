@@ -260,7 +260,9 @@ export function ThreeDCanvasScene({
   handleDeleteActiveRoom: () => Promise<void>;
   /** Opens a tapped neighbour in place, keeping the view (lib/roomSwitch). */
   /** `tap` is replayed on the room once open; null opens it with nothing replayed (from its mark). */
-  onSwitchRoom: (roomId: string, offset: { offsetXM: number; offsetZM: number }, tap: { x: number; y: number } | null) => void;
+  /** `keepFlat`: opened by a tap on the room itself, so the flat view stays (only the focus
+   *  button shows a room alone). */
+  onSwitchRoom: (roomId: string, offset: { offsetXM: number; offsetZM: number }, tap: { x: number; y: number } | null, keepFlat?: boolean) => void;
   /** Saves the open room — after sliding it along its neighbour. */
   onSaveRoom: () => Promise<void>;
   /** Which room the user is looking at alone, or null for the whole flat (ThreeDPage's useRoomFocus:
@@ -1148,6 +1150,8 @@ export function ThreeDCanvasScene({
                 id,
                 { offsetXM: sib?.offsetXM ?? 0, offsetZM: sib?.offsetZM ?? 0 },
                 { x: e.nativeEvent.clientX, y: e.nativeEvent.clientY },
+                // A tap on the room opens it, and nothing more: showing it alone is its button's job.
+                true,
               );
             }}
           />

@@ -1177,13 +1177,13 @@ describe('AiBuilderSheet layout', () => {
   }
 
   // 2026-12-06: the studio is the phone's layout on every width — no desktop side panel.
-  it.each([false, true])('is the bottom sheet whatever the width (wide: %s), its cards three to a row', (wide) => {
+  it.each([false, true])('is the bottom sheet whatever the width (wide: %s), its cards two to a row (spec 2026-12-19: a photo each)', (wide) => {
     const restore = screenWidth(wide)
     try {
       renderSheet()
       expect(screen.getByRole('dialog')).not.toHaveAttribute('data-variant', 'side')
       const grid = screen.getByRole('button', { name: "Qorong'i" }).parentElement!
-      expect(grid.className).toContain('grid-cols-3')
+      expect(grid.className).toContain('grid-cols-2')
       expect(grid.className).not.toContain('sm:grid-cols-5')
     } finally { restore() }
   })

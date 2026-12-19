@@ -487,46 +487,55 @@
       "preset": {
         "neoklassika": {
           "label": "Neoklassika",
+          "short": "Och bej, archa parket",
           "title": "Neoklassika: och va nafis",
           "summary": "Och bej devorlar, och eman parket va nafis qandil klassikani yengil, zamonaviy ko'rinishda beradi."
         },
         "zamonaviy": {
           "label": "Zamonaviy",
+          "short": "Kulrang, grafit aksent",
           "title": "Zamonaviy: neytral va qulay",
           "summary": "Kulrang-bej devorlar, grafit aksent, yog'ochsimon laminat va LED yoritish xonani sodda va qulay qiladi."
         },
         "hitech": {
           "label": "Hi-Tech",
+          "short": "Oq, antratsit, plitka",
           "title": "Hi-Tech: kontrast va texnologik",
           "summary": "Oq devorlar, to'q antratsit aksent, yaltiroq plitka va LED yoritish texnologik, aniq chiziqli ko'rinish beradi."
         },
         "milliy": {
           "label": "Milliy",
+          "short": "Gulli oboy, to'q parket",
           "title": "Milliy: iliq sharqona ruh",
           "summary": "Krem va to'q qizil gulli oboy, to'q yong'oq parket, qandil va gilam iliq, sharqona uy ruhini beradi."
         },
         "dark": {
           "label": "Qorong'i",
+          "short": "To'q kulrang, iliq nur",
           "title": "Qorong'i, iliq atmosfera",
           "summary": "To'q kulrang devorlar va to'q parket chuqur, xotirjam muhit beradi. Kam va iliq yorug'lik shu kayfiyatni saqlaydi."
         },
         "skandinav": {
           "label": "Skandinav",
+          "short": "Och devor, och yog'och",
           "title": "Yorug skandinav uslubi",
           "summary": "Och devorlar, tabiiy yog'och pol va yumshoq yorug'lik xonani keng va qulay qiladi."
         },
         "klassik": {
           "label": "Klassik",
+          "short": "Damask oboy, oltin",
           "title": "Klassik, oltin detallar",
           "summary": "Damask oboy, issiq jigarrang parket va qandil an'anaviy, boy ko'rinish beradi."
         },
         "loft": {
           "label": "Loft",
+          "short": "Grafit, beton pol",
           "title": "Loft: beton va g'isht",
           "summary": "Kulrang devorlar, g'ishtsimon devor va beton pol sanoat uslubini beradi, trek chiroqlar buni to'ldiradi."
         },
         "minimalist": {
           "label": "Minimalist",
+          "short": "Oq devor, och plitka",
           "title": "Minimalist, oq va kulrang",
           "summary": "Oq devorlar, och plitka pol va oz sonli mebel xonani toza va sodda qoldiradi."
         }

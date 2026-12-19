@@ -487,46 +487,55 @@
       "preset": {
         "neoklassika": {
           "label": "Neoclassical",
+          "short": "Light beige, herringbone",
           "title": "Neoclassical: light and elegant",
           "summary": "Light beige walls, light oak parquet and an elegant chandelier give the classics a light, modern look."
         },
         "zamonaviy": {
           "label": "Modern",
+          "short": "Grey, graphite accent",
           "title": "Modern: neutral and cozy",
           "summary": "Grey-beige walls, a graphite accent, wood-look laminate and LED lighting make the room simple and comfortable."
         },
         "hitech": {
           "label": "Hi-Tech",
+          "short": "White, anthracite, tile",
           "title": "Hi-Tech: contrast and technology",
           "summary": "White walls, a dark anthracite accent, glossy tile and LED lighting give a high-tech, crisp linear look."
         },
         "milliy": {
           "label": "National",
+          "short": "Floral wallpaper, walnut",
           "title": "National style: a warm Eastern spirit",
           "summary": "Cream wallpaper with dark red flowers, dark walnut parquet, a chandelier and a rug bring a warm, Eastern feel to the home."
         },
         "dark": {
           "label": "Dark",
+          "short": "Dark grey, warm light",
           "title": "Dark, warm atmosphere",
           "summary": "Dark grey walls and dark parquet give a deep, calm setting. Low, warm light keeps that mood."
         },
         "skandinav": {
           "label": "Scandinavian",
+          "short": "Light walls, pale wood",
           "title": "Light Scandinavian style",
           "summary": "Light walls, a natural wood floor and soft light make the room spacious and comfortable."
         },
         "klassik": {
           "label": "Classic",
+          "short": "Damask, gold accents",
           "title": "Classic, golden details",
           "summary": "Damask wallpaper, warm brown parquet and a chandelier give a traditional, rich look."
         },
         "loft": {
           "label": "Loft",
+          "short": "Graphite, concrete floor",
           "title": "Loft: concrete and brick",
           "summary": "Grey walls, a brick-look wall and a concrete floor set an industrial style, completed by track lights."
         },
         "minimalist": {
           "label": "Minimalist",
+          "short": "White walls, light tile",
           "title": "Minimalist: white and grey",
           "summary": "White walls, a light tiled floor and little furniture keep the room clean and simple."
         }

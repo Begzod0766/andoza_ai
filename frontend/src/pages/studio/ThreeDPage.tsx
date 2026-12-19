@@ -89,7 +89,7 @@ import { loadImageAspect, shopTextureUrl, shopWallTileCovering, wallpaperRepeatX
 import { getMaterials, type Material } from "@/lib/api";
 import { floorMaterialParams } from "@/lib/floorMaterials";
 import { applyWallpaperRapport } from "@/features/studio/wallpaperRapport";
-import { useRoomFocus } from "./three-d/useRoomFocus";
+import { keepFocusOnNextSwitch, useRoomFocus } from "./three-d/useRoomFocus";
 import { DesignPanelDock } from "./three-d/DesignPanelDock";
 import { ThreeDOverlaySheets } from "./three-d/ThreeDOverlaySheets";
 import { useTranslation } from "react-i18next";
@@ -1483,7 +1483,7 @@ export default function ThreeDPage() {
             onSaveRoom={onSave}
             focusedRoomId={focusedRoomId}
             setFocusedRoomId={setFocusedRoomId}
-            onSwitchRoom={async (id, offset, tap) => {
+            onSwitchRoom={async (id, offset, tap, keepFlat) => {
               // "Seamless switch": open the tapped room without the view
               // moving, and replay the tap on it (lib/roomSwitch). Its data
               // is already here from the flat's room list, so it opens at
@@ -1492,6 +1492,7 @@ export default function ThreeDPage() {
               if (target) queryClient.setQueryData(["room", id], target);
               beginRoomSwitch({ toId: id, ...offset, tap });
               try { await onSave(); } catch { /* offline — switch anyway */ }
+              if (keepFlat) keepFocusOnNextSwitch();
               navigate(`/studio/${id}/ichkarida`);
             }}
             toolMode={toolMode}
