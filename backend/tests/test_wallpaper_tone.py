@@ -93,7 +93,7 @@ def test_unreadable_is_none():
 
 # ── The automatic suggestion (spec 2026-12-20-wallpaper-auto-brightness) ─────────────────────────
 
-from app.services.wallpaper_tone import AUTO_TARGET, auto_brightness  # noqa: E402
+from app.services.wallpaper_tone import AUTO_DARK_P95, AUTO_MAX, AUTO_TARGET, auto_brightness  # noqa: E402
 
 
 def _grey(level: int, light: int | None = None, mode: str = "RGB") -> bytes:
@@ -143,21 +143,53 @@ def test_within_the_dead_band_is_one():
     assert auto_brightness(_grey(230)) == 1.1  # 1.106: outside the band
 
 
-@pytest.mark.parametrize("level,expected", [(0, 1.8), (20, 1.8), (255, 1.0)])
+@pytest.mark.parametrize("level,expected", [(0, 1.0), (20, 1.0), (151, 1.0), (152, 1.6), (255, 1.0)])
 def test_clamped_to_the_range(level, expected):
     assert auto_brightness(_grey(level)) == expected
 
 
-def test_a_dark_paper_is_brought_up_but_stays_in_range():
-    b = auto_brightness(_grey(60, 90))
-    assert BRIGHTNESS_MIN <= b <= BRIGHTNESS_MAX and b == 1.8
-
-
-@pytest.mark.parametrize("level", [40, 100, 150, 180, 200, 215, 240])
+@pytest.mark.parametrize("level", [40, 100, 150, 152, 155, 160, 180, 200, 215, 240])
 def test_on_the_grid(level):
     b = auto_brightness(_grey(level))
-    assert 1.0 <= b <= BRIGHTNESS_MAX
+    assert 1.0 <= b <= AUTO_MAX
     assert round(b * 20) == pytest.approx(b * 20)
+
+
+# ── Dark photos are left as they are (prod 2026-12-20: dark papers were brightened to 1.8) ───────
+
+
+def test_the_dark_threshold_and_the_ceiling():
+    """p95 under 152 is a dark (or wooden) paper, not a grey-photographed white; above it no photo
+    needs more than 1.65 (prod measurement, 146 wallpapers), so the suggestion stops at 1.6."""
+    assert (AUTO_DARK_P95, AUTO_MAX) == (152.0, 1.6)
+    assert AUTO_MAX <= BRIGHTNESS_MAX
+
+
+@pytest.mark.parametrize(
+    "name,level,light,expected",
+    [
+        ("Ostima 98739 Male, a dark paper", 72, 82, 1.0),
+        ("AS Creation Perfect 38752-1, a dark paper", 96, 127, 1.0),
+        ("Pol 46, a floor", 104, 118, 1.0),
+        ("Yog'och 09-1, wood", 140, 148, 1.0),
+        ("Almaty, a grey-photographed white", 148, 164, 1.55),
+        ("МОФ 4208-1, a grey-photographed light paper", 160, 165, 1.55),
+        ("Jakon, a grey-photographed light paper, capped", 137, 155, 1.6),
+        ("home, a white marble", 222, 247, 1.0),
+    ],
+)
+def test_prod_wallpapers(name, level, light, expected):
+    """Mean and p95 from the prod measurement (2026-12-20), as a synthetic photo."""
+    assert auto_brightness(_grey(level, light)) == expected, name
+
+
+def test_just_under_the_threshold_is_left_as_it_is():
+    assert auto_brightness(_grey(140, 151)) == 1.0
+    assert auto_brightness(_grey(140, 152)) == 1.6
+
+
+def test_never_above_the_ceiling():
+    assert max(auto_brightness(_grey(v)) for v in range(0, 256, 3)) == AUTO_MAX
 
 
 def test_transparent_pixels_do_not_count():
