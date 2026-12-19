@@ -544,7 +544,7 @@ async def auto_brightness_for_photo(
     flattened: bool | None = Form(default=None),
 ) -> dict[str, float]:
     """Free and on our own server (spec 2026-12-20-wallpaper-auto-brightness): the photo's bright
-    spots (luminance p95) brought near white, 1.0–1.8 in 0.05 steps (never darker), 1.0 when it is already close."""
+    spots (luminance p95) brought near white, 1.0–1.6 in 0.05 steps (never darker), 1.0 when it is already close or dark."""
     await _require_approved_store(db, current_user)
     data = await read_wallpaper_image(image)
     try:

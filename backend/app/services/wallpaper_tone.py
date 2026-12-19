@@ -18,8 +18,13 @@ an already brightened copy (app.services.wallpaper_photo).
 The shop rarely knows the right value (prod 2026-12-20: «home», a white marble, set to 0.85 and
 turned grey), so the server suggests one (``auto_brightness``, spec 2026-12-20-wallpaper-auto-
 brightness): the value that brings the photo's bright spots (luminance p95) to ``AUTO_TARGET``.
-It only ever brightens (1.0–1.8, owner's decision 2026-12-20): a photo already that bright is left
+It only ever brightens (1.0–1.6, owner's decision 2026-12-20): a photo already that bright is left
 as it is, since darkening a white paper turns it grey; darkening stays the shop's own slider.
+
+A dark photo is left as it is too (prod 2026-12-20: «Ostima 98739 Male», p95 82, and the wooden
+floors «Pol 46», «Yog'och 09-x», p95 118–148, all got 1.7–1.8 and came out washed-out): p95 does
+not tell a dark paper from a white one photographed grey, so below ``AUTO_DARK_P95`` the photo is
+taken at its word. Above it the suggestion stops at ``AUTO_MAX`` 1.6.
 """
 from __future__ import annotations
 
@@ -45,6 +50,15 @@ AUTO_PERCENTILE = 95
 AUTO_STEP = 0.05
 # The suggestion never darkens (owner 2026-12-20): its floor is 1, the slider's stays 0.6.
 AUTO_MIN = 1.0
+# Bright spots (luminance p95) darker than this: a dark or wooden paper, left as it is (1.0). From
+# the prod measurement of 146 wallpapers (2026-12-20): the woods and floors reach p95 148 (and an
+# unnamed screenshot 149), the grey-photographed light papers start at 155 («Jakon»; «Almaty» 164,
+# «МОФ 4208-1» 165). 152 sits in the middle of that empty gap.
+AUTO_DARK_P95 = 152.0
+# The suggestion's ceiling (the slider's stays 1.8). Just above the threshold a photo needs 1.65;
+# «Almaty» needs 1.55. 1.8 only ever went to the dark photos the threshold now leaves alone, and a
+# mid-tone paper that slips above the threshold (the rejected «Pol naqshi», p95 157) is held at 1.6.
+AUTO_MAX = 1.6
 # Closer to 1 than this: the photo is left as it is.
 AUTO_DEAD_BAND = 0.05
 _AUTO_SIDE = 512  # measured on a copy this big: the percentile does not need every pixel
@@ -133,10 +147,14 @@ def _value_for(p: float) -> float:
 
 def auto_brightness(data: bytes) -> float:
     """The suggested brightness for a photo: its bright spots (luminance p95) brought to
-    AUTO_TARGET, on the slider's grid (0.05 steps), 1.0–1.8: it never darkens; 1.0 when that is
-    closer to 1 than 0.05. Raises ValueError when the bytes cannot be read."""
-    b = _value_for(_bright_spots(data))
+    AUTO_TARGET, on the slider's grid (0.05 steps), 1.0–AUTO_MAX: it never darkens; 1.0 when that
+    is closer to 1 than 0.05, and 1.0 for a dark photo (p95 under AUTO_DARK_P95). Raises
+    ValueError when the bytes cannot be read."""
+    p = _bright_spots(data)
+    if p < AUTO_DARK_P95:
+        return 1.0
+    b = _value_for(p)
     if abs(b - 1.0) < AUTO_DEAD_BAND:
         return 1.0
     stepped = math.floor(b / AUTO_STEP + 0.5) * AUTO_STEP
-    return round(min(BRIGHTNESS_MAX, max(AUTO_MIN, stepped)), 2)
+    return round(min(AUTO_MAX, max(AUTO_MIN, stepped)), 2)
