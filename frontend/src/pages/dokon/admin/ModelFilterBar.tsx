@@ -1,7 +1,7 @@
 import { X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Select } from "@/components/ui/Select";
-import { Input } from "@/components/ui/Input";
+import { PriceInput } from "@/components/ui/PriceInput";
 import { ADMIN_PLACEMENTS, ADMIN_ROOM_TYPES, type AdminPlacement, type AdminRoomType } from "@/lib/api";
 import { PLACEMENT_KEYS, ROOM_TYPE_KEYS } from "./labels";
 import { EMPTY_MODEL_FILTERS, hasActiveFilters, type ModelFilterState } from "./modelFilters";
@@ -48,24 +48,20 @@ export function ModelFilterBar({
         </Select>
       </div>
       <div className="w-28">
-        <Input themed
+        <PriceInput themed
           label={t("dokon.model.price_from")}
           inputSize="sm"
-          type="number"
-          min={0}
           value={filters.minPrice}
-          onChange={(e) => onChange({ ...filters, minPrice: e.target.value })}
+          onValueChange={(v) => onChange({ ...filters, minPrice: v })}
           placeholder="0"
         />
       </div>
       <div className="w-28">
-        <Input themed
+        <PriceInput themed
           label={t("dokon.model.price_to")}
           inputSize="sm"
-          type="number"
-          min={0}
           value={filters.maxPrice}
-          onChange={(e) => onChange({ ...filters, maxPrice: e.target.value })}
+          onValueChange={(v) => onChange({ ...filters, maxPrice: v })}
           placeholder="∞"
         />
       </div>

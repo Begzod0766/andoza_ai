@@ -80,6 +80,22 @@ describe('SellerMaterials', () => {
     expect(await screen.findByText("Admin tasdiqlagach Studio'da ko'rinadi.")).toBeInTheDocument()
   })
 
+  it('groups a paint price by three and keeps the range error working', async () => {
+    api.listMyMaterials.mockResolvedValue([])
+    api.addMyMaterial.mockResolvedValue(row({ status: 'pending', category: 'boyoq' }))
+    renderIt()
+    fireEvent.click(await screen.findByRole('button', { name: '+ Yangi mahsulot' }))
+    fireEvent.click(screen.getByRole('button', { name: "Bo'yoq" }))
+    const price = screen.getByLabelText("Bir banka narxi, so'm")
+    fireEvent.change(price, { target: { value: '1 250 000' } })
+    expect(price).toHaveValue('1 250 000')
+    fireEvent.change(price, { target: { value: '25000000' } })
+    expect(screen.getByRole('alert')).toHaveTextContent("1 000 dan 20 000 000 so'mgacha")
+    fireEvent.change(price, { target: { value: '95000' } })
+    expect(price).toHaveValue('95 000')
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
   it('adds a laminate with its real photo size from the plank width and count', async () => {
     api.listMyMaterials.mockResolvedValue([])
     api.addMyMaterial.mockResolvedValue(row({ status: 'pending', category: 'laminat' }))
@@ -232,7 +248,7 @@ describe('SellerMaterials', () => {
     expect(await screen.findByText("65 000 so'm/list")).toBeInTheDocument()
     expect(screen.getByText('1200×2500 mm · 12.5 mm')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Tahrirlash' }))
-    expect(await screen.findByLabelText('Bir list narxi, so\'m')).toHaveValue(65000)
+    expect(await screen.findByLabelText('Bir list narxi, so\'m')).toHaveValue('65 000')
     fireEvent.change(screen.getByLabelText('Qalinligi (mm, ixtiyoriy)'), { target: { value: '9.5' } })
     fireEvent.click(screen.getByRole('button', { name: 'Saqlash' }))
     await waitFor(() => expect(api.updateMyMaterial).toHaveBeenCalledWith('g1', { thickness_mm: 9.5 }, null))
