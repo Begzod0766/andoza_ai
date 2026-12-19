@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Dialog } from "@/components/ui/Dialog";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
+import { PriceInput } from "@/components/ui/PriceInput";
 import { Select } from "@/components/ui/Select";
 import {
   ADMIN_PLACEMENTS,
@@ -153,7 +154,7 @@ export function SellerModelFormDialog({
           <Select themed label={t("dokon.admin.placement")} value={placement} onChange={(e) => setPickedPlacement(e.target.value as AdminPlacement)}>
             {ADMIN_PLACEMENTS.map((p) => <option key={p} value={p}>{t(PLACEMENT_KEYS[p])}</option>)}
           </Select>
-          <Input themed label={t("dokon.admin.narxi_som")} type="number" min={0} value={priceUzs} onChange={(e) => setPriceUzs(e.target.value)} placeholder="4500000" />
+          <PriceInput themed label={t("dokon.admin.narxi_som")} value={priceUzs} onValueChange={setPriceUzs} placeholder="4500000" />
         </div>
 
         {/* Most sellers have photos, not a 3D file: the photo is the main way in

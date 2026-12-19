@@ -64,6 +64,16 @@ describe('MaterialFormDialog create', () => {
     await waitFor(() => expect(onSaved).toHaveBeenCalled())
   })
 
+  it('reads a pasted 1,250,000 and sends it as a number', async () => {
+    mount()
+    fillRequired()
+    set("Narxi (so'm)", '1,250,000')
+    expect(screen.getByLabelText("Narxi (so'm)")).toHaveValue('1 250 000')
+    fireEvent.click(save())
+    await waitFor(() => expect(api.createAdminMaterial).toHaveBeenCalled())
+    expect(api.createAdminMaterial.mock.calls[0][0]).toMatchObject({ price_uzs: 1250000 })
+  })
+
   it('sends pack and smeta key when filled', async () => {
     mount()
     fillRequired()
@@ -79,7 +89,7 @@ describe('MaterialFormDialog edit', () => {
   it('opens filled and saves through updateAdminMaterial', async () => {
     mount(existing)
     expect(screen.getByLabelText('Nomi')).toHaveValue('Gips suvoq')
-    expect(screen.getByLabelText("Narxi (so'm)")).toHaveValue(125000)
+    expect(screen.getByLabelText("Narxi (so'm)")).toHaveValue('125 000')
     set('Nomi', 'Gips suvoq 30kg')
     fireEvent.click(save())
     await waitFor(() => expect(api.updateAdminMaterial).toHaveBeenCalled())
@@ -194,7 +204,8 @@ describe('MaterialFormDialog roll size', () => {
 })
 
 describe('MaterialFormDialog validation', () => {
-  it.each([[''], ['0'], ['-5']])('blocks Saqlash for price %j', (price) => {
+  // A minus sign cannot be typed into the price field, so "-" leaves it empty.
+  it.each([[''], ['0'], ['-'], ['abc']])('blocks Saqlash for price %j', (price) => {
     mount()
     fillRequired()
     expect(save()).toBeEnabled()
