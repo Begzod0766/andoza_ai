@@ -42,6 +42,8 @@ class AiConceptSet(Base):
     fallback_plan: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
     # What the previous set («Boshqa variant») had: its concepts' names and palettes.
     avoid: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, nullable=False, default=list, server_default="[]")
+    # The ready-made style the set was asked from ({"id": preset id, "note": its description}), or None.
+    style: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
     # {kind: retries used}: a failed card may be retried twice, free.
     retries: Mapped[dict[str, int]] = mapped_column(JSONB, nullable=False, default=dict, server_default="{}")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)

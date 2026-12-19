@@ -157,3 +157,16 @@ export function summaryWithout(summary: string, dropped: { name: string; role?: 
   if (remaining.length === 0 || out.every((s, i) => s === sentences[i])) return summary
   return remaining.join(' ')
 }
+
+/**
+ * The summary naming each stand-in the layout put in («o'rniga qo'yildi») where it named the piece it
+ * replaced: otherwise the text says «Stellaj BrickLine» and the line under it says BrickLine was
+ * swapped for MODEST (prod 2026-12-19).
+ */
+export function summaryWithSwaps(summary: string, swapped: { from: string; to: string }[]): string {
+  return swapped.reduce((text, { from, to }) => {
+    const name = from.trim()
+    if (!name || !to.trim()) return text
+    return text.replace(new RegExp(`${WORD_START}${escape(name)}(?![\\p{L}\\p{N}'ʻʼ‘’\`])`, 'giu'), to)
+  }, summary)
+}

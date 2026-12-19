@@ -396,7 +396,16 @@ export function lightSpot(
   zone: string, mount: 'ceiling' | 'recessed' | 'wall' | 'floor' | 'track', model: RoomModel, nth: number,
 ): { xMm: number; zMm: number; wallId?: string } {
   const spread = [[0, 0], [0.7, 0], [-0.7, 0], [0, 0.7], [0, -0.7]][nth % 5]
-  const parsed = parseZone(zone, model)
+  let parsed = parseZone(zone, model)
+  // A floor lamp stands in a corner (prod 2026-12-19: one stood in the middle of the room): one of its
+  // wall's corners, or for the middle of the room one of the room's, the nth lamp the next one.
+  if (mount === 'floor' && model.walls.length >= 3 && parsed?.kind !== 'corner') {
+    const n = model.walls.length
+    const at = parsed?.kind === 'wall' ? model.walls.indexOf(parsed.wall) : nth % n
+    const wall = model.walls[at]
+    const toward = parsed?.kind === 'wall' && nth % 2 ? model.walls[(at - 1 + n) % n] : model.walls[(at + 1) % n]
+    if (wall && toward) parsed = { kind: 'corner', wall, toward }
+  }
   let x = spread[0], z = spread[1]
   let wallId: string | undefined
 

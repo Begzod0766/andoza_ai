@@ -40,6 +40,7 @@ from app.services.product_description import (
     PATTERN_WORDS_UZ,
     color_words_uz,
     hex_distance,
+    match_distance,
 )
 
 log = structlog.get_logger(__name__)
@@ -169,7 +170,41 @@ _FORMAT = (
 )
 
 
-def _user_message(prompt: str, room: dict, shop: ShopCatalog | None, avoid: list[dict]) -> str:
+_STYLE_NOTE_MAX = 300
+_FLOOR_KIND_UZ = {"parquet": "parket", "laminate": "laminat", "tile": "kafel", "concrete": "beton"}
+
+
+def style_brief(style: dict | None) -> str:
+    """The ready-made style card the set was asked from, as the concept call reads it: its name, its
+    description (the card's own words, sent by the studio) and its palette — walls, accent, floor — from
+    the preset itself. Prod 2026-12-19: only the word «Skandinav» reached the concepts. "" for none."""
+    from app.services.ai_designer import STYLE_LABELS
+    from app.services.design_presets import load_presets
+
+    if not isinstance(style, dict):
+        return ""
+    preset = load_presets().get(str(style.get("id") or ""))
+    if preset is None:
+        return ""
+    label = STYLE_LABELS.get(preset.get("furnitureStyle") or "", preset["id"].capitalize())
+    walls = preset.get("walls") or {}
+    bits = []
+    main = (walls.get("main") or {}).get("color")
+    if main:
+        bits.append(f"devor {color_words_uz([main])} {main}")
+    accent = (walls.get("accent") or {}).get("color")
+    if accent:
+        bits.append(f"aksent {color_words_uz([accent])} {accent}")
+    floor = preset.get("floor") or {}
+    if floor.get("type"):
+        tint = floor.get("tint")
+        bits.append(f"pol {_FLOOR_KIND_UZ.get(floor['type'], floor['type'])}" + (f" {color_words_uz([tint])} {tint}" if tint else ""))
+    note = _clip(style.get("note"), _STYLE_NOTE_MAX)
+    line = f"Uslub kartasi: {label}" + (f" — {note}" if note else "")
+    return line + (f" Palitrasi: {'; '.join(bits)}." if bits else "") + " Uchala konsepsiya shu uslub ruhida bo'lsin."
+
+
+def _user_message(prompt: str, room: dict, shop: ShopCatalog | None, avoid: list[dict], style: dict | None = None) -> str:
     openings = sum(len(w.get("openings") or []) for w in room.get("walls") or [])
     lines = [
         f"So'rov: {prompt.strip()}",
@@ -179,6 +214,9 @@ def _user_message(prompt: str, room: dict, shop: ShopCatalog | None, avoid: list
         "Do'konda bor narsalar:",
         shop_brief(shop),
     ]
+    brief = style_brief(style)
+    if brief:
+        lines.insert(1, brief)
     if avoid:
         seen = "; ".join(
             f"«{a.get('name')}» ({', '.join((a.get('palette') or [])[:3])})" for a in avoid[:6] if a.get("name")
@@ -240,7 +278,7 @@ def _spare(kind: str, taken: list[Concept], available: set[str]) -> Concept:
 
 
 async def generate_concepts(
-    prompt: str, room: dict, shop: ShopCatalog | None, avoid: list[dict] | None = None,
+    prompt: str, room: dict, shop: ShopCatalog | None, avoid: list[dict] | None = None, style: dict | None = None,
 ) -> list[Concept]:
     """Three concepts for *prompt* in *room*, ordered safe, bold, unexpected. One paid text call, not
     counted in the builder pool (the caller charged the ai_concept pool). A kind the model left out,
@@ -249,7 +287,7 @@ async def generate_concepts(
     response = await call_llm(
         model=settings.AI_MODEL_BUILDER,
         system=_SYSTEM,
-        messages=[{"role": "user", "content": _user_message(prompt, room, shop, avoid or [])}],
+        messages=[{"role": "user", "content": _user_message(prompt, room, shop, avoid or [], style)}],
         max_tokens=1500,
         user_id=None,
         model_type="builder",
@@ -271,6 +309,56 @@ async def generate_concepts(
             mine = _spare(kind, out, available)
         out.append(mine)
     return out
+
+
+# --- holding a plan to its concept ------------------------------------------------------------------
+
+# The wallpaper patterns a concept may ask for that paint or a plain paper cannot stand in for.
+_PATTERNED = ("stripes", "geometric", "floral", "damask")
+
+
+def concept_wants(concept: Concept) -> tuple[Wanted, Wanted]:
+    """(walls, floor): what the concept's plan is held to in the shop — its wall colour (and its
+    wallpaper's pattern), its floor colour — instead of what words in its name or idea would ask."""
+    pattern = concept.wall.get("pattern") if concept.wall.get("kind") == "wallpaper" else None
+    wall = Wanted([concept.wall["color"]], [pattern] if pattern in _PATTERNED else [], None)
+    floor_colour = concept.floor.get("color")
+    return wall, Wanted([floor_colour] if floor_colour else [], [], None)
+
+
+def _described(w: dict) -> bool:
+    """A shop wallpaper the designer may pick by its look: its colours read and its pattern labelled."""
+    return bool(w.get("colors")) and bool(w.get("ai_pattern"))
+
+
+def fit_concept_walls(plan: dict, concept: Concept, taken: list[dict], shop: ShopCatalog | None) -> list[str]:
+    """A concept that wants a patterned wallpaper («geometrik oboy») gets one of the shop's, the closest in
+    colour of that pattern, among wallpapers described and labelled; one another variant shows is not
+    taken again while another is left. Prod 2026-12-19: both bold concepts asked for a geometric paper
+    and got stripes or paint. Nothing changes when the walls have that pattern already or the shop has
+    none of it. Returns what was done (for the log)."""
+    pattern = concept.wall.get("pattern") if concept.wall.get("kind") == "wallpaper" else None
+    if pattern not in _PATTERNED or shop is None:
+        return []
+    walls = plan.setdefault("walls", {})
+    main = walls.get("main") or {}
+    if main.get("type") == "shop_oboy" and main.get("ai_pattern") == pattern:
+        return []
+    of_pattern = [w for w in shop.wallpapers if _described(w) and w.get("ai_pattern") == pattern]
+    if not of_pattern:
+        log.info("ai_concepts.no_wallpaper_of_pattern", kind=concept.kind, pattern=pattern)
+        return []
+    used = {t[1] for t in (wall_key(p) for p in taken) if t[0] == "oboy"}
+    fresh = [w for w in of_pattern if w["id"] not in used] or of_pattern
+    pick = closest(fresh, Wanted([concept.wall["color"]], [pattern], None))
+    if pick is None:
+        return []
+    accent = walls.get("accent")
+    walls["main"] = wallpaper_entry(pick)
+    if accent:
+        walls["accent"] = accent
+    plan["summary"] = describe_plan(SimpleNamespace(**plan))
+    return [f"wallpaper {main.get('id') or main.get('type')} -> {pick['id']} ({pattern})"]
 
 
 # --- keeping the plans apart ------------------------------------------------------------------------
@@ -299,12 +387,59 @@ def _floor_id(plan: dict) -> str | None:
     return floor.get("id") if floor.get("type") == "shop_floor" else None
 
 
-def diversify(plan: dict, concept: Concept, taken: list[dict], shop: ShopCatalog | None) -> list[str]:
+def _furniture_offers(furniture: list[dict], room_type: str | None) -> list[dict]:
+    """The design inputs' pieces as a plan holds them, the room's own kind of piece only (no lamps)."""
+    from app.services.ai_designer import _LIGHT_LIKE, display_name, infer_role
+
+    out = []
+    for f in furniture or []:
+        name = f.get("name_uz") or ""
+        if f.get("category") == "lampa" or _LIGHT_LIKE.search(name):
+            continue
+        if room_type and f.get("room_type") not in (None, room_type):
+            continue
+        colors = list(f.get("colors") or [])
+        out.append({"id": str(f["id"]), "name": display_name(name, f.get("category"), colors),
+                    "role": infer_role(f.get("category"), name), "colors": colors})
+    return out
+
+
+def _diversify_furniture(plan: dict, taken: list[dict], offers: list[dict], notes: list[str]) -> bool:
+    """A piece another variant shows is swapped for another piece of its role, the nearest in colour
+    (prod 2026-12-19: Stellaj Chicago and JS-moon in two of three variants)."""
+    shown = {str(f.get("id")) for t in taken for f in t.get("furniture") or []}
+    pieces = plan.get("furniture") or []
+    changed = False
+    for n, piece in enumerate(pieces):
+        if str(piece.get("id")) not in shown:
+            continue
+        in_plan = {str(f.get("id")) for f in pieces}
+        role = piece.get("role")
+        others = [o for o in offers if o["role"] == role and o["id"] not in shown and o["id"] not in in_plan]
+        if not others:
+            notes.append(f"furniture {piece.get('id')} repeats: no other {role}")
+            continue
+        # Towards the picture's colour of the piece when the plan kept it, else the piece's own.
+        want = piece.get("want_color")
+        colours = [want] if want else (piece.get("colors") or next((o["colors"] for o in offers if o["id"] == str(piece.get("id"))), []))
+        pick = min(others, key=lambda o: (
+            min((match_distance(a, b) + 6 * k for a in colours[:1] for k, b in enumerate(o["colors"][:3])), default=50.0)))
+        pieces[n] = {**piece, "id": pick["id"], "name": pick["name"], "colors": pick["colors"]}
+        notes.append(f"furniture {piece.get('id')} -> {pick['id']}")
+        changed = True
+    return changed
+
+
+def diversify(
+    plan: dict, concept: Concept, taken: list[dict], shop: ShopCatalog | None,
+    furniture: list[dict] | None = None, room_type: str | None = None,
+) -> list[str]:
     """Change *plan* (a DesignPlan as a dict) so that neither its floor product nor its wall covering
     repeats one of *taken*, the plans already shown. Floor: the closest other shop floor of the same
     category to the concept's floor colour, else of any category. Wallpaper: the closest other one.
-    Paint: the concept's palette colours in turn. Where the shop has no other, it is left and noted.
-    When anything changed, the summary is rewritten from the plan so it names what is applied."""
+    Paint: the concept's palette colours in turn. A piece of furniture another plan shows: another of
+    its role from *furniture* (the design inputs' pieces). Where the shop has no other, it is left and
+    noted. When anything changed, the summary is rewritten from the plan so it names what is applied."""
     notes: list[str] = []
     if not taken:
         return notes
@@ -349,6 +484,9 @@ def diversify(plan: dict, concept: Concept, taken: list[dict], shop: ShopCatalog
                     break
             else:
                 notes.append("paint colour repeats: no other in the palette")
+
+    if furniture and _diversify_furniture(plan, taken, _furniture_offers(furniture, room_type), notes):
+        changed = True
 
     if changed:
         plan["summary"] = describe_plan(SimpleNamespace(**plan))

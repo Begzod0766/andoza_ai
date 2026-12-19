@@ -103,9 +103,13 @@ def dominant_colors(data: bytes, k: int = MAX_COLORS) -> list[str]:
     with Image.open(io.BytesIO(data)) as im:
         im = im.convert("RGB")
         im.thumbnail((_SAMPLE_PX, _SAMPLE_PX))
-        q = im.quantize(colors=6, method=Image.Quantize.MEDIANCUT)
-        palette = q.getpalette() or []
-        counts = sorted(q.getcolors() or [], reverse=True)
+        return _dominant(im, k)
+
+
+def _dominant(im: Image.Image, k: int) -> list[str]:
+    q = im.quantize(colors=6, method=Image.Quantize.MEDIANCUT)
+    palette = q.getpalette() or []
+    counts = sorted(q.getcolors() or [], reverse=True)
     total = sum(c for c, _ in counts) or 1
     picked: list[str] = []
     for count, index in counts:
@@ -122,6 +126,61 @@ def dominant_colors(data: bytes, k: int = MAX_COLORS) -> list[str]:
         if len(picked) >= k:
             break
     return picked
+
+
+# A pixel this close (ΔE) to the picture's border colour, and reached from the border, is background.
+_BACKGROUND_DE = 12.0
+
+
+def object_colors(data: bytes, k: int = MAX_COLORS) -> list[str]:
+    """The colours of the object in a product picture (a furniture model's thumbnail), dominant first:
+    transparent pixels, and the plain background around the object (pixels like the border's colour,
+    reached from the border), are left out. Free: from the pixels alone. [] for bytes Pillow cannot read
+    or a picture with no object in it."""
+    try:
+        with Image.open(io.BytesIO(data)) as im:
+            im = im.convert("RGBA")
+            im.thumbnail((_SAMPLE_PX, _SAMPLE_PX))
+            w, h = im.size
+            px = list(im.getdata())
+    except Exception:  # noqa: BLE001 — not a picture
+        return []
+    if not px:
+        return []
+    keep = [a >= 128 for (_, _, _, a) in px]
+    border = [i for i in range(len(px)) if (i < w or i >= len(px) - w or i % w in (0, w - 1)) and keep[i]]
+    if border:
+        # The border's own colour: its commonest shade (a photo's plain backdrop).
+        counts: dict[tuple[int, int, int], int] = {}
+        for i in border:
+            r, g, b, _ = px[i]
+            q = (r // 8 * 8, g // 8 * 8, b // 8 * 8)
+            counts[q] = counts.get(q, 0) + 1
+        bg = _hex(max(counts, key=counts.__getitem__))
+        is_bg = [keep[i] and hex_distance(_hex(px[i][:3]), bg) < _BACKGROUND_DE for i in range(len(px))]
+        seen = [False] * len(px)
+        stack = [i for i in border if is_bg[i]]
+        for i in stack:
+            seen[i] = True
+        while stack:
+            i = stack.pop()
+            x, y = i % w, i // w
+            for nx, ny in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+                if 0 <= nx < w and 0 <= ny < h:
+                    j = ny * w + nx
+                    if not seen[j] and is_bg[j]:
+                        seen[j] = True
+                        stack.append(j)
+        background = sum(seen)
+        # A picture that is all one colour is the object itself (a close-up), not a backdrop.
+        if background < 0.9 * sum(keep):
+            keep = [keep[i] and not seen[i] for i in range(len(px))]
+    pixels = [px[i][:3] for i in range(len(px)) if keep[i]]
+    if not pixels:
+        return []
+    strip = Image.new("RGB", (len(pixels), 1))
+    strip.putdata(pixels)
+    return _dominant(strip, k)
 
 
 def _lab(hex_: str) -> tuple[float, float, float]:
@@ -168,7 +227,7 @@ _COLOR_NAMES: tuple[tuple[str, str], ...] = (
     ("oq", "#f7f7f5"), ("sut rang", "#efe9dc"), ("bej", "#d9c7a7"), ("qum rang", "#c9b38c"),
     ("och kulrang", "#c8c8c6"), ("kulrang", "#8f8f8d"), ("to'q kulrang", "#4d4d4c"), ("qora", "#1c1c1c"),
     ("jigarrang", "#7a5233"), ("to'q jigarrang", "#4a2f1d"), ("yong'oq", "#9a6b43"), ("och yog'och", "#c8a477"),
-    ("sariq", "#e3c14d"), ("oltin", "#c9a24b"), ("to'q sariq", "#d9822b"), ("terrakota", "#b5573a"),
+    ("sariq", "#e3c14d"), ("oltin", "#c9a24b"), ("to'q sariq", "#d9822b"), ("to'q sariq", "#e0501a"), ("terrakota", "#b5573a"),
     ("qizil", "#b8312f"), ("bordo", "#6e1f2b"), ("pushti", "#e7b3bd"), ("och pushti", "#f2d6da"),
     ("binafsha", "#6f4a8e"), ("lavanda", "#b9a7d1"), ("ko'k", "#3767b0"), ("to'q ko'k", "#1f3157"),
     ("havorang", "#9cc3e0"), ("firuza", "#3aa5a0"), ("yashil", "#4f8a4b"), ("to'q yashil", "#24452c"),
@@ -199,6 +258,28 @@ def color_words_uz(colors: list[str] | None) -> str:
         if n not in names:
             names.append(n)
     return ", ".join(names)
+
+
+_CYRILLIC = re.compile(r"[А-Яа-яЁё]")
+_BRAND_WORD = re.compile(r"[A-Za-z][A-Za-z'-]{2,}")
+# «Avazzo parketi»: the kind of product after a brand, in the possessive.
+_KIND_OF_BRAND = {"parket": "parketi", "laminat": "laminati", "plitka": "kafeli", "kafel": "kafeli",
+                  "oboy": "oboyi", "bo'yoq": "bo'yog'i"}
+
+
+def uz_product_name(name: str, kind: str, colors: list[str] | None = None) -> str:
+    """A shop product's name as the AI design's Uzbek text says it. A seller's Russian name («Паркетная
+    доска Avazzo 10110747A5242111», prod 2026-12-19) becomes its brand, kind and colour («Avazzo parketi
+    (och yog'och)»); a name with no Cyrillic is the seller's own and is kept."""
+    name = (name or "").strip()
+    if not _CYRILLIC.search(name):
+        return name
+    brand = [w for w in name.split() if _BRAND_WORD.fullmatch(w)][:2]
+    colour = color_words_uz((colors or [])[:1])
+    if brand:
+        said = f"{' '.join(brand)} {_KIND_OF_BRAND.get(kind, kind)}"
+        return f"{said} ({colour})" if colour else said
+    return " ".join(w for w in (colour, kind) if w)
 
 
 # Uzbek (and Russian / English) words a request uses for a colour, to the typical shade.

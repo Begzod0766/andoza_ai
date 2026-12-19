@@ -188,3 +188,11 @@ def test_latest_returns_the_set(env):
     res = client.get(f"/api/v1/rooms/{ROOM_ID}/ai-concepts/latest")
     assert res.status_code == 200 and res.json()["id"] == str(row.id)
     m.budget.assert_not_awaited()
+
+
+def test_a_style_card_s_set_keeps_the_style(env):
+    client, m = env
+    body = client.post(URL, json={"prompt": "Skandinav", "style_id": "skandinav", "style_note": "Och yog'och."}).json()
+    assert m.stored[uuid.UUID(body["id"])].style == {"id": "skandinav", "note": "Och yog'och."}
+    body = client.post(URL, json={"prompt": "Skandinav", "style_id": "nope"}).json()
+    assert m.stored[uuid.UUID(body["id"])].style is None

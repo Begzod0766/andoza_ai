@@ -160,6 +160,17 @@ describe('lightSpot in a four-wall room', () => {
     expect(mm(pendant.xMm, pendant.zMm)[0]).toBeLessThan(W / 2 - 0.5)
   })
 
+  it('stands a floor lamp in a corner, never in the middle of the room (prod 2026-12-19)', () => {
+    for (const zone of ['center', 'wall_B']) {
+      const s = lightSpot(zone, 'floor', four(), 0)
+      const [x, z] = mm(s.xMm, s.zMm)
+      expect(Math.abs(x)).toBeGreaterThan(W / 2 - 0.8)
+      expect(Math.abs(z)).toBeGreaterThan(D / 2 - 0.8)
+    }
+    const onB = lightSpot('wall_B', 'floor', four(), 0)
+    expect(mm(onB.xMm, onB.zMm)[0]).toBeGreaterThan(0)
+  })
+
   it('places a corner light inside its corner and the room', () => {
     const s = lightSpot('corner_C_D', 'floor', four(), 0)
     const [x, z] = mm(s.xMm, s.zMm)
