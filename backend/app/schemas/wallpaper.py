@@ -59,3 +59,9 @@ class WallpaperOut(BaseModel):
     # The picture without the brightness step, for a live preview of another value; null at 1
     # (`url` is that picture then).
     brightness_base_url: str | None = None
+    # The server's suggested brightness for this picture (spec 2026-12-20-wallpaper-auto-brightness);
+    # null for wallpapers added before the suggestion existed.
+    brightness_auto: float | None = None
+    # `brightness` is that suggestion (it follows the photo if it is evened out later), not a value
+    # the shop chose.
+    brightness_is_auto: bool = False

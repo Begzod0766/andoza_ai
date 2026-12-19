@@ -14,12 +14,20 @@ src/lib/wallpaperTone.ts, uses the same formula). With ``x = v/255`` and ``t = x
 
 ``out = round(255·y)``. Deterministic: the picture is always recomputed from its base, never from
 an already brightened copy (app.services.wallpaper_photo).
+
+The shop rarely knows the right value (prod 2026-12-20: «home», a white marble, set to 0.85 and
+turned grey), so the server suggests one (``auto_brightness``, spec 2026-12-20-wallpaper-auto-
+brightness): the value that brings the photo's bright spots (luminance p95) to ``AUTO_TARGET``.
+It only ever brightens (1.0–1.8, owner's decision 2026-12-20): a photo already that bright is left
+as it is, since darkening a white paper turns it grey; darkening stays the shop's own slider.
 """
 from __future__ import annotations
 
 import io
 import math
 from functools import lru_cache
+
+import numpy as np
 
 from PIL import Image, ImageOps, UnidentifiedImageError
 
@@ -28,6 +36,18 @@ from app.services.wallpaper_optimize import OptimizedImage, _encode
 BRIGHTNESS_MIN = 0.6
 BRIGHTNESS_MAX = 1.8
 KNEE = 0.8
+
+# Where the suggestion puts the photo's bright spots (luminance p95, 0–255): near white, but with
+# room left for the paper's own light detail. Measured on prod (2026-12-20): «home» evened out, p95
+# 247 → 1.0; «Almaty» evened out, p95 163 → 1.55.
+AUTO_TARGET = 236.0
+AUTO_PERCENTILE = 95
+AUTO_STEP = 0.05
+# The suggestion never darkens (owner 2026-12-20): its floor is 1, the slider's stays 0.6.
+AUTO_MIN = 1.0
+# Closer to 1 than this: the photo is left as it is.
+AUTO_DEAD_BAND = 0.05
+_AUTO_SIDE = 512  # measured on a copy this big: the percentile does not need every pixel
 
 
 def is_neutral(b: float | None) -> bool:
@@ -68,3 +88,55 @@ def apply_brightness(data: bytes, b: float) -> OptimizedImage | None:
     else:
         out = im.convert("RGB").point(lut * 3)
     return _encode(out)
+
+
+def _bright_spots(data: bytes) -> float:
+    """The photo's luminance p95 (Rec. 601, 0–255), transparent pixels left out."""
+    try:
+        im = Image.open(io.BytesIO(data))
+        im.load()
+    except (UnidentifiedImageError, OSError, ValueError) as exc:
+        raise ValueError("picture cannot be read") from exc
+    im = ImageOps.exif_transpose(im)
+    im.thumbnail((_AUTO_SIDE, _AUTO_SIDE))
+    has_alpha = im.mode in ("RGBA", "LA", "PA") or (im.mode == "P" and "transparency" in im.info)
+    rgba = np.asarray(im.convert("RGBA"), dtype=np.float64)
+    lum = 0.299 * rgba[..., 0] + 0.587 * rgba[..., 1] + 0.114 * rgba[..., 2]
+    if has_alpha:
+        lum = lum[rgba[..., 3] > 0]
+    if lum.size == 0:
+        raise ValueError("picture is fully transparent")
+    return float(np.percentile(lum, AUTO_PERCENTILE))
+
+
+def _value_for(p: float) -> float:
+    """The continuous brightness that takes *p* (0–255) to AUTO_TARGET through the curve, clamped.
+
+    Already that bright: 1, never darker (AUTO_MIN). Brightening is searched on the eased curve,
+    which rises with b above 1."""
+    if p <= 0:
+        return BRIGHTNESS_MAX
+    if p >= AUTO_TARGET:
+        return AUTO_MIN
+    x = p / 255
+    if tone_value(x, BRIGHTNESS_MAX) * 255 <= AUTO_TARGET:
+        return BRIGHTNESS_MAX
+    lo, hi = 1.0, BRIGHTNESS_MAX
+    for _ in range(50):
+        mid = (lo + hi) / 2
+        if tone_value(x, mid) * 255 < AUTO_TARGET:
+            lo = mid
+        else:
+            hi = mid
+    return (lo + hi) / 2
+
+
+def auto_brightness(data: bytes) -> float:
+    """The suggested brightness for a photo: its bright spots (luminance p95) brought to
+    AUTO_TARGET, on the slider's grid (0.05 steps), 1.0–1.8: it never darkens; 1.0 when that is
+    closer to 1 than 0.05. Raises ValueError when the bytes cannot be read."""
+    b = _value_for(_bright_spots(data))
+    if abs(b - 1.0) < AUTO_DEAD_BAND:
+        return 1.0
+    stepped = math.floor(b / AUTO_STEP + 0.5) * AUTO_STEP
+    return round(min(BRIGHTNESS_MAX, max(AUTO_MIN, stepped)), 2)

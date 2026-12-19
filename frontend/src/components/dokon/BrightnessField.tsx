@@ -17,15 +17,27 @@ import {
  *
  * The preview is an SVG feComponentTransfer table of the same curve: no pixels are read, so a
  * picture from another origin works too.
+ *
+ * The server suggests a value itself (spec 2026-12-20-wallpaper-auto-brightness): while the slider
+ * is on it the field says «Avto», and «Avtoga qaytarish» brings it back after the shop moved it.
  */
 export function BrightnessField({
   value,
   onChange,
   file,
   baseUrl,
+  auto = false,
+  onAuto,
+  autoLoading = false,
 }: {
   value: number;
   onChange: (value: number) => void;
+  /** The value is the server's suggestion. */
+  auto?: boolean;
+  /** «Avtoga qaytarish»: absent hides the button. */
+  onAuto?: () => void;
+  /** The suggestion for a new photo is being measured. */
+  autoLoading?: boolean;
   /** A new photo picked in the form: previewed from the device. */
   file?: File | null;
   /** Otherwise the stored picture without the brightness step (brightness_base_url ?? url). */
@@ -48,19 +60,38 @@ export function BrightnessField({
 
   return (
     <div className="space-y-2">
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <label htmlFor={`${filterId}-range`} className="text-sm font-medium text-ink">
           {t("seller.wallpapers.brightness")}
           {label && <span className="ml-2 text-xs font-semibold text-accent tabular-nums">{label}</span>}
+          {autoLoading ? (
+            <span role="status" className="ml-2 text-xs text-ink-muted">{t("seller.wallpapers.brightness_auto_loading")}</span>
+          ) : auto && (
+            <span className="ml-2 inline-flex items-center rounded-full bg-brand-tint px-2 py-0.5 text-[11px] font-semibold text-accent">
+              {t("seller.wallpapers.brightness_auto_badge")}
+            </span>
+          )}
         </label>
-        <button
-          type="button"
-          onClick={() => onChange(1)}
-          disabled={neutral}
-          className="min-h-[36px] px-3 rounded-xl border border-line text-xs font-semibold text-ink disabled:opacity-40"
-        >
-          {t("seller.wallpapers.brightness_reset")}
-        </button>
+        <div className="flex gap-1.5">
+          {onAuto && (
+            <button
+              type="button"
+              onClick={onAuto}
+              disabled={auto || autoLoading}
+              className="min-h-[36px] px-3 rounded-xl border border-line text-xs font-semibold text-ink disabled:opacity-40"
+            >
+              {t("seller.wallpapers.brightness_auto_reset")}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => onChange(1)}
+            disabled={neutral && !auto}
+            className="min-h-[36px] px-3 rounded-xl border border-line text-xs font-semibold text-ink disabled:opacity-40"
+          >
+            {t("seller.wallpapers.brightness_reset")}
+          </button>
+        </div>
       </div>
       {src && (
         <div className="relative overflow-hidden rounded-xl border border-line bg-white">

@@ -146,8 +146,21 @@ export interface UploadMyWallpaperInput {
   rapportCm?: number | null;
   /** «Fotoni tekislash»: even out the photo's own light. Absent: left as it is. */
   flattened?: boolean;
-  /** Brightness 0.6–1.8 applied on the server (1 = as is). Absent: 1 on a new oboy, unchanged on an edit. */
+  /** Brightness 0.6–1.8 applied on the server (1 = as is). Absent: the server's suggestion with a
+   *  new photo, unchanged on an edit without one. */
   brightness?: number;
+  /** Edit only: back to the server's suggestion («Avtoga qaytarish»). Not with `brightness`. */
+  autoBrightness?: boolean;
+}
+
+/** The server's suggested brightness for a photo the form holds (stores nothing). `flattened` as
+ *  the upload will send it: true evens it out first, absent lets the automatic pass decide. */
+export async function suggestWallpaperBrightness(file: File, flattened?: boolean): Promise<number> {
+  const form = new FormData();
+  form.append("image", file);
+  if (flattened !== undefined) form.append("flattened", String(flattened));
+  const out = await apiClient<{ brightness: number }>("/seller/wallpapers/auto-brightness", { method: "POST", body: form });
+  return out.brightness;
 }
 
 export async function listMyWallpapers(): Promise<Wallpaper[]> {
@@ -182,6 +195,7 @@ export async function updateMyWallpaper(
   if (patch.rapportCm !== undefined) form.append("rapport_cm", String(patch.rapportCm ?? 0));
   if (patch.flattened !== undefined) form.append("flattened", String(patch.flattened));
   if (patch.brightness !== undefined) form.append("brightness", String(patch.brightness));
+  if (patch.autoBrightness) form.append("auto_brightness", "true");
   return apiClient<Wallpaper>(`/seller/wallpapers/${encodeURIComponent(id)}`, { method: "PATCH", body: form });
 }
 
