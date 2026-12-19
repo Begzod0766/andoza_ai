@@ -893,7 +893,8 @@ def _starting(prompt, ids):
 
 def test_starting_plan_keeps_letters_in_an_a_to_d_room():
     start = _starting("zamonaviy", ["A", "B", "C", "D"])
-    assert start["walls"]["accent"]["wall"] == "C"
+    # The accent wall is drawn at random among equal walls (accent_wall_for): one of this room's letters.
+    assert start["walls"]["accent"]["wall"] in ("A", "B", "C", "D")
     zones = [l["zone"] for l in start["lights"]]
     assert zones == ["center", "wall_A", "corner_C_D"]
 

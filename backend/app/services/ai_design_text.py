@@ -78,6 +78,10 @@ def _plan_colours(plan: Any) -> list[str]:
     out.append((plan.walls.get("accent") or {}).get("color"))
     if plan.floor:
         out += [plan.floor.get("tint"), *(plan.floor.get("colors") or [])]
+    # The picture's accent, where the plan holds it in a piece of furniture («yashil aksent»).
+    accent = getattr(plan, "accent", None) or {}
+    if accent.get("held") == "furniture":
+        out.append(accent.get("color"))
     return [c for c in out if isinstance(c, str) and re.fullmatch(r"#[0-9a-f]{6}", c)]
 
 
@@ -154,9 +158,22 @@ def _colour_of_things_problems(text: str, plan: Any) -> list[str]:
         # The match stops at the noun's stem ("gilam" of "gilamlar"): take the whole word.
         rest = _NAME_WORD.match(text, m.end())
         words = _NAME_WORD.findall(m.group(0) + (rest.group(0) if rest else ""))
-        if not _names_a_piece(words, names):
+        if not _names_a_piece(words, names) and not _piece_has_colour(words[0], plan):
             return [f"'{m.group(0)}': mebel va chiroqning rangini tanlab bo'lmaydi"]
     return []
+
+
+def _piece_has_colour(word: str, plan: Any) -> bool:
+    """Whether a chosen piece of furniture is of the colour *word* says (its colours are read from its
+    picture, furniture.ai_colors): «yashil kreslo» for the green armchair the plan holds is true."""
+    colours = [_hls(c) for f in plan.furniture for c in (f.get("colors") or [])
+               if isinstance(c, str) and re.fullmatch(r"#[0-9a-f]{6}", c)]
+    if not colours:
+        return False
+    families = [family for family, (words, _) in _COLOUR_CLAIMS.items() if words.search(word)]
+    if families:
+        return any(_COLOUR_CLAIMS[f][1](*c) for f in families for c in colours)
+    return any(sat < 0.2 for _, _, sat in colours)  # oq, kulrang, bej: a quiet piece
 
 
 # A reply that goes on in English (the model sometimes translates itself) is not what the user reads.

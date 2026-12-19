@@ -52,7 +52,7 @@ def _deps(draw=None, design=None, delays=None):
         await asyncio.sleep(delays.get(kind, 0))
         return b"jpeg-" + kind.encode()
 
-    async def default_design(prompt, summary, furniture, *, user_id, image=None, shop=None, avoid=None):
+    async def default_design(prompt, summary, furniture, *, user_id, image=None, shop=None, avoid=None, **kw):
         kind = next((k for k in WALLS if prompt.startswith(k)), "safe")
         return _plan(kind)
 
@@ -171,7 +171,7 @@ async def test_retry_redraws_only_that_variant():
 async def test_design_gets_concept_words_and_the_picture():
     seen = {}
 
-    async def design(prompt, summary, furniture, *, user_id, image=None, shop=None, avoid=None):
+    async def design(prompt, summary, furniture, *, user_id, image=None, shop=None, avoid=None, **kw):
         seen.setdefault(prompt.split(" ", 1)[0], (prompt, image))
         kind = next(k for k in WALLS if prompt.startswith(k))
         return _plan(kind)
@@ -192,3 +192,18 @@ async def test_ready_plan_carries_the_card_name_as_its_title():
     row = _row()
     await r.run_set(FakeDb(row), row, None, _deps())
     assert all(v["plan"]["title"] == v["name"] for v in row.variants)
+
+
+async def test_design_is_held_to_the_concept_s_walls_floor_and_palette():
+    seen = {}
+
+    async def design(prompt, summary, furniture, *, user_id, image=None, shop=None, avoid=None, wants=None):
+        kind = next(k for k in WALLS if prompt.startswith(k))
+        seen[kind] = (prompt, wants)
+        return _plan(kind)
+
+    row = _row()
+    await r.run_set(FakeDb(row), row, None, _deps(design=design))
+    prompt, wants = seen["bold"]
+    assert WALLS["bold"] in prompt and "Pol:" in prompt
+    assert wants[0].colors == [WALLS["bold"]] and wants[1].colors == ["#7a5634"]

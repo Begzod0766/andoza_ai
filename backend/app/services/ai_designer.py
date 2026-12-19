@@ -34,6 +34,7 @@ from app.services.ai_design_text import _ANY_COLOUR, describe_plan, reconcile_su
 from app.services.design_presets import load_presets, trim_profiles
 from app.services.design_image import PreparedImage
 from app.services.llm import call_llm
+from app.services.product_description import _lab, color_family, color_name, color_words_uz, hex_distance, match_distance
 from app.services.smeta import LIGHT_TYPE_NAMES
 
 log = structlog.get_logger(__name__)
@@ -119,8 +120,23 @@ ROLE_NAMES_UZ = {
 _RAW_NAME = re.compile(r"[a-z]+(?:[_-]?[a-z]+)*(?:[_-]?\d+)|[a-z]+(?:_[a-z0-9]+)+")
 
 
-def display_name(name: str, category: str | None) -> str:
-    """*name* as the user reads it: a raw catalog name ("table1") becomes what the piece is."""
+# A shop's placeholder name: a kind of piece and a number («Divan 2», «Kreslo 1», «Vanna 2 (shishali)»).
+# Prod 2026-12-19 showed «Divan 2», «Kreslo 1», «Gilam 1» in the AI design's text.
+_GENERIC_NAME = re.compile(
+    r"(divan|kreslo|gilam|stol|stul|shkaf|televizor|vanna|rakovina|dush|unitaz|bide|karavot|krovat|tumba|"
+    r"tumbochka|javon|stellaj|komod|oshxona to'plami|yo'lak mebeli|ish joyi)\s+\d+(?:\s*(\([^)]*\)))?",
+    re.I,
+)
+
+
+def display_name(name: str, category: str | None, colors: list[str] | None = None) -> str:
+    """*name* as the user reads it: a raw catalog name ("table1") becomes what the piece is, a shop's
+    placeholder («Divan 2») what it is in its colour («kulrang divan»)."""
+    generic = _GENERIC_NAME.fullmatch((name or "").strip())
+    if generic:
+        colour = color_name(colors[0]) if colors else ""
+        said = " ".join(w for w in (colour, generic.group(1).lower()) if w)
+        return f"{said} {generic.group(2)}" if generic.group(2) else said
     if _RAW_NAME.fullmatch((name or "").strip()):
         role = infer_role(category, name)
         if role == "decor" and category:
@@ -134,7 +150,8 @@ MAX_FURNITURE = 8
 MAX_PER_ITEM = 2
 # A room has one of these; a second sofa or bed is a repeat, not a design.
 # By what the piece is for, not its shop category: the shops file armchairs under "divan".
-ONE_PER_ROOM = ("sofa", "bed")
+# A coffee table and a TV unit too (prod 2026-12-19: two coffee tables in one variant).
+ONE_PER_ROOM = ("sofa", "bed", "coffee_table", "tv_unit")
 
 
 def owned_roles(state_furniture: object, items_by_id: dict[str, dict]) -> frozenset[str]:
@@ -210,6 +227,9 @@ class DesignPlan:
     shop_notes: list[str] = field(default_factory=list)
     # The shop's wallpapers and floors the plan did not take: a summary naming one is wrong.
     other_shop_names: list[str] = field(default_factory=list)
+    # Image designs: the picture's accent colour (a green armchair, cushions) and where the plan holds
+    # it: {"color": hex, "held": "furniture" | "wall" | None}. None when the picture had none.
+    accent: dict[str, Any] | None = None
 
     def is_empty(self) -> bool:
         return not (self.walls or self.floor or self.lights or self.furniture or self.trim)
@@ -264,7 +284,8 @@ def validate_plan(
     data: dict, furniture_by_label: dict[str, dict], wall_ids: list[str], max_furniture: int = MAX_FURNITURE,
     starting_preset: dict | None = None, fixed_roles: frozenset[str] = frozenset(),
     shop: ShopMenus | None = None, paints: list[dict] | None = None, prompt: str = "",
-    avoid_paints: frozenset[str] = frozenset(),
+    avoid_paints: frozenset[str] = frozenset(), accent_wall: str | None = None,
+    wants: tuple[shop_.Wanted, shop_.Wanted] | None = None,
 ) -> DesignPlan:
     """Keep only what the studio can apply; note what was dropped. Never raises on a bad
     field, only when nothing at all is left. *wall_ids* are the room's own wall ids;
@@ -281,7 +302,11 @@ def validate_plan(
     # --- walls ---
     walls = data.get("walls") if isinstance(data.get("walls"), dict) else {}
     main = walls.get("main") if isinstance(walls.get("main"), dict) else {}
-    wall_want, floor_want = shop_.wants_for(prompt)
+    wall_want, floor_want = wants if wants is not None else shop_.wants_for(prompt)
+    # The «Do'konda … yo'q» note is for a wish of the user's: a concept's own colours are no wish, its
+    # wallpaper's pattern is (the picture shows it).
+    wall_asked = shop_.Wanted([], wall_want.patterns, None) if wants is not None else wall_want
+    floor_asked = shop_.Wanted([], [], None) if wants is not None else floor_want
     k_menu = shop.k_by_label if shop else {}
 
     def paint_for(color: str) -> dict | None:
@@ -308,7 +333,7 @@ def validate_plan(
             old = shop_.from_old_oboy(main)
             want = shop_.Wanted(wall_want.colors or old.colors, wall_want.patterns or old.patterns, wall_want.tone)
             label = None
-        item = shop_.pick(label, o_menu, want, "oboy", plan.shop_notes, warn, asked=wall_want)
+        item = shop_.pick(label, o_menu, want, "oboy", plan.shop_notes, warn, asked=wall_asked)
         plan.walls["main"] = shop_.wallpaper_entry(item)
     elif main.get("type") == "shop_oboy" and _hex(main.get("want_color")):
         # No wallpaper offered (none in the shop, or a bathroom): the colour it wanted, painted.
@@ -341,7 +366,7 @@ def validate_plan(
         if floor.get("type") == "shop_floor":
             item = shop_.pick(
                 floor.get("id") if floor.get("id") is not None else "", p_menu,
-                shop_._model_want(floor, floor_want), "pol", plan.shop_notes, warn, asked=floor_want,
+                shop_._model_want(floor, floor_want), "pol", plan.shop_notes, warn, asked=floor_asked,
             )
         else:
             # An old-style floor (a type and a tint): the closest product of that kind.
@@ -349,7 +374,7 @@ def validate_plan(
             tint = _hex(floor.get("tint"))
             same = [i for i in p_menu.values() if i.get("category") == category]
             want = shop_.Wanted(floor_want.colors or ([tint] if tint else []), floor_want.patterns, floor_want.tone)
-            item = shop_.pick(None, p_menu, want, "pol", plan.shop_notes, warn, candidates=same or None, asked=floor_want)
+            item = shop_.pick(None, p_menu, want, "pol", plan.shop_notes, warn, candidates=same or None, asked=floor_asked)
         plan.floor = shop_.floor_entry(item)
     elif isinstance(floor, dict) and floor.get("type") == "shop_floor":
         warn("Do'konda pol yo'q, pol o'zgarmadi")
@@ -384,6 +409,8 @@ def validate_plan(
         zone = raw.get("zone") if raw.get("zone") in zones else None
         if ltype in WALL_MOUNTED_LIGHTS:
             zone = zone if zone and zone.startswith("wall_") else first_wall_zone
+        elif ltype == "floor_lamp":
+            zone = _floor_lamp_zone(zone, wall_ids, [l["zone"] for l in plan.lights if l["type"] == "floor_lamp"])
         else:
             zone = zone or "center"
         plan.lights.append({"type": ltype, "zone": zone})
@@ -411,11 +438,20 @@ def validate_plan(
         if role in ONE_PER_ROOM and role in kinds:
             warn("Bir xil turdagi ikkinchi mebel o'tkazib yuborildi")
             continue
+        # The picture's colour of this piece, when the model said it: a piece of that colour, if the
+        # menu has one; failing that a quiet one, never a loud piece of another colour.
+        item = _closer_in_colour(item, role, _hex(raw.get("want_color")), furniture_by_label,
+                                 {f["id"] for f in plan.furniture})
+        label = next((lb for lb, it in furniture_by_label.items() if it is item), label)
         if counts.get(label, 0) >= MAX_PER_ITEM:
             continue
         counts[label] = counts.get(label, 0) + 1
-        plan.furniture.append({"id": item["id"], "name": item["name"], "role": role})
+        plan.furniture.append(_piece_entry(item, role))
         kinds.append(role)
+
+    accent_hex = _hex(data.get("image_accent"))
+    if accent_hex:
+        _carry_accent(plan, accent_hex, furniture_by_label, wall_ids, accent_wall, max_furniture)
 
     plan.trim = _validate_trim(data.get("trim"), warn)
     # The model names the ceiling by design only; kept from the starting style, it keeps that
@@ -427,6 +463,126 @@ def validate_plan(
     if plan.is_empty():
         raise DesignError("AI mos tavsiya topa olmadi. Boshqacha yozib ko'ring.")
     return plan
+
+
+# A piece's colour this near (match_distance) to the picture's is "that colour"; a colour this grey
+# (Lab chroma) is a quiet one that goes with any room.
+FURNITURE_CLOSE = 30.0
+QUIET_CHROMA = 18.0
+# The roles that carry a picture's accent colour: an armchair, a rug, a cushion or vase (decor).
+_ACCENT_ROLES = ("armchair", "rug", "decor")
+
+
+def _piece_entry(item: dict, role: str) -> dict:
+    """A piece as the plan holds it; its colours when they are known."""
+    entry = {"id": item["id"], "name": item["name"], "role": role}
+    if item.get("colors"):
+        entry["colors"] = list(item["colors"])
+    return entry
+
+
+def _chroma(hex_: str) -> float:
+    _, a, b = _lab(hex_)
+    return (a * a + b * b) ** 0.5
+
+
+def _colour_gap(item: dict, want: str) -> float:
+    """How far *item* is from *want*: its nearest colour, a later (smaller) colour counting a little less."""
+    colors = item.get("colors") or []
+    return min(match_distance(c, want) + 6 * n for n, c in enumerate(colors[:3])) if colors else 999.0
+
+
+def _role_of(item: dict) -> str:
+    return infer_role(item.get("category"), item.get("name") or "")
+
+
+def _closer_in_colour(item: dict, role: str, want: str | None, by_label: dict[str, dict], taken: set) -> dict:
+    """*item*, or the piece of the same role nearer to the picture's colour *want*: one of that colour
+    when the menu has one, else the quietest near one (a grey sofa, not the orange one for a blue picture)."""
+    if not want or not item.get("colors"):
+        return item
+    same = [i for i in by_label.values()
+            if i.get("colors") and i["id"] not in taken and (i is item or _role_of(i) == role)]
+    if item not in same:
+        same.append(item)
+    best = min(same, key=lambda i: _colour_gap(i, want))
+    if _colour_gap(best, want) <= FURNITURE_CLOSE:
+        return best
+    if _chroma(item["colors"][0]) < QUIET_CHROMA:
+        return item
+    quiet = [i for i in same if _chroma(i["colors"][0]) < QUIET_CHROMA]
+    return min(quiet, key=lambda i: _colour_gap(i, want)) if quiet else item
+
+
+def _floor_lamp_zone(zone: str | None, wall_ids: list[str], taken: list[str]) -> str:
+    """A floor lamp stands in a corner (prod 2026-12-19: one stood in the middle of the room): the
+    corner it was given, else a corner of the wall it was given, else a free corner."""
+    corners = [z for z in zones_for(wall_ids) if z.startswith("corner_")]
+    if not corners:
+        return zone or "center"
+    if zone in corners:
+        return zone
+    if zone and zone.startswith("wall_"):
+        wall = zone[len("wall_"):]
+        own = [c for c in corners if wall in c[len("corner_"):].split("_")]
+        free = [c for c in own if c not in taken]
+        if free or own:
+            return (free or own)[0]
+    return next((c for c in corners if c not in taken), corners[0])
+
+
+def _carry_accent(
+    plan: DesignPlan, accent: str, by_label: dict[str, dict], wall_ids: list[str], accent_wall: str | None,
+    max_furniture: int,
+) -> None:
+    """Make the picture's accent colour (a green armchair, cushions) show in the room: a piece of the plan
+    that has it already; else a piece of an accent role swapped for (or, with room, joined by) one of that
+    colour; else an accent wall in it. ``plan.accent`` says which, and the image notes say it plainly."""
+    near = lambda i: any(match_distance(c, accent) <= FURNITURE_CLOSE for c in (i.get("colors") or []))  # noqa: E731
+    held: str | None = None
+    if any(near(f) for f in plan.furniture):
+        held = "furniture"
+    else:
+        taken = {f["id"] for f in plan.furniture}
+        offers = [i for i in by_label.values() if near(i) and i["id"] not in taken and _role_of(i) in _ACCENT_ROLES]
+        for n, piece in enumerate(plan.furniture):
+            match = next((i for i in offers if _role_of(i) == piece["role"]), None)
+            if match is not None:
+                plan.furniture[n] = _piece_entry(match, piece["role"])
+                held = "furniture"
+                break
+        if held is None and offers and len(plan.furniture) < max_furniture:
+            role_rank = {r: k for k, r in enumerate(_ACCENT_ROLES)}
+            pick = min(offers, key=lambda i: role_rank.get(_role_of(i), 9))
+            plan.furniture.append(_piece_entry(pick, _role_of(pick)))
+            held = "furniture"
+    if held is None:
+        main = plan.walls.get("main") or {}
+        wall_colours = [main.get("color"), *(main.get("colors") or []), (plan.walls.get("accent") or {}).get("color")]
+        if any(isinstance(c, str) and match_distance(c, accent) <= FURNITURE_CLOSE for c in wall_colours):
+            held = "wall"
+        elif "accent" not in plan.walls and wall_ids:
+            wall = accent_wall if accent_wall in wall_ids else wall_ids[-1]
+            plan.walls["accent"] = {"wall": wall, "color": accent}
+            held = "wall"
+    plan.accent = {"color": accent, "held": held}
+    _honest_accent_notes(plan, accent, held)
+
+
+_SENTENCE = re.compile(r"(?<=[.!?])\s+")
+
+
+def _honest_accent_notes(plan: DesignPlan, accent: str, held: str | None) -> None:
+    """The image notes say where the accent went: a sentence claiming it was taken, when it went to the
+    walls or nowhere, is replaced by one that says so («yashil aksentlar olindi» over a room with none)."""
+    if held == "furniture":
+        return
+    family = color_family(accent)
+    word = color_name(accent)
+    kept = [s for s in _SENTENCE.split(plan.image_notes or "") if s and family not in s.lower() and word not in s.lower()]
+    line = (f"Rasmdagi {word} aksent do'kon mebelida topilmadi, u devorga o'tkazildi." if held == "wall"
+            else f"Rasmdagi {word} aksent do'kon mebelida topilmadi.")
+    plan.image_notes = " ".join([*kept, line]).strip()
 
 
 def _validate_trim(raw: Any, warn) -> dict[str, Any] | None:
@@ -794,9 +950,11 @@ def furniture_menu(
     lines: list[str] = []
     for n, item in enumerate(chosen, start=1):
         label = f"F{n}"
-        name = display_name(item["name_uz"], item.get("category"))
+        colors = [c for c in (item.get("colors") or []) if isinstance(c, str)][:3]
+        name = display_name(item["name_uz"], item.get("category"), colors)
         by_label[label] = {
             "id": item["id"], "name": name, "category": item["category"], "styles": item.get("styles") or [],
+            "colors": colors,
         }
         size = ""
         if item.get("footprint_w") and item.get("footprint_d"):
@@ -805,7 +963,8 @@ def furniture_menu(
         where = {"pol": "polga", "devor": "devorga", "shift": "shiftga"}.get(item.get("placement") or "", "")
         styles = [STYLE_LABELS[st] for st in (item.get("styles") or []) if st in STYLE_LABELS]
         style = f", uslub: {', '.join(styles)}" if styles else ""
-        lines.append(f"{label}: {name} ({item['category']}{size}{', ' + where if where else ''}{style})")
+        colour = f", rangi: {color_words_uz(colors)}" if colors else ""
+        lines.append(f"{label}: {name} ({item['category']}{size}{', ' + where if where else ''}{colour}{style})")
     return lines, by_label
 
 
@@ -839,7 +998,7 @@ Qoidalar:
   Bitta jumlada tanlangan mebelni nomi bilan sanang (masalan "Chester divan, Barokko kreslo"). Ichki belgilarni
   (F1, F2, O1, P1, K1, wall_A, corner_C_D, led_panel) summary'da yozmang. Do'kon oboyi va polini nomi bilan ayting.
   Tanlamagan narsangizni (ro'yxatdagi boshqa mebel, boshqa rang, boshqa pol) tilga olmang va va'da bermang.
-  Chiroq va mebelning RANGINI tanlab bo'lmaydi (faqat turini), shuning uchun ularga rang bermang ("oltin chiroq", "qora divan" demang).
+  Chiroqning RANGINI tanlab bo'lmaydi; mebelning rangi faqat katalog qatoridagi "rangi" — boshqa rang bermang ("oltin chiroq" demang).
   Agar so'rovdagi biror narsani bajarib bo'lmasa (masalan, "oltin detallar"), buni yashirmang: nima qilganingizni ayting
   (masalan, "oltin rang faqat devor aksentida aks etdi") yoki shu narsa haqida jim turing.
 
@@ -853,7 +1012,7 @@ JSON shakli:
   },
   "floor": {"type": "shop_floor", "id": "P1", "want_color": "#RRGGBB"}  yoki (do'kon pollari bo'lmasa, yoki beton pol) {"type": "<pol turi>", "pattern": "<yog'och pol naqshi yoki null>", "tint": "#RRGGBB yoki null"},
   "lights": [{"type": "<chiroq turi>", "zone": "<zona>"}],
-  "furniture": [{"id": "F1", "role": "<vazifa>"}],
+  "furniture": [{"id": "F1", "role": "<vazifa>", "want_color": "#RRGGBB (rasm bo'lsa: shu mebelning rasmdagi rangi)"}],
   "trim": {"ceiling": "<shift profili yoki null>", "skirting": "<plintus profili yoki null>", "cornice": "<galtel profili yoki null>"},
   "summary": "..."
 }
@@ -867,7 +1026,13 @@ _IMAGE_INSTRUCTIONS = (
     "yaqinini tanlang. Foydalanuvchi matni rasmdan ustun turadi. summary faqat tanlangan "
     "dizaynni tasvirlasin. JSON ga qo'shimcha \"image_notes\" maydonini qo'shing: unda "
     "rasmdan nimani olganingizni va katalogda nima topilmaganini ochiq ayting (1-3 gap). "
-    "Rasmda xona bo'lmasa ham, undagi ranglar va kayfiyatdan foydalaning."
+    "Rasmda xona bo'lmasa ham, undagi ranglar va kayfiyatdan foydalaning.\n"
+    "Mebelni rasmdagi rangiga qarab tanlang: katalog qatoridagi \"rangi\" rasmdagiga eng yaqin bo'lsin "
+    "(rasmda oq divan bo'lsa, oq yoki och divan; to'q sariq yoki qizilini EMAS). Mos rangli bo'lmasa, neytral "
+    "(oq, bej, kulrang) mebelni oling. Har bir mebelga rasmdagi rangini \"want_color\" qilib yozing. "
+    "Rasmda aksent rang (masalan yashil kreslo, yostiqlar, gilam) bo'lsa, uni \"image_accent\": \"#RRGGBB\" "
+    "qilib yozing va shu rangdagi kreslo yoki gilamni katalogdan oling. "
+    "Rasmda naqshli oboy bo'lsa, do'kon oboylaridan naqshi bir xilini (geometrik, gulli, yo'l-yo'l) oling."
 )
 
 
@@ -1106,7 +1271,7 @@ def menu_labels(by_label: dict[str, dict], menus: ShopMenus | None) -> dict[str,
 async def design_room(
     prompt: str, room: dict, furniture_items: list[dict], *, user_id: str,
     image: PreparedImage | None = None, shop: ShopCatalog | None = None,
-    avoid: list[dict] | None = None,
+    avoid: list[dict] | None = None, wants: tuple[shop_.Wanted, shop_.Wanted] | None = None,
 ) -> DesignPlan:
     """The plan for *room* from *prompt*, and from *image* when the user sent an
     inspiration picture. Raises DesignError when the answer is unusable;
@@ -1117,7 +1282,11 @@ async def design_room(
 
     *avoid* are the designs the user has already seen for this request («Boshqa variant»): their
     wallpaper and floor are not offered again, the model is told what they were, and it answers at a
-    higher temperature."""
+    higher temperature.
+
+    *wants* (walls, floor), when given, is what the plan's shop products are held to instead of what the
+    request's words ask: a three-variant concept's own wall and floor (its name «Terrakota Yashil» is not
+    a wish for a green floor)."""
     avoid = [a for a in (avoid or []) if isinstance(a, dict)][-_MAX_AVOID:]
     avoid_ids = frozenset(str(a[k]) for a in avoid for k in ("wallpaper_id", "floor_id", "paint_id") if a.get(k))
     avoid_paints = frozenset(str(a["paint_id"]) for a in avoid if a.get("paint_id"))
@@ -1126,7 +1295,7 @@ async def design_room(
     lines, by_label = furniture_menu(furniture_items, room.get("room_type"), prompt, has_image=image is not None)
     light_menu = ", ".join(f"{k} ({v})" for k, v in LIGHT_TYPE_NAMES.items())
     message_prompt = prompt if image is None else (prompt or _IMAGE_DEFAULT_PROMPT)
-    menus = shop_.shop_menus(shop, prompt, room.get("room_type"), avoid_ids=avoid_ids)
+    menus = shop_.shop_menus(shop, prompt, room.get("room_type"), avoid_ids=avoid_ids, wants=wants)
     extra = {"variant_lines": variant, "avoid_accent": avoid_accent}
     if image is None:
         content: str | list[dict] = build_user_message(message_prompt, room, light_menu, lines, shop=menus, **extra)
@@ -1160,6 +1329,7 @@ async def design_room(
         extract_json(text), by_label, [w["id"] for w in room["walls"]], furniture_budget(area)[1],
         starting_preset=start, fixed_roles=frozenset(room.get("owned_roles") or ()),
         shop=menus, paints=shop.paints if shop else None, prompt=prompt, avoid_paints=avoid_paints,
+        accent_wall=accent_wall_for(room["walls"], avoid_accent), wants=wants,
     )
     plan.style = start["id"] if start else None
     # The summary must say only what the plan holds: the model promises colours it cannot apply and

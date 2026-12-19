@@ -113,6 +113,9 @@ class Furniture(Base):
         comment="Credit the model's licence requires (CC BY): title, author, source_url, "
                 "license, license_url; null when none is needed",
     )
+    # 1-3 colours of the thumbnail's piece, dominant first (product_description.object_colors): the AI
+    # designer picks a sofa of the picture's colour by them. None: not read yet; []: nothing to read.
+    ai_colors: Mapped[list[str] | None] = mapped_column(ARRAY(String(7)), nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     status: Mapped[str] = mapped_column(
         String(20),

@@ -165,7 +165,8 @@ def test_a_raw_catalog_name_reaches_the_user_as_what_the_piece_is():
     lines, by_label = ad.furniture_menu(items, None)
     assert by_label["F1"]["name"] == "Ovqat stoli"
     assert "table1" not in lines[0]
-    assert ad.display_name("Divan 2", "divan") == "Divan 2"
+    # A shop's placeholder («Divan 2») is said as what it is (prod test 2026-12-19).
+    assert ad.display_name("Divan 2", "divan") == "divan"
     assert ad.display_name("chair_02", "stul") == "Ovqat stuli"
 
 

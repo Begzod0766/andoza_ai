@@ -227,7 +227,7 @@ async def _load_shop_catalog(db: DbSession, request: Request | None) -> ShopCata
 
     wallpapers = [
         {
-            "id": str(w.id), "name": w.name, "store_name": w.store.name if w.store else None,
+            "id": str(w.id), "name": pd.uz_product_name(w.name, "oboy", getattr(w, "ai_colors", None)), "store_name": w.store.name if w.store else None,
             "price_uzs": w.price_uzs, "unit": "rulon", "url": served_url(media(w.storage_key), w.image_rev),
             "width_cm": num(w.width_cm), "rapport_cm": num(w.rapport_cm),
             "colors": list(w.ai_colors or []), "ai_pattern": w.ai_pattern, "tone": w.ai_tone,
@@ -240,7 +240,7 @@ async def _load_shop_catalog(db: DbSession, request: Request | None) -> ShopCata
             continue
         out = MaterialOut.model_validate(m).model_copy(update={"store_name": m.store.name if m.store else None})
         floors.append({
-            "id": str(m.id), "name": m.name_uz, "store_name": out.store_name, "price_uzs": m.price_uzs,
+            "id": str(m.id), "name": pd.uz_product_name(m.name_uz, m.category, getattr(m, "ai_colors", None)), "store_name": out.store_name, "price_uzs": m.price_uzs,
             "unit": m.unit, "category": m.category, "image_url": m.image_url or m.texture_url,
             "tile_w_mm": m.tile_w_mm, "tile_h_mm": m.tile_h_mm,
             "colors": list(m.ai_colors or []), "ai_pattern": m.ai_pattern, "tone": m.ai_tone,
@@ -248,7 +248,8 @@ async def _load_shop_catalog(db: DbSession, request: Request | None) -> ShopCata
         })
     paints = [
         {
-            "id": str(m.id), "name": m.name_uz, "store_name": m.store.name if m.store else None,
+            "id": str(m.id), "name": pd.uz_product_name(m.name_uz, "bo'yoq", [m.color_hex] if m.color_hex else None),
+            "store_name": m.store.name if m.store else None,
             "price_uzs": m.price_uzs, "unit": m.unit, "color_hex": m.color_hex, "image_url": m.image_url,
         }
         for m in (await db.execute(pd.paints_query())).scalars().all()
@@ -272,6 +273,7 @@ async def load_design_inputs(
             "placement": f.placement, "styles": list(f.styles or []),
             "footprint_w": float(f.footprint_w) if f.footprint_w else None,
             "footprint_d": float(f.footprint_d) if f.footprint_d else None,
+            "colors": list(getattr(f, "ai_colors", None) or []),
             "store_id": f.store_id,
         }
         for f in result.scalars().all()
