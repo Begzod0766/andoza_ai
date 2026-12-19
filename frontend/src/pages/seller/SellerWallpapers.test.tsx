@@ -200,6 +200,46 @@ describe('SellerWallpapers', () => {
     expect(api.updateMyWallpaper.mock.calls[0][1]).not.toHaveProperty('flattened')
   })
 
+  // 2026-12-19: «Almaty», a white paper photographed grey. The shop brightens it with a slider; a
+  // tone-only edit of an approved oboy is allowed and keeps it approved (spec wallpaper-brightness).
+  it('sends the brightness of an approved oboy and previews it on the base picture', async () => {
+    api.listMyWallpapers.mockResolvedValue([wp({ brightness: 1.2, url: 'http://x/w.jpg?v=2', brightness_base_url: 'http://x/pre-tone/w.jpg?v=2' })])
+    api.updateMyWallpaper.mockResolvedValue(wp({ brightness: 1.5 }))
+    renderIt()
+    fireEvent.click(await screen.findByRole('button', { name: 'Tahrirlash' }))
+    const slider = await screen.findByRole('slider')
+    expect(slider).toHaveValue('1.2')
+    const img = screen.getByAltText("Yorqinlik ko'rinishi")
+    expect(img).toHaveAttribute('src', 'http://x/pre-tone/w.jpg?v=2')
+    expect(img.getAttribute('style')).toMatch(/filter: url\(#wp-tone-/)
+    fireEvent.change(slider, { target: { value: '1.5' } })
+    expect(screen.getByText('+50%')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Saqlash' }))
+    await waitFor(() => expect(api.updateMyWallpaper).toHaveBeenCalledWith('w1', expect.objectContaining({ brightness: 1.5 })))
+  })
+
+  it('leaves the brightness out of an edit that did not touch it', async () => {
+    api.listMyWallpapers.mockResolvedValue([wp({ brightness: 1.3 })])
+    api.updateMyWallpaper.mockResolvedValue(wp())
+    renderIt()
+    fireEvent.click(await screen.findByRole('button', { name: 'Tahrirlash' }))
+    fireEvent.change(await screen.findByLabelText('Nomi'), { target: { value: 'Yangi' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Saqlash' }))
+    await waitFor(() => expect(api.updateMyWallpaper).toHaveBeenCalled())
+    expect(api.updateMyWallpaper.mock.calls[0][1]).not.toHaveProperty('brightness')
+  })
+
+  it('«Asl» puts the slider back to 1 and sends it', async () => {
+    api.listMyWallpapers.mockResolvedValue([wp({ brightness: 1.3 })])
+    api.updateMyWallpaper.mockResolvedValue(wp())
+    renderIt()
+    fireEvent.click(await screen.findByRole('button', { name: 'Tahrirlash' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Asl' }))
+    expect(screen.getByRole('slider')).toHaveValue('1')
+    fireEvent.click(screen.getByRole('button', { name: 'Saqlash' }))
+    await waitFor(() => expect(api.updateMyWallpaper).toHaveBeenCalledWith('w1', expect.objectContaining({ brightness: 1 })))
+  })
+
   it('closes silently after editing an approved wallpaper', async () => {
     api.listMyWallpapers.mockResolvedValue([wp()])
     api.updateMyWallpaper.mockResolvedValue(wp())
