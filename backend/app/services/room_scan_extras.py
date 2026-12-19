@@ -339,6 +339,28 @@ def _fill_rows(rows: list[dict], on_rows: dict[int, dict[str, int]], entries: li
         slot["monitor:desk"] = max(slot.get("monitor:desk", 0), _seats(rows[ri], chairs))
 
 
+#: A sill higher than this (m) has the radiator under it, this far below it (m).
+RADIATOR_LOW_SILL_M = 0.3
+RADIATOR_SILL_GAP_M = 0.05
+
+
+def _window_under(geometry: dict | None, wall: dict, x: float, y: float) -> tuple[float, float, float] | None:
+    """The centre (room-centred metres) and sill of the window on *wall* nearest to (x, y), if any.
+    An element's ``position`` is its centre as a fraction of the wall, growing along ``dir``."""
+    src = next((w for w in ((geometry or {}).get("walls") or [])
+                if isinstance(w, dict) and str(w.get("id")) == wall["id"]), None)
+    best, best_d = None, math.inf
+    for el in (src or {}).get("elements") or []:
+        if not isinstance(el, dict) or el.get("type") != "deraza":
+            continue
+        t = (_num(el.get("position"), 0.5) - 0.5) * wall["length"]
+        cx, cy = wall["midX"] + wall["dirX"] * t, wall["midZ"] + wall["dirZ"] * t
+        d = math.hypot(cx - x, cy - y)
+        if d < best_d:
+            best, best_d = (cx, cy, _num(el.get("sill_height"), 0.0)), d
+    return best
+
+
 def _box(t: str, x: float, y: float, rotation: float, elevation: float, wall_id: str | None,
          ceiling: float, size: tuple[float, float, float] | None = None) -> dict:
     w, d, h = size or SIZES[t]
@@ -389,6 +411,12 @@ def equipment_boxes(entries: list[dict], geometry: dict | None, objects: list[di
         _, d, _ = SIZES[t]
         if e.get("mount") == "wall":
             elev = _num(e.get("height_m"), DEFAULT_WALL_ELEVATION[t])
+            if t == "radiator" and n == 1:
+                win = _window_under(geometry, w, px - mx, py - my)
+                if win is not None:  # a radiator hangs under the window of its wall
+                    px, py = win[0] + mx, win[1] + my
+                    elev = min(elev, max(0.0, win[2] - SIZES[t][2] - RADIATOR_SILL_GAP_M)) \
+                        if win[2] > RADIATOR_LOW_SILL_M else elev
             span = min(_num(e.get("spread"), 0.0) * w["length"], w["length"]) if n > 1 else 0.0
             span = max(span, min(n * SIZES[t][0] * 1.1, w["length"])) if n > 1 else 0.0
             for k in range(n):

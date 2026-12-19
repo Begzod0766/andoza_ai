@@ -1,6 +1,7 @@
 """«Sizniki»: propose catalog matches for the objects a room scan found, and record the review.
 
 GET  /rooms/{id}/room-scan/matches -> every scanned object with its proposed catalog model.
+POST /rooms/{id}/room-scan/checks/answer -> the owner's answer to a scan check (room_scan_checks).
 POST /rooms/{id}/room-scan/review  -> marks the review done; importing a scanned room that has no
 construction stage yet sets it to «tayyor» (a lived-in room is finished). An existing stage is never changed.
 """
@@ -26,7 +27,9 @@ from app.services.llm import BudgetExceededError
 from app.services.room_finish import (
     SURFACE_KINDS, analyze_finish, captured_wall_ids, charge_finish,
 )
-from app.services.room_scan_checks import finish_checks, guard_finish, merge_checks
+from app.services.room_scan_checks import (
+    answer_check, attach_frames, finish_checks, guard_finish, merge_checks,
+)
 from app.services.room_scan_extras import apply_chair_kind, equipment_boxes, merge_table_rows
 from app.services.room_scan_match import CatalogPick, match_scan_objects
 from app.services.smeta import _is_kitchen
@@ -140,6 +143,15 @@ def _mural_store(request: Request | None, room_id: str):
     return store
 
 
+def _check_frame_store(request: Request, room_id: str):
+    """Keeps a check card's frame of its wall under the room in our storage."""
+    async def store(data: bytes) -> dict:
+        key = f"room-scan-checks/{room_id}/{uuid.uuid4().hex}.jpg"
+        await upload_file(data, key, "image/jpeg")
+        return {"frame_key": key, "frame_url": absolute_media_url(request, key)}
+    return store
+
+
 async def _run_finish(room, db, current_user, source: str, images, wall_ids,
                       surface_images=None, geometry: dict | None = None,
                       request: Request | None = None) -> dict:
@@ -184,10 +196,17 @@ async def _run_finish(room, db, current_user, source: str, images, wall_ids,
     checks = finish_checks(result, room.room_type)
     result = guard_finish(result, checks)
     await _lock_fresh(room, db)
+    all_checks = merge_checks(room.room_scan.get("checks"), checks, "finish")
+    if source == "scan_frames" and request is not None and wall_ids:
+        # Each check's card shows the owner's own frame of that wall (the frames are not kept).
+        try:
+            all_checks = await attach_frames(all_checks, images, wall_ids, _check_frame_store(request, rid))
+        except Exception:  # noqa: BLE001 — the card shows its text only
+            logger.exception("check frames failed room=%s", rid)
     room.room_scan = {
         **room.room_scan, "finish_analysis": result, "finish_status": "done",
         "finish_status_at": datetime.now(timezone.utc).isoformat(), "finish_review_done": False,
-        "checks": merge_checks(room.room_scan.get("checks"), checks, "finish"),
+        "checks": all_checks,
     }
     await db.commit()
     return {"finish_analysis": result, "finish_review_done": False}
@@ -278,3 +297,31 @@ async def room_scan_finish_review(room_id: UUID, current_user: CurrentUser, db: 
     room.room_scan = {**room.room_scan, "finish_review_done": True}
     await db.flush()
     return {"finish_review_done": True}
+
+
+class CheckAnswerBody(BaseModel):
+    code: str
+    wall_id: str
+    element_id: str | None = None
+    answer: str
+
+
+@router.post("/rooms/{room_id}/room-scan/checks/answer")
+async def room_scan_check_answer(room_id: UUID, body: CheckAnswerBody, current_user: CurrentUser,
+                                 db: DbSession):
+    """The owner's answer to a scan check (room_scan_checks.CHECK_ANSWERS). A finish answer rewrites
+    the analysed wall; an opening answer is recorded and the Studio applies it to its geometry."""
+    room = await _get_owned_room(room_id, current_user.id, db)
+    if not room.room_scan:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Skan topilmadi")
+    await _lock_fresh(room, db)
+    try:
+        scan = answer_check(room.room_scan, body.code, body.wall_id, body.element_id, body.answer,
+                            now=datetime.now(timezone.utc).isoformat())
+    except ValueError:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Javob noto'g'ri")
+    except LookupError:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Tekshiruv topilmadi")
+    room.room_scan = scan
+    await db.flush()
+    return {"checks": scan.get("checks") or [], "finish_analysis": scan.get("finish_analysis")}

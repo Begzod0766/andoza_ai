@@ -11,13 +11,15 @@ window that comes next::
 
 ``stage`` says which step wrote it: ``geometry`` at upload, ``finish`` after the frame analysis;
 a step replaces only its own checks (:func:`merge_checks`). ``status`` is ``unconfirmed`` here;
-the review window will write ``confirmed`` or ``rejected``. The geometry itself is never changed
+the Studio's review card writes the owner's answer (:func:`answer_check`: ``answered`` + ``answer``),
+and the frame analysis keeps the owner's frame of the wall for that card (:func:`attach_frames`). The geometry itself is never changed
 (a real floor-to-ceiling window or a balcony door must survive); a tiled wall in a dry room has its
 confidence lowered (:func:`guard_finish`) so the Studio does not pre-tick it.
 """
 from __future__ import annotations
 
 import copy
+import io
 import math
 
 UNCONFIRMED = "unconfirmed"
@@ -119,3 +121,88 @@ def merge_checks(existing: object, new: list[dict], stage: str) -> list[dict]:
     kept = [c for c in existing if isinstance(c, dict) and c.get("stage") != stage] \
         if isinstance(existing, list) else []
     return kept + list(new)
+
+
+# ── the owner's answer (2026-12-19) ───────────────────────────────────────────
+#: What the review card offers for each check. An opening answer is applied to the geometry by
+#: the Studio (it owns and saves the geometry); a finish answer rewrites the analysed wall here.
+CHECK_ANSWERS = {
+    "window_floor_to_ceiling": ("window", "curtain", "balcony_door"),
+    "tile_in_dry_room": ("oboy", "tile", "other"),
+}
+ANSWERED = "answered"
+#: An analysed wall the owner named is as sure as anything the model reads.
+ANSWERED_CONFIDENCE = 0.9
+
+
+def answer_check(scan: dict, code: str, wall_id: str, element_id: str | None, answer: str,
+                 now: str | None = None) -> dict:
+    """A copy of *scan* (``room_scan``) with that check answered. ``ValueError`` for an answer the
+    check does not take, ``LookupError`` when the scan has no such check."""
+    if answer not in CHECK_ANSWERS.get(code, ()):
+        raise ValueError(f"{code}: {answer}")
+    out = copy.deepcopy(scan)
+    checks = out.get("checks") if isinstance(out.get("checks"), list) else []
+    hit = None
+    for c in checks:
+        t = c.get("target") if isinstance(c, dict) else None
+        if not isinstance(t, dict) or c.get("code") != code or str(t.get("wall_id")) != str(wall_id):
+            continue
+        if code == "window_floor_to_ceiling" and t.get("element_id") != element_id:
+            continue
+        hit = c
+        break
+    if hit is None:
+        raise LookupError(code)
+    hit["status"], hit["answer"] = ANSWERED, answer
+    if now:
+        hit["answered_at"] = now
+    if code == "tile_in_dry_room":
+        fa = out.get("finish_analysis")
+        w = fa.get("walls", {}).get(str(wall_id)) if isinstance(fa, dict) else None
+        if isinstance(w, dict):
+            w["kind"] = answer
+            w["confidence"] = ANSWERED_CONFIDENCE
+            w.pop("unconfirmed", None)
+            if answer != "tile":
+                w.pop("tile_height_mm", None)
+    return out
+
+
+#: The card's picture of the wall: the scan frame, this long on its longer side.
+FRAME_THUMB_PX = 640
+
+
+def frame_thumbnail(data: bytes) -> bytes | None:
+    """*data* (a JPEG scan frame) as a JPEG at most :data:`FRAME_THUMB_PX` px; None if unreadable."""
+    from PIL import Image, ImageOps, UnidentifiedImageError
+
+    try:
+        with Image.open(io.BytesIO(data)) as im:
+            im = ImageOps.exif_transpose(im).convert("RGB")
+            im.thumbnail((FRAME_THUMB_PX, FRAME_THUMB_PX))
+            out = io.BytesIO()
+            im.save(out, "JPEG", quality=80)
+            return out.getvalue()
+    except (UnidentifiedImageError, OSError, ValueError):
+        return None
+
+
+async def attach_frames(checks: list[dict], images: list[tuple[bytes, str]],
+                        wall_ids: list[str | None], store) -> list[dict]:
+    """*checks* with the first frame of each one's wall kept by *store* (bytes -> ``{frame_key,
+    frame_url}``). A check that has a frame, or whose wall has none, is left as it is."""
+    first: dict[str, bytes] = {}
+    for (data, _), wid in zip(images, wall_ids):
+        if wid is not None and str(wid) not in first:
+            first[str(wid)] = data
+    out = []
+    for c in checks:
+        t = c.get("target") if isinstance(c, dict) else None
+        wid = str(t.get("wall_id")) if isinstance(t, dict) else None
+        if not isinstance(c, dict) or c.get("frame_url") or wid not in first:
+            out.append(c)
+            continue
+        thumb = frame_thumbnail(first[wid])
+        out.append({**c, **(await store(thumb))} if thumb else c)
+    return out
