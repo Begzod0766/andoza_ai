@@ -11,6 +11,8 @@
         "paint": "Bo'yoq",
         "oboy": "Oboy",
         "tile": "Kafel",
+        "panel": "Panel",
+        "decor_plaster": "Dekorativ shtukaturka",
         "other": "Boshqa"
       },
       "floor": {

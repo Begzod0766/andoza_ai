@@ -85,7 +85,7 @@ async def room_scan_matches(room_id: UUID, request: Request, current_user: Curre
     # by the vision model's chair answer or the room (room_scan_extras).
     fa = scan.get("finish_analysis") if isinstance(scan.get("finish_analysis"), dict) else {}
     objects = apply_chair_kind(merge_table_rows(objects), fa.get("chair_kind"), room.room_type)
-    matches = match_scan_objects(objects, rows, room.geometry or {}, _is_kitchen(room))
+    matches = match_scan_objects(objects, rows, room.geometry or {}, _is_kitchen(room), room.room_type)
     items = []
     for m in matches:
         d = asdict(m)

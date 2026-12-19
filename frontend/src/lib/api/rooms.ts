@@ -113,7 +113,7 @@ export type ScanCheckAnswer = "window" | "curtain" | "balcony_door" | "oboy" | "
 
 /** One wall's old finish as the server sends it (room_scan.finish_analysis.walls[id]). */
 export interface FinishAnalysisWall {
-  kind: "paint" | "oboy" | "tile" | "other";
+  kind: "paint" | "oboy" | "tile" | "panel" | "decor_plaster" | "other";
   color: string;
   accent_color?: string;
   tile_height_mm?: number;

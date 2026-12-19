@@ -59,7 +59,10 @@ log = structlog.get_logger(__name__)
 #: Below this the UI doesn't pre-tick a finish (frontend uses the same value).
 FINISH_CONFIDENCE_MIN = 0.5
 
-WALL_KINDS = ("paint", "oboy", "tile", "other")
+#: panel = decorative wall panels (MDF / PVC / stone-look sheets with visible joints); decor_plaster =
+#: venetian or textured decorative plaster, a continuous trowelled surface often with a lighter or
+#: metallic pattern (both since 2026-12-19, office 24fffda9: they came back as oboy and other).
+WALL_KINDS = ("paint", "oboy", "tile", "panel", "decor_plaster", "other")
 FLOOR_TYPES = ("laminate", "parquet", "tile", "linoleum", "concrete", "carpet")
 #: plain = painted plaster or plasterboard; grid = suspended grid (tiles or open cells);
 #: panels = slats, rack or cassette panels; stretch = stretch film.
@@ -113,7 +116,8 @@ FINISH_TOOL: dict = {
                         "color": {"type": "string", "description": "#RRGGBB"},
                         "accent_color": {
                             "type": "string",
-                            "description": "#RRGGBB pattern colour, wallpaper (oboy) only.",
+                            "description": "#RRGGBB pattern colour, wallpaper (oboy) or "
+                                           "decorative plaster (decor_plaster) only.",
                         },
                         "tile_height_mm": {
                             "type": "integer",
@@ -252,6 +256,18 @@ FINISH_TOOL: dict = {
                     "required": ["type", "count", "mount", "x", "confidence"],
                 },
             },
+            # The ceiling frame looks straight up and sees one or two spots; a wall frame sees the
+            # ceiling's strip over that wall (office 24fffda9: 1 counted, 9+ there).
+            "ceiling_spots": {
+                "type": "integer", "minimum": 0, "maximum": MAX_SPOTS,
+                "description": "Small round recessed spot lights on the ceiling in the images.",
+            },
+            # Asked outright: listed among the objects the radiator under the office's window was
+            # missed even on the owner's clear photo (gpt-4o-mini, 2026-12-19).
+            "radiator_under_window": {
+                "type": "boolean",
+                "description": "A heating radiator on the wall below a window in the images.",
+            },
             "chairs": {
                 "type": "string", "enum": list(CHAIR_KINDS),
                 "description": "The chairs seen: office (swivel, on castors), visitor (fixed legs "
@@ -259,7 +275,7 @@ FINISH_TOOL: dict = {
             },
         },
         # objects and chairs required for the same reason as wall_pattern (gpt-4o-mini).
-        "required": ["walls", "objects", "chairs"],
+        "required": ["walls", "objects", "chairs", "ceiling_spots", "radiator_under_window"],
     },
 }
 
@@ -536,7 +552,7 @@ def _parse_wall(e: object, n_images: int) -> dict | None:
     if kind not in WALL_KINDS or color is None:
         return None
     out: dict = {"image_index": idx, "kind": kind, "color": color}
-    if kind == "oboy" and _hex(e.get("accent_color")):
+    if kind in ("oboy", "decor_plaster") and _hex(e.get("accent_color")):
         out["accent_color"] = _hex(e["accent_color"])
     if kind == "tile":
         h = e.get("tile_height_mm")
@@ -611,6 +627,39 @@ def _count(v: object, hi: int) -> int:
     if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
         return 0
     return max(0, min(hi, int(round(v))))
+
+
+def parse_ceiling_spots(tool_input: object) -> int:
+    """The spots a ``report_finish`` (wall) answer counted on the ceiling; 0 for none or junk."""
+    return _count(tool_input.get("ceiling_spots") if isinstance(tool_input, dict) else None, MAX_SPOTS)
+
+
+#: A radiator from the yes/no answer alone, where the wall's window is (equipment_boxes centres it).
+RADIATOR_ANSWER_CONFIDENCE = 0.6
+
+
+def radiator_from_answer(tool_input: object, objects: list[dict], wall_id: str,
+                         geometry: dict | None) -> list[dict]:
+    """*objects* with a radiator added when the wall call said one is under a window, the wall has a
+    window in *geometry* and no radiator is listed yet."""
+    if not (isinstance(tool_input, dict) and tool_input.get("radiator_under_window") is True):
+        return objects
+    if any(o.get("type") == "radiator" for o in objects):
+        return objects
+    walls = (geometry or {}).get("walls") if isinstance(geometry, dict) else None
+    wall = next((w for w in walls or [] if isinstance(w, dict) and str(w.get("id")) == wall_id), None)
+    if not any(isinstance(e, dict) and e.get("type") == "deraza" for e in (wall or {}).get("elements") or []):
+        return objects
+    return [*objects, {"type": "radiator", "count": 1, "mount": "wall", "x": 0.5,
+                       "confidence": RADIATOR_ANSWER_CONFIDENCE}]
+
+
+def merge_lights(ceiling: dict | None, wall_spots: list[int]) -> dict | None:
+    """The ceiling call's count with the spots raised to the most any wall call saw (each wall
+    frame shows part of the ceiling; the same spots are seen from several walls, so no sum)."""
+    spots = max([*wall_spots, (ceiling or {}).get("spots", 0)], default=0)
+    out = {"chandeliers": (ceiling or {}).get("chandeliers", 0), "spots": spots}
+    return out if any(out.values()) else None
 
 
 def parse_lights(tool_input: object) -> dict | None:
@@ -750,7 +799,7 @@ def merge_walls(per_image: list[tuple[str, dict]]) -> dict[str, dict]:
 
 
 #: Walls the Studio draws a pattern on (a tile or wallpaper wall never shows one).
-_PATTERN_WALL_KINDS = ("paint", "other")
+_PATTERN_WALL_KINDS = ("paint", "panel", "other")
 #: Only a repeating pattern is copied across the room: a diagonal, a chevron band over a
 #: window or a mural is one wall's decor.
 _INFER_PATTERN_TYPES = ("stripes", "panels")
@@ -821,13 +870,17 @@ def infer_opposite_patterns(walls: dict[str, dict], geometry: dict) -> dict[str,
     if not edges:
         return walls
     out = dict(walls)
+    # A window wall's frames show the window and its curtains, not the wall: a pattern is never
+    # guessed onto it (office 24fffda9, 2026-12-19: the flag wall's end slats landed on it).
+    windowed = {str(w.get("id")) for w in (geometry.get("walls") or []) if isinstance(w, dict)
+                and any(isinstance(e, dict) and e.get("type") == "deraza" for e in w.get("elements") or [])}
     for src_id, src in walls.items():
         p = src.get("pattern")
         if (not p or p.get("inferred") or src.get("confidence", 0.0) < _INFER_MIN_CONF
                 or p.get("type") not in _INFER_PATTERN_TYPES or src_id not in edges):
             continue
         for dst_id, dst in walls.items():
-            if (dst_id == src_id or dst_id not in edges or "pattern" in out[dst_id]
+            if (dst_id == src_id or dst_id not in edges or "pattern" in out[dst_id] or dst_id in windowed
                     or dst.get("kind") not in _PATTERN_WALL_KINDS
                     or not _is_hex(dst.get("color")) or not _is_hex(src.get("color"))
                     or _rgb_distance(src["color"], dst["color"]) > _INFER_MAX_COLOUR_DIST
@@ -887,8 +940,10 @@ _PROMPT = (
     "\"Image <i> of {n}\". Report the room's CURRENT (existing, old) finish by calling "
     "report_finish. Return exactly {n} wall entries, one for EVERY image_index from 0 "
     "to {last}, even when two images show the same wall or look alike.{context}\n"
-    "1. Finish: the kind (paint, wallpaper -> oboy, ceramic tile, or other), the dominant "
-    "colour as #RRGGBB, for wallpaper the accent (pattern) colour, and for tile the height "
+    "1. Finish: the kind (paint, wallpaper -> oboy, ceramic tile, decorative wall panels -> "
+    "panel, decorative plaster -> decor_plaster, or other), the dominant "
+    "colour as #RRGGBB, for wallpaper or decorative plaster the accent (pattern) colour, and "
+    "for tile the height "
     "in mm where the tile stops if it stops below the ceiling. Wallpaper (oboy) is printed "
     "paper with a small repeating motif or thin printed stripes; broad painted stripes, "
     "slanted bands and arrows are paint with a wall_pattern. Tile or wallpaper: real ceramic "
@@ -897,8 +952,13 @@ _PROMPT = (
     "is one continuous surface whose veins run across the whole wall with no grout and no "
     "grid: that is oboy, not tile, even when it shines. With no grout lines you can see, do "
     "not report tile. In Uzbekistan living rooms and bedrooms very often have marble-look "
-    "wallpaper or decorative plaster (venetian or textured, a continuous trowelled surface: "
-    "other); ceramic tile on walls is usual in the bathroom and kitchen. The dominant colour is the "
+    "wallpaper or decorative plaster (venetian or textured, a continuous trowelled surface, "
+    "often grey or beige with large irregular lighter silvery or pearly patches like clouds "
+    "or stone, with no repeat and no seams: decor_plaster, not oboy); ceramic tile "
+    "on walls is usual in the bathroom and kitchen. Offices and halls often have panel walls: "
+    "large sheets (often stone-, concrete- or marble-look grey, or wood-look) with straight "
+    "vertical joints every 0.5-1.2 m and no grout grid: panel, with the joints as wall_pattern "
+    "panels, or wood slats over part of it as stripes. The dominant colour is the "
     "colour of the wall surface itself that covers the largest area of the wall: not the "
     "brightest highlight, a reflection, a lit spot or a shadow. On a striped wall it is the "
     "background the stripes run over, even when the stripes are brighter; a chevron band or "
@@ -926,15 +986,22 @@ _PROMPT = (
     "false otherwise.\n"
     "4. Objects: list EVERY monitor, PC tower, air conditioner (a white box high up near "
     "the ceiling), projector (hanging from the ceiling), whiteboard (a large white board, "
-    "interactive or not), heating radiator (ribbed metal sections on the wall low down, "
-    "usually under a window, even when a curtain half hides it) and TV visible anywhere in the images, on this wall or on the "
+    "interactive or not), heating radiator (white ribbed metal sections on the wall low "
+    "down, usually just below the window sill; report it even when a curtain or a chair hides "
+    "most of it and only a few ribs show below the window) and TV visible anywhere in the images, on this wall or on the "
     "desks and floor in front of it, grouped by type with a count, where along the wall "
     "they are, how they are mounted and, for desks, how far out from the wall; for a row "
     "of monitors count every screen you can see. An empty list when there are none. Do "
     "not list laptops, pictures or windows.\n"
-    "5. Chairs: which chairs the room has: office (swivel, on castors), visitor (four "
+    "5. Radiator: set radiator_under_window true when a heating radiator is on the wall "
+    "below a window in any image, even partly hidden by a curtain, a chair or a desk; false "
+    "otherwise.\n"
+    "6. Ceiling spots: in ceiling_spots, count the small round recessed spot lights "
+    "(downlights) on the ceiling you can see in the images, the same light once; 0 when "
+    "none.\n"
+    "7. Chairs: which chairs the room has: office (swivel, on castors), visitor (four "
     "fixed legs or a sled base, standing at desks), dining, or none.\n"
-    "6. Floor: the type (carpet, tile, laminate, parquet, linoleum or concrete) and colour "
+    "8. Floor: the type (carpet, tile, laminate, parquet, linoleum or concrete) and colour "
     "only if the floor is clearly visible; leave floor out otherwise. Use a low "
     "confidence when unsure."
 )
@@ -1380,6 +1447,7 @@ async def analyze_finish(
         # Equipment per wall and chair votes (room_scan_extras); photos have no wall, so chairs only.
         extras: list[tuple[str, list[dict]]] = []
         chair_votes: list[tuple[str, float]] = []
+        wall_spots: list[int] = []
 
         def _vote(chairs: str | None, walls: list[dict]) -> None:
             if chairs:
@@ -1416,6 +1484,7 @@ async def analyze_finish(
                     if "_image_index" in w.get("mural", {}):
                         w["mural"]["_image_index"] = idx[w["mural"]["_image_index"]]
                 objects, chairs = parse_extras(answer)
+                objects = radiator_from_answer(answer, objects, wid, geometry)
                 # Types only (never the pictures): which wall saw what, and what parsing dropped.
                 log.info("finish_wall_objects", room_id=room_id, wall=wid, frames=len(idx),
                          given=_type_counts(answer.get("objects") if isinstance(answer, dict)
@@ -1423,6 +1492,7 @@ async def analyze_finish(
                          kept=_type_counts(objects), murals_given=_murals_given(answer),
                          backlit=sum(backlit[i] for i in idx), extreme=guarded)
                 extras.append((wid, objects))
+                wall_spots.append(parse_ceiling_spots(answer))
                 _vote(chairs, walls)
                 return wid, walls, floor, _patterns_given(answer)
 
@@ -1476,6 +1546,9 @@ async def analyze_finish(
             extras.append(("", [{"type": "projector", "count": projectors, "mount": "ceiling",
                                  "x": 0.5, "confidence": CEILING_PROJECTOR_CONFIDENCE}]))
         per_image, floor = walls_res
+        lights = merge_lights(lights, wall_spots)
+        if wall_spots:
+            log.info("finish_lights", room_id=room_id, wall_spots=wall_spots, lights=lights)
         floor = surf_floor or floor
         merged = {wid: {k: v for k, v in w.items() if k != "image_index"}
                   for wid, w in merge_walls(per_image).items()}
@@ -1503,7 +1576,7 @@ async def analyze_finish(
         "walls": merged,
         "floor": floor,
         "ceiling": ceiling,
-        # Ceiling lights counted on the ceiling frames, or None (Studio lights: a later step).
+        # Ceiling lights counted on the ceiling frames, spots raised to the walls' best view, or None.
         "lights": lights,
         # Wall-relative; the router adds the placed boxes as "equipment" (room_scan_extras).
         "objects": objects,

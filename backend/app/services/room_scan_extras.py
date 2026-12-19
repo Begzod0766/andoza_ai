@@ -301,7 +301,10 @@ def apply_chair_kind(objects: list[dict], chair_kind: str | None, room_type: str
             attrs = o.get("attributes") if isinstance(o.get("attributes"), list) else []
             told = {a for a in attrs if a.startswith("ChairType.")} - {"ChairType.unidentified"}
             if (not told or told == {"ChairType.dining"}) and o.get("subtype") in (None, "dining_chair"):
-                o = {**o, "subtype_override": target}
+                # Four fixed legs are no swivel chair (office 24fffda9: the model's «office» made
+                # the conference table's wooden chairs office chairs): a visitor chair at most.
+                four = "ChairLegType.four" in attrs
+                o = {**o, "subtype_override": "visitor_chair" if four and target == "office_chair" else target}
         out.append(o)
     return out
 
@@ -321,7 +324,7 @@ def _seats(row: dict, chairs: list[dict]) -> int:
 
 
 def _fill_rows(rows: list[dict], on_rows: dict[int, dict[str, int]], entries: list[dict],
-               objects: list[dict]) -> None:
+               objects: list[dict], moved: frozenset[int] = frozenset()) -> None:
     """Raise the desk monitors on the rows to one a seat, in place (see :data:`SEAT_NEAR_M`).
 
     Only once the model saw at least one monitor on a desk. A row the model's monitors landed on
@@ -332,7 +335,10 @@ def _fill_rows(rows: list[dict], on_rows: dict[int, dict[str, int]], entries: li
         return
     long_rows = [ri for ri, o in enumerate(rows) if _axis(o)[2] >= FILL_ROW_MIN_M]
     targets = set(long_rows) if len(long_rows) >= FILL_MIN_ROWS else set()
-    targets |= {ri for ri, slot in on_rows.items() if "monitor:desk" in slot and ri in long_rows}
+    # A row the monitors were only moved onto (their spot was inside the bookcase) keeps the count
+    # seen: one meeting table with 9 chairs is not 9 workplaces (office 24fffda9).
+    targets |= {ri for ri, slot in on_rows.items()
+                if "monitor:desk" in slot and ri in long_rows and ri not in moved}
     chairs = [o for o in objects if isinstance(o, dict) and o.get("category") == "chair"]
     for ri in targets:
         slot = on_rows.setdefault(ri, {})
@@ -359,6 +365,22 @@ def _window_under(geometry: dict | None, wall: dict, x: float, y: float) -> tupl
         if d < best_d:
             best, best_d = (cx, cy, _num(el.get("sill_height"), 0.0)), d
     return best
+
+
+#: Scanned furniture a desk can't stand inside (a desk item's spot there is on a table elsewhere).
+_BLOCKING = ("storage", "sofa", "bed", "refrigerator", "stove", "washer", "bathtub", "toilet", "sink")
+
+
+def _box_distance(o: dict, x: float, y: float) -> float:
+    """Distance from (x, y) to the footprint of the scanned object *o* (0 inside)."""
+    ux, uy, ln, dp = _axis(o)
+    dx, dy = x - _num(o.get("x")), y - _num(o.get("y"))
+    a, c = dx * ux + dy * uy, -dx * uy + dy * ux
+    return math.hypot(max(abs(a) - ln / 2, 0.0), max(abs(c) - dp / 2, 0.0))
+
+
+def _inside_box(o: dict, x: float, y: float) -> bool:
+    return _box_distance(o, x, y) <= 1e-9
 
 
 def _box(t: str, x: float, y: float, rotation: float, elevation: float, wall_id: str | None,
@@ -389,9 +411,16 @@ def equipment_boxes(entries: list[dict], geometry: dict | None, objects: list[di
     mx, my = sum(v[0] for v in verts) / len(verts), sum(v[1] for v in verts) / len(verts)
     ceiling = _num(ceiling_h, 2.7) or 2.7
     rows = [o for o in (objects or []) if isinstance(o, dict) and _row_table(o)]
+    # The scan's own TV is drawn from the scan (office 24fffda9, 2026-12-19: the wall calls put
+    # one TV on two walls it was not on); the model's TVs are then not drawn again.
+    scanned_tv = any(isinstance(o, dict) and o.get("category") == "television" for o in objects or [])
+    # Where something stands no desk can be (the same office: 3 monitors and a PC "on a desk" 0.4 m
+    # off the wall, inside the bookcase, while they stood on the conference table).
+    standing = [o for o in (objects or []) if isinstance(o, dict) and o.get("category") in _BLOCKING]
 
     out: list[dict] = []
     on_rows: dict[int, dict[str, int]] = {}      # row -> type -> count
+    moved: set[int] = set()                      # rows desk items were moved onto from far off
     for e in entries:
         w = walls.get(str(e.get("wall_id")))
         if w is None and e.get("mount") == "ceiling" and e.get("type") in EQUIPMENT_TYPES:
@@ -401,7 +430,7 @@ def equipment_boxes(entries: list[dict], geometry: dict | None, objects: list[di
                 out.append(_box(e["type"], mx + (k - (n - 1) / 2) * 1.0, my, 0.0,
                                 ceiling - SIZES[e["type"]][2] - PROJECTOR_DROP_M, None, ceiling))
             continue
-        if w is None or e.get("type") not in EQUIPMENT_TYPES:
+        if w is None or e.get("type") not in EQUIPMENT_TYPES or (e["type"] == "tv" and scanned_tv):
             continue
         t, n = e["type"], int(e.get("count") or 1)
         rx, ry = w["nz"], -w["nx"]               # the wall's "right" as seen facing it
@@ -442,6 +471,9 @@ def equipment_boxes(entries: list[dict], geometry: dict | None, objects: list[di
             dist = math.hypot(max(abs(a) - ln / 2, 0.0), max(abs(c) - dp / 2, 0.0))
             if dist < best_d:
                 best, best_d = ri, dist
+        if best is None and e.get("mount") == "desk" and rows and any(_inside_box(o, px, py) for o in standing):
+            best = min(range(len(rows)), key=lambda ri: _box_distance(rows[ri], px, py))
+            moved.add(best)
         if best is not None:
             slot = on_rows.setdefault(best, {})
             slot[f"{t}:{e.get('mount')}"] = slot.get(f"{t}:{e.get('mount')}", 0) + n
@@ -454,7 +486,7 @@ def equipment_boxes(entries: list[dict], geometry: dict | None, objects: list[di
         for k in range(n):
             s = (k + 0.5) / n - 0.5
             out.append(_box(t, px + rx * s * span, py + ry * s * span, rot, elev, w["id"], ceiling))
-    _fill_rows(rows, on_rows, entries, objects or [])
+    _fill_rows(rows, on_rows, entries, objects or [], frozenset(moved))
     for ri, slot in on_rows.items():
         o = rows[ri]
         ux, uy, ln, _ = _axis(o)

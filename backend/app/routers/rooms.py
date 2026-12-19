@@ -33,6 +33,7 @@ from app.schemas.room_scan import parse_captured_room
 from app.services.room_geometry import compute_metrics as _compute_metrics_impl
 from app.services.room_geometry import keep_scanned_floor
 from app.services.room_scan_converter import convert_captured_room
+from app.services.room_scan_tv import tv_windows
 from app.services.room_scan_checks import opening_checks
 from app.services.room_scan_dedupe import retire_earlier_scans
 
@@ -168,6 +169,18 @@ async def upload_room_scan(
     # an opening a bit taller than the ceiling or wider than a short jog wall
     # must not 422 the upload and lose the scan.
     fit_openings(conv.geometry, conv.ceiling_h)
+    # A TV RoomPlan also called a window (office 24fffda9, 2026-12-19) is not a window. Done
+    # here, not in the converter, which must stay the Dart converter's exact port.
+    tv_hits = tv_windows(conv.geometry.model_dump(), [
+        {"category": o.category, "x": o.x, "y": o.y, "width": o.width, "rotation": o.rotation_rad}
+        for o in conv.objects])
+    dropped_tv: list[dict] = []
+    for wid, j in sorted(tv_hits, key=lambda h: -h[1]):
+        wall = next(w for w in conv.geometry.walls if w.id == wid)
+        el = wall.elements.pop(j)
+        dropped_tv.append({"wall": wid, "width": round(el.width, 3), "height": round(el.height, 3),
+                           "sill_height": round(el.sill_height or 0.0, 3),
+                           "position": round(el.position, 4)})
     # Overwrite geometry + metrics from the server conversion (source of truth).
     room.geometry = conv.geometry.model_dump()
     room.ceiling_h = conv.ceiling_h
@@ -202,6 +215,8 @@ async def upload_room_scan(
         "raw": conv.raw,
         # Risers / wall boxes found in the scan (new-build pipe boxes): additive.
         "features": conv.features,
+        # Windows that were the scanned TV (room_scan_tv), taken out of the geometry above.
+        **({"tv_windows": dropped_tv} if dropped_tv else {}),
         # What looks wrong (a curtain read as a floor-to-ceiling window): kept «unconfirmed»
         # for the review, never taken in silence (room_scan_checks). The finish adds its own.
         "checks": opening_checks(room.geometry, conv.ceiling_h),

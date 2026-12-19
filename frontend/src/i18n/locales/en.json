@@ -11,6 +11,8 @@
         "paint": "Paint",
         "oboy": "Wallpaper",
         "tile": "Tile",
+        "panel": "Panels",
+        "decor_plaster": "Decorative plaster",
         "other": "Other"
       },
       "floor": {

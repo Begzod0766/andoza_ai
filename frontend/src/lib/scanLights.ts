@@ -36,6 +36,18 @@ function ring(minX: number, maxX: number, minZ: number, maxZ: number, n: number)
   return out
 }
 
+/** (x, z) if it is over the room, else the first point over it on the way to (cx, cz), or null. */
+function inward(
+  x: number, z: number, cx: number, cz: number, over: (x: number, z: number) => boolean,
+): [number, number] | null {
+  for (let k = 0; k <= 10; k++) {
+    const t = k / 10
+    const px = x + (cx - x) * t, pz = z + (cz - z) * t
+    if (over(px, pz)) return [px, pz]
+  }
+  return null
+}
+
 export function scanLights(
   lights: FinishAnalysisLights | null | undefined, geometry: RoomGeometry, newId: () => string,
 ): PlacedLight[] {
@@ -60,7 +72,10 @@ export function scanLights(
   }
   const inset = Math.min(SPOT_RING_INSET_M, (maxX - minX) / 4, (maxZ - minZ) / 4)
   for (const [x, z] of ring(minX + inset, maxX - inset, minZ + inset, maxZ - inset, spots)) {
-    if (over(x, z)) out.push({ id: newId(), type: 'downlight', ...at(x, z), fromScan: true, owned: true })
+    // A ring point outside a room that is no rectangle (office 24fffda9, six walls turned 61°) is
+    // pulled toward the middle until it is over the room: every counted spot is drawn.
+    const p = inward(x, z, cx, cz, over)
+    if (p) out.push({ id: newId(), type: 'downlight', ...at(p[0], p[1]), fromScan: true, owned: true })
   }
   return out
 }

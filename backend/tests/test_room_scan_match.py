@@ -266,3 +266,47 @@ def test_numeric_columns_arrive_as_decimal_from_postgres():
     m = one(obj("sofa"), rows)
     assert m.match is not None and m.match.name == "A"
     assert isinstance(m.match.footprint_w, float) and isinstance(m.match.height_cm, float)
+
+
+# ── office 24fffda9 (2026-12-19) ────────────────────────────────────────────────────────────
+OF = json.loads((Path(__file__).parent / "fixtures" / "room_scan_24fffda9.json").read_text())
+OF_OBJ = OF["room_scan"]["objects"]
+TV_STAND = ("TV tumba, zamonaviy yog'och", 244.0, 52.0, 68.0)   # the prod pieces it picked
+KIDS_CHAIR = ("FITZ KIDS bolalar stuli — Sariq", 44.6, 50.5, 80.0)
+
+
+def _of(o, rows, room_type="ofis"):
+    return match_scan_objects([o], rows, OF["geometry"], False, room_type)[0]
+
+
+def test_a_tall_bookcase_is_not_a_tv_stand():
+    shelf = next(o for o in OF_OBJ if o.get("subtype") == "shelf")   # 2.51 × 0.43 × 1.64
+    m = _of(shelf, [row("shkaf", *TV_STAND)])
+    assert m.match is None and m.generic is True
+    assert [p.name for p in m.alternatives] == [TV_STAND[0]]
+
+
+def test_a_tv_stand_is_never_a_match_away_from_a_tv():
+    cabinet = next(o for o in OF_OBJ if o.get("subtype") == "cabinet")   # 2.16 × 0.47 × 0.90
+    low_stand = row("shkaf", "TV tumba", 220.0, 48.0, 88.0)   # in the size class, height too
+    assert _of(cabinet, [low_stand]).match is None
+    komod = row("shkaf", "Komod", 220.0, 48.0, 88.0)
+    assert _of(cabinet, [low_stand, komod]).match.name == "Komod"
+
+
+def test_a_tv_stand_still_matches_storage_under_the_tv():
+    tv = next(o for o in OF_OBJ if o["category"] == "television")
+    stand = dict(tv, category="storage", width=1.8, depth=0.45, height=0.5)
+    stand.pop("rotation"); stand["rotation"] = tv["rotation"]
+    out = match_scan_objects([tv, stand], [row("shkaf", "TV tumba", 180.0, 45.0, 50.0)],
+                             OF["geometry"], False, "ofis")
+    assert out[1].match is not None and out[1].match.name == "TV tumba"
+
+
+def test_a_kids_piece_only_in_a_kids_room():
+    chair = OF_OBJ[6]   # 0.44 × 0.47 × 0.85, no attributes (the black chair by the window)
+    rows = [row("stul", *KIDS_CHAIR)]
+    assert _of(chair, rows).match is None
+    assert _of(chair, rows, "bolalar").match is not None
+    plain = row("stul", "Stul 1", 48.0, 50.0, 85.0)
+    assert _of(chair, rows + [plain]).match.name == "Stul 1"
