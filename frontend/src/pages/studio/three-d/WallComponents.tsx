@@ -10,6 +10,7 @@ import { createOboyTexture } from "@/lib/oboyPatterns";
 import type { OboyPatternId } from "@/lib/oboyPatterns";
 import { resolveElementPositions } from "@/lib/wallPositions";
 import { requestSharedTexture, peekSharedTexture } from "@/lib/sharedWallTexture";
+import { wallpaperAnisotropy, wallpaperOnBeforeCompile, wallpaperProgramKey } from "@/lib/wallpaperSampling";
 import { liveOpeningDrag, withLiveDrag, type LiveOpeningDrag } from "@/lib/liveOpeningDrag";
 import { wallDefsFromVertices } from "@/lib/wallDefsFromVertices";
 import { buildTrimGeometry, resolveTrim, type ResolvedTrim } from "@/lib/trimProfiles";
@@ -155,11 +156,14 @@ function WallSegment({
   //               square texture regardless of wall proportions.
   //   UV continuity: each segment's UV start is derived from its physical position
   //   within the full wall so the pattern continues seamlessly across door/window cuts.
+  const maxAnisotropy = useThree((s) => s.gl.capabilities.getMaxAnisotropy());
   const imgMat = useMemo(() => {
     if (covering.kind !== 'texture' || !imageTexture) return null;
     const t = imageTexture.clone();
     t.colorSpace = imageTexture.colorSpace;
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    // A paper is seen small and at an angle: sample it anisotropically (lib/wallpaperSampling).
+    t.anisotropy = wallpaperAnisotropy(maxAnisotropy);
 
     const s = covering.repeatX;          // tiles per metre (U axis)
     const sV = s * texAspect * covering.repeatY; // tiles per metre (V axis, aspect-corrected + user stretch)
@@ -186,7 +190,7 @@ function WallSegment({
     t.needsUpdate = true;
     return t;
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [covering.kind, imageTexture, texAspect, wallLengthM, wallHeightM,
+  }, [covering.kind, imageTexture, texAspect, wallLengthM, wallHeightM, maxAnisotropy,
       seg.startMm, seg.startYm, seg.pw, seg.ph,
       covering.kind === 'texture' ? covering.repeatX : 0,
       covering.kind === 'texture' ? covering.repeatY : 0,
@@ -308,6 +312,8 @@ function WallSegment({
           envMapIntensity={TILE_FINISH.envMapIntensity} />
       ) : covering.kind === 'texture' ? (
         <meshStandardMaterial ref={matRef} map={imgMat ?? undefined} {...surface}
+          // The paper's drawing from the sharper mip (lib/wallpaperSampling); same mean colour.
+          onBeforeCompile={wallpaperOnBeforeCompile} customProgramCacheKey={wallpaperProgramKey}
           // White: a shop paper's photo shows at its own colour because the room's light is
           // calibrated for it (lib/roomLightRig) — no gain of its own (#585's is gone).
           aoMapIntensity={0.2} color="#ffffff" roughness={WALLPAPER.roughness} metalness={0} envMapIntensity={WALLPAPER.envMapIntensity} />

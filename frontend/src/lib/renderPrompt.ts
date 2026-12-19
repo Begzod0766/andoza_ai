@@ -15,7 +15,9 @@
 import type { CatalogFurniture } from '@/lib/api'
 import { ceilingDesign, resolveCeilingSettings } from '@/lib/ceilingDesigns'
 import { FURNITURE_CATALOG } from '@/lib/furnitureCatalog'
+import { lightType } from '@/lib/lightCatalog'
 import { isHidden } from '@/lib/ownedItems'
+import type { TextureProfile } from '@/lib/textureColour'
 import { guessRoomType, isRoomType } from '@/lib/roomType'
 import { resolveWallCovering, type DesignState, type PlacedFurniture, type PlacedLight, type Wall, type WallCovering } from '@/store/types'
 
@@ -55,6 +57,10 @@ export interface PromptScene {
    *  (`lib/textureColour`). A papered wall's own `color` is a white tint, so without this the
    *  prompt said only "wallpaper" and the service picked dark grey paper (renders 2026-12-13). */
   textureColours?: Record<string, string>
+  /** What each photo covering looks like (texture url → ground, drawing colours, contrast), read
+   *  from its photo (`lib/textureColour`): «beige wallpaper» let the service invent another paper
+   *  (render 2026-12-19). Wins over `textureColours`. */
+  textureProfiles?: Record<string, TextureProfile>
 }
 
 // ─── Words ────────────────────────────────────────────────────────────────────
@@ -121,6 +127,10 @@ export function colourWord(hex: string | null | undefined): string | null {
   }
   if (l > 0.94) return 'white'
   if (l < 0.1) return 'black'
+  // Warm but nearly grey: «beige» made the service paint a yellow wall (render 2026-12-19, paper
+  // #d1ccc1 came out at 3× its saturation). Pale is warm light grey, mid is taupe.
+  if (warm && s < 0.2 && l > 0.75) return 'warm light grey'
+  if (warm && s < 0.25 && l > 0.45) return 'taupe'
   // Pale warm tones read as cream / beige rather than as a hue.
   if (warm && l > 0.78) return s < 0.45 ? 'beige' : 'cream'
   if (warm && l > 0.6 && s < 0.35) return 'beige'
@@ -292,7 +302,21 @@ export function describePiece(p: PromptPiece): Described | null {
 
 // ─── Surfaces ─────────────────────────────────────────────────────────────────
 
-function wallWords(c: WallCovering, textureColours?: Record<string, string>): string {
+/** Below this luminance spread (0–255, on a 256 px sample) a paper reads as plain; from the
+ *  second on its drawing is distinct. Prod papers 2026-12-19: Elpe 5.6, Anjan 7.9, Buxoro 10.7, Begi 18.3. */
+const PLAIN_STD = 4
+const DISTINCT_STD = 12
+
+/** «warm light grey wallpaper with a subtle taupe and off-white pattern», from the photo. */
+function paperWords(p: TextureProfile): string {
+  const base = colourWord(p.base) ?? ''
+  if (p.std < PLAIN_STD) return `plain ${base} wallpaper`.replace(/\s+/g, ' ')
+  const inks = [...new Set([colourWord(p.dark), colourWord(p.light)])].filter((w): w is string => !!w && w !== base)
+  const strength = p.std < DISTINCT_STD ? 'subtle' : 'distinct'
+  return `${base} wallpaper with a ${strength} ${inks.length ? inks.join(' and ') : 'tone-on-tone'} pattern`.trim()
+}
+
+function wallWords(c: WallCovering, textureColours?: Record<string, string>, textureProfiles?: Record<string, TextureProfile>): string {
   switch (c.kind) {
     case 'plaster': return 'bare grey plaster'
     case 'paint': return `painted ${colourWord(c.color) ?? 'white'}`
@@ -302,25 +326,27 @@ function wallWords(c: WallCovering, textureColours?: Record<string, string>): st
     }
     case 'texture': {
       const own = colourWord(c.color)
+      const profile = textureProfiles?.[c.url]
       // A white tint says nothing about the paper; its photo does.
-      const sampled = colourWord(textureColours?.[c.url])
+      const sampled = colourWord(profile?.base ?? textureColours?.[c.url])
       const tint = own && own !== 'white' ? own : sampled ?? own
       if (c.finish === 'tile') {
         const tiles = `${tint && tint !== 'white' ? `${tint} ` : ''}glazed tiles`
         const above = c.tileHeightMm && c.tileHeightMm > 0 ? colourWord(c.aboveColor ?? '#ffffff') : null
         return above ? `${tiles} to ${(c.tileHeightMm! / 1000).toFixed(1)} m with ${above} paint above` : tiles
       }
+      if (profile && !(own && own !== 'white')) return paperWords(profile)
       return `${tint && (tint !== 'white' || sampled) ? `${tint} ` : ''}wallpaper`
     }
   }
 }
 
 /** "walls painted warm white, one wall painted olive green, one wall with wallpaper". */
-function wallsPhrase(walls: Wall[], ds: DesignState, textureColours?: Record<string, string>): string {
+function wallsPhrase(walls: Wall[], ds: DesignState, textureColours?: Record<string, string>, textureProfiles?: Record<string, TextureProfile>): string {
   const ids = walls.length ? walls.map((w) => w.id) : ['ALL']
   const groups = new Map<string, number>()
   for (const id of ids) {
-    const words = wallWords(resolveWallCovering(ds.wallCoverings, id), textureColours)
+    const words = wallWords(resolveWallCovering(ds.wallCoverings, id), textureColours, textureProfiles)
     groups.set(words, (groups.get(words) ?? 0) + 1)
   }
   const sorted = [...groups.entries()].sort((a, b) => b[1] - a[1])
@@ -365,10 +391,21 @@ const CEILING_WORDS: Record<string, string> = {
 const LIGHT_WORDS: Record<string, string> = {
   pendant: 'pendant light', chandelier: 'chandelier', ceiling: 'flush ceiling light', downlight: 'recessed downlight',
   spotlight: 'ceiling spotlight', ies: 'ceiling spotlight', led_panel: 'LED panel light', led_linear: 'linear LED light',
-  track: 'track light', led_track: 'LED track light', bra: 'wall sconce', bath: 'bathroom ceiling light',
+  track: 'track light', led_track: 'LED track light', bra: 'wall sconce', bath: 'wall-mounted linear light',
   floor_lamp: 'floor lamp',
 }
-const WALL_OR_FLOOR_LIGHT = new Set(['bra', 'floor_lamp'])
+
+/** A light's words in this room: the `bath` fixture is a wall light bar, and only in a bathroom is
+ *  it the vanity light — «bathroom ceiling light» in a living room drew a ceiling lamp (2026-12-19). */
+function lightWord(type: string, room: string | null): string {
+  if (type === 'bath' && room === 'hammom') return 'wall-mounted bathroom vanity light'
+  return LIGHT_WORDS[type] ?? 'ceiling light'
+}
+
+/** On the ceiling (hung, sunk in or on a rail), by the catalogue's own mount, not a hand list. */
+function onCeiling(type: string): boolean {
+  return lightType(type).mount !== 'wall' && lightType(type).mount !== 'floor'
+}
 
 /** Counts in first-seen order: "two chandeliers, one pendant light". */
 function tally(items: Array<{ one: string; many: string }>): string[] {
@@ -411,8 +448,8 @@ export function buildRenderPrompt(scene: PromptScene): string {
   const catalogLights = pieces.filter((d) => d.kind === 'light')
 
   const lights = distinctLights(scene.lights).map((l) => {
-    const word = LIGHT_WORDS[l.type ?? 'ceiling'] ?? 'ceiling light'
-    return { one: word, many: pluralize(word), ceiling: !WALL_OR_FLOOR_LIGHT.has(l.type ?? 'ceiling') }
+    const word = lightWord(l.type ?? 'ceiling', type)
+    return { one: word, many: pluralize(word), ceiling: onCeiling(l.type ?? 'ceiling') }
   })
   const ceilingLights = [...lights.filter((l) => l.ceiling), ...catalogLights.filter((l) => l.ceiling)]
   const otherLights = [...lights.filter((l) => !l.ceiling), ...catalogLights.filter((l) => !l.ceiling)]
@@ -430,7 +467,7 @@ export function buildRenderPrompt(scene: PromptScene): string {
   const head = [
     `photorealistic interior of a ${room}`,
     PROMPT_LIGHTING,
-    wallsPhrase(scene.walls, ds, scene.textureColours),
+    wallsPhrase(scene.walls, ds, scene.textureColours, scene.textureProfiles),
     floorPhrase(ds),
     ceiling,
     ...(otherLights.length ? [listPhrase(tally(otherLights))] : []),

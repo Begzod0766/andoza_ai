@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { uploadRoomThumbnail } from "@/lib/api";
+import { registerThumbnailCapture } from "@/lib/roomThumbnailRefresh";
 import { useRoomStore } from "@/store/roomStore";
 import { slugifyFileName } from "./helpers";
 
@@ -48,7 +49,14 @@ export function useRoomThumbnailCapture(glCanvasRef: RefObject<HTMLCanvasElement
       const canvas = glCanvasRef.current;
       if (canvas) captureAndUpload(canvas, roomIdRef.current);
     };
+    // And after every save, throttled (lib/roomThumbnailRefresh): a room changed and saved while
+    // the user stays here, then the app closed, kept its old card.
+    const unregister = registerThumbnailCapture(roomIdRef.current, () => {
+      const canvas = glCanvasRef.current;
+      if (canvas) captureAndUpload(canvas, roomIdRef.current);
+    });
     return () => {
+      unregister();
       const canvas = glCanvasRef.current;
       if (canvas) captureAndUpload(canvas, roomIdRef.current);
       if (window.__captureRoomThumbnail) delete window.__captureRoomThumbnail;
