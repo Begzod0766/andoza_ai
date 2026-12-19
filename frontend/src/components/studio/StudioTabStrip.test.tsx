@@ -40,6 +40,12 @@ describe('StudioTabStrip with two sections', () => {
       .toHaveTextContent('Smeta')
   })
 
+  it('names Smeta current while the estimate is open over the studio', () => {
+    mount('/studio/r1/ichkarida?smeta=1')
+    expect(screen.getAllByRole('button').find((b) => b.getAttribute('aria-current') === 'page'))
+      .toHaveTextContent('Smeta')
+  })
+
   it('links the other section to its own route', () => {
     mount('/studio/r1/ichkarida')
     // The pill is a button, not an anchor, so the route is checked by the

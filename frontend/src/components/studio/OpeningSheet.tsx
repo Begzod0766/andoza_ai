@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { useRoomStore } from "@/store/roomStore";
 import { wallNumber } from "@/lib/wallLabel";
 import { OpeningSizeSteppers } from "./OpeningSizeSteppers";
+import { ShopOpeningPicker } from "./ShopOpeningPicker";
 import type { OpeningSel } from "./WallOpenings";
 import { doorStyle } from "@/lib/doorStyles";
 import { resolveWindowStyle } from "@/lib/windowStyles";
@@ -15,7 +16,8 @@ const SWIPE_CLOSE_PX = 60;
  * steppers — the very ones «Xona sozlamalari» shows (OpeningSizeSteppers) — and «Ko'chirish» / «O'chirish».
  *
  * Built like the design panels' sheet (#511, DesignPanelDock): no backdrop, so the 3D above stays live and
- * the opening keeps changing in view; ✕ or a swipe down on the header closes it. Kept short (≤ 45vh) so on
+ * the opening keeps changing in view; ✕ or a swipe down on the header closes it. Below the size, the
+ * shops' doors or windows that fit it («Do'kondan tanlang», ShopOpeningPicker, 2026-12-14). Kept short (≤ 45vh) so on
  * a 375×812 phone the opening it edits is not hidden under it.
  */
 export function OpeningSheet({
@@ -45,7 +47,9 @@ export function OpeningSheet({
     : el.type === "balkon" ? t("studio.shared.balkon_eshigi") : t("studio.shared.deraza");
 
   // The design it has now, named as its ring names it.
-  const styleName = !el ? "" : el.type === "eshik" ? doorStyle(el.styleId).label : t(resolveWindowStyle(el).labelKey);
+  // A shop's door or window picked for it (ShopOpeningPicker) is named as the shop's product.
+  const styleName = !el ? "" : el.shopMaterialId ? t("studio.dokondan_tanlang")
+    : el.type === "eshik" ? doorStyle(el.styleId).label : t(resolveWindowStyle(el).labelKey);
 
   return (
     <div
@@ -99,6 +103,7 @@ export function OpeningSheet({
             </button>
           )}
           <OpeningSizeSteppers wallId={sel.wallId} el={el} variant="rows" />
+          <ShopOpeningPicker wallId={sel.wallId} el={el} />
           <div className="flex gap-2 mt-3">
             <button
               onClick={() => { onMove(sel); onClose(); }}

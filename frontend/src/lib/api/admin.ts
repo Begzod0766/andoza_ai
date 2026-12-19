@@ -9,8 +9,9 @@ import type { ModelYaw } from "../modelYaw";
 // backend/app/schemas/admin_catalog.py exactly. Every call here is
 // admin-only (403 for anyone else).
 
+// The seller's 11 types in their order (lib/furnitureTypes, backend FURNITURE_CATEGORIES).
 export const ADMIN_FURNITURE_CATEGORIES = [
-  "divan", "stol", "stul", "karavot", "shkaf", "lampa", "boshqa",
+  "oshxona", "karavot", "divan", "stol", "stul", "shkaf", "bolalar", "ofis", "hammom", "lampa", "boshqa",
 ] as const;
 export type AdminFurnitureCategory = (typeof ADMIN_FURNITURE_CATEGORIES)[number];
 

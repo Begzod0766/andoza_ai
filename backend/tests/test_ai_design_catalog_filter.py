@@ -27,7 +27,8 @@ async def test_the_designer_catalog_query_excludes_furniture_without_a_model():
     with patch("app.routers.ai.design_room", new=AsyncMock(return_value=PLAN)):
         await _run_design(room, "zamonaviy mehmonxona", None, db, "user-1")
 
-    stmt = db.execute.await_args.args[0]
+    # The furniture query is the first; the shop's wallpapers, floors and paints follow it.
+    stmt = db.execute.await_args_list[0].args[0]
     sql = str(stmt.compile(dialect=postgresql.dialect()))
     assert "furniture.glb_key IS NOT NULL" in sql
     assert "furniture.is_active IS true" in sql
@@ -105,3 +106,33 @@ def test_the_materials_list_has_a_stable_order():
         app.dependency_overrides.clear()
     page_sql = str(db.execute.call_args_list[-1].args[0].compile(dialect=postgresql.dialect()))
     assert "ORDER BY materials.created_at DESC, materials.id" in page_sql
+
+
+async def test_the_designer_offers_only_shop_furniture():
+    """Owner, 2026-12-18: only a shop's piece (one a user can buy) is offered."""
+    def row(fid, store, category="divan"):
+        return SimpleNamespace(
+            id=fid, name_uz=fid, category=category, room_type=None, placement="pol", styles=[],
+            footprint_w=2.0, footprint_d=0.9, store_id=store,
+        )
+
+    rows = [row("shop-sofa", "s1"), row("lib-sofa", None)]
+    db = AsyncMock()
+    db.execute = AsyncMock(return_value=MagicMock(scalars=lambda: MagicMock(all=lambda: rows)))
+    room = SimpleNamespace(
+        name="Xona", ceiling_h=2.7, geometry=None,
+        state={"furniture": []},
+    )
+    seen = {}
+
+    async def fake_design(prompt, summary, furniture, **kw):
+        seen["ids"] = [f["id"] for f in furniture]
+        seen["owned"] = summary["owned_roles"]
+        return PLAN
+
+    with patch("app.routers.ai.design_room", new=fake_design), \
+         patch("app.routers.ai._load_shop_catalog", new=AsyncMock(return_value=None)):
+        await _run_design(room, "zamonaviy mehmonxona", None, db, "user-1")
+
+    assert seen["ids"] == ["shop-sofa"]
+    assert "store_id" not in str(seen)

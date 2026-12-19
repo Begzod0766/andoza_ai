@@ -66,13 +66,18 @@ _ANY_COLOUR = re.compile(
 )
 
 
+def floor_type_of(floor: dict) -> str | None:
+    """A plan floor's kind (parquet / laminate / tile / concrete), a shop floor's too."""
+    return floor.get("floor_type") if floor.get("type") == "shop_floor" else floor.get("type")
+
+
 def _plan_colours(plan: Any) -> list[str]:
     out: list[str] = []
     main = plan.walls.get("main") or {}
-    out += [main.get("color"), main.get("base_color"), main.get("accent_color")]
+    out += [main.get("color"), main.get("base_color"), main.get("accent_color"), *(main.get("colors") or [])]
     out.append((plan.walls.get("accent") or {}).get("color"))
     if plan.floor:
-        out.append(plan.floor.get("tint"))
+        out += [plan.floor.get("tint"), *(plan.floor.get("colors") or [])]
     return [c for c in out if isinstance(c, str) and re.fullmatch(r"#[0-9a-f]{6}", c)]
 
 
@@ -97,7 +102,7 @@ _COMPOUND = re.compile(r"\b([a-z']+)-([a-z']+)\b")
 
 def _colour_problems(text: str, plan: Any) -> list[str]:
     colours = [_hls(c) for c in _plan_colours(plan)]
-    wood_floor = bool(plan.floor and plan.floor.get("type") in _WOOD_FLOORS)
+    wood_floor = bool(plan.floor and floor_type_of(plan.floor) in _WOOD_FLOORS)
 
     def backed(family: str) -> bool:
         if family == "jigarrang" and wood_floor:  # a wooden floor is brown, tint or not
@@ -184,17 +189,27 @@ def _plan_trim_ids(plan: Any) -> list[str]:
     return [i.lower() for i in ids if isinstance(i, str) and i.lower() not in _UZBEK_TRIM_IDS]
 
 
-# The short labels the prompt gives the pieces (F1, F2...): they mean nothing to the user.
-_PIECE_LABELS = re.compile(r"\bf\d+\b")
+# The short labels the prompt gives the pieces (F1, F2...) and the shop's wallpapers, floors and paints
+# (O1, P1, K1): they mean nothing to the user. Prod 2026-12-18 showed «P1 laminat».
+_PIECE_LABELS = re.compile(r"\b[fopk]\d+\b")
+
+
+def _shop_names(plan: Any) -> list[str]:
+    """The names of the shop wallpaper, floor and paint the plan holds."""
+    entries = [plan.walls.get("main"), plan.floor] if getattr(plan, "walls", None) is not None else []
+    return [str(e["name"]) for e in entries if isinstance(e, dict) and e.get("name")]
 
 
 def _language_problems(text: str, plan: Any, catalog_names: list[str] | None = None) -> list[str]:
     if _RAW_IDS.search(text):
         return ["matnda ichki nom bor (inglizcha naqsh nomi)"]
     # A label that is part of a shop's own name ("Divan F1 Lux") is the name, not the prompt's label.
-    names = _norm(" ".join([*(f.get("name", "") for f in plan.furniture), *(catalog_names or [])]))
+    names = _norm(" ".join([
+        *(f.get("name", "") for f in plan.furniture), *(catalog_names or []), *_shop_names(plan),
+        *(getattr(plan, "other_shop_names", None) or []),
+    ]))
     if set(_PIECE_LABELS.findall(text)) - set(_PIECE_LABELS.findall(names)):
-        return ["matnda ichki nom bor (mebel belgisi)"]
+        return ["matnda ichki nom bor (mebel yoki mahsulot belgisi)"]
     if _TRIM_WORDS.search(text) or any(re.search(rf"\b{_id_pattern(i)}\b", text) for i in _plan_trim_ids(plan)):
         return ["matnda ichki nom bor (shift yoki plintus profili)"]
     english = len(_ENGLISH.findall(text)) + len(_ENGLISH_ONLY.findall(text))
@@ -330,22 +345,24 @@ def _light_problems(text: str, plan: Any) -> list[str]:
 
 # ── Floor and walls ──────────────────────────────────────────────────────────
 
+# Latin and Russian: the model wrote «lamina» and Russian shop words too. "lamina" is no shop name's
+# own word ("Laminelli" is not a floor kind), hence the word end.
 _FLOOR_WORDS = {
     "parquet": re.compile(r"\bparket"),
-    "laminate": re.compile(r"\blaminat"),
-    "tile": re.compile(r"\b(plitka|kafel)"),
+    "laminate": re.compile(r"\blamina(?:t|\b)|(?<![а-яё])ламинат"),
+    "tile": re.compile(r"\b(plitka|kafel|keramogranit)|(?<![а-яё])(плитк|кафел|керамогранит)"),
     "concrete": re.compile(r"\bbeton"),
 }
 
 
 def _surface_problems(text: str, plan: Any) -> list[str]:
     problems = []
-    floor_type = plan.floor.get("type") if plan.floor else None
+    floor_type = floor_type_of(plan.floor) if plan.floor else None
     for ftype, words in _FLOOR_WORDS.items():
         if words.search(text) and floor_type != ftype:
             problems.append(f"'{ftype}' pol aytilgan, lekin rejada boshqa pol")
     main = plan.walls.get("main") or {}
-    if re.search(r"\boboy", text) and main.get("type") != "oboy":
+    if re.search(r"\boboy", text) and main.get("type") not in ("oboy", "shop_oboy"):
         problems.append("oboy aytilgan, lekin devorlar oboy bilan qoplanmaydi")
     if re.search(r"\bbo'yoq|\bbo'yal", text) and main.get("type") != "paint" and not plan.walls.get("accent"):
         problems.append("bo'yoq aytilgan, lekin devorlar bo'yalmaydi")
@@ -381,7 +398,7 @@ def _catalog_problems(text: str, plan: Any, catalog_names: list[str]) -> list[st
     above are a fixed list; this reads the shop's own names, so a "pufik" or "peshtaxta" is caught too.
     Only a distinctive word counts: 5+ letters, in exactly one name of the catalog, and not a material,
     colour or kind of furniture (COMMON_NAME_STEMS)."""
-    chosen = _norm(" ".join(f.get("name", "") for f in plan.furniture))
+    chosen = _norm(" ".join([*(f.get("name", "") for f in plan.furniture), *_shop_names(plan)]))
     chosen_words = set(_WORD.findall(chosen))
     names = {_norm(n) for n in catalog_names}
     in_names: dict[str, int] = {}
@@ -394,6 +411,71 @@ def _catalog_problems(text: str, plan: Any, catalog_names: list[str]) -> list[st
             continue
         if re.search(rf"\b{re.escape(word)}", text):
             problems.append(f"'{word}' aytilgan, lekin rejada yo'q")
+    return problems
+
+
+# A kind of piece and then a capitalised word: the name the text gives it («Divan Loft»). Prod
+# 2026-12-18 said «Divan Loft» for the plan's «Divan 2». A style word followed by "uslub" is a style.
+_NAMED_PIECE = re.compile(
+    r"(?i:\b(?:divan|sofa|karavot|krovat|kreslo|stol|stul|shkaf|komod|tumba|tumbochka|stellaj|javon|gilam|vitrina)\w*)"
+    r"\s+([A-Z][\w'-]{2,})(?:\s+(\w+))?"
+)
+
+
+def _invented_name_problems(raw: str, plan: Any) -> list[str]:
+    """A piece named by a word no chosen piece's name has («Divan Loft» when the plan has «Divan 2»)."""
+    from app.services.ai_designer import STYLE_LABELS
+
+    chosen = set(_NAME_WORD.findall(_norm(" ".join(f.get("name", "") for f in plan.furniture))))
+    styles = {_norm(v) for v in STYLE_LABELS.values()} | {"hi"}
+    problems: list[str] = []
+    for m in _NAMED_PIECE.finditer(raw or ""):
+        word, after = _norm(m.group(1)), _norm(m.group(2) or "")
+        if word in chosen or (word in styles and after.startswith("uslub")):
+            continue
+        problems.append(f"'{m.group(0).strip()}' aytilgan, lekin rejada bunday nomli mebel yo'q")
+    return problems
+
+
+# A wallpaper pattern as the text says it, and the shop's pattern word (product_description.PATTERNS).
+_PATTERN_SAID = {
+    "damask": re.compile(r"\bdamask"),
+    "floral": re.compile(r"\bgul(?:li|dor)\b|\bgulli\b"),
+    "geometric": re.compile(r"\bgeometri"),
+    # not "chiziqli": "LED chiziqli chiroq" is a linear light
+    "stripes": re.compile(r"\byo'l-yo'l|\bpolosa"),
+}
+_OLD_PATTERN = {"damask": "damask", "gul": "floral", "geometrik": "geometric", "yolli": "stripes"}
+
+
+def _pattern_problems(text: str, plan: Any) -> list[str]:
+    """A wall pattern the walls do not have: «damask naqshi» on a geometric wallpaper (prod 2026-12-18:
+    the classic style's damask, replaced by the shop's closest wallpaper, was still promised)."""
+    main = plan.walls.get("main") or {}
+    if main.get("type") == "shop_oboy":
+        held = main.get("ai_pattern")
+    elif main.get("type") == "oboy":
+        held = _OLD_PATTERN.get(main.get("pattern") or "")
+    else:
+        held = None
+    # On a painted wall a pattern word is a claim only beside "naqsh" or "oboy": "gulli gilam" is a rug's.
+    if held is None and not re.search(r"\bnaqsh|\boboy", text):
+        return []
+    return [
+        f"'{pattern}' naqsh aytilgan, lekin devorda bunday naqsh yo'q"
+        for pattern, words in _PATTERN_SAID.items()
+        if words.search(text) and held != pattern
+    ]
+
+
+def _shop_name_problems(text: str, plan: Any) -> list[str]:
+    """A shop wallpaper or floor the plan did not take, named in the text (the model named its own
+    pick, the server put the closest product in its place)."""
+    problems: list[str] = []
+    for name in getattr(plan, "other_shop_names", None) or []:
+        norm = _norm(name).strip()
+        if len(norm) >= 4 and re.search(rf"(?<![\w']){re.escape(norm)}(?![\w])", text):
+            problems.append(f"'{name}' aytilgan, lekin rejada boshqa mahsulot")
     return problems
 
 
@@ -412,8 +494,15 @@ def summary_problems(
     """What the summary claims that the plan does not hold; empty when it can be trusted. *piece_styles*
     are the catalog styles of the shop's pieces by name; without them a style is not checked."""
     text = _norm(summary)
+    # The shop's wallpapers and floors the plan did not take are read as its catalog too: a word only one
+    # of them has («Rodos») names that one.
+    shop_names = getattr(plan, "other_shop_names", None) or []
+    names = [*(catalog_names or []), *shop_names]
     return [
-        *(_catalog_problems(text, plan, catalog_names) if catalog_names else []),
+        *(_catalog_problems(text, plan, names) if names else []),
+        *_invented_name_problems(summary, plan),
+        *_pattern_problems(text, plan),
+        *_shop_name_problems(text, plan),
         *(_style_problems(text, plan, piece_styles) if piece_styles is not None else []),
         *_language_problems(text, plan, catalog_names),
         *_colour_of_things_problems(text, plan),
@@ -502,13 +591,16 @@ def describe_plan(plan: Any) -> str:
     parts: list[str] = []
 
     main = plan.walls.get("main")
-    if main and main.get("type") == "oboy":
+    if main and main.get("type") == "shop_oboy":
+        parts.append(f"Devorlar «{main['name']}» oboyi bilan qoplanadi")
+    elif main and main.get("type") == "oboy":
         text = f"Devorlar {_PATTERN_NAMES.get(main['pattern'], main['pattern'])} oboy bilan qoplanadi ({colour_name(main['base_color'])} asosda)"
         parts.append(text)
     elif main:
         parts.append(f"Devorlar {_in_colour(main['color'])} bo'yaladi")
     accent = plan.walls.get("accent")
-    main_colour = (main or {}).get("base_color" if (main or {}).get("type") == "oboy" else "color")
+    main_colour = (main or {}).get("base_color" if (main or {}).get("type") == "oboy" else "color") \
+        or ((main or {}).get("colors") or [None])[0]
     if accent and main_colour and _delta_e(accent["color"], main_colour) < 10:
         accent = None  # the same colour as the walls: nothing is set apart
     if accent:
@@ -518,7 +610,9 @@ def describe_plan(plan: Any) -> str:
         else:
             parts.append(sentence[0].upper() + sentence[1:])
 
-    if plan.floor:
+    if plan.floor and plan.floor.get("type") == "shop_floor":
+        parts.append(f"Pol — {_FLOOR_NAMES.get(plan.floor['floor_type'], 'pol')} «{plan.floor['name']}»")
+    elif plan.floor:
         floor = _FLOOR_NAMES.get(plan.floor["type"], plan.floor["type"])
         pattern = f", {_LAYING_NAMES.get(plan.floor['pattern'], 'maxsus')} terishda" if plan.floor.get("pattern") else ""
         parts.append(f"Pol — {floor}{pattern}")
@@ -579,8 +673,9 @@ _HEX_IN_BRACKETS = re.compile(r"\s*\(#[0-9a-fA-F]{6}\)")
 _HEX = re.compile(r"#[0-9a-fA-F]{6}\b")
 
 
-# The menu's piece labels ("F2"), optionally followed by the kind the name already says ("F2 divan").
-_LABEL_REF = re.compile(r"\b(F\d+)\b((?:\s+(?!F\d+\b)[\w'ʻʼ‘’]+){0,3})")
+# The menu's labels ("F2", and the shop's "O1", "P3", "K2"), optionally followed by the kind the name
+# already says ("F2 divan").
+_LABEL_REF = re.compile(r"\b([FOPK]\d+)\b((?:\s+(?![FOPK]\d+\b)[\w'ʻʼ‘’]+){0,3})")
 # A wall by the id the plan uses ("wall_A") and trade words the model leaves in English.
 _WALL_ID = re.compile(r"\bwall_([A-Za-z]\w*)\b")
 _CORNER_ID = re.compile(r"\bcorner_([A-Za-z]\w*?)_([A-Za-z]\w*)\b(?:\s+(dagi|da|ga|dan)\b)?")

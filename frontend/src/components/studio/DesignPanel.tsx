@@ -4,7 +4,7 @@ import { withStageTag } from "@/lib/stageView";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  updateRoom, listWallpapers, uploadWallpaper, deleteWallpaper,
+  updateRoom, listStudioWallpapers, uploadWallpaper, deleteWallpaper,
 } from "@/lib/api";
 import type { Room, Wallpaper } from "@/lib/api";
 import { useAuthStore } from "@/store/authStore";
@@ -26,6 +26,9 @@ import { SantexnikaSection } from "./design-panel/SantexnikaSection";
 import { effectiveRoomType } from "@/lib/roomType";
 import { MontajStage } from "./design-panel/MontajStage";
 import { wallpaperName } from "@/lib/wallpaperName";
+import { dropShopFloorFace } from "@/features/studio/applyShopFloorProduct";
+import { wallpaperRepeatX } from "@/lib/shopSurfaceTexture";
+import { applyWallpaperRapport } from "@/features/studio/wallpaperRapport";
 
 export function DesignPanel({ room, phase, selectedWall, onWallChange, selectedLightId, onLightChange, armedLightType, onArmLight, planMode }: {
   room: Room;
@@ -121,11 +124,13 @@ export function DesignPanel({ room, phase, selectedWall, onWallChange, selectedL
     const ft = type as FloorType;
     setDesignState({ floorType: ft, floorConfigured: true });
     setFloorTexture(null);
-    syncToApi({ ...designState, floorType: ft, floorConfigured: true, floorTexture: null });
     // Switching category invalidates any material picked for the old one
     // (e.g. a laminate product doesn't belong on a "tile" floor) — clear it
-    // rather than leave the smeta pricing the new floor against it.
+    // rather than leave the smeta pricing the new floor against it, and the
+    // product's photo off the floor with it.
     applySurface("floor", "");
+    dropShopFloorFace();
+    syncToApi({ ...useRoomStore.getState().designState });
   }
 
   // ─── Wallpaper library ──────────────────────────────────────────────────────
@@ -149,17 +154,22 @@ export function DesignPanel({ room, phase, selectedWall, onWallChange, selectedL
 
   const { data: wallpapers = [] } = useQuery<Wallpaper[]>({
     queryKey: ["wallpapers", libraryScope],
-    queryFn: () => listWallpapers({ kind: libraryScope }),
+    queryFn: () => listStudioWallpapers(libraryScope),
     staleTime: 60_000,
   });
+  // Nothing for the picker to show: no upload (not an admin) and no shop image
+  // in this phase's library. The sections then drop the heading above it too.
+  const texturePickerEmpty = !isAdmin && wallpapers.length === 0;
   const [wallpaperBusy, setWallpaperBusy] = React.useState(false);
   const [wallpaperError, setWallpaperError] = React.useState<string | null>(null);
 
-  function applyWallpaper(url: string) {
-    // Default wallpaper UVW map size = 100 cm × 100 cm: repeatX is tiles-per-metre
-    // (see WallComponents), so 1.0 => one tile per metre = 100 cm; repeatY 1.0 keeps
-    // the pattern aspect-preserved (undistorted) at ~100 cm tall.
-    applyWallCovering({ kind: 'texture', url, color: '#ffffff', repeatX: 1.0, repeatY: 1.0, offsetX: 0, offsetY: 0, rotation: 0 });
+  function applyWallpaper(url: string, widthCm?: number | null, rapportCm?: number | null) {
+    // repeatX is tiles-per-metre (see WallComponents): one image per roll width
+    // when the paper's width is known (a 106 cm roll => 1/1.06), else the old
+    // 100 cm × 100 cm default. repeatY 1.0 keeps the pattern aspect-preserved.
+    applyWallCovering({ kind: 'texture', url, color: '#ffffff', repeatX: wallpaperRepeatX(widthCm), repeatY: 1.0, offsetX: 0, offsetY: 0, rotation: 0 });
+    // A rapport given: repeated down the wall at that height once the photo's shape is known.
+    void applyWallpaperRapport(url, widthCm, rapportCm);
   }
 
   // One picker for every phase that uploads a wall image.
@@ -198,7 +208,7 @@ export function DesignPanel({ room, phase, selectedWall, onWallChange, selectedL
    */
   function renderTexturePicker(
     intent: 'wallpaper' | 'plaster',
-    onPick: (url: string) => void,
+    onPick: (url: string, widthCm?: number | null, rapportCm?: number | null) => void,
     libraryLabel: string,
   ) {
     const active = targetWall === "ALL"
@@ -207,6 +217,9 @@ export function DesignPanel({ room, phase, selectedWall, onWallChange, selectedL
     const activeUrl = active.kind === 'texture' ? active.url : null;
     return (
       <>
+        {/* Own-image upload: admins only. The Studio offers the shops' priced
+            products (#588); a user's own photo is a surface nobody sells. */}
+        {isAdmin && (<>
         <button
           onClick={() => openTexturePicker(intent)}
           disabled={wallpaperBusy}
@@ -223,6 +236,7 @@ export function DesignPanel({ room, phase, selectedWall, onWallChange, selectedL
           <span className="text-xs text-ink-muted">{t('studio.shared.rasm_format')}</span>
         </button>
         {wallpaperError && <p className="text-xs text-red-500">{wallpaperError}</p>}
+        </>)}
 
         {/* Shared library — uploaded once, stays for everyone */}
         {wallpapers.length > 0 && (
@@ -235,7 +249,7 @@ export function DesignPanel({ room, phase, selectedWall, onWallChange, selectedL
               {wallpapers.map((w) => (
                 <div key={w.id} className="relative">
                   <button
-                    onClick={() => onPick(w.url)}
+                    onClick={() => onPick(w.url, w.width_cm, w.rapport_cm)}
                     title={wallpaperName(w.name, t('studio.radial.oboy'))}
                     className={`block w-full aspect-square rounded-lg overflow-hidden border-2 transition-colors ${
                       activeUrl === w.url ? 'border-brand' : 'border-line hover:border-line'
@@ -262,9 +276,9 @@ export function DesignPanel({ room, phase, selectedWall, onWallChange, selectedL
                 </div>
               ))}
             </div>
-            <p className="text-[10px] leading-4 text-ink-muted">
-              {isAdmin ? t("studio.yuklangan_rasmlar_admin") : t("studio.yuklangan_rasmlar")}
-            </p>
+            {isAdmin && (
+              <p className="text-[10px] leading-4 text-ink-muted">{t("studio.yuklangan_rasmlar_admin")}</p>
+            )}
           </div>
         )}
       </>
@@ -288,7 +302,7 @@ export function DesignPanel({ room, phase, selectedWall, onWallChange, selectedL
       // walls with the fixed 100 cm mapping, whatever wall is selected.
       if (phase === 'suvoq') applyAllWallsCovering(suvoqFixedCovering(wallpaper.url));
       else if (intent === 'plaster') applyWallCovering(plasterUploadCovering(wallpaper.url));
-      else applyWallpaper(wallpaper.url);
+      else applyWallpaper(wallpaper.url, wallpaper.width_cm);
       queryClient.invalidateQueries({ queryKey: ["wallpapers", libraryScope] });
     } catch (err) {
       setWallpaperError(
@@ -317,13 +331,15 @@ export function DesignPanel({ room, phase, selectedWall, onWallChange, selectedL
   return (
     <aside className="w-full bg-card overflow-y-auto">
       {/* Mounted at the root so every phase's upload button can reach it */}
-      <input
-        ref={textureFileRef}
-        type="file"
-        accept="image/*"
-        className="hidden"
-        onChange={handleTextureUpload}
-      />
+      {isAdmin && (
+        <input
+          ref={textureFileRef}
+          type="file"
+          accept="image/*"
+          className="hidden"
+          onChange={handleTextureUpload}
+        />
+      )}
       {/* The sheet's header (DesignPanelDock) sits right above: no top padding of its own, no empty band. */}
       <div className="px-4 pt-1 pb-4 space-y-5">
 
@@ -337,6 +353,7 @@ export function DesignPanel({ room, phase, selectedWall, onWallChange, selectedL
             handleSetPaintColor={handleSetPaintColor}
             handleSetFloorType={handleSetFloorType}
             renderTexturePicker={renderTexturePicker}
+            texturePickerEmpty={texturePickerEmpty}
             applyWallpaper={applyWallpaper}
           />
         )}
@@ -354,6 +371,7 @@ export function DesignPanel({ room, phase, selectedWall, onWallChange, selectedL
             applyWallCovering={applyWallCovering}
             handleSetPaintColor={handleSetPaintColor}
             renderTexturePicker={renderTexturePicker}
+            texturePickerEmpty={texturePickerEmpty}
             plasterUploadCovering={plasterUploadCovering}
             // Suvoq only — Shpaklovka shares this section and keeps its full UI.
             simplified={phase === 'suvoq'}

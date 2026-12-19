@@ -11,6 +11,7 @@ import type { TrimState } from '@/lib/trimProfiles'
 import type { PlasterState } from '@/lib/plasterLayer'
 import type { DemolitionState, DemolitionSuggestions, ScreedState } from '@/lib/demolition'
 import type { ExistingFinish } from '@/lib/existingFinish'
+import type { WallDecal } from '@/lib/wallMural'
 import type { RiserAt } from '@/lib/plumbingRuns'
 
 export interface WallElement {
@@ -61,6 +62,11 @@ export interface WallElement {
   sashes?: 1 | 2
   /** Window only: type id from the windowStyles catalog (sash/transom layout). */
   styleId?: string
+  /** A shop's door or window picked for this opening («Do'kondan tanlang», 2026-12-14,
+   *  lib/shopOpenings): the product the estimate prices by the piece, and its photo the 3D lays
+   *  on the leaf or in the window. Cleared when a built-in style is picked. */
+  shopMaterialId?: string
+  shopPhotoUrl?: string
   // ── Render-only. Set by lib/borrowedOpenings on the geometry handed to the
   //    shell renderer, NEVER on the store's geometry, so none of these is ever
   //    saved, counted by the smeta or offered to the editor. ──
@@ -156,6 +162,25 @@ export interface PlacedLight {
   /** Put in by a design (the AI designer or a ready-made style), not by the user: the next
    *  design applied replaces these and leaves the user's own lights alone. */
   fromDesign?: boolean
+  /** Counted on the room scan's ceiling (lib/scanLights): placed by the scan review. */
+  fromScan?: boolean
+  /** The room's own light (from its scan): already there, so the estimate neither buys, fits nor wires it. */
+  owned?: true
+}
+
+/** A scanned piece kept as a plain box (DesignState.scanBoxes). x/y and rotation as PlacedFurniture's;
+ *  width runs along the rotated x axis, depth along z. */
+export interface ScanBox {
+  id: string
+  scanIndex: number
+  xMm: number
+  yMm: number
+  rotation: number
+  widthMm: number
+  depthMm: number
+  heightMm: number
+  /** RoomPlan's category («table», «storage»…), for its name. */
+  category?: string
 }
 
 export interface PlacedFurniture {
@@ -264,11 +289,17 @@ export type WallCovering = (
       tileHeightMm?: number
       /** The paint above a tile that stops below the ceiling. Default white. */
       aboveColor?: string
+      /** Only with `finish === 'tile'`: the shop tile product whose photo this is (WallSection's
+       *  «Do'kondan tanlang», 2026-12-13). The estimate prices those walls at its price (smeta.py
+       *  _wall_tile_lines); absent, at the shops' median as before. */
+      shopMaterialId?: string
     }
 ) & {
   /** The stage it was put on in, when that was Suvoq or Shpaklovka (spec 2026-11-18): the 3D shows
    *  it from that stage on. Absent: plaster belongs to Suvoq, anything else to Bo'yoq (stageView). */
   stage?: 'suvoq' | 'shpaklovka'
+  /** Pictures on the wall face over the finish (render-only: an old mural, lib/wallMural). */
+  decals?: WallDecal[]
 }
 
 export interface WallPanelSettings {
@@ -325,10 +356,16 @@ export interface DesignState {
   /** A bath's and a shower's screen, drawn and priced (2026-11-18): 'glass' or 'curtain'; anything else = none. */
   bathScreen?: 'glass' | 'curtain'
   showerScreen?: 'glass' | 'curtain'
+  /** The colour of the shop towel rail the user picked, per kind (2026-12-14): tints the 3D rails; absent = chrome. */
+  railColors?: { water?: string; electric?: string }
   /** An electric heated floor under the tile, in the estimate: off unless exactly true (2026-11-18). */
   heatedFloor?: boolean
   /** Heating radiators (part D, 2026-12-06, lib/radiator); absent = none. */
   radiators?: Radiator[]
+  /** The colour of the shop radiator the user picked (2026-12-14): tints the 3D radiators; absent = the model's own. */
+  radiatorColor?: string
+  /** The shop steel panel radiator's size (2026-12-15, lib/radiator radiatorPanelOf): drawn as a flat panel; absent = sections. */
+  radiatorPanel?: { widthMm: number; heightMm: number }
   /** Kitchen backsplashes (spec 2026-11-14); absent = none. */
   backsplashes?: Backsplash[]
   wallCoverings: { ALL: WallCovering } & Partial<Record<string, WallCovering>>
@@ -372,6 +409,9 @@ export interface DesignState {
   /** The room's old finish as read from the scan or photos (lib/existingFinish, spec 2026-12-10):
    *  drawn where no new finish is picked. The estimate never reads it. */
   existingFinish?: ExistingFinish | null
+  /** Scanned pieces with no catalog model of their size (spec 2026-12-19-scan-studio): plain boxes of the
+   *  scanned size at the scanned spot. The owner's own: drawn, never priced or moved. */
+  scanBoxes?: ScanBox[]
   /** Stripping the AI suggests in Demontaj (lib/demolitionSuggestions): never priced until the user
    *  ticks it, which copies it into `demolition`. */
   demolitionSuggestions?: DemolitionSuggestions | null
@@ -466,6 +506,9 @@ export interface RoomPayloadGeometry {
       door_kind?: string | null
       hinge?: string | null
       swing?: string | null
+      /** A shop door or window picked for the opening, and its photo. */
+      shop_material_id?: string | null
+      shop_photo_url?: string | null
     }>
   }>
   /** Polygon corners as [x, z] in METRES, counter-clockwise. */

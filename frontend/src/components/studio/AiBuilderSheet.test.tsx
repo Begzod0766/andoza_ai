@@ -1,3 +1,4 @@
+import { isOfferedFurniture } from "@/lib/catalogOffer";
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { act, render as rtlRender, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -15,9 +16,15 @@ const aiDesignFromImage = vi.fn()
 const aiDesignFromPin = vi.fn()
 const updateRoom = vi.fn()
 const getRooms = vi.fn()
+const concepts = vi.hoisted(() => ({ start: vi.fn(), get: vi.fn(), latest: vi.fn(), retry: vi.fn() }))
 vi.mock('@/lib/api', async () => {
-  const { looksLikePinUrl, findPinUrl } = await vi.importActual<typeof import('@/lib/api/ai')>('@/lib/api/ai')
+  const { looksLikePinUrl, findPinUrl, conceptRefusal } = await vi.importActual<typeof import('@/lib/api/ai')>('@/lib/api/ai')
   return {
+    startAiConcepts: (...args: unknown[]) => concepts.start(...args),
+    getAiConceptSet: (...args: unknown[]) => concepts.get(...args),
+    getLatestAiConcepts: (...args: unknown[]) => concepts.latest(...args),
+    retryAiConceptVariant: (...args: unknown[]) => concepts.retry(...args),
+    conceptRefusal,
     aiDesign: (...args: unknown[]) => aiDesign(...args),
     aiDesignFromImage: (...args: unknown[]) => aiDesignFromImage(...args),
     aiDesignFromPin: (...args: unknown[]) => aiDesignFromPin(...args),
@@ -62,7 +69,13 @@ const savesOk = () => vi.fn(async () => { useRoomStore.getState().markSaved() })
 /** A save that fails: the studio shows an error and leaves the unsaved mark. */
 const savesBadly = () => vi.fn(async () => undefined)
 
+/** The server's answer when three variants are not offered: the sheet gives the single design. */
+const CONCEPTS_OFF = () => new ApiError(JSON.stringify({ detail: { code: 'ai_concepts_off', message: 'off' } }), 503)
+
 beforeEach(() => {
+  for (const f of Object.values(concepts)) f.mockReset()
+  concepts.start.mockRejectedValue(CONCEPTS_OFF())
+  concepts.latest.mockResolvedValue(null)
   aiDesign.mockReset()
   aiDesignFromImage.mockReset()
   aiDesignFromPin.mockReset()
@@ -273,6 +286,37 @@ describe('AiBuilderSheet', () => {
     expect(useRoomStore.getState().furniture).toHaveLength(1)
   })
 
+  it('"Boshqa variant" sends the designs already seen, so the next one differs (prod 2026-12-18)', async () => {
+    const shopPlan: AiDesignPlan = {
+      ...PLAN,
+      walls: { main: { type: 'paint', color: '#f5f3ee', material_id: 'pt-1' }, accent: { wall: 'C', color: '#dcd6c8' } },
+    }
+    aiDesign.mockResolvedValueOnce(shopPlan).mockResolvedValueOnce({ ...PLAN, title: 'Ikkinchi' })
+      .mockResolvedValueOnce({ ...PLAN, title: 'Uchinchi' })
+    renderSheet({ onSave: savesOk() })
+    await generate()
+    expect(aiDesign.mock.calls[0]).toHaveLength(3)
+    fireEvent.click(screen.getByText('Boshqa variant'))
+    expect(await screen.findByText('Ikkinchi')).toBeInTheDocument()
+    expect(aiDesign.mock.calls[1][3]).toEqual([{
+      wall_color: '#f5f3ee', paint_id: 'pt-1', wallpaper_id: null, accent_wall: 'C', accent_color: '#dcd6c8',
+      floor_id: null, floor_type: 'parquet', lights: ['chandelier'],
+    }])
+    fireEvent.click(screen.getByText('Boshqa variant'))
+    expect(await screen.findByText('Uchinchi')).toBeInTheDocument()
+    expect(aiDesign.mock.calls[2][3]).toHaveLength(2)
+  })
+
+  it('a new request does not carry the variants of the last one', async () => {
+    aiDesign.mockResolvedValue(PLAN)
+    renderSheet({ onSave: savesOk() })
+    await generate()
+    fireEvent.change(screen.getByLabelText('Dizayn tavsifi'), { target: { value: 'yorug\' xona' } })
+    fireEvent.click(screen.getByText('Boshqa variant'))
+    await waitFor(() => expect(aiDesign).toHaveBeenCalledTimes(2))
+    expect(aiDesign.mock.calls[1]).toHaveLength(3)
+  })
+
   it("keeps the user's own pieces when it undoes the design", async () => {
     useRoomStore.setState({ furniture: [{ id: 'mine', furniture_id: 'x', x: 0, y: 0, rotation: 0 }] as never })
     aiDesign.mockResolvedValueOnce(PLAN)
@@ -455,12 +499,12 @@ describe('the bar that stays when the sheet is closed', () => {
 })
 
 describe('ready-made styles', () => {
-  it('applies a style at once with no request, like an AI plan, and saves it', async () => {
+  it('applies a style with no AI design request, like an AI plan, and saves it (no three variants today)', async () => {
     const onSave = savesOk()
     const { onOpenChange } = renderSheet({ onSave })
     fireEvent.click(screen.getByText('Qorong\'i'))
+    expect(await screen.findByText("Qorong'i, iliq atmosfera")).toBeInTheDocument()
     expect(aiDesign).not.toHaveBeenCalled()
-    expect(screen.getByText("Qorong'i, iliq atmosfera")).toBeInTheDocument()
     await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1))
     const s = useRoomStore.getState()
     expect(s.designState.wallCoverings.ALL).toEqual({ kind: 'paint', color: '#2c2c2c' })
@@ -472,7 +516,7 @@ describe('ready-made styles', () => {
   it('says the furniture is skipped when the catalog has none, and still styles the room', async () => {
     renderSheet()
     fireEvent.click(screen.getByText('Skandinav'))
-    expect(screen.getByText(/mos mebel topilmadi/)).toBeInTheDocument()
+    expect(await screen.findByText(/mos mebel topilmadi/)).toBeInTheDocument()
     expect(screen.getByLabelText(/Mebel/)).toBeDisabled()
     await waitFor(() => expect(useRoomStore.getState().designState.floorType).toBe('laminate'))
     expect(useRoomStore.getState().furniture).toHaveLength(0)
@@ -485,7 +529,7 @@ describe('ready-made styles', () => {
     fireEvent.click(screen.getByText('Dizayn yaratish'))
     expect(await screen.findByText(/tayyor uslublardan birini tanlang/)).toBeInTheDocument()
     fireEvent.click(screen.getByText('Loft'))
-    expect(screen.getByText("Loft: beton va g'isht")).toBeInTheDocument()
+    expect(await screen.findByText("Loft: beton va g'isht")).toBeInTheDocument()
   })
 
   it('a style can be undone like any other', async () => {
@@ -499,7 +543,7 @@ describe('ready-made styles', () => {
 
 describe('a ready-made style in this room', () => {
   const bed = (id: string, name: string, w: number, styles: string[]) => ({
-    id, name_uz: name, category: 'karavot', store_id: null, store_name: null, room_type: 'yotoqxona', placement: 'pol',
+    id, name_uz: name, category: 'karavot', store_id: 's1', store_name: null, room_type: 'yotoqxona', placement: 'pol',
     price_uzs: null, glb_url: 'x', thumbnail_url: null, footprint_w: w, footprint_d: 200, styles,
   })
   const BEDS = [bed('single', 'Bir kishilik karavot', 90, []), bed('double', 'Karavot 160', 160, ['skandinav'])]
@@ -537,7 +581,7 @@ describe('a ready-made style in this room', () => {
 
   it('in a kitchen, places a dining table with its chairs, not a sofa', async () => {
     const piece = (id: string, name: string, category: string, room_type: string, w: number, d: number) => ({
-      id, name_uz: name, category, store_id: null, store_name: null, room_type, placement: 'pol',
+      id, name_uz: name, category, store_id: 's1', store_name: null, room_type, placement: 'pol',
       price_uzs: null, glb_url: 'x', thumbnail_url: null, footprint_w: w, footprint_d: d, styles: [],
     })
     const catalog = [
@@ -558,7 +602,7 @@ describe('a ready-made style in this room', () => {
 
   it("a kitchen cabinet too big for the room is never swapped for a clothes wardrobe", async () => {
     const piece = (id: string, name: string, category: string, room_type: string | null, w: number, d: number) => ({
-      id, name_uz: name, category, store_id: null, store_name: null, room_type, placement: 'pol',
+      id, name_uz: name, category, store_id: 's1', store_name: null, room_type, placement: 'pol',
       price_uzs: null, glb_url: 'x', thumbnail_url: null, footprint_w: w, footprint_d: d, styles: [],
     })
     const catalog = [
@@ -1294,5 +1338,160 @@ describe('AiBuilderSheet in guest mode', () => {
     fireEvent.click(screen.getByText('Qorong\'i'))
     expect(screen.getByText("Qorong'i, iliq atmosfera")).toBeInTheDocument()
     expect(post).not.toHaveBeenCalled()
+    // The paid three variants are not offered to a guest.
+    expect(screen.queryByRole('button', { name: '✨ AI bilan 3 variant' })).not.toBeInTheDocument()
+  })
+})
+
+describe('a ready-made style offers only shop pieces (owner, 2026-12-18)', () => {
+  it('never places a piece from the admin library (no shop)', () => {
+    const libraryBed = { id: 'lib-bed', name_uz: 'Karavot', category: 'karavot', store_id: null }
+    const shopBed = { id: 'shop-bed', name_uz: 'Karavot', category: 'karavot', store_id: 's1' }
+    expect([libraryBed, shopBed].filter(isOfferedFurniture).map((f) => f.id)).toEqual(['shop-bed'])
+  })
+})
+
+describe('three variants with the pictures the AI drew (spec 2026-12-18)', () => {
+  const plan = (color: string, title: string): AiDesignPlan => ({ ...PLAN, title, walls: { main: { type: 'paint', color } } })
+  const variant = (kind: 'safe' | 'bold' | 'unexpected', status: string, color: string, extra = {}) => ({
+    kind, status, name: `${kind} nomi`, idea: `${kind} g'oyasi`, palette: [color],
+    image_url: status === 'ready' ? `https://x/${kind}.jpg` : null,
+    plan: status === 'ready' ? plan(color, `${kind} dizayn`) : null, price_uzs: status === 'ready' ? 4_850_000 : null,
+    error: status === 'failed' ? 'Rasm chizilmadi' : null, ...extra,
+  })
+  const SET = {
+    id: 'set-1', status: 'done', prompt: "yorug' yotoqxona", fallback_plan: null, created_at: null,
+    variants: [variant('safe', 'ready', '#f3efe7'), variant('bold', 'ready', '#1f5e4f'), variant('unexpected', 'failed', '#b8644a')],
+  }
+
+  async function ask(text = "yorug' yotoqxona") {
+    fireEvent.change(screen.getByLabelText('Dizayn tavsifi'), { target: { value: text } })
+    fireEvent.click(screen.getByText('Dizayn yaratish'))
+  }
+
+  it('words give three cards instead of one design: names, ideas, price, a failed card with retry', async () => {
+    concepts.start.mockResolvedValue(SET)
+    renderSheet()
+    await ask()
+    expect(await screen.findByRole('article', { name: 'Xavfsiz' })).toBeInTheDocument()
+    expect(screen.getByRole('article', { name: 'Jasur' })).toBeInTheDocument()
+    expect(screen.getByRole('article', { name: 'Kutilmagan' })).toBeInTheDocument()
+    expect(screen.getByText("safe g'oyasi")).toBeInTheDocument()
+    expect(screen.getAllByText(/4 850 000/).length).toBe(2)
+    expect(screen.getByText('Rasm chizilmadi')).toBeInTheDocument()
+    expect(concepts.start).toHaveBeenCalledWith('room-1', "yorug' yotoqxona", 'mehmonxona', undefined)
+    expect(aiDesign).not.toHaveBeenCalled()
+    // Nothing is applied until a card is tapped.
+    expect(useRoomStore.getState().designState.wallCoverings.ALL).not.toEqual({ kind: 'paint', color: '#f3efe7' })
+    expect(document.body.textContent).not.toMatch(/\b[OP]1\b/)
+  })
+
+  it('a card applies its plan; another replaces it; «Qaytarish» goes back to before the first', async () => {
+    concepts.start.mockResolvedValue(SET)
+    const before = structuredClone(useRoomStore.getState().designState.wallCoverings)
+    const { onOpenChange } = renderSheet({ onSave: savesOk() })
+    await ask()
+    const safe = await screen.findByRole('article', { name: 'Xavfsiz' })
+    fireEvent.click(within(safe).getByText("Qo'llash"))
+    await waitFor(() => expect(useRoomStore.getState().designState.wallCoverings.ALL).toEqual({ kind: 'paint', color: '#f3efe7' }))
+    expect(onOpenChange).toHaveBeenCalledWith(false)
+    fireEvent.click(within(screen.getByRole('article', { name: 'Jasur' })).getByText("Qo'llash"))
+    await waitFor(() => expect(useRoomStore.getState().designState.wallCoverings.ALL).toEqual({ kind: 'paint', color: '#1f5e4f' }))
+    expect(within(screen.getByRole('article', { name: 'Jasur' })).getByText("Qo'llangan")).toBeInTheDocument()
+    fireEvent.click(screen.getAllByText('Qaytarish')[0])
+    await waitFor(() => expect(useRoomStore.getState().designState.wallCoverings).toEqual(before))
+  })
+
+  it('a failed card is retried alone', async () => {
+    concepts.start.mockResolvedValue(SET)
+    concepts.retry.mockResolvedValue({ ...SET, status: 'done', variants: [SET.variants[0], SET.variants[1], variant('unexpected', 'ready', '#b8644a')] })
+    renderSheet()
+    await ask()
+    fireEvent.click(await screen.findByText('Qayta urinish'))
+    await waitFor(() => expect(concepts.retry).toHaveBeenCalledWith('set-1', 'unexpected'))
+    expect(await within(screen.getByRole('article', { name: 'Kutilmagan' })).findByText("Qo'llash")).toBeInTheDocument()
+  })
+
+  it("«Boshqa variant» asks for a new set that differs from this one", async () => {
+    concepts.start.mockResolvedValue(SET)
+    renderSheet()
+    await ask()
+    await screen.findByRole('article', { name: 'Xavfsiz' })
+    fireEvent.click(screen.getByText('Boshqa variant'))
+    await waitFor(() => expect(concepts.start).toHaveBeenLastCalledWith('room-1', "yorug' yotoqxona", 'mehmonxona', 'set-1'))
+  })
+
+  it("today's three-variant designs used up: the single design, and a line saying why", async () => {
+    concepts.start.mockRejectedValue(new ApiError(JSON.stringify({ detail: { code: 'ai_concepts_limit', message: 'x' } }), 429))
+    aiDesign.mockResolvedValue(PLAN)
+    renderSheet()
+    await ask()
+    await waitFor(() => expect(aiDesign).toHaveBeenCalledTimes(1))
+    expect(await screen.findAllByText('Bugungi 3 variantli dizaynlar tugadi')).not.toHaveLength(0)
+  })
+
+  it('turned off: the single design, with nothing said', async () => {
+    aiDesign.mockResolvedValue(PLAN)
+    renderSheet()
+    await ask()
+    await waitFor(() => expect(aiDesign).toHaveBeenCalledTimes(1))
+    expect(screen.queryByText('Bugungi 3 variantli dizaynlar tugadi')).not.toBeInTheDocument()
+  })
+
+  it("the room's last set is shown on opening, with no new request", async () => {
+    concepts.latest.mockResolvedValue(SET)
+    renderSheet()
+    expect(await screen.findByRole('article', { name: 'Jasur' })).toBeInTheDocument()
+    expect(concepts.latest).toHaveBeenCalledWith('room-1')
+    expect(concepts.start).not.toHaveBeenCalled()
+  })
+
+  it("the last set brings its words back, so «Boshqa variant» can ask again", async () => {
+    concepts.latest.mockResolvedValue(SET)
+    renderSheet()
+    expect(await screen.findByDisplayValue("yorug' yotoqxona")).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Boshqa variant' })).toBeEnabled()
+  })
+
+  it('no picture could be drawn: the fallback plan is put in like a single design', async () => {
+    concepts.start.mockResolvedValue({ ...SET, status: 'fallback', variants: [], fallback_plan: plan('#abcdef', 'Oddiy') })
+    renderSheet({ onSave: savesOk() })
+    await ask()
+    await waitFor(() => expect(useRoomStore.getState().designState.wallCoverings.ALL).toEqual({ kind: 'paint', color: '#abcdef' }))
+    expect(aiDesign).not.toHaveBeenCalled()
+  })
+
+  it('a style card stays free and at once: no AI request, the style is put in', async () => {
+    renderSheet({ onSave: savesOk() })
+    fireEvent.click(screen.getByText('Skandinav'))
+    await waitFor(() => expect(useRoomStore.getState().designState.floorType).toBe('laminate'))
+    expect(concepts.start).not.toHaveBeenCalled()
+    expect(aiDesign).not.toHaveBeenCalled()
+  })
+
+  it('under an applied style card, «✨ AI bilan 3 variant» starts three variants of that style', async () => {
+    concepts.start.mockResolvedValue({ ...SET, status: 'running', variants: [] })
+    renderSheet({ onSave: savesOk() })
+    fireEvent.click(screen.getByText('Skandinav'))
+    fireEvent.click(await screen.findByRole('button', { name: '✨ AI bilan 3 variant' }))
+    await waitFor(() => expect(concepts.start).toHaveBeenCalledWith('room-1', 'Skandinav', 'mehmonxona', undefined))
+    expect(await screen.findByText(/AI ilhom chizmoqda/)).toBeInTheDocument()
+  })
+
+  it("today's used up: the style button turns off and says why", async () => {
+    concepts.start.mockRejectedValue(new ApiError(JSON.stringify({ detail: { code: 'ai_concepts_limit', message: 'x' } }), 429))
+    renderSheet({ onSave: savesOk() })
+    fireEvent.click(screen.getByText('Skandinav'))
+    fireEvent.click(await screen.findByRole('button', { name: '✨ AI bilan 3 variant' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: '✨ AI bilan 3 variant' })).toBeDisabled())
+    expect(screen.getAllByText('Bugungi 3 variantli dizaynlar tugadi').length).toBeGreaterThan(0)
+    expect(aiDesign).not.toHaveBeenCalled()
+  })
+
+  it('turned off: no style button after the server says so', async () => {
+    renderSheet({ onSave: savesOk() })
+    fireEvent.click(screen.getByText('Skandinav'))
+    fireEvent.click(await screen.findByRole('button', { name: '✨ AI bilan 3 variant' }))
+    await waitFor(() => expect(screen.queryByRole('button', { name: '✨ AI bilan 3 variant' })).not.toBeInTheDocument())
   })
 })

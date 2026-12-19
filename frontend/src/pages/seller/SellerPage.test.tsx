@@ -24,6 +24,10 @@ const api = vi.hoisted(() => ({
   uploadMyWallpaper: vi.fn(),
   updateMyWallpaper: vi.fn(),
   deleteMyWallpaper: vi.fn(),
+  listMyMaterials: vi.fn(),
+  addMyMaterial: vi.fn(),
+  updateMyMaterial: vi.fn(),
+  deleteMyMaterial: vi.fn(),
 }))
 vi.mock('@/lib/api', () => ({
   ...Object.fromEntries(Object.entries(api).map(([k, v]) => [k, (...a: unknown[]) => v(...a)])),
@@ -68,6 +72,7 @@ beforeEach(() => {
   Object.values(api).forEach((f) => f.mockReset())
   api.listMyOrders.mockResolvedValue([])
   api.listMyWallpapers.mockResolvedValue([])
+  api.listMyMaterials.mockResolvedValue([])
 })
 
 describe('SellerPage', () => {
@@ -183,6 +188,28 @@ describe('SellerPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Yuklash' }))
     await waitFor(() => expect(api.uploadMyModel).toHaveBeenCalled())
     expect(api.uploadMyModel.mock.calls[0][0]).toMatchObject({ model_yaw: 90, footprint_w: 90, footprint_d: 210, height_cm: 85 })
+  })
+})
+
+
+describe('furniture type on the upload dialog (2026-12-12)', () => {
+  it('offers the 11 types, asks no room, and derives the room from the type', async () => {
+    api.getMyStore.mockResolvedValue(store())
+    api.listMyModels.mockResolvedValue({ total: 0, page: 1, per_page: 100, items: [] })
+    api.uploadMyModel.mockResolvedValue(model({ status: 'pending', is_active: false }))
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: /Yangi model/ }))
+    expect(screen.queryByLabelText('Xona')).not.toBeInTheDocument()
+    const type = screen.getByLabelText('Turi') as HTMLSelectElement
+    expect(within(type).getAllByRole('option')).toHaveLength(11)
+    fireEvent.change(type, { target: { value: 'oshxona' } })
+    expect(within(type).getByRole('option', { name: 'Oshxona mebeli' })).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('Nomi'), { target: { value: 'Garnitur' } })
+    const input = document.querySelector('input[type=file][accept=".glb"]') as HTMLInputElement
+    fireEvent.change(input, { target: { files: [new File(['x'], 'g.glb')] } })
+    fireEvent.click(screen.getByRole('button', { name: 'Yuklash' }))
+    await waitFor(() => expect(api.uploadMyModel).toHaveBeenCalled())
+    expect(api.uploadMyModel.mock.calls[0][0]).toMatchObject({ category: 'oshxona', room_type: 'oshxona' })
   })
 })
 

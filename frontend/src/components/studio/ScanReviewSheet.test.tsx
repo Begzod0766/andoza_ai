@@ -377,4 +377,24 @@ describe('ScanReviewSheet', () => {
     expect(within(screen.getByRole('region', { name: 'Divan 1' })).getByText('Divan · 2.1 m')).toBeTruthy()
     expect(screen.getByRole('region', { name: 'Tanilmagan narsalar 1' })).toBeTruthy()
   })
+
+  it('lists what the vision call saw beyond RoomPlan, as the owner\'s own and unpriced', async () => {
+    const eq = (type: 'monitor' | 'ac', label: string) => ({
+      type, label, x: 1, y: 1, width: 0.5, depth: 0.2, height: 0.4, elevation: 0.8, rotation: 0, wall_id: null,
+    })
+    renderSheet({ s: scan({ finish_analysis: { ...ANALYSIS, equipment: [eq('monitor', 'Monitor'), eq('monitor', 'Monitor'), eq('ac', 'Konditsioner')] } }) })
+    const box = await screen.findByTestId('scan-review-equipment')
+    expect(box.textContent).toContain('Monitor × 2 · Konditsioner × 1')
+    expect(box.textContent).toContain('smetaga kirmaydi')
+  })
+
+  it('a desk row joined from several tables is not offered once one of them is in the room', async () => {
+    getScanMatches.mockResolvedValue({ review_done: false, items: [
+      item({ index: 3, category: 'table', label: 'Stol', merged_from: [3, 5] }), ITEMS[0],
+    ] })
+    useRoomStore.setState({ furniture: [{ id: 'f0', furniture_id: 'desk', x: 1, y: 1, rotation: 0, owned: true, scanIndex: 5 }] })
+    renderSheet()
+    await screen.findByText('Divan · 2.1 m')
+    expect(screen.queryByText(/Stol · /)).toBeNull()
+  })
 })

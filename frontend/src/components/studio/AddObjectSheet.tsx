@@ -1,4 +1,6 @@
+import { isOfferedFurniture } from "@/lib/catalogOffer";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { floorMaterialParams } from "@/lib/floorMaterials";
 import { formatDecimal } from "@/lib/utils";
 import { useTranslation } from "react-i18next";
 import { intlLocale } from "@/i18n";
@@ -8,11 +10,12 @@ import type { Material, CatalogFurniture } from "@/lib/api";
 import { useRoomStore, type FloorType } from "@/store/roomStore";
 import { LIGHT_TYPES } from "@/lib/lightCatalog";
 import { nextLightPositionMm } from "@/lib/placement";
-import { nextFurnitureSpot } from "@/features/studio/nextFurnitureSpot";
+import { addFromCorner, catalogPick } from "@/features/studio/placeAt";
 import { buildFurnitureGroups } from "@/lib/furnitureSwapGroups";
 import { useDebounce } from "@/hooks/useDebounce";
 import { LightSymbol } from "@/lib/catalogIcons";
 import { MaterialSwatch } from "./MaterialSwatch";
+import { applyShopFloorProduct, dropShopFloorFace } from "@/features/studio/applyShopFloorProduct";
 import { FLOOR_TYPES, getWallTargets, targetLabel, type WallTarget } from "./design-panel/shared";
 
 type Section = "wallpaper" | "lyustra" | "furniture" | "floor";
@@ -189,7 +192,7 @@ export function AddObjectSheet({
   const floorMaterialCategory = FLOOR_TYPE_TO_MATERIAL_CATEGORY[floorType];
   const { data: floorProducts = [] } = useQuery({
     queryKey: ["materials", floorMaterialCategory, debouncedFloorQuery],
-    queryFn: () => getMaterials({ category: floorMaterialCategory!, q: debouncedFloorQuery || undefined, per_page: 20 }),
+    queryFn: () => getMaterials(floorMaterialParams(floorMaterialCategory!, debouncedFloorQuery)),
     enabled: section === "floor" && !!floorMaterialCategory,
     staleTime: 10 * 60 * 1000,
   });
@@ -204,11 +207,12 @@ export function AddObjectSheet({
     setDesignState({ floorType: ft, floorConfigured: true });
     setFloorTexture(null);
     applySurface("floor", "");
+    dropShopFloorFace();
     if (!FLOOR_TYPE_TO_MATERIAL_CATEGORY[ft]) onClose();
   }
 
-  function applyFloorProduct(materialId: string) {
-    applySurface("floor", materialId);
+  function applyFloorProduct(m: Material) {
+    void applyShopFloorProduct(m);
     onClose();
   }
 
@@ -218,7 +222,7 @@ export function AddObjectSheet({
   // Lamps are excluded throughout so they only show once, under "Chiroq".
   const roomTypeKey = ROOM_TAB_TO_ROOM_TYPE[roomTab];
   const furnitureGroups = useMemo(
-    () => buildFurnitureGroups(catalogFurniture, { isSwap, initialCategory, roomTypeKey }),
+    () => buildFurnitureGroups(catalogFurniture.filter(isOfferedFurniture), { isSwap, initialCategory, roomTypeKey }),
     [catalogFurniture, isSwap, initialCategory, roomTypeKey]
   );
 
@@ -375,7 +379,7 @@ export function AddObjectSheet({
                           key={m.id}
                           material={m}
                           isActive={surfaces.floor === m.id}
-                          onClick={() => applyFloorProduct(m.id)}
+                          onClick={() => applyFloorProduct(m)}
                         />
                       ))}
                     </div>
@@ -487,13 +491,14 @@ export function AddObjectSheet({
                 onClick={() => {
                   const item = pendingFurniture;
                   const scaleOverride = item.footprint_w ? furnitureWidthCm / item.footprint_w : 1;
-                  placeFurniture({
-                    id: `furn_${item.id}_${Date.now()}`, furniture_id: item.id,
-                    ...nextFurnitureSpot({ name: item.name_uz, category: item.category, sizeM: {
-                      w: ((item.footprint_w ?? 0) / 100) * scaleOverride,
-                      d: ((item.footprint_d ?? 0) / 100) * scaleOverride,
-                    }, heightM: item.height_cm ? (item.height_cm / 100) * scaleOverride : undefined }), scaleOverride,
-                  });
+                  const pick = catalogPick(item);
+                  // Where the shop said it goes (2026-12-12 audit: a chandelier or a mirror added here
+                  // stood on the floor): a wall piece on a wall, a ceiling piece from the ceiling.
+                  addFromCorner({
+                    ...pick,
+                    sizeM: { w: pick.sizeM.w * scaleOverride, d: pick.sizeM.d * scaleOverride },
+                    heightM: pick.heightM !== undefined ? pick.heightM * scaleOverride : undefined,
+                  }, null, scaleOverride);
                   setPendingFurniture(null);
                   onClose();
                 }}

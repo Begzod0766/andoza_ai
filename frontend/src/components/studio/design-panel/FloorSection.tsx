@@ -1,14 +1,18 @@
 import { useRef, useState, type ChangeEvent } from "react";
 import { textureThumbProps } from "@/lib/sharedWallTexture";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { listWallpapers, uploadWallpaper } from "@/lib/api";
+import { listStudioWallpapers, uploadWallpaper } from "@/lib/api";
 import type { FloorPatternSettings } from "@/lib/floorGeometry";
 import { useRoomStore } from "@/store/roomStore";
+import { useAuthStore } from "@/store/authStore";
 import { ExistingFinishCard } from "./ExistingFinishCard";
 import { useTranslation } from "react-i18next";
 import { FLOOR_TYPES } from "./shared";
 import { FloorPatternGroup, SkirtingGroup } from "./FloorControls";
+import { ShopFloorPicker } from "./ShopFloorPicker";
 import { SCREED_CM_DEFAULT, SCREED_CM_MAX, SCREED_CM_MIN } from "@/lib/demolition";
+import { TileWorkPicks } from "./TileWorkPicks";
+import { ShopPickList } from "./ShopPickList";
 
 /** «Styajka kerak» (2026-12-06, part C): a floor screed of 3-10 cm, 5 by default, kept in
  *  designState.screed for the estimate (smeta._extra_work_lines); unticked it is null. */
@@ -47,6 +51,8 @@ function ScreedControl() {
             <span className="min-w-12 shrink-0 whitespace-nowrap text-right text-xs font-semibold tabular-nums text-ink">{t("studio.dp.screed_cm", { cm })}</span>
           </div>
           <p className="mt-1 text-[11px] text-ink-muted leading-snug">{t("studio.dp.screed_hint")}</p>
+          {/* The shops' screed mix (seller catalogue step 7): the estimate buys its bags. */}
+          <div className="mt-2"><ShopPickList smetaKey="styajka" title={t("studio.dp.shop_screed")} /></div>
         </div>
       )}
     </div>
@@ -57,8 +63,8 @@ function ScreedControl() {
  * "Pol" phase — the floor-type picker, the laying pattern (Naqsh) and
  * skirting (Plintus) shared with the Bo'yoq panel's "Pol" target (see
  * FloorControls.tsx), plus the floor-image library and a custom upload.
- * (Do'kon material search and the whole-floor UVW map are the extras that
- * stay in WallSection's own "Pol" wall-target.)
+ * Do'kon products of the chosen type (ShopFloorPicker) are offered here too;
+ * the whole-floor UVW map is the extra that stays in WallSection's "Pol" target.
  */
 export function FloorSection({ onSetFloorType, heatable = false }: {
   onSetFloorType(type: string): void;
@@ -82,7 +88,7 @@ export function FloorSection({ onSetFloorType, heatable = false }: {
    *  its own 'pol' bucket, so floor images never show up in a wall picker. */
   const polLibrary = useQuery({
     queryKey: ["wallpapers", "pol"],
-    queryFn: () => listWallpapers({ kind: "pol" }),
+    queryFn: () => listStudioWallpapers("pol"),
     staleTime: 60_000,
   });
 
@@ -105,6 +111,10 @@ export function FloorSection({ onSetFloorType, heatable = false }: {
     });
   }
 
+  // Own-image upload is for admins only: the Studio offers the shops' priced
+  // products (#588), and a user's own photo is a floor nobody sells.
+  const isAdmin = useAuthStore((s) => s.user?.is_admin === true);
+  const hasLibrary = (polLibrary.data?.length ?? 0) > 0;
   const fileRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -179,6 +189,12 @@ export function FloorSection({ onSetFloorType, heatable = false }: {
         ))}
       </div>
 
+      {/* The shops' products of the chosen type, seller tile and parquet among them: once a type is
+          picked, as the floor ring's «Rang» panel offers them (ShopFloorPicker). */}
+      {floorConfigured && <ShopFloorPicker />}
+      {/* A tile floor: the shops' adhesive and grout (seller catalogue step 7). */}
+      {floorConfigured && floorType === "tile" && !floorTexture && <div className="mt-3"><TileWorkPicks /></div>}
+
       {/* Naqsh + Plintus — shared with the Bo'yoq panel's "Pol" target so
           the floor offers the same controls wherever it is edited. */}
       <FloorPatternGroup />
@@ -187,6 +203,8 @@ export function FloorSection({ onSetFloorType, heatable = false }: {
 
       {/* Floor image: the plank texture when a pattern is laid, otherwise the
           whole-floor image. Same 'pol' library either way. */}
+      {/* Hidden whole when it would hold nothing: no upload, no library image, none on the floor. */}
+      {(isAdmin || hasLibrary || activeTextureUrl) && (
       <div className="mt-5 space-y-2">
         <h3 className="text-sm font-semibold text-ink">
           {floorPattern ? t("studio.dp.board_texture") : t("studio.dp.floor_image")}
@@ -196,7 +214,7 @@ export function FloorSection({ onSetFloorType, heatable = false }: {
             ? t("studio.dp.board_hint")
             : t("studio.dp.floor_hint")}
         </p>
-        {polLibrary.data && polLibrary.data.length > 0 && (
+        {hasLibrary && polLibrary.data && (
           <div className="grid grid-cols-4 gap-1.5">
             {polLibrary.data.map((w) => {
               const on = activeTextureUrl === w.url;
@@ -245,6 +263,7 @@ export function FloorSection({ onSetFloorType, heatable = false }: {
             {t("studio.dp.remove_texture")}
           </button>
         )}
+        {isAdmin && (<>
         <h3 className="text-xs font-semibold text-ink-muted uppercase tracking-wide pt-1">{t("studio.oz_rasmingiz")}</h3>
         <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={handleUpload} />
         <button
@@ -261,6 +280,7 @@ export function FloorSection({ onSetFloorType, heatable = false }: {
           <span className="text-xs text-ink-muted">{t("studio.shared.rasm_format")}</span>
         </button>
         {error && <p className="text-xs text-warn leading-snug">{error}</p>}
+        </>)}
         {activeTextureUrl && (
           <div className="flex items-center gap-2">
             <img src={activeTextureUrl} alt={t("studio.dp.floor_image")} className="w-10 h-10 rounded-lg object-cover border border-line" />
@@ -276,6 +296,7 @@ export function FloorSection({ onSetFloorType, heatable = false }: {
           </div>
         )}
       </div>
+      )}
     </section>
   );
 }

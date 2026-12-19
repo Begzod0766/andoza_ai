@@ -146,6 +146,7 @@ def test_frames_maps_indexes_to_wall_ids():
     kw = a.await_args.kwargs
     assert kw["source"] == "scan_frames"
     assert kw["wall_ids"] == [ids[1], ids[0], ids[1]]
+    assert kw["room_type"] == "living"  # the wall calls are told the room's type
     assert room.room_scan["finish_analysis"] == _RESULT
 
 
@@ -332,3 +333,104 @@ def test_frames_rejects_bad_surfaces():
         r = client.post(_url(room, "frames"), data={"wall_indexes": "[]"})
         assert r.status_code == 422, r.text
     c.assert_not_awaited()
+
+
+def test_frames_store_mural_crops_under_the_room_in_our_storage():
+    """analyze_finish gets a store that writes to our storage (never a link elsewhere)."""
+    room = _room()
+    client, _ = _client(room)
+    a, c, pa, pc = _patches()
+    up = AsyncMock(return_value="ignored")
+    with pa, pc, patch("app.routers.room_scan_review.upload_file", up):
+        r = client.post(_url(room, "frames"), files=_frames(1), data={"wall_indexes": "[0]"})
+        assert r.status_code == 200, r.text
+        store = a.await_args.kwargs["store_image"]
+        import asyncio
+        out = asyncio.run(store(b"\xff\xd8crop"))
+    key = out["image_key"]
+    assert key.startswith(f"room-scan-murals/{room.id}/") and key.endswith(".jpg")
+    assert up.await_args.args == (b"\xff\xd8crop", key, "image/jpeg")
+    assert out["image_url"].endswith(key) and out["image_url"].startswith("http")
+
+
+def test_frames_store_the_equipment_boxes_placed_in_the_room():
+    room = _room()
+    wall = str(room.geometry["walls"][0]["id"])
+    result = {**_RESULT, "objects": [
+        {"type": "whiteboard", "count": 1, "mount": "wall", "x": 0.5, "confidence": 0.9, "wall_id": wall},
+        {"type": "monitor", "count": 3, "mount": "desk", "x": 0.5, "confidence": 0.9, "wall_id": wall},
+    ], "chair_kind": "visitor"}
+    client, _ = _client(room)
+    _, _, pa, pc = _patches(analyze=AsyncMock(return_value=result))
+    n = len(room.room_scan["raw"]["captured"]["walls"])
+    with pa, pc:
+        r = client.post(_url(room, "frames"), files=_frames(n), data={"wall_indexes": json.dumps(list(range(n)))})
+    assert r.status_code == 200, r.text
+    eq = room.room_scan["finish_analysis"]["equipment"]
+    assert sorted(b["type"] for b in eq) == ["desk"] + ["monitor"] * 3 + ["whiteboard"]  # no table scanned: a desk is drawn
+    assert all({"x", "y", "width", "depth", "height", "elevation", "rotation", "label"} <= set(b) for b in eq)
+    assert r.json()["finish_analysis"]["chair_kind"] == "visitor"
+
+
+def test_frames_never_analysed_for_a_simple_scan():
+    """«Oddiy» skan: no AI finish analysis, whatever the client sends (2026-12-12)."""
+    room = _room(mode="simple")
+    client, _ = _client(room)
+    a, c, pa, pc = _patches()
+    with pa, pc:
+        r = client.post(_url(room, "frames"), files=_frames(2),
+                        data={"wall_indexes": json.dumps([0, 1])})
+    assert r.status_code == 409
+    a.assert_not_awaited()
+    c.assert_not_awaited()
+    assert "finish_status" not in room.room_scan
+
+
+def test_frames_still_analysed_for_a_real_scan():
+    room = _room(mode="real")
+    client, _ = _client(room)
+    a, c, pa, pc = _patches()
+    with pa, pc:
+        r = client.post(_url(room, "frames"), files=_frames(1),
+                        data={"wall_indexes": json.dumps([0])})
+    assert r.status_code == 200, r.text
+    a.assert_awaited_once()
+
+
+def _f6bae692_finish() -> dict:
+    """The real living room f6bae692 (2026-12-18): marble-look wallpaper read as tile on wall 2."""
+    fix = json.loads((_FIX / "room_scan_f6bae692.json").read_text())
+    return {k: v for k, v in fix["room_scan"]["finish_analysis"].items() if k != "equipment"}
+
+
+def test_tile_in_a_living_room_is_kept_unconfirmed():
+    window = {"code": "window_floor_to_ceiling", "stage": "geometry", "status": "unconfirmed"}
+    room = _room(checks=[window])
+    room.room_type = "mehmonxona"
+    client, _ = _client(room)
+    a, c, pa, pc = _patches(analyze=AsyncMock(return_value=_f6bae692_finish()))
+    with pa, pc:
+        r = client.post(_url(room, "frames"), files=_frames(1),
+                        data={"wall_indexes": json.dumps([0])})
+    assert r.status_code == 200, r.text
+    checks = room.room_scan["checks"]
+    assert [x["code"] for x in checks] == ["window_floor_to_ceiling", "tile_in_dry_room"]
+    assert checks[1]["target"] == {"type": "wall_finish", "wall_id": "2"}
+    wall = room.room_scan["finish_analysis"]["walls"]["2"]
+    assert wall["unconfirmed"] is True and wall["confidence"] < 0.5
+    # the answer the app gets is the guarded one: the Studio does not pre-tick the tile
+    assert r.json()["finish_analysis"]["walls"]["2"]["confidence"] < 0.5
+    assert "unconfirmed" not in room.room_scan["finish_analysis"]["walls"]["0"]
+
+
+def test_tile_in_a_bathroom_is_normal():
+    room = _room()
+    room.room_type = "hammom"
+    client, _ = _client(room)
+    a, c, pa, pc = _patches(analyze=AsyncMock(return_value=_f6bae692_finish()))
+    with pa, pc:
+        r = client.post(_url(room, "frames"), files=_frames(1),
+                        data={"wall_indexes": json.dumps([0])})
+    assert r.status_code == 200, r.text
+    assert room.room_scan["checks"] == []
+    assert room.room_scan["finish_analysis"]["walls"]["2"]["confidence"] == 0.9

@@ -25,7 +25,7 @@ import { CEILING_DESIGNS, type CeilingDesignId } from "@/lib/ceilingDesigns";
 import { CeilingPreview } from "@/lib/ceilingPreview";
 import { LightPreview } from "@/lib/lightPreview";
 import { FaceplatePreview } from "@/lib/faceplatePreview";
-import { Droplets, Heater, MoreHorizontal, Rows3, SlidersHorizontal, Square, Store, WashingMachine } from "lucide-react";
+import { Droplets, Heater, LayoutGrid, MoreHorizontal, Rows3, SlidersHorizontal, Square, Store, WashingMachine } from "lucide-react";
 import { visibleStages } from "@/lib/phases";
 import { catalogRoomType } from "@/lib/roomType";
 import { splitForRoom, type RoomMenu } from "@/lib/roomMenus";
@@ -37,6 +37,48 @@ import { catalogPick, type MebelPick } from "@/features/studio/placeAt";
 import { plumbingForRoom } from "@/lib/furnitureRoomFit";
 import { fixtureDisplayName } from "@/lib/fixtureName";
 import { PLASTER_LAYERS_MM } from "@/lib/plasterLayer";
+import type { Material } from "@/lib/api/materials";
+import { shopTileItems } from "./ringShopTiles";
+import WallpaperGridSheet, { type GridWallpaper } from "@/components/studio/WallpaperGridSheet";
+import { useLastChoiceStore } from "@/store/lastChoiceStore";
+
+/** The ring's memory of the Oboy level: where a paper picked in the grid is noted, as a ring pick is. */
+const OBOY_MEMORY = { surface: 'wall', trail: ['oboy'] } as const;
+
+/**
+ * The Oboy ring's middle button: the sheet of every paper (WallpaperGridSheet). One tap puts a paper on
+ * this wall and closes the sheet and the ring; «Barcha devorlarga» puts the marked one — the paper on
+ * this wall, or else the last paper picked, here or on the ring — on every wall.
+ */
+export function wallpaperGridAction(
+  wallpapers: readonly GridWallpaper[],
+  applyWallpaper: RadialDeps['applyWallpaper'],
+  currentWallpaperUrl?: () => string | undefined,
+): NonNullable<RadialItem['centreAction']> {
+  const label = i18n.t('studio.radial.barcha_oboylar');
+  const remember = (w: GridWallpaper) =>
+    useLastChoiceStore.getState().remember(OBOY_MEMORY.surface, OBOY_MEMORY.trail, `wp:${w.id}`);
+  const markedId = (): string | number | undefined => {
+    const url = currentWallpaperUrl?.();
+    const onWall = url ? wallpapers.find((w) => w.url === url) : undefined;
+    if (onWall) return onWall.id;
+    const last = useLastChoiceStore.getState().lastChoice(OBOY_MEMORY.surface, OBOY_MEMORY.trail);
+    return last?.startsWith('wp:') ? wallpapers.find((w) => `wp:${w.id}` === last)?.id : undefined;
+  };
+  return {
+    label,
+    icon: <LayoutGrid size={20} strokeWidth={1.8} aria-hidden="true" />,
+    sheet: ({ done, close }) => (
+      <WallpaperGridSheet
+        wallpapers={wallpapers}
+        markedId={markedId()}
+        onPick={(w) => { applyWallpaper(w.url, false, w.width_cm, w.rapport_cm); remember(w); done(); }}
+        onPickAll={(w) => { applyWallpaper(w.url, true, w.width_cm, w.rapport_cm); remember(w); done(); }}
+        onClose={close}
+      />
+    ),
+  };
+}
 
 /** What the wall ring's Santexnika puts on the tapped wall (PR3, 2026-11-24). */
 export type RingFixture = 'rail' | 'washer' | 'dish' | 'sink' | 'heater' | 'cold' | 'hot' | 'drain';
@@ -89,7 +131,7 @@ type RadialDeps = {
     setSkirting: (trim: { id: string; heightMm: number; widthMm: number } | null) => void;
     /** The wallpapers the design panel's Oboy tab lists — the same query, so
      *  one upload shows up in both. */
-    wallpapers: { id: string | number; name: string; url: string }[];
+    wallpapers: { id: string | number; name: string; url: string; width_cm?: number | null; rapport_cm?: number | null }[];
     /**
      * Papers the tapped wall (or every wall, when none is picked).
      *
@@ -97,7 +139,11 @@ type RadialDeps = {
      * in one paper, and doing the other three walls meant opening each one's
      * ring and finding the same swatch again.
      */
-    applyWallpaper: (url: string, allWalls?: boolean) => void;
+    /** `widthCm`: the paper's roll width, which sets its scale on the wall (lib/shopSurfaceTexture). */
+    applyWallpaper: (url: string, allWalls?: boolean, widthCm?: number | null, rapportCm?: number | null) => void;
+    /** The paper on the tapped wall now (its texture url), if it has one: the one «Barcha oboylar»'s
+     *  «Barcha devorlarga» carries. Unset: the last paper picked instead. */
+    currentWallpaperUrl?: () => string | undefined;
     /** Paints it a flat colour instead, with the same second-tap rule. */
     applyWallColor: (hex: string, allWalls?: boolean) => void;
     /** Tiles it, in the size and face picked off the ring. */
@@ -147,6 +193,13 @@ type RadialDeps = {
     /** «Hozirgi holat» on the wall and floor rings (spec 2026-12-10): `can` says whether the target (a wall
      *  id, 'ALL' or 'floor') has an old finish under a new pick; `run` restores it. Undefined: no button. */
     restoreExistingFinish?: { can: (target: string) => boolean; run: (target: string) => void };
+    /** The shops' approved floor tiles (plitka, pol), listed on the floor's «Kafel» after its stock
+     *  sizes (2026-12-17), and what picking one does. Unset or not loaded yet: the sizes alone. */
+    shopFloorTiles?: readonly Material[];
+    applyShopFloorTile?: (m: Material) => void;
+    /** The same for the wall's «Kafel» (plitka, devor): `allWalls` is the second tap. */
+    shopWallTiles?: readonly Material[];
+    applyShopWallTile?: (m: Material, allWalls?: boolean) => void;
 };
 
 function surfaceItems(r: NonNullable<RadialState>, deps: RadialDeps): RadialItem[] {
@@ -155,7 +208,7 @@ function surfaceItems(r: NonNullable<RadialState>, deps: RadialDeps): RadialItem
     placeElectrical, placeLight, setCornice, wallpapers, applyWallpaper, applyWallColor, applyWallTile, addRoomThroughWall,
     createWindowStyled, createDoorStyled,
     setFloorPattern, setSkirting, setCeilingDesign, restyleOpening, roomType, placeFixture, waterHeater, mebel, phone, nearestWall,
-    setPlasterLayer,
+    setPlasterLayer, shopFloorTiles, applyShopFloorTile, shopWallTiles, applyShopWallTile, currentWallpaperUrl,
   } = deps;
   const kind = catalogRoomType(roomType);
   /** A room with a Jihozlar stage (a bathroom, a kitchen): the only rooms with «Santexnika». */
@@ -309,6 +362,8 @@ function surfaceItems(r: NonNullable<RadialState>, deps: RadialDeps): RadialItem
         key: 'oboy', label: i18n.t('studio.radial.oboy'), icon: RadialIcons.wallpaper,
         childLabel: i18n.t('studio.radial.oboy'),
         onSelect: () => openPaintPanel(r.wallId),
+        // Every paper at once, from the ring's middle (2026-12-17): the ring itself is unchanged.
+        ...(wallpapers.length > 0 ? { centreAction: wallpaperGridAction(wallpapers, applyWallpaper, currentWallpaperUrl) } : {}),
         children: [
           ...wallpapers.map((w) => ({
             key: `wp:${w.id}`,
@@ -316,8 +371,8 @@ function surfaceItems(r: NonNullable<RadialState>, deps: RadialDeps): RadialItem
             icon: RadialIcons.wallpaper,
             fill: <img {...textureThumbProps(w.url)} alt="" loading="lazy" draggable={false}
               className="absolute inset-0 w-full h-full object-cover" />,
-            onSelect: () => applyWallpaper(w.url),
-            onSelectAll: () => applyWallpaper(w.url, true),
+            onSelect: () => applyWallpaper(w.url, false, w.width_cm, w.rapport_cm),
+            onSelectAll: () => applyWallpaper(w.url, true, w.width_cm, w.rapport_cm),
           })),
           // Where a paper is uploaded, and where the shop's paints are: with no paper yet it is the
           // ring's only button, rather than an empty ring.
@@ -332,7 +387,7 @@ function surfaceItems(r: NonNullable<RadialState>, deps: RadialDeps): RadialItem
         key: 'wall-kafel', label: i18n.t('studio.radial.kafel'), icon: RadialIcons.floor,
         childLabel: i18n.t('studio.radial.kafel'),
         onSelect: () => {},
-        children: TILE_SIZES.map((t) => ({
+        children: [...TILE_SIZES.map((t) => ({
           key: `wall-kafel:${t.label}`,
           label: t.label,
           icon: RadialIcons.floor,
@@ -353,6 +408,10 @@ function surfaceItems(r: NonNullable<RadialState>, deps: RadialDeps): RadialItem
             onSelectAll: () => applyWallTile(t, face, true),
           })),
         })),
+          // The shops' wall tiles, after the stock sizes (2026-12-17): each laid at its own size.
+          ...(applyShopWallTile
+            ? shopTileItems(shopWallTiles, 'wall-kafel', (m) => applyShopWallTile(m), (m) => applyShopWallTile(m, true))
+            : [])],
       },
       ...(setPlasterLayer ? [{
         // The plaster under every finish (phone QA 2026-12 K11): a wall tap offered paint,
@@ -616,7 +675,7 @@ function surfaceItems(r: NonNullable<RadialState>, deps: RadialDeps): RadialItem
       key: 'kafel', label: i18n.t('studio.radial.kafel'), icon: RadialIcons.floor,
       childLabel: i18n.t('studio.radial.kafel'),
       onSelect: () => {},
-      children: TILE_SIZES.map((t) => ({
+      children: [...TILE_SIZES.map((t) => ({
         key: `kafel:${t.label}`,
         label: t.label,
         icon: RadialIcons.floor,
@@ -641,6 +700,9 @@ function surfaceItems(r: NonNullable<RadialState>, deps: RadialDeps): RadialItem
           onSelect: () => setFloorPattern('tile', TILE_PATTERN_ID, tileSettings(t, face)),
         })),
       })),
+        // The shops' floor tiles, after the stock sizes (2026-12-17): a seller's tile was only in the
+        // Pol panel, listed once the floor was already tile. One tap makes the floor tile and lays it.
+        ...(applyShopFloorTile ? shopTileItems(shopFloorTiles, 'kafel', applyShopFloorTile) : [])],
     },
     ...mebelButton('pol'),
     {

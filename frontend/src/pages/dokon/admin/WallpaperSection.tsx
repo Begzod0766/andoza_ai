@@ -13,6 +13,7 @@ import { isRemovedByShop } from "@/pages/seller/removedByShop";
 import { WallpaperEditDialog } from "./WallpaperEditDialog";
 import { WallpaperFormDialog } from "./WallpaperFormDialog";
 import { requestError, type FormError } from "@/lib/formError";
+import { widthNeedsCheck } from "@/lib/wallpaperWidth";
 
 /** "53 sm × 10 m" for a roll, "300 × 270 sm" for a fixed panel, or just the
  * width alone when that's all that's set. Empty when nothing is set. */
@@ -130,6 +131,12 @@ export function WallpaperSection({
               )}
               {dimensionsLabel(w, t) && (
                 <p className="text-[11px] text-ink-muted">{dimensionsLabel(w, t)}</p>
+              )}
+              {w.store_id && w.height_cm == null && !isRemovedByShop(w) && widthNeedsCheck(w.width_cm) && (
+                // A shop's roll whose width is missing or no usual one (53/106 cm): the Studio sizes its pattern by it.
+                <p className="text-[11px] font-bold text-warn" title={t("seller.wallpapers.width_unchecked_hint")}>
+                  {t("seller.wallpapers.width_unchecked")}
+                </p>
               )}
               {w.price_uzs != null && (
                 <p className="text-xs text-ink-muted">{t("common.price_som", { price: w.price_uzs.toLocaleString(intlLocale()) })}</p>

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import re
 
 from typing import List, Optional
 
@@ -75,6 +76,14 @@ class Settings(BaseSettings):
     # Push notifications: path to the Firebase service-account JSON (mounted
     # as a file, never committed). Empty or missing file = pushes are off.
     FIREBASE_CREDENTIALS_FILE: str = ""
+
+    # Admin notifications in Telegram (app/services/admin_notify.py): a new shop
+    # application, uploaded products, a new order... Either empty = off.
+    TELEGRAM_ADMIN_BOT_TOKEN: str = ""
+    TELEGRAM_ADMIN_CHAT_ID: str = ""
+    # Seconds a burst of events of one kind (one shop's uploads) is collected
+    # before it goes out as one message.
+    ADMIN_NOTIFY_DEBOUNCE_S: int = 180
 
     # ------------------------------------------------------------------ #
     # SMS Gateway  (Eskiz or Playmobile)
@@ -170,6 +179,18 @@ class Settings(BaseSettings):
     GUEST_CLEANUP_IDLE_DAYS: int = 100     # any idle guest
 
     # ------------------------------------------------------------------ #
+    # Mobile app update policy (GET /api/v1/app/version, spec
+    # andoza_ai_mobile docs/superpowers/specs/2026-12-17-app-update-prompt-design.md).
+    # MIN: an installed app below it shows a blocking "update" screen.
+    # LATEST (optional): the iPhone app's "new version" prompt uses it instead
+    # of the App Store lookup. "X.Y" or "X.Y.Z"; empty = not set (no forcing).
+    # ------------------------------------------------------------------ #
+    APP_MIN_VERSION_IOS: str = ""
+    APP_MIN_VERSION_ANDROID: str = ""
+    APP_LATEST_VERSION_IOS: str = ""
+    APP_LATEST_VERSION_ANDROID: str = ""
+
+    # ------------------------------------------------------------------ #
     # AI features
     # ------------------------------------------------------------------ #
     AI_FEATURES_ENABLED: bool = False
@@ -191,6 +212,10 @@ class Settings(BaseSettings):
     AI_MODEL_EXPLAINER: str = "gpt-4-mini"
     # Reads photos (room finish analysis). Empty = a cheap default of the active provider.
     AI_MODEL_VISION: str = ""
+    # A new or re-pictured shop wallpaper/floor is described for the AI designer in the background
+    # (app.tasks.product_describe): colours from the pixels always; its pattern by one paid vision call
+    # only when this is on (the owner decides; the backfill script has its own --vision).
+    AI_DESCRIBE_VISION: bool = False
 
     # Market prices — Gemini with Google Search finds a shop's real price for a
     # material (app/services/market_prices.py). Off until a billing-enabled key
@@ -232,6 +257,16 @@ class Settings(BaseSettings):
     # Each "design from an inspiration image" is one paid vision call; this caps a
     # user's tries per day, in its own pool (not the text designer's).
     IMAGE_DESIGN_DAILY_LIMIT: int = 10
+    # «3 variantli dizayn» (spec 2026-12-18 «AI o'zi chizgan ilhom»): one tap = 1 text + 3 image +
+    # 3 vision calls, counted once in its own pool. 0 turns it off: the panel gives the single design.
+    AI_CONCEPT_DAILY_LIMIT: int = 5
+    # The model that draws the inspiration pictures: an OpenAI image model (gpt-image-*) on
+    # OPENAI_API_KEY, or a Gemini one (gemini-*-image, imagen-*) on GEMINI_API_KEY.
+    AI_IMAGE_MODEL: str = "gpt-image-2"
+    # OpenAI's low | medium | high (ignored by Gemini).
+    AI_IMAGE_QUALITY: str = "low"
+    # Days a set and its pictures are kept.
+    AI_INSPIRATION_RETENTION_DAYS: int = 30
 
     # ------------------------------------------------------------------ #
     # Application
@@ -261,6 +296,19 @@ class Settings(BaseSettings):
     # ------------------------------------------------------------------ #
     # Validators
     # ------------------------------------------------------------------ #
+    @field_validator(
+        "APP_MIN_VERSION_IOS",
+        "APP_MIN_VERSION_ANDROID",
+        "APP_LATEST_VERSION_IOS",
+        "APP_LATEST_VERSION_ANDROID",
+    )
+    @classmethod
+    def _app_version_format(cls, v: str) -> str:
+        v = (v or "").strip()
+        if v and not re.fullmatch(r"\d+(\.\d+){1,2}", v):
+            raise ValueError(f"app version must look like 1.0 or 1.0.10, got {v!r}")
+        return v
+
     @field_validator("SECRET_KEY")
     @classmethod
     def require_real_secret_key(cls, value: str) -> str:

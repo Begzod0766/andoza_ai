@@ -30,6 +30,9 @@ const LABEL_HEADS = {
   "Shift": "shift",
   "Shift profili": "shift_profili",
   "LED lenta": "led_lenta",
+  // A shop's stretch film and radiator the user picked (2026-12-14): "<head>: <product>".
+  "Natyajnoy shift": "natyajnoy_shift",
+  "Radiator": "radiator",
   "Santexnika": "santexnika",
   // A shop's pipe: "Kanalizatsiya quvuri Ø50: <product>".
   "Kanalizatsiya quvuri Ø50": "pipe_drain_50",
@@ -427,7 +430,7 @@ const FORMULA_COUNTED = {
 } as const;
 
 /** A unit right after a number. Longer units first, so "m²/litr" is never read as "m²". */
-const FORMULA_UNIT = /(\d+(?:\.\d+)?) (kg\/m²|m²\/litr|m²\/quti|m²\/list|qop|dona|rulon|quti|list|komplekt|polosa|qatlam|nuqta|xona burchagi|magistral uchi|tarmoq|stoyak|burchak|uch|unitaz|liniya|ulanish|rakovina|moyka|vanna|dush|bide|smesitel|mashina|banka|seksiya|radiator|litr|m²|kg|sm|m)(?=$|[\s);,:])/g;
+const FORMULA_UNIT = /(\d+(?:\.\d+)?) (kg\/m²|m²\/litr|m²\/kg|m²\/quti|m²\/list|qop|dona|rulon|quti|list|komplekt|polosa|qatlam|nuqta|xona burchagi|magistral uchi|tarmoq|stoyak|burchak|uch|unitaz|liniya|ulanish|rakovina|moyka|vanna|dush|bide|smesitel|mashina|banka|seksiya|radiator|litr|m²|kg|sm|m)(?=$|[\s);,:])/g;
 
 function formulaUnit(unit: string, count: number, t: TFunction): string {
   if (has(FORMULA_COUNTED, unit)) return t(FORMULA_COUNTED[unit], { count });
@@ -436,6 +439,7 @@ function formulaUnit(unit: string, count: number, t: TFunction): string {
   switch (unit) {
     case "kg/m²": return `${t("smeta.unit.kg")}/${t("smeta.unit.m2")}`;
     case "m²/litr": return `${t("smeta.unit.m2")}/${per("litr")}`;
+    case "m²/kg": return `${t("smeta.unit.m2")}/${t("smeta.unit.kg")}`;
     case "m²/quti": return `${t("smeta.unit.m2")}/${per("quti")}`;
     case "m²/list": return `${t("smeta.unit.m2")}/${per("list")}`;
     case "litr": return t("smeta.unit.litr");

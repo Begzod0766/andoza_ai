@@ -1,4 +1,5 @@
 import type { AiDesignPlan, CatalogFurniture } from '@/lib/api'
+import { isShopFloor } from '@/lib/api/ai'
 import type { RoomGeometry } from '@/store/roomStore'
 import { zoneWallIds } from '@/lib/aiDesignLayout'
 import {
@@ -24,7 +25,7 @@ export interface TargetRoom {
 const ROOM_DEFAULT_STYLE: Partial<Record<string, string>> = {
   mehmonxona: 'zamonaviy', oshxona: 'zamonaviy',
   yotoqxona: 'skandinav', bolalar: 'skandinav', balkon: 'skandinav',
-  kabinet: 'minimalist', hammom: 'minimalist',
+  kabinet: 'minimalist', hammom: 'minimalist', ofis: 'minimalist', sinf: 'minimalist',
 }
 const defaultStyle = (roomType: string) => ROOM_DEFAULT_STYLE[roomType] ?? 'zamonaviy'
 
@@ -102,7 +103,9 @@ export function planForRoom(source: DesignSource, target: TargetRoom, catalog: C
     ...rest,
     ...(accent && accentZone?.startsWith('wall_') ? { accent: { ...accent, wall: accentZone.slice(5) } } : {}),
   }
-  const floor = WET_ROOMS.has(roomType) ? WET_FLOOR : plan.floor?.type === 'tile' ? DRY_FLOOR : plan.floor
+  // A shop floor counts by its kind: a shop tile is a wet room's, not the other rooms'.
+  const floorKind = isShopFloor(plan.floor) ? plan.floor.floor_type : plan.floor?.type
+  const floor = WET_ROOMS.has(roomType) ? WET_FLOOR : floorKind === 'tile' ? DRY_FLOOR : plan.floor
   const moved = plan.lights.map((l) => ({ ...l, zone: remapZone(l.zone, source.wallIds, wallIds) }))
 
   return {

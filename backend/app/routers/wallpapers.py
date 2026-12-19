@@ -15,6 +15,9 @@ from app.models.store import Store, in_open_shop
 from app.models.wallpaper import Wallpaper
 from app.schemas.wallpaper import WallpaperOut, WallpaperUpdate
 from app.services.wallpaper_optimize import stored_form
+from app.services.wallpaper_flatten_queue import auto_flatten_after_commit
+from app.services.wallpaper_photo import FlattenUnavailable, served_url, set_flattened
+from app.services.product_describe_queue import enqueue_describe_after_commit
 
 logger = structlog.get_logger(__name__)
 
@@ -85,14 +88,16 @@ def _out(w: Wallpaper, request: Request) -> WallpaperOut:
         description=w.description,
         width_cm=float(w.width_cm) if w.width_cm is not None else None,
         height_cm=float(w.height_cm) if w.height_cm is not None else None,
+        rapport_cm=float(w.rapport_cm) if w.rapport_cm is not None else None,
         total_length_m=float(w.total_length_m) if w.total_length_m is not None else None,
-        url=absolute_media_url(request, w.storage_key),
+        url=served_url(absolute_media_url(request, w.storage_key), w.image_rev),
         original_url=absolute_media_url(request, w.original_storage_key) if w.original_storage_key else None,
         content_type=w.content_type,
         size_bytes=w.size_bytes,
         status=w.status,
         moderation_note=w.moderation_note,
         created_at=w.created_at,
+        flattened=bool(w.flattened),
     )
 
 
@@ -314,6 +319,10 @@ async def upload_wallpaper(
     # just set above, which breaks in this async context without eager loading.
     await db.refresh(wallpaper, attribute_names=["created_at"])
 
+    if wallpaper.store_id is not None and wallpaper.kind == "oboy":
+        enqueue_describe_after_commit(db, "oboy", str(wallpaper.id))
+        # A shop's photo: measured, and evened out if it bands (app.tasks.wallpaper_flatten).
+        auto_flatten_after_commit(db, wallpaper)
     logger.info("wallpaper_uploaded", id=str(wallpaper.id), user_id=str(current_user.id))
     return _out(wallpaper, request)
 
@@ -338,6 +347,7 @@ async def update_wallpaper(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Oboy topilmadi")
 
     updates = payload.model_dump(exclude_unset=True)
+    flatten = updates.pop("flattened", None)
     new_store: Store | None = wallpaper.store
     if "store_id" in updates:
         if updates["store_id"] is None:
@@ -348,13 +358,27 @@ async def update_wallpaper(
             if new_store is None:
                 raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Do'kon topilmadi")
 
+    if flatten is not None:
+        # The picture first: a picture that cannot be evened out changes nothing on the row.
+        try:
+            await set_flattened(wallpaper, flatten)
+        except FlattenUnavailable as exc:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Bu rasmni tekislab bo'lmadi",
+            ) from exc
     for field, value in updates.items():
         setattr(wallpaper, field, value)
 
     await db.flush()
+    if flatten is not None or "store_id" in updates:
+        # A rewritten picture (or a wallpaper newly a shop's): described again for the AI designer.
+        enqueue_describe_after_commit(db, "oboy", str(wallpaper.id))
     await db.refresh(wallpaper)
     wallpaper.store = new_store  # refresh() above expired it; restore without a lazy load
-    logger.info("wallpaper_updated", id=str(wallpaper.id), admin_id=str(admin.id), fields=list(updates))
+    logger.info(
+        "wallpaper_updated", id=str(wallpaper.id), admin_id=str(admin.id),
+        fields=list(updates) + (["flattened"] if flatten is not None else []),
+    )
     return _out(wallpaper, request)
 
 

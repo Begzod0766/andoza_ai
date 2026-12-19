@@ -18,10 +18,10 @@ from app.core.media_types import register_media_types
 from app.core import request_log, user_events
 from app.i18n import localized, request_language, translate
 from app.routers import (
-    auth, apartments, rooms, room_scan_review, catalog, leads, media, estimate, draft_rooms, ai,
+    auth, apartments, rooms, room_scan_review, catalog, leads, media, estimate, draft_rooms, ai, ai_concepts,
     wallpapers, user_models, electrical, decoration, finishes, furniture_placements, room_state,
-    orders, admin_orders, currency, admin_catalog, admin_materials, admin_norms, admin_products, room_share, mebel, render, photo_model, seller, admin_moderation, usta_profile, usta_portfolio, account,
-    shop_inquiries, devices, reports, waitlist, admin_request_logs, events,
+    orders, admin_orders, currency, admin_catalog, admin_materials, admin_norms, admin_products, room_share, mebel, render, photo_model, seller, seller_materials, admin_moderation, usta_profile, usta_portfolio, account,
+    shop_inquiries, devices, reports, waitlist, admin_request_logs, events, app_version,
 )
 
 
@@ -92,9 +92,11 @@ def create_app() -> FastAPI:
     app.include_router(estimate.estimates_router, prefix="/api/v1", tags=["estimate"])
     app.include_router(draft_rooms.router, prefix="/api/v1", tags=["draft-rooms"])
     app.include_router(ai.router, prefix="/api/v1", tags=["ai"])
+    app.include_router(ai_concepts.router, prefix="/api/v1", tags=["ai"])
     app.include_router(render.router, prefix="/api/v1", tags=["render"])
     app.include_router(photo_model.router, prefix="/api/v1", tags=["photo-model"])
     app.include_router(seller.router, prefix="/api/v1", tags=["seller"])
+    app.include_router(seller_materials.router, prefix="/api/v1", tags=["seller"])
     app.include_router(admin_moderation.router, prefix="/api/v1", tags=["admin-moderation"])
     app.include_router(usta_profile.router, prefix="/api/v1", tags=["usta"])
     app.include_router(usta_portfolio.router, prefix="/api/v1", tags=["usta"])
@@ -115,6 +117,7 @@ def create_app() -> FastAPI:
     app.include_router(orders.router, prefix="/api/v1", tags=["orders"])
     app.include_router(admin_orders.router, prefix="/api/v1", tags=["admin-orders"])
     app.include_router(currency.router, prefix="/api/v1", tags=["currency"])
+    app.include_router(app_version.router, prefix="/api/v1", tags=["app-version"])
     app.include_router(admin_catalog.router, prefix="/api/v1", tags=["admin-catalog"])
     app.include_router(admin_norms.router, prefix="/api/v1", tags=["admin-norms"])
     app.include_router(admin_materials.router, prefix="/api/v1", tags=["admin-materials"])

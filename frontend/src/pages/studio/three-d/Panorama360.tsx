@@ -5,7 +5,9 @@ import {
   PANO_EYE_HEIGHT, PANO_WIDTH, PANO_HEIGHT,
   panoramaSizeFor, renderPanorama, flipRows, meshesAroundEye, panoramaLookFov, panoramaLookSpeed,
 } from "@/lib/panorama360";
-import { panoramaStartYaw, roomCentreWorld } from "@/lib/roomCentre";
+import { cameraSpotWorld, panoramaStartYaw } from "@/lib/roomCentre";
+import { placedFurnitureBoxes } from "@/features/studio/nextFurnitureSpot";
+import { useRoomStore } from "@/store/roomStore";
 import type { RoomGeometry } from "@/store/roomStore";
 
 /**
@@ -66,11 +68,16 @@ export function Panorama360({ active, geometry, onCaptured }: {
    * floor deliberately, and only the horizontal position was ever wrong.
    */
   const eyeKey = JSON.stringify([geometry.vertices ?? null, geometry.walls.map((w) => [w.id, w.length])]);
+  // And on where the pieces stand: the eye keeps clear of them (cameraSpotWorld, render spec
+  // 2026-12-12), at the same point the render capture (PanoramaSnap) is taken from.
+  const furniture = useRoomStore((s) => s.furniture);
+  const catalog = useRoomStore((s) => s.catalogFurniture);
+  const ceilingHeight = useRoomStore((s) => s.ceilingHeight);
   const eye = useMemo(() => {
-    const c = roomCentreWorld(geometry);
+    const c = cameraSpotWorld(geometry, placedFurnitureBoxes(useRoomStore.getState()));
     return new THREE.Vector3(c.x, PANO_EYE_HEIGHT, c.z);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [eyeKey]);
+  }, [eyeKey, furniture, catalog, ceilingHeight]);
 
   // Take the camera to the middle of the room on the way in, and put it back
   // exactly where it was on the way out — leaving the user's view of the room
@@ -88,7 +95,7 @@ export function Panorama360({ active, geometry, onCaptured }: {
     // the room's most open direction instead (panoramaStartYaw, QA re-check R7).
     const dir = new THREE.Vector3();
     restore.current.quaternion && camera.getWorldDirection(dir);
-    look.current = { yaw: panoramaStartYaw(geometryRef.current, Math.atan2(-dir.x, -dir.z)), pitch: 0 };
+    look.current = { yaw: panoramaStartYaw(geometryRef.current, Math.atan2(-dir.x, -dir.z), undefined, { x: eye.x, z: eye.z }), pitch: 0 };
     invalidate();
 
     return () => {

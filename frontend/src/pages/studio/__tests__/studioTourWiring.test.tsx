@@ -862,19 +862,22 @@ describe('the studio tour over the real 3D page (visual check #1)', () => {
     vi.mocked(listCatalogFurniture).mockResolvedValue({ items: [], total: 0, page: 1, per_page: 100 })
   })
 
-  it('surface done -> the furniture step shows (2/6), and once furniture is added the ⋮ step (3/6)', async () => {
+  it('surface done -> the furniture step shows (2/7), once furniture is added the shop step (3/7), then the ⋮ step (4/7)', async () => {
     render(fullUi())
     const surface = await screen.findByRole('dialog', { name: sceneTitle() })
-    expect(surface).toHaveTextContent('1/6')
+    expect(surface).toHaveTextContent('1/7')
     act(() => emitTourEvent('surface-picked'))
     const furniture = await screen.findByRole('dialog', { name: i18n.t('studio.tour.furniture.body') }, { timeout: 3000 })
-    expect(furniture).toHaveTextContent('2/6')
+    expect(furniture).toHaveTextContent('2/7')
     // still there after the vanish grace
     await act(async () => { await new Promise((r) => setTimeout(r, 700)) })
-    expect(screen.getByRole('dialog', { name: i18n.t('studio.tour.furniture.body') })).toHaveTextContent('2/6')
+    expect(screen.getByRole('dialog', { name: i18n.t('studio.tour.furniture.body') })).toHaveTextContent('2/7')
     act(() => { useRoomStore.getState().placeFurniture({ id: 'new', furniture_id: 'sofa', x: 0, y: 0, rotation: 0 }) })
+    const shop = await screen.findByRole('dialog', { name: i18n.t('studio.tour.shop.body') }, { timeout: 3000 })
+    await waitFor(() => expect(shop).toHaveTextContent('3/7'))
+    fireEvent.click(within(shop).getByRole('button', { name: i18n.t('studio.tour.next') }))
     const menuTexts = ['phone', 'phone_untyped', 'phone_flat'].map((v) => i18n.t(`studio.tour.menu.body_${v}`))
     const menu = await screen.findByRole('dialog', { name: (n) => menuTexts.includes(n) }, { timeout: 3000 })
-    await waitFor(() => expect(menu).toHaveTextContent('3/6'))
+    await waitFor(() => expect(menu).toHaveTextContent('4/7'))
   })
 })

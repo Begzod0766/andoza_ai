@@ -23,6 +23,8 @@ export interface Wallpaper {
   width_cm: number | null;
   /** Fixed panel height, cm — mural-style oboy sold as one piece. */
   height_cm: number | null;
+  /** How tall one repeat of the pattern is, cm (the seller's rapport); null: the photo's own aspect. */
+  rapport_cm?: number | null;
   /** Total roll length in stock, metres — repeating-pattern oboy sold by the metre. */
   total_length_m: number | null;
   /** Absolute URL — loaded straight into a WebGL texture. */
@@ -33,6 +35,8 @@ export interface Wallpaper {
   /** Only "approved" rows show in the public library. */
   status: ModerationStatus;
   moderation_note: string | null;
+  /** «Fotoni tekislash» is on: `url` is the photo with its own light evened out (it then ends in ?v=). Absent on older servers. */
+  flattened?: boolean;
 }
 
 /** Every wallpaper anyone has uploaded. The library is global and permanent. */
@@ -60,6 +64,13 @@ export async function listWallpapers(params: { store_id?: string; kind?: string 
     if (batch.length < PER_PAGE || page >= 50) break;
   }
   return all;
+}
+
+/** The Studio's photo choice (owner, 2026-12-18): only the shops' images, the ones a user can buy,
+ * for every scope (oboy, pol, suvoq, shpaklovka). The admin library (no `store_id`) stays in the
+ * database and on the surfaces it is already on, but is no longer offered. */
+export async function listStudioWallpapers(kind: "oboy" | "pol" | "suvoq" | "shpaklovka" = "oboy"): Promise<Wallpaper[]> {
+  return (await listWallpapers({ kind })).filter((w) => w.store_id != null);
 }
 
 /** Admins only: the library across every moderation status (the public list shows approved only). */
@@ -124,6 +135,8 @@ export async function updateWallpaper(
     width_cm: number | null;
     height_cm: number | null;
     total_length_m: number | null;
+    /** «Fotoni tekislash»: even out the photo's own light; the server rewrites the picture. */
+    flattened: boolean;
   }>,
 ): Promise<Wallpaper> {
   return apiClient<Wallpaper>(`/wallpapers/${id}`, {

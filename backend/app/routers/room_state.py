@@ -21,6 +21,7 @@ from sqlalchemy.orm import selectinload
 from app.api.v1.deps import CurrentUser, DbSession
 from app.models.electrical import RoomElectrical
 from app.models.material import Material
+from app.models.store import material_approved
 from app.models.norm import Norm
 from app.models.room_state import RoomState
 from app.schemas.delta import DeltaResponse, DeltaStage
@@ -28,7 +29,7 @@ from app.schemas.estimate import EstimateLine
 from app.schemas.room_state import RoomStateIn, RoomStateOut, RoomStatePatch
 from app.services.estimate_catalog import load_estimate_catalog
 from app.services.delta import compute_delta
-from app.services.smeta import ComputedLine
+from app.services.smeta import ComputedLine, picked_product_ids
 from app.services.room_access import get_owned_room
 from app.services.room_rows import get_or_create_room_row
 
@@ -52,7 +53,8 @@ async def _get_or_default_state(room_id: UUID, db: DbSession) -> RoomState:
 
 async def _load_materials_for_room(room, db: DbSession) -> dict[str, Material]:
     surfaces: dict = room.surfaces or {}
-    raw_ids = [v for v in surfaces.values() if v]
+    # The surfaces' products, and the shop tiles picked for tiled walls (priced at their own price).
+    raw_ids = [v for v in surfaces.values() if v] + picked_product_ids(room)
     if not raw_ids:
         return {}
     try:
@@ -60,7 +62,7 @@ async def _load_materials_for_room(room, db: DbSession) -> dict[str, Material]:
     except ValueError:
         return {}
     result = await db.execute(
-        select(Material).options(selectinload(Material.store)).where(Material.id.in_(mid_uuids))
+        select(Material).options(selectinload(Material.store)).where(Material.id.in_(mid_uuids), material_approved())
     )
     return {str(m.id): m for m in result.scalars().all()}
 

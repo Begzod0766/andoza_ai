@@ -130,3 +130,19 @@ def in_open_shop(item) -> ColumnElement[bool]:
     can be neither listed nor ordered."""
     open_shops = select(Store.id).where(Store.is_active.is_(True))
     return item.store_id.is_(None) | item.store_id.in_(open_shops)
+
+
+def material_approved() -> ColumnElement[bool]:
+    """WHERE clause: a material an admin has approved (every admin and seed row is). Used
+    where a material is looked up by id (a room's picked floor): a shop's tile whose price
+    edit sent it back to review must not price anyone's room meanwhile."""
+    from app.models.material import Material
+
+    return Material.status == "approved"
+
+
+def material_live() -> ColumnElement[bool]:
+    """WHERE clause for a material buyers may see: active, approved, in an open shop."""
+    from app.models.material import Material
+
+    return Material.is_active.is_(True) & material_approved() & in_open_shop(Material)

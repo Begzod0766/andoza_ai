@@ -63,6 +63,10 @@ services:
     environment:
       PYTHONPATH: /app
       FIREBASE_CREDENTIALS_FILE: /run/secrets/firebase.json
+      # Admin Telegram notifications (app/services/admin_notify.py): the api
+      # records events, the worker sends them. Values live in the root .env.
+      TELEGRAM_ADMIN_BOT_TOKEN: ${TELEGRAM_ADMIN_BOT_TOKEN:-}
+      TELEGRAM_ADMIN_CHAT_ID: ${TELEGRAM_ADMIN_CHAT_ID:-}
       # Seed the presentation demo stores once (app/seed_demo_stores.py). Set
       # DEMO_STORES=0 in the deploy env to never seed them.
       DEMO_STORES: ${DEMO_STORES:-1}
@@ -106,6 +110,10 @@ services:
     environment:
       PYTHONPATH: /app
       FIREBASE_CREDENTIALS_FILE: /run/secrets/firebase.json
+      # Admin Telegram notifications (app/services/admin_notify.py): the api
+      # records events, the worker sends them. Values live in the root .env.
+      TELEGRAM_ADMIN_BOT_TOKEN: ${TELEGRAM_ADMIN_BOT_TOKEN:-}
+      TELEGRAM_ADMIN_CHAT_ID: ${TELEGRAM_ADMIN_CHAT_ID:-}
     depends_on:
       redis:
         condition: service_started

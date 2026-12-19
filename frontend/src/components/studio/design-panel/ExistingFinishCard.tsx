@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useRoomStore } from "@/store/roomStore";
 import { floorTouched, isWallUntouched, oldWallOf, wallTouched } from "@/lib/existingFinish";
-import { ExistingFinishEditor, FINISH_CHIP, finishChipState, finishLabel } from "./ExistingFinishEditor";
+import { patternSwatch } from "@/lib/wallPattern";
+import { ExistingFinishEditor, FINISH_CHIP, finishChipState, finishLabel, takesPattern } from "./ExistingFinishEditor";
 
 /**
  * «Hozirgi holat» for one target of a picker (spec 2026-12-10): `target` is a wall id, 'ALL' or
@@ -32,6 +33,7 @@ export function ExistingFinishCard({ target, className = "" }: { target: string;
       : !wallTouched(ds, target);
 
   const color = (oldFloor ?? oldWall)!.color;
+  const swatch = oldWall?.pattern && takesPattern(oldWall.kind) ? patternSwatch(oldWall.color, oldWall.pattern) : undefined;
   const label = oldFloor ? finishLabel(t, { floor: oldFloor }) : finishLabel(t, { wall: oldWall! });
 
   return (
@@ -42,7 +44,7 @@ export function ExistingFinishCard({ target, className = "" }: { target: string;
           {t("studio.existing_finish.current_state")}
         </button>
         <span className="flex items-center gap-1.5 text-xs text-ink-muted min-w-0">
-          <span aria-hidden className="w-4 h-4 rounded-full border border-line shrink-0" style={{ backgroundColor: color }} />
+          <span aria-hidden className="w-4 h-4 rounded-full border border-line shrink-0" style={{ backgroundColor: color, backgroundImage: swatch }} />
           <span className="truncate">{label}</span>
         </span>
         <button type="button" aria-expanded={editing} onClick={() => setEditing((v) => !v)}

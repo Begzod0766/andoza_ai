@@ -26,6 +26,7 @@ from app.api.v1.deps import CurrentUser, DbSession, registered_user
 from app.core.storage import absolute_media_url, upload_file
 from app.database import run_after_commit
 from app.core.model_files import is_glb_with_meshes, model_keys, served_key
+from app.services.product_describe_queue import enqueue_describe_after_commit
 from app.services.furniture_style_queue import enqueue_style_after_commit
 from app.services.model_optimize_queue import enqueue_optimize_after_commit
 from app.services.wallpaper_optimize import stored_form
@@ -40,8 +41,11 @@ from app.routers.admin_catalog import (
 from app.routers.wallpapers import _EXT_BY_TYPE, _out as _wallpaper_out, read_wallpaper_image
 from app.schemas.order import OrderStatusUpdate, SellerOrderOut
 from app.services.order_status import SELLER_CAN_CANCEL, change_status
+from app.services.admin_notify import notify_admin
 from app.services.push import notify
 from app.services.wallpaper_cleanup import CleanupError, clean_wallpaper
+from app.services.wallpaper_flatten_queue import auto_flatten_after_commit
+from app.services.wallpaper_photo import FlattenUnavailable, set_flattened
 from app.schemas.wallpaper import WallpaperOut
 from app.schemas.seller import (
     FURNITURE_CATEGORIES,
@@ -143,6 +147,11 @@ async def get_store(current_user: CurrentUser, db: DbSession) -> Store | None:
     return await _own_store(db, current_user)
 
 
+def _store_item(store: Store, resubmit: bool = False) -> dict:
+    """What the admin's Telegram message says about a shop application."""
+    return {"name": store.name, "district": store.district, "phone": store.phone, "resubmit": resubmit}
+
+
 @router.post(
     "/store",
     response_model=SellerStoreOut,
@@ -171,6 +180,7 @@ async def apply_for_store(body: StoreApply, current_user: CurrentUser, db: DbSes
     await db.flush()
     await db.refresh(store)
     logger.info("seller_applied", store_id=str(store.id), user_id=str(current_user.id))
+    notify_admin(db, "store_application", _store_item(store))
     return store
 
 
@@ -187,18 +197,24 @@ async def resubmit_store(current_user: CurrentUser, db: DbSession) -> Store:
     store.moderation_note = None
     await db.flush()
     await db.refresh(store)
+    notify_admin(db, "store_application", _store_item(store, resubmit=True))
     return store
 
 
 @router.patch("/store", response_model=SellerStoreOut, summary="Edit the caller's own shop")
 async def update_store(body: SellerStoreUpdate, current_user: CurrentUser, db: DbSession) -> Store:
     store = await _require_store(db, current_user)
+    changed = []
     for field, value in body.model_dump(exclude_unset=True).items():
         if field == "name" and value is not None:
             value = value.strip()
+        if getattr(store, field) != value:
+            changed.append(field)
         setattr(store, field, value)
     await db.flush()
     await db.refresh(store)
+    if changed:
+        notify_admin(db, "store_update", {"store_name": store.name, "fields": changed}, group=str(store.id))
     if store.status == "approved":
         _invalidate_after_commit(db, "stores:")
         _invalidate_after_commit(db, "furniture:")
@@ -339,6 +355,11 @@ async def upload_furniture(
     if not style_list:
         enqueue_style_after_commit(db, str(furniture.id))
     logger.info("seller_model_uploaded", id=str(furniture.id), store_id=str(store.id), user_id=str(current_user.id))
+    notify_admin(
+        db, "product",
+        {"type": "model", "name": furniture.name_uz, "price_uzs": furniture.price_uzs, "store_name": store.name},
+        group=str(store.id),
+    )
     return _out(furniture, request)
 
 
@@ -513,6 +534,11 @@ async def list_wallpapers(request: Request, current_user: CurrentUser, db: DbSes
     return [_wallpaper_out(w, request) for w in rows]
 
 
+# A pattern's repeat height (rapport): an ordinary paper's is under a metre; a mural's
+# panel is sold by its height (height_cm), not repeated.
+WALLPAPER_RAPPORT_MAX_CM = 200
+
+
 @router.post(
     "/wallpapers",
     response_model=WallpaperOut,
@@ -528,7 +554,12 @@ async def create_wallpaper(
     price_uzs: int = Form(..., gt=0),
     width_cm: float = Form(..., ge=30, le=150),
     total_length_m: float = Form(..., ge=1, le=50),
+    rapport_cm: float | None = Form(default=None, ge=1, le=WALLPAPER_RAPPORT_MAX_CM),
     original: UploadFile | None = None,
+    # «Fotoni tekislash»: true evens the photo's own light out at once (app.services.wallpaper_photo).
+    # Absent: the photo is measured in the background and evened out only if it bands
+    # (app.tasks.wallpaper_flatten). An explicit false: left as uploaded.
+    flattened: bool | None = Form(default=None),
 ) -> WallpaperOut:
     store = await _require_approved_store(db, current_user)
     name = _clean_wallpaper_name(name)
@@ -544,14 +575,24 @@ async def create_wallpaper(
 
     w = Wallpaper(
         name=name, kind="oboy", store_id=store.id, price_uzs=price_uzs, width_cm=width_cm,
-        total_length_m=total_length_m, storage_key=key, original_storage_key=original_key, content_type=content_type,
+        total_length_m=total_length_m, rapport_cm=rapport_cm, storage_key=key, original_storage_key=original_key, content_type=content_type,
         size_bytes=len(data), sha256=digest, uploaded_by=current_user.id, status="pending",
     )
     w.store = store
     db.add(w)
     await _flush_new_image(db)
+    if flattened:
+        await _switch_flattened(w, True)
+        await db.flush()
+    elif flattened is None:
+        auto_flatten_after_commit(db, w)
     await db.refresh(w, attribute_names=["created_at"])
     logger.info("seller_wallpaper_added", id=str(w.id), store_id=str(store.id), user_id=str(current_user.id))
+    notify_admin(
+        db, "product",
+        {"type": "wallpaper", "name": w.name, "price_uzs": w.price_uzs, "store_name": store.name},
+        group=str(store.id),
+    )
     return _wallpaper_out(w, request)
 
 
@@ -566,7 +607,12 @@ async def update_wallpaper(
     price_uzs: int | None = Form(default=None, gt=0),
     width_cm: float | None = Form(default=None, ge=30, le=150),
     total_length_m: float | None = Form(default=None, ge=1, le=50),
+    # 0 clears it: a pattern with no repeat the shop wants to give.
+    rapport_cm: float | None = Form(default=None, ge=0, le=WALLPAPER_RAPPORT_MAX_CM),
     original: UploadFile | None = None,
+    # Absent leaves the «Fotoni tekislash» switch as it is; with a new photo, absent lets the
+    # background pass measure it (app.tasks.wallpaper_flatten) and an explicit false does not.
+    flattened: bool | None = Form(default=None),
 ) -> WallpaperOut:
     store, w = await _own_wallpaper(db, current_user, wallpaper_id)
     if original is not None and file is None:
@@ -599,19 +645,43 @@ async def update_wallpaper(
         w.original_storage_key = None
         if original is not None:
             w.original_storage_key, _ = await _store_wallpaper_image(original, original_data, _ORIGINALS_FOLDER)
+        # A new picture under a new key, stored as it came: the switch starts over for it.
+        w.flattened = False
+    if flattened is not None:
+        await _switch_flattened(w, flattened)
     for field, value in (("name", name), ("price_uzs", price_uzs), ("width_cm", width_cm), ("total_length_m", total_length_m)):
         if value is not None:
             setattr(w, field, value)
+    if rapport_cm is not None:
+        w.rapport_cm = rapport_cm or None
     if resubmit:
         w.status, w.moderation_note = "pending", None
     elif hidden:
         w.status, w.moderation_note = "approved", None
     if new_image is not None:
         await _flush_new_image(db)
+        if flattened is None:
+            auto_flatten_after_commit(db, w)
     else:
         await db.flush()
+    if w.status == "approved" and (flattened is not None or new_image is not None):
+        # The picture changed on a live oboy: described again for the AI designer.
+        enqueue_describe_after_commit(db, "oboy", str(w.id))
     logger.info("seller_wallpaper_updated", id=str(w.id), user_id=str(current_user.id))
+    if resubmit:
+        notify_admin(
+            db, "product",
+            {"type": "wallpaper", "name": w.name, "price_uzs": w.price_uzs, "store_name": store.name, "resubmit": True},
+            group=str(store.id),
+        )
     return _wallpaper_out(w, request)
+
+
+async def _switch_flattened(w: Wallpaper, on: bool) -> None:
+    try:
+        await set_flattened(w, on)
+    except FlattenUnavailable as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Bu rasmni tekislab bo'lmadi") from exc
 
 
 @router.delete("/wallpapers/{wallpaper_id}", status_code=status.HTTP_204_NO_CONTENT, summary="Remove one of the caller's wallpapers")

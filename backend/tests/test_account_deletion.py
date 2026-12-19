@@ -85,10 +85,10 @@ class TestGuards:
 
 class TestDeletion:
     def test_passwordless_account_ok(self, client):
-        db = _as(_user(), [_R(many=[]), _R(many=[]), _R(many=[]), _R(many=[]), _R(many=[]), _R(), _R()])
+        db = _as(_user(), [_R(many=[]), _R(many=[]), _R(many=[]), _R(many=[]), _R(many=[]), _R(many=[]), _R(), _R()])
         res = client.post(URL, json={})
         assert res.status_code == 204 and res.content == b""
-        assert db.execute.await_count == 7  # 5 key lookups + DELETE user_events + DELETE users
+        assert db.execute.await_count == 8  # 6 key lookups + DELETE user_events + DELETE users
 
     def test_happy_path_deletes_store_usta_user_and_schedules_files(self, client, monkeypatch):
         u = _user(password="secret123")
@@ -101,6 +101,7 @@ class TestDeletion:
             _R(many=[store]), _R(many=[usta]), _R(many=["p/1.jpg"]),
             _R(many=[("t/room.jpg", scan)]),
             _R(many=[("r/1.png", None), ("r/2.png", "r/1.png")]),
+            _R(many=[([{"kind": "safe", "image_key": "ai-inspiration/r/s/safe.jpg"}, {"kind": "bold", "image_key": None}],)]),
             _R(many=[("m/a.glb", "m/a.opt.glb", "m/a.jpg")]),
             _R(),
             _R(),
@@ -127,7 +128,7 @@ class TestDeletion:
         assert len(scheduled) == 1
         assert set(scheduled[0]) == {
             "f/a.glb", "f/a.jpg", "w/x.jpg", "p/1.jpg", "t/room.jpg", "s/a.usdz", "s/a.glb",
-            "s/o.glb", "r/1.png", "r/2.png", "m/a.glb", "m/a.jpg",
+            "s/o.glb", "r/1.png", "r/2.png", "m/a.glb", "m/a.jpg", "ai-inspiration/r/s/safe.jpg",
             # the compressed copies go with their originals
             "f/a.opt.glb", "m/a.opt.glb",
         }

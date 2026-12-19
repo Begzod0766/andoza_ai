@@ -22,13 +22,19 @@ export function finishLabel(
   t: TFunction, f: { floor: FinishFloor } | { wall: FinishWall } | { ceiling: FinishCeiling },
 ): string {
   if ("floor" in f) return t(`studio.existing_finish.floor.${f.floor.type}`);
-  if ("ceiling" in f) return t(`studio.existing_finish.ceiling.${f.ceiling.kind}`);
+  if ("ceiling" in f) {
+    const kind = t(`studio.existing_finish.ceiling.${f.ceiling.kind}`);
+    return f.ceiling.tiered ? `${kind} · ${t("studio.existing_finish.tiered")}` : kind;
+  }
   const w = f.wall;
   if (w.kind === "tile" && w.tileHeightMm != null) {
     return t("studio.existing_finish.tile_to", { m: formatDecimal(w.tileHeightMm / 1000, 1) });
   }
   const kind = t(`studio.existing_finish.kind.${w.kind}`);
-  return w.pattern && takesPattern(w.kind) ? `${kind} · ${t(`studio.existing_finish.pattern.${w.pattern.type}`)}` : kind;
+  const parts = [kind];
+  if (w.pattern && takesPattern(w.kind)) parts.push(t(`studio.existing_finish.pattern.${w.pattern.type}`));
+  if (w.mural) parts.push(t("studio.existing_finish.pattern.mural"));
+  return parts.join(" · ");
 }
 
 /**

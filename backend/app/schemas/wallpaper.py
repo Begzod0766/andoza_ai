@@ -17,7 +17,10 @@ class WallpaperUpdate(BaseModel):
     description: str | None = None
     width_cm: float | None = Field(default=None, gt=0)
     height_cm: float | None = Field(default=None, gt=0)
+    rapport_cm: float | None = Field(default=None, gt=0)
     total_length_m: float | None = Field(default=None, gt=0)
+    # «Fotoni tekislash»: even out a photo's own light (app.services.wallpaper_photo).
+    flattened: bool | None = None
 
 
 class WallpaperOut(BaseModel):
@@ -34,6 +37,9 @@ class WallpaperOut(BaseModel):
     description: str | None
     width_cm: float | None
     height_cm: float | None
+    # How tall one repeat of the pattern is (cm), when the shop gave it: the Studio repeats the
+    # photo down the wall at this height. Null: the photo's own aspect, as before.
+    rapport_cm: float | None = None
     total_length_m: float | None
     # Absolute URL — the client loads it straight into a WebGL texture, so it
     # cannot be relative to the frontend origin.
@@ -45,3 +51,5 @@ class WallpaperOut(BaseModel):
     status: str
     moderation_note: str | None
     created_at: datetime
+    # «Fotoni tekislash» is on: the picture at `url` is the photo with its own light evened out.
+    flattened: bool = False

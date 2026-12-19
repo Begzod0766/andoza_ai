@@ -1,6 +1,7 @@
 import { useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
+import { RotateCcw } from "lucide-react";
 import { formatClock } from "./helpers";
 import { useRoomStore } from "@/store/roomStore";
 import { CITY_PRESETS, FACING_OPTIONS, isValidCoordinate, qiblaBearing } from "@/lib/qibla";
@@ -110,6 +111,7 @@ export function ToolsDrawerPanel({
   moveRooms,
   gallery,
   scanItems,
+  resetView,
   top,
 }: {
   /** A node inside the header's ⋮ dropdown; null while it is closed. */
@@ -140,6 +142,9 @@ export function ToolsDrawerPanel({
   gallery?: { count: number; open(): void };
   /** A room with scan objects: «Skanerdagi narsalar» reopens the scan review sheet. Absent: no row. */
   scanItems?: () => void;
+  /** ⟲ «Boshlang'ich ko'rinish» as a row: the header slot was too narrow for it (PhoneTopTools'
+   *  `useResetFitsHeader`). Absent: no row. */
+  resetView?: () => void;
   /** Phone: the stage and the room's kind, first in the menu (PhoneMenuRows). */
   top?: ReactNode;
 }) {
@@ -149,6 +154,12 @@ export function ToolsDrawerPanel({
   return createPortal(
     <div className="flex flex-col divide-y divide-line border-b border-line">
           {top}
+          {resetView && (
+            <button onClick={() => { closeMenu?.(); resetView(); }} className={MENU_ROW}>
+              <RotateCcw className={MENU_ICON} aria-hidden />
+              <span>{t("studio.lib.camera.qaytarish")}</span>
+            </button>
+          )}
           {onOpenSmeta && (
             <button
               onClick={() => { closeMenu?.(); onOpenSmeta(); }}

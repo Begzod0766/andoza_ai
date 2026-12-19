@@ -159,3 +159,62 @@ class PendingOut(BaseModel):
     # Craftsman applications. Defaulted so a client that predates them still parses.
     ustalar: list[PendingUstaOut] = []
     wallpapers: list[PendingWallpaperOut] = []
+    # Shops' tile and parquet/laminate (2026-12-12); defaulted for older clients.
+    materials: list["PendingMaterialOut"] = []
+
+
+class SellerMaterialOut(BaseModel):
+    id: UUID
+    category: str
+    name: str
+    price_uzs: int
+    image_url: str | None
+    status: str
+    moderation_note: str | None
+    finish: str | None
+    tile_w_mm: int | None
+    tile_h_mm: int | None
+    surface: str | None
+    thickness_mm: float | None
+    # Board only: the real floor area, mm, its photo shows (Material.face_w_mm/face_h_mm).
+    face_w_mm: int | None = None
+    face_h_mm: int | None = None
+    # Paint (2026-12-14): sold by the can, `price_uzs` is the can's price.
+    unit: str | None = None
+    color_hex: str | None = None
+    pack_qty: float | None = None
+    pack_unit: str | None = None
+    coverage_m2: float | None = None
+    consumption_m2: float | None = None
+    brand: str | None = None
+    # Door / window (2026-12-14): its size in mm, a door's kind and use, a window's scheme,
+    # frame and panes; `price_uzs` is per piece.
+    width_mm: int | None = None
+    height_mm: int | None = None
+    door_kind: str | None = None
+    door_use: str | None = None
+    window_opening: str | None = None
+    frame_material: str | None = None
+    glazing: int | None = None
+    # Electrical (2026-12-14): the estimate line it prices (a socket's or a light's variant), a
+    # cable's core section in mm², a panel's module count.
+    smeta_key: str | None = None
+    cable_mm2: float | None = None
+    panel_modules: int | None = None
+    # Plumbing (2026-12-14): a water heater's tank, litres.
+    volume_l: int | None = None
+    # Skirting and radiators (2026-12-14): the body, a radiator's sections and heat output, W.
+    body_material: str | None = None
+    sections: int | None = None
+    heat_w: int | None = None
+    created_at: datetime
+
+
+class PendingMaterialOut(SellerMaterialOut):
+    """A shop's tile, parquet or paint in the review queue."""
+
+    store_id: UUID
+    store_name: str | None = None
+
+
+PendingOut.model_rebuild()

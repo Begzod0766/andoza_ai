@@ -73,7 +73,7 @@
  * `planToWorld` and `pointInPolygon` so there is still only one notion of
  * "inside the room".
  */
-import { planToWorld, roomBoundsFromGeometry, type PlanPoint, type RoomBounds } from '@/lib/furnitureBounds'
+import { planToWorld, roomBoundsFromGeometry, worldToPlan, type PlanPoint, type RoomBounds } from '@/lib/furnitureBounds'
 import { pointInPolygon } from '@/lib/planPolygon'
 import type { RoomGeometry } from '@/store/roomStore'
 
@@ -283,6 +283,105 @@ export function roomCentreWorld(
   return planToWorld(roomCentrePlan(room), room)
 }
 
+// ─── Standing clear of the furniture ──────────────────────────────────────────
+//
+// The middle of the floor is often where the coffee table or the island stands, and a panorama taken
+// from inside one wraps a giant sofa or table round the bottom of the picture (render review
+// 2026-12-12: 7 of 59 renders). So the eye moves to the nearest free floor when the middle is taken
+// (spec 2026-12-12-render-quality-design.md, part 2). The render capture and the 360 view both
+// stand here, so what the user looks round is what is sent.
+
+/** A piece's floor footprint, plan mm: centre, size and turn as the scene draws it. */
+export interface FloorFootprint { x: number; z: number; w: number; d: number; rotation: number }
+
+/** How far the eye keeps from every wall once it has to move, mm. */
+export const CAMERA_WALL_CLEARANCE_MM = 500
+/** How far the eye keeps from every footprint, mm. */
+export const CAMERA_PIECE_CLEARANCE_MM = 400
+/** Pieces lower than this are looked over, not stood clear of, metres. */
+export const CAMERA_LOW_PIECE_M = 0.3
+/** The 360 eye's height (panorama360's PANO_EYE_HEIGHT), metres: a hung piece wholly above it, and
+ *  a margin, does not block the eye. Repeated here so this file stays free of three. */
+const EYE_M = 1.35
+const EYE_MARGIN_M = 0.3
+
+/** Distance from (x, z) to a turned rectangle, mm; 0 inside it. Same axes as panoramaSeamYaw. */
+export function distanceToFootprint(x: number, z: number, f: FloorFootprint): number {
+  const dx = x - f.x
+  const dz = z - f.z
+  const c = Math.cos(f.rotation)
+  const s = Math.sin(f.rotation)
+  const lx = Math.abs(dx * c - dz * s) - f.w / 2
+  const lz = Math.abs(dx * s + dz * c) - f.d / 2
+  return Math.hypot(Math.max(lx, 0), Math.max(lz, 0))
+}
+
+/**
+ * The footprints the eye stands clear of, plan mm, from `placedFurnitureBoxes` (world mm centres,
+ * metre sizes). A rug, a piece under 0.3 m and anything hung from the ceiling or high on a wall are
+ * left out: the eye looks over them.
+ */
+export function cameraFootprints(
+  boxes: ReadonlyArray<{ x: number; y: number; w: number; d: number; rotation: number; h?: number; role?: string; hung?: boolean; y0?: number }>,
+  room: { W: number; D: number },
+): FloorFootprint[] {
+  return boxes
+    .filter((b) => b.role !== 'rug')
+    .filter((b) => (b.h ?? 1) > CAMERA_LOW_PIECE_M)
+    .filter((b) => !b.hung || (b.y0 ?? 0) < EYE_M + EYE_MARGIN_M)
+    .map((b) => ({ x: b.x + room.W / 2, z: b.y + room.D / 2, w: b.w * 1000, d: b.d * 1000, rotation: b.rotation }))
+}
+
+/**
+ * Where the 360 eye stands, plan mm: the middle of the floor (`roomCentrePlan`) unless a footprint
+ * covers it or comes within 0.4 m, then the nearest point at least 0.5 m from every wall and 0.4 m
+ * from every footprint. A room with no such point (packed full) keeps the middle.
+ *
+ * A grid search over the floor: it runs once when the panorama is taken or the 360 view opened.
+ */
+export function cameraSpotPlan(room: RoomBounds, footprints: readonly FloorFootprint[]): PlanPoint {
+  const start = roomCentrePlan(room)
+  const clearOf = (x: number, z: number) =>
+    footprints.every((f) => distanceToFootprint(x, z, f) >= CAMERA_PIECE_CLEARANCE_MM)
+  if (clearOf(start.x, start.z)) return start
+
+  const outline: Outline = room.outline && room.outline.length >= 3
+    ? room.outline
+    : [[0, 0], [room.W, 0], [room.W, room.D], [0, room.D]]
+  const xs = outline.map(([x]) => x)
+  const zs = outline.map(([, z]) => z)
+  const minX = Math.min(...xs)
+  const maxX = Math.max(...xs)
+  const minZ = Math.min(...zs)
+  const maxZ = Math.max(...zs)
+  // 50 mm cells, coarser only for a hall (at most 300 a side).
+  const step = Math.max(50, Math.max(maxX - minX, maxZ - minZ) / 300)
+
+  let best: PlanPoint | null = null
+  let bestDist = Infinity
+  for (let x = minX + CAMERA_WALL_CLEARANCE_MM; x <= maxX - CAMERA_WALL_CLEARANCE_MM + 1e-6; x += step) {
+    for (let z = minZ + CAMERA_WALL_CLEARANCE_MM; z <= maxZ - CAMERA_WALL_CLEARANCE_MM + 1e-6; z += step) {
+      const dist = Math.hypot(x - start.x, z - start.z)
+      if (dist >= bestDist) continue
+      if (edgeClearance(x, z, outline) < CAMERA_WALL_CLEARANCE_MM) continue
+      if (!clearOf(x, z)) continue
+      best = { x, z }
+      bestDist = dist
+    }
+  }
+  return best ?? start
+}
+
+/** `cameraSpotPlan` in world metres — the x and z the 360 camera and the render capture stand at. */
+export function cameraSpotWorld(
+  geometry: RoomGeometry,
+  boxes: Parameters<typeof cameraFootprints>[0],
+  fallback?: { W: number; D: number },
+): { x: number; z: number } {
+  const room = roomBoundsFromGeometry(geometry, fallback)
+  return planToWorld(cameraSpotPlan(room, cameraFootprints(boxes, room)), room)
+}
+
 /** Directions sampled round the eye when choosing which way the 360 camera opens. */
 const YAW_SAMPLES = 180
 /** Half the spread each direction is judged over, in samples (2 degrees each): +-30 degrees. */
@@ -346,12 +445,14 @@ export function panoramaStartYaw(
   geometry: RoomGeometry,
   currentYaw: number,
   fallback?: { W: number; D: number },
+  /** Where the eye stands, world metres (`cameraSpotWorld`); the middle of the floor when absent. */
+  eyeWorld?: { x: number; z: number },
 ): number {
   const room = roomBoundsFromGeometry(geometry, fallback)
   const outline: Outline = room.outline && room.outline.length >= 3
     ? room.outline
     : [[0, 0], [room.W, 0], [room.W, room.D], [0, room.D]]
-  const eye = roomCentrePlan(room)
+  const eye = eyeWorld ? worldToPlan(eyeWorld, room) : roomCentrePlan(room)
   const step = (2 * Math.PI) / YAW_SAMPLES
 
   /** Mean sightline over the window centred on `yaw`. */

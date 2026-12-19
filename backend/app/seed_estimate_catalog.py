@@ -47,9 +47,10 @@ PRODUCTS: list[dict] = [
     _p(LM, "Ceresit CT 17 grunt 5 kg", "gips", "dona", 46_000, "grunt", 5, "kg"),
     _p(QB, "Betonkontakt grunt 5 kg", "gips", "dona", 43_000, "grunt", 5, "kg"),
     _p(SM, "Knauf HP Start shpatlyovka 25 kg", "gips", "qop", 82_000, "shpatlyovka", 25, "kg"),
-    # skirting: a strip of known length
-    _p(LM, "PVX plintus 2.5 m", "laminat", "dona", 36_000, "plintus", 2.5, "m"),
-    _p(QB, "Polistirol plintus 2.5 m", "laminat", "dona", 31_000, "plintus", 2.5, "m"),
+    # skirting: a strip of known length. "dekorativ", not "laminat": in a floor category it was
+    # offered as a floor covering (2026-12-13); the estimate finds it by its smeta_key either way.
+    _p(LM, "PVX plintus 2.5 m", "dekorativ", "dona", 36_000, "plintus", 2.5, "m"),
+    _p(QB, "Polistirol plintus 2.5 m", "dekorativ", "dona", 31_000, "plintus", 2.5, "m"),
     # ceiling: a board of known area, profile and LED strip of known length
     _p(LM, "Knauf gipsokarton 12.5 mm (1.2×2.5 m)", "gips", "dona", 96_000, "gipsokarton", 3, "m2"),
     _p(QB, "Gipsokarton list 12.5 mm (1.2×2.5 m)", "gips", "dona", 91_000, "gipsokarton", 3, "m2"),

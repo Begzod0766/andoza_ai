@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import type { Room } from "@/lib/api";
-import type { WallElement, WallCovering } from "@/store/roomStore";
+import type { WallElement } from "@/store/roomStore";
 import { resolveElementPositions } from "@/lib/wallPositions";
 import { apiGeometryToStoreGeometry, roomScopedElementId } from "@/lib/apiRoomGeometry";
 import type { PlacedRoom } from "@/lib/borrowedOpenings";
@@ -11,15 +11,6 @@ import type { RoomSide, ViewPreset } from "./constants";
  * studio's room-rendering components. Split out of ThreeDPage.tsx — see
  * that file's header comment for the full picture.
  */
-
-export function shadeHex(hex: string, factor: number): string {
-  const r = parseInt(hex.slice(1, 3), 16);
-  const g = parseInt(hex.slice(3, 5), 16);
-  const b = parseInt(hex.slice(5, 7), 16);
-  const sh = (v: number) => Math.round(v * factor).toString(16).padStart(2, "0");
-  return `#${sh(r)}${sh(g)}${sh(b)}`;
-}
-
 
 // ─── Trim runs (skirting / cornice) ───────────────────────────────────────────
 
@@ -333,19 +324,6 @@ export function computeOccupiedSides(
 
 // ─── Full room scene ──────────────────────────────────────────────────────────
 
-export function shadeCovering(covering: WallCovering, factor: number): WallCovering {
-  // Plaster carries no colour of its own — the PBR maps and the scene lights
-  // do the shading, so a per-wall tint here would only fight them.
-  if (covering.kind === 'plaster') return covering
-  if (covering.kind === 'paint') {
-    return { kind: 'paint', color: shadeHex(covering.color, factor) }
-  }
-  if (covering.kind === 'texture') {
-    return { ...covering }
-  }
-  // For oboy, shade the baseColor only (accent stays vivid)
-  return { ...covering, baseColor: shadeHex(covering.baseColor, factor) }
-}
 
 
 /*

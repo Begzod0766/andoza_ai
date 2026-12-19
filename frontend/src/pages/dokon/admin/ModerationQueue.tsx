@@ -9,10 +9,14 @@ import {
   getPendingQueue,
   rejectPending,
   type ModerationTarget,
+  type PendingMaterial,
 } from "@/lib/api";
+import type { TFunction } from "i18next";
 import type { TKey } from "@/i18n";
 import { intlLocale } from "@/i18n";
 import { categoryLabel } from "./labels";
+import { smetaLabel } from "./materialLabels";
+import { SMETA_KEYS } from "@/lib/api/adminMaterials";
 import { requestError, type FormError } from "@/lib/formError";
 
 const KEY = ["admin", "moderation"] as const;
@@ -26,6 +30,119 @@ const USTA_TRADES: Record<string, TKey> = {
   laminat: "dokon.mod.trade.laminat",
   brigada: "dokon.mod.trade.brigada",
 };
+
+/** A shop's ceiling materials (seller catalogue step 3). */
+const CEILING_KINDS = ["natyajnoy", "gipsokarton", "profil", "led_lenta", "galtel"];
+/** A shop's electrical products (seller catalogue step 4). */
+const ELECTRICAL_KINDS = ["rozetka", "vyklyuchatel", "kabel", "shchit", "chiroq"];
+/** A shop's plumbing parts (seller catalogue step 5). */
+const PLUMBING_KINDS = ["smesitel", "sifon", "sochiq_quritgich", "boyler", "installyatsiya", "santex_qism"];
+/** A shop's skirting boards and radiators (seller catalogue step 6). */
+const PLINTH_RADIATOR_KINDS = ["plintus", "radiator"];
+/** A shop's building materials (seller catalogue step 7). */
+const BUILDING_KINDS = ["suvoq", "shpatlyovka", "grunt", "plitka_yelimi", "zatirka", "gidro_mastika", "gidro_lenta", "skinali", "styajka", "silikon"];
+
+/** «Shop · Kafel · Glyanets · 60×60 sm · Pol · 150 000 so'm/m²» for a shop's tile or board. */
+function materialLine(m: PendingMaterial, t: TFunction): string {
+  const kind = ["plitka", "parket", "laminat", "boyoq", "eshik", "deraza", ...CEILING_KINDS, ...ELECTRICAL_KINDS, ...PLUMBING_KINDS, ...PLINTH_RADIATOR_KINDS, ...BUILDING_KINDS].includes(m.category)
+    ? t(`dokon.mod.material.${m.category}` as TKey) : m.category;
+  const price = m.price_uzs.toLocaleString(intlLocale());
+  if (m.category === "eshik" || m.category === "deraza") {
+    // A shop's door or window (2026-12-14), sold by the piece:
+    // «… · Eshik · Porta · 800×2000 mm · Ko'chma · Kirish · 1 450 000 so'm/dona».
+    const size = m.width_mm && m.height_mm ? t("dokon.mod.material.size_mm", { w: m.width_mm, h: m.height_mm }) : null;
+    const details = m.category === "eshik"
+      ? [m.door_kind ? t(`dokon.mod.material.door_${m.door_kind}` as TKey) : null,
+         m.door_use ? t(`dokon.mod.material.use_${m.door_use}` as TKey) : null]
+      : [m.window_opening ? t(`dokon.mod.material.window_${m.window_opening}` as TKey) : null,
+         m.frame_material ? t(`dokon.mod.material.frame_${m.frame_material}` as TKey) : null,
+         m.glazing ? t("dokon.mod.material.glazing", { n: m.glazing }) : null];
+    return [m.store_name ?? "—", kind, m.brand, size, ...details, m.color_hex,
+      t("dokon.mod.material.price_piece", { price })].filter(Boolean).join(" · ");
+  }
+  if (ELECTRICAL_KINDS.includes(m.category)) {
+    // A shop's electrical product (2026-12-14): the line it prices (its variant), a cable's section
+    // per metre, a panel's modules, by the piece.
+    const variant = m.smeta_key ? smetaLabel(SMETA_KEYS, m.smeta_key, t) : null;
+    const section = m.cable_mm2 != null ? t("dokon.mod.material.cable_mm2", { mm2: m.cable_mm2 }) : null;
+    const modules = m.panel_modules != null ? t("dokon.mod.material.modules", { n: m.panel_modules }) : null;
+    const priceText = m.category === "kabel" ? t("dokon.mod.material.price_metre", { price })
+      : t("dokon.mod.material.price_piece", { price });
+    return [m.store_name ?? "—", kind, variant, m.brand, m.color_hex, section, modules, priceText]
+      .filter(Boolean).join(" · ");
+  }
+  if (BUILDING_KINDS.includes(m.category)) {
+    // A shop's building material (2026-12-14), by the pack: «… · Suvoq · Knauf · 30 kg · 8.5 kg/m² · 95 000 so'm/qop».
+    const pack = m.pack_qty != null && m.pack_unit
+      ? `${m.pack_qty} ${t(`dokon.admin.unit.${m.pack_unit}` as TKey)}` : null;
+    const consumption = m.consumption_m2 != null && m.pack_unit
+      ? t("dokon.mod.material.consumption", { n: m.consumption_m2, unit: t(`dokon.admin.unit.${m.pack_unit}` as TKey) }) : null;
+    const unit = t(`dokon.admin.unit.${m.unit ?? "dona"}` as TKey);
+    return [m.store_name ?? "—", kind, m.brand, m.color_hex, pack, consumption,
+      t("dokon.mod.material.price_unit", { price, unit })].filter(Boolean).join(" · ");
+  }
+  if (PLINTH_RADIATOR_KINDS.includes(m.category)) {
+    // A shop's skirting board or radiator (2026-12-14), by the piece: its body; a plinth's height ×
+    // thickness and length, a radiator's sections or panel size and heat output.
+    const body = m.body_material ? t(`dokon.mod.material.body_${m.body_material}` as TKey) : null;
+    const size = m.width_mm && m.height_mm
+      ? (m.category === "plintus" ? t("dokon.mod.material.plinth_size", { h: m.height_mm, w: m.width_mm })
+        : t("dokon.mod.material.size_mm", { w: m.width_mm, h: m.height_mm }))
+      : null;
+    const length = m.pack_unit === "m" && m.pack_qty != null ? `${m.pack_qty} m` : null;
+    const sections = m.sections != null ? t("dokon.mod.material.sections", { n: m.sections }) : null;
+    const heat = m.heat_w != null ? t("dokon.mod.material.heat_w", { n: m.heat_w }) : null;
+    return [m.store_name ?? "—", kind, body, m.brand, m.color_hex, size, length, sections, heat,
+      t("dokon.mod.material.price_piece", { price })].filter(Boolean).join(" · ");
+  }
+  if (PLUMBING_KINDS.includes(m.category)) {
+    // A shop's plumbing part (2026-12-14), by the piece: the line it prices (its variant), a rail's
+    // size, a heater's tank.
+    const variant = m.smeta_key && m.smeta_key !== m.category ? smetaLabel(SMETA_KEYS, m.smeta_key, t) : null;
+    const size = m.width_mm && m.height_mm ? t("dokon.mod.material.size_mm", { w: m.width_mm, h: m.height_mm }) : null;
+    const tank = m.volume_l != null ? t("dokon.mod.material.volume_l", { n: m.volume_l }) : null;
+    return [m.store_name ?? "—", kind, variant, m.brand, m.color_hex, size, tank, t("dokon.mod.material.price_piece", { price })]
+      .filter(Boolean).join(" · ");
+  }
+  if (CEILING_KINDS.includes(m.category)) {
+    // A shop's ceiling material (2026-12-14): film per m² with its gloss and colour, a board by the
+    // sheet with its size, a profile / strip / cornice by the piece with its length.
+    const finish = m.category === "natyajnoy" && (m.finish === "glossy" || m.finish === "matte")
+      ? t(`dokon.mod.material.film_${m.finish}` as TKey) : null;
+    const size = m.width_mm && m.height_mm ? t("dokon.mod.material.size_mm", { w: m.width_mm, h: m.height_mm }) : null;
+    const thickness = m.thickness_mm != null ? t("dokon.mod.material.thickness", { mm: m.thickness_mm }) : null;
+    const length = m.pack_unit === "m" && m.pack_qty != null ? `${m.pack_qty} m` : null;
+    const priceText = m.category === "natyajnoy" ? t("dokon.mod.material.price_m2", { price })
+      : m.category === "gipsokarton" ? t("dokon.mod.material.price_sheet", { price })
+      : t("dokon.mod.material.price_piece", { price });
+    return [m.store_name ?? "—", kind, m.brand, m.color_hex, finish, size, thickness, length, priceText]
+      .filter(Boolean).join(" · ");
+  }
+  if (m.category === "boyoq") {
+    // A shop's paint (2026-12-14), sold by the can: «… · Polisan · #F5F0E8 · Yarim mat · 14 kg · 6 m²/kg · 99 000 so'm/banka».
+    const measure = m.pack_unit === "kg" ? "kg" : t("dokon.mod.material.litr");
+    return [
+      m.store_name ?? "—",
+      kind,
+      m.brand,
+      m.color_hex,
+      m.finish ? t(`dokon.mod.material.paint_${m.finish}`) : null,
+      m.pack_qty != null ? `${m.pack_qty} ${measure}` : null,
+      m.coverage_m2 != null ? `${m.coverage_m2} m²/${measure}` : null,
+      t("dokon.mod.material.price_can", { price }),
+    ].filter(Boolean).join(" · ");
+  }
+  return [
+    m.store_name ?? "—",
+    kind,
+    m.finish === "glossy" || m.finish === "matte" ? t(`dokon.mod.material.finish_${m.finish}`) : null,
+    m.tile_w_mm && m.tile_h_mm ? t("dokon.mod.material.size", { w: m.tile_w_mm / 10, h: m.tile_h_mm / 10 }) : null,
+    m.surface ? t(`dokon.mod.material.surface_${m.surface}`) : null,
+    m.thickness_mm != null ? t("dokon.mod.material.thickness", { mm: m.thickness_mm }) : null,
+    m.face_w_mm && m.face_h_mm ? t("dokon.mod.material.face", { w: Math.round(m.face_w_mm / 10), h: Math.round(m.face_h_mm / 10) }) : null,
+    t("dokon.mod.material.price_m2", { price }),
+  ].filter(Boolean).join(" · ");
+}
 
 /** What sellers have submitted and is waiting for a decision: shop applications,
  *  craftsman (usta) applications and uploaded 3D models and shops' wallpapers. Approving makes it live; rejecting needs a reason the
@@ -66,7 +183,8 @@ export function ModerationQueue({ onError }: { onError: (msg: FormError) => void
   const models = queue.data?.furniture ?? [];
   const ustalar = queue.data?.ustalar ?? [];
   const wallpapers = queue.data?.wallpapers ?? [];
-  const total = stores.length + models.length + ustalar.length + wallpapers.length;
+  const materials = queue.data?.materials ?? [];
+  const total = stores.length + models.length + ustalar.length + wallpapers.length + materials.length;
   if (queue.isLoading || total === 0) return null;
 
   return (
@@ -144,6 +262,22 @@ export function ModerationQueue({ onError }: { onError: (msg: FormError) => void
           </div>
           <Button size="sm" onClick={() => approve.mutate({ target: "wallpapers", id: w.id })} disabled={approve.isPending}>{t("common.tasdiqlash")}</Button>
           <Button size="sm" variant="tertiary" onClick={() => setRejecting({ target: "wallpapers", id: w.id, label: w.name })}>{t("dokon.mod.reject")}</Button>
+        </Card>
+      ))}
+
+      {materials.map((m) => (
+        <Card key={m.id} size="sm" className="flex items-center gap-3">
+          {m.image_url ? (
+            <img src={m.image_url} alt="" className="h-12 w-12 shrink-0 rounded-lg object-cover border border-line" />
+          ) : (
+            <div className="h-12 w-12 shrink-0 rounded-lg bg-card-soft" />
+          )}
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-semibold text-ink truncate">{m.name}</p>
+            <p className="text-xs text-ink-muted truncate">{materialLine(m, t)}</p>
+          </div>
+          <Button size="sm" onClick={() => approve.mutate({ target: "materials", id: m.id })} disabled={approve.isPending}>{t("common.tasdiqlash")}</Button>
+          <Button size="sm" variant="tertiary" onClick={() => setRejecting({ target: "materials", id: m.id, label: m.name })}>{t("dokon.mod.reject")}</Button>
         </Card>
       ))}
 

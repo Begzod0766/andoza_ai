@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import math
 import re
+import uuid
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
@@ -242,7 +243,28 @@ NON_WALL_SURFACE_KEYS: frozenset[str] = frozenset({"floor", "ceiling"})
 # estimate's own lines (the ceiling's board, profile, strip, cornice). It prices that line in
 # place of the shop's cheapest product, and, the price being the user's own pick, exactly.
 PICKED_PRODUCT_PREFIX = "smeta:"
-PICKABLE_SMETA_KEYS: frozenset[str] = frozenset({"gipsokarton", "profil", "led_lenta", "galtel", "sochiq_quritgich", "sochiq_quritgich_el", "suvoq"})
+# The electrical devices, cables and light fixtures (seller catalogue step 4, 2026-12-14): a pick
+# prices that device's, cable's or light type's line in the room.
+ELECTRICAL_PICKABLE_KEYS: frozenset[str] = frozenset(
+    {"rozetka", "rozetka_2", "rozetka_media", "rozetka_kuch", "vyklyuchatel", "vyklyuchatel_2", "shchit",
+     "kabel", "kabel_kuch"} | {f"light:{t}" for t in LIGHT_CATALOG_PRICES_UZS})
+# The plumbing parts (seller catalogue step 5, 2026-12-14): a pick prices that part's line in the room
+# (a fixture's mixer, trap or hose, the WC frame, a machine's tap, the heater, the inlet parts, the collector).
+PLUMBING_PICKABLE_KEYS: frozenset[str] = frozenset(
+    {"smesitel_rakovina", "smesitel_oshxona", "smesitel_vanna", "smesitel_dush", "smesitel_bide",
+     "sifon_rakovina", "sifon_oshxona", "sifon_vanna", "sifon_dush", "trap_pol", "gofra_unitaz", "sifon_kir",
+     "sifon_idish", "kran_kir", "kran_idish", "podvodka", "kollektor", "hisoblagich_suv", "filtr_suv", "reduktor",
+     "klapan_teskari", "boyler", "installyatsiya", "sochiq_quritgich", "sochiq_quritgich_el"})
+# A skirting board and a radiator (step 6, 2026-12-14): a plinth pick prices the skirting line, a
+# radiator pick the room's radiators (_radiator_lines).
+# The building materials (step 7, 2026-12-14): a pick prices its line wherever the estimate uses that key
+# (the wall prep, the tile work, the waterproofing, the backsplash, the screed, the silicone).
+BUILDING_PICKABLE_KEYS: frozenset[str] = frozenset(
+    {"suvoq", "shpatlyovka", "grunt", "plitka_yelimi", "zatirka", "gidro_mastika", "gidro_lenta", "skinali",
+     "styajka", "silikon"})
+PICKABLE_SMETA_KEYS: frozenset[str] = frozenset({"gipsokarton", "profil", "led_lenta", "galtel", "suvoq", "natyajnoy",
+                                                  "plintus", "radiator"}) | ELECTRICAL_PICKABLE_KEYS | PLUMBING_PICKABLE_KEYS \
+    | BUILDING_PICKABLE_KEYS
 
 
 def _is_wall_surface_key(key: str) -> bool:
@@ -613,6 +635,26 @@ def _shop(material: "Material | None") -> dict:
 # Wall-prep line-item computation functions (suvoq → shpaklovka stages)
 # ---------------------------------------------------------------------------
 
+def _consumption(material: "Material | None") -> float | None:
+    """How much of its pack unit one m² takes, when the product says (a seller's mix, 2026-12-14);
+    None: the norm's rate."""
+    v = _float(getattr(material, "consumption_m2", None)) if material is not None else 0.0
+    return v if v > 0 else None
+
+
+def _primer_from_shop(material: "Material | None") -> tuple[float, str, int, float | None] | None:
+    """(pack size, its unit "kg" or "litr", pack price, the product's own rate) of a primer sold by the
+    pack: a kg one as any bag; a litre one only with its own litres per m², as the norm is per kg."""
+    bag = _bag_from_shop(material)
+    if bag:
+        return bag[0], "kg", bag[1], _consumption(material)
+    litres = _pack_of(material, "litr")
+    rate = _consumption(material)
+    if litres and rate and str(getattr(material, "unit", "")) in _SOLD_BY_PACK_UNITS:
+        return litres, "litr", int(material.price_uzs), rate
+    return None
+
+
 def _bag_from_shop(material: "Material | None") -> tuple[float, int] | None:
     """(kg per bag, price per bag) of a catalog product sold by the bag, when it says how
     many kg a bag holds; None otherwise (the caller keeps the norm's defaults)."""
@@ -644,8 +686,6 @@ def _plaster_line(
     plaster_norm = norms_map.get("suvoq")
     plaster_params = plaster_norm.params if plaster_norm and plaster_norm.params else {}
     rate = float(plaster_params.get("rate_kg_m2", PLASTER_RATE_KG_M2))
-    if thickness_mm:
-        rate = round(rate * thickness_mm / PLASTER_NORM_LAYER_MM, 2)
     bag_kg = int(plaster_params.get("bag_kg", PLASTER_BAG_KG))
     price = int(plaster_params.get("bag_price_uzs", PLASTER_BAG_PRICE_UZS))
     approximate = plaster_norm is None
@@ -655,6 +695,11 @@ def _plaster_line(
     shop = _bag_from_shop(material)
     if shop:
         (bag_kg, price), label = shop, f"Suvoq: {_named(material.name_uz, f'{shop[0]:g} kg')}"
+        # The shop's own rate (for a 10 mm layer, as the norm's), when it gives one: no longer a guess.
+        if _consumption(material):
+            rate, approximate, warning = _consumption(material), False, None
+    if thickness_mm:
+        rate = round(rate * thickness_mm / PLASTER_NORM_LAYER_MM, 2)
 
     kg = net_wall * rate
     bags = math.ceil(kg / bag_kg) if bag_kg > 0 else 0
@@ -687,20 +732,26 @@ def _grunt_line(
     grunt_warning = APPROXIMATE_NORM_NOTE if grunt_norm is None else None
 
     label = f"Grunt (asosiy qatlam) {primer_bag_kg} kg qop"
-    shop = _bag_from_shop(material)
+    pack_unit, line_unit = "kg", "qop"
+    shop = _primer_from_shop(material)
     if shop:
-        (primer_bag_kg, primer_price), label = shop, f"Grunt: {_named(material.name_uz, f'{shop[0]:g} kg')}"
+        primer_bag_kg, pack_unit, primer_price, own_rate = shop
+        if own_rate:
+            primer_rate, grunt_approximate, grunt_warning = own_rate, False, None
+        label = f"Grunt: {_named(material.name_uz, f'{primer_bag_kg:g} {pack_unit}')}"
+        # A can of liquid primer is a piece, not a bag.
+        line_unit = "dona" if pack_unit == "litr" else "qop"
 
     kg_primer = math.ceil(net_wall * primer_rate)
     bags_primer = math.ceil(kg_primer / primer_bag_kg)
     return _make_line(
         label=label,
         formula=(
-            f"{net_wall:.1f} m² × {primer_rate} kg/m² "
-            f"= {kg_primer} kg → {bags_primer} qop"
+            f"{net_wall:.1f} m² × {primer_rate:g} {pack_unit}/m² "
+            f"= {kg_primer} {pack_unit} → {bags_primer} {line_unit}"
         ),
         qty=bags_primer,
-        unit="qop",
+        unit=line_unit,
         price_uzs=primer_price,
         category="grunt",
         is_approximate=grunt_approximate,
@@ -730,6 +781,8 @@ def _putty_line(
     shop = _bag_from_shop(material)
     if shop:
         (putty_bag_kg, putty_price), label = shop, f"Shpatlyovka: {_named(material.name_uz, f'{shop[0]:g} kg')}"
+        if _consumption(material):
+            putty_rate, putty_approximate, putty_warning = _consumption(material), False, None
 
     kg_putty = net_wall * putty_rate
     bags_putty = math.ceil(kg_putty / putty_bag_kg)
@@ -1145,17 +1198,29 @@ def _floor_tile_size(room: "Room") -> tuple[int, int] | None:
     return (int(round(min(a, b))), int(round(max(a, b))))
 
 
-def _tile_stand_in(catalog: dict, sizes: list) -> tuple["Material | None", bool]:
+def _surface_key(catalog: dict, key: str, surface: str | None):
+    """catalog[key + "@surface"]. A catalogue built with surface groups (any "@" tile key) never
+    falls back to the plain key, which also holds tiles for the other surface: a wall-only tile
+    must not price or name a floor (review 2026-12-12). A catalogue without them (an older one)
+    keeps the plain key."""
+    if surface is None:
+        return catalog.get(key)
+    if any(k.startswith("finish:plitka") and "@" in k for k in catalog):
+        return catalog.get(f"{key}@{surface}")
+    return catalog.get(key)
+
+
+def _tile_stand_in(catalog: dict, sizes: list, surface: str | None = None) -> tuple["Material | None", bool]:
     """The shop tile a tile nobody picked a product for is priced from, and whether the line may
     name it (2026-11-18): the median shop tile of the one size chosen, when there is one, else the
     median of all the shop's tiles, which is no product the user chose and is not named."""
     from app.services.estimate_catalog import tile_size_key
 
     if sizes and len(set(sizes)) == 1 and sizes[0] is not None:
-        shop = catalog.get(tile_size_key(sizes[0]))
+        shop = _surface_key(catalog, tile_size_key(sizes[0]), surface)
         if _price_per(shop, "m2"):
             return shop, True
-    return catalog.get("finish:plitka"), False
+    return _surface_key(catalog, "finish:plitka", surface), False
 
 
 def _wall_tile_line(area_m2: float, wall_ids: list[str], catalog: dict, sizes: list | None = None) -> ComputedLine:
@@ -1164,7 +1229,7 @@ def _wall_tile_line(area_m2: float, wall_ids: list[str], catalog: dict, sizes: l
     price. Approximate either way; only a tile of the chosen size is named."""
     from app.services.tile_work import load_tile_norms
 
-    shop, named = _tile_stand_in(catalog, sizes or [])
+    shop, named = _tile_stand_in(catalog, sizes or [], "devor")
     shop_price = _price_per(shop, "m2")
     price = shop_price or int(load_tile_norms()["wall_tile_m2_uzs"])
     qty = _round2(area_m2 * TILE_WASTE)
@@ -1180,6 +1245,99 @@ def _wall_tile_line(area_m2: float, wall_ids: list[str], catalog: dict, sizes: l
         warning=FINISH_STAND_IN_NOTE if shop_price else WALL_TILE_NORM_NOTE,
         **(_shop(shop) if shop_price and named else {}),
     )
+
+
+def wall_tile_product_ids(room: "Room") -> list[str]:
+    """The shop tile products picked for the room's tiled walls (the covering's
+    ``shopMaterialId``, set by the studio's «Do'kondan tanlang», 2026-12-13): the routers load
+    these with the surfaces' products, so the estimate can price the tile the user chose."""
+    out: list[str] = []
+    for covering in (_design_state(room).get("wallCoverings") or {}).values():
+        mid = covering.get("shopMaterialId") if _is_tile(covering) else None
+        try:
+            key = str(uuid.UUID(str(mid))) if mid else None
+        except ValueError:
+            key = None  # not an id the studio writes; the wall is priced at the median
+        if key and key not in out:
+            out.append(key)
+    return out
+
+
+def _uuid_text(raw: object) -> str | None:
+    try:
+        return str(uuid.UUID(str(raw))) if raw else None
+    except ValueError:
+        return None
+
+
+def _openings(room: "Room"):
+    """Every opening of the room's own geometry, as stored (borrowed ``bare`` ones included)."""
+    for wall in (getattr(room, "geometry", None) or {}).get("walls", []) or []:
+        for el in wall.get("elements", []) or []:
+            if isinstance(el, dict):
+                yield el
+
+
+def opening_product_ids(room: "Room") -> list[str]:
+    """The shop doors and windows picked for the room's openings (the element's
+    ``shop_material_id``, set by the studio's «Do'kondan tanlang», 2026-12-14)."""
+    out: list[str] = []
+    for el in _openings(room):
+        key = None if el.get("bare") else _uuid_text(el.get("shop_material_id"))
+        if key and key not in out:
+            out.append(key)
+    return out
+
+
+def picked_product_ids(room: "Room") -> list[str]:
+    """Every shop product the user picked in the studio outside ``surfaces``: tiles for tiled
+    walls and doors and windows for openings. The routers load these with the surfaces' products."""
+    out = wall_tile_product_ids(room)
+    return out + [k for k in opening_product_ids(room) if k not in out]
+
+
+def _wall_tile_product(covering: dict, materials_map: "dict[str, Material] | None") -> "Material | None":
+    """The shop tile picked for a tiled wall, when it is loaded and sold by the square metre."""
+    mid = covering.get("shopMaterialId")
+    material = (materials_map or {}).get(str(mid)) if mid else None
+    if material is None or str(getattr(material, "category", "")) != "plitka":
+        return None
+    return material if _price_per(material, "m2") else None
+
+
+def _wall_tile_lines(
+    room: "Room", tiled: list[tuple[str, float]], catalog: dict, materials_map: "dict[str, Material] | None",
+) -> list[ComputedLine]:
+    """The wall tile to buy: a line per shop tile the user picked for its walls, at that product's
+    own price, and the rest of the tiled walls at the shops' median (``_wall_tile_line``). Before,
+    a picked tile was priced at the median too (2026-12-13)."""
+    coverings = {key: covering for key, _, covering, _ in _tiled_walls(room)}
+    by_product: dict[str, tuple["Material", list[tuple[str, float]]]] = {}
+    rest: list[tuple[str, float]] = []
+    for wall, area in tiled:
+        if area <= 0:
+            continue
+        material = _wall_tile_product(coverings.get(wall) or {}, materials_map)
+        if material is None:
+            rest.append((wall, area))
+        else:
+            by_product.setdefault(str(material.id), (material, []))[1].append((wall, area))
+    lines: list[ComputedLine] = []
+    for material, walls in by_product.values():
+        area_m2 = sum(a for _, a in walls)
+        qty = _round2(area_m2 * TILE_WASTE)
+        lines.append(_make_line(
+            label=f"Devor plitkasi: {material.name_uz}",
+            formula=f"{area_m2:.2f} m² × {TILE_WASTE:.2f} (chiqindi) = {qty:.2f} m² (devor {', '.join(w for w, _ in walls)})",
+            qty=qty, unit="m²", price_uzs=int(_price_per(material, "m2") or 0), category="plitka_devor",
+            **_shop(material),
+        ))
+    if rest:
+        lines.append(_wall_tile_line(
+            sum(a for _, a in rest), [w for w, _ in rest], catalog,
+            [_covering_tile_size(coverings.get(w)) for w, _ in rest],
+        ))
+    return lines
 
 
 def _floor_tile_area_m2(room: "Room", floor_mat: "Material | None", floor_already_done: bool) -> float:
@@ -1199,8 +1357,10 @@ def _packed_line(*, label: str, area_m2: float, kg_m2: float, norm_pack_kg: floa
                  unit: str, shop: "Material | None") -> ComputedLine:
     """A material bought in whole packs for an area: the shop's tagged product in its own pack, else
     the norm pack at the norm price, marked approximate."""
-    kg = area_m2 * kg_m2
     bag = _bag_from_shop(shop)
+    if bag:
+        kg_m2 = _consumption(shop) or kg_m2
+    kg = area_m2 * kg_m2
     pack_kg, price = bag if bag else (norm_pack_kg, norm_pack_uzs)
     packs = max(1, math.ceil(kg / pack_kg - 1e-9))
     return _make_line(
@@ -1284,7 +1444,7 @@ def _backsplash_lines(room: "Room", catalog: dict) -> tuple[list[ComputedLine], 
     tile_m2 = 0.0
     if by_material["tile"]:
         tile_m2, text = expr(by_material["tile"])
-        shop = catalog.get("finish:plitka")
+        shop = _surface_key(catalog, "finish:plitka", "devor")
         shop_price = _price_per(shop, "m2")
         qty = _round2(tile_m2 * TILE_WASTE)
         lines.append(_make_line(
@@ -1382,13 +1542,14 @@ def _waterproofing_lines(room: "Room", catalog: "dict | None" = None, floor_alre
     a = waterproof_areas(_plumbing_geometry(room), _wet_fixtures(room, catalog), _floor_covering_area_m2(room), _door_widths_m(room))
     if a["total"] <= 0:
         return []
-    kg = a["total"] * n["mastic_kg_m2"]
-    working = (
-        f"Pol {a['floor']:.2f} m² + devor tagi {a['base']:.2f} m² + ho'l zona {a['wet']:.2f} m² "
-        f"= {a['total']:.2f} m² × {n['mastic_kg_m2']:g} kg/m² = {kg:.1f} kg"
-    )
     mastic = catalog.get("gidro_mastika")
     bag = _bag_from_shop(mastic)
+    kg_m2 = (_consumption(mastic) if bag else None) or float(n["mastic_kg_m2"])
+    kg = a["total"] * kg_m2
+    working = (
+        f"Pol {a['floor']:.2f} m² + devor tagi {a['base']:.2f} m² + ho'l zona {a['wet']:.2f} m² "
+        f"= {a['total']:.2f} m² × {kg_m2:g} kg/m² = {kg:.1f} kg"
+    )
     per_kg = None if bag else _price_per(mastic, "kg")
     if bag:
         packs = max(1, math.ceil(kg / bag[0] - 1e-9))
@@ -1457,6 +1618,8 @@ def _shop_wallpaper(catalog: "dict | None", url: str) -> "WallpaperRoll | None":
     stored key itself; under local storage it is ``<origin><MEDIA_URL_PREFIX>/<key>``."""
     if not catalog or not url:
         return None
+    # A flattened picture is handed out as …?v=<rev> (app.services.wallpaper_photo.served_url).
+    url = url.split("?", 1)[0]
     found = catalog.get(wallpaper_catalog_key(url))
     if found is None:
         from app.config import settings
@@ -1565,6 +1728,21 @@ def _paint_litres(material: object, need_l: float) -> tuple[float, str]:
     return liters, f"{need_l:.1f} litr → {cans} banka ({can:g} litr) = {liters:g} litr"
 
 
+def paint_can(material: object) -> tuple[float, str] | None:
+    """(what one can holds, "litr" | "kg") for a paint priced by the can (a shop's own paint,
+    2026-12-14: unit dona, pack_qty + pack_unit); None for a paint priced by the litre. A kg can
+    needs its own coverage, as the paint norm is per litre."""
+    if str(getattr(material, "unit", "")) not in _SOLD_BY_PACK_UNITS:
+        return None
+    measure = getattr(material, "pack_unit", None)
+    pack = _float(getattr(material, "pack_qty", None))
+    if pack <= 0 or measure not in ("litr", "kg"):
+        return None
+    if measure == "kg" and _float(getattr(material, "coverage_m2", None)) <= 0:
+        return None
+    return pack, measure
+
+
 class _PaintMaterialLike:
     """Duck-typed stand-in for Material when a painted wall resolves to no
     real boyoq row anywhere — not even a same-room fallback. Lets
@@ -1609,14 +1787,27 @@ def _paint_only_line(
         warning = f"{warning} {norm_note}" if warning else norm_note
 
     wall_note = f" (devor {', '.join(wall_ids)})" if wall_ids else ""
-    working = f"{net_wall_m2:.1f} m²{wall_note} × {coats} qatlam ÷ {coverage:.1f} m²/litr"
-    liters, can_working = _paint_litres(material, net_wall_m2 * coats / coverage)
     has_id = getattr(material, "id", None) is not None
+    sold_by_can = paint_can(material)
+    if sold_by_can is not None:
+        # A shop's can (2026-12-14): whole cans at the can's price, worked out in what it holds.
+        pack, measure = sold_by_can
+        own = _float(getattr(material, "coverage_m2", None))
+        coverage = own if own > 0 else coverage
+        need = net_wall_m2 * coats / coverage
+        cans = max(1, math.ceil(need / pack - 1e-9))
+        working = (f"{net_wall_m2:.1f} m²{wall_note} × {coats} qatlam ÷ {coverage:.1f} m²/{measure}"
+                   f" = {need:.1f} {measure} → {cans} banka ({pack:g} {measure})")
+        qty, unit = cans, "dona"
+    else:
+        working = f"{net_wall_m2:.1f} m²{wall_note} × {coats} qatlam ÷ {coverage:.1f} m²/litr"
+        qty, can_working = _paint_litres(material, net_wall_m2 * coats / coverage)
+        working, unit = f"{working} = {can_working}", "litr"
     return _make_line(
         label=f"{label_head}: {material.name_uz}",
-        formula=f"{working} = {can_working}",
-        qty=liters,
-        unit="litr",
+        formula=working,
+        qty=qty,
+        unit=unit,
         price_uzs=material.price_uzs,
         category=category,
         material_id=str(material.id) if has_id else None,
@@ -1940,7 +2131,7 @@ def _designed_floor_lines(
     kind, keys = laid
     named = True
     if kind == "plitka":
-        stand_in, named = _tile_stand_in(catalog, [_floor_tile_size(room)])
+        stand_in, named = _tile_stand_in(catalog, [_floor_tile_size(room)], "pol")
     else:
         key = next((k for k in keys if catalog.get(k) is not None), None)
         stand_in = catalog[key] if key else None
@@ -2044,6 +2235,38 @@ def _install_work_lines(room: "Room") -> list[ComputedLine]:
         _finish_work_line("Ish: eshik o'rnatish", doors, "dona", "work_door_uzs", "boshqa"),
         _finish_work_line("Ish: deraza o'rnatish", window_m2, "m²", "work_window_m2_uzs", "boshqa", is_approximate=True),
     ) if ln is not None]
+
+
+# Which shop category an opening takes: a door a door; a window or a balcony door (a glazed
+# unit, as _WINDOW_LIKE fits it) a window.
+_OPENING_PRODUCT = {"eshik": ("eshik", "Eshik"), "deraza": ("deraza", "Deraza"), "balkon": ("deraza", "Deraza")}
+
+
+def _opening_product_lines(room: "Room", materials_map: "dict[str, Material] | None") -> list[ComputedLine]:
+    """«Eshik: <name>» / «Deraza: <name>»: the shop door or window picked for each opening
+    (2026-12-14), by the piece at the shop's price, one line per product counting the openings
+    that picked it. An opening with no pick, a product not loaded (not approved), of the wrong
+    category or not sold by the piece adds nothing: no stand-in price is guessed for a door."""
+    picked: dict[str, tuple["Material", str, int]] = {}
+    for el in _openings(room):
+        if el.get("bare"):
+            continue
+        want = _OPENING_PRODUCT.get(str(el.get("type")))
+        key = _uuid_text(el.get("shop_material_id"))
+        material = (materials_map or {}).get(key) if key and want else None
+        if material is None or str(getattr(material, "category", "")) != want[0] or str(material.unit) != "dona":
+            continue
+        _, label, n = picked.get(key, (material, want[1], 0))
+        picked[key] = (material, label, n + 1)
+    return [
+        _make_line(
+            label=f"{label}: {material.name_uz}",
+            formula=f"{n} dona × {int(material.price_uzs):,} so'm".replace(",", " "),
+            qty=n, unit="dona", price_uzs=int(material.price_uzs), category="eshik_deraza",
+            **_shop(material),
+        )
+        for material, label, n in picked.values()
+    ]
 
 
 def _tile_lines(
@@ -2978,9 +3201,12 @@ def _shower_slope_lines(zones: list[tuple[float, float]], catalog: dict, norms: 
     n = norms["floor_slope"]
     area = shower_zones_area_m2(zones)
     kg = area * float(n["mix_kg_m2"])
-    bags = max(1, math.ceil(round(kg / float(n["bag_kg"]), 6)))
     shop = catalog.get("styajka")
-    priced = shop is not None and str(getattr(shop, "unit", "")) == "dona" and int(shop.price_uzs) > 0
+    # The shop's own bag size when it says one (2026-12-14), else a piece priced at the norm's bag.
+    bag = _bag_from_shop(shop)
+    bag_kg = bag[0] if bag else float(n["bag_kg"])
+    bags = max(1, math.ceil(round(kg / bag_kg, 6)))
+    priced = shop is not None and (bag is not None or str(getattr(shop, "unit", "")) == "dona") and int(shop.price_uzs) > 0
     bag_price = int(shop.price_uzs) if priced else int(n["bag_uzs"])
     work = int(n["work_m2_uzs"])
     fmt = lambda v: f"{v:,}".replace(",", " ")  # noqa: E731
@@ -2989,7 +3215,7 @@ def _shower_slope_lines(zones: list[tuple[float, float]], catalog: dict, norms: 
     return [
         _make_line(
             label="Qiyalik styajkasi aralashmasi: " + shop.name_uz if priced else "Qiyalik styajkasi aralashmasi",
-            formula=f"{area:.2f} m² × {n['mix_kg_m2']:g} kg = {kg:.1f} kg ÷ {n['bag_kg']:g} kg → {bags} qop",
+            formula=f"{area:.2f} m² × {n['mix_kg_m2']:g} kg = {kg:.1f} kg ÷ {bag_kg:g} kg → {bags} qop",
             qty=bags, unit="qop", price_uzs=bag_price, category="santexnika",
             is_approximate=not priced, warning=None if priced else EXTRAS_NORM_NOTE, **(_shop(shop) if priced else {}),
         ),
@@ -3322,7 +3548,8 @@ def _light_lines(room: "Room", catalog: "dict[str, Material] | None" = None) -> 
 
     counts: dict[str, int] = {}
     for item in placed:
-        if not isinstance(item, dict):
+        # The room's own light, counted on its scan (2026-12-19): already there, never bought.
+        if not isinstance(item, dict) or is_owned(item):
             continue
         light_type = item.get("type") or DEFAULT_LIGHT_TYPE
         counts[light_type] = counts.get(light_type, 0) + 1
@@ -3382,7 +3609,7 @@ def _light_work_lines(room: "Room", catalog: "dict | None" = None) -> list[Compu
     nuqtalarini o'rnatish» counts only the wall devices, never a light."""
     groups: dict[str, int] = {}
     for item in (room.state or {}).get("lights") or []:
-        if not isinstance(item, dict):
+        if not isinstance(item, dict) or is_owned(item):  # the room's own: already fitted
             continue
         kind = item.get("type") or DEFAULT_LIGHT_TYPE
         if kind in _NOT_FITTED_LIGHTS:
@@ -3533,7 +3760,8 @@ def _electrical_line(
     # Derive point count from user-placed electricals and ceiling lights.
     state: dict = room.state or {}
     placed_electricals = state.get("electricals") or []
-    placed_lights = state.get("lights") or []
+    # The room's own lights (counted on its scan) are wired already.
+    placed_lights = [x for x in state.get("lights") or [] if not is_owned(x)]
     actual_count = len(placed_electricals) + len(placed_lights)
 
     # No point placed and no measured run: no cable. Billing a guessed 8 points here put
@@ -3586,15 +3814,19 @@ def _ceiling_finish_lines(
         rate = float(params.get("rate_kg_m2", PRIMER_RATE_KG_M2))
         bag_kg, bag_price = int(params.get("bag_kg", PRIMER_BAG_KG)), int(params.get("bag_price_uzs", PRIMER_BAG_PRICE_UZS))
         material = catalog.get("grunt")
-        shop = _bag_from_shop(material)
+        shop = _primer_from_shop(material)
         label = f"Shift grunti (asosiy qatlam) {bag_kg} kg qop"
+        pack_unit, line_unit = "kg", "qop"
         if shop:
-            (bag_kg, bag_price), label = shop, f"Shift grunti: {_named(material.name_uz, f'{shop[0]:g} kg')}"
+            bag_kg, pack_unit, bag_price, own_rate = shop
+            rate = own_rate or rate
+            label = f"Shift grunti: {_named(material.name_uz, f'{bag_kg:g} {pack_unit}')}"
+            line_unit = "dona" if pack_unit == "litr" else "qop"
         kg = math.ceil(area * rate)
         bags = max(1, math.ceil(kg / bag_kg))
         lines.append(_make_line(
-            label=label, formula=f"{area:.1f} m² × {rate} kg/m² = {kg} kg → {bags} qop",
-            qty=bags, unit="qop", price_uzs=bag_price, category="shift_boyoq",
+            label=label, formula=f"{area:.1f} m² × {rate:g} {pack_unit}/m² = {kg} {pack_unit} → {bags} {line_unit}",
+            qty=bags, unit=line_unit, price_uzs=bag_price, category="shift_boyoq",
             is_approximate=grunt_norm is None, warning=APPROXIMATE_NORM_NOTE if grunt_norm is None else None,
             **(_shop(material) if shop else {}),
         ))
@@ -3659,10 +3891,14 @@ def _ceiling_light_count(room: "Room") -> int:
     return count
 
 
-def _stretch_ceiling_lines(room: "Room") -> list[ComputedLine]:
+def _stretch_ceiling_lines(room: "Room", film: "Material | None" = None) -> list[ComputedLine]:
     """A stretch ceiling (part D): the film with its baguette over the ceiling's area (the floor's),
     priced by finish, its fitting by the same m², and a ring cut for each ceiling light. It is the
-    ceiling's finish, so no primer, paint or board is priced with it (compute_estimate)."""
+    ceiling's finish, so no primer, paint or board is priced with it (compute_estimate).
+
+    *film*: the shop film the user picked in the Studio (2026-12-14), sold per m²; it prices the
+    film at its own price. Only a pick does: a shop's cheapest film is no stand-in, as its colour
+    and gloss are the user's choice and the norm is already per finish."""
     from app.services.norm_overrides import merged
 
     area = _float(room.floor_area)
@@ -3670,11 +3906,18 @@ def _stretch_ceiling_lines(room: "Room") -> list[ComputedLine]:
         return []
     norms = merged("finish_work")["stretch_ceiling"]
     finish = _stretch_finish(room)
-    price = int(norms[f"{finish}_m2_uzs"])
     qty = _round2(area)
+    shop_price = _price_per(film, "m2")
+    if shop_price:
+        price = shop_price
+        label, shop, approximate = f"Natyajnoy shift: {film.name_uz}", _shop(film), False
+    else:
+        price = int(norms[f"{finish}_m2_uzs"])
+        label, shop, approximate = STRETCH_FINISH_LABELS[finish], {}, True
     lines = [_make_line(
-        label=STRETCH_FINISH_LABELS[finish], formula=f"{_qty_text(qty)} m² × {price:,} so'm".replace(",", " "),
-        qty=qty, unit="m²", price_uzs=price, category="shift", is_approximate=True, warning=STRETCH_NOTE,
+        label=label, formula=f"{_qty_text(qty)} m² × {price:,} so'm".replace(",", " "),
+        qty=qty, unit="m²", price_uzs=price, category="shift", is_approximate=approximate, warning=STRETCH_NOTE,
+        **shop,
     )]
     lines.append(_finish_work_line(
         "Ish: natyajnoy shift o'rnatish", area, "m²", "stretch_ceiling.work_m2_uzs", "shift",
@@ -3709,10 +3952,39 @@ def valid_radiators(room: "Room") -> list[dict]:
     return out
 
 
-def _radiator_lines(room: "Room") -> list[ComputedLine]:
+def _picked_radiator_line(product: "Material", n: int, sections: int, per: str) -> ComputedLine | None:
+    """«Radiator: <name>» for the shop radiator the user picked (2026-12-14): a sectional one (its
+    ``sections`` as the piece is sold) priced per section over every section in the room, a steel
+    panel per radiator. None when the product says neither (it then cannot be priced)."""
+    price = int(getattr(product, "price_uzs", 0) or 0)
+    sold_sections = getattr(product, "sections", None)
+    if price <= 0:
+        return None
+    if sold_sections:
+        per_section = round(price / int(sold_sections))
+        return _make_line(
+            label=f"Radiator: {product.name_uz}",
+            formula=f"{per} seksiya × {per_section:,} so'm".replace(",", " "),
+            qty=sections, unit="dona", price_uzs=per_section, category="santexnika", is_approximate=False,
+            **_shop(product),
+        )
+    if getattr(product, "width_mm", None) and getattr(product, "height_mm", None):
+        return _make_line(
+            label=f"Radiator: {product.name_uz}",
+            formula=f"{n} radiator × {price:,} so'm".replace(",", " "),
+            qty=n, unit="dona", price_uzs=price, category="santexnika", is_approximate=False, **_shop(product),
+        )
+    return None
+
+
+def _radiator_lines(room: "Room", product: "Material | None" = None) -> list[ComputedLine]:
     """The room's radiators (part D): their sections, one connection kit (two valves, an air valve,
     brackets and a few metres of pipe) and one fitting per radiator, from finish_work_norms.json
-    "radiator" laid over with the admin's values."""
+    "radiator" laid over with the admin's values.
+
+    *product*: the shop radiator the user picked in the Studio (2026-12-14); it prices the radiators
+    in place of the norm's sections. Only a pick does: a sectional radiator and a steel panel are
+    priced on different bases, and which one is the user's choice."""
     from app.services.norm_overrides import merged
 
     radiators = valid_radiators(room)
@@ -3723,8 +3995,9 @@ def _radiator_lines(room: "Room") -> list[ComputedLine]:
     sections = int(sum(r["sections"] for r in radiators))
     section_price, kit_price = int(norms["section_uzs"]), int(norms["kit_uzs"])
     per = " + ".join(str(int(r["sections"])) for r in radiators) + f" = {sections}" if n > 1 else str(sections)
+    shop_line = _picked_radiator_line(product, n, sections, per) if product is not None else None
     lines = [
-        _make_line(
+        shop_line or _make_line(
             label="Radiator seksiyasi (bimetall)",
             formula=f"{per} seksiya × {section_price:,} so'm".replace(",", " "),
             qty=sections, unit="dona", price_uzs=section_price, category="santexnika", is_approximate=True,
@@ -3979,8 +4252,11 @@ def compute_estimate(
     ComputedEstimate
         All line items and rolled-up totals.  No DB writes.
     """
-    catalog = catalog or {}
     surfaces: dict[str, str] = room.surfaces or {}
+    # The building materials the user picked in the studio (2026-12-14, seller step 7) price their keys
+    # everywhere the estimate uses them, in place of the cheapest.
+    catalog = {**(catalog or {}), **{k: v for k, v in _picked_products(surfaces, materials_map).items()
+                                     if k in BUILDING_PICKABLE_KEYS}}
     lines: list[ComputedLine] = []
 
     # Identify wall vs floor surfaces
@@ -4131,11 +4407,7 @@ def compute_estimate(
             lines.append(_texture_line(url, area, wall_ids))
         # Wall tile is a texture to the studio, but it is bought by the square metre.
         if wall_tile_m2 > 0:
-            sizes = {key: _covering_tile_size(covering) for key, _, covering, _ in _tiled_walls(room)}
-            lines.append(_wall_tile_line(
-                wall_tile_m2, [wall for wall, area in tiled if area > 0], catalog,
-                [sizes.get(wall) for wall, area in tiled if area > 0],
-            ))
+            lines.extend(_wall_tile_lines(room, tiled, catalog, materials_map))
 
     # Hanging the wallpaper, a shop's roll or the user's own print alike (2026-12-05).
     lines.append(_finish_work_line("Ish: oboy yopishtirish", _wallpaper_wall_m2(room), "m²", "work_wallpaper_m2_uzs", "oboy"))
@@ -4145,16 +4417,20 @@ def compute_estimate(
     # ------------------------------------------------------------------ #
     floor_already_done = floor_state == "tayyor"
     floor_mat = materials_map.get(floor_mid) if floor_mid else None
+    # The shop products the user picked in the studio for the estimate's own lines; a plinth pick
+    # (2026-12-14) prices the skirting in place of the cheapest one.
+    picked = _picked_products(surfaces, materials_map)
+    plinth = picked.get("plintus") or catalog.get("plintus")
     if floor_mat is None and not floor_already_done:
-        lines.extend(_designed_floor_lines(room, norms_map, catalog))
+        lines.extend(_designed_floor_lines(room, norms_map, {**catalog, "plintus": plinth} if plinth else catalog))
     if floor_mat is not None and not floor_already_done:
         if floor_mat.category in ("laminat", "parket"):
             laminat_norm = norms_map.get("laminat") or norms_map.get("parket")
             if _float(room.floor_area) > 0:
-                lines.extend(_laminate_lines(room, floor_mat, laminat_norm, norms_map, catalog.get("plintus")))
+                lines.extend(_laminate_lines(room, floor_mat, laminat_norm, norms_map, plinth))
         elif floor_mat.category == "plitka":
             if _float(room.floor_area) > 0:
-                lines.extend(_tile_lines(room, floor_mat, norms_map, catalog.get("plintus")))
+                lines.extend(_tile_lines(room, floor_mat, norms_map, plinth))
 
     # 3a. Tile work: adhesive, grout and laying, for the floor and wall tile together.
     lines.extend(splash_lines)
@@ -4168,12 +4444,11 @@ def compute_estimate(
     # 3b. Ceiling construction — skipped entirely when ceiling_state is   #
     #     finished, same reasoning as floor_already_done above.           #
     # ------------------------------------------------------------------ #
-    picked = _picked_products(surfaces, materials_map)
     ceiling_catalog = {**catalog, **picked}
     ceiling_already_done = ceiling_state == "tayyor"
     if not ceiling_already_done and _is_stretch_ceiling(room):
         # A stretch ceiling is the ceiling's finish: no board, primer or paint under it (part D).
-        lines.extend(_stretch_ceiling_lines(room))
+        lines.extend(_stretch_ceiling_lines(room, picked.get("natyajnoy")))
     elif not ceiling_already_done:
         lines.extend(_ceiling_construction_lines(room, norms_map, ceiling_catalog, set(picked)))
         lines.extend(_ceiling_finish_lines(room, norms_map, ceiling_catalog, ceiling_state))
@@ -4184,7 +4459,9 @@ def compute_estimate(
     if galtel is not None:
         lines.append(galtel)
         lines.append(_galtel_work_line(room))
-    # 3c. Fitting the room's doors and windows (2026-12-05), whatever the stage.
+    # 3c. The shop doors and windows picked for the openings (2026-12-14) and fitting the room's
+    # doors and windows (2026-12-05), whatever the stage.
+    lines.extend(_opening_product_lines(room, materials_map))
     lines.extend(_install_work_lines(room))
 
     # ------------------------------------------------------------------ #
@@ -4193,18 +4470,22 @@ def compute_estimate(
     furniture = _furniture_lines(room, catalog)
     lines.extend(furniture)
     lines.extend(_assembly_work_lines(room, catalog, furniture))
-    # A towel rail the user picked from a shop (2026-11-15) prices the rails in place of the cheapest.
-    rail_picks = {k: v for k, v in picked.items() if k in ("sochiq_quritgich", "sochiq_quritgich_el")}
-    lines.extend(_plumbing_lines(room, {**catalog, **rail_picks}))
+    # A towel rail the user picked from a shop (2026-11-15), and every other plumbing part (2026-12-14),
+    # prices its line in place of the cheapest.
+    plumbing_picks = {k: v for k, v in picked.items() if k in PLUMBING_PICKABLE_KEYS}
+    lines.extend(_plumbing_lines(room, {**catalog, **plumbing_picks}))
     lines.extend(_owned_work_lines(room, catalog))
     # 4a. Heating radiators placed in the studio (part D, 2026-12-06), in any room.
-    lines.extend(_radiator_lines(room))
+    lines.extend(_radiator_lines(room, picked.get("radiator")))
 
     # ------------------------------------------------------------------ #
     # 4b. Light fixtures — the purchase price of each placed light. Separate #
     #     from the electrical line below, which only prices the wiring.    #
     # ------------------------------------------------------------------ #
-    lines.extend(_light_lines(room, catalog))
+    # The electrical products the user picked in the studio (2026-12-14) price their lines in
+    # place of the cheapest: lights by type here, the cable and the wall devices below.
+    elec_catalog = {**catalog, **{k: v for k, v in picked.items() if k in ELECTRICAL_PICKABLE_KEYS}}
+    lines.extend(_light_lines(room, elec_catalog))
     lines.extend(_light_work_lines(room, catalog))
     # 4b'. A bathroom's extractor fan, with the electrics but not of the wiring plan.
     lines.extend(_fan_lines(room, catalog, norms_map))
@@ -4213,7 +4494,7 @@ def compute_estimate(
     # 5. Electrical — measured cable run when the room has a placed plan,  #
     #    otherwise actual point counts from state, otherwise a guess.      #
     # ------------------------------------------------------------------ #
-    elec_line = _electrical_line(room, norms_map, wiring_meters, catalog.get("kabel"))
+    elec_line = _electrical_line(room, norms_map, wiring_meters, elec_catalog.get("kabel"))
     if elec_line is not None:
         lines.append(elec_line)
         # 5a. The electrician's chase for that cable and the laying of it, by the same metres and
@@ -4223,7 +4504,7 @@ def compute_estimate(
             lines.append(_finish_work_line(label, elec_line.qty, "m", key, "elektr",
                                            is_approximate=elec_line.is_approximate, file="bathroom_extras"))
     # 5b. The devices on those points, and the work of fitting them.
-    lines.extend(_electrical_device_lines(room, catalog))
+    lines.extend(_electrical_device_lines(room, elec_catalog))
 
     lines = [ln for ln in lines if ln is not None]  # a work line with nothing to work
         # Totals — total_uzs is the FULL expected spend (exact + approximate).

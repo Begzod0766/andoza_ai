@@ -29,4 +29,14 @@ describe('importScanItems', () => {
     expect(useRoomStore.getState().furniture).toHaveLength(0)
     expect(useRoomStore.getState().washers).toHaveLength(0)
   })
+
+  it('adds the plain boxes to the design once (2026-12-19)', () => {
+    useRoomStore.getState().resetRoom()
+    const box = { id: 'b', scanIndex: 7, xMm: 465, yMm: 301, rotation: 0, widthMm: 1571, depthMm: 1177, heightMm: 465 }
+    useRoomStore.getState().importScanItems({ furniture: [], washers: [], boxes: [box] })
+    expect(useRoomStore.getState().designState.scanBoxes).toEqual([box])
+    expect(useRoomStore.getState().isDirty).toBe(true)
+    useRoomStore.getState().importScanItems({ furniture: [], washers: [], boxes: [{ ...box, id: 'again' }] })
+    expect(useRoomStore.getState().designState.scanBoxes).toEqual([box])
+  })
 })

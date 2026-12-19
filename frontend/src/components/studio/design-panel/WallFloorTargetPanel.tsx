@@ -1,15 +1,14 @@
 import * as React from "react";
 import { formatDecimal } from "@/lib/utils";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { getMaterials, uploadWallpaper } from "@/lib/api";
-import type { Material } from "@/lib/api";
+import { useQueryClient } from "@tanstack/react-query";
+import { uploadWallpaper } from "@/lib/api";
 import { useTranslation } from "react-i18next";
-import { intlLocale } from "@/i18n";
 import { useRoomStore } from "@/store/roomStore";
-import { useDebounce } from "@/hooks/useDebounce";
+import { useAuthStore } from "@/store/authStore";
 import { FLOOR_TYPES } from "./shared";
 import { FloorPatternGroup, SkirtingGroup } from "./FloorControls";
 import { ExistingFinishCard } from "./ExistingFinishCard";
+import { ShopFloorPicker } from "./ShopFloorPicker";
 
 const DEFAULT_FLOOR_TEX_SETTINGS = { repeatX: 1, repeatY: 1, offsetX: 0, offsetY: 0, rotation: 0 };
 
@@ -38,48 +37,25 @@ export function WallFloorTargetPanel({ handleSetFloorType }: {
   const floorPattern = useRoomStore((s) => s.designState.floorPattern);
   const setDesignState = useRoomStore((s) => s.setDesignState);
   const setFloorTexture = useRoomStore((s) => s.setFloorTexture);
-  const applySurface = useRoomStore((s) => s.applySurface);
-  const surfaces = useRoomStore((s) => s.surfaces);
   const queryClient = useQueryClient();
 
   const [floorMode, setFloorMode] = React.useState<"turi" | "rasm">("turi");
   const floorFileRef = React.useRef<HTMLInputElement>(null);
   const [floorBusy, setFloorBusy] = React.useState(false);
   const [floorError, setFloorError] = React.useState<string | null>(null);
-  const [floorQuery, setFloorQuery] = React.useState("");
-  const debouncedFloorQuery = useDebounce(floorQuery, 300);
-
-  // Real do'kon-managed floor covering, filtered to the category matching
-  // the currently-selected floor type. "concrete" has no do'kon category —
-  // a bare screed has no covering to price, so no query/picker for it.
-  const FLOOR_TYPE_TO_MATERIAL_CATEGORY: Record<string, string> = {
-    parquet: "parket",
-    laminate: "laminat",
-    tile: "plitka",
-  };
-  const floorMaterialCategory = FLOOR_TYPE_TO_MATERIAL_CATEGORY[floorType];
-  const { data: floorProducts = [] } = useQuery({
-    queryKey: ["materials", floorMaterialCategory, debouncedFloorQuery],
-    queryFn: () => getMaterials({ category: floorMaterialCategory!, q: debouncedFloorQuery || undefined, per_page: 20 }),
-    enabled: !!floorMaterialCategory,
-    staleTime: 10 * 60 * 1000,
-  });
-
-  const activeFloorProductId = floorProducts.some((p) => p.id === surfaces.floor)
-    ? surfaces.floor
-    : null;
-
-  /** A real, priced do'kon floor product — links `surfaces.floor` so the
-   * smeta prices this floor exactly instead of skipping it entirely. */
-  function handleSetFloorProduct(materialId: string) {
-    applySurface("floor", materialId);
-  }
 
   /** The image currently on the floor — the pattern's plank texture when a
    *  laying pattern is on, otherwise the legacy whole-floor image. Same rule
    *  FloorSection uses, so the two panels never disagree about which image
    *  the floor is actually wearing. */
   const activeFloorImage = floorPattern ? (floorPattern.settings?.textureUrl ?? null) : (floorTexture ?? null);
+
+  /** Own-image upload is for admins only: the Studio offers the shops' priced
+   *  products (#588). Without it the «Rasm» tab is only there while the floor
+   *  still wears an image (to adjust or remove it), else the panel is «Turi». */
+  const isAdmin = useAuthStore((s) => s.user?.is_admin === true);
+  const showImageTab = isAdmin || activeFloorImage != null;
+  const mode = showImageTab ? floorMode : 'turi';
 
   /** Apply (or clear) an image on whatever the floor currently is. Writing
    *  `floorTexture` while a pattern is laid would store an image the 3D floor
@@ -144,6 +120,7 @@ export function WallFloorTargetPanel({ handleSetFloorType }: {
   return (
     <>
       {/* Turi / Rasm tabs */}
+      {showImageTab && (
       <section>
         <div className="flex gap-1 p-0.5 bg-card-soft rounded-lg">
           {(['turi', 'rasm'] as const).map((mode) => (
@@ -159,8 +136,9 @@ export function WallFloorTargetPanel({ handleSetFloorType }: {
           ))}
         </div>
       </section>
+      )}
 
-      {floorMode === 'turi' && (
+      {mode === 'turi' && (
         <section>
           <h3 className="text-sm font-semibold text-ink mb-3">{t("studio.pol_turi")}</h3>
           <ExistingFinishCard target="floor" className="mb-3" />
@@ -180,54 +158,7 @@ export function WallFloorTargetPanel({ handleSetFloorType }: {
             ))}
           </div>
 
-          {floorMaterialCategory && (
-            <div className="mt-4">
-              <h3 className="text-xs font-semibold text-ink-muted uppercase tracking-wide mb-2">{t("studio.dokondan_tanlang")}</h3>
-              <input
-                type="text"
-                value={floorQuery}
-                onChange={(e) => setFloorQuery(e.target.value)}
-                placeholder={t("studio.shared.qidirish")}
-                className="w-full px-3 py-2 mb-2 text-sm border border-line rounded-card focus:outline-none focus:border-brand focus:ring-2 focus:ring-brand/30 transition-colors"
-              />
-              {floorProducts.length === 0 ? (
-                <p className="text-xs text-ink-muted">
-                  {floorQuery ? t("studio.shared.topilmadi") : t("studio.dp.floor_shop_none")}
-                </p>
-              ) : (
-                <>
-                  <div className="flex flex-col gap-2" role="listbox" aria-label={t("studio.dp.floor_material")}>
-                    {floorProducts.map((product: Material) => {
-                      const isActive = activeFloorProductId === product.id;
-                      return (
-                        <button
-                          key={product.id}
-                          onClick={() => handleSetFloorProduct(product.id)}
-                          role="option"
-                          aria-selected={isActive}
-                          className={`w-full flex items-center gap-3 p-2.5 rounded-card text-left border-2 transition-colors ${
-                            isActive ? "border-brand bg-brand/10" : "border-line hover:border-brand/40"
-                          }`}
-                        >
-                          <div
-                            className="w-9 h-9 rounded-lg flex-shrink-0"
-                            style={{ backgroundColor: product.color_hex ?? "#D8D3C8" }}
-                          />
-                          <div className="min-w-0">
-                            <p className="text-sm font-semibold text-ink truncate">{product.name_uz}</p>
-                            <p className="text-xs text-ink-muted">{t("common.price_per_unit", { price: product.price_uzs.toLocaleString(intlLocale()), unit: product.unit })}</p>
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
-                  <p className="text-[11px] text-ink-muted mt-1.5">
-                    {t("studio.pol_dokon_izoh")}
-                  </p>
-                </>
-              )}
-            </div>
-          )}
+          <ShopFloorPicker />
 
           <FloorPatternGroup />
 
@@ -235,9 +166,10 @@ export function WallFloorTargetPanel({ handleSetFloorType }: {
         </section>
       )}
 
-      {floorMode === 'rasm' && (
+      {mode === 'rasm' && (
         <section className="space-y-3">
           <h3 className="text-sm font-semibold text-ink">{t("studio.dp.floor_image")}</h3>
+          {isAdmin && (<>
           <input
             ref={floorFileRef}
             type="file"
@@ -259,6 +191,7 @@ export function WallFloorTargetPanel({ handleSetFloorType }: {
             <span className="text-xs text-ink-muted">{t("studio.shared.rasm_format")}</span>
           </button>
           {floorError && <p className="text-xs text-warn leading-snug">{floorError}</p>}
+          </>)}
           {activeFloorImage && (() => {
             const fs = floorTextureSettings ?? DEFAULT_FLOOR_TEX_SETTINGS;
             return (

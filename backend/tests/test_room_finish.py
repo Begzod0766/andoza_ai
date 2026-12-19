@@ -12,6 +12,7 @@ from app.services.room_finish import (
     FINISH_CONFIDENCE_MIN,
     FINISH_TOOL,
     FinishAnswerError,
+    MIN_FRAME_WALL_M,
     captured_wall_ids,
     merge_walls,
     parse_finish_answer,
@@ -157,7 +158,9 @@ def test_mapping_survives_dropped_walls():
     valid = {w["id"] for w in geometry["walls"]}
     assert len(conv.raw["captured"]["walls"]) != len(geometry["walls"])
     assert len(ids) == len(conv.raw["captured"]["walls"])
-    assert all(i in valid for i in ids)
+    for dump, i in zip(conv.raw["captured"]["walls"], ids):
+        # A sliver at a corner maps to none (MIN_FRAME_WALL_M); every other wall to a Studio wall.
+        assert i is None if dump["dims"][0] < MIN_FRAME_WALL_M else i in valid
 
 
 def test_mapping_real_scan1_all_valid():
@@ -199,7 +202,7 @@ def test_tool_schema_is_portable_no_union_types_or_patterns():
     assert not [v for k, v in found if k == "type" and isinstance(v, list)]
     floor = FINISH_TOOL["input_schema"]["properties"]["floor"]
     assert floor["type"] == "object"
-    assert FINISH_TOOL["input_schema"]["required"] == ["walls"]
+    assert FINISH_TOOL["input_schema"]["required"] == ["walls", "objects", "chairs"]
 
 
 # ── wall pattern (#4, 2026-12-11) ─────────────────────────────────────────
@@ -234,7 +237,7 @@ def test_parse_wall_without_pattern_is_unchanged():
 
 @pytest.mark.parametrize("bad", [
     {"type": "none", "accent_color": "#000000", "spacing_m": 1.0},
-    {"type": "zigzag", "accent_color": "#000000", "spacing_m": 1.0},
+    {"type": "polka_dots", "accent_color": "#000000", "spacing_m": 1.0},
     {"accent_color": "#000000", "spacing_m": 1.0},
     "stripes",
 ])
@@ -285,7 +288,7 @@ def test_parse_accepts_panel_synonyms(raw_type):
 
 
 @pytest.mark.parametrize("raw, want", [
-    ("6B4A2E", "#6B4A2E"), ("#6b4a2e", "#6b4a2e"), ("#6B4A2EFF", "#6B4A2E"), ("#abc", "#AABBCC"),
+    ("6B4A2E", "#6B4A2E"), ("#6b4a2e", "#6b4a2e"), ("#6B4A2EFF", "#6B4A2E"), ("#a53", "#AA5533"),
 ])
 def test_parse_normalises_accent_hex(raw, want):
     walls, _ = parse_finish_answer({"walls": [_wall(wall_pattern={**_STRIPES, "accent_color": raw})]},

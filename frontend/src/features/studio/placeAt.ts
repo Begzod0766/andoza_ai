@@ -108,7 +108,7 @@ function blockingPieces(s: State) {
  * free place it still hangs where it was asked and the user is told. Returns its id, or null when the
  * room has no walls.
  */
-export function hangOnWall(pick: MebelPick, wallId: string | null, point: { x: number; y: number; z: number } | null): string | null {
+export function hangOnWall(pick: MebelPick, wallId: string | null, point: { x: number; y: number; z: number } | null, scaleOverride?: number): string | null {
   const s = useRoomStore.getState()
   const walls = roomModel(s.geometry).walls
   const size = {
@@ -137,7 +137,7 @@ export function hangOnWall(pick: MebelPick, wallId: string | null, point: { x: n
   }
   const pose = hungPose(s.geometry, chosen.wallId, chosen.alongMm, size)!
   const id = nanoid()
-  s.placeFurniture({ id, furniture_id: pick.furnitureId, x: pose.x, y: pose.y, rotation: pose.rotation, wallId: chosen.wallId, elevationMm })
+  s.placeFurniture({ id, furniture_id: pick.furnitureId, x: pose.x, y: pose.y, rotation: pose.rotation, wallId: chosen.wallId, elevationMm, ...scaled(scaleOverride) })
   return id
 }
 
@@ -147,26 +147,34 @@ export function hangOnWall(pick: MebelPick, wallId: string | null, point: { x: n
  * the other ceiling pieces (lib/furnitureMount ceilingSpotAtMm). Its top is drawn at the ceiling by the
  * size the model is drawn at (`onCeiling`), so it needs no height of its own. Returns its id.
  */
-export function hangFromCeiling(pick: MebelPick, pointM: { x: number; z: number } | null): string {
+export function hangFromCeiling(pick: MebelPick, pointM: { x: number; z: number } | null, scaleOverride?: number): string {
   const s = useRoomStore.getState()
   const onCeiling = new Set(s.furniture.filter((f) => f.onCeiling).map((f) => f.id))
   const others = placedFurnitureBoxes(s).filter((p) => onCeiling.has(p.id!))
   const spot = ceilingSpotAtMm(s.geometry, others, pick.sizeM, pointM)
   const id = nanoid()
-  s.placeFurniture({ id, furniture_id: pick.furnitureId, ...spot, onCeiling: true })
+  s.placeFurniture({ id, furniture_id: pick.furnitureId, ...spot, onCeiling: true, ...scaled(scaleOverride) })
   return id
 }
 
-/** The corner menu's add (and the Mebel panel's): a wall piece hung on the picked wall (or the first with
- *  room), a ceiling piece from the middle of the ceiling, the rest where the menu has always put them. */
-export function addFromCorner(pick: MebelPick, selectedWall: string | null): string | null {
-  if (pick.placement === 'devor') return hangOnWall(pick, selectedWall, null)
-  if (pick.placement === 'shift') return hangFromCeiling(pick, null)
+/** The corner menu's add (and the Mebel panel's, and the add sheet's): a wall piece hung on the picked
+ *  wall (or the first with room), a ceiling piece from the middle of the ceiling, the rest where the menu
+ *  has always put them. `scaleOverride` is the size the user picked (the add sheet): `pick.sizeM` and
+ *  `heightM` are to be that size already. */
+export function addFromCorner(pick: MebelPick, selectedWall: string | null, scaleOverride?: number): string | null {
+  if (pick.placement === 'devor') return hangOnWall(pick, selectedWall, null, scaleOverride)
+  if (pick.placement === 'shift') return hangFromCeiling(pick, null, scaleOverride)
   if (tooBigForRoom(pick, useRoomStore.getState())) return null
   const id = nanoid()
   useRoomStore.getState().placeFurniture({
     id, furniture_id: pick.furnitureId,
     ...nextFurnitureSpot({ name: pick.name, category: pick.category, sizeM: pick.sizeM, heightM: pick.heightM }),
+    ...scaled(scaleOverride),
   })
   return id
+}
+
+/** A picked size other than the model's own, as a placed piece's field. */
+function scaled(scaleOverride: number | undefined): { scaleOverride?: number } {
+  return scaleOverride !== undefined && scaleOverride !== 1 ? { scaleOverride } : {}
 }

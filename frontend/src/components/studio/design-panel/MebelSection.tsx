@@ -1,5 +1,7 @@
+import { isOfferedFurniture } from "@/lib/catalogOffer";
 import * as React from "react";
 import { formatDecimal } from "@/lib/utils";
+import { placedSizeM, sizeLabelM } from "@/features/studio/placedSize";
 
 /** A card's size to the centimetre, no trailing zeros: 0.36700000000000005 read as noise (kitchen QA 2026-11-18 K8). */
 const cardSize = (m: number) => formatDecimal(m, 2).replace(/[.,]?0+$/, "");
@@ -171,7 +173,7 @@ function ModelCard({ entry, count, busy, onPlace, onOpenTexEditor, onRemove, onF
         <p className="text-[11px] font-semibold text-ink leading-tight line-clamp-2">
           {isOver ? t('studio.mebel.apply_texture') : entry.name}
         </p>
-        <p className="text-[10px] text-ink-muted mt-0.5">{cardSize(entry.sizeM.w)}×{cardSize(entry.sizeM.d)} m</p>
+        <p className="text-[10px] text-ink-muted mt-0.5">{entry.sizeM.w > 0 && entry.sizeM.d > 0 ? `${cardSize(entry.sizeM.w)}×${cardSize(entry.sizeM.d)} m` : "—"}</p>
         {entry.isShop && (
           <p className="text-[10px] text-ink-muted mt-0.5 truncate" title={entry.storeName ?? undefined}>
             <Store size={11} className="mr-1 inline -mt-0.5" aria-hidden="true" />{entry.storeName ?? t('studio.mebel.no_shop')}
@@ -392,7 +394,7 @@ export function MebelSection() {
     ...userFurniture.map(e => ({ ...e, isUser: true as const, isShop: false as const })),
     // Do'kon-managed 3D models (admin catalog) — footprint-derived w×d, no
     // recategorize/price editing here (that lives in the admin panel).
-    ...catalogFurniture.filter((f) => !roomKind || fitsCatalogRoom(f, roomKind)).map(f => ({
+    ...catalogFurniture.filter((f) => isOfferedFurniture(f) && (!roomKind || fitsCatalogRoom(f, roomKind))).map(f => ({
       id: f.id,
       name: f.name_uz,
       emoji: '🏪',
@@ -598,8 +600,12 @@ export function MebelSection() {
               ? { w: (shopEntry.footprint_w ?? 0) / 100, d: (shopEntry.footprint_d ?? 0) / 100 }
               : null;
             // A kitchen set cut to its wall shows the length it was cut to (2026-11-18).
-            const actualW = formatDecimal(f.lengthCm && f.lengthCm > 0 ? f.lengthCm / 100 : (entry?.sizeM.w ?? shopSizeM?.w ?? 0) * so, 2);
-            const actualD = formatDecimal((entry?.sizeM.d ?? shopSizeM?.d ?? 0) * so, 2);
+            // A shop piece with no footprint at all reads the size its model measured in 3D, or «—».
+            const sizeText = sizeLabelM(placedSizeM(
+              f.id,
+              f.lengthCm && f.lengthCm > 0 ? f.lengthCm / 100 : (entry?.sizeM.w ?? shopSizeM?.w ?? 0) * so,
+              (entry?.sizeM.d ?? shopSizeM?.d ?? 0) * so,
+            ));
             const label = entry?.name ?? f.name ?? shopEntry?.name_uz ?? t('studio.mebel.model');
             // An owned piece taken out or swapped is not in the room: a dimmed row with its status
             // and a way back to «Qoladi», never a ✕ (deleting it would drop its estimate work).
@@ -621,7 +627,7 @@ export function MebelSection() {
                 <div className="flex items-center gap-2 text-xs px-2 py-1.5 bg-card-soft">
                   <span className="text-ink-muted"><FurnitureSymbol emoji={entry?.emoji ?? (shopEntry ? '🏪' : '📦')} size={15} /></span>
                   <span className="flex-1 text-ink truncate font-medium">{label}</span>
-                  <span className="text-[10px] text-ink-muted tabular-nums shrink-0">{actualW}×{actualD} m</span>
+                  <span className="text-[10px] text-ink-muted tabular-nums shrink-0">{sizeText}</span>
                   <button
                     onClick={() => setColorEditorId(isEditing ? null : f.id)}
                     title={t('studio.mebel.change_color')}

@@ -5,6 +5,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { ApiError } from '@/lib/api/client'
 import i18n from '@/i18n'
 import { RenderSheet } from './RenderSheet'
+import { useRoomStore } from '@/store/roomStore'
 import { asGuest, asRegistered, body403, inAppWithChannel, resetGuestMode } from '@/lib/__tests__/guestTestUtils'
 
 // The sheet lives in the Studio, under the app's router (the guest gate navigates).
@@ -85,7 +86,7 @@ describe('RenderSheet', () => {
 
   it('sends the room id so the picture is saved against it', async () => {
     await renderOnce(FIRST, 'room-7')
-    expect(createRender).toHaveBeenCalledWith(expect.any(Blob), '', 'room-7')
+    expect(createRender).toHaveBeenCalledWith(expect.any(Blob), expect.any(String), 'room-7')
   })
 
   it('lists the saved renders of the room and shows one when tapped', async () => {
@@ -209,11 +210,47 @@ describe('RenderSheet', () => {
       expect(screen.getByRole('textbox')).toBeInTheDocument()
     })
 
-    it('holds the generated prompt, marked as automatic, when the user wrote none', async () => {
-      await renderOnce({ ...FIRST, prompt: 'oak floor, white walls' })
+    // Render quality spec 2026-12-12, part 1: the prompt is written from the scene, shown and sent.
+    it('is written from the room, shown filled in and marked as automatic, and is what is sent', async () => {
+      useRoomStore.setState({ furniture: [{ id: 'a', furniture_id: 'c1', x: 0, y: 0, rotation: 0 }], catalogFurniture: [{ id: 'c1', name_uz: 'Divan 1', category: 'divan', placement: 'pol' } as never], lights: [] })
+      await renderOnce()
+      const sent = createRender.mock.calls[0][1] as string
+      expect(sent).toMatch(/^photorealistic interior of a /)
+      expect(sent).toContain('one straight sofa')
+      expect(sent).toContain('no added lights')
+      expect(screen.getByTestId('render-prompt-preview')).toHaveTextContent('one straight sofa')
       fireEvent.click(screen.getByRole('button', { name: /Tavsifni tahrirlash/ }))
-      expect(screen.getByRole('textbox')).toHaveValue('oak floor, white walls')
+      expect(screen.getByRole('textbox')).toHaveValue(sent)
       expect(screen.getByText(/Avtomatik tavsif/)).toBeInTheDocument()
+    })
+
+    it("the user's own words are sent as they are", async () => {
+      panoramaJpeg.mockResolvedValue(new Blob(['pano']))
+      createRender.mockResolvedValue({ job_id: 'j1' })
+      createUpscale.mockResolvedValue({ job_id: 'ju' })
+      waitForRender.mockResolvedValueOnce(FIRST).mockResolvedValueOnce(BIG)
+      render(<RenderSheet open onOpenChange={() => {}} />)
+      fireEvent.click(screen.getByRole('button', { name: /Tavsifni tahrirlash/ }))
+      fireEvent.change(screen.getByRole('textbox'), { target: { value: '  my own words, CURVED sofa ' } })
+      pressRender()
+      await waitFor(() => expect(createRender).toHaveBeenCalled())
+      expect(createRender.mock.calls[0][1]).toBe('  my own words, CURVED sofa ')
+    })
+  })
+
+  describe('an empty room', () => {
+    it('warns that the render will be an empty room, and still renders', async () => {
+      useRoomStore.setState({ furniture: [], lights: [] })
+      render(<RenderSheet open onOpenChange={() => {}} />)
+      expect(await screen.findByText("Xonada mebel yo'q — render bo'sh xona bo'lib chiqadi.")).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Render yaratish · 1 kredit' })).toBeEnabled()
+    })
+
+    it('says nothing when the room has furniture', async () => {
+      useRoomStore.setState({ furniture: [{ id: 'a', furniture_id: 'c1', x: 0, y: 0, rotation: 0 }], catalogFurniture: [{ id: 'c1', name_uz: 'Divan 1', category: 'divan', placement: 'pol' } as never] })
+      render(<RenderSheet open onOpenChange={() => {}} />)
+      await new Promise((r) => setTimeout(r, 10))
+      expect(screen.queryByText(/Xonada mebel yo'q/)).toBeNull()
     })
   })
 

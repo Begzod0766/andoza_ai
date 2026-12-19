@@ -13,6 +13,9 @@ KEY_PACK_UNIT: dict[str, str | None] = {
     "suvoq": "kg", "grunt": "kg", "shpatlyovka": "kg",
     "plintus": "m", "gipsokarton": "m2", "profil": "m", "led_lenta": "m",
     "galtel": "m",
+    # A shop's stretch-ceiling film (2026-12-14), sold by the square metre; priced only when the
+    # user picks it in the Studio (smeta._stretch_ceiling_lines), never as the cheapest stand-in.
+    "natyajnoy": "m2",
     # Tile work and waterproofing (spec 2026-11-10)
     "plitka_yelimi": "kg", "zatirka": "kg", "gidro_mastika": "kg", "gidro_lenta": "m",
     # A kitchen backsplash in glass (spec 2026-11-14), priced by the square metre
@@ -30,6 +33,9 @@ KEY_PACK_UNIT: dict[str, str | None] = {
     "sifon_dush": None, "gofra_unitaz": None, "podvodka": None,
     # A wall-hung toilet's frame and a water heater (2026-11-13), sold by the piece
     "installyatsiya": None, "boyler": None,
+    # A shop's radiator (2026-12-14), sold by the piece; priced only when the user picks it in the Studio
+    # (smeta._radiator_lines), per section for a sectional one.
+    "radiator": None,
     # A washing machine's tap and trap (2026-11-13), sold by the piece
     "kran_kir": None, "sifon_kir": None,
     # A dishwasher's tap with a tee and its outlet trap (2026-11-16), sold by the piece
@@ -52,6 +58,9 @@ KEY_PACK_UNIT: dict[str, str | None] = {
     # the cooker line's 3×6 mm² cable, sold per metre
     "rozetka": None, "rozetka_2": None, "rozetka_media": None, "rozetka_kuch": None, "vyklyuchatel": None, "vyklyuchatel_2": None, "shchit": None, "avtomat_32": None, "kabel_kuch": None,
 }
+# A second pack unit a key may be sold in (2026-12-14, seller step 7): a primer by the litre can, priced
+# only with its own litres per m² (smeta._grunt_line); no density is assumed.
+KEY_ALT_PACK_UNIT: dict[str, str] = {"grunt": "litr"}
 # The sale unit a key with no pack must have.
 _PER_METRE = ("kabel", "kabel_kuch")
 KEY_SALE_UNIT: dict[str, str] = {**{k: "m" for k in _PER_METRE}, **{k: "dona" for k, pack in KEY_PACK_UNIT.items() if pack is None and k not in _PER_METRE}}
@@ -75,6 +84,7 @@ def smeta_key_problem(key: str | None, unit: str, pack_qty: float | None,
             return None if unit == "m" else "kabel metrlab (m) sotilishi kerak"
         return None if unit == KEY_SALE_UNIT[key] else "bu mahsulot donalab sotilishi kerak"
     # A pack only counts for the engine when the product is sold by the pack.
-    if unit == need or (pack_qty is not None and pack_unit == need and unit in _SOLD_BY_PACK_UNITS):
+    if unit == need or (pack_qty is not None and pack_unit in (need, KEY_ALT_PACK_UNIT.get(key))
+                        and unit in _SOLD_BY_PACK_UNITS):
         return None
     return translate_detail("{key} uchun qadoq birligi {need} bo'lishi kerak", key=key, need=need)

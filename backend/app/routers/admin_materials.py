@@ -7,6 +7,7 @@ from fastapi import APIRouter, HTTPException, Query, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import selectinload
 
+from app.services.product_describe_queue import describe_material_after_commit
 from app.api.v1.deps import AdminUser, DbSession
 from app.core.cache import cache_delete_prefix
 from app.database import run_after_commit
@@ -139,6 +140,7 @@ async def create_material(body: MaterialCreate, admin: AdminUser, db: DbSession)
     await db.flush()
     await db.refresh(material)
     run_after_commit(db, functools.partial(cache_delete_prefix, "materials:"))
+    describe_material_after_commit(db, material)
     return _out(material, store)
 
 
@@ -182,4 +184,6 @@ async def update_material(
         setattr(material, key, value)
     await db.flush()
     run_after_commit(db, functools.partial(cache_delete_prefix, "materials:"))
+    if {"texture_key", "image_url", "category", "is_active"} & changes.keys():
+        describe_material_after_commit(db, material)
     return _out(material, new_store)

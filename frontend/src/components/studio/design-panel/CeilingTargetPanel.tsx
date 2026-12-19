@@ -8,13 +8,14 @@ import {
   type CeilingDesignId, type CeilingSettings, type CeilingSettingKey,
 } from "@/lib/ceilingDesigns";
 import {
-  trimProfilesOf, trimProfileSvgPath, resolveTrim,
+  trimProfilesOf, trimProfileSvgPath, resolveTrim, trimFromProduct,
   TRIM_HEIGHT_RANGE_MM, TRIM_WIDTH_RANGE_MM, trimLabel, type TrimProfileDef,
 } from "@/lib/trimProfiles";
 import { LightSymbol } from "@/lib/catalogIcons";
 import { lightType } from "@/lib/lightCatalog";
 import { CeilingPreview } from "@/lib/ceilingPreview";
-import { ShopPickList } from "./ShopPickList";
+import { ShopPickList, pickedSurfaceKey } from "./ShopPickList";
+import type { Material } from "@/lib/api/materials";
 
 /**
  * Ceiling profile + settings — shown from WallSection when the "Shift"
@@ -40,6 +41,8 @@ export function CeilingTargetPanel({ syncToApi }: {
   const settingsIdBase = React.useId();
   const designState = useRoomStore((s) => s.designState);
   const setDesignState = useRoomStore((s) => s.setDesignState);
+  const filmPick = useRoomStore((s) => s.surfaces[pickedSurfaceKey("natyajnoy")]);
+  const applySurface = useRoomStore((s) => s.applySurface);
 
   const ceilingCfg = designState.ceiling ?? { design: DEFAULT_CEILING_DESIGN };
   const activeCeiling = ceilingDesign(ceilingCfg.design);
@@ -53,11 +56,31 @@ export function CeilingTargetPanel({ syncToApi }: {
     syncToApi({ ...designState, ceiling: next });
   }
 
-  function handleCeilingSetting(patch: Partial<CeilingSettings>) {
+  function writeSettings(patch: Partial<CeilingSettings>) {
     const next = { ...ceilingCfg, settings: { ...ceilingCfg.settings, ...patch } };
     setDesignState({ ceiling: next });
     syncToApi({ ...designState, ceiling: next });
   }
+
+  function handleCeilingSetting(patch: Partial<CeilingSettings>) {
+    // A shop film is priced as the film it is (seller ceiling materials, 2026-12-14): a finish or
+    // colour picked by hand is no longer that film, so its pick goes.
+    if (filmPick && ("finish" in patch || "color" in patch)) applySurface(pickedSurfaceKey("natyajnoy"), "");
+    writeSettings(patch);
+  }
+
+  /** A shop's film puts its own finish and colour on the ceiling; clearing it leaves them. */
+  function handleFilmPick(film: Material | null) {
+    if (!film) return;
+    const patch: Partial<CeilingSettings> = {};
+    if (film.finish === "glossy" || film.finish === "matte") patch.finish = film.finish;
+    if (film.color_hex) patch.color = film.color_hex;
+    writeSettings(patch);
+  }
+
+  const PRESET_COLORS = ["#FFFFFF", "#F4F1EA", "#EDE9E0", "#E3E6E8", "#D8D3C8"];
+  const swatches = ceilingSettings.color && !PRESET_COLORS.includes(ceilingSettings.color.toUpperCase())
+    ? [...PRESET_COLORS, ceilingSettings.color] : PRESET_COLORS;
 
   return (
     <>
@@ -136,6 +159,9 @@ export function CeilingTargetPanel({ syncToApi }: {
                   );
                 })}
               </div>
+              <div className="mt-3">
+                <ShopPickList smetaKey="natyajnoy" title={t("studio.dp.shop_film")} onPick={handleFilmPick} />
+              </div>
             </div>
           )}
 
@@ -182,7 +208,7 @@ export function CeilingTargetPanel({ syncToApi }: {
           <div>
             <span className="text-xs text-ink-muted font-medium block mb-1.5">{t("studio.dp.ceiling_color")}</span>
             <div className="flex flex-wrap gap-1.5" role="listbox" aria-label={t("studio.dp.ceiling_color")}>
-              {["#FFFFFF", "#F4F1EA", "#EDE9E0", "#E3E6E8", "#D8D3C8"].map((c) => {
+              {swatches.map((c) => {
                 const active = ceilingSettings.color === c;
                 const colorKey = CEILING_COLOR_NAMES[c as keyof typeof CEILING_COLOR_NAMES];
                 const name = colorKey ? t(colorKey) : c;
@@ -246,9 +272,12 @@ export function CorniceGroup({ syncToApi }: { syncToApi: (ds: DesignState) => vo
     syncToApi({ ...designState, cornice });
   }
 
+  // The colour of the shop cornice picked for it (2026-12-14): kept through a profile or size change.
+  const color = active.color ? { color: active.color } : {};
+
   /** Switching profile adopts that profile's own catalogue sizes. */
   function pick(def: TrimProfileDef) {
-    apply({ id: def.id, heightMm: def.defaultHeightMm, widthMm: def.defaultWidthMm });
+    apply({ id: def.id, heightMm: def.defaultHeightMm, widthMm: def.defaultWidthMm, ...color });
   }
 
   function patch(p: { heightMm?: number; widthMm?: number }) {
@@ -256,6 +285,7 @@ export function CorniceGroup({ syncToApi }: { syncToApi: (ds: DesignState) => vo
       id: active.def.id,
       heightMm: Math.round(active.heightM * 1000),
       widthMm: Math.round(active.widthM * 1000),
+      ...color,
       ...p,
     });
   }
@@ -303,7 +333,13 @@ export function CorniceGroup({ syncToApi }: { syncToApi: (ds: DesignState) => vo
             />
           </div>
           <div className="mt-3">
-            <ShopPickList smetaKey="galtel" title={t("studio.dokondan_tanlang")} />
+            <ShopPickList
+              smetaKey="galtel" title={t("studio.dokondan_tanlang")}
+              // A cornice is sold by length: the pick gives the 3D moulding its colour only.
+              onPick={(product) => apply(trimFromProduct({
+                id: active.def.id, heightMm: Math.round(active.heightM * 1000), widthMm: Math.round(active.widthM * 1000),
+              }, "cornice", product && { color_hex: product.color_hex }))}
+            />
           </div>
           <button
             onClick={() => apply(null)}

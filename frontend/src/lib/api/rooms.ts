@@ -20,6 +20,9 @@ export interface WallElement {
   /** Hinge jamb: nearer `vertices[i]` (start) or `vertices[i + 1]` (end). */
   hinge?: "start" | "end" | null;
   swing?: "in" | "out" | "both" | null;
+  /** A shop door or window picked for the opening (lib/shopOpenings), and its photo. */
+  shop_material_id?: string | null;
+  shop_photo_url?: string | null;
 }
 
 export interface RoomWall {
@@ -68,6 +71,8 @@ export interface RoomScanObject {
  *  `room_scan` field (Phase 4). */
 export interface RoomScan {
   source: "lidar";
+  /** «Oddiy» (geometry only, no finish analysis) or «Real»; absent on scans before 2026-12-12 (= real). */
+  mode?: "simple" | "real";
   roomplan_version: string;
   scanned_at: string;
   usdz_path: string;
@@ -86,7 +91,25 @@ export interface RoomScan {
   finish_status_at?: string;
   /** The owner has answered the "use the current finish?" sheet. */
   finish_review_done?: boolean;
+  /** What looked wrong in the scan (backend room_scan_checks, since 2026-12-19), for the review cards. */
+  checks?: ScanCheck[];
 }
+
+/** A doubtful scan result: a window from floor to ceiling (a curtain?), tile in a dry room (wallpaper?). */
+export interface ScanCheck {
+  code: "window_floor_to_ceiling" | "tile_in_dry_room" | (string & {});
+  status: "unconfirmed" | "answered" | (string & {});
+  stage: "geometry" | "finish";
+  target: { type: "opening" | "wall_finish"; wall_id: string; element_id?: string | null; kind?: string };
+  values: Record<string, unknown>;
+  hint?: string;
+  message?: string;
+  /** The owner's own scan frame of that wall, in our storage (frames analysed since 2026-12-19). */
+  frame_url?: string;
+  answer?: string;
+}
+
+export type ScanCheckAnswer = "window" | "curtain" | "balcony_door" | "oboy" | "tile" | "other";
 
 /** One wall's old finish as the server sends it (room_scan.finish_analysis.walls[id]). */
 export interface FinishAnalysisWall {
@@ -94,20 +117,44 @@ export interface FinishAnalysisWall {
   color: string;
   accent_color?: string;
   tile_height_mm?: number;
-  /** A composite wall (since 2026-12-11): strips or panels over the base `color`. */
+  /** A composite wall (since 2026-12-11): strips or panels over the base `color`; diagonal
+   *  stripes or a chevron band since 2026-12-12. */
   pattern?: FinishAnalysisPattern;
+  /** A picture painted on the wall (since 2026-12-12). */
+  mural?: FinishAnalysisMural;
   confidence: number;
 }
 
 export interface FinishAnalysisPattern {
-  type: "stripes" | "panels";
+  type: "stripes" | "panels" | "diagonal" | "chevron";
   accent_color: string;
   accent_kind: "wood" | "paint" | "stone" | "other";
-  /** Stripes only. */
+  /** Stripes and diagonal. */
   accent_width_m?: number;
-  /** Stripes: centre to centre; panels: one panel's width. */
+  /** Stripes and diagonal: centre to centre; panels: one panel's width; chevron: one arrow. */
   spacing_m: number;
-  orientation: "vertical" | "horizontal";
+  /** Stripes and panels only. */
+  orientation?: "vertical" | "horizontal";
+  /** Diagonal: degrees from the floor, negative falling to the right. */
+  angle_deg?: number;
+  /** Diagonal: a second stripe colour. */
+  second_color?: string;
+  /** Chevron: metres from the ceiling to the band's top, and its height. */
+  band_top_m?: number;
+  band_height_m?: number;
+  points?: "left" | "right";
+}
+
+export interface FinishAnalysisMural {
+  /** Fractions of the wall: x from its left end as seen facing it, y from the ceiling. */
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  colors: string[];
+  /** The crop from the scan frame, in our storage. */
+  image_key?: string;
+  image_url?: string;
 }
 
 export interface FinishAnalysisFloor {
@@ -121,6 +168,34 @@ export interface FinishAnalysisCeiling {
   kind: "plain" | "grid" | "panels" | "stretch" | "other";
   color: string;
   confidence: number;
+  /** A two-level (plasterboard) ceiling, since 2026-12-19. */
+  tiered?: boolean;
+}
+
+/** The ceiling lights the model counted on the ceiling frames (since 2026-12-19). */
+export interface FinishAnalysisLights {
+  chandeliers: number;
+  spots: number;
+}
+
+/** "desk": a plain desk drawn under desk items RoomPlan found no table for. */
+export type ScanEquipmentType = "monitor" | "pc" | "ac" | "projector" | "whiteboard" | "tv" | "radiator" | "desk";
+
+/** A thing RoomPlan has no category for, seen by the per-wall vision call and placed by the server
+ *  (backend room_scan_extras.equipment_boxes): one box per piece, in the scan frame (metres, bbox-min
+ *  corner of `geometry.vertices` at 0,0), `rotation` the angle of its width axis there. */
+export interface ScanEquipmentBox {
+  type: ScanEquipmentType;
+  label: string;
+  x: number;
+  y: number;
+  width: number;
+  depth: number;
+  height: number;
+  /** Bottom edge above the floor, metres. */
+  elevation: number;
+  rotation: number;
+  wall_id: string | null;
 }
 
 /** room_scan.finish_analysis: keyed by Studio wall id, or "ALL". */
@@ -131,6 +206,12 @@ export interface FinishAnalysis {
   floor: FinishAnalysisFloor | null;
   /** Absent in analyses made before 2026-12-11 and for photos. */
   ceiling?: FinishAnalysisCeiling | null;
+  /** Since 2026-12-12: the chairs the model saw (re-types RoomPlan's «dining» chairs). */
+  chair_kind?: "office" | "visitor" | "dining" | null;
+  /** Since 2026-12-12: monitors, PCs, AC, projector, whiteboard, TV — the owner's own, never priced. */
+  equipment?: ScanEquipmentBox[];
+  /** Since 2026-12-19: chandeliers and spots on the ceiling; null when none were counted. */
+  lights?: FinishAnalysisLights | null;
 }
 
 /** A catalog piece offered for a scanned object (GET /rooms/{id}/room-scan/matches). */
@@ -165,6 +246,10 @@ export interface ScanMatchItem {
   alternatives: ScanCatalogPick[];
   /** The kind RoomPlan saw (iOS 17+ scans); null or absent otherwise. Catalog picks of that kind come first. */
   subtype?: string | null;
+  /** A desk row joined from several scanned tables (since 2026-12-12): all their scan indexes. */
+  merged_from?: number[] | null;
+  /** No catalog model of its size and shape (since 2026-12-19): drawn as a plain box of the scanned size. */
+  generic?: boolean;
 }
 
 export interface ScanMatchesResponse {
@@ -276,6 +361,16 @@ export async function uploadFinishPhotos(
   files.forEach((f, i) => form.append("photos", f, `photo-${i + 1}.jpg`));
   return apiClient<{ finish_analysis: FinishAnalysis; finish_review_done: false }>(
     `/rooms/${roomId}/room-scan/photos`, { method: "POST", body: form },
+  );
+}
+
+/** The owner's answer to a scan check; a finish answer comes back with the rewritten analysis. */
+export async function answerScanCheck(
+  roomId: string,
+  body: { code: string; wall_id: string; element_id?: string | null; answer: ScanCheckAnswer },
+): Promise<{ checks: ScanCheck[]; finish_analysis: FinishAnalysis | null }> {
+  return apiClient<{ checks: ScanCheck[]; finish_analysis: FinishAnalysis | null }>(
+    `/rooms/${roomId}/room-scan/checks/answer`, { method: "POST", body: JSON.stringify(body) },
   );
 }
 

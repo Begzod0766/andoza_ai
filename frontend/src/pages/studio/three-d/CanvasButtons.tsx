@@ -1,4 +1,5 @@
 import { useTranslation } from "react-i18next";
+import { RotateCcw } from "lucide-react";
 
 /** The header row (spec 2026-12-01): 44 px, icon only, beside the header's own buttons. */
 const round = "flex h-11 w-11 shrink-0 items-center justify-center rounded-full shadow-md ring-1 transition-colors";
@@ -53,6 +54,20 @@ export function AiDesignerButton({ onClick, className = "", tourId }: { onClick:
   return (
     <button onClick={onClick} data-tour={tourId} title={label} aria-label={label} className={`${round} ${off} ${className}`}>
       <span aria-hidden="true" className="block h-6 w-6 bg-current" style={{ mask, WebkitMask: mask }} />
+    </button>
+  );
+}
+
+/**
+ * ⟲ (tester item 6): back to the opening view. In the header row since the owner's brief
+ * 2026-12-18 («shuni tepa qatorga qo'sh») — it stood alone, white, under ‹ on the left.
+ */
+export function ResetViewButton({ onClick }: { onClick: () => void }) {
+  const { t } = useTranslation();
+  const label = t("studio.lib.camera.qaytarish");
+  return (
+    <button type="button" onClick={onClick} title={label} aria-label={label} className={`${round} ${off}`}>
+      <RotateCcw className="h-5 w-5" aria-hidden />
     </button>
   );
 }

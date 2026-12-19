@@ -70,8 +70,28 @@ function resolveSource(source: THREE.Texture): void {
 function configure(tex: THREE.Texture, srgb: boolean): THREE.Texture {
   tex.wrapS = THREE.RepeatWrapping
   tex.wrapT = THREE.RepeatWrapping
-  tex.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace
+  if (srgb) tex.colorSpace = THREE.SRGBColorSpace
+  else pinLinear(tex)
   tex.anisotropy = 8
+  return tex
+}
+
+/**
+ * Keep a data map (normal, roughness/AO) linear whatever is assigned to it later.
+ *
+ * react-three-fiber 8 sets `colorSpace = gl.outputColorSpace` on EVERY 8-bit RGBA texture handed
+ * to a material as a prop (applyProps, "Auto-convert sRGB textures"), normal and ARM maps
+ * included. Decoded as sRGB, this map's flat normal (0.5, 0.5, 1) became about (−0.58, −0.58,
+ * 0.96): every wall's shading normal was tipped ~30° along the wall, so a light level with one
+ * wall lit its neighbour nearly as much (measured 2026-12-18: 79 %), and the AO channel read
+ * darker than it is. The setter is a no-op on purpose; three only ever reads the value.
+ */
+function pinLinear(tex: THREE.Texture): THREE.Texture {
+  Object.defineProperty(tex, 'colorSpace', {
+    get: () => THREE.NoColorSpace,
+    set: () => {},
+    configurable: true,
+  })
   return tex
 }
 
@@ -158,7 +178,8 @@ export function clonePlasterMapsFor(
   const vOffset = (((startYm / PLASTER_TILE_M) % 1) + 1) % 1
 
   const cloneOne = (tex: THREE.Texture): THREE.Texture => {
-    const t = tex.clone()
+    // A clone is a new object: the shared map's pin does not come with it.
+    const t = pinLinear(tex.clone())
     t.repeat.set(uRepeat, vRepeat)
     t.offset.set(uOffset, vOffset)
     if (tex.image) {

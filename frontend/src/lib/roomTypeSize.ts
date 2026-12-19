@@ -8,6 +8,7 @@ import type { RoomType } from '@/lib/roomType'
 export const ROOM_TYPE_SIZE_MM: Record<RoomType, readonly [number, number]> = {
   hammom: [2500, 2000], oshxona: [3000, 3000], yotoqxona: [4000, 3500], bolalar: [3500, 3000],
   mehmonxona: [5000, 4000], kabinet: [3000, 2500], balkon: [3000, 1200],
+  dahliz: [4000, 1500], ofis: [6000, 5000], sinf: [8000, 6000],
 }
 /** A room with no type: the store's own default room. */
 const NO_TYPE: readonly [number, number] = [4000, 3000]

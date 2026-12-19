@@ -69,7 +69,7 @@ describe('mebelRingItems: the room\'s own pieces, what it is furnished with firs
 })
 
 describe('the catalog\'s lamps on the rings', () => {
-  const lamp = (id: string, placement: 'shift' | 'devor', name_uz: string) =>
+  const lamp = (id: string, placement: 'shift' | 'devor' | 'pol', name_uz: string) =>
     ({ ...row(id, null as unknown as string, 'lampa', name_uz), room_type: null, placement }) as CatalogFurniture
 
   it('a bra is on the wall\'s «Mebel», after the room\'s own wall pieces; a chandelier is not', () => {
@@ -79,10 +79,20 @@ describe('the catalog\'s lamps on the rings', () => {
     expect(labels(items)).not.toContain('Qandil')
   })
 
-  it('no lamp on the floor\'s «Mebel»', () => {
+  it('no wall or ceiling lamp on the floor\'s «Mebel»', () => {
     const items = mebelRingItems('pol', ctx([row('a', 'mehmonxona'), lamp('b', 'devor', 'Bra chiroq'), lamp('c', 'shift', 'Qandil')], 'mehmonxona'))
     expect(labels(items)).not.toContain('Bra chiroq')
     expect(labels(items)).not.toContain('Qandil')
+  })
+
+  it('a torshir is on the floor\'s «Mebel», after the room\'s own pieces, in any room (audit 2026-12-12)', () => {
+    for (const kind of ['mehmonxona', 'yotoqxona', 'hammom', undefined]) {
+      const items = mebelRingItems('pol', ctx([row('a', 'mehmonxona'), lamp('t', 'pol', 'Torshir Arco')], kind))
+      expect(labels(items), String(kind)).toContain('Torshir Arco')
+    }
+    const items = mebelRingItems('pol', ctx([row('a', 'mehmonxona'), lamp('t', 'pol', 'Torshir Arco')], 'mehmonxona'))
+    expect(labels(items).indexOf('Torshir Arco')).toBeGreaterThan(labels(items).indexOf(row('a', 'mehmonxona').name_uz))
+    expect(labels(mebelRingItems('devor', ctx([lamp('t', 'pol', 'Torshir Arco')], 'mehmonxona')))).not.toContain('Torshir Arco')
   })
 
   it('ceilingLampItems: the ceiling lamps, and picking one hands over a shift pick', () => {

@@ -1,10 +1,24 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { useRoomStore } from '@/store/roomStore'
 import { FloorSection } from './FloorSection'
 
-vi.mock('@/lib/api', () => ({ listWallpapers: vi.fn().mockResolvedValue([]), uploadWallpaper: vi.fn() }))
+// A seller's tile: a photo and a size (the shops' products of the floor's type).
+const SELLER_TILE = {
+  id: 'tile-1', store_id: 's1', category: 'plitka', name_uz: 'Sotuvchi kafeli', unit: 'm2', price_uzs: 150000,
+  color_hex: null, texture_key: 'materials/t.jpg', texture_url: '/media/materials/t.jpg', pbr_roughness: 0.2,
+  tile_w_mm: 300, tile_h_mm: 600,
+}
+const getMaterials = vi.fn().mockResolvedValue([SELLER_TILE])
+vi.mock('@/lib/api', () => ({
+  listWallpapers: vi.fn().mockResolvedValue([]), uploadWallpaper: vi.fn(),
+  getMaterials: (...a: unknown[]) => getMaterials(...a),
+}))
+vi.mock('@/lib/shopSurfaceTexture', async (orig) => ({
+  ...(await orig<typeof import('@/lib/shopSurfaceTexture')>()),
+  loadImageAspect: vi.fn(async () => 2),
+}))
 
 function renderFloor(heatable = false) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -17,6 +31,24 @@ const selected = () =>
 
 beforeEach(() => {
   useRoomStore.setState((s) => ({ designState: { ...s.designState, floorType: 'parquet', floorConfigured: false, floorTexture: null, floorPattern: null, heatedFloor: undefined, screed: undefined }, isDirty: false }))
+})
+
+describe('FloorSection: «Do\'kondan tanlang»', () => {
+  it('is not offered before a floor type is picked', () => {
+    renderFloor()
+    expect(screen.queryByText("Do'kondan tanlang")).toBeNull()
+  })
+
+  it('offers the shops\' tiles of a tile floor, and picking one lays its photo and links it', async () => {
+    useRoomStore.setState((s) => ({ surfaces: {}, designState: { ...s.designState, floorType: 'tile', floorConfigured: true } }))
+    renderFloor()
+    expect(screen.getByText("Do'kondan tanlang")).toBeInTheDocument()
+    fireEvent.click(await screen.findByRole('option', { name: /Sotuvchi kafeli/ }))
+    await waitFor(() => expect(useRoomStore.getState().designState.floorPattern?.settings?.shopMaterialId).toBe('tile-1'))
+    expect(getMaterials).toHaveBeenCalledWith(expect.objectContaining({ category: 'plitka' }))
+    expect(useRoomStore.getState().surfaces.floor).toBe('tile-1')
+    expect(useRoomStore.getState().designState.floorPattern?.settings?.textureUrl).toBe('/media/materials/t.jpg')
+  })
 })
 
 describe('FloorSection', () => {

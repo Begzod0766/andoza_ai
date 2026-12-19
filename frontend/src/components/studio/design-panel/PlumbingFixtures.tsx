@@ -1,3 +1,4 @@
+import { isOfferedFurniture } from "@/lib/catalogOffer";
 import { useState } from "react";
 import { isHidden, ownedStatus } from "@/lib/ownedItems";
 import { nanoid } from "nanoid";
@@ -48,7 +49,7 @@ export function PlumbingFixtures({ children, optional = false, title = true }: {
 
   // The shop's plumbing models (for this room's kind, as Mebel offers them) and the user's own.
   const entries = [
-    ...catalog.filter((c) => (!roomKind || fitsCatalogRoom(c, roomKind)) && isPlumbing(c.category, c.name_uz)).map((c) => ({
+    ...catalog.filter((c) => isOfferedFurniture(c) && (!roomKind || fitsCatalogRoom(c, roomKind)) && isPlumbing(c.category, c.name_uz)).map((c) => ({
       id: c.id, name: c.name_uz, category: c.category as string | undefined, priceUzs: c.price_uzs ?? undefined,
       thumbnailUrl: c.thumbnail_url ?? undefined,
       sizeM: { w: (c.footprint_w ?? 0) / 100, d: (c.footprint_d ?? 0) / 100 },

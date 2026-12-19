@@ -24,6 +24,7 @@ from sqlalchemy.orm import selectinload
 from app.core.model_files import model_keys
 from app.core.cache import get_redis
 from app.database import run_after_commit
+from app.models.ai_concept import AiConceptSet
 from app.models.apartment import Apartment
 from app.models.room import Room
 from app.models.room_render import RoomRender
@@ -105,6 +106,11 @@ async def delete_account(db: AsyncSession, user: User) -> None:
     ).all()
     for key, parent_key in renders:
         keys += [key, parent_key]
+
+    # The AI design's inspiration pictures (ai-inspiration/…): the rows go with the user (cascade).
+    concept_sets = (await db.execute(select(AiConceptSet.variants).where(AiConceptSet.user_id == user_id))).all()
+    for (variants,) in concept_sets:
+        keys += [v["image_key"] for v in variants or [] if isinstance(v, dict) and v.get("image_key")]
 
     models = (
         await db.execute(select(UserModel.storage_key, UserModel.opt_key, UserModel.thumb_key).where(UserModel.user_id == user_id))

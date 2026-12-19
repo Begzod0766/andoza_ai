@@ -52,6 +52,7 @@ import { computeAbsolutePositions, computeOccupiedSides, placedSiblingRooms } fr
 import { flatRenderPlan } from "@/lib/flatOpenings";
 import { QiblaMarker } from "./QiblaMarker";
 import { RoomScanReference, type ScanSwapRequest } from "./RoomScanOverlay";
+import { ScanEquipment3D } from "./ScanEquipment3D";
 import { DraggableLightModels } from "./LightingComponents";
 import { DraggableElectricalModels } from "./ElectricalComponents";
 import { PlumbingPoints3D } from "./PlumbingPoints3D";
@@ -70,8 +71,12 @@ import { ShowerScreens3D } from "./ShowerScreens3D";
 import { FloorDrains3D } from "./FloorDrains3D";
 import { AddRoomButtons, SiblingRooms, OpeningLayer, ActiveRoomFocusButton, RoomChipDeclutter } from "./SiblingRoomLayout";
 import { RealismEffects, SceneLighting, MoonriseSky, SUN_INTENSITY } from "./SceneEnvironment";
-import { MOONRISE_FOG_COLOR, STUDIO_TONE_MAPPING_EXPOSURE } from "@/lib/moonriseSky";
+import { MOONRISE_FOG_COLOR } from "@/lib/moonriseSky";
+import { STUDIO_TONE_MAPPING, STUDIO_TONE_MAPPING_EXPOSURE } from "@/lib/studioToneMapping";
+import { ROOM_DAYLIGHT_LAMP_GAIN } from "@/lib/roomLightRig";
+import { LampGainContext } from "./lampGain";
 import { skyPinnedSun } from "@/lib/skyPinnedSun";
+import { TourHandAnchors, type TourHandAnchorRefs } from "./TourHandAnchors";
 import { DoubleClickFocus, KeepAutoClear, DevSceneHandle, CameraAnimator, ProportionalPinch, ViewMovedWatcher } from "./CameraControls";
 import { FreeViewCapture } from "./FreeViewCapture";
 import { WallsBehindCamera } from "./useWallsBehindCamera";
@@ -191,7 +196,7 @@ export function ThreeDCanvasScene({
   selectedWall, focusSurface, holdBind, panorama, onPanoramaCaptured,
   cameraStation, cameraAspect, onViewCaptured, armedOpeningId, onArmOpening, onOpenOpeningSheet,
   selOpening, selectOpening, updateElement, removeElement,
-  controlsRef, tourCleanRef, poseOverride, tourSnapVersion,
+  controlsRef, tourCleanRef, poseOverride, tourSnapVersion, tourActive = false, tourHandAnchors,
   addingRoom, handleAddRoom, aptRooms, activeLayoutPos,
   handleDeleteSibling, handleDeleteActiveRoom, onSwitchRoom, onSaveRoom, focusedRoomId, setFocusedRoomId,
   toolMode, selectedFurId, selectFurniture, onReplaceOwned, selectedPart, selectFurniturePart, onSelectFixture, onSelectPipe, onOpenPipes,
@@ -200,8 +205,11 @@ export function ThreeDCanvasScene({
   selectedLightId, selectLight,
   topMinDist, maxPolarAngle,
   cam, presetVersion, setPresetVersion,
-  setDpr, setDeclineCount, onSceneDrawn, sceneDrawn = true,
+  setDpr, setDeclineCount, onSceneDrawn, sceneDrawn = true, paused = false,
 }: {
+  /** The estimate is open over the studio (lib/smetaOverlay): the scene stays mounted but draws
+   *  no frames until it is shown again. */
+  paused?: boolean;
   glAttempt: number;
   setGlAttempt: Dispatch<SetStateAction<number>>;
   initCam: { position: [number, number, number]; target: [number, number, number] };
@@ -289,6 +297,10 @@ export function ThreeDCanvasScene({
   poseOverride?: TourPoseOverride | null;
   /** The presetVersion the camera jumps to rather than glides (useTourCamera, QA #456 4a). */
   tourSnapVersion?: number | null;
+  /** The Studio tour is open: its hand anchors follow the room on screen (TourHandAnchors). */
+  tourActive?: boolean;
+  /** The tour's hand anchors (in the page, outside the canvas) for a wall and for the floor. */
+  tourHandAnchors?: TourHandAnchorRefs;
   presetVersion: number;
   setPresetVersion: Dispatch<SetStateAction<number>>;
   topMinDist: number;
@@ -352,8 +364,9 @@ export function ThreeDCanvasScene({
   // of the stage look. Render-only: never written back to the store, so never saved.
   const wallIdsKey = geometry.walls.map((w) => w.id).join("|");
   const stagedDesign = useMemo(
-    () => effectiveDesignState(designState, viewStage, roomStages, wallIdsKey ? wallIdsKey.split("|") : []),
-    [designState, viewStage, roomStages, wallIdsKey],
+    () => effectiveDesignState(designState, viewStage, roomStages, wallIdsKey ? wallIdsKey.split("|") : [],
+      room.ceiling_height > 0 ? room.ceiling_height : undefined),
+    [designState, viewStage, roomStages, wallIdsKey, room.ceiling_height],
   );
   /**
    * The camera's framing, moved onto what is being looked at: the focused
@@ -857,6 +870,7 @@ export function ThreeDCanvasScene({
       }}
     >
     <Canvas
+      frameloop={paused ? "never" : "always"}
       shadows="soft"
       camera={{ position: initCam.position, fov: CAMERA_FOV, near: 0.1, far: 60 }}
       // Absolute, so the canvas is out of flow and its pixel width can
@@ -883,12 +897,11 @@ export function ThreeDCanvasScene({
       onContextMenu={(e) => e.preventDefault()}
       gl={{
         antialias: glAttempt === 0,
-        toneMapping: THREE.ACESFilmicToneMapping,
-        // Read from lib/moonriseSky rather than written here, because every
-        // judgement in that file about how the sky will look on screen — the
-        // table that settled its background intensity, the fog colour derived
-        // to match it — is ACES evaluated at this exposure. Two copies of the
-        // number would let those conclusions go stale without a test failing.
+        // One pair for every Studio-like view (this, the shared room, the walkthrough):
+        // Khronos PBR Neutral, so a material shows at its own colour — see
+        // lib/studioToneMapping for the curve and lib/roomLightRig for the light
+        // calibrated against it.
+        toneMapping: STUDIO_TONE_MAPPING,
         toneMappingExposure: STUDIO_TONE_MAPPING_EXPOSURE,
         outputColorSpace: THREE.SRGBColorSpace,
         powerPreference: glAttempt === 0 ? 'high-performance' : 'default',
@@ -903,6 +916,9 @@ export function ThreeDCanvasScene({
       onPointerMissed={() => { tapNote("r3f-missed", "a click hit nothing: selections cleared"); onPointerMissed(); }}
       dpr={glAttempt === 0 ? dpr : 1}
     >
+      {/* The lamps wear the daylight gain beside the calibrated daylight rig and their
+          full strength when they are the only light (see ./lampGain). */}
+      <LampGainContext.Provider value={sceneLightOn ? ROOM_DAYLIGHT_LAMP_GAIN : 1}>
       {/* Drop resolution during interaction, restore at rest */}
       <AdaptiveDpr />
       <AdaptiveEvents />
@@ -1155,6 +1171,8 @@ export function ThreeDCanvasScene({
           replaced={replacedGhosts}
           onReplace={setScanSwap}
         />
+        {/* Monitors, AC, projector, whiteboard... the scan's vision call saw: owned, never priced. */}
+        <ScanEquipment3D roomScan={room.room_scan} geometry={geometry} ceilingM={H} />
         <QiblaMarker W={W} D={D} visible={showQibla} />
         {drawn('montaj') && <DraggableElectricalModels controlsRef={controlsRef} W={W} D={D} hiddenWalls={behind} />}
         {drawn('montaj') && <Radiators3D hiddenWalls={behind} />}
@@ -1397,6 +1415,13 @@ export function ThreeDCanvasScene({
           version={cameraGoal.version}
           instant={reducedMotion || (tourSnapVersion != null && tourSnapVersion === presetVersion)}
         />
+        {tourHandAnchors && geometry.vertices && (
+          <TourHandAnchors
+            active={tourActive}
+            room={{ vertices: geometry.vertices, wallIds, heightM: H }}
+            anchors={tourHandAnchors}
+          />
+        )}
 
         {/* Double-click to focus; empty double-click recenters the room */}
         {/* The free view: the room lower and bigger (spec 2026-12-01). */}
@@ -1412,6 +1437,7 @@ export function ThreeDCanvasScene({
             frame is the first one with the room drawn. */}
         <FirstFrame onDrawn={onSceneDrawn} />
       </Suspense>
+      </LampGainContext.Provider>
     </Canvas>
     </CanvasErrorBoundary>
     {/* Up until the first frame, so the router's pill flows into it with no blank gap; not over

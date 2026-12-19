@@ -3,6 +3,8 @@ import json
 import math
 from pathlib import Path
 from types import SimpleNamespace
+
+import pytest
 from uuid import uuid4
 
 from app.services.room_scan_match import (
@@ -61,7 +63,7 @@ def test_low_storage_prefers_a_low_chest_over_a_tall_wardrobe():
 
 def test_storage_under_a_tv_matches_a_tv_stand():
     stand = row("boshqa", "TV tumba", 120, 45, 50)
-    wardrobe = row("shkaf", "Shkaf", 120, 45, 50)
+    wardrobe = row("shkaf", "Shkaf", 95, 45, 50)  # in the 0.8 m storage's size class
     objs = [obj("storage", 1), obj("television")]
     m = run(objs, [stand, wardrobe])[0]
     assert m.match.furniture_id == str(stand.id)
@@ -128,10 +130,67 @@ def test_wall_hung_row_only_for_an_object_touching_a_wall():
     assert one(floating, [hung, shift]).match is None
 
 
-def test_far_off_size_is_flagged_size_differs_but_still_offered():
+def test_a_piece_out_of_the_size_class_is_never_the_match():
+    # Since 2026-12-19 (f6bae692): a far-off size is no longer offered as the match; the object stays
+    # a generic one of its scanned size, the piece is only an alternative.
     o = dict(obj("sofa"), width=3.0)
-    m = one(o, [row("divan", "A", 150, 90)])
-    assert m.match is not None and m.size_differs is True and m.scale is None
+    a = row("divan", "A", 150, 90)
+    m = one(o, [a])
+    assert m.match is None and m.generic is True and m.default_checked is False
+    assert [p.furniture_id for p in m.alternatives] == [str(a.id)]
+    assert m.size_m["width"] == 3.0
+
+
+def test_a_piece_in_the_size_class_wins_over_a_shape_hit_out_of_it():
+    o = dict(obj("sofa"), width=2.0, depth=0.9, attributes=["SofaType.lShaped"])
+    corner, plain = row("divan", "Burchakli divan", 300, 200), row("divan", "Divan", 190, 95)
+    m = one(o, [corner, plain])
+    assert m.match.furniture_id == str(plain.id) and m.generic is False
+    assert m.alternatives[0].furniture_id == str(corner.id)
+
+
+@pytest.mark.parametrize("w,d,ok", [
+    (250, 90, True),    # longest side +25 %: still the same class
+    (251, 90, False),
+    (200, 72, True),    # short side −20 %
+    (200, 70, False),
+])
+def test_size_class_is_25_percent_on_either_side(w, d, ok):
+    o = dict(obj("sofa"), width=2.0, depth=0.9)
+    m = one(o, [row("divan", "A", w, d)])
+    assert (m.match is not None) is ok
+
+
+# The real living room f6bae692 (2026-12-18): a 1.57 × 1.18 m rectangular table, 0.47 m high, became
+# the oval «Jurnal stoli ERGO OVALE» (163 × 92 cm). The prod catalog's coffee tables of that day.
+F6 = json.loads((Path(__file__).parent / "fixtures" / "room_scan_f6bae692.json").read_text())
+F6_TABLES = [("Jurnal stoli ERGO OVALE", 163.1, 92.1, 45.0), ("Jurnal stoli ERGO Napoli", 112.0, 66.6, 45.0),
+             ("Jurnal stoli, to'rtburchak", 120.2, 60.0, 39.0), ("Jurnal stoli, dumaloq", 130.1, 130.1, 49.1),
+             ("Jurnal stoli Space", 161.0, 83.3, 75.0), ("Kofe stolchasi DIOUS Monica", 109.6, 53.8, 45.0)]
+
+
+def test_real_scan_table_stays_generic_when_no_coffee_table_fits():
+    rows = [row("stol", n, w, d, h) for n, w, d, h in F6_TABLES]
+    table = F6["room_scan"]["objects"][1]
+    [m] = match_scan_objects([table], rows, F6["geometry"], False)
+    assert m.category == "table" and m.match is None and m.generic is True
+    assert m.default_checked is False
+    assert "Jurnal stoli ERGO OVALE" in [p.name for p in m.alternatives]
+    assert m.size_m == {"width": 1.571, "depth": 1.177, "height": 0.465}
+    # where it stands is the scan's own place (the Studio put the oval one there: x 465, y 301 mm)
+    assert (m.x_mm, m.y_mm) == (465, 301)
+
+
+def test_rectangular_scan_prefers_a_rectangular_piece_over_an_oval_one():
+    oval = row("stol", "Jurnal stoli ERGO OVALE", 163.1, 92.1, 45.0)
+    rect = row("stol", "Jurnal stoli Space", 161.0, 83.3, 45.0)
+    table = {"category": "table", "x": 2.5, "y": 2.0, "width": 1.6, "depth": 0.9, "height": 0.45,
+             "rotation": 0.0, "confidence": "high"}
+    assert one(table, [oval, rect]).match.furniture_id == str(oval.id)  # no shape known: the size
+    rect_scan = dict(table, attributes=["TableShapeType.rectangular", "TableType.unidentified"])
+    m = one(rect_scan, [oval, rect])
+    assert m.match.furniture_id == str(rect.id)
+    assert m.alternatives[0].furniture_id == str(oval.id)
 
 
 def test_small_difference_gets_a_scale_override():

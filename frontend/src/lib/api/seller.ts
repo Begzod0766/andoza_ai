@@ -142,6 +142,10 @@ export interface UploadMyWallpaperInput {
   priceUzs: number;
   widthCm: number;
   totalLengthM: number;
+  /** The pattern's repeat height, cm; null/absent: none given (0 clears it on an edit). */
+  rapportCm?: number | null;
+  /** «Fotoni tekislash»: even out the photo's own light. Absent: left as it is. */
+  flattened?: boolean;
 }
 
 export async function listMyWallpapers(): Promise<Wallpaper[]> {
@@ -156,6 +160,8 @@ export async function uploadMyWallpaper(input: UploadMyWallpaperInput): Promise<
   form.append("price_uzs", String(input.priceUzs));
   form.append("width_cm", String(input.widthCm));
   form.append("total_length_m", String(input.totalLengthM));
+  if (input.rapportCm) form.append("rapport_cm", String(input.rapportCm));
+  if (input.flattened) form.append("flattened", "true");
   return apiClient<Wallpaper>("/seller/wallpapers", { method: "POST", body: form });
 }
 
@@ -170,11 +176,167 @@ export async function updateMyWallpaper(
   if (patch.priceUzs !== undefined) form.append("price_uzs", String(patch.priceUzs));
   if (patch.widthCm !== undefined) form.append("width_cm", String(patch.widthCm));
   if (patch.totalLengthM !== undefined) form.append("total_length_m", String(patch.totalLengthM));
+  if (patch.rapportCm !== undefined) form.append("rapport_cm", String(patch.rapportCm ?? 0));
+  if (patch.flattened !== undefined) form.append("flattened", String(patch.flattened));
   return apiClient<Wallpaper>(`/seller/wallpapers/${encodeURIComponent(id)}`, { method: "PATCH", body: form });
 }
 
 export async function deleteMyWallpaper(id: string): Promise<void> {
   return apiClient<void>(`/seller/wallpapers/${encodeURIComponent(id)}`, { method: "DELETE" });
+}
+
+// ---------- Shop tile / boards / paint / doors / windows (/seller/materials) ----------
+
+/** The kinds a shop adds as a `materials` row (backend app.services.seller_kinds.SELLER_KINDS). */
+export type SellerMaterialCategory =
+  | "plitka" | "parket" | "laminat" | "boyoq" | "eshik" | "deraza"
+  | "natyajnoy" | "gipsokarton" | "profil" | "led_lenta" | "galtel"
+  | "rozetka" | "vyklyuchatel" | "kabel" | "shchit" | "chiroq"
+  | "smesitel" | "sifon" | "sochiq_quritgich" | "boyler" | "installyatsiya" | "santex_qism"
+  | "plintus" | "radiator"
+  // Building materials (step 7): each named as the estimate key it prices.
+  | "suvoq" | "shpatlyovka" | "grunt" | "plitka_yelimi" | "zatirka" | "gidro_mastika" | "gidro_lenta" | "skinali" | "styajka" | "silikon";
+
+/** One of the shop's own material rows (tile, board, paint, door, window), any status. */
+export interface SellerMaterial {
+  id: string;
+  category: SellerMaterialCategory | string;
+  name: string;
+  price_uzs: number;
+  image_url: string | null;
+  status: ModerationStatus;
+  moderation_note: string | null;
+  /** Tile only. */
+  finish: "glossy" | "matte" | null;
+  tile_w_mm: number | null;
+  tile_h_mm: number | null;
+  surface: "pol" | "devor" | "both" | null;
+  /** Board only, optional. */
+  thickness_mm: number | null;
+  /** Board only: the real floor area its photo shows, mm (across the image, down it). */
+  face_w_mm?: number | null;
+  face_h_mm?: number | null;
+  /** What `price_uzs` is for: m2 (tile, boards) or dona (a can of paint, a door, a window). */
+  unit?: string | null;
+  /** Paint (required), door / window (optional): #RRGGBB. */
+  color_hex?: string | null;
+  /** Paint: the can's size, in litr or kg, and m² one litre / kg covers (one coat).
+   *  Profile, LED strip, cornice: one piece's length in m. Gypsum board: the sheet's m². */
+  pack_qty?: number | null;
+  pack_unit?: "litr" | "kg" | "m" | "m2" | null;
+  coverage_m2?: number | null;
+  /** A building material (2026-12-14): how much of its pack unit one m² takes (plaster: a 10 mm layer). */
+  consumption_m2?: number | null;
+  /** Paint, door, window: optional. */
+  brand?: string | null;
+  /** Door / window / gypsum board sheet: the product's size, mm. */
+  width_mm?: number | null;
+  height_mm?: number | null;
+  door_kind?: "hinged" | "double_hinged" | "sliding" | "double_sliding" | null;
+  door_use?: "ichki" | "kirish" | null;
+  window_opening?: "fixed" | "casement" | "tilt_turn" | "sliding" | null;
+  frame_material?: "pvc" | "aluminum" | "wood" | null;
+  glazing?: number | null;
+  /** Electrical (2026-12-14): the estimate line it prices (a socket's, switch's or light's variant,
+   *  e.g. "rozetka_2", "light:pendant"; a cable's follows its section), a cable's section in mm²,
+   *  a panel's module count. */
+  smeta_key?: string | null;
+  cable_mm2?: number | null;
+  panel_modules?: number | null;
+  /** Plumbing (2026-12-14): a water heater's tank, litres. */
+  volume_l?: number | null;
+  /** Skirting / radiator (2026-12-14): its body (mdf, pvc, wood, aluminum, polyurethane / aluminum,
+   *  bimetal, steel), a sectional radiator's sections as sold, its heat output in W. A plinth keeps
+   *  its height × thickness in height_mm × width_mm and a piece's length in pack_qty (m). */
+  body_material?: string | null;
+  sections?: number | null;
+  heat_w?: number | null;
+  created_at: string;
+}
+
+/** The kind-specific fields the server takes (each field type of a kind fills some). An
+ *  optional text field sent empty ("") clears it on an edit (brand, coverage_m2, color_hex). */
+export interface SellerMaterialFields {
+  finish?: string;
+  tile_w_mm?: number;
+  tile_h_mm?: number;
+  surface?: string;
+  thickness_mm?: number;
+  face_w_mm?: number;
+  face_h_mm?: number;
+  color_hex?: string;
+  pack_qty?: number;
+  pack_unit?: string;
+  coverage_m2?: number | "";
+  consumption_m2?: number | "";
+  brand?: string;
+  width_mm?: number | "";
+  height_mm?: number | "";
+  door_kind?: string;
+  door_use?: string;
+  window_opening?: string;
+  frame_material?: string;
+  glazing?: number;
+  cable_mm2?: number;
+  panel_modules?: number;
+  smeta_key?: string;
+  volume_l?: number;
+  body_material?: string;
+  sections?: number | "";
+  heat_w?: number | "";
+}
+
+/** Every kind field, in the order they go in the form data. */
+const MATERIAL_FIELD_KEYS = [
+  "finish", "tile_w_mm", "tile_h_mm", "surface", "thickness_mm", "face_w_mm", "face_h_mm",
+  "color_hex", "pack_qty", "pack_unit", "coverage_m2", "consumption_m2", "brand",
+  "width_mm", "height_mm", "door_kind", "door_use", "window_opening", "frame_material", "glazing",
+  "cable_mm2", "panel_modules", "smeta_key", "volume_l", "body_material", "sections", "heat_w",
+] as const satisfies readonly (keyof SellerMaterialFields)[];
+
+export interface SellerMaterialInput extends SellerMaterialFields {
+  category: SellerMaterialCategory;
+  name: string;
+  priceUzs: number;
+}
+
+function materialForm(fields: Partial<SellerMaterialInput>, file?: File | null): FormData {
+  const form = new FormData();
+  if (file) form.append("file", file);
+  if (fields.category !== undefined) form.append("category", fields.category);
+  if (fields.name !== undefined) form.append("name", fields.name);
+  if (fields.priceUzs !== undefined) form.append("price_uzs", String(fields.priceUzs));
+  for (const key of MATERIAL_FIELD_KEYS) {
+    const v = fields[key];
+    if (v !== undefined && v !== null) form.append(key, String(v));
+  }
+  return form;
+}
+
+export async function listMyMaterials(): Promise<SellerMaterial[]> {
+  return apiClient<SellerMaterial[]>("/seller/materials");
+}
+
+/** Add a material to the caller's shop; it waits for an admin. Only paint may come without a photo. */
+export async function addMyMaterial(file: File | null, input: SellerMaterialInput): Promise<SellerMaterial> {
+  return apiClient<SellerMaterial>("/seller/materials", { method: "POST", body: materialForm(input, file) });
+}
+
+/** Only the fields given are sent. A new photo is refused once approved; a price or property
+ *  change on an approved row sends it back to review. */
+export async function updateMyMaterial(
+  id: string,
+  patch: Partial<SellerMaterialInput>,
+  file?: File | null,
+): Promise<SellerMaterial> {
+  return apiClient<SellerMaterial>(`/seller/materials/${encodeURIComponent(id)}`, {
+    method: "PATCH", body: materialForm(patch, file),
+  });
+}
+
+/** A pending/rejected row is deleted; an approved one is taken out of the shop. */
+export async function deleteMyMaterial(id: string): Promise<void> {
+  return apiClient<void>(`/seller/materials/${encodeURIComponent(id)}`, { method: "DELETE" });
 }
 
 // ---------- Admin moderation ----------
@@ -211,13 +373,63 @@ export interface PendingQueue {
   ustalar?: PendingUsta[];
   /** Absent on a server that predates seller wallpapers. */
   wallpapers?: Wallpaper[];
+  /** Shops' tile and parquet/laminate (2026-12-12); absent on an older server. */
+  materials?: PendingMaterial[];
+}
+
+/** A shop's own tile or parquet/laminate waiting for review. */
+export interface PendingMaterial {
+  id: string;
+  category: "plitka" | "parket" | "laminat" | string;
+  name: string;
+  price_uzs: number;
+  image_url: string | null;
+  status: ModerationStatus;
+  moderation_note: string | null;
+  /** Tile: glossy | matte. Paint: matte | satin | glossy. */
+  finish: "glossy" | "matte" | "satin" | null;
+  tile_w_mm: number | null;
+  tile_h_mm: number | null;
+  surface: "pol" | "devor" | "both" | null;
+  /** Parquet / laminate only, optional. */
+  thickness_mm: number | null;
+  /** Parquet / laminate only: the floor area its photo shows, mm. */
+  face_w_mm?: number | null;
+  face_h_mm?: number | null;
+  /** Paint (2026-12-14): sold by the can, `price_uzs` is the can's price; finish matte|satin|glossy. */
+  unit?: string | null;
+  color_hex?: string | null;
+  pack_qty?: number | null;
+  pack_unit?: "litr" | "kg" | string | null;
+  coverage_m2?: number | null;
+  consumption_m2?: number | null;
+  brand?: string | null;
+  /** Door / window (2026-12-14), sold by the piece: size in mm, a door's kind and use, a
+   *  window's opening scheme, frame material and panes. */
+  width_mm?: number | null;
+  height_mm?: number | null;
+  door_kind?: string | null;
+  door_use?: string | null;
+  window_opening?: string | null;
+  frame_material?: string | null;
+  glazing?: number | null;
+  smeta_key?: string | null;
+  cable_mm2?: number | null;
+  panel_modules?: number | null;
+  volume_l?: number | null;
+  body_material?: string | null;
+  sections?: number | null;
+  heat_w?: number | null;
+  created_at: string;
+  store_id: string;
+  store_name: string | null;
 }
 
 export async function getPendingQueue(): Promise<PendingQueue> {
   return apiClient<PendingQueue>("/admin/moderation/pending");
 }
 
-export type ModerationTarget = "stores" | "furniture" | "ustalar" | "wallpapers";
+export type ModerationTarget = "stores" | "furniture" | "ustalar" | "wallpapers" | "materials";
 
 export async function approvePending(target: ModerationTarget, id: string): Promise<void> {
   return apiClient<void>(`/admin/moderation/${target}/${id}/approve`, { method: "POST" });

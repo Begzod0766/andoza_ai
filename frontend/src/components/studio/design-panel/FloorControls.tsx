@@ -6,9 +6,10 @@ import {
   floorPatternDef, type FloorPatternDef, type FloorPatternId, type FloorPatternSettings,
 } from "@/lib/floorGeometry";
 import {
-  trimProfilesOf, trimProfileSvgPath, resolveTrim, roomSkirting,
+  trimProfilesOf, trimProfileSvgPath, resolveTrim, roomSkirting, trimFromProduct,
   TRIM_HEIGHT_RANGE_MM, TRIM_WIDTH_RANGE_MM, trimLabel, type TrimProfileDef,
 } from "@/lib/trimProfiles";
+import { ShopPickList } from "./ShopPickList";
 import { FLOOR_COLORS } from "@/pages/studio/three-d/constants";
 import { useRoomStore } from "@/store/roomStore";
 import { effectiveRoomType } from "@/lib/roomType";
@@ -57,6 +58,13 @@ export function FloorPatternGroup() {
     const kept: FloorPatternSettings = {};
     const carried = prev?.textureUrl ?? floorTexture ?? null;
     if (carried) kept.textureUrl = carried;
+    // A shop product's photo keeps what goes with it: which product it is (so another pick can
+    // take it off), its turn on the plank and its roughness (lib/shopSurfaceTexture).
+    if (prev?.shopMaterialId && prev.textureUrl) {
+      kept.shopMaterialId = prev.shopMaterialId;
+      if (prev.textureRotation !== undefined) kept.textureRotation = prev.textureRotation;
+      if (prev.roughness !== undefined) kept.roughness = prev.roughness;
+    }
     setDesignState({
       floorPattern: { id, settings: kept },
       floorConfigured: true,
@@ -126,6 +134,10 @@ export function FloorPatternGroup() {
  * "never touched" and still draws the default board, `null` is off, and an
  * object is an explicit choice. Picking any profile while it is off turns it
  * back on, so the thumbnails double as the add control.
+ *
+ * Under the sliders, the shops' plinths (2026-12-14): picking one prices the skirting at it and
+ * gives the board its height, thickness and colour; the profile stays the user's. Changing the
+ * profile or a slider keeps the colour.
  */
 export function SkirtingGroup() {
   const { t } = useTranslation();
@@ -143,8 +155,10 @@ export function SkirtingGroup() {
 
   /** Switching profile adopts that profile's own catalogue sizes, the same way
    *  picking a laying pattern resets the plank dimensions above. */
+  const color = active.color ? { color: active.color } : {};
+
   function pick(def: TrimProfileDef) {
-    setDesignState({ skirting: { id: def.id, heightMm: def.defaultHeightMm, widthMm: def.defaultWidthMm } });
+    setDesignState({ skirting: { id: def.id, heightMm: def.defaultHeightMm, widthMm: def.defaultWidthMm, ...color } });
   }
 
   function patch(p: { heightMm?: number; widthMm?: number }) {
@@ -153,6 +167,7 @@ export function SkirtingGroup() {
         id: active.def.id,
         heightMm: Math.round(active.heightM * 1000),
         widthMm: Math.round(active.widthM * 1000),
+        ...color,
         ...p,
       },
     });
@@ -202,6 +217,19 @@ export function SkirtingGroup() {
               label={t("studio.dp.width")} unit={` ${t("studio.dp.unit_mm")}`} min={wRange.min} max={wRange.max} step={1}
               value={Math.round(active.widthM * 1000)}
               onChange={(v) => patch({ widthMm: v })}
+            />
+          </div>
+          <div className="mt-3">
+            <ShopPickList
+              smetaKey="plintus"
+              title={t("studio.dokondan_tanlang")}
+              onPick={(product) => setDesignState({
+                skirting: trimFromProduct({
+                  id: active.def.id,
+                  heightMm: Math.round(active.heightM * 1000),
+                  widthMm: Math.round(active.widthM * 1000),
+                }, "skirting", product),
+              })}
             />
           </div>
           <button

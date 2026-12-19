@@ -115,6 +115,39 @@ export const MATERIAL_CATEGORIES: LabelledOption[] = [
   { id: "hdf", labelKey: "dokon.admin.category.hdf" },
   { id: "kromka", labelKey: "dokon.admin.category.kromka" },
   { id: "furnitura", labelKey: "dokon.admin.category.furnitura" },
+  // A shop's own ceiling materials (2026-12-14), each named as the estimate line it prices.
+  { id: "natyajnoy", labelKey: "dokon.admin.category.natyajnoy" },
+  { id: "gipsokarton", labelKey: "dokon.admin.category.gipsokarton" },
+  { id: "profil", labelKey: "dokon.admin.category.profil" },
+  { id: "led_lenta", labelKey: "dokon.admin.category.led_lenta" },
+  { id: "galtel", labelKey: "dokon.admin.category.galtel" },
+  // A shop's own electrical products (2026-12-14); the variant is the row's smeta key.
+  { id: "rozetka", labelKey: "dokon.admin.category.rozetka" },
+  { id: "vyklyuchatel", labelKey: "dokon.admin.category.vyklyuchatel" },
+  { id: "kabel", labelKey: "dokon.admin.category.kabel" },
+  { id: "shchit", labelKey: "dokon.admin.category.shchit" },
+  { id: "chiroq", labelKey: "dokon.admin.category.chiroq" },
+  // A shop's own plumbing parts (2026-12-14); the variant is the row's smeta key.
+  { id: "smesitel", labelKey: "dokon.admin.category.smesitel" },
+  { id: "sifon", labelKey: "dokon.admin.category.sifon" },
+  { id: "sochiq_quritgich", labelKey: "dokon.admin.category.sochiq_quritgich" },
+  { id: "boyler", labelKey: "dokon.admin.category.boyler" },
+  { id: "installyatsiya", labelKey: "dokon.admin.category.installyatsiya" },
+  { id: "santex_qism", labelKey: "dokon.admin.category.santex_qism" },
+  // A shop's own skirting boards and radiators (2026-12-14).
+  { id: "plintus", labelKey: "dokon.admin.category.plintus" },
+  { id: "radiator", labelKey: "dokon.admin.category.radiator" },
+  // A shop's own building materials (2026-12-14), each named as the estimate key it prices.
+  { id: "suvoq", labelKey: "dokon.admin.category.suvoq" },
+  { id: "shpatlyovka", labelKey: "dokon.admin.category.shpatlyovka" },
+  { id: "grunt", labelKey: "dokon.admin.category.grunt" },
+  { id: "plitka_yelimi", labelKey: "dokon.admin.category.plitka_yelimi" },
+  { id: "zatirka", labelKey: "dokon.admin.category.zatirka" },
+  { id: "gidro_mastika", labelKey: "dokon.admin.category.gidro_mastika" },
+  { id: "gidro_lenta", labelKey: "dokon.admin.category.gidro_lenta" },
+  { id: "skinali", labelKey: "dokon.admin.category.skinali" },
+  { id: "styajka", labelKey: "dokon.admin.category.styajka" },
+  { id: "silikon", labelKey: "dokon.admin.category.silikon" },
 ];
 
 export const MATERIAL_UNITS: LabelledOption[] = [
@@ -172,6 +205,8 @@ export const SMETA_KEYS: SmetaKeyOption[] = [
   { id: "led_lenta", labelKey: "dokon.admin.smeta_key.led_lenta", packUnit: "m" },
   { id: "kabel", labelKey: "dokon.admin.smeta_key.kabel", packUnit: null, unit: "m" },
   { id: "galtel", labelKey: "dokon.admin.smeta_key.galtel", packUnit: "m" },
+  // A stretch-ceiling film (2026-12-14), per m²; priced only when picked in the Studio.
+  { id: "natyajnoy", labelKey: "dokon.admin.smeta_key.natyajnoy", packUnit: "m2" },
   // Tile work and waterproofing (spec 2026-11-10)
   { id: "plitka_yelimi", labelKey: "dokon.admin.smeta_key.plitka_yelimi", packUnit: "kg" },
   { id: "zatirka", labelKey: "dokon.admin.smeta_key.zatirka", packUnit: "kg" },
@@ -195,6 +230,8 @@ export const SMETA_KEYS: SmetaKeyOption[] = [
   // A wall-hung toilet's frame and a water heater (2026-11-13): sold by the piece
   { id: "installyatsiya", labelKey: "dokon.admin.smeta_key.installyatsiya", packUnit: null, unit: "dona" },
   { id: "boyler", labelKey: "dokon.admin.smeta_key.boyler", packUnit: null, unit: "dona" },
+  // A shop's radiator (2026-12-14): sold by the piece, priced only when picked in the Studio
+  { id: "radiator", labelKey: "dokon.admin.smeta_key.radiator", packUnit: null, unit: "dona" },
   // A washing machine's tap and trap (2026-11-13): sold by the piece
   { id: "kran_kir", labelKey: "dokon.admin.smeta_key.kran_kir", packUnit: null, unit: "dona" },
   { id: "sifon_kir", labelKey: "dokon.admin.smeta_key.sifon_kir", packUnit: null, unit: "dona" },

@@ -21,8 +21,9 @@ from sqlalchemy.orm import joinedload, selectinload
 from app.core.storage import public_url
 from app.models.furniture import Furniture
 from app.models.material import Material
+from app.models.store import material_live
 from app.models.wallpaper import Wallpaper
-from app.services.smeta import BOARD_FLOOR_KEY, WallpaperRoll, _price_per, furniture_catalog_key, wallpaper_catalog_key
+from app.services.smeta import _SOLD_BY_PACK_UNITS, BOARD_FLOOR_KEY, WallpaperRoll, _price_per, furniture_catalog_key, wallpaper_catalog_key
 
 
 def _id_of(store: Any) -> str | None:
@@ -43,6 +44,8 @@ _PIECE_KEYS = frozenset({
     "hisoblagich_suv", "filtr_suv", "reduktor", "klapan_teskari", "gipsokarton_nam",
     # The wall devices and the cooker line's breaker (2026-11-18).
     "rozetka", "rozetka_2", "rozetka_media", "rozetka_kuch", "vyklyuchatel", "vyklyuchatel_2", "shchit", "avtomat_32",
+    # A shop's radiator (2026-12-14), priced only when picked.
+    "radiator",
 })
 
 
@@ -52,6 +55,10 @@ def unit_cost(material: Material) -> float:
     # Something bought by the piece (a fan, a towel rail) is priced by the piece in the estimate
     # whatever pack its row names: divided by a pack, a dearer one looked the cheapest.
     if material.smeta_key in _PIECE_KEYS:
+        return float(material.price_uzs)
+    # Priced per the very unit its pack counts in (paint per litre that names its can size):
+    # the price is already per unit.
+    if material.pack_unit is not None and str(material.unit) == str(material.pack_unit):
         return float(material.price_uzs)
     pack = float(material.pack_qty) if material.pack_qty else 0.0
     return material.price_uzs / pack if pack > 0 else float(material.price_uzs)
@@ -92,6 +99,21 @@ def tile_size_mm(name: str) -> tuple[int, int] | None:
     return (min(a, b), max(a, b))
 
 
+def material_tile_size(m: Any) -> tuple[int, int] | None:
+    """A tile's size in mm, short side first: the size its shop stated (2026-12-12), else
+    the one its name gives (``tile_size_mm``)."""
+    w, h = getattr(m, "tile_w_mm", None), getattr(m, "tile_h_mm", None)
+    if w and h:
+        return (min(int(w), int(h)), max(int(w), int(h)))
+    return tile_size_mm(m.name_uz)
+
+
+def tile_surfaces(m: Any) -> tuple[str, ...]:
+    """The surfaces a tile may price: its own, both for 'both' or for a tile that names none."""
+    s = getattr(m, "surface", None)
+    return ("pol", "devor") if s in (None, "both") else (s,)
+
+
 def tile_size_key(size: tuple[int, int]) -> str:
     """The ``catalog`` key of the median shop tile of *size* (short side first, mm)."""
     return f"finish:plitka:{size[0]}x{size[1]}"
@@ -111,7 +133,13 @@ def pick_median_finishes(materials: Iterable[Material]) -> dict[str, Material]:
     groups: dict[str, list[Material]] = {}
     for m in materials:
         units = FINISH_UNITS.get(str(m.category))
-        if not units or str(m.unit) not in units or not m.is_active:
+        if not units or not m.is_active:
+            continue
+        # A shop's paint is sold by the litre can (2026-12-14): it joins by its price per litre.
+        # A kg can's price is not a litre price, so it stays out.
+        litre_can = m.category == "boyoq" and str(m.unit) in _SOLD_BY_PACK_UNITS \
+            and getattr(m, "pack_unit", None) == "litr" and (m.pack_qty or 0) > 0
+        if str(m.unit) not in units and not litre_can:
             continue
         if m.category == "boyoq" and _ENAMEL.search(m.name_uz or ""):
             continue
@@ -119,9 +147,16 @@ def pick_median_finishes(materials: Iterable[Material]) -> dict[str, Material]:
         if m.category in ("laminat", "parket"):
             # A parquet pattern's stand-in: every board floor, see smeta.BOARD_FLOOR_KEY.
             groups.setdefault(BOARD_FLOOR_KEY, []).append(m)
-        size = tile_size_mm(m.name_uz) if m.category == "plitka" else None
+        size = material_tile_size(m) if m.category == "plitka" else None
         if size is not None:
             groups.setdefault(tile_size_key(size), []).append(m)
+        if m.category == "plitka":
+            # The same groups per surface, so a wall-only tile never prices a floor (and the
+            # reverse); the plain keys above keep every tile, as before.
+            for surface in tile_surfaces(m):
+                groups.setdefault(f"finish:plitka@{surface}", []).append(m)
+                if size is not None:
+                    groups.setdefault(f"{tile_size_key(size)}@{surface}", []).append(m)
     return {
         key: sorted(items, key=unit_cost)[(len(items) - 1) // 2]
         for key, items in groups.items()
@@ -237,7 +272,7 @@ async def load_estimate_catalog(db: Any, room: Any = None) -> dict[str, Any]:
             select(Material)
             .options(selectinload(Material.store))
             .where(
-                Material.is_active.is_(True),
+                material_live(),
                 or_(Material.smeta_key.is_not(None), Material.category.in_([*FINISH_UNITS, "santexnika"])),
             )
         )

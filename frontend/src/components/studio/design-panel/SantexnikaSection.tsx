@@ -8,6 +8,8 @@ import { plumbingSummary, roomRiser } from "@/lib/plumbingRuns";
 import { routeOf } from "@/lib/pipeScheme";
 import { isElectricRail, withRailPoints } from "@/lib/towelRail";
 import { ShopPickList } from "./ShopPickList";
+import { plumbingPartKeys, WATER_INLET_KEYS, type PlumbingSmetaKey } from "@/lib/plumbingParts";
+import type { TKey } from "@/i18n";
 import { PlumbingFixtures } from "./PlumbingFixtures";
 import { WallChips } from "./WallChips";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
@@ -102,6 +104,26 @@ export function SantexnikaSection({ part, bathroom = false }: {
   const [extraOpen, setExtraOpen] = useState(false);
 
   const byId = new Map(catalog.map((c) => [c.id, c]));
+  // The parts the estimate prices for the room's fixtures and machines (2026-12-14): a shop list for each.
+  const partKeys = plumbingPartKeys({
+    fixtures: furniture.map((f) => {
+      const row = byId.get(f.furniture_id);
+      const name = row?.name_uz ?? f.name ?? f.furniture_id;
+      return { role: inferRole(row?.category ?? null, name), name };
+    }),
+    kitchen, kitchenSinks: sinks.length, machines: washingMachines.length, dishwashers: dishwashers.length,
+    floorDrain: floorDrain === true,
+  });
+  /** «Do'kondan: Rakovina smesiteli»: a shop list for one plumbing part (seller catalogue step 5). */
+  const partList = (key: PlumbingSmetaKey) => (
+    <ShopPickList key={key} smetaKey={key}
+      title={t("studio.santexnika.part_shop", { name: t(`dokon.admin.smeta_key.${key}` as TKey) })} />
+  );
+  /** A picked rail's colour tints the 3D rails of its kind (towelRail.railColour); cleared with the pick. */
+  const railPick = (kind: "water" | "electric") => (product: { color_hex?: string | null } | null) => {
+    const { [kind]: _old, ...rest } = useRoomStore.getState().designState.railColors ?? {};
+    setDesignState({ railColors: product?.color_hex ? { ...rest, [kind]: product.color_hex } : rest });
+  };
   // A floor drain is offered only with a shower in the room (spec 2026-11-13).
   const hasShower = furniture.some((f) => {
     const row = byId.get(f.furniture_id);
@@ -296,6 +318,7 @@ export function SantexnikaSection({ part, bathroom = false }: {
         <p className="text-[11px] text-ink-muted">
           {t(collector ? "studio.santexnika.water_scheme_collector_hint" : "studio.santexnika.water_scheme_tee_hint")}
         </p>
+        {collector && partList("kollektor")}
       </div>
       <label className="flex items-center gap-2 text-[12px] text-ink">
         <input type="checkbox" checked={pipesInWall !== false} onChange={(e) => setDesignState({ pipesInWall: e.target.checked })} />
@@ -313,6 +336,7 @@ export function SantexnikaSection({ part, bathroom = false }: {
         <input type="checkbox" checked={waterInlet === true} onChange={(e) => setDesignState({ waterInlet: e.target.checked })} />
         {t("studio.santexnika.water_inlet")}
       </label>
+      {waterInlet === true && WATER_INLET_KEYS.map(partList)}
 
       <p className="text-[11px] font-medium text-ink">
         {t("studio.santexnika.summary", { dp: sum.drain.points, dm: formatDecimal(sum.drain.m, 1), wp: sum.water.points, wm: formatDecimal(sum.water.m, 1) })}
@@ -357,14 +381,17 @@ export function SantexnikaSection({ part, bathroom = false }: {
         ],
       )}
       {/* A shop product of the user's own for each kind of rail in the room (2026-11-15). */}
-      {towelRails.some((r) => !isElectricRail(r)) && <ShopPickList smetaKey="sochiq_quritgich" title={t("studio.santexnika.rail_shop")} />}
-      {towelRails.some(isElectricRail) && <ShopPickList smetaKey="sochiq_quritgich_el" title={t("studio.santexnika.rail_shop_el")} />}
+      {towelRails.some((r) => !isElectricRail(r)) && <ShopPickList smetaKey="sochiq_quritgich" title={t("studio.santexnika.rail_shop")} onPick={railPick("water")} />}
+      {towelRails.some(isElectricRail) && <ShopPickList smetaKey="sochiq_quritgich_el" title={t("studio.santexnika.rail_shop_el")} onPick={railPick("electric")} />}
+      {/* The shop's mixers, traps, hoses, frames and machine taps for the parts the room needs (2026-12-14). */}
+      {partKeys.map(partList)}
 
       <label className="flex items-center gap-2 text-[12px] text-ink">
         {/* Off unless ticked: the estimate reads only an exact true (smeta.py _water_heater_lines). */}
         <input type="checkbox" checked={waterHeater === true} onChange={(e) => setDesignState({ waterHeater: e.target.checked })} />
         {t("studio.santexnika.water_heater")}
       </label>
+      {waterHeater === true && partList("boyler")}
       {/* No wall takes the heater (2026-11-18): it is priced but cannot be drawn, so say so. */}
       {boilerHomeless && (
         <p role="alert" className="text-[11px] text-red-500">{t("studio.santexnika.boiler_homeless")}</p>
@@ -387,6 +414,10 @@ export function SantexnikaSection({ part, bathroom = false }: {
         </div>
       ))}
 
+      {/* The shops' sanitary silicone and, in a bathroom, its waterproofing (seller catalogue step 7). */}
+      <ShopPickList smetaKey="silikon" title={t("studio.dp.shop_silicone")} />
+      {bathroom && <ShopPickList smetaKey="gidro_mastika" title={t("studio.dp.shop_mastic")} />}
+      {bathroom && <ShopPickList smetaKey="gidro_lenta" title={t("studio.dp.shop_tape")} />}
       {bathroom && (
         <label className="flex items-center gap-2 text-[12px] text-ink">
           {/* On unless switched off: the estimate reads only an exact false (smeta.py _fan_lines). */}

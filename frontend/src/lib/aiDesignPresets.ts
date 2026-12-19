@@ -115,10 +115,13 @@ const STUDY_SET: Kind[] = ['yozuv_stoli', 'ish_stuli', 'javon', 'kabinet_kreslo'
 const BALCONY_SET: Kind[] = ['kichik_stol', 'orindiq', 'orindiq']
 /** A bathroom: nothing but a bath cabinet, and only one made for a bathroom. */
 const BATHROOM_SET: Kind[] = ['hammom_shkafi']
+/** A hallway: a wardrobe and a seat, not the living room's sofa. */
+const HALLWAY_SET: Kind[] = ['garderob', 'orindiq']
 
 /** The set a room type takes instead of the preset's living room. A room type not here keeps the preset's. */
 const ROOM_SETS: Partial<Record<string, Kind[]>> = {
   yotoqxona: BEDROOM_SET, bolalar: KIDS_SET, oshxona: KITCHEN_SET, kabinet: STUDY_SET, balkon: BALCONY_SET, hammom: BATHROOM_SET,
+  ofis: STUDY_SET, sinf: STUDY_SET, dahliz: HALLWAY_SET,
 }
 
 /** A kitchen and a bathroom get a tile floor whatever the style: the backend's wet-room rule. */
@@ -138,7 +141,10 @@ const mountOf = (type: string) => LIGHT_TYPES.find((t) => t.id === type)?.mount
 
 export function bathroomWalls(walls: AiDesignPlan['walls']): AiDesignPlan['walls'] {
   const main = walls.main
-  return main?.type === 'oboy' ? { ...walls, main: { type: 'paint', color: main.base_color } } : walls
+  if (main?.type === 'oboy') return { ...walls, main: { type: 'paint', color: main.base_color } }
+  // A shop wallpaper is no bathroom's either: painted its own main colour instead.
+  if (main?.type === 'shop_oboy') return { ...walls, main: { type: 'paint', color: main.colors[0] ?? '#f2f0eb' } }
+  return walls
 }
 
 export function bathroomLights(lights: AiDesignPlan['lights']): AiDesignPlan['lights'] {

@@ -5,16 +5,19 @@ from datetime import datetime
 
 from sqlalchemy import (
     BigInteger,
+    Boolean,
     CheckConstraint,
     DateTime,
     ForeignKey,
+    Integer,
     Numeric,
     String,
     Text,
     UniqueConstraint,
     func,
 )
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy import false as sa_false
+from sqlalchemy.dialects.postgresql import ARRAY, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
@@ -88,6 +91,11 @@ class Wallpaper(Base):
         comment="Fixed panel height in cm — mural-style oboy sold as one "
                 "piece rather than a roll (e.g. a photo wallpaper panel)",
     )
+    rapport_cm: Mapped[float | None] = mapped_column(
+        Numeric(6, 1),
+        nullable=True,
+        comment="Pattern repeat height in cm",
+    )
     total_length_m: Mapped[float | None] = mapped_column(
         Numeric(6, 2),
         nullable=True,
@@ -118,6 +126,23 @@ class Wallpaper(Base):
     # Uniqueness is the (sha256, kind) pair (see __table_args__), so the same
     # image can still be added to a different panel's library.
     sha256: Mapped[str] = mapped_column(String(64), index=True, nullable=False)
+    flattened: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        default=False,
+        server_default=sa_false(),
+        comment="«Fotoni tekislash» is on: the stored picture is the photo with its own light "
+                "evened out; the picture as uploaded is kept at wallpapers/pre-flatten/… "
+                "(app.services.wallpaper_photo)",
+    )
+    image_rev: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        default=0,
+        server_default="0",
+        comment="Bumped each time the picture is rewritten in place; the public URL carries it "
+                "as ?v= because /media is served immutable",
+    )
     uploaded_by: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True),
         ForeignKey("users.id", ondelete="SET NULL"),
@@ -137,6 +162,13 @@ class Wallpaper(Base):
     moderation_note: Mapped[str | None] = mapped_column(
         String(300), nullable=True, comment="Why an admin rejected it, shown to the shop owner"
     )
+    # What the AI designer knows of the picture (spec 2026-12-18, app.services.product_description):
+    # its dominant colours, dominant first; a pattern kind (PATTERNS) when a vision pass ran; light/mid/dark.
+    # All null until described; an undescribed product is still offered by name.
+    ai_colors: Mapped[list[str] | None] = mapped_column(ARRAY(String(7)), nullable=True)
+    ai_pattern: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    ai_tone: Mapped[str | None] = mapped_column(String(8), nullable=True)
+    ai_described_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         server_default=func.now(),

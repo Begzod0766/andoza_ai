@@ -14,7 +14,8 @@ const one: Backsplash = { id: 'f1', wallId: 'A', material: 'tile', startMm: 0, l
 
 function controls(value: Backsplash[] | undefined, targetWall = 'B', setWall?: string | null) {
   const onChange = vi.fn()
-  render(<BacksplashControls geometry={geometry} ceilingMm={2700} targetWall={targetWall} value={value} onChange={onChange} setWall={setWall} />)
+  // The shops' glass and tile-work lists ask the server (react-query, seller catalogue step 7).
+  render(<QueryClientProvider client={new QueryClient()}><BacksplashControls geometry={geometry} ceilingMm={2700} targetWall={targetWall} value={value} onChange={onChange} setWall={setWall} /></QueryClientProvider>)
   return onChange
 }
 const last = (fn: ReturnType<typeof vi.fn>) => fn.mock.calls.at(-1)![0] as Backsplash[]

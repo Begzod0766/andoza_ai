@@ -1,3 +1,4 @@
+import { isOfferedFurniture } from "@/lib/catalogOffer";
 /**
  * Chiroqlar panel — pick a fixture, drop it in, tune it.
  *
@@ -22,9 +23,11 @@ import { nanoid } from 'nanoid'
 import { useRoomStore } from '@/store/roomStore'
 import type { PlacedLight } from '@/store/roomStore'
 import { LightSymbol } from '@/lib/catalogIcons'
+import { ShopPickList } from '@/components/studio/design-panel/ShopPickList'
 import { nextLightPositionMm } from '@/lib/placement'
 import { addFromCorner, catalogPick } from '@/features/studio/placeAt'
 import { catalogLamps } from '@/lib/furnitureRoomFit'
+import { PLACEMENT_LABELS } from '@/lib/furnitureCatalog'
 import {
   LIGHT_TYPES,
   LIGHT_LIMITS,
@@ -65,7 +68,7 @@ export function LightPanel({ selectedId, onSelect, armedType, onArm, planMode }:
   const clearLights = useRoomStore((s) => s.clearLights)
   const catalogFurniture = useRoomStore((s) => s.catalogFurniture)
   const shopLamps = React.useMemo(
-    () => [...catalogLamps(catalogFurniture, 'shift'), ...catalogLamps(catalogFurniture, 'devor')],
+    () => { const offered = catalogFurniture.filter(isOfferedFurniture); return [...catalogLamps(offered, 'shift'), ...catalogLamps(offered, 'devor'), ...catalogLamps(offered, 'pol')] },
     [catalogFurniture],
   )
 
@@ -159,7 +162,7 @@ export function LightPanel({ selectedId, onSelect, armedType, onArm, planMode }:
                   : null}
                 <span className="mt-1 text-[11px] font-semibold text-gray-800 leading-tight">{f.name_uz}</span>
                 <span className="text-[9px] text-gray-500 leading-tight">
-                  {t(f.placement === 'shift' ? 'studio.lib.placement.shift' : 'studio.lib.placement.devor')}
+                  {t(PLACEMENT_LABELS[f.placement ?? 'pol'])}
                 </span>
               </button>
             ))}
@@ -394,6 +397,10 @@ function LightSettings({ light, ceilingHeight, onPatch, onDelete }: {
           onReset={light.tiltRad === undefined ? undefined : () => onPatch({ tiltRad: undefined })}
         />
       )}
+
+      {/* A shop's fixture of this type (2026-12-14): the estimate prices lights by type, so the
+          pick holds for every light of this type in the room. */}
+      <ShopPickList smetaKey={`light:${t.id}`} title={tr('studio.light.shop_pick', { name: tr(t.nameKey) })} />
 
       <button
         onClick={onDelete}

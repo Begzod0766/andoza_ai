@@ -26,10 +26,13 @@ from app.models.apartment import Apartment
 from app.models.electrical import RoomElectrical
 from app.models.furniture import Furniture
 from app.models.material import Material
+from app.models.store import material_approved, material_live
 from app.models.norm import Norm
 from app.models.room import Room
 from app.schemas.estimate import EstimateResponse
 from app.services.ai_builder import RoomDraft, run_ai_builder
+from app.core.storage import absolute_media_url, public_url
+from app.services.ai_design_shop import ShopCatalog
 from app.services.ai_designer import DesignError, design_room, owned_roles, room_type_in_prompt
 from app.services.design_image import (
     DESIGN_IMAGE_TYPES,
@@ -50,7 +53,7 @@ from app.services.pinterest_pin import (
     resolve_pin_id,
 )
 from app.services.estimate_catalog import load_estimate_catalog
-from app.services.smeta import compute_estimate
+from app.services.smeta import compute_estimate, picked_product_ids
 
 log = structlog.get_logger(__name__)
 router = APIRouter(tags=["ai"])
@@ -75,7 +78,7 @@ async def _get_owned_room(room_id: uuid.UUID, user_id: Any, db: DbSession) -> Ro
 async def _load_all_materials(db: DbSession) -> dict[str, list[dict]]:
     """Return {category: [{id, name_uz, unit, price_uzs, color_hex}]} for all active materials."""
     result = await db.execute(
-        select(Material).where(Material.is_active.is_(True))
+        select(Material).where(material_live())
     )
     by_cat: dict[str, list[dict]] = {}
     for m in result.scalars().all():
@@ -137,8 +140,24 @@ async def _load_wiring_meters(room_id: uuid.UUID, db: DbSession) -> float | None
 # AI designer — a whole-room design from one sentence
 # ---------------------------------------------------------------------------
 
+class AiDesignAvoid(BaseModel):
+    """A design the user has already seen for this request, as «Boshqa variant» sends it back: the
+    next one is to differ from it. Ids are the shop's product ids from the plan, never the menu labels."""
+    wall_color: str | None = Field(default=None, max_length=9)
+    paint_id: str | None = Field(default=None, max_length=64)
+    wallpaper_id: str | None = Field(default=None, max_length=64)
+    accent_wall: str | None = Field(default=None, max_length=12)
+    accent_color: str | None = Field(default=None, max_length=9)
+    floor_id: str | None = Field(default=None, max_length=64)
+    floor_type: str | None = Field(default=None, max_length=20)
+    # Each name short: these reach the model's prompt (variant_lines keeps only known light types too).
+    lights: list[Annotated[str, Field(max_length=60)]] = Field(default_factory=list, max_length=8)
+
+
 class AiDesignRequest(BaseModel):
     prompt: str = Field(min_length=3, max_length=500)
+    # «Boshqa variant»: the designs this request already gave, newest last (spec 2026-12-18).
+    avoid: list[AiDesignAvoid] = Field(default_factory=list, max_length=5)
     # The room's kind as the studio has it, which may be newer than the stored rooms.room_type.
     # Used to put the pieces made for that kind of room first in the catalog the model sees;
     # left out or unknown, the stored type is used (see _design_room_type).
@@ -191,14 +210,57 @@ def _room_summary(room: Room, room_type: str | None) -> dict:
     }
 
 
-async def _run_design(
-    room: Room, prompt: str, room_type: str | None, db: DbSession, user_id: str,
-    image: PreparedImage | None = None,
-) -> dict:
-    """The designer's plan for *room*, as both /ai-design endpoints answer it: the live
-    catalog, the room's summary, and the model's errors turned into HTTP ones."""
-    from app.services.llm import BudgetExceededError
+async def _load_shop_catalog(db: DbSession, request: Request | None) -> ShopCatalog:
+    """The shop's wallpapers, floors and paints the designer may offer (spec 2026-12-18): seller
+    wallpapers only, floors with a 3D face, live paints. Each as the plan carries it."""
+    from app.schemas.material import MaterialOut
+    from app.services import product_description as pd
+    from app.services.wallpaper_photo import served_url
 
+    def media(key: str | None) -> str | None:
+        if not key:
+            return None
+        return absolute_media_url(request, key) if request is not None else public_url(key)
+
+    def num(v):
+        return float(v) if v is not None else None
+
+    wallpapers = [
+        {
+            "id": str(w.id), "name": w.name, "store_name": w.store.name if w.store else None,
+            "price_uzs": w.price_uzs, "unit": "rulon", "url": served_url(media(w.storage_key), w.image_rev),
+            "width_cm": num(w.width_cm), "rapport_cm": num(w.rapport_cm),
+            "colors": list(w.ai_colors or []), "ai_pattern": w.ai_pattern, "tone": w.ai_tone,
+        }
+        for w in (await db.execute(pd.eligible_wallpapers_query())).scalars().all()
+    ]
+    floors = []
+    for m in (await db.execute(pd.eligible_floors_query())).scalars().all():
+        if not pd.has_face(m):
+            continue
+        out = MaterialOut.model_validate(m).model_copy(update={"store_name": m.store.name if m.store else None})
+        floors.append({
+            "id": str(m.id), "name": m.name_uz, "store_name": out.store_name, "price_uzs": m.price_uzs,
+            "unit": m.unit, "category": m.category, "image_url": m.image_url or m.texture_url,
+            "tile_w_mm": m.tile_w_mm, "tile_h_mm": m.tile_h_mm,
+            "colors": list(m.ai_colors or []), "ai_pattern": m.ai_pattern, "tone": m.ai_tone,
+            "material": out.model_dump(mode="json"),
+        })
+    paints = [
+        {
+            "id": str(m.id), "name": m.name_uz, "store_name": m.store.name if m.store else None,
+            "price_uzs": m.price_uzs, "unit": m.unit, "color_hex": m.color_hex, "image_url": m.image_url,
+        }
+        for m in (await db.execute(pd.paints_query())).scalars().all()
+    ]
+    return ShopCatalog(wallpapers=wallpapers, floors=floors, paints=paints)
+
+
+async def load_design_inputs(
+    room: Room, prompt: str, room_type: str | None, db: DbSession, request: Request | None = None,
+) -> tuple[dict, list[dict], ShopCatalog | None]:
+    """What the designer works from: the room's summary, the furniture it may place and the shop's
+    surfaces. Shared by the /ai-design endpoints and the three-variant task (app.tasks.ai_concepts)."""
     # Only pieces with a 3-D model: a shop listing without one (a photo-only demo
     # product, an entry whose GLB is not uploaded yet) cannot be placed in the studio.
     result = await db.execute(
@@ -210,14 +272,34 @@ async def _run_design(
             "placement": f.placement, "styles": list(f.styles or []),
             "footprint_w": float(f.footprint_w) if f.footprint_w else None,
             "footprint_d": float(f.footprint_d) if f.footprint_d else None,
+            "store_id": f.store_id,
         }
         for f in result.scalars().all()
     ]
     summary = _room_summary(room, _design_room_type(room_type, room, prompt))
     state = room.state if isinstance(getattr(room, "state", None), dict) else {}
+    # Every piece counts for what the room already has; only a shop's piece is offered (owner, 2026-12-18).
     summary["owned_roles"] = sorted(owned_roles(state.get("furniture"), {f["id"]: f for f in furniture}))
+    furniture = [{k: v for k, v in f.items() if k != "store_id"} for f in furniture if f["store_id"] is not None]
     try:
-        plan = await design_room(prompt, summary, furniture, user_id=user_id, image=image)
+        shop = await _load_shop_catalog(db, request)
+    except Exception as exc:  # noqa: BLE001 — the shop's products are a bonus: design without them
+        log.warning("ai_design.shop_catalog_failed", error=str(exc))
+        shop = None
+    return summary, furniture, shop
+
+
+async def _run_design(
+    room: Room, prompt: str, room_type: str | None, db: DbSession, user_id: str,
+    image: PreparedImage | None = None, request: Request | None = None, avoid: list[dict] | None = None,
+) -> dict:
+    """The designer's plan for *room*, as both /ai-design endpoints answer it: the live
+    catalog, the room's summary, and the model's errors turned into HTTP ones."""
+    from app.services.llm import BudgetExceededError
+
+    summary, furniture, shop = await load_design_inputs(room, prompt, room_type, db, request)
+    try:
+        plan = await design_room(prompt, summary, furniture, user_id=user_id, image=image, shop=shop, avoid=avoid)
     except BudgetExceededError as exc:
         raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=str(exc))
     except DesignError as exc:
@@ -246,12 +328,16 @@ def _require_ai() -> None:
 async def ai_design(
     room_id: uuid.UUID,
     body: AiDesignRequest,
+    request: Request,
     current_user: Annotated[User, Depends(registered_user("ai_design"))],
     db: DbSession,
 ) -> dict:
     _require_ai()
     room = await _get_owned_room(room_id, current_user.id, db)
-    return await _run_design(room, body.prompt, body.room_type, db, str(current_user.id))
+    return await _run_design(
+        room, body.prompt, body.room_type, db, str(current_user.id), request=request,
+        avoid=[a.model_dump() for a in body.avoid],
+    )
 
 
 @router.post(
@@ -260,6 +346,7 @@ async def ai_design(
 )
 async def ai_design_from_image(
     room_id: uuid.UUID,
+    request: Request,
     current_user: Annotated[User, Depends(registered_user("ai_design"))],
     db: DbSession,
     image: UploadFile = File(...),
@@ -295,7 +382,7 @@ async def ai_design_from_image(
         raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail="Bugungi rasmdan dizayn limiti tugadi")
     log.info("ai_design.image", bytes=len(data), width=prepared.width, height=prepared.height)
     return await _run_design(
-        room, (prompt or "").strip(), room_type, db, str(current_user.id), image=prepared,
+        room, (prompt or "").strip(), room_type, db, str(current_user.id), image=prepared, request=request,
     )
 
 
@@ -361,7 +448,7 @@ async def ai_design_from_pin(
         raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail="Bugungi rasmdan dizayn limiti tugadi")
     log.info("ai_design.pin", pin_id=pin_id, width=prepared.width, height=prepared.height)
     plan = await _run_design(
-        room, (body.prompt or "").strip(), body.room_type, db, str(current_user.id), image=prepared,
+        room, (body.prompt or "").strip(), body.room_type, db, str(current_user.id), image=prepared, request=request,
     )
     return {**plan, "pin_image_url": pin.url}
 
@@ -412,11 +499,11 @@ async def ai_build(
         uuid.UUID(m["id"])
         for mats in materials_by_cat.values()
         for m in mats
-    }
+    } | {uuid.UUID(mid) for mid in picked_product_ids(room)}
     mat_result = await db.execute(
         select(Material)
         .options(selectinload(Material.store))
-        .where(Material.id.in_(material_ids))
+        .where(Material.id.in_(material_ids), material_approved())
     )
     materials_map = {str(m.id): m for m in mat_result.scalars().all()}
 
@@ -516,13 +603,13 @@ async def smeta_ask(
     materials_map_full: dict[str, Material] = {}
 
     surfaces = room.surfaces or {}
-    surface_mat_ids = [v for v in surfaces.values() if v]
+    surface_mat_ids = [v for v in surfaces.values() if v] + picked_product_ids(room)
     if surface_mat_ids:
         mat_uuids = [uuid.UUID(mid) for mid in surface_mat_ids if mid]
         mat_result = await db.execute(
             select(Material)
             .options(selectinload(Material.store))
-            .where(Material.id.in_(mat_uuids))
+            .where(Material.id.in_(mat_uuids), material_approved())
         )
         materials_map_full = {str(m.id): m for m in mat_result.scalars().all()}
 

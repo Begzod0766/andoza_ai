@@ -2,6 +2,7 @@ import { apiClient, BASE_URL, handleUnauthorized, languageHeaders } from "./clie
 import type { CeilingDesignId, CeilingSettings } from "@/lib/ceilingDesigns";
 import type { TrimState } from "@/lib/trimProfiles";
 import type { FurnitureRole } from "@/lib/furnitureRole";
+import type { Material } from "./materials";
 
 // ---------- AI types ----------
 
@@ -40,16 +41,70 @@ export interface DesignTrim {
   cornice: TrimState | null;
 }
 
+/** A seller's wallpaper the AI design chose (spec 2026-12-18): put on like the ring's shop wallpaper pick. */
+export interface AiShopWallpaper {
+  type: "shop_oboy";
+  id: string;
+  name: string;
+  store_name: string | null;
+  price_uzs: number | null;
+  url: string;
+  width_cm: number | null;
+  rapport_cm: number | null;
+  colors: string[];
+  ai_pattern: string | null;
+}
+
+/** A shop floor the AI design chose: laid like a hand pick (applyShopFloorProduct). */
+export interface AiShopFloor {
+  type: "shop_floor";
+  id: string;
+  name: string;
+  store_name: string | null;
+  price_uzs: number | null;
+  unit: string | null;
+  category: string;
+  /** The studio's floor type for it: laminate, parquet or tile. */
+  floor_type: "laminate" | "parquet" | "tile";
+  image_url: string | null;
+  colors: string[];
+  ai_pattern: string | null;
+  material: Material;
+  pattern: null;
+  tint: null;
+}
+
+/** Paint; the server ties it to a shop paint (material_id and the product's name and price) when the shop has one. */
+export interface AiPaint {
+  type: "paint";
+  color: string;
+  material_id?: string;
+  name?: string;
+  store_name?: string | null;
+  price_uzs?: number | null;
+  unit?: string | null;
+  image_url?: string | null;
+}
+
+export type AiPlanFloor = { type: string; pattern: string | null; tint: string | null };
+
+export function isShopFloor(floor: AiPlanFloor | AiShopFloor | null | undefined): floor is AiShopFloor {
+  return floor?.type === "shop_floor";
+}
+
 export interface AiDesignPlan {
   title: string;
   summary: string;
   walls: {
     main?:
-      | { type: "paint"; color: string }
-      | { type: "oboy"; pattern: string; base_color: string; accent_color: string };
+      | AiPaint
+      | { type: "oboy"; pattern: string; base_color: string; accent_color: string }
+      | AiShopWallpaper;
     accent?: { wall: string; color: string };
   };
-  floor: { type: string; pattern: string | null; tint: string | null } | null;
+  floor: AiPlanFloor | AiShopFloor | null;
+  /** Where a shop product was put in as the closest to what was asked, in plain Uzbek. */
+  shop_notes?: string[];
   lights: Array<{ type: string; zone: string }>;
   furniture: Array<{ id: string; name: string; role?: FurnitureRole; zone?: string }>;
   /** The ceiling profile, the skirting and the cornice (a null cornice takes it off). A ready-made
@@ -114,10 +169,25 @@ export async function* aiBuildStream(
 }
 
 /** A whole-room design from one sentence. The plan is only a proposal: nothing is changed until the studio applies it. */
-export async function aiDesign(roomId: string, prompt: string, roomType?: string): Promise<AiDesignPlan> {
+/** A design the user has already seen for a request: «Boshqa variant» sends these back, so the next
+ *  design differs from them (prod 2026-12-18: three identical designs in a row). Shop ids, never labels. */
+export interface AiDesignAvoid {
+  wall_color: string | null;
+  paint_id: string | null;
+  wallpaper_id: string | null;
+  accent_wall: string | null;
+  accent_color: string | null;
+  floor_id: string | null;
+  floor_type: string | null;
+  lights: string[];
+}
+
+export async function aiDesign(
+  roomId: string, prompt: string, roomType?: string, avoid?: AiDesignAvoid[],
+): Promise<AiDesignPlan> {
   return apiClient<AiDesignPlan>(`/rooms/${roomId}/ai-design`, {
     method: "POST",
-    body: JSON.stringify({ prompt, room_type: roomType ?? null }),
+    body: JSON.stringify({ prompt, room_type: roomType ?? null, ...(avoid?.length ? { avoid } : {}) }),
   });
 }
 
@@ -178,4 +248,68 @@ export async function smetaAsk(
     method: "POST",
     body: JSON.stringify({ question }),
   });
+}
+
+// ---------- Three variants with the pictures the AI drew (spec 2026-12-18 «AI o'zi chizgan ilhom») ----------
+
+export type ConceptKind = "safe" | "bold" | "unexpected";
+export const CONCEPT_KINDS: readonly ConceptKind[] = ["safe", "bold", "unexpected"];
+
+export interface AiConceptVariant {
+  kind: ConceptKind;
+  status: "pending" | "drawing" | "planning" | "ready" | "failed";
+  name: string;
+  idea: string;
+  palette: string[];
+  image_url: string | null;
+  plan: AiDesignPlan | null;
+  price_uzs: number | null;
+  error: string | null;
+}
+
+export interface AiConceptSet {
+  id: string;
+  status: "running" | "done" | "fallback" | "failed";
+  prompt: string;
+  variants: AiConceptVariant[];
+  /** The plain single design, when no picture could be drawn (the try was given back). */
+  fallback_plan: AiDesignPlan | null;
+  created_at: string | null;
+}
+
+/** Why the server would not start a set: the studio then gives the single design. */
+export type ConceptRefusal = "ai_concepts_off" | "ai_concepts_limit";
+
+export function conceptRefusal(err: unknown): ConceptRefusal | null {
+  if (!(err instanceof Error)) return null;
+  try {
+    const code = (JSON.parse(err.message) as { detail?: { code?: unknown } })?.detail?.code;
+    return code === "ai_concepts_off" || code === "ai_concepts_limit" ? code : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Starts a three-variant design (one try of the day); the set fills in the background. */
+export async function startAiConcepts(
+  roomId: string, prompt: string, roomType?: string, previousSetId?: string,
+): Promise<AiConceptSet> {
+  return apiClient<AiConceptSet>(`/rooms/${roomId}/ai-concepts`, {
+    method: "POST",
+    body: JSON.stringify({ prompt, room_type: roomType ?? null, ...(previousSetId ? { previous_set_id: previousSetId } : {}) }),
+  });
+}
+
+export async function getAiConceptSet(setId: string): Promise<AiConceptSet> {
+  return apiClient<AiConceptSet>(`/ai-concepts/${setId}`);
+}
+
+/** The room's newest set (≤ 30 days), shown again for free; null when there is none. */
+export async function getLatestAiConcepts(roomId: string): Promise<AiConceptSet | null> {
+  return (await apiClient<AiConceptSet | undefined>(`/rooms/${roomId}/ai-concepts/latest`)) ?? null;
+}
+
+/** One failed card again: free, twice at most. */
+export async function retryAiConceptVariant(setId: string, kind: ConceptKind): Promise<AiConceptSet> {
+  return apiClient<AiConceptSet>(`/ai-concepts/${setId}/variants/${kind}/retry`, { method: "POST" });
 }

@@ -67,6 +67,12 @@ export interface FloorPatternSettings {
   colorVariation?: number
   /** Whole-layout rotation on the floor plane. */
   rotationDeg?: 0 | 45 | 90
+  /** How rough the face is, 0 (mirror) – 1 (matte): a shop product's own (its
+   *  pbr_roughness). Unset: the floor type's finish (lib/surfaceFinish). */
+  roughness?: number
+  /** The shop product whose photo `textureUrl` is (lib/shopSurfaceTexture), so
+   *  picking a product with no photo takes that face off and leaves the rest. */
+  shopMaterialId?: string
 }
 
 export interface FloorPatternState {

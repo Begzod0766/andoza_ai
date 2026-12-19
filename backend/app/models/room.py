@@ -27,7 +27,7 @@ class Room(Base):
     __tablename__ = "rooms"
     __table_args__ = (
         CheckConstraint(
-            "room_type IN ('mehmonxona','yotoqxona','bolalar','oshxona','kabinet','hammom','balkon')",
+            "room_type IN ('mehmonxona','yotoqxona','bolalar','oshxona','kabinet','hammom','balkon','dahliz','ofis','sinf')",
             name="ck_rooms_room_type",
         ),
     )
@@ -48,7 +48,7 @@ class Room(Base):
     room_type: Mapped[str | None] = mapped_column(
         String(20),
         nullable=True,
-        comment="mehmonxona|yotoqxona|bolalar|oshxona|kabinet|hammom|balkon; NULL = not set",
+        comment="mehmonxona|yotoqxona|bolalar|oshxona|kabinet|hammom|balkon|dahliz|ofis|sinf; NULL = not set",
     )
 
     # --- Geometry & physical dimensions ----------------------------------- #

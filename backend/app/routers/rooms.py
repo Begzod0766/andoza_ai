@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from typing import Literal
 from decimal import Decimal
 import uuid as uuid_module
 from datetime import datetime, timezone
@@ -16,6 +17,7 @@ from app.api.v1.deps import CurrentUser, DbSession
 from app.core.storage import absolute_media_url, delete_file, download_file, upload_file
 from app.models.apartment import Apartment
 from app.models.room import Room
+from app.models.room_scan_usage import RoomScanUsage
 from app.schemas.room import (
     RoomCreate,
     RoomGeometry,
@@ -31,6 +33,7 @@ from app.schemas.room_scan import parse_captured_room
 from app.services.room_geometry import compute_metrics as _compute_metrics_impl
 from app.services.room_geometry import keep_scanned_floor
 from app.services.room_scan_converter import convert_captured_room
+from app.services.room_scan_checks import opening_checks
 from app.services.room_scan_dedupe import retire_earlier_scans
 
 logger = structlog.get_logger(__name__)
@@ -125,11 +128,17 @@ async def upload_room_scan(
     room_json: str = Form(...),
     usdz: UploadFile = File(...),
     scan_group: str | None = Form(None, max_length=64),
+    scan_mode: Literal["simple", "real"] = Form("real"),
 ) -> RoomOut:
     """The server is the source of truth: `room_json` is re-converted here with
     the SAME algorithm as the mobile preview and the result OVERWRITES the room's
     geometry, so the two can never diverge. The `.usdz` is stored for the studio
-    overlay and queued for GLB conversion."""
+    overlay and queued for GLB conversion.
+
+    `scan_mode` (2026-12-12): «Oddiy» (`simple`, geometry only — the finish analysis
+    never runs for it) or «Real» (`real`, the app sends frames next). Apps from before
+    the choice always sent frames, so the default is `real`. Every upload is also
+    written to `room_scan_usage`, which outlives the room (see that model)."""
     room = await _get_owned_room(room_id, current_user.id, db)
 
     if not (usdz.filename or "").lower().endswith(".usdz"):
@@ -166,6 +175,7 @@ async def upload_room_scan(
         setattr(room, key, value)
     room.room_scan = {
         "source": "lidar",
+        "mode": scan_mode,
         "roomplan_version": "roomplan-1",
         "scanned_at": datetime.now(timezone.utc).isoformat(),
         # One multi-room scan session: its rooms are never each other's
@@ -192,6 +202,9 @@ async def upload_room_scan(
         "raw": conv.raw,
         # Risers / wall boxes found in the scan (new-build pipe boxes): additive.
         "features": conv.features,
+        # What looks wrong (a curtain read as a floor-to-ceiling window): kept «unconfirmed»
+        # for the review, never taken in silence (room_scan_checks). The finish adds its own.
+        "checks": opening_checks(room.geometry, conv.ceiling_h),
     }
     # The phone makes a new room for every scan: scanning this room again must
     # not leave the earlier, untouched copy standing beside it. Best-effort — a
@@ -200,6 +213,7 @@ async def upload_room_scan(
         await retire_earlier_scans(db, room)
     except Exception as exc:  # noqa: BLE001
         logger.warning("room_scan_dedupe_failed", room_id=str(room.id), error=str(exc))
+    db.add(RoomScanUsage(user_id=current_user.id, room_id=room.id, mode=scan_mode))
     await db.flush()
 
     # Reload before serialising: the flush UPDATEs the row, which expires the

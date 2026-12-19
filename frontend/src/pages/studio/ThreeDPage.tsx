@@ -3,7 +3,7 @@ import { useDropHiddenSelection } from './three-d/useDropHiddenSelection';
 import { useScanHoldsTour } from './three-d/scanTourGate';
 import { nearestWallAlong } from "@/lib/furnitureMount";
 import { CameraBar } from "./three-d/CameraBar";
-import { PhoneTopTools } from "./three-d/PhoneTopTools";
+import { PhoneTopTools, showsResetView, useResetFitsHeader } from "./three-d/PhoneTopTools";
 import { UndoRedoButtons } from "@/components/studio/UndoRedoButtons";
 import { useRoomMoveStore } from "@/store/roomMoveStore";
 import { nextNewRoomName } from "@/lib/defaultNames";
@@ -46,7 +46,7 @@ import { ELECTRICAL_DIMS } from "./three-d/constants";
 import { clearOfOpenings } from "@/lib/electricalClearance";
 import { windowSpotKey, restylesExisting, type StyledWindow } from "@/lib/windowSpot";
 import { windowStyleSize } from "@/lib/windowStyles";
-import { listWallpapers, type Wallpaper as WallpaperEntry } from "@/lib/api";
+import { listStudioWallpapers, type Wallpaper as WallpaperEntry } from "@/lib/api";
 import { resolveTargetWall } from "@/components/studio/design-panel/shared";
 import { LIGHT_TYPES } from "@/lib/lightCatalog";
 import type { PlacedElectrical } from "@/store/roomStore";
@@ -55,7 +55,7 @@ import { roomExtents } from "@/lib/roomDims";
 import { sunPosition, dayOfYear, siteOf } from "@/lib/sunPosition";
 import { ChiroqPlanView } from "@/features/studio/ChiroqPlanView";
 import type { LightTypeId } from "@/lib/lightCatalog";
-import { initialPhaseFor, initialViewStage, studioHopSearch, visibleStages, type PhaseKey } from "@/lib/phases";
+import { initialPhaseFor, studioHopSearch, visibleStages, type PhaseKey } from "@/lib/phases";
 import { forgetStudioPhase, rememberStudioPhase, useResumedStage } from "@/lib/studioResume";
 import { stageAfterPlacing } from "@/lib/stageView";
 import { catalogRoomType, effectiveRoomType, menuRoomType } from "@/lib/roomType";
@@ -77,13 +77,18 @@ import { wallWalk } from "@/lib/plumbingRuns";
 import { useOpeningCreation } from "./three-d/useOpeningCreation";
 import { useRoomThumbnailCapture } from "./three-d/useCanvasCapture";
 import { useCanvasFraming } from "./three-d/useCanvasFraming";
+import { useSmetaOverlay } from "@/lib/smetaOverlay";
 import { useThreeDKeyboardShortcuts } from "./three-d/useThreeDKeyboardShortcuts";
 import { useAddRoomNavigation } from "./three-d/useAddRoomNavigation";
 import { useFlatRooms } from "./three-d/useFlatRooms";
 import { SUN_INTENSITY } from "./three-d/SceneEnvironment";
 import { ToolsDrawerPanel } from "./three-d/ToolsDrawerPanel";
 import { MoveModeBar } from "./three-d/MoveModeBar";
-import { applyFloorPick } from "@/features/studio/applyFloorPick";
+import { applyFloorPick, pickShopFloorTile } from "@/features/studio/applyFloorPick";
+import { loadImageAspect, shopTextureUrl, shopWallTileCovering, wallpaperRepeatX } from "@/lib/shopSurfaceTexture";
+import { getMaterials, type Material } from "@/lib/api";
+import { floorMaterialParams } from "@/lib/floorMaterials";
+import { applyWallpaperRapport } from "@/features/studio/wallpaperRapport";
 import { keepFocusOnNextSwitch, useRoomFocus } from "./three-d/useRoomFocus";
 import { DesignPanelDock } from "./three-d/DesignPanelDock";
 import { ThreeDOverlaySheets } from "./three-d/ThreeDOverlaySheets";
@@ -287,6 +292,10 @@ export default function ThreeDPage() {
   // Project-card thumbnail: grabbed from the live canvas when the user
   // leaves this room's 3D view, so the pixels shown are what they last saw.
   const glCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  // The Studio tour's hand anchors, kept on the room as the camera sees it (TourHandAnchors).
+  const tourWallAnchorRef = useRef<HTMLDivElement | null>(null);
+  const tourFloorAnchorRef = useRef<HTMLDivElement | null>(null);
+  const tourHandAnchors = useMemo(() => ({ wall: tourWallAnchorRef, floor: tourFloorAnchorRef }), []);
   useRoomThumbnailCapture(glCanvasRef, room.id);
   // Manual "Skrinshot" export — same glCanvasRef/preserveDrawingBuffer setup
   // as the thumbnail capture above, but PNG (lossless) and downloaded to the
@@ -329,6 +338,8 @@ export default function ThreeDPage() {
   // The Mebelirovka and Chiroqlar tabs open the same editor, pre-set to the
   // furnishing / lighting phase
   const location = useLocation();
+  // «Рассчитать» opens the estimate over this page, which stays mounted under it (lib/smetaOverlay).
+  const { open: smetaOpen, openSmeta } = useSmetaOverlay();
   const pathname = location.pathname;
   const isMebelTab = pathname.endsWith('/mebel');
   const isChiroqTab = pathname.endsWith('/chiroqlar');
@@ -382,19 +393,21 @@ export default function ThreeDPage() {
   }, [room.id, activePhase])
   useEffect(() => () => forgetStudioPhase(room.id), [room.id])
   // The stage the 3D draws (lib/stageView, spec 2026-11-18) is separate from the panel's: only the
-  // stage list (and a ?phase= link) changes it. Every quick path — the radial ring, placing from it,
+  // stage list changes it. The 3D always opens on the finished room (owner, 2026-12-17): a ?phase=
+  // link or a kept stage opens the panel at that stage, never the 3D, which had shown a room
+  // without its lights and furniture and the user had to find «Tayyor xona» to get them back. Every quick path — the radial ring, placing from it,
   // the render cameras — goes back to the finished room, so a user repainting the wall beside the
   // sofa never sees the sofa vanish. Set again whenever another room opens in this page.
   const setViewStage = useRoomStore((s) => s.setViewStage);
   const viewStage = useRoomStore((s) => s.viewStage);
   /** The corner menu's rings are open: the stage banner steps aside, as they rise over it. */
   useEffect(() => {
-    setViewStage(initialViewStage(openArgs));
+    setViewStage('full');
     return () => setViewStage('full');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [room.id]);
-  // Back from a reload of the app's own (a new version, lib/safeReload): the stage the user was on,
-  // once the room has loaded (phone QA 2026-11-24 #12 and #393 #10) — unless this room was opened
+  // Back from a reload of the app's own (a new version, lib/safeReload): the panel stage the user was
+  // on (the 3D stays on the finished room), once the room has loaded (phone QA 2026-11-24 #12 and #393 #10) — unless this room was opened
   // with a ?phase= link: the address drops it at once (above), but it is the newer intent, so it
   // wins over the kept stage and is applied again once the room and its kind have loaded (mobile
   // measure 2026-12-10 #3, lib/studioResume).
@@ -402,7 +415,7 @@ export default function ThreeDPage() {
   const linkPhase = arrivalLink.roomId === room.id && !isMebelTab && !isChiroqTab ? arrivalLink.phase : null;
   useResumedStage(room.id, roomReady, (kept) => {
     if (kept.phase) setActivePhase(initialPhaseFor({ ...openArgs, phaseParam: kept.phase }));
-    setViewStage(initialViewStage({ ...openArgs, tab: undefined, phaseParam: kept.viewStage }));
+    setViewStage('full');
   }, linkPhase);
   /** A stage picked in the stage list: the panel and the 3D both go to it. */
   const pickStage = useCallback((phase: PhaseKey) => {
@@ -459,6 +472,7 @@ export default function ThreeDPage() {
     if (view === "overview") { setPresetVersion((n) => n + 1); focus.setView("overview"); }
     else focus.requestView(view);
   }, []);
+  const resetFitsHeader = useResetFitsHeader(tabSlot);
   const resetView = useCallback(() => {
     setPresetVersion((n) => n + 1);
     useWallFocusStore.getState().setView("overview");
@@ -863,13 +877,16 @@ export default function ThreeDPage() {
    * Papers the tapped wall — or every wall, when the tap carried none, or when
    * the user tapped the same swatch twice to say they meant the whole room.
    */
-  function applyWallpaperTo(wallId: string | undefined, url: string, allWalls = false) {
+  function applyWallpaperTo(wallId: string | undefined, url: string, allWalls = false, widthCm?: number | null, rapportCm?: number | null) {
     useRoomStore.getState().setWallCovering(allWalls ? 'ALL' : resolveTargetWall(wallId ?? null), {
-      // The design panel's own default mapping: repeatX is tiles per metre,
-      // so 1.0 is a 100 x 100 cm sheet, undistorted.
+      // The design panel's own mapping: repeatX is tiles per metre — one image
+      // per roll width when the paper's width is known, else a 100 x 100 cm
+      // sheet — undistorted.
       kind: 'texture', url, color: '#ffffff',
-      repeatX: 1.0, repeatY: 1.0, offsetX: 0, offsetY: 0, rotation: 0,
+      repeatX: wallpaperRepeatX(widthCm), repeatY: 1.0, offsetX: 0, offsetY: 0, rotation: 0,
     });
+    // A rapport given: repeated down the wall at that height (features/studio/wallpaperRapport).
+    void applyWallpaperRapport(url, widthCm, rapportCm);
   }
 
   /** Tiles it instead — the same tile the floor would be laid in. */
@@ -880,6 +897,16 @@ export default function ThreeDPage() {
     const coverings = useRoomStore.getState().designState.wallCoverings;
     // Tiled to a height already: the new tile keeps that height and the paint above it.
     useRoomStore.getState().setWallCovering(target, wallTileCovering(size, face, coverings[target] ?? coverings.ALL));
+  }
+
+  /** A shop wall tile off the ring: its photo at its own size, priced as that product (WallSection's own). */
+  async function applyShopWallTileTo(wallId: string | undefined, m: Material, allWalls = false) {
+    const target = allWalls ? 'ALL' : resolveTargetWall(wallId ?? null);
+    const url = shopTextureUrl(m);
+    const aspect = url ? await loadImageAspect(url) : null;
+    const coverings = useRoomStore.getState().designState.wallCoverings;
+    const covering = shopWallTileCovering(m, aspect, coverings[target] ?? coverings.ALL);
+    if (covering) useRoomStore.getState().setWallCovering(target, covering);
   }
 
   /**
@@ -998,8 +1025,20 @@ export default function ThreeDPage() {
   // and the panel share one cache entry and an upload in either shows in both.
   const { data: wallpapers = [] } = useQuery<WallpaperEntry[]>({
     queryKey: ['wallpapers', 'oboy'],
-    queryFn: () => listWallpapers({ kind: 'oboy' }),
+    queryFn: () => listStudioWallpapers('oboy'),
     staleTime: 60_000,
+  });
+  // The shops' tiles for the floor's and the wall's «Kafel» rings (2026-12-17): the same queries the Pol
+  // panel (ShopFloorPicker) and the wall panel's Kafel tab make, so one fetch serves both.
+  const { data: shopFloorTiles } = useQuery({
+    queryKey: ['materials', 'plitka', ''],
+    queryFn: () => getMaterials(floorMaterialParams('plitka', '')),
+    staleTime: 10 * 60 * 1000,
+  });
+  const { data: shopWallTiles } = useQuery({
+    queryKey: ['materials', 'plitka', 'devor'],
+    queryFn: () => getMaterials({ category: 'plitka', surface: 'devor', per_page: 20 }),
+    staleTime: 10 * 60 * 1000,
   });
 
   const { wallGeom, computeOpeningRect, createOpening } = useOpeningCreation({
@@ -1149,7 +1188,7 @@ export default function ThreeDPage() {
           rooms={aptRooms}
           activeRoomId={room.id}
           onOpenRoom={openRoom}
-          onOpenSmeta={() => navigate(`/smeta/${room.id}${studioHopSearch(location.search)}`)}
+          onOpenSmeta={openSmeta}
           // Move-rooms and "My renders" are rows here rather than a second row of
           // buttons over the 3D (owner's brief 2026-12-02, «B1»).
           moveRooms={flatShown && !viewLocked && showsEditingCorners({ panorama, cameraStation })
@@ -1158,6 +1197,8 @@ export default function ThreeDPage() {
             ? { count: savedRenders.length, open: () => { setRenderMode('gallery'); setShowRender(true); } } : undefined}
           // The sheet (furniture and «Devor va pol» with its photo step) is there for any scanned room.
           scanItems={hasScan ? () => setScanSheetOpen(true) : undefined}
+          // ⟲ where the header slot is too narrow for it beside the camera, AI and lock (a phone browser).
+          resetView={!resetFitsHeader && showsResetView({ panorama, cameraStation, view: pickedView }) ? resetView : undefined}
           // The stage and the room's kind lead the menu (owner's brief 2026-12-02, «ha, topshir»).
           top={!planShown ? (
             <PhoneMenuRows
@@ -1247,6 +1288,11 @@ export default function ThreeDPage() {
           data-tour-hand-y="0.3"
           onPointerDownCapture={() => { if (tapHintShown) markTapHintSeen(); }}
         >
+          {/* The tour's hand points here while it runs: on a wall the camera faces (TourHandAnchors,
+              lib/tourHandSpots). A fixed height of the view missed the room when it does not fill the
+              view (a turned scan, owner's phone 2026-12-15); data-tour-hand-y stays the fallback. */}
+          <div ref={tourWallAnchorRef} data-tour-hand-for="scene" aria-hidden="true"
+            className="pointer-events-none absolute h-0.5 w-0.5" style={{ display: 'none' }} />
 
           {/* The 3D at a stage (spec 2026-11-18): what is not in yet and the way back to the finished room. */}
           {/* Spec 2026-12-01 (laid out again 2026-12-02, «ha, topshir»): the bottom row is
@@ -1349,6 +1395,8 @@ export default function ThreeDPage() {
                 onToggleLock={onToggleViewLock}
                 onOpenAi={() => setShowAiSheet(true)}
                 lockTourVariant={lockTourVariant}
+                onResetView={resetView}
+                resetInMenu={!resetFitsHeader}
               />
             );
             return tabSlot ? createPortal(tools, tabSlot) : <div className="absolute right-3 top-3 z-30">{tools}</div>;
@@ -1364,7 +1412,6 @@ export default function ThreeDPage() {
             showViews={!moveRoomsOn}
             onSnapshot={snapshotView}
             onRender={renderFromList}
-            onResetView={resetView}
             aspect={cameraAspect}
             onAspect={setCameraAspect}
             onRender360={() => { setRenderMode('render'); setShowRender(true); }}
@@ -1378,10 +1425,14 @@ export default function ThreeDPage() {
               points at the floor; there only while the floor's Mebel has a piece to place (the step is
               dropped otherwise, as it was with an empty corner menu). Taps go through. */}
           {showsEditingCorners({ panorama, cameraStation }) && floorMebelHasPieces && (
-            <div data-tour="floor-mebel" data-tour-hand-y="0.78" aria-hidden="true" className="pointer-events-none absolute inset-0" />
+            <div data-tour="floor-mebel" data-tour-hand-y="0.78" aria-hidden="true" className="pointer-events-none absolute inset-0">
+              <div ref={tourFloorAnchorRef} data-tour-hand-for="floor-mebel"
+                className="pointer-events-none absolute h-0.5 w-0.5" style={{ display: 'none' }} />
+            </div>
           )}
 
           <ThreeDCanvasScene
+          paused={smetaOpen}
           armedOpeningId={armedOpening?.elId ?? null}
           onArmOpening={armOpening}
           onOpenOpeningSheet={openOpeningSheet}
@@ -1421,6 +1472,8 @@ export default function ThreeDPage() {
             tourCleanRef={tourCleanRef}
             poseOverride={tourPoseOverride}
             tourSnapVersion={tourSnapVersion}
+            tourActive={studioTourActive}
+            tourHandAnchors={tourHandAnchors}
             addingRoom={addingRoom}
             handleAddRoom={handleAddRoom}
             aptRooms={aptRooms}
@@ -1518,6 +1571,8 @@ export default function ThreeDPage() {
         mode={renderMode}
         canRender={panorama}
         initialSaved={savedRenders}
+        roomType={menuRoomTypeNow}
+        roomName={room.name}
       />
       <ViewStillSheet still={viewStill} onClose={closeViewStill} />
 
@@ -1592,8 +1647,17 @@ export default function ThreeDPage() {
             ceiling: { design: id, settings: useRoomStore.getState().designState.ceiling?.settings },
           }),
           wallpapers,
-          applyWallpaper: (url, allWalls) => applyWallpaperTo(r.wallId, url, allWalls),
+          applyWallpaper: (url, allWalls, widthCm, rapportCm) => applyWallpaperTo(r.wallId, url, allWalls, widthCm, rapportCm),
+          currentWallpaperUrl: () => {
+            const c = useRoomStore.getState().designState.wallCoverings;
+            const cov = c[resolveTargetWall(r.wallId ?? null)] ?? c.ALL;
+            return cov?.kind === 'texture' && cov.finish !== 'tile' ? cov.url : undefined;
+          },
           applyWallTile: (size, face, allWalls) => applyWallTileTo(r.wallId, size, face, allWalls),
+          shopFloorTiles,
+          applyShopFloorTile: (m) => { void pickShopFloorTile(m); },
+          shopWallTiles,
+          applyShopWallTile: (m, allWalls) => { void applyShopWallTileTo(r.wallId, m, allWalls); },
           // Only where the wall's own side can be worked out — a slanted or
           // unidentifiable wall has no side to put a room through, and an
           // item that silently does nothing is worse than no item.

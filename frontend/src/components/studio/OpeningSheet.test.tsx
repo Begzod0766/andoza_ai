@@ -9,6 +9,9 @@ import { render, screen, fireEvent, act } from '@testing-library/react'
 import { useRoomStore } from '@/store/roomStore'
 import { OpeningSheet } from './OpeningSheet'
 
+// The shop list has its own test (ShopOpeningPicker.test) and needs a query client.
+vi.mock('./ShopOpeningPicker', () => ({ ShopOpeningPicker: () => null }))
+
 function seed() {
   useRoomStore.getState().resetRoom()
   const g = useRoomStore.getState().geometry

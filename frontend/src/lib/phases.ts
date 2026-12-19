@@ -110,11 +110,3 @@ export function initialPhaseFor(args: OpenArgs): PhaseKey {
   return linkedStage(args.phaseParam, args.roomKind) ?? 'mebel'
 }
 
-/**
- * The stage the 3D opens at (lib/stageView): the link's own stage when it names one the room has
- * (the mobile wizard and wall-condition hand-off), else the finished room. A tab always opens finished.
- */
-export function initialViewStage(args: OpenArgs): PhaseKey | 'full' {
-  if (args.tab) return 'full'
-  return linkedStage(args.phaseParam, args.roomKind) ?? 'full'
-}

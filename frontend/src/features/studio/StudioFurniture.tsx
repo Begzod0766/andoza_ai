@@ -13,6 +13,7 @@ import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, use
 import { useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
 import { Html, useGLTF } from "@react-three/drei";
 import { withOriginalFallback } from "@/lib/modelFallback";
+import { ModelErrorBoundary } from "./ModelErrorBoundary";
 import { FurniturePlaceholder, appearScale, placeholderSize, type PlaceholderSize } from "./FurniturePlaceholder";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import { useRoomStore } from "@/store/roomStore";
@@ -1384,42 +1385,46 @@ export function DraggableFurnitureModels({
           deleted from the library — must render NOTHING. Drawing it anyway
           made it fall through to the catalog fallback model below, leaving a
           phantom table set standing where the deleted furniture had been. */}
-      {furniture.filter((item) => !!resolveEntry(item.furniture_id) && drawnHere(item) && !isHidden(item)).map((item) => (
-        <Suspense
-          key={item.id}
-          fallback={
-            <FurniturePlaceholder
-              itemId={item.id}
-              x={item.x / 1000}
-              y={hungY(item, loadingSize(item).h, useRoomStore.getState().ceilingHeight)}
-              z={item.y / 1000}
-              rotation={item.rotation}
-              size={loadingSize(item)}
-              isDragging={draggingId === item.id}
-              dragPosRef={dragPosRef}
-              onPointerDown={(e) => startDragFromMesh(item, e)}
-            />
-          }
-        >
-          <DraggableFurnitureItem
-            item={item}
+      {furniture.filter((item) => !!resolveEntry(item.furniture_id) && drawnHere(item) && !isHidden(item)).map((item) => {
+        // The loading box: drawn while the model loads, and in its place if it will not load.
+        const box = (
+          <FurniturePlaceholder
+            itemId={item.id}
+            x={item.x / 1000}
+            y={hungY(item, loadingSize(item).h, useRoomStore.getState().ceilingHeight)}
+            z={item.y / 1000}
+            rotation={item.rotation}
+            size={loadingSize(item)}
             isDragging={draggingId === item.id}
-            isSelected={selectedId === item.id}
-            toolMode={toolMode}
             dragPosRef={dragPosRef}
-            dragRotRef={dragRotRef}
-            dragScaleRef={dragScaleRef}
-            onMeshPointerDown={(e) => startDragFromMesh(item, e)}
-            onButtonPointerDown={(e) => startDragFromButton(item, e)}
-            onFootprint={handleFootprint}
-            selectedPartKey={selectedPart?.itemId === item.id ? selectedPart.partKey : null}
-            onSelectPart={onSelectPart}
-            displayInfo={resolveDisplayInfo(item)}
-            onTurn={isHung(item) ? undefined : () => turnBy(item.id)}
-            onOwnedChoice={item.owned ? ownedChoiceHandler(item.id, onReplaceOwned, onDeselect) : undefined}
+            onPointerDown={(e) => startDragFromMesh(item, e)}
           />
-        </Suspense>
-      ))}
+        )
+        return (
+          // One piece's model failing (a 404) draws its box; it no longer takes the scene down.
+          <ModelErrorBoundary key={item.id} resetKey={resolveEntry(item.furniture_id)?.modelPath ?? null} fallback={box}>
+            <Suspense fallback={box}>
+              <DraggableFurnitureItem
+                item={item}
+                isDragging={draggingId === item.id}
+                isSelected={selectedId === item.id}
+                toolMode={toolMode}
+                dragPosRef={dragPosRef}
+                dragRotRef={dragRotRef}
+                dragScaleRef={dragScaleRef}
+                onMeshPointerDown={(e) => startDragFromMesh(item, e)}
+                onButtonPointerDown={(e) => startDragFromButton(item, e)}
+                onFootprint={handleFootprint}
+                selectedPartKey={selectedPart?.itemId === item.id ? selectedPart.partKey : null}
+                onSelectPart={onSelectPart}
+                displayInfo={resolveDisplayInfo(item)}
+                onTurn={isHung(item) ? undefined : () => turnBy(item.id)}
+                onOwnedChoice={item.owned ? ownedChoiceHandler(item.id, onReplaceOwned, onDeselect) : undefined}
+              />
+            </Suspense>
+          </ModelErrorBoundary>
+        )
+      })}
     </>
   )
 }

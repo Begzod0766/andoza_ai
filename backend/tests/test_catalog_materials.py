@@ -259,3 +259,76 @@ class TestFilterBySmetaKey:
         assert response.status_code == 200
         assert sum("materials.smeta_key = 'gipsokarton'" in sql for sql in db.executed_sql) == 2
         assert any("gipsokarton" in key for key in cache.store)
+
+
+class TestTextureUrl:
+    """`texture_url` (2026-12-12): the photo the Studio lays on a surface. Only a shop's own
+    uploaded tile/board has one; an admin or seed row's image is a picture of the product."""
+
+    def test_a_shops_uploaded_tile_carries_its_photo(self):
+        from app.schemas.material import MaterialOut
+
+        m = _material(category="plitka", unit="m2", texture_key="materials/x.jpg",
+                      image_url="/media/materials/x.jpg", uploaded_by=uuid.uuid4(),
+                      tile_w_mm=300, tile_h_mm=600, surface="devor", finish="glossy", pbr_roughness=0.15)
+        out = MaterialOut.model_validate(m)
+        assert out.texture_url == "/media/materials/x.jpg"
+        assert (out.tile_w_mm, out.tile_h_mm, out.pbr_roughness) == (300, 600, 0.15)
+
+    def test_admin_and_seed_rows_carry_none(self):
+        from app.schemas.material import MaterialOut
+
+        seed = _material(category="parket", texture_key="parquet", image_url="https://cdn/x.jpg")
+        demo = _material(category="laminat", texture_key=None, image_url="/media/materials/demo/1.webp")
+        assert MaterialOut.model_validate(seed).texture_url is None
+        assert MaterialOut.model_validate(demo).texture_url is None
+
+    def test_a_shop_row_whose_seller_is_gone_keeps_its_photo(self):
+        from app.schemas.material import MaterialOut
+
+        m = _material(category="plitka", texture_key="materials/y.png", image_url="/media/materials/y.png")
+        assert MaterialOut.model_validate(m).texture_url == "/media/materials/y.png"
+
+    def test_a_catalogue_rows_face_file_is_its_face_and_its_picture_stays(self):
+        """2026-12-13: a face cut from an admin row's picture (scripts/catalog_3d_faces.py) is
+        served from its own key; the product picture stays image_url."""
+        from app.schemas.material import MaterialOut
+
+        m = _material(category="parket", texture_key="materials/faces/abc.webp",
+                      image_url="/media/materials/demo/1.webp", face_w_mm=554, face_h_mm=429)
+        out = MaterialOut.model_validate(m)
+        assert out.texture_url == "/media/materials/faces/abc.webp"
+        assert out.image_url == "/media/materials/demo/1.webp"
+        assert (out.face_w_mm, out.face_h_mm) == (554, 429)
+
+    def test_a_shops_upload_is_still_its_photo_not_a_face_key(self):
+        from app.schemas.material import MaterialOut
+
+        m = _material(category="plitka", texture_key="materials/z.jpg", image_url="/media/materials/z.jpg",
+                      uploaded_by=uuid.uuid4())
+        assert MaterialOut.model_validate(m).texture_url == "/media/materials/z.jpg"
+
+class TestFloorListLeavesOutEstimateParts:
+    """«PVX plintus 2.5 m» sat in "laminat" with smeta_key "plintus" and was offered as a floor
+    (2026-12-13). A floor category's list is of floor coverings only."""
+
+    @pytest.mark.parametrize("category", ["laminat", "parket", "plitka"])
+    def test_a_floor_category_lists_no_row_with_a_smeta_key(self, client, category):
+        db = _FakeDb([_material(name_uz="Laminat 32", category=category)])
+        _as_db(db)
+        with patch("app.routers.catalog.cache_get", new=AsyncMock(return_value=None)), patch(
+            "app.routers.catalog.cache_set", new=AsyncMock()
+        ):
+            assert client.get(f"/api/v1/materials?category={category}").status_code == 200
+        assert sum("materials.smeta_key IS NULL" in sql for sql in db.executed_sql) == 2
+
+    def test_other_lists_and_a_smeta_key_list_are_as_before(self, client):
+        db = _FakeDb([_material(name_uz="PVX plintus 2.5 m", category="laminat", smeta_key="plintus")])
+        _as_db(db)
+        with patch("app.routers.catalog.cache_get", new=AsyncMock(return_value=None)), patch(
+            "app.routers.catalog.cache_set", new=AsyncMock()
+        ):
+            client.get("/api/v1/materials?category=boyoq")
+            client.get("/api/v1/materials?smeta_key=plintus")
+            client.get("/api/v1/materials?category=laminat&smeta_key=plintus")
+        assert not any("smeta_key IS NULL" in sql for sql in db.executed_sql)
