@@ -146,12 +146,24 @@ def preset_prompt(preset: dict) -> str:
     ])
 
 
+def _patched_generate():
+    """``generate_image`` with a longer timeout (a high-quality picture can take longer than the
+    studio's 90 s) and no silent retry, so each call counted is one paid call. Patched once."""
+    from app.services import image_gen  # only inside the API image
+
+    image_gen._TIMEOUT = 300.0
+    client = image_gen._openai_client
+    image_gen._openai_client = lambda: client().with_options(max_retries=0, timeout=300.0)
+    return image_gen.generate_image
+
+
 async def _main(args: argparse.Namespace) -> int:
     presets = json.loads(Path(args.presets).read_text())["presets"]
     only = set(args.only.split(",")) if args.only else None
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     calls = 0
+    generate_image = None if args.dry_run else _patched_generate()
     for preset in presets:
         if only and preset["id"] not in only:
             continue
@@ -160,7 +172,6 @@ async def _main(args: argparse.Namespace) -> int:
         if args.dry_run:
             print(f"## {preset['id']}\n{prompt}\n")
             continue
-        from app.services.image_gen import generate_image  # only inside the API image
 
         meta: dict = {}
         calls += 1

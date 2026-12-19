@@ -1,4 +1,5 @@
 import type { DESIGN_PRESETS } from '@/lib/aiDesignPresets'
+import type { TKey } from '@/i18n'
 
 type Preset = (typeof DESIGN_PRESETS)[number]
 
@@ -32,3 +33,12 @@ export function presetSwatch(preset: Preset): PresetSwatch {
   const palette = [...new Set([wall, accent, floor, sofa])].slice(0, 4)
   return { wall, accent, floor, sofa, palette }
 }
+
+/**
+ * The photo on a style's card: drawn once per style by `backend/scripts/preset_images.py` from the
+ * preset itself and kept in `public/presets/`. A style with no photo yet shows its drawing instead.
+ */
+export const presetImageUrl = (id: string): string => `${import.meta.env.BASE_URL}presets/${id}.webp`
+
+/** The card's one-line description: the label's sibling `short` key. */
+export const presetShortKey = (preset: Preset): TKey => preset.labelKey.replace(/\.label$/, '.short') as TKey
