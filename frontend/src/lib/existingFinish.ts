@@ -3,7 +3,7 @@ import { resolveWallCovering } from '@/store/types'
 import type { FinishAnalysis } from '@/lib/api/rooms'
 import type { PhaseKey } from '@/lib/phases'
 import { drawnAt, stagedDesignState, type ViewStage } from '@/lib/stageView'
-import { DEFAULT_CEILING_DESIGN } from '@/lib/ceilingDesigns'
+import { DEFAULT_CEILING_DESIGN, type CeilingDesignId } from '@/lib/ceilingDesigns'
 import { DEFAULT_WALL_HEIGHT_M, patternTexture, type WallPattern } from '@/lib/wallPattern'
 import { muralDecal, type WallMural } from '@/lib/wallMural'
 
@@ -28,11 +28,13 @@ export interface FinishFloor {
   color: string
 }
 
-/** The old ceiling (scan ceiling frames, 2026-12-11). Only its colour is drawn; a stretch film
- *  draws as the stretch design. */
+/** The old ceiling (scan ceiling frames, 2026-12-11). Its colour is drawn; a stretch film draws as the
+ *  stretch design, a two-level ceiling as the two-level one (oldCeilingDesign). */
 export interface FinishCeiling {
   kind: 'plain' | 'grid' | 'panels' | 'stretch' | 'other'
   color: string
+  /** A two-level plasterboard ceiling (since 2026-12-19): drawn as the two-level design. */
+  tiered?: boolean
 }
 
 export interface ExistingFinish {
@@ -81,8 +83,16 @@ export function fromAnalysis(
   const f = a.floor
   if (f && (only ? only.floor : f.confidence >= FINISH_CONFIDENCE_MIN)) out.floor = { type: f.type, color: f.color }
   const c = a.ceiling
-  if (c && (only ? only.ceiling : c.confidence >= FINISH_CONFIDENCE_MIN)) out.ceiling = { kind: c.kind, color: c.color }
+  if (c && (only ? only.ceiling : c.confidence >= FINISH_CONFIDENCE_MIN)) {
+    out.ceiling = { kind: c.kind, color: c.color, ...(c.tiered === true ? { tiered: true } : {}) }
+  }
   return out
+}
+
+/** The Studio design the old ceiling draws as: two-level, a stretch film, else a plain one. */
+export function oldCeilingDesign(c: FinishCeiling): CeilingDesignId {
+  if (c.tiered) return 'double_layer'
+  return c.kind === 'stretch' ? 'stretch' : DEFAULT_CEILING_DESIGN
 }
 
 /** No new finish picked on this wall: untagged plaster (every room's default), or nothing. */
@@ -261,10 +271,7 @@ export function effectiveDesignState(
 
   // The ceiling has no strip: the old one stands until a new ceiling is built (Bo'yoq on).
   if (ef.ceiling && (!drawnAt('boyoq', view, stages) || !ceilingTouched(ds))) {
-    out.ceiling = {
-      design: ef.ceiling.kind === 'stretch' ? 'stretch' : DEFAULT_CEILING_DESIGN,
-      settings: { color: ef.ceiling.color },
-    }
+    out.ceiling = { design: oldCeilingDesign(ef.ceiling), settings: { color: ef.ceiling.color } }
   }
   return out
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { equipmentMeshes, equipmentSummary } from '../scanEquipment'
+import { equipmentMeshes, equipmentSummary, scanBoxMeshes, SCAN_BOX_COLOR } from '../scanEquipment'
 import { alongRow, buildScanEntries, isTaken, scanIndicesOf } from '../scanImport'
 import type { ScanEquipmentBox, ScanMatchItem } from '@/lib/api/rooms'
 
@@ -95,3 +95,37 @@ describe('alongRow', () => {
   })
 })
 
+
+describe('scan boxes and the radiator (2026-12-19)', () => {
+  it('draws a radiator, white, and counts it in the summary', () => {
+    const r = box({ type: 'radiator', label: 'Radiator', width: 0.8, depth: 0.1, height: 0.55, elevation: 0.12 })
+    const [m] = equipmentMeshes([r], VERTS)
+    expect(m.type).toBe('radiator')
+    expect(m.color).toBe('#f1f1ef')
+    expect(equipmentSummary([r])).toEqual([{ type: 'radiator', label: 'Radiator', count: 1 }])
+  })
+
+  it('a generic line picked as a box becomes a plain box of the scanned size where the scan saw it', () => {
+    const it0 = {
+      index: 4, category: 'table', kind: 'furniture', label: 'Stol', size_m: { width: 1.571, depth: 1.177, height: 0.465 },
+      confidence: 'high', default_checked: false, size_differs: false, x_mm: 465, y_mm: 301, rotation: 0.3, scale: null,
+      wall_id: null, position_mm: null, match: null, alternatives: [], generic: true,
+    } as ScanMatchItem
+    let n = 0
+    const r = buildScanEntries([it0], [{ index: 4, furnitureId: null, box: true }], [], () => `b${++n}`)
+    expect(r.furniture).toEqual([])
+    expect(r.boxes).toEqual([{ id: 'b1', scanIndex: 4, xMm: 465, yMm: 301, rotation: 0.3, widthMm: 1571, depthMm: 1177, heightMm: 465, category: 'table' }])
+    // no box asked for: nothing, as before
+    expect(buildScanEntries([it0], [{ index: 4, furnitureId: null }], [], () => 'x').boxes).toEqual([])
+    const [m] = scanBoxMeshes(r.boxes)
+    expect(m).toMatchObject({ x: 0.465, z: 0.301, width: 1.571, depth: 1.177, rotationY: 0.3, color: SCAN_BOX_COLOR })
+    expect(m.y).toBeCloseTo(0.2325)
+  })
+
+  it('a box stays under a lowered ceiling and junk is dropped', () => {
+    const b = { id: 'b', scanIndex: 1, xMm: 0, yMm: 0, rotation: 0, widthMm: 500, depthMm: 500, heightMm: 3000 }
+    expect(scanBoxMeshes([b], 2.5)[0].height).toBe(2.5)
+    expect(scanBoxMeshes([{ ...b, widthMm: 0 }, { ...b, xMm: Number.NaN }])).toEqual([])
+    expect(scanBoxMeshes(undefined)).toEqual([])
+  })
+})

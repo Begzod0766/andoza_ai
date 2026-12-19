@@ -91,7 +91,25 @@ export interface RoomScan {
   finish_status_at?: string;
   /** The owner has answered the "use the current finish?" sheet. */
   finish_review_done?: boolean;
+  /** What looked wrong in the scan (backend room_scan_checks, since 2026-12-19), for the review cards. */
+  checks?: ScanCheck[];
 }
+
+/** A doubtful scan result: a window from floor to ceiling (a curtain?), tile in a dry room (wallpaper?). */
+export interface ScanCheck {
+  code: "window_floor_to_ceiling" | "tile_in_dry_room" | (string & {});
+  status: "unconfirmed" | "answered" | (string & {});
+  stage: "geometry" | "finish";
+  target: { type: "opening" | "wall_finish"; wall_id: string; element_id?: string | null; kind?: string };
+  values: Record<string, unknown>;
+  hint?: string;
+  message?: string;
+  /** The owner's own scan frame of that wall, in our storage (frames analysed since 2026-12-19). */
+  frame_url?: string;
+  answer?: string;
+}
+
+export type ScanCheckAnswer = "window" | "curtain" | "balcony_door" | "oboy" | "tile" | "other";
 
 /** One wall's old finish as the server sends it (room_scan.finish_analysis.walls[id]). */
 export interface FinishAnalysisWall {
@@ -150,10 +168,18 @@ export interface FinishAnalysisCeiling {
   kind: "plain" | "grid" | "panels" | "stretch" | "other";
   color: string;
   confidence: number;
+  /** A two-level (plasterboard) ceiling, since 2026-12-19. */
+  tiered?: boolean;
+}
+
+/** The ceiling lights the model counted on the ceiling frames (since 2026-12-19). */
+export interface FinishAnalysisLights {
+  chandeliers: number;
+  spots: number;
 }
 
 /** "desk": a plain desk drawn under desk items RoomPlan found no table for. */
-export type ScanEquipmentType = "monitor" | "pc" | "ac" | "projector" | "whiteboard" | "tv" | "desk";
+export type ScanEquipmentType = "monitor" | "pc" | "ac" | "projector" | "whiteboard" | "tv" | "radiator" | "desk";
 
 /** A thing RoomPlan has no category for, seen by the per-wall vision call and placed by the server
  *  (backend room_scan_extras.equipment_boxes): one box per piece, in the scan frame (metres, bbox-min
@@ -184,6 +210,8 @@ export interface FinishAnalysis {
   chair_kind?: "office" | "visitor" | "dining" | null;
   /** Since 2026-12-12: monitors, PCs, AC, projector, whiteboard, TV — the owner's own, never priced. */
   equipment?: ScanEquipmentBox[];
+  /** Since 2026-12-19: chandeliers and spots on the ceiling; null when none were counted. */
+  lights?: FinishAnalysisLights | null;
 }
 
 /** A catalog piece offered for a scanned object (GET /rooms/{id}/room-scan/matches). */
@@ -220,6 +248,8 @@ export interface ScanMatchItem {
   subtype?: string | null;
   /** A desk row joined from several scanned tables (since 2026-12-12): all their scan indexes. */
   merged_from?: number[] | null;
+  /** No catalog model of its size and shape (since 2026-12-19): drawn as a plain box of the scanned size. */
+  generic?: boolean;
 }
 
 export interface ScanMatchesResponse {
@@ -331,6 +361,16 @@ export async function uploadFinishPhotos(
   files.forEach((f, i) => form.append("photos", f, `photo-${i + 1}.jpg`));
   return apiClient<{ finish_analysis: FinishAnalysis; finish_review_done: false }>(
     `/rooms/${roomId}/room-scan/photos`, { method: "POST", body: form },
+  );
+}
+
+/** The owner's answer to a scan check; a finish answer comes back with the rewritten analysis. */
+export async function answerScanCheck(
+  roomId: string,
+  body: { code: string; wall_id: string; element_id?: string | null; answer: ScanCheckAnswer },
+): Promise<{ checks: ScanCheck[]; finish_analysis: FinishAnalysis | null }> {
+  return apiClient<{ checks: ScanCheck[]; finish_analysis: FinishAnalysis | null }>(
+    `/rooms/${roomId}/room-scan/checks/answer`, { method: "POST", body: JSON.stringify(body) },
   );
 }
 

@@ -58,7 +58,8 @@
           "stone": "Stone",
           "other": "Other"
         }
-      }
+      },
+      "tiered": "Two-level"
     },
     "stage_view": {
       "stage": "Stage",
@@ -132,7 +133,32 @@
         "remove_photo": "Remove photo",
         "redo": "Analyse again",
         "add": "Add to room",
-        "ceiling": "Ceiling"
+        "ceiling": "Ceiling",
+        "lights": "Lights",
+        "chandeliers_one": "{{count}} chandelier",
+        "chandeliers_other": "{{count}} chandeliers",
+        "spots_one": "{{count}} spot",
+        "spots_other": "{{count}} spots"
+      },
+      "plain_box": "Plain box",
+      "box_line": "{{label}} · {{w}}×{{d}} m",
+      "pick_instead": "Pick a model",
+      "checks": {
+        "title": "Please check",
+        "window_title": "Wall {{wall}}: a floor-to-ceiling window ({{w}}×{{h}} m)",
+        "window_question": "Is it really a window?",
+        "tile_title": "Wall {{wall}}: tile found",
+        "tile_question": "Tile is rare in this room. What is on the wall?",
+        "frame_alt": "Scan frame of wall {{wall}}",
+        "failed": "Couldn't save the answer, please try again",
+        "answer": {
+          "window": "Window",
+          "curtain": "Curtain",
+          "balcony_door": "Balcony door",
+          "oboy": "Wallpaper",
+          "tile": "Tile",
+          "other": "Other"
+        }
       }
     },
     "skan": {
@@ -179,7 +205,8 @@
         "ac": "Air conditioner",
         "projector": "Projector",
         "whiteboard": "Whiteboard",
-        "tv": "TV"
+        "tv": "TV",
+        "radiator": "Radiator"
       }
     },
     "oflayn_saqlandi": "Offline mode — changes saved",

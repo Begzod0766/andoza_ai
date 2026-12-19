@@ -162,6 +162,25 @@ export interface PlacedLight {
   /** Put in by a design (the AI designer or a ready-made style), not by the user: the next
    *  design applied replaces these and leaves the user's own lights alone. */
   fromDesign?: boolean
+  /** Counted on the room scan's ceiling (lib/scanLights): placed by the scan review. */
+  fromScan?: boolean
+  /** The room's own light (from its scan): already there, so the estimate neither buys, fits nor wires it. */
+  owned?: true
+}
+
+/** A scanned piece kept as a plain box (DesignState.scanBoxes). x/y and rotation as PlacedFurniture's;
+ *  width runs along the rotated x axis, depth along z. */
+export interface ScanBox {
+  id: string
+  scanIndex: number
+  xMm: number
+  yMm: number
+  rotation: number
+  widthMm: number
+  depthMm: number
+  heightMm: number
+  /** RoomPlan's category («table», «storage»…), for its name. */
+  category?: string
 }
 
 export interface PlacedFurniture {
@@ -390,6 +409,9 @@ export interface DesignState {
   /** The room's old finish as read from the scan or photos (lib/existingFinish, spec 2026-12-10):
    *  drawn where no new finish is picked. The estimate never reads it. */
   existingFinish?: ExistingFinish | null
+  /** Scanned pieces with no catalog model of their size (spec 2026-12-19-scan-studio): plain boxes of the
+   *  scanned size at the scanned spot. The owner's own: drawn, never priced or moved. */
+  scanBoxes?: ScanBox[]
   /** Stripping the AI suggests in Demontaj (lib/demolitionSuggestions): never priced until the user
    *  ticks it, which copies it into `demolition`. */
   demolitionSuggestions?: DemolitionSuggestions | null

@@ -10,6 +10,8 @@ export interface LightSlice {
   moveLight(id: string, xMm: number, zMm: number): void
   removeLight(id: string): void
   clearLights(): void
+  /** The scan's lights (lib/scanLights) in place of the ones it placed before; the user's own stay. */
+  setScanLights(lights: PlacedLight[]): void
 }
 
 export const createLightSlice: StateCreator<
@@ -44,5 +46,9 @@ export const createLightSlice: StateCreator<
 
   clearLights() {
     set({ lights: [], isDirty: true })
+  },
+
+  setScanLights(lights) {
+    set((state) => ({ lights: [...state.lights.filter((l) => !l.fromScan), ...lights], isDirty: true }))
   },
 })

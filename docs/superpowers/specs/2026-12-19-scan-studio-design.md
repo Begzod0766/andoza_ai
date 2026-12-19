@@ -36,7 +36,8 @@ honest (a plain box of the scanned size), not like a wrong product.
    **Lights**: `finish_analysis.lights {chandeliers, spots}` → a «Chiroqlar» row (ticked = placed). When
    the analysis is applied and the room has no lights, they are placed by themselves: chandeliers in the
    middle of the room (along its long axis when more than one), spots evenly on a ring 0.5 m in from the
-   walls. They carry `fromScan: true`, so unticking the row removes exactly them.
+   walls. They carry `fromScan: true`, so unticking the row removes exactly them, and `owned: true`:
+   they are already in the room, so the estimate neither buys, fits nor wires them (like owned furniture).
    **Radiator**: the `radiator` equipment type is drawn (white box) and named in the review; the server
    puts a wall radiator under the nearest window of its wall (centred, under the sill) when there is one.
 

@@ -10,6 +10,7 @@
  * They are the owner's own («Sizniki»): drawn as plain boxes, never in the store, so never priced.
  */
 import type { ScanEquipmentBox, ScanEquipmentType } from '@/lib/api/rooms'
+import type { ScanBox } from '@/store/types'
 
 export interface EquipmentMesh {
   type: ScanEquipmentType
@@ -27,7 +28,7 @@ export interface EquipmentMesh {
 /** Dark for screens and the projector, white for the AC and the board, a PC tower's dark grey. */
 export const EQUIPMENT_COLORS: Record<ScanEquipmentType, string> = {
   monitor: '#1f2328', pc: '#3a3f45', ac: '#f4f5f6', projector: '#2b2f33', whiteboard: '#fbfbf8', tv: '#15171a',
-  desk: '#55585d',
+  radiator: '#f1f1ef', desk: '#55585d',
 }
 
 const TYPES = new Set<string>(Object.keys(EQUIPMENT_COLORS))
@@ -69,6 +70,27 @@ export function equipmentSummary(
     const row = out.find((r) => r.type === b.type)
     if (row) row.count += 1
     else out.push({ type: b.type, label: b.label, count: 1 })
+  }
+  return out
+}
+
+/** A scanned piece with no catalog model (designState.scanBoxes): a warm neutral grey, plainly a stand-in. */
+export const SCAN_BOX_COLOR = '#c9c4bb'
+
+/** The plain boxes of designState.scanBoxes in the scene: x/y are scene millimetres like a placed
+ *  piece's, turned the way a placed piece is; a ceiling lowered since keeps them under it. */
+export function scanBoxMeshes(boxes: readonly ScanBox[] | null | undefined, ceilingM?: number): Omit<EquipmentMesh, 'type'>[] {
+  const out: Omit<EquipmentMesh, 'type'>[] = []
+  for (const b of boxes ?? []) {
+    if (!b || ![b.xMm, b.yMm, b.widthMm, b.depthMm, b.heightMm].every(ok)) continue
+    if (b.widthMm <= 0 || b.depthMm <= 0 || b.heightMm <= 0) continue
+    let height = b.heightMm / 1000
+    if (ok(ceilingM) && ceilingM > 0) height = Math.min(height, ceilingM)
+    out.push({
+      x: b.xMm / 1000, y: height / 2, z: b.yMm / 1000,
+      width: b.widthMm / 1000, depth: b.depthMm / 1000, height,
+      rotationY: ok(b.rotation) ? b.rotation : 0, color: SCAN_BOX_COLOR,
+    })
   }
   return out
 }

@@ -10,6 +10,8 @@ import { fromAnalysis, type ExistingFinish, type FinishCeiling, type FinishFloor
 import { wallNumber } from "@/lib/wallLabel";
 import { ExistingFinishEditor, finishLabel, takesPattern } from "./design-panel/ExistingFinishEditor";
 import { patternSwatch } from "@/lib/wallPattern";
+import { scanLights } from "@/lib/scanLights";
+import { nanoid } from "nanoid";
 
 const MIN_PHOTOS = 3;
 const MAX_PHOTOS = 6;
@@ -35,7 +37,13 @@ export function useApplyFinishAnalysis(scan: RoomScan | null | undefined, roomRe
   const appliedAt = useRoomStore((s) => s.designState.existingFinish?.analyzedAt);
   useEffect(() => {
     if (!roomReady || !analysis || appliedAt === analysis.analyzed_at) return;
-    useRoomStore.getState().setExistingFinish(fromAnalysis(analysis));
+    const st = useRoomStore.getState();
+    st.setExistingFinish(fromAnalysis(analysis));
+    // The chandelier and spots the scan counted (spec 2026-12-19-scan-studio), in a room with no lights yet.
+    if (st.lights.length === 0) {
+      const lights = scanLights(analysis.lights, st.geometry, nanoid);
+      if (lights.length) st.setScanLights(lights);
+    }
   }, [roomReady, analysis, appliedAt]);
 }
 
@@ -88,6 +96,41 @@ function FinishRow({ name, color, background, label, checked, onToggle, target }
   );
 }
 
+/** «Chiroqlar»: the chandeliers and spots the scan counted, ticked while they are in the room. */
+function LightsRow({ analysis }: { analysis: FinishAnalysis }) {
+  const { t } = useTranslation();
+  const placed = useRoomStore((s) => s.lights.some((l) => l.fromScan));
+  const chandeliers = Math.max(0, Math.round(analysis.lights?.chandeliers ?? 0));
+  const spots = Math.max(0, Math.round(analysis.lights?.spots ?? 0));
+  if (chandeliers + spots === 0) return null;
+  const name = t("studio.scan_review.finish.lights");
+  const parts = [
+    ...(chandeliers ? [t("studio.scan_review.finish.chandeliers", { count: chandeliers })] : []),
+    ...(spots ? [t("studio.scan_review.finish.spots", { count: spots })] : []),
+  ];
+  const toggle = (on: boolean) => {
+    const st = useRoomStore.getState();
+    st.setScanLights(on ? scanLights(analysis.lights, st.geometry, nanoid) : []);
+  };
+  return (
+    <li data-testid="scan-finish-lights" className={`py-2 ${placed ? "" : "opacity-60"}`}>
+      <label className="min-h-11 flex items-center gap-3 cursor-pointer">
+        <input type="checkbox" aria-label={name} checked={placed} onChange={(e) => toggle(e.target.checked)}
+          className="w-5 h-5 shrink-0 accent-[#2E5BFF]" />
+        <span aria-hidden className="w-6 h-6 rounded-full border border-line shrink-0 flex items-center justify-center text-amber-500">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.6.6 1 1.4 1 2.5h6c0-1.1.4-1.9 1-2.5A6 6 0 0 0 12 3z" />
+          </svg>
+        </span>
+        <span className="flex-1 min-w-0">
+          <span className="block text-[14px] font-semibold text-ink truncate">{name}</span>
+          <span className="block text-[12px] text-ink-muted truncate">{parts.join(" · ")}</span>
+        </span>
+      </label>
+    </li>
+  );
+}
+
 function AnalysisRows({ analysis }: { analysis: FinishAnalysis }) {
   const { t } = useTranslation();
   const ef = useRoomStore((s) => s.designState.existingFinish);
@@ -133,12 +176,14 @@ function AnalysisRows({ analysis }: { analysis: FinishAnalysis }) {
         );
       })()}
       {analysis.ceiling && (() => {
-        const c: FinishCeiling = ef?.ceiling ?? { kind: analysis.ceiling.kind, color: analysis.ceiling.color };
+        const c: FinishCeiling = ef?.ceiling
+          ?? { kind: analysis.ceiling.kind, color: analysis.ceiling.color, ...(analysis.ceiling.tiered ? { tiered: true } : {}) };
         return (
           <FinishRow target="ceiling" name={t("studio.scan_review.finish.ceiling")} color={c.color}
             label={finishLabel(t, { ceiling: c })} checked={!!ef?.ceiling} onToggle={(on) => toggle("ceiling", on)} />
         );
       })()}
+      <LightsRow analysis={analysis} />
     </ul>
   );
 }
