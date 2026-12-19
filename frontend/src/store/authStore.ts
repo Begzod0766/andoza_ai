@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import { persist, createJSONStorage } from 'zustand/middleware'
 import { updateMe, type AuthUser } from '@/lib/api'
 import { applyLanguage, isLanguage, pendingLanguage, setPendingLanguage, type Language } from '@/i18n'
+import { claimRoomDrafts, clearAllRoomDrafts } from '@/lib/roomDraft'
 
 export type { AuthUser }
 
@@ -11,7 +12,15 @@ interface AuthStore {
 
   setAuthenticated(user: AuthUser): void
   setUser(user: AuthUser): void
-  logout(): void
+  /** `keepDrafts`: the session simply ran out (RootLayout) — the same person signs in again, and
+   *  their unsaved room edits, kept per account, wait for them. A sign-out removes them. */
+  logout(options?: { keepDrafts?: boolean }): void
+}
+
+/** The studio's in-memory room: someone else's must not be left on screen, or written back to the
+ *  device by its persist. Loaded lazily: the room store is the studio's, not every page's. */
+function forgetRoomInMemory() {
+  void import('@/store/roomStore').then(({ useRoomStore }) => useRoomStore.getState().resetRoom()).catch(() => {})
 }
 
 export const useAuthStore = create<AuthStore>()(
@@ -32,6 +41,8 @@ export const useAuthStore = create<AuthStore>()(
           setPendingLanguage(null)
         }
         if (isLanguage(user.language)) applyLanguage(user.language)
+        // Another account's drafts on this device go (tashqi tahlil 02).
+        if (claimRoomDrafts(user.id)) forgetRoomInMemory()
         set({ user, isAuthenticated: true })
       },
 
@@ -39,8 +50,12 @@ export const useAuthStore = create<AuthStore>()(
         set({ user })
       },
 
-      logout() {
+      logout(options) {
         setPendingLanguage(null)
+        if (!options?.keepDrafts) {
+          clearAllRoomDrafts()
+          forgetRoomInMemory()
+        }
         set({ user: null, isAuthenticated: false })
       },
     }),

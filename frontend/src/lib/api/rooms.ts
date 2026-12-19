@@ -2,6 +2,7 @@ import { ApiError, apiClient } from "./client";
 import { invalidateApartments } from "@/lib/queryClient";
 import type { ServiceFeature } from "@/lib/serviceFeatures";
 import type { RoomType } from "@/lib/roomType";
+import { noteOwnRoomWrite } from "@/lib/roomCopyStamp";
 
 // ---------- Room types ----------
 
@@ -390,15 +391,31 @@ export class RoomChangedError extends Error {
   }
 }
 
+/**
+ * Browsers refuse a keepalive request whose body is over 64 KB (all keepalive requests in flight
+ * together). A bigger save goes as a plain request: it may be cut off as the page closes, and the
+ * studio's local draft (lib/roomDraft) is what keeps it then.
+ */
+export const KEEPALIVE_MAX_BODY = 60_000;
+
 export async function updateRoom(
   roomId: string,
-  data: UpdateRoomData
+  data: UpdateRoomData,
+  /** `keepalive`: sent as the page closes (pagehide), so the request outlives it. */
+  { keepalive = false }: { keepalive?: boolean } = {},
 ): Promise<Room> {
+  const body = JSON.stringify(data);
+  const small = keepalive && new Blob([body]).size <= KEEPALIVE_MAX_BODY;
   try {
-    return await apiClient<Room>(`/rooms/${roomId}`, {
+    const saved = await apiClient<Room>(`/rooms/${roomId}`, {
       method: "PATCH",
-      body: JSON.stringify(data),
+      body,
+      ...(small ? { keepalive: true } : {}),
     });
+    // This tab wrote the room: the studio's copy stamp follows, or its next guarded save would be
+    // refused by this tab's own write (a room-type pick, the design reset).
+    if (saved?.updated_at) noteOwnRoomWrite(roomId, saved.updated_at);
+    return saved;
   } catch (e) {
     if (e instanceof ApiError && e.status === 409) throw new RoomChangedError();
     throw e;

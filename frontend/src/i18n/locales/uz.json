@@ -456,7 +456,19 @@
       "saqlanmadi": "Saqlanmadi",
       "qayta_urinish": "Qayta urinish",
       "xona_olchami_btn": "Xona o'lchami: {{dims}}. O'zgartirish",
-      "olcham_eshik_deraza": "O'lcham, eshik va derazalar"
+      "olcham_eshik_deraza": "O'lcham, eshik va derazalar",
+      "saqlandi_vaqt": "Saqlandi {{time}}",
+      "oflayn_telefonda": "Internet yo'q, telefonda saqlangan",
+      "konflikt_holat": "Boshqa qurilmada o'zgartirilgan",
+      "konflikt_sarlavha": "Bu xona boshqa qurilmada o'zgartirildi",
+      "konflikt_matn": "Sizning o'zgarishlaringiz shu qurilmada saqlanib turibdi. Qaysi nusxa qolsin?",
+      "konflikt_ularniki": "Boshqa qurilmadagi nusxani ochish",
+      "konflikt_meniki": "Mening nusxamni saqlash (ustiga yozish)",
+      "konflikt_xato": "Serverga ulanib bo'lmadi. Qayta urinib ko'ring.",
+      "qoralama_sarlavha": "Saqlanmagan o'zgarishlar topildi",
+      "qoralama_matn": "Bu qurilmada {{time}} dagi o'zgarishlar serverga yetib bormagan. Tiklaysizmi?",
+      "qoralama_tiklash": "Tiklash",
+      "qoralama_tashlash": "Serverdagi nusxani qoldirish"
     },
     "iso": {
       "preview_aria": "Isometric room preview",
