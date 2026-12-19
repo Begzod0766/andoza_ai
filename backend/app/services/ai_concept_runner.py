@@ -24,7 +24,10 @@ from typing import Any, Awaitable, Callable
 
 import structlog
 
-from app.services.ai_concepts import KINDS, Concept, approx_price, diversify, generate_concepts
+from app.services.ai_concepts import (
+    KINDS, Concept, approx_price, concept_wants, diversify, fit_concept_walls, generate_concepts,
+)
+from app.services.product_description import PATTERN_WORDS_UZ, color_words_uz
 from app.services.design_image import prepare_design_image
 from app.services.image_gen import ImageGenError, ImageRefused, generate_image, inspiration_prompt
 
@@ -53,10 +56,27 @@ def avoid_of(plan: dict) -> dict:
     }
 
 
+_FLOOR_WORDS = {"laminat": "laminat", "parket": "parket", "plitka": "kafel"}
+
+
 def concept_request(concept: Concept, prompt: str) -> str:
-    """What the image designer is asked, beside the picture: the concept in the user's language and
-    the user's own words."""
-    return f"{concept.name}. {concept.idea} So'rov: {prompt}".strip()[:500]
+    """What the image designer is asked, beside the picture: the concept in the user's language, what it
+    wants of the walls and floor (the picture was drawn from these), its palette, and the user's own words."""
+    wall = concept.wall or {}
+    if wall.get("kind") == "wallpaper":
+        pattern = PATTERN_WORDS_UZ.get(wall.get("pattern") or "", "")
+        wall_said = f"{pattern + ' ' if pattern else ''}oboy, {color_words_uz([wall['color']])} ({wall['color']})"
+    else:
+        wall_said = f"bo'yoq, {color_words_uz([wall['color']])} ({wall['color']})"
+    floor = concept.floor or {}
+    floor_said = _FLOOR_WORDS.get(floor.get("category") or "", "pol")
+    if floor.get("color"):
+        floor_said += f", {color_words_uz([floor['color']])} ({floor['color']})"
+    palette = ", ".join(concept.palette[:5])
+    return (
+        f"{concept.name}. {concept.idea} Devor: {wall_said}. Pol: {floor_said}. Palitra: {palette}. "
+        f"So'rov: {prompt}"
+    ).strip()[:700]
 
 
 def image_key(room_id: Any, set_id: Any, kind: str, attempt: int = 0) -> str:
@@ -143,7 +163,7 @@ async def _run_variant(
         taken_now = [v["plan"] for v in row.variants if v["status"] == "ready" and v["kind"] != kind and v.get("plan")]
         plan = _plan_dict(await deps.design(
             concept_request(concept, row.prompt), summary, furniture, user_id=str(row.user_id),
-            image=prepared, shop=shop, avoid=[avoid_of(p) for p in taken_now] or None,
+            image=prepared, shop=shop, avoid=[avoid_of(p) for p in taken_now] or None, wants=concept_wants(concept),
         ))
     except Exception as exc:  # noqa: BLE001 — the model failed for this one picture
         log.warning("ai_concepts.plan_failed", kind=kind, error=str(exc))
@@ -155,7 +175,8 @@ async def _run_variant(
     async with deps.lock:
         # Kept apart from what is on screen by now (another variant may have finished meanwhile).
         taken = [v["plan"] for v in row.variants if v["status"] == "ready" and v["kind"] != kind and v.get("plan")]
-        diversify(plan, concept, taken, shop)
+        fit_concept_walls(plan, concept, taken, shop)
+        diversify(plan, concept, taken, shop, furniture, summary.get("room_type"))
         # The bar over the 3D shows the plan's title: the same name as on the card the user tapped.
         if concept.name:
             plan["title"] = concept.name
@@ -189,7 +210,9 @@ async def run_set(db, row, room, deps: Deps) -> None:
     """The whole set: concepts, then the three variants at once, then the set's status."""
     summary, furniture, shop = await deps.inputs(room, row.prompt, row.room_type, db)
     try:
-        concepts = await deps.concepts(row.prompt, summary, shop, row.avoid or [])
+        style = getattr(row, "style", None)
+        concepts = await (deps.concepts(row.prompt, summary, shop, row.avoid or [], style=style) if style
+                          else deps.concepts(row.prompt, summary, shop, row.avoid or []))
     except Exception as exc:  # noqa: BLE001 — no concepts: the single design, the try given back
         log.warning("ai_concepts.concepts_failed", error=str(exc))
         await _fallback(db, row, summary, furniture, shop, deps)

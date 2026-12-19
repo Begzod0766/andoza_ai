@@ -69,6 +69,12 @@ app.conf.beat_schedule = {
         "task": "app.tasks.maintenance.cleanup_user_events",
         "schedule": crontab(hour=4, minute=45),
     },
+    # furniture.ai_colors of models not read yet (AI design fidelity, prod test 2026-12-19): free, from
+    # the pixels; the first run after the deploy reads the whole catalog.
+    "fill-furniture-colors": {
+        "task": "app.tasks.furniture_colors.fill_furniture_colors",
+        "schedule": crontab(minute="*/20"),
+    },
     # The AI design's inspiration pictures past AI_INSPIRATION_RETENTION_DAYS, or of a deleted room
     # (spec 2026-12-18 «AI o'zi chizgan ilhom»).
     "cleanup-ai-inspiration": {

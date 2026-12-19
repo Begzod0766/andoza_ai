@@ -237,3 +237,13 @@ describe('summaryWithout: a floor lamp left out', () => {
     expect(summaryWithout(text, [{ name: 'ZZ Ish stuli', role: 'desk_chair' }])).toBe('Divan markazda.')
   })
 })
+
+describe('summaryWithSwaps', () => {
+  it('names the stand-in where the summary named the piece it replaced (prod 2026-12-19: BrickLine / MODEST)', async () => {
+    const { summaryWithSwaps } = await import('../aiSummary')
+    const text = 'Mebel: kulrang divan, Jurnal stoli Pluton, Stellaj BrickLine.'
+    expect(summaryWithSwaps(text, [{ from: 'Stellaj BrickLine', to: 'MODEST kichik kiyim shkafi' }]))
+      .toBe('Mebel: kulrang divan, Jurnal stoli Pluton, MODEST kichik kiyim shkafi.')
+    expect(summaryWithSwaps(text, [])).toBe(text)
+  })
+})

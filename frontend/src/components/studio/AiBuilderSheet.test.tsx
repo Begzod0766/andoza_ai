@@ -139,7 +139,8 @@ describe('AiBuilderSheet', () => {
     expect(screen.getByText("Qorong'i uslub")).toBeInTheDocument()
     expect(useRoomStore.getState().furniture).toHaveLength(1)
 
-    fireEvent.click(screen.getByText('Boshqa variant'))
+    // Another room type is a new request, named so (prod 2026-12-19): not «Boshqa variant».
+    fireEvent.click(screen.getByText('Dizayn yaratish'))
     await waitFor(() => expect(aiDesign).toHaveBeenCalledTimes(2))
     expect(aiDesign).toHaveBeenLastCalledWith('room-1', "qorong'i xona", 'oshxona')
   })
@@ -312,7 +313,8 @@ describe('AiBuilderSheet', () => {
     renderSheet({ onSave: savesOk() })
     await generate()
     fireEvent.change(screen.getByLabelText('Dizayn tavsifi'), { target: { value: 'yorug\' xona' } })
-    fireEvent.click(screen.getByText('Boshqa variant'))
+    expect(screen.queryByText('Boshqa variant')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByText('Dizayn yaratish'))
     await waitFor(() => expect(aiDesign).toHaveBeenCalledTimes(2))
     expect(aiDesign.mock.calls[1]).toHaveLength(3)
   })
@@ -1175,13 +1177,13 @@ describe('AiBuilderSheet layout', () => {
   }
 
   // 2026-12-06: the studio is the phone's layout on every width — no desktop side panel.
-  it.each([false, true])('is the bottom sheet whatever the width (wide: %s), its cards three to a row', (wide) => {
+  it.each([false, true])('is the bottom sheet whatever the width (wide: %s), its cards two to a row (spec 2026-12-19: a photo each)', (wide) => {
     const restore = screenWidth(wide)
     try {
       renderSheet()
       expect(screen.getByRole('dialog')).not.toHaveAttribute('data-variant', 'side')
       const grid = screen.getByRole('button', { name: "Qorong'i" }).parentElement!
-      expect(grid.className).toContain('grid-cols-3')
+      expect(grid.className).toContain('grid-cols-2')
       expect(grid.className).not.toContain('sm:grid-cols-5')
     } finally { restore() }
   })
@@ -1474,8 +1476,33 @@ describe('three variants with the pictures the AI drew (spec 2026-12-18)', () =>
     renderSheet({ onSave: savesOk() })
     fireEvent.click(screen.getByText('Skandinav'))
     fireEvent.click(await screen.findByRole('button', { name: '✨ AI bilan 3 variant' }))
-    await waitFor(() => expect(concepts.start).toHaveBeenCalledWith('room-1', 'Skandinav', 'mehmonxona', undefined))
+    // The card's description goes with its name, so the concepts get the style, not only its word (prod 2026-12-19).
+    await waitFor(() => expect(concepts.start).toHaveBeenCalledWith('room-1', 'Skandinav', 'mehmonxona', undefined, {
+      id: 'skandinav', note: "Och devorlar, tabiiy yog'och pol va yumshoq yorug'lik xonani keng va qulay qiladi.",
+    }))
     expect(await screen.findByText(/AI ilhom chizmoqda/)).toBeInTheDocument()
+  })
+
+  it("a style card's set asked again keeps the style", async () => {
+    concepts.start.mockResolvedValue({ ...SET, prompt: 'Skandinav' })
+    renderSheet({ onSave: savesOk() })
+    fireEvent.click(screen.getByText('Skandinav'))
+    fireEvent.click(await screen.findByRole('button', { name: '✨ AI bilan 3 variant' }))
+    await screen.findByRole('article', { name: 'Xavfsiz' })
+    fireEvent.click(screen.getByText('Boshqa variant'))
+    await waitFor(() => expect(concepts.start).toHaveBeenLastCalledWith('room-1', 'Skandinav', 'mehmonxona', 'set-1', expect.objectContaining({ id: 'skandinav' })))
+  })
+
+  it('new words under a set are a new request, named so: no «Boshqa variant», nothing of the old set sent', async () => {
+    concepts.start.mockResolvedValue(SET)
+    renderSheet()
+    await ask()
+    await screen.findByRole('article', { name: 'Xavfsiz' })
+    expect(screen.getByText('Boshqa variant')).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('Dizayn tavsifi'), { target: { value: 'to\'q loft oshxona' } })
+    expect(screen.queryByText('Boshqa variant')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByText('3 variant yaratish'))
+    await waitFor(() => expect(concepts.start).toHaveBeenLastCalledWith('room-1', "to'q loft oshxona", 'mehmonxona', undefined))
   })
 
   it("today's used up: the style button turns off and says why", async () => {

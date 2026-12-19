@@ -164,3 +164,88 @@ def test_approx_price_counts_furniture():
     plan = _plan()
     plan["furniture"] = [{"id": "x", "name": "Divan"}]
     assert ac.approx_price(plan, ROOM, {"x": 3_000_000}) == 3_000_000
+
+
+# --- prod test 2026-12-19: the 3D follows the concept and its picture -----------------------------------
+
+def _geo_concept(pattern="geometric", wall="#d8cfc0"):
+    return ac.Concept(kind="bold", name="Grafik Kontrast", idea="Geometrik oboy, qora-oq kontrast.",
+                      palette=[wall, "#1c1c1c", "#f7f7f5"], wall={"kind": "wallpaper", "color": wall, "pattern": pattern},
+                      floor={"category": "laminat", "color": "#4a2f1d"}, image_prompt="p")
+
+
+def test_a_geometric_wallpaper_concept_gets_the_shop_s_geometric_wallpaper_not_stripes():
+    from app.services.ai_design_shop import wallpaper_entry
+
+    shop = _shop(wallpapers=[_wallpaper("s1", "#d0d0d0", "stripes"), _wallpaper("g1", "#202020", "geometric"),
+                             _wallpaper("g2", "#d8d0c2", "geometric"), _wallpaper("x", "#d8cfc0", None)])
+    plan = _plan(main=wallpaper_entry(shop.wallpapers[0]))
+    notes = ac.fit_concept_walls(plan, _geo_concept(), [], shop)
+    assert plan["walls"]["main"]["id"] == "g2"
+    assert notes
+    # A painted wall for a wallpaper concept becomes that wallpaper too.
+    plan = _plan(main={"type": "paint", "color": "#ffffff"})
+    ac.fit_concept_walls(plan, _geo_concept(), [], shop)
+    assert plan["walls"]["main"]["id"] == "g2"
+
+
+def test_only_a_described_and_labelled_wallpaper_is_taken_and_one_shown_is_not_repeated():
+    from app.services.ai_design_shop import wallpaper_entry
+
+    undescribed = {**_wallpaper("g0", "#d8cfc0", "geometric"), "colors": []}
+    shop = _shop(wallpapers=[undescribed, _wallpaper("g1", "#d8cfc0", "geometric"), _wallpaper("g2", "#c0c0c0", "geometric")])
+    taken = [_plan(main=wallpaper_entry(shop.wallpapers[1]))]
+    plan = _plan(main={"type": "paint", "color": "#ffffff"})
+    ac.fit_concept_walls(plan, _geo_concept(), taken, shop)
+    assert plan["walls"]["main"]["id"] == "g2"
+
+
+def test_a_wallpaper_already_of_the_pattern_is_kept_and_no_pattern_in_the_shop_changes_nothing():
+    from app.services.ai_design_shop import wallpaper_entry
+
+    shop = _shop(wallpapers=[_wallpaper("g1", "#202020", "geometric"), _wallpaper("g2", "#d8d0c2", "geometric")])
+    plan = _plan(main=wallpaper_entry(shop.wallpapers[0]))
+    assert ac.fit_concept_walls(plan, _geo_concept(), [], shop) == []
+    assert plan["walls"]["main"]["id"] == "g1"
+    plan = _plan(main={"type": "paint", "color": "#ffffff"})
+    ac.fit_concept_walls(plan, _geo_concept("floral"), [], shop)
+    assert plan["walls"]["main"]["type"] == "paint"
+
+
+def _piece(fid, name, category, colors, room_type=None):
+    return {"id": fid, "name_uz": name, "category": category, "colors": colors, "room_type": room_type}
+
+
+def test_diversify_does_not_repeat_a_piece_another_variant_shows():
+    furniture = [_piece("chicago", "Stellaj Chicago", "shkaf", ["#8f8f8d"]), _piece("aurora", "Stellaj Aurora", "shkaf", ["#7a5233"]),
+                 _piece("moon", "Jurnal stoli JS-moon", "stol", ["#f7f7f5"]), _piece("grid", "Jurnal stoli JS-grid", "stol", ["#efece6"]),
+                 _piece("sofa", "Divan Loft", "divan", ["#8f8f8d"])]
+    taken = [{**_plan(main={"type": "paint", "color": "#ffffff"}),
+              "furniture": [{"id": "chicago", "name": "Stellaj Chicago", "role": "shelf"}, {"id": "moon", "name": "Jurnal stoli JS-moon", "role": "coffee_table"}]}]
+    plan = {**_plan(main={"type": "paint", "color": "#1f5e4f"}),
+            "furniture": [{"id": "chicago", "name": "Stellaj Chicago", "role": "shelf"},
+                          {"id": "moon", "name": "Jurnal stoli JS-moon", "role": "coffee_table"},
+                          {"id": "sofa", "name": "Divan Loft", "role": "sofa"}]}
+    ac.diversify(plan, _concept_obj(), taken, _shop(), furniture)
+    assert [f["id"] for f in plan["furniture"]] == ["aurora", "grid", "sofa"]
+    assert "Chicago" not in plan["summary"]
+
+
+def test_concept_wants_hold_the_plan_to_the_concept_not_to_its_name():
+    wall, floor = ac.concept_wants(_geo_concept())
+    assert wall.colors == ["#d8cfc0"] and wall.patterns == ["geometric"]
+    assert floor.colors == ["#4a2f1d"]
+
+
+def test_a_style_card_s_palette_and_description_reach_the_concept_call():
+    brief = ac.style_brief({"id": "skandinav", "note": "Och yog'och, oq devorlar va yumshoq tekstil."})
+    assert "Skandinav" in brief and "Och yog'och, oq devorlar" in brief
+    assert "#" in brief  # the style's own wall and floor colours
+    assert ac.style_brief({"id": "nope"}) == "" and ac.style_brief(None) == ""
+
+
+async def test_the_style_goes_into_the_prompt(monkeypatch):
+    fake = _llm(monkeypatch, [_concept(k, w) for k, w in zip(ac.KINDS, ("#f3efe7", "#1f5e4f", "#b8644a"))])
+    await ac.generate_concepts("Skandinav", ROOM, None, [], style={"id": "skandinav", "note": "Yumshoq tekstil."})
+    message = fake.await_args.kwargs["messages"][0]["content"]
+    assert "Uslub kartasi" in message and "Yumshoq tekstil." in message

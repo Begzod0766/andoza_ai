@@ -213,7 +213,7 @@ def _paint_line(label: str, item: dict) -> str:
 
 def shop_menus(
     catalog: ShopCatalog | None, prompt: str, room_type: str | None, cap: int = MAX_SHOP_MENU,
-    avoid_ids: set[str] | frozenset[str] = frozenset(),
+    avoid_ids: set[str] | frozenset[str] = frozenset(), wants: tuple[Wanted, Wanted] | None = None,
 ) -> ShopMenus:
     """The labelled wallpaper, floor and paint menus for *prompt* in a room of *room_type*. A wet room
     is offered tiles only (when the shop has any); a dry one boards first, tiles after. A bathroom is
@@ -221,7 +221,7 @@ def shop_menus(
     («Boshqa variant»): their wallpaper and floor are not offered again while another one is."""
     if catalog is None:
         return ShopMenus([], [], {}, {})
-    want, floor_want = wants_for(prompt)
+    want, floor_want = wants if wants is not None else wants_for(prompt)
     # No wallpaper in a bathroom (the studio paints a bathroom's walls): its walls get paint.
     walls = [] if room_type == "hammom" else _ranked(_without(catalog.wallpapers, set(avoid_ids)), want, cap)
     floors = _without(list(catalog.floors), set(avoid_ids))
@@ -368,6 +368,7 @@ def from_old_oboy(main: dict) -> Wanted:
 
 _FLOOR_CLAUSE = re.compile(r"\bpol(?:i|ga|da|ni)?\b|kafel|plitka|laminat|parket|(?<![а-яё])пол(?![а-яё])|плитк|кафел|ламинат|паркет|\bfloor|\btiles?\b", re.I)
 _WALL_CLAUSE = re.compile(r"oboy|devor|обо[иь]|стен|\bwall|bo.?yoq|краск|\bpaint", re.I)
+_ACCENT_CLAUSE = re.compile(r"aksent|accent|акцент|urg.?u", re.I)
 _CLAUSE_SPLIT = re.compile(r"[,.;!?\n]|\s+va\s+|\s+и\s+|\s+and\s+", re.I)
 
 
@@ -378,6 +379,10 @@ def wants_for(prompt: str) -> tuple[Wanted, Wanted]:
     wall = Wanted([], [], None)
     floor = Wanted([], [], None)
     for clause in filter(None, (c.strip() for c in _CLAUSE_SPLIT.split(prompt or ""))):
+        if _ACCENT_CLAUSE.search(clause) and not (_FLOOR_CLAUSE.search(clause) or _WALL_CLAUSE.search(clause)):
+            # «yashil aksent»: a detail's colour (a chair, cushions), neither the walls' nor the floor's.
+            # Prod 2026-12-19 read it as a green floor: «Do'konda yashil yog'och pol yo'q».
+            continue
         w = Wanted.from_prompt(clause)
         is_floor, is_wall = bool(_FLOOR_CLAUSE.search(clause)), bool(_WALL_CLAUSE.search(clause))
         targets = [floor] if is_floor and not is_wall else [wall] if is_wall and not is_floor else [wall, floor]

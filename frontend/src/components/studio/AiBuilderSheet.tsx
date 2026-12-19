@@ -8,7 +8,7 @@ import { useTranslation } from "react-i18next"
 import i18n from "@/i18n"
 import { aiDesign, aiDesignFromImage, aiDesignFromPin, findPinUrl, getRooms, looksLikePinUrl } from "@/lib/api"
 import { conceptRefusal, getLatestAiConcepts, retryAiConceptVariant, startAiConcepts } from "@/lib/api"
-import type { AiConceptVariant, ConceptKind } from "@/lib/api"
+import type { AiConceptVariant, ConceptKind, ConceptStyle } from "@/lib/api"
 import { useAiConceptSet } from "@/hooks/useAiConceptSet"
 import { AiConceptCards, AiConceptThumbs } from "./AiConceptCards"
 import type { AiDesignAvoid } from "@/lib/api"
@@ -22,7 +22,7 @@ import type { AppliedCounts, DesignParts, DesignSnapshot } from "@/lib/aiDesign"
 import { lightType } from "@/lib/lightCatalog"
 import { DESIGN_PRESETS, presetPlan, roomSizeOf } from "@/lib/aiDesignPresets"
 import { PresetCards } from "@/components/studio/PresetCards"
-import { summaryWithout } from "@/lib/aiSummary"
+import { summaryWithout, summaryWithSwaps } from "@/lib/aiSummary"
 import { ceilingDesign } from "@/lib/ceilingDesigns"
 import { effectiveRoomType } from "@/lib/roomType"
 import { applyToOtherRooms, previewOtherRooms, undoOtherRooms } from "@/lib/applyToRooms"
@@ -205,6 +205,8 @@ export function AiBuilderSheet({ open, onOpenChange, onSave, roomId, aptId, room
   // The fallback plan of a set already put in the room: not applied twice.
   const fallbackDone = React.useRef<string | null>(null)
   const latestAsked = React.useRef<string | null>(null)
+  // The style card the shown set was asked from: «Boshqa variant» of it asks with that style again.
+  const conceptStyle = React.useRef<ConceptStyle | null>(null)
   // The designs this same request already gave: "Boshqa variant" sends them, so the next one differs.
   const seen = React.useRef<{ key: string; avoid: AiDesignAvoid[] }>({ key: "", avoid: [] })
   const [parts, setParts] = React.useState<DesignParts>(ALL_PARTS)
@@ -360,6 +362,11 @@ export function AiBuilderSheet({ open, onOpenChange, onSave, roomId, aptId, room
 
   // No new design while the other rooms are being written from this one.
   const conceptsRunning = concepts?.status === "running"
+  // «Boshqa variant» only for the words that gave what is shown; new words are a new request, named so.
+  const askingAgain = !pinUrl && !image && (
+    (!!concepts && concepts.prompt.trim() === prompt.trim()) ||
+    (!!plan && !concepts && seen.current.key === `${roomId}|${roomType ?? ""}|${prompt.trim()}`)
+  )
   const canSend = !running && !conceptsRunning && !roomsBusy && wantsSomething && (pinUrl !== null || image !== null || prompt.trim().length >= 3)
 
   /**
@@ -367,9 +374,15 @@ export function AiBuilderSheet({ open, onOpenChange, onSave, roomId, aptId, room
    * when the server would not (off, today's used up, AI down): the caller then gives the single
    * design. A guest is never sent here: the gate asked them to sign up already.
    */
-  async function startConcepts(text: string): Promise<boolean> {
+  async function startConcepts(text: string, style: ConceptStyle | null = null): Promise<boolean> {
+    // The same words as the set shown: «Boshqa variant», told to differ from it. New words: a new request.
+    const again = !!concepts && concepts.prompt.trim() === text
+    const asStyle = style ?? (again ? conceptStyle.current : null)
     try {
-      const started = await startAiConcepts(roomId, text, roomType, concepts?.id)
+      const started = asStyle
+        ? await startAiConcepts(roomId, text, roomType, again ? concepts?.id : undefined, asStyle)
+        : await startAiConcepts(roomId, text, roomType, again ? concepts?.id : undefined)
+      conceptStyle.current = asStyle
       setConcepts(started)
       setAppliedKind(null)
       return true
@@ -491,7 +504,8 @@ export function AiBuilderSheet({ open, onOpenChange, onSave, roomId, aptId, room
     const text = t(preset.labelKey)
     setRunning(true)
     setError("")
-    const started = await startConcepts(text)
+    // The card's description goes with its name: the server adds the preset's own palette.
+    const started = await startConcepts(text, { id: preset.id, note: t(preset.summaryKey) })
     setRunning(false)
     if (started) {
       // The cards and «Boshqa variant» live on the words tab, with the style's name as the request.
@@ -797,7 +811,7 @@ export function AiBuilderSheet({ open, onOpenChange, onSave, roomId, aptId, room
             disabled={!canSend}
             className="w-full rounded-full bg-gradient-to-br from-[#6C87F2] to-[#3B63DE] py-3 text-sm font-semibold text-white shadow-soft-accent transition-[box-shadow,transform] duration-200 ease-out hover:-translate-y-[1px] active:scale-[0.97] disabled:opacity-60 disabled:hover:translate-y-0"
           >
-            {running || conceptsRunning ? t("ai.oylayapti") : plan || concepts ? t("ai.boshqa_variant") : pinUrl ? t("ai.pindan_yarat") : image ? t("ai.rasmdan_yarat") : t("ai.dizayn_yarat")}
+            {running || conceptsRunning ? t("ai.oylayapti") : askingAgain ? t("ai.boshqa_variant") : pinUrl ? t("ai.pindan_yarat") : image ? t("ai.rasmdan_yarat") : concepts ? t("ai.uch_variant_yarat") : t("ai.dizayn_yarat")}
           </button>
         </form>
 
@@ -819,7 +833,7 @@ export function AiBuilderSheet({ open, onOpenChange, onSave, roomId, aptId, room
             <div className="rounded-2xl bg-blue-50 px-4 py-3">
               <h3 className="text-base font-bold text-gray-900">{plan.title}</h3>
               {/* Told before the layout: a sentence about a piece that did not fit would describe a room that is not there. */}
-              <p className="mt-1 text-sm leading-snug text-gray-700">{applied ? summaryWithout(plan.summary, leftOut, [...applied.placed.map((p) => p.name), ...applied.swapped.map((s) => s.from)]) : plan.summary}</p>
+              <p className="mt-1 text-sm leading-snug text-gray-700">{applied ? summaryWithSwaps(summaryWithout(plan.summary, leftOut, [...applied.placed.map((p) => p.name), ...applied.swapped.map((s) => s.from)]), applied.swapped) : plan.summary}</p>
               {plan.image_notes && <p className="mt-2 text-xs leading-snug text-gray-600">{plan.image_notes}</p>}
               {applied && applied.ownLightsKept.length > 0 && (
                 <p className="mt-2 text-xs leading-snug text-gray-600">

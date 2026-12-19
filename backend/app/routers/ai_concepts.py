@@ -45,6 +45,19 @@ class ConceptStart(BaseModel):
     room_type: str | None = Field(default=None, max_length=20)
     # «Boshqa variant»: the set the user saw; the new concepts are told to differ from it.
     previous_set_id: uuid.UUID | None = None
+    # Asked from a ready-made style card: the preset's id and the card's description, so the concepts
+    # get the style's palette and words, not only its name (prod test 2026-12-19).
+    style_id: str | None = Field(default=None, max_length=40)
+    style_note: str | None = Field(default=None, max_length=400)
+
+
+def _style_of(body: ConceptStart) -> dict | None:
+    """The style card the set is asked from, when it names a known preset."""
+    from app.services.design_presets import load_presets
+
+    if not body.style_id or body.style_id not in load_presets():
+        return None
+    return {"id": body.style_id, "note": (body.style_note or "").strip()[:400]}
 
 
 def _now() -> datetime.datetime:
@@ -145,7 +158,7 @@ async def start_concepts(
             })
     row = AiConceptSet(
         id=uuid.uuid4(), user_id=current_user.id, room_id=room.id, prompt=body.prompt.strip(),
-        room_type=body.room_type, avoid=avoid,
+        room_type=body.room_type, avoid=avoid, style=_style_of(body),
     )
     db.add(row)
     await db.commit()
