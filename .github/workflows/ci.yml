@@ -69,6 +69,7 @@ jobs:
         run: |
           bash -n deploy/remote-deploy.sh
           bash deploy/tests/test_prune_old_images.sh
+          bash deploy/tests/test_remote_deploy_order.sh
           for f in deploy/backup/*.sh; do bash -n "$f"; done
           bash deploy/tests/test_backup_rotation.sh
           bash deploy/tests/test_notify_telegram.sh
