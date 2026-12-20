@@ -612,6 +612,25 @@ def _pack_of(material: "Material | None", unit: str) -> float | None:
     return qty if qty > 0 else None
 
 
+def _tile_boxes(need_m2: float, material: "Material | None", price_per_m2: int) -> tuple[float, str, int, str]:
+    """(qty, unit, unit price, formula tail) of tile bought for *need_m2* (waste included).
+
+    A tile whose product states the m² one box holds (``pack_qty`` with ``pack_unit`` "m2",
+    set in the admin's material form) is bought in whole boxes, rounded up (review #22,
+    2026-12-20): a box-priced tile (unit dona/komplekt/...) as N quti at the box price, an
+    m²-priced one as the boxes' m² at its m² price. Without a box size the m² stay as they
+    were — no tile in the catalog states one yet, so nothing changes until a shop does."""
+    pack = _pack_of(material, "m2")
+    if not pack:
+        return need_m2, "m²", price_per_m2, ""
+    boxes = max(1, math.ceil(need_m2 / pack - 1e-9))
+    covered = _round2(boxes * pack)
+    tail = f" ÷ {pack:g} m²/quti = {boxes} quti ({covered:.2f} m²)"
+    if str(getattr(material, "unit", "")) in _SOLD_BY_PACK_UNITS:
+        return boxes, "quti", int(getattr(material, "price_uzs", 0) or 0), tail
+    return covered, "m²", price_per_m2, tail
+
+
 def _price_per(material: "Material | None", base: str) -> int | None:
     """The shop's price for one *base* unit ("m", "m2") of *material*, however it sells it:
     per metre outright, or per pack of known length/area (price / pack size)."""
@@ -1235,15 +1254,16 @@ def _wall_tile_line(area_m2: float, wall_ids: list[str], catalog: dict, sizes: l
     shop, named = _tile_stand_in(catalog, sizes or [], "devor")
     shop_price = _price_per(shop, "m2")
     price = shop_price or int(load_tile_norms()["wall_tile_m2_uzs"])
-    qty = _round2(area_m2 * TILE_WASTE)
+    need = _round2(area_m2 * TILE_WASTE)
+    qty, unit, price, boxes = _tile_boxes(need, shop if shop_price and named else None, price)
     walls = f" (devor {', '.join(wall_ids)})" if wall_ids else ""
     label = "Devor plitkasi"
     if shop_price:
         label = f"Devor plitkasi: {shop.name_uz}" if named else "Devor plitkasi (o'rtacha narx)"
     return _make_line(
         label=label,
-        formula=f"{area_m2:.2f} m² × {TILE_WASTE:.2f} (chiqindi) = {qty:.2f} m²{walls}",
-        qty=qty, unit="m²", price_uzs=price, category="plitka_devor",
+        formula=f"{area_m2:.2f} m² × {TILE_WASTE:.2f} (chiqindi) = {need:.2f} m²{boxes}{walls}",
+        qty=qty, unit=unit, price_uzs=price, category="plitka_devor",
         is_approximate=True,
         warning=FINISH_STAND_IN_NOTE if shop_price else WALL_TILE_NORM_NOTE,
         **(_shop(shop) if shop_price and named else {}),
@@ -1328,11 +1348,12 @@ def _wall_tile_lines(
     lines: list[ComputedLine] = []
     for material, walls in by_product.values():
         area_m2 = sum(a for _, a in walls)
-        qty = _round2(area_m2 * TILE_WASTE)
+        need = _round2(area_m2 * TILE_WASTE)
+        qty, unit, price, boxes = _tile_boxes(need, material, int(_price_per(material, "m2") or 0))
         lines.append(_make_line(
             label=f"Devor plitkasi: {material.name_uz}",
-            formula=f"{area_m2:.2f} m² × {TILE_WASTE:.2f} (chiqindi) = {qty:.2f} m² (devor {', '.join(w for w, _ in walls)})",
-            qty=qty, unit="m²", price_uzs=int(_price_per(material, "m2") or 0), category="plitka_devor",
+            formula=f"{area_m2:.2f} m² × {TILE_WASTE:.2f} (chiqindi) = {need:.2f} m²{boxes} (devor {', '.join(w for w, _ in walls)})",
+            qty=qty, unit=unit, price_uzs=price, category="plitka_devor",
             **_shop(material),
         ))
     if rest:
@@ -2284,6 +2305,16 @@ def _tile_lines(
     # 2-decimal precision with tiyin math
     m2_tiyin = math.ceil(floor_area * TILE_WASTE * 100)   # 2-decimal fixed-point
     m2_needed = m2_tiyin / 100.0
+    if _pack_of(material, "m2"):
+        # Sold in whole boxes of a stated m² (review #22): rounded up to full boxes.
+        qty, unit, price, boxes = _tile_boxes(m2_needed, material, int(material.price_uzs))
+        tile_line = _make_line(
+            label=f"Plitka: {material.name_uz}",
+            formula=f"{floor_area:.2f} m² × {TILE_WASTE:.2f} (chiqindi) = {m2_needed:.2f} m²{boxes}",
+            qty=qty, unit=unit, price_uzs=price, category="plitka",
+            material_id=str(material.id), **_source(material),
+        )
+        return [tile_line, *_skirting_lines(room, norms_map, plinth_material, tile_floor=True)]
 
     # Integer tiyin arithmetic for money
     price_tiyin = int(material.price_uzs) * 100

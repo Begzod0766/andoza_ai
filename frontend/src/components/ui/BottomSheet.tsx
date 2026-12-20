@@ -2,6 +2,7 @@ import * as React from 'react'
 import * as Dialog from '@radix-ui/react-dialog'
 import { motion, AnimatePresence, useDragControls } from 'framer-motion'
 import { cn } from '@/lib/utils'
+import { useKeyboardInset } from '@/hooks/useKeyboardInset'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -36,6 +37,9 @@ export function BottomSheet({
   const [snap, setSnap] = React.useState<SnapPoint>(defaultSnap)
   const dragControls = useDragControls()
   const sheetRef = React.useRef<HTMLDivElement | null>(null)
+  const bodyRef = React.useRef<HTMLDivElement | null>(null)
+  // On top of the phone keyboard, not under it, with the focused field in view (review #23; see the hook).
+  const keyboard = useKeyboardInset(bodyRef, open)
 
   // Reset snap to default each time the sheet opens
   React.useEffect(() => {
@@ -126,7 +130,12 @@ export function BottomSheet({
                 // No `touch-action: none` here: it would sit over every native control in the
                 // sheet, and iOS WebKit then does not open a <select>'s picker (#184). The drag only
                 // ever starts from the grab handle (dragListener={false}), so only it needs one.
-                style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
+                style={{
+                  paddingBottom: 'env(safe-area-inset-bottom)',
+                  ...(keyboard.inset > 0
+                    ? { bottom: keyboard.inset, maxHeight: Math.max(160, keyboard.visibleHeight - 24) }
+                    : null),
+                }}
               >
                 {/* Grab handle */}
                 <div
@@ -143,7 +152,7 @@ export function BottomSheet({
                 <Dialog.Title className="sr-only">{title}</Dialog.Title>
 
                 {/* Scrollable content area */}
-                <div className="flex-1 overflow-y-auto overscroll-contain px-4 py-2">
+                <div ref={bodyRef} className="flex-1 overflow-y-auto overscroll-contain px-4 py-2">
                   {children}
                 </div>
               </motion.div>
