@@ -162,6 +162,8 @@ class AiDesignRequest(BaseModel):
     # Used to put the pieces made for that kind of room first in the catalog the model sees;
     # left out or unknown, the stored type is used (see _design_room_type).
     room_type: str | None = Field(default=None, max_length=20)
+    # The user's furniture budget, so'm (tahlil 15). Left out, a budget written into the prompt counts.
+    budget_uzs: int | None = Field(default=None, ge=0, le=10_000_000_000)
 
 
 def _design_room_type(requested: str | None, room: Room, prompt: str = "") -> str | None:
@@ -274,6 +276,7 @@ async def load_design_inputs(
             "footprint_w": float(f.footprint_w) if f.footprint_w else None,
             "footprint_d": float(f.footprint_d) if f.footprint_d else None,
             "colors": list(getattr(f, "ai_colors", None) or []),
+            "price_uzs": getattr(f, "price_uzs", None),
             "store_id": f.store_id,
         }
         for f in result.scalars().all()
@@ -294,6 +297,7 @@ async def load_design_inputs(
 async def _run_design(
     room: Room, prompt: str, room_type: str | None, db: DbSession, user_id: str,
     image: PreparedImage | None = None, request: Request | None = None, avoid: list[dict] | None = None,
+    budget_uzs: int | None = None,
 ) -> dict:
     """The designer's plan for *room*, as both /ai-design endpoints answer it: the live
     catalog, the room's summary, and the model's errors turned into HTTP ones."""
@@ -301,7 +305,9 @@ async def _run_design(
 
     summary, furniture, shop = await load_design_inputs(room, prompt, room_type, db, request)
     try:
-        plan = await design_room(prompt, summary, furniture, user_id=user_id, image=image, shop=shop, avoid=avoid)
+        plan = await design_room(
+            prompt, summary, furniture, user_id=user_id, image=image, shop=shop, avoid=avoid, budget_uzs=budget_uzs,
+        )
     except BudgetExceededError as exc:
         raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=str(exc))
     except DesignError as exc:
@@ -338,7 +344,7 @@ async def ai_design(
     room = await _get_owned_room(room_id, current_user.id, db)
     return await _run_design(
         room, body.prompt, body.room_type, db, str(current_user.id), request=request,
-        avoid=[a.model_dump() for a in body.avoid],
+        avoid=[a.model_dump() for a in body.avoid], budget_uzs=body.budget_uzs,
     )
 
 
