@@ -6,7 +6,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import SmetaPage from './SmetaPage'
 import { FeedbackProvider } from '@/components/ui/FeedbackProvider'
 import { formatUZS } from '@/lib/utils'
-import { getRoom } from '@/lib/api'
+import { getRoom, getEstimatePDF } from '@/lib/api'
 import { applyLanguage } from '@/i18n'
 import en from '@/i18n/locales/en.json'
 import ru from '@/i18n/locales/ru.json'
@@ -146,7 +146,30 @@ describe('SmetaPage (Fix 7 — preview vs. persisted save)', () => {
     fireEvent.click(await screen.findByText('Saqlash'))
 
     await waitFor(() => expect(createEstimate).toHaveBeenCalledTimes(1))
-    expect(createEstimate).toHaveBeenCalledWith('room-1')
+    expect(createEstimate).toHaveBeenCalledWith('room-1', { calculationId: undefined, market: false })
+  })
+
+  it('"Saqlash" saves the preview on screen by its calculation id', async () => {
+    previewEstimate.mockResolvedValue({ ...ESTIMATE_RESPONSE, calculation_id: 'calc-1' })
+    renderSmetaPage()
+    fireEvent.click(await screen.findByText('Saqlash'))
+    await waitFor(() => expect(createEstimate).toHaveBeenCalledWith('room-1', { calculationId: 'calc-1', market: false }))
+  })
+
+  it('the PDF is of the preview on screen, then of the saved estimate', async () => {
+    previewEstimate.mockResolvedValue({ ...ESTIMATE_RESPONSE, calculation_id: 'calc-1' })
+    vi.mocked(getEstimatePDF).mockReset().mockResolvedValue(new Blob(['%PDF']))
+    URL.createObjectURL = vi.fn(() => 'blob:x')
+    URL.revokeObjectURL = vi.fn()
+    renderSmetaPage()
+    fireEvent.click(await screen.findByText('PDF yuklab olish'))
+    await waitFor(() => expect(getEstimatePDF).toHaveBeenCalledWith('room-1', { calculationId: 'calc-1', market: false }))
+
+    createEstimate.mockResolvedValueOnce({ ...ESTIMATE_RESPONSE, id: 'saved-1', calculation_id: null, status: 'final' })
+    fireEvent.click(screen.getByText('Saqlash'))
+    await screen.findByText(/Saqlandi/)
+    fireEvent.click(screen.getByText('PDF yuklab olish'))
+    await waitFor(() => expect(getEstimatePDF).toHaveBeenLastCalledWith('room-1', { estimateId: 'saved-1' }))
   })
 
   it('a failed "Saqlash" tells the user instead of quietly resetting', async () => {
@@ -246,6 +269,25 @@ describe('SmetaPage (lines grouped by category)', () => {
   })
 })
 
+describe('SmetaPage (dollar rate)', () => {
+  it('a fallback rate hides the dollar toggle and says why', async () => {
+    previewEstimate.mockResolvedValue({ ...ESTIMATE_RESPONSE, usd_rate_is_fallback: true, usd_rate_source: 'fallback' })
+    renderSmetaPage()
+    expect(await screen.findByTestId('smeta-rate-fallback')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'USD' })).toBeNull()
+    expect(screen.queryByText(/1\$ =/)).toBeNull()
+  })
+
+  it('a stale rate is shown with a note', async () => {
+    previewEstimate.mockResolvedValue({
+      ...ESTIMATE_RESPONSE, usd_rate_is_stale: true, usd_rate_fetched_at: '2026-12-18T09:00:00Z',
+    })
+    renderSmetaPage()
+    expect(await screen.findByTestId('smeta-rate-stale')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'USD' })).toBeInTheDocument()
+  })
+})
+
 describe('SmetaPage (market prices)', () => {
   const marketLine = {
     label: 'Suvoq (gips) 30 kg qop', formula: '', quantity: 2, unit: 'qop', unit_price: 70_000, total_uzs: 140_000,
@@ -288,6 +330,18 @@ describe('SmetaPage (market prices)', () => {
     fireEvent.click(await screen.findByText('Bozor narxlarini yangilash'))
     expect(await screen.findByText(/Ishonchli bozor narxi topilmadi/)).toBeInTheDocument()
     expect(screen.queryByText('Katalog narxlariga qaytish')).toBeNull()
+  })
+
+  it('a search service that failed is not reported as "nothing found"', async () => {
+    previewEstimate.mockResolvedValueOnce({ ...ESTIMATE_RESPONSE, market_prices_available: true })
+    renderSmetaPage()
+    previewEstimate.mockResolvedValueOnce({
+      ...ESTIMATE_RESPONSE, market_prices_available: true, market_checked: 2, market_updated: 0,
+      market_summary: { service_error: 2 },
+    })
+    fireEvent.click(await screen.findByText('Bozor narxlarini yangilash'))
+    expect(await screen.findByText(/xizmati hozir javob bermadi/)).toBeInTheDocument()
+    expect(screen.queryByText(/Ishonchli bozor narxi topilmadi/)).toBeNull()
   })
 
   it("shows the server's own message when the lookup is refused", async () => {

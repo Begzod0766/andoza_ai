@@ -25,6 +25,9 @@ class EstimateLine(BaseModel):
     price_checked_at: str | None = None
     # The shop product's photo (absolute URL); None for a line with no product behind it.
     image_url: str | None = None
+    # What the market lookup made of this line, when one ran: "found" | "not_found" |
+    # "service_error" (the search failed; try again later) | "limit" (past the per-request cap).
+    market_status: str | None = None
 
 
 class EstimateStore(BaseModel):
@@ -76,6 +79,21 @@ class EstimateResponse(BaseModel):
     prices_approximate_for_guest: bool = False
     # Every shop a line's store_id points to, once (see EstimateStore).
     stores: list[EstimateStore] = []
+    # Added 2026-12-20 (review items 03, 04, 13, 14); every field above is unchanged.
+    # A preview's id to save or print exactly this calculation (POST /estimate?calculation_id=,
+    # GET /estimate/pdf?calculation_id=) without pricing it again; None on a saved estimate.
+    calculation_id: UUID | None = None
+    # Whether the prices are the catalog's or were repriced from the market, and when.
+    price_mode: str = "catalog"
+    priced_at: datetime | None = None
+    # Where usd_rate came from ("cbu" | "er_api" | "fallback"), when it was fetched, whether it is
+    # the fixed stand-in (no real rate: hide dollar amounts) or older than an hour.
+    usd_rate_source: str | None = None
+    usd_rate_fetched_at: datetime | None = None
+    usd_rate_is_fallback: bool = False
+    usd_rate_is_stale: bool = False
+    # Lines per market status ({"found": 3, "service_error": 1}); empty without a lookup.
+    market_summary: dict[str, int] = {}
 
 
 class EstimateSummary(BaseModel):

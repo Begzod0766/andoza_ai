@@ -74,6 +74,15 @@ class Estimate(Base):
         server_default="final",
         comment="Lifecycle status: draft | final | sent | accepted",
     )
+    # How the snapshot was priced (2026-12-20): price_mode ("catalog" | "market"), priced_at,
+    # market_checked / market_updated / market_summary, and the dollar rate it was converted at
+    # (usd_rate, usd_rate_source, usd_rate_fetched_at, usd_rate_is_fallback, usd_rate_is_stale).
+    # NULL on rows saved before it existed.
+    meta: Mapped[dict | None] = mapped_column(
+        JSONB,
+        nullable=True,
+        comment="Pricing provenance: price mode, date, market lookup and USD rate",
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         server_default=func.now(),
