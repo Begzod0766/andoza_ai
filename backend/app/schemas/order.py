@@ -1,10 +1,10 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, BeforeValidator, Field, field_validator, model_validator
 
 from app.schemas.auth import normalize_contact_phone
 
@@ -12,9 +12,14 @@ from app.schemas.auth import normalize_contact_phone
 class OrderLineCreate(BaseModel):
     material_id: UUID | None = None
     furniture_id: UUID | None = None
-    product_name: str
-    unit: str
-    unit_price_uzs: int
+    # Accepted from older clients and ignored: the name, unit and price are the catalog's.
+    product_name: str | None = None
+    unit: str | None = None
+    unit_price_uzs: int | None = None
+    # The unit price the buyer saw in the cart. When it differs from the catalog's, the order
+    # is refused with 409 price_changed so the buyer confirms the new price. Optional for
+    # older clients, which are simply charged the catalog price.
+    expected_unit_price_uzs: int | None = Field(default=None, ge=0)
     # order_lines.quantity is Numeric(10, 2); the cap keeps a typo from
     # overflowing it, and zero or negative lines would pull the total down.
     quantity: float = Field(gt=0, le=100_000)
@@ -26,7 +31,11 @@ class OrderLineCreate(BaseModel):
         return self
 
 
-PaymentMethod = Literal["cash", "card"]
+PaymentMethod = Literal["cash", "card"]  # both paid on delivery; there is no online payment
+PaymentStatus = Literal["unpaid", "paid_on_delivery"]
+PAYMENT_STATUSES = ("unpaid", "paid_on_delivery")
+# An order object not yet flushed has no column default applied: it is unpaid.
+PaymentStatusOut = Annotated[str, BeforeValidator(lambda v: v or "unpaid")]
 
 
 class OrderCreate(BaseModel):
@@ -35,6 +44,9 @@ class OrderCreate(BaseModel):
     delivery_address: str | None = Field(default=None, max_length=500)
     phone: str | None = Field(default=None, max_length=50)
     payment_method: PaymentMethod | None = None
+    # One per checkout attempt per shop, kept by the client until that order is confirmed: a
+    # retry with the same key and content returns the same order (200), other content is a 409.
+    idempotency_key: UUID | None = None
 
     @field_validator("delivery_address")
     @classmethod
@@ -80,6 +92,37 @@ class OrderStatusUpdate(BaseModel):
     reason: str | None = Field(default=None, max_length=300)
 
 
+class OrderPaymentUpdate(BaseModel):
+    payment_status: PaymentStatus
+
+
+class QuoteLineIn(BaseModel):
+    material_id: UUID | None = None
+    furniture_id: UUID | None = None
+
+
+class OrderQuoteRequest(BaseModel):
+    lines: list[QuoteLineIn] = Field(..., min_length=1, max_length=200)
+
+
+class QuoteLineOut(BaseModel):
+    """What a cart line costs now and whether it can still be ordered.
+    reason: None | 'not_found' | 'unpriced' | 'out_of_stock'."""
+
+    material_id: UUID | None
+    furniture_id: UUID | None
+    available: bool
+    reason: str | None = None
+    product_name: str | None = None
+    unit: str | None = None
+    unit_price_uzs: int | None = None
+    store_id: UUID | None = None
+
+
+class OrderQuoteOut(BaseModel):
+    lines: list[QuoteLineOut]
+
+
 class OrderCancel(BaseModel):
     reason: str | None = Field(default=None, max_length=300)
 
@@ -94,6 +137,7 @@ class SellerOrderOut(BaseModel):
     delivery_address: str | None = None
     phone: str | None = None
     payment_method: str | None = None
+    payment_status: PaymentStatusOut = "unpaid"
     cancelled_by: str | None = None
     cancel_reason: str | None = None
     created_at: datetime
@@ -115,6 +159,7 @@ class AdminOrderOut(BaseModel):
     delivery_address: str | None = None
     phone: str | None = None
     payment_method: str | None = None
+    payment_status: PaymentStatusOut = "unpaid"
     cancelled_by: str | None = None
     cancel_reason: str | None = None
     created_at: datetime
@@ -130,6 +175,7 @@ class OrderOut(BaseModel):
     delivery_address: str | None = None
     phone: str | None = None
     payment_method: str | None = None
+    payment_status: PaymentStatusOut = "unpaid"
     cancelled_by: str | None = None
     cancel_reason: str | None = None
     created_at: datetime
