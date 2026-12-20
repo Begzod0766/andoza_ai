@@ -79,9 +79,9 @@ def test_a_painted_bedroom_lists_the_work_for_every_finish():
 def test_the_total_rises_by_the_work_lines_exactly(monkeypatch):
     room = _room(PAINT)
     with_work = compute_estimate(room, MATERIALS, NORMS, current_state="xom")
-    import app.services.smeta as smeta
+    from tests.conftest import drop_finish_work_lines
 
-    monkeypatch.setattr(smeta, "_finish_work_line", lambda *a, **k: None)
+    drop_finish_work_lines(monkeypatch)
     without = compute_estimate(room, MATERIALS, NORMS, current_state="xom")
     new = {k: v for k, v in _work(with_work).items() if k not in _work(without)}
     added = sum(ln.subtotal_uzs for ln in new.values())

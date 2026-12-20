@@ -20,7 +20,8 @@ class TestTable:
     def test_every_category_the_engine_can_emit_has_a_group(self):
         # Read straight from the engine's source: a new category added there but not here would
         # silently land in "boshqa" on the page and in the PDF.
-        source = (Path(sg.__file__).parent / "smeta.py").read_text()
+        # app.services.smeta is a package since 2026-12-20: every module of it.
+        source = "".join(p.read_text() for p in sorted((Path(sg.__file__).parent / "smeta").glob("*.py")))
         emitted = set(re.findall(r'category="(\w+)"', source))
         assert emitted  # the pattern found something
         # Mapped on purpose to "boshqa" (a shop door or window, beside its fitting work) is fine.
