@@ -76,3 +76,7 @@ Thumbs.db
 .git
 structure
 test_main.http
+
+# Playwright e2e output (frontend/e2e)
+frontend/e2e-results/
+frontend/e2e-report/
