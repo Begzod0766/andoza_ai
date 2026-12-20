@@ -33,6 +33,17 @@ if [ ! -f "${BASH_SOURCE[0]:-}" ]; then
 fi
 exec </dev/null
 
+# DRY_RUN=1: print every git/docker command instead of running it, and treat each
+# one as succeeded — to read the whole sequence (and check the script's own logic)
+# on any machine, e.g.  DRY_RUN=1 APP_DIR=. bash deploy/remote-deploy.sh
+# Shell functions shadow the real binaries for the rest of the script.
+if [ "${DRY_RUN:-0}" = 1 ]; then
+  echo "== DRY RUN: nothing below is executed, only printed =="
+  git() { echo "[dry-run] git $*"; }
+  docker() { echo "[dry-run] docker $*"; }
+  sleep() { :; }
+fi
+
 APP_DIR="${APP_DIR:-/opt/andoza_ai}"
 COMPOSE_FILE="docker-compose.prod.yml"
 # Set by the deploy workflow: the commit whose images it built and pushed to
@@ -54,6 +65,7 @@ git reset --hard "${IMAGE_TAG:-origin/master}"
 # No postgres container yet (first deploy on a fresh server) = nothing to save, continue.
 predeploy_backup() {
   local mode="${PREDEPLOY_BACKUP:-on}" pg="${PG_CONTAINER:-andoza_ai-postgres-1}"
+  if [ "${DRY_RUN:-0}" = 1 ]; then echo "[dry-run] bash deploy/backup/db-backup.sh --pre-deploy"; return 0; fi
   if [ "$mode" = off ]; then echo "!! pre-deploy backup skipped (PREDEPLOY_BACKUP=off)"; return 0; fi
   if [ "$(docker inspect -f '{{.State.Running}}' "$pg" 2>/dev/null || true)" != "true" ]; then
     echo "!! $pg is not running - no database to back up, continuing"
@@ -91,8 +103,14 @@ else
   docker compose -f "$COMPOSE_FILE" up -d --build
 fi
 
-# A failed seed is NOT fatal — a bad seed must not take the site down halfway
-# through a rollout — but it must be impossible to miss in the Actions log.
+# A failed seed never stops the rollout halfway — the new containers are already
+# serving, and the remaining seeds still run — but it must be impossible to miss.
+# CRITICAL seeds (run_seed ... critical) are the ones the estimate cannot price
+# without: the stores/materials catalog, the smeta norms and the estimate shop
+# products. If one of those fails, every other step still runs and then the
+# script exits 1, so the Actions run goes RED. The rest (partner stores, demo
+# stores, CC0 / CC BY studio models) only add catalogue extras; their failure is
+# reported in the closing banner but the run stays green.
 # The old `|| echo "!! ... (non-fatal)"` one-liner was neither loud nor
 # summarised, which is part of why "norms were never seeded at all" went
 # unnoticed for as long as it did. Failures are collected here and re-printed
@@ -101,6 +119,7 @@ fi
 # ${#arr[@]} an unbound-variable error on older bash, and this script has to
 # survive whatever bash the server happens to ship.
 SEED_FAILURES=""
+CRITICAL_SEED_FAILURES=""
 
 # Removes all but the newest KEEP_IMAGES (default 4) tags of the backend and frontend images,
 # never the IMAGE_TAG just deployed. Tested by deploy/tests/test_prune_old_images.sh.
@@ -116,8 +135,8 @@ prune_old_images() {
 }
 
 run_seed() {
-  # run_seed <module> <human label>
-  local module="$1" label="$2" rc=0
+  # run_seed <module> <human label> [critical]
+  local module="$1" label="$2" critical="${3:-}" rc=0
   echo "--> Seeding ${label} (python -m ${module})"
   docker compose -f "$COMPOSE_FILE" exec -T api python -m "$module" || rc=$?
   if [ "$rc" -eq 0 ]; then
@@ -129,14 +148,58 @@ run_seed() {
   echo "!! The deploy continues, but this seed did NOT run. See above."
   echo "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!"
   SEED_FAILURES="${SEED_FAILURES}${label} (python -m ${module}, exit ${rc})\n"
+  if [ "$critical" = critical ]; then
+    CRITICAL_SEED_FAILURES="${CRITICAL_SEED_FAILURES}${label}\n"
+  fi
 }
 
+# Bounded readiness waits — these replace the old blind `sleep 10`, which neither
+# knew whether the api had finished `alembic upgrade head` nor noticed when it
+# never came up (the seeds then failed one by one and the deploy stayed green).
+# Each polls about once a second until its time limit and, on timeout, prints the service's
+# last log lines and stops the deploy (exit 1): seeding into a database that is
+# not there, or past a migration that did not finish, does nothing useful.
+wait_for() {
+  # wait_for <label> <seconds> <service> <command...>  (command runs inside the service)
+  local label="$1" limit="$2" service="$3" start=$SECONDS
+  shift 3
+  echo "--> Waiting for ${label} (up to ${limit}s)"
+  until docker compose -f "$COMPOSE_FILE" exec -T "$service" "$@" >/dev/null 2>&1; do
+    if [ $((SECONDS - start)) -ge "$limit" ]; then
+      echo "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!"
+      echo "!! ${label} NOT READY after ${limit}s - deploy stopped (nothing seeded)."
+      echo "!! Last log lines of ${service}:"
+      docker compose -f "$COMPOSE_FILE" logs --tail 60 "$service" || true
+      echo "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!"
+      exit 1
+    fi
+    sleep 1
+  done
+  echo "--> ${label}: ready after $((SECONDS - start))s"
+}
+
+echo "==> Waiting for the database and the api"
+# pg_isready with the container's own POSTGRES_USER/POSTGRES_DB (expanded in there).
+# shellcheck disable=SC2016
+wait_for "postgres (pg_isready)" "${PG_WAIT_SECS:-60}" postgres \
+  sh -c 'pg_isready -q -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
+# The api's command is `alembic upgrade head && uvicorn ...`, so /health answers only
+# once the migrations on boot have finished. Generous limit: a big migration is slow.
+wait_for "api /health (migrations on boot done)" "${API_WAIT_SECS:-240}" api \
+  python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"
+
+echo "==> Migrations (must be at head before any seed)"
+# A no-op after the boot run above, but it makes the order explicit and checked:
+# migrate first, then seed. If the schema is not at head, stop here, unseeded.
+if ! docker compose -f "$COMPOSE_FILE" exec -T api alembic upgrade head; then
+  echo "!! alembic upgrade head FAILED - deploy stopped before seeding."
+  exit 1
+fi
+
 echo "==> Seeding (idempotent) + clearing materials cache"
-# Give the api a moment to finish `alembic upgrade head` on boot before seeding.
-sleep 10
 # Two separate real catalogs, seeded months apart and both live: this one is
 # Qurilish Bozori / Stroy Master / Leroy Merlin Tashkent (+ dealer offers)...
-run_seed app.seed_catalog "stores/materials catalog"
+run_seed app.seed_catalog "stores/materials catalog" critical
 # ...and this one is Hamkor Qurilish / Unitile Toshkent / LaminatShop, which
 # used to be seeded only by hand — so app/seeds.py was edit-it-and-nothing-
 # happens. Both seeders insert only what is missing, keyed on store name /
@@ -149,11 +212,11 @@ run_seed app.seed_partners "partner stores/materials"
 # Deliberately NOT folded into `app.seeds` with the catalog above: that runs
 # both in one transaction, so a bad material row would take the norms with
 # it — see app/seed_norms.py for the full reasoning.
-run_seed app.seed_norms "smeta norms"
+run_seed app.seed_norms "smeta norms" critical
 # Shop products the estimate prices its own lines from (plaster, primer, putty, skirting,
 # cable, ceiling board/profile/LED strip, light fittings), with what one pack holds. After
 # the catalog seeders so their stores exist; a bad row here cannot take the others down.
-run_seed app.seed_estimate_catalog "estimate shop products"
+run_seed app.seed_estimate_catalog "estimate shop products" critical
 # Real Tashkent stores with products and photos from their public sites, for the
 # presentation, before any contract (stores.is_demo). Runs only with DEMO_STORES on
 # (docker-compose.prod.yml) and only once: an existing demo store, or an earlier
@@ -189,7 +252,7 @@ docker compose -f "$COMPOSE_FILE" ps
 if [ -n "$SEED_FAILURES" ]; then
   echo
   echo "################################################################"
-  echo "# DEPLOY SUCCEEDED, BUT SOME SEED STEPS FAILED:"
+  echo "# THE NEW BUILD IS LIVE, BUT SOME SEED STEPS FAILED:"
   printf "%b" "$SEED_FAILURES" | while IFS= read -r failure; do
     [ -n "$failure" ] && echo "#   - ${failure}" || true
   done
@@ -197,4 +260,16 @@ if [ -n "$SEED_FAILURES" ]; then
   echo "# fully seeded. Re-run the failing seed by hand:"
   echo "#   docker compose -f ${COMPOSE_FILE} exec -T api python -m <module>"
   echo "################################################################"
+fi
+
+if [ -n "$CRITICAL_SEED_FAILURES" ]; then
+  echo
+  echo "################################################################"
+  echo "# DEPLOY FAILED: a critical seed did not run (estimates are priced"
+  echo "# from these rows), so this run ends red:"
+  printf "%b" "$CRITICAL_SEED_FAILURES" | while IFS= read -r failure; do
+    [ -n "$failure" ] && echo "#   - ${failure}" || true
+  done
+  echo "################################################################"
+  exit 1
 fi

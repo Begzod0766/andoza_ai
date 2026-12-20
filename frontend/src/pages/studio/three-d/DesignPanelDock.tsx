@@ -5,6 +5,7 @@ import { DesignPanel } from "@/components/studio/DesignPanel";
 import type { Room } from "@/lib/api";
 import type { PhaseKey } from "@/lib/phases";
 import type { LightTypeId } from "@/lib/lightCatalog";
+import { useKeyboardInset } from "@/hooks/useKeyboardInset";
 
 /** The stages that put a finish on a surface: their sheet stops lower so the wall or floor being finished
  *  stays in view above it while a paint, plaster or floor applies (design 2026-12-07, call 2). */
@@ -62,12 +63,20 @@ export function DesignPanelDock({
   useLayoutEffect(() => {
     if (showPanel && bodyRef.current) bodyRef.current.scrollTop = 0;
   }, [activePhase, showPanel]);
+  // The phone keyboard covered the sheet's lower half in the app's iOS WebView — the bathroom's
+  // «Balandligi, sm» sat right under it (review #23). While it is up, the sheet stands on top of it,
+  // no taller than what is left above, and the focused field is scrolled to its middle.
+  const keyboard = useKeyboardInset(bodyRef, showPanel);
+  const lifted = keyboard.inset > 0
+    ? { bottom: keyboard.inset, maxHeight: Math.max(160, keyboard.visibleHeight - 96) }
+    : undefined;
   return (
     <div
       data-testid="design-panel-mobile"
       // The wall ring's full-screen layer stops at this sheet's top, so a swipe in the sheet scrolls it
       // instead of turning the ring (phone QA 2026-12-07 #2; SurfaceRadialMenu).
       data-radial-exempt=""
+      style={lifted}
       className={`fixed inset-x-0 bottom-0 z-50 w-full ${sheetCap(activePhase)} rounded-t-3xl shadow-2xl transition-transform duration-300 ease-in-out overflow-hidden flex flex-col bg-card ${showPanel ? 'translate-y-0' : 'translate-y-full pointer-events-none'}`}
     >
       {/* The header stays put and only the body below it scrolls, so the form never slides up under the

@@ -239,6 +239,25 @@ def _pack_of(material: "Material | None", unit: str) -> float | None:
     return qty if qty > 0 else None
 
 
+def _tile_boxes(need_m2: float, material: "Material | None", price_per_m2: int) -> tuple[float, str, int, str]:
+    """(qty, unit, unit price, formula tail) of tile bought for *need_m2* (waste included).
+
+    A tile whose product states the m² one box holds (``pack_qty`` with ``pack_unit`` "m2",
+    set in the admin's material form) is bought in whole boxes, rounded up (review #22,
+    2026-12-20): a box-priced tile (unit dona/komplekt/...) as N quti at the box price, an
+    m²-priced one as the boxes' m² at its m² price. Without a box size the m² stay as they
+    were — no tile in the catalog states one yet, so nothing changes until a shop does."""
+    pack = _pack_of(material, "m2")
+    if not pack:
+        return need_m2, "m²", price_per_m2, ""
+    boxes = max(1, math.ceil(need_m2 / pack - 1e-9))
+    covered = _round2(boxes * pack)
+    tail = f" ÷ {pack:g} m²/quti = {boxes} quti ({covered:.2f} m²)"
+    if str(getattr(material, "unit", "")) in _SOLD_BY_PACK_UNITS:
+        return boxes, "quti", int(getattr(material, "price_uzs", 0) or 0), tail
+    return covered, "m²", price_per_m2, tail
+
+
 def _price_per(material: "Material | None", base: str) -> int | None:
     """The shop's price for one *base* unit ("m", "m2") of *material*, however it sells it:
     per metre outright, or per pack of known length/area (price / pack size)."""

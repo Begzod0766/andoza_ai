@@ -26,6 +26,7 @@ from app.services.smeta.helpers import (
     _shop,
     _SOLD_BY_PACK_UNITS,
     _source,
+    _tile_boxes,
     _to_metres,
 )
 from app.services.smeta.tiles import _floor_tile_size, _openings, _tile_stand_in, _uuid_text
@@ -234,6 +235,16 @@ def _tile_lines(
     # 2-decimal precision with tiyin math
     m2_tiyin = math.ceil(floor_area * TILE_WASTE * 100)   # 2-decimal fixed-point
     m2_needed = m2_tiyin / 100.0
+    if _pack_of(material, "m2"):
+        # Sold in whole boxes of a stated m² (review #22): rounded up to full boxes.
+        qty, unit, price, boxes = _tile_boxes(m2_needed, material, int(material.price_uzs))
+        tile_line = _make_line(
+            label=f"Plitka: {material.name_uz}",
+            formula=f"{floor_area:.2f} m² × {TILE_WASTE:.2f} (chiqindi) = {m2_needed:.2f} m²{boxes}",
+            qty=qty, unit=unit, price_uzs=price, category="plitka",
+            material_id=str(material.id), **_source(material),
+        )
+        return [tile_line, *_skirting_lines(room, norms_map, plinth_material, tile_floor=True)]
 
     # Integer tiyin arithmetic for money
     price_tiyin = int(material.price_uzs) * 100

@@ -32,6 +32,7 @@ from app.services.smeta.helpers import (
     _round2,
     _shop,
     _SOLD_BY_PACK_UNITS,
+    _tile_boxes,
     _to_metres,
 )
 from app.services.smeta.tile_areas import _is_tile, _tile_band_m, _tiled_walls
@@ -103,15 +104,16 @@ def _wall_tile_line(area_m2: float, wall_ids: list[str], catalog: dict, sizes: l
     shop, named = _tile_stand_in(catalog, sizes or [], "devor")
     shop_price = _price_per(shop, "m2")
     price = shop_price or int(load_tile_norms()["wall_tile_m2_uzs"])
-    qty = _round2(area_m2 * TILE_WASTE)
+    need = _round2(area_m2 * TILE_WASTE)
+    qty, unit, price, boxes = _tile_boxes(need, shop if shop_price and named else None, price)
     walls = f" (devor {', '.join(wall_ids)})" if wall_ids else ""
     label = "Devor plitkasi"
     if shop_price:
         label = f"Devor plitkasi: {shop.name_uz}" if named else "Devor plitkasi (o'rtacha narx)"
     return _make_line(
         label=label,
-        formula=f"{area_m2:.2f} m² × {TILE_WASTE:.2f} (chiqindi) = {qty:.2f} m²{walls}",
-        qty=qty, unit="m²", price_uzs=price, category="plitka_devor",
+        formula=f"{area_m2:.2f} m² × {TILE_WASTE:.2f} (chiqindi) = {need:.2f} m²{boxes}{walls}",
+        qty=qty, unit=unit, price_uzs=price, category="plitka_devor",
         is_approximate=True,
         warning=FINISH_STAND_IN_NOTE if shop_price else WALL_TILE_NORM_NOTE,
         **(_shop(shop) if shop_price and named else {}),
@@ -196,11 +198,12 @@ def _wall_tile_lines(
     lines: list[ComputedLine] = []
     for material, walls in by_product.values():
         area_m2 = sum(a for _, a in walls)
-        qty = _round2(area_m2 * TILE_WASTE)
+        need = _round2(area_m2 * TILE_WASTE)
+        qty, unit, price, boxes = _tile_boxes(need, material, int(_price_per(material, "m2") or 0))
         lines.append(_make_line(
             label=f"Devor plitkasi: {material.name_uz}",
-            formula=f"{area_m2:.2f} m² × {TILE_WASTE:.2f} (chiqindi) = {qty:.2f} m² (devor {', '.join(w for w, _ in walls)})",
-            qty=qty, unit="m²", price_uzs=int(_price_per(material, "m2") or 0), category="plitka_devor",
+            formula=f"{area_m2:.2f} m² × {TILE_WASTE:.2f} (chiqindi) = {need:.2f} m²{boxes} (devor {', '.join(w for w, _ in walls)})",
+            qty=qty, unit=unit, price_uzs=price, category="plitka_devor",
             **_shop(material),
         ))
     if rest:
