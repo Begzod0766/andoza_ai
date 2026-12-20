@@ -94,16 +94,39 @@ export class MockApi {
       return e;
     });
     this.on("GET", "/rooms/:id/estimates", () => this.estimates);
+    // What a cart line costs now (POST /orders/quote, PR #612): unknown to an older server, harmless here.
+    this.on("POST", "/orders/quote", ({ body }) => ({
+      lines: (body.lines as Json[]).map((l) => {
+        const m = this.materials.find((x) => x.id === l.material_id);
+        return m
+          ? { material_id: m.id, furniture_id: null, available: true, reason: null, product_name: m.name_uz, unit: m.unit, unit_price_uzs: m.price_uzs, store_id: m.store_id }
+          : { material_id: l.material_id ?? null, furniture_id: l.furniture_id ?? null, available: false, reason: "not_found" };
+      }),
+    }));
     this.on("POST", "/orders", ({ body }) => {
-      // The server prices catalog lines itself and works out the total (routers/orders.py).
+      // A retry with the same idempotency key gets the order already made (PR #612).
+      const again = body.idempotency_key && this.orders.find((o) => o.idempotency_key === body.idempotency_key);
+      if (again) return again;
+      // The server prices catalog lines itself and works out the total (routers/orders.py); a line
+      // whose price the buyer saw differs from the catalog's is refused (409 price_changed, PR #612).
+      const changed = (body.lines as Json[]).flatMap((l) => {
+        const m = this.materials.find((x) => x.id === l.material_id);
+        return m && l.expected_unit_price_uzs != null && l.expected_unit_price_uzs !== m.price_uzs
+          ? [{ material_id: m.id, furniture_id: null, product_name: m.name_uz, expected_unit_price_uzs: l.expected_unit_price_uzs, unit_price_uzs: m.price_uzs }]
+          : [];
+      });
+      if (changed.length) {
+        return this.reply(409, { detail: { code: "price_changed", message: "Ba'zi mahsulotlar narxi o'zgardi. Yangi narxlarni ko'rib, buyurtmani qayta tasdiqlang.", lines: changed } });
+      }
       const lines = (body.lines as Json[]).map((l, i) => {
         const m = this.materials.find((x) => x.id === l.material_id);
-        return { id: `ol-${i + 1}`, ...l, unit_price_uzs: m ? m.price_uzs : l.unit_price_uzs } as Json;
+        return { id: `ol-${i + 1}`, ...l, product_name: m ? m.name_uz : l.product_name, unit: m ? m.unit : l.unit, unit_price_uzs: m ? m.price_uzs : l.unit_price_uzs } as Json;
       });
       const order = {
         id: `ord-${this.orders.length + 1}`, user_id: this.user.id, dealer_name: body.dealer_name, status: "accepted",
         total_uzs: lines.reduce((s, l) => s + Number(l.unit_price_uzs) * Number(l.quantity), 0),
         delivery_address: body.delivery_address ?? null, phone: body.phone ?? null, payment_method: body.payment_method ?? null,
+        payment_status: "unpaid", idempotency_key: body.idempotency_key ?? null,
         cancelled_by: null, cancel_reason: null, created_at: new Date().toISOString(), lines,
       };
       this.orders.push(order);

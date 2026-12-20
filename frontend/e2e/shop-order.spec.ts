@@ -16,7 +16,7 @@ test("materialni savatga qo'shib buyurtma beriladi", async ({ page, api }) => {
 
   await page.getByPlaceholder("Shahar, ko'cha, uy").fill("Toshkent, Chilonzor 5, 12-uy");
   await page.locator('input[type="tel"]').fill("+998 90 123 45 67");
-  await page.getByRole("button", { name: /Buyurtmani tasdiqlash/ }).click();
+  await page.getByRole("button", { name: /Buyurtmani tasdiqlash|Yangi narx bilan tasdiqlash/ }).click();
 
   await expect.poll(() => api.orders.length).toBe(1);
   const order = api.orders[0] as { dealer_name: string; delivery_address: string; total_uzs: number; lines: Array<{ material_id: string; quantity: number }> };
