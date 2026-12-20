@@ -22,6 +22,7 @@ import { isDoubleTap, nextTapRecord, type TapRecord } from '@/lib/doubleTapSelec
 import { ringOpeningOffset } from '@/lib/lastChoice'
 import { useLastChoiceStore } from '@/store/lastChoiceStore'
 import { tapThrough } from '@/lib/tapThrough'
+import { nativeTapOff } from '@/lib/nativeTapOff'
 import { ARC_LABEL, arcLabelPx } from './arcLabel'
 import { ArcLabelText } from './ArcLabelText'
 
@@ -220,6 +221,9 @@ export default function SurfaceRadialMenu({ x, y, surface, items, onClose, onDis
    *  the sheet reach it and a vertical swipe there scrolls its body instead of turning the ring (phone QA
    *  2026-12-07 #2). The ring's buttons are drawn over the sheet as before; only the empty layer stops. */
   const [layerBottom, setLayerBottom] = useState(0)
+  /** The full-screen layer: a tap on it must not leave iOS holding the next touch (#173, lib/nativeTapOff). */
+  const layerRef = useRef<HTMLDivElement>(null)
+  useEffect(() => (layerRef.current ? nativeTapOff(layerRef.current) : undefined), [])
   useLayoutEffect(() => {
     const h = window.innerHeight
     const tops = Array.from(document.querySelectorAll('[data-radial-exempt]'))
@@ -330,6 +334,7 @@ export default function SurfaceRadialMenu({ x, y, surface, items, onClose, onDis
 
   return (
     <div
+      ref={layerRef}
       className="fixed inset-0 z-[300]"
       // Backdrop: any tap outside the buttons dismisses. Pointerdown (not click)
       // so it also cancels an in-progress camera gesture cleanly.

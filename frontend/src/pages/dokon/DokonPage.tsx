@@ -10,9 +10,7 @@ import { useAuthStore } from "@/store/authStore";
 import { useGuestGate } from "@/lib/guestGate";
 import {
   S1_ShopHome,
-  S2_ProjectMaterials,
   S3_ProductDetail,
-  S4_DealerComparison,
   S5_Cart,
   S6_Payment,
   S7_OrderTracking,
@@ -23,9 +21,7 @@ import AdminCatalogPanel from "./AdminCatalogPanel";
 
 type Screen =
   | "shop"
-  | "project-materials"
   | "product-detail"
-  | "dealer-comparison"
   | "cart"
   | "payment"
   | "order-tracking"
@@ -59,19 +55,6 @@ interface MockMaterial extends Material {
   height_cm?: number | null;
 }
 
-interface MockDealer {
-  id: string;
-  name: string;
-  logo?: string;
-  deliveryDays: string;
-  price: number;
-  deliveryFee: number;
-  isBest?: boolean;
-  badge?: string;
-  phone: string;
-  url: string;
-}
-
 /**
  * Main Do'kon (marketplace) page orchestrator
  * Manages all 7 screens with proper state and navigation
@@ -97,88 +80,6 @@ export default function DokonPage() {
   const [openOrderId, setOpenOrderId] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
-
-  // Mock data
-  const mockMaterials: MockMaterial[] = [
-    {
-      id: "mat-1",
-      name_uz: "Temir teshish uchun mashhur bo'yoq",
-      price_uzs: 245000,
-      unit: "litr",
-      stage: "Poydevor",
-      quantity: 2,
-      color_hex: "#FF6B6B",
-      category: "boyoq",
-      store_id: "store-1",
-      texture_key: null,
-      pbr_roughness: 0.5,
-    },
-    {
-      id: "mat-2",
-      name_uz: "Premium sement",
-      price_uzs: 185000,
-      unit: "qop",
-      stage: "Poydevor",
-      quantity: 5,
-      color_hex: "#A9A9A9",
-      category: "sement",
-      store_id: "store-1",
-      texture_key: null,
-      pbr_roughness: 0.8,
-    },
-    {
-      id: "mat-3",
-      name_uz: "Qum (qumlashdi)",
-      price_uzs: 95000,
-      unit: "tonna",
-      stage: "Poydevor",
-      quantity: 3,
-      color_hex: "#F4D03F",
-      category: "sement",
-      store_id: "store-2",
-      texture_key: null,
-      pbr_roughness: 0.7,
-    },
-  ];
-
-  const mockStores = [
-    { id: "store-1", name: "Yashil Savdo" },
-    { id: "store-2", name: "Qurilish Dunyosi" },
-  ];
-
-  const mockDealers: MockDealer[] = [
-    {
-      id: "dealer-1",
-      name: "Yashil Savdo",
-      deliveryDays: "2-3 kun",
-      price: 245000,
-      deliveryFee: 50000,
-      badge: "Rasmiy diler",
-      isBest: true,
-      phone: "+998 90 123 45 67",
-      url: "https://yashlsavdo.uz",
-    },
-    {
-      id: "dealer-2",
-      name: "Qurilish Dunyosi",
-      deliveryDays: "1-2 kun",
-      price: 255000,
-      deliveryFee: 75000,
-      isBest: false,
-      phone: "+998 91 234 56 78",
-      url: "https://qurilish.uz",
-    },
-    {
-      id: "dealer-3",
-      name: "Milliy Do'kon",
-      deliveryDays: "3-5 kun",
-      price: 235000,
-      deliveryFee: 40000,
-      isBest: false,
-      phone: "+998 99 345 67 89",
-      url: "https://milliy.uz",
-    },
-  ];
 
   // Totals. There is no delivery price anywhere in the catalog, so none is
   // invented: the order is for the goods, delivery is agreed with the shop.
@@ -206,7 +107,7 @@ export default function DokonPage() {
       name: selectedProduct.name_uz,
       price: selectedProduct.price_uzs ?? 0,
       quantity,
-      dealer: selectedProduct.store_name ?? mockStores.find((s) => s.id === selectedProduct.store_id)?.name ?? "Do'kon",
+      dealer: selectedProduct.store_name ?? "Do'kon",
       unit: selectedProduct.unit ?? "dona",
     };
 
@@ -235,10 +136,6 @@ export default function DokonPage() {
 
   const handleCartRemove = (itemId: string) => {
     setCart((prev) => prev.filter((item) => item.id !== itemId));
-  };
-
-  const handleSelectDealer = (_dealerId: string, _dealerName: string) => {
-    setScreen("cart");
   };
 
   const handleCheckout = () => {
@@ -348,17 +245,6 @@ export default function DokonPage() {
     );
   }
 
-  if (screen === "dealer-comparison") {
-    return (
-      <S4_DealerComparison
-        productName={selectedProduct?.name_uz ?? t("dokon.screens.product")}
-        dealers={mockDealers}
-        onSelectDealer={handleSelectDealer}
-        onBack={() => setScreen("shop")}
-      />
-    );
-  }
-
   if (screen === "cart") {
     return (
       <S5_Cart
@@ -409,17 +295,6 @@ export default function DokonPage() {
 
   if (screen === "order-detail" && openOrderId) {
     return <OrderDetail id={openOrderId} onBack={() => setScreen("orders")} />;
-  }
-
-  if (screen === "project-materials") {
-    return (
-      <S2_ProjectMaterials
-        projectName="Mening uyim tamirlash"
-        materials={mockMaterials as any}
-        onAddToCart={() => setScreen("cart")}
-        onBack={() => setScreen("shop")}
-      />
-    );
   }
 
   return null;

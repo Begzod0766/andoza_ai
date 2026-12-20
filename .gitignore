@@ -50,6 +50,13 @@ uploads/
 
 # ── Playwright / testing ──────────────────────────────────────────────────────
 .playwright-mcp/
+frontend/test-results/
+frontend/playwright-report/
+coverage/
+htmlcov/
+.coverage
+.coverage.*
+coverage.json
 
 # ── Claude session files ──────────────────────────────────────────────────────
 .claude/*

@@ -44,8 +44,8 @@ function tabsFor(roomId: string): TabDef[] {
     // Mebelirovka, Chiroqlar and Elektr went first: furniture, fixtures and
     // faceplates are all placed from the 3D view now — the corner menu, and
     // the ring that opens on a wall or ceiling tap. Aylanish (the walkthrough)
-    // followed at the user's request (2026-09-28). Every route still
-    // resolves, so an old link or a bookmark still works.
+    // followed at the user's request (2026-09-28) and its page was removed
+    // (2026-12-20); the other routes still resolve for old links.
     // Top-level route, not nested under /studio/:roomId — see StudioNav.
     { seg: "smeta", label: i18n.t("studio.tabs.smeta"), to: `/smeta/${roomId}` },
   ];
