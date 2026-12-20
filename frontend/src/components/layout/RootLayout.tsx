@@ -19,7 +19,7 @@ export function RootLayout() {
     const { isAuthenticated, setAuthenticated, logout } = useAuthStore.getState()
     if (!isAuthenticated) return
     checkSession()
-      .then((user) => (user ? setAuthenticated(user) : logout()))
+      .then((user) => (user ? setAuthenticated(user) : logout({ keepDrafts: true })))
       .catch(() => { /* offline: keep what we had */ })
   }, [])
 

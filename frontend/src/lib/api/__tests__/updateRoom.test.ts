@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../client";
-import { RoomChangedError, mergeRoomState, updateRoom } from "../rooms";
+import { RoomChangedError, KEEPALIVE_MAX_BODY, mergeRoomState, updateRoom } from "../rooms";
+import { roomCopyStamp } from "@/lib/roomCopyStamp";
 
 function res(status: number, body?: unknown): Response {
   return new Response(body === undefined ? null : JSON.stringify(body), {
@@ -31,6 +32,47 @@ describe("updateRoom", () => {
     expect(err).toBeInstanceOf(ApiError);
     expect(err.status).toBe(500);
     expect(err.message).toBe(JSON.stringify({ detail: "boom" }));
+  });
+});
+
+describe("updateRoom on the way out (keepalive)", () => {
+  it("a save sent as the page closes is a keepalive request", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(res(200, { id: "r1", updated_at: "t2" }));
+    vi.stubGlobal("fetch", fetchMock);
+    await updateRoom("r1", { state: { a: 1 } }, { keepalive: true });
+    expect(fetchMock.mock.calls[0][1].keepalive).toBe(true);
+  });
+
+  it("a body over the browser's 64 KB keepalive limit goes as a plain request (the local draft keeps it)", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(res(200, { id: "r1", updated_at: "t2" }));
+    vi.stubGlobal("fetch", fetchMock);
+    await updateRoom("r1", { state: { big: "x".repeat(KEEPALIVE_MAX_BODY) } }, { keepalive: true });
+    expect(fetchMock.mock.calls[0][1].keepalive).toBeUndefined();
+  });
+
+  it("an ordinary save is not keepalive", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(res(200, { id: "r1", updated_at: "t2" }));
+    vi.stubGlobal("fetch", fetchMock);
+    await updateRoom("r1", { state: {} });
+    expect(fetchMock.mock.calls[0][1].keepalive).toBeUndefined();
+  });
+});
+
+describe("updateRoom and the studio's copy stamp", () => {
+  it("this tab's own write to the open room moves the stamp, so the studio's next guarded save is not refused by it", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(res(200, { id: "r1", updated_at: "t9" })));
+    const stamp = roomCopyStamp("r1");
+    stamp.current = "t1";
+    await updateRoom("r1", { room_type: "kitchen" });
+    expect(stamp.current).toBe("t9");
+  });
+
+  it("a write to another room leaves the stamp alone", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(res(200, { id: "r2", updated_at: "t9" })));
+    const stamp = roomCopyStamp("r1");
+    stamp.current = "t1";
+    await updateRoom("r2", { state: {} });
+    expect(stamp.current).toBe("t1");
   });
 });
 
