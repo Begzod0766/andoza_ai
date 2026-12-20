@@ -27,7 +27,25 @@ how far the room's substrate prep has progressed.
 
 The engine is split into the modules below (2026-12-20, a refactor with no change to the
 code); this package re-exports every name they define, so ``from app.services.smeta import X``
-keeps working for any X the single smeta.py used to have.
+keeps working for any X the single smeta.py used to have. Each module imports only from the
+ones above it:
+
+    catalog_prices   furniture and light fallback prices
+    constants        pack sizes, fallback prices, waste factors, pickable keys, stages
+    models           ComputedLine, ComputedEstimate
+    helpers          numbers, room geometry, line building, shop product of a line
+    tile_areas       which walls are tiled and the areas a tile band covers
+    furniture        furniture, kitchen set, assembly work; fixture roles
+    wall_prep        plaster, primer, putty; painted / texture / wallpaper wall areas
+    extra_works      demolition, screed, debris
+    tiles            wall and floor tile, backsplash, waterproofing
+    finishes         wallpaper, texture, paint, laminate, skirting
+    floors           designed floors, galtel, door/window installation, tile floors
+    plumbing_parts   plumbing prices, rails, safety, heated floor, collectors, parts
+    plumbing         the plumbing line items
+    electrical       vent fan, lights, electrical devices, cable run, ceiling finish
+    ceiling          stretch ceiling, radiators, ceiling construction
+    estimate         compute_estimate, recompute_totals
 """
 from app.services.smeta.catalog_prices import (  # noqa: F401
     DEFAULT_LIGHT_TYPE,
