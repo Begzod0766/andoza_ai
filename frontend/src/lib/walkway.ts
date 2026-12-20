@@ -16,6 +16,11 @@ const ENTRY_DEPTH = 0.4
 /** How far a target standing on blocked floor may be moved to the nearest free cell, metres. */
 const SNAP = 0.4
 export const PATH_WIDTH = 0.7
+/**
+ * The narrowest way a person can still pass, metres: from every door into the room and from each door
+ * to every other (a room people walk through). Furniture is never placed so that this closes.
+ */
+export const MIN_PASSAGE = 0.6
 
 /** Where a person stands just inside each door. */
 export function doorEntries(model: RoomModel): Pt[] {
@@ -125,4 +130,13 @@ export function walkable(model: RoomModel, taken: Rect[], from: Pt[], to: Pt[], 
     const s = snap(p)
     return s !== null && seen[s] === 1
   })
+}
+
+/**
+ * True when a way at least `width` wide (`MIN_PASSAGE`) is left from every door to every other door,
+ * and every door's step into the room is free: nothing stands in a door or cuts a walk-through room in
+ * two. A room with no door always passes.
+ */
+export function passageOpen(model: RoomModel, taken: Rect[], doors: Pt[] = doorEntries(model), width = MIN_PASSAGE): boolean {
+  return doors.every((d) => walkable(model, taken, [d], doors, width))
 }
