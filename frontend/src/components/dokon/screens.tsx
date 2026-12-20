@@ -105,50 +105,6 @@ export function S1_ShopHome(props: {
   return <ShopHome {...props} />;
 }
 
-// ─── 2. Materials for a project ───────────────────────────────────────────────
-
-export function S2_ProjectMaterials(props: {
-  projectName: string;
-  materials: any;
-  onAddToCart: () => void;
-  onBack: () => void;
-}) {
-  const { t } = useTranslation();
-  const items: Array<{ id: string; name_uz: string; price_uzs: number; unit: string; stage?: string; quantity?: number }> =
-    Array.isArray(props.materials) ? props.materials : [];
-  const total = items.reduce((sum, m) => sum + m.price_uzs * (m.quantity ?? 1), 0);
-
-  return (
-    <Screen>
-      <ScreenHeader title={t("dokon.screens.project_materials")} subtitle={props.projectName} onBack={props.onBack} />
-      {items.length === 0 ? (
-        <Panel className="p-8 text-center text-sm text-ink-muted">{t("dokon.screens.no_project_materials")}</Panel>
-      ) : (
-        <Panel className="divide-y divide-line">
-          {items.map((m) => (
-            <div key={m.id} className="flex items-center gap-3 p-4">
-              <IconBubble tone="orange" className="h-11 w-11"><Package size={18} aria-hidden="true" /></IconBubble>
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-bold text-ink">{m.name_uz}</p>
-                <p className="text-xs text-ink-muted">
-                  {m.quantity ?? 1} {m.unit}{m.stage ? ` · ${m.stage}` : ""}
-                </p>
-              </div>
-              <p className="text-sm font-bold text-ink">{formatUZS(m.price_uzs * (m.quantity ?? 1))}</p>
-            </div>
-          ))}
-        </Panel>
-      )}
-      <Panel className="space-y-4 p-5">
-        <SummaryRow label={t("common.jami")} value={formatUZS(total)} strong />
-        <Button size="lg" className="w-full" onClick={props.onAddToCart} disabled={items.length === 0}>
-          {t("dokon.screens.add_to_cart")}
-        </Button>
-      </Panel>
-    </Screen>
-  );
-}
-
 // ─── 3. Product detail ────────────────────────────────────────────────────────
 
 export function S3_ProductDetail(props: {
@@ -237,51 +193,6 @@ export function S3_ProductDetail(props: {
           </p>
         )}
       </Panel>
-    </Screen>
-  );
-}
-
-// ─── 4. Dealer comparison ─────────────────────────────────────────────────────
-
-export function S4_DealerComparison(props: {
-  productName: string;
-  dealers: any;
-  onSelectDealer: (dealerId: string, dealerName: string) => void;
-  onBack: () => void;
-}) {
-  const { t } = useTranslation();
-  const dealers: Array<{
-    id: string; name: string; price: number; deliveryFee: number; deliveryDays: string; isBest?: boolean; badge?: string;
-  }> = Array.isArray(props.dealers) ? props.dealers : [];
-
-  return (
-    <Screen>
-      <ScreenHeader title={t("dokon.screens.compare")} subtitle={props.productName} onBack={props.onBack} />
-      {dealers.length === 0 ? (
-        <Panel className="p-8 text-center text-sm text-ink-muted">{t("dokon.screens.no_dealers")}</Panel>
-      ) : (
-        dealers.map((d) => (
-          <Panel key={d.id} className={`space-y-4 p-5 ${d.isBest ? "ring-2 ring-[#5B84F5]/60" : ""}`}>
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <h2 className="truncate text-base font-extrabold text-ink">{d.name}</h2>
-                {d.badge && <p className="text-xs font-semibold text-accent">{d.badge}</p>}
-              </div>
-              {d.isBest && (
-                <span className="shrink-0 rounded-full bg-emerald-500/15 px-3 py-1 text-[11px] font-bold text-emerald-500">
-                  {t("dokon.screens.best_price")}
-                </span>
-              )}
-            </div>
-            <div className="grid grid-cols-3 gap-2.5">
-              <Tile className="px-3 py-2.5"><p className="text-[11px] text-ink-muted">{t("dokon.screens.price")}</p><p className="text-sm font-bold text-ink">{formatUZS(d.price)}</p></Tile>
-              <Tile className="px-3 py-2.5"><p className="text-[11px] text-ink-muted">{t("dokon.screens.delivery")}</p><p className="text-sm font-bold text-ink">{formatUZS(d.deliveryFee)}</p></Tile>
-              <Tile className="px-3 py-2.5"><p className="text-[11px] text-ink-muted">{t("dokon.screens.term")}</p><p className="text-sm font-bold text-ink">{d.deliveryDays}</p></Tile>
-            </div>
-            <Button className="w-full" onClick={() => props.onSelectDealer(d.id, d.name)}>{t("dokon.screens.choose")}</Button>
-          </Panel>
-        ))
-      )}
     </Screen>
   );
 }
