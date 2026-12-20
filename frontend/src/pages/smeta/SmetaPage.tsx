@@ -125,6 +125,8 @@ export default function SmetaPage({ onClose }: { onClose?: () => void } = {}) {
   const [marketMode, setMarketMode] = useState(false);
   const [marketNote, setMarketNote] = useState<string | null>(null);
   const [marketError, setMarketError] = useState<string | null>(null);
+  // The search service failed on some lines: shown apart from "nothing found" (review item 14).
+  const [marketServiceFailed, setMarketServiceFailed] = useState(false);
   // A guest of the app gets catalog/approximate prices only (no AI gap-fill, no market
   // lookup — both paid); the page says so and offers to sign up.
   const { gate } = useGuestGate();
@@ -132,9 +134,11 @@ export default function SmetaPage({ onClose }: { onClose?: () => void } = {}) {
 
   // Format a so'm amount in whichever currency the user picked — every price
   // in this page routes through this so the toggle stays in sync everywhere.
+  // Dollars only with a real rate: the server's fixed stand-in (usd_rate_is_fallback) is no rate at all.
+  const usdOk = !!estimate && estimate.usd_rate > 0 && estimate.usd_rate_is_fallback !== true;
   function fmt(soum: number): string {
-    return currency === "USD" && estimate
-      ? formatUSDFromUZS(soum, estimate.usd_rate)
+    return currency === "USD" && usdOk
+      ? formatUSDFromUZS(soum, estimate!.usd_rate)
       : formatUZS(soum);
   }
 
@@ -203,6 +207,7 @@ export default function SmetaPage({ onClose }: { onClose?: () => void } = {}) {
       setEstimate(data);
       setMarketMode(false);
       setMarketNote(null);
+      setMarketServiceFailed(false);
       setMarketError(null);
     },
   });
@@ -215,8 +220,17 @@ export default function SmetaPage({ onClose }: { onClose?: () => void } = {}) {
     onSuccess: (data) => {
       setEstimate(data);
       const updated = data.market_updated ?? 0;
+      // A search that failed is not "nothing found": say the service did not answer (review item 14).
+      const failed = data.market_summary?.service_error ?? 0;
       setMarketMode(updated > 0);
-      setMarketNote(updated > 0 ? t("smeta.bozor_yangilandi", { count: updated }) : t("smeta.bozor_topilmadi"));
+      setMarketServiceFailed(failed > 0);
+      setMarketNote(
+        updated > 0
+          ? t("smeta.bozor_yangilandi", { count: updated }) + (failed > 0 ? ` ${t("smeta.bozor_qisman_xato", { count: failed })}` : "")
+          : failed > 0
+            ? t("smeta.bozor_xizmat_ishlamadi")
+            : t("smeta.bozor_topilmadi"),
+      );
     },
     onError: (err) => setMarketError(errorDetail(err) ?? t("smeta.bozor_xato")),
   });
@@ -225,7 +239,9 @@ export default function SmetaPage({ onClose }: { onClose?: () => void } = {}) {
   // mutation (not reusing `mutation`) so its pending/success state doesn't
   // fight with the preview button's.
   const saveMutation = useMutation({
-    mutationFn: () => createEstimate(roomId!),
+    // The preview on screen, by its calculation id: the saved estimate is what the user saw,
+    // market prices included, priced once (review item 03).
+    mutationFn: () => createEstimate(roomId!, { calculationId: estimate?.calculation_id, market: marketMode }),
     onMutate: () => setSaveError(null),
     onError: (err) => setSaveError(errorDetail(err) ?? t("smeta.saqlanmadi")),
     onSuccess: (data) => {
@@ -257,7 +273,16 @@ export default function SmetaPage({ onClose }: { onClose?: () => void } = {}) {
     if (!roomId) return;
     setPdfLoading(true);
     try {
-      const blob = await (marketMode ? getEstimatePDF(roomId, { market: true }) : getEstimatePDF(roomId));
+      // The estimate on screen: a preview by its calculation id, a saved one by its id. Neither
+      // prices anything again, so a PDF never spends the market-price limit (review item 04).
+      const blob = await getEstimatePDF(
+        roomId,
+        estimate?.calculation_id
+          ? { calculationId: estimate.calculation_id, market: marketMode }
+          : estimate
+            ? { estimateId: estimate.id }
+            : { market: marketMode },
+      );
       downloadBlob(blob, `smeta-${roomId}.pdf`);
     } catch {
       toast({ variant: 'error', title: t("errors.pdf_xato") });
@@ -506,7 +531,8 @@ export default function SmetaPage({ onClose }: { onClose?: () => void } = {}) {
                   )}
                 </div>
 
-                {/* Currency toggle */}
+                {/* Currency toggle: only with a real rate. */}
+                {usdOk && (
                 <div className="flex shrink-0 flex-col items-end gap-1.5">
                   <div className="inline-flex rounded-full bg-card-soft p-0.5 text-xs font-semibold">
                     {(["UZS", "USD"] as const).map((c) => (
@@ -524,7 +550,20 @@ export default function SmetaPage({ onClose }: { onClose?: () => void } = {}) {
                   </div>
                   <span className="text-xs text-on-app-muted">1$ = {formatUZS(estimate.usd_rate)}</span>
                 </div>
+                )}
               </div>
+              {usdOk && estimate.usd_rate_is_stale === true && (
+                <p data-testid="smeta-rate-stale" className="mt-2 text-xs text-warn">
+                  {t("smeta.kurs_eski", {
+                    date: estimate.usd_rate_fetched_at
+                      ? new Date(estimate.usd_rate_fetched_at).toLocaleDateString(intlLocale(), { day: "2-digit", month: "2-digit", year: "numeric" })
+                      : "—",
+                  })}
+                </p>
+              )}
+              {estimate.usd_rate_is_fallback === true && (
+                <p data-testid="smeta-rate-fallback" className="mt-2 text-xs text-ink-muted">{t("smeta.kurs_zaxira")}</p>
+              )}
 
               {hasFurniture && (
                 <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1.5">
@@ -599,8 +638,12 @@ export default function SmetaPage({ onClose }: { onClose?: () => void } = {}) {
 
             {marketNote && (
               <div
+                data-testid="smeta-market-note"
+                role={marketServiceFailed ? "alert" : undefined}
                 className={`flex flex-wrap items-center justify-between gap-2 rounded-2xl px-4 py-3 text-sm ${
-                  marketMode ? "bg-emerald-500/15 text-emerald-500" : "bg-card-soft text-ink"
+                  marketServiceFailed
+                    ? "border border-amber-500/30 bg-amber-500/10 text-ink"
+                    : marketMode ? "bg-emerald-500/15 text-emerald-500" : "bg-card-soft text-ink"
                 }`}
               >
                 <span>{marketNote}</span>
@@ -720,7 +763,9 @@ export default function SmetaPage({ onClose }: { onClose?: () => void } = {}) {
             </div>
 
             <p className="text-xs text-on-app-muted">
-              {t("smeta.hisoblangan", { when: new Date(estimate.created_at).toLocaleString(intlLocale()) })}
+              {t("smeta.hisoblangan", { when: new Date(estimate.priced_at ?? estimate.created_at).toLocaleString(intlLocale()) })}
+              {" · "}
+              {estimate.price_mode === "market" ? t("smeta.narx_manbasi_bozor") : t("smeta.narx_manbasi_katalog")}
             </p>
           </div>
         )}

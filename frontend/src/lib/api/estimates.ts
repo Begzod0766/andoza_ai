@@ -25,7 +25,12 @@ export interface EstimateLine {
   /** The shop product's photo (absolute URL); absent on a line with no product, and on
    *  estimates saved before photos existed. */
   image_url?: string | null;
+  /** What the market lookup made of this line, when one ran. "service_error": the search failed
+   *  (try again later), not the same as "not_found"; "limit": past the per-request cap. */
+  market_status?: MarketStatus | null;
 }
+
+export type MarketStatus = "found" | "not_found" | "service_error" | "limit";
 
 /** A shop the estimate buys from, listed once (EstimateResponse.stores). */
 export interface EstimateStore {
@@ -70,14 +75,42 @@ export interface EstimateResponse {
   prices_approximate_for_guest?: boolean;
   /** Every shop a line's store_id points to; absent from older servers. */
   stores?: EstimateStore[];
+  /** A preview's id: save or print exactly this calculation with it. Null on a saved estimate. */
+  calculation_id?: string | null;
+  /** Whether the prices are the catalog's or were repriced from the market, and when. */
+  price_mode?: "catalog" | "market";
+  priced_at?: string | null;
+  /** Where usd_rate came from; a fallback rate is a fixed stand-in (no real rate: hide dollars),
+   *  a stale one is the last good rate after a failed refresh. */
+  usd_rate_source?: string | null;
+  usd_rate_fetched_at?: string | null;
+  usd_rate_is_fallback?: boolean;
+  usd_rate_is_stale?: boolean;
+  /** Lines per market status, e.g. { found: 3, service_error: 1 }. */
+  market_summary?: Partial<Record<MarketStatus, number>>;
 }
 
 // ---------- Estimate ----------
 
+/** Query string for the estimate routes: only the options that are set. */
+function estimateQuery(params: Record<string, string | boolean | null | undefined>): string {
+  const q = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value === true) q.set(key, "true");
+    else if (typeof value === "string" && value) q.set(key, value);
+  }
+  const s = q.toString();
+  return s ? `?${s}` : "";
+}
+
+/** Save the estimate on screen. `calculationId` (the preview's) saves exactly what was shown;
+ *  `market` makes a re-pricing (that preview expired) use the market prices already found. */
 export async function createEstimate(
-  roomId: string
+  roomId: string,
+  opts?: { calculationId?: string | null; market?: boolean }
 ): Promise<EstimateResponse> {
-  return apiClient<EstimateResponse>(`/rooms/${roomId}/estimate`, {
+  const query = estimateQuery({ calculation_id: opts?.calculationId, market: opts?.market });
+  return apiClient<EstimateResponse>(`/rooms/${roomId}/estimate${query}`, {
     method: "POST",
   });
 }
@@ -90,8 +123,17 @@ export async function previewEstimate(
   return apiClient<EstimateResponse>(`/rooms/${roomId}/estimate/preview${query}`, { method: "POST" });
 }
 
-export async function getEstimatePDF(roomId: string, opts?: { market?: boolean }): Promise<Blob> {
-  const query = opts?.market ? "?market=true" : "";
+/** The PDF of a saved estimate (`estimateId`), of the preview on screen (`calculationId`), or of a
+ *  fresh calculation. It never searches market prices again (`market` uses the ones found). */
+export async function getEstimatePDF(
+  roomId: string,
+  opts?: { market?: boolean; estimateId?: string | null; calculationId?: string | null }
+): Promise<Blob> {
+  const query = estimateQuery({
+    estimate_id: opts?.estimateId,
+    calculation_id: opts?.calculationId,
+    market: opts?.market,
+  });
   const response = await fetch(`${BASE_URL}/rooms/${roomId}/estimate/pdf${query}`, {
     credentials: "include",
     headers: { Accept: "application/pdf", ...languageHeaders() },

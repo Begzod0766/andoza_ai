@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import time
 from dataclasses import dataclass
+from datetime import datetime, timezone
 
 import httpx
 import structlog
@@ -32,9 +33,43 @@ class _Cache:
     rate: float | None = None
     fetched_at: float = 0.0
     failed_at: float | None = None
+    # Where the cached rate came from ("cbu" / "er_api") and when, by the wall clock.
+    source: str | None = None
+    fetched_wall: datetime | None = None
 
 
 _cache = _Cache()
+
+FALLBACK_SOURCE = "fallback"
+
+
+@dataclass(frozen=True)
+class UsdRate:
+    """A rate and how much to trust it.
+
+    source: "cbu" | "er_api" | "fallback" (the constant, nothing was ever fetched).
+    fetched_at: when the rate was fetched (UTC); None for the fallback constant.
+    is_fallback: the constant FALLBACK_USD_RATE, not a real rate.
+    is_stale: a real rate, but the last refresh failed, so it is older than CACHE_TTL_SECONDS.
+    """
+
+    rate: float
+    source: str
+    fetched_at: datetime | None
+    is_fallback: bool
+    is_stale: bool
+
+
+def _info(now: float) -> UsdRate:
+    if _cache.rate is None:
+        return UsdRate(FALLBACK_USD_RATE, FALLBACK_SOURCE, None, is_fallback=True, is_stale=False)
+    return UsdRate(
+        _cache.rate,
+        _cache.source or "cbu",
+        _cache.fetched_wall,
+        is_fallback=False,
+        is_stale=(now - _cache.fetched_at) >= CACHE_TTL_SECONDS,
+    )
 
 
 async def get_usd_rate() -> float:
@@ -45,11 +80,16 @@ async def get_usd_rate() -> float:
     known-good rate (or FALLBACK_USD_RATE if none was ever fetched) — a
     currency-API hiccup must never break the smeta page.
     """
+    return (await get_usd_rate_info()).rate
+
+
+async def get_usd_rate_info() -> UsdRate:
+    """get_usd_rate() with where the rate came from and whether it is a stand-in or stale."""
     now = time.monotonic()
     if _cache.rate is not None and (now - _cache.fetched_at) < CACHE_TTL_SECONDS:
-        return _cache.rate
+        return _info(now)
     if _cache.failed_at is not None and (now - _cache.failed_at) < RETRY_AFTER_FAILURE_SECONDS:
-        return _cache.rate if _cache.rate is not None else FALLBACK_USD_RATE
+        return _info(now)
 
     async with httpx.AsyncClient(timeout=FETCH_TIMEOUT_SECONDS) as client:
         for source, fetch in (("cbu", _fetch_cbu), ("er_api", _fetch_er_api)):
@@ -61,9 +101,11 @@ async def get_usd_rate() -> float:
             _cache.rate = rate
             _cache.fetched_at = now
             _cache.failed_at = None
-            return rate
+            _cache.source = source
+            _cache.fetched_wall = datetime.now(timezone.utc)
+            return _info(now)
     _cache.failed_at = now
-    return _cache.rate if _cache.rate is not None else FALLBACK_USD_RATE
+    return _info(now)
 
 
 def _sane(rate: float) -> float:

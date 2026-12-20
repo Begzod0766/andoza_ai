@@ -16,8 +16,9 @@ GET  /estimates/{estimate_id}
 
 GET  /rooms/{room_id}/estimate.pdf
 GET  /rooms/{room_id}/estimate/pdf
-    Re-run the latest estimate (or load the last persisted one) and
-    stream it as a ReportLab-generated PDF. Both path forms are supported —
+    Stream a ReportLab-generated PDF: of a saved estimate (?estimate_id=), of a preview the user
+    is looking at (?calculation_id=), or else of a fresh calculation (market prices, if asked
+    for, only from the cache: a PDF never spends the daily market-price limit). Both path forms are supported —
     ``estimate.pdf`` for direct-download/file-extension semantics and
     ``estimate/pdf`` as a slash-only alias for clients/proxies that mangle
     literal dots in path segments.
@@ -84,12 +85,19 @@ from app.schemas.estimate import (
     PaginatedEstimates,
 )
 from app.core.storage import request_base_url
-from app.services.currency import get_usd_rate, uzs_to_usd
+from app.core.cache import cache_get, cache_set
+from app.services.currency import UsdRate, get_usd_rate, get_usd_rate_info, uzs_to_usd
 from app.services.estimate_catalog import load_estimate_catalog
 from app.services.llm import BudgetExceededError
-from app.services.market_prices import apply_market_prices, market_prices_available
+from app.services.market_prices import apply_market_prices, market_prices_available, market_summary
 from app.services.room_finishes import apply_finishes_to_room
-from app.services.smeta import ComputedEstimate, ComputedLine, compute_estimate, picked_product_ids
+from app.services.smeta import (
+    ComputedEstimate,
+    ComputedLine,
+    compute_estimate,
+    picked_product_ids,
+    recompute_totals,
+)
 from app.services.smeta_ai import fill_ai_price_gaps
 from app.services.smeta_groups import GROUP_COLOUR, format_share, group_lines, share
 from app.services.smeta_text import (
@@ -269,6 +277,7 @@ def _computed_to_schema_lines(lines: list[ComputedLine]) -> list[EstimateLine]:
             store_name=ln.store_name,
             price_checked_at=ln.price_checked_at,
             image_url=ln.image_url,
+            market_status=ln.market_status,
         )
         for ln in lines
     ]
@@ -293,6 +302,7 @@ def _jsonb_lines_to_schema(raw_lines: list[dict]) -> list[EstimateLine]:
             store_name=ln.get("store_name"),
             price_checked_at=ln.get("price_checked_at"),
             image_url=ln.get("image_url"),
+            market_status=ln.get("market_status"),
         )
         for ln in raw_lines
     ]
@@ -370,6 +380,93 @@ def _lines_to_jsonb(lines: list[ComputedLine]) -> list[dict]:
     return [dataclasses.asdict(ln) for ln in lines]
 
 
+_LINE_FIELDS = {f.name for f in dataclasses.fields(ComputedLine)}
+
+
+def _jsonb_to_computed(raw_lines: list[dict]) -> ComputedEstimate:
+    """A stored line list (an Estimate row's, or a cached preview's) back into a ComputedEstimate,
+    totals recomputed from the lines. Keys a ComputedLine does not have are ignored, missing
+    ones defaulted, so a snapshot from any version loads."""
+    lines = []
+    for raw in raw_lines:
+        row = {k: v for k, v in raw.items() if k in _LINE_FIELDS}
+        for key, default in (("label", ""), ("formula", ""), ("qty", 0), ("unit", ""),
+                             ("unit_price_uzs", 0), ("subtotal_uzs", 0)):
+            row.setdefault(key, default)
+        lines.append(ComputedLine(**row))
+    return recompute_totals(lines)
+
+
+# A preview is kept this long, so "save" and "PDF" can use exactly what the user saw.
+_CALC_TTL = 6 * 3600
+
+
+def _calc_key(user_id: Any, calculation_id: uuid.UUID) -> str:
+    return f"estimate_calc:{user_id}:{calculation_id}"
+
+
+async def _remember_calculation(
+    user_id: Any, calculation_id: uuid.UUID, room_id: uuid.UUID, computed: ComputedEstimate, meta: dict,
+) -> None:
+    """Keep a preview for save/PDF. A cache failure only means they will price it again."""
+    try:
+        await cache_set(
+            _calc_key(user_id, calculation_id),
+            {"room_id": str(room_id), "lines": _lines_to_jsonb(computed.lines), "meta": meta},
+            ttl=_CALC_TTL,
+        )
+    except Exception as exc:
+        logger.warning("estimate.calc_cache_failed", error=str(exc))
+
+
+async def _recall_calculation(
+    user_id: Any, calculation_id: uuid.UUID | None, room_id: uuid.UUID,
+) -> tuple[ComputedEstimate, dict] | None:
+    """The preview *calculation_id* of this user's *room_id*, or None (expired, another room)."""
+    if calculation_id is None:
+        return None
+    try:
+        snap = await cache_get(_calc_key(user_id, calculation_id))
+    except Exception:
+        return None
+    if not isinstance(snap, dict) or snap.get("room_id") != str(room_id):
+        return None
+    return _jsonb_to_computed(snap.get("lines") or []), dict(snap.get("meta") or {})
+
+
+def _pricing_meta(
+    rate: UsdRate, *, market: bool, checked: int = 0, updated: int = 0,
+    summary: dict[str, int] | None = None,
+) -> dict:
+    """How an estimate was priced, stored with it (Estimate.meta) and returned with it."""
+    return {
+        "price_mode": "market" if market and updated > 0 else "catalog",
+        "priced_at": datetime.now(timezone.utc).isoformat(),
+        "market_checked": checked,
+        "market_updated": updated,
+        "market_summary": dict(summary or {}),
+        "usd_rate": rate.rate,
+        "usd_rate_source": rate.source,
+        "usd_rate_fetched_at": rate.fetched_at.isoformat() if rate.fetched_at else None,
+        "usd_rate_is_fallback": rate.is_fallback,
+        "usd_rate_is_stale": rate.is_stale,
+    }
+
+
+def _meta_fields(meta: dict | None) -> dict[str, Any]:
+    """EstimateResponse's provenance fields from a pricing meta (None: an old saved row)."""
+    meta = meta or {}
+    return {
+        "price_mode": meta.get("price_mode") or "catalog",
+        "priced_at": meta.get("priced_at"),
+        "usd_rate_source": meta.get("usd_rate_source"),
+        "usd_rate_fetched_at": meta.get("usd_rate_fetched_at"),
+        "usd_rate_is_fallback": bool(meta.get("usd_rate_is_fallback", False)),
+        "usd_rate_is_stale": bool(meta.get("usd_rate_is_stale", False)),
+        "market_summary": dict(meta.get("market_summary") or {}),
+    }
+
+
 def _has_electrical(raw_lines: list[dict]) -> bool:
     """Any electrical line at all — compute_estimate always adds one, so
     this is nearly always True; electrical_confirmed (below) is what
@@ -445,6 +542,36 @@ async def _with_market_prices(
         raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=str(exc))
 
 
+async def _price_room(
+    room_id: uuid.UUID, user: Any, db: Any, *, market: bool, cache_only: bool,
+) -> tuple[Room, ComputedEstimate, dict[str, Any], dict]:
+    """Price the room afresh: (room, estimate, shops already loaded, pricing meta).
+
+    For save and PDF only: with *market*, market prices come from the cache (*cache_only*),
+    so they never search the web or spend the daily limit. A guest gets neither AI nor market.
+    """
+    room, priced_room, materials_map, wiring_meters = await _load_room_for_pricing(room_id, user.id, db)
+    norms_map = await _load_norms(db)
+    current_state, floor_state, ceiling_state = await _load_stage(room_id, db)
+    catalog = await load_estimate_catalog(db, priced_room)
+    computed: ComputedEstimate = compute_estimate(
+        priced_room, materials_map, norms_map,
+        current_state=current_state, floor_state=floor_state, ceiling_state=ceiling_state,
+        wiring_meters=wiring_meters, catalog=catalog,
+    )
+    computed = await _fill_ai_price_gaps_unless_guest(computed, user)
+    use_market = market and not _is_guest(user) and market_prices_available()
+    checked = updated = 0
+    if use_market:
+        computed, checked, updated = await apply_market_prices(
+            computed, user_id=str(user.id), cache_only=cache_only,
+        )
+    rate = await get_usd_rate_info()
+    meta = _pricing_meta(rate, market=use_market, checked=checked, updated=updated,
+                         summary=market_summary(computed.lines))
+    return room, computed, _known_stores(materials_map, catalog), meta
+
+
 # ---------------------------------------------------------------------------
 # POST /rooms/{room_id}/estimate/preview  (live preview, no persistence)
 # ---------------------------------------------------------------------------
@@ -500,15 +627,23 @@ async def preview_estimate(
     )
     computed = await _fill_ai_price_gaps_unless_guest(computed, current_user)
     # Market prices are a paid lookup too: ignored for a guest (market_checked=0).
+    use_market = market and not _is_guest(current_user)
     computed, market_checked, market_updated = await _with_market_prices(
-        computed, market and not _is_guest(current_user), str(current_user.id)
+        computed, use_market, str(current_user.id)
     )
-    usd_rate = await get_usd_rate()
+    rate = await get_usd_rate_info()
+    usd_rate = rate.rate
+    meta = _pricing_meta(rate, market=use_market, checked=market_checked, updated=market_updated,
+                         summary=market_summary(computed.lines))
+    calculation_id = uuid.uuid4()
+    await _remember_calculation(current_user.id, calculation_id, room.id, computed, meta)
     lines = _computed_to_schema_lines(computed.lines)
     stores = await _attach_stores(lines, db, request, _known_stores(materials_map, catalog))
 
     return EstimateResponse(
-        id=uuid.uuid4(),
+        id=calculation_id,
+        calculation_id=calculation_id,
+        **_meta_fields(meta),
         room_id=room.id,
         lines=lines,
         stores=stores,
@@ -546,20 +681,32 @@ async def create_estimate(
     request: Request,
     current_user: CurrentUser,
     db: DbSession,
+    calculation_id: uuid.UUID | None = Query(
+        default=None, description="Save this preview exactly as it was shown (its calculation_id)"
+    ),
+    market: bool = Query(
+        default=False,
+        description="Without a (still cached) calculation_id: use the market prices already looked up",
+    ),
 ) -> EstimateResponse:
-    room, priced_room, materials_map, wiring_meters = await _load_room_for_pricing(
-        room_id, current_user.id, db
-    )
-    norms_map = await _load_norms(db)
-    current_state, floor_state, ceiling_state = await _load_stage(room_id, db)
-    catalog = await load_estimate_catalog(db, priced_room)
+    """Persist the estimate the user is looking at.
 
-    computed: ComputedEstimate = compute_estimate(
-        priced_room, materials_map, norms_map,
-        current_state=current_state, floor_state=floor_state, ceiling_state=ceiling_state,
-        wiring_meters=wiring_meters, catalog=catalog,
-    )
-    computed = await _fill_ai_price_gaps_unless_guest(computed, current_user)
+    With *calculation_id* (the preview's), the saved lines are that preview's, market prices
+    included: nothing is priced again. When that preview is gone (expired after _CALC_TTL),
+    the room is priced again, and with *market* the market prices come from the cache only:
+    saving never searches the web or spends the daily limit.
+    """
+    known: dict[str, Any] = {}
+    recalled = None
+    if calculation_id is not None:
+        room = await _load_room_for_user(room_id, current_user.id, db)
+        recalled = await _recall_calculation(current_user.id, calculation_id, room.id)
+    if recalled is not None:
+        computed, meta = recalled
+    else:
+        room, computed, known, meta = await _price_room(
+            room_id, current_user, db, market=market, cache_only=True,
+        )
 
     # Persist immutable snapshot
     estimate = Estimate(
@@ -568,16 +715,20 @@ async def create_estimate(
         total_uzs=computed.total_uzs,
         currency=_DEFAULT_CURRENCY,
         status="final",
+        meta=meta,
     )
     db.add(estimate)
     await db.flush()
     await db.refresh(estimate)
-    usd_rate = await get_usd_rate()
+    usd_rate = float(meta.get("usd_rate") or await get_usd_rate())
     lines = _computed_to_schema_lines(computed.lines)
-    stores = await _attach_stores(lines, db, request, _known_stores(materials_map, catalog))
+    stores = await _attach_stores(lines, db, request, known)
 
     return EstimateResponse(
         id=estimate.id,
+        **_meta_fields(meta),
+        market_checked=int(meta.get("market_checked") or 0),
+        market_updated=int(meta.get("market_updated") or 0),
         room_id=room.id,
         lines=lines,
         stores=stores,
@@ -655,35 +806,54 @@ def _pdf_content_disposition(room_name: str, day: date) -> str:
     return f'attachment; filename="{plain}"; filename*=UTF-8\'\'{quote(full, safe="")}'
 
 
+async def _load_saved_estimate(estimate_id: uuid.UUID, room: Room, db: Any) -> Estimate:
+    """A saved estimate of *room* (already checked to be the caller's), else 404."""
+    result = await db.execute(
+        select(Estimate).where(Estimate.id == estimate_id, Estimate.room_id == room.id)
+    )
+    estimate = result.scalar_one_or_none()
+    if estimate is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Estimate not found")
+    return estimate
+
+
 async def _generate_estimate_pdf(
     room_id: uuid.UUID,
     current_user: CurrentUser,
     db: DbSession,
     market: bool = False,
     lang: str = DEFAULT_LANGUAGE,
+    estimate_id: uuid.UUID | None = None,
+    calculation_id: uuid.UUID | None = None,
 ) -> StreamingResponse:
-    room, priced_room, materials_map, wiring_meters = await _load_room_for_pricing(
-        room_id, current_user.id, db
-    )
-    norms_map = await _load_norms(db)
-    current_state, floor_state, ceiling_state = await _load_stage(room_id, db)
-    catalog = await load_estimate_catalog(db, priced_room)
-
-    computed: ComputedEstimate = compute_estimate(
-        priced_room, materials_map, norms_map,
-        current_state=current_state, floor_state=floor_state, ceiling_state=ceiling_state,
-        wiring_meters=wiring_meters, catalog=catalog,
-    )
-    computed = await _fill_ai_price_gaps_unless_guest(computed, current_user)
+    """The PDF of the estimate the user chose: a saved one (*estimate_id*), the preview on their
+    screen (*calculation_id*), or, with neither (or that preview expired), a fresh calculation
+    whose market prices, if asked for, come from the cache only. Never a new market search."""
     guest = _is_guest(current_user)
-    computed, _, _ = await _with_market_prices(computed, market and not guest, str(current_user.id))
+    computed: ComputedEstimate | None = None
+    meta: dict | None = None
+    if estimate_id is not None or calculation_id is not None:
+        room = await _load_room_for_user(room_id, current_user.id, db)
+        if estimate_id is not None:
+            saved = await _load_saved_estimate(estimate_id, room, db)
+            computed = _jsonb_to_computed(saved.lines or [])
+            meta = dict(saved.meta or {})
+            meta.setdefault("priced_at", saved.created_at.isoformat() if saved.created_at else None)
+        else:
+            recalled = await _recall_calculation(current_user.id, calculation_id, room.id)
+            if recalled is not None:
+                computed, meta = recalled
+    if computed is None:
+        room, computed, _, meta = await _price_room(
+            room_id, current_user, db, market=market, cache_only=True,
+        )
 
-    pdf_bytes = _build_pdf(room, computed, lang=lang, guest_note=guest)
+    pdf_bytes = _build_pdf(room, computed, lang=lang, guest_note=guest, meta=meta)
 
     return StreamingResponse(
         io.BytesIO(pdf_bytes),
         media_type="application/pdf",
-        headers={"Content-Disposition": _pdf_content_disposition(room.name, date.today())},
+        headers={"Content-Disposition": _pdf_content_disposition(room.name, _priced_day(meta))},
     )
 
 
@@ -697,10 +867,13 @@ async def get_estimate_pdf(
     request: Request,
     current_user: CurrentUser,
     db: DbSession,
-    market: bool = Query(default=False, description="Reprice materials with real shop prices"),
+    market: bool = Query(default=False, description="Use the market prices already looked up (cache only)"),
+    estimate_id: uuid.UUID | None = Query(default=None, description="PDF of this saved estimate"),
+    calculation_id: uuid.UUID | None = Query(default=None, description="PDF of this preview"),
 ) -> StreamingResponse:
     return await _generate_estimate_pdf(
         room_id, current_user, db, market, lang=_pdf_language(request, current_user),
+        estimate_id=estimate_id, calculation_id=calculation_id,
     )
 
 
@@ -714,10 +887,13 @@ async def get_estimate_pdf_alias(
     request: Request,
     current_user: CurrentUser,
     db: DbSession,
-    market: bool = Query(default=False, description="Reprice materials with real shop prices"),
+    market: bool = Query(default=False, description="Use the market prices already looked up (cache only)"),
+    estimate_id: uuid.UUID | None = Query(default=None, description="PDF of this saved estimate"),
+    calculation_id: uuid.UUID | None = Query(default=None, description="PDF of this preview"),
 ) -> StreamingResponse:
     return await _generate_estimate_pdf(
         room_id, current_user, db, market, lang=_pdf_language(request, current_user),
+        estimate_id=estimate_id, calculation_id=calculation_id,
     )
 
 
@@ -752,12 +928,21 @@ async def get_estimate(
 
     raw_lines: list[dict] = estimate.lines or []
     totals = _totals_from_raw_lines(raw_lines)
-    usd_rate = await get_usd_rate()
+    meta = getattr(estimate, "meta", None)
+    # A saved estimate keeps the rate it was converted at; one saved before that, today's.
+    usd_rate = float((meta or {}).get("usd_rate") or await get_usd_rate())
+    if meta is None:
+        meta = _pricing_meta(await get_usd_rate_info(), market=False)
+        meta["priced_at"] = estimate.created_at.isoformat() if estimate.created_at else None
+        meta["price_mode"] = "market" if any(ln.get("price_source") == "market" for ln in raw_lines) else "catalog"
     lines = _jsonb_lines_to_schema(raw_lines)
     stores = await _attach_stores(lines, db, request)
 
     return EstimateResponse(
         id=estimate.id,
+        **_meta_fields(meta),
+        market_checked=int(meta.get("market_checked") or 0),
+        market_updated=int(meta.get("market_updated") or 0),
         room_id=estimate.room_id,
         lines=lines,
         stores=stores,
@@ -842,8 +1027,20 @@ def _fmt_qty(n: int | float) -> str:
     return whole.replace(",", " ") + (f".{frac}" if frac else "")
 
 
+def _priced_day(meta: dict | None) -> date:
+    """The day an estimate's prices are from (its pricing meta), else today."""
+    raw = (meta or {}).get("priced_at")
+    if raw:
+        try:
+            return datetime.fromisoformat(str(raw)).date()
+        except ValueError:
+            pass
+    return date.today()
+
+
 def _build_pdf(
-    room: Room, est: ComputedEstimate, lang: str = DEFAULT_LANGUAGE, guest_note: bool = False
+    room: Room, est: ComputedEstimate, lang: str = DEFAULT_LANGUAGE, guest_note: bool = False,
+    meta: dict | None = None,
 ) -> bytes:
     """Render *est* as a PDF in *lang* (uz/ru/en) and return raw bytes. *guest_note*
     adds the "prices are approximate, sign up" line under the totals."""
@@ -858,12 +1055,13 @@ def _build_pdf(
         title=f"andoza.ai {smeta_t('sarlavha', lang)} — {room.name}",
         author="andoza.ai",
     )
-    doc.build(_pdf_story(room, est, lang, _pdf_fonts(), guest_note=guest_note))
+    doc.build(_pdf_story(room, est, lang, _pdf_fonts(), guest_note=guest_note, meta=meta))
     return buf.getvalue()
 
 
 def _pdf_story(
-    room: Room, est: ComputedEstimate, lang: str, fonts: tuple[str, str], guest_note: bool = False
+    room: Room, est: ComputedEstimate, lang: str, fonts: tuple[str, str], guest_note: bool = False,
+    meta: dict | None = None,
 ) -> list[Any]:
     """The PDF's flowables. Every fixed text and each line's label, unit, warning and formula are
     in *lang* (app.services.smeta_text, the web page's vocabulary); numbers are as computed."""
@@ -921,9 +1119,14 @@ def _pdf_story(
         story.append(Spacer(1, 0.3 * cm))
     story.append(Paragraph(smeta_t("sarlavha", lang), h1))
     story.append(Paragraph(
-        f"{tx('room')}: <b>{xml_escape(room.name)}</b> &nbsp;|&nbsp; {tx('date')}: {date.today():%d.%m.%Y}",
+        f"{tx('room')}: <b>{xml_escape(room.name)}</b> &nbsp;|&nbsp; {tx('date')}: {_priced_day(meta):%d.%m.%Y}",
         normal,
     ))
+    # Where the prices come from: the catalog, or (some lines) shop pages found on the web.
+    market_lines = sum(1 for ln in est.lines if ln.price_source == "market")
+    source = (tx("price_source_market", count=market_lines) if market_lines
+              else tx("price_source_catalog"))
+    story.append(Paragraph(f"{tx('price_source')}: {xml_escape(source)}", small))
     story.append(Spacer(1, 0.4 * cm))
     story.append(HRFlowable(width="100%", thickness=1, color=_BRAND_BLUE))
     story.append(Spacer(1, 0.3 * cm))

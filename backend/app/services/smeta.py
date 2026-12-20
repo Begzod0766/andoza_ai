@@ -356,6 +356,9 @@ class ComputedLine:
     price_source: str | None = None
     source_url: str | None = None
     price_checked_at: str | None = None
+    # What the market lookup made of this line, when one ran: found / not_found /
+    # service_error / limit (app.services.market_prices). None when it was not looked up.
+    market_status: str | None = None
 
 
 @dataclass
