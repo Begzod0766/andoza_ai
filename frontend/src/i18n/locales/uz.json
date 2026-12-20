@@ -3203,8 +3203,8 @@
         "admin": "administrator"
       },
       "payment": {
-        "cash": "Naqd pul",
-        "card": "Karta"
+        "cash": "Naqd (yetkazganda)",
+        "card": "Karta (yetkazganda kuryerga)"
       },
       "new": "Yangi",
       "delivery_address": "Yetkazish manzili",
@@ -3230,7 +3230,14 @@
       "no_store_note": "do'konsiz mahsulot (faqat administrator)",
       "cancelled_line": "Bekor qilgan: {{who}}. Sabab: {{reason}}",
       "unknown": "noma'lum",
-      "by_status": "Holat bo'yicha"
+      "by_status": "Holat bo'yicha",
+      "payment_status": {
+        "unpaid": "To'lanmagan",
+        "paid_on_delivery": "Yetkazganda to'landi"
+      },
+      "mark_paid": "To'lov olindi deb belgilash",
+      "mark_unpaid": "To'lovni bekor qilish",
+      "payment_failed": "To'lov holatini o'zgartirib bo'lmadi"
     },
     "status": {
       "pending": "Ko'rib chiqilmoqda",
@@ -3536,7 +3543,17 @@
       "keep": "Qoldirish",
       "cancel_failed": "Buyurtmani bekor qilib bo'lmadi",
       "orders_load_failed": "Buyurtmalarni yuklab bo'lmadi",
-      "order_load_failed": "Buyurtmani yuklab bo'lmadi"
+      "order_load_failed": "Buyurtmani yuklab bo'lmadi",
+      "delivery_free": "Bepul",
+      "unavailable_not_found": "Katalogda endi yo'q",
+      "unavailable_unpriced": "Narxi belgilanmagan",
+      "unavailable_out_of_stock": "Do'konda hozir yo'q",
+      "price_was": "Narx o'zgardi: {{from}} → {{to}}",
+      "remove_unavailable": "Buyurtma berish uchun mavjud bo'lmagan mahsulotlarni savatdan olib tashlang.",
+      "pay_on_delivery": "Onlayn to'lov yo'q: pul mahsulot yetkazilganda kuryerga beriladi.",
+      "prices_changed": "Narxlar o'zgardi. Yangi narxlarni ko'rib, qayta tasdiqlang:",
+      "confirm_new_price": "Yangi narx bilan tasdiqlash",
+      "payment_status": "To'lov holati"
     }
   },
   "seller": {

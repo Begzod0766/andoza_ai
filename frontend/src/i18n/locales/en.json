@@ -3203,8 +3203,8 @@
         "admin": "administrator"
       },
       "payment": {
-        "cash": "Cash",
-        "card": "Card"
+        "cash": "Cash (on delivery)",
+        "card": "Card (to the courier on delivery)"
       },
       "new": "New",
       "delivery_address": "Delivery address",
@@ -3230,7 +3230,14 @@
       "no_store_note": "product without a shop (administrator only)",
       "cancelled_line": "Cancelled by: {{who}}. Reason: {{reason}}",
       "unknown": "unknown",
-      "by_status": "By status"
+      "by_status": "By status",
+      "payment_status": {
+        "unpaid": "Not paid",
+        "paid_on_delivery": "Paid on delivery"
+      },
+      "mark_paid": "Mark as paid",
+      "mark_unpaid": "Undo payment",
+      "payment_failed": "Could not change the payment status"
     },
     "status": {
       "pending": "Under review",
@@ -3536,7 +3543,17 @@
       "keep": "Keep it",
       "cancel_failed": "Could not cancel the order",
       "orders_load_failed": "Could not load orders",
-      "order_load_failed": "Could not load the order"
+      "order_load_failed": "Could not load the order",
+      "delivery_free": "Free",
+      "unavailable_not_found": "No longer in the catalog",
+      "unavailable_unpriced": "No price set",
+      "unavailable_out_of_stock": "Out of stock at the shop",
+      "price_was": "Price changed: {{from}} → {{to}}",
+      "remove_unavailable": "To place the order, remove the unavailable items from the cart.",
+      "pay_on_delivery": "No online payment: you pay the courier when the order is delivered.",
+      "prices_changed": "Prices have changed. Check the new prices and confirm again:",
+      "confirm_new_price": "Confirm at the new price",
+      "payment_status": "Payment"
     }
   },
   "seller": {

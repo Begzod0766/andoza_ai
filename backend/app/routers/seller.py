@@ -39,8 +39,8 @@ from app.routers.admin_catalog import (
     _invalidate_after_commit,
 )
 from app.routers.wallpapers import _EXT_BY_TYPE, _out as _wallpaper_out, read_wallpaper_image
-from app.schemas.order import OrderStatusUpdate, SellerOrderOut
-from app.services.order_status import SELLER_CAN_CANCEL, change_status
+from app.schemas.order import OrderPaymentUpdate, OrderStatusUpdate, SellerOrderOut
+from app.services.order_status import SELLER_CAN_CANCEL, change_payment_status, change_status
 from app.services.admin_notify import notify_admin
 from app.services.push import notify
 from app.services.wallpaper_cleanup import CleanupError, clean_wallpaper
@@ -814,6 +814,40 @@ async def list_orders(
         .limit(per_page)
     )
     return [SellerOrderOut.model_validate(o) for o in result.scalars().all()]
+
+
+async def _locked_shop_order(db, store, order_id) -> Order:
+    result = await db.execute(
+        select(Order)
+        .where(Order.id == order_id, Order.store_id == store.id)
+        .options(selectinload(Order.lines))
+        .with_for_update(of=Order)
+    )
+    order = result.scalar_one_or_none()
+    if order is None:
+        # Someone else's order looks exactly like one that does not exist.
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Buyurtma topilmadi")
+    return order
+
+
+@router.patch(
+    "/orders/{order_id}/payment",
+    response_model=SellerOrderOut,
+    summary="Record that the buyer paid on delivery (cash or card to the courier), or undo it",
+)
+async def set_order_payment(
+    order_id: uuid_module.UUID,
+    body: OrderPaymentUpdate,
+    current_user: CurrentUser,
+    db: DbSession,
+) -> SellerOrderOut:
+    store = await _require_approved_store(db, current_user)
+    order = await _locked_shop_order(db, store, order_id)
+    if change_payment_status(order, body.payment_status):
+        await db.flush()
+        logger.info("order_payment_changed", order_id=str(order.id), store_id=str(store.id),
+                    payment_status=body.payment_status)
+    return SellerOrderOut.model_validate(order)
 
 
 @router.patch(

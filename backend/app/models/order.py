@@ -4,7 +4,7 @@ import uuid
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import BigInteger, DateTime, Enum, ForeignKey, Numeric, String, func
+from sqlalchemy import BigInteger, DateTime, Enum, ForeignKey, Numeric, String, UniqueConstraint, func
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -28,6 +28,11 @@ class Order(Base):
     """A shop order placed by a user, containing one or more line items."""
 
     __tablename__ = "orders"
+    __table_args__ = (
+        # A retried checkout (lost answer, double tap) sends the same key: one order per key per buyer.
+        # Rows without a key (older clients) are NULL and never collide.
+        UniqueConstraint("user_id", "idempotency_key", name="uq_orders_user_idempotency_key"),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
@@ -64,6 +69,15 @@ class Order(Base):
     delivery_address: Mapped[str | None] = mapped_column(String(500), nullable=True)
     phone: Mapped[str | None] = mapped_column(String(50), nullable=True)
     payment_method: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    # There is no online payment: the buyer pays the courier (cash or card) on delivery, and the
+    # shop records it here — 'unpaid' | 'paid_on_delivery' (PAYMENT_STATUSES).
+    payment_status: Mapped[str] = mapped_column(
+        String(20), nullable=False, default="unpaid", server_default="unpaid"
+    )
+    # The checkout's own key for this order and a hash of what was asked (order_fingerprint),
+    # so a retry returns the order already made and a different order under the same key is refused.
+    idempotency_key: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    request_fingerprint: Mapped[str | None] = mapped_column(String(64), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         server_default=func.now(),
