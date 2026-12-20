@@ -456,7 +456,19 @@
       "saqlanmadi": "Not saved",
       "qayta_urinish": "Retry",
       "xona_olchami_btn": "Room size: {{dims}}. Change",
-      "olcham_eshik_deraza": "Size, doors and windows"
+      "olcham_eshik_deraza": "Size, doors and windows",
+      "saqlandi_vaqt": "Saved {{time}}",
+      "oflayn_telefonda": "No internet, saved on this phone",
+      "konflikt_holat": "Changed on another device",
+      "konflikt_sarlavha": "This room was changed on another device",
+      "konflikt_matn": "Your changes are kept on this device. Which copy should stay?",
+      "konflikt_ularniki": "Open the other device's copy",
+      "konflikt_meniki": "Save my copy (overwrite)",
+      "konflikt_xato": "Couldn't reach the server. Try again.",
+      "qoralama_sarlavha": "Unsaved changes found",
+      "qoralama_matn": "This device has changes from {{time}} that never reached the server. Restore them?",
+      "qoralama_tiklash": "Restore",
+      "qoralama_tashlash": "Keep the server copy"
     },
     "iso": {
       "preview_aria": "Isometric room preview",
