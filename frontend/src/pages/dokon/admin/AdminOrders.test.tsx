@@ -164,7 +164,7 @@ describe('AdminOrders', () => {
     const track = screen.getByRole('list', { name: 'Buyurtma bosqichlari' })
     expect(within(track).getAllByRole('listitem')).toHaveLength(4)
     expect(within(track).getByText("Yig'ilmoqda").closest('li')).toHaveAttribute('aria-current', 'step')
-    expect(screen.getByText('Karta')).toBeInTheDocument()
+    expect(screen.getByText('Karta (yetkazganda kuryerga)')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: '+998 90 123 45 67' })).toHaveAttribute('href', 'tel:+998901234567')
     expect(screen.getByRole('button', { name: 'Bekor qilish' })).toHaveClass('ml-auto')
   })

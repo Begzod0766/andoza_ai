@@ -40,6 +40,13 @@ export function orderStatusLabel(status: string, t: TFunction): string {
 export function paymentLabel(method: string, t: TFunction): string {
   return method in PAYMENT_KEYS ? t(PAYMENT_KEYS[method]) : method;
 }
+export const PAYMENT_STATUS_KEYS: Record<string, TKey> = {
+  unpaid: "dokon.order.payment_status.unpaid",
+  paid_on_delivery: "dokon.order.payment_status.paid_on_delivery",
+};
+export function paymentStatusLabel(status: string, t: TFunction): string {
+  return status in PAYMENT_STATUS_KEYS ? t(PAYMENT_STATUS_KEYS[status]) : status;
+}
 export function cancelledByLabel(who: string, t: TFunction): string {
   return who in CANCELLED_BY_KEYS ? t(CANCELLED_BY_KEYS[who]) : who;
 }

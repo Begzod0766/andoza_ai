@@ -3,10 +3,10 @@ import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-q
 import { Phone, ReceiptText, XCircle } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { TKey } from "@/i18n";
-import { advanceMyOrder, cancelMyOrder, listMyOrders, type SellerOrder } from "@/lib/api";
+import { advanceMyOrder, cancelMyOrder, listMyOrders, setMyOrderPayment, type SellerOrder } from "@/lib/api";
 import { formatUZS } from "@/lib/utils";
 import {
-  NEXT_ORDER_ACTION, ORDER_STATUS_STYLES, SELLER_CAN_CANCEL, cancelledByLabel, formatWhen, orderStatusLabel, paymentLabel, nextOrdersPage, replaceOrderInPages,
+  NEXT_ORDER_ACTION, ORDER_STATUS_STYLES, SELLER_CAN_CANCEL, cancelledByLabel, formatWhen, orderStatusLabel, paymentLabel, paymentStatusLabel, nextOrdersPage, replaceOrderInPages,
 } from "@/lib/orderStatus";
 import type { OrderStatus } from "@/lib/api/orders";
 import { Button } from "@/components/ui/Button";
@@ -18,13 +18,19 @@ const ORDERS_KEY = ["seller", "orders"] as const;
 const MIN_REASON = 3;
 
 function OrderCard({
-  order, busy, onAdvance, onCancel,
-}: { order: SellerOrder; busy: boolean; onAdvance: (o: SellerOrder) => void; onCancel: (o: SellerOrder, reason: string) => void }) {
+  order, busy, onAdvance, onCancel, onPayment,
+}: {
+  order: SellerOrder; busy: boolean; onAdvance: (o: SellerOrder) => void; onCancel: (o: SellerOrder, reason: string) => void;
+  onPayment: (o: SellerOrder, paid: boolean) => void;
+}) {
   const { t } = useTranslation();
   const status = order.status as OrderStatus;
   const next = NEXT_ORDER_ACTION[status];
   const cancelled = status === "cancelled";
   const canCancel = SELLER_CAN_CANCEL.includes(status);
+  // No online payment: the courier takes cash or card on delivery and the shop records it here.
+  const paid = order.payment_status === "paid_on_delivery";
+  const canRecordPayment = status === "on_the_way" || status === "delivered";
   const [cancelling, setCancelling] = useState(false);
   const [reason, setReason] = useState("");
 
@@ -81,7 +87,18 @@ function OrderCard({
           </span>
           <span className="text-lg font-extrabold text-ink">{formatUZS(order.total_uzs)}</span>
         </div>
+        {!cancelled && order.payment_status && (
+          <p className={`text-xs font-semibold ${paid ? "text-emerald-500" : "text-ink-muted"}`}>
+            {t("dokon.screens.payment_status")}: {paymentStatusLabel(order.payment_status, t)}
+          </p>
+        )}
       </div>
+
+      {canRecordPayment && order.payment_status && (
+        <Button variant={paid ? "soft" : "accent"} size="sm" className="w-full" loading={busy} onClick={() => onPayment(order, !paid)}>
+          {paid ? t("dokon.order.mark_unpaid") : t("dokon.order.mark_paid")}
+        </Button>
+      )}
 
       {cancelled ? (
         <div role="status" className="rounded-2xl border border-red-500/30 bg-red-500/10 px-4 py-3">
@@ -174,6 +191,13 @@ export function SellerOrders() {
     onError: failed("dokon.order.cancel_failed"),
   });
 
+  const payment = useMutation({
+    mutationFn: ({ order, paid }: { order: SellerOrder; paid: boolean }) =>
+      setMyOrderPayment(order.id, paid ? "paid_on_delivery" : "unpaid"),
+    onSuccess: replace,
+    onError: failed("dokon.order.payment_failed"),
+  });
+
   const list = orders.data?.pages.flat() ?? [];
   const fresh = list.filter((o) => o.status === "accepted").length;
 
@@ -186,7 +210,9 @@ export function SellerOrders() {
   }, [fresh]);
 
   const open = list.filter((o) => o.status !== "delivered" && o.status !== "cancelled").length;
-  const busyId = advance.isPending ? advance.variables?.id : cancel.isPending ? cancel.variables?.order.id : undefined;
+  const busyId = advance.isPending ? advance.variables?.id
+    : cancel.isPending ? cancel.variables?.order.id
+    : payment.isPending ? payment.variables?.order.id : undefined;
 
   return (
     <section className="space-y-3" aria-label={t("dokon.order.title")}>
@@ -218,6 +244,7 @@ export function SellerOrders() {
               busy={busyId === o.id}
               onAdvance={(x) => advance.mutate(x)}
               onCancel={(x, reason) => cancel.mutate({ order: x, reason })}
+              onPayment={(x, paid) => payment.mutate({ order: x, paid })}
             />
           ))}
           {orders.hasNextPage && (

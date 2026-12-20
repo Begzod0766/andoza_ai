@@ -8,8 +8,10 @@
  * best few walkable arrangements are each tried this way, and the one whose placed pieces weigh the
  * most wins: each piece weighs one, but the room's main piece (its bed, sofa...) outweighs the rest
  * together, in a bedroom a wardrobe outweighs the desk with its chair, and
- * the storage is also tried before the desk, so when only one of them fits it is the wardrobe. When
- * none of the main group's arrangements leaves the way open, its best one is taken anyway; when it has
+ * the storage is also tried before the desk, so when only one of them fits it is the wardrobe. No
+ * arrangement, not even a last resort, may close the way from a door into the room or between two
+ * doors (`passageOpen`, at least `MIN_PASSAGE` = 60 cm wide). When none of the main group's arrangements
+ * leaves the way to its use points open, its best one that still leaves the doors a way through is taken; when it has
  * none at all, its last resort is tried (a bed with one long side on a wall, a sofa or desk standing
  * out from its wall past the door swings), and so is a bed's when the bedroom's head-on beds leave
  * a group out (its wardrobe, its desk). A later group never stands on the floor an
@@ -23,7 +25,7 @@
 import { furnitureSpot, type Rect, type RoomModel } from './aiDesignLayout'
 import { chairCount, clearanceZones, groupCandidates, type Piece, type Placed } from './furnitureGroups'
 import { ROLE_GROUP, WARDROBE_NAME, type FurnitureRole, type GroupId } from './furnitureRole'
-import { doorEntries, walkable, type Pt } from './walkway'
+import { doorEntries, passageOpen, walkable, type Pt } from './walkway'
 
 const ORDER: GroupId[] = ['lounge', 'dining', 'sleep', 'work', 'storage', 'plumbing', 'extra']
 /** How many of the main group's walkable arrangements are tried, each with the rest of the room. */
@@ -125,6 +127,13 @@ export function layoutFurniture(
     : (bedroom && (p.role !== 'wardrobe' || WARDROBE_NAME.test(p.name)) && BEDROOM_WEIGHT[p.role]) || 1
   const weight = (ps: Placed[]) => ps.reduce((s, p) => s + worth(p.piece), 0)
   const rects = (ps: Placed[]) => ps.map((p) => p.rect)
+  /**
+   * The hard rule no arrangement may break, not even a last resort: a way at least MIN_PASSAGE wide
+   * from every door into the room and between the doors. Only what the layout adds is held to it: a
+   * way the user's own furniture already closes does not shut every piece out.
+   */
+  const openBefore = passageOpen(model, taken, doors)
+  const passable = (solid: Rect[]) => !openBefore || passageOpen(model, solid, doors)
 
   /**
    * The other groups after `start`, in `order`, each taking its first arrangement that keeps every use
@@ -137,7 +146,7 @@ export function layoutFurniture(
     const usePoints = [...startUse]
     for (const group of order) {
       const chosen = groupCandidates(group, byGroup.get(group)!, model, solid, { keepClear })
-        .find((c) => walkable(model, [...solid, ...rects(c.placed)], doors, [...usePoints, ...c.usePoints]))
+        .find((c) => passable([...solid, ...rects(c.placed)]) && walkable(model, [...solid, ...rects(c.placed)], doors, [...usePoints, ...c.usePoints]))
       if (!chosen) continue
       placed.push(...chosen.placed)
       solid.push(...rects(chosen.placed))
@@ -168,7 +177,8 @@ export function layoutFurniture(
       let tried = 0
       for (const c of cands) {
         if (tried >= PRIMARY_TRIES) break
-        if (!walkable(model, [...taken, ...rects(c.placed)], doors, c.usePoints)) continue
+        const solid = [...taken, ...rects(c.placed)]
+        if (!passable(solid) || !walkable(model, solid, doors, c.usePoints)) continue
         tried++
         const placed = fill(c.placed, c.usePoints)
         if (!best || weight(placed) > weight(best.placed)) best = { placed, primary: c.placed }
@@ -184,12 +194,14 @@ export function layoutFurniture(
       (g === 'storage' || g === 'work') && !ps.some((p) => ROLE_GROUP[p.piece.role] === g))
     const triedSideOn = candidates[0]?.placed[0]?.wallSide !== undefined
     if (bedroom && !triedSideOn && best && leavesGroupOut(best.placed)) tryAll(lastResort())
-    // None leaves the way open: the best one anyway, and only its use points that can still be reached
-    // count for the groups after it (the others would shut every later group out).
-    if (!best && candidates.length) {
-      const c = candidates[0]
-      const solid = [...taken, ...rects(c.placed)]
-      best = { placed: fill(c.placed, c.usePoints.filter((p) => walkable(model, solid, doors, [p]))), primary: c.placed }
+    // None leaves the way to its own use points open: the best one that still leaves the doors a way
+    // through (MIN_PASSAGE), and only its use points that can still be reached count for the groups
+    // after it (the others would shut every later group out). One that would close a door is never
+    // taken: then the main group is left out, and named.
+    const fallback = best ? undefined : candidates.find((c) => passable([...taken, ...rects(c.placed)]))
+    if (fallback) {
+      const solid = [...taken, ...rects(fallback.placed)]
+      best = { placed: fill(fallback.placed, fallback.usePoints.filter((p) => walkable(model, solid, doors, [p]))), primary: fallback.placed }
     }
   }
   const placed = best?.placed ?? fill([], [])

@@ -338,6 +338,10 @@ MESSAGES: dict[str, dict[str, str]] = _table(
     ("Buyurtma holatini faqat keyingi bosqichga o'tkazish mumkin.", "Статус заказа можно перевести только на следующий этап.", "An order can only be moved to the next stage."),
     ("Bu bosqichda buyurtmani bekor qilib bo'lmaydi.", "На этом этапе заказ отменить нельзя.", "The order cannot be cancelled at this stage."),
     ("Bekor qilish sababini yozing.", "Укажите причину отмены.", "Write the reason for cancelling."),
+    ("Bu mahsulotlar hozir do'konda yo'q: {items}. Ularni savatdan olib tashlang.", "Этих товаров сейчас нет в магазине: {items}. Уберите их из корзины.", "These items are out of stock at the shop: {items}. Remove them from the cart."),
+    ("Ba'zi mahsulotlar narxi o'zgardi. Yangi narxlarni ko'rib, buyurtmani qayta tasdiqlang.", "Цены на некоторые товары изменились. Проверьте новые цены и подтвердите заказ ещё раз.", "Some prices have changed. Check the new prices and confirm the order again."),
+    ("Bu buyurtma kaliti boshqa tarkibdagi buyurtma uchun ishlatilgan. Sahifani yangilab, qayta urinib ko'ring.", "Этот ключ заказа уже использован для заказа с другим составом. Обновите страницу и попробуйте снова.", "This order key was already used for an order with different contents. Reload the page and try again."),
+    ("To'lovni buyurtma yo'lga chiqqanidan keyin belgilash mumkin.", "Оплату можно отметить только после отправки заказа.", "Payment can be recorded only once the order has left."),
     # --- usta -----------------------------------------------------------
     ("Sizda usta profili yo'q", "У вас нет профиля мастера", "You do not have a craftsman profile"),
     ("Sizda allaqachon usta profili bor", "У вас уже есть профиль мастера", "You already have a craftsman profile"),

@@ -1,13 +1,15 @@
-import { useState, useMemo } from "react";
+import { useEffect, useRef, useState, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { cancelOrder, createOrder, getOrder, listOrders } from "@/lib/api";
+import { cancelOrder, createOrder, getOrder, listOrders, quoteLines } from "@/lib/api";
+import { orderConflict } from "@/lib/api/orders";
 import type { Material, Order } from "@/lib/api";
 import { errorMessage } from "./admin/errorMessage";
 import { formatWhen, nextOrdersPage } from "@/lib/orderStatus";
 import { useAuthStore } from "@/store/authStore";
 import { useGuestGate } from "@/lib/guestGate";
+import { checkoutSignature, usePersistedCart, type CartItem } from "@/lib/cart";
 import {
   S1_ShopHome,
   S2_ProjectMaterials,
@@ -31,21 +33,6 @@ type Screen =
   | "order-tracking"
   | "orders"
   | "order-detail";
-
-interface CartItem {
-  id: string;
-  /** Set for catalog materials; the server looks their price up itself. */
-  materialId: string | null;
-  /** Set for catalog furniture; likewise priced by the server. */
-  furnitureId: string | null;
-  /** The shop it belongs to — one order goes to one shop. Null for shop-less items. */
-  storeId: string | null;
-  name: string;
-  price: number;
-  quantity: number;
-  dealer: string;
-  unit: string;
-}
 
 /** What the shop home hands over: a catalog material, or a piece of furniture (no unit, maybe no price). */
 interface MockMaterial extends Material {
@@ -88,8 +75,48 @@ export default function DokonPage() {
   const [screen, setScreen] = useState<Screen>("shop");
   const [browse, setBrowse] = useState<ShopBrowse>(SHOP_BROWSE_START);
 
-  // Cart state
-  const [cart, setCart] = useState<CartItem[]>([]);
+  // Cart state: kept per account in localStorage (another account never sees it).
+  const userId = useAuthStore((s) => s.user)?.id ?? null;
+  const { owner: cartOwnerId, items: cart, setItems: setCart, keyFor, forgetKey } = usePersistedCart(userId);
+  /** Prices that changed under the buyer at checkout (409 price_changed): shown before they confirm again. */
+  const [priceChanges, setPriceChanges] = useState<Array<{ name: string; from: number; to: number }>>([]);
+
+  // A cart restored from storage may be stale: refresh price, name, unit and availability
+  // once per account per visit. Nothing is ordered here.
+  const refreshedFor = useRef<string | null>(null);
+  const ownerNow = useRef(cartOwnerId);
+  ownerNow.current = cartOwnerId;
+  useEffect(() => {
+    // Once per account: React's dev double-run of effects must not drop the answer, so a
+    // late answer is only ignored when the account changed meanwhile.
+    if (refreshedFor.current === cartOwnerId) return;
+    refreshedFor.current = cartOwnerId;
+    const lines = cart.filter((i) => i.materialId || i.furnitureId);
+    if (lines.length === 0) return;
+    const askedFor = cartOwnerId;
+    quoteLines(lines.map((i) => ({ material_id: i.materialId, furniture_id: i.furnitureId })))
+      .then((quotes) => {
+        if (ownerNow.current !== askedFor) return;
+        const byRef = new Map(quotes.map((q) => [`${q.material_id}|${q.furniture_id}`, q]));
+        setCart((prev) => prev.map((item) => {
+          const q = byRef.get(`${item.materialId}|${item.furnitureId}`);
+          if (!q) return item;
+          if (!q.available) return { ...item, unavailable: q.reason ?? "not_found" };
+          const price = q.unit_price_uzs ?? item.price;
+          return {
+            ...item,
+            name: q.product_name ?? item.name,
+            unit: q.unit ?? item.unit,
+            price,
+            unavailable: undefined,
+            previousPrice: price !== item.price ? item.price : item.previousPrice,
+          };
+        }));
+      })
+      .catch(() => { /* offline or signed out: the server checks again at checkout */ });
+    // Only when the account (and so the stored cart) changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cartOwnerId]);
   const [selectedProduct, setSelectedProduct] = useState<MockMaterial | null>(null);
 
   // Orders placed in this visit (one per shop) and the state of the checkout
@@ -184,7 +211,7 @@ export default function DokonPage() {
   // invented: the order is for the goods, delivery is agreed with the shop.
   const cartSummary = useMemo(() => {
     const subtotal = cart.reduce((sum, item) => sum + item.price * item.quantity, 0);
-    return { subtotal, deliveryFee: 0, total: subtotal };
+    return { subtotal, deliveryFee: null as number | null, total: subtotal };
   }, [cart]);
 
   // Handlers
@@ -243,12 +270,16 @@ export default function DokonPage() {
 
   const handleCheckout = () => {
     if (gate("order")) return;
+    if (cart.some((i) => i.unavailable)) return; // the cart says which to remove
+    setPriceChanges([]);
     setScreen("payment");
   };
 
   // One order per shop: the API takes a single dealer per order. Lines are sent
   // shop by shop; whatever was ordered leaves the cart, so a failure half-way
-  // leaves exactly the unordered shops there to try again.
+  // leaves exactly the unordered shops there to try again. Each shop's order
+  // carries its own idempotency key, kept until the server confirms it, so a
+  // retry never makes a second order.
   const handlePayment = async (data: {
     address: string;
     phone: string;
@@ -265,34 +296,55 @@ export default function DokonPage() {
     for (const item of cart) byDealer.set(shopKey(item), [...(byDealer.get(shopKey(item)) ?? []), item]);
 
     const created: Order[] = [];
+    const ref = (materialId: string | null, furnitureId: string | null) => `${materialId}|${furnitureId}`;
     try {
       for (const [key, items] of byDealer) {
+        const idempotencyKey = keyFor(key, checkoutSignature(items[0].dealer, items, data));
         const order = await createOrder({
           dealer_name: items[0].dealer,
           delivery_address: data.address,
           phone: data.phone,
           payment_method: data.paymentMethod,
+          idempotency_key: idempotencyKey,
           lines: items.map((i) => ({
             material_id: i.materialId,
             furniture_id: i.furnitureId,
             product_name: i.name,
             unit: i.unit,
             unit_price_uzs: i.price,
+            expected_unit_price_uzs: i.price,
             quantity: i.quantity,
           })),
         });
         created.push(order);
+        forgetKey(key);
         setCart((prev) => prev.filter((i) => shopKey(i) !== key));
       }
+      setPriceChanges([]);
       setPlacedOrders(created);
       setScreen("order-tracking");
     } catch (err) {
       if (created.length > 0) setPlacedOrders(created);
       if (created.length === 0 && promptIfRequired(err)) return;
+      const conflict = orderConflict(err);
+      if (conflict?.code === "price_changed") {
+        // The cart takes the new prices; the buyer sees old → new and confirms again.
+        const now = new Map(conflict.lines.map((l) => [ref(l.material_id, l.furniture_id), l]));
+        setCart((prev) => prev.map((i) => {
+          const l = now.get(ref(i.materialId, i.furnitureId));
+          return l ? { ...i, price: l.unit_price_uzs, previousPrice: i.price } : i;
+        }));
+        setPriceChanges(conflict.lines.map((l) => ({ name: l.product_name, from: l.expected_unit_price_uzs, to: l.unit_price_uzs })));
+      } else if (conflict?.code === "out_of_stock") {
+        const gone = new Set(conflict.items.map((l) => ref(l.material_id, l.furniture_id)));
+        setCart((prev) => prev.map((i) => (gone.has(ref(i.materialId, i.furnitureId)) ? { ...i, unavailable: "out_of_stock" } : i)));
+      }
+      const partial = created.length > 0 ? t("dokon.screens.partial", { count: created.length }) : "";
+      // A price change has its own notice (old → new); only what was already sent is added.
       setCheckoutError(
-        `${errorMessage(err, t("dokon.screens.submit_failed"))}${
-          created.length > 0 ? ` ${t("dokon.screens.partial", { count: created.length })}` : ""
-        }`,
+        conflict?.code === "price_changed"
+          ? partial || null
+          : `${conflict?.message ?? errorMessage(err, t("dokon.screens.submit_failed"))}${partial ? ` ${partial}` : ""}`,
       );
     } finally {
       setSubmitting(false);
@@ -367,6 +419,7 @@ export default function DokonPage() {
         onRemove={handleCartRemove}
         onCheckout={handleCheckout}
         onBack={() => setScreen("shop")}
+        deliveryFee={cartSummary.deliveryFee}
       />
     );
   }
@@ -377,6 +430,7 @@ export default function DokonPage() {
         subtotal={cartSummary.subtotal}
         deliveryFee={cartSummary.deliveryFee}
         itemCount={cart.length}
+        priceChanges={priceChanges}
         onSubmit={handlePayment}
         submitting={submitting}
         error={checkoutError}
@@ -456,6 +510,7 @@ function TrackedOrder({ order, onBack }: { order: Order; onBack: () => void }) {
       address={data.delivery_address}
       phone={data.phone}
       paymentMethod={data.payment_method}
+      paymentStatus={data.payment_status ?? "unpaid"}
       items={data.lines.map((l) => ({ name: l.product_name, quantity: l.quantity, price: l.unit_price_uzs }))}
       total={data.total_uzs}
       cancelledBy={data.cancelled_by}

@@ -3,11 +3,12 @@ import { render, screen, waitFor, fireEvent } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { SellerOrders } from './SellerOrders'
 
-const api = vi.hoisted(() => ({ listMyOrders: vi.fn(), advanceMyOrder: vi.fn(), cancelMyOrder: vi.fn() }))
+const api = vi.hoisted(() => ({ listMyOrders: vi.fn(), advanceMyOrder: vi.fn(), cancelMyOrder: vi.fn(), setMyOrderPayment: vi.fn() }))
 vi.mock('@/lib/api', () => ({
   listMyOrders: (...a: unknown[]) => api.listMyOrders(...a),
   advanceMyOrder: (...a: unknown[]) => api.advanceMyOrder(...a),
   cancelMyOrder: (...a: unknown[]) => api.cancelMyOrder(...a),
+  setMyOrderPayment: (...a: unknown[]) => api.setMyOrderPayment(...a),
 }))
 
 const order = (over: Record<string, unknown> = {}) => ({
@@ -33,7 +34,7 @@ describe('SellerOrders', () => {
     mount()
     expect(await screen.findByText('Chilonzor 5, 12-uy')).toBeInTheDocument()
     expect(screen.getByText('+998 90 123 45 67')).toBeInTheDocument()
-    expect(screen.getByText(/Naqd pul/)).toBeInTheDocument()
+    expect(screen.getByText(/Naqd \(yetkazganda\)/)).toBeInTheDocument()
     expect(screen.getByText(/\d{2}\.\d{2}\.2026 \d{2}:\d{2}/)).toBeInTheDocument()
     expect(screen.getByText(/Divan/)).toBeInTheDocument()
     expect(screen.getByText('Qabul qilindi')).toBeInTheDocument()
@@ -176,5 +177,26 @@ describe('SellerOrders: many orders', () => {
     fireEvent.click(await screen.findByRole('button', { name: "Yig'ishni boshlash" }))
     await waitFor(() => expect(api.advanceMyOrder).toHaveBeenCalledWith('ffffffff-0000-0000-0000-000000000000', 'gathering'))
     expect(await screen.findByRole('button', { name: "Yo'lga chiqarish" })).toBeInTheDocument()
+  })
+})
+
+
+describe('SellerOrders: payment on delivery (review item 10)', () => {
+  it('records the courier took the money once the order has left, and can undo it', async () => {
+    api.listMyOrders.mockResolvedValue([order({ status: 'delivered', payment_status: 'unpaid' })])
+    api.setMyOrderPayment.mockResolvedValue(order({ status: 'delivered', payment_status: 'paid_on_delivery' }))
+    mount()
+    expect(await screen.findByText(/To'lov holati: To'lanmagan/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: "To'lov olindi deb belgilash" }))
+    await waitFor(() => expect(api.setMyOrderPayment).toHaveBeenCalledWith('aaaabbbb-0000-0000-0000-000000000000', 'paid_on_delivery'))
+    expect(await screen.findByText(/To'lov holati: Yetkazganda to'landi/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: "To'lovni bekor qilish" })).toBeInTheDocument()
+  })
+
+  it('is not offered before the order has left', async () => {
+    api.listMyOrders.mockResolvedValue([order({ status: 'gathering', payment_status: 'unpaid' })])
+    mount()
+    expect(await screen.findByText(/To'lov holati: To'lanmagan/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: "To'lov olindi deb belgilash" })).toBeNull()
   })
 })

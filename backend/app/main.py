@@ -187,6 +187,9 @@ def create_app() -> FastAPI:
         detail = exc.detail
         if isinstance(detail, str) and request.headers.get("accept-language"):
             detail = translate(detail, request_language(request))
+        elif isinstance(detail, dict) and isinstance(detail.get("message"), str) and request.headers.get("accept-language"):
+            # A structured error ({code, message, ...}): only the sentence is for people.
+            detail = {**detail, "message": translate(detail["message"], request_language(request))}
         return JSONResponse(
             status_code=exc.status_code,
             content={"detail": detail},

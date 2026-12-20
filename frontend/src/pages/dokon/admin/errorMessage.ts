@@ -10,6 +10,8 @@ export function errorMessage(err: unknown, fallback: string): string {
   try {
     const detail = JSON.parse(err.message)?.detail;
     if (typeof detail === "string" && detail) return detail;
+    // A structured conflict (orders: {code, message, ...}).
+    if (detail && typeof detail === "object" && typeof detail.message === "string" && detail.message) return detail.message;
     // FastAPI/pydantic validation errors: [{loc, msg, type}, ...].
     if (Array.isArray(detail)) {
       const msgs = detail
