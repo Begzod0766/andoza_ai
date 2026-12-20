@@ -10,6 +10,7 @@ import { useTranslation } from "react-i18next";
 import { formatUZS } from "@/lib/utils";
 import {
   ORDER_STATUSES, ORDER_STATUS_KEYS, ORDER_STATUS_STYLES, cancelledByLabel, formatWhen, orderStatusLabel, paymentLabel,
+  paymentStatusLabel,
 } from "@/lib/orderStatus";
 import type { TKey } from "@/i18n";
 import type { OrderStatus } from "@/lib/api/orders";
@@ -73,6 +74,13 @@ function Stepper({
       </button>
     </div>
   );
+}
+
+/** Delivery as far as it is known: no price on file (agreed with the shop), free, or a fee. */
+function DeliveryRow({ fee }: { fee: number | null | undefined }) {
+  const { t } = useTranslation();
+  if (fee == null) return <p className="text-xs text-ink-muted">{t("dokon.screens.delivery_agreed")}</p>;
+  return <SummaryRow label={t("dokon.screens.delivery")} value={fee === 0 ? t("dokon.screens.delivery_free") : formatUZS(fee)} />;
 }
 
 function SummaryRow({ label, value, strong = false }: { label: string; value: string; strong?: boolean }) {
@@ -286,11 +294,17 @@ export function S5_Cart(props: {
   onRemove: (itemId: string) => void;
   onCheckout: () => void;
   onBack: () => void;
+  /** null/undefined: no delivery price on file; 0: free; above 0: the fee. */
+  deliveryFee?: number | null;
 }) {
   const { t } = useTranslation();
-  const items: Array<{ id: string; name: string; price: number; quantity: number; dealer: string; unit?: string }> =
-    Array.isArray(props.items) ? props.items : [];
-  const subtotal = items.reduce((sum, i) => sum + i.price * i.quantity, 0);
+  const items: Array<{
+    id: string; name: string; price: number; quantity: number; dealer: string; unit?: string;
+    previousPrice?: number; unavailable?: "not_found" | "unpriced" | "out_of_stock";
+  }> = Array.isArray(props.items) ? props.items : [];
+  const subtotal = items.filter((i) => !i.unavailable).reduce((sum, i) => sum + i.price * i.quantity, 0);
+  const blocked = items.some((i) => i.unavailable);
+  const fee = props.deliveryFee;
 
   if (items.length === 0) {
     return (
@@ -315,7 +329,16 @@ export function S5_Cart(props: {
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-bold text-ink">{i.name}</p>
               <p className="truncate text-xs text-ink-muted">{i.dealer}{i.unit ? ` · ${i.unit}` : ""}</p>
-              <p className="mt-1 text-sm font-bold text-accent">{formatUZS(i.price * i.quantity)}</p>
+              {i.unavailable ? (
+                <p className="mt-1 text-xs font-semibold text-red-500">{t(`dokon.screens.unavailable_${i.unavailable}` as TKey)}</p>
+              ) : (
+                <>
+                  <p className="mt-1 text-sm font-bold text-accent">{formatUZS(i.price * i.quantity)}</p>
+                  {i.previousPrice != null && i.previousPrice !== i.price && (
+                    <p className="text-xs font-medium text-warn">{t("dokon.screens.price_was", { from: formatUZS(i.previousPrice), to: formatUZS(i.price) })}</p>
+                  )}
+                </>
+              )}
             </div>
             <Stepper value={i.quantity} onChange={(v) => props.onUpdateQuantity(i.id, v)} min={0} label={t("dokon.screens.qty_of", { name: i.name })} />
             <button
@@ -331,8 +354,9 @@ export function S5_Cart(props: {
       </Panel>
       <Panel className="space-y-4 p-5">
         <SummaryRow label={t("dokon.screens.products")} value={formatUZS(subtotal)} strong />
-        <p className="text-xs text-ink-muted">{t("dokon.screens.delivery_agreed")}</p>
-        <Button size="lg" className="w-full" onClick={props.onCheckout}>{t("dokon.screens.place_order")}</Button>
+        <DeliveryRow fee={fee} />
+        {blocked && <p role="alert" className="text-xs font-semibold text-red-500">{t("dokon.screens.remove_unavailable")}</p>}
+        <Button size="lg" className="w-full" onClick={props.onCheckout} disabled={blocked}>{t("dokon.screens.place_order")}</Button>
       </Panel>
     </Screen>
   );
@@ -347,9 +371,11 @@ const PAYMENT_METHODS: Array<{ value: "cash" | "card"; labelKey: TKey }> = [
 
 export function S6_Payment(props: {
   subtotal: number;
-  /** Only shown when a real fee is known; 0 means "agreed with the shop". */
-  deliveryFee?: number;
+  /** null/undefined: no delivery price on file (agreed with the shop); 0: free; above 0: the fee. */
+  deliveryFee?: number | null;
   itemCount: number;
+  /** Prices that changed since the cart (409 price_changed): the buyer confirms again at the new ones. */
+  priceChanges?: Array<{ name: string; from: number; to: number }>;
   onSubmit: (data: { address: string; phone: string; paymentMethod: "cash" | "card" }) => void;
   onBack: () => void;
   submitting?: boolean;
@@ -357,7 +383,8 @@ export function S6_Payment(props: {
   error?: string | null;
 }) {
   const { t } = useTranslation();
-  const deliveryFee = props.deliveryFee ?? 0;
+  const deliveryFee = props.deliveryFee ?? null;
+  const priceChanges = props.priceChanges ?? [];
   const [address, setAddress] = useState("");
   const [phone, setPhone] = useState("");
   const [method, setMethod] = useState<"cash" | "card">("cash");
@@ -403,23 +430,30 @@ export function S6_Payment(props: {
               </button>
             ))}
           </div>
+          <p className="text-xs text-ink-muted">{t("dokon.screens.pay_on_delivery")}</p>
         </Panel>
 
         <Panel className="space-y-3 p-5">
           <SummaryRow label={t("dokon.screens.products")} value={formatUZS(props.subtotal)} />
-          {deliveryFee > 0 ? (
-            <SummaryRow label={t("dokon.screens.delivery")} value={formatUZS(deliveryFee)} />
-          ) : (
-            <p className="text-xs text-ink-muted">{t("dokon.screens.delivery_agreed")}</p>
-          )}
+          <DeliveryRow fee={deliveryFee} />
           <div className="border-t border-line pt-3">
-            <SummaryRow label={t("common.jami")} value={formatUZS(props.subtotal + deliveryFee)} strong />
+            <SummaryRow label={t("common.jami")} value={formatUZS(props.subtotal + (deliveryFee ?? 0))} strong />
           </div>
-          {error && (
+          {priceChanges.length > 0 && (
+            <div role="status" className="space-y-1 rounded-2xl border border-warn/35 bg-warn/10 px-4 py-3">
+              <p className="text-sm font-bold text-ink">{t("dokon.screens.prices_changed")}</p>
+              {priceChanges.map((c, idx) => (
+                <p key={`${c.name}-${idx}`} className="text-xs text-ink">
+                  {c.name}: <span className="line-through text-ink-muted">{formatUZS(c.from)}</span> → <span className="font-bold">{formatUZS(c.to)}</span>
+                </p>
+              ))}
+            </div>
+          )}
+          {error && priceChanges.length === 0 && (
             <p role="alert" className="rounded-2xl bg-red-500/10 px-4 py-2.5 text-sm font-medium text-red-500">{error}</p>
           )}
           <Button type="submit" size="lg" variant="accent" className="mt-2 w-full" disabled={!ready} loading={props.submitting}>
-            {t("dokon.screens.confirm_order")}
+            {priceChanges.length > 0 ? t("dokon.screens.confirm_new_price") : t("dokon.screens.confirm_order")}
           </Button>
         </Panel>
       </form>
@@ -443,6 +477,8 @@ export function S7_OrderTracking(props: {
   address?: string | null;
   phone?: string | null;
   paymentMethod?: string | null;
+  /** "unpaid" | "paid_on_delivery", recorded by the shop. */
+  paymentStatus?: string | null;
   items: Array<{ name: string; quantity: number; price: number }>;
   total: number;
   onBack: () => void;
@@ -511,6 +547,9 @@ export function S7_OrderTracking(props: {
           )}
           {props.paymentMethod && (
             <Tile className="col-span-2 px-3.5 py-3"><p className="text-[11px] text-ink-muted">{t("dokon.screens.payment_method")}</p><p className="text-sm font-bold text-ink">{paymentLabel(props.paymentMethod, t)}</p></Tile>
+          )}
+          {props.paymentStatus && !cancelled && (
+            <Tile className="col-span-2 px-3.5 py-3"><p className="text-[11px] text-ink-muted">{t("dokon.screens.payment_status")}</p><p className="text-sm font-bold text-ink">{paymentStatusLabel(props.paymentStatus, t)}</p></Tile>
           )}
         </div>
       </Panel>

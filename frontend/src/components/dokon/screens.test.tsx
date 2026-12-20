@@ -63,7 +63,7 @@ describe('S6_Payment', () => {
     expect(confirm).toBeDisabled()
     fireEvent.change(screen.getByLabelText('Manzil'), { target: { value: 'Chilonzor 5' } })
     fireEvent.change(screen.getByLabelText('Telefon'), { target: { value: '+998901234567' } })
-    fireEvent.click(screen.getByRole('radio', { name: 'Karta' }))
+    fireEvent.click(screen.getByRole('radio', { name: 'Karta (yetkazganda kuryerga)' }))
     expect(confirm).toBeEnabled()
     fireEvent.click(confirm)
     expect(onSubmit).toHaveBeenCalledWith({ address: 'Chilonzor 5', phone: '+998901234567', paymentMethod: 'card' })
@@ -111,7 +111,7 @@ describe('S7_OrderTracking', () => {
     )
     expect(screen.getByText('Chilonzor 5')).toBeInTheDocument()
     expect(screen.getByText('Mebel Plus')).toBeInTheDocument()
-    expect(screen.getByText('Karta')).toBeInTheDocument()
+    expect(screen.getByText('Karta (yetkazganda kuryerga)')).toBeInTheDocument()
     rerender(<S7_OrderTracking {...props} status="accepted" />)
     expect(screen.queryByText('Manzil')).toBeNull()
     expect(screen.queryByText(/kuryer/i)).toBeNull()
@@ -185,5 +185,63 @@ describe('S8_MyOrders', () => {
     render(<S8_MyOrders orders={undefined} loading={false} error="Server javob bermadi" onOpen={noop} onBack={noop} />)
     expect(screen.getByRole('alert')).toHaveTextContent('Server javob bermadi')
     expect(screen.queryByText("Hali buyurtma yo'q")).toBeNull()
+  })
+})
+
+// ── External review 2026-12-20: items 08 and 10 ──────────────────────────────
+
+describe('payment is on delivery, never online (10)', () => {
+  it('offers cash and card both paid on delivery, and says there is no online payment', () => {
+    render(<S6_Payment subtotal={2000} itemCount={1} onSubmit={noop} onBack={noop} />)
+    expect(screen.getByRole('radio', { name: 'Naqd (yetkazganda)' })).toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: 'Karta (yetkazganda kuryerga)' })).toBeInTheDocument()
+    expect(screen.getByText(/Onlayn to'lov yo'q/)).toBeInTheDocument()
+  })
+
+  it('the tracking screen shows whether the shop has recorded the payment', () => {
+    const base = { orderId: '№ 1', status: 'delivered', orderDate: '01.12.2026', items: [], total: 0, onBack: noop, paymentMethod: 'card' }
+    const { rerender } = render(<S7_OrderTracking {...base} paymentStatus="unpaid" />)
+    expect(screen.getByText('To\'lanmagan')).toBeInTheDocument()
+    rerender(<S7_OrderTracking {...base} paymentStatus="paid_on_delivery" />)
+    expect(screen.getByText('Yetkazganda to\'landi')).toBeInTheDocument()
+    rerender(<S7_OrderTracking {...base} status="cancelled" paymentStatus="unpaid" />)
+    expect(screen.queryByText('To\'lanmagan')).toBeNull()
+  })
+})
+
+describe('delivery: unknown, free or a fee (08)', () => {
+  const items = [{ id: 'a', name: 'Divan', price: 1000, quantity: 1, dealer: 'D' }]
+  it.each([
+    [undefined, "Yetkazish narxi do'kon bilan kelishiladi."],
+    [null, "Yetkazish narxi do'kon bilan kelishiladi."],
+    [0, 'Bepul'],
+  ])('fee %s', (fee, text) => {
+    render(<S6_Payment subtotal={2000} deliveryFee={fee} itemCount={1} onSubmit={noop} onBack={noop} />)
+    expect(screen.getByText(text)).toBeInTheDocument()
+    render(<S5_Cart items={items} deliveryFee={fee} onUpdateQuantity={noop} onRemove={noop} onCheckout={noop} onBack={noop} />)
+    expect(screen.getAllByText(text)).toHaveLength(2)
+  })
+
+  it('a known fee is shown and added to the total', () => {
+    render(<S6_Payment subtotal={2000} deliveryFee={50_000} itemCount={1} onSubmit={noop} onBack={noop} />)
+    expect(screen.getByText('Yetkazish')).toBeInTheDocument()
+    expect(screen.getByText(/52\s000/)).toBeInTheDocument()
+  })
+})
+
+describe('the cart after a refresh (05, 11)', () => {
+  it('shows a changed price and blocks checkout while an item cannot be ordered', () => {
+    const onCheckout = vi.fn()
+    render(<S5_Cart
+      items={[
+        { id: 'a', name: 'Divan', price: 1200, previousPrice: 1000, quantity: 1, dealer: 'D' },
+        { id: 'b', name: 'Stol', price: 500, quantity: 1, dealer: 'D', unavailable: 'out_of_stock' },
+      ]}
+      onUpdateQuantity={noop} onRemove={noop} onCheckout={onCheckout} onBack={noop}
+    />)
+    expect(screen.getByText(/Narx o'zgardi: 1\s000.*1\s200/)).toBeInTheDocument()
+    expect(screen.getByText("Do'konda hozir yo'q")).toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent(/mavjud bo'lmagan mahsulotlarni/)
+    expect(screen.getByRole('button', { name: 'Buyurtma berish' })).toBeDisabled()
   })
 })

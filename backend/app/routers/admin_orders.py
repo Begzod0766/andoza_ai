@@ -33,6 +33,7 @@ def _out(order: Order, store_name: str | None) -> AdminOrderOut:
         id=order.id, user_id=order.user_id, store_id=order.store_id, store_name=store_name,
         dealer_name=order.dealer_name, total_uzs=order.total_uzs, status=order.status,
         delivery_address=order.delivery_address, phone=order.phone, payment_method=order.payment_method,
+        payment_status=order.payment_status or "unpaid",
         cancelled_by=order.cancelled_by, cancel_reason=order.cancel_reason, created_at=order.created_at,
         lines=order.lines,
     )

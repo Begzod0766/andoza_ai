@@ -3,7 +3,7 @@
  * the cart only loses what was actually ordered.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
+import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { FeedbackProvider } from '@/components/ui/FeedbackProvider'
 import { MemoryRouter } from 'react-router-dom'
@@ -17,7 +17,9 @@ const createOrder = vi.fn()
 const getOrder = vi.fn()
 const listOrders = vi.fn()
 const cancelOrder = vi.fn()
+const quoteLines = vi.fn()
 vi.mock('@/lib/api', () => ({
+  quoteLines: (...a: unknown[]) => quoteLines(...a),
   listCatalogFurniture: (...a: unknown[]) => listCatalogFurniture(...a),
   getMaterials: (...a: unknown[]) => getMaterials(...a),
   createOrder: (...a: unknown[]) => createOrder(...a),
@@ -63,6 +65,9 @@ async function fillAndConfirm() {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  localStorage.clear() // the cart is kept per account in localStorage
+  quoteLines.mockImplementation(async (lines: Array<{ material_id: string | null; furniture_id: string | null }>) =>
+    lines.map((l) => ({ ...l, available: true, reason: null, product_name: null, unit: null, unit_price_uzs: null, store_id: null })))
   listCatalogFurniture.mockResolvedValue({ items: [FURNITURE], total: 1, page: 1, per_page: 100 })
   getMaterials.mockResolvedValue([MATERIAL])
   getOrder.mockImplementation(async (id: string) => orderOut(id.split('-')[0]))
@@ -102,7 +107,8 @@ describe('DokonPage checkout', () => {
       delivery_address: 'Chilonzor 5',
       phone: '+998901234567',
       payment_method: 'cash',
-      lines: [{ material_id: null, furniture_id: 'f1', product_name: 'Divan', unit: 'dona', unit_price_uzs: 4_500_000, quantity: 1 }],
+      idempotency_key: expect.stringMatching(/^[0-9a-f-]{36}$/),
+      lines: [{ material_id: null, furniture_id: 'f1', product_name: 'Divan', unit: 'dona', unit_price_uzs: 4_500_000, expected_unit_price_uzs: 4_500_000, quantity: 1 }],
     })
     // The status shown is the server's, not an invented one.
     expect((await screen.findByText("Yig'ilmoqda")).closest('li')).toHaveAttribute('aria-current', 'step')
@@ -292,5 +298,121 @@ describe('DokonPage checkout in guest mode', () => {
     await fillAndConfirm()
     await waitFor(() => expect(createOrder).toHaveBeenCalledTimes(1))
     expect(post).not.toHaveBeenCalled()
+  })
+})
+
+// ── External review 2026-12-20: items 05, 06, 07, 10, 11 ──────────────────────
+
+const conflict = (detail: object) => new ApiError(JSON.stringify({ detail }), 409)
+
+describe('DokonPage: a price changed under the buyer (05)', () => {
+  it('shows old and new price, and orders only once the buyer confirms again', async () => {
+    asRegistered()
+    createOrder
+      .mockRejectedValueOnce(conflict({
+        code: 'price_changed', message: "Ba'zi mahsulotlar narxi o'zgardi.",
+        lines: [{ material_id: null, furniture_id: 'f1', product_name: 'Divan', expected_unit_price_uzs: 4_500_000, unit_price_uzs: 4_800_000 }],
+      }))
+      .mockResolvedValueOnce(orderOut('Mebel Plus'))
+    mount()
+    await addFromShop(/Divan, 4\s500\s000/)
+    await fillAndConfirm()
+
+    const notice = await screen.findByText(/Narxlar o'zgardi/)
+    expect(notice.closest('[role="status"]')).toHaveTextContent(/4\s500\s000.*4\s800\s000/)
+    expect(screen.getByText(/4\s800\s000/, { selector: '.text-xl' })).toBeInTheDocument() // the total follows
+    expect(createOrder).toHaveBeenCalledTimes(1)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Yangi narx bilan tasdiqlash' }))
+    await waitFor(() => expect(createOrder).toHaveBeenCalledTimes(2))
+    const [first, second] = createOrder.mock.calls.map((c) => c[0])
+    expect(second.lines[0].expected_unit_price_uzs).toBe(4_800_000)
+    expect(second.idempotency_key).toBe(first.idempotency_key) // nothing was made the first time
+  })
+})
+
+describe('DokonPage: two shops, one fails (06)', () => {
+  it('keeps only the failed shop in the cart and retries just that one with its own key', async () => {
+    asRegistered()
+    const stol = { ...FURNITURE, id: 'f2', name_uz: 'Stol', price_uzs: 1_000_000, store_id: 's9', store_name: 'Stol Uyi' }
+    listCatalogFurniture.mockResolvedValue({ items: [FURNITURE, stol], total: 2, page: 1, per_page: 100 })
+    createOrder
+      .mockResolvedValueOnce(orderOut('Mebel Plus', { id: 'one-0000' }))
+      .mockRejectedValueOnce(new ApiError(JSON.stringify({ detail: 'Server xatosi' }), 500))
+      .mockResolvedValueOnce(orderOut('Stol Uyi', { id: 'two-0000' }))
+    mount()
+    await addFromShop(/Divan, 4\s500\s000/)
+    await addFromShop(/Stol, 1\s000\s000/)
+    await fillAndConfirm()
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Server xatosi.*1 ta buyurtma yuborildi/)
+    expect(screen.getByText(/1 ta mahsulot/)).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Buyurtmani tasdiqlash' }))
+    await waitFor(() => expect(createOrder).toHaveBeenCalledTimes(3))
+    const calls = createOrder.mock.calls.map((c) => c[0])
+    expect(calls.map((c) => c.dealer_name)).toEqual(['Mebel Plus', 'Stol Uyi', 'Stol Uyi'])
+    expect(calls[2].idempotency_key).toBe(calls[1].idempotency_key)
+    expect(calls[0].idempotency_key).not.toBe(calls[1].idempotency_key)
+  })
+})
+
+describe('DokonPage: the cart survives a reload, per account (07)', () => {
+  it('comes back after a remount, refreshed from the catalog', async () => {
+    asRegistered()
+    const first = mount()
+    await addFromShop(/Divan, 4\s500\s000/)
+    expect(await screen.findByRole('button', { name: /Savat \(1\)/ })).toBeInTheDocument()
+    first.unmount()
+
+    quoteLines.mockResolvedValue([{ material_id: null, furniture_id: 'f1', available: true, reason: null,
+      product_name: 'Divan Lux', unit: 'dona', unit_price_uzs: 4_700_000, store_id: 's1' }])
+    mount()
+    fireEvent.click(await screen.findByRole('button', { name: /Savat \(1\)/ }))
+    expect(await screen.findByText('Divan Lux')).toBeInTheDocument()
+    expect(screen.getByText(/Narx o'zgardi: 4\s500\s000.*4\s700\s000/)).toBeInTheDocument()
+    expect(quoteLines).toHaveBeenCalledWith([{ material_id: null, furniture_id: 'f1' }])
+  })
+
+  it('another account does not see it, and signing out shows an empty cart', async () => {
+    asRegistered()
+    const first = mount()
+    await addFromShop(/Divan, 4\s500\s000/)
+    expect(await screen.findByRole('button', { name: /Savat \(1\)/ })).toBeInTheDocument()
+    first.unmount()
+
+    const { useAuthStore } = await import('@/store/authStore')
+    const me = useAuthStore.getState().user!
+    act(() => useAuthStore.setState({ user: { ...me, id: 'someone-else' } }))
+    const other = mount()
+    expect(await screen.findByRole('button', { name: 'Savat' })).toBeInTheDocument() // no count: empty
+    other.unmount()
+
+    act(() => useAuthStore.setState({ user: null, isAuthenticated: false }))
+    const out = mount()
+    expect(await screen.findByRole('button', { name: 'Savat' })).toBeInTheDocument()
+    out.unmount()
+
+    act(() => useAuthStore.setState({ user: me, isAuthenticated: true }))
+    mount()
+    expect(await screen.findByRole('button', { name: /Savat \(1\)/ })).toBeInTheDocument()
+  })
+})
+
+describe('DokonPage: out of stock (11)', () => {
+  it('a refused item is marked in the cart and the checkout waits until it is removed', async () => {
+    asRegistered()
+    createOrder.mockRejectedValueOnce(conflict({
+      code: 'out_of_stock', message: "Bu mahsulotlar hozir do'konda yo'q: Divan.",
+      items: [{ material_id: null, furniture_id: 'f1', product_name: 'Divan' }],
+    }))
+    mount()
+    await addFromShop(/Divan, 4\s500\s000/)
+    await fillAndConfirm()
+    expect(await screen.findByRole('alert')).toHaveTextContent("Bu mahsulotlar hozir do'konda yo'q: Divan.")
+
+    fireEvent.click(screen.getByLabelText('Orqaga'))
+    expect(await screen.findByText("Do'konda hozir yo'q")).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Buyurtma berish' })).toBeDisabled()
   })
 })

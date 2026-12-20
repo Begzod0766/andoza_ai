@@ -162,3 +162,53 @@ class TestAdvanceOrder:
 
     def test_a_shop_not_yet_approved_cannot_change_orders(self, client):
         assert self._patch(client, _db(_Result(one=_store("rejected"))), uuid.uuid4(), "gathering").status_code == 403
+
+
+class TestMarkPaid:
+    """Review item 10: there is no online payment; the shop records money taken on delivery."""
+
+    def _patch(self, client, db, order_id, payment_status):
+        _as(db)
+        return client.patch(f"/api/v1/seller/orders/{order_id}/payment", json={"payment_status": payment_status})
+
+    @pytest.mark.parametrize("stage", ["on_the_way", "delivered"])
+    def test_the_shop_marks_it_paid_on_delivery(self, client, stage):
+        store = _store()
+        order = _order(store, stage)
+        order.payment_status = "unpaid"
+        response = self._patch(client, _db(_Result(one=store), _Result(one=order)), order.id, "paid_on_delivery")
+        assert response.status_code == 200
+        assert response.json()["payment_status"] == "paid_on_delivery"
+        assert order.payment_status == "paid_on_delivery"
+
+    def test_a_mistake_can_be_undone(self, client):
+        store = _store()
+        order = _order(store, "delivered")
+        order.payment_status = "paid_on_delivery"
+        response = self._patch(client, _db(_Result(one=store), _Result(one=order)), order.id, "unpaid")
+        assert response.status_code == 200 and order.payment_status == "unpaid"
+
+    @pytest.mark.parametrize("stage", ["accepted", "gathering", "cancelled"])
+    def test_not_before_it_has_left_and_never_once_cancelled(self, client, stage):
+        store = _store()
+        order = _order(store, stage)
+        order.payment_status = "unpaid"
+        response = self._patch(client, _db(_Result(one=store), _Result(one=order)), order.id, "paid_on_delivery")
+        assert response.status_code == 409
+        assert order.payment_status == "unpaid"
+
+    def test_an_unknown_payment_status_is_rejected(self, client):
+        store = _store()
+        assert self._patch(client, _db(_Result(one=store)), uuid.uuid4(), "paid_online").status_code == 422
+
+    def test_another_shops_order_is_not_found(self, client):
+        store = _store()
+        response = self._patch(client, _db(_Result(one=store), _Result(one=None)), uuid.uuid4(), "paid_on_delivery")
+        assert response.status_code == 404
+
+    def test_the_list_shows_the_payment_status(self, client):
+        store = _store()
+        order = _order(store)
+        order.payment_status = "unpaid"
+        _as(_db(_Result(one=store), _Result(many=[order])))
+        assert client.get("/api/v1/seller/orders").json()[0]["payment_status"] == "unpaid"
