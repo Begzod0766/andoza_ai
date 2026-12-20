@@ -233,6 +233,10 @@ class DesignPlan:
     # The names of pieces the model chose that the server swapped for one of the picture's colour: a
     # summary naming one speaks of a piece that is not in the room.
     swapped_names: list[str] = field(default_factory=list)
+    # The user's budget for the furniture, so'm (tahlil 15), and what the plan's pieces cost together.
+    # None when no budget was given; the total is then None too.
+    budget_uzs: int | None = None
+    furniture_total_uzs: int | None = None
 
     def is_empty(self) -> bool:
         return not (self.walls or self.floor or self.lights or self.furniture or self.trim)
@@ -283,12 +287,80 @@ def _clip_summary(text: str) -> str:
     return cut[: end + 1].strip() if end >= SUMMARY_MAX // 3 else ""
 
 
+# A budget the user wrote into the request: «byudjet 15 mln», «10 000 000 so'mgacha», «8 million
+# so'mlik». Only a number with a money word counts, never a room size or a count of pieces.
+_BUDGET = re.compile(
+    r"(\d{1,3}(?:[ .,]\d{3})+(?![.,]?\d)|\d+(?:[.,]\d+)?)\s*"
+    r"(mln|million|миллион\w*|млн|mlrd|ming|тыс\w*)?\s*"
+    r"(so['ʻ’`]?m\w*|sum\b|сум\w*|uzs)?",
+    re.I,
+)
+_BUDGET_WORD = re.compile(r"b[yi]?u?d[jg]e?t|бюджет", re.I)
+_MULTIPLIER = (("mln", 1_000_000), ("million", 1_000_000), ("миллион", 1_000_000), ("млн", 1_000_000),
+               ("mlrd", 1_000_000_000), ("ming", 1_000), ("тыс", 1_000))
+# Below this no budget is meant: «2 ming so'm» for a whole room's furniture is a typo, not a wish.
+MIN_BUDGET_UZS = 100_000
+
+
+def budget_in_prompt(prompt: str) -> int | None:
+    """The furniture budget the request names, so'm, or None. A number counts when it carries a
+    multiplier (mln, ming) or a currency (so'm, сум), or stands right after the word «byudjet»."""
+    if not prompt:
+        return None
+    best: int | None = None
+    for m in _BUDGET.finditer(prompt):
+        digits, mult, money = m.group(1), m.group(2), m.group(3)
+        after_word = bool(_BUDGET_WORD.search(prompt[max(0, m.start() - 20):m.start()]))
+        if not (mult or money or after_word):
+            continue
+        raw = re.sub(r"\s", "", digits)
+        if mult:
+            # «1,5 mln» / «1.5 mln»: a decimal point; thousands are written with spaces.
+            try:
+                value = float(raw.replace(",", "."))
+            except ValueError:
+                continue
+            key = mult.lower()
+            amount = int(value * next(v for k, v in _MULTIPLIER if key.startswith(k)))
+        else:
+            amount = int(re.sub(r"[.,]", "", raw) or 0)
+        if amount >= MIN_BUDGET_UZS:
+            best = amount if best is None else max(best, amount)
+    return best
+
+
+def _fit_budget(plan: DesignPlan, prices: dict[str, int | None], budget: int, warn) -> None:
+    """Keep the plan's furniture within *budget* so'm: in the plan's order (its main piece first) each
+    piece stays while the running total allows it. A piece whose price is unknown is left out: it is
+    never counted as free (tahlil 15)."""
+    kept: list[dict] = []
+    total = 0
+    unpriced = over = 0
+    for entry in plan.furniture:
+        price = prices.get(str(entry.get("id")))
+        if not price or price <= 0:
+            unpriced += 1
+            continue
+        if total + price > budget:
+            over += 1
+            continue
+        kept.append(entry)
+        total += price
+    if unpriced:
+        warn(f"Narxi noma'lum {unpriced} ta mebel byudjet sababli qo'shilmadi")
+    if over:
+        warn(f"Byudjetdan oshgani uchun {over} ta mebel qo'shilmadi")
+    plan.furniture = kept
+    plan.budget_uzs = budget
+    plan.furniture_total_uzs = total
+
+
 def validate_plan(
     data: dict, furniture_by_label: dict[str, dict], wall_ids: list[str], max_furniture: int = MAX_FURNITURE,
     starting_preset: dict | None = None, fixed_roles: frozenset[str] = frozenset(),
     shop: ShopMenus | None = None, paints: list[dict] | None = None, prompt: str = "",
     avoid_paints: frozenset[str] = frozenset(), accent_wall: str | None = None,
-    wants: tuple[shop_.Wanted, shop_.Wanted] | None = None,
+    wants: tuple[shop_.Wanted, shop_.Wanted] | None = None, budget_uzs: int | None = None,
 ) -> DesignPlan:
     """Keep only what the studio can apply; note what was dropped. Never raises on a bad
     field, only when nothing at all is left. *wall_ids* are the room's own wall ids;
@@ -458,6 +530,9 @@ def validate_plan(
     accent_hex = _hex(data.get("image_accent"))
     if accent_hex:
         _carry_accent(plan, accent_hex, furniture_by_label, wall_ids, accent_wall, max_furniture)
+
+    if budget_uzs is not None:
+        _fit_budget(plan, {str(i["id"]): i.get("price_uzs") for i in furniture_by_label.values()}, budget_uzs, warn)
 
     plan.trim = _validate_trim(data.get("trim"), warn)
     # The model names the ceiling by design only; kept from the starting style, it keeps that
@@ -916,6 +991,7 @@ def fits_room_by_category(item: dict, room_type: str | None) -> bool:
 
 def furniture_menu(
     items: list[dict], room_type: str | None, prompt: str = "", has_image: bool = False,
+    with_prices: bool = False,
 ) -> tuple[list[str], dict[str, dict]]:
     """The catalog as short labelled lines for the prompt, and the label -> item map.
 
@@ -966,7 +1042,7 @@ def furniture_menu(
         name = display_name(item["name_uz"], item.get("category"), colors)
         by_label[label] = {
             "id": item["id"], "name": name, "category": item["category"], "styles": item.get("styles") or [],
-            "colors": colors,
+            "colors": colors, "price_uzs": item.get("price_uzs"),
         }
         size = ""
         if item.get("footprint_w") and item.get("footprint_d"):
@@ -976,7 +1052,11 @@ def furniture_menu(
         styles = [STYLE_LABELS[st] for st in (item.get("styles") or []) if st in STYLE_LABELS]
         style = f", uslub: {', '.join(styles)}" if styles else ""
         colour = f", rangi: {color_words_uz(colors)}" if colors else ""
-        lines.append(f"{label}: {name} ({item['category']}{size}{', ' + where if where else ''}{colour}{style})")
+        price = ""
+        if with_prices:
+            p = item.get("price_uzs")
+            price = f", narxi {round(p / 1000):,} ming so'm".replace(",", " ") if p else ", narxi noma'lum"
+        lines.append(f"{label}: {name} ({item['category']}{size}{', ' + where if where else ''}{colour}{style}{price})")
     return lines, by_label
 
 
@@ -1069,7 +1149,7 @@ def _is_small_bedroom(room: dict, area: float) -> bool:
 def build_user_message(
     prompt: str, room: dict, light_menu: str, furniture_lines: list[str], has_image: bool = False,
     shop: ShopMenus | None = None, variant_lines: list[str] | None = None,
-    avoid_accent: frozenset[str] = frozenset(),
+    avoid_accent: frozenset[str] = frozenset(), budget_uzs: int | None = None,
 ) -> str:
     walls = "; ".join(
         f"{w['id']} {w['length']:g} m" + (f" ({', '.join(w['openings'])})" if w["openings"] else "")
@@ -1088,6 +1168,10 @@ def build_user_message(
         f"o'lchami {room['width']:g} x {room['depth']:g} m, shift {room['ceiling_h']:g} m.",
         f"Devorlar (id va uzunligi): {walls}",
         f"Mebel soni: {lo}-{hi} ta (xona {area:.1f} m2).",
+        *(
+            [f"Byudjet: tanlangan mebel jami narxi {budget_uzs:,} so'mdan oshmasin (narxi noma'lum mebelni olmang).".replace(",", " ")]
+            if budget_uzs else []
+        ),
         *([_SMALL_BEDROOM_LINE] if _is_small_bedroom(room, area) else []),
         *(
             [
@@ -1285,6 +1369,7 @@ async def design_room(
     prompt: str, room: dict, furniture_items: list[dict], *, user_id: str,
     image: PreparedImage | None = None, shop: ShopCatalog | None = None,
     avoid: list[dict] | None = None, wants: tuple[shop_.Wanted, shop_.Wanted] | None = None,
+    budget_uzs: int | None = None,
 ) -> DesignPlan:
     """The plan for *room* from *prompt*, and from *image* when the user sent an
     inspiration picture. Raises DesignError when the answer is unusable;
@@ -1297,6 +1382,10 @@ async def design_room(
     wallpaper and floor are not offered again, the model is told what they were, and it answers at a
     higher temperature.
 
+    *budget_uzs*, or else a budget the request's words name (``budget_in_prompt``), caps what the chosen
+    furniture costs together: the model sees the prices and is told the cap, and validation drops what
+    would go over it (tahlil 15).
+
     *wants* (walls, floor), when given, is what the plan's shop products are held to instead of what the
     request's words ask: a three-variant concept's own wall and floor (its name «Terrakota Yashil» is not
     a wish for a green floor)."""
@@ -1305,11 +1394,14 @@ async def design_room(
     avoid_paints = frozenset(str(a["paint_id"]) for a in avoid if a.get("paint_id"))
     avoid_accent = frozenset(str(a["accent_wall"]) for a in avoid if a.get("accent_wall"))
     variant = variant_lines(avoid, shop) if avoid else None
-    lines, by_label = furniture_menu(furniture_items, room.get("room_type"), prompt, has_image=image is not None)
+    budget = budget_uzs if budget_uzs is not None else budget_in_prompt(prompt)
+    lines, by_label = furniture_menu(
+        furniture_items, room.get("room_type"), prompt, has_image=image is not None, with_prices=budget is not None,
+    )
     light_menu = ", ".join(f"{k} ({v})" for k, v in LIGHT_TYPE_NAMES.items())
     message_prompt = prompt if image is None else (prompt or _IMAGE_DEFAULT_PROMPT)
     menus = shop_.shop_menus(shop, prompt, room.get("room_type"), avoid_ids=avoid_ids, wants=wants)
-    extra = {"variant_lines": variant, "avoid_accent": avoid_accent}
+    extra = {"variant_lines": variant, "avoid_accent": avoid_accent, "budget_uzs": budget}
     if image is None:
         content: str | list[dict] = build_user_message(message_prompt, room, light_menu, lines, shop=menus, **extra)
     else:
@@ -1342,7 +1434,7 @@ async def design_room(
         extract_json(text), by_label, [w["id"] for w in room["walls"]], furniture_budget(area)[1],
         starting_preset=start, fixed_roles=frozenset(room.get("owned_roles") or ()),
         shop=menus, paints=shop.paints if shop else None, prompt=prompt, avoid_paints=avoid_paints,
-        accent_wall=accent_wall_for(room["walls"], avoid_accent), wants=wants,
+        accent_wall=accent_wall_for(room["walls"], avoid_accent), wants=wants, budget_uzs=budget,
     )
     plan.style = start["id"] if start else None
     # The summary must say only what the plan holds: the model promises colours it cannot apply and
