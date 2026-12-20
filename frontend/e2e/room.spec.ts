@@ -1,5 +1,5 @@
 /** Xona ochish va saqlash: a room opened from the projects is drawn and saved, guarded against overwrites. */
-import { test, expect, signIn, studioReady, tapSurface } from "./fixtures";
+import { test, expect, phoneOnly, signIn, studioReady, tapSurface } from "./fixtures";
 
 test("xona loyihalardan ochiladi, saqlanadi va qayta ochilganda o'sha holat keladi", async ({ page, api }) => {
   await signIn(page, api);
@@ -21,22 +21,26 @@ test("xona loyihalardan ochiladi, saqlanadi va qayta ochilganda o'sha holat kela
   await expect(page.getByText(/Saqlandi/).first()).toBeVisible();
 });
 
-test("xona boshqa qurilmada saqlangan bo'lsa, eski nusxa uning ustidan yozilmaydi", async ({ page, api }) => {
-  await signIn(page, api);
-  await page.goto("/studio/room-1");
-  await studioReady(page, api);
-  // Another device saves the room meanwhile: a new version, with its own wall colour.
-  const room = api.rooms[0] as { updated_at: string; state: Record<string, unknown> };
-  room.updated_at = "2026-12-20T12:00:00.000Z";
-  room.state = { ...room.state, otherDevice: true };
-  const saves = api.roomSaves.length;
+test.describe("konflikt", () => {
+  phoneOnly();
 
-  await tapSurface(page, "Devor");
-  await page.getByRole("button", { name: "Rang", exact: true }).click();
-  await page.getByRole("button", { name: "Krem", exact: true }).click();
+  test("xona boshqa qurilmada saqlangan bo'lsa, eski nusxa uning ustidan yozilmaydi", async ({ page, api }) => {
+    await signIn(page, api);
+    await page.goto("/studio/room-1");
+    await studioReady(page, api);
+    // Another device saves the room meanwhile: a new version, with its own wall colour.
+    const room = api.rooms[0] as { updated_at: string; state: Record<string, unknown> };
+    room.updated_at = "2026-12-20T12:00:00.000Z";
+    room.state = { ...room.state, otherDevice: true };
+    const saves = api.roomSaves.length;
 
-  // The save names the version it was made from and is refused: the other device's save stands.
-  await expect.poll(() => api.roomConflicts.length, { timeout: 20_000 }).toBeGreaterThan(0);
-  expect(api.roomSaves.length).toBe(saves);
-  expect(room.state.otherDevice).toBe(true);
+    await tapSurface(page, "Devor");
+    await page.getByRole("button", { name: "Rang", exact: true }).click();
+    await page.getByRole("button", { name: "Krem", exact: true }).click();
+
+    // The save names the version it was made from and is refused: the other device's save stands.
+    await expect.poll(() => api.roomConflicts.length, { timeout: 20_000 }).toBeGreaterThan(0);
+    expect(api.roomSaves.length).toBe(saves);
+    expect(room.state.otherDevice).toBe(true);
+  });
 });

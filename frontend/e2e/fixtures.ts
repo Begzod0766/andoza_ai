@@ -53,6 +53,16 @@ export const test = base.extend<{ api: MockApi }>({
 
 export { expect };
 
+/**
+ * The tests that tap the 3-D view run in the phone view only: the studio is used and checked on the
+ * phone (the Flutter WebView), and CI's software WebGL draws the desktop's larger view so slowly that
+ * a tap there can stall past any timeout. The desktop still opens and saves a room (room.spec.ts).
+ */
+export function phoneOnly(): void {
+  test.skip(({ isMobile }) => !isMobile, "3-D taps: phone view only");
+  test.setTimeout(120_000);
+}
+
 /** The studio is up: its 3-D view fills the screen (not the 300 x 150 canvas before sizing) and the first save has gone. */
 export async function studioReady(page: Page, api: MockApi): Promise<void> {
   const width = page.viewportSize()!.width;

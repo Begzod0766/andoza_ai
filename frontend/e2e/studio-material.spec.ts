@@ -1,5 +1,7 @@
 /** Studio'da material qo'yish: a wall painted from the surface's rings is saved and comes back on reload. */
-import { test, expect, signIn, studioReady, tapSurface } from "./fixtures";
+import { test, expect, phoneOnly, signIn, studioReady, tapSurface } from "./fixtures";
+
+phoneOnly();
 
 type Saved = { state?: { designState?: { wallCoverings?: Record<string, { kind?: string; color?: string }> } } };
 const painted = (body: unknown) =>
