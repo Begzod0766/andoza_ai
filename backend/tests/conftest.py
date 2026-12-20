@@ -143,6 +143,16 @@ def no_finish_work(monkeypatch):
     """The estimate without the finisher's «Ish: ...» lines of 2026-12-05 (walls, board floor,
     skirting, board ceiling), for the tests of the material arithmetic written before them, which
     count lines by category. tests/test_smeta_finish_work.py tests the work lines themselves."""
-    import app.services.smeta as smeta
+    drop_finish_work_lines(monkeypatch)
 
-    monkeypatch.setattr(smeta, "_finish_work_line", lambda *a, **k: None)
+
+def drop_finish_work_lines(monkeypatch):
+    """Patch _finish_work_line out of the estimate engine. app.services.smeta is a package (split
+    2026-12-20) whose modules each import the function, so it is replaced in every one of them."""
+    import sys
+
+    import app.services.smeta  # noqa: F401  (loads every module of the package)
+
+    for name, module in list(sys.modules.items()):
+        if (name == "app.services.smeta" or name.startswith("app.services.smeta.")) and hasattr(module, "_finish_work_line"):
+            monkeypatch.setattr(module, "_finish_work_line", lambda *a, **k: None)
