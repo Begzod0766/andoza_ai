@@ -1,6 +1,7 @@
 """Real shop prices on the estimate: what is trusted, what is dropped, and that nothing breaks."""
 from __future__ import annotations
 
+import dataclasses
 import time
 import uuid
 from unittest.mock import AsyncMock, patch
@@ -14,7 +15,8 @@ from app.services.llm import BudgetExceededError
 from app.services.smeta import ComputedEstimate, ComputedLine, recompute_totals
 from tests.test_estimate_router import _Result, _as, _db, _material, _norm, _room, _user, client  # noqa: F401
 
-QUOTE = mp.MarketQuote(price_uzs=70_000, store="Stroy Master", url="https://shop.uz/p/1", checked_at="2026-10-05")
+QUOTE = mp.MarketQuote(price_uzs=70_000, store="Stroy Master", url="https://shop.uz/p/1", checked_at="2026-10-05",
+                       unit="qop")
 
 
 def line(category="suvoq", price=65_000, qty=2, label="Suvoq 30 kg", **kw) -> ComputedLine:
@@ -68,8 +70,10 @@ class TestPlausible:
 
 class TestApply:
     async def test_reprices_a_searchable_line_and_keeps_the_totals_consistent(self, on):
+        # A real catalog price (not approximate) in the same unit: the market price is confirmed.
         searcher = AsyncMock(return_value=QUOTE)
-        out, checked, updated = await mp.apply_market_prices(est(line()), user_id="u", searcher=searcher)
+        exact = dataclasses.replace(line(), is_approximate=False, warning=None)
+        out, checked, updated = await mp.apply_market_prices(est(exact), user_id="u", searcher=searcher)
         ln = out.lines[0]
         assert (checked, updated) == (1, 1)
         assert ln.unit_price_uzs == 70_000 and ln.subtotal_uzs == 140_000
