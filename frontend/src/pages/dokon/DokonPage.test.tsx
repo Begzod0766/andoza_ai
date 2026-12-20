@@ -2,6 +2,7 @@
  * The checkout places real orders: one per shop, with the delivery details, and
  * the cart only loses what was actually ordered.
  */
+import { StrictMode } from 'react'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -43,10 +44,12 @@ const orderOut = (dealer: string, over: object = {}) => ({
   created_at: '2026-10-08T08:00:00Z', lines: [], ...over,
 })
 
-function mount() {
+function mount(strict = false) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   // Under a router like the app itself: the guest gate can send to /login.
-  return render(<MemoryRouter><QueryClientProvider client={client}><FeedbackProvider><DokonPage /></FeedbackProvider></QueryClientProvider></MemoryRouter>)
+  const tree = <MemoryRouter><QueryClientProvider client={client}><FeedbackProvider><DokonPage /></FeedbackProvider></QueryClientProvider></MemoryRouter>
+  // StrictMode, like main.tsx: effects run twice in development.
+  return render(strict ? <StrictMode>{tree}</StrictMode> : tree)
 }
 
 async function addFromShop(buttonName: RegExp, tab?: string) {
@@ -322,12 +325,33 @@ describe('DokonPage: a price changed under the buyer (05)', () => {
     expect(notice.closest('[role="status"]')).toHaveTextContent(/4\s500\s000.*4\s800\s000/)
     expect(screen.getByText(/4\s800\s000/, { selector: '.text-xl' })).toBeInTheDocument() // the total follows
     expect(createOrder).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('alert')).toBeNull() // nothing was sent: the notice says it all
 
     fireEvent.click(screen.getByRole('button', { name: 'Yangi narx bilan tasdiqlash' }))
     await waitFor(() => expect(createOrder).toHaveBeenCalledTimes(2))
     const [first, second] = createOrder.mock.calls.map((c) => c[0])
     expect(second.lines[0].expected_unit_price_uzs).toBe(4_800_000)
     expect(second.idempotency_key).toBe(first.idempotency_key) // nothing was made the first time
+  })
+})
+
+describe('DokonPage: a price change after another shop was already ordered', () => {
+  it('says which part was already sent next to the price notice', async () => {
+    asRegistered()
+    const stol = { ...FURNITURE, id: 'f2', name_uz: 'Stol', price_uzs: 1_000_000, store_id: 's9', store_name: 'Stol Uyi' }
+    listCatalogFurniture.mockResolvedValue({ items: [FURNITURE, stol], total: 2, page: 1, per_page: 100 })
+    createOrder
+      .mockResolvedValueOnce(orderOut('Mebel Plus', { id: 'one-0000' }))
+      .mockRejectedValueOnce(conflict({
+        code: 'price_changed', message: 'x',
+        lines: [{ material_id: null, furniture_id: 'f2', product_name: 'Stol', expected_unit_price_uzs: 1_000_000, unit_price_uzs: 1_100_000 }],
+      }))
+    mount()
+    await addFromShop(/Divan, 4\s500\s000/)
+    await addFromShop(/Stol, 1\s000\s000/)
+    await fillAndConfirm()
+    expect(await screen.findByText(/Narxlar o'zgardi/)).toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent('1 ta buyurtma yuborildi')
   })
 })
 
@@ -367,7 +391,7 @@ describe('DokonPage: the cart survives a reload, per account (07)', () => {
 
     quoteLines.mockResolvedValue([{ material_id: null, furniture_id: 'f1', available: true, reason: null,
       product_name: 'Divan Lux', unit: 'dona', unit_price_uzs: 4_700_000, store_id: 's1' }])
-    mount()
+    mount(true) // StrictMode: the doubled effect must not drop the refresh
     fireEvent.click(await screen.findByRole('button', { name: /Savat \(1\)/ }))
     expect(await screen.findByText('Divan Lux')).toBeInTheDocument()
     expect(screen.getByText(/Narx o'zgardi: 4\s500\s000.*4\s700\s000/)).toBeInTheDocument()

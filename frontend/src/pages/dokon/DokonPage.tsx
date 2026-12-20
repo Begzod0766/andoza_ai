@@ -84,15 +84,19 @@ export default function DokonPage() {
   // A cart restored from storage may be stale: refresh price, name, unit and availability
   // once per account per visit. Nothing is ordered here.
   const refreshedFor = useRef<string | null>(null);
+  const ownerNow = useRef(cartOwnerId);
+  ownerNow.current = cartOwnerId;
   useEffect(() => {
+    // Once per account: React's dev double-run of effects must not drop the answer, so a
+    // late answer is only ignored when the account changed meanwhile.
     if (refreshedFor.current === cartOwnerId) return;
     refreshedFor.current = cartOwnerId;
     const lines = cart.filter((i) => i.materialId || i.furnitureId);
     if (lines.length === 0) return;
-    let stale = false;
+    const askedFor = cartOwnerId;
     quoteLines(lines.map((i) => ({ material_id: i.materialId, furniture_id: i.furnitureId })))
       .then((quotes) => {
-        if (stale) return;
+        if (ownerNow.current !== askedFor) return;
         const byRef = new Map(quotes.map((q) => [`${q.material_id}|${q.furniture_id}`, q]));
         setCart((prev) => prev.map((item) => {
           const q = byRef.get(`${item.materialId}|${item.furnitureId}`);
@@ -110,7 +114,6 @@ export default function DokonPage() {
         }));
       })
       .catch(() => { /* offline or signed out: the server checks again at checkout */ });
-    return () => { stale = true; };
     // Only when the account (and so the stored cart) changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cartOwnerId]);
@@ -336,10 +339,12 @@ export default function DokonPage() {
         const gone = new Set(conflict.items.map((l) => ref(l.material_id, l.furniture_id)));
         setCart((prev) => prev.map((i) => (gone.has(ref(i.materialId, i.furnitureId)) ? { ...i, unavailable: "out_of_stock" } : i)));
       }
+      const partial = created.length > 0 ? t("dokon.screens.partial", { count: created.length }) : "";
+      // A price change has its own notice (old → new); only what was already sent is added.
       setCheckoutError(
-        `${conflict?.message ?? errorMessage(err, t("dokon.screens.submit_failed"))}${
-          created.length > 0 ? ` ${t("dokon.screens.partial", { count: created.length })}` : ""
-        }`,
+        conflict?.code === "price_changed"
+          ? partial || null
+          : `${conflict?.message ?? errorMessage(err, t("dokon.screens.submit_failed"))}${partial ? ` ${partial}` : ""}`,
       );
     } finally {
       setSubmitting(false);

@@ -449,7 +449,7 @@ export function S6_Payment(props: {
               ))}
             </div>
           )}
-          {error && priceChanges.length === 0 && (
+          {error && (
             <p role="alert" className="rounded-2xl bg-red-500/10 px-4 py-2.5 text-sm font-medium text-red-500">{error}</p>
           )}
           <Button type="submit" size="lg" variant="accent" className="mt-2 w-full" disabled={!ready} loading={props.submitting}>
