@@ -85,6 +85,8 @@ export class MockApi {
   /** Saved estimates (POST /rooms/:id/estimate) and placed orders (POST /orders), newest last. */
   estimates: Json[] = [];
   orders: Json[] = [];
+  /** Every POST /orders body as the app sent it, refused ones included. */
+  orderRequests: Json[] = [];
 
   private money(): void {
     this.on("POST", "/rooms/:id/estimate/preview", ({ params }) => estimate(params.id, "calc-1"));
@@ -104,6 +106,7 @@ export class MockApi {
       }),
     }));
     this.on("POST", "/orders", ({ body }) => {
+      this.orderRequests.push(body);
       // A retry with the same idempotency key gets the order already made (PR #612).
       const again = body.idempotency_key && this.orders.find((o) => o.idempotency_key === body.idempotency_key);
       if (again) return again;
