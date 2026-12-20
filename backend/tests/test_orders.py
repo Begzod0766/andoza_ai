@@ -59,7 +59,13 @@ def _assign_defaults(obj) -> None:
 
 def _db(execute_result=None):
     db = AsyncMock()
-    db.execute = AsyncMock(return_value=execute_result or _Result())
+    result = execute_result or _Result()
+
+    async def _execute(stmt, *a, **k):
+        # No shop has marked anything out of stock here (that is test_orders_checkout_safety).
+        return _Result() if "FROM material_offers" in str(stmt) else result
+
+    db.execute = AsyncMock(side_effect=_execute)
     pending: list = []
 
     def _add(obj) -> None:
@@ -322,7 +328,7 @@ class TestFurniturePriceComesFromTheCatalog:
         material = _material(price_uzs=20_000, store_id=shop)
         piece = _furniture(price_uzs=1_000_000, store_id=shop)
         db = _db()
-        db.execute = AsyncMock(side_effect=[_Result(many=[material]), _Result(many=[piece])])
+        db.execute = AsyncMock(side_effect=[_Result(many=[material]), _Result(), _Result(many=[piece])])  # materials, stock, furniture
         _as(_user(), db)
         base = {"unit": "dona", "unit_price_uzs": 1, "quantity": 1}
         response = client.post("/api/v1/orders", json={"dealer_name": "Dealer", "lines": [

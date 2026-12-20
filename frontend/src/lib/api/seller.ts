@@ -469,10 +469,20 @@ export interface SellerOrder {
   delivery_address: string | null;
   phone: string | null;
   payment_method: string | null;
+  /** "unpaid" | "paid_on_delivery"; missing from an older server. */
+  payment_status?: string;
   cancelled_by: string | null;
   cancel_reason: string | null;
   created_at: string;
   lines: OrderLine[];
+}
+
+/** Record that the courier took the money on delivery (or undo a wrong tap). Allowed once it has left. */
+export async function setMyOrderPayment(id: string, paymentStatus: "unpaid" | "paid_on_delivery"): Promise<SellerOrder> {
+  return apiClient<SellerOrder>(`/seller/orders/${encodeURIComponent(id)}/payment`, {
+    method: "PATCH",
+    body: JSON.stringify({ payment_status: paymentStatus }),
+  });
 }
 
 export async function listMyOrders(page = 1, perPage = 50): Promise<SellerOrder[]> {

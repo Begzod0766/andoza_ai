@@ -53,3 +53,21 @@ def change_status(order, target: str, *, by: str, cancellable: frozenset[str], r
         )
     order.status = target
     return True
+
+
+# The buyer pays the courier (cash or card) on delivery; there is no online payment. The shop
+# records it once the order has left, and may undo a wrong tap. A cancelled order is never paid.
+CAN_RECORD_PAYMENT = frozenset({"on_the_way", "delivered"})
+
+
+def change_payment_status(order, target: str) -> bool:
+    """Record (or undo) payment on delivery. Returns whether anything changed."""
+    if (order.payment_status or "unpaid") == target:
+        return False
+    if order.status not in CAN_RECORD_PAYMENT:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="To'lovni buyurtma yo'lga chiqqanidan keyin belgilash mumkin.",
+        )
+    order.payment_status = target
+    return True

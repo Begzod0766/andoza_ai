@@ -34,7 +34,7 @@ describe('admin material labels follow the interface language', () => {
     act(() => applyLanguage('ru'))
     const t = i18n.t.bind(i18n)
     expect(orderStatusLabel('on_the_way', t)).toBe('В пути')
-    expect(paymentLabel('cash', t)).toBe('Наличные')
+    expect(paymentLabel('cash', t)).toBe('Наличные (при доставке)')
     expect(orderStatusLabel('mystery', t)).toBe('mystery')
   })
 })
