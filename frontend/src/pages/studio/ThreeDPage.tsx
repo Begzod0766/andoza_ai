@@ -132,8 +132,8 @@ export { RoomScene, SceneLighting, BrandedSky, PlacedLights };
  *     SiblingRoomLayout.tsx, WallComponents.tsx, FloorCeiling.tsx,
  *     RoomScanOverlay.tsx) — the R3F scene tree itself
  * This file stays the single default-exported page component — plus the
- * legacy named re-exports below, which PlacementPage/WalkthroughPage/
- * SharedRoomPage still import from this exact path — so it must keep
+ * legacy named re-exports below, which PlacementPage/SharedRoomPage
+ * still import from this exact path — so it must keep
  * living at pages/studio/ThreeDPage.tsx.
  */
 

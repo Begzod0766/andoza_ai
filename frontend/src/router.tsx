@@ -99,7 +99,6 @@ const StudioPage = lazy(untilReload(() => import("@/pages/studio/StudioPage")));
 const ThreeDPage = lazy(untilReload(() => { preloadStudioSky(); return import("@/pages/studio/ThreeDPage"); }));
 const PlacementPage = lazy(untilReload(() => import("@/pages/studio/PlacementPage")));
 const IsometricPage = lazy(untilReload(() => import("@/pages/studio/IsometricPage")));
-const WalkthroughPage = lazy(untilReload(() => import("@/pages/studio/WalkthroughPage")));
 const SmetaPage = lazy(untilReload(() => import("@/pages/smeta/SmetaPage")));
 const SmetaWaitlistPage = lazy(untilReload(() => import("@/pages/waitlist/SmetaWaitlistPage")));
 const ProjectsPage = lazy(untilReload(() => import("@/pages/projects/ProjectsPage")));
@@ -265,10 +264,6 @@ const routes: RouteObject[] = [
       {
         path: "elektr",
         element: withSuspense(<PlacementPage />),
-      },
-      {
-        path: "aylanish",
-        element: withSuspense(<WalkthroughPage />),
       },
     ],
   },
