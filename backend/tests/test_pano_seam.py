@@ -200,7 +200,7 @@ def test_the_cove_meets_itself_across_the_join_when_the_model_draws_the_edges_ba
     assert wrap_jump(decode(provider(src))) > 40
     # After: padded, rendered, unwrapped. The join is drawn as one.
     padded, share = pad_for_wrap(src)
-    fixed = decode(make_wrap_seamless(unwrap_padded(provider(padded), share)))
+    fixed = decode(unwrap_padded(provider(padded), share))
     assert fixed.shape[1] == 2 * fixed.shape[0]
     assert wrap_jump(fixed) <= 2
     # And nowhere along the picture does the cove jump between neighbouring columns.
@@ -214,7 +214,10 @@ async def test_a_padded_render_is_stored_unwrapped():
     from app.tasks import media
 
     padded, share = pad_for_wrap(jpeg(cove_room(2000, 1000)))
-    respx.get("https://provider.example/out.jpg").mock(return_value=Response(200, content=provider(padded)))
+    reply = provider(padded)
+    expected = unwrap_padded(reply, share)
+    assert edge_difference(decode(expected)) > 3  # real floor stripes at the wrap
+    respx.get("https://provider.example/out.jpg").mock(return_value=Response(200, content=reply))
     stored = {}
 
     async def fake_upload(content, key, content_type):
@@ -224,6 +227,7 @@ async def test_a_padded_render_is_stored_unwrapped():
     with patch("app.core.storage.upload_file", new=AsyncMock(side_effect=fake_upload)):
         await media._keep_remote_image("user-1", "https://provider.example/out.jpg", wrap_pad=share)
 
+    assert stored["content"] == expected
     out = decode(stored["content"])
     assert out.shape[1] == 2 * out.shape[0] and wrap_jump(out) <= 2
 
@@ -285,3 +289,28 @@ async def test_the_render_task_sends_a_plain_frame_as_it_is():
 
     assert client.render_interior.await_args.args[0] == to_data_uri(frame, "image/jpeg")
     assert up.await_args.args[0] == frame
+
+
+def test_tone_matching_preserves_wallpaper_detail_at_the_wrap():
+    img = room(left_boost=40)
+    img += 30 * np.sin(np.arange(W) * np.pi / 4)[None, :, None]
+    src = jpeg(img)
+    before, after = decode(src), decode(make_wrap_seamless(src))
+    assert edge_difference(after) < 3
+    for strip in (slice(0, 16), slice(-16, None)):
+        detail = np.abs(np.diff(before[:, strip], axis=1)).mean()
+        assert np.abs(np.diff(after[:, strip], axis=1)).mean() > 0.9 * detail
+
+
+def test_provider_removing_padding_still_gets_tone_correction():
+    src = jpeg(room(left_boost=40))
+    assert edge_difference(decode(unwrap_padded(src, PAD_SHARE))) < 3
+
+
+def test_matching_exposure_with_fine_texture_does_not_trigger_a_rewrite():
+    img = room()
+    # Alternating rows of pattern have opposite gradients across the wrap.
+    img[:, :10] += np.where(np.arange(H) % 2, 16, -16)[:, None, None]
+    src = jpeg(img)
+    assert edge_difference(decode(src)) > 10
+    assert make_wrap_seamless(src) == src

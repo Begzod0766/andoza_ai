@@ -6,7 +6,7 @@ import { resolveWallCovering, resolveWallColor, DEFAULT_DESIGN_STATE } from "@/s
 import type { DesignState, RoomGeometry } from "@/store/roomStore";
 import { createOboyTexture } from "@/lib/oboyPatterns";
 import type { OboyPatternId } from "@/lib/oboyPatterns";
-import { requestSharedTexture } from "@/lib/sharedWallTexture";
+import { requestPaper, silverBase, silverFinish, silverRepeat } from "@/lib/silverWallpaper";
 import { FurnitureItem } from "@/features/studio/StudioFurniture";
 import { LightFixture, fixturePose } from "@/components/studio/LightFixtures";
 import { lightType } from "@/lib/lightCatalog";
@@ -166,22 +166,28 @@ function SiblingWall({
     : DEFAULT_DESIGN_STATE.wallCoverings.ALL
   const textureUrl = covering?.kind === 'texture' ? covering.url : null
   const texRepeatPerM = covering?.kind === 'texture' ? covering.repeatX : 1
+  const base = textureUrl && covering?.kind === 'texture' && !covering.finish ? silverBase(textureUrl) : null
+  const repeatY = base && covering?.kind === 'texture' ? covering.repeatY : 1
+  const [silver, setSilver] = useState(false)
   const [loadedTex, setLoadedTex] = useState<THREE.Texture | null>(null)
 
   useEffect(() => {
     if (!textureUrl) { setLoadedTex(null); return }
     let clone: THREE.Texture | null = null
-    const unsub = requestSharedTexture(
-      textureUrl,
-      (entry) => {
+    const unsub = requestPaper(
+      textureUrl, base,
+      (entry, calibrated) => {
+        setSilver(calibrated)
         // Clone (shares the image) so this wall's repeat doesn't fight other
         // users of the shared texture; scale by the covering's tiles-per-metre
         // so a pattern renders near true size instead of one stretched tile.
         clone = entry.tex.clone()
         const along = Math.max(size[0], size[2])
+        const repeat = calibrated ? silverRepeat(texRepeatPerM, repeatY) : texRepeatPerM
+        if (calibrated) clone.wrapS = clone.wrapT = THREE.MirroredRepeatWrapping
         clone.repeat.set(
-          Math.max(0.25, along * texRepeatPerM),
-          Math.max(0.25, size[1] * texRepeatPerM),
+          Math.max(0.25, along * repeat),
+          Math.max(0.25, size[1] * repeat * (calibrated ? entry.aspect * repeatY : 1)),
         )
         clone.needsUpdate = true
         setLoadedTex(clone)
@@ -191,7 +197,7 @@ function SiblingWall({
     return () => { unsub(); clone?.dispose() }
     // size is a fresh array literal per render; its values are stable per wall
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [textureUrl, texRepeatPerM])
+  }, [textureUrl, texRepeatPerM, base, repeatY])
 
   const oboyTex = useMemo(() => {
     if (covering?.kind !== 'oboy') return null
@@ -209,7 +215,7 @@ function SiblingWall({
   return (
     <mesh position={position}>
       <boxGeometry args={size} />
-      <meshStandardMaterial map={map ?? undefined} color={map ? '#ffffff' : flatColor} />
+      <meshStandardMaterial key={base && silver ? "silver" : "plain"} {...(base && silver ? silverFinish : {})} map={map ?? undefined} color={map ? '#ffffff' : flatColor} />
     </mesh>
   )
 }

@@ -268,7 +268,8 @@ async def _keep_remote_image(user_id: str, url: str, *, wrap_pad: float | None =
     content = fetched.content
     if wrap_pad:
         content = unwrap_padded(content, wrap_pad)
-    content = make_wrap_seamless(content)
+    else:
+        content = make_wrap_seamless(content)
     return key, await upload_file(content, key, content_type="image/jpeg")
 
 

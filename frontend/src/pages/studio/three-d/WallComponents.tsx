@@ -1,3 +1,4 @@
+import { requestPaper, silverBase, silverFinish, silverRepeat } from "@/lib/silverWallpaper";
 import * as React from "react";
 import { RectOutline } from "./SelectionOutline";
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -116,6 +117,7 @@ function WallSegment({
   seg,
   covering,
   baseTexture,
+  silver = false,
   imageTexture,
   texAspect,
   wallLengthM,
@@ -124,6 +126,7 @@ function WallSegment({
 }: {
   seg: Seg;
   covering: WallCovering;
+  silver?: boolean;
   baseTexture: THREE.CanvasTexture | null;
   imageTexture: THREE.Texture | null;
   /** texW / texH of the uploaded image (1 for unknown / square) */
@@ -161,11 +164,11 @@ function WallSegment({
     if (covering.kind !== 'texture' || !imageTexture) return null;
     const t = imageTexture.clone();
     t.colorSpace = imageTexture.colorSpace;
-    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.wrapS = t.wrapT = silver ? THREE.MirroredRepeatWrapping : THREE.RepeatWrapping;
     // A paper is seen small and at an angle: sample it anisotropically (lib/wallpaperSampling).
     t.anisotropy = wallpaperAnisotropy(maxAnisotropy);
 
-    const s = covering.repeatX;          // tiles per metre (U axis)
+    const s = silver ? silverRepeat(covering.repeatX, covering.repeatY) : covering.repeatX; // tiles per metre (U axis)
     const sV = s * texAspect * covering.repeatY; // tiles per metre (V axis, aspect-corrected + user stretch)
 
     // The whole wall's UV transform — byte-for-byte what a single no-opening
@@ -190,7 +193,7 @@ function WallSegment({
     t.needsUpdate = true;
     return t;
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [covering.kind, imageTexture, texAspect, wallLengthM, wallHeightM, maxAnisotropy,
+  }, [covering.kind, silver, imageTexture, texAspect, wallLengthM, wallHeightM, maxAnisotropy,
       seg.startMm, seg.startYm, seg.pw, seg.ph,
       covering.kind === 'texture' ? covering.repeatX : 0,
       covering.kind === 'texture' ? covering.repeatY : 0,
@@ -319,10 +322,10 @@ function WallSegment({
       ) : covering.kind === 'texture' ? (
         <meshStandardMaterial ref={matRef} map={imgMat ?? undefined} {...surface}
           // The paper's drawing from the sharper mip (lib/wallpaperSampling); same mean colour.
-          onBeforeCompile={wallpaperOnBeforeCompile} customProgramCacheKey={wallpaperProgramKey}
+          {...(silver ? silverFinish : { onBeforeCompile: wallpaperOnBeforeCompile, customProgramCacheKey: wallpaperProgramKey, envMapIntensity: WALLPAPER.envMapIntensity })}
           // White: a shop paper's photo shows at its own colour because the room's light is
           // calibrated for it (lib/roomLightRig) — no gain of its own (#585's is gone).
-          aoMapIntensity={0.2} color="#ffffff" roughness={WALLPAPER.roughness} metalness={0} envMapIntensity={WALLPAPER.envMapIntensity} />
+          aoMapIntensity={0.2} color="#ffffff" roughness={WALLPAPER.roughness} metalness={0} />
       ) : (
         <meshStandardMaterial ref={matRef} map={mat ?? undefined} {...surface}
           aoMapIntensity={0.2} color="#ffffff" roughness={WALLPAPER.roughness} metalness={0} envMapIntensity={WALLPAPER.envMapIntensity} />
@@ -584,30 +587,19 @@ export const Wall = memo(function Wall({ wallId, length, height, thickness, cove
     covering.kind === 'oboy' ? covering.accentColor : '',
   ]);
 
-  const [imageTexture, setImageTexture] = useState<THREE.Texture | null>(null);
-  const [texAspect, setTexAspect] = useState(1); // texW / texH
   const textureUrl = covering.kind === 'texture' ? covering.url : null;
+  const base = textureUrl && covering.kind === 'texture' && !covering.finish ? silverBase(textureUrl) : null;
+  const [loaded, setLoaded] = useState<{ tex: THREE.Texture; aspect: number; silver: boolean } | null>(null);
+  const imageTexture = loaded?.tex ?? null;
+  const texAspect = loaded?.aspect ?? 1;
   const { invalidate } = useThree();
 
   useEffect(() => {
-    if (!textureUrl) { setImageTexture(null); setTexAspect(1); return; }
-    let cancelled = false;
-
-    // Use the cached entry immediately when already loaded
-    const cached = peekSharedTexture(textureUrl);
-    if (cached) {
-      setTexAspect(cached.aspect);
-      setImageTexture(cached.tex);
-      return;
-    }
-
-    const unsub = requestSharedTexture(
-      textureUrl,
-      (entry) => { if (!cancelled) { setTexAspect(entry.aspect); setImageTexture(entry.tex); } },
-      () => { if (!cancelled) { setImageTexture(null); setTexAspect(1); } },
-    );
-    return () => { cancelled = true; unsub(); };
-  }, [textureUrl]);
+    if (!textureUrl) { setLoaded(null); return; }
+    return requestPaper(textureUrl, base,
+      (entry, silver) => setLoaded({ ...entry, silver }),
+      () => setLoaded(null));
+  }, [textureUrl, base]);
 
   useEffect(() => { if (imageTexture) invalidate(); }, [imageTexture, invalidate]);
 
@@ -778,6 +770,7 @@ export const Wall = memo(function Wall({ wallId, length, height, thickness, cove
           seg={seg}
           covering={c}
           baseTexture={oboyTexture}
+          silver={!!base && loaded?.silver}
           imageTexture={imageTexture}
           texAspect={texAspect}
           wallLengthM={length}
