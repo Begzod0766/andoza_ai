@@ -4,7 +4,7 @@
  * language), and such a word gets a slightly smaller face.
  */
 import { describe, expect, it } from 'vitest'
-import { ARC_LABEL, arcLabelPx, arcLabelText, arcLabelWraps } from './arcLabel'
+import { ARC_LABEL, arcLabelPx, arcLabelText, arcLabelWraps, arcLabelFit } from './arcLabel'
 
 describe('arc labels', () => {
   it('keeps the face for short words, steps it down for a long one', () => {
@@ -107,5 +107,53 @@ describe('arcLabelPx with the button width', () => {
 
   it('without a measure (no canvas) it falls back to counting letters', () => {
     expect(arcLabelPx('Santexnika', 11, { width: 48, measure: () => null })).toBe(9.5)
+  })
+})
+
+describe('arcLabelFit: a ring name inside its circle (phone QA 2026-12-21 F1)', () => {
+  // Manrope semibold as measured in Chromium (2026-12-21): «quritgich» 49.3 px and «mashinasi» 55 px at 11 px.
+  const PER_PX: Record<string, number> = { quritgich: 49.3 / 11, mashinasi: 55 / 11, Santexnika: 60 / 11, Boshqalar: 55 / 11, Rang: 2.6, Sochiq: 37.5 / 11, Kir: 1.6, yuvish: 3.3 }
+  const measure = (text: string, px: number) =>
+    text.split(' ').reduce((sum, w) => sum + (PER_PX[w] ?? w.length * 0.55) * px, 0) + (text.split(' ').length - 1) * 0.28 * px
+  const fit = (label: string) => arcLabelFit(label, { btn: 56, base: 11, measure })
+  /** The circle's chord, px, at `y` px from its centre. */
+  const chord = (y: number) => 2 * Math.sqrt(28 * 28 - y * y)
+
+  it('«Sochiq quritgich»: each word fits the width the lower line has in the circle', () => {
+    const f = fit('Sochiq quritgich')
+    expect(f.iconPx).toBe(14)
+    expect(measure('quritgich', f.px)).toBeLessThanOrEqual(f.width)
+    // The lower line's baseline is inside the circle that wide.
+    const lowest = (14 + 2 + 2 * 1.1 * f.px) / 2 - 0.2 * f.px
+    expect(f.width).toBeLessThanOrEqual(chord(lowest))
+    // The old width, the button's less its padding, was wider than the circle there: the cut.
+    expect(56 - 8).toBeGreaterThan(chord(lowest))
+  })
+
+  it('«Kir yuvish mashinasi» takes two lines, «mashinasi» whole', () => {
+    const f = fit('Kir yuvish mashinasi')
+    expect(measure('mashinasi', f.px)).toBeLessThanOrEqual(f.width)
+    expect(measure('Kir yuvish', f.px)).toBeLessThanOrEqual(f.width)
+    expect(f.px).toBeGreaterThanOrEqual(8)
+  })
+
+  it('a short name keeps the full icon and size', () => {
+    expect(fit('Rang')).toMatchObject({ px: 11, iconPx: 20 })
+  })
+
+  it('one long word stays on one line, under the smaller icon: «Santexnika» is not broken', () => {
+    const f = fit('Santexnika')
+    expect(measure('Santexnika', f.px)).toBeLessThanOrEqual(f.width)
+    expect(f.iconPx).toBe(14)
+    // On one line: its baseline is nearer the middle than a second line's would be.
+    const oneLine = (14 + 2 + 1.1 * f.px) / 2 - 0.2 * f.px
+    expect(f.width).toBeLessThanOrEqual(chord(oneLine))
+    expect(f.width).toBeGreaterThan(chord(oneLine + 1.1 * f.px / 2))
+  })
+
+  it('without a canvas (jsdom) it falls back to counting letters', () => {
+    const f = arcLabelFit('Sochiq quritgich', { btn: 56, base: 11, measure: () => null })
+    expect(f.px).toBe(11)
+    expect(f.width).toBeGreaterThan(0)
   })
 })

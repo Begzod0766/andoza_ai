@@ -125,7 +125,9 @@ export function WallFade({ hidden, children }: { hidden: boolean; children: Reac
     // Re-walked every frame while hidden or ramping rather than cached: a wall
     // can have its covering or its openings changed while it is hidden, and a
     // material created after the ramp started would otherwise never be told.
-    applyFade(g, opacity.current)
+    // Out of the taps from the moment it starts to go (phone QA 2026-12-21 F4): a wall on its way out is
+    // already the cutaway's, and a tap there is meant for the room behind it.
+    applyFade(g, opacity.current, !hidden)
     if (opacity.current === 1) touched.current = false
   })
 
@@ -185,8 +187,26 @@ export function FocusFade({ show, children, seconds = 0.3 }: { show: boolean; ch
   return <group ref={group}>{children}</group>
 }
 
-function applyFade(g: THREE.Group, opacity: number) {
+/**
+ * Takes an object out of the taps, or puts its own raycast back. Lines as well as meshes: a selected wall's
+ * outline is a line, and three's lines catch any ray passing within a metre of them (phone QA 2026-12-21 F4).
+ * The object's own raycast is kept, so a piece that never takes taps (a decal) stays that way when shown.
+ */
+function setPickable(o: THREE.Object3D, pickable: boolean) {
+  const ud = o.userData as { __raycastOrig?: THREE.Object3D['raycast'] }
+  if (!pickable) {
+    if (ud.__raycastOrig === undefined) { ud.__raycastOrig = o.raycast; o.raycast = noRaycast }
+  } else if (ud.__raycastOrig !== undefined) {
+    o.raycast = ud.__raycastOrig
+    delete ud.__raycastOrig
+  }
+}
+
+/** `pickable`: whether the faded objects still take taps; by default until they are gone altogether. */
+export function applyFade(g: THREE.Group, opacity: number, pickable = opacity > 0) {
   g.traverse((o) => {
+    const line = o as THREE.Line
+    if (line.isLine || (o as THREE.Points).isPoints) { setPickable(o, pickable); return }
     const mesh = o as THREE.Mesh
     if (!mesh.isMesh) return
     const list = Array.isArray(mesh.material) ? mesh.material : [mesh.material]
@@ -220,7 +240,7 @@ function applyFade(g: THREE.Group, opacity: number) {
     }
     // A wall you cannot see is a wall you cannot click through to what is
     // behind it. `visible = false` used to take care of this for free.
-    mesh.raycast = opacity === 0 ? noRaycast : THREE.Mesh.prototype.raycast
+    setPickable(mesh, pickable)
   })
 }
 

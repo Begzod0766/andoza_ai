@@ -233,7 +233,7 @@ export function TowelRails3D({ controlsRef, hiddenWalls, onSelect }: {
             {/* Selected (PR2): furniture's blue line round each bar, and its card over the rail. */}
             {selected === rail.id && onSelect && (<>
               {bars.map((b, i) => <BarOutline key={`o${i}`} x={b.x} y={b.y} r={b.vertical ? UPRIGHT_R : RUNG_R} length={b.length} vertical={b.vertical} />)}
-              <FixtureCard3D sel={{ kind: "rail", id: rail.id }} y={H / 2 + 0.22} />
+              <FixtureCard3D sel={{ kind: "rail", id: rail.id }} box={{ w: W, h: H, d: 0.05 }} />
             </>)}
           </group>
         );
