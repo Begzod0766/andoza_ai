@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { LanguageSwitcher } from "@/components/layout/LanguageSwitcher";
-import { DEMO_HREF, onDemoClick } from "./demoLink";
 
 export default function Nav() {
   const { t } = useTranslation();
@@ -39,13 +38,13 @@ export default function Nav() {
           >
             {t("landing.nav.login")}
           </Link>
-          <a
-            href={DEMO_HREF}
-            onClick={onDemoClick}
+          {/* the landing's sample room: its studio demo opens on the wallpaper step for #story */}
+          <Link
+            to={{ pathname: "/", hash: "#story" }}
             className="hidden whitespace-nowrap rounded-full bg-neutral-900 px-4 py-2 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-neutral-800 min-[400px]:inline-flex"
           >
             {t("landing.nav.start")}
-          </a>
+          </Link>
         </div>
       </div>
     </header>

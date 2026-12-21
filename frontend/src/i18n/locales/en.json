@@ -2243,143 +2243,166 @@
     "tungi_rejim": "Night mode"
   },
   "landing": {
+    "page": {
+      "shop": "Shop",
+      "workers": "Craftsmen",
+      "features": "Features",
+      "how": "How it works",
+      "plans": "Pricing",
+      "login": "Sign in",
+      "start": "Start for free",
+      "intro": "Your renovation assistant",
+      "head": "Before you renovate,\nsee your room",
+      "blue": "in 3D",
+      "subtitle": "Try wall and floor finishes. Preview the result and get a material estimate before you begin.",
+      "create": "Get an estimate",
+      "demo": "Watch demo",
+      "freeStart": "Free to start",
+      "noCard": "No card required",
+      "drag": "Drag to rotate the room",
+      "wall": "Wallpaper",
+      "floor": "Laminate",
+      "roll9": "9 rolls",
+      "zoom": "Enlarge",
+      "rotate": "Rotate the room",
+      "estimate": "Sample estimate",
+      "measure": "Room size",
+      "measureP": "Enter the dimensions",
+      "design": "3D design",
+      "designP": "Try different colours",
+      "calc": "Live estimate",
+      "calcP": "See the cost of materials",
+      "download": "Save your estimate",
+      "downloadP": "Download your breakdown",
+      "compare": "Compare",
+      "before": "Before",
+      "after": "After",
+      "look": "One room, two looks.",
+      "lookP": "Drag the slider to see how colour, flooring and furniture transform the empty room.",
+      "three": "A renovation plan in three steps",
+      "one": "Enter dimensions",
+      "oneP": "Use the length, width and height. No LiDAR needed.",
+      "two": "Pick your finishes",
+      "twoP": "Test wallpaper and flooring in the sample room.",
+      "threeS": "Get your estimate",
+      "threeP": "Download material quantities and estimated costs.",
+      "replay": "Replay",
+      "priceHead": "Start for free",
+      "free": "Free",
+      "zero": "0 UZS",
+      "soon": "Coming soon",
+      "detailed": "Detailed estimates",
+      "unlimited": "Unlimited projects",
+      "support": "Priority support",
+      "pro": "The PRO plan is in development.",
+      "final": "Start with your room",
+      "finalP": "Enter your measurements and get your first estimate.",
+      "close": "Close",
+      "sizes": "Room dimensions, m",
+      "length": "Length",
+      "width": "Width",
+      "height": "Height",
+      "formula": "How is this calculated?",
+      "formulaP": "Example prices. Whole drops around the perimeter using 0.60 × 10.05 m rolls, ignoring openings and pattern matching. Flooring includes 10% extra rounded up to a full m². Labour and furniture excluded. Dimensions affect the estimate only. The 3D room is a sample.",
+      "save": "Download estimate",
+      "sum": "UZS",
+      "total": "Material total",
+      "own": "My room estimate",
+      "sample": "Sample room",
+      "note": "Example pricing · Materials only",
+      "ocean": "Blue",
+      "sage": "Sage",
+      "clay": "Clay",
+      "sand": "Sand",
+      "oak": "Oak",
+      "walnut": "Walnut",
+      "ash": "Ash",
+      "area": "Area",
+      "roll": "rolls",
+      "wrong": "Use 1–30 m for sides and 2–5 m for height.",
+      "createRoom": "Create my room",
+      "createRoomP": "Draw the room or type its size. An account is needed only to save it.",
+      "menu": "Menu",
+      "language": "Language",
+      "metaTitle": "andoza.ai — see your room in 3D before you renovate",
+      "metaDescription": "Try wallpaper and flooring, see your room in 3D and get a material estimate before you start. Free, no card required."
+    },
+    "studio": {
+      "steps": [
+        {
+          "name": "LiDAR",
+          "title": "Scan the room",
+          "desc": "LiDAR measures the distance to each wall. Watch the scan points form a floor plan."
+        },
+        {
+          "name": "Plan",
+          "title": "Draw a floor plan",
+          "desc": "Without LiDAR, use a 360° photo or draw by hand. Each wall appears with its length."
+        },
+        {
+          "name": "3D",
+          "title": "From plan to 3D",
+          "desc": "Drag the blue handles to adjust the height and width. Measurements update instantly."
+        },
+        {
+          "name": "Walls",
+          "title": "Try different wallpapers",
+          "desc": "Choose wallpaper from the list or the swatches. The walls and estimate update together. Try the oak floor too."
+        },
+        {
+          "name": "Window",
+          "title": "Position the window",
+          "desc": "Tap the wall or drag the window. It snaps into place near the centre."
+        },
+        {
+          "name": "Decor",
+          "title": "Arrange the furniture",
+          "desc": "Select an item and drag it into place. The bed snaps to the middle of the window."
+        },
+        {
+          "name": "Cost",
+          "title": "How much will it cost?",
+          "desc": "Includes your finishes, skirting and labour. Furniture is excluded."
+        }
+      ],
+      "patterns": {
+        "stripes": "Stripes",
+        "diamond": "Diamond",
+        "floral": "Floral",
+        "tropical": "Tropical",
+        "concrete": "Concrete",
+        "panel": "Wood panel",
+        "oak": "Oak laminate"
+      },
+      "furniture": [
+        "Rug",
+        "Bed",
+        "Nightstand",
+        "Wardrobe",
+        "Desk",
+        "Chair"
+      ],
+      "centre": "Centre",
+      "skirting": "Skirting",
+      "pcs": "pcs",
+      "labour": "Labour",
+      "total": "Total",
+      "fine": "Sample prices for materials and labour.",
+      "bedroom": "Bedroom",
+      "points": "Points",
+      "device": "Device",
+      "walls": "Walls",
+      "left": "Left",
+      "right": "Right",
+      "placed": "Placed",
+      "free": "Free space",
+      "back": "Back",
+      "next": "Next",
+      "skip": "Skip demo"
+    },
     "nav": {
       "login": "Sign in",
       "start": "Try it"
-    },
-    "hero": {
-      "eyebrow": "Your digital assistant for renovation",
-      "title1": "See your room in 3D",
-      "title2": "before you renovate",
-      "subtitle": "Swap the wallpaper and the floor. See right away how much material it takes and roughly what it costs.",
-      "primary": "Try a sample room",
-      "secondary": "Create my room",
-      "note": "No account needed for the sample. To save your own room, sign up for free — no card required.",
-      "noLidar": "No LiDAR phone needed: draw the room with your finger and set each wall's length in numbers.",
-      "room": {
-        "label": "The room builds step by step: plan, walls, wallpaper and laminate, furniture, prices and the estimate",
-        "tags": [
-          {
-            "name": "Wallpaper",
-            "qty": "9 rolls"
-          },
-          {
-            "name": "Laminate",
-            "qty": "16 m²"
-          },
-          {
-            "name": "Furniture",
-            "qty": "5 items"
-          }
-        ],
-        "estimate": "Sample estimate",
-        "currency": "UZS",
-        "replay": "Play again"
-      }
-    },
-    "problem": {
-      "heading": "Renovation doesn't have to be painful",
-      "items": [
-        {
-          "title": "Unclear costs",
-          "desc": "There's no way to know upfront what materials and labor will cost",
-          "fixTitle": "Instant pricing",
-          "fixDesc": "An approximate cost of materials and labor is calculated instantly"
-        },
-        {
-          "title": "Running between shops",
-          "desc": "A different shop and a different price for every material",
-          "fixTitle": "One place for all",
-          "fixDesc": "Shops and prices in a single app"
-        },
-        {
-          "title": "Unreliable craftsmen",
-          "desc": "It's hard to know in advance who does quality work",
-          "fixTitle": "Ratings and reviews",
-          "fixDesc": "Choose a craftsman by ratings and client reviews. A ✓ means an administrator has checked the profile."
-        },
-        {
-          "title": "Slow planning",
-          "desc": "Calculating everything by hand drags on for weeks",
-          "fixTitle": "Ready in minutes",
-          "fixDesc": "Plan and estimate in a few minutes"
-        }
-      ]
-    },
-    "solution": {
-      "heading": "Everything in one app",
-      "items": [
-        {
-          "title": "3D scanner",
-          "desc": "Scan your room or enter its dimensions — an accurate 3D model"
-        },
-        {
-          "title": "Design studio",
-          "desc": "Pick walls, floors, furniture and wallpaper in real time"
-        },
-        {
-          "title": "Approximate estimate",
-          "desc": "Materials and labor are priced from the shop catalog. Prices are approximate for now"
-        },
-        {
-          "title": "Shop",
-          "desc": "Compare and buy materials from the shop catalog"
-        },
-        {
-          "title": "Craftsmen",
-          "desc": "Find craftsmen near you by ratings and reviews"
-        },
-        {
-          "title": "Step by step",
-          "desc": "From bare walls to finished — every step under control"
-        }
-      ]
-    },
-    "how": {
-      "heading": "In three steps",
-      "steps": [
-        {
-          "title": "Scan",
-          "desc": "Scan the room with LiDAR or a photo, or enter its dimensions"
-        },
-        {
-          "title": "Design",
-          "desc": "Choose materials and furniture in the 3D studio"
-        },
-        {
-          "title": "Estimate & buy",
-          "desc": "Get an approximate estimate, find materials and craftsmen"
-        }
-      ]
-    },
-    "pricing": {
-      "heading": "Start for free",
-      "popular": "Recommended",
-      "free": {
-        "name": "Free",
-        "price": "0 UZS",
-        "features": [
-          "Room scanning",
-          "Design studio",
-          "Approximate estimate"
-        ],
-        "cta": "Get started"
-      },
-      "pro": {
-        "name": "Pro",
-        "price": "Coming soon",
-        "features": [
-          "Detailed estimate",
-          "Unlimited projects",
-          "Priority support"
-        ],
-        "cta": "Coming soon"
-      }
-    },
-    "finalCta": {
-      "heading": "Start your renovation today",
-      "subtitle": "Create your first project in just a few minutes.",
-      "button": "Create my room"
     },
     "footer": {
       "tagline": "Your digital assistant for renovation",
@@ -2392,137 +2415,6 @@
       "deleteAccount": "Delete account",
       "copyright": "© 2026 andoza.ai",
       "credits": "3D model credits"
-    },
-    "paint": {
-      "label": "How it works — paint story",
-      "cards": [
-        {
-          "title": "3D studio",
-          "desc": "Pick walls, floors and furniture and watch the room change in 3D."
-        },
-        {
-          "title": "A plan in minutes",
-          "desc": "Scan the room with your phone or type in its size."
-        },
-        {
-          "title": "Approximate estimate",
-          "desc": "Materials and labor are priced approximately from the shop catalog."
-        },
-        {
-          "title": "Craftsman ratings",
-          "desc": "Choose a craftsman by ratings and reviews."
-        }
-      ]
-    },
-    "story": {
-      "label": "How the app works",
-      "rail": {
-        "lidar": "LiDAR",
-        "plan": "Plan",
-        "view3d": "3D",
-        "wallpaper": "Wallpaper",
-        "window": "Window",
-        "furniture": "Furniture",
-        "estimate": "Estimate"
-      },
-      "s1": {
-        "kicker": "01 · LiDAR scanner",
-        "title": "Sweep your phone around and the room draws itself",
-        "body": "A phone with LiDAR measures the distance to the walls. One sweep collects thousands of points, and they form an accurate plan of the room.",
-        "points": "Points",
-        "accuracy": "Device",
-        "accuracyValue": "iPhone / iPad Pro"
-      },
-      "s2": {
-        "kicker": "02 · Or draw it by hand",
-        "title": "No LiDAR? Draw the walls yourself",
-        "body": "The length of the wall you draw shows up live. Even if your hand shakes, the app straightens the plan for you. You can also add a room from a 360° photo.",
-        "walls": "Walls"
-      },
-      "area": "Area",
-      "s3": {
-        "kicker": "03 · Lift it into 3D",
-        "title": "A flat plan turns into a room",
-        "body": "Pull a corner up and the wall gets taller; pull it sideways and the room gets wider. The measurements update instantly.",
-        "height": "Height"
-      },
-      "view": "View",
-      "plan": "Plan",
-      "s4": {
-        "kicker": "04 · Wallpaper and floor",
-        "title": "Try wallpapers on by hand",
-        "body": "Tap a wallpaper in the list or a sample: the wall, the price and the estimate change together. Laminate for the floor is tried the same way.",
-        "wallpaper": "Wallpaper",
-        "roll": "Rolls",
-        "pickLabel": "Choose a wallpaper"
-      },
-      "wallpapers": {
-        "w0": "Striped",
-        "w1": "Diamond",
-        "w2": "Floral",
-        "w3": "Tropical leaf",
-        "w4": "Concrete",
-        "w5": "Wood panel"
-      },
-      "laminateOak": "Oak laminate",
-      "pricePerRoll": "{{n}} UZS / roll",
-      "pricePerSqm": "{{n}} UZS / m²",
-      "gypsum": "Gypsum",
-      "s5": {
-        "kicker": "05 · Door and window",
-        "title": "Tap a wall to add a window",
-        "body": "The window only goes on the wall you tapped. While you drag it, the distance to the wall’s edges shows live, and a guide line holds it at the center.",
-        "left": "From left",
-        "right": "From right"
-      },
-      "s6": {
-        "kicker": "06 · Furniture",
-        "title": "Drag furniture into place",
-        "body": "The bed, wardrobe and desk snap to the wall, and the distance to the wall shows live. The bed lands exactly at the center under the window.",
-        "placed": "Placed",
-        "free": "Free space"
-      },
-      "furniture": {
-        "rug": "Rug",
-        "bed": "Bed",
-        "nightstand": "Nightstand",
-        "wardrobe": "Wardrobe",
-        "desk": "Desk",
-        "chair": "Chair"
-      },
-      "dimensions": "{{n}} cm",
-      "s7": {
-        "kicker": "07 · Estimate and purchase",
-        "title": "The app works out what you need and how much",
-        "body": "The material quantity for every wall and surface is calculated. Order materials from the Shop and choose a craftsman in the Craftsmen section.",
-        "heading": "Estimate · UZS",
-        "rowWallpaper": "Wallpaper, {{name}}",
-        "rowSkirting": "Skirting board, 2.5 m",
-        "rowLabor": "Craftsman’s labor",
-        "total": "Total",
-        "footnote": "Sample room: 14.2 m². Prices are illustrative.",
-        "scope": "Materials + labor"
-      },
-      "canvasLabel": "Room: the LiDAR scanner creates a plan, the plan turns into 3D, wallpaper is swapped by hand, a window and furniture are placed, an estimate is shown",
-      "room": "Room",
-      "bedroom": "Bedroom",
-      "sheet": "Sheet",
-      "start": "start",
-      "center": "center",
-      "addWindow": "Add window",
-      "addDoor": "Add door",
-      "laminate": "Laminate",
-      "skirting": "Skirting board",
-      "m": "m",
-      "m2": "m²",
-      "rolls_one": "{{count}} roll",
-      "rolls_other": "{{count}} rolls",
-      "rollsNamed_one": "{{count}} roll · {{name}}",
-      "rollsNamed_other": "{{count}} rolls · {{name}}",
-      "rollsPrice_one": "{{count}} roll · {{price}} UZS",
-      "rollsPrice_other": "{{count}} rolls · {{price}} UZS",
-      "pieces_one": "{{count}} pcs",
-      "pieces_other": "{{count}} pcs"
     },
     "privacy": {
       "title": "Privacy Policy",
@@ -2690,13 +2582,6 @@
       "empty": "No such models yet.",
       "error": "Could not load the list. Please try again later.",
       "back": "Back to home"
-    },
-    "sample": {
-      "scope": {
-        "wallsFloor": "Wallpaper and floor",
-        "materialsLabour": "Materials + labor",
-        "withFurniture": "Wallpaper, floor and furniture"
-      }
     }
   },
   "share": {

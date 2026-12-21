@@ -39,9 +39,15 @@ describe("glossary terms", () => {
   });
 });
 
-describe("uz landing paint-story cards", () => {
-  it("write the apostrophe like the rest of the locale file", () => {
-    expect(all(uz.landing.paint).filter((s) => /[\u2018\u2019\u02bb\u02bc]/.test(s))).toEqual([]);
+describe("uz landing", () => {
+  // The prototype wrote Uzbek with Turkish letters («Gulqoğoz», «boşlaş», «köring»); the locale uses
+  // the Uzbek Latin script: sh, ch, o', g'.
+  it("is written in the Uzbek Latin script, not with Turkish letters", () => {
+    expect(all(uz.landing).filter((s) => /[çşöğüıÇŞÖĞÜİ]/.test(s))).toEqual([]);
+  });
+
+  it("writes the apostrophe like the rest of the locale file", () => {
+    expect(all(uz.landing).filter((s) => /[\u2018\u2019\u02bb\u02bc]/.test(s))).toEqual([]);
   });
 });
 

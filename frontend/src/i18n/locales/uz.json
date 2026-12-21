@@ -2243,143 +2243,166 @@
     "tungi_rejim": "Tungi rejim"
   },
   "landing": {
+    "page": {
+      "shop": "Do'kon",
+      "workers": "Ustalar",
+      "features": "Imkoniyatlar",
+      "how": "Qanday ishlaydi?",
+      "plans": "Tariflar",
+      "login": "Kirish",
+      "start": "Bepul boshlash",
+      "intro": "Ta'mir uchun raqamli yordamchi",
+      "head": "Ta'mirdan oldin\nxonangizni",
+      "blue": "3D da ko'ring",
+      "subtitle": "Gulqog'oz va polni tanlang. Xonangiz qanday ko'rinishini va materiallar qancha turishini oldindan bilib oling.",
+      "create": "Smetani hisoblash",
+      "demo": "Demoni ko'rish",
+      "freeStart": "Bepul boshlang",
+      "noCard": "Karta talab qilinmaydi",
+      "drag": "Xonani aylantirish uchun suring",
+      "wall": "Gulqog'oz",
+      "floor": "Laminat",
+      "roll9": "9 rulon",
+      "zoom": "Kattalashtirish",
+      "rotate": "Xonani aylantirish",
+      "estimate": "Namuna smeta",
+      "measure": "Xona o'lchami",
+      "measureP": "O'lchamni qo'lda kiriting",
+      "design": "3D dizayn",
+      "designP": "Ranglarni sinab ko'ring",
+      "calc": "Avtomatik smeta",
+      "calcP": "Material narxini biling",
+      "download": "Smetani saqlash",
+      "downloadP": "Hisobni yuklab oling",
+      "compare": "Taqqoslash",
+      "before": "Oldin",
+      "after": "Keyin",
+      "look": "Bitta xona. Ikki xil ko'rinish.",
+      "lookP": "Chiziqni suring va devor rangi, pol hamda mebellar bo'sh xonani qanday o'zgartirishini ko'ring.",
+      "three": "Ta'mir rejasi uch qadamda",
+      "one": "O'lchamlarni kiriting",
+      "oneP": "Xonaning eni, uzunligi va balandligini kiriting. LiDAR kerak emas.",
+      "two": "Materiallarni tanlang",
+      "twoP": "Namuna xonada gulqog'oz va pol ranglarini sinab ko'ring.",
+      "threeS": "Smetani oling",
+      "threeP": "Nechta rulon va qancha laminat kerakligini narxi bilan yuklab oling.",
+      "replay": "Qayta ko'rish",
+      "priceHead": "Bepul boshlang",
+      "free": "Bepul",
+      "zero": "0 so'm",
+      "soon": "Tez kunda",
+      "detailed": "Batafsil smeta",
+      "unlimited": "Cheksiz loyihalar",
+      "support": "Ustuvor yordam",
+      "pro": "PRO tarifi hozircha ishlab chiqilmoqda.",
+      "final": "Xonangizdan boshlang",
+      "finalP": "O'lchamlarni kiriting va birinchi smetangizni oling.",
+      "close": "Yopish",
+      "sizes": "Xona o'lchamlari, m",
+      "length": "Uzunligi",
+      "width": "Eni",
+      "height": "Balandligi",
+      "formula": "Smeta qanday hisoblandi?",
+      "formulaP": "Narxlar namuna uchun. Gulqog'oz ruloni 0,60 × 10,05 m. Perimetr bo'yicha butun tasmalar hisoblanadi. Eshik, deraza va naqsh moslash hisobga olinmaydi. Pol uchun 10% zaxira qo'shilib, butun m² ga yaxlitlanadi. Mebel va usta haqi kirmaydi. 3D ko'rinish namuna, kiritilgan o'lchamlar faqat hisobga ta'sir qiladi.",
+      "save": "Smetani yuklab olish",
+      "sum": "so'm",
+      "total": "Materiallar jami",
+      "own": "Xonam uchun smeta",
+      "sample": "Namuna xona",
+      "note": "Namuna narxlari · Faqat materiallar",
+      "ocean": "Moviy",
+      "sage": "Mavrak",
+      "clay": "Terrakota",
+      "sand": "Qum",
+      "oak": "Eman",
+      "walnut": "Yong'oq",
+      "ash": "Shumtol",
+      "area": "Maydon",
+      "roll": "rulon",
+      "wrong": "O'lchamlarni tekshiring. Uzunlik va en 1–30 m, balandlik 2–5 m.",
+      "createRoom": "O'z xonamni yaratish",
+      "createRoomP": "Xonani chizing yoki o'lchamlarini kiriting. Akkaunt faqat saqlashda kerak bo'ladi.",
+      "menu": "Menyu",
+      "language": "Til",
+      "metaTitle": "andoza.ai — ta'mirdan oldin xonangizni 3D da ko'ring",
+      "metaDescription": "Gulqog'oz va polni tanlang, xonangizni 3D da ko'ring va materiallar smetasini oldindan bilib oling. Bepul, karta talab qilinmaydi."
+    },
+    "studio": {
+      "steps": [
+        {
+          "name": "LiDAR",
+          "title": "Xonani telefon bilan skanerlang",
+          "desc": "LiDAR devorlargacha bo'lgan masofani o'lchaydi. Namoyishda nuqtalardan xona rejasi qanday hosil bo'lishini ko'ring."
+        },
+        {
+          "name": "Chizma",
+          "title": "Xona rejasini chizing",
+          "desc": "LiDAR bo'lmasa, xonani qo'lda chizish yoki 360° suratdan foydalanish mumkin. Chizmada har bir devorning uzunligi ko'rinadi."
+        },
+        {
+          "name": "3D",
+          "title": "Chizmadan 3D xonaga",
+          "desc": "Ko'k tutqichlarni tortib, devor balandligi va xona kengligini o'zgartiring. O'lchamlar darhol yangilanadi."
+        },
+        {
+          "name": "Oboy",
+          "title": "Oboyni almashtirib ko'ring",
+          "desc": "Ro'yxatdan yoki rasmdan oboy tanlang. Devor va smeta birga o'zgaradi. Pol uchun laminatni ham sinab ko'ring."
+        },
+        {
+          "name": "Deraza",
+          "title": "Derazani joylashtiring",
+          "desc": "Devorni bosing yoki derazani suring. Markazga yaqinlashganda deraza o'rtaga joylashadi."
+        },
+        {
+          "name": "Mebel",
+          "title": "Mebelni joylashtiring",
+          "desc": "Buyumni tanlang va xonada suring. Karavotni deraza tagiga olib kelsangiz, u markazga joylashadi."
+        },
+        {
+          "name": "Smeta",
+          "title": "Ta'mir qancha turadi?",
+          "desc": "Tanlangan materiallar, plintus va usta haqi hisoblandi. Mebel narxi kiritilmagan."
+        }
+      ],
+      "patterns": {
+        "stripes": "Yo'l-yo'l",
+        "diamond": "Romb",
+        "floral": "Gulli",
+        "tropical": "Tropik barg",
+        "concrete": "Beton",
+        "panel": "Yog'och panel",
+        "oak": "Emanli laminat"
+      },
+      "furniture": [
+        "Gilam",
+        "Karavot",
+        "Tumba",
+        "Shkaf",
+        "Yozuv stoli",
+        "Stul"
+      ],
+      "centre": "Markaz",
+      "skirting": "Plintus",
+      "pcs": "dona",
+      "labour": "Usta haqi",
+      "total": "Jami",
+      "fine": "Namuna narxlari. Materiallar va usta haqi.",
+      "bedroom": "Yotoqxona",
+      "points": "Nuqtalar",
+      "device": "Qurilma",
+      "walls": "Devorlar",
+      "left": "Chapdan",
+      "right": "O'ngdan",
+      "placed": "Joylandi",
+      "free": "Bo'sh joy",
+      "back": "Oldingi",
+      "next": "Keyingi",
+      "skip": "O'tkazib yuborish"
+    },
     "nav": {
       "login": "Kirish",
       "start": "Sinab ko'rish"
-    },
-    "hero": {
-      "eyebrow": "Ta'mir uchun raqamli yordamchi",
-      "title1": "Ta'mirdan oldin xonangizni",
-      "title2": "3D da ko'ring",
-      "subtitle": "Oboy va polni almashtiring. Qancha material ketishini va taxminiy narxini darhol biling.",
-      "primary": "Namuna xonani sinab ko'rish",
-      "secondary": "O'z xonamni yaratish",
-      "note": "Namuna uchun akkaunt kerak emas. O'z xonangizni saqlashda bepul ro'yxatdan o'tasiz, karta kerak emas.",
-      "noLidar": "LiDAR'li telefon shart emas: xonani barmoq bilan chizing, devor uzunliklarini raqam bilan aniqlang.",
-      "room": {
-        "label": "Xona bosqichma-bosqich yig'iladi: plan, devorlar, gulqog'oz va laminat, mebel, narxlar va smeta",
-        "tags": [
-          {
-            "name": "Gulqog'oz",
-            "qty": "9 rulon"
-          },
-          {
-            "name": "Laminat",
-            "qty": "16 m²"
-          },
-          {
-            "name": "Mebel",
-            "qty": "5 dona"
-          }
-        ],
-        "estimate": "Smeta (namuna)",
-        "currency": "so‘m",
-        "replay": "Qayta ko'rsatish"
-      }
-    },
-    "problem": {
-      "heading": "Ta'mir og'riqli bo'lishi shart emas",
-      "items": [
-        {
-          "title": "Xarajat noaniq",
-          "desc": "Materiallar va ish haqi qancha turishini oldindan bilib bo'lmaydi",
-          "fixTitle": "Narx avtomatik",
-          "fixDesc": "Material va ish haqining taxminiy narxi bir zumda hisoblanadi"
-        },
-        {
-          "title": "Ko'p joyni aylanish",
-          "desc": "Har bir material uchun boshqa do'kon, boshqa narx",
-          "fixTitle": "Hammasi bir joyda",
-          "fixDesc": "Do'konlar va narxlar bitta ilovada"
-        },
-        {
-          "title": "Ishonchsiz usta",
-          "desc": "Kim sifatli ishlashini oldindan bilish qiyin",
-          "fixTitle": "Reyting va sharhlar",
-          "fixDesc": "Ustani reyting va mijozlar sharhlari bo'yicha tanlang. ✓ belgisi — profilni administrator tekshirgan."
-        },
-        {
-          "title": "Rejalashtirish uzoq",
-          "desc": "Hammasini qo'lda hisoblash haftalab cho'ziladi",
-          "fixTitle": "Daqiqalarda tayyor",
-          "fixDesc": "Reja va hisob-kitob bir necha daqiqada"
-        }
-      ]
-    },
-    "solution": {
-      "heading": "Barchasi bitta ilovada",
-      "items": [
-        {
-          "title": "3D skaner",
-          "desc": "Xonani skanerlang yoki o'lchamini kiriting — aniq 3D model"
-        },
-        {
-          "title": "Dizayn studiyasi",
-          "desc": "Devor, pol, mebel va oboyni real vaqtda tanlang"
-        },
-        {
-          "title": "Taxminiy smeta",
-          "desc": "Material va ish haqi do'kon katalogi narxlari asosida hisoblanadi. Narxlar hozircha taxminiy"
-        },
-        {
-          "title": "Do'kon",
-          "desc": "Do'kon katalogidan materiallarni solishtiring va sotib oling"
-        },
-        {
-          "title": "Ustalar",
-          "desc": "Yaqin atrofdagi ustalarni reyting va sharhlar bo'yicha toping"
-        },
-        {
-          "title": "Bosqichma-bosqich",
-          "desc": "Korobkadan tayyor holatga — har bir qadam nazorat ostida"
-        }
-      ]
-    },
-    "how": {
-      "heading": "Uch qadamda",
-      "steps": [
-        {
-          "title": "Skanerlang",
-          "desc": "Xonani LiDAR yoki foto bilan skanerlang, yoki o'lchamini kiriting"
-        },
-        {
-          "title": "Dizayn qiling",
-          "desc": "3D studiyada materiallar va mebelni tanlang"
-        },
-        {
-          "title": "Smeta va xarid",
-          "desc": "Taxminiy smetani oling, material va usta toping"
-        }
-      ]
-    },
-    "pricing": {
-      "heading": "Bepul boshlang",
-      "popular": "Tavsiya etiladi",
-      "free": {
-        "name": "Bepul",
-        "price": "0 so'm",
-        "features": [
-          "Xonani skanerlash",
-          "Dizayn studiyasi",
-          "Taxminiy smeta"
-        ],
-        "cta": "Boshlash"
-      },
-      "pro": {
-        "name": "Pro",
-        "price": "Tez kunda",
-        "features": [
-          "Batafsil smeta",
-          "Cheksiz loyiha",
-          "Ustuvor qo'llab-quvvatlash"
-        ],
-        "cta": "Tez kunda"
-      }
-    },
-    "finalCta": {
-      "heading": "Ta'mirni bugun boshlang",
-      "subtitle": "Bir necha daqiqada birinchi loyihangizni yarating.",
-      "button": "O'z xonamni yaratish"
     },
     "footer": {
       "tagline": "Ta'mir uchun raqamli yordamchi",
@@ -2392,137 +2415,6 @@
       "deleteAccount": "Hisobni o'chirish",
       "copyright": "© 2026 andoza.ai",
       "credits": "3D modellar mualliflari"
-    },
-    "paint": {
-      "label": "Ilova qanday ishlaydi — bo'yoq hikoyasi",
-      "cards": [
-        {
-          "title": "3D studiya",
-          "desc": "Devor, pol va mebelni tanlang, xona shu zahoti 3D da o'zgaradi."
-        },
-        {
-          "title": "Daqiqalarda reja",
-          "desc": "Xonani telefon bilan skanerlang yoki o'lchamlarini kiriting."
-        },
-        {
-          "title": "Taxminiy smeta",
-          "desc": "Material va ish narxi do'kon katalogi asosida taxminan hisoblanadi."
-        },
-        {
-          "title": "Ustalar reytingi",
-          "desc": "Ustani reyting va sharhlar bo'yicha tanlang."
-        }
-      ]
-    },
-    "story": {
-      "label": "Ilova qanday ishlaydi",
-      "rail": {
-        "lidar": "LiDAR",
-        "plan": "Chizma",
-        "view3d": "3D",
-        "wallpaper": "Oboy",
-        "window": "Deraza",
-        "furniture": "Mebel",
-        "estimate": "Smeta"
-      },
-      "s1": {
-        "kicker": "01 · LiDAR skaner",
-        "title": "Telefonni aylantiring, xona o‘zi chiziladi",
-        "body": "LiDAR bor telefon devorlargacha masofani o‘lchaydi. Bir aylanishda minglab nuqta yig‘iladi va ulardan xonaning aniq chizmasi hosil bo‘ladi.",
-        "points": "Nuqtalar",
-        "accuracy": "Qurilma",
-        "accuracyValue": "iPhone / iPad Pro"
-      },
-      "s2": {
-        "kicker": "02 · Yoki qo‘lda chizing",
-        "title": "LiDAR bo‘lmasa, devorlarni o‘zingiz chizing",
-        "body": "Chizayotgan devoringizning uzunligi jonli ko‘rinib turadi. Qo‘lingiz titrasa ham, ilova chizmani o‘zi to‘g‘rilaydi. 360° foto orqali ham kiritish mumkin.",
-        "walls": "Devorlar"
-      },
-      "area": "Maydon",
-      "s3": {
-        "kicker": "03 · 3D ga ko‘taring",
-        "title": "Tekis chizma xonaga aylanadi",
-        "body": "Burchakni yuqoriga tortsangiz devor balandlashadi, yon tomonga tortsangiz xona kengayadi. Metrlar shu zahotiyoq yangilanadi.",
-        "height": "Balandlik"
-      },
-      "view": "Ko‘rinish",
-      "plan": "Reja",
-      "s4": {
-        "kicker": "04 · Oboy va pol",
-        "title": "Oboyni qo‘lda almashtirib ko‘ring",
-        "body": "Ro‘yxatdan yoki rasmdan oboyni bosing: devor, narx va smeta birga o‘zgaradi. Pol uchun laminat ham xuddi shunday sinaladi.",
-        "wallpaper": "Oboy",
-        "roll": "Rulon",
-        "pickLabel": "Oboy turini tanlang"
-      },
-      "wallpapers": {
-        "w0": "Yo‘l-yo‘l",
-        "w1": "Romb",
-        "w2": "Gulli",
-        "w3": "Tropik barg",
-        "w4": "Beton",
-        "w5": "Yog‘och panel"
-      },
-      "laminateOak": "Emanli laminat",
-      "pricePerRoll": "{{n}} so‘m / rulon",
-      "pricePerSqm": "{{n}} so‘m / m²",
-      "gypsum": "Gips",
-      "s5": {
-        "kicker": "05 · Eshik va deraza",
-        "title": "Devorni bosing, deraza qo‘shing",
-        "body": "Deraza faqat siz bosgan devorga o‘rnashadi. Sudraganda devor chetlarigacha masofa jonli chiqadi, markazga kelganda chiziq ushlab qoladi.",
-        "left": "Chapdan",
-        "right": "O‘ngdan"
-      },
-      "s6": {
-        "kicker": "06 · Mebel",
-        "title": "Mebelni sudrab joylashtiring",
-        "body": "Karavot, shkaf, stol devorga yopishadi, devorgacha masofa jonli chiqadi. Karavot deraza tagida aynan markazga tushadi.",
-        "placed": "Joylandi",
-        "free": "Bo‘sh joy"
-      },
-      "furniture": {
-        "rug": "Gilam",
-        "bed": "Karavot",
-        "nightstand": "Tumba",
-        "wardrobe": "Shkaf",
-        "desk": "Yozuv stoli",
-        "chair": "Stul"
-      },
-      "dimensions": "{{n}} sm",
-      "s7": {
-        "kicker": "07 · Smeta va xarid",
-        "title": "Nima qancha kerakligini ilova hisoblaydi",
-        "body": "Har bir devor va sirt bo‘yicha material miqdori hisoblanadi. Materialni Do‘kondan buyurtma qiling, ustani Ustalar bo‘limidan tanlang.",
-        "heading": "Smeta · so‘m",
-        "rowWallpaper": "Oboy, {{name}}",
-        "rowSkirting": "Plintus, 2.5 m",
-        "rowLabor": "Usta ishi",
-        "total": "Jami",
-        "footnote": "Namuna xona: 14,2 m². Narxlar shartli.",
-        "scope": "Materiallar + usta haqi"
-      },
-      "canvasLabel": "Xona: LiDAR skaner chizma hosil qiladi, chizma 3D ga aylanadi, qo‘l bilan oboy almashtiriladi, deraza va mebel joylashtiriladi, smeta ko‘rsatiladi",
-      "room": "Xona",
-      "bedroom": "Yotoqxona",
-      "sheet": "Varaq",
-      "start": "boshlang",
-      "center": "markaz",
-      "addWindow": "Deraza qo‘shish",
-      "addDoor": "Eshik qo‘shish",
-      "laminate": "Laminat",
-      "skirting": "Plintus",
-      "m": "m",
-      "m2": "m²",
-      "rolls_one": "{{count}} rulon",
-      "rolls_other": "{{count}} rulon",
-      "rollsNamed_one": "{{count}} rulon · {{name}}",
-      "rollsNamed_other": "{{count}} rulon · {{name}}",
-      "rollsPrice_one": "{{count}} ta · {{price}} so‘m",
-      "rollsPrice_other": "{{count}} ta · {{price}} so‘m",
-      "pieces_one": "{{count}} dona",
-      "pieces_other": "{{count}} dona"
     },
     "privacy": {
       "title": "Maxfiylik siyosati",
@@ -2690,13 +2582,6 @@
       "empty": "Hozircha bunday modellar yo'q.",
       "error": "Ro'yxatni yuklab bo'lmadi. Keyinroq qayta urinib ko'ring.",
       "back": "Bosh sahifaga"
-    },
-    "sample": {
-      "scope": {
-        "wallsFloor": "Oboy va pol",
-        "materialsLabour": "Materiallar + usta haqi",
-        "withFurniture": "Oboy, pol va mebel"
-      }
     }
   },
   "share": {

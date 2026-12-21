@@ -27,6 +27,8 @@ export const PWA_WORKBOX: NonNullable<Partial<VitePWAOptions>["workbox"]> = {
     "**/assets/react-three-vendor-*.js",
     // PostHog (~400 KB) loads only when its key is built in (src/lib/analytics.ts).
     "**/assets/posthog-vendor-*.js",
+    // The landing's 130 rendered frames and masks (~2.4 MB): only the landing loads them, as it needs them.
+    "landing/**",
   ],
   runtimeCaching: [
     {
