@@ -55,6 +55,15 @@ describe('Renderlarim: every room\'s renders in one place', () => {
     expect(screen.getByRole('link', { name: 'Xonaga o\'tish' })).toHaveAttribute('href', '/studio/room-7/ichkarida')
   })
 
+  it('marks every AI render «Taxminiy vizualizatsiya», on the card and opened large (review 2026-12-21)', async () => {
+    listAllRenders.mockResolvedValueOnce({ items: [shot(1, 'Oshxona'), shot(2, 'Zal')], has_more: false })
+    renderPage()
+    await screen.findAllByRole('listitem')
+    expect(screen.getAllByText('Taxminiy vizualizatsiya')).toHaveLength(2)
+    fireEvent.click(screen.getByRole('button', { name: /Zal/ }))
+    expect(screen.getByRole('dialog')).toHaveTextContent('Taxminiy vizualizatsiya')
+  })
+
   it('with no renders yet it says how to make one', async () => {
     listAllRenders.mockResolvedValueOnce({ items: [], has_more: false })
     renderPage()

@@ -105,6 +105,25 @@ describe('RenderSheet', () => {
     expect(viewerSrc()).toBe('https://s3/old.jpg')
   })
 
+  // Review 2026-12-21, 09-b: the AI picture is not the exact 3D — it says so, under the picture
+  // and beside the saved renders; nothing before a render is made.
+  it('marks the AI render and the saved renders «Taxminiy vizualizatsiya»', async () => {
+    listRenders.mockResolvedValue([{
+      id: '1', kind: 'render', url: 'https://s3/old.jpg', key: 'renders/u/old.jpg', lighting: null, prompt: null,
+      panorama: true, parent_key: null, room_id: 'room-7', created_at: '2026-10-01T10:00:00Z',
+    }])
+    await renderOnce(FIRST, 'room-7')
+    await screen.findAllByRole('button', { name: /Saqlangan renderlar:/ })
+    expect(screen.getAllByText('Taxminiy vizualizatsiya')).toHaveLength(2)
+    expect(screen.getByText(/oboy rangi va naqshi aynan bir xil chiqmasligi mumkin/)).toBeInTheDocument()
+  })
+
+  it('says nothing about an estimate before there is a render', () => {
+    listRenders.mockResolvedValue([])
+    render(<RenderSheet open onOpenChange={() => {}} />)
+    expect(screen.queryByText('Taxminiy vizualizatsiya')).toBeNull()
+  })
+
   describe('the gallery', () => {
     const row = (id: string, url: string) => ({
       id, kind: 'upscale', url, key: `renders/u/${id}.jpg`, lighting: null, prompt: null, panorama: true,

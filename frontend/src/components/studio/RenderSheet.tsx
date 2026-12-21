@@ -7,6 +7,7 @@ import { createRender, createRelight, createUpscale, listRenders, waitForRender,
 import type { SavedRender } from "@/lib/api"
 import { panoramaJpeg } from "@/lib/panoramaSnap"
 import { PanoramaViewer } from "./PanoramaViewer"
+import { AiEstimateNote } from "./AiEstimateNote"
 import { useGuestGate } from "@/lib/guestGate"
 import type { LightingMood } from "@/lib/api"
 import { buildRenderPrompt, hasFurniture, promptSceneFromStore, textureUrls } from "@/lib/renderPrompt"
@@ -391,6 +392,8 @@ export function RenderSheet({
               )}
             </div>
 
+            {done && <AiEstimateNote variant="line" className="-mt-2" />}
+
             {done && versions.length > 1 && (
               <div className="flex gap-2 overflow-x-auto" role="tablist" aria-label={t("render.sarlavha")}>
                 {versions.map((v, i) => (
@@ -446,7 +449,10 @@ export function RenderSheet({
 
             {saved.length > 0 && (
               <div>
-                <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-400">{t("render.saqlangan")}</p>
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-gray-400">{t("render.saqlangan")}</p>
+                  <AiEstimateNote />
+                </div>
                 <div className="flex gap-2 overflow-x-auto" aria-label={t("render.saqlangan")}>
                   {saved.map((row) => (
                     <button

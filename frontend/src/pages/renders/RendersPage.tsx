@@ -7,6 +7,7 @@ import { Download, ImageOff, X } from "lucide-react";
 import { listAllRenders, type SavedRenderWithRoom } from "@/lib/api";
 import { intlLocale } from "@/i18n";
 import { Panel } from "@/components/ui/Panel";
+import { AiEstimateNote } from "@/components/studio/AiEstimateNote";
 
 const PAGE = 24;
 
@@ -58,6 +59,7 @@ export default function RendersPage() {
                 <span className="block px-3 py-2">
                   <span className="block truncate text-sm font-semibold text-ink">{roomName(r)}</span>
                   <span className="block text-xs text-ink-muted">{date(r.created_at)}</span>
+                  <AiEstimateNote className="mt-1 block" />
                 </span>
               </button>
             </li>
@@ -88,6 +90,7 @@ export default function RendersPage() {
             {open && (
               <>
                 <img src={open.url} alt={roomName(open)} className="max-h-[70vh] w-full bg-black object-contain" />
+                <AiEstimateNote variant="line" className="px-3 pt-3" />
                 <div className="flex flex-wrap items-center gap-2 p-3">
                   <Dialog.Title className="mr-auto min-w-0 truncate text-sm font-semibold text-ink">
                     {roomName(open)} · {date(open.created_at)}
