@@ -1010,6 +1010,19 @@ describe('applying the design to every room of the apartment', () => {
     expect(bulk.apply.mock.calls[0][0].parts.furniture).toBe(true)
   })
 
+  it.each(['AI', 'preset'])('keeps furniture excluded before a %s design across all rooms', async (source) => {
+    getRooms.mockResolvedValue(THREE_ROOMS)
+    aiDesign.mockResolvedValue(PLAN)
+    bulk.apply.mockResolvedValue({ outcomes: [], undo: [] })
+    renderSheet({ aptId: 'apt', onSave: savesOk() })
+    fireEvent.click(screen.getByRole('button', { name: 'Mebel' }))
+    if (source === 'AI') await generate()
+    else fireEvent.click(screen.getByText('Skandinav'))
+    expect(useRoomStore.getState().furniture).toHaveLength(0)
+    await confirmAll()
+    expect(bulk.apply.mock.calls[0][0].parts.furniture).toBe(false)
+  })
+
   it('furniture the user switched off stays off for the other rooms', async () => {
     bulk.apply.mockResolvedValue({ outcomes: [], undo: [] })
     await appliedWithRooms()
@@ -1384,6 +1397,29 @@ describe('three variants with the pictures the AI drew (spec 2026-12-18)', () =>
     fireEvent.change(screen.getByLabelText('Dizayn tavsifi'), { target: { value: text } })
     fireEvent.click(screen.getByText('Dizayn yaratish'))
   }
+
+  it('does not send a second AI request on a lost response', async () => {
+    concepts.start.mockRejectedValue(new TypeError('Failed to fetch'))
+    const onSave = savesOk()
+    renderSheet({ onSave })
+    fireEvent.click(screen.getByRole('tab', { name: /o'z so'zim/i }))
+    await ask()
+    expect(await screen.findByRole('alert')).toHaveTextContent(i18n.t('ai.xato'))
+    expect(concepts.start).toHaveBeenCalledOnce()
+    expect(aiDesign).not.toHaveBeenCalled()
+    expect(onSave).not.toHaveBeenCalled()
+  })
+
+  it('requires a selected part even when applying an existing variant', async () => {
+    concepts.latest.mockResolvedValue(SET)
+    renderSheet()
+    const card = await screen.findByRole('article', { name: 'Asosiy variant' })
+    for (const name of ['Mebel', 'Pol', 'Devor', 'Chiroq']) fireEvent.click(screen.getByRole('button', { name }))
+    const apply = within(card).getByRole('button', { name: "Qo'llash" })
+    expect(apply).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Devor' }))
+    expect(apply).toBeEnabled()
+  })
 
   it('words give three cards instead of one design: names, ideas, price, a failed card with retry', async () => {
     concepts.start.mockResolvedValue(SET)

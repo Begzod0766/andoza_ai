@@ -373,12 +373,8 @@ function RoomAiBuilderSheet({ open, onOpenChange, onSave, roomId, aptId, roomTyp
   )
   const canSend = !running && !conceptsRunning && !roomsBusy && wantsSomething && (tab === "image" ? !!(pinUrl || image) : prompt.trim().length >= 3)
 
-  /**
-   * Starts the three variants for *text*: true when it started (the cards fill in the panel), false
-   * when the server would not (off, today's used up, AI down): the caller then gives the single
-   * design. A guest is never sent here: the gate asked them to sign up already.
-   */
-  async function startConcepts(text: string, style: ConceptStyle | null = null): Promise<boolean> {
+  // Only an explicit refusal permits another request. A lost response may already have cost a try.
+  async function startConcepts(text: string, style: ConceptStyle | null = null): Promise<"started" | "fallback" | "stop"> {
     // The same words as the set shown: «Boshqa variant», told to differ from it. New words: a new request.
     const again = !!concepts && concepts.prompt.trim() === text
     const asStyle = style ?? (again ? conceptStyle.current : null)
@@ -386,19 +382,21 @@ function RoomAiBuilderSheet({ open, onOpenChange, onSave, roomId, aptId, roomTyp
       const started = asStyle
         ? await startAiConcepts(roomId, text, roomType, again ? concepts?.id : undefined, asStyle)
         : await startAiConcepts(roomId, text, roomType, again ? concepts?.id : undefined)
-      if (!currentRoom()) return true
+      if (!currentRoom()) return "stop"
       conceptStyle.current = asStyle
       startedHere.current = true
       setHistoryId(null)
       setConcepts(started)
       setAppliedKind(null)
-      return true
+      return "started"
     } catch (err) {
-      if (!currentRoom() || promptIfRequired(err)) return true
+      if (!currentRoom() || promptIfRequired(err)) return "stop"
       const refusal = conceptRefusal(err)
       if (refusal === "ai_concepts_limit") setLimitNote(t("ai.konsepsiya_limit"))
       if (refusal === "ai_concepts_off") setConceptsOff(true)
-      return false
+      if (refusal) return "fallback"
+      setError(errorText(err))
+      return "stop"
     }
   }
 
@@ -409,7 +407,6 @@ function RoomAiBuilderSheet({ open, onOpenChange, onSave, roomId, aptId, roomTyp
       walls: wanted.walls && !!next.walls.main, floor: wanted.floor && !!next.floor,
       lights: wanted.lights && next.lights.length > 0, furniture: wanted.furniture && next.furniture.length > 0,
     }
-    setFurnitureOffByUser(!wanted.furniture)
     setPlan(next)
     setParts(nextParts)
     newSource({ kind: "ai", plan: next, wallIds: wallIds ? wallIds.split("|") : [] })
@@ -420,7 +417,7 @@ function RoomAiBuilderSheet({ open, onOpenChange, onSave, roomId, aptId, roomTyp
 
   /** A card's «Qo'llash»: that variant replaces whatever variant is in the room. */
   async function applyVariant(variant: AiConceptVariant) {
-    if (!variant.plan || roomsBusy) return
+    if (!variant.plan || roomsBusy || running || !wantsSomething) return
     setAppliedKind(variant.kind)
     await showSingle(variant.plan)
   }
@@ -456,8 +453,7 @@ function RoomAiBuilderSheet({ open, onOpenChange, onSave, roomId, aptId, roomTyp
     // Words alone: three variants with the pictures the AI draws, when the server offers them today.
     if (!pinUrl && !image) {
       const started = await startConcepts(prompt.trim())
-      if (!currentRoom()) { setRunning(false); return }
-      if (started) {
+      if (!currentRoom() || started !== "fallback") {
         setRunning(false)
         return
       }
@@ -504,7 +500,6 @@ function RoomAiBuilderSheet({ open, onOpenChange, onSave, roomId, aptId, roomTyp
     if (!next) return
     setError("")
     const nextParts = { ...wanted, furniture: wanted.furniture && next.furniture.length > 0 }
-    setFurnitureOffByUser(!wanted.furniture)
     setPlan(next)
     setParts(nextParts)
     newSource({ kind: "preset", id })
@@ -515,14 +510,14 @@ function RoomAiBuilderSheet({ open, onOpenChange, onSave, roomId, aptId, roomTyp
   /** «✨ AI bilan 3 variant» under an applied style card: the paid three variants, with the style's name as the words. */
   async function presetConcepts(id: string) {
     const preset = DESIGN_PRESETS.find((p) => p.id === id)
-    if (!preset || guest || running || conceptsRunning || roomsBusy) return
+    if (!preset || guest || running || conceptsRunning || roomsBusy || !wantsSomething) return
     const text = t(preset.labelKey)
     setRunning(true)
     setError("")
     // The card's description goes with its name: the server adds the preset's own palette.
     const started = await startConcepts(text, { id: preset.id, note: t(preset.summaryKey) })
     setRunning(false)
-    if (started && currentRoom()) {
+    if (started === "started" && currentRoom()) {
       // The cards and «Boshqa variant» live on the words tab, with the style's name as the request.
       setPrompt(text)
       setTab("words")
@@ -535,7 +530,7 @@ function RoomAiBuilderSheet({ open, onOpenChange, onSave, roomId, aptId, roomTyp
    */
   function newSource(next: DesignSource) {
     setSource(next)
-    setFurnitureOffByUser(false)
+    setFurnitureOffByUser(!wanted.furniture)
     setRoomsNotice("")
   }
 
@@ -676,7 +671,7 @@ function RoomAiBuilderSheet({ open, onOpenChange, onSave, roomId, aptId, roomTyp
                 key={id}
                 type="button"
                 aria-pressed={wanted[id]}
-                disabled={running}
+                disabled={running || (conceptsRunning && !hasHistory)}
                 onClick={() => setWanted((w) => ({ ...w, [id]: !w[id] }))}
                 className={`inline-flex items-center gap-1 rounded-full border px-3 py-1.5 text-xs font-semibold transition disabled:opacity-60 ${
                   wanted[id] ? "border-[#3B63DE] bg-[#3B63DE]/10 text-[#2F55D4]" : "border-gray-200 bg-white text-gray-500"
@@ -714,7 +709,7 @@ function RoomAiBuilderSheet({ open, onOpenChange, onSave, roomId, aptId, roomTyp
             <div className="space-y-1 pt-1">
               <button
                 type="button"
-                disabled={!!limitNote || running || conceptsRunning || roomsBusy}
+                disabled={!!limitNote || running || conceptsRunning || roomsBusy || !wantsSomething}
                 onClick={() => void presetConcepts(source.id)}
                 className="w-full rounded-full border border-[#3B63DE]/30 bg-[#3B63DE]/10 px-4 py-2 text-sm font-semibold text-[#2F55D4] hover:bg-[#3B63DE]/20 disabled:opacity-60"
               >
@@ -850,7 +845,7 @@ function RoomAiBuilderSheet({ open, onOpenChange, onSave, roomId, aptId, roomTyp
           </article>
         )}
         {concepts && concepts.status !== "fallback" && tab !== "image" && (
-          <AiConceptCards set={concepts} appliedKind={appliedKind} onApply={(v) => void applyVariant(v)} onRetry={(k) => void retryVariant(k)} disabled={roomsBusy} />
+          <AiConceptCards set={concepts} appliedKind={appliedKind} onApply={(v) => void applyVariant(v)} onRetry={(k) => void retryVariant(k)} disabled={roomsBusy || running || !wantsSomething} />
         )}
 
         {error && !running && (
@@ -980,7 +975,7 @@ function RoomAiBuilderSheet({ open, onOpenChange, onSave, roomId, aptId, roomTyp
           {roomsNotice && <p className="text-xs leading-snug text-gray-600">{roomsNotice}</p>}
         </div>
         {undo && concepts && appliedKind && (
-          <AiConceptThumbs set={concepts} appliedKind={appliedKind} onApply={(v) => void applyVariant(v)} disabled={roomsBusy} />
+          <AiConceptThumbs set={concepts} appliedKind={appliedKind} onApply={(v) => void applyVariant(v)} disabled={roomsBusy || running || !wantsSomething} />
         )}
         <div className="ml-auto flex flex-wrap items-center justify-end gap-1">
         {canApplyToRooms && (
