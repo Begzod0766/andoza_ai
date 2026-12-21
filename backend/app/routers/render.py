@@ -22,10 +22,12 @@ from app.models.user import User
 from app.config import settings
 from app.core.storage import delete_file, upload_file
 from app.models.media_job import MediaJob
+from app.models.draft_room import DraftRoom
 from app.models.room import Room
 from app.models.room_render import RoomRender
 from app.services.llm import check_and_increment_budget_for
 from app.services.myarchitect import INTERIOR_LIGHTING
+from app.services.room_daylight import lighting_for
 from app.tasks.media import relight_render, render_room_image, upscale_render
 
 logger = structlog.get_logger(__name__)
@@ -101,6 +103,28 @@ def _require_own_render(user, render_key: str) -> None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Render not found")
 
 
+async def _render_room_geometry(db, user_id, render_key: str) -> dict | None:
+    """The geometry of the room a render was made of — a saved room or a wizard draft — or None
+    when the render has no room (or its room is gone). Best-effort: a failed lookup only means
+    the mood is sent as asked."""
+    try:
+        room_id = (await db.execute(
+            select(RoomRender.room_id).where(RoomRender.key == render_key, RoomRender.user_id == user_id)
+        )).scalar_one_or_none()
+        if room_id is None:
+            return None
+        geometry = (await db.execute(select(Room.geometry).where(Room.id == room_id))).scalar_one_or_none()
+        if geometry is not None:
+            return geometry
+        state = (await db.execute(
+            select(DraftRoom.state).where(DraftRoom.id == room_id, DraftRoom.user_id == user_id)
+        )).scalar_one_or_none()
+        return state.get("geometry") if isinstance(state, dict) else None
+    except Exception as exc:
+        logger.warning("relight_room_lookup_failed", error=str(exc))
+        return None
+
+
 class RelightIn(BaseModel):
     render_key: str
     lighting: str
@@ -123,9 +147,16 @@ async def create_relight(body: RelightIn, current_user: Annotated[User, Depends(
     except Exception as exc:  # BudgetExceededError carries a user-facing Uzbek message
         raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=str(exc)) from exc
 
-    task = relight_render.delay(str(current_user.id), body.render_key, body.lighting)
+    # A room with no window or balcony door gets a lamp-lit mood for a sun mood: relit with
+    # golden_light it came back with window-shaped sun patches on its walls (prod 2026-12-21).
+    # The Studio no longer offers those moods there; older apps still send them.
+    lighting = lighting_for(body.lighting, await _render_room_geometry(db, current_user.id, body.render_key))
+    if lighting != body.lighting:
+        logger.info("relight_no_daylight", asked=body.lighting, lighting=lighting)
+
+    task = relight_render.delay(str(current_user.id), body.render_key, lighting)
     db.add(MediaJob(id=task.id, user_id=current_user.id))
-    logger.info("relight_enqueued", task_id=task.id, user_id=str(current_user.id), lighting=body.lighting)
+    logger.info("relight_enqueued", task_id=task.id, user_id=str(current_user.id), lighting=lighting)
     return {"job_id": task.id}
 
 

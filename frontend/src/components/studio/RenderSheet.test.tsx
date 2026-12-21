@@ -300,11 +300,26 @@ describe('RenderSheet', () => {
     expect(viewerSrc()).toBe('https://s3/r.jpg')
   })
 
+  it('a room with no window offers no sun moods (prod 2026-12-21: sun patches in a windowless room)', async () => {
+    const before = useRoomStore.getState().geometry
+    try {
+      useRoomStore.setState({ geometry: { ...before, walls: before.walls.map((w) => ({ ...w, elements: [] })) } })
+      await renderOnce()
+      expect(screen.queryByRole('button', { name: 'Oltin soat' })).toBeNull()
+      expect(screen.getByRole('button', { name: 'Iliq chiroqlar' })).toBeTruthy()
+
+      useRoomStore.setState({ geometry: { ...before, walls: before.walls.map((w, i) => ({ ...w, elements: i === 0 ? [{ id: 'w', type: 'deraza', width: 1200, height: 1400, sill_height: 900, position: 900 } as never] : [] })) } })
+      expect(await screen.findByRole('button', { name: 'Oltin soat' })).toBeTruthy()
+    } finally {
+      useRoomStore.setState({ geometry: before })
+    }
+  })
+
   it('keeps the render and shows the reason when a relight fails', async () => {
     await renderOnce()
     createRelight.mockRejectedValue(new Error("Bugun AI so'rovlar limiti tugadi."))
 
-    fireEvent.click(screen.getByRole('button', { name: 'Kunduzgi' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Iliq chiroqlar' }))
 
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('limiti tugadi'))
     expect(viewerSrc()).toBe(BIG.url)
