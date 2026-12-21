@@ -89,7 +89,7 @@ export function PlumbingFixtures({ children, optional = false, title = true }: {
               <li key={f.id} className="flex items-center gap-1 rounded-full border border-line py-1 pl-2.5 pr-1.5 text-[11px] text-ink">
                 {f.name}
                 <button type="button" onClick={() => removeFurniture(f.id)} aria-label={t("studio.santexnika.remove_named", { name: f.name })}
-                  className="-my-1 flex h-7 w-7 items-center justify-center rounded-full text-base leading-none text-ink-muted hover:text-red-500">×</button>
+                  className="-my-1 flex h-7 w-7 items-center justify-center rounded-full text-base leading-none text-ink-muted [@media(hover:hover)]:hover:text-red-500">×</button>
               </li>
             ))}
           </ul>

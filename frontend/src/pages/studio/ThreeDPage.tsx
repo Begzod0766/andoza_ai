@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useDropHiddenSelection } from './three-d/useDropHiddenSelection';
+import { useFixtureSelection } from "@/features/studio/fixtureSelection";
 import { useScanHoldsTour } from './three-d/scanTourGate';
 import { nearestWallAlong } from "@/lib/furnitureMount";
 import { CameraBar } from "./three-d/CameraBar";
@@ -690,6 +691,9 @@ export default function ThreeDPage() {
    * user was placing became unreachable.
    */
   function focusSurface(id: string) {
+    // A tap away from a selected rail or machine only lets it go (phone QA 2026-12-21): the ring's own click,
+    // which runs after this one, drops it and opens nothing, so the surface is not lit here either.
+    if (useFixtureSelection.getState().sel) return;
     // Highlight the surface + drop any selected window/door. The design
     // actions themselves now live in the radial menu (openSurfaceMenu), which
     // opens on the same click — so we no longer force the paint panel here.

@@ -6,6 +6,7 @@ import { pageTrailingClick } from "@/lib/trailingClick";
 import { multiTouchGuard } from "@/lib/multiTouchGuard";
 import { itemPressClaimed } from "./pressDrag";
 import { tapNote } from "@/lib/tapDebug";
+import { useFixtureSelection } from "@/features/studio/fixtureSelection";
 
 /**
  * The click that trails a tap on the ring's backdrop is swallowed at the
@@ -159,6 +160,15 @@ export function useSurfaceRadialMenu(
     // The press was a towel rail's, a machine's or the riser's (mobile QA #372 d): the click r3f raycast
     // again reached the wall behind it.
     if (itemPressClaimed()) { tapNote("ring-skip", "an item (pipe, rail, riser) took the press"); return; }
+    // A tap away from a selected rail or machine lets it go and is done, as a tap away from an open ring is
+    // (phone QA 2026-12-21): it opened this surface's ring too, so the next tap, on the wall meant, only
+    // closed that ring on its backdrop and the wall's ring took a second tap. The surface's own click
+    // (focusSurface) leaves it alone for the same reason.
+    if (useFixtureSelection.getState().sel) {
+      useFixtureSelection.getState().select(null);
+      tapNote("ring-skip", "the tap let a rail or machine go");
+      return;
+    }
     // A door or a window: its sheet, once the nearest-surface rule above has said the tap is really its.
     const onOpeningTap = optsRef.current?.onOpeningTap;
     if (onOpeningTap && (surface === "door" || surface === "window") && wallId && elId) {
