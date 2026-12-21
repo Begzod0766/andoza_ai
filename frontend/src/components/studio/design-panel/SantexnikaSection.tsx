@@ -175,12 +175,14 @@ export function SantexnikaSection({ part, bathroom = false }: {
   // A row names its piece and says what it touches (PR2, 2026-11-24): its own controls (water or electric, size,
   // width) are on its card in the 3D, a tap on it there. It is deleted by a press and hold on it there, and by
   // the row's ×, as a fixture in the list above is (phone QA 2026-12-21 F3: the hold alone was found by nobody).
+  // Its red is a mouse's hover only (phone QA after #618): a phone keeps :hover where the finger was, so the next
+  // row's ×, slid up under it once a row went, stayed red.
   const fixtureRow = (sel: FixtureSel, name: string) => (
     <li key={sel.id} aria-label={name} className={rowClass}>
       <span className={nameClass}>{name}</span>
       {clashNote(sel.id)}
       <button type="button" onClick={() => removeFixture(sel)} aria-label={t("studio.santexnika.remove_named", { name })}
-        className="-my-2 -mr-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-lg leading-none text-ink-muted hover:text-red-500">×</button>
+        className="-my-2 -mr-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-lg leading-none text-ink-muted [@media(hover:hover)]:hover:text-red-500">×</button>
     </li>
   );
   const railRows = towelRails.map((r, i) => fixtureRow({ kind: "rail", id: r.id }, numbered(t("studio.santexnika.rail"), i, towelRails.length)));

@@ -72,6 +72,17 @@ describe('SantexnikaSection: Jihozlar, short', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Olib tashlash: Kir yuvish mashinasi' }))
     expect(useRoomStore.getState().washers).toEqual([])
   })
+
+  it("a row's × turns red under a mouse only: a phone keeps :hover on the row slid under the finger (QA after #618)", () => {
+    render(<SantexnikaSection part="jihozlar" bathroom />)
+    fireEvent.click(screen.getByRole('button', { name: "Sochiq quritgich qo'shish" }))
+    fireEvent.click(screen.getByRole('button', { name: "Sochiq quritgich qo'shish" }))
+    for (const x of [screen.getByRole('button', { name: 'Olib tashlash: Sochiq quritgich 1' }), screen.getByRole('button', { name: 'Olib tashlash: Sochiq quritgich 2' })]) {
+      const cls = x.className.split(/\s+/)
+      expect(cls).toContain('[@media(hover:hover)]:hover:text-red-500')
+      expect(cls).not.toContain('hover:text-red-500')
+    }
+  })
 })
 
 describe('SantexnikaSection: Quvurlar, short', () => {
