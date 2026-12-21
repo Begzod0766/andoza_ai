@@ -1,12 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import {
-  MAX_PROMPT_CHARS, PROMPT_GUARDS, PROMPT_LIGHTING, buildRenderPrompt, textureUrls, colourWord, describePiece, hasFurniture, pluralize,
+  MAX_PROMPT_CHARS, PROMPT_GUARDS, PROMPT_LIGHTING, PROMPT_LIGHTING_NO_DAYLIGHT, PROMPT_NO_DAYLIGHT_GUARD, buildRenderPrompt, textureUrls, colourWord, describePiece, hasFurniture, pluralize,
   promptSceneFromStore, type PromptScene,
 } from '@/lib/renderPrompt'
 import { DEFAULT_DESIGN_STATE } from '@/store/roomStore'
 import type { DesignState, Wall } from '@/store/types'
 
-const walls = (n = 4): Wall[] => Array.from({ length: n }, (_, i) => ({ id: String.fromCharCode(65 + i), length: 3000, elements: [] }))
+const opening = (type: 'deraza' | 'eshik' | 'balkon') =>
+  ({ id: type, type, width: 1200, height: 1400, sill_height: 900, position: 900 }) as Wall['elements'][number]
+/** Four walls, a window on the first: most rooms have one, and the daylight prompt needs one. */
+const walls = (n = 4): Wall[] => Array.from({ length: n }, (_, i) => ({ id: String.fromCharCode(65 + i), length: 3000, elements: i === 0 ? [opening('deraza')] : [] }))
+/** Four walls with no opening at all — the quick-form room of prod 2026-12-21. */
+const bareWalls = (): Wall[] => walls().map((w) => ({ ...w, elements: [] }))
 
 function scene(over: Partial<PromptScene> = {}): PromptScene {
   return {
@@ -259,5 +264,40 @@ describe('a photo wallpaper is described from its photo (Anjan, 2026-12-19)', ()
     expect(colourWord('#c3bbb0')).toBe('taupe')
     expect(colourWord('#E7DAC9')).toBe('beige')
     expect(colourWord('#e8e2d6')).toBe('beige')
+  })
+})
+
+describe('a room with no window (prod 2026-12-21: window-shaped sun patches on a windowless room)', () => {
+  it('is lit by its lights, with no word of daylight or windows in the light', () => {
+    const p = buildRenderPrompt(scene({ walls: bareWalls() }))
+    expect(p.startsWith(`photorealistic interior of a living room, ${PROMPT_LIGHTING_NO_DAYLIGHT},`)).toBe(true)
+    expect(PROMPT_LIGHTING_NO_DAYLIGHT).not.toMatch(/daylight|window|sun/i)
+    expect(p).not.toContain('daylight')
+    expect(p).not.toContain(PROMPT_LIGHTING)
+  })
+
+  it('guards against added windows and sun patches, last', () => {
+    const p = buildRenderPrompt(scene({ walls: bareWalls() }))
+    expect(p.endsWith(`${PROMPT_GUARDS}, ${PROMPT_NO_DAYLIGHT_GUARD}`)).toBe(true)
+    expect(PROMPT_NO_DAYLIGHT_GUARD).toContain('no windows')
+    expect(PROMPT_NO_DAYLIGHT_GUARD).toContain('no sunlight patches')
+  })
+
+  it('a door alone lets no daylight in', () => {
+    const doorOnly = bareWalls().map((w, i) => (i === 1 ? { ...w, elements: [opening('eshik')] } : w))
+    expect(buildRenderPrompt(scene({ walls: doorOnly }))).toContain(PROMPT_LIGHTING_NO_DAYLIGHT)
+  })
+
+  it('a window or a balcony door keeps the daylight prompt as it was', () => {
+    const p = buildRenderPrompt(scene())
+    expect(p).toContain(PROMPT_LIGHTING)
+    expect(p.endsWith(PROMPT_GUARDS)).toBe(true)
+    expect(p).not.toContain(PROMPT_NO_DAYLIGHT_GUARD)
+    const balcony = bareWalls().map((w, i) => (i === 2 ? { ...w, elements: [opening('balkon')] } : w))
+    expect(buildRenderPrompt(scene({ walls: balcony }))).toContain(PROMPT_LIGHTING)
+  })
+
+  it('a room with no walls known yet keeps the daylight prompt', () => {
+    expect(buildRenderPrompt(scene({ walls: [] }))).toContain(PROMPT_LIGHTING)
   })
 })

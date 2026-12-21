@@ -13,6 +13,7 @@ import type { LightingMood } from "@/lib/api"
 import { buildRenderPrompt, hasFurniture, promptSceneFromStore, textureUrls } from "@/lib/renderPrompt"
 import { sampleTextureProfiles, type TextureProfile } from "@/lib/textureColour"
 import { useRoomStore } from "@/store/roomStore"
+import { hasDaylight, moodsFor } from "@/lib/daylight"
 
 type Phase = "idle" | "capturing" | "rendering" | "relighting" | "upscaling" | "done" | "error"
 
@@ -295,6 +296,10 @@ export function RenderSheet({
   const followingUp = phase === "relighting" || phase === "upscaling" // a change to a finished render
   const busy = phase === "capturing" || phase === "rendering" || followingUp
   const done = !!current && (phase === "done" || followingUp)
+  // A room with no window or balcony door gets no sun moods: relit with one, it came back with
+  // window-shaped sun patches on its walls (prod 2026-12-21).
+  const daylight = useRoomStore((s) => hasDaylight(s.geometry.walls))
+  const moods = moodsFor(LIGHTING_MOODS, daylight)
 
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
@@ -420,7 +425,7 @@ export function RenderSheet({
             {done && (
               <div>
                 <div role="group" aria-label={t("render.yoritish")} className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
-                  {LIGHTING_MOODS.map((mood) => (
+                  {moods.map((mood) => (
                     <button
                       key={mood}
                       onClick={() => relight(mood)}

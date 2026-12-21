@@ -19,6 +19,7 @@ import { lightType } from '@/lib/lightCatalog'
 import { isHidden } from '@/lib/ownedItems'
 import type { TextureProfile } from '@/lib/textureColour'
 import { guessRoomType, isRoomType } from '@/lib/roomType'
+import { hasDaylight } from '@/lib/daylight'
 import { resolveWallCovering, type DesignState, type PlacedFurniture, type PlacedLight, type Wall, type WallCovering } from '@/store/types'
 
 /** The backend's `_MAX_PROMPT_CHARS` (routers/render.py) and the textarea's maxLength. */
@@ -28,6 +29,13 @@ export const MAX_PROMPT_CHARS = 2000
  *  on and little daylight, and rooms came out dark (renders 2026-12-13). A mood the user wants
  *  is a relight of the finished render, so the first render is always the bright daytime one. */
 export const PROMPT_LIGHTING = 'bright natural daylight from the windows, well-lit, bright and airy'
+
+/** The same, for a room with no window or balcony door (lib/daylight): told "daylight from the
+ *  windows", the service painted window-shaped sun patches on its walls (prod, 2026-12-21). */
+export const PROMPT_LIGHTING_NO_DAYLIGHT = 'lit by the ceiling lights and lamps, well-lit, bright and even indoor light'
+
+/** Added to the guards for a room with no window or balcony door. */
+export const PROMPT_NO_DAYLIGHT_GUARD = 'no windows, no sunlight patches on the walls or floor'
 
 /** Always last: what the service kept getting wrong (render review 2026-12-12). */
 export const PROMPT_GUARDS =
@@ -464,9 +472,10 @@ export function buildRenderPrompt(scene: PromptScene): string {
     : ' with no light fixtures'
   const ceiling = `${ceilingColour} ${glossy}${CEILING_WORDS[design.id] ?? 'ceiling'}${strip}${fixtures}`
 
+  const daylight = hasDaylight(scene.walls)
   const head = [
     `photorealistic interior of a ${room}`,
-    PROMPT_LIGHTING,
+    daylight ? PROMPT_LIGHTING : PROMPT_LIGHTING_NO_DAYLIGHT,
     wallsPhrase(scene.walls, ds, scene.textureColours, scene.textureProfiles),
     floorPhrase(ds),
     ceiling,
@@ -476,7 +485,7 @@ export function buildRenderPrompt(scene: PromptScene): string {
   if (openings) head.push(openings)
 
   const items = furniture.length ? tally(furniture) : ['empty room with no furniture']
-  const tail = PROMPT_GUARDS
+  const tail = daylight ? PROMPT_GUARDS : `${PROMPT_GUARDS}, ${PROMPT_NO_DAYLIGHT_GUARD}`
 
   // The furniture list is what grows; drop from its end until the whole fits. Every other part
   // is a fixed handful of words.
