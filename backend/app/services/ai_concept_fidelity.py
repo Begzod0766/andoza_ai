@@ -9,7 +9,7 @@ from app.services.ai_designer import (
 )
 from app.services.ai_design_shop import Wanted, closest, floor_entry
 from app.services.ai_design_text import describe_plan
-from app.services.product_description import match_distance
+from app.services.product_description import color_name, match_distance
 
 # Check the product itself: vision sometimes labels a second coffee table "decor" or a hall mirror "TV".
 _ROLE = {
@@ -110,17 +110,28 @@ def align_furniture(plan: dict, prompt: str, room: dict, furniture: list[dict], 
             plan.setdefault("warnings", []).append(f"Mos mahsulot topilmadi: {ROLE_NAMES_UZ[role]}")
             continue
         want = current.get("want_color")
-        if role == "sofa" and re.search(r"(?:bej|beige|беж\w*)\s+(?:divan|sofa|диван)", prompt, re.I):
+        beige_sofa = role == "sofa" and re.search(r"(?:bej|beige|беж\w*)\s+(?:divan|sofa|диван)", prompt, re.I)
+        if beige_sofa:
             want = "#dccbb4"
 
         def rank(item):
             w = item.get("footprint_w") or 0
-            colour = min((match_distance(want, c) for c in item.get("colors") or [] if want), default=40)
+            colors = item.get("colors") or []
+            # The third swatch may only be a small cushion or the legs.
+            # It must not make bright orange upholstery win a neutral request.
+            if role == "sofa":
+                colors = colors[:1]
+            colour = min((match_distance(want, c) for c in colors if want), default=40)
             return (role == "sofa" and not _SMALL.search(prompt) and w < 180,
                     role == "tv_unit" and w > 250, role == "coffee_table" and w > 115,
                     colour, str(item["id"]) != str(current.get("id")), item.get("price_uzs") or 0)
 
         match = min(options, key=rank)
+        if beige_sofa and match.get("colors"):
+            shade = match["colors"][0]
+            if match_distance(want, shade) > 12:
+                note = f"Bej rangga mos divan topilmadi. Katalogdan {color_name(shade)} divan tanlandi."
+                plan["image_notes"] = " ".join(filter(None, [note, plan.get("image_notes")]))
         if str(match["id"]) != str(current.get("id")):
             selected[role] = [{"id": str(match["id"]), "role": role, "colors": match.get("colors") or [],
                                "name": display_name(match["name_uz"], match.get("category"), match.get("colors"))}]
