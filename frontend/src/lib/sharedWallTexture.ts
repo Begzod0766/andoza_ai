@@ -46,7 +46,7 @@ export function textureThumbProps(url: string): { src: string; crossOrigin: 'ano
 
 const _texCache    = new Map<string, TexEntry>();
 const _texPending  = new Set<string>();
-const _texWaiters  = new Map<string, Array<(e: TexEntry) => void>>();
+const _texWaiters  = new Map<string, Array<{ onLoaded: (e: TexEntry) => void; onError: () => void }>>();
 
 /** Synchronous cache read — lets a remounting Wall show an already-loaded
  *  texture immediately instead of a one-frame flash of no texture while
@@ -64,7 +64,8 @@ export function requestSharedTexture(
   if (cached) { onLoaded(cached); return () => {}; }
 
   if (!_texWaiters.has(url)) _texWaiters.set(url, []);
-  _texWaiters.get(url)!.push(onLoaded);
+  const waiter = { onLoaded, onError };
+  _texWaiters.get(url)!.push(waiter);
 
   if (!_texPending.has(url)) {
     _texPending.add(url);
@@ -80,14 +81,14 @@ export function requestSharedTexture(
         const entry: TexEntry = { tex: t, aspect };
         _texCache.set(url, entry);
         _texPending.delete(url);
-        for (const cb of _texWaiters.get(url) ?? []) cb(entry);
+        for (const cb of _texWaiters.get(url) ?? []) cb.onLoaded(entry);
         _texWaiters.delete(url);
       },
       undefined,
       (err) => {
         console.warn('[WallTexture] load failed:', err);
         _texPending.delete(url);
-        for (const _ of _texWaiters.get(url) ?? []) onError();
+        for (const cb of _texWaiters.get(url) ?? []) cb.onError();
         _texWaiters.delete(url);
       },
     );
@@ -96,7 +97,7 @@ export function requestSharedTexture(
   return () => {
     const list = _texWaiters.get(url);
     if (list) {
-      const idx = list.indexOf(onLoaded);
+      const idx = list.indexOf(waiter);
       if (idx >= 0) list.splice(idx, 1);
     }
   };
