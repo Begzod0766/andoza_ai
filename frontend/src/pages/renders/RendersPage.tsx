@@ -7,6 +7,7 @@ import { Download, ImageOff, X } from "lucide-react";
 import { listAllRenders, type SavedRenderWithRoom } from "@/lib/api";
 import { intlLocale } from "@/i18n";
 import { Panel } from "@/components/ui/Panel";
+import { AiEstimateNote } from "@/components/studio/AiEstimateNote";
 
 const PAGE = 24;
 
@@ -54,7 +55,10 @@ export default function RendersPage() {
                 aria-label={`${roomName(r)}, ${date(r.created_at)}`}
                 className="group block w-full overflow-hidden rounded-2xl border border-line bg-card text-left shadow-panel"
               >
-                <img src={r.url} alt="" loading="lazy" className="aspect-[4/3] w-full object-cover transition-transform group-hover:scale-[1.02]" />
+                <span className="relative block overflow-hidden">
+                  <img src={r.url} alt="" loading="lazy" className="aspect-[4/3] w-full object-cover transition-transform group-hover:scale-[1.02]" />
+                  <AiEstimateNote className="pointer-events-none absolute left-1.5 top-1.5 max-w-[calc(100%-12px)]" />
+                </span>
                 <span className="block px-3 py-2">
                   <span className="block truncate text-sm font-semibold text-ink">{roomName(r)}</span>
                   <span className="block text-xs text-ink-muted">{date(r.created_at)}</span>
@@ -88,6 +92,7 @@ export default function RendersPage() {
             {open && (
               <>
                 <img src={open.url} alt={roomName(open)} className="max-h-[70vh] w-full bg-black object-contain" />
+                <AiEstimateNote variant="line" className="px-3 pt-3" />
                 <div className="flex flex-wrap items-center gap-2 p-3">
                   <Dialog.Title className="mr-auto min-w-0 truncate text-sm font-semibold text-ink">
                     {roomName(open)} · {date(open.created_at)}

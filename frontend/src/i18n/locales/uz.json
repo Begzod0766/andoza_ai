@@ -2108,6 +2108,8 @@
     "xato": "Model yaratilmadi"
   },
   "render": {
+    "taxminiy": "Taxminiy vizualizatsiya",
+    "taxminiy_izoh": "AI chizgan rasm: oboy rangi va naqshi aynan bir xil chiqmasligi mumkin. Aniq ko'rinish — Studio'dagi 3D.",
     "yangi": "Yangi render",
     "kamera_kerak": "360 kamerani tanlang — yangi render shu kameradan olinadi",
     "kadr": {

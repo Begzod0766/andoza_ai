@@ -67,7 +67,7 @@ describe('SellerWallpapers', () => {
     fireEvent.change(screen.getByLabelText('Rulon uzunligi (m)'), { target: { value: '10' } })
     expect(save).toBeEnabled()
     fireEvent.click(save)
-    await waitFor(() => expect(api.uploadMyWallpaper).toHaveBeenCalledWith({ file, name: 'Gul', priceUzs: 120000, widthCm: 106, totalLengthM: 10, rapportCm: null }))
+    await waitFor(() => expect(api.uploadMyWallpaper).toHaveBeenCalledWith({ file, name: 'Gul', priceUzs: 120000, widthCm: 106, totalLengthM: 10, rapportCm: null, brightnessMode: 'auto' }))
     expect(await screen.findByText("Admin tasdiqlagach Studio'da ko'rinadi.")).toBeInTheDocument()
   })
 
@@ -115,7 +115,7 @@ describe('SellerWallpapers', () => {
     fireEvent.change(screen.getByLabelText('Rapport (sm, ixtiyoriy)'), { target: { value: '64' } })
     expect(save).toBeEnabled()
     fireEvent.click(save)
-    await waitFor(() => expect(api.uploadMyWallpaper).toHaveBeenCalledWith({ file, name: 'Gul', priceUzs: 120000, widthCm: 53, totalLengthM: 10, rapportCm: 64 }))
+    await waitFor(() => expect(api.uploadMyWallpaper).toHaveBeenCalledWith({ file, name: 'Gul', priceUzs: 120000, widthCm: 53, totalLengthM: 10, rapportCm: 64, brightnessMode: 'auto' }))
   })
 
   it('shows a shop-removed row as removed, not rejected, and restores it by saving it as it is', async () => {
@@ -168,7 +168,7 @@ describe('SellerWallpapers', () => {
     fireEvent.click(screen.getByRole('radio', { name: '106 sm' }))
     fireEvent.change(screen.getByLabelText('Rulon uzunligi (m)'), { target: { value: '10' } })
     fireEvent.click(screen.getByRole('button', { name: 'Saqlash' }))
-    await waitFor(() => expect(api.uploadMyWallpaper).toHaveBeenCalledWith({ file, name: 'Gul', priceUzs: 1250000, widthCm: 106, totalLengthM: 10, rapportCm: null }))
+    await waitFor(() => expect(api.uploadMyWallpaper).toHaveBeenCalledWith({ file, name: 'Gul', priceUzs: 1250000, widthCm: 106, totalLengthM: 10, rapportCm: null, brightnessMode: 'auto' }))
   })
 
   it('keeps the price whole: a typed decimal part never gets in', async () => {
@@ -338,13 +338,14 @@ describe('SellerWallpapers', () => {
       renderIt({ openNew: true })
       const file = await pickPhoto()
       await waitFor(() => expect(screen.getByRole('slider')).toHaveValue('1.55'))
-      expect(api.suggestWallpaperBrightness).toHaveBeenCalledWith(file, undefined)
+      expect(api.suggestWallpaperBrightness).toHaveBeenCalledWith(file, undefined, undefined)
       expect(screen.getByText('Avto')).toBeInTheDocument()
       expect(screen.getByRole('button', { name: 'Avtoga qaytarish' })).toBeDisabled()
       fillRest()
       fireEvent.click(screen.getByRole('button', { name: 'Saqlash' }))
       await waitFor(() => expect(api.uploadMyWallpaper).toHaveBeenCalled())
       expect(api.uploadMyWallpaper.mock.calls[0][0]).not.toHaveProperty('brightness')
+      expect(api.uploadMyWallpaper.mock.calls[0][0]).toMatchObject({ brightnessMode: 'auto' })
     })
 
     it('a moved slider is the shop\'s own value: sent, and «Avtoga qaytarish» brings the suggestion back', async () => {
@@ -365,7 +366,7 @@ describe('SellerWallpapers', () => {
       fireEvent.change(slider, { target: { value: '1' } })
       fillRest()
       fireEvent.click(screen.getByRole('button', { name: 'Saqlash' }))
-      await waitFor(() => expect(api.uploadMyWallpaper).toHaveBeenCalledWith(expect.objectContaining({ brightness: 1 })))
+      await waitFor(() => expect(api.uploadMyWallpaper).toHaveBeenCalledWith(expect.objectContaining({ brightness: 1, brightnessMode: 'manual' })))
     })
 
     it('asks again for an evened-out photo when «Fotoni tekislash» is switched on', async () => {
@@ -375,7 +376,7 @@ describe('SellerWallpapers', () => {
       const file = await pickPhoto()
       await waitFor(() => expect(api.suggestWallpaperBrightness).toHaveBeenCalledTimes(1))
       fireEvent.click(screen.getByRole('switch', { name: 'Fotoni tekislash' }))
-      await waitFor(() => expect(api.suggestWallpaperBrightness).toHaveBeenLastCalledWith(file, true))
+      await waitFor(() => expect(api.suggestWallpaperBrightness).toHaveBeenLastCalledWith(file, true, undefined))
     })
 
     it('shows an old oboy\'s own value, and «Avtoga qaytarish» asks the server for its suggestion', async () => {
@@ -390,7 +391,7 @@ describe('SellerWallpapers', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Saqlash' }))
       await waitFor(() => expect(api.updateMyWallpaper).toHaveBeenCalled())
       const sent = api.updateMyWallpaper.mock.calls[0][1]
-      expect(sent).toMatchObject({ autoBrightness: true })
+      expect(sent).toMatchObject({ brightnessMode: 'auto' })
       expect(sent).not.toHaveProperty('brightness')
     })
 
@@ -405,7 +406,49 @@ describe('SellerWallpapers', () => {
       await waitFor(() => expect(api.updateMyWallpaper).toHaveBeenCalled())
       const sent = api.updateMyWallpaper.mock.calls[0][1]
       expect(sent).not.toHaveProperty('brightness')
-      expect(sent).not.toHaveProperty('autoBrightness')
+      expect(sent).not.toHaveProperty('brightnessMode')
+    })
+
+    // Review 2026-12-21, 03: a value picked by hand that equals the suggestion is the shop's own.
+    it('sends «manual» when the shop picks exactly the suggested value by hand', async () => {
+      api.listMyWallpapers.mockResolvedValue([])
+      api.suggestWallpaperBrightness.mockResolvedValue(1.55)
+      api.uploadMyWallpaper.mockResolvedValue(wp({ status: 'pending' }))
+      renderIt({ openNew: true })
+      await pickPhoto()
+      const slider = await screen.findByRole('slider')
+      await waitFor(() => expect(slider).toHaveValue('1.55'))
+      fireEvent.change(slider, { target: { value: '1.2' } })
+      fireEvent.change(slider, { target: { value: '1.55' } })
+      expect(screen.queryByText('Avto')).toBeNull()
+      fillRest()
+      fireEvent.click(screen.getByRole('button', { name: 'Saqlash' }))
+      await waitFor(() => expect(api.uploadMyWallpaper).toHaveBeenCalled())
+      expect(api.uploadMyWallpaper.mock.calls[0][0]).toMatchObject({ brightness: 1.55, brightnessMode: 'manual' })
+    })
+
+    it('an oboy on its suggestion, moved off and back by hand, is sent as «manual» with no new value', async () => {
+      api.listMyWallpapers.mockResolvedValue([wp({ brightness: 1.4, brightness_auto: 1.4, brightness_is_auto: true })])
+      api.updateMyWallpaper.mockResolvedValue(wp())
+      renderIt()
+      fireEvent.click(await screen.findByRole('button', { name: 'Tahrirlash' }))
+      const slider = await screen.findByRole('slider')
+      fireEvent.change(slider, { target: { value: '1.2' } })
+      fireEvent.change(slider, { target: { value: '1.4' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Saqlash' }))
+      await waitFor(() => expect(api.updateMyWallpaper).toHaveBeenCalled())
+      const sent = api.updateMyWallpaper.mock.calls[0][1]
+      expect(sent).toMatchObject({ brightnessMode: 'manual' })
+      expect(sent).not.toHaveProperty('brightness')
+    })
+
+    it('an edit\'s new photo asks for the suggestion with the oboy\'s id', async () => {
+      api.listMyWallpapers.mockResolvedValue([wp({ status: 'pending' })])
+      api.suggestWallpaperBrightness.mockResolvedValue(1.2)
+      renderIt()
+      fireEvent.click(await screen.findByRole('button', { name: 'Tahrirlash' }))
+      const file = await pickPhoto()
+      await waitFor(() => expect(api.suggestWallpaperBrightness).toHaveBeenCalledWith(file, undefined, 'w1'))
     })
   })
 })

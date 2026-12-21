@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import * as THREE from 'three'
 import type { Material } from '@/lib/api/materials'
 import {
   shopFaceSizeMm, shopFloorPattern, shopTileSizeMm, shopWallTileCovering, wallpaperRepeatX, wallpaperRepeatY, withoutShopFloorFace,
@@ -162,5 +163,22 @@ describe('wallpaperRepeatY', () => {
     expect(wallpaperRepeatY(53, 0, 1)).toBe(1)
     expect(wallpaperRepeatY(53, 64, null)).toBe(1)
     expect(wallpaperRepeatY(53, 900, 1)).toBe(1)
+  })
+})
+
+// Review 2026-12-21, 07: one image is one roll width, so a wall takes (its length / the roll's width)
+// images across. WallComponents builds the wall's UV with setUvTransform(…, wallLengthM * repeatX, …):
+// the same transform here, read back as the number of repeats across the wall.
+describe('repeats across a wall (WallComponents planar UV)', () => {
+  const across = (wallM: number, widthCm: number) =>
+    new THREE.Matrix3().setUvTransform(0, 0, wallM * wallpaperRepeatX(widthCm), 2.7, 0, 0.5, 0.5).elements[0]
+
+  it('a 3.18 m wall takes 6 repeats of a 53 cm roll and 3 of a 106 cm roll', () => {
+    expect(across(3.18, 53)).toBeCloseTo(6, 9)
+    expect(across(3.18, 106)).toBeCloseTo(3, 9)
+  })
+
+  it('a roll width the seller did not give falls back to one image per metre', () => {
+    expect(across(3.18, Number.NaN)).toBeCloseTo(3.18, 9)
   })
 })
