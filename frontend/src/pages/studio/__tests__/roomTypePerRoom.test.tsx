@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, waitFor, act } from '@testing-library/react'
+import { screen, fireEvent, render, waitFor, act } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom'
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query'
+import { ApiError } from '@/lib/api/client'
 import { useRoomStore } from '@/store/roomStore'
 
 vi.mock('@/components/ui/ConfirmDialog', () => ({ useConfirm: () => vi.fn() }))
@@ -31,7 +32,7 @@ function room(id: string, room_type: string | null): ServerRoom {
   }
 }
 
-const getRoom = vi.fn(async (id: string) => structuredClone(server[id]))
+const getRoom = vi.fn(async (id: string, _signal: AbortSignal) => structuredClone(server[id]))
 const updateRoom = vi.fn(async (id: string, data: Record<string, unknown>) => {
   const r = server[id]
   if ('room_type' in data) r.room_type = data.room_type as string | null
@@ -41,7 +42,7 @@ const updateRoom = vi.fn(async (id: string, data: Record<string, unknown>) => {
 })
 vi.mock('@/lib/api', async (orig) => ({
   ...(await orig<typeof import('@/lib/api')>()),
-  getRoom: (id: string) => getRoom(id),
+  getRoom: (id: string, signal: AbortSignal) => getRoom(id, signal),
   updateRoom: (id: string, data: Record<string, unknown>) => updateRoom(id, data),
 }))
 
@@ -103,7 +104,7 @@ describe('each room of a flat keeps its own type', () => {
     getRoom.mockImplementationOnce(() => new Promise((res) => { arrive = res }))
 
     renderStudio('B')
-    await waitFor(() => expect(getRoom).toHaveBeenCalledWith('B'))
+    await waitFor(() => expect(getRoom).toHaveBeenCalledWith('B', expect.any(AbortSignal)))
     expect(useRoomStore.getState().roomType).not.toBe('oshxona')
 
     act(() => arrive(structuredClone(server.B)))
@@ -116,11 +117,45 @@ describe('each room of a flat keeps its own type', () => {
     await waitFor(() => expect(useRoomStore.getState().roomId).toBe('A'))
     getRoom.mockImplementationOnce(() => Promise.reject(new Error('HTTP 502')))
     act(() => openFromMenu('B'))
-    await waitFor(() => expect(getRoom).toHaveBeenCalledWith('B'))
+    await waitFor(() => expect(getRoom).toHaveBeenCalledWith('B', expect.any(AbortSignal)))
     updateRoom.mockClear()
     // The store still holds room A; an edit now must not be written to room B's URL.
     act(() => useRoomStore.getState().setDesignState({ floorType: 'tile' }))
     await new Promise((r) => setTimeout(r, 2400))
     expect(updateRoom.mock.calls.filter(([id]) => id === 'B')).toEqual([])
   }, 10_000)
+})
+
+describe('studio room loading', () => {
+  it.each([404, 500])('hides previous room on JSON HTTP %s and retries the requested id', async (status) => {
+    renderStudio('A')
+    await screen.findByText('scene')
+    getRoom.mockRejectedValueOnce(new ApiError('{"detail":"Room not found"}', status))
+    act(() => openFromMenu('B'))
+    const alert = await screen.findByRole('alert')
+    if (status === 404) expect(alert).toHaveTextContent(/topilmadi/i)
+    else expect(alert).not.toHaveTextContent(/topilmadi/i)
+    expect(screen.queryByText('scene')).not.toBeInTheDocument()
+    expect(screen.queryByText('Mening xonam')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /Qayta urinish/i }))
+    await screen.findByText('scene')
+    expect(useRoomStore.getState().roomId).toBe('B')
+  })
+
+  it('aborts at five seconds even if the API promise never settles', async () => {
+    vi.useFakeTimers()
+    try {
+      getRoom.mockImplementationOnce(() => new Promise(() => {}))
+      renderStudio('B')
+      const signal = getRoom.mock.calls[0][1]
+      await act(async () => { await vi.advanceTimersByTimeAsync(4999) })
+      expect(signal.aborted).toBe(false)
+      await act(async () => { await vi.advanceTimersByTimeAsync(10) })
+      expect(signal.aborted).toBe(true)
+      expect(screen.getByRole('alert')).toBeInTheDocument()
+      expect(screen.queryByText('scene')).not.toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })

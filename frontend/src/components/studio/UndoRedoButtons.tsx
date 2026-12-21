@@ -8,7 +8,7 @@ import { redoRoom, undoRoom, useRoomHistory } from "@/lib/roomHistory";
  * phone's 3D, in its bottom row under the thumb (spec 2026-12-01) — 44 px, on a card that stands
  * out from the scene.
  */
-export function UndoRedoButtons({ floating = false }: { floating?: boolean }) {
+export function UndoRedoButtons({ floating = false, disabled = false }: { floating?: boolean; disabled?: boolean }) {
   const { t } = useTranslation();
   const { canUndo, canRedo } = useRoomHistory();
   const cls = floating
@@ -16,10 +16,10 @@ export function UndoRedoButtons({ floating = false }: { floating?: boolean }) {
     : "w-10 h-10 rounded-full bg-card-soft text-ink flex items-center justify-center flex-shrink-0 transition-colors hover:bg-line disabled:opacity-35 disabled:hover:bg-card-soft";
   return (
     <div className="flex items-center gap-1 flex-shrink-0">
-      <button type="button" className={cls} disabled={!canUndo} onClick={() => undoRoom()} aria-label={t("studio.page.undo")} title={t("studio.page.undo")}>
+      <button type="button" className={cls} disabled={disabled || !canUndo} onClick={() => undoRoom()} aria-label={t("studio.page.undo")} title={t("studio.page.undo")}>
         <Undo2 size={18} aria-hidden="true" />
       </button>
-      <button type="button" className={cls} disabled={!canRedo} onClick={() => redoRoom()} aria-label={t("studio.page.redo")} title={t("studio.page.redo")}>
+      <button type="button" className={cls} disabled={disabled || !canRedo} onClick={() => redoRoom()} aria-label={t("studio.page.redo")} title={t("studio.page.redo")}>
         <Redo2 size={18} aria-hidden="true" />
       </button>
     </div>

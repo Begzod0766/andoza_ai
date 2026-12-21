@@ -61,6 +61,18 @@ describe('CameraBar', () => {
     expect(screen.queryByText(/qotirilgan/)).toBeNull()
   })
 
+  it.each([
+    [null, '360° dan chiqish'],
+    [2, 'Kameradan chiqish'],
+  ] as const)('returns to the free view from station %s without opening the menu', (station, label) => {
+    const onPick = vi.fn()
+    const { rerender } = render(<CameraBar {...props({ panorama: station === null, cameraStation: station, onPick })} />)
+    fireEvent.click(screen.getByRole('button', { name: label }))
+    expect(onPick).toHaveBeenCalledWith(station)
+    rerender(<CameraBar {...props()} />)
+    expect(screen.queryByRole('button', { name: label })).toBeNull()
+  })
+
   it('opens the gallery from "My renders" once a camera is chosen (the free view has it as a ⋮ row)', () => {
     const onOpenGallery = vi.fn()
     const { rerender } = render(<CameraBar {...props({ onOpenGallery })} />)
@@ -87,6 +99,7 @@ describe('CameraBar under the header', () => {
     render(<CameraBar {...props({ panorama: true })} />)
     const bar = screen.getByTestId('camera-bar')
     expect(bar.className).toMatch(/\btop-16\b/)
+    expect(bar.className).toContain('pt-6')
     expect(bar.className).not.toMatch(/\bbottom-5\b/)
     expect(row().className).not.toMatch(/flex-wrap-reverse/)
     expect(screen.getByRole('button', { name: 'Render — kredit sarflanadi' })).toBeInTheDocument()

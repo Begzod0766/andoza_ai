@@ -16,14 +16,13 @@ vi.mock("@/lib/api/materials", () => ({
   getMaterials: vi.fn((params: { smeta_key?: string }) => Promise.resolve(params.smeta_key === "natyajnoy" ? [FILM] : [])),
 }));
 
-function renderPanel(syncToApi = vi.fn()) {
+function renderPanel() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={queryClient}>
-      <CeilingTargetPanel syncToApi={syncToApi} />
+      <CeilingTargetPanel />
     </QueryClientProvider>,
   );
-  return syncToApi;
 }
 
 describe("CeilingTargetPanel: a shop's stretch film", () => {
@@ -34,12 +33,13 @@ describe("CeilingTargetPanel: a shop's stretch film", () => {
   });
 
   it("picking a film sets the ceiling's finish and colour from it", async () => {
-    const sync = renderPanel();
+    renderPanel();
+    useRoomStore.getState().markSaved();
     fireEvent.click(await screen.findByRole("option", { name: /MSD Premium krem/ }));
+    expect(useRoomStore.getState().isDirty).toBe(true);
     expect(useRoomStore.getState().surfaces["smeta:natyajnoy"]).toBe("film-1");
     const ceiling = useRoomStore.getState().designState.ceiling;
     expect(ceiling).toEqual({ design: "stretch", settings: { finish: "glossy", color: "#F0E6D2" } });
-    expect(sync).toHaveBeenLastCalledWith(expect.objectContaining({ ceiling }));
     // The film's own colour is not a preset: it shows as a swatch of its own, selected.
     expect(screen.getByRole("option", { name: "#F0E6D2" }).getAttribute("aria-selected")).toBe("true");
   });

@@ -525,3 +525,24 @@ textarea,
   55%     { opacity: 0.9; transform: scale(0.5); }
   100%    { opacity: 0; transform: scale(1.8); }
 }
+
+/* Resize the actual R3F viewport so projection and picking stay aligned
+   while a light is being adjusted. */
+.studio-no-select {
+  --light-sheet: 42vh;
+  --light-side: min(42vw, 360px);
+}
+@supports (height: 1dvh) {
+  .studio-no-select { --light-sheet: 42dvh; }
+}
+[data-light-preview] { margin-bottom: var(--light-sheet); }
+[data-light-controls] { height: var(--light-sheet); }
+@media (orientation: landscape) and (max-height: 540px) {
+  [data-light-preview] { margin-bottom: 0; margin-right: var(--light-side); }
+  [data-light-controls] {
+    left: auto;
+    width: var(--light-side);
+    height: calc(100% - 84px);
+    max-height: none;
+  }
+}

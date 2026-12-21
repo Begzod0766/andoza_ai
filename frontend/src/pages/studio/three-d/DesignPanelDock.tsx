@@ -73,6 +73,7 @@ export function DesignPanelDock({
   return (
     <div
       data-testid="design-panel-mobile"
+      data-light-controls={activePhase === "chiroq" || undefined}
       // The wall ring's full-screen layer stops at this sheet's top, so a swipe in the sheet scrolls it
       // instead of turning the ring (phone QA 2026-12-07 #2; SurfaceRadialMenu).
       data-radial-exempt=""

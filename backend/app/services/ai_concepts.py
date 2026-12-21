@@ -80,31 +80,31 @@ class Concept:
 # different colour family so it never repeats another of the set.
 _SPARE: dict[str, list[dict]] = {
     "safe": [
-        {"name": "Iliq oq va eman", "idea": "Iliq oq devorlar, och eman pol va yumshoq tabiiy yorug'lik.",
+        {"name": "Oq devor va eman", "idea": "Tabiiy yorug'lik oq devorlar va och rangli eman polga iliq tus beradi.",
          "palette": ["#f3efe7", "#d8c3a5", "#8b6b4a"], "wall": {"kind": "paint", "color": "#f3efe7", "pattern": None},
          "floor": {"category": "laminat", "color": "#c8a77e"},
          "image_prompt": "a calm room with warm white walls, light oak floor, soft daylight, linen textiles"},
-        {"name": "Kulrang-bej sokinlik", "idea": "Och kulrang-bej devorlar va o'rtacha yong'oq rang pol.",
+        {"name": "Sokin bej tuslari", "idea": "Kulrangga moyil och bej devorlar yong'oq rangidagi parket bilan uyg'unlashadi.",
          "palette": ["#e4ddd3", "#b9aa98", "#6d5a48"], "wall": {"kind": "paint", "color": "#e4ddd3", "pattern": None},
          "floor": {"category": "parket", "color": "#9a7656"},
          "image_prompt": "a cosy room with greige walls, walnut-tone parquet floor, simple modern furniture"},
     ],
     "bold": [
-        {"name": "Zumrad va guruch", "idea": "Chuqur zumrad aksent devor, iliq yog'och pol va guruch detallar.",
+        {"name": "Zumrad va jez", "idea": "To'q zumrad rangli devor fonida jez bezaklar va yog'och pol yanada ajralib turadi.",
          "palette": ["#1f5e4f", "#e9e2d4", "#b08a4a"], "wall": {"kind": "paint", "color": "#1f5e4f", "pattern": None},
          "floor": {"category": "parket", "color": "#7a5634"},
          "image_prompt": "a bold room with deep emerald green walls, dark wood floor, brass accents, velvet sofa"},
-        {"name": "Ko'k va xantal", "idea": "To'q ko'k devorlar va xantal rang aksentlar bilan kuchli kontrast.",
+        {"name": "Ko'k va xantal rangi", "idea": "To'q ko'k devorlar fonida xantal rangidagi bezaklar ko'zga tashlanadi.",
          "palette": ["#24345c", "#d9a53a", "#efe9de"], "wall": {"kind": "paint", "color": "#24345c", "pattern": None},
          "floor": {"category": "laminat", "color": "#b58e62"},
          "image_prompt": "a high-contrast room with navy blue walls, mustard yellow accents, honey oak floor"},
     ],
     "unexpected": [
-        {"name": "Terrakota va shalfey", "idea": "Terrakota devor va shalfey yashil — kutilmagan, lekin iliq juftlik.",
+        {"name": "G'isht rang va yashil", "idea": "G'isht rangidagi devor mayin kulrang-yashil matolar bilan uyg'unlashadi.",
          "palette": ["#b8644a", "#9caf88", "#efe6da"], "wall": {"kind": "paint", "color": "#b8644a", "pattern": None},
          "floor": {"category": "plitka", "color": "#d9cbb8"},
          "image_prompt": "an unexpected room with terracotta walls, sage green textiles, pale stone tile floor"},
-        {"name": "Naqshli oboy va yog'och", "idea": "Geometrik naqshli oboy tabiiy yog'och pol bilan uyg'unlashadi.",
+        {"name": "Naqshli gulqog'oz va yog'och", "idea": "Geometrik naqshli gulqog'oz tabiiy yog'och pol bilan uyg'unlashadi.",
          "palette": ["#d8cfc0", "#4f6d7a", "#a47b55"], "wall": {"kind": "wallpaper", "color": "#d8cfc0", "pattern": "geometric"},
          "floor": {"category": "laminat", "color": "#a47b55"},
          "image_prompt": "a room with geometric patterned wallpaper in muted blue and beige, natural wood floor"},
@@ -149,14 +149,19 @@ def shop_brief(shop: ShopCatalog | None) -> str:
 _SYSTEM = (
     "Siz tajribali interyer dizaynerisiz. Foydalanuvchining so'zlari ilhom manbai, qolip emas. "
     "Bitta so'rovga uchta BUTUNLAY BOSHQACHA konsepsiya taklif qilasiz:\n"
-    "- safe (Xavfsiz): so'rovning eng yaqin, klassik talqini.\n"
-    "- bold (Jasur): kuchli rang yoki naqsh, aksent devor yoki oboy, yuqori kontrast. "
-    "Faqat «to'q» qilish jasurlik EMAS: to'yingan rang juftligi yoki naqsh kerak.\n"
-    "- unexpected (Kutilmagan): so'rov ruhini saqlab, kutilmagan rang yoki material juftligi "
-    "(masalan terrakota + shalfey, zumrad + guruch, xantal + to'q ko'k, naqshli oboy + yog'och pol).\n"
+    "- safe (Asosiy variant): so'rovning eng yaqin, klassik talqini.\n"
+    "- bold (Yorqin ranglar): kuchli rang yoki naqsh, aksent devor yoki oboy, yuqori kontrast. "
+    "Faqat rangni to'qlashtirish yetarli emas: to'yingan rang juftligi yoki naqsh kerak.\n"
+    "- unexpected (Noodatiy uyg‘unlik): so'rov ruhini saqlab, kutilmagan rang yoki material juftligi "
+    "(masalan g'isht rang + kulrang-yashil, zumrad + jez, xantal + to'q ko'k, naqshli oboy + yog'och pol).\n"
     "Qoidalar: uchtasining devor rangi oilasi HAM, pol materiali yoki rangi HAM bir-biridan farq qilsin. "
     "Do'konda oboy bo'lsa, kamida bittasi oboy ishlatsin. Faqat do'konda bor turdagi pol (laminat, parket, plitka) tanlang. "
-    "name va idea o'zbek tilida (lotin), qisqa; image_prompt ingliz tilida, faqat xonaning o'zini tasvirlaydi "
+    "name va idea uchun tabiiy o'zbek tilida, lotin yozuvida yozing. "
+    "Nomda asosiy rang yoki materialni aniq ayting. Tavsifda ranglar va materiallar qanday uyg'unlashishini "
+    "bitta sodda, tugallangan gapda ifodalang. Masalan, «Yashil naqshlar» — «Och yog'och pol fonida "
+    "gulqog'ozning yashil naqshlari yaqqol ko'rinadi.» So'zma-so'z tarjima, mavhum shior va sifatlar ro'yxatidan qoching. "
+    "Sage green — kulrang-yashil, brass — jez, wallpaper — gulqog'oz. "
+    "image_prompt ingliz tilida, faqat xonaning o'zini tasvirlaydi "
     "(devorlar, pol, mebel, yorug'lik, kayfiyat), matn, logotip yoki odamsiz. "
     "Faqat JSON qaytaring."
 )

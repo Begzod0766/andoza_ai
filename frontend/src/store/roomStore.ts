@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { persist } from 'zustand/middleware'
+import { createJSONStorage, persist } from 'zustand/middleware'
 import { useStoreWithEqualityFn } from 'zustand/traditional'
 import { temporal, type TemporalState } from 'zundo'
 import { shallow } from 'zustand/shallow'
@@ -174,6 +174,19 @@ export const useRoomStore = create<RoomStore>()(
     ),
     {
       name: 'andoza-ai-room-draft',
+      // Local drafts are best-effort. Storage quota or private-mode restrictions
+      // must not interrupt room hydration or the independent server autosave.
+      storage: createJSONStorage(() => ({
+        getItem(key) {
+          try { return localStorage.getItem(key) } catch { return null }
+        },
+        setItem(key, value) {
+          try { localStorage.setItem(key, value) } catch { /* in-memory only */ }
+        },
+        removeItem(key) {
+          try { localStorage.removeItem(key) } catch { /* storage unavailable */ }
+        },
+      })),
       version: 3,
       partialize: (state) => ({
         draftId: state.draftId,

@@ -424,6 +424,9 @@
       "yopish": "Close"
     },
     "page": {
+      "save_conflict": "The room changed in another window. Your changes here were not saved. Reopen the project to load the latest version.",
+      "xona_yuklanmadi": "Could not load the room.",
+      "vaqt_tugadi": "The room did not load within 5 seconds. Try again.",
       "havola_yaratilmadi": "Could not create the link",
       "havola_bekor_sarlavha": "Revoke the share link?",
       "havola_bekor_matn": "The link will stop working.",
@@ -2118,6 +2121,8 @@
       "maslahat": "On a phone you can also press and hold the picture to save it",
       "saqlash": "Save",
       "olish": "Take picture",
+      "exit_360": "Exit 360°",
+      "exit_camera": "Exit camera",
       "qotirilgan": "This camera is fixed — pick 360 to look around"
     },
     "renderlarim": "My renders",

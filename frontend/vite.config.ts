@@ -5,6 +5,8 @@ import { PWA_WORKBOX } from "./pwaWorkbox";
 import { seoMetaPlugin } from "./seoMeta";
 import path from "path";
 
+const backendTarget = process.env.VITE_API_PROXY_TARGET || "http://localhost:8000";
+
 export default defineConfig(({ mode }) => ({
   cacheDir: "/tmp/vite-cache",
   plugins: [
@@ -91,8 +93,9 @@ export default defineConfig(({ mode }) => ({
       // — required because the backend's auth cookies are SameSite=Lax and
       // would never be attached to a direct cross-origin fetch() from
       // localhost to the prod domain, only to genuinely same-origin ones.
-      "/api": {
-        target: process.env.VITE_API_PROXY_TARGET || "http://localhost:8000",
+      // Saved rooms reference root-relative textures as well as API data.
+      "^/(api|media)/": {
+        target: backendTarget,
         changeOrigin: true,
         secure: true,
       },

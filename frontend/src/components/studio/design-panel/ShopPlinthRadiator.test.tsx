@@ -131,8 +131,7 @@ describe("Isitish: a shop's radiator", () => {
 describe("Galtel: a shop's cornice", () => {
   it("picking it colours the cornice and keeps its profile and size", async () => {
     useRoomStore.getState().setDesignState({ cornice: { id: CORNICE_ID, heightMm: 80, widthMm: 60 } });
-    const sync = vi.fn();
-    wrap(<CeilingTargetPanel syncToApi={sync} />);
+    wrap(<CeilingTargetPanel />);
     fireEvent.click(await screen.findByRole("option", { name: /Galtel oq 2 m/ }));
     expect(useRoomStore.getState().designState.cornice).toEqual({ id: CORNICE_ID, heightMm: 80, widthMm: 60, color: "#EADBC8" });
   });

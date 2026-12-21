@@ -1,4 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { saveRoomDesign } from "./saveRoomDesign";
+import { useViewLockStore } from "@/store/viewLockStore";
 import { riserToSave } from "@/lib/plumbingRuns";
 import { createAutosave, roomContentChanged } from "@/lib/autosave";
 import { onBeforeReload } from "@/lib/safeReload";
@@ -118,6 +120,7 @@ export default function StudioPage() {
   const { roomId } = useParams<{ roomId: string }>();
   const navigate = useNavigate();
   const location = useLocation();
+  const locked = useViewLockStore((s) => s.locked) && /\/(ichkarida|mebel|chiroqlar)\/?$/.test(location.pathname);
   const { open: smetaOpen, closeSmeta } = useSmetaOverlay();
   const queryClient = useQueryClient();
   // Narrow selectors only — a whole-store subscription here (`useRoomStore()`)
@@ -332,6 +335,7 @@ export default function StudioPage() {
   // (1-5, t, k, n, l, delete, ...); it already ignores any ctrl/meta/alt
   // combo, so this doesn't fight with it.
   useEffect(() => {
+    if (locked) return;
     function onKeyDown(e: KeyboardEvent) {
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
@@ -349,7 +353,7 @@ export default function StudioPage() {
     }
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
+  }, [locked]);
 
   /** A save already running — a second caller waits for it rather than
    *  starting another, and the autosave never overlaps one. */
@@ -373,7 +377,7 @@ export default function StudioPage() {
     // The store still holds the room left behind (the next one has not loaded, or failed to):
     // writing it to this URL's room would overwrite that room with the other's design.
     const held = useRoomStore.getState().roomId;
-    if (roomId && held && held !== roomId) return false;
+    if (roomId && roomId !== "local" && held !== roomId) return false;
     if (deletedRef.current) return true;
     // Refused once (409): nothing is sent again by itself, the person picks a copy (RoomSyncDialogs).
     if (conflictRef.current) return true;
@@ -387,16 +391,18 @@ export default function StudioPage() {
       const startedEditAt = lastEditAtRef.current;
 
       // Try to update existing DB room first
-      if (roomId) {
+      if (roomId && roomId !== "local") {
         try {
           // Guarded by the copy the edits were made on (tashqi tahlil 01): a room saved on another
           // device or window since is refused (409), not overwritten.
           const expected = loadedAtRef.current;
-          const saved = await updateRoom(
-            roomId,
-            { ...payload, ...(expected ? { expected_updated_at: expected } : {}) },
-            { keepalive: leavingRef.current },
-          );
+          if (!expected) throw new RoomChangedError();
+          const base = queryClient.getQueryData<Room>(["room", roomId]);
+          // Rebase only when the query cache still has the exact version edited.
+          const saved = base?.updated_at === expected && base.id === roomId
+            ? await saveRoomDesign(base, payload, leavingRef.current)
+            : await updateRoom(roomId, { ...payload, expected_updated_at: expected }, { keepalive: leavingRef.current });
+          if (useRoomStore.getState().roomId !== roomId) return true;
           loadedAtRef.current = saved.updated_at ?? loadedAtRef.current;
           // The fetched room is the saved one now. Leaving for the estimate (its own page)
           // unmounts the studio, and the room stays fresh in the cache for minutes: coming
@@ -580,18 +586,20 @@ export default function StudioPage() {
   // The leave-page warning is for changes a save FAILED to keep; a change the
   // autosave simply has not got to yet is saved on the way out.
   const saveFailedRef = useRef(false);
-  saveFailedRef.current = saveStatus === 'error';
+  saveFailedRef.current = saveStatus === 'error' || conflictOpen;
 
-  // Fallback: restore from draft-room when draftId is set but apiRoom has no state
+  // A persisted wizard draft must never replace a different, saved room.
   useEffect(() => {
-    if (!draftId) return;
+    if (!draftId || (roomId && roomId !== "local")) return;
     const hasElements = geometry.walls.some(w => w.elements.length > 0);
     if (hasElements) return;
+    let active = true;
     getDraftRoom(draftId)
-      .then(draft => { if (draft?.state) loadDraftState(draft.state as Record<string, unknown>) })
+      .then(draft => { if (active && draft?.state) loadDraftState(draft.state as Record<string, unknown>) })
       .catch(() => undefined);
+    return () => { active = false; };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [draftId]);
+  }, [draftId, roomId]);
 
   // Build a synthetic Room from store data for offline/local use
   const localRoom = useMemo<Room>(() => {
@@ -629,29 +637,34 @@ export default function StudioPage() {
     // not just when geometry/name/ceilingHeight/apartmentId changed.
   }, [roomId, geometry, apartmentId, name, ceilingHeight, roomType, storeRoomId]);
 
-  type FetchStatus = "ok" | "auth" | "notfound" | "offline";
-
-  const { data: apiRoom, error } = useQuery({
+  const { data: apiRoom, error, refetch, isFetching } = useQuery({
     queryKey: ["room", roomId],
-    queryFn: async (): Promise<Room | null> => {
+    queryFn: async ({ signal }): Promise<Room> => {
       const controller = new AbortController();
-      const t = setTimeout(() => controller.abort(), 5000);
+      const cancel = () => controller.abort();
+      signal.addEventListener("abort", cancel, { once: true });
+      // A refresh shared with another API call may outlive the room request.
+      // Bound the whole wait, and cancel the room's own fetch as well.
+      let timer: ReturnType<typeof setTimeout> | undefined;
       try {
-        return await getRoom(roomId!);
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : "";
-        if (msg === "Unauthorized" || msg.includes("401")) {
-          throw Object.assign(new Error("auth"), { code: "AUTH_REQUIRED" });
-        }
-        if (msg.includes("404") || msg.includes("HTTP 404")) {
-          throw Object.assign(new Error("notfound"), { code: "NOT_FOUND" });
-        }
-        return null; // offline / network error → fall back to local
+        const result = await Promise.race([
+          getRoom(roomId!, controller.signal),
+          new Promise<never>((_, reject) => {
+            timer = setTimeout(() => {
+              reject(new DOMException("Room request timed out", "TimeoutError"));
+              controller.abort();
+            }, 5000);
+          }),
+        ]);
+        if (result?.id !== roomId) throw new Error("Unexpected room id");
+        return result;
       } finally {
-        clearTimeout(t);
+        clearTimeout(timer);
+        signal.removeEventListener("abort", cancel);
       }
     },
-    enabled: !!roomId,
+    enabled: !!roomId && roomId !== "local",
+    networkMode: "always",
     retry: false,
   });
 
@@ -659,11 +672,11 @@ export default function StudioPage() {
   // dot. Only once the store holds this room, as the ⋮ row itself (a pick is PATCHed to the store's room).
   const kindUnknown = !!storeRoomId && storeRoomId === roomId && !roomKindKnown(roomType, name);
 
-  const fetchStatus: FetchStatus = !error
-    ? "ok"
-    : (error as { code?: string }).code === "AUTH_REQUIRED" ? "auth"
-    : (error as { code?: string }).code === "NOT_FOUND" ? "notfound"
-    : "offline";
+  const httpStatus = error instanceof ApiError ? error.status : undefined;
+  const authRequired = httpStatus === 401 || error?.message === "Unauthorized";
+  const loadMessage = httpStatus === 404 ? t('studio.page.xona_topilmadi')
+    : error?.name === "TimeoutError" ? t('studio.page.vaqt_tugadi')
+    : t('studio.page.xona_yuklanmadi');
 
   // Always use localRoom for rendering: it mirrors the Zustand store so settings
   // sheet changes (ceiling height, wall lengths) reflect immediately in all 3D views.
@@ -682,7 +695,7 @@ export default function StudioPage() {
 
   // When a saved room loads from API and has a full state blob, restore it into the store.
   useEffect(() => {
-    if (!apiRoom) return;
+    if (!apiRoom || apiRoom.id !== roomId) return;
     setSettledRoomId(apiRoom.id);
     // Keep the store's apartment linkage in sync — localRoom.apartment_id
     // (and the "+ add room" flow) read it from the store, not the API response.
@@ -720,7 +733,6 @@ export default function StudioPage() {
       }
       return;
     }
-    if (!state) return;
     // The same room, fetched again (opened again, or on the tab regaining
     // focus): the server's copy is what the room is, and the store takes it
     // — unless the store holds edits not saved yet, or a save is on its way,
@@ -730,23 +742,23 @@ export default function StudioPage() {
     // over what another device had done since.
     if (s.isDirty || inFlight.current) return;
     if (apiRoom.updated_at && apiRoom.updated_at === loadedAtRef.current) return;
-    loadDraftState(state);
+    if (state) loadDraftState(state);
     useRoomStore.getState().loadRoom(apiRoom);
-    if (!("plumbing" in state)) useRoomStore.getState().seedFixturePoints();
+    if (state && !("plumbing" in state)) useRoomStore.getState().seedFixturePoints();
     loadedAtRef.current = apiRoom.updated_at ?? null;
     setSavedAt(apiRoom.updated_at ? new Date(apiRoom.updated_at) : null);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [apiRoom]);
+  }, [apiRoom, roomId]);
 
-  // Opened offline (the fetch fell back to null): this room's edits kept on the device are offered,
+  // Opened offline (the fetch failed): this room's edits kept on the device are offered,
   // since there is no server copy to show (tashqi tahlil 02).
   useEffect(() => {
-    if (apiRoom !== null || !roomId) return;
+    if (!error || apiRoom || !roomId || authRequired || httpStatus === 403 || httpStatus === 404) return;
     const s = useRoomStore.getState();
     if (s.roomId === roomId && s.isDirty) return;
     const draft = readRoomDraft(currentUserId(), roomId);
     if (draft) setDraftOffer(draft);
-  }, [apiRoom, roomId]);
+  }, [apiRoom, roomId, error, authRequired, httpStatus]);
 
   /** Puts a server copy of the room in the store, as opening it does. */
   function takeServerCopy(r: Room) {
@@ -844,7 +856,7 @@ export default function StudioPage() {
   // The tour (see above) opens once the room has finished loading — its server copy is in the
   // store, or there is none to wait for (offline, an error): the tour counts furniture added
   // after it opened as practice, so furniture still arriving must not be.
-  const roomLoaded = settledRoomId === roomId || apiRoom === null || !!error;
+  const roomLoaded = settledRoomId === roomId || roomId === "local" || !!error;
   const tourCanOpen = tourReady && roomLoaded;
   useEffect(() => {
     if (tourOpen || !tourCanOpen) return;
@@ -861,18 +873,31 @@ export default function StudioPage() {
     else setTourReplayPending(true);
   };
 
-  // 404 with no local data → show not-found
-  if (fetchStatus === "notfound" && !isDirty) {
+  // Keep the editor unmounted until this route owns the data. A background
+  // refetch failure must not hide this room's unsaved work.
+  const matchingRoom = roomId === storeRoomId;
+  const canUseLocal = matchingRoom && (isDirty || (!!apiRoom && !authRequired && httpStatus !== 404 && httpStatus !== 403));
+  if (roomId && roomId !== "local" && (error ? !canUseLocal : !matchingRoom || settledRoomId !== roomId)) {
     return (
       <div className="flex flex-col items-center justify-center min-h-screen bg-paper gap-4">
-        <p className="text-neutral-500 text-lg">{t('studio.page.xona_topilmadi')}</p>
-        <a href="/wizard" className="bg-brand text-white px-6 py-2 rounded-lg font-semibold hover:bg-brand/90 transition-colors">
-          {t('studio.page.yangi_xona_yaratish')}
-        </a>
+        {draftOffer?.roomId === roomId && <RoomSyncDialogs conflict={false} busy={false}
+          onOpenTheirs={() => {}} onKeepMine={() => {}} draftAt={draftOffer.editedAt}
+          onRestoreDraft={restoreDraft} onDiscardDraft={discardDraft} />}
+        <header className="text-ink text-lg">
+          {error ? <p role="alert">{loadMessage}</p> : <p role="status">{t("common.yuklanmoqda")}</p>}
+        </header>
+        {error && (
+          <button type="button" disabled={isFetching} onClick={() => void refetch()}
+            className="bg-brand text-white px-6 py-2 rounded-lg font-semibold disabled:opacity-50">
+            {t('common.qayta_urinish')}
+          </button>
+        )}
+        {authRequired && <NavLink to="/login" className="underline">{t('studio.page.kirish')}</NavLink>}
+        {httpStatus === 404 && <NavLink to="/wizard" className="underline">{t('studio.page.yangi_xona_yaratish')}</NavLink>}
+        <NavLink to="/projects" className="text-ink underline">{t('common.orqaga')}</NavLink>
       </div>
     );
   }
-
   return (
     <>
     {/* While the estimate is open over it (?smeta=1) the studio stays mounted, so the 3D scene is
@@ -902,7 +927,8 @@ export default function StudioPage() {
             : "bg-card text-ink border-b border-line"
         }
       >
-        <div className="px-4 py-2 grid grid-cols-[auto_1fr_auto] items-center gap-3">
+        {/* Six 44px buttons, gaps and padding need 344px. Keep the touch targets full size. */}
+        <div className="px-2 min-[344px]:px-4 py-2 grid grid-cols-[auto_1fr_auto] items-center gap-2 min-[344px]:gap-3">
           {/* Back button + title, left-aligned */}
           <div className="flex items-center gap-2 min-w-0">
             {/* Hidden inside the native app, whose AppBar has its own back arrow (lib/embedded). */}
@@ -939,7 +965,7 @@ export default function StudioPage() {
                 in its bottom row instead, under the thumb (ThreeDPage, spec 2026-12-01). */}
             {!floatingHeader && (
               <div data-tour="undo" className="flex-shrink-0">
-                <UndoRedoButtons />
+                {!locked && <UndoRedoButtons />}
               </div>
             )}
             {/* Below the row, not in it: its changes moved undo/redo under the finger (QA #380). */}
@@ -965,13 +991,14 @@ export default function StudioPage() {
                 <div ref={setMenuSlotEl} />
                 {/* The way to the sizes: the header has no size line. */}
                 <button
+                  disabled={locked}
                   onClick={() => { setMenuOpen(false); setSettingsOpen(true) }}
-                  className={`${MENU_ROW} border-b border-line`}
+                  className={`${MENU_ROW} border-b border-line disabled:opacity-40`}
                 >
                   <Ruler className={MENU_ICON} aria-hidden="true" />
                   <span>{t("studio.page.olcham_eshik_deraza")}</span>
                 </button>
-                <DiscardDesignMenuItem roomId={room.id} onDone={() => setMenuOpen(false)} />
+                {!locked && <DiscardDesignMenuItem roomId={room.id} onDone={() => setMenuOpen(false)} />}
                 {room.id !== 'local' && (
                   <button
                     onClick={handleShareClick}
@@ -985,6 +1012,7 @@ export default function StudioPage() {
                   </button>
                 )}
                 <button
+                  disabled={locked}
                   onClick={async () => {
                     // Close the menu first: it sits above the dialog's overlay.
                     setMenuOpen(false)
@@ -1075,21 +1103,17 @@ export default function StudioPage() {
         </div>
       </header>
 
-      {/* Offline / auth hint banner */}
-      {(fetchStatus === "auth" || fetchStatus === "offline") && (
-        <div className="bg-warning-tint border-b border-warning/30 px-4 py-2 text-xs text-warning-dark flex items-center gap-2">
-          <span>
-            {fetchStatus === "auth"
-              ? t('studio.page.oflayn_kirish')
-              : t('studio.page.tarmoq_xatosi_mahalliy')}
-          </span>
-          {fetchStatus === "auth" && (
-            <a href="/auth" className="underline font-medium ml-1">{t('studio.page.kirish')}</a>
-          )}
+      {error && (
+        <div role="alert" className="bg-warning-tint border-b border-warning/30 px-4 py-2 text-xs text-warning-dark flex items-center gap-2">
+          <span>{loadMessage}</span>
+          <button type="button" className="underline" disabled={isFetching} onClick={() => void refetch()}>
+            {t("common.qayta_urinish")}
+          </button>
+          {authRequired && <NavLink to="/login" className="underline">{t('studio.page.kirish')}</NavLink>}
         </div>
       )}
 
-      <RoomSettingsSheet open={settingsOpen} onClose={() => setSettingsOpen(false)} />
+      <RoomSettingsSheet open={!locked && settingsOpen} onClose={() => setSettingsOpen(false)} />
 
       {roomId && <UnsavedChangesGuard roomId={roomId} isDirty={() => getIsDirty() && saveFailedRef.current} />}
       <RoomSyncDialogs

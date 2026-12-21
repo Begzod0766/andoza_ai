@@ -2,15 +2,15 @@ import * as React from "react";
 import { textureThumbProps } from "@/lib/sharedWallTexture";
 import { withStageTag } from "@/lib/stageView";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  updateRoom, listStudioWallpapers, uploadWallpaper, deleteWallpaper,
+  listStudioWallpapers, uploadWallpaper, deleteWallpaper,
 } from "@/lib/api";
 import type { Room, Wallpaper } from "@/lib/api";
 import { useAuthStore } from "@/store/authStore";
 import { useTranslation } from "react-i18next";
 import { useRoomStore } from "@/store/roomStore";
-import type { WallCovering, FloorType, DesignState } from "@/store/roomStore";
+import type { WallCovering, FloorType } from "@/store/roomStore";
 import { LightPanel } from "@/components/studio/LightPanel";
 import type { LightTypeId } from "@/lib/lightCatalog";
 import { useRestoreUserModels } from "@/hooks/useRestoreUserModels";
@@ -51,7 +51,6 @@ export function DesignPanel({ room, phase, selectedWall, onWallChange, selectedL
   const setDesignState = useRoomStore((s) => s.setDesignState);
   const setWallCovering = useRoomStore((s) => s.setWallCovering);
   const setFloorTexture = useRoomStore((s) => s.setFloorTexture);
-  const surfaces = useRoomStore((s) => s.surfaces);
   const applySurface = useRoomStore((s) => s.applySurface);
 
   // Which wall/floor/ceiling target the wall- and plaster-covering actions
@@ -60,50 +59,19 @@ export function DesignPanel({ room, phase, selectedWall, onWallChange, selectedL
   // prop, so all three always agree on "the" active target.
   const targetWall = resolveTargetWall(selectedWall);
 
-  const mutation = useMutation({
-    mutationFn: (data: { design_state: Record<string, unknown>; surfaces?: Record<string, unknown> }) =>
-      updateRoom(room.id, data),
-  });
-
-  const syncTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
-  // surfacesRef always holds the latest store value so a debounced sync
-  // fired from a design-state change still PATCHes the surfaces picked in
-  // between — surfaces itself isn't a syncToApi(ds) argument.
-  const surfacesRef = React.useRef(surfaces);
-  surfacesRef.current = surfaces;
-  function syncToApi(ds: DesignState) {
-    if (syncTimerRef.current) clearTimeout(syncTimerRef.current);
-    syncTimerRef.current = setTimeout(() => {
-      mutation.mutate({
-        surfaces: surfacesRef.current,
-        design_state: {
-          wallCoverings: ds.wallCoverings,
-          floorType: ds.floorType,
-          ceiling: ds.ceiling,
-        },
-      });
-    }, 600);
-  }
-
+  // StudioPage saves design state and surfaces together. A second PATCH would invalidate its revision.
   // A covering put on in Suvoq or Shpaklovka says so: the 3D shows it from that stage on (lib/stageView).
   function applyWallCovering(given: WallCovering) {
     const covering = withStageTag(given, phase);
     setWallCovering(targetWall, covering);
-    const updated = {
-      wallCoverings: { ...designState.wallCoverings, [targetWall]: covering },
-      floorType: designState.floorType,
-    };
-    syncToApi({ ...designState, ...updated });
   }
 
   /** Apply a covering to EVERY wall, ignoring the selected wall: writes the
    * `ALL` target (the store clears per-wall overrides for ALL, so nothing
-   * left over can mask it via resolveWallCovering's per-wall-first fallback)
-   * and syncs the same cleared shape to the API. */
+   * left over can mask it via resolveWallCovering's per-wall-first fallback). */
   function applyAllWallsCovering(given: WallCovering) {
     const covering = withStageTag(given, phase);
     setWallCovering("ALL", covering);
-    syncToApi({ ...designState, wallCoverings: { ALL: covering } });
   }
 
   /** Suvoq-phase texture covering: UVW map fixed at 100 cm × 100 cm
@@ -130,7 +98,6 @@ export function DesignPanel({ room, phase, selectedWall, onWallChange, selectedL
     // product's photo off the floor with it.
     applySurface("floor", "");
     dropShopFloorFace();
-    syncToApi({ ...useRoomStore.getState().designState });
   }
 
   // ─── Wallpaper library ──────────────────────────────────────────────────────
@@ -348,7 +315,6 @@ export function DesignPanel({ room, phase, selectedWall, onWallChange, selectedL
             room={room}
             selectedWall={selectedWall}
             onWallChange={onWallChange}
-            syncToApi={syncToApi}
             applyWallCovering={applyWallCovering}
             handleSetPaintColor={handleSetPaintColor}
             handleSetFloorType={handleSetFloorType}
@@ -384,14 +350,6 @@ export function DesignPanel({ room, phase, selectedWall, onWallChange, selectedL
         {(phase === 'quvurlar' || phase === 'jihozlar') && (
           <SantexnikaSection key={phase} part={phase} bathroom={effectiveRoomType(room.room_type, room.name) === 'hammom'} />
         )}
-
-        {mutation.isPending && (
-          <p className="text-xs text-ink-muted animate-pulse">{t("common.saqlash")}...</p>
-        )}
-        {mutation.isError && (
-          <p className="text-xs text-warn">{t("studio.oflayn_saqlandi")}</p>
-        )}
-
       </div>
     </aside>
   );

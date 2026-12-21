@@ -19,9 +19,7 @@ import type { Material } from "@/lib/api/materials";
 
 /**
  * Ceiling profile + settings — shown from WallSection when the "Shift"
- * target is selected. Self-contained apart from `syncToApi`, which stays a
- * single shared instance owned by DesignPanel (see WallSection's own props
- * doc for why).
+ * target is selected.
  */
 // Human names for the swatches below, in the same convention as WallSection's
 // WALL_COLOR_NAMES — without these, screen readers and colorblind users have
@@ -34,9 +32,7 @@ const CEILING_COLOR_NAMES = {
   "#D8D3C8": "studio.dp.cc_ash",
 } as const;
 
-export function CeilingTargetPanel({ syncToApi }: {
-  syncToApi: (ds: DesignState) => void;
-}) {
+export function CeilingTargetPanel() {
   const { t } = useTranslation();
   const settingsIdBase = React.useId();
   const designState = useRoomStore((s) => s.designState);
@@ -53,13 +49,11 @@ export function CeilingTargetPanel({ syncToApi }: {
     // is still the border width the room wants under the next one.
     const next = { design: id, settings: ceilingCfg.settings };
     setDesignState({ ceiling: next });
-    syncToApi({ ...designState, ceiling: next });
   }
 
   function writeSettings(patch: Partial<CeilingSettings>) {
     const next = { ...ceilingCfg, settings: { ...ceilingCfg.settings, ...patch } };
     setDesignState({ ceiling: next });
-    syncToApi({ ...designState, ceiling: next });
   }
 
   function handleCeilingSetting(patch: Partial<CeilingSettings>) {
@@ -244,7 +238,7 @@ export function CeilingTargetPanel({ syncToApi }: {
         </section>
       )}
 
-      <CorniceGroup syncToApi={syncToApi} />
+      <CorniceGroup />
     </>
   );
 }
@@ -256,7 +250,7 @@ export function CeilingTargetPanel({ syncToApi }: {
  * so an absent choice means no cornice and the thumbnails double as the add
  * control.
  */
-export function CorniceGroup({ syncToApi }: { syncToApi: (ds: DesignState) => void }) {
+export function CorniceGroup() {
   const { t } = useTranslation();
   const designState = useRoomStore((s) => s.designState);
   const setDesignState = useRoomStore((s) => s.setDesignState);
@@ -269,7 +263,6 @@ export function CorniceGroup({ syncToApi }: { syncToApi: (ds: DesignState) => vo
 
   function apply(cornice: DesignState["cornice"]) {
     setDesignState({ cornice });
-    syncToApi({ ...designState, cornice });
   }
 
   // The colour of the shop cornice picked for it (2026-12-14): kept through a profile or size change.

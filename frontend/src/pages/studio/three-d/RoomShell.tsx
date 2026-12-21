@@ -37,6 +37,7 @@ import { resolveTrim, roomSkirting } from "@/lib/trimProfiles";
 import { CeilingLights } from "./LightingComponents";
 import { useHoldToDelete } from "@/hooks/useHoldToDelete";
 import { useWallFocusStore } from "@/store/wallFocusStore";
+import { useViewLockStore } from "@/store/viewLockStore";
 
 /**
  * The full room shell: the legacy 4-wall ABCD room (floor, ceiling, walls,
@@ -85,6 +86,7 @@ export const SwapButtons = memo(function SwapButtons({ W, D, H }: { W: number; D
   // is a stable Zustand action reference, safe to select directly.
   const geometry = useRoomStore((s) => s.geometry);
   const swapAdjacentElements = useRoomStore((s) => s.swapAdjacentElements);
+  const locked = useViewLockStore((s) => s.locked);
   const s = 1 / 1000;
   const T = WALL_T;
   const T_MM = WALL_T * 1000;
@@ -134,7 +136,10 @@ export const SwapButtons = memo(function SwapButtons({ W, D, H }: { W: number; D
         built.push(
           <Html key={`swap-${wd.id}-${i}`} position={[px, buttonY, pz]} center zIndexRange={[50, 0]}>
             <button
-              onClick={() => swapAdjacentElements(wId, e1Id, e2Id)}
+              onClick={() => {
+                // Drei's DOM portal can still receive a tap while the lock takes effect.
+                if (!useViewLockStore.getState().locked) swapAdjacentElements(wId, e1Id, e2Id);
+              }}
               style={{
                 width: "32px",
                 height: "32px",
@@ -160,7 +165,7 @@ export const SwapButtons = memo(function SwapButtons({ W, D, H }: { W: number; D
     return built;
   }, [geometry, wallDefs, buttonY, T_MM, s, swapAdjacentElements]);
 
-  return <>{items}</>;
+  return locked ? null : <>{items}</>;
 });
 
 

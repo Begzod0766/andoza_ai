@@ -60,8 +60,8 @@ function ConceptCard({ variant: v, applied, onApply, onRetry, disabled }: {
         <span className="absolute left-2 top-2 rounded-full bg-white/90 px-2 py-0.5 text-[11px] font-bold text-gray-900">{label}</span>
       </div>
       <div className="flex flex-1 flex-col gap-1 p-3">
-        {v.name && <h4 className="text-sm font-bold leading-tight text-gray-900">{v.name}</h4>}
-        {v.idea && <p className="line-clamp-2 text-xs leading-snug text-gray-600">{v.idea}</p>}
+        {v.name && <h4 className="break-words text-sm font-bold leading-tight text-gray-900">{v.name}</h4>}
+        {v.idea && <p className="break-words text-xs leading-snug text-gray-600">{v.idea}</p>}
         {v.palette?.length > 0 && (
           <span className="flex gap-1" aria-hidden="true">
             {v.palette.slice(0, 4).map((c) => <span key={c} className="h-3 w-3 rounded-full border border-black/10" style={{ background: c }} />)}

@@ -5,7 +5,7 @@ import { useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
 import { RoundedBox } from "@react-three/drei";
 import * as THREE from "three";
 import type { WallCovering, WallPanelSettings, RoomGeometry, WallElement } from "@/store/roomStore";
-import { clonePlasterMapsFor, PLASTER_NORMAL_SCALE } from "@/lib/plasterMaterial";
+import { clonePlasterMapsFor, PLASTER_NORMAL_SCALE, plasterMapsReady, subscribePlasterMaps } from "@/lib/plasterMaterial";
 import { createOboyTexture } from "@/lib/oboyPatterns";
 import type { OboyPatternId } from "@/lib/oboyPatterns";
 import { resolveElementPositions } from "@/lib/wallPositions";
@@ -206,9 +206,15 @@ function WallSegment({
   // Built for every wall, not only a bare one: the stucco's relief is what
   // paint and paper sit ON, so a painted wall needs the same maps a plastered
   // one does. Only the diffuse differs between them.
+  const mapsReady = React.useSyncExternalStore(subscribePlasterMaps, plasterMapsReady);
   const plasterMaps = useMemo(() => {
+    if (!mapsReady) return null;
     return clonePlasterMapsFor(seg.pw, seg.ph, seg.startMm / 1000, seg.startYm);
-  }, [seg.pw, seg.ph, seg.startMm, seg.startYm]);
+  }, [mapsReady, seg.pw, seg.ph, seg.startMm, seg.startYm]);
+  useEffect(() => () => {
+    plasterMaps?.normalMap.dispose();
+    plasterMaps?.roughnessMap.dispose();
+  }, [plasterMaps]);
 
   const paintColor = covering.kind === 'paint' ? covering.color : '#ffffff';
 

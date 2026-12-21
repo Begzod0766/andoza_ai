@@ -1,3 +1,4 @@
+import { useViewLockStore } from "@/store/viewLockStore";
 import { useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
@@ -149,6 +150,7 @@ export function ToolsDrawerPanel({
   top?: ReactNode;
 }) {
   const { t } = useTranslation()
+  const locked = useViewLockStore((s) => s.locked);
   if (!menuSlot) return null;
   const roomEntries = roomListEntries(rooms, activeRoomId);
   return createPortal(
@@ -249,7 +251,7 @@ export function ToolsDrawerPanel({
             {showQibla && (
               <div className="px-4 pb-3">
                 <p className="text-xs text-emerald-700">{t("studio.qibla.izoh")}</p>
-                <QiblaLocation />
+                <fieldset disabled={locked}><QiblaLocation /></fieldset>
               </div>
             )}
           </div>

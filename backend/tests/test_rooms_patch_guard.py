@@ -8,6 +8,9 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy.dialects import postgresql
+
+from app.routers.rooms import _get_owned_room
 
 from app.api.v1.deps import get_current_active_user
 from app.database import get_db
@@ -40,11 +43,23 @@ def _patch(client, room, body):
     db = AsyncMock()
     app.dependency_overrides[get_db] = lambda: db
     app.dependency_overrides[get_current_active_user] = lambda: MagicMock(id=uuid.uuid4(), is_active=True)
-    with patch("app.routers.rooms._get_owned_room", new=AsyncMock(return_value=room)), \
+    with patch("app.routers.rooms._get_owned_room", new=AsyncMock(return_value=room)) as lookup, \
          patch("app.routers.rooms.RoomOut.model_validate", return_value=MagicMock()), \
          patch("app.routers.rooms._with_thumbnail_url", return_value=_OUT):
         res = client.patch(f"/api/v1/rooms/{uuid.uuid4()}", json=body, headers={"Accept-Language": "en"})
+        assert lookup.await_args.kwargs["for_update"] == ("expected_updated_at" in body)
     return res, db
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("guarded", [False, True])
+async def test_room_lock_only_for_versioned_writes(guarded):
+    db = AsyncMock()
+    db.execute.return_value = MagicMock()
+    await _get_owned_room(uuid.uuid4(), uuid.uuid4(), db, for_update=guarded)
+    query = db.execute.await_args.args[0]
+    sql = str(query.compile(dialect=postgresql.dialect()))
+    assert ("FOR UPDATE OF" in sql) is guarded
 
 
 def test_patch_with_matching_updated_at_writes(client):

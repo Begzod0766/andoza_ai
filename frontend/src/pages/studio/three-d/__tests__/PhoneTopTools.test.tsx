@@ -32,6 +32,9 @@ describe('PhoneTopTools', () => {
     render(<PhoneTopTools {...p} />)
     const list = screen.getByTestId('camera-list')
     // Across the screen under the header: anchored to the button it ran off the right edge.
+    expect(list).toHaveClass('overflow-y-auto', 'overscroll-contain')
+    expect(list).toHaveClass('top-[5.5rem]')
+    expect(list.className).toContain('max-h-[calc(100dvh-6rem-')
     expect(list.className).toMatch(/\bfixed\b/)
     expect(list.className).toMatch(/\binset-x-3\b/)
     expect(list.className).not.toMatch(/\bbottom-full\b/)
@@ -51,9 +54,11 @@ describe('PhoneTopTools', () => {
 
   it('wires the lock and the AI designer', () => {
     const p = props({ viewLocked: true })
-    render(<PhoneTopTools {...p} />)
+    const { rerender } = render(<PhoneTopTools {...p} />)
+    expect(screen.queryByRole('button', { name: i18n.t('ai.builder_title') })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: i18n.t('studio.three_d.tahrirlashni_yoqish') }))
     expect(p.onToggleLock).toHaveBeenCalled()
+    rerender(<PhoneTopTools {...p} viewLocked={false} />)
     fireEvent.click(screen.getByRole('button', { name: i18n.t('ai.builder_title') }))
     expect(p.onOpenAi).toHaveBeenCalled()
   })

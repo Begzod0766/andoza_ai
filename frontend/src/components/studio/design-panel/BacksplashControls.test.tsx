@@ -82,25 +82,24 @@ describe('WallSection: the backsplash block', () => {
   function setup(roomType: string | null, name: string) {
     useRoomStore.getState().resetDesignState()
     useRoomStore.setState({ roomType: roomType as never, geometry })
-    const syncToApi = vi.fn()
     render(
       <QueryClientProvider client={new QueryClient()}>
         <WallSection
-          room={{ id: 'r1', name } as never} selectedWall={'A' as never} onWallChange={() => {}} syncToApi={syncToApi}
+          room={{ id: 'r1', name } as never} selectedWall={'A' as never} onWallChange={() => {}}
           applyWallCovering={() => {}} handleSetPaintColor={() => {}} handleSetFloorType={() => {}}
           renderTexturePicker={() => null} applyWallpaper={() => {}}
         />
       </QueryClientProvider>,
     )
-    return syncToApi
   }
   beforeEach(() => useRoomStore.temporal.getState().clear())
 
   it('is there in a kitchen, and adding saves it in the design', () => {
-    const syncToApi = setup('oshxona', 'Oshxona')
+    setup('oshxona', 'Oshxona')
+    useRoomStore.getState().markSaved()
     fireEvent.click(screen.getByRole('button', { name: "Fartuk qo'shish" }))
     expect(useRoomStore.getState().designState.backsplashes).toHaveLength(1)
-    expect(syncToApi.mock.calls.at(-1)![0].backsplashes).toHaveLength(1)
+    expect(useRoomStore.getState().isDirty).toBe(true)
   })
 
   it('a room named a kitchen counts as one', () => {

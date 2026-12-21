@@ -15,18 +15,17 @@ const TILE: WallCovering = {
 const PAINT: WallCovering = { kind: 'paint', color: '#EEE8DD' }
 
 function setup(selectedWall: string | null = null) {
-  const syncToApi = vi.fn()
   const applyWallCovering = vi.fn()
   render(
     <QueryClientProvider client={new QueryClient()}>
       <WallSection
-        room={{ id: 'r1', name: 'Hammom' } as never} selectedWall={selectedWall as never} onWallChange={() => {}} syncToApi={syncToApi}
+        room={{ id: 'r1', name: 'Hammom' } as never} selectedWall={selectedWall as never} onWallChange={() => {}}
         applyWallCovering={applyWallCovering} handleSetPaintColor={() => {}} handleSetFloorType={() => {}}
         renderTexturePicker={() => null} applyWallpaper={() => {}}
       />
     </QueryClientProvider>,
   )
-  return { syncToApi, applyWallCovering }
+  return { applyWallCovering }
 }
 
 describe('WallSection: tile height', () => {
@@ -46,11 +45,12 @@ describe('WallSection: tile height', () => {
   it('a height for every wall keeps the wall that is painted, here and in what is saved', () => {
     useRoomStore.getState().setWallCovering('ALL', TILE)
     useRoomStore.getState().setWallCovering('B', PAINT)
-    const { syncToApi, applyWallCovering } = setup()
+    const { applyWallCovering } = setup()
+    useRoomStore.getState().markSaved()
     fireEvent.click(screen.getByRole('button', { name: '1.5 m' }))
     const want = { ALL: { ...TILE, tileHeightMm: 1500 }, B: PAINT }
     expect(useRoomStore.getState().designState.wallCoverings).toEqual(want)
-    expect(syncToApi.mock.calls[0][0].wallCoverings).toEqual(want)
+    expect(useRoomStore.getState().isDirty).toBe(true)
     expect(applyWallCovering).not.toHaveBeenCalled()
   })
 })

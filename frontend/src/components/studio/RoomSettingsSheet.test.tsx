@@ -69,6 +69,18 @@ describe('RoomSettingsSheet layout', () => {
     } finally { window.matchMedia = original }
   })
 
+  it('names the wall and opening so each width control is unique', () => {
+    const { addElement } = useRoomStore.getState()
+    for (const type of ['deraza', 'eshik', 'deraza'] as const) {
+      addElement('A', { type, width: 800, height: 1200, sill_height: 0, position: 0, positionAuto: true })
+    }
+    render(<RoomSettingsSheet open onClose={() => {}} />)
+    expect(screen.getByRole('button', { name: 'Kenglik oshirish' })).toBeInTheDocument()
+    for (const opening of ['Deraza 1', 'Eshik 2', 'Deraza 3']) {
+      expect(screen.getByRole('button', { name: new RegExp('Devor A.*' + opening + ', Kenglik oshirish', 'i') })).toBeInTheDocument()
+    }
+  })
+
   it('puts the sizes first, then the doors and windows, and the room type last', () => {
     render(<RoomSettingsSheet open onClose={() => {}} />)
     const sizes = screen.getByText(/^o'lchamlar$/i)

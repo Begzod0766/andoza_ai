@@ -11,6 +11,7 @@
  * fifteen shadow-casting spot lights is a slideshow, and the fifteenth one
  * adds nothing a viewer can see.
  */
+import { beamGeometry } from '@/lib/beamGeometry'
 import * as THREE from 'three'
 import type { PlacedLight } from '@/store/roomStore'
 import { hangingDropM, lightType, kelvinToHex, type LightType } from '@/lib/lightCatalog'
@@ -67,6 +68,25 @@ export function fixturePose(
   return { x, y: roomH - drop, z, rot, drop }
 }
 
+type LocalPoint = [number, number, number]
+
+/** Model and emitter share one local origin, including the wall stand-off.
+ * The chandelier uses the centre of its bulb ring as a single source. */
+export function bulbPosition(t: LightType): LocalPoint {
+  const { h, d } = t.sizeM
+  switch (t.id) {
+    case 'bra': return [0, h * 0.16, d / 2]
+    case 'bath': return [0, 0, 0.045]
+    case 'floor_lamp': return [0, h - 0.16, 0]
+    case 'pendant': return [0, -h + 0.02, 0]
+    case 'chandelier': return [0, chandelierBulbY(h), 0]
+    case 'ceiling': return [0, -h / 2, 0]
+    default: throw new Error('Directional fixture requires beam geometry')
+  }
+}
+
+const chandelierBulbY = (height: number) => -height * 0.55
+
 /** Emissive material for the lit face — colour follows the fixture's kelvin. */
 function emitterMaterial(hex: string, on: boolean, strength = 1) {
   return (
@@ -104,7 +124,7 @@ export function LightFixture({ light, on, drop }: { light: PlacedLight; on: bool
             <coneGeometry args={[w / 2, h, 24, 1, true]} />
             <meshStandardMaterial color="#2F3338" side={THREE.DoubleSide} roughness={0.5} metalness={0.3} />
           </mesh>
-          <mesh position={[0, -h + 0.02, 0]}>
+          <mesh position={bulbPosition(t)}>
             <sphereGeometry args={[w * 0.18, 16, 12]} />
             {emitterMaterial(hex, lit, 2.2)}
           </mesh>
@@ -172,7 +192,7 @@ export function LightFixture({ light, on, drop }: { light: PlacedLight; on: bool
             <cylinderGeometry args={[w / 2, w / 2, 0.024, 20]} />
             {METAL}
           </mesh>
-          <mesh position={[0, -0.026, 0]}>
+          <mesh position={beamGeometry(light, t).origins[0]} rotation={[Math.PI / 2, 0, 0]}>
             <circleGeometry args={[w / 2 * 0.78, 20]} />
             {emitterMaterial(hex, lit, 2.6)}
           </mesh>
@@ -186,7 +206,7 @@ export function LightFixture({ light, on, drop }: { light: PlacedLight; on: bool
             <boxGeometry args={[t.sizeM.w, h, t.sizeM.d]} />
             {METAL}
           </mesh>
-          <mesh position={[0, -h - 0.001, 0]} rotation={[Math.PI / 2, 0, 0]}>
+          <mesh position={beamGeometry(light, t).origins[0]} rotation={[Math.PI / 2, 0, 0]}>
             <planeGeometry args={[t.sizeM.w * 0.94, t.sizeM.d * 0.94]} />
             {emitterMaterial(hex, lit, 1.8)}
           </mesh>
@@ -194,7 +214,8 @@ export function LightFixture({ light, on, drop }: { light: PlacedLight; on: bool
       )
 
     case 'spotlight':
-    case 'ies':
+    case 'ies': {
+      const { pivotY, tilt, faceDepth } = beamGeometry(light, t)
       return (
         <group>
           <mesh position={[0, -0.02, 0]}>
@@ -202,36 +223,39 @@ export function LightFixture({ light, on, drop }: { light: PlacedLight; on: bool
             {METAL}
           </mesh>
           {/* Head tilts on its mount, so the body shows where the beam points */}
-          <group position={[0, -0.05, 0]} rotation={[light.tiltRad ?? 0, 0, 0]}>
+          <group position={[0, pivotY, 0]} rotation={[tilt, 0, 0]}>
             <mesh position={[0, -h / 2 + 0.02, 0]}>
               <cylinderGeometry args={[w / 2 * 0.62, w / 2, h * 0.8, 18]} />
               {DARK}
             </mesh>
-            <mesh position={[0, -h + 0.03, 0]}>
+            <mesh position={[0, -faceDepth, 0]} rotation={[Math.PI / 2, 0, 0]}>
               <circleGeometry args={[w / 2 * 0.55, 18]} />
               {emitterMaterial(hex, lit, 2.8)}
             </mesh>
           </group>
         </group>
       )
+    }
 
-    case 'led_linear':
+    case 'led_linear': {
+      const { pivotY, tilt, faceDepth } = beamGeometry(light, t)
       return (
-        <group rotation={[0, 0, 0]}>
-          <mesh position={[0, -h / 2, 0]}>
+        <group position={[0, pivotY, 0]} rotation={[tilt, 0, 0]}>
+          <mesh>
             <boxGeometry args={[t.sizeM.w, h, t.sizeM.d]} />
             {DARK}
           </mesh>
-          <mesh position={[0, -h - 0.001, 0]} rotation={[Math.PI / 2, 0, 0]}>
+          <mesh position={[0, -faceDepth, 0]} rotation={[Math.PI / 2, 0, 0]}>
             <planeGeometry args={[t.sizeM.w * 0.96, t.sizeM.d * 0.7]} />
             {emitterMaterial(hex, lit, 2.2)}
           </mesh>
         </group>
       )
+    }
 
     case 'track':
     case 'led_track': {
-      const heads = 4
+      const { origins, pivotY, tilt, faceDepth } = beamGeometry(light, t)
       const railW = t.sizeM.w
       return (
         <group>
@@ -239,28 +263,25 @@ export function LightFixture({ light, on, drop }: { light: PlacedLight; on: bool
             <boxGeometry args={[railW, 0.05, t.sizeM.d]} />
             {DARK}
           </mesh>
-          {Array.from({ length: heads }, (_, i) => {
-            const x = -railW / 2 + (railW / (heads - 1)) * i
-            return (
-              <group key={i} position={[x, -0.06, 0]} rotation={[light.tiltRad ?? 0, 0, 0]}>
-                {t.id === 'track' ? (
-                  <mesh position={[0, -0.05, 0]}>
-                    <cylinderGeometry args={[0.032, 0.042, 0.1, 16]} />
-                    {DARK}
-                  </mesh>
-                ) : (
-                  <mesh position={[0, -0.04, 0]}>
-                    <boxGeometry args={[0.07, 0.08, 0.07]} />
-                    {DARK}
-                  </mesh>
-                )}
-                <mesh position={[0, -0.101, 0]}>
-                  <circleGeometry args={[0.026, 14]} />
-                  {emitterMaterial(hex, lit, 2.8)}
+          {origins.map(([x], i) => (
+            <group key={i} position={[x, pivotY, 0]} rotation={[tilt, 0, 0]}>
+              {t.id === 'track' ? (
+                <mesh position={[0, -0.05, 0]}>
+                  <cylinderGeometry args={[0.032, 0.042, 0.1, 16]} />
+                  {DARK}
                 </mesh>
-              </group>
-            )
-          })}
+              ) : (
+                <mesh position={[0, -0.04, 0]}>
+                  <boxGeometry args={[0.07, 0.08, 0.07]} />
+                  {DARK}
+                </mesh>
+              )}
+              <mesh position={[0, -faceDepth, 0]} rotation={[Math.PI / 2, 0, 0]}>
+                <circleGeometry args={[0.026, 14]} />
+                {emitterMaterial(hex, lit, 2.8)}
+              </mesh>
+            </group>
+          ))}
         </group>
       )
     }
@@ -268,15 +289,19 @@ export function LightFixture({ light, on, drop }: { light: PlacedLight; on: bool
     case 'bra':
       return (
         <group>
-          <mesh position={[0, 0, 0.01]}>
+          <mesh position={[0, 0, -t.sizeM.d / 2 + 0.01]}>
             <boxGeometry args={[w * 0.5, 0.14, 0.02]} />
             {METAL}
           </mesh>
-          <mesh position={[0, h * 0.16, t.sizeM.d / 2]}>
-            <cylinderGeometry args={[w / 2, w / 2 * 0.8, h * 0.6, 18, 1, true]} />
-            <meshStandardMaterial color="#F2EAD9" side={THREE.DoubleSide} roughness={0.75} />
+          <mesh position={[0, -0.035, 0]}>
+            <boxGeometry args={[0.022, 0.018, t.sizeM.d]} />
+            {METAL}
           </mesh>
-          <mesh position={[0, h * 0.16, t.sizeM.d / 2]}>
+          <mesh position={bulbPosition(t)}>
+            <cylinderGeometry args={[w / 2, w / 2 * 0.8, h * 0.6, 18, 1, true]} />
+            <meshStandardMaterial color="#F2EAD9" emissive={hex} emissiveIntensity={lit ? 0.48 * (light.brightnessPct ?? 100) / 100 : 0} side={THREE.DoubleSide} roughness={0.75} />
+          </mesh>
+          <mesh position={bulbPosition(t)}>
             <sphereGeometry args={[0.035, 14, 10]} />
             {emitterMaterial(hex, lit, 2.2)}
           </mesh>
@@ -286,11 +311,11 @@ export function LightFixture({ light, on, drop }: { light: PlacedLight; on: bool
     case 'bath':
       return (
         <group>
-          <mesh position={[0, 0, 0.02]}>
-            <boxGeometry args={[t.sizeM.w, h, 0.04]} />
+          <mesh position={[0, 0, 0]}>
+            <boxGeometry args={[t.sizeM.w, h, t.sizeM.d]} />
             {METAL}
           </mesh>
-          <mesh position={[0, 0, 0.045]}>
+          <mesh position={bulbPosition(t)}>
             <planeGeometry args={[t.sizeM.w * 0.9, h * 0.6]} />
             {emitterMaterial(hex, lit, 2)}
           </mesh>
@@ -310,9 +335,9 @@ export function LightFixture({ light, on, drop }: { light: PlacedLight; on: bool
           </mesh>
           <mesh position={[0, h - 0.12, 0]}>
             <cylinderGeometry args={[w / 2 * 0.85, w / 2, 0.26, 24, 1, true]} />
-            <meshStandardMaterial color="#F2EAD9" side={THREE.DoubleSide} roughness={0.8} />
+            <meshStandardMaterial color="#F2EAD9" emissive={hex} emissiveIntensity={lit ? 0.48 * (light.brightnessPct ?? 100) / 100 : 0} side={THREE.DoubleSide} roughness={0.8} />
           </mesh>
-          <mesh position={[0, h - 0.16, 0]}>
+          <mesh position={bulbPosition(t)}>
             <sphereGeometry args={[0.05, 14, 10]} />
             {emitterMaterial(hex, lit, 2)}
           </mesh>
@@ -342,7 +367,7 @@ const CHANDELIER_HUB_R = 0.05
  */
 export function chandelierParts(w: number, h: number) {
   const r = w / 2
-  const bulbY = -h * 0.55
+  const bulbY = chandelierBulbY(h)
   const cupY = bulbY - 0.065
   const hubH = h * 0.55
   /** Where the arms leave the column: inside it, below its top. */

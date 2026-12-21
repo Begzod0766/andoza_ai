@@ -1,9 +1,10 @@
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen, fireEvent } from '@testing-library/react'
+import { useViewLockStore } from '@/store/viewLockStore'
+import { act, render, screen, fireEvent } from '@testing-library/react'
 import { ToolsDrawerPanel } from './ToolsDrawerPanel'
 import i18n from '@/i18n'
 
-function renderPanel(onOpenSmeta?: () => void, resetView?: () => void) {
+function renderPanel(onOpenSmeta?: () => void, resetView?: () => void, showQibla = false) {
   const slot = document.createElement('div')
   document.body.appendChild(slot)
   const closeMenu = vi.fn()
@@ -11,7 +12,7 @@ function renderPanel(onOpenSmeta?: () => void, resetView?: () => void) {
     <ToolsDrawerPanel
       menuSlot={slot}
       closeMenu={closeMenu}
-      showQibla={false}
+      showQibla={showQibla}
       setShowQibla={vi.fn()}
       sceneLightOn={false}
       sunHour={12}
@@ -62,4 +63,15 @@ describe('the ⋮ menu reset-view row', () => {
     renderPanel()
     expect(screen.queryByRole('button', { name: "Boshlang'ich ko'rinish" })).toBeNull()
   })
+})
+
+it('prevents location edits while keeping the estimate available', () => {
+  renderPanel(vi.fn(), undefined, true)
+  act(() => useViewLockStore.setState({ locked: true }))
+  try {
+    expect(screen.getByRole('button', { name: 'Smeta' })).toBeEnabled()
+    for (const select of screen.getAllByRole('combobox')) expect(select).toBeDisabled()
+  } finally {
+    act(() => useViewLockStore.setState({ locked: false }))
+  }
 })

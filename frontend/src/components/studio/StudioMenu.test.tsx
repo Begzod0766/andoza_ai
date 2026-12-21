@@ -29,6 +29,14 @@ describe('StudioMenu', () => {
     expect(screen.getByText('Ulashish')).toBeInTheDocument()
   })
 
+  it('keeps expanded rows scrollable inside the viewport', () => {
+    render(<Harness />)
+    fireEvent.click(kebab())
+    const menu = document.getElementById(kebab().getAttribute('aria-controls')!)
+    expect(menu).toHaveClass('overflow-y-auto', 'overscroll-contain')
+    expect(menu?.className).toContain('max-h-[calc(100dvh-')
+  })
+
   it('closes on Escape and hands focus back to the button', () => {
     render(<Harness />)
     fireEvent.click(kebab())

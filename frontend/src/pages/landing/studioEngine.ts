@@ -869,7 +869,63 @@ export function startStudio({ root: page, tr, ts, motion }: LandingContext): Stu
     const amount = rect.height - pin.offsetHeight;
     return { start: scrollY + rect.top - top, amount, p: clamp((top - rect.top) / amount) };
   }
+  function stepAt(p: number) {
+    const end = STOPS.findIndex((x) => x > p);
+    return end < 0 ? 6 : end - 1;
+  }
+
+  // Keep native scrolling, but cap a continuous wheel burst or touch fling at the
+  // middle of the neighbouring step. Entering from outside stops at the first/last.
+  let origin: number | null = null;
+  let lastWheel = 0;
+  let lastDelta = 0;
+  let capped = false;
+  let direction = 0;
+  function release() {
+    origin = null;
+    direction = 0;
+    capped = false;
+  }
+  function wheel(e: WheelEvent) {
+    if (e.defaultPrevented || e.ctrlKey || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+    const sign = Math.sign(e.deltaY);
+    // A heavy canvas frame can delay the decaying tail of a fling. Only extend
+    // the gap after hitting a stop, never for a fresh or reversed wheel stroke.
+    const delta = Math.abs(e.deltaY);
+    const tail = capped && delta < lastDelta;
+    if (direction !== sign || e.timeStamp - lastWheel > (tail ? 900 : 180)) {
+      origin = scrollY;
+      capped = false;
+    }
+    lastDelta = delta;
+    direction = sign;
+    lastWheel = e.timeStamp;
+    if (!e.cancelable) return;
+    const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? innerHeight : 1;
+    const { start, amount } = layout();
+    if (limitFling(start, amount, scrollY + e.deltaY * unit)) {
+      capped = true;
+      e.preventDefault();
+    }
+  }
+  function touch(e: TouchEvent) {
+    release();
+    if (e.touches.length === 1) origin = scrollY;
+  }
+  function limitFling(start: number, amount: number, y = scrollY) {
+    if (origin === null || amount <= 0) return false;
+    const from = (origin - start) / amount;
+    const first = from < 0 ? -1 : from > 1 ? 7 : stepAt(from);
+    const sign = Math.sign(y - origin);
+    const target = first + sign;
+    if (!sign || target < 0 || target > 6) return false;
+    const at = Math.round(start + amount * (STOPS[target] + STOPS[target + 1]) / 2);
+    if ((y - at) * sign <= 0) return false;
+    window.scrollTo({ top: at, behavior: "instant" });
+    return true;
+  }
   function jump(p: number) {
+    release();
     const { start, amount } = layout();
     const at = start + amount * (STOPS[p] + (p === 3 ? 0.08 : 0.037));
     window.scrollTo({ top: at, behavior: "instant" as ScrollBehavior });
@@ -877,9 +933,8 @@ export function startStudio({ root: page, tr, ts, motion }: LandingContext): Stu
   }
   function follow() {
     updating = 0;
-    const { p } = layout();
-    let next = STOPS.findIndex((x) => x > p) - 1;
-    if (next < 0) next = 6;
+    const pos = layout();
+    const next = stepAt(limitFling(pos.start, pos.amount) ? layout().p : pos.p);
     const bounds = root.getBoundingClientRect();
     if (bounds.bottom <= 0 || bounds.top >= innerHeight) {
       stopAnim();
@@ -895,6 +950,11 @@ export function startStudio({ root: page, tr, ts, motion }: LandingContext): Stu
     clearTimeout(resizeTimer);
     resizeTimer = setTimeout(check, 80);
   };
+  page.addEventListener("wheel", wheel, { passive: false });
+  window.addEventListener("touchstart", touch, { passive: true });
+  window.addEventListener("pointerdown", release, true);
+  window.addEventListener("keydown", release, true);
+  window.addEventListener("click", release, true);
   window.addEventListener("scroll", check, { passive: true });
   window.addEventListener("resize", onResize);
 
@@ -1046,6 +1106,7 @@ export function startStudio({ root: page, tr, ts, motion }: LandingContext): Stu
 
   // ---- #story / #oboy open the wallpaper step ----
   function anchor() {
+    release();
     if (location.hash === "#oboy" || location.hash === "#story") jump(3);
     else check();
   }
@@ -1066,6 +1127,11 @@ export function startStudio({ root: page, tr, ts, motion }: LandingContext): Stu
       stopAnim();
       cancelAnimationFrame(updating);
       clearTimeout(resizeTimer);
+      page.removeEventListener("wheel", wheel);
+      window.removeEventListener("touchstart", touch);
+      window.removeEventListener("pointerdown", release, true);
+      window.removeEventListener("keydown", release, true);
+      window.removeEventListener("click", release, true);
       window.removeEventListener("scroll", check);
       window.removeEventListener("resize", onResize);
       window.removeEventListener("hashchange", anchor);
