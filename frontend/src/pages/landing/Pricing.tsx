@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { CREATE_ROOM_HREF } from "./demoLink";
 import { useTranslation } from "react-i18next";
 import { Icon } from "./icons";
 import Reveal from "./Reveal";
@@ -100,7 +101,7 @@ export default function Pricing() {
               </button>
             ) : (
               <Link
-                to="/login"
+                to={CREATE_ROOM_HREF}
                 className={`mt-7 flex w-full items-center justify-center rounded-full px-6 py-3 text-sm font-bold transition-transform hover:-translate-y-0.5 active:translate-y-0 ${
                   highlighted
                     ? "bg-[#2563eb] text-white shadow-[0_16px_35px_-12px_rgba(37,99,235,0.7)] hover:bg-[#1d4ed8]"

@@ -1956,7 +1956,7 @@
     "parolni_korsatish": "Parolni ko'rsatish",
     "parolni_yashirish": "Parolni yashirish",
     "akkaunt_yoqmi": "Akkauntingiz yo'qmi?",
-    "username": "Username",
+    "username": "Foydalanuvchi nomi",
     "username_placeholder": "username",
     "parol": "Parol",
     "parolni_tasdiqlang": "Parolni tasdiqlang",
@@ -1965,15 +1965,15 @@
     "allaqachon_akkaunt": "Allaqachon akkauntingiz bormi?",
     "yoki": "yoki",
     "google_bilan_kirish": "Google bilan kirish",
-    "xato_username_parol": "Username va parol majburiy.",
-    "xato_login": "Username yoki parol noto'g'ri.",
+    "xato_username_parol": "Foydalanuvchi nomi va parol majburiy.",
+    "xato_login": "Foydalanuvchi nomi yoki parol noto'g'ri.",
     "xato_google": "Google orqali kirib bo'lmadi. Qayta urinib ko'ring.",
-    "xato_username": "Username majburiy.",
-    "xato_username_qisqa": "Username kamida 3 ta belgidan iborat bo'lishi kerak.",
+    "xato_username": "Foydalanuvchi nomi majburiy.",
+    "xato_username_qisqa": "Foydalanuvchi nomi kamida 3 ta belgidan iborat bo'lishi kerak.",
     "xato_parol": "Parol majburiy.",
     "xato_parol_qisqa": "Parol kamida 6 ta belgidan iborat bo'lishi kerak.",
     "xato_parollar_mos_emas": "Parollar mos kelmadi.",
-    "xato_username_band": "Bu username allaqachon band. Boshqa username tanlang.",
+    "xato_username_band": "Bu foydalanuvchi nomi allaqachon band. Boshqasini tanlang.",
     "xato_royxatdan_otish": "Ro'yxatdan o'tishda xato yuz berdi."
   },
   "ai": {
@@ -2245,16 +2245,17 @@
   "landing": {
     "nav": {
       "login": "Kirish",
-      "start": "Boshlash"
+      "start": "Sinab ko'rish"
     },
     "hero": {
       "eyebrow": "Ta'mir uchun raqamli yordamchi",
-      "title1": "Xonangizni 3D'da ko'ring",
-      "title2": "ta'mirdan oldin",
-      "subtitle": "Skanerlang, dizayn qiling va taxminiy smeta oling — kerakli materiallarni bitta ilovadan sotib oling.",
-      "primary": "Bepul boshlash",
-      "secondary": "Qanday ishlaydi?",
-      "note": "Ro'yxatdan o'tish bepul · Karta talab qilinmaydi",
+      "title1": "Ta'mirdan oldin xonangizni",
+      "title2": "3D da ko'ring",
+      "subtitle": "Oboy va polni almashtiring. Qancha material ketishini va taxminiy narxini darhol biling.",
+      "primary": "Namuna xonani sinab ko'rish",
+      "secondary": "O'z xonamni yaratish",
+      "note": "Namuna uchun akkaunt kerak emas. O'z xonangizni saqlashda bepul ro'yxatdan o'tasiz, karta kerak emas.",
+      "noLidar": "LiDAR'li telefon shart emas: xonani barmoq bilan chizing, devor uzunliklarini raqam bilan aniqlang.",
       "room": {
         "label": "Xona bosqichma-bosqich yig'iladi: plan, devorlar, gulqog'oz va laminat, mebel, narxlar va smeta",
         "tags": [
@@ -2264,7 +2265,7 @@
           },
           {
             "name": "Laminat",
-            "qty": "14.3 m²"
+            "qty": "16 m²"
           },
           {
             "name": "Mebel",
@@ -2294,8 +2295,8 @@
         {
           "title": "Ishonchsiz usta",
           "desc": "Kim sifatli ishlashini oldindan bilish qiyin",
-          "fixTitle": "Tekshirilgan ustalar",
-          "fixDesc": "Reyting va sharhlar bo'yicha usta tanlang"
+          "fixTitle": "Reyting va sharhlar",
+          "fixDesc": "Ustani reyting va mijozlar sharhlari bo'yicha tanlang. ✓ belgisi — profilni administrator tekshirgan."
         },
         {
           "title": "Rejalashtirish uzoq",
@@ -2326,7 +2327,7 @@
         },
         {
           "title": "Ustalar",
-          "desc": "Yaqin atrofdagi ishonchli ustalarni toping"
+          "desc": "Yaqin atrofdagi ustalarni reyting va sharhlar bo'yicha toping"
         },
         {
           "title": "Bosqichma-bosqich",
@@ -2378,7 +2379,7 @@
     "finalCta": {
       "heading": "Ta'mirni bugun boshlang",
       "subtitle": "Bir necha daqiqada birinchi loyihangizni yarating.",
-      "button": "Bepul boshlash"
+      "button": "O'z xonamni yaratish"
     },
     "footer": {
       "tagline": "Ta'mir uchun raqamli yordamchi",
@@ -2408,8 +2409,8 @@
           "desc": "Material va ish narxi do'kon katalogi asosida taxminan hisoblanadi."
         },
         {
-          "title": "Ishonchli ustalar",
-          "desc": "Reyting va sharhlar bo'yicha usta tanlang."
+          "title": "Ustalar reytingi",
+          "desc": "Ustani reyting va sharhlar bo'yicha tanlang."
         }
       ]
     },
@@ -2429,8 +2430,8 @@
         "title": "Telefonni aylantiring, xona o‘zi chiziladi",
         "body": "LiDAR bor telefon devorlargacha masofani o‘lchaydi. Bir aylanishda minglab nuqta yig‘iladi va ulardan xonaning aniq chizmasi hosil bo‘ladi.",
         "points": "Nuqtalar",
-        "accuracy": "Aniqlik",
-        "accuracyValue": "±1 sm"
+        "accuracy": "Qurilma",
+        "accuracyValue": "iPhone / iPad Pro"
       },
       "s2": {
         "kicker": "02 · Yoki qo‘lda chizing",
@@ -2450,9 +2451,10 @@
       "s4": {
         "kicker": "04 · Oboy va pol",
         "title": "Oboyni qo‘lda almashtirib ko‘ring",
-        "body": "Turini tanlang, devor shu zahoti o‘zgaradi. Pol uchun laminat ham xuddi shunday sinaladi.",
+        "body": "Ro‘yxatdan yoki rasmdan oboyni bosing: devor, narx va smeta birga o‘zgaradi. Pol uchun laminat ham xuddi shunday sinaladi.",
         "wallpaper": "Oboy",
-        "roll": "Rulon"
+        "roll": "Rulon",
+        "pickLabel": "Oboy turini tanlang"
       },
       "wallpapers": {
         "w0": "Yo‘l-yo‘l",
@@ -2494,11 +2496,12 @@
         "title": "Nima qancha kerakligini ilova hisoblaydi",
         "body": "Har bir devor va sirt bo‘yicha material miqdori hisoblanadi. Materialni Do‘kondan buyurtma qiling, ustani Ustalar bo‘limidan tanlang.",
         "heading": "Smeta · so‘m",
-        "rowWallpaper": "Oboy, Romb",
+        "rowWallpaper": "Oboy, {{name}}",
         "rowSkirting": "Plintus, 2.5 m",
         "rowLabor": "Usta ishi",
         "total": "Jami",
-        "footnote": "Namuna hisob, narxlar shartli."
+        "footnote": "Namuna xona: 14,2 m². Narxlar shartli.",
+        "scope": "Materiallar + usta haqi"
       },
       "canvasLabel": "Xona: LiDAR skaner chizma hosil qiladi, chizma 3D ga aylanadi, qo‘l bilan oboy almashtiriladi, deraza va mebel joylashtiriladi, smeta ko‘rsatiladi",
       "room": "Xona",
@@ -2514,8 +2517,8 @@
       "m2": "m²",
       "rolls_one": "{{count}} rulon",
       "rolls_other": "{{count}} rulon",
-      "rollsDiamond_one": "{{count}} rulon · Romb",
-      "rollsDiamond_other": "{{count}} rulon · Romb",
+      "rollsNamed_one": "{{count}} rulon · {{name}}",
+      "rollsNamed_other": "{{count}} rulon · {{name}}",
       "rollsPrice_one": "{{count}} ta · {{price}} so‘m",
       "rollsPrice_other": "{{count}} ta · {{price}} so‘m",
       "pieces_one": "{{count}} dona",
@@ -2687,6 +2690,13 @@
       "empty": "Hozircha bunday modellar yo'q.",
       "error": "Ro'yxatni yuklab bo'lmadi. Keyinroq qayta urinib ko'ring.",
       "back": "Bosh sahifaga"
+    },
+    "sample": {
+      "scope": {
+        "wallsFloor": "Oboy va pol",
+        "materialsLabour": "Materiallar + usta haqi",
+        "withFurniture": "Oboy, pol va mebel"
+      }
     }
   },
   "share": {

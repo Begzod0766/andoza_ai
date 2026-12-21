@@ -23,9 +23,22 @@ export interface StoryLabels {
   laminate: string;
   skirting: string;
   rolls(n: number): string;
-  rollsDiamond(n: number): string;
+  /** "9 rulon · Romb": the wallpaper callout of the estimate scene. */
+  rollsNamed(n: number, name: string): string;
+  /** "Oboy, Romb": the wallpaper row of the estimate. */
+  rowWallpaper(name: string): string;
   rollsPrice(n: number, price: string): string;
   pieces(n: number): string;
+}
+
+import { DEFAULT_WALLPAPER, PRICES, SAMPLE, WALLPAPERS } from '../sample';
+
+/** Scroll progress (0..1 of the story) at moment `u` (0..1) of scene `scene` (0-based). */
+export function storyProgress(scene: number, u: number): number {
+  const w = [1.3, 1, 1, 2.4, 1.1, 2.2, 1.1];
+  const total = w.reduce((a, b) => a + b, 0);
+  const start = w.slice(0, scene).reduce((a, b) => a + b, 0);
+  return (start + w[scene] * u) / total;
 }
 
 export function initScrollStory(L: StoryLabels): () => void {
@@ -81,18 +94,14 @@ var LO=[2.15,1.35],NR=180,HITS=[],NOI=[];
   }
 })();
 
-/* wallpapers: six kinds, the hand cycles through all of them and settles on the second */
-var WPS=[
-  {name:L.wallpapers[0],price:189000},
-  {name:L.wallpapers[1],price:215000},
-  {name:L.wallpapers[2],price:245000},
-  {name:L.wallpapers[3],price:268000},
-  {name:L.wallpapers[4],price:175000},
-  {name:L.wallpapers[5],price:298000}
-];
-var SEQ=[0,1,2,3,4,5,1];
+/* wallpapers: six kinds, the hand cycles through all of them and settles on the second,
+   until the visitor picks one (a row of the list or a sample on the board): from then on the
+   hand stays away and that choice is what the walls, the readout and the estimate show. */
+var WPS=WALLPAPERS.map(function(w,i){return {name:L.wallpapers[i],price:w.price};});
+var SEQ=[0,1,2,3,4,5,DEFAULT_WALLPAPER];
 var TS=[.10,.20,.30,.40,.50,.60,.71];
-var FINAL=1;
+var pick=-1,pickFrom=-1,pickT0=0,pickQ=1,pickRaf=0;
+var PICK_MS=320;
 
 /* furniture: min-corner x,y in metres, footprint dx,dy, height h */
 var PIECES=[
@@ -107,20 +116,22 @@ var TSF=[.04,.19,.34,.49,.64,.79];
 var LIFT=.55;
 var SOLIDA=PIECES.reduce(function(s,p){return s+(p.solid?p.dx*p.dy:0);},0);
 
-/* estimate, derived from the same geometry */
+/* estimate: the landing's one sample room and price list (../sample.ts); the quantities are
+   the ones this geometry gives (wall area less door and window, +10%, 5.33 m² a roll; floor +10%;
+   2.5 m skirting boards) */
 var doorW=DOOR.y1-DOOR.y0;
-var wallNet=PER*H-(doorW*DOOR.h+WIN.w*(WIN.z1-WIN.z0));
-var rolls=Math.ceil(wallNet*1.1/5.33);
-var lam=Math.ceil(AREA*1.1);
-var plinth=Math.ceil((PER-doorW)/2.5);
-var labour=Math.round(wallNet*12000/1000)*1000+Math.round(AREA*40000/1000)*1000;
-var ROWS=[
-  {q:L.rolls(rolls),a:rolls*WPS[FINAL].price},
-  {q:lam+' '+L.m2,a:lam*145000},
-  {q:L.pieces(plinth),a:plinth*68000},
-  {q:AREA.toFixed(1)+' '+L.m2,a:labour}
-];
-var TOTAL=ROWS.reduce(function(s,r){return s+r.a;},0);
+var rolls=SAMPLE.wallpaperRolls;
+var lam=SAMPLE.laminateSqm;
+var plinth=SAMPLE.skirtingPieces;
+var labour=SAMPLE.labour;
+function rowsFor(k){
+  return [
+    {q:L.rolls(rolls),a:rolls*WPS[k].price},
+    {q:lam+' '+L.m2,a:lam*PRICES.laminatePerSqm},
+    {q:L.pieces(plinth),a:plinth*PRICES.skirtingPerPiece},
+    {q:AREA.toFixed(1)+' '+L.m2,a:labour}
+  ];
+}
 
 /* scene timing: LiDAR, hand-drawn plan, 3D, wallpaper, window, furniture, estimate */
 var SW=[1.3,1,1,2.4,1.1,2.2,1.1],SWT=SW.reduce(function(a,b){return a+b;},0);
@@ -174,15 +185,18 @@ function handle(c,dir,alpha){
 }
 function tag(a,dx,dy,l1,l2,alpha,VH){
   if(alpha<=.01)return;
-  var w=W<520?150:168,h=W<520?46:54;
+  var f1='700 '+(W<520?14:16.5)+'px '+BODYF,f2='500 '+(W<520?12:13.5)+'px '+MONO;
+  /* as wide as its longer line (the picked wallpaper's name can be long), never wider than the board */
+  ctx.save();ctx.font=f1;var m1=ctx.measureText(l1).width;ctx.font=f2;var m2=ctx.measureText(l2).width;ctx.restore();
+  var w=Math.min(Math.max(W<520?150:168,Math.max(m1,m2)+24),W-16),h=W<520?46:54;
   var cx=clamp(a[0]+dx,8+w/2,W-8-w/2),cy=clamp(a[1]+dy,8+h/2,VH-8-h/2);
   ctx.save();ctx.globalAlpha=alpha;
   ctx.strokeStyle=ACC;ctx.lineWidth=1.8;line(a,[cx,cy]);
   ctx.beginPath();ctx.arc(a[0],a[1],4.5,0,Math.PI*2);ctx.fillStyle=ACC;ctx.fill();
   rr(cx-w/2,cy-h/2,w,h,4);ctx.fillStyle=PAPER;ctx.fill();
   ctx.fillStyle=INK;ctx.textAlign='left';ctx.textBaseline='alphabetic';
-  ctx.font='700 '+(W<520?14:16.5)+'px '+BODYF;ctx.fillText(l1,cx-w/2+12,cy-4);
-  ctx.font='500 '+(W<520?12:13.5)+'px '+MONO;ctx.fillStyle='#34478A';ctx.fillText(l2,cx-w/2+12,cy+(W<520?14:16));
+  ctx.font=f1;ctx.fillText(l1,cx-w/2+12,cy-4);
+  ctx.font=f2;ctx.fillStyle='#34478A';ctx.fillText(l2,cx-w/2+12,cy+(W<520?14:16));
   ctx.restore();
 }
 function planLabels(S,pts,fr,alpha,d1,size){
@@ -423,8 +437,10 @@ function hand(x,y,press,alpha){
   ctx.restore();
 }
 
-/* wallpaper timeline inside the wallpaper scene */
-function wpState(u2){
+/* wallpaper timeline inside the wallpaper scene; once the visitor has picked, their choice
+   (sliding in over the previous one) from the wallpaper scene on */
+function wpState(u2,before){
+  if(pick>=0)return before?{base:-1,over:-1,q:0}:{base:pickFrom,over:pick,q:pickQ};
   var s={base:-1,over:-1,q:0};
   for(var j=0;j<SEQ.length;j++){
     var pt=TS[j]+.04;
@@ -441,7 +457,7 @@ function model(p){
   m.d1=seg(u[1],.08,.74);
   m.e=ease(seg(u[2],.06,.78));
   m.f=ease(seg(u[3],.86,1));
-  m.wp=wpState(u[3]);
+  m.wp=wpState(u[3],sceneIdx(p)<3);
   m.pop=ease(seg(u[4],.28,.42));
   m.v=seg(u[4],.42,.82);
   m.s=lerp(3.55,WIN.center,easeOutBack(m.v));
@@ -777,14 +793,17 @@ function draw(m){
       ctx.fillStyle=PAPER;ctx.font='500 11.5px '+MONO;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(String(tk+1),tx+11.5,ty+12);
     }
     ctx.restore();
-    for(j=0;j<SEQ.length;j++){
+    tileHits=[];
+    for(var th=0;th<6;th++){var tcc=tile(th);tileHits.push([tcc[0]-Tsz/2,tcc[1]-Tsz/2,Tsz]);}
+    hitAlpha=pkW;
+    for(j=0;pick<0&&j<SEQ.length;j++){
       var rp=seg(uW,TS[j]+.04,TS[j]+.09);
       if(rp>0&&rp<1){
         var rc=tile(SEQ[j]);ctx.save();ctx.globalAlpha=(1-rp)*.9*pkW;ctx.strokeStyle=ACC;ctx.lineWidth=2.4;
         ctx.beginPath();ctx.arc(rc[0],rc[1],lerp(8,Tsz*.8,rp),0,Math.PI*2);ctx.stroke();ctx.restore();
       }
     }
-    var hAlpha=smooth(.02,.06,uW)*(1-smooth(.88,.93,uW));
+    var hAlpha=pick>=0?0:smooth(.02,.06,uW)*(1-smooth(.88,.93,uW));
     if(hAlpha>.01){
       var press=0;
       for(j=0;j<SEQ.length;j++){press=Math.max(press,Math.sin(Math.PI*seg(uW,TS[j]+.04,TS[j]+.075)));}
@@ -798,6 +817,7 @@ function draw(m){
       hand(hpz[0],hpz[1],press,hAlpha);
     }
   }
+  if(pkW<=.01){tileHits=[];hitAlpha=0;}
   if(pkF>.01){
     ctx.save();ctx.globalAlpha=pkF;
     var hf0=tile(0);
@@ -892,11 +912,16 @@ function draw(m){
 
   /* scene 7: material callouts */
   if(uE>0){
-    tag(S(1.0,0,2.0),-76,-72,L.wallpaper,L.rollsDiamond(rolls),ease(seg(uE,.05,.19)),VH);
+    tag(S(1.0,0,2.0),-76,-72,L.wallpaper,L.rollsNamed(rolls,WPS[shownWp(m)].name),ease(seg(uE,.05,.19)),VH);
     tag(S(1.0,1.75,0),-40,84,L.laminate,lam+' '+L.m2,ease(seg(uE,.2,.34)),VH);
     tag(S(.5,0,.06),-40,-64,L.skirting,L.pieces(plinth),ease(seg(uE,.35,.49)),VH);
   }
 }
+
+/* the wallpaper on the walls right now (-1: still plain gypsum) */
+function shownWp(m){var w=m.wp;return w.over<0?-1:(w.q>.5?w.over:w.base);}
+/* the wallpaper the estimate counts: the visitor's pick, else where the hand settles */
+function chosenWp(){return pick>=0?pick:DEFAULT_WALLPAPER;}
 
 function ui(m){
   var u=m.u,idx=sceneIdx(m.p);
@@ -919,8 +944,13 @@ function ui(m){
   setText(el.tbArea,(ar>.5||m.lab>.5)?(AREA).toFixed(1)+' '+L.m2:'—');
   setText(el.tbView,idx===0?L.lidar:(idx===1?L.plan:(m.e>.5?L.view3d:L.plan)));
   setText(el.tbSheet,'0'+(idx+1)+'/07');
-  var shown=m.wp.over<0?-1:(m.wp.q>.5?m.wp.over:m.wp.base);
-  wls.forEach(function(s,n){s.classList.toggle('on',n===shown);});
+  var shown=shownWp(m);
+  wls.forEach(function(s,n){
+    var on=n===shown;
+    s.classList.toggle('on',on);
+    var b=s.firstElementChild;
+    if(b&&b._p!==on){b.setAttribute('aria-pressed',on?'true':'false');b._p=on;}
+  });
   swFloor.classList.toggle('on',m.f>.5);
   setText(el.r3a,shown<0?L.gypsum:WPS[shown].name);
   setText(el.r3b,shown<0?'—':L.rollsPrice(rolls,fmt(rolls*WPS[shown].price)));
@@ -932,7 +962,9 @@ function ui(m){
   });
   setText(el.r5a,placedN+'/6');
   setText(el.r5b,uF>0?(AREA-solidPlaced).toFixed(1)+' '+L.m2:'—');
-  var a5=u[6];
+  var a5=u[6],ck=chosenWp(),ROWS=rowsFor(ck);
+  var TOTAL=ROWS.reduce(function(s2,r2){return s2+r2.a;},0);
+  if(rrs[0])setText(rrs[0].children[0],L.rowWallpaper(WPS[ck].name));
   for(var r=0;r<rrs.length;r++){
     var row=rrs[r],tot=r===ROWS.length;
     var t0=tot?.72:.06+.15*r;
@@ -946,6 +978,43 @@ function ui(m){
 }
 
 function render(p){var m=model(p);draw(m);ui(m);}
+
+/* picking a wallpaper: a list row (button, so touch and keyboard both work) or a sample on the board */
+var tileHits=[],hitAlpha=0;
+function animatePick(now){
+  pickRaf=0;
+  pickQ=reduce?1:ease(clamp((now-pickT0)/PICK_MS));
+  render(cur);
+  if(pickQ<1)pickRaf=requestAnimationFrame(animatePick);
+}
+function choose(k){
+  if(k<0||k>=WPS.length)return;
+  var from=shownWp(model(cur));
+  if(k===pick&&pickQ>=1)return;
+  pickFrom=from===k?-1:from;
+  pick=k;pickQ=pickFrom<0&&from===k?1:0;
+  pickT0=performance.now();
+  if(live)live.textContent=WPS[k].name+': '+L.rollsPrice(rolls,fmt(rolls*WPS[k].price));
+  if(pickRaf)cancelAnimationFrame(pickRaf);
+  pickRaf=requestAnimationFrame(animatePick);
+}
+function tileAt(ev){
+  if(hitAlpha<.5)return -1;
+  var r=cv.getBoundingClientRect(),x=ev.clientX-r.left,y=ev.clientY-r.top;
+  for(var i=0;i<tileHits.length;i++){var t=tileHits[i];if(x>=t[0]&&x<=t[0]+t[2]&&y>=t[1]&&y<=t[1]+t[2])return i;}
+  return -1;
+}
+var live=$('#wpLive');
+var onListClick=function(ev){
+  var b=ev.target&&ev.target.closest?ev.target.closest('button[data-k]'):null;
+  if(b)choose(+b.getAttribute('data-k'));
+};
+var onCanvasClick=function(ev){var k=tileAt(ev);if(k>=0)choose(k);};
+var onCanvasMove=function(ev){var over=tileAt(ev)>=0;if(cv._hand!==over){cv.style.cursor=over?'pointer':'';cv._hand=over;}};
+var wlist=$('.cap:nth-child(4) .wl');
+if(wlist)wlist.addEventListener('click',onListClick);
+cv.addEventListener('click',onCanvasClick);
+cv.addEventListener('pointermove',onCanvasMove);
 
 function resize(){
   var r=cv.getBoundingClientRect();
@@ -975,7 +1044,12 @@ readTarget();cur=target;
 var __onResize=function(){readTarget();cur=target;resize();};
 window.addEventListener('scroll',onScroll,{passive:true});
 window.addEventListener('resize',__onResize);
-__cleanup=function(){window.removeEventListener('scroll',onScroll);window.removeEventListener('resize',__onResize);if(raf)cancelAnimationFrame(raf);};
+__cleanup=function(){
+  window.removeEventListener('scroll',onScroll);window.removeEventListener('resize',__onResize);
+  if(wlist)wlist.removeEventListener('click',onListClick);
+  cv.removeEventListener('click',onCanvasClick);cv.removeEventListener('pointermove',onCanvasMove);
+  if(raf)cancelAnimationFrame(raf);if(pickRaf)cancelAnimationFrame(pickRaf);
+};
 resize();
 if(document.fonts&&document.fonts.load){
   Promise.all([

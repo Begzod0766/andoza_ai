@@ -34,16 +34,17 @@
               <p class="kicker">[[s4.kicker]]</p>
               <h2>[[s4.title]]</h2>
               <p class="body">[[s4.body]]</p>
-              <ul class="wl">
-                <li data-k="0"><i style="background:repeating-linear-gradient(90deg,#E4E8F3 0 4px,#B9C4E2 4px 7px)"></i>[[wallpapers.w0]]<span>[[pricePerRoll|189 000]]</span></li>
-                <li data-k="1"><i style="background:linear-gradient(45deg,#A9C3B0 25%,transparent 25% 75%,#A9C3B0 75%) 0 0/10px 10px,#D3E1D6"></i>[[wallpapers.w1]]<span>[[pricePerRoll|215 000]]</span></li>
-                <li data-k="2"><i style="background:radial-gradient(circle,#F8EEE8 28%,transparent 31%) 0 0/11px 11px,#E2BFBF"></i>[[wallpapers.w2]]<span>[[pricePerRoll|245 000]]</span></li>
-                <li data-k="3"><i style="background:radial-gradient(ellipse,#2F7A5C 35%,transparent 38%) 0 0/12px 12px,#1F4D3E"></i>[[wallpapers.w3]]<span>[[pricePerRoll|268 000]]</span></li>
-                <li data-k="4"><i style="background:#98A1B0"></i>[[wallpapers.w4]]<span>[[pricePerRoll|175 000]]</span></li>
-                <li data-k="5"><i style="background:repeating-linear-gradient(90deg,#A26A3E 0 5px,#8A5731 5px 10px)"></i>[[wallpapers.w5]]<span>[[pricePerRoll|298 000]]</span></li>
+              <ul class="wl wl-pick" aria-label="[[s4.pickLabel]]">
+                <li data-k="0"><button type="button" data-k="0" aria-pressed="false"><i style="background:repeating-linear-gradient(90deg,#E4E8F3 0 4px,#B9C4E2 4px 7px)"></i>[[wallpapers.w0]]<span>[[pricePerRoll|189 000]]</span></button></li>
+                <li data-k="1"><button type="button" data-k="1" aria-pressed="false"><i style="background:linear-gradient(45deg,#A9C3B0 25%,transparent 25% 75%,#A9C3B0 75%) 0 0/10px 10px,#D3E1D6"></i>[[wallpapers.w1]]<span>[[pricePerRoll|215 000]]</span></button></li>
+                <li data-k="2"><button type="button" data-k="2" aria-pressed="false"><i style="background:radial-gradient(circle,#F8EEE8 28%,transparent 31%) 0 0/11px 11px,#E2BFBF"></i>[[wallpapers.w2]]<span>[[pricePerRoll|245 000]]</span></button></li>
+                <li data-k="3"><button type="button" data-k="3" aria-pressed="false"><i style="background:radial-gradient(ellipse,#2F7A5C 35%,transparent 38%) 0 0/12px 12px,#1F4D3E"></i>[[wallpapers.w3]]<span>[[pricePerRoll|268 000]]</span></button></li>
+                <li data-k="4"><button type="button" data-k="4" aria-pressed="false"><i style="background:#98A1B0"></i>[[wallpapers.w4]]<span>[[pricePerRoll|175 000]]</span></button></li>
+                <li data-k="5"><button type="button" data-k="5" aria-pressed="false"><i style="background:repeating-linear-gradient(90deg,#A26A3E 0 5px,#8A5731 5px 10px)"></i>[[wallpapers.w5]]<span>[[pricePerRoll|298 000]]</span></button></li>
                 <li id="swFloor"><i style="background:repeating-linear-gradient(0deg,#C4905A 0 5px,#A9773F 5px 6px)"></i>[[laminateOak]]<span>[[pricePerSqm|145 000]]</span></li>
               </ul>
               <p class="ro"><span>[[s4.wallpaper]] <b id="r3a">[[gypsum]]</b></span><span>[[s4.roll]] <b id="r3b">—</b></span></p>
+              <p class="vh" id="wpLive" aria-live="polite"></p>
             </article>
             <article class="cap">
               <p class="kicker">[[s5.kicker]]</p>
@@ -69,7 +70,7 @@
               <p class="kicker">[[s7.kicker]]</p>
               <h2>[[s7.title]]</h2>
               <p class="body">[[s7.body]]</p>
-              <p class="rc-h">[[s7.heading]]</p>
+              <p class="rc-h">[[s7.heading]] · [[s7.scope]]</p>
               <table class="rc"><tbody>
                 <tr class="rr"><th scope="row">[[s7.rowWallpaper]]</th><td class="q"></td><td class="m"></td></tr>
                 <tr class="rr"><th scope="row">[[laminateOak]]</th><td class="q"></td><td class="m"></td></tr>

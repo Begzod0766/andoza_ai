@@ -21,9 +21,10 @@ import {
   type Pt,
 } from "./roomTimeline";
 import "./hero-room.css";
+import { fmtSum as fmt, wallsAndFloorTotal } from "../sample";
 
-const TOTAL = 3912400;
-const fmt = (n: number) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, " ");
+/** The hero card's total: wallpaper and laminate of the landing's one sample room (../sample.ts). */
+const TOTAL = wallsAndFloorTotal();
 
 /** Where each tag's label sits relative to its pin, and which way it reads. */
 const TAG_OFFSETS: { dx: number; dy: number; align: "start" | "end" }[] = [
@@ -212,7 +213,9 @@ export default function HeroRoom({ still = false }: { still?: boolean }) {
 
       {!still && (
         <div className="hr-total" style={{ opacity: f.total > 0 ? 1 : 0 }}>
-          <span>{tr("landing.hero.room.estimate")}</span>
+          <span>
+            {tr("landing.hero.room.estimate")} · {tr("landing.sample.scope.wallsFloor")}
+          </span>
           <b>
             {fmt(TOTAL * f.total)} {tr("landing.hero.room.currency")}
           </b>
