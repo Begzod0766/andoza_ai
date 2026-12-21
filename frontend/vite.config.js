@@ -91,7 +91,7 @@ export default defineConfig(function (_a) {
                 // — required because the backend's auth cookies are SameSite=Lax and
                 // would never be attached to a direct cross-origin fetch() from
                 // localhost to the prod domain, only to genuinely same-origin ones.
-                "/api": {
+                "^/(api|media)/": {
                     target: process.env.VITE_API_PROXY_TARGET || "http://localhost:8000",
                     changeOrigin: true,
                     secure: true,

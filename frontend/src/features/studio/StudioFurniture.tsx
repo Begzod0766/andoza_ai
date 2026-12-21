@@ -60,6 +60,7 @@ function useDrawnShift(item: PlacedFurniture): number {
 }
 import { turnedSize, yawRadians, type ModelYaw } from "@/lib/modelYaw";
 import { lengthStretch } from "@/lib/modelSize";
+import { blocksRoomView } from "@/lib/blocksRoomView";
 import { furnitureRoomBounds, measuredFootprints } from "./furnitureNudge";
 import { ceilingElevationMm, hungDragPose, hungDrawnPose, isHung, isOnCeiling, wallPlane } from "@/lib/furnitureMount";
 
@@ -328,6 +329,7 @@ const TAP_SLOP_PX = 6
 
 /** Exported for its tests; the studio renders it through DraggableFurnitureModels. */
 export function DraggableFurnitureItem({
+  roomSize,
   item,
   isDragging,
   isSelected,
@@ -344,6 +346,7 @@ export function DraggableFurnitureItem({
   onTurn,
   onOwnedChoice,
 }: {
+  roomSize?: { W: number; D: number }
   item: PlacedFurniture
   isDragging: boolean
   isSelected: boolean
@@ -587,6 +590,23 @@ export function DraggableFurnitureItem({
   const cardRef = useRef<HTMLDivElement>(null)
   useInViewCard(cardRef)
 
+  // A front wall is open in the outside view. Remove a tall cabinet's back
+  // from both rendering and picking there, keeping its real footprint intact.
+  const [cut, setCut] = useState(false)
+  const eye = useMemo(() => new THREE.Vector3(), [])
+  useFrame(({ camera }) => {
+    const parent = groupRef.current?.parent
+    if (!parent || !roomSize) return
+    const scale = effScale * (item.scaleOverride ?? 1)
+    const height = geomHH * 2 * scale
+    let hide = false
+    if (height >= 1.5 && !isDragging && !isSelected && !selectedPartKey) {
+      parent.worldToLocal(camera.getWorldPosition(eye))
+      hide = blocksRoomView(eye, roomSize, item, geomHD * scale, cut)
+    }
+    if (hide !== cut) setCut(hide)
+  })
+
   if (!entry || !modelPath) return null
 
   const so = item.scaleOverride ?? 1
@@ -601,6 +621,7 @@ export function DraggableFurnitureItem({
   const fw = geomHW * s * 2 * ls   // actual footprint width
   const fd = geomHD * s * 2   // actual footprint depth
   const at = drawnPosition(item, { w: fw, d: fd, h: geomHH * 2 * s }, roomGeometry, ceilingHeight)
+  if (cut && !isDragging && !isSelected && !selectedPartKey) return <group ref={groupRef} />
   // In 'select' mode every model is directly draggable, selected or not (see
   // startDragFromMesh) — 'grab' says so.
   const meshCursor = toolMode === 'select' ? 'grab'
@@ -1405,6 +1426,7 @@ export function DraggableFurnitureModels({
           <ModelErrorBoundary key={item.id} resetKey={resolveEntry(item.furniture_id)?.modelPath ?? null} fallback={box}>
             <Suspense fallback={box}>
               <DraggableFurnitureItem
+                roomSize={roomBounds}
                 item={item}
                 isDragging={draggingId === item.id}
                 isSelected={selectedId === item.id}

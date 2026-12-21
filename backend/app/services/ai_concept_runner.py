@@ -24,6 +24,8 @@ from typing import Any, Awaitable, Callable
 
 import structlog
 
+from app.services.ai_concept_fidelity import align_floor, align_furniture, card_copy, image_brief
+from app.services.ai_concept_lighting import lighting_brief, refine_lighting
 from app.services.ai_concepts import (
     KINDS, Concept, approx_price, concept_wants, diversify, fit_concept_walls, generate_concepts,
 )
@@ -73,10 +75,11 @@ def concept_request(concept: Concept, prompt: str) -> str:
     if floor.get("color"):
         floor_said += f", {color_words_uz([floor['color']])} ({floor['color']})"
     palette = ", ".join(concept.palette[:5])
-    return (
+    prefix = (
         f"{concept.name}. {concept.idea} Devor: {wall_said}. Pol: {floor_said}. Palitra: {palette}. "
-        f"So'rov: {prompt}"
-    ).strip()[:700]
+    )
+    request = f"So'rov: {prompt}"
+    return prefix[:max(0, 700 - len(request))] + request
 
 
 def image_key(room_id: Any, set_id: Any, kind: str, attempt: int = 0) -> str:
@@ -139,7 +142,9 @@ async def _run_variant(
         _set_variant(row, kind, status="drawing", error=None)
         await _commit(db, deps)
     try:
-        picture = await deps.draw(inspiration_prompt(concept.image_prompt, summary))
+        brief = " ".join((concept.image_prompt, image_brief(row.prompt, summary),
+                          lighting_brief(concept.kind, row.prompt, summary.get("room_type"))))
+        picture = await deps.draw(inspiration_prompt(brief, summary))
         key = image_key(row.room_id, row.id, kind, attempt)
         async with deps.lock:
             await deps.upload(picture, key, content_type="image/jpeg")
@@ -177,15 +182,17 @@ async def _run_variant(
         taken = [v["plan"] for v in row.variants if v["status"] == "ready" and v["kind"] != kind and v.get("plan")]
         fit_concept_walls(plan, concept, taken, shop)
         diversify(plan, concept, taken, shop, furniture, summary.get("room_type"))
-        # The bar over the 3D shows the plan's title: the same name as on the card the user tapped.
-        if concept.name:
-            plan["title"] = concept.name
+        align_floor(plan, concept, row.prompt, shop, taken)
+        align_furniture(plan, row.prompt, summary, furniture)
+        refine_lighting(plan, concept.kind, row.prompt, summary.get("room_type"))
+        name, idea = card_copy(plan, concept)
+        plan["title"] = name
         ids = [str(f.get("id")) for f in plan.get("furniture") or [] if f.get("id")]
         try:
             prices = await deps.furniture_prices(ids, db) if ids else {}
         except Exception:  # noqa: BLE001 — a price is a bonus
             prices = {}
-        _set_variant(row, kind, status="ready", plan=plan, price_uzs=approx_price(plan, summary, prices))
+        _set_variant(row, kind, status="ready", plan=plan, name=name, idea=idea, price_uzs=approx_price(plan, summary, prices))
         await _commit(db, deps)
     return "ready"
 

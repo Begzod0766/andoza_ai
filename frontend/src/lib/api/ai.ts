@@ -105,7 +105,7 @@ export interface AiDesignPlan {
   floor: AiPlanFloor | AiShopFloor | null;
   /** Where a shop product was put in as the closest to what was asked, in plain Uzbek. */
   shop_notes?: string[];
-  lights: Array<{ type: string; zone: string }>;
+  lights: Array<{ type: string; zone: string; colorK?: number }>;
   furniture: Array<{ id: string; name: string; role?: FurnitureRole; zone?: string }>;
   /** The ceiling profile, the skirting and the cornice (a null cornice takes it off). A ready-made
    *  style sends all three; the AI designer sends only the ones it chose (a missing part stays as

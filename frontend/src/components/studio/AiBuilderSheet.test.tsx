@@ -194,12 +194,14 @@ describe('AiBuilderSheet', () => {
     expect(await screen.findByRole('status')).toHaveTextContent('qo\'llandi va saqlandi')
   })
 
-  it('does not claim it saved when the save failed, and says what to do', async () => {
+  it('retires the failure once background autosave succeeds', async () => {
     aiDesign.mockResolvedValueOnce(PLAN)
     renderSheet({ onSave: savesBadly() })
     await generate()
     expect(await screen.findByRole('status')).toHaveTextContent('saqlab bo\'lmadi')
     expect(useRoomStore.getState().isDirty).toBe(true)
+    act(() => useRoomStore.getState().markSaved())
+    expect(screen.queryByText(/saqlab bo'lmadi/)).toBeNull()
   })
 
   it('with no way to save it still applies the design and tells the person to save', async () => {

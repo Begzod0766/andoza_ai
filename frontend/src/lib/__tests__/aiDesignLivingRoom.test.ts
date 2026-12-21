@@ -101,3 +101,77 @@ describe('the screenshot living room', () => {
     expect(applied.furniture + applied.skipped).toBe(PLAN.furniture.length - 1 + 4) // the chair line stands for four
   })
 })
+
+describe('5 × 4 m production lounge with opposite openings', () => {
+  const geometry = {
+    walls: [
+      { id: 'A', length: 5000, elements: [el('eshik', 900, 500)] },
+      { id: 'B', length: 4000, elements: [] },
+      { id: 'C', length: 5000, elements: [el('deraza', 1400, 500)] },
+      { id: 'D', length: 4000, elements: [] },
+    ],
+  } as RoomGeometry
+  const model = roomModel(geometry)
+  beforeEach(() => {
+    useRoomStore.getState().resetRoom()
+    useRoomStore.setState({ geometry, ceilingHeight: 2700, lights: [], furniture: [] })
+  })
+
+  it.each([
+    ["Yo'lak mebeli", 267, 49], ['Ish joyi', 253, 92], ['Televizor 1', 297, 32], ['Televizor 2', 351, 43],
+  ] as const)('keeps %s out of the window when catalog height is missing', (name, w, d) => {
+    const catalog = [{ ...item('cab', name, 'boshqa', w, d), height_cm: null }]
+    applyDesignPlan({ ...PLAN, furniture: [{ id: 'cab', name }] }, ALL_PARTS, catalog, 'mehmonxona')
+    const [f] = useRoomStore.getState().furniture
+    expect(f).toBeDefined()
+    const rect = { x: f.x / 1000, z: f.y / 1000, rotation: f.rotation, w: w / 100, d: d / 100 }
+    expect(model.clear.some(z => overlaps(rect, z.rect, 0))).toBe(false)
+  })
+
+  it('puts a reading lamp next to the sofa, clear of both openings and any existing lamp', () => {
+    const plan: AiDesignPlan = { ...PLAN, furniture: [PLAN.furniture[0]], lights: [{ type: 'floor_lamp', zone: 'corner_C_D' }] }
+    const seen: Rect[] = []
+    for (let i = 0; i < 2; i++) {
+      applyDesignPlan(plan, ALL_PARTS, CATALOG, 'mehmonxona')
+      const { lights, furniture } = useRoomStore.getState()
+      const sofa = rectOf(furniture[0])
+      const l = lights.find(l => l.fromDesign)!
+      const lamp = { x: (l.xMm - model.offsetMm.x) / 1000, z: (l.zMm - model.offsetMm.z) / 1000, w: 0.4, d: 0.4, rotation: 0 }
+      expect(Math.hypot(lamp.x - sofa.x, lamp.z - sofa.z)).toBeLessThan(sofa.w / 2 + 0.45)
+      expect([sofa, ...seen, ...model.clear.map(z => z.rect)].some(r => overlaps(lamp, r, 0))).toBe(false)
+      seen.push(lamp)
+      useRoomStore.setState({ lights: [{ ...l, fromDesign: false }] })
+    }
+  })
+
+  it('keeps the cabinet doors free and faces the sofa and TV towards one another', () => {
+    const catalog = [
+      { ...item('sofa', 'Divan Loft', 'divan', 269.1, 110.3), height_cm: 82 },
+      item('tv', 'Televizor 1', 'boshqa', 210, 40),
+      item('cab', 'Kiyim shkafi', 'boshqa', 100, 55),
+    ]
+    const plan: AiDesignPlan = {
+      ...PLAN, furniture: catalog.map(c => ({ id: c.id, name: c.name_uz, role: 'decor' })),
+      lights: [{ type: 'floor_lamp', zone: 'corner_A_B' }],
+    }
+    applyDesignPlan(plan, ALL_PARTS, catalog, 'mehmonxona')
+    const { furniture, lights } = useRoomStore.getState()
+    const [sofa, tv, cab] = catalog.map(c => {
+      const f = furniture.find(f => f.furniture_id === c.id)!
+      return { x: f.x / 1000, z: f.y / 1000, rotation: f.rotation, w: c.footprint_w! / 100, d: c.footprint_d! / 100 }
+    })
+    for (const [from, to] of [[sofa, tv], [tv, sofa]]) {
+      const [fx, fz] = front(from)
+      const dx = to.x - from.x, dz = to.z - from.z
+      expect(fx * dx + fz * dz).toBeGreaterThan(0.7 * Math.hypot(dx, dz))
+    }
+    const [fx, fz] = front(cab)
+    expect(-cab.x * fx - cab.z * fz).toBeGreaterThan(0)
+    const backX = cab.x - fx * cab.d / 2, backZ = cab.z - fz * cab.d / 2
+    expect(Math.min(2.5 - Math.abs(backX), 2 - Math.abs(backZ))).toBeLessThan(0.06)
+    const clear = { ...cab, x: cab.x + fx * (cab.d + 0.7) / 2, z: cab.z + fz * (cab.d + 0.7) / 2, d: 0.7 }
+    const [l] = lights
+    const lamp = { x: (l.xMm - model.offsetMm.x) / 1000, z: (l.zMm - model.offsetMm.z) / 1000, w: 0.4, d: 0.4, rotation: 0 }
+    expect([sofa, tv, lamp].some(r => overlaps(clear, r, 0))).toBe(false)
+  })
+})

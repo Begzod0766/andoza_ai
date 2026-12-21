@@ -19,7 +19,7 @@ import { blocksOpening, overlaps, rectBounds, WALL_GAP, type Rect, type RoomMode
 import type { FurnitureRole, GroupId } from './furnitureRole'
 import { doorEntries, type Pt } from './walkway'
 
-export interface Piece { id: string; name: string; role: FurnitureRole; w: number; d: number; tall: boolean }
+export interface Piece { id: string; name: string; role: FurnitureRole; w: number; d: number; tall: boolean; heightM?: number }
 export interface Placed {
   piece: Piece
   rect: Rect
@@ -170,6 +170,8 @@ const sideStrip = (r: Rect, side: 1 | -1, depth: number): Rect => {
   return { x, z, w: depth, d: r.d, rotation: r.rotation }
 }
 
+export const storageFront = (r: Rect): Rect => strip(r, 1, STORAGE_FRONT)
+
 // ---- the rules a whole arrangement keeps ------------------------------------------------------
 
 /** The floor a placed piece needs to be used, and which of its group's pieces may stand on it. */
@@ -184,7 +186,7 @@ function clearancesOf(p: Placed): { zones: Rect[]; allows: (other: Placed) => bo
       return { zones: [...sides, strip(r, 1, BED_CLEAR)], allows: (o) => o.piece.role === 'nightstand' }
     }
     case 'wardrobe': case 'shelf':
-      return { zones: [strip(r, 1, STORAGE_FRONT)], allows: () => false }
+      return { zones: [storageFront(r)], allows: () => false }
     default:
       return { zones: [], allows: () => false }
   }
@@ -217,7 +219,7 @@ function fits(ctx: Ctx, placed: Placed[], next: Placed): boolean {
   if (!model.inside(r)) return false
   if (taken.some((t) => hit(r, t, MARGIN))) return false
   if (ctx.keepClear.some((z) => hit(z, r, 0))) return false
-  if (blocksOpening(r, next.piece.tall, model, ALL_RULES)) return false
+  if (blocksOpening(r, next.piece.tall, model, ALL_RULES, next.piece.heightM)) return false
   for (const p of placed) {
     if (p.piece.role === 'rug') continue
     if (!tucked(p, next) && hit(r, p.rect, 0)) return false
@@ -428,7 +430,15 @@ function placeTv(ctx: Ctx, base: Placed[], sofa: Rect, tv: Piece): Placed[] | nu
   const ahead = wallAhead(ctx.model, [sofa.x, sofa.z], frontOf(sofa.rotation))
   if (!ahead) return null
   for (const a of alongs(ahead.wall, tv.w, ahead.along)) {
-    const next = build(ctx, base, [{ piece: tv, rect: atWall(ahead.wall, tv.w, tv.d, a) }])
+    const screen = atWall(ahead.wall, tv.w, tv.d, a)
+    const dx = screen.x - sofa.x, dz = screen.z - sofa.z
+    const distance = Math.hypot(dx, dz)
+    // A wall on the far side is not enough: both faces must point at each
+    // other, even after sliding round openings or on an angled wall.
+    const [fx, fz] = frontOf(sofa.rotation)
+    const minimum = distance * Math.cos(Math.PI / 4)
+    if (fx * dx + fz * dz < minimum || -(ahead.wall.nx * dx + ahead.wall.nz * dz) < minimum) continue
+    const next = build(ctx, base, [{ piece: tv, rect: screen }])
     if (next) return next
   }
   return null

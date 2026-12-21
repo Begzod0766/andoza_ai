@@ -1,3 +1,4 @@
+import { roomCopyStamp } from '@/lib/roomCopyStamp'
 import { useAppThemeAttribute } from '@/hooks/useAppThemeAttribute'
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
@@ -591,7 +592,7 @@ function Step5({ roomId, geometry, ceilingHeight, saving, saveFailed, onRetrySav
           size="lg"
           className="w-full"
           onClick={() => roomId && navigate(newRoomStudioPath(roomId, useRoomStore.getState().roomType))}
-          disabled={!roomId}
+          disabled={!roomId || saving || saveFailed}
         >
           {t('wizard.bezashni_boshlash')}
         </Button>
@@ -600,7 +601,7 @@ function Step5({ roomId, geometry, ceilingHeight, saving, saveFailed, onRetrySav
           variant="soft"
           className="w-full"
           onClick={() => roomId && navigate(`/smeta/${roomId}`)}
-          disabled={!roomId}
+          disabled={!roomId || saving || saveFailed}
         >
           {t('wizard.smeta_korish')}
         </Button>
@@ -864,6 +865,9 @@ export default function WizardPage() {
       const roomName = picked ? t(`rooms.type.${picked}` as 'rooms.type.mehmonxona') : t('wizard.xona')
       const room_type = picked ?? guessRoomType(roomName) ?? undefined
       const room = await createRoom(aptId, { name: roomName, room_type, ...roomDimensions() })
+      // Studio keeps this dirty store on entry. Start its version guard from
+      // our CREATE response, then follow our own dimension and layout writes.
+      roomCopyStamp(room.id).current = room.updated_at ?? null
       setRoomId(room.id)
       // The studio opens on this store: its autosave wrote the store's default name over the room's (R2).
       useRoomStore.setState({ name: roomName })
@@ -885,7 +889,10 @@ export default function WizardPage() {
     setSaving(true)
     setSaveFailed(false)
     try {
-      await updateRoom(id, roomDimensions())
+      const saved = await updateRoom(id, roomDimensions())
+      if (saved?.updated_at && useRoomStore.getState().roomId === id) {
+        roomCopyStamp(id).current = saved.updated_at
+      }
       return id
     } catch {
       setSaveFailed(true)
@@ -926,17 +933,19 @@ export default function WizardPage() {
       side === 'north' ? { x: ax, z: az - ad / 2 - GAP - newD / 2 } :
                          { x: ax, z: az + ad / 2 + GAP + newD / 2 }
     s.setLayoutPos(pos)
+    setSaving(true)
     try {
       // Merged into the server's state, not written as `{ layoutPos }`: the API
       // replaces `state` wholesale, and the studio may have saved the room by now.
       await mergeRoomState(s.roomId, { layoutPos: pos })
     } catch { /* offline / local-only room — position still kept in the store */ }
+    finally { setSaving(false) }
   }
 
   function goNext() {
     if (step === 0 && isFromDraw) {
-      void handleSave().then((id) => {
-        void persistLayoutPos()
+      void handleSave().then(async (id) => {
+        if (id) await persistLayoutPos()
         if (id) navigate(newRoomStudioPath(id, useRoomStore.getState().roomType))
       })
       return

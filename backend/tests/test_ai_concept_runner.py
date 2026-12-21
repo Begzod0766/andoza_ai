@@ -207,3 +207,76 @@ async def test_design_is_held_to_the_concept_s_walls_floor_and_palette():
     prompt, wants = seen["bold"]
     assert WALLS["bold"] in prompt and "Pol:" in prompt
     assert wants[0].colors == [WALLS["bold"]] and wants[1].colors == ["#7a5634"]
+
+
+async def test_living_room_after_diversification_matches_user_and_materials():
+    row = _row()
+    row.prompt = ("Och eman laminat, uch kishilik bej divan, qarshisida televizor, jurnal stoli va gilam. "
+                  "Karavot va ish stoli qo'ymang.")
+    catalog = [
+        {"id": key, "name_uz": name, "category": category, "footprint_w": width}
+        for key, name, category, width in (
+            ("booth", "PW SOFA baland yonli divani", "divan", 115),
+            ("small", "TERASA ikki kishilik divan", "divan", 172),
+            ("sofa", "Divan Loft", "divan", 269),
+            ("hall", "Yo'lak mebeli", "shkaf", 267),
+            ("work", "Ish joyi", "stol", 240),
+            ("bed", "Karavot", "karavot", 180),
+            ("coffee", "Jurnal stoli JS-grid", "stol", 110),
+            ("other", "Kofe stolchasi", "stol", 147),
+            ("tv", "Televizor 1", "boshqa", 285),
+            ("rug", "Gilam", "boshqa", 200),
+        )
+    ]
+    plan = _plan("safe")
+    plan["furniture"] = [{"id": f["id"], "role": "decor", "name": f["name_uz"]} for f in catalog[:8]]
+    concepts = _concepts()
+    for c in concepts:
+        c.name, c.idea, c.floor["category"] = "Geometrik plitka", "Pol oq plitka.", "plitka"
+    deps = _deps(draw=AsyncMock(return_value=b"jpeg"), design=AsyncMock(return_value=plan))
+    deps.concepts.return_value = concepts
+    deps.inputs.return_value = ({**SUMMARY, "room_type": "mehmonxona"}, catalog, SHOP)
+    await r.run_set(FakeDb(row), row, None, deps)
+    for call in deps.draw.await_args_list:
+        assert "three-seat sofa" in call.args[0] and "TV opposite" in call.args[0]
+        assert "laminate flooring" in call.args[0] and "desk" in call.args[0]
+    for v in row.variants:
+        assert v["status"] == "ready"
+        assert {item["id"] for item in v["plan"]["furniture"]} == {"sofa", "tv", "coffee", "rug"}
+        assert len(v["plan"]["furniture"]) == 4
+        assert "plitka" not in (v["name"] + v["idea"]).lower()
+        assert v["plan"]["floor"]["name"] in v["idea"]
+        assert v["plan"]["title"] == v["name"]
+
+
+def test_hallway_and_booth_never_substitute_for_living_room_seating():
+    catalog = [
+        {"id": "work", "name_uz": "PW SOFA", "category": "divan", "footprint_w": 115},
+        {"id": "home", "name_uz": "Uy divani", "category": "divan", "footprint_w": 215},
+    ]
+    plan = {"furniture": [{"id": "work", "role": "sofa"}]}
+    r.align_furniture(plan, "Shinam xona", {**SUMMARY, "room_type": "mehmonxona"}, catalog)
+    assert [f["id"] for f in plan["furniture"]] == ["home"]
+
+
+def test_owned_and_excluded_furniture_stay_out_of_plan():
+    catalog = [
+        {"id": "office", "name_uz": "Ish joyi", "category": "stol"},
+        {"id": "tv", "name_uz": "Televizor 2", "category": "boshqa"},
+        {"id": "sofa", "name_uz": "Divan", "category": "divan", "footprint_w": 240},
+    ]
+    plan = {"furniture": [{"id": "office", "role": "decor"}]}
+    r.align_furniture(plan, "Divan va televizor. Ish stoli kerak emas.",
+                      {**SUMMARY, "room_type": "mehmonxona", "owned_roles": ["tv_unit"]}, catalog)
+    assert [f["id"] for f in plan["furniture"]] == ["sofa"]
+
+
+def test_furniture_replacement_does_not_count_unknown_prices_as_free():
+    catalog = [
+        {"id": "zero", "name_uz": "Televizor", "category": "boshqa", "price_uzs": None},
+        {"id": "sofa", "name_uz": "Divan", "category": "divan", "footprint_w": 210, "price_uzs": 900},
+    ]
+    plan = {"furniture": []}
+    r.align_furniture(plan, "Divan va televizor", {**SUMMARY, "room_type": "mehmonxona"}, catalog, 1000)
+    assert [f["id"] for f in plan["furniture"]] == ["sofa"]
+    assert plan["furniture_total_uzs"] == 900
