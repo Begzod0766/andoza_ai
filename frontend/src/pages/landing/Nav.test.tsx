@@ -1,20 +1,16 @@
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { applyLanguage } from '@/i18n'
 import ru from '@/i18n/locales/ru.json'
-import Nav from './Nav'
-import Hero from './Hero'
-import Footer from './Footer'
 import uz from '@/i18n/locales/uz.json'
+import Nav from './Nav'
+import Footer from './Footer'
 
-// The hero scrolls things into view; jsdom has no IntersectionObserver.
-beforeAll(() => {
-  vi.stubGlobal('IntersectionObserver', class { observe() {} unobserve() {} disconnect() {} })
-})
+// The header and footer of the public pages that are not the landing (/smeta).
 afterEach(() => applyLanguage('uz'))
 
-describe('landing header', () => {
+describe('public header', () => {
   it('uses the shared language switcher and follows the visitor’s pick, <html lang> included', () => {
     render(<MemoryRouter><Nav /></MemoryRouter>)
     expect(screen.getByRole('link', { name: 'Kirish' })).toBeInTheDocument()
@@ -34,30 +30,13 @@ describe('landing header', () => {
   })
 })
 
-describe('landing hero', () => {
-  it('shows the main heading from ru.json when the language is Russian', () => {
-    applyLanguage('ru')
-    render(<MemoryRouter><Hero /></MemoryRouter>)
-    const h1 = screen.getByRole('heading', { level: 1 })
-    expect(h1).toHaveTextContent(ru.landing.hero.title1)
-    expect(h1).toHaveTextContent(ru.landing.hero.title2)
-  })
-})
-
-describe('where the landing buttons go', () => {
+describe('where the public header and footer go', () => {
   const href = (name: string) => screen.getByRole('link', { name }).getAttribute('href')
 
-  it('keeps «Kirish» for accounts and sends «Sinab ko‘rish» to the sample room', () => {
+  it('keeps «Kirish» for accounts and sends «Sinab ko‘rish» to the landing’s sample room', () => {
     render(<MemoryRouter><Nav /></MemoryRouter>)
     expect(href(uz.landing.nav.login)).toBe('/login')
-    expect(href(uz.landing.nav.start)).toBe('#story')
-  })
-
-  it('opens the sample room without an account and starts the own room from its measurements', () => {
-    render(<MemoryRouter><Hero /></MemoryRouter>)
-    expect(href(uz.landing.hero.primary)).toBe('#story')
-    expect(href(uz.landing.hero.secondary)).toBe('/scan/draw')
-    expect(screen.getByText(uz.landing.hero.noLidar)).toBeInTheDocument()
+    expect(href(uz.landing.nav.start)).toBe('/#story')
   })
 
   it('sends Do‘kon and Ustalar to their own sections', () => {

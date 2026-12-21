@@ -7,7 +7,27 @@
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#2F55D4" />
-    <meta name="description" content="Kvartira ta'mirlash" />
+    <meta name="description" content="Gulqog'oz va polni tanlang, xonangizni 3D da ko'ring va materiallar smetasini oldindan bilib oling. Bepul, karta talab qilinmaydi." />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="andoza.ai" />
+    <meta property="og:url" content="https://andozaai.uz/" />
+    <meta property="og:title" content="andoza.ai — ta'mirdan oldin xonangizni 3D da ko'ring" />
+    <meta property="og:description" content="Gulqog'oz va polni tanlang, xonangizni 3D da ko'ring va materiallar smetasini oldindan bilib oling." />
+    <meta property="og:image" content="https://andozaai.uz/landing/after.webp" />
+    <meta property="og:locale" content="uz_UZ" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <!-- The landing's first frame starts with the page, but only on the landing ("/" for a guest): every
+         other route of this one index.html would download it for nothing. -->
+    <script>
+      try {
+        var p = location.pathname, auth = JSON.parse(localStorage.getItem("uy-tamir-auth") || "{}");
+        if ((p === "/" && !(auth.state && auth.state.isAuthenticated)) || p === "/landing") {
+          var l = document.createElement("link");
+          l.rel = "preload"; l.as = "image"; l.href = "/landing/main.webp"; l.setAttribute("fetchpriority", "high");
+          document.head.appendChild(l);
+        }
+      } catch (e) {}
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <!-- The font stylesheet no longer holds the first paint: it loads as "print" (not render-blocking)
@@ -21,7 +41,7 @@
       onload="this.media='all'"
     />
     <noscript><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Archivo:wdth,wght@62..125,100..900&family=IBM+Plex+Mono:wght@400;500&family=Instrument+Sans:wght@400..700&display=swap" rel="stylesheet" /></noscript>
-    <title>andoza.ai</title>
+    <title>andoza.ai — ta'mirdan oldin xonangizni 3D da ko'ring</title>
     <style>
       body {
         background-color: #EDEFF3;

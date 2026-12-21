@@ -20,6 +20,8 @@ export const ALLOW: string[] = [
   "Telegram",
   // An example Telegram handle in a placeholder: the same in every language.
   "@mebelplus",
+  // The landing's wordmark (andoza + a blue .ai), its studio board's name and the PRO plan's name.
+  "andoza", ".ai", "3D Studio", "PRO", "© 2026 andoza.ai",
   // CSS in <style> tags of the studio (focus rings, menu animations), not text.
   ".kbd-focusable:focus-visible { outline: 2px solid var(--color-primary, #2563EB); outline-offset: 2px; }",
   ".kbd-focusable:focus-visible { outline: 2px solid var(--color-primary, #1E40AF); outline-offset: 2px; }",
