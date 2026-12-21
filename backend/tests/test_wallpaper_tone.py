@@ -188,6 +188,14 @@ def test_just_under_the_threshold_is_left_as_it_is():
     assert auto_brightness(_grey(140, 152)) == 1.6
 
 
+@pytest.mark.parametrize("p95,expected", [(151, 1.0), (152, 1.6), (153, 1.6)])
+def test_the_dark_threshold_edges(p95, expected):
+    """Review 2026-12-21, 04: p95 151 is left as it is; 152 itself is NOT in the dark group (the
+    rule is p95 < 152), and neither is 153."""
+    assert auto_brightness(_grey(140, p95)) == expected
+    assert auto_brightness(_grey(p95)) == expected
+
+
 def test_never_above_the_ceiling():
     assert max(auto_brightness(_grey(v)) for v in range(0, 256, 3)) == AUTO_MAX
 

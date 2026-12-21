@@ -314,3 +314,38 @@ class TestSuggestion:
 
         with pytest.raises(FlattenUnavailable):
             await suggest_brightness(b"not an image")
+
+
+# ── One decision for the preview and the background pass (review 2026-12-21, 02) ─────────────────
+
+@pytest.mark.parametrize("picture", ["banded", "even", "stripes", "damask", "worse"])
+@pytest.mark.parametrize("ai_pattern", [None, "stripes"])
+async def test_the_preview_and_the_background_pass_decide_alike(bucket, picture, ai_pattern):
+    """The same photo and the same ai_pattern: the preview's suggestion is measured on the evened-out
+    copy exactly when the background pass stores one."""
+    from app.services.wallpaper_photo import suggest_brightness
+
+    data = getattr(img, picture)()
+    seen = []
+    with patch(AUTO_OF, side_effect=lambda d: seen.append(d) or 1.0):
+        await suggest_brightness(data, ai_pattern=ai_pattern)
+    preview_flattens = seen != [data]
+
+    bucket.files[KEY] = data
+    with patch(AUTO_OF, return_value=1.0):
+        out, _ = await _run(_row(ai_pattern=ai_pattern))
+    assert preview_flattens == (out["status"] == "flattened"), out
+    if ai_pattern == "stripes":
+        assert not preview_flattens
+
+
+async def test_a_banded_photo_described_as_stripes_is_measured_as_it_is():
+    """Before 2026-12-21 the preview did not get ai_pattern and measured the evened-out copy here,
+    while the background pass left the photo as it was."""
+    from app.services.wallpaper_photo import suggest_brightness
+
+    data = img.banded()
+    seen = []
+    with patch(AUTO_OF, side_effect=lambda d: seen.append(d) or 1.0):
+        await suggest_brightness(data, ai_pattern="stripes")
+    assert seen == [data]

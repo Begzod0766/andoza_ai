@@ -811,6 +811,109 @@ class TestAutoBrightness:
         assert (res.json()[0]["brightness"], res.json()[0]["brightness_auto"], res.json()[0]["brightness_is_auto"]) == (0.85, None, False)
 
 
+class TestBrightnessMode:
+    """brightness_mode (review 2026-12-21, 03): the client says auto or manual outright, so a shop
+    that picks exactly the suggested value by hand keeps it as its own; absent keeps the old rule."""
+
+    def test_create_manual_equal_to_the_suggestion_stays_manual(self, client):
+        u = _user()
+        own = _store(u)
+        db = _as(u, [R(own), R(None), R(0)])
+        with patch(UPLOAD, return_value="/media/x.jpg"), _measure(1.55), \
+             patch(TONE, AsyncMock()) as tone, patch(AUTO):
+            res = _post(client, brightness="1.55", brightness_mode="manual")
+        assert res.status_code == 201, res.text
+        w = db.add.call_args.args[0]
+        tone.assert_awaited_once_with(w, 1.55)
+        assert (w.brightness_auto, w.brightness_is_auto) == (1.55, False)
+        assert res.json()["brightness_is_auto"] is False
+
+    def test_create_auto_applies_the_suggestion(self, client):
+        u = _user()
+        own = _store(u)
+        db = _as(u, [R(own), R(None), R(0)])
+        with patch(UPLOAD, return_value="/media/x.jpg"), _measure(1.4), \
+             patch(TONE, AsyncMock()) as tone, patch(AUTO):
+            res = _post(client, brightness_mode="auto")
+        assert res.status_code == 201, res.text
+        w = db.add.call_args.args[0]
+        tone.assert_awaited_once_with(w, 1.4)
+        assert w.brightness_is_auto is True
+
+    def test_create_without_mode_keeps_the_old_rule(self, client):
+        """Older apps (the Flutter one not updated yet): an equal value still counts as auto."""
+        u = _user()
+        own = _store(u)
+        db = _as(u, [R(own), R(None), R(0)])
+        with patch(UPLOAD, return_value="/media/x.jpg"), _measure(1.55), patch(TONE, AsyncMock()), patch(AUTO):
+            assert _post(client, brightness="1.55").status_code == 201
+        assert db.add.call_args.args[0].brightness_is_auto is True
+
+    @pytest.mark.parametrize("fields", [
+        {"brightness_mode": "auto", "brightness": "1.2"},
+        {"brightness_mode": "manual"},
+        {"brightness_mode": "both", "brightness": "1.2"},
+    ])
+    def test_create_contradictions_are_422(self, client, fields):
+        u = _user()
+        own = _store(u)
+        db = _as(u, [R(own), R(None), R(0)])
+        with patch(UPLOAD, return_value="/media/x.jpg") as up, _measure(1.55), patch(TONE, AsyncMock()), patch(AUTO):
+            res = _post(client, **fields)
+        assert res.status_code == 422, res.text
+        up.assert_not_called()
+        db.add.assert_not_called()
+
+    def test_edit_manual_equal_to_the_suggestion_stays_manual(self, client):
+        u = _user()
+        own = _store(u)
+        w = _wp(own, brightness=1.2, brightness_auto=1.45, brightness_is_auto=False)
+        _as(u, [R(own), R(w)])
+        with patch(TONE, AsyncMock()) as tone, patch(DESCRIBE):
+            res = _patch(client, w.id, brightness="1.45", brightness_mode="manual")
+        assert res.status_code == 200, res.text
+        tone.assert_awaited_once_with(w, 1.45)
+        assert w.brightness_is_auto is False
+
+    def test_edit_manual_alone_pins_the_value_it_has(self, client):
+        """The slider was on the suggestion and the shop says «this one is mine»: nothing is
+        rewritten, and the next evening-out no longer moves it."""
+        u = _user()
+        own = _store(u)
+        w = _wp(own, "pending", brightness=1.45, brightness_auto=1.45, brightness_is_auto=True)
+        _as(u, [R(own), R(w)])
+        with patch(TONE, AsyncMock()) as tone:
+            res = _patch(client, w.id, brightness_mode="manual")
+        assert res.status_code == 200, res.text
+        tone.assert_not_awaited()
+        assert (w.brightness, w.brightness_is_auto) == (1.45, False)
+
+    def test_edit_auto_is_back_to_auto(self, client):
+        u = _user()
+        own = _store(u)
+        w = _wp(own, brightness=1.2, brightness_auto=1.45, brightness_is_auto=False)
+        _as(u, [R(own), R(w)])
+        with patch(TONE, AsyncMock()) as tone, patch(DESCRIBE):
+            res = _patch(client, w.id, brightness_mode="auto")
+        assert res.status_code == 200, res.text
+        tone.assert_awaited_once_with(w, 1.45)
+        assert w.brightness_is_auto is True
+
+    @pytest.mark.parametrize("fields", [
+        {"brightness_mode": "auto", "brightness": "1.2"},
+        {"brightness_mode": "manual", "auto_brightness": "true"},
+    ])
+    def test_edit_contradictions_are_422(self, client, fields):
+        u = _user()
+        own = _store(u)
+        w = _wp(own, brightness=1.2, brightness_auto=1.45, brightness_is_auto=False)
+        _as(u, [R(own), R(w)])
+        with patch(TONE, AsyncMock()) as tone:
+            assert _patch(client, w.id, **fields).status_code == 422
+        tone.assert_not_awaited()
+        assert (w.brightness, w.brightness_is_auto) == (1.2, False)
+
+
 class TestAutoBrightnessEndpoint:
     """POST /seller/wallpapers/auto-brightness: the suggestion for a photo the form holds; stores
     nothing."""
@@ -833,6 +936,29 @@ class TestAutoBrightnessEndpoint:
                               files={"image": ("w.jpg", io.BytesIO(JPEG), "image/jpeg")})
         assert res.status_code == 200
         assert s.await_args.args == (JPEG, False)
+
+    def test_an_edit_asks_with_the_rows_pattern(self, client):
+        """With wallpaper_id the decision gets the oboy's ai_pattern, as the background pass does."""
+        u = _user()
+        own = _store(u)
+        w = _wp(own, "pending", ai_pattern="stripes")
+        _as(u, [R(own), R(w)])
+        with patch(SUGGEST, AsyncMock(return_value=1.2)) as s:
+            res = client.post(f"{URL}/auto-brightness", data={"wallpaper_id": str(w.id)},
+                              files={"image": ("w.jpg", io.BytesIO(JPEG), "image/jpeg")})
+        assert res.status_code == 200, res.text
+        assert s.await_args.kwargs == {"ai_pattern": "stripes"}
+
+    def test_someone_elses_wallpaper_id_is_404(self, client):
+        u = _user()
+        own = _store(u)
+        other = _wp(_store(_user()), "pending")
+        _as(u, [R(own), R(other)])
+        with patch(SUGGEST, AsyncMock(return_value=1.2)) as s:
+            res = client.post(f"{URL}/auto-brightness", data={"wallpaper_id": str(other.id)},
+                              files={"image": ("w.jpg", io.BytesIO(JPEG), "image/jpeg")})
+        assert res.status_code == 404
+        s.assert_not_awaited()
 
     def test_real_photo_end_to_end(self, client):
         u = _user()

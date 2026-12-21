@@ -149,16 +149,21 @@ export interface UploadMyWallpaperInput {
   /** Brightness 0.6–1.8 applied on the server (1 = as is). Absent: the server's suggestion with a
    *  new photo, unchanged on an edit without one. */
   brightness?: number;
-  /** Edit only: back to the server's suggestion («Avtoga qaytarish»). Not with `brightness`. */
-  autoBrightness?: boolean;
+  /** The slider's mode, said outright (backend `brightness_mode`, review 2026-12-21): "auto" = the
+   *  server's suggestion (never with `brightness`; on an edit «Avtoga qaytarish»), "manual" = the
+   *  shop's own value (with `brightness`; on an edit alone it keeps the value the oboy has now),
+   *  even when it equals the suggestion. */
+  brightnessMode?: "auto" | "manual";
 }
 
 /** The server's suggested brightness for a photo the form holds (stores nothing). `flattened` as
  *  the upload will send it: true evens it out first, absent lets the automatic pass decide. */
-export async function suggestWallpaperBrightness(file: File, flattened?: boolean): Promise<number> {
+export async function suggestWallpaperBrightness(file: File, flattened?: boolean, wallpaperId?: string): Promise<number> {
   const form = new FormData();
   form.append("image", file);
   if (flattened !== undefined) form.append("flattened", String(flattened));
+  // An edit's new photo: the server decides with that oboy's pattern, as its background pass will.
+  if (wallpaperId) form.append("wallpaper_id", wallpaperId);
   const out = await apiClient<{ brightness: number }>("/seller/wallpapers/auto-brightness", { method: "POST", body: form });
   return out.brightness;
 }
@@ -178,6 +183,7 @@ export async function uploadMyWallpaper(input: UploadMyWallpaperInput): Promise<
   if (input.rapportCm) form.append("rapport_cm", String(input.rapportCm));
   if (input.flattened) form.append("flattened", "true");
   if (input.brightness !== undefined) form.append("brightness", String(input.brightness));
+  if (input.brightnessMode) form.append("brightness_mode", input.brightnessMode);
   return apiClient<Wallpaper>("/seller/wallpapers", { method: "POST", body: form });
 }
 
@@ -195,7 +201,7 @@ export async function updateMyWallpaper(
   if (patch.rapportCm !== undefined) form.append("rapport_cm", String(patch.rapportCm ?? 0));
   if (patch.flattened !== undefined) form.append("flattened", String(patch.flattened));
   if (patch.brightness !== undefined) form.append("brightness", String(patch.brightness));
-  if (patch.autoBrightness) form.append("auto_brightness", "true");
+  if (patch.brightnessMode) form.append("brightness_mode", patch.brightnessMode);
   return apiClient<Wallpaper>(`/seller/wallpapers/${encodeURIComponent(id)}`, { method: "PATCH", body: form });
 }
 
