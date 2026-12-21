@@ -4,7 +4,8 @@
  * can hit, and the hand point's form folded under «Qo'shimcha nuqta».
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { render, screen, fireEvent } from '@testing-library/react'
+import { act, render, screen, fireEvent, within } from '@testing-library/react'
+import { useFixtureSelection } from '@/features/studio/fixtureSelection'
 import { useRoomStore } from '@/store/roomStore'
 import type { RoomGeometry } from '@/store/types'
 import { SantexnikaSection } from './SantexnikaSection'
@@ -45,13 +46,31 @@ describe('SantexnikaSection: Jihozlar, short', () => {
     expect(screen.getByRole('listitem', { name: 'Sochiq quritgich 2' })).toBeInTheDocument()
   })
 
-  it('a row is the name alone: kind, size and delete are on the card in the 3D (PR2)', () => {
+  it('a row is the name and its ×: kind and size are on the card in the 3D (PR2)', () => {
     render(<SantexnikaSection part="jihozlar" bathroom />)
     fireEvent.click(screen.getByRole('button', { name: "Kir yuvish mashinasi qo'shish" }))
     fireEvent.click(screen.getByRole('button', { name: "Sochiq quritgich qo'shish" }))
-    expect(screen.queryByRole('button', { name: /olib tashlash/i })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Suvli' })).toBeNull()
     expect(screen.queryByRole('combobox', { name: "O'lchami" })).toBeNull()
+    // Phone QA 2026-12-21 F3: each row takes its piece out with a ×, as the furniture list's rows do.
+    expect(within(screen.getByRole('listitem', { name: 'Sochiq quritgich' })).getByRole('button', { name: 'Olib tashlash: Sochiq quritgich' })).toBeInTheDocument()
+    expect(within(screen.getByRole('listitem', { name: 'Kir yuvish mashinasi' })).getByRole('button', { name: 'Olib tashlash: Kir yuvish mashinasi' })).toBeInTheDocument()
+  })
+
+  it("a row's × takes the rail out, and out of the selection (phone QA 2026-12-21 F3)", () => {
+    render(<SantexnikaSection part="jihozlar" bathroom />)
+    fireEvent.click(screen.getByRole('button', { name: "Sochiq quritgich qo'shish" }))
+    fireEvent.click(screen.getByRole('button', { name: "Kir yuvish mashinasi qo'shish" }))
+    const [rail] = useRoomStore.getState().towelRails
+    act(() => useFixtureSelection.getState().select({ kind: 'rail', id: rail.id }))
+    fireEvent.click(screen.getByRole('button', { name: 'Olib tashlash: Sochiq quritgich' }))
+    expect(useRoomStore.getState().towelRails).toEqual([])
+    expect(useFixtureSelection.getState().sel).toBeNull()
+    expect(screen.queryByRole('listitem', { name: 'Sochiq quritgich' })).toBeNull()
+    // The machine stays.
+    expect(useRoomStore.getState().washers).toHaveLength(1)
+    fireEvent.click(screen.getByRole('button', { name: 'Olib tashlash: Kir yuvish mashinasi' }))
+    expect(useRoomStore.getState().washers).toEqual([])
   })
 })
 

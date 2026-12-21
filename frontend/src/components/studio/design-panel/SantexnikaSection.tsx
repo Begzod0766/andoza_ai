@@ -14,6 +14,7 @@ import { PlumbingFixtures } from "./PlumbingFixtures";
 import { WallChips } from "./WallChips";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { useWallItemClashes } from "@/features/studio/wallItemClashes";
+import { removeFixture, type FixtureSel } from "@/features/studio/fixtureSelection";
 import { useBoilerHomeless, useFixtureClearances, useFixtureOverlaps, useHatchBlockers } from "@/features/studio/fixtureClearance";
 import { isDishwasher, isKitchenSink, withWasherPoints } from "@/lib/washer";
 import { effectiveRoomType } from "@/lib/roomType";
@@ -172,17 +173,20 @@ export function SantexnikaSection({ part, bathroom = false }: {
   const rowClass = "flex flex-wrap items-center gap-2 rounded-lg border border-line bg-card px-3 py-2";
   const nameClass = "min-w-0 flex-1 text-[13px] text-ink";
   // A row names its piece and says what it touches (PR2, 2026-11-24): its own controls (water or electric, size,
-  // width) are on its card in the 3D, a tap on it there, and it is deleted by a press and hold, as furniture is.
-  const fixtureRow = (id: string, name: string) => (
-    <li key={id} aria-label={name} className={rowClass}>
+  // width) are on its card in the 3D, a tap on it there. It is deleted by a press and hold on it there, and by
+  // the row's ×, as a fixture in the list above is (phone QA 2026-12-21 F3: the hold alone was found by nobody).
+  const fixtureRow = (sel: FixtureSel, name: string) => (
+    <li key={sel.id} aria-label={name} className={rowClass}>
       <span className={nameClass}>{name}</span>
-      {clashNote(id)}
+      {clashNote(sel.id)}
+      <button type="button" onClick={() => removeFixture(sel)} aria-label={t("studio.santexnika.remove_named", { name })}
+        className="-my-2 -mr-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-lg leading-none text-ink-muted hover:text-red-500">×</button>
     </li>
   );
-  const railRows = towelRails.map((r, i) => fixtureRow(r.id, numbered(t("studio.santexnika.rail"), i, towelRails.length)));
-  const sinkRows = sinks.map((m, i) => fixtureRow(m.id, numbered(t("studio.santexnika.sink"), i, sinks.length)));
-  const washerRows = washingMachines.map((m, i) => fixtureRow(m.id, numbered(t("studio.santexnika.washer"), i, washingMachines.length)));
-  const dishRows = dishwashers.map((m, i) => fixtureRow(m.id, numbered(t("studio.santexnika.dish"), i, dishwashers.length)));
+  const railRows = towelRails.map((r, i) => fixtureRow({ kind: "rail", id: r.id }, numbered(t("studio.santexnika.rail"), i, towelRails.length)));
+  const sinkRows = sinks.map((m, i) => fixtureRow({ kind: "machine", id: m.id }, numbered(t("studio.santexnika.sink"), i, sinks.length)));
+  const washerRows = washingMachines.map((m, i) => fixtureRow({ kind: "machine", id: m.id }, numbered(t("studio.santexnika.washer"), i, washingMachines.length)));
+  const dishRows = dishwashers.map((m, i) => fixtureRow({ kind: "machine", id: m.id }, numbered(t("studio.santexnika.dish"), i, dishwashers.length)));
   /** One short "+ name" button each, in a row (2026-11-23): was a full-width button under each list. */
   const addChip = (key: "rail_add" | "washer_add" | "dish_add" | "sink_add", label: string, onClick: () => void) => (
     <button key={key} type="button" onClick={onClick} aria-label={t(`studio.santexnika.${key}`)}

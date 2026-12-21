@@ -39,12 +39,13 @@ describe('SantexnikaSection: towel rail', () => {
     expect(row).toHaveAccessibleName('Sochiq quritgich')
   })
 
-  it('its row has no controls of its own (PR2: they are on its card in the 3D); deleting it takes its points away', () => {
+  it('its row has only its × (PR2: the controls are on its card in the 3D); deleting it takes its points away', () => {
     render(<Both bathroom />)
     fireEvent.click(addButton()!)
     expect(screen.getAllByRole('listitem', { name: /issiq suv/i })).toHaveLength(2)
-    expect(within(screen.getByRole('listitem', { name: /sochiq quritgich/i })).queryByRole('button')).toBeNull()
-    act(() => useRoomStore.getState().removeTowelRail(rails()[0].id))
+    expect(within(screen.getByRole('listitem', { name: /sochiq quritgich/i })).getAllByRole('button').map((b) => b.getAttribute('aria-label')))
+      .toEqual(['Olib tashlash: Sochiq quritgich'])
+    fireEvent.click(screen.getByRole('button', { name: 'Olib tashlash: Sochiq quritgich' }))
     expect(rails()).toEqual([])
     expect(screen.queryAllByRole('listitem', { name: /issiq suv/i })).toHaveLength(0)
   })

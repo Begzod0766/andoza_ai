@@ -1,5 +1,6 @@
 import { useEffect, useMemo } from "react";
 import * as THREE from "three";
+import { noRaycast } from "./constants";
 
 /**
  * What a selected surface looks like: a blue line round its edge, and
@@ -13,8 +14,16 @@ import * as THREE from "three";
  * Drawn over everything (no depth test), so the line is never half-buried in
  * the surface it outlines, and a little off the surface anyway for the
  * z-fighting of the rest of the scene against it.
+ *
+ * Never a target for a tap (phone QA 2026-12-21 F4): three's lines catch any ray passing within a metre
+ * of them (Raycaster.params.Line.threshold), so the outline of a selected wall took taps on the empty sky
+ * above it and opened the wall's ring, and with no depth test it did so for a wall the cutaway had hidden
+ * too. The surface itself is what takes its taps.
  */
 const SELECTION_BLUE = "#2563EB";
+
+/** The outline's raycast: none (see above). */
+export const outlineRaycast = noRaycast;
 
 export function SelectionOutline({ geometry, position, rotation }: {
   /** The surface's own geometry: its outer edges are the outline. */
@@ -25,7 +34,7 @@ export function SelectionOutline({ geometry, position, rotation }: {
   const edges = useMemo(() => new THREE.EdgesGeometry(geometry), [geometry]);
   useEffect(() => () => edges.dispose(), [edges]);
   return (
-    <lineSegments geometry={edges} position={position} rotation={rotation} renderOrder={998}>
+    <lineSegments geometry={edges} position={position} rotation={rotation} renderOrder={998} raycast={outlineRaycast}>
       <lineBasicMaterial color={SELECTION_BLUE} depthTest={false} transparent opacity={0.95} />
     </lineSegments>
   );

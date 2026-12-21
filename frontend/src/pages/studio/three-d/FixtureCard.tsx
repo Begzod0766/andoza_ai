@@ -1,14 +1,16 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import * as THREE from "three";
 import { Html } from "@react-three/drei";
+import { useFrame, useThree } from "@react-three/fiber";
+import { fixtureCardPlace } from "@/features/studio/fixtureCardPlace";
 import { useRoomStore } from "@/store/roomStore";
 import type { TowelRailSize } from "@/store/types";
 import { isElectricRail, RAIL_SIZES, railSize } from "@/lib/towelRail";
 import { DISHWASHER_WIDTHS, isDishwasher, isKitchenSink, machineSize } from "@/lib/washer";
 import { formatDecimal } from "@/lib/utils";
-import { useFixtureSelection, type FixtureSel } from "@/features/studio/fixtureSelection";
+import { removeFixture, type FixtureSel } from "@/features/studio/fixtureSelection";
 import { noRaycast } from "./constants";
 
 type Rooms = ReturnType<typeof useRoomStore.getState>;
@@ -36,13 +38,7 @@ export function fixtureHoldItem(sel: FixtureSel, t: TFunction): { label: string;
   const s = useRoomStore.getState();
   return {
     label: fixtureName(sel, s, t) ?? "",
-    onDelete: () => {
-      const now = useRoomStore.getState();
-      if (sel.kind === "rail") now.removeTowelRail(sel.id);
-      else now.removeWasher(sel.id);
-      const picked = useFixtureSelection.getState();
-      if (picked.sel?.id === sel.id) picked.select(null);
-    },
+    onDelete: () => removeFixture(sel),
   };
 }
 
@@ -107,22 +103,70 @@ export function FixtureCardBody({ sel }: { sel: FixtureSel }) {
   );
 }
 
-/** The card over a selected rail or machine, `y` metres above its centre, as furniture's own card floats. */
-export function FixtureCard3D({ sel, y }: { sel: FixtureSel; y: number }) {
+/** The bars over the 3D a card keeps clear of, besides the canvas's own edges: the phone's top tools, an open sheet. */
+function freeView(canvas: DOMRect): { left: number; top: number; right: number; bottom: number } {
+  const view = { left: 0, top: 0, right: canvas.width, bottom: canvas.height };
+  const tools = document.querySelector('[data-testid="phone-top-tools"]')?.getBoundingClientRect();
+  if (tools && tools.height > 0) view.top = Math.max(view.top, tools.bottom - canvas.top);
+  for (const el of Array.from(document.querySelectorAll("[data-radial-exempt]"))) {
+    const r = el.getBoundingClientRect();
+    if (r.height > 0 && r.top < canvas.bottom) view.bottom = Math.min(view.bottom, r.top - canvas.top);
+  }
+  return view;
+}
+
+const corner = new THREE.Vector3();
+
+/**
+ * The card of a selected rail or machine, beside it on the screen rather than over it (phone QA
+ * 2026-12-21 F2; lib fixtureCardPlace): `box` is the piece's size, metres, centred on its group's
+ * origin. Each frame the box's corners are projected and the card placed off them, written straight
+ * to the element, as drei places its own, so a turning camera costs no re-render.
+ */
+export function FixtureCard3D({ sel, box }: { sel: FixtureSel; box: { w: number; h: number; d: number } }) {
+  const anchor = useRef<THREE.Group>(null);
+  const card = useRef<HTMLDivElement>(null);
+  const { camera, gl } = useThree();
+  useFrame(() => {
+    const g = anchor.current;
+    const el = card.current;
+    if (!g || !el) return;
+    const rect = gl.domElement.getBoundingClientRect();
+    const toScreen = (x: number, y: number, z: number) => {
+      corner.set(x, y, z).applyMatrix4(g.matrixWorld).project(camera);
+      return { x: ((corner.x + 1) / 2) * rect.width, y: ((1 - corner.y) / 2) * rect.height };
+    };
+    const at = toScreen(0, 0, 0);
+    const piece = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity };
+    for (const sx of [-1, 1]) for (const sy of [-1, 1]) for (const sz of [-1, 1]) {
+      const p = toScreen((sx * box.w) / 2, (sy * box.h) / 2, (sz * box.d) / 2);
+      piece.left = Math.min(piece.left, p.x); piece.right = Math.max(piece.right, p.x);
+      piece.top = Math.min(piece.top, p.y); piece.bottom = Math.max(piece.bottom, p.y);
+    }
+    const place = fixtureCardPlace({ piece, card: { w: el.offsetWidth, h: el.offsetHeight }, view: freeView(rect) });
+    el.style.left = `${Math.round(place.left - at.x)}px`;
+    el.style.top = `${Math.round(place.top - at.y)}px`;
+    el.dataset.side = place.side;
+  });
   return (
-    <Html position={[0, y, 0]} center zIndexRange={[110, 0]} style={{ pointerEvents: "none" }}>
-      <div
-        // The hold-to-delete menu keeps off this card, as off furniture's (QA re-check R14).
-        data-hold-avoid=""
-        onPointerDown={(e) => e.stopPropagation()}
-        style={{
-          pointerEvents: "all", background: "white", borderRadius: 12, padding: "10px 12px", minWidth: 150,
-          boxShadow: "0 6px 20px rgba(0,0,0,.18)", whiteSpace: "nowrap", textAlign: "center",
-        }}
-      >
-        <FixtureCardBody sel={sel} />
-      </div>
-    </Html>
+    <group ref={anchor}>
+      <Html zIndexRange={[110, 0]} style={{ pointerEvents: "none" }}>
+        <div
+          ref={card}
+          data-testid="fixture-card"
+          // The hold-to-delete menu keeps off this card, as off furniture's (QA re-check R14).
+          data-hold-avoid=""
+          onPointerDown={(e) => e.stopPropagation()}
+          style={{
+            position: "absolute", left: 0, top: 0,
+            pointerEvents: "all", background: "white", borderRadius: 12, padding: "10px 12px", minWidth: 150,
+            boxShadow: "0 6px 20px rgba(0,0,0,.18)", whiteSpace: "nowrap", textAlign: "center",
+          }}
+        >
+          <FixtureCardBody sel={sel} />
+        </div>
+      </Html>
+    </group>
   );
 }
 

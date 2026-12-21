@@ -23,7 +23,7 @@ import { ringOpeningOffset } from '@/lib/lastChoice'
 import { useLastChoiceStore } from '@/store/lastChoiceStore'
 import { tapThrough } from '@/lib/tapThrough'
 import { nativeTapOff } from '@/lib/nativeTapOff'
-import { ARC_LABEL, arcLabelPx } from './arcLabel'
+import { ARC_LABEL, arcLabelFit, arcLabelPx } from './arcLabel'
 import { ArcLabelText } from './ArcLabelText'
 
 export type RadialSurface = 'wall' | 'ceiling' | 'floor' | 'skirting' | 'cornice' | 'door' | 'window'
@@ -125,9 +125,8 @@ const SURFACE_LABEL = {
 // Ring geometry: buttons sit on an arc opening upward from the press point.
 const RADIUS = 82
 const BTN = 56
-/** The room a name has on one line: the button less its label's padding (px-1), and on a
- *  thumbnail's scrim, low in the circle where its curve narrows the line (phone QA #456). */
-const LABEL_W = BTN - 8
+/** The room a name has on one line on a thumbnail's scrim, low in the circle where its curve narrows
+ *  the line (phone QA #456). A name under an icon is fitted to the circle by arcLabelFit. */
 const LABEL_W_SCRIM = BTN - 12
 /** The least room between two neighbouring buttons' edges. */
 const GAP = 6
@@ -519,16 +518,22 @@ export default function SurfaceRadialMenu({ x, y, surface, items, onClose, onDis
                   </span>
                 )}
               </>
-            ) : (
-              <>
-                {item.tag
-                  ? <span className="flex h-5 max-w-full items-center justify-center whitespace-nowrap px-0.5 text-[10px] font-bold leading-none text-brand">{item.tag}</span>
-                  : <span className="w-5 h-5 flex items-center justify-center">{item.icon}</span>}
-                <span className={`max-w-full px-1 font-semibold text-gray-600 ${ARC_LABEL}`} style={{ fontSize: arcLabelPx(item.label, 11, { width: LABEL_W }) }}>
-                  <ArcLabelText label={item.label} lang={i18n.language} />
-                </span>
-              </>
-            )}
+            ) : (() => {
+              // The name sized to the circle's chord where its lines sit (arcLabelFit, phone QA 2026-12-21 F1).
+              const fit = arcLabelFit(item.label, { btn: BTN, base: 11 })
+              return (
+                <>
+                  {item.tag
+                    ? <span className="flex h-5 max-w-full items-center justify-center whitespace-nowrap px-0.5 text-[10px] font-bold leading-none text-brand">{item.tag}</span>
+                    : <span className="flex shrink-0 items-center justify-center [&>svg]:h-full [&>svg]:w-full" style={{ width: fit.iconPx, height: fit.iconPx }}>{item.icon}</span>}
+                  <span className={`font-semibold text-gray-600 ${ARC_LABEL}`} // The line box (leading 1.1) is shorter than Manrope's descenders, and line-clamp hides what
+                    // overflows it: the last line's q, g, y lost their tails. Room for them under it.
+                    style={{ fontSize: fit.px, maxWidth: fit.width, paddingBottom: '0.15em' }}>
+                    <ArcLabelText label={item.label} lang={i18n.language} />
+                  </span>
+                </>
+              )
+            })()}
           </button>
         )
       })}

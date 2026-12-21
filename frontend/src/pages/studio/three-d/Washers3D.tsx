@@ -180,7 +180,7 @@ export function Washers3D({ controlsRef, onSelect }: {
             {/* Selected (PR2): furniture's blue line round it, and its card over it. */}
             {selected === m.id && onSelect && (<>
               <BoxOutline w={W} h={H} d={D} />
-              <FixtureCard3D sel={{ kind: "machine", id: m.id }} y={H / 2 + 0.22} />
+              <FixtureCard3D sel={{ kind: "machine", id: m.id }} box={{ w: W, h: H, d: D }} />
             </>)}
           </group>
         );
