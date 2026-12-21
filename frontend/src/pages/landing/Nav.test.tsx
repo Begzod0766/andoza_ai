@@ -5,6 +5,8 @@ import { applyLanguage } from '@/i18n'
 import ru from '@/i18n/locales/ru.json'
 import Nav from './Nav'
 import Hero from './Hero'
+import Footer from './Footer'
+import uz from '@/i18n/locales/uz.json'
 
 // The hero scrolls things into view; jsdom has no IntersectionObserver.
 beforeAll(() => {
@@ -39,5 +41,29 @@ describe('landing hero', () => {
     const h1 = screen.getByRole('heading', { level: 1 })
     expect(h1).toHaveTextContent(ru.landing.hero.title1)
     expect(h1).toHaveTextContent(ru.landing.hero.title2)
+  })
+})
+
+describe('where the landing buttons go', () => {
+  const href = (name: string) => screen.getByRole('link', { name }).getAttribute('href')
+
+  it('keeps «Kirish» for accounts and sends «Sinab ko‘rish» to the sample room', () => {
+    render(<MemoryRouter><Nav /></MemoryRouter>)
+    expect(href(uz.landing.nav.login)).toBe('/login')
+    expect(href(uz.landing.nav.start)).toBe('#story')
+  })
+
+  it('opens the sample room without an account and starts the own room from its measurements', () => {
+    render(<MemoryRouter><Hero /></MemoryRouter>)
+    expect(href(uz.landing.hero.primary)).toBe('#story')
+    expect(href(uz.landing.hero.secondary)).toBe('/scan/draw')
+    expect(screen.getByText(uz.landing.hero.noLidar)).toBeInTheDocument()
+  })
+
+  it('sends Do‘kon and Ustalar to their own sections', () => {
+    render(<MemoryRouter><Footer /></MemoryRouter>)
+    expect(href(uz.landing.footer.links.dokon)).toBe('/dokon')
+    expect(href(uz.landing.footer.links.ustalar)).toBe('/ustalar')
+    expect(href(uz.landing.footer.links.kirish)).toBe('/login')
   })
 })

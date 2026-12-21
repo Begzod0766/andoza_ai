@@ -2243,16 +2243,17 @@
   "landing": {
     "nav": {
       "login": "Sign in",
-      "start": "Get started"
+      "start": "Try it"
     },
     "hero": {
       "eyebrow": "Your digital assistant for renovation",
       "title1": "See your room in 3D",
       "title2": "before you renovate",
-      "subtitle": "Scan, design and get an approximate estimate — buy all the materials you need from one app.",
-      "primary": "Start for free",
-      "secondary": "How does it work?",
-      "note": "Free to sign up · No card required",
+      "subtitle": "Swap the wallpaper and the floor. See right away how much material it takes and roughly what it costs.",
+      "primary": "Try a sample room",
+      "secondary": "Create my room",
+      "note": "No account needed for the sample. To save your own room, sign up for free — no card required.",
+      "noLidar": "No LiDAR phone needed: draw the room with your finger and set each wall's length in numbers.",
       "room": {
         "label": "The room builds step by step: plan, walls, wallpaper and laminate, furniture, prices and the estimate",
         "tags": [
@@ -2262,7 +2263,7 @@
           },
           {
             "name": "Laminate",
-            "qty": "14.3 m²"
+            "qty": "16 m²"
           },
           {
             "name": "Furniture",
@@ -2292,8 +2293,8 @@
         {
           "title": "Unreliable craftsmen",
           "desc": "It's hard to know in advance who does quality work",
-          "fixTitle": "Vetted craftsmen",
-          "fixDesc": "Choose by ratings and reviews"
+          "fixTitle": "Ratings and reviews",
+          "fixDesc": "Choose a craftsman by ratings and client reviews. A ✓ means an administrator has checked the profile."
         },
         {
           "title": "Slow planning",
@@ -2324,7 +2325,7 @@
         },
         {
           "title": "Craftsmen",
-          "desc": "Find trusted craftsmen near you"
+          "desc": "Find craftsmen near you by ratings and reviews"
         },
         {
           "title": "Step by step",
@@ -2376,7 +2377,7 @@
     "finalCta": {
       "heading": "Start your renovation today",
       "subtitle": "Create your first project in just a few minutes.",
-      "button": "Start for free"
+      "button": "Create my room"
     },
     "footer": {
       "tagline": "Your digital assistant for renovation",
@@ -2406,7 +2407,7 @@
           "desc": "Materials and labor are priced approximately from the shop catalog."
         },
         {
-          "title": "Vetted craftsmen",
+          "title": "Craftsman ratings",
           "desc": "Choose a craftsman by ratings and reviews."
         }
       ]
@@ -2427,8 +2428,8 @@
         "title": "Sweep your phone around and the room draws itself",
         "body": "A phone with LiDAR measures the distance to the walls. One sweep collects thousands of points, and they form an accurate plan of the room.",
         "points": "Points",
-        "accuracy": "Accuracy",
-        "accuracyValue": "±1 cm"
+        "accuracy": "Device",
+        "accuracyValue": "iPhone / iPad Pro"
       },
       "s2": {
         "kicker": "02 · Or draw it by hand",
@@ -2448,9 +2449,10 @@
       "s4": {
         "kicker": "04 · Wallpaper and floor",
         "title": "Try wallpapers on by hand",
-        "body": "Pick a pattern and the wall changes right away. Laminate for the floor is tried the same way.",
+        "body": "Tap a wallpaper in the list or a sample: the wall, the price and the estimate change together. Laminate for the floor is tried the same way.",
         "wallpaper": "Wallpaper",
-        "roll": "Rolls"
+        "roll": "Rolls",
+        "pickLabel": "Choose a wallpaper"
       },
       "wallpapers": {
         "w0": "Striped",
@@ -2492,11 +2494,12 @@
         "title": "The app works out what you need and how much",
         "body": "The material quantity for every wall and surface is calculated. Order materials from the Shop and choose a craftsman in the Craftsmen section.",
         "heading": "Estimate · UZS",
-        "rowWallpaper": "Wallpaper, diamond",
+        "rowWallpaper": "Wallpaper, {{name}}",
         "rowSkirting": "Skirting board, 2.5 m",
         "rowLabor": "Craftsman’s labor",
         "total": "Total",
-        "footnote": "Sample calculation, prices are illustrative."
+        "footnote": "Sample room: 14.2 m². Prices are illustrative.",
+        "scope": "Materials + labor"
       },
       "canvasLabel": "Room: the LiDAR scanner creates a plan, the plan turns into 3D, wallpaper is swapped by hand, a window and furniture are placed, an estimate is shown",
       "room": "Room",
@@ -2512,8 +2515,8 @@
       "m2": "m²",
       "rolls_one": "{{count}} roll",
       "rolls_other": "{{count}} rolls",
-      "rollsDiamond_one": "{{count}} roll · diamond",
-      "rollsDiamond_other": "{{count}} rolls · diamond",
+      "rollsNamed_one": "{{count}} roll · {{name}}",
+      "rollsNamed_other": "{{count}} rolls · {{name}}",
       "rollsPrice_one": "{{count}} roll · {{price}} UZS",
       "rollsPrice_other": "{{count}} rolls · {{price}} UZS",
       "pieces_one": "{{count}} pcs",
@@ -2685,6 +2688,13 @@
       "empty": "No such models yet.",
       "error": "Could not load the list. Please try again later.",
       "back": "Back to home"
+    },
+    "sample": {
+      "scope": {
+        "wallsFloor": "Wallpaper and floor",
+        "materialsLabour": "Materials + labor",
+        "withFurniture": "Wallpaper, floor and furniture"
+      }
     }
   },
   "share": {

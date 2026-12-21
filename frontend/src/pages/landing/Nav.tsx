@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { LanguageSwitcher } from "@/components/layout/LanguageSwitcher";
+import { DEMO_HREF, onDemoClick } from "./demoLink";
 
 export default function Nav() {
   const { t } = useTranslation();
@@ -31,18 +32,20 @@ export default function Nav() {
         </a>
         <div className="flex flex-shrink-0 items-center gap-2 sm:gap-3">
           <LanguageSwitcher />
+          {/* «Kirish» is for people who already have an account, on phones too */}
           <Link
             to="/login"
-            className="hidden rounded-full px-4 py-2 text-sm font-semibold text-neutral-600 transition-colors hover:bg-white/70 hover:text-neutral-900 sm:inline-flex"
+            className="inline-flex whitespace-nowrap rounded-full px-2.5 py-2 text-sm font-semibold text-neutral-700 transition-colors hover:bg-white/70 hover:text-neutral-900 sm:px-4"
           >
             {t("landing.nav.login")}
           </Link>
-          <Link
-            to="/login"
-            className="whitespace-nowrap rounded-full bg-neutral-900 px-4 py-2 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-neutral-800"
+          <a
+            href={DEMO_HREF}
+            onClick={onDemoClick}
+            className="hidden whitespace-nowrap rounded-full bg-neutral-900 px-4 py-2 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-neutral-800 min-[400px]:inline-flex"
           >
             {t("landing.nav.start")}
-          </Link>
+          </a>
         </div>
       </div>
     </header>

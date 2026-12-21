@@ -2,6 +2,7 @@ import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import Reveal from "./Reveal";
 import HeroRoom from "./hero-room/HeroRoom";
+import { CREATE_ROOM_HREF } from "./demoLink";
 import "./landing-motion.css";
 
 // The closing card ends where the page began: the headline rises in word by
@@ -42,7 +43,7 @@ export default function FinalCta() {
             </h2>
             <p className="mt-5 max-w-md text-base text-blue-100 sm:text-lg">{t("landing.finalCta.subtitle")}</p>
             <Link
-              to="/login"
+              to={CREATE_ROOM_HREF}
               className="mt-8 inline-flex items-center rounded-full bg-white px-8 py-3.5 text-sm font-bold text-[#1d4ed8] shadow-[0_16px_35px_-12px_rgba(0,0,0,0.4)] transition-transform hover:-translate-y-0.5 active:translate-y-0"
             >
               {t("landing.finalCta.button")}

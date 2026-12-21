@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import storyHtml from './referenceStory.html?raw'
-import { initScrollStory, type StoryLabels } from './referenceStoryEngine'
+import { initScrollStory, storyProgress, type StoryLabels } from './referenceStoryEngine'
 
 const labels: StoryLabels = {
   m: 'MTR',
@@ -21,7 +21,8 @@ const labels: StoryLabels = {
   laminate: 'laminate',
   skirting: 'skirting',
   rolls: (n) => `${n} rolls`,
-  rollsDiamond: (n) => `${n} rolls diamond`,
+  rollsNamed: (n, name) => `${n} rolls ${name}`,
+  rowWallpaper: (name) => `row ${name}`,
   rollsPrice: (n, p) => `${n} rolls ${p}`,
   pieces: (n) => `${n} pcs`,
 }
@@ -112,5 +113,54 @@ describe('scroll story engine', () => {
         const overlap = Math.abs(a.x - b.x) < (a.w + b.w) / 2 && Math.abs(a.y - b.y) < (a.h + b.h) / 2
         expect(overlap, `${a.text} / ${b.text}`).toBe(false)
       }
+  })
+})
+
+describe('picking a wallpaper in the story', () => {
+  /** Moves the story to `progress` the way a scroll does (reduced motion: no easing). */
+  function scrollTo(progress: number) {
+    vi.spyOn(document.getElementById('story')!, 'getBoundingClientRect').mockReturnValue({ top: -progress * 1000 } as DOMRect)
+    window.dispatchEvent(new Event('scroll'))
+  }
+  const sp = (s: string | null) => (s ?? '').replace(/\s/g, ' ')
+  const text = (id: string) => sp(document.getElementById(id)!.textContent)
+  const rows = () => [...document.querySelectorAll('.rr')].map((r) => [...r.children].map((c) => sp(c.textContent)))
+  const button = (k: number) => document.querySelector<HTMLButtonElement>(`.cap:nth-child(4) button[data-k="${k}"]`)!
+  const frame = () => new Promise((r) => requestAnimationFrame(() => r(null)))
+
+  it('makes every wallpaper of the list a button, and the walls, the readout and the estimate follow it to 07/07', async () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {}, removeEventListener() {} }))
+    renderAt(storyProgress(3, 0.8))
+    expect(document.querySelectorAll('.cap:nth-child(4) button[data-k]')).toHaveLength(6)
+    // where the hand settles: Romb, 9 × 215 000
+    expect(text('r3a')).toBe('w1')
+    expect(text('r3b')).toBe('9 rolls 1 935 000')
+
+    button(3).click()
+    await frame()
+    await frame()
+    expect(text('r3a')).toBe('w3')
+    expect(text('r3b')).toBe('9 rolls 2 412 000')
+    expect(button(3).getAttribute('aria-pressed')).toBe('true')
+    expect(button(1).getAttribute('aria-pressed')).toBe('false')
+
+    // the choice holds through the rest of the story: the hand no longer moves it
+    scrollTo(storyProgress(6, 0.99))
+    await frame()
+    await frame()
+    expect(rows()[0]).toEqual(['row w3', '9 rolls', '2 412 000'])
+    expect(rows().at(-1)![2]).toBe('6 269 000')
+
+    // back to Romb: the earlier sum comes back
+    scrollTo(storyProgress(3, 0.8))
+    await frame()
+    button(1).click()
+    await frame()
+    await frame()
+    scrollTo(storyProgress(6, 0.99))
+    await frame()
+    await frame()
+    expect(rows()[0]).toEqual(['row w1', '9 rolls', '1 935 000'])
+    expect(rows().at(-1)![2]).toBe('5 792 000')
   })
 })

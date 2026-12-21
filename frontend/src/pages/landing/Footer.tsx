@@ -5,8 +5,9 @@ import { CookieSettingsButton } from "@/components/consent/CookieConsentBanner";
 export default function Footer() {
   const { t } = useTranslation();
   const links = [
-    { label: t("landing.footer.links.dokon"), to: "/login" },
-    { label: t("landing.footer.links.ustalar"), to: "/login" },
+    // Both are public pages; they ask for an account only for an order or a message.
+    { label: t("landing.footer.links.dokon"), to: "/dokon" },
+    { label: t("landing.footer.links.ustalar"), to: "/ustalar" },
     { label: t("landing.footer.links.kirish"), to: "/login" },
     { label: t("landing.footer.privacy"), to: "/privacy" },
     { label: t("landing.footer.credits"), to: "/mualliflar" },

@@ -36,7 +36,8 @@ function storyLabels(t: Translate): StoryLabels {
     laminate: s("laminate"),
     skirting: s("skirting"),
     rolls: (count) => s("rolls", { count }),
-    rollsDiamond: (count) => s("rollsDiamond", { count }),
+    rollsNamed: (count, name) => s("rollsNamed", { count, name }),
+    rowWallpaper: (name) => s("s7.rowWallpaper", { name }),
     rollsPrice: (count, price) => s("rollsPrice", { count, price }),
     pieces: (count) => s("pieces", { count }),
   };

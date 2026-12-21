@@ -28,7 +28,7 @@ describe('hero room', () => {
       expect(container).toHaveTextContent(tag.name)
       expect(container).toHaveTextContent(tag.qty)
     }
-    expect(container).toHaveTextContent('3 912 400 сум')
+    expect(container).toHaveTextContent('4 255 000 сум')
     expect(screen.getByRole('button', { name: ru.landing.hero.room.replay })).toBeInTheDocument()
   })
 
@@ -60,7 +60,7 @@ describe('hero room', () => {
     run(7)
     rerender(<HeroRoom />)
     expect(container.querySelectorAll('.hr-tag')).toHaveLength(3)
-    expect(container).toHaveTextContent('3 912 400 so‘m')
+    expect(container).toHaveTextContent('4 255 000 so‘m')
 
     // Playing again starts from the empty sheet and ends finished.
     fireEvent.click(screen.getByRole('button'))

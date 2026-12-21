@@ -6,8 +6,7 @@
  */
 import { useTranslation } from "react-i18next";
 import { RoomSvg } from "../hero-room/HeroRoom";
-
-const fmt = (n: number) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, " ");
+import { SAMPLE, WALLPAPERS, PRICES, fmtSum as fmt, laminateCost, wallpaperCost, withFurnitureTotal } from "../sample";
 
 /* L-shaped room from the story, in metres */
 const PLAN: [number, number][] = [[0, 0], [4.7, 0], [4.7, 2.1], [3.6, 2.1], [3.6, 3.3], [0, 3.3]];
@@ -54,7 +53,7 @@ function ScannerScreen() {
       </defs>
       <rect x="110" y="176" width="20" height="30" rx="5" fill="#ffffff" stroke="#ff9340" strokeWidth="2" />
       <text x="130" y="360" textAnchor="middle" className="scr-mono" fill="#ff9340" fontSize="15">{t("landing.story.s1.accuracyValue")}</text>
-      <text x="130" y="384" textAnchor="middle" className="scr-mono" fill="#bcc9ec" fontSize="12">{`14.2 ${t("landing.story.m2")}`}</text>
+      <text x="130" y="384" textAnchor="middle" className="scr-mono" fill="#bcc9ec" fontSize="12">{`${SAMPLE.area} ${t("landing.story.m2")}`}</text>
     </svg>
   );
 }
@@ -78,7 +77,8 @@ function StudioScreen() {
 function EstimateScreen() {
   const { t } = useTranslation();
   const tags = t("landing.hero.room.tags", { returnObjects: true }) as { name: string; qty: string }[];
-  const amounts = [1935000, 2071000, 1510000];
+  // the sample room's wallpaper, laminate and furniture (../sample.ts)
+  const amounts = [wallpaperCost(1), laminateCost(), SAMPLE.furniture];
   const cur = t("landing.hero.room.currency");
   return (
     <div className="scr-list">
@@ -92,9 +92,11 @@ function EstimateScreen() {
         </div>
       ))}
       <div className="scr-total">
-        <span>{t("landing.hero.room.estimate")}</span>
+        <span>
+          {t("landing.hero.room.estimate")} · {t("landing.sample.scope.withFurniture")}
+        </span>
         <b>
-          {fmt(amounts.reduce((a, b) => a + b, 0))} {cur}
+          {fmt(withFurnitureTotal())} {cur}
         </b>
       </div>
     </div>
@@ -105,8 +107,8 @@ function ShopScreen() {
   const { t } = useTranslation();
   const cur = t("landing.hero.room.currency");
   const items = [
-    { bg: "repeating-linear-gradient(90deg,#E4E8F3 0 5px,#C9D3EC 5px 9px)", price: 189000 },
-    { bg: "repeating-linear-gradient(0deg,#C4905A 0 9px,#A9773F 9px 10px)", price: 145000 },
+    { bg: "repeating-linear-gradient(90deg,#E4E8F3 0 5px,#C9D3EC 5px 9px)", price: WALLPAPERS[0].price },
+    { bg: "repeating-linear-gradient(0deg,#C4905A 0 9px,#A9773F 9px 10px)", price: PRICES.laminatePerSqm },
     { bg: "radial-gradient(circle at 50% 40%,#5F78B8 0 32%,#DCE3F4 33%)", price: 312000 },
     { bg: "linear-gradient(160deg,#F3D9A8,#C9A27A)", price: 98000 },
   ];

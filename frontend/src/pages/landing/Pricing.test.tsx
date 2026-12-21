@@ -12,9 +12,9 @@ function renderIn(lang: Language) {
 }
 
 describe('landing pricing', () => {
-  it('lets the free tier start, through login', () => {
+  it("starts the free tier from the room's measurements (the account comes at saving)", () => {
     renderIn('uz')
-    expect(screen.getByRole('link', { name: 'Boshlash' })).toHaveAttribute('href', '/login')
+    expect(screen.getByRole('link', { name: 'Boshlash' })).toHaveAttribute('href', '/scan/draw')
   })
 
   it('does not offer to start Pro, which is not out yet: one link only, and a disabled "Tez kunda"', () => {

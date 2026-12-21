@@ -11,7 +11,7 @@ export const MIGRATED_DIRS: string[] = ["src"];
 // symbols/abbreviations that are the same in every language.
 export const ALLOW: string[] = [
   "andoza.ai", "andoza.ai v1.0.0", "O'zbekcha", "Русский", "English",
-  "AndozaAI", "progress 0%" /* debug-only readout */, "4K", "PDF", "JPG, PNG, WEBP", "Username", "F", "Del", "Esc", "m²",
+  "AndozaAI", "progress 0%" /* debug-only readout */, "4K", "PDF", "JPG, PNG, WEBP", "F", "Del", "Esc", "m²",
   // Keyboard keys and wiring labels that read the same in every language.
   "Shift", "ESC", "TV", "ETH", "ANT",
   // CSS in a <style> tag of the floor plan, not text.
