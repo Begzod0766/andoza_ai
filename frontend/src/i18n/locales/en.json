@@ -2108,6 +2108,8 @@
     "xato": "The model could not be created"
   },
   "render": {
+    "taxminiy": "Approximate visualization",
+    "taxminiy_izoh": "Drawn by AI: the wallpaper's colour and pattern may differ. The exact look is the 3D in the Studio.",
     "yangi": "New render",
     "kamera_kerak": "Pick the 360 camera — a new render is taken from it",
     "kadr": {

@@ -19,7 +19,8 @@ import { RoomScene, SceneLighting, BrandedSky, PlacedLights } from "@/pages/stud
 // "the read-only 3D view ... shared by the active room and the sibling-room
 // preview", as opposed to DraggableFurnitureModels which is edit-only.
 import { FurnitureModels } from "@/features/studio/StudioFurniture";
-import { sunPosition, dayOfYear, siteOf } from "@/lib/sunPosition";
+import { dayOfYear } from "@/lib/sunPosition";
+import { sharedRoomSun } from "./sharedRoomSun";
 import { Link2Off, Loader2 } from "lucide-react";
 import { effectiveRoomType } from "@/lib/roomType";
 import { RoomTypeBadge } from "@/components/studio/RoomTypeBadge";
@@ -112,11 +113,12 @@ export default function SharedRoomPage() {
   const roomName = useRoomStore((s) => s.name);
   const ceilingHeight = useRoomStore((s) => s.ceilingHeight);
 
-  // Fixed midday sun — there is no time-of-day slider on a read-only page.
+  // Fixed midday sun at the Studio's strength — there is no time-of-day slider on a read-only page,
+  // and the Studio saves no time or lamp state with a room (see sharedRoomSun).
   const today = useMemo(() => dayOfYear(new Date()), []);
   const sun = useMemo(
-    () => sunPosition({ hour: 13, dayOfYear: today, ...siteOf(designState.location), facing: designState.facing, peakIntensity: highQuality3d ? 1.3 : 1.0 }),
-    [today, highQuality3d, designState.location, designState.facing],
+    () => sharedRoomSun(designState, today),
+    [today, designState],
   );
 
   // Synthetic Room for RoomScene — mirrors StudioPage's localRoom memo (only

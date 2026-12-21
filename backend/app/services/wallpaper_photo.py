@@ -29,7 +29,7 @@ from starlette.concurrency import run_in_threadpool
 from app.core.storage import download_file, storage_key_from, upload_file
 from app.models.wallpaper import Wallpaper
 from app.services.wallpaper_optimize import optimize_wallpaper
-from app.services.wallpaper_bands import auto_flatten_verdict
+from app.services.wallpaper_bands import Verdict, auto_flatten_verdict
 from app.services.wallpaper_tone import apply_brightness, auto_brightness, is_neutral
 
 BACKUP_FOLDER = "wallpapers/pre-flatten"
@@ -153,22 +153,35 @@ async def base_auto(w: Wallpaper) -> float | None:
         return None
 
 
-async def suggest_brightness(data: bytes, flattened: bool | None = None) -> float:
+async def auto_flatten_decision(original: bytes, *, ai_pattern: str | None = None) -> tuple[Verdict, bytes | None]:
+    """The automatic pass's one decision for *original* (the base as it will be stored): the
+    verdict, and the evened-out copy when it says flatten (else None). The background pass
+    (app.tasks.wallpaper_flatten) and the form's preview (``suggest_brightness``) both ask this, with
+    the same ``ai_pattern``, so they cannot disagree (review 2026-12-21, 02)."""
+    verdict = await run_in_threadpool(lambda: auto_flatten_verdict(original, None, ai_pattern=ai_pattern))
+    if not verdict.flatten:
+        return verdict, None
+    flat = await flattened_bytes(original)
+    verdict = await run_in_threadpool(lambda: auto_flatten_verdict(original, flat, ai_pattern=ai_pattern))
+    return verdict, (flat if verdict.flatten else None)
+
+
+async def suggest_brightness(data: bytes, flattened: bool | None = None, *, ai_pattern: str | None = None) -> float:
     """The suggestion for a photo about to be uploaded: measured on its evened-out copy when
     *flattened* is true, or when it is None (the automatic pass decides) and that pass would even it
-    out (app.services.wallpaper_bands.auto_flatten_verdict). Raises FlattenUnavailable when the
-    photo cannot be read."""
+    out (``auto_flatten_decision``, with the row's *ai_pattern* on an edit). Raises
+    FlattenUnavailable when the photo cannot be read."""
     picture = data
-    if flattened is not False:
-        try:
-            if flattened or (await run_in_threadpool(auto_flatten_verdict, data, None)).flatten:
-                flat = await flattened_bytes(data)
-                if flattened or (await run_in_threadpool(auto_flatten_verdict, data, flat)).flatten:
-                    picture = flat
-        except FlattenUnavailable:
-            raise
-        except Exception:  # noqa: BLE001 — the measurement could not read it: try the photo itself
-            picture = data
+    try:
+        if flattened:
+            picture = await flattened_bytes(data)
+        elif flattened is None:
+            _, flat = await auto_flatten_decision(data, ai_pattern=ai_pattern)
+            picture = flat if flat is not None else data
+    except FlattenUnavailable:
+        raise
+    except Exception:  # noqa: BLE001 — the measurement could not read it: try the photo itself
+        picture = data
     value = await measured_auto(picture)
     if value is None:
         raise FlattenUnavailable("picture cannot be read")

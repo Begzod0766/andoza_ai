@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import hashlib
 import uuid as uuid_module
-from typing import get_args
+from typing import Literal, get_args
 
 import structlog
 from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request, Response, UploadFile, status
@@ -542,13 +542,21 @@ async def auto_brightness_for_photo(
     # As the upload will send it: true evens the photo out first, false leaves it, absent lets the
     # automatic pass decide (the suggestion is then measured on what that pass would store).
     flattened: bool | None = Form(default=None),
+    # An edit's new photo: the oboy it is for, so the automatic pass's decision is asked with that
+    # row's ai_pattern, as the background pass will ask it (review 2026-12-21, 02).
+    wallpaper_id: uuid_module.UUID | None = Form(default=None),
 ) -> dict[str, float]:
     """Free and on our own server (spec 2026-12-20-wallpaper-auto-brightness): the photo's bright
     spots (luminance p95) brought near white, 1.0–1.6 in 0.05 steps (never darker), 1.0 when it is already close or dark."""
-    await _require_approved_store(db, current_user)
+    if wallpaper_id is not None:
+        _, w = await _own_wallpaper(db, current_user, wallpaper_id)
+        ai_pattern = w.ai_pattern
+    else:
+        await _require_approved_store(db, current_user)
+        ai_pattern = None  # a new oboy: nothing describes it yet, as in the background pass
     data = await read_wallpaper_image(image)
     try:
-        value = await suggest_brightness(data, flattened)
+        value = await suggest_brightness(data, flattened, ai_pattern=ai_pattern)
     except FlattenUnavailable as exc:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Rasmni o'qib bo'lmadi") from exc
     return {"brightness": value}
@@ -563,6 +571,10 @@ async def list_wallpapers(request: Request, current_user: CurrentUser, db: DbSes
     for w in rows:
         w.store = store
     return [_wallpaper_out(w, request) for w in rows]
+
+
+# The brightness slider's mode as the client says it (review 2026-12-21, 03).
+BrightnessMode = Literal["auto", "manual"]
 
 
 # A pattern's repeat height (rapport): an ordinary paper's is under a metre; a mural's
@@ -594,7 +606,12 @@ async def create_wallpaper(
     # The shop's brightness slider (app.services.wallpaper_tone). Absent: the server's suggestion
     # (auto_brightness), which follows the photo if the automatic pass evens it out later.
     brightness: float | None = Form(default=None, ge=BRIGHTNESS_MIN, le=BRIGHTNESS_MAX),
+    # The slider's mode, said outright (review 2026-12-21, 03): "auto" = the server's suggestion
+    # (no `brightness` with it), "manual" = the shop's own `brightness` (required), kept even when it
+    # equals the suggestion. Absent (older apps): a sent value equal to the suggestion counts as auto.
+    brightness_mode: BrightnessMode | None = Form(default=None),
 ) -> WallpaperOut:
+    _check_brightness_mode(brightness_mode, brightness, auto=None, creating=True)
     store = await _require_approved_store(db, current_user)
     name = _clean_wallpaper_name(name)
     data = await read_wallpaper_image(file)
@@ -625,7 +642,7 @@ async def create_wallpaper(
             # Measures the picture before the brightness step (wallpaper_photo.current_base), and
             # measures the suggestion again on the evened-out photo.
             auto_flatten_after_commit(db, w)
-    target = _choose_brightness(w, brightness)
+    target = _choose_brightness(w, brightness, brightness_mode)
     if target is not None and not is_neutral(target):
         await _set_brightness(w, target)
     await db.flush()
@@ -663,9 +680,15 @@ async def update_wallpaper(
     # true: back to the server's suggestion («Avtoga qaytarish»). Not with `brightness`. A new photo
     # without `brightness` gets the suggestion anyway.
     auto_brightness: bool | None = Form(default=None),
+    # As on create: "auto" is «Avtoga qaytarish» (same as auto_brightness=true), "manual" marks the
+    # brightness as the shop's own — with `brightness`, or alone to keep the value it has now.
+    brightness_mode: BrightnessMode | None = Form(default=None),
 ) -> WallpaperOut:
     if brightness is not None and auto_brightness:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="brightness va auto_brightness birga yuborilmaydi")
+    _check_brightness_mode(brightness_mode, brightness, auto=auto_brightness, creating=False)
+    if brightness_mode == "auto":
+        auto_brightness = True
     store, w = await _own_wallpaper(db, current_user, wallpaper_id)
     if original is not None and file is None:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="original faqat yangi rasm bilan yuboriladi")
@@ -710,8 +733,10 @@ async def update_wallpaper(
             base_changed = True
             w.brightness_auto = await _base_auto(w)
     if brightness is not None:
-        _choose_brightness(w, brightness)
+        _choose_brightness(w, brightness, brightness_mode)
         await _set_brightness(w, brightness)
+    elif brightness_mode == "manual":
+        w.brightness_is_auto = False  # the value the picture has now (1 with a new photo) is the shop's
     elif auto_brightness or new_image is not None or (base_changed and w.brightness_is_auto):
         if w.brightness_auto is None and new_image is None and not base_changed:
             w.brightness_auto = await _base_auto(w)  # a row from before the suggestion, on the shop's ask
@@ -753,13 +778,27 @@ async def _switch_flattened(w: Wallpaper, on: bool) -> None:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Bu rasmni tekislab bo'lmadi") from exc
 
 
-def _choose_brightness(w: Wallpaper, sent: float | None) -> float | None:
+def _check_brightness_mode(mode: str | None, sent: float | None, *, auto: bool | None, creating: bool) -> None:
+    """422 for a mode that contradicts the other brightness fields."""
+    if mode == "auto" and sent is not None:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="brightness_mode=auto bilan brightness yuborilmaydi")
+    if mode == "manual" and auto:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="brightness_mode=manual bilan auto_brightness yuborilmaydi")
+    if mode == "manual" and creating and sent is None:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="brightness_mode=manual uchun brightness kerak")
+
+
+def _choose_brightness(w: Wallpaper, sent: float | None, mode: str | None = None) -> float | None:
     """The brightness to apply now that ``w.brightness_auto`` is known: the one the shop sent, else
-    the suggestion. Marks whether it is the suggestion (a sent value equal to it counts as auto)."""
+    the suggestion. Marks whether it is the suggestion: by *mode* when the client says it; without
+    it (older apps) a sent value equal to the suggestion counts as auto."""
     auto = w.brightness_auto
     if sent is None:
         w.brightness_is_auto = auto is not None
         return auto
+    if mode == "manual":
+        w.brightness_is_auto = False
+        return sent
     w.brightness_is_auto = auto is not None and abs(float(sent) - float(auto)) < 1e-3
     return sent
 

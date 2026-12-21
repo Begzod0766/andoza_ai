@@ -51,7 +51,6 @@ async def run_auto_flatten(wallpaper_id: str, storage_key: str, session_factory=
 
     from app.models.wallpaper import Wallpaper
     from app.services import wallpaper_photo
-    from app.services.wallpaper_bands import auto_flatten_verdict
 
     engine = None
     if session_factory is None:
@@ -69,11 +68,10 @@ async def run_auto_flatten(wallpaper_id: str, storage_key: str, session_factory=
                 # The picture before the shop's brightness step (spec 2026-12-19): a POST with a
                 # brightness has already brightened the stored copy.
                 original = await wallpaper_photo.current_base(w)
-                verdict = auto_flatten_verdict(original, None, ai_pattern=getattr(w, "ai_pattern", None))
-                if verdict.flatten:
-                    flat = await wallpaper_photo.flattened_bytes(original)
-                    verdict = auto_flatten_verdict(original, flat, ai_pattern=getattr(w, "ai_pattern", None))
-                if not verdict.flatten:
+                # The same decision the form's preview asks (wallpaper_photo.suggest_brightness).
+                verdict, flat = await wallpaper_photo.auto_flatten_decision(
+                    original, ai_pattern=getattr(w, "ai_pattern", None))
+                if flat is None:
                     logger.info("wallpaper_auto_flatten_skipped id=%s reason=%s before=%.1f after=%s",
                                 wallpaper_id, verdict.reason, verdict.before, verdict.after)
                     return {"status": "skipped", "reason": verdict.reason,

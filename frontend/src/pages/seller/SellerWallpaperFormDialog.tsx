@@ -55,7 +55,7 @@ export function SellerWallpaperFormDialog({
     setAutoValue(null);
     setBrightness(1);
     setAutoLoading(true);
-    suggestWallpaperBrightness(file, flattened ? true : undefined)
+    suggestWallpaperBrightness(file, flattened ? true : undefined, wallpaper?.id)
       .then((v) => { if (live) { setAutoValue(v); setBrightness(v); } })
       .catch(() => {})
       .finally(() => { if (live) setAutoLoading(false); });
@@ -91,25 +91,28 @@ export function SellerWallpaperFormDialog({
         rapportCm: rapport.trim() ? Number(rapport) : null,
       };
       // «Fotoni tekislash» is only sent when it changed: switching rewrites the picture on the server.
-      // Brightness: left out while the slider is on the server's suggestion (with a new photo the
-      // server applies it itself, and it follows the photo if it is evened out later); the shop's
-      // own value is sent, 1 included. On an edit it is sent only when it changed; «Avtoga
-      // qaytarish» on a stored photo sends autoBrightness. A tone-only edit keeps an approved oboy approved.
+      // Brightness: the mode is always said outright (review 2026-12-21), so a value picked by
+      // hand that happens to equal the suggestion stays the shop's own. On the suggestion: mode
+      // "auto" and no value (the server applies it, and it follows the photo if it is evened out
+      // later). The shop's own value: mode "manual" with it, 1 included. On an edit only what
+      // changed is sent. A tone-only edit keeps an approved oboy approved.
       if (wallpaper) {
         const flat = flattened !== !!wallpaper.flattened ? { flattened } : {};
-        let tone: { brightness?: number; autoBrightness?: boolean } = {};
+        let tone: { brightness?: number; brightnessMode?: "auto" | "manual" } = {};
         if (file) {
-          tone = isAuto ? {} : { brightness };
+          tone = isAuto ? { brightnessMode: "auto" } : { brightness, brightnessMode: "manual" };
         } else if (isAuto) {
-          tone = wallpaper.brightness_is_auto ? {} : { autoBrightness: true };
-        } else if (wallpaper.brightness_is_auto || Math.abs(brightness - (wallpaper.brightness ?? 1)) >= 1e-3) {
-          tone = { brightness };
+          tone = wallpaper.brightness_is_auto ? {} : { brightnessMode: "auto" };
+        } else if (Math.abs(brightness - (wallpaper.brightness ?? 1)) >= 1e-3) {
+          tone = { brightness, brightnessMode: "manual" };
+        } else if (wallpaper.brightness_is_auto) {
+          tone = { brightnessMode: "manual" };  // the same value, now the shop's own
         }
         return updateMyWallpaper(wallpaper.id, { ...fields, ...(file ? { file } : {}), ...flat, ...tone });
       }
       return uploadMyWallpaper({
         file: file as File, ...fields, ...(flattened ? { flattened } : {}),
-        ...(isAuto ? {} : { brightness }),
+        ...(isAuto ? { brightnessMode: "auto" as const } : { brightness, brightnessMode: "manual" as const }),
       });
     },
     onSuccess: () => {
