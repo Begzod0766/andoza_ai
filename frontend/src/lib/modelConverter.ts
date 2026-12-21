@@ -151,8 +151,10 @@ function stripUnloadedTextures(root: THREE.Object3D): number {
  * pipeline) and for shop-catalog models loaded straight from a URL in the
  * studio, which arrive with no pre-computed scale at all.
  */
-export function extractSceneInfo(root: THREE.Object3D): ModelInfo {
-  const box = new THREE.Box3().setFromObject(root)
+export function extractSceneInfo(root: THREE.Object3D, bounds?: THREE.Box3): ModelInfo {
+  // Optimized GLBs can include rotated submeshes. Transforming their local
+  // bounding boxes inflates depth (43 cm to 211 cm for a TV wall unit).
+  const box = bounds ?? new THREE.Box3().setFromObject(root, true)
   // An empty scene would sail through as a 0×0 m entry with no materials and
   // nothing to render. Fail loudly instead — the import is not usable.
   if (box.isEmpty()) {

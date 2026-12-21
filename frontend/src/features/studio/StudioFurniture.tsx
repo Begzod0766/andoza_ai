@@ -244,12 +244,13 @@ export function FurnitureItem({ item }: { item: PlacedFurniture }) {
 
   // Compute bottom offset ONCE per clone, before R3F touches the object's position.
   // Storing scale-independent value so it stays correct when scaleOverride changes.
-  const { yOffUnit, rawHeight, rootAt, rawW, rawD } = useMemo(() => {
-    const box = new THREE.Box3().setFromObject(cloned)
+  const { bounds, yOffUnit, rawHeight, rootAt, rawW, rawD } = useMemo(() => {
+    const box = new THREE.Box3().setFromObject(cloned, true)
     const ok = isFinite(box.min.y)
     return {
       yOffUnit: ok ? -box.min.y : 0, rawHeight: ok ? box.max.y - box.min.y : 0,
       rawW: ok ? box.max.x - box.min.x : 0, rawD: ok ? box.max.z - box.min.z : 0,
+      bounds: box,
       rootAt: footprintCentredRoot(cloned, box),
     }
   }, [cloned]);
@@ -260,8 +261,8 @@ export function FurnitureItem({ item }: { item: PlacedFurniture }) {
   // GLB's own geometry, same heuristic a fresh user import goes through.
   const autoScale = useMemo(() => {
     if (!entry?.autoScale) return null
-    try { return extractSceneInfo(cloned).scale } catch { return 1 }
-  }, [entry, cloned])
+    try { return extractSceneInfo(cloned, bounds).scale } catch { return 1 }
+  }, [entry, cloned, bounds])
 
   useLayoutEffect(() => {
     if (!item.colorOverrides || Object.keys(item.colorOverrides).length === 0) return
@@ -475,10 +476,11 @@ export function DraggableFurnitureItem({
   }
 
   // Compute Y offset and XZ footprint ONCE per clone, before R3F sets position.
-  const { yOffUnit, rawHW, rawHD, geomHH, rootAt } = useMemo(() => {
-    const box = new THREE.Box3().setFromObject(cloned)
+  const { bounds, yOffUnit, rawHW, rawHD, geomHH, rootAt } = useMemo(() => {
+    const box = new THREE.Box3().setFromObject(cloned, true)
     const ok = isFinite(box.min.x)
     return {
+      bounds: box,
       rootAt: footprintCentredRoot(cloned, box),
       yOffUnit: ok ? -box.min.y : 0,
       rawHW: ok ? (box.max.x - box.min.x) / 2 : 0.3,
@@ -501,10 +503,10 @@ export function DraggableFurnitureItem({
   const effScale = useMemo(() => {
     const base = (() => {
       if (!entry?.autoScale) return entry?.scale ?? 1
-      try { return extractSceneInfo(cloned).scale } catch { return 1 }
+      try { return extractSceneInfo(cloned, bounds).scale } catch { return 1 }
     })()
     return ceilingFitScale(base, geomHH * 2, ceilingHeight)
-  }, [entry, cloned, geomHH, ceilingHeight])
+  }, [entry, cloned, bounds, geomHH, ceilingHeight])
 
   // Report actual footprint to parent for collision detection
   useEffect(() => {
