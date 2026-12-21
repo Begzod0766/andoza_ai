@@ -280,3 +280,22 @@ def test_furniture_replacement_does_not_count_unknown_prices_as_free():
     r.align_furniture(plan, "Divan va televizor", {**SUMMARY, "room_type": "mehmonxona"}, catalog, 1000)
     assert [f["id"] for f in plan["furniture"]] == ["sofa"]
     assert plan["furniture_total_uzs"] == 900
+
+
+def test_sofa_upholstery_outweighs_small_beige_details():
+    catalog = [
+        {"id": "orange", "name_uz": "Uch kishilik divan", "category": "divan",
+         "footprint_w": 228, "colors": ["#e13a03", "#aa2008", "#c9a092"]},
+        {"id": "grey", "name_uz": "Divan Loft", "category": "divan",
+         "footprint_w": 269, "colors": ["#848484", "#bdbdbd", "#3f3f3f"]},
+    ]
+    plan = {"furniture": [{"id": "orange", "role": "sofa"}]}
+    room = {**SUMMARY, "room_type": "mehmonxona"}
+    r.align_furniture(plan, "Uch kishilik bej divan", room, catalog)
+    assert plan["furniture"][0]["id"] == "grey"
+    assert "Bej rangga mos divan topilmadi" in plan["image_notes"]
+    catalog[0]["colors"] = ["#dccbb4"]
+    exact = {"furniture": []}
+    r.align_furniture(exact, "Uch kishilik bej divan", room, catalog)
+    assert exact["furniture"][0]["id"] == "orange"
+    assert not exact.get("image_notes")
