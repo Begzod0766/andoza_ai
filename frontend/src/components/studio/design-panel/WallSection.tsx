@@ -7,7 +7,7 @@ import { getMaterials, previewEstimate } from "@/lib/api";
 import type { Room, Material } from "@/lib/api";
 import { useTranslation } from "react-i18next";
 import { useRoomStore, resolveWallColor } from "@/store/roomStore";
-import type { WallCovering, DesignState } from "@/store/roomStore";
+import type { WallCovering } from "@/store/roomStore";
 import { computeOboyRolls } from "@/lib/oboySmeta";
 import { useDebounce } from "@/hooks/useDebounce";
 import { getWallTargets, FLOOR_TARGET, CEILING_TARGET, SKIRTING_TARGET, CORNICE_TARGET, resolveTargetWall, type WallTarget } from "./shared";
@@ -53,10 +53,6 @@ interface WallSectionProps {
   room: Room;
   selectedWall?: string | null;
   onWallChange?: (id: string | null) => void;
-  /** Debounced PATCH to the server — owned by DesignPanel so every section
-   *  shares one in-flight mutation (its pending/error state is shown once,
-   *  at the panel root, regardless of which section triggered it). */
-  syncToApi: (ds: DesignState) => void;
   applyWallCovering: (covering: WallCovering) => void;
   handleSetPaintColor: (color: string) => void;
   handleSetFloorType: (type: string) => void;
@@ -78,7 +74,7 @@ interface WallSectionProps {
  * panel generator.
  */
 export function WallSection({
-  room, selectedWall, onWallChange, syncToApi, applyWallCovering,
+  room, selectedWall, onWallChange, applyWallCovering,
   handleSetPaintColor, handleSetFloorType, renderTexturePicker, texturePickerEmpty = false, applyWallpaper,
 }: WallSectionProps) {
   const { t } = useTranslation()
@@ -107,14 +103,12 @@ export function WallSection({
   const wet = kind === "hammom" || isKitchen;
   function setBacksplashes(backsplashes: Backsplash[]) {
     setDesignState({ backsplashes });
-    syncToApi({ ...useRoomStore.getState().designState, backsplashes });
   }
 
   /** A change to the covering the target already wears (tile height, texture mapping). Under ALL
    * the walls with a covering of their own keep it, here and in what is saved. */
   function tweakCovering(covering: WallCovering) {
     tweakWallCovering(targetWall, covering);
-    syncToApi({ ...designState, wallCoverings: { ...designState.wallCoverings, [targetWall]: covering } });
   }
 
   const [coveringMode, setCoveringMode] = React.useState<CoveringMode>("paint");
@@ -256,14 +250,14 @@ export function WallSection({
       </section>
 
       {/* Ceiling design when "Shift" is selected */}
-      {targetWall === 'CEILING' && <CeilingTargetPanel syncToApi={syncToApi} />}
+      {targetWall === 'CEILING' && <CeilingTargetPanel />}
 
       {/* Floor controls when "Pol" is selected */}
       {targetWall === 'FLOOR' && <WallFloorTargetPanel handleSetFloorType={handleSetFloorType} />}
 
       {/* The two trim runs, each with the same picker its own panel uses. */}
       {targetWall === 'SKIRTING' && <SkirtingGroup />}
-      {targetWall === 'CORNICE' && <CorniceGroup syncToApi={syncToApi} />}
+      {targetWall === 'CORNICE' && <CorniceGroup />}
 
       {/* Bo'yoq / Oboy / Tekstura controls — only for actual walls. CEILING
        * has its own finish (the "Shift turi" section above, ceiling.settings.color) —

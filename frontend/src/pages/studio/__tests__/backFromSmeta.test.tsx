@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, waitFor, act } from '@testing-library/react'
+import { render, waitFor, act, screen } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { useRoomStore } from '@/store/roomStore'
@@ -25,7 +25,7 @@ let tick = 0
 const stamp = () => `2026-11-14T10:00:${String(++tick).padStart(2, '0')}Z`
 
 const getRoom = vi.fn(async () => structuredClone(server))
-const updateRoom = vi.fn(async (_id: string, data: Record<string, unknown>) => {
+const updateRoom = vi.fn(async (_id: string, data: Record<string, unknown>, _opts?: { keepalive?: boolean }) => {
   if (data.state) server.state = data.state as Record<string, unknown>
   server.updated_at = stamp()
   return structuredClone(server)
@@ -33,10 +33,11 @@ const updateRoom = vi.fn(async (_id: string, data: Record<string, unknown>) => {
 vi.mock('@/lib/api', async (orig) => ({
   ...(await orig<typeof import('@/lib/api')>()),
   getRoom: () => getRoom(),
-  updateRoom: (id: string, data: Record<string, unknown>) => updateRoom(id, data),
+  updateRoom: (...args: Parameters<typeof updateRoom>) => updateRoom(...args),
 }))
 
 import StudioPage from '../StudioPage'
+import { RoomChangedError } from '@/lib/api'
 
 let go: (to: string) => void = () => {}
 function Nav() {
@@ -113,4 +114,27 @@ describe('coming back to the studio from the estimate', () => {
     await new Promise((r) => setTimeout(r, 50))
     expect(useRoomStore.temporal.getState().pastStates.length).toBeGreaterThan(0)
   }, 15_000)
+})
+
+
+it('protects a dirty room when a second editor has already saved', async () => {
+  renderApp()
+  await waitFor(() => expect(useRoomStore.getState().roomId).toBe('A'))
+  const expected = server.updated_at
+  server.updated_at = stamp()
+  server.name = 'A different edit'
+  updateRoom.mockRejectedValueOnce(new RoomChangedError())
+  act(() => {
+    useRoomStore.getState().setDesignState({ waterInlet: true })
+    window.dispatchEvent(new Event('pagehide'))
+  })
+  expect(await screen.findByTestId('room-conflict')).toBeInTheDocument()
+  expect(updateRoom).toHaveBeenCalledWith('A', expect.objectContaining({ expected_updated_at: expected }), { keepalive: true })
+  expect(useRoomStore.getState().isDirty).toBe(true)
+  expect(useRoomStore.getState().designState.waterInlet).toBe(true)
+  act(() => {
+    useRoomStore.getState().setDesignState({ ventFan: false })
+    window.dispatchEvent(new Event('pagehide'))
+  })
+  expect(updateRoom).toHaveBeenCalledTimes(1)
 })

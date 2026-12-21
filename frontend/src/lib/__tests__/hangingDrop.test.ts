@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { hangingDropM, lightType, HANG_HEADROOM_M, MIN_HANG_DROP_M } from '../lightCatalog'
+import { LIGHT_LIMITS, hangingDropM, lightType, HANG_HEADROOM_M, MIN_HANG_DROP_M } from '../lightCatalog'
 import { fixturePose } from '@/components/studio/LightFixtures'
 import type { PlacedLight } from '@/store/roomStore'
 
@@ -24,6 +24,13 @@ describe('a hanging light keeps head room (user report 2026-11-05: the pendant f
     // A 0.55 m chandelier on the shortest cord: its bottom is 1.80 m up, as high as it can be (was 1.25 m).
     expect(2.4 - hangingDropM(at('chandelier'), chandelier, 2.4) - chandelier.sizeM.h).toBeCloseTo(1.8, 6)
     expect(hangingDropM(at('chandelier'), chandelier, 4.0)).toBe(chandelier.dropM)
+  })
+
+  it('represents the automatic drop at centimetre precision on the slider', () => {
+    const drop = hangingDropM(at('pendant'), pendant, 2.7)
+    expect(drop).toBeCloseTo(0.32)
+    const steps = drop / LIGHT_LIMITS.dropM.step
+    expect(steps).toBeCloseTo(Math.round(steps))
   })
 
   it('a drop the user set by hand is theirs', () => {

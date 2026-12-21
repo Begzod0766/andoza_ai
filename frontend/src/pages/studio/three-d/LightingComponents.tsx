@@ -6,8 +6,9 @@ import { useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
 import { Html } from "@react-three/drei";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import * as THREE from "three";
-import { holdCameraStill, swallowPickClick } from '@/lib/pickEvents'
-import { useHoldToDelete } from '@/hooks/useHoldToDelete'
+import { swallowPickClick } from '@/lib/pickEvents'
+import { cancelHoldToDelete, useHoldToDelete } from '@/hooks/useHoldToDelete'
+import { useViewLockStore } from "@/store/viewLockStore";
 import { useRoomStore } from "@/store/roomStore";
 import type { PlacedLight } from "@/store/roomStore";
 import type { ToolMode } from "@/features/studio/StudioFurniture";
@@ -15,7 +16,9 @@ import { lightType, kelvinToHex, lumensToIntensity, type LightType } from "@/lib
 import { CameraClearance } from "./CameraClearance"
 import { useLampGain } from "./lampGain"
 import { fixtureRadiusM } from "@/lib/cameraClearance"
-import { LightFixture, fixturePose } from "@/components/studio/LightFixtures";
+import { beamGeometry } from "@/lib/beamGeometry";
+import { poolFixtures, type PooledFixture } from "@/lib/fixturePool";
+import { LightFixture, fixturePose, bulbPosition } from "@/components/studio/LightFixtures";
 import {
   DEFAULT_LIGHT_COLOR_K,
   DEFAULT_LIGHT_MAX_EMITTERS_HIGH,
@@ -241,86 +244,40 @@ function useIesSpotProfile(): IesSpotSetup | null {
 
 // ─── User-placed lights, shared by every view ─────────────────────────────────
 
-/**
- * The real emitters for the user-placed set.
- *
- * Only a few fixtures actually light the room — `nLights` of them, spread
- * evenly through the list — while every fixture still glows. Pooling keeps
- * frame time flat as the count grows, and is invisible otherwise because each
- * pooled light carries its own colour temperature, brightness and beam.
- */
-function PooledLightEmitters({
-  lights, roomW, roomD, roomH, lightsOn, highQuality,
-}: {
-  lights: PlacedLight[]
-  roomW: number
-  roomD: number
-  roomH: number
-  lightsOn: boolean
-  highQuality: boolean
-}) {
-  const lampGain = useLampGain()
-  if (!lightsOn || lights.length === 0) return null
-
-  const nLights = highQuality ? Math.min(4, lights.length) : Math.min(2, lights.length)
-  const perIntensity = 1.4 / Math.max(1, nLights)
-  const spread = Math.max(roomW, roomD) * 1.9
-  const pooled = nLights > 0
-    ? Array.from({ length: nLights }, (_, k) => lights[Math.min(Math.round(k * lights.length / nLights), lights.length - 1)])
-    : []
-
-  return (
-    <>
-      {pooled.filter((l) => !l.off).map((l, k) => {
-        const t = lightType(l.type)
-        const pose = fixturePose(l, t, roomW, roomD, roomH)
-        const color = kelvinToHex(l.colorK ?? t.colorK)
-        const intensity = perIntensity * lumensToIntensity(t.lumens, l.brightnessPct ?? 100) * lampGain
-        const beam = l.beamDeg ?? t.beamDeg
-
-        // A beam angle means a cone: aim it down, tilted by the fixture's own
-        // tilt so the pool of light lands where the body is pointing.
-        if (beam !== undefined) {
-          const tilt = l.tiltRad ?? 0
-          const yaw = l.rotation ?? 0
-          const reach = Math.max(1.5, pose.y)
-          return (
-            <AimedSpotEmitter
-              key={k}
-              position={[pose.x, pose.y - 0.05, pose.z]}
-              // The aim as an offset in the lamp's own space, which is what
-              // `useSpotAim` needs — the absolute target position this used to
-              // pass never took effect at all, see that hook. Same geometry as
-              // before: straight down by `reach`, swung out by the fixture's
-              // tilt in the direction its body is yawed to.
-              aim={[
-                Math.sin(tilt) * Math.sin(yaw) * reach,
-                Math.max(0, pose.y - reach) - (pose.y - 0.05),
-                Math.sin(tilt) * Math.cos(yaw) * reach,
-              ]}
-              color={color}
-              intensity={intensity * 2.2}
-              angle={THREE.MathUtils.degToRad(beam) / 2}
-              penumbra={0.45}
-              distance={spread}
-            />
-          )
-        }
-        return (
-          <pointLight
-            key={k}
-            position={[pose.x, pose.y - 0.06, pose.z]}
-            color={color}
-            intensity={intensity}
-            distance={spread}
-            decay={2}
-          />
-        )
-      })}
-    </>
-  )
+function fixtureMap(lights: PlacedLight[], lightsOn: boolean, highQuality: boolean) {
+  const pool = lightsOn ? poolFixtures(lights, highQuality) : []
+  return new Map(pool.map(entry => [entry.light, entry]))
 }
 
+/** Mounted inside the body group. Wall rotation, yaw and live dragging are
+ * applied to the model, light and its target by the same scene transform. */
+function FixtureEmitters({ entry, distance }: { entry?: PooledFixture; distance: number }) {
+  const lampGain = useLampGain()
+  if (!entry) return null
+  const { light, heads, intensityScale } = entry
+  const t = lightType(light.type)
+  const color = kelvinToHex(light.colorK ?? t.colorK)
+  const intensity = intensityScale * lampGain * lumensToIntensity(t.lumens, light.brightnessPct ?? 100)
+  if (t.beamDeg == null) {
+    return <pointLight position={bulbPosition(t)} color={color} intensity={intensity} distance={distance} decay={2} />
+  }
+  const angle = THREE.MathUtils.degToRad(light.beamDeg ?? t.beamDeg) / 2
+  const { origins, direction } = t.id === 'bath'
+    ? { origins: [bulbPosition(t)], direction: [0, 0, 1] as [number, number, number] }
+    : beamGeometry(light, t)
+  return <>{heads.map(head => (
+    <AimedSpotEmitter
+      key={head}
+      position={origins[head]}
+      aim={direction}
+      color={color}
+      intensity={intensity * 2.2}
+      angle={angle}
+      penumbra={0.45}
+      distance={distance}
+    />
+  ))}</>
+}
 
 /**
  * A pooled emitter for a user-placed fixture that has a beam angle.
@@ -378,22 +335,16 @@ export function PlacedLights({
 }) {
   const lights = useRoomStore((s) => s.lights)
   if (lights.length === 0) return null
+  const entries = fixtureMap(lights, lightsOn, highQuality)
 
   return (
     <>
-      <PooledLightEmitters
-        lights={lights}
-        roomW={roomW}
-        roomD={roomD}
-        roomH={roomH}
-        lightsOn={lightsOn}
-        highQuality={highQuality}
-      />
       {lights.map((l) => {
         const t = lightType(l.type)
         const pose = fixturePose(l, t, roomW, roomD, roomH)
         return (
           <group key={l.id} position={[pose.x, pose.y, pose.z]} rotation={[0, pose.rot, 0]}>
+            <FixtureEmitters entry={entries.get(l)} distance={Math.max(roomW, roomD) * 1.9} />
             <CameraClearance radiusM={fixtureRadiusM(t.sizeM)} centreY={-t.sizeM.h / 2}>
               <LightFixture light={l} on={lightsOn} drop={pose.drop} />
             </CameraClearance>
@@ -406,6 +357,46 @@ export function PlacedLights({
 
 
 // ─── Draggable ceiling lights (user-placed from elektr menu) ──────────────────
+
+// Bind in pointerdown itself: a quick release can precede the next React effect.
+// Capture on window also sees releases intercepted by a scene overlay.
+export function watchLightPress(
+  down: Pick<PointerEvent, 'pointerId' | 'clientX' | 'clientY'>,
+  controls: { enabled: boolean } | null,
+  move: (event: PointerEvent) => void,
+  finish: (commit: boolean) => void,
+) {
+  const wasEnabled = controls?.enabled
+  if (controls) controls.enabled = false
+  let moved = false
+  let ended = false
+  const end = (commit: boolean) => {
+    if (ended) return
+    ended = true
+    window.removeEventListener('pointermove', track, true)
+    window.removeEventListener('pointerup', release, true)
+    window.removeEventListener('pointercancel', release, true)
+    window.removeEventListener('blur', cancel)
+    if (controls) controls.enabled = !!wasEnabled
+    finish(moved && commit)
+  }
+  const cancel = () => end(false)
+  const release = (event: PointerEvent) => {
+    if (event.pointerId === down.pointerId) end(event.type === 'pointerup')
+  }
+  const track = (event: PointerEvent) => {
+    if (event.pointerId !== down.pointerId) return
+    if (!event.buttons) return cancel()
+    if (!moved && Math.hypot(event.clientX - down.clientX, event.clientY - down.clientY) < 6) return
+    moved = true
+    move(event)
+  }
+  window.addEventListener('pointermove', track, true)
+  window.addEventListener('pointerup', release, true)
+  window.addEventListener('pointercancel', release, true)
+  window.addEventListener('blur', cancel)
+  return cancel
+}
 
 export function DraggableLightModels({
   controlsRef,
@@ -435,100 +426,78 @@ export function DraggableLightModels({
   // binding at all, so holding one could never do anything.
   const { bind: holdBind } = useHoldToDelete()
   const [draggingId, setDraggingId] = useState<string | null>(null)
-  const draggingIdRef = useRef<string | null>(null)
+  const locked = useViewLockStore(s => s.locked)
+  const cancelPress = useRef<(() => void) | null>(null)
   const dragPosRef = useRef(new THREE.Vector2())
-  const lightsRef = useRef(lights)
-  lightsRef.current = lights
-  const { camera, gl } = useThree()
-  const ceilingPlane = useMemo(() => new THREE.Plane(new THREE.Vector3(0, -1, 0), roomH), [roomH])
-  const raycaster = useMemo(() => new THREE.Raycaster(), [])
-  const hitPoint = useRef(new THREE.Vector3())
+  const { camera, gl, invalidate } = useThree()
+  useLayoutEffect(() => () => cancelPress.current?.(), [camera, gl, roomW, roomD, roomH, locked])
 
   function startDrag(light: PlacedLight, e: ThreeEvent<PointerEvent>) {
-    // The hold rides along with the press whether or not it turns into a
-    // drag, and gives way the moment the finger travels — so it has to be
-    // armed BEFORE the select-only early return below, which is where a press
-    // on an unselected light stops.
+    if (locked || cancelPress.current || e.button !== 0 || e.isPrimary === false) return
+    onSelect?.(light.id)
     holdBind({
       label: i18n.t(lightType(light.type).nameKey),
       onDelete: () => useRoomStore.getState().removeLight(light.id),
     }).onPointerDown(e)
     // An already-selected light is draggable right away, no tool-mode switch
     // needed — only an unselected light in 'select' mode is a plain click.
-    if (toolMode === 'select' && light.id !== selectedId) {
-      // The press still belongs to the light, not to the camera.
-      holdCameraStill(controlsRef.current)
-      return
+    const canMove = toolMode !== 'select' || light.id === selectedId
+    const type = lightType(light.type)
+    const pose = fixturePose(light, type, roomW, roomD, roomH)
+    // Project onto the fixture's own plane, retaining the finger-to-model
+    // offset. A wall fitting can slide only along the supporting wall.
+    const normal = type.mount === 'wall'
+      ? new THREE.Vector3(Math.sin(pose.rot), 0, Math.cos(pose.rot))
+      : new THREE.Vector3(0, 1, 0)
+    const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(normal, new THREE.Vector3(pose.x, pose.y, pose.z))
+    const raycaster = new THREE.Raycaster()
+    const project = (event: PointerEvent) => {
+      const rect = gl.domElement.getBoundingClientRect()
+      if (!rect.width || !rect.height) return null
+      raycaster.setFromCamera(new THREE.Vector2(
+        ((event.clientX - rect.left) / rect.width) * 2 - 1,
+        1 - ((event.clientY - rect.top) / rect.height) * 2,
+      ), camera)
+      return raycaster.ray.intersectPlane(plane, new THREE.Vector3())
     }
-    e.stopPropagation()
-    dragPosRef.current.set(light.xMm, light.zMm)
-    draggingIdRef.current = light.id
-    setDraggingId(light.id)
-    if (controlsRef.current) controlsRef.current.enabled = false
-    document.body.style.cursor = 'grabbing'
-  }
-
-  function commitDrag() {
-    const id = draggingIdRef.current
-    if (!id) return
-    moveLight(id, Math.round(dragPosRef.current.x), Math.round(dragPosRef.current.y))
-    draggingIdRef.current = null
-    setDraggingId(null)
-    if (controlsRef.current) controlsRef.current.enabled = true
-    document.body.style.cursor = ''
-  }
-
-  useEffect(() => {
-    if (!draggingId) return
-    const canvas = gl.domElement
-    const halfW = (roomW / 2) * 1000
-    const halfD = (roomD / 2) * 1000
-
-    const handleMove = (e: PointerEvent) => {
-      const rect = canvas.getBoundingClientRect()
-      const ndc = new THREE.Vector2(
-        ((e.clientX - rect.left) / rect.width) * 2 - 1,
-        -((e.clientY - rect.top) / rect.height) * 2 + 1,
+    const start = canMove ? project(e.nativeEvent) : null
+    let dragging = false
+    cancelPress.current = watchLightPress(e.nativeEvent, controlsRef.current, (event) => {
+      if (!start) return
+      const point = project(event)
+      if (!point) return
+      dragPosRef.current.set(
+        THREE.MathUtils.clamp(light.xMm + (point.x - start.x) * 1000, 0, roomW * 1000),
+        THREE.MathUtils.clamp(light.zMm + (point.z - start.z) * 1000, 0, roomD * 1000),
       )
-      raycaster.setFromCamera(ndc, camera)
-      if (!raycaster.ray.intersectPlane(ceilingPlane, hitPoint.current)) return
-      const xMm = Math.max(-halfW, Math.min(halfW, hitPoint.current.x * 1000)) + halfW
-      const zMm = Math.max(-halfD, Math.min(halfD, hitPoint.current.z * 1000)) + halfD
-      dragPosRef.current.set(xMm, zMm)
-    }
-
-    // Movement is watched on the WINDOW, not on the canvas. R3F mounts every
-    // <Html> overlay — the model's own name card, the drag handle, a door's
-    // button, the dimension labels — as a SIBLING of the canvas, above it. A
-    // pointermove whose target is one of those never reaches a listener on the
-    // canvas, so the dragged thing froze the moment the finger crossed its own
-    // label and started again on the far side. That is the drag "lag".
-    window.addEventListener('pointermove', handleMove)
-    window.addEventListener('pointerup', commitDrag)
-    return () => {
-      window.removeEventListener('pointermove', handleMove)
-      window.removeEventListener('pointerup', commitDrag)
-    }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [draggingId, roomW, roomD, roomH])
+      if (!dragging) {
+        cancelHoldToDelete()
+        dragging = true
+        setDraggingId(light.id)
+        document.body.style.cursor = 'grabbing'
+      }
+      invalidate()
+    }, (commit) => {
+      cancelPress.current = null
+      if (!dragging) return
+      document.body.style.cursor = ''
+      setDraggingId(null)
+      const x = Math.round(dragPosRef.current.x)
+      const z = Math.round(dragPosRef.current.y)
+      if (commit && (x !== light.xMm || z !== light.zMm)) moveLight(light.id, x, z)
+      invalidate()
+    })
+  }
 
   if (lights.length === 0) return null
+  const entries = fixtureMap(lights, lightsOn, highQuality)
   return (
     <>
-      {/* Same emitters every other view gets — see PooledLightEmitters. */}
-      <PooledLightEmitters
-        lights={lights}
-        roomW={roomW}
-        roomD={roomD}
-        roomH={roomH}
-        lightsOn={lightsOn}
-        highQuality={highQuality}
-      />
-
       {lights.map((l) => (
         <DraggableLightItem
           key={l.id}
           light={l}
+          entry={entries.get(l)}
           roomW={roomW}
           roomD={roomD}
           roomH={roomH}
@@ -537,7 +506,6 @@ export function DraggableLightModels({
           selectedId={selectedId}
           draggingId={draggingId}
           dragPosRef={dragPosRef}
-          onSelect={onSelect}
           onStartDrag={startDrag}
         />
       ))}
@@ -551,9 +519,9 @@ export function DraggableLightModels({
  * wall-distance labels.
  *
  * While this fixture is the one being dragged, its group tracks
- * `dragPosRef` live via `useFrame` — the same ref `handleMove` writes to and
+ * `dragPosRef` live via `useFrame` — the same ref the pointer listener writes to and
  * `LightWallDistanceLabels` already reads — so the model slides under the
- * cursor instead of only jumping once `commitDrag` writes the final position
+ * cursor instead of only jumping once the release handler writes the final position
  * to the store on pointerup. Mirrors `DraggableElectricalItem` in
  * ElectricalComponents.tsx: a ref on the fixture's own group, imperatively
  * positioned from the live drag ref in `useFrame`, with a single store
@@ -561,9 +529,10 @@ export function DraggableLightModels({
  * store-derived `pose` as before.
  */
 function DraggableLightItem({
-  light: l, roomW, roomD, roomH, toolMode, lightsOn, selectedId, draggingId, dragPosRef, onSelect, onStartDrag,
+  light: l, entry, roomW, roomD, roomH, toolMode, lightsOn, selectedId, draggingId, dragPosRef, onStartDrag,
 }: {
   light: PlacedLight
+  entry?: PooledFixture
   roomW: number
   roomD: number
   roomH: number
@@ -572,7 +541,6 @@ function DraggableLightItem({
   selectedId?: string | null
   draggingId: string | null
   dragPosRef: MutableRefObject<THREE.Vector2>
-  onSelect?: (id: string | null) => void
   onStartDrag: (light: PlacedLight, e: ThreeEvent<PointerEvent>) => void
 }) {
   const t = lightType(l.type)
@@ -581,18 +549,22 @@ function DraggableLightItem({
   const isSelected = selectedId === l.id
   const groupRef = useRef<THREE.Group>(null)
 
+  // A cancelled drag must undo the imperative preview even when React
+  // sees unchanged position props.
+  useLayoutEffect(() => {
+    if (!isDragging) groupRef.current?.position.set(pose.x, pose.y, pose.z)
+  }, [isDragging, pose.x, pose.y, pose.z])
+
   useFrame(() => {
     if (!isDragging || !groupRef.current) return
-    // Same mm→world-metres conversion fixturePose()/LightWallDistanceLabels
-    // use: room-centred, so a fixture at mm (0,0) sits at world
-    // (-roomW/2, -roomD/2). dragPosRef stores (xMm, zMm) as (x, y).
-    groupRef.current.position.x = dragPosRef.current.x / 1000 - roomW / 2
-    groupRef.current.position.z = dragPosRef.current.y / 1000 - roomD / 2
+    const preview = fixturePose({ ...l, xMm: dragPosRef.current.x, zMm: dragPosRef.current.y }, t, roomW, roomD, roomH)
+    groupRef.current.position.set(preview.x, preview.y, preview.z)
   })
 
   return (
     <group>
       <group ref={groupRef} position={[pose.x, pose.y, pose.z]} rotation={[0, pose.rot, 0]}>
+        <FixtureEmitters entry={entry} distance={Math.max(roomW, roomD) * 1.9} />
         {/* Stands aside — unseen and untappable — while the camera is in it
             or against it, so a chandelier cannot take over the view (QA J4). */}
         <CameraClearance radiusM={fixtureRadiusM(t.sizeM)} centreY={-t.sizeM.h / 2}>
@@ -601,7 +573,6 @@ function DraggableLightItem({
         <mesh
           onPointerDown={(e) => {
             e.stopPropagation()
-            onSelect?.(l.id)
             onStartDrag(l, e)
           }}
           onClick={swallowPickClick}
@@ -686,7 +657,7 @@ function LightWallDistanceLabels({
   dragPosRef: MutableRefObject<THREE.Vector2>
 }) {
   const { t: tr } = useTranslation();
-  // Mirrors dragPosRef's own (xMm, zMm) convention — see startDrag/handleMove.
+  // Mirrors dragPosRef's own (xMm, zMm) convention — see startDrag.
   const [live, setLive] = useState({ x: light.xMm, z: light.zMm })
 
   useEffect(() => {

@@ -22,7 +22,7 @@ describe('WallSection: the shop\'s wall paints', () => {
     render(
       <QueryClientProvider client={new QueryClient()}>
         <WallSection
-          room={{ id: 'r1', name: 'Oshxona' } as never} selectedWall={null as never} onWallChange={() => {}} syncToApi={() => {}}
+          room={{ id: 'r1', name: 'Oshxona' } as never} selectedWall={null as never} onWallChange={() => {}}
           applyWallCovering={() => {}} handleSetPaintColor={() => {}} handleSetFloorType={() => {}}
           renderTexturePicker={() => null} applyWallpaper={() => {}}
         />

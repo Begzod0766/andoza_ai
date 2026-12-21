@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, vi } from 'vitest'
-import { render, screen, fireEvent } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { useEffect } from 'react'
 import { MemoryRouter, Route, Routes, useOutletContext } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -69,7 +69,7 @@ describe('the studio header over the 3D view', () => {
     renderAt('/studio/r1?app=1')
     await screen.findByText('scene')
     const header = document.querySelector('header')!
-    expect(header.className).toContain('absolute')
+    await waitFor(() => expect(header.className).toContain('absolute'))
     expect(header.className).not.toContain('bg-card')
   })
 
@@ -77,7 +77,7 @@ describe('the studio header over the 3D view', () => {
     stubPhoneWidth(true)
     renderAt('/studio/r1')
     await screen.findByText('scene')
-    expect(document.querySelector('header')!.className).toContain('absolute')
+    await waitFor(() => expect(document.querySelector('header')!.className).toContain('absolute'))
   })
 
   // 2026-12-06: the studio is the phone's layout on every width.
@@ -85,7 +85,7 @@ describe('the studio header over the 3D view', () => {
     stubPhoneWidth(false)
     renderAt('/studio/r1')
     await screen.findByText('scene')
-    expect(document.querySelector('header')!.className).toContain('absolute')
+    await waitFor(() => expect(document.querySelector('header')!.className).toContain('absolute'))
   })
 
   // Spec 2026-12-01: on a phone's 3D view undo/redo stand at the foot (ThreeDPage), under the thumb.
@@ -93,7 +93,7 @@ describe('the studio header over the 3D view', () => {
     stubPhoneWidth(true)
     renderAt('/studio/r1')
     await screen.findByText('scene')
-    expect(document.querySelector('header [data-tour="undo"]')).toBeNull()
+    await waitFor(() => expect(document.querySelector('header [data-tour="undo"]')).toBeNull())
     expect(document.querySelector('header [data-tour="help"]')).not.toBeNull()
   })
 
@@ -101,7 +101,7 @@ describe('the studio header over the 3D view', () => {
     stubPhoneWidth(false)
     renderAt('/studio/r1')
     await screen.findByText('scene')
-    expect(document.querySelector('header [data-tour="undo"]')).toBeNull()
+    await waitFor(() => expect(document.querySelector('header [data-tour="undo"]')).toBeNull())
   })
 
   it('floating_slot_passes_taps: the header\'s middle slot lets taps through to the scene', async () => {
@@ -109,7 +109,7 @@ describe('the studio header over the 3D view', () => {
     renderAt('/studio/r1')
     await screen.findByText('scene')
     const slot = document.querySelector('header [data-testid="header-tab-slot"]') as HTMLElement
-    expect(slot.className).toContain('!pointer-events-none')
+    await waitFor(() => expect(slot.className).toContain('!pointer-events-none'))
     expect(slot.className).toContain('[&>*]:pointer-events-auto')
   })
   // Prod QA #453 (master): an open list stands over every label the 3D floats (drei <Html>, z up

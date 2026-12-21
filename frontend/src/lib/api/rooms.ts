@@ -332,8 +332,8 @@ export async function createRoom(
   return room;
 }
 
-export async function getRoom(roomId: string): Promise<Room> {
-  return apiClient<Room>(`/rooms/${roomId}`);
+export async function getRoom(roomId: string, signal?: AbortSignal): Promise<Room> {
+  return apiClient<Room>(`/rooms/${roomId}`, { signal });
 }
 
 export async function getScanMatches(roomId: string): Promise<ScanMatchesResponse> {

@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
 import * as THREE from "three";
 import { Html } from "@react-three/drei";
 import { qiblaBearing, bearingToScene, compassPoint } from "@/lib/qibla";
@@ -47,6 +47,8 @@ export function QiblaMarker({ W, D, visible }: { W: number; D: number; visible: 
     return s;
   }, [len]);
 
+  const label = useRef<HTMLDivElement>(null);
+  const point = useMemo(() => new THREE.Vector3(), []);
   if (!visible) return null;
   return (
     <group rotation={[0, Math.atan2(-dz, dx), 0]} position={[0, 0.03, 0]}>
@@ -54,8 +56,19 @@ export function QiblaMarker({ W, D, visible }: { W: number; D: number; visible: 
         <shapeGeometry args={[shape]} />
         <meshBasicMaterial color="#0f9d58" transparent opacity={0.85} depthTest={false} side={THREE.DoubleSide} />
       </mesh>
-      <Html position={[len + 0.2, 0, 0]} center zIndexRange={[40, 0]} style={{ pointerEvents: "none" }}>
-        <div className="px-2 py-1 rounded-full bg-emerald-600 text-white text-[11px] font-semibold shadow whitespace-nowrap">
+      <Html position={[len + 0.2, 0, 0]} center
+        calculatePosition={(anchor, camera, size) => {
+          point.setFromMatrixPosition(anchor.matrixWorld).project(camera);
+          const x = (point.x + 1) * size.width / 2;
+          const y = (1 - point.y) * size.height / 2;
+          // Keep the full translated label on screen without moving the arrow.
+          const edgeX = Math.min(size.width / 2, (label.current?.offsetWidth ?? 160) / 2 + 8);
+          return [THREE.MathUtils.clamp(x, edgeX, size.width - edgeX),
+                  // Reserve the bottom row for Undo and Redo.
+                  THREE.MathUtils.clamp(y, 20, Math.max(20, size.height - 76))];
+        }}
+        zIndexRange={[40, 0]} style={{ pointerEvents: "none" }}>
+        <div ref={label} className="px-2 py-1 rounded-full bg-emerald-600 text-white text-[11px] font-semibold shadow whitespace-nowrap">
           {t("studio.qibla.nomi")} · {Math.round(bearing)}° {compassPoint(bearing)}
         </div>
       </Html>

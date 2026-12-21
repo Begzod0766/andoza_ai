@@ -82,7 +82,7 @@ export function CameraList({ place, onPick, panorama, cameraStation, view, onVie
   return (
     <div
       data-testid="camera-list"
-      className={`${place} z-10 flex min-w-[13rem] flex-col gap-1 rounded-2xl bg-white/95 p-1.5 shadow-xl ring-1 ring-black/5 animate-[radialpop_120ms_ease-out]`}
+      className={`${place} z-10 flex min-w-[13rem] max-h-[calc(100dvh-6rem-env(safe-area-inset-bottom,0px))] overflow-y-auto overscroll-contain flex-col gap-1 rounded-2xl bg-white/95 p-1.5 shadow-xl ring-1 ring-black/5 animate-[radialpop_120ms_ease-out]`}
     >
       {showViews && (
         <div role="group" aria-label={t("studio.lib.camera.guruh_korinish")} className="flex flex-col">
@@ -119,8 +119,8 @@ export function CameraList({ place, onPick, panorama, cameraStation, view, onVie
           <span className={badge(panorama)}>{c360.badge}</span>
           {cameraTitle(c360)}
         </button>
-        <div className="flex items-center gap-1.5 pl-2 pr-1">
-          <span className="mr-auto pr-2 text-[13px] font-bold text-brand">{t("studio.lib.camera.burchakdan")}</span>
+        <div className="flex flex-wrap items-center gap-1.5 pl-2 pr-1">
+          <span className="mr-auto max-[359px]:basis-full pr-2 text-[13px] font-bold text-brand">{t("studio.lib.camera.burchakdan")}</span>
           {corners.map((c) => {
             const active = cameraStation === c.station;
             return (
@@ -164,7 +164,8 @@ export function CameraBar(p: CameraBarProps) {
   const hide = p.listOpen ? "invisible" : "";
   // Spec 2026-12-01: the camera, the AI designer and the lock stand in the header (PhoneTopTools),
   // and the rest of the row under it, away from the thumb — Render is never tapped by accident.
-  const place = `top-16 left-3 ${inset}`;
+  // Leave the save badge and the retry action below the header unobstructed.
+  const place = `top-16 pt-6 left-3 ${inset}`;
 
   return (
     <div
@@ -184,6 +185,17 @@ export function CameraBar(p: CameraBarProps) {
         className="relative flex w-full flex-wrap items-center gap-2 [&>*]:pointer-events-auto"
       >
 
+
+        {(p.panorama || p.cameraStation != null) && (
+          <button
+            type="button"
+            onClick={() => p.onPick(p.cameraStation)}
+            className={`${hide} px-4 h-12 rounded-full bg-white/95 text-brand text-[13px] font-bold shadow-lg ring-1 ring-black/5 flex items-center gap-2 whitespace-nowrap`}
+          >
+            <span aria-hidden="true">←</span>
+            {p.panorama ? t("render.kadr.exit_360") : t("render.kadr.exit_camera")}
+          </button>
+        )}
 
         {/* The pictures already made for this room, from any camera: looking
             at one again must not cost another render. */}

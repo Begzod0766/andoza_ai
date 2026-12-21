@@ -257,7 +257,7 @@ export const LIGHT_LIMITS = {
   brightnessPct: { min: 10, max: 200, step: 5 },
   colorK: { min: 2200, max: 6500, step: 100 },
   beamDeg: { min: 8, max: 120, step: 2 },
-  dropM: { min: 0, max: 2.2, step: 0.05 },
+  dropM: { min: 0, max: 2.2, step: 0.01 },
   wallHM: { min: 0.3, max: 2.6, step: 0.05 },
 } as const
 

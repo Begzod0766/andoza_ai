@@ -1,4 +1,5 @@
 import { useEffect, type Dispatch, type RefObject, type SetStateAction } from "react";
+import { useViewLockStore } from "@/store/viewLockStore";
 import { useRoomStore } from "@/store/roomStore";
 import { useWallFocusStore } from "@/store/wallFocusStore";
 import type { SelectedPart, ToolMode } from "@/features/studio/StudioFurniture";
@@ -40,6 +41,7 @@ export function useThreeDKeyboardShortcuts(params: {
         case 'home': setPresetVersion((n) => n + 1); useWallFocusStore.getState().setView('overview'); break;
         case 'delete':
         case 'backspace': {
+          if (useViewLockStore.getState().locked) return;
           // A selected part takes precedence over the whole item
           const part = selectedPartRef.current;
           if (part) {

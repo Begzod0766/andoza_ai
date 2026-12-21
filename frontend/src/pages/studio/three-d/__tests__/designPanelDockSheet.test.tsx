@@ -55,6 +55,13 @@ describe('the design panel is a bottom sheet for every stage', () => {
     expect(screen.getByTestId('design-panel-mobile').className).toContain('max-h-[50vh]')
   })
 
+  it('reserves separate preview space only for lighting', () => {
+    const { rerender } = render(<DesignPanelDock {...props('chiroq')} />)
+    expect(screen.getByTestId('design-panel-mobile')).toHaveAttribute('data-light-controls')
+    rerender(<DesignPanelDock {...props('mebel')} />)
+    expect(screen.getByTestId('design-panel-mobile')).not.toHaveAttribute('data-light-controls')
+  })
+
   it('the close button closes it', () => {
     const setShowPanel = vi.fn()
     render(<DesignPanelDock {...props('demontaj')} setShowPanel={setShowPanel} />)

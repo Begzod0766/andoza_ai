@@ -4,7 +4,8 @@
  * A labelled button in the header and a row in the ⋮ menu open it.
  */
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen, fireEvent } from '@testing-library/react'
+import { useViewLockStore } from '@/store/viewLockStore'
+import { act, render, screen, fireEvent } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
@@ -27,11 +28,11 @@ vi.mock('@/lib/api', async (orig) => ({
 
 import StudioPage from '../StudioPage'
 
-function renderPage() {
+function renderPage(tab = '') {
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <MemoryRouter initialEntries={['/studio/r1']}>
-        <Routes><Route path="/studio/:roomId" element={<StudioPage />} /></Routes>
+      <MemoryRouter initialEntries={[`/studio/r1${tab}`]}>
+        <Routes><Route path="/studio/:roomId/*" element={<StudioPage />} /></Routes>
       </MemoryRouter>
     </QueryClientProvider>,
   )
@@ -44,4 +45,18 @@ describe('ways into the room settings', () => {
     fireEvent.click(row)
     expect(sheet.open).toBe(true)
   })
+})
+
+it.each(['ichkarida', 'mebel', 'chiroqlar'])('locks all header editing entries on %s until unlocked', async tab => {
+  renderPage('/' + tab)
+  const settings = await screen.findByRole('button', { name: /o'lcham, eshik va derazalar/i })
+  act(() => useViewLockStore.setState({ locked: true }))
+  try {
+    expect(settings).toBeDisabled()
+    expect(screen.queryByRole('button', { name: 'Bekor qilish' })).toBeNull()
+    expect(screen.getByRole('button', { name: /xonani o'chirish/i })).toBeDisabled()
+  } finally {
+    act(() => useViewLockStore.setState({ locked: false }))
+  }
+  expect(settings).toBeEnabled()
 })

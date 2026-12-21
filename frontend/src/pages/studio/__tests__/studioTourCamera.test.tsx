@@ -38,7 +38,7 @@ vi.mock('@/components/ui/Toast', () => ({ useToast: () => ({ toast: vi.fn() }) }
 vi.mock('@/components/studio/RoomSettingsSheet', () => ({ default: () => null }))
 vi.mock('@/components/studio/UnsavedChangesGuard', () => ({ UnsavedChangesGuard: () => null }))
 vi.mock('@/hooks/useRestoreUserModels', () => ({ useRestoreUserModels: () => {} }))
-const ROOM = { id: 'r1', apartment_id: 'a1', name: 'Zal', room_type: 'mehmonxona', length: 4, width: 3, ceiling_height: 2.7, area: 12 }
+const ROOM = { id: 'r1', updated_at: '2026-12-19T10:00:00Z', apartment_id: 'a1', name: 'Zal', room_type: 'mehmonxona', length: 4, width: 3, ceiling_height: 2.7, area: 12 }
 vi.mock('@/lib/api', async (orig) => ({
   ...(await orig<typeof import('@/lib/api')>()),
   getRoom: vi.fn(),

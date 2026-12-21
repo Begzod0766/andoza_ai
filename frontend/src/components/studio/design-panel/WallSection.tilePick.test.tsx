@@ -20,7 +20,7 @@ function setup(name: string, roomType: string | null, selectedWall: string | nul
   render(
     <QueryClientProvider client={new QueryClient()}>
       <WallSection
-        room={{ id: 'r1', name } as never} selectedWall={selectedWall as never} onWallChange={() => {}} syncToApi={() => {}}
+        room={{ id: 'r1', name } as never} selectedWall={selectedWall as never} onWallChange={() => {}}
         applyWallCovering={applyWallCovering} handleSetPaintColor={() => {}} handleSetFloorType={() => {}}
         renderTexturePicker={() => null} applyWallpaper={() => {}}
       />

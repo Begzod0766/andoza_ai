@@ -526,6 +526,7 @@ export default function ThreeDPage() {
     staleTime: 60_000,
   });
   const [selectedWall, setSelectedWall] = useState<string | null>(null);
+  const viewLocked = useViewLockStore((st) => st.locked);
   const [showPanel, setShowPanel] = useState(false);
   // A held door or window's own sheet (OpeningSheet, 2026-12-09). One sheet at a time at the bottom:
   // opening it puts the design panel away, and a design panel opening puts it away.
@@ -550,10 +551,10 @@ export default function ThreeDPage() {
   useEffect(() => { if (showPanel) { setOpeningSheet(null); setScanSheet(false); } }, [showPanel]);
   useEffect(() => {
     // Off at a camera station or the 360, which every render and saved frame is taken from (2026-11-18).
-    const capturing = panorama || cameraStation != null;
+    const capturing = viewLocked || panorama || cameraStation != null;
     useRoomStore.getState().setPlumbingStage(plumbingStageOn(activePhase, showPanel, capturing));
     useRoomStore.getState().setPlumbingDrag(plumbingDragOn(activePhase, capturing));
-  }, [activePhase, showPanel, panorama, cameraStation]);
+  }, [viewLocked, activePhase, showPanel, panorama, cameraStation]);
 
   const controlsRef = useRef<OrbitControlsImpl | null>(null);
 
@@ -581,7 +582,6 @@ export default function ThreeDPage() {
     clearAllSelections();
     setSelectedWall(null);
   };
-  const viewLocked = useViewLockStore((st) => st.locked);
   const moveRoomsOn = useRoomMoveStore((st) => st.active);
   const toggleMoveRooms = useRoomMoveStore((st) => st.toggle);
   // A tool, not a preference: put down when the studio is left.
@@ -590,7 +590,16 @@ export default function ThreeDPage() {
   /** Locking also puts away whatever was already up — a ring, a selection's
    *  panel, an armed door — or the lock would leave it stranded on screen. */
   const onToggleViewLock = () => {
-    if (!viewLocked) { closeRadial(); clearAllSelections(); disarmOpening(); }
+    if (!viewLocked) {
+      closeRadial();
+      clearAllSelections();
+      disarmOpening();
+      setSelectedWall(null);
+      setArmedLightType(null);
+      setScanSheet(false);
+      setOpeningSheet(null);
+      setShowPanel(false);
+    }
     toggleViewLock();
   };
   // Tapping a wall, the ceiling or the floor drops whatever was selected.
@@ -1073,7 +1082,7 @@ export default function ThreeDPage() {
   const confirm = useConfirm();
   // A shop model the room was opened to place (?place=, from the mobile app).
   usePlaceFromLink({
-    roomReady,
+    roomReady: roomReady && !viewLocked,
     onPlaced: useCallback((item) => {
       toast({ variant: 'success', title: t('studio.mebel.placed_from_link', { name: item.name_uz }) });
     }, [toast, t]),
@@ -1200,11 +1209,11 @@ export default function ThreeDPage() {
           gallery={savedRenders.length > 0 && showsEditingCorners({ panorama, cameraStation })
             ? { count: savedRenders.length, open: () => { setRenderMode('gallery'); setShowRender(true); } } : undefined}
           // The sheet (furniture and «Devor va pol» with its photo step) is there for any scanned room.
-          scanItems={hasScan ? () => setScanSheetOpen(true) : undefined}
+          scanItems={!viewLocked && hasScan ? () => setScanSheetOpen(true) : undefined}
           // ⟲ where the header slot is too narrow for it beside the camera, AI and lock (a phone browser).
           resetView={!resetFitsHeader && showsResetView({ panorama, cameraStation, view: pickedView }) ? resetView : undefined}
           // The stage and the room's kind lead the menu (owner's brief 2026-12-02, «ha, topshir»).
-          top={!planShown ? (
+          top={!viewLocked && !planShown ? (
             <PhoneMenuRows
               roomId={storeRoomId === room.id ? room.id : undefined}
               stages={stages}
@@ -1239,7 +1248,7 @@ export default function ThreeDPage() {
             viewport ('3d', the default). z-20 matches the other corner
             controls: above the canvas and z-10 clusters, below the drop
             overlay (z-40). */}
-        {(isMebelTab || isChiroqTab) && !tourHidesFloating && (
+        {!viewLocked && (isMebelTab || isChiroqTab) && !tourHidesFloating && (
           <div className="absolute top-16 right-3 z-20 flex items-center gap-2">
             <PlanViewToggle
               view={isMebelTab ? mebelView : chiroqView}
@@ -1278,6 +1287,7 @@ export default function ThreeDPage() {
             right. overflow-hidden keeps any future spill inside the slot. */}
         <div
           ref={canvasBoxRef}
+          data-light-preview={showPanel && !viewLocked && activePhase === 'chiroq' || undefined}
           // Mebelirovka 2D mode hides (but keeps mounted) the whole 3D box so
           // toggling back to 3D is instant and loses no scene state.
           // isolate: the scene's labels (drei <Html>, z-index up to 210) stack
@@ -1312,7 +1322,7 @@ export default function ThreeDPage() {
               <StageBanner compact />
               <div data-testid="phone-bottom-row" className="flex w-full items-center justify-center">
                 <div data-tour="undo" className="pointer-events-auto flex-shrink-0">
-                  <UndoRedoButtons floating />
+                  <UndoRedoButtons floating disabled={viewLocked} />
                 </div>
               </div>
             </div>
@@ -1349,7 +1359,7 @@ export default function ThreeDPage() {
               it is skipped here. */}
 
           {/* Mebelirovka quick actions — doors/windows editor + 3D model import */}
-          {isMebelTab && !tourHidesFloating && (
+          {!viewLocked && isMebelTab && !tourHidesFloating && (
             // top-28: the 2D/3D + view-mode row (at top-16, right-anchored)
             // spans nearly the whole width of a phone and would run over these pills.
             <div className="absolute top-28 left-3 z-10 flex flex-col gap-2">
@@ -1532,7 +1542,7 @@ export default function ThreeDPage() {
       </div>
 
       {/* ── The design panel: a sheet the rings open ─────────────── */}
-      <DesignPanelDock
+      {!viewLocked && <DesignPanelDock
         showPanel={showPanel}
         setShowPanel={setShowPanel}
         room={room}
@@ -1544,13 +1554,13 @@ export default function ThreeDPage() {
         armedLightType={armedLightType}
         setArmedLightType={setArmedLightType}
         planMode={isChiroqTab && chiroqView === '2d'}
-      />
+      />}
 
       {/* Press-and-hold delete, mounted once outside the canvas: it is ordinary
           DOM, and whichever item was held supplies its own label and action. */}
-      <HoldDeleteButton />
+      {!viewLocked && <HoldDeleteButton />}
       <OpeningSheet
-        sel={openingSheet}
+        sel={viewLocked ? null : openingSheet}
         onClose={closeOpeningSheet}
         onMove={(sel) => { selectOpening(sel); armOpening(sel.wallId, sel.elId); }}
         onPickStyle={pickOpeningStyle}
@@ -1558,9 +1568,9 @@ export default function ThreeDPage() {
       <ScanReviewSheet
         roomId={room.id}
         scan={room.room_scan}
-        open={scanSheet}
+        open={!viewLocked && scanSheet}
         onOpenChange={setScanSheetOpen}
-        canAutoOpen={roomReady && !studioTourActive}
+        canAutoOpen={!viewLocked && roomReady && !studioTourActive}
         onReplaceFurniture={setOwnedReplace}
       />
 
@@ -1583,7 +1593,7 @@ export default function ThreeDPage() {
       {/* The room that would go through the tapped wall: its shape, drawn, and
           three numbers to change it by. */}
       <NewRoomSheet
-        isOpen={newRoomWall != null}
+        isOpen={!viewLocked && newRoomWall != null}
         side={newRoomWall?.side ?? null}
         defaultHeightMm={H * 1000}
         title={newRoomName}
@@ -1597,7 +1607,7 @@ export default function ThreeDPage() {
           void createRoomThroughWall(wall, { ...dims, name: name ?? newRoomName });
         }}
       />
-      <ThreeDOverlaySheets
+      {!viewLocked && <ThreeDOverlaySheets
         showAddSheet={showAddSheet}
         setShowAddSheet={setShowAddSheet}
         addSheetSection={addSheetSection}
@@ -1681,7 +1691,7 @@ export default function ThreeDPage() {
         }))}
         closeRadial={closeRadial}
         dismissRadial={dismissRadial}
-      />
+      />}
     </div>
   );
 }

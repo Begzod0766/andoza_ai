@@ -164,7 +164,12 @@ export function mergeRoomsUndo(before: RoomsUndo | null, written: RoomsUndo): Ro
   return merged.length > 0 ? merged : null
 }
 
-export function AiBuilderSheet({ open, onOpenChange, onSave, roomId, aptId, roomType: roomTypeProp, initialPinUrl }: AiBuilderSheetProps) {
+// Keep polling, pending previews and undo scoped to one visit, including A → B → A.
+export function AiBuilderSheet(props: AiBuilderSheetProps) {
+  return <RoomAiBuilderSheet key={props.roomId} {...props} />
+}
+
+function RoomAiBuilderSheet({ open, onOpenChange, onSave, roomId, aptId, roomType: roomTypeProp, initialPinUrl }: AiBuilderSheetProps) {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
   const { guest, gate, promptIfRequired } = useGuestGate()
@@ -183,15 +188,19 @@ export function AiBuilderSheet({ open, onOpenChange, onSave, roomId, aptId, room
   const roomType = effectiveRoomType(pickedType ?? roomTypeProp, roomName)
   const [prompt, setPrompt] = React.useState("")
   // An inspiration image, kept until the user removes it, so "Boshqa variant" asks again with it.
-  const [image, setImage] = React.useState<File | null>(null)
+  const [selectedImage, setImage] = React.useState<File | null>(null)
   const [previewUrl, setPreviewUrl] = React.useState<string | null>(null)
   const [imageError, setImageError] = React.useState("")
   // A Pinterest pin link: the other inspiration source. One source at a time.
-  const [pinUrl, setPinUrl] = React.useState<string | null>(initialPinUrl ?? null)
+  const [selectedPin, setPinUrl] = React.useState<string | null>(initialPinUrl ?? null)
   const [pinInput, setPinInput] = React.useState("")
   // Three ways to a design, one at a time: a ready-made style, the user's own words, or a picture.
   // A picture or pin attached from anywhere (a pin pasted into the request box) shows its tab.
   const [tab, setTab] = React.useState<"styles" | "words" | "image">(initialPinUrl ? "image" : "styles")
+  // A hidden attachment must never accompany a text request.
+  const image = tab === "image" ? selectedImage : null
+  const pinUrl = tab === "image" ? selectedPin : null
+  const [preview, setPreview] = React.useState<AiDesignPlan | null>(null)
   const fileInput = React.useRef<HTMLInputElement>(null)
   const [running, setRunning] = React.useState(false)
   const [plan, setPlan] = React.useState<AiDesignPlan | null>(null)
@@ -204,7 +213,11 @@ export function AiBuilderSheet({ open, onOpenChange, onSave, roomId, aptId, room
   const [conceptsOff, setConceptsOff] = React.useState(false)
   // The fallback plan of a set already put in the room: not applied twice.
   const fallbackDone = React.useRef<string | null>(null)
+  // A restored set can still be running. Its eventual fallback also needs an explicit tap.
+  const [historyId, setHistoryId] = React.useState<string | null>(null)
+  const hasHistory = !!concepts && concepts.id === historyId
   const latestAsked = React.useRef<string | null>(null)
+  const startedHere = React.useRef(false)
   // The style card the shown set was asked from: «Boshqa variant» of it asks with that style again.
   const conceptStyle = React.useRef<ConceptStyle | null>(null)
   // The designs this same request already gave: "Boshqa variant" sends them, so the next one differs.
@@ -236,25 +249,17 @@ export function AiBuilderSheet({ open, onOpenChange, onSave, roomId, aptId, room
   // Set at once, where the busy state waits for a render: a second tap is not a second write.
   const roomsInFlight = React.useRef(false)
   // The room open now: a bulk result that lands after a switch belongs to the room it was made for.
-  const roomIdRef = React.useRef(roomId)
-
-  // `/studio/:roomId` keeps the page mounted from room to room: the design, its undo and the other
-  // rooms' undo are this room's, and must not be undone or applied from another.
-  React.useEffect(() => {
-    if (roomIdRef.current === roomId) return
+  const roomIdRef = React.useRef<string | null>(roomId)
+  React.useLayoutEffect(() => {
     roomIdRef.current = roomId
-    setPlan(null)
-    setApplied(null)
-    setUndo(null)
-    setSource(null)
-    setRoomsUndo(null)
-    setRoomsNotice("")
-    setNotice("")
-    setConfirmRooms(false)
-    setFurnitureOffByUser(false)
-    setConcepts(null)
-    setAppliedKind(null)
-  }, [roomId, setConcepts])
+    return () => { roomIdRef.current = null }
+  }, [roomId])
+
+  // A late response can still call into the shared scene store after this sheet unmounts.
+  function currentRoom() {
+    const loaded = useRoomStore.getState().roomId
+    return roomIdRef.current === roomId && (!loaded || loaded === roomId)
+  }
 
   // Opening the panel on a room with a recent set shows it again: no request to the AI, no charge.
   React.useEffect(() => {
@@ -264,12 +269,9 @@ export function AiBuilderSheet({ open, onOpenChange, onSave, roomId, aptId, room
     getLatestAiConcepts(roomId)
       .then((found) => {
         if (!found || roomIdRef.current !== forRoom) return
+        if (startedHere.current || !found.id || typeof found.prompt !== "string") return
+        setHistoryId(found.id)
         setConcepts(found)
-        // «Boshqa variant» asks again with the same words: they come back with the set.
-        if (found.prompt) {
-          setPrompt((now) => now || found.prompt)
-          setTab((now) => (now === "styles" ? "words" : now))
-        }
       })
       .catch(() => undefined)
   }, [open, guest, concepts, roomId, setConcepts])
@@ -283,7 +285,7 @@ export function AiBuilderSheet({ open, onOpenChange, onSave, roomId, aptId, room
   /** Saves the room; true when it did (the studio clears its unsaved mark only on success). */
   function persist(): Promise<boolean> {
     if (!onSaveRef.current) return Promise.resolve(false)
-    const run = saveChain.current.then(() => onSaveRef.current?.())
+    const run = saveChain.current.then(() => currentRoom() ? onSaveRef.current?.() : undefined)
     saveChain.current = run.catch(() => undefined)
     return run.then(() => !useRoomStore.getState().isDirty, () => false)
   }
@@ -310,6 +312,8 @@ export function AiBuilderSheet({ open, onOpenChange, onSave, roomId, aptId, room
   }
 
   React.useEffect(() => () => { if (previewUrl) URL.revokeObjectURL(previewUrl) }, [previewUrl])
+
+  const historicalPlan = hasHistory && concepts.status === "fallback" ? concepts.fallback_plan : null
 
   function pickImage(file: File | undefined) {
     if (!file) return
@@ -363,11 +367,11 @@ export function AiBuilderSheet({ open, onOpenChange, onSave, roomId, aptId, room
   // No new design while the other rooms are being written from this one.
   const conceptsRunning = concepts?.status === "running"
   // «Boshqa variant» only for the words that gave what is shown; new words are a new request, named so.
-  const askingAgain = !pinUrl && !image && (
+  const askingAgain = tab !== "image" && (
     (!!concepts && concepts.prompt.trim() === prompt.trim()) ||
     (!!plan && !concepts && seen.current.key === `${roomId}|${roomType ?? ""}|${prompt.trim()}`)
   )
-  const canSend = !running && !conceptsRunning && !roomsBusy && wantsSomething && (pinUrl !== null || image !== null || prompt.trim().length >= 3)
+  const canSend = !running && !conceptsRunning && !roomsBusy && wantsSomething && (tab === "image" ? !!(pinUrl || image) : prompt.trim().length >= 3)
 
   /**
    * Starts the three variants for *text*: true when it started (the cards fill in the panel), false
@@ -382,12 +386,15 @@ export function AiBuilderSheet({ open, onOpenChange, onSave, roomId, aptId, room
       const started = asStyle
         ? await startAiConcepts(roomId, text, roomType, again ? concepts?.id : undefined, asStyle)
         : await startAiConcepts(roomId, text, roomType, again ? concepts?.id : undefined)
+      if (!currentRoom()) return true
       conceptStyle.current = asStyle
+      startedHere.current = true
+      setHistoryId(null)
       setConcepts(started)
       setAppliedKind(null)
       return true
     } catch (err) {
-      if (promptIfRequired(err)) return true
+      if (!currentRoom() || promptIfRequired(err)) return true
       const refusal = conceptRefusal(err)
       if (refusal === "ai_concepts_limit") setLimitNote(t("ai.konsepsiya_limit"))
       if (refusal === "ai_concepts_off") setConceptsOff(true)
@@ -397,6 +404,7 @@ export function AiBuilderSheet({ open, onOpenChange, onSave, roomId, aptId, room
 
   /** A single plan (a picture, a pin, the fallback of a set, or no three variants today): shown and put in. */
   async function showSingle(next: AiDesignPlan) {
+    if (!currentRoom()) return
     const nextParts = {
       walls: wanted.walls && !!next.walls.main, floor: wanted.floor && !!next.floor,
       lights: wanted.lights && next.lights.length > 0, furniture: wanted.furniture && next.furniture.length > 0,
@@ -421,19 +429,20 @@ export function AiBuilderSheet({ open, onOpenChange, onSave, roomId, aptId, room
     if (!concepts) return
     setError("")
     try {
-      setConcepts(await retryAiConceptVariant(concepts.id, kind))
+      const retried = await retryAiConceptVariant(concepts.id, kind)
+      if (currentRoom()) setConcepts(retried)
     } catch (err) {
-      setError(errorText(err))
+      if (currentRoom()) setError(errorText(err))
     }
   }
 
   // No picture could be drawn: the server made the single design instead, and it is shown as one.
   React.useEffect(() => {
-    if (concepts?.status !== "fallback" || !concepts.fallback_plan || fallbackDone.current === concepts.id) return
+    if (hasHistory || concepts?.status !== "fallback" || !concepts.fallback_plan || fallbackDone.current === concepts.id) return
     fallbackDone.current = concepts.id
     void showSingle(concepts.fallback_plan)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [concepts?.status, concepts?.id])
+  }, [concepts?.status, concepts?.id, hasHistory])
 
   async function generate(e?: React.FormEvent) {
     e?.preventDefault()
@@ -447,6 +456,7 @@ export function AiBuilderSheet({ open, onOpenChange, onSave, roomId, aptId, room
     // Words alone: three variants with the pictures the AI draws, when the server offers them today.
     if (!pinUrl && !image) {
       const started = await startConcepts(prompt.trim())
+      if (!currentRoom()) { setRunning(false); return }
       if (started) {
         setRunning(false)
         return
@@ -464,7 +474,7 @@ export function AiBuilderSheet({ open, onOpenChange, onSave, roomId, aptId, room
             ? await aiDesign(roomId, prompt.trim(), roomType, avoid)
             : await aiDesign(roomId, prompt.trim(), roomType)
     } catch (err) {
-      if (promptIfRequired(err)) return
+      if (!currentRoom() || promptIfRequired(err)) return
       setPlan(null)
       setApplied(null)
       setError(errorText(err))
@@ -472,7 +482,12 @@ export function AiBuilderSheet({ open, onOpenChange, onSave, roomId, aptId, room
     } finally {
       setRunning(false)
     }
-    seen.current = pinUrl || image ? { key: "", avoid: [] } : { key, avoid: [...avoid, avoidOf(next)].slice(-3) }
+    if (!currentRoom()) return
+    if (pinUrl || image) {
+      setPreview(next)
+      return
+    }
+    seen.current = { key, avoid: [...avoid, avoidOf(next)].slice(-3) }
     setAppliedKind(null)
     await showSingle(next)
   }
@@ -507,7 +522,7 @@ export function AiBuilderSheet({ open, onOpenChange, onSave, roomId, aptId, room
     // The card's description goes with its name: the server adds the preset's own palette.
     const started = await startConcepts(text, { id: preset.id, note: t(preset.summaryKey) })
     setRunning(false)
-    if (started) {
+    if (started && currentRoom()) {
       // The cards and «Boshqa variant» live on the words tab, with the style's name as the request.
       setPrompt(text)
       setTab("words")
@@ -780,12 +795,12 @@ export function AiBuilderSheet({ open, onOpenChange, onSave, roomId, aptId, room
               />
             )}
           </div>
-          {imageError && <p role="alert" className="text-xs text-red-600">{imageError}</p>}
+          {tab === "image" && imageError && <p role="alert" className="text-xs text-red-600">{imageError}</p>}
           <textarea
             value={prompt}
             onChange={(e) => setPrompt(e.target.value)}
             onPaste={pastePrompt}
-            placeholder={image || pinUrl ? t("ai.rasm_placeholder") : t("ai.builder_placeholder")}
+            placeholder={tab === "image" ? t("ai.rasm_placeholder") : t("ai.builder_placeholder")}
             disabled={running}
             rows={3}
             maxLength={500}
@@ -794,6 +809,12 @@ export function AiBuilderSheet({ open, onOpenChange, onSave, roomId, aptId, room
           />
           <p hidden={tab !== "words"} className="pt-1 text-xs font-semibold text-gray-500">{t("ai.ai_namunalari")}</p>
           <div hidden={tab !== "words"} data-part="examples" className={`${tab === "words" ? "flex" : "hidden"} flex-wrap gap-1.5`}>
+            {hasHistory && concepts.prompt && prompt !== concepts.prompt && (
+              <button type="button" disabled={running} onClick={() => setPrompt(concepts.prompt)}
+                className="max-w-full truncate rounded-full border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-blue-800">
+                {concepts.prompt}
+              </button>
+            )}
             {t("ai.dizayner_misollar", { returnObjects: true }).map((example) => (
               <button
                 key={example}
@@ -811,12 +832,23 @@ export function AiBuilderSheet({ open, onOpenChange, onSave, roomId, aptId, room
             disabled={!canSend}
             className="w-full rounded-full bg-gradient-to-br from-[#6C87F2] to-[#3B63DE] py-3 text-sm font-semibold text-white shadow-soft-accent transition-[box-shadow,transform] duration-200 ease-out hover:-translate-y-[1px] active:scale-[0.97] disabled:opacity-60 disabled:hover:translate-y-0"
           >
-            {running || conceptsRunning ? t("ai.oylayapti") : askingAgain ? t("ai.boshqa_variant") : pinUrl ? t("ai.pindan_yarat") : image ? t("ai.rasmdan_yarat") : concepts ? t("ai.uch_variant_yarat") : t("ai.dizayn_yarat")}
+            {running || conceptsRunning ? t("ai.oylayapti") : askingAgain ? t("ai.boshqa_variant") : pinUrl ? t("ai.pindan_yarat") : tab === "image" ? t("ai.rasmdan_yarat") : concepts ? t("ai.uch_variant_yarat") : t("ai.dizayn_yarat")}
           </button>
         </form>
 
         {limitNote && <p role="status" className="text-xs text-amber-700">{limitNote}</p>}
 
+        {historicalPlan && tab !== "image" && (
+          <article aria-label={historicalPlan.title} className="space-y-2 rounded-2xl bg-blue-50 p-4">
+            <h3 className="text-base font-bold text-gray-900">{historicalPlan.title}</h3>
+            <p className="text-sm text-gray-700">{historicalPlan.summary}</p>
+            <button type="button" disabled={!wantsSomething || running || roomsBusy}
+              onClick={() => { setHistoryId(null); fallbackDone.current = historyId; void showSingle(historicalPlan) }}
+              className="min-h-11 w-full rounded-full bg-blue-600 text-sm font-semibold text-white disabled:opacity-60">
+              {t("ai.konsepsiya_qollash")}
+            </button>
+          </article>
+        )}
         {concepts && concepts.status !== "fallback" && tab !== "image" && (
           <AiConceptCards set={concepts} appliedKind={appliedKind} onApply={(v) => void applyVariant(v)} onRetry={(k) => void retryVariant(k)} disabled={roomsBusy} />
         )}
@@ -967,6 +999,40 @@ export function AiBuilderSheet({ open, onOpenChange, onSave, roomId, aptId, room
         <button type="button" onClick={() => setBarHidden(true)} aria-label={t("common.yopish")} className="px-1 text-gray-400 hover:text-gray-700">✕</button>
         </div>
       </div>
+    )}
+
+    {preview && (
+      <Dialog open={open} onOpenChange={(next) => { if (!next) setPreview(null) }}
+        title={preview.title} description={preview.summary} className="break-words">
+        <div className="space-y-3 text-sm">
+          {(preview.pin_image_url || previewUrl) && (
+            <img src={preview.pin_image_url || previewUrl || undefined} alt={t(preview.pin_image_url ? "ai.pin_asosida" : "ai.rasm_preview")}
+              className="mx-auto max-h-36 rounded-xl object-contain" />
+          )}
+          {preview.image_notes && <p>{preview.image_notes}</p>}
+          {wanted.walls && preview.walls.main && (
+            <div className="flex flex-wrap items-center gap-2">{t("ai.qism_devor")}
+              {preview.walls.main.type === "paint" ? <Swatch color={preview.walls.main.color} label={preview.walls.main.name || preview.walls.main.color} />
+                : preview.walls.main.type === "shop_oboy" ? preview.walls.main.name : <Swatch color={preview.walls.main.base_color} />}
+              {preview.walls.accent && <Swatch color={preview.walls.accent.color} />}
+            </div>
+          )}
+          {wanted.floor && preview.floor && <div className="flex items-center gap-2">{t("ai.qism_pol")}
+            {isShopFloor(preview.floor) ? preview.floor.name : preview.floor.tint && <Swatch color={preview.floor.tint} label={preview.floor.tint} />}
+          </div>}
+          {wanted.lights && preview.lights.length > 0 && <p>{t("ai.qism_chiroq")}: {preview.lights.map(l => t(lightType(l.type).nameKey)).join(", ")}</p>}
+          {wanted.furniture && preview.furniture.length > 0 && <p>{t("ai.qism_mebel")}: {preview.furniture.map(f => f.name).join(", ")}</p>}
+          <div className="flex gap-2 pt-2">
+            <button type="button" className="min-h-11 flex-1 rounded-full border border-line" onClick={() => setPreview(null)}>{t("common.bekor")}</button>
+            <button type="button" className="min-h-11 flex-1 rounded-full bg-[#3B63DE] font-semibold text-white" disabled={roomsBusy || !wantsSomething}
+              onClick={() => {
+                setPreview(null)
+                setAppliedKind(null)
+                void showSingle(preview)
+              }}>{t("ai.konsepsiya_qollash")}</button>
+          </div>
+        </div>
+      </Dialog>
     )}
 
     {/* What each other room would get, before anything is written. */}

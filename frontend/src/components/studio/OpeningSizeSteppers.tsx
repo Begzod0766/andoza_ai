@@ -70,11 +70,12 @@ export function MiniStepper({
  * for the opening's own sheet.
  */
 export function OpeningSizeSteppers({
-  wallId, el, variant = "inline",
+  wallId, el, variant = "inline", labelPrefix,
 }: {
   wallId: string;
   el: WallElement;
   variant?: "inline" | "rows";
+  labelPrefix?: string;
 }) {
   const { t } = useTranslation();
   const updateElement = useRoomStore((s) => s.updateElement);
@@ -96,7 +97,7 @@ export function OpeningSizeSteppers({
         {fields.map((f) => (
           <div key={f.key} className="flex items-center justify-between py-1.5 border-b border-[#EDEEF1] last:border-0">
             <span className="text-[14px] font-semibold text-gray-800">{f.label}</span>
-            <MiniStepper label={f.label} value={f.value} onChange={f.set} {...f.lim} />
+            <MiniStepper label={labelPrefix ? `${labelPrefix}, ${f.label}` : f.label} value={f.value} onChange={f.set} {...f.lim} />
           </div>
         ))}
       </div>
@@ -108,7 +109,7 @@ export function OpeningSizeSteppers({
       {fields.map((f) => (
         <div key={f.key} className="flex flex-col gap-0.5">
           <span className="text-[10px] text-muted font-semibold uppercase tracking-wide">{f.short}</span>
-          <MiniStepper label={f.label} value={f.value} onChange={f.set} {...f.lim} />
+          <MiniStepper label={labelPrefix ? `${labelPrefix}, ${f.label}` : f.label} value={f.value} onChange={f.set} {...f.lim} />
         </div>
       ))}
     </div>

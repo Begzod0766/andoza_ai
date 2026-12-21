@@ -78,7 +78,7 @@ export const StudioMenu = forwardRef<HTMLButtonElement | null, StudioMenuProps>(
         <div
           ref={panelRef}
           id={panelId}
-          className="absolute right-0 top-12 bg-card text-ink rounded-2xl shadow-panel border border-line z-50 w-64 max-w-[85vw] overflow-hidden"
+          className="absolute right-0 top-12 bg-card text-ink rounded-2xl shadow-panel border border-line z-50 w-64 max-w-[85vw] max-h-[calc(100dvh-4rem-env(safe-area-inset-bottom,0px))] overflow-x-hidden overflow-y-auto overscroll-contain"
         >
           {children}
         </div>

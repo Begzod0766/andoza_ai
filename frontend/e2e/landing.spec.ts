@@ -57,3 +57,41 @@ test("sahifa yon tomonga siljimaydi", async ({ page }) => {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(0);
 });
+
+test("tez scroll demo bosqichlarini tashlab ketmaydi", async ({ page }) => {
+  await page.getByRole("button", { name: page_.demo }).click();
+  const current = page.locator(".studio-nav [aria-current=step]");
+  await page.locator('.studio-nav [data-jump="4"]').click();
+  await expect(current).toHaveAttribute("data-jump", "4");
+  await page.mouse.move(100, 250);
+  for (const delta of [3200, 1500, 750, 300]) await page.mouse.wheel(0, delta);
+  await expect(current).toHaveAttribute("data-jump", "5");
+  await expect(page.locator(".studio-copy h2")).toBeInViewport();
+  await page.mouse.wheel(0, -4200);
+  await expect(current).toHaveAttribute("data-jump", "4");
+  await page.locator("#backStage").click();
+  await expect(current).toHaveAttribute("data-jump", "3");
+  await page.locator('.studio-foot a').click();
+  await expect(page.locator("#features")).toBeInViewport();
+});
+
+test("telefonda tez surish faqat bitta bosqichga o'tadi", async ({ page, isMobile, browserName }) => {
+  test.skip(!isMobile || browserName !== "chromium");
+  await page.getByRole("button", { name: page_.demo }).tap();
+  const current = page.locator(".studio-nav [aria-current=step]");
+  await page.locator('.studio-nav [data-jump="4"]').tap();
+  const session = await page.context().newCDPSession(page);
+  const ended = page.evaluate(() => new Promise<void>(resolve => {
+    document.addEventListener("scrollend", () => resolve(), { once: true });
+  }));
+  await session.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: 12, y: 735 }] });
+  for (const y of [580, 390, 210, 85]) {
+    await session.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: 12, y }] });
+  }
+  await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await ended;
+  await expect(current).toHaveAttribute("data-jump", "5");
+  await expect(page.locator(".studio-copy h2")).toBeInViewport();
+  await page.locator(".studio-foot a").tap();
+  await expect(page.locator("#features")).toBeInViewport();
+});

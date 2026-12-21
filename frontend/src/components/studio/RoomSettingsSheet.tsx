@@ -164,9 +164,11 @@ function RoomSummary({ geometry }: { geometry: RoomGeometry }) {
 }
 
 function ElementRow({
+  index,
   wallId,
   el,
 }: {
+  index: number;
   wallId: string;
   el: WallElement;
 }) {
@@ -174,6 +176,8 @@ function ElementRow({
   const removeElement = useRoomStore((s) => s.removeElement);
   const { t } = useTranslation();
   const isWindow = el.type === "deraza";
+  const kind = isWindow ? t('studio.shared.deraza') : t('studio.shared.eshik');
+  const opening = `${wallLabel(t, wallId)}, ${kind} ${index + 1}`;
 
   return (
     <div className="py-3 border-b border-[#EDEEF1] last:border-0">
@@ -186,6 +190,7 @@ function ElementRow({
           </p>
         </div>
         <button
+          aria-label={`${opening}, ${t("common.ochirish")}`}
           onClick={() => removeElement(wallId, el.id)}
           className="text-[12px] font-semibold text-red-500 px-3 py-1 rounded-xl bg-red-50"
         >
@@ -194,7 +199,7 @@ function ElementRow({
       </div>
 
       {/* Dimension steppers — shared with the opening's own sheet */}
-      <OpeningSizeSteppers wallId={wallId} el={el} />
+      <OpeningSizeSteppers wallId={wallId} el={el} labelPrefix={opening} />
 
       {/* Window type — the shapes this opening can take, scroll and tap */}
       {isWindow && (
@@ -360,8 +365,8 @@ export default function RoomSettingsSheet({
                   <p className="text-[12px] text-muted mb-2">{t('studio.room_settings.no_element')}</p>
                 )}
 
-                {wall.elements.map((el) => (
-                  <ElementRow key={el.id} wallId={wall.id} el={el} />
+                {wall.elements.map((el, index) => (
+                  <ElementRow index={index} key={el.id} wallId={wall.id} el={el} />
                 ))}
 
                 <div className="flex gap-2 mt-3">

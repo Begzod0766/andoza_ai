@@ -20,7 +20,7 @@ vi.mock('@/components/studio/UnsavedChangesGuard', () => ({ UnsavedChangesGuard:
 vi.mock('@/hooks/useRestoreUserModels', () => ({ useRestoreUserModels: () => {} }))
 vi.mock('@/lib/api', async (orig) => ({
   ...(await orig<typeof import('@/lib/api')>()),
-  getRoom: vi.fn().mockResolvedValue({ id: 'r1', apartment_id: 'a1', name: 'Zal', length: 4, width: 3, ceiling_height: 2.7, area: 12 }),
+  getRoom: vi.fn(async () => ({ id: 'r1', apartment_id: 'a1', name: 'Zal', length: 4, width: 3, ceiling_height: 2.7, area: 12 })),
   listCatalogFurniture: vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, per_page: 100 }),
   getCatalogFurniture: vi.fn(),
 }))
@@ -295,8 +295,8 @@ describe('the studio tour, StudioPage side (task 7)', () => {
     let resolve: (v: unknown) => void = () => {}
     vi.mocked(getRoom).mockImplementationOnce(() => new Promise((r) => { resolve = r }) as ReturnType<typeof getRoom>)
     render(stepUi())
-    await screen.findByText('scene')
-    await act(async () => {})
+    await screen.findByRole('status')
+    expect(screen.queryByText('scene')).toBeNull()
     expect(tourCard()).toBeNull()
     await act(async () => { resolve({ id: 'r1', apartment_id: 'a1', name: 'Zal', length: 4, width: 3, ceiling_height: 2.7, area: 12 }) })
     expect(await screen.findByRole('dialog', { name: sceneTitle() })).toBeInTheDocument()
