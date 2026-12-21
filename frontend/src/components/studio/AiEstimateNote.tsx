@@ -12,13 +12,13 @@ export function AiEstimateNote({ variant = "badge", className = "" }: { variant?
   const pill = (
     <span
       title={t("render.taxminiy_izoh")}
-      className="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-800 ring-1 ring-inset ring-amber-200"
+      className="inline-flex max-w-full shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-800 ring-1 ring-inset ring-amber-200"
     >
       <span aria-hidden>≈</span>
-      {t("render.taxminiy")}
+      <span className="truncate">{t("render.taxminiy")}</span>
     </span>
   );
-  if (variant === "badge") return <span className={className}>{pill}</span>;
+  if (variant === "badge") return <span className={`flex ${className}`}>{pill}</span>;
   return (
     <p className={`flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] leading-snug text-gray-500 ${className}`}>
       {pill}

@@ -55,11 +55,13 @@ export default function RendersPage() {
                 aria-label={`${roomName(r)}, ${date(r.created_at)}`}
                 className="group block w-full overflow-hidden rounded-2xl border border-line bg-card text-left shadow-panel"
               >
-                <img src={r.url} alt="" loading="lazy" className="aspect-[4/3] w-full object-cover transition-transform group-hover:scale-[1.02]" />
+                <span className="relative block overflow-hidden">
+                  <img src={r.url} alt="" loading="lazy" className="aspect-[4/3] w-full object-cover transition-transform group-hover:scale-[1.02]" />
+                  <AiEstimateNote className="pointer-events-none absolute left-1.5 top-1.5 max-w-[calc(100%-12px)]" />
+                </span>
                 <span className="block px-3 py-2">
                   <span className="block truncate text-sm font-semibold text-ink">{roomName(r)}</span>
                   <span className="block text-xs text-ink-muted">{date(r.created_at)}</span>
-                  <AiEstimateNote className="mt-1 block" />
                 </span>
               </button>
             </li>
