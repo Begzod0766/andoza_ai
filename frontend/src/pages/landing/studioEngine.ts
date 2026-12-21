@@ -878,21 +878,35 @@ export function startStudio({ root: page, tr, ts, motion }: LandingContext): Stu
   // middle of the neighbouring step. Entering from outside stops at the first/last.
   let origin: number | null = null;
   let lastWheel = 0;
+  let lastDelta = 0;
+  let capped = false;
   let direction = 0;
   function release() {
     origin = null;
     direction = 0;
+    capped = false;
   }
   function wheel(e: WheelEvent) {
     if (e.defaultPrevented || e.ctrlKey || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
     const sign = Math.sign(e.deltaY);
-    if (direction !== sign || e.timeStamp - lastWheel > 180) origin = scrollY;
+    // A heavy canvas frame can delay the decaying tail of a fling. Only extend
+    // the gap after hitting a stop, never for a fresh or reversed wheel stroke.
+    const delta = Math.abs(e.deltaY);
+    const tail = capped && delta < lastDelta;
+    if (direction !== sign || e.timeStamp - lastWheel > (tail ? 900 : 180)) {
+      origin = scrollY;
+      capped = false;
+    }
+    lastDelta = delta;
     direction = sign;
     lastWheel = e.timeStamp;
     if (!e.cancelable) return;
     const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? innerHeight : 1;
     const { start, amount } = layout();
-    if (limitFling(start, amount, scrollY + e.deltaY * unit)) e.preventDefault();
+    if (limitFling(start, amount, scrollY + e.deltaY * unit)) {
+      capped = true;
+      e.preventDefault();
+    }
   }
   function touch(e: TouchEvent) {
     release();
