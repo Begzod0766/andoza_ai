@@ -8,7 +8,7 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, waitFor, act, screen, fireEvent } from '@testing-library/react'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { MemoryRouter, Route, Routes, useOutletContext } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { useRoomStore } from '@/store/roomStore'
 import { useAuthStore, type AuthUser } from '@/store/authStore'
@@ -42,11 +42,17 @@ vi.mock('@/lib/api', async (orig) => ({
 
 import StudioPage from '../StudioPage'
 
+let saveFromSheet: () => Promise<void>
+function Scene() {
+  saveFromSheet = useOutletContext<{ onSave: () => Promise<void> }>().onSave
+  return <p>scene</p>
+}
+
 function renderStudio() {
   return render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <MemoryRouter initialEntries={['/studio/A']}>
-        <Routes><Route path="/studio/:roomId" element={<StudioPage />}><Route index element={<p>scene</p>} /></Route></Routes>
+        <Routes><Route path="/studio/:roomId" element={<StudioPage />}><Route index element={<Scene />} /></Route></Routes>
       </MemoryRouter>
     </QueryClientProvider>,
   )
@@ -71,6 +77,28 @@ beforeEach(() => {
 })
 
 describe('01: the save is guarded by the copy it was made on', () => {
+  it('waits for a material edit made during an explicit AI save', async () => {
+    renderStudio()
+    await waitFor(() => expect(useRoomStore.getState().roomId).toBe('A'))
+    let resolve!: () => void
+    const first = new Promise<void>((done) => { resolve = done })
+    onPatch = async (payload) => {
+      if (payload.expected_updated_at === T0) await first
+      return { ...server, state: payload.state, updated_at: payload.expected_updated_at === T0 ? T1 : T2 }
+    }
+    edit()
+    await act(async () => {
+      const saving = saveFromSheet()
+      expect(updateRoom).toHaveBeenCalledTimes(1)
+      useRoomStore.getState().setDesignState({ ventFan: false })
+      resolve()
+      await saving
+      expect(useRoomStore.getState().isDirty).toBe(false)
+    })
+    expect(updateRoom).toHaveBeenCalledTimes(2)
+    expect(updateRoom.mock.calls[1][1]).toMatchObject({ expected_updated_at: T1, state: { designState: { ventFan: false } } })
+  })
+
   it('sends the updated_at it read, then the one its own save got back', async () => {
     renderStudio()
     await waitFor(() => expect(useRoomStore.getState().roomId).toBe('A'))

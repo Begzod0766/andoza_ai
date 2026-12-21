@@ -1,3 +1,4 @@
+import { roomCopyStamp } from '@/lib/roomCopyStamp'
 import * as React from 'react'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
@@ -28,9 +29,10 @@ vi.mock('@/lib/api', () => ({
     has_balcony: false,
     renovation_level: 'orta',
     design_state: {},
+    updated_at: 'creation',
     created_at: '',
   }),
-  updateRoom: vi.fn().mockResolvedValue({ id: 'room-1' }),
+  updateRoom: vi.fn().mockResolvedValue({ id: 'room-1', updated_at: 'dimensions' }),
   // The wizard opens a server-side draft on mount and autosaves into it.
   createDraftRoom: vi.fn().mockResolvedValue({ id: 'draft-1', state: {}, created_at: '', updated_at: '' }),
   getDraftRoom: vi.fn().mockResolvedValue({ id: 'draft-1', state: {}, created_at: '', updated_at: '' }),
@@ -323,6 +325,7 @@ describe('WizardPage – Step 5 (Results)', () => {
 
     fireEvent.click(screen.getByText('Keyingi')) // → wall A
     await waitFor(() => expect(createRoom).toHaveBeenCalledTimes(1), { timeout: 3000 })
+    await waitFor(() => expect(roomCopyStamp('room-1').current).toBe('creation'))
     await waitFor(() => expect(useRoomStore.getState().roomId).toBe('room-1'))
 
     fireEvent.click(screen.getByText(/Eshik \/ Deraza qo'shish/))
@@ -337,6 +340,7 @@ describe('WizardPage – Step 5 (Results)', () => {
     await waitFor(() => screen.getByText("O'lchamlar saqlandi"))
 
     await waitFor(() => expect(updateRoom).toHaveBeenCalled())
+    await waitFor(() => expect(roomCopyStamp('room-1').current).toBe('dimensions'))
     const sent = updateRoom.mock.calls.at(-1)!
     expect(sent[0]).toBe('room-1')
     const wallA = sent[1].geometry!.walls.find((w) => w.id === 'A')!

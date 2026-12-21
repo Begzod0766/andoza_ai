@@ -60,6 +60,7 @@ function useDrawnShift(item: PlacedFurniture): number {
 }
 import { turnedSize, yawRadians, type ModelYaw } from "@/lib/modelYaw";
 import { lengthStretch } from "@/lib/modelSize";
+import { blocksRoomView } from "@/lib/blocksRoomView";
 import { furnitureRoomBounds, measuredFootprints } from "./furnitureNudge";
 import { ceilingElevationMm, hungDragPose, hungDrawnPose, isHung, isOnCeiling, wallPlane } from "@/lib/furnitureMount";
 
@@ -243,12 +244,13 @@ export function FurnitureItem({ item }: { item: PlacedFurniture }) {
 
   // Compute bottom offset ONCE per clone, before R3F touches the object's position.
   // Storing scale-independent value so it stays correct when scaleOverride changes.
-  const { yOffUnit, rawHeight, rootAt, rawW, rawD } = useMemo(() => {
-    const box = new THREE.Box3().setFromObject(cloned)
+  const { bounds, yOffUnit, rawHeight, rootAt, rawW, rawD } = useMemo(() => {
+    const box = new THREE.Box3().setFromObject(cloned, true)
     const ok = isFinite(box.min.y)
     return {
       yOffUnit: ok ? -box.min.y : 0, rawHeight: ok ? box.max.y - box.min.y : 0,
       rawW: ok ? box.max.x - box.min.x : 0, rawD: ok ? box.max.z - box.min.z : 0,
+      bounds: box,
       rootAt: footprintCentredRoot(cloned, box),
     }
   }, [cloned]);
@@ -259,8 +261,8 @@ export function FurnitureItem({ item }: { item: PlacedFurniture }) {
   // GLB's own geometry, same heuristic a fresh user import goes through.
   const autoScale = useMemo(() => {
     if (!entry?.autoScale) return null
-    try { return extractSceneInfo(cloned).scale } catch { return 1 }
-  }, [entry, cloned])
+    try { return extractSceneInfo(cloned, bounds).scale } catch { return 1 }
+  }, [entry, cloned, bounds])
 
   useLayoutEffect(() => {
     if (!item.colorOverrides || Object.keys(item.colorOverrides).length === 0) return
@@ -328,6 +330,7 @@ const TAP_SLOP_PX = 6
 
 /** Exported for its tests; the studio renders it through DraggableFurnitureModels. */
 export function DraggableFurnitureItem({
+  roomSize,
   item,
   isDragging,
   isSelected,
@@ -344,6 +347,7 @@ export function DraggableFurnitureItem({
   onTurn,
   onOwnedChoice,
 }: {
+  roomSize?: { W: number; D: number }
   item: PlacedFurniture
   isDragging: boolean
   isSelected: boolean
@@ -472,10 +476,11 @@ export function DraggableFurnitureItem({
   }
 
   // Compute Y offset and XZ footprint ONCE per clone, before R3F sets position.
-  const { yOffUnit, rawHW, rawHD, geomHH, rootAt } = useMemo(() => {
-    const box = new THREE.Box3().setFromObject(cloned)
+  const { bounds, yOffUnit, rawHW, rawHD, geomHH, rootAt } = useMemo(() => {
+    const box = new THREE.Box3().setFromObject(cloned, true)
     const ok = isFinite(box.min.x)
     return {
+      bounds: box,
       rootAt: footprintCentredRoot(cloned, box),
       yOffUnit: ok ? -box.min.y : 0,
       rawHW: ok ? (box.max.x - box.min.x) / 2 : 0.3,
@@ -498,10 +503,10 @@ export function DraggableFurnitureItem({
   const effScale = useMemo(() => {
     const base = (() => {
       if (!entry?.autoScale) return entry?.scale ?? 1
-      try { return extractSceneInfo(cloned).scale } catch { return 1 }
+      try { return extractSceneInfo(cloned, bounds).scale } catch { return 1 }
     })()
     return ceilingFitScale(base, geomHH * 2, ceilingHeight)
-  }, [entry, cloned, geomHH, ceilingHeight])
+  }, [entry, cloned, bounds, geomHH, ceilingHeight])
 
   // Report actual footprint to parent for collision detection
   useEffect(() => {
@@ -587,6 +592,23 @@ export function DraggableFurnitureItem({
   const cardRef = useRef<HTMLDivElement>(null)
   useInViewCard(cardRef)
 
+  // A front wall is open in the outside view. Remove a tall cabinet's back
+  // from both rendering and picking there, keeping its real footprint intact.
+  const [cut, setCut] = useState(false)
+  const eye = useMemo(() => new THREE.Vector3(), [])
+  useFrame(({ camera }) => {
+    const parent = groupRef.current?.parent
+    if (!parent || !roomSize) return
+    const scale = effScale * (item.scaleOverride ?? 1)
+    const height = geomHH * 2 * scale
+    let hide = false
+    if (height >= 1.5 && !isDragging && !isSelected && !selectedPartKey) {
+      parent.worldToLocal(camera.getWorldPosition(eye))
+      hide = blocksRoomView(eye, roomSize, item, geomHD * scale, cut)
+    }
+    if (hide !== cut) setCut(hide)
+  })
+
   if (!entry || !modelPath) return null
 
   const so = item.scaleOverride ?? 1
@@ -601,6 +623,7 @@ export function DraggableFurnitureItem({
   const fw = geomHW * s * 2 * ls   // actual footprint width
   const fd = geomHD * s * 2   // actual footprint depth
   const at = drawnPosition(item, { w: fw, d: fd, h: geomHH * 2 * s }, roomGeometry, ceilingHeight)
+  if (cut && !isDragging && !isSelected && !selectedPartKey) return <group ref={groupRef} />
   // In 'select' mode every model is directly draggable, selected or not (see
   // startDragFromMesh) — 'grab' says so.
   const meshCursor = toolMode === 'select' ? 'grab'
@@ -1405,6 +1428,7 @@ export function DraggableFurnitureModels({
           <ModelErrorBoundary key={item.id} resetKey={resolveEntry(item.furniture_id)?.modelPath ?? null} fallback={box}>
             <Suspense fallback={box}>
               <DraggableFurnitureItem
+                roomSize={roomBounds}
                 item={item}
                 isDragging={draggingId === item.id}
                 isSelected={selectedId === item.id}

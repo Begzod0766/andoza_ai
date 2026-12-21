@@ -84,7 +84,7 @@ export interface Opening {
 }
 
 /** The floor in front of an opening that must stay clear. */
-export interface ClearZone { kind: 'door' | 'window'; wallId: string; rect: Rect }
+export interface ClearZone { kind: 'door' | 'window'; wallId: string; rect: Rect; sillM?: number }
 
 export interface RoomModel {
   walls: WallInfo[]
@@ -136,6 +136,7 @@ function openingsOf(geometry: RoomGeometry, walls: WallInfo[]): { openings: Open
       const side = kind === 'door' ? DOOR_SIDE : WINDOW_SIDE
       clear.push({
         kind, wallId: info.id,
+        sillM: kind === 'window' && el.sill_height != null ? el.sill_height / 1000 : undefined,
         rect: {
           x: info.midX + info.dirX * t + info.nx * (reach / 2),
           z: info.midZ + info.dirZ * t + info.nz * (reach / 2),
@@ -288,8 +289,11 @@ function nearestFree(
 export interface PieceSize { w: number; d: number; /** Tall or wall-hung: must not stand in front of a window. */ tall?: boolean }
 
 /** Does the footprint stand where an opening must stay clear? Windows only matter to tall pieces. */
-export function blocksOpening(r: Rect, tall: boolean, model: RoomModel, rules: { doors: boolean; windows: boolean }): boolean {
-  return model.clear.some((z) => (z.kind === 'door' ? rules.doors : rules.windows && tall) && overlaps(r, z.rect, 0))
+export function blocksOpening(r: Rect, tall: boolean, model: RoomModel, rules: { doors: boolean; windows: boolean }, heightM?: number): boolean {
+  return model.clear.some((z) => {
+    const reachesSill = heightM != null && z.sillM != null ? heightM >= z.sillM : tall
+    return (z.kind === 'door' ? rules.doors : rules.windows && reachesSill) && overlaps(r, z.rect, 0)
+  })
 }
 
 /** The rules tried in turn: everything, then without the window rule, then without any. */
@@ -365,11 +369,25 @@ const LAMP_STEP = 0.3
  * lined with its seats): the lamp is better left out than standing in a piece, a doorway or a wall.
  */
 export function floorLampSpot(
-  at: { x: number; z: number }, size: { w: number; d: number }, zone: string, model: RoomModel, furniture: Rect[],
+  at: { x: number; z: number }, size: { w: number; d: number }, zone: string, model: RoomModel, furniture: Rect[], sofas: Rect[] = [],
 ): { x: number; z: number } | null {
   const probe = (x: number, z: number): Rect => ({ x, z, w: size.w, d: size.d, rotation: 0 })
-  const inDoorSwing = (r: Rect) => model.clear.some((c) => c.kind === 'door' && overlaps(r, c.rect, 0))
-  const clear = (r: Rect) => model.inside(r) && !furniture.some((f) => overlaps(r, f, 0)) && !inDoorSwing(r)
+  const inOpening = (r: Rect) => model.clear.some((c) => overlaps(r, c.rect, 0))
+  const clear = (r: Rect) => model.inside(r) && !furniture.some((f) => overlaps(r, f, 0)) && !inOpening(r)
+  // Try both armrests in sofa-local coordinates, preferring the requested side.
+  // Include the projected half-width of the lamp even on diagonal walls.
+  for (const sofa of sofas) {
+    const cos = Math.cos(sofa.rotation), sin = Math.sin(sofa.rotation)
+    const side = (at.x - sofa.x) * cos - (at.z - sofa.z) * sin >= 0 ? 1 : -1
+    const reach = (sofa.w + Math.abs(cos) * size.w + Math.abs(sin) * size.d) / 2 + 0.12
+    for (const forward of [0, sofa.d * 0.3, -sofa.d * 0.2]) {
+      for (const offset of [side * reach, -side * reach]) {
+        const x = sofa.x + cos * offset + sin * forward
+        const z = sofa.z - sin * offset + cos * forward
+        if (clear(probe(x, z))) return { x, z }
+      }
+    }
+  }
   if (clear(probe(at.x, at.z))) return at
 
   const candidates: Array<[number, number]> = []

@@ -365,6 +365,15 @@ export default function StudioPage() {
   /** The save the whole studio uses — the autosave, the room list, the AI
    *  builder. Resolves once the running save is done. */
   async function handleSave(): Promise<void> {
+    // AI materials can finish loading during a PATCH. Drain those edits as well
+    // before the caller checks isDirty. Joining just the first PATCH reported
+    // a false failure and left a duplicate timer behind.
+    const autosave = autosaveRef.current;
+    if (autosave && roomId && roomId !== "local" && useRoomStore.getState().roomId === roomId) {
+      autosave.changed();
+      await autosave.settle();
+      return;
+    }
     await saveNow();
   }
   function saveNow(): Promise<boolean> {

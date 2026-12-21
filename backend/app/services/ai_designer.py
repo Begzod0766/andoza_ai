@@ -1437,6 +1437,18 @@ async def design_room(
         accent_wall=accent_wall_for(room["walls"], avoid_accent), wants=wants, budget_uzs=budget,
     )
     plan.style = start["id"] if start else None
+    # Three-concept runs reconcile the original request after substitutions in the runner.
+    # The single-plan path also covers image upload, Pinterest and a fallback from a failed draw.
+    if wants is None and room.get("room_type") == "mehmonxona":
+        from app.services.ai_concept_fidelity import align_furniture
+
+        result = {"furniture": plan.furniture, "warnings": plan.warnings}
+        align_furniture(result, prompt, room, furniture_items, budget)
+        if result["furniture"] != plan.furniture:
+            plan.furniture = result["furniture"]
+            if budget is not None:
+                plan.furniture_total_uzs = result["furniture_total_uzs"]
+            plan.summary = describe_plan(plan)
     # The summary must say only what the plan holds: the model promises colours it cannot apply and
     # pieces that validation dropped. Where it does, those sentences go, or when nothing honest is
     # left, the plan's own description is shown instead.

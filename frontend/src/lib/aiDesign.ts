@@ -8,7 +8,7 @@ import type { FloorPatternId } from '@/lib/floorGeometry'
 import { lightType } from '@/lib/lightCatalog'
 import type { LightTypeId } from '@/lib/lightCatalog'
 import { floorLampSpot, lightSpot, roomModel, type Rect } from '@/lib/aiDesignLayout'
-import type { Piece } from '@/lib/furnitureGroups'
+import { storageFront, type Piece } from '@/lib/furnitureGroups'
 import { layoutFurniture } from '@/lib/furnitureLayout'
 import { WARDROBE_NAME, inferRole, isRole, type FurnitureRole } from '@/lib/furnitureRole'
 import { isHidden, ownedStatus } from '@/lib/ownedItems'
@@ -73,14 +73,25 @@ const FALLBACK_SIZE = { w: 0.9, d: 0.7 }
 /** A catalog category that is a floor covering: such a piece is a rug whatever its name or the plan says. */
 const RUG_CATEGORY = /gilam|rug|carpet|kovrolin/i
 
-/** A plan piece's role: a rug by its catalog category, else the plan's own role when it is a known one, else from its category and name. */
-function roleOf(p: AiDesignPlan['furniture'][number], item: CatalogFurniture | undefined): FurnitureRole {
-  if (item && RUG_CATEGORY.test(item.category)) return 'rug'
-  return isRole(p.role) ? p.role : inferRole(item?.category, p.name)
-}
+// These catalogue sets were filed as "boshqa" without a height. Even if AI
+// calls one decor, its back belongs on a wall and its doors need usable space.
+const HALL_STORAGE = /yo['’‘ʻ`]?lak\s+mebeli|прихож|hallway|cabinet/i
+const WORKSTATION = /ish\s+joyi|рабочее место|workstation/i
+const TV_SET = /televizor|телевизор|\btv\s+unit/i
+const TALL_PIECES = /shkaf|garderob|vitrina|stellaj|kitob|javon|pianino|bufet|komod|wardrobe|bookcase|шкаф|гардероб/i
 
-/** Pieces that stand tall: they would shut out a window. (Wall-hung pieces count too, see tallOf.) */
-const TALL_PIECES = /shkaf|garderob|vitrina|stellaj|kitob|javon|pianino|bufet|komod|wardrobe|bookcase|cabinet/i
+function roleOf(p: AiDesignPlan['furniture'][number], item: CatalogFurniture | undefined): FurnitureRole {
+  const name = item?.name_uz || p.name
+  const catalogRole = inferRole(item?.category, name)
+  if (item && RUG_CATEGORY.test(item.category)) return 'rug'
+  if (catalogRole === 'wardrobe' || catalogRole === 'shelf') return catalogRole
+  if (TV_SET.test(name)) return 'tv_unit'
+  if (HALL_STORAGE.test(name)) return 'shelf'
+  if (WORKSTATION.test(name)) return 'desk'
+  if (isRole(p.role) && p.role !== 'decor') return p.role
+  if (/\b(divan|sofa)\b|диван/i.test(name)) return 'sofa'
+  return catalogRole
+}
 
 /** A piece at least this tall reaches a window's sill, so it stands in front of the glass (centimetres). */
 const SILL_CM = 90
@@ -94,7 +105,7 @@ function tallOf(item: CatalogFurniture | undefined): boolean {
   if (!item) return false
   if (item.placement === 'devor') return true
   if (item.height_cm != null && item.height_cm > 0) return item.height_cm >= SILL_CM
-  return TALL_PIECES.test(`${item.category} ${item.name_uz}`)
+  return HALL_STORAGE.test(item.name_uz) || WORKSTATION.test(item.name_uz) || TV_SET.test(item.name_uz) || TALL_PIECES.test(`${item.category} ${item.name_uz}`)
 }
 
 /**
@@ -105,10 +116,11 @@ function tallOf(item: CatalogFurniture | undefined): boolean {
  * knows the height: with none the drawn size cannot be told before the model is loaded, and the
  * catalog's footprint is used.
  */
-function sizeOf(item: CatalogFurniture | undefined, ceilingMm?: number): { w: number; d: number; tall: boolean } {
+function sizeOf(item: CatalogFurniture | undefined, ceilingMm?: number): { w: number; d: number; tall: boolean; heightM?: number } {
   const tall = tallOf(item)
   if (!(item?.footprint_w && item.footprint_d)) return { ...FALLBACK_SIZE, tall }
-  const size = { w: item.footprint_w / 100, d: item.footprint_d / 100, tall }
+  const size = { w: item.footprint_w / 100, d: item.footprint_d / 100, tall,
+    heightM: item.placement !== 'devor' && item.height_cm && item.height_cm > 0 ? item.height_cm / 100 : undefined }
   return ceilingMm ? ceilingFitSize(size, item.height_cm ? item.height_cm / 100 : undefined, ceilingMm) : size
 }
 
@@ -116,7 +128,7 @@ function sizeOf(item: CatalogFurniture | undefined, ceilingMm?: number): { w: nu
  * The pieces that, when they do not fit, are tried again as a smaller one of their kind: the main ones,
  * and a rug too big for the room (it lies under the rest, so a smaller one moves nothing else).
  */
-const SWAP_ROLES: FurnitureRole[] = ['bed', 'wardrobe', 'sofa', 'rug']
+const SWAP_ROLES: FurnitureRole[] = ['bed', 'wardrobe', 'sofa', 'tv_unit', 'rug']
 /** How many smaller pieces are tried for each one left out: each try lays out the whole room again. */
 const SWAP_TRIES = 5
 
@@ -144,7 +156,10 @@ const KIDS_NAME = /bolalar|детск|kids/i
  * down, not a cot; among those, ones made for this very room before ones for every room.
  */
 function smallerOfKind(piece: Piece, catalog: CatalogFurniture[], roomType?: string, ceilingMm?: number): CatalogFurniture[] {
-  const styles = catalog.find((c) => c.id === piece.id)?.styles ?? []
+  const original = catalog.find((c) => c.id === piece.id)
+  // A kitchen cabinet needs door clearance too, but cannot be replaced by clothes storage.
+  if (piece.role === 'wardrobe' && (roomType === 'oshxona' || original?.room_type === 'oshxona')) return []
+  const styles = original?.styles ?? []
   const room = catalogRoomType(roomType)
   // Drawn sizes, as `piece`'s is: smaller as the studio will draw both.
   const area = (c: CatalogFurniture) => {
@@ -155,6 +170,8 @@ function smallerOfKind(piece: Piece, catalog: CatalogFurniture[], roomType?: str
   return catalog
     .filter((c) => c.glb_url && c.id !== piece.id && c.footprint_w && c.footprint_d && area(c) < piece.w * piece.d - 1e-9
       && c.placement === 'pol' && (room === undefined || c.room_type === null || c.room_type === room)
+      && (piece.role !== 'sofa' || piece.w < 1.9 || c.footprint_w >= 190)
+      && (piece.role !== 'tv_unit' || TV_SET.test(c.name_uz))
       && (roomType === 'bolalar' || !KIDS_NAME.test(c.name_uz))
       && (piece.role === 'wardrobe' ? WARDROBE_NAME.test(c.name_uz) : roleOf({ id: c.id, name: c.name_uz }, c) === piece.role))
     .sort((a, b) => Number(sameStyle(b)) - Number(sameStyle(a)) || area(b) - area(a)
@@ -307,9 +324,12 @@ export function designRoomState(
       const row = byId.get(f.furniture_id)
       return inferRole(row?.category, row?.name_uz ?? f.name ?? '')
     }))
-    const taken: Rect[] = standing.map((f) => {
-      const size = sizeOf(byId.get(f.furniture_id), ceilingMm)
-      return { x: f.x / 1000, z: f.y / 1000, w: size.w, d: size.d, rotation: f.rotation }
+    const taken: Rect[] = standing.flatMap((f) => {
+      const item = byId.get(f.furniture_id)
+      const size = sizeOf(item, ceilingMm)
+      const rect = { x: f.x / 1000, z: f.y / 1000, w: size.w, d: size.d, rotation: f.rotation }
+      const role = roleOf({ id: f.furniture_id, name: f.name ?? '' }, item)
+      return role === 'wardrobe' || role === 'shelf' ? [rect, storageFront(rect)] : [rect]
     })
     const all: Piece[] = plan.furniture.map((p) => {
       const item = byId.get(p.id)
@@ -348,12 +368,24 @@ export function designRoomState(
     lights = lights.filter((l) => !l.fromDesign)
     const ownOnCeiling = lights.filter((l) => { const m = lightType(l.type).mount; return m !== 'wall' && m !== 'floor' })
     // A rug lies under things, and a piece hung on the wall is above them: a lamp may stand there.
+    const sofas: Rect[] = []
     const solid: Rect[] = furniture.filter((f) => !isHidden(f)).flatMap((f) => {
       const item = byId.get(f.furniture_id)
       if (item && (item.placement === 'devor' || RUG_CATEGORY.test(item.category) || inferRole(item.category, item.name_uz) === 'rug')) return []
       const size = sizeOf(item, ceilingMm)
-      return [{ x: f.x / 1000, z: f.y / 1000, w: size.w, d: size.d, rotation: f.rotation }]
+      const rect = { x: f.x / 1000, z: f.y / 1000, w: size.w, d: size.d, rotation: f.rotation }
+      const requested = plan.furniture.find((p) => p.id === f.furniture_id)
+      const role = roleOf(requested ?? { id: f.furniture_id, name: f.name ?? '' }, item)
+      if (role === 'wardrobe' || role === 'shelf') return [rect, storageFront(rect)]
+      if (role === 'sofa' && (!roomType || roomType === 'mehmonxona')) sofas.push(rect)
+      return [rect]
     })
+    for (const existing of lights) {
+      const fixture = lightType(existing.type)
+      if (fixture.mount !== 'floor') continue
+      solid.push({ x: (existing.xMm - model.offsetMm.x) / 1000, z: (existing.zMm - model.offsetMm.z) / 1000,
+        w: fixture.sizeM.w, d: fixture.sizeM.d, rotation: 0 })
+    }
     const nthByZone = new Map<string, number>()
     for (const light of plan.lights) {
       const type = lightType(light.type)
@@ -363,7 +395,7 @@ export function designRoomState(
       let spot = lightSpot(light.zone, type.mount, model, nth)
       if (type.mount === 'floor' && model.walls.length) {
         const at = { x: (spot.xMm - model.offsetMm.x) / 1000, z: (spot.zMm - model.offsetMm.z) / 1000 }
-        const moved = floorLampSpot(at, type.sizeM, light.zone, model, solid)
+        const moved = floorLampSpot(at, type.sizeM, light.zone, model, solid, sofas)
         // Nowhere clear of the furniture, the doors and the walls: the lamp is left out, and said to be.
         if (!moved) {
           const left = applied.droppedLights.find((d) => d.type === type.id)
@@ -382,7 +414,7 @@ export function designRoomState(
         else applied.ownLightsKept.push({ type: type.id, count: 1 })
         continue
       }
-      lights = [...lights, { id: nanoid(), type: type.id as LightTypeId, ...spot, fromDesign: true }]
+      lights = [...lights, { id: nanoid(), type: type.id as LightTypeId, ...spot, ...(light.colorK && light.colorK >= 1800 && light.colorK <= 9000 ? { colorK: light.colorK } : {}), fromDesign: true }]
       applied.placedLights.push(light)
       applied.lights++
     }

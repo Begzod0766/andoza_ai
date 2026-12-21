@@ -227,7 +227,15 @@ function RoomAiBuilderSheet({ open, onOpenChange, onSave, roomId, aptId, roomTyp
   const [wanted, setWanted] = React.useState<DesignParts>(ALL_PARTS)
   const wantsSomething = wanted.walls || wanted.floor || wanted.lights || wanted.furniture
   const [error, setError] = React.useState("")
-  const [notice, setNotice] = React.useState("")
+  const [noticeKey, setNoticeKey] = React.useState<"" | "ai.qollandi_saqlang" | "ai.saqlanmoqda" | "ai.qollandi_saqlandi" |
+    "ai.qollandi_saqlanmadi" | "ai.qaytarildi" | "ai.qaytarildi_saqlandi" | "ai.qaytarildi_saqlanmadi">("")
+  const notice = noticeKey ? t(noticeKey) : ""
+  const dirty = useRoomStore(s => s.isDirty)
+  // A successful background retry (or opening the other copy) retires the
+  // failure. The header shows the actual save time.
+  React.useEffect(() => {
+    if (!dirty && (noticeKey === "ai.qollandi_saqlanmadi" || noticeKey === "ai.qaytarildi_saqlanmadi")) setNoticeKey("")
+  }, [dirty, noticeKey])
   // What the last design really put in the room: what did not fit, what stood in for what, and what was
   // placed. It stays under the summary while the design does (the notice line moves on).
   const [applied, setApplied] = React.useState<AppliedCounts | null>(null)
@@ -304,11 +312,11 @@ function RoomAiBuilderSheet({ open, onOpenChange, onSave, roomId, aptId, roomTyp
     setApplied(applied)
     // What did not fit is named under the summary, where it stays: not in the status line too.
     if (!onSaveRef.current) {
-      setNotice(t("ai.qollandi_saqlang"))
+      setNoticeKey("ai.qollandi_saqlang")
       return
     }
-    setNotice(t("ai.saqlanmoqda"))
-    setNotice((await persist()) ? t("ai.qollandi_saqlandi") : t("ai.qollandi_saqlanmadi"))
+    setNoticeKey("ai.saqlanmoqda")
+    setNoticeKey((await persist()) ? "ai.qollandi_saqlandi" : "ai.qollandi_saqlanmadi")
   }
 
   React.useEffect(() => () => { if (previewUrl) URL.revokeObjectURL(previewUrl) }, [previewUrl])
@@ -448,7 +456,7 @@ function RoomAiBuilderSheet({ open, onOpenChange, onSave, roomId, aptId, roomTyp
     if (gate("ai_design")) return
     setRunning(true)
     setError("")
-    setNotice("")
+    setNoticeKey("")
     track("ai_build_started", { source: pinUrl ? "pin" : image ? "image" : "text" })
     // Words alone: three variants with the pictures the AI draws, when the server offers them today.
     if (!pinUrl && !image) {
@@ -593,10 +601,10 @@ function RoomAiBuilderSheet({ open, onOpenChange, onSave, roomId, aptId, roomTyp
     setRoomsNotice("")
     const others = roomsUndo ? revertOtherRooms(roomsUndo) : null
     setRoomsUndo(null)
-    if (!onSaveRef.current) setNotice(t("ai.qaytarildi"))
+    if (!onSaveRef.current) setNoticeKey("ai.qaytarildi")
     else {
-      setNotice(t("ai.saqlanmoqda"))
-      setNotice((await persist()) ? t("ai.qaytarildi_saqlandi") : t("ai.qaytarildi_saqlanmadi"))
+      setNoticeKey("ai.saqlanmoqda")
+      setNoticeKey((await persist()) ? "ai.qaytarildi_saqlandi" : "ai.qaytarildi_saqlanmadi")
     }
     await others
   }
