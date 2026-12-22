@@ -1,3 +1,8 @@
+import { SkirtingPreview } from './SkirtingPreview'
+import { roomSkirting, resolveTrim, trimProfilesOf } from '@/lib/trimProfiles'
+import { useRoomStore } from '@/store/roomStore'
+import { effectiveRoomType } from '@/lib/roomType'
+import { Check, ChevronLeft, X } from 'lucide-react'
 /**
  * SurfaceRadialMenu — a circular ("aylana") context menu that pops up where the
  * user long-presses a surface in the 3D room. Each surface (wall / ceiling /
@@ -331,6 +336,24 @@ export default function SurfaceRadialMenu({ x, y, surface, items, onClose, onDis
     return d.moved
   }
 
+  if (shown.some(item => item.key === 'skirting:none')) {
+    return (
+      <div ref={layerRef} className="fixed inset-0 z-[300] flex items-end justify-center"
+        onPointerUp={e => { if (e.target === e.currentTarget) dismiss() }}>
+        <SkirtingPicker items={shown} close={() => dismiss()} back={drill ? () => {
+          const parent = trail.slice(0, -1)
+          go(parent)
+          setOffset(openingOffsetFor(surface, parent, shownFor(parent, items), memoryScope))
+        } : undefined} select={item => {
+          item.onSelect()
+          const memory = useLastChoiceStore.getState()
+          memory.remember(surface, trail.map(t => t.key), item.key)
+          if (memoryScope) memory.remember(memorySurface(surface, [], memoryScope), [], trail[0]?.key ?? item.key)
+        }} />
+      </div>
+    )
+  }
+
   return (
     <div
       ref={layerRef}
@@ -639,4 +662,52 @@ export const RadialIcons = {
       <path d="M5 12h1.5M12 5V3.5" strokeWidth="1.2" />
     </svg>
   ),
+}
+
+function SkirtingPicker({ items, close, back, select }: {
+  items: RadialItem[]
+  close: () => void
+  back?: () => void
+  select: (item: RadialItem) => void
+}) {
+  const { t } = useTranslation()
+  const skirting = useRoomStore(s => s.designState.skirting)
+  const floorType = useRoomStore(s => s.designState.floorType)
+  const bathroom = useRoomStore(s => effectiveRoomType(s.roomType, s.name) === 'hammom')
+  const off = roomSkirting({ skirting, floorType }, bathroom) === null
+  const active = resolveTrim(skirting, 'skirting')
+  const none = items.find(item => item.key === 'skirting:none')
+  const title = t('studio.shared.plintus')
+  return (
+    <section role="dialog" aria-label={title} className="max-h-[56dvh] w-full max-w-md overflow-y-auto overscroll-contain rounded-t-3xl bg-white px-3 pb-[max(12px,env(safe-area-inset-bottom))] text-gray-900 shadow-xl">
+      <div className="sticky top-0 z-10 flex items-center gap-2 bg-white py-2">
+        {back && <button type="button" aria-label={t('renderExperience.back')} className="grid size-11 place-items-center" onClick={back}><ChevronLeft /></button>}
+        <div className="flex-1">
+          <h3 className="text-base font-semibold">{title}</h3>
+          <p className="text-xs text-gray-600">{t('studio.dp.skirting_size')}</p>
+        </div>
+        <button type="button" aria-label={t('common.yopish')} className="grid size-11 place-items-center rounded-full bg-gray-100" onClick={close}><X size={20} /></button>
+      </div>
+      <div className="grid grid-cols-3 gap-2">
+        {trimProfilesOf('skirting').map(def => {
+          const item = items.find(i => i.key === 'skirting:' + def.id)
+          if (!item) return null
+          const chosen = !off && active.def.id === def.id
+          return (
+            <button type="button" key={item.key} aria-pressed={chosen} onClick={() => { if (!chosen) select(item) }}
+              className="relative rounded-xl border-2 border-gray-200 p-1 aria-pressed:border-brand aria-pressed:bg-brand/5">
+              <SkirtingPreview def={def} />
+              {chosen && <Check aria-hidden className="absolute right-1 top-1 size-5 rounded-full bg-brand p-0.5 text-white" />}
+              <span className="mt-1 block text-xs font-semibold">{item.label}</span>
+              <span className="block text-xs text-gray-600">{chosen ? Math.round(active.heightM * 1000) : def.defaultHeightMm} × {chosen ? Math.round(active.widthM * 1000) : def.defaultWidthMm}</span>
+            </button>
+          )
+        })}
+      </div>
+      {none && <button type="button" aria-pressed={off} onClick={() => { if (!off) select(none) }}
+        className="mt-2 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-gray-200 text-sm aria-pressed:border-brand aria-pressed:text-brand">
+        {off && <Check size={18} />}{off ? none.label : t('studio.dp.skirting_remove')}
+      </button>}
+    </section>
+  )
 }

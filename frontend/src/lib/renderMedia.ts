@@ -19,10 +19,13 @@ export function tourView(start: PanoView, progress: number): PanoView {
   return { yaw: start.yaw - turn, pitch: -0.09, fov: 72 + 4 * Math.sin(turn) }
 }
 
-export function recordTour(lens: Lens, vertical: boolean, signal: AbortSignal, progress: (n: number) => void) {
+export function recordTour(lens: Lens, vertical: boolean, signal: AbortSignal, progress: (n: number) => void, preview: HTMLCanvasElement) {
   return new Promise<Blob>((resolve, reject) => {
     const start = lens.view()
-    const canvas = frame(lens, tourView(start, 0), vertical ? 720 : 1280, vertical ? 1280 : 720)
+    const canvas = preview
+    canvas.width = vertical ? 720 : 1280
+    canvas.height = vertical ? 1280 : 720
+    lens.paint(canvas, tourView(start, 0))
     const mimeType = ['video/mp4', 'video/webm;codecs=vp8', 'video/webm'].find(t => MediaRecorder.isTypeSupported(t))
     if (!mimeType) throw Error()
     const stream = canvas.captureStream(24)

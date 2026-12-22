@@ -334,23 +334,23 @@ export function RenderSheet({
           className={[
             "fixed z-[80] bg-white shadow-2xl outline-none flex flex-col",
             // phone: bottom sheet
-            "inset-x-0 bottom-0 max-h-[92vh] rounded-t-[28px]",
+            "inset-x-0 bottom-0 max-h-[94dvh] rounded-t-[28px]",
             // wide: centred card. Centred with auto margins, not a translate: a
             // transformed ancestor would become the containing block of the
             // panorama's full-screen mode (position: fixed) and shrink it to the card.
             "sm:inset-0 sm:m-auto sm:h-fit",
-            "sm:w-[min(92vw,560px)] sm:rounded-[28px]",
+            "sm:w-[min(94vw,740px)] sm:rounded-[28px]",
           ].join(" ")}
           style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
         >
-          <div className="flex items-start justify-between gap-3 px-6 pt-6">
+          <div className="flex items-start justify-between gap-3 shrink-0 px-4 pt-4">
             <div className="flex items-start gap-3">
               <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-brand/10 text-brand">
                 <Sparkle />
               </span>
               <div>
                 <Dialog.Title className="text-base font-semibold text-gray-900">{t("render.sarlavha")}</Dialog.Title>
-                <Dialog.Description className="mt-0.5 text-sm leading-snug text-gray-500">
+                <Dialog.Description className={done ? "sr-only" : "mt-0.5 text-sm leading-snug text-gray-500"}>
                   {still ? t("renderExperience.shotHint") : t("render.izoh")}
                 </Dialog.Description>
               </div>
@@ -365,7 +365,7 @@ export function RenderSheet({
             </Dialog.Close>
           </div>
 
-          <div className="flex flex-col gap-4 overflow-y-auto px-6 pb-6 pt-5">
+          <div className="min-h-0 space-y-3 overflow-y-auto overscroll-contain px-4 pb-5 pt-2 sm:px-5">
             {/* Only while there is nothing to look at yet — once the picture is
                 there, the room it takes is better spent on the picture. */}
             {!done && !still && <p className="text-xs text-gray-400">{t("render.panorama_izoh")}</p>}
@@ -373,7 +373,7 @@ export function RenderSheet({
             {/* Where the picture goes — present from the start so the card does not jump.
                 On a phone it is the main thing on the card, so it is tall; a wide
                 card keeps the 16:10 frame. */}
-            <div className="relative h-[48vh] min-h-[260px] w-full overflow-hidden rounded-2xl bg-gray-50 ring-1 ring-inset ring-gray-200 sm:aspect-[16/10] sm:h-auto sm:min-h-0">
+            <div className="relative shrink-0 h-[45dvh] min-h-[260px] w-full overflow-hidden rounded-2xl bg-gray-50 ring-1 ring-inset ring-gray-200 sm:aspect-[16/10] sm:h-auto sm:max-h-[54dvh]">
               {done ? (
                 <>
                   {current.panorama ? (
@@ -426,14 +426,14 @@ export function RenderSheet({
 
             {preview && !done && !busy && <a href={preview} download="andoza-3d.jpg" className={chip + " grid place-items-center"}>{t("renderExperience.saveShot")}</a>}
             {done && !busy && <>
-              {pins && (pins.length ? <RenderProducts key={selected} pins={pins} selected={selected} pick={pick} roomId={roomId} edited={() => onOpenChange(false)} /> : <p>{t("renderExperience.empty")}</p>)}
-              <RenderLink key={"link" + current.key} renderKey={current.key} room={roomId} />
               <RenderTools key={current.key} src={current.url} lens={current.panorama ? lens : undefined} />
-              {onExplore && <div className="flex flex-wrap gap-2">
+              {onExplore && <div className="grid grid-cols-3 gap-2">
                 <button className={chip} aria-pressed={products} onClick={() => { setProducts(!products); pick("") }}>{t("renderExperience.items")}</button>
                 <button className={chip} onClick={() => onExplore("walk")}>{t("renderExperience.walk")}</button>
                 <button className={chip} onClick={() => onExplore("top")}>{t("renderExperience.top")}</button>
               </div>}
+              {pins && (pins.length ? <RenderProducts key={selected} pins={pins} selected={selected} pick={pick} roomId={roomId} edited={() => onOpenChange(false)} /> : <p>{t("renderExperience.empty")}</p>)}
+              <RenderLink key={"link" + current.key} renderKey={current.key} room={roomId} />
             </>}
             {done && versions.length > 1 && (
               <div className="flex gap-2 overflow-x-auto" role="tablist" aria-label={t("render.sarlavha")}>
@@ -455,13 +455,14 @@ export function RenderSheet({
               </div>
             )}
 
-            {/* Lighting and quality in one scrolling row. The first render is
+            {/* Lighting and quality. The first render is
                 made 4K on its own (see `start`), so the 4K chip here is only
                 for a relit picture, which is not. */}
             {done && (
-              <div>
-                <p className="mb-1 text-xs text-gray-600">{t("renderExperience.lighting")}</p>
-                <div role="group" aria-label={t("render.yoritish")} className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
+              <details className="border-t border-gray-100">
+                <summary className="cursor-pointer py-3 text-sm font-semibold text-gray-800">{t("render.yoritish")} · 4K</summary>
+                <p className="mb-2 text-xs text-gray-600">{t("renderExperience.lighting")}</p>
+                <div role="group" aria-label={t("render.yoritish")} className="flex flex-wrap gap-2 pb-1">
                   {moods.map((mood) => (
                     <button
                       key={mood}
@@ -486,7 +487,7 @@ export function RenderSheet({
                   </button>
                 </div>
                 {relightError && <p role="alert" className="mt-2 text-xs text-red-600">{relightError}</p>}
-              </div>
+              </details>
             )}
 
             {saved.length > 0 && (
@@ -517,7 +518,7 @@ export function RenderSheet({
               </div>
             )}
 
-            <div>
+            {(!done || canRender) && <div>
               <button
                 type="button"
                 onClick={() => setEditPrompt((v) => !v)}
@@ -555,7 +556,7 @@ export function RenderSheet({
               {!editPrompt && prompt && (
                 <p className="mt-1 line-clamp-2 text-xs text-gray-400" data-testid="render-prompt-preview">{prompt}</p>
               )}
-            </div>
+            </div>}
 
             {mode === "render" && emptyRoom && !busy && (
               <p role="note" className="-mb-1 rounded-xl bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">
@@ -575,15 +576,15 @@ export function RenderSheet({
                   {t("render.yuklab_olish")}
                 </a>
               )}
-              <button
+              {(!done || canRender) && <button
                 onClick={start}
                 disabled={busy || !canRender}
                 className="min-h-[48px] flex-1 rounded-full bg-brand text-sm font-semibold text-white shadow-sm transition hover:brightness-110 active:scale-[0.99] disabled:opacity-60"
               >
                 {phase === "capturing" || phase === "rendering" ? t("render.jarayonda") : mode === "gallery" ? t("render.yangi") : done ? t("render.qayta") : t("render.boshlash")}
-              </button>
+              </button>}
             </div>
-            {!canRender && <p className="-mt-1 text-center text-xs text-gray-400">{t("render.kamera_kerak")}</p>}
+            {!done && !canRender && <p className="-mt-1 text-center text-xs text-gray-400">{t("render.kamera_kerak")}</p>}
           </div>
         </Dialog.Content>
       </Dialog.Portal>

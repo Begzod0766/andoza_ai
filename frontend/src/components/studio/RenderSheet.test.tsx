@@ -168,9 +168,8 @@ describe('RenderSheet', () => {
       render(<RenderSheet open onOpenChange={() => {}} roomId="room-7" mode="gallery" canRender={false} />)
       await waitFor(() => expect(viewerSrc()).toBe('https://s3/new.jpg'))
 
-      const button = screen.getByRole('button', { name: 'Yangi render' })
-      expect(button).toBeDisabled()
-      expect(screen.getByText(/360 kamerani tanlang/)).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Yangi render' })).not.toBeInTheDocument()
+      expect(screen.queryByText(/360 kamerani tanlang/)).not.toBeInTheDocument()
     })
 
     // QA 2026-11-05 re-check R4: "My renders (3)" opened on "The result will

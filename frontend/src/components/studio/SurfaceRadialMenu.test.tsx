@@ -498,3 +498,19 @@ describe('buttons never overlap', () => {
     })
   }
 })
+
+it('shows skirting dimensions without clipping the model code and keeps the choices open', () => {
+  const choose = vi.fn()
+  const close = vi.fn()
+  const items = [
+    { key: 'skirting:none', label: 'None', icon: RadialIcons.none, onSelect: vi.fn() },
+    { key: 'skirting:b052', label: 'B525-052', icon: RadialIcons.floor, onSelect: choose },
+  ]
+  render(<SurfaceRadialMenu x={160} y={420} surface="skirting" items={items} onClose={close} />)
+  const card = screen.getByRole('button', { name: /B525-052.*119 × 18/ })
+  expect(card.querySelector('svg polygon')).toBeTruthy()
+  tap(card)
+  expect(choose).toHaveBeenCalledOnce()
+  expect(close).not.toHaveBeenCalled()
+  cleanup()
+})

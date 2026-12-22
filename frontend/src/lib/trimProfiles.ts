@@ -667,6 +667,10 @@ export const TRIM_WIDTH_RANGE_MM = { skirting: { min: 10, max: 40 }, cornice: { 
  *  whole room's trim to a few thousand triangles. */
 const CURVE_SEGS = 12
 
+export function trimOutline(def: TrimProfileDef) {
+  return samplePath(def.path, CURVE_SEGS)
+}
+
 /** Above this angle an edge stays sharp; below it the shading is smoothed, so
  *  the milled curves catch light continuously while the arrises stay crisp. */
 const CREASE_ANGLE = Math.PI / 5   // 36°
