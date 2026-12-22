@@ -25,9 +25,10 @@ test("phone renovation panels keep common choices accessible", async ({page, api
     await expect(dock).toBeInViewport({ratio:0.95});
     await expect.poll(() => body.evaluate(el => el.scrollTop)).toBe(0);
     expect(await body.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
-    expect(await body.evaluate(el => [...el.querySelectorAll("button")].filter(
-      b => b.offsetHeight && b.offsetHeight < 32
-    ).map(b => b.textContent || b.getAttribute("aria-label")))).toEqual([]);
+    const largeTargets = ["Bo'yoq/Oboy", "Chiroq", "Mebel"].includes(name);
+    expect(await body.evaluate((el, large) => [...el.querySelectorAll("button")].filter(
+      b => b.offsetHeight && (large ? Math.min(b.offsetHeight, b.offsetWidth) < 44 : b.offsetHeight < 32)
+    ).map(b => b.getAttribute("aria-label") || b.textContent), largeTargets)).toEqual([]);
     if (process.env.STUDIO_CAPTURE) {
       await body.screenshot({path: info.outputPath(name.replaceAll("/", "-") + ".png"), scale:"css"});
       console.log(name, await body.evaluate(el => ({
