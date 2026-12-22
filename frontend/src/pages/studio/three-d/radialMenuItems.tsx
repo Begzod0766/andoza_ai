@@ -25,7 +25,7 @@ import { CEILING_DESIGNS, type CeilingDesignId } from "@/lib/ceilingDesigns";
 import { CeilingPreview } from "@/lib/ceilingPreview";
 import { LightPreview } from "@/lib/lightPreview";
 import { FaceplatePreview } from "@/lib/faceplatePreview";
-import { Droplets, Heater, LayoutGrid, MoreHorizontal, Rows3, SlidersHorizontal, Square, Store, WashingMachine } from "lucide-react";
+import { Droplets, Heater, LayoutGrid, Rows3, SlidersHorizontal, Square, Store, WashingMachine } from "lucide-react";
 import { visibleStages } from "@/lib/phases";
 import { catalogRoomType } from "@/lib/roomType";
 import { splitForRoom, type RoomMenu } from "@/lib/roomMenus";
@@ -102,17 +102,9 @@ export function buildRadialItems(r: NonNullable<RadialState>, deps: RadialDeps):
     closesMenu: true,
     onSelect: () => deps.restoreExistingFinish!.run(restoreTarget),
   }] : [];
-  // The room's own buttons in front, the rest under one «Boshqalar», last (spec 2026-12-01). A room of
-  // no known type keeps the ring as it was, with no «Boshqalar».
+  // Preserve room-specific priority without an extra submenu.
   const { front, rest } = splitForRoom(items, menu, deps.roomType);
-  if (rest.length === 0) return [...restore, ...front];
-  const label = i18n.t('studio.radial.boshqalar');
-  return [...restore, ...front, {
-    key: 'more', label, childLabel: label,
-    icon: <MoreHorizontal size={20} strokeWidth={1.8} />,
-    onSelect: () => {},
-    children: rest,
-  }];
+  return [...restore, ...front, ...rest];
 }
 
 type RadialDeps = {

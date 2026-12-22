@@ -31,6 +31,8 @@
     "lighting": "Yangi yoritish render limitidan foydalanadi",
     "download": "Yuklab olish",
     "share": "Ulashish",
+    "highCorners": "Yuqori burchaklardan · taxminiy",
+    "highCorner": "{{n}}-burchakdan yuqoridan ko‘rinish",
     "angle": "Hozirgi rakurs",
     "photos": "Rasmlar",
     "video": "Video sayr",

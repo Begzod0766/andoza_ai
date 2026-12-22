@@ -655,9 +655,9 @@ describe('the rings by room type (spec 2026-12-01)', () => {
     return { ...h.deps, roomType, addRoomThroughWall: () => {}, placeFixture: () => {} }
   }
   const keys = (items: RadialItem[]) => items.map((i) => i.key)
-  /** Every button a user can reach, down every ring and through «Boshqalar». */
+  /** Every button a user can reach, down every ring. */
   const leaves = (items: RadialItem[]): string[] =>
-    items.flatMap((i) => (i.children ? [i.key, ...leaves(i.children)] : [i.key])).filter((k) => k !== 'more').sort()
+    items.flatMap((i) => (i.children ? [i.key, ...leaves(i.children)] : [i.key])).sort()
 
   it('changes nothing in a room of no known type: no «Boshqalar»', () => {
     for (const roomType of [undefined, 'garaj']) {
@@ -668,7 +668,7 @@ describe('the rings by room type (spec 2026-12-01)', () => {
     }
   })
 
-  it('puts each room\'s own buttons in front and the rest under «Boshqalar», last', () => {
+  it('puts each room\'s own buttons in front then the remaining actions on the same ring', () => {
     const expected: Record<string, Record<keyof typeof SURFACES, [string[], string[]]>> = {
       hammom: {
         WALL: [['wall-kafel', 'paint', 'santexnika', 'radiator', 'elektr', 'window', 'door'], ['oboy', 'shpaklovka', 'new-room', 'demontaj']],
@@ -702,35 +702,23 @@ describe('the rings by room type (spec 2026-12-01)', () => {
       for (const [name, state] of Object.entries(SURFACES) as [keyof typeof SURFACES, RadialState][]) {
         const [front, rest] = expected[room][name]
         const items = buildRadialItems(state!, full(room) as never)
-        const more = items.find((i) => i.key === 'more')
-        expect(keys(items), `${room} ${name}`).toEqual(rest.length ? [...front, 'more'] : front)
-        expect(more ? keys(more.children!) : [], `${room} ${name}`).toEqual(rest)
+        expect(keys(items), `${room} ${name}`).toEqual([...front, ...rest])
       }
     }
   })
 
-  it('«Boshqalar» is a ring of its own, named, that does nothing itself', () => {
+  it('applies wallpaper directly from the bathroom wall ring', () => {
     const { calls, deps } = harness()
-    const more = buildRadialItems(WALL!, { ...deps, roomType: 'hammom' } as never).find((i) => i.key === 'more')!
-    expect(more.label).toBe(i18n.t('studio.radial.boshqalar'))
-    expect(more.childLabel).toBe(more.label)
-    more.onSelect()
-    expect(calls).toEqual([])
-    // A paper is still put on a bathroom wall, from inside «Boshqalar».
-    more.children!.find((c) => c.key === 'oboy')!.children!.find((c) => c.key === 'wp:7')!.onSelect()
+    const items = buildRadialItems(WALL!, { ...deps, roomType: 'hammom' } as never)
+    items.find((c) => c.key === 'oboy')!.children!.find((c) => c.key === 'wp:7')!.onSelect()
     expect(calls).toContainEqual(['paper', '/media/oq-gul.jpg'])
   })
 
   it('loses no button, in any room, on any surface', () => {
-    // What is in front plus what is under «Boshqalar» is the whole ring, each button whole (a button
-    // moved under «Boshqalar» keeps its own rings). Santexnika is a bathroom's and a kitchen's only, as
-    // before (no Jihozlar stage elsewhere), so it is left out of the comparison.
     const noPlumbing = (ks: string[]) => ks.filter((k) => k !== 'santexnika').sort()
-    const reachable = (items: RadialItem[]) =>
-      items.flatMap((i) => (i.key === 'more' ? i.children! : [i]))
     for (const room of ROOMS) {
       for (const state of Object.values(SURFACES)) {
-        const ring = reachable(buildRadialItems(state!, full(room) as never))
+        const ring = buildRadialItems(state!, full(room) as never)
         const plain = buildRadialItems(state!, full(undefined) as never)
         expect(noPlumbing(keys(ring)), room).toEqual(noPlumbing(keys(plain)))
         for (const item of ring) {

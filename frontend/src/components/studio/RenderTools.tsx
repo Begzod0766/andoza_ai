@@ -8,7 +8,8 @@ import { DEFAULT_VIEW } from "@/lib/panoramaView"
 
 export const chip = "min-h-11 min-w-11 rounded-xl border border-gray-200 bg-white text-gray-800 px-3 text-xs font-semibold aria-pressed:bg-brand aria-pressed:text-white disabled:opacity-50"
 
-export function RenderTools({ lens, src, guest = false }: {
+export function RenderTools({ lens, src, cornerRoom, guest = false }: {
+  cornerRoom?: typeof import("@/lib/renderWalk").roomWalk
   lens?: { current: Lens | null }
   src: string
   guest?: boolean
@@ -16,6 +17,21 @@ export function RenderTools({ lens, src, guest = false }: {
   const { t } = useTranslation()
   const [panel, setPanel] = useState("")
   const [album, setAlbum] = useState<string[]>([])
+  const [corners, setCorners] = useState<string[]>([])
+  const [selected, setSelected] = useState<number | null>(null)
+  function captureCorners(index?: number) {
+    const camera = lens?.current
+    if (!camera || !cornerRoom) return
+    const room = cornerRoom()
+    try {
+      if (index === undefined) {
+        setCorners(room.corners.map(view => frame(camera, view, 320, 180).toDataURL("image/jpeg")))
+      } else {
+        setPhoto(frame(camera, room.corners[index]).toDataURL("image/jpeg", .94))
+        setSelected(index)
+      }
+    } finally { room.mesh.dispose() }
+  }
   const [photo, setPhoto] = useState("")
   const [before, setBefore] = useState("")
   const [split, setSplit] = useState(50)
@@ -53,6 +69,7 @@ export function RenderTools({ lens, src, guest = false }: {
   const share = t("renderExperience.share")
   const take = t("renderExperience.angle")
   function snap() {
+    setSelected(null)
     if (!lens) return src
     if (!lens.current) throw Error()
     return frame(lens.current, lens.current.view()).toDataURL("image/jpeg", .94)
@@ -68,6 +85,7 @@ export function RenderTools({ lens, src, guest = false }: {
       }
       if (name !== "video") setPhoto(snap())
       setPanel(name)
+      if (name === "photos" && !corners.length) captureCorners()
     } catch { setError(true) }
   }
   async function video(vertical: boolean) {
@@ -114,6 +132,17 @@ export function RenderTools({ lens, src, guest = false }: {
         lens.current?.point({ ...DEFAULT_VIEW, yaw: -i * Math.PI / 2, pitch: -.09 })
         try { setPhoto(snap()) } catch { setError(true) }
       }}><img src={url} alt={String(i * 90) + "°"} /></button>)}
+    </div>}
+    {panel === "photos" && corners.length > 0 && <div>
+      <p className="mb-1 text-xs font-medium text-slate-600">{t("renderExperience.highCorners")}</p>
+      <div className="grid grid-cols-4 gap-1">
+        {corners.map((url, i) => <button key={i} aria-pressed={selected === i}
+          className="relative min-h-11 overflow-hidden rounded-lg bg-gray-100 aria-pressed:ring-2 aria-pressed:ring-brand"
+          onClick={() => { try { captureCorners(i); setError(false) } catch { setError(true) } }}>
+          <img src={url} alt={t("renderExperience.highCorner", { n: i + 1 })} className="h-full w-full object-cover" />
+          <span aria-hidden className="absolute bottom-0 left-0 rounded-tr-md bg-black/60 px-1.5 text-xs text-white">{i+1}</span>
+        </button>)}
+      </div>
     </div>}
     {(panel === "compare" || panel === "photos") && <>
       {lens && <button className={chip} onClick={() => { try { setPhoto(snap()) } catch { setError(true) } }}>{take}</button>}
