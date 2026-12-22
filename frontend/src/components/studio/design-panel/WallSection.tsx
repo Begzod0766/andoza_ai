@@ -441,7 +441,7 @@ export function WallSection({
                     <p className="text-xs font-medium text-ink truncate">{t("studio.dp.uploaded_image")}</p>
                     <button
                       onClick={() => applyWallCovering({ kind: 'paint', color: '#F5F0E8' })}
-                      className="min-h-11 min-w-11 rounded-lg px-3 text-sm font-medium text-red-600 bg-red-50 hover:bg-red-100 mt-1"
+                      className="min-h-11 min-w-11 rounded-lg px-3 text-sm font-medium text-red-600 dark:text-red-300 bg-red-500/10 hover:bg-red-500/20 mt-1"
                     >
                       {t("common.ochirish")}
                     </button>

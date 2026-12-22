@@ -268,7 +268,7 @@ function ModelCard({ entry, count, busy, onPlace, onOpenTexEditor, onRemove, onF
         {entry.isUser && (
           <button
             onClick={onRemove}
-            className="min-h-11 min-w-11 px-2 border-l border-line text-red-600 hover:text-red-700 transition-colors text-xs"
+            className="min-h-11 min-w-11 px-2 border-l border-line text-red-600 dark:text-red-300 hover:text-red-700 transition-colors text-xs"
             title={t('studio.mebel.delete_model')}
             aria-label={t('studio.mebel.delete_model')}
           >✕</button>
@@ -673,7 +673,7 @@ export function MebelSection() {
                     onClick={() => removeFurniture(f.id)}
                     aria-label={t('common.ochirish')}
                     title={t('common.ochirish')}
-                    className="inline-flex size-11 shrink-0 items-center justify-center rounded-xl bg-red-50 text-red-600 hover:bg-red-100 text-base"
+                    className="inline-flex size-11 shrink-0 items-center justify-center rounded-xl bg-red-500/10 text-red-600 dark:text-red-300 hover:bg-red-500/20 text-base"
                   >✕</button>
                 </div>
 
