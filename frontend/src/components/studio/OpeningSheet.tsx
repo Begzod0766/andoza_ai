@@ -15,7 +15,7 @@ const SWIPE_CLOSE_PX = 60;
  * A held door or window's own bottom sheet (owner's design, 2026-12-09): "Deraza · Devor C", its size
  * steppers — the very ones «Xona sozlamalari» shows (OpeningSizeSteppers) — and «Ko'chirish» / «O'chirish».
  *
- * Built like the design panels' sheet (#511, DesignPanelDock): no backdrop, so the 3D above stays live and
+ * Built like the design panels' sheet (#511, DesignPanelDock): the 3D remains visible above it and
  * the opening keeps changing in view; ✕ or a swipe down on the header closes it. Below the size, the
  * shops' doors or windows that fit it («Do'kondan tanlang», ShopOpeningPicker, 2026-12-14). Kept short (≤ 45vh) so on
  * a 375×812 phone the opening it edits is not hidden under it.
@@ -52,6 +52,9 @@ export function OpeningSheet({
     : el.type === "eshik" ? doorStyle(el.styleId).label : t(resolveWindowStyle(el).labelKey);
 
   return (
+    <>
+    {open && <div aria-hidden="true" className="fixed inset-0 z-40 touch-none bg-black/15"
+      onPointerDown={e => e.stopPropagation()} onClick={onClose} />}
     <div
       data-testid="opening-sheet"
       data-radial-exempt=""
@@ -129,5 +132,6 @@ export function OpeningSheet({
         </div>
       )}
     </div>
+    </>
   );
 }

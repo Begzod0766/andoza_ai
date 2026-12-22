@@ -668,8 +668,15 @@ function RoomAiBuilderSheet({ open, onOpenChange, onSave, roomId, aptId, roomTyp
     [confirmRooms, source, aptRooms, roomId, catalogFurniture],
   )
 
+  const requestClose = () => {
+    if (!running && !conceptsRunning && !roomsBusy) close()
+  }
   const body = (
       <div className="mx-auto flex h-full w-full max-w-2xl flex-col gap-3 overflow-y-auto px-4 pb-4">
+        <div className="sticky top-0 z-10 flex items-center justify-between bg-white text-gray-900">
+          <span className="font-semibold">{t("ai.builder_title")}</span>
+          <button type="button" disabled={running || conceptsRunning || roomsBusy} aria-label={t("common.yopish")} className="size-11 disabled:opacity-40" onClick={requestClose}>✕</button>
+        </div>
         <RoomTypePicker roomId={roomId} fallback={roomTypeProp} disabled={running} preselectGuess />
         <div className="space-y-1.5">
           <p className="text-xs font-semibold text-gray-500">{t("ai.nimani_ozgartirsin")}</p>
@@ -965,7 +972,7 @@ function RoomAiBuilderSheet({ open, onOpenChange, onSave, roomId, aptId, roomTyp
 
   return (
     <>
-    <BottomSheet open={open} onOpenChange={close} title={t("ai.builder_title")} defaultSnap="full">{body}</BottomSheet>
+    <BottomSheet open={open} onOpenChange={requestClose} title={t("ai.builder_title")} defaultSnap="full">{body}</BottomSheet>
 
     {/* With the sheet closed the design is on screen; this says what was done and keeps undo within reach.
         Once undone, it stays while it has the other rooms to tell of. */}
@@ -1005,7 +1012,7 @@ function RoomAiBuilderSheet({ open, onOpenChange, onSave, roomId, aptId, roomTyp
     )}
 
     {preview && (
-      <Dialog open={open} onOpenChange={(next) => { if (!next) setPreview(null) }}
+      <Dialog swipeToClose open={open} onOpenChange={(next) => { if (!next) setPreview(null) }}
         title={preview.title} description={preview.summary} className="break-words">
         <div className="space-y-3 text-sm">
           {(preview.pin_image_url || previewUrl) && (

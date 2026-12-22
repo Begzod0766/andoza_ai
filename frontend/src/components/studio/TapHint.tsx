@@ -1,3 +1,4 @@
+import { MenuHeader, MenuBackdrop } from "@/components/studio/StudioDismiss"
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { RENO_STAGES, visibleStages, type PhaseKey } from "@/lib/phases";
@@ -103,11 +104,13 @@ export function StagePill({ roomName, phase, onPick, onOpenChange, stages = visi
           <path d="M2 3.5l3 3 3-3" />
         </svg>
       </button>
+      {open && <MenuBackdrop close={() => setOpen(false)} />}
       {open && (
         <ul
           aria-label={t("studio.three_d.bosqichni_tanlash")}
-          className="mt-1 min-w-[12rem] overflow-hidden rounded-2xl bg-card py-1 shadow-lg ring-1 ring-line"
+          className="relative z-10 mt-1 max-h-[75dvh] min-w-[12rem] overflow-y-auto rounded-2xl bg-card py-1 shadow-lg ring-1 ring-line"
         >
+          <li><MenuHeader title={t("studio.three_d.bosqichni_tanlash")} close={() => setOpen(false)} /></li>
           {stages.map((s, i) => {
             const current = s.key === phase;
             return (
@@ -115,7 +118,7 @@ export function StagePill({ roomName, phase, onPick, onOpenChange, stages = visi
                 <button
                   type="button"
                   onClick={() => { setOpen(false); onPick(s.key); }}
-                  aria-current={current ? "step" : undefined}
+                  aria-current={current ? "step" : false}
                   className={`flex w-full items-center gap-2 px-4 py-2.5 text-left text-sm font-semibold ${
                     current ? "bg-brand text-white" : "text-ink hover:bg-card-soft"
                   }`}

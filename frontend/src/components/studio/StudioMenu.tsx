@@ -1,3 +1,4 @@
+import { MenuHeader, MenuBackdrop } from "@/components/studio/StudioDismiss"
 import { forwardRef, useEffect, useId, useImperativeHandle, useRef, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -29,19 +30,24 @@ export const StudioMenu = forwardRef<HTMLButtonElement | null, StudioMenuProps>(
   const panelId = useId()
   useImperativeHandle(ref, () => buttonRef.current!, [])
 
+  function dismiss() {
+    if (panelRef.current?.querySelector('[data-unsaved]') && !window.confirm(t('renderExperience.discardDraft'))) return
+    onOpenChange(false)
+    buttonRef.current?.focus()
+  }
+
   useEffect(() => {
     if (!open) return
     function onKeyDown(e: KeyboardEvent) {
       if (e.key !== 'Escape') return
       e.preventDefault()
-      onOpenChange(false)
-      buttonRef.current?.focus()
+      dismiss()
     }
     function onMouseDown(e: MouseEvent) {
       const target = e.target as Node
       // The button toggles on its own click; closing here too would reopen it straight away.
       if (panelRef.current?.contains(target) || buttonRef.current?.contains(target)) return
-      onOpenChange(false)
+      dismiss()
     }
     document.addEventListener('keydown', onKeyDown)
     document.addEventListener('mousedown', onMouseDown)
@@ -58,7 +64,7 @@ export const StudioMenu = forwardRef<HTMLButtonElement | null, StudioMenuProps>(
         type="button"
         data-tour={tourId}
         data-tour-variant={tourVariant}
-        onClick={() => onOpenChange(!open)}
+        onClick={() => open ? dismiss() : onOpenChange(true)}
         aria-label={badge ? `${t('studio.menu.more')} — ${badge}` : t('studio.menu.more')}
         aria-haspopup="menu"
         aria-expanded={open}
@@ -74,12 +80,14 @@ export const StudioMenu = forwardRef<HTMLButtonElement | null, StudioMenuProps>(
             className="absolute right-1 top-1 h-2.5 w-2.5 rounded-full bg-accent ring-2 ring-card" />
         )}
       </button>
+      {open && <MenuBackdrop close={dismiss} />}
       {open && (
         <div
           ref={panelRef}
           id={panelId}
           className="absolute right-0 top-12 bg-card text-ink rounded-2xl shadow-panel border border-line z-50 w-64 max-w-[85vw] max-h-[calc(100dvh-4rem-env(safe-area-inset-bottom,0px))] overflow-x-hidden overflow-y-auto overscroll-contain"
         >
+          <MenuHeader title={t("studio.menu.more")} close={dismiss} />
           {children}
         </div>
       )}

@@ -26,9 +26,8 @@ const SWIPE_CLOSE_PX = 60;
  * top, sized to its content, the 3D in view above. Split out of ThreeDPage.tsx — see that file's header
  * comment for the full picture.
  *
- * No backdrop: a tap on the 3D above the sheet still reaches it, so a wall can be picked and the riser, the
- * towel rail and the machines dragged while the sheet is open (#299). It closes with ✕ or a swipe down on
- * its header — not on the body, where the same gesture scrolls the list.
+ * Dismiss on an outside tap unless the panel needs the canvas for placement,
+ * plumbing manipulation (#299) or plan editing.
  */
 export function DesignPanelDock({
   showPanel, setShowPanel, menuOpen = false,
@@ -83,6 +82,9 @@ export function DesignPanelDock({
     ? expanded ? "max-h-[76dvh]" : "max-h-[46dvh]"
     : sheetCap(activePhase);
   return (
+    <>
+    {showPanel && !menuOpen && !armedLightType && !plumbing && !planMode && <div aria-hidden="true" className="fixed inset-0 z-40 touch-none bg-black/15"
+      onPointerDown={e => e.stopPropagation()} onClick={() => setShowPanel(false)} />}
     <div
       data-testid="design-panel-mobile"
       data-light-controls={activePhase === "chiroq" || undefined}
@@ -145,5 +147,6 @@ export function DesignPanelDock({
         )}
       </div>
     </div>
+    </>
   );
 }

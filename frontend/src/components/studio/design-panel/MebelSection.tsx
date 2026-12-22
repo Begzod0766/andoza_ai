@@ -1,3 +1,4 @@
+import { useDismissSwipe } from "@/components/studio/StudioDismiss"
 import { isOfferedFurniture } from "@/lib/catalogOffer";
 import * as React from "react";
 import { formatDecimal } from "@/lib/utils";
@@ -317,6 +318,7 @@ export function MebelSection() {
   const texTargetRef = React.useRef<{ entryId: string; index?: number } | null>(null);
   const [texBusy, setTexBusy] = React.useState<string | null>(null);
   const { toast } = useToast();
+  const swipe = useDismissSwipe(() => setTexEditor(null))
   const [texEditor, setTexEditor] = React.useState<{ entryId: string; name: string; mats: GlbMaterialInfo[] } | null>(null);
   const texEditorTitleId = React.useId();
   // Whatever had focus (the card's 🖼 button) right before the dialog opened
@@ -573,7 +575,7 @@ export function MebelSection() {
             className="w-full max-w-sm bg-card rounded-2xl shadow-2xl p-4"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between mb-1">
+            <div {...swipe} className="flex touch-none items-center justify-between mb-1">
               <p id={texEditorTitleId} className="text-sm font-bold text-ink truncate">{texEditor.name}</p>
               <button
                 ref={texEditorCloseRef}

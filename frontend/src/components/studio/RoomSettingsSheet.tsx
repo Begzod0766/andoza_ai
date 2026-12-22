@@ -1,3 +1,4 @@
+import { useDismissSwipe } from "@/components/studio/StudioDismiss"
 import { useEffect, useMemo, useRef, useState } from "react";
 import { formatDecimal } from "@/lib/utils";
 import { useTranslation } from "react-i18next";
@@ -396,6 +397,7 @@ export default function RoomSettingsSheet({
     </>
   );
 
+  const swipe = useDismissSwipe(onClose)
   if (!open) return null;
 
   return (
@@ -414,13 +416,13 @@ export default function RoomSettingsSheet({
         onClick={(e) => e.stopPropagation()}
       >
         {/* drag handle */}
-        <div className="flex justify-center pt-3 pb-1">
+        <div {...swipe} className="touch-none flex justify-center pt-3 pb-1">
           <div className="w-10 h-1 rounded-full bg-gray-200" />
         </div>
 
         <div className="px-5 pb-10">
           {/* header */}
-          <div className="flex items-center justify-between py-3 mb-1">
+          <div {...swipe} className="touch-none flex items-center justify-between py-3 mb-1">
             <h2 id="room-settings-title" className="text-[18px] font-extrabold text-gray-900">{t('studio.room_settings.title')}</h2>
             <button
               ref={closeButtonRef}

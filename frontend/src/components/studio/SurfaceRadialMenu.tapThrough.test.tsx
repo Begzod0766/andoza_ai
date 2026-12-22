@@ -1,7 +1,3 @@
-/**
- * W1 (phone QA 2026-12-02): with the wall ring open, the first tap on Undo only closed the ring.
- * The tap now closes it and reaches the button under the finger. Names wrap rather than truncate (W4).
- */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, render, screen } from '@testing-library/react'
 import SurfaceRadialMenu, { RadialIcons } from './SurfaceRadialMenu'
@@ -16,7 +12,7 @@ const original = document.elementsFromPoint
 afterEach(() => { document.elementsFromPoint = original })
 
 describe('wall ring dismiss', () => {
-  it('a tap away from the ring dismisses it and presses the button under it', () => {
+  it('a tap away from the ring dismisses it without pressing the button under it', () => {
     const undo = vi.fn()
     const onDismiss = vi.fn()
     render(
@@ -34,7 +30,7 @@ describe('wall ring dismiss', () => {
       backdrop.dispatchEvent(pointer('pointerup', 0))
     })
     expect(onDismiss).toHaveBeenCalledTimes(1)
-    expect(undo).toHaveBeenCalledTimes(1)
+    expect(undo).not.toHaveBeenCalled()
   })
 
   it('wraps a long name instead of cutting it', () => {

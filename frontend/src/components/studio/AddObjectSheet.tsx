@@ -1,3 +1,4 @@
+import { useDismissSwipe } from "@/components/studio/StudioDismiss"
 import { isOfferedFurniture } from "@/lib/catalogOffer";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { floorMaterialParams } from "@/lib/floorMaterials";
@@ -112,6 +113,7 @@ export function AddObjectSheet({
   onPick,
 }: AddObjectSheetProps) {
   const { t } = useTranslation();
+  const swipe = useDismissSwipe(onClose)
   const fmtPrice = (uzs: number | null): string | null =>
     uzs == null ? null : t("studio.shared.price_som", { price: uzs.toLocaleString(intlLocale()) });
   const isSwap = !!placementOverride || !!onPick;
@@ -252,12 +254,12 @@ export function AddObjectSheet({
         style={{ borderRadius: "28px 28px 0 0", maxHeight: "72vh" }}
       >
         {/* Handle */}
-        <div className="flex justify-center pt-3 pb-1 flex-shrink-0">
+        <div {...swipe} className="touch-none flex justify-center pt-3 pb-1 flex-shrink-0">
           <div className="w-11 h-1.5 rounded-full bg-gray-200" />
         </div>
 
         {/* Header */}
-        <div className="flex items-center justify-between px-5 pb-3 flex-shrink-0">
+        <div {...swipe} className="touch-none flex items-center justify-between px-5 pb-3 flex-shrink-0">
           <h2 id="add-object-sheet-title" className="text-[20px] font-extrabold text-gray-900">{t("studio.add.title")}</h2>
           <button
             ref={closeButtonRef}

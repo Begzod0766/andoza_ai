@@ -1,3 +1,4 @@
+import { MenuHeader } from "@/components/studio/StudioDismiss"
 import { useTranslation } from "react-i18next";
 import { ArrowDownToLine, Camera, Home, PanelLeft, PanelRight, Sparkles, Square } from "lucide-react";
 import { VIEW_CHOICES, type ViewChoice } from "@/lib/viewPresets";
@@ -61,7 +62,8 @@ export interface CameraViewProps {
  * the phone's header (`fixed`, across the screen under the header: anchored to its button it ran
  * off the right edge). Laid over the room, so opening it moves nothing.
  */
-export function CameraList({ place, onPick, panorama, cameraStation, view, onView, showViews, onSnapshot, onRender }: {
+export function CameraList({ onClose, place, onPick, panorama, cameraStation, view, onView, showViews, onSnapshot, onRender }: {
+  onClose?: () => void;
   place: string;
   onPick(station: number | null): void;
   panorama: boolean;
@@ -82,16 +84,16 @@ export function CameraList({ place, onPick, panorama, cameraStation, view, onVie
   return (
     <div
       data-testid="camera-list"
-      className={`${place} z-10 flex min-w-[13rem] max-h-[calc(100dvh-6rem-env(safe-area-inset-bottom,0px))] overflow-y-auto overscroll-contain flex-col gap-1 rounded-2xl bg-white/95 p-1.5 shadow-xl ring-1 ring-black/5 animate-[radialpop_120ms_ease-out]`}
+      className={`${place} z-10 flex min-w-[13rem] max-h-[calc(100dvh-6rem-env(safe-area-inset-bottom,0px))] overflow-y-auto overscroll-contain flex-col gap-1 rounded-2xl bg-white text-slate-900 mx-auto max-w-md p-2 shadow-xl ring-1 ring-black/5 animate-[radialpop_120ms_ease-out]`}
     >
+      {onClose && <MenuHeader title={t("studio.three_d.kameralar")} close={onClose} />}
       {showViews && (
-        <div role="group" aria-label={t("studio.lib.camera.guruh_korinish")} className="flex flex-col">
-          <p aria-hidden className={title}>{t("studio.lib.camera.guruh_korinish")}</p>
+        <div role="group" aria-label={t("studio.lib.camera.guruh_korinish")} className="grid grid-cols-3 gap-1.5">
           {VIEW_CHOICES.map((v) => {
             const active = free && view === v;
             const Icon = VIEW_ICONS[v];
             return (
-              <button key={v} type="button" onClick={() => onView(v)} aria-pressed={active} className={row(active)}>
+              <button key={v} type="button" onClick={() => onView(v)} aria-pressed={active} className="flex min-h-16 flex-col items-center justify-center gap-1 rounded-xl bg-slate-100 px-1 py-2 text-xs font-semibold text-brand aria-pressed:bg-brand aria-pressed:text-white">
                 <span className={badge(active)}><Icon className="w-4 h-4" aria-hidden /></span>
                 {t(VIEW_LABEL_KEYS[v])}
               </button>

@@ -26,10 +26,12 @@ const AUTO_ROTATE_RAD_PER_MS = 0.00018; // a full turn in about 35 s
  * cross-origin image without CORS headers is the usual cause), it shows the
  * plain image instead of nothing.
  */
-export function PanoramaViewer({ src, alt, lens, pins, pick, className = "" }: { pins?: ProductPin[]; pick?: (id: string) => void; lens?: { current: Lens | null }; src: string; alt: string; className?: string }) {
+export function PanoramaViewer({ walk, src, alt, lens, pins, pick, className = "" }: { walk?: ReturnType<typeof import("@/lib/renderWalk").projectRoom>; pins?: ProductPin[]; pick?: (id: string) => void; lens?: { current: Lens | null }; src: string; alt: string; className?: string }) {
   const { t } = useTranslation()
   const pinsRef = useRef<HTMLDivElement>(null)
   useEffect(() => { kickRef.current() }, [pins])
+  const [blocked, setBlocked] = useState(false)
+  const move = useRef<(direction: number) => void>(() => {})
   const hostRef = useRef<HTMLDivElement>(null);
   const [status, setStatus] = useState<Status>("loading");
   const [autoRotate, setAutoRotate] = useState(false);
@@ -57,14 +59,14 @@ export function PanoramaViewer({ src, alt, lens, pins, pick, className = "" }: {
 
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(DEFAULT_VIEW.fov, 1, 0.1, 1100);
-    const geometry = new THREE.SphereGeometry(500, 64, 48);
-    geometry.scale(-1, 1, 1); // see it from the inside, not mirrored
+    const geometry = walk?.mesh ?? new THREE.SphereGeometry(500, 64, 48);
+    if (!walk) geometry.scale(-1, 1, 1); // see it from the inside, not mirrored
     const material = new THREE.MeshBasicMaterial({ color: 0x1b1b24 });
     const sphere = new THREE.Mesh(geometry, material);
     // three's sphere starts a quarter turn away from the picture's centre; turn it
     // so the view opens on the middle of the image, which is where a panorama's
     // subject is (for the studio's own panoramas, the way the camera faced).
-    sphere.rotation.y = -Math.PI / 2;
+    if (!walk) sphere.rotation.y = -Math.PI / 2;
     scene.add(sphere);
 
     let view: PanoView = { ...DEFAULT_VIEW };
@@ -79,6 +81,7 @@ export function PanoramaViewer({ src, alt, lens, pins, pick, className = "" }: {
 
     const size = () => ({ w: Math.max(1, host.clientWidth), h: Math.max(1, host.clientHeight) });
 
+    const target = new THREE.Vector3()
     const draw = () => {
       camera.rotation.set(view.pitch, view.yaw, 0, "YXZ");
       camera.fov = view.fov;
@@ -105,12 +108,24 @@ export function PanoramaViewer({ src, alt, lens, pins, pick, className = "" }: {
           view = { ...view, yaw: wrapYaw(view.yaw - AUTO_ROTATE_RAD_PER_MS * dt) };
         }
       }
+      const moving = camera.position.distanceToSquared(target) > .000001
+      if (moving) camera.position.lerp(target, 1 - Math.exp(-dt / 95))
+      else camera.position.copy(target)
       draw();
-      if (!dragging && (velocity.yaw || velocity.pitch || autoRef.current)) raf = requestAnimationFrame(tick);
+      if (moving || !dragging && (velocity.yaw || velocity.pitch || autoRef.current)) raf = requestAnimationFrame(tick);
       else last = 0;
     };
     const request = () => { if (!raf && !disposed) raf = requestAnimationFrame(tick); };
 
+    move.current = direction => {
+      if (!walk) return
+      velocity = { yaw: 0, pitch: 0 }
+      setAutoRotate(false)
+      const next = walk.step(view.yaw, direction)
+      setBlocked(next.equals(target))
+      target.copy(next)
+      request()
+    }
     const resize = () => {
       const { w, h } = size();
       renderer.setSize(w, h, false);
@@ -222,7 +237,7 @@ export function PanoramaViewer({ src, alt, lens, pins, pick, className = "" }: {
       view = { ...view, fov: zoomFov(view.fov, e.deltaY) };
       request();
     };
-    const reset = () => { view = { ...DEFAULT_VIEW }; velocity = { yaw: 0, pitch: 0 }; request(); };
+    const reset = () => { walk?.reset(); setBlocked(false); target.set(0, 0, 0); view = { ...DEFAULT_VIEW }; velocity = { yaw: 0, pitch: 0 }; request(); };
     resetRef.current = reset;
     kickRef.current = request;
     const onKey = (e: KeyboardEvent) => {
@@ -265,7 +280,7 @@ export function PanoramaViewer({ src, alt, lens, pins, pick, className = "" }: {
       renderer.dispose();
       canvas.remove();
     };
-  }, [src, lens]);
+  }, [src, lens, walk]);
 
   // The draw loop sleeps when nothing moves; turning auto-rotate on has to wake it.
   useEffect(() => { kickRef.current(); }, [autoRotate]);
@@ -331,7 +346,7 @@ export function PanoramaViewer({ src, alt, lens, pins, pick, className = "" }: {
       </span>
       {/* Labelled and in the corner where the eye goes — the small glyph this
           used to be, among the other round buttons, went unnoticed. */}
-      <button
+      {!walk && <button
         type="button"
         onClick={fullscreen}
         style={topInset}
@@ -339,13 +354,21 @@ export function PanoramaViewer({ src, alt, lens, pins, pick, className = "" }: {
       >
         <span aria-hidden>{expanded ? "✕" : "⛶"}</span>
         {expanded ? t("common.yopish") : t("render.viewer.toliq")}
-      </button>
-      {status === "ready" && (
+      </button>}
+      {walk && blocked && <p role="status" className="pointer-events-none absolute inset-x-3 bottom-20 rounded-xl bg-black/70 p-2 text-center text-sm text-white">{t("renderExperience.limit")}</p>}
+      {walk && status === "ready" && <div className="absolute inset-x-0 bottom-4 flex justify-center gap-2">
+        {[-1, 1].map(direction => <button key={direction} type="button" onClick={() => move.current(direction)}
+          className="min-h-11 rounded-full bg-black/70 px-4 text-sm font-semibold text-white">
+          {direction > 0 ? "↑ " + t("renderExperience.forward") : "↓ " + t("renderExperience.back")}
+        </button>)}
+        <button type="button" aria-label={t("render.viewer.boshiga")} onClick={() => resetRef.current()} className="size-11 rounded-full bg-black/70 text-white">⟲</button>
+      </div>}
+      {!walk && status === "ready" && (
         <p style={bottomInset} className="pointer-events-none absolute bottom-2 left-2 max-w-[60%] rounded-lg bg-black/45 px-2 py-1 text-[10px] leading-tight text-white/90">
           {t("render.viewer.maslahat")}
         </p>
       )}
-      <div style={bottomInset} className="absolute bottom-2 right-2 flex gap-1.5">
+      {!walk && <div style={bottomInset} className="absolute bottom-2 right-2 flex gap-1.5">
         {([
           [t("render.viewer.avto"), () => setAutoRotate((v) => !v), autoRotate, "↻"],
           [t("render.viewer.boshiga"), () => resetRef.current(), undefined, "⟲"],
@@ -364,7 +387,7 @@ export function PanoramaViewer({ src, alt, lens, pins, pick, className = "" }: {
             {icon}
           </button>
         ))}
-      </div>
+      </div>}
     </div>
   );
 }

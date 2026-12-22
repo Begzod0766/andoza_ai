@@ -1,3 +1,4 @@
+import { useDismissSwipe } from "@/components/studio/StudioDismiss"
 import { useEffect, useRef, useState } from "react";
 import { formatDecimal } from "@/lib/utils";
 import { useTranslation } from "react-i18next";
@@ -135,6 +136,12 @@ export default function NewWindowSheet({ isOpen, onClose, onConfirm, initialSill
   // Like RoomSettingsSheet, this component stays mounted across opens/closes
   // (`isOpen` just toggles rendering below), so choices are reset and focus
   // capture/restore keys off the `isOpen` prop rather than mount/unmount.
+  const changed = styleId !== DEFAULT_WINDOW_STYLE || width !== DEFAULT_WIDTH || height !== DEFAULT_HEIGHT ||
+    sillHeight !== (initialSillHeight ?? DEFAULT_SILL_HEIGHT) || leafColor !== DEFAULT_FRAME_COLOR
+  const dismiss = () => { if (!changed || window.confirm(t("renderExperience.discardDraft"))) onClose() }
+  const swipe = useDismissSwipe(dismiss)
+  const dismissRef = useRef(dismiss)
+  dismissRef.current = dismiss
   useEffect(() => {
     if (!isOpen) return;
     setStyleId(DEFAULT_WINDOW_STYLE);
@@ -149,7 +156,7 @@ export default function NewWindowSheet({ isOpen, onClose, onConfirm, initialSill
     function onKeyDown(e: KeyboardEvent) {
       if (e.key === 'Escape') {
         e.preventDefault();
-        onClose();
+        dismissRef.current();
         return;
       }
       if (panelRef.current) trapTabKey(e, panelRef.current);
@@ -188,7 +195,7 @@ export default function NewWindowSheet({ isOpen, onClose, onConfirm, initialSill
     <>
       <div
         className="fixed inset-0 z-[60] bg-[rgba(17,24,39,.45)] backdrop-blur-sm"
-        onClick={onClose}
+        onClick={dismiss}
       />
       <div
         ref={panelRef}
@@ -199,18 +206,18 @@ export default function NewWindowSheet({ isOpen, onClose, onConfirm, initialSill
         style={{ borderRadius: "28px 28px 0 0", maxHeight: "85vh" }}
       >
         {/* drag handle */}
-        <div className="flex justify-center pt-3 pb-1 flex-shrink-0">
+        <div {...swipe} className="touch-none flex justify-center pt-3 pb-1 flex-shrink-0">
           <div className="w-11 h-1.5 rounded-full bg-gray-200" />
         </div>
 
         {/* header */}
-        <div className="flex items-center justify-between px-5 pb-3 flex-shrink-0">
+        <div {...swipe} className="touch-none flex items-center justify-between px-5 pb-3 flex-shrink-0">
           <h2 id="new-window-sheet-title" className="text-[18px] font-extrabold text-gray-900">
             {t('studio.new_window.title')}
           </h2>
           <button
             ref={closeButtonRef}
-            onClick={onClose}
+            onClick={dismiss}
             aria-label={t('common.yopish')}
             className="w-11 h-11 rounded-full bg-gray-100 flex items-center justify-center text-gray-500 text-[13px] font-bold"
           >

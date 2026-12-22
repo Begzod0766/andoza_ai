@@ -250,7 +250,7 @@ function OwnedLine({ name, status, onPick }: { name: string; status: OwnedStatus
  * Opens by itself once per open question — objects nobody has answered, or a finish analysis not yet
  * reviewed (also when it lands after the furniture review); the ⋮ row «Skanerdagi narsalar» opens it again.
  *
- * Built like OpeningSheet: no backdrop (the 3D stays live), ✕ or a swipe down on the header closes it.
+ * Built like OpeningSheet: tap outside, ✕ or a swipe down on the header closes it.
  */
 export function ScanReviewSheet({
   roomId, scan, open, onOpenChange, canAutoOpen, onReplaceFurniture,
@@ -322,25 +322,15 @@ export function ScanReviewSheet({
   const items = useMemo(() => (data?.items ?? []).filter((it) => !isTaken(it, taken)), [data, taken]);
 
   const [lines, setLines] = useState<Record<number, LineState>>({});
-  // Another room of the flat: its own scan indices (declared before the fill below, which then runs on {}).
+  // Only edits need state. Use the match defaults in the very first frame:
+  // a quick tap before an effect ran used to save an unchecked placeholder.
   useEffect(() => { setLines({}); }, [roomId]);
-  useEffect(() => {
-    if (!data) return;
-    setLines((prev) => {
-      const next = { ...prev };
-      for (const it of data.items) {
-        if (next[it.index]) continue;
-        const furnitureId = it.match?.furniture_id ?? null;
-        // No model of its size (generic): a plain box of the scanned size, ticked — not a wrong product.
-        const box = it.kind === "furniture" && it.generic === true && furnitureId === null;
-        next[it.index] = { checked: (it.default_checked || box) && importable(it, furnitureId, box), furnitureId, expanded: false, ...(box ? { box } : {}) };
-      }
-      return next;
-    });
-  }, [data]);
-
-  const lineOf = (it: ScanMatchItem): LineState =>
-    lines[it.index] ?? { checked: false, furnitureId: it.match?.furniture_id ?? null, expanded: false };
+  const lineOf = (it: ScanMatchItem): LineState => {
+    if (lines[it.index]) return lines[it.index];
+    const furnitureId = it.match?.furniture_id ?? null;
+    const box = it.kind === "furniture" && it.generic === true && furnitureId === null;
+    return { checked: (it.default_checked || box) && importable(it, furnitureId, box), furnitureId, expanded: false, ...(box ? { box } : {}) };
+  };
   const ticked = items.filter((it) => { const st = lineOf(it); return st.checked && importable(it, st.furnitureId, st.box); });
 
   const ownedFurniture = furniture.filter((f) => f.owned === true);
@@ -398,6 +388,9 @@ export function ScanReviewSheet({
     f.name ?? catalog.find((c) => c.id === f.furniture_id)?.name_uz ?? t("studio.scan_review.furniture_fallback");
 
   return (
+    <>
+    {shown && <div aria-hidden="true" className="fixed inset-0 z-40 touch-none bg-black/15"
+      onPointerDown={e => e.stopPropagation()} onClick={close} />}
     <div
       data-testid="scan-review-sheet"
       data-radial-exempt=""
@@ -510,5 +503,6 @@ export function ScanReviewSheet({
         </>
       )}
     </div>
+    </>
   );
 }
