@@ -1,5 +1,7 @@
 {
   "renderExperience": {
+    "makeVideo": "Create video · 15 s",
+    "changeFormat": "Change format",
     "revoked": "Link revoked",
     "error": "Request failed. Save an estimate before including it.",
     "shareLink": "Share by link",
@@ -1171,6 +1173,7 @@
       "reset_defaults": "Reset to default",
       "pattern": "Pattern",
       "pattern_remove": "Remove the pattern",
+      "skirting_size": "Height × thickness (mm)",
       "skirting_add": "Add skirting board",
       "skirting_remove": "Remove the skirting board",
       "settings": "Settings",

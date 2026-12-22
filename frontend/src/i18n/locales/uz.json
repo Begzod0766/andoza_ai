@@ -1,5 +1,7 @@
 {
   "renderExperience": {
+    "makeVideo": "Video yaratish · 15 s",
+    "changeFormat": "Formatni tanlash",
     "revoked": "Havola bekor qilindi",
     "error": "Amal bajarilmadi. Smeta tanlansa, avval uni saqlang.",
     "shareLink": "Havola orqali ulashish",
@@ -1171,6 +1173,7 @@
       "reset_defaults": "Standartga qaytarish",
       "pattern": "Naqsh",
       "pattern_remove": "Naqshni olib tashlash",
+      "skirting_size": "Balandlik × qalinlik (mm)",
       "skirting_add": "Plintusni qo'shish",
       "skirting_remove": "Plintusni olib tashlash",
       "settings": "Sozlamalar",

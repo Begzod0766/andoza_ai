@@ -1,5 +1,7 @@
 {
   "renderExperience": {
+    "makeVideo": "Создать видео · 15 с",
+    "changeFormat": "Сменить формат",
     "revoked": "Ссылка отключена",
     "error": "Ошибка. Если выбрана смета, сначала сохраните её.",
     "shareLink": "Поделиться ссылкой",
@@ -1195,6 +1197,7 @@
       "reset_defaults": "Вернуть по умолчанию",
       "pattern": "Узор",
       "pattern_remove": "Убрать узор",
+      "skirting_size": "Высота × толщина (мм)",
       "skirting_add": "Добавить плинтус",
       "skirting_remove": "Убрать плинтус",
       "settings": "Настройки",

@@ -1,3 +1,4 @@
+import { SkirtingPreview } from "../SkirtingPreview";
 import { useId, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -190,7 +191,7 @@ export function SkirtingGroup({ compact = false }: { compact?: boolean }) {
   return (
     <div className={compact ? undefined : "mt-5"}>
       {!compact && <h3 className="text-sm font-semibold text-ink mb-2">{t("studio.shared.plintus")}</h3>}
-      <div className="grid grid-cols-4 gap-2">
+      <div className="grid grid-cols-3 gap-2">
         {profiles.map((def) => {
           const on = !off && active.def.id === def.id;
           return (
@@ -202,8 +203,8 @@ export function SkirtingGroup({ compact = false }: { compact?: boolean }) {
                 on ? "border-brand bg-brand/10" : "border-line hover:border-brand/40"
               }`}
             >
-              <TrimThumb def={def} />
-              <span className={`block mt-1 text-[10px] leading-tight ${on ? "text-accent font-semibold" : "text-ink-muted"}`}>
+              <SkirtingPreview def={def} />
+              <span className={`block mt-1 text-center text-xs leading-tight ${on ? "text-accent font-semibold" : "text-ink-muted"}`}>
                 {trimLabel(def)}
               </span>
             </button>
