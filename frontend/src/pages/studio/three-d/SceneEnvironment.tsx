@@ -1,4 +1,5 @@
-import { EffectComposer, N8AO, SMAA } from "@react-three/postprocessing";
+import { ToneMappingMode } from "postprocessing";
+import { EffectComposer, N8AO, SMAA, ToneMapping } from "@react-three/postprocessing";
 import type { SunState } from "@/lib/sunPosition";
 import { skyIntensity } from "@/lib/skyEnvironment";
 import { fitShadowFrustum } from "@/lib/shadowFrustum";
@@ -54,6 +55,8 @@ export function RealismEffects({ enabled }: { enabled: boolean }) {
         depthAwareUpsampling
       />
       <SMAA />
+      {/* EffectComposer disables the renderer's tone mapping. Match the direct canvas pass. */}
+      <ToneMapping mode={ToneMappingMode.NEUTRAL} />
     </EffectComposer>
   );
 }

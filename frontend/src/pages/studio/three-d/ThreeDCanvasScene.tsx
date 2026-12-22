@@ -1,3 +1,4 @@
+import { nextQualityLevel } from "./studioQuality";
 import i18n from "@/i18n";
 import { useRoomStages } from "@/features/studio/useStageView";
 import { drawnAt, type ItemStage } from "@/lib/stageView";
@@ -205,7 +206,7 @@ export function ThreeDCanvasScene({
   selectedLightId, selectLight,
   topMinDist, maxPolarAngle,
   cam, presetVersion, setPresetVersion,
-  setDpr, setDeclineCount, onSceneDrawn, sceneDrawn = true, paused = false,
+  setDeclineCount, onSceneDrawn, sceneDrawn = true, paused = false,
 }: {
   /** The estimate is open over the studio (lib/smetaOverlay): the scene stays mounted but draws
    *  no frames until it is shown again. */
@@ -307,7 +308,6 @@ export function ThreeDCanvasScene({
   setPresetVersion: Dispatch<SetStateAction<number>>;
   topMinDist: number;
   maxPolarAngle: number;
-  setDpr: Dispatch<SetStateAction<number | [number, number]>>;
   setDeclineCount: Dispatch<SetStateAction<number>>;
   /** Called once, on the first frame drawn with the room in it (the Studio tour waits for it). */
   onSceneDrawn?: () => void;
@@ -967,15 +967,8 @@ export function ThreeDCanvasScene({
       )}
 
       <PerformanceMonitor
-        onDecline={() => {
-          setDpr(1);
-          setDeclineCount(n => n + 1);
-        }}
-        onIncline={() => {
-          // Quality recovers after transient hitches (texture uploads etc.)
-          setDpr([1, 2]);
-          setDeclineCount(n => Math.max(0, n - 1));
-        }}
+        onDecline={() => setDeclineCount(n => nextQualityLevel(n, "decline"))}
+        onIncline={() => setDeclineCount(n => nextQualityLevel(n, "incline"))}
       />
 
       <Suspense fallback={null}>

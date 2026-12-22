@@ -237,9 +237,9 @@ export default function ThreeDPage() {
     sessionStorage.removeItem('uytamir-studio-entry-view');
   }, []);
   const [presetVersion, setPresetVersion] = useState(0);
-  const [dpr, setDpr] = useState<number | [number, number]>([1, 2]);
   // Two consecutive PerformanceMonitor declines required before killing shadows / composer
   const [declineCount, setDeclineCount] = useState(0);
+  const dpr: number | [number, number] = declineCount ? 1 : [1, 2];
   const showContactShadows = declineCount < 2;
   const useComposer = highQuality3d && declineCount < 2;
   const [toolMode, setToolMode] = useState<ToolMode>('select');
@@ -1553,7 +1553,6 @@ export default function ThreeDPage() {
             setPresetVersion={setPresetVersion}
             topMinDist={topMinDist}
             maxPolarAngle={maxPolarAngle}
-            setDpr={setDpr}
             setDeclineCount={setDeclineCount}
             onSceneDrawn={onSceneDrawn}
             sceneDrawn={sceneDrawn}
