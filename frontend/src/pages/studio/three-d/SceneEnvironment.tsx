@@ -172,7 +172,7 @@ export const SUN_SIZE = 15
 
 
 export function SceneLighting({
-  width, depth, height, highQuality, sun,
+  width, depth, height, highQuality, sun, gain = ROOM_LIGHT_GAIN,
 }: {
   width: number; depth: number; height: number; highQuality: boolean
   /**
@@ -181,6 +181,7 @@ export function SceneLighting({
    * the walkthrough still want, since neither offers a clock to set.
    */
   sun?: SunState
+  gain?: number
 }) {
   // No layer juggling here on purpose. Enabling a layer on `shadow.camera`
   // looks like it should let the shadow map see objects the view camera hides,
@@ -227,7 +228,7 @@ export function SceneLighting({
       {/* Warm low-angle directional "sun" for form-shading and realistic shadows */}
       <directionalLight
         color={sun ? sun.color : "#FFF3DE"}
-        intensity={(sun ? sun.intensity : SUN_INTENSITY) * ROOM_LIGHT_GAIN}
+        intensity={(sun ? sun.intensity : SUN_INTENSITY) * gain}
         position={position}
         // A set sun contributes nothing, so its shadow map is pure cost.
         castShadow={sun ? sun.isUp : true}
@@ -250,7 +251,7 @@ export function SceneLighting({
       {/* Cool sky-bounce fill light — scaled by daylight for time-of-day mood,
           on top of the flat floor below (so evening still looks like evening,
           it just never goes unreadable) */}
-      <hemisphereLight color={SKY_FILL_COLOR} groundColor={SKY_FILL_GROUND_COLOR} intensity={SKY_FILL_INTENSITY * daylight * ROOM_LIGHT_GAIN} />
+      <hemisphereLight color={SKY_FILL_COLOR} groundColor={SKY_FILL_GROUND_COLOR} intensity={SKY_FILL_INTENSITY * daylight * gain} />
       {/* Flat visibility floor, deliberately NOT scaled by daylight/sun angle:
           a wall facing away from the single directional "sun" used to fall
           back on 0.18*daylight alone and could read as near-black, which
@@ -265,13 +266,13 @@ export function SceneLighting({
           the value that actually moved that reading into a readable range.
           (History: that was under ACES. Since 2026-12-18 the screen is Neutral
           and the whole rig wears ROOM_LIGHT_GAIN — see lib/roomLightRig.) */}
-      <ambientLight color={AMBIENT_FILL_COLOR} intensity={AMBIENT_FILL_INTENSITY * ROOM_LIGHT_GAIN} />
+      <ambientLight color={AMBIENT_FILL_COLOR} intensity={AMBIENT_FILL_INTENSITY * gain} />
       {/* The wall shape fill (lib/roomLightRig): level, shadowless, one from each end of the z
           axis, so the walls facing ±z read a step brighter than those facing ±x and a corner
           never melts into one sheet — the job the paint colour used to be darkened for. Its
           target is the room's centre, three's default. */}
-      <directionalLight color="#FFFFFF" position={[0, 0, dist]} intensity={WALL_SHAPE_FILL_INTENSITY * ROOM_LIGHT_GAIN} />
-      <directionalLight color="#FFFFFF" position={[0, 0, -dist]} intensity={WALL_SHAPE_FILL_INTENSITY * ROOM_LIGHT_GAIN} />
+      <directionalLight color="#FFFFFF" position={[0, 0, dist]} intensity={WALL_SHAPE_FILL_INTENSITY * gain} />
+      <directionalLight color="#FFFFFF" position={[0, 0, -dist]} intensity={WALL_SHAPE_FILL_INTENSITY * gain} />
     </>
   );
 }
