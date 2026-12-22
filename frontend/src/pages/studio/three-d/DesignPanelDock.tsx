@@ -83,7 +83,7 @@ export function DesignPanelDock({
     : sheetCap(activePhase);
   return (
     <>
-    {showPanel && !menuOpen && !armedLightType && !plumbing && !planMode && <div aria-hidden="true" className="fixed inset-0 z-40 touch-none bg-black/15"
+    {showPanel && !menuOpen && !armedLightType && !plumbing && !planMode && <div aria-hidden="true" className="fixed inset-0 z-[29] touch-none bg-black/15"
       onPointerDown={e => e.stopPropagation()} onClick={() => setShowPanel(false)} />}
     <div
       data-testid="design-panel-mobile"
