@@ -1,7 +1,7 @@
 /**
  * Every stage's design panel is one bottom sheet (2026-12-07): on the phone the right half was ~187 px, so the
  * recent sections broke every label over 3–4 lines. The plumbing sheet (mobile QA 2026-11-09 #1) was already
- * right; now all stages use it, the 3D stays visible and touchable above it.
+ * right; now all stages use it, the 3D stays visible above it.
  */
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
@@ -41,11 +41,16 @@ describe('the design panel is a bottom sheet for every stage', () => {
     expect(header.contains(screen.getByRole('button', { name: /yopish|close|закрыть/i }))).toBe(true)
   })
 
-  // Mobile QA 2026-11-18 (#299): a full-screen catch layer over the 3D took every touch. No stage has one now:
-  // a tap on a wall above the sheet still selects it, and pipes can be dragged.
-  it.each(STAGES)('%s leaves the 3D above the sheet touchable', (phase) => {
-    const { container } = render(<DesignPanelDock {...props(phase)} />)
-    expect(container.querySelector('.fixed.inset-0')).toBeNull()
+  it.each(STAGES)('%s consumes outside taps except for live plumbing controls', (phase) => {
+    const setShowPanel = vi.fn()
+    const { container } = render(<DesignPanelDock {...props(phase)} setShowPanel={setShowPanel} />)
+    const backdrop = container.querySelector('.fixed.inset-0')
+    if (phase === 'quvurlar' || phase === 'jihozlar') {
+      expect(backdrop).toBeNull()
+    } else {
+      fireEvent.click(backdrop!)
+      expect(setShowPanel).toHaveBeenCalledWith(false)
+    }
   })
 
   it('the stages that put a finish on a surface stop lower, so the wall stays in view', () => {

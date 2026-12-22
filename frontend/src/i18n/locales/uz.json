@@ -1,5 +1,11 @@
 {
   "renderExperience": {
+    "discardDraft": "Saqlanmagan o‘zgarishlardan voz kechasizmi?",
+    "walkRender": "Renderda sayr",
+    "limit": "Bu yo‘nalishda chegara. Boshqa tomonga buriling yoki markazga qayting.",
+    "walkHint": "Bir nuqtadan olingan panorama. Siljish cheklangan va taxminiy.",
+    "walkModel": "3D modelda yurish",
+    "model": "3D model",
     "makeVideo": "Video yaratish · 15 s",
     "changeFormat": "Formatni tanlash",
     "revoked": "Havola bekor qilindi",

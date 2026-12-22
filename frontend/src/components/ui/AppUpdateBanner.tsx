@@ -25,7 +25,7 @@ export function AppUpdateBanner() {
   };
   return (
     <div
-      role="status"
+      role="status" data-update-banner=""
       className="fixed left-1/2 z-[1000] flex w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-3 rounded-full bg-brand px-4 py-2 text-sm text-white shadow-lg bottom-[calc(env(safe-area-inset-bottom)+11rem)]"
     >
       <span>{notSaved ? t("app_update.not_saved") : t("app_update.banner")}</span>

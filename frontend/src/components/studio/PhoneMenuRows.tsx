@@ -147,7 +147,7 @@ export function PhoneMenuRows({ roomId, stages, view, onPick, onOpenPanel, onFul
             <Chevron open={open === 'name'} />
           </button>
           {open === 'name' && (
-            <form className="flex gap-2 px-2 pb-2" onSubmit={(e) => { e.preventDefault(); saveName() }}>
+            <form data-unsaved={nameDraft !== (name ?? "") || undefined} className="flex gap-2 px-2 pb-2" onSubmit={(e) => { e.preventDefault(); saveName() }}>
               <input autoFocus value={nameDraft} maxLength={60} aria-label={t('rooms.name_label')}
                 onChange={(e) => setNameDraft(e.target.value)}
                 className="h-10 min-w-0 flex-1 rounded-lg border border-line bg-card-soft px-3 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-brand" />

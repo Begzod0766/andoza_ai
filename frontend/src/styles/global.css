@@ -546,3 +546,9 @@ textarea,
     max-height: none;
   }
 }
+
+/* Keep the update action out of a Studio gesture or modal. It returns on close. */
+body:has(.studio-no-select):has([role="dialog"]:not([aria-hidden="true"]), [data-studio-popup], [data-radial-exempt].translate-y-0) [data-update-banner] {
+  visibility: hidden;
+  pointer-events: none;
+}

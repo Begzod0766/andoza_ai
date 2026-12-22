@@ -1,3 +1,4 @@
+import { useDismissSwipe } from "@/components/studio/StudioDismiss"
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import * as RadixDialog from '@radix-ui/react-dialog'
@@ -16,6 +17,7 @@ interface DialogProps {
   /** Follow the app's day/night theme (the default); false keeps the old fixed white sheet. */
   themed?: boolean
   /** No ✕: a question that must be answered with one of its own buttons. */
+  swipeToClose?: boolean
   hideClose?: boolean
 }
 
@@ -32,7 +34,8 @@ interface DialogProps {
  * </Dialog>
  * ```
  */
-export function Dialog({ open, onOpenChange, title, description, children, className, themed = true, hideClose = false }: DialogProps) {
+export function Dialog({ open, onOpenChange, title, description, children, className, themed = true, hideClose = false, swipeToClose = false }: DialogProps) {
+  const swipe = useDismissSwipe(() => onOpenChange(false))
   const { t } = useTranslation()
   return (
     <RadixDialog.Root open={open} onOpenChange={onOpenChange}>
@@ -50,7 +53,7 @@ export function Dialog({ open, onOpenChange, title, description, children, class
             className,
           )}
         >
-          <div className="flex items-start justify-between px-5 pt-5">
+          <div {...(swipeToClose ? swipe : {})} className={cn("flex items-start justify-between px-5 pt-5", swipeToClose && "touch-none")}>
             <div>
               <RadixDialog.Title className={cn('text-base font-semibold', themed ? 'font-extrabold text-ink' : 'text-neutral-900')}>
                 {title}

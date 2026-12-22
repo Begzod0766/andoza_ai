@@ -1,3 +1,4 @@
+import { useDismissSwipe, MenuBackdrop } from "@/components/studio/StudioDismiss"
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { saveRoomDesign } from "./saveRoomDesign";
 import { useViewLockStore } from "@/store/viewLockStore";
@@ -240,6 +241,7 @@ export default function StudioPage() {
   // feedback, and RoomSettingsSheet's confirm-before-destructive-action
   // pattern for revoke.
   const [sharePopoverOpen, setSharePopoverOpen] = useState(false);
+  const shareSwipe = useDismissSwipe(() => setSharePopoverOpen(false))
   const [shareToken, setShareToken] = useState<string | null>(null);
   const [shareBusy, setShareBusy] = useState(false);
   const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'error'>('idle');
@@ -1047,6 +1049,7 @@ export default function StudioPage() {
                   <span>{t("studio.page.xonani_ochirish")}</span>
                 </button>
             </StudioMenu>
+              {sharePopoverOpen && <MenuBackdrop close={() => setSharePopoverOpen(false)} />}
               {sharePopoverOpen && (
                 <div
                   ref={sharePopoverRef}
@@ -1055,12 +1058,12 @@ export default function StudioPage() {
                   aria-labelledby="share-popover-title"
                   className="absolute right-0 top-12 bg-card text-ink rounded-lg shadow-panel border border-line z-50 w-72 p-3"
                 >
-                  <div className="flex items-center justify-between mb-2">
+                  <div {...shareSwipe} className="flex touch-none items-center justify-between mb-2">
                     <p id="share-popover-title" className="text-xs font-semibold text-ink">{t('studio.page.ulashish_havolasi')}</p>
                     <button
                       ref={shareCloseButtonRef}
                       onClick={() => setSharePopoverOpen(false)}
-                      className="text-ink-muted hover:text-ink text-sm leading-none"
+                      className="size-11 text-ink-muted hover:text-ink text-sm leading-none"
                       aria-label={t("common.yopish")}
                     >
                       ✕

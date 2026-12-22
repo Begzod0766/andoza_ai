@@ -1,3 +1,4 @@
+import { useDismissSwipe } from "@/components/studio/StudioDismiss"
 import { useEffect, useMemo, useRef, useState } from "react";
 import { formatDecimal } from "@/lib/utils";
 import { useTranslation } from "react-i18next";
@@ -103,6 +104,14 @@ export function NewRoomSheet({ isOpen, side, defaultHeightMm, busy, onClose, onC
 
   // Fresh defaults each time it opens: the sheet is a one-shot decision, and
   // last time's numbers are not a better starting point than the flat's own.
+  const changed = name !== (title ?? '') || Object.keys(drafts).length > 0 ||
+    dims.widthMm !== NEW_ROOM_DEFAULT_MM.width || dims.depthMm !== NEW_ROOM_DEFAULT_MM.depth ||
+    dims.heightMm !== clampRoomDimension(defaultHeightMm ?? NEW_ROOM_DEFAULT_MM.height, 'height') ||
+    dims.wallThicknessMm !== NEW_ROOM_DEFAULT_MM.wallThickness
+  const dismiss = () => { if (!busy && (!changed || window.confirm(t("renderExperience.discardDraft")))) onClose() }
+  const swipe = useDismissSwipe(dismiss)
+  const dismissRef = useRef(dismiss)
+  dismissRef.current = dismiss
   useEffect(() => {
     if (!isOpen) return;
     setDims({
@@ -117,7 +126,7 @@ export function NewRoomSheet({ isOpen, side, defaultHeightMm, busy, onClose, onC
   useEffect(() => {
     if (!isOpen) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') { onClose(); return; }
+      if (e.key === 'Escape') { dismissRef.current(); return; }
       if (panelRef.current) trapTabKey(e, panelRef.current);
     };
     window.addEventListener('keydown', onKey);
@@ -161,7 +170,7 @@ export function NewRoomSheet({ isOpen, side, defaultHeightMm, busy, onClose, onC
   return (
     <div
       className="fixed inset-0 z-[340] flex items-center justify-center bg-black/40 px-4"
-      onPointerDown={(e) => { if (e.target === e.currentTarget) onClose(); }}
+      onClick={(e) => { if (e.target === e.currentTarget) dismiss(); }}
     >
       <div
         ref={panelRef}
@@ -171,7 +180,8 @@ export function NewRoomSheet({ isOpen, side, defaultHeightMm, busy, onClose, onC
         className="w-full max-w-[340px] rounded-2xl bg-white shadow-2xl ring-1 ring-black/5 overflow-hidden"
         onPointerDown={(e) => e.stopPropagation()}
       >
-        <div className="px-4 pt-4 pb-2">
+        <div {...swipe} className="relative touch-none pl-4 pr-14 pt-4 pb-2">
+          <button type="button" disabled={busy} aria-label={t("common.yopish")} className="absolute right-1 top-1 size-11" onClick={dismiss}>✕</button>
           {title !== undefined ? (
             <input
               value={name}
@@ -288,7 +298,7 @@ export function NewRoomSheet({ isOpen, side, defaultHeightMm, busy, onClose, onC
 
         <div className="flex gap-2 p-4 pt-3">
           <button
-            onClick={onClose}
+            onClick={dismiss}
             className="flex-1 h-11 rounded-xl bg-[#EDEEF1] text-[14px] font-bold text-gray-700"
           >
             {t('common.bekor')}

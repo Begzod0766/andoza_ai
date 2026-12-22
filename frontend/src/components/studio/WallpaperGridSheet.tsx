@@ -1,3 +1,4 @@
+import { useDismissSwipe } from "@/components/studio/StudioDismiss"
 /**
  * WallpaperGridSheet — every wallpaper at once, opened from the middle of the wall's Oboy ring
  * (2026-12-17). The ring turns past five papers at a time and there are ~130 of them: here they are
@@ -54,6 +55,7 @@ interface Props {
 
 export default function WallpaperGridSheet({ wallpapers, markedId, onPick, onPickAll, onClose }: Props) {
   const { t } = useTranslation()
+  const swipe = useDismissSwipe(onClose)
   const [query, setQuery] = useState('')
   const kind = t('studio.radial.oboy')
   const shown = useMemo(() => filterWallpapers(wallpapers, query, kind), [wallpapers, query, kind])
@@ -68,7 +70,7 @@ export default function WallpaperGridSheet({ wallpapers, markedId, onPick, onPic
       <div className="absolute inset-0 bg-black/40" onClick={onClose} data-testid="wp-grid-backdrop" />
       {/* A fixed height: one that followed the results moved the search field under a typing thumb. */}
       <div className="relative flex h-[82vh] flex-col rounded-t-2xl bg-white shadow-2xl animate-[wpsheetup_160ms_ease-out]">
-        <div className="flex items-center gap-2 px-4 pb-2 pt-3">
+        <div {...swipe} className="touch-none flex items-center gap-2 px-4 pb-2 pt-3">
           <h2 className="flex-1 text-[15px] font-bold text-gray-900">
             {title} <span className="font-semibold text-gray-400">{wallpapers.length}</span>
           </h2>

@@ -37,6 +37,7 @@ export function ShopInquiryDialog({
   const [sent, setSent] = useState(false);
 
   function close(next: boolean) {
+    if (!next && (sending || (!sent && message.trim() && !window.confirm(t("renderExperience.discardDraft"))))) return;
     if (!next) {
       setMessage("");
       setError(null);
@@ -65,7 +66,7 @@ export function ShopInquiryDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={close} title={t("studio.inquiry.title")} description={storeName ?? undefined}>
+    <Dialog swipeToClose open={open} onOpenChange={close} title={t("studio.inquiry.title")} description={storeName ?? undefined}>
       {sent ? (
         <div className="space-y-4">
           <p role="status" className="text-sm text-ink">{t("studio.inquiry.sent")}</p>

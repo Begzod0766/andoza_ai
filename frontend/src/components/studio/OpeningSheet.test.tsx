@@ -105,7 +105,7 @@ describe('OpeningSheet', () => {
     expect(onClose).toHaveBeenCalledTimes(2)
   })
 
-  it('has no backdrop and stays short enough to leave the opening in view', () => {
+  it('stays short enough to leave the opening in view', () => {
     render(<OpeningSheet sel={{ wallId: 'C', elId: 'w1' }} onClose={() => {}} onMove={() => {}} />)
     const sheet = screen.getByTestId('opening-sheet')
     expect(sheet.className).toMatch(/max-h-\[(4[0-5]|3\d)vh\]/)

@@ -1,5 +1,11 @@
 {
   "renderExperience": {
+    "discardDraft": "Discard unsaved changes?",
+    "walkRender": "Walk in render",
+    "limit": "Movement limit reached. Turn or return to the centre.",
+    "walkHint": "Single viewpoint panorama. Movement is limited and approximate.",
+    "walkModel": "Walk in 3D model",
+    "model": "3D model",
     "makeVideo": "Create video · 15 s",
     "changeFormat": "Change format",
     "revoked": "Link revoked",

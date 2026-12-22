@@ -392,7 +392,7 @@ const YAW_KEEP = 0.85
 const YAW_TIE = 0.02
 
 /** How far from `p` a ray along `d` (unit) runs before it meets the outline, mm; 0 if never. */
-function sightline(p: PlanPoint, d: { x: number; z: number }, outline: Outline): number {
+export function sightline(p: PlanPoint, d: { x: number; z: number }, outline: Outline): number {
   let best = Infinity
   const n = outline.length
   for (let i = 0; i < n; i++) {

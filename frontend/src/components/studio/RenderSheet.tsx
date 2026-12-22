@@ -1,3 +1,5 @@
+import { roomWalk } from "@/lib/renderWalk"
+import { useDismissSwipe } from "@/components/studio/StudioDismiss"
 import { RenderLink } from "@/components/studio/RenderLink"
 import { RenderProducts, productPins } from "./RenderProducts"
 import { RenderTools, chip } from "./RenderTools"
@@ -326,8 +328,10 @@ export function RenderSheet({
   const daylight = useRoomStore((s) => hasDaylight(s.geometry.walls))
   const moods = moodsFor(LIGHTING_MOODS, daylight)
 
+  const dismiss = () => { if (!busy) onOpenChange(false) }
+  const swipe = useDismissSwipe(dismiss)
   return (
-    <Dialog.Root open={open} onOpenChange={onOpenChange}>
+    <Dialog.Root open={open} onOpenChange={next => next ? onOpenChange(true) : dismiss()}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-[70] bg-black/50 backdrop-blur-sm" />
         <Dialog.Content
@@ -343,7 +347,7 @@ export function RenderSheet({
           ].join(" ")}
           style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
         >
-          <div className="flex items-start justify-between gap-3 shrink-0 px-4 pt-4">
+          <div {...swipe} className="touch-none flex items-start justify-between gap-3 shrink-0 px-4 pt-4">
             <div className="flex items-start gap-3">
               <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-brand/10 text-brand">
                 <Sparkle />
@@ -355,7 +359,7 @@ export function RenderSheet({
                 </Dialog.Description>
               </div>
             </div>
-            <Dialog.Close
+            <Dialog.Close disabled={busy}
               aria-label={t("common.yopish")}
               className="-mr-2 -mt-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-600"
             >
@@ -427,11 +431,17 @@ export function RenderSheet({
             {preview && !done && !busy && <a href={preview} download="andoza-3d.jpg" className={chip + " grid place-items-center"}>{t("renderExperience.saveShot")}</a>}
             {done && !busy && <>
               <RenderTools key={current.key} src={current.url} lens={current.panorama ? lens : undefined} />
-              {onExplore && <div className="grid grid-cols-3 gap-2">
-                <button className={chip} aria-pressed={products} onClick={() => { setProducts(!products); pick("") }}>{t("renderExperience.items")}</button>
-                <button className={chip} onClick={() => onExplore("walk")}>{t("renderExperience.walk")}</button>
-                <button className={chip} onClick={() => onExplore("top")}>{t("renderExperience.top")}</button>
-              </div>}
+              <div className="flex gap-2">
+                {current.panorama && <RenderWalk key={current.key} src={current.url} />}
+                {onExplore && <button className={chip + " flex-1"} aria-pressed={products} onClick={() => { setProducts(!products); pick("") }}>{t("renderExperience.items")}</button>}
+              </div>
+              {onExplore && <details>
+                <summary className="cursor-pointer py-3 text-sm font-semibold text-gray-800">{t("renderExperience.model")}</summary>
+                <div className="flex gap-2">
+                  <button className={chip} onClick={() => onExplore("walk")}>{t("renderExperience.walkModel")}</button>
+                  <button className={chip} onClick={() => onExplore("top")}>{t("renderExperience.top")}</button>
+                </div>
+              </details>}
               {pins && (pins.length ? <RenderProducts key={selected} pins={pins} selected={selected} pick={pick} roomId={roomId} edited={() => onOpenChange(false)} /> : <p>{t("renderExperience.empty")}</p>)}
               <RenderLink key={"link" + current.key} renderKey={current.key} room={roomId} />
             </>}
@@ -590,4 +600,28 @@ export function RenderSheet({
       </Dialog.Portal>
     </Dialog.Root>
   )
+}
+
+function RenderWalk({ src }: { src: string }) {
+  const { t } = useTranslation()
+  const [walk, setWalk] = useState<ReturnType<typeof roomWalk> | null>(null)
+  const title = t("renderExperience.walkRender")
+  const swipe = useDismissSwipe(() => setWalk(null))
+  return <Dialog.Root open={!!walk} onOpenChange={open => setWalk(open ? roomWalk() : null)}>
+    <Dialog.Trigger className={chip + " flex-1"}>{title}</Dialog.Trigger>
+    <Dialog.Portal>
+      <Dialog.Overlay className="fixed inset-0 z-[110] bg-black" />
+      <Dialog.Content className="fixed inset-0 z-[111] flex flex-col bg-slate-950 text-white"
+        style={{ paddingTop: "env(safe-area-inset-top)", paddingBottom: "env(safe-area-inset-bottom)" }}>
+        <div {...swipe} className="flex touch-none items-center justify-between px-4 py-2">
+          <div>
+            <Dialog.Title className="text-base font-semibold">{title}</Dialog.Title>
+            <Dialog.Description className="text-xs text-slate-300">{t("renderExperience.walkHint")}</Dialog.Description>
+          </div>
+          <Dialog.Close aria-label={t("common.yopish")} className="size-11 shrink-0 rounded-full bg-white/10">✕</Dialog.Close>
+        </div>
+        {walk && <PanoramaViewer walk={walk} src={src} alt={title} className="min-h-0 flex-1" />}
+      </Dialog.Content>
+    </Dialog.Portal>
+  </Dialog.Root>
 }

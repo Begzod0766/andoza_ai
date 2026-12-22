@@ -269,7 +269,7 @@ describe('where the ring opens', () => {
    *  `[1]` is the centre slot, which is the one a thumb hits without aiming. */
   function squareOn(): string[] {
     return [...document.querySelectorAll('button')]
-      .filter((b) => Number(b.style.opacity || 1) > 0.9)
+      .filter((b) => b.style.opacity !== "" && Number(b.style.opacity) > 0.9)
       .map((b) => nameOf(b))
   }
 
@@ -391,7 +391,7 @@ describe('a ring opened by the stage', () => {
     key: `k${i}`, label: l, icon: RadialIcons.socket, onSelect: () => {},
   }))
   const centre = () => [...document.querySelectorAll('button')]
-    .filter((b) => Number(b.style.opacity || 1) > 0.9).map((b) => nameOf(b))[1]
+    .filter((b) => b.style.opacity !== "" && Number(b.style.opacity) > 0.9).map((b) => nameOf(b))[1]
 
   it('opens turned to the stage\'s item, over what was last picked', () => {
     useLastChoiceStore.setState({ choices: { wall: 'k2' } })
@@ -436,9 +436,9 @@ describe('the room ring before it is turned', () => {
     children: [{ key: `${l.toLowerCase()}:leaf`, label: `${l} leaf`, icon: RadialIcons.paint, onSelect: () => {} }],
   }))
   const visible = () => [...document.querySelectorAll('button')]
-    .filter((b) => Number(b.style.opacity || 1) > 0.05).map((b) => nameOf(b))
+    .filter((b) => b.style.opacity !== "" && Number(b.style.opacity) > 0.05).map((b) => nameOf(b))
   const squareOn = () => [...document.querySelectorAll('button')]
-    .filter((b) => Number(b.style.opacity || 1) > 0.9).map((b) => nameOf(b))
+    .filter((b) => b.style.opacity !== "" && Number(b.style.opacity) > 0.9).map((b) => nameOf(b))
   const show = (memoryScope?: string) =>
     render(<SurfaceRadialMenu x={200} y={400} surface="wall" items={roomItems()} onClose={() => {}} memoryScope={memoryScope} />)
 
@@ -497,6 +497,15 @@ describe('buttons never overlap', () => {
       cleanup()
     })
   }
+})
+
+it('closes the radial menu from its centre without applying an item', () => {
+  const onClose = vi.fn()
+  const pick = vi.fn()
+  render(<SurfaceRadialMenu x={200} y={420} surface="wall" items={buildItems(pick, pick)} onClose={onClose} />)
+  tap(screen.getByRole('button', { name: 'Yopish' }))
+  expect(onClose).toHaveBeenCalledOnce()
+  expect(pick).not.toHaveBeenCalled()
 })
 
 it('shows skirting dimensions without clipping the model code and keeps the choices open', () => {

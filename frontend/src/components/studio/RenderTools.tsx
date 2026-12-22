@@ -1,3 +1,4 @@
+import { useDismissSwipe } from "@/components/studio/StudioDismiss"
 import * as Dialog from "@radix-ui/react-dialog"
 import { Images, Video, Columns2, X, RectangleHorizontal, RectangleVertical, Download } from "lucide-react"
 import { useCallback, useEffect, useRef, useState } from "react"
@@ -93,6 +94,7 @@ export function RenderTools({ lens, src, guest = false }: {
       await navigator.share({ files: [file] })
     } catch (err) { if ((err as Error).name !== "AbortError") setError(true) }
   }
+  const swipe = useDismissSwipe(() => { if (percent === null) setPanel("") })
   const actions = [
     { id:"photos", label:t("renderExperience.photos"), icon: Images },
     ...(lens ? [{ id:"video", label:t("renderExperience.video"), icon: Video }] : []),
@@ -136,16 +138,16 @@ export function RenderTools({ lens, src, guest = false }: {
       </div>}
     </>}
     <Dialog.Root open={panel === "video"} onOpenChange={open => {
-      if (!open) { job.current?.abort(); setPanel(""); setError(false) }
+      if (!open && percent === null) { setPanel(""); setError(false) }
     }}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-[110] bg-black/80" />
         <Dialog.Content aria-describedby={undefined}
           className="fixed inset-0 z-[111] flex h-[100dvh] flex-col overflow-y-auto bg-slate-950 text-white outline-none"
           style={{ paddingTop:"env(safe-area-inset-top)", paddingBottom:"env(safe-area-inset-bottom)" }}>
-          <div className="flex shrink-0 items-center justify-between px-4 py-1">
+          <div {...swipe} className="flex touch-none shrink-0 items-center justify-between px-4 py-1">
             <Dialog.Title className="flex items-center gap-2 text-base font-semibold"><Video size={20} aria-hidden />{t("renderExperience.video")}</Dialog.Title>
-            <Dialog.Close aria-label={t("common.yopish")} className="grid h-11 w-11 place-items-center rounded-full bg-white/10"><X size={20} /></Dialog.Close>
+            <Dialog.Close disabled={percent !== null} aria-label={t("common.yopish")} className="grid h-11 w-11 place-items-center rounded-full bg-white/10"><X size={20} /></Dialog.Close>
           </div>
           <div className="relative min-h-36 flex-1 bg-black">
             <canvas aria-hidden className="absolute inset-0 h-full w-full object-contain" hidden={!!movie && percent === null}

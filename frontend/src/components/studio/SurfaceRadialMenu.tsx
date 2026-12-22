@@ -1,3 +1,4 @@
+import { useDismissSwipe } from "@/components/studio/StudioDismiss"
 import { SkirtingPreview } from './SkirtingPreview'
 import { roomSkirting, resolveTrim, trimProfilesOf } from '@/lib/trimProfiles'
 import { useRoomStore } from '@/store/roomStore'
@@ -26,7 +27,7 @@ import { angleAt, arcSlots, slotsFromAngleDelta, wrapArcOffset } from '@/lib/arc
 import { isDoubleTap, nextTapRecord, type TapRecord } from '@/lib/doubleTapSelect'
 import { ringOpeningOffset } from '@/lib/lastChoice'
 import { useLastChoiceStore } from '@/store/lastChoiceStore'
-import { tapThrough } from '@/lib/tapThrough'
+
 import { nativeTapOff } from '@/lib/nativeTapOff'
 import { ARC_LABEL, arcLabelFit, arcLabelPx } from './arcLabel'
 import { ArcLabelText } from './ArcLabelText'
@@ -200,6 +201,7 @@ function shownFor(trail: RadialItem[], items: RadialItem[]): RadialItem[] {
 export default function SurfaceRadialMenu({ x, y, surface, items, onClose, onDismiss, openOn, memoryScope }: Props) {
   const { t, i18n } = useTranslation()
   const dismiss = onDismiss ?? onClose
+  const dismissSwipe = useDismissSwipe(() => dismiss())
   /** The path drilled into, deepest last — a stack rather than a single item
    *  because a choice can lead to another (a tile size, then its texture). */
   const [trail, setTrail] = useState<RadialItem[]>([])
@@ -338,7 +340,7 @@ export default function SurfaceRadialMenu({ x, y, surface, items, onClose, onDis
 
   if (shown.some(item => item.key === 'skirting:none')) {
     return (
-      <div ref={layerRef} className="fixed inset-0 z-[300] flex items-end justify-center"
+      <div ref={layerRef} className="fixed inset-0 z-[300] bg-black/15 flex items-end justify-center"
         onPointerUp={e => { if (e.target === e.currentTarget) dismiss() }}>
         <SkirtingPicker items={shown} close={() => dismiss()} back={drill ? () => {
           const parent = trail.slice(0, -1)
@@ -357,7 +359,7 @@ export default function SurfaceRadialMenu({ x, y, surface, items, onClose, onDis
   return (
     <div
       ref={layerRef}
-      className="fixed inset-0 z-[300]"
+      data-studio-popup="" className="fixed inset-0 z-[300]"
       // Backdrop: any tap outside the buttons dismisses. Pointerdown (not click)
       // so it also cancels an in-progress camera gesture cleanly.
       onPointerDown={(e) => { e.stopPropagation(); onTurnStart(e) }}
@@ -365,11 +367,9 @@ export default function SurfaceRadialMenu({ x, y, surface, items, onClose, onDis
       onPointerUp={(e) => {
         e.stopPropagation()
         // A turn that happened to start on the backdrop must not also dismiss.
-        // A tap closes the ring and goes on to the button under it (Undo, the stage pill): it used
-        // to stop here, so the first tap only closed the ring (phone QA 2026-12-02 W1).
+        // A dismissal must never press a control behind the ring.
         if (!onTurnEnd()) {
           dismiss({ x: e.clientX, y: e.clientY })
-          tapThrough(e.clientX, e.clientY, e.currentTarget)
         }
       }}
       onContextMenu={(e) => e.preventDefault()}
@@ -431,17 +431,18 @@ export default function SurfaceRadialMenu({ x, y, surface, items, onClose, onDis
         document.body,
       )}
       {/* Centre chip naming the surface */}
-      <div
-        className="absolute px-2 py-0.5 rounded-full bg-brand text-white text-[10px] font-bold shadow"
+      {!centreOpen && <button type="button" {...dismissSwipe}
+        onPointerDown={e => e.stopPropagation()} onPointerUp={e => e.stopPropagation()}
+        onClick={() => dismiss()} aria-label={t("common.yopish")}
+        className="absolute flex min-h-11 touch-none items-center gap-1 rounded-full bg-brand px-3 text-xs font-semibold text-white shadow"
         style={{
           left: ax,
-          top: ay + 16,
+          top: Math.min(ay + 16, window.innerHeight - layerBottom - 50),
           transform: 'translate(-50%, 0)',
-          pointerEvents: 'none',
         }}
       >
-        {drill?.childLabel ?? drill?.label ?? t(SURFACE_LABEL[surface])}
-      </div>
+        {drill?.childLabel ?? drill?.label ?? t(SURFACE_LABEL[surface])} <X size={16} aria-hidden />
+      </button>}
 
       {placed.map(({ item, key, deg, edge, opacity, scale }) => {
         if (!item) return null
@@ -677,10 +678,11 @@ function SkirtingPicker({ items, close, back, select }: {
   const off = roomSkirting({ skirting, floorType }, bathroom) === null
   const active = resolveTrim(skirting, 'skirting')
   const none = items.find(item => item.key === 'skirting:none')
+  const swipe = useDismissSwipe(close)
   const title = t('studio.shared.plintus')
   return (
     <section role="dialog" aria-label={title} className="max-h-[56dvh] w-full max-w-md overflow-y-auto overscroll-contain rounded-t-3xl bg-white px-3 pb-[max(12px,env(safe-area-inset-bottom))] text-gray-900 shadow-xl">
-      <div className="sticky top-0 z-10 flex items-center gap-2 bg-white py-2">
+      <div {...swipe} className="sticky top-0 z-10 flex touch-none items-center gap-2 bg-white py-2">
         {back && <button type="button" aria-label={t('renderExperience.back')} className="grid size-11 place-items-center" onClick={back}><ChevronLeft /></button>}
         <div className="flex-1">
           <h3 className="text-base font-semibold">{title}</h3>

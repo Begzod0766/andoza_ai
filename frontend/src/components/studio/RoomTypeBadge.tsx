@@ -1,3 +1,4 @@
+import { MenuHeader, MenuBackdrop } from "@/components/studio/StudioDismiss"
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { guessRoomType } from '@/lib/roomType'
@@ -80,12 +81,14 @@ export function RoomTypeBadge({ roomId, readOnly = false, className, tourId }: {
           {t('rooms.type_choose')}
         </button>
       )}
+      {open && <MenuBackdrop close={() => setOpen(false)} />}
       {open && (
         <div
           role="dialog"
           aria-label={t('rooms.type_choose')}
           className="absolute left-0 top-full z-40 mt-2 w-60 max-w-[calc(100vw-2rem)] rounded-2xl border border-line bg-card p-3 text-ink shadow-lg"
         >
+          <MenuHeader title={t("rooms.type_choose")} close={() => setOpen(false)} />
           <RoomTypePicker roomId={roomId} themed onPicked={() => setOpen(false)} />
         </div>
       )}

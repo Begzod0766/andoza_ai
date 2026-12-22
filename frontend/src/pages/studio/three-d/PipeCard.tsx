@@ -1,3 +1,4 @@
+import { useDismissSwipe, MenuBackdrop } from "@/components/studio/StudioDismiss"
 import { useEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
@@ -99,6 +100,7 @@ export function PipeCardBody({ sel }: { sel: PipeSel }) {
     if (closes) usePipeSelection.getState().select(null);
   };
   useEffect(() => { if (!opts) usePipeSelection.getState().select(null); }, [opts]);
+  const swipe = useDismissSwipe(close)
   if (!opts) return null;
 
   const group = sel.group;
@@ -119,7 +121,7 @@ export function PipeCardBody({ sel }: { sel: PipeSel }) {
 
   return (
     <div className="flex flex-col gap-2 text-left" style={{ whiteSpace: "normal" }}>
-      <div className="flex items-center justify-between gap-2">
+      <div {...swipe} className="flex touch-none items-center justify-between gap-2">
         <p style={{ margin: 0, fontSize: 13, fontWeight: 700, color: "#111827" }}>{title}</p>
         <button type="button" aria-label={t("common.yopish")} onPointerDown={() => { pressedOn.current = sel; tapNote("card-x-press", sel.key); }} onClick={close}
           className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[16px] leading-none text-[#6B7280]">✕</button>
@@ -195,13 +197,14 @@ export function PipeCardSheet() {
   if (!sel) return null;
   return (
     <div className="pointer-events-none absolute inset-x-3 bottom-3 flex justify-center" style={{ zIndex: PIPE_SHEET_Z }}>
+      <MenuBackdrop close={() => usePipeSelection.getState().select(null)} />
       <div
         role="dialog"
         data-tapdebug-zone="pipe-card"
         // The hold-to-delete menu keeps off this card, as off a fixture's.
         data-hold-avoid=""
         onPointerDown={(e) => e.stopPropagation()}
-        className="pointer-events-auto w-full max-w-[380px] overflow-y-auto"
+        className="pointer-events-auto relative z-10 w-full max-w-[380px] overflow-y-auto"
         // touch-action stops at a scroll container, so the body's «manipulation» (#372) does not reach in here: without
         // its own, iOS held every tap in the card for a possible double tap, and the ✕'s click came late or never
         // while the next tap was swallowed (phone QA #414 3a).

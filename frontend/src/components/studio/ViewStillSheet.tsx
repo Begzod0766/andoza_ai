@@ -1,3 +1,4 @@
+import { useDismissSwipe } from "@/components/studio/StudioDismiss"
 import * as Dialog from "@radix-ui/react-dialog"
 import { useTranslation } from "react-i18next"
 
@@ -83,6 +84,7 @@ export async function saveStill(blob: Blob, filename: string): Promise<"shared" 
  */
 export function ViewStillSheet({ still, onClose }: { still: ViewStill | null; onClose(): void }) {
   const { t } = useTranslation()
+  const swipe = useDismissSwipe(onClose)
   return (
     <Dialog.Root open={!!still} onOpenChange={(open) => { if (!open) onClose() }}>
       <Dialog.Portal>
@@ -95,7 +97,7 @@ export function ViewStillSheet({ still, onClose }: { still: ViewStill | null; on
           ].join(" ")}
           style={{ paddingBottom: "max(1.5rem, env(safe-area-inset-bottom))" }}
         >
-          <div className="flex items-start justify-between gap-3">
+          <div {...swipe} className="touch-none flex items-start justify-between gap-3">
             <div>
               <Dialog.Title className="text-base font-semibold text-gray-900">
                 {still && still.station == null ? t("render.kadr.sarlavha_korinish") : t("render.kadr.sarlavha", { n: still?.station ?? 1 })}

@@ -1,3 +1,4 @@
+import { MenuBackdrop } from "@/components/studio/StudioDismiss"
 import { useEffect, useState } from "react";
 import { CameraList, type CameraViewProps } from "./CameraBar";
 import { AiDesignerButton, CameraButton, LockButton, ResetViewButton } from "./CanvasButtons";
@@ -60,6 +61,16 @@ export function useResetFitsHeader(slot: HTMLElement | null | undefined): boolea
  * header's own buttons. The paid button sits behind a camera (Render), not here.
  */
 export function PhoneTopTools(p: PhoneTopToolsProps) {
+  useEffect(() => {
+    if (!p.listOpen) return
+    const escape = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return
+      e.stopPropagation()
+      p.onToggleList()
+    }
+    window.addEventListener("keydown", escape, true)
+    return () => window.removeEventListener("keydown", escape, true)
+  }, [p.listOpen, p.onToggleList])
   const showReset = !p.resetInMenu && showsResetView(p);
   return (
     <div data-testid="phone-top-tools" className="flex items-center gap-2">
@@ -72,10 +83,13 @@ export function PhoneTopTools(p: PhoneTopToolsProps) {
           tourId="camera"
         />
         {p.listOpen && (
-          <CameraList
+          <>
+          <MenuBackdrop close={p.onToggleList} />
+          <CameraList onClose={p.onToggleList}
             place="fixed inset-x-3 top-[5.5rem]" onPick={p.onPick} panorama={p.panorama} cameraStation={p.cameraStation}
             view={p.view} onView={p.onView} showViews={p.showViews} onSnapshot={p.onSnapshot} onRender={p.onRender}
           />
+          </>
         )}
       </div>
       {!p.viewLocked && <AiDesignerButton onClick={p.onOpenAi} tourId="ai" />}

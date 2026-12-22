@@ -192,7 +192,7 @@ describe('the camera list: ready views and picture cameras', () => {
 
   it('every list button is at least 44 px', () => {
     renderList()
-    for (const b of within(list()).getAllByRole('button')) expect(b.className).toMatch(/\b(h-11|w-11)\b/)
+    for (const b of within(list()).getAllByRole('button')) expect(b.className).toMatch(/\b(h-11|w-11|min-h-16)\b/)
   })
 })
 
