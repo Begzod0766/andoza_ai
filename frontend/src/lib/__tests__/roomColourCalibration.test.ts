@@ -9,6 +9,7 @@ import {
   ROOM_DAYLIGHT_LAMP_GAIN,
   ROOM_LIGHT_GAIN,
   ROOM_WHITE_SCREEN_GAIN,
+  STUDIO_DAYLIGHT_GAIN,
   luminance,
   referenceFloorIrradiance,
   referenceWallIrradiance,
@@ -166,5 +167,17 @@ describe('the room light calibration', () => {
     expect(corner).toBeGreaterThan(0.95)
     // ...and the pool still shows: the middle stays visibly brighter than the corner.
     expect(middle - corner).toBeGreaterThan(0.05)
+  })
+})
+
+describe('Studio daylight preview', () => {
+  it('keeps light wallpaper detail and leaves headroom on white furniture', () => {
+    for (const shape of [0, 1]) {
+      const wall = referenceWallIrradiance(SKY_SUN_ALTITUDE_DEG, shape)
+      const shade = (v: number) => luma(renderedSurfaceSrgb([v, v, v], wall, undefined, STUDIO_DAYLIGHT_GAIN))
+      expect(shade(245) - shade(220)).toBeGreaterThan(12)
+      expect(shade(255)).toBeLessThan(245)
+      expect(shade(255)).toBeGreaterThan(210)
+    }
   })
 })

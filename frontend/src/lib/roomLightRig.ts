@@ -161,6 +161,13 @@ export const ROOM_LIGHT_GAIN =
   (ROOM_WHITE_SCREEN_GAIN * Math.PI) /
   (STUDIO_TONE_MAPPING_EXPOSURE * luminance(referenceWallIrradiance()))
 
+// The editor used to display the linear scene with no exposure in its
+// effects pass. Restore that mid-grey level with Neutral's 0.04 offset,
+// leaving the sky, lamp emission and lights-off scene unchanged.
+const previewGrey = 0.4
+export const STUDIO_DAYLIGHT_GAIN = ROOM_LIGHT_GAIN *
+  (previewGrey + 0.04) / (previewGrey * STUDIO_TONE_MAPPING_EXPOSURE)
+
 /** The lamps' gain while the daylight rig is on — see the header, step 4. */
 export const ROOM_DAYLIGHT_LAMP_GAIN = 0.33
 

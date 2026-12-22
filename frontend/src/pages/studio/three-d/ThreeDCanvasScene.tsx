@@ -74,7 +74,7 @@ import { AddRoomButtons, SiblingRooms, OpeningLayer, ActiveRoomFocusButton, Room
 import { RealismEffects, SceneLighting, MoonriseSky, SUN_INTENSITY } from "./SceneEnvironment";
 import { MOONRISE_FOG_COLOR } from "@/lib/moonriseSky";
 import { STUDIO_TONE_MAPPING, STUDIO_TONE_MAPPING_EXPOSURE } from "@/lib/studioToneMapping";
-import { ROOM_DAYLIGHT_LAMP_GAIN } from "@/lib/roomLightRig";
+import { STUDIO_DAYLIGHT_GAIN, ROOM_DAYLIGHT_LAMP_GAIN } from "@/lib/roomLightRig";
 import { LampGainContext } from "./lampGain";
 import { skyPinnedSun } from "@/lib/skyPinnedSun";
 import { TourHandAnchors, type TourHandAnchorRefs } from "./TourHandAnchors";
@@ -985,6 +985,7 @@ export function ThreeDCanvasScene({
                 air at the moon's altitude takes its cut from, so that knob
                 still means what it says. */}
             <SceneLighting
+              gain={STUDIO_DAYLIGHT_GAIN}
               width={W}
               depth={D}
               height={H}
