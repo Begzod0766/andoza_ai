@@ -268,7 +268,7 @@ function ModelCard({ entry, count, busy, onPlace, onOpenTexEditor, onRemove, onF
         {entry.isUser && (
           <button
             onClick={onRemove}
-            className="min-h-11 min-w-11 px-2 border-l border-line text-red-600 hover:text-red-700 transition-colors text-xs"
+            className="min-h-11 min-w-11 px-2 border-l border-line text-red-600 dark:text-red-300 hover:text-red-700 transition-colors text-xs"
             title={t('studio.mebel.delete_model')}
             aria-label={t('studio.mebel.delete_model')}
           >✕</button>
@@ -654,14 +654,27 @@ export function MebelSection() {
               <div key={f.id} className="border border-line rounded-lg overflow-hidden mb-1">
                 <div className="flex items-center gap-2 text-xs px-2 py-1.5 bg-card-soft">
                   <span className="text-ink-muted"><FurnitureSymbol emoji={entry?.emoji ?? (shopEntry ? '🏪' : '📦')} size={15} /></span>
-                  <span className="flex-1 text-ink truncate font-medium">{label}</span>
-                  <span className="text-[10px] text-ink-muted tabular-nums shrink-0">{sizeText}</span>
+                  <span className="flex-1 min-w-0">
+                    <span className="block break-words text-ink font-medium">{label}</span>
+                    <span className="text-[11px] text-ink-muted tabular-nums">{sizeText}</span>
+                  </span>
                   <button
+                    type="button"
                     onClick={() => setColorEditorId(isEditing ? null : f.id)}
                     title={t('studio.mebel.change_color')}
-                    className={`text-sm leading-none transition-colors ${isEditing ? 'text-accent' : hasOverrides ? 'text-warn' : 'text-ink-muted hover:text-ink-muted'}`}
-                   aria-label={t('studio.mebel.change_color')}><Palette size={15} aria-hidden="true" /></button>
-                  <button onClick={() => removeFurniture(f.id)} className="text-ink-muted hover:text-red-500 transition-colors text-sm leading-none" title={t('common.ochirish')}>✕</button>
+                    aria-label={t('studio.mebel.change_color')}
+                    aria-expanded={isEditing}
+                    className={`inline-flex size-11 shrink-0 items-center justify-center rounded-xl border border-line bg-card transition-colors ${isEditing ? 'text-accent' : hasOverrides ? 'text-warn' : 'text-ink-muted hover:text-accent'}`}
+                  >
+                    <Palette size={20} aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => removeFurniture(f.id)}
+                    aria-label={t('common.ochirish')}
+                    title={t('common.ochirish')}
+                    className="inline-flex size-11 shrink-0 items-center justify-center rounded-xl bg-red-500/10 text-red-600 dark:text-red-300 hover:bg-red-500/20 text-base"
+                  >✕</button>
                 </div>
 
                 {isEditing && (
@@ -677,7 +690,7 @@ export function MebelSection() {
                             type="color"
                             value={current}
                             onChange={(e) => setFurnitureColors(f.id, { ...(f.colorOverrides ?? {}), [slot.name]: e.target.value })}
-                            className="h-6 w-10 rounded border border-line cursor-pointer"
+                            className="h-11 w-11 rounded border border-line cursor-pointer"
                           />
                           {current !== '#ffffff' && (
                             <button
@@ -686,7 +699,7 @@ export function MebelSection() {
                                 delete rest[slot.name];
                                 setFurnitureColors(f.id, rest);
                               }}
-                              className="text-xs text-ink-muted hover:text-red-400"
+                              className="size-11 rounded-lg text-lg text-ink-muted hover:text-red-400"
                               title={t('studio.mebel.reset_color')}
                             >↺</button>
                           )}
@@ -700,7 +713,7 @@ export function MebelSection() {
                           type="color"
                           value={f.colorOverrides?.['*'] ?? '#ffffff'}
                           onChange={(e) => setFurnitureColors(f.id, { '*': e.target.value })}
-                          className="h-6 w-10 rounded border border-line cursor-pointer"
+                          className="h-11 w-11 rounded border border-line cursor-pointer"
                         />
                       </div>
                     )}

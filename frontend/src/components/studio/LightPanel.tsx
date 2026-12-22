@@ -193,7 +193,7 @@ export function LightPanel({ selectedId, onSelect, armedType, onArm, planMode }:
           {lights.length > 0 && (
             <button
               onClick={() => { clearLights(); select(null) }}
-              className="text-[10px] font-semibold text-red-500 hover:text-red-600"
+              className="min-h-11 min-w-11 rounded-lg px-2 text-xs font-semibold text-red-600 hover:bg-red-50"
             >
               {t('studio.light.clear_all')}
             </button>
@@ -216,14 +216,14 @@ export function LightPanel({ selectedId, onSelect, armedType, onArm, planMode }:
                   key={l.id}
                   onClick={() => select(isActive ? null : l.id)}
                   aria-pressed={isActive}
-                  className={`w-full flex items-center gap-2 px-2 py-1.5 rounded-lg border transition-colors ${
+                  className={`w-full min-h-11 flex items-center gap-2 px-2 py-1.5 rounded-lg border transition-colors ${
                     isActive
                       ? 'border-brand bg-brand/5'
                       : 'border-gray-200 bg-white hover:border-gray-300'
                   }`}
                 >
                   <LightSymbol type={ft.id} size={15} className="shrink-0 text-gray-600" />
-                  <span className="flex-1 text-left text-[11px] font-medium text-gray-800 truncate">
+                  <span className="flex-1 text-left text-sm font-medium text-gray-800 truncate">
                     {t(ft.nameKey)} {i + 1}
                   </span>
                   <span
@@ -272,7 +272,7 @@ function LightSettings({ light, ceilingHeight, onPatch, onDelete }: {
         <span className="flex-1 text-[12px] font-bold text-gray-900">{tr(t.nameKey)}</span>
         <button
           onClick={() => onPatch({ off: !light.off })}
-          className={`px-2 py-1 rounded-lg text-[10px] font-bold transition-colors ${
+          className={`min-h-11 min-w-11 px-2 py-1 rounded-lg text-xs font-bold transition-colors ${
             light.off
               ? 'bg-gray-200 text-gray-500'
               : 'bg-amber-100 text-amber-700'
@@ -306,7 +306,7 @@ function LightSettings({ light, ceilingHeight, onPatch, onDelete }: {
               onClick={() => onPatch({ colorK: p.k })}
               title={`${tr(p.labelKey)} · ${p.k}K`}
               aria-pressed={colorK === p.k}
-              className={`flex-1 h-6 rounded-md border-2 transition-all ${
+              className={`flex-1 min-h-11 rounded-md border-2 transition-all ${
                 colorK === p.k ? 'border-brand scale-105' : 'border-black/10 hover:border-black/25'
               }`}
               style={{ background: kelvinToHex(p.k) }}
@@ -373,7 +373,7 @@ function LightSettings({ light, ceilingHeight, onPatch, onDelete }: {
                 key={w}
                 onClick={() => onPatch({ wallId: w })}
                 aria-pressed={(light.wallId ?? 'A') === w}
-                className={`flex-1 py-1 rounded-md text-[10px] font-bold border-2 transition-colors ${
+                className={`flex-1 min-h-11 py-1 rounded-md text-xs font-bold border-2 transition-colors ${
                   (light.wallId ?? 'A') === w
                     ? 'border-brand bg-white text-brand'
                     : 'border-gray-200 bg-white text-gray-500 hover:border-gray-300'
@@ -418,7 +418,7 @@ function LightSettings({ light, ceilingHeight, onPatch, onDelete }: {
 
       <button
         onClick={onDelete}
-        className="w-full py-1.5 rounded-lg border border-red-200 bg-red-50 text-red-600 text-[11px] font-semibold hover:bg-red-100 transition-colors"
+        className="w-full min-h-11 py-1.5 rounded-lg border border-red-200 bg-red-50 text-red-600 text-[11px] font-semibold hover:bg-red-100 transition-colors"
       >
         {tr('studio.light.delete')}
       </button>
@@ -447,7 +447,7 @@ function Slider({ label, value, display, min, max, step, onChange, onReset }: {
             <button
               onClick={onReset}
               title={t('studio.light.reset_title')}
-              className="text-[9px] font-semibold text-gray-400 hover:text-brand"
+              className="min-h-11 min-w-11 text-xs font-semibold text-accent hover:text-brand"
             >
               {t('studio.light.reset')}
             </button>

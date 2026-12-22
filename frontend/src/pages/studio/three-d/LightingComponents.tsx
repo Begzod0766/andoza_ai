@@ -1,3 +1,4 @@
+import { usePickTap } from '@/features/studio/usePickTap'
 import i18n from "@/i18n";
 import { formatDecimal } from '@/lib/utils'
 import { useTranslation } from "react-i18next";
@@ -362,12 +363,13 @@ export function PlacedLights({
 // Capture on window also sees releases intercepted by a scene overlay.
 export function watchLightPress(
   down: Pick<PointerEvent, 'pointerId' | 'clientX' | 'clientY'>,
-  controls: { enabled: boolean } | null,
+  controls: { enabled: boolean; enableRotate?: boolean } | null,
   move: (event: PointerEvent) => void,
   finish: (commit: boolean) => void,
 ) {
-  const wasEnabled = controls?.enabled
-  if (controls) controls.enabled = false
+  const key = controls?.enableRotate == null ? 'enabled' : 'enableRotate'
+  const wasEnabled = controls?.[key]
+  if (controls) controls[key] = false
   let moved = false
   let ended = false
   const end = (commit: boolean) => {
@@ -377,7 +379,8 @@ export function watchLightPress(
     window.removeEventListener('pointerup', release, true)
     window.removeEventListener('pointercancel', release, true)
     window.removeEventListener('blur', cancel)
-    if (controls) controls.enabled = !!wasEnabled
+    window.removeEventListener('pointerdown', cancel, true)
+    if (controls) controls[key] = !!wasEnabled
     finish(moved && commit)
   }
   const cancel = () => end(false)
@@ -391,6 +394,7 @@ export function watchLightPress(
     moved = true
     move(event)
   }
+  window.addEventListener('pointerdown', cancel, true)
   window.addEventListener('pointermove', track, true)
   window.addEventListener('pointerup', release, true)
   window.addEventListener('pointercancel', release, true)
@@ -424,7 +428,8 @@ export function DraggableLightModels({
   // Hold a fixture for a second and the delete button appears, as it does on
   // a model, a door or a socket. Lights were the one placed thing that had no
   // binding at all, so holding one could never do anything.
-  const { bind: holdBind } = useHoldToDelete()
+  const pickTap = usePickTap()
+  const { bind: holdBind, wasHeld } = useHoldToDelete()
   const [draggingId, setDraggingId] = useState<string | null>(null)
   const locked = useViewLockStore(s => s.locked)
   const cancelPress = useRef<(() => void) | null>(null)
@@ -434,14 +439,14 @@ export function DraggableLightModels({
 
   function startDrag(light: PlacedLight, e: ThreeEvent<PointerEvent>) {
     if (locked || cancelPress.current || e.button !== 0 || e.isPrimary === false) return
-    onSelect?.(light.id)
     holdBind({
       label: i18n.t(lightType(light.type).nameKey),
       onDelete: () => useRoomStore.getState().removeLight(light.id),
     }).onPointerDown(e)
-    // An already-selected light is draggable right away, no tool-mode switch
-    // needed — only an unselected light in 'select' mode is a plain click.
-    const canMove = toolMode !== 'select' || light.id === selectedId
+    if (light.id !== selectedId) {
+      pickTap(e, () => { if (!wasHeld()) onSelect?.(light.id) })
+      return
+    }
     const type = lightType(light.type)
     const pose = fixturePose(light, type, roomW, roomD, roomH)
     // Project onto the fixture's own plane, retaining the finger-to-model
@@ -460,7 +465,7 @@ export function DraggableLightModels({
       ), camera)
       return raycaster.ray.intersectPlane(plane, new THREE.Vector3())
     }
-    const start = canMove ? project(e.nativeEvent) : null
+    const start = project(e.nativeEvent)
     let dragging = false
     cancelPress.current = watchLightPress(e.nativeEvent, controlsRef.current, (event) => {
       if (!start) return

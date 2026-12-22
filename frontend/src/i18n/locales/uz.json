@@ -419,7 +419,7 @@
       "eshik_deraza": "Eshik / Deraza",
       "kameralar": "Kameralar",
       "tahrirlashni_yoqish": "Tahrirlashni yoqish",
-      "tahrirlashni_qulflash": "Tahrirlashni qulflash",
+      "tahrirlashni_qulflash": "Faqat ko‘rish",
       "xonani_ochirish_tasdiq": "\"{{name}}\" xonasini o'chirishni tasdiqlaysizmi?",
       "kvartira": "Kvartira",
       "butun_kvartira": "Butun kvartira",
@@ -1293,6 +1293,7 @@
       "add": "Qo‘shish"
     },
     "furn": {
+      "drag_selected": "Ko‘k chiziq bilan belgilangan buyumni barmog‘ingiz bilan suring.",
       "owned_no_purchase": "Sizniki — xarid yo'q",
       "detach_failed": "Qismni ajratib bo'lmadi",
       "no_wall_title": "{{name}} uchun devorda joy yo'q",

@@ -156,7 +156,7 @@ export function WallOpenings({
     // Dragging takes two taps to arm — see `armedId`. A single tap is for
     // looking at what the opening could be, and a finger resting on a door
     // and sliding a little used to walk it along the wall.
-    if (armedId !== el.id) return
+    if (armedId !== el.id || e.isPrimary === false || e.button > 0) return
     dragging.current = true
     const p = pointerOnWall(e, wd)
     grabRef.current = p
@@ -254,7 +254,7 @@ export function WallOpenings({
                 onClick={(e) => {
                   e.stopPropagation()
                   // A hold that just put the delete button up is not a tap.
-                  if (wasHeld()) return
+                  if (wasHeld() || e.delta >= 6) return
                   onSelect({ wallId: w.id, elId: el.id })
                   // ...and offer what this opening could be. This plane sits
                   // in front of the leaf, so it — not the leaf's own handler —

@@ -1,3 +1,5 @@
+import { usePressDrag } from "./pressDrag";
+import { usePickTap } from '@/features/studio/usePickTap'
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
@@ -217,12 +219,15 @@ export function plumbingPointPose(point: PlumbingPoint, geometry: RoomGeometry):
  * Quvurlar stage's toggle is on the room's pipe scheme is drawn: a trunk per pipe kind along the
  * walls and a vertical branch to each point (spec 2026-11-11), the Ø110 way thicker.
  */
-export function PlumbingPoints3D({ controlsRef, hiddenWalls, onPipeTap }: {
+export function PlumbingPoints3D({ selected, onPick, controlsRef, hiddenWalls, onPipeTap }: {
+  selected?: string | null;
+  onPick?: (id: string) => void;
   controlsRef: React.RefObject<OrbitControlsImpl | null>;
   hiddenWalls?: ReadonlySet<string>;
   /** A tap on a pipe: the studio selects it (usePipeSelection) and its card opens. */
   onPipeTap?: (e: PointerEvent, hit: PipeHit) => void;
 }) {
+  const pickTap = usePickTap();
   const saved = useRoomStore((s) => s.plumbing);
   const towelRails = useRoomStore((s) => s.towelRails);
   const washers = useRoomStore((s) => s.washers);
@@ -242,44 +247,35 @@ export function PlumbingPoints3D({ controlsRef, hiddenWalls, onPipeTap }: {
   const { camera, gl } = useThree();
   const raycaster = useMemo(() => new THREE.Raycaster(), []);
   const [dragging, setDragging] = useState<string | null>(null);
-  const draggingRef = useRef<string | null>(null);
-
-  useEffect(() => {
-    if (!dragging) return;
-    const point = useRoomStore.getState().plumbing.find((p) => p.id === dragging);
-    const w = point && wallWalk(geometry).find((x) => x.id === point.wallId);
-    if (!w) return;
-    const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(new THREE.Vector3(w.nx, 0, w.nz), new THREE.Vector3(w.startX, 0, w.startZ));
-    const hit = new THREE.Vector3();
-    const move = (e: PointerEvent) => {
+  const held = useRef<PlumbingPoint | null>(null);
+  const pointDrag = usePressDrag(controlsRef, camera, {
+    onBegin() {
+      useRoomStore.getState().beginPlumbingDrag();
+      setDragging(held.current!.id);
+      document.body.style.cursor = "grabbing";
+    },
+    onMove(e) {
+      const point = held.current;
+      const w = point && wallWalk(geometry).find(w => w.id === point.wallId);
+      if (!point || !w) return;
+      const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(new THREE.Vector3(w.nx, 0, w.nz), new THREE.Vector3(w.startX, 0, w.startZ));
+      const hit = new THREE.Vector3();
       const r = gl.domElement.getBoundingClientRect();
       raycaster.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera);
       if (!raycaster.ray.intersectPlane(plane, hit)) return;
       const along = (hit.x - w.startX) * w.dirX + (hit.z - w.startZ) * w.dirZ;
-      movePlumbing(dragging, {
+      movePlumbing(point.id, {
         positionMm: Math.round(Math.min(w.lengthM, Math.max(0, along)) * 1000),
         heightMm: Math.round(Math.max(0, hit.y) * 1000),
       });
-    };
-    const end = () => {
+    },
+    onEnd(started) {
+      if (!started) return;
       useRoomStore.getState().endPlumbingDrag();
-      draggingRef.current = null;
       setDragging(null);
-      if (controlsRef.current) controlsRef.current.enabled = true;
       document.body.style.cursor = "";
-    };
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", end);
-    return () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", end); };
-  }, [dragging, geometry, camera, gl, raycaster, movePlumbing, controlsRef]);
-
-  // The scene can go away mid-drag: the drag ends with it, or undo stays paused and the camera locked.
-  useEffect(() => () => {
-    if (!draggingRef.current) return;
-    useRoomStore.getState().endPlumbingDrag();
-    if (controlsRef.current) controlsRef.current.enabled = true;
-    document.body.style.cursor = "";
-  }, [controlsRef]);
+    },
+  });
 
   const riserAt = useMemo(() => roomRiser(geometry, manualRiser), [geometry, manualRiser]);
   const pipes = useMemo(
@@ -323,11 +319,9 @@ export function PlumbingPoints3D({ controlsRef, hiddenWalls, onPipeTap }: {
   const start = (p: PlumbingPoint, e: ThreeEvent<PointerEvent>) => {
     if (p.fixtureId || p.railId || p.washerId || e.button !== 0) return;   // not a fixture's or a rail's point, not a right-click
     e.stopPropagation();
-    useRoomStore.getState().beginPlumbingDrag();
-    draggingRef.current = p.id;
-    setDragging(p.id);
-    if (controlsRef.current) controlsRef.current.enabled = false;
-    document.body.style.cursor = "grabbing";
+    if (selected !== p.id) { pickTap(e, () => onPick?.(p.id)); return; }
+    held.current = p;
+    pointDrag.press(e.nativeEvent);
   };
 
   return (
@@ -336,9 +330,9 @@ export function PlumbingPoints3D({ controlsRef, hiddenWalls, onPipeTap }: {
         const pose = plumbingPointPose(p, geometry);
         if (!pose) return null;
         return (
-          <mesh key={p.id} position={[pose.x, pose.y, pose.z]} rotation={[Math.PI / 2, 0, -pose.rotY]} userData={{ pressItem: true }} onPointerDown={(e) => start(p, e)}>
+          <mesh key={p.id} position={[pose.x, pose.y, pose.z]} rotation={[Math.PI / 2, 0, -pose.rotY]} userData={{ pressItem: true }} onClick={e => e.stopPropagation()} onPointerDown={(e) => start(p, e)}>
             <cylinderGeometry args={[RADIUS, RADIUS, 0.01, 20]} />
-            <meshStandardMaterial color={COLOUR[p.kind]} emissive={COLOUR[p.kind]} emissiveIntensity={0.25} />
+            <meshStandardMaterial color={COLOUR[p.kind]} emissive={COLOUR[p.kind]} emissiveIntensity={selected === p.id ? 1 : 0.25} />
           </mesh>
         );
       })}

@@ -1,11 +1,6 @@
 /**
- * A finger on a model, on a phone (QA 2026-11-05 #4, re-check R9):
- *   - one finger pressed on a model and dragged moves it, selected first or not;
- *   - two fingers on a model twist it round (the transform toolbar went, 2026-11-20);
- *   - iOS may cancel a touch (a system gesture, a scroll it takes over) with `pointercancel` and no
- *     `pointerup`: the drag never ended, and the camera stayed switched off;
- *   - a second finger landing mid-drag moved the piece to wherever that finger went — now it
- *     turns the drag into a twist instead.
+ * In the normal view a tap selects, dragging an unselected model or pinching controls the camera.
+ * The explicit move tool also supports twisting with two fingers.
  *
  * Same harness as StudioFurniture.yaw.test.tsx: a real react-three-fiber root driven directly,
  * with a stub renderer. jsdom has no PointerEvent, so mouse events carry the pointer fields.
@@ -62,7 +57,7 @@ function touch(type: string, id: number, x: number, y: number): MouseEvent {
   return ev
 }
 
-function mountRoom(selected: string | null, extra: { id: string; x: number; y: number }[] = []) {
+function mountRoom(selected: string | null, extra: { id: string; x: number; y: number }[] = [], mode: "select" | "move" = "select") {
   useBox()
   useRoomStore.setState({
     furniture: [
@@ -81,7 +76,7 @@ function mountRoom(selected: string | null, extra: { id: string; x: number; y: n
         controlsRef={{ current: controls as never }}
         roomW={6000}
         roomD={6000}
-        toolMode="select"
+        toolMode={mode}
         selectedId={selectedId}
         onSelectItem={(id) => { selections.push(id); setSelectedId(id) }}
         onDelete={() => {}}
@@ -137,22 +132,48 @@ describe('a finger on a model', () => {
     r.unmount()
   })
 
-  it('a one-finger drag moves it even when it was not selected first', () => {
+  it('orbits over an unselected piece, then a tap enables its next drag', () => {
     const r = mountRoom(null)
     send(r.canvas, touch('pointerdown', 1, cx, cy))
     send(window, touch('pointermove', 1, cx + 30, cy))
-    // Past the tap threshold it is a drag: the camera is held off it.
-    expect(r.controls.enabled).toBe(false)
-    send(window, touch('pointermove', 1, cx + 60, cy))
-    send(window, touch('pointerup', 1, cx + 60, cy))
-    expect(r.selections).toContain('f1')
+    expect(r.controls.enabled).toBe(true)
+    send(window, touch('pointerup', 1, cx, cy))
+    expect(r.selections).toEqual([])
+    expect(stored()).toMatchObject({ x: 0, y: 0, rotation: 0 })
+    send(r.canvas, touch('pointerdown', 2, cx, cy))
+    send(window, touch('pointerup', 2, cx, cy))
+    send(r.canvas, touch('pointerdown', 3, cx, cy))
+    send(window, touch('pointermove', 3, cx + 60, cy))
+    send(window, touch('pointerup', 3, cx + 60, cy))
     expect(stored().x).toBeGreaterThan(100)
     expect(r.controls.enabled).toBe(true)
     r.unmount()
   })
 
-  it('two fingers that start on it twist it when it is selected, and the camera stays out of it', () => {
+  it('a cancelled press cannot select on a later release', () => {
+    const r = mountRoom(null)
+    send(r.canvas, touch('pointerdown', 1, cx, cy))
+    send(window, touch('pointercancel', 1, cx, cy))
+    send(window, touch('pointerup', 1, cx, cy))
+    expect(r.selections).toEqual([])
+    expect(r.controls.enabled).toBe(true)
+    r.unmount()
+  })
+
+  it('pinching a selected model in the normal view leaves its pose intact', () => {
     const r = mountRoom('f1')
+    send(r.canvas, touch('pointerdown', 1, cx, cy))
+    send(r.canvas, touch('pointerdown', 2, cx + 80, cy))
+    send(window, touch('pointermove', 2, cx, cy + 80))
+    send(window, touch('pointerup', 2, cx, cy + 80))
+    send(window, touch('pointerup', 1, cx, cy))
+    expect(r.controls.enabled).toBe(true)
+    expect(stored()).toMatchObject({ x: 0, y: 0, rotation: 0 })
+    r.unmount()
+  })
+
+  it('two fingers that start on it twist it when it is selected, and the camera stays out of it', () => {
+    const r = mountRoom('f1', [], 'move')
     send(r.canvas, touch('pointerdown', 1, cx, cy))
     send(r.canvas, touch('pointerdown', 2, cx + 100, cy))
     expect(r.controls.enabled).toBe(false)
@@ -188,7 +209,7 @@ describe('a finger on a model', () => {
   })
 
   it('one finger off the model and the second on the selected model still twists it', () => {
-    const r = mountRoom('f1')
+    const r = mountRoom('f1', [], 'move')
     // The first finger lands on empty floor — the camera's, for now.
     send(r.canvas, touch('pointerdown', 1, cx - 250, cy))
     send(r.canvas, touch('pointerdown', 2, cx, cy))
@@ -206,7 +227,7 @@ describe('a finger on a model', () => {
   // 2026-11-22: a piece standing on another (a table on a rug) overlapped it at every angle, the
   // rotation resolver refused them all, and the twist did nothing.
   it('a piece that already overlaps another can still be twisted', () => {
-    const r = mountRoom('f1', [{ id: 'f2', x: 600, y: 0 }])
+    const r = mountRoom('f1', [{ id: 'f2', x: 600, y: 0 }], 'move')
     const at = cx - 25 // on f1, clear of f2
     send(r.canvas, touch('pointerdown', 1, at, cy))
     send(r.canvas, touch('pointerdown', 2, at + 100, cy))
@@ -240,7 +261,7 @@ describe('a finger on a model', () => {
   })
 
   it('a second finger landing mid-drag turns the drag into a twist', () => {
-    const r = mountRoom('f1')
+    const r = mountRoom('f1', [], 'move')
     send(r.canvas, touch('pointerdown', 1, cx, cy))
     send(window, touch('pointermove', 1, cx + 60, cy))
     act(() => { advance(performance.now()) })

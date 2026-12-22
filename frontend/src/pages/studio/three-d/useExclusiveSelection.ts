@@ -28,6 +28,7 @@ const dropFixture = () => {
  * picture.
  */
 export function useExclusiveSelection() {
+  const [plumbingTarget, setPlumbingTarget] = useState<string | null>(null);
   const [selectedFurId, setSelectedFurId] = useState<string | null>(null);
   const [selectedPart, setSelectedPart] = useState<SelectedPart | null>(null);
   const [selectedDoorId, setSelectedDoorId] = useState<string | null>(null);
@@ -43,27 +44,28 @@ export function useExclusiveSelection() {
 
   function selectFurniture(id: string | null) {
     setSelectedFurId(id);
-    if (id !== null) { setSelectedPart(null); setSelectedDoorId(null); setSelectedLightId(null); setSelOpening(null); dropFixture(); }
+    if (id !== null) { setPlumbingTarget(null); setSelectedPart(null); setSelectedDoorId(null); setSelectedLightId(null); setSelOpening(null); dropFixture(); }
   }
   function selectFurniturePart(part: SelectedPart | null) {
     setSelectedPart(part);
-    if (part !== null) { setSelectedFurId(null); setSelectedDoorId(null); setSelectedLightId(null); setSelOpening(null); dropFixture(); }
+    if (part !== null) { setPlumbingTarget(null); setSelectedFurId(null); setSelectedDoorId(null); setSelectedLightId(null); setSelOpening(null); dropFixture(); }
   }
   function selectDoor(id: string | null) {
     setSelectedDoorId(id);
-    if (id !== null) { setSelectedFurId(null); setSelectedPart(null); setSelectedLightId(null); setSelOpening(null); dropFixture(); }
+    if (id !== null) { setPlumbingTarget(null); setSelectedFurId(null); setSelectedPart(null); setSelectedLightId(null); setSelOpening(null); dropFixture(); }
   }
   function selectLight(id: string | null) {
     setSelectedLightId(id);
-    if (id !== null) { setSelectedFurId(null); setSelectedPart(null); setSelectedDoorId(null); setSelOpening(null); dropFixture(); }
+    if (id !== null) { setPlumbingTarget(null); setSelectedFurId(null); setSelectedPart(null); setSelectedDoorId(null); setSelOpening(null); dropFixture(); }
   }
   function selectOpening(sel: OpeningSel | null) {
     setSelOpening(sel);
-    if (sel !== null) { setSelectedFurId(null); setSelectedPart(null); setSelectedDoorId(null); setSelectedLightId(null); dropFixture(); }
+    if (sel !== null) { setPlumbingTarget(null); setSelectedFurId(null); setSelectedPart(null); setSelectedDoorId(null); setSelectedLightId(null); dropFixture(); }
   }
 
   /** A towel rail or machine (PR2): a tap selects it as one selects furniture. */
   function selectFixture(sel: FixtureSel) {
+    setPlumbingTarget(null);
     setSelectedFurId(null); setSelectedPart(null); setSelectedDoorId(null); setSelectedLightId(null); setSelOpening(null);
     usePipeSelection.getState().select(null);
     useFixtureSelection.getState().select(sel);
@@ -71,6 +73,7 @@ export function useExclusiveSelection() {
 
   /** A pipe (PR4): a tap on one selects it, and closes whatever else was up, a fixture's card too. */
   function selectPipe(sel: PipeSel) {
+    setPlumbingTarget(null);
     setSelectedFurId(null); setSelectedPart(null); setSelectedDoorId(null); setSelectedLightId(null); setSelOpening(null);
     useFixtureSelection.getState().select(null);
     usePipeSelection.getState().select(sel);
@@ -78,6 +81,7 @@ export function useExclusiveSelection() {
 
   /** Clears every selection at once — used by the canvas's onPointerMissed. */
   function clearAll() {
+    setPlumbingTarget(null);
     setSelectedFurId(null);
     setSelectedPart(null);
     setSelectedDoorId(null);
@@ -93,6 +97,7 @@ export function useExclusiveSelection() {
     selectedLightId, setSelectedLightId,
     selOpening, setSelOpening,
     selectFurniture, selectFurniturePart, selectDoor, selectLight, selectOpening, selectFixture, selectPipe,
+    plumbingTarget, selectPlumbingTarget: (id: string) => { clearAll(); setPlumbingTarget(id); },
     clearAll,
   };
 }

@@ -1,3 +1,4 @@
+import { usePickTap } from '@/features/studio/usePickTap'
 import { isHidden } from '@/lib/ownedItems'
 import { useMemo, useRef } from "react";
 import * as THREE from "three";
@@ -80,6 +81,7 @@ export function Washers3D({ controlsRef, onSelect }: {
 }) {
   const washers = useRoomStore((s) => s.washers);
   const { t } = useTranslation();
+  const pickTap = usePickTap();
   const { bind: holdBind, wasHeld } = useHoldToDelete();
   const selected = useFixtureSelection((s) => (s.sel?.kind === "machine" ? s.sel.id : null));
   // The kitchen sets' footprints: a kitchen sink in one is the set's own (R1).
@@ -146,8 +148,12 @@ export function Washers3D({ controlsRef, onSelect }: {
         if (!pose) return null;
         const { W, D, H } = dims(m);
         return (
-          <group key={m.id} userData={{ pressItem: true }} position={[pose.x, pose.y, pose.z]} rotation={[0, pose.rotY, 0]} {...railPointerHandlers(draggable, (e) => start(m, e), onSelect && (() => onSelect({ kind: "machine", id: m.id })), drag.dragged,
-              onSelect && { down: (e) => holdBind(fixtureHoldItem({ kind: "machine", id: m.id }, t)).onPointerDown(e), wasHeld })}>
+          <group key={m.id} userData={{ pressItem: true }} position={[pose.x, pose.y, pose.z]} rotation={[0, pose.rotY, 0]} {...railPointerHandlers(
+              draggable && selected === m.id, e => start(m, e),
+              onSelect && (() => onSelect({ kind: "machine", id: m.id })), drag.dragged,
+              onSelect && { down: e => holdBind(fixtureHoldItem({ kind: "machine", id: m.id }, t)).onPointerDown(e), wasHeld },
+              selected === m.id ? undefined : pickTap,
+            )}>
             <mesh castShadow receiveShadow raycast={railRaycast(draggable, !!onSelect)}>
               <boxGeometry args={[W, H, D]} />
               <meshStandardMaterial color={clashColor(BODY, red, !!clashes[m.id])} roughness={0.45} metalness={0.05} />

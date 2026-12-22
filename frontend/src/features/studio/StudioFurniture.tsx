@@ -1,3 +1,4 @@
+import { usePickTap } from './usePickTap'
 /**
  * Placed-furniture rendering — the read-only 3D view (FurnitureItem/
  * FurnitureModels) and the interactive drag/rotate/scale/part-edit tool
@@ -625,9 +626,8 @@ export function DraggableFurnitureItem({
   const fd = geomHD * s * 2   // actual footprint depth
   const at = drawnPosition(item, { w: fw, d: fd, h: geomHH * 2 * s }, roomGeometry, ceilingHeight)
   if (cut && !isDragging && !isSelected && !selectedPartKey) return <group ref={groupRef} />
-  // In 'select' mode every model is directly draggable, selected or not (see
-  // startDragFromMesh) — 'grab' says so.
-  const meshCursor = toolMode === 'select' ? 'grab'
+  const meshCursor = !isSelected ? 'pointer'
+                   : toolMode === 'select' ? 'grab'
                    : toolMode === 'part'   ? 'crosshair'
                    : toolMode === 'rotate' ? 'ew-resize'
                    : toolMode === 'scale'  ? 'ns-resize'
@@ -709,7 +709,7 @@ export function DraggableFurnitureItem({
           </group>
         </group>
       )}
-      {toolMode === 'move' && (
+      {toolMode === 'move' && isSelected && (
         <Html position={[0, buttonH, 0]} center zIndexRange={[100, 0]} style={{ pointerEvents: 'none' }}>
           <button
             onPointerDown={(e) => { e.stopPropagation(); onButtonPointerDown(e) }}
@@ -865,10 +865,6 @@ export function DraggableFurnitureModels({
    *  and moves nothing, so a finger's jitter does not nudge the piece. */
   const pressAtRef = useRef({ x: 0, y: 0 })
   const movedRef = useRef(false)
-  /** The press is on a model that was not selected yet, by a finger. It may be
-   *  the first finger of a pinch, so it takes nothing — not the selection, not
-   *  the camera — until it travels (a drag) or lifts (a tap). */
-  const tentativeRef = useRef(false)
   /** The piece was already selected when this press began: only then may a
    *  second finger twist it (the user selects a model, then turns it). */
   const twistableRef = useRef(false)
@@ -905,7 +901,10 @@ export function DraggableFurnitureModels({
   const roomBounds = useMemo<RoomBounds>(
     () => furnitureRoomBounds(geometry, { W: roomW, D: roomD }), [geometry, roomW, roomD])
 
-  const { bind: holdBind, cancel: cancelHold } = useHoldToDelete()
+  const restoreCamera = useRef<(() => void) | null>(null)
+  useEffect(() => () => restoreCamera.current?.(), [])
+  const pickTap = usePickTap()
+  const { bind: holdBind, cancel: cancelHold, wasHeld } = useHoldToDelete()
   const { camera, gl, invalidate } = useThree()
   const floorPlane = useMemo(() => new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), [])
   const raycaster = useMemo(() => new THREE.Raycaster(), [])
@@ -986,7 +985,8 @@ export function DraggableFurnitureModels({
     if (catalogItem) return { name: catalogItem.name_uz, priceUzs: catalogItem.price_uzs }
     const userItem = (userFurniture as UserFurnitureEntry[]).find((f) => f.id === item.furniture_id)
     if (userItem) return { name: userItem.name, priceUzs: null }
-    return { name: t('studio.shared.mebel'), priceUzs: null }
+    const builtin = FURNITURE_CATALOG.find(f => f.id === item.furniture_id)
+    return { name: builtin?.name ?? t('studio.shared.mebel'), priceUzs: null }
   }
 
   /**
@@ -1038,19 +1038,17 @@ export function DraggableFurnitureModels({
   }
 
   function activateDrag(
-    item: PlacedFurniture, clientX: number, clientY = 0, pointerId?: number, tentative = false,
+    item: PlacedFurniture, clientX: number, clientY = 0, pointerId?: number,
   ) {
-    tentativeRef.current = tentative
     // A hung piece faces the room from its wall: it is not turned, so a second finger is the camera's.
     twistableRef.current = selectedId === item.id && !isHung(item)
-    if (!tentative) onSelectItem(item.id)
+    onSelectItem(item.id)
     dragPointerRef.current = { id: pointerId, at: Date.now() }
     pressAtRef.current = { x: clientX, y: clientY }
     lastPosRef.current = { x: clientX, y: clientY }
     movedRef.current = false
     twistRef.current = null
-    // In 'select' mode one finger repositions, exactly like 'move' mode; a
-    // second finger turns it into a twist (see the drag effect below).
+    // The normal view reserves two fingers for the camera.
     if (toolMode === 'move' || toolMode === 'select') {
       // Prefer actual geometry footprint; fall back to catalog sizeM
       const fp = footprintsRef.current.get(item.id)
@@ -1119,35 +1117,27 @@ export function DraggableFurnitureModels({
     dragRotRef.current = item.rotation
     draggingIdRef.current = item.id
     setDraggingId(item.id)
-    if (!tentative && controlsRef.current) controlsRef.current.enabled = false
+    const controls = controlsRef.current
+    if (controls) {
+      const key = toolMode === 'select' && 'enableRotate' in controls ? 'enableRotate' : 'enabled'
+      const previous = controls[key]
+      controls[key] = false
+      restoreCamera.current = () => { controls[key] = previous }
+    }
   }
 
-  /** A tentative press has become the user's: select the piece, take the camera off it. */
-  function claimPress() {
-    if (!tentativeRef.current) return
-    tentativeRef.current = false
-    if (draggingIdRef.current) onSelectItem(draggingIdRef.current)
-    if (controlsRef.current) controlsRef.current.enabled = false
-  }
-
-  // A press on any model starts dragging it at once and selects it — no tap to
-  // select first, and no toolbar mode to arm (the toolbar went, 2026-11-20).
-  // A press that never travels is just the tap that selects (see movedRef). A
-  // second finger landing while this one is down turns the gesture into a
-  // twist instead of handing the camera a pinch.
   function startDragFromMesh(item: PlacedFurniture, e: ThreeEvent<PointerEvent>) {
     e.stopPropagation()
     // The second finger of a twist lands on the model too: the live gesture
     // already owns it, and starting a fresh drag would throw that away.
-    if (draggingIdRef.current) return
+    if (draggingIdRef.current || e.button !== 0) return
     const touch = e.pointerType === 'touch'
     if (touch) {
       // A finger already down somewhere else — on the floor, a wall, empty
-      // space — and this one lands on the model. On the SELECTED model that is
-      // a twist round the other finger; on any other it is the camera's pinch.
+      // space — and this one lands on the model. Leave it to camera zoom in normal view.
       const other = [...touchesRef.current].find(([id]) => id !== e.pointerId)
       if (other) {
-        if (selectedId === item.id && !isHung(item)) startTwist(item, { id: other[0], ...other[1] }, e)
+        if (toolMode === 'move' && selectedId === item.id && !isHung(item)) startTwist(item, { id: other[0], ...other[1] }, e)
         return
       }
     }
@@ -1157,9 +1147,11 @@ export function DraggableFurnitureModels({
       label: resolveDisplayInfo(item).name,
       onDelete: () => onDelete(item.id),
     }).onPointerDown(e)
-    // A finger on a piece that is not selected yet may be starting a pinch:
-    // it waits to see (tentativeRef). A mouse has no second finger to wait for.
-    activateDrag(item, e.clientX, e.clientY, e.pointerId, touch && selectedId !== item.id)
+    if (selectedId !== item.id) {
+      pickTap(e, () => { if (!wasHeld()) onSelectItem(item.id) })
+      return
+    }
+    activateDrag(item, e.clientX, e.clientY, e.pointerId)
   }
 
   /** Twist `item` with `first` (already down elsewhere) and the finger of `e`, on the model. */
@@ -1195,8 +1187,6 @@ export function DraggableFurnitureModels({
   function commitDrag() {
     const id = draggingIdRef.current
     if (!id) return
-    // A tentative press that lifted without travelling was a tap: it selects.
-    if (tentativeRef.current) { tentativeRef.current = false; onSelectItem(id) }
     const item = furnitureRef.current.find((f) => f.id === id)
     if (item) {
       if (twistRef.current) {
@@ -1226,9 +1216,9 @@ export function DraggableFurnitureModels({
     draggingIdRef.current = null
     twistRef.current = null
     hungDragRef.current = null
-    tentativeRef.current = false
     setDraggingId(null)
-    if (controlsRef.current) controlsRef.current.enabled = true
+    restoreCamera.current?.()
+    restoreCamera.current = null
     document.body.style.cursor = ''
   }
 
@@ -1291,7 +1281,6 @@ export function DraggableFurnitureModels({
           const p = pressAtRef.current
           if (Math.hypot(e.clientX - p.x, e.clientY - p.y) < TAP_SLOP_PX) return
           movedRef.current = true
-          claimPress()
         }
         const hung = hungDragRef.current
         if (hung) {
@@ -1377,12 +1366,8 @@ export function DraggableFurnitureModels({
       if (twistRef.current) return // a third finger changes nothing
       cancelHold()
       const firstId = dragPointerRef.current.id
-      // A second finger while the first is on the piece: a twist — but only
-      // of a piece that was already selected, and only while the press has
-      // not gone tentative-then-dropped. On a piece that was not selected the
-      // press never took the camera, and the camera gets its pinch.
-      if ((toolMode === 'move' || toolMode === 'select') && firstId !== undefined && twistableRef.current) {
-        claimPress()
+      // Only the explicit move tool supports twisting a piece.
+      if (toolMode === 'move' && firstId !== undefined && twistableRef.current) {
         beginTwist({ id: firstId, ...lastPosRef.current }, { id: e.pointerId, x: e.clientX, y: e.clientY })
       } else {
         endDrag()
@@ -1441,7 +1426,7 @@ export function DraggableFurnitureModels({
                 selectedPartKey={selectedPart?.itemId === item.id ? selectedPart.partKey : null}
                 onSelectPart={onSelectPart}
                 displayInfo={resolveDisplayInfo(item)}
-                onTurn={isHung(item) ? undefined : () => turnBy(item.id)}
+                onTurn={toolMode === 'select' || isHung(item) ? undefined : () => turnBy(item.id)}
                 onOwnedChoice={item.owned ? ownedChoiceHandler(item.id, onReplaceOwned, onDeselect) : undefined}
               />
             </Suspense>

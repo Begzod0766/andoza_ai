@@ -313,7 +313,7 @@ export function OpeningLeaves({
   const lim = LIMITS[kind];
   const updateElement = useRoomStore((s) => s.updateElement);
   const removeElement = useRoomStore((s) => s.removeElement);
-  const { bind: holdBind } = useHoldToDelete();
+  const { bind: holdBind, wasHeld } = useHoldToDelete();
   const { camera, gl, size } = useThree();
 
   const dragRef = useRef<DragState | null>(null);
@@ -370,13 +370,8 @@ export function OpeningLeaves({
       label: el.type === 'deraza' ? t('studio.shared.deraza') : el.type === 'balkon' ? t('studio.shared.balkon_eshigi') : t('studio.shared.eshik'),
       onDelete: () => { onSelect?.(null); removeElement(wf.id, el.id); },
     }).onPointerDown(e);
-    if (toolMode === "select") {
-      e.stopPropagation();
-      onSelect?.(el.id);
-      return;
-    }
     e.stopPropagation();
-    onSelect?.(el.id);
+    if (toolMode === "select" || selectedId !== el.id || e.button !== 0 || e.isPrimary === false) return;
     const c = openingCentre(wf, el);
     dragRef.current = {
       wallId: wf.id,
@@ -469,7 +464,11 @@ export function OpeningLeaves({
           toolMode,
           interactive,
           onPointerDown: (e: ThreeEvent<PointerEvent>) => beginDrag(wf, el, e),
-          onTap: openingTapHandler(interactive, wf.id, el.id, openMenu, openRoom),
+          onTap: openingTapHandler(interactive, wf.id, el.id, (wall, id, e) => {
+            if (wasHeld() || e.delta >= 6) return;
+            onSelect?.(id);
+            openMenu?.(wall, id, e);
+          }, openRoom),
           onPatch: (patch: Partial<WallElement>) => updateElement(wf.id, el.id, patch),
           onDelete: () => {
             onSelect?.(null);

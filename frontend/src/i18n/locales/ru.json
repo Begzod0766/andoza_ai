@@ -433,7 +433,7 @@
       "eshik_deraza": "Дверь / Окно",
       "kameralar": "Камеры",
       "tahrirlashni_yoqish": "Включить редактирование",
-      "tahrirlashni_qulflash": "Заблокировать редактирование",
+      "tahrirlashni_qulflash": "Только просмотр",
       "xonani_ochirish_tasdiq": "Подтвердите удаление комнаты «{{name}}»",
       "kvartira": "Квартира",
       "butun_kvartira": "Вся квартира",
@@ -1325,6 +1325,7 @@
       "add": "Добавить"
     },
     "furn": {
+      "drag_selected": "Перетащите предмет, выделенный синим контуром.",
       "owned_no_purchase": "Ваше — покупка не нужна",
       "detach_failed": "Не удалось отделить часть",
       "no_wall_title": "Для «{{name}}» нет места у стены",

@@ -441,7 +441,7 @@ export function WallSection({
                     <p className="text-xs font-medium text-ink truncate">{t("studio.dp.uploaded_image")}</p>
                     <button
                       onClick={() => applyWallCovering({ kind: 'paint', color: '#F5F0E8' })}
-                      className="text-xs text-red-400 hover:text-red-600 mt-0.5"
+                      className="min-h-11 min-w-11 rounded-lg px-3 text-sm font-medium text-red-600 dark:text-red-300 bg-red-500/10 hover:bg-red-500/20 mt-1"
                     >
                       {t("common.ochirish")}
                     </button>
@@ -505,7 +505,7 @@ export function WallSection({
 
                   <button
                     onClick={() => updateTextureProp({ repeatX: 0.5, repeatY: 1.0, offsetX: 0, offsetY: 0, rotation: 0 })}
-                    className="text-xs text-ink-muted hover:text-ink-muted transition-colors"
+                    className="w-full min-h-11 rounded-lg border border-line px-2 text-sm font-medium text-accent hover:bg-brand/5"
                   >
                     {t("studio.dp.reset_defaults")}
                   </button>

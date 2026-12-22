@@ -40,6 +40,18 @@ describe('mobile light drag', () => {
     expect(controls.enabled).toBe(true)
   })
 
+  it('leaves zoom available and cancels the lamp move on a second touch', () => {
+    const controls = { enabled: true, enableRotate: true }
+    const finish = vi.fn()
+    watchLightPress({ pointerId: 7, clientX: 10, clientY: 10 }, controls, vi.fn(), finish)
+    expect(controls).toEqual({ enabled: true, enableRotate: false })
+    send('pointermove')
+    send('pointerdown', 90, 8)
+    send('pointerup')
+    expect(finish.mock.calls).toEqual([[false]])
+    expect(controls).toEqual({ enabled: true, enableRotate: true })
+  })
+
   it.each(['pointercancel', 'blur', 'unmount', 'lost buttons'])('cancels on %s without saving', reason => {
     const { controls, move, finish, cancel } = press(false)
     send('pointermove')
