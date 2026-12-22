@@ -40,6 +40,19 @@ export function projectRoom(room: RoomBounds, pieces: FloorFootprint[], height: 
   mesh.computeBoundingSphere()
   return {
     mesh,
+    // Keep each virtual camera inside the first visible wall, even on L-shaped plans.
+    corners: [[0, 0], [room.W, 0], [room.W, room.D], [0, room.D]].map(([x, z]) => {
+      const dx = x - origin.x, dz = z - origin.z
+      const inset = .78 * Math.min(1, sightline(origin, { x: dx, z: dz }, outline)) / 1000
+      const position = new THREE.Vector3(
+        (-c*dx - s*dz) * inset, Math.max(.1, height - PANO_EYE_HEIGHT - .24), (s*dx - c*dz) * inset,
+      )
+      const distance = Math.hypot(position.x, position.z)
+      return {
+        position, mesh, yaw: Math.atan2(position.x, position.z),
+        pitch: -Math.atan2(position.y + PANO_EYE_HEIGHT * .55, distance), fov: 68,
+      }
+    }),
     step(yaw: number, direction: number) {
       const next = walkStep(room, pieces, eye, yaw + Math.PI - seam, direction)
       if (Math.hypot(next.x - origin.x, next.z - origin.z) <= 660) eye = next

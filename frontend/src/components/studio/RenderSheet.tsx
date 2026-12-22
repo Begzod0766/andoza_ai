@@ -430,7 +430,7 @@ export function RenderSheet({
 
             {preview && !done && !busy && <a href={preview} download="andoza-3d.jpg" className={chip + " grid place-items-center"}>{t("renderExperience.saveShot")}</a>}
             {done && !busy && <>
-              <RenderTools key={current.key} src={current.url} lens={current.panorama ? lens : undefined} />
+              <RenderTools cornerRoom={roomWalk} key={current.key} src={current.url} lens={current.panorama ? lens : undefined} />
               <div className="flex gap-2">
                 {current.panorama && <RenderWalk key={current.key} src={current.url} />}
                 {onExplore && <button className={chip + " flex-1"} aria-pressed={products} onClick={() => { setProducts(!products); pick("") }}>{t("renderExperience.items")}</button>}

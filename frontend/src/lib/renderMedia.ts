@@ -1,12 +1,17 @@
 import type { PanoView } from './panoramaView'
 
+export type PhotoView = PanoView & {
+  position?: import('three').Vector3
+  mesh?: import('three').SphereGeometry
+}
+
 export interface Lens {
   view(): PanoView
   point(view: PanoView): void
-  paint(canvas: HTMLCanvasElement, view: PanoView): void
+  paint(canvas: HTMLCanvasElement, view: PhotoView): void
 }
 
-export function frame(lens: Lens, view: PanoView, width = 1600, height = 900) {
+export function frame(lens: Lens, view: PhotoView, width = 1600, height = 900) {
   const canvas = document.createElement('canvas')
   canvas.width = width
   canvas.height = height

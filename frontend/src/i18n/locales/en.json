@@ -31,6 +31,8 @@
     "lighting": "New lighting uses render credits",
     "download": "Download",
     "share": "Share",
+    "highCorners": "Upper corners · approximate",
+    "highCorner": "View from upper corner {{n}}",
     "angle": "Current view",
     "photos": "Photos",
     "video": "Video tour",

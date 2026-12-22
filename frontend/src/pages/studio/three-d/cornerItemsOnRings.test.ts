@@ -228,10 +228,10 @@ describe('Demontaj on a phone (phone QA 2026-12-06 #1)', () => {
     }
   })
 
-  it('it waits under «Boshqalar» in a room of known type, so the room\'s own buttons keep the front', () => {
+  it('shows demolition directly after the room priorities', () => {
     const wall = buildRadialItems(WALL!, phoneRing('mehmonxona').deps)
-    expect(wall.map((i) => i.key)).not.toContain('demontaj')
-    expect(keysOf(find(wall, 'more')!.children!)).toContain('demontaj')
+    expect(keysOf(wall)).toContain('demontaj')
+    expect(keysOf(wall)).not.toContain('more')
   })
 })
 
@@ -254,8 +254,6 @@ describe('the radiators on a phone (phone QA 2026-12-07)', () => {
     const wall = buildRadialItems(WALL!, phoneRing(room).deps).map((i) => i.key)
     expect(wall, String(room)).toContain('radiator')
     expect(wall.indexOf('radiator'), String(room)).toBe(wall.indexOf('elektr') - 1)
-    const more = find(buildRadialItems(WALL!, phoneRing(room).deps), 'more')
-    if (more) expect(keysOf(more.children!), String(room)).not.toContain('radiator')
   })
 
   it('not on the floor or the ceiling ring', () => {

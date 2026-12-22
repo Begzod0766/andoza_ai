@@ -179,7 +179,12 @@ export function PanoramaViewer({ walk, src, alt, lens, pins, pick, className = "
               exporter.setSize(width, height, false);
             const shot = new THREE.PerspectiveCamera(next.fov, width / height, 0.1, 1100);
             shot.rotation.set(next.pitch, next.yaw, 0, "YXZ");
-            exporter.render(scene, shot);
+            if (next.mesh && next.position) {
+              const room = new THREE.Scene();
+              room.add(new THREE.Mesh(next.mesh, material));
+              shot.position.copy(next.position);
+              exporter.render(room, shot);
+            } else exporter.render(scene, shot);
             const ctx = out.getContext("2d");
             if (!ctx) throw Error();
             ctx.drawImage(exporter.domElement, 0, 0);
