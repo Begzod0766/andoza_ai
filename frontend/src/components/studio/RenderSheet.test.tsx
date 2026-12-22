@@ -60,6 +60,29 @@ async function renderOnce(outcome = FIRST, roomId?: string) {
 beforeEach(() => { createRender.mockReset(); createRelight.mockReset(); createUpscale.mockReset(); waitForRender.mockReset(); panoramaJpeg.mockReset(); listRenders.mockReset(); listRenders.mockResolvedValue([]) })
 
 describe('RenderSheet', () => {
+  it('previews a free camera still and only sends that still after confirmation', async () => {
+    const still = new Blob(['frame'], { type: 'image/jpeg' })
+    const create = URL.createObjectURL, revoke = URL.revokeObjectURL
+    URL.createObjectURL = () => 'blob:preview'
+    URL.revokeObjectURL = vi.fn()
+    try {
+      createRender.mockResolvedValueOnce({ job_id: 'still' })
+      waitForRender.mockResolvedValueOnce(FIRST)
+      const sheet = render(<RenderSheet open still={still} onOpenChange={() => {}} />)
+      expect(screen.getByAltText('3D')).toHaveAttribute('src','blob:preview')
+      expect(createRender).not.toHaveBeenCalled()
+      pressRender()
+      await waitFor(() => expect(screen.getByRole('img', {name:'Fotorealistik render'})).toHaveAttribute('src', FIRST.url))
+      expect(createRender.mock.calls[0][0]).toBe(still)
+      expect(panoramaJpeg).not.toHaveBeenCalled()
+      expect(createUpscale).not.toHaveBeenCalled()
+      sheet.unmount()
+    } finally {
+      URL.createObjectURL = create
+      URL.revokeObjectURL = revoke
+    }
+  })
+
   it('opening sends nothing: a render costs a credit, so only its button starts one (mobile QA 2026-11-21, #365)', async () => {
     panoramaJpeg.mockResolvedValue(new Blob(['pano']))
     render(<RenderSheet open onOpenChange={() => {}} />)
@@ -305,11 +328,11 @@ describe('RenderSheet', () => {
     try {
       useRoomStore.setState({ geometry: { ...before, walls: before.walls.map((w) => ({ ...w, elements: [] })) } })
       await renderOnce()
-      expect(screen.queryByRole('button', { name: 'Oltin soat' })).toBeNull()
+      expect(screen.queryByRole('button', { name: 'Quyosh botishi' })).toBeNull()
       expect(screen.getByRole('button', { name: 'Iliq chiroqlar' })).toBeTruthy()
 
       useRoomStore.setState({ geometry: { ...before, walls: before.walls.map((w, i) => ({ ...w, elements: i === 0 ? [{ id: 'w', type: 'deraza', width: 1200, height: 1400, sill_height: 900, position: 900 } as never] : [] })) } })
-      expect(await screen.findByRole('button', { name: 'Oltin soat' })).toBeTruthy()
+      expect(await screen.findByRole('button', { name: 'Quyosh botishi' })).toBeTruthy()
     } finally {
       useRoomStore.setState({ geometry: before })
     }

@@ -27,6 +27,8 @@ PAID = [
     ("POST", "/api/v1/render", "render"),
     ("POST", "/api/v1/render/relight", "render"),
     ("POST", "/api/v1/render/upscale", "render"),
+    ("POST", "/api/v1/render/share", "render"),
+    ("POST", "/api/v1/render/unshare", "render"),
     ("POST", "/api/v1/models/from-photo", "photo_model"),
     ("GET", "/api/v1/models/from-photo/glb", "photo_model"),
     ("POST", "/api/v1/mebel/ai/suggest", "mebel_ai"),
@@ -42,6 +44,8 @@ GATED_ROUTES: dict[tuple[str, str], str] = {
     ("POST", "/api/v1/render"): "render",
     ("POST", "/api/v1/render/relight"): "render",
     ("POST", "/api/v1/render/upscale"): "render",
+    ("POST", "/api/v1/render/share"): "render",
+    ("POST", "/api/v1/render/unshare"): "render",
     ("POST", "/api/v1/models/from-photo"): "photo_model",
     ("GET", "/api/v1/models/from-photo/glb"): "photo_model",
     ("POST", "/api/v1/mebel/ai/suggest"): "mebel_ai",
@@ -164,6 +168,8 @@ def test_inactive_guest_is_still_inactive(monkeypatch):
 
 PAID_MODULES = {"app.routers.ai", "app.routers.render", "app.routers.photo_model"}
 UNGATED_OK = {
+    # Viewing a finished render by its revocable token makes no paid request.
+    ("GET", "/api/v1/public/renders/{token}"),
     ("GET", "/api/v1/renders"),
     ("GET", "/api/v1/renders/all"),
     ("DELETE", "/api/v1/renders/{render_id}"),

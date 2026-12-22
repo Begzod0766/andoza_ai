@@ -1,3 +1,4 @@
+import { chip } from "@/components/studio/RenderTools";
 import { FurnitureActions } from '@/features/studio/FurnitureActions'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useDropHiddenSelection } from './three-d/useDropHiddenSelection';
@@ -508,6 +509,15 @@ export default function ThreeDPage() {
     navigate({ search: rest ? `?${rest}` : '' }, { replace: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on arrival
   }, []);
+  const [explore, setExplore] = useState<"top" | "walk" | null>(null);
+  // Exploring is read-only. Never persist this temporary lock as a user preference.
+  useEffect(() => {
+    if (!explore || useViewLockStore.getState().locked) return;
+    useViewLockStore.setState({ locked: true });
+    return () => useViewLockStore.setState({ locked: false });
+  }, [explore]);
+  const [still, setStill] = useState<Blob | null>(null);
+  const walk = (detail: number) => window.dispatchEvent(new CustomEvent("andoza:walk", { detail }));
   const [showRender, setShowRender] = useState(false);
   // "gallery" opens the saved pictures without rendering again; see RenderSheet.
   const [renderMode, setRenderMode] = useState<'render' | 'gallery'>('render');
@@ -875,6 +885,15 @@ export default function ThreeDPage() {
    *  itself in the downloads folder. It used to go straight to a download link,
    *  which the phone app's WebView ignores: "Render" did nothing (QA re-check R2). */
   const saveView = useCallback((canvas: HTMLCanvasElement, aspect: RenderAspect, free?: boolean) => {
+    if (explore && free) {
+      canvas.toBlob(blob => {
+        if (!blob) return;
+        setStill(blob);
+        setRenderMode("render");
+        setShowRender(true);
+      }, "image/jpeg", .92);
+      return;
+    }
     // A still of the view on screen (6b) is from no numbered camera.
     const station = free ? null : cameraStation ?? 1;
     canvas.toBlob((blob) => {
@@ -884,7 +903,7 @@ export default function ThreeDPage() {
         filename: viewStillFilename(room.name, station, aspect.label),
       });
     }, 'image/png');
-  }, [room.name, cameraStation]);
+  }, [room.name, cameraStation, explore]);
   const closeViewStill = useCallback(() => {
     setViewStill((still) => { if (still) URL.revokeObjectURL(still.url); return null; });
   }, []);
@@ -1392,7 +1411,7 @@ export default function ThreeDPage() {
               camera's Render — see CameraBar. */}
           {/* The camera, AI designer and lock stand in the header row (spec 2026-12-01),
               beside ? and ⋮; without a header slot to go into, at the top right of the view. */}
-          {!tourHidesFloating && (() => {
+          {!explore && !tourHidesFloating && (() => {
             const tools = (
               <PhoneTopTools
                 listOpen={cameraListOpen}
@@ -1415,7 +1434,7 @@ export default function ThreeDPage() {
             );
             return tabSlot ? createPortal(tools, tabSlot) : <div className="absolute right-3 top-3 z-30">{tools}</div>;
           })()}
-          {!tourHidesFloating && <CameraBar
+          {!explore && !tourHidesFloating && <CameraBar
             listOpen={cameraListOpen}
             onToggleList={() => setCameraListOpen((open) => !open)}
             onPick={enterCamera}
@@ -1577,16 +1596,35 @@ export default function ThreeDPage() {
         onReplaceFurniture={setOwnedReplace}
       />
 
+      {explore && !showRender && <div className="fixed inset-x-2 bottom-[max(16px,env(safe-area-inset-bottom))] z-50 mx-auto flex w-fit max-w-[95vw] flex-wrap justify-center gap-1 rounded-2xl bg-white p-2 text-gray-900 shadow-lg">
+        {explore === "walk" && <>
+          <button className={chip} aria-label={t("renderExperience.back")} onClick={() => walk(-1)}>↓</button>
+          <button className={chip} aria-label={t("renderExperience.forward")} onClick={() => walk(1)}>↑</button>
+        </>}
+        <button className={chip} aria-label={t("renderExperience.exit")} onClick={() => { walk(0); setExplore(null); pickView("overview"); }}>×</button>
+        <button className={chip} onClick={snapshotView}>{t("renderExperience.capture")}</button>
+        <button className={chip} onClick={() => {
+          walk(0); setExplore(null); pickView("overview"); setRenderMode("gallery"); setShowRender(true);
+        }}>{t("renderExperience.gallery")}</button>
+      </div>}
       <RenderSheet
+        still={still}
+        onExplore={next => {
+          setShowRender(false); setStill(null); setShowPanel(false); clearAllSelections(); closeRadial(); disarmOpening(); setSelectedWall(null);
+          setViewStage("full"); setExplore(next); walk(0);
+          if (next === "top") pickView("top");
+          else { setCameraStation(null); setCameraListOpen(false); setPanorama(true); }
+        }}
         open={showRender}
         onOpenChange={(open) => {
           setShowRender(open);
+          if (!open) setStill(null);
           // A render made in the sheet adds to the count on the button.
           if (!open) void queryClient.invalidateQueries({ queryKey: ['renders', room.id] });
         }}
         roomId={room.id}
         mode={renderMode}
-        canRender={panorama}
+        canRender={panorama || !!still}
         initialSaved={savedRenders}
         roomType={menuRoomTypeNow}
         roomName={room.name}

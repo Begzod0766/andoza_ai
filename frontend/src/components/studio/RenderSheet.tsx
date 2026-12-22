@@ -1,3 +1,7 @@
+import { RenderLink } from "@/components/studio/RenderLink"
+import { RenderProducts, productPins } from "./RenderProducts"
+import { RenderTools, chip } from "./RenderTools"
+import type { Lens } from "@/lib/renderMedia"
 import { useEffect, useRef, useState } from "react"
 import * as Dialog from "@radix-ui/react-dialog"
 import { useTranslation } from "react-i18next";
@@ -39,8 +43,7 @@ function Sparkle({ className = "" }: { className?: string }) {
 
 /**
  * "Render": turns a 360° panorama of the room into a photorealistic one.
- * Opened from the 360 camera, it takes the panorama and queues it
- * (POST /render) at once, then polls the job. The
+ * The explicit render button queues the selected capture and polls the job. The
  * card keeps the last result until the user renders again.
  *
  * A centred card on a wide screen, a bottom sheet on a phone. It is not the
@@ -49,16 +52,18 @@ function Sparkle({ className = "" }: { className?: string }) {
  * the studio's own overlays, including the ⋮ menu and the edge arrows.
  */
 export function RenderSheet({
-  open, onOpenChange, roomId, mode = "render", canRender = true, initialSaved, roomType, roomName,
+  open, onOpenChange, roomId, onExplore, still, mode = "render", canRender = true, initialSaved, roomType, roomName,
 }: {
   open: boolean
   onOpenChange(open: boolean): void
   /** The room being rendered: its pictures are saved against it and listed back. */
   roomId?: string
-  /** "render" (the 360 camera's button) renders at once; "gallery" only shows
+  /** "render" previews a capture until confirmed; "gallery" only shows
    *  the saved pictures, newest first, so looking at one costs no new render. */
   mode?: "render" | "gallery"
   /** A new render needs the 360 camera; without it the gallery says so instead. */
+  still?: Blob | null
+  onExplore?: (mode: "walk" | "top") => void
   canRender?: boolean
   /** The room's saved pictures as the page already has them (the count on its
    *  "My renders" button comes from this list), so the gallery has something
@@ -68,6 +73,21 @@ export function RenderSheet({
   roomType?: string | null
   roomName?: string
 }) {
+  const [preview, setPreview] = useState("")
+  useEffect(() => {
+    if (!still) { setPreview(""); return }
+    const url = URL.createObjectURL(still)
+    setPreview(url)
+    setPhase("idle")
+    setVersions([])
+    setActive(0)
+    return () => URL.revokeObjectURL(url)
+  }, [still])
+  const [products, setProducts] = useState(false)
+  const [selected, pick] = useState("")
+  const pins = products && open ? productPins() : undefined
+  useEffect(() => { if (!open) { setProducts(false); pick("") } }, [open])
+  const lens = useRef<Lens | null>(null)
   const { t } = useTranslation()
   // A guest of the app is asked to sign up instead of rendering (renders are paid).
   const { gate, promptIfRequired } = useGuestGate()
@@ -167,6 +187,8 @@ export function RenderSheet({
     if (phase === "capturing" || phase === "rendering" || phase === "relighting" || phase === "upscaling") return false
     setError("")
     setRelightError("")
+    setProducts(false)
+    pick("")
     setVersions([{
       url: absolute(row.url), key: row.key, panorama: row.panorama, upscaled: row.kind === "upscale",
       lighting: (row.lighting as LightingMood | null) ?? undefined,
@@ -191,8 +213,8 @@ export function RenderSheet({
     setVersions([])
     setActive(0)
     setPhase("capturing")
-    const panorama = true
-    const blob = await panoramaJpeg()
+    const panorama = !still
+    const blob = still ?? await panoramaJpeg()
     if (!blob) {
       setError(t("render.panorama_olinmadi"))
       setPhase("error")
@@ -213,7 +235,7 @@ export function RenderSheet({
         setPrompt(sent)
         setGenerated(true)
       }
-      const { job_id } = await createRender(blob, sent, roomId)
+      const { job_id } = await createRender(blob, still ? ("Preserve this exact camera angle, framing and layout. " + sent).slice(0, 2000) : sent, roomId)
       const outcome = await waitForRender(job_id, controller.signal)
       const first: Version = { url: absolute(outcome.url), key: outcome.key, panorama }
       setVersions([first])
@@ -222,7 +244,7 @@ export function RenderSheet({
       // A 360° picture spreads its pixels over the whole room, so the first
       // render is too soft to look around in. The 4K copy is made at once and
       // takes its place — the user can already turn the first one meanwhile.
-      void upscale(first, 1)
+      if (panorama) void upscale(first, 1)
     } catch (err) {
       if (controller.signal.aborted) return
       if (promptIfRequired(err)) {
@@ -238,6 +260,9 @@ export function RenderSheet({
   async function relight(mood: LightingMood) {
     const base = versions[active]
     if (!base || phase === "relighting" || phase === "upscaling") return
+    if (base.lighting === mood) return
+    const existing = versions.findIndex(v => v.lighting === mood)
+    if (existing >= 0) { setActive(existing); return }
     if (gate("render")) return
     setRelightError("")
     abortRef.current?.abort()
@@ -326,13 +351,13 @@ export function RenderSheet({
               <div>
                 <Dialog.Title className="text-base font-semibold text-gray-900">{t("render.sarlavha")}</Dialog.Title>
                 <Dialog.Description className="mt-0.5 text-sm leading-snug text-gray-500">
-                  {t("render.izoh")}
+                  {still ? t("renderExperience.shotHint") : t("render.izoh")}
                 </Dialog.Description>
               </div>
             </div>
             <Dialog.Close
               aria-label={t("common.yopish")}
-              className="-mr-2 -mt-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-600"
+              className="-mr-2 -mt-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-600"
             >
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden>
                 <path d="M6 6l12 12M18 6L6 18" />
@@ -343,7 +368,7 @@ export function RenderSheet({
           <div className="flex flex-col gap-4 overflow-y-auto px-6 pb-6 pt-5">
             {/* Only while there is nothing to look at yet — once the picture is
                 there, the room it takes is better spent on the picture. */}
-            {!done && <p className="text-xs text-gray-400">{t("render.panorama_izoh")}</p>}
+            {!done && !still && <p className="text-xs text-gray-400">{t("render.panorama_izoh")}</p>}
 
             {/* Where the picture goes — present from the start so the card does not jump.
                 On a phone it is the main thing on the card, so it is tall; a wide
@@ -352,9 +377,9 @@ export function RenderSheet({
               {done ? (
                 <>
                   {current.panorama ? (
-                    <PanoramaViewer key={current.url} src={current.url} alt={t("render.viewer.nom")} className="h-full w-full" />
+                    <PanoramaViewer pins={pins} pick={pick} lens={lens} key={current.url} src={current.url} alt={t("render.viewer.nom")} className="h-full w-full" />
                   ) : (
-                    <img src={current.url} alt={t("render.sarlavha")} className="h-full w-full object-cover" />
+                    <img src={current.url} alt={t("render.sarlavha")} className="h-full w-full object-contain" />
                   )}
                   {phase === "relighting" && (
                     <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-white/70 backdrop-blur-[2px]">
@@ -389,7 +414,7 @@ export function RenderSheet({
                     {t("render.xato")}: {error}
                   </p>
                 </div>
-              ) : (
+              ) : preview ? <img src={preview} className="h-full w-full object-contain" alt="3D" /> : (
                 <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-gray-400">
                   <Sparkle className="h-7 w-7" />
                   <p className="text-sm">{t("render.natija_joyi")}</p>
@@ -399,6 +424,17 @@ export function RenderSheet({
 
             {done && <AiEstimateNote variant="line" className="-mt-2" />}
 
+            {preview && !done && !busy && <a href={preview} download="andoza-3d.jpg" className={chip + " grid place-items-center"}>{t("renderExperience.saveShot")}</a>}
+            {done && !busy && <>
+              {pins && (pins.length ? <RenderProducts key={selected} pins={pins} selected={selected} pick={pick} roomId={roomId} edited={() => onOpenChange(false)} /> : <p>{t("renderExperience.empty")}</p>)}
+              <RenderLink key={"link" + current.key} renderKey={current.key} room={roomId} />
+              <RenderTools key={current.key} src={current.url} lens={current.panorama ? lens : undefined} />
+              {onExplore && <div className="flex flex-wrap gap-2">
+                <button className={chip} aria-pressed={products} onClick={() => { setProducts(!products); pick("") }}>{t("renderExperience.items")}</button>
+                <button className={chip} onClick={() => onExplore("walk")}>{t("renderExperience.walk")}</button>
+                <button className={chip} onClick={() => onExplore("top")}>{t("renderExperience.top")}</button>
+              </div>}
+            </>}
             {done && versions.length > 1 && (
               <div className="flex gap-2 overflow-x-auto" role="tablist" aria-label={t("render.sarlavha")}>
                 {versions.map((v, i) => (
@@ -424,6 +460,7 @@ export function RenderSheet({
                 for a relit picture, which is not. */}
             {done && (
               <div>
+                <p className="mb-1 text-xs text-gray-600">{t("renderExperience.lighting")}</p>
                 <div role="group" aria-label={t("render.yoritish")} className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
                   {moods.map((mood) => (
                     <button
@@ -431,7 +468,7 @@ export function RenderSheet({
                       onClick={() => relight(mood)}
                       disabled={busy}
                       aria-pressed={current?.lighting === mood}
-                      className={`min-h-[36px] shrink-0 whitespace-nowrap rounded-full px-3.5 text-xs font-semibold transition disabled:opacity-50 ${
+                      className={`min-h-11 shrink-0 whitespace-nowrap rounded-full px-3.5 text-xs font-semibold transition disabled:opacity-50 ${
                         current?.lighting === mood
                           ? "bg-brand text-white"
                           : "bg-gray-100 text-gray-700 hover:bg-gray-200"
@@ -443,7 +480,7 @@ export function RenderSheet({
                   <button
                     onClick={() => void upscale()}
                     disabled={busy || !!current?.upscaled}
-                    className="min-h-[36px] shrink-0 whitespace-nowrap rounded-full border border-gray-200 px-3.5 text-xs font-semibold text-gray-700 transition hover:bg-gray-100 disabled:opacity-50"
+                    className="min-h-11 shrink-0 whitespace-nowrap rounded-full border border-gray-200 px-3.5 text-xs font-semibold text-gray-700 transition hover:bg-gray-100 disabled:opacity-50"
                   >
                     {current?.upscaled ? "4K ✓" : t("render.to4k")}
                   </button>
@@ -485,7 +522,7 @@ export function RenderSheet({
                 type="button"
                 onClick={() => setEditPrompt((v) => !v)}
                 aria-expanded={editPrompt}
-                className="flex items-center gap-1 text-xs font-medium text-gray-500 transition-colors hover:text-gray-700"
+                className="flex min-h-11 items-center gap-1 text-xs font-medium text-gray-500 transition-colors hover:text-gray-700"
               >
                 <svg
                   width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4"

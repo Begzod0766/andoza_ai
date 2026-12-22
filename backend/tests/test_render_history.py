@@ -177,3 +177,37 @@ class TestAllRenders:
         assert "room_renders.user_id" in sql and "LEFT OUTER JOIN rooms" in sql
         compiled = stmt.compile(compile_kwargs={"literal_binds": True})
         assert "OFFSET 48" in str(compiled) and "LIMIT 25" in str(compiled)
+
+
+def test_public_render_scope_and_revocation(client):
+    row = _row(client.user.id)
+    client.db.execute.return_value = MagicMock(scalar_one_or_none=lambda: row)
+    result = client.post("/api/v1/render/share", json={"key": row.key})
+    assert result.status_code == 200
+    token = result.json()["token"]
+    assert row.shared_total is None
+    assert "user_id" in str(client.db.execute.await_args.args[0])
+    result = client.get("/api/v1/public/renders/" + token)
+    assert result.json() == {"url": row.url, "panorama": True, "total_uzs": None}
+    assert "no-store" in result.headers["cache-control"]
+    assert client.post("/api/v1/render/unshare", json={"key": row.key}).status_code == 204
+    assert row.share_token is None and row.shared_total is None
+    client.db.execute.return_value = MagicMock(scalar_one_or_none=lambda: None)
+    assert client.get("/api/v1/public/renders/" + token).status_code == 404
+    assert client.post("/api/v1/render/share", json={"key": "another"}).status_code == 404
+
+
+def test_total_requires_independent_room_ownership(client):
+    from fastapi import HTTPException
+    row = _row(client.user.id, share_token="old")
+    client.db.execute.return_value = MagicMock(scalar_one_or_none=lambda: row)
+    body = {"key": row.key, "include_total": True}
+    with patch("app.services.room_access.get_owned_room", new=AsyncMock(side_effect=HTTPException(404))):
+        assert client.post("/api/v1/render/share", json=body).status_code == 404
+    assert row.share_token == "old"
+    with patch("app.services.room_access.get_owned_room", new=AsyncMock()) as owned:
+        client.db.execute.side_effect = [MagicMock(scalar_one_or_none=lambda: row), MagicMock(scalar_one_or_none=lambda: 500)]
+        result = client.post("/api/v1/render/share", json=body)
+        owned.assert_awaited_once_with(row.room_id, client.user.id, client.db)
+        assert result.json()["total_uzs"] == 500
+        assert row.share_token != "old"

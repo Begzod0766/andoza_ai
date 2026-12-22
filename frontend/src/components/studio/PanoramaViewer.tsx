@@ -1,3 +1,4 @@
+import type { Lens } from "@/lib/renderMedia"
 import { useCallback, useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import {
@@ -5,6 +6,8 @@ import {
   type PanoView,
 } from "@/lib/panoramaView";
 import { useTranslation } from "react-i18next";
+
+export interface ProductPin { id: string; name: string; position: [number,number,number] }
 
 type Status = "loading" | "ready" | "failed";
 
@@ -23,8 +26,10 @@ const AUTO_ROTATE_RAD_PER_MS = 0.00018; // a full turn in about 35 s
  * cross-origin image without CORS headers is the usual cause), it shows the
  * plain image instead of nothing.
  */
-export function PanoramaViewer({ src, alt, className = "" }: { src: string; alt: string; className?: string }) {
+export function PanoramaViewer({ src, alt, lens, pins, pick, className = "" }: { pins?: ProductPin[]; pick?: (id: string) => void; lens?: { current: Lens | null }; src: string; alt: string; className?: string }) {
   const { t } = useTranslation()
+  const pinsRef = useRef<HTMLDivElement>(null)
+  useEffect(() => { kickRef.current() }, [pins])
   const hostRef = useRef<HTMLDivElement>(null);
   const [status, setStatus] = useState<Status>("loading");
   const [autoRotate, setAutoRotate] = useState(false);
@@ -79,6 +84,12 @@ export function PanoramaViewer({ src, alt, className = "" }: { src: string; alt:
       camera.fov = view.fov;
       camera.updateProjectionMatrix();
       renderer.render(scene, camera);
+      for (const el of pinsRef.current?.querySelectorAll("button") ?? []) {
+        const point = new THREE.Vector3().fromArray(JSON.parse(el.dataset.pos!)).normalize().multiplyScalar(10).project(camera);
+        el.hidden = point.z > 1 || point.z < -1 || Math.abs(point.x) > 1 || Math.abs(point.y) > 1;
+        el.style.left = (1 + point.x) * 50 + "%";
+        el.style.top = (1 - point.y) * 50 + "%";
+      }
     };
 
     const tick = (now: number) => {
@@ -111,6 +122,7 @@ export function PanoramaViewer({ src, alt, className = "" }: { src: string; alt:
     resize();
 
     // ── The picture ──────────────────────────────────────────────────
+    let exporter: THREE.WebGLRenderer | undefined;
     const img = new Image();
     img.crossOrigin = "anonymous"; // a texture from another origin is unreadable without it
     img.onload = () => {
@@ -135,6 +147,29 @@ export function PanoramaViewer({ src, alt, className = "" }: { src: string; alt:
         material.color.set(0xffffff);
         material.map = texture;
         material.needsUpdate = true;
+        if (lens) lens.current = {
+          view: () => ({ ...view }),
+          point(next) {
+            velocity = { yaw: 0, pitch: 0 };
+            autoRef.current = false;
+            setAutoRotate(false);
+            view = { ...next };
+            request();
+          },
+          paint(out, next) {
+            if (disposed) throw Error();
+            exporter ??= new THREE.WebGLRenderer();
+            const { width, height } = out;
+            if (exporter.domElement.width !== width || exporter.domElement.height !== height)
+              exporter.setSize(width, height, false);
+            const shot = new THREE.PerspectiveCamera(next.fov, width / height, 0.1, 1100);
+            shot.rotation.set(next.pitch, next.yaw, 0, "YXZ");
+            exporter.render(scene, shot);
+            const ctx = out.getContext("2d");
+            if (!ctx) throw Error();
+            ctx.drawImage(exporter.domElement, 0, 0);
+          },
+        };
         setStatus("ready");
         request();
       } catch {
@@ -225,10 +260,12 @@ export function PanoramaViewer({ src, alt, className = "" }: { src: string; alt:
       geometry.dispose();
       material.dispose();
       texture?.dispose();
+      if (lens) lens.current = null;
+      exporter?.dispose();
       renderer.dispose();
       canvas.remove();
     };
-  }, [src]);
+  }, [src, lens]);
 
   // The draw loop sleeps when nothing moves; turning auto-rotate on has to wake it.
   useEffect(() => { kickRef.current(); }, [autoRotate]);
@@ -278,6 +315,11 @@ export function PanoramaViewer({ src, alt, className = "" }: { src: string; alt:
     >
       <div ref={hostRef} tabIndex={0} aria-label={alt} className="h-full w-full cursor-grab outline-none active:cursor-grabbing focus-visible:ring-2 focus-visible:ring-brand" />
 
+      <div ref={pinsRef} className="pointer-events-none absolute inset-0">
+        {pins?.map((pin, index) => <button key={pin.id} data-pos={JSON.stringify(pin.position)} hidden
+          className="pointer-events-auto absolute h-11 w-11 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-black/70 text-sm text-white"
+          aria-label={pin.name} onClick={() => { setExpanded(false); pick?.(pin.id) }}>{index+1}</button>)}
+      </div>
       {status === "loading" && (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
           <span className="h-8 w-8 animate-spin rounded-full border-[3px] border-white/20 border-t-white" aria-hidden />

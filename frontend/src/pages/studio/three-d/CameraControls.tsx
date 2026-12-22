@@ -208,6 +208,12 @@ export function CameraAnimator({
 
   useFrame(() => {
     if (!isAnimating.current || userDragging.current) return;
+    // A station or a walk owns the camera while orbit controls are disabled.
+    // Updating the orbit here would overwrite pitch and position every frame.
+    if (controlsRef.current?.enabled === false) {
+      isAnimating.current = false;
+      return;
+    }
     camera.position.lerp(targetPos, instant ? 1 : 0.1);
     if (controlsRef.current) {
       controlsRef.current.target.lerp(targetLookAt, instant ? 1 : 0.1);

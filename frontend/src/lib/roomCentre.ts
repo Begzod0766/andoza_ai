@@ -478,3 +478,16 @@ export function panoramaStartYaw(
   })
   return chosen
 }
+
+/** Walk in short strides. Test intermediate positions even on a slow device. */
+export function walkStep(room: RoomBounds, pieces: readonly FloorFootprint[], from: PlanPoint, yaw: number, direction: number) {
+  const outline: Outline = room.outline?.length ? room.outline : [[0,0],[room.W,0],[room.W,room.D],[0,room.D]]
+  let result = from
+  for (let i = 1; i <= 8; i++) {
+    const x = from.x - Math.sin(yaw) * 40 * i * direction
+    const z = from.z - Math.cos(yaw) * 40 * i * direction
+    if (edgeClearance(x,z,outline) < 200 || pieces.some(f => distanceToFootprint(x,z,f) < 180)) break
+    result = { x, z }
+  }
+  return result
+}
