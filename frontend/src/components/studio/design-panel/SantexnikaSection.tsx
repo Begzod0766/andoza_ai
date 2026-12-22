@@ -10,6 +10,7 @@ import { isElectricRail, withRailPoints } from "@/lib/towelRail";
 import { ShopPickList } from "./ShopPickList";
 import { plumbingPartKeys, WATER_INLET_KEYS, type PlumbingSmetaKey } from "@/lib/plumbingParts";
 import type { TKey } from "@/i18n";
+import { PlumbingEstimate } from "./PlumbingEstimate";
 import { PlumbingFixtures } from "./PlumbingFixtures";
 import { WallChips } from "./WallChips";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
@@ -192,7 +193,7 @@ export function SantexnikaSection({ part, bathroom = false }: {
   /** One short "+ name" button each, in a row (2026-11-23): was a full-width button under each list. */
   const addChip = (key: "rail_add" | "washer_add" | "dish_add" | "sink_add", label: string, onClick: () => void) => (
     <button key={key} type="button" onClick={onClick} aria-label={t(`studio.santexnika.${key}`)}
-      className="h-9 rounded-full border border-line px-3 text-[12px] font-semibold text-ink hover:border-brand/50 hover:text-accent">
+      className="min-h-11 rounded-2xl border border-line px-3 text-[12px] font-semibold text-ink hover:border-brand/50 hover:text-accent">
       + {label}
     </button>
   );
@@ -207,22 +208,33 @@ export function SantexnikaSection({ part, bathroom = false }: {
     </div>
   );
   return (
-    <section className="space-y-4">
-      {/* Jihozlar's title has no hint under it: the list follows it closely instead of a whole section gap
-          (phone QA 2026-12-07). */}
-      <div className={pipes ? undefined : "-mb-2"}>
-        <h3 className={`${pipes ? "mb-1 " : ""}text-sm font-semibold text-ink`}>{t(pipes ? "studio.lib.stage.quvurlar" : "studio.lib.stage.jihozlar")}</h3>
-        {/* Jihozlar has no hint any more (2026-11-23); Quvurlar says only that the pipes draw themselves. */}
-        {pipes && <p className="text-[11px] leading-snug text-ink-muted">{t("studio.santexnika.hint_quvurlar")}</p>}
+    <section className="space-y-3 text-ink [&_input[type=checkbox]]:size-5 [&_input[type=checkbox]]:accent-brand">
+      <div>
+        <h3 className="text-base font-semibold">{t(pipes ? "studio.lib.stage.quvurlar" : "studio.lib.stage.jihozlar")}</h3>
+        <p className="mt-1 text-sm text-ink-muted">
+          {t(pipes ? "studio.santexnika.auto_hint" : "studio.santexnika.fixture_help")}
+        </p>
       </div>
-
       {pipes ? (<>
       {/* The fixtures first (QA 2026-11-18 #5): the points below are theirs. A kitchen's catalog has
           none (kitchen QA 2026-11-18 K1): its sink is added below instead, so the picker is left out. */}
       <PlumbingFixtures optional={kitchen} />
       {machines([sinkRows], [sinkAdd], [noRoom(noSinkRoom, "sink_no_room")])}
+      {points.length > 0 && (
+      <label className="flex min-h-11 items-center gap-2 text-sm text-ink">
+        <input type="checkbox" checked={showPipeRuns} onChange={(e) => setShowPipeRuns(e.target.checked)} />
+        {t("studio.santexnika.show_3d")}
+      </label>
+      )}
+      {plumbingRiser && <p className="text-xs text-ink-muted">{t("studio.santexnika.manual")}</p>}
+      <details className="group rounded-2xl border border-line">
+        <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-2 px-3 text-sm font-semibold [&::-webkit-details-marker]:hidden">
+          {t("studio.santexnika.advanced")}
+          <span aria-hidden="true" className="text-lg text-ink-muted group-open:rotate-180">⌄</span>
+        </summary>
+        <div className="space-y-3 border-t border-line p-3 text-sm [&_label]:min-h-11 [&_label]:text-[13px] [&_input:not([type=checkbox])]:min-h-11 [&_input:not([type=checkbox])]:text-base">
       <div>
-        <span className="mb-1.5 block text-[10px] font-bold uppercase tracking-widest text-ink-muted">{t("studio.santexnika.points")}</span>
+        <span className="mb-1.5 block text-[10px] font-bold uppercase tracking-widest text-ink-muted">{t("studio.santexnika.connections")}</span>
         <ul className="space-y-1">
           {points.map((p) => (
             <li key={p.id} aria-label={`${t(`studio.santexnika.${p.kind}`)}, ${where(p)}`}
@@ -245,7 +257,7 @@ export function SantexnikaSection({ part, bathroom = false }: {
       </div>
 
       <button type="button" aria-expanded={extraOpen} onClick={() => setExtraOpen((v) => !v)}
-        className="flex h-9 w-full items-center justify-between rounded-full border border-line px-4 text-[12px] font-semibold text-ink hover:border-brand/50">
+        className="flex min-h-11 w-full items-center justify-between rounded-full border border-line px-4 text-[12px] font-semibold text-ink hover:border-brand/50">
         {t("studio.santexnika.extra_point")}
         <span aria-hidden="true" className="text-ink-muted">{extraOpen ? "−" : "+"}</span>
       </button>
@@ -281,7 +293,9 @@ export function SantexnikaSection({ part, bathroom = false }: {
 
       {/* The riser the user moves (2026-11-13): the pipes start here. Also dragged along the walls in 3D. */}
       <div className="space-y-1.5">
-        <span className="block text-[10px] font-bold uppercase tracking-widest text-ink-muted">{t("studio.santexnika.riser")}</span>
+        <span className="block text-[10px] font-bold uppercase tracking-widest text-ink-muted">{t("studio.santexnika.main_pipe")}</span>
+        <p className="text-xs text-ink-muted">{t("studio.santexnika.main_pipe_hint")}</p>
+        {!plumbingRiser && <p className="text-xs font-medium text-accent">✓ {t("studio.santexnika.automatic")}</p>}
         <WallChips label={t("studio.santexnika.riser_wall")} walls={geometry.walls} value={riser.wallId}
           onPick={(id) => placeRiser(id, riser.positionMm)} />
         <div>
@@ -299,21 +313,11 @@ export function SantexnikaSection({ part, bathroom = false }: {
         </button>
       </div>
 
-      <label className="flex items-center gap-2 text-[12px] text-ink">
-        <input type="checkbox" checked={showPipeRuns} onChange={(e) => setShowPipeRuns(e.target.checked)} />
-        {t("studio.santexnika.pipes")}
-      </label>
-
-      {/* For the estimate (2026-11-13): the old plumbing taken out (off unless ticked), the walls
-          chased for the pipes (on unless unticked). smeta.py reads exactly true / exactly false. */}
-      <label className="flex items-center gap-2 text-[12px] text-ink">
-        <input type="checkbox" checked={plumbingDemolition === true} onChange={(e) => setDesignState({ plumbingDemolition: e.target.checked })} />
-        {t("studio.santexnika.demolition")}
-      </label>
       {/* Tees until a collector is picked (2026-11-18): the estimate reads only an exact "collector". */}
       {/* Chips, not a native select (2026-12-08): the OS picker is oversized on the phone. */}
       <div className="space-y-1.5 text-[12px] text-ink">
-        <p>{t("studio.santexnika.water_scheme")}</p>
+        <h4 className="text-sm font-semibold">{t("studio.santexnika.scheme_title")}</h4>
+        <p className="text-xs text-ink-muted">{t("studio.santexnika.scheme_help")}</p>
         <SegmentedControl size="sm" block aria-label={t("studio.santexnika.water_scheme")}
           value={collector ? "collector" : "tee"}
           onChange={(v) => setDesignState({ waterScheme: v === "collector" ? "collector" : undefined })}
@@ -326,6 +330,16 @@ export function SantexnikaSection({ part, bathroom = false }: {
         </p>
         {collector && partList("kollektor")}
       </div>
+      <div>
+        <h4 className="text-sm font-semibold">{t("studio.santexnika.work")}</h4>
+        <p className="text-xs text-ink-muted">{t("studio.santexnika.estimate_hint")}</p>
+      </div>
+      {/* For the estimate (2026-11-13): the old plumbing taken out (off unless ticked), the walls
+          chased for the pipes (on unless unticked). smeta.py reads exactly true / exactly false. */}
+      <label className="flex items-center gap-2 text-[12px] text-ink">
+        <input type="checkbox" checked={plumbingDemolition === true} onChange={(e) => setDesignState({ plumbingDemolition: e.target.checked })} />
+        {t("studio.santexnika.demolition")}
+      </label>
       <label className="flex items-center gap-2 text-[12px] text-ink">
         <input type="checkbox" checked={pipesInWall !== false} onChange={(e) => setDesignState({ pipesInWall: e.target.checked })} />
         {t("studio.santexnika.in_wall")}
@@ -347,6 +361,8 @@ export function SantexnikaSection({ part, bathroom = false }: {
       <p className="text-[11px] font-medium text-ink">
         {t("studio.santexnika.summary", { dp: sum.drain.points, dm: formatDecimal(sum.drain.m, 1), wp: sum.water.points, wm: formatDecimal(sum.water.m, 1) })}
       </p>
+        </div>
+      </details>
       </>) : (<>
       <PlumbingFixtures optional={kitchen} title={false}>
         {/* A fixture out of the room or in the door's swing (2026-11-18): a warning only. */}
@@ -386,6 +402,13 @@ export function SantexnikaSection({ part, bathroom = false }: {
           noRoom(noDishRoom, "dish_no_room"), noRoom(noSinkRoom, "sink_no_room"),
         ],
       )}
+      <details className="group rounded-2xl border border-line">
+        <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-2 px-3 text-sm font-semibold [&::-webkit-details-marker]:hidden">
+          {t("studio.santexnika.advanced")}
+          <span aria-hidden="true" className="text-lg text-ink-muted group-open:rotate-180">⌄</span>
+        </summary>
+        <div className="space-y-3 border-t border-line p-3 text-sm [&_label]:min-h-11 [&_label]:text-[13px] [&_input:not([type=checkbox])]:min-h-11 [&_input:not([type=checkbox])]:text-base">
+      <p className="text-xs text-ink-muted">{t("studio.santexnika.estimate_hint")}</p>
       {/* A shop product of the user's own for each kind of rail in the room (2026-11-15). */}
       {towelRails.some((r) => !isElectricRail(r)) && <ShopPickList smetaKey="sochiq_quritgich" title={t("studio.santexnika.rail_shop")} onPick={railPick("water")} />}
       {towelRails.some(isElectricRail) && <ShopPickList smetaKey="sochiq_quritgich_el" title={t("studio.santexnika.rail_shop_el")} onPick={railPick("electric")} />}
@@ -431,7 +454,10 @@ export function SantexnikaSection({ part, bathroom = false }: {
           {t("studio.santexnika.fan")}
         </label>
       )}
+        </div>
+      </details>
       </>)}
+      <PlumbingEstimate geometry={geometry} points={points} riser={riser} />
     </section>
   );
 }

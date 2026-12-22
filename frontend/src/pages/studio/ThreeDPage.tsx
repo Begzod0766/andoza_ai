@@ -1544,6 +1544,7 @@ export default function ThreeDPage() {
       {/* ── The design panel: a sheet the rings open ─────────────── */}
       {!viewLocked && <DesignPanelDock
         showPanel={showPanel}
+        menuOpen={!!menuSlot}
         setShowPanel={setShowPanel}
         room={room}
         activePhase={activePhase}

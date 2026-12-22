@@ -1,4 +1,4 @@
-import { useRef, useState, type ChangeEvent } from "react";
+import { useRef, useState, type ReactNode, type ChangeEvent } from "react";
 import { textureThumbProps } from "@/lib/sharedWallTexture";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { listStudioWallpapers, uploadWallpaper } from "@/lib/api";
@@ -14,6 +14,20 @@ import { SCREED_CM_DEFAULT, SCREED_CM_MAX, SCREED_CM_MIN } from "@/lib/demolitio
 import { TileWorkPicks } from "./TileWorkPicks";
 import { ShopPickList } from "./ShopPickList";
 
+function FloorOptions({ title, active, children }: { title: string; active?: boolean; children: ReactNode }) {
+  const { t } = useTranslation();
+  return (
+    <details className="group mt-2 rounded-xl border border-line px-3">
+      <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 py-2 text-sm font-semibold text-ink [&::-webkit-details-marker]:hidden">
+        <span className="flex-1">{title}</span>
+        {active && <span className="text-xs text-accent">{t("floorPanel.enabled")}</span>}
+        <span aria-hidden className="text-lg text-ink-muted group-open:rotate-180">⌄</span>
+      </summary>
+      <div className="pb-3 [&_button]:min-h-11 [&_input[type=checkbox]]:size-5">{children}</div>
+    </details>
+  );
+}
+
 /** «Styajka kerak» (2026-12-06, part C): a floor screed of 3-10 cm, 5 by default, kept in
  *  designState.screed for the estimate (smeta._extra_work_lines); unticked it is null. */
 function ScreedControl() {
@@ -25,13 +39,13 @@ function ScreedControl() {
     setDesignState({ screed: { thicknessMm: Math.min(SCREED_CM_MAX, Math.max(SCREED_CM_MIN, Math.round(next))) * 10 } });
   return (
     <div className="mb-3 space-y-2">
-      <label className="flex items-center gap-2 text-[12px] text-ink">
+      <label className="flex min-h-11 items-center gap-2 text-sm text-ink">
         <input
           type="checkbox"
           checked={screed !== null}
           onChange={(e) => setDesignState({ screed: e.target.checked ? { thicknessMm: SCREED_CM_DEFAULT * 10 } : null })}
         />
-        {t("studio.dp.screed_needed")}
+        {t("floorPanel.screed")}
       </label>
       {screed && (
         <div className="pl-6">
@@ -78,6 +92,7 @@ export function FloorSection({ onSetFloorType, heatable = false }: {
   // schema default ('parquet'), so no type is highlighted as if it were chosen.
   const floorConfigured = useRoomStore((s) => s.designState.floorConfigured);
   const floorPattern = useRoomStore((s) => s.designState.floorPattern);
+  const screedOn = useRoomStore((s) => !!s.designState.screed);
   const heatedFloor = useRoomStore((s) => s.designState.heatedFloor);
   const oldFloorShown = useRoomStore((s) => !!s.designState.existingFinish?.floor);
   const setFloorTexture = useRoomStore((s) => s.setFloorTexture);
@@ -155,19 +170,11 @@ export function FloorSection({ onSetFloorType, heatable = false }: {
   return (
     <section>
       <h3 className="text-sm font-semibold text-ink mb-3">{t("studio.pol_turi")}</h3>
-      {heatable && (
-        <label className="mb-3 flex items-center gap-2 text-[12px] text-ink">
-          {/* Off unless ticked: the estimate reads only an exact true (smeta.py _heated_floor_lines). */}
-          <input type="checkbox" checked={heatedFloor === true} onChange={(e) => setDesignState({ heatedFloor: e.target.checked })} />
-          {t("studio.heated_floor")}
-        </label>
-      )}
-      <ScreedControl />
       {/* «Hozirgi holat»: the room's old floor, when known, and the way back to it. */}
       <ExistingFinishCard target="floor" className="mb-3" />
       {/* Not while the room's old floor is what shows (an existingFinish floor, «Hozirgi holat»). */}
       {!floorConfigured && !floorTexture && !floorPattern && !oldFloorShown && (
-        <p className="mb-2 text-[11px] leading-snug text-ink-muted">
+        <p className="mb-2 text-[13px] leading-snug text-ink-muted">
           {t("studio.pol_tanlanmagan")}
         </p>
       )}
@@ -176,6 +183,7 @@ export function FloorSection({ onSetFloorType, heatable = false }: {
         {FLOOR_TYPES.map((ft) => (
           <button
             key={ft.key}
+            aria-pressed={!!floorConfigured && floorType === ft.key && !floorTexture}
             // Picking a preset clears any custom image so the type takes effect.
             onClick={() => { if (floorTexture) setFloorTexture(null); onSetFloorType(ft.key); }}
             className={`w-full text-center px-3 py-2.5 rounded-card text-sm border-2 transition-colors ${
@@ -189,23 +197,39 @@ export function FloorSection({ onSetFloorType, heatable = false }: {
         ))}
       </div>
 
-      {/* The shops' products of the chosen type, seller tile and parquet among them: once a type is
-          picked, as the floor ring's «Rang» panel offers them (ShopFloorPicker). */}
-      {floorConfigured && <ShopFloorPicker />}
-      {/* A tile floor: the shops' adhesive and grout (seller catalogue step 7). */}
-      {floorConfigured && floorType === "tile" && !floorTexture && <div className="mt-3"><TileWorkPicks /></div>}
-
-      {/* Naqsh + Plintus — shared with the Bo'yoq panel's "Pol" target so
-          the floor offers the same controls wherever it is edited. */}
-      <FloorPatternGroup />
-
-      <SkirtingGroup />
+      {floorConfigured && floorType !== "concrete" && (
+        <FloorOptions key={floorType} title={t("studio.dokondan_tanlang")}>
+          <ShopFloorPicker compact />
+        </FloorOptions>
+      )}
+      {(floorConfigured || floorPattern) && (floorType !== "concrete" || floorPattern) && (
+        <FloorOptions key={`pattern-${floorType}`} title={t(floorType === "tile" ? "floorPanel.tileLayout" : "studio.dp.pattern")}>
+          <FloorPatternGroup compact />
+        </FloorOptions>
+      )}
+      {floorConfigured && floorType === "tile" && !floorTexture && (
+        <FloorOptions title={t("floorPanel.tileParts")}><TileWorkPicks /></FloorOptions>
+      )}
+      {(floorConfigured || floorTexture || floorPattern || oldFloorShown) && (
+        <FloorOptions title={t("studio.shared.plintus")}><SkirtingGroup compact /></FloorOptions>
+      )}
+      <FloorOptions title={t(heatable ? "floorPanel.preparation" : "floorPanel.level")} active={screedOn || (heatable && heatedFloor === true)}>
+        {heatable && (
+          <label className="min-h-11 flex items-center gap-2 text-sm text-ink">
+            {/* Off unless ticked: the estimate reads only an exact true (smeta.py _heated_floor_lines). */}
+            <input type="checkbox" checked={heatedFloor === true} onChange={(e) => setDesignState({ heatedFloor: e.target.checked })} />
+            {t("studio.heated_floor")}
+          </label>
+        )}
+        <ScreedControl />
+      </FloorOptions>
 
       {/* Floor image: the plank texture when a pattern is laid, otherwise the
           whole-floor image. Same 'pol' library either way. */}
       {/* Hidden whole when it would hold nothing: no upload, no library image, none on the floor. */}
-      {(isAdmin || hasLibrary || activeTextureUrl) && (
-      <div className="mt-5 space-y-2">
+      {(isAdmin || (floorConfigured && hasLibrary) || activeTextureUrl) && (
+      <FloorOptions title={t("floorPanel.appearance")}>
+      <div className="space-y-2">
         <h3 className="text-sm font-semibold text-ink">
           {floorPattern ? t("studio.dp.board_texture") : t("studio.dp.floor_image")}
         </h3>
@@ -296,6 +320,7 @@ export function FloorSection({ onSetFloorType, heatable = false }: {
           </div>
         )}
       </div>
+      </FloorOptions>
       )}
     </section>
   );

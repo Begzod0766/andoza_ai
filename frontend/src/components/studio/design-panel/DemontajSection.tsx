@@ -37,7 +37,7 @@ function StripChoice<K extends string>({ title, noneLabel, options, labels, valu
       role="radio"
       aria-checked={active}
       onClick={onClick}
-      className={`min-h-[36px] px-3 rounded-full border-2 text-xs font-semibold transition-colors ${
+      className={`min-h-11 px-3 rounded-full border-2 text-xs font-semibold transition-colors ${
         active ? "border-brand bg-brand/10 text-ink" : "border-line text-ink-muted hover:border-brand/40"
       }`}
     >
@@ -94,11 +94,26 @@ export function DemontajSection() {
     setDesignState({ demolition: next });
   };
 
+  const individual = targets.filter(w => w.key !== "ALL");
+  const overrides = individual.filter(w => walls[w.key]).length;
+  const wallChoice = (w: (typeof targets)[number]) => (
+    <StripChoice
+      key={w.key}
+      title={targetLabel(w)}
+      // A wall with no choice of its own follows «Hamma devorlar» when that has one.
+      noneLabel={w.key !== "ALL" && walls.ALL ? t("studio.dp.demontaj_as_all") : undefined}
+      options={WALL_STRIPS}
+      labels={WALL_LABEL}
+      value={walls[w.key] ?? null}
+      onPick={(v) => pickWall(w.key, v)}
+    />
+  );
+
   return (
     <section className="space-y-4">
       <div>
         <h3 className="text-sm font-semibold text-ink mb-1">{t("studio.dp.demontaj_title")}</h3>
-        <p className="text-[11px] text-ink-muted leading-snug">{t("studio.dp.demontaj_text")}</p>
+        <p className="text-[13px] text-ink-muted leading-snug">{t("studio.dp.demontaj_text")}</p>
       </div>
 
       {rows.length > 0 && (
@@ -129,30 +144,30 @@ export function DemontajSection() {
               </button>
             </div>
           ))}
-          <p className="text-[11px] text-ink-muted leading-snug">{t("studio.dp.ai_suggestion_hint")}</p>
+          <p className="text-[13px] text-ink-muted leading-snug">{t("studio.dp.ai_suggestion_hint")}</p>
         </div>
       )}
 
       <div className="space-y-3">
-        <span className="text-[10px] font-bold text-ink-muted uppercase tracking-widest block">
+        <span className="text-xs font-semibold text-ink-muted block">
           {t("studio.dp.demontaj_walls")}
         </span>
-        {targets.map((w) => (
-          <StripChoice
-            key={w.key}
-            title={targetLabel(w)}
-            // A wall with no choice of its own follows «Hamma devorlar» when that has one.
-            noneLabel={w.key !== "ALL" && walls.ALL ? t("studio.dp.demontaj_as_all") : undefined}
-            options={WALL_STRIPS}
-            labels={WALL_LABEL}
-            value={walls[w.key] ?? null}
-            onPick={(v) => pickWall(w.key, v)}
-          />
-        ))}
+        {targets.filter(w => w.key === "ALL").map(wallChoice)}
+        {individual.length > 0 && (
+          <details className="rounded-xl border border-line px-3">
+            <summary className="min-h-11 cursor-pointer py-3 text-sm font-semibold text-accent">
+              {t("studioControls.individual")}
+              {overrides > 0 && (
+                <span className="block text-xs font-normal text-ink-muted">{t("studioControls.chosen", { count: overrides })}</span>
+              )}
+            </summary>
+            <div className="space-y-4 pb-3">{individual.map(wallChoice)}</div>
+          </details>
+        )}
       </div>
 
       <div className="space-y-3">
-        <span className="text-[10px] font-bold text-ink-muted uppercase tracking-widest block">
+        <span className="text-xs font-semibold text-ink-muted block">
           {t("studio.dp.demontaj_floor")}
         </span>
         <StripChoice
@@ -164,7 +179,7 @@ export function DemontajSection() {
         />
       </div>
 
-      <p className="text-[11px] text-ink-muted leading-snug">{t("studio.dp.demontaj_hint")}</p>
+      <p className="text-[13px] text-ink-muted leading-snug">{t("studio.dp.demontaj_hint")}</p>
     </section>
   );
 }

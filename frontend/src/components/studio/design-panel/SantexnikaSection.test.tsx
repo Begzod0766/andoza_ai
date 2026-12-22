@@ -53,14 +53,14 @@ describe('SantexnikaSection', () => {
     expect(screen.queryByLabelText('Suv isitgich (boyler)')).toBeNull()
     expect(screen.queryByText(/sochiq quritgich/i)).toBeNull()
     expect(screen.queryByRole('checkbox', { name: /ventilyator/i })).toBeNull()
-    expect(screen.getByLabelText('Stoyak devori')).toBeInTheDocument()
-    expect(screen.getByLabelText('Suv kirish uzeli (hisoblagich, filtr, reduktor)')).toBeInTheDocument()
+    expect(screen.getByLabelText("Asosiy quvur qaysi devorda?")).toBeInTheDocument()
+    expect(screen.getByLabelText("Hisoblagich, filtr va bosimni sozlagich")).toBeInTheDocument()
   })
   it('Jihozlar has the fixtures only: no point form, riser, pipe switches or summary', () => {
     render(<SantexnikaSection part="jihozlar" bathroom />)
     expect(screen.getByRole('heading', { name: 'Jihozlar' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /nuqta qo'shish/i })).toBeNull()
-    expect(screen.queryByLabelText('Stoyak devori')).toBeNull()
+    expect(screen.queryByLabelText("Asosiy quvur qaysi devorda?")).toBeNull()
     expect(screen.queryByLabelText('Eski santexnikani olib tashlash')).toBeNull()
     expect(screen.queryByText(/Kanalizatsiya: \d+ nuqta/)).toBeNull()
     expect(screen.getByRole('button', { name: "Kir yuvish mashinasi qo'shish" })).toBeInTheDocument()
@@ -115,15 +115,15 @@ describe('SantexnikaSection', () => {
       render(<SantexnikaSection part="quvurlar" />)
       const auto = riserSpot(useRoomStore.getState().geometry)
       expect(screen.getByRole('radio', { name: `Devor ${auto.wallId}` }).getAttribute('aria-checked')).toBe('true')
-      expect((screen.getByLabelText('Devor boshidan, sm') as HTMLInputElement).value).toBe(String(Math.round(auto.positionMm / 10)))
+      expect((screen.getByLabelText("Devor boshidan masofa, sm") as HTMLInputElement).value).toBe(String(Math.round(auto.positionMm / 10)))
       expect(screen.getByRole('button', { name: /Avtomatik/ })).toBeDisabled()
     })
     it('a wall and a distance set it by hand; "Avtomatik" puts it back at the door corner', () => {
       render(<SantexnikaSection part="quvurlar" />)
       fireEvent.click(screen.getByRole('radio', { name: 'Devor C' }))
       expect(useRoomStore.getState().plumbingRiser?.wallId).toBe('C')
-      fireEvent.change(screen.getByLabelText('Devor boshidan, sm'), { target: { value: '120' } })
-      fireEvent.blur(screen.getByLabelText('Devor boshidan, sm'))
+      fireEvent.change(screen.getByLabelText("Devor boshidan masofa, sm"), { target: { value: '120' } })
+      fireEvent.blur(screen.getByLabelText("Devor boshidan masofa, sm"))
       expect(useRoomStore.getState().plumbingRiser).toEqual({ wallId: 'C', positionMm: 1200 })
       fireEvent.click(screen.getByRole('button', { name: /Avtomatik/ }))
       expect(useRoomStore.getState().plumbingRiser).toBeNull()
@@ -131,15 +131,15 @@ describe('SantexnikaSection', () => {
     // Phone QA 2026-12-07 #4: the OS's native select in the sheet; the riser's wall is picked with chips.
     it('its wall is picked with chips, one per wall, not a native select', () => {
       render(<SantexnikaSection part="quvurlar" />)
-      const group = screen.getByRole('radiogroup', { name: 'Stoyak devori' })
+      const group = screen.getByRole('radiogroup', { name: "Asosiy quvur qaysi devorda?" })
       expect(group.querySelectorAll('[role="radio"]').length).toBe(useRoomStore.getState().geometry.walls.length)
-      expect(screen.queryByRole('combobox', { name: 'Stoyak devori' })).toBeNull()
+      expect(screen.queryByRole('combobox', { name: "Asosiy quvur qaysi devorda?" })).toBeNull()
     })
     it('a distance past the wall\'s end stops at its end', () => {
       render(<SantexnikaSection part="quvurlar" />)
       fireEvent.click(screen.getByRole('radio', { name: 'Devor B' }))
-      fireEvent.change(screen.getByLabelText('Devor boshidan, sm'), { target: { value: '999' } })
-      fireEvent.blur(screen.getByLabelText('Devor boshidan, sm'))
+      fireEvent.change(screen.getByLabelText("Devor boshidan masofa, sm"), { target: { value: '999' } })
+      fireEvent.blur(screen.getByLabelText("Devor boshidan masofa, sm"))
       expect(useRoomStore.getState().plumbingRiser).toEqual({ wallId: 'B', positionMm: 2000 })
     })
     it('the summary measures from the riser the user set', () => {
@@ -158,7 +158,7 @@ describe('SantexnikaSection', () => {
   it('"remove the old plumbing" is off until ticked; "pipes in the wall" is on until unticked', () => {
     render(<SantexnikaSection part="quvurlar" />)
     const demolish = screen.getByLabelText('Eski santexnikani olib tashlash') as HTMLInputElement
-    const inWall = screen.getByLabelText('Quvurlar devor ichida (shtroba)') as HTMLInputElement
+    const inWall = screen.getByLabelText("Quvurlarni devor ichidan o'tkazish") as HTMLInputElement
     expect(demolish.checked).toBe(false)
     expect(inWall.checked).toBe(true)
     fireEvent.click(demolish)
@@ -178,7 +178,7 @@ describe('SantexnikaSection', () => {
     useRoomStore.setState({ roomType: 'oshxona' })
     render(<SantexnikaSection part="quvurlar" />)
     expect(screen.getByLabelText('Eski santexnikani olib tashlash')).toBeInTheDocument()
-    expect(screen.getByLabelText('Quvurlar devor ichida (shtroba)')).toBeInTheDocument()
+    expect(screen.getByLabelText("Quvurlarni devor ichidan o'tkazish")).toBeInTheDocument()
   })
 
   // A washing machine (spec 2026-11-13).
@@ -219,12 +219,12 @@ describe('SantexnikaSection', () => {
   // A floor drain for a shower with no tray (spec 2026-11-13).
   it('"shower with no tray" is shown only with a shower, unticked; ticking sets floorDrain', () => {
     const { unmount } = render(<SantexnikaSection part="quvurlar" bathroom />)
-    expect(screen.queryByLabelText('Dush poddonsiz (pol trapi)')).toBeNull()
+    expect(screen.queryByLabelText("Dush suvi poldan oqib ketadi")).toBeNull()
     unmount()
     useRoomStore.setState({ catalogFurniture: [...useRoomStore.getState().catalogFurniture, row('dush', 'Dush poddoni 90', 90, 90)] })
     placeOn('sh', 'dush', 'C', 0.9)
     render(<SantexnikaSection part="quvurlar" bathroom />)
-    const box = screen.getByLabelText('Dush poddonsiz (pol trapi)') as HTMLInputElement
+    const box = screen.getByLabelText("Dush suvi poldan oqib ketadi") as HTMLInputElement
     expect(box.checked).toBe(false)
     fireEvent.click(box)
     expect(useRoomStore.getState().designState.floorDrain).toBe(true)
@@ -232,7 +232,7 @@ describe('SantexnikaSection', () => {
 
   it('"water inlet" is off until ticked; ticking sets waterInlet (2026-11-14)', () => {
     render(<SantexnikaSection part="quvurlar" />)
-    const box = screen.getByLabelText('Suv kirish uzeli (hisoblagich, filtr, reduktor)') as HTMLInputElement
+    const box = screen.getByLabelText("Hisoblagich, filtr va bosimni sozlagich") as HTMLInputElement
     expect(box.checked).toBe(false)
     fireEvent.click(box)
     expect(useRoomStore.getState().designState.waterInlet).toBe(true)
@@ -250,8 +250,9 @@ describe('SantexnikaSection pipe runs toggle', () => {
   // Mobile QA 2026-11-09 #3 (user's call): on a phone the open panel hides half the 3D, so the runs
   // stay drawn after the panel closes, until the box is unticked.
   it('switches the pipe runs on, and they stay on after the panel closes until unticked', () => {
+    placeOn('tub', 'vanna', 'A', 0.7)
     const { unmount } = render(<SantexnikaSection part="quvurlar" />)
-    fireEvent.click(screen.getByRole('checkbox', { name: /quvur yo'llarini ko'rsatish/i }))
+    fireEvent.click(screen.getByRole('checkbox', { name: /quvurlarni 3D da ko'rsatish/i }))
     expect(useRoomStore.getState().showPipeRuns).toBe(true)
     unmount()
     expect(useRoomStore.getState().showPipeRuns).toBe(true)

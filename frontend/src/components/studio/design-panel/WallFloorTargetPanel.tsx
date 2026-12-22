@@ -31,6 +31,7 @@ export function WallFloorTargetPanel({ handleSetFloorType }: {
 }) {
   const { t } = useTranslation()
   const uvwIdBase = React.useId();
+  const configured = useRoomStore(s => s.designState.floorConfigured);
   const floorType = useRoomStore((s) => s.designState.floorType);
   const floorTexture = useRoomStore((s) => s.designState.floorTexture);
   const floorTextureSettings = useRoomStore((s) => s.designState.floorTextureSettings);
@@ -148,7 +149,7 @@ export function WallFloorTargetPanel({ handleSetFloorType }: {
                 key={ft.key}
                 onClick={() => handleSetFloorType(ft.key)}
                 className={`w-full text-left px-3 py-2.5 rounded-card text-sm border-2 transition-colors ${
-                  floorType === ft.key
+                  configured && floorType === ft.key
                     ? "border-brand bg-brand/10 text-accent font-semibold"
                     : "border-line hover:border-brand/40 text-ink"
                 }`}
@@ -158,11 +159,11 @@ export function WallFloorTargetPanel({ handleSetFloorType }: {
             ))}
           </div>
 
-          <ShopFloorPicker />
+          {configured && <ShopFloorPicker />}
 
-          <FloorPatternGroup />
+          {((configured && floorType !== "concrete") || floorPattern) && <FloorPatternGroup />}
 
-          <SkirtingGroup />
+          {(configured || floorTexture || floorPattern) && <SkirtingGroup />}
         </section>
       )}
 

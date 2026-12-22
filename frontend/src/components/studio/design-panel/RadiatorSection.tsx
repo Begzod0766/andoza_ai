@@ -101,7 +101,7 @@ export function RadiatorSection({ first = false }: {
                       aria-label={t("studio.dp.rad_less")}
                       disabled={r.sections <= RADIATOR_MIN_SECTIONS}
                       onClick={() => patch(r.id, { sections: r.sections - 1 })}
-                      className="w-8 h-8 rounded-full border border-line text-ink disabled:opacity-40"
+                      className="w-11 h-11 rounded-full border border-line text-ink disabled:opacity-40"
                     >−</button>
                     <span className="min-w-6 text-center text-sm tabular-nums text-ink" data-testid="radiator-sections">{r.sections}</span>
                     <button
@@ -109,7 +109,7 @@ export function RadiatorSection({ first = false }: {
                       aria-label={t("studio.dp.rad_more")}
                       disabled={r.sections >= RADIATOR_MAX_SECTIONS}
                       onClick={() => patch(r.id, { sections: r.sections + 1 })}
-                      className="w-8 h-8 rounded-full border border-line text-ink disabled:opacity-40"
+                      className="w-11 h-11 rounded-full border border-line text-ink disabled:opacity-40"
                     >+</button>
                   </span>
                 </div>
@@ -137,7 +137,7 @@ export function RadiatorSection({ first = false }: {
           <button
             type="button"
             onClick={() => save(autoRadiators(geometry, nanoid))}
-            className="w-full py-2 text-xs font-semibold text-white bg-brand rounded-card"
+            className="w-full min-h-11 py-2 text-sm font-semibold text-white bg-brand rounded-card"
           >
             {t("studio.dp.rad_auto")}
           </button>
@@ -145,7 +145,7 @@ export function RadiatorSection({ first = false }: {
         <button
           type="button"
           onClick={addOnWall}
-          className="w-full py-2 text-xs font-medium text-accent border border-line hover:border-brand/50 rounded-card transition-colors"
+          className="w-full min-h-11 py-2 text-sm font-medium text-accent border border-line hover:border-brand/50 rounded-card transition-colors"
         >
           {t("studio.dp.rad_add")}
         </button>

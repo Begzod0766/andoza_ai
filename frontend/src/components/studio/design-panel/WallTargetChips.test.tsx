@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 import { useWallFocusStore } from '@/store/wallFocusStore'
-import { WallTargetChips } from './WallTargetChips'
+import { SurfacePicker, WallTargetChips } from './WallTargetChips'
 import { getWallTargets, FLOOR_TARGET } from './shared'
 
 const options = [...getWallTargets({ walls: ['0', '1'].map((id) => ({ id })) as never }), FLOOR_TARGET]
@@ -45,4 +45,19 @@ describe('WallTargetChips', () => {
     render(<WallTargetChips options={options} value="1" onSelect={() => {}} />)
     expect(screen.getByRole('button', { name: 'Devor 2' })).toHaveAttribute('aria-pressed', 'true')
   })
+})
+
+it('shows the current surface and folds the other targets after a selection', () => {
+  const onSelect = vi.fn()
+  render(<SurfacePicker options={options} value="ALL" onSelect={onSelect} />)
+  const toggle = screen.getByRole('button', { name: /Yuzani almashtirish/ })
+  expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  expect(screen.queryByText('Devor 2')).toBeNull()
+  fireEvent.click(toggle)
+  const wall = screen.getByRole('button', { name: 'Devor 2' })
+  fireEvent.pointerEnter(wall)
+  fireEvent.click(wall)
+  expect(onSelect).toHaveBeenCalledWith('1')
+  expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  expect(useWallFocusStore.getState().hovered).toBeNull()
 })

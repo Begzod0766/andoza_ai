@@ -10,6 +10,7 @@
  * straight to the room store, so the 3D viewport next to this view updates
  * live — and vice versa.
  */
+import { furnitureObstacles } from './furnitureObstacles'
 import { isHidden } from '@/lib/ownedItems'
 import { useCallback, useRef, useState } from 'react'
 import { formatDecimal } from '@/lib/utils'
@@ -324,8 +325,7 @@ export function MebelPlanView() {
 
   /** Everything except `skipId`, as footprints to keep clear of. */
   function furObstacles(skipId: string): Obstacle[] {
-    return furniture
-      .filter((f) => f.id !== skipId && !isHidden(f))
+    return furnitureObstacles(furniture, skipId, catalogFurniture)
       .map((f) => ({
         at: { x: f.x + W / 2, z: f.y + Dp / 2 },
         box: { ...furExtents(f), rotation: f.rotation },

@@ -1,4 +1,49 @@
 {
+  "floorPanel": {
+    "preparation": "Leveling and heating",
+    "level": "Floor leveling",
+    "enabled": "On",
+    "tileLayout": "Tile layout",
+    "straight": "Straight",
+    "offset": "Offset",
+    "tileParts": "Tile adhesive and grout",
+    "appearance": "Floor appearance",
+    "screed": "Level the floor (screed)"
+  },
+  "studioControls": {
+    "individual": "Choose walls individually",
+    "chosen": "Walls set individually — {{count}}",
+    "warm": "Warm",
+    "neutral": "Neutral",
+    "cool": "Cool",
+    "soft": "soft",
+    "medium": "medium",
+    "bright": "bright",
+    "specs": "Specifications",
+    "narrow": "Narrow spotlight",
+    "focus": "Highlights a small area"
+  },
+  "surfacePicker": {
+    "change": "Change surface",
+    "shop": "Choose materials from a shop",
+    "unknown": "If unsure, leave this blank. When plaster is needed, the estimate uses 10 mm as its baseline.",
+    "amount": "A {{mm}} mm layer uses {{ratio}}% of the material for 10 mm. Tap again to clear.",
+    "plaster": "Plaster applies to all walls.",
+    "putty": "Choose a finish for the wall."
+  },
+  "modelPicker": {
+    "search": "Search furniture",
+    "more": "More categories",
+    "less": "Show less",
+    "none": "No matching models.",
+    "reset": "Clear filters",
+    "empty": "No 3D models are available for this room yet."
+  },
+  "plumbingEstimate": {
+    "label": "Estimated pipe network cost only",
+    "change": "Change from initial estimate {{value}}",
+    "unavailable": "Pipe prices are currently unavailable."
+  },
   "nav": {
     "profil": "Profile"
   },
@@ -1352,12 +1397,25 @@
       "wait": "One moment…"
     },
     "santexnika": {
+      "auto_hint": "Choose a fixture. Pipes connect automatically.",
+      "advanced": "Advanced settings",
+      "main_pipe": "Main pipe location",
+      "main_pipe_hint": "Pipes connect here. If unsure, keep the automatic location.",
+      "automatic": "Selected automatically",
+      "scheme_title": "Water distribution",
+      "scheme_help": "A tee system shares one pipe between fixtures. A manifold gives each fixture its own pipe.",
+      "work": "Work and materials",
+      "estimate_hint": "These choices affect the estimate.",
+      "connections": "Connections",
+      "show_3d": "Show pipes in 3D",
+      "manual": "Main pipe location set manually",
+      "fixture_help": "Choose fixtures or move them in the room.",
       "title": "Plumbing",
       "hint": "A fixture brings its points when it is placed. Add an extra point here, for a washing machine say.",
       "hint_quvurlar": "Pipes are drawn by themselves, from the fixtures' points to the riser: there is nothing to add.",
       "extra_point": "Extra point",
       "fixtures": "Fixtures",
-      "no_fixtures": "No fixtures yet: add them here and their pipe points appear on their own.",
+      "no_fixtures": "No fixtures yet.",
       "points": "Points",
       "kind": "Kind",
       "wall": "Wall",

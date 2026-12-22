@@ -19,6 +19,10 @@ describe("DemontajSection", () => {
 
   it("offers every wall, all of them at once and the floor, nothing chosen at first", () => {
     render(<DemontajSection />);
+    const fold = screen.getByText("Devorlarni alohida tanlash");
+    expect(fold.closest("details")).not.toHaveAttribute("open");
+    fireEvent.click(fold);
+    expect(fold.closest("details")).toHaveAttribute("open");
     const walls = useRoomStore.getState().geometry.walls;
     expect(walls.length).toBeGreaterThan(0);
     expect(screen.getByRole("radiogroup", { name: "Hamma devorlar" })).toBeTruthy();

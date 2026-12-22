@@ -16,7 +16,7 @@ import { CorniceGroup } from "./CeilingTargetPanel";
 import { CeilingTargetPanel } from "./CeilingTargetPanel";
 import { WallFloorTargetPanel } from "./WallFloorTargetPanel";
 import { ExistingFinishCard } from "./ExistingFinishCard";
-import { WallTargetChips } from "./WallTargetChips";
+import { SurfacePicker } from "./WallTargetChips";
 import { WallPanelGenerator } from "./WallPanelGenerator";
 import { MaterialSwatch } from "../MaterialSwatch";
 
@@ -244,10 +244,7 @@ export function WallSection({
   return (
     <>
       {/* Wall + floor selector */}
-      <section>
-        <h3 className="text-xs font-semibold text-ink-muted uppercase tracking-wide mb-2">{t("studio.dp.walls_floor")}</h3>
-        <WallTargetChips options={wallTargets} value={targetWall} onSelect={setTargetWall} />
-      </section>
+      <SurfacePicker options={wallTargets} value={targetWall} onSelect={setTargetWall} />
 
       {/* Ceiling design when "Shift" is selected */}
       {targetWall === 'CEILING' && <CeilingTargetPanel />}
@@ -288,7 +285,8 @@ export function WallSection({
             <button
               key={mode}
               onClick={() => handleSetCoveringMode(mode)}
-              className={`flex-1 py-1.5 text-xs rounded-md font-medium transition-colors ${
+              aria-pressed={coveringMode === mode}
+              className={`min-h-11 flex-1 py-1.5 text-sm rounded-md font-medium transition-colors ${
                 coveringMode === mode
                   ? "bg-card text-ink shadow-sm"
                   : "text-ink-muted hover:text-ink"
@@ -306,7 +304,7 @@ export function WallSection({
           <div className="flex flex-wrap gap-1.5 mb-3">
             {TILE_SIZES.map((z) => (
               <button key={z.label} type="button" onClick={() => setPickedSize(z)} aria-pressed={z === tileSize}
-                className={`px-2.5 py-1 text-xs rounded-full border transition-colors ${
+                className={`min-h-11 px-2.5 py-1 text-sm rounded-full border transition-colors ${
                   z === tileSize ? "border-brand bg-brand/10 text-ink" : "border-line text-ink-muted hover:text-ink"}`}>
                 {z.label}
               </button>
