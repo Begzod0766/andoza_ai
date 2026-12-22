@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next"
 import { useState } from "react"
 import { useRoomStore } from "@/store/roomStore"
 import { placedFurnitureBoxes } from "@/features/studio/nextFurnitureSpot"
@@ -5,7 +6,7 @@ import { panoramaSeamYaw, PANO_EYE_HEIGHT } from "@/lib/panorama360"
 import { cameraSpotWorld } from "@/lib/roomCentre"
 import { withFixturePoints } from "@/lib/plumbingPoints"
 import { ShopInquiryDialog } from "./ShopInquiryDialog"
-import { chip, useWords } from "./RenderTools"
+import { chip } from "./RenderTools"
 import type { ProductPin } from "./PanoramaViewer"
 
 // Same eye and seam as PanoramaSnap. AI can shift objects and the live room may
@@ -28,7 +29,7 @@ export function productPins(): ProductPin[] {
 export function RenderProducts({ pins, selected, pick, roomId, edited }: {
   pins: ProductPin[]; selected: string; pick(id:string):void; roomId?:string; edited():void
 }) {
-  const w = useWords()
+  const { t } = useTranslation()
   const [contact, setContact] = useState(false)
   const [choice, setChoice] = useState("")
   const furniture = useRoomStore(s => s.furniture)
@@ -54,22 +55,22 @@ export function RenderProducts({ pins, selected, pick, roomId, edited }: {
     edited()
   }
   return <div className="space-y-2 rounded-xl bg-gray-50 p-3 text-xs text-gray-800">
-    <p>{w("Joriy 3D xonadagi buyumlar. Renderdagi belgilar taxminiy.","Предметы текущей комнаты. Метки на рендере приблизительные.","Current room items. Render markers are approximate.")}</p>
+    <p>{t("renderExperience.itemsNote")}</p>
     <div className="flex gap-1 overflow-x-auto">
       {pins.map((p,i) => <button key={p.id} className={chip + " shrink-0"} aria-pressed={p.id === selected} onClick={() => pick(p.id)}>{i+1}. {p.name}</button>)}
     </div>
-    {box && <p><b>{row?.name_uz || box.name}</b> · {[box.w,box.d,box.h].filter(Boolean).map(m => Math.round(m!*100)).join(" × ")} cm {price != null && " · " + price.toLocaleString() + " UZS"}</p>}
+    {box && <p><b>{row?.name_uz || box.name}</b> · {[box.w,box.d,box.h].filter(Boolean).map(m => Math.round(m!*100)).join(" × ")} {t("renderExperience.cm")} {price != null && " · " + price.toLocaleString() + " " + t("renderExperience.uzs")}</p>}
     {row?.store_id && <>
-      <button className={chip} onClick={() => setContact(true)}>{w("Sotuvchiga yozish","Написать продавцу","Contact seller")}</button>
+      <button className={chip} onClick={() => setContact(true)}>{t("renderExperience.contact")}</button>
       {contact && <ShopInquiryDialog open onOpenChange={setContact} storeId={row.store_id} storeName={row.store_name} furnitureId={row.id} roomId={roomId} />}
     </>}
     {alternatives.length > 0 && <label className="block">
-      {w("Shu joyga sig‘adigan modellar","Модели подходящего размера","Models that fit")}
+      {t("renderExperience.fits")}
       <select className="block min-h-11 w-full" value={choice} onChange={e => setChoice(e.target.value)}>
         <option value="">—</option>
-        {alternatives.map(c => <option key={c.id} value={c.id}>{c.name_uz} {c.price_uzs != null && c.price_uzs + " UZS"}</option>)}
+        {alternatives.map(c => <option key={c.id} value={c.id}>{c.name_uz} {c.price_uzs != null && c.price_uzs + " " + t("renderExperience.uzs")}</option>)}
       </select>
     </label>}
-    {replacement && <button className={chip} onClick={replace}>{w("3D xonada almashtirish","Заменить в 3D","Replace in 3D")}</button>}
+    {replacement && <button className={chip} onClick={replace}>{t("renderExperience.replace")}</button>}
   </div>
 }

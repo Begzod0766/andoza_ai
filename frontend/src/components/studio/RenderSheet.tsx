@@ -1,6 +1,6 @@
 import { RenderLink } from "@/components/studio/RenderLink"
 import { RenderProducts, productPins } from "./RenderProducts"
-import { RenderTools, chip, useWords } from "./RenderTools"
+import { RenderTools, chip } from "./RenderTools"
 import type { Lens } from "@/lib/renderMedia"
 import { useEffect, useRef, useState } from "react"
 import * as Dialog from "@radix-ui/react-dialog"
@@ -88,7 +88,6 @@ export function RenderSheet({
   const pins = products && open ? productPins() : undefined
   useEffect(() => { if (!open) { setProducts(false); pick("") } }, [open])
   const lens = useRef<Lens | null>(null)
-  const w = useWords()
   const { t } = useTranslation()
   // A guest of the app is asked to sign up instead of rendering (renders are paid).
   const { gate, promptIfRequired } = useGuestGate()
@@ -352,7 +351,7 @@ export function RenderSheet({
               <div>
                 <Dialog.Title className="text-base font-semibold text-gray-900">{t("render.sarlavha")}</Dialog.Title>
                 <Dialog.Description className="mt-0.5 text-sm leading-snug text-gray-500">
-                  {still ? w("Kadrni bepul saqlang yoki 1 kreditga AI render yarating.", "Сохраните кадр бесплатно или создайте ИИ-рендер за 1 кредит.", "Save the shot for free or create an AI render for 1 credit.") : t("render.izoh")}
+                  {still ? t("renderExperience.shotHint") : t("render.izoh")}
                 </Dialog.Description>
               </div>
             </div>
@@ -425,15 +424,15 @@ export function RenderSheet({
 
             {done && <AiEstimateNote variant="line" className="-mt-2" />}
 
-            {preview && !done && !busy && <a href={preview} download="andoza-3d.jpg" className={chip + " grid place-items-center"}>{w("3D rasmni saqlash","Сохранить снимок","Save 3D snapshot")}</a>}
+            {preview && !done && !busy && <a href={preview} download="andoza-3d.jpg" className={chip + " grid place-items-center"}>{t("renderExperience.saveShot")}</a>}
             {done && !busy && <>
-              {pins && (pins.length ? <RenderProducts key={selected} pins={pins} selected={selected} pick={pick} roomId={roomId} edited={() => onOpenChange(false)} /> : <p>{w("Xonada mebel yo‘q","В комнате нет мебели","No furniture in room")}</p>)}
+              {pins && (pins.length ? <RenderProducts key={selected} pins={pins} selected={selected} pick={pick} roomId={roomId} edited={() => onOpenChange(false)} /> : <p>{t("renderExperience.empty")}</p>)}
               <RenderLink key={"link" + current.key} renderKey={current.key} room={roomId} />
               <RenderTools key={current.key} src={current.url} lens={current.panorama ? lens : undefined} />
               {onExplore && <div className="flex flex-wrap gap-2">
-                <button className={chip} aria-pressed={products} onClick={() => { setProducts(!products); pick("") }}>{w("Buyumlar","Предметы","Items")}</button>
-                <button className={chip} onClick={() => onExplore("walk")}>{w("3D sayr","Прогулка 3D","3D walk")}</button>
-                <button className={chip} onClick={() => onExplore("top")}>{w("Tepadan ko‘rish","Вид сверху","Top view")}</button>
+                <button className={chip} aria-pressed={products} onClick={() => { setProducts(!products); pick("") }}>{t("renderExperience.items")}</button>
+                <button className={chip} onClick={() => onExplore("walk")}>{t("renderExperience.walk")}</button>
+                <button className={chip} onClick={() => onExplore("top")}>{t("renderExperience.top")}</button>
               </div>}
             </>}
             {done && versions.length > 1 && (
@@ -461,7 +460,7 @@ export function RenderSheet({
                 for a relit picture, which is not. */}
             {done && (
               <div>
-                <p className="mb-1 text-xs text-gray-600">{w("Yangi yoritish render limitidan foydalanadi","Новое освещение расходует лимит рендеров","New lighting uses render credits")}</p>
+                <p className="mb-1 text-xs text-gray-600">{t("renderExperience.lighting")}</p>
                 <div role="group" aria-label={t("render.yoritish")} className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
                   {moods.map((mood) => (
                     <button

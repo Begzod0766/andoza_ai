@@ -4,18 +4,13 @@ import { frame, recordTour, type Lens } from "@/lib/renderMedia"
 import { DEFAULT_VIEW } from "@/lib/panoramaView"
 
 export const chip = "min-h-11 min-w-11 rounded-2xl border border-gray-200 px-3 text-xs font-semibold aria-pressed:bg-brand aria-pressed:text-white disabled:opacity-50"
-export function useWords() {
-  const { i18n } = useTranslation()
-  const lang = i18n?.language?.split("-")[0]
-  return (uz: string, ru: string, en: string) => lang === "ru" ? ru : lang === "en" ? en : uz
-}
 
 export function RenderTools({ lens, src, guest = false }: {
   lens?: { current: Lens | null }
   src: string
   guest?: boolean
 }) {
-  const w = useWords()
+  const { t } = useTranslation()
   const [panel, setPanel] = useState("")
   const [album, setAlbum] = useState<string[]>([])
   const [photo, setPhoto] = useState("")
@@ -29,9 +24,9 @@ export function RenderTools({ lens, src, guest = false }: {
   useEffect(() => () => job.current?.abort(), [])
   useEffect(() => () => { if (movie) URL.revokeObjectURL(movie) }, [movie])
   useEffect(() => () => { if (before) URL.revokeObjectURL(before) }, [before])
-  const save = w("Yuklab olish", "Скачать", "Download")
-  const share = w("Ulashish", "Поделиться", "Share")
-  const take = w("Hozirgi rakurs", "Текущий ракурс", "Current view")
+  const save = t("renderExperience.download")
+  const share = t("renderExperience.share")
+  const take = t("renderExperience.angle")
   function snap() {
     if (!lens) return src
     if (!lens.current) throw Error()
@@ -75,9 +70,9 @@ export function RenderTools({ lens, src, guest = false }: {
     } catch (err) { if ((err as Error).name !== "AbortError") setError(true) }
   }
   const actions = [
-    ["photos", w("Rasmlar", "Фото", "Photos")],
-    ...(lens ? [["video", w("Video sayr", "Видеотур", "Video tour")]] : []),
-    ...(guest ? [] : [["compare", w("Oldin / keyin", "До / после", "Before / after")]]),
+    ["photos", t("renderExperience.photos")],
+    ...(lens ? [["video", t("renderExperience.video")]] : []),
+    ...(guest ? [] : [["compare", t("renderExperience.compare")]]),
   ]
   return <div className="space-y-2 text-sm">
     <div className="flex flex-wrap gap-1">
@@ -92,16 +87,16 @@ export function RenderTools({ lens, src, guest = false }: {
     {(panel === "compare" || panel === "photos") && <>
       {lens && <button className={chip} onClick={() => { try { setPhoto(snap()) } catch { setError(true) } }}>{take}</button>}
       {panel === "compare" && <label className="block text-xs">
-        {w("Asl xona rasmini tanlang. Rasm qurilmada qoladi. Yuqorida rakursni moslab, «Hozirgi rakurs»ni bosing.", "Выберите фото комнаты. Оно останется на устройстве. Совместите вид сверху и нажмите «Текущий ракурс».", "Select a local room photo. It stays on this device. Align the view above and tap Current view.")}
+        {t("renderExperience.compareHint")}
         <input className="block min-h-11 w-full py-2" type="file" accept="image/*" onChange={e => {
           const file = e.target.files?.[0]
           if (file) setBefore(URL.createObjectURL(file))
         }} />
       </label>}
       <div className="relative overflow-hidden rounded-xl">
-        <img src={photo} alt={w("Keyin","После","After")} className="w-full" />
+        <img src={photo} alt={t("renderExperience.after")} className="w-full" />
         {panel === "compare" && before && <>
-          <img src={before} alt={w("Oldin","До","Before")} onError={() => setError(true)} className="absolute inset-0 h-full w-full object-cover" style={{ clipPath: "inset(0 " + (100-split) + "% 0 0)" }} />
+          <img src={before} alt={t("renderExperience.before")} onError={() => setError(true)} className="absolute inset-0 h-full w-full object-cover" style={{ clipPath: "inset(0 " + (100-split) + "% 0 0)" }} />
           <div className="absolute inset-y-0 flex items-center border-l-2 border-white" style={{ left: split + "%" }}><span className="-translate-x-1/2 rounded-full bg-white p-2 text-gray-900">↔</span></div>
           <input aria-label={actions[actions.length - 1][1]} className="absolute inset-0 h-full w-full cursor-ew-resize opacity-0 focus-visible:opacity-100" type="range" value={split} onChange={e => setSplit(Number(e.target.value))} />
         </>}
@@ -113,9 +108,9 @@ export function RenderTools({ lens, src, guest = false }: {
     </>}
     {panel === "video" && <div className="flex flex-wrap items-center gap-2">
       {percent === null ? [false,true].map(v => <button className={chip} key={String(v)} onClick={() => video(v)}>{v ? "9:16" : "16:9"} · 15 s</button>)
-        : <button className={chip} onClick={() => job.current?.abort()}>{percent}% · {w("Bekor qilish","Отмена","Cancel")}</button>}
+        : <button className={chip} onClick={() => job.current?.abort()}>{percent}% · {t("renderExperience.cancel")}</button>}
       {movie && <><a className={chip + " grid place-items-center"} href={movie} download={"andoza." + ext}>{save}</a><video controls playsInline src={movie} className="max-h-72 w-full" /></>}
     </div>}
-    {error && <p role="alert">{w("Rasm yuklanishini kuting yoki boshqa brauzerda sinang.", "Дождитесь загрузки или попробуйте другой браузер.", "Wait for loading or try a different browser.")}</p>}
+    {error && <p role="alert">{t("renderExperience.loadError")}</p>}
   </div>
 }

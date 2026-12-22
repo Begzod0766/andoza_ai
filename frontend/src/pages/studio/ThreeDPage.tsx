@@ -1,4 +1,4 @@
-import { chip, useWords } from "@/components/studio/RenderTools";
+import { chip } from "@/components/studio/RenderTools";
 import { FurnitureActions } from '@/features/studio/FurnitureActions'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useDropHiddenSelection } from './three-d/useDropHiddenSelection';
@@ -509,7 +509,6 @@ export default function ThreeDPage() {
     navigate({ search: rest ? `?${rest}` : '' }, { replace: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on arrival
   }, []);
-  const words = useWords();
   const [explore, setExplore] = useState<"top" | "walk" | null>(null);
   // Exploring is read-only. Never persist this temporary lock as a user preference.
   useEffect(() => {
@@ -1599,14 +1598,14 @@ export default function ThreeDPage() {
 
       {explore && !showRender && <div className="fixed inset-x-2 bottom-[max(16px,env(safe-area-inset-bottom))] z-50 mx-auto flex w-fit max-w-[95vw] flex-wrap justify-center gap-1 rounded-2xl bg-white p-2 text-gray-900 shadow-lg">
         {explore === "walk" && <>
-          <button className={chip} aria-label={words("Orqaga","Назад","Back")} onClick={() => walk(-1)}>↓</button>
-          <button className={chip} aria-label={words("Oldinga","Вперёд","Forward")} onClick={() => walk(1)}>↑</button>
+          <button className={chip} aria-label={t("renderExperience.back")} onClick={() => walk(-1)}>↓</button>
+          <button className={chip} aria-label={t("renderExperience.forward")} onClick={() => walk(1)}>↑</button>
         </>}
-        <button className={chip} aria-label={words("Sayrdan chiqish","Выйти из просмотра","Exit preview")} onClick={() => { walk(0); setExplore(null); pickView("overview"); }}>×</button>
-        <button className={chip} onClick={snapshotView}>{words("Kadr olish","Сделать снимок","Capture")}</button>
+        <button className={chip} aria-label={t("renderExperience.exit")} onClick={() => { walk(0); setExplore(null); pickView("overview"); }}>×</button>
+        <button className={chip} onClick={snapshotView}>{t("renderExperience.capture")}</button>
         <button className={chip} onClick={() => {
           walk(0); setExplore(null); pickView("overview"); setRenderMode("gallery"); setShowRender(true);
-        }}>{words("Galereya","Галерея","Gallery")}</button>
+        }}>{t("renderExperience.gallery")}</button>
       </div>}
       <RenderSheet
         still={still}

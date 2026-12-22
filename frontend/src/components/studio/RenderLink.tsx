@@ -1,9 +1,10 @@
+import { useTranslation } from "react-i18next"
 import { useState } from "react"
 import { apiClient } from "@/lib/api/client"
-import { chip, useWords } from "./RenderTools"
+import { chip } from "./RenderTools"
 
 export function RenderLink({ renderKey, room }: { renderKey: string; room?: string | null }) {
-  const w = useWords()
+  const { t } = useTranslation()
   const [total, setTotal] = useState(false)
   const [busy, setBusy] = useState(false)
   const [url, setUrl] = useState("")
@@ -17,29 +18,29 @@ export function RenderLink({ renderKey, room }: { renderKey: string; room?: stri
       })
       if (remove) {
         setUrl("")
-        setMessage(w("Havola bekor qilindi","Ссылка отключена","Link revoked"))
+        setMessage(t("renderExperience.revoked"))
       } else {
         setUrl(new URL("/share/render/" + result.token, location.origin).href)
-        if (result.total_uzs != null) setMessage(result.total_uzs.toLocaleString() + " UZS")
+        if (result.total_uzs != null) setMessage(result.total_uzs.toLocaleString() + " " + t("renderExperience.uzs"))
       }
     } catch {
-      setMessage(w("Amal bajarilmadi. Smeta tanlansa, avval uni saqlang.","Ошибка. Если выбрана смета, сначала сохраните её.","Request failed. Save an estimate before including it."))
+      setMessage(t("renderExperience.error"))
     } finally { setBusy(false) }
   }
   return <details className="text-sm">
-    <summary className="min-h-11 cursor-pointer py-3 font-semibold">{w("Havola orqali ulashish","Поделиться ссылкой","Share by link")}</summary>
-    <p className="text-xs">{w("Havolasi bor har kim shu renderni ko‘ra oladi. Yangi havola eskisini bekor qiladi.","Любой со ссылкой увидит этот рендер. Новая ссылка заменяет старую.","Anyone with the link can see this render. Creating a link replaces the old one.")}</p>
+    <summary className="min-h-11 cursor-pointer py-3 font-semibold">{t("renderExperience.shareLink")}</summary>
+    <p className="text-xs">{t("renderExperience.warning")}</p>
     {room && <label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={total} disabled={busy} onChange={e => { setTotal(e.target.checked); setUrl(""); setMessage("") }} />
-      {w("Oxirgi saqlangan smeta summasini ko‘rsatish","Показать сумму последней сохранённой сметы","Show latest saved estimate total")}</label>}
+      {t("renderExperience.includeTotal")}</label>}
     <div className="flex flex-wrap gap-2">
-      <button className={chip} disabled={busy} onClick={() => publish(false)}>{w("Havola yaratish","Создать ссылку","Create link")}</button>
-      <button className={chip} disabled={busy} onClick={() => publish(true)}>{w("Havolani bekor qilish","Отключить ссылку","Revoke link")}</button>
+      <button className={chip} disabled={busy} onClick={() => publish(false)}>{t("renderExperience.create")}</button>
+      <button className={chip} disabled={busy} onClick={() => publish(true)}>{t("renderExperience.revoke")}</button>
     </div>
-    {url && <div className="flex gap-2 py-2"><input className="min-w-0 flex-1" readOnly aria-label="URL" value={url} onFocus={e => e.target.select()} />
+    {url && <div className="flex gap-2 py-2"><input className="min-w-0 flex-1" readOnly aria-label={t("renderExperience.link")} value={url} onFocus={e => e.target.select()} />
       <button className={chip} onClick={async () => {
-        try { await navigator.clipboard.writeText(url); setMessage(w("Nusxalandi","Скопировано","Copied")) }
-        catch { setMessage(w("Havolani belgilab nusxalang","Скопируйте ссылку вручную","Select the link to copy it")) }
-      }}>{w("Nusxalash","Копировать","Copy")}</button></div>}
+        try { await navigator.clipboard.writeText(url); setMessage(t("renderExperience.copied")) }
+        catch { setMessage(t("renderExperience.manualCopy")) }
+      }}>{t("renderExperience.copy")}</button></div>}
     <p role="status">{message}</p>
   </details>
 }
