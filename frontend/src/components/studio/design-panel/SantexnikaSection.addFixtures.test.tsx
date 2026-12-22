@@ -27,6 +27,19 @@ beforeEach(() => {
 })
 
 describe.each(['quvurlar', 'jihozlar'] as const)('%s: fixtures added from the panel', (part) => {
+  it('opens only available categories, switches models and closes after adding', () => {
+    render(<SantexnikaSection part={part} bathroom />)
+    expect(screen.queryByRole('button', { name: 'Vanna' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Rakovina' }))
+    expect(screen.getByText('Rakovina 3')).toBeVisible()
+    expect(screen.queryByText('Unitaz 1')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Unitaz' }))
+    expect(screen.queryByText('Rakovina 3')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: "Qo'shish: Unitaz 1" }))
+    expect(screen.queryByRole('list', { name: 'Santexnika katalogi' })).toBeNull()
+    expect(useRoomStore.getState().furniture.map(f => f.furniture_id)).toEqual(['wc'])
+  })
+
   it('the picker lists the plumbing catalog only', () => {
     render(<SantexnikaSection part={part} bathroom />)
     fireEvent.click(screen.getByRole('button', { name: "Jihoz qo'shish" }))

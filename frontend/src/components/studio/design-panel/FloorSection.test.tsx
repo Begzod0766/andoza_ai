@@ -47,6 +47,10 @@ describe('FloorSection: «Do\'kondan tanlang»', () => {
     await waitFor(() => expect(useRoomStore.getState().designState.floorPattern?.settings?.shopMaterialId).toBe('tile-1'))
     expect(getMaterials).toHaveBeenCalledWith(expect.objectContaining({ category: 'plitka' }))
     expect(useRoomStore.getState().surfaces.floor).toBe('tile-1')
+    expect(screen.queryByText('Archa')).toBeNull()
+    fireEvent.click(screen.getByText('Kafelni terish'))
+    fireEvent.click(screen.getByText('Siljitib'))
+    expect(useRoomStore.getState().designState.floorPattern?.settings).toMatchObject({ plankWidthCm: 30, plankLengthCm: 60 })
     expect(useRoomStore.getState().designState.floorPattern?.settings?.textureUrl).toBe('/media/materials/t.jpg')
   })
 })
@@ -55,6 +59,11 @@ describe('FloorSection', () => {
   it('shows no floor type as chosen before one was, and says so', () => {
     renderFloor()
     expect(selected()).toHaveLength(0)
+    expect(screen.queryByText('Naqsh')).toBeNull()
+    expect(screen.queryByText('Plintus')).toBeNull()
+    expect(screen.getByLabelText('Polni tekislash (styajka)')).not.toBeVisible()
+    fireEvent.click(screen.getByText('Polni tekislash'))
+    expect(screen.getByLabelText('Polni tekislash (styajka)')).toBeVisible()
     expect(screen.getByText(/Pol hali tanlanmagan/)).toBeInTheDocument()
   })
 
@@ -95,7 +104,7 @@ describe('FloorSection', () => {
   // A floor screed (2026-12-06, part C) for the estimate: 3-10 cm, 5 by default; off is null.
   it('"screed needed" is off at first; ticking it stores 5 cm, unticking stores null', () => {
     renderFloor()
-    const box = screen.getByLabelText('Styajka kerak') as HTMLInputElement
+    const box = screen.getByLabelText('Polni tekislash (styajka)') as HTMLInputElement
     expect(box.checked).toBe(false)
     expect(screen.queryByLabelText('Styajka qalinligi')).toBeNull()
     fireEvent.click(box)
@@ -106,7 +115,7 @@ describe('FloorSection', () => {
   })
   it('the thickness stays within 3-10 cm', () => {
     renderFloor()
-    fireEvent.click(screen.getByLabelText('Styajka kerak'))
+    fireEvent.click(screen.getByLabelText('Polni tekislash (styajka)'))
     const range = screen.getByLabelText('Styajka qalinligi') as HTMLInputElement
     expect([range.min, range.max, range.value]).toEqual(['3', '10', '5'])
     fireEvent.change(range, { target: { value: '8' } })

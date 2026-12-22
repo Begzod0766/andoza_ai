@@ -73,6 +73,7 @@ export function LightPanel({ selectedId, onSelect, armedType, onArm, planMode }:
   )
 
   // Fall back to internal selection when the page doesn't drive it
+  const [specs, setSpecs] = React.useState(false)
   const [ownSelection, setOwnSelection] = React.useState<string | null>(null)
   const activeId = selectedId !== undefined ? selectedId : ownSelection
   const select = React.useCallback((id: string | null) => {
@@ -112,9 +113,13 @@ export function LightPanel({ selectedId, onSelect, armedType, onArm, planMode }:
     <div className="space-y-3">
       {/* ── Fixture palette ─────────────────────────────────────────── */}
       <div>
-        <p className="text-[10px] font-bold text-gray-500 uppercase tracking-widest mb-2">
-          {t('studio.light.add')}
-        </p>
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-1">
+          <h3 className="text-sm font-semibold text-ink">{t('studio.light.add')}</h3>
+          <button type="button" aria-pressed={specs} onClick={() => setSpecs(v => !v)}
+            className="min-h-11 rounded-xl px-2 text-xs font-semibold text-accent aria-pressed:bg-brand/10">
+            {t('studioControls.specs')}
+          </button>
+        </div>
         {planMode && (
           <p className="text-[10px] text-gray-500 leading-snug mb-2">
             {armedType
@@ -135,9 +140,18 @@ export function LightPanel({ selectedId, onSelect, armedType, onArm, planMode }:
               }`}
             >
               <LightSymbol type={ft.id} size={22} className="text-gray-700" />
-              <span className="mt-1 text-[11px] font-semibold text-gray-800 leading-tight">{t(ft.nameKey)}</span>
-              <span className="text-[9px] text-gray-500 leading-tight">
-                {t('studio.light.lm_k', { lm: ft.lumens, k: ft.colorK })}
+              <span className="mt-1 text-sm font-semibold text-ink leading-tight">
+                {ft.id === 'ies' && !specs ? t('studioControls.narrow') : t(ft.nameKey)}
+              </span>
+              <span className="mt-1 text-xs text-ink-muted leading-snug">
+                {specs ? t('studio.light.lm_k', { lm: ft.lumens, k: ft.colorK })
+                  : ft.id === 'ies' ? t('studioControls.focus') : (
+                    <>
+                      {t(ft.colorK <= 3000 ? 'studioControls.warm' : ft.colorK < 5000 ? 'studioControls.neutral' : 'studioControls.cool')}
+                      {' · '}
+                      {t(ft.lumens < 650 ? 'studioControls.soft' : ft.lumens < 1500 ? 'studioControls.medium' : 'studioControls.bright')}
+                    </>
+                  )}
               </span>
             </button>
           ))}

@@ -88,7 +88,7 @@ describe('SantexnikaSection: Jihozlar, short', () => {
 describe('SantexnikaSection: Quvurlar, short', () => {
   it('says the pipes draw themselves', () => {
     render(<SantexnikaSection part="quvurlar" bathroom />)
-    expect(screen.getByText(/o'zi chiziladi/)).toBeInTheDocument()
+    expect(screen.getByText(/Quvurlar avtomatik ulanadi/)).toBeInTheDocument()
   })
 
   it("keeps the hand point's form folded until «Qo'shimcha nuqta» is tapped", () => {

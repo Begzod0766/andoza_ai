@@ -17,7 +17,7 @@ import { textureThumbProps } from "@/lib/sharedWallTexture";
  * its photo on the 3D floor (applyShopFloorProduct). Shown by the wall panel's «Pol» target and by
  * the «Pol» stage panel (FloorSection): on a phone the stage panel had none (2026-12-13).
  */
-export function ShopFloorPicker() {
+export function ShopFloorPicker({ compact = false }: { compact?: boolean } = {}) {
   const { t } = useTranslation();
   const floorType = useRoomStore((s) => s.designState.floorType);
   const surfaces = useRoomStore((s) => s.surfaces);
@@ -53,14 +53,15 @@ export function ShopFloorPicker() {
 
   if (!floorMaterialCategory) return null;
   return (
-    <div className="mt-4">
-      <h3 className="text-xs font-semibold text-ink-muted uppercase tracking-wide mb-2">{t("studio.dokondan_tanlang")}</h3>
+    <div className={compact ? undefined : "mt-4"}>
+      {!compact && <h3 className="text-xs font-semibold text-ink-muted uppercase tracking-wide mb-2">{t("studio.dokondan_tanlang")}</h3>}
       <input
         type="text"
+        aria-label={t("studio.shared.qidirish")}
         value={floorQuery}
         onChange={(e) => setFloorQuery(e.target.value)}
         placeholder={t("studio.shared.qidirish")}
-        className="w-full px-3 py-2 mb-2 text-sm border border-line rounded-card focus:outline-none focus:border-brand focus:ring-2 focus:ring-brand/30 transition-colors"
+        className="w-full min-h-11 px-3 py-2 mb-2 text-base border border-line rounded-card focus:outline-none focus:border-brand focus:ring-2 focus:ring-brand/30 transition-colors"
       />
       {floorProducts.length === 0 ? (
         <p className="text-xs text-ink-muted">

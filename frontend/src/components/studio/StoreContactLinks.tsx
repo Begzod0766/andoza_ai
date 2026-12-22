@@ -8,7 +8,7 @@ export function StoreContactLinks({ store }: { store: { phone: string | null; te
   const links = contactLinks(store)
   if (links.length === 0) return null
   return (
-    <div className="mt-1 flex gap-1">
+    <div className="mt-1 flex flex-wrap gap-1">
       {links.map((l) => (
         <a
           key={l.kind}
@@ -17,7 +17,7 @@ export function StoreContactLinks({ store }: { store: { phone: string | null; te
           onClick={(e) => e.stopPropagation()}
           aria-label={l.kind === 'tel' ? t('studio.contact.call_aria', { label: l.label }) : t('studio.contact.telegram_aria', { label: l.label })}
           title={l.label}
-          className="flex-1 rounded-md border border-brand/30 px-1.5 py-0.5 text-center text-[10px] font-semibold text-brand hover:bg-brand/5"
+          className="flex min-h-11 flex-1 items-center justify-center rounded-md border border-brand/30 px-1.5 py-0.5 text-center text-xs font-semibold text-brand hover:bg-brand/5"
         >
           {l.kind === 'tel' ? t('studio.contact.call') : 'Telegram'}
         </a>

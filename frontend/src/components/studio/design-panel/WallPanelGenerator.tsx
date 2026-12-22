@@ -107,7 +107,7 @@ export function WallPanelGenerator({ targetWall }: { targetWall: WallTarget }) {
         <h3 className="text-sm font-semibold text-ink">{t("studio.dp.panels")}</h3>
         <button
           onClick={() => handlePanelChange({ enabled: !panelSettings.enabled })}
-          className={`relative inline-flex h-5 w-9 flex-shrink-0 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-brand/40 ${
+          className={`relative inline-flex h-11 w-11 border-y-[12px] border-x-4 border-transparent bg-clip-padding flex-shrink-0 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-brand/40 ${
             panelSettings.enabled ? 'bg-brand' : 'bg-ink/10'
           }`}
           aria-checked={panelSettings.enabled}
@@ -168,7 +168,7 @@ export function WallPanelGenerator({ targetWall }: { targetWall: WallTarget }) {
                 <button
                   key={angle}
                   onClick={() => handlePanelChange({ rotation: angle })}
-                  className={`flex-1 py-1.5 text-xs rounded-md font-medium transition-colors ${
+                  className={`flex-1 min-h-11 py-1.5 text-xs rounded-md font-medium transition-colors ${
                     panelSettings.rotation === angle
                       ? 'bg-card text-ink shadow-sm'
                       : 'text-ink-muted hover:text-ink'

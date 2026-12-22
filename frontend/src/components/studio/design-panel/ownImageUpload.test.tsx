@@ -71,9 +71,9 @@ describe('DesignPanel: the wall image picker', () => {
     expect(document.querySelector('input[type="file"]')).not.toBeNull()
   })
 
-  it('suvoq tells a user to pick from the library, not to upload', async () => {
+  it('suvoq tells users the finish applies to all walls and omits admin uploads', async () => {
     wrap(<DesignPanel room={ROOM} phase="suvoq" />)
-    expect(await screen.findByText(/kutubxonadan tanlang/)).toBeInTheDocument()
+    expect(await screen.findByText(/Suvoq barcha devorlarga qo'llanadi/)).toBeInTheDocument()
     expect(screen.queryByText(/rasm yuklang/)).toBeNull()
     expect(screen.queryByText(UPLOAD)).toBeNull()
   })

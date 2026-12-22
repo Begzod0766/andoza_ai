@@ -31,13 +31,14 @@ const SWIPE_CLOSE_PX = 60;
  * its header — not on the body, where the same gesture scrolls the list.
  */
 export function DesignPanelDock({
-  showPanel, setShowPanel,
+  showPanel, setShowPanel, menuOpen = false,
   room, activePhase, selectedWall, setSelectedWall,
   selectedLightId, selectLight,
   armedLightType, setArmedLightType,
   planMode,
 }: {
   showPanel: boolean;
+  menuOpen?: boolean;
   setShowPanel: Dispatch<SetStateAction<boolean>>;
   room: Room;
   activePhase: PhaseKey;
@@ -50,6 +51,13 @@ export function DesignPanelDock({
   planMode: boolean;
 }) {
   const { t } = useTranslation();
+  const plumbing = activePhase === "quvurlar" || activePhase === "jihozlar";
+  const [expanded, setExpanded] = useState(false);
+  // The ⋮ menu contains the stage picker. Dismiss the old sheet when it opens,
+  // so selecting a different stage or the finished room cannot leave it behind.
+  useLayoutEffect(() => {
+    if (menuOpen) setShowPanel(false);
+  }, [menuOpen, setShowPanel]);
   const touchY = useRef<number | null>(null);
   // Each stage's panel opens at its top: the body kept the last panel's offset, so Suvoq opened with its title
   // cut off and Shpaklovka scrolled down (phone QA 2026-12-07 #1). A layout effect, so it runs before the
@@ -61,6 +69,7 @@ export function DesignPanelDock({
   const [panelMounted, setPanelMounted] = useState(showPanel);
   if (showPanel && !panelMounted) setPanelMounted(true);
   useLayoutEffect(() => {
+    setExpanded(false);
     if (showPanel && bodyRef.current) bodyRef.current.scrollTop = 0;
   }, [activePhase, showPanel]);
   // The phone keyboard covered the sheet's lower half in the app's iOS WebView — the bathroom's
@@ -70,6 +79,9 @@ export function DesignPanelDock({
   const lifted = keyboard.inset > 0
     ? { bottom: keyboard.inset, maxHeight: Math.max(160, keyboard.visibleHeight - 96) }
     : undefined;
+  const cap = plumbing
+    ? expanded ? "max-h-[76dvh]" : "max-h-[46dvh]"
+    : sheetCap(activePhase);
   return (
     <div
       data-testid="design-panel-mobile"
@@ -78,31 +90,51 @@ export function DesignPanelDock({
       // instead of turning the ring (phone QA 2026-12-07 #2; SurfaceRadialMenu).
       data-radial-exempt=""
       style={lifted}
-      className={`fixed inset-x-0 bottom-0 z-50 w-full ${sheetCap(activePhase)} rounded-t-3xl shadow-2xl transition-transform duration-300 ease-in-out overflow-hidden flex flex-col bg-card ${showPanel ? 'translate-y-0' : 'translate-y-full pointer-events-none'}`}
+      className={`fixed inset-x-0 bottom-0 z-50 w-full ${cap} ${menuOpen ? "invisible" : ""} rounded-t-3xl shadow-2xl transition-transform duration-300 ease-in-out overflow-hidden flex flex-col bg-card ${showPanel ? 'translate-y-0' : 'translate-y-full pointer-events-none'}`}
     >
       {/* The header stays put and only the body below it scrolls, so the form never slides up under the
           rounded top (on iOS a sticky bar still let a row show above it: mobile QA re-check 2026-11-12, #244). */}
       <div
         data-testid="design-panel-handle"
-        className="shrink-0 relative h-10 flex items-center justify-end px-2 pt-1 touch-none"
+        className={`shrink-0 relative flex items-center px-2 touch-none ${plumbing ? "h-14 justify-between border-b border-line" : "h-10 justify-end pt-1"}`}
         onTouchStart={(e) => { touchY.current = e.touches[0]?.clientY ?? null; }}
         onTouchEnd={(e) => {
           const start = touchY.current;
           touchY.current = null;
           const end = e.changedTouches[0]?.clientY;
-          if (start != null && end != null && end - start >= SWIPE_CLOSE_PX) setShowPanel(false);
+          if (start == null || end == null || Math.abs(end - start) < SWIPE_CLOSE_PX) return;
+          if (plumbing && end < start) setExpanded(true);
+          else if (plumbing && expanded) setExpanded(false);
+          else if (end > start) setShowPanel(false);
         }}
       >
-        <span aria-hidden="true" className="absolute left-1/2 top-2 -translate-x-1/2 w-10 h-1 rounded-full bg-line" />
+        {plumbing ? (
+          <button type="button" aria-expanded={expanded}
+            aria-label={t(activePhase === "quvurlar" ? "studio.lib.stage.quvurlar" : "studio.lib.stage.jihozlar")}
+            onClick={() => setExpanded(v => !v)}
+            className="absolute left-1/2 -translate-x-1/2 w-16 h-11 flex flex-col items-center justify-center gap-1 text-ink-muted">
+            <span aria-hidden="true" className="w-10 h-1 rounded-full bg-line" />
+            <svg aria-hidden="true" width="16" height="10" viewBox="0 0 16 10" fill="none"
+              stroke="currentColor" strokeWidth="2" className={expanded ? "rotate-180" : ""}>
+              <path d="M2 8l6-6 6 6" />
+            </svg>
+          </button>
+        ) : <span aria-hidden="true" className="absolute left-1/2 top-2 -translate-x-1/2 w-10 h-1 rounded-full bg-line" />}
         <button
           onClick={() => setShowPanel(false)}
           aria-label={t('common.yopish')}
-          className="w-9 h-9 rounded-full bg-card-soft flex items-center justify-center text-ink-muted"
+          className={`${plumbing ? "w-11 h-11" : "w-9 h-9"} rounded-full bg-card-soft flex items-center justify-center text-ink-muted`}
         >
           <svg width="12" height="12" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
             <path d="M1 1l12 12M13 1L1 13"/>
           </svg>
         </button>
+        {plumbing && (
+          <button type="button" onClick={() => setShowPanel(false)}
+            className="min-h-11 rounded-full bg-brand px-4 text-sm font-semibold text-white">
+            {t("studio.three_d.siljitish_tayyor")}
+          </button>
+        )}
       </div>
       <div ref={bodyRef} data-testid="design-panel-scroll"
         className="flex-1 min-h-0 overflow-y-auto overscroll-contain pb-[env(safe-area-inset-bottom)]">

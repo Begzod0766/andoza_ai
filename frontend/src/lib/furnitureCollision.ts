@@ -205,13 +205,9 @@ export function resolveFurnitureMove(
 ): PlanPoint {
   const fits = (p: PlanPoint) => footprintFree(p, box, room, others, gap)
   if (fits(want)) return want
-  if (!fits(from)) {
-    // Standing in a wall or inside another model already — dropped there
-    // before this rule existed, or scaled or turned into it. Let it move
-    // freely as long as its origin stays on the floor, so it can be dragged
-    // back out instead of being stuck there for good.
-    return room.outline && pointInPolygon(want.x, want.z, room.outline) ? want : from
-  }
+  // A legacy overlap must never disable wall or neighbour checks. The first
+  // fully valid target above lets the user pull the piece free in one drag.
+  if (!fits(from)) return from
   let p = slideTo(from, { x: want.x, z: from.z }, fits)
   p = slideTo(p, { x: p.x, z: want.z }, fits)
   p = slideTo(p, { x: want.x, z: p.z }, fits)
@@ -270,8 +266,7 @@ export function resolveFurnitureRotation(
  * every angle — so a turn checked against the full list was refused at every
  * angle, and the model could not be rotated at all (2026-11-22). What it
  * already overlaps is not what is in its way; turning is still kept out of
- * walls and out of anything it does not already touch. The move resolver has
- * the same escape for the same reason (see `resolveFurnitureMove`).
+ * walls and out of anything it does not already touch. Moves require a fully clear destination.
  */
 export function obstaclesClearOf(
   at: PlanPoint,

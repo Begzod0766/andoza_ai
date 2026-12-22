@@ -59,15 +59,12 @@ describe('MontajSection: a hood socket (kitchen re-check 2026-11-19 R5)', () => 
 })
 
 describe('MontajSection compact (radiators first, phone QA 2026-12-07)', () => {
-  it('says there are no points in a short line, not a centred block', () => {
+  it('explains how to add the first point below the radiators', () => {
     render(<MontajSection compact />)
     const note = screen.getByTestId('montaj-empty')
     expect(note.className).not.toContain('py-6')
-    // Phone QA 2026-12-07 #3: one short muted line — no bold heading, no two-line hint under it.
-    expect(note.textContent).toBe("Elektr nuqtalari yo'q")
-    expect(note.className).toContain('text-ink-muted')
-    expect(note.querySelector('.font-semibold')).toBeNull()
-    expect(screen.queryByText(/devorni bosing/i)).toBeNull()
+    expect(note.textContent).toContain("Elektr nuqtalari yo'q")
+    expect(screen.getByText(/3D da devorni bosing/i)).toBeVisible()
   })
 })
 

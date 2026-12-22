@@ -90,7 +90,9 @@ export function DesignPanel({ room, phase, selectedWall, onWallChange, selectedL
 
   function handleSetFloorType(type: string) {
     const ft = type as FloorType;
-    setDesignState({ floorType: ft, floorConfigured: true });
+    // A previous parquet layout otherwise remains visible under a tile or concrete selection.
+    const previous = useRoomStore.getState().designState.floorType;
+    setDesignState({ floorType: ft, floorConfigured: true, ...(previous !== ft ? { floorPattern: null } : {}) });
     setFloorTexture(null);
     // Switching category invalidates any material picked for the old one
     // (e.g. a laminate product doesn't belong on a "tile" floor) — clear it

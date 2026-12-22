@@ -11,7 +11,7 @@ vi.mock('@/lib/api/materials', () => ({ getMaterials: (...args: unknown[]) => ge
  *  shop fixtures of its type; the pick (smeta:light:<type>) prices every light of that type. */
 describe('LightPanel: shop fixtures for the selected light', () => {
   beforeEach(() => {
-    getMaterials.mockReset()
+    getMaterials.mockReset().mockResolvedValue([])
     useRoomStore.setState({
       surfaces: {},
       lights: [{ id: 'l1', type: 'pendant', xMm: 1000, yMm: 1000 }] as never,
@@ -26,6 +26,16 @@ describe('LightPanel: shop fixtures for the selected light', () => {
       </QueryClientProvider>,
     )
   }
+
+  it('keeps exact light data available without placing a fixture', () => {
+    renderPanel()
+    const toggle = screen.getByRole('button', { name: "Texnik ma'lumot" })
+    expect(screen.getByText('Tor nurli spot')).toBeVisible()
+    expect(screen.queryByText(/2400 lm/)).toBeNull()
+    fireEvent.click(toggle)
+    expect(screen.getByText(/2400 lm/)).toBeVisible()
+    expect(useRoomStore.getState().lights).toHaveLength(1)
+  })
 
   it('asks for the fixtures of its type and keeps the pick under smeta:light:<type>', async () => {
     getMaterials.mockResolvedValue([{

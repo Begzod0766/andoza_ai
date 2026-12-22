@@ -186,7 +186,7 @@ function ModelCard({ entry, count, busy, onPlace, onOpenTexEditor, onRemove, onF
             <button
               type="button"
               onClick={(e) => { e.stopPropagation(); if (!gate("contact")) setInquiryOpen(true); }}
-              className="mt-1 w-full rounded-md border border-brand/30 px-1.5 py-0.5 text-center text-[10px] font-semibold text-accent hover:bg-brand/5"
+              className="mt-1 w-full min-h-11 rounded-md border border-brand/30 px-1.5 py-1 text-center text-xs font-semibold text-accent hover:bg-brand/5"
             >
               {t('studio.inquiry.title')}
             </button>
@@ -252,7 +252,7 @@ function ModelCard({ entry, count, busy, onPlace, onOpenTexEditor, onRemove, onF
         <button
           onClick={() => ready && onPlace()}
           disabled={!ready}
-          className="flex-1 py-1.5 text-accent text-sm font-bold hover:bg-brand/5 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+          className="flex-1 min-h-11 py-1.5 text-accent text-sm font-bold hover:bg-brand/5 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
           title={t('studio.add.add')}
         >
           {t('studio.add.add_plus')}
@@ -261,14 +261,14 @@ function ModelCard({ entry, count, busy, onPlace, onOpenTexEditor, onRemove, onF
           <button
             onClick={onOpenTexEditor}
             disabled={busy}
-            className="px-2 border-l border-line text-ink-muted hover:text-accent transition-colors text-xs"
+            className="min-h-11 min-w-11 px-2 border-l border-line text-ink-muted hover:text-accent transition-colors text-xs"
             title={t('studio.mebel.tex_manage_title')}
            aria-label={t('studio.mebel.tex_manage')}>{busy ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <ImagePlus size={14} aria-hidden="true" />}</button>
         )}
         {entry.isUser && (
           <button
             onClick={onRemove}
-            className="px-2 border-l border-line text-red-600 hover:text-red-700 transition-colors text-xs"
+            className="min-h-11 min-w-11 px-2 border-l border-line text-red-600 hover:text-red-700 transition-colors text-xs"
             title={t('studio.mebel.delete_model')}
             aria-label={t('studio.mebel.delete_model')}
           >✕</button>
@@ -308,6 +308,9 @@ export function MebelSection() {
 
   const [colorEditorId, setColorEditorId] = React.useState<string | null>(null);
   const [furnitureCat, setFurnitureCat] = React.useState<FurnitureCategory | 'barchasi' | 'mening' | 'santexnika'>('barchasi');
+
+  const [query, setQuery] = React.useState('');
+  const [expanded, setExpanded] = React.useState(false);
 
   // ── Manual texturing of imported models (per material channel) ──────
   const texInputRef = React.useRef<HTMLInputElement>(null);
@@ -418,36 +421,61 @@ export function MebelSection() {
     { key: 'mening', label: t('studio.mebel.mine') },
   ]
 
+  const normalize = (text: string) => text.toLowerCase().replace(/['‘’ʻʼ`]/g, '').trim()
+  const search = normalize(query)
+  const available = new Set<string>(['barchasi'])
   const filteredEntries = allCatalogEntries.filter((e) => {
-    if (furnitureCat === 'barchasi') return true
-    if (furnitureCat === 'mening') return e.isUser
-    if (furnitureCat === 'santexnika') return ROLE_GROUP[inferRole(e.category ?? null, e.name)] === 'plumbing'
-    // Uploads made before categories existed have none — file them under Boshqa
-    if (e.isUser || e.isShop) return (e.category ?? 'boshqa') === furnitureCat
-    return (e as FurnitureCatalogEntry).category === furnitureCat
+    const category = e.category ?? 'boshqa'
+    const plumbing = ROLE_GROUP[inferRole(category, e.name)] === 'plumbing'
+    available.add(category)
+    if (e.isUser) available.add('mening')
+    if (plumbing) available.add('santexnika')
+    const matches = furnitureCat === 'barchasi' || furnitureCat === category
+      || (furnitureCat === 'mening' && e.isUser) || (furnitureCat === 'santexnika' && plumbing)
+    return matches && (!search || normalize(e.name).includes(search))
   })
+  // Keep the selected category visible when collapsing, including after its last model is deleted.
+  const chips = catChips.filter(c => available.has(c.key) || c.key === furnitureCat)
+  const selected = chips.find(c => c.key === furnitureCat)
+  const compact = chips.slice(0, 3)
+  if (selected && !compact.includes(selected)) compact[2] = selected
 
   return (
     <section className="relative rounded-xl">
       <h3 className="text-sm font-semibold text-ink mb-2">{t('studio.mebel.models')}</h3>
       <FurnitureFitWarnings />
 
-      {/* Category chips */}
-      <div className="flex gap-1.5 flex-wrap mb-3">
-        {catChips.map((c) => (
-          <button
-            key={c.key}
-            onClick={() => setFurnitureCat(c.key)}
-            className={`px-2.5 py-1 rounded-full text-[11px] font-medium border transition-colors whitespace-nowrap ${
-              furnitureCat === c.key
-                ? 'bg-brand text-white border-brand'
-                : 'bg-card text-ink-muted border-line hover:border-brand/50 hover:text-accent'
-            }`}
-          >
-            {c.label}
-          </button>
-        ))}
-      </div>
+      {allCatalogEntries.length > 0 && <>
+        <input type="search" value={query} aria-label={t('modelPicker.search')}
+          placeholder={t('modelPicker.search')} onChange={event => setQuery(event.target.value)}
+          className="mb-2 w-full min-h-11 rounded-xl border border-line bg-card px-3 text-base text-ink focus:border-brand" />
+        <div className="grid grid-cols-2 gap-1.5 mb-3 sm:grid-cols-4">
+          {(expanded ? chips : compact).map(c => (
+            <button type="button" key={c.key} aria-pressed={furnitureCat === c.key}
+              onClick={() => { setFurnitureCat(c.key); setExpanded(false) }}
+              className="min-h-11 rounded-xl text-[13px] font-medium border border-line text-ink px-2 py-1 aria-pressed:bg-brand aria-pressed:border-brand aria-pressed:text-white">
+              {c.label}
+            </button>
+          ))}
+          {chips.length > 3 && (
+            <button type="button" aria-expanded={expanded} onClick={() => setExpanded(v => !v)}
+              className="min-h-11 rounded-xl bg-card-soft px-2 text-[13px] font-semibold text-accent">
+              {t(expanded ? 'modelPicker.less' : 'modelPicker.more')}
+            </button>
+          )}
+        </div>
+      </>}
+      {filteredEntries.length === 0 && (
+        <div role="status" className="rounded-xl bg-card-soft px-3 py-3 text-center text-sm text-ink-muted">
+          <p>{t(allCatalogEntries.length ? 'modelPicker.none' : 'modelPicker.empty')}</p>
+          {(query || furnitureCat !== 'barchasi') && (
+            <button type="button" className="min-h-11 px-3 font-semibold text-accent"
+              onClick={() => { setQuery(''); setFurnitureCat('barchasi'); setExpanded(false) }}>
+              {t('modelPicker.reset')}
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Catalog grid */}
       <div className="grid grid-cols-2 gap-2 mb-3">

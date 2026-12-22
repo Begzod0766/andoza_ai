@@ -6,6 +6,7 @@
  * ThreeDPage.tsx, which was a 5300-line single file — this is a pure
  * code-motion extraction, not a rewrite.
  */
+import { furnitureObstacles } from './furnitureObstacles'
 import { isHidden, ownedStatus, type OwnedStatus } from '@/lib/ownedItems'
 import { useRoomKind, useRoomStages } from '@/features/studio/useStageView'
 import { drawnAt, furnitureStage } from '@/lib/stageView'
@@ -993,19 +994,17 @@ export function DraggableFurnitureModels({
    * against — each at its own angle, measured from its real geometry rather
    * than its catalogue size.
    *
-   * A model whose GLB has not loaded has reported no footprint yet and is left
-   * out: an unknown shape is better treated as absent than as a guess, which
-   * would fence off floor that may well be empty.
+   * Use the visible placeholder dimensions until the GLB has loaded.
    */
   function obstaclesFor(skipId: string): Obstacle[] {
     const out: Obstacle[] = []
-    // A piece from the ceiling keeps off the other ceiling pieces only, a floor piece off the floor's.
-    const onCeiling = isOnCeiling(furnitureRef.current.find((f) => f.id === skipId) ?? {})
-    for (const f of furnitureRef.current) {
-      // A piece hung on a wall takes no floor: a cabinet goes under a mirror (spec 2026-12-02).
-      if (f.id === skipId || isHidden(f) || isHung(f) || isOnCeiling(f) !== onCeiling) continue
-      const fp = footprintsRef.current.get(f.id)
-      if (!fp) continue
+    for (const f of furnitureObstacles(furnitureRef.current, skipId, catalogFurniture)) {
+      let fp = footprintsRef.current.get(f.id)
+      if (!fp) {
+        if (!resolveEntry(f.furniture_id)) continue
+        const size = loadingSize(f)
+        fp = { hw: size.w / 2, hd: size.d / 2 }
+      }
       out.push({
         at: worldToPlan({ x: f.x / 1000, z: f.y / 1000 }, roomBounds),
         box: { ...halfExtentsToBounds(fp.hw * 1000, fp.hd * 1000), rotation: f.rotation },

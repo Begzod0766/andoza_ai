@@ -6,8 +6,9 @@ import { useAuthStore } from "@/store/authStore";
 import type { WallCovering } from "@/store/roomStore";
 import { PLASTER_FINISHES, plasterTextureUrl, plasterRepeat } from "@/lib/plasterFinishes";
 import type { PlasterFinish } from "@/lib/plasterFinishes";
-import { getWallTargets, resolveTargetWall, targetLabel, type WallTarget } from "./shared";
+import { getWallTargets, resolveTargetWall, type WallTarget } from "./shared";
 import { PLASTER_LAYERS_MM } from "@/lib/plasterLayer";
+import { SurfacePicker } from "./WallTargetChips";
 import { ShopPickList } from "./ShopPickList";
 
 /** The plaster layer (phone QA 2026-12 K11): what the estimate's plaster line is priced at.
@@ -30,7 +31,7 @@ function PlasterLayerChips() {
               role="radio"
               aria-checked={active}
               onClick={() => setDesignState({ plaster: active ? null : { thicknessMm: mm } })}
-              className={`min-h-[40px] px-3 rounded-full border-2 text-xs font-semibold transition-colors ${
+              className={`min-h-11 px-3 rounded-full border-2 text-xs font-semibold transition-colors ${
                 active ? "border-brand bg-brand/10 text-ink" : "border-line text-ink-muted hover:border-brand/40"
               }`}
             >
@@ -39,7 +40,9 @@ function PlasterLayerChips() {
           );
         })}
       </div>
-      <p className="mt-1.5 text-[11px] text-ink-muted leading-snug">{t("studio.dp.suvoq_layer_hint")}</p>
+      <p aria-live="polite" className="mt-2 text-xs text-ink-muted leading-snug">
+        {chosen ? t("surfacePicker.amount", { mm: chosen, ratio: chosen * 10 }) : t("surfacePicker.unknown")}
+      </p>
     </div>
   );
 }
@@ -128,13 +131,13 @@ export function SuvoqSection({
       <section className="space-y-4">
         <div>
           <h3 className="text-sm font-semibold text-ink mb-1">{t("studio.dp.suvoq_title")}</h3>
-          <p className="text-[11px] text-ink-muted leading-snug">
-            {t(isAdmin ? "studio.dp.suvoq_text" : "studio.dp.suvoq_text_shop")}
+          <p className="text-sm text-ink-muted leading-snug">
+            {t(isAdmin ? "studio.dp.suvoq_text" : "surfacePicker.plaster")}
           </p>
         </div>
 
         <PlasterLayerChips />
-        <ShopPickList smetaKey="suvoq" title={t("studio.dp.shop_plaster")} />
+
 
         {!texturePickerEmpty && (
           <div className="space-y-3">
@@ -148,10 +151,13 @@ export function SuvoqSection({
 
         <button
           onClick={() => removeSuvoqTexture?.()}
-          className="w-full py-1.5 rounded-lg border border-line text-[11px] font-semibold text-ink-muted hover:text-ink"
+          className="w-full min-h-11 py-1.5 rounded-lg border border-line text-sm font-semibold text-ink-muted hover:text-ink"
         >
           {t('studio.dp.remove_texture')}
         </button>
+        <MaterialChoices>
+          <ShopPickList smetaKey="suvoq" title={t("studio.dp.shop_plaster")} />
+        </MaterialChoices>
       </section>
     );
   }
@@ -184,38 +190,12 @@ export function SuvoqSection({
     <section className="space-y-4">
       <div>
         <h3 className="text-sm font-semibold text-ink mb-1">{t("studio.dp.putty_title")}</h3>
-        <p className="text-[11px] text-ink-muted leading-snug">
-          {t("studio.dp.putty_text")}
+        <p className="text-sm text-ink-muted leading-snug">
+          {t(isAdmin ? "studio.dp.putty_text" : "surfacePicker.putty")}
         </p>
       </div>
 
-      {/* The shops' primer and putty (seller catalogue step 7): a pick prices the estimate's line. */}
-      <ShopPickList smetaKey="grunt" title={t("studio.dp.shop_primer")} />
-      <ShopPickList smetaKey="shpatlyovka" title={t("studio.dp.shop_putty")} />
-
-      {/* Which wall the finish lands on */}
-      <div>
-        <span className="text-[10px] font-bold text-ink-muted uppercase tracking-widest block mb-1.5">
-          {t("studio.dp.which_wall")}
-        </span>
-        <div className="flex flex-wrap gap-1" role="listbox" aria-label={t("studio.dp.which_wall")}>
-          {wallTargets.map((w) => (
-            <button
-              key={w.key}
-              onClick={() => setTargetWall(w.key)}
-              role="option"
-              aria-selected={targetWall === w.key}
-              className={`px-2 py-1 rounded-lg text-[11px] font-semibold border-2 transition-colors ${
-                targetWall === w.key
-                  ? 'border-brand bg-brand text-white'
-                  : 'border-line bg-card text-ink-muted hover:border-line'
-              }`}
-            >
-              {targetLabel(w)}
-            </button>
-          ))}
-        </div>
-      </div>
+      <SurfacePicker options={wallTargets} value={targetWall} onSelect={setTargetWall} />
 
       {/* The finishes */}
       <div>
@@ -264,10 +244,24 @@ export function SuvoqSection({
 
       <button
         onClick={() => handleSetPaintColor('#D8D3C8')}
-        className="w-full py-1.5 rounded-lg border border-line text-[11px] font-semibold text-ink-muted hover:text-ink"
+        className="w-full min-h-11 py-1.5 rounded-lg border border-line text-sm font-semibold text-ink-muted hover:text-ink"
       >
         {t('studio.dp.remove_texture')}
       </button>
+      <MaterialChoices>
+        <ShopPickList smetaKey="grunt" title={t("studio.dp.shop_primer")} />
+        <ShopPickList smetaKey="shpatlyovka" title={t("studio.dp.shop_putty")} />
+      </MaterialChoices>
     </section>
+  );
+}
+
+function MaterialChoices({ children }: { children: React.ReactNode }) {
+  const { t } = useTranslation();
+  return (
+    <details className="rounded-xl border border-line [&:has(>div:empty)]:hidden">
+      <summary className="cursor-pointer px-3 py-3 text-sm font-semibold text-ink">{t("surfacePicker.shop")}</summary>
+      <div className="space-y-3 px-3 pb-3">{children}</div>
+    </details>
   );
 }

@@ -48,10 +48,12 @@ describe("SuvoqSection: the plaster layer", () => {
   it("picking a layer stores it for the estimate, and picking it again takes it off", () => {
     renderSimplified();
     fireEvent.click(screen.getByRole("radio", { name: "15 mm" }));
+    expect(screen.getByText(/150%/)).toBeVisible();
     expect(useRoomStore.getState().designState.plaster).toEqual({ thicknessMm: 15 });
     expect(screen.getByRole("radio", { name: "15 mm" }).getAttribute("aria-checked")).toBe("true");
     fireEvent.click(screen.getByRole("radio", { name: "15 mm" }));
     expect(useRoomStore.getState().designState.plaster).toBeNull();
+    expect(screen.getByText(/Qalinlikni bilmasangiz/)).toBeVisible();
   });
 
   it("asks the shops for their plaster products", () => {

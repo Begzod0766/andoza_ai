@@ -11,6 +11,9 @@ import { fixtureDisplayName } from "@/lib/fixtureName";
 import { formatUZS } from "@/lib/utils";
 import { nextFurnitureSpot } from "@/features/studio/nextFurnitureSpot";
 
+const categories = ["bathtub", "shower", "sink", "toilet", "bidet"] as const;
+type Filter = (typeof categories)[number] | "all";
+
 const isPlumbing = (category: string | null | undefined, name: string) =>
   ROLE_GROUP[inferRole(category ?? null, name)] === "plumbing";
 
@@ -36,7 +39,7 @@ export function PlumbingFixtures({ children, optional = false, title = true }: {
   const removeFurniture = useRoomStore((s) => s.removeFurniture);
   const setOwnedFurnitureChoice = useRoomStore((s) => s.setOwnedFurnitureChoice);
   const roomKind = useRoomStore((s) => catalogRoomType(effectiveRoomType(s.roomType, s.name)));
-  const [open, setOpen] = useState(false);
+  const [filter, setFilter] = useState<Filter | null>(null);
   // A rail or machine is a fixture too, listed by the section around this (phone QA #392 2a).
   const hasMachines = useRoomStore((s) => s.towelRails.length + s.washers.length > 0);
 
@@ -63,18 +66,23 @@ export function PlumbingFixtures({ children, optional = false, title = true }: {
 
   if (optional && entries.length === 0 && fixtures.length === 0) return <>{children}</>;
 
+  const available = categories.filter(role => entries.some(e => inferRole(e.category, e.name) === role));
+  const active = filter === "all" || (filter && available.includes(filter)) ? filter : null;
+  const visible = active === "all" ? entries : entries.filter(e => inferRole(e.category, e.name) === active);
+
   function add(e: (typeof entries)[number]) {
     placeFurniture({
       id: nanoid(), furniture_id: e.id,
       ...nextFurnitureSpot({ name: e.name, category: e.category, sizeM: e.sizeM, heightM: e.heightM }),
     });
+    setFilter(null);
   }
 
   return (
     <div>
       {title && <span className="mb-1.5 block text-[10px] font-bold uppercase tracking-widest text-ink-muted">{t("studio.santexnika.fixtures")}</span>}
       {fixtures.length === 0
-        ? !hasMachines && <p className="text-[11px] text-ink-muted">{t("studio.santexnika.no_fixtures")}</p>
+        ? !hasMachines && !entries.length && <p className="text-[11px] text-ink-muted">{t("studio.santexnika.no_fixtures")}</p>
         : (
           <ul className="flex flex-wrap gap-1.5">
             {fixtures.map((f) => f.status ? (
@@ -89,21 +97,33 @@ export function PlumbingFixtures({ children, optional = false, title = true }: {
               <li key={f.id} className="flex items-center gap-1 rounded-full border border-line py-1 pl-2.5 pr-1.5 text-[11px] text-ink">
                 {f.name}
                 <button type="button" onClick={() => removeFurniture(f.id)} aria-label={t("studio.santexnika.remove_named", { name: f.name })}
-                  className="-my-1 flex h-7 w-7 items-center justify-center rounded-full text-base leading-none text-ink-muted [@media(hover:hover)]:hover:text-red-500">×</button>
+                  className="-my-1 flex h-11 w-11 items-center justify-center rounded-full text-base leading-none text-ink-muted [@media(hover:hover)]:hover:text-red-500">×</button>
               </li>
             ))}
           </ul>
         )}
       {children}
-      <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open}
-        className="mt-2 w-full rounded-full border border-line py-2 text-[12px] font-semibold text-ink hover:border-brand/50 hover:text-accent">
-        {t("studio.santexnika.add_fixture")}
-      </button>
-      {open && (entries.length === 0
+      <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
+        {available.map(role => (
+          <button type="button" key={role} aria-expanded={active === role}
+            onClick={() => setFilter(active === role ? null : role)}
+            className="flex min-h-11 items-center justify-between gap-1 rounded-xl border border-line px-3 py-2 text-sm font-semibold text-ink aria-expanded:border-brand aria-expanded:bg-brand/10 aria-expanded:text-accent">
+            {t(`smeta.line.fixture_${role}`)}
+            <span aria-hidden="true">{active === role ? "−" : "+"}</span>
+          </button>
+        ))}
+        <button type="button" onClick={() => setFilter(active === "all" ? null : "all")} aria-expanded={active === "all"}
+          className="col-span-full min-h-11 rounded-xl border border-line px-2 py-2 text-sm font-semibold text-accent aria-expanded:border-brand aria-expanded:bg-brand/10">
+          {t("studio.santexnika.add_fixture")}
+          <span aria-hidden="true" className="ml-2">{active === "all" ? "−" : "+"}</span>
+        </button>
+      </div>
+      {active && (visible.length === 0
         ? <p className="mt-1.5 text-[11px] text-ink-muted">{t("studio.santexnika.catalog_empty")}</p>
         : (
-          <ul aria-label={t("studio.santexnika.catalog")} className="mt-2 max-h-72 space-y-1 overflow-y-auto">
-            {entries.map((e) => {
+          <ul aria-label={t("studio.santexnika.catalog")} className="mt-2 space-y-1">
+            {visible.map((e) => {
+              const name = fixtureDisplayName(e.name, t);
               const count = furniture.filter((f) => f.furniture_id === e.id && !isHidden(f)).length;
               return (
                 <li key={e.id} className="flex items-center gap-2 rounded-lg border border-line bg-card px-2 py-1.5">
@@ -111,14 +131,14 @@ export function PlumbingFixtures({ children, optional = false, title = true }: {
                     ? <img src={e.thumbnailUrl} alt="" loading="lazy" className="h-9 w-9 shrink-0 rounded-md object-cover" />
                     : <span aria-hidden="true" className="h-9 w-9 shrink-0 rounded-md bg-card-soft" />}
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[12px] text-ink">{e.name}</span>
-                    <span className="block text-[10px] text-ink-muted">
+                    <span className="block break-words text-sm text-ink">{name}</span>
+                    <span className="block text-xs text-ink-muted">
                       {e.priceUzs ? formatUZS(e.priceUzs) : null}
                       {count > 0 && <> · {t("studio.santexnika.placed_count", { count })}</>}
                     </span>
                   </span>
-                  <button type="button" onClick={() => add(e)} aria-label={t("studio.santexnika.add_named", { name: e.name })}
-                    className="shrink-0 rounded-full bg-brand px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-brand/90">+</button>
+                  <button type="button" onClick={() => add(e)} aria-label={t("studio.santexnika.add_named", { name })}
+                    className="h-11 w-11 shrink-0 rounded-full bg-brand text-xl font-semibold text-white hover:bg-brand/90">+</button>
                 </li>
               );
             })}

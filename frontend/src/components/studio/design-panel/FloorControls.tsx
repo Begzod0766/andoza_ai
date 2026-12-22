@@ -31,13 +31,17 @@ import { effectiveRoomType } from "@/lib/roomType";
  */
 
 /** "Naqsh" — the real-geometry laying-pattern picker plus its Sozlamalar. */
-export function FloorPatternGroup() {
+export function FloorPatternGroup({ compact = false }: { compact?: boolean }) {
   const { t } = useTranslation();
   const floorType = useRoomStore((s) => s.designState.floorType);
   const floorTexture = useRoomStore((s) => s.designState.floorTexture);
   const floorPattern = useRoomStore((s) => s.designState.floorPattern);
   const setDesignState = useRoomStore((s) => s.setDesignState);
 
+  const tile = floorType === "tile";
+  const patterns = tile
+    ? FLOOR_PATTERN_DEFS.filter(def => def.id === "stake_bond" || def.id === "brick_bond")
+    : floorType === "concrete" ? [] : FLOOR_PATTERN_DEFS;
   const baseColor = FLOOR_COLORS[floorType] ?? FLOOR_COLORS.parquet;
 
   /** The image currently on the floor — the pattern's plank texture when a
@@ -55,7 +59,11 @@ export function FloorPatternGroup() {
     // user picked off the sheet. Only an image of their own carries over,
     // since that is a choice about the wood and not about the laying.
     const prev = floorPattern?.settings;
-    const kept: FloorPatternSettings = {};
+    // Preserve real shop tile dimensions when changing the bond.
+    const kept: FloorPatternSettings = tile ? {
+      ...prev, plankLengthCm: prev?.plankLengthCm ?? 60, plankWidthCm: prev?.plankWidthCm ?? 60,
+      gapMm: prev?.gapMm ?? 2, colorVariation: prev?.colorVariation ?? 0,
+    } : {};
     const carried = prev?.textureUrl ?? floorTexture ?? null;
     if (carried) kept.textureUrl = carried;
     // A shop product's photo keeps what goes with it: which product it is (so another pick can
@@ -79,10 +87,11 @@ export function FloorPatternGroup() {
   }
 
   return (
-    <div className="mt-5">
-      <h3 className="text-sm font-semibold text-ink mb-2">{t("studio.dp.pattern")}</h3>
+    <div className={compact ? undefined : "mt-5"}>
+      {!compact && <h3 className="text-sm font-semibold text-ink mb-2">{t("studio.dp.pattern")}</h3>}
       <div className="grid grid-cols-4 gap-2">
-        {FLOOR_PATTERN_DEFS.map((def) => {
+        {patterns.map((def) => {
+          const label = tile ? t(def.id === "stake_bond" ? "floorPanel.straight" : "floorPanel.offset") : t(def.labelKey);
           const active = floorPattern?.id === def.id;
           return (
             <button
@@ -91,15 +100,17 @@ export function FloorPatternGroup() {
               className={`rounded-card border-2 p-1 pb-1.5 text-left transition-colors ${
                 active ? "border-brand bg-brand/10" : "border-line hover:border-brand/40"
               }`}
-              title={t(def.labelKey)}
+              title={label}
+              aria-pressed={active}
             >
               <PatternThumb
                 def={def}
+                tile={tile}
                 color={floorPattern?.settings?.baseColor ?? baseColor}
                 textureUrl={activeTextureUrl}
               />
               <span className={`block mt-1 text-[10px] leading-tight ${active ? "text-accent font-semibold" : "text-ink-muted"}`}>
-                {t(def.labelKey)}
+                {label}
               </span>
             </button>
           );
@@ -107,12 +118,15 @@ export function FloorPatternGroup() {
       </div>
       {floorPattern && (
         <>
+          <details>
+            <summary className="mt-2 cursor-pointer py-3 text-sm font-medium text-accent">{t("studio.dp.settings")}</summary>
           <PatternSettings
             def={floorPatternDef(floorPattern.id) ?? FLOOR_PATTERN_DEFS[0]}
             settings={floorPattern.settings}
             typeColor={baseColor}
             onPatch={patchSettings}
           />
+          </details>
           <button
             onClick={() => setDesignState({ floorPattern: null })}
             className="mt-2 w-full py-2 text-xs font-medium text-red-500 hover:text-red-600 border border-line hover:border-red-300 rounded-card transition-colors"
@@ -139,7 +153,7 @@ export function FloorPatternGroup() {
  * gives the board its height, thickness and colour; the profile stays the user's. Changing the
  * profile or a slider keeps the colour.
  */
-export function SkirtingGroup() {
+export function SkirtingGroup({ compact = false }: { compact?: boolean }) {
   const { t } = useTranslation();
   const skirting = useRoomStore((s) => s.designState.skirting);
   const floorType = useRoomStore((s) => s.designState.floorType);
@@ -174,8 +188,8 @@ export function SkirtingGroup() {
   }
 
   return (
-    <div className="mt-5">
-      <h3 className="text-sm font-semibold text-ink mb-2">{t("studio.shared.plintus")}</h3>
+    <div className={compact ? undefined : "mt-5"}>
+      {!compact && <h3 className="text-sm font-semibold text-ink mb-2">{t("studio.shared.plintus")}</h3>}
       <div className="grid grid-cols-4 gap-2">
         {profiles.map((def) => {
           const on = !off && active.def.id === def.id;
@@ -344,13 +358,14 @@ export function TrimThumb({ def, detail = true, toScale = true }: {
  * SVG over a small patch of "floor", so the preview is the real arrangement
  * (mitred chevron, Versailles trellis, ...) rather than an icon of it.
  */
-export function PatternThumb({ def, color, textureUrl }: {
+export function PatternThumb({ def, color, textureUrl, tile }: {
+  tile?: boolean;
   def: FloorPatternDef; color: string; textureUrl?: string | null;
 }) {
   const patId = useId();
   const polys = useMemo(() => {
     const span = def.thumbSpanM;
-    const { classes, resolved } = computeFloorPieces({ id: def.id }, span, span, color);
+    const { classes, resolved } = computeFloorPieces({ id: def.id, settings: tile ? { plankWidthCm: 60, plankLengthCm: 60 } : undefined }, span, span, color);
     const out: { pts: string; fill: string }[] = [];
     const k = 100 / span;
     for (const cls of classes) {
@@ -368,7 +383,7 @@ export function PatternThumb({ def, color, textureUrl }: {
       }
     }
     return out;
-  }, [def, color]);
+  }, [def, color, tile]);
 
   // With a texture chosen, the pieces are filled from the image rather than
   // the flat tone — one tile for the whole thumbnail (the per-plank UV the 3D
@@ -426,7 +441,7 @@ function PatternSettings({ def, settings, typeColor, onPatch }: {
   const rotation = s.rotationDeg ?? 0;
   return (
     <div className="mt-3 space-y-2.5">
-      <h3 className="text-xs font-semibold text-ink-muted uppercase tracking-wide">{t("studio.dp.settings")}</h3>
+
       {def.usesLength && (
         <SettingSlider
           label={t("studio.dp.plank_length")} unit={` ${t("studio.dp.unit_cm")}`} min={10} max={300} step={1}

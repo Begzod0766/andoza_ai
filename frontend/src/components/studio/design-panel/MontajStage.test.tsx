@@ -42,6 +42,7 @@ describe("MontajStage", () => {
     const note = screen.getByTestId("montaj-empty");
     expect(follows(radiator, note)).toBe(true);
     expect(radiator.className).not.toContain("border-t");
+    expect(note.textContent).toContain("3D da devorni bosing");
     expect(note.className).not.toContain("py-6");
     expect(note.className).not.toContain("text-center");
     expect(note.textContent).toContain("Elektr nuqtalari yo'q");

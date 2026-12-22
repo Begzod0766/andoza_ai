@@ -54,9 +54,10 @@ export function MontajSection({ compact = false }: {
 
   if (electricals.length === 0 && compact) {
     return (
-      <p data-testid="montaj-empty" className="mt-4 pt-3 border-t border-line text-[11px] text-ink-muted">
-        {t("studio.dp.el_none")}
-      </p>
+      <section data-testid="montaj-empty" className="mt-4 pt-3 border-t border-line space-y-1">
+        <h3 className="text-sm font-semibold text-ink">{t("studio.dp.el_none")}</h3>
+        <p className="text-[13px] leading-snug text-ink-muted">{t("studio.dp.el_none_text")}</p>
+      </section>
     );
   }
   if (electricals.length === 0) {
@@ -99,7 +100,7 @@ export function MontajSection({ compact = false }: {
                   type="button"
                   onClick={() => removeElectrical(e.id)}
                   aria-label={t("studio.dp.el_remove_aria", { name: t(ELECTRICAL_LABELS[type]), where: describe(t, e) })}
-                  className="text-[11px] font-medium text-red-500 hover:text-red-600"
+                  className="min-h-11 px-2 text-xs font-medium text-red-500 hover:text-red-600"
                 >
                   {t("studio.dp.el_remove")}
                 </button>

@@ -163,3 +163,42 @@ describe('the panel waits for the sheet to open', () => {
     expect(screen.getByText('panel')).toBeTruthy()
   })
 })
+
+describe('mobile plumbing sheet', () => {
+  it.each(['quvurlar', 'jihozlar'])('keeps Done accessible above the scrolling %s form', phase => {
+    const setShowPanel = vi.fn()
+    render(<DesignPanelDock {...props(phase)} setShowPanel={setShowPanel} />)
+    const done = screen.getByRole('button', { name: /Tayyor|Done|Готово/i })
+    expect(screen.getByTestId('design-panel-handle')).toContainElement(done)
+    fireEvent.click(done)
+    expect(setShowPanel).toHaveBeenCalledWith(false)
+  })
+
+  it('expands by tap, collapses by swipe, and reopens compact', () => {
+    const setShowPanel = vi.fn()
+    const { rerender } = render(<DesignPanelDock {...props('quvurlar')} setShowPanel={setShowPanel} />)
+    const panel = screen.getByTestId('design-panel-mobile')
+    const handle = screen.getByTestId('design-panel-handle')
+    expect(panel.className).toContain('max-h-[46dvh]')
+    fireEvent.click(screen.getByRole('button', { expanded: false }))
+    expect(panel.className).toContain('max-h-[76dvh]')
+    fireEvent.touchStart(handle, { touches: [{ clientY: 80 }] })
+    fireEvent.touchEnd(handle, { changedTouches: [{ clientY: 180 }] })
+    expect(panel.className).toContain('max-h-[46dvh]')
+    expect(setShowPanel).not.toHaveBeenCalled()
+    fireEvent.touchStart(handle, { touches: [{ clientY: 180 }] })
+    fireEvent.touchEnd(handle, { changedTouches: [{ clientY: 80 }] })
+    expect(panel.className).toContain('max-h-[76dvh]')
+    rerender(<DesignPanelDock {...props('quvurlar')} showPanel={false} />)
+    rerender(<DesignPanelDock {...props('quvurlar')} />)
+    expect(panel.className).toContain('max-h-[46dvh]')
+  })
+
+  it('dismisses the previous sheet when the stage picker opens', () => {
+    const setShowPanel = vi.fn()
+    const { rerender } = render(<DesignPanelDock {...props('quvurlar')} setShowPanel={setShowPanel} />)
+    rerender(<DesignPanelDock {...props('quvurlar')} setShowPanel={setShowPanel} menuOpen />)
+    expect(screen.getByTestId('design-panel-mobile')).toHaveClass('invisible')
+    expect(setShowPanel).toHaveBeenCalledWith(false)
+  })
+})
