@@ -1,3 +1,8 @@
+import { RenderLink } from "@/components/studio/RenderLink"
+import { RenderTools } from "@/components/studio/RenderTools"
+import { PanoramaViewer } from "@/components/studio/PanoramaViewer"
+import type { Lens } from "@/lib/renderMedia"
+import { useRef } from "react"
 import { useState } from "react";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
@@ -18,6 +23,7 @@ const PAGE = 24;
  */
 export default function RendersPage() {
   const { t } = useTranslation();
+  const lens = useRef<Lens | null>(null)
   const [open, setOpen] = useState<SavedRenderWithRoom | null>(null);
   const renders = useInfiniteQuery({
     queryKey: ["renders", "all"],
@@ -87,11 +93,13 @@ export default function RendersPage() {
           <Dialog.Overlay className="fixed inset-0 z-50 bg-black/70" />
           <Dialog.Content
             aria-describedby={undefined}
-            className="fixed left-1/2 top-1/2 z-50 w-[min(92vw,960px)] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-2xl bg-card shadow-panel outline-none"
+            className="fixed inset-0 m-auto h-fit z-50 w-[min(92vw,960px)] max-h-[90dvh] overflow-y-auto rounded-2xl bg-card shadow-panel outline-none"
           >
             {open && (
               <>
-                <img src={open.url} alt={roomName(open)} className="max-h-[70vh] w-full bg-black object-contain" />
+                {open.panorama ? <PanoramaViewer src={open.url} alt={roomName(open)} lens={lens} className="h-[45vh] w-full" /> :
+                <img src={open.url} alt={roomName(open)} className="max-h-[70vh] w-full bg-black object-contain" />}
+                <div className="p-3"><RenderTools src={open.url} lens={open.panorama ? lens : undefined} /><RenderLink renderKey={open.key} room={open.room_id} /></div>
                 <AiEstimateNote variant="line" className="px-3 pt-3" />
                 <div className="flex flex-wrap items-center gap-2 p-3">
                   <Dialog.Title className="mr-auto min-w-0 truncate text-sm font-semibold text-ink">
@@ -115,7 +123,7 @@ export default function RendersPage() {
                       {t("renders.xonaga_otish")}
                     </Link>
                   )}
-                  <Dialog.Close aria-label={t("common.yopish")} className="rounded-full p-1.5 text-ink-muted hover:bg-card-soft">
+                  <Dialog.Close aria-label={t("common.yopish")} className="grid h-11 w-11 place-items-center rounded-full p-1.5 text-ink-muted hover:bg-card-soft">
                     <X size={18} aria-hidden="true" />
                   </Dialog.Close>
                 </div>

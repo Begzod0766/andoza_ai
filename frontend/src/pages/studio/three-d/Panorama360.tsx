@@ -1,3 +1,5 @@
+import { roomBoundsFromGeometry, worldToPlan, planToWorld } from "@/lib/furnitureBounds";
+import { cameraFootprints, walkStep } from "@/lib/roomCentre";
 import { useEffect, useMemo, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
@@ -79,6 +81,26 @@ export function Panorama360({ active, geometry, onCaptured }: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [eyeKey, furniture, catalog, ceilingHeight]);
 
+  const walkEye = useRef<THREE.Vector3 | null>(null);
+  useEffect(() => {
+    if (!active) return;
+    const step = (event: Event) => {
+      const direction = (event as CustomEvent<number>).detail;
+      if (!direction) walkEye.current = null;
+      else {
+        const state = useRoomStore.getState();
+        const room = roomBoundsFromGeometry(geometryRef.current);
+        const pieces = cameraFootprints(placedFurnitureBoxes(state), room);
+        const pos = walkStep(room, pieces, worldToPlan(walkEye.current ?? eye, room), look.current.yaw, direction);
+        const next = planToWorld(pos, room);
+        walkEye.current = new THREE.Vector3(next.x, eye.y, next.z);
+      }
+      invalidate();
+    };
+    window.addEventListener("andoza:walk", step);
+    return () => { walkEye.current = null; window.removeEventListener("andoza:walk", step); };
+  }, [active, eye, invalidate]);
+
   // Take the camera to the middle of the room on the way in, and put it back
   // exactly where it was on the way out — leaving the user's view of the room
   // where they left it.
@@ -89,7 +111,7 @@ export function Panorama360({ active, geometry, onCaptured }: {
       quaternion: camera.quaternion.clone(),
       fov: camera instanceof THREE.PerspectiveCamera ? camera.fov : null,
     };
-    camera.position.copy(eye);
+    camera.position.copy(walkEye.current ?? eye);
     // Start facing the way the camera already faced, so entering the mode does
     // not spin the room — unless that way is a near wall, in which case down
     // the room's most open direction instead (panoramaStartYaw, QA re-check R7).
@@ -174,7 +196,7 @@ export function Panorama360({ active, geometry, onCaptured }: {
     // in the scene (an orbit control that is still mounted, a camera tween)
     // from walking the panorama camera away from the spot it is taking the
     // panorama from.
-    camera.position.copy(eye);
+    camera.position.copy(walkEye.current ?? eye);
     camera.rotation.set(look.current.pitch, look.current.yaw, 0, 'YXZ');
   });
 

@@ -7,12 +7,13 @@ photo processing already uses.
 """
 from __future__ import annotations
 
+import secrets
 import uuid as uuid_module
 from datetime import datetime
 from typing import Annotated
 
 import structlog
-from fastapi import APIRouter, Depends, Form, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, Form, HTTPException, Response, UploadFile, status
 from pydantic import BaseModel
 from sqlalchemy import select
 
@@ -254,3 +255,67 @@ async def delete_render(render_id: uuid_module.UUID, current_user: CurrentUser, 
         await delete_file(row.key)
     except Exception:  # the row is what the user sees; a leftover file is harmless
         logger.warning("render_file_delete_failed", key=row.key)
+
+
+class RenderShareIn(BaseModel):
+    key: str
+    include_total: bool = False
+
+
+class PublicRender(BaseModel):
+    url: str
+    panorama: bool
+    total_uzs: int | None
+
+
+async def _owned_render(key: str, user_id: uuid_module.UUID, db: DbSession) -> RoomRender:
+    row = (await db.execute(select(RoomRender).where(
+        RoomRender.key == key, RoomRender.user_id == user_id,
+    ).with_for_update())).scalar_one_or_none()
+    if row is None:
+        raise HTTPException(404, "Render not found")
+    return row
+
+
+@router.post("/render/share")
+async def share_render(body: RenderShareIn, current_user: CurrentUser, db: DbSession) -> dict:
+    from app.models.estimate import Estimate
+    from app.services.room_access import get_owned_room
+
+    row = await _owned_render(body.key, current_user.id, db)
+    total = None
+    if body.include_total:
+        # room_id on an uploaded render is only a hint. Verify room ownership
+        # independently before reading any financial data.
+        if not row.room_id:
+            raise HTTPException(404, "Estimate unavailable")
+        await get_owned_room(row.room_id, current_user.id, db)
+        total = (await db.execute(select(Estimate.total_uzs).where(
+            Estimate.room_id == row.room_id, Estimate.status != "draft",
+        ).order_by(Estimate.created_at.desc()).limit(1))).scalar_one_or_none()
+        if total is None:
+            raise HTTPException(404, "Estimate unavailable")
+    # Rotate on every publication. Old recipients never gain access to a new total.
+    row.share_token = secrets.token_urlsafe(32)
+    row.shared_total = total
+    await db.flush()
+    return {"token": row.share_token, "total_uzs": total}
+
+
+@router.post("/render/unshare", status_code=204)
+async def unshare_render(body: RenderShareIn, current_user: CurrentUser, db: DbSession) -> None:
+    row = await _owned_render(body.key, current_user.id, db)
+    row.share_token = None
+    row.shared_total = None
+    await db.flush()
+
+
+@router.get("/public/renders/{token}", response_model=PublicRender)
+async def public_render(token: str, db: DbSession, response: Response) -> PublicRender:
+    response.headers["Cache-Control"] = "private, no-store"
+    if len(token) != 43:
+        raise HTTPException(404, "Render not found")
+    row = (await db.execute(select(RoomRender).where(RoomRender.share_token == token))).scalar_one_or_none()
+    if row is None:
+        raise HTTPException(404, "Render not found")
+    return PublicRender(url=row.url, panorama=row.panorama, total_uzs=row.shared_total)

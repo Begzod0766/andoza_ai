@@ -275,7 +275,7 @@ async def _keep_remote_image(user_id: str, url: str, *, wrap_pad: float | None =
 
 async def _save_render(
     user_id: str, *, key: str, url: str, kind: str, room_id: str | None = None,
-    lighting: str | None = None, prompt: str | None = None, parent_key: str | None = None,
+    lighting: str | None = None, prompt: str | None = None, parent_key: str | None = None, panorama: bool = True,
 ) -> None:
     """Record a finished picture in ``room_renders`` so the user finds it again.
 
@@ -302,9 +302,11 @@ async def _save_render(
                     await db.execute(select(RoomRender).where(RoomRender.key == parent_key))
                 ).scalar_one_or_none()
                 room_uuid = parent.room_id if parent else None
+                if parent:
+                    panorama = parent.panorama
             db.add(RoomRender(
                 user_id=_uuid.UUID(user_id), room_id=room_uuid, key=key, url=url, kind=kind,
-                lighting=lighting, prompt=prompt, parent_key=parent_key,
+                lighting=lighting, prompt=prompt, parent_key=parent_key, panorama=panorama,
             ))
             await db.commit()
     except Exception:
@@ -343,7 +345,7 @@ async def _render_room_image(
 
         result_url = await client.render_interior(render_image, prompt=used_prompt, output_format="jpg")
         key, url = await _keep_remote_image(user_id, result_url, wrap_pad=wrap_pad)
-        await _save_render(user_id, key=key, url=url, kind="render", room_id=room_id, prompt=used_prompt)
+        await _save_render(user_id, key=key, url=url, kind="render", room_id=room_id, prompt=used_prompt, panorama=padded is not None)
         # Best-effort: the picture is saved and returned either way.
         try:
             from app.services.push import notify

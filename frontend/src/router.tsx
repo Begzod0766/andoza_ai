@@ -109,6 +109,7 @@ const ProfilePage = lazy(untilReload(() => import("@/pages/profile/ProfilePage")
 const RendersPage = lazy(untilReload(() => import("@/pages/renders/RendersPage")));
 const SellerPage = lazy(untilReload(() => import("@/pages/seller/SellerPage")));
 const LoginPage = lazy(untilReload(() => import("@/pages/auth/LoginPage")));
+const SharedRenderPage = lazy(untilReload(() => import("@/pages/share/SharedRenderPage")));
 const SharedRoomPage = lazy(untilReload(() => import("@/pages/share/SharedRoomPage")));
 const WorkshopPartPage = lazy(untilReload(() => import("@/pages/mebel/WorkshopPartPage")));
 const LidarPage = lazy(untilReload(() => import("@/pages/scan/LidarPage")));
@@ -161,6 +162,10 @@ const routes: RouteObject[] = [
   // Public, unauthenticated read-only room view — NOT nested under the
   // RequireAuth-wrapped /studio/:roomId tree below, same sibling-of-the-
   // shell placement as /login above.
+  {
+    path: "/share/render/:token",
+    element: withSuspense(<SharedRenderPage />),
+  },
   {
     path: "/share/:token",
     element: withSuspense(<SharedRoomPage />),

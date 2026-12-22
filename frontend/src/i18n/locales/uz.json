@@ -2207,11 +2207,11 @@
     "yoritilmoqda": "Yorug'lik o'zgartirilmoqda...",
     "yorugliq": {
       "midday_light": "Kunduzgi",
-      "golden_light": "Oltin soat",
-      "blue_hour_light": "Ko'k soat",
+      "golden_light": "Quyosh botishi",
+      "blue_hour_light": "Shom",
       "ambient_light": "Tarqoq",
       "warm_lamps": "Iliq chiroqlar",
-      "dimmed_mood": "Xira"
+      "dimmed_mood": "Tungi xira yorug‘lik"
     },
     "sifat": "Sifat",
     "to4k": "4K ga oshirish",

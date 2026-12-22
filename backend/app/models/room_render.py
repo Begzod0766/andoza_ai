@@ -3,7 +3,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, String, Text, func
+from sqlalchemy import BigInteger, Boolean, DateTime, ForeignKey, String, Text, func
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -35,4 +35,6 @@ class RoomRender(Base):
     prompt: Mapped[str | None] = mapped_column(Text, nullable=True)
     panorama: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default="true")
     parent_key: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    share_token: Mapped[str | None] = mapped_column(String(64), nullable=True, unique=True)
+    shared_total: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
