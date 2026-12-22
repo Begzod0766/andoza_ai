@@ -278,7 +278,9 @@ async def _owned_render(key: str, user_id: uuid_module.UUID, db: DbSession) -> R
 
 
 @router.post("/render/share")
-async def share_render(body: RenderShareIn, current_user: CurrentUser, db: DbSession) -> dict:
+async def share_render(
+    body: RenderShareIn, current_user: Annotated[User, Depends(registered_user("render"))], db: DbSession,
+) -> dict:
     from app.models.estimate import Estimate
     from app.services.room_access import get_owned_room
 
@@ -288,13 +290,13 @@ async def share_render(body: RenderShareIn, current_user: CurrentUser, db: DbSes
         # room_id on an uploaded render is only a hint. Verify room ownership
         # independently before reading any financial data.
         if not row.room_id:
-            raise HTTPException(404, "Estimate unavailable")
+            raise HTTPException(404, "Estimate not found")
         await get_owned_room(row.room_id, current_user.id, db)
         total = (await db.execute(select(Estimate.total_uzs).where(
             Estimate.room_id == row.room_id, Estimate.status != "draft",
         ).order_by(Estimate.created_at.desc()).limit(1))).scalar_one_or_none()
         if total is None:
-            raise HTTPException(404, "Estimate unavailable")
+            raise HTTPException(404, "Estimate not found")
     # Rotate on every publication. Old recipients never gain access to a new total.
     row.share_token = secrets.token_urlsafe(32)
     row.shared_total = total
@@ -303,7 +305,9 @@ async def share_render(body: RenderShareIn, current_user: CurrentUser, db: DbSes
 
 
 @router.post("/render/unshare", status_code=204)
-async def unshare_render(body: RenderShareIn, current_user: CurrentUser, db: DbSession) -> None:
+async def unshare_render(
+    body: RenderShareIn, current_user: Annotated[User, Depends(registered_user("render"))], db: DbSession,
+) -> None:
     row = await _owned_render(body.key, current_user.id, db)
     row.share_token = None
     row.shared_total = None
