@@ -1,3 +1,4 @@
+import { usePickTap } from '@/features/studio/usePickTap'
 import { useMemo, useRef } from "react";
 import * as THREE from "three";
 import { useThree, type ThreeEvent } from "@react-three/fiber";
@@ -100,10 +101,18 @@ export interface FixtureHold {
  * it opened the fixtures panel before. With `hold`, a press held still also brings up the delete menu, and
  * the release of that hold selects nothing.
  */
-export function railPointerHandlers(active: boolean, start: (e: ThreeEvent<PointerEvent>) => void, open?: () => void, dragged?: () => boolean, hold?: FixtureHold): {
+export function railPointerHandlers(active: boolean, start: (e: ThreeEvent<PointerEvent>) => void, open?: () => void, dragged?: () => boolean, hold?: FixtureHold, pickTap?: ReturnType<typeof usePickTap>): {
   onPointerDown?: (e: ThreeEvent<PointerEvent>) => void;
   onClick?: (e: ThreeEvent<MouseEvent>) => void;
 } {
+  if (pickTap && open) return {
+    onPointerDown: e => {
+      e.stopPropagation();
+      hold?.down(e);
+      pickTap(e, () => { if (!hold?.wasHeld()) open(); });
+    },
+    onClick: e => e.stopPropagation(),
+  };
   const tap = (e: ThreeEvent<MouseEvent>, moved: boolean) => {
     e.stopPropagation();
     if (open && !moved && !hold?.wasHeld()) open();
@@ -140,6 +149,7 @@ export function TowelRails3D({ controlsRef, hiddenWalls, onSelect }: {
   onSelect?: (sel: FixtureSel) => void;
 }) {
   const { t } = useTranslation();
+  const pickTap = usePickTap();
   const { bind: holdBind, wasHeld } = useHoldToDelete();
   const selected = useFixtureSelection((s) => (s.sel?.kind === "rail" ? s.sel.id : null));
   const towelRails = useRoomStore((s) => s.towelRails);
@@ -208,8 +218,12 @@ export function TowelRails3D({ controlsRef, hiddenWalls, onSelect }: {
         const { W, H } = dims(rail);
         const bars = ladderBars(rail);
         return (
-          <group key={rail.id} userData={{ pressItem: true }} position={[pose.x, pose.y, pose.z]} rotation={[0, pose.rotY, 0]} {...railPointerHandlers(draggable, (e) => start(rail, e), onSelect && (() => onSelect({ kind: "rail", id: rail.id })), drag.dragged,
-              onSelect && { down: (e) => holdBind(fixtureHoldItem({ kind: "rail", id: rail.id }, t)).onPointerDown(e), wasHeld })}>
+          <group key={rail.id} userData={{ pressItem: true }} position={[pose.x, pose.y, pose.z]} rotation={[0, pose.rotY, 0]} {...railPointerHandlers(
+              draggable && selected === rail.id, e => start(rail, e),
+              onSelect && (() => onSelect({ kind: "rail", id: rail.id })), drag.dragged,
+              onSelect && { down: e => holdBind(fixtureHoldItem({ kind: "rail", id: rail.id }, t)).onPointerDown(e), wasHeld },
+              selected === rail.id ? undefined : pickTap,
+            )}>
             {/* An unseen slab over the whole rail: thin bars alone are hard to catch with a finger. */}
             <mesh raycast={railRaycast(draggable, !!onSelect)}>
               <boxGeometry args={[W + HIT_MARGIN, H + HIT_MARGIN, 0.05]} />

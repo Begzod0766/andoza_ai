@@ -149,7 +149,7 @@ describe('a model turned by its yaw', () => {
     useBox(1, 1, 1)
     placeOne(0, 90)
     function Scene() {
-      const [selectedId, setSelectedId] = useState<string | null>(null)
+      const [selectedId, setSelectedId] = useState<string | null>(useRoomStore.getState().furniture[0].id)
       return (
         <DraggableFurnitureModels
           controlsRef={{ current: null }}

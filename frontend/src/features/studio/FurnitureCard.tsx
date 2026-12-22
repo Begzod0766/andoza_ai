@@ -35,7 +35,7 @@ export const FurnitureCard = forwardRef<HTMLDivElement, {
       data-hold-avoid=""
       onPointerDown={(e) => e.stopPropagation()}
       style={{
-        pointerEvents: 'all', background: 'white', borderRadius: 12, padding: '10px 12px', minWidth: 150,
+        pointerEvents: owned || onTurn ? 'all' : 'none', background: 'white', borderRadius: 12, padding: '10px 12px', minWidth: 150,
         boxShadow: '0 6px 20px rgba(0,0,0,.18)', whiteSpace: 'nowrap', textAlign: 'center',
       }}
     >

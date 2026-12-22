@@ -1,3 +1,4 @@
+import { FurnitureActions } from '@/features/studio/FurnitureActions'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useDropHiddenSelection } from './three-d/useDropHiddenSelection';
 import { useFixtureSelection } from "@/features/studio/fixtureSelection";
@@ -308,7 +309,7 @@ export default function ThreeDPage() {
     selectedLightId,
     selOpening, setSelOpening,
     selectFurniture, selectFurniturePart, selectDoor, selectLight, selectOpening, selectFixture, selectPipe,
-    clearAll: clearAllSelections,
+    plumbingTarget, selectPlumbingTarget, clearAll: clearAllSelections,
   } = useExclusiveSelection();
   // The door/window editor panel (DoorLeaves.tsx) is a floating <Html> overlay
   // whose visibility is driven by selectedDoorId. onPointerMissed on the
@@ -608,7 +609,8 @@ export default function ThreeDPage() {
   // column and its label all still up, over a menu about the wall.
   const clearOnSurfaceTap = useRef(clearAllSelections);
   clearOnSurfaceTap.current = clearAllSelections;
-  useEffect(() => { if (radial) clearOnSurfaceTap.current(); }, [radial]);
+  useEffect(() => { if (radial || showAiSheet) clearOnSurfaceTap.current(); }, [radial, showAiSheet]);
+  useEffect(() => { clearOnSurfaceTap.current(); }, [room.id]);
 
   // The Studio tour (StudioPage owns it) runs over the live editing view on a phone — lock or
   // no lock — and finds nothing stranded on screen when it starts. TapHint says what its first
@@ -718,6 +720,7 @@ export default function ThreeDPage() {
    *  pick is let go with the wall once the step moves on (the effect beside the tour wiring). */
   function pickFurniture(id: string | null) {
     selectFurniture(id);
+    if (id) setShowPanel(false);
     if (id && studioTourActive && studioTourStep === "surface") emitTourEvent("surface-picked");
   }
   /** Every other pick in the scene, as the "tap a wall" step sees it (tourScenePick): a light,
@@ -1319,7 +1322,9 @@ export default function ThreeDPage() {
               data-testid="phone-bottom-bar"
               className="pointer-events-none absolute bottom-3 left-3 right-3 z-30 flex flex-col items-start gap-2"
             >
-              <StageBanner compact />
+              {selectedFurId && !showPanel && !viewLocked && !showAiSheet && !panorama && cameraStation == null
+                ? <FurnitureActions key={selectedFurId} id={selectedFurId} close={clearAllSelections} />
+                : <StageBanner compact />}
               <div data-testid="phone-bottom-row" className="flex w-full items-center justify-center">
                 <div data-tour="undo" className="pointer-events-auto flex-shrink-0">
                   <UndoRedoButtons floating disabled={viewLocked} />
@@ -1378,11 +1383,6 @@ export default function ThreeDPage() {
               </button>
             </div>
           )}
-
-          {/* The transform toolbar (Tanlash / Aylantirish / 90° / − +) that
-              stood down the left edge went at the user's request (2026-11-20):
-              one finger on a model drags it, two fingers twist it — see
-              DraggableFurnitureModels. */}
 
           {/* The orange "Buyum qo'shish" CTA stood here until the user asked
               for it to go (2026-09-28). The corner arc offers the same things
@@ -1523,6 +1523,8 @@ export default function ThreeDPage() {
             showQibla={showQibla}
             replacedGhosts={replacedGhosts}
             setScanSwap={setScanSwap}
+            plumbingTarget={plumbingTarget}
+            selectPlumbingTarget={selectPlumbingTarget}
             selectedDoorId={selectedDoorId}
             selectDoor={scenePick(selectDoor)}
             selectedLightId={selectedLightId}

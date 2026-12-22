@@ -201,7 +201,7 @@ export function ThreeDCanvasScene({
   handleDeleteSibling, handleDeleteActiveRoom, onSwitchRoom, onSaveRoom, focusedRoomId, setFocusedRoomId,
   toolMode, selectedFurId, selectFurniture, onReplaceOwned, selectedPart, selectFurniturePart, onSelectFixture, onSelectPipe, onOpenPipes,
   showScan, showQibla, replacedGhosts, setScanSwap,
-  selectedDoorId, selectDoor,
+  plumbingTarget, selectPlumbingTarget, selectedDoorId, selectDoor,
   selectedLightId, selectLight,
   topMinDist, maxPolarAngle,
   cam, presetVersion, setPresetVersion,
@@ -286,6 +286,8 @@ export function ThreeDCanvasScene({
   showQibla: boolean;
   replacedGhosts: Set<number>;
   setScanSwap: Dispatch<SetStateAction<ScanSwapRequest | null>>;
+  plumbingTarget?: string | null;
+  selectPlumbingTarget?: (id: string) => void;
   selectedDoorId: string | null;
   selectDoor: (id: string | null) => void;
   selectedLightId: string | null;
@@ -1176,13 +1178,13 @@ export function ThreeDCanvasScene({
         <QiblaMarker W={W} D={D} visible={showQibla} />
         {drawn('montaj') && <DraggableElectricalModels controlsRef={controlsRef} W={W} D={D} hiddenWalls={behind} />}
         {drawn('montaj') && <Radiators3D hiddenWalls={behind} />}
-        <PlumbingPoints3D controlsRef={controlsRef} hiddenWalls={behind} onPipeTap={onSelectPipe && ((_e, hit) => onSelectPipe({
+        <PlumbingPoints3D selected={plumbingTarget} onPick={selectPlumbingTarget} controlsRef={controlsRef} hiddenWalls={behind} onPipeTap={onSelectPipe && ((_e, hit) => onSelectPipe({
           kind: hit.kind, group: hit.kind === "drain" ? "drain" : "water", at: pipeSpotAt(geometry, hit.point),
           world: [hit.point.x, hit.point.y, hit.point.z], key: hit.key,
         }))} />
         {drawn('jihozlar') && <TowelRails3D controlsRef={controlsRef} hiddenWalls={behind} onSelect={onSelectFixture} />}
         {drawn('boyoq') && <Backsplashes3D hiddenWalls={behind} />}
-        <Riser3D controlsRef={controlsRef} hiddenWalls={behind} />
+        <Riser3D selected={plumbingTarget} onPick={selectPlumbingTarget} controlsRef={controlsRef} hiddenWalls={behind} />
         {drawn('jihozlar') && <Washers3D controlsRef={controlsRef} hiddenWalls={behind} onSelect={onSelectFixture} />}
         {drawn('jihozlar') && <VentFan3D hiddenWalls={behind} />}
         <BathroomBoxes3D hiddenWalls={behind} onOpenRiser={onOpenPipes} />

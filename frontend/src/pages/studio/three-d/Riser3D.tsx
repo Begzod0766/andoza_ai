@@ -1,3 +1,4 @@
+import { usePickTap } from '@/features/studio/usePickTap'
 import { useMemo } from "react";
 import type { ViewStage } from "@/lib/stageView";
 import * as THREE from "three";
@@ -34,10 +35,13 @@ export function riserVisible(s: { plumbingStage: boolean; showPipeRuns: boolean;
  * The riser (2026-11-13): a grey Ø110 pipe from floor to ceiling where the room's pipes start. In the
  * Santexnika stage it is dragged along the walls, round corners; a drag is one undo step.
  */
-export function Riser3D({ controlsRef, hiddenWalls }: {
+export function Riser3D({ selected, onPick, controlsRef, hiddenWalls }: {
+  selected?: string | null;
+  onPick?: (id: string) => void;
   controlsRef: React.RefObject<OrbitControlsImpl | null>;
   hiddenWalls?: ReadonlySet<string>;
 }) {
+  const pickTap = usePickTap();
   const geometry = useRoomStore((s) => s.geometry);
   const manual = useRoomStore((s) => s.plumbingRiser);
   const ceilingMm = useRoomStore((s) => s.ceilingHeight);
@@ -74,6 +78,7 @@ export function Riser3D({ controlsRef, hiddenWalls }: {
   const start = (e: ThreeEvent<PointerEvent>) => {
     if (e.button !== 0) return;   // a right-click is not a drag
     e.stopPropagation();
+    if (selected !== "riser") { pickTap(e, () => onPick?.("riser")); return; }
     drag.press({ pointerId: e.pointerId, clientX: e.nativeEvent.clientX, clientY: e.nativeEvent.clientY });
   };
 
@@ -81,7 +86,7 @@ export function Riser3D({ controlsRef, hiddenWalls }: {
     <group userData={{ pressItem: true }} position={[pose.x, h / 2, pose.z]}>
       <mesh castShadow>
         <cylinderGeometry args={[RISER_RADIUS_M, RISER_RADIUS_M, h, 24]} />
-        <meshStandardMaterial color={GREY} roughness={0.6} metalness={0.1} />
+        <meshStandardMaterial color={selected === "riser" ? "#2563eb" : GREY} roughness={0.6} metalness={0.1} />
       </mesh>
       {/* A wider, unseen hit area, nearest on the ray (as a towel rail's): a finger catches the pipe. */}
       <mesh raycast={raycastInFront} {...railPointerHandlers(draggable, start)}>
