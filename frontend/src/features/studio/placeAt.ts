@@ -19,7 +19,7 @@ import { roomRiser } from '@/lib/plumbingRuns'
 import { riserKeepClear } from '@/lib/bathroomBoxes'
 import { effectiveRoomType } from '@/lib/roomType'
 import { showToast } from '@/components/ui/Toast'
-import { nextFurnitureSpot, placedFurnitureBoxes } from './nextFurnitureSpot'
+import { isSharedDoor, nextFurnitureSpot, placedFurnitureBoxes, placementGeometry } from './nextFurnitureSpot'
 
 /** A model picked from a menu: what placing it needs to know. */
 export interface MebelPick {
@@ -86,8 +86,9 @@ export function placeOnFloor(pick: MebelPick, pointM: { x: number; z: number }):
   const kind = effectiveRoomType(s.roomType, s.name)
   const keepClear = kind === 'hammom' || kind === 'oshxona' ? riserKeepClear(s.geometry, roomRiser(s.geometry, s.plumbingRiser)) : []
   const size = pick.sizeM.w > 0 && pick.sizeM.d > 0 ? pick.sizeM : UNKNOWN
-  const spot = floorSpotAtMm(s.geometry, placedFurnitureBoxes(s), size, role, pointM, keepClear)
+  const spot = floorSpotAtMm(placementGeometry(s), placedFurnitureBoxes(s), size, role, pointM, keepClear)
     ?? nextFurnitureSpot({ name: pick.name, category: pick.category, sizeM: pick.sizeM, heightM: pick.heightM })
+  if (!spot) return null
   const id = nanoid()
   s.placeFurniture({ id, furniture_id: pick.furnitureId, ...spot })
   return id
@@ -106,11 +107,12 @@ function blockingPieces(s: State) {
  * middle), or, from the corner menu, with no point: on the picked wall, else the first wall with room,
  * its middle 150 cm up. Kept between the floor and the ceiling and clear of what is on the wall. With no
  * free place it still hangs where it was asked and the user is told. Returns its id, or null when the
- * room has no walls.
+ * room has no walls or the fallback wall has a shared doorway.
  */
 export function hangOnWall(pick: MebelPick, wallId: string | null, point: { x: number; y: number; z: number } | null, scaleOverride?: number): string | null {
   const s = useRoomStore.getState()
-  const walls = roomModel(s.geometry).walls
+  const geometry = placementGeometry(s)
+  const walls = roomModel(geometry).walls
   const size = {
     w: pick.sizeM.w > 0 ? pick.sizeM.w : UNKNOWN.w,
     d: pick.sizeM.d > 0 ? pick.sizeM.d : UNKNOWN_HUNG_D,
@@ -118,7 +120,7 @@ export function hangOnWall(pick: MebelPick, wallId: string | null, point: { x: n
   }
   const elevationMm = hangElevationMm(point ? point.y * 1000 : HANG_CENTRE_MM, size.h * 1000, s.ceilingHeight)
   const others = blockingPieces(s)
-  const obstacles = (id: string) => wallObstacleSolids(s.geometry, id, { electrical: s.electricals, rails: s.towelRails, others })
+  const obstacles = (id: string) => wallObstacleSolids(geometry, id, { electrical: s.electricals, rails: s.towelRails, others })
   const asked = wallId && walls.some((w) => w.id === wallId) ? wallId : null
   const wantAlong = (id: string) => (point ? alongOnWallMm(s.geometry, id, point) : null)
     ?? (walls.find((w) => w.id === id)!.length * 1000) / 2
@@ -126,12 +128,16 @@ export function hangOnWall(pick: MebelPick, wallId: string | null, point: { x: n
   const tryWalls = asked ? [asked] : walls.map((w) => w.id)
   let chosen: { wallId: string; alongMm: number } | null = null
   for (const id of tryWalls) {
-    const along = freeHangAlongMm(s.geometry, id, wantAlong(id), size, elevationMm, obstacles(id))
+    const along = freeHangAlongMm(geometry, id, wantAlong(id), size, elevationMm, obstacles(id))
     if (along !== null) { chosen = { wallId: id, alongMm: along }; break }
   }
   if (!chosen) {
     const id = asked ?? walls[0]?.id
     if (!id) return null
+    if (geometry.walls.find(w => w.id === id)?.elements?.some(isSharedDoor)) {
+      showToast({ variant: 'warning', title: i18n.t('studio.furn.shared_door_blocked', { name: pick.name }) })
+      return null
+    }
     chosen = { wallId: id, alongMm: wantAlong(id) }
     showToast({ variant: 'warning', title: i18n.t('studio.furn.no_wall_title', { name: pick.name }), description: i18n.t('studio.furn.no_hang_desc') })
   }
@@ -165,10 +171,12 @@ export function addFromCorner(pick: MebelPick, selectedWall: string | null, scal
   if (pick.placement === 'devor') return hangOnWall(pick, selectedWall, null, scaleOverride)
   if (pick.placement === 'shift') return hangFromCeiling(pick, null, scaleOverride)
   if (tooBigForRoom(pick, useRoomStore.getState())) return null
+  const spot = nextFurnitureSpot({ name: pick.name, category: pick.category, sizeM: pick.sizeM, heightM: pick.heightM })
+  if (!spot) return null
   const id = nanoid()
   useRoomStore.getState().placeFurniture({
     id, furniture_id: pick.furnitureId,
-    ...nextFurnitureSpot({ name: pick.name, category: pick.category, sizeM: pick.sizeM, heightM: pick.heightM }),
+    ...spot,
     ...scaled(scaleOverride),
   })
   return id

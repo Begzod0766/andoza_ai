@@ -170,7 +170,7 @@ export function layoutFurniture(
   let best = null as { placed: Placed[]; primary: Placed[] } | null
   const primaryPieces = byGroup.get(primary)
   if (primaryPieces) {
-    let candidates = groupCandidates(primary, primaryPieces, model, taken)
+    let candidates = groupCandidates(primary, primaryPieces, model, taken, { classroom: roomType === 'sinf' })
     const lastResort = () => groupCandidates(primary, primaryPieces, model, taken, { lastResort: true })
     /** The best few walkable ones, each with the rest of the room; the heaviest is kept. */
     const tryAll = (cands: typeof candidates) => {
@@ -198,7 +198,7 @@ export function layoutFurniture(
     // through (MIN_PASSAGE), and only its use points that can still be reached count for the groups
     // after it (the others would shut every later group out). One that would close a door is never
     // taken: then the main group is left out, and named.
-    const fallback = best ? undefined : candidates.find((c) => passable([...taken, ...rects(c.placed)]))
+    const fallback = best ? undefined : candidates.find((c) => (roomType !== 'sinf' || c.placed.filter(p => p.piece.role === 'desk').length <= 1) && passable([...taken, ...rects(c.placed)]))
     if (fallback) {
       const solid = [...taken, ...rects(fallback.placed)]
       best = { placed: fill(fallback.placed, fallback.usePoints.filter((p) => walkable(model, solid, doors, [p]))), primary: fallback.placed }

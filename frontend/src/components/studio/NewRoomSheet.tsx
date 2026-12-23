@@ -1,3 +1,5 @@
+import { ROOM_TYPES, isRoomType, type RoomType } from "@/lib/roomType";
+import { Select } from "@/components/ui/Select";
 import { useDismissSwipe } from "@/components/studio/StudioDismiss"
 import { useEffect, useMemo, useRef, useState } from "react";
 import { formatDecimal } from "@/lib/utils";
@@ -60,6 +62,7 @@ function trapTabKey(e: KeyboardEvent, container: HTMLElement) {
 }
 
 export interface NewRoomValues {
+  room_type?: RoomType;
   widthMm: number;
   depthMm: number;
   heightMm: number;
@@ -99,12 +102,16 @@ export function NewRoomSheet({ isOpen, side, defaultHeightMm, busy, onClose, onC
   const [drafts, setDrafts] = useState<Partial<Record<RoomDimensionKey, string>>>({});
   const panelRef = useRef<HTMLDivElement>(null);
   // The name the room is created with: «Yangi xona N», which the person can change here.
+  const [kind, setKind] = useState<RoomType>();
+  useEffect(() => { if (isOpen) setKind(undefined); }, [isOpen]);
   const [name, setName] = useState(title ?? '');
+  const autoName = kind ? t(`rooms.type.${kind}`) : title;
+  const displayName = name === title && autoName ? autoName : name;
   useEffect(() => { if (isOpen) setName(title ?? ''); }, [isOpen, title]);
 
   // Fresh defaults each time it opens: the sheet is a one-shot decision, and
   // last time's numbers are not a better starting point than the flat's own.
-  const changed = name !== (title ?? '') || Object.keys(drafts).length > 0 ||
+  const changed = !!kind || name !== (title ?? '') || Object.keys(drafts).length > 0 ||
     dims.widthMm !== NEW_ROOM_DEFAULT_MM.width || dims.depthMm !== NEW_ROOM_DEFAULT_MM.depth ||
     dims.heightMm !== clampRoomDimension(defaultHeightMm ?? NEW_ROOM_DEFAULT_MM.height, 'height') ||
     dims.wallThicknessMm !== NEW_ROOM_DEFAULT_MM.wallThickness
@@ -133,7 +140,7 @@ export function NewRoomSheet({ isOpen, side, defaultHeightMm, busy, onClose, onC
     return () => window.removeEventListener('keydown', onKey);
   }, [isOpen, onClose]);
 
-  const FIELD_OF: Record<RoomDimensionKey, keyof NewRoomValues> = {
+  const FIELD_OF: Record<RoomDimensionKey, Exclude<keyof NewRoomValues, "room_type">> = {
     width: 'widthMm', depth: 'depthMm', height: 'heightMm', wallThickness: 'wallThicknessMm',
   };
   const value = (key: RoomDimensionKey) => dims[FIELD_OF[key]];
@@ -177,14 +184,14 @@ export function NewRoomSheet({ isOpen, side, defaultHeightMm, busy, onClose, onC
         role="dialog"
         aria-modal="true"
         aria-label={title ?? t('studio.new_room.title')}
-        className="w-full max-w-[340px] rounded-2xl bg-white shadow-2xl ring-1 ring-black/5 overflow-hidden"
+        className="w-full max-w-[340px] rounded-2xl bg-white shadow-2xl ring-1 ring-black/5 max-h-[94dvh] overflow-y-auto overscroll-contain"
         onPointerDown={(e) => e.stopPropagation()}
       >
         <div {...swipe} className="relative touch-none pl-4 pr-14 pt-4 pb-2">
           <button type="button" disabled={busy} aria-label={t("common.yopish")} className="absolute right-1 top-1 size-11" onClick={dismiss}>✕</button>
           {title !== undefined ? (
             <input
-              value={name}
+              value={displayName}
               maxLength={60}
               onChange={(e) => setName(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
@@ -199,6 +206,13 @@ export function NewRoomSheet({ isOpen, side, defaultHeightMm, busy, onClose, onC
           </p>
         </div>
 
+        <div className="px-4 pb-2">
+          <Select label={t('rooms.type_label')} value={kind ?? ''} disabled={busy}
+            onChange={e => setKind(isRoomType(e.target.value) ? e.target.value : undefined)}>
+            <option value="">{t('rooms.type_none')}</option>
+            {ROOM_TYPES.map(id => <option key={id} value={id}>{t(`rooms.type.${id}`)}</option>)}
+          </Select>
+        </div>
         {/* The room, in proportion. Redraws on every keystroke — that is what
             makes the numbers mean something before the room exists. */}
         <div className="px-4">
@@ -256,7 +270,7 @@ export function NewRoomSheet({ isOpen, side, defaultHeightMm, busy, onClose, onC
             const stepMm = key === 'wallThickness' ? 10 : 100;
             return (
               <div key={key} className="flex items-center justify-between py-2.5 border-b border-[#EDEEF1] last:border-0">
-                <p className="text-[14px] font-semibold text-gray-800">{label}</p>
+                <p className="text-[14px] font-semibold text-gray-800">{label}<span className="block text-xs font-normal text-gray-500">{t('studio.dp.unit_mm')} · {metres(value(key))}</span></p>
                 <div className="flex items-center gap-2">
                   <button
                     onClick={() => step(key, -stepMm)}
@@ -304,7 +318,12 @@ export function NewRoomSheet({ isOpen, side, defaultHeightMm, busy, onClose, onC
             {t('common.bekor')}
           </button>
           <button
-            onClick={() => (title !== undefined ? onConfirm(dims, name.trim() || title) : onConfirm(dims))}
+            onClick={() => {
+              const values = kind ? { ...dims, room_type: kind } : dims;
+              const chosenName = displayName.trim() || autoName;
+              if (chosenName !== undefined) onConfirm(values, chosenName);
+              else onConfirm(values);
+            }}
             disabled={busy}
             className="flex-1 h-11 rounded-xl bg-brand text-[14px] font-bold text-white disabled:opacity-60"
           >

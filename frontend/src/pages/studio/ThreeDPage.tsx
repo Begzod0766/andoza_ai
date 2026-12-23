@@ -1109,9 +1109,13 @@ export default function ThreeDPage() {
   const aptId = room.apartment_id && room.apartment_id !== 'local' ? room.apartment_id : null;
   const queryClient = useQueryClient();
   const confirm = useConfirm();
+  // The flat's rooms, refreshed on every room switch — see useFlatRooms for
+  // why the plain query left a neighbour drawn from a stale list.
+  const aptRooms = useFlatRooms(aptId, room.id);
   // A shop model the room was opened to place (?place=, from the mobile app).
   usePlaceFromLink({
-    roomReady: roomReady && !viewLocked,
+    // Wait for the openings shared by the surrounding rooms before finding a free spot.
+    roomReady: roomReady && !viewLocked && (!aptId || !!aptRooms || queryClient.getQueryState(['apt-rooms', aptId])?.status === 'error'),
     onPlaced: useCallback((item) => {
       toast({ variant: 'success', title: t('studio.mebel.placed_from_link', { name: item.name_uz }) });
     }, [toast, t]),
@@ -1119,9 +1123,6 @@ export default function ThreeDPage() {
       toast({ variant: 'error', title: t('studio.mebel.place_link_failed') });
     }, [toast, t]),
   });
-  // The flat's rooms, refreshed on every room switch — see useFlatRooms for
-  // why the plain query left a neighbour drawn from a stale list.
-  const aptRooms = useFlatRooms(aptId, room.id);
   /** Which room the canvas shows alone, or null for the whole flat. Up here, not in the canvas,
    *  since the phone's room chip switches it too (owner's brief 2026-12-02, «B2»). */
   const [focusedRoomId, setFocusedRoomId] = useRoomFocus(room.id, location.search);
@@ -1614,6 +1615,7 @@ export default function ThreeDPage() {
         }}>{t("renderExperience.gallery")}</button>
       </div>}
       <RenderSheet
+        flatRooms={aptRooms}
         still={still}
         onExplore={next => {
           setShowRender(false); setStill(null); setShowPanel(false); clearAllSelections(); closeRadial(); disarmOpening(); setSelectedWall(null);

@@ -1,3 +1,5 @@
+import { withFlatOpenings } from "@/lib/layoutOpenings"
+import type { Room } from "@/lib/api"
 import { renderSnapshot } from "@/lib/renderSnapshot"
 import { useRenderSource } from "./useRenderSource"
 import { roomWalk } from "@/lib/renderWalk"
@@ -6,7 +8,7 @@ import { RenderLink } from "@/components/studio/RenderLink"
 import { RenderProducts, productPins } from "./RenderProducts"
 import { RenderTools, chip } from "./RenderTools"
 import type { Lens } from "@/lib/renderMedia"
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import * as Dialog from "@radix-ui/react-dialog"
 import { useTranslation } from "react-i18next";
 import { SavedRenderGrid } from "./SavedRenderGrid"
@@ -56,7 +58,7 @@ function Sparkle({ className = "" }: { className?: string }) {
  * the studio's own overlays, including the ⋮ menu and the edge arrows.
  */
 export function RenderSheet({
-  open, onOpenChange, roomId, onExplore, still, mode = "render", canRender = true, initialSaved, roomType, roomName,
+  open, onOpenChange, roomId, onExplore, still, mode = "render", canRender = true, initialSaved, roomType, roomName, flatRooms,
 }: {
   open: boolean
   onOpenChange(open: boolean): void
@@ -76,6 +78,7 @@ export function RenderSheet({
   /** The room's kind and name, for the prompt written from the scene (lib/renderPrompt). */
   roomType?: string | null
   roomName?: string
+  flatRooms?: readonly Room[]
 }) {
   const [preserve, setPreserve] = useState(true)
   const [original, setOriginal] = useState("")
@@ -127,8 +130,20 @@ export function RenderSheet({
   /** The prompt written from the room as it is now (lib/renderPrompt), and whether it has furniture. */
   /** The photo coverings' profiles once read, so an emptied box is refilled with them too. */
   const profilesRef = useRef<Record<string, TextureProfile>>({})
+  // Use the visible openings for both the automatic description and daylight.
+  // Never persist a neighbour's door in this room or bill it twice.
+  const geometry = useRoomStore(s => s.geometry)
+  const layoutPos = useRoomStore(s => s.layoutPos)
+  const activeId = useRoomStore(s => s.roomId)
+  const visibleGeometry = useMemo(() =>
+    open && roomId && roomId === activeId && flatRooms?.length
+      ? withFlatOpenings(geometry, roomId, flatRooms, layoutPos)
+      : geometry, [open, roomId, activeId, flatRooms, geometry, layoutPos])
+  function visibleScene() {
+    return promptSceneFromStore({ ...useRoomStore.getState(), geometry: visibleGeometry }, { roomType, roomName })
+  }
   function sceneNow() {
-    const scene = promptSceneFromStore(useRoomStore.getState(), { roomType, roomName })
+    const scene = visibleScene()
     return { text: buildRenderPrompt({ ...scene, textureProfiles: profilesRef.current }), furnished: hasFurniture(scene) }
   }
 
@@ -144,7 +159,7 @@ export function RenderSheet({
     setGenerated(true)
     // A papered wall's colour and drawing are in its photo, not its tint: read them, then write the
     // prompt again with them — unless the user has started editing in the meantime.
-    const scene = promptSceneFromStore(useRoomStore.getState(), { roomType, roomName })
+    const scene = visibleScene()
     const urls = textureUrls(scene)
     if (!urls.length) return
     let live = true
@@ -155,7 +170,7 @@ export function RenderSheet({
     })
     return () => { live = false }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- on opening only
-  }, [open])
+  }, [open, roomId, flatRooms, roomName, roomType, visibleGeometry])
 
   // Every opening of the gallery starts on the newest picture. The sheet stays
   // mounted between openings, so whatever the last one left behind — a failed
@@ -332,7 +347,7 @@ export function RenderSheet({
   const done = !!current && (phase === "done" || followingUp)
   // A room with no window or balcony door gets no sun moods: relit with one, it came back with
   // window-shaped sun patches on its walls (prod 2026-12-21).
-  const daylight = useRoomStore((s) => hasDaylight(s.geometry.walls))
+  const daylight = hasDaylight(visibleGeometry.walls)
   const moods = moodsFor(LIGHTING_MOODS, daylight)
 
   const dismiss = () => { if (!busy) onOpenChange(false) }

@@ -27,9 +27,11 @@ export interface WallPlane {
  * How far past the plane the camera must travel before the answer flips,
  * metres. Without a band, a camera sitting exactly in a wall's plane — which
  * is where it ends up when someone orbits along it — flickers the whole wall's
- * furniture on and off every frame.
+ * furniture on and off every frame. Keep the band smaller than the corner
+ * camera's 2% clearance (24 mm in a 1.2 m room), or a full-height riser
+ * enclosure stays in front of the lens even after its wall is culled.
  */
-const HYSTERESIS_M = 0.08
+const HYSTERESIS_M = 0.005
 
 export function wallsBehindCamera(
   walls: readonly WallPlane[],

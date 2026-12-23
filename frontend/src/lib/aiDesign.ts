@@ -55,6 +55,8 @@ export function restoreDesign(snapshot: DesignSnapshot): void {
 export interface AppliedCounts { walls: boolean; floor: boolean; lights: number; furniture: number
   /** Pieces left out because there was no clean place for them (the total of `dropped`). */
   skipped: number
+  /** Bedroom furniture was applied, but the room still has no usable bed. */
+  missingBed?: boolean
   /** What was left out, by name, with how many and the role it was asked for as. */
   dropped: Array<{ name: string; count: number; role: FurnitureRole }>
   /** What was put in the room, by name (a stand-in by its own), with how many: chairs round a table count each. */
@@ -194,7 +196,16 @@ function layoutWithSwaps(
   for (let i = 0; i < current.length; i++) {
     const piece = current[i]
     if (!SWAP_ROLES.includes(piece.role) || best.placed.some((p) => p.piece === piece)) continue
-    for (const c of smallerOfKind(piece, catalog, roomType, ceilingMm).slice(0, SWAP_TRIES)) {
+    const options = smallerOfKind(piece, catalog, roomType, ceilingMm)
+    const tries = options.slice(0, SWAP_TRIES)
+    if (piece.role === 'bed' && options.length > SWAP_TRIES) {
+      // Several near-identical double beds can exhaust the retry budget. Keep
+      // one extra attempt for a narrow model alongside a through passage.
+      const width = (c: CatalogFurniture) => Math.min(c.footprint_w!, c.footprint_d!)
+      const narrowest = options.reduce((best, c) => width(c) < width(best) ? c : best)
+      if (!tries.includes(narrowest)) tries.push(narrowest)
+    }
+    for (const c of tries) {
       const swap: Piece = { id: c.id, name: c.name_uz, role: piece.role, ...sizeOf(c, ceilingMm) }
       const trial = current.map((p, k) => (k === i ? swap : p))
       const next = layout(trial)
@@ -350,6 +361,10 @@ export function designRoomState(
       return entry ? { ...f, name: entry.name_uz, unitPriceUzs: entry.price_uzs ?? undefined } : f
     })]
     applied.furniture = placed.length
+    if (roomType === 'yotoqxona' && !placed.some(({ piece }) => piece.role === 'bed')
+      && !standing.some((f) => roleOf({ id: f.furniture_id, name: f.name ?? '' }, byId.get(f.furniture_id)) === 'bed')) {
+      applied.missingBed = true
+    }
     // A swap's stand-in is placed, so whatever is left out is a piece of the plan's own.
     applied.dropped = [
       ...dropped.map((d) => ({ ...d, role: pieces.find((p) => p.name === d.name)?.role ?? 'decor' })),

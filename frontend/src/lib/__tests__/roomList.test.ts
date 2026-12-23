@@ -54,3 +54,9 @@ describe('roomShownName (prod QA #453: a kitchen made through a wall read «Xona
       .map((r) => r.label)).toEqual(['Hammom', 'Oshxona'])
   })
 })
+
+it('numbers rooms in creation order without moving the source array', () => {
+  const list = ['03','01','02'].map(id => ({id, name:'A', created_at:'2026-12-'+id}))
+  expect(roomListEntries(list,'02').map(r => r.id)).toEqual(['01','02','03'])
+  expect(list[0].id).toBe('03')
+})

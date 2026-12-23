@@ -882,6 +882,7 @@ function RoomAiBuilderSheet({ open, onOpenChange, onSave, roomId, aptId, roomTyp
                   {t("ai.oz_chirogingiz_qoldi", { list: applied.ownLightsKept.map((l) => t(lightType(l.type).nameKey)).join(", ") })}
                 </p>
               )}
+              {applied?.missingBed && <p className="mt-2 text-sm font-medium text-amber-800">{t("ai.karavot_yoq")}</p>}
               {leftOut.length > 0 && (
                 <p className="mt-2 text-xs leading-snug text-amber-800">{t("ai.joy_yetmadi_royxat", { list: countedNames(leftOut) })}</p>
               )}
@@ -986,6 +987,7 @@ function RoomAiBuilderSheet({ open, onOpenChange, onSave, roomId, aptId, roomTyp
         <div className="min-w-0 flex-1 basis-[11rem]">
           {undo && <p className="truncate text-sm font-bold text-gray-900">{plan?.title ?? t("ai.qollandi_sarlavha")}</p>}
           <p className="text-xs leading-snug text-gray-600">{notice}</p>
+          {undo && applied?.missingBed && <p className="text-xs font-medium leading-snug text-amber-800">{t("ai.karavot_yoq")}</p>}
           {limitNote && <p className="text-xs leading-snug text-amber-700">{limitNote}</p>}
           {roomsNotice && <p className="text-xs leading-snug text-gray-600">{roomsNotice}</p>}
         </div>

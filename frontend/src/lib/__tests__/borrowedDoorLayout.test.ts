@@ -7,7 +7,7 @@
  * Two 4 x 3.5 m rooms side by side, 20 mm apart (the wizard's gap): room A's wall B (+x) against
  * room B's wall D (-x). The door is stored in room A only.
  */
-import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import type { AiDesignPlan, CatalogFurniture, Room } from '@/lib/api'
 import { useRoomStore, type RoomGeometry } from '@/store/roomStore'
 import { ALL_PARTS, applyDesignPlan, designRoomState } from '../aiDesign'
@@ -20,6 +20,10 @@ const api = vi.hoisted(() => ({ getRooms: vi.fn(), updateRoom: vi.fn() }))
 vi.mock('@/lib/api', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/lib/api')>()), ...api }))
 
 import { applyToOtherRooms } from '../applyToRooms'
+import { queryClient } from '@/lib/queryClient'
+import { roomFitWarnings } from '@/features/studio/fixtureClearance'
+import { addFromCorner, hangOnWall, placeOnFloor, type MebelPick } from '@/features/studio/placeAt'
+import { nextFurnitureSpot } from '@/features/studio/nextFurnitureSpot'
 import { withFlatOpenings } from '../layoutOpenings'
 
 const W = 4
@@ -157,4 +161,77 @@ describe('a door borrowed through the shared wall stays clear', () => {
     // Nothing borrowed is written to the room's own geometry.
     expect(state.geometry).toBe(geometry)
   })
+})
+
+describe('manual placement in a 4 × 3.4 m bedroom between two rooms', () => {
+  const key = ['apt-rooms', 'apt']
+  const bed: MebelPick = {
+    furnitureId: 'bed', name: 'Karavot 1', category: 'karavot', placement: 'pol', sizeM: { w: 1.97, d: 2.32 },
+  }
+
+  beforeEach(() => {
+    const door = { type: 'eshik' as const, width: 0.9, height: 2.1, position: 0.5 }
+    const rooms = flat(0.5).map((r, i) => ({
+      ...r, state: { layoutPos: { x: 0, z: i * 3.6 } },
+      geometry: { walls: [
+        { id: 'A', length: 4, elements: [door] },
+        { id: 'B', length: 3.4, elements: [] },
+        { id: 'C', length: 4, elements: [] },
+        { id: 'D', length: 3.4, elements: [] },
+      ] },
+    }))
+    useRoomStore.getState().resetRoom()
+    useRoomStore.setState({
+      geometry: apiGeometryToStoreGeometry(rooms[0].geometry)!, roomId: rooms[0].id,
+      apartmentId: 'apt', roomType: 'yotoqxona', layoutPos: { x: 0, z: 0 },
+    })
+    queryClient.setQueryData(key, rooms)
+  })
+
+  afterEach(() => {
+    queryClient.removeQueries({ queryKey: key })
+    useRoomStore.getState().resetRoom()
+  })
+
+  it('refuses the catalogue and corner add if every spot would obstruct an exit', () => {
+    const geometry = useRoomStore.getState().geometry
+    expect(nextFurnitureSpot(bed)).toBeNull()
+    expect(addFromCorner(bed, null)).toBeNull()
+    expect(placeOnFloor(bed, { x: 0, z: 1.55 })).toBeNull()
+    expect(useRoomStore.getState().furniture).toHaveLength(0)
+    expect(useRoomStore.getState().geometry).toBe(geometry)
+    expect(geometry.walls[2].elements).toHaveLength(0)
+  })
+
+  it('warns when a piece is dragged in front of the borrowed door', () => {
+    useRoomStore.setState({ furniture: [{ id: 'existing', furniture_id: 'bed', x: 0, y: 1320, rotation: 0 }] })
+    expect(roomFitWarnings(useRoomStore.getState())).toContainEqual(expect.objectContaining({ id: 'existing', kind: 'door' }))
+  })
+
+  it('does not hang a wide cabinet across the borrowed doorway', () => {
+    expect(hangOnWall({ ...bed, sizeM: { w: 3, d: 0.25 } }, 'C', null)).toBeNull()
+    expect(useRoomStore.getState().furniture).toHaveLength(0)
+  })
+
+  it('relocates a tapped piece that does fit to a free wall', () => {
+    const small = { ...bed, sizeM: { w: 0.9, d: 1.9 } }
+    expect(placeOnFloor(small, { x: 0, z: 1.55 })).not.toBeNull()
+    const f = useRoomStore.getState().furniture[0]
+    const rect = { x: f.x / 1000, z: f.y / 1000, ...small.sizeM, rotation: f.rotation }
+    for (const side of [-1, 1]) {
+      expect(overlaps(rect, { x: 0, z: side * 1.225, w: 1.1, d: 0.95, rotation: 0 }, 0)).toBe(false)
+    }
+  })
+})
+
+it('counts both the local and shared door in the render description without persisting a second door', async () => {
+  const { buildRenderPrompt, promptSceneFromStore } = await import('../renderPrompt')
+  const rooms = flat(0.3)
+  const geometry = apiGeometryToStoreGeometry(rooms[1].geometry, roomScopedElementId('roomB'))!
+  const visible = withFlatOpenings(geometry, 'roomB', rooms, { x: W + 0.02, z: 0 })
+  geometry.walls[0].elements.push({ ...visible.walls.find(w => w.id === 'D')!.elements[0], id: 'local', borrowedFrom: undefined })
+  const scene = withFlatOpenings(geometry, 'roomB', rooms, { x: W + 0.02, z: 0 })
+  const prompt = (g: RoomGeometry) => buildRenderPrompt(promptSceneFromStore({ ...useRoomStore.getState(), geometry: g }, {}))
+  expect(prompt(scene)).toContain('two doors')
+  expect(prompt(geometry)).toContain('one door')
 })

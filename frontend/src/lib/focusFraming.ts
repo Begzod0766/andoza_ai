@@ -15,6 +15,9 @@
  * one-room project, and the open room focused, come back exactly as they went
  * in.
  */
+import { topDownFraming } from './moveModeLayout'
+import { fitRoomDistance } from './orbitZoom'
+
 export interface FlatRoomBox {
   id: string
   /** Centre, metres, in the open room's frame (the open room is at 0, 0). */
@@ -102,6 +105,7 @@ export function focusFraming(
   rooms: readonly FlatRoomBox[],
   focusedId: string | null,
   heightM = 0,
+  viewport?: { aspect: number; fovDeg: number },
 ): { position: Vec3; target: Vec3 } {
   // The open room comes first: it is what `cam` was computed for.
   const open = rooms[0]
@@ -119,6 +123,37 @@ export function focusFraming(
 
   // Nothing to move: the framing already is this one.
   if (Math.abs(cx) < 1e-9 && Math.abs(cz) < 1e-9 && Math.abs(k - 1) < 1e-9) return cam
+
+  // A single-room camera scaled by the longest wall ignores both screen width
+  // and the oblique angle. Fit the complete flat to the actual viewport.
+  if (viewport && focusedId === null && framed.length > 1) {
+    const W = maxX - minX, D = maxZ - minZ
+    const maxDistance = fitRoomDistance({ W, D, H: heightM }, viewport.fovDeg, viewport.aspect)
+    // Keep narrow chains legible on tall screens, with the rooms running
+    // down the display in the same orientation as the move tool.
+    if (framed.length > 2 && viewport.aspect < 1 && Math.max(W, D) > 2 * Math.min(W, D)) {
+      return topDownFraming(framed, cam, { ...viewport, heightM, maxDistance })
+    }
+    const target: Vec3 = [cx, heightM / 2, cz]
+    const [x, y, z] = cam.position.map((p, i) => p - cam.target[i])
+    const radius = Math.hypot(x, y, z), horizontal = Math.hypot(x, z)
+    if (horizontal > 1e-6) {
+      const tanV = Math.tan(viewport.fovDeg * Math.PI / 360)
+      const tanH = tanV * Math.max(viewport.aspect, 0.01)
+      // Project corners onto camera right/up and solve for the distance
+      // needed along the eye vector. Keep clearance for labels and toolbar.
+      let distance = 0
+      for (const [px, py, pz] of cornersOf(framed, heightM)) {
+        const dx = px - cx, dy = py - target[1], dz = pz - cz
+        const toward = (dx * x + dy * y + dz * z) / radius
+        const right = (dx * z - dz * x) / horizontal
+        const up = (dy * radius - toward * y) / horizontal
+        distance = Math.max(distance, toward + Math.max(Math.abs(right) / (0.9 * tanH), Math.abs(up) / (0.75 * tanV)))
+      }
+      const scale = Math.min(distance, maxDistance) / radius
+      return { target, position: [cx + x * scale, target[1] + y * scale, cz + z * scale] }
+    }
+  }
 
   const [tx, ty, tz] = cam.target
   const [px, py, pz] = cam.position

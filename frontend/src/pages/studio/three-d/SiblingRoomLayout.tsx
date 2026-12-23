@@ -344,11 +344,12 @@ export function OpeningLayer({
  */
 export function RoomChipDeclutter() {
   const frame = useRef(0);
-  useFrame(() => {
-    if (frame.current++ % 6 !== 0) return;
+  useFrame(({ gl }) => {
+    if (frame.current++ % 3 !== 0) return;
     // drei mounts <Html> in the element R3F's events are connected to, not beside the canvas itself:
     // looked up in the document (the studio has the one scene).
-    applyChipStack(Array.from(document.querySelectorAll<HTMLElement>('[data-room-chip]')));
+    const chips = Array.from(document.querySelectorAll<HTMLElement>('[data-room-chip]'));
+    if (chips.length) applyChipStack(chips, undefined, gl.domElement.getBoundingClientRect());
   });
   return null;
 }

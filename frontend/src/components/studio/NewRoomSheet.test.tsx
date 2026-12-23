@@ -181,3 +181,13 @@ describe('NewRoomSheet', () => {
     expect(onConfirm.mock.calls[0][1]).toBe('Mehmonxona katta')
   })
 })
+
+it('sends the chosen type and preserves the custom name with visible units', () => {
+  const onConfirm = vi.fn()
+  render(<NewRoomSheet isOpen title="Test" side="south" onClose={noop} onConfirm={onConfirm} />)
+  fireEvent.change(screen.getByRole('combobox'), { target: { value: 'sinf' } })
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: '101' } })
+  expect(screen.getAllByText(/^mm · /)).toHaveLength(4)
+  fireEvent.click(screen.getByRole('button', { name: 'Yaratish' }))
+  expect(onConfirm).toHaveBeenCalledWith(expect.objectContaining({room_type:'sinf'}), '101')
+})

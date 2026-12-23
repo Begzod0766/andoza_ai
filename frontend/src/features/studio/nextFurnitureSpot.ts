@@ -1,6 +1,6 @@
 import { isHidden } from '@/lib/ownedItems'
 import i18n from '@/i18n'
-import { useRoomStore } from '@/store/roomStore'
+import { useRoomStore, type WallElement } from '@/store/roomStore'
 import { FURNITURE_CATALOG } from '@/lib/furnitureCatalog'
 import { resolveCatalogEntry } from '@/lib/furnitureEntry'
 import { inferRole, placementRole } from '@/lib/furnitureRole'
@@ -9,11 +9,26 @@ import { freeFurnitureSpotMm, type PlacedBox } from '@/lib/placement'
 import { roomRiser, wallWalk } from '@/lib/plumbingRuns'
 import { railSize } from '@/lib/towelRail'
 import { washerBox } from '@/lib/washer'
-import type { Rect } from '@/lib/aiDesignLayout'
+import { blocksOpening, roomModel, type Rect } from '@/lib/aiDesignLayout'
+import type { Room } from '@/lib/api'
+import { queryClient } from '@/lib/queryClient'
+import { withFlatOpenings } from '@/lib/layoutOpenings'
 import { riserKeepClear } from '@/lib/bathroomBoxes'
 import { effectiveRoomType } from '@/lib/roomType'
 import { showToast } from '@/components/ui/Toast'
-import { ceilingElevationMm, isHung, isOnCeiling } from '@/lib/furnitureMount'
+import { floorSpotAtMm, ceilingElevationMm, isHung, isOnCeiling } from '@/lib/furnitureMount'
+
+export function isSharedDoor(e: WallElement) {
+  return e.type !== 'deraza' && !!(e.borrowedFrom || e.sharedPartition)
+}
+
+// Read the same neighbours as useFlatRooms at click time. Never persist a
+// borrowed door in the active room or charge for it twice in the estimate.
+export function placementGeometry(s: ReturnType<typeof useRoomStore.getState>) {
+  if (!s.roomId || !s.apartmentId) return s.geometry
+  const rooms = queryClient.getQueryData<Room[]>(['apt-rooms', s.apartmentId])
+  return rooms ? withFlatOpenings(s.geometry, s.roomId, rooms, s.layoutPos) : s.geometry
+}
 
 /** A model of unknown size is taken as this, metres. */
 const UNKNOWN = { w: 0.6, d: 0.6, h: 0.8 }
@@ -103,7 +118,7 @@ export function nextFurnitureSpot(item: {
   name: string; category?: string | null; sizeM?: { w: number; d: number }; heightM?: number
 }): {
   x: number; y: number; rotation: number; lengthCm?: number
-} {
+} | null {
   const s = useRoomStore.getState()
   const placed = placedFurnitureBoxes(s)
   const known = item.sizeM && item.sizeM.w > 0 && item.sizeM.d > 0 ? item.sizeM : null
@@ -120,7 +135,21 @@ export function nextFurnitureSpot(item: {
   // The walls with plumbing: the points saved by hand or by a fixture, and the walls a kitchen sink or a
   // machine stands on (their points are worked out, not saved: kitchen re-check 2026-11-19 R1).
   const plumbingWalls = [...new Set([...(s.plumbing ?? []).map((p) => p.wallId), ...(s.washers ?? []).map((m) => m.wallId)])]
-  const { onWall, lengthM, inSwing, ...spot } = freeFurnitureSpotMm(s.geometry, placed, size, role, riser, keepClear, { plumbingWalls })
+  const geometry = placementGeometry(s)
+  const { onWall, lengthM, inSwing, ...spot } = freeFurnitureSpotMm(geometry, placed, size, role, riser, keepClear, { plumbingWalls })
+  // The legacy last resort can drop an item into a door swing, even
+  // without setting inSwing (e.g. the centre fallback). A shared passage
+  // must remain usable from both sides, including the owning room.
+  if (role !== 'rug' && geometry.walls.some(w => w.elements?.some(isSharedDoor))) {
+    const footprint = { w: lengthM ?? size.w, d: size.d }
+    const rect = { ...footprint, x: spot.x / 1000, z: spot.y / 1000, rotation: spot.rotation }
+    if (blocksOpening(rect, false, roomModel(geometry), { doors: true, windows: false })) {
+      const alternative = floorSpotAtMm(geometry, placed, footprint, role, rect, keepClear)
+      if (alternative) return lengthM === undefined ? alternative : { ...alternative, lengthCm: Math.round(lengthM * 100) }
+      showToast({ variant: 'warning', title: i18n.t('studio.furn.shared_door_blocked', { name: item.name }) })
+      return null
+    }
+  }
   if (inSwing) {
     // Only a door's swing had room for it (phone QA 2026-12, K7): put there, and the user told why.
     showToast({

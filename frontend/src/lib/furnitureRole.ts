@@ -86,7 +86,11 @@ export const WARDROBE_NAME = /kiyim shkaf|garderob|wardrobe|шкаф для од
 /** The role of a catalog piece from its name, then its category; anything else is decor. */
 export function inferRole(category: string | null | undefined, name: string): FurnitureRole {
   for (const [pattern, role] of ROLE_BY_NAME) if (pattern.test(name || '')) return role
-  return ROLE_BY_CATEGORY[category ?? ''] ?? 'decor'
+  const categoryRole = ROLE_BY_CATEGORY[category ?? '']
+  if (categoryRole) return categoryRole
+  // A bed may be listed under miscellaneous furniture. Leave sofa beds and accessories alone.
+  if (/^(?:karavot(?:i)?\b|krovat\b|кровать(?![а-яё])|(?:single |double )?bed\b(?!\s+(side|linen|cover|frame)))/i.test(name.trim())) return 'bed'
+  return 'decor'
 }
 
 /** Pieces read as decor that still stand with their back on a wall (phone QA 2026-12-06 #6: an electric

@@ -447,3 +447,12 @@ describe('what a bedroom piece weighs', () => {
     expect(weight).toBe(100 + 1)
   })
 })
+
+it('places accessible paired pupil stations in a 30 m² classroom and one in an office', () => {
+  const model = roomModel(box(6000, 5000, { A: [el('eshik', 900, 2550)] }))
+  const pieces = [piece('desk', 'desk', 1.2, 0.65), piece('chair', 'desk_chair', 0.48, 0.5)]
+  const { placed } = layoutFurniture(pieces, model, 'sinf', [])
+  expect(placed.filter(p => p.piece.role === 'desk').length).toBeGreaterThanOrEqual(4)
+  expect(placed.filter(p => p.piece.role === 'desk_chair')).toHaveLength(placed.length / 2)
+  expect(layoutFurniture(pieces, model, 'ofis', []).placed).toHaveLength(2)
+})
