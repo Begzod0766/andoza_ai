@@ -45,7 +45,7 @@ export function SellerModelFormDialog({
   // Where it goes in the studio: worked out from the type and name (placementFor) until the
   // seller picks one; then theirs.
   const [pickedPlacement, setPickedPlacement] = useState<AdminPlacement | null>(null);
-  const placement: AdminPlacement = pickedPlacement ?? placementFor(category, nameUz);
+  const placement: AdminPlacement = category === "eshik" ? "devor" : pickedPlacement ?? placementFor(category, nameUz);
   const [styles, setStyles] = useState<FurnitureStyle[]>([]);
   const [priceUzs, setPriceUzs] = useState("");
   const [file, setFile] = useState<File | null>(null);
@@ -92,7 +92,7 @@ export function SellerModelFormDialog({
         name_uz: nameUz.trim(),
         category,
         // The form asks no room any more (2026-12-12): it follows from the type.
-        room_type: roomTypeFor(category),
+        room_type: category === "eshik" ? null : roomTypeFor(category),
         placement,
         styles,
         price_uzs: priceUzs ? Number(priceUzs) : null,
@@ -144,14 +144,16 @@ export function SellerModelFormDialog({
 
         <div className="grid grid-cols-2 gap-3">
           <Select themed label={t("dokon.admin.turi")} value={category} onChange={(e) => setCategory(e.target.value as AdminFurnitureCategory)}>
+            <option value="eshik">{t(CATEGORY_KEYS.eshik)}</option>
             {FURNITURE_TYPES.map((c) => <option key={c} value={c}>{t(CATEGORY_KEYS[c])}</option>)}
           </Select>
         </div>
 
+        {category === "eshik" && <p className="text-sm text-ink">{t("studio.opening.model_hint")}</p>}
         <StyleChips value={styles} onChange={setStyles} />
 
         <div className="grid grid-cols-2 gap-3">
-          <Select themed label={t("dokon.admin.placement")} value={placement} onChange={(e) => setPickedPlacement(e.target.value as AdminPlacement)}>
+          <Select themed label={t("dokon.admin.placement")} value={placement} disabled={category === "eshik"} onChange={(e) => setPickedPlacement(e.target.value as AdminPlacement)}>
             {ADMIN_PLACEMENTS.map((p) => <option key={p} value={p}>{t(PLACEMENT_KEYS[p])}</option>)}
           </Select>
           <PriceInput themed label={t("dokon.admin.narxi_som")} value={priceUzs} onValueChange={setPriceUzs} placeholder="4500000" />
@@ -173,7 +175,7 @@ export function SellerModelFormDialog({
 
         {file && <p className="text-xs text-ink-muted truncate">{t("dokon.model.ready")} <span>{file.name}</span></p>}
 
-        <details className="rounded-xl border border-line p-3">
+        <details open={category === "eshik" || undefined} className="rounded-xl border border-line p-3">
           <summary className="cursor-pointer text-sm font-medium text-ink">{t("dokon.model.have_glb")}</summary>
           <div className="mt-2">
             <input type="file" accept=".glb" onChange={(e) => pickModel(e.target.files?.[0] ?? null)} disabled={building} className="text-xs w-full" />

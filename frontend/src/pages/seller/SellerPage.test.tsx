@@ -193,7 +193,7 @@ describe('SellerPage', () => {
 
 
 describe('furniture type on the upload dialog (2026-12-12)', () => {
-  it('offers the 11 types, asks no room, and derives the room from the type', async () => {
+  it('offers the furniture and door types, asks no room, and derives the room from the type', async () => {
     api.getMyStore.mockResolvedValue(store())
     api.listMyModels.mockResolvedValue({ total: 0, page: 1, per_page: 100, items: [] })
     api.uploadMyModel.mockResolvedValue(model({ status: 'pending', is_active: false }))
@@ -201,7 +201,7 @@ describe('furniture type on the upload dialog (2026-12-12)', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Yangi model/ }))
     expect(screen.queryByLabelText('Xona')).not.toBeInTheDocument()
     const type = screen.getByLabelText('Turi') as HTMLSelectElement
-    expect(within(type).getAllByRole('option')).toHaveLength(11)
+    expect(within(type).getAllByRole('option')).toHaveLength(12)
     fireEvent.change(type, { target: { value: 'oshxona' } })
     expect(within(type).getByRole('option', { name: 'Oshxona mebeli' })).toBeInTheDocument()
     fireEvent.change(screen.getByLabelText('Nomi'), { target: { value: 'Garnitur' } })
@@ -210,6 +210,24 @@ describe('furniture type on the upload dialog (2026-12-12)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Yuklash' }))
     await waitFor(() => expect(api.uploadMyModel).toHaveBeenCalled())
     expect(api.uploadMyModel.mock.calls[0][0]).toMatchObject({ category: 'oshxona', room_type: 'oshxona' })
+  })
+  it('uploads a 3D door leaf for use on openings in any room', async () => {
+    api.getMyStore.mockResolvedValue(store())
+    api.listMyModels.mockResolvedValue({ total: 0, page: 1, per_page: 100, items: [] })
+    api.uploadMyModel.mockResolvedValue(model({ status: 'pending', is_active: false }))
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: /Yangi model/ }))
+    expect(screen.queryByLabelText('Xona')).not.toBeInTheDocument()
+    const type = screen.getByLabelText('Turi') as HTMLSelectElement
+    expect(within(type).getAllByRole('option')).toHaveLength(12)
+    fireEvent.change(type, { target: { value: 'eshik' } })
+    expect(within(type).getByRole('option', { name: '3D eshiklar' })).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('Nomi'), { target: { value: 'Eshik' } })
+    const input = document.querySelector('input[type=file][accept=".glb"]') as HTMLInputElement
+    fireEvent.change(input, { target: { files: [new File(['x'], 'g.glb')] } })
+    fireEvent.click(screen.getByRole('button', { name: 'Yuklash' }))
+    await waitFor(() => expect(api.uploadMyModel).toHaveBeenCalled())
+    expect(api.uploadMyModel.mock.calls[0][0]).toMatchObject({ category: 'eshik', room_type: null, placement: 'devor' })
   })
 })
 

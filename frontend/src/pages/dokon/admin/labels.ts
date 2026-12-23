@@ -3,6 +3,7 @@ import type { TKey } from "@/i18n";
 import type { AdminFurnitureCategory, AdminPlacement, AdminRoomType } from "@/lib/api";
 
 export const CATEGORY_KEYS: Record<AdminFurnitureCategory, TKey> = {
+  eshik: "studio.opening.model_door",
   divan: "studio.lib.category.divan",
   stol: "studio.lib.category.stol",
   stul: "studio.lib.category.stul",

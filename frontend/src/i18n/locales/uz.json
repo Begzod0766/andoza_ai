@@ -991,6 +991,10 @@
     "opening": {
       "aria": "{{name}} — {{wall}} devor. Tanlash: Enter, ko'chirish: strelkalar, o'chirish: Delete",
       "sheet_title": "{{kind}} · {{wall}}",
+      "model_empty": "Hozircha sotuvchilardan 3D eshik modeli yo‘q.",
+      "model_door": "3D eshiklar",
+      "model_hint": "Eshikning bitta tabaqasini romsiz, tutqichi o‘ng tomonda bo‘lgan GLB fayl sifatida yuklang. Studio uni eshik o‘lchamiga moslaydi.",
+      "model_missing": "Model mavjud emas. Oddiy eshik ko‘rsatilmoqda.",
       "shop_kind_door": "eshik",
       "shop_kind_window": "deraza",
       "shop_none": "Bu o'lchamga do'konda {{kind}} yo'q",

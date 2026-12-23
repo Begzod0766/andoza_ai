@@ -11,7 +11,7 @@ import type { ModelYaw } from "../modelYaw";
 
 // The seller's 11 types in their order (lib/furnitureTypes, backend FURNITURE_CATEGORIES).
 export const ADMIN_FURNITURE_CATEGORIES = [
-  "oshxona", "karavot", "divan", "stol", "stul", "shkaf", "bolalar", "ofis", "hammom", "lampa", "boshqa",
+  "oshxona", "karavot", "divan", "stol", "stul", "shkaf", "bolalar", "ofis", "hammom", "lampa", "eshik", "boshqa",
 ] as const;
 export type AdminFurnitureCategory = (typeof ADMIN_FURNITURE_CATEGORIES)[number];
 

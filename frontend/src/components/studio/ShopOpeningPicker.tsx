@@ -28,7 +28,7 @@ export function ShopOpeningPicker({ wallId, el }: { wallId: string; el: WallElem
   const kind = category === "eshik" ? t("studio.opening.shop_kind_door") : t("studio.opening.shop_kind_window");
 
   function pick(m: Material) {
-    updateElement(wallId, el.id, shopPickPatch(m));
+    updateElement(wallId, el.id, { ...shopPickPatch(m), ...(el.styleId?.startsWith("glb:") ? { styleId: undefined } : {}) });
   }
 
   return (

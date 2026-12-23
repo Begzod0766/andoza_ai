@@ -19,7 +19,7 @@ ModelYaw = Literal[0, 90, 180, 270]
 # only their labels changed: karavot = "Yotoqxona mebeli", lampa = "Yoritish".
 FURNITURE_CATEGORIES = {
     "divan", "stol", "stul", "karavot", "shkaf", "lampa", "boshqa",
-    "oshxona", "bolalar", "ofis", "hammom",
+    "oshxona", "bolalar", "ofis", "hammom", "eshik",
 }
 
 # Kept in sync with frontend/src/locale/uz.ts wizard room-type labels.

@@ -1,3 +1,5 @@
+import { DoorModelPicker } from "./DoorModelPicker";
+import { doorModelId } from "@/lib/doorModel";
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { useRoomStore } from "@/store/roomStore";
@@ -48,7 +50,9 @@ export function OpeningSheet({
 
   // The design it has now, named as its ring names it.
   // A shop's door or window picked for it (ShopOpeningPicker) is named as the shop's product.
-  const styleName = !el ? "" : el.shopMaterialId ? t("studio.dokondan_tanlang")
+  const modelId = doorModelId(el?.styleId);
+  const modelName = useRoomStore(s => modelId ? s.catalogFurniture.find(f => f.id === modelId)?.name_uz : undefined);
+  const styleName = modelName ? modelName : !el ? "" : el.shopMaterialId ? t("studio.dokondan_tanlang")
     : el.type === "eshik" ? doorStyle(el.styleId).label : t(resolveWindowStyle(el).labelKey);
 
   return (
@@ -106,6 +110,7 @@ export function OpeningSheet({
             </button>
           )}
           <OpeningSizeSteppers wallId={sel.wallId} el={el} variant="rows" />
+          {el.type === "eshik" && !el.bare && <DoorModelPicker wallId={sel.wallId} el={el} />}
           <ShopOpeningPicker wallId={sel.wallId} el={el} />
           <div className="flex gap-2 mt-3">
             <button
