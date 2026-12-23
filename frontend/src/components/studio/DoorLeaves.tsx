@@ -21,7 +21,7 @@ import { liveOpeningDrag } from "@/lib/liveOpeningDrag";
 import { wallDefsFromVertices } from "@/lib/wallDefsFromVertices";
 import { OPENING_REVEAL_D, WINDOW_SASH_RECESS, openingRevealDepth, noRaycast } from "@/pages/studio/three-d/constants";
 import { DOOR_IVORY, doorStyle, panelFlutes } from "@/lib/doorStyles";
-import { doorKindOf, signedOpenAngle } from "@/lib/doorKinds";
+import { doorKindOf, signedOpenAngle, MAX_SWING } from "@/lib/doorKinds";
 import { buildPanelGeometry, innerPanel } from "@/lib/doorPanelGeometry";
 import { leafPhotoSpan } from "@/lib/shopOpenings";
 import { peekSharedTexture, requestSharedTexture } from "@/lib/sharedWallTexture";
@@ -66,8 +66,6 @@ const SASH_T = 0.045; // window sash thickness (selection outline only)
 const SASH_FACE_T = 0.002;
 const BAR = 0.035; // sash rail width
 const MUNTIN = 0.022; // glazing bar inside a pane (grid / arched head)
-
-const MAX_SWING = 110;
 
 /** Size envelopes differ per opening: a window may be short and wide, a door
  *  may not. Sill is only meaningful for a window — a door sits on the floor. */

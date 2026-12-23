@@ -1088,6 +1088,7 @@
       "height_mm": "Height (mm)",
       "sill_mm": "Height from the floor (mm)",
       "window_type": "Window type",
+      "slide_amount": "Opening amount",
       "open_angle": "Opening angle",
       "frame_color": "Frame color"
     },

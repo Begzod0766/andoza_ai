@@ -68,3 +68,12 @@ def test_a_balcony_door_keeps_them():
         {"type": "balkon", "width": 0.8, "height": 2.1, "door_kind": "sliding", "hinge": "end"}
     )
     assert el.door_kind == "sliding" and el.hinge == "end" and el.swing is None
+
+
+def test_studio_angle_roundtrip_and_bounds():
+    for angle in (0, 45, 90, 110):
+        room = RoomGeometry.model_validate(_geometry({**DOOR, "open_angle": angle}))
+        assert RoomGeometry.model_validate(room.model_dump()).walls[0].elements[0].open_angle == angle
+    for angle in (-1, 111):
+        with pytest.raises(ValidationError):
+            WallElement.model_validate({**DOOR, "open_angle": angle})

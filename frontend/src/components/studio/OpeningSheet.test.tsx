@@ -135,3 +135,15 @@ describe('OpeningSheet', () => {
     expect(screen.getByRole('button', { name: /Turi/ })).toBeTruthy()
   })
 })
+
+it('keeps the door angle after a geometry round trip and shows sliding travel', async () => {
+  const { apiGeometryToStoreGeometry, storeGeometryToApiGeometry } = await import('@/lib/apiRoomGeometry')
+  render(<OpeningSheet sel={{ wallId: 'B', elId: 'd1' }} onClose={() => {}} onMove={() => {}} />)
+  fireEvent.change(screen.getByRole('slider'), { target: { value: '90' } })
+  const restored = apiGeometryToStoreGeometry(storeGeometryToApiGeometry(useRoomStore.getState().geometry))!
+  expect(restored.walls.find(w => w.id === 'B')!.elements[0].openAngle).toBe(90)
+  act(() => useRoomStore.getState().updateElement('B', 'd1', { doorKind: 'sliding', openAngle: 55 }))
+  expect(screen.getByRole('slider')).toHaveAttribute('aria-valuetext', '50%')
+  act(() => useRoomStore.getState().updateElement('B', 'd1', { doorKind: 'opening' }))
+  expect(screen.queryByRole('slider')).toBeNull()
+})

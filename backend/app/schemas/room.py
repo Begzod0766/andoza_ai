@@ -71,6 +71,7 @@ class WallElement(BaseModel):
     #   * "end"   — the jamb nearer `vertices[i + 1]`.
     # For a sliding door it is the side the leaf slides toward. The studio turns
     # it into its own left/right per wall (frontend/src/lib/doorKinds.ts).
+    open_angle: int | None = Field(default=None, ge=0, le=110)
     door_kind: Literal["opening", "hinged", "double_hinged", "sliding", "double_sliding"] | None = None
     hinge: Literal["start", "end"] | None = None
     # in = opens into this room, out = away from it, both = double-acting.
@@ -88,6 +89,7 @@ class WallElement(BaseModel):
         # A window has no leaf to hang or swing: drop door-only details rather
         # than reject the whole room for them. Balcony doors keep theirs.
         if self.type == "deraza":
+            self.open_angle = None
             self.door_kind = None
             self.hinge = None
             self.swing = None

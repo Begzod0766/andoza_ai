@@ -503,6 +503,7 @@ export interface RoomPayloadGeometry {
       sashes?: number | null
       /** Door type, hinge jamb along the wall's position axis, and swing —
        *  see lib/doorKinds for how `hinge` becomes the store's left/right. */
+      open_angle?: number | null
       door_kind?: string | null
       hinge?: string | null
       swing?: string | null

@@ -145,6 +145,7 @@ export function apiGeometryToStoreGeometry(
             positionAuto: false,
             ...(e.style_id ? { styleId: e.style_id } : {}),
             ...(e.sashes === 1 || e.sashes === 2 ? { sashes: e.sashes as 1 | 2 } : {}),
+            ...(e.open_angle != null ? { openAngle: e.open_angle } : {}),
             ...(isDoorKind(e.door_kind) ? { doorKind: e.door_kind } : {}),
             ...(e.hinge === 'start' || e.hinge === 'end'
               ? { hinge: apiHingeToStore(e.hinge, startIsLeft) }
@@ -190,6 +191,7 @@ export function storeGeometryToApiGeometry(geometry: RoomGeometry): RoomGeometry
           sashes: e.sashes ?? null,
           // Door details, sent only when the door has them: a window, or a
           // door drawn before they existed, keeps the old body exactly.
+          ...(e.type === 'eshik' && !e.bare && e.openAngle != null ? { open_angle: e.openAngle } : {}),
           ...(e.doorKind ? { door_kind: e.doorKind } : {}),
           ...(e.hinge && e.type !== 'deraza' ? { hinge: storeHingeToApi(e.hinge, startIsLeft) } : {}),
           ...(e.swing ? { swing: e.swing } : {}),
