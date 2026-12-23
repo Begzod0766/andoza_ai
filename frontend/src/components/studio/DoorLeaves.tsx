@@ -1060,7 +1060,7 @@ function WindowSash({
   });
 
   return (
-    <group ref={groupRef} position={[c.x, sill, c.z]} rotation={[0, wf.yaw, 0]}>
+    <group ref={groupRef} position={[c.x, sill, c.z]} rotation={[0, wf.yaw, 0]} userData={{ daylightOpening: photo ? null : { w, h } }}>
       {/* The whole sash assembly sits recessed at the OUTER edge of the
           window reveal (local +Z points into the room, so outward is −Z):
           from inside you look down the 200 mm-deep reveal to the glass,

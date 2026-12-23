@@ -20,6 +20,11 @@
  */
 import * as THREE from 'three'
 
+// Retain a reference for offline capture only. Never put the imported
+// reflection, emissive or displacement maps back on the editing material.
+const relief = new WeakMap<THREE.Material, THREE.Texture>()
+export function reliefForCapture(m: THREE.Material) { return relief.get(m) }
+
 /**
  * Every map slot on Standard/Physical that is not the base colour.
  *
@@ -77,6 +82,12 @@ export function toDiffuseOnly(m: THREE.Material): THREE.Material {
   if (!(m instanceof THREE.MeshStandardMaterial)) return m
 
   const c = m.clone()
+  const normal = m.normalMap
+  if (normal && normal.channel === 0 && normal.colorSpace === THREE.NoColorSpace &&
+      normal !== m.map && normal !== m.roughnessMap && normal !== m.metalnessMap &&
+      m.normalMapType === THREE.TangentSpaceNormalMap && m.normalScale.length() <= 3) {
+    relief.set(c, normal)
+  }
   // clone() drops the name, and the color-override lookup is keyed on it.
   c.name = m.name
 

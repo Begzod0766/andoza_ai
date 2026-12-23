@@ -113,6 +113,14 @@ export const EQUIRECT_FRAGMENT = /* glsl */`
     #ifdef CONTACTS
     gl_FragColor.rgb *= visibility(dir);
     #endif
+    #ifdef HDR_CAPTURE
+    // Gentle highlight roll-off in linear light. Preserve RGB ratios.
+    float peak = max(max(gl_FragColor.r, gl_FragColor.g), gl_FragColor.b);
+    if (peak > 0.68) {
+      float shoulder = peak - 0.68;
+      gl_FragColor.rgb *= (0.68 + 0.32 * shoulder / (shoulder + 0.32)) / peak;
+    }
+    #endif
   }
 `
 
@@ -153,11 +161,13 @@ export function renderPanorama(
   const compact = renderer.capabilities.maxTextureSize < 8192 ||
     (typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches)
   const face = panoramaFaceSize(size.width, renderer.capabilities.maxCubemapSize, compact)
+  const hdr = !compact && renderer.extensions.has('EXT_color_buffer_float')
   const cubeTarget = new THREE.WebGLCubeRenderTarget(face, {
+    type: hdr ? THREE.HalfFloatType : THREE.UnsignedByteType,
     generateMipmaps: false,
     minFilter: THREE.LinearFilter,
     magFilter: THREE.LinearFilter,
-    colorSpace: THREE.SRGBColorSpace,
+    colorSpace: hdr ? THREE.LinearSRGBColorSpace : THREE.SRGBColorSpace,
   })
   const cubeCamera = new THREE.CubeCamera(0.05, 100, cubeTarget)
   cubeCamera.position.copy(position)
@@ -183,6 +193,7 @@ export function renderPanorama(
   const previousTarget = renderer.getRenderTarget()
   let depth: THREE.WebGLCubeRenderTarget | null = null
   try {
+    if (hdr) material.defines.HDR_CAPTURE = 1
     cubeCamera.update(renderer, scene)
     depth = captureDepth(renderer, scene, position)
     if (depth) {
