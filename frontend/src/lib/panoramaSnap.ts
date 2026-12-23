@@ -30,7 +30,7 @@ export function snapPanoramaCanvas(timeoutMs = 15000): Promise<HTMLCanvasElement
 // What the render endpoint takes: 7 MB a file, so a 4000 x 2000 picture gets
 // compressed harder until it fits instead of being refused.
 const MAX_BYTES = 6.5 * 1024 * 1024
-const QUALITIES = [0.92, 0.85, 0.75, 0.65, 0.5]
+const QUALITIES = [0.97, 0.92, 0.85, 0.75, 0.65, 0.5]
 
 /** The panorama as a JPEG small enough to send for rendering, or null. */
 export async function panoramaJpeg(): Promise<Blob | null> {

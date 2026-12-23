@@ -33,6 +33,7 @@ export function PanoramaSnap({ geometry }: {
       try {
         // Entering the room remounts wall attachments hidden in the cutaway.
         // Let them commit and wait for texture/model loads before charging.
+        const { withCaptureLighting } = await import("@/lib/captureLighting");
         const deadline = performance.now() + 14000;
         let quietFrames = 0;
         while (quietFrames < 3) {
@@ -51,7 +52,10 @@ export function PanoramaSnap({ geometry }: {
         const eye = cameraSpotWorld(geometry, boxes);
         const pieces = boxes.filter((p) => p.role !== "rug")
           .map((p) => ({ x: p.x / 1000, z: p.y / 1000, w: p.w, d: p.d, rotation: p.rotation }));
-        request.resolve(capturePanoramaCanvas(gl, scene, eye, panoramaSeamYaw(eye, pieces)));
+        const roles = new Map(boxes.map(b => [b.id, b.role]));
+        request.resolve(withCaptureLighting(scene, roles, () =>
+          capturePanoramaCanvas(gl, scene, eye, panoramaSeamYaw(eye, pieces))
+        ));
       } catch {
         request.resolve(null); // a GPU that would not grant the render target
       } finally {

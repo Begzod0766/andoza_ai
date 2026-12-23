@@ -52,7 +52,7 @@ describe('panoramaJpeg', () => {
     const blob = await panoramaJpeg()
     off()
     expect(blob?.size).toBe(1_000_000)
-    expect(calls).toEqual([0.92])
+    expect(calls).toEqual([0.97])
   })
 
   it('compresses harder until a big panorama fits, rather than refusing it', async () => {
@@ -61,7 +61,7 @@ describe('panoramaJpeg', () => {
     const blob = await panoramaJpeg()
     off()
     expect(blob?.size).toBe(6_000_000)
-    expect(calls).toEqual([0.92, 0.85, 0.75])
+    expect(calls).toEqual([0.97, 0.92, 0.85])
   })
 
   it('returns null if even the lowest quality is too big, or there is no scene to ask', async () => {
