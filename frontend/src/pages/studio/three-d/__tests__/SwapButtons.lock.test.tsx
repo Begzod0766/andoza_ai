@@ -3,7 +3,13 @@ import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { useRoomStore } from '@/store/roomStore'
 import { useViewLockStore } from '@/store/viewLockStore'
-import { SwapButtons } from '../RoomShell'
+import { PerspectiveCamera, Vector3 } from 'three'
+import { SwapButtons, swapFits } from '../RoomShell'
+
+vi.mock('@react-three/fiber', async original => ({
+  ...(await original<typeof import('@react-three/fiber')>()),
+  useFrame: () => {},
+}))
 
 vi.mock('@react-three/drei', async (original) => ({
   ...(await original<typeof import('@react-three/drei')>()),
@@ -40,4 +46,17 @@ it('blocks an in-flight door/window swap, hides the control while locked and res
   fireEvent.click(screen.getByRole('button'))
   expect(swap).toHaveBeenCalledTimes(1)
   expect(swap).toHaveBeenCalledWith('A', 'door', 'win')
+})
+
+it('leaves adjacent doors clear on a distant phone view and restores swap on zoom', () => {
+  const camera = new PerspectiveCamera(68, 375 / 812, 0.1, 100)
+  const fits = (z: number) => {
+    camera.position.z = z
+    camera.updateMatrixWorld()
+    return swapFits(camera, { width: 375, height: 812 },
+      new Vector3(-0.75, 0, 0), new Vector3(), new Vector3(0.75, 0, 0), new Vector3())
+  }
+  expect(fits(38)).toBe(false)
+  expect(fits(9)).toBe(true)
+  expect(fits(-9)).toBe(false)
 })

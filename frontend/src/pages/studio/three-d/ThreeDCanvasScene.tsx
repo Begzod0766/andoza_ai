@@ -1127,7 +1127,7 @@ export function ThreeDCanvasScene({
           />
         )}
         {showsEditingCorners({ panorama, cameraStation }) && aptRooms && aptRooms.length > 1 && <RoomChipDeclutter />}
-        <SwapButtons W={W} D={D} H={H} />
+        {showsEditingCorners({ panorama, cameraStation }) && <SwapButtons W={W} D={D} H={H} />}
         {topView && (
           <AddRoomButtons
             W={W} D={D} H={H} onAdd={handleAddRoom} disabled={addingRoom}
