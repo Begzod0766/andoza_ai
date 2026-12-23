@@ -130,7 +130,7 @@ export interface ResolvedCatalogEntry {
   sizeM: { w: number; d: number; h: number }
   /** No authored scale exists for a shop upload — true tells every renderer
    *  to auto-detect it from the loaded GLB's own geometry once available
-   *  (see extractSceneInfo in modelConverter.ts), same as a fresh user import. */
+   *  (see catalogScale.ts), taking the listed dimensions into account. */
   autoScale: true
   /** How far to turn the GLB about +Y so it faces the room (see lib/modelYaw).
    *  `sizeM` is already the turned size; only extents measured from the raw
@@ -154,7 +154,7 @@ export function catalogToFurnitureEntry(f: CatalogFurniture | undefined): Resolv
     emoji: '🏪',
     modelPath: f.glb_url,
     scale: 1,
-    sizeM: { w: (f.footprint_w ?? 0) / 100, d: (f.footprint_d ?? 0) / 100, h: 0 },
+    sizeM: { w: (f.footprint_w ?? 0) / 100, d: (f.footprint_d ?? 0) / 100, h: (f.height_cm ?? 0) / 100 },
     autoScale: true,
     modelYaw: asModelYaw(f.model_yaw),
   }

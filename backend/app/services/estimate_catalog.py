@@ -23,6 +23,7 @@ from app.models.furniture import Furniture
 from app.models.material import Material
 from app.models.store import material_live
 from app.models.wallpaper import Wallpaper
+from app.services.smeta.tiles import door_model_counts
 from app.services.smeta import _SOLD_BY_PACK_UNITS, BOARD_FLOOR_KEY, WallpaperRoll, _price_per, furniture_catalog_key, wallpaper_catalog_key
 
 
@@ -231,6 +232,7 @@ def _placed_furniture_uuids(room: Any) -> set[uuid.UUID]:
     state = getattr(room, "state", None) or {}
     placed = state.get("furniture") if isinstance(state, dict) else None
     out: set[uuid.UUID] = set()
+    out.update(uuid.UUID(key) for key in door_model_counts(room))
     for item in placed or []:
         fid = item.get("furniture_id") if isinstance(item, dict) else None
         if not isinstance(fid, str):
