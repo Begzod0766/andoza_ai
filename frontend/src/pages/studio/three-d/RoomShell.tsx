@@ -52,30 +52,6 @@ import { useViewLockStore } from "@/store/viewLockStore";
 // React.memo for that prop even though the "no elements" value never changes.
 const EMPTY_ELEMENTS: WallElement[] = [];
 
-// ─── Corner shadow accents ────────────────────────────────────────────────────
-
-function CornerShadows({ width, depth, composerActive }: { width: number; depth: number; composerActive: boolean }) {
-  // Halve opacity when N8AO composer is active to avoid double-darkening corners
-  const opacity = composerActive ? 0.07 : 0.15;
-  const corners: [number, number][] = [
-    [-width / 2, -depth / 2],
-    [width / 2, -depth / 2],
-    [-width / 2, depth / 2],
-    [width / 2, depth / 2],
-  ];
-  return (
-    <group>
-      {corners.map(([x, z], i) => (
-        <mesh key={i} position={[x, 0.01, z]} rotation={[-Math.PI / 2, 0, 0]}>
-          <planeGeometry args={[0.5, 0.5]} />
-          <meshBasicMaterial color="#000000" transparent opacity={opacity} />
-        </mesh>
-      ))}
-    </group>
-  );
-}
-
-
 // ─── In-scene swap buttons ────────────────────────────────────────────────────
 
 export const SwapButtons = memo(function SwapButtons({ W, D, H }: { W: number; D: number; H: number }) {
@@ -1130,8 +1106,6 @@ export const RoomScene = memo(function RoomScene({
               onClick={onCorniceClick} isSelected={isCorniceSelected}
               onHoldDown={readOnly ? undefined : holdCornice.onPointerDown} />
           )}
-          {/* CornerShadows disabled: real directional shadows now provide corner depth */}
-          {false && <CornerShadows width={W} depth={D} composerActive={composerActive} />}
 
           {/* The sun's occluder. Outside the fades on purpose — see shadowShell.tsx.
               Not built for a read-only sibling: the sun's shadow frustum is

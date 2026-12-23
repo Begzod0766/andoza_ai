@@ -54,3 +54,13 @@ def test_matched_edges_retain_local_shading_without_copying_unmatched_lines():
     assert out[120, 168, 0] > 160
     assert out[120, 162, 0] < 90
     assert abs(out[22, 400, 0] - out[28, 400, 0]) < 4
+
+
+def test_recovers_subtle_furniture_detail_without_copying_guide_texture():
+    src = Image.new("RGB", (1024, 512), (80, 80, 80))
+    ImageDraw.Draw(src).rectangle((390, 100, 394, 410), (69, 69, 69))
+    guide = Image.new("RGB", src.size, (80, 80, 80))
+    ImageDraw.Draw(guide).rectangle((640, 100, 644, 410), (30, 30, 30))
+    out = np.asarray(Image.open(BytesIO(preserve_scene(encoded(src), encoded(guide)))), dtype=float)
+    assert out[200, 375, 0] - out[200, 392, 0] >= 14
+    assert abs(out[200, 642, 0] - out[200, 634, 0]) < 4
