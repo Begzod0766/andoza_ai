@@ -991,6 +991,10 @@
     "opening": {
       "aria": "{{name}} — wall {{wall}}. Select: Enter, move: arrow keys, delete: Delete",
       "sheet_title": "{{kind}} · {{wall}}",
+      "model_empty": "No 3D door models are available from sellers yet.",
+      "model_door": "3D doors",
+      "model_hint": "Upload a single door leaf as a GLB without a frame, with the handle on the right. Studio fits it to the opening.",
+      "model_missing": "Model unavailable. Showing the standard door.",
       "shop_kind_door": "doors",
       "shop_kind_window": "windows",
       "shop_none": "No shop {{kind}} fit this size",

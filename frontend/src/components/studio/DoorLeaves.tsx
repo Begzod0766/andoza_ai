@@ -1,3 +1,5 @@
+import { DoorModel } from "./DoorModel";
+import { doorModelId } from "@/lib/doorModel";
 import * as React from "react";
 import { useTranslation } from "react-i18next";
 import { useMemo, useRef, useState, useEffect } from "react";
@@ -677,7 +679,9 @@ function LeafBody({
   onTap: (e: ThreeEvent<MouseEvent>) => void;
   cursor: string;
 }) {
-  return (
+  const id = doorModelId(styleId);
+  const model = useRoomStore(s => id ? s.catalogFurniture.find(f => f.id === id && f.category === "eshik") : undefined);
+  const standard = (
     <>
       <mesh
         castShadow
@@ -728,6 +732,17 @@ function LeafBody({
         ))}
       </group>
 
+    </>
+  );
+  return (
+    <>
+      {model?.glb_url ? (
+        <group onPointerDown={onPointerDown} onClick={onTap}
+          onPointerEnter={() => { document.body.style.cursor = cursor; }}
+          onPointerLeave={() => { document.body.style.cursor = ""; }}>
+          <DoorModel url={model.glb_url} yaw={model.model_yaw} w={leafW} h={leafH} side={handleSide} fallback={<mesh><boxGeometry args={[leafW, leafH, LEAF_T]} /><meshStandardMaterial color={color} /></mesh>} />
+        </group>
+      ) : standard}
       {selected && (
         <lineSegments>
           <edgesGeometry args={[new THREE.BoxGeometry(leafW + 0.02, leafH + 0.02, LEAF_T + 0.02)]} />

@@ -73,3 +73,21 @@ describe('ShopOpeningPicker', () => {
     expect(el('B', 'd1').shopMaterialId).toBeUndefined()
   })
 })
+
+it('selects a seller GLB on the existing door, clears the photo, saves and restores the model ID', async () => {
+  const { DoorModelPicker } = await import('./DoorModelPicker')
+  const { apiGeometryToStoreGeometry, storeGeometryToApiGeometry } = await import('@/lib/apiRoomGeometry')
+  const id = '44444444-1111-4747-9999-000000000001'
+  const item = { id, category: 'eshik', store_id: 'shop', store_name: 'Mart', name_uz: 'Eshik GLB',
+    glb_url: '/door.glb', placement: 'devor' as const, room_type: null, price_uzs: 1200000, thumbnail_url: null, footprint_w: 90, footprint_d: 5 }
+  useRoomStore.getState().setCatalogFurniture([item, { ...item, id: 'other', category: 'divan' }])
+  useRoomStore.getState().updateElement('B', 'd1', { shopMaterialId: 'photo', shopPhotoUrl: '/photo.jpg' })
+  const view = render(<DoorModelPicker wallId="B" el={el('B','d1')} />)
+  fireEvent.click(screen.getByRole('button', { name: /Eshik GLB/ }))
+  expect(el('B','d1').shopMaterialId).toBeUndefined()
+  const saved = storeGeometryToApiGeometry(useRoomStore.getState().geometry)
+  const restored = apiGeometryToStoreGeometry(saved)!
+  expect(restored.walls.find(w => w.id === 'B')!.elements[0]).toMatchObject({ styleId: 'glb:' + id, width: 900 })
+  view.unmount()
+  useRoomStore.getState().setCatalogFurniture([])
+})

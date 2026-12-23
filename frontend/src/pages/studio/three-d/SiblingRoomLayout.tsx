@@ -180,6 +180,7 @@ export function SiblingRooms({
   onDelete,
   onOpen,
   positionOverride = null,
+  showChips = true,
   chipShift = null,
   focusedRoomId,
   onToggleFocus,
@@ -201,6 +202,7 @@ export function SiblingRooms({
   /** Where a room being moved stands mid-drag (open room's frame). */
   positionOverride?: { id: string; x: number; z: number } | null;
   /** The room being moved: its chip stands off its arrow by this much. */
+  showChips?: boolean;
   chipShift?: { id: string; x: number; z: number } | null;
   /** The room being looked at alone, or null for the whole flat. */
   focusedRoomId: string | null;
@@ -261,7 +263,7 @@ export function SiblingRooms({
                 dropped for crowding a four-room view, but a sibling now shows
                 only in the flat view — the studio opens on one room — and
                 there an unnamed mark over every room said nothing. */}
-            <Html position={chipShift?.id === sib.id ? [chipShift.x, h + 0.3, chipShift.z] : [0, h + 0.3, 0]} center zIndexRange={[90, 0]}>
+            {showChips && <Html position={chipShift?.id === sib.id ? [chipShift.x, h + 0.3, chipShift.z] : [0, h + 0.3, 0]} center zIndexRange={[90, 0]}>
               {/* Stacked off the other rooms' chips on screen (RoomChipDeclutter). */}
               <div data-room-chip="" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                 <FocusButton
@@ -281,7 +283,7 @@ export function SiblingRooms({
                   </button>
                 )}
               </div>
-            </Html>
+            </Html>}
           </group>
           </FocusFade>
         );

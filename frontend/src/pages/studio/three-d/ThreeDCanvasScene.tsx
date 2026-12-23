@@ -1112,7 +1112,7 @@ export function ThreeDCanvasScene({
         {/* The active room's own focus button, floated above it like the
             siblings' — it is a room in the flat too, and isolating the one you
             are editing is the most likely thing to want. */}
-        {aptRooms && aptRooms.length > 1 && (
+        {showsEditingCorners({ panorama, cameraStation }) && aptRooms && aptRooms.length > 1 && (
           <ActiveRoomFocusButton
             H={H}
             at={[
@@ -1125,7 +1125,7 @@ export function ThreeDCanvasScene({
             onDelete={() => { void handleDeleteActiveRoom(); }}
           />
         )}
-        {aptRooms && aptRooms.length > 1 && <RoomChipDeclutter />}
+        {showsEditingCorners({ panorama, cameraStation }) && aptRooms && aptRooms.length > 1 && <RoomChipDeclutter />}
         <SwapButtons W={W} D={D} H={H} />
         {topView && (
           <AddRoomButtons
@@ -1140,6 +1140,7 @@ export function ThreeDCanvasScene({
             the neighbours simply were not rendered. */}
         {aptRooms && (
           <SiblingRooms
+            showChips={showsEditingCorners({ panorama, cameraStation })}
             rooms={aptRooms}
             activeId={room.id}
             activeW={W}
