@@ -125,13 +125,19 @@ function OrbitZoomLimit({ controlsRef, W, D, H }: {
   controlsRef: MutableRefObject<OrbitControlsImpl | null>
   W: number; D: number; H: number
 }) {
-  const { size, invalidate } = useThree()
+  const { size, invalidate, camera } = useThree()
   useEffect(() => {
     const controls = controlsRef.current
     if (!controls) return
     controls.maxDistance = fitRoomDistance(
       { W, D, H }, CAMERA_FOV, size.width / Math.max(size.height, 1),
     )
+    // At phone aspect a long flat can be more than 60 m away even at
+    // normal framing. Its far rooms must survive a full zoom out, too.
+    if (camera instanceof THREE.PerspectiveCamera) {
+      camera.far = Math.max(60, controls.maxDistance + Math.hypot(W, D, H))
+      camera.updateProjectionMatrix()
+    }
     // A camera already further out than the new limit has to come back in, or
     // the room stays a postage stamp until the user happens to zoom.
     if (controls.getDistance() > controls.maxDistance) {
@@ -139,7 +145,7 @@ function OrbitZoomLimit({ controlsRef, W, D, H }: {
       controls.update()
       invalidate()
     }
-  }, [controlsRef, W, D, H, size.width, size.height, invalidate])
+  }, [controlsRef, W, D, H, size.width, size.height, invalidate, camera])
   return null
 }
 
@@ -401,10 +407,12 @@ export function ThreeDCanvasScene({
   // open room.
   const flatBoxesRef = useRef(flatBoxes);
   flatBoxesRef.current = flatBoxes;
+  const [viewAspect, setViewAspect] = useState(1);
+  const wholeFlat = focusedRoomId === null && flatBoxes.length > 1;
   const framedCamRaw = useMemo(
-    () => focusFraming(cam, flatBoxesRef.current, focusedRoomId, H),
+    () => focusFraming(cam, flatBoxesRef.current, focusedRoomId, H, { aspect: viewAspect, fovDeg: CAMERA_FOV }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [cam, room.id, focusedRoomId, aptRooms ? aptRooms.length : 0, H],
+    [cam, room.id, focusedRoomId, aptRooms ? aptRooms.length : 0, H, viewAspect],
   );
 
   // ── Moving rooms (lib/slideRoom, lib/moveRoom) ─────────────────────────
@@ -791,7 +799,6 @@ export function ThreeDCanvasScene({
   // A wall chip press aims the camera at that wall until the next framing request
   // (useCameraGoal); a wall tapped in the view only selects it.
   const wallIds = useMemo(() => geometry.walls.map((w) => w.id), [geometry.walls]);
-  const [viewAspect, setViewAspect] = useState(1);
   const framedGoal = useCameraGoal({
     framedCam, framedKey: framedCamKey, presetVersion,
     vertices: geometry.vertices, wallIds, height: H, fovDeg: CAMERA_FOV, aspect: viewAspect,
@@ -802,7 +809,7 @@ export function ThreeDCanvasScene({
   // focus and the camera back to where they were. The way back holds only
   // until the next framing request (a focus tap, a recentre, a wall chip).
   type Pose = { position: [number, number, number]; target: [number, number, number] };
-  const [moveCam, setMoveCam] = useState<Pose | null>(null);
+  const [moveStart, setMoveStart] = useState<Pose | null>(null);
   const [returnCam, setReturnCam] = useState<(Pose & { focused: string | null; roomId: string; version: number }) | null>(null);
   const beforeMoveRef = useRef<{ pose: Pose; focused: string | null } | null>(null);
   useEffect(() => {
@@ -815,14 +822,9 @@ export function ThreeDCanvasScene({
       beforeMoveRef.current = { pose, focused: focusedRoomId };
       setReturnCam(null);
       setFocusedRoomId(null);
-      const boxes = flatBoxesRef.current;
-      setMoveCam(topDownFraming(boxes, pose, {
-        heightM: H, fovDeg: CAMERA_FOV, aspect: viewAspect,
-        // The flat's zoom-out limit, which OrbitZoomLimit sets once the focus is gone.
-        maxDistance: fitRoomDistance({ ...flatBounds(boxes), H }, CAMERA_FOV, viewAspect),
-      }));
+      setMoveStart(pose);
     } else {
-      setMoveCam(null);
+      setMoveStart(null);
       const before = beforeMoveRef.current;
       beforeMoveRef.current = null;
       if (!before) return;
@@ -831,6 +833,17 @@ export function ThreeDCanvasScene({
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps -- on the mode's own switch only
   }, [moveMode]);
+  // Refit on rotation or a late sibling list. Keep the original pose for
+  // Done, and leave the user's orbit alone during individual room drags.
+  const boxCount = flatBoxes.length;
+  const moveCam = useMemo(() => {
+    if (!moveStart) return null;
+    const boxes = flatBoxesRef.current;
+    return topDownFraming(boxes, moveStart, {
+      heightM: H, fovDeg: CAMERA_FOV, aspect: viewAspect,
+      maxDistance: fitRoomDistance({ ...flatBounds(boxes), H }, CAMERA_FOV, viewAspect),
+    });
+  }, [moveStart, H, viewAspect, boxCount]);
   const returnLive = !moveMode && returnCam && returnCam.focused === focusedRoomId
     && returnCam.roomId === room.id && returnCam.version === framedGoal.version;
   const cameraGoal = poseOverride && poseOverride.version === presetVersion
@@ -1423,7 +1436,7 @@ export function ThreeDCanvasScene({
 
         {/* Double-click to focus; empty double-click recenters the room */}
         {/* The free view: the room lower and bigger (spec 2026-12-01). */}
-        <PhoneFraming active={!panorama && cameraStation == null && !topView} />
+        <PhoneFraming active={!panorama && cameraStation == null && !topView && !wholeFlat && !moveMode} />
         <DoubleClickFocus
           controlsRef={controlsRef}
           onEmpty={() => { setPresetVersion((n) => n + 1); setPickedView("overview"); }}

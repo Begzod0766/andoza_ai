@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import { useRoomStore } from '@/store/roomStore'
 import { fixtureClearances, fixtureOverlaps, type ClearanceWarning } from '@/lib/fixtureClearance'
 import { furnitureFitWarnings, type FitWarning } from '@/lib/furnitureFit'
-import { placedFurnitureBoxes } from '@/features/studio/nextFurnitureSpot'
+import { placedFurnitureBoxes, placementGeometry } from '@/features/studio/nextFurnitureSpot'
 import { boilerSpot, hatchBlockers, railSpans, wetSpans } from '@/lib/bathroomBoxes'
 import { roomRiser } from '@/lib/plumbingRuns'
 
@@ -24,7 +24,7 @@ export function roomClearances(s: State): ClearanceWarning[] {
 
 /** The pieces out of the room, through a wall, or in a door's swing (prod e2e 2026-11-18). A warning only. */
 export function roomFitWarnings(s: State): FitWarning[] {
-  return furnitureFitWarnings(pieces(s), s.geometry)
+  return furnitureFitWarnings(pieces(s), placementGeometry(s))
 }
 
 /** The same, kept up to date with the room. */

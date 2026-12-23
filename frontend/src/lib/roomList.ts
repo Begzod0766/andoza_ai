@@ -49,16 +49,20 @@ export function roomShownName(name: string | null | undefined, type: string | nu
 }
 
 export function roomListEntries(
-  rooms: readonly { id: string; name?: string | null; room_type?: string | null }[] | undefined,
+  rooms: readonly { id: string; name?: string | null; room_type?: string | null; created_at?: string }[] | undefined,
   currentId: string,
 ): RoomListEntry[] {
   // One room is the whole project; there is nowhere else to go.
   if (!rooms || rooms.length < 2) return []
-  const names = rooms.map((r) => roomShownName(r.name, r.room_type))
+  // Keep the server order for legacy lists without creation dates.
+  const ordered = rooms.every(r => Number.isFinite(Date.parse(r.created_at ?? '')))
+    ? [...rooms].sort((a, b) => Date.parse(a.created_at!) - Date.parse(b.created_at!) || a.id.localeCompare(b.id))
+    : rooms
+  const names = ordered.map((r) => roomShownName(r.name, r.room_type))
   const total = new Map<string, number>()
   for (const n of names) total.set(n, (total.get(n) ?? 0) + 1)
   const seen = new Map<string, number>()
-  return rooms.map((r, i) => {
+  return ordered.map((r, i) => {
     const n = names[i]
     const k = (seen.get(n) ?? 0) + 1
     seen.set(n, k)

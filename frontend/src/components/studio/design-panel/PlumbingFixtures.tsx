@@ -71,9 +71,11 @@ export function PlumbingFixtures({ children, optional = false, title = true }: {
   const visible = active === "all" ? entries : entries.filter(e => inferRole(e.category, e.name) === active);
 
   function add(e: (typeof entries)[number]) {
+    const spot = nextFurnitureSpot({ name: e.name, category: e.category, sizeM: e.sizeM, heightM: e.heightM });
+    if (!spot) return;
     placeFurniture({
       id: nanoid(), furniture_id: e.id,
-      ...nextFurnitureSpot({ name: e.name, category: e.category, sizeM: e.sizeM, heightM: e.heightM }),
+      ...spot,
     });
     setFilter(null);
   }

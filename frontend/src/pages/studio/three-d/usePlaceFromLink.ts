@@ -75,10 +75,12 @@ export function usePlaceFromLink({
     const sizeM = item.footprint_w && item.footprint_d
       ? { w: item.footprint_w / 100, d: item.footprint_d / 100 }
       : undefined
+    const spot = nextFurnitureSpot({ name: item.name_uz, category: item.category, sizeM, heightM: item.height_cm ? item.height_cm / 100 : undefined })
+    if (!spot) { onFailed(); return }
     s.placeFurniture({
       id: nanoid(),
       furniture_id: item.id,
-      ...nextFurnitureSpot({ name: item.name_uz, category: item.category, sizeM, heightM: item.height_cm ? item.height_cm / 100 : undefined }),
+      ...spot,
     })
     setPlaced(item)
     onPlaced(item)

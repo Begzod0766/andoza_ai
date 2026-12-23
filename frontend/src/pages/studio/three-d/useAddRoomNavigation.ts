@@ -213,7 +213,7 @@ export function useAddRoomNavigation(params: {
    */
   async function createRoomThroughWall(
     wall: WallAnchor,
-    dims: { widthMm: number; depthMm: number; heightMm: number; wallThicknessMm: number; name?: string },
+    dims: { widthMm: number; depthMm: number; heightMm: number; wallThicknessMm: number; room_type?: import("@/lib/roomType").RoomType; name?: string },
   ): Promise<void> {
     const side = wall.side;
     if (busy.current) return;
@@ -349,6 +349,7 @@ export function useAddRoomNavigation(params: {
       const created = await createRoom(aptId, {
         // «Yangi xona N», the name the sheet showed; worked out from the flat if it was not given.
         name: dims.name ?? nextNewRoomName(siblings?.map((r) => r.name) ?? []),
+        ...(dims.room_type && { room_type: dims.room_type }),
         ceiling_h: dims.heightMm / 1000,
         geometry: newRoomGeometry(widthMm, depthMm, connectingDoor),
       });

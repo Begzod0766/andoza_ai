@@ -4,6 +4,8 @@
  * room. This is the same question the renderer asks when it culls.
  */
 import { describe, it, expect } from 'vitest'
+import { getCamera } from '@/pages/studio/three-d/helpers'
+import { wallMountFrame } from '../wallMountFrame'
 import { wallsBehindCamera, sameWallSet, type WallPlane } from '../wallsFromCamera'
 
 // A 4 x 3 room at the origin. Normals point inward.
@@ -26,6 +28,25 @@ describe('wallsBehindCamera', () => {
 
   it('hides both walls at a corner', () => {
     expect([...wallsBehindCamera(WALLS, 5, -4)].sort()).toEqual(['A', 'B'])
+  })
+
+  it.each([
+    ['bathroom', 3, 2.6],
+    ['kitchen', 4.2, 3.4],
+    ['minimum square room', 1.2, 1.2],
+  ] as const)('cuts away the near riser and trim in the %s overview, including after orbiting inside', (_name, width, depth) => {
+    const planes = ['A', 'B', 'C', 'D'].map(id => ({ id, ...wallMountFrame(id, width, depth)! }))
+    const [x, , z] = getCamera('corner', width, depth, 3).position
+    const hidden = wallsBehindCamera(planes, x, z)
+    expect(hidden).toEqual(new Set(['A', 'D']))
+    const inside = wallsBehindCamera(planes, 0, 0, hidden)
+    expect(inside.size).toBe(0)
+    expect(wallsBehindCamera(planes, x, z, inside)).toEqual(hidden)
+  })
+
+  it('keeps the previous visibility through millimetre-scale orbit jitter', () => {
+    expect(wallsBehindCamera(WALLS, 0, -1.501).has('A')).toBe(false)
+    expect(wallsBehindCamera(WALLS, 0, -1.499, new Set(['A'])).has('A')).toBe(true)
   })
 
   it('never hides the far wall, which is what you are looking at', () => {

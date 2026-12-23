@@ -19,7 +19,7 @@ import { SENTENCE_END, WORD_START } from '@/lib/aiSummary'
 
 type Kind =
   | 'divan' | 'stol' | 'kreslo' | 'tumba' | 'gilam' | 'shkaf' | 'karavot' | 'tumbochka' | 'garderob' | 'yozuv_stoli'
-  | 'ovqat_stoli' | 'stul' | 'oshxona_shkafi' | 'ish_stuli' | 'javon' | 'kichik_stol' | 'orindiq' | 'hammom_shkafi' | 'kabinet_kreslo'
+  | 'ovqat_stoli' | 'stul' | 'oshxona_shkafi' | 'ish_stuli' | 'javon' | 'kichik_stol' | 'sinf_partasi' | 'sinf_stuli' | 'dahliz_orindiq' | 'orindiq' | 'hammom_shkafi' | 'kabinet_kreslo'
 
 /**
  * The role a kind plays when the catalog piece itself says nothing more (its name and category
@@ -29,6 +29,7 @@ const KIND_ROLE: Record<Kind, FurnitureRole> = {
   divan: 'sofa', stol: 'coffee_table', kreslo: 'armchair', tumba: 'tv_unit', gilam: 'rug', shkaf: 'shelf',
   karavot: 'bed', tumbochka: 'nightstand', garderob: 'wardrobe', yozuv_stoli: 'desk',
   ovqat_stoli: 'dining_table', stul: 'dining_chair', oshxona_shkafi: 'shelf', ish_stuli: 'desk_chair', javon: 'shelf',
+  sinf_partasi: 'desk', sinf_stuli: 'desk_chair', dahliz_orindiq: 'armchair',
   kichik_stol: 'coffee_table', orindiq: 'armchair', hammom_shkafi: 'shelf', kabinet_kreslo: 'armchair',
 }
 
@@ -57,6 +58,10 @@ const BOOKCASE_NAME = /kitob|книжн|bookcase/i
 /** A side table: `inferRole` has no role for one (its category makes it a dining table). */
 const SIDE_TABLE_NAME = /yon stol|side table|приставн/i
 
+function schoolDesk(c: CatalogFurniture): boolean {
+  return /\bparta(?:si)?\b|(?<![а-яё])парта(?![а-яё])|school desk/i.test(c.name_uz)
+}
+
 /**
  * What a kind looks like in the catalog. Every kind goes by the role the layout reads the piece as
  * (`inferRole`, which reads Latin, Uzbek and Russian names), so a "Kompyuter stuli" is no desk and a
@@ -84,6 +89,9 @@ const KIND_MATCH: Record<Kind, (c: CatalogFurniture) => boolean> = {
   stul: roleIs('dining_chair'),
   // Only a cupboard the catalog made for a kitchen: a bookcase or a wardrobe is not one.
   oshxona_shkafi: (c) => c.room_type === 'oshxona' && storage(c),
+  sinf_partasi: (c) => schoolDesk(c) || roleIs('desk')(c),
+  sinf_stuli: (c) => roleIs('desk_chair')(c) || roleIs('dining_chair')(c),
+  dahliz_orindiq: (c) => /\bpuf|пуф|skameyka|скамья|bench|banquette|ottoman|банкетка/i.test(c.name_uz),
   ish_stuli: roleIs('desk_chair'),
   javon: (c) => roleIs('shelf')(c) || (BOOKCASE_NAME.test(c.name_uz) && !WARDROBE_NAME.test(c.name_uz) && storage(c)),
   kichik_stol: (c) => roleIs('coffee_table')(c) || SIDE_TABLE_NAME.test(c.name_uz),
@@ -116,12 +124,12 @@ const BALCONY_SET: Kind[] = ['kichik_stol', 'orindiq', 'orindiq']
 /** A bathroom: nothing but a bath cabinet, and only one made for a bathroom. */
 const BATHROOM_SET: Kind[] = ['hammom_shkafi']
 /** A hallway: a wardrobe and a seat, not the living room's sofa. */
-const HALLWAY_SET: Kind[] = ['garderob', 'orindiq']
+const HALLWAY_SET: Kind[] = ['garderob', 'dahliz_orindiq']
 
 /** The set a room type takes instead of the preset's living room. A room type not here keeps the preset's. */
 const ROOM_SETS: Partial<Record<string, Kind[]>> = {
   yotoqxona: BEDROOM_SET, bolalar: KIDS_SET, oshxona: KITCHEN_SET, kabinet: STUDY_SET, balkon: BALCONY_SET, hammom: BATHROOM_SET,
-  ofis: STUDY_SET, sinf: STUDY_SET, dahliz: HALLWAY_SET,
+  ofis: STUDY_SET, sinf: ['sinf_partasi', 'sinf_stuli', 'javon'], dahliz: HALLWAY_SET,
 }
 
 /** A kitchen and a bathroom get a tile floor whatever the style: the backend's wet-room rule. */
@@ -209,6 +217,8 @@ const KIDS_NAME = /bolalar|детск|kids/i
  * a bedside "tumbochka", a coffee table rather than a dining table (by role, so in Russian too).
  */
 const KIND_PREFER: Partial<Record<Kind, (c: CatalogFurniture) => boolean>> = {
+  sinf_partasi: schoolDesk,
+  sinf_stuli: roleIs('desk_chair'),
   tumba: roleIs('tv_unit'),
   stol: roleIs('coffee_table'),
   // Open shelving or a bookcase over a plain cupboard ("Шкаф", a wardrobe to `inferRole`).

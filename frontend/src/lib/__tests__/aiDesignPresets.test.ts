@@ -656,3 +656,14 @@ describe("a rug fits the room's sides whichever is the shorter", () => {
     expect(presetPlan('milliy', cat, 'mehmonxona', undefined, { area: 4, minSide: 3 })!.furniture.map((f) => f.id)).toEqual(['mine'])
   })
 })
+
+it('selects a pupil chair in class and only a bench or pouf in a hallway', () => {
+  const catalog = [item('1', 'Stul', 'stul'), item('2', 'Yozuv stoli', 'stol')]
+  const plan = (type: string) => presetPlan(DESIGN_PRESETS[0].id, catalog, type)!.furniture
+  expect(plan('sinf').map(f => f.role)).toEqual(['desk', 'desk_chair'])
+  catalog.push(item('4', 'Maktab partasi', 'stol'))
+  expect(plan('sinf')[0]).toMatchObject({ id: '4', role: 'desk' })
+  expect(plan('dahliz')).toEqual([])
+  catalog.push(item('3', 'Puf', 'dekor'))
+  expect(plan('dahliz').map(f => f.id)).toEqual(['3'])
+})

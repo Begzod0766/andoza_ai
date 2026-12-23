@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState, type ReactNode } from "react";
-import { useFrame } from "@react-three/fiber";
+import { useFrame, useThree } from "@react-three/fiber";
 import type { RoomGeometry } from "@/store/roomStore";
 import { wallDefsFromVertices } from "@/lib/wallDefsFromVertices";
 import { wallMountFrame } from "@/lib/wallMountFrame";
@@ -35,10 +35,15 @@ export function useWallsBehindCamera(
     return out;
   }, [geometry, W, D]);
 
-  const [hidden, setHidden] = useState<ReadonlySet<string>>(() => new Set());
+  // The first render is already a corner view. Waiting for a frame to hide
+  // the near attachments would flash the riser across the room on load.
+  const camera = useThree((state) => state.camera);
+  const [hidden, setHidden] = useState<ReadonlySet<string>>(() =>
+    wallsBehindCamera(planes, camera.position.x, camera.position.z),
+  );
   const live = useRef<ReadonlySet<string>>(hidden);
 
-  useFrame(({ camera }) => {
+  useFrame(() => {
     const next = wallsBehindCamera(planes, camera.position.x, camera.position.z, live.current);
     if (sameWallSet(next, live.current)) return;
     live.current = next;

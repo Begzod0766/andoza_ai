@@ -128,7 +128,13 @@ export function topDownFraming(
   // The side it was seen from, to the nearest wall direction.
   const vx = from.position[0] - from.target[0]
   const vz = from.position[2] - from.target[2]
-  const dir: [number, number] = Math.abs(vx) > Math.abs(vz) ? [Math.sign(vx), 0] : [0, vz < 0 ? -1 : 1]
+  // A long chain running across a phone forces the plan outside its narrow
+  // edge at the orbit limit. Put the longer side along the longer screen axis.
+  const width = maxX - minX, depth = maxZ - minZ
+  const alongX = rooms.length > 2 && Math.max(width, depth) > 2 * Math.min(width, depth)
+    ? (width > depth) === (aspect < 1)
+    : Math.abs(vx) > Math.abs(vz)
+  const dir: [number, number] = alongX ? [vx < 0 ? -1 : 1, 0] : [0, vz < 0 ? -1 : 1]
   // Seen along z, x runs across the screen; along x, z does.
   const across = dir[1] !== 0 ? maxX - minX : maxZ - minZ
   const upDown = dir[1] !== 0 ? maxZ - minZ : maxX - minX

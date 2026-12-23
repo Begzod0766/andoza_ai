@@ -402,6 +402,25 @@ describe('a main piece that does not fit', () => {
 
   beforeEach(() => useRoomStore.setState({ geometry: bedroom() }))
 
+  it('tries a compact adult bed beyond five large models in the QA through bedroom', () => {
+    useRoomStore.setState({ geometry: {
+      walls: ['A', 'B', 'C', 'D'].map((id, i) => ({ id, length: i % 2 ? 3400 : 4000,
+        elements: i % 2 === 0 ? [{ ...door, id, width: 900, position: 1550 }]
+          : id === 'B' ? [{ ...door, type: 'deraza', width: 900, position: 1250, sill_height: 900 }] : [] })),
+    } as RoomGeometry })
+    const catalog = [bed('double', 203, 245), ...[202, 201, 200, 199, 198].map(w => bed(String(w), w, 240)),
+      item('single', 'Karavot Classic', 90, 200, 'boshqa')]
+    const counts = applyDesignPlan(bedPlan(), ALL_PARTS, catalog, 'yotoqxona')
+    expect(counts.missingBed).toBeFalsy()
+    expect(useRoomStore.getState().furniture.map(f => f.furniture_id)).toEqual(['single'])
+  })
+
+  it('warns when no bed fits and keeps the passage clear', () => {
+    const counts = applyDesignPlan(bedPlan(), ALL_PARTS, [bed('double', 160, 200)], 'yotoqxona')
+    expect(counts.missingBed).toBe(true)
+    expect(useRoomStore.getState().furniture).toEqual([])
+  })
+
   it('is swapped for a smaller one of the same kind from the catalog', () => {
     const counts = applyDesignPlan(bedPlan(), ALL_PARTS, [bed('double', 160, 200), bed('single', 90, 200)], 'yotoqxona')
     expect(useRoomStore.getState().furniture.map((f) => f.furniture_id)).toEqual(['single'])

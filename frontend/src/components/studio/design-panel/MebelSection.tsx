@@ -512,9 +512,11 @@ export function MebelSection() {
                 const user = entry.isUser ? userFurniture.find((e) => e.id === entry.id) : undefined;
                 const pick: MebelPick | null = row ? catalogPick(row) : user ? uploadPick(user) : null;
                 if (pick && pick.placement !== 'pol') { addFromCorner(pick, null); return; }
+                const spot = nextFurnitureSpot({ name: entry.name, category: 'category' in entry ? entry.category : undefined, sizeM: entry.sizeM });
+                if (!spot) return;
                 placeFurniture({
                   id: nanoid(), furniture_id: entry.id,
-                  ...nextFurnitureSpot({ name: entry.name, category: 'category' in entry ? entry.category : undefined, sizeM: entry.sizeM }),
+                  ...spot,
                 });
               }}
               onOpenTexEditor={() => openTexEditor(entry.id)}

@@ -707,6 +707,39 @@ function adjacent(a: WallInfo, b: WallInfo): boolean {
   return ends(a).some((p) => ends(b).some((q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 0.05))
 }
 
+/** Reuse the chosen pupil station in rows facing a common teaching wall. */
+function classroomRows(ctx: Ctx, pieces: Piece[]): GroupCandidate[] {
+  const desk = pieces.find(p => p.role === 'desk')
+  const chair = pieces.find(p => p.role === 'desk_chair')
+  if (!desk || !chair || pieces.length !== 2) return []
+  const out: GroupCandidate[] = []
+  const pitch = Math.max(desk.w, chair.w) + 0.75
+  for (const wall of ctx.model.walls) {
+    const maxColumns = Math.min(3, Math.floor((wall.length - 0.5) / pitch))
+    for (let cols = maxColumns; cols >= 1; cols--) {
+      let placed: Placed[] = []
+      const usePoints: Pt[] = []
+      for (let row = 0; row < 3; row++) {
+        const pull = 0.8 + row * (desk.d + chair.d + 0.75)
+        const before = placed.length
+        for (let col = 0; col < cols; col++) {
+          const rect = atWall(wall, desk.w, desk.d, (col - (cols - 1) / 2) * pitch, pull)
+          const [x, z] = offset(rect, desk.d / 2 + chair.d / 2 - CHAIR_TUCK)
+          const seat = { x, z, w: chair.w, d: chair.d, rotation: rect.rotation + Math.PI }
+          const next = build(ctx, placed, [{ piece: desk, rect }, { piece: chair, rect: seat }])
+          if (!next) continue
+          placed = next
+          usePoints.push(offset(seat, -chair.d / 2 - BACK_USE))
+        }
+        if (placed.length > before && usePoints.length >= 2) {
+          out.push({ placed, usePoints: [...usePoints], dropped: [], score: 1000 + placed.length })
+        }
+      }
+    }
+  }
+  return out
+}
+
 function placeWork(ctx: Ctx, pieces: Piece[]): GroupCandidate[] {
   const deskSplit = take(pieces, 'desk')
   const desk = deskSplit.got[0]
@@ -804,6 +837,7 @@ const PLACERS: Record<GroupId, (ctx: Ctx, pieces: Piece[]) => GroupCandidate[]> 
 }
 
 export interface GroupOptions {
+  classroom?: boolean
   /** Floor earlier groups need (`clearanceZones` of what they placed): kept free. */
   keepClear?: Rect[]
   /** The main group's last resort, when it has no arrangement otherwise. */
@@ -823,5 +857,7 @@ export function groupCandidates(group: GroupId, pieces: Piece[], model: RoomMode
     return [[w.midX + w.dirX * t, w.midZ + w.dirZ * t] as Pt]
   })
   const ctx: Ctx = { model, taken, doors: doorEntries(model), windows, keepClear: opts.keepClear ?? [], lastResort: opts.lastResort === true }
-  return PLACERS[group](ctx, pieces).sort((a, b) => b.score - a.score)
+  const candidates = PLACERS[group](ctx, pieces)
+  if (opts.classroom && group === 'work') candidates.push(...classroomRows(ctx, pieces))
+  return candidates.sort((a, b) => b.score - a.score)
 }

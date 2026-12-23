@@ -27,6 +27,8 @@ export function useFlatRooms(aptId: string | null, roomId: string) {
     queryKey: ['apt-rooms', aptId],
     queryFn: () => getRooms(aptId!),
     enabled: !!aptId,
+    // Link placement also waits for a failed initial fetch to settle.
+    notifyOnChangeProps: ['data', 'status'],
     staleTime: 5_000,
   });
   // The first room is fetched by the query's own mount; only a later switch
