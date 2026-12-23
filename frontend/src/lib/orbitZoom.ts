@@ -138,3 +138,14 @@ export function fitRoomDistance(
   const MARGIN = 1.06;
   return (radius / Math.sin(half)) * MARGIN;
 }
+
+/** Keep fog behind the farthest corner of the fitted room. A phone framing
+ * 16 × 14 m can be 38 m from its centre, beyond the old 30 m fog cutoff. */
+export function roomFogRange(
+  room: { W: number; D: number; H: number }, fov: number, aspect: number, topView: boolean,
+): [number, number] {
+  const extent = Math.hypot(room.W, room.D, room.H);
+  const distance = fitRoomDistance(room, fov, aspect);
+  const near = Math.max(topView ? 40 : 12, distance + extent / 2);
+  return [near, near + (topView ? 80 : 18)];
+}

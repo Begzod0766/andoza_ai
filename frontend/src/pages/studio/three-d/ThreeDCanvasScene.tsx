@@ -87,7 +87,7 @@ import type { RenderAspect } from "@/lib/roomCameras";
 import { PanoramaSnap } from "./PanoramaSnap";
 import { SwapButtons, RoomScene } from "./RoomShell";
 import type { RoomSide } from "./constants";
-import { applyUniformZoom, fitRoomDistance } from "@/lib/orbitZoom";
+import { applyUniformZoom, fitRoomDistance, roomFogRange } from "@/lib/orbitZoom";
 import { isRoomVisible, toggleRoomFocus, siblingMarkTap } from "@/lib/roomFocus";
 import { useWallFocusStore } from "@/store/wallFocusStore";
 import { useCameraGoal } from "./useCameraGoal";
@@ -783,6 +783,7 @@ export function ThreeDCanvasScene({
     const f = focusedRoomId ? flatBoxes.find((b) => b.id === focusedRoomId) : null;
     return f ? { W: f.w, D: f.d } : flatBounds(flatBoxes);
   }, [flatBoxes, focusedRoomId]);
+  const [fogNear, fogFar] = roomFogRange({ ...zoomFit, H }, CAMERA_FOV, viewAspect, topView);
   // A wall chip pressed in the design panel turns the camera to face that wall
   // (lib/wallFraming); "Hamma devorlar" — turnTo null — gives the room's framing back.
   // A wall tapped in the view only selects it: the camera stays where the user put it.
@@ -954,7 +955,7 @@ export function ThreeDCanvasScene({
           legitimately sits far back. */}
       <fog
         attach="fog"
-        args={[sceneLightOn ? MOONRISE_FOG_COLOR : "#14171F", topView ? 40 : 12, topView ? 120 : 30]}
+        args={[sceneLightOn ? MOONRISE_FOG_COLOR : "#14171F", fogNear, fogFar]}
       />
 
       {/* Infinite workspace grid — only shown in top-down (Yuqori) view */}

@@ -6,7 +6,7 @@
  * notches only shrank the room into an empty sky.
  */
 import { describe, it, expect } from 'vitest'
-import { applyUniformZoom, fitRoomDistance, pinchMinDistance, uniformZoomSpeed } from '../orbitZoom'
+import { applyUniformZoom, fitRoomDistance, roomFogRange, pinchMinDistance, uniformZoomSpeed } from '../orbitZoom'
 
 /**
  * QA re-check 2026-11-05 R9: a small pinch "flew into the floor".
@@ -147,4 +147,18 @@ describe('fitRoomDistance', () => {
       expect(d).toBeGreaterThan(0)
     }
   })
+})
+
+it.each([320 / 700, 375 / 812, 1710 / 952])('keeps the large catalog room visible at aspect %s', aspect => {
+  const room = { W: 16, D: 14, H: 3 }
+  const farCorner = fitRoomDistance(room, 68, aspect) + Math.hypot(8, 7, 1.5)
+  for (const top of [true, false]) {
+    const [near, far] = roomFogRange(room, 68, aspect, top)
+    expect(near).toBeGreaterThanOrEqual(farCorner)
+    expect(far).toBeGreaterThan(near)
+  }
+})
+
+it('keeps existing fog in a small room at desktop aspect', () => {
+  expect(roomFogRange({ W: 4, D: 3, H: 3 }, 68, 1.6, false)).toEqual([12, 30])
 })
