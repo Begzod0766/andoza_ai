@@ -17,6 +17,12 @@ from app.main import app
 from app.services.llm import BudgetExceededError
 
 
+@pytest.fixture(autouse=True)
+def _no_push_broker():
+    with patch("app.services.push.notify"):
+        yield
+
+
 def _user():
     user = MagicMock()
     user.id = uuid.uuid4()
@@ -320,3 +326,50 @@ class TestUpscaleRoute:
 
         monkeypatch.setattr(render_router.settings, "MYARCHITECT_API_KEY", "")
         assert client.post("/api/v1/render/upscale", json={"render_key": self._key(client)}).status_code == 503
+
+
+@pytest.mark.parametrize("value", ["[]", "{", '{"x":NaN}', '{"x":1e999}'])
+def test_invalid_snapshot_rejected_before_billing(client, value):
+    with patch("app.routers.render.check_and_increment_budget_for", new=AsyncMock()) as budget:
+        assert _post(client, room_snapshot=value).status_code == 422
+        budget.assert_not_awaited()
+
+
+def test_snapshot_forwarded(client):
+    with patch("app.routers.render.check_and_increment_budget_for", new=AsyncMock()), \
+         patch("app.routers.render.upload_file", new=AsyncMock()), \
+         patch("app.routers.render.render_room_image.delay", return_value=MagicMock(id="j")) as delay:
+        assert _post(client, room_snapshot='{"preserveScene":true,"lights":[]}').status_code == 202
+        assert delay.call_args.args[5] == {"preserveScene": True, "lights": []}
+
+
+@pytest.mark.parametrize("suffix", ["source", "snapshot"])
+def test_source_owned_and_unavailable_for_legacy(client, suffix):
+    client.db.scalar.return_value = None
+    url = f"/api/v1/renders/{uuid.uuid4()}/{suffix}"
+    assert client.get(url).status_code == 404
+    query = client.db.scalar.await_args.args[0]
+    sql = str(query)
+    assert "room_renders.user_id =" in sql and "render_sources.user_id =" in sql
+    assert client.user.id in query.compile().params.values()
+    client.db.scalar.return_value = MagicMock(image=b"xyz", content_type="image/png") if suffix == "source" else {"lights": []}
+    res = client.get(url)
+    assert res.status_code == 200
+    assert "no-store" in res.headers["cache-control"]
+    if suffix == "source":
+        assert res.content == b"xyz"
+        assert res.headers["content-type"] == "image/png"
+    else:
+        assert res.json() == {"lights": []}
+
+
+@pytest.mark.parametrize("operation", ["relight", "upscale"])
+def test_variants_inherit_fidelity_from_saved_snapshot(client, operation):
+    client.db.scalar.return_value = {"preserveScene": True}
+    body = {"render_key": f"renders/{client.user.id}/test.jpg", "lighting": "golden_light"}
+    with patch("app.routers.render.check_and_increment_budget_for", new=AsyncMock()), \
+         patch("app.routers.render._render_room_geometry", new=AsyncMock(return_value=None)), \
+         patch(f"app.routers.render.{operation}_render.delay", return_value=MagicMock(id="j")) as delay:
+        res = client.post(f"/api/v1/render/{operation}", json=body)
+    assert res.status_code == 202
+    assert delay.call_args.kwargs["preserve_scene"] is True

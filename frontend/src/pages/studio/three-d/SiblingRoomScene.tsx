@@ -1,3 +1,4 @@
+import { visibleLights } from "@/lib/visibleLights"
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ThreeEvent } from "@react-three/fiber";
 import * as THREE from "three";
@@ -376,8 +377,8 @@ function SiblingFullShell(
           box; the light it casts is what costs, and that is what is left out.
           `LightFixture` is procedural geometry, so this is a few boxes and
           cylinders per fixture. */}
-      {view.lights.map((l) => {
-        const pose = fixturePose(l, lightType(l.type), view.widthM, view.depthM, view.heightM);
+      {visibleLights(view.lights).map((l) => {
+        const pose = fixturePose(l, lightType(l.type), view.widthM, view.depthM, view.heightM, view.designState?.ceiling);
         return (
           <group key={l.id} position={[pose.x, pose.y, pose.z]} rotation={[0, pose.rot, 0]}>
             <LightFixture light={l} on={false} drop={pose.drop} />

@@ -1,3 +1,5 @@
+import { renderSnapshot } from "@/lib/renderSnapshot"
+import { useRenderSource } from "./useRenderSource"
 import { roomWalk } from "@/lib/renderWalk"
 import { useDismissSwipe } from "@/components/studio/StudioDismiss"
 import { RenderLink } from "@/components/studio/RenderLink"
@@ -24,7 +26,7 @@ import { hasDaylight, moodsFor } from "@/lib/daylight"
 type Phase = "idle" | "capturing" | "rendering" | "relighting" | "upscaling" | "done" | "error"
 
 /** One picture the sheet can show: the render itself, or a relit copy of it. */
-interface Version { url: string; key: string; lighting?: LightingMood; /** A 2:1 panorama, to be looked around in rather than looked at. */ panorama?: boolean; /** The 4K copy (3840 px), not the first render. */ upscaled?: boolean }
+interface Version { source?: Blob; sourceId?: string; url: string; key: string; lighting?: LightingMood; /** A 2:1 panorama, to be looked around in rather than looked at. */ panorama?: boolean; /** The 4K copy (3840 px), not the first render. */ upscaled?: boolean }
 
 /** Same origin the API lives on — a stored render comes back relative to it in local dev. */
 function absolute(url: string): string {
@@ -75,6 +77,8 @@ export function RenderSheet({
   roomType?: string | null
   roomName?: string
 }) {
+  const [preserve, setPreserve] = useState(true)
+  const [original, setOriginal] = useState("")
   const [preview, setPreview] = useState("")
   useEffect(() => {
     if (!still) { setPreview(""); return }
@@ -192,6 +196,7 @@ export function RenderSheet({
     setProducts(false)
     pick("")
     setVersions([{
+      sourceId: row.has_source ? row.id : undefined,
       url: absolute(row.url), key: row.key, panorama: row.panorama, upscaled: row.kind === "upscale",
       lighting: (row.lighting as LightingMood | null) ?? undefined,
     }])
@@ -215,6 +220,7 @@ export function RenderSheet({
     setVersions([])
     setActive(0)
     setPhase("capturing")
+    const snapshot = renderSnapshot(preserve, roomType)
     const panorama = !still
     const blob = still ?? await panoramaJpeg()
     if (!blob) {
@@ -231,22 +237,23 @@ export function RenderSheet({
       // The user's own words as they are; an emptied box falls back to the scene's prompt, which
       // also spares the paid description step on the server.
       let sent = prompt
-      if (!sent.trim()) {
+      if (!userEdited.current || !sent.trim()) {
         sent = sceneNow().text
         userEdited.current = false
         setPrompt(sent)
         setGenerated(true)
       }
-      const { job_id } = await createRender(blob, still ? ("Preserve this exact camera angle, framing and layout. " + sent).slice(0, 2000) : sent, roomId)
+      const { job_id } = await createRender(blob, still ? ("Preserve this exact camera angle, framing and layout. " + sent).slice(0, 2000) : sent, roomId, snapshot)
       const outcome = await waitForRender(job_id, controller.signal)
-      const first: Version = { url: absolute(outcome.url), key: outcome.key, panorama }
+      const native4k = preserve && panorama && ((blob as Blob & { captureWidth?: number }).captureWidth ?? 0) >= 3840
+      const first: Version = { upscaled: native4k, source: blob, url: absolute(outcome.url), key: outcome.key, panorama }
       setVersions([first])
       setActive(0)
       setPhase("done")
       // A 360° picture spreads its pixels over the whole room, so the first
       // render is too soft to look around in. The 4K copy is made at once and
       // takes its place — the user can already turn the first one meanwhile.
-      if (panorama) void upscale(first, 1)
+      if (panorama && !native4k) void upscale(first, 1)
     } catch (err) {
       if (controller.signal.aborted) return
       if (promptIfRequired(err)) {
@@ -276,7 +283,7 @@ export function RenderSheet({
       const outcome = await waitForRender(job_id, controller.signal)
       const next: Version = {
         url: absolute(outcome.url), key: outcome.key, lighting: mood,
-        panorama: base.panorama, // a relit panorama is still a panorama
+        source: base.source, sourceId: base.sourceId, panorama: base.panorama, // a relit panorama is still a panorama
       }
       setVersions((v) => [...v, next])
       setActive(versions.length)
@@ -306,7 +313,7 @@ export function RenderSheet({
       const outcome = await waitForRender(job_id, controller.signal)
       const next: Version = {
         url: absolute(outcome.url), key: outcome.key, lighting: base.lighting,
-        panorama: base.panorama, upscaled: true,
+        source: base.source, sourceId: base.sourceId, panorama: base.panorama, upscaled: true,
       }
       setVersions((v) => [...v, next])
       setActive(count)
@@ -329,6 +336,9 @@ export function RenderSheet({
   const moods = moodsFor(LIGHTING_MOODS, daylight)
 
   const dismiss = () => { if (!busy) onOpenChange(false) }
+  const source = useRenderSource(open && done && !busy ? current.url : "", current?.source, current?.sourceId)
+  const showingSource = !!source?.url && original === current?.key
+  const display = showingSource ? source.url : current?.url
   const swipe = useDismissSwipe(dismiss)
   return (
     <Dialog.Root open={open} onOpenChange={next => next ? onOpenChange(true) : dismiss()}>
@@ -381,9 +391,9 @@ export function RenderSheet({
               {done ? (
                 <>
                   {current.panorama ? (
-                    <PanoramaViewer pins={pins} pick={pick} lens={lens} key={current.url} src={current.url} alt={t("render.viewer.nom")} className="h-full w-full" />
+                    <PanoramaViewer pins={pins} pick={pick} lens={lens} key={current.key} src={display} alt={t("render.viewer.nom")} className="h-full w-full" />
                   ) : (
-                    <img src={current.url} alt={t("render.sarlavha")} className="h-full w-full object-contain" />
+                    <img src={display} alt={t("render.sarlavha")} className="h-full w-full object-contain" />
                   )}
                   {phase === "relighting" && (
                     <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-white/70 backdrop-blur-[2px]">
@@ -426,13 +436,24 @@ export function RenderSheet({
               )}
             </div>
 
-            {done && <AiEstimateNote variant="line" className="-mt-2" />}
+            {source && <div className="space-y-2">
+              {source.url && <div className="grid grid-cols-2 gap-1 rounded-2xl bg-gray-100 p-1">
+                {[false, true].map(before => <button key={String(before)} type="button"
+                  aria-pressed={showingSource === before}
+                  onClick={() => setOriginal(before ? current.key : "")}
+                  className="min-h-11 rounded-xl px-2 text-sm font-semibold aria-pressed:bg-brand aria-pressed:text-white">
+                  {t(before ? "renderExperience.source3d" : "renderExperience.output")}
+                </button>)}
+              </div>}
+              <p role="status" className="text-xs text-gray-600">{t("renderExperience." + source.status, { defaultValue: "" })}</p>
+            </div>}
+            {done && !showingSource && <AiEstimateNote variant="line" className="-mt-2" />}
 
             {preview && !done && !busy && <a href={preview} download="andoza-3d.jpg" className={chip + " grid place-items-center"}>{t("renderExperience.saveShot")}</a>}
             {done && !busy && <>
-              <RenderTools cornerRoom={roomWalk} key={current.key} src={current.url} lens={current.panorama ? lens : undefined} />
+              <RenderTools cornerRoom={roomWalk} key={display} src={display} lens={current.panorama ? lens : undefined} />
               <div className="flex gap-2">
-                {current.panorama && <RenderWalk key={current.key} src={current.url} />}
+                {current.panorama && <RenderWalk key={display} src={display} />}
                 {onExplore && <button className={chip + " flex-1"} aria-pressed={products} onClick={() => { setProducts(!products); pick("") }}>{t("renderExperience.items")}</button>}
               </div>
               {onExplore && <details>
@@ -443,7 +464,7 @@ export function RenderSheet({
                 </div>
               </details>}
               {pins && (pins.length ? <RenderProducts key={selected} pins={pins} selected={selected} pick={pick} roomId={roomId} edited={() => onOpenChange(false)} /> : <p>{t("renderExperience.empty")}</p>)}
-              <RenderLink key={"link" + current.key} renderKey={current.key} room={roomId} />
+              {!showingSource && <RenderLink key={"link" + current.key} renderKey={current.key} room={roomId} />}
             </>}
             {done && versions.length > 1 && (
               <div className="flex gap-2 overflow-x-auto" role="tablist" aria-label={t("render.sarlavha")}>
@@ -468,7 +489,7 @@ export function RenderSheet({
             {/* Lighting and quality. The first render is
                 made 4K on its own (see `start`), so the 4K chip here is only
                 for a relit picture, which is not. */}
-            {done && (
+            {done && !showingSource && (
               <details className="border-t border-gray-100">
                 <summary className="cursor-pointer py-3 text-sm font-semibold text-gray-800">{t("render.yoritish")} · 4K</summary>
                 <p className="mb-2 text-xs text-gray-600">{t("renderExperience.lighting")}</p>
@@ -528,6 +549,12 @@ export function RenderSheet({
               </div>
             )}
 
+            {canRender && !busy && <label className="flex min-h-11 items-center gap-3 rounded-xl bg-gray-50 p-3">
+              <input type="checkbox" checked={preserve} onChange={e => setPreserve(e.target.checked)} className="h-5 w-5 shrink-0 accent-brand" />
+              <span className="text-sm font-semibold">{t("renderExperience.preserve")}
+                <span className="block text-xs font-normal text-gray-600">{t(preserve ? "renderExperience.keepHint" : "renderExperience.redrawHint")}</span>
+              </span>
+            </label>}
             {(!done || canRender) && <div>
               <button
                 type="button"
@@ -577,8 +604,8 @@ export function RenderSheet({
             <div className="flex gap-3">
               {done && (
                 <a
-                  href={current.url}
-                  download="render.jpg"
+                  href={display}
+                  download={showingSource ? "studio.jpg" : "render.jpg"}
                   target="_blank"
                   rel="noreferrer"
                   className="flex min-h-[48px] flex-1 items-center justify-center rounded-full border border-gray-200 text-sm font-semibold text-gray-700 transition-colors hover:bg-gray-50"

@@ -1034,13 +1034,18 @@ export default function ThreeDPage() {
     const halfD = (t?.sizeM.d ?? 0.3) / 2;
     const clamp = (v: number, half: number, span: number) =>
       Math.min(Math.max(v, -span / 2 + half), span / 2 - half);
-    useRoomStore.getState().addLight({
+    const light = {
       id: nanoid(),
       type: type as LightTypeId,
       xMm: Math.round((clamp(point.x, halfW, W) + W / 2) * 1000),
       zMm: Math.round((clamp(point.z, halfD, D) + D / 2) * 1000),
       ...(t?.mount === 'wall' ? { wallId: 'A' as const } : {}),
-    });
+    };
+    const state = useRoomStore.getState();
+    const existing = state.lights.find(l => l.type === light.type && l.xMm === light.xMm &&
+      l.zMm === light.zMm && l.wallId === light.wallId);
+    if (existing) selectLight(existing.id);
+    else state.addLight(light);
     openPhasePanel('chiroq');
   }
 

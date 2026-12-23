@@ -1,3 +1,5 @@
+import { buildCeilingParts, ceilingDesign, resolveCeilingSettings } from "@/lib/ceilingDesigns"
+import type { DesignState } from "@/store/types"
 /**
  * 3D bodies for the light fixtures, drawn from the catalog spec.
  *
@@ -38,6 +40,7 @@ export function fixturePose(
   roomW: number,
   roomD: number,
   roomH: number,
+  ceiling?: DesignState["ceiling"],
 ): FixturePose {
   const x = light.xMm / 1000 - roomW / 2
   const z = light.zMm / 1000 - roomD / 2
@@ -64,6 +67,16 @@ export function fixturePose(
   if (t.mount === 'floor') return { x, y: 0, z, rot, drop: 0 }
 
   // Ceiling, recessed and track fixtures all hang from the ceiling plane.
+  // Use the underside of the lowest panel above the anchor. LED strips
+  // are trim, and the open centre of a border still mounts to the slab.
+  if (ceiling) {
+    const design = ceilingDesign(ceiling.design)
+    const parts = buildCeilingParts(design, resolveCeilingSettings(design, ceiling.settings), roomW, roomD, roomH)
+    for (const { kind, size, position } of parts) {
+      if (kind === 'panel' && Math.abs(x - position[0]) <= size[0] / 2 && Math.abs(z - position[2]) <= size[2] / 2)
+        roomH = Math.min(roomH, position[1] - size[1] / 2)
+    }
+  }
   const drop = hangingDropM(light, t, roomH)
   return { x, y: roomH - drop, z, rot, drop }
 }

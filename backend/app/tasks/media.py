@@ -233,6 +233,7 @@ async def _convert_room_scan_object_to_glb(room_id: str, object_index: int, usdz
 )
 def render_room_image(
     self, user_id: str, source_key: str, content_type: str, prompt: str | None, room_id: str | None = None,
+    room_snapshot: dict | None = None,
 ) -> dict:
     """Render a studio screenshot with MyArchitectAI and keep the result.
 
@@ -243,10 +244,10 @@ def render_room_image(
     """
     import asyncio
 
-    return asyncio.run(_render_room_image(user_id, source_key, content_type, prompt, room_id))
+    return asyncio.run(_render_room_image(user_id, source_key, content_type, prompt, room_id, room_snapshot))
 
 
-async def _keep_remote_image(user_id: str, url: str, *, wrap_pad: float | None = None) -> tuple[str, str]:
+async def _keep_remote_image(user_id: str, url: str, *, wrap_pad: float | None = None, fidelity_source: bytes | None = None) -> tuple[str, str]:
     """Copy a provider-hosted image into our storage. The provider's link is not
     ours to keep alive. Returns (storage key, public url). ``wrap_pad`` is the share of
     the width a panorama was padded by before it was rendered (see pano_seam): the
@@ -270,12 +271,16 @@ async def _keep_remote_image(user_id: str, url: str, *, wrap_pad: float | None =
         content = unwrap_padded(content, wrap_pad)
     else:
         content = make_wrap_seamless(content)
+    if fidelity_source is not None:
+        from app.services.render_fidelity import preserve_scene
+        content = preserve_scene(fidelity_source, content)
     return key, await upload_file(content, key, content_type="image/jpeg")
 
 
 async def _save_render(
     user_id: str, *, key: str, url: str, kind: str, room_id: str | None = None,
     lighting: str | None = None, prompt: str | None = None, parent_key: str | None = None, panorama: bool = True,
+    source: bytes | None = None, content_type: str | None = None, room_snapshot: dict | None = None,
 ) -> None:
     """Record a finished picture in ``room_renders`` so the user finds it again.
 
@@ -289,7 +294,7 @@ async def _save_render(
     from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
     from app.config import settings
-    from app.models.room_render import RoomRender
+    from app.models.room_render import RenderSource, RoomRender
 
     engine = None
     try:
@@ -297,16 +302,27 @@ async def _save_render(
         Session = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
         async with Session() as db:
             room_uuid = _uuid.UUID(room_id) if room_id else None
-            if room_uuid is None and parent_key:
+            source_id = None
+            if source is not None and content_type:
+                capture = RenderSource(
+                    user_id=_uuid.UUID(user_id), image=source, content_type=content_type, room_snapshot=room_snapshot,
+                )
+                db.add(capture)
+                await db.flush()
+                source_id = capture.id
+            elif parent_key:
                 parent = (
-                    await db.execute(select(RoomRender).where(RoomRender.key == parent_key))
+                    await db.execute(select(RoomRender).where(
+                        RoomRender.key == parent_key, RoomRender.user_id == _uuid.UUID(user_id),
+                    ).with_for_update())
                 ).scalar_one_or_none()
                 room_uuid = parent.room_id if parent else None
                 if parent:
                     panorama = parent.panorama
+                    source_id = parent.source_id
             db.add(RoomRender(
                 user_id=_uuid.UUID(user_id), room_id=room_uuid, key=key, url=url, kind=kind,
-                lighting=lighting, prompt=prompt, parent_key=parent_key, panorama=panorama,
+                lighting=lighting, prompt=prompt, parent_key=parent_key, panorama=panorama, source_id=source_id,
             ))
             await db.commit()
     except Exception:
@@ -318,6 +334,7 @@ async def _save_render(
 
 async def _render_room_image(
     user_id: str, source_key: str, content_type: str, prompt: str | None, room_id: str | None = None,
+    room_snapshot: dict | None = None,
 ) -> dict:
     from app.core.storage import delete_file, download_file
     from app.services.myarchitect import MyArchitectError, get_myarchitect_client, to_data_uri
@@ -344,8 +361,12 @@ async def _render_room_image(
                 used_prompt = None
 
         result_url = await client.render_interior(render_image, prompt=used_prompt, output_format="jpg")
-        key, url = await _keep_remote_image(user_id, result_url, wrap_pad=wrap_pad)
-        await _save_render(user_id, key=key, url=url, kind="render", room_id=room_id, prompt=used_prompt, panorama=padded is not None)
+        options = {"fidelity_source": source} if room_snapshot and room_snapshot.get("preserveScene") is True else {}
+        key, url = await _keep_remote_image(user_id, result_url, wrap_pad=wrap_pad, **options)
+        await _save_render(
+            user_id, key=key, url=url, kind="render", room_id=room_id, prompt=used_prompt, panorama=padded is not None,
+            source=source, content_type=content_type, room_snapshot=room_snapshot,
+        )
         # Best-effort: the picture is saved and returned either way.
         try:
             from app.services.push import notify
@@ -378,23 +399,24 @@ async def _render_room_image(
     acks_late=False,
     reject_on_worker_lost=False,
 )
-def relight_render(self, user_id: str, render_key: str, lighting: str) -> dict:
+def relight_render(self, user_id: str, render_key: str, lighting: str, preserve_scene: bool = False) -> dict:
     """Relight a finished render (a stored ``renders/{user}/...`` image) with one
     of the interior lighting moods. Not retried, for the same reason as
     ``render_room_image``. The original is kept, so the user can step back."""
     import asyncio
 
-    return asyncio.run(_relight_render(user_id, render_key, lighting))
+    return asyncio.run(_relight_render(user_id, render_key, lighting, preserve_scene))
 
 
-async def _relight_render(user_id: str, render_key: str, lighting: str) -> dict:
+async def _relight_render(user_id: str, render_key: str, lighting: str, preserve_scene: bool = False) -> dict:
     from app.core.storage import download_file
     from app.services.myarchitect import MyArchitectError, get_myarchitect_client, to_data_uri
 
     try:
         source = await download_file(render_key)
         result_url = await get_myarchitect_client().set_atmosphere(to_data_uri(source, "image/jpeg"), lighting)
-        key, url = await _keep_remote_image(user_id, result_url)
+        options = {"fidelity_source": source} if preserve_scene else {}
+        key, url = await _keep_remote_image(user_id, result_url, **options)
         await _save_render(user_id, key=key, url=url, kind="relight", lighting=lighting, parent_key=render_key)
         return {"status": "ok", "key": key, "url": url, "lighting": lighting}
     except MyArchitectError as exc:
@@ -416,7 +438,7 @@ async def _relight_render(user_id: str, render_key: str, lighting: str) -> dict:
     acks_late=False,
     reject_on_worker_lost=False,
 )
-def upscale_render(self, user_id: str, render_key: str) -> dict:
+def upscale_render(self, user_id: str, render_key: str, preserve_scene: bool = False) -> dict:
     """Upscale a finished render to 4K (3840 px on the long side) and keep it.
 
     The original is kept too, so the user can step back. Not retried, for the same
@@ -424,10 +446,10 @@ def upscale_render(self, user_id: str, render_key: str) -> dict:
     """
     import asyncio
 
-    return asyncio.run(_upscale_render(user_id, render_key))
+    return asyncio.run(_upscale_render(user_id, render_key, preserve_scene))
 
 
-async def _upscale_render(user_id: str, render_key: str) -> dict:
+async def _upscale_render(user_id: str, render_key: str, preserve_scene: bool = False) -> dict:
     from app.core.storage import download_file
     from app.services.myarchitect import MyArchitectError, get_myarchitect_client, to_data_uri
 
@@ -436,7 +458,8 @@ async def _upscale_render(user_id: str, render_key: str) -> dict:
         result_url = await get_myarchitect_client().upscale(
             to_data_uri(source, "image/jpeg"), resolution="4k", output_format="jpg",
         )
-        key, url = await _keep_remote_image(user_id, result_url)
+        options = {"fidelity_source": source} if preserve_scene else {}
+        key, url = await _keep_remote_image(user_id, result_url, **options)
         await _save_render(user_id, key=key, url=url, kind="upscale", parent_key=render_key)
         return {"status": "ok", "key": key, "url": url, "resolution": "4k"}
     except MyArchitectError as exc:

@@ -13,6 +13,12 @@ from app.database import get_db
 from app.main import app
 
 
+@pytest.fixture(autouse=True)
+def _no_push_broker():
+    with patch("app.services.push.notify"):
+        yield
+
+
 def _fake_http():
     http = MagicMock()
     http.__aenter__ = AsyncMock(return_value=http)
@@ -88,6 +94,8 @@ def _row(user_id, **over):
     row.prompt = "p"
     row.panorama = True
     row.parent_key = None
+    row.source_id = None
+    row.has_source = False
     row.room_id = uuid.uuid4()
     row.created_at = datetime.now(timezone.utc)
     for k, v in over.items():
@@ -211,3 +219,61 @@ def test_total_requires_independent_room_ownership(client):
         owned.assert_awaited_once_with(row.room_id, client.user.id, client.db)
         assert result.json()["total_uzs"] == 500
         assert row.share_token != "old"
+
+
+@pytest.mark.asyncio
+async def test_private_capture_survives_original_until_last_variant_is_deleted(tmp_path, monkeypatch):
+    from sqlalchemy import select
+    from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
+
+    from app.config import settings
+    from app.models.room_render import RenderSource, RoomRender
+    from app.routers.render import _owned_source, _preserve_scene, delete_render
+    from app.tasks.media import _save_render
+
+    url = f"sqlite+aiosqlite:///{tmp_path / 'history.db'}"
+    monkeypatch.setattr(settings, "DATABASE_URL", url)
+    engine = create_async_engine(url)
+    user = MagicMock(id=uuid.uuid4())
+    try:
+        async with engine.begin() as connection:
+            await connection.run_sync(RenderSource.__table__.create)
+            await connection.run_sync(RoomRender.__table__.create)
+        await _save_render(str(user.id), key="a", url="url", kind="render", source=b"studio",
+                           content_type="image/jpeg", room_snapshot={"preserveScene": True})
+        await _save_render(str(user.id), key="b", url="url", kind="relight", parent_key="a")
+        await _save_render(str(user.id), key="c", url="url", kind="upscale", parent_key="b")
+        async with AsyncSession(engine) as db:
+            a, b, c = (await db.scalars(select(RoomRender).order_by(RoomRender.key))).all()
+            assert a.source_id == b.source_id == c.source_id and a.has_source
+            assert await _preserve_scene(db, user.id, c.key)
+            assert await db.scalar(_owned_source(c.id, uuid.uuid4())) is None
+            with patch("app.routers.render.delete_file", new=AsyncMock()):
+                await delete_render(a.id, user, db)
+                await delete_render(b.id, user, db)
+                assert (await db.scalar(_owned_source(c.id, user.id))).image == b"studio"
+                await delete_render(c.id, user, db)
+                assert await db.scalar(select(RenderSource.id)) is None
+    finally:
+        await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_fidelity_transfers_light_after_seam_and_saves_unmodified_source():
+    from app.tasks import media
+
+    api = MagicMock(render_interior=AsyncMock(return_value="https://cdn/r.jpg"))
+    snapshot = {"preserveScene": True}
+    with patch("app.core.storage.download_file", new=AsyncMock(return_value=b"studio")), \
+         patch("app.core.storage.upload_file", new=AsyncMock(return_value="url")) as upload, \
+         patch("app.core.storage.delete_file", new=AsyncMock()), \
+         patch("app.services.myarchitect.get_myarchitect_client", return_value=api), \
+         patch("app.services.pano_seam.make_wrap_seamless", return_value=b"fixed"), \
+         patch("app.services.render_fidelity.preserve_scene", return_value=b"faithful") as preserve, \
+         patch("httpx.AsyncClient", return_value=_fake_http()), \
+         patch("app.tasks.media._save_render", new=AsyncMock()) as save:
+        await media._render_room_image("u1", "k", "image/jpeg", "oak", room_snapshot=snapshot)
+    preserve.assert_called_once_with(b"studio", b"fixed")
+    assert upload.await_args.args[0] == b"faithful"
+    assert save.await_args.kwargs["source"] == b"studio"
+    assert save.await_args.kwargs["room_snapshot"] == snapshot

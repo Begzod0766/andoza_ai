@@ -34,7 +34,7 @@ from app.models.mebel_offcut import MebelOffcut
 from app.models.order import Order
 from app.models.price_book import PriceBook
 from app.models.room import Room
-from app.models.room_render import RoomRender
+from app.models.room_render import RenderSource, RoomRender
 from app.models.shop_inquiry import ShopInquiry
 from app.models.user import User
 from app.models.user_model import UserModel
@@ -48,7 +48,7 @@ _IDENTITY_FIELDS = ("username", "password_hash", "name", "phone", "google_sub", 
 # Tables whose `user_id` simply moves to the target. Orders, leads and inquiries
 # are closed to guests (registration_required) and moved only as a precaution.
 _OWNED_BY_USER_ID = (
-    Apartment, DraftRoom, FurnitureProject, MebelOffcut, MediaJob, RoomRender, Order, Lead, ShopInquiry,
+    Apartment, DraftRoom, FurnitureProject, MebelOffcut, MediaJob, RenderSource, RoomRender, Order, Lead, ShopInquiry,
 )
 
 
