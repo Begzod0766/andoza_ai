@@ -346,3 +346,15 @@ it.each([
 ])('identifies the catalog item %s', (name, expected) => {
   expect(describePiece({ name })?.one).toBe(expected)
 })
+
+it('names the office and preserves the shop fabric and metal colours', () => {
+  const prompt = buildRenderPrompt(scene({ roomType: 'ofis', furniture: [
+    { name: 'Binafsha naqshli stul', category: 'stul' },
+    { name: 'Mis rangli devor bra', category: 'lampa', placement: 'devor' },
+    { name: 'Yoysimon ko‘k baxmal divan', category: 'divan' },
+  ] }))
+  expect(prompt).toContain('interior of an office')
+  expect(prompt).toContain('purple chair')
+  expect(prompt).toContain('copper wall sconce')
+  expect(prompt).toContain('curved blue velvet sofa')
+})
