@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { MenuHeader } from "@/components/studio/StudioDismiss"
 import { useTranslation } from "react-i18next";
 import { ArrowDownToLine, Camera, Home, PanelLeft, PanelRight, Sparkles, Square } from "lucide-react";
@@ -6,6 +7,7 @@ import { CAMERA_CHOICES, cameraLabel, cameraTitle, RENDER_ASPECTS, type RenderAs
 import { showsEditingCorners } from "./cameraViewChrome";
 
 export interface CameraBarProps extends CameraViewProps {
+  cameraSlot?: HTMLDivElement | null;
   /** Whether the camera button has its list open. */
   listOpen: boolean;
   onToggleList(): void;
@@ -167,7 +169,38 @@ export function CameraBar(p: CameraBarProps) {
   // Spec 2026-12-01: the camera, the AI designer and the lock stand in the header (PhoneTopTools),
   // and the rest of the row under it, away from the thumb — Render is never tapped by accident.
   // Leave the save badge and the retry action below the header unobstructed.
-  const place = `top-16 pt-6 left-3 ${inset}`;
+  const inHeader = p.panorama && !!p.cameraSlot;
+  const place = `top-16 pt-6 left-3 ${inset} ${inHeader ? "max-[680px]:mt-14" : ""}`;
+  const actions = (
+    <>
+        {(p.panorama || p.cameraStation != null) && (
+          <button
+            type="button"
+            onClick={() => p.onPick(p.cameraStation)}
+            className={`${hide} px-2 min-[420px]:px-4 h-11 rounded-full bg-white/95 text-brand text-[12px] min-[420px]:text-[13px] font-bold shadow-lg ring-1 ring-black/5 flex items-center gap-2 whitespace-nowrap`}
+          >
+            <span className="hidden min-[420px]:inline" aria-hidden="true">←</span>
+            {p.panorama ? t("render.kadr.exit_360") : t("render.kadr.exit_camera")}
+          </button>
+        )}
+
+        {p.panorama && (
+          <button
+            onClick={p.onRender360}
+            title={t("render.sarlavha")}
+            aria-label={t("render.nomi_aria")}
+            className={`${hide} pl-2 min-[420px]:pl-3.5 pr-2 h-11 rounded-full bg-brand text-white text-[12px] min-[420px]:text-[13px] font-bold shadow-lg ring-1 ring-brand/40 flex items-center gap-1.5 whitespace-nowrap`}
+          >
+            <Sparkles className="hidden min-[420px]:inline w-4 h-4" aria-hidden />
+            {t("render.nomi")}
+            {/* It costs a credit — said on the button, not only inside the sheet (tester item 7). */}
+            <span className="rounded-full bg-white/20 px-1.5 py-0.5 text-[10px] font-semibold leading-none">
+              {t("render.kredit_belgi")}
+            </span>
+          </button>
+        )}
+    </>
+  );
 
   return (
     <div
@@ -188,16 +221,9 @@ export function CameraBar(p: CameraBarProps) {
       >
 
 
-        {(p.panorama || p.cameraStation != null) && (
-          <button
-            type="button"
-            onClick={() => p.onPick(p.cameraStation)}
-            className={`${hide} px-4 h-12 rounded-full bg-white/95 text-brand text-[13px] font-bold shadow-lg ring-1 ring-black/5 flex items-center gap-2 whitespace-nowrap`}
-          >
-            <span aria-hidden="true">←</span>
-            {p.panorama ? t("render.kadr.exit_360") : t("render.kadr.exit_camera")}
-          </button>
-        )}
+        {inHeader && p.cameraSlot
+          ? createPortal(<div className="panorama-actions flex items-center gap-2">{actions}</div>, p.cameraSlot)
+          : actions}
 
         {/* The pictures already made for this room, from any camera: looking
             at one again must not cost another render. */}
@@ -212,28 +238,6 @@ export function CameraBar(p: CameraBarProps) {
             {t("render.renderlarim")}
             <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-brand text-white text-[11px] leading-5 text-center">
               {p.savedCount}
-            </span>
-          </button>
-        )}
-
-        {/* The picture, once a camera is chosen — and only then, because it is
-            the picture from THAT camera it would make. The 360 camera goes
-            to the render sheet: a paid picture, so «Render · kredit».
-            A fixed one takes its own free still (ViewStillSheet), so
-            «Rasmga olish», and it is asked which shape. One word "Render"
-            for both was the confusion in tester item 7 (spec 2026-12-04). */}
-        {p.panorama && (
-          <button
-            onClick={p.onRender360}
-            title={t("render.sarlavha")}
-            aria-label={t("render.nomi_aria")}
-            className={`${hide} pl-3.5 pr-2 h-12 rounded-full bg-brand text-white text-[13px] font-bold shadow-lg ring-1 ring-brand/40 flex items-center gap-1.5 whitespace-nowrap`}
-          >
-            <Sparkles className="w-4 h-4" aria-hidden />
-            {t("render.nomi")}
-            {/* It costs a credit — said on the button, not only inside the sheet (tester item 7). */}
-            <span className="rounded-full bg-white/20 px-1.5 py-0.5 text-[10px] font-semibold leading-none">
-              {t("render.kredit_belgi")}
             </span>
           </button>
         )}

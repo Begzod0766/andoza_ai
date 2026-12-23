@@ -203,3 +203,18 @@ describe('the reset-view button (⟲)', () => {
     expect(screen.queryByRole('button', { name: "Boshlang'ich ko'rinish" })).toBeNull()
   })
 })
+
+it('places the two 360 actions in the Back button slot and leaves the gallery in the camera row', () => {
+  const cameraSlot = document.createElement('div')
+  const onPick = vi.fn()
+  const onRender360 = vi.fn()
+  const { unmount } = render(<CameraBar {...props({ cameraSlot, panorama: true, cameraStation: null, savedCount: 1, onPick, onRender360 })} />)
+  expect(within(cameraSlot).getAllByRole('button')).toHaveLength(2)
+  fireEvent.click(within(cameraSlot).getByRole('button', { name: i18n.t('render.kadr.exit_360') }))
+  fireEvent.click(within(cameraSlot).getByRole('button', { name: i18n.t('render.nomi_aria') }))
+  expect(onPick).toHaveBeenCalledWith(null)
+  expect(onRender360).toHaveBeenCalledOnce()
+  expect(within(row()).getAllByRole('button')).toHaveLength(1)
+  unmount()
+  expect(cameraSlot.childElementCount).toBe(0)
+})
