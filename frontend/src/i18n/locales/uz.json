@@ -1088,6 +1088,7 @@
       "height_mm": "Bo'yi (mm)",
       "sill_mm": "Pol'dan balandligi (mm)",
       "window_type": "Deraza turi",
+      "slide_amount": "Ochilish darajasi",
       "open_angle": "Ochiq burchak",
       "frame_color": "Rom rangi"
     },

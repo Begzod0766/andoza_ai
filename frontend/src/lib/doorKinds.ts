@@ -100,3 +100,6 @@ export function signedOpenAngle(el: Pick<WallElement, 'openAngle' | 'swing'>): n
 export function doorKindOf(el: Pick<WallElement, 'doorKind'>): DoorKind {
   return el.doorKind ?? 'hinged'
 }
+
+/** Full travel of a sliding panel, or the hinge limit in degrees. */
+export const MAX_SWING = 110

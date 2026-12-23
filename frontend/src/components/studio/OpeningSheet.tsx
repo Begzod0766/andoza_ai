@@ -1,3 +1,4 @@
+import { MAX_SWING } from "@/lib/doorKinds";
 import { DoorModelPicker } from "./DoorModelPicker";
 import { doorModelId } from "@/lib/doorModel";
 import { useEffect, useRef } from "react";
@@ -33,6 +34,7 @@ export function OpeningSheet({
   onPickStyle?: (sel: OpeningSel) => void;
 }) {
   const { t } = useTranslation();
+  const updateElement = useRoomStore(s => s.updateElement);
   const removeElement = useRoomStore((s) => s.removeElement);
   const el = useRoomStore((s) => {
     if (!sel) return undefined;
@@ -50,6 +52,8 @@ export function OpeningSheet({
 
   // The design it has now, named as its ring names it.
   // A shop's door or window picked for it (ShopOpeningPicker) is named as the shop's product.
+  const sliding = el?.doorKind === "sliding" || el?.doorKind === "double_sliding";
+  const angle = el?.openAngle ?? 0;
   const modelId = doorModelId(el?.styleId);
   const modelName = useRoomStore(s => modelId ? s.catalogFurniture.find(f => f.id === modelId)?.name_uz : undefined);
   const styleName = modelName ? modelName : !el ? "" : el.shopMaterialId ? t("studio.dokondan_tanlang")
@@ -110,7 +114,18 @@ export function OpeningSheet({
             </button>
           )}
           <OpeningSizeSteppers wallId={sel.wallId} el={el} variant="rows" />
-          {el.type === "eshik" && !el.bare && <DoorModelPicker wallId={sel.wallId} el={el} />}
+          {el.type === "eshik" && !el.bare && el.doorKind !== "opening" && <>
+            <label className="flex items-center gap-3 px-2 text-sm font-semibold text-gray-800">
+              <span>{t(sliding ? "studio.door.slide_amount" : "studio.door.open_angle")}</span>
+              <input type="range" min={0} max={MAX_SWING} step={1} value={angle}
+                aria-label={t(sliding ? "studio.door.slide_amount" : "studio.door.open_angle")}
+                aria-valuetext={sliding ? Math.round(angle * 100 / MAX_SWING) + "%" : angle + "°"}
+                className="h-11 min-w-0 flex-1 accent-blue-600"
+                onChange={e => updateElement(sel.wallId, el.id, { openAngle: Number(e.target.value) })} />
+              <span className="w-12 text-right tabular-nums">{sliding ? Math.round(angle * 100 / MAX_SWING) + "%" : angle + "°"}</span>
+            </label>
+            <DoorModelPicker wallId={sel.wallId} el={el} />
+          </>}
           <ShopOpeningPicker wallId={sel.wallId} el={el} />
           <div className="flex gap-2 mt-3">
             <button
