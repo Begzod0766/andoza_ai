@@ -38,3 +38,19 @@ def test_wrap_and_upscale_keep_camera():
     assert out.size == guide.size
     assert abs(out.getpixel((0, 50))[0] - out.getpixel((511, 50))[0]) < 15
     assert out.getpixel((100, 50))[0] > out.getpixel((400, 50))[0]
+
+
+def test_matched_edges_retain_local_shading_without_copying_unmatched_lines():
+    # A recessed door beside an empty wall. The provider exaggerates the
+    # recess and invents a white strip on the opposite wall.
+    source = Image.new("RGB", (512, 256), (175, 175, 175))
+    ImageDraw.Draw(source).rectangle((50, 40, 165, 230), (110, 110, 110))
+    guide = source.copy()
+    draw = ImageDraw.Draw(guide)
+    draw.rectangle((50, 40, 165, 230), (72, 72, 72))
+    draw.rectangle((300, 20, 460, 24), "white")
+    out = np.asarray(Image.open(BytesIO(preserve_scene(encoded(source), encoded(guide)))), dtype=float)
+    # The lighter side should not receive the full shadow of the door.
+    assert out[120, 168, 0] > 160
+    assert out[120, 162, 0] < 90
+    assert abs(out[22, 400, 0] - out[28, 400, 0]) < 4
