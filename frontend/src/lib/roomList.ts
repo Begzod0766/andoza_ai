@@ -49,15 +49,25 @@ export function roomShownName(name: string | null | undefined, type: string | nu
 }
 
 export function roomListEntries(
-  rooms: readonly { id: string; name?: string | null; room_type?: string | null; created_at?: string }[] | undefined,
+  rooms: readonly { id: string; name?: string | null; room_type?: string | null; created_at?: string; state?: unknown }[] | undefined,
   currentId: string,
 ): RoomListEntry[] {
   // One room is the whole project; there is nowhere else to go.
   if (!rooms || rooms.length < 2) return []
-  // Keep the server order for legacy lists without creation dates.
-  const ordered = rooms.every(r => Number.isFinite(Date.parse(r.created_at ?? '')))
-    ? [...rooms].sort((a, b) => Date.parse(a.created_at!) - Date.parse(b.created_at!) || a.id.localeCompare(b.id))
-    : rooms
+  // The rooms endpoint currently supplies positions but no creation dates.
+  // Walk outwards from the flat origin. Leave unplaced rooms in stable server order.
+  const distance = (state: unknown) => {
+    const pos = (state as { layoutPos?: { x?: number; z?: number } } | null)?.layoutPos
+    return pos && typeof pos.x === 'number' && typeof pos.z === 'number'
+      ? Math.hypot(pos.x, pos.z) : Infinity
+  }
+  const dated = rooms.every(r => Number.isFinite(Date.parse(r.created_at ?? '')))
+  const ordered = [...rooms].sort((a, b) => {
+    if (dated) return Date.parse(a.created_at!) - Date.parse(b.created_at!) || a.id.localeCompare(b.id)
+    const left = distance(a.state)
+    const right = distance(b.state)
+    return left === right ? 0 : left - right
+  })
   const names = ordered.map((r) => roomShownName(r.name, r.room_type))
   const total = new Map<string, number>()
   for (const n of names) total.set(n, (total.get(n) ?? 0) + 1)
