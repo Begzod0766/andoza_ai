@@ -40,7 +40,7 @@ import {
   halfExtentsToBounds,
   worldToPlan, planToWorld, type RoomBounds, type PlanPoint,
 } from "@/lib/furnitureBounds";
-import { extractSceneInfo } from "@/lib/modelConverter";
+import { catalogScale } from "@/lib/catalogScale";
 import {
   partKeyFor, resolvePartKey, resolvePartFromMesh, partLabel,
   applyHiddenParts, hasMeshesOutsidePart, setPartHighlight, exportPartToGlb,
@@ -76,7 +76,7 @@ type AnyFurnitureEntry = {
   hasTextures?: boolean
   /** Do'kon catalog models arrive with no known native unit — scale/sizeM
    *  above are placeholders. The real values are auto-detected from the
-   *  loaded GLB's own geometry (extractSceneInfo) the first time it renders,
+   *  loaded GLB's own geometry (catalogScale) the first time it renders,
    *  same as a freshly-imported user model. */
   autoScale?: boolean
   /** Do'kon catalog models: how far the GLB is turned about +Y so its back is
@@ -260,10 +260,10 @@ export function FurnitureItem({ item }: { item: PlacedFurniture }) {
   const roomGeometry = useRoomStore((st) => st.geometry);
 
   // A do'kon catalog model has no authored scale — detect it from the loaded
-  // GLB's own geometry, same heuristic a fresh user import goes through.
+  // GLB's own geometry, using consistent catalog dimensions when available.
   const autoScale = useMemo(() => {
     if (!entry?.autoScale) return null
-    try { return extractSceneInfo(cloned, bounds).scale } catch { return 1 }
+    try { return catalogScale(cloned, entry, bounds) } catch { return 1 }
   }, [entry, cloned, bounds])
 
   useLayoutEffect(() => {
@@ -497,7 +497,7 @@ export function DraggableFurnitureItem({
   const { w: geomHW, d: geomHD } = turnedSize({ w: rawHW, d: rawHD }, modelYaw)
 
   // A do'kon catalog model has no authored scale — detect it from the loaded
-  // GLB's own geometry, same heuristic a fresh user import goes through.
+  // GLB's own geometry, using consistent catalog dimensions when available.
   const ceilingHeight = useRoomStore((st) => st.ceilingHeight)
   const roomGeometry = useRoomStore((st) => st.geometry)
   // The model's own scale, brought under the ceiling when it is taller than the room
@@ -505,7 +505,7 @@ export function DraggableFurnitureItem({
   const effScale = useMemo(() => {
     const base = (() => {
       if (!entry?.autoScale) return entry?.scale ?? 1
-      try { return extractSceneInfo(cloned, bounds).scale } catch { return 1 }
+      try { return catalogScale(cloned, entry, bounds) } catch { return 1 }
     })()
     return ceilingFitScale(base, geomHH * 2, ceilingHeight)
   }, [entry, cloned, bounds, geomHH, ceilingHeight])
@@ -616,8 +616,8 @@ export function DraggableFurnitureItem({
   const so = item.scaleOverride ?? 1
   const s = effScale * so
   const yOff = yOffUnit * s
-  // A do'kon catalog model's sizeM.h is an unset placeholder (0) — the real
-  // geometry height (geomHH, doubled) times scale is the only true source.
+  // For shop uploads use the actual scaled model height, since the listed
+  // height may be missing or rounded.
   const modelH = entry.autoScale ? geomHH * 2 * s : (entry.sizeM.h ?? 1) * so
   const buttonH = modelH + 0.18
   const btnActive = isDragging

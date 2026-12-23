@@ -51,6 +51,7 @@ from app.services.smeta.floors import (
     _galtel_line,
     _galtel_work_line,
     _install_work_lines,
+    _door_model_lines,
     _opening_product_lines,
     _tile_lines,
 )
@@ -380,6 +381,7 @@ def compute_estimate(
     # 3c. The shop doors and windows picked for the openings (2026-12-14) and fitting the room's
     # doors and windows (2026-12-05), whatever the stage.
     lines.extend(_opening_product_lines(room, materials_map))
+    lines.extend(_door_model_lines(room, catalog))
     lines.extend(_install_work_lines(room))
 
     # ------------------------------------------------------------------ #

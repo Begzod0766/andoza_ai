@@ -17,7 +17,7 @@ import { withOriginalFallback } from '@/lib/modelFallback'
 import { FURNITURE_CATALOG, catalogToFurnitureEntry, type FurnitureCatalogEntry, type ResolvedCatalogEntry } from '@/lib/furnitureCatalog'
 import type { PlacedFurniture, UserFurnitureEntry } from '@/store/roomStore'
 import type { CatalogFurniture } from '@/lib/api'
-import { extractSceneInfo } from '@/lib/modelConverter'
+import { catalogScale } from '@/lib/catalogScale'
 import { FurnitureSymbol } from '@/lib/catalogIcons'
 import { rectHull, type Hull } from '@/lib/modelFootprint'
 import { topViewOutline, topViewPoints, type Poly, type TopView } from '@/lib/modelTopView'
@@ -179,11 +179,10 @@ function ModelSymbol(props: ShapeProps) {
     [scene, entry.modelPath, modelYaw],
   )
   // A do'kon catalog model has no authored scale — detect it from the same
-  // loaded geometry the outline was just traced from, same heuristic a fresh
-  // user import goes through (see extractSceneInfo).
+  // loaded geometry the outline was just traced from, using the same catalogScale as 3D.
   const effEntry = useMemo(() => {
     if (!('autoScale' in entry) || !entry.autoScale) return entry
-    try { return { ...entry, scale: extractSceneInfo(scene as THREE.Object3D).scale } }
+    try { return { ...entry, scale: catalogScale(scene as THREE.Object3D, entry) } }
     catch { return entry }
   }, [entry, scene])
   if (view.outline.length === 0) return <BoxSymbol {...props} />

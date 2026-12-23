@@ -82,3 +82,34 @@ def test_a_product_not_sold_by_the_piece_is_ignored():
 def test_no_pick_leaves_the_estimate_as_it_was():
     room = _room({"A": [_door()], "B": [_win()]})
     assert not any(k.startswith(("Eshik:", "Deraza:")) for k in _lines(room, {}))
+
+
+def test_door_glb_is_loaded_and_priced_per_leaf_only_for_live_shop_models():
+    from uuid import UUID
+    from app.services.estimate_catalog import _placed_furniture_uuids
+    from app.services.smeta import furniture_catalog_key
+
+    style = "glb:" + DOOR_ID
+    room = _room({"A": [_door(style_id=style), _door(style_id=style, door_kind="double_hinged")],
+                  "B": [_door(style_id=style, bare=True), _door(style_id=style, door_kind="opening")],
+                  "C": [_win(style_id=style), _door(style_id=style, shop_material_id=DOOR_ID)],
+                  "D": [_door(style_id="glb:bad"), _door(style_id=style, door_kind="double_sliding")]})
+    assert _placed_furniture_uuids(room) == {UUID(DOOR_ID)}
+    model = SimpleNamespace(category="eshik", is_active=True, status="approved", glb_key="door.glb",
+                            price_uzs=750000, name_uz="Oq GLB",
+                            store=SimpleNamespace(name="Salon", status="approved", is_active=True))
+
+    def lines():
+        est = compute_estimate(room, {DOOR_ID: DOOR}, {}, current_state="tayyor",
+                               catalog={furniture_catalog_key(DOOR_ID): model})
+        return {line.label: line for line in est.lines}
+
+    line = lines()["Eshik: Oq GLB"]
+    assert (line.qty, line.subtotal_uzs, line.store_name) == (5, 3750000, "Salon")
+    assert lines()["Eshik: MDF eshik Oq"].qty == 1
+    for obj, field, value in [(model, "price_uzs", None), (model, "status", "pending"),
+                              (model, "category", "stol"), (model.store, "is_active", False)]:
+        original = getattr(obj, field)
+        setattr(obj, field, value)
+        assert "Eshik: Oq GLB" not in lines()
+        setattr(obj, field, original)

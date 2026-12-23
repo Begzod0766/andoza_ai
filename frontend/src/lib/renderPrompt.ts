@@ -175,7 +175,7 @@ interface Noun { re: RegExp; one: string; many?: string; shape: Shape; kind?: Ki
 
 /**
  * What a catalogue name is, in English. First match wins, so the specific forms come before the
- * general ones ("burchak divan" before "divan", "TV tumba" before "televizor"). Names are the
+ * general ones ("burchak(?:li)?(?: \w+)? divan" before "divan", "TV tumba" before "televizor"). Names are the
  * prod catalogue's (2026-12-12): Uzbek, often with a brand or model code.
  */
 const NOUNS: Noun[] = [
@@ -197,7 +197,7 @@ const NOUNS: Noun[] = [
   { re: /mikroto.?lqin/, one: 'microwave', shape: 'none' },
   { re: /plita/, one: 'cooker', shape: 'none' },
   { re: /duxovka/, one: 'built-in oven', shape: 'none' },
-  { re: /muzlatgich|xolodilnik|fridge/, one: 'fridge', shape: 'none' },
+  { re: /muzlatgich|sovutgich|sovutkich|xolodilnik|fridge|refrigerator/, one: 'fridge', shape: 'none' },
   { re: /oshxona bufeti|bufet/, one: 'kitchen sideboard', shape: 'straight' },
   { re: /osma shkaf/, one: 'wall cabinet', shape: 'straight' },
   // Bathroom.
@@ -210,13 +210,13 @@ const NOUNS: Noun[] = [
   { re: /oynali shkafcha/, one: 'mirrored bathroom cabinet', shape: 'straight' },
   // Other appliances.
   { re: /konditsioner/, one: 'wall-mounted air conditioner', shape: 'none' },
-  { re: /tv tumba|tumba(?!ch)/, one: 'TV stand', shape: 'straight' },
+  { re: /tv tumba|tumba(?!ch|li)/, one: 'TV stand', shape: 'straight' },
   { re: /televizor|\btv\b/, one: 'flat-screen TV', shape: 'none' },
   { re: /trelyaj/, one: 'dressing table with a mirror', many: 'dressing tables with mirrors', shape: 'none' },
   { re: /ko.?zgu|mirror/, one: 'mirror', shape: 'rect' },
   // Seating.
   { re: /p shaklidagi divan/, one: 'U-shaped sofa', shape: 'straight' },
-  { re: /burchak divan/, one: 'L-shaped corner sofa', shape: 'straight' },
+  { re: /burchak(?:li)?(?: \w+)? divan/, one: 'L-shaped corner sofa', shape: 'straight' },
   { re: /modulli divan/, one: 'modular sofa', shape: 'straight' },
   { re: /kreslo-krovat/, one: 'chair bed', shape: 'straight' },
   { re: /bir kishilik divan/, one: 'single-seat sofa', shape: 'straight' },
@@ -230,7 +230,12 @@ const NOUNS: Noun[] = [
   { re: /bolalar karavot/, one: "child's bed", many: "children's beds", shape: 'rect' },
   { re: /ikki kishilik karavot/, one: 'double bed', shape: 'rect' },
   { re: /karavot|bed/, one: 'bed', shape: 'rect' },
+  // Toys.
+  { re: /o.?rdakcha/, one: 'toy duck', shape: 'none' },
+  { re: /qo.?g.?irchoq/, one: 'doll', shape: 'none' },
+  { re: /quyoncha/, one: 'toy rabbit', shape: 'none' },
   // Tables.
+  { re: /burchakli ish stoli/, one: 'L-shaped desk', shape: 'none' },
   { re: /jurnal|kofe|coffee/, one: 'coffee table', shape: 'rect' },
   { re: /\bish stoli|yozuv|parta|desk/, one: 'desk', shape: 'rect' },
   { re: /muzokara/, one: 'meeting table', shape: 'rect' },
@@ -530,15 +535,27 @@ export function buildRenderPrompt(scene: PromptScene): string {
 function openingsPhrase(walls: Wall[]): string {
   let windows = 0
   let doors = 0
+  let balconies = 0
+  let passages = 0
+  let customLeaf = false
   for (const w of walls) for (const e of w.elements ?? []) {
     if (e.type === 'deraza') windows++
-    else if (e.type === 'eshik') doors++
+    else if (e.type === 'balkon') balconies++
+    else if (e.type === 'eshik') {
+      if (e.doorKind === 'opening') passages++
+      else {
+        doors++
+        if (e.styleId?.startsWith('glb:')) customLeaf = true
+      }
+    }
   }
   const parts = [
     ...(windows ? [counted(windows, 'window', 'windows')] : []),
     ...(doors ? [counted(doors, 'door', 'doors')] : []),
+    ...(balconies ? [counted(balconies, 'glazed balcony door', 'glazed balcony doors')] : []),
+    ...(passages ? [counted(passages, 'open passage without a door', 'open passages without doors')] : []),
   ]
-  return listPhrase(parts)
+  return listPhrase(parts) + (customLeaf ? ', preserve visible door leaf designs, glazing, handle sides and opening angles' : '')
 }
 
 // ─── From the store ───────────────────────────────────────────────────────────

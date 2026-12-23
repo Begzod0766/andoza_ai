@@ -151,6 +151,23 @@ def _openings(room: "Room"):
                 yield el
 
 
+def door_model_counts(room: "Room") -> dict[str, int]:
+    """A shop GLB represents one leaf. Shared openings are billed by their owner."""
+    counts: dict[str, int] = {}
+    for el in _openings(room):
+        if el.get("type") != "eshik" or el.get("bare") or el.get("shop_material_id"):
+            continue
+        kind = el.get("door_kind")
+        style = el.get("style_id")
+        if kind == "opening" or not isinstance(style, str) or not style.startswith("glb:"):
+            continue
+        key = _uuid_text(style[4:])
+        if key:
+            leaves = 2 if kind in ("double_hinged", "double_sliding") else 1
+            counts[key] = counts.get(key, 0) + leaves
+    return counts
+
+
 def opening_product_ids(room: "Room") -> list[str]:
     """The shop doors and windows picked for the room's openings (the element's
     ``shop_material_id``, set by the studio's «Do'kondan tanlang», 2026-12-14)."""

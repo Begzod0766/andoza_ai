@@ -326,3 +326,23 @@ describe('source fidelity', () => {
     expect(buildRenderPrompt(scene({ furniture: [{ name: 'XYZ-001' }] }))).not.toContain('empty room')
   })
 })
+
+it('distinguishes balcony glazing, doorless passages and visible GLB leaves', () => {
+  const roomWalls = bareWalls()
+  roomWalls[0].elements = [opening('balkon'), { ...opening('eshik'), doorKind: 'opening' },
+    { ...opening('eshik'), styleId: 'glb:custom' }]
+  const prompt = buildRenderPrompt(scene({ walls: roomWalls }))
+  expect(prompt).toContain('one glazed balcony door')
+  expect(prompt).toContain('one open passage without a door')
+  expect(prompt).toContain('one door')
+  expect(prompt).toContain('handle sides and opening angles')
+  expect(prompt).not.toContain('glb:')
+})
+
+it.each([
+  ['Keng sovutgich', 'fridge'], ['Ikki tumbali ish stoli', 'rectangular desk'],
+  ['Burchakli ish stoli', 'L-shaped desk'], ['Burchakli qora divan', 'black L-shaped corner sofa'],
+  ['Sariq o‘rdakcha', 'yellow toy duck'], ['Qo‘g‘irchoq', 'doll'], ['Oq quyoncha', 'white toy rabbit'],
+])('identifies the catalog item %s', (name, expected) => {
+  expect(describePiece({ name })?.one).toBe(expected)
+})

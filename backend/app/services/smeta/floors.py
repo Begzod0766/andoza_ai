@@ -29,7 +29,8 @@ from app.services.smeta.helpers import (
     _tile_boxes,
     _to_metres,
 )
-from app.services.smeta.tiles import _floor_tile_size, _openings, _tile_stand_in, _uuid_text
+from app.services.smeta.furniture import furniture_catalog_key
+from app.services.smeta.tiles import door_model_counts, _floor_tile_size, _openings, _tile_stand_in, _uuid_text
 from app.services.smeta.finishes import _laminate_lines, _skirting_lines
 
 if TYPE_CHECKING:
@@ -194,6 +195,25 @@ def _install_work_lines(room: "Room") -> list[ComputedLine]:
 # Which shop category an opening takes: a door a door; a window or a balcony door (a glazed
 # unit, as _WINDOW_LIKE fits it) a window.
 _OPENING_PRODUCT = {"eshik": ("eshik", "Eshik"), "deraza": ("deraza", "Deraza"), "balkon": ("deraza", "Deraza")}
+
+
+def _door_model_lines(room: "Room", catalog: dict | None) -> list[ComputedLine]:
+    lines = []
+    for key, qty in door_model_counts(room).items():
+        model = (catalog or {}).get(furniture_catalog_key(key))
+        if (not model or model.category != "eshik" or not model.is_active
+                or model.status != "approved" or not model.glb_key
+                or not model.store or not model.store.is_active or model.store.status != "approved"
+                or not model.price_uzs or model.price_uzs < 0):
+            continue
+        price = int(model.price_uzs)
+        lines.append(_make_line(
+            label=f"Eshik: {model.name_uz}",
+            formula=f"{qty} dona × {price:,} so'm".replace(",", " "),
+            qty=qty, unit="dona", price_uzs=price, category="eshik_deraza",
+            **_source(model),
+        ))
+    return lines
 
 
 def _opening_product_lines(room: "Room", materials_map: "dict[str, Material] | None") -> list[ComputedLine]:
