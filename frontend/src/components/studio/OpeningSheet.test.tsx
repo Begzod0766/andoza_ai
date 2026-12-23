@@ -74,7 +74,8 @@ describe('OpeningSheet', () => {
 
   it('a door has no sill stepper', () => {
     render(<OpeningSheet sel={{ wallId: 'B', elId: 'd1' }} onClose={() => {}} onMove={() => {}} />)
-    expect(screen.getByRole('heading').textContent).toBe('Eshik · Devor B')
+    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Eshik · Devor B')
+    expect(screen.getByRole('heading', { level: 3, name: '3D eshiklar' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Poldan balandlik/i })).toBeNull()
   })
 
