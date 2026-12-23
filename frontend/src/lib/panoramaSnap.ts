@@ -39,7 +39,7 @@ export async function panoramaJpeg(): Promise<Blob | null> {
   let last: Blob | null = null
   for (const q of QUALITIES) {
     last = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', q))
-    if (last && last.size <= MAX_BYTES) return last
+    if (last && last.size <= MAX_BYTES) return Object.assign(last, { captureWidth: canvas.width })
   }
   return last && last.size <= MAX_BYTES ? last : null
 }

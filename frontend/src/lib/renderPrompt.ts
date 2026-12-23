@@ -20,7 +20,7 @@ import { isHidden } from '@/lib/ownedItems'
 import type { TextureProfile } from '@/lib/textureColour'
 import { guessRoomType, isRoomType } from '@/lib/roomType'
 import { hasDaylight } from '@/lib/daylight'
-import { resolveWallCovering, type DesignState, type PlacedFurniture, type PlacedLight, type Wall, type WallCovering } from '@/store/types'
+import { resolveWallPanel, resolveWallCovering, type DesignState, type PlacedFurniture, type PlacedLight, type Wall, type WallCovering } from '@/store/types'
 
 /** The backend's `_MAX_PROMPT_CHARS` (routers/render.py) and the textarea's maxLength. */
 export const MAX_PROMPT_CHARS = 2000
@@ -32,7 +32,7 @@ export const PROMPT_LIGHTING = 'bright natural daylight from the windows, well-l
 
 /** The same, for a room with no window or balcony door (lib/daylight): told "daylight from the
  *  windows", the service painted window-shaped sun patches on its walls (prod, 2026-12-21). */
-export const PROMPT_LIGHTING_NO_DAYLIGHT = 'lit by the ceiling lights and lamps, well-lit, bright and even indoor light'
+export const PROMPT_LIGHTING_NO_DAYLIGHT = 'bright even indirect indoor illumination from existing sources only'
 
 /** Added to the guards for a room with no window or balcony door. */
 export const PROMPT_NO_DAYLIGHT_GUARD = 'no windows, no sunlight patches on the walls or floor'
@@ -40,6 +40,10 @@ export const PROMPT_NO_DAYLIGHT_GUARD = 'no windows, no sunlight patches on the 
 /** Always last: what the service kept getting wrong (render review 2026-12-12). */
 export const PROMPT_GUARDS =
   'straight walls and straight furniture edges as in the image, keep the exact furniture and fixtures shown, '
+  + 'copy the source panorama exactly, preserve each wallpaper motif, colour, repeat size and orientation on its own wall, '
+  + 'retain the floor texture and joints, trims, panels, doors and handles, '
+  + 'match every object and fitting in shape, size, material, colour, position and quantity, '
+  + 'preserve blank ceiling areas, never move, remove or duplicate objects, '
   + 'no added furniture, no added lights, no added appliances, no ceiling fan'
 
 /** One piece in the room, as the prompt needs it. */
@@ -60,7 +64,7 @@ export interface PromptScene {
   walls: Wall[]
   designState: DesignState
   furniture: PromptPiece[]
-  lights: Pick<PlacedLight, 'type' | 'xMm' | 'zMm' | 'wallId'>[]
+  lights: Pick<PlacedLight, 'type' | 'xMm' | 'zMm' | 'wallId' | 'wallHM' | 'rotation' | 'dropM' | 'off'>[]
   /** The average colour of each photo covering (texture url → hex), sampled from the image
    *  (`lib/textureColour`). A papered wall's own `color` is a white tint, so without this the
    *  prompt said only "wallpaper" and the service picked dark grey paper (renders 2026-12-13). */
@@ -318,8 +322,9 @@ const DISTINCT_STD = 12
 /** «warm light grey wallpaper with a subtle taupe and off-white pattern», from the photo. */
 function paperWords(p: TextureProfile): string {
   const base = colourWord(p.base) ?? ''
-  if (p.std < PLAIN_STD) return `plain ${base} wallpaper`.replace(/\s+/g, ' ')
-  const inks = [...new Set([colourWord(p.dark), colourWord(p.light)])].filter((w): w is string => !!w && w !== base)
+  const accents = (p.accents ?? []).map(colourWord).filter(w => w && w !== base)
+  if (p.std < PLAIN_STD && !accents.length) return `plain ${base} wallpaper`.replace(/\s+/g, ' ')
+  const inks = [...new Set([...accents, colourWord(p.dark), colourWord(p.light)])].filter((w): w is string => !!w && w !== base)
   const strength = p.std < DISTINCT_STD ? 'subtle' : 'distinct'
   return `${base} wallpaper with a ${strength} ${inks.length ? inks.join(' and ') : 'tone-on-tone'} pattern`.trim()
 }
@@ -354,7 +359,12 @@ function wallsPhrase(walls: Wall[], ds: DesignState, textureColours?: Record<str
   const ids = walls.length ? walls.map((w) => w.id) : ['ALL']
   const groups = new Map<string, number>()
   for (const id of ids) {
-    const words = wallWords(resolveWallCovering(ds.wallCoverings, id), textureColours, textureProfiles)
+    const panel = resolveWallPanel(ds.wallPanels, id)
+    let words = wallWords(resolveWallCovering(ds.wallCoverings, id), textureColours, textureProfiles)
+    if (panel?.enabled) {
+      const orientation = panel.rotation === 90 ? 'horizontal' : 'vertical'
+      words += ` and ${orientation} ${colourWord(panel.color) ?? ''} decorative wall panels`
+    }
     groups.set(words, (groups.get(words) ?? 0) + 1)
   }
   const sorted = [...groups.entries()].sort((a, b) => b[1] - a[1])
@@ -363,8 +373,11 @@ function wallsPhrase(walls: Wall[], ds: DesignState, textureColours?: Record<str
   const parts = [`${rest.length ? '' : 'all '}walls ${verb(main[0])}`.trim()]
   for (const [words, n] of rest) parts.push(`${counted(n, 'wall', 'walls')} ${verb(words)}`)
 
-  const panels = ds.wallPanels && Object.values(ds.wallPanels).some((p) => p?.enabled)
-  if (panels) parts.push('decorative wall panels')
+  const trim = (name: string, state: DesignState['skirting']) =>
+    [colourWord(state?.color), state?.id === 'tekis' ? 'plain' : '', name,
+      state?.heightMm ? `${state.heightMm} mm high` : ''].filter(Boolean).join(' ')
+  parts.push(ds.skirting === null ? 'no skirting' : trim('skirting board', ds.skirting))
+  parts.push(ds.cornice ? trim('ceiling cornice', ds.cornice) : 'no cornice')
   for (const b of ds.backsplashes ?? []) {
     const c = colourWord(b.color)
     parts.push(`${c ? `${c} ` : ''}${b.material === 'skinali' ? 'glass' : 'tile'} kitchen backsplash`)
@@ -382,10 +395,16 @@ const FLOOR_WORDS: Record<string, string> = {
   parquet: 'wooden parquet floor', laminate: 'wood laminate floor', tile: 'large-format tile floor', concrete: 'polished concrete floor',
 }
 
-function floorPhrase(ds: DesignState): string {
+function floorImage(ds: DesignState) {
+  return ds.floorPattern ? ds.floorPattern.settings?.textureUrl : ds.floorTexture
+}
+
+function floorPhrase(ds: DesignState, profiles: PromptScene['textureProfiles']): string {
   // Never picked: the Studio draws a plain placeholder, not planks (designState.floorConfigured).
-  if (ds.floorConfigured === false) return 'plain neutral floor'
-  const base = FLOOR_WORDS[ds.floorType] ?? 'floor'
+  if (!ds.floorPattern && !ds.floorTexture && ds.floorConfigured === false) return 'plain neutral floor'
+  const url = floorImage(ds)
+  const colour = (url && colourWord(profiles?.[url]?.base)) || colourWord(ds.floorPattern?.settings?.baseColor)
+  const base = [colour, FLOOR_WORDS[ds.floorType] ?? 'floor'].filter(Boolean).join(' ')
   const pattern = ds.floorPattern?.id ? PATTERN_WORDS[ds.floorPattern.id] : undefined
   return pattern ? `${pattern} ${base}` : base
 }
@@ -437,7 +456,8 @@ function distinctLights(lights: PromptScene['lights']): PromptScene['lights'] {
   const out: PromptScene['lights'] = []
   for (const l of lights) {
     const dup = out.some((o) => (o.type ?? 'ceiling') === (l.type ?? 'ceiling')
-      && Math.hypot(o.xMm - l.xMm, o.zMm - l.zMm) < 100 && o.wallId === l.wallId)
+      && o.xMm === l.xMm && o.zMm === l.zMm && o.wallId === l.wallId
+      && o.wallHM === l.wallHM && o.rotation === l.rotation && o.dropM === l.dropM)
     if (!dup) out.push(l)
   }
   return out
@@ -449,14 +469,17 @@ function distinctLights(lights: PromptScene['lights']): PromptScene['lights'] {
 export function buildRenderPrompt(scene: PromptScene): string {
   const ds = scene.designState
   const type = (isRoomType(scene.roomType) ? scene.roomType : null) ?? guessRoomType(scene.roomName ?? '')
-  const room = (type && ROOM_WORDS[type]) || 'room'
+  // A legacy room name can survive a complete redesign. Do not invite
+  // bathroom fixtures into a furnished lounge, even if a basin remains.
+  const mixedUse = type === 'hammom' && scene.furniture.some(f => /divan|sofa|karavot|coffee table|jurnal stoli/i.test(f.name))
+  const room = (!mixedUse && type && ROOM_WORDS[type]) || 'room'
 
   const pieces = scene.furniture.map(describePiece).filter((d): d is Described => !!d)
   const furniture = pieces.filter((d) => d.kind !== 'light')
   const catalogLights = pieces.filter((d) => d.kind === 'light')
 
   const lights = distinctLights(scene.lights).map((l) => {
-    const word = lightWord(l.type ?? 'ceiling', type)
+    const word = (l.off ? 'unlit ' : '') + lightWord(l.type ?? 'ceiling', mixedUse ? null : type)
     return { one: word, many: pluralize(word), ceiling: onCeiling(l.type ?? 'ceiling') }
   })
   const ceilingLights = [...lights.filter((l) => l.ceiling), ...catalogLights.filter((l) => l.ceiling)]
@@ -466,7 +489,7 @@ export function buildRenderPrompt(scene: PromptScene): string {
   const settings = resolveCeilingSettings(design, ds.ceiling?.settings)
   const ceilingColour = colourWord(settings.color) ?? 'white'
   const glossy = design.id === 'stretch' && settings.finish === 'glossy' ? 'glossy ' : ''
-  const strip = design.uses.includes('strip') && settings.strip ? ' with a hidden LED strip' : ''
+  const strip = design.uses.includes('strip') && settings.strip ? ' with a concealed perimeter LED strip (edge glow only)' : ''
   const fixtures = ceilingLights.length
     ? ` with only ${listPhrase(tally(ceilingLights))}`
     : ' with no light fixtures'
@@ -477,23 +500,30 @@ export function buildRenderPrompt(scene: PromptScene): string {
     `photorealistic interior of a ${room}`,
     daylight ? PROMPT_LIGHTING : PROMPT_LIGHTING_NO_DAYLIGHT,
     wallsPhrase(scene.walls, ds, scene.textureColours, scene.textureProfiles),
-    floorPhrase(ds),
+    floorPhrase(ds, scene.textureProfiles),
     ceiling,
     ...(otherLights.length ? [listPhrase(tally(otherLights))] : []),
   ]
   const openings = openingsPhrase(scene.walls)
   if (openings) head.push(openings)
 
-  const items = furniture.length ? tally(furniture) : ['empty room with no furniture']
+  const items = tally(furniture)
+  const unknown = scene.furniture.length - pieces.length
+  if (unknown) items.push(counted(unknown, 'other object as pictured', 'other objects as pictured'))
+  if (!items.length) items.push('empty room with no furniture')
   const tail = daylight ? PROMPT_GUARDS : `${PROMPT_GUARDS}, ${PROMPT_NO_DAYLIGHT_GUARD}`
 
   // The furniture list is what grows; drop from its end until the whole fits. Every other part
   // is a fixed handful of words.
+  if ([...head, tail].join(', ').length > MAX_PROMPT_CHARS) {
+    head[2] = 'keep each wall finish exactly as pictured'
+  }
   let kept = items.length
   const compose = () => [...head, ...items.slice(0, kept), tail].join(', ')
   let out = compose()
   while (out.length > MAX_PROMPT_CHARS && kept > 0) { kept--; out = compose() }
-  return out.length > MAX_PROMPT_CHARS ? out.slice(0, MAX_PROMPT_CHARS) : out
+  if (out.length <= MAX_PROMPT_CHARS) return out
+  return `${out.slice(0, MAX_PROMPT_CHARS - tail.length - 2)}, ${tail}`
 }
 
 /** "one window and two doors" — so the service neither walls up a window nor adds one. */
@@ -554,6 +584,9 @@ export function textureUrls(scene: PromptScene): string[] {
   const urls = ids
     .map((id) => resolveWallCovering(scene.designState.wallCoverings, id))
     .flatMap((c) => (c.kind === 'texture' && c.url ? [c.url] : []))
+  const ds = scene.designState
+  const image = floorImage(ds)
+  if (image) urls.push(image)
   return [...new Set(urls)]
 }
 

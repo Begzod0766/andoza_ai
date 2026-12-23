@@ -30,3 +30,9 @@ describe('textureProfile', () => {
     expect(textureProfile([100, 100, 100, 255, 0, 0, 0, 0])).toMatchObject({ base: '#646464', std: 0 })
   })
 })
+
+it('separates small coloured accents from the pale base and ignores isolated noise', () => {
+  const paper = Array(980).fill([240, 240, 240, 255])
+  const data = [...paper, ...Array(10).fill([145, 180, 211, 255]), ...Array(9).fill([100, 150, 100, 255]), [255, 0, 0, 255]]
+  expect(textureProfile(data.flat())?.accents).toEqual(['#91b4d3', '#649664'])
+})

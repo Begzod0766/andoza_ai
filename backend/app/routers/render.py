@@ -7,6 +7,7 @@ photo processing already uses.
 """
 from __future__ import annotations
 
+import json
 import secrets
 import uuid as uuid_module
 from datetime import datetime
@@ -25,7 +26,7 @@ from app.core.storage import delete_file, upload_file
 from app.models.media_job import MediaJob
 from app.models.draft_room import DraftRoom
 from app.models.room import Room
-from app.models.room_render import RoomRender
+from app.models.room_render import RenderSource, RoomRender
 from app.services.llm import check_and_increment_budget_for
 from app.services.myarchitect import INTERIOR_LIGHTING
 from app.services.room_daylight import lighting_for
@@ -56,6 +57,7 @@ async def create_render(
     db: DbSession,
     prompt: Annotated[str | None, Form(max_length=_MAX_PROMPT_CHARS)] = None,
     room_id: Annotated[uuid_module.UUID | None, Form()] = None,
+    room_snapshot: Annotated[str | None, Form()] = None,
 ) -> dict:
     if not settings.MYARCHITECT_API_KEY or settings.RENDER_DAILY_LIMIT <= 0:
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Render xizmati mavjud emas")
@@ -74,6 +76,18 @@ async def create_render(
             detail=translate_detail("File exceeds maximum allowed size of {mb} MB", mb=_MAX_FILE_SIZE_BYTES // (1024 * 1024)),
         )
 
+    snapshot = None
+    if room_snapshot is not None:
+        if len(room_snapshot.encode()) > 512 * 1024:
+            raise HTTPException(413, "Room snapshot too large")
+        try:
+            snapshot = json.loads(room_snapshot)
+            if not isinstance(snapshot, dict):
+                raise ValueError
+            json.dumps(snapshot, allow_nan=False, ensure_ascii=False).encode()
+        except (ValueError, RecursionError) as exc:
+            raise HTTPException(422, "Invalid room snapshot") from exc
+
     # Spend the day's allowance only once the request is known to be valid.
     try:
         await check_and_increment_budget_for(str(current_user.id), "render", settings.RENDER_DAILY_LIMIT)
@@ -89,7 +103,7 @@ async def create_render(
 
     task = render_room_image.delay(
         str(current_user.id), source_key, file.content_type, (prompt or "").strip() or None,
-        str(room_id) if room_id else None,
+        str(room_id) if room_id else None, snapshot,
     )
     db.add(MediaJob(id=task.id, user_id=current_user.id))
     logger.info("render_enqueued", task_id=task.id, user_id=str(current_user.id))
@@ -126,6 +140,15 @@ async def _render_room_geometry(db, user_id, render_key: str) -> dict | None:
         return None
 
 
+async def _preserve_scene(db: DbSession, user_id: uuid_module.UUID, key: str) -> bool:
+    snapshot = await db.scalar(
+        select(RenderSource.room_snapshot).join(RoomRender).where(
+            RoomRender.user_id == user_id, RoomRender.key == key, RenderSource.user_id == user_id,
+        )
+    )
+    return isinstance(snapshot, dict) and snapshot.get("preserveScene") is True
+
+
 class RelightIn(BaseModel):
     render_key: str
     lighting: str
@@ -142,6 +165,7 @@ async def create_relight(body: RelightIn, current_user: Annotated[User, Depends(
     if body.lighting not in INTERIOR_LIGHTING:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Unknown lighting mood")
     _require_own_render(current_user, body.render_key)
+    preserve = await _preserve_scene(db, current_user.id, body.render_key)
 
     try:
         await check_and_increment_budget_for(str(current_user.id), "render", settings.RENDER_DAILY_LIMIT)
@@ -155,7 +179,7 @@ async def create_relight(body: RelightIn, current_user: Annotated[User, Depends(
     if lighting != body.lighting:
         logger.info("relight_no_daylight", asked=body.lighting, lighting=lighting)
 
-    task = relight_render.delay(str(current_user.id), body.render_key, lighting)
+    task = relight_render.delay(str(current_user.id), body.render_key, lighting, preserve_scene=preserve)
     db.add(MediaJob(id=task.id, user_id=current_user.id))
     logger.info("relight_enqueued", task_id=task.id, user_id=str(current_user.id), lighting=lighting)
     return {"job_id": task.id}
@@ -174,19 +198,21 @@ async def create_upscale(body: UpscaleIn, current_user: Annotated[User, Depends(
     if not settings.MYARCHITECT_API_KEY or settings.RENDER_DAILY_LIMIT <= 0:
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Render xizmati mavjud emas")
     _require_own_render(current_user, body.render_key)
+    preserve = await _preserve_scene(db, current_user.id, body.render_key)
 
     try:
         await check_and_increment_budget_for(str(current_user.id), "render", settings.RENDER_DAILY_LIMIT)
     except Exception as exc:  # BudgetExceededError carries a user-facing Uzbek message
         raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=str(exc)) from exc
 
-    task = upscale_render.delay(str(current_user.id), body.render_key)
+    task = upscale_render.delay(str(current_user.id), body.render_key, preserve_scene=preserve)
     db.add(MediaJob(id=task.id, user_id=current_user.id))
     logger.info("upscale_enqueued", task_id=task.id, user_id=str(current_user.id))
     return {"job_id": task.id}
 
 
 class RenderOut(BaseModel):
+    has_source: bool = False
     id: uuid_module.UUID
     key: str
     url: str
@@ -245,12 +271,46 @@ async def list_all_renders(
     return RenderPageOut(items=items, has_more=len(rows) > limit)
 
 
+def _owned_source(render_id: uuid_module.UUID, user_id: uuid_module.UUID):
+    return select(RenderSource).join(RoomRender).where(
+        RoomRender.id == render_id, RoomRender.user_id == user_id, RenderSource.user_id == user_id,
+    )
+
+
+@router.get("/renders/{render_id}/source", response_class=Response)
+async def render_source(render_id: uuid_module.UUID, current_user: CurrentUser, db: DbSession) -> Response:
+    source = await db.scalar(_owned_source(render_id, current_user.id))
+    if source is None:
+        raise HTTPException(404, "Render source not found")
+    return Response(source.image, media_type=source.content_type, headers={
+        "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff",
+    })
+
+
+@router.get("/renders/{render_id}/snapshot")
+async def render_snapshot(render_id: uuid_module.UUID, current_user: CurrentUser, db: DbSession, response: Response) -> dict:
+    snapshot = await db.scalar(_owned_source(render_id, current_user.id).with_only_columns(RenderSource.room_snapshot))
+    if snapshot is None:
+        raise HTTPException(404, "Render snapshot not found")
+    response.headers["Cache-Control"] = "private, no-store"
+    return snapshot
+
+
 @router.delete("/renders/{render_id}", status_code=status.HTTP_204_NO_CONTENT, summary="Delete a saved render")
 async def delete_render(render_id: uuid_module.UUID, current_user: CurrentUser, db: DbSession) -> None:
-    row = (await db.execute(select(RoomRender).where(RoomRender.id == render_id))).scalar_one_or_none()
+    row = (await db.execute(select(RoomRender).where(RoomRender.id == render_id).with_for_update())).scalar_one_or_none()
     if row is None or row.user_id != current_user.id:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Render not found")
     await db.delete(row)
+    if row.source_id is not None:
+        # Serialize concurrent deletion of variants sharing one source.
+        source_id = await db.scalar(select(RenderSource.id).where(
+            RenderSource.id == row.source_id, RenderSource.user_id == current_user.id,
+        ).with_for_update(key_share=True))
+        if source_id:
+            await db.flush()
+            if not await db.scalar(select(RoomRender.id).where(RoomRender.source_id == source_id).limit(1)):
+                await db.execute(RenderSource.__table__.delete().where(RenderSource.id == source_id))
     try:
         await delete_file(row.key)
     except Exception:  # the row is what the user sees; a leftover file is harmless

@@ -3,7 +3,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from sqlalchemy import BigInteger, Boolean, DateTime, ForeignKey, String, Text, func
+from sqlalchemy import JSON, LargeBinary, BigInteger, Boolean, DateTime, ForeignKey, String, Text, func
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -38,3 +38,25 @@ class RoomRender(Base):
     share_token: Mapped[str | None] = mapped_column(String(64), nullable=True, unique=True)
     shared_total: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+    source_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("render_sources.id", ondelete="SET NULL"), index=True,
+    )
+
+    @property
+    def has_source(self) -> bool:
+        return self.source_id is not None
+
+
+class RenderSource(Base):
+    """Original unpadded image and client state, never exposed via public media URLs."""
+
+    __tablename__ = "render_sources"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), index=True,
+    )
+    image: Mapped[bytes] = mapped_column(LargeBinary)
+    content_type: Mapped[str] = mapped_column(String(32))
+    room_snapshot: Mapped[dict | None] = mapped_column(JSON)

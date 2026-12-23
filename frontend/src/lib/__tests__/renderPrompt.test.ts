@@ -301,3 +301,28 @@ describe('a room with no window (prod 2026-12-21: window-shaped sun patches on a
     expect(buildRenderPrompt(scene({ walls: [] }))).toContain(PROMPT_LIGHTING)
   })
 })
+
+describe('source fidelity', () => {
+  it('preserves distinct wallpaper inks, trim, tile and fixtures in a renamed room', () => {
+    const ds = scene().designState
+    ds.wallCoverings = { ALL: { kind: 'texture', url: '/paper', color: '#ffffff', repeatX: 1, repeatY: 1, offsetX: 0, offsetY: 0, rotation: 0 } }
+    ds.floorType = 'tile'
+    ds.floorTexture = '/tile'
+    ds.skirting = { id: 'tekis', color: '#000000', heightMm: 90 }
+    const sample = { base: '#eeeeee', dark: '#bbbbbb', light: '#ffffff', std: 14 }
+    const sc = scene({ roomName: 'Hammom', roomType: null, designState: ds,
+      furniture: [{ name: 'Divan Loft' }, { name: 'Rakovina oq' }],
+      textureProfiles: { '/paper': { ...sample, accents: ['#99bbdd', '#609460'] }, '/tile': { ...sample, base: '#444444' } },
+      lights: [0, 0, 99].map(xMm => ({ xMm, zMm: 0, type: 'led_linear' })),
+    })
+    expect(textureUrls(sc)).toEqual(['/paper', '/tile'])
+    const p = buildRenderPrompt(sc)
+    for (const part of ['light blue', 'green', 'black plain skirting board 90 mm high', 'dark grey large-format tile floor',
+      'one straight sofa', 'one white washbasin', 'only two linear LED lights']) expect(p).toContain(part)
+    expect(p).not.toContain('bathroom')
+  })
+
+  it('does not label a room with an unclassified custom object empty', () => {
+    expect(buildRenderPrompt(scene({ furniture: [{ name: 'XYZ-001' }] }))).not.toContain('empty room')
+  })
+})

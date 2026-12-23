@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { useProgress } from "@react-three/drei";
 import { useThree } from "@react-three/fiber";
 import { capturePanoramaCanvas, panoramaSeamYaw } from "@/lib/panorama360";
 import { useRoomStore } from "@/store/roomStore";
@@ -26,9 +27,22 @@ export function PanoramaSnap({ geometry }: {
   const { gl, scene, invalidate } = useThree();
 
   useEffect(() => {
-    const handler = (e: Event) => {
+    let mounted = true;
+    const handler = async (e: Event) => {
       const request = (e as CustomEvent<SnapRequest>).detail;
       try {
+        // Entering the room remounts wall attachments hidden in the cutaway.
+        // Let them commit and wait for texture/model loads before charging.
+        const deadline = performance.now() + 14000;
+        let quietFrames = 0;
+        while (quietFrames < 3) {
+          await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+          if (!mounted || performance.now() >= deadline) {
+            request.resolve(null);
+            return;
+          }
+          quietFrames = useProgress.getState().active ? 0 : quietFrames + 1;
+        }
         // Turned so the picture's seam, which the render service blurs, is not on the furniture (kitchen
         // re-check 2026-11-19). Read at the moment of the request: the room as it is now. A rug lies flat.
         const boxes = placedFurnitureBoxes(useRoomStore.getState());
@@ -45,7 +59,7 @@ export function PanoramaSnap({ geometry }: {
       }
     };
     window.addEventListener(SNAP_EVENT, handler);
-    return () => window.removeEventListener(SNAP_EVENT, handler);
+    return () => { mounted = false; window.removeEventListener(SNAP_EVENT, handler); };
   }, [gl, scene, geometry, invalidate]);
 
   return null;

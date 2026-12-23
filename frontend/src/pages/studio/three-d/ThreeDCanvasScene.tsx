@@ -1026,7 +1026,9 @@ export function ThreeDCanvasScene({
         <FreeViewCapture onCaptured={onViewCaptured} />
         <PanoramaSnap geometry={geometry} />
       <WallsBehindCamera geometry={geometry} W={W} D={D}>
-          {(behind) => (
+          {(hiddenAttachments) => {
+            const behind = panorama ? NO_CUTAWAY : hiddenAttachments;
+            return (
             <>
         {/* No phase-forced wall material: entering Suvoq used to force
             the photo-real plaster PBR onto every wall (plasterWalls was
@@ -1209,7 +1211,7 @@ export function ThreeDCanvasScene({
         </group>
         </FocusFade>
             </>
-          )}
+          ); }}
         </WallsBehindCamera>
         {drawn('chiroq') && <DraggableLightModels controlsRef={controlsRef} roomW={W} roomD={D} roomH={H} toolMode={toolMode} lightsOn={lightsOn} highQuality={highQuality3d} selectedId={selectedLightId} onSelect={selectLight} />}
 
@@ -1448,3 +1450,6 @@ export function ThreeDCanvasScene({
     </>
   );
 }
+
+// The 360 camera sees every wall, even while orbit controls are settling.
+const NO_CUTAWAY: ReadonlySet<string> = new Set();

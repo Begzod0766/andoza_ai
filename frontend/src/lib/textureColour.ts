@@ -34,6 +34,8 @@ export interface TextureProfile {
   light: string
   /** Spread of the luminance, 0–255: how strong the pattern is. */
   std: number
+  /** Distinct chromatic inks that disappear when averaged together. */
+  accents?: string[]
 }
 
 /** The profile of RGBA pixels, ignoring transparent ones; null when none are opaque. */
@@ -54,7 +56,23 @@ export function textureProfile(data: ArrayLike<number>): TextureProfile | null {
   const std = Math.sqrt(px.reduce((s, p) => s + (p[3] - lum) ** 2, 0) / px.length)
   const sorted = [...px].sort((a, b) => a[3] - b[3])
   const n = Math.max(1, Math.round(px.length * 0.08))
-  return { base: mean(px), dark: mean(sorted.slice(0, n)), light: mean(sorted.slice(-n)), std: Math.round(std * 10) / 10 }
+  // Group vivid pixels by hue before averaging. A pale blue flower and a green
+  // stem of similar luminance otherwise collapse into one grey ink.
+  const buckets = new Map<number, typeof px>()
+  for (const pixel of px) {
+    const [r, g, b] = pixel
+    const max = Math.max(r, g, b)
+    const delta = max - Math.min(r, g, b)
+    if (delta < 24) continue
+    const hue = max === r ? (g - b) / delta : max === g ? 2 + (b - r) / delta : 4 + (r - g) / delta
+    const key = Math.round((hue + 6) * 2) % 12
+    const bucket = buckets.get(key) ?? []
+    bucket.push(pixel)
+    buckets.set(key, bucket)
+  }
+  const accents = [...buckets.values()].filter(group => group.length >= px.length * 0.005)
+    .sort((a, b) => b.length - a.length).slice(0, 4).map(mean)
+  return { accents, base: mean(px), dark: mean(sorted.slice(0, n)), light: mean(sorted.slice(-n)), std: Math.round(std * 10) / 10 }
 }
 
 /** Side of the square the photo is drawn into to be read: big enough that a fine drawing survives. */

@@ -169,6 +169,7 @@ export async function apiClient<T>(
 async function bodyOf<T>(response: Response): Promise<T> {
   if (response.status === 204) return undefined as T;
   const contentType = response.headers.get("Content-Type") ?? "";
+  if (contentType.startsWith("image/")) return response.blob() as Promise<T>;
   if (contentType.includes("application/json")) {
     return response.json() as Promise<T>;
   }

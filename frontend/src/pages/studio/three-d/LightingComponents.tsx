@@ -1,3 +1,4 @@
+import { visibleLights } from "@/lib/visibleLights"
 import { usePickTap } from '@/features/studio/usePickTap'
 import i18n from "@/i18n";
 import { formatDecimal } from '@/lib/utils'
@@ -334,7 +335,9 @@ export function PlacedLights({
   lightsOn: boolean
   highQuality: boolean
 }) {
-  const lights = useRoomStore((s) => s.lights)
+  const savedLights = useRoomStore((s) => s.lights)
+  const lights = useMemo(() => visibleLights(savedLights), [savedLights])
+  const ceiling = useRoomStore(s => s.designState.ceiling)
   if (lights.length === 0) return null
   const entries = fixtureMap(lights, lightsOn, highQuality)
 
@@ -342,7 +345,7 @@ export function PlacedLights({
     <>
       {lights.map((l) => {
         const t = lightType(l.type)
-        const pose = fixturePose(l, t, roomW, roomD, roomH)
+        const pose = fixturePose(l, t, roomW, roomD, roomH, ceiling)
         return (
           <group key={l.id} position={[pose.x, pose.y, pose.z]} rotation={[0, pose.rot, 0]}>
             <FixtureEmitters entry={entries.get(l)} distance={Math.max(roomW, roomD) * 1.9} />
@@ -423,7 +426,9 @@ export function DraggableLightModels({
   selectedId?: string | null
   onSelect?: (id: string | null) => void
 }) {
-  const lights = useRoomStore((s) => s.lights)
+  const savedLights = useRoomStore((s) => s.lights)
+  const lights = useMemo(() => visibleLights(savedLights), [savedLights])
+  const ceiling = useRoomStore(s => s.designState.ceiling)
   const moveLight = useRoomStore((s) => s.moveLight)
   // Hold a fixture for a second and the delete button appears, as it does on
   // a model, a door or a socket. Lights were the one placed thing that had no
@@ -448,7 +453,7 @@ export function DraggableLightModels({
       return
     }
     const type = lightType(light.type)
-    const pose = fixturePose(light, type, roomW, roomD, roomH)
+    const pose = fixturePose(light, type, roomW, roomD, roomH, ceiling)
     // Project onto the fixture's own plane, retaining the finger-to-model
     // offset. A wall fitting can slide only along the supporting wall.
     const normal = type.mount === 'wall'
@@ -548,8 +553,9 @@ function DraggableLightItem({
   dragPosRef: MutableRefObject<THREE.Vector2>
   onStartDrag: (light: PlacedLight, e: ThreeEvent<PointerEvent>) => void
 }) {
+  const ceiling = useRoomStore(s => s.designState.ceiling)
   const t = lightType(l.type)
-  const pose = fixturePose(l, t, roomW, roomD, roomH)
+  const pose = fixturePose(l, t, roomW, roomD, roomH, ceiling)
   const isDragging = draggingId === l.id
   const isSelected = selectedId === l.id
   const groupRef = useRef<THREE.Group>(null)
@@ -562,7 +568,7 @@ function DraggableLightItem({
 
   useFrame(() => {
     if (!isDragging || !groupRef.current) return
-    const preview = fixturePose({ ...l, xMm: dragPosRef.current.x, zMm: dragPosRef.current.y }, t, roomW, roomD, roomH)
+    const preview = fixturePose({ ...l, xMm: dragPosRef.current.x, zMm: dragPosRef.current.y }, t, roomW, roomD, roomH, ceiling)
     groupRef.current.position.set(preview.x, preview.y, preview.z)
   })
 

@@ -99,6 +99,31 @@ describe('RenderSheet', () => {
     expect(screen.getByText(/kredit sarflaydi/)).toBeInTheDocument()
   })
 
+  it('keeps native 4K detail and lets the user inspect the actual input without buying another render', async () => {
+    const create = URL.createObjectURL, revoke = URL.revokeObjectURL
+    URL.createObjectURL = () => 'blob:frozen'
+    URL.revokeObjectURL = vi.fn()
+    try {
+      panoramaJpeg.mockResolvedValue(Object.assign(new Blob(['frame']), { captureWidth: 4000 }))
+      createRender.mockResolvedValue({ job_id: 'native' })
+      waitForRender.mockResolvedValueOnce(FIRST)
+      const sheet = render(<RenderSheet open onOpenChange={() => {}} />)
+      expect(screen.getByRole('checkbox')).toBeChecked()
+      pressRender()
+      await waitFor(() => expect(viewerSrc()).toBe(FIRST.url))
+      fireEvent.click(await screen.findByRole('button', { name: 'Asl 3D kadr' }))
+      expect(viewerSrc()).toBe('blob:frozen')
+      expect(createUpscale).not.toHaveBeenCalled()
+      expect(createRender).toHaveBeenCalledTimes(1)
+      expect(JSON.parse(createRender.mock.calls[0][3])).toMatchObject({ preserveScene: true, version: 1 })
+      sheet.unmount()
+      expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:frozen')
+    } finally {
+      URL.createObjectURL = create
+      URL.revokeObjectURL = revoke
+    }
+  })
+
   it('its button takes the panorama and renders it', async () => {
     await renderOnce()
     expect(panoramaJpeg).toHaveBeenCalledTimes(1)
@@ -109,7 +134,7 @@ describe('RenderSheet', () => {
 
   it('sends the room id so the picture is saved against it', async () => {
     await renderOnce(FIRST, 'room-7')
-    expect(createRender).toHaveBeenCalledWith(expect.any(Blob), expect.any(String), 'room-7')
+    expect(createRender).toHaveBeenCalledWith(expect.any(Blob), expect.any(String), 'room-7', expect.stringContaining('"preserveScene":true'))
   })
 
   it('lists the saved renders of the room and shows one when tapped', async () => {

@@ -32,6 +32,7 @@ export function PanoramaViewer({ walk, src, alt, lens, pins, pick, className = "
   useEffect(() => { kickRef.current() }, [pins])
   const [blocked, setBlocked] = useState(false)
   const move = useRef<(direction: number) => void>(() => {})
+  const previousView = useRef<PanoView>(DEFAULT_VIEW);
   const hostRef = useRef<HTMLDivElement>(null);
   const [status, setStatus] = useState<Status>("loading");
   const [autoRotate, setAutoRotate] = useState(false);
@@ -69,7 +70,7 @@ export function PanoramaViewer({ walk, src, alt, lens, pins, pick, className = "
     if (!walk) sphere.rotation.y = -Math.PI / 2;
     scene.add(sphere);
 
-    let view: PanoView = { ...DEFAULT_VIEW };
+    let view: PanoView = { ...previousView.current };
     let velocity = { yaw: 0, pitch: 0 }; // radians per ms, while coasting
     let texture: THREE.Texture | null = null;
     let raf = 0;
@@ -267,6 +268,7 @@ export function PanoramaViewer({ walk, src, alt, lens, pins, pick, className = "
     host.addEventListener("keydown", onKey);
 
     return () => {
+      previousView.current = view;
       disposed = true;
       cancelAnimationFrame(raf);
       observer.disconnect();

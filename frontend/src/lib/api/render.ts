@@ -49,9 +49,10 @@ export function errorMessage(err: unknown): string {
 }
 
 /** Queue a render of a captured studio screenshot. Returns the job to poll. */
-export async function createRender(image: Blob, prompt?: string, roomId?: string): Promise<{ job_id: string }> {
+export async function createRender(image: Blob, prompt?: string, roomId?: string, snapshot?: string): Promise<{ job_id: string }> {
   const form = new FormData();
   form.append("file", image, "studio.jpg");
+  if (snapshot) form.append("room_snapshot", snapshot);
   if (prompt?.trim()) form.append("prompt", prompt.trim());
   if (roomId) form.append("room_id", roomId);
   return apiClient<{ job_id: string }>("/render", { method: "POST", body: form });
@@ -75,6 +76,7 @@ export async function createUpscale(renderKey: string): Promise<{ job_id: string
 
 /** A render kept in the database: the first picture, or a relit / 4K copy of one. */
 export interface SavedRender {
+  has_source?: boolean;
   id: string;
   key: string;
   url: string;
