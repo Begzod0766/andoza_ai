@@ -9,7 +9,7 @@ import type { Lens } from "@/lib/renderMedia"
 import { useEffect, useRef, useState } from "react"
 import * as Dialog from "@radix-ui/react-dialog"
 import { useTranslation } from "react-i18next";
-import { intlLocale } from "@/i18n";
+import { SavedRenderGrid } from "./SavedRenderGrid"
 import { track } from "@/lib/track"
 import { createRender, createRelight, createUpscale, listRenders, waitForRender, errorMessage, LIGHTING_MOODS } from "@/lib/api"
 import type { SavedRender } from "@/lib/api"
@@ -339,6 +339,14 @@ export function RenderSheet({
   const source = useRenderSource(open && done && !busy ? current.url : "", current?.source, current?.sourceId)
   const showingSource = !!source?.url && original === current?.key
   const display = showingSource ? source.url : current?.url
+  const scroll = useRef<HTMLDivElement>(null)
+  const grid = saved.length > 0 && <SavedRenderGrid rows={saved} current={current?.key} disabled={busy}
+    imageUrl={absolute} select={row => {
+      if (showSaved(row) && scroll.current) {
+        setOriginal("")
+        scroll.current.scrollTop = 0
+      }
+    }} />
   const swipe = useDismissSwipe(dismiss)
   return (
     <Dialog.Root open={open} onOpenChange={next => next ? onOpenChange(true) : dismiss()}>
@@ -379,7 +387,7 @@ export function RenderSheet({
             </Dialog.Close>
           </div>
 
-          <div className="min-h-0 space-y-3 overflow-y-auto overscroll-contain px-4 pb-5 pt-2 sm:px-5">
+          <div ref={scroll} className="min-h-0 space-y-3 overflow-y-auto overscroll-contain px-4 pb-5 pt-2 sm:px-5">
             {/* Only while there is nothing to look at yet — once the picture is
                 there, the room it takes is better spent on the picture. */}
             {!done && !still && <p className="text-xs text-gray-400">{t("render.panorama_izoh")}</p>}
@@ -387,7 +395,9 @@ export function RenderSheet({
             {/* Where the picture goes — present from the start so the card does not jump.
                 On a phone it is the main thing on the card, so it is tall; a wide
                 card keeps the 16:10 frame. */}
-            <div className="relative shrink-0 h-[45dvh] min-h-[260px] w-full overflow-hidden rounded-2xl bg-gray-50 ring-1 ring-inset ring-gray-200 sm:aspect-[16/10] sm:h-auto sm:max-h-[54dvh]">
+            <div className={`relative shrink-0 w-full overflow-hidden rounded-2xl bg-gray-50 ring-1 ring-inset ring-gray-200 ${!done && !preview && !busy && phase === "idle" && saved.length
+              ? "h-20"
+              : "h-[45dvh] min-h-[260px] sm:aspect-[16/10] sm:h-auto sm:max-h-[54dvh]"}`}>
               {done ? (
                 <>
                   {current.panorama ? (
@@ -450,6 +460,7 @@ export function RenderSheet({
             {done && !showingSource && <AiEstimateNote variant="line" className="-mt-2" />}
 
             {preview && !done && !busy && <a href={preview} download="andoza-3d.jpg" className={chip + " grid place-items-center"}>{t("renderExperience.saveShot")}</a>}
+            {mode === "gallery" && grid}
             {done && !busy && <>
               <RenderTools cornerRoom={roomWalk} key={display} src={display} lens={current.panorama ? lens : undefined} />
               <div className="flex gap-2">
@@ -521,33 +532,7 @@ export function RenderSheet({
               </details>
             )}
 
-            {saved.length > 0 && (
-              <div>
-                <div className="mb-2 flex items-center justify-between gap-2">
-                  <p className="text-xs font-semibold uppercase tracking-wide text-gray-400">{t("render.saqlangan")}</p>
-                  <AiEstimateNote />
-                </div>
-                <div className="flex gap-2 overflow-x-auto" aria-label={t("render.saqlangan")}>
-                  {saved.map((row) => (
-                    <button
-                      key={row.id}
-                      type="button"
-                      onClick={() => showSaved(row)}
-                      disabled={busy}
-                      aria-label={`${t("render.saqlangan")}: ${new Date(row.created_at).toLocaleString(intlLocale())}`}
-                      className={`shrink-0 overflow-hidden rounded-xl ring-2 transition disabled:opacity-60 ${
-                        current?.key === row.key ? "ring-brand" : "ring-transparent opacity-80 hover:opacity-100"
-                      }`}
-                    >
-                      <img src={absolute(row.url)} alt="" loading="lazy" className="h-14 w-20 object-cover" />
-                      <span className="block bg-gray-50 px-2 py-0.5 text-[10px] font-medium text-gray-600">
-                        {row.kind === "upscale" ? "4K" : row.kind === "relight" ? t("render.yoritish") : t("render.asl")}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
+            {mode !== "gallery" && grid}
 
             {canRender && !busy && <label className="flex min-h-11 items-center gap-3 rounded-xl bg-gray-50 p-3">
               <input type="checkbox" checked={preserve} onChange={e => setPreserve(e.target.checked)} className="h-5 w-5 shrink-0 accent-brand" />

@@ -1,4 +1,6 @@
-import { ToneMappingMode } from "postprocessing";
+import { useLayoutEffect, useRef } from "react";
+import { separateComposerDepth } from "@/lib/composerDepth";
+import { ToneMappingMode, type EffectComposer as Composer } from "postprocessing";
 import { EffectComposer, N8AO, SMAA, ToneMapping } from "@react-three/postprocessing";
 import type { SunState } from "@/lib/sunPosition";
 import { skyIntensity } from "@/lib/skyEnvironment";
@@ -38,9 +40,12 @@ const STUDIO_HDRI = "/hdri/urban_street_04_2k.hdr";
 // drei Html overlays (SwapButtons, drag handles) are DOM portals — unaffected
 // by the WebGL composer.
 export function RealismEffects({ enabled }: { enabled: boolean }) {
+  const composer = useRef<Composer>(null);
+  // The child reinstalls its passes on updates, which can recreate the depth targets.
+  useLayoutEffect(() => separateComposerDepth(composer.current));
   if (!enabled) return null;
   return (
-    <EffectComposer multisampling={0}>
+    <EffectComposer ref={composer} multisampling={0}>
       {/* intensity was 1.1 — measured (canvas.getImageData, not eyeballed)
           as the actual dominant factor keeping walls dark at low light,
           independent of and fighting every scene-light change above. 0.35

@@ -178,6 +178,30 @@ describe('RenderSheet', () => {
       parent_key: null, room_id: 'room-7', created_at: '2026-10-01T10:00:00Z',
     })
 
+    it('groups quality copies, lets users switch back and keeps relights separate', async () => {
+      const base = { ...row('first', 'https://s3/base.jpg'), kind: 'render' as const }
+      const best = { ...row('4k', 'https://s3/4k.jpg'), kind: 'upscale' as const, parent_key: base.key }
+      const warm = { ...row('warm', 'https://s3/warm.jpg'), kind: 'relight' as const, parent_key: base.key, lighting: 'warm_lamps' }
+      const older = { ...row('old', 'https://s3/old.jpg'), kind: 'render' as const }
+      listRenders.mockResolvedValue([best, base, warm, older])
+      render(<RenderSheet open mode="gallery" roomId="room-7" onOpenChange={() => {}} />)
+      await waitFor(() => expect(viewerSrc()).toBe(best.url))
+      const cards = () => screen.getAllByRole('button', { name: /Saqlangan renderlar:/ })
+      expect(cards()).toHaveLength(2)
+      fireEvent.click(screen.getByRole('button', {name:'Barchasi'}))
+      expect(cards()).toHaveLength(3)
+      fireEvent.click(screen.getByRole('button', { name: 'Oddiy' }))
+      expect(viewerSrc()).toBe(base.url)
+      fireEvent.click(screen.getByRole('button', { name: '4K' }))
+      expect(viewerSrc()).toBe(best.url)
+      fireEvent.click(cards()[2])
+      expect(viewerSrc()).toBe(older.url)
+      fireEvent.click(screen.getByRole('button', { name: 'Yig‘ish' }))
+      expect(cards()[1]).toHaveAttribute('aria-pressed', 'true')
+      expect(createRender).not.toHaveBeenCalled()
+      expect(createUpscale).not.toHaveBeenCalled()
+    })
+
     it('opens on the newest saved picture and renders nothing', async () => {
       listRenders.mockResolvedValue([row('new', 'https://s3/new.jpg'), row('old', 'https://s3/old.jpg')])
       render(<RenderSheet open onOpenChange={() => {}} roomId="room-7" mode="gallery" />)

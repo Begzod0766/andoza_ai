@@ -1,3 +1,4 @@
+import { renderGroups } from "@/lib/renderGroups";
 import { chip } from "@/components/studio/RenderTools";
 import { FurnitureActions } from '@/features/studio/FurnitureActions'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -536,6 +537,7 @@ export default function ThreeDPage() {
     enabled: !!room.id,
     staleTime: 60_000,
   });
+  const savedCount = useMemo(() => renderGroups(savedRenders).length, [savedRenders]);
   const [selectedWall, setSelectedWall] = useState<string | null>(null);
   const viewLocked = useViewLockStore((st) => st.locked);
   const [showPanel, setShowPanel] = useState(false);
@@ -1233,8 +1235,8 @@ export default function ThreeDPage() {
           // buttons over the 3D (owner's brief 2026-12-02, «B1»).
           moveRooms={flatShown && !viewLocked && showsEditingCorners({ panorama, cameraStation })
             ? { on: moveRoomsOn, toggle: toggleMoveRooms } : undefined}
-          gallery={savedRenders.length > 0 && showsEditingCorners({ panorama, cameraStation })
-            ? { count: savedRenders.length, open: () => { setRenderMode('gallery'); setShowRender(true); } } : undefined}
+          gallery={savedCount > 0 && showsEditingCorners({ panorama, cameraStation })
+            ? { count: savedCount, open: () => { setRenderMode('gallery'); setShowRender(true); } } : undefined}
           // The sheet (furniture and «Devor va pol» with its photo step) is there for any scanned room.
           scanItems={!viewLocked && hasScan ? () => setScanSheetOpen(true) : undefined}
           // ⟲ where the header slot is too narrow for it beside the camera, AI and lock (a phone browser).
@@ -1454,7 +1456,7 @@ export default function ThreeDPage() {
             onAspect={setCameraAspect}
             onRender360={() => { setRenderMode('render'); setShowRender(true); }}
             onRenderStill={requestViewCapture}
-            savedCount={savedRenders.length}
+            savedCount={savedCount}
             onOpenGallery={() => { setRenderMode('gallery'); setShowRender(true); }}
             flatShown={flatShown}
           />}

@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { captureDepth, CONTACT_SHADOWS } from './panoramaOcclusion'
 
 /**
  * The 360 camera: where it stands, and how its picture is made.
@@ -86,6 +87,9 @@ const FACE_SIZE = 1024
  * the left of the window in the room appeared on its right in the picture).
  */
 export const EQUIRECT_FRAGMENT = /* glsl */`
+  #ifdef CONTACTS
+  ${CONTACT_SHADOWS}
+  #endif
   uniform samplerCube cube;
   uniform float yaw;
   varying vec2 vUv;
@@ -99,6 +103,9 @@ export const EQUIRECT_FRAGMENT = /* glsl */`
       cos(lat) * cos(lon)
     );
     gl_FragColor = textureCube(cube, dir);
+    #ifdef CONTACTS
+    gl_FragColor.rgb *= visibility(dir);
+    #endif
   }
 `
 
@@ -164,8 +171,14 @@ export function renderPanorama(
   quadScene.add(quad)
 
   const previousTarget = renderer.getRenderTarget()
+  let depth: THREE.WebGLCubeRenderTarget | null = null
   try {
     cubeCamera.update(renderer, scene)
+    depth = captureDepth(renderer, scene, position)
+    if (depth) {
+      material.defines.CONTACTS = 1
+      material.uniforms.roomDepth = { value: depth.texture }
+    }
     renderer.setRenderTarget(target)
     renderer.render(quadScene, quadCamera)
 
@@ -177,6 +190,7 @@ export function renderPanorama(
     quad.geometry.dispose()
     material.dispose()
     target.dispose()
+    depth?.dispose()
     cubeTarget.dispose()
   }
 }
