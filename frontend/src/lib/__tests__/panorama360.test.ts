@@ -6,7 +6,7 @@
  */
 import { describe, it, expect } from 'vitest'
 import {
-  PANO_EYE_HEIGHT, PANO_WIDTH, PANO_HEIGHT, panoramaSizeFor, flipRows, EQUIRECT_FRAGMENT, panoramaSeamYaw,
+  PANO_EYE_HEIGHT, PANO_WIDTH, PANO_HEIGHT, panoramaFaceSize, panoramaSizeFor, flipRows, EQUIRECT_FRAGMENT, panoramaSeamYaw,
 } from '../panorama360'
 import { RENDER_EYE_HEIGHT } from '../roomCameras'
 
@@ -150,4 +150,11 @@ describe('the panorama seam', () => {
     const m = middle(panoramaSeamYaw({ x: 0, z: 0 }, [stool, set]))
     expect(m.z).toBeLessThan(-Math.cos(Math.PI / 12))
   })
+})
+
+it('samples 4K faces at native centre density within the GPU budget', () => {
+  expect(panoramaFaceSize(4000, 8192, false)).toBe(1280)
+  expect(panoramaFaceSize(4000, 8192, true)).toBe(1024)
+  expect(panoramaFaceSize(4000, 1024, false)).toBe(1024)
+  expect(panoramaFaceSize(2048, 4096, false)).toBe(768)
 })

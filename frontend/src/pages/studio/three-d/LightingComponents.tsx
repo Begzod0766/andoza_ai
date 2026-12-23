@@ -143,7 +143,7 @@ function IesCeilingLamp({
       // (`shadows="soft"`) over a scene that already pays for the sun's 2048
       // map at radius 15, ContactShadows every frame and `castShadow` on every
       // mesh of every imported model. The sun's shadows plus the contact
-      // shadows plus N8AO already ground everything in the room; what is lost
+      // shadows already ground everything in the room; what is lost
       // is furniture casting its own shadow from the ceiling lamps, which is
       // not worth two to four extra scene passes to a user who is already
       // reporting the studio as slow.

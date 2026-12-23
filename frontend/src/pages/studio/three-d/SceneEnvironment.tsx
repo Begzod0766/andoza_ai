@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef } from "react";
 import { separateComposerDepth } from "@/lib/composerDepth";
 import { ToneMappingMode, type EffectComposer as Composer } from "postprocessing";
-import { EffectComposer, N8AO, SMAA, ToneMapping } from "@react-three/postprocessing";
+import { EffectComposer, SMAA, ToneMapping } from "@react-three/postprocessing";
 import type { SunState } from "@/lib/sunPosition";
 import { skyIntensity } from "@/lib/skyEnvironment";
 import { fitShadowFrustum } from "@/lib/shadowFrustum";
@@ -35,10 +35,9 @@ const STUDIO_HDRI = "/hdri/urban_street_04_2k.hdr";
  * full picture.
  */
 
-// ─── Postprocessing — N8AO ambient occlusion + SMAA anti-alias ───────────────
-// Mounted only when highQuality3d && declineCount < 2.
-// drei Html overlays (SwapButtons, drag handles) are DOM portals — unaffected
-// by the WebGL composer.
+// Keep the view independent of screen-space occlusion. At grazing angles
+// that pass can project long dark bands across a flat ceiling while orbiting.
+// The sun and the floor contact pass still provide geometry-based shadows.
 export function RealismEffects({ enabled }: { enabled: boolean }) {
   const composer = useRef<Composer>(null);
   // The child reinstalls its passes on updates, which can recreate the depth targets.
@@ -46,19 +45,6 @@ export function RealismEffects({ enabled }: { enabled: boolean }) {
   if (!enabled) return null;
   return (
     <EffectComposer ref={composer} multisampling={0}>
-      {/* intensity was 1.1 — measured (canvas.getImageData, not eyeballed)
-          as the actual dominant factor keeping walls dark at low light,
-          independent of and fighting every scene-light change above. 0.35
-          keeps AO as a subtle corner/crease depth cue without crushing
-          whole flat walls toward black at night. */}
-      <N8AO
-        halfRes
-        aoRadius={0.35}
-        intensity={0.35}
-        distanceFalloff={0.5}
-        quality="performance"
-        depthAwareUpsampling
-      />
       <SMAA />
       {/* EffectComposer disables the renderer's tone mapping. Match the direct canvas pass. */}
       <ToneMapping mode={ToneMappingMode.NEUTRAL} />

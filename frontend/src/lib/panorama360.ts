@@ -67,10 +67,12 @@ export function panoramaLookSpeed(widthPx: number): number {
 export const PANO_WIDTH = 4000
 export const PANO_HEIGHT = 2000
 
-/** Each face of the cube the panorama is stitched from. 1024 keeps the four
- *  walls crisp at 4000 across without asking for a texture a phone may not
- *  grant. */
-const FACE_SIZE = 1024
+// A cube face needs width / PI texels across to sample the centre
+// of a 90° view at native panorama resolution. Keep smaller GPU budgets.
+export function panoramaFaceSize(width: number, maxCube: number, compact: boolean) {
+  const native = 256 * Math.ceil(width / (Math.PI * 256))
+  return Math.min(maxCube, compact ? 1024 : 1536, Math.max(512, native))
+}
 
 /**
  * Cube face to equirectangular.
@@ -102,7 +104,12 @@ export const EQUIRECT_FRAGMENT = /* glsl */`
       sin(lat),
       cos(lat) * cos(lon)
     );
-    gl_FragColor = textureCube(cube, dir);
+    // Integrate the output pixel footprint near cube edges and poles.
+    vec3 dx = dFdx(dir) * 0.25;
+    vec3 dy = dFdy(dir) * 0.25;
+    gl_FragColor = 0.25 * (textureCube(cube, dir - dx - dy) +
+      textureCube(cube, dir + dx - dy) + textureCube(cube, dir - dx + dy) +
+      textureCube(cube, dir + dx + dy));
     #ifdef CONTACTS
     gl_FragColor.rgb *= visibility(dir);
     #endif
@@ -143,7 +150,10 @@ export function renderPanorama(
   /** The turn of the picture, radians (`panoramaSeamYaw`): 0 has its middle toward +z, its seam toward -z. */
   yaw = 0,
 ): { pixels: Uint8Array; width: number; height: number } {
-  const cubeTarget = new THREE.WebGLCubeRenderTarget(FACE_SIZE, {
+  const compact = renderer.capabilities.maxTextureSize < 8192 ||
+    (typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches)
+  const face = panoramaFaceSize(size.width, renderer.capabilities.maxCubemapSize, compact)
+  const cubeTarget = new THREE.WebGLCubeRenderTarget(face, {
     generateMipmaps: false,
     minFilter: THREE.LinearFilter,
     magFilter: THREE.LinearFilter,
