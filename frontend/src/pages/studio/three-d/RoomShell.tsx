@@ -54,6 +54,37 @@ const EMPTY_ELEMENTS: WallElement[] = [];
 
 // ─── In-scene swap buttons ────────────────────────────────────────────────────
 
+// A fixed 32 px swap button must leave both opening centres tappable.
+// Project the neighbours on the wall axis, including foreshortening in side views.
+export function swapFits(camera: THREE.Camera, size: { width: number; height: number },
+  a: THREE.Vector3, mid: THREE.Vector3, b: THREE.Vector3, tmp: THREE.Vector3) {
+  tmp.copy(mid).project(camera);
+  if (Math.abs(tmp.z) > 1) return false;
+  const x = tmp.x, y = tmp.y;
+  const clear = (point: THREE.Vector3) => {
+    tmp.copy(point).project(camera);
+    return Math.abs(tmp.z) <= 1 && Math.max(Math.abs(tmp.x - x) * size.width,
+      Math.abs(tmp.y - y) * size.height) / 2 >= 28;
+  };
+  return clear(a) && clear(b);
+}
+
+function SwapMarker({ a, mid, b, children }: React.PropsWithChildren<{
+  a: THREE.Vector3; mid: THREE.Vector3; b: THREE.Vector3;
+}>) {
+  const [visible, setVisible] = useState(true);
+  const last = useRef(true);
+  const tmp = useMemo(() => new THREE.Vector3(), []);
+  useFrame(({ camera, size }) => {
+    const fits = swapFits(camera, size, a, mid, b, tmp);
+    if (last.current !== fits) {
+      last.current = fits;
+      setVisible(fits);
+    }
+  });
+  return visible ? <Html position={mid} center zIndexRange={[50, 0]}>{children}</Html> : null;
+}
+
 export const SwapButtons = memo(function SwapButtons({ W, D, H }: { W: number; D: number; H: number }) {
   // Narrow selectors only — this component is mounted inside the R3F
   // <Canvas> whenever a legacy ABCD wall has ≥2 openings. A whole-store
@@ -109,8 +140,12 @@ export const SwapButtons = memo(function SwapButtons({ W, D, H }: { W: number; D
         const e1Id = el1.id;
         const e2Id = el2.id;
 
+        const centre = (e: WallElement) => {
+          const delta = (e.position + e.width / 2 - gapMidMm) * s;
+          return new THREE.Vector3(px + (wd.axis === "X" ? delta : 0), buttonY, pz + (wd.axis === "Z" ? delta : 0));
+        };
         built.push(
-          <Html key={`swap-${wd.id}-${i}`} position={[px, buttonY, pz]} center zIndexRange={[50, 0]}>
+          <SwapMarker key={`swap-${wd.id}-${i}`} a={centre(el1)} mid={new THREE.Vector3(px, buttonY, pz)} b={centre(el2)}>
             <button
               onClick={() => {
                 // Drei's DOM portal can still receive a tap while the lock takes effect.
@@ -133,7 +168,7 @@ export const SwapButtons = memo(function SwapButtons({ W, D, H }: { W: number; D
             >
               ⇄
             </button>
-          </Html>,
+          </SwapMarker>,
         );
       }
     }
