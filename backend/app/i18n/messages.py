@@ -302,6 +302,10 @@ MESSAGES: dict[str, dict[str, str]] = _table(
     ("Failed to store the image", "Не удалось сохранить изображение", "Failed to store the image", "Rasmni saqlab bo'lmadi"),
     ("Render xizmati mavjud emas", "Сервис рендера недоступен", "The render service is not available"),
     ("3D model xizmati mavjud emas", "Сервис 3D-моделей недоступен", "The 3D model service is not available"),
+    ("Render source not found", "Исходное изображение не найдено", "Original image not found", "Asl tasvir topilmadi"),
+    ("Render snapshot not found", "Сохранённое состояние комнаты не найдено", "Saved room state not found", "Xonaning saqlangan holati topilmadi"),
+    ("Room snapshot too large", "Слишком большой объём данных комнаты", "Room data is too large", "Xona ma’lumotlari hajmi juda katta"),
+    ("Invalid room snapshot", "Некорректные данные комнаты", "Invalid room data", "Xona ma’lumotlari noto‘g‘ri"),
     ("Unknown lighting mood", "Неизвестное освещение", "Unknown lighting mood", "Noma'lum yoritish kayfiyati"),
     ("Faqat sotuvchi va administrator uchun", "Только для продавца и администратора", "Sellers and administrators only"),
     # --- shop and seller -----------------------------------------------

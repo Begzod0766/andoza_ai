@@ -278,7 +278,7 @@ def _owned_source(render_id: uuid_module.UUID, user_id: uuid_module.UUID):
 
 
 @router.get("/renders/{render_id}/source", response_class=Response)
-async def render_source(render_id: uuid_module.UUID, current_user: CurrentUser, db: DbSession) -> Response:
+async def render_source(render_id: uuid_module.UUID, current_user: Annotated[User, Depends(registered_user("render"))], db: DbSession) -> Response:
     source = await db.scalar(_owned_source(render_id, current_user.id))
     if source is None:
         raise HTTPException(404, "Render source not found")
@@ -288,7 +288,7 @@ async def render_source(render_id: uuid_module.UUID, current_user: CurrentUser, 
 
 
 @router.get("/renders/{render_id}/snapshot")
-async def render_snapshot(render_id: uuid_module.UUID, current_user: CurrentUser, db: DbSession, response: Response) -> dict:
+async def render_snapshot(render_id: uuid_module.UUID, current_user: Annotated[User, Depends(registered_user("render"))], db: DbSession, response: Response) -> dict:
     snapshot = await db.scalar(_owned_source(render_id, current_user.id).with_only_columns(RenderSource.room_snapshot))
     if snapshot is None:
         raise HTTPException(404, "Render snapshot not found")
