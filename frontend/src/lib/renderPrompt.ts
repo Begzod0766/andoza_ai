@@ -279,6 +279,7 @@ const NAME_COLOURS: Array<[RegExp, string]> = [
   [/kulrang|gr[ae]y|сер/, 'grey'], [/jigarrang|brown|walnut|коричн/, 'brown'], [/sutrang|qaymoq|milky|cream/, 'cream'],
   [/beige|bejev|бежев/, 'beige'], [/ko.?k\b|blue|син|голуб/, 'blue'], [/yashil|green|pista/, 'green'],
   [/qizil|\bred\b|красн/, 'red'], [/pushti|pink|розов/, 'pink'], [/sariq|yellow|жёлт|желт/, 'yellow'],
+  [/binafsha|purple|фиолет/, 'purple'], [/mis rangli|copper|медн/, 'copper'],
   [/xaki|khaki/, 'khaki'], [/gold|oltin/, 'gold'], [/bronza|bronze/, 'bronze'], [/xrom|chrome/, 'chrome'],
 ]
 const NAME_MATERIALS: Array<[RegExp, string]> = [
@@ -502,7 +503,7 @@ export function buildRenderPrompt(scene: PromptScene): string {
 
   const daylight = hasDaylight(scene.walls)
   const head = [
-    `photorealistic interior of a ${room}`,
+    `photorealistic interior of ${room === 'office' ? 'an' : 'a'} ${room}`,
     daylight ? PROMPT_LIGHTING : PROMPT_LIGHTING_NO_DAYLIGHT,
     wallsPhrase(scene.walls, ds, scene.textureColours, scene.textureProfiles),
     floorPhrase(ds, scene.textureProfiles),
