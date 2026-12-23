@@ -178,6 +178,7 @@ export default function StudioPage() {
   // it. There are none left — the last of them moved into the ⋮ menu — so the
   // height is nobody's business any more.
   const headerRef = useRef<HTMLElement | null>(null);
+  const [cameraSlot, setCameraSlot] = useState<HTMLDivElement | null>(null);
   const [tabSlotEl, setTabSlotEl] = useState<HTMLDivElement | null>(null);
   // The header floats over the 3D viewport with no background (its buttons have their own), so
   // the scene gets that row of the screen too — on every screen width, the phone's layout
@@ -939,9 +940,9 @@ export default function StudioPage() {
         }
       >
         {/* Six 44px buttons, gaps and padding need 344px. Keep the touch targets full size. */}
-        <div className="px-2 min-[344px]:px-4 py-2 grid grid-cols-[auto_1fr_auto] items-center gap-2 min-[344px]:gap-3">
+        <div className="px-2 min-[344px]:px-4 py-2 grid grid-cols-[auto_1fr_auto] items-center gap-2 min-[344px]:gap-3 max-[680px]:[&:has(.panorama-actions)>div:nth-child(2)]:col-span-2">
           {/* Back button + title, left-aligned */}
-          <div className="flex items-center gap-2 min-w-0">
+          <div className="flex items-center gap-2 min-w-0 max-[680px]:[&:has(.panorama-actions)]:col-span-3">
             {/* Hidden inside the native app, whose AppBar has its own back arrow (lib/embedded). */}
             <WebOnly>
               <NavLink
@@ -954,6 +955,7 @@ export default function StudioPage() {
                 </svg>
               </NavLink>
             </WebOnly>
+            <div ref={setCameraSlot} className="empty:hidden" />
           </div>
 
           {/* The tab strip rides in the middle of the header (2026-09-28, at
@@ -1147,7 +1149,7 @@ export default function StudioPage() {
             </div>
           }
         >
-          <Outlet context={{ room, onSave: handleSave, tabSlot: tabSlotEl, menuSlot: menuSlotEl, closeMenu: () => setMenuOpen(false), setOverlayHeader, roomReady: settledRoomId === roomId, studioTourActive: tourOpen, studioTourStep: tourStep, setStudioTourReady, studioTourWanted: tourReplayPending, setStudioTourPrepare }} />
+          <Outlet context={{ room, onSave: handleSave, tabSlot: tabSlotEl, cameraSlot, menuSlot: menuSlotEl, closeMenu: () => setMenuOpen(false), setOverlayHeader, roomReady: settledRoomId === roomId, studioTourActive: tourOpen, studioTourStep: tourStep, setStudioTourReady, studioTourWanted: tourReplayPending, setStudioTourPrepare }} />
         </Suspense>
       </main>
 

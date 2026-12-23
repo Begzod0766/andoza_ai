@@ -151,6 +151,7 @@ export interface StudioContext {
   /** The middle of the header row, where the tab strip goes. Null until the
    *  header has mounted it — and absent entirely on a page that is not inside
    *  StudioPage's layout, which keeps the strip floating over its viewport. */
+  cameraSlot?: HTMLDivElement | null;
   tabSlot?: HTMLDivElement | null;
   /** A node inside the header's ⋮ dropdown, for this page's own menu rows.
    *  Null while the dropdown is closed. */
@@ -185,7 +186,7 @@ const CATALOG_WAIT_MS = 8_000;
 
 export default function ThreeDPage() {
   const { t } = useTranslation()
-  const { room, onSave, tabSlot, menuSlot, closeMenu, setOverlayHeader, roomReady = false, studioTourActive = false, studioTourStep = null, setStudioTourReady, studioTourWanted = false, setStudioTourPrepare } = useOutletContext<StudioContext>();
+  const { room, onSave, tabSlot, cameraSlot, menuSlot, closeMenu, setOverlayHeader, roomReady = false, studioTourActive = false, studioTourStep = null, setStudioTourReady, studioTourWanted = false, setStudioTourPrepare } = useOutletContext<StudioContext>();
   const geometry = useRoomStore((s) => s.geometry);
   const designState = useRoomStore((s) => s.designState);
   const highQuality3d = useRoomStore((s) => s.highQuality3d);
@@ -1443,6 +1444,7 @@ export default function ThreeDPage() {
             return tabSlot ? createPortal(tools, tabSlot) : <div className="absolute right-3 top-3 z-30">{tools}</div>;
           })()}
           {!explore && !tourHidesFloating && <CameraBar
+            cameraSlot={cameraSlot}
             listOpen={cameraListOpen}
             onToggleList={() => setCameraListOpen((open) => !open)}
             onPick={enterCamera}

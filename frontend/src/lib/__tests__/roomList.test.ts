@@ -60,3 +60,10 @@ it('numbers rooms in creation order without moving the source array', () => {
   expect(roomListEntries(list,'02').map(r => r.id)).toEqual(['01','02','03'])
   expect(list[0].id).toBe('03')
 })
+
+it('orders a connected plan from its origin when the API returns UUID order without dates', () => {
+  const rooms = [2, 1, 9, 8, 5, 10, 7, 3, 6, 4].map(n => ({
+    id: String(n), name: String(n), state: { layoutPos: { x: 0, z: -(n - 1) * 3 } },
+  }))
+  expect(roomListEntries(rooms, '2').map(r => r.id)).toEqual(['1','2','3','4','5','6','7','8','9','10'])
+})
