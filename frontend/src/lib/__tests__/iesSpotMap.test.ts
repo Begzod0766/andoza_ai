@@ -5,6 +5,7 @@ import * as THREE from 'three'
 import {
   DEFAULT_IES_URL,
   buildIesSpotMap,
+  diffuseCeilingProfile,
   iesSpotSetup,
   loadDefaultIesSpot,
   resetDefaultIesSpot,
@@ -125,4 +126,18 @@ describe('loadDefaultIesSpot', () => {
     expect(warn).toHaveBeenCalled()
     warn.mockRestore()
   })
+})
+
+it('softens the wall arcs without losing the central beam or changing the original IES', () => {
+  const raw = parseIes(SHIPPED)
+  const fill = diffuseCeilingProfile(raw)
+  expect(iesRelativeOutputAt(fill, 0)).toBeGreaterThan(0.95)
+  expect(iesRelativeOutputAt(fill, 75)).toBe(0)
+  for (let angle = 20; angle < 75; angle++) {
+    expect(iesRelativeOutputAt(fill, angle + 1)).toBeLessThanOrEqual(iesRelativeOutputAt(fill, angle))
+  }
+  expect(raw).toEqual(parseIes(SHIPPED))
+  const flux = (profile: typeof raw) => Array.from({ length: 76 }, (_, a) =>
+    iesRelativeOutputAt(profile, a) * Math.sin(a * Math.PI / 180)).reduce((a, b) => a + b, 0)
+  expect(Math.abs(flux(fill) / flux(raw) - 1)).toBeLessThan(0.05)
 })
