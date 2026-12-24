@@ -125,7 +125,7 @@ export function OpeningSheet({
       </div>
       {open && (
         <>
-        <div key={sel.elId} className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 pt-1 pb-[max(12px,env(safe-area-inset-bottom))]">
+        <div key={sel.elId} className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-2 sm:px-4 pt-1 pb-[max(12px,env(safe-area-inset-bottom))]">
           {onPickStyle && (
             <button
               onClick={() => onPickStyle(sel)}
@@ -185,7 +185,7 @@ export function OpeningSheet({
               </svg>
               {t("common.ochirish")}
             </button>
-            {!confirm && <button type="button" className="h-11 flex-1 rounded-xl bg-blue-600 text-sm font-semibold text-white" onClick={onClose}>{t('studio.tour.done')}</button>}
+            {!confirm && <button type="button" className="h-11 flex-1 rounded-xl bg-blue-600 text-sm font-semibold text-white" onClick={onClose}>{t('studio.three_d.siljitish_tayyor')}</button>}
           </div>
         </footer>
         </>

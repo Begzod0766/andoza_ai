@@ -1,7 +1,7 @@
 /** The phone's framing (spec 2026-12-01): the free view draws the room lower and bigger. */
 import { describe, it, expect } from 'vitest'
 import { PerspectiveCamera } from 'three'
-import { phoneViewOffset, PHONE_ZOOM, PHONE_SHIFT, applyPhoneFraming } from '../PhoneFraming'
+import { ownOpeningProjection, phoneViewOffset, PHONE_ZOOM, PHONE_SHIFT, applyPhoneFraming } from '../PhoneFraming'
 
 describe('phoneViewOffset', () => {
   it('zooms in, keeping the canvas shape', () => {
@@ -38,4 +38,16 @@ describe('applyPhoneFraming', () => {
     applyPhoneFraming(cam, true, 0, 0)
     expect(cam.view?.enabled ?? false).toBe(false)
   })
+})
+
+it('reserves the projection during an edit and restores the current viewport on close', () => {
+  const camera = new PerspectiveCamera(50, 1710 / 952, 0.1, 60)
+  applyPhoneFraming(camera, true, 1710, 952)
+  const release = ownOpeningProjection(camera, () => camera.setViewOffset(375, 812, 0, 144, 375, 812))
+  applyPhoneFraming(camera, false, 1710, 952)
+  applyPhoneFraming(camera, true, 375, 812)
+  expect(camera.view?.offsetY).toBe(144)
+  release(375, 812)
+  expect(camera.aspect).toBeCloseTo(375 / 812)
+  expect(camera.view?.offsetY).toBeCloseTo(phoneViewOffset(375, 812).y)
 })

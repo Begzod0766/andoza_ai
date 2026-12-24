@@ -55,10 +55,10 @@ export function MiniStepper({
       >
         −
       </button>
-      {draft === null ? <button type="button" className="min-h-11 w-[72px] rounded-xl border border-slate-200 bg-white text-[13px] font-bold text-slate-900 tabular-nums"
+      {draft === null ? <button type="button" className="min-h-11 w-[62px] rounded-xl border border-slate-200 bg-white text-[13px] font-bold text-slate-900 tabular-nums"
         aria-label={t('studio.opening.edit_mm', { label, value })} onClick={() => setDraft(String(value))}>
         {formatDecimal(value / 1000, value % 10 ? 3 : 2)} m
-      </button> : <label className="flex w-[72px] flex-col items-center text-[11px] text-slate-700">
+      </button> : <label className="flex w-[62px] flex-col items-center text-[11px] text-slate-700">
         <input autoFocus inputMode="numeric" aria-label={label} aria-invalid={invalid} value={draft}
           onFocus={e => e.target.select()} onChange={e => setDraft(e.target.value)} onBlur={commit}
           onKeyDown={e => {
@@ -113,10 +113,10 @@ export function OpeningSizeSteppers({
 
   if (variant === "rows") {
     return (
-      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,176px),1fr))] gap-1 rounded-2xl bg-slate-50 p-1">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,168px),1fr))] gap-1 rounded-2xl bg-slate-50 p-1">
         {fields.map((f) => (
-          <div key={f.key} className="flex flex-wrap items-center justify-between gap-1 px-1 py-1">
-            <span className="text-[14px] font-semibold text-gray-800">{f.label}</span>
+          <div key={f.key} className="flex flex-wrap items-center justify-center gap-1 py-1">
+            <span className="text-[13px] font-semibold text-gray-800">{f.label}</span>
             <MiniStepper label={labelPrefix ? `${labelPrefix}, ${f.label}` : f.label} value={f.value} onChange={f.set} {...f.lim} />
           </div>
         ))}
