@@ -179,7 +179,9 @@ function ModelCard({ entry, count, busy, onPlace, onOpenTexEditor, onRemove, onF
         {entry.isShop && (
           <p className="text-[10px] text-ink-muted mt-0.5 truncate" title={entry.storeName ?? undefined}>
             <Store size={11} className="mr-1 inline -mt-0.5" aria-hidden="true" />{entry.storeName ?? t('studio.mebel.no_shop')}
-            {entry.priceUzs != null && ` · ${entry.estimated ? '≈ ' : ''}${t('studio.shared.price_som', { price: entry.priceUzs.toLocaleString(intlLocale()) })}`}
+            {entry.priceUzs != null && <span className="block font-medium text-ink">
+              {entry.estimated && '≈ '}{t('studio.shared.price_som', { price: entry.priceUzs.toLocaleString(intlLocale()) })}
+            </span>}
           </p>
         )}
         {entry.isShop && <StoreContactLinks store={entry.storeContact} />}
@@ -498,6 +500,7 @@ export function MebelSection() {
                 modelPath: 'modelPath' in entry ? entry.modelPath : undefined,
                 hasTextures: 'hasTextures' in entry ? entry.hasTextures : undefined,
                 category: 'category' in entry ? entry.category : undefined,
+                estimated: 'estimated' in entry && entry.estimated,
                 priceUzs: 'priceUzs' in entry ? entry.priceUzs : undefined,
                 thumbnailUrl: 'thumbnailUrl' in entry ? entry.thumbnailUrl : undefined,
                 storeName: 'storeName' in entry ? entry.storeName : undefined,
