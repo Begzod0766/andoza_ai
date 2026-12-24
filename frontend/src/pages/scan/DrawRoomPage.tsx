@@ -18,7 +18,8 @@
  *   this page                        the controls around it
  */
 import { useEffect, useReducer, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
+import { validPlan } from '@/features/roomDraw/panorama'
 import { useTranslation } from 'react-i18next'
 import { Check, Pencil, Redo2, Trash2, Undo2, X } from 'lucide-react'
 import { useRoomStore } from '@/store/roomStore'
@@ -47,8 +48,12 @@ export default function DrawRoomPage() {
   const navigate = useNavigate()
   const loadRoom = useRoomStore((s) => s.loadRoom)
 
-  const [state, dispatch] = useReducer(drawReducer, initialDrawState)
-  const [fitSignal, setFitSignal] = useState(0)
+  const plan: unknown = useLocation().state?.panoramaPlan
+  const [state, dispatch] = useReducer(drawReducer, plan, (vertices): typeof initialDrawState =>
+    validPlan(vertices)
+      ? { ...initialDrawState, phase: 'room_completed', outline: { vertices, closed: true } }
+      : initialDrawState)
+  const [fitSignal, setFitSignal] = useState(state.outline.closed ? 1 : 0)
   const [reject, setReject] = useState(0)
   const [rejectHint, setRejectHint] = useState(false)
   const [editing, setEditing] = useState<number | null>(null)
@@ -133,6 +138,10 @@ export default function DrawRoomPage() {
 
       {/* Live measurement while a wall is being drawn. */}
       <div className="h-9 shrink-0 flex items-center justify-center">
+        {!hasDrawing && !state.gesture && (
+          <button className="rounded-full bg-white/15 px-4 py-2 text-sm font-semibold text-white"
+            onClick={() => navigate('/scan/360')}>{t('scan.photo360.title')}</button>
+        )}
         {state.draft && state.gesture?.kind === 'draw' && outline.vertices.length > 0 && (() => {
           const a = outline.vertices[outline.vertices.length - 1]
           const len = Math.hypot(state.draft.end.x - a.x, state.draft.end.z - a.z)
