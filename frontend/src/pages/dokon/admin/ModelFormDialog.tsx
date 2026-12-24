@@ -19,7 +19,7 @@ import {
 import { CATEGORY_KEYS, PLACEMENT_KEYS, ROOM_TYPE_KEYS } from "./labels";
 import { ModelPreview3D } from "./ModelPreview3D";
 import { ModelFrontField } from "./ModelFrontField";
-import { sizeFields, turnedMeasuredSize, type MeasuredSize } from "@/lib/modelSize";
+import { calibratedSize, describeSize, sizeFields, turnedMeasuredSize, type MeasuredSize } from "@/lib/modelSize";
 import type { ModelYaw, YawGuess } from "@/lib/modelYaw";
 import { inferRole } from "@/lib/furnitureRole";
 import { StyleChips } from "@/components/dokon/StyleChips";
@@ -55,7 +55,13 @@ export function ModelFormDialog({
   const [styles, setStyles] = useState<FurnitureStyle[]>([]);
   const [storeId, setStoreId] = useState("");
   const [priceUzs, setPriceUzs] = useState("");
-  const [file, setFile] = useState<File | null>(null);
+  const [file, changeFile] = useState<File | null>(null);
+  const [width, setWidth] = useState("");
+  function setFile(next: File | null) {
+    changeFile(next);
+    setMeasured(null);
+    setWidth("");
+  }
   const [thumbnail, setThumbnail] = useState<File | null>(null);
   // True while a model is being built from a photo (a minute or two).
   const [building, setBuilding] = useState(false);
@@ -81,6 +87,7 @@ export function ModelFormDialog({
   // Which way the model faces: found from its shape, then the admin's to change.
   const [yaw, setYaw] = useState<ModelYaw>(0);
   const [foundYaw, setFoundYaw] = useState<ModelYaw | null>(null);
+  const actual = calibratedSize(turnedMeasuredSize(measured, yaw), width);
   const onMeasured = useCallback((size: MeasuredSize | null, front: YawGuess) => {
     setMeasured(size);
     setYaw(front.yaw);
@@ -89,7 +96,7 @@ export function ModelFormDialog({
 
   const uploadMutation = useMutation({
     mutationFn: () => {
-      if (!file) throw new Error(t("dokon.model.no_glb"));
+      if (!file || !actual) throw new Error(t("dokon.model.no_glb"));
       return uploadAdminFurniture({
         file,
         thumbnail,
@@ -102,7 +109,7 @@ export function ModelFormDialog({
         price_uzs: priceUzs ? Number(priceUzs) : null,
         model_yaw: yaw,
         // Stored as the model stands once turned to face the room.
-        ...sizeFields(turnedMeasuredSize(measured, yaw)),
+        ...sizeFields(actual),
       });
     },
     onSuccess: () => {
@@ -219,13 +226,20 @@ export function ModelFormDialog({
         {photoError && <p role="alert" className="text-sm text-red-500">{formErrorText(t, photoError)}</p>}
 
         <ModelPreview3D themed file={file} role={inferRole(category, nameUz)} onMeasured={onMeasured} />
+        {file && measured && <label className="block text-sm">
+          {t("studio.furn.real_width")}
+          <input className="block w-full rounded-lg border border-line bg-card p-2" type="text" inputMode="decimal"
+            placeholder={String(turnedMeasuredSize(measured, yaw)?.width_cm)} value={width}
+            aria-invalid={!actual} onChange={e => setWidth(e.target.value)} />
+          <span className={actual ? "text-ink-muted" : "text-red-600"}>{actual ? describeSize(actual) : t("studio.furn.bad_size")}</span>
+        </label>}
         {file && <ModelFrontField value={yaw} found={foundYaw} onChange={setYaw} />}
 
         <div className="flex justify-end gap-2 pt-2">
           <Button type="button" variant="soft" onClick={() => onOpenChange(false)}>
             {t("common.bekor")}
           </Button>
-          <Button type="submit" disabled={!nameUz.trim() || !file || building} loading={uploadMutation.isPending}>
+          <Button type="submit" disabled={!nameUz.trim() || !file || !actual || building} loading={uploadMutation.isPending}>
             {t("dokon.model.upload")}
           </Button>
         </div>

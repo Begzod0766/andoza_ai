@@ -354,7 +354,18 @@ it('names the office and preserves the shop fabric and metal colours', () => {
     { name: 'Yoysimon ko‘k baxmal divan', category: 'divan' },
   ] }))
   expect(prompt).toContain('interior of an office')
-  expect(prompt).toContain('purple chair')
+  expect(prompt).toContain('purple patterned chair')
   expect(prompt).toContain('copper wall sconce')
   expect(prompt).toContain('curved blue velvet sofa')
+})
+
+it('keeps the tabletop and distinctive finishes in the free render description', () => {
+  const furniture = [
+    { name: 'Shisha asosli stol lampasi', onTable: true }, { name: 'Yog‘och romli klassik divan' },
+    { name: 'Yoysimon ko‘k baxmal divan' }, { name: 'Binafsha naqshli stul' },
+    { name: 'Gul shaklli bronza torsher' }, { name: 'Mis rangli devor bra' }, { name: 'To‘q sariq baxmal stul' },
+  ]
+  const prompt = buildRenderPrompt(scene({ furniture }))
+  for (const part of ['glass-based table lamp on the tabletop', 'wood-framed sofa', 'curved blue velvet sofa',
+    'purple patterned chair', 'flower-shaped', 'copper wall sconce', 'orange velvet chair']) expect(prompt).toContain(part)
 })

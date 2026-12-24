@@ -225,6 +225,8 @@ export interface PlacedFurniture {
    *  model is drawn at, so a new ceiling height or a resize keeps it there (lib/furnitureMount). Set when
    *  a `placement = 'shift'` piece is added; like `wallId`, the catalog is not read again. */
   onCeiling?: boolean
+  /** Centred on a table. Keep the floor pose for detaching or removing the table. */
+  tabletop?: { id: string; x: number; y: number; rotation: number }
 }
 
 export interface UserFurnitureEntry {

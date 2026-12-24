@@ -27,7 +27,7 @@ export function turnedMeasuredSize(size: MeasuredSize | null, yaw: ModelYaw): Me
 
 /** "210 × 90 × 85 sm": width, depth and height, as a person reads them. */
 export function describeSize(size: MeasuredSize): string {
-  const n = (v: number) => String(Math.round(v));
+  const n = (v: number) => String(Math.round(v * 10) / 10);
   return `${n(size.width_cm)} × ${n(size.depth_cm)} × ${n(size.height_cm)} ${i18n.t("dokon.model.cm")}`;
 }
 
@@ -66,4 +66,13 @@ export function ceilingFitSize<T extends { w: number; d: number }>(size: T, heig
  */
 export function lengthStretch(lengthCm: number | undefined, drawnWidthM: number): number {
   return lengthCm && lengthCm > 0 && drawnWidthM > 0 ? lengthCm / 100 / drawnWidthM : 1
+}
+
+/** Physical width after choosing the front. Keep a single scale for every axis. */
+export function calibratedSize(size: MeasuredSize | null, width: string): MeasuredSize | null {
+  if (!size || !width) return size
+  const k = Number(width.replace(',', '.')) / size.width_cm
+  const cm = (v: number) => Math.round(v * k * 100) / 100
+  const result = { width_cm: cm(size.width_cm), depth_cm: cm(size.depth_cm), height_cm: cm(size.height_cm) }
+  return sizeFields(result).footprint_w && Math.max(...Object.values(result)) <= 400 ? result : null
 }

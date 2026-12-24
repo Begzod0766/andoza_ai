@@ -78,7 +78,7 @@ export function turnFurnitureQuarter(id: string, dir: 1 | -1 = 1): boolean {
   const s = useRoomStore.getState()
   const item = s.furniture.find((f) => f.id === id)
   // A hung piece faces the room from its wall (spec 2026-12-02): there is no other way for it to face.
-  if (!item || isHung(item)) return false
+  if (!item || item.tabletop || isHung(item)) return false
   const bounds = furnitureRoomBounds(s.geometry)
   const own = halfSize(id)
   // A hung piece above takes no floor.

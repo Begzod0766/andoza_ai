@@ -72,7 +72,7 @@ export function placedFurnitureBoxes(s: ReturnType<typeof useRoomStore.getState>
     const w = f.lengthCm && f.lengthCm > 0 ? f.lengthCm / 100 : size.w * k
     const h = size.h * k
     // Off the floor: on a wall at its height, or from the ceiling with its top at the ceiling.
-    const y0 = isOnCeiling(f) ? ceilingElevationMm(h * 1000, s.ceilingHeight) / 1000 : isHung(f) ? (f.elevationMm ?? 0) / 1000 : null
+    const y0 = isOnCeiling(f) ? ceilingElevationMm(h * 1000, s.ceilingHeight) / 1000 : isHung(f) || f.tabletop ? (f.elevationMm ?? 0) / 1000 : null
     return {
       x: f.x, y: f.y, rotation: f.rotation, w, d: size.d * k, h, id: f.id, name: nameOf(f), role: roleOf(f.furniture_id),
       ...(y0 !== null ? { hung: true, y0 } : {}),

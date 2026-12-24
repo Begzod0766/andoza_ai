@@ -18,6 +18,6 @@ export function furnitureObstacles(
   }
   const ceiling = isOnCeiling(moving)
   const movingRug = !ceiling && rug(moving)
-  return pieces.filter(f => f.id !== movingId && !isHidden(f) && !isHung(f)
+  return pieces.filter(f => f.id !== movingId && !isHidden(f) && !isHung(f) && !f.tabletop
     && isOnCeiling(f) === ceiling && (ceiling || rug(f) === movingRug))
 }

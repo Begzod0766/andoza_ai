@@ -210,7 +210,7 @@ function stretchAxes(ls: number, yaw: ModelYaw | undefined): [number, number, nu
  *  its top at the ceiling by the height it is drawn at, `drawnH` metres (lib/furnitureMount). */
 function hungY(item: PlacedFurniture, drawnH = 0, ceilingMm = 0): number {
   if (isOnCeiling(item)) return ceilingElevationMm(drawnH * 1000, ceilingMm) / 1000
-  return isHung(item) ? (item.elevationMm ?? 0) / 1000 : 0
+  return isHung(item) || item.tabletop ? (item.elevationMm ?? 0) / 1000 : 0
 }
 
 /**
@@ -1016,7 +1016,7 @@ export function DraggableFurnitureModels({
   /** The card's «Burish» (phone QA 2026-12-03 K9): a quarter turn by the twist's rule (lib/furnitureTurn). */
   function turnBy(id: string) {
     const item = furnitureRef.current.find((f) => f.id === id)
-    if (!item || isHung(item)) return
+    if (!item || item.tabletop || isHung(item)) return
     const fp = footprintsRef.current.get(item.id)
     const entry = resolveEntry(item.furniture_id)
     const so = item.scaleOverride ?? 1
@@ -1040,6 +1040,7 @@ export function DraggableFurnitureModels({
   function activateDrag(
     item: PlacedFurniture, clientX: number, clientY = 0, pointerId?: number,
   ) {
+    if (item.tabletop) return
     // A hung piece faces the room from its wall: it is not turned, so a second finger is the camera's.
     twistableRef.current = selectedId === item.id && !isHung(item)
     onSelectItem(item.id)
@@ -1426,7 +1427,7 @@ export function DraggableFurnitureModels({
                 selectedPartKey={selectedPart?.itemId === item.id ? selectedPart.partKey : null}
                 onSelectPart={onSelectPart}
                 displayInfo={resolveDisplayInfo(item)}
-                onTurn={toolMode === 'select' || isHung(item) ? undefined : () => turnBy(item.id)}
+                onTurn={toolMode === 'select' || item.tabletop || isHung(item) ? undefined : () => turnBy(item.id)}
                 onOwnedChoice={item.owned ? ownedChoiceHandler(item.id, onReplaceOwned, onDeselect) : undefined}
               />
             </Suspense>

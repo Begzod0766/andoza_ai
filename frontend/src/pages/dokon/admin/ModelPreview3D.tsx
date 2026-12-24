@@ -64,7 +64,7 @@ function GltfModel({ url, role, onMeasured }: { url: string; role: FurnitureRole
     if (!onMeasured) return;
     try {
       const { w, d, h } = extractSceneInfo(scene).sizeM;
-      const cm = (m: number) => Math.round(m * 1000) / 10;
+      const cm = (m: number) => Math.round(m * 10000) / 100;
       onMeasured({ width_cm: cm(w), depth_cm: cm(d), height_cm: cm(h) }, detectModelYaw(scene, role));
     } catch {
       onMeasured(null, NO_FRONT);
@@ -129,7 +129,7 @@ export function ModelPreview3D({
        * suspension from useGLTF happening inside it. fallback={null} means
        * a blank canvas while loading, same as SafeEnvironment.tsx. */}
       <PreviewErrorBoundary key={url}>
-        <Canvas camera={{ fov: 40 }} dpr={[1, 1.5]}>
+        <Canvas frameloop="demand" camera={{ fov: 40 }} dpr={[1, 1.5]}>
           <ambientLight intensity={0.7} />
           <directionalLight position={[3, 5, 2]} intensity={1.1} />
           <Suspense fallback={null}>
