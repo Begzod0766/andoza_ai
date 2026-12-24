@@ -23,7 +23,7 @@ export function FurnitureActions({ id, close }: { id: string; close: () => void 
   const slots = FURNITURE_CATALOG.find(entry => entry.id === item.furniture_id)?.materialSlots
   const action = 'flex flex-1 min-w-11 min-h-12 flex-col items-center justify-center rounded-xl gap-1 px-1 text-xs font-medium active:bg-brand/10'
   return (
-    <div data-testid="furniture-actions" className="pointer-events-auto w-full max-w-sm self-center rounded-2xl border border-line bg-card p-1 text-ink shadow-lg">
+    <div data-testid="furniture-actions" className="studio-panel pointer-events-auto w-full max-w-sm self-center rounded-2xl border border-line bg-card p-1 text-ink shadow-lg">
       {confirm ? (
         <div className="flex gap-2">
           <button type="button" className={action} onClick={() => setConfirm(false)}>{t('common.bekor')}</button>

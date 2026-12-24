@@ -123,7 +123,7 @@ export function BottomSheet({
                 className={cn(
                   'fixed bottom-0 left-0 right-0 z-50',
                   'bg-white',
-                  'rounded-t-3xl shadow-card',
+                  'rounded-t-3xl shadow-card', typeof window !== 'undefined' && window.location.pathname.startsWith('/studio/') && 'studio-panel',
                   'flex flex-col overflow-hidden',
                   'outline-none',
                 )}

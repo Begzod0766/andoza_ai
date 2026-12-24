@@ -371,7 +371,7 @@ export function RenderSheet({
           className={[
             "fixed z-[80] bg-white shadow-2xl outline-none flex flex-col",
             // phone: bottom sheet
-            "inset-x-0 bottom-0 max-h-[94dvh] rounded-t-[28px]",
+            "studio-panel inset-x-0 bottom-0 max-h-[94dvh] rounded-t-[28px]",
             // wide: centred card. Centred with auto margins, not a translate: a
             // transformed ancestor would become the containing block of the
             // panorama's full-screen mode (position: fixed) and shrink it to the card.

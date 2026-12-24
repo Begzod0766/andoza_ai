@@ -1,7 +1,7 @@
 import { MAX_SWING } from "@/lib/doorKinds";
-import { DoorModelPicker } from "./DoorModelPicker";
+import { DoorModelPicker, localizedDoorName } from "./DoorModelPicker";
 import { doorModelId } from "@/lib/doorModel";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useRoomStore } from "@/store/roomStore";
 import { wallNumber } from "@/lib/wallLabel";
@@ -43,6 +43,22 @@ export function OpeningSheet({
   const touchY = useRef<number | null>(null);
 
   // The opening went away under the sheet (an undo, a delete from the room settings): nothing left to edit.
+  const [confirm, setConfirm] = useState(false);
+  const [level, setLevel] = useState(1);
+  const hasModels = useRoomStore(s => s.catalogFurniture.some(f => f.category === 'eshik' && f.store_id && f.glb_url))
+  useEffect(() => { setConfirm(false); setLevel(1) }, [sel?.wallId, sel?.elId])
+  useEffect(() => {
+    if (!sel) return
+    const escape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !e.defaultPrevented) {
+        e.preventDefault()
+        if (confirm) setConfirm(false)
+        else onClose()
+      }
+    }
+    document.addEventListener('keydown', escape)
+    return () => document.removeEventListener('keydown', escape)
+  }, [sel, confirm, onClose])
   const gone = sel != null && el == null;
   useEffect(() => { if (gone) onClose(); }, [gone, onClose]);
 
@@ -56,7 +72,7 @@ export function OpeningSheet({
   const angle = el?.openAngle ?? 0;
   const modelId = doorModelId(el?.styleId);
   const modelName = useRoomStore(s => modelId ? s.catalogFurniture.find(f => f.id === modelId)?.name_uz : undefined);
-  const styleName = modelName ? modelName : !el ? "" : el.shopMaterialId ? t("studio.dokondan_tanlang")
+  const styleName = modelName ? localizedDoorName(modelName, t) : !el ? "" : el.shopMaterialId ? t("studio.dokondan_tanlang")
     : el.type === "eshik" ? doorStyle(el.styleId).label : t(resolveWindowStyle(el).labelKey);
 
   return (
@@ -65,12 +81,14 @@ export function OpeningSheet({
       onPointerDown={e => e.stopPropagation()} onClick={onClose} />}
     <div
       data-testid="opening-sheet"
+      data-level={level}
+      ref={node => { if (node) node.inert = !open }}
       data-radial-exempt=""
       role="dialog"
       aria-modal="false"
       aria-labelledby="opening-sheet-title"
       aria-hidden={!open}
-      className={`fixed inset-x-0 bottom-0 z-50 w-full max-h-[45vh] rounded-t-3xl shadow-2xl transition-transform duration-300 ease-in-out overflow-hidden flex flex-col bg-white ${open ? 'translate-y-0' : 'translate-y-full pointer-events-none'}`}
+      className={`studio-panel studio-dock opening-panel fixed inset-x-0 bottom-0 z-50 w-full max-h-[45vh] rounded-t-3xl shadow-2xl transition-transform duration-300 ease-in-out overflow-hidden flex flex-col bg-white ${open ? 'translate-y-0' : 'translate-y-full pointer-events-none'}`}
     >
       <div
         data-testid="opening-sheet-handle"
@@ -80,17 +98,25 @@ export function OpeningSheet({
           const start = touchY.current;
           touchY.current = null;
           const end = e.changedTouches[0]?.clientY;
-          if (start != null && end != null && end - start >= SWIPE_CLOSE_PX) onClose();
+          if (start == null || end == null) return
+          if (end - start >= SWIPE_CLOSE_PX) {
+            if (level === 2) setLevel(1)
+            else onClose()
+          } else if (start - end >= SWIPE_CLOSE_PX) setLevel(Math.min(2, level + 1))
         }}
       >
-        <span aria-hidden="true" className="absolute left-1/2 top-1.5 -translate-x-1/2 w-10 h-1 rounded-full bg-gray-200" />
-        <h2 id="opening-sheet-title" className="text-[16px] font-extrabold text-gray-900">
+        <button type="button" className="absolute left-1/2 -translate-x-1/2 flex h-11 w-11 flex-col items-center justify-center text-slate-500 lg:hidden"
+          aria-label={t('studio.opening.resize_panel')} onClick={() => setLevel((level + 1) % 3)}>
+          <span className="h-1 w-10 rounded-full bg-slate-300" />
+          <span aria-hidden="true">{level === 2 ? '⌄' : '⌃'}</span>
+        </button>
+        <h2 id="opening-sheet-title" className="max-w-[42%] text-sm font-bold leading-tight text-gray-900 lg:max-w-none lg:text-base">
           {open ? t("studio.opening.sheet_title", { kind, wall: t("studio.shared.wall_n", { id: wallNumber(sel.wallId) }) }) : ""}
         </h2>
         <button
           onClick={onClose}
           aria-label={t("common.yopish")}
-          className="w-9 h-9 rounded-full bg-[#F3F4F6] flex items-center justify-center text-gray-500"
+          className="w-11 h-11 rounded-full bg-[#F3F4F6] flex items-center justify-center text-gray-500"
         >
           <svg width="12" height="12" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
             <path d="M1 1l12 12M13 1L1 13" />
@@ -98,7 +124,8 @@ export function OpeningSheet({
         </button>
       </div>
       {open && (
-        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 pt-1 pb-[max(12px,env(safe-area-inset-bottom))]">
+        <>
+        <div key={sel.elId} className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 pt-1 pb-[max(12px,env(safe-area-inset-bottom))]">
           {onPickStyle && (
             <button
               onClick={() => onPickStyle(sel)}
@@ -124,22 +151,32 @@ export function OpeningSheet({
                 onChange={e => updateElement(sel.wallId, el.id, { openAngle: Number(e.target.value) })} />
               <span className="w-12 text-right tabular-nums">{sliding ? Math.round(angle * 100 / MAX_SWING) + "%" : angle + "°"}</span>
             </label>
+            <div className="flex gap-1">
+              {(sliding ? [0, 25, 50, 75, 100] : [0, 45, 90, MAX_SWING]).map(n => {
+                const value = sliding ? Math.round(n * MAX_SWING / 100) : n
+                return <button key={n} type="button" className="min-h-11 flex-1 rounded-xl bg-slate-100 text-sm font-semibold text-slate-700 aria-pressed:bg-blue-600 aria-pressed:text-white"
+                  aria-pressed={angle === value} onClick={() => updateElement(sel.wallId, el.id, { openAngle: value })}>{n}{sliding ? '%' : '°'}</button>
+              })}
+            </div>
             <DoorModelPicker wallId={sel.wallId} el={el} />
           </>}
-          <ShopOpeningPicker wallId={sel.wallId} el={el} />
-          <div className="flex gap-2 mt-3">
+          <ShopOpeningPicker wallId={sel.wallId} el={el} hideEmpty={hasModels && el.type === 'eshik' && !el.bare && el.doorKind !== 'opening'} />
+        </div>
+        <footer className="shrink-0 border-t border-slate-200 bg-white p-2 pb-[max(8px,env(safe-area-inset-bottom))]">
+          {confirm && <p role="alert" className="mb-2 text-center text-sm font-medium text-slate-900">{t('studio.opening.confirm_delete', { kind })}</p>}
+          <div className="flex gap-2">
             <button
-              onClick={() => { onMove(sel); onClose(); }}
+              onClick={() => { if (confirm) return setConfirm(false); onMove(sel); onClose(); }}
               className="flex-1 inline-flex items-center justify-center gap-1.5 h-11 rounded-xl border border-gray-200 bg-white text-[14px] font-bold text-[#2E5BFF]"
             >
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                 strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="M5 12h14M5 12l4-4M5 12l4 4M19 12l-4-4M19 12l-4 4" />
               </svg>
-              {t("common.kochirish")}
+              {confirm ? t("common.bekor") : t("common.kochirish")}
             </button>
             <button
-              onClick={() => { removeElement(sel.wallId, sel.elId); onClose(); }}
+              onClick={() => { if (!confirm) return setConfirm(true); removeElement(sel.wallId, sel.elId); onClose(); }}
               className="flex-1 inline-flex items-center justify-center gap-1.5 h-11 rounded-xl bg-red-50 text-[14px] font-bold text-[#E5484D]"
             >
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -148,8 +185,10 @@ export function OpeningSheet({
               </svg>
               {t("common.ochirish")}
             </button>
+            {!confirm && <button type="button" className="h-11 flex-1 rounded-xl bg-blue-600 text-sm font-semibold text-white" onClick={onClose}>{t('studio.tour.done')}</button>}
           </div>
-        </div>
+        </footer>
+        </>
       )}
     </div>
     </>

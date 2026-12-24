@@ -27,7 +27,7 @@ export function RoomItemPicker({ pick }: { pick: (id: string) => void }) {
         onClick={() => { setQuery(''); setOpen(!open) }}>
         {open ? <X size={18} /> : <List size={18} />}{items.length}
       </button>
-      {open && <section className="absolute bottom-14 left-0 flex max-h-[46dvh] w-[min(20rem,90vw)] flex-col rounded-2xl border border-line bg-card p-2 shadow-xl">
+      {open && <section className="studio-panel absolute bottom-14 left-0 flex max-h-[46dvh] w-[min(20rem,90vw)] flex-col rounded-2xl border border-line bg-card p-2 shadow-xl">
         <input type="search" value={query} onChange={e => setQuery(e.target.value)}
           className="min-h-11 rounded-xl bg-brand/10 px-3 text-base"
           aria-label={t('studio.furn.search_items')} placeholder={t('studio.furn.search_items')} />

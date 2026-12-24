@@ -178,6 +178,7 @@ function ElementRow({
   const { t } = useTranslation();
   const isWindow = el.type === "deraza";
   const kind = isWindow ? t('studio.shared.deraza') : t('studio.shared.eshik');
+  const [confirmDelete, setConfirmDelete] = useState(false)
   const opening = `${wallLabel(t, wallId)}, ${kind} ${index + 1}`;
 
   return (
@@ -192,13 +193,20 @@ function ElementRow({
         </div>
         <button
           aria-label={`${opening}, ${t("common.ochirish")}`}
-          onClick={() => removeElement(wallId, el.id)}
-          className="text-[12px] font-semibold text-red-500 px-3 py-1 rounded-xl bg-red-50"
+          onClick={() => setConfirmDelete(true)}
+          className="min-h-11 text-[12px] font-semibold text-red-700 px-3 py-1 rounded-xl bg-red-50"
         >
           {t('common.ochirish')}
         </button>
       </div>
 
+      {confirmDelete && <div role="alert" className="mb-2 rounded-xl bg-red-50 p-2 text-sm text-slate-900">
+        {t('studio.opening.confirm_delete', { kind: opening })}
+        <div className="flex gap-2">
+          <button type="button" className="min-h-11 flex-1" onClick={() => setConfirmDelete(false)}>{t('common.bekor')}</button>
+          <button type="button" className="min-h-11 flex-1 rounded-xl bg-red-700 text-white" onClick={() => removeElement(wallId, el.id)}>{t('common.ochirish')}</button>
+        </div>
+      </div>}
       {/* Dimension steppers — shared with the opening's own sheet */}
       <OpeningSizeSteppers wallId={wallId} el={el} labelPrefix={opening} />
 
@@ -412,7 +420,7 @@ export default function RoomSettingsSheet({
         role="dialog"
         aria-modal="true"
         aria-labelledby="room-settings-title"
-        className="w-full bg-white rounded-t-[24px] shadow-2xl max-h-[85vh] overflow-y-auto"
+        className="studio-panel w-full bg-white rounded-t-[24px] shadow-2xl max-h-[85vh] overflow-y-auto"
         onClick={(e) => e.stopPropagation()}
       >
         {/* drag handle */}

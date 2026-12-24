@@ -1,3 +1,4 @@
+import { useState } from "react"
 import { useTranslation } from "react-i18next";
 import { formatDecimal } from "@/lib/utils";
 import { useRoomStore, type WallElement } from "@/store/roomStore";
@@ -38,19 +39,38 @@ export function MiniStepper({
   step: number;
 }) {
   const { t } = useTranslation();
+  const [draft, setDraft] = useState<string | null>(null)
+  const invalid = draft !== null && (!/^\d+$/.test(draft) || +draft < min || +draft > max)
+  function commit() {
+    if (draft !== null && !invalid && +draft !== value) onChange(+draft)
+    setDraft(null)
+  }
   return (
-    <div className="flex items-center gap-1.5">
+    <div className="flex items-center gap-1">
       <button
+        disabled={value <= min}
         onClick={() => onChange(stepValue(value, -1, min, max, step))}
         aria-label={t('studio.shared.decrease', { label })}
         className="w-11 h-11 rounded-full bg-[#EDEEF1] text-gray-600 text-base font-bold flex items-center justify-center leading-none"
       >
         −
       </button>
-      <span className="text-[12px] font-bold text-gray-800 w-12 text-center tabular-nums">
-        {formatDecimal(value / 1000, 2)} m
-      </span>
+      {draft === null ? <button type="button" className="min-h-11 w-[72px] rounded-xl border border-slate-200 bg-white text-[13px] font-bold text-slate-900 tabular-nums"
+        aria-label={t('studio.opening.edit_mm', { label, value })} onClick={() => setDraft(String(value))}>
+        {formatDecimal(value / 1000, value % 10 ? 3 : 2)} m
+      </button> : <label className="flex w-[72px] flex-col items-center text-[11px] text-slate-700">
+        <input autoFocus inputMode="numeric" aria-label={label} aria-invalid={invalid} value={draft}
+          onFocus={e => e.target.select()} onChange={e => setDraft(e.target.value)} onBlur={commit}
+          onKeyDown={e => {
+            e.stopPropagation()
+            if (e.key === 'Escape') { e.preventDefault(); setDraft(null) }
+            if (e.key === 'Enter') { e.preventDefault(); if (!invalid) commit() }
+          }}
+          className="h-9 w-full rounded-lg border border-blue-500 bg-white text-center text-base text-slate-900 aria-invalid:border-red-600" />
+        <span className={invalid ? 'text-red-700' : ''}>{invalid ? min + '–' + max : t('studio.furn.mm_label')}</span>
+      </label>}
       <button
+        disabled={value >= max}
         onClick={() => onChange(stepValue(value, 1, min, max, step))}
         aria-label={t('studio.shared.increase', { label })}
         className="w-11 h-11 rounded-full bg-[#EDEEF1] text-gray-600 text-base font-bold flex items-center justify-center leading-none"
@@ -86,16 +106,16 @@ export function OpeningSizeSteppers({
     { key: "width", short: t('studio.room_settings.width'), label: t('studio.room_settings.width'), value: el.width,
       set: (v: number) => updateElement(wallId, el.id, { width: v }), lim: OPENING_LIMITS.width },
     { key: "height", short: t('studio.room_settings.height'), label: t('studio.room_settings.height'), value: el.height,
-      set: (v: number) => updateElement(wallId, el.id, { height: v }), lim: OPENING_LIMITS.height },
+      set: (v: number) => updateElement(wallId, el.id, { height: v }), lim: { ...OPENING_LIMITS.height, max: Math.min(OPENING_LIMITS.height.max, ceilingHeight - el.sill_height) } },
     ...(isWindow ? [{ key: "sill", short: t('studio.room_settings.sill_short'), label: t('studio.room_settings.sill'), value: el.sill_height,
       set: (v: number) => updateElement(wallId, el.id, { sill_height: v }), lim: sillLim }] : []),
   ];
 
   if (variant === "rows") {
     return (
-      <div className="bg-[#F9FAFB] rounded-2xl px-4">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,176px),1fr))] gap-1 rounded-2xl bg-slate-50 p-1">
         {fields.map((f) => (
-          <div key={f.key} className="flex items-center justify-between py-1.5 border-b border-[#EDEEF1] last:border-0">
+          <div key={f.key} className="flex flex-wrap items-center justify-between gap-1 px-1 py-1">
             <span className="text-[14px] font-semibold text-gray-800">{f.label}</span>
             <MiniStepper label={labelPrefix ? `${labelPrefix}, ${f.label}` : f.label} value={f.value} onChange={f.set} {...f.lim} />
           </div>

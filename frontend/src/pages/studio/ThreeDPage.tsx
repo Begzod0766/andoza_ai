@@ -41,6 +41,7 @@ import { type ScanSwapRequest } from "./three-d/RoomScanOverlay";
 import { nanoid } from "nanoid";
 import { fitDeviceHeightMm } from "@/lib/placement";
 import { HoldDeleteButton } from "@/hooks/useHoldToDelete";
+import { useOpeningFocus } from "./three-d/useOpeningFocus";
 import { OpeningSheet } from "@/components/studio/OpeningSheet";
 import { ScanReviewSheet } from "@/components/studio/ScanReviewSheet";
 import { useApplyFinishAnalysis } from "@/components/studio/ScanFinishSection";
@@ -572,6 +573,7 @@ export default function ThreeDPage() {
   }, [viewLocked, activePhase, showPanel, panorama, cameraStation]);
 
   const controlsRef = useRef<OrbitControlsImpl | null>(null);
+  useOpeningFocus(controlsRef, viewLocked || studioTourActive ? null : openingSheet);
 
   // ── Surface radial menu (tap/press "aylana" on a wall/ceiling/floor) ──
   // Tapping a surface opens a ring of context icons at the press point for

@@ -15,7 +15,7 @@ import { textureThumbProps } from "@/lib/sharedWallTexture";
  * on the opening — the 3D lays its photo on the leaf or in the window, the estimate prices it — and
  * «Olib tashlash» takes it off, back to the built-in style.
  */
-export function ShopOpeningPicker({ wallId, el }: { wallId: string; el: WallElement }) {
+export function ShopOpeningPicker({ wallId, el, hideEmpty }: { wallId: string; el: WallElement; hideEmpty?: boolean }) {
   const { t } = useTranslation();
   const updateElement = useRoomStore((s) => s.updateElement);
   const category = shopOpeningCategory(el.type);
@@ -25,6 +25,7 @@ export function ShopOpeningPicker({ wallId, el }: { wallId: string; el: WallElem
     staleTime: 10 * 60 * 1000,
   });
   const choices = shopOpeningChoices(products, el);
+  if (hideEmpty && !choices.length && !el.shopMaterialId) return null
   const kind = category === "eshik" ? t("studio.opening.shop_kind_door") : t("studio.opening.shop_kind_window");
 
   function pick(m: Material) {
@@ -41,7 +42,7 @@ export function ShopOpeningPicker({ wallId, el }: { wallId: string; el: WallElem
         {el.shopMaterialId && (
           <button
             onClick={() => updateElement(wallId, el.id, clearShopPick())}
-            className="text-[12px] font-bold text-[#E5484D] px-2 h-7 rounded-lg"
+            className="text-[12px] font-bold text-[#E5484D] px-2 min-h-11 rounded-lg"
           >
             {t("studio.opening.shop_clear")}
           </button>

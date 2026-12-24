@@ -989,7 +989,7 @@
       "price_som": "{{price}} so'm"
     },
     "opening": {
-      "aria": "{{name}} — {{wall}} devor. Tanlash: Enter, ko'chirish: strelkalar, o'chirish: Delete",
+      "aria": "{{name}} — {{wall}} devor. Enter bilan sozlamalarni oching, strelkalar bilan siljiting, o‘chirish uchun Delete bosib tasdiqlang",
       "sheet_title": "{{kind}} · {{wall}}",
       "model_empty": "Hozircha sotuvchilardan 3D eshik modeli yo‘q.",
       "model_door": "3D eshiklar",
@@ -998,6 +998,14 @@
       "shop_kind_door": "eshik",
       "shop_kind_window": "deraza",
       "shop_none": "Bu o'lchamga do'konda {{kind}} yo'q",
+      "dark_glass": "Oynali to‘q eshik",
+      "white_panel": "Oq panelli eshik",
+      "white_flush": "Oq tekis eshik",
+      "brown_panel": "Jigarrang panelli eshik",
+      "resize_panel": "Panel balandligini o‘zgartirish",
+      "clear_model": "3D modelni yechish",
+      "confirm_delete": "{{kind}} devordan o‘chirilsinmi?",
+      "edit_mm": "{{label}}ni tahrirlash, {{value}} mm",
       "shop_clear": "Olib tashlash",
       "shop_size": "{{w}}×{{h}} mm",
       "shop_price": "{{price}} so'm / dona",
@@ -1431,13 +1439,13 @@
     "tap_hint": "Devor, pol yoki shiftni bosing — rang va materialni tanlang.",
     "tour": {
       "surface": {
-        "body": "Devor yoki polga bosing"
+        "body": "Devor yoki polning bo‘sh joyini bosing."
       },
       "furniture": {
-        "body": "Polni bosing → Mebel → buyum"
+        "body": "Polni bosing, «Mebel»ni va buyumni tanlang."
       },
       "shop": {
-        "body": "Sirt, eshik yoki derazani bosing → «Do'kondan tanlang». Smeta do'kon narxi bilan hisoblanadi"
+        "body": "Sirtni bosib do‘kon qoplamalarini ko‘ring. Eshik va deraza modellarini o‘z panelidan tanlang."
       },
       "room": {
         "body": "Xona turi: halqalarda shu xonaga mos narsalar oldinda, qolganlari «Boshqalar»da",
@@ -1478,6 +1486,14 @@
       "next": "Keyingi",
       "skip": "O'tkazib yuborish",
       "done": "Tushunarli",
+      "more_help": "Batafsil",
+      "tip_surface": "Xonani aylantirish uchun bir barmoq bilan suring. Ikki barmoq bilan yaqinlashtiring yoki uzoqlashtiring. Rang va qoplamani tanlash uchun devor, pol yoki shiftni bosing.",
+      "tip_furniture": "Qo‘llanmadan keyin pastdagi ro‘yxatdan buyumni nomi bilan toping. «Siljitish» tugmasi bilan X yoki Z bo‘ylab 1, 10 yoki 100 mm qadamda siljiting. Mos buyumni stolga ham qo‘yish mumkin.",
+      "tip_shop": "Eshik yoki derazani bosing. O‘lcham ustiga bosib millimetrda qiymat kiriting. 3D modelni yechish eshikni saqlaydi. O‘chirish esa ochilmani devordan olib tashlaydi.",
+      "tip_menu": "Xona sozlamalarida o‘lchamlarni tekshiring. Yoritish va boshqa ishlar uchun kerakli bosqichni tanlang. AI dizayner alohida AI tugmasida.",
+      "tip_undo": "O‘zgarishlar avtomatik saqlanadi. Panelni yopish o‘zgarishlarni bekor qilmaydi. Xato qilsangiz, paneldan chiqing va orqaga qaytarish tugmasini bosing.",
+      "tip_camera": "Kamerada yuqoridan yoki devor tomondan ko‘rishni tanlang. Render tavsifini ko‘rish bepul. Render yaratishni tasdiqlash kredit sarflaydi.",
+      "tip_lock": "Qulfni ochib yana tahrirlashingiz mumkin. Qo‘llanmani takrorlash uchun yuqoridagi savol belgisini bosing.",
       "step_of": "{{current}}/{{total}}",
       "help_btn": "Qo'llanma",
       "practice_question": "Mashqda qo'shilgan mebel qoldirilsinmi?",
