@@ -236,10 +236,10 @@ export function S5_Cart(props: {
       <ScreenHeader title={t("dokon.screens.cart_title")} subtitle={t("dokon.screens.items", { count: items.length })} onBack={props.onBack} />
       <Panel className="divide-y divide-line">
         {items.map((i) => (
-          <div key={i.id} className="flex items-center gap-3 p-4">
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-bold text-ink">{i.name}</p>
-              <p className="truncate text-xs text-ink-muted">{i.dealer}{i.unit ? ` · ${i.unit}` : ""}</p>
+          <div key={i.id} className="flex flex-wrap items-center justify-between gap-3 p-4">
+            <div className="min-w-0 basis-full [overflow-wrap:anywhere] sm:flex-1">
+              <p className="text-sm font-bold text-ink">{i.name}</p>
+              <p className="text-xs text-ink-muted">{i.dealer}{i.unit ? ` · ${i.unit}` : ""}</p>
               {i.unavailable ? (
                 <p className="mt-1 text-xs font-semibold text-red-500">{t(`dokon.screens.unavailable_${i.unavailable}` as TKey)}</p>
               ) : (
@@ -251,12 +251,14 @@ export function S5_Cart(props: {
                 </>
               )}
             </div>
-            <Stepper value={i.quantity} onChange={(v) => props.onUpdateQuantity(i.id, v)} min={0} label={t("dokon.screens.qty_of", { name: i.name })} />
+            {!i.unavailable && (
+              <Stepper value={i.quantity} onChange={(v) => props.onUpdateQuantity(i.id, v)} min={0} label={t("dokon.screens.qty_of", { name: i.name })} />
+            )}
             <button
               type="button"
               onClick={() => props.onRemove(i.id)}
               aria-label={t("dokon.screens.remove", { name: i.name })}
-              className="flex h-9 w-9 items-center justify-center rounded-full bg-card-soft text-ink-muted transition-colors hover:text-red-500"
+              className="ml-auto flex h-11 w-11 items-center justify-center rounded-full bg-card-soft text-ink-muted transition-colors hover:text-red-500"
             >
               <Trash2 size={15} aria-hidden="true" />
             </button>
@@ -323,7 +325,7 @@ export function S6_Payment(props: {
 
         <Panel className="space-y-3 p-5">
           <h2 className="text-base font-extrabold text-ink">{t("dokon.screens.payment_method")}</h2>
-          <div className="flex gap-2" role="radiogroup" aria-label={t("dokon.screens.payment_method")}>
+          <div className="grid grid-cols-1 gap-2 min-[420px]:grid-cols-2" role="radiogroup" aria-label={t("dokon.screens.payment_method")}>
             {PAYMENT_METHODS.map((m) => (
               <button
                 key={m.value}
@@ -331,7 +333,7 @@ export function S6_Payment(props: {
                 role="radio"
                 aria-checked={method === m.value}
                 onClick={() => setMethod(m.value)}
-                className={`flex-1 rounded-full border px-4 py-2.5 text-sm font-bold transition-all ${
+                className={`min-h-11 min-w-0 rounded-2xl border px-3 py-2.5 text-sm font-bold [overflow-wrap:anywhere] transition-all ${
                   method === m.value
                     ? "border-transparent bg-gradient-to-br from-[#5B84F5] to-[#3D5FD6] text-white shadow-glow"
                     : "border-line bg-card-soft text-ink hover:border-[#5B84F5]/60"
