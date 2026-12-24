@@ -250,7 +250,7 @@ export function AddObjectSheet({
         role="dialog"
         aria-modal="true"
         aria-labelledby="add-object-sheet-title"
-        className="fixed bottom-0 left-0 right-0 z-50 bg-white animate-slide-up flex flex-col"
+        className="studio-panel fixed bottom-0 left-0 right-0 z-50 bg-white animate-slide-up flex flex-col"
         style={{ borderRadius: "28px 28px 0 0", maxHeight: "72vh" }}
       >
         {/* Handle */}

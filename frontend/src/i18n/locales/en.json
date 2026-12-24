@@ -989,7 +989,7 @@
       "price_som": "{{price}} UZS"
     },
     "opening": {
-      "aria": "{{name}} — wall {{wall}}. Select: Enter, move: arrow keys, delete: Delete",
+      "aria": "{{name}} — wall {{wall}}. Enter opens settings, arrows move, Delete opens the panel for removal",
       "sheet_title": "{{kind}} · {{wall}}",
       "model_empty": "No 3D door models are available from sellers yet.",
       "model_door": "3D doors",
@@ -998,6 +998,14 @@
       "shop_kind_door": "doors",
       "shop_kind_window": "windows",
       "shop_none": "No shop {{kind}} fit this size",
+      "dark_glass": "Dark glazed door",
+      "white_panel": "White panel door",
+      "white_flush": "White flush door",
+      "brown_panel": "Brown panel door",
+      "resize_panel": "Resize panel",
+      "clear_model": "Detach 3D model",
+      "confirm_delete": "Delete this opening ({{kind}}) from the wall?",
+      "edit_mm": "Edit {{label}}, {{value}} mm",
       "shop_clear": "Remove",
       "shop_size": "{{w}}×{{h}} mm",
       "shop_price": "{{price}} so'm / pc",
@@ -1431,13 +1439,13 @@
     "tap_hint": "Tap a wall, the floor or the ceiling to pick a colour and material.",
     "tour": {
       "surface": {
-        "body": "Tap a wall or the floor"
+        "body": "Tap an empty part of a wall or the floor."
       },
       "furniture": {
-        "body": "Tap the floor → Furniture → an item"
+        "body": "Tap the floor, choose Furniture, then select an item."
       },
       "shop": {
-        "body": "Tap a surface, a door or a window → «Choose from the shop». The estimate then uses the shop's price"
+        "body": "Tap a surface to see shop finishes. Tap doors and windows to choose models in their panels."
       },
       "room": {
         "body": "Room type: the rings show items for this room first, the rest under “Other”",
@@ -1478,6 +1486,14 @@
       "next": "Next",
       "skip": "Skip",
       "done": "Got it",
+      "more_help": "More guidance",
+      "tip_surface": "Drag with one finger to orbit. Pinch to zoom. Tap a wall, floor or ceiling to choose colours and finishes.",
+      "tip_furniture": "After the guide, use the bottom list to find items by name. Move adjusts X or Z in 1, 10 or 100 mm steps. Compatible items can also sit on tables.",
+      "tip_shop": "Tap a door or window. Tap a dimension to enter millimetres. Detaching a 3D model keeps the opening. Delete removes it from the wall.",
+      "tip_menu": "Check dimensions in room settings. Select a stage for lighting and other work. The AI designer has a separate AI button.",
+      "tip_undo": "Changes save automatically. Closing a panel keeps your edits. Close the panel and tap Undo to reverse a change.",
+      "tip_camera": "Choose an overhead or wall view. Previewing the render description is free. Confirming render creation uses credit.",
+      "tip_lock": "Unlock to edit again. Tap the question mark at the top to replay this guide.",
       "step_of": "{{current}}/{{total}}",
       "help_btn": "Guide",
       "practice_question": "Keep the furniture you added while practising?",

@@ -398,7 +398,7 @@ export function ScanReviewSheet({
       aria-modal="false"
       aria-labelledby="scan-review-title"
       aria-hidden={!shown}
-      className={`fixed inset-x-0 bottom-0 z-50 w-full rounded-t-3xl shadow-2xl transition-transform duration-300 ease-in-out overflow-hidden flex flex-col bg-white ${shown ? "translate-y-0" : "translate-y-full pointer-events-none"}`}
+      className={`studio-panel fixed inset-x-0 bottom-0 z-50 w-full rounded-t-3xl shadow-2xl transition-transform duration-300 ease-in-out overflow-hidden flex flex-col bg-white ${shown ? "translate-y-0" : "translate-y-full pointer-events-none"}`}
     >
       <div
         className="shrink-0 relative flex items-center justify-between pl-5 pr-2 pt-3 pb-1 touch-none"

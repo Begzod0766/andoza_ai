@@ -202,7 +202,7 @@ export default function NewWindowSheet({ isOpen, onClose, onConfirm, initialSill
         role="dialog"
         aria-modal="true"
         aria-labelledby="new-window-sheet-title"
-        className="fixed bottom-0 left-0 right-0 z-[70] bg-white animate-slide-up flex flex-col"
+        className="studio-panel fixed bottom-0 left-0 right-0 z-[70] bg-white animate-slide-up flex flex-col"
         style={{ borderRadius: "28px 28px 0 0", maxHeight: "85vh" }}
       >
         {/* drag handle */}

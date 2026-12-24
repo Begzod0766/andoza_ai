@@ -184,7 +184,7 @@ export function NewRoomSheet({ isOpen, side, defaultHeightMm, busy, onClose, onC
         role="dialog"
         aria-modal="true"
         aria-label={title ?? t('studio.new_room.title')}
-        className="w-full max-w-[340px] rounded-2xl bg-white shadow-2xl ring-1 ring-black/5 max-h-[94dvh] overflow-y-auto overscroll-contain"
+        className="studio-panel w-full max-w-[340px] rounded-2xl bg-white shadow-2xl ring-1 ring-black/5 max-h-[94dvh] overflow-y-auto overscroll-contain"
         onPointerDown={(e) => e.stopPropagation()}
       >
         <div {...swipe} className="relative touch-none pl-4 pr-14 pt-4 pb-2">

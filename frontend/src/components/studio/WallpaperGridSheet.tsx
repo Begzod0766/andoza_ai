@@ -69,7 +69,7 @@ export default function WallpaperGridSheet({ wallpapers, markedId, onPick, onPic
     <div className="fixed inset-0 z-[320] flex flex-col justify-end" role="dialog" aria-modal="true" aria-label={title}>
       <div className="absolute inset-0 bg-black/40" onClick={onClose} data-testid="wp-grid-backdrop" />
       {/* A fixed height: one that followed the results moved the search field under a typing thumb. */}
-      <div className="relative flex h-[82vh] flex-col rounded-t-2xl bg-white shadow-2xl animate-[wpsheetup_160ms_ease-out]">
+      <div className="studio-panel relative flex h-[82vh] flex-col rounded-t-2xl bg-white shadow-2xl animate-[wpsheetup_160ms_ease-out]">
         <div {...swipe} className="touch-none flex items-center gap-2 px-4 pb-2 pt-3">
           <h2 className="flex-1 text-[15px] font-bold text-gray-900">
             {title} <span className="font-semibold text-gray-400">{wallpapers.length}</span>

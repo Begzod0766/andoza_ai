@@ -492,7 +492,7 @@ export function StudioTour({ steps, roomId, onStepChange, onFinish, prepare }: {
               ref={removeRef}
               type="button"
               onClick={() => answer(true)}
-              className="rounded-full bg-brand px-4 py-1.5 text-sm font-semibold text-white"
+              className="min-h-11 rounded-full bg-brand px-4 py-1.5 text-sm font-semibold text-white"
             >
               {t("studio.tour.practice_remove")}
             </button>
@@ -671,9 +671,9 @@ export function StudioTour({ steps, roomId, onStepChange, onFinish, prepare }: {
         className="pointer-events-auto fixed overflow-y-auto rounded-2xl bg-card p-4 text-ink shadow-lg ring-1 ring-line"
         style={cardStyle}
       >
+        <p className="text-sm font-semibold leading-5">{body}</p>
         {isDo ? (
           <>
-            <p className="text-sm font-medium">{body}</p>
             <div className="mt-1.5 flex items-center justify-between gap-3">
               {counter}
               {skip}
@@ -681,16 +681,21 @@ export function StudioTour({ steps, roomId, onStepChange, onFinish, prepare }: {
           </>
         ) : (
           <>
-            <p className="text-sm">{body}</p>
+
             <div className="mt-3 flex items-center gap-3">
               {counter}
               <span className="ml-auto">{skip}</span>
-              <button type="button" onClick={next} className="rounded-full bg-brand px-4 py-1.5 text-sm font-semibold text-white">
+              <button type="button" onClick={next} className="min-h-11 rounded-full bg-brand px-4 py-1.5 text-sm font-semibold text-white">
                 {last ? t("studio.tour.done") : t("studio.tour.next")}
               </button>
             </div>
           </>
         )}
+        {(id === 'surface' || id === 'furniture' || id === 'shop' || id === 'menu' || id === 'undo' || id === 'camera' || id === 'lock') &&
+          <details key={id} onToggle={() => setCardH(cardRef.current?.getBoundingClientRect().height ?? 0)} className="mt-1 rounded-xl bg-card-soft px-3 text-sm">
+            <summary className="cursor-pointer py-2 font-medium text-accent">{t('studio.tour.more_help')}</summary>
+            <p className="pb-3 leading-5">{t(`studio.tour.tip_${id}` as const)}</p>
+          </details>}
       </div>
     </div>
   );

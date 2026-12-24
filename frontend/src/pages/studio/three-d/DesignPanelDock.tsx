@@ -92,13 +92,13 @@ export function DesignPanelDock({
       // instead of turning the ring (phone QA 2026-12-07 #2; SurfaceRadialMenu).
       data-radial-exempt=""
       style={lifted}
-      className={`fixed inset-x-0 bottom-0 z-50 w-full ${cap} ${menuOpen ? "invisible" : ""} rounded-t-3xl shadow-2xl transition-transform duration-300 ease-in-out overflow-hidden flex flex-col bg-card ${showPanel ? 'translate-y-0' : 'translate-y-full pointer-events-none'}`}
+      className={`studio-panel studio-dock fixed inset-x-0 bottom-0 z-50 w-full ${cap} ${menuOpen ? "invisible" : ""} rounded-t-3xl shadow-2xl transition-transform duration-300 ease-in-out overflow-hidden flex flex-col bg-card ${showPanel ? 'translate-y-0' : 'translate-y-full pointer-events-none'}`}
     >
       {/* The header stays put and only the body below it scrolls, so the form never slides up under the
           rounded top (on iOS a sticky bar still let a row show above it: mobile QA re-check 2026-11-12, #244). */}
       <div
         data-testid="design-panel-handle"
-        className={`shrink-0 relative flex items-center px-2 touch-none ${plumbing ? "h-14 justify-between border-b border-line" : "h-10 justify-end pt-1"}`}
+        className={`shrink-0 relative flex items-center px-2 touch-none ${plumbing ? "h-14 justify-between border-b border-line" : "h-12 justify-end pt-1"}`}
         onTouchStart={(e) => { touchY.current = e.touches[0]?.clientY ?? null; }}
         onTouchEnd={(e) => {
           const start = touchY.current;
@@ -125,7 +125,7 @@ export function DesignPanelDock({
         <button
           onClick={() => setShowPanel(false)}
           aria-label={t('common.yopish')}
-          className={`${plumbing ? "w-11 h-11" : "w-9 h-9"} rounded-full bg-card-soft flex items-center justify-center text-ink-muted`}
+          className={`w-11 h-11 rounded-full bg-card-soft flex items-center justify-center text-ink-muted`}
         >
           <svg width="12" height="12" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
             <path d="M1 1l12 12M13 1L1 13"/>

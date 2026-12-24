@@ -299,7 +299,7 @@ export function WallOpenings({
                   // ceiling's menu", with a dead zone over the door's centre
                   // where the tap seems to do nothing.
                   onPointerDown={(e) => e.stopPropagation()}
-                  onClick={(e) => { e.stopPropagation(); onSelect({ wallId: w.id, elId: el.id }) }}
+                  onClick={(e) => { e.stopPropagation(); onSelect({ wallId: w.id, elId: el.id }); onOpenSheet?.({ wallId: w.id, elId: el.id }) }}
                   onKeyDown={(e) => {
                     // The drag's rule: on the wall, clear of the other
                     // openings, and explicit from now on (an auto sibling is
@@ -322,6 +322,10 @@ export function WallOpenings({
                       case 'Delete':
                       case 'Backspace':
                         e.preventDefault()
+                        if (onOpenSheet) {
+                          onOpenSheet({ wallId: w.id, elId: el.id })
+                          break
+                        }
                         removeElement(w.id, el.id)
                         if (isSel) onSelect(null)
                         break
