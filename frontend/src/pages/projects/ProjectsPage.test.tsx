@@ -96,9 +96,9 @@ describe('ProjectsPage desktop cards', () => {
       { id: 'a1', name: 'Uy 1', created_at: new Date().toISOString(), rooms: [{ id: 'r1', name: 'Xona' }] } as never,
     ])
     mount()
-    await waitFor(() => expect(screen.getAllByText('1-bosqich: Korobka').length).toBeGreaterThan(0))
-    fireEvent.click(screen.getByLabelText('3-bosqich: Shpaklovka'))
-    expect(screen.getAllByText('3-bosqich: Shpaklovka').length).toBeGreaterThan(0)
+    await waitFor(() => expect(screen.getAllByText('Korobka').length).toBeGreaterThan(0))
+    fireEvent.click(screen.getAllByLabelText('3-bosqich: Shpaklovka')[1])
+    expect(screen.getAllByText('Shpaklovka').length).toBeGreaterThan(0)
   })
 })
 
@@ -178,7 +178,7 @@ describe('ProjectsPage in Russian', () => {
     // 2 projects -> "проекта", 3 rooms -> "комнаты"; the card of a1 says "2 комнаты".
     expect(screen.getByText(ru.projects.loyiha_soni_few)).toBeInTheDocument()
     expect(screen.getByText(ru.projects.xona_soni_few)).toBeInTheDocument()
-    expect(screen.getAllByText('Этап 1: Коробка').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Коробка').length).toBeGreaterThan(0)
     expect(screen.queryByText("Umumiy ko'rinish")).toBeNull()
   })
 
@@ -217,6 +217,26 @@ describe('ProjectsPage list pages on a phone', () => {
     expect(screen.getByRole('button', { name: /keyingi/i })).toBeDisabled()
     fireEvent.click(screen.getByRole('button', { name: /oldingi/i }))
     expect(shownOnPhone()).toEqual(['a5', 'a6', 'a7', 'a8', 'a9'])
+  })
+
+  it('keeps long lists within five controls and advances the visible window', async () => {
+    vi.mocked(api.getApartments).mockResolvedValue(apts(102))
+    mount()
+    const nav = await screen.findByRole('navigation', { name: /sahifalar/i })
+    expect(nav.querySelectorAll('button')).toHaveLength(5)
+    fireEvent.click(screen.getByRole('button', { name: '3' }))
+    expect(nav.querySelector('[aria-current="page"]')).toHaveTextContent('3')
+    expect(nav.querySelectorAll('button')[3]).toHaveTextContent('4')
+  })
+
+  it('offers every room when opening a multi-room project', async () => {
+    vi.mocked(api.getApartments).mockResolvedValue([
+      { id: 'a', name: 'Uy', created_at: '2026-01-01', rooms: [{ id: 'r1', name: 'Zal' }, { id: 'r2', name: 'Oshxona' }] } as never,
+    ])
+    mount()
+    const card = (await screen.findByText('Uy', { selector: '[data-project-card] p' })).closest('[data-project-card]')!
+    fireEvent.click(card.querySelector('button')!)
+    expect(await screen.findByRole('dialog')).toHaveTextContent('Oshxona')
   })
 
   it('five or fewer projects need no page buttons', async () => {
