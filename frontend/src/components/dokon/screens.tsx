@@ -113,6 +113,7 @@ export function S3_ProductDetail(props: {
   /** null when the shop has not set a price yet. */
   price: number | null;
   images: string[];
+  sample?: boolean;
   specs: Array<{ label: string; value: string }>;
   dealers: Array<{ id: string; name: string; phone: string; url: string; badge?: string }>;
   description: string;
@@ -143,6 +144,7 @@ export function S3_ProductDetail(props: {
               {priced ? formatUZS(props.price!) : t("dokon.screens.ask_price")}
             </p>
           </div>
+          {props.sample && <p className="text-sm font-semibold text-ink-muted">{t("dokon.shop.sample_hint")}</p>}
           {props.description && <p className="text-sm text-ink-muted">{props.description}</p>}
 
           {props.specs.length > 0 && (

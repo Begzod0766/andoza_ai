@@ -1,3 +1,4 @@
+import { productImage } from "@/components/dokon/productImage";
 import { useEffect, useRef, useState, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
@@ -282,12 +283,14 @@ export default function DokonPage() {
         : []),
     ];
 
+    const { image, sample } = productImage(p);
     return (
       <S3_ProductDetail
         id={p.id}
         name={p.name_uz}
         price={p.price_uzs ?? null}
-        images={[p.thumbnail_url ?? p.image_url ?? p.texture_url].filter((u): u is string => Boolean(u))}
+        images={image ? [image] : []}
+        sample={sample}
         specs={specs}
         dealers={[]}
         description=""
