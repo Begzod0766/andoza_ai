@@ -10,7 +10,7 @@ import { useRoomStore } from '@/store/roomStore'
 const toast = vi.hoisted(() => vi.fn())
 vi.mock('@/components/ui/Toast', () => ({ showToast: toast }))
 
-import { measuredFootprints, stepFurnitureSize, turnFurnitureQuarter } from './furnitureNudge'
+import { nudgeFurniture, measuredFootprints, stepFurnitureSize, turnFurnitureQuarter } from './furnitureNudge'
 
 /** 4 x 3 m. */
 const ROOM = {
@@ -100,4 +100,21 @@ describe('a quarter turn and hung pieces (spec 2026-12-02)', () => {
     expect(turnFurnitureQuarter('a')).toBe(true)
     expect(piece('a')).toMatchObject({ x: 0, y: 0 })
   })
+})
+
+it('moves by a millimetre and stops at a neighbour', () => {
+  room([{ id: 'a', x: 0, y: 0, w: 1, d: 1 }, { id: 'b', x: 1080, y: 0, w: 1, d: 1 }])
+  expect(nudgeFurniture('a', 1, 0)).toBe(true)
+  expect(nudgeFurniture('a', 100, 0)).toBe(false)
+  expect(piece('a').x).toBe(1)
+})
+
+it('keeps a tabletop offset through a turn and refuses overhang', () => {
+  room([{ id: 'a', x: 0, y: 0, w: 1, d: 1 }, { id: 'b', x: 1080, y: 0, w: 0.2, d: 0.2 }])
+  useRoomStore.getState().setTabletop('b', { id: 'a', heightMm: 750 })
+  expect(nudgeFurniture('b', 100, 0)).toBe(true)
+  expect(nudgeFurniture('b', 300, 0)).toBe(false)
+  useRoomStore.getState().moveFurniture('a', 300, 0, Math.PI / 2)
+  expect(piece('b').y).toBeCloseTo(-100)
+  expect(piece('b').x).toBeCloseTo(300)
 })

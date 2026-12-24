@@ -29,6 +29,9 @@ export function followTables(pieces: PlacedFurniture[]): PlacedFurniture[] {
     if (!link) return f
     const table = pieces.find(p => p.id === link.id && !isHidden(p))
     if (!table) return onFloor(f)
-    return { ...f, x: table.x, y: table.y, rotation: table.rotation }
+    const { dx = 0, dy = 0 } = link
+    const c = Math.cos(table.rotation)
+    const s = Math.sin(table.rotation)
+    return { ...f, x: table.x + dx * c + dy * s, y: table.y - dx * s + dy * c, rotation: table.rotation }
   })
 }

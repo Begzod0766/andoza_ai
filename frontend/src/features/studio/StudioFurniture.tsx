@@ -48,7 +48,7 @@ import {
 import { saveModelToDb, arrayBufferToBlobUrl } from "@/lib/modelDb";
 import { nanoid } from "nanoid";
 import * as THREE from "three";
-import { toDiffuseOnly } from "@/lib/modelMaterials";
+import { toStudioMaterial } from "@/lib/modelMaterials";
 import { ceilingFitScale } from "@/lib/modelSize"
 import { inferRole } from "@/lib/furnitureRole"
 import { wallHungShiftM } from "@/lib/bathroomBoxes"
@@ -138,9 +138,9 @@ function prepareMesh(obj: THREE.Object3D, debugLabel?: string) {
     child.castShadow = true
     child.receiveShadow = true
     if (Array.isArray(child.material)) {
-      child.material = child.material.map(toDiffuseOnly)
+      child.material = child.material.map(toStudioMaterial)
     } else {
-      child.material = toDiffuseOnly(child.material as THREE.Material)
+      child.material = toStudioMaterial(child.material as THREE.Material)
     }
     if (!import.meta.env.DEV || !debugLabel) return
     parts += 1

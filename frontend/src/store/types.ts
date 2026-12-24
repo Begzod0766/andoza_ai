@@ -226,7 +226,7 @@ export interface PlacedFurniture {
    *  a `placement = 'shift'` piece is added; like `wallId`, the catalog is not read again. */
   onCeiling?: boolean
   /** Centred on a table. Keep the floor pose for detaching or removing the table. */
-  tabletop?: { id: string; x: number; y: number; rotation: number }
+  tabletop?: { dx?: number; dy?: number; id: string; x: number; y: number; rotation: number }
 }
 
 export interface UserFurnitureEntry {

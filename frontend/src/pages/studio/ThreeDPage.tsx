@@ -1,5 +1,6 @@
 import { renderGroups } from "@/lib/renderGroups";
 import { chip } from "@/components/studio/RenderTools";
+import { RoomItemPicker } from '@/features/studio/RoomItemPicker'
 import { FurnitureActions } from '@/features/studio/FurnitureActions'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useDropHiddenSelection } from './three-d/useDropHiddenSelection';
@@ -1353,6 +1354,8 @@ export default function ThreeDPage() {
               {selectedFurId && !showPanel && !viewLocked && !showAiSheet && !panorama && cameraStation == null
                 ? <FurnitureActions key={selectedFurId} id={selectedFurId} close={clearAllSelections} />
                 : <StageBanner compact />}
+              {!selectedFurId && !showPanel && !viewLocked && !showAiSheet && !panorama && cameraStation == null && !studioTourActive && !moveRoomsOn &&
+                <RoomItemPicker pick={pickFurniture} />}
               <div data-testid="phone-bottom-row" className="flex w-full items-center justify-center">
                 <div data-tour="undo" className="pointer-events-auto flex-shrink-0">
                   <UndoRedoButtons floating disabled={viewLocked} />

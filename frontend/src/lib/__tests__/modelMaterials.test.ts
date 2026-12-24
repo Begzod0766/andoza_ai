@@ -5,7 +5,7 @@
  */
 import { describe, it, expect } from 'vitest'
 import * as THREE from 'three'
-import { toDiffuseOnly, applyDiffuseOnly } from '../modelMaterials'
+import { toStudioMaterial, toDiffuseOnly, applyDiffuseOnly } from '../modelMaterials'
 
 function tex(): THREE.Texture {
   return new THREE.Texture()
@@ -150,4 +150,15 @@ describe('applyDiffuseOnly', () => {
     expect(out.map((m) => m.name)).toEqual(['a', 'b'])
     expect(out.every((m) => m.metalness === 0)).toBe(true)
   })
+})
+
+it('keeps restrained relief and rejects a colour texture used as a normal', () => {
+  const m = new THREE.MeshStandardMaterial({ normalMap: tex(), aoMap: tex(), map: tex() })
+  const view = toStudioMaterial(m) as THREE.MeshStandardMaterial
+  expect(view.normalMap).toBe(m.normalMap)
+  expect(view.normalScale.x).toBeCloseTo(0.45)
+  expect(m.normalScale.x).toBe(1)
+  expect(view.aoMapIntensity).toBeLessThan(0.5)
+  m.normalMap = m.map
+  expect((toStudioMaterial(m) as THREE.MeshStandardMaterial).normalMap).toBeNull()
 })

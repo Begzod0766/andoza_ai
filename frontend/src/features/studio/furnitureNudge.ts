@@ -7,7 +7,7 @@ import { ceilingFitSize } from '@/lib/modelSize'
 import { planPolygon, offsetPolygon } from '@/lib/planPolygon'
 import { roomExtents } from '@/lib/roomDims'
 import { FUR_WALL_GAP, halfExtentsToBounds, planToWorld, worldToPlan, type RoomBounds } from '@/lib/furnitureBounds'
-import { resolveFurnitureRotation, type Obstacle } from '@/lib/furnitureCollision'
+import { footprintFree, resolveFurnitureRotation, type Obstacle } from '@/lib/furnitureCollision'
 import { showToast } from '@/components/ui/Toast'
 import { isHung } from '@/lib/furnitureMount'
 
@@ -81,15 +81,7 @@ export function turnFurnitureQuarter(id: string, dir: 1 | -1 = 1): boolean {
   if (!item || item.tabletop || isHung(item)) return false
   const bounds = furnitureRoomBounds(s.geometry)
   const own = halfSize(id)
-  // A hung piece above takes no floor.
-  // A ceiling piece turns clear of the other ceiling pieces, a floor piece of the floor's.
-  const others: Obstacle[] = furnitureObstacles(s.furniture, id, s.catalogFurniture).map((f) => {
-    const h = halfSize(f.id)
-    return {
-      at: worldToPlan({ x: f.x / 1000, z: f.y / 1000 }, bounds),
-      box: { ...halfExtentsToBounds(h.hw * 1000, h.hd * 1000), rotation: f.rotation },
-    }
-  })
+  const others = obstaclesFor(id, bounds)
   const want = item.rotation + dir * (Math.PI / 2)
   const solved = resolveFurnitureRotation(
     worldToPlan({ x: item.x / 1000, z: item.y / 1000 }, bounds),
@@ -114,4 +106,41 @@ export function stepFurnitureSize(id: string, dir: 1 | -1): void {
   if (!item) return
   const next = (item.scaleOverride ?? 1) * SIZE_STEP ** dir
   s.resizeFurniture(id, Math.max(MIN_SCALE, Math.min(MAX_SCALE, next)))
+}
+
+function obstaclesFor(id: string, bounds: RoomBounds) {
+  const s = useRoomStore.getState()
+  // A hung piece above takes no floor.
+  // A ceiling piece turns clear of the other ceiling pieces, a floor piece of the floor's.
+  const others: Obstacle[] = furnitureObstacles(s.furniture, id, s.catalogFurniture).map((f) => {
+    const h = halfSize(f.id)
+    return {
+      at: worldToPlan({ x: f.x / 1000, z: f.y / 1000 }, bounds),
+      box: { ...halfExtentsToBounds(h.hw * 1000, h.hd * 1000), rotation: f.rotation },
+    }
+  })
+  return others
+}
+
+export function nudgeFurniture(id: string, dx: number, dy: number): boolean {
+  const s = useRoomStore.getState()
+  const item = s.furniture.find(f => f.id === id)
+  if (!item || isHung(item) || !Number.isFinite(dx + dy)) return false
+  const { hw, hd } = halfSize(id)
+  const link = item.tabletop
+  if (link) {
+    const top = halfSize(link.id)
+    const x = (link.dx ?? 0) + dx
+    const y = (link.dy ?? 0) + dy
+    if (Math.abs(x) + 20 > (top.hw - hw) * 1000 || Math.abs(y) + 20 > (top.hd - hd) * 1000) return false
+    s.offsetTabletop(id, x, y)
+    return true
+  }
+  const bounds = furnitureRoomBounds(s.geometry)
+  const x = item.x + dx
+  const y = item.y + dy
+  const box = { ...halfExtentsToBounds(hw * 1000, hd * 1000), rotation: item.rotation }
+  if (!footprintFree(worldToPlan({ x: x / 1000, z: y / 1000 }, bounds), box, bounds, obstaclesFor(id, bounds))) return false
+  s.moveFurniture(id, x, y, item.rotation)
+  return true
 }

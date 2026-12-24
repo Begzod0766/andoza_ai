@@ -348,7 +348,7 @@ export function getCamera(preset: ViewPreset, W: number, D: number, H: number) {
     // matters: from eye height the floor is seen at a grazing angle, where it
     // mirrors the bright sky and washes out, hiding the very boards being chosen.
     case "corner": return {
-      position: [-W * 0.52, H * 1.05, -D * 0.52] as [number,number,number],
+      position: [-W * 0.52, Math.max(H * 1.05, H * 0.22 + Math.hypot(W, D) * 0.52), -D * 0.52] as [number,number,number],
       target:   [ W * 0.04, H * 0.22,  D * 0.04] as [number,number,number],
     };
     // Front wall: standing near front, looking toward back
