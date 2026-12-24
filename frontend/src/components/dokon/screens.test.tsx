@@ -241,6 +241,8 @@ describe('the cart after a refresh (05, 11)', () => {
     />)
     expect(screen.getByText(/Narx o'zgardi: 1\s000.*1\s200/)).toBeInTheDocument()
     expect(screen.getByText("Do'konda hozir yo'q")).toBeInTheDocument()
+    expect(screen.getByText('Stol').parentElement?.parentElement?.querySelectorAll('button')).toHaveLength(1)
+    expect(screen.getByText('Divan').parentElement?.parentElement?.querySelectorAll('button')).toHaveLength(3)
     expect(screen.getByRole('alert')).toHaveTextContent(/mavjud bo'lmagan mahsulotlarni/)
     expect(screen.getByRole('button', { name: 'Buyurtma berish' })).toBeDisabled()
   })
