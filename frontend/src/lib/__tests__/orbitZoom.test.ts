@@ -129,6 +129,13 @@ describe('fitRoomDistance', () => {
       .toBeGreaterThan(fitRoomDistance(ROOM, FOV, LANDSCAPE))
   })
 
+  it('leaves space for the offset diagonal on a tall phone', () => {
+    const aspect = 390 / 844
+    const limit = fitRoomDistance({ W: 14, D: 16, H: 3 }, FOV, aspect)
+    const halfWidth = limit * Math.tan(FOV * Math.PI / 360) * aspect
+    expect(halfWidth).toBeGreaterThan(12.5)
+  })
+
   it('backs further off a bigger room', () => {
     const small = fitRoomDistance({ W: 3, D: 3, H: 2.5 }, FOV, PORTRAIT)
     const big = fitRoomDistance({ W: 9, D: 7, H: 3.2 }, FOV, PORTRAIT)

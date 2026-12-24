@@ -135,7 +135,9 @@ export function fitRoomDistance(
 
   // A hair of air around the room, so the walls are not jammed against the
   // edge of the frame at full zoom-out.
-  const MARGIN = 1.06;
+  // The corner preset looks slightly beyond centre. Allow for that offset
+  // and wall thickness as the horizontal field of view narrows on phones.
+  const MARGIN = 1.06 + Math.max(0, Math.min(0.09, (0.57 - aspect) * 0.9));
   return (radius / Math.sin(half)) * MARGIN;
 }
 
