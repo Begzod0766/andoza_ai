@@ -215,3 +215,10 @@ describe('Mebel panel — owned («Sizniki») pieces in the placed list', () => 
     expect(screen.getByText('✕')).toBeInTheDocument()
   })
 })
+
+it('marks an estimated shop price on the card and leaves confirmed prices alone', () => {
+  getStores.mockResolvedValue([shop()])
+  useRoomStore.getState().setCatalogFurniture([model({price_estimated: true}), model({id:'m2', name_uz:'Karavot 2'})])
+  renderPanel()
+  expect(screen.getAllByText(/≈/)).toHaveLength(1)
+})
