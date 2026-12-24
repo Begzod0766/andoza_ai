@@ -226,6 +226,8 @@ async def cut_project(project_id: uuid_module.UUID, body: CutIn, current_user: C
         db.add(_offcut(current_user.id, piece, source=project.id))
     project.cut_at = datetime.now(timezone.utc)
     await db.flush()
+    # onupdate=now() expires updated_at. Load it before response serialization.
+    await db.refresh(project, attribute_names=["updated_at"])
     return project
 
 

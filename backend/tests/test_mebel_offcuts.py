@@ -67,6 +67,7 @@ def test_cut_moves_used_out_and_produced_in(client):
     made = [c.args[0] for c in db.add.call_args_list]
     assert [(m.material, m.length) for m in made] == [("board", 1200), ("back", 800)]
     assert all(m.source_project_id == project.id and m.user_id == user.id for m in made)
+    db.refresh.assert_awaited_once_with(project, attribute_names=["updated_at"])
     assert project.cut_at is not None and r.json()["cut_at"]
 
 

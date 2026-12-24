@@ -11,14 +11,6 @@ from app.models.device_token import DeviceToken
 from app.models.user import User
 
 
-class _Result:
-    def __init__(self, scalar=None):
-        self._scalar = scalar
-
-    def scalar_one_or_none(self):
-        return self._scalar
-
-
 class _FakeDeviceDb:
     """In-memory device_tokens table, keyed by token (it is unique)."""
 
@@ -26,18 +18,16 @@ class _FakeDeviceDb:
         self.rows: dict[str, DeviceToken] = {}
 
     async def execute(self, stmt):
-        params = stmt.compile().params
-        token = next((v for v in params.values() if isinstance(v, str)), None)
-        return _Result(scalar=self.rows.get(token))
-
-    def add(self, obj):
-        self.rows[obj.token] = obj
-
-    async def delete(self, obj):
-        self.rows.pop(obj.token, None)
-
-    async def flush(self):
-        pass
+        if stmt.is_insert:
+            assert "ON CONFLICT (token) DO UPDATE" in str(stmt)
+            params = stmt.compile().params
+            self.rows[params["token"]] = DeviceToken(**params)
+        else:
+            assert stmt.is_delete
+            params = stmt.compile().params
+            token = params["token_1"]
+            if token in self.rows and self.rows[token].user_id == params["user_id_1"]:
+                del self.rows[token]
 
 
 def _user():
