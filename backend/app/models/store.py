@@ -146,3 +146,42 @@ def material_live() -> ColumnElement[bool]:
     from app.models.material import Material
 
     return Material.is_active.is_(True) & material_approved() & in_open_shop(Material)
+
+
+# Legacy QA stores predate the demo marker. Use immutable ids, never a
+# substring of a real merchant's name. New fixtures should set is_demo.
+QA_STORES = (
+    uuid.UUID("5b39f95f-7c5e-48e6-82fa-2fab5ab5a8fd"),
+    uuid.UUID("e759fe61-0ffd-46e0-a7ee-2318e6b1c71b"),
+)
+
+
+def retail_store() -> ColumnElement[bool]:
+    return (
+        Store.is_active.is_(True)
+        & (Store.status == "approved")
+        & Store.is_demo.is_(False)
+        & Store.id.not_in(QA_STORES)
+    )
+
+
+def retail_item(item) -> ColumnElement[bool]:
+    # Admin-owned rows are not attached to any shop.
+    return item.store_id.is_(None) | item.store_id.in_(select(Store.id).where(retail_store()))
+
+
+def retail_furniture() -> ColumnElement[bool]:
+    from app.models.furniture import Furniture
+
+    return (
+        Furniture.is_active.is_(True)
+        & (Furniture.status == "approved")
+        & Furniture.price_estimated.is_(False)
+        & retail_item(Furniture)
+    )
+
+
+def retail_material() -> ColumnElement[bool]:
+    from app.models.material import Material
+
+    return Material.is_active.is_(True) & material_approved() & retail_item(Material)

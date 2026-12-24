@@ -73,6 +73,7 @@ export interface MaterialsPage {
 }
 
 export interface MaterialParams {
+  studio?: boolean;
   category?: string;
   store?: string;
   /** Case-insensitive substring match against the product's name_uz. */
@@ -90,7 +91,7 @@ export interface MaterialParams {
 export async function getMaterials(params: MaterialParams = {}): Promise<Material[]> {
   const query = new URLSearchParams(
     Object.fromEntries(
-      Object.entries(params)
+      Object.entries({ studio: true, ...params })
         .filter(([, v]) => v !== undefined)
         .map(([k, v]) => [k, String(v)])
     )

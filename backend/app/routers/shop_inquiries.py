@@ -21,7 +21,7 @@ from app.models.furniture import Furniture
 from app.models.room import Room
 from app.models.room_furniture_placement import RoomFurniturePlacement
 from app.models.shop_inquiry import ShopInquiry
-from app.models.store import Store
+from app.models.store import Store, retail_furniture, retail_store
 from app.models.user import User
 from app.routers.seller import _require_store
 from app.schemas.shop_inquiry import (
@@ -54,14 +54,14 @@ async def create_inquiry(
     store_id: uuid_module.UUID, body: ShopInquiryCreate, current_user: Annotated[User, Depends(registered_user("contact"))], db: DbSession
 ) -> ShopInquiry:
     store = (await db.execute(
-        select(Store).where(Store.id == store_id, Store.status == "approved", Store.is_active.is_(True))
+        select(Store).where(Store.id == store_id, retail_store())
     )).scalar_one_or_none()
     if store is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Do'kon topilmadi")
 
     if body.furniture_id is not None:
         product = (await db.execute(
-            select(Furniture).where(Furniture.id == body.furniture_id, Furniture.store_id == store.id)
+            select(Furniture).where(Furniture.id == body.furniture_id, Furniture.store_id == store.id, retail_furniture())
         )).scalar_one_or_none()
         if product is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Mahsulot topilmadi")

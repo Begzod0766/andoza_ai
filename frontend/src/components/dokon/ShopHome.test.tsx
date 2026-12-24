@@ -38,10 +38,10 @@ beforeEach(() => {
 })
 
 describe('ShopHome', () => {
-  it('shows the first piece large, with its price and shop, and the rest as cards', async () => {
+  it('shows each piece with its price and shop', async () => {
     mount()
     expect(await screen.findByRole('button', { name: /Divan 2, 4\s500\s000/ })).toBeInTheDocument()
-    expect(screen.getByText('Divan / kreslo · Mebel Plaza')).toBeInTheDocument() // the featured card's line, upper-cased by CSS
+    expect(screen.getByText('Divan / kreslo · Mebel Plaza')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Stol 1, 1\s850\s000/ })).toBeInTheDocument()
   })
 
@@ -132,4 +132,23 @@ describe('ShopHome', () => {
     mount()
     await waitFor(() => expect(screen.getByText('Hech narsa topilmadi.')).toBeInTheDocument())
   })
+})
+
+it('keeps estimated Studio samples out of the retail grid even with a stale response', async () => {
+  listCatalogFurniture.mockResolvedValue({ items: [
+    { ...F('qa', 'Namuna', 'divan', 100), price_estimated: true },
+    F('real', 'Sotuvdagi divan', 'divan', 120000),
+  ], total: 2 })
+  mount()
+  expect(await screen.findByText('Sotuvdagi divan')).toBeInTheDocument()
+  expect(screen.queryByText('Namuna')).toBeNull()
+})
+
+it('reaches retail materials beyond the first 100', async () => {
+  getMaterials.mockResolvedValueOnce(Array.from({length:100}, (_,i) => M(String(i), 'Bo‘yoq '+i, 'boyoq', 10)))
+    .mockResolvedValueOnce([M('last', 'Oxirgi laminat', 'laminat', 200)])
+  mount()
+  fireEvent.click(screen.getByRole('tab', { name: 'Materiallar' }))
+  expect(await screen.findByText('Oxirgi laminat')).toBeInTheDocument()
+  expect(getMaterials).toHaveBeenLastCalledWith(expect.objectContaining({studio:false, page:2}))
 })
