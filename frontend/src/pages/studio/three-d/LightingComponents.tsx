@@ -203,10 +203,15 @@ export function CeilingLights({
   // records why this is a constant of the default array rather than a change
   // to the catalogue's own `ies` fixture.
   const color = kelvinToHex(DEFAULT_LIGHT_COLOR_K);
-  const intensity = defaultLightIntensity(setup.lumens, lamps.ideal, lamps.spots.length) * lampGain;
+  // A capped array cannot spread the full flux across a large floor.
+  // Soften concentrated beams and return a little diffuse fill.
+  const density = Math.max(1, lamps.ideal / Math.max(1, lamps.spots.length))
+  const direct = 1 / Math.sqrt(density)
+  const intensity = direct * defaultLightIntensity(setup.lumens, lamps.ideal, lamps.spots.length) * lampGain;
 
   return (
     <group>
+      {direct < 1 && <hemisphereLight args={[color, "#decbb7", 0.48 * (1 - direct) * lampGain]} />}
       {lamps.spots.map((p, i) => (
         <IesCeilingLamp
           key={i}

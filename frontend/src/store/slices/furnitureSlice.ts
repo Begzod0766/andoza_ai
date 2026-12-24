@@ -18,6 +18,7 @@ export interface FurnitureSlice {
    *  for a user's own uploaded model, via placeFurniture's enrichment below. */
   catalogFurniture: CatalogFurniture[]
 
+  offsetTabletop(id: string, dx: number, dy: number): void
   setTabletop(id: string, table?: { id: string; heightMm: number }): void
   placeFurniture(item: PlacedFurniture): void
   /** `hang` moves a hung piece along or up its wall (or onto another one); without it a hung piece
@@ -157,6 +158,14 @@ export const createFurnitureSlice: StateCreator<
       return { isDirty: true, furniture: followTables(furniture), plumbing: withFixturePoints(state.plumbing, furniture, state.catalogFurniture, state.geometry) }
     })
     return done ? newId : ''
+  },
+
+  offsetTabletop(id, dx, dy) {
+    set(state => ({
+      isDirty: true,
+      furniture: followTables(state.furniture.map(f => f.id === id && f.tabletop
+        ? { ...f, tabletop: { ...f.tabletop, dx, dy } } : f)),
+    }))
   },
 
   setTabletop(id, table) {

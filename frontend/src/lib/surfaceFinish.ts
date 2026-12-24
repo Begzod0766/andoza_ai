@@ -73,10 +73,10 @@ const GLOSS: Record<SurfaceKind, number> = {
  */
 const FINISH: Record<SurfaceKind, Omit<SurfaceFinish, 'roughness'>> = {
   tile: { metalness: 0.06, envMapIntensity: 0.14, bumpScale: 0.012 },
-  parquet: { metalness: 0.02, envMapIntensity: 0.1, bumpScale: 0.03 },
+  parquet: { metalness: 0.02, envMapIntensity: 0.1, bumpScale: 0.021 },
   laminate: { metalness: 0.02, envMapIntensity: 0.12, bumpScale: 0.02 },
   concrete: { metalness: 0, envMapIntensity: 0.06, bumpScale: 0.04 },
-  wallpaper: { metalness: 0, envMapIntensity: 0.1, bumpScale: 0.035 },
+  wallpaper: { metalness: 0, envMapIntensity: 0.1, bumpScale: 0.016 },
   paint: { metalness: 0, envMapIntensity: 0.1, bumpScale: 0 },
   plaster: { metalness: 0, envMapIntensity: 0.1, bumpScale: 0 },
 }

@@ -55,3 +55,8 @@ describe('the corner overview camera', () => {
     expect(narrow.target).toEqual(cam.target)
   })
 })
+
+it('keeps a showroom overview above the furniture', () => {
+  const { position, target } = getCamera('corner', 16, 14, 3)
+  expect(position[1] - target[1]).toBeGreaterThan(10)
+})

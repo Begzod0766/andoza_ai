@@ -140,3 +140,25 @@ export function applyDiffuseOnly(root: THREE.Object3D): void {
       : toDiffuseOnly(child.material as THREE.Material)
   })
 }
+
+/** Keep the import safeguards, with restrained relief in the interactive viewer. */
+export function toStudioMaterial(source: THREE.Material): THREE.Material {
+  const mat = toDiffuseOnly(source)
+  if (!(source instanceof THREE.MeshStandardMaterial && mat instanceof THREE.MeshStandardMaterial)) return mat
+  const normal = reliefForCapture(mat)
+  if (normal) {
+    mat.normalMap = normal
+    mat.normalScale.copy(source.normalScale).multiplyScalar(0.45)
+  }
+  const ao = source.aoMap
+  if (ao && ao.channel === 0 && ao.colorSpace === THREE.NoColorSpace &&
+      ao !== source.map && ao !== source.normalMap && Number.isFinite(source.aoMapIntensity)) {
+    mat.aoMap = ao
+    mat.aoMapIntensity = THREE.MathUtils.clamp(source.aoMapIntensity, 0, 0.32)
+  }
+  if (source instanceof THREE.MeshPhysicalMaterial && mat instanceof THREE.MeshPhysicalMaterial && source.sheen > 0) {
+    mat.sheen = Math.min(0.35, source.sheen)
+    mat.sheenRoughness = 0.8
+  }
+  return mat
+}

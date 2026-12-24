@@ -6,11 +6,13 @@ import { Move, RotateCw, Palette, Trash2, Check } from 'lucide-react'
 import { useRoomStore } from '@/store/roomStore'
 import { isHung } from '@/lib/furnitureMount'
 import { FURNITURE_CATALOG } from '@/lib/furnitureCatalog'
-import { turnFurnitureQuarter } from './furnitureNudge'
+import { nudgeFurniture, turnFurnitureQuarter } from './furnitureNudge'
 
 export function FurnitureActions({ id, close }: { id: string; close: () => void }) {
   const { t } = useTranslation()
   const [confirm, setConfirm] = useState(false)
+  const [step, setStep] = useState(10)
+  const [blocked, setBlocked] = useState(false)
   const [hint, setHint] = useState(false)
   const furniture = useRoomStore(s => s.furniture)
   useRoomStore(s => s.catalogFurniture)
@@ -41,11 +43,26 @@ export function FurnitureActions({ id, close }: { id: string; close: () => void 
           <option value="" disabled>{t('studio.furn.on_table')}</option>
           {tables.map((b, i) => <option key={b.id} value={b.id}>{i + 1}. {b.name} · {Math.round(b.h! * 100)} {t('dokon.model.cm')}</option>)}
         </select>}
-      {hint && <p role="status" className="px-2 py-1 text-center text-sm">{t('studio.furn.drag_selected')}</p>}
+      {hint && !isHung(item) && <>
+        <div className="text-center text-xs" role="status">
+          {blocked ? t('studio.furn.blocked') : <>
+            {t(item.tabletop ? 'studio.furn.table_mm' : 'studio.furn.room_mm')} · {Math.round(item.tabletop ? item.tabletop.dx ?? 0 : item.x)} / {Math.round(item.tabletop ? item.tabletop.dy ?? 0 : item.y)}
+          </>}
+        </div>
+        <div className="flex items-center gap-1">
+          <select className="min-h-11 bg-card text-sm" aria-label={t('studio.furn.step_mm')} value={step} onChange={e => setStep(Number(e.target.value))}>
+            {[1, 10, 100].map(n => <option key={n}>{n}</option>)}
+          </select>
+          {['−X', '+X', '−Z', '+Z'].map((label, i) =>
+            <button type="button" className={action + ' bg-brand/10'} key={label}
+              onClick={() => setBlocked(!nudgeFurniture(id, [-step, step, 0, 0][i], [0, 0, -step, step][i]))}>{label}</button>)}
+        </div>
+      </>}
+      {hint && !item.tabletop && <p role="status" className="px-2 py-1 text-center text-sm">{t('studio.furn.drag_selected')}</p>}
       <div className="flex items-center gap-1">
-        {!item.tabletop && <button type="button" className={action + ' bg-brand/10 text-accent'} aria-expanded={hint} onClick={() => setHint(!hint)}>
+        <button type="button" className={action + ' bg-brand/10 text-accent'} aria-expanded={hint} onClick={() => setHint(!hint)}>
           <Move size={19} />{t('studio.furn.move')}
-        </button>}
+        </button>
         {!item.tabletop && !isHung(item) && <button type="button" className={action} onClick={() => turnFurnitureQuarter(id)}>
           <RotateCw size={19} />{t('studio.furn.turn')}
         </button>}
