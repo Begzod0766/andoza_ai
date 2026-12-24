@@ -1,5 +1,5 @@
 import { productImage } from "@/components/dokon/productImage";
-import { useEffect, useRef, useState, useMemo } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -57,6 +57,16 @@ export default function DokonPage() {
 
   // Navigation
   const [screen, setScreen] = useState<Screen>("shop");
+  const catalogScroll = useRef(0);
+  const leaveCatalog = (next: Screen) => {
+    catalogScroll.current = document.scrollingElement?.scrollTop ?? 0;
+    setScreen(next);
+  };
+  useLayoutEffect(() => {
+    // Screen changes share one URL, so browser navigation cannot restore this position.
+    const root = document.scrollingElement;
+    if (root) root.scrollTop = screen === "shop" ? catalogScroll.current : 0;
+  }, [screen]);
   const [browse, setBrowse] = useState<ShopBrowse>(SHOP_BROWSE_START);
 
   // Cart state: kept per account in localStorage (another account never sees it).
@@ -119,7 +129,7 @@ export default function DokonPage() {
   // Handlers
   const handleProductSelect = (product: MockMaterial) => {
     setSelectedProduct(product);
-    setScreen("product-detail");
+    leaveCatalog("product-detail");
   };
 
   const handleAddToCart = (productId: string, quantity: number) => {
@@ -261,9 +271,9 @@ export default function DokonPage() {
     return (
       <S1_ShopHome
         cartCount={cart.length}
-        onCart={() => setScreen("cart")}
+        onCart={() => leaveCatalog("cart")}
         onProductSelect={handleProductSelect}
-        onOrders={() => setScreen("orders")}
+        onOrders={() => leaveCatalog("orders")}
         browse={browse}
         onBrowseChange={setBrowse}
       />
