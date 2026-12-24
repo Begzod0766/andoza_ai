@@ -97,9 +97,14 @@ export function radiatorsForProduct(radiators: Radiator[], product: RadiatorProd
 }
 
 /** The sections a room of `areaM2` wants: one per M2_PER_SECTION m², at least three. */
-export function suggestedSections(areaM2: number): number {
+export function roomSectionEstimate(areaM2: number): number {
   if (!Number.isFinite(areaM2) || areaM2 <= 0) return MIN_SUGGESTED
-  return Math.min(RADIATOR_MAX_SECTIONS, Math.max(MIN_SUGGESTED, Math.ceil(areaM2 / M2_PER_SECTION - 1e-9)))
+  return Math.max(MIN_SUGGESTED, Math.ceil(areaM2 / M2_PER_SECTION - 1e-9))
+}
+
+/** Limit a single radiator, not the whole room. */
+export function suggestedSections(areaM2: number): number {
+  return Math.min(RADIATOR_MAX_SECTIONS, roomSectionEstimate(areaM2))
 }
 
 /** The radiators the estimate prices: a string id, a wall the room has, a whole number of sections. */
@@ -138,7 +143,7 @@ export function windowSpots(geometry: RoomGeometry): Array<{ wallId: string; pos
  * wider than the window), else one in the middle of the longest wall.
  */
 export function autoRadiators(geometry: RoomGeometry, makeId: () => string): Radiator[] {
-  const total = suggestedSections(computeFloorArea(geometry) / 1e6)
+  const total = roomSectionEstimate(computeFloorArea(geometry) / 1e6)
   const spots = windowSpots(geometry)
   if (spots.length === 0) {
     const walk = wallWalk(geometry)

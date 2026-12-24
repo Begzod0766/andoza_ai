@@ -435,7 +435,7 @@ export function AddObjectSheet({
               <div className="flex items-center gap-3 mb-4">
                 <div className="w-16 h-16 bg-[#F7F8FA] rounded-2xl flex items-center justify-center flex-shrink-0 overflow-hidden">
                   {pendingFurniture.thumbnail_url ? (
-                    <img src={pendingFurniture.thumbnail_url} alt="" className="w-full h-full object-cover" />
+                    <img src={pendingFurniture.thumbnail_url} alt="" className="w-full h-full object-contain" />
                   ) : (
                     <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#6B7280" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
                       <rect x="2" y="7" width="20" height="14" rx="2"/>
@@ -562,7 +562,7 @@ export function AddObjectSheet({
                       >
                         <div className="w-12 h-12 bg-white rounded-xl flex items-center justify-center flex-shrink-0 overflow-hidden">
                           {item.thumbnail_url ? (
-                            <img src={item.thumbnail_url} alt="" className="w-full h-full object-cover" />
+                            <img src={item.thumbnail_url} alt="" className="w-full h-full object-contain" />
                           ) : (
                             <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#6B7280" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
                               <rect x="2" y="7" width="20" height="14" rx="2"/>

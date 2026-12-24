@@ -1293,6 +1293,7 @@
       "stretch_matte": "Matte",
       "stretch_glossy": "Glossy",
       "rad_title": "Heating (radiator)",
+      "rad_limit": "Each radiator supports up to {{limit}} sections. The room total is an estimate.",
       "rad_hint": "Room {{area}} m² — about {{count}} sections needed (1 section ≈ {{per}} m²).",
       "rad_item": "Radiator {{n}}",
       "rad_wall_label": "Wall",

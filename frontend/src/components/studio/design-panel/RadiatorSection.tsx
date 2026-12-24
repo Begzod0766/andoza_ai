@@ -7,7 +7,7 @@ import { wallWalk } from "@/lib/plumbingRuns";
 import { computeFloorArea } from "@/store/utils/geometryHelpers";
 import {
   M2_PER_SECTION, RADIATOR_MAX_SECTIONS, RADIATOR_MIN_SECTIONS,
-  autoRadiators, radiatorColorOf, radiatorPanelOf, radiatorsForProduct, saneRadiators, suggestedSections, windowSpots,
+  autoRadiators, radiatorColorOf, radiatorPanelOf, radiatorsForProduct, saneRadiators, roomSectionEstimate, windowSpots,
 } from "@/lib/radiator";
 import { ShopPickList } from "./ShopPickList";
 import { onPanelFocus, takePanelFocus } from "@/lib/panelFocus";
@@ -34,7 +34,7 @@ export function RadiatorSection({ first = false }: {
   const radiators = saneRadiators(raw, geometry);
   const walk = wallWalk(geometry);
   const areaM2 = computeFloorArea(geometry) / 1e6;
-  const wanted = suggestedSections(areaM2);
+  const wanted = roomSectionEstimate(areaM2);
   const placed = radiators.reduce((n, r) => n + r.sections, 0);
   const hasWindows = windowSpots(geometry).length > 0;
 
@@ -66,6 +66,9 @@ export function RadiatorSection({ first = false }: {
         <p className="text-[11px] leading-snug text-ink-muted">
           {t("studio.dp.rad_hint", { area: Math.round(areaM2 * 10) / 10, count: wanted, per: M2_PER_SECTION })}
         </p>
+        {wanted > RADIATOR_MAX_SECTIONS && <p className="mt-1 text-xs text-ink-muted">
+          {t('studio.dp.rad_limit', { limit: RADIATOR_MAX_SECTIONS })}
+        </p>}
       </div>
 
       {radiators.length > 0 && (
