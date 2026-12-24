@@ -190,8 +190,7 @@ export function CeilingLights({
   const lamps = useMemo(() => {
     const plan = defaultLightPlan(geometry, maxEmitters, { W: width, D: depth });
     // `ideal` is how many the floor wants and `spots.length` how many it got;
-    // the intensity carries the difference, so capping the emitter count
-    // changes how the light is distributed and not how much there is.
+    // the missing lamps contribute to diffuse fill below.
     return { spots: defaultLightWorldSpots(plan), ideal: plan.ideal };
   }, [geometry, maxEmitters, width, depth]);
 
@@ -206,12 +205,12 @@ export function CeilingLights({
   // A capped array cannot spread the full flux across a large floor.
   // Soften concentrated beams and return a little diffuse fill.
   const density = Math.max(1, lamps.ideal / Math.max(1, lamps.spots.length))
-  const direct = 1 / Math.sqrt(density)
+  const direct = 1 / density
   const intensity = direct * defaultLightIntensity(setup.lumens, lamps.ideal, lamps.spots.length) * lampGain;
 
   return (
     <group>
-      {direct < 1 && <hemisphereLight args={[color, "#decbb7", 0.48 * (1 - direct) * lampGain]} />}
+      {direct < 1 && <hemisphereLight args={[color, "#decbb7", 0.58 * (1 - direct) * lampGain]} />}
       {lamps.spots.map((p, i) => (
         <IesCeilingLamp
           key={i}

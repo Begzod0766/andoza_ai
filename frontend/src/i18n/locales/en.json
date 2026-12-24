@@ -1375,6 +1375,7 @@
       "items": "Room items",
       "search_items": "Search by name",
       "blocked": "Not enough space",
+      "mm_label": "mm",
       "step_mm": "Step, mm",
       "table_mm": "From table centre, mm",
       "room_mm": "From room centre, mm",

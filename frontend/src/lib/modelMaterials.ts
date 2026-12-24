@@ -157,7 +157,15 @@ export function toStudioMaterial(source: THREE.Material): THREE.Material {
     mat.aoMapIntensity = THREE.MathUtils.clamp(source.aoMapIntensity, 0, 0.32)
   }
   if (source instanceof THREE.MeshPhysicalMaterial && mat instanceof THREE.MeshPhysicalMaterial && source.sheen > 0) {
-    mat.sheen = Math.min(0.35, source.sheen)
+    // Some velvets encode their hue almost entirely in the grazing sheen.
+    // Keep that colour legible at overview angles without recolouring leather or maps.
+    const tint = source.sheenColor
+    const peak = Math.max(tint.r, tint.g, tint.b)
+    if (!source.map && !source.sheenColorMap && peak <= 1 && peak - Math.min(tint.r, tint.g, tint.b) > 0.12 &&
+        Math.max(source.color.r, source.color.g, source.color.b) < 0.04) {
+      mat.color.lerp(tint, Math.min(1, source.sheen) * 0.16)
+    }
+    mat.sheen = Math.min(0.55, source.sheen)
     mat.sheenRoughness = 0.8
   }
   return mat
