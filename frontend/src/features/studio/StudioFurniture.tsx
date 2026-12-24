@@ -360,7 +360,7 @@ export function DraggableFurnitureItem({
   onMeshPointerDown: (e: ThreeEvent<PointerEvent>) => void
   onButtonPointerDown: (e: React.PointerEvent) => void
   onFootprint: (id: string, hw: number, hd: number, h: number) => void
-  displayInfo: { name: string; priceUzs: number | null }
+  displayInfo: { name: string; priceUzs: number | null; estimated?: boolean }
   /** Active part key when this item owns the current part selection */
   selectedPartKey: string | null
   onSelectPart: (part: SelectedPart | null) => void
@@ -777,7 +777,7 @@ export function DraggableFurnitureItem({
       {/* What this is, and its «Burish» button (FurnitureCard), shown on selection alone, in any tool mode. */}
       {isSelected && (
         <Html position={[0, buttonH + 0.22, 0]} center zIndexRange={[110, 0]} style={{ pointerEvents: 'none' }}>
-          <FurnitureCard ref={cardRef} name={displayInfo.name} widthM={fw} depthM={fd} priceUzs={displayInfo.priceUzs} onTurn={onTurn}
+          <FurnitureCard ref={cardRef} name={displayInfo.name} widthM={fw} depthM={fd} priceUzs={displayInfo.priceUzs} estimated={displayInfo.estimated} onTurn={onTurn}
             owned={ownedStatus(item)} onOwnedChoice={onOwnedChoice} />
         </Html>
       )}
@@ -979,10 +979,10 @@ export function DraggableFurnitureModels({
     )
   }
 
-  function resolveDisplayInfo(item: PlacedFurniture): { name: string; priceUzs: number | null } {
-    if (item.name) return { name: item.name, priceUzs: item.unitPriceUzs ?? null }
+  function resolveDisplayInfo(item: PlacedFurniture): { name: string; priceUzs: number | null; estimated?: boolean } {
     const catalogItem = catalogFurniture.find((f) => f.id === item.furniture_id)
-    if (catalogItem) return { name: catalogItem.name_uz, priceUzs: catalogItem.price_uzs }
+    if (catalogItem) return { name: item.name ?? catalogItem.name_uz, priceUzs: catalogItem.price_uzs, estimated: catalogItem.price_estimated }
+    if (item.name) return { name: item.name, priceUzs: item.unitPriceUzs ?? null }
     const userItem = (userFurniture as UserFurnitureEntry[]).find((f) => f.id === item.furniture_id)
     if (userItem) return { name: userItem.name, priceUzs: null }
     const builtin = FURNITURE_CATALOG.find(f => f.id === item.furniture_id)

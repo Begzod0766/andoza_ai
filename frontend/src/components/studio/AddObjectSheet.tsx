@@ -446,7 +446,7 @@ export function AddObjectSheet({
                 <div className="min-w-0">
                   <p className="text-[16px] font-bold text-gray-900 truncate">{pendingFurniture.name_uz}</p>
                   {fmtPrice(pendingFurniture.price_uzs) && (
-                    <p className="text-[12px] text-muted">{fmtPrice(pendingFurniture.price_uzs)}</p>
+                    <p className="text-[12px] text-muted">{pendingFurniture.price_estimated && '≈ '}{fmtPrice(pendingFurniture.price_uzs)}</p>
                   )}
                 </div>
               </div>
@@ -554,7 +554,7 @@ export function AddObjectSheet({
                     const wM = item.footprint_w != null ? formatDecimal(item.footprint_w / 100, 2) : null;
                     const dM = item.footprint_d != null ? formatDecimal(item.footprint_d / 100, 2) : null;
                     const size = wM && dM ? `${wM} × ${dM} m` : null;
-                    const price = fmtPrice(item.price_uzs);
+                    const price = item.price_uzs != null && item.price_estimated ? '≈ ' + fmtPrice(item.price_uzs) : fmtPrice(item.price_uzs);
                     return (
                       <div
                         key={item.id}

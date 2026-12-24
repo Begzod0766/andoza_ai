@@ -180,7 +180,7 @@ def _furniture_lines(room: "Room", catalog: "dict | None" = None) -> list[Comput
             or snapshot_prices.get(furniture_id)
             or FURNITURE_CATALOG_PRICES_UZS.get(furniture_id)
         )
-        is_approximate = price is None
+        is_approximate = price is None or getattr(row, "price_estimated", False) is True
         label = (getattr(row, "name_uz", None) if row is not None else None) or names.get(furniture_id) or furniture_id
         if price is None:
             price = furniture_fallback_price(row, label)

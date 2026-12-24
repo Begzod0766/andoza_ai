@@ -14,6 +14,7 @@ class FurnitureOut(BaseModel):
     placement: str
     model_yaw: int = 0
     name_uz: str
+    price_estimated: bool = False
     price_uzs: int | None
     # Resolved absolute URLs — the client loads glb_url straight into the
     # studio's 3D scene, so it can't be a bare storage key.

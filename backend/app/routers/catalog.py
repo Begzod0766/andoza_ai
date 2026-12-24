@@ -167,6 +167,7 @@ def _furniture_out(request: Request, f: Furniture) -> FurnitureOut:
         model_yaw=f.model_yaw or 0,  # unset on a row not yet flushed
         name_uz=f.name_uz,
         price_uzs=f.price_uzs,
+        price_estimated=bool(getattr(f, "price_estimated", False)),
         glb_url=absolute_media_url(request, served_key(f.glb_key, f.glb_opt_key) if f.glb_key else None),
         thumbnail_url=absolute_media_url(request, f.thumbnail_key),
         footprint_w=f.footprint_w,
