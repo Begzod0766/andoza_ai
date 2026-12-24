@@ -51,7 +51,7 @@ export function FurnitureActions({ id, close }: { id: string; close: () => void 
         </div>
         <div className="flex items-center gap-1">
           <select className="min-h-11 bg-card text-sm" aria-label={t('studio.furn.step_mm')} value={step} onChange={e => setStep(Number(e.target.value))}>
-            {[1, 10, 100].map(n => <option key={n}>{n}</option>)}
+            {[1, 10, 100].map(n => <option key={n} value={n}>{n} {t('studio.furn.mm_label')}</option>)}
           </select>
           {['−X', '+X', '−Z', '+Z'].map((label, i) =>
             <button type="button" className={action + ' bg-brand/10'} key={label}

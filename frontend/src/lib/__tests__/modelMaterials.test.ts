@@ -162,3 +162,17 @@ it('keeps restrained relief and rejects a colour texture used as a normal', () =
   m.normalMap = m.map
   expect((toStudioMaterial(m) as THREE.MeshStandardMaterial).normalMap).toBeNull()
 })
+
+it('reveals dark velvet hue at overview angles without tinting black or textured fabric', () => {
+  const m = new THREE.MeshPhysicalMaterial({ sheen: 1 })
+  m.color.setRGB(0.01, 0.01, 0.01)
+  m.sheenColor.setRGB(0.05, 0.17, 0.5)
+  const view = () => toStudioMaterial(m) as THREE.MeshPhysicalMaterial
+  expect(view().color.b).toBeGreaterThan(0.07)
+  expect(m.color.b).toBe(0.01)
+  m.map = tex()
+  expect(view().color.b).toBe(0.01)
+  m.map = null
+  m.sheenColor.setRGB(0.12, 0.12, 0.13)
+  expect(view().color.b).toBe(0.01)
+})
