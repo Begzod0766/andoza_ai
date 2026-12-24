@@ -24,7 +24,7 @@ export function DoorModelPicker({ wallId, el }: { wallId: string; el: WallElemen
         {m.thumbnail_url && <img src={m.thumbnail_url} loading="lazy" alt="" className="h-20 w-full object-contain" />}
         <strong className="block break-words">{m.name_uz}</strong>
         <span className="block">{m.store_name}</span>
-        {m.price_uzs != null && new Intl.NumberFormat(intlLocale(), { style: 'currency', currency: 'UZS', maximumFractionDigits: 0 }).format(m.price_uzs)}
+        {m.price_estimated && m.price_uzs != null && "≈ "}{m.price_uzs != null && new Intl.NumberFormat(intlLocale(), { style: 'currency', currency: 'UZS', maximumFractionDigits: 0 }).format(m.price_uzs)}
       </button>)}
     </div>
   </section>

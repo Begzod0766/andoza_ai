@@ -415,6 +415,8 @@ async def update_furniture(
     for field, value in changes.items():
         if field == "name_uz" and value is not None:
             value = value.strip()
+        if field == "price_uzs" and value != f.price_uzs:
+            f.price_estimated = False
         setattr(f, field, value)
     await db.flush()
     await db.refresh(f)

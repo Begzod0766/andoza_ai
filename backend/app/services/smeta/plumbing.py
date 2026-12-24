@@ -196,7 +196,7 @@ def _plumbing_lines(room: "Room", catalog: "dict | None" = None) -> list[Compute
             screen_showers += qty
         row_price = getattr(row, "price_uzs", None) if row is not None else None
         price = (int(row_price) if row_price and row_price > 0 else None) or snapshots.get(fid) or FURNITURE_CATALOG_PRICES_UZS.get(fid)
-        approx = price is None
+        approx = price is None or getattr(row, "price_estimated", False) is True
         label = (getattr(row, "name_uz", None) if row is not None else None) or names.get(fid) or fid
         price = price or furniture_fallback_price(row, label)
         lines.append(_make_line(

@@ -53,6 +53,7 @@ export interface PromptPiece {
   category?: string | null
   placement?: 'pol' | 'devor' | 'shift' | null
   onCeiling?: boolean
+  onTable?: boolean
   colorOverrides?: Record<string, string>
   /** Kitchen set length, cm. */
   lengthCm?: number
@@ -309,13 +310,15 @@ export function describePiece(p: PromptPiece): Described | null {
   const override = p.colorOverrides?.['*'] ?? Object.values(p.colorOverrides ?? {})[0]
   const colour = colourWord(override) ?? NAME_COLOURS.find(([re]) => re.test(name))?.[1] ?? ''
   const material = NAME_MATERIALS.find(([re]) => re.test(name))?.[1] ?? ''
-  const adjectives = [shape, colour, material === colour ? '' : material].filter(Boolean)
+  const detail = /naqshli|patterned/.test(name) ? 'patterned' : /gul shaklli/.test(name) ? 'flower-shaped' : ''
+  const finish = /yog.?och rom/.test(name) ? 'wood-framed' : /shisha asos/.test(name) ? 'glass-based' : material
+  const adjectives = [shape, colour, detail, finish === colour ? '' : finish].filter(Boolean)
   const lead = adjectives.join(' ')
   const one = [lead, noun.one].filter(Boolean).join(' ')
   const many = [lead, noun.many ?? pluralize(noun.one)].filter(Boolean).join(' ')
   const ceiling = kind === 'light' && (!!p.onCeiling || p.placement === 'shift'
     || /chandelier|pendant|ceiling|panel/.test(noun.one))
-  return { kind, one, many, ceiling }
+  return p.onTable ? { kind, one: one + ' on the tabletop', many: many + ' on tabletops', ceiling: false } : { kind, one, many, ceiling }
 }
 
 // ─── Surfaces ─────────────────────────────────────────────────────────────────
@@ -582,6 +585,7 @@ export function promptSceneFromStore(
       category: row?.category ?? user?.category ?? builtIn?.category ?? null,
       placement: row?.placement ?? user?.placement ?? null,
       onCeiling: f.onCeiling,
+      ...(f.tabletop ? { onTable: true } : {}),
       colorOverrides: f.colorOverrides,
       lengthCm: f.lengthCm,
     }

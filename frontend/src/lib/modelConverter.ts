@@ -163,11 +163,11 @@ export function extractSceneInfo(root: THREE.Object3D, bounds?: THREE.Box3): Mod
   const size = box.getSize(new THREE.Vector3())
   const maxDim = Math.max(size.x, size.y, size.z) || 1
 
-  // Auto-detect units: mm >1000, cm 10–1000 (a 220-unit bed is a 2.2m bed
+  // Auto-detect units: mm >400 (larger than the 4m limit in cm), cm 10–400 (a 220-unit bed is a 2.2m bed
   // authored in cm, NOT mm — the old >100→mm rule shrank such models 10×),
   // feet 5–10 (US asset packs), else metres.
   let toM =
-    maxDim > 1000 ? 0.001 :
+    maxDim > 400 ? 0.001 :
     maxDim > 10 ? 0.01 :
     maxDim >= 5 ? 0.3048 :
     1
@@ -188,9 +188,9 @@ export function extractSceneInfo(root: THREE.Object3D, bounds?: THREE.Box3): Mod
 
   return {
     sizeM: {
-      w: parseFloat((size.x * toM).toFixed(2)),
-      h: parseFloat((size.y * toM).toFixed(2)),
-      d: parseFloat((size.z * toM).toFixed(2)),
+      w: parseFloat((size.x * toM).toFixed(4)),
+      h: parseFloat((size.y * toM).toFixed(4)),
+      d: parseFloat((size.z * toM).toFixed(4)),
     },
     scale: toM,
     hasTextures,

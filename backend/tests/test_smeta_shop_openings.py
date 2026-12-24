@@ -107,6 +107,10 @@ def test_door_glb_is_loaded_and_priced_per_leaf_only_for_live_shop_models():
     line = lines()["Eshik: Oq GLB"]
     assert (line.qty, line.subtotal_uzs, line.store_name) == (5, 3750000, "Salon")
     assert lines()["Eshik: MDF eshik Oq"].qty == 1
+    assert not line.is_approximate
+    model.price_estimated = True
+    assert lines()["Eshik: Oq GLB"].is_approximate
+    assert lines()["Eshik: Oq GLB"].subtotal_uzs == 3750000
     for obj, field, value in [(model, "price_uzs", None), (model, "status", "pending"),
                               (model, "category", "stol"), (model.store, "is_active", False)]:
         original = getattr(obj, field)

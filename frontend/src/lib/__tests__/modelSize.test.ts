@@ -21,7 +21,7 @@ describe('sizeFields', () => {
 })
 
 describe('describeSize', () => {
-  it('reads width × depth × height in whole centimetres', () => {
-    expect(describeSize({ width_cm: 210.4, depth_cm: 89.6, height_cm: 85 })).toBe('210 × 90 × 85 sm')
+  it('reads width × depth × height in tenths of a centimetre', () => {
+    expect(describeSize({ width_cm: 210.4, depth_cm: 89.6, height_cm: 85 })).toBe('210.4 × 89.6 × 85 sm')
   })
 })

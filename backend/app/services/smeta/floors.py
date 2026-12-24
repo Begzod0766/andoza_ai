@@ -211,6 +211,8 @@ def _door_model_lines(room: "Room", catalog: dict | None) -> list[ComputedLine]:
             label=f"Eshik: {model.name_uz}",
             formula=f"{qty} dona × {price:,} so'm".replace(",", " "),
             qty=qty, unit="dona", price_uzs=price, category="eshik_deraza",
+            is_approximate=getattr(model, "price_estimated", False) is True,
+            warning="Eshik narxi taxminiy." if getattr(model, "price_estimated", False) is True else None,
             **_source(model),
         ))
     return lines

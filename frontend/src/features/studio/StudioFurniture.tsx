@@ -210,7 +210,7 @@ function stretchAxes(ls: number, yaw: ModelYaw | undefined): [number, number, nu
  *  its top at the ceiling by the height it is drawn at, `drawnH` metres (lib/furnitureMount). */
 function hungY(item: PlacedFurniture, drawnH = 0, ceilingMm = 0): number {
   if (isOnCeiling(item)) return ceilingElevationMm(drawnH * 1000, ceilingMm) / 1000
-  return isHung(item) ? (item.elevationMm ?? 0) / 1000 : 0
+  return isHung(item) || item.tabletop ? (item.elevationMm ?? 0) / 1000 : 0
 }
 
 /**
@@ -360,7 +360,7 @@ export function DraggableFurnitureItem({
   onMeshPointerDown: (e: ThreeEvent<PointerEvent>) => void
   onButtonPointerDown: (e: React.PointerEvent) => void
   onFootprint: (id: string, hw: number, hd: number, h: number) => void
-  displayInfo: { name: string; priceUzs: number | null }
+  displayInfo: { name: string; priceUzs: number | null; estimated?: boolean }
   /** Active part key when this item owns the current part selection */
   selectedPartKey: string | null
   onSelectPart: (part: SelectedPart | null) => void
@@ -777,7 +777,7 @@ export function DraggableFurnitureItem({
       {/* What this is, and its «Burish» button (FurnitureCard), shown on selection alone, in any tool mode. */}
       {isSelected && (
         <Html position={[0, buttonH + 0.22, 0]} center zIndexRange={[110, 0]} style={{ pointerEvents: 'none' }}>
-          <FurnitureCard ref={cardRef} name={displayInfo.name} widthM={fw} depthM={fd} priceUzs={displayInfo.priceUzs} onTurn={onTurn}
+          <FurnitureCard ref={cardRef} name={displayInfo.name} widthM={fw} depthM={fd} priceUzs={displayInfo.priceUzs} estimated={displayInfo.estimated} onTurn={onTurn}
             owned={ownedStatus(item)} onOwnedChoice={onOwnedChoice} />
         </Html>
       )}
@@ -979,10 +979,10 @@ export function DraggableFurnitureModels({
     )
   }
 
-  function resolveDisplayInfo(item: PlacedFurniture): { name: string; priceUzs: number | null } {
-    if (item.name) return { name: item.name, priceUzs: item.unitPriceUzs ?? null }
+  function resolveDisplayInfo(item: PlacedFurniture): { name: string; priceUzs: number | null; estimated?: boolean } {
     const catalogItem = catalogFurniture.find((f) => f.id === item.furniture_id)
-    if (catalogItem) return { name: catalogItem.name_uz, priceUzs: catalogItem.price_uzs }
+    if (catalogItem) return { name: item.name ?? catalogItem.name_uz, priceUzs: catalogItem.price_uzs, estimated: catalogItem.price_estimated }
+    if (item.name) return { name: item.name, priceUzs: item.unitPriceUzs ?? null }
     const userItem = (userFurniture as UserFurnitureEntry[]).find((f) => f.id === item.furniture_id)
     if (userItem) return { name: userItem.name, priceUzs: null }
     const builtin = FURNITURE_CATALOG.find(f => f.id === item.furniture_id)
@@ -1016,7 +1016,7 @@ export function DraggableFurnitureModels({
   /** The card's «Burish» (phone QA 2026-12-03 K9): a quarter turn by the twist's rule (lib/furnitureTurn). */
   function turnBy(id: string) {
     const item = furnitureRef.current.find((f) => f.id === id)
-    if (!item || isHung(item)) return
+    if (!item || item.tabletop || isHung(item)) return
     const fp = footprintsRef.current.get(item.id)
     const entry = resolveEntry(item.furniture_id)
     const so = item.scaleOverride ?? 1
@@ -1040,6 +1040,7 @@ export function DraggableFurnitureModels({
   function activateDrag(
     item: PlacedFurniture, clientX: number, clientY = 0, pointerId?: number,
   ) {
+    if (item.tabletop) return
     // A hung piece faces the room from its wall: it is not turned, so a second finger is the camera's.
     twistableRef.current = selectedId === item.id && !isHung(item)
     onSelectItem(item.id)
@@ -1426,7 +1427,7 @@ export function DraggableFurnitureModels({
                 selectedPartKey={selectedPart?.itemId === item.id ? selectedPart.partKey : null}
                 onSelectPart={onSelectPart}
                 displayInfo={resolveDisplayInfo(item)}
-                onTurn={toolMode === 'select' || isHung(item) ? undefined : () => turnBy(item.id)}
+                onTurn={toolMode === 'select' || item.tabletop || isHung(item) ? undefined : () => turnBy(item.id)}
                 onOwnedChoice={item.owned ? ownedChoiceHandler(item.id, onReplaceOwned, onDeselect) : undefined}
               />
             </Suspense>

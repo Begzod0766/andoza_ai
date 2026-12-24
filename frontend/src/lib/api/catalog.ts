@@ -14,6 +14,7 @@ export interface CatalogFurniture {
   room_type: string | null;
   placement: "pol" | "devor" | "shift";
   name_uz: string;
+  price_estimated?: boolean;
   price_uzs: number | null;
   glb_url: string | null;
   thumbnail_url: string | null;

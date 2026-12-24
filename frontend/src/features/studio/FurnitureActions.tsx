@@ -1,3 +1,5 @@
+import { tablesFor } from '@/lib/tabletop'
+import { placedFurnitureBoxes } from './nextFurnitureSpot'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Move, RotateCw, Palette, Trash2, Check } from 'lucide-react'
@@ -10,8 +12,12 @@ export function FurnitureActions({ id, close }: { id: string; close: () => void 
   const { t } = useTranslation()
   const [confirm, setConfirm] = useState(false)
   const [hint, setHint] = useState(false)
-  const item = useRoomStore(s => s.furniture.find(f => f.id === id))
+  const furniture = useRoomStore(s => s.furniture)
+  useRoomStore(s => s.catalogFurniture)
+  const item = furniture.find(f => f.id === id)
   if (!item) return null
+  const state = useRoomStore.getState()
+  const tables = item.tabletop ? [] : tablesFor(id, placedFurnitureBoxes(state), state.furniture, state.ceilingHeight)
   const slots = FURNITURE_CATALOG.find(entry => entry.id === item.furniture_id)?.materialSlots
   const action = 'flex flex-1 min-w-11 min-h-12 flex-col items-center justify-center rounded-xl gap-1 px-1 text-xs font-medium active:bg-brand/10'
   return (
@@ -25,12 +31,22 @@ export function FurnitureActions({ id, close }: { id: string; close: () => void 
           }}>{t('common.ochirish')}</button>
         </div>
       ) : <>
+      {item.tabletop ? <button type="button" className="w-full min-h-11 text-sm text-accent"
+        onClick={() => state.setTabletop(id)}>{t('studio.furn.to_floor')}</button>
+        : tables.length > 0 && <select className="w-full min-h-11 rounded-lg bg-card-soft px-2 text-sm" value=""
+          aria-label={t('studio.furn.on_table')} onChange={e => {
+            const b = tables.find(x => x.id === e.target.value)
+            if (b?.id && b.h) state.setTabletop(id, { id: b.id, heightMm: Math.round(b.h * 1000) })
+          }}>
+          <option value="" disabled>{t('studio.furn.on_table')}</option>
+          {tables.map((b, i) => <option key={b.id} value={b.id}>{i + 1}. {b.name} · {Math.round(b.h! * 100)} {t('dokon.model.cm')}</option>)}
+        </select>}
       {hint && <p role="status" className="px-2 py-1 text-center text-sm">{t('studio.furn.drag_selected')}</p>}
       <div className="flex items-center gap-1">
-        <button type="button" className={action + ' bg-brand/10 text-accent'} aria-expanded={hint} onClick={() => setHint(!hint)}>
+        {!item.tabletop && <button type="button" className={action + ' bg-brand/10 text-accent'} aria-expanded={hint} onClick={() => setHint(!hint)}>
           <Move size={19} />{t('studio.furn.move')}
-        </button>
-        {!isHung(item) && <button type="button" className={action} onClick={() => turnFurnitureQuarter(id)}>
+        </button>}
+        {!item.tabletop && !isHung(item) && <button type="button" className={action} onClick={() => turnFurnitureQuarter(id)}>
           <RotateCw size={19} />{t('studio.furn.turn')}
         </button>}
         <label className={action + ' relative cursor-pointer'}>

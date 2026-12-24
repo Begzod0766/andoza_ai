@@ -585,6 +585,8 @@ async def update_furniture(
     updates.pop("model_yaw", None)  # null means "leave as is"; a real value was applied above
 
     for field, value in updates.items():
+        if field == "price_uzs" and value != furniture.price_uzs:
+            furniture.price_estimated = False
         setattr(furniture, field, value)
 
     await db.flush()

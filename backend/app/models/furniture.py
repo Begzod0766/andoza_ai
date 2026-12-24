@@ -36,6 +36,7 @@ class Furniture(Base):
     )
     category: Mapped[str] = mapped_column(String(50), nullable=False, index=True)
     name_uz: Mapped[str] = mapped_column(String(200), nullable=False)
+    price_estimated: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
     price_uzs: Mapped[int | None] = mapped_column(
         BigInteger,
         nullable=True,

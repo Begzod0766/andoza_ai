@@ -1368,6 +1368,10 @@
       "add": "Qo‘shish"
     },
     "furn": {
+      "real_width": "Haqiqiy eni (sm, ixtiyoriy)",
+      "bad_size": "Har bir o‘lcham 0 dan katta va 400 sm gacha bo‘lishi kerak",
+      "on_table": "Ustiga qo‘yish",
+      "to_floor": "Polga qaytarish",
       "drag_selected": "Ko‘k chiziq bilan belgilangan buyumni barmog‘ingiz bilan suring.",
       "owned_no_purchase": "Sizniki — xarid yo'q",
       "detach_failed": "Qismni ajratib bo'lmadi",
