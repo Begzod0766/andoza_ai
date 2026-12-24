@@ -3569,6 +3569,8 @@
       "cart_count": "Savat ({{n}})",
       "section": "Bo'lim",
       "categories": "Toifalar",
+      "sample": "Namuna",
+      "sample_hint": "Namuna. Mahsulotning rangi va ko‘rinishi farq qilishi mumkin.",
       "catalog_failed": "Katalog yuklanmadi. Birozdan keyin qayta urinib ko'ring.",
       "nothing": "Hech narsa topilmadi.",
       "more": "Yana ko'rsatish",

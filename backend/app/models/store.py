@@ -184,4 +184,8 @@ def retail_furniture() -> ColumnElement[bool]:
 def retail_material() -> ColumnElement[bool]:
     from app.models.material import Material
 
-    return Material.is_active.is_(True) & material_approved() & retail_item(Material)
+    # QA socket belongs to a live store. Exclude just that SKU, including in old carts.
+    return (
+        Material.is_active.is_(True) & material_approved() & retail_item(Material)
+        & (Material.id != uuid.UUID("fff16953-170e-420a-8888-ee57ada28ce5"))
+    )

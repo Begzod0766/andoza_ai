@@ -96,6 +96,8 @@ def test_retail_excludes_qa_and_demo_before_paging(client, db, path):
     assert len(sent) == 2
     for sql in sent:
         assert "stores.is_demo is false" in sql and "5b39f95f" in sql and "e759fe61" in sql
+        if "materials" in path:
+            assert "fff16953" in sql
         if "furniture" in path:
             assert "price_estimated is false" in sql
 

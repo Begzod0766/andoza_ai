@@ -1,0 +1,27 @@
+# Shop preview sources
+
+Seven model images were rendered from the corresponding catalog GLBs. Six use neutral shading because the models have flat black fallback materials. Material examples are illustrative only. Seller photos always take precedence. The private test socket remains excluded from retail.
+
+- [bath-406.webp](https://foondament.uz/en/shop/electrical-lighting-64/nura-plafon-sauna-oval-12w-139747)
+- [bra-84.webp](https://lumenlux.uz/product/bra-mb84959-9910)
+- [ceiling-284.webp](https://homeinterior.uz/magazin/product/led-lyustra)
+- [chandelier-20.webp](https://dafna.uz/uz/product/lyustra-kg1126p18)
+- [downlight-410.webp](https://foondament.uz/en/shop/electrical-lighting-64/сталкер-akril-led-24w-круг-внутреннии-137412)
+- [floor_lamp-89.webp](https://lumenlux.uz/product/torshery-floor-l1210-15154)
+- [gipsokarton-366.webp](https://foondament.uz/en/shop/building-materials-dry-mixes-putty-tile-adhesive-80/гипсокартон-glory2500-1200-12-5-142451)
+- [grunt-1.jpg](https://artstroy-borisov.by/minsk/ceresit-ct-17-profigrunt-gruntovka-superkoncentrat-13-5-l)
+- [grunt-15.jpg](https://express-stroymarket.ru/lakokrasochnye-materialy/gruntovki/betonkontakt-o2-5kg)
+- [led_lenta-6.jpg](https://arlight.ru/catalog/product/018109/)
+- [led_linear-7.jpg](https://arlight.ru/catalog/product/052313/)
+- [led_panel-405.webp](https://foondament.uz/en/shop/electrical-lighting-64/uniled-led-panel-48-вт-r-4000k-137862)
+- [led_track-4.jpg](https://arlight.ru/catalog/product/022053/)
+- [pendant-19.webp](https://dafna.uz/uz/product/lyustra-10443115)
+- [plintus-11.jpg](https://katalog-td.ru/napolnye-plintusy-porogi-i-aksessuary/napolnye-plintusy/plintus-napolnyj-55-mm-25-m-pvh-cvet-belyj)
+- [plintus-8.jpg](https://otdelkino.ru/otdel_wall_coverings/finish_decorative_trim_elements/product/plintus-evroplast-6-53-142-200x14x1-4/)
+- [profil-14.jpg](https://rustroytek.ru/knauf-profil-60x27h3000-mm-potolochnyj-pp-06-mm/)
+- [rozetka-451.webp](https://quramiz.uz/cl/product/23128)
+- [shpatlyovka-16.png](https://saks.pro/lakokrasochnye-materialy/shtukaturki/shtukaturka-gipsovaya-hp-start-25kg-knauf)
+- [spot-9.jpg](https://arlight.ru/catalog/product/064940/)
+- [suvoq-12.webp](https://www.volma.ru/production/catalog/plaster/volma-plast-gypsum-plaster-for-manual-application/)
+- [suvoq-13.webp](https://www.knauf.ru/catalog/sukhie-stroitelnye-smesi-i-gotovye-sostavy/shtukaturki/shtukaturki-gipsovye/knauf-rotband/)
+- [track-5.jpg](https://arlight.ru/catalog/product/038672/)
