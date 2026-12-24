@@ -188,8 +188,6 @@ const NOUNS: Noun[] = [
   { re: /osma chiroq|pendant/, one: 'pendant light', shape: 'none', kind: 'light' },
   { re: /led panel/, one: 'LED panel light', shape: 'none', kind: 'light' },
   { re: /plafon|akril led|chiroq/, one: 'ceiling light', shape: 'none', kind: 'light' },
-  { re: /guldon|flower vase/, one: 'vase with flowers', many: 'vases with flowers', shape: 'none' },
-  { re: /tuvakdagi|potted plant/, one: 'potted plant', shape: 'none' },
   // Rugs lie flat: a word in the prompt, never an obstacle for the camera.
   { re: /gilam|rug|carpet|ков[её]р|ковр/, one: 'rug', shape: 'rect', kind: 'rug' },
   // Kitchen.

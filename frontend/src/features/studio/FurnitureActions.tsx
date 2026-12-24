@@ -39,7 +39,7 @@ export function FurnitureActions({ id, close }: { id: string; close: () => void 
             if (b?.id && b.h) state.setTabletop(id, { id: b.id, heightMm: Math.round(b.h * 1000) })
           }}>
           <option value="" disabled>{t('studio.furn.on_table')}</option>
-          {tables.map((b, i) => <option key={b.id} value={b.id}>{i + 1}. {b.name} · {Math.round(b.h! * 100)} cm</option>)}
+          {tables.map((b, i) => <option key={b.id} value={b.id}>{i + 1}. {b.name} · {Math.round(b.h! * 100)} {t('dokon.model.cm')}</option>)}
         </select>}
       {hint && <p role="status" className="px-2 py-1 text-center text-sm">{t('studio.furn.drag_selected')}</p>}
       <div className="flex items-center gap-1">

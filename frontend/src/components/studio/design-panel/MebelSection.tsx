@@ -96,6 +96,7 @@ interface ModelCardEntry {
   category?: FurnitureCategory;
   placement?: FurniturePlacement;
   /** Estimated price, so'm — user models and shop models; feeds the hisoblagich line for this item. */
+  estimated?: boolean;
   priceUzs?: number;
   /** Rendered preview of the model itself — user models only; falls back to emoji when absent. */
   thumbnailUrl?: string;
@@ -178,7 +179,7 @@ function ModelCard({ entry, count, busy, onPlace, onOpenTexEditor, onRemove, onF
         {entry.isShop && (
           <p className="text-[10px] text-ink-muted mt-0.5 truncate" title={entry.storeName ?? undefined}>
             <Store size={11} className="mr-1 inline -mt-0.5" aria-hidden="true" />{entry.storeName ?? t('studio.mebel.no_shop')}
-            {entry.priceUzs != null && ` · ${t('studio.shared.price_som', { price: entry.priceUzs.toLocaleString(intlLocale()) })}`}
+            {entry.priceUzs != null && ` · ${entry.estimated ? '≈ ' : ''}${t('studio.shared.price_som', { price: entry.priceUzs.toLocaleString(intlLocale()) })}`}
           </p>
         )}
         {entry.isShop && <StoreContactLinks store={entry.storeContact} />}
@@ -409,6 +410,7 @@ export function MebelSection() {
       modelPath: f.glb_url ?? undefined,
       thumbnailUrl: f.thumbnail_url ?? undefined,
       category: f.category as FurnitureCategory,
+      estimated: f.price_estimated,
       priceUzs: f.price_uzs ?? undefined,
       storeName: f.store_name,
       storeId: f.store_id,
