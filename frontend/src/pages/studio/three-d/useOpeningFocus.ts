@@ -1,3 +1,4 @@
+import { ownOpeningProjection } from './PhoneFraming'
 import { useLayoutEffect, type RefObject } from 'react'
 import type { OrbitControls } from 'three-stdlib'
 import { PerspectiveCamera } from 'three'
@@ -28,10 +29,8 @@ export function useOpeningFocus(ref: RefObject<OrbitControls | null>, sel: Openi
     const camera = c.object
     const position = camera.position.clone()
     const target = c.target.clone()
-    const view = camera.view && { ...camera.view }
     const oldMax = c.maxPolarAngle
     const oldZoom = camera.zoom
-    const oldAspect = camera.aspect
     const enabled = c.enabled
     const damping = c.enableDamping
     const fit = () => {
@@ -54,16 +53,16 @@ export function useOpeningFocus(ref: RefObject<OrbitControls | null>, sel: Openi
       c.update()
       c.dispatchEvent({ type: 'change', target: c })
     }
+    const release = ownOpeningProjection(camera, fit)
     fit()
     const observer = new ResizeObserver(fit)
     observer.observe(panel)
     if (c.domElement) observer.observe(c.domElement)
     return () => {
       observer.disconnect()
-      camera.view = view
       camera.zoom = oldZoom
-      camera.aspect = oldAspect
-      camera.updateProjectionMatrix()
+      const box = c.domElement?.getBoundingClientRect()
+      release(box?.width || camera.aspect, box?.height || 1)
       camera.position.copy(position)
       c.target.copy(target)
       c.maxPolarAngle = oldMax

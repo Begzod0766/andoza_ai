@@ -19,10 +19,28 @@ export function phoneViewOffset(width: number, height: number): { x: number; y: 
   return { x: (width - w) / 2, y: (height - h) / 2 - PHONE_SHIFT * height, w, h };
 }
 
+/** The editor owns the projection while an opening is selected. A canvas
+ * resize may run the R3F layout effect after the DOM ResizeObserver. */
+const editors = new WeakMap<Camera, () => void>()
+export function ownOpeningProjection(cam: PerspectiveCamera, fit: () => void) {
+  const active = !!cam.view?.enabled
+  editors.set(cam, fit)
+  return (width: number, height: number) => {
+    editors.delete(cam)
+    if (width > 0 && height > 0) {
+      cam.aspect = width / height
+      applyPhoneFraming(cam, active, width, height)
+      cam.updateProjectionMatrix()
+    }
+  }
+}
+
 /** Sets the phone's view offset on `camera` while `active`, clears it otherwise. */
 export function applyPhoneFraming(camera: Camera, active: boolean, width: number, height: number) {
   const cam = camera as PerspectiveCamera;
   if (!cam.isPerspectiveCamera) return;
+  const editor = editors.get(cam)
+  if (editor) { editor(); return }
   if (active && width > 0 && height > 0) {
     const o = phoneViewOffset(width, height);
     cam.setViewOffset(width, height, o.x, o.y, o.w, o.h);
