@@ -2816,6 +2816,17 @@
       "start": "Start scanning"
     },
     "photo360": {
+      "title": "Plan from a 360° panorama",
+      "intro": "Choose a level 2:1 panorama. It stays on your device. Dimensions are approximate. Check them with a tape measure.",
+      "choose": "Choose panorama",
+      "height": "Camera height above the floor (cm)",
+      "guide": "Drag until + is where two walls meet the floor. Mark corners in sequence, without repeating the first.",
+      "mark": "Add corner",
+      "undo": "Undo",
+      "review": "Review plan",
+      "invalid": "Choose a 2:1 JPG, PNG or WebP up to 20 MB and 8192 px wide.",
+      "aim": "Enter a height of 30–300 cm. Aim down at a different floor corner.",
+      "planError": "Check the corner order and distances.",
       "unavailable": "360° capture is not available yet",
       "alternative": "Draw the room plan and enter the wall lengths to continue.",
       "draw": "Draw a room",

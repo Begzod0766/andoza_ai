@@ -2816,6 +2816,17 @@
       "start": "Skanerlashni boshlash"
     },
     "photo360": {
+      "title": "360° panoramadan reja",
+      "intro": "Tekis olingan 2:1 panoramani tanlang. Surat qurilmada qoladi. O‘lchamlar taxminiy, ularni ruletka bilan tekshiring.",
+      "choose": "Panoramani tanlash",
+      "height": "Kamera markazining poldan balandligi (sm)",
+      "guide": "Suratni surib, + belgisini pol va ikki devor tutashgan burchakka olib boring. Burchaklarni ketma-ket belgilang. Birinchisini qayta belgilamang.",
+      "mark": "Burchak qo‘shish",
+      "undo": "Bekor qilish",
+      "review": "Rejani tekshirish",
+      "invalid": "2:1 nisbatdagi JPG, PNG yoki WebP tanlang. Eng ko‘pi 20 MB va 8192 px kenglik.",
+      "aim": "Balandlikni 30–300 sm oralig‘ida kiriting. Kamerani pastga qaratib, boshqa pol burchagini tanlang.",
+      "planError": "Burchaklar tartibi va masofasini tekshiring.",
       "unavailable": "360° suratga olish hozircha mavjud emas",
       "alternative": "Xona rejasini qo‘lda chizib, devor uzunliklarini kiriting.",
       "draw": "Xonani chizish",
