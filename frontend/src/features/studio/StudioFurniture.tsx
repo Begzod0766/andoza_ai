@@ -1,3 +1,4 @@
+import { FloorShadows } from './FloorShadows'
 import { usePickTap } from './usePickTap'
 /**
  * Placed-furniture rendering — the read-only 3D view (FurnitureItem/
@@ -634,8 +635,11 @@ export function DraggableFurnitureItem({
                    : 'grab'
 
   return (
-    <group ref={groupRef} userData={{ pressItem: true, renderItemId: item.id }} position={[at.x, at.y, at.z]}>
-      <group ref={primitiveRef} position={[0, yOff, 0]} rotation={[0, item.rotation, 0]} scale={s}>
+    <group ref={groupRef} userData={{ pressItem: true, renderItemId: item.id,
+        floorContact: !isHung(item) && !item.tabletop && !isOnCeiling(item) && modelH > 0.055
+          ? { width: fw / s, depth: fd / s, shift: shift / s } : null,
+      }} position={[at.x, at.y, at.z]}>
+      <group ref={primitiveRef} userData={{ contactPivot: true }} position={[0, yOff, 0]} rotation={[0, item.rotation, 0]} scale={s}>
         {/* A kitchen set cut to its wall: stretched along its width only (prod e2e 2026-11-18). */}
         <group position={[0, 0, shift / s]} rotation={[0, yawRadians(modelYaw), 0]} scale={stretchAxes(ls, modelYaw)}>
           <primitive
@@ -786,6 +790,7 @@ export function DraggableFurnitureItem({
 }
 
 export function DraggableFurnitureModels({
+  floorShadows = false,
   controlsRef,
   roomW,
   roomD,
@@ -798,6 +803,7 @@ export function DraggableFurnitureModels({
   onReplaceOwned,
   onDeselect,
 }: {
+  floorShadows?: boolean
   controlsRef: RefObject<OrbitControlsImpl | null>
   roomW: number
   roomD: number
@@ -1388,7 +1394,7 @@ export function DraggableFurnitureModels({
   }, [draggingId, toolMode, roomBounds])
 
   return (
-    <>
+    <group>
       {/* An item whose entry no longer resolves — its uploaded model was
           deleted from the library — must render NOTHING. Drawing it anyway
           made it fall through to the catalog fallback model below, leaving a
@@ -1434,6 +1440,7 @@ export function DraggableFurnitureModels({
           </ModelErrorBoundary>
         )
       })}
-    </>
+      {floorShadows && furniture.length > 0 && <FloorShadows capacity={furniture.length} />}
+    </group>
   )
 }

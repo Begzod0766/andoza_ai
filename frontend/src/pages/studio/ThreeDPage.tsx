@@ -1,3 +1,4 @@
+import { studioBudget } from "./three-d/studioQuality";
 import { renderGroups } from "@/lib/renderGroups";
 import { chip } from "@/components/studio/RenderTools";
 import { RoomItemPicker } from '@/features/studio/RoomItemPicker'
@@ -243,8 +244,9 @@ export default function ThreeDPage() {
   const [presetVersion, setPresetVersion] = useState(0);
   // Two consecutive PerformanceMonitor declines required before killing shadows / composer
   const [declineCount, setDeclineCount] = useState(0);
-  const dpr: number | [number, number] = declineCount ? 1 : [1, 2];
-  const showContactShadows = declineCount < 2;
+  const pieces = useRoomStore((s) => s.furniture.length);
+  const [touch] = useState(() => typeof window !== "undefined" && !!window.matchMedia?.("(pointer: coarse)")?.matches);
+  const { dpr, contact: showContactShadows } = studioBudget(touch, pieces, declineCount);
   const useComposer = highQuality3d && declineCount < 2;
   const [toolMode, setToolMode] = useState<ToolMode>('select');
   const [lightsOn, setLightsOn] = useState(true);

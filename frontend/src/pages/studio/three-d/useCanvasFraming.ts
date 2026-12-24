@@ -77,9 +77,13 @@ export function useCanvasFraming(params: {
     // that are not drawn, so pulling back from it never pushes the camera
     // through a wall. Front/back stand inside the room and are left alone.
     if (preset === 'top') return fitFramingToAspect(base, fitScale, Math.max(W, D) * 4);
-    if (preset === 'corner') return fitFramingToAspect(base, fitScale, Math.max(W, D) * 4 + 6);
+    if (preset === 'corner') {
+      // The diagonal corners clip on tall phones at the aerial 2.2 cap.
+      const cornerScale = Math.max(fitScale, Math.min(3, 1.28 / canvasAspect));
+      return fitFramingToAspect(base, cornerScale, Math.max(W, D) * 4 + 6);
+    }
     return base;
-  }, [preset, W, D, H, fitScale]);
+  }, [preset, W, D, H, fitScale, canvasAspect]);
 
   // Initial camera position — only used on first mount
   const initCam = useMemo(
