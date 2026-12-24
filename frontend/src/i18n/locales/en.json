@@ -3558,6 +3558,8 @@
       "cart_count": "Cart ({{n}})",
       "section": "Section",
       "categories": "Categories",
+      "sample": "Example",
+      "sample_hint": "Example image. The actual colour and appearance may vary.",
       "catalog_failed": "The catalog did not load. Please try again in a moment.",
       "nothing": "Nothing found.",
       "more": "Show more",

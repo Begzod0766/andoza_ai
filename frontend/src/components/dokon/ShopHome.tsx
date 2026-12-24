@@ -1,3 +1,4 @@
+import { productImage } from "@/components/dokon/productImage";
 import { useMemo, useState } from "react";
 import { FURNITURE_TYPES } from "@/lib/furnitureTypes";
 import { useTranslation } from "react-i18next";
@@ -46,17 +47,23 @@ const FURNITURE_PAGE = 60;
 export const categoryLabel = (c: string, t: TFunction) => (c in CATEGORY_KEYS ? t(CATEGORY_KEYS[c]) : c);
 
 function Tile({
-  image, fallback, title, meta, price, onOpen,
-}: { image: string | null; fallback: React.ReactNode; title: string; meta: string; price: string; onOpen: () => void }) {
+  image, sample, fallback, title, meta, price, onOpen,
+}: { image: string | null; sample: boolean; fallback: React.ReactNode; title: string; meta: string; price: string; onOpen: () => void }) {
+  const { t } = useTranslation();
   const [failed, setFailed] = useState<string | null>(null);
   return (
-    <button type="button" onClick={onOpen} aria-label={`${title}, ${price}`}
+    <button type="button" onClick={onOpen} aria-label={[title, sample && t("dokon.shop.sample"), price].filter(Boolean).join(", ")}
       className="group flex min-w-0 flex-col overflow-hidden rounded-2xl border border-line bg-card text-left text-ink shadow-panel transition-colors hover:border-brand-light focus-visible:ring-2 focus-visible:ring-brand">
-      <div className="flex aspect-[4/3] w-full items-center justify-center overflow-hidden bg-card-soft">
+      <div className="relative flex aspect-[4/3] w-full items-center justify-center overflow-hidden bg-card-soft">
         {image && failed !== image ? (
           <img src={image} alt="" loading="lazy" onError={() => setFailed(image)}
             className="h-full w-full object-contain transition-transform duration-300 group-hover:scale-105" />
         ) : fallback}
+        {sample && image !== failed && (
+          <span className="absolute bottom-1 left-1 rounded-md bg-slate-900/90 px-2 py-1 text-[11px] font-semibold text-white">
+            {t("dokon.shop.sample")}
+          </span>
+        )}
       </div>
       <div className="flex w-full min-w-0 flex-1 flex-col gap-1.5 p-3 sm:p-4">
         <p className="truncate text-xs text-ink-muted">{meta}</p>
@@ -228,7 +235,7 @@ export function ShopHome({
           {furnitureItems.map((f) => (
             <Tile
               key={f.id}
-              image={f.thumbnail_url}
+              {...productImage(f)}
               fallback={<Armchair size={32} className="text-ink-muted" aria-hidden="true" />}
               title={f.name_uz}
               meta={`${categoryLabel(f.category, t)}${f.store_name ? ` · ${f.store_name}` : ""}`}
@@ -252,7 +259,7 @@ export function ShopHome({
           {materialItems.map((m) => (
             <Tile
               key={m.id}
-              image={m.image_url ?? m.texture_url ?? null}
+              {...productImage(m)}
               fallback={
                 <span className="h-16 w-16 rounded-2xl shadow-inner" style={{ backgroundColor: m.color_hex ?? "#C9CFDD" }} aria-hidden="true" />
               }
