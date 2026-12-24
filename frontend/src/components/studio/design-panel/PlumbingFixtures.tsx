@@ -130,7 +130,7 @@ export function PlumbingFixtures({ children, optional = false, title = true }: {
               return (
                 <li key={e.id} className="flex items-center gap-2 rounded-lg border border-line bg-card px-2 py-1.5">
                   {e.thumbnailUrl
-                    ? <img src={e.thumbnailUrl} alt="" loading="lazy" className="h-9 w-9 shrink-0 rounded-md object-cover" />
+                    ? <img src={e.thumbnailUrl} alt="" loading="lazy" className="h-9 w-9 shrink-0 rounded-md object-contain" />
                     : <span aria-hidden="true" className="h-9 w-9 shrink-0 rounded-md bg-card-soft" />}
                   <span className="min-w-0 flex-1">
                     <span className="block break-words text-sm text-ink">{name}</span>

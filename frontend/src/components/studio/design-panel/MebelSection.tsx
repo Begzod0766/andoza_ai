@@ -155,7 +155,7 @@ function ModelCard({ entry, count, busy, onPlace, onOpenTexEditor, onRemove, onF
       {/* Thumbnail — a real render of the model when available, else the symbol of its kind */}
       <div className="relative bg-gradient-to-br from-gray-50 to-gray-100 flex items-center justify-center h-20 text-4xl select-none overflow-hidden">
         {!isOver && entry.thumbnailUrl ? (
-          <img src={entry.thumbnailUrl} alt={entry.name} className="w-full h-full object-cover" />
+          <img src={entry.thumbnailUrl} alt={entry.name} className="w-full h-full object-contain" />
         ) : (
           isOver ? <ImagePlus size={34} strokeWidth={1.5} className="text-ink-muted" aria-hidden="true" /> : <FurnitureSymbol emoji={entry.emoji} size={36} strokeWidth={1.5} className="text-ink-muted" />
         )}

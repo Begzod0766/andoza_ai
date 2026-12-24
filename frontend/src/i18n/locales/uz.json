@@ -1097,7 +1097,7 @@
       "sill_mm": "Pol'dan balandligi (mm)",
       "window_type": "Deraza turi",
       "slide_amount": "Ochilish darajasi",
-      "open_angle": "Ochiq burchak",
+      "open_angle": "Ochilish burchagi",
       "frame_color": "Rom rangi"
     },
     "light": {
@@ -1293,6 +1293,7 @@
       "stretch_matte": "Mat",
       "stretch_glossy": "Yaltiroq",
       "rad_title": "Isitish (radiator)",
+      "rad_limit": "Bitta radiatorga ko‘pi bilan {{limit}} seksiya qo‘shiladi. Xona uchun hisob taxminiy.",
       "rad_hint": "Xona {{area}} m² — taxminan {{count}} seksiya kerak (1 seksiya ≈ {{per}} m²).",
       "rad_item": "Radiator {{n}}",
       "rad_wall_label": "Devor",
@@ -1464,11 +1465,11 @@
         "body_desktop": "Oxirgi amalni bekor qilish yoki qaytarish (Ctrl+Z)"
       },
       "camera": {
-        "body": "Tayyor kameralar, 360 va render"
+        "body": "Kamerani tanlang, xonani 360° ko‘ring yoki render sozlamalarini oching."
       },
       "lock": {
-        "body": "Qulf: tahrir qotadi, xonani aylantirsa bo'ladi",
-        "body_restored": "Qulf: tahrir qotadi, xonani aylantirsa bo'ladi. Qo'llanmadan keyin qulf yana yoqiladi"
+        "body": "Qulf yoqilganda xonani aylantirib ko‘rish mumkin, tahrirlash esa o‘chadi",
+        "body_restored": "Qulf yoqilganda xonani aylantirib ko‘rish mumkin, tahrirlash esa o‘chadi. Qo‘llanmadan keyin qulf yana yoqiladi"
       },
       "ai": {
         "body": "AI dizayner: xonani o'zi jihozlaydi"
@@ -1491,7 +1492,7 @@
       "tip_furniture": "Qo‘llanmadan keyin pastdagi ro‘yxatdan buyumni nomi bilan toping. «Siljitish» tugmasi bilan X yoki Z bo‘ylab 1, 10 yoki 100 mm qadamda siljiting. Mos buyumni stolga ham qo‘yish mumkin.",
       "tip_shop": "Eshik yoki derazani bosing. O‘lcham ustiga bosib millimetrda qiymat kiriting. 3D modelni yechish eshikni saqlaydi. O‘chirish esa ochilmani devordan olib tashlaydi.",
       "tip_menu": "Xona sozlamalarida o‘lchamlarni tekshiring. Yoritish va boshqa ishlar uchun kerakli bosqichni tanlang. AI dizayner alohida AI tugmasida.",
-      "tip_undo": "O‘zgarishlar avtomatik saqlanadi. Panelni yopish o‘zgarishlarni bekor qilmaydi. Xato qilsangiz, paneldan chiqing va orqaga qaytarish tugmasini bosing.",
+      "tip_undo": "O‘zgarishlar avtomatik saqlanadi. Panelni yopish o‘zgarishlarni bekor qilmaydi. Xato qilsangiz, paneldan chiqing va «Bekor qilish» tugmasini bosing.",
       "tip_camera": "Kamerada yuqoridan yoki devor tomondan ko‘rishni tanlang. Render tavsifini ko‘rish bepul. Render yaratishni tasdiqlash kredit sarflaydi.",
       "tip_lock": "Qulfni ochib yana tahrirlashingiz mumkin. Qo‘llanmani takrorlash uchun yuqoridagi savol belgisini bosing.",
       "step_of": "{{current}}/{{total}}",

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import type { RoomGeometry } from '@/store/types'
-import { autoRadiators, RADIATOR_SECTION_GLB, RADIATOR_SECTION_MM, radiatorPose, radiatorWidthMm, saneRadiators, sectionOffsetsM, suggestedSections, windowSpots } from '@/lib/radiator'
+import { autoRadiators, RADIATOR_SECTION_GLB, RADIATOR_SECTION_MM, radiatorPose, radiatorWidthMm, roomSectionEstimate, saneRadiators, sectionOffsetsM, suggestedSections, windowSpots } from '@/lib/radiator'
 
 /** A 4 × 3 m room (12 m²), one 1.2 m window in the middle of wall A. */
 const room = (withWindow = true): RoomGeometry => ({
@@ -21,6 +21,8 @@ describe('radiator', () => {
     expect(suggestedSections(18)).toBe(10)
     expect(suggestedSections(2)).toBe(3)
     expect(suggestedSections(0)).toBe(3)
+    expect(roomSectionEstimate(224)).toBe(125)
+    expect(suggestedSections(224)).toBe(40)
     expect(suggestedSections(500)).toBe(40)
   })
 

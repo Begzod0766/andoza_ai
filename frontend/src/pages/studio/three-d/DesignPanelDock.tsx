@@ -87,6 +87,8 @@ export function DesignPanelDock({
       onPointerDown={e => e.stopPropagation()} onClick={() => setShowPanel(false)} />}
     <div
       data-testid="design-panel-mobile"
+      ref={node => { if (node) node.inert = !showPanel || menuOpen }}
+      aria-hidden={!showPanel || menuOpen}
       data-light-controls={activePhase === "chiroq" || undefined}
       // The wall ring's full-screen layer stops at this sheet's top, so a swipe in the sheet scrolls it
       // instead of turning the ring (phone QA 2026-12-07 #2; SurfaceRadialMenu).

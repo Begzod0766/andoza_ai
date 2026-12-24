@@ -60,7 +60,7 @@ function catalogItems(pieces: readonly CatalogFurniture[], room: string, onPick:
     label: f.name_uz,
     ...(tags[i] ? { tag: tags[i] } : {}),
     icon: <Store size={20} strokeWidth={1.8} />,
-    ...(f.thumbnail_url ? { fill: <img src={f.thumbnail_url} alt="" loading="lazy" draggable={false} className="absolute inset-0 w-full h-full object-cover" /> } : {}),
+    ...(f.thumbnail_url ? { fill: <img src={f.thumbnail_url} alt="" loading="lazy" draggable={false} className="absolute inset-0 w-full h-full object-contain" /> } : {}),
     closesMenu: true,
     onSelect: () => onPick(catalogPick(f)),
   }))
@@ -74,7 +74,7 @@ function uploadItems(uploads: readonly UserFurnitureEntry[], placement: Furnitur
       key: `mebel:user:${e.id}`,
       label: e.name,
       icon: <FurnitureSymbol emoji={e.emoji} size={20} strokeWidth={1.8} />,
-      ...(e.thumbnailUrl ? { fill: <img src={e.thumbnailUrl} alt="" draggable={false} className="absolute inset-0 w-full h-full object-cover" /> } : {}),
+      ...(e.thumbnailUrl ? { fill: <img src={e.thumbnailUrl} alt="" draggable={false} className="absolute inset-0 w-full h-full object-contain" /> } : {}),
       closesMenu: true,
       onSelect: () => onPick(uploadPick(e)),
     }))
