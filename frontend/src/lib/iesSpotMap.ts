@@ -17,6 +17,7 @@ import {
   iesAngleAtFractionDeg,
   iesCutoffDeg,
   iesSpotMapField,
+  iesRelativeOutputAt,
   parseIes,
   type IesProfile,
 } from '@/lib/iesPhotometry'
@@ -103,12 +104,30 @@ export function buildIesSpotMap(profile: IesProfile, size = MAP_SIZE): THREE.Dat
   return texture
 }
 
+// The measured downlight has narrow secondary peaks near 34°, 47° and
+// 51°. On bare walls they project concentric arcs. Diffuse only the built-in
+// fill light, once at texture creation. Sample in degrees, since both the
+// measured angles and the projected texture are non-uniform in angle.
+export function diffuseCeilingProfile(profile: IesProfile): IesProfile {
+  const cutoff = iesCutoffDeg(profile)
+  const weights = Array.from({ length: 25 }, (_, i) => Math.exp(-0.5 * ((i - 12) / 4) ** 2))
+  const total = weights.reduce((sum, weight) => sum + weight, 0)
+  const verticalAnglesDeg = Array.from({ length: Math.ceil(cutoff) + 1 }, (_, i) => Math.min(i, cutoff))
+  const candela = verticalAnglesDeg.map(angle => {
+    if (angle >= cutoff) return 0
+    const sum = weights.reduce((value, weight, i) =>
+      value + weight * iesRelativeOutputAt(profile, Math.abs(angle + i - 12)), 0)
+    return profile.peakCandela * sum / total
+  })
+  return { ...profile, verticalAnglesDeg, candela, peakCandela: Math.max(...candela) }
+}
+
 /** Profile plus texture, from the text of an `.ies` file. */
-export function iesSpotSetup(text: string, size = MAP_SIZE): IesSpotSetup {
+export function iesSpotSetup(text: string, size = MAP_SIZE, diffuse = false): IesSpotSetup {
   const profile = parseIes(text)
   const cutoffDeg = iesCutoffDeg(profile)
   return {
-    map: buildIesSpotMap(profile, size),
+    map: buildIesSpotMap(diffuse ? diffuseCeilingProfile(profile) : profile, size),
     angleRad: (cutoffDeg * Math.PI) / 180,
     cutoffDeg,
     beamAngleDeg: 2 * iesAngleAtFractionDeg(profile, 0.5),
@@ -134,7 +153,7 @@ export function loadDefaultIesSpot(url = DEFAULT_IES_URL): Promise<IesSpotSetup 
         if (!r.ok) throw new Error(`${r.status} ${r.statusText}`)
         return r.text()
       })
-      .then((text) => iesSpotSetup(text))
+      .then((text) => iesSpotSetup(text, MAP_SIZE, url === DEFAULT_IES_URL))
       .catch((err) => {
         console.warn(`[ies] could not load ${url}:`, err)
         return null
