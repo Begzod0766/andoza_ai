@@ -131,14 +131,14 @@ export function S3_ProductDetail(props: {
       <Panel className="overflow-hidden">
         <div className="flex aspect-[4/3] max-h-80 w-full items-center justify-center bg-card-soft">
           {image ? (
-            <img src={image} alt={props.name} className="h-full w-full object-cover" />
+            <img src={image} alt={props.name} className="h-full w-full object-contain" />
           ) : (
             <Package size={56} className="text-ink-muted" aria-hidden="true" />
           )}
         </div>
         <div className="space-y-4 p-5">
           <div>
-            <h2 className="text-xl font-extrabold text-ink">{props.name}</h2>
+            <h2 className="text-xl font-extrabold text-ink [overflow-wrap:anywhere]">{props.name}</h2>
             <p className="mt-1 text-2xl font-extrabold text-accent">
               {priced ? formatUZS(props.price!) : t("dokon.screens.ask_price")}
             </p>
@@ -183,7 +183,7 @@ export function S3_ProductDetail(props: {
 
       <Panel className="flex flex-wrap items-center justify-between gap-4 p-4">
         <Stepper value={qty} onChange={(v) => setQty(Math.max(1, v))} label={t("dokon.screens.qty")} />
-        <Button size="lg" variant="accent" className="flex-1" onClick={() => props.onAddToCart(props.id, qty)}
+        <Button size="lg" variant="accent" className="basis-full sm:flex-1" onClick={() => props.onAddToCart(props.id, qty)}
           disabled={!priced} leftIcon={<ShoppingCart size={18} aria-hidden="true" />}>
           {t("dokon.screens.add_to_cart")}
         </Button>

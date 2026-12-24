@@ -2816,6 +2816,9 @@
       "start": "Skanerlashni boshlash"
     },
     "photo360": {
+      "unavailable": "360° suratga olish hozircha mavjud emas",
+      "alternative": "Xona rejasini qo‘lda chizib, devor uzunliklarini kiriting.",
+      "draw": "Xonani chizish",
       "points": "{{captured}}/8 nuqta",
       "map": "360° nuqtalar xaritasi",
       "hint": "Telefonni keyingi nuqtaga burang",

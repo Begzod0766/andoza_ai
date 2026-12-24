@@ -2816,6 +2816,9 @@
       "start": "Start scanning"
     },
     "photo360": {
+      "unavailable": "360° capture is not available yet",
+      "alternative": "Draw the room plan and enter the wall lengths to continue.",
+      "draw": "Draw a room",
       "points": "{{captured}}/8 points",
       "map": "360° point map",
       "hint": "Turn your phone to the next point",

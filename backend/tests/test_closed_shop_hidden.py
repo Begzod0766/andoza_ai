@@ -84,3 +84,25 @@ def test_items_of_closed_shops_cannot_be_ordered(client, db, ref):
     assert response.status_code == 400  # nothing found: the shop is closed
     lookup = _compiled(db.execute.call_args_list[0].args[0])
     assert _hides_closed_shops(lookup), lookup
+    assert "stores.is_demo is false" in lookup and "5b39f95f" in lookup
+    if ref == "furniture_id":
+        assert "price_estimated is false" in lookup
+
+
+@pytest.mark.parametrize("path", ["/api/v1/furniture", "/api/v1/materials"])
+def test_retail_excludes_qa_and_demo_before_paging(client, db, path):
+    assert client.get(path).status_code == 200
+    sent = [_compiled(call.args[0]) for call in db.execute.call_args_list]
+    assert len(sent) == 2
+    for sql in sent:
+        assert "stores.is_demo is false" in sql and "5b39f95f" in sql and "e759fe61" in sql
+        if "furniture" in path:
+            assert "price_estimated is false" in sql
+
+
+@pytest.mark.parametrize("path", ["/api/v1/furniture?has_model=true", "/api/v1/materials?studio=true"])
+def test_studio_can_still_use_samples(client, db, path):
+    assert client.get(path).status_code == 200
+    sent = [_compiled(call.args[0]) for call in db.execute.call_args_list]
+    assert len(sent) == 2
+    assert all("stores.is_demo" not in sql and "price_estimated is false" not in sql for sql in sent)

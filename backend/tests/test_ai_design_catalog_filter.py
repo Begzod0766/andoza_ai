@@ -86,7 +86,10 @@ def test_the_shop_list_still_has_photo_only_items():
 
 def test_the_furniture_list_has_a_stable_order():
     page_sql = _list_sql("?per_page=60&page=2")[-1]
-    assert "ORDER BY furniture.created_at DESC, furniture.id" in page_sql
+    assert "ORDER BY furniture.price_uzs > " in page_sql
+    assert "DESC NULLS LAST, furniture.created_at DESC, furniture.id" in page_sql
+    studio_sql = _list_sql("?has_model=true")[-1]
+    assert "ORDER BY furniture.created_at DESC, furniture.id" in studio_sql
     assert "OFFSET" in page_sql
 
 

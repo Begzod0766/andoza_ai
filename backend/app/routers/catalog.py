@@ -19,7 +19,7 @@ from app.database import get_db
 from app.models.furniture import Furniture
 from app.models.material import Material
 from app.models.material_offer import MaterialOffer
-from app.models.store import Store, in_open_shop, material_live
+from app.models.store import Store, in_open_shop, material_live, retail_furniture, retail_material, retail_store
 from app.models.usta import Usta
 from app.schemas.catalog import FurnitureOut, ModelCreditOut, PaginatedFurniture, RegionOut, StoreOut
 from app.schemas.material import MaterialOut, PaginatedMaterials
@@ -54,6 +54,7 @@ async def list_materials(
     category: str | None = Query(default=None),
     store: UUID | None = Query(default=None),
     q: str | None = Query(default=None, description="Search by name_uz substring"),
+    studio: bool = Query(False, description="Include sample finishes for design previews"),
     smeta_key: str | None = Query(default=None, max_length=40, description="Products that price this estimate line"),
     surface: Literal["pol", "devor"] | None = Query(
         default=None, description="Tiles for this surface: its own and 'both', plus rows that name none"
@@ -63,12 +64,12 @@ async def list_materials(
 ) -> PaginatedMaterials:
     # v3: the surface filter and the tile/board fields joined the key and the payload.
     # v5: face_w_mm/face_h_mm and catalogue face files (texture_url) joined the payload.
-    cache_key = f"materials:v6:{category}:{store}:{q}:{smeta_key}:{surface}:{page}:{per_page}"
+    cache_key = f"materials:v7:{int(studio)}:{category}:{store}:{q}:{smeta_key}:{surface}:{page}:{per_page}"
     cached = await cache_get(cache_key)
     if cached is not None:
         return PaginatedMaterials.model_validate(cached)
 
-    live = material_live()
+    live = material_live() if studio else retail_material()
     query = select(Material).options(selectinload(Material.store)).where(live)
     count_query = select(func.count()).select_from(Material).where(live)
 
@@ -133,7 +134,8 @@ async def list_material_offers(
     result = await db.execute(
         select(MaterialOffer, Store)
         .join(Store, MaterialOffer.store_id == Store.id)
-        .where(MaterialOffer.material_id == material_id)
+        .where(MaterialOffer.material_id == material_id, retail_store(),
+               MaterialOffer.material_id.in_(select(Material.id).where(retail_material())))
         .order_by(MaterialOffer.price_uzs)
     )
     return [
@@ -208,22 +210,28 @@ async def list_furniture(
     # plain-http request could pin http:// URLs on an https site and bring the
     # mixed-content breakage back for the TTL window.
     cache_key = (
-        f"furniture:v3:{request_base_url(request)}:"
+        f"furniture:v4:{request_base_url(request)}:"
         f"{category}:{room_type}:{q}:{store}:{int(has_model)}:{page}:{per_page}"
     )
     cached = await cache_get(cache_key)
     if cached is not None:
         return PaginatedFurniture.model_validate(cached)
 
+    # Studio requests only placeable files. The shop and order lookup
+    # share the same eligibility rule, applied before counting and paging.
+    live = (
+        Furniture.is_active.is_(True) & (Furniture.status == "approved") & in_open_shop(Furniture)
+        if has_model else retail_furniture()
+    )
     query = (
         select(Furniture)
         .options(selectinload(Furniture.store))
-        .where(Furniture.is_active.is_(True), in_open_shop(Furniture))
+        .where(live)
     )
     count_query = (
         select(func.count())
         .select_from(Furniture)
-        .where(Furniture.is_active.is_(True), in_open_shop(Furniture))
+        .where(live)
     )
 
     if category:
@@ -249,6 +257,10 @@ async def list_furniture(
 
     offset = (page - 1) * per_page
     # Newest first, id breaking ties: without an ORDER BY, pages overlap and skip rows.
+    if not has_model:
+        # Show priced offers first. An admin reference with no merchant or
+        # price must not push a merchant's actual offers off the first page.
+        query = query.order_by((Furniture.price_uzs > 0).desc().nulls_last())
     query = query.order_by(Furniture.created_at.desc(), Furniture.id)
     result = await db.execute(query.offset(offset).limit(per_page))
     items = result.scalars().all()
@@ -308,7 +320,7 @@ async def get_furniture(furniture_id: UUID, request: Request, db: DbSession) -> 
     item = (await db.execute(
         select(Furniture)
         .options(selectinload(Furniture.store))
-        .where(Furniture.id == furniture_id, Furniture.is_active.is_(True), in_open_shop(Furniture))
+        .where(Furniture.id == furniture_id, retail_furniture())
     )).scalar_one_or_none()
     if item is None:
         raise HTTPException(status_code=404, detail="Mahsulot topilmadi")
@@ -325,17 +337,17 @@ async def get_furniture(furniture_id: UUID, request: Request, db: DbSession) -> 
     summary="List active partner stores",
 )
 async def list_stores(db: DbSession) -> list[StoreOut]:
-    cached = await cache_get("stores:active")
+    cached = await cache_get("stores:active:v2")
     if cached is not None:
         return [StoreOut.model_validate(s) for s in cached]
 
     result = await db.execute(
-        select(Store).where(Store.is_active.is_(True)).order_by(Store.partner_tier, Store.name)
+        select(Store).where(retail_store()).order_by(Store.partner_tier, Store.name)
     )
     stores = result.scalars().all()
     payload = [StoreOut.model_validate(s) for s in stores]
     await cache_set(
-        "stores:active",
+        "stores:active:v2",
         [s.model_dump(mode="json") for s in payload],
         ttl=_CATALOG_CACHE_TTL,
     )
@@ -350,7 +362,7 @@ async def list_stores(db: DbSession) -> list[StoreOut]:
 async def get_store(store_id: UUID, db: DbSession) -> StoreOut:
     # is_active is false for a pending, rejected or switched-off shop.
     store = (await db.execute(
-        select(Store).where(Store.id == store_id, Store.is_active.is_(True))
+        select(Store).where(Store.id == store_id, retail_store())
     )).scalar_one_or_none()
     if store is None:
         raise HTTPException(status_code=404, detail="Do'kon topilmadi")

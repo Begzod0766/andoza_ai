@@ -287,7 +287,7 @@ export default function DokonPage() {
         id={p.id}
         name={p.name_uz}
         price={p.price_uzs ?? null}
-        images={[p.thumbnail_url ?? p.image_url].filter((u): u is string => Boolean(u))}
+        images={[p.thumbnail_url ?? p.image_url ?? p.texture_url].filter((u): u is string => Boolean(u))}
         specs={specs}
         dealers={[]}
         description=""

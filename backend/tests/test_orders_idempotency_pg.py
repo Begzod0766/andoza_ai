@@ -122,3 +122,26 @@ async def test_orders_without_a_key_never_collide(pg):
         await create_order(body, Response(), user, db)
         await create_order(body, Response(), user, db)
         assert await _orders(db, user) == 2
+
+
+@pytest.mark.asyncio
+async def test_retail_lookup_ignores_showroom_and_estimate_only_inventory(pg):
+    from app.models.furniture import Furniture
+    from app.routers.orders import _lookup_catalog
+
+    async with pg() as db:
+        _, paint = await _world(db)
+        demo = Store(name="Sample", status="approved", is_active=True, is_demo=True)
+        db.add(demo)
+        await db.flush()
+        sample = Material(store_id=demo.id, category="boyoq", name_uz="Sample", unit="litr",
+                          price_uzs=50_000, is_active=True, status="approved")
+        pieces = [
+            Furniture(store_id=store_id, category="divan", name_uz="Sofa",
+                      price_uzs=500_000, price_estimated=estimated)
+            for store_id, estimated in [(paint.store_id, False), (paint.store_id, True), (demo.id, False)]
+        ]
+        db.add_all([sample, *pieces])
+        await db.flush()
+        found = await _lookup_catalog(db, {paint.id, sample.id}, {piece.id for piece in pieces})
+        assert set(found) == {("m", paint.id), ("f", pieces[0].id)}

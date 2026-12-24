@@ -19,7 +19,7 @@ from app.models.furniture import Furniture
 from app.models.material import Material
 from app.models.material_offer import MaterialOffer
 from app.models.order import Order, OrderLine
-from app.models.store import in_open_shop, material_live
+from app.models.store import retail_furniture, retail_material
 from app.services.admin_notify import notify_admin
 from app.schemas.order import (
     OrderCancel,
@@ -60,7 +60,7 @@ async def _lookup_catalog(
     in_stock False; that is the only stock the catalog keeps (no quantities, no reservations)."""
     found: dict[tuple[str, uuid.UUID], CatalogItem] = {}
     if material_ids:
-        result = await db.execute(select(Material).where(Material.id.in_(material_ids), material_live()))
+        result = await db.execute(select(Material).where(Material.id.in_(material_ids), retail_material()))
         for m in result.scalars().all():
             found[("m", m.id)] = CatalogItem(m.name_uz, str(m.unit), m.price_uzs, m.store_id)
         live = [k[1] for k in found if k[0] == "m"]
@@ -80,9 +80,7 @@ async def _lookup_catalog(
         result = await db.execute(
             select(Furniture).where(
                 Furniture.id.in_(furniture_ids),
-                Furniture.is_active.is_(True),
-                Furniture.status == "approved",
-                in_open_shop(Furniture),
+                retail_furniture(),
             )
         )
         for f in result.scalars().all():
