@@ -1,3 +1,4 @@
+import { Dialog } from "@/components/ui/Dialog";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
@@ -18,13 +19,11 @@ const STAGES = [
   "projects.bosqichlar.pol", "projects.bosqichlar.elektr_santexnika", "projects.bosqichlar.mebel", "projects.bosqichlar.tayyor",
 ] as const;
 
-function HeroCard({ apartment }: { apartment?: Apartment }) {
+function HeroCard({ apartment, open }: { apartment?: Apartment; open: () => void }) {
   const { t } = useTranslation();
   const [activeStage, setActiveStage] = useState(0);
-  const navigate = useNavigate();
 
   const firstRoom = apartment?.rooms?.[0];
-  const open = () => (firstRoom ? navigate(`/studio/${firstRoom.id}/ichkarida`) : navigate("/wizard"));
 
   return (
     <>
@@ -58,15 +57,16 @@ function HeroCard({ apartment }: { apartment?: Apartment }) {
             </p>
           )}
           <p className="text-xs font-semibold text-white/70">{t("projects.bosqich_n", { n: activeStage + 1, total: STAGES.length })}</p>
-          <p className="text-2xl font-bold">{t("projects.bosqich_nomi", { n: activeStage + 1, name: t(STAGES[activeStage]) })}</p>
-          <div className="mt-3 flex items-center gap-2">
+          <p className="text-2xl font-bold">{t(STAGES[activeStage])}</p>
+          <div className="mt-1 flex items-center gap-1">
             {STAGES.map((name, i) => (
               <button
                 key={name}
                 type="button"
                 aria-label={t("projects.bosqich_nomi", { n: i + 1, name: t(name) })}
                 onClick={() => setActiveStage(i)}
-                className={`h-2 rounded-full transition-all ${i === activeStage ? "w-7 bg-white" : "w-2 bg-white/40 hover:bg-white/70"}`}
+                aria-pressed={i === activeStage}
+                className={`h-8 w-6 rounded-full bg-clip-content py-3 transition-colors ${i === activeStage ? "bg-white" : "bg-white/40 hover:bg-white/70"}`}
               />
             ))}
           </div>
@@ -86,7 +86,7 @@ function HeroCard({ apartment }: { apartment?: Apartment }) {
     {/* Phone: the card as it was. */}
     <Panel className="mb-5 rounded-2xl p-4 lg:hidden">
       {/* 3D room placeholder */}
-      <div className="rounded-2xl bg-neutral-100 h-48 flex items-center justify-center mb-4 overflow-hidden relative">
+      <div className="rounded-2xl bg-neutral-100 h-40 flex items-center justify-center mb-1 overflow-hidden relative">
         {apartment ? (
           <>
             {firstRoom?.thumbnail_url ? (
@@ -108,16 +108,16 @@ function HeroCard({ apartment }: { apartment?: Apartment }) {
               </div>
             )}
             <div className="absolute bottom-0 left-0 right-0 rounded-b-2xl px-3 py-2.5 flex items-center justify-between bg-neutral-900/70 backdrop-blur-sm">
-              <div>
-                <p className="text-white text-base font-bold leading-tight">{apartment.name}</p>
-                <p className="text-[12px] mt-0.5 text-neutral-400">
+              <div className="min-w-0 pr-2">
+                <p className="truncate text-white text-base font-bold leading-tight">{apartment.name}</p>
+                <p className="truncate text-[12px] mt-0.5 text-white/90">
                   {apartment.rooms?.[0]
                     ? `${apartment.rooms[0].name}`
                     : t("projects.xona_yoq")}
                 </p>
               </div>
-              <div className="text-right">
-                <p className="text-white/60 text-[11px]">{t("projects.yaratilgan")}</p>
+              <div className="shrink-0 text-right">
+                <p className="text-white/90 text-[11px]">{t("projects.yaratilgan")}</p>
                 <p className="text-white text-[11px] font-semibold">
                   {new Date(apartment.created_at).toLocaleDateString(intlLocale())}
                 </p>
@@ -133,18 +133,14 @@ function HeroCard({ apartment }: { apartment?: Apartment }) {
         )}
       </div>
 
-      {/* Stage dots */}
-      <div className="flex items-center gap-2 mb-3">
-        {STAGES.map((_, i) => (
-          <button
-            key={i}
+      <div className="flex w-full">
+        {STAGES.map((name, i) => (
+          <button key={name} type="button" aria-pressed={activeStage === i}
+            aria-label={t("projects.bosqich_nomi", { n: i + 1, name: t(name) })}
             onClick={() => setActiveStage(i)}
-            className={`transition-all ${
-              i === activeStage
-                ? "w-6 h-2 rounded-full bg-brand"
-                : "w-2 h-2 rounded-full bg-ink/20"
-            }`}
-          />
+            className="flex h-11 min-w-0 flex-1 items-center px-0.5">
+            <span className={`h-1.5 w-full rounded-full ${i === activeStage ? "bg-brand" : "bg-ink/20"}`} />
+          </button>
         ))}
       </div>
 
@@ -155,15 +151,12 @@ function HeroCard({ apartment }: { apartment?: Apartment }) {
             {t("projects.bosqich_n", { n: activeStage + 1, total: STAGES.length })}
           </p>
           <p className="text-base font-bold text-ink mt-0.5">
-            {t("projects.bosqich_nomi", { n: activeStage + 1, name: t(STAGES[activeStage]) })}
+            {t(STAGES[activeStage])}
           </p>
         </div>
         <button
-          onClick={() =>
-            firstRoom
-              ? navigate(`/studio/${firstRoom.id}/ichkarida`)
-              : navigate("/wizard")
-          }
+          onClick={open}
+          aria-label={firstRoom ? t("projects.loyihani_ochish") : t("projects.yangi_loyiha_boshlash")}
           className="w-11 h-11 rounded-full bg-gradient-to-br from-[#5B84F5] to-[#2F55D4] flex items-center justify-center flex-shrink-0 shadow-glow transition-transform active:scale-95"
         >
           <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
@@ -232,11 +225,9 @@ function LinkCard({
 
 // ─── Project Card ─────────────────────────────────────────────────────────────
 
-function ProjectCard({ apt }: { apt: Apartment }) {
+function ProjectCard({ apt, open }: { apt: Apartment; open: () => void }) {
   const { t } = useTranslation();
-  const navigate = useNavigate();
   const firstRoom = apt.rooms?.[0];
-  const open = () => (firstRoom ? navigate(`/studio/${firstRoom.id}/ichkarida`) : navigate("/wizard"));
   const confirm = useConfirm();
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -267,8 +258,8 @@ function ProjectCard({ apt }: { apt: Apartment }) {
   };
 
   return (
-    <Tile className={`flex items-center gap-3 p-2.5 pr-1.5 transition-colors hover:bg-ink/5 ${remove.isPending ? "pointer-events-none opacity-50" : ""}`}>
-      <div className="flex h-14 w-14 flex-shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-card">
+    <Tile className={`flex items-center gap-1.5 p-2 pr-1 sm:gap-3 transition-colors hover:bg-ink/5 ${remove.isPending ? "pointer-events-none opacity-50" : ""}`}>
+      <div className="flex h-11 w-11 sm:h-14 sm:w-14 flex-shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-card">
         {firstRoom?.thumbnail_url ? (
           <img src={firstRoom.thumbnail_url} alt="" className="h-full w-full object-cover" />
         ) : (
@@ -281,18 +272,20 @@ function ProjectCard({ apt }: { apt: Apartment }) {
         )}
       </div>
       <div className="min-w-0 flex-1">
-        <p className="truncate text-[15px] font-bold text-ink">{apt.name}</p>
+        <p title={apt.name} className="truncate text-[15px] font-bold text-ink">{apt.name}</p>
         <p className="mt-0.5 text-[12px] text-ink-muted">
           {new Date(apt.created_at).toLocaleDateString(intlLocale())}
           {apt.rooms && apt.rooms.length > 0 && ` · ${t("projects.xona_n", { count: apt.rooms.length })}`}
         </p>
       </div>
-      <Button variant="primary" size="sm" onClick={open} className="flex-shrink-0">
-        {t("projects.ochish")}
+      <Button variant="primary" size="sm" onClick={open} title={apt.name}
+        className="min-h-11 min-w-11 flex-shrink-0 px-3 shadow-none">
+        <span className="max-[359px]:sr-only lg:max-xl:sr-only">{t("projects.ochish")}</span>
+        <span aria-hidden="true" className="hidden text-lg max-[359px]:inline lg:max-xl:inline">→</span>
       </Button>
       <ActionMenu
         label={t("projects.amallar")}
-        triggerClassName="flex h-9 w-9 items-center justify-center rounded-full text-ink-muted hover:bg-ink/10 hover:text-ink"
+        triggerClassName="flex h-11 w-11 items-center justify-center rounded-full text-ink-muted hover:bg-ink/10 hover:text-ink"
         trigger={
           <svg width="18" height="18" viewBox="0 0 18 18" fill="currentColor" aria-hidden="true">
             <circle cx="9" cy="3.5" r="1.6" /><circle cx="9" cy="9" r="1.6" /><circle cx="9" cy="14.5" r="1.6" />
@@ -453,15 +446,16 @@ const PROJECTS_PER_PAGE = 5;
 function ProjectsPager({ page, pages, onPage }: { page: number; pages: number; onPage: (p: number) => void }) {
   const { t } = useTranslation();
   if (pages <= 1) return null;
+  const first = Math.max(0, Math.min(page - 1, pages - 3));
   const go = (p: number) => {
     onPage(p);
-    document.querySelector("[data-project-card]")?.scrollIntoView?.({ behavior: "smooth", block: "center" });
+    document.getElementById("project-list-heading")?.scrollIntoView?.({ block: "start" });
   };
-  const btn = "flex h-10 min-w-10 items-center justify-center rounded-full px-3 text-sm font-semibold transition-colors disabled:opacity-40";
+  const btn = "flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-sm font-semibold transition-colors disabled:opacity-40";
   return (
     <nav aria-label={t("projects.sahifalar")} className="mt-4 flex items-center justify-center gap-1.5 lg:hidden">
       <button type="button" aria-label={t("projects.oldingi_sahifa")} disabled={page === 0} onClick={() => go(page - 1)} className={`${btn} bg-card text-ink`}>‹</button>
-      {Array.from({ length: pages }, (_, p) => (
+      {Array.from({ length: Math.min(3, pages) }, (_, i) => first + i).map(p => (
         <button
           key={p}
           type="button"
@@ -497,6 +491,16 @@ export default function ProjectsPage() {
     retry: false,
   });
 
+  const navigate = useNavigate();
+  const [pickerId, setPickerId] = useState<string | null>(null);
+  const picker = apartments.find(a => a.id === pickerId);
+  function openProject(apt?: Apartment) {
+    if (!apt) return navigate("/wizard");
+    if (!apt.rooms?.length) return navigate(`/wizard?apartmentId=${apt.id}`);
+    if (apt.rooms.length === 1) return navigate(`/studio/${apt.rooms[0].id}/ichkarida`);
+    setPickerId(apt.id);
+  }
+
   const latest = apartments.find(a => a.rooms && a.rooms.length > 0) ?? apartments[0];
 
   // The phone's page of projects; back to a page that exists when the list shrinks or changes.
@@ -522,15 +526,19 @@ export default function ProjectsPage() {
             <div className="mb-5 h-64 animate-pulse rounded-[22px] bg-gray-200 lg:mb-0 lg:h-full lg:rounded-3xl" />
           ) : isError ? null : (
             <div className="lg:h-full">
-              <HeroCard apartment={latest} />
+              <HeroCard apartment={latest} open={() => openProject(latest)} />
             </div>
           )}
         </div>
 
         <div className="lg:col-span-4 lg:row-start-1 lg:flex lg:min-h-0 lg:flex-col lg:rounded-3xl lg:border lg:border-line lg:bg-card lg:p-5 lg:shadow-panel">
-          <div className="mb-3 flex items-center justify-between">
-            <h2 className="text-[17px] font-extrabold text-on-app lg:text-ink">{t("projects.mening_loyihalarim")}</h2>
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-1">
+            <h2 id="project-list-heading" className="scroll-mt-4 text-[17px] font-extrabold text-on-app lg:text-ink">
+              {t("projects.mening_loyihalarim")}
+              {pages > 1 && <span aria-live="polite" className="ml-2 text-xs font-medium tabular-nums lg:hidden">{page + 1} / {pages}</span>}
+            </h2>
             <button
+              aria-pressed={showDeleted}
               onClick={() => setShowDeleted(!showDeleted)}
               className={`rounded-full px-3.5 py-1.5 text-[13px] font-semibold transition-colors ${
                 showDeleted
@@ -562,7 +570,7 @@ export default function ProjectsPage() {
                   {/* A phone shows a page of them; the desktop column scrolls through all. */}
                   {apartments.map((apt, i) => (
                     <div key={apt.id} data-project-card={apt.id} className={Math.floor(i / PROJECTS_PER_PAGE) === page ? "" : "hidden lg:block"}>
-                      <ProjectCard apt={apt} />
+                      <ProjectCard apt={apt} open={() => openProject(apt)} />
                     </div>
                   ))}
                 </div>
@@ -591,6 +599,25 @@ export default function ProjectsPage() {
         </div>
       </div>
 
+      {picker && (
+        <Dialog open onOpenChange={value => { if (!value) setPickerId(null); }}
+          title={picker.name} description={t("projects.xona_n", { count: picker.rooms?.length ?? 0 })}
+          className="[overflow-wrap:anywhere] [&_h2]:line-clamp-2 [&_button[aria-label]]:min-h-11 [&_button[aria-label]]:min-w-11">
+          <div className="flex flex-col gap-2">
+            {picker.rooms?.map((room, index) => (
+              <button key={room.id} type="button" onClick={() => navigate(`/studio/${room.id}/ichkarida`)}
+                className="flex min-h-14 items-center gap-3 rounded-2xl bg-card-soft p-2 text-left hover:bg-ink/10">
+                {room.thumbnail_url
+                  ? <img alt="" src={room.thumbnail_url} className="h-12 w-12 shrink-0 rounded-xl object-cover" />
+                  : <span className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-card text-sm font-semibold">{index + 1}</span>}
+                <span className="min-w-0 flex-1 font-semibold">{room.name}</span>
+                {room.floor_area != null && <span className="text-xs text-ink-muted">{room.floor_area.toLocaleString(intlLocale(), { maximumFractionDigits: 1 })} m²</span>}
+                <span aria-hidden="true" className="pr-2 text-xl text-brand">›</span>
+              </button>
+            ))}
+          </div>
+        </Dialog>
+      )}
       <CreateProjectDialog open={showCreateDialog} onOpenChange={setShowCreateDialog} />
     </div>
   );
