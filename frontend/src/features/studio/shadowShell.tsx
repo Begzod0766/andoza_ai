@@ -28,6 +28,8 @@
 import { useMemo } from 'react'
 import * as THREE from 'three'
 import { mergeBufferGeometries } from 'three-stdlib'
+import { doorKindOf } from '@/lib/doorKinds'
+import type { WallElement } from '@/store/types'
 
 /** Opening already resolved to millimetres from the wall's start. */
 export type ResolvedElMm = {
@@ -35,7 +37,7 @@ export type ResolvedElMm = {
   width: number
   height: number
   sill_height: number
-}
+} & Partial<Pick<WallElement, 'type' | 'doorKind' | 'openAngle'>>
 
 /**
  * Slab thickness, metres. Thick enough that `normalBias` cannot step a sample
@@ -97,7 +99,11 @@ function wallBoxes(
     boxes.push(b)
   }
 
-  const sorted = [...elements].sort((a, b) => a.position - b.position)
+  // The cutaway can unmount the visible leaf. Seal closed doors in the shadow
+  // shell itself, including the clearance between the recessed leaf and jamb.
+  const sorted = elements.filter((el) =>
+    el.type !== 'eshik' || doorKindOf(el) === 'opening' || (el.openAngle ?? 0) !== 0,
+  ).sort((a, b) => a.position - b.position)
   let cursor = 0
   for (const el of sorted) {
     // Pull the hole in from each jamb and from the head, but never past a
