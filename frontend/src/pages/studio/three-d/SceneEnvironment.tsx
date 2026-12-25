@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef } from "react";
 import { separateComposerDepth } from "@/lib/composerDepth";
 import { ToneMappingMode, type EffectComposer as Composer } from "postprocessing";
 import { EffectComposer, SMAA, ToneMapping } from "@react-three/postprocessing";
+import type { RoomGeometry } from "@/store/roomStore";
 import type { SunState } from "@/lib/sunPosition";
 import { skyIntensity } from "@/lib/skyEnvironment";
 import { fitShadowFrustum } from "@/lib/shadowFrustum";
@@ -163,9 +164,10 @@ export const SUN_SIZE = 15
 
 
 export function SceneLighting({
-  width, depth, height, highQuality, sun, gain = ROOM_LIGHT_GAIN,
+  width, depth, height, geometry, highQuality, sun, gain = ROOM_LIGHT_GAIN,
 }: {
   width: number; depth: number; height: number; highQuality: boolean
+  geometry: RoomGeometry
   /**
    * Where the sun actually stands, from `sunPosition`. Omit it and the light
    * falls back to the fixed studio key — which is what the elektr preview and
@@ -200,9 +202,7 @@ export function SceneLighting({
   // all — which is how a closed ceiling ended up with a hard-edged wedge of
   // sunlight lying across the walls beneath it.
   //
-  // Projecting the room's eight corners onto the light's own axes costs
-  // nothing and is right from every direction.
-  const shadowBox = fitShadowFrustum(position, width, height, depth)
+  const shadowBox = fitShadowFrustum(position, width, height, depth, geometry)
 
   // Sky bounce follows the sun down. Without this the room keeps a full midday
   // fill under an orange dusk key, which reads as a colour bug rather than as
@@ -230,6 +230,7 @@ export function SceneLighting({
         shadow-camera-bottom={-shadowBox.hh}
         shadow-camera-near={shadowBox.near}
         shadow-camera-far={shadowBox.far}
+        onUpdate={(light) => light.shadow.camera.updateProjectionMatrix()}
         // Small on purpose. The 2 cm normalBias these used to be was sized to
         // hide acne on zero-thickness walls, and pushed samples clean through
         // them at corners — the leak itself. The ShadowShell is 12 cm thick,

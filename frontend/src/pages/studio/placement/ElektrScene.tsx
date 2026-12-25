@@ -42,7 +42,7 @@ function ElektrScene({ room, geometry, designState, electricals, wireConfigs }: 
       {/* The same key/fill/sun rig the other 3D views use. Without it this
           preview had only the environment map to go on, which is why its
           ceiling read black while the very same room looked lit elsewhere. */}
-      <SceneLighting width={W} depth={D} height={H} highQuality={false} />
+      <SceneLighting width={W} depth={D} height={H} geometry={geometry} highQuality={false} />
       <RoomScene
         room={room}
         geometry={geometry}

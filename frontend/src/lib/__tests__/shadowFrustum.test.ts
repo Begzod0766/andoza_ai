@@ -11,6 +11,8 @@ import { describe, it, expect } from 'vitest'
 import * as THREE from 'three'
 import { fitShadowFrustum } from '../shadowFrustum'
 import { sunPosition } from '../sunPosition'
+import { SKY_SUN_DIRECTION } from '../skyPinnedSun'
+import type { RoomGeometry } from '@/store/roomStore'
 
 const W = 6
 const H = 2.7
@@ -44,6 +46,34 @@ function sunLightPosition(hour: number): [number, number, number] {
 }
 
 describe('fitShadowFrustum', () => {
+  it('contains the off-centre corner of the six-wall room at floor and ceiling level', () => {
+    const geometry: RoomGeometry = {
+      walls: [],
+      vertices: [[0, 0], [11140, 0], [11140, 5110], [10860, 5150], [10860, 5550], [0, 5550]],
+    }
+    const w = 11.14, h = 4.46, d = 5.55
+    const eye = new THREE.Vector3(...SKY_SUN_DIRECTION).multiplyScalar(w * 1.6 + 4)
+    const pos = eye.toArray()
+    const old = fitShadowFrustum(pos, w, h, d)
+    const fitted = fitShadowFrustum(pos, w, h, d, geometry)
+    const camera = new THREE.OrthographicCamera(-fitted.hw, fitted.hw, fitted.hh, -fitted.hh, fitted.near, fitted.far)
+    camera.position.copy(eye)
+    camera.lookAt(0, 0, 0)
+    camera.updateMatrixWorld()
+
+    const vertices = geometry.vertices!
+    const cx = vertices.reduce((sum, [x]) => sum + x, 0) / vertices.length
+    const cz = vertices.reduce((sum, [, z]) => sum + z, 0) / vertices.length
+    const corner = new THREE.Vector3(-cx / 1000, h, -cz / 1000)
+    expect(-corner.clone().applyMatrix4(camera.matrixWorldInverse).z).toBeGreaterThan(old.far)
+    for (const [x, z] of vertices) {
+      for (const y of [0, h]) {
+        const vertex = new THREE.Vector3((x - cx) / 1000, y, (z - cz) / 1000).project(camera)
+        expect(Math.max(Math.abs(vertex.x), Math.abs(vertex.y), Math.abs(vertex.z))).toBeLessThan(1)
+      }
+    }
+  })
+
   it('contains the whole room from straight overhead', () => {
     const pos: [number, number, number] = [0, 14, 0]
     const f = fitShadowFrustum(pos, W, H, D)

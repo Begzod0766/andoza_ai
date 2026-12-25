@@ -192,7 +192,7 @@ export default function SharedRoomPage() {
         >
           <fog attach="fog" args={["#cfd8e3", 14, 32]} />
           <Suspense fallback={null}>
-            <SceneLighting width={W} depth={D} height={H} highQuality={highQuality3d} sun={sun} />
+            <SceneLighting width={W} depth={D} height={H} geometry={geometry} highQuality={highQuality3d} sun={sun} />
             <BrandedSky sun={sun} />
             <RoomScene
               room={room}
