@@ -9,7 +9,7 @@
  */
 import { describe, it, expect } from 'vitest'
 import * as THREE from 'three'
-import { buildPolyShellGeometry, type PolyShellEdge } from '../shadowShell'
+import { buildPolyShellGeometry, type PolyShellEdge, type ResolvedElMm } from '../shadowShell'
 
 const H = 2.7
 
@@ -30,7 +30,37 @@ const bounds = (geo: THREE.BufferGeometry) => {
   return geo.boundingBox!
 }
 
+const DOOR: ResolvedElMm = {
+  type: 'eshik', position: 1000, width: 900, height: 2000, sill_height: 0,
+}
+
+function castsAcrossOpening(element: ResolvedElMm, x: number, y: number): boolean {
+  const geometry = buildPolyShellGeometry(room({ 0: [element] }), OUTLINE, H)!
+  const material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })
+  const mesh = new THREE.Mesh(geometry, material)
+  // Only the entry wall: a recessed leaf is deliberately absent, as in cutaway.
+  const ray = new THREE.Raycaster(new THREE.Vector3(x, y, -1.75), new THREE.Vector3(0, 0, 1), 0, 0.3)
+  const hit = ray.intersectObject(mesh).length > 0
+  geometry.dispose()
+  material.dispose()
+  return hit
+}
+
 describe('buildPolyShellGeometry', () => {
+  it('blocks light through a closed door and around its jamb without the visible leaf', () => {
+    expect(castsAcrossOpening(DOOR, -0.55, 1)).toBe(true)
+    expect(castsAcrossOpening(DOOR, -0.985, 1)).toBe(true)
+    expect(castsAcrossOpening({ ...DOOR, doorKind: 'double_hinged', openAngle: 0 }, -0.55, 1)).toBe(true)
+    expect(castsAcrossOpening({ ...DOOR, doorKind: 'sliding', openAngle: 0 }, -0.55, 1)).toBe(true)
+  })
+
+  it('leaves an open door, a bare doorway and a window clear', () => {
+    expect(castsAcrossOpening({ ...DOOR, openAngle: 25 }, -0.55, 1)).toBe(false)
+    expect(castsAcrossOpening({ ...DOOR, doorKind: 'double_sliding', openAngle: -25 }, -0.55, 1)).toBe(false)
+    expect(castsAcrossOpening({ ...DOOR, doorKind: 'opening' }, -0.55, 1)).toBe(false)
+    expect(castsAcrossOpening({ ...DOOR, type: 'deraza', sill_height: 900, height: 1000 }, -0.55, 1.4)).toBe(false)
+  })
+
   it('builds an envelope that reaches round the whole room', () => {
     const geo = buildPolyShellGeometry(room(), OUTLINE, H)!
     expect(geo).toBeTruthy()

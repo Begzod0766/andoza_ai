@@ -37,6 +37,14 @@ function solidAt(geo: THREE.BufferGeometry, p: THREE.Vector3): boolean {
 }
 
 describe('shadow shell', () => {
+  it('seals a closed door on a rectangular wall while leaving an open door clear', () => {
+    const door: ResolvedElMm = { type: 'eshik', position: 1000, width: 900, height: 2100, sill_height: 0 }
+    const spec = { W, D, H, elementsB: [], elementsC: [], elementsD: [] }
+    const middle = new THREE.Vector3(-1, 1, -(D / 2 + SHELL_T / 2))
+    expect(solidAt(buildShellGeometry({ ...spec, elementsA: [door] })!, middle)).toBe(true)
+    expect(solidAt(buildShellGeometry({ ...spec, elementsA: [{ ...door, openAngle: 90 }] })!, middle)).toBe(false)
+  })
+
   it('wraps the room without intruding into it', () => {
     const geo = bare()
     geo.computeBoundingBox()
