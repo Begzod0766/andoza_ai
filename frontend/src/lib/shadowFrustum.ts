@@ -11,10 +11,12 @@
  * walls that sit under a closed ceiling, with the frustum's straight edge for
  * a boundary.
  *
- * Projecting the room's eight corners onto the light's own axes costs eight
- * dot products and is right from every direction.
+ * Project the floor and ceiling vertices onto the light's own axes.
  */
 import * as THREE from 'three'
+import type { RoomGeometry } from '@/store/roomStore'
+import { rendersAsAbcdRectangle } from './borrowedOpenings'
+import { polygonCentre } from './resizePolygon'
 
 export interface ShadowFrustum {
   /** Half-width, for camera left/right. */
@@ -32,14 +34,16 @@ const MARGIN = 0.6
 /**
  * @param position where the light stands. It is assumed to look at the origin,
  *        which is what a `directionalLight` with an untouched `target` does.
- * @param width/height/depth the room's interior box: ±width/2 on X, ±depth/2
- *        on Z, and 0…height on Y — the floor is at y = 0, not at −height/2.
+ * @param width/height/depth the interior dimensions for a legacy rectangle.
+ * @param geometry polygon vertices in plan millimetres. The 3D shell uses
+ *        their mean as its origin, which need not be the bounding-box centre.
  */
 export function fitShadowFrustum(
   position: readonly [number, number, number],
   width: number,
   height: number,
   depth: number,
+  geometry?: RoomGeometry,
 ): ShadowFrustum {
   const eye = new THREE.Vector3(position[0], position[1], position[2])
   const fwd = eye.clone().negate().normalize()
@@ -54,16 +58,22 @@ export function fitShadowFrustum(
   let near = Infinity
   let far = -Infinity
   const corner = new THREE.Vector3()
-  for (const sx of [-1, 1]) {
-    for (const sy of [0, 1]) {
-      for (const sz of [-1, 1]) {
-        corner.set((sx * width) / 2, sy * height, (sz * depth) / 2).sub(eye)
-        hw = Math.max(hw, Math.abs(corner.dot(right)))
-        hh = Math.max(hh, Math.abs(corner.dot(trueUp)))
-        const along = corner.dot(fwd)
-        near = Math.min(near, along)
-        far = Math.max(far, along)
-      }
+  let outline: [number, number][] = [
+    [-width / 2, -depth / 2], [width / 2, -depth / 2],
+    [width / 2, depth / 2], [-width / 2, depth / 2],
+  ]
+  if (geometry?.vertices && geometry.vertices.length >= 3 && !rendersAsAbcdRectangle(geometry)) {
+    const centre = polygonCentre(geometry)
+    outline = geometry.vertices.map(([x, z]) => [(x - centre.x) / 1000, (z - centre.z) / 1000])
+  }
+  for (const [x, z] of outline) {
+    for (const y of [0, height]) {
+      corner.set(x, y, z).sub(eye)
+      hw = Math.max(hw, Math.abs(corner.dot(right)))
+      hh = Math.max(hh, Math.abs(corner.dot(trueUp)))
+      const along = corner.dot(fwd)
+      near = Math.min(near, along)
+      far = Math.max(far, along)
     }
   }
 

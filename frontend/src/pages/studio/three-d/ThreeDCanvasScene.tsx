@@ -1003,6 +1003,7 @@ export function ThreeDCanvasScene({
               width={W}
               depth={D}
               height={H}
+              geometry={shellGeometry}
               highQuality={highQuality3d}
               sun={skyPinnedSun(sun, SUN_INTENSITY)}
             />
