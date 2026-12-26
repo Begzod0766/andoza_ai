@@ -116,7 +116,7 @@ export function DesignPanelDock({
           <button type="button" aria-expanded={expanded}
             aria-label={t(activePhase === "quvurlar" ? "studio.lib.stage.quvurlar" : "studio.lib.stage.jihozlar")}
             onClick={() => setExpanded(v => !v)}
-            className="absolute left-1/2 -translate-x-1/2 w-16 h-11 flex flex-col items-center justify-center gap-1 text-ink-muted">
+            className="absolute left-1/2 -translate-x-1/2 studio-surface-button studio-surface-icon w-16 h-11 rounded-full flex flex-col items-center justify-center gap-1">
             <span aria-hidden="true" className="w-10 h-1 rounded-full bg-line" />
             <svg aria-hidden="true" width="16" height="10" viewBox="0 0 16 10" fill="none"
               stroke="currentColor" strokeWidth="2" className={expanded ? "rotate-180" : ""}>
@@ -127,7 +127,7 @@ export function DesignPanelDock({
         <button
           onClick={() => setShowPanel(false)}
           aria-label={t('common.yopish')}
-          className={`w-11 h-11 rounded-full bg-card-soft flex items-center justify-center text-ink-muted`}
+          className="studio-surface-button studio-surface-icon w-11 h-11 rounded-full flex items-center justify-center"
         >
           <svg width="12" height="12" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
             <path d="M1 1l12 12M13 1L1 13"/>
@@ -135,7 +135,7 @@ export function DesignPanelDock({
         </button>
         {plumbing && (
           <button type="button" onClick={() => setShowPanel(false)}
-            className="min-h-11 rounded-full bg-brand px-4 text-sm font-semibold text-white">
+            className="studio-surface-button min-h-11 rounded-full px-4 text-sm font-semibold">
             {t("studio.three_d.siljitish_tayyor")}
           </button>
         )}

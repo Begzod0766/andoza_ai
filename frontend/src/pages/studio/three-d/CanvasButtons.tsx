@@ -2,16 +2,14 @@ import { useTranslation } from "react-i18next";
 import { RotateCcw } from "lucide-react";
 
 /** The header row (spec 2026-12-01): 44 px, icon only, beside the header's own buttons. */
-const round = "flex h-11 w-11 shrink-0 items-center justify-center rounded-full shadow-md ring-1 transition-colors";
-const on = "bg-brand text-white ring-brand/40";
-const off = "bg-card/95 text-accent ring-line";
+const round = "flex h-11 w-11 shrink-0 items-center justify-center rounded-full studio-surface-button studio-surface-icon";
 
 /** The cameras button in the header row (PhoneTopTools). */
 export function CameraButton({ active, expanded, onClick, tourId }: { active: boolean; expanded: boolean; onClick: () => void; tourId?: string }) {
   const { t } = useTranslation();
   return (
     <button onClick={onClick} data-tour={tourId} title={t("studio.three_d.kameralar")} aria-label={t("studio.three_d.kameralar")}
-      aria-expanded={expanded} className={`${round} ${active ? on : off}`}>
+      aria-expanded={expanded} data-glass-selected={active} className={round}>
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor"
         strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <path d="M3 8.5A1.5 1.5 0 0 1 4.5 7h2L8 5h8l1.5 2h2A1.5 1.5 0 0 1 21 8.5v9A1.5 1.5 0 0 1 19.5 19h-15A1.5 1.5 0 0 1 3 17.5z" />
@@ -30,7 +28,7 @@ export function LockButton({ locked, onClick, className = "", tourId, tourVarian
   const { t } = useTranslation();
   const action = locked ? t("studio.three_d.tahrirlashni_yoqish") : t("studio.three_d.tahrirlashni_qulflash");
   return (
-    <button onClick={onClick} data-tour={tourId} data-tour-variant={tourVariant} title={action} aria-label={action} aria-pressed={locked} className={`${round} ${locked ? on : off} ${className}`}>
+    <button onClick={onClick} data-tour={tourId} data-tour-variant={tourVariant} title={action} aria-label={action} aria-pressed={locked} className={`${round} ${className}`}>
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
         strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <rect x="5" y="11" width="14" height="9" rx="2" />
@@ -52,7 +50,7 @@ export function AiDesignerButton({ onClick, className = "", tourId }: { onClick:
   const label = t("ai.builder_title");
   const mask = "url(/icons/ai-designer.png) center / contain no-repeat";
   return (
-    <button onClick={onClick} data-tour={tourId} title={label} aria-label={label} className={`${round} ${off} ${className}`}>
+    <button onClick={onClick} data-tour={tourId} title={label} aria-label={label} className={`${round} ${className}`}>
       <span aria-hidden="true" className="block h-6 w-6 bg-current" style={{ mask, WebkitMask: mask }} />
     </button>
   );
@@ -66,7 +64,7 @@ export function ResetViewButton({ onClick }: { onClick: () => void }) {
   const { t } = useTranslation();
   const label = t("studio.lib.camera.qaytarish");
   return (
-    <button type="button" onClick={onClick} title={label} aria-label={label} className={`${round} ${off}`}>
+    <button type="button" onClick={onClick} title={label} aria-label={label} className={round}>
       <RotateCcw className="h-5 w-5" aria-hidden />
     </button>
   );

@@ -4,12 +4,12 @@ import { render, screen, fireEvent } from '@testing-library/react'
 import i18n from '@/i18n'
 import { StudioMenu } from './StudioMenu'
 
-function Harness() {
+function Harness({ glass = false }: { glass?: boolean }) {
   const [open, setOpen] = useState(false)
   return (
     <div>
       <p>outside</p>
-      <StudioMenu open={open} onOpenChange={setOpen}>
+      <StudioMenu glass={glass} open={open} onOpenChange={setOpen}>
         <button type="button">Ulashish</button>
       </StudioMenu>
     </div>
@@ -70,6 +70,19 @@ describe('StudioMenu', () => {
     const panel = screen.getByText('Ulashish').parentElement!
     expect(panel.className).toContain('bg-card')
     expect(panel.className).not.toContain('bg-white')
+  })
+
+  it('uses a clear panel and keeps outside dismissal in the 3D glass variant', () => {
+    const { container } = render(<Harness glass />)
+    fireEvent.click(kebab())
+    const panel = document.getElementById(kebab().getAttribute('aria-controls')!)!
+    expect(panel).toHaveClass('studio-glass-dropdown')
+    expect(panel).not.toHaveClass('bg-card', 'shadow-panel')
+    expect(screen.getByText('Ulashish').parentElement).toHaveClass('overflow-y-auto')
+    const backdrop = container.querySelector('[data-studio-popup]')!
+    expect(backdrop).not.toHaveClass('bg-black/25')
+    fireEvent.click(backdrop)
+    expect(kebab()).toHaveAttribute('aria-expanded', 'false')
   })
 
   it('its button is 44 pt on a phone (W5; was 40)', () => {

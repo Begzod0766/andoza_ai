@@ -43,7 +43,7 @@ export function StageBanner({ compact = false }: { compact?: boolean }) {
       <span className={compact ? "line-clamp-2 min-w-0" : undefined}>{t("studio.stage_view.hidden", { things: names })}</span>
       <button type="button" onClick={() => setViewStage("full")}
         aria-label={compact ? t("studio.stage_view.show_full") : undefined}
-        className={`shrink-0 rounded-full bg-brand px-3 text-[11px] font-semibold text-white hover:opacity-90 ${compact ? "min-h-11 whitespace-nowrap" : "py-1"}`}>
+        className={`shrink-0 rounded-full px-3 text-[11px] font-semibold ${compact ? "studio-surface-button min-h-11 whitespace-nowrap" : "bg-brand py-1 text-white hover:opacity-90"}`}>
         {compact ? t("studio.stage_view.full") : t("studio.stage_view.show_full")}
       </button>
     </div>

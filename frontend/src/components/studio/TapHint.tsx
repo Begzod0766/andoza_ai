@@ -32,7 +32,7 @@ export function TapHint({ onDismiss }: { onDismiss: () => void }) {
     <div role="status" className="pointer-events-auto flex items-center gap-3 rounded-2xl bg-card/95 px-4 py-3 text-sm text-ink shadow-lg ring-1 ring-line">
       <span className="min-w-0 flex-1">{t("studio.tap_hint")}</span>
       <button type="button" onClick={onDismiss} aria-label={t("common.yopish")}
-        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-ink-muted hover:bg-ink/10">
+        className="studio-surface-button studio-surface-icon flex h-8 w-8 shrink-0 items-center justify-center rounded-full">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
           <path d="M6 6l12 12M18 6L6 18" />
         </svg>

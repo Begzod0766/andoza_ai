@@ -156,8 +156,6 @@ export function ThreeDOverlaySheets({
           items={radialItems(radial)}
           onClose={closeRadial}
           onDismiss={dismissRadial}
-          openOn={radialOpenOn}
-          memoryScope={roomType}
         />
       ) : (
         <SurfaceRadialMenu

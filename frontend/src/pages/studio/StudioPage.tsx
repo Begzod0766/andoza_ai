@@ -917,6 +917,7 @@ export default function StudioPage() {
         resized to nothing) while the estimate scrolls the page as it does at /smeta/:roomId. */}
     <div
       data-testid="studio-root"
+      data-studio-viewport={floatingHeader && !smetaOpen ? "3d" : undefined}
       aria-hidden={smetaOpen || undefined}
       className={`studio-no-select flex flex-col h-[100dvh] overflow-hidden bg-paper ${smetaOpen ? "fixed inset-x-0 top-0 invisible pointer-events-none" : "relative"}`}
     >
@@ -948,7 +949,9 @@ export default function StudioPage() {
               <NavLink
                 to="/projects"
                 aria-label={t("common.orqaga")}
-                className="w-11 h-11 rounded-full bg-card-soft text-ink flex items-center justify-center flex-shrink-0 hover:bg-line transition-colors"
+                className={`w-11 h-11 rounded-full flex items-center justify-center flex-shrink-0 ${floatingHeader
+                  ? "studio-surface-button studio-surface-icon"
+                  : "bg-card-soft text-ink hover:bg-line transition-colors"}`}
               >
                 <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
                   <path d="M11 4L6 9l5 5"/>
@@ -991,12 +994,14 @@ export default function StudioPage() {
               onClick={onTourHelp}
               aria-label={t('studio.tour.help_btn')}
               title={t('studio.tour.help_btn')}
-              className="w-11 h-11 rounded-full bg-card-soft text-ink-muted flex items-center justify-center text-[17px] font-bold hover:bg-line transition-colors"
+              className={`w-11 h-11 rounded-full flex items-center justify-center text-[17px] font-semibold ${floatingHeader
+                ? "studio-surface-button"
+                : "bg-card-soft text-ink-muted hover:bg-line transition-colors"}`}
             >
               ?
             </button>
             <div className="relative">
-              <StudioMenu ref={menuButtonRef} tourId="menu" open={menuOpen} onOpenChange={setMenuOpen}
+              <StudioMenu ref={menuButtonRef} glass={floatingHeader} tourId="menu" open={menuOpen} onOpenChange={setMenuOpen}
                 // The tour's step on ⋮ says what is in it for this room.
                 tourVariant={flatTour ? "phone_flat" : kindUnknown ? "phone_untyped" : "phone"}
                 // The room's kind is a ⋮ row: while it is unknown, ⋮ wears a dot.
