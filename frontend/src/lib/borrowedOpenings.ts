@@ -260,6 +260,11 @@ function spansOverlap(aLeft: number, aWidth: number, bLeft: number, bWidth: numb
   return Math.min(aLeft + aWidth, bLeft + bWidth) - Math.max(aLeft, bLeft) > FIT_TOLERANCE_MM
 }
 
+function openingsOverlap(a: WallElement, b: WallElement, bLeft: number): boolean {
+  return spansOverlap(a.position, a.width, bLeft, b.width)
+    && spansOverlap(a.sill_height, a.height, b.sill_height, b.height)
+}
+
 // ─── What a room borrows ─────────────────────────────────────────────────────
 
 /** One of the receiving room's own openings that sits in a shared partition. */
@@ -340,11 +345,12 @@ export function drawsBefore(roomId: string, otherId: string, activeId: string | 
  *
  * Rooms created through a wall got REAL copies of its doors (sharedOpenings),
  * and the user has hand-drawn matching doors on both sides in places. A
- * borrowed opening whose span overlaps any opening this wall already has is
+ * borrowed opening whose rectangle overlaps an opening this wall already has is
  * not added: the room's own one is the hole, and adding the borrowed one too
  * would cut it twice and line it twice. Overlapping at all, not merely
  * coinciding, because two casings crossing each other is the same defect at a
- * smaller offset.
+ * smaller offset. A window above a door shares only the horizontal span and
+ * needs its own cut on this face.
  *
  * Both rooms then own a copy of ONE doorway, and both copies would be drawn —
  * two linings on the same planes and two leaves in one opening. So exactly one
@@ -425,13 +431,13 @@ export function neighbourOpenings(
           }
 
           const here = (borrowed[R.wallId] ??= [])
-          const ownHit = R.elements.find((o) => spansOverlap(o.position, o.width, leftOnRMm, el.width))
+          const ownHit = R.elements.find((o) => openingsOverlap(o, el, leftOnRMm))
           if (ownHit) {
             if (drawsBefore(receiver.id, nb.id, activeId)) markShared(ownHit.id, gapMm)
             else deferred[ownHit.id] = true
             continue
           }
-          if (here.some((b) => spansOverlap(b.position, b.width, leftOnRMm, el.width))) continue
+          if (here.some((b) => openingsOverlap(b, el, leftOnRMm))) continue
 
           here.push(borrowedCopy(el, nb.id, Math.round(leftOnRMm), liningDepthMm(gapMm)))
         }

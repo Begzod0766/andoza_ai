@@ -15,7 +15,7 @@ import {
   WallFade,
   useHiddenWalls, type CutawayMode,
 } from "@/features/studio/diorama";
-import { ShadowShell, PolyShadowShell } from "@/features/studio/shadowShell";
+import { RoomShadowShell } from "@/features/studio/shadowShell";
 import type { RadialSurface } from "@/components/studio/SurfaceRadialMenu";
 import { roomExtents } from "@/lib/roomDims";
 import { WALL_T, floorBaseColor, UNCONFIGURED_FLOOR_COLOR, noRaycast, OPENING_REVEAL_D } from "./constants";
@@ -426,31 +426,6 @@ function NWallRoomShell({
     return -longest.yaw
   }, [edges])
 
-  // What the sun has to get past: one slab per edge, with its openings left
-  // out, in the frame the walls themselves are placed in.
-  const shellEdges = useMemo(
-    () => edges.map((e) => ({
-      length: e.length,
-      mx: e.mx,
-      mz: e.mz,
-      yaw: e.yaw,
-      faceDir: e.faceDir,
-      elements: resolveElementPositions(
-        geometry.walls[e.index]?.elements ?? [],
-        e.length * 1000,
-      ).map((el) => ({
-        position: el.position,
-        width: el.width,
-        height: el.height,
-        sill_height: el.sill_height,
-        type: el.type,
-        doorKind: el.doorKind,
-        openAngle: el.openAngle,
-      })),
-    })),
-    [edges, geometry.walls],
-  )
-
   // The floor inside each doorway, in the same centred frame as the pattern.
   // The per-edge frames come from the outline this shell already draws from,
   // so a niche lands on its own wall however the room was drawn.
@@ -623,15 +598,6 @@ function NWallRoomShell({
       {isCeilingSelected && <SelectionOutline geometry={polyGeo} rotation={[-Math.PI / 2, 0, 0]} position={[0, H - 0.012, 0]} />}
       </group>
 
-      {/* The sun's occluder. Only rectangular rooms had one, so a drawn room
-          took the sun through all four walls at once — see shadowShell.tsx.
-          Left out of a read-only sibling: the sun's shadow frustum is fitted
-          to the room being edited (see SceneEnvironment's fitShadowFrustum),
-          so an occluder for a room next door either falls outside it entirely
-          or, for the immediate neighbours, throws that room's shadows across
-          the one the user is working in. Either way it is pure cost. */}
-      {!readOnly && <PolyShadowShell edges={shellEdges} outline={filteredCentred} H={H} />}
-
       {/* One carved wall + frames + baseboard per polygon edge, rotated into place */}
       {edges.map((e) => {
         const wall = geometry.walls[e.index]
@@ -789,6 +755,7 @@ export const RoomScene = memo(function RoomScene({
   hiddenAttachments,
   partitionWalls,
   readOnly = false,
+  castRoomShadow = !readOnly,
 }: {
   room: Room;
   geometry: RoomGeometry;
@@ -806,16 +773,12 @@ export const RoomScene = memo(function RoomScene({
    * and no openings: two of them cannot be kept in step.
    *
    * Leaving the selection and menu callbacks out already makes a sibling inert
-   * for everything that is passed IN. This flag covers the two things this
-   * component reaches for ITSELF, which no caller can switch off:
-   *
-   *  - the press-and-hold trim deletes, which write to the Zustand store and
-   *    so would edit the room being edited, not the one held;
-   *  - the sun's occluder shell, which is cost with no benefit for a room
-   *    outside the sun's room-fitted shadow frustum, and actively wrong for a
-   *    neighbour inside it.
+   * for everything that is passed IN. This flag also disables trim deletes
+   * that would write to the active room's store.
    */
   readOnly?: boolean;
+  /** The apartment studio mounts its casters outside room visibility fades. */
+  castRoomShadow?: boolean;
   showContactShadows: boolean;
   composerActive: boolean;
   highQuality: boolean;
@@ -934,17 +897,6 @@ export const RoomScene = memo(function RoomScene({
     [wallD?.elements, D, T_MM],
   );
 
-  // A/C resolved in interior-span coordinates — what ShadowShell wants for the
-  // walls that don't own the corners (it does its own shifting).
-  const elementsAResolved = useMemo(
-    () => resolveElementPositions(wallA?.elements ?? EMPTY_ELEMENTS, W * 1000),
-    [wallA?.elements, W],
-  );
-  const elementsCResolved = useMemo(
-    () => resolveElementPositions(wallC?.elements ?? EMPTY_ELEMENTS, W * 1000),
-    [wallC?.elements, W],
-  );
-
   // Stable per-wall click handlers — an inline `() => onWallClick?.('A')`
   // literal at the call site below would be a fresh function reference on
   // every RoomScene render, which (like `covering`/`elements` above) would
@@ -1040,6 +992,7 @@ export const RoomScene = memo(function RoomScene({
 
   return (
     <group>
+      {castRoomShadow && <RoomShadowShell geometry={geometry} W={W} D={D} H={H} />}
       {isLegacyAbcd ? (
         <>
           <group {...(holdBind?.('floor') ?? {})}>
@@ -1143,20 +1096,6 @@ export const RoomScene = memo(function RoomScene({
               trim={cornice} junctionY={corniceY}
               onClick={onCorniceClick} isSelected={isCorniceSelected}
               onHoldDown={readOnly ? undefined : holdCornice.onPointerDown} />
-          )}
-
-          {/* The sun's occluder. Outside the fades on purpose — see shadowShell.tsx.
-              Not built for a read-only sibling: the sun's shadow frustum is
-              fitted to the room being edited, so a neighbour's occluder is
-              either outside it or casting that room's shadows into this one. */}
-          {!readOnly && (
-            <ShadowShell
-              W={W} D={D} H={H}
-              elementsA={elementsAResolved}
-              elementsB={elementsBOuter}
-              elementsC={elementsCResolved}
-              elementsD={elementsDOuter}
-            />
           )}
         </>
       ) : (

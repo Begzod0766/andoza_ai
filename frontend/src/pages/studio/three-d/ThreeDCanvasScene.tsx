@@ -1,3 +1,6 @@
+import { RoomShadowShell } from "@/features/studio/shadowShell";
+import { roomExtents } from "@/lib/roomDims";
+import { siblingLodTier } from "@/lib/siblingRoomView";
 import { nextQualityLevel } from "./studioQuality";
 import i18n from "@/i18n";
 import { useRoomStages } from "@/features/studio/useStageView";
@@ -448,6 +451,20 @@ export function ThreeDCanvasScene({
   // Moving rooms is editing; the lock puts it away.
   useEffect(() => { if (locked) setMoveMode(false); }, [locked, setMoveMode]);
   const selBox = slidingId ? flatBoxes.find((b) => b.id === slidingId) ?? null : null;
+  const activeShadowOffset = slidingId === room.id && slideLive ? { x: slideLive.cx, z: slideLive.cz } : { x: 0, z: 0 };
+  const shadowNeighbours = useMemo(() => {
+    const heights = new Map(aptRooms?.map(({ id, ceiling_h }) => [id, ceiling_h]));
+    return siblingsPlaced.flatMap((sibling) => {
+      const { id, offsetXM, offsetZM } = sibling;
+      if (siblingLodTier(Math.hypot(offsetXM, offsetZM), siblingsPlaced.length) === 'hidden') return [];
+      const geometry = flatPlan.siblings.get(id)?.shell ?? sibling.geometry;
+      const { W, D } = roomExtents(geometry);
+      const height = heights.get(id);
+      const live = slidingId === id ? slideLive : null;
+      return [{ id, geometry, width: W, depth: D, height: height && height > 0 ? height : 2.7,
+        x: live?.cx ?? offsetXM, z: live?.cz ?? offsetZM }];
+    });
+  }, [aptRooms, siblingsPlaced, flatPlan.siblings, slidingId, slideLive]);
   const liveBox = selBox && slideLive ? { ...selBox, ...slideLive } : selBox;
   /** The one way the selected room moves: along the wall it shares with its
    *  neighbour (the gap across it is typed). Taken from where it is saved, so
@@ -1005,6 +1022,8 @@ export function ThreeDCanvasScene({
               height={H}
               geometry={shellGeometry}
               highQuality={highQuality3d}
+              shadowNeighbours={shadowNeighbours}
+              shadowOffset={activeShadowOffset}
               sun={skyPinnedSun(sun, SUN_INTENSITY)}
             />
             {/* The user's moonrise sky, in place of the flat white backdrop
@@ -1053,6 +1072,16 @@ export function ThreeDCanvasScene({
             actually clicks a texture/color, so each wall simply renders
             its real covering; a 'plaster'-kind covering still gets the
             plaster PBR via WallSegment's own `covering.kind` check. */}
+        {/* Camera cutaways and room focus must leave the apartment's occluders in place. */}
+        <group position={[activeShadowOffset.x, 0, activeShadowOffset.z]}>
+          <RoomShadowShell geometry={shellGeometry} W={W} D={D} H={H} />
+        </group>
+        {shadowNeighbours.map(({ id, x, z, geometry, width, depth, height }) => (
+          <group key={id} position={[x, 0, z]}>
+            <RoomShadowShell geometry={geometry} W={width} D={depth} H={height} />
+          </group>
+        ))}
+
         {/* The active room, faded out and then not rendered at all while
             another room is the one being looked at (FocusFade).
             
@@ -1068,6 +1097,7 @@ export function ThreeDCanvasScene({
         <RoomScene
           room={room}
           geometry={shellGeometry}
+          castRoomShadow={false}
           topView={topView}
           designState={stagedDesign}
           showContactShadows={showContactShadows}

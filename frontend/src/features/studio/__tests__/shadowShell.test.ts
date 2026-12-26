@@ -9,7 +9,9 @@
  */
 import { describe, it, expect } from 'vitest'
 import * as THREE from 'three'
-import { buildShellGeometry, SHELL_T } from '../shadowShell'
+import { flatRenderPlan } from '@/lib/flatOpenings'
+import type { RoomGeometry, WallElement } from '@/store/types'
+import { buildRoomShadowGeometry, buildShellGeometry, SHELL_T } from '../shadowShell'
 import type { ResolvedElMm } from '../shadowShell'
 
 const W = 5
@@ -213,5 +215,67 @@ describe('the sill edge', () => {
     const geo = buildShellGeometry({ W, D, H, elementsA: [DOOR], elementsB: [], elementsC: [], elementsD: [] })!
     // Just above the floor in the middle of the doorway: nothing may block it.
     expect(solidAt(geo, new THREE.Vector3(xAt(DOOR.position + DOOR.width / 2), 0.003, zA))).toBe(false)
+  })
+})
+
+describe('daylight between rooms', () => {
+  const window: WallElement = {
+    id: 'window', type: 'deraza', position: 1900, positionAuto: false,
+    width: 1200, height: 1300, sill_height: 700,
+  }
+  function roomGeometry(wallId: string, opening?: WallElement): RoomGeometry {
+    return { walls: ['A', 'B', 'C', 'D'].map((id) => ({
+      id, length: id === 'A' || id === 'C' ? W * 1000 : D * 1000,
+      elements: id === wallId && opening ? [opening] : [],
+    })) }
+  }
+
+  function hitsOnSunwardRay(gap: number, outerOpening?: WallElement, focused = false) {
+    const active = { id: 'active', geometry: roomGeometry('A', window), offsetXM: 0, offsetZM: 0 }
+    const next = { id: 'next', geometry: roomGeometry('A', outerOpening), offsetXM: 0, offsetZM: -(D + gap) }
+    const plan = flatRenderPlan(active, [next], { visible: (id) => !focused || id === active.id })
+    const geoA = buildRoomShadowGeometry(plan.active.shell, W, D, H)!
+    const geoB = buildRoomShadowGeometry(plan.siblings.get(next.id)!.shell, W, D, H)!
+    const material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })
+    const adjacent = new THREE.Mesh(geoB, material)
+    adjacent.position.z = next.offsetZM
+    adjacent.updateMatrixWorld()
+    const ray = new THREE.Raycaster(
+      new THREE.Vector3(0, 1, -1.75), new THREE.Vector3(0, 0.10, -1).normalize(),
+    )
+    const throughPartition = ray.intersectObject(new THREE.Mesh(geoA, material)).length === 0
+    const throughNeighbour = ray.intersectObject(adjacent).length === 0
+    geoA.dispose()
+    geoB.dispose()
+    material.dispose()
+    return { throughPartition, throughNeighbour }
+  }
+
+  it.each([false, true])('keeps the adjoining room in the light path when focus is %s', (focused) => {
+    expect(hitsOnSunwardRay(0.02, undefined, focused)).toEqual({
+      throughPartition: true, throughNeighbour: false,
+    })
+  })
+
+  it('lets sun through an aligned exterior window', () => {
+    expect(hitsOnSunwardRay(0.40, { ...window, id: 'outer' })).toEqual({
+      throughPartition: true, throughNeighbour: true,
+    })
+  })
+
+  it('respects the open and closed states of a sunward exterior door', () => {
+    const door: WallElement = { ...window, id: 'outer', type: 'eshik', height: 2100, sill_height: 0 }
+    expect(hitsOnSunwardRay(0.02, door).throughNeighbour).toBe(false)
+    expect(hitsOnSunwardRay(0.02, { ...door, openAngle: 90 }).throughNeighbour).toBe(true)
+  })
+
+  it('blocks a ray entering the head of a window through the gap inside a thick partition', () => {
+    const active = { id: 'left', geometry: roomGeometry('A', window), offsetXM: 0, offsetZM: 0 }
+    const next = { id: 'right', geometry: roomGeometry('A'), offsetXM: 0, offsetZM: -(D + 0.4) }
+    const shell = flatRenderPlan(active, [next]).active.shell
+    const geo = buildRoomShadowGeometry(shell, W, D, H)!
+    expect(solidAt(geo, new THREE.Vector3(0, 1.995, -D / 2 - 0.2))).toBe(true)
+    expect(solidAt(geo, new THREE.Vector3(0, 1.3, -D / 2 - 0.2))).toBe(false)
+    geo.dispose()
   })
 })

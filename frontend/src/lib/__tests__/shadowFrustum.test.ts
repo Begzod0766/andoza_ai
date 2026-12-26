@@ -154,6 +154,26 @@ describe('fitShadowFrustum', () => {
     expect(f.hh).toBeGreaterThan(0)
   })
 
+  it('includes a taller adjacent room beyond the initial light position without turning the sun', () => {
+    const position = [0, 2, 4] as const
+    const neighbour = { width: 4, depth: 4, height: 5, x: 3, z: 7 }
+    const fit = fitShadowFrustum(position, W, H, D, undefined, [neighbour])
+    const eye = new THREE.Vector3(...fit.lightPosition)
+    expect(eye.clone().normalize().dot(new THREE.Vector3(...position).normalize())).toBeCloseTo(1)
+    const camera = new THREE.OrthographicCamera(-fit.hw, fit.hw, fit.hh, -fit.hh, fit.near, fit.far)
+    camera.position.copy(eye)
+    camera.lookAt(0, 0, 0)
+    camera.updateMatrixWorld()
+    for (const x of [1, 5]) {
+      for (const y of [0, 5]) {
+        for (const z of [5, 9]) {
+          const corner = new THREE.Vector3(x, y, z).project(camera)
+          expect(Math.max(Math.abs(corner.x), Math.abs(corner.y), Math.abs(corner.z))).toBeLessThan(1)
+        }
+      }
+    }
+  })
+
   it('does not waste texels — bounds stay close to the corners they contain', () => {
     // Containment alone is satisfiable by an enormous frustum, which would
     // trade a light leak for mush. The fit should be tight to the margin.

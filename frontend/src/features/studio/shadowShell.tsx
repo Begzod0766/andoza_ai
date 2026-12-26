@@ -25,12 +25,16 @@
  * in the shadow map. It is mounted outside `<WallFade>` on purpose — a wall
  * hidden by the cutaway must stop being drawn without stopping being a wall.
  */
-import { useMemo } from 'react'
+import { useEffect, useMemo } from 'react'
 import * as THREE from 'three'
 import { mergeBufferGeometries } from 'three-stdlib'
 import { doorKindOf } from '@/lib/doorKinds'
 import { subtractRectangles } from '@/lib/subtractRectangles'
-import type { WallElement } from '@/store/types'
+import { rendersAsAbcdRectangle } from '@/lib/borrowedOpenings'
+import { polyEdges } from '@/lib/polyEdges'
+import { polygonCentre } from '@/lib/resizePolygon'
+import { resolveElementPositions } from '@/lib/wallPositions'
+import type { RoomGeometry, WallElement } from '@/store/types'
 
 /** Opening already resolved to millimetres from the wall's start. */
 export type ResolvedElMm = {
@@ -38,7 +42,7 @@ export type ResolvedElMm = {
   width: number
   height: number
   sill_height: number
-} & Partial<Pick<WallElement, 'type' | 'doorKind' | 'openAngle'>>
+} & Partial<Pick<WallElement, 'type' | 'doorKind' | 'openAngle' | 'partitionGapMm'>>
 
 /**
  * Slab thickness, metres. Thick enough that `normalBias` cannot step a sample
@@ -80,6 +84,7 @@ function wallBoxes(
   cx: number,
   cz: number,
   elements: ResolvedElMm[],
+  outward: -1 | 1,
 ): THREE.BufferGeometry[] {
   const s = 1 / 1000
   // The cutaway can unmount the visible leaf. Seal closed doors in the shadow
@@ -102,16 +107,32 @@ function wallBoxes(
       x1: el.position + el.width - sideInset,
       y0: el.sill_height + sillInset,
       y1: el.sill_height + el.height - headInset,
+      gap: (el.partitionGapMm ?? 0) * s,
     }
   })
 
-  return subtractRectangles({ x0: 0, x1: lengthM * 1000, y0: 0, y1: heightM * 1000 }, holes)
-    .map(({ x0, x1, y0, y1 }) => {
-      const width = (x1 - x0) * s
-      const offset = (x0 + x1) * s / 2 - lengthM / 2
-      const box = new THREE.BoxGeometry(axis === 'X' ? width : thickness, (y1 - y0) * s, axis === 'Z' ? width : thickness)
-      return box.translate(axis === 'X' ? cx + offset : cx, (y0 + y1) * s / 2, axis === 'Z' ? cz + offset : cz)
-    })
+  const bounds = { x0: 0, x1: lengthM * 1000, y0: 0, y1: heightM * 1000 }
+  const slab = ({ x0, x1, y0, y1 }: typeof bounds, depth: number, shift = 0) => {
+    const width = (x1 - x0) * s
+    const offset = (x0 + x1) * s / 2 - lengthM / 2
+    const box = new THREE.BoxGeometry(axis === 'X' ? width : depth, (y1 - y0) * s, axis === 'Z' ? width : depth)
+    return box.translate(axis === 'X' ? cx + offset : cx + shift, (y0 + y1) * s / 2, axis === 'Z' ? cz + offset : cz + shift)
+  }
+  const boxes = subtractRectangles(bounds, holes).map((rect) => slab(rect, thickness))
+  for (const hole of holes) {
+    if (hole.gap <= thickness) continue
+    // The lining spans the gap between the two faces of a thick partition.
+    // Its solid edges stop sunlight travelling down that gap into the hole.
+    const rim = OPENING_SHADOW_INSET / s
+    const lining = {
+      x0: Math.max(bounds.x0, hole.x0 - rim), x1: Math.min(bounds.x1, hole.x1 + rim),
+      y0: Math.max(bounds.y0, hole.y0 - rim), y1: Math.min(bounds.y1, hole.y1 + rim),
+    }
+    for (const rect of subtractRectangles(lining, holes)) {
+      boxes.push(slab(rect, hole.gap, outward * (hole.gap - thickness) / 2))
+    }
+  }
+  return boxes
 }
 
 export interface ShellSpec {
@@ -145,11 +166,11 @@ export function buildShellGeometry({
 
   const boxes = [
     // Back / front — full outer width, so they cover the corner squares
-    ...wallBoxes(W + 2 * t, wallH, t, 'X', 0, -(D / 2 + t / 2), shift(elementsA)),
-    ...wallBoxes(W + 2 * t, wallH, t, 'X', 0, D / 2 + t / 2, shift(elementsC)),
+    ...wallBoxes(W + 2 * t, wallH, t, 'X', 0, -(D / 2 + t / 2), shift(elementsA), -1),
+    ...wallBoxes(W + 2 * t, wallH, t, 'X', 0, D / 2 + t / 2, shift(elementsC), 1),
     // Right / left — full outer depth, so they cover the same corners again
-    ...wallBoxes(D + 2 * t, wallH, t, 'Z', W / 2 + t / 2, 0, shift(elementsB)),
-    ...wallBoxes(D + 2 * t, wallH, t, 'Z', -(W / 2 + t / 2), 0, shift(elementsD)),
+    ...wallBoxes(D + 2 * t, wallH, t, 'Z', W / 2 + t / 2, 0, shift(elementsB), 1),
+    ...wallBoxes(D + 2 * t, wallH, t, 'Z', -(W / 2 + t / 2), 0, shift(elementsD), -1),
   ]
 
   // Roof: sits in the top `t` of all four walls, overlapping every one.
@@ -202,7 +223,7 @@ export function buildPolyShellGeometry(
     // Built along local X, centred on the origin; the slab is `t` longer at
     // each end so neighbouring edges overlap at the corners rather than
     // meeting along a line a shadow sample can slip through.
-    const local = wallBoxes(e.length + 2 * t, wallH, t, 'X', 0, 0, shifted)
+    const local = wallBoxes(e.length + 2 * t, wallH, t, 'X', 0, 0, shifted, e.faceDir === 1 ? -1 : 1)
     // Outward is away from the room, which is the side the inner face is NOT.
     const m = new THREE.Matrix4()
       .makeTranslation(e.mx, 0, e.mz)
@@ -241,53 +262,41 @@ export function buildPolyShellGeometry(
   return merged
 }
 
-export function PolyShadowShell({ edges, outline, H }: {
-  edges: readonly PolyShellEdge[]
-  outline: readonly [number, number][]
-  H: number
-}) {
-  // Same reasoning as the rectangular shell: merging is not work to redo every
-  // render, and the inputs arrive with a fresh identity each time.
-  const key = JSON.stringify([edges, outline, H])
-  const geo = useMemo(() => {
-    const [e, o, h] = JSON.parse(key) as [PolyShellEdge[], [number, number][], number]
-    return buildPolyShellGeometry(e, o, h)
-  }, [key])
+export function buildRoomShadowGeometry(geometry: RoomGeometry, W: number, D: number, H: number) {
+  const verts = geometry.vertices
+  if (verts && verts.length >= 3 && !rendersAsAbcdRectangle(geometry)) {
+    const centre = polygonCentre(geometry)
+    const outline = verts.map(([x, z]): [number, number] => [(x - centre.x) / 1000, (z - centre.z) / 1000])
+    const edges = polyEdges(outline, geometry.walls.map((wall) => wall.id))
+    return buildPolyShellGeometry(edges.map((edge) => ({
+      ...edge,
+      elements: resolveElementPositions(geometry.walls[edge.index]?.elements ?? [], edge.length * 1000),
+    })), outline, H)
+  }
 
-  if (!geo) return null
-  return (
-    <mesh geometry={geo} castShadow raycast={noRaycast}>
-      <meshBasicMaterial colorWrite={false} depthWrite={false} side={THREE.DoubleSide} />
-    </mesh>
-  )
+  const elements = (id: string, length: number) =>
+    resolveElementPositions(geometry.walls.find((wall) => wall.id === id)?.elements ?? [], length * 1000)
+  return buildShellGeometry({
+    W, D, H,
+    elementsA: elements('A', W),
+    elementsB: elements('B', D),
+    elementsC: elements('C', W),
+    elementsD: elements('D', D),
+  })
 }
 
-export function ShadowShell({
-  W, D, H, elementsA, elementsB, elementsC, elementsD,
-}: ShellSpec) {
-  // Merging geometries is not something to redo on every render, and the arrays
-  // arrive with a fresh identity each time. Their contents are a few small
-  // numbers, so comparing them as text is far cheaper than rebuilding.
-  const openingsKey = JSON.stringify([elementsA, elementsB, elementsC, elementsD])
-
-  const geo = useMemo(() => {
-    const [eA, eB, eC, eD] = JSON.parse(openingsKey) as ResolvedElMm[][]
-    return buildShellGeometry({ W, D, H, elementsA: eA, elementsB: eB, elementsC: eC, elementsD: eD })
-  }, [W, D, H, openingsKey])
+export function RoomShadowShell({ geometry, W, D, H }: {
+  geometry: RoomGeometry
+  W: number
+  D: number
+  H: number
+}) {
+  const geo = useMemo(() => buildRoomShadowGeometry(geometry, W, D, H), [geometry, W, D, H])
+  useEffect(() => () => geo?.dispose(), [geo])
 
   if (!geo) return null
   return (
     <mesh geometry={geo} castShadow raycast={noRaycast}>
-      {/*
-        Invisible, but not `visible = false` — that would take it out of the
-        shadow map too, which is the whole bug this exists to fix. Writing
-        neither colour nor depth leaves it in every pass except the picture.
-
-        DoubleSide is load-bearing here rather than decorative: three derives
-        the depth pass's side from the material's, and a FrontSide box renders
-        only its back faces into the shadow map, which would start each shadow
-        12 cm behind the surface that actually blocks the light.
-      */}
       <meshBasicMaterial colorWrite={false} depthWrite={false} side={THREE.DoubleSide} />
     </mesh>
   )
