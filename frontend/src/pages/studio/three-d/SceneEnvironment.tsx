@@ -5,7 +5,7 @@ import { EffectComposer, SMAA, ToneMapping } from "@react-three/postprocessing";
 import type { RoomGeometry } from "@/store/roomStore";
 import type { SunState } from "@/lib/sunPosition";
 import { skyIntensity } from "@/lib/skyEnvironment";
-import { fitShadowFrustum } from "@/lib/shadowFrustum";
+import { fitShadowFrustum, type ShadowRoomBounds } from "@/lib/shadowFrustum";
 import {
   AMBIENT_FILL_COLOR,
   AMBIENT_FILL_INTENSITY,
@@ -164,7 +164,7 @@ export const SUN_SIZE = 15
 
 
 export function SceneLighting({
-  width, depth, height, geometry, highQuality, sun, gain = ROOM_LIGHT_GAIN,
+  width, depth, height, geometry, highQuality, sun, gain = ROOM_LIGHT_GAIN, shadowNeighbours, shadowOffset,
 }: {
   width: number; depth: number; height: number; highQuality: boolean
   geometry: RoomGeometry
@@ -174,6 +174,8 @@ export function SceneLighting({
    * the walkthrough still want, since neither offers a clock to set.
    */
   sun?: SunState
+  shadowNeighbours?: readonly ShadowRoomBounds[]
+  shadowOffset?: Readonly<{ x: number; z: number }>
   gain?: number
 }) {
   // No layer juggling here on purpose. Enabling a layer on `shadow.camera`
@@ -202,7 +204,7 @@ export function SceneLighting({
   // all — which is how a closed ceiling ended up with a hard-edged wedge of
   // sunlight lying across the walls beneath it.
   //
-  const shadowBox = fitShadowFrustum(position, width, height, depth, geometry)
+  const shadowBox = fitShadowFrustum(position, width, height, depth, geometry, shadowNeighbours, shadowOffset)
 
   // Sky bounce follows the sun down. Without this the room keeps a full midday
   // fill under an orange dusk key, which reads as a colour bug rather than as
@@ -220,7 +222,7 @@ export function SceneLighting({
       <directionalLight
         color={sun ? sun.color : "#FFF3DE"}
         intensity={(sun ? sun.intensity : SUN_INTENSITY) * gain}
-        position={position}
+        position={shadowBox.lightPosition}
         // A set sun contributes nothing, so its shadow map is pure cost.
         castShadow={sun ? sun.isUp : true}
         shadow-mapSize={[mapSize, mapSize]}

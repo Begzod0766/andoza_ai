@@ -204,6 +204,23 @@ describe('a drawn (polygon) room, whose positions run in traversal order', () =>
 })
 
 describe('a door that already exists on both sides', () => {
+  it('cuts a stacked window into the opposite wall whether that side owns the door or borrows it', () => {
+    const awayDoor = door(600)
+    const window = door(600, 900, { type: 'deraza', sill_height: 2440, height: 900 })
+    const owner = place('d8b4', rect(3000, 5100, { B: [awayDoor, window] }), D8B4_X, 0)
+    const ownDoor = door(50)
+
+    for (const elements of [[], [ownDoor]]) {
+      const opposite = place('cd0e', rect(3000, 4000, { D: elements }), 0, 0)
+      const found = neighbourOpenings(opposite, [owner], { activeId: opposite.id })
+      const shell = withNeighbourOpenings(opposite.geometry, found)
+      expect(shell.walls[3].elements).toMatchObject([
+        { type: 'eshik', position: 50, sill_height: 0 },
+        { type: 'deraza', position: 50, sill_height: 2440, borrowedFrom: owner.id, bare: true },
+      ])
+    }
+  })
+
   it('is not cut a second time, and exactly one of the two copies is drawn', () => {
     // The sharedOpenings creation path wrote a real copy into the new room.
     const own = door(50)

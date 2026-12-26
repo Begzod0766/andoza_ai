@@ -39,38 +39,9 @@ import { OpeningLeaves } from "@/components/studio/DoorLeaves";
  * reason it needs handling.
  */
 
-// ─── Not a caster, not a receiver ─────────────────────────────────────────────
-
-/**
- * Take a whole sibling room out of the shadow passes.
- *
- * Two separate costs, and the second one is the surprising half:
- *
- *  - `castShadow` is the obvious one. The sun's shadow camera is fitted to the
- *    ACTIVE room (`fitShadowFrustum` in SceneEnvironment), so a distant
- *    sibling is frustum-culled out of the pass anyway — but the IMMEDIATE
- *    neighbours, three and a half metres away in the flat this was developed
- *    against, are well inside it, and their walls would throw shadows across
- *    the room the user is working in.
- *  - `receiveShadow` matters because this canvas runs `shadows="soft"`, i.e.
- *    `VSMShadowMap`, and three renders shadow RECEIVERS into the shadow map as
- *    well as casters under VSM (see WebGLShadowMap's `renderObject`: the test
- *    is `object.castShadow || (object.receiveShadow && type === VSMShadowMap)`).
- *    Clearing only `castShadow` would therefore have left every sibling floor
- *    and wall in the pass regardless.
- *
- * It is done by traversing the mounted subtree rather than by threading a prop
- * through the whole shell because `castShadow`/`receiveShadow` are set in a
- * dozen places across four files, several of them inside components another
- * agent owns; a traversal is one place and cannot be partially wired.
- *
- * The sweep runs after every commit of the component that owns the subtree,
- * which is when React has finished inserting that render's meshes. Anything
- * that mounts later on its own (an imported GLTF resolving behind Suspense) is
- * caught by the single delayed re-sweep, which is cheap and bounded — far
- * cheaper than a per-frame check, which the performance budget rules out.
- */
-function useNoShadowSubtree(ref: React.RefObject<THREE.Group | null>) {
+// Keep decorative sibling meshes out of the depth pass. The apartment
+// mounts one architectural caster per room, independent of visual detail.
+function useNoDecorativeShadowCasters(ref: React.RefObject<THREE.Group | null>) {
   useLayoutEffect(() => {
     const root = ref.current;
     if (!root) return;
@@ -79,7 +50,6 @@ function useNoShadowSubtree(ref: React.RefObject<THREE.Group | null>) {
         const mesh = o as THREE.Mesh;
         if (!mesh.isMesh) return;
         mesh.castShadow = false;
-        mesh.receiveShadow = false;
       });
     };
     sweep();
@@ -440,7 +410,7 @@ export function SiblingRoomBody({
   partitionWithActive?: ReadonlySet<string>;
 }) {
   const groupRef = useRef<THREE.Group>(null);
-  useNoShadowSubtree(groupRef);
+  useNoDecorativeShadowCasters(groupRef);
 
   // Memoized on the room row: the conversion walks every wall and every
   // opening, and this component re-renders whenever the active room's camera

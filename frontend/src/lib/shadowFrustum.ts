@@ -25,6 +25,16 @@ export interface ShadowFrustum {
   hh: number
   near: number
   far: number
+  lightPosition: [number, number, number]
+}
+
+export interface ShadowRoomBounds {
+  width: number
+  depth: number
+  height: number
+  geometry?: RoomGeometry
+  x: number
+  z: number
 }
 
 /** Slack around the room, in metres — covers the corner posts and wall rims
@@ -44,45 +54,53 @@ export function fitShadowFrustum(
   height: number,
   depth: number,
   geometry?: RoomGeometry,
+  neighbours: readonly ShadowRoomBounds[] = [],
+  offset: Readonly<{ x: number; z: number }> = { x: 0, z: 0 },
 ): ShadowFrustum {
   const eye = new THREE.Vector3(position[0], position[1], position[2])
   const fwd = eye.clone().negate().normalize()
-  // Any up that is not parallel to the view direction; three's own camera does
-  // the same dance for a light hanging straight overhead.
-  const up = Math.abs(fwd.y) > 0.999 ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(0, 1, 0)
-  const right = new THREE.Vector3().crossVectors(fwd, up).normalize()
-  const trueUp = new THREE.Vector3().crossVectors(right, fwd).normalize()
+  // Match the shadow camera's lookAt, including its handling of a vertical sun.
+  const axes = new THREE.Matrix4().lookAt(eye, new THREE.Vector3(), new THREE.Vector3(0, 1, 0))
+  const right = new THREE.Vector3().setFromMatrixColumn(axes, 0)
+  const trueUp = new THREE.Vector3().setFromMatrixColumn(axes, 1)
 
   let hw = 0
   let hh = 0
   let near = Infinity
   let far = -Infinity
   const corner = new THREE.Vector3()
-  let outline: [number, number][] = [
-    [-width / 2, -depth / 2], [width / 2, -depth / 2],
-    [width / 2, depth / 2], [-width / 2, depth / 2],
-  ]
-  if (geometry?.vertices && geometry.vertices.length >= 3 && !rendersAsAbcdRectangle(geometry)) {
-    const centre = polygonCentre(geometry)
-    outline = geometry.vertices.map(([x, z]) => [(x - centre.x) / 1000, (z - centre.z) / 1000])
-  }
-  for (const [x, z] of outline) {
-    for (const y of [0, height]) {
-      corner.set(x, y, z).sub(eye)
-      hw = Math.max(hw, Math.abs(corner.dot(right)))
-      hh = Math.max(hh, Math.abs(corner.dot(trueUp)))
-      const along = corner.dot(fwd)
-      near = Math.min(near, along)
-      far = Math.max(far, along)
+  for (const room of [{ width, height, depth, geometry, ...offset }, ...neighbours]) {
+    const halfW = room.width / 2
+    const halfD = room.depth / 2
+    let outline: [number, number][] = [[-halfW, -halfD], [halfW, -halfD], [halfW, halfD], [-halfW, halfD]]
+    const plan = room.geometry
+    if (plan?.vertices && plan.vertices.length >= 3 && !rendersAsAbcdRectangle(plan)) {
+      const centre = polygonCentre(plan)
+      outline = plan.vertices.map(([x, z]) => [(x - centre.x) / 1000, (z - centre.z) / 1000])
+    }
+    for (const [x, z] of outline) {
+      for (const y of [0, room.height]) {
+        corner.set(x + room.x, y, z + room.z).sub(eye)
+        hw = Math.max(hw, Math.abs(corner.dot(right)))
+        hh = Math.max(hh, Math.abs(corner.dot(trueUp)))
+        const along = corner.dot(fwd)
+        near = Math.min(near, along)
+        far = Math.max(far, along)
+      }
     }
   }
+
+  // An upstream neighbour can be behind the original light position.
+  // Move the light along its own axis so the direction stays the same.
+  const setback = Math.max(0, MARGIN + 0.1 - near)
 
   return {
     hw: hw + MARGIN,
     hh: hh + MARGIN,
     // A near plane behind the light clips nothing and only wastes depth
     // precision; 0.1 is as close as it ever needs to come.
-    near: Math.max(0.1, near - MARGIN),
-    far: far + MARGIN,
+    near: Math.max(0.1, near + setback - MARGIN),
+    far: far + setback + MARGIN,
+    lightPosition: eye.addScaledVector(fwd, -setback).toArray(),
   }
 }
