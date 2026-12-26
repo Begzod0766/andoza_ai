@@ -9,7 +9,7 @@
  */
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { act, cleanup, render, renderHook } from '@testing-library/react'
-import SurfaceRadialMenu from '@/components/studio/SurfaceRadialMenu'
+import { StudioSurfaceMenu } from '@/components/studio/StudioSurfaceMenu'
 import { pageTrailingClick } from '@/lib/trailingClick'
 import { useSurfaceRadialMenu } from './useSurfaceRadialMenu'
 
@@ -29,9 +29,8 @@ function openThenCloseOnEmptySpace() {
   const ref = { current: null }
   const { result } = renderHook(() => useSurfaceRadialMenu(ref))
   act(() => { result.current.holdBind('floor').onClick({ clientX: 200, clientY: 440 }) })
-  const r = result.current.radial!
-  const view = render(<SurfaceRadialMenu x={r.x} y={r.y} surface={r.surface} items={[]} onClose={result.current.closeRadial} onDismiss={result.current.dismissRadial} />)
-  const backdrop = view.container.firstElementChild as HTMLElement
+  const view = render(<StudioSurfaceMenu surface="floor" items={[]} onClose={result.current.closeRadial} onDismiss={result.current.dismissRadial} />)
+  const backdrop = view.getByTestId('studio-surface-scrim')
   act(() => {
     backdrop.dispatchEvent(pointer('pointerdown', 2, EMPTY.x, EMPTY.y))
     backdrop.dispatchEvent(pointer('pointerup', 2, EMPTY.x, EMPTY.y, 0))

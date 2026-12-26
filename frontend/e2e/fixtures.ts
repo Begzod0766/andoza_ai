@@ -78,7 +78,7 @@ export async function studioReady(page: Page, api: MockApi): Promise<void> {
  * (software WebGL on CI), so a few points are tried in turn until one picks it.
  */
 export async function tapSurface(page: Page, label: string, timeout = 45_000): Promise<void> {
-  const picked = page.getByText(label, { exact: true });
+  const picked = page.getByRole('dialog', { name: label, exact: true });
   // The left wall first (the window is on the right one: tapping it selects the window instead).
   const points = [[0.2, 0.45], [0.24, 0.37], [0.3, 0.5], [0.12, 0.55], [0.24, 0.25], [0.4, 0.35]];
   const end = Date.now() + timeout;

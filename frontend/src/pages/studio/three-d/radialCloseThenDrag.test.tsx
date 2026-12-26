@@ -9,7 +9,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest'
 import { act, cleanup, render, renderHook } from '@testing-library/react'
 import * as THREE from 'three'
 import { OrbitControls } from 'three-stdlib'
-import SurfaceRadialMenu from '@/components/studio/SurfaceRadialMenu'
+import { StudioSurfaceMenu } from '@/components/studio/StudioSurfaceMenu'
 import { useSurfaceRadialMenu } from './useSurfaceRadialMenu'
 
 function pointer(type: string, id: number, x: number, y: number, buttons = 1) {
@@ -51,9 +51,8 @@ describe('dragging at once after the ring closes (#173)', () => {
     expect(controls.enabled).toBe(false)
     started.mockClear()
 
-    const r = result.current.radial!
-    const view = render(<SurfaceRadialMenu x={r.x} y={r.y} surface={r.surface} items={[]} onClose={result.current.closeRadial} onDismiss={result.current.dismissRadial} />)
-    const backdrop = view.container.firstElementChild as HTMLElement
+    const view = render(<StudioSurfaceMenu surface="wall" items={[]} onClose={result.current.closeRadial} onDismiss={result.current.dismissRadial} />)
+    const backdrop = view.getByTestId('studio-surface-scrim')
     // The dismissing tap on empty space, and the click it trails (now aimed at the canvas).
     act(() => {
       backdrop.dispatchEvent(pointer('pointerdown', 2, 260, 500))

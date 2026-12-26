@@ -5,6 +5,7 @@ import NewWindowSheet, { type NewWindowValues } from "@/components/studio/NewWin
 import { useRoomStore } from "@/store/roomStore";
 import { AiBuilderSheet } from "@/components/studio/AiBuilderSheet";
 import SurfaceRadialMenu, { type RadialItem } from "@/components/studio/SurfaceRadialMenu";
+import { StudioSurfaceMenu } from "@/components/studio/StudioSurfaceMenu";
 import type { WallElement } from "@/store/roomStore";
 import type { ScanSwapRequest } from "./RoomScanOverlay";
 import type { RadialState } from "./useSurfaceRadialMenu";
@@ -148,8 +149,17 @@ export function ThreeDOverlaySheets({
       />
       <AiBuilderSheet open={showAiSheet} onOpenChange={setShowAiSheet} onSave={onSave} roomId={roomId} aptId={aptId} roomType={roomType} initialPinUrl={aiPin} />
 
-      {/* Surface long-press radial menu ("aylana") */}
-      {radial && (
+      {radial && (radial.surface === 'wall' || radial.surface === 'floor' || radial.surface === 'ceiling' ? (
+        <StudioSurfaceMenu
+          key={`${radial.surface}:${radial.wallId ?? ''}`}
+          surface={radial.surface}
+          items={radialItems(radial)}
+          onClose={closeRadial}
+          onDismiss={dismissRadial}
+          openOn={radialOpenOn}
+          memoryScope={roomType}
+        />
+      ) : (
         <SurfaceRadialMenu
           x={radial.x}
           y={radial.y}
@@ -160,7 +170,7 @@ export function ThreeDOverlaySheets({
           openOn={radialOpenOn}
           memoryScope={roomType}
         />
-      )}
+      ))}
     </>
   );
 }
