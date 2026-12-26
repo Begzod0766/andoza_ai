@@ -1,0 +1,31 @@
+.studio-surface-button {
+  color: #25292c;
+  background: linear-gradient(165deg, rgb(250 251 252 / 52%), rgb(225 230 234 / 37%) 62%, rgb(244 246 247 / 47.5%));
+  box-shadow: inset 0 1px 1px rgb(255 255 255 / 86%), inset 0 -1px 1px rgb(255 255 255 / 62%), 0 3px 8px rgb(24 32 38 / 14%);
+  -webkit-backdrop-filter: blur(12px) saturate(85%);
+  backdrop-filter: blur(12px) saturate(85%);
+  transition: background-color 140ms ease, box-shadow 140ms ease;
+}
+
+.studio-surface-button:hover {
+  background-color: rgb(255 255 255 / 14%);
+}
+
+.studio-surface-button[aria-expanded='true'] {
+  background-color: rgb(255 255 255 / 22%);
+  box-shadow: inset 0 1px 1px #fff, inset 0 -1px 1px rgb(255 255 255 / 78%), 0 3px 9px rgb(24 32 38 / 16%);
+}
+
+.studio-surface-button:focus-visible {
+  outline: 2px solid #333a40;
+  outline-offset: -2px;
+}
+
+.studio-surface-icon svg[stroke],
+.studio-surface-icon svg [stroke-width] {
+  stroke-width: 1.25;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .studio-surface-button { transition: none; }
+}

@@ -57,9 +57,8 @@ vi.mock('../three-d/ThreeDCanvasScene', () => ({
     )
   },
 }))
-vi.mock('@/components/studio/SurfaceRadialMenu', async (orig) => ({
-  ...(await orig<typeof import('@/components/studio/SurfaceRadialMenu')>()),
-  default: ({ items }: { items: { key: string; children?: { key: string }[] }[] }) => (
+vi.mock('@/components/studio/StudioSurfaceMenu', () => ({
+  StudioSurfaceMenu: ({ items }: { items: { key: string; children?: { key: string }[] }[] }) => (
     <div data-testid="radial" data-keys={items.map((i) => i.key).join(',')}
       data-children={items.flatMap((i) => (i.children ?? []).map((c) => c.key)).join(',')} />
   ),
