@@ -34,8 +34,8 @@ const DOOR: ResolvedElMm = {
   type: 'eshik', position: 1000, width: 900, height: 2000, sill_height: 0,
 }
 
-function castsAcrossOpening(element: ResolvedElMm, x: number, y: number): boolean {
-  const geometry = buildPolyShellGeometry(room({ 0: [element] }), OUTLINE, H)!
+function castsAcrossOpening(elements: ResolvedElMm[], x: number, y: number): boolean {
+  const geometry = buildPolyShellGeometry(room({ 0: elements }), OUTLINE, H)!
   const material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })
   const mesh = new THREE.Mesh(geometry, material)
   // Only the entry wall: a recessed leaf is deliberately absent, as in cutaway.
@@ -48,17 +48,26 @@ function castsAcrossOpening(element: ResolvedElMm, x: number, y: number): boolea
 
 describe('buildPolyShellGeometry', () => {
   it('blocks light through a closed door and around its jamb without the visible leaf', () => {
-    expect(castsAcrossOpening(DOOR, -0.55, 1)).toBe(true)
-    expect(castsAcrossOpening(DOOR, -0.985, 1)).toBe(true)
-    expect(castsAcrossOpening({ ...DOOR, doorKind: 'double_hinged', openAngle: 0 }, -0.55, 1)).toBe(true)
-    expect(castsAcrossOpening({ ...DOOR, doorKind: 'sliding', openAngle: 0 }, -0.55, 1)).toBe(true)
+    expect(castsAcrossOpening([DOOR], -0.55, 1)).toBe(true)
+    expect(castsAcrossOpening([DOOR], -0.985, 1)).toBe(true)
+    expect(castsAcrossOpening([{ ...DOOR, doorKind: 'double_hinged', openAngle: 0 }], -0.55, 1)).toBe(true)
+    expect(castsAcrossOpening([{ ...DOOR, doorKind: 'sliding', openAngle: 0 }], -0.55, 1)).toBe(true)
   })
 
   it('leaves an open door, a bare doorway and a window clear', () => {
-    expect(castsAcrossOpening({ ...DOOR, openAngle: 25 }, -0.55, 1)).toBe(false)
-    expect(castsAcrossOpening({ ...DOOR, doorKind: 'double_sliding', openAngle: -25 }, -0.55, 1)).toBe(false)
-    expect(castsAcrossOpening({ ...DOOR, doorKind: 'opening' }, -0.55, 1)).toBe(false)
-    expect(castsAcrossOpening({ ...DOOR, type: 'deraza', sill_height: 900, height: 1000 }, -0.55, 1.4)).toBe(false)
+    expect(castsAcrossOpening([{ ...DOOR, openAngle: 25 }], -0.55, 1)).toBe(false)
+    expect(castsAcrossOpening([{ ...DOOR, doorKind: 'double_sliding', openAngle: -25 }], -0.55, 1)).toBe(false)
+    expect(castsAcrossOpening([{ ...DOOR, doorKind: 'opening' }], -0.55, 1)).toBe(false)
+    expect(castsAcrossOpening([{ ...DOOR, type: 'deraza', sill_height: 900, height: 1000 }], -0.55, 1.4)).toBe(false)
+  })
+
+  it('lets light through a high window above a door and keeps the wall strip between them', () => {
+    const window: ResolvedElMm = { type: 'deraza', position: 700, width: 800, sill_height: 2200, height: 400 }
+    const open = [window, { ...DOOR, openAngle: 90 }]
+    expect(castsAcrossOpening(open, -0.75, 1)).toBe(false)
+    expect(castsAcrossOpening(open, -0.75, 2.4)).toBe(false)
+    expect(castsAcrossOpening(open, -0.75, 2.1)).toBe(true)
+    expect(castsAcrossOpening([window, DOOR], -0.75, 1)).toBe(true)
   })
 
   it('builds an envelope that reaches round the whole room', () => {

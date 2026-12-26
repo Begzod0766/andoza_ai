@@ -29,6 +29,7 @@ import { useMemo } from 'react'
 import * as THREE from 'three'
 import { mergeBufferGeometries } from 'three-stdlib'
 import { doorKindOf } from '@/lib/doorKinds'
+import { subtractRectangles } from '@/lib/subtractRectangles'
 import type { WallElement } from '@/store/types'
 
 /** Opening already resolved to millimetres from the wall's start. */
@@ -81,63 +82,36 @@ function wallBoxes(
   elements: ResolvedElMm[],
 ): THREE.BufferGeometry[] {
   const s = 1 / 1000
-  const boxes: THREE.BufferGeometry[] = []
-  const totalMm = lengthM * 1000
-
-  const push = (offAlong: number, cy: number, w: number, h: number) => {
-    if (w <= 0 || h <= 0) return
-    const b = new THREE.BoxGeometry(
-      axis === 'X' ? w : thickness,
-      h,
-      axis === 'X' ? thickness : w,
-    )
-    b.translate(
-      axis === 'X' ? cx + offAlong : cx,
-      cy,
-      axis === 'X' ? cz : cz + offAlong,
-    )
-    boxes.push(b)
-  }
-
   // The cutaway can unmount the visible leaf. Seal closed doors in the shadow
   // shell itself, including the clearance between the recessed leaf and jamb.
-  const sorted = elements.filter((el) =>
+  const holes = elements.filter((el) =>
     el.type !== 'eshik' || doorKindOf(el) === 'opening' || (el.openAngle ?? 0) !== 0,
-  ).sort((a, b) => a.position - b.position)
-  let cursor = 0
-  for (const el of sorted) {
+  ).sort((a, b) => a.position - b.position).map((el) => {
     // Pull the hole in from each jamb and from the head, but never past a
     // third of the opening — a narrow rooflight must still let light in, not
     // be sealed over by two insets meeting in the middle.
     const sideInset = Math.min(OPENING_SHADOW_INSET * 1000, el.width / 3)
     const headInset = Math.min(OPENING_SHADOW_INSET * 1000, el.height / 3)
-    const left = el.position + sideInset
-    const right = el.position + el.width - sideInset
     // A window sash clears its sill by the same few millimetres, so that edge
     // needs closing too — but only where there IS a sill. A door leaf reaches
     // the floor, and raising its hole would lay a bar across the threshold
     // that an open door would cast a line from.
     const sillInset = el.sill_height > 0 ? headInset : 0
-    const headM = (el.sill_height + el.height - headInset) * s
-    const bottomM = (el.sill_height + sillInset) * s
-    // Pier to the left of the opening
-    if (left > cursor) {
-      push(((cursor + left) / 2 - totalMm / 2) * s, heightM / 2, (left - cursor) * s, heightM)
+    return {
+      x0: el.position + sideInset,
+      x1: el.position + el.width - sideInset,
+      y0: el.sill_height + sillInset,
+      y1: el.sill_height + el.height - headInset,
     }
-    // Lintel above it
-    if (headM < heightM) {
-      push(((left + right) / 2 - totalMm / 2) * s, headM + (heightM - headM) / 2, (right - left) * s, heightM - headM)
-    }
-    // Spandrel below a window, carried up past the sill to meet the sash
-    if (bottomM > 0) {
-      push(((left + right) / 2 - totalMm / 2) * s, bottomM / 2, (right - left) * s, bottomM)
-    }
-    cursor = right
-  }
-  if (cursor < totalMm) {
-    push(((cursor + totalMm) / 2 - totalMm / 2) * s, heightM / 2, (totalMm - cursor) * s, heightM)
-  }
-  return boxes
+  })
+
+  return subtractRectangles({ x0: 0, x1: lengthM * 1000, y0: 0, y1: heightM * 1000 }, holes)
+    .map(({ x0, x1, y0, y1 }) => {
+      const width = (x1 - x0) * s
+      const offset = (x0 + x1) * s / 2 - lengthM / 2
+      const box = new THREE.BoxGeometry(axis === 'X' ? width : thickness, (y1 - y0) * s, axis === 'Z' ? width : thickness)
+      return box.translate(axis === 'X' ? cx + offset : cx, (y0 + y1) * s / 2, axis === 'Z' ? cz + offset : cz)
+    })
 }
 
 export interface ShellSpec {

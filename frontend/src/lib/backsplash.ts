@@ -2,6 +2,8 @@ import { wallWalk } from '@/lib/plumbingRuns'
 import { nanoid } from 'nanoid'
 import type { Backsplash, RoomGeometry } from '@/store/types'
 import { resolveElementPositions } from '@/lib/wallPositions'
+import { subtractRectangles, type Rect } from '@/lib/subtractRectangles'
+export type { Rect } from '@/lib/subtractRectangles'
 
 /**
  * A kitchen backsplash (spec 2026-11-14): its defaults, what a saved room may hold, and the pieces it
@@ -19,8 +21,6 @@ export const BACKSPLASH_COLOR = { tile: '#F2EFE9', skinali: '#FFFFFF' } as const
 const MIN_SIDE_MM = 100
 /** Pieces narrower than this either way are not drawn or priced. */
 const SLIVER_MM = 10
-
-export interface Rect { x0: number; x1: number; y0: number; y1: number }
 
 export function newBacksplash(geometry: RoomGeometry, wallId: string): Backsplash {
   const wall = geometry.walls.find((w) => w.id === wallId)
@@ -54,19 +54,6 @@ function clamped(b: Backsplash, wallLengthMm: number, ceilingMm: number): Rect |
   return x1 - x0 >= MIN_SIDE_MM && y1 - y0 >= MIN_SIDE_MM ? { x0, x1, y0, y1 } : null
 }
 
-/** `r` less the opening `o`: what is left of it, as up to four rectangles (left, below, above, right). */
-function cut(r: Rect, o: Rect): Rect[] {
-  if (o.x1 <= r.x0 || o.x0 >= r.x1 || o.y1 <= r.y0 || o.y0 >= r.y1) return [r]
-  const mx0 = Math.max(r.x0, o.x0)
-  const mx1 = Math.min(r.x1, o.x1)
-  const out: Rect[] = []
-  if (o.x0 > r.x0) out.push({ x0: r.x0, x1: o.x0, y0: r.y0, y1: r.y1 })
-  if (o.y0 > r.y0) out.push({ x0: mx0, x1: mx1, y0: r.y0, y1: o.y0 })
-  if (o.y1 < r.y1) out.push({ x0: mx0, x1: mx1, y0: o.y1, y1: r.y1 })
-  if (o.x1 < r.x1) out.push({ x0: o.x1, x1: r.x1, y0: r.y0, y1: r.y1 })
-  return out
-}
-
 /** The backsplash as drawn and priced: its rectangle less every door and window on its wall,
  * sorted by x0 then y0; none on a wall the room does not have. */
 export function backsplashPieces(b: Backsplash, geometry: RoomGeometry, ceilingMm: number): Rect[] {
@@ -77,9 +64,7 @@ export function backsplashPieces(b: Backsplash, geometry: RoomGeometry, ceilingM
   const openings = resolveElementPositions(wall.elements, wall.length)
     .filter((e) => Number.isFinite(e.position) && e.width > 0 && e.height > 0)
     .map((e): Rect => ({ x0: e.position, x1: e.position + e.width, y0: e.sill_height || 0, y1: (e.sill_height || 0) + e.height }))
-  let pieces = [r]
-  for (const o of openings) pieces = pieces.flatMap((p) => cut(p, o))
-  return pieces
+  return subtractRectangles(r, openings)
     .filter((p) => p.x1 - p.x0 >= SLIVER_MM && p.y1 - p.y0 >= SLIVER_MM)
     .sort((p, q) => p.x0 - q.x0 || p.y0 - q.y0)
 }
