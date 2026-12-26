@@ -1,6 +1,5 @@
 import { studioBudget } from "./three-d/studioQuality";
 import { renderGroups } from "@/lib/renderGroups";
-import { chip } from "@/components/studio/RenderTools";
 import { RoomItemPicker } from '@/features/studio/RoomItemPicker'
 import { FurnitureActions } from '@/features/studio/FurnitureActions'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -186,6 +185,8 @@ export type { PhaseKey } from "@/lib/phases"
 
 /** How long the tour waits for the furniture catalog (or the scene's first frame) before opening without it. */
 const CATALOG_WAIT_MS = 8_000;
+
+const exploreButton = "studio-surface-button min-h-11 min-w-11 rounded-full px-3 text-xs font-semibold";
 
 export default function ThreeDPage() {
   const { t } = useTranslation()
@@ -1287,6 +1288,7 @@ export default function ThreeDPage() {
         {!viewLocked && (isMebelTab || isChiroqTab) && !tourHidesFloating && (
           <div className="absolute top-16 right-3 z-20 flex items-center gap-2">
             <PlanViewToggle
+              glass
               view={isMebelTab ? mebelView : chiroqView}
               onToggle={() =>
                 isMebelTab
@@ -1406,7 +1408,7 @@ export default function ThreeDPage() {
               <button
                 onClick={() => setElementsSheetOpen(true)}
                 title={t("studio.eshik_deraza_tahrirlash")}
-                className="flex items-center gap-2 px-3 py-2 rounded-xl bg-white/95 border border-gray-200 shadow-md text-[12px] font-semibold text-gray-700 hover:bg-white transition-colors"
+                className="studio-surface-button studio-surface-icon flex items-center gap-2 px-3 py-2 rounded-xl text-[12px] font-semibold"
               >
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                   <rect x="4" y="3" width="9" height="18" rx="1" />
@@ -1612,14 +1614,14 @@ export default function ThreeDPage() {
         onReplaceFurniture={setOwnedReplace}
       />
 
-      {explore && !showRender && <div className="fixed inset-x-2 bottom-[max(16px,env(safe-area-inset-bottom))] z-50 mx-auto flex w-fit max-w-[95vw] flex-wrap justify-center gap-1 rounded-2xl bg-white p-2 text-gray-900 shadow-lg">
+      {explore && !showRender && <div className="fixed inset-x-2 bottom-[max(16px,env(safe-area-inset-bottom))] z-50 mx-auto flex w-fit max-w-[95vw] flex-wrap justify-center gap-1">
         {explore === "walk" && <>
-          <button className={chip} aria-label={t("renderExperience.back")} onClick={() => walk(-1)}>↓</button>
-          <button className={chip} aria-label={t("renderExperience.forward")} onClick={() => walk(1)}>↑</button>
+          <button className={exploreButton} aria-label={t("renderExperience.back")} onClick={() => walk(-1)}>↓</button>
+          <button className={exploreButton} aria-label={t("renderExperience.forward")} onClick={() => walk(1)}>↑</button>
         </>}
-        <button className={chip} aria-label={t("renderExperience.exit")} onClick={() => { walk(0); setExplore(null); pickView("overview"); }}>×</button>
-        <button className={chip} onClick={snapshotView}>{t("renderExperience.capture")}</button>
-        <button className={chip} onClick={() => {
+        <button className={exploreButton} aria-label={t("renderExperience.exit")} onClick={() => { walk(0); setExplore(null); pickView("overview"); }}>×</button>
+        <button className={exploreButton} onClick={snapshotView}>{t("renderExperience.capture")}</button>
+        <button className={exploreButton} onClick={() => {
           walk(0); setExplore(null); pickView("overview"); setRenderMode("gallery"); setShowRender(true);
         }}>{t("renderExperience.gallery")}</button>
       </div>}

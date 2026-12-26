@@ -19,9 +19,7 @@ export function MoveModeBar({ onDone }: { onDone(): void }) {
       type="button"
       onClick={() => setTool(key)}
       aria-pressed={tool === key}
-      className={`flex h-11 items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold transition-colors ${
-        tool === key ? "bg-white/25 text-white" : "text-white/75"
-      }`}
+      className="studio-surface-button studio-surface-icon flex h-11 items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold"
     >
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9"
         strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="shrink-0">
@@ -33,13 +31,13 @@ export function MoveModeBar({ onDone }: { onDone(): void }) {
   return (
     <div data-testid="move-mode-bar" className="pointer-events-none absolute inset-x-3 top-16 z-30 flex justify-center">
       <div role="toolbar" aria-label={t("studio.three_d.siljitish_rejimi")}
-        className="pointer-events-auto flex items-center gap-1 rounded-full bg-brand py-0.5 pl-1 pr-0.5 text-white shadow-lg">
+        className="pointer-events-auto flex items-center gap-1">
         {toolButton("move", t("studio.three_d.siljitish_tool"),
           "M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3")}
         {toolButton("resize", t("studio.three_d.olcham_tool"),
           "M4 9V6a2 2 0 0 1 2-2h3M15 4h3a2 2 0 0 1 2 2v3M20 15v3a2 2 0 0 1-2 2h-3M9 20H6a2 2 0 0 1-2-2v-3")}
         <button type="button" onClick={onDone}
-          className="h-11 min-w-11 rounded-full bg-white px-4 text-[13px] font-bold text-brand">
+          className="studio-surface-button h-11 min-w-11 rounded-full px-4 text-[13px] font-semibold">
           {t("studio.three_d.siljitish_tayyor")}
         </button>
       </div>

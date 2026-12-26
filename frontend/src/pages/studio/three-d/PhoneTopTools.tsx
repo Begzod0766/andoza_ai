@@ -73,7 +73,7 @@ export function PhoneTopTools(p: PhoneTopToolsProps) {
   }, [p.listOpen, p.onToggleList])
   const showReset = !p.resetInMenu && showsResetView(p);
   return (
-    <div data-testid="phone-top-tools" className="studio-toolbar flex items-center gap-1 rounded-full border border-line bg-card/95 shadow-sm">
+    <div data-testid="phone-top-tools" className="flex items-center gap-1">
       {showReset && <ResetViewButton onClick={p.onResetView} />}
       <div className="relative">
         <CameraButton

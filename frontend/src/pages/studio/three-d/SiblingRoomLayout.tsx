@@ -9,10 +9,7 @@ import type { RoomGeometry } from "@/store/roomStore";
 import { type ToolMode } from "@/features/studio/StudioFurniture";
 import { DoorLeaves, WindowSashes, type DoorToolMode } from "@/components/studio/DoorLeaves";
 import { useHiddenWalls, type CutawayMode } from "@/features/studio/diorama";
-import {
-  ADD_ROOM_BTN_STYLE, SIBLING_DELETE_STYLE,
-  type RoomSide,
-} from "./constants";
+import type { RoomSide } from "./constants";
 import { roomFootprint, computeAbsolutePositions } from "./helpers";
 import { isRoomVisible } from "@/lib/roomFocus";
 import { roomShownName } from "@/lib/roomList";
@@ -51,12 +48,14 @@ export function AddRoomButtons({ W, D, H, onAdd, disabled, occupiedSides }: { W:
       {sides.map(({ key, pos }) => (
         <Html key={key} position={pos} center zIndexRange={[100, 0]}>
           <button
-            style={{ ...ADD_ROOM_BTN_STYLE, opacity: disabled ? 0.6 : 1, cursor: disabled ? 'wait' : 'pointer' }}
+            className="studio-surface-button studio-surface-icon grid size-11 place-items-center rounded-full disabled:cursor-wait"
             onClick={() => onAdd(key)}
             disabled={disabled}
             title={t('studio.three_d.xona_qoshish')}
           >
-            {disabled ? '…' : '+'}
+            {disabled ? '…' : <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeLinecap="round" aria-hidden="true">
+              <path d="M12 5v14M5 12h14" />
+            </svg>}
           </button>
         </Html>
       ))}
@@ -98,17 +97,8 @@ export function FocusButton({ focused, onClick, name, active = false }: {
       aria-pressed={focused}
       data-active={active ? 'true' : undefined}
       data-state={state}
-      style={{
-        height: 26, minWidth: 26, borderRadius: 8, border: 'none', padding: name ? '0 8px 0 6px' : 0,
-        display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5,
-        cursor: 'pointer', pointerEvents: 'auto', whiteSpace: 'nowrap',
-        font: '600 12px/1 system-ui, sans-serif',
-        background: state === 'focused' ? '#1E40AF' : 'rgba(255,255,255,0.95)',
-        color: state === 'focused' ? '#fff' : '#1E40AF',
-        boxShadow: state === 'active'
-          ? 'inset 0 0 0 2px #1E40AF, 0 2px 8px rgba(0,0,0,0.18)'
-          : '0 2px 8px rgba(0,0,0,0.18)',
-      }}
+      data-glass-selected={active}
+      className={`studio-surface-button studio-surface-icon pointer-events-auto flex h-[26px] min-w-[26px] items-center justify-center gap-1.5 whitespace-nowrap rounded-lg text-xs font-semibold ${name ? "pl-1.5 pr-2" : ""}`}
     >
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
         strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -149,13 +139,7 @@ function RoomDeleteButton({ onClick }: { onClick: () => void }) {
       onClick={(e) => { e.stopPropagation(); onClick(); }}
       title={t('studio.three_d.xonani_ochirish')}
       aria-label={t('studio.three_d.xonani_ochirish')}
-      style={{
-        height: 26, width: 26, borderRadius: 8, border: 'none', padding: 0,
-        display: 'flex', alignItems: 'center', justifyContent: 'center',
-        cursor: 'pointer', pointerEvents: 'auto',
-        background: 'rgba(255,255,255,0.95)', color: '#DC2626',
-        boxShadow: '0 2px 8px rgba(0,0,0,0.18)',
-      }}
+      className="studio-surface-button studio-surface-icon studio-glass-danger pointer-events-auto grid size-[26px] place-items-center rounded-lg"
     >
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
         strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -208,7 +192,6 @@ export function SiblingRooms({
   focusedRoomId: string | null;
   onToggleFocus: (roomId: string) => void;
 }) {
-  const { t } = useTranslation();
   const layout = useMemo(() => {
     if (rooms.length < 2) return [];
     const abs = computeAbsolutePositions(rooms, activeId, activeW, activeD);
@@ -274,13 +257,7 @@ export function SiblingRooms({
                 {/* An edit: only with the move tool picked up, and never while
                     the view is locked; focus is looking, so it stays. */}
                 {moveMode && !locked && (
-                  <button
-                    style={SIBLING_DELETE_STYLE}
-                    onClick={(e) => { e.stopPropagation(); onDelete(sib.id, sib.name); }}
-                    title={t('studio.three_d.xonani_ochirish')}
-                  >
-                    ✕
-                  </button>
+                  <RoomDeleteButton onClick={() => onDelete(sib.id, sib.name)} />
                 )}
               </div>
             </Html>}

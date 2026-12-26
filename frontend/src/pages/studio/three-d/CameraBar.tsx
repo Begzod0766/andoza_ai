@@ -73,12 +73,8 @@ export function CameraList({ onClose, place, onPick, panorama, cameraStation, vi
 } & CameraViewProps) {
   const { t } = useTranslation();
   const free = !panorama && cameraStation == null;
-  const row = (active: boolean) =>
-    `h-11 w-full pl-2 pr-4 rounded-xl flex items-center gap-2.5 whitespace-nowrap text-[13px] font-bold transition-colors ${
-      active ? "bg-brand text-white" : "text-brand hover:bg-brand/5"
-    }`;
-  const badge = (active: boolean) =>
-    `w-7 h-7 shrink-0 rounded-full flex items-center justify-center text-[11px] ${active ? "bg-white/20" : "bg-brand/10"}`;
+  const row = "h-11 w-full pl-2 pr-4 rounded-xl flex items-center gap-2.5 whitespace-nowrap text-[13px] font-semibold";
+  const badge = "w-7 h-7 shrink-0 rounded-full flex items-center justify-center text-[11px] bg-slate-500/10";
   const title = "px-2 pt-1 pb-0.5 text-[11px] font-semibold uppercase tracking-wide text-gray-400";
   const c360 = CAMERA_CHOICES.find((c) => c.station == null)!;
   const corners = CAMERA_CHOICES.filter((c) => c.station != null);
@@ -86,7 +82,7 @@ export function CameraList({ onClose, place, onPick, panorama, cameraStation, vi
   return (
     <div
       data-testid="camera-list"
-      className={`${place} z-10 flex min-w-[13rem] max-h-[calc(100dvh-6rem-env(safe-area-inset-bottom,0px))] overflow-y-auto overscroll-contain flex-col gap-1 rounded-2xl bg-white text-slate-900 mx-auto max-w-md p-2 shadow-xl ring-1 ring-black/5 animate-[radialpop_120ms_ease-out]`}
+      className={`${place} studio-glass-menu z-10 flex min-w-[13rem] max-h-[calc(100dvh-6rem-env(safe-area-inset-bottom,0px))] overflow-y-auto overscroll-contain flex-col gap-1 rounded-2xl bg-white text-slate-900 mx-auto max-w-md p-2 shadow-xl ring-1 ring-black/5 animate-[radialpop_120ms_ease-out]`}
     >
       {onClose && <MenuHeader title={t("studio.three_d.kameralar")} close={onClose} />}
       {showViews && (
@@ -95,32 +91,32 @@ export function CameraList({ onClose, place, onPick, panorama, cameraStation, vi
             const active = free && view === v;
             const Icon = VIEW_ICONS[v];
             return (
-              <button key={v} type="button" onClick={() => onView(v)} aria-pressed={active} className="flex min-h-16 flex-col items-center justify-center gap-1 rounded-xl bg-slate-100 px-1 py-2 text-xs font-semibold text-brand aria-pressed:bg-brand aria-pressed:text-white">
-                <span className={badge(active)}><Icon className="w-4 h-4" aria-hidden /></span>
+              <button key={v} type="button" onClick={() => onView(v)} aria-pressed={active} className="flex min-h-16 flex-col items-center justify-center gap-1 rounded-xl px-1 py-2 text-xs font-semibold">
+                <span className={badge}><Icon className="w-4 h-4" aria-hidden /></span>
                 {t(VIEW_LABEL_KEYS[v])}
               </button>
             );
           })}
         </div>
       )}
-      <div role="group" aria-label={t("studio.lib.camera.guruh_rasm")} className="flex flex-col">
+      <div role="group" aria-label={t("studio.lib.camera.guruh_rasm")} className="flex flex-col gap-1">
         <p aria-hidden className={title}>{t("studio.lib.camera.guruh_rasm")}</p>
-        <button type="button" onClick={onSnapshot} className={row(false)}>
-          <span className={badge(false)}><Camera className="w-4 h-4" aria-hidden /></span>
+        <button type="button" onClick={onSnapshot} className={row}>
+          <span className={badge}><Camera className="w-4 h-4" aria-hidden /></span>
           {t("studio.lib.camera.shu_korinish")}
         </button>
         {/* Straight to the render (mobile brief 2026-12-05): it was four taps away — the list, the
             360 camera, the Render button under it, then the sheet's button. This row stands at the
             360 camera and opens the sheet; the 360 row below stays for looking round without one. */}
-        <button type="button" onClick={onRender} data-testid="camera-list-render" className={row(false)}>
-          <span className={badge(false)}><Sparkles className="w-4 h-4" aria-hidden /></span>
+        <button type="button" onClick={onRender} data-testid="camera-list-render" className={row}>
+          <span className={badge}><Sparkles className="w-4 h-4" aria-hidden /></span>
           {t("render.nomi")}
           <span className="ml-auto rounded-full bg-brand/10 px-2 py-0.5 text-[11px] font-semibold leading-none">
             {t("render.bir_kredit")}
           </span>
         </button>
-        <button type="button" onClick={() => onPick(null)} title={cameraLabel(c360)} aria-pressed={panorama} className={row(panorama)}>
-          <span className={badge(panorama)}>{c360.badge}</span>
+        <button type="button" onClick={() => onPick(null)} title={cameraLabel(c360)} aria-pressed={panorama} className={row}>
+          <span className={badge}>{c360.badge}</span>
           {cameraTitle(c360)}
         </button>
         <div className="flex flex-wrap items-center gap-1.5 pl-2 pr-1">
@@ -135,9 +131,7 @@ export function CameraList({ onClose, place, onPick, panorama, cameraStation, vi
                 title={cameraLabel(c)}
                 aria-label={cameraLabel(c)}
                 aria-pressed={active}
-                className={`h-11 w-11 shrink-0 rounded-full text-[13px] font-bold transition-colors ${
-                  active ? "bg-brand text-white" : "bg-brand/10 text-brand hover:bg-brand/15"
-                }`}
+                className="h-11 w-11 shrink-0 rounded-full text-[13px] font-semibold"
               >
                 {c.badge}
               </button>
@@ -177,7 +171,7 @@ export function CameraBar(p: CameraBarProps) {
           <button
             type="button"
             onClick={() => p.onPick(p.cameraStation)}
-            className={`${hide} px-2 min-[420px]:px-4 h-11 rounded-full bg-white/95 text-brand text-[12px] min-[420px]:text-[13px] font-bold shadow-lg ring-1 ring-black/5 flex items-center gap-2 whitespace-nowrap`}
+            className={`${hide} px-2 min-[420px]:px-4 h-11 rounded-full studio-surface-button studio-surface-icon text-[12px] min-[420px]:text-[13px] font-semibold flex items-center gap-2 whitespace-nowrap`}
           >
             <span className="hidden min-[420px]:inline" aria-hidden="true">←</span>
             {p.panorama ? t("render.kadr.exit_360") : t("render.kadr.exit_camera")}
@@ -187,9 +181,10 @@ export function CameraBar(p: CameraBarProps) {
         {p.panorama && (
           <button
             onClick={p.onRender360}
+            data-glass-selected="true"
             title={t("render.sarlavha")}
             aria-label={t("render.nomi_aria")}
-            className={`${hide} pl-2 min-[420px]:pl-3.5 pr-2 h-11 rounded-full bg-brand text-white text-[12px] min-[420px]:text-[13px] font-bold shadow-lg ring-1 ring-brand/40 flex items-center gap-1.5 whitespace-nowrap`}
+            className={`${hide} pl-2 min-[420px]:pl-3.5 pr-2 h-11 rounded-full studio-surface-button studio-surface-icon text-[12px] min-[420px]:text-[13px] font-semibold flex items-center gap-1.5 whitespace-nowrap`}
           >
             <Sparkles className="hidden min-[420px]:inline w-4 h-4" aria-hidden />
             {t("render.nomi")}
@@ -233,7 +228,7 @@ export function CameraBar(p: CameraBarProps) {
           <button
             onClick={p.onOpenGallery}
             title={t("render.saqlangan")}
-            className={`${hide} px-4 h-12 rounded-full bg-white/95 text-brand text-[13px] font-bold shadow-lg ring-1 ring-black/5 flex items-center gap-1.5 whitespace-nowrap`}
+            className={`${hide} px-4 h-12 rounded-full studio-surface-button text-[13px] font-semibold flex items-center gap-1.5 whitespace-nowrap`}
           >
             {t("render.renderlarim")}
             <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-brand text-white text-[11px] leading-5 text-center">
@@ -247,15 +242,13 @@ export function CameraBar(p: CameraBarProps) {
             {/* Portrait or landscape. Both framings of the same view — the
                 horizontal angle is fixed, so switching turns the picture
                 rather than cropping the room out of its sides. */}
-            <div className={`${hide} flex items-center rounded-full bg-white/95 shadow-lg ring-1 ring-black/5 overflow-hidden`}>
+            <div className={`${hide} flex items-center gap-1`}>
               {RENDER_ASPECTS.map((a) => (
                 <button
                   key={a.label}
                   onClick={() => p.onAspect(a)}
                   aria-pressed={p.aspect.label === a.label}
-                  className={`px-2.5 h-12 text-[12px] font-bold transition-colors ${
-                    p.aspect.label === a.label ? 'bg-brand text-white' : 'text-brand'
-                  }`}
+                  className="studio-surface-button rounded-full px-2.5 h-12 text-[12px] font-semibold"
                 >
                   {a.label}
                 </button>
@@ -263,8 +256,9 @@ export function CameraBar(p: CameraBarProps) {
             </div>
             <button
               onClick={p.onRenderStill}
+              data-glass-selected="true"
               title={`${p.aspect.width} x ${p.aspect.height}`}
-              className={`${hide} pl-3.5 pr-4 h-12 rounded-full bg-brand text-white text-[13px] font-bold shadow-lg ring-1 ring-brand/40 flex items-center gap-1.5 whitespace-nowrap`}
+              className={`${hide} pl-3.5 pr-4 h-12 rounded-full studio-surface-button studio-surface-icon text-[13px] font-semibold flex items-center gap-1.5 whitespace-nowrap`}
             >
               <Camera className="w-4 h-4" aria-hidden />
               {t("render.kadr.olish")}

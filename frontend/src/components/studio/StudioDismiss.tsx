@@ -37,8 +37,8 @@ export function MenuHeader({ title, close }: { title: string; close(): void }) {
 
 // Keep the target mounted until click, including on touch screens. No
 // pointer event from the dismissing gesture should reach OrbitControls.
-export function MenuBackdrop({ close }: { close(): void }) {
-  return <div data-studio-popup="" aria-hidden="true" className="fixed inset-0 z-[1] touch-none bg-black/25 pointer-events-auto"
+export function MenuBackdrop({ close, dim = true }: { close(): void; dim?: boolean }) {
+  return <div data-studio-popup="" aria-hidden="true" className={`fixed inset-0 z-[1] touch-none pointer-events-auto ${dim ? "bg-black/25" : ""}`}
     onMouseDown={e => e.stopPropagation()} onPointerDown={e => e.stopPropagation()} onPointerUp={e => e.stopPropagation()}
     onClick={e => { e.stopPropagation(); close() }} />
 }

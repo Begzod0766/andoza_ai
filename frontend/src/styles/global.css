@@ -1,3 +1,5 @@
+@import "../components/studio/StudioSurfaceMenu.css";
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -477,6 +479,13 @@
 .bg-paper {
   background-color: var(--color-app-bg);
 }
+
+/* The 3D canvas owns the scene; any exposed viewport edge uses its dark sky tone. */
+:root:has([data-studio-viewport='3d']) {
+  --color-app-bg: #0c2231;
+  background-color: var(--color-app-bg);
+}
+
 /* Unlayered like .bg-paper, so they win over a stray text-neutral-* on the element. */
 .text-on-app {
   color: var(--color-on-app);
@@ -583,12 +592,4 @@ body:has(.studio-no-select):has([role="dialog"]:not([aria-hidden="true"]), [data
 }
 @media (prefers-reduced-motion: reduce) {
   .studio-panel, .studio-panel button { animation: none !important; transition: none !important; }
-}
-
-.studio-toolbar > button, .studio-toolbar > .relative > button:first-child {
-  box-shadow: none;
-}
-.studio-toolbar > button:hover, .studio-toolbar > .relative > button:first-child:hover {
-  outline: 2px solid rgb(66 106 253 / .32);
-  outline-offset: -3px;
 }

@@ -35,8 +35,7 @@ export const floorSavesChase = (d: PipeDelta | "current") => d !== "current" && 
 /** A saving is green, the rest neutral. */
 const saves = (d: PipeDelta) => (d.uzs ?? d.m) < 0;
 
-const pill = (on: boolean) =>
-  `h-9 rounded-full border px-2 text-[12px] font-medium ${on ? "border-[#2E5BFF] bg-[#2E5BFF] text-white" : "border-black/15 text-[#111827]"}`;
+const pill = "studio-surface-button h-9 rounded-full px-2 text-[12px] font-medium";
 
 /**
  * A choice's so'm difference as the card shows it under the choice (the owner, 2026-11-29: the metres and the
@@ -124,7 +123,7 @@ export function PipeCardBody({ sel }: { sel: PipeSel }) {
       <div {...swipe} className="flex touch-none items-center justify-between gap-2">
         <p style={{ margin: 0, fontSize: 13, fontWeight: 700, color: "#111827" }}>{title}</p>
         <button type="button" aria-label={t("common.yopish")} onPointerDown={() => { pressedOn.current = sel; tapNote("card-x-press", sel.key); }} onClick={close}
-          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[16px] leading-none text-[#6B7280]">✕</button>
+          className="studio-surface-button flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[16px] leading-none">✕</button>
       </div>
       {way.kind !== "none" && <div className="flex flex-col gap-1">
         <span className="text-[11px] font-semibold text-[#6B7280]">{t(`${K}.way`)}</span>
@@ -132,7 +131,7 @@ export function PipeCardBody({ sel }: { sel: PipeSel }) {
           <span className="text-[11px] text-[#9CA3AF]">{t(`${K}.one_way_door`)}</span>
         ) : (
           <>
-            <button type="button" onClick={onWay} className={`${pill(false)} self-start`}>
+            <button type="button" onClick={onWay} className={`${pill} self-start`}>
               {t(`${K}.${way.kind === "other" ? "other_way" : "way_back"}`)}
             </button>
             <Delta d={way.delta} id="delta-way" />
@@ -169,7 +168,7 @@ function ChipRow({ label, name, items, onPick }: {
       <div className="grid gap-1.5" style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}>
         {items.map(({ k, text, d, note }) => (
           <div key={k} className="flex min-w-0 flex-col items-stretch gap-0.5 text-center">
-            <button type="button" aria-pressed={d === "current"} className={pill(d === "current")}
+            <button type="button" aria-pressed={d === "current"} className={pill}
               onClick={() => d !== "current" && onPick(k, d)}>{text}</button>
             {d !== "current" && <Delta d={d} id={`delta-${name}-${k}`} />}
             {note && <span data-testid={`note-${name}-${k}`} className="text-[10px] text-[#6B7280]">{note}</span>}

@@ -50,7 +50,7 @@ describe('UndoRedoButtons', () => {
     render(<UndoRedoButtons floating />)
     for (const b of [undo(), redo()]) {
       expect(b.className).toMatch(/\bh-11\b/)
-      expect(b.className).toMatch(/\bshadow-md\b/)
+      expect(b).toHaveClass("studio-surface-button")
     }
   })
 })

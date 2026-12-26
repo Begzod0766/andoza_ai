@@ -22,23 +22,40 @@ function showMenu() {
       ] },
     ] },
   ]
-  render(<StudioSurfaceMenu surface="wall" items={items} onClose={onClose} onDismiss={onDismiss} openOn="paint" />)
+  render(<StudioSurfaceMenu surface="wall" items={items} onClose={onClose} onDismiss={onDismiss} />)
   return { apply, applyAll, openPanel, onClose, onDismiss }
 }
 
 beforeEach(() => useLastChoiceStore.setState({ choices: {} }))
 
 describe('StudioSurfaceMenu', () => {
-  it('keeps categories accessible while navigating nested options', () => {
-    const { openPanel, onClose } = showMenu()
-    const categories = within(screen.getByRole('group'))
-    expect(categories.getByRole('button', { name: 'Rang' })).toHaveAttribute('aria-expanded', 'true')
-    expect(screen.getByRole('button', { name: 'Krem' })).toBeVisible()
-    fireEvent.click(categories.getByRole('button', { name: 'Kafel' }))
+  it('replaces the categories with options in the same scroll container', () => {
+    const { onDismiss } = showMenu()
+    const column = screen.getByRole('group')
+    expect(within(column).getByRole('button', { name: 'Rang' })).toBeVisible()
+    expect(within(column).queryByRole('button', { name: 'Krem' })).not.toBeInTheDocument()
+
+    fireEvent.click(within(column).getByRole('button', { name: 'Rang' }))
+    expect(screen.getByRole('group', { name: 'Rang' })).toBe(column)
+    expect(within(column).getByRole('button', { name: 'Krem' })).toBeVisible()
+    expect(within(column).queryByRole('button', { name: 'Kafel' })).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Orqaga' }))
+    expect(within(column).getByRole('button', { name: 'Kafel' })).toBeVisible()
+    expect(onDismiss).not.toHaveBeenCalled()
+  })
+
+  it('returns through nested options before dismissing the root menu', () => {
+    const { openPanel, onClose, onDismiss } = showMenu()
+    fireEvent.click(screen.getByRole('button', { name: 'Kafel' }))
     fireEvent.click(screen.getByRole('button', { name: '60 × 60' }))
-    expect(categories.getByRole('button', { name: 'Kafel' })).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.queryByRole('button', { name: 'Rang' })).not.toBeInTheDocument()
     fireEvent.keyDown(window, { key: 'Escape' })
     expect(screen.getByRole('button', { name: '60 × 60' })).toBeVisible()
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.getByRole('button', { name: 'Kafel' })).toBeVisible()
+    expect(onDismiss).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Kafel' }))
     fireEvent.click(screen.getByRole('button', { name: '60 × 60' }))
     fireEvent.click(screen.getByRole('button', { name: 'Katalog' }))
     expect(openPanel).toHaveBeenCalledOnce()
@@ -47,6 +64,7 @@ describe('StudioSurfaceMenu', () => {
 
   it('applies one swatch on the first tap and applies it to all walls on the second', () => {
     const { apply, applyAll, onClose } = showMenu()
+    fireEvent.click(screen.getByRole('button', { name: 'Rang' }))
     const swatch = screen.getByRole('button', { name: 'Krem' })
     fireEvent.click(swatch)
     fireEvent.click(swatch)

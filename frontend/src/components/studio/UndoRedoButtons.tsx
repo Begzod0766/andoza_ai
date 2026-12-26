@@ -12,7 +12,7 @@ export function UndoRedoButtons({ floating = false, disabled = false }: { floati
   const { t } = useTranslation();
   const { canUndo, canRedo } = useRoomHistory();
   const cls = floating
-    ? "w-11 h-11 rounded-full bg-card/95 text-ink shadow-md ring-1 ring-line backdrop-blur flex items-center justify-center flex-shrink-0 transition-colors hover:bg-card-soft disabled:text-ink-muted disabled:opacity-60"
+    ? "w-11 h-11 rounded-full studio-surface-button studio-surface-icon flex items-center justify-center flex-shrink-0"
     : "w-10 h-10 rounded-full bg-card-soft text-ink flex items-center justify-center flex-shrink-0 transition-colors hover:bg-line disabled:opacity-35 disabled:hover:bg-card-soft";
   return (
     <div className="flex items-center gap-1 flex-shrink-0">

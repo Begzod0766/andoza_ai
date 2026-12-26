@@ -151,20 +151,7 @@ export const SwapButtons = memo(function SwapButtons({ W, D, H }: { W: number; D
                 // Drei's DOM portal can still receive a tap while the lock takes effect.
                 if (!useViewLockStore.getState().locked) swapAdjacentElements(wId, e1Id, e2Id);
               }}
-              style={{
-                width: "32px",
-                height: "32px",
-                borderRadius: "50%",
-                border: "1px solid rgba(0,0,0,0.14)",
-                background: "rgba(255,255,255,0.90)",
-                cursor: "pointer",
-                fontSize: "16px",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                boxShadow: "0 2px 8px rgba(0,0,0,0.18)",
-                userSelect: "none",
-              }}
+              className="studio-surface-button grid size-8 select-none place-items-center rounded-full text-base"
             >
               ⇄
             </button>

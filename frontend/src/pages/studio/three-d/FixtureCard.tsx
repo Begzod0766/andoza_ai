@@ -42,8 +42,7 @@ export function fixtureHoldItem(sel: FixtureSel, t: TFunction): { label: string;
   };
 }
 
-const pill = (on: boolean) =>
-  `h-9 rounded-full border px-3 text-[12px] font-medium ${on ? "border-[#2E5BFF] bg-[#2E5BFF] text-white" : "border-black/15 text-[#111827]"}`;
+const pill = "studio-surface-button h-9 rounded-full px-3 text-[12px] font-medium";
 const pick = "h-9 rounded-full border border-black/15 bg-white px-2 text-[12px] text-[#111827]";
 
 /**
@@ -74,7 +73,7 @@ export function FixtureCardBody({ sel }: { sel: FixtureSel }) {
           {(["water", "electric"] as const).map((k) => {
             const on = (isElectricRail(rail) ? "electric" : "water") === k;
             return (
-              <button key={k} type="button" aria-pressed={on} onClick={() => !on && setKind(rail.id, k)} className={pill(on)}>
+              <button key={k} type="button" aria-pressed={on} onClick={() => !on && setKind(rail.id, k)} className={pill}>
                 {t(k === "water" ? "studio.santexnika.rail_water" : "studio.santexnika.rail_electric")}
               </button>
             );

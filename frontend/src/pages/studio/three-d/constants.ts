@@ -1,5 +1,4 @@
 import { DOOR_JAMB_DEPTH_MM } from "@/lib/newRoomFromWall";
-import type { CSSProperties } from "react";
 
 /**
  * Module-level constants, lookup tables and small type aliases shared across
@@ -108,65 +107,7 @@ export const ELECTRICAL_DIMS: Record<string, { w: number; h: number }> = {
 export const noRaycast = () => {}
 
 
-// ─── Add-room "+" buttons shown around the room in top-down view ──────────────
-
-export const ADD_ROOM_BTN_STYLE: CSSProperties = {
-  width: '44px',
-  height: '44px',
-  borderRadius: '50%',
-  border: '2.5px solid #1E40AF',
-  background: 'rgba(255,255,255,0.92)',
-  cursor: 'pointer',
-  fontSize: '22px',
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'center',
-  boxShadow: '0 2px 12px rgba(0,0,0,0.22)',
-  color: '#1E40AF',
-  fontWeight: 'bold',
-  userSelect: 'none',
-  lineHeight: 1,
-};
-
-
 export type RoomSide = 'north' | 'south' | 'east' | 'west';
-
-
-// ─── Sibling rooms (top view floor plan) ──────────────────────────────────────
-// Renders the apartment's other rooms as flat clickable outlines beside the
-// active room. Data and navigation come in as props: router/query contexts
-// don't bridge into the R3F Canvas tree.
-
-export const SIBLING_LABEL_STYLE: CSSProperties = {
-  padding: '4px 12px',
-  borderRadius: 999,
-  border: '1px solid #E5E0D5',
-  background: 'rgba(255,255,255,0.92)',
-  color: '#4A4438',
-  fontSize: 12,
-  fontWeight: 600,
-  whiteSpace: 'nowrap',
-  cursor: 'pointer',
-  boxShadow: '0 1px 4px rgba(0,0,0,0.12)',
-};
-
-
-export const SIBLING_DELETE_STYLE: CSSProperties = {
-  width: 22,
-  height: 22,
-  borderRadius: 999,
-  border: '1px solid #FECACA',
-  background: 'rgba(255,255,255,0.92)',
-  color: '#DC2626',
-  fontSize: 12,
-  fontWeight: 700,
-  lineHeight: 1,
-  cursor: 'pointer',
-  boxShadow: '0 1px 4px rgba(0,0,0,0.12)',
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'center',
-};
 
 
 // Flat approximation of each floor finish — the real per-type PBR textures
