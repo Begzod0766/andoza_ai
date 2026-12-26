@@ -10,6 +10,7 @@ import { clonePlasterMapsFor, PLASTER_NORMAL_SCALE, plasterMapsReady, subscribeP
 import { createOboyTexture } from "@/lib/oboyPatterns";
 import type { OboyPatternId } from "@/lib/oboyPatterns";
 import { resolveElementPositions } from "@/lib/wallPositions";
+import { subtractRectangles } from "@/lib/subtractRectangles";
 import { requestSharedTexture, peekSharedTexture } from "@/lib/sharedWallTexture";
 import { wallpaperAnisotropy, wallpaperOnBeforeCompile, wallpaperProgramKey } from "@/lib/wallpaperSampling";
 import { liveOpeningDrag, withLiveDrag, type LiveOpeningDrag } from "@/lib/liveOpeningDrag";
@@ -630,7 +631,6 @@ export const Wall = memo(function Wall({ wallId, length, height, thickness, cove
   );
 
   const segments = useMemo(() => {
-    const segs: Seg[] = [];
     const s = 1 / 1000;
 
     function makeSeg(
@@ -678,66 +678,20 @@ export const Wall = memo(function Wall({ wallId, length, height, thickness, cove
       return { px, py, pz, ry, pw, ph, uOffset, uRepeat, vRepeat, startMm: texStartMm, startYm }
     }
 
-    if (resolvedElements.length === 0) {
-      segs.push(makeSeg(
-        cx, height / 2, cz,
-        axis === 'X' ? length : thickness,
-        height,
-        axis === 'Z' ? length : thickness,
-        0,
-      ));
-      return segs;
-    }
-
-    const sorted = [...resolvedElements].sort((a, b) => a.position - b.position);
-    let cursor = 0;
-
-    for (const el of sorted) {
-      const elLeft = el.position;
-      const elRight = el.position + el.width;
-      const elTop = el.sill_height + el.height;
-
-      if (elLeft > cursor) {
-        const segW = (elLeft - cursor) * s;
-        const offset = ((cursor + elLeft) / 2 - length * 500) * s;
-        segs.push(axis === 'X'
-          ? makeSeg(cx + offset, height / 2, cz, segW, height, thickness, cursor)
-          : makeSeg(cx, height / 2, cz + offset, thickness, height, segW, cursor));
-      }
-
-      const elTopM = elTop * s;
-      if (elTopM < height) {
-        const panH = height - elTopM;
-        const panCY = elTopM + panH / 2;
-        const offset = ((elLeft + elRight) / 2 - length * 500) * s;
-        const panW = el.width * s;
-        segs.push(axis === 'X'
-          ? makeSeg(cx + offset, panCY, cz, panW, panH, thickness, elLeft)
-          : makeSeg(cx, panCY, cz + offset, thickness, panH, panW, elLeft));
-      }
-
-      if (el.sill_height > 0) {
-        const silH = el.sill_height * s;
-        const offset = ((elLeft + elRight) / 2 - length * 500) * s;
-        const panW = el.width * s;
-        segs.push(axis === 'X'
-          ? makeSeg(cx + offset, silH / 2, cz, panW, silH, thickness, elLeft)
-          : makeSeg(cx, silH / 2, cz + offset, thickness, silH, panW, elLeft));
-      }
-
-      cursor = elRight;
-    }
-
-    const totalMM = length * 1000;
-    if (cursor < totalMM) {
-      const segW = (totalMM - cursor) * s;
-      const offset = ((cursor + totalMM) / 2 - length * 500) * s;
-      segs.push(axis === 'X'
-        ? makeSeg(cx + offset, height / 2, cz, segW, height, thickness, cursor)
-        : makeSeg(cx, height / 2, cz + offset, thickness, height, segW, cursor));
-    }
-
-    return segs;
+    const holes = [...resolvedElements].sort((a, b) => a.position - b.position).map((el) => ({
+      x0: el.position, x1: el.position + el.width,
+      y0: el.sill_height, y1: el.sill_height + el.height,
+    }));
+    return subtractRectangles({ x0: 0, x1: length * 1000, y0: 0, y1: height * 1000 }, holes)
+      .map(({ x0, x1, y0, y1 }) => {
+        const offset = (x0 + x1) * s / 2 - length / 2;
+        const centerY = (y0 + y1) * s / 2;
+        const width = (x1 - x0) * s;
+        const segmentHeight = (y1 - y0) * s;
+        return axis === 'X'
+          ? makeSeg(cx + offset, centerY, cz, width, segmentHeight, thickness, x0)
+          : makeSeg(cx, centerY, cz + offset, thickness, segmentHeight, width, x0);
+      });
   }, [resolvedElements, length, height, thickness, axis, cx, cz, innerFaceDir]);
 
   // A wall tiled to a height (lib/tileBand): its pieces are cut at the tile line, tile below and
