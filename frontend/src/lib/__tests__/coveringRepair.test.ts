@@ -20,6 +20,22 @@ function state(coverings: Record<string, WallCovering>): DesignState {
 }
 
 describe('repairDesignState', () => {
+  it('opens a floor-only room without losing its chosen material', () => {
+    const saved = { floorType: 'tile', floorConfigured: true, floorTexture: 'tile.jpg' } as const
+    const out = repairDesignState(saved)
+    expect(out).toMatchObject(saved)
+    expect(out.wallCoverings.ALL).toEqual(DEFAULT_DESIGN_STATE.wallCoverings.ALL)
+    expect(saved).not.toHaveProperty('wallCoverings')
+  })
+
+  it('keeps an individual wall when an older record lacks the ALL entry', () => {
+    const saved = { wallCoverings: { B: tex(1, 1) } } as unknown as DesignState
+    const out = repairDesignState(saved)
+    expect(out.wallCoverings.B).toEqual(saved.wallCoverings.B)
+    expect(out.wallCoverings.ALL).toEqual(DEFAULT_DESIGN_STATE.wallCoverings.ALL)
+    expect(out.floorType).toBe(DEFAULT_DESIGN_STATE.floorType)
+  })
+
   it('leaves a sane covering exactly as it was', () => {
     const covering = tex(1 / 2.4, 1)
     expect(repairDesignState(state({ ALL: covering })).wallCoverings.ALL).toEqual(covering)
