@@ -31,12 +31,11 @@ import { focusFraming } from "@/lib/focusFraming";
 import { RoomSwitchCamera } from "./RoomSwitchCamera";
 import { OpeningLeaves } from "@/components/studio/DoorLeaves";
 import { ViewLockGate } from "./ViewLockGate";
-import { Canvas, useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
+import { StudioCanvas } from "./StudioCanvas";
+import { useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
 import {
   OrbitControls,
   PerformanceMonitor,
-  AdaptiveDpr,
-  AdaptiveEvents,
   Grid,
 } from "@react-three/drei";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
@@ -902,7 +901,8 @@ export function ThreeDCanvasScene({
         if (glAttempt === 0) setTimeout(() => setGlAttempt(1), 150);
       }}
     >
-    <Canvas
+    <StudioCanvas
+      adaptive={glAttempt === 0 && !paused && !panorama && cameraStation == null}
       frameloop={paused ? "never" : "always"}
       shadows="soft"
       camera={{ position: initCam.position, fov: CAMERA_FOV, near: 0.1, far: 60 }}
@@ -952,9 +952,6 @@ export function ThreeDCanvasScene({
       {/* The lamps wear the daylight gain beside the calibrated daylight rig and their
           full strength when they are the only light (see ./lampGain). */}
       <LampGainContext.Provider value={sceneLightOn ? ROOM_DAYLIGHT_LAMP_GAIN : 1}>
-      {/* Drop resolution during interaction, restore at rest */}
-      <AdaptiveDpr />
-      <AdaptiveEvents />
       <KeepAutoClear />
       <DevSceneHandle />
       {/* Return the WebGL context slot immediately on tab switches */}
@@ -1482,7 +1479,7 @@ export function ThreeDCanvasScene({
         <FirstFrame onDrawn={onSceneDrawn} />
       </Suspense>
       </LampGainContext.Provider>
-    </Canvas>
+    </StudioCanvas>
     </CanvasErrorBoundary>
     {/* Up until the first frame, so the router's pill flows into it with no blank gap; not over
         the boundary's «3D ochilmadi» card once WebGL has failed. */}

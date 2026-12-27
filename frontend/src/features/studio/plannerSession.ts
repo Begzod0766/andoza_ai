@@ -13,6 +13,8 @@ import { machineHalf, machineSize, nearestFreeWasher, riserTaken, washerBox } fr
 import { fixtureFloor } from '@/lib/spaceObstacles'
 import type { Choice, PlannerInput, PlannerItem, Pose } from '@/lib/spacePlanner'
 import { placedFurnitureBoxes, placementGeometry } from './nextFurnitureSpot'
+import { measuredFootprints } from './furnitureNudge'
+import { ceilingElevationMm, isOnCeiling } from '@/lib/furnitureMount'
 
 type Room = ReturnType<typeof useRoomStore.getState>
 type Layout = Pick<Room, 'furniture' | 'lights' | 'washers'>
@@ -26,19 +28,41 @@ export function plannerSession(s: Room) {
   const overhead: PlannerInput['overhead'] = []
   const items: PlannerItem[] = []
   const pinned = new Set<string>()
-  const boxes = placedFurnitureBoxes(s)
+  const measured = new Map<string, ReturnType<typeof measuredFootprints.get>>()
+  // Measure every visible instance, including tabletop children and wall/ceiling obstacles.
+  const boxes = placedFurnitureBoxes(s).map(b => {
+    const f = s.furniture.find(f => b.id === f.id)!
+    const row = s.catalogFurniture.find(c => c.id === f.furniture_id)
+    const local = s.userFurniture.find(u => u.id === f.furniture_id)?.sizeM
+      ?? FURNITURE_CATALOG.find(c => c.id === f.furniture_id)?.sizeM
+    const hasW = !!(f.lengthCm || row?.footprint_w || local?.w)
+    const hasD = !!(row?.footprint_d || local?.d)
+    const hasH = !!(row?.height_cm || local?.h)
+    // GLB bounds already include the instance scale, cut length and yaw. Only
+    // substitute missing dimensions so catalogue lengths are never scaled twice.
+    const size = measuredFootprints.get(f.id)
+    if (!hasW || !hasD || !hasH) measured.set(f.id, size)
+    const k = f.scaleOverride ?? 1
+    const catalogOnly = row && !row.glb_url && !local ? row : undefined
+    const w = catalogOnly?.footprint_w && !f.lengthCm ? catalogOnly.footprint_w * k / 100
+      : hasW ? b.w : size?.hw ? size.hw * 2 : 0.6 * k
+    const d = catalogOnly?.footprint_d ? catalogOnly.footprint_d * k / 100
+      : hasD ? b.d : size?.hd ? size.hd * 2 : 0.6 * k
+    // Keep the real height for fit checks even if Studio scales a tall model down for display.
+    const h = hasH ? Math.max(((row?.height_cm ?? 0) / 100 || local?.h || 0) * k, b.h ?? 0)
+      : size?.naturalH || size?.h || b.h || 0.8
+    const y0 = isOnCeiling(f) ? ceilingElevationMm(h * 1000, s.ceilingHeight) / 1000 : b.y0
+    const estimated = !(hasW || size?.hw) || !(hasD || size?.hd) || !(hasH || size?.h)
+    return { ...b, f, row, w, d, h, y0, estimated }
+  })
   const sinks = s.washers.filter(m => !isHidden(m) && m.kind === 'kitchen_sink')
   const builtIn = new Set<string>()
   for (const b of boxes) {
-    const f = s.furniture.find(f => b.id === f.id)!
+    const { f, row, w, d } = b
     if (f.tabletop) continue
-    const row = s.catalogFurniture.find(c => c.id === f.furniture_id)
     const name = b.name || f.name || i18n.t('ai.qism_mebel')
     const role = /gilam|rug|carpet|kovrolin/i.test(row?.category ?? '') ? 'rug'
       : isKitchenSet(name) ? 'kitchen_set' : placementRole(b.role ?? inferRole(row?.category, name), name)
-    const k = f.scaleOverride ?? 1
-    const w = b.w || (row?.footprint_w ? row.footprint_w / 100 : 0.6) * k
-    const d = b.d || (row?.footprint_d ? row.footprint_d / 100 : 0.6) * k
     const rect = { x: b.x / 1000, z: b.y / 1000, rotation: b.rotation, w, d }
     if (b.hung) { overhead.push({ rect, bottom: b.y0 ?? 0 }); continue }
     const id = 'piece-' + f.id
@@ -48,13 +72,12 @@ export function plannerSession(s: Room) {
         if (sink && overlaps(rect, sink, 0)) builtIn.add(m.id)
       }
     }
-    const linked = s.furniture.filter(child => child.tabletop?.id === f.id && !isHidden(child))
+    const linked = boxes.filter(child => child.f.tabletop?.id === f.id)
     // A display-only ceiling fit must not silently make a physically oversized product fit.
-    const h = Math.max((row?.height_cm ?? 0) * k / 100, b.h ?? 0.8, ...linked.map(child =>
-      (child.elevationMm ?? 0) / 1000 + (boxes.find(box => box.id === child.id)?.h ?? 0.8)))
-    const estimated = row ? !(row.footprint_w && row.footprint_d && row.height_cm)
-      : !s.userFurniture.some(u => u.id === f.furniture_id && u.sizeM) && !FURNITURE_CATALOG.some(c => c.id === f.furniture_id)
-    const locked = ROLE_GROUP[role] === 'plumbing' || (role === 'kitchen_set' && !!sinks.length) || !!f.owned || linked.some(l => l.owned)
+    const h = Math.max(b.h,
+      ...linked.map(child => (child.y0 ?? 0) + child.h))
+    const estimated = b.estimated || linked.some(child => child.estimated)
+    const locked = ROLE_GROUP[role] === 'plumbing' || (role === 'kitchen_set' && !!sinks.length) || !!f.owned || linked.some(l => l.f.owned)
     items.push({ id, rect, h, name, role, estimated, locked })
   }
   const taken = [...riserTaken(geometry, riser), ...s.towelRails.map(r => ({ ...r, halfMm: railHalf(r) }))]
@@ -110,6 +133,11 @@ export function plannerSession(s: Room) {
   // A background room load, a catalog resize or a door edited in a neighbouring room invalidates the preview.
   function current() {
     const now = useRoomStore.getState()
+    // A GLB may finish loading during a preview without changing the room store.
+    for (const [id, before] of measured) {
+      const after = measuredFootprints.get(id)
+      if (before?.hw !== after?.hw || before?.hd !== after?.hd || before?.h !== after?.h || before?.naturalH !== after?.naturalH) return false
+    }
     return now.roomId === s.roomId && now.furniture === s.furniture && now.washers === s.washers && now.lights === s.lights &&
       now.catalogFurniture === s.catalogFurniture && now.userFurniture === s.userFurniture && now.towelRails === s.towelRails &&
       now.ceilingHeight === s.ceilingHeight && now.plumbingRiser === s.plumbingRiser && now.designState === s.designState &&
