@@ -18,12 +18,16 @@ interface Props {
   items: RadialItem[]
   onClose: () => void
   onDismiss: (at?: { x: number; y: number }) => void
+  /** The top-level item the menu opens in: the stage says what a tap is for (Montaj: the electrics,
+   *  kitchen QA 2026-11-18 K6). Back leads to the whole list. */
+  openOn?: string
 }
 
-export function StudioSurfaceMenu({ surface, items, onClose, onDismiss }: Props) {
+export function StudioSurfaceMenu({ surface, items, onClose, onDismiss, openOn }: Props) {
   const { t } = useTranslation()
   const title = t(LABELS[surface])
-  const [path, setPath] = useState<string[]>([])
+  const [path, setPath] = useState<string[]>(() =>
+    openOn && items.some(item => item.key === openOn && item.children?.length) ? [openOn] : [])
   const [sheetOpen, setSheetOpen] = useState(false)
   const [bottom, setBottom] = useState(0)
   const scrim = useRef<HTMLDivElement>(null)

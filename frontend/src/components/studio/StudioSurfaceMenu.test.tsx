@@ -6,7 +6,7 @@ import { useLastChoiceStore } from '@/store/lastChoiceStore'
 
 const icon = <svg />
 
-function showMenu() {
+function showMenu(openOn?: string) {
   const apply = vi.fn()
   const applyAll = vi.fn()
   const openPanel = vi.fn()
@@ -22,7 +22,7 @@ function showMenu() {
       ] },
     ] },
   ]
-  render(<StudioSurfaceMenu surface="wall" items={items} onClose={onClose} onDismiss={onDismiss} />)
+  render(<StudioSurfaceMenu surface="wall" items={items} onClose={onClose} onDismiss={onDismiss} openOn={openOn} />)
   return { apply, applyAll, openPanel, onClose, onDismiss }
 }
 
@@ -71,5 +71,27 @@ describe('StudioSurfaceMenu', () => {
     expect(apply).toHaveBeenCalledOnce()
     expect(applyAll).toHaveBeenCalledOnce()
     expect(onClose).not.toHaveBeenCalled()
+  })
+
+  // Montaj: a wall tap is for the electrics (kitchen QA 2026-11-18, K6).
+  it("opens on the stage's item, and Back goes to the whole list", () => {
+    const { onDismiss } = showMenu('tile')
+    expect(screen.getByRole('group', { name: 'Kafel' })).toBeVisible()
+    expect(screen.getByRole('button', { name: '60 × 60' })).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Rang' })).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Orqaga' }))
+    expect(screen.getByRole('button', { name: 'Rang' })).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Kafel' })).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Orqaga' })).not.toBeInTheDocument()
+    expect(onDismiss).not.toHaveBeenCalled()
+  })
+
+  it('opens on the whole list when the item is not offered here', () => {
+    const { onDismiss } = showMenu('elektr')
+    expect(screen.getByRole('button', { name: 'Rang' })).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Orqaga' })).not.toBeInTheDocument()
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(onDismiss).toHaveBeenCalledOnce()
   })
 })

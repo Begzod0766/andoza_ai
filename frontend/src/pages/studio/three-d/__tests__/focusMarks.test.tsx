@@ -1,3 +1,4 @@
+import { StrictMode } from 'react'
 import { describe, it, expect } from 'vitest'
 import { render, screen, fireEvent, renderHook, act } from '@testing-library/react'
 import { FocusButton } from '../SiblingRoomLayout'
@@ -65,5 +66,26 @@ describe('a tap on a neighbouring room (2026-12-19)', () => {
     keepFocusOnNextSwitch()
     rerender({ id: 'r2' })
     expect(result.current[0]).toBe('r2')
+  })
+
+  // StudioPage takes the 3D page down while the next room loads, so the room opened gets a new page
+  // (flatViewAfterSwitch.test.tsx has the real one).
+  it.each([['', undefined], [' (StrictMode)', StrictMode]])('stays in the flat view on a new page too%s', (_, wrapper) => {
+    const first = renderHook(() => useRoomFocus('r1', ''), { wrapper })
+    act(() => first.result.current[1](null))
+    keepFocusOnNextSwitch()
+    first.unmount()
+    const second = renderHook(() => useRoomFocus('r2', ''), { wrapper })
+    expect(second.result.current[0]).toBeNull()
+    // Once: a room opened later, not by a tap on it, is shown alone again.
+    second.unmount()
+    expect(renderHook(() => useRoomFocus('r3', ''), { wrapper }).result.current[0]).toBe('r3')
+  })
+
+  it('hands a room shown alone over on a new page too', () => {
+    const first = renderHook(() => useRoomFocus('r1', ''))
+    keepFocusOnNextSwitch()
+    first.unmount()
+    expect(renderHook(() => useRoomFocus('r2', '')).result.current[0]).toBe('r2')
   })
 })
