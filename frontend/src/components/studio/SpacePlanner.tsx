@@ -78,13 +78,13 @@ export function SpacePlanner({ back, close, apply }: { back(): void; close(): vo
   const [session, setSession] = useState(read)
   const [locks, setLocks] = useState(session.pinned)
   const [result, setResult] = useState<PlannerResult>()
-  const [error, setError] = useState<'failed' | 'stale'>()
+  const [errorKey, setErrorKey] = useState<'planner.failed' | 'planner.stale'>()
   const [index, setIndex] = useState(0)
   const { input, model } = session
   const { items } = input
   const choices = result?.choices ?? []
   const choice = choices[index]
-  function reset() { setIndex(0); setResult(undefined); setError(undefined) }
+  function reset() { setIndex(0); setResult(undefined); setErrorKey(undefined) }
   function recalculate() {
     const fresh = read()
     reset()
@@ -107,7 +107,7 @@ export function SpacePlanner({ back, close, apply }: { back(): void; close(): vo
       worker?.terminate()
       import('@/lib/spacePlanner').then(({ planSpace }) => {
         if (active) setResult(planSpace(task))
-      }).catch(() => { if (active) setError('failed') })
+      }).catch(() => { if (active) setErrorKey('planner.failed') })
     }
     try {
       worker = new Worker(new URL('../../lib/spacePlanner.worker.ts', import.meta.url), { type: 'module' })
@@ -118,7 +118,7 @@ export function SpacePlanner({ back, close, apply }: { back(): void; close(): vo
     return () => { active = false; worker?.terminate() }
   }, [input, locks])
   function confirm() {
-    if (!session.current()) { setError('stale'); return }
+    if (!session.current()) { setErrorKey('planner.stale'); return }
     apply(session.project(choice, locks))
   }
   const { minX, minZ, maxX, maxZ } = model.box
@@ -131,8 +131,8 @@ export function SpacePlanner({ back, close, apply }: { back(): void; close(): vo
         <button type="button" aria-label={t('common.yopish')} className="grid size-11 shrink-0 place-items-center" onClick={close}><X size={20} /></button>
       </header>
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-1 pb-4">
-        {error ? <div role="alert" className="rounded-xl bg-amber-50 p-4 text-sm">
-          {t(error === 'failed' ? 'planner.failed' : 'planner.stale')}
+        {errorKey ? <div role="alert" className="rounded-xl bg-amber-50 p-4 text-sm">
+          {t(errorKey)}
           <button type="button" className="mt-2 block min-h-11 font-bold text-blue-700" onClick={recalculate}>{t('planner.retry')}</button>
         </div> : !result ? <p role="status" className="py-12 text-center text-sm text-slate-600">{t('planner.busy')}</p>
         : result.issue ? <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 text-sm leading-6" role="status">
@@ -189,7 +189,7 @@ export function SpacePlanner({ back, close, apply }: { back(): void; close(): vo
           </ol>
         </>}
       </div>
-      {choice && !error && <footer className="shrink-0 border-t border-slate-100 bg-white px-1 py-3">
+      {choice && !errorKey && <footer className="shrink-0 border-t border-slate-100 bg-white px-1 py-3">
         <button type="button" data-testid="planner-apply" onClick={confirm}
           className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-[#3158d5] px-2 py-3 text-sm font-semibold text-white">
           <Box size={18} />{t('planner.apply')}
