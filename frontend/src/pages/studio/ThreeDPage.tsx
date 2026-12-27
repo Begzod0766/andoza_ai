@@ -5,13 +5,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useDropHiddenSelection } from './three-d/useDropHiddenSelection';
 import { useFixtureSelection } from "@/features/studio/fixtureSelection";
 import { useScanHoldsTour } from './three-d/scanTourGate';
-import { CameraBar } from "./three-d/CameraBar";
-import { PhoneTopTools, showsResetView, useResetFitsHeader } from "./three-d/PhoneTopTools";
+import { SceneTopTools } from "./three-d/SceneTopTools";
+import { showsResetView, useResetFitsHeader } from "./three-d/PhoneTopTools";
 import { UndoRedoButtons } from "@/components/studio/UndoRedoButtons";
 import { useRoomMoveStore } from "@/store/roomMoveStore";
 import { nextNewRoomName } from "@/lib/defaultNames";
 import { useViewLockStore } from "@/store/viewLockStore";
-import { createPortal } from "react-dom";
 import { useOutletContext, useNavigate, useLocation } from "react-router-dom";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import type { WallAnchor } from "@/lib/newRoomFromWall";
@@ -812,34 +811,8 @@ export default function ThreeDPage() {
               for it to go (2026-09-28). The corner arc offers the same things
               and the sheet is still reachable from the design panel. */}
 
-          {/* Bottom-left: the cameras, the lock, "My renders" and the chosen
-              camera's Render — see CameraBar. */}
-          {/* The camera, AI designer and lock stand in the header row (spec 2026-12-01),
-              beside ? and ⋮; without a header slot to go into, at the top right of the view. */}
-          {!explore && !tourHidesFloating && (() => {
-            const tools = (
-              <PhoneTopTools
-                listOpen={cameraListOpen}
-                onToggleList={() => setCameraListOpen((open) => !open)}
-                onPick={enterCamera}
-                panorama={panorama}
-                cameraStation={cameraStation}
-                view={pickedView}
-                onView={pickView}
-                showViews={!moveRoomsOn}
-                onSnapshot={snapshotView}
-                onRender={renderFromList}
-                viewLocked={viewLocked}
-                onToggleLock={onToggleViewLock}
-                onOpenAi={() => setShowAiSheet(true)}
-                lockTourVariant={lockTourVariant}
-                onResetView={resetView}
-                resetInMenu={!resetFitsHeader}
-              />
-            );
-            return tabSlot ? createPortal(tools, tabSlot) : <div className="absolute right-3 top-3 z-30">{tools}</div>;
-          })()}
-          {!explore && !tourHidesFloating && <CameraBar
+          {!explore && !tourHidesFloating && <SceneTopTools
+            tabSlot={tabSlot}
             cameraSlot={cameraSlot}
             listOpen={cameraListOpen}
             onToggleList={() => setCameraListOpen((open) => !open)}
@@ -851,6 +824,12 @@ export default function ThreeDPage() {
             showViews={!moveRoomsOn}
             onSnapshot={snapshotView}
             onRender={renderFromList}
+            viewLocked={viewLocked}
+            onToggleLock={onToggleViewLock}
+            onOpenAi={() => setShowAiSheet(true)}
+            lockTourVariant={lockTourVariant}
+            onResetView={resetView}
+            resetInMenu={!resetFitsHeader}
             aspect={cameraAspect}
             onAspect={setCameraAspect}
             onRender360={() => { setRenderMode('render'); setShowRender(true); }}
