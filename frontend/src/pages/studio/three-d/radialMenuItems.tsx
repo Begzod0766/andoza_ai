@@ -107,7 +107,7 @@ export function buildRadialItems(r: NonNullable<RadialState>, deps: RadialDeps):
   return [...restore, ...front, ...rest];
 }
 
-type RadialDeps = {
+export type RadialDeps = {
     setSelectedWall: (id: string | null) => void;
     setActivePhase: (phase: PhaseKey) => void;
     setShowPanel: (show: boolean) => void;

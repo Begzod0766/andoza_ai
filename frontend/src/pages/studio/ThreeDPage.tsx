@@ -5,7 +5,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useDropHiddenSelection } from './three-d/useDropHiddenSelection';
 import { useFixtureSelection } from "@/features/studio/fixtureSelection";
 import { useScanHoldsTour } from './three-d/scanTourGate';
-import { nearestWallAlong } from "@/lib/furnitureMount";
 import { CameraBar } from "./three-d/CameraBar";
 import { PhoneTopTools, showsResetView, useResetFitsHeader } from "./three-d/PhoneTopTools";
 import { UndoRedoButtons } from "@/components/studio/UndoRedoButtons";
@@ -16,7 +15,7 @@ import { useViewLockStore } from "@/store/viewLockStore";
 import { createPortal } from "react-dom";
 import { useOutletContext, useNavigate, useLocation } from "react-router-dom";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
-import { wallAnchorOf, type WallAnchor } from "@/lib/newRoomFromWall";
+import type { WallAnchor } from "@/lib/newRoomFromWall";
 import { NewRoomSheet } from "@/components/studio/NewRoomSheet";
 import { requestViewCapture } from "./three-d/RoomCameras";
 import { plumbingDragOn, plumbingStageOn } from '@/lib/plumbingStageOn';
@@ -40,8 +39,6 @@ import { useApplyFinishAnalysis } from "@/components/studio/ScanFinishSection";
 import type { OpeningSel } from "@/components/studio/WallOpenings";
 import { useToast } from "@/components/ui/Toast";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
-import { listStudioWallpapers, type Wallpaper as WallpaperEntry } from "@/lib/api";
-import { resolveTargetWall } from "@/components/studio/design-panel/shared";
 import * as THREE from "three";
 import { roomExtents } from "@/lib/roomDims";
 import { sunPosition, dayOfYear, siteOf } from "@/lib/sunPosition";
@@ -60,9 +57,8 @@ import { SceneLighting, BrandedSky } from "./three-d/SceneEnvironment";
 import { RoomScene } from "./three-d/RoomShell";
 import { useExclusiveSelection } from "./three-d/useExclusiveSelection";
 import { useSurfaceRadialMenu } from "./three-d/useSurfaceRadialMenu";
-import { buildRadialItems } from "./three-d/radialMenuItems";
-import { canRestoreExistingFinish } from "@/lib/existingFinish";
-import type { RadialItem } from "@/components/studio/SurfaceRadialMenu";
+import { ringItems } from "./three-d/ringItems";
+import { useRingShopLists } from "./three-d/useRingShopLists";
 import { mebelRingHasPieces } from "./three-d/mebelRing";
 import { useOpeningCreation } from "./three-d/useOpeningCreation";
 import { useRingPlacement } from "./three-d/useRingPlacement";
@@ -77,9 +73,6 @@ import { useFlatRooms } from "./three-d/useFlatRooms";
 import { SUN_INTENSITY } from "./three-d/SceneEnvironment";
 import { ToolsDrawerPanel } from "./three-d/ToolsDrawerPanel";
 import { MoveModeBar } from "./three-d/MoveModeBar";
-import { applyFloorPick, pickShopFloorTile } from "@/features/studio/applyFloorPick";
-import { getMaterials } from "@/lib/api";
-import { floorMaterialParams } from "@/lib/floorMaterials";
 import { keepFocusOnNextSwitch, useRoomFocus } from "./three-d/useRoomFocus";
 import { DesignPanelDock } from "./three-d/DesignPanelDock";
 import { ThreeDOverlaySheets } from "./three-d/ThreeDOverlaySheets";
@@ -110,6 +103,7 @@ export { RoomScene, SceneLighting, BrandedSky, PlacedLights };
  *   - constants.ts, helpers.ts        — shared types/constants, pure math
  *   - openingGeometry.ts, useOpeningCreation.ts — window/door placement math
  *   - useRingPlacement.ts             — what the rings put in the room
+ *   - ringItems.ts, useRingShopLists.ts — the rings' items wired to the page, and the shops' lists in them
  *   - useExclusiveSelection.ts        — mutually-exclusive object selection
  *   - useSurfaceRadialMenu.ts, radialMenuItems.ts — the "aylana" context menu
  *   - useCanvasFraming.ts             — camera framing / canvas aspect
@@ -590,16 +584,6 @@ export default function ThreeDPage() {
   const onSurfaceStep = () => studioTourActive && studioTourStep === "surface";
   const scenePick = <T,>(select: (value: T) => void) => tourScenePick(select, onSurfaceStep);
 
-  /** The tour's furniture step keeps only the ring's «Mebel», without its panel: the step is about
-   *  placing a piece, and a tile or a panel picked mid-tour would not be put back (the corner menu
-   *  locked its other categories the same way). */
-  function tourRingItems(items: RadialItem[]): RadialItem[] {
-    if (!studioTourActive || studioTourStep !== "furniture") return items;
-    return items
-      .filter((i) => i.key === "mebel")
-      .map((i) => ({ ...i, children: i.children?.filter((c) => c.key !== "mebel:panel" && c.key !== "sx:panel") }));
-  }
-
   const addSheetSection: 'wallpaper' | 'lyustra' | 'furniture' =
     activePhase === 'boyoq' ? 'wallpaper' : activePhase === 'montaj' ? 'lyustra' : 'furniture';
 
@@ -612,25 +596,7 @@ export default function ThreeDPage() {
   const openPipes = useCallback(() => openPanelAt('quvurlar'), [openPanelAt]);
   const { toast } = useToast();
 
-  // The same query key and scope the design panel's Oboy tab uses, so the ring
-  // and the panel share one cache entry and an upload in either shows in both.
-  const { data: wallpapers = [] } = useQuery<WallpaperEntry[]>({
-    queryKey: ['wallpapers', 'oboy'],
-    queryFn: () => listStudioWallpapers('oboy'),
-    staleTime: 60_000,
-  });
-  // The shops' tiles for the floor's and the wall's «Kafel» rings (2026-12-17): the same queries the Pol
-  // panel (ShopFloorPicker) and the wall panel's Kafel tab make, so one fetch serves both.
-  const { data: shopFloorTiles } = useQuery({
-    queryKey: ['materials', 'plitka', ''],
-    queryFn: () => getMaterials(floorMaterialParams('plitka', '')),
-    staleTime: 10 * 60 * 1000,
-  });
-  const { data: shopWallTiles } = useQuery({
-    queryKey: ['materials', 'plitka', 'devor'],
-    queryFn: () => getMaterials({ category: 'plitka', surface: 'devor', per_page: 20 }),
-    staleTime: 10 * 60 * 1000,
-  });
+  const { wallpapers, shopFloorTiles, shopWallTiles } = useRingShopLists();
 
   const { wallGeom, computeOpeningRect, createOpening } = useOpeningCreation({
     W, D, H, geometry, addElement, setPendingWindowSpot, setSelectedWall,
@@ -1245,60 +1211,12 @@ export default function ThreeDPage() {
         radial={radial}
         // In Montaj a wall tap is for a socket or a switch (kitchen QA 2026-11-18 K6).
         radialOpenOn={activePhase === "montaj" && radial?.surface === "wall" ? "elektr" : undefined}
-        radialItems={(r) => tourRingItems(buildRadialItems(r, {
-          phone: true,
-          roomType: menuRoomTypeNow,
-          setSelectedWall, setActivePhase: openPhasePanel, setShowPanel, createOpening,
-          placeElectrical: placeElectricalAt,
-          placeFixture: placeFixtureAt,
-          nearestWall: (p) => nearestWallAlong(useRoomStore.getState().geometry, p)?.wallId ?? null,
-          waterHeater: ringWaterHeater,
-          mebel: ringMebel(),
-          placeLight: placeLightAt,
-          setCornice: (trim) => useRoomStore.getState().setDesignState({ cornice: trim }),
-          setSkirting: (trim) => useRoomStore.getState().setDesignState({ skirting: trim }),
-          setPlasterLayer: (mm) => useRoomStore.getState().setDesignState({ plaster: { thicknessMm: mm } }),
-          restoreExistingFinish: {
-            can: (target) => {
-              const st = useRoomStore.getState();
-              return canRestoreExistingFinish(st.designState, target, st.geometry.walls.map((w) => w.id));
-            },
-            run: (target) => useRoomStore.getState().restoreExistingFinish(target),
-          },
-          // Settings ride across a switch, as the panel does it: a border
-          // width chosen for one profile is still what the room wants.
-          setCeilingDesign: (id) => useRoomStore.getState().setDesignState({
-            ceiling: { design: id, settings: useRoomStore.getState().designState.ceiling?.settings },
-          }),
-          wallpapers,
-          applyWallpaper: (url, allWalls, widthCm, rapportCm) => applyWallpaperTo(r.wallId, url, allWalls, widthCm, rapportCm),
-          currentWallpaperUrl: () => {
-            const c = useRoomStore.getState().designState.wallCoverings;
-            const cov = c[resolveTargetWall(r.wallId ?? null)] ?? c.ALL;
-            return cov?.kind === 'texture' && cov.finish !== 'tile' ? cov.url : undefined;
-          },
-          applyWallTile: (size, face, allWalls) => applyWallTileTo(r.wallId, size, face, allWalls),
-          shopFloorTiles,
-          applyShopFloorTile: (m) => { void pickShopFloorTile(m); },
-          shopWallTiles,
-          applyShopWallTile: (m, allWalls) => { void applyShopWallTileTo(r.wallId, m, allWalls); },
-          // Only where the wall's own side can be worked out — a slanted or
-          // unidentifiable wall has no side to put a room through, and an
-          // item that silently does nothing is worse than no item.
-          addRoomThroughWall: (wallId) => {
-            const wall = wallAnchorOf(geometry, wallId);
-            if (wall) setNewRoomWall(wall);
-          },
-          applyWallColor: (hex, allWalls) =>
-            useRoomStore.getState().setWallCovering(
-              allWalls ? 'ALL' : resolveTargetWall(r.wallId ?? null),
-              { kind: 'paint', color: hex },
-            ),
-          createWindowStyled,
-          createDoorStyled,
-          restyleOpening: (wallId, elId, styleId) => updateElement(wallId, elId, { styleId }),
-          setFloorPattern: applyFloorPick,
-        }))}
+        radialItems={(r) => ringItems(r, {
+          studioTourActive, studioTourStep, geometry, menuRoomTypeNow, ringWaterHeater,
+          setSelectedWall, openPhasePanel, setShowPanel, setNewRoomWall, createOpening, updateElement,
+          placeElectricalAt, placeFixtureAt, placeLightAt, ringMebel, applyWallpaperTo, applyWallTileTo, applyShopWallTileTo,
+          createWindowStyled, createDoorStyled, wallpapers, shopFloorTiles, shopWallTiles,
+        })}
         closeRadial={closeRadial}
         dismissRadial={dismissRadial}
       />}
