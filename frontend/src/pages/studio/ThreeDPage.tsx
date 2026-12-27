@@ -1,5 +1,4 @@
 import { studioBudget } from "./three-d/studioQuality";
-import { renderGroups } from "@/lib/renderGroups";
 import { RoomItemPicker } from '@/features/studio/RoomItemPicker'
 import { FurnitureActions } from '@/features/studio/FurnitureActions'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -17,20 +16,16 @@ import { useViewLockStore } from "@/store/viewLockStore";
 import { createPortal } from "react-dom";
 import { useOutletContext, useNavigate, useLocation } from "react-router-dom";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
-import { RENDER_ASPECTS, type RenderAspect } from "@/lib/roomCameras";
 import { wallAnchorOf, type WallAnchor } from "@/lib/newRoomFromWall";
 import { NewRoomSheet } from "@/components/studio/NewRoomSheet";
 import { requestViewCapture } from "./three-d/RoomCameras";
-import { requestFreeViewCapture } from "./three-d/FreeViewCapture";
-import { useWallFocusStore } from "@/store/wallFocusStore";
-import type { ViewChoice } from "@/lib/viewPresets";
 import { plumbingDragOn, plumbingStageOn } from '@/lib/plumbingStageOn';
 import { useRoomStore } from "@/store/roomStore";
 import { StudioTabStrip } from "@/components/studio/StudioTabStrip";
 import { PlanViewToggle } from "@/components/studio/PlanViewToggle";
 import { showsEditingCorners } from "./three-d/cameraViewChrome";
 import { useQiblaVisible } from "./three-d/useQiblaVisible";
-import { deleteRoom, listAllCatalogFurniture, listCatalogFurniture, listRenders, pinParam } from "@/lib/api";
+import { deleteRoom, listAllCatalogFurniture, listCatalogFurniture, pinParam } from "@/lib/api";
 import type { Room } from "@/lib/api";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { MebelPlanView } from "@/features/studio/MebelPlanView";
@@ -72,6 +67,8 @@ import { useOpeningCreation } from "./three-d/useOpeningCreation";
 import { useRingPlacement } from "./three-d/useRingPlacement";
 import { useRoomThumbnailCapture } from "./three-d/useCanvasCapture";
 import { useCanvasFraming } from "./three-d/useCanvasFraming";
+import { useStudioCamera } from "./three-d/useStudioCamera";
+import { useRenderCapture } from "./three-d/useRenderCapture";
 import { useSmetaOverlay } from "@/lib/smetaOverlay";
 import { useThreeDKeyboardShortcuts } from "./three-d/useThreeDKeyboardShortcuts";
 import { useAddRoomNavigation } from "./three-d/useAddRoomNavigation";
@@ -91,7 +88,7 @@ import { StageBanner } from "@/components/studio/StageBanner";
 import { PhoneMenuRows } from "@/components/studio/PhoneMenuRows";
 import { PipeCardSheet } from "./three-d/PipeCard";
 import { TapDebugPanel } from "@/components/studio/TapDebugPanel";
-import { ViewStillSheet, viewStillFilename, type ViewStill } from "@/components/studio/ViewStillSheet";
+import { ViewStillSheet } from "@/components/studio/ViewStillSheet";
 import { ThreeDCanvasScene } from "./three-d/ThreeDCanvasScene";
 import { usePlaceFromLink } from "./three-d/usePlaceFromLink";
 
@@ -116,6 +113,8 @@ export { RoomScene, SceneLighting, BrandedSky, PlacedLights };
  *   - useExclusiveSelection.ts        — mutually-exclusive object selection
  *   - useSurfaceRadialMenu.ts, radialMenuItems.ts — the "aylana" context menu
  *   - useCanvasFraming.ts             — camera framing / canvas aspect
+ *   - useStudioCamera.ts              — the 360, the camera stations and their list
+ *   - useRenderCapture.ts             — renders, exploring, stills and the panorama file
  *   - useCanvasCapture.ts             — screenshot + thumbnail capture
  *   - useThreeDKeyboardShortcuts.ts   — keyboard shortcuts
  *   - useAddRoomNavigation.ts         — "+ add room" wizard hand-off
@@ -433,57 +432,11 @@ export default function ThreeDPage() {
   // Mebelirovka: door/window editor sheet (reuses the room settings sheet)
   const [elementsSheetOpen, setElementsSheetOpen] = useState(false);
   const [showAddSheet, setShowAddSheet] = useState(false);
-  /** The 360 camera: standing in the middle of the room at eye height. */
-  const [panorama, setPanorama] = useState(false);
-  /** Which fixed render camera the user is standing at, 1-based, or null. */
-  const [cameraStation, setCameraStation] = useState<number | null>(null);
-  const [cameraAspect, setCameraAspect] = useState<RenderAspect>(RENDER_ASPECTS[0]);
-  /** Whether the camera button has its list open. */
-  const [cameraListOpen, setCameraListOpen] = useState(false);
-
-  /**
-   * Stand at a camera — `null` for the 360 one, a number for a fixed station.
-   *
-   * Picking the camera already stood at steps back out to the free view, so
-   * the list is also the way back; without that the only way out of a camera
-   * would be to pick a different one.
-   *
-   * The two modes are exclusive by construction rather than by remembering to
-   * clear the other: both want to own where the camera stands, and leaving one
-   * set while entering the other left the 360 camera fighting a fixed station
-   * for the same matrix every frame.
-   */
-  const enterCamera = useCallback((station: number | null) => {
-    const leaving = station == null ? panorama : cameraStation === station;
-    setPanorama(!leaving && station == null);
-    setCameraStation(leaving || station == null ? null : station);
-    setCameraListOpen(false);
-  }, [panorama, cameraStation]);
-  // The camera list's ready views and ⟲ (tester item 6, spec 2026-12-04 6A). A view turns the FREE
-  // camera, so from a picture camera it first steps back out of it. «Umumiy» is a recentre.
-  const pickedView = useWallFocusStore((st) => st.view);
-  const pickView = useCallback((view: ViewChoice) => {
-    setPanorama(false);
-    setCameraStation(null);
-    setCameraListOpen(false);
-    const focus = useWallFocusStore.getState();
-    if (view === "overview") { setPresetVersion((n) => n + 1); focus.setView("overview"); }
-    else focus.requestView(view);
-  }, []);
   const resetFitsHeader = useResetFitsHeader(tabSlot);
-  const resetView = useCallback(() => {
-    setPresetVersion((n) => n + 1);
-    useWallFocusStore.getState().setView("overview");
-  }, []);
-  // 6b: a free still of what is on screen — the list closes first so the picture is of the room.
-  const snapshotView = useCallback(() => {
-    setCameraListOpen(false);
-    requestFreeViewCapture();
-  }, []);
-  // The 360 panorama and the camera stations are what a render is made from: always the finished room.
-  useEffect(() => {
-    if (panorama || cameraStation != null) setViewStage('full');
-  }, [panorama, cameraStation, setViewStage]);
+  const {
+    panorama, setPanorama, cameraStation, setCameraStation, cameraAspect, setCameraAspect,
+    cameraListOpen, setCameraListOpen, enterCamera, pickedView, pickView, resetView, snapshotView,
+  } = useStudioCamera({ setPresetVersion, setViewStage });
   // Wall tap → "Oyna" (radial menu) opens the same type/size/color chooser
   // RoomSettingsSheet's "+ Deraza" already uses, instead of dropping a
   // default-sized window immediately — holds where the wall was tapped so
@@ -504,34 +457,10 @@ export default function ThreeDPage() {
     navigate({ search: rest ? `?${rest}` : '' }, { replace: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on arrival
   }, []);
-  const [explore, setExplore] = useState<"top" | "walk" | null>(null);
-  // Exploring is read-only. Never persist this temporary lock as a user preference.
-  useEffect(() => {
-    if (!explore || useViewLockStore.getState().locked) return;
-    useViewLockStore.setState({ locked: true });
-    return () => useViewLockStore.setState({ locked: false });
-  }, [explore]);
-  const [still, setStill] = useState<Blob | null>(null);
-  const walk = (detail: number) => window.dispatchEvent(new CustomEvent("andoza:walk", { detail }));
-  const [showRender, setShowRender] = useState(false);
-  // "gallery" opens the saved pictures without rendering again; see RenderSheet.
-  const [renderMode, setRenderMode] = useState<'render' | 'gallery'>('render');
-  // The camera list's «✨ Render»: stand at the 360 camera (the only one a render is made from) and
-  // open the render sheet. Nothing is sent here — the sheet's own button spends the credit (#365).
-  const renderFromList = useCallback(() => {
-    setPanorama(true);
-    setCameraStation(null);
-    setCameraListOpen(false);
-    setRenderMode('render');
-    setShowRender(true);
-  }, []);
-  const { data: savedRenders = [] } = useQuery({
-    queryKey: ['renders', room.id],
-    queryFn: () => listRenders(room.id),
-    enabled: !!room.id,
-    staleTime: 60_000,
-  });
-  const savedCount = useMemo(() => renderGroups(savedRenders).length, [savedRenders]);
+  const {
+    explore, setExplore, still, setStill, walk, showRender, setShowRender, renderMode, setRenderMode,
+    renderFromList, savedRenders, savedCount, savePanorama, viewStill, saveView, closeViewStill,
+  } = useRenderCapture({ room, cameraStation, setPanorama, setCameraStation, setCameraListOpen });
   const [selectedWall, setSelectedWall] = useState<string | null>(null);
   const viewLocked = useViewLockStore((st) => st.locked);
   const [showPanel, setShowPanel] = useState(false);
@@ -744,54 +673,6 @@ export default function ThreeDPage() {
       .filter((i) => i.key === "mebel")
       .map((i) => ({ ...i, children: i.children?.filter((c) => c.key !== "mebel:panel" && c.key !== "sx:panel") }));
   }
-
-  /**
-   * Hands the finished panorama to the user as a file.
-   *
-   * Equirectangular and 2:1, which is what a 360 viewer reads: give it to one
-   * and it wraps the room back around the viewer it was taken from.
-   */
-  const savePanorama = useCallback((canvas: HTMLCanvasElement) => {
-    canvas.toBlob((blob) => {
-      if (!blob) return;
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `${room.name || 'xona'}-360.png`;
-      a.click();
-      URL.revokeObjectURL(url);
-    }, 'image/png');
-  }, [room.name]);
-
-  /** The still a fixed camera's Render just took, on screen until closed. */
-  const [viewStill, setViewStill] = useState<ViewStill | null>(null);
-  /** Puts a finished still on screen (ViewStillSheet), to be saved from there,
-   *  named by the camera and the shape so a set of four does not overwrite
-   *  itself in the downloads folder. It used to go straight to a download link,
-   *  which the phone app's WebView ignores: "Render" did nothing (QA re-check R2). */
-  const saveView = useCallback((canvas: HTMLCanvasElement, aspect: RenderAspect, free?: boolean) => {
-    if (explore && free) {
-      canvas.toBlob(blob => {
-        if (!blob) return;
-        setStill(blob);
-        setRenderMode("render");
-        setShowRender(true);
-      }, "image/jpeg", .92);
-      return;
-    }
-    // A still of the view on screen (6b) is from no numbered camera.
-    const station = free ? null : cameraStation ?? 1;
-    canvas.toBlob((blob) => {
-      if (!blob) return;
-      setViewStill({
-        blob, url: URL.createObjectURL(blob), station,
-        filename: viewStillFilename(room.name, station, aspect.label),
-      });
-    }, 'image/png');
-  }, [room.name, cameraStation, explore]);
-  const closeViewStill = useCallback(() => {
-    setViewStill((still) => { if (still) URL.revokeObjectURL(still.url); return null; });
-  }, []);
 
   const addSheetSection: 'wallpaper' | 'lyustra' | 'furniture' =
     activePhase === 'boyoq' ? 'wallpaper' : activePhase === 'montaj' ? 'lyustra' : 'furniture';
