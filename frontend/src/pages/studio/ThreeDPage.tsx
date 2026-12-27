@@ -16,12 +16,10 @@ import { requestViewCapture } from "./three-d/RoomCameras";
 import { plumbingDragOn, plumbingStageOn } from '@/lib/plumbingStageOn';
 import { useRoomStore } from "@/store/roomStore";
 import { StudioTabStrip } from "@/components/studio/StudioTabStrip";
-import { PlanViewToggle } from "@/components/studio/PlanViewToggle";
 import { showsEditingCorners } from "./three-d/cameraViewChrome";
 import { useQiblaVisible } from "./three-d/useQiblaVisible";
 import { listAllCatalogFurniture, listCatalogFurniture, pinParam } from "@/lib/api";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { MebelPlanView } from "@/features/studio/MebelPlanView";
 import type { ToolMode } from "@/features/studio/StudioFurniture";
 export { FurnitureModels } from "@/features/studio/StudioFurniture";
 import { type ScanSwapRequest } from "./three-d/RoomScanOverlay";
@@ -35,7 +33,7 @@ import { useToast } from "@/components/ui/Toast";
 import * as THREE from "three";
 import { roomExtents } from "@/lib/roomDims";
 import { sunPosition, dayOfYear, siteOf } from "@/lib/sunPosition";
-import { ChiroqPlanView } from "@/features/studio/ChiroqPlanView";
+import { PlanViews } from "./three-d/PlanViews";
 import type { LightTypeId } from "@/lib/lightCatalog";
 import { visibleStages } from "@/lib/phases";
 import { catalogRoomType, effectiveRoomType, menuRoomType } from "@/lib/roomType";
@@ -663,42 +661,20 @@ export default function ThreeDPage() {
         {/* Left out while there is a header row: the smeta is a ⋮ menu row instead, so the
             floating header is just its buttons and the 3D view gets the screen. */}
         {!tabSlot && <StudioTabStrip roomId={room.id} />}
-        {/* Mebelirovka: one viewport at a time. The 2D/3D pill switch swaps
-            the full-width top-view plan editor ('2d') for the live 3D
-            viewport ('3d', the default). z-20 matches the other corner
-            controls: above the canvas and z-10 clusters, below the drop
-            overlay (z-40). */}
-        {!viewLocked && (isMebelTab || isChiroqTab) && !tourHidesFloating && (
-          <div className="absolute top-16 right-3 z-20 flex items-center gap-2">
-            <PlanViewToggle
-              glass
-              view={isMebelTab ? mebelView : chiroqView}
-              onToggle={() =>
-                isMebelTab
-                  ? setMebelView((v) => (v === '3d' ? '2d' : '3d'))
-                  : setChiroqView((v) => (v === '3d' ? '2d' : '3d'))
-              }
-            />
-          </div>
-        )}
-        {/* Mebelirovka 2D mode: the top-view plan editor takes the whole slot */}
-        {isMebelTab && mebelView === '2d' && (
-          <div className="flex-1 min-w-0 min-h-0 bg-[#F6F4EF]">
-            <MebelPlanView />
-          </div>
-        )}
-        {/* Chiroqlar 2D mode: the reflected ceiling plan takes the whole slot
-            (was a permanent side-by-side split; now toggled like Mebelirovka) */}
-        {isChiroqTab && chiroqView === '2d' && (
-          <div className="flex-1 min-w-0 min-h-0 bg-[#F6F4EF]">
-            <ChiroqPlanView
-              armedType={armedLightType}
-              onPlaced={() => setArmedLightType(null)}
-              selectedId={selectedLightId}
-              onSelect={selectLight}
-            />
-          </div>
-        )}
+        <PlanViews
+          viewLocked={viewLocked}
+          tourHidesFloating={tourHidesFloating}
+          isMebelTab={isMebelTab}
+          isChiroqTab={isChiroqTab}
+          mebelView={mebelView}
+          setMebelView={setMebelView}
+          chiroqView={chiroqView}
+          setChiroqView={setChiroqView}
+          armedLightType={armedLightType}
+          setArmedLightType={setArmedLightType}
+          selectedLightId={selectedLightId}
+          selectLight={selectLight}
+        />
         {/* min-w-0 is load-bearing: R3F sets a pixel width/height ON the canvas
             element, which becomes its intrinsic size. A flex item defaults to
             min-width:auto, so once the canvas had been sized for the full-width
