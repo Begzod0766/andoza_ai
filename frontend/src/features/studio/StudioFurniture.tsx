@@ -360,7 +360,7 @@ export function DraggableFurnitureItem({
   dragScaleRef: RefObject<number>
   onMeshPointerDown: (e: ThreeEvent<PointerEvent>) => void
   onButtonPointerDown: (e: React.PointerEvent) => void
-  onFootprint: (id: string, hw: number, hd: number, h: number) => void
+  onFootprint: (id: string, hw: number, hd: number, h: number, naturalH: number) => void | (() => void)
   displayInfo: { name: string; priceUzs: number | null; estimated?: boolean }
   /** Active part key when this item owns the current part selection */
   selectedPartKey: string | null
@@ -503,20 +503,19 @@ export function DraggableFurnitureItem({
   const roomGeometry = useRoomStore((st) => st.geometry)
   // The model's own scale, brought under the ceiling when it is taller than the room
   // (QA 2026-11-05 #3); the user's own resize (scaleOverride) still applies on top.
-  const effScale = useMemo(() => {
-    const base = (() => {
-      if (!entry?.autoScale) return entry?.scale ?? 1
-      try { return catalogScale(cloned, entry, bounds) } catch { return 1 }
-    })()
-    return ceilingFitScale(base, geomHH * 2, ceilingHeight)
-  }, [entry, cloned, bounds, geomHH, ceilingHeight])
+  const baseScale = useMemo(() => {
+    if (!entry?.autoScale) return entry?.scale ?? 1
+    try { return catalogScale(cloned, entry, bounds) } catch { return 1 }
+  }, [entry, cloned, bounds])
+  const effScale = ceilingFitScale(baseScale, geomHH * 2, ceilingHeight)
 
   // Report actual footprint to parent for collision detection
   useEffect(() => {
     if (!entry) return
     const s = effScale * (item.scaleOverride ?? 1)
-    onFootprint(item.id, geomHW * s * lengthStretch(item.lengthCm, geomHW * 2 * s), geomHD * s, geomHH * 2 * s)
-  }, [item.id, geomHW, geomHD, geomHH, entry, effScale, item.scaleOverride, item.lengthCm, onFootprint])
+    return onFootprint(item.id, geomHW * s * lengthStretch(item.lengthCm, geomHW * 2 * s), geomHD * s,
+      geomHH * 2 * s, geomHH * 2 * baseScale * (item.scaleOverride ?? 1))
+  }, [item.id, geomHW, geomHD, geomHH, entry, baseScale, effScale, item.scaleOverride, item.lengthCm, onFootprint])
 
   useLayoutEffect(() => {
     if (!item.colorOverrides || Object.keys(item.colorOverrides).length === 0) return
@@ -934,11 +933,10 @@ export function DraggableFurnitureModels({
   // Actual XZ half-extents reported by each item from its real geometry bounding box. Shared with
   // the toolbar's quarter turn, which has to keep the piece out of its neighbours as a drag does.
   const footprintsRef = useRef(measuredFootprints)
-  /** Each piece's drawn height, metres: a hung piece is dragged with it (its height range on the wall). */
-  const heightsRef = useRef(new Map<string, number>())
-  const handleFootprint = useCallback((id: string, hw: number, hd: number, h: number) => {
-    footprintsRef.current.set(id, { hw, hd })
-    heightsRef.current.set(id, h)
+  const handleFootprint = useCallback((id: string, hw: number, hd: number, h: number, naturalH: number) => {
+    const box = { hw, hd, h, naturalH }
+    measuredFootprints.set(id, box)
+    return () => { if (measuredFootprints.get(id) === box) measuredFootprints.delete(id) }
   }, [])
   /** The dragged piece's wall when it is hung (spec 2026-12-02): it moves on that wall's plane, along it
    *  and up and down, and never leaves it. Null for a piece on the floor. */
@@ -1090,7 +1088,7 @@ export function DraggableFurnitureModels({
     {
       // From where it is drawn: a ceiling piece by its drawn height, so the press does not make it jump.
       const entry = resolveEntry(item.furniture_id)
-      const h = heightsRef.current.get(item.id) ?? (entry?.sizeM.h || 0.8) * (item.scaleOverride ?? 1)
+      const h = footprintsRef.current.get(item.id)?.h ?? (entry?.sizeM.h || 0.8) * (item.scaleOverride ?? 1)
       dragPosRef.current.set(item.x / 1000, hungY(item, h, useRoomStore.getState().ceilingHeight), item.y / 1000)
     }
     grabOffsetRef.current = { x: 0, z: 0 }
@@ -1103,7 +1101,7 @@ export function DraggableFurnitureModels({
       const size = {
         w: (fp?.hw ?? (entry?.sizeM.w ?? 0.6) * so / 2) * 2,
         d: (fp?.hd ?? (entry?.sizeM.d ?? 0.2) * so / 2) * 2,
-        h: heightsRef.current.get(item.id) ?? (entry?.sizeM.h || 0.8) * so,
+        h: footprintsRef.current.get(item.id)?.h ?? (entry?.sizeM.h || 0.8) * so,
       }
       wallPlaneRef.current.setFromNormalAndCoplanarPoint(new THREE.Vector3(plane.nx, 0, plane.nz), new THREE.Vector3(plane.x, 0, plane.z))
       // From where it is drawn, by its drawn size (hungDrawnPose), so the press does not make it jump.
@@ -1440,7 +1438,7 @@ export function DraggableFurnitureModels({
           </ModelErrorBoundary>
         )
       })}
-      {floorShadows && furniture.length > 0 && <FloorShadows capacity={furniture.length} />}
+      {floorShadows && furniture.length > 0 && <FloorShadows capacity={furniture.length} bounds={roomBounds} />}
     </group>
   )
 }

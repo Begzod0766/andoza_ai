@@ -25,6 +25,10 @@ export function PlanViews({
   selectedLightId: string | null;
   selectLight: (id: string | null) => void;
 }) {
+  const view = isMebelTab ? mebelView : chiroqView;
+  // In 3D the header and save status float above the canvas. In 2D
+  // the header has its own row, so only the status needs space here.
+  const offset = view === '2d' ? 'top-8' : 'top-[5.5rem]';
   return (
     <>
       {/* Mebelirovka: one viewport at a time. The 2D/3D pill switch swaps
@@ -32,11 +36,11 @@ export function PlanViews({
           viewport ('3d', the default). z-20 matches the other corner
           controls: above the canvas and z-10 clusters, below the drop
           overlay (z-40). */}
-      {!viewLocked && (isMebelTab || isChiroqTab) && !tourHidesFloating && (
-        <div className="absolute top-16 right-3 z-20 flex items-center gap-2">
+      {(!viewLocked || view === '2d') && (isMebelTab || isChiroqTab) && !tourHidesFloating && (
+        <div className={`absolute right-3 z-20 flex items-center gap-2 ${offset}`}>
           <PlanViewToggle
             glass
-            view={isMebelTab ? mebelView : chiroqView}
+            view={view}
             onToggle={() =>
               isMebelTab
                 ? setMebelView((v) => (v === '3d' ? '2d' : '3d'))

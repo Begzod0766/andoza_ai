@@ -31,8 +31,8 @@ export const WoodFloor = memo(function WoodFloor({
   baseColor?: string;
   floorTexture?: string | null;
   floorTextureSettings?: { repeatX: number; repeatY: number; offsetX: number; offsetY: number; rotation: number } | null;
-  /** Real-geometry laying pattern (Naqsh). When set (and no custom image
-   *  overrides it) the flat textured plane is replaced by instanced plank
+  /** Real-geometry laying pattern (Naqsh). When set, the flat
+   *  textured plane is replaced by instanced plank
    *  solids — see lib/floorGeometry. Unset = exactly the old flat floor. */
   floorPattern?: FloorPatternState | null;
   /** False for a room that hasn't visited Pol yet — renders a flat neutral
@@ -53,31 +53,32 @@ export const WoodFloor = memo(function WoodFloor({
   // it always did — so rooms and users on that path are untouched.
   const activePattern = floorPattern ?? null;
 
-  // Custom texture from user upload — loaded async
-  const [customTex, setCustomTex] = useState<THREE.Texture | null>(null);
+  // A pattern owns its material. Never fetch the hidden flat texture behind it.
+  const url = activePattern ? null : floorTexture;
+  const [loaded, setLoaded] = useState<{ url: string; texture: THREE.Texture } | null>(null);
+  const customTex = url && loaded?.url === url ? loaded.texture : null;
   useEffect(() => {
-    if (!floorTexture) { setCustomTex(null); return; }
+    setLoaded(null);
+    if (!url) return;
     let disposed = false;
-    new THREE.TextureLoader().load(
-      // Same <img>-vs-WebGL cache collision as the walls — see textureFetchUrl.
-      textureFetchUrl(floorTexture),
+    const texture = new THREE.TextureLoader().load(
+      textureFetchUrl(url),
       (tex) => {
-        if (disposed) { tex.dispose(); return; }
+        if (disposed) return;
         tex.wrapS = THREE.RepeatWrapping;
         tex.wrapT = THREE.RepeatWrapping;
         tex.colorSpace = THREE.SRGBColorSpace;
         tex.center.set(0.5, 0.5);
-        setCustomTex(tex);
+        setLoaded({ url, texture: tex });
         invalidate();
       },
       undefined,
-      (err) => { console.warn("[FloorCeiling] floor texture failed to load:", floorTexture, err); },
+      (err) => { if (!disposed) console.warn("[FloorCeiling] floor texture failed to load:", url, err); },
     );
-    return () => { disposed = true; };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [floorTexture]);
+    return () => { disposed = true; texture.dispose(); };
+  }, [url, invalidate]);
 
-  // Apply UV settings whenever they or room dimensions change
+  // Repeat, offset and rotation change the UV matrix only. No new pixel upload.
   useEffect(() => {
     if (!customTex) return;
     const rx = floorTextureSettings?.repeatX ?? 1;
@@ -85,11 +86,13 @@ export const WoodFloor = memo(function WoodFloor({
     customTex.repeat.set(width * rx, depth * ry);
     customTex.offset.set(floorTextureSettings?.offsetX ?? 0, floorTextureSettings?.offsetY ?? 0);
     customTex.rotation = floorTextureSettings?.rotation ?? 0;
-    customTex.needsUpdate = true;
     invalidate();
   }, [customTex, width, depth, floorTextureSettings, invalidate]);
 
-  const texture = useMemo<THREE.CanvasTexture>(() => {
+  // Bare screed, custom photos and plank meshes don't need another 1024² canvas.
+  const useGenerated = !activePattern && !floorTexture && floorConfigured;
+  const texture = useMemo(() => {
+    if (!useGenerated) return null;
     const canvas = document.createElement("canvas");
     const W = 1024; // Doubled from 512 to reduce repeat count and visible tiling artifacts
     canvas.width = W;
@@ -104,15 +107,16 @@ export const WoodFloor = memo(function WoodFloor({
     if (floorType === "tile") {
       // Canvas = one 600×600mm porcelain tile
       const tileM = 0.6;
-      const grout = 7; // px ≈ 8mm grout joint
-      ctx.fillStyle = "#C4C3BB";
+      // Two neighbouring half-joints make a 3 mm grout line. A narrow bevel
+      // along the full edge gives the bump map a slope, not a 2×2 checkerboard.
+      const grout = Math.round(0.003 * W / (2 * tileM));
+      ctx.fillStyle = "#BEBDB5";
       ctx.fillRect(0, 0, W, W);
       ctx.fillStyle = floorColor;
       ctx.fillRect(grout, grout, W - 2 * grout, W - 2 * grout);
-      ctx.fillStyle = "rgba(0,0,0,0.025)";
-      ctx.fillRect(grout, grout, (W - 2 * grout) * 0.5, (W - 2 * grout) * 0.5);
-      ctx.fillStyle = "rgba(255,255,255,0.04)";
-      ctx.fillRect(grout + (W - 2 * grout) * 0.5, grout, (W - 2 * grout) * 0.5, (W - 2 * grout) * 0.5);
+      ctx.strokeStyle = "rgba(0,0,0,0.07)";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(grout + 1, grout + 1, W - 2 * grout - 2, W - 2 * grout - 2);
       repeatX = width / tileM;
       repeatY = depth / tileM;
 
@@ -195,14 +199,17 @@ export const WoodFloor = memo(function WoodFloor({
     }
 
     const tex = new THREE.CanvasTexture(canvas);
+    // The CSS canvas colours are sRGB, like catalogue photos. Sampling them as
+    // linear RGB lifted midtones and turned warm timber pale.
+    tex.colorSpace = THREE.SRGBColorSpace;
     tex.wrapS = THREE.RepeatWrapping;
     tex.wrapT = THREE.RepeatWrapping;
     tex.repeat.set(repeatX, repeatY);
     return tex;
-  }, [width, depth, floorType, floorColor]);
+  }, [width, depth, floorType, floorColor, useGenerated]);
 
   // Release GPU memory when texture is replaced or component unmounts
-  useEffect(() => () => { texture.dispose() }, [texture]);
+  useEffect(() => () => { texture?.dispose() }, [texture]);
 
   const activeTex = customTex ?? texture;
 
@@ -238,9 +245,9 @@ export const WoodFloor = memo(function WoodFloor({
     <group onClick={onClick}>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.002, 0]} castShadow receiveShadow>
         <planeGeometry args={[width + 0.04, depth + 0.04]} />
-        {floorConfigured || floorTexture ? (
+        {activeTex ? (
           <meshStandardMaterial
-            map={activeTex}
+            key="textured" map={activeTex}
             bumpMap={flatFinish.bumpScale > 0 ? activeTex : undefined}
             bumpScale={flatFinish.bumpScale}
             roughness={flatFinish.roughness}
@@ -248,7 +255,7 @@ export const WoodFloor = memo(function WoodFloor({
             envMapIntensity={flatFinish.envMapIntensity}
           />
         ) : (
-          <meshStandardMaterial color={UNCONFIGURED_FLOOR_COLOR} roughness={0.85} metalness={0} envMapIntensity={0.25} />
+          <meshStandardMaterial key="flat" color={floorTexture ? floorColor : UNCONFIGURED_FLOOR_COLOR} roughness={0.85} metalness={0} envMapIntensity={0.25} />
         )}
       </mesh>
       {isSelected && <RectOutline w={width} h={depth} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.012, 0]} />}

@@ -1,3 +1,4 @@
+import { PanelClose } from './PanelControls'
 import { MAX_SWING } from "@/lib/doorKinds";
 import { DoorModelPicker, localizedDoorName } from "./DoorModelPicker";
 import { doorModelId } from "@/lib/doorModel";
@@ -113,15 +114,7 @@ export function OpeningSheet({
         <h2 id="opening-sheet-title" className="max-w-[42%] text-sm font-bold leading-tight text-gray-900 lg:max-w-none lg:text-base">
           {open ? t("studio.opening.sheet_title", { kind, wall: t("studio.shared.wall_n", { id: wallNumber(sel.wallId) }) }) : ""}
         </h2>
-        <button
-          onClick={onClose}
-          aria-label={t("common.yopish")}
-          className="w-11 h-11 rounded-full bg-[#F3F4F6] flex items-center justify-center text-gray-500"
-        >
-          <svg width="12" height="12" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-            <path d="M1 1l12 12M13 1L1 13" />
-          </svg>
-        </button>
+        <PanelClose close={onClose} />
       </div>
       {open && (
         <>

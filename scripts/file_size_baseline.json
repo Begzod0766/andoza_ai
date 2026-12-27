@@ -17,7 +17,7 @@
   "frontend/src/pages/studio/StudioPage.tsx": 1170,
   "frontend/src/pages/studio/ThreeDPage.tsx": 1011,
   "frontend/src/pages/studio/three-d/RoomShell.tsx": 1145,
-  "frontend/src/pages/studio/three-d/ThreeDCanvasScene.tsx": 890,
+  "frontend/src/pages/studio/three-d/ThreeDCanvasScene.tsx": 887,
   "frontend/src/pages/studio/three-d/WallComponents.tsx": 1577,
   "frontend/src/pages/wizard/WizardPage.tsx": 1110
 }

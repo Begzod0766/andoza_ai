@@ -692,7 +692,7 @@ export default function ThreeDPage() {
           // isolate: the scene's labels (drei <Html>, z-index up to 210) stack
           // inside this box, so they stay under the header and its ⋮ menu,
           // which float over the scene inside the app.
-          className={`flex-1 min-w-0 min-h-0 relative isolate overflow-hidden ${(isMebelTab && mebelView === '2d') || (isChiroqTab && chiroqView === '2d') ? 'hidden' : ''}`}
+          className={`flex-1 min-w-0 min-h-0 relative isolate overflow-hidden ${planShown ? 'hidden' : ''}`}
           // The first tap on the view also closes the phone hint; it does not stop
           // the tap, so the surface's menu still opens.
           data-tour="scene"
@@ -759,7 +759,7 @@ export default function ThreeDPage() {
               for it to go (2026-09-28). The corner arc offers the same things
               and the sheet is still reachable from the design panel. */}
 
-          {!explore && !tourHidesFloating && <SceneTopTools
+          {!planShown && !explore && !tourHidesFloating && <SceneTopTools
             tabSlot={tabSlot}
             cameraSlot={cameraSlot}
             listOpen={cameraListOpen}
@@ -798,7 +798,7 @@ export default function ThreeDPage() {
           )}
 
           <ThreeDCanvasScene
-          paused={smetaOpen}
+          paused={smetaOpen || planShown}
           armedOpeningId={armedOpening?.elId ?? null}
           onArmOpening={armOpening}
           onOpenOpeningSheet={openOpeningSheet}
