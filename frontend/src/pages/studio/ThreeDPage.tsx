@@ -70,6 +70,7 @@ import { DesignPanelDock } from "./three-d/DesignPanelDock";
 import { ThreeDOverlaySheets } from "./three-d/ThreeDOverlaySheets";
 import { useTranslation } from "react-i18next";
 import { RenderSheet } from "@/components/studio/RenderSheet";
+import { ExploreBar } from "./three-d/ExploreBar";
 import { PhoneBottomBar } from "./three-d/PhoneBottomBar";
 import { PhoneMenuRows } from "@/components/studio/PhoneMenuRows";
 import { PipeCardSheet } from "./three-d/PipeCard";
@@ -107,8 +108,10 @@ export { RoomScene, SceneLighting, BrandedSky, PlacedLights };
  *   - useAddRoomNavigation.ts         — "+ add room" wizard hand-off
  *   - useFlatRoomActions.ts           — opening and deleting the rooms of the flat
  *   - useStudioPageTour.ts            — the page's side of the Studio tour
- *   - ToolsDrawerPanel.tsx,
+ *   - ToolsDrawerPanel.tsx, SceneTopTools.tsx, PhoneBottomBar.tsx, PlanViews.tsx,
+ *     MebelQuickActions.tsx, ExploreBar.tsx,
  *     DesignPanelDock.tsx, ThreeDOverlaySheets.tsx — page chrome components
+ *   - studioContext.ts                — what StudioPage hands this page
  *   - ThreeDCanvasScene.tsx (plus RoomShell.tsx, SceneEnvironment.tsx,
  *     CameraControls.tsx, LightingComponents.tsx, ElectricalComponents.tsx,
  *     SiblingRoomLayout.tsx, WallComponents.tsx, FloorCeiling.tsx,
@@ -128,8 +131,6 @@ export type { StudioContext };
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
 export type { PhaseKey } from "@/lib/phases"
-
-const exploreButton = "studio-surface-button min-h-11 min-w-11 rounded-full px-3 text-xs font-semibold";
 
 export default function ThreeDPage() {
   const { t } = useTranslation()
@@ -916,17 +917,16 @@ export default function ThreeDPage() {
         onReplaceFurniture={setOwnedReplace}
       />
 
-      {explore && !showRender && <div className="fixed inset-x-2 bottom-[max(16px,env(safe-area-inset-bottom))] z-50 mx-auto flex w-fit max-w-[95vw] flex-wrap justify-center gap-1">
-        {explore === "walk" && <>
-          <button className={exploreButton} aria-label={t("renderExperience.back")} onClick={() => walk(-1)}>↓</button>
-          <button className={exploreButton} aria-label={t("renderExperience.forward")} onClick={() => walk(1)}>↑</button>
-        </>}
-        <button className={exploreButton} aria-label={t("renderExperience.exit")} onClick={() => { walk(0); setExplore(null); pickView("overview"); }}>×</button>
-        <button className={exploreButton} onClick={snapshotView}>{t("renderExperience.capture")}</button>
-        <button className={exploreButton} onClick={() => {
-          walk(0); setExplore(null); pickView("overview"); setRenderMode("gallery"); setShowRender(true);
-        }}>{t("renderExperience.gallery")}</button>
-      </div>}
+      {explore && !showRender && <ExploreBar
+        t={t}
+        explore={explore}
+        walk={walk}
+        setExplore={setExplore}
+        pickView={pickView}
+        snapshotView={snapshotView}
+        setRenderMode={setRenderMode}
+        setShowRender={setShowRender}
+      />}
       <RenderSheet
         flatRooms={aptRooms}
         still={still}
