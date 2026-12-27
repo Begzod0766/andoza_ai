@@ -1,3 +1,5 @@
+import { saneRails } from './towelRail'
+import { saneWashers } from './washer'
 import { getRooms, RoomChangedError, updateRoom, type CatalogFurniture, type Room } from '@/lib/api'
 import type { DesignState, PlacedFurniture, PlacedLight, PlumbingPoint, RoomGeometry } from '@/store/roomStore'
 import { withFixturePoints } from '@/lib/plumbingPoints'
@@ -135,10 +137,11 @@ export async function applyToOtherRooms(args: {
       const plan = planForRoom(source, target, catalog)
       // Laid out round the doors its neighbours store in the walls they share with it, too.
       const layout = withFlatOpenings(target.geometry, room.id, flat, roomLayoutPos(room))
+      const saved = isObject(room.state) ? room.state : {}
       const { designState, furniture, lights, applied, surfaces } = designRoomState(
         savedDesign(room), layout, plan, parts, catalog, target.roomType, ceilingMmOf(room),
+        { washers: saneWashers(saved.washers), towelRails: saneRails(saved.towelRails) },
       )
-      const saved = isObject(room.state) ? room.state : {}
       // The fixtures the design took away take their points with them; the new ones bring theirs.
       const plumbing = withFixturePoints(
         Array.isArray(saved.plumbing) ? (saved.plumbing as PlumbingPoint[]) : [], furniture, catalog, target.geometry,

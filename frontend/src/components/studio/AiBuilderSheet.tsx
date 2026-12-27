@@ -15,7 +15,9 @@ import type { AiDesignAvoid } from "@/lib/api"
 import { avoidOf } from "@/lib/aiDesignVariants"
 import type { AiDesignPlan } from "@/lib/api"
 import { isShopFloor } from "@/lib/api/ai"
-import { formatUZS } from "@/lib/utils"
+import { ShopLine, Swatch } from "./AiShopLine"
+import { SpacePlanner, PlannerEntry } from "./SpacePlanner"
+export { ShopLine } from "./AiShopLine"
 import { useRoomStore } from "@/store/roomStore"
 import { ALL_PARTS, applyDesignPlan, restoreDesign, snapshotDesign } from "@/lib/aiDesign"
 import type { AppliedCounts, DesignParts, DesignSnapshot } from "@/lib/aiDesign"
@@ -72,37 +74,6 @@ export function zoneLabel(zone: string): string {
     return `${a}–${b} ${i18n.t("ai.burchak")}`
   }
   return zone
-}
-
-function Swatch({ color, label }: { color: string; label?: string }) {
-  return (
-    <span className="inline-flex items-center gap-1.5">
-      <span className="h-5 w-5 rounded-full border border-black/10" style={{ backgroundColor: color }} aria-hidden="true" />
-      {label && <span className="text-xs text-gray-600">{label}</span>}
-    </span>
-  )
-}
-
-const UNIT_KEYS = { rulon: "ai.birlik_rulon", m2: "ai.birlik_m2", dona: "ai.birlik_dona", litr: "ai.birlik_litr" } as const
-
-/** A shop product the design chose (spec 2026-12-18): its picture, name, shop and price, as furniture is shown. */
-export function ShopLine({ name, storeName, price, unit, imageUrl, color }: {
-  name: string; storeName?: string | null; price?: number | null; unit?: string | null; imageUrl?: string | null; color?: string
-}) {
-  const unitKey = unit && unit in UNIT_KEYS ? UNIT_KEYS[unit as keyof typeof UNIT_KEYS] : undefined
-  return (
-    <span className="mt-1 flex items-center gap-2" data-testid="ai-shop-line">
-      {imageUrl
-        ? <img src={imageUrl} alt="" className="h-10 w-10 flex-none rounded-lg border border-black/10 object-cover" />
-        : <span className="h-10 w-10 flex-none rounded-lg border border-black/10" style={{ backgroundColor: color ?? "#e5e7eb" }} aria-hidden="true" />}
-      <span className="min-w-0">
-        <span className="block truncate text-xs font-semibold text-gray-900">{name}</span>
-        <span className="block truncate text-[11px] text-gray-600">
-          {[storeName, price ? `${formatUZS(price)}${unitKey ? ` / ${i18n.t(unitKey)}` : ""}` : null].filter(Boolean).join(" · ")}
-        </span>
-      </span>
-    </span>
-  )
 }
 
 function PartRow({
@@ -242,6 +213,12 @@ function RoomAiBuilderSheet({ open, onOpenChange, onSave, roomId, aptId, roomTyp
   // The room as it was before this session's AI design: what "Qaytarish" goes back to, and what a new
   // variant starts from, so variants replace one another instead of piling up.
   const [undo, setUndo] = React.useState<DesignSnapshot | null>(null)
+  const [planning, setPlanning] = React.useState(false)
+  type Layout = Parameters<React.ComponentProps<typeof SpacePlanner>["apply"]>[0]
+  const [arranged, setArranged] = React.useState<{ before: Layout; after: Layout } | null>(null)
+  // Never restore a stale layout over a later manual edit or a newly added item.
+  const layoutUndo = useRoomStore(s => arranged && s.furniture === arranged.after.furniture &&
+    s.lights === arranged.after.lights && s.washers === arranged.after.washers ? arranged.before : null)
   const [barHidden, setBarHidden] = React.useState(false)
   // What the design in the room was made from: what the apartment's other rooms are designed from.
   const [source, setSource] = React.useState<DesignSource | null>(null)
@@ -303,6 +280,7 @@ function RoomAiBuilderSheet({ open, onOpenChange, onSave, roomId, aptId, roomTyp
    * saves it. The design is seen at once and kept; undoing it is one tap.
    */
   async function commit(next: AiDesignPlan, nextParts: DesignParts) {
+    setArranged(null)
     const base = undo ?? snapshotDesign()
     if (undo) restoreDesign(undo)
     setUndo(base)
@@ -591,6 +569,7 @@ function RoomAiBuilderSheet({ open, onOpenChange, onSave, roomId, aptId, roomTyp
 
   async function revert() {
     if (!undo || roomsInFlight.current) return
+    setArranged(null)
     restoreDesign(undo)
     setUndo(null)
     setAppliedKind(null)
@@ -627,7 +606,20 @@ function RoomAiBuilderSheet({ open, onOpenChange, onSave, roomId, aptId, roomTyp
     }
   }
 
+  async function arrange(layout: Layout, reverting = false) {
+    if (!currentRoom()) return
+    const { furniture, washers, lights } = useRoomStore.getState()
+    setArranged(reverting ? null : { before: { furniture, washers, lights }, after: layout })
+    setBarHidden(false)
+    useRoomStore.setState({ ...layout, isDirty: true })
+    close()
+    if (!onSaveRef.current) return setNoticeKey(reverting ? "ai.qaytarildi" : "ai.qollandi_saqlang")
+    setNoticeKey("ai.saqlanmoqda")
+    const saved = await persist()
+    setNoticeKey(reverting ? (saved ? "ai.qaytarildi_saqlandi" : "ai.qaytarildi_saqlanmadi") : (saved ? "ai.qollandi_saqlandi" : "ai.qollandi_saqlanmadi"))
+  }
   function close() {
+    setPlanning(false)
     onOpenChange(false)
   }
 
@@ -671,12 +663,14 @@ function RoomAiBuilderSheet({ open, onOpenChange, onSave, roomId, aptId, roomTyp
   const requestClose = () => {
     if (!running && !conceptsRunning && !roomsBusy) close()
   }
-  const body = (
+  const body = planning && open
+    ? <SpacePlanner back={() => setPlanning(false)} close={close} apply={layout => void arrange(layout)} /> : (
       <div className="mx-auto flex h-full w-full max-w-2xl flex-col gap-3 overflow-y-auto px-4 pb-4">
         <div className="sticky top-0 z-10 flex items-center justify-between bg-white text-gray-900">
           <span className="font-semibold">{t("ai.builder_title")}</span>
           <button type="button" disabled={running || conceptsRunning || roomsBusy} aria-label={t("common.yopish")} className="size-11 disabled:opacity-40" onClick={requestClose}>✕</button>
         </div>
+        <PlannerEntry disabled={running || conceptsRunning || roomsBusy} onClick={() => setPlanning(true)} />
         <RoomTypePicker roomId={roomId} fallback={roomTypeProp} disabled={running} preselectGuess />
         <div className="space-y-1.5">
           <p className="text-xs font-semibold text-gray-500">{t("ai.nimani_ozgartirsin")}</p>
@@ -977,7 +971,7 @@ function RoomAiBuilderSheet({ open, onOpenChange, onSave, roomId, aptId, roomTyp
 
     {/* With the sheet closed the design is on screen; this says what was done and keeps undo within reach.
         Once undone, it stays while it has the other rooms to tell of. */}
-    {!open && (undo || roomsNotice || roomsBusy) && !barHidden && (
+    {!open && (layoutUndo || undo || roomsNotice || roomsBusy) && !barHidden && (
       <div
         role="status"
         className="fixed bottom-24 left-1/2 z-30 flex w-[calc(100vw-1.5rem)] max-w-md -translate-x-1/2 flex-wrap items-center gap-x-2 gap-y-1.5 rounded-2xl border border-gray-200 bg-white px-3 py-2 shadow-lg"
@@ -985,13 +979,13 @@ function RoomAiBuilderSheet({ open, onOpenChange, onSave, roomId, aptId, roomTyp
         {/* The message is what says whether it was saved: it wraps rather than being cut, and on a narrow
             screen the buttons drop to a row of their own. */}
         <div className="min-w-0 flex-1 basis-[11rem]">
-          {undo && <p className="truncate text-sm font-bold text-gray-900">{plan?.title ?? t("ai.qollandi_sarlavha")}</p>}
+          {(layoutUndo || undo) && <p className="truncate text-sm font-bold text-gray-900">{layoutUndo ? t("planner.title") : plan?.title ?? t("ai.qollandi_sarlavha")}</p>}
           <p className="text-xs leading-snug text-gray-600">{notice}</p>
           {undo && applied?.missingBed && <p className="text-xs font-medium leading-snug text-amber-800">{t("ai.karavot_yoq")}</p>}
           {limitNote && <p className="text-xs leading-snug text-amber-700">{limitNote}</p>}
           {roomsNotice && <p className="text-xs leading-snug text-gray-600">{roomsNotice}</p>}
         </div>
-        {undo && concepts && appliedKind && (
+        {!layoutUndo && undo && concepts && appliedKind && (
           <AiConceptThumbs set={concepts} appliedKind={appliedKind} onApply={(v) => void applyVariant(v)} disabled={roomsBusy || running || !wantsSomething} />
         )}
         <div className="ml-auto flex flex-wrap items-center justify-end gap-1">
@@ -1000,8 +994,8 @@ function RoomAiBuilderSheet({ open, onOpenChange, onSave, roomId, aptId, roomTyp
             {roomsBusy ? t("ai.qollanmoqda") : t("ai.barcha_xonalarga")}
           </button>
         )}
-        {undo && (
-          <button type="button" disabled={roomsBusy} onClick={() => void revert()} className="rounded-full px-3 py-1.5 text-xs font-semibold text-gray-700 hover:bg-gray-100 disabled:opacity-60">
+        {(layoutUndo || undo) && (
+          <button type="button" disabled={roomsBusy} onClick={() => layoutUndo ? void arrange(layoutUndo, true) : void revert()} className="rounded-full px-3 py-1.5 text-xs font-semibold text-gray-700 hover:bg-gray-100 disabled:opacity-60">
             {t("ai.qaytarish")}
           </button>
         )}
