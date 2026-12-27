@@ -1,7 +1,7 @@
 import { studioBudget } from "./three-d/studioQuality";
 import { RoomItemPicker } from '@/features/studio/RoomItemPicker'
 import { FurnitureActions } from '@/features/studio/FurnitureActions'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useDropHiddenSelection } from './three-d/useDropHiddenSelection';
 import { useFixtureSelection } from "@/features/studio/fixtureSelection";
 import { useScanHoldsTour } from './three-d/scanTourGate';
@@ -54,6 +54,7 @@ import { catalogRoomType, effectiveRoomType, menuRoomType } from "@/lib/roomType
 import { type ViewPreset } from "./three-d/constants";
 import { useLayoutPosBackfill } from "./three-d/useLayoutPosBackfill";
 import { useTourCamera } from "./three-d/useTourCamera";
+import { useStudioPageTour } from "./three-d/useStudioPageTour";
 import { PlacedLights } from "./three-d/LightingComponents";
 import { SceneLighting, BrandedSky } from "./three-d/SceneEnvironment";
 import { RoomScene } from "./three-d/RoomShell";
@@ -92,11 +93,10 @@ import { ViewStillSheet } from "@/components/studio/ViewStillSheet";
 import { ThreeDCanvasScene } from "./three-d/ThreeDCanvasScene";
 import { usePlaceFromLink } from "./three-d/usePlaceFromLink";
 
-import { TapHint, shouldShowTapHint, useTapHintSeen } from "@/components/studio/TapHint";
-import { isStudioTourDone, type StudioTourStepId } from "@/lib/studioTour";
+import { TapHint, useTapHintSeen } from "@/components/studio/TapHint";
+import type { StudioTourStepId } from "@/lib/studioTour";
 import { emitTourEvent } from "@/lib/studioTourEvents";
 import { tourScenePick } from "./three-d/tourScenePick";
-import { studioTourReady, usePendingPracticeCleanup, useStudioTourWiring, useWaitOver } from "./three-d/useStudioTourWiring";
 export { RoomScene, SceneLighting, BrandedSky, PlacedLights };
 
 /**
@@ -118,6 +118,7 @@ export { RoomScene, SceneLighting, BrandedSky, PlacedLights };
  *   - useCanvasCapture.ts             — screenshot + thumbnail capture
  *   - useThreeDKeyboardShortcuts.ts   — keyboard shortcuts
  *   - useAddRoomNavigation.ts         — "+ add room" wizard hand-off
+ *   - useStudioPageTour.ts            — the page's side of the Studio tour
  *   - ToolsDrawerPanel.tsx,
  *     DesignPanelDock.tsx, ThreeDOverlaySheets.tsx — page chrome components
  *   - ThreeDCanvasScene.tsx (plus RoomShell.tsx, SceneEnvironment.tsx,
@@ -169,9 +170,6 @@ export interface StudioContext {
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
 export type { PhaseKey } from "@/lib/phases"
-
-/** How long the tour waits for the furniture catalog (or the scene's first frame) before opening without it. */
-const CATALOG_WAIT_MS = 8_000;
 
 const exploreButton = "studio-surface-button min-h-11 min-w-11 rounded-full px-3 text-xs font-semibold";
 
@@ -548,85 +546,13 @@ export default function ThreeDPage() {
   useEffect(() => { if (radial || showAiSheet) clearOnSurfaceTap.current(); }, [radial, showAiSheet]);
   useEffect(() => { clearOnSurfaceTap.current(); }, [room.id]);
 
-  // The Studio tour (StudioPage owns it) runs over the live editing view on a phone — lock or
-  // no lock — and finds nothing stranded on screen when it starts. TapHint says what its first
-  // step says, so it is folded in: hidden until the tour is done, and seen when it ends.
-  // A catalog that never answers must not hold the tour (or its "?" replay) back for good: it
-  // counts as settled CATALOG_WAIT_MS after the view first became ready for the tour.
-  const tourViewReady = studioTourReady({ panorama, cameraStation, planShown });
-  const catalogWaitOver = useWaitOver(tourViewReady, catalogQuerySettled, CATALOG_WAIT_MS);
-  // Nor does the tour open over a blank canvas: it waits for the scene's first frame with the
-  // room in it — or, if WebGL never draws one, the same wait from the view being ready.
-  // Per room: the page stays mounted across a room switch, and a "?" replay must not open
-  // before the new room's first frame. A new callback makes the scene report its next frame.
-  const [sceneDrawnFor, setSceneDrawnFor] = useState<string | null>(null);
-  const sceneDrawn = sceneDrawnFor === room.id;
-  const onSceneDrawn = useCallback(() => setSceneDrawnFor(room.id), [room.id]);
-  const sceneWaitOver = useWaitOver(tourViewReady, sceneDrawn, CATALOG_WAIT_MS);
-  // The lock makes the scene answer no tap, and the tour's first step is a tap on a wall: with it on,
-  // the tour stood on step 1 for good (phone QA #441). The lock only freezes editing and the tour is
-  // about editing, so it is lifted while the tour runs and put back after — unless the tour's own
-  // lock step left it on.
-  const tourLiftedLock = useRef(false);
-  // The same, for the lock step's text: "it comes back after the guide" (spec 2026-12-02).
-  const [tourHoldsLock, setTourHoldsLock] = useState(false);
-  const lockTourVariant = studioTourActive && tourHoldsLock ? "restored" : undefined;
-  useStudioTourWiring({
-    active: studioTourActive,
-    ready: tourViewReady && (catalogQuerySettled || catalogWaitOver) && (sceneDrawn || sceneWaitOver) && !scanHoldsTour,
-    setReady: setStudioTourReady,
-    onStart: () => {
-      closeRadial(); clearAllSelections(); disarmOpening(); setSelectedWall(null); setCameraListOpen(false);
-      const lock = useViewLockStore.getState();
-      tourLiftedLock.current = lock.locked;
-      setTourHoldsLock(lock.locked);
-      if (lock.locked) lock.toggle();
-      // Moving rooms is a mode with its bar over the top row: put down (it changes nothing by itself).
-      useRoomMoveStore.getState().set(false);
-    },
-    // The wall picked on the first step goes when the tour does (the spec closes it at the end).
-    onEnd: () => {
-      setSelectedWall(null); clearAllSelections(); markTapHintSeen();
-      const lock = useViewLockStore.getState();
-      if (tourLiftedLock.current && !lock.locked) lock.toggle();
-      tourLiftedLock.current = false;
-      setTourHoldsLock(false);
-      endTourCamera();
-    },
-    // The stage and panel the tour opened on come back when it ends (or before its practice question).
-    view: { roomId: room.id, viewStage, activePhase },
-    restoreView: (v) => {
-      if (v.roomId !== room.id) return;
-      setViewStage(v.viewStage);
-      setActivePhase(v.activePhase);
-    },
+  const { sceneDrawn, onSceneDrawn, lockTourVariant, tourHidesFloating, tapHintShown } = useStudioPageTour({
+    room, roomReady, studioTourActive, studioTourStep, setStudioTourReady, panorama, cameraStation, planShown,
+    catalogQuerySettled, scanHoldsTour, viewLocked, tapHintSeen, markTapHintSeen, viewStage, setViewStage,
+    activePhase, setActivePhase, radial, closeRadial, disarmOpening, clearAllSelections, setSelectedWall,
+    // Declared further down (useTourCamera), so read when the tour ends, not here.
+    setCameraListOpen, endTourCamera: () => endTourCamera(),
   });
-  // While the tour is on, a tap on a surface only does its step: the ring it opens (the group's
-  // click runs after the wall's own, focusSurface) is put away again before it paints. Not on the
-  // furniture step, which is done on the floor's ring: «Polni bosing → Mebel» (2026-12-02, the corner
-  // menu it used is gone from the phone).
-  const tourKeepsRing = studioTourStep === "furniture";
-  useLayoutEffect(() => {
-    if (studioTourActive && !tourKeepsRing && radial) { closeRadial(); disarmOpening(); }
-  }, [studioTourActive, tourKeepsRing, radial]); // eslint-disable-line react-hooks/exhaustive-deps
-  // The wall picked on the "tap a wall" step stays lit while its ✓ shows, and is let go once
-  // the tour moves on: it is practice, not a choice the later steps act on.
-  const prevTourStep = useRef(studioTourStep);
-  useEffect(() => {
-    const was = prevTourStep.current;
-    prevTourStep.current = studioTourStep;
-    if (was === "surface" && studioTourStep !== "surface" && studioTourActive) {
-      setSelectedWall(null);
-      clearAllSelections();
-    }
-  }, [studioTourStep, studioTourActive]); // eslint-disable-line react-hooks/exhaustive-deps
-  // On the "tap a wall" step only the 3D itself is there to tap: the buttons over it go. On the
-  // furniture step too: its hole is the 3D (the floor is tapped), which would leave them tappable.
-  const tourHidesFloating = studioTourStep === "surface" || studioTourStep === "furniture";
-  // A tour cut off last time left practice furniture in this room: out it goes once the room is in.
-  usePendingPracticeCleanup({ roomId: room.id, roomReady, tourActive: studioTourActive });
-  const tapHintShown = shouldShowTapHint({ seen: tapHintSeen, locked: viewLocked })
-    && !studioTourActive && isStudioTourDone();
 
   /**
    * Select a wall (or the floor) and, from a decorating phase, open the paint
