@@ -1,3 +1,4 @@
+import { PanelHeader } from './PanelControls'
 import { useDismissSwipe } from "@/components/studio/StudioDismiss"
 import { isOfferedFurniture } from "@/lib/catalogOffer";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -259,19 +260,8 @@ export function AddObjectSheet({
         </div>
 
         {/* Header */}
-        <div {...swipe} className="touch-none flex items-center justify-between px-5 pb-3 flex-shrink-0">
-          <h2 id="add-object-sheet-title" className="text-[20px] font-extrabold text-gray-900">{t("studio.add.title")}</h2>
-          <button
-            ref={closeButtonRef}
-            onClick={onClose}
-            className="w-11 h-11 rounded-full bg-gray-100 flex items-center justify-center"
-            aria-label={t("common.yopish")}
-          >
-            <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="#6B7280" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-              <path d="M1 1l12 12M13 1L1 13"/>
-            </svg>
-          </button>
-        </div>
+        <PanelHeader titleId="add-object-sheet-title" title={t('studio.add.title')} swipe={swipe}
+            close={onClose} closeRef={closeButtonRef} className="px-4 mb-2 border-b border-slate-100" />
 
         {/* Section tabs */}
         <div className="flex gap-2 px-5 pb-3 flex-shrink-0">

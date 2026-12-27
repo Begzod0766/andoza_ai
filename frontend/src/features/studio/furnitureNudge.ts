@@ -22,11 +22,11 @@ import { isHung } from '@/lib/furnitureMount'
  */
 
 /**
- * Each piece's footprint as the studio last measured it from its model (half width, half depth,
+ * Each piece's box as the studio measured it from its model (half width, half depth, full height,
  * metres, scale included). The studio's furniture layer writes it; a piece it has not drawn yet
  * falls back to its catalog size.
  */
-export const measuredFootprints = new Map<string, { hw: number; hd: number }>()
+export const measuredFootprints = new Map<string, { hw: number; hd: number; h?: number; naturalH?: number }>()
 
 /** A model of unknown size is taken as this, metres. */
 const UNKNOWN = { w: 0.6, d: 0.6 }

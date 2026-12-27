@@ -1,3 +1,4 @@
+import { StepControls } from './PanelControls'
 import { useState } from "react"
 import { useTranslation } from "react-i18next";
 import { formatDecimal } from "@/lib/utils";
@@ -20,13 +21,7 @@ export function windowSillMaxMm(ceilingMm: number, heightMm: number): number {
   return Math.max(0, Math.min(OPENING_LIMITS.sill.max, ceilingMm - heightMm));
 }
 
-/** One −/+ press: a step toward the limit, but never a jump past it from a value already outside it (a scanned
- *  window can start above the limit the steppers would allow; «+» must not pull it down). */
-export function stepValue(value: number, dir: -1 | 1, min: number, max: number, step: number): number {
-  return dir > 0
-    ? Math.max(value, Math.min(max, value + step))
-    : Math.min(value, Math.max(min, value - step));
-}
+export { stepValue } from './PanelControls'
 
 export function MiniStepper({
   label, value, onChange, min, max, step,
@@ -46,15 +41,7 @@ export function MiniStepper({
     setDraft(null)
   }
   return (
-    <div className="flex items-center gap-1">
-      <button
-        disabled={value <= min}
-        onClick={() => onChange(stepValue(value, -1, min, max, step))}
-        aria-label={t('studio.shared.decrease', { label })}
-        className="w-11 h-11 rounded-full bg-[#EDEEF1] text-gray-600 text-base font-bold flex items-center justify-center leading-none"
-      >
-        −
-      </button>
+    <StepControls {...{ label, value, min, max, step, onChange }}>
       {draft === null ? <button type="button" className="min-h-11 w-[62px] rounded-xl border border-slate-200 bg-white text-[13px] font-bold text-slate-900 tabular-nums"
         aria-label={t('studio.opening.edit_mm', { label, value })} onClick={() => setDraft(String(value))}>
         {formatDecimal(value / 1000, value % 10 ? 3 : 2)} m
@@ -69,15 +56,7 @@ export function MiniStepper({
           className="h-9 w-full rounded-lg border border-blue-500 bg-white text-center text-base text-slate-900 aria-invalid:border-red-600" />
         <span className={invalid ? 'text-red-700' : ''}>{invalid ? min + '–' + max : t('studio.furn.mm_label')}</span>
       </label>}
-      <button
-        disabled={value >= max}
-        onClick={() => onChange(stepValue(value, 1, min, max, step))}
-        aria-label={t('studio.shared.increase', { label })}
-        className="w-11 h-11 rounded-full bg-[#EDEEF1] text-gray-600 text-base font-bold flex items-center justify-center leading-none"
-      >
-        +
-      </button>
-    </div>
+    </StepControls>
   );
 }
 

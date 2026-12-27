@@ -22,7 +22,7 @@ export function PlanViewToggle({ view, onToggle, glass = false }: {
       title={view === '3d' ? t('studio.plan_toggle.to_2d') : t('studio.plan_toggle.to_3d')}
       aria-label={t('studio.plan_toggle.aria')}
       className={`relative flex items-center p-1 rounded-full ${glass
-        ? 'studio-surface-button'
+        ? 'studio-surface-button min-h-11'
         : 'bg-white/95 backdrop-blur border border-gray-200 shadow-md'}`}
     >
       {/* Sliding knob: the pill has p-1 (4px) padding and two equal-width
