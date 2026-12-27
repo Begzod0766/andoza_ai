@@ -150,7 +150,7 @@ function extend(model: RoomModel, input: PlannerInput, state: State, item: Plann
   const needed = access(role, r)
   const zones = needed.filter(a => model.inside(a) && !hit(a, state.solid))
   if (!zones.length && needed.length) return null
-  const targets = zones.map(a => [a.x, a.z] as Pt)
+  const targets = role === 'sofa' ? [] : zones.map(a => [a.x, a.z] as Pt)
   let score = state.score + candidate.score - Math.min(1, distance(item.rect, r) / 5)
   if (role === 'bed' && zones.length === 2) score += 1.5
   if (role === 'tv_unit') {
@@ -217,8 +217,18 @@ export function planSpace(input: PlannerInput): PlannerResult {
   const widths = new Map<State, number>()
   const valid = beam.filter(s => {
     const goals = [...doors, ...s.targets]
-    // Even an unfinished room without doors must have connected use points.
-    const width = [0.9, 0.8, 0.7, 0.6].find(w => !goals.length || walkable(model, s.solid, [goals[0]], goals, w))
+    // A coffee table can occupy the middle of a sofa's approach. Reach either end of the seat.
+    const approaches = s.placed.filter(p => p.role === 'sofa').map(({ rect }) => {
+      const end = Math.max(0, rect.w / 2 - 0.16)
+      return [0, end, -end].map((x): Pt => {
+        const p = relative(rect, rect, x, rect.d / 2 + 0.45)
+        return [p.x, p.z]
+      })
+    })
+    // In unfinished rooms with no doors connect all use points from one reachable starting point.
+    const starts = goals.length ? [goals[0]] : approaches[0] ?? []
+    const width = [0.9, 0.8, 0.7, 0.6].find(w => !starts.length ||
+      starts.some(start => walkable(model, s.solid, [start], goals, w, approaches)))
     if (!width) return false
     widths.set(s, width)
     s.score += 10 * width

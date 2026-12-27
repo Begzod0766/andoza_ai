@@ -120,3 +120,30 @@ it('keeps item IDs, prices, dimensions, linked objects, hidden objects and fixtu
   useRoomStore.setState({ geometry: room(5000) })
   expect(session.current()).toBe(false)
 })
+
+it('lets a person reach the sofa from the side of its coffee table, keeping the complete group', () => {
+  const data = input(piece('sofa', 'sofa', 2.1, 0.9), piece('table', 'coffee_table', 1, 0.55),
+    piece('tv', 'tv_unit', 1.6, 0.4), piece('rug', 'rug', 2.4, 1.5))
+  data.geometry = room(4000, 3500)
+  data.geometry.walls[0].elements.push({ id: 'door', type: 'eshik', height: 2100, width: 900, position: 550, positionAuto: false })
+  const options = planSpace(data).choices
+  expect(options).toHaveLength(3)
+  for (const plan of options) {
+    const rect = (id: string) => plan.placements.find(p => p.id === id)!.rect
+    const sofa = rect('sofa'), table = rect('table')
+    const gap = Math.hypot(sofa.x - table.x, sofa.z - table.z) - (sofa.d + table.d) / 2
+    expect(gap).toBeCloseTo(0.48)
+    expect(passageOpen(roomModel(data.geometry), plan.placements.filter(p => p.role !== 'rug').map(p => p.rect))).toBe(true)
+  }
+})
+
+it('finds complete routes beside the coffee table with two rugs, a washer, a lamp and storage', () => {
+  const data = input(piece('sofa', 'sofa', 2.1884, 1.0228), { ...piece('w', 'wardrobe', 1, 0.56), h: 1.92 },
+    piece('r1', 'rug', 2.4, 1.41), piece('r2', 'rug', 1.8, 1.8), piece('c', 'coffee_table', 1.096, 0.538),
+    piece('lamp', 'lamp', 0.4, 0.4), { ...piece('m', 'machine', 0.6, 0.6), locked: true,
+      rect: { w: 0.6, d: 0.6, x: 2.68, z: -1.1, rotation: -Math.PI / 2 } })
+  data.geometry = room(6000, 5000)
+  data.geometry.walls[0].elements.push({ id: 'door', type: 'eshik', height: 2100, width: 900, position: 550, positionAuto: false })
+  const options = planSpace(data).choices
+  expect(options.map(c => c.placements.length)).toEqual([7, 7, 7])
+})
