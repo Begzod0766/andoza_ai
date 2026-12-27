@@ -1,13 +1,10 @@
 import { studioBudget } from "./three-d/studioQuality";
-import { RoomItemPicker } from '@/features/studio/RoomItemPicker'
-import { FurnitureActions } from '@/features/studio/FurnitureActions'
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useDropHiddenSelection } from './three-d/useDropHiddenSelection';
 import { useFixtureSelection } from "@/features/studio/fixtureSelection";
 import { useScanHoldsTour } from './three-d/scanTourGate';
 import { SceneTopTools } from "./three-d/SceneTopTools";
 import { showsResetView, useResetFitsHeader } from "./three-d/PhoneTopTools";
-import { UndoRedoButtons } from "@/components/studio/UndoRedoButtons";
 import { useRoomMoveStore } from "@/store/roomMoveStore";
 import { nextNewRoomName } from "@/lib/defaultNames";
 import { useViewLockStore } from "@/store/viewLockStore";
@@ -74,7 +71,7 @@ import { DesignPanelDock } from "./three-d/DesignPanelDock";
 import { ThreeDOverlaySheets } from "./three-d/ThreeDOverlaySheets";
 import { useTranslation } from "react-i18next";
 import { RenderSheet } from "@/components/studio/RenderSheet";
-import { StageBanner } from "@/components/studio/StageBanner";
+import { PhoneBottomBar } from "./three-d/PhoneBottomBar";
 import { PhoneMenuRows } from "@/components/studio/PhoneMenuRows";
 import { PipeCardSheet } from "./three-d/PipeCard";
 import { TapDebugPanel } from "@/components/studio/TapDebugPanel";
@@ -733,27 +730,19 @@ export default function ThreeDPage() {
             className="pointer-events-none absolute h-0.5 w-0.5" style={{ display: 'none' }} />
 
           {/* The 3D at a stage (spec 2026-11-18): what is not in yet and the way back to the finished room. */}
-          {/* Spec 2026-12-01 (laid out again 2026-12-02, «ha, topshir»): the bottom row is
-              undo/redo alone, in the middle, 44 pt: the stage pill and the room-type chip that stood
-              there are rows of the ⋮ menu now (PhoneMenuRows, passed to ToolsDrawerPanel above). The
-              stage banner stays over it. No corner menu: the owner had it taken off the phone
-              (2026-12-02, «Butunlay olib tashla»); what it held is on the floor, wall and ceiling rings. */}
           {!tourHidesFloating && !planShown && (
-            <div
-              data-testid="phone-bottom-bar"
-              className="pointer-events-none absolute bottom-3 left-3 right-3 z-30 flex flex-col items-start gap-2"
-            >
-              {selectedFurId && !showPanel && !viewLocked && !showAiSheet && !panorama && cameraStation == null
-                ? <FurnitureActions key={selectedFurId} id={selectedFurId} close={clearAllSelections} />
-                : <StageBanner compact />}
-              {!selectedFurId && !showPanel && !viewLocked && !showAiSheet && !panorama && cameraStation == null && !studioTourActive && !moveRoomsOn &&
-                <RoomItemPicker pick={pickFurniture} />}
-              <div data-testid="phone-bottom-row" className="flex w-full items-center justify-center">
-                <div data-tour="undo" className="pointer-events-auto flex-shrink-0">
-                  <UndoRedoButtons floating disabled={viewLocked} />
-                </div>
-              </div>
-            </div>
+            <PhoneBottomBar
+              selectedFurId={selectedFurId}
+              showPanel={showPanel}
+              viewLocked={viewLocked}
+              showAiSheet={showAiSheet}
+              panorama={panorama}
+              cameraStation={cameraStation}
+              studioTourActive={studioTourActive}
+              moveRoomsOn={moveRoomsOn}
+              clearAllSelections={clearAllSelections}
+              pickFurniture={pickFurniture}
+            />
           )}
 
           {/* Moving rooms: its button is a ⋮ row now (owner's brief 2026-12-02, «B1»),
