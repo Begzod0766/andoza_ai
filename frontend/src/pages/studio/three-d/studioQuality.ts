@@ -13,3 +13,14 @@ export function studioBudget(touch: boolean, pieces: number, level: number) {
   const dpr: number | [number, number] = level ? 1 : [1, dense ? 1.5 : 2]
   return { dpr, contact: !dense && level < 2 }
 }
+
+// Touch gestures only. Limit both the scale and total pixels rasterized:
+// the same DPR costs substantially more on a tablet than on a small phone.
+// A previous FPS decline already asked for 1x. It can still benefit from a
+// modest transient reduction, but never go below 0.8x for legible details.
+export function movingDpr(dpr: number | [number, number], native: number, area: number) {
+  const rest = typeof dpr === 'number' ? dpr : Math.min(dpr[1], Math.max(dpr[0], native))
+  if (area <= 0 || !Number.isFinite(area)) return rest
+  if (typeof dpr === 'number') return Math.min(rest, Math.max(0.8, rest * 0.7))
+  return Math.min(rest, Math.max(1, Math.min(rest * 0.7, Math.sqrt(700_000 / area))))
+}

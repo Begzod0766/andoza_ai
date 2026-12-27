@@ -1,3 +1,4 @@
+import { wallContactPlane } from "@/lib/wallContact";
 import { requestPaper, silverBase, silverFinish, silverRepeat } from "@/lib/silverWallpaper";
 import * as React from "react";
 import { RectOutline } from "./SelectionOutline";
@@ -276,19 +277,16 @@ function WallSegment({
     invalidate();
   }, [covering.kind, coveringFinish, showPlaster, plasterMaps, imgMat, mat, invalidate]);
 
-  return (
-    <mesh position={[seg.px, seg.py, seg.pz]} rotation={[0, seg.ry, 0]} castShadow receiveShadow>
-      <planeGeometry args={[seg.pw, seg.ph]} />
-      {/* Every finish is the same wall: the stucco maps carry the surface —
-          its fine relief and how it scatters light — and the colour or the
-          paper on top of it supplies the diffuse. A painted wall with no
-          relief at all was the flattest thing in the room.
+  const plane = useMemo(
+    () => wallContactPlane(seg.pw, seg.ph, seg.startMm / 1000, seg.startYm, wallLengthM, wallHeightM),
+    [seg.pw, seg.ph, seg.startMm, seg.startYm, wallLengthM, wallHeightM],
+  );
+  useEffect(() => () => plane.dispose(), [plane]);
 
-          `surface` is undefined until the maps have loaded; the material is
-          the same either way, so a wall simply starts smooth and gains its
-          grain a moment later. */}
+  return (
+    <mesh geometry={plane} position={[seg.px, seg.py, seg.pz]} rotation={[0, seg.ry, 0]} castShadow receiveShadow>
       {showPlaster && plasterMaps ? (
-        <meshStandardMaterial
+        <meshStandardMaterial vertexColors
           ref={matRef}
           // No albedo in the set: plaster's own tone is a colour.
           color={PLASTER_BASE_COLOR}
@@ -305,7 +303,7 @@ function WallSegment({
           envMapIntensity={PLASTER_FINISH.envMapIntensity}
         />
       ) : covering.kind === 'paint' ? (
-        <meshStandardMaterial ref={matRef} color={paintColor} {...surface}
+        <meshStandardMaterial vertexColors ref={matRef} color={paintColor} {...surface}
           // Emulsion on plaster: the relief is the wall's, the sheen is the
           // paint's, so the roughness map modulates a value of its own rather
           // than the stucco's full 1.
@@ -316,19 +314,19 @@ function WallSegment({
            wall material without `surface`. The joint is the only relief it
            has, and the tile's own picture is where that joint is — hence the
            image doubling as the bump map. */
-        <meshStandardMaterial ref={matRef} map={imgMat ?? undefined}
+        <meshStandardMaterial vertexColors ref={matRef} map={imgMat ?? undefined}
           bumpMap={imgMat ?? undefined} bumpScale={TILE_FINISH.bumpScale}
           color="#ffffff" roughness={TILE_FINISH.roughness} metalness={TILE_FINISH.metalness}
           envMapIntensity={TILE_FINISH.envMapIntensity} />
       ) : covering.kind === 'texture' ? (
-        <meshStandardMaterial ref={matRef} map={imgMat ?? undefined} {...surface}
+        <meshStandardMaterial vertexColors ref={matRef} map={imgMat ?? undefined} {...surface}
           // The paper's drawing from the sharper mip (lib/wallpaperSampling); same mean colour.
           {...(silver ? silverFinish : { onBeforeCompile: wallpaperOnBeforeCompile, customProgramCacheKey: wallpaperProgramKey, envMapIntensity: WALLPAPER.envMapIntensity })}
           // White: a shop paper's photo shows at its own colour because the room's light is
           // calibrated for it (lib/roomLightRig) — no gain of its own (#585's is gone).
           aoMapIntensity={0.2} color="#ffffff" roughness={WALLPAPER.roughness} metalness={0} />
       ) : (
-        <meshStandardMaterial ref={matRef} map={mat ?? undefined} {...surface}
+        <meshStandardMaterial vertexColors ref={matRef} map={mat ?? undefined} {...surface}
           aoMapIntensity={0.2} color="#ffffff" roughness={WALLPAPER.roughness} metalness={0} envMapIntensity={WALLPAPER.envMapIntensity} />
       )}
     </mesh>

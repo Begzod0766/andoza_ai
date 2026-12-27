@@ -41,6 +41,8 @@ vi.mock('@/lib/api', async (orig) => ({
 }))
 vi.mock('../ThreeDCanvasScene', () => ({ ThreeDCanvasScene: (p: unknown) => { seen.scene = p; return null } }))
 vi.mock('../ThreeDOverlaySheets', () => ({ ThreeDOverlaySheets: (p: unknown) => { seen.sheets = p; return null } }))
+vi.mock('@/features/studio/MebelPlanView', () => ({ MebelPlanView: () => null }))
+vi.mock('@/features/studio/ChiroqPlanView', () => ({ ChiroqPlanView: () => null }))
 vi.mock('../DesignPanelDock', () => ({
   DesignPanelDock: (p: { activePhase: string }) => { seen.panelPhase = p.activePhase; return null },
 }))
@@ -71,6 +73,8 @@ const tree = (at: string, { roomReady = true, tabSlot }: { roomReady?: boolean; 
       <Routes>
         <Route path="/studio/:roomId" element={<Studio roomReady={roomReady} tabSlot={tabSlot} />}>
           <Route path="ichkarida" element={<ThreeDPage />} />
+          <Route path="mebel" element={<ThreeDPage />} />
+          <Route path="chiroqlar" element={<ThreeDPage />} />
         </Route>
       </Routes>
     </MemoryRouter>
@@ -237,4 +241,17 @@ describe('the camera, AI and lock buttons', () => {
     expect(screen.getByTestId('phone-top-tools').parentElement).toBe(tabSlot)
     tabSlot.remove()
   })
+})
+
+it.each(['mebel', 'chiroqlar'])('pauses the hidden 3D canvas in the %s plan and resumes on return', async tab => {
+  await open('/studio/r1/' + tab)
+  const toggle = screen.getByRole('switch')
+  expect(scene().paused).toBe(false)
+  expect(screen.queryByTestId('phone-top-tools')).not.toBeNull()
+  act(() => toggle.click())
+  expect(scene().paused).toBe(true)
+  expect(screen.queryByTestId('phone-top-tools')).toBeNull()
+  act(() => toggle.click())
+  expect(scene().paused).toBe(false)
+  expect(screen.queryByTestId('phone-top-tools')).not.toBeNull()
 })

@@ -31,6 +31,7 @@ vi.mock('@react-three/drei', () => ({
   Html: () => null,
 }))
 
+import { measuredFootprints } from './furnitureNudge'
 import { DraggableFurnitureItem, DraggableFurnitureModels, FurnitureItem } from './StudioFurniture'
 import { useRoomStore, type PlacedFurniture } from '@/store/roomStore'
 
@@ -166,6 +167,8 @@ describe('a model turned by its yaw', () => {
     }
     const { canvas, scene, unmount } = mount(<Scene />)
 
+    expect(measuredFootprints.get('f1')?.h).toBeCloseTo(1)
+
     // Press on the model, then drag 30px left: a 45° turn (π/120 per pixel, 5° steps).
     const down = new MouseEvent('pointerdown', { bubbles: true, cancelable: true })
     Object.defineProperty(down, 'offsetX', { value: WIDTH / 2 })
@@ -185,6 +188,7 @@ describe('a model turned by its yaw', () => {
 
     act(() => { window.dispatchEvent(new MouseEvent('pointerup')) })
     unmount()
+    expect(measuredFootprints.has('f1')).toBe(false)
   })
 
   it('reports a turned collision footprint', () => {

@@ -1,6 +1,6 @@
+import { PanelHeader, DimStepper } from './PanelControls'
 import { useDismissSwipe } from "@/components/studio/StudioDismiss"
 import { useEffect, useRef, useState } from "react";
-import { formatDecimal } from "@/lib/utils";
 import { useTranslation } from "react-i18next";
 import { WindowStylePicker } from "@/features/studio/WindowStylePicker";
 import { DEFAULT_WINDOW_STYLE, windowStyleSize } from "@/lib/windowStyles";
@@ -38,56 +38,6 @@ function trapTabKey(e: KeyboardEvent, container: HTMLElement) {
     e.preventDefault();
     first.focus();
   }
-}
-
-// Same look/behavior as RoomSettingsSheet's DimStepper (used there for room
-// dimensions), duplicated locally per this file's convention rather than
-// shared, so the width/height/sill inputs here feel identical.
-function DimStepper({
-  label,
-  sub,
-  value,
-  onChange,
-  min,
-  max,
-  step,
-}: {
-  label: string;
-  sub?: string;
-  value: number;
-  onChange: (v: number) => void;
-  min: number;
-  max: number;
-  step: number;
-}) {
-  const { t } = useTranslation();
-  return (
-    <div className="flex items-center justify-between py-3 border-b border-[#EDEEF1] last:border-0">
-      <div>
-        <p className="text-[14px] font-semibold text-gray-800">{label}</p>
-        {sub && <p className="text-[11px] text-muted">{sub}</p>}
-      </div>
-      <div className="flex items-center gap-2.5">
-        <button
-          onClick={() => onChange(Math.max(min, value - step))}
-          aria-label={t('studio.shared.decrease', { label })}
-          className="w-11 h-11 rounded-full bg-[#EDEEF1] text-gray-700 text-lg font-bold flex items-center justify-center"
-        >
-          −
-        </button>
-        <span className="text-[15px] font-bold text-gray-900 w-14 text-center">
-          {formatDecimal(value / 1000, 1)} m
-        </span>
-        <button
-          onClick={() => onChange(Math.min(max, value + step))}
-          aria-label={t('studio.shared.increase', { label })}
-          className="w-11 h-11 rounded-full bg-[#EDEEF1] text-gray-700 text-lg font-bold flex items-center justify-center"
-        >
-          +
-        </button>
-      </div>
-    </div>
-  );
 }
 
 export interface NewWindowValues {
@@ -211,19 +161,8 @@ export default function NewWindowSheet({ isOpen, onClose, onConfirm, initialSill
         </div>
 
         {/* header */}
-        <div {...swipe} className="touch-none flex items-center justify-between px-5 pb-3 flex-shrink-0">
-          <h2 id="new-window-sheet-title" className="text-[18px] font-extrabold text-gray-900">
-            {t('studio.new_window.title')}
-          </h2>
-          <button
-            ref={closeButtonRef}
-            onClick={dismiss}
-            aria-label={t('common.yopish')}
-            className="w-11 h-11 rounded-full bg-gray-100 flex items-center justify-center text-gray-500 text-[13px] font-bold"
-          >
-            ✕
-          </button>
-        </div>
+        <PanelHeader titleId="new-window-sheet-title" title={t('studio.new_window.title')} swipe={swipe}
+            close={dismiss} closeRef={closeButtonRef} className="px-4 mb-2 border-b border-slate-100" />
 
         <div className="flex-1 overflow-y-auto px-5 pb-6">
           <WindowStylePicker value={styleId} onPick={pickStyle} title={t('studio.new_window.type')} />

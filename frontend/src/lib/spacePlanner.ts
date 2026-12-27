@@ -147,7 +147,11 @@ function extend(model: RoomModel, input: PlannerInput, state: State, item: Plann
   } else if (hit(r, state.solid) || hit(r, state.clear) ||
     input.overhead.some(o => item.h >= o.bottom && overlaps(r, o.rect, 0))) return null
 
-  const needed = access(role, r)
+  // A desk without its own chair still needs an approach. With a chair, reserve the
+  // pull-out space behind the chair instead of blocking the chair's seat here.
+  const needed = role === 'desk' && !input.items.some(i => i.role === 'desk_chair')
+    ? [relative(r, { ...r, w: Math.min(r.w, 0.8), d: 0.75 }, 0, r.d / 2 + 0.375)]
+    : access(role, r)
   const zones = needed.filter(a => model.inside(a) && !hit(a, state.solid))
   if (!zones.length && needed.length) return null
   const targets = role === 'sofa' ? [] : zones.map(a => [a.x, a.z] as Pt)
@@ -168,14 +172,31 @@ function extend(model: RoomModel, input: PlannerInput, state: State, item: Plann
 
 // Swapping identical chairs or turning a rug through 180 degrees is not another layout.
 function different(a: State, b: State, threshold: number) {
-  return a.placed.some(p => !b.placed.some(q => p.role === q.role && Math.abs(p.rect.w - q.rect.w) < 0.01 &&
+  return a.placed.some((p, i) => b.placed[i] !== p && !b.placed.some(q => p.role === q.role && Math.abs(p.rect.w - q.rect.w) < 0.01 &&
     Math.abs(p.rect.d - q.rect.d) < 0.01 && distance(p.rect, q.rect) < threshold &&
     (Math.abs(p.rect.w - p.rect.d) < 0.05 || Math.abs(Math.sin(p.rect.rotation - q.rect.rotation)) < 0.35)))
 }
-function shortlist(list: State[], max: number, threshold: number) {
+// Keep some candidates for each main wall or activity zone during search. Otherwise
+// many equally good lamp/rug permutations crowd every other sofa location out of the beam.
+function mainChange(a: State, b: State, index: number, minDistance: number) {
+  const p = a.placed[index], q = b.placed[index]
+  const turn = Math.abs(Math.sin(p.rect.rotation - q.rect.rotation))
+  // A long dining table with its seats turned by 90 degrees makes a new use area.
+  return distance(p.rect, q.rect) >= minDistance ||
+    (p.role === 'dining_table' && Math.abs(p.rect.w - p.rect.d) >= 0.25 && turn > 0.7)
+}
+
+function shortlist(list: State[], max: number, threshold: number, main = -1) {
   const out: State[] = []
-  for (const state of list.sort((a, b) => b.score - a.score)) {
-    if (out.every(o => different(state, o, threshold))) out.push(state)
+  list.sort((a, b) => b.score - a.score)
+  if (main >= 0) {
+    for (const state of list) {
+      if (out.length >= Math.ceil(max / 3) || state.score < list[0].score - 3) break
+      if (out.every(o => mainChange(state, o, main, 1.1) && different(state, o, threshold))) out.push(state)
+    }
+  }
+  for (const state of list) {
+    if (out.every(o => state !== o && different(state, o, threshold))) out.push(state)
     if (out.length === max) break
   }
   return out
@@ -189,14 +210,20 @@ export function planSpace(input: PlannerInput): PlannerResult {
   if (!input.items.length) return { choices: [], issue: 'empty' }
   if (input.items.every(i => i.locked)) return { choices: [], issue: 'locked' }
   const doors = doorEntries(model)
+  // A route includes its narrowest doorway, even when the room behind it is wide.
+  const openingWidth = model.openings.reduce((w, o) => o.kind === 'door' ? Math.min(w, o.to - o.from) : w, Infinity)
+  const widthsToCheck = [0.9, 0.8, 0.7, 0.6].filter(w => w <= openingWidth + 1e-6)
+  if (!widthsToCheck.length) return { choices: [], issue: 'path' }
   const items = [...input.items].sort((a, b) =>
     Number(a.role === 'rug') - Number(b.role === 'rug') || Number(!!b.locked) - Number(!!a.locked) ||
     (order[a.role] ?? 11) - (order[b.role] ?? 11) || b.rect.w * b.rect.d - a.rect.w * a.rect.d)
+  const main = items.findIndex(i => !i.locked && ['bed', 'sofa', 'dining_table', 'desk', 'kitchen_set', 'armchair'].includes(i.role))
   let beam: State[] = [{ solid: input.solid, placed: [], clear: [], targets: [], score: 0 }]
   const limit = items.length > 18 ? 12 : 32
-  for (const item of items) {
+  for (const [index, item] of items.entries()) {
     const { w, d } = item.rect
     if (item.h > input.ceiling) return { choices: [], issue: 'height', item: item.name, cm: Math.ceil((item.h - input.ceiling) * 100 - 1e-6) }
+    if (![w, d, item.h].every(n => Number.isFinite(n) && n > 0)) return { choices: [], issue: 'fit', item: item.name }
     const candidates = spots(model, item)
     const next: State[] = []
     for (const state of beam) {
@@ -206,9 +233,9 @@ export function planSpace(input: PlannerInput): PlannerResult {
         const child = extend(model, input, state, item, c)
         if (child) children.push(child)
       }
-      next.push(...shortlist(children, beam.length === 1 ? limit : 6, 0.3))
+      next.push(...shortlist(children, beam.length === 1 ? limit : 6, 0.3, index === main ? main : -1))
     }
-    beam = shortlist(next, limit, 0.3)
+    beam = shortlist(next, limit, 0.3, index >= main ? main : -1)
     if (!beam.length) {
       const deficit = Math.max(0, Math.hypot(w, d) - Math.hypot(width, depth))
       return { choices: [], issue: 'fit', item: item.name, cm: Math.ceil(deficit * 100 - 1e-6) }
@@ -227,7 +254,7 @@ export function planSpace(input: PlannerInput): PlannerResult {
     })
     // In unfinished rooms with no doors connect all use points from one reachable starting point.
     const starts = goals.length ? [goals[0]] : approaches[0] ?? []
-    const width = [0.9, 0.8, 0.7, 0.6].find(w => !starts.length ||
+    const width = widthsToCheck.find(w => !starts.length ||
       starts.some(start => walkable(model, s.solid, [start], goals, w, approaches)))
     if (!width) return false
     widths.set(s, width)
@@ -236,14 +263,14 @@ export function planSpace(input: PlannerInput): PlannerResult {
   })
   // Prefer a different main wall or seating zone over a different lamp or a small nudge.
   valid.sort((a, b) => b.score - a.score)
-  const main = items.find(i => !i.locked && !['machine', 'lamp', 'rug'].includes(i.role))
   const best: State[] = []
-  const anchor = (s: State) => s.placed.find(p => p.id === main?.id)!.rect
   for (const threshold of [1.1, 0.62, 0.3]) {
     for (const s of valid) {
       if (best.length >= 3) break
       if (!best.every(b => different(s, b, threshold))) continue
-      if (threshold > 1 && main && !best.every(b => distance(anchor(s), anchor(b)) >= threshold)) continue
+      // Prioritize cohesive groups. Keep less ideal but valid fits as a last choice in tight rooms.
+      if (threshold > 0.3 && s.score < valid[0].score - 4) continue
+      if (main >= 0 && threshold > 0.3 && !best.every(b => mainChange(s, b, main, threshold))) continue
       best.push(s)
     }
   }
