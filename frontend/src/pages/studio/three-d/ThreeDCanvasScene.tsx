@@ -2,37 +2,20 @@ import { RoomShadowShell } from "@/features/studio/shadowShell";
 import { roomExtents } from "@/lib/roomDims";
 import { siblingLodTier } from "@/lib/siblingRoomView";
 import { nextQualityLevel } from "./studioQuality";
-import i18n from "@/i18n";
 import { useRoomStages } from "@/features/studio/useStageView";
 import { drawnAt, type ItemStage } from "@/lib/stageView";
 import { effectiveDesignState } from "@/lib/existingFinish";
 import { Suspense, useEffect, useMemo, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
-import { updateRoom } from "@/lib/api";
-import { useQueryClient } from "@tanstack/react-query";
-import { useViewLockStore } from "@/store/viewLockStore";
-import { shiftedPose } from "@/lib/roomSwitch";
-import { CameraRefBridge, CutOutline, DoorDimensions, GapField, PolygonGhost, ResizeGhost, ResizeHandles, RoomMoveArrows, RoomMoveInput, handlePoints, type WallHandle } from "./RoomSlide";
-import { formatDecimal } from "@/lib/utils";
-import { edgeSweep, facingGap, isRectilinear, moveEdge, outwardNormal, polygonCentre, type EdgeMove } from "@/lib/resizePolygon";
-import { keepContentInPlace, type RoomThings } from "@/lib/keepContent";
-import { clipRoom, outlineOf, type RoomContent } from "@/lib/clipRoom";
-import { showToast } from "@/components/ui/Toast";
+import { CameraRefBridge } from "./RoomSlide";
 import { flatBoxOf, flatBounds, flatOutlineOf, overlappingRooms } from "@/lib/flatBoxes";
-import { useConfirm } from "@/components/ui/ConfirmDialog";
-import { isResizable, minSizeMm, resizeBox, resizeGeometry, sideWallShiftMm, type Side } from "@/lib/resizeRoom";
-import { storeGeometryToApiGeometry } from "@/lib/apiRoomGeometry";
-import { partitionDoorSpans } from "@/lib/partitionDoors";
-import { partsOf, slideAxisAgainst, slideTo, type RoomBox } from "@/lib/slideRoom";
-import { moveAlong, nearestNeighbour } from "@/lib/moveRoom";
-import { useRoomMoveStore } from "@/store/roomMoveStore";
-import { chipOffset, gapFieldAcross, moveModeHandles, topDownFraming } from "@/lib/moveModeLayout";
+import { type RoomBox } from "@/lib/slideRoom";
 import { FocusFade } from "@/features/studio/diorama";
 import { focusFraming } from "@/lib/focusFraming";
 import { RoomSwitchCamera } from "./RoomSwitchCamera";
 import { OpeningLeaves } from "@/components/studio/DoorLeaves";
 import { ViewLockGate } from "./ViewLockGate";
 import { StudioCanvas } from "./StudioCanvas";
-import { useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
+import type { ThreeEvent } from "@react-three/fiber";
 import {
   OrbitControls,
   PerformanceMonitor,
@@ -51,7 +34,7 @@ import { type CutawayMode } from "@/features/studio/diorama";
 import { ReleaseGLOnUnmount, CanvasErrorBoundary } from "@/features/studio/glcleanup";
 import { WallOpenings, type OpeningSel } from "@/components/studio/WallOpenings";
 import type { RadialSurface } from "@/components/studio/SurfaceRadialMenu";
-import { computeAbsolutePositions, computeOccupiedSides, placedSiblingRooms } from "./helpers";
+import { computeOccupiedSides, placedSiblingRooms } from "./helpers";
 import { flatRenderPlan } from "@/lib/flatOpenings";
 import { QiblaMarker } from "./QiblaMarker";
 import { RoomScanReference, type ScanSwapRequest } from "./RoomScanOverlay";
@@ -88,106 +71,21 @@ import { RoomCameras } from "./RoomCameras";
 import type { RenderAspect } from "@/lib/roomCameras";
 import { PanoramaSnap } from "./PanoramaSnap";
 import { SwapButtons, RoomScene } from "./RoomShell";
-import type { RoomSide } from "./constants";
-import { applyUniformZoom, fitRoomDistance, roomFogRange } from "@/lib/orbitZoom";
+import { CAMERA_FOV, type RoomSide } from "./constants";
+import { FirstFrame, OrbitZoomLimit, ViewAspect } from "./canvasProbes";
+import { applyUniformZoom, roomFogRange } from "@/lib/orbitZoom";
 import { isRoomVisible, toggleRoomFocus, siblingMarkTap } from "@/lib/roomFocus";
 import { useWallFocusStore } from "@/store/wallFocusStore";
 import { useCameraGoal } from "./useCameraGoal";
+import { MoveRoomsLayer } from "./MoveRoomsLayer";
+import { useMoveModeCamera } from "./useMoveModeCamera";
+import { useMoveRooms } from "./useMoveRooms";
+import { useResizeRoom } from "./useResizeRoom";
 import type { TourCleanPose, TourPoseOverride } from "./useTourCamera";
 import { showsEditingCorners } from "./cameraViewChrome";
 import { PhoneFraming } from "./PhoneFraming";
 import { FlatOverlapHint } from "./FlatOverlapHint";
 import { SceneLoadingOverlay } from "./SceneLoadingOverlay";
-
-/**
- * Vertical field of view, degrees.
- *
- * 45 was too tight to see a room from inside it — the user asked for the view
- * a 0.6x zoom gives, and a zoom factor is a ratio of tangents:
- * 2 * atan(tan(45/2) / 0.6) = 68. Wide enough to take in a wall and both its
- * corners from across a small room, without the bulge a phone-camera 90 has.
- */
-const CAMERA_FOV = 68
-/**
- * Holds the zoom-out limit at "the whole room is visible", and no further.
- *
- * Its own component, and inside the Canvas, because it needs the viewport's
- * size and `useThree` only works in a component the Canvas renders — calling
- * it in the one that RENDERS the Canvas is a crash, and this app has shipped
- * that crash to production once already.
- *
- * It writes the limit onto the controls rather than passing it as a prop so
- * that the one place the fit is computed is the one place that knows both the
- * room and the viewport. Both matter: a taller room needs more distance, and
- * so does a narrower window — a phone held upright is much narrower across
- * than it is tall, and the limit has to answer to whichever direction runs out
- * of frame first.
- */
-function OrbitZoomLimit({ controlsRef, W, D, H }: {
-  controlsRef: MutableRefObject<OrbitControlsImpl | null>
-  W: number; D: number; H: number
-}) {
-  const { size, invalidate, camera } = useThree()
-  useEffect(() => {
-    const controls = controlsRef.current
-    if (!controls) return
-    controls.maxDistance = fitRoomDistance(
-      { W, D, H }, CAMERA_FOV, size.width / Math.max(size.height, 1),
-    )
-    // At phone aspect a long flat can be more than 60 m away even at
-    // normal framing. Its far rooms must survive a full zoom out, too.
-    if (camera instanceof THREE.PerspectiveCamera) {
-      camera.far = Math.max(60, controls.maxDistance + Math.hypot(W, D, H))
-      camera.updateProjectionMatrix()
-    }
-    // A camera already further out than the new limit has to come back in, or
-    // the room stays a postage stamp until the user happens to zoom.
-    if (controls.getDistance() > controls.maxDistance) {
-      controls.dollyIn(controls.getDistance() / controls.maxDistance)
-      controls.update()
-      invalidate()
-    }
-  }, [controlsRef, W, D, H, size.width, size.height, invalidate, camera])
-  return null
-}
-
-/** Reports the canvas's width / height (two decimals, so a resize settles) to the scene that renders the Canvas. */
-function ViewAspect({ onChange }: { onChange: (aspect: number) => void }) {
-  const { size } = useThree()
-  const aspect = Math.round((size.width / Math.max(size.height, 1)) * 100) / 100
-  useEffect(() => { onChange(aspect) }, [aspect, onChange])
-  return null
-}
-
-/** Why a wall stopped growing into a neighbour, said at the wall. */
-const BLOCKED_SAYS = {
-  opening: 'studio.three_d.blocked_opening',
-  split: 'studio.three_d.blocked_split',
-  hole: 'studio.three_d.blocked_hole',
-  gone: 'studio.three_d.blocked_gone',
-  shape: 'studio.three_d.blocked_shape',
-} as const;
-const blockedSays = (reason: string): string =>
-  reason in BLOCKED_SAYS ? i18n.t(BLOCKED_SAYS[reason as keyof typeof BLOCKED_SAYS]) : reason;
-
-/** What a cut carries besides its geometry — store field names, the same
- *  in a saved state blob. */
-type CutExtras = Pick<RoomContent, 'furniture' | 'lights' | 'electricals' | 'designState'>;
-/** A room cut where the selected room grows into it (lib/clipRoom). */
-type RoomCut = { id: string; from: { x: number; z: number }; content: RoomContent };
-
-/** Calls `onDrawn` once, on the first frame it is rendered in — and again on the next frame
- *  after `onDrawn` changes (the page hands a new one for another room). */
-function FirstFrame({ onDrawn }: { onDrawn?: () => void }) {
-  const done = useRef(false);
-  useEffect(() => { done.current = false; }, [onDrawn]);
-  useFrame(() => {
-    if (done.current) return;
-    done.current = true;
-    onDrawn?.();
-  });
-  return null;
-}
 
 /**
  * The 3D studio's R3F <Canvas> tree: lighting/environment, the room shell
@@ -417,39 +315,15 @@ export function ThreeDCanvasScene({
     [cam, room.id, focusedRoomId, aptRooms ? aptRooms.length : 0, H, viewAspect],
   );
 
-  // ── Moving rooms (lib/slideRoom, lib/moveRoom) ─────────────────────────
-  /** A door's architrave, which the slide stops at (WallComponents' ARCH_W). */
-  const DOOR_TRIM_M = 0.07;
-  // The button beside the lock turns move mode on; a tap on a room selects it
-  // (`slidingId`), and its arrow slides it along its neighbour's wall; the gap
-  // across is typed. Each finished move is saved.
-  const moveMode = useRoomMoveStore((st) => st.active);
-  const setMoveMode = useRoomMoveStore((st) => st.set);
-  // The mode's «O'lcham» tool: the wall dots, and no arrow to press by mistake.
-  const resizeTool = useRoomMoveStore((st) => st.active && st.tool === 'resize');
   /** The GL attempt that threw (CanvasErrorBoundary): no first frame is coming from it. */
   const [glFailedAt, setGlFailedAt] = useState(-1);
-  const [slidingId, setSlidingId] = useState<string | null>(null);
   const cameraRef = useRef<THREE.Camera | null>(null);
   /** Two fingers are down: the controls' zoomSpeed belongs to ProportionalPinch. */
   const pinchingRef = useRef(false);
-  /** Where the selected room stands mid-drag (open room's frame); null when
-   *  it stands where it is saved. */
-  const [slideLive, setSlideLive] = useState<{ cx: number; cz: number } | null>(null);
-  const dragStartRef = useRef<{ cx: number; cz: number } | null>(null);
-  /** The same as `slideLive`, but current the instant a drag moves: the
-   *  release can arrive before the render that would carry the last
-   *  position, and a fast drag then saved nothing. */
-  const slideLiveRef = useRef<{ cx: number; cz: number } | null>(null);
-  const locked = useViewLockStore((st) => st.locked);
-  const queryClient = useQueryClient();
-  useEffect(() => { setSlidingId(null); setSlideLive(null); }, [room.id]);
-  // Every room has to be on screen to be placed against the others: the
-  // focus is let go and the camera goes top-down (see `moveCam` below).
-  useEffect(() => { setSlidingId(null); setSlideLive(null); }, [moveMode]);
-  // Moving rooms is editing; the lock puts it away.
-  useEffect(() => { if (locked) setMoveMode(false); }, [locked, setMoveMode]);
-  const selBox = slidingId ? flatBoxes.find((b) => b.id === slidingId) ?? null : null;
+  // Moving rooms and resizing them by their walls: see useMoveRooms and useResizeRoom.
+  const moveRooms = useMoveRooms({ room, geometry, aptRooms, siblingsPlaced, flatBoxes, activeLayoutPos, W, D, cameraRef, controlsRef, onSaveRoom });
+  const { moveMode, slidingId, slideLive, chipShift } = moveRooms;
+  const resizeRoom = useResizeRoom({ room, geometry, aptRooms, siblingsPlaced, flatBoxes, H, ...moveRooms });
   const activeShadowOffset = slidingId === room.id && slideLive ? { x: slideLive.cx, z: slideLive.cz } : { x: 0, z: 0 };
   const shadowNeighbours = useMemo(() => {
     const heights = new Map(aptRooms?.map(({ id, ceiling_h }) => [id, ceiling_h]));
@@ -464,336 +338,6 @@ export function ThreeDCanvasScene({
         x: live?.cx ?? offsetXM, z: live?.cz ?? offsetZM }];
     });
   }, [aptRooms, siblingsPlaced, flatPlan.siblings, slidingId, slideLive]);
-  const liveBox = selBox && slideLive ? { ...selBox, ...slideLive } : selBox;
-  /** The one way the selected room moves: along the wall it shares with its
-   *  neighbour (the gap across it is typed). Taken from where it is saved, so
-   *  it holds still through a drag. */
-  const moveSlide = selBox ? slideAxisAgainst(selBox, flatBoxes) : null;
-  /** The moving room's chip, stood off its arrow (which runs through the
-   *  room's middle) — relative to the room's centre. */
-  const chipShift = moveMode && liveBox && moveSlide ? { id: liveBox.id, ...chipOffset(liveBox, moveSlide) } : null;
-  /** The doors in that partition, which the slide may not run past (trim
-   *  and all) and which the dimensions measure from. */
-  const moveDoors = useMemo(() => {
-    if (!selBox || !moveSlide) return null;
-    const placed = (id: string) => id === room.id
-      ? { id: room.id, geometry, offsetXM: 0, offsetZM: 0 }
-      : siblingsPlaced.find((sp) => sp.id === id);
-    const me = placed(selBox.id);
-    const them = placed(moveSlide.neighbour.id);
-    if (!me || !them) return null;
-    const spans = partitionDoorSpans(me, selBox, them, moveSlide.neighbour, moveSlide.axis);
-    const c = moveSlide.axis === 'x' ? selBox.cx : selBox.cz;
-    return {
-      theirs: spans.theirs,
-      ownRel: spans.own.map(([a, b]) => [a - c, b - c] as [number, number]),
-    };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selBox?.id, selBox?.cx, selBox?.cz, moveSlide?.neighbour.id, moveSlide?.axis, geometry, siblingsPlaced, room.id]);
-  /** The selected room's wall thickness, for "touching" — what it was made
-   *  with, or the default partition. */
-  const wallThicknessM = (() => {
-    const r = slidingId ? aptRooms?.find((x) => x.id === slidingId) : undefined;
-    const mm = (r?.state as { wallThicknessMm?: number } | undefined)?.wallThicknessMm;
-    return typeof mm === "number" && mm > 0 ? mm / 1000 : 0.2;
-  })();
-
-  /** Saves a move of `id` by (dx, dz), metres, in the open room's frame —
-   *  and, for a resize, its new geometry with it (one save for both: the
-   *  centre moves so the opposite wall can stay put). */
-  /** Saves a room's new place (and shape). Resolves false only when a
-   *  neighbouring room's save was refused; the open room is saved through
-   *  the store and its autosave, which retries on its own. */
-  const persistMove = async (id: string, dx: number, dz: number, newGeometry?: RoomGeometry, extra?: CutExtras): Promise<boolean> => {
-    const abs = computeAbsolutePositions(aptRooms ?? [], room.id, W, D);
-    if (id === room.id) {
-      if (newGeometry) useRoomStore.getState().applyRoomShape(newGeometry, extra);
-      // The flat is drawn around the open room, so moving it re-anchors
-      // everything else; the camera moves with them, so the picture holds.
-      const from = activeLayoutPos ?? abs.get(room.id) ?? { x: 0, z: 0 };
-      useRoomStore.getState().setLayoutPos({ x: from.x + dx, z: from.z + dz });
-      const camera = cameraRef.current;
-      const controls = controlsRef.current;
-      if (camera) { const p = shiftedPose({ offsetXM: dx, offsetZM: dz }, camera.position); camera.position.set(p.x, p.y, p.z); }
-      if (controls) { const t = shiftedPose({ offsetXM: dx, offsetZM: dz }, controls.target); controls.target.set(t.x, t.y, t.z); controls.update(); }
-      try { await onSaveRoom(); } catch { /* kept in the store; saved with the next save */ }
-      return true;
-    }
-    const r = aptRooms?.find((x) => x.id === id);
-    const from = abs.get(id);
-    if (!r || !from) return false;
-    const layoutPos = { x: from.x + dx, z: from.z + dz };
-    // The whole state goes back: the server replaces it wholesale. A state
-    // that carries its own copy of the geometry gets the new one too, or a
-    // reload could read the old size back from it.
-    const prevState = (r as { state?: Record<string, unknown> }).state ?? {};
-    const state = {
-      ...prevState,
-      ...(extra ?? {}),
-      layoutPos,
-      ...(newGeometry && prevState.geometry ? { geometry: newGeometry } : {}),
-    };
-    const apiGeometry = newGeometry ? storeGeometryToApiGeometry(newGeometry) : undefined;
-    queryClient.setQueryData<Room[]>(["apt-rooms", room.apartment_id], (list) =>
-      list?.map((x) => (x.id === id ? ({ ...x, state, ...(apiGeometry ? { geometry: apiGeometry } : {}) } as Room) : x)));
-    try {
-      // Guarded by the copy the state was built from: written over a neighbour
-      // changed elsewhere since, it would put that older state back (409 →
-      // the catch below shows the server's copy again).
-      await updateRoom(id, {
-        state, ...(apiGeometry ? { geometry: apiGeometry } : {}),
-        ...(r.updated_at ? { expected_updated_at: r.updated_at } : {}),
-      });
-      return true;
-    } catch {
-      // The server keeps what it had: show that again, not the refused shape.
-      void queryClient.invalidateQueries({ queryKey: ["apt-rooms", room.apartment_id] });
-      return false;
-    }
-  };
-  /** Puts the selected room at `to` for good: saved. */
-  const commitTo = (to: { cx: number; cz: number } | null) => {
-    setSlideLive(null);
-    if (!selBox || !to) return;
-    const dx = to.cx - selBox.cx, dz = to.cz - selBox.cz;
-    if (Math.abs(dx) < 1e-6 && Math.abs(dz) < 1e-6) return;
-    void persistMove(selBox.id, dx, dz);
-  };
-  // ── Resizing the selected room by its walls (lib/resizeRoom) ───────────
-  /** The selected room's geometry, in store form. */
-  const selGeometry = !selBox ? null
-    : selBox.id === room.id ? geometry
-    : siblingsPlaced.find((sp) => sp.id === selBox.id)?.geometry ?? null;
-  /** A rectangle resizes by its four sides; a right-angled polygon (an L,
-   *  a notched room) by any of its walls (lib/resizePolygon). */
-  const resizable = !!selGeometry && isResizable(selGeometry);
-  const polyResizable = !!selGeometry && !resizable && isRectilinear(selGeometry);
-  /** Where the selected room's origin stands in the flat. */
-  const selOrigin = !selBox ? { x: 0, z: 0 }
-    : selBox.id === room.id ? { x: 0, z: 0 }
-    : (() => { const sp = siblingsPlaced.find((x) => x.id === selBox.id); return sp ? { x: sp.offsetXM, z: sp.offsetZM } : { x: 0, z: 0 }; })();
-  /** A polygon room's outline in the flat. */
-  const polyWorld = (g: RoomGeometry, origin: { x: number; z: number }): [number, number][] => {
-    const m = polygonCentre(g);
-    return (g.vertices ?? []).map(([x, z]) => [origin.x + (x - m.x) / 1000, origin.z + (z - m.z) / 1000]);
-  };
-  /** Things in the selected room, which a resize keeps where they are. */
-  const thingsOf = (id: string): RoomThings => {
-    const c = contentOf(id);
-    return c ? { furniture: c.furniture, lights: c.lights, electricals: c.electricals } : {};
-  };
-  const selHeight = !selBox || selBox.id === room.id ? H
-    : (aptRooms?.find((x) => x.id === selBox.id)?.ceiling_h ?? H);
-  type ResizeLive = { side: Side; box: RoomBox; cuts: RoomCut[]; blocked?: string; poly?: { edge: number; move: EdgeMove } };
-  const [resizeLive, setResizeLive] = useState<ResizeLive | null>(null);
-  const resizeLiveRef = useRef<ResizeLive | null>(null);
-  const confirm = useConfirm();
-  /** A room's own content, for cutting it (lib/clipRoom). */
-  const contentOf = (id: string): RoomContent | null => {
-    if (id === room.id) {
-      const st = useRoomStore.getState();
-      return { geometry, centre: { x: 0, z: 0 }, furniture: st.furniture, lights: st.lights, electricals: st.electricals, designState: st.designState };
-    }
-    const sp = siblingsPlaced.find((x) => x.id === id);
-    const r = aptRooms?.find((x) => x.id === id);
-    if (!sp || !r) return null;
-    const st = (r.state ?? {}) as Partial<CutExtras>;
-    return { geometry: sp.geometry, centre: { x: sp.offsetXM, z: sp.offsetZM }, furniture: st.furniture, lights: st.lights, electricals: st.electricals, designState: st.designState };
-  };
-  /** A rectangle, or a right-angled polygon — one already cut into an L by
-   *  an earlier push, so the next push goes on into it (lib/clipRoom). */
-  const cuttable = (id: string) => {
-    const c = id === selBox?.id ? null : contentOf(id);
-    return !!c && (isResizable(c.geometry) || isRectilinear(c.geometry));
-  };
-  /**
-   * The rooms the selected room cuts at `box`, each keeping the offset it
-   * had from it (its gap, or the default partition when it was further than
-   * the 500 mm limit); null when one of them cannot be cut there.
-   */
-  const cutsAt = (box: RoomBox): RoomCut[] | { refused: string } => {
-    if (!selBox) return [];
-    const out: RoomCut[] = [];
-    for (const o of flatBoxes) {
-      if (o.id === selBox.id || !cuttable(o.id)) continue;
-      const was = nearestNeighbour(selBox, [o])?.gapM ?? Infinity;
-      const g = was <= 0.5 ? was : 0.2;
-      const cutter = { x0: box.cx - box.w / 2 - g, x1: box.cx + box.w / 2 + g, z0: box.cz - box.d / 2 - g, z1: box.cz + box.d / 2 + g };
-      const content = contentOf(o.id);
-      if (!content) continue;
-      const r = clipRoom(content, cutter);
-      if (r.kind === 'refused') return { refused: r.reason };
-      if (r.kind === 'cut') out.push({ id: o.id, from: content.centre, content: r.content });
-    }
-    return out;
-  };
-  /** The selected room resized towards `wanted`, cutting where it may and
-   *  stopping short where a cut is refused. */
-  const resizeWithCuts = (side: Side, wanted: number): ResizeLive | null => {
-    if (!selBox || !selGeometry) return null;
-    const minM = minSizeMm(selGeometry, side) / 1000;
-    const at = (e: number, snap = true) => resizeBox(selBox, side, e, flatBoxes, { minM, snap, mayCut: cuttable });
-    const box = at(wanted);
-    if (!box) return null;
-    const first = cutsAt(box);
-    if (Array.isArray(first)) return { side, box, cuts: first };
-    // Back off to the furthest edge any cut there allows.
-    let good = edgeOf(selBox, side), bad = edgeOf(box, side);
-    for (let i = 0; i < 30; i++) {
-      const mid = (good + bad) / 2;
-      const b = at(mid, false);
-      if (b && Array.isArray(cutsAt(b))) good = mid; else bad = mid;
-    }
-    const b = at(good, false);
-    const there = b ? cutsAt(b) : null;
-    return b ? { side, box: b, cuts: Array.isArray(there) ? there : [], blocked: blockedSays(first.refused) } : null;
-  };
-  useEffect(() => { setResizeLive(null); resizeLiveRef.current = null; }, [slidingId, moveMode]);
-  const edgeOf = (b: RoomBox, side: Side) =>
-    side === 'B' ? b.cx + b.w / 2 : side === 'D' ? b.cx - b.w / 2 : side === 'C' ? b.cz + b.d / 2 : b.cz - b.d / 2;
-  /** Puts the selected room at its new size for good: geometry and centre
-   *  saved together. */
-  const commitResize = async (side: Side, box: RoomBox | null, cuts: RoomCut[] = []) => {
-    setResizeLive(null);
-    if (!selBox || !selGeometry || !box) return;
-    if (cuts.length) {
-      const ok = await confirm({
-        title: i18n.t('studio.three_d.qoshni_shakli_sarlavha'),
-        description: i18n.t('studio.three_d.qoshni_shakli_matn'),
-      });
-      if (!ok) return;
-    }
-    const across = side === 'B' || side === 'D';
-    const sizeMm = Math.round((across ? box.w : box.d) * 1000);
-    if (Math.abs(sizeMm - (across ? selBox.w : selBox.d) * 1000) < 1) return;
-    const { geometry: next, shiftM } = resizeGeometry(selGeometry, side, sizeMm);
-    const before = { W: selBox.w, D: selBox.d };
-    const after = { W: across ? sizeMm / 1000 : selBox.w, D: across ? selBox.d : sizeMm / 1000 };
-    const delta = sizeMm - (across ? selBox.w : selBox.d) * 1000;
-    // The rooms it cuts first, and the room itself only once they are all
-    // saved: a refused cut used to leave the room grown into a neighbour the
-    // server still had whole, the two overlapping.
-    if (!(await persistCuts(cuts))) return;
-    void persistMove(selBox.id, shiftM.dx, shiftM.dz, next,
-      keepContentInPlace(thingsOf(selBox.id), shiftM, before, after, sideWallShiftMm(side, delta)));
-  };
-  /** Each room the selected one grew into, cut — its new shape, its things
-   *  moved inside. */
-  const persistCuts = async (cuts: RoomCut[]): Promise<boolean> => {
-    const saved = await Promise.all(cuts.map((c) => {
-      const { furniture, lights, electricals, designState } = c.content;
-      return persistMove(c.id, c.content.centre.x - c.from.x, c.content.centre.z - c.from.z, c.content.geometry, {
-        ...(furniture ? { furniture } : {}), ...(lights ? { lights } : {}),
-        ...(electricals ? { electricals } : {}), ...(designState ? { designState } : {}),
-      });
-    }));
-    if (saved.every(Boolean)) return true;
-    showToast({ variant: 'error', title: i18n.t('studio.three_d.qoshni_saqlanmadi') });
-    return false;
-  };
-
-  /** A polygon room's wall `edge` moved out by `deltaM`, or as far towards
-   *  it as allowed: the outline valid (lib/resizePolygon), within 500 mm of
-   *  the nearest room. A rectangle it reaches is cut where the wall sweeps,
-   *  keeping its offset, just as a rectangle's side cuts it ("it should make
-   *  a new corner in another room"); it used to stop dead at any room. A room
-   *  that cannot be cut there — or is not a rectangle — stops it short. */
-  const polyMove = (edge: number, deltaM: number): ResizeLive | null => {
-    if (!selBox || !selGeometry) return null;
-    const nrm = outwardNormal(selGeometry, edge);
-    const world = polyWorld(selGeometry, selOrigin);
-    const others = flatBoxes.filter((b) => b.id !== selBox.id);
-    // The gap a neighbour keeps from the wall: the one between the two walls
-    // in front of it, so it stays as it was and moves with them ("the gap
-    // should stay between walls and move with two walls"); for a room not in
-    // front of the wall, its nearest gap to the room. Over the 500 mm limit,
-    // the default partition (as cutsAt does).
-    const padOf = (o: RoomBox) => {
-      // Against the parts of it that face the wall: a room already cut has
-      // its facing wall at the notch, not at the edge of its outer box.
-      const gaps = partsOf(o)
-        .map((q) => facingGap(world, edge, nrm, { x0: q.cx - q.w / 2, x1: q.cx + q.w / 2, z0: q.cz - q.d / 2, z1: q.cz + q.d / 2 }))
-        .filter((x): x is number => x !== null);
-      const facing = gaps.length ? Math.min(...gaps) : null;
-      const was = facing ?? nearestNeighbour(selBox, [o])?.gapM ?? Infinity;
-      return was <= 0.5 ? was : 0.2;
-    };
-    const overlaps = (a: RoomBox, o: RoomBox) => partsOf(a).some((p) => partsOf(o).some((q) =>
-      Math.min(p.cx + p.w / 2, q.cx + q.w / 2) - Math.max(p.cx - p.w / 2, q.cx - q.w / 2) > 0.01 &&
-      Math.min(p.cz + p.d / 2, q.cz + q.d / 2) - Math.max(p.cz - p.d / 2, q.cz - q.d / 2) > 0.01));
-    let refused: string | undefined;
-    const valid = (dMm: number) => {
-      refused = undefined;
-      const m = moveEdge(selGeometry, edge, dMm);
-      if (!m) return null;
-      const box = flatBoxOf(selBox.id, m.geometry, selOrigin.x + m.shiftM.dx, selOrigin.z + m.shiftM.dz);
-      const cuts: RoomCut[] = [];
-      for (const o of others) {
-        if (!cuttable(o.id)) {
-          if (overlaps(box, o)) return null;
-          continue;
-        }
-        const cutter = edgeSweep(world, edge, nrm, dMm / 1000, padOf(o));
-        const content = cutter && contentOf(o.id);
-        if (!cutter || !content) continue;
-        const r = clipRoom(content, cutter);
-        if (r.kind === 'refused') { refused = r.reason; return null; }
-        if (r.kind === 'cut') cuts.push({ id: o.id, from: content.centre, content: r.content });
-      }
-      if (others.length && (nearestNeighbour(box, others)?.gapM ?? 0) > 0.5 + 1e-6) return null;
-      return { box, move: m, cuts };
-    };
-    // Whole centimetres while dragging.
-    const want = Math.round(deltaM * 100) * 10;
-    let hit = valid(want);
-    const blocked = hit ? undefined : refused;
-    let at = want;
-    if (!hit) {
-      let good = 0, bad = want;
-      for (let i = 0; i < 30; i++) {
-        const mid = (good + bad) / 2;
-        if (valid(mid)) good = mid; else bad = mid;
-      }
-      at = Math.round(good);
-      hit = valid(at);
-    }
-    if (!hit || Math.abs(at) < 1) return null;
-    return {
-      side: 'A', box: hit.box, cuts: hit.cuts, poly: { edge, move: hit.move },
-      ...(blocked ? { blocked: blockedSays(blocked) } : {}),
-    };
-  };
-  const commitPolyResize = async (live: ResizeLive) => {
-    setResizeLive(null);
-    if (!selBox || !live.poly) return;
-    if (live.cuts.length) {
-      const ok = await confirm({
-        title: i18n.t('studio.three_d.qoshni_shakli_sarlavha'),
-        description: i18n.t('studio.three_d.qoshni_shakli_matn'),
-      });
-      if (!ok) return;
-    }
-    const { move } = live.poly;
-    if (!(await persistCuts(live.cuts))) return;
-    void persistMove(selBox.id, move.shiftM.dx, move.shiftM.dz, move.geometry,
-      keepContentInPlace(thingsOf(selBox.id), move.shiftM, { W: selBox.w, D: selBox.d }, { W: live.box.w, D: live.box.d }, move.positionShiftMm));
-  };
-  /** The selected room's wall handles: four sides, or every wall of a
-   *  right-angled polygon, each a little inside its wall's middle. */
-  const wallHandles: WallHandle[] = !liveBox ? []
-    : resizable ? handlePoints(liveBox).map((h) => ({ key: h.side, x: h.x, z: h.z, axis: h.side === 'B' || h.side === 'D' ? 'x' : 'z' }))
-    : polyResizable && selGeometry ? polyWorld(selGeometry, selOrigin).map(([x1, z1], i, pts) => {
-        const [x2, z2] = pts[(i + 1) % pts.length];
-        const n = outwardNormal(selGeometry, i);
-        return { key: `e${i}`, x: (x1 + x2) / 2 - n.x * 0.3, z: (z1 + z2) / 2 - n.z * 0.3, axis: n.x !== 0 ? 'x' as const : 'z' as const };
-      })
-    : [];
-
-  /** An exact placement — a snap button or a typed figure — not snapped. */
-  const placeAt = (axis: 'x' | 'z', wanted: number) => {
-    if (!liveBox) return;
-    commitTo(moveAlong(liveBox, axis, wanted, flatBoxes, { snap: false, wallThicknessM }));
-  };
   /** What the zoom-out limit has to fit: the focused room, else the flat. */
   const zoomFit = useMemo(() => {
     const f = focusedRoomId ? flatBoxes.find((b) => b.id === focusedRoomId) : null;
@@ -820,54 +364,10 @@ export function ThreeDCanvasScene({
     framedCam, framedKey: framedCamKey, presetVersion,
     vertices: geometry.vertices, wallIds, height: H, fovDeg: CAMERA_FOV, aspect: viewAspect,
   });
-  // Move-rooms mode is worked from above (prod QA 2026-12-03): turning it on
-  // lets go of the focus and glides the camera to a top-down view of every
-  // room — from wherever it was, a room's inside included; «Tayyor» brings the
-  // focus and the camera back to where they were. The way back holds only
-  // until the next framing request (a focus tap, a recentre, a wall chip).
-  type Pose = { position: [number, number, number]; target: [number, number, number] };
-  const [moveStart, setMoveStart] = useState<Pose | null>(null);
-  const [returnCam, setReturnCam] = useState<(Pose & { focused: string | null; roomId: string; version: number }) | null>(null);
-  const beforeMoveRef = useRef<{ pose: Pose; focused: string | null } | null>(null);
-  useEffect(() => {
-    if (moveMode) {
-      const camera = cameraRef.current;
-      const controls = controlsRef.current;
-      const pose: Pose = camera && controls
-        ? { position: camera.position.toArray() as Pose['position'], target: controls.target.toArray() as Pose['target'] }
-        : framedCam;
-      beforeMoveRef.current = { pose, focused: focusedRoomId };
-      setReturnCam(null);
-      setFocusedRoomId(null);
-      setMoveStart(pose);
-    } else {
-      setMoveStart(null);
-      const before = beforeMoveRef.current;
-      beforeMoveRef.current = null;
-      if (!before) return;
-      setFocusedRoomId(before.focused);
-      setReturnCam({ ...before.pose, focused: before.focused, roomId: room.id, version: framedGoal.version });
-    }
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- on the mode's own switch only
-  }, [moveMode]);
-  // Refit on rotation or a late sibling list. Keep the original pose for
-  // Done, and leave the user's orbit alone during individual room drags.
-  const boxCount = flatBoxes.length;
-  const moveCam = useMemo(() => {
-    if (!moveStart) return null;
-    const boxes = flatBoxesRef.current;
-    return topDownFraming(boxes, moveStart, {
-      heightM: H, fovDeg: CAMERA_FOV, aspect: viewAspect,
-      maxDistance: fitRoomDistance({ ...flatBounds(boxes), H }, CAMERA_FOV, viewAspect),
-    });
-  }, [moveStart, H, viewAspect, boxCount]);
-  const returnLive = !moveMode && returnCam && returnCam.focused === focusedRoomId
-    && returnCam.roomId === room.id && returnCam.version === framedGoal.version;
-  const cameraGoal = poseOverride && poseOverride.version === presetVersion
-    ? { position: poseOverride.position, target: poseOverride.target, version: framedGoal.version }
-    : moveMode && moveCam ? { position: moveCam.position, target: moveCam.target, version: framedGoal.version }
-    : returnLive ? { position: returnCam.position, target: returnCam.target, version: framedGoal.version }
-    : framedGoal;
+  const cameraGoal = useMoveModeCamera({
+    room, H, moveMode, flatBoxes, flatBoxesRef, cameraRef, controlsRef, framedCam, framedGoal, viewAspect,
+    focusedRoomId, setFocusedRoomId, poseOverride, presetVersion,
+  });
   useEffect(() => {
     if (tourCleanRef) tourCleanRef.current = { position: framedCam.position, target: framedCam.target, diagonal: Math.hypot(zoomFit.W, zoomFit.D, H) };
   }, [tourCleanRef, framedCam, zoomFit, H]);
@@ -1268,118 +768,7 @@ export function ThreeDCanvasScene({
         {/* The lock: while it is on, nothing in the scene takes a tap. */}
         <ViewLockGate />
         <CameraRefBridge cameraRef={cameraRef} />
-        {moveMode && (
-          <RoomMoveInput
-            rooms={flatBoxes.map((b) => (liveBox && b.id === liveBox.id ? liveBox : b))}
-            selected={liveBox}
-            // One thing to grab at a time (prod QA 2026-12-03: a press meant for the arrow resized
-            // the room): «Siljitish» has the arrow only, «O'lcham» the wall dots only.
-            axis={resizeTool ? null : moveSlide?.axis ?? null}
-            handles={resizeTool ? wallHandles : moveModeHandles(true, wallHandles)}
-            phone
-            onResize={(key, delta) => {
-              if (!selBox || !selGeometry) return;
-              let live: ResizeLive | null;
-              if (key.startsWith('e')) {
-                // Along the wall's own outward normal.
-                const edge = Number(key.slice(1));
-                const n = outwardNormal(selGeometry, edge);
-                live = polyMove(edge, delta * (n.x !== 0 ? n.x : n.z));
-              } else {
-                const side = key as Side;
-                live = resizeWithCuts(side, edgeOf(selBox, side) + delta);
-              }
-              if (live) { resizeLiveRef.current = live; setResizeLive(live); }
-            }}
-            onResizeEnd={() => {
-              const live = resizeLiveRef.current;
-              resizeLiveRef.current = null;
-              if (!live) return;
-              if (live.poly) void commitPolyResize(live);
-              else void commitResize(live.side, live.box, live.cuts);
-            }}
-            onSelect={(id) => setSlidingId(id)}
-            onDrag={(delta) => {
-              if (!selBox || !liveBox || !moveSlide) return;
-              const start = dragStartRef.current ?? { cx: liveBox.cx, cz: liveBox.cz };
-              dragStartRef.current = start;
-              const next = slideTo({ ...selBox, ...start }, moveSlide, (moveSlide.axis === 'x' ? start.cx : start.cz) + delta, flatBoxes, {
-                keep: moveDoors ? { fixed: moveDoors.theirs, own: moveDoors.ownRel, trimM: DOOR_TRIM_M } : undefined,
-              });
-              if (next) { slideLiveRef.current = next; setSlideLive(next); }
-            }}
-            onDragEnd={() => {
-              dragStartRef.current = null;
-              const to = slideLiveRef.current;
-              slideLiveRef.current = null;
-              commitTo(to);
-            }}
-          />
-        )}
-        {resizeTool && liveBox && (resizable || polyResizable) && (
-          resizeLive?.poly && selGeometry
-            ? (() => {
-              const { edge, move } = resizeLive.poly;
-              const pts = polyWorld(move.geometry, { x: selOrigin.x + move.shiftM.dx, z: selOrigin.z + move.shiftM.dz });
-              const n = pts.length;
-              const labels = [(edge - 1 + n) % n, (edge + 1) % n].map((k) => {
-                const [x1, z1] = pts[k], [x2, z2] = pts[(k + 1) % n];
-                return { x: (x1 + x2) / 2, z: (z1 + z2) / 2, text: `${formatDecimal(move.geometry.walls[k].length / 1000, 2)} ${i18n.t('common.m')}` };
-              });
-              return (
-                <>
-                  <PolygonGhost outline={pts} labels={labels} note={resizeLive.blocked} />
-                  {resizeLive.cuts.map((c) => <CutOutline key={c.id} outline={outlineOf(c.content)} />)}
-                </>
-              );
-            })()
-            : resizeLive
-            ? (
-              <>
-                <ResizeGhost box={resizeLive.box} side={resizeLive.side} height={selHeight} note={resizeLive.blocked} />
-                {resizeLive.cuts.map((c) => <CutOutline key={c.id} outline={outlineOf(c.content)} />)}
-              </>
-            )
-            : <ResizeHandles points={wallHandles} />
-        )}
-        {moveMode && !resizeTool && liveBox && moveSlide && !resizeLive && (() => {
-          const axis = moveSlide.axis;
-          const across = axis === 'x' ? 'z' : 'x';
-          const n = moveSlide.neighbour;
-          const c = axis === 'x' ? liveBox.cx : liveBox.cz;
-          const len = axis === 'x' ? liveBox.w : liveBox.d;
-          const mineA = across === 'x' ? liveBox.cx : liveBox.cz;
-          const theirsA = across === 'x' ? n.cx : n.cz;
-          const myHalf = (across === 'x' ? liveBox.w : liveBox.d) / 2;
-          const theirHalf = (across === 'x' ? n.w : n.d) / 2;
-          const myEdge = theirsA > mineA ? mineA + myHalf : mineA - myHalf;
-          const theirEdge = theirsA > mineA ? theirsA - theirHalf : theirsA + theirHalf;
-          const lineAcross = (myEdge + theirEdge) / 2;
-          const gapMm = Math.round(Math.abs(theirEdge - myEdge) * 1000);
-          const doors = [
-            ...(moveDoors?.theirs ?? []),
-            ...(moveDoors?.ownRel ?? []).map(([a, b]) => [a + c, b + c] as [number, number]),
-          ];
-          const mid = (Math.max(c - len / 2, axis === 'x' ? n.cx - n.w / 2 : n.cz - n.d / 2) + Math.min(c + len / 2, axis === 'x' ? n.cx + n.w / 2 : n.cz + n.d / 2)) / 2;
-          // Off the shared wall, into the neighbour: clear of the arrow and the room's chip.
-          const fieldAcross = gapFieldAcross(lineAcross, theirsA > mineA ? 1 : -1, theirHalf);
-          const fieldAt: [number, number, number] = axis === 'x' ? [mid, H + 0.25, fieldAcross] : [fieldAcross, H + 0.25, mid];
-          return (
-            <>
-              <RoomMoveArrows target={liveBox} axis={axis} phone />
-              <DoorDimensions axis={axis} lineAcross={lineAcross} room={[c - len / 2, c + len / 2]} doors={doors} />
-              <GapField
-                position={fieldAt}
-                gapMm={gapMm}
-                onCommit={(mm) => {
-                  const lenA = across === 'x' ? liveBox.w : liveBox.d;
-                  const [n0, n1] = across === 'x' ? [n.cx - n.w / 2, n.cx + n.w / 2] : [n.cz - n.d / 2, n.cz + n.d / 2];
-                  placeAt(across, theirsA > mineA ? n0 - mm / 1000 - lenA / 2 : n1 + mm / 1000 + lenA / 2);
-                }}
-              />
-            </>
-          );
-        })()}
+        <MoveRoomsLayer moveRooms={moveRooms} resizeRoom={resizeRoom} flatBoxes={flatBoxes} H={H} />
         {/* Keeps the view still when a tapped neighbour becomes the open room. */}
         <RoomSwitchCamera controlsRef={controlsRef} />
         {/* Fitted to what the camera orbits (lib/focusFraming): the focused
