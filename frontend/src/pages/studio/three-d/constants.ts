@@ -6,6 +6,16 @@ import { DOOR_JAMB_DEPTH_MM } from "@/lib/newRoomFromWall";
  * see that file's header comment for the full picture.
  */
 
+/**
+ * Vertical field of view, degrees.
+ *
+ * 45 was too tight to see a room from inside it — the user asked for the view
+ * a 0.6x zoom gives, and a zoom factor is a ratio of tangents:
+ * 2 * atan(tan(45/2) / 0.6) = 68. Wide enough to take in a wall and both its
+ * corners from across a small room, without the bulge a phone-camera 90 has.
+ */
+export const CAMERA_FOV = 68
+
 // Walls are WIDTHLESS planes: surfaces sit exactly on the room boundary, so
 // corners share their edge precisely (welded), and from outside the camera
 // sees straight into the room (backface-culled) — dollhouse style.

@@ -9,13 +9,12 @@ import { Suspense, useEffect, useMemo, useRef, useState, type Dispatch, type Mut
 import { CameraRefBridge } from "./RoomSlide";
 import { flatBoxOf, flatBounds, flatOutlineOf, overlappingRooms } from "@/lib/flatBoxes";
 import { type RoomBox } from "@/lib/slideRoom";
-import { topDownFraming } from "@/lib/moveModeLayout";
 import { FocusFade } from "@/features/studio/diorama";
 import { focusFraming } from "@/lib/focusFraming";
 import { RoomSwitchCamera } from "./RoomSwitchCamera";
 import { OpeningLeaves } from "@/components/studio/DoorLeaves";
 import { ViewLockGate } from "./ViewLockGate";
-import { Canvas, useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
+import { Canvas, type ThreeEvent } from "@react-three/fiber";
 import {
   OrbitControls,
   PerformanceMonitor,
@@ -73,12 +72,14 @@ import { RoomCameras } from "./RoomCameras";
 import type { RenderAspect } from "@/lib/roomCameras";
 import { PanoramaSnap } from "./PanoramaSnap";
 import { SwapButtons, RoomScene } from "./RoomShell";
-import type { RoomSide } from "./constants";
-import { applyUniformZoom, fitRoomDistance, roomFogRange } from "@/lib/orbitZoom";
+import { CAMERA_FOV, type RoomSide } from "./constants";
+import { FirstFrame, OrbitZoomLimit, ViewAspect } from "./canvasProbes";
+import { applyUniformZoom, roomFogRange } from "@/lib/orbitZoom";
 import { isRoomVisible, toggleRoomFocus, siblingMarkTap } from "@/lib/roomFocus";
 import { useWallFocusStore } from "@/store/wallFocusStore";
 import { useCameraGoal } from "./useCameraGoal";
 import { MoveRoomsLayer } from "./MoveRoomsLayer";
+import { useMoveModeCamera } from "./useMoveModeCamera";
 import { useMoveRooms } from "./useMoveRooms";
 import { useResizeRoom } from "./useResizeRoom";
 import type { TourCleanPose, TourPoseOverride } from "./useTourCamera";
@@ -86,79 +87,6 @@ import { showsEditingCorners } from "./cameraViewChrome";
 import { PhoneFraming } from "./PhoneFraming";
 import { FlatOverlapHint } from "./FlatOverlapHint";
 import { SceneLoadingOverlay } from "./SceneLoadingOverlay";
-
-/**
- * Vertical field of view, degrees.
- *
- * 45 was too tight to see a room from inside it — the user asked for the view
- * a 0.6x zoom gives, and a zoom factor is a ratio of tangents:
- * 2 * atan(tan(45/2) / 0.6) = 68. Wide enough to take in a wall and both its
- * corners from across a small room, without the bulge a phone-camera 90 has.
- */
-const CAMERA_FOV = 68
-/**
- * Holds the zoom-out limit at "the whole room is visible", and no further.
- *
- * Its own component, and inside the Canvas, because it needs the viewport's
- * size and `useThree` only works in a component the Canvas renders — calling
- * it in the one that RENDERS the Canvas is a crash, and this app has shipped
- * that crash to production once already.
- *
- * It writes the limit onto the controls rather than passing it as a prop so
- * that the one place the fit is computed is the one place that knows both the
- * room and the viewport. Both matter: a taller room needs more distance, and
- * so does a narrower window — a phone held upright is much narrower across
- * than it is tall, and the limit has to answer to whichever direction runs out
- * of frame first.
- */
-function OrbitZoomLimit({ controlsRef, W, D, H }: {
-  controlsRef: MutableRefObject<OrbitControlsImpl | null>
-  W: number; D: number; H: number
-}) {
-  const { size, invalidate, camera } = useThree()
-  useEffect(() => {
-    const controls = controlsRef.current
-    if (!controls) return
-    controls.maxDistance = fitRoomDistance(
-      { W, D, H }, CAMERA_FOV, size.width / Math.max(size.height, 1),
-    )
-    // At phone aspect a long flat can be more than 60 m away even at
-    // normal framing. Its far rooms must survive a full zoom out, too.
-    if (camera instanceof THREE.PerspectiveCamera) {
-      camera.far = Math.max(60, controls.maxDistance + Math.hypot(W, D, H))
-      camera.updateProjectionMatrix()
-    }
-    // A camera already further out than the new limit has to come back in, or
-    // the room stays a postage stamp until the user happens to zoom.
-    if (controls.getDistance() > controls.maxDistance) {
-      controls.dollyIn(controls.getDistance() / controls.maxDistance)
-      controls.update()
-      invalidate()
-    }
-  }, [controlsRef, W, D, H, size.width, size.height, invalidate, camera])
-  return null
-}
-
-/** Reports the canvas's width / height (two decimals, so a resize settles) to the scene that renders the Canvas. */
-function ViewAspect({ onChange }: { onChange: (aspect: number) => void }) {
-  const { size } = useThree()
-  const aspect = Math.round((size.width / Math.max(size.height, 1)) * 100) / 100
-  useEffect(() => { onChange(aspect) }, [aspect, onChange])
-  return null
-}
-
-/** Calls `onDrawn` once, on the first frame it is rendered in — and again on the next frame
- *  after `onDrawn` changes (the page hands a new one for another room). */
-function FirstFrame({ onDrawn }: { onDrawn?: () => void }) {
-  const done = useRef(false);
-  useEffect(() => { done.current = false; }, [onDrawn]);
-  useFrame(() => {
-    if (done.current) return;
-    done.current = true;
-    onDrawn?.();
-  });
-  return null;
-}
 
 /**
  * The 3D studio's R3F <Canvas> tree: lighting/environment, the room shell
@@ -437,54 +365,10 @@ export function ThreeDCanvasScene({
     framedCam, framedKey: framedCamKey, presetVersion,
     vertices: geometry.vertices, wallIds, height: H, fovDeg: CAMERA_FOV, aspect: viewAspect,
   });
-  // Move-rooms mode is worked from above (prod QA 2026-12-03): turning it on
-  // lets go of the focus and glides the camera to a top-down view of every
-  // room — from wherever it was, a room's inside included; «Tayyor» brings the
-  // focus and the camera back to where they were. The way back holds only
-  // until the next framing request (a focus tap, a recentre, a wall chip).
-  type Pose = { position: [number, number, number]; target: [number, number, number] };
-  const [moveStart, setMoveStart] = useState<Pose | null>(null);
-  const [returnCam, setReturnCam] = useState<(Pose & { focused: string | null; roomId: string; version: number }) | null>(null);
-  const beforeMoveRef = useRef<{ pose: Pose; focused: string | null } | null>(null);
-  useEffect(() => {
-    if (moveMode) {
-      const camera = cameraRef.current;
-      const controls = controlsRef.current;
-      const pose: Pose = camera && controls
-        ? { position: camera.position.toArray() as Pose['position'], target: controls.target.toArray() as Pose['target'] }
-        : framedCam;
-      beforeMoveRef.current = { pose, focused: focusedRoomId };
-      setReturnCam(null);
-      setFocusedRoomId(null);
-      setMoveStart(pose);
-    } else {
-      setMoveStart(null);
-      const before = beforeMoveRef.current;
-      beforeMoveRef.current = null;
-      if (!before) return;
-      setFocusedRoomId(before.focused);
-      setReturnCam({ ...before.pose, focused: before.focused, roomId: room.id, version: framedGoal.version });
-    }
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- on the mode's own switch only
-  }, [moveMode]);
-  // Refit on rotation or a late sibling list. Keep the original pose for
-  // Done, and leave the user's orbit alone during individual room drags.
-  const boxCount = flatBoxes.length;
-  const moveCam = useMemo(() => {
-    if (!moveStart) return null;
-    const boxes = flatBoxesRef.current;
-    return topDownFraming(boxes, moveStart, {
-      heightM: H, fovDeg: CAMERA_FOV, aspect: viewAspect,
-      maxDistance: fitRoomDistance({ ...flatBounds(boxes), H }, CAMERA_FOV, viewAspect),
-    });
-  }, [moveStart, H, viewAspect, boxCount]);
-  const returnLive = !moveMode && returnCam && returnCam.focused === focusedRoomId
-    && returnCam.roomId === room.id && returnCam.version === framedGoal.version;
-  const cameraGoal = poseOverride && poseOverride.version === presetVersion
-    ? { position: poseOverride.position, target: poseOverride.target, version: framedGoal.version }
-    : moveMode && moveCam ? { position: moveCam.position, target: moveCam.target, version: framedGoal.version }
-    : returnLive ? { position: returnCam.position, target: returnCam.target, version: framedGoal.version }
-    : framedGoal;
+  const cameraGoal = useMoveModeCamera({
+    room, H, moveMode, flatBoxes, flatBoxesRef, cameraRef, controlsRef, framedCam, framedGoal, viewAspect,
+    focusedRoomId, setFocusedRoomId, poseOverride, presetVersion,
+  });
   useEffect(() => {
     if (tourCleanRef) tourCleanRef.current = { position: framedCam.position, target: framedCam.target, diagonal: Math.hypot(zoomFit.W, zoomFit.D, H) };
   }, [tourCleanRef, framedCam, zoomFit, H]);
