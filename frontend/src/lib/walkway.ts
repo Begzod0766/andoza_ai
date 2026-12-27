@@ -66,9 +66,9 @@ function wallMask(model: RoomModel, width: number, nx: number, nz: number): Uint
 
 /**
  * True when every `to` point can be reached from some `from` point along a path `width` wide
- * that keeps off the `taken` footprints. A room with no door (`from` empty) always passes.
+ * that keeps off the `taken` footprints. For each set of alternative approaches, one must be reachable. A room with no door (`from` empty) always passes.
  */
-export function walkable(model: RoomModel, taken: Rect[], from: Pt[], to: Pt[], width = PATH_WIDTH): boolean {
+export function walkable(model: RoomModel, taken: Rect[], from: Pt[], to: Pt[], width = PATH_WIDTH, alternatives: Pt[][] = []): boolean {
   if (from.length === 0) return true
   const { minX, maxX, minZ, maxZ } = model.box
   const nx = Math.max(1, Math.ceil((maxX - minX) / CELL)), nz = Math.max(1, Math.ceil((maxZ - minZ) / CELL))
@@ -126,10 +126,11 @@ export function walkable(model: RoomModel, taken: Rect[], from: Pt[], to: Pt[], 
     }
   }
 
-  return to.every((p) => {
+  const reachable = (p: Pt) => {
     const s = snap(p)
     return s !== null && seen[s] === 1
-  })
+  }
+  return to.every(reachable) && alternatives.every(group => group.some(reachable))
 }
 
 /**

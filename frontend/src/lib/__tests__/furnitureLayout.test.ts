@@ -202,9 +202,10 @@ describe('applyDesignPlan lays the furniture out in groups', () => {
     const sofa = furniture.find((f) => f.furniture_id === 'sofa')!
     const rugs = furniture.filter((f) => f.furniture_id === 'persian')
     expect(rugs).toHaveLength(2)
-    // Both lie on the same spot under the lounge, turned with the sofa: only rugs may lie on top of one another.
-    expect([rugs[1].x, rugs[1].y]).toEqual([rugs[0].x, rugs[0].y])
-    for (const r of rugs) expect(r.rotation).toBeCloseTo(sofa.rotation, 5)
+    const footprints = rugs.map(r => ({ x: r.x / 1000, z: r.y / 1000, w: 2, d: 1.4, rotation: r.rotation }))
+    expect(overlaps(footprints[0], footprints[1], 0)).toBe(false)
+    expect(rugs[0].rotation).toBeCloseTo(sofa.rotation, 5)
+    expect(footprints.every(r => roomModel(living()).inside(r))).toBe(true)
   })
 
   it('a piece with a role the studio does not know is grouped by its category and name instead', () => {

@@ -9,6 +9,7 @@ import { lightType } from '@/lib/lightCatalog'
 import type { LightTypeId } from '@/lib/lightCatalog'
 import { floorLampSpot, lightSpot, roomModel, type Rect } from '@/lib/aiDesignLayout'
 import { storageFront, type Piece } from '@/lib/furnitureGroups'
+import { fixtureFloor, type Fixtures } from './spaceObstacles'
 import { layoutFurniture } from '@/lib/furnitureLayout'
 import { WARDROBE_NAME, inferRole, isRole, type FurnitureRole } from '@/lib/furnitureRole'
 import { isHidden, ownedStatus } from '@/lib/ownedItems'
@@ -249,7 +250,7 @@ const OWN_LIGHT_CLEARANCE_MM = 600
  */
 export function designRoomState(
   prev: RoomDesign, geometry: RoomGeometry, plan: AiDesignPlan, parts: DesignParts, catalog: CatalogFurniture[], roomType?: string,
-  ceilingMm?: number,
+  ceilingMm?: number, fixtures: Fixtures = {},
 ): RoomDesign & { applied: AppliedCounts } {
   const applied: AppliedCounts = { walls: false, floor: false, lights: 0, furniture: 0, skipped: 0, dropped: [], placed: [], swapped: [], placedLights: [], droppedLights: [], ownLightsKept: [] }
   let designState = prev.designState
@@ -323,6 +324,13 @@ export function designRoomState(
   }
 
   const model = roomModel(geometry)
+  const fixed = fixtureFloor(geometry, model, { ...fixtures, designState, lights: lights.filter(l => !parts.lights || !l.fromDesign) })
+  const blocked = [...fixed.solid, ...fixed.access]
+  function footprint(f: PlacedFurniture, item?: CatalogFurniture): Rect {
+    const size = sizeOf(item, ceilingMm)
+    const k = f.scaleOverride ?? 1
+    return { x: f.x / 1000, z: f.y / 1000, w: f.lengthCm ? f.lengthCm / 100 : size.w * k, d: size.d * k, rotation: f.rotation }
+  }
   const byId = new Map(catalog.map((c) => [c.id, c]))
 
   if (parts.furniture) {
@@ -335,11 +343,12 @@ export function designRoomState(
       const row = byId.get(f.furniture_id)
       return inferRole(row?.category, row?.name_uz ?? f.name ?? '')
     }))
+    const underlay = [...blocked]
     const taken: Rect[] = standing.flatMap((f) => {
       const item = byId.get(f.furniture_id)
-      const size = sizeOf(item, ceilingMm)
-      const rect = { x: f.x / 1000, z: f.y / 1000, w: size.w, d: size.d, rotation: f.rotation }
+      const rect = footprint(f, item)
       const role = roleOf({ id: f.furniture_id, name: f.name ?? '' }, item)
+      if (role === 'rug') { underlay.push(rect); return [] }
       return role === 'wardrobe' || role === 'shelf' ? [rect, storageFront(rect)] : [rect]
     })
     const all: Piece[] = plan.furniture.map((p) => {
@@ -349,7 +358,7 @@ export function designRoomState(
     // An owned sofa or bed that stays is the room's one: the design adds no second.
     const ownedDropped = all.filter((p) => ONE_PER_ROOM_ROLES.includes(p.role) && ownedRoles.has(p.role))
     const pieces = all.filter((p) => !ownedDropped.includes(p))
-    const { placed, dropped, swapped } = layoutWithSwaps(pieces, catalog, roomType, (ps) => layoutFurniture(ps, model, roomType, taken), ceilingMm)
+    const { placed, dropped, swapped } = layoutWithSwaps(pieces, catalog, roomType, (ps) => layoutFurniture(ps, model, roomType, [...taken, ...fixed.solid], fixed.access, underlay), ceilingMm)
     // Each placed piece is its own entry, chairs round a table too (they share one plan line). Each
     // carries its catalog name and price, as the store's placeFurniture snapshots them: the estimate
     // reads only the room's own saved state.
@@ -387,20 +396,14 @@ export function designRoomState(
     const solid: Rect[] = furniture.filter((f) => !isHidden(f)).flatMap((f) => {
       const item = byId.get(f.furniture_id)
       if (item && (item.placement === 'devor' || RUG_CATEGORY.test(item.category) || inferRole(item.category, item.name_uz) === 'rug')) return []
-      const size = sizeOf(item, ceilingMm)
-      const rect = { x: f.x / 1000, z: f.y / 1000, w: size.w, d: size.d, rotation: f.rotation }
+      const rect = footprint(f, item)
       const requested = plan.furniture.find((p) => p.id === f.furniture_id)
       const role = roleOf(requested ?? { id: f.furniture_id, name: f.name ?? '' }, item)
       if (role === 'wardrobe' || role === 'shelf') return [rect, storageFront(rect)]
       if (role === 'sofa' && (!roomType || roomType === 'mehmonxona')) sofas.push(rect)
       return [rect]
     })
-    for (const existing of lights) {
-      const fixture = lightType(existing.type)
-      if (fixture.mount !== 'floor') continue
-      solid.push({ x: (existing.xMm - model.offsetMm.x) / 1000, z: (existing.zMm - model.offsetMm.z) / 1000,
-        w: fixture.sizeM.w, d: fixture.sizeM.d, rotation: 0 })
-    }
+    solid.push(...blocked)
     const nthByZone = new Map<string, number>()
     for (const light of plan.lights) {
       const type = lightType(light.type)
@@ -458,7 +461,7 @@ export function applyDesignPlan(
   const store = useRoomStore.getState()
   const prev: RoomDesign = { designState: store.designState, furniture: store.furniture, lights: store.lights, surfaces: store.surfaces }
   const geometry = flat ? withFlatOpenings(store.geometry, flat.roomId, flat.rooms, store.layoutPos) : store.geometry
-  const { applied, ...next } = designRoomState(prev, geometry, plan, parts, catalog, roomType, store.ceilingHeight)
+  const { applied, ...next } = designRoomState(prev, geometry, plan, parts, catalog, roomType, store.ceilingHeight, store)
   const changed = next.designState !== prev.designState || (next.surfaces ?? prev.surfaces) !== prev.surfaces
     || !sameItems(next.furniture, prev.furniture) || !sameItems(next.lights, prev.lights)
   // A fixture the design placed brings its drain and water points (spec 2026-11-08), in the same update.
