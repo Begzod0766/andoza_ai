@@ -1,34 +1,25 @@
 import { studioBudget } from "./three-d/studioQuality";
-import { RoomItemPicker } from '@/features/studio/RoomItemPicker'
-import { FurnitureActions } from '@/features/studio/FurnitureActions'
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useDropHiddenSelection } from './three-d/useDropHiddenSelection';
 import { useFixtureSelection } from "@/features/studio/fixtureSelection";
 import { useScanHoldsTour } from './three-d/scanTourGate';
-import { nearestWallAlong } from "@/lib/furnitureMount";
-import { CameraBar } from "./three-d/CameraBar";
-import { PhoneTopTools, showsResetView, useResetFitsHeader } from "./three-d/PhoneTopTools";
-import { UndoRedoButtons } from "@/components/studio/UndoRedoButtons";
+import { SceneTopTools } from "./three-d/SceneTopTools";
+import { showsResetView, useResetFitsHeader } from "./three-d/PhoneTopTools";
 import { useRoomMoveStore } from "@/store/roomMoveStore";
 import { nextNewRoomName } from "@/lib/defaultNames";
-import { beginRoomSwitch } from "@/lib/roomSwitch";
 import { useViewLockStore } from "@/store/viewLockStore";
-import { createPortal } from "react-dom";
 import { useOutletContext, useNavigate, useLocation } from "react-router-dom";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
-import { wallAnchorOf, type WallAnchor } from "@/lib/newRoomFromWall";
+import type { WallAnchor } from "@/lib/newRoomFromWall";
 import { NewRoomSheet } from "@/components/studio/NewRoomSheet";
 import { requestViewCapture } from "./three-d/RoomCameras";
 import { plumbingDragOn, plumbingStageOn } from '@/lib/plumbingStageOn';
 import { useRoomStore } from "@/store/roomStore";
 import { StudioTabStrip } from "@/components/studio/StudioTabStrip";
-import { PlanViewToggle } from "@/components/studio/PlanViewToggle";
 import { showsEditingCorners } from "./three-d/cameraViewChrome";
 import { useQiblaVisible } from "./three-d/useQiblaVisible";
-import { deleteRoom, listAllCatalogFurniture, listCatalogFurniture, pinParam } from "@/lib/api";
-import type { Room } from "@/lib/api";
+import { listAllCatalogFurniture, listCatalogFurniture, pinParam } from "@/lib/api";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { MebelPlanView } from "@/features/studio/MebelPlanView";
 import type { ToolMode } from "@/features/studio/StudioFurniture";
 export { FurnitureModels } from "@/features/studio/StudioFurniture";
 import { type ScanSwapRequest } from "./three-d/RoomScanOverlay";
@@ -39,17 +30,12 @@ import { ScanReviewSheet } from "@/components/studio/ScanReviewSheet";
 import { useApplyFinishAnalysis } from "@/components/studio/ScanFinishSection";
 import type { OpeningSel } from "@/components/studio/WallOpenings";
 import { useToast } from "@/components/ui/Toast";
-import { useConfirm } from "@/components/ui/ConfirmDialog";
-import { listStudioWallpapers, type Wallpaper as WallpaperEntry } from "@/lib/api";
-import { resolveTargetWall } from "@/components/studio/design-panel/shared";
 import * as THREE from "three";
 import { roomExtents } from "@/lib/roomDims";
 import { sunPosition, dayOfYear, siteOf } from "@/lib/sunPosition";
-import { ChiroqPlanView } from "@/features/studio/ChiroqPlanView";
+import { PlanViews } from "./three-d/PlanViews";
 import type { LightTypeId } from "@/lib/lightCatalog";
-import { initialPhaseFor, studioHopSearch, visibleStages, type PhaseKey } from "@/lib/phases";
-import { forgetStudioPhase, rememberStudioPhase, useResumedStage } from "@/lib/studioResume";
-import { stageAfterPlacing } from "@/lib/stageView";
+import { visibleStages } from "@/lib/phases";
 import { catalogRoomType, effectiveRoomType, menuRoomType } from "@/lib/roomType";
 import { type ViewPreset } from "./three-d/constants";
 import { useLayoutPosBackfill } from "./three-d/useLayoutPosBackfill";
@@ -60,32 +46,32 @@ import { SceneLighting, BrandedSky } from "./three-d/SceneEnvironment";
 import { RoomScene } from "./three-d/RoomShell";
 import { useExclusiveSelection } from "./three-d/useExclusiveSelection";
 import { useSurfaceRadialMenu } from "./three-d/useSurfaceRadialMenu";
-import { buildRadialItems } from "./three-d/radialMenuItems";
-import { canRestoreExistingFinish } from "@/lib/existingFinish";
-import type { RadialItem } from "@/components/studio/SurfaceRadialMenu";
+import { ringItems } from "./three-d/ringItems";
+import { useRingShopLists } from "./three-d/useRingShopLists";
 import { mebelRingHasPieces } from "./three-d/mebelRing";
 import { useOpeningCreation } from "./three-d/useOpeningCreation";
 import { useRingPlacement } from "./three-d/useRingPlacement";
 import { useRoomThumbnailCapture } from "./three-d/useCanvasCapture";
 import { useCanvasFraming } from "./three-d/useCanvasFraming";
+import { useStudioStage } from "./three-d/useStudioStage";
 import { useStudioCamera } from "./three-d/useStudioCamera";
 import { useRenderCapture } from "./three-d/useRenderCapture";
 import { useSmetaOverlay } from "@/lib/smetaOverlay";
 import { useThreeDKeyboardShortcuts } from "./three-d/useThreeDKeyboardShortcuts";
 import { useAddRoomNavigation } from "./three-d/useAddRoomNavigation";
 import { useFlatRooms } from "./three-d/useFlatRooms";
+import { useFlatRoomActions } from "./three-d/useFlatRoomActions";
 import { SUN_INTENSITY } from "./three-d/SceneEnvironment";
 import { ToolsDrawerPanel } from "./three-d/ToolsDrawerPanel";
 import { MoveModeBar } from "./three-d/MoveModeBar";
-import { applyFloorPick, pickShopFloorTile } from "@/features/studio/applyFloorPick";
-import { getMaterials } from "@/lib/api";
-import { floorMaterialParams } from "@/lib/floorMaterials";
-import { keepFocusOnNextSwitch, useRoomFocus } from "./three-d/useRoomFocus";
+import { MebelQuickActions } from "./three-d/MebelQuickActions";
+import { useRoomFocus } from "./three-d/useRoomFocus";
 import { DesignPanelDock } from "./three-d/DesignPanelDock";
 import { ThreeDOverlaySheets } from "./three-d/ThreeDOverlaySheets";
 import { useTranslation } from "react-i18next";
 import { RenderSheet } from "@/components/studio/RenderSheet";
-import { StageBanner } from "@/components/studio/StageBanner";
+import { ExploreBar } from "./three-d/ExploreBar";
+import { PhoneBottomBar } from "./three-d/PhoneBottomBar";
 import { PhoneMenuRows } from "@/components/studio/PhoneMenuRows";
 import { PipeCardSheet } from "./three-d/PipeCard";
 import { TapDebugPanel } from "@/components/studio/TapDebugPanel";
@@ -94,7 +80,7 @@ import { ThreeDCanvasScene } from "./three-d/ThreeDCanvasScene";
 import { usePlaceFromLink } from "./three-d/usePlaceFromLink";
 
 import { TapHint, useTapHintSeen } from "@/components/studio/TapHint";
-import type { StudioTourStepId } from "@/lib/studioTour";
+import type { StudioContext } from "./three-d/studioContext";
 import { emitTourEvent } from "@/lib/studioTourEvents";
 import { tourScenePick } from "./three-d/tourScenePick";
 export { RoomScene, SceneLighting, BrandedSky, PlacedLights };
@@ -110,17 +96,22 @@ export { RoomScene, SceneLighting, BrandedSky, PlacedLights };
  *   - constants.ts, helpers.ts        — shared types/constants, pure math
  *   - openingGeometry.ts, useOpeningCreation.ts — window/door placement math
  *   - useRingPlacement.ts             — what the rings put in the room
+ *   - ringItems.ts, useRingShopLists.ts — the rings' items wired to the page, and the shops' lists in them
  *   - useExclusiveSelection.ts        — mutually-exclusive object selection
  *   - useSurfaceRadialMenu.ts, radialMenuItems.ts — the "aylana" context menu
  *   - useCanvasFraming.ts             — camera framing / canvas aspect
+ *   - useStudioStage.ts               — the stage of the panel and of the 3D
  *   - useStudioCamera.ts              — the 360, the camera stations and their list
  *   - useRenderCapture.ts             — renders, exploring, stills and the panorama file
  *   - useCanvasCapture.ts             — screenshot + thumbnail capture
  *   - useThreeDKeyboardShortcuts.ts   — keyboard shortcuts
  *   - useAddRoomNavigation.ts         — "+ add room" wizard hand-off
+ *   - useFlatRoomActions.ts           — opening and deleting the rooms of the flat
  *   - useStudioPageTour.ts            — the page's side of the Studio tour
- *   - ToolsDrawerPanel.tsx,
+ *   - ToolsDrawerPanel.tsx, SceneTopTools.tsx, PhoneBottomBar.tsx, PlanViews.tsx,
+ *     MebelQuickActions.tsx, ExploreBar.tsx,
  *     DesignPanelDock.tsx, ThreeDOverlaySheets.tsx — page chrome components
+ *   - studioContext.ts                — what StudioPage hands this page
  *   - ThreeDCanvasScene.tsx (plus RoomShell.tsx, SceneEnvironment.tsx,
  *     CameraControls.tsx, LightingComponents.tsx, ElectricalComponents.tsx,
  *     SiblingRoomLayout.tsx, WallComponents.tsx, FloorCeiling.tsx,
@@ -135,43 +126,11 @@ export { RoomScene, SceneLighting, BrandedSky, PlacedLights };
 // upgrade can't silently regress the color pipeline)
 THREE.ColorManagement.enabled = true;
 
-export interface StudioContext {
-  room: Room;
-  onSave: () => Promise<void>;
-  /** The middle of the header row, where the tab strip goes. Null until the
-   *  header has mounted it — and absent entirely on a page that is not inside
-   *  StudioPage's layout, which keeps the strip floating over its viewport. */
-  cameraSlot?: HTMLDivElement | null;
-  tabSlot?: HTMLDivElement | null;
-  /** A node inside the header's ⋮ dropdown, for this page's own menu rows.
-   *  Null while the dropdown is closed. */
-  menuSlot?: HTMLDivElement | null;
-  /** Closes the ⋮ dropdown — for a row that opens a sheet, which would
-   *  otherwise sit under the still-open menu. */
-  closeMenu?: () => void;
-  /** Lets the header float over the viewport without a background (inside the
-   *  native app only; StudioPage decides). On while the live 3D view shows. */
-  setOverlayHeader?: (on: boolean) => void;
-  /** The server's copy of this room is in the store (see StudioPage); edits
-   *  made before then would be lost or would stop it loading. */
-  roomReady?: boolean;
-  /** The Studio tour is on screen (StudioPage owns it); rings and selections are put away. */
-  studioTourActive?: boolean;
-  /** The tour's current step, null while none is on screen. */
-  studioTourStep?: StudioTourStepId | null;
-  /** Tells StudioPage whether this is a live editing view the tour can run over. */
-  setStudioTourReady?: (ready: boolean) => void;
-  /** "?" was pressed away from the live 3D view: a camera or the 360 view goes back to 3D for it. */
-  studioTourWanted?: boolean;
-  /** Hands StudioPage the camera check the tour runs before each step (useTourCamera). */
-  setStudioTourPrepare?: (prepare: ((id: StudioTourStepId, force: boolean) => number) | null) => void;
-}
+export type { StudioContext };
 
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
 export type { PhaseKey } from "@/lib/phases"
-
-const exploreButton = "studio-surface-button min-h-11 min-w-11 rounded-full px-3 text-xs font-semibold";
 
 export default function ThreeDPage() {
   const { t } = useTranslation()
@@ -356,76 +315,9 @@ export default function ThreeDPage() {
     setOverlayHeader?.(!planShown);
     return () => setOverlayHeader?.(false);
   }, [planShown, setOverlayHeader]);
-  // Optional starting phase from the URL (?phase=…). The mobile wall-condition
-  // step sets it so the studio opens on the first renovation stage that still
-  // needs doing (an already-plastered wall skips Suvoq, a puttied wall skips
-  // Suvoq + Shpaklovka). Earlier stages then render as done via the existing
-  // positional check-mark logic. The wizard's post-creation hand-off passes
-  // its first stage (lib/phases newRoomStudioPath: Quvurlar in a bathroom or kitchen, else Suvoq)
-  // so a brand-new room opens at the START of the phase flow
-  // (its walls are still bare plaster — nothing has been done to them yet).
-  // With no link it opens at the last stage, Mebel, on the finished room (spec 2026-11-18; it was
-  // Bo'yoq) — REOPENING a room (projects list, tab switches, direct links).
-  const phaseParam = new URLSearchParams(location.search).get('phase')
-  const openArgs = {
-    phaseParam,
-    roomKind: catalogRoomType(effectiveRoomType(room.room_type, room.name)),
-    tab: isMebelTab ? 'mebel' as const : isChiroqTab ? 'chiroq' as const : undefined,
-  }
-  const initialPhase: PhaseKey = initialPhaseFor(openArgs)
-  const [activePhase, setActivePhase] = useState<PhaseKey>(initialPhase)
-  // Drop ?phase= once read, as ?ai_pin= below: it is a one-time hand-off, and a page back from the
-  // smeta then reopens the finished room, not the wizard's first stage (phone QA 2026-12-06 b, #9b).
-  // A reload keeps the stage through lib/studioResume, not the address.
-  useEffect(() => {
-    if (phaseParam === null) return;
-    navigate({ search: studioHopSearch(location.search) }, { replace: true });
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on arrival
-  }, []);
-  // Kept for such a reload (lib/studioResume writes it before one).
-  useEffect(() => {
-    rememberStudioPhase(room.id, activePhase)
-  }, [room.id, activePhase])
-  useEffect(() => () => forgetStudioPhase(room.id), [room.id])
-  // The stage the 3D draws (lib/stageView, spec 2026-11-18) is separate from the panel's: only the
-  // stage list changes it. The 3D always opens on the finished room (owner, 2026-12-17): a ?phase=
-  // link or a kept stage opens the panel at that stage, never the 3D, which had shown a room
-  // without its lights and furniture and the user had to find «Tayyor xona» to get them back. Every quick path — the radial ring, placing from it,
-  // the render cameras — goes back to the finished room, so a user repainting the wall beside the
-  // sofa never sees the sofa vanish. Set again whenever another room opens in this page.
-  const setViewStage = useRoomStore((s) => s.setViewStage);
-  const viewStage = useRoomStore((s) => s.viewStage);
-  /** The corner menu's rings are open: the stage banner steps aside, as they rise over it. */
-  useEffect(() => {
-    setViewStage('full');
-    return () => setViewStage('full');
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [room.id]);
-  // Back from a reload of the app's own (a new version, lib/safeReload): the panel stage the user was
-  // on (the 3D stays on the finished room), once the room has loaded (phone QA 2026-11-24 #12 and #393 #10) — unless this room was opened
-  // with a ?phase= link: the address drops it at once (above), but it is the newer intent, so it
-  // wins over the kept stage and is applied again once the room and its kind have loaded (mobile
-  // measure 2026-12-10 #3, lib/studioResume).
-  const [arrivalLink] = useState(() => ({ roomId: room.id, phase: phaseParam }));
-  const linkPhase = arrivalLink.roomId === room.id && !isMebelTab && !isChiroqTab ? arrivalLink.phase : null;
-  useResumedStage(room.id, roomReady, (kept) => {
-    if (kept.phase) setActivePhase(initialPhaseFor({ ...openArgs, phaseParam: kept.phase }));
-    setViewStage('full');
-  }, linkPhase);
-  /** A stage picked in the stage list: the panel and the 3D both go to it. */
-  const pickStage = useCallback((phase: PhaseKey) => {
-    setActivePhase(phase);
-    setViewStage(phase);
-  }, [setViewStage]);
-  /** A quick path to a panel: the panel goes there, and the 3D stays at its stage, or goes forward to the
-   *  panel's own when that does not show its things yet (mobile QA 2026-11-19, #350: opening the Montaj
-   *  panel sent the view to the finished room). */
-  const openPhasePanel = useCallback((phase: PhaseKey) => {
-    setActivePhase(phase);
-    const s = useRoomStore.getState();
-    const kind = catalogRoomType(effectiveRoomType(s.roomType, s.name));
-    setViewStage(stageAfterPlacing(phase, s.viewStage, visibleStages(kind).map((st) => st.key)));
-  }, [setViewStage]);
+  const { activePhase, setActivePhase, viewStage, setViewStage, pickStage, openPhasePanel } = useStudioStage({
+    room, roomReady, search: location.search, isMebelTab, isChiroqTab, navigate,
+  });
   const [tapHintSeen, markTapHintSeen] = useTapHintSeen()
   // Mebelirovka: door/window editor sheet (reuses the room settings sheet)
   const [elementsSheetOpen, setElementsSheetOpen] = useState(false);
@@ -590,16 +482,6 @@ export default function ThreeDPage() {
   const onSurfaceStep = () => studioTourActive && studioTourStep === "surface";
   const scenePick = <T,>(select: (value: T) => void) => tourScenePick(select, onSurfaceStep);
 
-  /** The tour's furniture step keeps only the ring's «Mebel», without its panel: the step is about
-   *  placing a piece, and a tile or a panel picked mid-tour would not be put back (the corner menu
-   *  locked its other categories the same way). */
-  function tourRingItems(items: RadialItem[]): RadialItem[] {
-    if (!studioTourActive || studioTourStep !== "furniture") return items;
-    return items
-      .filter((i) => i.key === "mebel")
-      .map((i) => ({ ...i, children: i.children?.filter((c) => c.key !== "mebel:panel" && c.key !== "sx:panel") }));
-  }
-
   const addSheetSection: 'wallpaper' | 'lyustra' | 'furniture' =
     activePhase === 'boyoq' ? 'wallpaper' : activePhase === 'montaj' ? 'lyustra' : 'furniture';
 
@@ -612,25 +494,7 @@ export default function ThreeDPage() {
   const openPipes = useCallback(() => openPanelAt('quvurlar'), [openPanelAt]);
   const { toast } = useToast();
 
-  // The same query key and scope the design panel's Oboy tab uses, so the ring
-  // and the panel share one cache entry and an upload in either shows in both.
-  const { data: wallpapers = [] } = useQuery<WallpaperEntry[]>({
-    queryKey: ['wallpapers', 'oboy'],
-    queryFn: () => listStudioWallpapers('oboy'),
-    staleTime: 60_000,
-  });
-  // The shops' tiles for the floor's and the wall's «Kafel» rings (2026-12-17): the same queries the Pol
-  // panel (ShopFloorPicker) and the wall panel's Kafel tab make, so one fetch serves both.
-  const { data: shopFloorTiles } = useQuery({
-    queryKey: ['materials', 'plitka', ''],
-    queryFn: () => getMaterials(floorMaterialParams('plitka', '')),
-    staleTime: 10 * 60 * 1000,
-  });
-  const { data: shopWallTiles } = useQuery({
-    queryKey: ['materials', 'plitka', 'devor'],
-    queryFn: () => getMaterials({ category: 'plitka', surface: 'devor', per_page: 20 }),
-    staleTime: 10 * 60 * 1000,
-  });
+  const { wallpapers, shopFloorTiles, shopWallTiles } = useRingShopLists();
 
   const { wallGeom, computeOpeningRect, createOpening } = useOpeningCreation({
     W, D, H, geometry, addElement, setPendingWindowSpot, setSelectedWall,
@@ -657,7 +521,6 @@ export default function ThreeDPage() {
   // simply never drawn.
   const aptId = room.apartment_id && room.apartment_id !== 'local' ? room.apartment_id : null;
   const queryClient = useQueryClient();
-  const confirm = useConfirm();
   // The flat's rooms, refreshed on every room switch — see useFlatRooms for
   // why the plain query left a neighbour drawn from a stale list.
   const aptRooms = useFlatRooms(aptId, room.id);
@@ -688,39 +551,9 @@ export default function ThreeDPage() {
     setStudioTourPrepare?.(prepareTourStep);
     return () => setStudioTourPrepare?.(null);
   }, [prepareTourStep, setStudioTourPrepare]);
-  /** Another room of the flat, saved first so what was done here is there on coming back. */
-  const openRoom = async (id: string) => {
-    closeMenu?.();
-    try { await onSave(); } catch { /* offline — switch anyway */ }
-    navigate(`/studio/${id}/ichkarida`);
-  };
-
-  async function handleDeleteSibling(id: string, name: string) {
-    if (!(await confirm({ title: t('studio.three_d.xonani_ochirish_tasdiq', { name }), description: t('studio.page.qaytarib_bolmaydi'), destructive: true }))) return;
-    try {
-      await deleteRoom(id);
-      queryClient.invalidateQueries({ queryKey: ['apt-rooms', aptId] });
-    } catch (err) {
-      toast({ variant: 'error', title: t('studio.page.xona_ochirilmadi'), description: err instanceof Error ? err.message : undefined });
-    }
-  }
-
-  /** Deletes the open room only — never the project. Shown only while the
-   *  flat has another room, so it opens that one afterwards. */
-  async function handleDeleteActiveRoom() {
-    const next = aptRooms?.find((r) => r.id !== room.id);
-    if (!next) return;
-    if (!(await confirm({ title: t('studio.three_d.xonani_ochirish_tasdiq', { name: room.name }), description: t('studio.page.qaytarib_bolmaydi'), destructive: true }))) return;
-    try {
-      await deleteRoom(room.id);
-      // The room is gone, so its unsaved edits are too: no save, no leave-guard.
-      useRoomStore.getState().markSaved();
-      queryClient.invalidateQueries({ queryKey: ['apt-rooms', aptId] });
-      navigate(`/studio/${next.id}/ichkarida`);
-    } catch (err) {
-      toast({ variant: 'error', title: t('studio.page.xona_ochirilmadi'), description: err instanceof Error ? err.message : undefined });
-    }
-  }
+  const { openRoom, handleDeleteSibling, handleDeleteActiveRoom, switchRoom } = useFlatRoomActions({
+    room, aptId, aptRooms, queryClient, navigate, onSave, closeMenu, t, toast,
+  });
 
   // Backfill: an unpositioned room is given its slot and saved — through
   // onSave, never a state write of its own (see useLayoutPosBackfill).
@@ -830,42 +663,20 @@ export default function ThreeDPage() {
         {/* Left out while there is a header row: the smeta is a ⋮ menu row instead, so the
             floating header is just its buttons and the 3D view gets the screen. */}
         {!tabSlot && <StudioTabStrip roomId={room.id} />}
-        {/* Mebelirovka: one viewport at a time. The 2D/3D pill switch swaps
-            the full-width top-view plan editor ('2d') for the live 3D
-            viewport ('3d', the default). z-20 matches the other corner
-            controls: above the canvas and z-10 clusters, below the drop
-            overlay (z-40). */}
-        {!viewLocked && (isMebelTab || isChiroqTab) && !tourHidesFloating && (
-          <div className="absolute top-16 right-3 z-20 flex items-center gap-2">
-            <PlanViewToggle
-              glass
-              view={isMebelTab ? mebelView : chiroqView}
-              onToggle={() =>
-                isMebelTab
-                  ? setMebelView((v) => (v === '3d' ? '2d' : '3d'))
-                  : setChiroqView((v) => (v === '3d' ? '2d' : '3d'))
-              }
-            />
-          </div>
-        )}
-        {/* Mebelirovka 2D mode: the top-view plan editor takes the whole slot */}
-        {isMebelTab && mebelView === '2d' && (
-          <div className="flex-1 min-w-0 min-h-0 bg-[#F6F4EF]">
-            <MebelPlanView />
-          </div>
-        )}
-        {/* Chiroqlar 2D mode: the reflected ceiling plan takes the whole slot
-            (was a permanent side-by-side split; now toggled like Mebelirovka) */}
-        {isChiroqTab && chiroqView === '2d' && (
-          <div className="flex-1 min-w-0 min-h-0 bg-[#F6F4EF]">
-            <ChiroqPlanView
-              armedType={armedLightType}
-              onPlaced={() => setArmedLightType(null)}
-              selectedId={selectedLightId}
-              onSelect={selectLight}
-            />
-          </div>
-        )}
+        <PlanViews
+          viewLocked={viewLocked}
+          tourHidesFloating={tourHidesFloating}
+          isMebelTab={isMebelTab}
+          isChiroqTab={isChiroqTab}
+          mebelView={mebelView}
+          setMebelView={setMebelView}
+          chiroqView={chiroqView}
+          setChiroqView={setChiroqView}
+          armedLightType={armedLightType}
+          setArmedLightType={setArmedLightType}
+          selectedLightId={selectedLightId}
+          selectLight={selectLight}
+        />
         {/* min-w-0 is load-bearing: R3F sets a pixel width/height ON the canvas
             element, which becomes its intrinsic size. A flex item defaults to
             min-width:auto, so once the canvas had been sized for the full-width
@@ -897,27 +708,19 @@ export default function ThreeDPage() {
             className="pointer-events-none absolute h-0.5 w-0.5" style={{ display: 'none' }} />
 
           {/* The 3D at a stage (spec 2026-11-18): what is not in yet and the way back to the finished room. */}
-          {/* Spec 2026-12-01 (laid out again 2026-12-02, «ha, topshir»): the bottom row is
-              undo/redo alone, in the middle, 44 pt: the stage pill and the room-type chip that stood
-              there are rows of the ⋮ menu now (PhoneMenuRows, passed to ToolsDrawerPanel above). The
-              stage banner stays over it. No corner menu: the owner had it taken off the phone
-              (2026-12-02, «Butunlay olib tashla»); what it held is on the floor, wall and ceiling rings. */}
           {!tourHidesFloating && !planShown && (
-            <div
-              data-testid="phone-bottom-bar"
-              className="pointer-events-none absolute bottom-3 left-3 right-3 z-30 flex flex-col items-start gap-2"
-            >
-              {selectedFurId && !showPanel && !viewLocked && !showAiSheet && !panorama && cameraStation == null
-                ? <FurnitureActions key={selectedFurId} id={selectedFurId} close={clearAllSelections} />
-                : <StageBanner compact />}
-              {!selectedFurId && !showPanel && !viewLocked && !showAiSheet && !panorama && cameraStation == null && !studioTourActive && !moveRoomsOn &&
-                <RoomItemPicker pick={pickFurniture} />}
-              <div data-testid="phone-bottom-row" className="flex w-full items-center justify-center">
-                <div data-tour="undo" className="pointer-events-auto flex-shrink-0">
-                  <UndoRedoButtons floating disabled={viewLocked} />
-                </div>
-              </div>
-            </div>
+            <PhoneBottomBar
+              selectedFurId={selectedFurId}
+              showPanel={showPanel}
+              viewLocked={viewLocked}
+              showAiSheet={showAiSheet}
+              panorama={panorama}
+              cameraStation={cameraStation}
+              studioTourActive={studioTourActive}
+              moveRoomsOn={moveRoomsOn}
+              clearAllSelections={clearAllSelections}
+              pickFurniture={pickFurniture}
+            />
           )}
 
           {/* Moving rooms: its button is a ⋮ row now (owner's brief 2026-12-02, «B1»),
@@ -950,59 +753,14 @@ export default function ThreeDPage() {
               slot-level top-right control row (next to the 2D/3D switch), so
               it is skipped here. */}
 
-          {/* Mebelirovka quick actions — doors/windows editor + 3D model import */}
-          {!viewLocked && isMebelTab && !tourHidesFloating && (
-            // top-28: the 2D/3D + view-mode row (at top-16, right-anchored)
-            // spans nearly the whole width of a phone and would run over these pills.
-            <div className="absolute top-28 left-3 z-10 flex flex-col gap-2">
-              <button
-                onClick={() => setElementsSheetOpen(true)}
-                title={t("studio.eshik_deraza_tahrirlash")}
-                className="studio-surface-button studio-surface-icon flex items-center gap-2 px-3 py-2 rounded-xl text-[12px] font-semibold"
-              >
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <rect x="4" y="3" width="9" height="18" rx="1" />
-                  <circle cx="10.5" cy="12" r="0.8" fill="currentColor" />
-                  <rect x="16" y="6" width="5" height="7" rx="0.5" />
-                  <path d="M18.5 6v7M16 9.5h5" />
-                </svg>
-                {t('studio.three_d.eshik_deraza')}
-              </button>
-            </div>
-          )}
+          {!viewLocked && isMebelTab && !tourHidesFloating && <MebelQuickActions t={t} setElementsSheetOpen={setElementsSheetOpen} />}
 
           {/* The orange "Buyum qo'shish" CTA stood here until the user asked
               for it to go (2026-09-28). The corner arc offers the same things
               and the sheet is still reachable from the design panel. */}
 
-          {/* Bottom-left: the cameras, the lock, "My renders" and the chosen
-              camera's Render — see CameraBar. */}
-          {/* The camera, AI designer and lock stand in the header row (spec 2026-12-01),
-              beside ? and ⋮; without a header slot to go into, at the top right of the view. */}
-          {!explore && !tourHidesFloating && (() => {
-            const tools = (
-              <PhoneTopTools
-                listOpen={cameraListOpen}
-                onToggleList={() => setCameraListOpen((open) => !open)}
-                onPick={enterCamera}
-                panorama={panorama}
-                cameraStation={cameraStation}
-                view={pickedView}
-                onView={pickView}
-                showViews={!moveRoomsOn}
-                onSnapshot={snapshotView}
-                onRender={renderFromList}
-                viewLocked={viewLocked}
-                onToggleLock={onToggleViewLock}
-                onOpenAi={() => setShowAiSheet(true)}
-                lockTourVariant={lockTourVariant}
-                onResetView={resetView}
-                resetInMenu={!resetFitsHeader}
-              />
-            );
-            return tabSlot ? createPortal(tools, tabSlot) : <div className="absolute right-3 top-3 z-30">{tools}</div>;
-          })()}
-          {!explore && !tourHidesFloating && <CameraBar
+          {!explore && !tourHidesFloating && <SceneTopTools
+            tabSlot={tabSlot}
             cameraSlot={cameraSlot}
             listOpen={cameraListOpen}
             onToggleList={() => setCameraListOpen((open) => !open)}
@@ -1014,6 +772,12 @@ export default function ThreeDPage() {
             showViews={!moveRoomsOn}
             onSnapshot={snapshotView}
             onRender={renderFromList}
+            viewLocked={viewLocked}
+            onToggleLock={onToggleViewLock}
+            onOpenAi={() => setShowAiSheet(true)}
+            lockTourVariant={lockTourVariant}
+            onResetView={resetView}
+            resetInMenu={!resetFitsHeader}
             aspect={cameraAspect}
             onAspect={setCameraAspect}
             onRender360={() => { setRenderMode('render'); setShowRender(true); }}
@@ -1085,18 +849,7 @@ export default function ThreeDPage() {
             onSaveRoom={onSave}
             focusedRoomId={focusedRoomId}
             setFocusedRoomId={setFocusedRoomId}
-            onSwitchRoom={async (id, offset, tap, keepFlat) => {
-              // "Seamless switch": open the tapped room without the view
-              // moving, and replay the tap on it (lib/roomSwitch). Its data
-              // is already here from the flat's room list, so it opens at
-              // once instead of waiting on a fetch.
-              const target = aptRooms?.find((r) => r.id === id);
-              if (target) queryClient.setQueryData(["room", id], target);
-              beginRoomSwitch({ toId: id, ...offset, tap });
-              try { await onSave(); } catch { /* offline — switch anyway */ }
-              if (keepFlat) keepFocusOnNextSwitch();
-              navigate(`/studio/${id}/ichkarida`);
-            }}
+            onSwitchRoom={switchRoom}
             toolMode={toolMode}
             selectedFurId={selectedFurId}
             selectFurniture={pickFurniture}
@@ -1164,17 +917,16 @@ export default function ThreeDPage() {
         onReplaceFurniture={setOwnedReplace}
       />
 
-      {explore && !showRender && <div className="fixed inset-x-2 bottom-[max(16px,env(safe-area-inset-bottom))] z-50 mx-auto flex w-fit max-w-[95vw] flex-wrap justify-center gap-1">
-        {explore === "walk" && <>
-          <button className={exploreButton} aria-label={t("renderExperience.back")} onClick={() => walk(-1)}>↓</button>
-          <button className={exploreButton} aria-label={t("renderExperience.forward")} onClick={() => walk(1)}>↑</button>
-        </>}
-        <button className={exploreButton} aria-label={t("renderExperience.exit")} onClick={() => { walk(0); setExplore(null); pickView("overview"); }}>×</button>
-        <button className={exploreButton} onClick={snapshotView}>{t("renderExperience.capture")}</button>
-        <button className={exploreButton} onClick={() => {
-          walk(0); setExplore(null); pickView("overview"); setRenderMode("gallery"); setShowRender(true);
-        }}>{t("renderExperience.gallery")}</button>
-      </div>}
+      {explore && !showRender && <ExploreBar
+        t={t}
+        explore={explore}
+        walk={walk}
+        setExplore={setExplore}
+        pickView={pickView}
+        snapshotView={snapshotView}
+        setRenderMode={setRenderMode}
+        setShowRender={setShowRender}
+      />}
       <RenderSheet
         flatRooms={aptRooms}
         still={still}
@@ -1245,60 +997,12 @@ export default function ThreeDPage() {
         radial={radial}
         // In Montaj a wall tap is for a socket or a switch (kitchen QA 2026-11-18 K6).
         radialOpenOn={activePhase === "montaj" && radial?.surface === "wall" ? "elektr" : undefined}
-        radialItems={(r) => tourRingItems(buildRadialItems(r, {
-          phone: true,
-          roomType: menuRoomTypeNow,
-          setSelectedWall, setActivePhase: openPhasePanel, setShowPanel, createOpening,
-          placeElectrical: placeElectricalAt,
-          placeFixture: placeFixtureAt,
-          nearestWall: (p) => nearestWallAlong(useRoomStore.getState().geometry, p)?.wallId ?? null,
-          waterHeater: ringWaterHeater,
-          mebel: ringMebel(),
-          placeLight: placeLightAt,
-          setCornice: (trim) => useRoomStore.getState().setDesignState({ cornice: trim }),
-          setSkirting: (trim) => useRoomStore.getState().setDesignState({ skirting: trim }),
-          setPlasterLayer: (mm) => useRoomStore.getState().setDesignState({ plaster: { thicknessMm: mm } }),
-          restoreExistingFinish: {
-            can: (target) => {
-              const st = useRoomStore.getState();
-              return canRestoreExistingFinish(st.designState, target, st.geometry.walls.map((w) => w.id));
-            },
-            run: (target) => useRoomStore.getState().restoreExistingFinish(target),
-          },
-          // Settings ride across a switch, as the panel does it: a border
-          // width chosen for one profile is still what the room wants.
-          setCeilingDesign: (id) => useRoomStore.getState().setDesignState({
-            ceiling: { design: id, settings: useRoomStore.getState().designState.ceiling?.settings },
-          }),
-          wallpapers,
-          applyWallpaper: (url, allWalls, widthCm, rapportCm) => applyWallpaperTo(r.wallId, url, allWalls, widthCm, rapportCm),
-          currentWallpaperUrl: () => {
-            const c = useRoomStore.getState().designState.wallCoverings;
-            const cov = c[resolveTargetWall(r.wallId ?? null)] ?? c.ALL;
-            return cov?.kind === 'texture' && cov.finish !== 'tile' ? cov.url : undefined;
-          },
-          applyWallTile: (size, face, allWalls) => applyWallTileTo(r.wallId, size, face, allWalls),
-          shopFloorTiles,
-          applyShopFloorTile: (m) => { void pickShopFloorTile(m); },
-          shopWallTiles,
-          applyShopWallTile: (m, allWalls) => { void applyShopWallTileTo(r.wallId, m, allWalls); },
-          // Only where the wall's own side can be worked out — a slanted or
-          // unidentifiable wall has no side to put a room through, and an
-          // item that silently does nothing is worse than no item.
-          addRoomThroughWall: (wallId) => {
-            const wall = wallAnchorOf(geometry, wallId);
-            if (wall) setNewRoomWall(wall);
-          },
-          applyWallColor: (hex, allWalls) =>
-            useRoomStore.getState().setWallCovering(
-              allWalls ? 'ALL' : resolveTargetWall(r.wallId ?? null),
-              { kind: 'paint', color: hex },
-            ),
-          createWindowStyled,
-          createDoorStyled,
-          restyleOpening: (wallId, elId, styleId) => updateElement(wallId, elId, { styleId }),
-          setFloorPattern: applyFloorPick,
-        }))}
+        radialItems={(r) => ringItems(r, {
+          studioTourActive, studioTourStep, geometry, menuRoomTypeNow, ringWaterHeater,
+          setSelectedWall, openPhasePanel, setShowPanel, setNewRoomWall, createOpening, updateElement,
+          placeElectricalAt, placeFixtureAt, placeLightAt, ringMebel, applyWallpaperTo, applyWallTileTo, applyShopWallTileTo,
+          createWindowStyled, createDoorStyled, wallpapers, shopFloorTiles, shopWallTiles,
+        })}
         closeRadial={closeRadial}
         dismissRadial={dismissRadial}
       />}
