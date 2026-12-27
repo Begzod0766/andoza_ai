@@ -759,7 +759,7 @@ export default function ThreeDPage() {
               for it to go (2026-09-28). The corner arc offers the same things
               and the sheet is still reachable from the design panel. */}
 
-          {!explore && !tourHidesFloating && <SceneTopTools
+          {!planShown && !explore && !tourHidesFloating && <SceneTopTools
             tabSlot={tabSlot}
             cameraSlot={cameraSlot}
             listOpen={cameraListOpen}
