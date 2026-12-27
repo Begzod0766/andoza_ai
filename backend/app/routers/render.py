@@ -27,8 +27,9 @@ from app.models.media_job import MediaJob
 from app.models.draft_room import DraftRoom
 from app.models.room import Room
 from app.models.room_render import RenderSource, RoomRender
-from app.services.llm import check_and_increment_budget_for
+from app.services.llm import BudgetExceededError
 from app.services.myarchitect import INTERIOR_LIGHTING
+from app.services.render_allowance import COUNTER_HEADER, RenderPending, reserve_render
 from app.services.room_daylight import lighting_for
 from app.tasks.media import relight_render, render_room_image, upscale_render
 
@@ -44,6 +45,55 @@ _MAX_FILE_SIZE_BYTES = 7 * 1024 * 1024
 # that the user edits and sends back.
 _MAX_PROMPT_CHARS = 2000
 _EXT = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}
+
+
+async def _submit_render(
+    db: DbSession, user_id: uuid_module.UUID, task, *args,
+    source: tuple[bytes, str, str] | None = None, **kwargs,
+) -> dict:
+    try:
+        slot = await reserve_render(str(user_id), settings.RENDER_DAILY_LIMIT)
+    except RenderPending as exc:
+        raise HTTPException(status_code=429, detail="Avvalgi render tugashini kuting.") from exc
+    except BudgetExceededError as exc:
+        raise HTTPException(status_code=429, detail=str(exc)) from exc
+    except Exception as exc:
+        logger.exception("render_allowance_unavailable")
+        raise HTTPException(status_code=503, detail="Render xizmati vaqtincha mavjud emas") from exc
+
+    submitted = False
+    uploaded_key = None
+    try:
+        db.add(MediaJob(id=slot.job_id, user_id=user_id))
+        await db.flush()
+        if source is not None:
+            data, key, content_type = source
+            try:
+                await upload_file(data, key, content_type=content_type)
+                uploaded_key = key
+            except Exception as exc:
+                logger.exception("render_source_upload_failed", task_id=slot.job_id)
+                raise HTTPException(status_code=502, detail="Failed to store the image") from exc
+
+        try:
+            task.apply_async(
+                args=(str(user_id), *args), kwargs=kwargs, task_id=slot.job_id,
+                headers={COUNTER_HEADER: slot.counter},
+            )
+        except Exception as exc:
+            logger.exception("render_publish_failed", task_id=slot.job_id)
+            raise HTTPException(status_code=503, detail="Render navbatga qo‘shilmadi") from exc
+        submitted = True
+        logger.info("render_enqueued", task_id=slot.job_id, user_id=str(user_id), operation=task.name)
+        return {"job_id": slot.job_id}
+    finally:
+        if not submitted:
+            try:
+                # A worker may already own the source if the broker's reply was lost.
+                if await slot.cancel() and uploaded_key is not None:
+                    await delete_file(uploaded_key)
+            except Exception:
+                logger.exception("render_submission_cleanup_failed", task_id=slot.job_id)
 
 
 @router.post(
@@ -88,26 +138,12 @@ async def create_render(
         except (ValueError, RecursionError) as exc:
             raise HTTPException(422, "Invalid room snapshot") from exc
 
-    # Spend the day's allowance only once the request is known to be valid.
-    try:
-        await check_and_increment_budget_for(str(current_user.id), "render", settings.RENDER_DAILY_LIMIT)
-    except Exception as exc:  # BudgetExceededError carries a user-facing Uzbek message
-        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=str(exc)) from exc
-
     source_key = f"render-sources/{current_user.id}/{uuid_module.uuid4()}.{_EXT[file.content_type]}"
-    try:
-        await upload_file(data, source_key, content_type=file.content_type)
-    except Exception as exc:
-        logger.error("render_source_upload_failed", key=source_key, error=str(exc))
-        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail="Failed to store the image") from exc
-
-    task = render_room_image.delay(
-        str(current_user.id), source_key, file.content_type, (prompt or "").strip() or None,
-        str(room_id) if room_id else None, snapshot,
+    return await _submit_render(
+        db, current_user.id, render_room_image, source_key, file.content_type,
+        (prompt or "").strip() or None, str(room_id) if room_id else None, snapshot,
+        source=(data, source_key, file.content_type),
     )
-    db.add(MediaJob(id=task.id, user_id=current_user.id))
-    logger.info("render_enqueued", task_id=task.id, user_id=str(current_user.id))
-    return {"job_id": task.id}
 
 
 def _require_own_render(user, render_key: str) -> None:
@@ -167,11 +203,6 @@ async def create_relight(body: RelightIn, current_user: Annotated[User, Depends(
     _require_own_render(current_user, body.render_key)
     preserve = await _preserve_scene(db, current_user.id, body.render_key)
 
-    try:
-        await check_and_increment_budget_for(str(current_user.id), "render", settings.RENDER_DAILY_LIMIT)
-    except Exception as exc:  # BudgetExceededError carries a user-facing Uzbek message
-        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=str(exc)) from exc
-
     # A room with no window or balcony door gets a lamp-lit mood for a sun mood: relit with
     # golden_light it came back with window-shaped sun patches on its walls (prod 2026-12-21).
     # The Studio no longer offers those moods there; older apps still send them.
@@ -179,10 +210,7 @@ async def create_relight(body: RelightIn, current_user: Annotated[User, Depends(
     if lighting != body.lighting:
         logger.info("relight_no_daylight", asked=body.lighting, lighting=lighting)
 
-    task = relight_render.delay(str(current_user.id), body.render_key, lighting, preserve_scene=preserve)
-    db.add(MediaJob(id=task.id, user_id=current_user.id))
-    logger.info("relight_enqueued", task_id=task.id, user_id=str(current_user.id), lighting=lighting)
-    return {"job_id": task.id}
+    return await _submit_render(db, current_user.id, relight_render, body.render_key, lighting, preserve_scene=preserve)
 
 
 class UpscaleIn(BaseModel):
@@ -200,15 +228,7 @@ async def create_upscale(body: UpscaleIn, current_user: Annotated[User, Depends(
     _require_own_render(current_user, body.render_key)
     preserve = await _preserve_scene(db, current_user.id, body.render_key)
 
-    try:
-        await check_and_increment_budget_for(str(current_user.id), "render", settings.RENDER_DAILY_LIMIT)
-    except Exception as exc:  # BudgetExceededError carries a user-facing Uzbek message
-        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=str(exc)) from exc
-
-    task = upscale_render.delay(str(current_user.id), body.render_key, preserve_scene=preserve)
-    db.add(MediaJob(id=task.id, user_id=current_user.id))
-    logger.info("upscale_enqueued", task_id=task.id, user_id=str(current_user.id))
-    return {"job_id": task.id}
+    return await _submit_render(db, current_user.id, upscale_render, body.render_key, preserve_scene=preserve)
 
 
 class RenderOut(BaseModel):

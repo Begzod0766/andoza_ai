@@ -79,13 +79,11 @@ class TestRelightRouteSwapsSunMoods:
 
     def _relight(self, client, lighting, geometry):
         key = f"renders/{client.user.id}/a.jpg"
-        task = MagicMock(id="job-1")
-        with patch("app.routers.render.check_and_increment_budget_for", new=AsyncMock()), \
-             patch("app.routers.render._render_room_geometry", new=AsyncMock(return_value=geometry)), \
-             patch("app.routers.render.relight_render.delay", return_value=task) as delay:
+        with patch("app.routers.render._render_room_geometry", new=AsyncMock(return_value=geometry)), \
+             patch("app.routers.render.relight_render.apply_async") as publish:
             res = client.post("/api/v1/render/relight", json={"render_key": key, "lighting": lighting})
         assert res.status_code == 202
-        return delay.call_args.args[2]
+        return publish.call_args.kwargs["args"][2]
 
     def test_golden_light_in_a_windowless_room_is_sent_as_warm_lamps(self, client):
         assert self._relight(client, "golden_light", BARE) == "warm_lamps"
