@@ -1,5 +1,5 @@
 /**
- * On a phone no Studio control may lie over another (app check 2026-12-27). Four places did, each
+ * On a phone no Studio control may lie over another (app check 2026-12-27). Five places did, each
  * because two rows laid out apart met on a narrow screen; jsdom has no layout, so they are pinned
  * here, at 360 px, the narrowest phone the app is used on.
  */
@@ -30,6 +30,8 @@ function overlaps(page: Page, selectors: string, appBack = false): Promise<strin
 
 const HEADER = "header button, header a";
 const MENU = "[data-studio-popup] section button";
+/** Its own round buttons and its first option: the list under them scrolls, so the rest may be cut off below. */
+const MENU_HEAD = "[data-studio-popup] section > :first-child button, [data-studio-popup] section [role=group] button:first-child";
 const CAMERA_ROW = "[data-testid=camera-bar] button, [data-testid=camera-bar] p";
 
 /** Taps the 3-D view at `points` in turn until the menu named `label` is open. */
@@ -58,6 +60,11 @@ test("the camera rows stay clear of the app's back button and of a surface's men
   await list.getByRole("button", { name: /Atrofga qarash/ }).click();
   await expect(page.getByRole("button", { name: "360° dan chiqish" })).toBeVisible();
   expect(await overlaps(page, `${HEADER}, ${CAMERA_ROW}`, true)).toEqual([]);
+  // Its header has two rows: ? and ⋮ are where a surface's menu opens under a header of one.
+  await openMenu(page, "Devor", [[0.3, 0.5], [0.7, 0.5], [0.3, 0.6]]);
+  expect(await overlaps(page, `${MENU_HEAD}, ${HEADER}, ${CAMERA_ROW}`, true)).toEqual([]);
+  await page.locator(MENU).first().click();
+  await expect(page.locator(MENU)).toHaveCount(0);
 
   await cameras.click();
   await list.getByRole("button", { name: /^2-kamera/ }).click();

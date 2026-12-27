@@ -17,22 +17,26 @@ const LABELS = {
 const TOP = 82
 const FOOT = 64
 const GAP = 8
+/** How far under the header the column starts: `TOP` is this under a header of one row (60 px). */
+const HEADER_GAP = 22
 /** «Oboy» has three round buttons over its options: they reach this far left of the column. */
 const HEAD_REACH = 42
 
 /**
- * Where the column has to start to stay clear of the row marked `data-surface-menu-under` (a corner
- * camera's «Rasmga olish» and its neighbours stand under the header, and wrap by width and language):
- * under the lowest of its controls that reach into the column. Null when none does.
+ * Where the column has to start when its usual place is taken, null when it is free:
+ *  - under a header (`data-surface-menu-header`) of two rows, which the 360 camera has on a phone;
+ *  - under the row marked `data-surface-menu-under` (a corner camera's «Rasmga olish» and its neighbours
+ *    stand under the header, and wrap by width and language): the lowest control that reaches into the column.
  */
-function topUnderRow(column: HTMLElement): number | null {
+function topUnderControls(column: HTMLElement): number | null {
   const left = column.getBoundingClientRect().left - HEAD_REACH
   const bottoms = [...document.querySelectorAll('[data-surface-menu-under] button, [data-surface-menu-under] p')]
     .filter(el => getComputedStyle(el).visibility !== 'hidden')
     .map(el => el.getBoundingClientRect())
     .filter(rect => rect.height > 0 && rect.right > left)
     .map(rect => rect.bottom)
-  const top = Math.max(0, ...bottoms) + GAP
+  const header = document.querySelector('[data-surface-menu-header]')?.getBoundingClientRect().bottom ?? 0
+  const top = Math.max(header + HEADER_GAP, ...bottoms.map(bottom => bottom + GAP))
   return top > TOP ? Math.ceil(top) : null
 }
 
@@ -75,7 +79,7 @@ export function StudioSurfaceMenu({ surface, items, onClose, onDismiss }: Props)
       const top = Math.min(height, ...sheets.map(el => el.getBoundingClientRect())
         .filter(rect => rect.height > 0 && rect.top > 0).map(rect => rect.top))
       setBottom(height - top)
-      if (column.current) setTop(topUnderRow(column.current))
+      if (column.current) setTop(topUnderControls(column.current))
     }
     measure()
     window.addEventListener('resize', measure)

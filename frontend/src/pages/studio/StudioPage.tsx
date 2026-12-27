@@ -930,7 +930,7 @@ export default function StudioPage() {
           over the scene the first step spotlights (StudioTour's `uncovered`). */}
       <header
         ref={headerRef}
-        data-tour-cover
+        data-tour-cover data-surface-menu-header=""
         className={
           floatingHeader
             ? // Clicks through the empty parts reach the scene; the buttons keep theirs. While the ⋮
