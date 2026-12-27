@@ -63,7 +63,7 @@ export function useMoveRooms({ room, geometry, aptRooms, siblingsPlaced, flatBox
   const queryClient = useQueryClient();
   useEffect(() => { setSlidingId(null); setSlideLive(null); }, [room.id]);
   // Every room has to be on screen to be placed against the others: the
-  // focus is let go and the camera goes top-down (see `moveCam` below).
+  // focus is let go and the camera goes top-down (see useMoveModeCamera).
   useEffect(() => { setSlidingId(null); setSlideLive(null); }, [moveMode]);
   // Moving rooms is editing; the lock puts it away.
   useEffect(() => { if (locked) setMoveMode(false); }, [locked, setMoveMode]);
