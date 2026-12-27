@@ -2,19 +2,14 @@ import { RoomShadowShell } from "@/features/studio/shadowShell";
 import { roomExtents } from "@/lib/roomDims";
 import { siblingLodTier } from "@/lib/siblingRoomView";
 import { nextQualityLevel } from "./studioQuality";
-import i18n from "@/i18n";
 import { useRoomStages } from "@/features/studio/useStageView";
 import { drawnAt, type ItemStage } from "@/lib/stageView";
 import { effectiveDesignState } from "@/lib/existingFinish";
 import { Suspense, useEffect, useMemo, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
-import { CameraRefBridge, CutOutline, DoorDimensions, GapField, PolygonGhost, ResizeGhost, ResizeHandles, RoomMoveArrows, RoomMoveInput } from "./RoomSlide";
-import { formatDecimal } from "@/lib/utils";
-import { outwardNormal } from "@/lib/resizePolygon";
-import { outlineOf } from "@/lib/clipRoom";
+import { CameraRefBridge } from "./RoomSlide";
 import { flatBoxOf, flatBounds, flatOutlineOf, overlappingRooms } from "@/lib/flatBoxes";
-import { type Side } from "@/lib/resizeRoom";
-import { slideTo, type RoomBox } from "@/lib/slideRoom";
-import { gapFieldAcross, moveModeHandles, topDownFraming } from "@/lib/moveModeLayout";
+import { type RoomBox } from "@/lib/slideRoom";
+import { topDownFraming } from "@/lib/moveModeLayout";
 import { FocusFade } from "@/features/studio/diorama";
 import { focusFraming } from "@/lib/focusFraming";
 import { RoomSwitchCamera } from "./RoomSwitchCamera";
@@ -83,8 +78,9 @@ import { applyUniformZoom, fitRoomDistance, roomFogRange } from "@/lib/orbitZoom
 import { isRoomVisible, toggleRoomFocus, siblingMarkTap } from "@/lib/roomFocus";
 import { useWallFocusStore } from "@/store/wallFocusStore";
 import { useCameraGoal } from "./useCameraGoal";
-import { DOOR_TRIM_M, useMoveRooms } from "./useMoveRooms";
-import { useResizeRoom, type ResizeLive } from "./useResizeRoom";
+import { MoveRoomsLayer } from "./MoveRoomsLayer";
+import { useMoveRooms } from "./useMoveRooms";
+import { useResizeRoom } from "./useResizeRoom";
 import type { TourCleanPose, TourPoseOverride } from "./useTourCamera";
 import { showsEditingCorners } from "./cameraViewChrome";
 import { PhoneFraming } from "./PhoneFraming";
@@ -398,14 +394,9 @@ export function ThreeDCanvasScene({
   /** Two fingers are down: the controls' zoomSpeed belongs to ProportionalPinch. */
   const pinchingRef = useRef(false);
   // Moving rooms and resizing them by their walls: see useMoveRooms and useResizeRoom.
-  const {
-    moveMode, resizeTool, slidingId, setSlidingId, slideLive, setSlideLive, slideLiveRef, dragStartRef,
-    selBox, liveBox, moveSlide, chipShift, moveDoors, persistMove, commitTo, placeAt,
-  } = useMoveRooms({ room, geometry, aptRooms, siblingsPlaced, flatBoxes, activeLayoutPos, W, D, cameraRef, controlsRef, onSaveRoom });
-  const {
-    selGeometry, selOrigin, selHeight, resizable, polyResizable, polyWorld, wallHandles,
-    resizeLive, setResizeLive, resizeLiveRef, edgeOf, resizeWithCuts, polyMove, commitResize, commitPolyResize,
-  } = useResizeRoom({ room, geometry, aptRooms, siblingsPlaced, flatBoxes, H, selBox, liveBox, slidingId, moveMode, persistMove });
+  const moveRooms = useMoveRooms({ room, geometry, aptRooms, siblingsPlaced, flatBoxes, activeLayoutPos, W, D, cameraRef, controlsRef, onSaveRoom });
+  const { moveMode, slidingId, slideLive, chipShift } = moveRooms;
+  const resizeRoom = useResizeRoom({ room, geometry, aptRooms, siblingsPlaced, flatBoxes, H, ...moveRooms });
   const activeShadowOffset = slidingId === room.id && slideLive ? { x: slideLive.cx, z: slideLive.cz } : { x: 0, z: 0 };
   const shadowNeighbours = useMemo(() => {
     const heights = new Map(aptRooms?.map(({ id, ceiling_h }) => [id, ceiling_h]));
@@ -896,118 +887,7 @@ export function ThreeDCanvasScene({
         {/* The lock: while it is on, nothing in the scene takes a tap. */}
         <ViewLockGate />
         <CameraRefBridge cameraRef={cameraRef} />
-        {moveMode && (
-          <RoomMoveInput
-            rooms={flatBoxes.map((b) => (liveBox && b.id === liveBox.id ? liveBox : b))}
-            selected={liveBox}
-            // One thing to grab at a time (prod QA 2026-12-03: a press meant for the arrow resized
-            // the room): «Siljitish» has the arrow only, «O'lcham» the wall dots only.
-            axis={resizeTool ? null : moveSlide?.axis ?? null}
-            handles={resizeTool ? wallHandles : moveModeHandles(true, wallHandles)}
-            phone
-            onResize={(key, delta) => {
-              if (!selBox || !selGeometry) return;
-              let live: ResizeLive | null;
-              if (key.startsWith('e')) {
-                // Along the wall's own outward normal.
-                const edge = Number(key.slice(1));
-                const n = outwardNormal(selGeometry, edge);
-                live = polyMove(edge, delta * (n.x !== 0 ? n.x : n.z));
-              } else {
-                const side = key as Side;
-                live = resizeWithCuts(side, edgeOf(selBox, side) + delta);
-              }
-              if (live) { resizeLiveRef.current = live; setResizeLive(live); }
-            }}
-            onResizeEnd={() => {
-              const live = resizeLiveRef.current;
-              resizeLiveRef.current = null;
-              if (!live) return;
-              if (live.poly) void commitPolyResize(live);
-              else void commitResize(live.side, live.box, live.cuts);
-            }}
-            onSelect={(id) => setSlidingId(id)}
-            onDrag={(delta) => {
-              if (!selBox || !liveBox || !moveSlide) return;
-              const start = dragStartRef.current ?? { cx: liveBox.cx, cz: liveBox.cz };
-              dragStartRef.current = start;
-              const next = slideTo({ ...selBox, ...start }, moveSlide, (moveSlide.axis === 'x' ? start.cx : start.cz) + delta, flatBoxes, {
-                keep: moveDoors ? { fixed: moveDoors.theirs, own: moveDoors.ownRel, trimM: DOOR_TRIM_M } : undefined,
-              });
-              if (next) { slideLiveRef.current = next; setSlideLive(next); }
-            }}
-            onDragEnd={() => {
-              dragStartRef.current = null;
-              const to = slideLiveRef.current;
-              slideLiveRef.current = null;
-              commitTo(to);
-            }}
-          />
-        )}
-        {resizeTool && liveBox && (resizable || polyResizable) && (
-          resizeLive?.poly && selGeometry
-            ? (() => {
-              const { edge, move } = resizeLive.poly;
-              const pts = polyWorld(move.geometry, { x: selOrigin.x + move.shiftM.dx, z: selOrigin.z + move.shiftM.dz });
-              const n = pts.length;
-              const labels = [(edge - 1 + n) % n, (edge + 1) % n].map((k) => {
-                const [x1, z1] = pts[k], [x2, z2] = pts[(k + 1) % n];
-                return { x: (x1 + x2) / 2, z: (z1 + z2) / 2, text: `${formatDecimal(move.geometry.walls[k].length / 1000, 2)} ${i18n.t('common.m')}` };
-              });
-              return (
-                <>
-                  <PolygonGhost outline={pts} labels={labels} note={resizeLive.blocked} />
-                  {resizeLive.cuts.map((c) => <CutOutline key={c.id} outline={outlineOf(c.content)} />)}
-                </>
-              );
-            })()
-            : resizeLive
-            ? (
-              <>
-                <ResizeGhost box={resizeLive.box} side={resizeLive.side} height={selHeight} note={resizeLive.blocked} />
-                {resizeLive.cuts.map((c) => <CutOutline key={c.id} outline={outlineOf(c.content)} />)}
-              </>
-            )
-            : <ResizeHandles points={wallHandles} />
-        )}
-        {moveMode && !resizeTool && liveBox && moveSlide && !resizeLive && (() => {
-          const axis = moveSlide.axis;
-          const across = axis === 'x' ? 'z' : 'x';
-          const n = moveSlide.neighbour;
-          const c = axis === 'x' ? liveBox.cx : liveBox.cz;
-          const len = axis === 'x' ? liveBox.w : liveBox.d;
-          const mineA = across === 'x' ? liveBox.cx : liveBox.cz;
-          const theirsA = across === 'x' ? n.cx : n.cz;
-          const myHalf = (across === 'x' ? liveBox.w : liveBox.d) / 2;
-          const theirHalf = (across === 'x' ? n.w : n.d) / 2;
-          const myEdge = theirsA > mineA ? mineA + myHalf : mineA - myHalf;
-          const theirEdge = theirsA > mineA ? theirsA - theirHalf : theirsA + theirHalf;
-          const lineAcross = (myEdge + theirEdge) / 2;
-          const gapMm = Math.round(Math.abs(theirEdge - myEdge) * 1000);
-          const doors = [
-            ...(moveDoors?.theirs ?? []),
-            ...(moveDoors?.ownRel ?? []).map(([a, b]) => [a + c, b + c] as [number, number]),
-          ];
-          const mid = (Math.max(c - len / 2, axis === 'x' ? n.cx - n.w / 2 : n.cz - n.d / 2) + Math.min(c + len / 2, axis === 'x' ? n.cx + n.w / 2 : n.cz + n.d / 2)) / 2;
-          // Off the shared wall, into the neighbour: clear of the arrow and the room's chip.
-          const fieldAcross = gapFieldAcross(lineAcross, theirsA > mineA ? 1 : -1, theirHalf);
-          const fieldAt: [number, number, number] = axis === 'x' ? [mid, H + 0.25, fieldAcross] : [fieldAcross, H + 0.25, mid];
-          return (
-            <>
-              <RoomMoveArrows target={liveBox} axis={axis} phone />
-              <DoorDimensions axis={axis} lineAcross={lineAcross} room={[c - len / 2, c + len / 2]} doors={doors} />
-              <GapField
-                position={fieldAt}
-                gapMm={gapMm}
-                onCommit={(mm) => {
-                  const lenA = across === 'x' ? liveBox.w : liveBox.d;
-                  const [n0, n1] = across === 'x' ? [n.cx - n.w / 2, n.cx + n.w / 2] : [n.cz - n.d / 2, n.cz + n.d / 2];
-                  placeAt(across, theirsA > mineA ? n0 - mm / 1000 - lenA / 2 : n1 + mm / 1000 + lenA / 2);
-                }}
-              />
-            </>
-          );
-        })()}
+        <MoveRoomsLayer moveRooms={moveRooms} resizeRoom={resizeRoom} flatBoxes={flatBoxes} H={H} />
         {/* Keeps the view still when a tapped neighbour becomes the open room. */}
         <RoomSwitchCamera controlsRef={controlsRef} />
         {/* Fitted to what the camera orbits (lib/focusFraming): the focused
