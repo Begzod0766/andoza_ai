@@ -1,3 +1,4 @@
+import { PanelHeader } from './PanelControls'
 import { isOfferedFurniture } from "@/lib/catalogOffer";
 import * as React from "react"
 import { Check, ImagePlus } from "lucide-react"
@@ -666,10 +667,8 @@ function RoomAiBuilderSheet({ open, onOpenChange, onSave, roomId, aptId, roomTyp
   const body = planning && open
     ? <SpacePlanner back={() => setPlanning(false)} close={close} apply={layout => void arrange(layout)} /> : (
       <div className="mx-auto flex h-full w-full max-w-2xl flex-col gap-3 overflow-y-auto px-4 pb-4">
-        <div className="sticky top-0 z-10 flex items-center justify-between bg-white text-gray-900">
-          <span className="font-semibold">{t("ai.builder_title")}</span>
-          <button type="button" disabled={running || conceptsRunning || roomsBusy} aria-label={t("common.yopish")} className="size-11 disabled:opacity-40" onClick={requestClose}>✕</button>
-        </div>
+        <PanelHeader className="sticky top-0 z-10 border-b border-slate-100"
+          title={t("ai.builder_title")} close={requestClose} disabled={running || conceptsRunning || roomsBusy} />
         <PlannerEntry disabled={running || conceptsRunning || roomsBusy} onClick={() => setPlanning(true)} />
         <RoomTypePicker roomId={roomId} fallback={roomTypeProp} disabled={running} preselectGuess />
         <div className="space-y-1.5">

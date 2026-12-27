@@ -98,15 +98,15 @@ function repairCovering(covering: WallCovering): WallCovering {
   return { ...covering, repeatX: 1 / DEFAULT_TILE_M, repeatY: 1 }
 }
 
-/** Every wall's covering, with out-of-range UV numbers repaired. */
-export function repairDesignState(d: DesignState): DesignState {
+/** Older snapshots may contain only a floor or a single wall override. */
+export function repairDesignState(d: Partial<DesignState>): DesignState {
+  const walls = d.wallCoverings ?? DEFAULT_DESIGN_STATE.wallCoverings
+  const repaired = Object.fromEntries(Object.entries(walls).map(([wallId, covering]) => [
+    wallId, covering ? repairCovering(covering) : covering,
+  ]))
   return {
     ...d,
-    wallCoverings: Object.fromEntries(
-      Object.entries(d.wallCoverings).map(([wallId, covering]) => [
-        wallId,
-        covering ? repairCovering(covering) : covering,
-      ]),
-    ) as DesignState['wallCoverings'],
+    floorType: d.floorType ?? DEFAULT_DESIGN_STATE.floorType,
+    wallCoverings: { ...repaired, ALL: repaired.ALL ?? DEFAULT_DESIGN_STATE.wallCoverings.ALL },
   }
 }

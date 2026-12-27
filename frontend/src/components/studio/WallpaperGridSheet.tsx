@@ -1,3 +1,4 @@
+import { PanelHeader } from './PanelControls'
 import { useDismissSwipe } from "@/components/studio/StudioDismiss"
 /**
  * WallpaperGridSheet — every wallpaper at once, opened from the middle of the wall's Oboy ring
@@ -10,7 +11,7 @@ import { useDismissSwipe } from "@/components/studio/StudioDismiss"
  * "selected but not yet applied" state here to carry.
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Search, X } from 'lucide-react'
+import { Search } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { textureThumbProps } from '@/lib/sharedWallTexture'
 import { wallpaperName } from '@/lib/wallpaperName'
@@ -69,16 +70,9 @@ export default function WallpaperGridSheet({ wallpapers, markedId, onPick, onPic
     <div className="fixed inset-0 z-[320] flex flex-col justify-end" role="dialog" aria-modal="true" aria-label={title}>
       <div className="absolute inset-0 bg-black/40" onClick={onClose} data-testid="wp-grid-backdrop" />
       {/* A fixed height: one that followed the results moved the search field under a typing thumb. */}
-      <div className="studio-panel relative flex h-[82vh] flex-col rounded-t-2xl bg-white shadow-2xl animate-[wpsheetup_160ms_ease-out]">
-        <div {...swipe} className="touch-none flex items-center gap-2 px-4 pb-2 pt-3">
-          <h2 className="flex-1 text-[15px] font-bold text-gray-900">
-            {title} <span className="font-semibold text-gray-400">{wallpapers.length}</span>
-          </h2>
-          <button type="button" onClick={onClose} aria-label={t('studio.radial.yopish')}
-            className="-mr-1 flex h-9 w-9 items-center justify-center rounded-full text-gray-500 active:bg-gray-100">
-            <X size={20} />
-          </button>
-        </div>
+      <div className="studio-panel relative mx-auto flex h-[82vh] w-full max-w-3xl flex-col rounded-t-2xl bg-white shadow-2xl animate-[wpsheetup_160ms_ease-out]">
+        <PanelHeader className="px-4" swipe={swipe} close={onClose} closeLabel={t('studio.radial.yopish')}
+          title={<>{title} <span className="font-semibold text-slate-500">{wallpapers.length}</span></>} />
         <label className="mx-4 mb-2 flex items-center gap-2 rounded-xl bg-gray-100 px-3 py-2">
           <Search size={16} className="shrink-0 text-gray-400" aria-hidden="true" />
           <input

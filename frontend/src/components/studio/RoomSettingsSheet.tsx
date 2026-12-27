@@ -1,3 +1,4 @@
+import { PanelHeader, DimStepper } from './PanelControls'
 import { useDismissSwipe } from "@/components/studio/StudioDismiss"
 import { useEffect, useMemo, useRef, useState } from "react";
 import { formatDecimal } from "@/lib/utils";
@@ -55,57 +56,6 @@ const DEFAULT_DOOR   = { type: "eshik"  as const, width: 900, height: 2100, sill
 /** "+ Deraza" and "+ Eshik": one kind of button, neither louder than the other. */
 const ADD_OPENING_BUTTON =
   "flex-1 inline-flex items-center justify-center gap-1.5 py-2 rounded-xl border border-gray-200 bg-white text-[13px] font-bold text-gray-700 hover:border-brand hover:text-brand";
-
-function DimStepper({
-  label,
-  sub,
-  value,
-  onChange,
-  min,
-  max,
-  step,
-  decimals = 1,
-}: {
-  label: string;
-  sub?: string;
-  value: number;
-  onChange: (v: number) => void;
-  min: number;
-  max: number;
-  step: number;
-  /** A measured polygon wall is 5.78 m, not "5.8 m" — show it at the
-   *  precision it was measured at. Wizard rectangles keep one decimal. */
-  decimals?: number;
-}) {
-  const { t } = useTranslation();
-  return (
-    <div className="flex items-center justify-between py-3 border-b border-[#EDEEF1] last:border-0">
-      <div>
-        <p className="text-[14px] font-semibold text-gray-800">{label}</p>
-        {sub && <p className="text-[11px] text-muted">{sub}</p>}
-      </div>
-      <div className="flex items-center gap-2.5">
-        <button
-          onClick={() => onChange(Math.max(min, value - step))}
-          aria-label={t('studio.shared.decrease', { label })}
-          className="w-11 h-11 rounded-full bg-[#EDEEF1] text-gray-700 text-lg font-bold flex items-center justify-center"
-        >
-          −
-        </button>
-        <span className="text-[15px] font-bold text-gray-900 w-16 text-center tabular-nums">
-          {formatDecimal(value / 1000, decimals)} m
-        </span>
-        <button
-          onClick={() => onChange(Math.min(max, value + step))}
-          aria-label={t('studio.shared.increase', { label })}
-          className="w-11 h-11 rounded-full bg-[#EDEEF1] text-gray-700 text-lg font-bold flex items-center justify-center"
-        >
-          +
-        </button>
-      </div>
-    </div>
-  );
-}
 
 /**
  * Read-only "Xona o'lchovlari" strip — the numbers that describe the whole
@@ -420,7 +370,7 @@ export default function RoomSettingsSheet({
         role="dialog"
         aria-modal="true"
         aria-labelledby="room-settings-title"
-        className="studio-panel w-full bg-white rounded-t-[24px] shadow-2xl max-h-[85vh] overflow-y-auto"
+        className="studio-panel mx-auto w-full max-w-2xl bg-white rounded-t-[24px] shadow-2xl max-h-[85vh] overflow-y-auto"
         onClick={(e) => e.stopPropagation()}
       >
         {/* drag handle */}
@@ -428,19 +378,10 @@ export default function RoomSettingsSheet({
           <div className="w-10 h-1 rounded-full bg-gray-200" />
         </div>
 
-        <div className="px-5 pb-10">
+        <div className="px-4 pb-10">
           {/* header */}
-          <div {...swipe} className="touch-none flex items-center justify-between py-3 mb-1">
-            <h2 id="room-settings-title" className="text-[18px] font-extrabold text-gray-900">{t('studio.room_settings.title')}</h2>
-            <button
-              ref={closeButtonRef}
-              onClick={onClose}
-              aria-label={t('common.yopish')}
-              className="w-11 h-11 rounded-full bg-[#F3F4F6] flex items-center justify-center text-gray-500 text-[13px] font-bold"
-            >
-              ✕
-            </button>
-          </div>
+          <PanelHeader titleId="room-settings-title" title={t('studio.room_settings.title')} swipe={swipe}
+            close={onClose} closeRef={closeButtonRef} className="sticky top-0 z-10 mb-2 border-b border-slate-100" />
 
           {content}
         </div>

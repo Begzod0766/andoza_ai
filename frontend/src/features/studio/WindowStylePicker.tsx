@@ -21,25 +21,27 @@ export function WindowStylePicker({
   const { t } = useTranslation()
   return (
     <div>
-      <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-2">{title}</p>
-      <div className="max-h-[320px] overflow-y-auto pr-1 grid grid-cols-2 gap-1.5">
+      <p className="mb-2 text-xs font-semibold text-slate-700">{title}</p>
+      <div className="grid max-h-80 grid-cols-[repeat(auto-fit,minmax(min(100%,120px),1fr))] gap-2 overflow-y-auto pr-1">
         {WINDOW_STYLES.map((s) => (
           <button
             key={s.id}
+            type="button"
+            aria-pressed={value === s.id}
             onClick={() => onPick(s.id)}
             title={t(s.labelKey)}
-            className={`p-1.5 rounded-xl border-2 transition-colors ${
+            className={`min-w-0 rounded-xl border-2 p-1.5 transition-colors ${
               value === s.id ? 'border-blue-700 bg-blue-50' : 'border-gray-200 bg-white hover:border-gray-300'
             }`}
           >
             <span className="block h-11">
               <WindowElevation style={s} strokeWidth={1} />
             </span>
-            <span className="block mt-1 text-[9px] leading-3 text-gray-500 truncate">{t(s.labelKey)}</span>
+            <span className="mt-1 block break-words text-xs font-medium leading-4 text-slate-700">{t(s.labelKey)}</span>
           </button>
         ))}
       </div>
-      {hint && <p className="mt-2 text-[10px] leading-4 text-gray-400">{hint}</p>}
+      {hint && <p className="mt-2 text-xs leading-4 text-slate-600">{hint}</p>}
     </div>
   )
 }

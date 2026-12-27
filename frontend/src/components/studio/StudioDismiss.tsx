@@ -1,6 +1,5 @@
+import { PanelClose } from './PanelControls'
 import { useRef } from "react"
-import { useTranslation } from "react-i18next"
-import { X } from "lucide-react"
 
 // Bind only to headers. A scroll in the content or a pinch on the room
 // must never be interpreted as a request to close.
@@ -24,14 +23,10 @@ export function useDismissSwipe(close: () => void) {
 }
 
 export function MenuHeader({ title, close }: { title: string; close(): void }) {
-  const { t } = useTranslation()
   const swipe = useDismissSwipe(close)
   return <div {...swipe} className="sticky top-0 z-10 flex touch-none items-center justify-between gap-2 rounded-t-xl bg-inherit pl-3">
     <span className="text-sm font-semibold">{title}</span>
-    <button type="button" aria-label={t("common.yopish")} onClick={close}
-      className="grid h-11 w-11 shrink-0 place-items-center rounded-full hover:bg-gray-400/15">
-      <X size={19} aria-hidden />
-    </button>
+    <PanelClose close={close} quiet />
   </div>
 }
 

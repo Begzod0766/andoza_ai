@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef } from "react";
+import { useStore } from "@react-three/fiber";
 import { separateComposerDepth } from "@/lib/composerDepth";
 import { ToneMappingMode, type EffectComposer as Composer } from "postprocessing";
 import { EffectComposer, SMAA, ToneMapping } from "@react-three/postprocessing";
@@ -41,6 +42,12 @@ const STUDIO_HDRI = "/hdri/urban_street_04_2k.hdr";
 // The sun and the floor contact pass still provide geometry-based shadows.
 export function RealismEffects({ enabled }: { enabled: boolean }) {
   const composer = useRef<Composer>(null);
+  const store = useStore();
+  // EffectComposer watches CSS size only. Follow drawing-buffer changes
+  // without re-creating its passes each time a touch gesture starts or stops.
+  useLayoutEffect(() => store.subscribe(({ viewport, size }, prev) => {
+    if (viewport.dpr !== prev.viewport.dpr) composer.current?.setSize(size.width, size.height);
+  }), [store]);
   // The child reinstalls its passes on updates, which can recreate the depth targets.
   useLayoutEffect(() => separateComposerDepth(composer.current));
   if (!enabled) return null;

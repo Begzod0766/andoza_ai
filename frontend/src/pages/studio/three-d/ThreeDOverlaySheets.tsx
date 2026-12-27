@@ -95,7 +95,7 @@ export function ThreeDOverlaySheets({
   /** A tap away from the ring: closes it AND drops the selection it came
    *  with, so one tap is enough ("to other place one click should work"). */
   dismissRadial: (at?: { x: number; y: number }) => void;
-  /** The top-level ring item the stage opens on (Montaj: "elektr", kitchen QA 2026-11-18 K6). */
+  /** The top-level menu item the stage opens on (Montaj: "elektr", kitchen QA 2026-11-18 K6). */
   radialOpenOn?: string;
 }) {
   // The wall a new window goes on: a panorama takes its size from it (phone QA 2026-12, K8).
@@ -156,6 +156,7 @@ export function ThreeDOverlaySheets({
           items={radialItems(radial)}
           onClose={closeRadial}
           onDismiss={dismissRadial}
+          openOn={radialOpenOn}
         />
       ) : (
         <SurfaceRadialMenu
