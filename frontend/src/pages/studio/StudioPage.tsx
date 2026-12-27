@@ -976,9 +976,9 @@ export default function StudioPage() {
           {/* Save status + kebab. There is no save button: the studio saves on
               its own (see the autosave above), and this only says how that is
               going — nothing at all when it is simply saved. */}
-          <div className="flex items-center gap-2 flex-shrink-0 relative">
-            {/* A phone has no Ctrl+Z (mobile QA 2026-11-11 #1). Over the phone's 3D they stand
-                in its bottom row instead, under the thumb (ThreeDPage, spec 2026-12-01). */}
+          <div className={`flex items-center gap-2 flex-shrink-0 relative ${floatingHeader ? "" : "studio-bar-end"}`}>
+            {/* A phone has no Ctrl+Z (mobile QA 2026-11-11 #1). Over the phone's 3D they stand in its bottom row
+                instead, under the thumb (ThreeDPage, spec 2026-12-01); over a 2D plan, under ? and ⋮ (global.css). */}
             {!floatingHeader && (
               <div data-tour="undo" className="flex-shrink-0">
                 {!locked && <UndoRedoButtons />}

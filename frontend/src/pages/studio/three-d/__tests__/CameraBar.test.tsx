@@ -6,7 +6,7 @@
  * while the list drops over it (QA 2026-11-06 1.2, #174), and a fixed camera says that it is fixed
  * (QA #18).
  */
-import { describe, it, expect, vi } from 'vitest'
+import { afterEach, describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent, within } from '@testing-library/react'
 import { CameraBar, CameraList, type CameraBarProps } from '../CameraBar'
 import { RENDER_ASPECTS } from '@/lib/roomCameras'
@@ -217,4 +217,24 @@ it('places the two 360 actions in the Back button slot and leaves the gallery in
   expect(within(row()).getAllByRole('button')).toHaveLength(1)
   unmount()
   expect(cameraSlot.childElementCount).toBe(0)
+})
+
+// App check 2026-12-27: the app draws its own round back button over the page's top left corner.
+describe('CameraBar in the header (the 360 camera)', () => {
+  function actions() {
+    const slot = document.createElement('div')
+    document.body.appendChild(slot)
+    render(<CameraBar {...props({ panorama: true, cameraSlot: slot })} />)
+    return slot.querySelector('.panorama-actions')!
+  }
+  afterEach(() => { sessionStorage.clear() })
+
+  it('app_back_clear: leaves the app\'s back button its place', () => {
+    sessionStorage.setItem('andoza.embeddedApp', '1')
+    expect(actions().className).toMatch(/(^| )ml-10( |$)/)
+  })
+
+  it('a browser has no such button, so the row starts at the edge', () => {
+    expect(actions().className).not.toMatch(/\bml-/)
+  })
 })
