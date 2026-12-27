@@ -1,7 +1,7 @@
 """POST /render: validation, the daily allowance, and what gets enqueued.
 
-Storage, Redis, Celery and the DB session are stubbed — these cover the
-router's contract, not those services.
+The allowance uses the in-memory Redis fixture. No external storage, AI
+provider, broker or database is contacted.
 """
 from __future__ import annotations
 
@@ -60,33 +60,128 @@ def _post(client, content=b"\xff\xd8jpeg", ctype="image/jpeg", **data):
 
 
 def test_happy_path_stores_source_enqueues_and_records_the_job(client):
-    task = MagicMock(id="job-1")
-    with patch("app.routers.render.check_and_increment_budget_for", new=AsyncMock()) as budget, \
-         patch("app.routers.render.upload_file", new=AsyncMock(return_value="u")) as upload, \
-         patch("app.routers.render.render_room_image.delay", return_value=task) as delay:
+    with patch("app.routers.render.upload_file", new=AsyncMock(return_value="u")) as upload, \
+         patch("app.routers.render.render_room_image.apply_async") as publish:
         res = _post(client, prompt="  warm oak  ")
 
     assert res.status_code == 202
-    assert res.json() == {"job_id": "job-1"}
-    budget.assert_awaited_once_with(str(client.user.id), "render", 3)
+    assert res.json() == {"job_id": publish.call_args.kwargs["task_id"]}
+    assert client.db.add.call_args.args[0].id == res.json()["job_id"]
+    assert publish.call_args.kwargs["headers"]["render_counter"].startswith(f"ai_budget:{client.user.id}:render:")
     assert upload.await_args.args[1].startswith(f"render-sources/{client.user.id}/")
-    args = delay.call_args.args
+    args = publish.call_args.kwargs["args"]
     assert args[0] == str(client.user.id) and args[2] == "image/jpeg" and args[3] == "warm oak"
     client.db.add.assert_called_once()
 
 
 def test_over_the_daily_limit_is_429_and_nothing_is_stored(client):
-    with patch("app.routers.render.check_and_increment_budget_for", new=AsyncMock(side_effect=BudgetExceededError())), \
+    with patch("app.routers.render.reserve_render", new=AsyncMock(side_effect=BudgetExceededError())), \
          patch("app.routers.render.upload_file", new=AsyncMock()) as upload, \
-         patch("app.routers.render.render_room_image.delay") as delay:
+         patch("app.routers.render.render_room_image.apply_async") as publish:
         res = _post(client)
     assert res.status_code == 429
     upload.assert_not_awaited()
-    delay.assert_not_called()
+    publish.assert_not_called()
+
+
+def test_failed_upload_leaves_the_only_attempt_available(client, monkeypatch):
+    from app.routers import render
+
+    monkeypatch.setattr(render.settings, "RENDER_DAILY_LIMIT", 1)
+    with patch.object(render, "upload_file", side_effect=[OSError("disk full"), "ok"]) as upload, \
+         patch.object(render.render_room_image, "apply_async") as publish:
+        assert _post(client).status_code == 502
+        publish.assert_not_called()
+        assert _post(client).status_code == 202
+        busy = _post(client)
+        assert busy.status_code == 429
+        assert busy.json()["detail"] == "Avvalgi render tugashini kuting."
+        assert upload.await_count == 2
+        publish.assert_called_once()
+
+
+def test_redis_outage_does_not_claim_daily_exhaustion(client):
+    with patch("app.routers.render.reserve_render", side_effect=ConnectionError("unreachable")), \
+         patch("app.routers.render.upload_file") as upload:
+        client.headers["Accept-Language"] = "en"
+        res = _post(client)
+    assert res.status_code == 503
+    assert res.json()["detail"] == "The render service is temporarily unavailable"
+    upload.assert_not_called()
+
+
+def test_ownership_insert_failure_cannot_launch_work_or_spend_a_slot(client, monkeypatch):
+    from app.routers import render
+
+    monkeypatch.setattr(render.settings, "RENDER_DAILY_LIMIT", 1)
+    client.db.flush.side_effect = [RuntimeError("db offline"), None]
+    with patch.object(render, "upload_file", new=AsyncMock()) as upload, \
+         patch.object(render.render_room_image, "apply_async") as publish:
+        with pytest.raises(RuntimeError, match="db offline"):
+            _post(client)
+        upload.assert_not_awaited()
+        publish.assert_not_called()
+        assert _post(client).status_code == 202
+
+
+def _post_operation(client, kind):
+    if kind == "render":
+        return _post(client)
+    return client.post(f"/api/v1/render/{kind}", json={
+        "render_key": f"renders/{client.user.id}/a.jpg", "lighting": "warm_lamps",
+    })
+
+
+@pytest.mark.parametrize("kind", ["render", "upscale", "relight"])
+def test_failed_publish_releases_slot_and_only_deletes_new_upload(client, monkeypatch, kind):
+    from app.routers import render
+
+    monkeypatch.setattr(render.settings, "RENDER_DAILY_LIMIT", 1)
+    with patch.object(render, "upload_file", new=AsyncMock()) as upload, \
+         patch.object(render, "delete_file", new=AsyncMock(side_effect=OSError("storage unavailable"))) as delete, \
+         patch.object(render, "_render_room_geometry", new=AsyncMock(return_value=None)), \
+         patch("celery.app.task.Task.apply_async", side_effect=[RuntimeError("broker offline"), None]) as publish:
+        assert _post_operation(client, kind).status_code == 503
+        if kind == "render":
+            delete.assert_awaited_once_with(upload.await_args.args[1])
+        else:
+            delete.assert_not_awaited()
+        assert _post_operation(client, kind).status_code == 202
+        assert _post_operation(client, kind).status_code == 429
+        assert publish.call_count == 2
+
+
+@pytest.mark.parametrize("kind,worker", [
+    ("render", "render_room_image"), ("relight", "relight_render"), ("upscale", "upscale_render"),
+])
+def test_worker_failure_then_success_uses_one_shared_attempt(client, monkeypatch, kind, worker):
+    from app.routers import render
+    from app.tasks import media
+
+    monkeypatch.setattr(render.settings, "RENDER_DAILY_LIMIT", 1)
+    task = getattr(media, worker)
+    with patch.object(render, "upload_file", new=AsyncMock()), \
+         patch.object(render, "_render_room_geometry", new=AsyncMock(return_value=None)), \
+         patch.object(media, "_" + worker, side_effect=[{"status": "failed"}, {"status": "ok"}]) as work, \
+         patch.object(task, "apply_async") as publish:
+        for outcome in ("failed", "ok"):
+            response = _post_operation(client, kind)
+            assert response.status_code == 202
+            message = publish.call_args.kwargs
+            assert message["task_id"] == response.json()["job_id"]
+            # Rejected requests during an in-flight job must not use any allowance.
+            assert _post(client).status_code == 429
+            task.push_request(id=message["task_id"], headers=message["headers"])
+            try:
+                assert task.run(*message["args"], **message["kwargs"])["status"] == outcome
+            finally:
+                task.pop_request()
+        assert work.await_count == 2
+        assert _post_operation(client, "upscale").status_code == 429
 
 
 def test_invalid_uploads_do_not_spend_the_allowance(client):
-    with patch("app.routers.render.check_and_increment_budget_for", new=AsyncMock()) as budget:
+    with patch("app.routers.render.reserve_render", new=AsyncMock()) as budget:
         assert _post(client, ctype="application/pdf").status_code == 415
         assert _post(client, content=b"").status_code == 400
         assert _post(client, content=b"x" * (7 * 1024 * 1024 + 1)).status_code == 413
@@ -228,13 +323,11 @@ class TestRelightRoute:
         return f"renders/{client.user.id}/abc.jpg"
 
     def test_happy_path_enqueues_and_spends_one_allowance(self, client):
-        task = MagicMock(id="job-9")
-        with patch("app.routers.render.check_and_increment_budget_for", new=AsyncMock()) as budget, \
-             patch("app.routers.render.relight_render.delay", return_value=task) as delay:
+        with patch("app.routers.render.relight_render.apply_async") as publish:
             res = client.post("/api/v1/render/relight", json={"render_key": self._key(client), "lighting": "golden_light"})
-        assert res.status_code == 202 and res.json() == {"job_id": "job-9"}
-        budget.assert_awaited_once()
-        assert delay.call_args.args == (str(client.user.id), self._key(client), "golden_light")
+        assert res.status_code == 202 and res.json() == {"job_id": publish.call_args.kwargs["task_id"]}
+        assert client.db.add.call_args.args[0].id == res.json()["job_id"]
+        assert publish.call_args.kwargs["args"] == (str(client.user.id), self._key(client), "golden_light")
         client.db.add.assert_called_once()
 
     def test_unknown_lighting_is_422(self, client):
@@ -247,10 +340,10 @@ class TestRelightRoute:
         "thumbnails/x.jpg",
     ])
     def test_only_the_callers_own_renders_can_be_relit(self, client, key):
-        with patch("app.routers.render.relight_render.delay") as delay:
+        with patch("app.routers.render.relight_render.apply_async") as publish:
             res = client.post("/api/v1/render/relight", json={"render_key": key, "lighting": "warm_lamps"})
         assert res.status_code == 404
-        delay.assert_not_called()
+        publish.assert_not_called()
 
     def test_path_traversal_is_refused(self, client):
         key = f"renders/{client.user.id}/../../secrets.jpg"
@@ -258,11 +351,11 @@ class TestRelightRoute:
         assert res.status_code == 404
 
     def test_over_the_limit_is_429(self, client):
-        with patch("app.routers.render.check_and_increment_budget_for", new=AsyncMock(side_effect=BudgetExceededError())), \
-             patch("app.routers.render.relight_render.delay") as delay:
+        with patch("app.routers.render.reserve_render", new=AsyncMock(side_effect=BudgetExceededError())), \
+             patch("app.routers.render.relight_render.apply_async") as publish:
             res = client.post("/api/v1/render/relight", json={"render_key": self._key(client), "lighting": "warm_lamps"})
         assert res.status_code == 429
-        delay.assert_not_called()
+        publish.assert_not_called()
 
 
 class TestUpscaleTask:
@@ -297,29 +390,28 @@ class TestUpscaleRoute:
         return f"renders/{client.user.id}/abc.jpg"
 
     def test_happy_path_enqueues_and_spends_one_allowance(self, client):
-        with patch("app.routers.render.check_and_increment_budget_for", new=AsyncMock()) as budget, \
-             patch("app.routers.render.upscale_render.delay", return_value=MagicMock(id="job-u")) as delay:
+        with patch("app.routers.render.upscale_render.apply_async") as publish:
             res = client.post("/api/v1/render/upscale", json={"render_key": self._key(client)})
-        assert res.status_code == 202 and res.json() == {"job_id": "job-u"}
-        budget.assert_awaited_once()
-        assert delay.call_args.args == (str(client.user.id), self._key(client))
+        assert res.status_code == 202 and res.json() == {"job_id": publish.call_args.kwargs["task_id"]}
+        assert client.db.add.call_args.args[0].id == res.json()["job_id"]
+        assert publish.call_args.kwargs["args"] == (str(client.user.id), self._key(client))
         client.db.add.assert_called_once()
 
     @pytest.mark.parametrize("key", ["renders/someone-else/a.jpg", "render-sources/x/a.jpg", "thumbnails/x.jpg"])
     def test_only_the_callers_own_renders(self, client, key):
-        with patch("app.routers.render.upscale_render.delay") as delay:
+        with patch("app.routers.render.upscale_render.apply_async") as publish:
             assert client.post("/api/v1/render/upscale", json={"render_key": key}).status_code == 404
-        delay.assert_not_called()
+        publish.assert_not_called()
 
     def test_path_traversal_is_refused(self, client):
         key = f"renders/{client.user.id}/../../secrets.jpg"
         assert client.post("/api/v1/render/upscale", json={"render_key": key}).status_code == 404
 
     def test_over_the_limit_is_429_and_nothing_is_queued(self, client):
-        with patch("app.routers.render.check_and_increment_budget_for", new=AsyncMock(side_effect=BudgetExceededError())), \
-             patch("app.routers.render.upscale_render.delay") as delay:
+        with patch("app.routers.render.reserve_render", new=AsyncMock(side_effect=BudgetExceededError())), \
+             patch("app.routers.render.upscale_render.apply_async") as publish:
             assert client.post("/api/v1/render/upscale", json={"render_key": self._key(client)}).status_code == 429
-        delay.assert_not_called()
+        publish.assert_not_called()
 
     def test_off_when_the_render_service_is_off(self, client, monkeypatch):
         from app.routers import render as render_router
@@ -330,17 +422,16 @@ class TestUpscaleRoute:
 
 @pytest.mark.parametrize("value", ["[]", "{", '{"x":NaN}', '{"x":1e999}'])
 def test_invalid_snapshot_rejected_before_billing(client, value):
-    with patch("app.routers.render.check_and_increment_budget_for", new=AsyncMock()) as budget:
+    with patch("app.routers.render.reserve_render", new=AsyncMock()) as budget:
         assert _post(client, room_snapshot=value).status_code == 422
         budget.assert_not_awaited()
 
 
 def test_snapshot_forwarded(client):
-    with patch("app.routers.render.check_and_increment_budget_for", new=AsyncMock()), \
-         patch("app.routers.render.upload_file", new=AsyncMock()), \
-         patch("app.routers.render.render_room_image.delay", return_value=MagicMock(id="j")) as delay:
+    with patch("app.routers.render.upload_file", new=AsyncMock()), \
+         patch("app.routers.render.render_room_image.apply_async") as publish:
         assert _post(client, room_snapshot='{"preserveScene":true,"lights":[]}').status_code == 202
-        assert delay.call_args.args[5] == {"preserveScene": True, "lights": []}
+        assert publish.call_args.kwargs["args"][5] == {"preserveScene": True, "lights": []}
 
 
 @pytest.mark.parametrize("suffix", ["source", "snapshot"])
@@ -367,9 +458,8 @@ def test_source_owned_and_unavailable_for_legacy(client, suffix):
 def test_variants_inherit_fidelity_from_saved_snapshot(client, operation):
     client.db.scalar.return_value = {"preserveScene": True}
     body = {"render_key": f"renders/{client.user.id}/test.jpg", "lighting": "golden_light"}
-    with patch("app.routers.render.check_and_increment_budget_for", new=AsyncMock()), \
-         patch("app.routers.render._render_room_geometry", new=AsyncMock(return_value=None)), \
-         patch(f"app.routers.render.{operation}_render.delay", return_value=MagicMock(id="j")) as delay:
+    with patch("app.routers.render._render_room_geometry", new=AsyncMock(return_value=None)), \
+         patch(f"app.routers.render.{operation}_render.apply_async") as publish:
         res = client.post(f"/api/v1/render/{operation}", json=body)
     assert res.status_code == 202
-    assert delay.call_args.kwargs["preserve_scene"] is True
+    assert publish.call_args.kwargs["kwargs"]["preserve_scene"] is True
