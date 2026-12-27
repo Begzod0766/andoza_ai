@@ -152,12 +152,11 @@ class TestRoutes:
         monkeypatch.setattr(r.settings, "MYARCHITECT_API_KEY", "k")
         monkeypatch.setattr(r.settings, "RENDER_DAILY_LIMIT", 3)
         room = uuid.uuid4()
-        with patch("app.routers.render.check_and_increment_budget_for", new=AsyncMock()), \
-             patch("app.routers.render.upload_file", new=AsyncMock(return_value="u")), \
-             patch("app.routers.render.render_room_image.delay", return_value=MagicMock(id="j")) as delay:
+        with patch("app.routers.render.upload_file", new=AsyncMock(return_value="u")), \
+             patch("app.routers.render.render_room_image.apply_async") as publish:
             res = client.post("/api/v1/render", files={"file": ("s.jpg", b"\xff\xd8x", "image/jpeg")}, data={"room_id": str(room)})
         assert res.status_code == 202
-        assert delay.call_args.args[4] == str(room)
+        assert publish.call_args.kwargs["args"][4] == str(room)
 
 
 class TestAllRenders:

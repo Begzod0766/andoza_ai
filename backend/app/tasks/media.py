@@ -8,6 +8,7 @@ from __future__ import annotations
 import logging
 
 from celery_app import app
+from app.services.render_allowance import run_render
 
 logger = logging.getLogger(__name__)
 
@@ -244,7 +245,9 @@ def render_room_image(
     """
     import asyncio
 
-    return asyncio.run(_render_room_image(user_id, source_key, content_type, prompt, room_id, room_snapshot))
+    return asyncio.run(run_render(
+        self.request, _render_room_image, user_id, source_key, content_type, prompt, room_id, room_snapshot,
+    ))
 
 
 async def _keep_remote_image(user_id: str, url: str, *, wrap_pad: float | None = None, fidelity_source: bytes | None = None) -> tuple[str, str]:
@@ -405,7 +408,7 @@ def relight_render(self, user_id: str, render_key: str, lighting: str, preserve_
     ``render_room_image``. The original is kept, so the user can step back."""
     import asyncio
 
-    return asyncio.run(_relight_render(user_id, render_key, lighting, preserve_scene))
+    return asyncio.run(run_render(self.request, _relight_render, user_id, render_key, lighting, preserve_scene))
 
 
 async def _relight_render(user_id: str, render_key: str, lighting: str, preserve_scene: bool = False) -> dict:
@@ -446,7 +449,7 @@ def upscale_render(self, user_id: str, render_key: str, preserve_scene: bool = F
     """
     import asyncio
 
-    return asyncio.run(_upscale_render(user_id, render_key, preserve_scene))
+    return asyncio.run(run_render(self.request, _upscale_render, user_id, render_key, preserve_scene))
 
 
 async def _upscale_render(user_id: str, render_key: str, preserve_scene: bool = False) -> dict:
