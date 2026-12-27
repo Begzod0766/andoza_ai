@@ -62,8 +62,8 @@ export function createTrailingClickGuard(): TrailingClickGuard {
 /**
  * A guard listening on `target` (the window) in the capture phase, before
  * react-three-fiber or any button sees the click. Only the browser's own click
- * is swallowed (`isReal`): a scripted one — lib/tapThrough handing a tap on to
- * the button under a ring's scrim — is the press itself.
+ * is swallowed (`isReal`): a scripted one
+ * (`element.click()`) is the press itself.
  */
 export function installTrailingClickGuard(
   target: EventTarget,
@@ -88,9 +88,8 @@ export function installTrailingClickGuard(
 let shared: TrailingClickGuard | null = null
 
 /**
- * The page's one guard: armed by a ring's dismissal (useSurfaceRadialMenu) and
- * by a tap handed on to a button (lib/tapThrough), so the finger's own click
- * is swallowed once and never twice.
+ * The page's one guard: armed by a ring's dismissal (useSurfaceRadialMenu), so
+ * the finger's own click is swallowed once and never twice.
  */
 export function pageTrailingClick(): TrailingClickGuard {
   if (!shared) {

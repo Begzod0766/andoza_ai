@@ -12,9 +12,7 @@ import { isSmetaOpen, useSmetaOverlay } from "@/lib/smetaOverlay";
  * hold the bar and slide horizontally — the side you lean toward arms, and
  * releasing switches to it.
  *
- * This is the primary way to shift between sections; the hamburger
- * TopDrawer in the studio header (StudioNav) stays as-is as secondary
- * navigation.
+ * This is the primary way to shift between sections.
  *
  * Mounted PER-PAGE rather than once in StudioPage's layout, on purpose:
  *  - /smeta/:roomId is a top-level route with its own page shell, not a
