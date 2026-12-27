@@ -1107,6 +1107,31 @@ describe('StudioTour residual fixes', () => {
     expect(parseFloat(ring.style.left) + parseFloat(ring.style.width)).toBeLessThanOrEqual(window.innerWidth - 2)
   })
 
+  // App check 2026-12-27: the floor's menu opens at the top right, where a full-width card lay over its ✕ and «Mebel».
+  it('card_clear_of_menu: while a surface menu is open the card keeps to the left of its column', () => {
+    Object.defineProperty(window, 'innerWidth', { value: 360, configurable: true, writable: true })
+    Object.defineProperty(window, 'innerHeight', { value: 740, configurable: true, writable: true })
+    const impl = vi.mocked(Element.prototype.getBoundingClientRect).getMockImplementation()!
+    vi.mocked(Element.prototype.getBoundingClientRect).mockImplementation(function (this: Element) {
+      return this.hasAttribute('data-tour-card-clear') ? rectOf({ left: 242, top: 82, width: 110, height: 94 }) : impl.call(this)
+    })
+    rects['floor-mebel'] = { left: 0, top: 60, width: 360, height: 680 }
+    mount(['floor-mebel'])
+    const { container } = render(<StudioTour steps={[STEP('furniture')]} roomId="r1" onFinish={() => {}} />)
+    const card = () => container.querySelector('[role="dialog"]') as HTMLElement
+    const right = () => parseFloat(card().style.left) + parseFloat(card().style.width)
+    expect(right()).toBe(344)
+    const menu = document.createElement('section')
+    menu.setAttribute('data-tour-card-clear', '')
+    document.body.appendChild(menu)
+    act(() => { window.dispatchEvent(new Event('resize')) })
+    expect(right()).toBe(230)
+    expect(parseFloat(card().style.left)).toBe(16)
+    menu.remove()
+    act(() => { window.dispatchEvent(new Event('resize')) })
+    expect(right()).toBe(344)
+  })
+
   it('card_clear_of_hand (#7): a card above a hand pointing from above stops over the hand', () => {
     rects['floor-mebel'] = { left: 300, top: window.innerHeight - 60, width: 50, height: 46 }
     mount(['floor-mebel'])

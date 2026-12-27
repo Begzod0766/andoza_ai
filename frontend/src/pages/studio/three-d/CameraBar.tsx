@@ -5,6 +5,7 @@ import { ArrowDownToLine, Camera, Home, PanelLeft, PanelRight, Sparkles, Square 
 import { VIEW_CHOICES, type ViewChoice } from "@/lib/viewPresets";
 import { CAMERA_CHOICES, cameraLabel, cameraTitle, RENDER_ASPECTS, type RenderAspect } from "@/lib/roomCameras";
 import { showsEditingCorners } from "./cameraViewChrome";
+import { isEmbeddedApp } from "@/lib/embedded";
 
 export interface CameraBarProps extends CameraViewProps {
   cameraSlot?: HTMLDivElement | null;
@@ -200,6 +201,8 @@ export function CameraBar(p: CameraBarProps) {
   return (
     <div
       data-testid="camera-bar"
+      // A surface's menu opens under what of this row reaches into its column (StudioSurfaceMenu).
+      data-surface-menu-under=""
       className={`absolute ${place} z-20 flex flex-col items-start gap-2 pointer-events-none`}
     >
       {/* A fixed camera does not turn: the shot is the same every time, so a
@@ -217,7 +220,9 @@ export function CameraBar(p: CameraBarProps) {
 
 
         {inHeader && p.cameraSlot
-          ? createPortal(<div className="panorama-actions flex items-center gap-2">{actions}</div>, p.cameraSlot)
+          // The app draws its own round back button over the page's top left corner (44 px from left 4,
+          // top 8), where a browser has ‹ beside this slot: the row starts 8 px after it.
+          ? createPortal(<div className={`panorama-actions flex items-center gap-2 ${isEmbeddedApp() ? "ml-10" : ""}`}>{actions}</div>, p.cameraSlot)
           : actions}
 
         {/* The pictures already made for this room, from any camera: looking

@@ -39,7 +39,21 @@ type Box = { left: number; top: number; width: number; height: number };
 type Hand = { x: number; y: number; above: boolean };
 /** `hand`: where the hand points, when the target names a spot of its own (see `handAt`). */
 /** `variant`: the text the step's target asks for (`data-tour-variant`), see `bodyKey`. */
-type Spot = { target: string; box: Box; hand: Hand | null; variant: string | null };
+/** `edge`: how far right the card may reach, see `cardEdge`. */
+type Spot = { target: string; box: Box; hand: Hand | null; variant: string | null; edge: number };
+
+/**
+ * The card's right limit: the view's gutter, or the column of a menu the user is walking through
+ * (`data-tour-card-clear`, StudioSurfaceMenu) — the card lay over its ✕ and first row (app check 2026-12-27).
+ */
+function cardEdge(): number {
+  let edge = window.innerWidth - GUTTER;
+  document.querySelectorAll("[data-tour-card-clear]").forEach((menu) => {
+    const r = menu.getBoundingClientRect();
+    if (r.width > 0 && r.height > 0) edge = Math.min(edge, r.left - GAP);
+  });
+  return edge;
+}
 
 /**
  * The first element marked with this target that is laid out on screen. A target can be on the page
@@ -103,7 +117,7 @@ function locate(step: StudioTourStep): Spot | null {
     const found = boxOf(step.targets[i]);
     if (found) {
       const box = uncovered(found.el, found.box);
-      return { target: step.targets[i], box, hand: handAt(found.el, step.targets[i], box), variant: variantOf(step, found.el) };
+      return { target: step.targets[i], box, hand: handAt(found.el, step.targets[i], box), variant: variantOf(step, found.el), edge: cardEdge() };
     }
   }
   return null;
@@ -134,7 +148,7 @@ function uncovered(el: Element, box: Box): Box {
 const sameSpot = (a: Spot | null, b: Spot) =>
   !!a && a.target === b.target && a.box.left === b.box.left && a.box.top === b.box.top &&
   a.box.width === b.box.width && a.box.height === b.box.height &&
-  a.hand?.x === b.hand?.x && a.hand?.y === b.hand?.y && a.hand?.above === b.hand?.above && a.variant === b.variant;
+  a.hand?.x === b.hand?.x && a.hand?.y === b.hand?.y && a.hand?.above === b.hand?.above && a.variant === b.variant && a.edge === b.edge;
 
 /**
  * First-run tour of the Studio: a spotlight over each target in turn, the rest of the view
@@ -564,8 +578,8 @@ export function StudioTour({ steps, roomId, onStepChange, onFinish, prepare }: {
 
   // The card: 16px gutters, 384px at most, centred under (or over) the target as far as the
   // view allows — in landscape a centred card left its arrow ~190px short of a corner button.
-  const cardW = Math.min(vw - 2 * GUTTER, 384);
-  const cardLeft = Math.max(GUTTER, Math.min(cx - cardW / 2, vw - GUTTER - cardW));
+  const cardW = Math.min(spot.edge - GUTTER, 384);
+  const cardLeft = Math.max(GUTTER, Math.min(cx - cardW / 2, spot.edge - cardW));
   const cardStyle = { top: cardTop, left: cardLeft, width: cardW, maxHeight: vh - 2 * PAD };
   // A show step's arrow: a CSS triangle on the card's edge, pointing at the target's centre
   // (clear of the card's rounded corners), when the card sits clear of the target.

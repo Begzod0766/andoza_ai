@@ -13,6 +13,33 @@ const LABELS = {
   ceiling: 'studio.shared.shift',
 } as const
 
+/** The column's usual top, and the room it leaves at the foot of the screen (its classes below). */
+const TOP = 82
+const FOOT = 64
+const GAP = 8
+/** How far under the header the column starts: `TOP` is this under a header of one row (60 px). */
+const HEADER_GAP = 22
+/** «Oboy» has three round buttons over its options: they reach this far left of the column. */
+const HEAD_REACH = 42
+
+/**
+ * Where the column has to start when its usual place is taken, null when it is free:
+ *  - under a header (`data-surface-menu-header`) of two rows, which the 360 camera has on a phone;
+ *  - under the row marked `data-surface-menu-under` (a corner camera's «Rasmga olish» and its neighbours
+ *    stand under the header, and wrap by width and language): the lowest control that reaches into the column.
+ */
+function topUnderControls(column: HTMLElement): number | null {
+  const left = column.getBoundingClientRect().left - HEAD_REACH
+  const bottoms = [...document.querySelectorAll('[data-surface-menu-under] button, [data-surface-menu-under] p')]
+    .filter(el => getComputedStyle(el).visibility !== 'hidden')
+    .map(el => el.getBoundingClientRect())
+    .filter(rect => rect.height > 0 && rect.right > left)
+    .map(rect => rect.bottom)
+  const header = document.querySelector('[data-surface-menu-header]')?.getBoundingClientRect().bottom ?? 0
+  const top = Math.max(header + HEADER_GAP, ...bottoms.map(bottom => bottom + GAP))
+  return top > TOP ? Math.ceil(top) : null
+}
+
 interface Props {
   surface: keyof typeof LABELS
   items: RadialItem[]
@@ -30,6 +57,8 @@ export function StudioSurfaceMenu({ surface, items, onClose, onDismiss, openOn }
     openOn && items.some(item => item.key === openOn && item.children?.length) ? [openOn] : [])
   const [sheetOpen, setSheetOpen] = useState(false)
   const [bottom, setBottom] = useState(0)
+  const [top, setTop] = useState<number | null>(null)
+  const column = useRef<HTMLElement>(null)
   const scrim = useRef<HTMLDivElement>(null)
   const options = useRef<HTMLDivElement>(null)
   const lastTap = useRef<TapRecord | null>(null)
@@ -54,6 +83,7 @@ export function StudioSurfaceMenu({ surface, items, onClose, onDismiss, openOn }
       const top = Math.min(height, ...sheets.map(el => el.getBoundingClientRect())
         .filter(rect => rect.height > 0 && rect.top > 0).map(rect => rect.top))
       setBottom(height - top)
+      if (column.current) setTop(topUnderControls(column.current))
     }
     measure()
     window.addEventListener('resize', measure)
@@ -112,7 +142,9 @@ export function StudioSurfaceMenu({ surface, items, onClose, onDismiss, openOn }
           if (event.button === 0) onDismiss({ x: event.clientX, y: event.clientY })
         }}
         onContextMenu={event => event.preventDefault()} />
-      <section role="dialog" aria-label={title}
+      {/* data-tour-card-clear: the tour's card keeps out of this column (StudioTour). */}
+      <section ref={column} role="dialog" aria-label={title} data-tour-card-clear=""
+        style={top === null ? undefined : { top, maxHeight: `calc(100% - ${top + FOOT}px)` }}
         className="absolute bottom-[max(64px,env(safe-area-inset-bottom))] right-[max(8px,env(safe-area-inset-right))] top-[max(82px,calc(env(safe-area-inset-top)+60px))] flex h-fit max-h-[calc(100%-146px)] w-[102px] flex-col min-[360px]:w-[110px] sm:right-4 sm:w-[128px]">
         <div className="mb-2 flex shrink-0 justify-end gap-1.5">
           {active && (

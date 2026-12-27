@@ -486,6 +486,45 @@
   background-color: var(--color-app-bg);
 }
 
+/* The Studio's header over a 2D plan does not float, so undo/redo are in it, not at the foot of the 3D
+   view. Under 428px one row cannot hold them beside ‹, the camera, AI and lock (PhoneTopTools), ? and ⋮:
+   the tools lay over ‹ and undo (2026-12-27). There undo/redo go to a second row, under ? and ⋮, and the
+   tools stand where they do over the 3D view. */
+@media (max-width: 427px) {
+  header:has(.studio-bar-end):has(.phone-top-tools) > div {
+    align-items: start;
+  }
+  header:has(.studio-bar-end):has(.phone-top-tools) [data-testid='header-tab-slot'] {
+    justify-content: flex-end;
+  }
+  header:has(.phone-top-tools) .studio-bar-end {
+    flex-wrap: wrap;
+    width: 6rem;
+  }
+  header:has(.phone-top-tools) .studio-bar-end > [data-tour='undo'] {
+    order: 1;
+    flex-basis: 100%;
+  }
+  header:has(.phone-top-tools) .studio-bar-end > [data-tour='undo']:empty {
+    display: none;
+  }
+  /* Each under the 44px button above it. */
+  header:has(.phone-top-tools) .studio-bar-end > [data-tour='undo'] > div {
+    justify-content: space-between;
+    padding: 0 2px;
+  }
+}
+
+/* The camera list opened from that header lies over the save time under it and the plan's 2D/3D switch (z-20). */
+header:has(.studio-bar-end):has([data-testid='camera-list']) {
+  position: relative;
+  z-index: 30;
+}
+header:has(.studio-bar-end) [data-testid='header-tab-slot']:has([data-testid='camera-list']) {
+  position: relative;
+  z-index: 20;
+}
+
 /* Unlayered like .bg-paper, so they win over a stray text-neutral-* on the element. */
 .text-on-app {
   color: var(--color-on-app);
