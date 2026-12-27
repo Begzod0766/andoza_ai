@@ -121,7 +121,7 @@ export function SpacePlanner({ back, close, apply }: { back(): void; close(): vo
               {(locks.size > 0 || items.some(i => i.locked)) && <span>■ {t('planner.fixed')}</span>}
             </div>
           </div>
-          {current && <p role="status" className="flex flex-wrap items-center gap-x-2 gap-y-0.5 rounded-xl bg-orange-50 px-3 py-2 text-xs font-semibold text-orange-950">
+          {current && <p role="status" className="flex flex-wrap items-center gap-x-2 gap-y-0.5 rounded-xl bg-warning-tint px-3 py-2 text-xs font-semibold text-amber-950">
             <MapPin size={14} aria-hidden="true" />
             <span className="min-w-0 break-words">{current.name}</span>
             <span className="tabular-nums">{sizes(current.rect, current.h)}</span>
@@ -141,7 +141,7 @@ export function SpacePlanner({ back, close, apply }: { back(): void; close(): vo
               return <li key={id} className="flex items-center gap-2 py-1">
                 <button type="button" disabled={!choice || !!errorKey} aria-pressed={selected === id}
                   aria-label={t('planner.locate', { name })}
-                  className="flex min-h-12 min-w-0 flex-1 items-center gap-2 rounded-xl p-1 text-left hover:bg-slate-50 aria-pressed:bg-orange-50"
+                  className="flex min-h-12 min-w-0 flex-1 items-center gap-2 rounded-xl p-1 text-left hover:bg-slate-50 aria-pressed:bg-warning-tint"
                   onClick={() => {
                     select(id)
                     if (selected !== id) mapRef.current?.scrollIntoView?.({ block: 'start' })
