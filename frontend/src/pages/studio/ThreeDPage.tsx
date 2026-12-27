@@ -10,7 +10,6 @@ import { PhoneTopTools, showsResetView, useResetFitsHeader } from "./three-d/Pho
 import { UndoRedoButtons } from "@/components/studio/UndoRedoButtons";
 import { useRoomMoveStore } from "@/store/roomMoveStore";
 import { nextNewRoomName } from "@/lib/defaultNames";
-import { beginRoomSwitch } from "@/lib/roomSwitch";
 import { useViewLockStore } from "@/store/viewLockStore";
 import { createPortal } from "react-dom";
 import { useOutletContext, useNavigate, useLocation } from "react-router-dom";
@@ -24,7 +23,7 @@ import { StudioTabStrip } from "@/components/studio/StudioTabStrip";
 import { PlanViewToggle } from "@/components/studio/PlanViewToggle";
 import { showsEditingCorners } from "./three-d/cameraViewChrome";
 import { useQiblaVisible } from "./three-d/useQiblaVisible";
-import { deleteRoom, listAllCatalogFurniture, listCatalogFurniture, pinParam } from "@/lib/api";
+import { listAllCatalogFurniture, listCatalogFurniture, pinParam } from "@/lib/api";
 import type { Room } from "@/lib/api";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { MebelPlanView } from "@/features/studio/MebelPlanView";
@@ -38,7 +37,6 @@ import { ScanReviewSheet } from "@/components/studio/ScanReviewSheet";
 import { useApplyFinishAnalysis } from "@/components/studio/ScanFinishSection";
 import type { OpeningSel } from "@/components/studio/WallOpenings";
 import { useToast } from "@/components/ui/Toast";
-import { useConfirm } from "@/components/ui/ConfirmDialog";
 import * as THREE from "three";
 import { roomExtents } from "@/lib/roomDims";
 import { sunPosition, dayOfYear, siteOf } from "@/lib/sunPosition";
@@ -70,10 +68,11 @@ import { useSmetaOverlay } from "@/lib/smetaOverlay";
 import { useThreeDKeyboardShortcuts } from "./three-d/useThreeDKeyboardShortcuts";
 import { useAddRoomNavigation } from "./three-d/useAddRoomNavigation";
 import { useFlatRooms } from "./three-d/useFlatRooms";
+import { useFlatRoomActions } from "./three-d/useFlatRoomActions";
 import { SUN_INTENSITY } from "./three-d/SceneEnvironment";
 import { ToolsDrawerPanel } from "./three-d/ToolsDrawerPanel";
 import { MoveModeBar } from "./three-d/MoveModeBar";
-import { keepFocusOnNextSwitch, useRoomFocus } from "./three-d/useRoomFocus";
+import { useRoomFocus } from "./three-d/useRoomFocus";
 import { DesignPanelDock } from "./three-d/DesignPanelDock";
 import { ThreeDOverlaySheets } from "./three-d/ThreeDOverlaySheets";
 import { useTranslation } from "react-i18next";
@@ -112,6 +111,7 @@ export { RoomScene, SceneLighting, BrandedSky, PlacedLights };
  *   - useCanvasCapture.ts             — screenshot + thumbnail capture
  *   - useThreeDKeyboardShortcuts.ts   — keyboard shortcuts
  *   - useAddRoomNavigation.ts         — "+ add room" wizard hand-off
+ *   - useFlatRoomActions.ts           — opening and deleting the rooms of the flat
  *   - useStudioPageTour.ts            — the page's side of the Studio tour
  *   - ToolsDrawerPanel.tsx,
  *     DesignPanelDock.tsx, ThreeDOverlaySheets.tsx — page chrome components
@@ -623,7 +623,6 @@ export default function ThreeDPage() {
   // simply never drawn.
   const aptId = room.apartment_id && room.apartment_id !== 'local' ? room.apartment_id : null;
   const queryClient = useQueryClient();
-  const confirm = useConfirm();
   // The flat's rooms, refreshed on every room switch — see useFlatRooms for
   // why the plain query left a neighbour drawn from a stale list.
   const aptRooms = useFlatRooms(aptId, room.id);
@@ -654,39 +653,9 @@ export default function ThreeDPage() {
     setStudioTourPrepare?.(prepareTourStep);
     return () => setStudioTourPrepare?.(null);
   }, [prepareTourStep, setStudioTourPrepare]);
-  /** Another room of the flat, saved first so what was done here is there on coming back. */
-  const openRoom = async (id: string) => {
-    closeMenu?.();
-    try { await onSave(); } catch { /* offline — switch anyway */ }
-    navigate(`/studio/${id}/ichkarida`);
-  };
-
-  async function handleDeleteSibling(id: string, name: string) {
-    if (!(await confirm({ title: t('studio.three_d.xonani_ochirish_tasdiq', { name }), description: t('studio.page.qaytarib_bolmaydi'), destructive: true }))) return;
-    try {
-      await deleteRoom(id);
-      queryClient.invalidateQueries({ queryKey: ['apt-rooms', aptId] });
-    } catch (err) {
-      toast({ variant: 'error', title: t('studio.page.xona_ochirilmadi'), description: err instanceof Error ? err.message : undefined });
-    }
-  }
-
-  /** Deletes the open room only — never the project. Shown only while the
-   *  flat has another room, so it opens that one afterwards. */
-  async function handleDeleteActiveRoom() {
-    const next = aptRooms?.find((r) => r.id !== room.id);
-    if (!next) return;
-    if (!(await confirm({ title: t('studio.three_d.xonani_ochirish_tasdiq', { name: room.name }), description: t('studio.page.qaytarib_bolmaydi'), destructive: true }))) return;
-    try {
-      await deleteRoom(room.id);
-      // The room is gone, so its unsaved edits are too: no save, no leave-guard.
-      useRoomStore.getState().markSaved();
-      queryClient.invalidateQueries({ queryKey: ['apt-rooms', aptId] });
-      navigate(`/studio/${next.id}/ichkarida`);
-    } catch (err) {
-      toast({ variant: 'error', title: t('studio.page.xona_ochirilmadi'), description: err instanceof Error ? err.message : undefined });
-    }
-  }
+  const { openRoom, handleDeleteSibling, handleDeleteActiveRoom, switchRoom } = useFlatRoomActions({
+    room, aptId, aptRooms, queryClient, navigate, onSave, closeMenu, t, toast,
+  });
 
   // Backfill: an unpositioned room is given its slot and saved — through
   // onSave, never a state write of its own (see useLayoutPosBackfill).
@@ -1051,18 +1020,7 @@ export default function ThreeDPage() {
             onSaveRoom={onSave}
             focusedRoomId={focusedRoomId}
             setFocusedRoomId={setFocusedRoomId}
-            onSwitchRoom={async (id, offset, tap, keepFlat) => {
-              // "Seamless switch": open the tapped room without the view
-              // moving, and replay the tap on it (lib/roomSwitch). Its data
-              // is already here from the flat's room list, so it opens at
-              // once instead of waiting on a fetch.
-              const target = aptRooms?.find((r) => r.id === id);
-              if (target) queryClient.setQueryData(["room", id], target);
-              beginRoomSwitch({ toId: id, ...offset, tap });
-              try { await onSave(); } catch { /* offline — switch anyway */ }
-              if (keepFlat) keepFocusOnNextSwitch();
-              navigate(`/studio/${id}/ichkarida`);
-            }}
+            onSwitchRoom={switchRoom}
             toolMode={toolMode}
             selectedFurId={selectedFurId}
             selectFurniture={pickFurniture}
