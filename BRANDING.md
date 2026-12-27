@@ -265,7 +265,6 @@ xl: 32px (4rem)
 ## Implementation Checklist
 
 ### Frontend Components
-- [x] Logo component with theme support
 - [x] Color tokens in Tailwind config
 - [x] Typography styles
 - [x] Button components

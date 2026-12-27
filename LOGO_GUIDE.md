@@ -18,8 +18,6 @@ The middle rung is orange, matching the orange dot in the wordmark `andoza.ai`.
 | `icons/icon-192x192.png`, `icons/icon-512x512.png` | PWA manifest |
 | `icons/icon-maskable-512x512.png` | PWA maskable icon (safe zone padded) |
 
-Use the `Logo` component (`src/components/branding/Logo.tsx`) for variant/theme selection.
-
 ## Source and variants
 
 `branding/build_logo.py` generates everything in `branding/logo/` (also mono black/white
