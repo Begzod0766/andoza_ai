@@ -22,7 +22,7 @@
  * A room with no usable outline (no walls to stand things on) gets every piece in the middle, or the
  * nearest free floor to it, as before groups.
  */
-import { furnitureSpot, type Rect, type RoomModel } from './aiDesignLayout'
+import { blocksOpening, overlaps, furnitureSpot, type Rect, type RoomModel } from './aiDesignLayout'
 import { chairCount, clearanceZones, groupCandidates, type Piece, type Placed } from './furnitureGroups'
 import { ROLE_GROUP, WARDROBE_NAME, type FurnitureRole, type GroupId } from './furnitureRole'
 import { doorEntries, passageOpen, walkable, type Pt } from './walkway'
@@ -87,7 +87,7 @@ function collapseDining(pieces: Piece[]): { pieces: Piece[]; unused: Piece[] } {
 }
 
 export function layoutFurniture(
-  pieces: Piece[], model: RoomModel, roomType: string | undefined, taken: Rect[],
+  pieces: Piece[], model: RoomModel, roomType: string | undefined, taken: Rect[], reserved: Rect[] = [], rugExclusions: Rect[] = [],
 ): {
   placed: Placed[]; dropped: Array<{ name: string; count: number }>
   /** What the placed pieces are worth (see ANCHOR_WEIGHT, BEDROOM_WEIGHT): the heavier of two layouts is the better. */
@@ -142,7 +142,7 @@ export function layoutFurniture(
   const fillIn = (order: GroupId[], start: Placed[], startUse: Pt[]): Placed[] => {
     const placed = [...start]
     const solid = [...taken, ...rects(start)]
-    const keepClear = clearanceZones(start)
+    const keepClear = [...reserved, ...clearanceZones(start)]
     const usePoints = [...startUse]
     for (const group of order) {
       const chosen = groupCandidates(group, byGroup.get(group)!, model, solid, { keepClear })
@@ -170,8 +170,8 @@ export function layoutFurniture(
   let best = null as { placed: Placed[]; primary: Placed[] } | null
   const primaryPieces = byGroup.get(primary)
   if (primaryPieces) {
-    let candidates = groupCandidates(primary, primaryPieces, model, taken, { classroom: roomType === 'sinf' })
-    const lastResort = () => groupCandidates(primary, primaryPieces, model, taken, { lastResort: true })
+    let candidates = groupCandidates(primary, primaryPieces, model, taken, { keepClear: reserved, classroom: roomType === 'sinf' })
+    const lastResort = () => groupCandidates(primary, primaryPieces, model, taken, { keepClear: reserved, lastResort: true })
     /** The best few walkable ones, each with the rest of the room; the heaviest is kept. */
     const tryAll = (cands: typeof candidates) => {
       let tried = 0
@@ -207,9 +207,10 @@ export function layoutFurniture(
   const placed = best?.placed ?? fill([], [])
   const primaryPlaced = best?.primary ?? []
 
+  const carpet = [...rugExclusions]
   for (const rug of rugs) {
-    const rect = rugSpot(rug, primaryPlaced, model)
-    if (rect) placed.push({ piece: rug, rect })
+    const rect = rugSpot(rug, primaryPlaced, model, carpet)
+    if (rect) { placed.push({ piece: rug, rect }); carpet.push(rect) }
   }
 
   return { placed, dropped: droppedOf([...byGroup.values()].flat().concat(rugs), placed, unusedChairs), weight: weight(placed) }
@@ -225,7 +226,9 @@ const RUG_STEP = 0.1
  * and never counts as in the way. Null when it crosses a wall either way: too big for the room, it
  * is left out (and may be swapped for a smaller one).
  */
-function rugSpot(rug: Piece, group: Placed[], model: RoomModel): Rect | null {
+function rugSpot(rug: Piece, group: Placed[], model: RoomModel, carpet: Rect[]): Rect | null {
+  const fits = (r: Rect) => model.inside(r) && !carpet.some(c => overlaps(r, c, 0))
+    && !blocksOpening(r, false, model, { doors: true, windows: false })
   const { box } = model
   const middle: Pt = [(box.minX + box.maxX) / 2, (box.minZ + box.maxZ) / 2]
   const centre: Pt = group.length
@@ -237,10 +240,22 @@ function rugSpot(rug: Piece, group: Placed[], model: RoomModel): Rect | null {
     for (let k = 0; k <= steps; k++) {
       const t = steps ? k / steps : 0
       const r = { x: centre[0] + (middle[0] - centre[0]) * t, z: centre[1] + (middle[1] - centre[1]) * t, w: rug.w, d: rug.d, rotation }
-      if (model.inside(r)) return r
+      if (fits(r)) return r
     }
   }
-  return null
+  // Another rug or the door may occupy the centre. Search a separate zone, nearest first.
+  let best: Rect | null = null, distance = Infinity
+  const step = Math.max(RUG_STEP, (box.maxX - box.minX) / 70, (box.maxZ - box.minZ) / 70)
+  for (const rotation of [turn, turn + Math.PI / 2]) {
+    for (let x = box.minX; x <= box.maxX; x += step) {
+      for (let z = box.minZ; z <= box.maxZ; z += step) {
+        const delta = Math.hypot(x - centre[0], z - centre[1])
+        const r = { x, z, w: rug.w, d: rug.d, rotation }
+        if (delta < distance && fits(r)) { best = r; distance = delta }
+      }
+    }
+  }
+  return best
 }
 
 /** A room with no walls to stand things on: each piece in the middle or the nearest free floor to it. */
