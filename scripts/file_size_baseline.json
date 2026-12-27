@@ -1,0 +1,23 @@
+{
+  "backend/app/routers/auth.py": 1206,
+  "backend/app/routers/estimate.py": 1293,
+  "backend/app/routers/seller.py": 931,
+  "backend/app/services/ai_design_text.py": 826,
+  "backend/app/services/ai_designer.py": 1471,
+  "backend/app/services/room_finish.py": 1655,
+  "frontend/src/components/studio/AiBuilderSheet.tsx": 1095,
+  "frontend/src/components/studio/DoorLeaves.tsx": 1309,
+  "frontend/src/features/studio/MebelPlanView.tsx": 1071,
+  "frontend/src/features/studio/StudioFurniture.tsx": 1446,
+  "frontend/src/lib/floorGeometry.ts": 1232,
+  "frontend/src/lib/furnitureGroups.ts": 863,
+  "frontend/src/lib/modelConverter.ts": 912,
+  "frontend/src/pages/landing/studioEngine.ts": 1140,
+  "frontend/src/pages/seller/materialKinds.ts": 987,
+  "frontend/src/pages/studio/StudioPage.tsx": 1170,
+  "frontend/src/pages/studio/ThreeDPage.tsx": 1757,
+  "frontend/src/pages/studio/three-d/RoomShell.tsx": 1145,
+  "frontend/src/pages/studio/three-d/ThreeDCanvasScene.tsx": 1501,
+  "frontend/src/pages/studio/three-d/WallComponents.tsx": 1577,
+  "frontend/src/pages/wizard/WizardPage.tsx": 1110
+}
