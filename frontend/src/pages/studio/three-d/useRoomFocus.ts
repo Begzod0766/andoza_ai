@@ -1,35 +1,43 @@
-import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
+import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { initialRoomFocus } from "@/lib/roomFocus";
 
 /**
  * Which room the canvas shows alone, or null for the whole flat.
  *
- * `/studio/:roomId` keeps the canvas mounted across a room switch, so the focus is
- * set again whenever the room changes: the room just opened is the one focused, even
- * if the flat view was showing (the old focus could otherwise hide the new room).
+ * The focus is set again whenever the room changes: the room just opened is the one focused, even if
+ * the flat view was showing (the old focus could otherwise hide the new room). A switch mostly comes
+ * with a new page (StudioPage takes this one down until the next room is in the store), so the focus
+ * a page starts with goes by the same rule as one set on a page that stayed.
  */
 export function useRoomFocus(roomId: string, search: string): [string | null, Dispatch<SetStateAction<string | null>>] {
-  const [focused, setFocused] = useState<string | null>(() => takeRoomFocus(search, roomId, null));
-  useEffect(() => { setFocused((prev) => takeRoomFocus(search, roomId, prev)); }, [roomId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [focused, setFocused] = useState<string | null>(() => openingFocus(search, roomId));
+  const openedId = useRef(roomId);
+  useEffect(() => {
+    if (openedId.current !== roomId) {
+      openedId.current = roomId;
+      setFocused(openingFocus(search, roomId));
+    }
+    keepFlat = false; // it was for this room only
+  }, [roomId]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { flatShowing = focused === null; }, [focused]);
   return [focused, setFocused];
 }
 
-/**
- * How the next room switch treats the focus. 'keep': a room opened by a tap on it in the flat view
- * stays in the flat view — only its focus button shows a room alone (2026-12-19: a tap on a
- * neighbour opened it alone, doing the button's job). Unset: the room opened is the one focused.
- */
-let nextSwitchFocus: 'keep' | null = null;
+/** Whether the page showing now shows the whole flat. Out here, since the next room's page is a new one. */
+let flatShowing = false;
 
-/** Called just before navigating to another room of the flat. */
+/**
+ * The next room opened stays in the flat view: it was opened by a tap on it there, and only its focus
+ * button shows a room alone (2026-12-19: a tap on a neighbour opened it alone, doing the button's
+ * job). Only read while rendering, and dropped once that room is up: a render may run twice.
+ */
+let keepFlat = false;
+
+/** Called just before navigating to another room of the flat. A room shown alone hands that over to it. */
 export function keepFocusOnNextSwitch(): void {
-  nextSwitchFocus = 'keep';
+  keepFlat = flatShowing;
 }
 
-function takeRoomFocus(search: string, roomId: string, prev: string | null): string | null {
-  const keep = nextSwitchFocus === 'keep';
-  nextSwitchFocus = null;
-  // Kept: the flat stays the flat; a room shown alone hands that over to the room opened.
-  if (keep) return prev === null ? null : roomId;
-  return initialRoomFocus(search, roomId);
+function openingFocus(search: string, roomId: string): string | null {
+  return keepFlat ? null : initialRoomFocus(search, roomId);
 }
