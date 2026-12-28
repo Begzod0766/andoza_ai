@@ -52,6 +52,7 @@
 .projects-panel { min-width: 0; background: rgb(var(--card)); border: 1px solid rgb(var(--line)); border-radius: 16px; }
 .projects-preview { overflow: hidden; }
 .projects-image {
+  position: relative;
   aspect-ratio: 16 / 9;
   display: grid;
   place-items: center;
@@ -59,7 +60,7 @@
   color: rgb(var(--ink-muted));
   background: rgb(var(--card-soft));
 }
-.projects-image img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.projects-image img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 .projects-preview-info { padding: 16px 18px 4px; }
 .projects-preview-name {
   font-size: clamp(1.25rem, 2vw, 1.75rem);
