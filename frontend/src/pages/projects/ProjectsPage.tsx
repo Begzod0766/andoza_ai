@@ -1,7 +1,9 @@
 import { Dialog } from "@/components/ui/Dialog";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useNavigate } from "react-router-dom";
+import { Search, LayoutDashboard, Plus, X } from "lucide-react";
+import { useAuthStore } from "@/store/authStore";
+import { Link, useNavigate } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { getApartments, createApartment, deleteApartment } from "@/lib/api";
 import type { Apartment, CreateApartmentData } from "@/lib/api";
@@ -40,14 +42,7 @@ function HeroCard({ apartment, open }: { apartment?: Apartment; open: () => void
           </svg>
         </div>
       )}
-      <div className="absolute inset-0 bg-gradient-to-b from-black/60 via-black/5 to-black/75" aria-hidden="true" />
-
-      <div className="absolute inset-x-7 top-6 flex items-start justify-end text-white">
-        <div className="flex items-center gap-2 rounded-full bg-white/15 px-3.5 py-1.5 backdrop-blur">
-          <span className="h-2 w-2 flex-shrink-0 rounded-full bg-warning" />
-          <span className="text-sm font-bold">andoza.ai</span>
-        </div>
-      </div>
+      <div className="absolute inset-0 bg-gradient-to-b from-black/20 via-transparent to-black/80" aria-hidden="true" />
 
       <div className="absolute inset-x-7 bottom-6 flex items-end justify-between gap-6 text-white">
         <div className="min-w-0">
@@ -172,7 +167,7 @@ function HeroCard({ apartment, open }: { apartment?: Apartment; open: () => void
 // ─── Desktop bento: the cards under the hero ──────────────────────────────────
 
 function BentoCard({ className = "", children }: { className?: string; children: React.ReactNode }) {
-  return <Panel className={`relative hidden min-h-0 flex-col overflow-hidden p-6 lg:flex ${className}`}>{children}</Panel>;
+  return <Panel className={`relative hidden min-h-0 flex-col overflow-hidden p-6 lg:flex lg:gap-2 lg:p-5 ${className}`}>{children}</Panel>;
 }
 
 /** How much there is: projects, rooms, and where the latest one stands. */
@@ -182,7 +177,7 @@ function OverviewCard({ apartments }: { apartments: Apartment[] }) {
   return (
     <BentoCard>
       <p className="text-sm font-semibold text-ink-muted">{t("projects.umumiy_korinish")}</p>
-      <div className="mt-4 grid grid-cols-2 gap-3">
+      <div className="mt-2 grid grid-cols-2 gap-3">
         <Tile className="p-4">
           <p className="text-4xl font-extrabold tabular-nums text-ink">{apartments.length}</p>
           <p className="text-xs font-medium text-ink-muted">{t("projects.loyiha_soni", { count: apartments.length })}</p>
@@ -209,12 +204,12 @@ function LinkCard({
       {/* A soft colour in the corner, so the card has a face and is not a white slab with a button. */}
       <span aria-hidden="true" className={`pointer-events-none absolute -right-10 -top-10 h-40 w-40 rounded-full blur-3xl ${glow}`} />
       <IconBubble tone={tone}>{icon}</IconBubble>
-      <p className="mt-4 text-[19px] font-extrabold text-ink">{title}</p>
-      <p className="mt-1.5 max-w-xs text-sm leading-snug text-ink-muted">{text}</p>
+      <p className="text-[19px] font-extrabold text-ink">{title}</p>
+      <p className="max-w-sm text-sm leading-snug text-ink-muted">{text}</p>
       <Button
         variant={tone === "orange" ? "accent" : "primary"}
         onClick={() => navigate(to)}
-        className="mt-auto self-start"
+        className="mt-auto max-w-full self-start"
         rightIcon={<svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></svg>}
       >
         {action}
@@ -261,7 +256,7 @@ function ProjectCard({ apt, open }: { apt: Apartment; open: () => void }) {
     <Tile className={`flex items-center gap-1.5 p-2 pr-1 sm:gap-3 transition-colors hover:bg-ink/5 ${remove.isPending ? "pointer-events-none opacity-50" : ""}`}>
       <div className="flex h-11 w-11 sm:h-14 sm:w-14 flex-shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-card">
         {firstRoom?.thumbnail_url ? (
-          <img src={firstRoom.thumbnail_url} alt="" className="h-full w-full object-cover" />
+          <img src={firstRoom.thumbnail_url} loading="lazy" decoding="async" alt="" className="h-full w-full object-cover" />
         ) : (
           <svg width="32" height="32" viewBox="0 0 36 36" fill="none" aria-hidden="true">
             <polygon points="18,4 32,12 32,30 18,30 4,30 4,12" fill="#C9CFDD"/>
@@ -475,6 +470,8 @@ function ProjectsPager({ page, pages, onPage }: { page: number; pages: number; o
 
 export default function ProjectsPage() {
   const { t } = useTranslation();
+  const isAdmin = useAuthStore(s => s.user?.is_admin === true);
+  const [search, setSearch] = useState("");
   const [showDeleted, setShowDeleted] = useState(false);
   const [showCreateDialog, setShowCreateDialog] = useState(false);
 
@@ -504,24 +501,38 @@ export default function ProjectsPage() {
   const latest = apartments.find(a => a.rooms && a.rooms.length > 0) ?? apartments[0];
 
   // The phone's page of projects; back to a page that exists when the list shrinks or changes.
-  const pages = Math.max(1, Math.ceil(apartments.length / PROJECTS_PER_PAGE));
+  const normalize = (s: string) => s.toLocaleLowerCase().replace(/['’‘`ʻʼ]/g, "");
+  const needle = normalize(search.trim());
+  const matches = needle ? apartments.filter(apt =>
+    [apt.name, apt.address, ...(apt.rooms ?? []).map(room => room.name)]
+      .some(value => value && normalize(value).includes(needle))
+  ) : apartments;
+  const pages = Math.max(1, Math.ceil(matches.length / PROJECTS_PER_PAGE));
   const [pageState, setPage] = useState(0);
   const page = Math.min(pageState, pages - 1);
-  useEffect(() => { setPage(0); }, [showDeleted]);
+  useEffect(() => { setPage(0); }, [showDeleted, search]);
 
   return (
-    <div className="relative min-h-screen bg-paper pb-20 lg:h-screen lg:overflow-hidden lg:pb-0">
-      {/* Phone: a column. Desktop: a grid of cards: the hero, the projects, and three smaller ones. */}
-      <div className="px-5 pt-12 pb-4 lg:grid lg:h-full lg:grid-cols-12 lg:grid-rows-[minmax(0,1.7fr)_minmax(0,1fr)] lg:gap-4 lg:p-4 lg:pt-4">
-
-        <div className="lg:col-span-8 lg:row-start-1 lg:min-h-0">
-          <div className="mb-5 flex items-center justify-end lg:hidden">
-            <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-neutral-100">
-              <span className="w-2 h-2 rounded-full flex-shrink-0 bg-warning" />
-              <span className="text-sm font-bold text-brand">andoza.ai</span>
-            </div>
-          </div>
-
+    <div className="relative mx-auto max-w-[1920px] px-4 pb-5 pt-4 lg:px-5">
+      <header className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          <img className="h-8 w-8 rounded-lg lg:hidden" alt="" src="/icon.svg" />
+          <h1 className="text-lg font-extrabold tracking-tight text-on-app lg:text-2xl">andoza.ai</h1>
+        </div>
+        <div className="flex items-center gap-3">
+          {isAdmin && (
+            <Link to="/admin" className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-line bg-card px-3 text-sm font-bold text-ink hover:bg-card-soft">
+              <LayoutDashboard aria-hidden size={17} />{t("workbench.title")}
+            </Link>
+          )}
+          <button type="button" onClick={() => setShowCreateDialog(true)}
+            className="hidden min-h-11 items-center gap-2 rounded-xl bg-[#3156ce] px-4 text-sm font-bold text-white hover:brightness-110 lg:inline-flex">
+            <Plus size={18} aria-hidden />{t("projects.yangi_loyiha")}
+          </button>
+        </div>
+      </header>
+      <div className="lg:grid lg:grid-cols-12 lg:grid-rows-[clamp(420px,calc(100dvh-334px),760px)_auto] lg:gap-4">
+        <div className="lg:col-span-7 xl:col-span-8 lg:row-start-1 lg:min-h-0">
           {isLoading ? (
             <div className="mb-5 h-64 animate-pulse rounded-[22px] bg-gray-200 lg:mb-0 lg:h-full lg:rounded-3xl" />
           ) : isError ? null : (
@@ -531,24 +542,33 @@ export default function ProjectsPage() {
           )}
         </div>
 
-        <div className="lg:col-span-4 lg:row-start-1 lg:flex lg:min-h-0 lg:flex-col lg:rounded-3xl lg:border lg:border-line lg:bg-card lg:p-5 lg:shadow-panel">
+        <div className="lg:col-span-5 xl:col-span-4 lg:row-start-1 lg:flex lg:min-h-0 lg:flex-col lg:rounded-3xl lg:border lg:border-line lg:bg-card lg:p-5 lg:shadow-panel">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-1">
             <h2 id="project-list-heading" className="scroll-mt-4 text-[17px] font-extrabold text-on-app lg:text-ink">
               {t("projects.mening_loyihalarim")}
               {pages > 1 && <span aria-live="polite" className="ml-2 text-xs font-medium tabular-nums lg:hidden">{page + 1} / {pages}</span>}
             </h2>
-            <button
-              aria-pressed={showDeleted}
-              onClick={() => setShowDeleted(!showDeleted)}
-              className={`rounded-full px-3.5 py-1.5 text-[13px] font-semibold transition-colors ${
-                showDeleted
-                  ? "bg-red-500/15 text-red-500"
-                  : "bg-card text-brand-light hover:bg-card-soft lg:bg-card-soft"
-              }`}
-            >
-              {showDeleted ? t("projects.ochirilganlar") : t("projects.barchasi")}
-            </button>
+            {apartments.length > 0 && <span aria-live="polite" className="rounded-full bg-card px-3 py-1 text-sm font-semibold tabular-nums text-ink lg:bg-card-soft">
+              {needle ? `${matches.length} / ` : ""}{apartments.length}
+            </span>}
           </div>
+
+          {(apartments.length > 0 || search) && (
+            <div className="mb-1 flex min-h-11 items-center gap-2 rounded-xl border border-line bg-card pl-3 text-ink focus-within:ring-2 focus-within:ring-accent lg:bg-card-soft">
+              <Search size={17} aria-hidden className="shrink-0 text-ink-muted" />
+              <input type="search" value={search} onChange={e => setSearch(e.target.value)}
+                placeholder={t("workbench.findProject")} aria-label={t("workbench.findProject")}
+                className="h-11 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-ink-muted [&::-webkit-search-cancel-button]:hidden" />
+              {search && <button type="button" aria-label={t("workbench.clear")} onClick={() => setSearch("")} className="grid h-11 w-11 place-items-center">
+                <X size={16} aria-hidden />
+              </button>}
+            </div>
+          )}
+          <label className="mb-1 flex min-h-11 cursor-pointer items-center gap-2 text-xs font-medium text-on-app lg:text-ink-muted">
+            <input type="checkbox" checked={showDeleted} onChange={event => setShowDeleted(event.target.checked)}
+              className="h-4 w-4 shrink-0 accent-[#3156ce]" />
+            {t("workbench.deletedRooms")}
+          </label>
 
           <div className="lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pr-1">
             {isLoading ? (
@@ -564,11 +584,13 @@ export default function ProjectsPage() {
               <ProjectsUnavailable onRetry={() => refetch()} retrying={isFetching} />
             ) : apartments.length === 0 ? (
               <EmptyProjects onCreateClick={() => setShowCreateDialog(true)} />
+            ) : matches.length === 0 ? (
+              <p role="status" className="p-6 text-center text-sm text-on-app lg:text-ink-muted">{t("workbench.empty")}</p>
             ) : (
               <>
                 <div className="flex flex-col gap-3">
                   {/* A phone shows a page of them; the desktop column scrolls through all. */}
-                  {apartments.map((apt, i) => (
+                  {matches.map((apt, i) => (
                     <div key={apt.id} data-project-card={apt.id} className={Math.floor(i / PROJECTS_PER_PAGE) === page ? "" : "hidden lg:block"}>
                       <ProjectCard apt={apt} open={() => openProject(apt)} />
                     </div>
@@ -608,7 +630,7 @@ export default function ProjectsPage() {
               <button key={room.id} type="button" onClick={() => navigate(`/studio/${room.id}/ichkarida`)}
                 className="flex min-h-14 items-center gap-3 rounded-2xl bg-card-soft p-2 text-left hover:bg-ink/10">
                 {room.thumbnail_url
-                  ? <img alt="" src={room.thumbnail_url} className="h-12 w-12 shrink-0 rounded-xl object-cover" />
+                  ? <img loading="lazy" alt="" src={room.thumbnail_url} className="h-12 w-12 shrink-0 rounded-xl object-cover" />
                   : <span className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-card text-sm font-semibold">{index + 1}</span>}
                 <span className="min-w-0 flex-1 font-semibold">{room.name}</span>
                 {room.floor_area != null && <span className="text-xs text-ink-muted">{room.floor_area.toLocaleString(intlLocale(), { maximumFractionDigits: 1 })} m²</span>}

@@ -103,6 +103,7 @@ const SmetaPage = lazy(untilReload(() => import("@/pages/smeta/SmetaPage")));
 const SmetaWaitlistPage = lazy(untilReload(() => import("@/pages/waitlist/SmetaWaitlistPage")));
 const ProjectsPage = lazy(untilReload(() => import("@/pages/projects/ProjectsPage")));
 const DokonPage = lazy(untilReload(() => import("@/pages/dokon/DokonPage")));
+const AdminCatalogPanel = lazy(untilReload(() => import("@/pages/dokon/AdminCatalogPanel")));
 const RequestLogPage = lazy(untilReload(() => import("@/pages/admin/RequestLogPage")));
 const UstalarPage = lazy(untilReload(() => import("@/pages/ustalar/UstalarPage")));
 const ProfilePage = lazy(untilReload(() => import("@/pages/profile/ProfilePage")));
@@ -187,6 +188,10 @@ const routes: RouteObject[] = [
       {
         path: "/dokon",
         element: withSuspense(<DokonPage />),
+      },
+      {
+        path: "/admin",
+        element: withSuspense(<RequireAuth><RequireAdmin><AdminCatalogPanel /></RequireAdmin></RequireAuth>),
       },
       {
         path: "/admin/sorovlar",

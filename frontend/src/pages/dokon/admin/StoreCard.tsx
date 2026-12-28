@@ -21,7 +21,11 @@ export function StoreCard({
 }) {
   const { t } = useTranslation();
   return (
-    <Card interactive onClick={onClick} className="space-y-3">
+    <Card interactive role="button" tabIndex={0} onClick={onClick}
+      onKeyDown={event => {
+        if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onClick(); }
+      }}
+      className="min-w-0 space-y-3 [overflow-wrap:anywhere] focus-visible:ring-2 focus-visible:ring-accent">
       <div className="flex items-start justify-between gap-2">
         <span className="w-9 h-9 rounded-lg bg-primary-tint text-primary flex items-center justify-center flex-shrink-0">
           <StoreIcon size={16} />

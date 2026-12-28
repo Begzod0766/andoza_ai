@@ -1,6 +1,8 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
+import { FilterChip } from "./FilterChip";
+import { PanelState } from "./PanelState";
 import { intlLocale } from "@/i18n";
 import { listAdminNormLog, listAdminNorms, resetAdminNorm, setAdminNorm, type AdminNorm } from "@/lib/api/adminNorms";
 import { type FormError, requestError } from "@/lib/formError";
@@ -16,6 +18,7 @@ export function NormsTab({ onError }: { onError: (message: FormError) => void })
   const { t } = useTranslation();
   const qc = useQueryClient();
   const [q, setQ] = useState("");
+  const [changedOnly, setChangedOnly] = useState(false);
   const norms = useQuery({ queryKey: ["admin-norms"], queryFn: listAdminNorms });
   const log = useQuery({ queryKey: ["admin-norms-log"], queryFn: () => listAdminNormLog(50) });
 
@@ -40,20 +43,30 @@ export function NormsTab({ onError }: { onError: (message: FormError) => void })
     const needle = q.trim().toLocaleLowerCase();
     const out = new Map<string, AdminNorm[]>();
     for (const e of norms.data?.entries ?? []) {
+      if (changedOnly && !e.overridden) continue;
       if (needle && !e.label.toLocaleLowerCase().includes(needle) && !e.group.toLocaleLowerCase().includes(needle)) continue;
       out.set(e.group, [...(out.get(e.group) ?? []), e]);
     }
     return [...out.entries()];
-  }, [norms.data, q]);
+  }, [norms.data, q, changedOnly]);
 
-  if (norms.isError) return <p className="text-sm text-red-500">{t("dokon.admin.norms.load_failed")}</p>;
+  if (norms.isError) return <PanelState retry={() => void norms.refetch()} message={t("dokon.admin.norms.load_failed")} />;
+  if (norms.isPending) return <PanelState />;
 
   return (
     <div className="space-y-4">
       <p className="text-xs text-ink-muted">{t("dokon.admin.norms.intro")}</p>
-      <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("dokon.admin.norms.search")}
+      <div className="flex flex-wrap items-center gap-2">
+        <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("dokon.admin.norms.search")}
         aria-label={t("dokon.admin.norms.search")}
-        className="w-full rounded-lg border border-line bg-card px-3 py-2 text-sm text-ink" />
+        className="h-11 min-w-[min(100%,14rem)] flex-1 rounded-xl border border-line bg-card px-3 text-sm text-ink" />
+        <FilterChip pressed={changedOnly} onClick={() => setChangedOnly(!changedOnly)}>
+          {t("workbench.changed")} · {norms.data.entries.filter(e => e.overridden).length}
+        </FilterChip>
+        {(q || changedOnly) && <button type="button" className="min-h-11 px-3 text-sm font-semibold"
+          onClick={() => { setQ(""); setChangedOnly(false); }}>{t("workbench.clear")}</button>}
+      </div>
+      {!groups.length && <PanelState message={t("workbench.empty")} />}
       {groups.map(([group, entries]) => (
         <section key={group} className="rounded-2xl border border-line bg-card">
           <h3 className="border-b border-line px-3 py-2 text-xs font-bold uppercase tracking-wide text-ink-muted">{group}</h3>
@@ -67,7 +80,8 @@ export function NormsTab({ onError }: { onError: (message: FormError) => void })
           </table>
         </section>
       ))}
-      <section>
+      <section className="rounded-2xl border border-line bg-card p-4">
+        {log.isError && <PanelState retry={() => void log.refetch()} />}
         <h3 className="mb-1 text-xs font-bold uppercase tracking-wide text-ink-muted">{t("dokon.admin.norms.log")}</h3>
         <ul aria-label={t("dokon.admin.norms.log")} className="space-y-1 text-xs text-ink">
           {(log.data?.items ?? []).map((c, i) => (
@@ -98,29 +112,32 @@ function NormRow({ e, busy, onSave, onReset }: { e: AdminNorm; busy: boolean; on
   }
   const commit = () => {
     const v = Number(text.replace(",", "."));
-    if (text.trim() === "" || !Number.isFinite(v) || v === e.value) return;
+    if (text.trim() === "" || !Number.isFinite(v) || v < 0 || v === e.value) {
+      setText(String(e.value));
+      return;
+    }
     // A value the server refuses does not stay in the field (mobile QA 2026-11-16): the saved one comes
     // back, and the reason is shown above (the mutation's onError).
     onSave(v).catch(() => setText(String(e.value)));
   };
   return (
-    <tr aria-label={e.label} className="border-b border-line last:border-0">
-      <td className="px-3 py-2 text-ink">
+    <tr aria-label={e.label} className="grid grid-cols-[minmax(0,1fr)_auto] items-center border-b border-line last:border-0 sm:table-row">
+      <td className="col-span-2 px-3 py-2 text-ink [overflow-wrap:anywhere]">
         {e.overridden && <span aria-hidden className="mr-1 text-accent">●</span>}
         {e.label}
         <span className="block text-[11px] text-ink-muted">{t("dokon.admin.norms.default", { value: fmt(e.default) })}</span>
       </td>
-      <td className="w-40 px-2 py-2">
+      <td className="min-w-0 px-2 py-2 sm:w-40">
         <input type="number" step="any" min="0" inputMode="decimal" value={text} disabled={busy}
           aria-label={`${e.label}, ${e.unit}`}
           onChange={(ev) => setText(ev.target.value)} onBlur={commit}
-          onKeyDown={(ev) => { if (ev.key === "Enter") commit(); }}
-          className="w-full rounded-lg border border-line bg-card px-2 py-1 text-right text-sm text-ink" />
+          onKeyDown={(ev) => { if (ev.key === "Enter") commit(); if (ev.key === "Escape") setText(String(e.value)); }}
+          className="h-11 w-full min-w-0 rounded-lg border border-line bg-card px-2 py-1 text-right text-sm text-ink" />
       </td>
-      <td className="w-24 px-2 py-2 text-[11px] text-ink-muted">{e.unit}</td>
-      <td className="w-28 px-2 py-2 text-right">
+      <td className="px-2 py-2 text-[11px] sm:w-24 text-ink-muted">{e.unit}</td>
+      <td className="col-span-2 px-2 text-right sm:w-28 sm:py-2">
         {e.overridden && (
-          <button type="button" onClick={onReset} disabled={busy} className="text-[11px] font-medium text-accent hover:underline">
+          <button type="button" onClick={onReset} disabled={busy} className="min-h-11 text-xs font-medium text-accent hover:underline">
             {t("dokon.admin.norms.reset")}
           </button>
         )}

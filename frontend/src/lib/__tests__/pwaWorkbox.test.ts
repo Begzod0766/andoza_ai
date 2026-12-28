@@ -25,3 +25,9 @@ describe('PWA_WORKBOX', () => {
     expect(PWA_WORKBOX.cleanupOutdatedCaches).toBe(true)
   })
 })
+
+it("does not prefetch the admin-only entry points for all visitors", () => {
+  expect(PWA_WORKBOX.globIgnores).toEqual(expect.arrayContaining([
+    "**/assets/AdminCatalogPanel-*.js", "**/assets/RequestLogPage-*.js",
+  ]))
+})

@@ -255,3 +255,21 @@ describe('ProjectsPage list pages on a phone', () => {
     for (const el of [...cards].slice(5)) expect(el.className).toMatch(/hidden lg:block/)
   })
 })
+
+it("searches across mobile pages by room, address or name, ignoring Uzbek apostrophe variants", async () => {
+  vi.mocked(api.getApartments).mockResolvedValue(Array.from({ length: 12 }, (_,i) => ({
+    id: 'a'+i, name:'Uy '+i, address:i === 7 ? 'Chilonzor' : null, developer:null,
+    created_at:'2026-12-24', rooms:[{id:'r'+i,name:i===9?'Ko‘k xona':'Xona',floor_area:16}],
+  })))
+  mount()
+  const input = await screen.findByRole("searchbox")
+  for (const [query, expected] of [["ko'k","a9"],["chilonzor","a7"],["uy 11","a11"]]) {
+    fireEvent.change(input, {target:{value:query}})
+    expect(document.querySelectorAll("[data-project-card]")).toHaveLength(1)
+    expect(document.querySelector("[data-project-card]")).toHaveAttribute("data-project-card",expected)
+  }
+  fireEvent.change(input,{target:{value:"yotoqxona"}})
+  expect(screen.getByText("Natija topilmadi")).toBeTruthy()
+  fireEvent.click(screen.getByRole("button",{name:"Tozalash"}))
+  expect(document.querySelectorAll("[data-project-card]")).toHaveLength(12)
+})

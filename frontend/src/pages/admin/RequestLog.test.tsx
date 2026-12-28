@@ -108,3 +108,13 @@ describe("helpers", () => {
     expect(slowest.some((x) => x.route === "/d")).toBe(false);
   });
 });
+
+it("does not show unfiltered requests under a partial user ID", async () => {
+  api.listRequestLogs.mockResolvedValue({ items: [row({status:200})], page:1, per_page:50, has_more:false })
+  renderTab()
+  await screen.findByRole("row", {name:/200/})
+  fireEvent.change(screen.getByRole("textbox", {name:r.user}), {target:{value:"1234"}})
+  expect(screen.getByRole("alert")).toHaveTextContent("UUID")
+  expect(screen.queryByRole("row", {name:/200/})).toBeNull()
+  expect(api.listRequestLogs).toHaveBeenCalledTimes(1)
+})

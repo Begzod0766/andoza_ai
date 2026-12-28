@@ -1,3 +1,4 @@
+import { adminDialogClass, AdminFormActions, useDialogError } from "./AdminFormActions";
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
@@ -30,6 +31,7 @@ export function WallpaperFormDialog({
   onError: (msg: FormError) => void;
 }) {
   const { t } = useTranslation();
+  const feedback = useDialogError(open, onError);
   const queryClient = useQueryClient();
   const [file, setFile] = useState<File | null>(null);
   const [name, setName] = useState("");
@@ -73,11 +75,11 @@ export function WallpaperFormDialog({
       onOpenChange(false);
       queryClient.invalidateQueries({ queryKey: ["wallpapers"] });
     },
-    onError: (err) => onError(requestError(err, "dokon.wp.upload_failed")),
+    onError: (err) => feedback.fail(requestError(err, "dokon.wp.upload_failed")),
   });
 
   return (
-    <Dialog themed
+    <Dialog themed className={adminDialogClass}
       open={open}
       onOpenChange={(next) => {
         if (!next) reset();
@@ -170,14 +172,14 @@ export function WallpaperFormDialog({
           />
         </div>
 
-        <div className="flex justify-end gap-2 pt-2">
+        <AdminFormActions error={feedback.error}>
           <Button type="button" variant="soft" onClick={() => onOpenChange(false)}>
             {t("common.bekor")}
           </Button>
           <Button type="submit" disabled={!file} loading={uploadMutation.isPending}>
             {t("common.qoshish")}
           </Button>
-        </div>
+        </AdminFormActions>
       </form>
     </Dialog>
   );

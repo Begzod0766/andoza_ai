@@ -82,3 +82,32 @@ describe('AdminCatalogPanel tabs', () => {
     expect(location.search).toBe('?tab=norms')
   })
 })
+
+describe("Admin navigation and counters", () => {
+  it("opens the queue even if only wallpaper and material requests are pending", async () => {
+    pending.getPendingQueue.mockResolvedValue({ ...queue(0), wallpapers: [{id:"w"}], materials: [{id:"m"}] })
+    mount("/admin")
+    await screen.findByText("moderation-panel")
+    expect(screen.getByRole("tab", {name:/Moderatsiya/})).toHaveTextContent("2")
+    expect(screen.getByRole("link", {name:/Do.konni ko.rish/})).toHaveAttribute("href", "/dokon")
+  })
+
+  it("keeps the current work open when the moderation count changes", async () => {
+    mount("/admin")
+    await screen.findByText("orders-panel")
+    pending.getPendingQueue.mockResolvedValue(queue(1))
+    fireEvent.click(screen.getByRole("button", {name:"Yangilash"}))
+    await waitFor(() => expect(screen.getByRole("tab", {name:/Moderatsiya/})).toHaveTextContent("1"))
+    expect(screen.getByText("orders-panel")).toBeInTheDocument()
+  })
+
+  it("moves focus and selection together with the arrow keys", async () => {
+    mount("/admin?tab=orders")
+    const tab = await screen.findByRole("tab", {name:/Buyurtmalar/})
+    fireEvent.keyDown(tab, {key:"ArrowRight"})
+    const chosen = screen.getByRole("tab", {name:/Tovarlar/})
+    expect(chosen).toHaveFocus()
+    expect(chosen).toHaveAttribute("aria-selected", "true")
+    expect(screen.getByRole("tabpanel")).toHaveAttribute("aria-labelledby", chosen.id)
+  })
+})

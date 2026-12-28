@@ -25,6 +25,9 @@ export const PWA_WORKBOX: NonNullable<Partial<VitePWAOptions>["workbox"]> = {
   globIgnores: [
     "**/assets/three-vendor-*.js",
     "**/assets/react-three-vendor-*.js",
+    // Management routes are lazy. Customers should not prefetch their bundles.
+    "**/assets/AdminCatalogPanel-*.js",
+    "**/assets/RequestLogPage-*.js",
     "**/assets/basis_transcoder-*",
     "draco/**",
     "**/assets/RoomSurfaceLighting-*.js",

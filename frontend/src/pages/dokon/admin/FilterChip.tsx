@@ -21,7 +21,7 @@ export function FilterChip({ pressed, onClick, icon, children, className }: {
       aria-pressed={pressed}
       onClick={onClick}
       className={cn(
-        "inline-flex h-8 shrink-0 select-none items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-xs font-semibold",
+        "inline-flex min-h-11 max-w-full select-none items-center gap-1.5 py-1.5 sm:min-h-9 rounded-full border px-3 text-xs font-semibold",
         "transition-[background-color,border-color,color,transform] duration-150 active:scale-[0.96]",
         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5B84F5]/70 focus-visible:ring-offset-2 focus-visible:ring-offset-card",
         pressed

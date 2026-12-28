@@ -23,6 +23,9 @@ export var PWA_WORKBOX = {
     globIgnores: [
         "**/assets/three-vendor-*.js",
         "**/assets/react-three-vendor-*.js",
+        // Management routes are lazy. Customers should not prefetch their bundles.
+        "**/assets/AdminCatalogPanel-*.js",
+        "**/assets/RequestLogPage-*.js",
         // PostHog (~400 KB) loads only when its key is built in (src/lib/analytics.ts).
         "**/assets/posthog-vendor-*.js",
         // The landing's 130 rendered frames and masks (~2.4 MB): only the landing loads them, as it needs them.

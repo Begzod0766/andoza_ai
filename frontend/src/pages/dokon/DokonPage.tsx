@@ -20,7 +20,7 @@ import {
   S8_MyOrders,
 } from "@/components/dokon/screens";
 import { categoryLabel, SHOP_BROWSE_START, type ShopBrowse } from "@/components/dokon/ShopHome";
-import AdminCatalogPanel from "./AdminCatalogPanel";
+import { Navigate, useLocation } from "react-router-dom";
 
 type Screen =
   | "shop"
@@ -48,10 +48,17 @@ interface MockMaterial extends Material {
  * Manages all 7 screens with proper state and navigation
  */
 export default function DokonPage() {
+  // Keep bookmarked management links while letting staff browse the same storefront as a buyer.
+  const { search } = useLocation();
+  const admin = useAuthStore((s) => s.user?.is_admin === true);
+  if (admin && new URLSearchParams(search).has("tab")) {
+    return <Navigate to={{ pathname: "/admin", search }} replace />;
+  }
+  return <Marketplace />;
+}
+
+function Marketplace() {
   const { t } = useTranslation();
-  // Admin-only catalog management (create shops, upload 3D models) — a
-  // separate surface from the customer-facing marketplace screens below.
-  const isAdmin = useAuthStore((s) => s.user)?.is_admin === true;
   // Ordering needs an account: a guest of the app is asked to sign up at checkout.
   const { gate, promptIfRequired } = useGuestGate();
 
@@ -258,14 +265,6 @@ export default function DokonPage() {
       setSubmitting(false);
     }
   };
-
-  // Render screens
-  // Admin has no reason to ever see the customer marketplace stub below —
-  // it's all "coming soon" placeholders, not a real shop to browse. Do'kon
-  // in the sidebar IS the management panel for an admin, full stop.
-  if (isAdmin) {
-    return <AdminCatalogPanel />;
-  }
 
   if (screen === "shop") {
     return (

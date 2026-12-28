@@ -13,6 +13,7 @@ import { isRemovedByShop } from "@/pages/seller/removedByShop";
 import { WallpaperEditDialog } from "./WallpaperEditDialog";
 import { WallpaperFormDialog } from "./WallpaperFormDialog";
 import { requestError, type FormError } from "@/lib/formError";
+import { PanelState } from "./PanelState";
 import { widthNeedsCheck } from "@/lib/wallpaperWidth";
 
 /** "53 sm × 10 m" for a roll, "300 × 270 sm" for a fixed panel, or just the
@@ -54,12 +55,13 @@ export function WallpaperSection({
   const [showAdd, setShowAdd] = useState(false);
   const [editingWallpaper, setEditingWallpaper] = useState<Wallpaper | null>(null);
 
-  const { data: allWallpapers = [] } = useQuery<Wallpaper[]>({
+  const library = useQuery<Wallpaper[]>({
     queryKey: ["wallpapers", storeId ?? "all"],
     queryFn: () => listAllWallpapers(storeId ? { store_id: storeId } : {}),
   });
   // The overview's global view only wants unassigned entries — a shop's own
   // oboy show up on that shop's profile instead, not duplicated here.
+  const allWallpapers = library.data ?? [];
   const wallpapers = storeId ? allWallpapers : allWallpapers.filter((w) => !w.store_id);
 
   const deleteMutation = useMutation({
@@ -78,7 +80,7 @@ export function WallpaperSection({
 
   return (
     <div className="space-y-3">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="text-sm font-semibold text-on-app">{storeId ? t("dokon.wp.title_store") : t("dokon.wp.title_unassigned")}</h2>
           {!storeId && (
@@ -92,7 +94,9 @@ export function WallpaperSection({
         </Button>
       </div>
 
-      {wallpapers.length === 0 ? (
+      {library.isError ? (
+        <PanelState retry={() => void library.refetch()} />
+      ) : library.isPending ? <PanelState /> : wallpapers.length === 0 ? (
         <Card className="text-center text-sm text-ink-muted py-8">
           {storeId ? t("dokon.wp.none_store") : t("dokon.wp.none_all")}
         </Card>
@@ -103,21 +107,20 @@ export function WallpaperSection({
               key={w.id}
               size="sm"
               interactive
-              onClick={() => setEditingWallpaper(w)}
               className="relative space-y-1.5"
             >
-              <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  handleDelete(w);
-                }}
+              <button type="button" aria-label={t("workbench.edit", { name: w.name })}
+                className="absolute inset-0 rounded-3xl focus-visible:ring-2 focus-visible:ring-accent"
+                onClick={() => setEditingWallpaper(w)} />
+              <button type="button" aria-label={t("common.ochirish") + " · " + w.name}
+                onClick={() => handleDelete(w)}
                 title={t("common.ochirish")}
-                className="absolute top-2.5 right-2.5 z-10 w-6 h-6 rounded-full bg-card/90 border border-line shadow-sm flex items-center justify-center text-ink-muted hover:text-red-500 transition-colors"
+                className="absolute top-2.5 right-2.5 z-10 w-11 h-11 rounded-full bg-card/90 border border-line shadow-sm flex items-center justify-center text-ink-muted hover:text-red-500 transition-colors"
               >
                 <Trash2 size={13} />
               </button>
               <img
-                src={w.url}
+                loading="lazy" decoding="async" src={w.url}
                 alt={w.name}
                 className="w-full aspect-square rounded-lg object-cover border border-line"
               />

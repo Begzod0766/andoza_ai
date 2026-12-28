@@ -297,3 +297,24 @@ describe('admin moderation queue — shop tile and parquet (2026-12-12)', () => 
     expect(await screen.findByText('Aziz usta')).toBeInTheDocument()
   })
 })
+
+it("filters pending reviews by kind and by name and clears both", async () => {
+  api.getPendingQueue.mockResolvedValue({stores:[],furniture:[],ustalar:[usta],wallpapers:[wp]})
+  renderQueue()
+  await screen.findByText("Aziz usta")
+  fireEvent.click(screen.getByRole("button", {name: /Oboylar/}))
+  expect(screen.queryByText("Aziz usta")).toBeNull()
+  expect(screen.getByText(wp.name)).toBeTruthy()
+  fireEvent.change(screen.getByRole("searchbox"), {target:{value:"not found"}})
+  expect(screen.getByText("Natija topilmadi")).toBeTruthy()
+  fireEvent.click(screen.getByRole("button", {name:"Tozalash"}))
+  expect(screen.getByText("Aziz usta")).toBeTruthy()
+  expect(screen.getByText(wp.name)).toBeTruthy()
+})
+
+it("distinguishes a failed request from a completed queue and retries", async () => {
+  api.getPendingQueue.mockRejectedValueOnce(new Error("offline")).mockResolvedValue({stores:[],furniture:[]})
+  renderQueue()
+  fireEvent.click(await screen.findByRole("button", {name:/Qayta urinish/}))
+  expect(await screen.findByText("Barcha arizalar ko‘rib chiqilgan")).toBeTruthy()
+})

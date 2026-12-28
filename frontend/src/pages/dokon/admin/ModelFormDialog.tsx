@@ -1,3 +1,5 @@
+import { adminDialogClass, AdminFormActions, useDialogError } from "./AdminFormActions";
+import { refreshCatalog } from "./refreshCatalog";
 import { useCallback, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
@@ -47,6 +49,7 @@ export function ModelFormDialog({
   onError: (msg: FormError) => void;
 }) {
   const { t } = useTranslation();
+  const feedback = useDialogError(open, onError);
   const queryClient = useQueryClient();
   const [nameUz, setNameUz] = useState("");
   const [category, setCategory] = useState<AdminFurnitureCategory>("divan");
@@ -116,13 +119,13 @@ export function ModelFormDialog({
       reset();
       onError(null);
       onOpenChange(false);
-      queryClient.invalidateQueries({ queryKey: ["admin", "furniture"] });
+      refreshCatalog(queryClient, "model");
     },
-    onError: (err) => onError(requestError(err, "dokon.model.upload_failed")),
+    onError: (err) => feedback.fail(requestError(err, "dokon.model.upload_failed")),
   });
 
   return (
-    <Dialog themed
+    <Dialog themed className={adminDialogClass}
       open={open}
       onOpenChange={(next) => {
         if (!next) reset();
@@ -235,14 +238,14 @@ export function ModelFormDialog({
         </label>}
         {file && <ModelFrontField value={yaw} found={foundYaw} onChange={setYaw} />}
 
-        <div className="flex justify-end gap-2 pt-2">
+        <AdminFormActions error={feedback.error}>
           <Button type="button" variant="soft" onClick={() => onOpenChange(false)}>
             {t("common.bekor")}
           </Button>
           <Button type="submit" disabled={!nameUz.trim() || !file || !actual || building} loading={uploadMutation.isPending}>
             {t("dokon.model.upload")}
           </Button>
-        </div>
+        </AdminFormActions>
       </form>
     </Dialog>
   );
