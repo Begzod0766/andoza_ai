@@ -308,6 +308,144 @@ describe('sliding a room', () => {
   })
 })
 
+describe('changing the same neighbour again', () => {
+  /** The server's part: each save it takes gets the next stamp, and one made on an older stamp is refused. */
+  function serve() {
+    let n = 0
+    api.updateRoom.mockImplementation(async (id: string, { expected_updated_at, ...patch }: { expected_updated_at?: string }) => {
+      const at = server.findIndex((r) => r.id === id)
+      if (expected_updated_at && expected_updated_at !== server[at].updated_at) throw new Error('409')
+      const saved = { ...server[at], ...patch, updated_at: `${id}-saved-${++n}` } as Room
+      server = server.map((r, i) => (i === at ? saved : r))
+      return saved
+    })
+  }
+  /** Holds every save until it is let go, in the order they were sent; the answer is drawn by then. */
+  function hold() {
+    const answer = api.updateRoom.getMockImplementation()!
+    const held: (() => void)[] = []
+    api.updateRoom.mockImplementation(async (...args) => {
+      await new Promise<void>((go) => { held.push(go) })
+      return answer(...args)
+    })
+    return () => act(async () => { held.shift()!(); await new Promise((drawn) => setTimeout(drawn, 10)) })
+  }
+  const stamps = () => api.updateRoom.mock.calls.map(([, body]) => body.expected_updated_at)
+  const savedPos = (id: string) => (server.find((r) => r.id === id)!.state as unknown as { layoutPos: { x: number; z: number } }).layoutPos
+  const typeGap = (mm: number) => act(async () => (seen.gap as PropsOf<typeof GapField>).onCommit(mm))
+
+  it('saves the second change on the stamp the first one was answered with', async () => {
+    serve()
+    await open(pair()); mode(true); select('r2')
+    await slide(0.6)
+    await waitFor(() => expect(box('r2').cz).toBeCloseTo(0.6))
+    await typeGap(350)
+    expect(stamps()).toEqual(['r2-seen', 'r2-saved-1'])
+    expect(savedPos('r2').x).toBeCloseTo(3.85)
+    expect(savedPos('r2').z).toBeCloseTo(0.6)
+    await waitFor(() => expect(box('r2').cx).toBeCloseTo(3.85))
+    // For whoever reads the list next: the scene may be gone by then.
+    expect(client.getQueryData<Room[]>(['apt-rooms', 'apt'])![1].updated_at).toBe('r2-saved-2')
+    expect(api.getRooms).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps changes made before the first is answered until it is, and saves them in turn', async () => {
+    serve()
+    const letGo = hold()
+    await open(pair()); mode(true); select('r2')
+    await slide(0.6)
+    await waitFor(() => expect(box('r2').cz).toBeCloseTo(0.6))
+    await typeGap(350)
+    // Drawn at once, sent only after the first.
+    await waitFor(() => expect(box('r2').cx).toBeCloseTo(3.85))
+    expect(stamps()).toEqual(['r2-seen'])
+    await letGo()
+    expect(stamps()).toEqual(['r2-seen', 'r2-saved-1'])
+    // A third while the second is still out waits for the second, not for the first.
+    await slide(0.2)
+    await waitFor(() => expect(box('r2').cz).toBeCloseTo(0.8))
+    expect(stamps()).toEqual(['r2-seen', 'r2-saved-1'])
+    await letGo()
+    expect(stamps()).toEqual(['r2-seen', 'r2-saved-1', 'r2-saved-2'])
+    await letGo()
+    expect(savedPos('r2').x).toBeCloseTo(3.85)
+    expect(savedPos('r2').z).toBeCloseTo(0.8)
+    expect(box('r2')).toMatchObject({ cx: savedPos('r2').x, cz: savedPos('r2').z })
+    expect(api.getRooms).toHaveBeenCalledTimes(1)
+  })
+
+  it('goes by the first answer though it came while the second change was being asked about', async () => {
+    serve()
+    const letGo = hold()
+    let answer = (_: boolean) => {}
+    confirm.mockImplementation(() => new Promise((ok) => { answer = ok }))
+    await open(pair()); mode(true); select('r2')
+    await slide(0.6)
+    await waitFor(() => expect(box('r2').cz).toBeCloseTo(0.6))
+    tool('resize')
+    await pull('D', -1)
+    expect(confirm).toHaveBeenCalledTimes(1)
+    await letGo()
+    await act(async () => answer(true))
+    expect(stamps()).toEqual(['r2-seen', 'r2-saved-1'])
+  })
+
+  it('is refused, and shown as the server has it, when the room was changed elsewhere in between', async () => {
+    serve()
+    await open(pair()); mode(true); select('r2')
+    await slide(0.6)
+    await waitFor(() => expect(box('r2').cz).toBeCloseTo(0.6))
+    server = server.map((r) => (r.id === 'r2' ? { ...flatRoom('r2', rect(3, 3), { x: 3.7, z: -0.4 }, KEPT), updated_at: 'elsewhere' } : r))
+    await typeGap(350)
+    expect(stamps()).toEqual(['r2-seen', 'r2-saved-1'])
+    expect(savedPos('r2')).toEqual({ x: 3.7, z: -0.4 })
+    await waitFor(() => expect(box('r2')).toMatchObject({ cx: 3.7, cz: -0.4 }))
+  })
+
+  it('is refused when made on a list read before the first was saved, and the first is kept', async () => {
+    serve()
+    const letGo = hold()
+    await open(pair()); mode(true); select('r2')
+    await slide(0.6)
+    await waitFor(() => expect(box('r2').cz).toBeCloseTo(0.6))
+    await act(async () => { await client.invalidateQueries({ queryKey: ['apt-rooms', 'apt'] }) })
+    await waitFor(() => expect(box('r2').cz).toBe(0))
+    await letGo()
+    await typeGap(350)
+    expect(stamps()).toEqual(['r2-seen', 'r2-seen'])
+    await letGo()
+    expect(savedPos('r2')).toEqual({ x: 3.7, z: 0.6 })
+    await waitFor(() => expect(box('r2').cz).toBeCloseTo(0.6))
+  })
+
+  it('is not sent when the change it was made on is refused', async () => {
+    serve()
+    const letGo = hold()
+    await open(pair()); mode(true); select('r2')
+    server = server.map((r) => (r.id === 'r2' ? { ...r, updated_at: 'elsewhere' } : r))
+    await slide(0.6)
+    await waitFor(() => expect(box('r2').cz).toBeCloseTo(0.6))
+    await typeGap(350)
+    await waitFor(() => expect(box('r2').cx).toBeCloseTo(3.85))
+    await letGo()
+    expect(stamps()).toEqual(['r2-seen'])
+    await waitFor(() => expect(box('r2')).toMatchObject({ cx: 3.7, cz: 0 }))
+  })
+
+  it('is still sent after one that never reached the server, nor could the rooms be read again', async () => {
+    serve()
+    await open(pair()); mode(true); select('r2')
+    api.updateRoom.mockRejectedValueOnce(new Error('offline'))
+    api.getRooms.mockRejectedValueOnce(new Error('offline'))
+    await slide(0.6)
+    await waitFor(() => expect(api.getRooms).toHaveBeenCalledTimes(2))
+    await typeGap(350)
+    expect(stamps()).toEqual(['r2-seen', 'r2-seen'])
+    expect(savedPos('r2').x).toBeCloseTo(3.85)
+    expect(savedPos('r2').z).toBeCloseTo(0.6)
+  })
+})
+
 describe('resizing a room into its neighbour', () => {
   const QUESTION = { title: i18n.t('studio.three_d.qoshni_shakli_sarlavha'), description: i18n.t('studio.three_d.qoshni_shakli_matn') }
 
