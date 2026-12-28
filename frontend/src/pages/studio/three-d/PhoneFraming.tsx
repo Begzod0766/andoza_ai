@@ -14,6 +14,9 @@ export const PHONE_SHIFT = 0.08;
  * the bottom third empty. The orbit's pivot is not touched: the room turns as it did.
  */
 export function phoneViewOffset(width: number, height: number): { x: number; y: number; w: number; h: number } {
+  // Only portrait has spare vertical space below the room. Applying the
+  // thumb offset after a landscape fit pushes the floor behind undo/redo.
+  if (width >= height) return { x: 0, y: 0, w: width, h: height };
   const w = width / PHONE_ZOOM;
   const h = height / PHONE_ZOOM;
   return { x: (width - w) / 2, y: (height - h) / 2 - PHONE_SHIFT * height, w, h };

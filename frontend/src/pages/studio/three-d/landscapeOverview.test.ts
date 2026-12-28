@@ -1,6 +1,7 @@
 import { expect, it } from "vitest"
 import { PerspectiveCamera, Vector3 } from "three"
 import { fitRoomDistance } from "@/lib/orbitZoom"
+import { applyPhoneFraming } from "./PhoneFraming"
 import { CAMERA_FOV } from "./constants"
 import { getCamera } from "./helpers"
 import { landscapeOverview } from "./landscapeOverview"
@@ -11,6 +12,7 @@ it.each([[844, 390], [740, 360], [1024, 768], [1710, 896], [1280, 720]])(
       const base = getCamera("corner", W, D, H)
       const pose = landscapeOverview(base, W, D, H, height)
       const camera = new PerspectiveCamera(CAMERA_FOV, width / height, 0.1, 100)
+      applyPhoneFraming(camera, true, width, height)
       camera.position.set(...pose.position)
       camera.lookAt(...pose.target)
       camera.updateMatrixWorld()
