@@ -41,7 +41,7 @@ import {
   halfExtentsToBounds,
   worldToPlan, planToWorld, type RoomBounds, type PlanPoint,
 } from "@/lib/furnitureBounds";
-import { catalogScale } from "@/lib/catalogScale";
+import { catalogScale, sellerAxes } from "@/lib/catalogScale";
 import {
   partKeyFor, resolvePartKey, resolvePartFromMesh, partLabel,
   applyHiddenParts, hasMeshesOutsidePart, setPartHighlight, exportPartToGlb,
@@ -84,6 +84,7 @@ type AnyFurnitureEntry = {
    *  loaded GLB's own geometry (catalogScale) the first time it renders,
    *  same as a freshly-imported user model. */
   autoScale?: boolean
+  exactSize?: boolean
   /** Do'kon catalog models: how far the GLB is turned about +Y so its back is
    *  on -Z (see lib/modelYaw). Applied INSIDE the placement's rotation; sizeM
    *  is already the turned size. Absent = not turned. */
@@ -217,12 +218,14 @@ export function FurnitureItem({ item }: { item: PlacedFurniture }) {
   // Keys must be stable across store updates to preserve the picked primitive.
   const tier = useContext(SurfaceQuality)
   const materialHint = item.furniture_id === 'boconcept_hauge_table' ? item.furniture_id : entry?.name ?? item.name ?? ''
+  const axes = useMemo(() => sellerAxes(scene, entry), [scene, entry])
   const cloned = useMemo(() => {
     const c = scene.clone(true)
+    if (axes) c.scale.multiply(axes)
     applyHiddenParts(c, item.hiddenParts)
     prepareMesh(c, tier, materialHint, debugLabel)
     return c
-  }, [scene, tier, materialHint, debugLabel, item.hiddenParts]);
+  }, [scene, axes, tier, materialHint, debugLabel, item.hiddenParts]);
 
   useEffect(() => () => releaseStudioSurfaces(cloned), [cloned])
   // Compute bottom offset ONCE per clone, before R3F touches the object's position.
@@ -244,8 +247,9 @@ export function FurnitureItem({ item }: { item: PlacedFurniture }) {
   // GLB's own geometry, using consistent catalog dimensions when available.
   const autoScale = useMemo(() => {
     if (!entry?.autoScale) return null
+    if (axes) return 1
     try { return catalogScale(cloned, entry, bounds) } catch { return 1 }
-  }, [entry, cloned, bounds])
+  }, [entry, cloned, bounds, axes])
 
   useLayoutEffect(() => {
     applyColorOverrides(cloned, item.colorOverrides)
@@ -358,12 +362,14 @@ export function DraggableFurnitureItem({
   // Keys must be stable across store updates to preserve the picked primitive.
   const tier = useContext(SurfaceQuality)
   const materialHint = item.furniture_id === 'boconcept_hauge_table' ? item.furniture_id : entry?.name ?? item.name ?? ''
+  const axes = useMemo(() => sellerAxes(scene, entry), [scene, entry])
   const cloned = useMemo(() => {
     const c = scene.clone(true)
+    if (axes) c.scale.multiply(axes)
     applyHiddenParts(c, item.hiddenParts)
     prepareMesh(c, tier, materialHint, debugLabel)
     return c
-  }, [scene, tier, materialHint, debugLabel, item.hiddenParts])
+  }, [scene, axes, tier, materialHint, debugLabel, item.hiddenParts])
   useEffect(() => () => releaseStudioSurfaces(cloned), [cloned])
   const groupRef = useRef<THREE.Group>(null)
   /** The node that carries the placement's rotation and scale — the live
@@ -482,8 +488,9 @@ export function DraggableFurnitureItem({
   // (QA 2026-11-05 #3); the user's own resize (scaleOverride) still applies on top.
   const baseScale = useMemo(() => {
     if (!entry?.autoScale) return entry?.scale ?? 1
+    if (axes) return 1
     try { return catalogScale(cloned, entry, bounds) } catch { return 1 }
-  }, [entry, cloned, bounds])
+  }, [entry, cloned, bounds, axes])
   const effScale = ceilingFitScale(baseScale, geomHH * 2, ceilingHeight)
 
   // Report actual footprint to parent for collision detection

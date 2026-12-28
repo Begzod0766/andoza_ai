@@ -39,6 +39,22 @@ describe('seller model edit — when styles are sent', () => {
     await waitFor(() => expect(api.updateMyModel).toHaveBeenCalled())
     expect(payload().price_uzs).toBe(250)
     expect(payload()).not.toHaveProperty('styles')
+    expect(payload()).not.toHaveProperty('footprint_w')
+  })
+
+  it('saves three dimensions only after a complete edit, and can restore the original size', async () => {
+    open({ ...model([], null), footprint_w: 80, footprint_d: 40, height_cm: 100 })
+    fireEvent.click(screen.getByLabelText('Nisbatlarni saqlash'))
+    fireEvent.change(screen.getByLabelText('Eni'), { target: { value: '160' } })
+    expect(screen.getByLabelText('Chuqurligi')).toHaveValue('80')
+    fireEvent.click(screen.getByRole('button', { name: 'Tiklash' }))
+    expect(screen.getByLabelText('Eni')).toHaveValue('80')
+    fireEvent.change(screen.getByLabelText('Balandligi'), { target: { value: '1001' } })
+    expect(screen.getByRole('button', { name: 'Saqlash' })).toBeDisabled()
+    fireEvent.change(screen.getByLabelText('Balandligi'), { target: { value: '102,75' } })
+    save()
+    await waitFor(() => expect(api.updateMyModel).toHaveBeenCalled())
+    expect(payload()).toMatchObject({ footprint_w: 80, footprint_d: 40, height_cm: 102.75 })
   })
 
   it('changing a chip sends styles', async () => {

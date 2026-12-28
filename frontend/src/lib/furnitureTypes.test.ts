@@ -2,9 +2,9 @@ import { describe, it, expect } from 'vitest'
 import { FURNITURE_TYPES, placementFor, roomTypeFor } from './furnitureTypes'
 
 describe('furniture types (seller categories 2026-12-12)', () => {
-  it('lists the 11 types in the order sellers see them', () => {
+  it('lists the 15 types in the order sellers see them', () => {
     expect(FURNITURE_TYPES).toEqual([
-      'oshxona', 'karavot', 'divan', 'stol', 'stul', 'shkaf', 'bolalar', 'ofis', 'hammom', 'lampa', 'boshqa',
+      'oshxona', 'karavot', 'divan', 'stol', 'stul', 'shkaf', 'bolalar', 'ofis', 'hammom', 'lampa', 'gilam', 'parda', 'maishiy_texnika', 'dekor', 'boshqa',
     ])
   })
 
@@ -54,7 +54,8 @@ describe('placementFor: where a seller model goes, from its type and name (audit
   })
 
   it('the rest of every type stands on the floor', () => {
-    for (const c of FURNITURE_TYPES.filter((t) => t !== 'lampa')) {
+    expect(placementFor('parda', 'Luna')).toBe('devor')
+    for (const c of FURNITURE_TYPES.filter((t) => t !== 'lampa' && t !== 'parda')) {
       expect(placementFor(c, 'Model 1'), c).toBe('pol')
     }
     expect(placementFor('divan', 'Divan Milano')).toBe('pol')

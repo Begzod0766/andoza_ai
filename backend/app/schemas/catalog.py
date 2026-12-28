@@ -23,6 +23,7 @@ class FurnitureOut(BaseModel):
     footprint_w: float | None
     footprint_d: float | None
     height_cm: float | None = None
+    exact_size: bool = False
     styles: list[str] = []
 
 

@@ -38,6 +38,11 @@ export function SellerModelCard({
         <p className="text-xs text-ink-muted truncate">
           {categoryLabel(model.category, t)} · {placementLabel(model.placement, t)}
         </p>
+        {model.footprint_w && model.footprint_d && model.height_cm ? (
+          <p className="text-xs text-ink tabular-nums">
+            {[model.footprint_w, model.footprint_d, model.height_cm].join(" × ")} {t("dokon.model.cm")}
+          </p>
+        ) : null}
         {model.price_uzs != null && (
           <p className="text-sm font-bold text-ink">{t("common.price_som", { price: model.price_uzs.toLocaleString(intlLocale()) })}</p>
         )}

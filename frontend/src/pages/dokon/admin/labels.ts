@@ -1,20 +1,11 @@
+import { CATEGORY_LABELS } from "@/lib/furnitureCatalog";
 import type { TFunction } from "i18next";
 import type { TKey } from "@/i18n";
 import type { AdminFurnitureCategory, AdminPlacement, AdminRoomType } from "@/lib/api";
 
 export const CATEGORY_KEYS: Record<AdminFurnitureCategory, TKey> = {
   eshik: "studio.opening.model_door",
-  divan: "studio.lib.category.divan",
-  stol: "studio.lib.category.stol",
-  stul: "studio.lib.category.stul",
-  karavot: "studio.lib.category.karavot",
-  shkaf: "studio.lib.category.shkaf",
-  lampa: "studio.lib.category.lampa",
-  boshqa: "studio.lib.category.boshqa",
-  oshxona: "studio.lib.category.oshxona",
-  bolalar: "studio.lib.category.bolalar",
-  ofis: "studio.lib.category.ofis",
-  hammom: "studio.lib.category.hammom",
+  ...CATEGORY_LABELS,
 };
 
 export const ROOM_TYPE_KEYS: Record<AdminRoomType, TKey> = {

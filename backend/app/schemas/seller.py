@@ -96,9 +96,9 @@ class SellerFurnitureUpdate(BaseModel):
     styles: list[str] | None = None
     placement: str | None = None
     price_uzs: int | None = Field(default=None, ge=0)
-    footprint_w: float | None = Field(default=None, gt=0, le=2000)
-    footprint_d: float | None = Field(default=None, gt=0, le=2000)
-    height_cm: float | None = Field(default=None, gt=0, le=1000)
+    footprint_w: float | None = Field(default=None, ge=0.01, le=2000)
+    footprint_d: float | None = Field(default=None, ge=0.01, le=2000)
+    height_cm: float | None = Field(default=None, ge=0.01, le=1000)
     # Hide an approved model from the catalog, or show it again.
     is_active: bool | None = None
 

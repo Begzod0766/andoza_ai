@@ -30,6 +30,10 @@ const TAB_KEYS: Record<Tab, TKey> = { mebel: "dokon.shop.tab_mebel", material: "
 const CATEGORY_KEYS: Record<string, TKey> = {
   divan: "dokon.shop.category.divan", stol: "dokon.shop.category.stol", stul: "dokon.shop.category.stul",
   shkaf: "dokon.shop.category.shkaf", karavot: "dokon.shop.category.karavot", lampa: "dokon.shop.category.lampa",
+  gilam: "studio.lib.category.gilam",
+  parda: "studio.lib.category.parda",
+  maishiy_texnika: "studio.lib.category.maishiy_texnika",
+  dekor: "studio.lib.category.dekor",
   boshqa: "dokon.shop.category.boshqa", oshxona: "dokon.shop.category.oshxona",
   bolalar: "dokon.shop.category.bolalar", ofis: "dokon.shop.category.ofis", hammom: "dokon.shop.category.hammom",
   boyoq: "dokon.shop.category.boyoq", oboy: "dokon.shop.category.oboy", laminat: "dokon.shop.category.laminat",

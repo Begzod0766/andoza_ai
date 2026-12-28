@@ -127,7 +127,8 @@ export async function uploadMyModel(input: UploadModelInput): Promise<SellerMode
 
 export async function updateMyModel(
   id: string,
-  patch: Partial<{ name_uz: string; price_uzs: number | null; is_active: boolean; styles: FurnitureStyle[] }>,
+  patch: Partial<{ name_uz: string; price_uzs: number | null; is_active: boolean; styles: FurnitureStyle[];
+    footprint_w: number; footprint_d: number; height_cm: number }>,
 ): Promise<SellerModel> {
   return apiClient<SellerModel>(`/seller/furniture/${id}`, { method: "PATCH", body: JSON.stringify(patch) });
 }

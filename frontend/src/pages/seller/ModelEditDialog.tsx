@@ -6,11 +6,12 @@ import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { PriceInput } from "@/components/ui/PriceInput";
 import { updateMyModel, type SellerModel } from "@/lib/api";
+import { ModelDimensions, modelDimensions, parseDimensions, type Dimensions } from "./ModelDimensions";
 import { StyleChips } from "@/components/dokon/StyleChips";
 import { knownStyles, stylesPatch, type FurnitureStyle } from "@/lib/furnitureStyles";
 import { type FormError, formErrorText, requestError } from "@/lib/formError";
 
-/** Name, price and styles. The 3D file itself is not replaceable — upload a new model
+/** Name, price, dimensions and styles. The 3D file itself is not replaceable — upload a new model
  *  instead, which goes back through review. */
 export function ModelEditDialog({
   model,
@@ -25,12 +26,16 @@ export function ModelEditDialog({
   const [name, setName] = useState(model.name_uz);
   const [price, setPrice] = useState(model.price_uzs != null ? String(model.price_uzs) : "");
   const [styles, setStyles] = useState<FurnitureStyle[]>(() => knownStyles(model.styles));
+  const [dimensions, setDimensions] = useState<Dimensions | null>(null);
+  const sizes = dimensions && parseDimensions(dimensions);
+  const canSave = Boolean(name.trim() && (!dimensions || sizes));
   const [error, setError] = useState<FormError>(null);
 
   const save = useMutation({
     mutationFn: () =>
       updateMyModel(model.id, {
         name_uz: name.trim(),
+        ...sizes,
         price_uzs: price ? Number(price) : null,
         ...stylesPatch(knownStyles(model.styles), styles, model.styles_source),
       }),
@@ -47,17 +52,18 @@ export function ModelEditDialog({
         onSubmit={(e) => {
           e.preventDefault();
           setError(null);
-          if (name.trim()) save.mutate();
+          if (canSave && !save.isPending) save.mutate();
         }}
         className="space-y-4"
       >
         <Input themed label={t("dokon.admin.nomi")} value={name} onChange={(e) => setName(e.target.value)} />
         <PriceInput themed label={t("dokon.admin.narxi_som")} value={price} onValueChange={setPrice} />
+        <ModelDimensions initial={modelDimensions(model)} value={dimensions} onChange={setDimensions} />
         <StyleChips value={styles} onChange={setStyles} />
         {error && <p role="alert" className="text-sm text-red-500">{formErrorText(t, error)}</p>}
         <div className="flex justify-end gap-2 pt-2">
           <Button type="button" variant="soft" onClick={onClose}>{t("common.bekor")}</Button>
-          <Button type="submit" disabled={!name.trim()} loading={save.isPending}>{t("common.saqlash")}</Button>
+          <Button type="submit" disabled={!canSave} loading={save.isPending}>{t("common.saqlash")}</Button>
         </div>
       </form>
     </Dialog>

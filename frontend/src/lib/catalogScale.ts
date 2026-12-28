@@ -19,3 +19,19 @@ export function catalogScale(scene: THREE.Object3D, entry: {
   }
   return extractSceneInfo(scene, box).scale
 }
+
+type SizedEntry = {
+  sizeM: { w: number; d: number; h: number }
+  modelYaw?: ModelYaw
+  exactSize?: boolean
+}
+
+/** New seller measurements are in room axes. Convert back to the file axes before
+ * yaw. Older rows with placeholder sizes still use the conservative catalogScale. */
+export function sellerAxes(scene: THREE.Object3D, entry?: SizedEntry): THREE.Vector3 | null {
+  if (!entry?.exactSize) return null
+  const raw = new THREE.Box3().setFromObject(scene, true).getSize(new THREE.Vector3())
+  const target = turnedSize(entry.sizeM, entry.modelYaw ?? 0)
+  const factors = new THREE.Vector3(target.w / raw.x, entry.sizeM.h / raw.y, target.d / raw.z)
+  return factors.toArray().every(n => Number.isFinite(n) && n > 0) ? factors : null
+}

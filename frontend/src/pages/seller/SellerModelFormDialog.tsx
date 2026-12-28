@@ -16,7 +16,9 @@ import { CATEGORY_KEYS, PLACEMENT_KEYS } from "@/pages/dokon/admin/labels";
 import { FURNITURE_TYPES, placementFor, roomTypeFor } from "@/lib/furnitureTypes";
 import { ModelPreview3D } from "@/pages/dokon/admin/ModelPreview3D";
 import { ModelFrontField } from "@/pages/dokon/admin/ModelFrontField";
-import { calibratedSize, describeSize, sizeFields, turnedMeasuredSize, type MeasuredSize } from "@/lib/modelSize";
+import type { MeasuredSize } from "@/lib/modelSize";
+import { FileBox, X } from "lucide-react";
+import { ModelDimensions, modelDimensions, parseDimensions, turnedDimensions, type Dimensions } from "./ModelDimensions";
 import type { ModelYaw, YawGuess } from "@/lib/modelYaw";
 import { inferRole } from "@/lib/furnitureRole";
 import { StyleChips } from "@/components/dokon/StyleChips";
@@ -49,45 +51,46 @@ export function SellerModelFormDialog({
   const [styles, setStyles] = useState<FurnitureStyle[]>([]);
   const [priceUzs, setPriceUzs] = useState("");
   const [file, changeFile] = useState<File | null>(null);
-  const [width, setWidth] = useState("");
-  function setFile(next: File | null) {
-    changeFile(next);
-    setMeasured(null);
-    setWidth("");
-  }
+  const [dimensions, setDimensions] = useState<Dimensions | null>(null);
+  const [badThumbnail, setBadThumbnail] = useState(false);
   const [thumbnail, setThumbnail] = useState<File | null>(null);
   const [error, setError] = useState<FormError>(null);
-  // The real size of the chosen model, measured from the file, stored with it.
   const [measured, setMeasured] = useState<MeasuredSize | null>(null);
-  // Which way the model faces: found from its shape, then the seller's to change.
-  const [yaw, setYaw] = useState<ModelYaw>(0);
+  const [pickedYaw, setPickedYaw] = useState<ModelYaw | null>(null);
   const [foundYaw, setFoundYaw] = useState<ModelYaw | null>(null);
-  const actual = calibratedSize(turnedMeasuredSize(measured, yaw), width);
+  const [building, setBuilding] = useState(false);
+  const yaw = pickedYaw ?? foundYaw ?? 0;
+  const initial = measured && turnedDimensions(modelDimensions({
+    footprint_w: measured.width_cm, footprint_d: measured.depth_cm, height_cm: measured.height_cm,
+  }), yaw);
+  const current = dimensions && turnedDimensions(dimensions, yaw);
+  const actual = initial && parseDimensions(current ?? initial);
+  const canUpload = Boolean(nameUz.trim() && file && actual && !badThumbnail && !building);
   const onMeasured = useCallback((size: MeasuredSize | null, front: YawGuess) => {
     setMeasured(size);
-    setYaw(front.yaw);
     setFoundYaw(front.detected ? front.yaw : null);
   }, []);
-  // True while a model is being built from a photo (a minute or two).
-  const [building, setBuilding] = useState(false);
 
-  function reset() {
-    setNameUz(""); setCategory("divan"); setPickedPlacement(null); setStyles([]);
-    setPriceUzs(""); setFile(null); setThumbnail(null); setError(null);
-    setYaw(0); setFoundYaw(null);
-  }
-
-  function pickModel(f: File | null) {
+  function pickModel(f: File | null, pic: File | null = null) {
+    changeFile(null);
+    setMeasured(null);
+    setDimensions(null);
+    setPickedYaw(null);
+    setFoundYaw(null);
+    setThumbnail(null);
+    setBadThumbnail(false);
     setError(null);
-    if (f && !f.name.toLowerCase().endsWith(".glb")) {
+    if (!f) return;
+    if (!f.name.toLowerCase().endsWith(".glb")) {
       setError(localError("dokon.model.glb_wrong"));
-      return;
-    }
-    if (f && f.size > MAX_GLB_MB * 1024 * 1024) {
+    } else if (!f.size) {
+      setError(localError("dokon.model.glb_empty"));
+    } else if (f.size > MAX_GLB_MB * 1024 * 1024) {
       setError(localError("dokon.model.glb_big", { mb: MAX_GLB_MB }));
-      return;
+    } else {
+      changeFile(f);
+      setThumbnail(pic);
     }
-    setFile(f);
   }
 
   const upload = useMutation({
@@ -105,11 +108,10 @@ export function SellerModelFormDialog({
         price_uzs: priceUzs ? Number(priceUzs) : null,
         model_yaw: yaw,
         // Stored as the model stands once turned to face the room.
-        ...sizeFields(actual),
+        ...actual,
       });
     },
     onSuccess: () => {
-      reset();
       onOpenChange(false);
       queryClient.invalidateQueries({ queryKey: ["seller", "models"] });
     },
@@ -120,97 +122,113 @@ export function SellerModelFormDialog({
     <Dialog
       open={open}
       onOpenChange={(next) => {
-        if (!next) reset();
-        onOpenChange(next);
+        if (!upload.isPending) onOpenChange(next);
       }}
       title={t("dokon.model.new_title")}
       description={t("dokon.model.seller_desc")}
       themed
     >
-      {onAddWallpaper && (
-        <p className="mb-3 rounded-xl bg-card-soft px-3 py-2 text-xs text-ink-muted">
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (canUpload && !upload.isPending) {
+            setError(null);
+            upload.mutate();
+          }
+        }}
+        className="space-y-4"
+      >
+        <fieldset className="space-y-4 min-w-0" disabled={upload.isPending}>
+          <Input themed label={t("dokon.admin.nomi")} value={nameUz} maxLength={200} onChange={(e) => setNameUz(e.target.value)} placeholder={t("dokon.model.name_ph")} autoFocus />
+          <div className="grid grid-cols-1 min-[440px]:grid-cols-2 gap-3">
+            <Select themed label={t("dokon.admin.turi")} value={category} onChange={(e) => {
+              setCategory(e.target.value as AdminFurnitureCategory);
+              setPickedPlacement(null);
+            }}>
+              <option value="eshik">{t(CATEGORY_KEYS.eshik)}</option>
+              {FURNITURE_TYPES.map((c) => <option key={c} value={c}>{t(CATEGORY_KEYS[c])}</option>)}
+            </Select>
+            <Select themed label={t("dokon.admin.placement")} value={placement} disabled={category === "eshik"} onChange={(e) => setPickedPlacement(e.target.value as AdminPlacement)}>
+              {ADMIN_PLACEMENTS.map((p) => <option key={p} value={p}>{t(PLACEMENT_KEYS[p])}</option>)}
+            </Select>
+          </div>
+          {category === "eshik" && <p className="text-sm text-ink">{t("studio.opening.model_hint")}</p>}
+          <label className="flex items-center gap-3 rounded-2xl border border-dashed border-accent bg-card-soft p-4 cursor-pointer focus-within:ring-2 focus-within:ring-accent">
+            <FileBox className="shrink-0 text-accent" size={24} aria-hidden="true" />
+            <span className="min-w-0">
+              <span className="block text-sm font-semibold text-accent">{t("dokon.model.glb_title")}</span>
+              <span className="block text-xs text-ink-muted">{t("dokon.model.glb_hint", { mb: MAX_GLB_MB })}</span>
+            </span>
+            <input type="file" accept=".glb" className="sr-only" disabled={building}
+              aria-label={t("dokon.model.glb_title")} onChange={(e) => {
+                const next = e.target.files?.[0];
+                e.target.value = "";
+                if (next) pickModel(next);
+              }} />
+          </label>
+          {error && !file && <p role="alert" className="text-sm text-red-500">{formErrorText(t, error)}</p>}
+          {!file && <PhotoToModelField themed title={t("dokon.model.photo_title")}
+            onBusyChange={setBuilding} onError={setError}
+            onBuilt={({ file: built, thumbnail: pic, baseName }) => {
+              pickModel(built, pic);
+              if (!nameUz.trim()) setNameUz(baseName);
+            }} />}
+          {file && <>
+            <div className="flex items-center justify-between gap-2 text-xs text-ink-muted">
+              <span className="truncate" title={file.name}>{file.name}</span>
+              <button type="button" className="shrink-0 p-2" aria-label={t("common.ochirish")} onClick={() => pickModel(null)}><X size={16} /></button>
+            </div>
+            <ModelPreview3D file={file} role={inferRole(category, nameUz)} yaw={yaw} onMeasured={onMeasured} themed hideSize />
+            {initial && <>
+              <ModelFrontField value={yaw} found={foundYaw} onChange={setPickedYaw} />
+              <ModelDimensions required initial={initial} value={current}
+                onChange={v => setDimensions(v && turnedDimensions(v, yaw))} />
+            </>}
+            <div className="space-y-1">
+              <label className="block cursor-pointer text-sm text-ink font-medium rounded-xl border border-line p-3 focus-within:ring-2 focus-within:ring-accent">
+                {t("dokon.model.thumb_catalog")}
+                <span className="block text-xs text-ink-muted">{t("dokon.model.thumb_hint")}</span>
+                <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only"
+                  onChange={e => {
+                    const pic = e.target.files?.[0];
+                    e.target.value = "";
+                    if (!pic) return;
+                    setThumbnail(pic);
+                    setBadThumbnail(!["image/jpeg", "image/png", "image/webp"].includes(pic.type) || !pic.size || pic.size > 5 * 1024 * 1024);
+                  }} />
+              </label>
+              {thumbnail && <div className="flex items-center gap-2 text-xs text-ink-muted">
+                <span className="truncate">{thumbnail.name}</span>
+                <button type="button" className="p-2 text-accent" onClick={() => { setThumbnail(null); setBadThumbnail(false); }}>
+                  {t("dokon.model.clear")}
+                </button>
+              </div>}
+              {badThumbnail && <p role="alert" className="text-xs text-red-500">{t("dokon.model.thumb_invalid")}</p>}
+            </div>
+          </>}
+          <PriceInput themed label={t("dokon.admin.narxi_som")} value={priceUzs} onValueChange={setPriceUzs} placeholder="4500000" />
+          <StyleChips value={styles} onChange={setStyles} />
+        </fieldset>
+
+        {file && error && <p role="alert" className="text-sm text-red-500">{formErrorText(t, error)}</p>}
+
+        <div className="flex justify-end gap-2 pt-2">
+          <Button type="button" variant="soft" disabled={upload.isPending} onClick={() => onOpenChange(false)}>{t("common.bekor")}</Button>
+          <Button type="submit" disabled={!canUpload} loading={upload.isPending}>{t("dokon.model.upload")}</Button>
+        </div>
+      </form>
+      {!file && !building && onAddWallpaper && (
+        <p className="mt-3 rounded-xl bg-card-soft px-3 py-2 text-xs text-ink-muted">
           {t("seller.wallpapers.model_hint")}{" "}
           <button
             type="button"
             className="font-bold text-accent underline"
-            onClick={() => { reset(); onOpenChange(false); onAddWallpaper(); }}
+            onClick={() => { onOpenChange(false); onAddWallpaper(); }}
           >
             {t("seller.wallpapers.model_add")}
           </button>
         </p>
       )}
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          setError(null);
-          if (nameUz.trim() && file) upload.mutate();
-        }}
-        className="space-y-4"
-      >
-        <Input themed label={t("dokon.admin.nomi")} value={nameUz} onChange={(e) => setNameUz(e.target.value)} placeholder={t("dokon.model.name_ph")} autoFocus />
-
-        <div className="grid grid-cols-2 gap-3">
-          <Select themed label={t("dokon.admin.turi")} value={category} onChange={(e) => setCategory(e.target.value as AdminFurnitureCategory)}>
-            <option value="eshik">{t(CATEGORY_KEYS.eshik)}</option>
-            {FURNITURE_TYPES.map((c) => <option key={c} value={c}>{t(CATEGORY_KEYS[c])}</option>)}
-          </Select>
-        </div>
-
-        {category === "eshik" && <p className="text-sm text-ink">{t("studio.opening.model_hint")}</p>}
-        <StyleChips value={styles} onChange={setStyles} />
-
-        <div className="grid grid-cols-2 gap-3">
-          <Select themed label={t("dokon.admin.placement")} value={placement} disabled={category === "eshik"} onChange={(e) => setPickedPlacement(e.target.value as AdminPlacement)}>
-            {ADMIN_PLACEMENTS.map((p) => <option key={p} value={p}>{t(PLACEMENT_KEYS[p])}</option>)}
-          </Select>
-          <PriceInput themed label={t("dokon.admin.narxi_som")} value={priceUzs} onValueChange={setPriceUzs} placeholder="4500000" />
-        </div>
-
-        {/* Most sellers have photos, not a 3D file: the photo is the main way in
-            and the server builds the model (Tripo). */}
-        <PhotoToModelField
-          themed
-          title={t("dokon.model.photo_title")}
-          onBusyChange={setBuilding}
-          onError={setError}
-          onBuilt={({ file: built, thumbnail: pic, baseName }) => {
-            setFile(built);
-            if (pic) setThumbnail(pic);
-            if (!nameUz.trim()) setNameUz(baseName);
-          }}
-        />
-
-        {file && <p className="text-xs text-ink-muted truncate">{t("dokon.model.ready")} <span>{file.name}</span></p>}
-
-        <details open={category === "eshik" || undefined} className="rounded-xl border border-line p-3">
-          <summary className="cursor-pointer text-sm font-medium text-ink">{t("dokon.model.have_glb")}</summary>
-          <div className="mt-2">
-            <input type="file" accept=".glb" onChange={(e) => pickModel(e.target.files?.[0] ?? null)} disabled={building} className="text-xs w-full" />
-          </div>
-        </details>
-
-        <div>
-          <label className="block text-sm font-medium text-ink mb-1.5">{t("dokon.model.thumb_catalog")}</label>
-          <input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => setThumbnail(e.target.files?.[0] ?? null)} className="text-xs w-full" />
-        </div>
-
-        <ModelPreview3D file={file} role={inferRole(category, nameUz)} onMeasured={onMeasured} themed />
-        {file && measured && <label className="block text-sm">
-          {t("studio.furn.real_width")}
-          <input className="block w-full rounded-lg border border-line bg-card p-2" type="text" inputMode="decimal"
-            placeholder={String(turnedMeasuredSize(measured, yaw)?.width_cm)} value={width}
-            aria-invalid={!actual} onChange={e => setWidth(e.target.value)} />
-          <span className={actual ? "text-ink-muted" : "text-red-600"}>{actual ? describeSize(actual) : t("studio.furn.bad_size")}</span>
-        </label>}
-        {file && <ModelFrontField value={yaw} found={foundYaw} onChange={setYaw} />}
-
-        {error && <p role="alert" className="text-sm text-red-500">{formErrorText(t, error)}</p>}
-
-        <div className="flex justify-end gap-2 pt-2">
-          <Button type="button" variant="soft" onClick={() => onOpenChange(false)}>{t("common.bekor")}</Button>
-          <Button type="submit" disabled={!nameUz.trim() || !file || !actual || building} loading={upload.isPending}>{t("dokon.model.upload")}</Button>
-        </div>
-      </form>
     </Dialog>
   );
 }

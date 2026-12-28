@@ -85,6 +85,7 @@ export const WARDROBE_NAME = /kiyim shkaf|garderob|wardrobe|шкаф для од
 
 /** The role of a catalog piece from its name, then its category; anything else is decor. */
 export function inferRole(category: string | null | undefined, name: string): FurnitureRole {
+  if (category === 'gilam') return 'rug'
   for (const [pattern, role] of ROLE_BY_NAME) if (pattern.test(name || '')) return role
   const categoryRole = ROLE_BY_CATEGORY[category ?? '']
   if (categoryRole) return categoryRole

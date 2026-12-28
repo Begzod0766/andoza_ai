@@ -94,15 +94,16 @@ class Furniture(Base):
                 "room; footprint_w/d are stored after this turn",
     )
     footprint_w: Mapped[float | None] = mapped_column(
-        Numeric(5, 2),
+        Numeric(6, 2),
         nullable=True,
         comment="Footprint width in centimetres",
     )
     footprint_d: Mapped[float | None] = mapped_column(
-        Numeric(5, 2),
+        Numeric(6, 2),
         nullable=True,
         comment="Footprint depth in centimetres",
     )
+    exact_size: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false", default=False)
     height_cm: Mapped[float | None] = mapped_column(
         Numeric(6, 2),
         nullable=True,
@@ -142,6 +143,20 @@ class Furniture(Base):
         back_populates="furniture_items",
         lazy="select",
     )
+
+    def apply_seller_edits(self, changes: dict[str, object]) -> None:
+        """Apply validated seller fields. Only complete measurements override legacy scaling."""
+        for field, value in changes.items():
+            if field == "name_uz" and isinstance(value, str):
+                value = value.strip()
+            if field == "price_uzs" and value != self.price_uzs:
+                self.price_estimated = False
+            setattr(self, field, value)
+        axes = {"footprint_w", "footprint_d", "height_cm"}
+        if axes.intersection(changes):
+            self.exact_size = (bool(self.exact_size) or axes.issubset(changes)) and all(
+                getattr(self, axis) is not None for axis in axes
+            )
 
     def __repr__(self) -> str:
         return f"<Furniture id={self.id} name={self.name_uz!r} category={self.category!r}>"

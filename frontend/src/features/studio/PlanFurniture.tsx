@@ -17,7 +17,7 @@ import { withOriginalFallback } from '@/lib/modelFallback'
 import { FURNITURE_CATALOG, catalogToFurnitureEntry, type FurnitureCatalogEntry, type ResolvedCatalogEntry } from '@/lib/furnitureCatalog'
 import type { PlacedFurniture, UserFurnitureEntry } from '@/store/roomStore'
 import type { CatalogFurniture } from '@/lib/api'
-import { catalogScale } from '@/lib/catalogScale'
+import { catalogScale, sellerAxes } from '@/lib/catalogScale'
 import { FurnitureSymbol } from '@/lib/catalogIcons'
 import { rectHull, type Hull } from '@/lib/modelFootprint'
 import { topViewOutline, topViewPoints, type Poly, type TopView } from '@/lib/modelTopView'
@@ -78,12 +78,16 @@ function pathData(polys: Poly[], s: number, stretchX = 1): string {
  * hullBounds — so the placement's rotate() and every hull consumer stack on
  * top of it unchanged. A copy: the trace is cached and shared per model.
  */
-function turnTopView(view: TopView, yaw: number | undefined): TopView {
+function turnTopView(view: TopView, yaw: number | undefined, axes: THREE.Vector3 | null): TopView {
   const a = yawRadians(yaw)
-  if (a === 0) return view
+  if (a === 0 && !axes) return view
   const c = Math.cos(a)
   const s = Math.sin(a)
-  const turn = (poly: Poly): Poly => poly.map(([x, z]) => [x * c + z * s, -x * s + z * c])
+  const turn = (poly: Poly): Poly => poly.map(([rawX, rawZ]) => {
+    const x = rawX * (axes?.x ?? 1)
+    const z = rawZ * (axes?.z ?? 1)
+    return [x * c + z * s, -x * s + z * c]
+  })
   return { outline: view.outline.map(turn), details: view.details.map(turn) }
 }
 
@@ -174,17 +178,18 @@ function ModelSymbol(props: ShapeProps) {
   // Traced from the raw GLB, then turned by the model's yaw. The box symbol
   // needs no such turn: a catalog entry's sizeM is already the turned size.
   const modelYaw = 'modelYaw' in entry ? entry.modelYaw : 0
+  const axes = useMemo(() => 'autoScale' in entry ? sellerAxes(scene, entry) : null, [entry, scene])
   const view = useMemo(
-    () => turnTopView(topViewOutline(scene as THREE.Object3D, entry.modelPath), modelYaw),
-    [scene, entry.modelPath, modelYaw],
+    () => turnTopView(topViewOutline(scene as THREE.Object3D, entry.modelPath), modelYaw, axes),
+    [scene, entry.modelPath, modelYaw, axes],
   )
   // A do'kon catalog model has no authored scale — detect it from the same
   // loaded geometry the outline was just traced from, using the same catalogScale as 3D.
   const effEntry = useMemo(() => {
-    if (!('autoScale' in entry) || !entry.autoScale) return entry
+    if (axes || !('autoScale' in entry) || !entry.autoScale) return entry
     try { return { ...entry, scale: catalogScale(scene as THREE.Object3D, entry) } }
     catch { return entry }
-  }, [entry, scene])
+  }, [entry, scene, axes])
   if (view.outline.length === 0) return <BoxSymbol {...props} />
   return <PlanSymbol {...props} entry={effEntry} view={view} schematic={false} />
 }

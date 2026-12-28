@@ -293,6 +293,15 @@ class TestUpload:
         assert res.status_code == 201 and res.json()["height_cm"] == 85
         f = db.add.call_args.args[0]
         assert (f.footprint_w, f.footprint_d, f.height_cm) == (210, 90, 85)
+        assert f.exact_size is True
+
+    def test_invalid_dimensions_never_store_a_file(self, client):
+        for bad in ({"footprint_w": "2000.01"}, {"footprint_d": "0.001"}, {"height_cm": "1001"}):
+            u = _user()
+            _as(u, [_R(_store(u)), _R(0)])
+            with patch("app.routers.seller.upload_file", new=AsyncMock()) as up:
+                assert _upload(client, **bad).status_code == 422
+                up.assert_not_called()
 
     def test_the_height_is_optional(self, client):
         u = _user()
@@ -385,6 +394,16 @@ class TestOwnModels:
             assert getattr(client, call)(f"/api/v1/seller/furniture/{theirs.id}", **kw).status_code == 404
         _as(u, [_R(_store(u)), _R(None)])
         assert client.delete(f"/api/v1/seller/furniture/{uuid.uuid4()}").status_code == 404
+
+    def test_edit_records_three_exact_dimensions_without_changing_moderation(self, client):
+        u = _user()
+        store = _store(u)
+        m = _model(store, status="pending")
+        _as(u, [_R(store), _R(m)])
+        axes = {"footprint_w": 1200.25, "footprint_d": 3.2, "height_cm": 270}
+        res = client.patch(f"/api/v1/seller/furniture/{m.id}", json=axes)
+        assert res.status_code == 200 and m.exact_size and m.status == "pending"
+        assert all(res.json()[k] == v for k, v in axes.items())
 
     def test_edit_changes_price_and_can_hide_an_approved_model(self, client):
         u = _user()
@@ -528,10 +547,10 @@ class TestModeration:
 
 
 class TestFurnitureTypes:
-    """2026-12-12: the seller picks one of 11 furniture types; four are new codes."""
+    """Shared codes for mobile and web."""
 
     def test_new_types_round_trip(self, client):
-        for code in ("oshxona", "bolalar", "ofis", "hammom"):
+        for code in ("oshxona", "bolalar", "ofis", "hammom", "gilam", "parda", "maishiy_texnika", "dekor"):
             u = _user()
             _as(u, [_R(_store(u)), _R(0)])
             with patch("app.routers.seller.upload_file", new=AsyncMock(return_value="furniture/x.glb")):

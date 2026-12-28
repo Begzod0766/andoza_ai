@@ -270,9 +270,9 @@ async def upload_furniture(
     placement: str = Form(default="pol"),
     model_yaw: int = Form(default=0),
     price_uzs: int | None = Form(default=None, ge=0),
-    footprint_w: float | None = Form(default=None, gt=0, le=2000),
-    footprint_d: float | None = Form(default=None, gt=0, le=2000),
-    height_cm: float | None = Form(default=None, gt=0, le=1000),
+    footprint_w: float | None = Form(default=None, ge=0.01, le=2000),
+    footprint_d: float | None = Form(default=None, ge=0.01, le=2000),
+    height_cm: float | None = Form(default=None, ge=0.01, le=1000),
     thumbnail: UploadFile | None = None,
 ) -> SellerFurnitureOut:
     store = await _require_approved_store(db, current_user)
@@ -300,7 +300,7 @@ async def upload_furniture(
             detail="Tasdiqlanmagan modellar ko'p. Avval ular ko'rib chiqilishini kuting",
         )
 
-    glb = await file.read()
+    glb = await file.read(_MAX_GLB_BYTES + 1)
     if not glb:
         raise HTTPException(status_code=400, detail="Bo'sh fayl yuborildi")
     if len(glb) > _MAX_GLB_BYTES:
@@ -353,6 +353,7 @@ async def upload_furniture(
         footprint_w=footprint_w,
         footprint_d=footprint_d,
         height_cm=height_cm,
+        exact_size=all(v is not None for v in (footprint_w, footprint_d, height_cm)),
         status="pending",
         is_active=False,
     )
@@ -412,12 +413,7 @@ async def update_furniture(
     if changes.get("is_active") is True and f.status != "approved":
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Model hali tasdiqlanmagan")
 
-    for field, value in changes.items():
-        if field == "name_uz" and value is not None:
-            value = value.strip()
-        if field == "price_uzs" and value != f.price_uzs:
-            f.price_estimated = False
-        setattr(f, field, value)
+    f.apply_seller_edits(changes)
     await db.flush()
     await db.refresh(f)
     _invalidate_after_commit(db, "furniture:")
