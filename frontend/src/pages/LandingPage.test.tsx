@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { applyLanguage } from "@/i18n";
@@ -41,10 +43,35 @@ describe("landing links", () => {
     expect(footer.getByRole("button", { name: uz.consent.settings })).toBeInTheDocument();
   });
 
-  it("opens the sample room's wallpaper step from «Demoni ko'rish»", () => {
+  it("opens the sample room's wallpaper step from the interactive demo", () => {
     renderPage();
     fireEvent.click(screen.getByRole("button", { name: page.demo }));
     expect(jumpToDemo).toHaveBeenCalled();
+  });
+
+  it("offers both phone stores and the device-aware QR destination, even when arriving via a shared link", () => {
+    renderPage();
+    const app = within(screen.getByRole("region", { name: page.appTitle }));
+    expect(new Set(hrefs(page.appLink))).toEqual(new Set(["#app"]));
+    expect(hrefs(page.appNav)).toEqual(["#app"]);
+    expect(app.getByRole("link", { name: page.qrHint })).toHaveAttribute("href", "/app");
+    const read = (file: string) => readFileSync(resolve(__dirname, "../..", file), "utf8");
+    for (const store of [/App Store/, /Google Play/]) {
+      const url = app.getByRole("link", { name: store }).getAttribute("href")!;
+      expect(url).toMatch(/^https:\/\/(apps\.apple|play\.google)\.com\//);
+      expect(read("public/app.html")).toContain(url);
+      expect(read("nginx.conf")).toContain(url);
+    }
+  });
+
+  it("does not offer the native app for download inside its own WebView", () => {
+    try {
+      const { container } = render(<MemoryRouter initialEntries={["/landing?app=1"]}><LandingPage /></MemoryRouter>);
+      expect(container.querySelector('#app, a[href="#app"]')).toBeNull();
+      expect(container.querySelector(".hero .cta a")).toHaveAttribute("href", "/scan/draw");
+    } finally {
+      sessionStorage.removeItem("andoza.embeddedApp");
+    }
   });
 
   it("points nowhere at the old login placeholder of the prototype", () => {

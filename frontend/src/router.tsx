@@ -13,7 +13,6 @@ import { BrandLoader } from "@/components/BrandLoader";
 import { untilReload } from "@/lib/untilReload";
 import { preloadStudioSky } from "@/lib/preloadStudioSky";
 import { StudioSceneFallback } from "@/pages/studio/three-d/SceneLoadingPill";
-import { LandingIntro } from "@/components/LandingIntro";
 
 // ---------- Auth guard ----------
 
@@ -49,12 +48,8 @@ export function StudioIndexRedirect() {
 function LandingGate() {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   if (isAuthenticated) return <Navigate to="/projects" replace />;
-  return (
-    <>
-      <LandingIntro />
-      {withSuspense(<LandingPage />)}
-    </>
-  );
+  // Use the normal loading screen only until the page is ready to interact with.
+  return withSuspense(<LandingPage />);
 }
 
 // ---------- Loading fallback ----------

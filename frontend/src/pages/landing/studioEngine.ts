@@ -724,8 +724,8 @@ export function startStudio({ root: page, tr, ts, motion }: LandingContext): Stu
     const back = $("#backStage");
     back.textContent = ts("back");
     back.hidden = phase === 0;
-    $("#goStage").textContent = phase === 6 ? tr("replay") : ts("next");
-    const skip = $(".studio-foot a");
+    $("#goStage").hidden = phase === 6;
+    const skip = $('.studio-foot a[href="#features"]');
     skip.textContent = ts("skip");
     skip.hidden = phase === 6;
     board.dataset.phase = String(phase);

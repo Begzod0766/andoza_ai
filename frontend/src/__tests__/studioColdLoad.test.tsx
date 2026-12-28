@@ -43,6 +43,13 @@ describe("nginx.conf", () => {
     expect(block("location / {")).toContain('Cache-Control "no-cache"');
   });
 
+  it("serves the landing route and its trailing slash as HTML while missing frames stay 404", () => {
+    const page = block("location ~ ^/landing/?$");
+    expect(page).toContain("try_files /index.html =404;");
+    expect(page).toContain('Cache-Control "no-cache"');
+    expect(block("location /landing/")).toContain("try_files $uri =404;");
+  });
+
   it("has the Dockerfile write the .gz copies gzip_static serves", () => {
     const dockerfile = readFileSync(resolve(root, "Dockerfile"), "utf8");
     expect(dockerfile).toMatch(/-name '\*\.hdr'.*gzip -9 -k/);
