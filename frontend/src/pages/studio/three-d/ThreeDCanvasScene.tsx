@@ -2,7 +2,8 @@ import { RoomShadowShell } from "@/features/studio/shadowShell";
 import { StudioBasisSupport } from "@/components/studio/StudioBasisSupport";
 import { roomExtents } from "@/lib/roomDims";
 import { siblingLodTier } from "@/lib/siblingRoomView";
-import { constrainedHardware, nextQualityLevel, siblingLoad, studioBudget, visiblePieces } from "./studioQuality";
+import { nextQualityLevel } from "./studioQuality";
+import { useStudioBudget } from "./useStudioBudget";
 import { useRoomStages } from "@/features/studio/useStageView";
 import { drawnAt, type ItemStage } from "@/lib/stageView";
 import { effectiveDesignState } from "@/lib/existingFinish";
@@ -16,7 +17,7 @@ import { RoomSwitchCamera } from "./RoomSwitchCamera";
 import { OpeningLeaves } from "@/components/studio/DoorLeaves";
 import { ViewLockGate } from "./ViewLockGate";
 import { StudioCanvas } from "./StudioCanvas";
-import { DENSE_TOUCH_LOAD, SurfaceQuality } from '@/lib/studioDisplay'
+import { SurfaceQuality } from '@/lib/studioDisplay'
 import type { ThreeEvent } from "@react-three/fiber";
 import {
   OrbitControls,
@@ -249,26 +250,9 @@ export function ThreeDCanvasScene({
     () => (aptRooms ? placedSiblingRooms(aptRooms, room.id, W, D, activeLayoutPos) : []),
     [aptRooms, room.id, W, D, activeLayoutPos],
   );
-  const [declineCount, setDeclineCount] = useState(0);
-  const [touch] = useState(() => typeof window !== "undefined" && !!window.matchMedia?.("(pointer: coarse)")?.matches);
-  const [lowPower] = useState(() => touch && typeof navigator !== "undefined" && constrainedHardware(navigator));
-  const activePieces = useRoomStore((s) => touch ? visiblePieces(s.furniture) + s.lights.length : s.furniture.length);
-  const neighbours = useMemo(
-    () => touch && focusedRoomId !== room.id ? siblingLoad(aptRooms, siblingsPlaced, focusedRoomId) : 0,
-    [touch, focusedRoomId, room.id, aptRooms, siblingsPlaced],
+  const { dpr, contact: showContactShadows, tier, touch, setDeclineCount } = useStudioBudget(
+    room.id, aptRooms, siblingsPlaced, focusedRoomId, glAttempt,
   );
-  const pieces = neighbours + (touch && !isRoomVisible(focusedRoomId, room.id) ? 0 : activePieces);
-  // FocusFade keeps the outgoing meshes mounted for 300 ms. Downshift
-  // immediately but wait for them to disappear before rebuilding materials.
-  const dense = touch && pieces >= DENSE_TOUCH_LOAD;
-  const [wasDense, setWasDense] = useState(dense);
-  useEffect(() => {
-    if (dense === wasDense) return;
-    if (dense) { setWasDense(true); return; }
-    const timer = setTimeout(() => setWasDense(false), 350);
-    return () => clearTimeout(timer);
-  }, [dense, wasDense]);
-  const { dpr, contact: showContactShadows, tier } = studioBudget(touch, pieces, declineCount, lowPower || wasDense, glAttempt);
   const highQuality3d = requestedQuality && showContactShadows;
   const flatPlan = useMemo(
     () => flatRenderPlan({ id: room.id, geometry, offsetXM: 0, offsetZM: 0 }, siblingsPlaced,
