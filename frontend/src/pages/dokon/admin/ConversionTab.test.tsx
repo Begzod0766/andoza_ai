@@ -19,7 +19,7 @@ const synced: StoreReport = {
   overall: [
     { date: interval.since, platform: "ios", downloads: 10 },
     { date: interval.until, platform: "ios", downloads: 21 },
-    { date: interval.until, platform: "android", downloads: 0 },
+    { date: interval.until, platform: "android", downloads: 0, from_console: true },
   ],
   sync: [
     { platform: "ios", status: "ok", reason: null, checked_at: "2026-12-07T21:13:00Z", synced_at: "2026-12-07T21:10:00+00:00" },
@@ -106,6 +106,8 @@ describe("automatic store reports", () => {
     const google = within(overview.getByRole("article", { name: "Google Play" }));
     expect(google.getByText("0")).toBeInTheDocument();
     expect(google.getByText(c.sync.android)).toBeInTheDocument();
+    expect(google.getByText(c.sync.console)).toBeInTheDocument();
+    expect(apple.queryByText(c.sync.console)).toBeNull();
     expect(google.getByText(c.sync.state.partial)).toBeInTheDocument();
     expect(google.getByText(c.sync.reason.access)).toBeInTheDocument();
     expect(within(await metric(c.downloads)).getByText("5")).toBeInTheDocument();

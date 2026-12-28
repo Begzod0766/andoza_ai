@@ -180,13 +180,19 @@ async def test_postgres_confirmed_days_manual_protection_and_independent_status(
         RuntimeError("secret"),
         store_reports.StoreResult({TODAY: 65}, {}, "ok"),
     ]
+    await conn.execute(text(
+        "INSERT INTO store_downloads (date,platform,downloads,from_console) VALUES (:day,'android',3,true)"
+    ), {"day": TODAY})
+    assert (await client.get(PATH)).json()["overall"][0]["from_console"] is True
     for platform in ("ios", "android"):
         await store_downloads._save(conn, platform, store_downloads._pull(platform))
     fixed_days.fetch_store.assert_called_with("android", FIRST, TODAY)
     report = (await client.get(PATH + "?days=90")).json()
     assert report["rows"] == [manual, {**ROW, "downloads": 8}]
     assert report["imported"] == [{"date": ROW["date"], "platform": "ios"}]
-    assert report["overall"] == [{**ROW, "platform": "android"}, {**ROW, "downloads": 52}]
+    assert report["overall"] == [
+        {**ROW, "platform": "android", "from_console": False}, {**ROW, "downloads": 52, "from_console": False},
+    ]
     apple, google = report["sync"]
     assert apple["status"] == "ok" and apple["checked_at"] and apple["synced_at"]
     assert google["status"] == "partial" and google["reason"] == "pending"

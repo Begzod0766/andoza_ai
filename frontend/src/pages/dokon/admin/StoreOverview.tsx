@@ -124,6 +124,9 @@ export function StoreOverview({ report }: { report: StoreReport }) {
               <p className="mt-1 text-xs text-ink-muted">
                 {rows.length ? t("conversion.coverage", { n: rows.length, days: report.days }) : t("conversion.sync.noData")}
               </p>
+              {rows.some(row => row.from_console) && (
+                <p className="mt-2 text-xs leading-relaxed text-ink">{t("conversion.sync.console")}</p>
+              )}
               <div className="mt-3 space-y-1 border-t border-line pt-3 text-xs text-ink-muted">
                 <p className="flex flex-wrap justify-between gap-x-2"><span>{t("conversion.sync.lastCheck")}</span><Timestamp date={store?.checked_at} /></p>
                 <p className="flex flex-wrap justify-between gap-x-2"><span>{t("conversion.sync.lastUpdate")}</span><Timestamp date={store?.synced_at} /></p>

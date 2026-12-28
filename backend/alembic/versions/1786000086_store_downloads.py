@@ -15,6 +15,7 @@ def upgrade() -> None:
         sa.Column("date", sa.Date(), primary_key=True),
         sa.Column("platform", sa.String(7), primary_key=True),
         sa.Column("downloads", sa.Integer(), nullable=False),
+        sa.Column("from_console", sa.Boolean(), nullable=False, server_default=sa.false()),
         sa.CheckConstraint("platform IN ('ios', 'android')", name="ck_store_downloads_platform"),
         sa.CheckConstraint("downloads BETWEEN 0 AND 10000000", name="ck_store_downloads_count"),
     )

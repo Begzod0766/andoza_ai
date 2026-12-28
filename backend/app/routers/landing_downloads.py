@@ -10,7 +10,7 @@ from datetime import date as CalendarDate
 from datetime import datetime
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import delete, select, tuple_
@@ -18,6 +18,7 @@ from sqlalchemy.dialects.postgresql import insert
 
 from app.api.v1.deps import AdminUser, DbSession
 from app.core.cache import get_redis
+from app.i18n.messages import localized
 from app.models.landing_download import PLATFORMS, LandingDownload, StoreDownload, StoreSync, SyncReason, SyncStatus
 from app.services.landing_funnel import WindowDays, date_range
 from app.tasks.store_downloads import enqueue_both
@@ -42,6 +43,10 @@ class DownloadRow(DownloadKey):
     downloads: DownloadCount
 
 
+class OverallRow(DownloadRow):
+    from_console: bool
+
+
 class SyncState(BaseModel):
     platform: Literal["ios", "android"]
     status: SyncStatus
@@ -55,7 +60,7 @@ class DownloadReport(BaseModel):
     since: CalendarDate
     until: CalendarDate
     rows: list[DownloadRow]
-    overall: list[DownloadRow]
+    overall: list[OverallRow]
     imported: list[DownloadKey]
     sync: list[SyncState]
 
@@ -117,7 +122,7 @@ async def get_downloads(
     return DownloadReport(
         days=days, since=since, until=until,
         rows=[DownloadRow.model_validate(row, from_attributes=True) for row in campaign],
-        overall=[DownloadRow.model_validate(row, from_attributes=True) for row in overall],
+        overall=[OverallRow.model_validate(row, from_attributes=True) for row in overall],
         imported=[DownloadKey.model_validate(row, from_attributes=True) for row in campaign if row.imported],
         sync=[_sync_state(p, states.get(p)) for p in PLATFORMS],
     )
@@ -150,7 +155,7 @@ async def save_downloads(body: DownloadChanges, admin: AdminUser, db: DbSession)
 
 
 @router.post("/sync", status_code=202, response_model=dict[str, bool], summary="Queue independent store report refreshes")
-async def queue_downloads(admin: AdminUser) -> dict[str, bool] | JSONResponse:
+async def queue_downloads(admin: AdminUser, request: Request) -> dict[str, bool] | JSONResponse:
     # The same two jobs serve all admins. Fail closed on a Redis outage.
     try:
         allowed = await asyncio.wait_for(
@@ -159,7 +164,9 @@ async def queue_downloads(admin: AdminUser) -> dict[str, bool] | JSONResponse:
     except Exception:
         raise HTTPException(503, "Hisobotlarni hozir yangilab bo'lmaydi.") from None
     if not allowed:
-        return JSONResponse({"detail": "Biroz kuting."}, status_code=429, headers={"Retry-After": str(_COOLDOWN)})
+        return JSONResponse(
+            {"detail": localized(request, "Biroz kuting.")}, status_code=429, headers={"Retry-After": str(_COOLDOWN)},
+        )
     try:
         queued = await asyncio.wait_for(asyncio.to_thread(enqueue_both), timeout=10)
     except Exception:

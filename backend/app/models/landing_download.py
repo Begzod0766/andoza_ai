@@ -38,6 +38,8 @@ class StoreDownload(Base):
     date: Mapped[CalendarDate] = mapped_column(Date, primary_key=True)
     platform: Mapped[str] = mapped_column(String(7), primary_key=True)
     downloads: Mapped[int] = mapped_column(Integer, nullable=False)
+    # A verified Play Console daily snapshot can predate bucket access.
+    from_console: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=false())
 
 
 class StoreSync(Base):

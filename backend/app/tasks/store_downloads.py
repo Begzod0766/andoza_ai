@@ -56,7 +56,7 @@ async def _save(conn: AsyncConnection, platform: str, report: _Snapshot) -> None
     for model, values in ((StoreDownload, report.overall), (LandingDownload, report.landing)):
         if not values:
             continue
-        flags = {"imported": True} if model is LandingDownload else {}
+        flags = {"imported": True} if model is LandingDownload else {"from_console": False}
         stmt = insert(model).values([
             {"date": day, "platform": platform, "downloads": total, **flags}
             for day, total in sorted(values.items())

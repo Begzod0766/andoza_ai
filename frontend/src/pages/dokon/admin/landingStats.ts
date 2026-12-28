@@ -31,7 +31,7 @@ export interface StoreReport extends Period {
   /** Only andoza_landing belongs in the visitor and conversion panels. */
   rows: StoreRow[];
   imported: Pick<StoreRow, "date" | "platform">[];
-  overall: StoreRow[];
+  overall: (StoreRow & { from_console?: boolean })[];
   sync: StoreSync[];
 }
 

@@ -53,6 +53,7 @@
       "ios": "Ilk yuklab olishlar",
       "android": "O‘rnatganlar (kunlik sonlar jami)",
       "noData": "Bu davr uchun ma’lumot yo‘q",
+      "console": "Avtomatik hisobot kelmagan kunlar uchun Play Console’da tekshirilgan yangi foydalanuvchilar soni ko‘rsatilgan.",
       "lastCheck": "Oxirgi tekshiruv",
       "lastUpdate": "Oxirgi yangilanish",
       "refresh": "Do‘konlardan yangilash",

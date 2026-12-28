@@ -53,6 +53,7 @@
       "ios": "First-time downloads",
       "android": "Total daily user installs",
       "noData": "No data for this period",
+      "console": "Days awaiting an automatic report include verified new user counts from Play Console.",
       "lastCheck": "Last checked",
       "lastUpdate": "Last updated",
       "refresh": "Refresh from stores",
