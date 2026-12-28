@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, type RefObject } from "react";
 import { useFrame, type ThreeEvent } from "@react-three/fiber";
-import * as THREE from "three";
+import type * as THREE from "three";
+import { loadingShape } from "./loadingShape";
 
 /** What a piece is drawn as while its model is still loading, in metres. */
 export interface PlaceholderSize { w: number; d: number; h: number }
@@ -30,7 +31,7 @@ export function appearScale(itemId: string, startedAt: number, now: number): num
   }
   return 0.85 + 0.15 * (1 - Math.pow(1 - t, 3));
 }
-const ACCENT = "#5B84F5";
+
 
 /**
  * The size to draw for a piece whose model has not arrived: its catalogue
@@ -41,17 +42,12 @@ export function placeholderSize(w: number | undefined, d: number | undefined, h:
   return { w: ok(w), d: ok(d), h: ok(h) };
 }
 
-/**
- * Stands in for a piece of furniture while its GLB downloads: a see-through
- * box of the piece's real size with a softly pulsing outline, on the spot and
- * at the angle the piece will have. The model replaces it the moment it has
- * loaded. It can be dragged like the model, so placing a piece does not have
- * to wait for the file.
- */
+// Keep the same drag target, angle and footprint until the GLB replaces it.
 export function FurniturePlaceholder({
-  itemId, x, y = 0, z, rotation, size, isDragging, dragPosRef, onPointerDown,
+  itemId, name, x, y = 0, z, rotation, size, isDragging, dragPosRef, onPointerDown,
 }: {
   itemId: string;
+  name: string;
   x: number;
   /** Its bottom above the floor, metres: a hung piece's height (spec 2026-12-02); 0 on the floor. */
   y?: number;
@@ -63,39 +59,24 @@ export function FurniturePlaceholder({
   onPointerDown: (e: ThreeEvent<PointerEvent>) => void;
 }) {
   const groupRef = useRef<THREE.Group>(null);
-  const fillRef = useRef<THREE.MeshBasicMaterial>(null);
-  const lineRef = useRef<THREE.LineBasicMaterial>(null);
-  const edges = useMemo(() => {
-    const box = new THREE.BoxGeometry(size.w, size.h, size.d);
-    const lines = new THREE.EdgesGeometry(box);
-    box.dispose();
-    return lines;
-  }, [size.w, size.h, size.d]);
-  useEffect(() => () => edges.dispose(), [edges]);
-  useEffect(() => markWaited(itemId), [itemId]);
+  const { w, d, h } = size;
+  const shape = useMemo(() => loadingShape(name, { w, d, h }), [name, w, d, h]);
+  useEffect(() => () => shape.dispose(), [shape]);
+  useEffect(() => {
+    if (!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) markWaited(itemId);
+  }, [itemId]);
 
-  useFrame(({ clock, invalidate }) => {
-    const pulse = 0.5 + 0.5 * Math.sin(clock.elapsedTime * 4);
-    if (fillRef.current) fillRef.current.opacity = 0.06 + 0.1 * pulse;
-    if (lineRef.current) lineRef.current.opacity = 0.45 + 0.5 * pulse;
+  useFrame(() => {
     if (isDragging && groupRef.current && dragPosRef.current) {
-      groupRef.current.position.x = dragPosRef.current.x;
-      groupRef.current.position.y = dragPosRef.current.y;
-      groupRef.current.position.z = dragPosRef.current.z;
+      groupRef.current.position.copy(dragPosRef.current);
     }
-    // On a scene that renders on demand the pulse would stop after one frame.
-    invalidate();
   });
 
   return (
     <group ref={groupRef} position={[x, y, z]} rotation={[0, rotation, 0]}>
-      <mesh position={[0, size.h / 2, 0]} onPointerDown={onPointerDown}>
-        <boxGeometry args={[size.w, size.h, size.d]} />
-        <meshBasicMaterial ref={fillRef} color={ACCENT} transparent opacity={0.1} depthWrite={false} />
+      <mesh geometry={shape} onPointerDown={onPointerDown}>
+        <meshStandardMaterial color="#b9bec3" roughness={0.9} transparent opacity={0.73} />
       </mesh>
-      <lineSegments geometry={edges} position={[0, size.h / 2, 0]}>
-        <lineBasicMaterial ref={lineRef} color={ACCENT} transparent opacity={0.8} />
-      </lineSegments>
     </group>
   );
 }

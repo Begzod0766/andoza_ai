@@ -1,23 +1,6 @@
-/**
- * Imported models, reduced to colour.
- *
- * An interior studio loads furniture from wherever the user got it — 3ds Max
- * exports, asset-pack GLBs, a scan someone converted twice. Their PBR setups
- * are written for other renderers and arrive half-broken: a normal map bound
- * into the roughness slot, a metalness of 1 because glTF's `metallicFactor`
- * *defaults* to 1 and the exporter never wrote one, an environment map baked
- * for a studio that is not this one. Under an HDRI a fully metallic surface
- * mirrors the sky, so a chair with a perfectly good wood texture renders as a
- * white blob and the texture is never seen.
- *
- * So: keep the diffuse map, throw away every other map, and neutralise the
- * scalars that turn a surface into a mirror. The model loses relief and
- * reflections it probably never had authored correctly, and gains the one
- * thing it is actually for — its colours.
- *
- * Alpha is deliberately kept. It is not a lighting trick: dropping it turns
- * every leaf, curtain and glass panel into a solid slab.
- */
+/** Keep diffuse-only conversions for untrusted previews. In Studio the
+ * safe base is followed by validation of each authored PBR channel. */
+import { aliasesImage, restoreSurface, type StudioSurface } from './studioSurfaces'
 import * as THREE from 'three'
 
 // Retain a reference for offline capture only. Never put the imported
@@ -83,8 +66,8 @@ export function toDiffuseOnly(m: THREE.Material): THREE.Material {
 
   const c = m.clone()
   const normal = m.normalMap
-  if (normal && normal.channel === 0 && normal.colorSpace === THREE.NoColorSpace &&
-      normal !== m.map && normal !== m.roughnessMap && normal !== m.metalnessMap &&
+  if (normal && normal.colorSpace === THREE.NoColorSpace &&
+      !aliasesImage(normal, m.map, m.roughnessMap, m.metalnessMap, m.aoMap, m.emissiveMap, m.alphaMap) &&
       m.normalMapType === THREE.TangentSpaceNormalMap && m.normalScale.length() <= 3) {
     relief.set(c, normal)
   }
@@ -142,19 +125,13 @@ export function applyDiffuseOnly(root: THREE.Object3D): void {
 }
 
 /** Keep the import safeguards, with restrained relief in the interactive viewer. */
-export function toStudioMaterial(source: THREE.Material): THREE.Material {
+export function toStudioMaterial(source: THREE.Material, options: StudioSurface = {}): THREE.Material {
   const mat = toDiffuseOnly(source)
   if (!(source instanceof THREE.MeshStandardMaterial && mat instanceof THREE.MeshStandardMaterial)) return mat
   const normal = reliefForCapture(mat)
   if (normal) {
     mat.normalMap = normal
     mat.normalScale.copy(source.normalScale).multiplyScalar(0.45)
-  }
-  const ao = source.aoMap
-  if (ao && ao.channel === 0 && ao.colorSpace === THREE.NoColorSpace &&
-      ao !== source.map && ao !== source.normalMap && Number.isFinite(source.aoMapIntensity)) {
-    mat.aoMap = ao
-    mat.aoMapIntensity = THREE.MathUtils.clamp(source.aoMapIntensity, 0, 0.32)
   }
   if (source instanceof THREE.MeshPhysicalMaterial && mat instanceof THREE.MeshPhysicalMaterial && source.sheen > 0) {
     // Some velvets encode their hue almost entirely in the grazing sheen.
@@ -168,5 +145,18 @@ export function toStudioMaterial(source: THREE.Material): THREE.Material {
     mat.sheen = Math.min(0.55, source.sheen)
     mat.sheenRoughness = 0.8
   }
+  restoreSurface(source, mat, options)
+  if (!mat.normalMap) relief.delete(mat)
   return mat
+}
+
+// R3F primitives don't own their material clones. The geometries and texture
+// objects belong to the GLTF cache and must survive a change in quality.
+export function releaseStudioSurfaces(root: THREE.Object3D) {
+  root.traverse(child => {
+    if (!(child instanceof THREE.Mesh)) return
+    for (const mat of Array.isArray(child.material) ? child.material : [child.material]) {
+      if (mat instanceof THREE.MeshStandardMaterial) mat.dispose()
+    }
+  })
 }

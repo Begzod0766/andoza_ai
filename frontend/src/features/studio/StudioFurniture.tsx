@@ -12,11 +12,11 @@ import { furnitureObstacles } from './furnitureObstacles'
 import { isHidden, ownedStatus, type OwnedStatus } from '@/lib/ownedItems'
 import { useRoomKind, useRoomStages } from '@/features/studio/useStageView'
 import { drawnAt, furnitureStage } from '@/lib/stageView'
-import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useContext, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
 import { Html, useGLTF } from "@react-three/drei";
 import { withOriginalFallback } from "@/lib/modelFallback";
-import { ModelErrorBoundary } from "./ModelErrorBoundary";
+import { FurnitureLoadBoundary } from "./FurnitureLoadBoundary";
 import { FurniturePlaceholder, appearScale, placeholderSize, type PlaceholderSize } from "./FurniturePlaceholder";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import { useRoomStore } from "@/store/roomStore";
@@ -49,7 +49,10 @@ import {
 import { saveModelToDb, arrayBufferToBlobUrl } from "@/lib/modelDb";
 import { nanoid } from "nanoid";
 import * as THREE from "three";
-import { toStudioMaterial } from "@/lib/modelMaterials";
+import { SurfaceQuality } from '@/lib/studioDisplay'
+import type { SurfaceTier } from '@/lib/studioSurfaces'
+import { finishDiningSet, applyColorOverrides } from "@/lib/diningSetFinish";
+import { toStudioMaterial, releaseStudioSurfaces } from "@/lib/modelMaterials";
 import { ceilingFitScale } from "@/lib/modelSize"
 import { inferRole } from "@/lib/furnitureRole"
 import { wallHungShiftM } from "@/lib/bathroomBoxes"
@@ -71,6 +74,7 @@ import { ceilingElevationMm, hungDragPose, hungDrawnPose, isHung, isOnCeiling, w
 
 type AnyFurnitureEntry = {
   id: string
+  name?: string
   modelPath: string
   scale: number
   sizeM: { w: number; d: number; h: number }
@@ -108,8 +112,6 @@ function useFurnitureEntry(furnitureId: string): AnyFurnitureEntry | undefined {
 /** Most parts detailed in the import diagnostic — see the note in prepareMesh. */
 const REPORT_LIMIT = 40
 
-/** Set shadows on every mesh + strip its materials down to colour.
- *  Preserves single-vs-array structure. */
 /**
  * Where a model's root goes, in its own parent's frame (inside the yaw and the scale), so that the
  * middle of its footprint stands on the placement point rather than the GLB's own origin.
@@ -131,18 +133,16 @@ export function footprintCentredRoot(root: THREE.Object3D, box: THREE.Box3): [nu
   ]
 }
 
-function prepareMesh(obj: THREE.Object3D, debugLabel?: string) {
+function prepareMesh(obj: THREE.Object3D, tier: SurfaceTier, model: string, debugLabel?: string) {
   const report: Record<string, unknown>[] = []
   let parts = 0
   obj.traverse((child) => {
     if (!(child instanceof THREE.Mesh)) return
     child.castShadow = true
     child.receiveShadow = true
-    if (Array.isArray(child.material)) {
-      child.material = child.material.map(toStudioMaterial)
-    } else {
-      child.material = toStudioMaterial(child.material as THREE.Material)
-    }
+    const prepare = (m: THREE.Material) => toStudioMaterial(m, { geometry: child.geometry, tier, model })
+    child.material = Array.isArray(child.material) ? child.material.map(prepare) : prepare(child.material)
+    if (model === 'boconcept_hauge_table') finishDiningSet(child)
     if (!import.meta.env.DEV || !debugLabel) return
     parts += 1
     // Collect a sample only. An imported model can carry thousands of parts
@@ -179,24 +179,6 @@ function prepareMesh(obj: THREE.Object3D, debugLabel?: string) {
   }
 }
 
-/** Apply per-material color tints. Uses '*' as wildcard for all materials. */
-function applyColorOverrides(obj: THREE.Object3D, overrides: Record<string, string>) {
-  const wildcard = overrides['*']
-  obj.traverse((child) => {
-    if (!(child instanceof THREE.Mesh)) return
-    const mats = Array.isArray(child.material) ? child.material : [child.material]
-    mats.forEach((m) => {
-      if (!(m instanceof THREE.MeshStandardMaterial)) return
-      const named = overrides[m.name]
-      if (named) m.color.set(named)
-      // A wildcard tint multiplies into the texture, so applying the default
-      // white to a mapped material is a no-op at best — and a way to wash a
-      // model out at worst. Named overrides stay explicit and still apply.
-      else if (wildcard && !m.map) m.color.set(wildcard)
-    })
-  })
-}
-
 // ─── Placed furniture renderer ────────────────────────────────────────────────
 
 /**
@@ -230,21 +212,19 @@ export function FurnitureItem({ item }: { item: PlacedFurniture }) {
   const entry = useFurnitureEntry(item.furniture_id)
   const shift = useDrawnShift(item)
   const modelPath = entry?.modelPath ?? ''
-  const { scene } = useGLTF(modelPath || '/models/table_boconcept_hauge.glb', true, true, withOriginalFallback)
-  // Only user-imported models are worth reporting on — catalog GLBs are known good
+  const { scene } = useGLTF(modelPath || '/models/table_boconcept_hauge.glb', '/draco/gltf165/', true, withOriginalFallback)
   const debugLabel = entry && 'blobId' in entry ? entry.id : undefined
-  // Depends on `debugLabel` (a string), NOT on `entry` (an object): the clone's
-  // own identity has to survive an ordinary re-render, or react-three-fiber
-  // reconstructs the <primitive> around a new object and the model loses the
-  // click that keeps a tap from falling through to the wall behind it. See
-  // lib/furnitureEntry.ts for the bug that came of it.
+  // Keys must be stable across store updates to preserve the picked primitive.
+  const tier = useContext(SurfaceQuality)
+  const materialHint = item.furniture_id === 'boconcept_hauge_table' ? item.furniture_id : entry?.name ?? item.name ?? ''
   const cloned = useMemo(() => {
     const c = scene.clone(true)
     applyHiddenParts(c, item.hiddenParts)
-    prepareMesh(c, debugLabel)
+    prepareMesh(c, tier, materialHint, debugLabel)
     return c
-  }, [scene, debugLabel, item.hiddenParts]);
+  }, [scene, tier, materialHint, debugLabel, item.hiddenParts]);
 
+  useEffect(() => () => releaseStudioSurfaces(cloned), [cloned])
   // Compute bottom offset ONCE per clone, before R3F touches the object's position.
   // Storing scale-independent value so it stays correct when scaleOverride changes.
   const { bounds, yOffUnit, rawHeight, rootAt, rawW, rawD } = useMemo(() => {
@@ -268,7 +248,6 @@ export function FurnitureItem({ item }: { item: PlacedFurniture }) {
   }, [entry, cloned, bounds])
 
   useLayoutEffect(() => {
-    if (!item.colorOverrides || Object.keys(item.colorOverrides).length === 0) return
     applyColorOverrides(cloned, item.colorOverrides)
   }, [cloned, item.colorOverrides])
 
@@ -374,20 +353,18 @@ export function DraggableFurnitureItem({
   const entry = useFurnitureEntry(item.furniture_id)
   const shift = useDrawnShift(item)
   const modelPath = entry?.modelPath ?? ''
-  const { scene } = useGLTF(modelPath || '/models/table_boconcept_hauge.glb', true, true, withOriginalFallback)
-  // Only user-imported models are worth reporting on — catalog GLBs are known good
+  const { scene } = useGLTF(modelPath || '/models/table_boconcept_hauge.glb', '/draco/gltf165/', true, withOriginalFallback)
   const debugLabel = entry && 'blobId' in entry ? entry.id : undefined
-  // Depends on `debugLabel` (a string), NOT on `entry` (an object): the clone's
-  // own identity has to survive an ordinary re-render, or react-three-fiber
-  // reconstructs the <primitive> around a new object and the model loses the
-  // click that keeps a tap from falling through to the wall behind it. See
-  // lib/furnitureEntry.ts for the bug that came of it.
+  // Keys must be stable across store updates to preserve the picked primitive.
+  const tier = useContext(SurfaceQuality)
+  const materialHint = item.furniture_id === 'boconcept_hauge_table' ? item.furniture_id : entry?.name ?? item.name ?? ''
   const cloned = useMemo(() => {
     const c = scene.clone(true)
     applyHiddenParts(c, item.hiddenParts)
-    prepareMesh(c, debugLabel)
+    prepareMesh(c, tier, materialHint, debugLabel)
     return c
-  }, [scene, debugLabel, item.hiddenParts])
+  }, [scene, tier, materialHint, debugLabel, item.hiddenParts])
+  useEffect(() => () => releaseStudioSurfaces(cloned), [cloned])
   const groupRef = useRef<THREE.Group>(null)
   /** The node that carries the placement's rotation and scale — the live
    *  rotate/scale drag writes to it. The model's own yaw sits on a group
@@ -445,7 +422,7 @@ export function DraggableFurnitureItem({
       const id = nanoid()
       await saveModelToDb(id, buffer)
       const path = arrayBufferToBlobUrl(buffer)
-      useGLTF.preload(path)
+      useGLTF.preload(path, '/draco/gltf165/', true, withOriginalFallback)
       const store = useRoomStore.getState()
       store.addUserFurniture({
         id,
@@ -518,7 +495,6 @@ export function DraggableFurnitureItem({
   }, [item.id, geomHW, geomHD, geomHH, entry, baseScale, effScale, item.scaleOverride, item.lengthCm, onFootprint])
 
   useLayoutEffect(() => {
-    if (!item.colorOverrides || Object.keys(item.colorOverrides).length === 0) return
     applyColorOverrides(cloned, item.colorOverrides)
   }, [cloned, item.colorOverrides])
 
@@ -1398,24 +1374,24 @@ export function DraggableFurnitureModels({
           made it fall through to the catalog fallback model below, leaving a
           phantom table set standing where the deleted furniture had been. */}
       {furniture.filter((item) => !!resolveEntry(item.furniture_id) && drawnHere(item) && !isHidden(item)).map((item) => {
-        // The loading box: drawn while the model loads, and in its place if it will not load.
+        const entry = resolveEntry(item.furniture_id)!
+        const size = loadingSize(item)
         const box = (
           <FurniturePlaceholder
+            name={item.furniture_id === 'boconcept_hauge_table' ? item.furniture_id : entry.name ?? item.name ?? ''}
             itemId={item.id}
             x={item.x / 1000}
-            y={hungY(item, loadingSize(item).h, useRoomStore.getState().ceilingHeight)}
+            y={hungY(item, size.h, useRoomStore.getState().ceilingHeight)}
             z={item.y / 1000}
             rotation={item.rotation}
-            size={loadingSize(item)}
+            size={size}
             isDragging={draggingId === item.id}
             dragPosRef={dragPosRef}
             onPointerDown={(e) => startDragFromMesh(item, e)}
           />
         )
         return (
-          // One piece's model failing (a 404) draws its box; it no longer takes the scene down.
-          <ModelErrorBoundary key={item.id} resetKey={resolveEntry(item.furniture_id)?.modelPath ?? null} fallback={box}>
-            <Suspense fallback={box}>
+          <FurnitureLoadBoundary key={item.id} url={entry.modelPath} fallback={box}>
               <DraggableFurnitureItem
                 roomSize={roomBounds}
                 item={item}
@@ -1434,8 +1410,7 @@ export function DraggableFurnitureModels({
                 onTurn={toolMode === 'select' || item.tabletop || isHung(item) ? undefined : () => turnBy(item.id)}
                 onOwnedChoice={item.owned ? ownedChoiceHandler(item.id, onReplaceOwned, onDeselect) : undefined}
               />
-            </Suspense>
-          </ModelErrorBoundary>
+          </FurnitureLoadBoundary>
         )
       })}
       {floorShadows && furniture.length > 0 && <FloorShadows capacity={furniture.length} bounds={roomBounds} />}

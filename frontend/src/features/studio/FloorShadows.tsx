@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef } from 'react'
-import type { RoomBounds } from '@/lib/furnitureBounds'
-import { useFrame } from '@react-three/fiber'
-import { DataTexture, InstancedMesh, LinearFilter, Matrix4, RedFormat, Vector2, type Object3D } from 'three'
+import { roomBoundsFromGeometry, type RoomBounds } from '@/lib/furnitureBounds'
+import { useRoomStore, type RoomGeometry } from '@/store/roomStore'
+import { createContactMap, contactPivots } from './contactMap'
+import { useFrame, useThree } from '@react-three/fiber'
+import { DataTexture, InstancedMesh, LinearFilter, Matrix4, type Mesh, RedFormat, Vector2, type Object3D } from 'three'
 
 // PatternFloor sits at -4 mm and is 10 mm thick. Allow 2 mm above its
 // finished surface so depth testing keeps the shadow visible on planks too.
@@ -80,7 +82,7 @@ export function shadowMask({ outline, W, D }: RoomBounds) {
 
 // One transparent draw, no depth camera or blur targets on the low-cost path.
 // Use metres for feathering so the short and long edges of a sofa look alike.
-export function FloorShadows({ capacity, bounds }: { capacity: number; bounds: RoomBounds }) {
+function DenseShadows({ capacity, bounds }: { capacity: number; bounds: RoomBounds }) {
   const mesh = useRef<InstancedMesh>(null)
   const matrix = useMemo(() => new Matrix4(), [])
   const mask = useMemo(() => shadowMask(bounds), [bounds])
@@ -116,14 +118,107 @@ export function FloorShadows({ capacity, bounds }: { capacity: number; bounds: R
           void main() {
             vec2 q = abs(point) - halfCore;
             float distanceToEdge = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - 0.7;
-            float fade = 1.0 - smoothstep(-1.55, 1.0, distanceToEdge);
+            float closeOcclusion = 1.0 - smoothstep(-2.15, 1.0, distanceToEdge);
+            float broad = 1.0 - smoothstep(0.24, 1.0, length(point / (halfCore + 1.7)));
+            float fade = 0.5 * closeOcclusion + 0.5 * broad;
             vec2 inset = roomHalf - abs(roomPoint);
             fade *= smoothstep(0.0, 0.035, min(inset.x, inset.y));
             ${mask ? 'fade *= smoothstep(0.5, 1.0, texture2D(roomMask, roomPoint / (2.0 * roomHalf) + 0.5).r);' : ''}
-            gl_FragColor = vec4(0.018, 0.012, 0.008, 0.28 * fade);
+            gl_FragColor = vec4(0.018, 0.012, 0.008, 0.38 * fade);
           }
         `}
       />
     </instancedMesh>
   )
+}
+
+// A single floor draw on steady frames. Only a changed model or pose
+// reprojects geometry. No dependence on the view camera or scene lighting.
+function GroundContacts({ bounds, sceneWide, composer }: {
+  bounds: RoomBounds; sceneWide?: boolean; composer?: boolean
+}) {
+  const surface = useRef<Mesh>(null)
+  const furniture = useRef<Object3D | null>(null)
+  const width = bounds.W / 1000, depth = bounds.D / 1000
+  const mobile = !sceneWide || !!window.matchMedia?.('(pointer: coarse)').matches
+  const pass = useMemo(() => createContactMap(width, depth, mobile), [width, depth, mobile])
+  const mask = useMemo(() => shadowMask(bounds), [bounds])
+  const tracking = useMemo(contactPivots, [pass])
+  const stale = useRef(true)
+  const failed = useRef(false)
+  const gl = useThree(state => state.gl)
+  useEffect(() => {
+    const refresh = () => { stale.current = true; failed.current = false }
+    refresh()
+    gl.domElement.addEventListener('webglcontextrestored', refresh)
+    return () => {
+      gl.domElement.removeEventListener('webglcontextrestored', refresh)
+      pass.dispose()
+    }
+  }, [gl, pass])
+  useEffect(() => () => { mask?.dispose() }, [mask])
+  const uniforms = useMemo(() => ({
+    contact: { value: pass.texture }, outline: { value: mask }, opacity: { value: composer ? 1.12 : 1.0 },
+  }), [pass, mask, composer])
+  useFrame(({ scene }) => {
+    const mesh = surface.current
+    if (!mesh?.parent || failed.current) return
+    if (!sceneWide) furniture.current = mesh.parent
+    // In the full scene the shell and editable furniture are sibling groups.
+    // Find that group once, then inspect only its immediate children.
+    else if (!furniture.current?.parent) {
+      furniture.current = null
+      scene.traverseVisible(node => {
+        if (!furniture.current && node.userData.renderItemId) furniture.current = node.parent
+      })
+    }
+    const items = furniture.current
+    const changed = items && tracking.changed(items)
+    mesh.visible = !!items && tracking.pivots.length > 0
+    if (!mesh.visible || (!changed && !stale.current)) return
+    try {
+      pass.draw(gl, mesh.parent, tracking.pivots)
+      stale.current = false
+    } catch (error) {
+      mesh.visible = false
+      failed.current = true
+      console.warn('Studio floor contacts unavailable', error)
+    }
+  })
+  return <mesh ref={surface} position={[0, SHADOW_HEIGHT, 0]} rotation={[-Math.PI / 2, 0, 0]} raycast={() => {}}>
+    <planeGeometry args={[width, depth]} />
+    <shaderMaterial key={mask ? 'polygon' : 'rectangle'} uniforms={uniforms} transparent depthWrite={false} toneMapped={false}
+      vertexShader={`
+        varying vec2 at;
+        void main() {
+          at = vec2(uv.x, 1.0 - uv.y);
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
+        }`}
+      fragmentShader={`
+        uniform sampler2D contact;
+        uniform float opacity;
+        ${mask ? 'uniform sampler2D outline;' : ''}
+        varying vec2 at;
+        void main() {
+          vec2 ao = texture2D(contact, at).rg;
+          float shadow = dot(ao, vec2(0.49, 0.385)) * opacity;
+          ${mask ? 'shadow *= smoothstep(0.5, 1.0, texture2D(outline, at).r);' : ''}
+          gl_FragColor = vec4(0.025, 0.019, 0.015, shadow);
+        }`}
+    />
+  </mesh>
+}
+
+export function RoomContacts({ geometry, W, D, composer }: {
+  geometry: RoomGeometry; W: number; D: number; composer?: boolean
+}) {
+  const count = useRoomStore(s => s.furniture.length)
+  const bounds = useMemo(() => roomBoundsFromGeometry(geometry, { W, D }), [geometry, W, D])
+  return count > 0 ? <GroundContacts bounds={bounds} sceneWide composer={composer} /> : null
+}
+
+export function FloorShadows({ capacity, bounds }: { capacity: number; bounds: RoomBounds }) {
+  return capacity >= 16
+    ? <DenseShadows capacity={capacity} bounds={bounds} />
+    : <GroundContacts bounds={bounds} />
 }

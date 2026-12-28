@@ -1,5 +1,13 @@
 # 3D Studio rendering checks
 
+## Live Studio quality
+
+Studio opens directly into a single live 3D room. It validates glTF maps, restores authored material channels and adds relief on identified surfaces without a normal map. Single rooms use window lights and a filtered reflection of the room on glossy materials. The reflection uses a single box-projected probe with 64 pixels per face on touch screens and 128 elsewhere. Irregular rooms can show approximate reflections. The probe is disabled in plan, panorama and apartment overview.
+
+The graphics budget adapts automatically to the device, scene size and sustained GPU pressure. Check contact shadows when moving furniture, and ensure the couch and dining set retain their dimensions, hidden parts and chosen colours after a reload. The versioned Draco directory contains a matched glTF decoder from Three r165. For mobile wall texture checks see [Studio textures](STUDIO_TEXTURES.md).
+
+Compare the scene with the ordinary camera screenshot. The AI render should still show the credit label. Viewing or editing a room never submits a generation request.
+
 ## Renderer comparison
 
 Run the isolated fixture from `frontend` with the project dependencies and a Playwright browser installed.

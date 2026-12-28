@@ -1,3 +1,4 @@
+import { surfaceBudget } from '@/lib/studioDisplay'
 import { studioBudget } from "./three-d/studioQuality";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useDropHiddenSelection } from './three-d/useDropHiddenSelection';
@@ -251,9 +252,6 @@ export default function ThreeDPage() {
   const tourFloorAnchorRef = useRef<HTMLDivElement | null>(null);
   const tourHandAnchors = useMemo(() => ({ wall: tourWallAnchorRef, floor: tourFloorAnchorRef }), []);
   useRoomThumbnailCapture(glCanvasRef, room.id);
-  // Manual "Skrinshot" export — same glCanvasRef/preserveDrawingBuffer setup
-  // as the thumbnail capture above, but PNG (lossless) and downloaded to the
-
   const {
     selectedFurId, setSelectedFurId, selectedFurIdRef,
     selectedPart, setSelectedPart, selectedPartRef,
@@ -819,12 +817,13 @@ export default function ThreeDPage() {
             W={W}
             D={D}
             H={H}
-            highQuality3d={highQuality3d}
+            highQuality3d={highQuality3d && declineCount < 2 && !glAttempt}
+            tier={surfaceBudget(touch, pieces, declineCount, glAttempt)}
             room={room}
             geometry={geometry}
             designState={designState}
             showContactShadows={showContactShadows}
-            useComposer={useComposer}
+            useComposer={useComposer && !glAttempt}
             lightsOn={lightsOn}
             cutaway="off"
             selectedWall={selectedWall}

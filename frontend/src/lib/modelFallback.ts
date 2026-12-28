@@ -1,3 +1,5 @@
+import { studioBasis } from './studioBasis'
+
 /**
  * A catalog model is served as its compressed copy (`….opt.glb`, backend app/core/model_files)
  * once one is recorded. Should that copy be missing (deleted, a storage hiccup), its 404 made the
@@ -27,6 +29,12 @@ const patched = new WeakSet<object>()
  * missing `.opt.glb` to its original. Patches a loader once, however often it is handed in.
  */
 export function withOriginalFallback(loader: { load: LoadFn }): void {
+  // drei reuses a loader. It may have been warmed before a renderer was
+  // available, so bind texture support even on an already patched loader.
+  const basis = studioBasis()
+  if (basis && 'setKTX2Loader' in loader && typeof loader.setKTX2Loader === 'function') {
+    loader.setKTX2Loader(basis)
+  }
   if (patched.has(loader)) return
   patched.add(loader)
   const load = loader.load.bind(loader) as LoadFn

@@ -4,7 +4,8 @@ import * as React from "react";
 import { useTranslation } from "react-i18next";
 import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useFrame, type ThreeEvent } from "@react-three/fiber";
-import { Html, ContactShadows } from "@react-three/drei";
+import { Html } from "@react-three/drei";
+import { RoomContacts } from "@/features/studio/FloorShadows";
 import * as THREE from "three";
 import { useRoomStore, resolveWallCovering, resolveWallPanel } from "@/store/roomStore";
 import type { DesignState, RoomGeometry, WallElement } from "@/store/roomStore";
@@ -1128,18 +1129,7 @@ export const RoomScene = memo(function RoomScene({
         <CeilingLights width={W} depth={D} height={H} lightsOn={lightsOn} highQuality={highQuality} />
       )}
 
-      {/* Ground contact shadows for furniture grounding */}
-      {showContactShadows && (
-        <ContactShadows
-          position={[0, 0.005, 0]}
-          opacity={composerActive ? 0.42 : 0.56}
-          scale={Math.max(W, D) * 1.4}
-          blur={Math.max(0.55, Math.min(2, 9 / Math.max(W, D)))}
-          far={2}
-          resolution={512}
-          color="#000000"
-        />
-      )}
+      {showContactShadows && <RoomContacts geometry={geometry} W={W} D={D} composer={composerActive} />}
     </group>
   );
 });

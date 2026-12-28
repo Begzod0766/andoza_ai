@@ -1,3 +1,4 @@
+import { useModelLoads } from "@/features/studio/modelLoads";
 import { useRef } from "react";
 import { useProgress } from "@react-three/drei";
 import { SceneLoadingPill } from "./SceneLoadingPill";
@@ -23,10 +24,13 @@ export function monotonicProgress(shown: number, progress: number, visible: bool
  */
 export function SceneLoadingOverlay({ drawn = true }: { drawn?: boolean }) {
   const { active, progress } = useProgress();
-  const visible = active || !drawn;
+  const items = useModelLoads(s => s.items);
+  const visible = active || !drawn || items.size > 0;
   const shown = useRef(0);
   // Pure in the inputs and idempotent, so a render that is thrown away does no harm.
   shown.current = monotonicProgress(shown.current, active ? progress : 0, visible);
   if (!visible) return null;
-  return <SceneLoadingPill progress={shown.current} />;
+  const retries = [...items.values()].filter((retry): retry is () => void => !!retry);
+  return <SceneLoadingPill progress={shown.current} drawn={drawn}
+    remaining={items.size - retries.length} retries={retries} />;
 }

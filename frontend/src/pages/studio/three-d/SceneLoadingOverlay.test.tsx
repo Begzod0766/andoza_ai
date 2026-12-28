@@ -1,9 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 
 const progress = vi.hoisted(() => ({ value: { active: false, progress: 0 } }));
 vi.mock("@react-three/drei", () => ({ useProgress: () => progress.value }));
 
+import { trackModel } from "@/features/studio/modelLoads";
 import { SceneLoadingOverlay } from "./SceneLoadingOverlay";
 
 beforeEach(() => {
@@ -87,4 +88,28 @@ describe("monotonicProgress", () => {
     expect(monotonicProgress(40, 70, true)).toBe(70);
     expect(monotonicProgress(70, 100, false)).toBe(0);
   });
+});
+
+it("counts mounted furniture, offers retry for failures only and clears the overlay", () => {
+  render(<SceneLoadingOverlay drawn />);
+  const retry = vi.fn();
+  let finish!: () => void, unmount!: () => void;
+  act(() => {
+    finish = trackModel();
+    unmount = trackModel(retry);
+  });
+  expect(screen.getByRole('status')).toHaveTextContent('1 ta buyum yuklanmoqda');
+  expect(screen.queryByRole('button')).toBeNull();
+  act(() => finish());
+  expect(screen.getByRole('status')).toHaveTextContent('1 ta buyum yuklanmadi');
+  fireEvent.click(screen.getByRole('button', { name: 'Qayta urinish' }));
+  expect(retry).toHaveBeenCalledOnce();
+  act(() => unmount());
+  expect(screen.queryByRole('status')).toBeNull();
+});
+
+it('does not show completion before the first frame is ready', () => {
+  progress.value = { active: true, progress: 99.9 };
+  render(<SceneLoadingOverlay drawn={false} />);
+  expect(screen.getByRole('status')).toHaveTextContent('99%');
 });

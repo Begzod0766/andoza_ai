@@ -505,7 +505,7 @@ export const Ceiling = memo(function Ceiling({
 
   return (
     <group onClick={onClick}>
-      <mesh ref={meshRef} position={[0, H, 0]} rotation={[Math.PI / 2, 0, 0]} castShadow>
+      <mesh ref={meshRef} userData={{ roomCeiling: true }} position={[0, H, 0]} rotation={[Math.PI / 2, 0, 0]} castShadow>
         <planeGeometry args={[W + 2 * T, D + 2 * T]} />
         <meshStandardMaterial
           color={resolved.color}

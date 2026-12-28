@@ -1,11 +1,12 @@
 import { RoomShadowShell } from "@/features/studio/shadowShell";
+import { StudioBasisSupport } from "@/components/studio/StudioBasisSupport";
 import { roomExtents } from "@/lib/roomDims";
 import { siblingLodTier } from "@/lib/siblingRoomView";
 import { nextQualityLevel } from "./studioQuality";
 import { useRoomStages } from "@/features/studio/useStageView";
 import { drawnAt, type ItemStage } from "@/lib/stageView";
 import { effectiveDesignState } from "@/lib/existingFinish";
-import { Suspense, useEffect, useMemo, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
 import { CameraRefBridge } from "./RoomSlide";
 import { flatBoxOf, flatBounds, flatOutlineOf, overlappingRooms } from "@/lib/flatBoxes";
 import { type RoomBox } from "@/lib/slideRoom";
@@ -15,6 +16,8 @@ import { RoomSwitchCamera } from "./RoomSwitchCamera";
 import { OpeningLeaves } from "@/components/studio/DoorLeaves";
 import { ViewLockGate } from "./ViewLockGate";
 import { StudioCanvas } from "./StudioCanvas";
+import { SurfaceQuality } from '@/lib/studioDisplay'
+import type { SurfaceTier } from '@/lib/studioSurfaces'
 import type { ThreeEvent } from "@react-three/fiber";
 import {
   OrbitControls,
@@ -94,10 +97,12 @@ import { SceneLoadingOverlay } from "./SceneLoadingOverlay";
  * postprocessing. Split out of ThreeDPage.tsx — see that file's header
  * comment for the full picture.
  */
+const RoomSurfaceLighting = lazy(() => import('./RoomSurfaceLighting'))
+
 export function ThreeDCanvasScene({
   glAttempt, setGlAttempt,
   initCam, dpr, glCanvasRef, onPointerMissed,
-  topView, sceneLightOn, sun, W, D, H, highQuality3d,
+  topView, sceneLightOn, sun, W, D, H, highQuality3d, tier = "standard",
   room, geometry, designState,
   showContactShadows, useComposer, lightsOn, cutaway,
   selectedWall, focusSurface, holdBind, panorama, onPanoramaCaptured,
@@ -128,6 +133,7 @@ export function ThreeDCanvasScene({
   sun: SunState;
   W: number; D: number; H: number;
   highQuality3d: boolean;
+  tier?: SurfaceTier;
   room: Room;
   geometry: RoomGeometry;
   designState: DesignState;
@@ -449,8 +455,8 @@ export function ThreeDCanvasScene({
       onPointerMissed={() => { tapNote("r3f-missed", "a click hit nothing: selections cleared"); onPointerMissed(); }}
       dpr={glAttempt === 0 ? dpr : 1}
     >
-      {/* The lamps wear the daylight gain beside the calibrated daylight rig and their
-          full strength when they are the only light (see ./lampGain). */}
+      <SurfaceQuality.Provider value={tier}>
+      <StudioBasisSupport />
       <LampGainContext.Provider value={sceneLightOn ? ROOM_DAYLIGHT_LAMP_GAIN : 1}>
       <KeepAutoClear />
       <DevSceneHandle />
@@ -461,12 +467,7 @@ export function ThreeDCanvasScene({
           there is no daylight at all, so the dark fill still stands in for
           one. */}
       {!sceneLightOn && <color attach="background" args={["#14171F"]} />}
-      {/* Fog matches the background, or distance reads as a halo against it —
-          a white fog under the moonrise sky would hang a bright grey veil
-          across a night room, which is why MOONRISE_FOG_COLOR is derived from
-          the same horizon radiance the backdrop is drawn from rather than
-          written down next to it. It relaxes in top view, where the camera
-          legitimately sits far back. */}
+      {/* Match the background radiance at the horizon. */}
       <fog
         attach="fog"
         args={[sceneLightOn ? MOONRISE_FOG_COLOR : "#14171F", fogNear, fogFar]}
@@ -502,16 +503,7 @@ export function ThreeDCanvasScene({
       <Suspense fallback={null}>
         {sceneLightOn && (
           <>
-            {/* `skyPinnedSun` is why the sun is aimed here and not in
-                ThreeDPage, where the SunState is built: it must be pinned to
-                the sky's own light source exactly where that sky is mounted,
-                and only here. The walkthrough and the shared-room view run the
-                same SceneLighting under two other HDRIs, so their suns still
-                follow the clock and have to. See lib/skyPinnedSun.ts — it
-                replaces the clock's sun with the one the photograph has, and
-                is a one-line revert. SUN_INTENSITY is the overhead peak the
-                air at the moon's altitude takes its cut from, so that knob
-                still means what it says. */}
+            {/* Pin the sun to this scene's HDRI. Walkthrough and shared views use their own clocks. */}
             <SceneLighting
               gain={STUDIO_DAYLIGHT_GAIN}
               width={W}
@@ -523,14 +515,7 @@ export function ThreeDCanvasScene({
               shadowOffset={activeShadowOffset}
               sun={skyPinnedSun(sun, SUN_INTENSITY)}
             />
-            {/* The user's moonrise sky, in place of the flat white backdrop
-                that stood behind the room before it. It owns scene.background
-                and scene.environment both, at two different exposures; the sun
-                above now points at the moon in it, so the shadows agree with
-                the glow the user can see through the window — and takes its
-                strength and its warmth from that altitude too, because a
-                photograph is one moment and a sun pinned to it cannot keep
-                moving through the day. */}
+
             <MoonriseSky />
           </>
         )}
@@ -867,7 +852,11 @@ export function ThreeDCanvasScene({
             frame is the first one with the room drawn. */}
         <FirstFrame onDrawn={onSceneDrawn} />
       </Suspense>
+        {tier === 'full' && sceneDrawn && !paused && !wholeFlat && !topView && !panorama && (
+          <Suspense fallback={null}><RoomSurfaceLighting key={String(lightsOn)} width={W} depth={D} height={H} daylight={sceneLightOn} /></Suspense>
+        )}
       </LampGainContext.Provider>
+      </SurfaceQuality.Provider>
     </StudioCanvas>
     </CanvasErrorBoundary>
     {/* Up until the first frame, so the router's pill flows into it with no blank gap; not over

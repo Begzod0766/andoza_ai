@@ -97,15 +97,15 @@ export const FURNITURE_CATALOG: FurnitureCatalogEntry[] = [
     category: 'stol',
     materialSlots: [
       { name: 'wire_115115115', labelKey: 'studio.mebel.slot_wood' },
-      { name: 'wire_088144225', labelKey: 'studio.mebel.slot_fabric' },
-      { name: 'wire_086086086', labelKey: 'studio.mebel.slot_metal' },
+      { name: 'wire_086086086', labelKey: 'studio.mebel.slot_fabric' },
+      { name: 'wire_088144225', labelKey: 'studio.mebel.slot_metal' },
     ],
   },
   {
     id: 'couch_84',
     name: "Uch o'rinli divan",
     emoji: '🛋️',
-    modelPath: '/models/couch_84.glb',
+    modelPath: '/models/couch_84.glb?v=2',
     dracoPath: '',
     scale: 1,
     sizeM: { w: 2.10, d: 0.90, h: 0.80 },
