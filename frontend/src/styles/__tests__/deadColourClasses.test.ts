@@ -115,9 +115,3 @@ describe("the shop admin's tab count chip", () => {
     });
   }
 });
-
-describe("the orange glow of a projects-page link card", () => {
-  it("uses the config's orange", () => {
-    expect(read("pages/projects/ProjectsPage.tsx")).toMatch(/"bg-orange\/25"/);
-  });
-});

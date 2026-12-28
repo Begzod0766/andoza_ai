@@ -87,8 +87,8 @@ describe('ProjectsPage desktop cards', () => {
   it('links to the shop and the craftsmen', async () => {
     vi.mocked(api.getApartments).mockResolvedValue([])
     mount()
-    await waitFor(() => expect(screen.getByText("Do'konni ochish")).toBeInTheDocument())
-    expect(screen.getByText('Ustalarni ko\'rish')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByRole("button", { name: "Do'konni ochish" })).toBeInTheDocument())
+    expect(screen.getByRole('button', { name: "Ustalarni ko'rish" })).toBeInTheDocument()
   })
 
   it('stepping through the stages on the hero card changes the stage shown', async () => {
@@ -97,7 +97,7 @@ describe('ProjectsPage desktop cards', () => {
     ])
     mount()
     await waitFor(() => expect(screen.getAllByText('Korobka').length).toBeGreaterThan(0))
-    fireEvent.click(screen.getAllByLabelText('3-bosqich: Shpaklovka')[1])
+    fireEvent.click(screen.getByLabelText('3-bosqich: Shpaklovka'))
     expect(screen.getAllByText('Shpaklovka').length).toBeGreaterThan(0)
   })
 })
@@ -234,8 +234,7 @@ describe('ProjectsPage list pages on a phone', () => {
       { id: 'a', name: 'Uy', created_at: '2026-01-01', rooms: [{ id: 'r1', name: 'Zal' }, { id: 'r2', name: 'Oshxona' }] } as never,
     ])
     mount()
-    const card = (await screen.findByText('Uy', { selector: '[data-project-card] p' })).closest('[data-project-card]')!
-    fireEvent.click(card.querySelector('button')!)
+    fireEvent.click(await screen.findByRole('button', { name: 'Ochish: Uy' }))
     expect(await screen.findByRole('dialog')).toHaveTextContent('Oshxona')
   })
 

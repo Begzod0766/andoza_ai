@@ -5,18 +5,17 @@ import { getUstalar, createLead } from "@/lib/api";
 import { isUzPhone } from "@/lib/phone";
 import { useTranslation } from "react-i18next";
 import { intlLocale } from "@/i18n";
-import { cn } from "@/lib/utils";
+import { ArrowUpRight, BadgeCheck, ChevronDown, Star } from "lucide-react";
 import type { Usta, UstalarParams } from "@/lib/api";
 import { Button } from "@/components/ui/Button";
-import { Panel, Tile } from "@/components/ui/Panel";
+import "@/styles/accountDirectory.css";
 import { useGuestGate } from "@/lib/guestGate";
 
 function StarRating({ rating }: { rating: number }) {
-  const full = Math.round(rating);
   return (
-    <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-amber-500">
-      <span aria-hidden="true">{"★".repeat(full)}<span className="text-ink/20">{"★".repeat(5 - full)}</span></span>
-      <span className="text-ink-muted">{rating.toFixed(1)}</span>
+    <span className="directory-rating">
+      <Star size={14} strokeWidth={1.5} aria-hidden="true" />
+      {rating.toFixed(1)}
     </span>
   );
 }
@@ -30,48 +29,44 @@ function UstaCard({
 }) {
   const { t } = useTranslation()
   return (
-    <Panel interactive className="flex animate-pop-in flex-col gap-4 p-5">
-      <div className="flex items-start gap-3.5">
-        <div className="h-14 w-14 flex-shrink-0 overflow-hidden rounded-2xl bg-gradient-to-br from-[#5B84F5] to-[#2F55D4] shadow-glow">
-          {usta.avatar_url ? (
-            <img src={usta.avatar_url} alt={usta.name} className="h-full w-full object-cover" />
-          ) : (
-            <div className="flex h-full w-full items-center justify-center text-2xl font-extrabold text-white">
-              {usta.name?.[0] ?? "U"}
-            </div>
-          )}
+    <article className="quiet-panel directory-card">
+      <div className="directory-card-header">
+        <div className="quiet-avatar" aria-hidden="true">
+          {usta.avatar_url
+            ? <img src={usta.avatar_url} alt="" loading="lazy" />
+            : usta.name?.[0]?.toLocaleUpperCase(intlLocale()) ?? "U"}
         </div>
-        <div className="min-w-0 flex-1">
-          <h3 className="truncate text-[17px] font-extrabold text-ink">{usta.name}</h3>
-          <div className="mt-1 flex flex-wrap items-center gap-2">
+        <div className="min-w-0">
+          <h2>{usta.name}</h2>
+          <div className="directory-reputation">
             <StarRating rating={usta.rating} />
             {usta.verified && (
-              <span className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-xs font-bold text-emerald-500">
-                ✓ {t("ustalar.verified")}
+              <span className="directory-verified">
+                <BadgeCheck size={15} strokeWidth={1.6} aria-hidden="true" />
+                {t("ustalar.verified")}
               </span>
             )}
           </div>
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-2.5">
-        <Tile className="p-3">
-          <p className="text-xs font-medium text-ink-muted">{t("ustalar.tajriba")}</p>
-          <p className="mt-0.5 text-lg font-extrabold tabular-nums text-ink">{usta.jobs_count}</p>
-        </Tile>
-        <Tile className="p-3">
-          <p className="text-xs font-medium text-ink-muted">{t("ustalar.narx")}</p>
-          <p className="mt-0.5 text-sm font-extrabold tabular-nums text-ink">
-            {usta.price_min.toLocaleString(intlLocale())} – {usta.price_max.toLocaleString(intlLocale())}
-          </p>
-          <p className="text-[11px] text-ink-muted">{t("ustalar.soum_m2")}</p>
-        </Tile>
-      </div>
+      <dl className="directory-facts">
+        <div>
+          <dt>{t("ustalar.tajriba")}</dt>
+          <dd>{usta.jobs_count}</dd>
+        </div>
+        <div>
+          <dt>{t("ustalar.narx")}</dt>
+          <dd>{usta.price_min.toLocaleString(intlLocale())} – {usta.price_max.toLocaleString(intlLocale())}</dd>
+          <dd className="directory-unit">{t("ustalar.soum_m2")}</dd>
+        </div>
+      </dl>
 
-      <Button variant="primary" className="w-full" onClick={() => onContact(usta)}>
+      <button type="button" className="quiet-action quiet-action-primary directory-contact" onClick={() => onContact(usta)}>
         {t("ustalar.usta_chaqirish")}
-      </Button>
-    </Panel>
+        <ArrowUpRight size={16} strokeWidth={1.6} aria-hidden="true" />
+      </button>
+    </article>
   );
 }
 
@@ -108,7 +103,7 @@ function ContactModal({ usta, roomId, onClose }: ContactModalProps) {
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
       onClick={(e) => e.target === e.currentTarget && onClose()}
     >
-      <div className="w-full max-w-md animate-fade-slide rounded-3xl bg-surface p-6 shadow-xl">
+      <div className="quiet-panel w-full max-w-md p-5">
         {success ? (
           <div className="text-center py-6">
             <p className="text-4xl mb-4">✓</p>
@@ -119,12 +114,12 @@ function ContactModal({ usta, roomId, onClose }: ContactModalProps) {
           </div>
         ) : (
           <>
-            <h2 className="text-lg font-bold text-neutral-900 mb-4">
+            <h2 className="mb-4 text-lg font-semibold text-ink">
               {t("ustalar.boglaning_ism", { name: usta.name })}
             </h2>
             <div className="space-y-3">
               <label className="block">
-                <span className="text-sm font-medium text-neutral-700">
+                <span className="text-sm font-medium text-ink-muted">
                   {t("auth.telefon")}
                 </span>
                 <input
@@ -132,18 +127,18 @@ function ContactModal({ usta, roomId, onClose }: ContactModalProps) {
                   value={phone}
                   onChange={(e) => { setPhone(e.target.value); setPhoneError(false); }}
                   placeholder={t("auth.telefon_placeholder")}
-                  className="mt-1 block w-full rounded-2xl border border-neutral-300 px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand"
+                  className="mt-1 block w-full rounded-lg border border-line bg-card-soft px-3 py-2.5 text-ink focus:outline-none focus:ring-2 focus:ring-brand"
                 />
               </label>
               <label className="block">
-                <span className="text-sm font-medium text-neutral-700">
+                <span className="text-sm font-medium text-ink-muted">
                   {t("ustalar.izoh")}
                 </span>
                 <textarea
                   value={message}
                   onChange={(e) => setMessage(e.target.value)}
                   rows={3}
-                  className="mt-1 block w-full resize-none rounded-2xl border border-neutral-300 px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand"
+                  className="mt-1 block w-full resize-none rounded-lg border border-line bg-card-soft px-3 py-2.5 text-ink focus:outline-none focus:ring-2 focus:ring-brand"
                   placeholder={t("ustalar.izoh_placeholder")}
                 />
               </label>
@@ -194,60 +189,36 @@ export default function UstalarPage() {
   });
 
   return (
-    <div className="min-h-screen bg-paper pb-28 lg:pb-8">
-      <div className="mx-auto max-w-6xl px-5 pt-10 lg:px-6 lg:pt-6">
-        {/* The title, what the page is for, and how the list is ordered. */}
-        <Panel className="mb-5 flex flex-col gap-4 p-6 lg:flex-row lg:items-center lg:justify-between">
-          <div>
-            <h1 className="text-[28px] font-extrabold leading-tight text-ink">{t("ustalar.sarlavha")}</h1>
-            <p className="mt-1 text-sm text-ink-muted">{t("ustalar.tavsif")}</p>
-          </div>
-          <div role="group" aria-label={t("ustalar.saralash")} className="flex flex-wrap gap-2 self-start">
-            {SORT_OPTIONS.map((opt) => (
-              <button
-                key={String(opt.key)}
-                type="button"
-                onClick={() => setSort(opt.key)}
-                aria-pressed={sort === opt.key}
-                className={cn(
-                  "rounded-full px-4 py-2 text-sm font-semibold transition-all",
-                  sort === opt.key
-                    ? "bg-gradient-to-br from-[#5B84F5] to-[#2F55D4] text-white shadow-glow"
-                    : "bg-card-soft text-ink-muted hover:text-ink"
-                )}
-              >
-                {t(opt.label)}
-              </button>
-            ))}
-          </div>
-        </Panel>
+    <div className="quiet-workspace" data-page="directory">
+      <header className="quiet-page-header">
+        <div>
+          <h1>{t("ustalar.sarlavha")}</h1>
+          <p>{t("ustalar.tavsif")}</p>
+        </div>
+        <label className="directory-sort" role="group" aria-label={t("ustalar.saralash")}>
+          <span>{t("ustalar.saralash")}</span>
+          <select value={sort ?? ""} aria-label={t("ustalar.saralash")}
+            onChange={event => setSort(SORT_OPTIONS.find(option => (option.key ?? "") === event.target.value)?.key)}>
+            {SORT_OPTIONS.map(option => <option key={option.key ?? ""} value={option.key ?? ""}>{t(option.label)}</option>)}
+          </select>
+          <ChevronDown size={16} strokeWidth={1.5} aria-hidden="true" />
+        </label>
+      </header>
 
-        <main>
-          {isLoading && (
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {Array.from({ length: 6 }).map((_, i) => (
-                <Panel key={i} className="h-56 animate-pulse" />
-              ))}
-            </div>
-          )}
-
-          {isError && (
-            <p className="py-8 text-center text-red-500">{t("errors.tarmoq_xatosi")}</p>
-          )}
-
-          {!isLoading && !isError && ustalar.length === 0 && (
-            <p className="py-12 text-center text-on-app-muted">{t("empty.ustalar_yoq")}</p>
-          )}
-
-          {!isLoading && !isError && ustalar.length > 0 && (
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {ustalar.map((usta) => (
-                <UstaCard key={usta.id} usta={usta} onContact={contact} />
-              ))}
-            </div>
-          )}
-        </main>
-      </div>
+      {isLoading && (
+        <div className="directory-grid" aria-hidden="true">
+          {Array.from({ length: 6 }, (_, i) => <div key={i} className="quiet-panel directory-loading" />)}
+        </div>
+      )}
+      {isError && <p role="alert" className="quiet-panel quiet-empty text-red-500">{t("errors.tarmoq_xatosi")}</p>}
+      {!isLoading && !isError && ustalar.length === 0 && (
+        <p className="quiet-panel quiet-empty" role="status">{t("empty.ustalar_yoq")}</p>
+      )}
+      {ustalar.length > 0 && !isError && (
+        <div className="directory-grid">
+          {ustalar.map(usta => <UstaCard key={usta.id} usta={usta} onContact={contact} />)}
+        </div>
+      )}
 
       {selectedUsta && (
         <ContactModal

@@ -1,35 +1,32 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Activity, LayoutDashboard, ChevronRight, Calculator, FolderOpen, Images, LogOut, Ruler, Store, User, Users, type LucideIcon } from "lucide-react";
+import { Activity, ChevronRight, Calculator, FolderOpen, Images, LayoutDashboard, LogOut, Ruler, Store, User, Users, type LucideIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { getMe, logoutApi } from "@/lib/api";
 import { useAuthStore } from "@/store/authStore";
 import { useNavigate } from "react-router-dom";
-import { Button } from "@/components/ui/Button";
-import { IconBubble, Panel } from "@/components/ui/Panel";
+import "@/styles/accountDirectory.css";
 import { DeleteAccountDialog } from "./DeleteAccountDialog";
 import { LANGUAGES } from "@/i18n";
 import { useLocale } from "@/i18n/useLocale";
 
 const MENU_ITEMS: Array<{
   icon: LucideIcon;
-  tone: "blue" | "orange" | "violet" | "green";
   label: "profile.mening_loyihalarim" | "profile.yangi_hisob_kitob" | "profile.ustalar" | "profile.sotuvchi_paneli" | "profile.mebel" | "profile.renderlarim" | "profile.sorovlar_jurnali" | "workbench.title";
-  hint: "profile.mening_loyihalarim_izoh" | "profile.yangi_hisob_kitob_izoh" | "profile.ustalar_izoh" | "profile.sotuvchi_paneli_izoh" | "profile.mebel_izoh" | "profile.renderlarim_izoh" | "profile.sorovlar_jurnali_izoh" | "workbench.hint";
   to: string;
   /** Shown to administrators only. */
   adminOnly?: boolean;
 }> = [
-  { icon: FolderOpen, tone: "blue", label: "profile.mening_loyihalarim", hint: "profile.mening_loyihalarim_izoh", to: "/projects" },
-  { icon: Images, tone: "violet", label: "profile.renderlarim", hint: "profile.renderlarim_izoh", to: "/renders" },
-  { icon: Calculator, tone: "orange", label: "profile.yangi_hisob_kitob", hint: "profile.yangi_hisob_kitob_izoh", to: "/wizard" },
-  { icon: Users, tone: "violet", label: "profile.ustalar", hint: "profile.ustalar_izoh", to: "/ustalar" },
-  { icon: Store, tone: "green", label: "profile.sotuvchi_paneli", hint: "profile.sotuvchi_paneli_izoh", to: "/seller" },
+  { icon: FolderOpen, label: "profile.mening_loyihalarim", to: "/projects" },
+  { icon: Images, label: "profile.renderlarim", to: "/renders" },
+  { icon: Calculator, label: "profile.yangi_hisob_kitob", to: "/wizard" },
+  { icon: Users, label: "profile.ustalar", to: "/ustalar" },
+  { icon: Store, label: "profile.sotuvchi_paneli", to: "/seller" },
   // The furniture workshop tool: cut list, edge banding and price from cabinet sizes.
-  { icon: Ruler, tone: "orange", label: "profile.mebel", hint: "profile.mebel_izoh", to: "/mebel" },
-  { icon: LayoutDashboard, tone: "blue", label: "workbench.title", hint: "workbench.hint", to: "/admin", adminOnly: true },
+  { icon: Ruler, label: "profile.mebel", to: "/mebel" },
+  { icon: LayoutDashboard, label: "workbench.title", to: "/admin", adminOnly: true },
   // Admin: the request log — on a phone the sidebar rail is not there, so it is reached from here.
-  { icon: Activity, tone: "blue", label: "profile.sorovlar_jurnali", hint: "profile.sorovlar_jurnali_izoh", to: "/admin/sorovlar", adminOnly: true },
+  { icon: Activity, label: "profile.sorovlar_jurnali", to: "/admin/sorovlar", adminOnly: true },
 ];
 
 export default function ProfilePage() {
@@ -64,83 +61,61 @@ export default function ProfilePage() {
   }
 
   return (
-    <div className="min-h-screen bg-paper pb-28 lg:pb-8">
-      <div className="mx-auto max-w-5xl px-5 pt-10 lg:grid lg:grid-cols-[2fr_3fr] lg:items-start lg:gap-4 lg:px-6 lg:pt-6">
-        {/* Who is signed in */}
-        <Panel className="relative mb-4 overflow-hidden p-6 lg:mb-0">
-          <span aria-hidden="true" className="pointer-events-none absolute -right-12 -top-12 h-44 w-44 rounded-full bg-[#5B84F5]/30 blur-3xl" />
-          <div className="relative flex items-center justify-between">
-            <h1 className="text-sm font-semibold text-ink-muted">{t("nav.profil")}</h1>
-            <Button variant="soft" size="sm" onClick={handleLogout} leftIcon={<LogOut size={14} aria-hidden="true" />}>
-              {t("auth.chiqish")}
-            </Button>
-          </div>
+    <div className="quiet-workspace profile-workspace" data-page="profile">
+      <header className="quiet-page-header">
+        <h1>{t("nav.profil")}</h1>
+        <button type="button" className="quiet-action" onClick={handleLogout}>
+          <LogOut size={16} strokeWidth={1.6} aria-hidden="true" />
+          {t("auth.chiqish")}
+        </button>
+      </header>
 
-          <div className="relative mt-6 flex items-center gap-4">
-            <IconBubble className="h-16 w-16 rounded-3xl"><User size={30} aria-hidden="true" /></IconBubble>
+      <div className="profile-grid">
+        <div className="profile-settings">
+          <section className="quiet-panel profile-identity">
+            <span className="quiet-avatar" aria-hidden="true"><User size={24} strokeWidth={1.5} /></span>
             <div className="min-w-0">
-              <p className="truncate text-xl font-extrabold text-ink">{displayName}</p>
-              {secondary && secondary !== displayName && (
-                <p className="mt-0.5 truncate text-sm text-ink-muted">{secondary}</p>
-              )}
+              <h2>{displayName}</h2>
+              {secondary && secondary !== displayName && <p>{secondary}</p>}
             </div>
-          </div>
-        </Panel>
+          </section>
 
-        {/* Where to go */}
-        <Panel className="p-3">
-          {MENU_ITEMS.filter((item) => !item.adminOnly || user?.is_admin === true).map((item) => {
+          <section className="quiet-panel profile-language">
+            <h2>{t("profile.til")}</h2>
+            <div className="flex flex-wrap gap-2">
+              {LANGUAGES.map(({ id, label }) => (
+                <button key={id} type="button" className="quiet-action" lang={id}
+                  aria-pressed={id === language} onClick={() => setLanguage(id)}>{label}</button>
+              ))}
+            </div>
+          </section>
+        </div>
+
+        <nav className="quiet-panel profile-links" aria-label={t("nav.profil")}>
+          {MENU_ITEMS.filter(item => !item.adminOnly || user?.is_admin === true).map(item => {
             const Icon = item.icon;
             return (
-              <button
-                key={item.to}
-                type="button"
-                onClick={() => navigate(item.to)}
-                className="group flex w-full items-center gap-4 rounded-2xl p-3 text-left transition-colors hover:bg-card-soft"
-              >
-                <IconBubble tone={item.tone}><Icon size={22} aria-hidden="true" /></IconBubble>
-                <span className="min-w-0 flex-1">
-                  <span className="block text-[15px] font-bold text-ink">{t(item.label)}</span>
-                  <span className="block text-xs text-ink-muted">{t(item.hint)}</span>
-                </span>
-                <ChevronRight size={18} className="text-ink-muted transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+              <button key={item.to} type="button" onClick={() => navigate(item.to)}>
+                <Icon size={19} strokeWidth={1.5} aria-hidden="true" />
+                <span>{t(item.label)}</span>
+                <ChevronRight size={16} strokeWidth={1.5} aria-hidden="true" />
               </button>
             );
           })}
-        </Panel>
+        </nav>
 
-        <Panel className="mt-4 p-5 lg:col-start-2">
-          <h2 className="text-sm font-bold text-ink">{t("profile.til")}</h2>
-          <div className="mt-3 flex flex-wrap gap-2">
-            {LANGUAGES.map(({ id, label }) => (
-              <Button
-                key={id}
-                variant={id === language ? "primary" : "soft"}
-                size="sm"
-                lang={id}
-                aria-pressed={id === language}
-                onClick={() => setLanguage(id)}
-              >
-                {label}
-              </Button>
-            ))}
+        <section className="profile-danger">
+          <div>
+            <h2>{t("profile.hisobni_ochirish")}</h2>
+            <p>{t("profile.hisobni_ochirish_izoh")}</p>
           </div>
-        </Panel>
-
-        <Panel className="mt-4 border border-red-500/30 p-5 lg:col-start-2">
-          <h2 className="text-sm font-bold text-red-500">{t("profile.hisobni_ochirish")}</h2>
-          <p className="mt-1 text-xs text-ink-muted">
-            {t("profile.hisobni_ochirish_izoh")}
-          </p>
-          <Button variant="danger" size="sm" className="mt-3" onClick={() => setDeleting(true)}>
+          <button type="button" className="quiet-action quiet-action-danger" onClick={() => setDeleting(true)}>
             {t("profile.hisobni_ochirish")}
-          </Button>
-        </Panel>
+          </button>
+        </section>
       </div>
 
       <DeleteAccountDialog open={deleting} onOpenChange={setDeleting} />
-
-      <p className="mt-8 text-center text-xs text-on-app-muted opacity-60">andoza.ai v1.0.0</p>
     </div>
   );
 }

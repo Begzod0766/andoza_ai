@@ -10,7 +10,7 @@ import { getMaterials, listCatalogFurniture } from "@/lib/api";
 import type { CatalogFurniture, Material } from "@/lib/api";
 import { formatUZS } from "@/lib/utils";
 import { Button } from "@/components/ui/Button";
-import { Panel } from "@/components/ui/Panel";
+import "./ShopHome.css";
 
 type Tab = "mebel" | "material";
 
@@ -57,22 +57,22 @@ function Tile({
   const [failed, setFailed] = useState<string | null>(null);
   return (
     <button type="button" onClick={onOpen} aria-label={[title, sample && t("dokon.shop.sample"), price].filter(Boolean).join(", ")}
-      className="group flex min-w-0 flex-col overflow-hidden rounded-2xl border border-line bg-card text-left text-ink shadow-panel transition-colors hover:border-brand-light focus-visible:ring-2 focus-visible:ring-brand">
-      <div className="relative flex aspect-[4/3] w-full items-center justify-center overflow-hidden bg-card-soft">
+      className="shop-product">
+      <div className="shop-product-image">
         {image && failed !== image ? (
           <img src={image} alt="" loading="lazy" onError={() => setFailed(image)}
-            className="h-full w-full object-contain transition-transform duration-300 group-hover:scale-105" />
+            className="size-full object-contain" />
         ) : fallback}
         {sample && image !== failed && (
-          <span className="absolute bottom-1 left-1 rounded-md bg-slate-900/90 px-2 py-1 text-[11px] font-semibold text-white">
+          <span className="shop-sample">
             {t("dokon.shop.sample")}
           </span>
         )}
       </div>
-      <div className="flex w-full min-w-0 flex-1 flex-col gap-1.5 p-3 sm:p-4">
-        <p className="truncate text-xs text-ink-muted">{meta}</p>
-        <p className="line-clamp-2 text-sm font-bold leading-snug [overflow-wrap:anywhere] sm:text-base">{title}</p>
-        <p className="mt-auto pt-1 text-sm font-extrabold tabular-nums text-accent [overflow-wrap:anywhere] sm:text-base">{price}</p>
+      <div className="shop-product-info">
+        <p className="shop-product-meta">{meta}</p>
+        <p className="shop-product-name">{title}</p>
+        <p className="shop-product-price">{price}</p>
       </div>
     </button>
   );
@@ -159,72 +159,46 @@ export function ShopHome({
   }
 
   return (
-    <div className="mx-auto w-full min-w-0 max-w-6xl px-3 pb-32 pt-5 sm:px-5 lg:px-6 lg:pb-8 lg:pt-6">
-      {/* The title, the search, and what is in the basket. */}
-      <Panel className="mb-4 flex flex-col gap-3 p-3 sm:p-5 lg:flex-row lg:items-center lg:justify-between lg:p-6">
-        <div>
-          <h1 className="text-[28px] font-extrabold leading-tight text-ink">{t("dokon.admin.dokon")}</h1>
-          <p className="mt-1 text-sm text-ink-muted">{t("dokon.shop.subtitle")}</p>
-        </div>
-        <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <label className="relative block min-w-0 basis-full lg:min-w-[200px] lg:flex-1">
-            <Search size={16} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-ink-muted" aria-hidden="true" />
-            <input
-              type="search" maxLength={100}
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder={t("dokon.shop.search_ph")}
-              aria-label={t("dokon.admin.qidirish")}
-              className="h-11 w-full rounded-full bg-card-soft pl-10 pr-4 text-sm text-ink placeholder:text-ink-muted focus:outline-none focus:ring-2 focus:ring-brand-light"
-            />
-          </label>
+    <div className="shop-catalog">
+      <header className="shop-header">
+        <h1>{t("dokon.admin.dokon")}</h1>
+        <div className="shop-actions">
           {onOrders && (
-            <Button variant="soft" className="flex-1 px-2 lg:flex-none" onClick={onOrders} leftIcon={<ReceiptText size={16} aria-hidden="true" />}>
+            <button type="button" className="shop-action" onClick={onOrders}>
+              <ReceiptText size={17} strokeWidth={1.6} aria-hidden="true" />
               {t("dokon.screens.my_orders")}
-            </Button>
+            </button>
           )}
-          <Button variant="accent" className="flex-1 px-2 lg:flex-none" onClick={onCart} leftIcon={<ShoppingCart size={16} aria-hidden="true" />}>
+          <button type="button" className="shop-action shop-action-cart" onClick={onCart}>
+            <ShoppingCart size={17} strokeWidth={1.6} aria-hidden="true" />
             {cartCount > 0 ? t("dokon.shop.cart_count", { n: cartCount }) : t("dokon.screens.cart_title")}
-          </Button>
+          </button>
         </div>
-      </Panel>
-
-      <div className="mb-5 flex flex-wrap items-center gap-3">
-        <div role="tablist" aria-label={t("dokon.shop.section")} className="inline-flex gap-1 rounded-full bg-card p-1 shadow-panel">
-          {(Object.keys(TAB_KEYS) as Tab[]).map((id) => (
-            <button
-              key={id}
-              role="tab"
-              aria-selected={tab === id}
-              onClick={() => switchTab(id)}
-              className={`rounded-full px-5 py-2 text-sm font-semibold transition-all ${
-                tab === id ? "bg-gradient-to-br from-[#5B84F5] to-[#2F55D4] text-white shadow-glow" : "text-ink-muted hover:text-ink"
-              }`}
-            >
-              {t(TAB_KEYS[id])}
-            </button>
-          ))}
-        </div>
-        <div className="flex w-full min-w-0 gap-2 overflow-x-auto py-1 lg:flex-wrap" aria-label={t("dokon.shop.categories")}>
-          {categories.map((c) => (
-            <button
-              key={c}
-              type="button"
-              aria-pressed={category === c}
-              onClick={() => setCategory(category === c ? null : c)}
-              className={`min-h-11 shrink-0 rounded-full px-4 py-2 text-sm font-medium transition-colors ${
-                category === c ? "bg-ink text-card" : "bg-card text-ink-muted shadow-panel hover:text-ink"
-              }`}
-            >
-              {categoryLabel(c, t)}
-            </button>
-          ))}
-        </div>
+        <label className="shop-search">
+          <Search size={18} strokeWidth={1.5} aria-hidden="true" />
+          <input type="search" maxLength={100} value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder={t("dokon.shop.search_ph")} aria-label={t("dokon.admin.qidirish")} />
+        </label>
+      </header>
+      <div role="tablist" aria-label={t("dokon.shop.section")} className="shop-tabs">
+        {(Object.keys(TAB_KEYS) as Tab[]).map(id => (
+          <button key={id} type="button" role="tab" aria-selected={tab === id}
+            onClick={() => switchTab(id)}>{t(TAB_KEYS[id])}</button>
+        ))}
       </div>
+      {categories.length > 0 && (
+        <div className="shop-categories" role="group" aria-label={t("dokon.shop.categories")}>
+          {categories.map(c => (
+            <button key={c} type="button" aria-pressed={category === c}
+              onClick={() => setCategory(category === c ? null : c)}>{categoryLabel(c, t)}</button>
+          ))}
+        </div>
+      )}
 
       {active.isLoading && (
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
-          {Array.from({ length: 8 }).map((_, i) => <div key={i} className="aspect-[4/3] animate-pulse rounded-3xl bg-card" />)}
+        <div className="shop-products">
+          {Array.from({ length: 8 }).map((_, i) => <div key={i} className="shop-product-loading" />)}
         </div>
       )}
       {active.isError && (
@@ -235,7 +209,7 @@ export function ShopHome({
       )}
 
       {tab === "mebel" && furnitureItems.length > 0 && (
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
+        <div className="shop-products">
           {furnitureItems.map((f) => (
             <Tile
               key={f.id}
@@ -259,13 +233,13 @@ export function ShopHome({
       )}
 
       {tab === "material" && materialItems.length > 0 && (
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
+        <div className="shop-products">
           {materialItems.map((m) => (
             <Tile
               key={m.id}
               {...productImage(m)}
               fallback={
-                <span className="h-16 w-16 rounded-2xl shadow-inner" style={{ backgroundColor: m.color_hex ?? "#C9CFDD" }} aria-hidden="true" />
+                <span className="size-16 rounded-lg" style={{ backgroundColor: m.color_hex ?? "#C9CFDD" }} aria-hidden="true" />
               }
               title={m.name_uz}
               meta={`${categoryLabel(m.category, t)} · ${m.unit}`}
