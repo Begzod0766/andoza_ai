@@ -22,6 +22,12 @@ export function StoreReports({ report }: { report: StoreReport }) {
   const existing = (cell: Pick<Change, "date" | "platform">) =>
     report.rows.find(r => r.date === cell.date && r.platform === cell.platform)?.downloads;
   const current = existing({ date, platform });
+  const synced = (cell: Pick<Change, "date" | "platform">) =>
+    report.imported?.some(r => r.date === cell.date && r.platform === cell.platform);
+  const locked = synced({ date, platform });
+  // A sync can finish while a file is open. Recheck the preview against the latest report.
+  const editable = rows.filter(r => !synced(r));
+  const skipped = rows.length - editable.length;
   const save = useMutation({
     mutationFn: (changes: Change[]) => apiClient<{ saved: number }>(downloadsApi, {
       method: "PUT", body: JSON.stringify({ rows: changes }),
@@ -30,6 +36,12 @@ export function StoreReports({ report }: { report: StoreReport }) {
       await client.invalidateQueries({ queryKey: ["admin", "downloads"] });
       setRows([]);
       setValue("");
+    },
+    onError: async error => {
+      if ((error as { status?: number }).status !== 409) return;
+      setRows([]);
+      setValue("");
+      await client.invalidateQueries({ queryKey: ["admin", "downloads"] });
     },
   });
   function preview(changes: Change[]) {
@@ -65,7 +77,8 @@ export function StoreReports({ report }: { report: StoreReport }) {
           <a className="font-semibold underline" rel="noreferrer" target="_blank" href="https://support.google.com/googleplay/android-developer/answer/6135870?hl=en">{t("landing.page.googlePlay")}</a>
           {" · "}<a className="font-semibold underline" rel="noreferrer" target="_blank" href="https://developer.apple.com/documentation/analytics-reports/app-download">{t("landing.page.appStore")}</a>
         </p>
-        {!rows.length && <>
+        {skipped > 0 && <p role="status" className="text-xs text-ink-muted">{t("conversion.sync.skipped", { n: skipped })}</p>}
+        {!editable.length && <>
           <input type="file" accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values" className={field} disabled={reading} aria-label={t("conversion.file")}
             onChange={e => {
               const file = e.currentTarget.files?.[0];
@@ -75,7 +88,7 @@ export function StoreReports({ report }: { report: StoreReport }) {
           <p className="text-xs text-ink-muted">{t("conversion.manual")}</p>
           <form className="flex flex-wrap items-end gap-2" onSubmit={e => {
             e.preventDefault();
-            if (/^\d+$/.test(value) && Number(value) <= 10_000_000) preview([{ date, platform, downloads: Number(value) }]);
+            if (!locked && /^\d+$/.test(value) && Number(value) <= 10_000_000) preview([{ date, platform, downloads: Number(value) }]);
           }}>
             <label className="grid min-w-0 gap-1">{t("conversion.date")}
               <input type="date" required className={field} value={date} min={report.since} max={report.until}
@@ -89,18 +102,19 @@ export function StoreReports({ report }: { report: StoreReport }) {
             </label>
             <label className="grid min-w-0 gap-1">{t("conversion.downloads")}
               <input className={field + " w-36"} type="text" inputMode="numeric" pattern="[0-9]+" required maxLength={8}
-                placeholder={current?.toString() ?? "—"} value={value} onChange={e => setValue(e.target.value)} />
+                disabled={locked} placeholder={current?.toString() ?? "—"} value={locked ? "" : value} onChange={e => setValue(e.target.value)} />
             </label>
-            <button className={secondary} disabled={reading || !/^\d+$/.test(value) || Number(value) > 10_000_000}>{t("conversion.preview")}</button>
-            {current !== undefined && <button className={secondary} type="button" disabled={reading}
+            <button className={secondary} disabled={reading || locked || !/^\d+$/.test(value) || Number(value) > 10_000_000}>{t("conversion.preview")}</button>
+            {!locked && current !== undefined && <button className={secondary} type="button" disabled={reading}
               onClick={() => preview([{ date, platform, downloads: null }])}>{t("conversion.clear")}</button>}
           </form>
+          {locked && <p role="status" className="text-xs text-ink-muted">{t("conversion.sync.locked")}</p>}
         </>}
         {issue && <p role="alert" className="text-bad">{t(`conversion.${issue}`)}</p>}
-        {rows.length > 0 && <>
+        {editable.length > 0 && <>
           <p className="font-semibold">{t("conversion.replace")}</p>
           <ul className="max-h-52 overflow-auto rounded-xl bg-card-soft p-3">
-            {rows.map(r => <li key={r.platform + r.date} className="flex flex-wrap justify-between gap-2 py-1 tabular-nums">
+            {editable.map(r => <li key={r.platform + r.date} className="flex flex-wrap justify-between gap-2 py-1 tabular-nums">
               <span>{r.date} · {t(r.platform === "android" ? "landing.page.googlePlay" : "landing.page.appStore")}</span>
               <b>{existing(r) ?? "—"} → {r.downloads ?? t("conversion.missing")}</b>
             </li>)}
@@ -108,10 +122,11 @@ export function StoreReports({ report }: { report: StoreReport }) {
           <div className="flex flex-wrap gap-2">
             <button type="button" disabled={save.isPending} className={secondary} onClick={() => preview([])}>{t("common.bekor")}</button>
             <button type="button" disabled={save.isPending} className="min-h-11 rounded-xl bg-[#3156ce] px-5 font-semibold text-white"
-              onClick={() => save.mutate(rows)}>{t(save.isPending ? "common.yuklanmoqda" : "common.saqlash")}</button>
+              onClick={() => save.mutate(editable)}>{t(save.isPending ? "common.yuklanmoqda" : "common.saqlash")}</button>
           </div>
         </>}
-        {save.isError && <p role="alert" className="text-bad">{t("conversion.saveError")}</p>}
+        {save.isError && <p role="alert" className="text-bad">{t((save.error as { status?: number })?.status === 409
+          ? "conversion.sync.conflict" : "conversion.saveError")}</p>}
         {save.isSuccess && <p role="status">{t("conversion.saved", { n: save.data.saved })}</p>}
       </div>
     </details>

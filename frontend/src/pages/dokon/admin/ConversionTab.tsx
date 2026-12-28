@@ -8,6 +8,7 @@ import { apiClient } from "@/lib/api/client";
 import { cn } from "@/lib/utils";
 import { PanelState } from "./PanelState";
 import { StoreReports } from "./StoreReports";
+import { StoreOverview } from "./StoreOverview";
 import { downloadsApi, landingApi, subtotal, type LandingStats, type StoreReport } from "./landingStats";
 
 const cards = [
@@ -37,9 +38,7 @@ export function ConversionTab({ test }: { test: boolean }) {
   const fmt = new Intl.NumberFormat(locale);
   // Some mobile browsers lack Uzbek month names and return placeholders like M12.
   const date = (v: string) => v.split("-").reverse().join(".");
-  const rate = (v: number) => data?.visitors
-    ? new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 1 }).format(v / data.visitors)
-    : "—";
+  const percent = new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 1 });
   const reported = subtotal(report?.rows ?? []);
   const display = (n: number | undefined) => n === undefined ? "—" : fmt.format(n);
 
@@ -75,7 +74,8 @@ export function ConversionTab({ test }: { test: boolean }) {
             const hint = id === "visitors" ? t("conversion.unique")
               : id === "downloads" ? (!report ? "—" : reported === undefined ? t("conversion.missing")
                 : report.rows.length === days * 2 ? t("conversion.full") : t("conversion.partial"))
-              : t("conversion.share", { rate: rate(data[id]) });
+              : data.visitors ? t("conversion.share", { rate: percent.format(data[id] / data.visitors) })
+              : t("conversion.noVisitors");
             return (
               <div key={id} className="flex min-w-0 flex-col rounded-2xl border border-line bg-card p-3 sm:p-4">
                 <dt className="flex flex-col items-start gap-2 text-xs font-semibold sm:flex-row sm:items-center sm:text-sm">
@@ -94,7 +94,9 @@ export function ConversionTab({ test }: { test: boolean }) {
             <div key={id} className="space-y-1.5">
               <div className="flex justify-between gap-2 text-xs sm:text-sm">
                 <span>{t(`conversion.${id}`)}</span>
-                <span className="shrink-0 tabular-nums"><b>{display(data[id])}</b> · {rate(data[id])}</span>
+                <span className="shrink-0 tabular-nums"><b>{display(data[id])}</b>
+                  {data.visitors > 0 && " · " + percent.format(data[id] / data.visitors)}
+                </span>
               </div>
               <div aria-hidden className="h-1.5 overflow-hidden rounded-full bg-ink/10">
                 <div className={cn("h-full rounded-full", id === "store" ? "bg-violet-500" : id === "draw_start" ? "bg-teal-500" : "bg-blue-500")}
@@ -106,8 +108,8 @@ export function ConversionTab({ test }: { test: boolean }) {
         </section>
         {!test && reports.isError && <PanelState message={t("conversion.loadError")} retry={() => void reports.refetch()} />}
         {!test && reports.isPending && <PanelState />}
-        <section className="space-y-3 rounded-2xl border border-line bg-card p-4 sm:p-5">
-          <h3 className="text-base font-bold">{t("conversion.stores")}</h3>
+        <section aria-labelledby="campaign-stores" className="space-y-3 rounded-2xl border border-line bg-card p-4 sm:p-5">
+          <h3 id="campaign-stores" className="text-base font-bold">{t("conversion.stores")}</h3>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             {(["ios", "android"] as const).map(platform => {
               const rows = report?.rows.filter(r => r.platform === platform) ?? [];
@@ -126,10 +128,11 @@ export function ConversionTab({ test }: { test: boolean }) {
           <p className="text-xs leading-relaxed text-ink-muted">{t("conversion.storeNote")}</p>
           {report && !reports.isError && <StoreReports key={report.since + report.until} report={report} />}
         </section>
+        {report && <StoreOverview report={report} />}
         <section className="rounded-2xl border border-line bg-card">
           <h3 className="p-4 text-base font-bold">{t("conversion.daily")}</h3>
           <div className="max-h-96 overflow-auto rounded-b-2xl">
-            <table className="w-full table-fixed text-right text-xs tabular-nums sm:text-sm">
+            <table aria-label={t("conversion.daily")} className="w-full table-fixed text-right text-xs tabular-nums sm:text-sm">
               <thead className="sticky top-0 bg-card-soft text-ink-muted">
                 <tr>
                   {(["date", "visitors", "open", "draw", "clicks"] as const).map(id => (

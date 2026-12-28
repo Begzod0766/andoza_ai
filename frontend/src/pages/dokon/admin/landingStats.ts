@@ -28,7 +28,19 @@ export interface StoreRow {
 }
 
 export interface StoreReport extends Period {
+  /** Only andoza_landing belongs in the visitor and conversion panels. */
   rows: StoreRow[];
+  imported: Pick<StoreRow, "date" | "platform">[];
+  overall: StoreRow[];
+  sync: StoreSync[];
+}
+
+export interface StoreSync {
+  platform: StoreRow["platform"];
+  status: "unconfigured" | "pending" | "ok" | "error" | "partial";
+  reason: "access" | "pending" | "missing_credentials" | "unavailable" | "invalid_report" | null;
+  checked_at: string | null;
+  synced_at: string | null;
 }
 
 // No report, including a suppressed day, is different from a reported zero.

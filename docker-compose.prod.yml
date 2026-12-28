@@ -122,6 +122,9 @@ services:
     volumes:
       # Shared with api — the media queue writes thumbnails/derived files here.
       - media_data:/app/media
+      # Only this worker needs access to the download reports. Keep the keys
+      # outside the checkout, separate from app signing and push credentials.
+      - ${HOME}/.config/andoza/store-reports:/run/store-reports:ro
       # Firebase service-account key for push. The directory is mounted, not the
       # file: a missing bind-mounted file makes Docker create a directory in its
       # place. Without secrets/firebase.json the app runs with push disabled.
