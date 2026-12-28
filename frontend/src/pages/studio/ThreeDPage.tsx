@@ -1,5 +1,3 @@
-import { surfaceBudget } from '@/lib/studioDisplay'
-import { studioBudget } from "./three-d/studioQuality";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useDropHiddenSelection } from './three-d/useDropHiddenSelection';
 import { useFixtureSelection } from "@/features/studio/fixtureSelection";
@@ -188,12 +186,6 @@ export default function ThreeDPage() {
     sessionStorage.removeItem('uytamir-studio-entry-view');
   }, []);
   const [presetVersion, setPresetVersion] = useState(0);
-  // Two consecutive PerformanceMonitor declines required before killing shadows / composer
-  const [declineCount, setDeclineCount] = useState(0);
-  const pieces = useRoomStore((s) => s.furniture.length);
-  const [touch] = useState(() => typeof window !== "undefined" && !!window.matchMedia?.("(pointer: coarse)")?.matches);
-  const { dpr, contact: showContactShadows } = studioBudget(touch, pieces, declineCount);
-  const useComposer = highQuality3d && declineCount < 2;
   const [toolMode, setToolMode] = useState<ToolMode>('select');
   const [lightsOn, setLightsOn] = useState(true);
   const [sceneLightOn, setSceneLightOn] = useState(true);
@@ -808,7 +800,6 @@ export default function ThreeDPage() {
             glAttempt={glAttempt}
             setGlAttempt={setGlAttempt}
             initCam={initCam}
-            dpr={dpr}
             glCanvasRef={glCanvasRef}
             onPointerMissed={() => { clearAllSelections(); disarmOpening(); setOpeningSheet(null); }}
             topView={topView}
@@ -817,13 +808,10 @@ export default function ThreeDPage() {
             W={W}
             D={D}
             H={H}
-            highQuality3d={highQuality3d && declineCount < 2 && !glAttempt}
-            tier={surfaceBudget(touch, pieces, declineCount, glAttempt)}
+            highQuality3d={highQuality3d}
             room={room}
             geometry={geometry}
             designState={designState}
-            showContactShadows={showContactShadows}
-            useComposer={useComposer && !glAttempt}
             lightsOn={lightsOn}
             cutaway="off"
             selectedWall={selectedWall}
@@ -874,7 +862,6 @@ export default function ThreeDPage() {
             setPresetVersion={setPresetVersion}
             topMinDist={topMinDist}
             maxPolarAngle={maxPolarAngle}
-            setDeclineCount={setDeclineCount}
             onSceneDrawn={onSceneDrawn}
             sceneDrawn={sceneDrawn}
           />

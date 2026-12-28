@@ -105,7 +105,11 @@ export const FURNITURE_CATALOG: FurnitureCatalogEntry[] = [
     id: 'couch_84',
     name: "Uch o'rinli divan",
     emoji: '🛋️',
-    modelPath: '/models/couch_84.glb?v=2',
+    // Keep 2D and 3D on the same R3F cache key. The loader can retry the
+    // original without changing the saved catalog ID or material overrides.
+    modelPath: typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)')?.matches
+      ? '/models/couch_84.opt.glb?v=2'
+      : '/models/couch_84.glb?v=2',
     dracoPath: '',
     scale: 1,
     sizeM: { w: 2.10, d: 0.90, h: 0.80 },

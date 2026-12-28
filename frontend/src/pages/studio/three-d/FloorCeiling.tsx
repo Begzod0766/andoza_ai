@@ -7,6 +7,7 @@ import {
   type CeilingDesignId, type CeilingSettings, type CeilingPart,
 } from "@/lib/ceilingDesigns";
 import { buildFloorGroup, floorSlabColorFor, type FloorPatternState } from "@/lib/floorGeometry";
+import { floorContactPlane } from "@/lib/wallContact";
 import { floorFinish, rimColorFor, surfaceFinish } from "@/lib/surfaceFinish";
 
 /** A ceiling is plaster, and indoors — see lib/surfaceFinish on why this is a
@@ -212,6 +213,11 @@ export const WoodFloor = memo(function WoodFloor({
   useEffect(() => () => { texture?.dispose() }, [texture]);
 
   const activeTex = customTex ?? texture;
+  const flatPlane = useMemo(
+    () => activePattern ? undefined : floorContactPlane(width, depth),
+    [activePattern, width, depth],
+  );
+  useEffect(() => () => flatPlane?.dispose(), [flatPlane]);
 
   // No stopPropagation on the group's onClick below (matches Wall's own
   // group in WallComponents.tsx) — a plain tap needs to both select the
@@ -243,10 +249,9 @@ export const WoodFloor = memo(function WoodFloor({
 
   return (
     <group onClick={onClick}>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.002, 0]} castShadow receiveShadow>
-        <planeGeometry args={[width + 0.04, depth + 0.04]} />
+      <mesh key="flat-floor" geometry={flatPlane} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.002, 0]} castShadow receiveShadow>
         {activeTex ? (
-          <meshStandardMaterial
+          <meshStandardMaterial vertexColors
             key="textured" map={activeTex}
             bumpMap={flatFinish.bumpScale > 0 ? activeTex : undefined}
             bumpScale={flatFinish.bumpScale}
@@ -255,7 +260,7 @@ export const WoodFloor = memo(function WoodFloor({
             envMapIntensity={flatFinish.envMapIntensity}
           />
         ) : (
-          <meshStandardMaterial key="flat" color={floorTexture ? floorColor : UNCONFIGURED_FLOOR_COLOR} roughness={0.85} metalness={0} envMapIntensity={0.25} />
+          <meshStandardMaterial vertexColors key="flat" color={floorTexture ? floorColor : UNCONFIGURED_FLOOR_COLOR} roughness={0.85} metalness={0} envMapIntensity={0.25} />
         )}
       </mesh>
       {isSelected && <RectOutline w={width} h={depth} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.012, 0]} />}

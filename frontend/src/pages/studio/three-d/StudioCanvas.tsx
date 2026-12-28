@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ComponentPropsWithoutRef } from 'react'
 import { Canvas } from '@react-three/fiber'
-import { movingDpr } from './studioQuality'
+import { movingDpr, restingDpr } from './studioQuality'
 
 // The finger must travel first. A tap, hold, or hover should pick at full resolution.
 // Use the window in capture phase for moves and releases: OrbitControls and the
@@ -52,13 +52,24 @@ function watchCanvasDrag(canvas: HTMLCanvasElement, changed: (moving: boolean) =
   }
 }
 
-type Props = ComponentPropsWithoutRef<typeof Canvas> & { adaptive: boolean; dpr: number | [number, number] }
+type Props = ComponentPropsWithoutRef<typeof Canvas> & { touch: boolean; adaptive: boolean; dpr: number | [number, number] }
 
 /** Keep density controlled by the Canvas prop, so unrelated scene renders cannot
  * overwrite a drag setting and release always restores the latest quality tier. */
-export function StudioCanvas({ adaptive, dpr, ...props }: Props) {
+export function StudioCanvas({ adaptive, dpr, touch, ...props }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null)
-  const [touch] = useState(() => typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)')?.matches)
+  // Bound the first allocation too, before the canvas reports its own size.
+  const [area, setArea] = useState(() => touch ? window.innerWidth * window.innerHeight : 0)
+  useEffect(() => {
+    const el = canvas.current
+    if (!el || !touch || typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(([entry]) => {
+      const { width, height } = entry.contentRect
+      if (width > 0 && height > 0) setArea(width * height)
+    })
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [touch])
   const [motion, setMotion] = useState<{ area: number; native: number } | null>(null)
   useEffect(() => {
     const el = canvas.current
@@ -67,6 +78,7 @@ export function StudioCanvas({ adaptive, dpr, ...props }: Props) {
       setMotion(moving ? { area: el.clientWidth * el.clientHeight, native: window.devicePixelRatio || 1 } : null)
     })
   }, [adaptive, touch])
-  const density = adaptive && motion ? movingDpr(dpr, motion.native, motion.area) : dpr
+  const rest = touch ? restingDpr(dpr, area) : dpr
+  const density = adaptive && motion ? movingDpr(rest, motion.native, motion.area) : rest
   return <Canvas {...props} ref={canvas} dpr={density} />
 }

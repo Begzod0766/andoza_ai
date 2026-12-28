@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useMemo, useRef } from "react";
 import { useStore } from "@react-three/fiber";
 import { separateComposerDepth } from "@/lib/composerDepth";
 import { ToneMappingMode, type EffectComposer as Composer } from "postprocessing";
@@ -7,6 +7,7 @@ import type { RoomGeometry } from "@/store/roomStore";
 import type { SunState } from "@/lib/sunPosition";
 import { skyIntensity } from "@/lib/skyEnvironment";
 import { fitShadowFrustum, type ShadowRoomBounds } from "@/lib/shadowFrustum";
+import { windowFills } from "@/lib/windowFill";
 import {
   AMBIENT_FILL_COLOR,
   AMBIENT_FILL_INTENSITY,
@@ -222,6 +223,10 @@ export function SceneLighting({
   // (ROOM_LIGHT_GAIN): it puts a diffuse surface on screen at its own colour, and being the same
   // for the sun and both fills it leaves every ratio between them — the room's shading — as it was.
   const daylight = sun ? skyFillDaylight(sun.altitude) : 1
+  // A shared scene has only one light rig: never steer an entire flat
+  // towards a window in whichever room happens to be selected.
+  const dayRoom = shadowNeighbours?.length || sun?.isUp === false ? null : geometry
+  const fills = useMemo(() => windowFills(dayRoom, width * depth), [dayRoom, width, depth])
 
   return (
     <>
@@ -268,12 +273,9 @@ export function SceneLighting({
           (History: that was under ACES. Since 2026-12-18 the screen is Neutral
           and the whole rig wears ROOM_LIGHT_GAIN — see lib/roomLightRig.) */}
       <ambientLight color={AMBIENT_FILL_COLOR} intensity={AMBIENT_FILL_INTENSITY * gain} />
-      {/* The wall shape fill (lib/roomLightRig): level, shadowless, one from each end of the z
-          axis, so the walls facing ±z read a step brighter than those facing ±x and a corner
-          never melts into one sheet — the job the paint colour used to be darkened for. Its
-          target is the room's centre, three's default. */}
-      <directionalLight color="#FFFFFF" position={[0, 0, dist]} intensity={WALL_SHAPE_FILL_INTENSITY * gain} />
-      <directionalLight color="#FFFFFF" position={[0, 0, -dist]} intensity={WALL_SHAPE_FILL_INTENSITY * gain} />
+      {fills.map(({ position, strength }, index) => (
+        <directionalLight key={index} color="#FFFFFF" position={position} intensity={strength * WALL_SHAPE_FILL_INTENSITY * gain} />
+      ))}
     </>
   );
 }

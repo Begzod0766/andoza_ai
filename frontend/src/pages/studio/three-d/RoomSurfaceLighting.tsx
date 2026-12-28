@@ -94,7 +94,11 @@ export function RoomSurfaceLighting({ width, depth, height, daylight }: Props) {
     canvas.addEventListener('webglcontextrestored', queue)
     refresh.current = () => {
       const now = performance.now()
-      if (now < due || gl.getContext().isContextLost()) return
+      if (now < due) return
+      // A cube costs six scene draws and a prefilter. Let in-flight furniture
+      // settle before capturing it. A stalled asset cannot block lighting.
+      if (now < due + 2000 && useProgress.getState().active) return
+      if (gl.getContext().isContextLost()) return
       due = Infinity
       earliest = now + 1200
       try {
