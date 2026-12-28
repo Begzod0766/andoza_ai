@@ -87,6 +87,12 @@ export function writeRoomDraft(
   }
 }
 
+/** A save of the kept edits was refused (409): they are offered back whatever the server's copy is. */
+export function markRoomDraftConflict(userId: string | null | undefined, roomId: string | null | undefined): void {
+  const d = readRoomDraft(userId, roomId)
+  if (d) writeRoomDraft(d.userId, d.roomId, d.baseUpdatedAt, d.payload, { ...d, conflict: true })
+}
+
 /**
  * The server has the room as of an edit made at `upTo` (ms): the draft goes, unless it holds a later
  * edit (made while that save was on its way), which still has to be saved.
