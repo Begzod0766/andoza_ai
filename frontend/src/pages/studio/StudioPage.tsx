@@ -1,5 +1,6 @@
 import { useDismissSwipe, MenuBackdrop } from "@/components/studio/StudioDismiss"
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { currentUserId, isOfflineError, trackRoomSaved } from "./roomSaving";
 import { saveRoomDesign } from "./saveRoomDesign";
 import { useViewLockStore } from "@/store/viewLockStore";
 import { riserToSave } from "@/lib/plumbingRuns";
@@ -16,7 +17,6 @@ import {
   clearRoomDraft, readRoomDraft, shouldOfferDraft, writeRoomDraft,
   type RoomDraft, type RoomDraftPayload,
 } from "@/lib/roomDraft";
-import { useAuthStore } from "@/store/authStore";
 import { RoomSyncDialogs } from "@/components/studio/RoomSyncDialogs";
 import { roomCopyStamp } from "@/lib/roomCopyStamp";
 import { NavLink, Outlet, useParams, useNavigate, useLocation } from "react-router-dom";
@@ -60,17 +60,9 @@ import { BrandLoader } from "@/components/BrandLoader";
 // The estimate drawn over the studio (lib/smetaOverlay); its code loads only when it is opened.
 const SmetaPage = lazy(untilReload(() => import("@/pages/smeta/SmetaPage")));
 
-/** What a save says about the room: only counts (spec 2026-12-09-studio-user-events-design). */
-function trackRoomSaved() {
-  const s = useRoomStore.getState();
-  track("room_edit_saved", { items: s.furniture.length, walls: s.geometry.walls.length }, { throttleMs: 60_000 });
-}
-
 // Read live at navigation time (not from the last render): a save marks the
 // store clean and may navigate in the same tick.
 const getIsDirty = () => useRoomStore.getState().isDirty;
-
-const currentUserId = () => useAuthStore.getState().user?.id ?? null;
 
 /** What a save of the store's room sends (a saved room's PATCH body, without the guard). */
 function savePayload(s: ReturnType<typeof useRoomStore.getState>): RoomDraftPayload {
@@ -101,12 +93,6 @@ function savePayload(s: ReturnType<typeof useRoomStore.getState>): RoomDraftPayl
     // smeta engine prices paint/wallpaper/floor against these.
     surfaces: s.surfaces,
   };
-}
-
-/** A save that failed because the device is offline, not because the server refused it. */
-function isOfflineError(err: unknown): boolean {
-  if (typeof navigator !== "undefined" && navigator.onLine === false) return true;
-  return !(err instanceof ApiError) && err instanceof TypeError;
 }
 
 export default function StudioPage() {
