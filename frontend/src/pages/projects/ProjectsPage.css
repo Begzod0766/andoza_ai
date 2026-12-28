@@ -101,8 +101,8 @@
 .projects-row { display: flex; align-items: center; gap: 4px; border-bottom: 1px solid rgb(var(--line)); }
 .projects-row-open { display: flex; align-items: center; flex: 1; min-width: 0; gap: 10px; min-height: 64px; padding-inline: 4px; text-align: start; border-radius: 8px; }
 .projects-row-open:hover, .projects-icon:hover, .projects-shortcut:hover { background: rgb(var(--card-soft)); }
-.projects-thumb { display: grid; place-items: center; width: 42px; height: 42px; flex: none; overflow: hidden; border-radius: 8px; background: rgb(var(--card-soft)); color: rgb(var(--ink-muted)); }
-.projects-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.projects-thumb { position: relative; display: grid; place-items: center; width: 42px; height: 42px; flex: none; overflow: hidden; border-radius: 8px; background: rgb(var(--card-soft)); color: rgb(var(--ink-muted)); }
+.projects-thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 .projects-row-name, .projects-row-meta { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .projects-row-name { font-size: .9375rem; font-weight: 650; }
 .projects-row-meta { margin-top: 2px; color: rgb(var(--ink-muted)); font-size: .75rem; }
