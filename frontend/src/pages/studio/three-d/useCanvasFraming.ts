@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { switchCovers } from "@/lib/roomSwitch";
 import { type ViewPreset } from "./constants";
+import { landscapeOverview } from "./landscapeOverview";
 import { getCamera, fitFramingToAspect } from "./helpers";
 
 /**
@@ -33,9 +34,9 @@ export function useCanvasFraming(params: {
   // (presetVersion) hands the one to the other: a canvas that only changed height (a phone's keyboard,
   // the AI prompt's, coming up and going away) must not send the camera back to the room's framing and
   // lose the user's view (phone QA 2026-11-29). A width change asks for a re-frame below.
-  const liveAspect = useRef(16 / 9);
-  const [canvasAspect, setCanvasAspect] = useState(16 / 9);
-  useEffect(() => { setCanvasAspect(liveAspect.current); }, [presetVersion]);
+  const liveSize = useRef({ aspect: 16 / 9, height: 800 });
+  const [{ aspect: canvasAspect, height: canvasHeight }, setFramingSize] = useState(liveSize.current);
+  useEffect(() => { setFramingSize(liveSize.current); }, [presetVersion]);
   const lastCanvasWidth = useRef(0);
   useEffect(() => {
     const el = canvasBoxRef.current;
@@ -43,7 +44,8 @@ export function useCanvasFraming(params: {
     const ro = new ResizeObserver(([entry]) => {
       const { width, height } = entry.contentRect;
       if (width <= 0 || height <= 0) return;
-      liveAspect.current = width / height;
+      liveSize.current = { aspect: width / height, height };
+      if (lastCanvasWidth.current === 0) setFramingSize(liveSize.current);
       // Any tab switch resizes this slot under a camera that keeps its old
       // pose, so the room ends up off to one side. Re-run the framing whenever
       // the width really changes — keyed on size rather than on which tab is
@@ -78,12 +80,13 @@ export function useCanvasFraming(params: {
     // through a wall. Front/back stand inside the room and are left alone.
     if (preset === 'top') return fitFramingToAspect(base, fitScale, Math.max(W, D) * 4);
     if (preset === 'corner') {
+      if (canvasAspect >= 1) return landscapeOverview(base, W, D, H, canvasHeight);
       // The diagonal corners clip on tall phones at the aerial 2.2 cap.
       const cornerScale = Math.max(fitScale, Math.min(3, 1.28 / canvasAspect));
       return fitFramingToAspect(base, cornerScale, Math.max(W, D) * 4 + 6);
     }
     return base;
-  }, [preset, W, D, H, fitScale, canvasAspect]);
+  }, [preset, W, D, H, fitScale, canvasAspect, canvasHeight]);
 
   // Initial camera position — only used on first mount
   const initCam = useMemo(
