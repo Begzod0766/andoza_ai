@@ -5,10 +5,7 @@ import type { AdminFurniture } from "@/lib/api";
 import { intlLocale } from "@/i18n";
 import { categoryLabel, placementLabel, roomTypeLabel } from "./labels";
 
-/** One 3D model in the grid — thumbnail-first, matching the shop cards'
- * visual language so the catalog reads as one consistent design instead of
- * a card grid next to a plain list. Clicking the card opens the edit dialog;
- * the delete button stops that click from also triggering it. */
+/** The edit and delete buttons are separate keyboard targets. */
 export function ModelCard({
   model,
   showStore,
@@ -22,21 +19,21 @@ export function ModelCard({
 }) {
   const { t } = useTranslation();
   return (
-    <Card size="sm" interactive onClick={() => onEdit(model)} className="relative space-y-2.5">
-      <button
-        onClick={(e) => {
-          e.stopPropagation();
-          onDelete(model);
-        }}
+    <Card size="sm" interactive className="relative space-y-2.5">
+      <button type="button" aria-label={t("workbench.edit", { name: model.name_uz })}
+        className="absolute inset-0 rounded-3xl focus-visible:ring-2 focus-visible:ring-accent"
+        onClick={() => onEdit(model)} />
+      <button type="button" aria-label={t("common.ochirish") + " · " + model.name_uz}
+        onClick={() => onDelete(model)}
         title={t("common.ochirish")}
-        className="absolute top-2.5 right-2.5 z-10 w-6 h-6 rounded-full bg-card/90 border border-line shadow-sm flex items-center justify-center text-ink-muted hover:text-red-500 transition-colors"
+        className="absolute top-2.5 right-2.5 z-10 w-11 h-11 rounded-full bg-card/90 border border-line shadow-sm flex items-center justify-center text-ink-muted hover:text-red-500 transition-colors"
       >
         <Trash2 size={13} />
       </button>
 
       {model.thumbnail_url ? (
         <img
-          src={model.thumbnail_url}
+          loading="lazy" decoding="async" src={model.thumbnail_url}
           alt={model.name_uz}
           className="w-full aspect-square rounded-lg object-cover border border-line"
         />

@@ -1,3 +1,5 @@
+import { adminDialogClass, AdminFormActions, useDialogError } from "./AdminFormActions";
+import { refreshCatalog } from "./refreshCatalog";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
@@ -26,6 +28,7 @@ export function StoreFormDialog({
   onError: (msg: FormError) => void;
 }) {
   const { t } = useTranslation();
+  const feedback = useDialogError(open, onError);
   const queryClient = useQueryClient();
   const [name, setName] = useState("");
   const [viloyat, setViloyat] = useState("");
@@ -53,12 +56,13 @@ export function StoreFormDialog({
       onError(null);
       onOpenChange(false);
       queryClient.invalidateQueries({ queryKey: ["admin", "stores"] });
+      refreshCatalog(queryClient, "store");
     },
-    onError: (err) => onError(requestError(err, "dokon.store.create_failed")),
+    onError: (err) => feedback.fail(requestError(err, "dokon.store.create_failed")),
   });
 
   return (
-    <Dialog themed
+    <Dialog themed className={adminDialogClass}
       open={open}
       onOpenChange={(next) => {
         if (!next) reset();
@@ -114,14 +118,14 @@ export function StoreFormDialog({
           ))}
         </Select>
 
-        <div className="flex justify-end gap-2 pt-2">
+        <AdminFormActions error={feedback.error}>
           <Button type="button" variant="soft" onClick={() => onOpenChange(false)}>
             {t("common.bekor")}
           </Button>
           <Button type="submit" disabled={!name.trim()} loading={createMutation.isPending}>
             {t("common.qoshish")}
           </Button>
-        </div>
+        </AdminFormActions>
       </form>
     </Dialog>
   );

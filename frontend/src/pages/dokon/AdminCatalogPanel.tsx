@@ -1,6 +1,9 @@
-import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { Navigate, useSearchParams } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { ArrowLeft, Activity, ClipboardCheck, Package, ReceiptText, RefreshCw, Store, BarChart3, Calculator } from "lucide-react";
+import { pendingTotal } from "./admin/queue";
+import { PanelState } from "./admin/PanelState";
+import { Link, Navigate, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import type { TKey } from "@/i18n";
 import { getPendingQueue, listAdminOrders, type AdminStore } from "@/lib/api";
@@ -23,28 +26,35 @@ const TABS: Array<{ id: Tab; labelKey: TKey }> = [
   { id: "norms", labelKey: "dokon.admin.tabs.norms" },
   { id: "navbat", labelKey: "dokon.admin.tabs.navbat" },
 ];
+const icons = { orders: ReceiptText, products: Package, stores: Store, moderation: ClipboardCheck, norms: Calculator, navbat: BarChart3 };
 const isTab = (v: string | null): v is Tab => TABS.some((t) => t.id === v);
 
-/**
- * Admin-only surface on the Do'kon page, one tab at a time: orders, products (materials and 3D
- * models), shops, and the moderation queue. The tab lives in `?tab=`; without one (or with an
- * unknown one) it opens on moderation when something waits for a decision, else on orders.
- */
 export default function AdminCatalogPanel() {
   const { t } = useTranslation();
+  const client = useQueryClient();
+  const [refreshing, setRefreshing] = useState(false);
+  async function refresh() {
+    setRefreshing(true);
+    try {
+      await client.refetchQueries({
+        type: "active",
+        predicate: ({ queryKey }) => ["admin", "admin-norms", "admin-norms-log", "wallpapers"].includes(String(queryKey[0])),
+      });
+    } finally {
+      setRefreshing(false);
+    }
+  }
   const [error, setError] = useState<FormError>(null);
   const [selectedStore, setSelectedStore] = useState<AdminStore | null>(null);
   const [params, setParams] = useSearchParams();
-  const queue = useQuery({ queryKey: ["admin", "moderation"], queryFn: getPendingQueue });
+  const queue = useQuery({ queryKey: ["admin", "moderation"], queryFn: getPendingQueue, staleTime: 15_000, refetchInterval: 60_000 });
   const accepted = useQuery({
     queryKey: ["admin", "orders", "accepted-count"],
     queryFn: () => listAdminOrders({ status: "accepted", perPage: 100 }),
     refetchInterval: 30_000,
   });
 
-  const pendingCount = queue.data
-    ? queue.data.stores.length + queue.data.furniture.length + (queue.data.ustalar?.length ?? 0)
-    : 0;
+  const pendingCount = pendingTotal(queue.data);
   const acceptedCount = accepted.data?.length ?? 0;
   const badges: Partial<Record<Tab, string>> = {
     orders: acceptedCount ? (acceptedCount >= 100 ? "99+" : String(acceptedCount)) : undefined,
@@ -52,40 +62,83 @@ export default function AdminCatalogPanel() {
   };
 
   const asked = params.get("tab");
-  // Until the queue is in, a link without a tab waits rather than flashing the wrong one.
-  const tab: Tab | null = isTab(asked) ? asked : queue.isPending ? null : pendingCount > 0 ? "moderation" : "orders";
-  const choose = (next: Tab) => {
+  // Pick the starting section once. A refreshed count must never navigate away from an edit.
+  const [initial, setInitial] = useState<Tab | null>(null);
+  const fallback = pendingCount > 0 ? "moderation" : "orders";
+  useEffect(() => {
+    if (!queue.isPending && !initial) setInitial(fallback);
+  }, [fallback, initial, queue.isPending]);
+  const tab = isTab(asked) ? asked : initial ?? (queue.isPending ? null : fallback);
+  useEffect(() => {
     setError(null);
-    setParams((p) => { const n = new URLSearchParams(p); n.set("tab", next); return n; }, { replace: true });
+    if (tab !== "stores") setSelectedStore(null);
+  }, [tab]);
+  const choose = (next: Tab) => {
+    if (next === tab) {
+      if (next === "stores") setSelectedStore(null);
+      return;
+    }
+    setParams((p) => { const n = new URLSearchParams(p); n.set("tab", next); return n; });
   };
 
   // The request log moved to its own page (/admin/sorovlar); old ?tab=requests links follow it.
   if (asked === "requests") return <Navigate to="/admin/sorovlar" replace />;
 
   return (
-    // The orders table uses the width of a desktop screen; the other tabs keep their narrower column.
-    <div className={cn("mx-auto space-y-4 p-4", tab === "orders" ? "max-w-[1440px] lg:px-6" : "max-w-5xl")}>
-      <h1 className="text-lg font-semibold text-on-app">{t("dokon.admin.title")}</h1>
+    <div className="mx-auto max-w-[1440px] space-y-4 px-3 py-4 text-ink sm:p-5 lg:p-6">
+      <header className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <Link to="/projects" aria-label={t("layout.uy")} className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-line bg-card hover:bg-card-soft lg:hidden">
+            <ArrowLeft size={18} aria-hidden />
+          </Link>
+          <h1 className="text-xl font-extrabold tracking-tight text-on-app sm:text-2xl">{t("workbench.title")}</h1>
+        </div>
+        <div className="flex w-full items-center gap-1.5 sm:w-auto">
+          <Link to="/admin/sorovlar" className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl border border-line bg-card px-1.5 text-center text-xs font-bold hover:bg-card-soft sm:flex-auto sm:px-3 sm:text-sm">
+            <Activity size={16} aria-hidden className="hidden shrink-0 min-[380px]:block" />{t("layout.sorovlar_jurnali")}
+          </Link>
+          <Link to="/dokon" className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl border border-line bg-card px-1.5 text-center text-xs font-bold hover:bg-card-soft sm:flex-auto sm:px-3 sm:text-sm">
+            <Store size={16} aria-hidden className="hidden shrink-0 min-[380px]:block" />{t("workbench.shop")}
+          </Link>
+          <button type="button" title={t("workbench.refresh")} aria-label={t("workbench.refresh")} disabled={refreshing}
+            onClick={() => void refresh()} className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-line bg-card hover:bg-card-soft">
+            <RefreshCw size={17} aria-hidden className={refreshing ? "animate-spin" : ""} />
+          </button>
+        </div>
+      </header>
 
-      <div role="tablist" aria-label={t("dokon.admin.tabs.label")} className="flex gap-1 overflow-x-auto rounded-2xl border border-line bg-card p-1">
-        {TABS.map((item) => {
+      <div role="tablist" aria-label={t("dokon.admin.tabs.label")} className="grid grid-cols-2 gap-1 rounded-2xl border border-line bg-card p-1.5 min-[375px]:grid-cols-3 xl:grid-cols-6">
+        {TABS.map((item, i) => {
+          const Icon = icons[item.id];
           const selected = tab === item.id;
           return (
             <button
               key={item.id}
               type="button"
               role="tab"
+              id={"admin-tab-" + item.id}
+              aria-controls="admin-content"
               aria-selected={selected}
+              tabIndex={selected || (!tab && i === 0) ? 0 : -1}
+              onKeyDown={event => {
+                const index = { ArrowLeft: i - 1, ArrowRight: i + 1, Home: 0, End: TABS.length - 1 }[event.key];
+                if (index == null || typeof index !== "number") return;
+                event.preventDefault();
+                const next = TABS[(index + TABS.length) % TABS.length].id;
+                choose(next);
+                document.getElementById("admin-tab-" + next)?.focus();
+              }}
               onClick={() => choose(item.id)}
               className={cn(
-                "inline-flex h-9 shrink-0 items-center gap-2 rounded-xl px-3.5 text-sm font-semibold transition-colors",
+                "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl px-1 py-2 text-xs font-semibold transition-colors [overflow-wrap:anywhere] sm:text-sm",
                 "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5B84F5]/70",
-                selected ? "bg-ink text-card" : "text-ink-muted hover:bg-ink/10 hover:text-ink",
+                selected ? "bg-[#3156ce] text-white shadow-sm" : "text-ink-muted hover:bg-ink/10 hover:text-ink",
               )}
             >
-              {t(item.labelKey)}
+              <Icon aria-hidden size={16} className="hidden shrink-0 sm:block" />
+              <span>{t(item.labelKey)}</span>
               {badges[item.id] && (
-                <span className={cn("rounded-full px-1.5 text-[11px] font-bold", selected ? "bg-card/20" : "bg-warn/15 text-ink")}>
+                <span title={item.id === "orders" ? t("workbench.accepted") : undefined} className={cn("rounded-full px-1.5 text-[11px] font-bold", selected ? "bg-white/20" : "bg-warn/15 text-ink")}>
                   {badges[item.id]}
                 </span>
               )}
@@ -94,13 +147,17 @@ export default function AdminCatalogPanel() {
         })}
       </div>
 
+      {(queue.isError || accepted.isError) && (
+        <PanelState message={t("workbench.countError")} retry={() => void refresh()} />
+      )}
       {error && (
-        <div className="rounded-lg bg-red-500/10 border border-red-500/30 text-red-500 text-sm px-3 py-2">
+        <div role="alert" className="sticky top-2 z-20 rounded-lg bg-card border border-bad/40 text-bad text-sm px-3 py-2">
           {formErrorText(t, error)}
         </div>
       )}
 
-      <div role="tabpanel">
+      <div role="tabpanel" id="admin-content" aria-labelledby={tab ? "admin-tab-" + tab : undefined} tabIndex={0}>
+        {!tab && <PanelState />}
         {tab === "orders" && <AdminOrders onError={setError} />}
         {tab === "products" && <ProductsTab onError={setError} />}
         {tab === "stores" && (selectedStore ? (

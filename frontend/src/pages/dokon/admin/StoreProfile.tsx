@@ -1,3 +1,5 @@
+import { PanelState } from "./PanelState";
+import { refreshCatalog } from "./refreshCatalog";
 import { useState } from "react";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -51,10 +53,11 @@ export function StoreProfile({
   const [filters, setFilters] = useState(EMPTY_MODEL_FILTERS);
   const [editingLocation, setEditingLocation] = useState(false);
 
-  const { data: models = [] } = useQuery<AdminFurniture[]>({
+  const modelList = useQuery<AdminFurniture[]>({
     queryKey: ["admin", "furniture", "store", store.id],
     queryFn: () => listAdminFurniture({ store_id: store.id }),
   });
+  const models = modelList.data ?? [];
   const filteredModels = filterModels(models, filters);
 
   const deleteStoreMutation = useMutation({
@@ -62,6 +65,7 @@ export function StoreProfile({
     onSuccess: () => {
       onError(null);
       queryClient.invalidateQueries({ queryKey: ["admin", "stores"] });
+      refreshCatalog(queryClient, "store");
       onDeleted();
     },
     onError: (err) => onError(requestError(err, "seller.remove_failed")),
@@ -74,7 +78,7 @@ export function StoreProfile({
       onError(null);
       // Prefix match invalidates both this store-scoped list and the
       // general "admin","furniture" list used on the overview page.
-      queryClient.invalidateQueries({ queryKey: ["admin", "furniture"] });
+      refreshCatalog(queryClient, "model");
     } catch (err) {
       onError(requestError(err, "seller.remove_failed"));
     }
@@ -89,15 +93,15 @@ export function StoreProfile({
     <div className="space-y-6">
       <button
         onClick={onBack}
-        className="flex items-center gap-1.5 text-sm text-on-app-muted hover:text-on-app transition-colors"
+        className="flex min-h-11 items-center gap-1.5 text-sm text-on-app-muted hover:text-on-app transition-colors"
       >
         <ArrowLeft size={16} />
         {t("dokon.store.back")}
       </button>
 
       <Card className="flex items-start justify-between">
-        <div className="space-y-1.5">
-          <div className="flex items-center gap-2">
+        <div className="min-w-0 space-y-1.5 [overflow-wrap:anywhere]">
+          <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-lg font-semibold text-ink">{store.name}</h2>
             <span className={`text-[10px] font-semibold uppercase tracking-wide px-2 py-0.5 rounded-full ${TIER_STYLES[store.partner_tier] ?? TIER_STYLES.standard}`}>
               {store.partner_tier}
@@ -116,22 +120,22 @@ export function StoreProfile({
               {t("seller.location.edit")}
             </button>
           </div>
-          <div className="flex items-center gap-1.5 text-sm text-ink-muted">
+          <div className="flex flex-wrap items-center gap-1.5 text-sm text-ink-muted">
             <Package size={14} />
-            {t("dokon.store.models3d", { count: models.length })}
+            {modelList.data ? t("dokon.store.models3d", { count: models.length }) : "—"}
           </div>
         </div>
         <button
           onClick={handleDeleteStore}
           title={t("dokon.store.delete_title")}
-          className="text-ink-muted hover:text-red-500 transition-colors p-1.5"
+          className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-ink-muted hover:bg-bad/10 hover:text-bad"
         >
           <Trash2 size={18} />
         </button>
       </Card>
 
       <div className="space-y-3">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-sm font-semibold text-on-app">{t("seller.models")}</h3>
           <Button size="sm" leftIcon={<Plus size={14} />} onClick={() => setShowAddModel(true)}>
             {t("dokon.store.add_model")}
@@ -140,7 +144,9 @@ export function StoreProfile({
 
         {models.length > 0 && <ModelFilterBar filters={filters} onChange={setFilters} />}
 
-        {models.length === 0 ? (
+        {modelList.isError ? (
+          <PanelState retry={() => void modelList.refetch()} />
+        ) : modelList.isPending ? <PanelState /> : models.length === 0 ? (
           <Card size="sm" className="text-center text-sm text-ink-muted py-8">
             {t("dokon.store.no_models")}
           </Card>

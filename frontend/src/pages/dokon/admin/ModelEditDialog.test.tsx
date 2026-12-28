@@ -128,3 +128,12 @@ describe('admin model edit — the front', () => {
     expect(screen.queryByTestId('preview')).not.toBeInTheDocument()
   })
 })
+
+it("shows the save error inside the editor while keeping the form open", async () => {
+  api.updateAdminFurniture.mockRejectedValueOnce(new Error("Failed to fetch"))
+  open(model())
+  fireEvent.click(screen.getByRole("button", {name:"Saqlash"}))
+  const alert = await screen.findByRole("alert")
+  expect(screen.getByRole("dialog")).toContainElement(alert)
+  expect(alert).not.toBeEmptyDOMElement()
+})

@@ -1,3 +1,4 @@
+import { adminDialogClass, AdminFormActions, useDialogError } from "./AdminFormActions";
 import { useEffect, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
@@ -26,6 +27,7 @@ export function WallpaperEditDialog({
   onError: (msg: FormError) => void;
 }) {
   const { t } = useTranslation();
+  const feedback = useDialogError(open, onError);
   const queryClient = useQueryClient();
   const [name, setName] = useState("");
   const [storeId, setStoreId] = useState("");
@@ -69,13 +71,13 @@ export function WallpaperEditDialog({
       onOpenChange(false);
       queryClient.invalidateQueries({ queryKey: ["wallpapers"] });
     },
-    onError: (err) => onError(requestError(err, "dokon.wp.update_failed")),
+    onError: (err) => feedback.fail(requestError(err, "dokon.wp.update_failed")),
   });
 
   if (!wallpaper) return null;
 
   return (
-    <Dialog themed open={open} onOpenChange={onOpenChange} title={t("dokon.wp.edit_title")} description={wallpaper.name}>
+    <Dialog themed className={adminDialogClass} open={open} onOpenChange={onOpenChange} title={t("dokon.wp.edit_title")} description={wallpaper.name}>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -148,14 +150,14 @@ export function WallpaperEditDialog({
 
         <FlattenPhotoField checked={flattened} onChange={setFlattened} />
 
-        <div className="flex justify-end gap-2 pt-2">
+        <AdminFormActions error={feedback.error}>
           <Button type="button" variant="soft" onClick={() => onOpenChange(false)}>
             {t("common.bekor")}
           </Button>
           <Button type="submit" disabled={!name.trim()} loading={updateMutation.isPending}>
             {t("common.saqlash")}
           </Button>
-        </div>
+        </AdminFormActions>
       </form>
     </Dialog>
   );

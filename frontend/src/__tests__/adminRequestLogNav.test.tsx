@@ -40,6 +40,7 @@ describe('sidebar button', () => {
   it('shows the request log to an admin, with its name as the tooltip', () => {
     useAuthStore.setState({ user: ADMIN, isAuthenticated: true })
     render(wrap(<AppShell />))
+    expect(railLinks()).toContain('/admin')
     expect(railLinks()).toContain('/admin/sorovlar')
     const link = screen.getByRole('link', { name: "So'rovlar jurnali" })
     expect(link).toHaveAttribute('title', "So'rovlar jurnali")
@@ -48,6 +49,7 @@ describe('sidebar button', () => {
   it('hides it from everyone else, and keeps it out of the phone bar', () => {
     useAuthStore.setState({ user: USER, isAuthenticated: true })
     render(wrap(<AppShell />))
+    expect(railLinks()).not.toContain('/admin')
     expect(railLinks()).not.toContain('/admin/sorovlar')
     const bar = screen.getByRole('navigation', { name: 'Asosiy navigatsiya' })
     expect(within(bar).getAllByRole('link').map((a) => a.getAttribute('href'))).not.toContain('/admin/sorovlar')

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Activity, ChevronRight, Calculator, FolderOpen, Images, LogOut, Ruler, Store, User, Users, type LucideIcon } from "lucide-react";
+import { Activity, LayoutDashboard, ChevronRight, Calculator, FolderOpen, Images, LogOut, Ruler, Store, User, Users, type LucideIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { getMe, logoutApi } from "@/lib/api";
 import { useAuthStore } from "@/store/authStore";
@@ -14,8 +14,8 @@ import { useLocale } from "@/i18n/useLocale";
 const MENU_ITEMS: Array<{
   icon: LucideIcon;
   tone: "blue" | "orange" | "violet" | "green";
-  label: "profile.mening_loyihalarim" | "profile.yangi_hisob_kitob" | "profile.ustalar" | "profile.sotuvchi_paneli" | "profile.mebel" | "profile.renderlarim" | "profile.sorovlar_jurnali";
-  hint: "profile.mening_loyihalarim_izoh" | "profile.yangi_hisob_kitob_izoh" | "profile.ustalar_izoh" | "profile.sotuvchi_paneli_izoh" | "profile.mebel_izoh" | "profile.renderlarim_izoh" | "profile.sorovlar_jurnali_izoh";
+  label: "profile.mening_loyihalarim" | "profile.yangi_hisob_kitob" | "profile.ustalar" | "profile.sotuvchi_paneli" | "profile.mebel" | "profile.renderlarim" | "profile.sorovlar_jurnali" | "workbench.title";
+  hint: "profile.mening_loyihalarim_izoh" | "profile.yangi_hisob_kitob_izoh" | "profile.ustalar_izoh" | "profile.sotuvchi_paneli_izoh" | "profile.mebel_izoh" | "profile.renderlarim_izoh" | "profile.sorovlar_jurnali_izoh" | "workbench.hint";
   to: string;
   /** Shown to administrators only. */
   adminOnly?: boolean;
@@ -27,6 +27,7 @@ const MENU_ITEMS: Array<{
   { icon: Store, tone: "green", label: "profile.sotuvchi_paneli", hint: "profile.sotuvchi_paneli_izoh", to: "/seller" },
   // The furniture workshop tool: cut list, edge banding and price from cabinet sizes.
   { icon: Ruler, tone: "orange", label: "profile.mebel", hint: "profile.mebel_izoh", to: "/mebel" },
+  { icon: LayoutDashboard, tone: "blue", label: "workbench.title", hint: "workbench.hint", to: "/admin", adminOnly: true },
   // Admin: the request log — on a phone the sidebar rail is not there, so it is reached from here.
   { icon: Activity, tone: "blue", label: "profile.sorovlar_jurnali", hint: "profile.sorovlar_jurnali_izoh", to: "/admin/sorovlar", adminOnly: true },
 ];

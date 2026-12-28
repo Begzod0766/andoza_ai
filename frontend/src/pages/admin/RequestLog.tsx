@@ -10,6 +10,8 @@ import {
   type StatusClass,
 } from "@/lib/api/requestLogs";
 import { cn } from "@/lib/utils";
+import { useDebounce } from "@/hooks/useDebounce";
+import { PanelState } from "@/pages/dokon/admin/PanelState";
 import { FilterChip } from "@/pages/dokon/admin/FilterChip";
 
 type Period = "1h" | "24h" | "7d";
@@ -46,7 +48,7 @@ export function topRoutes(routes: RouteStats[]): { failing: RouteStats[]; slowes
 }
 
 const head = "px-2 py-2 text-left text-xs font-semibold uppercase tracking-wide text-ink-muted";
-const select = "h-8 rounded-full border border-line bg-card-soft px-3 text-xs font-semibold text-ink placeholder:text-ink-muted disabled:opacity-40";
+const select = "h-11 max-w-full min-w-0 sm:h-9 rounded-full border border-line bg-card-soft px-3 text-xs font-semibold text-ink placeholder:text-ink-muted disabled:opacity-40";
 
 /**
  * «So'rovlar jurnali» (spec 2026-12-05-sorovlar-jurnali-design): every /api/ request's route,
@@ -68,16 +70,23 @@ export function RequestLogTab() {
 
   const refetchInterval = auto ? REFRESH_MS : false;
   const summary = useQuery({ queryKey: ["admin", "request-logs", "summary"], queryFn: () => getRequestLogSummary(24), refetchInterval });
-  const filters = { period, statusClass, method, route: route.trim(), userId: userId.trim(), errorsOnly, minMs, page };
+  const invalidId = !!userId.trim() && !/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(userId.trim());
+  const filters = { period, statusClass, method, route: useDebounce(route.trim()), userId: userId.trim(), errorsOnly, minMs, page };
+  const filtered = period !== "24h" || statusClass || method || route || userId || errorsOnly || minMs;
+  function resetFilters() {
+    setPeriod("24h"); setStatusClass(""); setMethod(""); setRoute(""); setUserId("");
+    setErrorsOnly(false); setMinMs(""); setPage(1); setOpen(null);
+  }
   const logs = useQuery({
     queryKey: ["admin", "request-logs", filters],
+    enabled: !invalidId,
     queryFn: () =>
       listRequestLogs({
         since: new Date(Date.now() - PERIOD_MS[period]).toISOString(),
         status_class: statusClass || undefined,
         method: method || undefined,
         route: filters.route || undefined,
-        user_id: /^[0-9a-f-]{36}$/i.test(filters.userId) ? filters.userId : undefined,
+        user_id: filters.userId || undefined,
         errors_only: errorsOnly || undefined,
         min_ms: minMs === "" ? undefined : minMs,
         page,
@@ -138,9 +147,9 @@ export function RequestLogTab() {
           ))}
           <span className="mx-1 h-5 w-px bg-line" aria-hidden="true" />
           {CLASSES.map((c) => (
-            <FilterChip key={c} pressed={statusClass === c} onClick={() => change(setStatusClass)(statusClass === c ? "" : c)}>{c}</FilterChip>
+            <FilterChip key={c} pressed={statusClass === c} onClick={() => { if (c === "2xx" || c === "3xx") setErrorsOnly(false); change(setStatusClass)(statusClass === c ? "" : c); }}>{c}</FilterChip>
           ))}
-          <FilterChip pressed={errorsOnly} onClick={() => change(setErrorsOnly)(!errorsOnly)}>{t("dokon.admin.requests.errors_only")}</FilterChip>
+          <FilterChip pressed={errorsOnly} onClick={() => { if (statusClass === "2xx" || statusClass === "3xx") setStatusClass(""); change(setErrorsOnly)(!errorsOnly); }}>{t("dokon.admin.requests.errors_only")}</FilterChip>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <select aria-label={t("dokon.admin.requests.method")} className={select} value={method}
@@ -154,18 +163,21 @@ export function RequestLogTab() {
             {SLOW_MS.map((ms) => <option key={ms} value={ms}>{t("dokon.admin.requests.slower_than", { ms })}</option>)}
           </select>
           <input aria-label={t("dokon.admin.requests.route")} placeholder={t("dokon.admin.requests.route_placeholder")}
-            className={cn(select, "min-w-[220px] flex-1 font-mono font-normal")} value={route}
+            className={cn(select, "w-full flex-auto font-mono font-normal sm:w-56 sm:flex-1")} value={route}
             onChange={(e) => change(setRoute)(e.target.value)} />
-          <input aria-label={t("dokon.admin.requests.user")} placeholder={t("dokon.admin.requests.user_placeholder")}
-            className={cn(select, "w-[200px] font-mono font-normal")} value={userId}
+          <input aria-invalid={invalidId} aria-label={t("dokon.admin.requests.user")} placeholder={t("dokon.admin.requests.user_placeholder")}
+            className={cn(select, "w-full font-mono font-normal sm:w-[200px]")} value={userId}
             onChange={(e) => change(setUserId)(e.target.value)} />
+          {filtered && <button type="button" className={select} onClick={resetFilters}>{t("dokon.admin.orders.reset")}</button>}
         </div>
 
-        {logs.isError && <p className="text-sm text-bad">{t("dokon.admin.requests.load_failed")}</p>}
-        {logs.data && logs.data.items.length === 0 && <p className="text-sm text-ink-muted">{t("dokon.admin.requests.empty")}</p>}
-        {logs.data && logs.data.items.length > 0 && (
+        {invalidId && <p role="alert" className="text-sm text-bad">{t("workbench.idHint")}</p>}
+        {logs.isLoading && <PanelState />}
+        {logs.isError && <PanelState retry={() => void logs.refetch()} message={t("dokon.admin.requests.load_failed")} />}
+        {!invalidId && logs.data && logs.data.items.length === 0 && <p className="text-sm text-ink-muted">{t("dokon.admin.requests.empty")}</p>}
+        {!invalidId && logs.data && logs.data.items.length > 0 && (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[720px] text-sm">
+            <table className="w-full text-sm max-md:block max-md:[&_td]:block max-md:[&_tbody]:block max-md:[&_thead]:sr-only">
               <thead>
                 <tr className="border-b border-line">
                   <th className={head}>{t("dokon.admin.requests.col.time")}</th>
@@ -181,22 +193,29 @@ export function RequestLogTab() {
                 {logs.data.items.map((row) => (
                   <Fragment key={row.id}>
                     <tr
-                      className={cn("cursor-pointer border-b border-line/60 hover:bg-ink/5", open === row.id && "bg-ink/5")}
+                      className={cn("cursor-pointer border-b border-line/60 hover:bg-ink/5 max-md:flex max-md:flex-wrap max-md:items-center max-md:py-2", open === row.id && "bg-ink/5")}
+                      tabIndex={0}
+                      onKeyDown={event => {
+                        if (event.key === "Enter" || event.key === " ") {
+                          event.preventDefault();
+                          setOpen(open === row.id ? null : row.id);
+                        }
+                      }}
                       aria-expanded={open === row.id}
                       onClick={() => setOpen(open === row.id ? null : row.id)}
                     >
                       <td className="whitespace-nowrap px-2 py-1.5 tabular-nums text-ink-muted">{formatTime(row.created_at)}</td>
                       <td className="px-2 py-1.5 font-semibold">{row.method}</td>
-                      <td className="max-w-[320px] truncate px-2 py-1.5 font-mono text-xs" title={row.route}>{row.route}</td>
+                      <td className="max-w-[320px] truncate px-2 py-1.5 font-mono text-xs max-md:order-first max-md:max-w-full max-md:basis-full max-md:whitespace-normal max-md:break-all" title={row.route}>{row.route}</td>
                       <td className="px-2 py-1.5">
                         <span className={cn("rounded-full border px-2 py-0.5 text-xs font-bold tabular-nums", statusTone(row.status))}>{row.status}</span>
                       </td>
-                      <td className={cn("px-2 py-1.5 text-right tabular-nums", row.duration_ms >= 1000 && "font-semibold text-bad")}>{row.duration_ms}</td>
+                      <td className={cn("px-2 py-1.5 text-right tabular-nums", row.duration_ms >= 1000 && "font-semibold text-bad")}>{row.duration_ms}<span className="md:hidden"> {t("dokon.admin.requests.col.ms")}</span></td>
                       <td className="px-2 py-1.5 font-mono text-xs">{row.user_id ? row.user_id.slice(0, 8) : "—"}</td>
                       <td className="px-2 py-1.5 text-xs">{row.client ?? row.platform}</td>
                     </tr>
                     {open === row.id && (
-                      <tr className="border-b border-line/60 bg-card-soft">
+                      <tr className="border-b border-line/60 bg-card-soft max-md:block">
                         <td colSpan={7} className="px-3 py-3">
                           <Details row={row} onUser={(id) => { change(setUserId)(id); }} />
                         </td>
@@ -208,7 +227,7 @@ export function RequestLogTab() {
             </table>
           </div>
         )}
-        {logs.data && (page > 1 || logs.data.has_more) && (
+        {!invalidId && logs.data && (page > 1 || logs.data.has_more) && (
           <div className="flex items-center justify-center gap-2">
             <button type="button" className={select} disabled={page <= 1} onClick={() => { setPage(page - 1); setOpen(null); }}>
               {t("dokon.admin.requests.prev")}
@@ -232,7 +251,7 @@ function RouteList({ title, empty, routes, value, onPick }: {
   onPick: (r: RouteStats) => void;
 }) {
   return (
-    <div>
+    <div className="min-w-0">
       <h3 className="text-sm font-bold">{title}</h3>
       {routes.length === 0 ? (
         <p className="mt-1 text-xs text-ink-muted">{empty}</p>
@@ -241,8 +260,8 @@ function RouteList({ title, empty, routes, value, onPick }: {
           {routes.map((r) => (
             <li key={`${r.method} ${r.route}`}>
               <button type="button" onClick={() => onPick(r)}
-                className="flex w-full items-baseline justify-between gap-2 rounded-lg px-2 py-1 text-left hover:bg-ink/10">
-                <span className="truncate font-mono text-xs"><b>{r.method}</b> {r.route}</span>
+                className="flex min-h-11 w-full flex-wrap items-center justify-between gap-2 rounded-lg px-2 py-1 text-left hover:bg-ink/10">
+                <span className="break-all font-mono text-xs"><b>{r.method}</b> {r.route}</span>
                 <span className="shrink-0 text-xs tabular-nums text-ink-muted">{value(r)}</span>
               </button>
             </li>
@@ -269,7 +288,7 @@ function Details({ row, onUser }: { row: RequestLogRow; onUser: (id: string) => 
           <b>{row.error_type}</b>{row.error_message ? `: ${row.error_message}` : ""}
         </p>
       )}
-      <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1">
+      <dl className="grid gap-x-4 gap-y-1 [overflow-wrap:anywhere] sm:grid-cols-[max-content_1fr]">
         {items.map(([label, value]) => (
           <Fragment key={label}>
             <dt className="text-xs text-ink-muted">{label}</dt>

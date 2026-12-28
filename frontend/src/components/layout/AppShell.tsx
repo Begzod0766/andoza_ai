@@ -1,8 +1,9 @@
+import { LayoutDashboard } from 'lucide-react'
 import { useAppThemeAttribute } from '@/hooks/useAppThemeAttribute'
 import { useTranslation } from 'react-i18next'
 import type React from 'react'
 import { useEffect, useState } from 'react'
-import { Outlet, NavLink, useNavigate } from 'react-router-dom'
+import { Outlet, NavLink, useNavigate, useMatch } from 'react-router-dom'
 import { useEmbeddedApp } from '@/lib/embedded'
 import { logoutApi } from '@/lib/api'
 import { useAuthStore } from '@/store/authStore'
@@ -185,7 +186,7 @@ function IconLogout() {
 
 const SIDEBAR_NAV: Array<{
   to: string
-  label: 'layout.uy' | 'layout.dokon' | 'layout.ustalar' | 'nav.profil' | 'profile.mebel' | 'layout.sorovlar_jurnali'
+  label: 'layout.uy' | 'layout.dokon' | 'layout.ustalar' | 'nav.profil' | 'profile.mebel' | 'layout.sorovlar_jurnali' | 'workbench.title'
   icon: (active: boolean) => React.ReactNode
   /** Shown to administrators only. */
   adminOnly?: boolean
@@ -197,6 +198,7 @@ const SIDEBAR_NAV: Array<{
   // Desktop only: the phone bar has no room, and the workshop tool is used at a desk.
   // On a phone it stays under Profil.
   { to: '/mebel',    label: 'profile.mebel',  icon: () => <IconRuler /> },
+  { to: '/admin', label: 'workbench.title', icon: () => <LayoutDashboard size={20} aria-hidden />, adminOnly: true },
   // Admin: every API request's route, status and duration (spec 2026-12-05-sorovlar-jurnali).
   // On a phone it is under Profil, like the workshop.
   { to: '/admin/sorovlar', label: 'layout.sorovlar_jurnali', icon: () => <IconActivity />, adminOnly: true },
@@ -225,14 +227,15 @@ function DesktopSidebar({ onNew }: { onNew: () => void }) {
   return (
     <aside
       aria-label={t('layout.asosiy_navigatsiya')}
-      className="hidden lg:flex flex-col items-center fixed left-3 top-3 bottom-3 w-[68px] rounded-3xl bg-card border border-line shadow-panel z-30 py-4"
+      className="hidden lg:flex flex-col items-center fixed left-3 top-3 bottom-3 w-[68px] rounded-3xl bg-card border border-line shadow-panel z-30 py-4 overflow-y-auto [scrollbar-width:none]"
     >
       <img src="/icon.svg" alt="andoza.ai" className="w-10 h-10 flex-shrink-0" />
 
-      <nav className="mt-6 flex flex-1 flex-col items-center gap-2">
+      <nav className="mt-6 mb-4 flex flex-1 flex-col items-center gap-2">
         {SIDEBAR_NAV.filter((item) => !item.adminOnly || isAdmin).map(({ to, label, icon }) => (
           <NavLink
             key={to}
+            end={to === "/admin"}
             to={to}
             title={t(label)}
             aria-label={t(label)}
@@ -357,6 +360,8 @@ export function AppShell() {
   // Inside the native app's WebView (e.g. /mebel?app=1) the app draws its own
   // navigation; a web bar under it would be a second one.
   const embedded = useEmbeddedApp()
+  // Management has its own return link. Keep the project FAB out of its action rows.
+  const adminPage = useMatch('/admin/*') !== null
 
   return (
     <div className="flex min-h-screen" style={{ backgroundColor: 'var(--color-app-bg)' }}>
@@ -365,13 +370,13 @@ export function AppShell() {
 
       {/* Content shifts right on desktop */}
       <div className={`flex-1 min-w-0 flex flex-col min-h-screen ${embedded ? '' : 'lg:ml-[92px]'}`}>
-        <main className={`flex-1 ${embedded ? '' : 'pb-[94px] lg:pb-0'}`}>
+        <main className={`flex-1 ${embedded || adminPage ? 'pb-[env(safe-area-inset-bottom)]' : 'pb-[94px] lg:pb-0'}`}>
           <Outlet />
         </main>
       </div>
 
       {/* Mobile: bottom nav */}
-      {!embedded && <BottomNav onFab={() => setSheetOpen(true)} />}
+      {!embedded && !adminPage && <BottomNav onFab={() => setSheetOpen(true)} />}
 
       {sheetOpen && (
         <NewProjectSheet onClose={() => setSheetOpen(false)} />

@@ -1,3 +1,4 @@
+import { adminDialogClass, AdminFormActions } from "./AdminFormActions";
 import { useEffect, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
@@ -11,7 +12,7 @@ import {
   type AdminMaterial, type AdminStore, type MaterialInput,
 } from "@/lib/api";
 import { smetaKeyLabel } from "./materialLabels";
-import { type FormError, formErrorText, requestError } from "@/lib/formError";
+import { type FormError, requestError } from "@/lib/formError";
 
 const str = (n: number | null | undefined) => (n == null ? "" : String(n));
 /** "" -> null, otherwise a number (NaN is kept so the caller can reject it). */
@@ -109,7 +110,7 @@ export function MaterialFormDialog({ open, onOpenChange, material, stores, onSav
   });
 
   return (
-    <Dialog themed open={open} onOpenChange={onOpenChange} title={material ? t("dokon.admin.mat.edit_title") : t("dokon.admin.mat.add")} description={material?.name_uz}>
+    <Dialog themed className={adminDialogClass} open={open} onOpenChange={onOpenChange} title={material ? t("dokon.admin.mat.edit_title") : t("dokon.admin.mat.add")} description={material?.name_uz}>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -162,12 +163,11 @@ export function MaterialFormDialog({ open, onOpenChange, material, stores, onSav
           </div>
         )}
 
-        {error && <p role="alert" className="text-sm text-red-500">{formErrorText(t, error)}</p>}
 
-        <div className="flex justify-end gap-2 pt-2">
+        <AdminFormActions error={error}>
           <Button type="button" variant="soft" onClick={() => onOpenChange(false)}>{t("common.bekor")}</Button>
           <Button type="submit" disabled={!valid} loading={save.isPending}>{t("common.saqlash")}</Button>
-        </div>
+        </AdminFormActions>
       </form>
     </Dialog>
   );

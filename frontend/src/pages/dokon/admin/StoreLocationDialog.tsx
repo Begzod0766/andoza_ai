@@ -1,3 +1,5 @@
+import { adminDialogClass, AdminFormActions } from "./AdminFormActions";
+import { refreshCatalog } from "./refreshCatalog";
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
@@ -5,7 +7,7 @@ import { Dialog } from "@/components/ui/Dialog";
 import { Button } from "@/components/ui/Button";
 import { StoreLocationFields, locationDraft, locationPatch } from "@/components/maps/StoreLocationFields";
 import { updateAdminStore, type AdminStore } from "@/lib/api";
-import { formErrorText, localError, requestError, type FormError } from "@/lib/formError";
+import { localError, requestError, type FormError } from "@/lib/formError";
 
 /** An admin sets a shop's address and map point (for the estimate's shop cards and map). */
 export function StoreLocationDialog({
@@ -29,13 +31,14 @@ export function StoreLocationDialog({
     onSuccess: (saved) => {
       onSaved?.(saved);
       queryClient.invalidateQueries({ queryKey: ["admin", "stores"] });
+      refreshCatalog(queryClient, "store");
       onOpenChange(false);
     },
     onError: (err) => setError(requestError(err, "seller.save_failed")),
   });
 
   return (
-    <Dialog themed open={open} onOpenChange={onOpenChange} title={`${t("seller.location.edit")}: ${store.name}`}>
+    <Dialog themed className={adminDialogClass} open={open} onOpenChange={onOpenChange} title={`${t("seller.location.edit")}: ${store.name}`}>
       <form
         className="space-y-4"
         onSubmit={(e) => {
@@ -47,11 +50,10 @@ export function StoreLocationDialog({
         }}
       >
         <StoreLocationFields value={location} onChange={setLocation} />
-        {error && <p role="alert" className="text-sm text-red-500">{formErrorText(t, error)}</p>}
-        <div className="flex justify-end gap-2 pt-2">
+        <AdminFormActions error={error}>
           <Button type="button" variant="soft" onClick={() => onOpenChange(false)}>{t("common.bekor")}</Button>
           <Button type="submit" loading={save.isPending}>{t("common.saqlash")}</Button>
-        </div>
+        </AdminFormActions>
       </form>
     </Dialog>
   );

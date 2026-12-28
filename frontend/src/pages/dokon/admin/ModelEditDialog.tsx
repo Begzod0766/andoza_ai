@@ -1,3 +1,5 @@
+import { adminDialogClass, AdminFormActions, useDialogError } from "./AdminFormActions";
+import { refreshCatalog } from "./refreshCatalog";
 import { useEffect, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
@@ -44,6 +46,7 @@ export function ModelEditDialog({
   onError: (msg: FormError) => void;
 }) {
   const { t } = useTranslation();
+  const feedback = useDialogError(open, onError);
   const queryClient = useQueryClient();
   const [nameUz, setNameUz] = useState("");
   const [category, setCategory] = useState<AdminFurnitureCategory>("boshqa");
@@ -87,15 +90,15 @@ export function ModelEditDialog({
     onSuccess: () => {
       onError(null);
       onOpenChange(false);
-      queryClient.invalidateQueries({ queryKey: ["admin", "furniture"] });
+      refreshCatalog(queryClient, "model");
     },
-    onError: (err) => onError(requestError(err, "dokon.model.update_failed")),
+    onError: (err) => feedback.fail(requestError(err, "dokon.model.update_failed")),
   });
 
   if (!model) return null;
 
   return (
-    <Dialog themed open={open} onOpenChange={onOpenChange} title={t("dokon.model.edit_title")} description={model.name_uz}>
+    <Dialog themed className={adminDialogClass} open={open} onOpenChange={onOpenChange} title={t("dokon.model.edit_title")} description={model.name_uz}>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -163,14 +166,14 @@ export function ModelEditDialog({
           {t("dokon.model.active")}
         </label>
 
-        <div className="flex justify-end gap-2 pt-2">
+        <AdminFormActions error={feedback.error}>
           <Button type="button" variant="soft" onClick={() => onOpenChange(false)}>
             {t("common.bekor")}
           </Button>
           <Button type="submit" disabled={!nameUz.trim()} loading={updateMutation.isPending}>
             {t("common.saqlash")}
           </Button>
-        </div>
+        </AdminFormActions>
       </form>
     </Dialog>
   );

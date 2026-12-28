@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, Check, ChevronDown, CircleX, MapPin, Phone, ReceiptText, Search, Wallet } from "lucide-react";
+import { ArrowRight, Check, ChevronDown, CircleX, SlidersHorizontal, MapPin, Phone, ReceiptText, Search, Wallet } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { TKey } from "@/i18n";
 import { listAdminOrders, listAdminStores, setAdminOrderStatus, type AdminOrder } from "@/lib/api";
@@ -14,6 +14,7 @@ import {
 import { Button } from "@/components/ui/Button";
 import { IconBubble, Panel } from "@/components/ui/Panel";
 import { errorMessage } from "./errorMessage";
+import { PanelState } from "./PanelState";
 import { FilterChip } from "./FilterChip";
 import { type FormError, requestError } from "@/lib/formError";
 
@@ -269,6 +270,7 @@ function TableSkeleton() {
 export function AdminOrders({ onError }: { onError: (message: FormError) => void }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
+  const [showFilters, setShowFilters] = useState(false);
   const [filter, setFilter] = useState<OrderStatus | "all">("all");
   const [storeId, setStoreId] = useState("");
   const [period, setPeriod] = useState<Period>("all");
@@ -321,20 +323,26 @@ export function AdminOrders({ onError }: { onError: (message: FormError) => void
   });
   const busyId = advance.isPending ? advance.variables?.id : cancel.isPending ? cancel.variables?.order.id : undefined;
   const list = orders.data?.pages.flat() ?? [];
+  const filterCount = Number(filter !== "all") + Number(!!storeId) + Number(period !== "all");
 
   return (
     <section className="space-y-3" aria-label={t("dokon.order.title")}>
+      {stores.isError && <PanelState retry={() => void stores.refetch()} />}
       <Panel className="space-y-4 p-4 md:p-5">
         <div className="flex flex-wrap items-center gap-3">
           <IconBubble tone="orange" className="h-10 w-10 rounded-2xl"><ReceiptText size={18} aria-hidden="true" /></IconBubble>
           <h2 className="text-lg font-extrabold text-ink">{orders.data ? t("dokon.order.title_count", { n: `${list.length}${orders.hasNextPage ? "+" : ""}` }) : t("dokon.order.title")}</h2>
-          <div className="flex w-full items-center gap-3 sm:ml-auto sm:w-auto">
+          <button type="button" className="ml-auto inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-card-soft px-3 text-xs font-semibold sm:hidden"
+            aria-expanded={showFilters} aria-controls="order-filters" onClick={() => setShowFilters(!showFilters)}>
+            <SlidersHorizontal size={15} aria-hidden />{t("workbench.filters")}{filterCount ? ` · ${filterCount}` : ""}
+          </button>
+          <div className="flex w-full flex-col-reverse items-stretch gap-2 sm:ml-auto sm:w-auto sm:flex-row sm:items-center">
             {filtered && (
               <button type="button" onClick={resetFilters} className={`h-8 shrink-0 whitespace-nowrap rounded-full px-2 text-xs font-semibold text-accent hover:underline ${FIELD}`}>
                 {t("dokon.admin.orders.reset")}
               </button>
             )}
-            <div className="relative min-w-0 flex-1 sm:w-72 sm:flex-none">
+            <div className="relative min-w-0 sm:w-72 sm:flex-none">
               <Search size={15} aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted" />
               <input
                 type="search"
@@ -342,13 +350,13 @@ export function AdminOrders({ onError }: { onError: (message: FormError) => void
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder={t("dokon.admin.orders.search")}
                 aria-label={t("dokon.admin.orders.search")}
-                className={`h-10 w-full rounded-xl border border-line bg-card-soft pl-9 pr-3 text-sm text-ink placeholder:text-ink-muted ${FIELD}`}
+                className={`h-11 w-full rounded-xl border border-line bg-card-soft pl-9 pr-3 text-sm text-ink placeholder:text-ink-muted ${FIELD}`}
               />
             </div>
           </div>
         </div>
 
-        <div className="flex flex-col gap-4 border-t border-line pt-4 xl:flex-row xl:flex-wrap xl:items-end xl:justify-between">
+        <div id="order-filters" className={cn("flex-col gap-4 border-t border-line pt-4 sm:flex xl:flex-row xl:flex-wrap xl:items-end xl:justify-between", showFilters ? "flex" : "hidden")}>
           <div className="min-w-0 space-y-1.5">
             <span aria-hidden="true" className={`block ${CAPTION}`}>{t("dokon.admin.orders.filter_status")}</span>
             <div className="flex flex-wrap gap-1.5" role="group" aria-label={t("dokon.order.by_status")}>
@@ -374,7 +382,7 @@ export function AdminOrders({ onError }: { onError: (message: FormError) => void
                   value={storeId}
                   onChange={(e) => setStoreId(e.target.value)}
                   className={cn(
-                    "h-8 w-56 max-w-full appearance-none truncate rounded-full border pl-3 pr-8 text-xs font-semibold transition-colors",
+                    "h-11 w-56 max-w-full sm:h-9 appearance-none truncate rounded-full border pl-3 pr-8 text-xs font-semibold transition-colors",
                     storeId ? "border-ink bg-ink text-card" : "border-line bg-card-soft text-ink hover:border-ink/30",
                     FIELD,
                   )}

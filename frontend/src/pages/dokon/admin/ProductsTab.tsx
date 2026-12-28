@@ -1,3 +1,4 @@
+import { refreshCatalog } from "./refreshCatalog";
 import { useEffect, useRef, useState } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, ChevronDown, Search } from "lucide-react";
@@ -12,6 +13,7 @@ import { useDebounce } from "@/hooks/useDebounce";
 import { cn } from "@/lib/utils";
 import { Panel } from "@/components/ui/Panel";
 import { ActionMenu } from "@/components/ui/ActionMenu";
+import { PanelState } from "./PanelState";
 import { FilterChip } from "./FilterChip";
 import { KindIcon, ProductRow } from "./ProductRow";
 import { Pager } from "./Pager";
@@ -45,7 +47,7 @@ const sameCategory = (a: Category | null | undefined, b: Category | null) =>
 const kindLabel = (kind: ProductKind, category: string, t: TFunction) =>
   kind === "materials" ? optionLabel(MATERIAL_CATEGORIES, category, t) : categoryLabel(category, t);
 
-const field = "h-10 rounded-xl border border-line bg-card-soft text-sm text-ink focus:outline-none focus:ring-2 focus:ring-[#5B84F5]/70";
+const field = "h-11 min-w-0 max-w-full rounded-xl border border-line bg-card-soft text-sm text-ink focus:outline-none focus:ring-2 focus:ring-[#5B84F5]/70";
 
 /** A labelled row of chips that picks one value. */
 function ChipGroup<T extends string>({ label, options, value, onChange }: {
@@ -53,7 +55,7 @@ function ChipGroup<T extends string>({ label, options, value, onChange }: {
 }) {
   const { t } = useTranslation();
   return (
-    <div className="flex items-center gap-1.5" role="group" aria-label={label}>
+    <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={label}>
       <span className="mr-0.5 text-xs font-semibold text-ink-muted" aria-hidden="true">{label}:</span>
       {options.map((o) => (
         <FilterChip key={o.value} pressed={value === o.value} onClick={() => onChange(o.value)}>{t(o.labelKey)}</FilterChip>
@@ -108,7 +110,7 @@ export function ProductsTab({ onError }: { onError: (message: FormError) => void
   const refresh = () => {
     onError(null);
     void queryClient.invalidateQueries({ queryKey: ["admin"] });
-    void queryClient.invalidateQueries({ queryKey: ["materials"] });
+    refreshCatalog(queryClient, "material");
   };
   const toggle = useMutation({
     mutationFn: (p: AdminProduct) => updateAdminMaterial(p.id, { is_active: !p.is_active }),
@@ -161,10 +163,11 @@ export function ProductsTab({ onError }: { onError: (message: FormError) => void
 
   return (
     <section className="space-y-3" aria-label={t("dokon.admin.tabs.products")}>
+      {stores.isError && <PanelState retry={() => void stores.refetch()} />}
       <Panel className="flex flex-col gap-3 px-4 py-3">
         <div className="flex items-center gap-3">
           <h2 className="min-w-0 flex-1 truncate text-base font-extrabold text-ink">
-            {t("dokon.admin.products.title", { n: total })}
+            {overview.data ? t("dokon.admin.products.title", { n: total }) : t("dokon.admin.tabs.products")}
           </h2>
           <ActionMenu
             label={t("dokon.admin.products.add")}
@@ -201,10 +204,17 @@ export function ProductsTab({ onError }: { onError: (message: FormError) => void
             onChange={(v) => { filterBy(setKind)(v); if (category && v !== "all" && v !== category.kind) choose(null); }}
           />
           <ChipGroup label={t("dokon.admin.products.status")} options={STATUSES} value={status} onChange={filterBy(setStatus)} />
+          {(search || storeId || category || categorySearch || kind !== "all" || status !== "all") && (
+            <button type="button" className="min-h-11 text-xs font-bold text-accent hover:underline"
+              onClick={() => {
+                setSearch(""); setStoreId(""); setCategorySearch(""); setKind("all");
+                setStatus("all"); setCategory(null); setPage(1);
+              }}>{t("dokon.admin.orders.reset")}</button>
+          )}
         </div>
       </Panel>
 
-      <div className="grid gap-3 lg:grid-cols-[15rem_minmax(0,1fr)] lg:items-start">
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-[15rem_minmax(0,1fr)] lg:items-start">
         <div className="min-w-0 lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:overflow-y-auto">
           <input
             type="search"
@@ -249,7 +259,7 @@ export function ProductsTab({ onError }: { onError: (message: FormError) => void
             overview.isLoading ? (
               <div className="h-40 animate-pulse rounded-3xl bg-card" />
             ) : overview.isError ? (
-              <Panel className="px-4 py-6 text-center text-sm text-ink-muted">{t("dokon.admin.yuklab_bolmadi")}</Panel>
+              <PanelState retry={() => void overview.refetch()} message={t("dokon.admin.yuklab_bolmadi")} />
             ) : blocks.length === 0 ? (
               <Panel className="px-4 py-6 text-center text-sm text-ink-muted">{t("dokon.admin.products.empty")}</Panel>
             ) : (
@@ -279,7 +289,7 @@ export function ProductsTab({ onError }: { onError: (message: FormError) => void
           ) : list.isLoading ? (
             <div className="h-40 animate-pulse rounded-3xl bg-card" />
           ) : list.isError ? (
-            <Panel className="px-4 py-6 text-center text-sm text-ink-muted">{t("dokon.admin.yuklab_bolmadi")}</Panel>
+            <PanelState retry={() => void list.refetch()} message={t("dokon.admin.yuklab_bolmadi")} />
           ) : !list.data || list.data.items.length === 0 ? (
             <Panel className="px-4 py-6 text-center text-sm text-ink-muted">{t("dokon.admin.products.empty")}</Panel>
           ) : (
@@ -308,12 +318,12 @@ export function ProductsTab({ onError }: { onError: (message: FormError) => void
       />
       <ModelEditDialog
         open={editingModel !== null}
-        onOpenChange={(o) => { if (!o) { setEditingModel(null); refresh(); } }}
+        onOpenChange={(o) => { if (!o) setEditingModel(null); }}
         model={editingModel}
         stores={stores.data ?? []}
         onError={onError}
       />
-      <ModelFormDialog open={addingModel} onOpenChange={(o) => { setAddingModel(o); if (!o) refresh(); }} stores={stores.data ?? []} onError={onError} />
+      <ModelFormDialog open={addingModel} onOpenChange={setAddingModel} stores={stores.data ?? []} onError={onError} />
     </section>
   );
 }

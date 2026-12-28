@@ -95,3 +95,14 @@ describe("NormsTab", () => {
     expect(log).toHaveTextContent(/asl → 380.000/);
   });
 });
+
+it("shows only overridden prices and restores an empty field without saving", async () => {
+  renderTab()
+  fireEvent.click(await screen.findByRole("button", {name:/O.zgartirilganlar/}))
+  expect(screen.queryByRole("row", {name:GROUT.label})).toBeNull()
+  const field = within(row(TRAP.label)).getByRole("spinbutton")
+  fireEvent.change(field,{target:{value:""}})
+  fireEvent.blur(field)
+  expect(field).toHaveValue(TRAP.value)
+  expect(api.setAdminNorm).not.toHaveBeenCalled()
+})
