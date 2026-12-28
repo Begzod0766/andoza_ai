@@ -1128,14 +1128,14 @@ export const RoomScene = memo(function RoomScene({
         <CeilingLights width={W} depth={D} height={H} lightsOn={lightsOn} highQuality={highQuality} />
       )}
 
-      {/* Ground contact shadows for furniture grounding */}
+      {/* Patterned planks rise 6 mm. Keep the receiver above the finish and the falloff close to the ground. */}
       {showContactShadows && (
         <ContactShadows
-          position={[0, 0.005, 0]}
-          opacity={composerActive ? 0.42 : 0.56}
+          position={[0, 0.008, 0]}
+          opacity={composerActive ? 0.47 : 0.53}
           scale={Math.max(W, D) * 1.4}
-          blur={Math.max(0.55, Math.min(2, 9 / Math.max(W, D)))}
-          far={2}
+          blur={Math.max(0.4, Math.min(1.8, 5.8 / Math.max(W, D)))}
+          far={0.82}
           resolution={512}
           color="#000000"
         />

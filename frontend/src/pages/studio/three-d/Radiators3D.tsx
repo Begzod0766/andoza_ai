@@ -52,7 +52,7 @@ export function Radiators3D({ hiddenWalls }: { hiddenWalls?: ReadonlySet<string>
 
 /** The section model, repeated along each radiator and fitted to one section's width, height, depth. */
 function ModelRadiators({ items, color }: { items: Item[]; color: string | null }) {
-  const { scene } = useGLTF(RADIATOR_SECTION_GLB);
+  const { scene } = useGLTF(RADIATOR_SECTION_GLB, '/draco/gltf165/');
   const part = useMemo(() => {
     let mesh: THREE.Mesh | null = null;
     scene.traverse((o) => { if (!mesh && (o as THREE.Mesh).isMesh) mesh = o as THREE.Mesh; });

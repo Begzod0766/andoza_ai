@@ -1,3 +1,5 @@
+import { SlidersHorizontal } from 'lucide-react'
+import { useStudioDisplay } from '@/lib/studioDisplay'
 import { createPortal } from "react-dom";
 import { MenuHeader } from "@/components/studio/StudioDismiss"
 import { useTranslation } from "react-i18next";
@@ -100,6 +102,11 @@ export function CameraList({ onClose, place, onPick, panorama, cameraStation, vi
           })}
         </div>
       )}
+      <button type="button" data-testid="studio-quality-open" className={row + ' min-h-11'}
+        onClick={() => { onClose?.(); useStudioDisplay.getState().show(true) }}>
+        <span className={badge}><SlidersHorizontal className="size-4" aria-hidden /></span>
+        {t('localPhoto.menu')}
+      </button>
       <div role="group" aria-label={t("studio.lib.camera.guruh_rasm")} className="flex flex-col gap-1">
         <p aria-hidden className={title}>{t("studio.lib.camera.guruh_rasm")}</p>
         <button type="button" onClick={onSnapshot} className={row}>

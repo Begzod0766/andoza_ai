@@ -3,6 +3,8 @@ import { Component, Suspense, useCallback, useEffect, useMemo, useState, type Re
 import { Canvas } from "@react-three/fiber";
 import { Bounds, Center, OrbitControls, useGLTF } from "@react-three/drei";
 import { extractSceneInfo } from "@/lib/modelConverter";
+import { withOriginalFallback } from "@/lib/modelFallback";
+import { StudioBasisSupport } from "@/components/studio/StudioBasisSupport";
 import { describeSize, type MeasuredSize } from "@/lib/modelSize";
 import { detectModelYaw, yawRadians, type ModelYaw, type YawGuess } from "@/lib/modelYaw";
 import type { FurnitureRole } from "@/lib/furnitureRole";
@@ -56,7 +58,7 @@ function FrontArrow() {
 }
 
 function GltfModel({ url, role, onMeasured }: { url: string; role: FurnitureRole | null; onMeasured?: OnMeasured }) {
-  const { scene } = useGLTF(url);
+  const { scene } = useGLTF(url, '/draco/gltf165/', true, withOriginalFallback);
   // Measured the way the studio sizes a catalog model (units detected from the geometry), so the
   // numbers stored with it are the numbers it will be drawn at. The size is as the file lies, before
   // the front is turned. A new role (the name or category changed) looks for the front again.
@@ -130,6 +132,7 @@ export function ModelPreview3D({
        * a blank canvas while loading, same as SafeEnvironment.tsx. */}
       <PreviewErrorBoundary key={url}>
         <Canvas frameloop="demand" camera={{ fov: 40 }} dpr={[1, 1.5]}>
+          <StudioBasisSupport />
           <ambientLight intensity={0.7} />
           <directionalLight position={[3, 5, 2]} intensity={1.1} />
           <Suspense fallback={null}>

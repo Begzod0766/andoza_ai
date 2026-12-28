@@ -18,6 +18,7 @@ import { useFileDrop, isImageFile } from "@/hooks/useFileDrop";
 import { useToast } from "@/components/ui/Toast";
 import { getModelFromDb, saveModelToDb, deleteModelFromDb, arrayBufferToBlobUrl } from "@/lib/modelDb";
 import { useGLTF } from "@react-three/drei";
+import { withOriginalFallback } from "@/lib/modelFallback";
 import { applyMaterialToGlb, listGlbMaterials } from "@/lib/modelConverter";
 import type { GlbMaterialInfo } from "@/lib/modelConverter";
 import { nextFurnitureSpot } from "@/features/studio/nextFurnitureSpot";
@@ -379,7 +380,7 @@ export function MebelSection() {
       const newBuf = await applyMaterialToGlb(buf, files, target.index);
       await saveModelToDb(entry.blobId, newBuf);
       const newUrl = arrayBufferToBlobUrl(newBuf);
-      useGLTF.preload(newUrl);
+      useGLTF.preload(newUrl, '/draco/gltf165/', true, withOriginalFallback);
       setUserFurniturePath(target.entryId, newUrl);
       useRoomStore.setState((s) => ({
         userFurniture: s.userFurniture.map((e) => (e.id === target.entryId ? { ...e, hasTextures: true } : e)),

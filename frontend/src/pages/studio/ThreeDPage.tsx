@@ -1,3 +1,4 @@
+import { useStudioDisplay } from '@/lib/studioDisplay'
 import { studioBudget } from "./three-d/studioQuality";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useDropHiddenSelection } from './three-d/useDropHiddenSelection';
@@ -137,7 +138,9 @@ export default function ThreeDPage() {
   const { room, onSave, tabSlot, cameraSlot, menuSlot, closeMenu, setOverlayHeader, roomReady = false, studioTourActive = false, studioTourStep = null, setStudioTourReady, studioTourWanted = false, setStudioTourPrepare } = useOutletContext<StudioContext>();
   const geometry = useRoomStore((s) => s.geometry);
   const designState = useRoomStore((s) => s.designState);
-  const highQuality3d = useRoomStore((s) => s.highQuality3d);
+  const mode = useStudioDisplay(s => s.mode);
+  const autoHigh = useRoomStore(s => s.highQuality3d);
+  const highQuality3d = mode === 'auto' ? autoHigh : mode !== 'mobile';
   const resetRoom = useRoomStore((s) => s.resetRoom);
   const addElement = useRoomStore((s) => s.addElement);
   const updateElement = useRoomStore((s) => s.updateElement);
@@ -177,9 +180,6 @@ export default function ThreeDPage() {
    *  anchor, not just its side: the new room is placed against THIS wall. */
   const [newRoomWall, setNewRoomWall] = useState<WallAnchor | null>(null);
 
-  // The top-down "Yuqori" preset was removed from this page — the 3D framing
-  // is the only view now, so `preset` never changes. Kept as ViewPreset state
-  // (not a narrowed literal) so the topView plumbing below stays type-correct.
   const [preset] = useState<ViewPreset>('corner');
   // One-time cleanup of the legacy add-room entry-view stash so a stale 'top'
   // written by an older session can't linger in sessionStorage.
@@ -191,7 +191,8 @@ export default function ThreeDPage() {
   const [declineCount, setDeclineCount] = useState(0);
   const pieces = useRoomStore((s) => s.furniture.length);
   const [touch] = useState(() => typeof window !== "undefined" && !!window.matchMedia?.("(pointer: coarse)")?.matches);
-  const { dpr, contact: showContactShadows } = studioBudget(touch, pieces, declineCount);
+  useEffect(() => { setDeclineCount(0) }, [mode]);
+  const { dpr, contact: showContactShadows } = studioBudget(touch, pieces, declineCount, mode === 'mobile');
   const useComposer = highQuality3d && declineCount < 2;
   const [toolMode, setToolMode] = useState<ToolMode>('select');
   const [lightsOn, setLightsOn] = useState(true);
@@ -251,9 +252,6 @@ export default function ThreeDPage() {
   const tourFloorAnchorRef = useRef<HTMLDivElement | null>(null);
   const tourHandAnchors = useMemo(() => ({ wall: tourWallAnchorRef, floor: tourFloorAnchorRef }), []);
   useRoomThumbnailCapture(glCanvasRef, room.id);
-  // Manual "Skrinshot" export — same glCanvasRef/preserveDrawingBuffer setup
-  // as the thumbnail capture above, but PNG (lossless) and downloaded to the
-
   const {
     selectedFurId, setSelectedFurId, selectedFurIdRef,
     selectedPart, setSelectedPart, selectedPartRef,
@@ -819,7 +817,8 @@ export default function ThreeDPage() {
             W={W}
             D={D}
             H={H}
-            highQuality3d={highQuality3d}
+            highQuality3d={highQuality3d && declineCount < 2}
+            tier={glAttempt || declineCount >= 2 || !highQuality3d ? 'mobile' : mode === 'ultra' ? 'ultra' : 'standard'}
             room={room}
             geometry={geometry}
             designState={designState}

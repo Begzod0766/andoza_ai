@@ -1,5 +1,6 @@
 import { useAppThemeAttribute } from "@/hooks/useAppThemeAttribute";
 import { defaultRoomName } from "@/lib/defaultNames";
+import { StudioBasisSupport } from "@/components/studio/StudioBasisSupport";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
@@ -190,6 +191,7 @@ export default function SharedRoomPage() {
           }}
           dpr={[1, 2]}
         >
+          <StudioBasisSupport />
           <fog attach="fog" args={["#cfd8e3", 14, 32]} />
           <Suspense fallback={null}>
             <SceneLighting width={W} depth={D} height={H} geometry={geometry} highQuality={highQuality3d} sun={sun} />

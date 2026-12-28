@@ -1,9 +1,7 @@
 import * as T from 'three'
-import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js'
+import { prepareAreaLights } from './windowDaylight'
 import { reliefForCapture } from './modelMaterials'
 import type { FurnitureRole } from './furnitureRole'
-
-let ready = false
 
 // Tripo's flattened colour atlas sometimes has no finish maps. Keep authored
 // PBR materials, glass, metal and any explicit gloss exactly as supplied.
@@ -53,6 +51,11 @@ export function withCaptureLighting<R>(scene: T.Scene, roles: ReadonlyMap<string
   const background = scene.backgroundIntensity
   try {
     scene.traverseVisible(node => {
+      // The capture uses its own stronger window emitters.
+      if (node.userData.studioDaylight) {
+        node.visible = false
+        restore.push(() => { node.visible = true })
+      }
       if (node instanceof T.AmbientLight || (node instanceof T.DirectionalLight && !node.castShadow)) fills.push(node)
       const opening = node.userData.daylightOpening
       if (opening && windows.length < 4 && opening.w > 0 && opening.h > 0) {
@@ -79,7 +82,7 @@ export function withCaptureLighting<R>(scene: T.Scene, roles: ReadonlyMap<string
       })
     })
     if (windows.length && scene.background instanceof T.Texture && background > 0 && fills.some(f => f.intensity > 0)) {
-      if (!ready) { RectAreaLightUniformsLib.init(); ready = true }
+      prepareAreaLights()
       scene.backgroundIntensity = background * 4.6
       const area = windows.reduce((a, w) => a + w.width * w.height, 0)
       for (const w of windows) {

@@ -170,7 +170,7 @@ function BoxSymbol(props: ShapeProps) {
 /** The real thing: traced from the loaded model. */
 function ModelSymbol(props: ShapeProps) {
   const { entry } = props
-  const { scene } = useGLTF(entry.modelPath, true, true, withOriginalFallback)
+  const { scene } = useGLTF(entry.modelPath, '/draco/gltf165/', true, withOriginalFallback)
   // Traced from the raw GLB, then turned by the model's yaw. The box symbol
   // needs no such turn: a catalog entry's sizeM is already the turned size.
   const modelYaw = 'modelYaw' in entry ? entry.modelYaw : 0

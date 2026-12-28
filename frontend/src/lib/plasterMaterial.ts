@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { mobileWallLoader } from './studioBasis'
 
 /**
  * The wall's surface, as PBR maps — served from our own public/ folder so no
@@ -10,8 +11,9 @@ import * as THREE from 'three'
  * scatters light — which is the same whether the wall is painted olive or
  * hung with a damask.
  *
- * Two files in public/textures/wall/, both from the white stucco 1k set the
- * user supplied. To swap the look, replace them; no code change needed:
+ * Two source files in public/textures/wall/, both from the supplied white
+ * stucco 1k set. Regenerate their mobile variants per docs/STUDIO_TEXTURES.md
+ * whenever the source maps change.
  *   nor_gl.jpg  — normal map (OpenGL convention)
  *   arm.jpg     — ambient occlusion (R), roughness (G), metalness (B), the
  *                 packing Poly Haven ships. three reads .r for aoMap and .g
@@ -38,6 +40,7 @@ export interface PlasterMaps {
 }
 
 let cached: PlasterMaps | null = null
+let requestedBasis = false
 
 // An empty normal texture samples black, which tilts the entire wall normal
 // diagonally. Render the geometric normal until both maps are usable.
@@ -49,8 +52,39 @@ export function subscribePlasterMaps(notify: () => void) {
 }
 
 export function plasterMapsReady(): boolean {
+  if (!cached) {
+    if (requestedBasis) return false
+    const basis = mobileWallLoader()
+    if (basis) {
+      requestedBasis = true
+      void loadMobileWall(basis)
+      return false
+    }
+  }
   const maps = getPlasterMaps()
   return !!maps.normalMap.image && !!maps.roughnessMap.image
+}
+
+// Upload both compressed maps together. A corrupt asset, blocked worker, or
+// missing transcoder must leave the legacy JPEG + neutral fallback intact.
+async function loadMobileWall(loader: NonNullable<ReturnType<typeof mobileWallLoader>>) {
+  const timer = window.setTimeout(() => { getPlasterMaps() }, 8000)
+  try {
+    const [normal, arm] = await Promise.all(['nor_gl', 'arm'].map(name =>
+      loader.loadAsync(`${BASE}/${name}.ktx2`)))
+    if (cached) {
+      normal.dispose()
+      arm.dispose()
+      return
+    }
+    arm.channel = 0
+    cached = { normalMap: configure(normal, false), roughnessMap: configure(arm, false), aoMap: arm }
+    resolveSource()
+  } catch {
+    getPlasterMaps()
+  } finally {
+    window.clearTimeout(timer)
+  }
 }
 
 function resolveSource() {
