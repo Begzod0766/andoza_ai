@@ -54,13 +54,25 @@ describe("landing links", () => {
     const app = within(screen.getByRole("region", { name: page.appTitle }));
     expect(new Set(hrefs(page.appLink))).toEqual(new Set(["#app"]));
     expect(hrefs(page.appNav)).toEqual(["#app"]);
-    expect(app.getByRole("link", { name: page.qrHint })).toHaveAttribute("href", "/app");
+    expect(app.getByRole("link", { name: page.qrHint })).toHaveAttribute("href", "/app/landing");
     const read = (file: string) => readFileSync(resolve(__dirname, "../..", file), "utf8");
     for (const store of [/App Store/, /Google Play/]) {
       const url = app.getByRole("link", { name: store }).getAttribute("href")!;
       expect(url).toMatch(/^https:\/\/(apps\.apple|play\.google)\.com\//);
-      expect(read("public/app.html")).toContain(url);
+      const { pathname, searchParams: params } = new URL(url);
+      if (url.includes("play.google.com")) {
+        expect(read("public/app.html")).toContain(url.split("&utm_source=")[0]);
+        expect(params.get("utm_campaign")).toBe("andoza_landing");
+        expect(new URLSearchParams(params.get("referrer")!).get("utm_source")).toBe("andozaai.uz");
+      } else {
+        expect(pathname).toMatch(/\/id6833439406$/);
+        expect(read("public/app.html")).toContain("id6833439406");
+        expect(params.get("ct")).toBe("andoza_landing");
+        expect(params.get("pt")).toBe("129781623");
+        expect(params.get("mt")).toBe("8");
+      }
       expect(read("nginx.conf")).toContain(url);
+      expect(read("public/app.html")).not.toContain("andoza_landing");
     }
   });
 

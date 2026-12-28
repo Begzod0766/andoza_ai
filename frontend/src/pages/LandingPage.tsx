@@ -4,7 +4,9 @@ import { useTranslation } from "react-i18next";
 import i18n, { LANGUAGES, isLanguage } from "@/i18n";
 import { useLocale } from "@/i18n/useLocale";
 import { CookieSettingsButton } from "@/components/consent/CookieConsentBanner";
+import { useConsent } from "@/lib/consent";
 import { useEmbeddedApp } from "@/lib/embedded";
+import { recordLandingVisit } from "@/lib/landingEvents";
 import { AppDownload } from "./landing/AppDownload";
 import { Icon } from "./landing/landingIcons";
 import { startHero, type HeroEngine } from "./landing/heroEngine";
@@ -29,7 +31,14 @@ export default function LandingPage() {
   const studio = useRef<StudioEngine | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const embedded = useEmbeddedApp();
+  const { choice } = useConsent();
+  const [landingAt, setLandingAt] = useState<number | null>(null);
+  const drawLink = { to: CREATE_ROOM_HREF, state: landingAt === null ? null : { landingAt } };
   const p = (key: string) => t(`landing.page.${key}` as never) as string;
+
+  useEffect(() => {
+    setLandingAt(choice === "accepted" && !embedded ? recordLandingVisit() : null);
+  }, [choice, embedded]);
 
   useEffect(() => {
     const root = rootRef.current;
@@ -95,7 +104,7 @@ export default function LandingPage() {
             <a href="#steps">{p("how")}</a>
             <a href="#price">{p("plans")}</a>
             {!embedded && <a href="#app">{p("appNav")}</a>}
-            <Link className="mobile-start" to={CREATE_ROOM_HREF}>{p("start")}</Link>
+            <Link className="mobile-start" {...drawLink}>{p("start")}</Link>
           </nav>
           <div className="actions">
             <label className="lang">
@@ -117,7 +126,7 @@ export default function LandingPage() {
             <Link to="/login" className="login">
               {p("login")}
             </Link>
-            <Link to={CREATE_ROOM_HREF} className="btn sm start">
+            <Link {...drawLink} className="btn sm start">
               {p("start")}
             </Link>
             <button
@@ -154,7 +163,7 @@ export default function LandingPage() {
               </h1>
               <p>{p("subtitle")}</p>
               <div className="cta">
-                <Link to={CREATE_ROOM_HREF} className="btn start">
+                <Link {...drawLink} className="btn start">
                   <Icon name="cube" />
                   <span>{p("draw")}</span>
                 </Link>
@@ -232,7 +241,7 @@ export default function LandingPage() {
           </div>
         </section>
 
-        {!embedded && <AppDownload />}
+        {!embedded && <AppDownload landingAt={landingAt} />}
 
         <section id="story" aria-label="3D Studio">
           <div className="walk">
@@ -265,7 +274,7 @@ export default function LandingPage() {
                 <button type="button" id="backStage" />
                 <button type="button" id="goStage">{t("landing.studio.next")}</button>
                 <a href="#features" />
-                <Link className="finish-demo" to={CREATE_ROOM_HREF}>{p("draw")}</Link>
+                <Link className="finish-demo" {...drawLink}>{p("draw")}</Link>
               </div>
             </div>
           </div>
@@ -363,7 +372,7 @@ export default function LandingPage() {
                   <li key={k}>{p(k)}</li>
                 ))}
               </ul>
-              <Link to={CREATE_ROOM_HREF} className="btn start">
+              <Link {...drawLink} className="btn start">
                 {p("start")}
               </Link>
             </article>
@@ -384,7 +393,7 @@ export default function LandingPage() {
           <div>
             <h2>{p("final")}</h2>
             <p>{p("finalP")}</p>
-            <Link to={CREATE_ROOM_HREF} className="btn white start">
+            <Link {...drawLink} className="btn white start">
               <Icon name="cube" />
               <span>{p("createRoom")}</span>
             </Link>
@@ -468,7 +477,7 @@ export default function LandingPage() {
             <Icon name="download" />
             <span>{p("save")}</span>
           </button>
-          <Link to={CREATE_ROOM_HREF} className="btn white createRoom">
+          <Link {...drawLink} className="btn white createRoom">
             <Icon name="cube" />
             <span>{p("createRoom")}</span>
           </Link>

@@ -217,6 +217,8 @@ class RequestLogMiddleware:
             or not path.startswith("/api/")
             or scope.get("method") == "OPTIONS"
             or path.startswith(_SKIP_PREFIXES)
+            # Never reattach an account or IP hash to an anonymous landing event.
+            or path.rstrip("/") == "/api/v1/events/landing"
         ):
             await self.app(scope, receive, send)
             return

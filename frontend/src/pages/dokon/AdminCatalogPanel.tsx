@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Activity, ClipboardCheck, Package, ReceiptText, RefreshCw, Store, BarChart3, Calculator } from "lucide-react";
+import { ArrowLeft, Activity, ClipboardCheck, Package, ReceiptText, RefreshCw, Store, BarChart3, Calculator, TrendingUp } from "lucide-react";
 import { pendingTotal } from "./admin/queue";
 import { PanelState } from "./admin/PanelState";
 import { Link, Navigate, useSearchParams } from "react-router-dom";
@@ -15,9 +15,10 @@ import { AdminOrders } from "./admin/AdminOrders";
 import { ProductsTab } from "./admin/ProductsTab";
 import { NormsTab } from "./admin/NormsTab";
 import { WaitlistTab } from "./admin/WaitlistTab";
+import { ConversionTab } from "./admin/ConversionTab";
 import { type FormError, formErrorText } from "@/lib/formError";
 
-type Tab = "orders" | "products" | "stores" | "moderation" | "norms" | "navbat";
+type Tab = "orders" | "products" | "stores" | "moderation" | "norms" | "navbat" | "conversion";
 const TABS: Array<{ id: Tab; labelKey: TKey }> = [
   { id: "orders", labelKey: "dokon.admin.tabs.orders" },
   { id: "products", labelKey: "dokon.admin.tabs.products" },
@@ -25,8 +26,9 @@ const TABS: Array<{ id: Tab; labelKey: TKey }> = [
   { id: "moderation", labelKey: "dokon.admin.tabs.moderation" },
   { id: "norms", labelKey: "dokon.admin.tabs.norms" },
   { id: "navbat", labelKey: "dokon.admin.tabs.navbat" },
+  { id: "conversion", labelKey: "conversion.tab" },
 ];
-const icons = { orders: ReceiptText, products: Package, stores: Store, moderation: ClipboardCheck, norms: Calculator, navbat: BarChart3 };
+const icons = { orders: ReceiptText, products: Package, stores: Store, moderation: ClipboardCheck, norms: Calculator, navbat: BarChart3, conversion: TrendingUp };
 const isTab = (v: string | null): v is Tab => TABS.some((t) => t.id === v);
 
 export default function AdminCatalogPanel() {
@@ -107,7 +109,7 @@ export default function AdminCatalogPanel() {
         </div>
       </header>
 
-      <div role="tablist" aria-label={t("dokon.admin.tabs.label")} className="grid grid-cols-2 gap-1 rounded-2xl border border-line bg-card p-1.5 min-[375px]:grid-cols-3 xl:grid-cols-6">
+      <div role="tablist" aria-label={t("dokon.admin.tabs.label")} className="grid grid-cols-2 gap-1 rounded-2xl border border-line bg-card p-1.5 min-[375px]:grid-cols-3 xl:grid-cols-7">
         {TABS.map((item, i) => {
           const Icon = icons[item.id];
           const selected = tab === item.id;
@@ -132,6 +134,7 @@ export default function AdminCatalogPanel() {
               className={cn(
                 "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl px-1 py-2 text-xs font-semibold transition-colors [overflow-wrap:anywhere] sm:text-sm",
                 "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5B84F5]/70",
+                item.id === "conversion" && "col-span-full xl:col-span-1",
                 selected ? "bg-[#3156ce] text-white shadow-sm" : "text-ink-muted hover:bg-ink/10 hover:text-ink",
               )}
             >
@@ -174,6 +177,7 @@ export default function AdminCatalogPanel() {
         {tab === "moderation" && <ModerationQueue onError={setError} />}
         {tab === "norms" && <NormsTab onError={setError} />}
         {tab === "navbat" && <WaitlistTab />}
+        {tab === "conversion" && <ConversionTab test={params.get("test") === "1"} />}
       </div>
     </div>
   );

@@ -30,6 +30,7 @@ import { drawReducer, initialDrawState, type Phase } from '@/features/roomDraw/m
 import { areaMm2, bounds, toRoomPayload, wallsOf, MIN_WALL_MM, MAX_WALL_MM } from '@/features/roomDraw/geometry'
 import { formatArea, formatLength, parseLengthInput } from '@/features/roomDraw/dimensions'
 import { haptic } from '@/features/roomDraw/haptics'
+import { recordLandingAction } from '@/lib/landingEvents'
 
 /** Matches the wizard's own displayed "typical" ceiling default. */
 const DEFAULT_CEILING_M = 2.7
@@ -48,7 +49,12 @@ export default function DrawRoomPage() {
   const navigate = useNavigate()
   const loadRoom = useRoomStore((s) => s.loadRoom)
 
-  const plan: unknown = useLocation().state?.panoramaPlan
+  const { state: source } = useLocation()
+  const plan: unknown = source?.panoramaPlan
+  const landingAt: unknown = plan === undefined ? source?.landingAt : null
+  useEffect(() => {
+    recordLandingAction('draw_open', landingAt)
+  }, [landingAt])
   const [state, dispatch] = useReducer(drawReducer, plan, (vertices): typeof initialDrawState =>
     validPlan(vertices)
       ? { ...initialDrawState, phase: 'room_completed', outline: { vertices, closed: true } }
@@ -61,18 +67,23 @@ export default function DrawRoomPage() {
 
   // Side effects of what the reducer reports: haptics, the shake, framing the finished room.
   const handledSeq = useRef(0)
+  const firstWall = useRef(true)
   useEffect(() => {
     if (state.seq === handledSeq.current) return
     handledSeq.current = state.seq
     for (const e of state.events) {
       if (e === 'axis') haptic('snap')
       if (e === 'wall' || e === 'edit') haptic('wall')
+      if (e === 'wall' && firstWall.current) {
+        firstWall.current = false
+        recordLandingAction('draw_start', landingAt)
+      }
       if (e === 'close') haptic('close')
       if (e === 'reject') { haptic('reject'); setReject((n) => n + 1); setRejectHint(true) }
     }
     if (state.events.includes('close') && state.phase === 'room_completed') setFitSignal((n) => n + 1)
     if (!state.events.includes('reject')) setRejectHint(false)
-  }, [state.seq, state.events, state.phase])
+  }, [state.seq, state.events, state.phase, landingAt])
 
   // Keyboard: Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z (or Ctrl+Y).
   useEffect(() => {

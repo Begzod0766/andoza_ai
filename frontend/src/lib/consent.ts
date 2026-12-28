@@ -10,11 +10,12 @@
 import { useSyncExternalStore } from "react";
 import { disableAnalytics, initAnalytics } from "@/lib/analytics";
 import { isEmbeddedApp } from "@/lib/embedded";
+import { forgetLandingEvents } from "@/lib/landingStorage";
 
 export type ConsentChoice = "accepted" | "essential";
 
 export const CONSENT_STORAGE_KEY = "andoza.consent";
-export const CONSENT_VERSION = 1;
+export const CONSENT_VERSION = 2;
 
 interface Stored {
   v: number;
@@ -33,6 +34,8 @@ function read(): ConsentChoice | null {
     const raw = window.localStorage.getItem(CONSENT_STORAGE_KEY);
     if (!raw) return null;
     const stored = JSON.parse(raw) as Partial<Stored>;
+    // Existing opt-outs stand. Ask before adding landing attribution to a past opt-in.
+    if (stored.v === 1 && stored.choice === "essential") return "essential";
     if (stored.v !== CONSENT_VERSION) return null;
     return stored.choice === "accepted" || stored.choice === "essential" ? stored.choice : null;
   } catch {
@@ -61,8 +64,25 @@ export function setConsent(choice: ConsentChoice): void {
     // Storage blocked: the choice holds for this page; the banner asks again next visit.
   }
   if (choice === "accepted") initAnalytics();
-  else disableAnalytics();
+  else {
+    forgetLandingEvents();
+    disableAnalytics();
+  }
   publish({ choice, settingsOpen: false });
+}
+
+// A withdrawal in another tab invalidates this tab's consent and its own sessionStorage too.
+if (typeof window !== "undefined") {
+  window.addEventListener("storage", (event) => {
+    if (event.key !== CONSENT_STORAGE_KEY && event.key !== null) return;
+    const choice = read();
+    if (choice === "accepted") return;
+    forgetLandingEvents();
+    if (snapshot.choice === "accepted") {
+      disableAnalytics();
+      publish({ ...snapshot, choice });
+    }
+  });
 }
 
 /** «Cookie sozlamalari»: shows the banner again so the choice can be changed. */
@@ -72,7 +92,8 @@ export function openConsentSettings(): void {
 
 /** At page load: analytics only for a visitor who already accepted, and never in the app. */
 export function startAnalyticsIfConsented(): void {
-  if (snapshot.choice === "accepted" && !isEmbeddedApp()) initAnalytics();
+  if (snapshot.choice !== "accepted") forgetLandingEvents();
+  else if (!isEmbeddedApp()) initAnalytics();
 }
 
 export function useConsent(): Snapshot {

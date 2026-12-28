@@ -76,6 +76,14 @@ describe("cookie consent", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
+  it("keeps a previous refusal when adding landing measurement", () => {
+    store("essential", 1);
+    _reloadConsentForTests();
+    expect(readConsent()).toBe("essential");
+    startAnalyticsIfConsented();
+    expect(analytics.initAnalytics).not.toHaveBeenCalled();
+  });
+
   it("asks again when the policy version changes", () => {
     store("accepted", CONSENT_VERSION - 1);
     _reloadConsentForTests();
