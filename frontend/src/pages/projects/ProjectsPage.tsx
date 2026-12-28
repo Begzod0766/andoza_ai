@@ -1,18 +1,18 @@
 import { Dialog } from "@/components/ui/Dialog";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Search, LayoutDashboard, Plus, X } from "lucide-react";
-import { useAuthStore } from "@/store/authStore";
 import { Link, useNavigate } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { getApartments, createApartment, deleteApartment } from "@/lib/api";
 import type { Apartment, CreateApartmentData } from "@/lib/api";
 import { Button } from "@/components/ui/Button";
-import { IconBubble, Panel, Tile } from "@/components/ui/Panel";
+import { ArrowRight, ArrowUpRight, Box, FolderOpen, LayoutDashboard, Search, ShoppingBag, Users, X } from "lucide-react";
 import { ActionMenu } from "@/components/ui/ActionMenu";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { useToast } from "@/components/ui/Toast";
+import { useAuthStore } from "@/store/authStore";
 import { intlLocale } from "@/i18n";
+import "./ProjectsPage.css";
 
 // ─── Stage Hero Card ──────────────────────────────────────────────────────────
 
@@ -28,193 +28,68 @@ function HeroCard({ apartment, open }: { apartment?: Apartment; open: () => void
   const firstRoom = apartment?.rooms?.[0];
 
   return (
-    <>
-    {/* Desktop: the picture fills the card, the greeting, the stage and the play button sit on it. */}
-    <div className="relative hidden h-full min-h-[300px] overflow-hidden rounded-3xl bg-neutral-800 lg:block">
-      {firstRoom?.thumbnail_url ? (
-        <img src={firstRoom.thumbnail_url} alt="" className="absolute inset-0 h-full w-full object-cover" />
-      ) : (
-        <div className="absolute inset-0 flex items-center justify-center bg-gradient-to-br from-neutral-700 to-neutral-900">
-          <svg width="220" height="165" viewBox="0 0 160 120" fill="none" aria-hidden="true" opacity="0.55">
-            <polygon points="80,10 150,50 150,110 80,110 10,110 10,50" fill="#C9CFDD" stroke="#A0AAC0" strokeWidth="1.5"/>
-            <polygon points="80,10 150,50 80,50" fill="#D8DEE9" stroke="#A0AAC0" strokeWidth="1.5"/>
-            <polygon points="80,10 10,50 80,50" fill="#BFC8D9" stroke="#A0AAC0" strokeWidth="1.5"/>
-          </svg>
-        </div>
-      )}
-      <div className="absolute inset-0 bg-gradient-to-b from-black/20 via-transparent to-black/80" aria-hidden="true" />
-
-      <div className="absolute inset-x-7 bottom-6 flex items-end justify-between gap-6 text-white">
+    <article className="projects-preview projects-panel">
+      <div className="projects-image">
+        {firstRoom?.thumbnail_url ? (
+          <img src={firstRoom.thumbnail_url} alt="" />
+        ) : <Box size={64} strokeWidth={1} aria-hidden="true" />}
+      </div>
+      <div className="projects-preview-info">
         <div className="min-w-0">
-          {apartment && (
-            <p className="mb-1 truncate text-sm text-white/70">
-              {apartment.name}{firstRoom ? ` · ${firstRoom.name}` : ""}
-            </p>
-          )}
-          <p className="text-xs font-semibold text-white/70">{t("projects.bosqich_n", { n: activeStage + 1, total: STAGES.length })}</p>
-          <p className="text-2xl font-bold">{t(STAGES[activeStage])}</p>
-          <div className="mt-1 flex items-center gap-1">
-            {STAGES.map((name, i) => (
-              <button
-                key={name}
-                type="button"
-                aria-label={t("projects.bosqich_nomi", { n: i + 1, name: t(name) })}
-                onClick={() => setActiveStage(i)}
-                aria-pressed={i === activeStage}
-                className={`h-8 w-6 rounded-full bg-clip-content py-3 transition-colors ${i === activeStage ? "bg-white" : "bg-white/40 hover:bg-white/70"}`}
-              />
-            ))}
+          {apartment && <h2 className="projects-preview-name" title={apartment.name}>{apartment.name}</h2>}
+          <div className="projects-stage">
+            {firstRoom && <span className="min-w-0 truncate">{firstRoom.name}</span>}
+            {firstRoom && <span aria-hidden="true">·</span>}
+            <span>{t(STAGES[activeStage])}</span>
           </div>
         </div>
-        <button
-          type="button"
-          onClick={open}
+        <button type="button" onClick={open}
           aria-label={firstRoom ? t("projects.loyihani_ochish") : t("projects.yangi_loyiha_boshlash")}
-          className="flex h-14 flex-shrink-0 items-center gap-2 rounded-full bg-white px-6 text-sm font-bold text-[#2F55D4] shadow-[0_14px_30px_-10px_rgba(0,0,0,0.5)] transition-transform hover:scale-105 active:scale-95"
-        >
-          <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M6 4l8 5-8 5V4z" fill="currentColor"/></svg>
+          className="projects-primary shrink-0">
           {firstRoom ? t("projects.ochish") : t("projects.boshlash")}
+          <ArrowUpRight size={16} aria-hidden="true" />
         </button>
       </div>
-    </div>
-
-    {/* Phone: the card as it was. */}
-    <Panel className="mb-5 rounded-2xl p-4 lg:hidden">
-      {/* 3D room placeholder */}
-      <div className="rounded-2xl bg-neutral-100 h-40 flex items-center justify-center mb-1 overflow-hidden relative">
-        {apartment ? (
-          <>
-            {firstRoom?.thumbnail_url ? (
-              <img
-                src={firstRoom.thumbnail_url}
-                alt=""
-                className="absolute inset-0 w-full h-full object-cover"
-              />
-            ) : (
-              <div className="absolute inset-0 flex items-center justify-center">
-                <svg width="160" height="120" viewBox="0 0 160 120" fill="none">
-                  <polygon points="80,10 150,50 150,110 80,110 10,110 10,50" fill="#C9CFDD" stroke="#A0AAC0" strokeWidth="1.5"/>
-                  <polygon points="80,10 150,50 80,50" fill="#D8DEE9" stroke="#A0AAC0" strokeWidth="1.5"/>
-                  <polygon points="80,10 10,50 80,50" fill="#BFC8D9" stroke="#A0AAC0" strokeWidth="1.5"/>
-                  <rect x="65" y="80" width="30" height="30" fill="#A0B4D6" rx="2"/>
-                  <rect x="30" y="65" width="22" height="18" fill="#B8C8E8" rx="2"/>
-                  <rect x="108" y="65" width="22" height="18" fill="#B8C8E8" rx="2"/>
-                </svg>
-              </div>
-            )}
-            <div className="absolute bottom-0 left-0 right-0 rounded-b-2xl px-3 py-2.5 flex items-center justify-between bg-neutral-900/70 backdrop-blur-sm">
-              <div className="min-w-0 pr-2">
-                <p className="truncate text-white text-base font-bold leading-tight">{apartment.name}</p>
-                <p className="truncate text-[12px] mt-0.5 text-white/90">
-                  {apartment.rooms?.[0]
-                    ? `${apartment.rooms[0].name}`
-                    : t("projects.xona_yoq")}
-                </p>
-              </div>
-              <div className="shrink-0 text-right">
-                <p className="text-white/90 text-[11px]">{t("projects.yaratilgan")}</p>
-                <p className="text-white text-[11px] font-semibold">
-                  {new Date(apartment.created_at).toLocaleDateString(intlLocale())}
-                </p>
-              </div>
-            </div>
-          </>
-        ) : (
-          <svg width="160" height="120" viewBox="0 0 160 120" fill="none">
-            <polygon points="80,10 150,50 150,110 80,110 10,110 10,50" fill="#C9CFDD" stroke="#A0AAC0" strokeWidth="1.5"/>
-            <polygon points="80,10 150,50 80,50" fill="#D8DEE9" stroke="#A0AAC0" strokeWidth="1.5"/>
-            <polygon points="80,10 10,50 80,50" fill="#BFC8D9" stroke="#A0AAC0" strokeWidth="1.5"/>
-          </svg>
-        )}
-      </div>
-
-      <div className="flex w-full">
-        {STAGES.map((name, i) => (
-          <button key={name} type="button" aria-pressed={activeStage === i}
-            aria-label={t("projects.bosqich_nomi", { n: i + 1, name: t(name) })}
-            onClick={() => setActiveStage(i)}
-            className="flex h-11 min-w-0 flex-1 items-center px-0.5">
-            <span className={`h-1.5 w-full rounded-full ${i === activeStage ? "bg-brand" : "bg-ink/20"}`} />
-          </button>
-        ))}
-      </div>
-
-      {/* Stage info + play button */}
-      <div className="flex items-center justify-between">
-        <div>
-          <p className="text-[12px] text-ink-muted font-semibold">
-            {t("projects.bosqich_n", { n: activeStage + 1, total: STAGES.length })}
-          </p>
-          <p className="text-base font-bold text-ink mt-0.5">
-            {t(STAGES[activeStage])}
-          </p>
+      <div className="projects-steps">
+        <p>{t("projects.bosqich_n", { n: activeStage + 1, total: STAGES.length })}</p>
+        <div className="flex min-w-0 flex-1 gap-1">
+          {STAGES.map((name, i) => (
+            <button key={name} type="button" aria-pressed={i === activeStage}
+              aria-label={t("projects.bosqich_nomi", { n: i + 1, name: t(name) })}
+              onClick={() => setActiveStage(i)}>
+              <span />
+            </button>
+          ))}
         </div>
-        <button
-          onClick={open}
-          aria-label={firstRoom ? t("projects.loyihani_ochish") : t("projects.yangi_loyiha_boshlash")}
-          className="w-11 h-11 rounded-full bg-gradient-to-br from-[#5B84F5] to-[#2F55D4] flex items-center justify-center flex-shrink-0 shadow-glow transition-transform active:scale-95"
-        >
-          <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
-            <path d="M6 4l8 5-8 5V4z" fill="white"/>
-          </svg>
-        </button>
       </div>
-    </Panel>
-    </>
+    </article>
   );
 }
 
-// ─── Desktop bento: the cards under the hero ──────────────────────────────────
-
-function BentoCard({ className = "", children }: { className?: string; children: React.ReactNode }) {
-  return <Panel className={`relative hidden min-h-0 flex-col overflow-hidden p-6 lg:flex lg:gap-2 lg:p-5 ${className}`}>{children}</Panel>;
-}
-
-/** How much there is: projects, rooms, and where the latest one stands. */
 function OverviewCard({ apartments }: { apartments: Apartment[] }) {
   const { t } = useTranslation();
   const rooms = apartments.reduce((n, a) => n + (a.rooms?.length ?? 0), 0);
   return (
-    <BentoCard>
-      <p className="text-sm font-semibold text-ink-muted">{t("projects.umumiy_korinish")}</p>
-      <div className="mt-2 grid grid-cols-2 gap-3">
-        <Tile className="p-4">
-          <p className="text-4xl font-extrabold tabular-nums text-ink">{apartments.length}</p>
-          <p className="text-xs font-medium text-ink-muted">{t("projects.loyiha_soni", { count: apartments.length })}</p>
-        </Tile>
-        <Tile className="p-4">
-          <p className="text-4xl font-extrabold tabular-nums text-ink">{rooms}</p>
-          <p className="text-xs font-medium text-ink-muted">{t("projects.xona_soni", { count: rooms })}</p>
-        </Tile>
+    <section className="projects-overview">
+      <p className="projects-secondary-label">{t("projects.umumiy_korinish")}</p>
+      <div className="flex flex-wrap gap-x-4 gap-y-1">
+        <p><strong>{apartments.length}</strong> <span>{t("projects.loyiha_soni", { count: apartments.length })}</span></p>
+        <p><strong>{rooms}</strong> <span>{t("projects.xona_soni", { count: rooms })}</span></p>
       </div>
-      <p className="mt-auto pt-4 text-xs text-ink-muted">
-        {apartments[0] ? t("projects.oxirgisi", { date: new Date(apartments[0].created_at).toLocaleDateString(intlLocale()) }) : ""}
-      </p>
-    </BentoCard>
+    </section>
   );
 }
 
-function LinkCard({
-  title, text, action, to, tone, icon,
-}: { title: string; text: string; action: string; to: string; tone: "orange" | "violet"; icon: React.ReactNode }) {
+function ProjectShortcut({
+  title, action, to, icon: Icon,
+}: { title: string; action: string; to: string; icon: typeof ShoppingBag }) {
   const navigate = useNavigate();
-  const glow = tone === "orange" ? "bg-orange/25" : "bg-violet-500/25";
   return (
-    <BentoCard>
-      {/* A soft colour in the corner, so the card has a face and is not a white slab with a button. */}
-      <span aria-hidden="true" className={`pointer-events-none absolute -right-10 -top-10 h-40 w-40 rounded-full blur-3xl ${glow}`} />
-      <IconBubble tone={tone}>{icon}</IconBubble>
-      <p className="text-[19px] font-extrabold text-ink">{title}</p>
-      <p className="max-w-sm text-sm leading-snug text-ink-muted">{text}</p>
-      <Button
-        variant={tone === "orange" ? "accent" : "primary"}
-        onClick={() => navigate(to)}
-        className="mt-auto max-w-full self-start"
-        rightIcon={<svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></svg>}
-      >
-        {action}
-      </Button>
-    </BentoCard>
+    <button type="button" className="projects-shortcut" onClick={() => navigate(to)} aria-label={action}>
+      <Icon size={19} strokeWidth={1.5} aria-hidden="true" />
+      <span>{title}</span>
+      <ArrowUpRight size={15} aria-hidden="true" />
+    </button>
   );
 }
 
@@ -253,42 +128,34 @@ function ProjectCard({ apt, open }: { apt: Apartment; open: () => void }) {
   };
 
   return (
-    <Tile className={`flex items-center gap-1.5 p-2 pr-1 sm:gap-3 transition-colors hover:bg-ink/5 ${remove.isPending ? "pointer-events-none opacity-50" : ""}`}>
-      <div className="flex h-11 w-11 sm:h-14 sm:w-14 flex-shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-card">
-        {firstRoom?.thumbnail_url ? (
-          <img src={firstRoom.thumbnail_url} loading="lazy" decoding="async" alt="" className="h-full w-full object-cover" />
-        ) : (
-          <svg width="32" height="32" viewBox="0 0 36 36" fill="none" aria-hidden="true">
-            <polygon points="18,4 32,12 32,30 18,30 4,30 4,12" fill="#C9CFDD"/>
-            <polygon points="18,4 32,12 18,12" fill="#D8DEE9"/>
-            <polygon points="18,4 4,12 18,12" fill="#BFC8D9"/>
-            <rect x="14" y="20" width="8" height="10" fill="#A0B4D6" rx="1"/>
-          </svg>
-        )}
-      </div>
-      <div className="min-w-0 flex-1">
-        <p title={apt.name} className="truncate text-[15px] font-bold text-ink">{apt.name}</p>
-        <p className="mt-0.5 text-[12px] text-ink-muted">
-          {new Date(apt.created_at).toLocaleDateString(intlLocale())}
-          {apt.rooms && apt.rooms.length > 0 && ` · ${t("projects.xona_n", { count: apt.rooms.length })}`}
-        </p>
-      </div>
-      <Button variant="primary" size="sm" onClick={open} title={apt.name}
-        className="min-h-11 min-w-11 flex-shrink-0 px-3 shadow-none">
-        <span className="max-[359px]:sr-only lg:max-xl:sr-only">{t("projects.ochish")}</span>
-        <span aria-hidden="true" className="hidden text-lg max-[359px]:inline lg:max-xl:inline">→</span>
-      </Button>
+    <div className={`projects-row ${remove.isPending ? "pointer-events-none opacity-50" : ""}`}>
+      <button type="button" className="projects-row-open" onClick={open} title={apt.name}
+        aria-label={`${t("projects.ochish")}: ${apt.name}`}>
+        <span className="projects-thumb">
+          {firstRoom?.thumbnail_url
+            ? <img src={firstRoom.thumbnail_url} alt="" loading="lazy" decoding="async" />
+            : <Box size={19} strokeWidth={1.5} aria-hidden="true" />}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="projects-row-name">{apt.name}</span>
+          <span className="projects-row-meta">
+            {new Date(apt.created_at).toLocaleDateString(intlLocale())}
+            {apt.rooms && apt.rooms.length > 0 && ` · ${t("projects.xona_n", { count: apt.rooms.length })}`}
+          </span>
+        </span>
+        <ArrowRight size={17} strokeWidth={1.5} aria-hidden="true" />
+      </button>
       <ActionMenu
         label={t("projects.amallar")}
-        triggerClassName="flex h-11 w-11 items-center justify-center rounded-full text-ink-muted hover:bg-ink/10 hover:text-ink"
+        triggerClassName="projects-icon"
         trigger={
           <svg width="18" height="18" viewBox="0 0 18 18" fill="currentColor" aria-hidden="true">
-            <circle cx="9" cy="3.5" r="1.6" /><circle cx="9" cy="9" r="1.6" /><circle cx="9" cy="14.5" r="1.6" />
+            <circle cx="9" cy="3.5" r="1.4" /><circle cx="9" cy="9" r="1.4" /><circle cx="9" cy="14.5" r="1.4" />
           </svg>
         }
         actions={[{ label: t("projects.loyihani_ochirish"), onSelect: () => { void askRemove(); }, destructive: true }]}
       />
-    </Tile>
+    </div>
   );
 }
 
@@ -327,19 +194,12 @@ function ProjectsUnavailable({ onRetry, retrying }: {
   );
 }
 
-function EmptyProjects({ onCreateClick }: { onCreateClick: () => void }) {
+function EmptyProjects({ filtered = false }: { filtered?: boolean }) {
   const { t } = useTranslation();
   return (
-    <div className="flex flex-col items-center rounded-3xl border-2 border-dashed border-line bg-card-soft p-8 text-center">
-      <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-card">
-        <svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="#9CA3AF" strokeWidth="1.5">
-          <path d="M22 19.5H6a2 2 0 01-2-2V8a2 2 0 012-2h4l2 3h10a2 2 0 012 2v8.5a2 2 0 01-2 2z"/>
-        </svg>
-      </div>
-      <p className="mb-4 text-[14px] text-ink-muted">
-        {t("projects.hali_loyiha_yoq")}
-      </p>
-      <Button variant="accent" onClick={onCreateClick}>{t("projects.yangi_loyiha_plus")}</Button>
+    <div className="projects-empty" role="status">
+      {filtered ? <Search size={23} strokeWidth={1.5} aria-hidden="true" /> : <FolderOpen size={23} strokeWidth={1.5} aria-hidden="true" />}
+      <p>{t(filtered ? "workbench.empty" : "projects.hali_loyiha_yoq")}</p>
     </div>
   );
 }
@@ -471,8 +331,8 @@ function ProjectsPager({ page, pages, onPage }: { page: number; pages: number; o
 export default function ProjectsPage() {
   const { t } = useTranslation();
   const isAdmin = useAuthStore(s => s.user?.is_admin === true);
-  const [search, setSearch] = useState("");
   const [showDeleted, setShowDeleted] = useState(false);
+  const [search, setSearch] = useState("");
   const [showCreateDialog, setShowCreateDialog] = useState(false);
 
   const { data: apartments = [], isLoading, isError, refetch, isFetching } = useQuery({
@@ -499,127 +359,90 @@ export default function ProjectsPage() {
   }
 
   const latest = apartments.find(a => a.rooms && a.rooms.length > 0) ?? apartments[0];
+  const normalize = (value: string) => value.toLocaleLowerCase(intlLocale()).replace(/['’‘`ʻʼ]/g, "");
+  const query = normalize(search.trim());
+  const visibleProjects = query ? apartments.filter(apt =>
+    [apt.name, apt.address, ...(apt.rooms ?? []).map(room => room.name)]
+      .some(value => value && normalize(value).includes(query)),
+  ) : apartments;
 
   // The phone's page of projects; back to a page that exists when the list shrinks or changes.
-  const normalize = (s: string) => s.toLocaleLowerCase().replace(/['’‘`ʻʼ]/g, "");
-  const needle = normalize(search.trim());
-  const matches = needle ? apartments.filter(apt =>
-    [apt.name, apt.address, ...(apt.rooms ?? []).map(room => room.name)]
-      .some(value => value && normalize(value).includes(needle))
-  ) : apartments;
-  const pages = Math.max(1, Math.ceil(matches.length / PROJECTS_PER_PAGE));
+  const pages = Math.max(1, Math.ceil(visibleProjects.length / PROJECTS_PER_PAGE));
   const [pageState, setPage] = useState(0);
   const page = Math.min(pageState, pages - 1);
-  useEffect(() => { setPage(0); }, [showDeleted, search]);
+  useEffect(() => { setPage(0); }, [query, showDeleted]);
 
   return (
-    <div className="relative mx-auto max-w-[1920px] px-4 pb-5 pt-4 lg:px-5">
-      <header className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <img className="h-8 w-8 rounded-lg lg:hidden" alt="" src="/icon.svg" />
-          <h1 className="text-lg font-extrabold tracking-tight text-on-app lg:text-2xl">andoza.ai</h1>
-        </div>
-        <div className="flex items-center gap-3">
+    <div className="projects-dashboard">
+      <header className="projects-header">
+        <span className="projects-wordmark">andoza.ai</span>
+        <div className="projects-header-actions">
           {isAdmin && (
-            <Link to="/admin" className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-line bg-card px-3 text-sm font-bold text-ink hover:bg-card-soft">
-              <LayoutDashboard aria-hidden size={17} />{t("workbench.title")}
+            <Link to="/admin" className="projects-shortcut">
+              <LayoutDashboard size={16} aria-hidden="true" />{t("workbench.title")}
             </Link>
           )}
-          <button type="button" onClick={() => setShowCreateDialog(true)}
-            className="hidden min-h-11 items-center gap-2 rounded-xl bg-[#3156ce] px-4 text-sm font-bold text-white hover:brightness-110 lg:inline-flex">
-            <Plus size={18} aria-hidden />{t("projects.yangi_loyiha")}
+          <button type="button" className="projects-primary" onClick={() => setShowCreateDialog(true)}>
+            {t("projects.yangi_loyiha_plus")}
           </button>
         </div>
       </header>
-      <div className="lg:grid lg:grid-cols-12 lg:grid-rows-[clamp(420px,calc(100dvh-334px),760px)_auto] lg:gap-4">
-        <div className="lg:col-span-7 xl:col-span-8 lg:row-start-1 lg:min-h-0">
-          {isLoading ? (
-            <div className="mb-5 h-64 animate-pulse rounded-[22px] bg-gray-200 lg:mb-0 lg:h-full lg:rounded-3xl" />
-          ) : isError ? null : (
-            <div className="lg:h-full">
-              <HeroCard apartment={latest} open={() => openProject(latest)} />
+
+      <div className="projects-grid">
+        {isLoading ? (
+          <div className="projects-panel projects-loading" aria-hidden="true" />
+        ) : !isError && latest ? (
+          <HeroCard key={latest.id} apartment={latest} open={() => openProject(latest)} />
+        ) : null}
+
+        <section className="projects-panel projects-list" aria-labelledby="project-list-heading">
+          <h1 id="project-list-heading" className="projects-heading">{t("projects.mening_loyihalarim")}</h1>
+          {!isLoading && !isError && (apartments.length > 0 || query) && (
+            <div className="projects-search">
+              <Search size={17} strokeWidth={1.5} aria-hidden="true" />
+              <input type="search" aria-label={t("workbench.findProject")} placeholder={t("workbench.findProject")}
+                value={search} onChange={event => setSearch(event.target.value)} />
+              {search && (
+                <button type="button" className="projects-icon" aria-label={t("workbench.clear")} onClick={() => setSearch("")}>
+                  <X size={16} aria-hidden="true" />
+                </button>
+              )}
             </div>
           )}
-        </div>
-
-        <div className="lg:col-span-5 xl:col-span-4 lg:row-start-1 lg:flex lg:min-h-0 lg:flex-col lg:rounded-3xl lg:border lg:border-line lg:bg-card lg:p-5 lg:shadow-panel">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-1">
-            <h2 id="project-list-heading" className="scroll-mt-4 text-[17px] font-extrabold text-on-app lg:text-ink">
-              {t("projects.mening_loyihalarim")}
-              {pages > 1 && <span aria-live="polite" className="ml-2 text-xs font-medium tabular-nums lg:hidden">{page + 1} / {pages}</span>}
-            </h2>
-            {apartments.length > 0 && <span aria-live="polite" className="rounded-full bg-card px-3 py-1 text-sm font-semibold tabular-nums text-ink lg:bg-card-soft">
-              {needle ? `${matches.length} / ` : ""}{apartments.length}
-            </span>}
-          </div>
-
-          {(apartments.length > 0 || search) && (
-            <div className="mb-1 flex min-h-11 items-center gap-2 rounded-xl border border-line bg-card pl-3 text-ink focus-within:ring-2 focus-within:ring-accent lg:bg-card-soft">
-              <Search size={17} aria-hidden className="shrink-0 text-ink-muted" />
-              <input type="search" value={search} onChange={e => setSearch(e.target.value)}
-                placeholder={t("workbench.findProject")} aria-label={t("workbench.findProject")}
-                className="h-11 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-ink-muted [&::-webkit-search-cancel-button]:hidden" />
-              {search && <button type="button" aria-label={t("workbench.clear")} onClick={() => setSearch("")} className="grid h-11 w-11 place-items-center">
-                <X size={16} aria-hidden />
-              </button>}
-            </div>
-          )}
-          <label className="mb-1 flex min-h-11 cursor-pointer items-center gap-2 text-xs font-medium text-on-app lg:text-ink-muted">
-            <input type="checkbox" checked={showDeleted} onChange={event => setShowDeleted(event.target.checked)}
-              className="h-4 w-4 shrink-0 accent-[#3156ce]" />
+          <label className="projects-filter">
+            <input type="checkbox" checked={showDeleted} onChange={event => setShowDeleted(event.target.checked)} />
             {t("workbench.deletedRooms")}
           </label>
-
-          <div className="lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pr-1">
-            {isLoading ? (
-              <div className="flex flex-col gap-3">
-                {[1, 2].map((i) => (
-                  <div key={i} className="h-20 bg-gray-200 rounded-[18px] animate-pulse" />
+          {isLoading ? (
+            <div className="flex flex-col gap-2" aria-hidden="true">
+              {[1, 2].map(i => <div key={i} className="projects-loading h-16 min-h-0" />)}
+            </div>
+          ) : isError ? (
+            <ProjectsUnavailable onRetry={() => refetch()} retrying={isFetching} />
+          ) : visibleProjects.length === 0 ? (
+            <EmptyProjects filtered={Boolean(query)} />
+          ) : (
+            <>
+              <div className="projects-list-items">
+                {visibleProjects.map((apt, i) => (
+                  <div key={apt.id} data-project-card={apt.id} className={Math.floor(i / PROJECTS_PER_PAGE) === page ? "" : "hidden lg:block"}>
+                    <ProjectCard apt={apt} open={() => openProject(apt)} />
+                  </div>
                 ))}
               </div>
-            ) : isError ? (
-              // NOT the empty state. A request that failed used to fall
-              // through to "Hali loyiha yo'q", which tells a user with a
-              // server down that their work is gone.
-              <ProjectsUnavailable onRetry={() => refetch()} retrying={isFetching} />
-            ) : apartments.length === 0 ? (
-              <EmptyProjects onCreateClick={() => setShowCreateDialog(true)} />
-            ) : matches.length === 0 ? (
-              <p role="status" className="p-6 text-center text-sm text-on-app lg:text-ink-muted">{t("workbench.empty")}</p>
-            ) : (
-              <>
-                <div className="flex flex-col gap-3">
-                  {/* A phone shows a page of them; the desktop column scrolls through all. */}
-                  {matches.map((apt, i) => (
-                    <div key={apt.id} data-project-card={apt.id} className={Math.floor(i / PROJECTS_PER_PAGE) === page ? "" : "hidden lg:block"}>
-                      <ProjectCard apt={apt} open={() => openProject(apt)} />
-                    </div>
-                  ))}
-                </div>
-                <ProjectsPager page={page} pages={pages} onPage={setPage} />
-              </>
-            )}
-          </div>
-        </div>
-
-        {/* Desktop only: the row of smaller cards under the hero and the list. */}
-        <div className="hidden lg:col-span-4 lg:row-start-2 lg:grid lg:min-h-0 lg:grid-rows-1">
-          {/* Not while loading or after a failed load: with no list, "0 loyiha" would say the account is empty. */}
-          {isLoading || isError ? <BentoCard>{null}</BentoCard> : <OverviewCard apartments={apartments} />}
-        </div>
-        <div className="hidden lg:col-span-4 lg:row-start-2 lg:grid lg:min-h-0 lg:grid-rows-1">
-          <LinkCard
-            title={t("projects.dokon")} text={t("projects.dokon_matn")} action={t("projects.dokon_ochish")} to="/dokon" tone="orange"
-            icon={<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>}
-          />
-        </div>
-        <div className="hidden lg:col-span-4 lg:row-start-2 lg:grid lg:min-h-0 lg:grid-rows-1">
-          <LinkCard
-            title={t("ustalar.sarlavha")} text={t("ustalar.tavsif")} action={t("projects.ustalar_korish")} to="/ustalar" tone="violet"
-            icon={<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>}
-          />
-        </div>
+              <ProjectsPager page={page} pages={pages} onPage={setPage} />
+            </>
+          )}
+        </section>
       </div>
+
+      <footer className="projects-footer">
+        {!isLoading && !isError && <OverviewCard apartments={apartments} />}
+        <div className="projects-shortcuts">
+          <ProjectShortcut title={t("projects.dokon")} action={t("projects.dokon_ochish")} to="/dokon" icon={ShoppingBag} />
+          <ProjectShortcut title={t("ustalar.sarlavha")} action={t("projects.ustalar_korish")} to="/ustalar" icon={Users} />
+        </div>
+      </footer>
 
       {picker && (
         <Dialog open onOpenChange={value => { if (!value) setPickerId(null); }}
@@ -630,7 +453,7 @@ export default function ProjectsPage() {
               <button key={room.id} type="button" onClick={() => navigate(`/studio/${room.id}/ichkarida`)}
                 className="flex min-h-14 items-center gap-3 rounded-2xl bg-card-soft p-2 text-left hover:bg-ink/10">
                 {room.thumbnail_url
-                  ? <img loading="lazy" alt="" src={room.thumbnail_url} className="h-12 w-12 shrink-0 rounded-xl object-cover" />
+                  ? <img alt="" loading="lazy" src={room.thumbnail_url} className="h-12 w-12 shrink-0 rounded-xl object-cover" />
                   : <span className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-card text-sm font-semibold">{index + 1}</span>}
                 <span className="min-w-0 flex-1 font-semibold">{room.name}</span>
                 {room.floor_area != null && <span className="text-xs text-ink-muted">{room.floor_area.toLocaleString(intlLocale(), { maximumFractionDigits: 1 })} m²</span>}
