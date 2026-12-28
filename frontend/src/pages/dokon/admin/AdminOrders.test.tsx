@@ -184,7 +184,7 @@ describe('AdminOrders', () => {
     expect(screen.getByText("Yangi buyurtmalar shu yerda paydo bo'ladi.")).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Bugun' }))
     expect(await screen.findByText("Tanlangan filtrlarga mos buyurtma yo'q.")).toBeInTheDocument()
-    fireEvent.click(screen.getAllByRole('button', { name: 'Filtrlarni tozalash' })[0])
+    fireEvent.click(screen.getByRole('button', { name: 'Filtrlarni tozalash' }))
     await waitFor(() => expect(api.listAdminOrders).toHaveBeenLastCalledWith(called({ since: undefined })))
     expect(screen.getByRole('button', { name: 'Butun davr' })).toHaveAttribute('aria-pressed', 'true')
   })
