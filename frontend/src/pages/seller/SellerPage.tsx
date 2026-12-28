@@ -129,7 +129,8 @@ export default function SellerPage() {
                 </div>
               )}
 
-              <div>
+              <div className="flex flex-wrap items-center gap-2">
+                {store.status === "approved" && <Button size="sm" variant="accent" onClick={() => setUploading(true)}>{t("seller.new_model")}</Button>}
                 <Button variant="soft" size="sm" onClick={() => setEditingStore(true)}>{t("seller.edit_info")}</Button>
               </div>
             </Panel>
@@ -145,7 +146,6 @@ export default function SellerPage() {
                       {modelsQuery.data ? t("seller.models_count", { count: modelsQuery.data.total }) : t("seller.models")}
                     </h2>
                   </div>
-                  <Button size="sm" variant="accent" onClick={() => setUploading(true)}>{t("seller.new_model")}</Button>
                 </Panel>
 
                 {modelsQuery.isLoading ? (
@@ -181,7 +181,7 @@ export default function SellerPage() {
             {store.status === "approved" && <SellerMaterials />}
 
             <StoreEditDialog key={store.id + store.name} store={store} open={editingStore} onOpenChange={setEditingStore} onSaved={setStore} />
-            <SellerModelFormDialog open={uploading} onOpenChange={setUploading} onAddWallpaper={() => setAddingWallpaper(true)} />
+            {uploading && store.status === "approved" && <SellerModelFormDialog open onOpenChange={setUploading} onAddWallpaper={() => setAddingWallpaper(true)} />}
             {editingModel && (
               <ModelEditDialog
                 model={editingModel}

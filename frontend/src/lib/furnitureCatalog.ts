@@ -17,6 +17,10 @@ export type FurnitureCategory =
   | 'karavot'
   | 'shkaf'
   | 'lampa'
+  | 'gilam'
+  | 'parda'
+  | 'maishiy_texnika'
+  | 'dekor'
   | 'boshqa'
   | 'oshxona'
   | 'bolalar'
@@ -31,6 +35,10 @@ export const CATEGORY_LABELS = {
   karavot:'studio.lib.category.karavot',
   shkaf:  'studio.lib.category.shkaf',
   lampa:  'studio.lib.category.lampa',
+  gilam: 'studio.lib.category.gilam',
+  parda: 'studio.lib.category.parda',
+  maishiy_texnika: 'studio.lib.category.maishiy_texnika',
+  dekor: 'studio.lib.category.dekor',
   boshqa: 'studio.lib.category.boshqa',
   oshxona:'studio.lib.category.oshxona',
   bolalar:'studio.lib.category.bolalar',
@@ -61,6 +69,10 @@ const DEFAULT_PRICE_BY_CATEGORY_UZS: Record<FurnitureCategory, number> = {
   karavot: 5_000_000,
   shkaf:   4_000_000,
   lampa:     900_000,
+  gilam: 1_500_000,
+  parda: 1_500_000,
+  maishiy_texnika: 1_500_000,
+  dekor: 1_500_000,
   boshqa:  1_500_000,
   oshxona: 8_000_000,
   bolalar: 3_000_000,
@@ -136,6 +148,7 @@ export interface ResolvedCatalogEntry {
    *  to auto-detect it from the loaded GLB's own geometry once available
    *  (see catalogScale.ts), taking the listed dimensions into account. */
   autoScale: true
+  exactSize?: boolean
   /** How far to turn the GLB about +Y so it faces the room (see lib/modelYaw).
    *  `sizeM` is already the turned size; only extents measured from the raw
    *  GLB need turning. 0 for a row that predates it. */
@@ -160,6 +173,7 @@ export function catalogToFurnitureEntry(f: CatalogFurniture | undefined): Resolv
     scale: 1,
     sizeM: { w: (f.footprint_w ?? 0) / 100, d: (f.footprint_d ?? 0) / 100, h: (f.height_cm ?? 0) / 100 },
     autoScale: true,
+    exactSize: f.exact_size === true,
     modelYaw: asModelYaw(f.model_yaw),
   }
 }

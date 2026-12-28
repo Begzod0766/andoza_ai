@@ -1,10 +1,10 @@
 import type { FurnitureCategory, FurniturePlacement } from '@/lib/furnitureCatalog'
 
-/** The seller's 11 furniture types, in the order they are offered (seller categories,
+/** The seller's 15 furniture types, in the order they are offered (seller categories,
  *  2026-12-12). Same codes as the backend's FURNITURE_CATEGORIES; the first seven old
  *  codes keep their meaning, only karavot reads «Yotoqxona mebeli» and lampa «Yoritish». */
 export const FURNITURE_TYPES = [
-  'oshxona', 'karavot', 'divan', 'stol', 'stul', 'shkaf', 'bolalar', 'ofis', 'hammom', 'lampa', 'boshqa',
+  'oshxona', 'karavot', 'divan', 'stol', 'stul', 'shkaf', 'bolalar', 'ofis', 'hammom', 'lampa', 'gilam', 'parda', 'maishiy_texnika', 'dekor', 'boshqa',
 ] as const satisfies readonly FurnitureCategory[]
 
 /** The room a new model is filed under, derived from its type now that the form asks no
@@ -44,6 +44,8 @@ const CHANDELIER_NAME = /qandil|lyustra|люстр|chandelier|pendant|shiftga|п
  * on the floor).
  */
 export function placementFor(c: FurnitureCategory, name: string): FurniturePlacement {
+  if (c === 'parda') return 'devor'
+  if (c === 'gilam') return 'pol'
   const n = name ?? ''
   if (c === 'lampa') {
     if (FLOOR_LAMP_NAME.test(n)) return 'pol'

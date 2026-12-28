@@ -87,6 +87,7 @@ export function ModelPreview3D({
   role = null,
   onMeasured,
   themed = false,
+  hideSize = false,
 }: {
   file: File | null;
   /** A model already stored, shown when there is no `file`. */
@@ -97,6 +98,7 @@ export function ModelPreview3D({
   role?: FurnitureRole | null;
   onMeasured?: OnMeasured;
   themed?: boolean;
+  hideSize?: boolean;
 }) {
   const { t } = useTranslation();
   const blobUrl = useMemo(() => (file ? URL.createObjectURL(file) : null), [file]);
@@ -112,7 +114,10 @@ export function ModelPreview3D({
 
   useEffect(() => {
     return () => {
-      if (blobUrl) URL.revokeObjectURL(blobUrl);
+      if (blobUrl) {
+        useGLTF.clear(blobUrl);
+        URL.revokeObjectURL(blobUrl);
+      }
     };
   }, [blobUrl]);
 
@@ -150,7 +155,7 @@ export function ModelPreview3D({
         </Canvas>
       </PreviewErrorBoundary>
     </div>
-    {size && (
+    {size && !hideSize && (
       <p className={`mt-1.5 text-xs ${themed ? "text-ink-muted" : "text-neutral-500"}`}>
         {t("dokon.model.measured", { size: describeSize(size) })}
       </p>

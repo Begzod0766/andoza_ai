@@ -201,7 +201,7 @@ describe('furniture type on the upload dialog (2026-12-12)', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Yangi model/ }))
     expect(screen.queryByLabelText('Xona')).not.toBeInTheDocument()
     const type = screen.getByLabelText('Turi') as HTMLSelectElement
-    expect(within(type).getAllByRole('option')).toHaveLength(12)
+    expect(within(type).getAllByRole('option')).toHaveLength(16)
     fireEvent.change(type, { target: { value: 'oshxona' } })
     expect(within(type).getByRole('option', { name: 'Oshxona mebeli' })).toBeInTheDocument()
     fireEvent.change(screen.getByLabelText('Nomi'), { target: { value: 'Garnitur' } })
@@ -211,6 +211,63 @@ describe('furniture type on the upload dialog (2026-12-12)', () => {
     await waitFor(() => expect(api.uploadMyModel).toHaveBeenCalled())
     expect(api.uploadMyModel.mock.calls[0][0]).toMatchObject({ category: 'oshxona', room_type: 'oshxona' })
   })
+  it('changes placement by category and accepts independent seller measurements with decimal commas', async () => {
+    api.getMyStore.mockResolvedValue(store())
+    api.listMyModels.mockResolvedValue({ total: 0, items: [] })
+    api.uploadMyModel.mockResolvedValue(model())
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: /Yangi model/ }))
+    fireEvent.change(screen.getByLabelText('Nomi'), { target: { value: 'Kir yuvish mashinasi' } })
+    const type = screen.getByLabelText('Turi')
+    const placement = screen.getByLabelText('Xonada joylashuvi')
+    fireEvent.change(placement, { target: { value: 'shift' } })
+    for (const [value, expected] of [['parda', 'devor'], ['gilam', 'pol'], ['dekor', 'pol'], ['maishiy_texnika', 'pol']]) {
+      fireEvent.change(type, { target: { value } })
+      expect(placement).toHaveValue(expected)
+    }
+    const glb = new File(['data'], 'wash.GLB')
+    Object.defineProperty(glb, 'size', { value: 50 * 1024 * 1024 })
+    fireEvent.change(screen.getByLabelText('Tayyor GLB faylni tanlash'), { target: { files: [glb] } })
+    const submit = screen.getByRole('button', { name: 'Yuklash' })
+    const width = screen.getByLabelText('Eni')
+    const depth = screen.getByLabelText('Chuqurligi')
+    for (const value of ['0', '', '2000,01', '1.001', '1e2', '-60']) {
+      fireEvent.change(width, { target: { value } })
+      expect(submit).toBeDisabled()
+    }
+    fireEvent.change(width, { target: { value: '59,95' } })
+    fireEvent.change(depth, { target: { value: '54.2' } })
+    fireEvent.change(screen.getByLabelText('Balandligi'), { target: { value: '84' } })
+    fireEvent.change(screen.getByLabelText('Old tomon'), { target: { value: '90' } })
+    expect(width).toHaveValue('54.2')
+    expect(depth).toHaveValue('59,95')
+    fireEvent.change(screen.getByLabelText('Old tomon'), { target: { value: '180' } })
+    fireEvent.click(submit)
+    await waitFor(() => expect(api.uploadMyModel).toHaveBeenCalled())
+    expect(api.uploadMyModel.mock.calls[0][0]).toMatchObject({
+      category: 'maishiy_texnika', footprint_w: 59.95, footprint_d: 54.2, height_cm: 84, model_yaw: 180,
+    })
+    expect(api.createPhotoModel).not.toHaveBeenCalled()
+  })
+
+  it('invalidates a previous file and its measurements if the replacement exceeds 50 MB', async () => {
+    api.getMyStore.mockResolvedValue(store())
+    api.listMyModels.mockResolvedValue({ total: 0, items: [] })
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: /Yangi model/ }))
+    fireEvent.change(screen.getByLabelText('Nomi'), { target: { value: 'Parda' } })
+    const picker = screen.getByLabelText('Tayyor GLB faylni tanlash')
+    fireEvent.change(picker, { target: { files: [new File(['x'], 'a.glb')] } })
+    expect(screen.getByLabelText('Eni')).toHaveValue('210')
+    const big = new File(['x'], 'b.glb')
+    Object.defineProperty(big, 'size', { value: 50 * 1024 * 1024 + 1 })
+    fireEvent.change(picker, { target: { files: [big] } })
+    expect(screen.getByRole('alert')).toHaveTextContent('50 MB')
+    expect(screen.queryByLabelText('Eni')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Yuklash' })).toBeDisabled()
+    expect(api.uploadMyModel).not.toHaveBeenCalled()
+  })
+
   it('uploads a 3D door leaf for use on openings in any room', async () => {
     api.getMyStore.mockResolvedValue(store())
     api.listMyModels.mockResolvedValue({ total: 0, page: 1, per_page: 100, items: [] })
@@ -219,7 +276,7 @@ describe('furniture type on the upload dialog (2026-12-12)', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Yangi model/ }))
     expect(screen.queryByLabelText('Xona')).not.toBeInTheDocument()
     const type = screen.getByLabelText('Turi') as HTMLSelectElement
-    expect(within(type).getAllByRole('option')).toHaveLength(12)
+    expect(within(type).getAllByRole('option')).toHaveLength(16)
     fireEvent.change(type, { target: { value: 'eshik' } })
     expect(within(type).getByRole('option', { name: '3D eshiklar' })).toBeInTheDocument()
     fireEvent.change(screen.getByLabelText('Nomi'), { target: { value: 'Eshik' } })

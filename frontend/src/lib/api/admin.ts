@@ -1,3 +1,4 @@
+import { FURNITURE_TYPES } from "../furnitureTypes";
 import { apiClient } from "./client";
 import type { FurnitureStyle } from "../furnitureStyles";
 import type { ModelYaw } from "../modelYaw";
@@ -9,10 +10,7 @@ import type { ModelYaw } from "../modelYaw";
 // backend/app/schemas/admin_catalog.py exactly. Every call here is
 // admin-only (403 for anyone else).
 
-// The seller's 11 types in their order (lib/furnitureTypes, backend FURNITURE_CATEGORIES).
-export const ADMIN_FURNITURE_CATEGORIES = [
-  "oshxona", "karavot", "divan", "stol", "stul", "shkaf", "bolalar", "ofis", "hammom", "lampa", "eshik", "boshqa",
-] as const;
+export const ADMIN_FURNITURE_CATEGORIES = [...FURNITURE_TYPES, "eshik"] as const;
 export type AdminFurnitureCategory = (typeof ADMIN_FURNITURE_CATEGORIES)[number];
 
 export const ADMIN_ROOM_TYPES = [
