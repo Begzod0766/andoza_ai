@@ -63,7 +63,10 @@ vi.mock('@/features/studio/shadowShell', () => ({ RoomShadowShell: () => null })
 vi.mock('@/features/studio/StudioFurniture', () => ({ DraggableFurnitureModels: () => null }))
 vi.mock('@/components/studio/DoorLeaves', () => ({ OpeningLeaves: () => null }))
 vi.mock('@/components/studio/WallOpenings', () => ({ WallOpenings: () => null }))
-vi.mock('../SceneEnvironment', () => ({ RealismEffects: () => null, SceneLighting: mark('light'), MoonriseSky: () => null, SUN_INTENSITY: 1 }))
+vi.mock('../SceneEnvironment', () => ({
+  RealismEffects: (props: object) => { seen.effects = props; return null },
+  SceneLighting: mark('light'), MoonriseSky: () => null, SUN_INTENSITY: 1,
+}))
 vi.mock('../RoomShell', () => ({ RoomScene: () => null, SwapButtons: () => null }))
 vi.mock('../RoomSwitchCamera', () => ({ RoomSwitchCamera: () => null }))
 vi.mock('../ViewLockGate', () => ({ ViewLockGate: () => null }))
@@ -158,7 +161,7 @@ function Page({ roomId }: { roomId: string }) {
   focus = focusedRoomId; setFocus = setFocusedRoomId; setPreset = setPresetVersion; setPose = setPoseOverride
   const { W, D } = roomExtents(geometry)
   const props = {
-    glAttempt: 0, dpr: 1, glCanvasRef: { current: null }, initCam: cam, cam, presetVersion, setPresetVersion, poseOverride,
+    glAttempt: 0, highQuality3d: true, glCanvasRef: { current: null }, initCam: cam, cam, presetVersion, setPresetVersion, poseOverride,
     sceneLightOn: true, sun: { position: [5, 8, 5] }, W, D, H: 2.7, room, geometry, designState, cutaway: 'off',
     controlsRef, aptRooms, activeLayoutPos: layoutPos, onSaveRoom, focusedRoomId, setFocusedRoomId,
     holdBind: () => ({}), cameraStation: null, panorama: false, topView: false, maxPolarAngle: 1.5, topMinDist: 1,
@@ -225,6 +228,27 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.restoreAllMocks() })
 
 const cameraAt = () => (fiber.state.camera as THREE.Camera).position.toArray()
+
+it('drops expensive passes as a furnished flat appears on touch and waits for the fade before recovery', async () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: true }))
+  vi.spyOn(navigator, 'hardwareConcurrency', 'get').mockReturnValue(8)
+  try {
+    const rooms = pair()
+    rooms[1].state = { ...rooms[1].state, furniture: Array.from({ length: 16 }, () => ({})) }
+    await open(rooms)
+    expect(seen.effects).toMatchObject({ enabled: true })
+    act(() => setFocus(null))
+    expect(seen.effects).toMatchObject({ enabled: false })
+    expect(seen.light).toMatchObject({ highQuality: false })
+    act(() => setFocus('r1'))
+    expect(seen.effects).toMatchObject({ enabled: false })
+    await waitFor(() => expect(seen.effects).toMatchObject({ enabled: true }))
+    expect(seen.light).toMatchObject({ highQuality: true })
+    expect(api.updateRoom).not.toHaveBeenCalled()
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
 
 describe('sliding a room', () => {
   it('saves a neighbour where the finger left it, though it lifted before the next render', async () => {

@@ -14,7 +14,8 @@ vi.mock('@react-three/fiber', async () => {
 beforeEach(() => {
   vi.useFakeTimers()
   vi.stubGlobal('devicePixelRatio', 3)
-  vi.stubGlobal('matchMedia', () => ({ matches: true }))
+  vi.stubGlobal('innerWidth', 390)
+  vi.stubGlobal('innerHeight', 844)
 })
 afterEach(() => {
   cleanup()
@@ -22,8 +23,8 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-function setup() {
-  const view = render(<StudioCanvas adaptive dpr={[1, 2]} />)
+function setup(touch = true) {
+  const view = render(<StudioCanvas touch={touch} adaptive dpr={[1, 2]} />)
   const canvas = view.container.querySelector('canvas')!
   Object.defineProperties(canvas, { clientWidth: { value: 390 }, clientHeight: { value: 844 } })
   const density = () => JSON.parse(canvas.dataset.dpr!)
@@ -53,8 +54,9 @@ it('leaves taps and fine pointer desktops at full quality', () => {
   pointer('move', 200)
   expect(density()).toEqual([1, 2])
   unmount()
-  vi.stubGlobal('matchMedia', () => ({ matches: false }))
-  const desktop = setup()
+  vi.stubGlobal('innerWidth', 1440)
+  vi.stubGlobal('innerHeight', 900)
+  const desktop = setup(false)
   desktop.pointer('down', 5)
   desktop.pointer('move', 200)
   expect(desktop.density()).toEqual([1, 2])
@@ -69,7 +71,7 @@ it('keeps a captured multi-touch drag cheap and restores the latest tier after s
   pointer('cancel', 50, 2)
   act(() => { vi.advanceTimersByTime(210) })
   pointer('move', 25)
-  rerender(<StudioCanvas adaptive dpr={[1, 1.5]} />)
+  rerender(<StudioCanvas touch adaptive dpr={[1, 1.5]} />)
   expect(density()).toBeCloseTo(1.05)
   pointer('up', 25, 1, window)
   act(() => { vi.advanceTimersByTime(200) })
@@ -87,15 +89,42 @@ it('returns to full resolution on mode changes, interruption and cleanup', () =>
   expect(density()).toEqual([1, 2])
   pointer('down', 0)
   pointer('move', 35)
-  rerender(<StudioCanvas adaptive={false} dpr={1} />)
+  rerender(<StudioCanvas touch adaptive={false} dpr={1} />)
   expect(density()).toBe(1)
   pointer('down', 0)
   pointer('move', 45)
   expect(density()).toBe(1)
-  rerender(<StudioCanvas adaptive dpr={[1, 2]} />)
+  rerender(<StudioCanvas touch adaptive dpr={[1, 2]} />)
   expect(density()).toEqual([1, 2])
   pointer('down', 0)
   pointer('move', 45)
   unmount()
   expect(vi.getTimerCount()).toBe(0)
+})
+
+it('limits the first tablet allocation and restores detail for a smaller split view', () => {
+  vi.stubGlobal('innerWidth', 1024)
+  vi.stubGlobal('innerHeight', 1366)
+  let resize: (width: number, height: number) => void
+  const disconnect = vi.fn()
+  vi.stubGlobal('ResizeObserver', class {
+    constructor(cb: ResizeObserverCallback) {
+      resize = (width, height) => act(() => cb([{ contentRect: { width, height } } as ResizeObserverEntry], this as unknown as ResizeObserver))
+    }
+    observe() {}
+    disconnect = disconnect
+  })
+  const { density, pointer, unmount } = setup()
+  expect(density()).toEqual([1, 1.125])
+  resize!(0, 0)
+  expect(density()).toEqual([1, 1.125])
+  pointer('down', 10)
+  pointer('move', 30)
+  expect(density()).toBe(1)
+  resize!(390, 844)
+  pointer('up', 30)
+  act(() => { vi.advanceTimersByTime(300) })
+  expect(density()).toEqual([1, 2])
+  unmount()
+  expect(disconnect).toHaveBeenCalledOnce()
 })

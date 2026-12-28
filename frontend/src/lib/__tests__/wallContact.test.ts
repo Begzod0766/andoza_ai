@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { Mesh, PlaneGeometry, Raycaster, Triangle, Vector3 } from 'three'
-import { wallContactPlane } from '../wallContact'
+import { floorContactPlane, wallContactPlane } from '../wallContact'
 
 function sample(geometry: PlaneGeometry, x: number, y: number) {
   const point = new Vector3(x - geometry.parameters.width / 2, y - geometry.parameters.height / 2, 1)
@@ -38,4 +38,20 @@ it('keeps the same shade across cuts around a window and a tile strip', () => {
   expect(sample(sill, 0.00001, 0.89999)).toBeCloseTo(sample(whole, 0.23, 0.9), 4)
   expect(sample(strip, 2, 0.17999)).toBeCloseTo(sample(whole, 2, 0.18), 4)
   expect(sample(sill, 1.19999, 0.89999)).toBeCloseTo(1)
+})
+
+it('grounds a flat floor on all four sides without darkening the centre or stretching the texture', () => {
+  const floor = floorContactPlane(4, 2.7)
+  expect(floor.attributes.position.count).toBeLessThanOrEqual(100)
+  expect(floor.parameters.width).toBeCloseTo(4.04)
+  expect(floor.parameters.height).toBeCloseTo(2.74)
+  const edge = sample(floor, 0.07, 1.37)
+  expect(edge).toBeLessThan(0.9)
+  expect(sample(floor, 3.97, 1.37)).toBeCloseTo(edge)
+  expect(sample(floor, 2.02, 0.07)).toBeCloseTo(edge)
+  expect(sample(floor, 2.02, 2.67)).toBeCloseTo(edge)
+  expect(sample(floor, 0.07, 0.07)).toBeLessThan(edge)
+  expect(sample(floor, 0.16, 1.37)).toBeGreaterThan(edge)
+  expect(sample(floor, 0.43, 0.43)).toBeCloseTo(1)
+  expect(sample(floor, 2.02, 1.37)).toBeCloseTo(1)
 })

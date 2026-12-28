@@ -3,6 +3,7 @@ import { StudioBasisSupport } from "@/components/studio/StudioBasisSupport";
 import { roomExtents } from "@/lib/roomDims";
 import { siblingLodTier } from "@/lib/siblingRoomView";
 import { nextQualityLevel } from "./studioQuality";
+import { useStudioBudget } from "./useStudioBudget";
 import { useRoomStages } from "@/features/studio/useStageView";
 import { drawnAt, type ItemStage } from "@/lib/stageView";
 import { effectiveDesignState } from "@/lib/existingFinish";
@@ -17,7 +18,6 @@ import { OpeningLeaves } from "@/components/studio/DoorLeaves";
 import { ViewLockGate } from "./ViewLockGate";
 import { StudioCanvas } from "./StudioCanvas";
 import { SurfaceQuality } from '@/lib/studioDisplay'
-import type { SurfaceTier } from '@/lib/studioSurfaces'
 import type { ThreeEvent } from "@react-three/fiber";
 import {
   OrbitControls,
@@ -101,10 +101,10 @@ const RoomSurfaceLighting = lazy(() => import('./RoomSurfaceLighting'))
 
 export function ThreeDCanvasScene({
   glAttempt, setGlAttempt,
-  initCam, dpr, glCanvasRef, onPointerMissed,
-  topView, sceneLightOn, sun, W, D, H, highQuality3d, tier = "standard",
+  initCam, glCanvasRef, onPointerMissed,
+  topView, sceneLightOn, sun, W, D, H, highQuality3d: requestedQuality,
   room, geometry, designState,
-  showContactShadows, useComposer, lightsOn, cutaway,
+  lightsOn, cutaway,
   selectedWall, focusSurface, holdBind, panorama, onPanoramaCaptured,
   cameraStation, cameraAspect, onViewCaptured, armedOpeningId, onArmOpening, onOpenOpeningSheet,
   selOpening, selectOpening, updateElement, removeElement,
@@ -117,7 +117,7 @@ export function ThreeDCanvasScene({
   selectedLightId, selectLight,
   topMinDist, maxPolarAngle,
   cam, presetVersion, setPresetVersion,
-  setDeclineCount, onSceneDrawn, sceneDrawn = true, paused = false,
+  onSceneDrawn, sceneDrawn = true, paused = false,
 }: {
   /** The estimate is open over the studio (lib/smetaOverlay): the scene stays mounted but draws
    *  no frames until it is shown again. */
@@ -125,7 +125,6 @@ export function ThreeDCanvasScene({
   glAttempt: number;
   setGlAttempt: Dispatch<SetStateAction<number>>;
   initCam: { position: [number, number, number]; target: [number, number, number] };
-  dpr: number | [number, number];
   glCanvasRef: MutableRefObject<HTMLCanvasElement | null>;
   onPointerMissed: () => void;
   topView: boolean;
@@ -133,12 +132,9 @@ export function ThreeDCanvasScene({
   sun: SunState;
   W: number; D: number; H: number;
   highQuality3d: boolean;
-  tier?: SurfaceTier;
   room: Room;
   geometry: RoomGeometry;
   designState: DesignState;
-  showContactShadows: boolean;
-  useComposer: boolean;
   lightsOn: boolean;
   cutaway: CutawayMode;
   selectedWall: string | null;
@@ -220,7 +216,6 @@ export function ThreeDCanvasScene({
   setPresetVersion: Dispatch<SetStateAction<number>>;
   topMinDist: number;
   maxPolarAngle: number;
-  setDeclineCount: Dispatch<SetStateAction<number>>;
   /** Called once, on the first frame drawn with the room in it (the Studio tour waits for it). */
   onSceneDrawn?: () => void;
   /** The scene has drawn its first frame with this room in it: until then the loading pill stays. */
@@ -255,6 +250,10 @@ export function ThreeDCanvasScene({
     () => (aptRooms ? placedSiblingRooms(aptRooms, room.id, W, D, activeLayoutPos) : []),
     [aptRooms, room.id, W, D, activeLayoutPos],
   );
+  const { dpr, contact: showContactShadows, tier, touch, setDeclineCount } = useStudioBudget(
+    room.id, aptRooms, siblingsPlaced, focusedRoomId, glAttempt,
+  );
+  const highQuality3d = requestedQuality && showContactShadows;
   const flatPlan = useMemo(
     () => flatRenderPlan({ id: room.id, geometry, offsetXM: 0, offsetZM: 0 }, siblingsPlaced,
       // A room hidden by focus draws nothing, so a shared doorway it owns is
@@ -408,6 +407,7 @@ export function ThreeDCanvasScene({
       }}
     >
     <StudioCanvas
+      touch={touch}
       adaptive={glAttempt === 0 && !paused && !panorama && cameraStation == null}
       frameloop={paused ? "never" : "always"}
       shadows="soft"
@@ -453,7 +453,7 @@ export function ThreeDCanvasScene({
       // No `dblclick` listener: nothing here has an onDoubleClick, and one may hold iOS taps (#414 3a).
       events={eventsWithoutDblClick}
       onPointerMissed={() => { tapNote("r3f-missed", "a click hit nothing: selections cleared"); onPointerMissed(); }}
-      dpr={glAttempt === 0 ? dpr : 1}
+      dpr={dpr}
     >
       <SurfaceQuality.Provider value={tier}>
       <StudioBasisSupport />
@@ -583,7 +583,7 @@ export function ThreeDCanvasScene({
           topView={topView}
           designState={stagedDesign}
           showContactShadows={showContactShadows}
-          composerActive={useComposer}
+          composerActive={highQuality3d}
           highQuality={highQuality3d}
           lightsOn={lightsOn}
           cutaway={topView ? 'off' : cutaway}
@@ -743,7 +743,7 @@ export function ThreeDCanvasScene({
         </WallsBehindCamera>
         {drawn('chiroq') && <DraggableLightModels controlsRef={controlsRef} roomW={W} roomD={D} roomH={H} toolMode={toolMode} lightsOn={lightsOn} highQuality={highQuality3d} selectedId={selectedLightId} onSelect={selectLight} />}
 
-        <RealismEffects enabled={useComposer} />
+        <RealismEffects enabled={highQuality3d} />
 
         {/* Holds the zoom-out limit at "the whole room is visible". */}
         {/* Fitted to the whole flat, not just this room — with the

@@ -59,9 +59,9 @@ export const SKY_FILL_GROUND_COLOR = '#CFC6B4'
 export const SKY_FILL_INTENSITY = 0.35
 
 /**
- * The wall shape fill: two shadowless white directional lights, level, one from each end of the
- * room's z axis, each at this share of the ambient. A wall facing ±z (A and C of a rectangle)
- * gets one of them; a wall facing ±x (B and D) neither; floor and ceiling neither.
+ * The wall shape fill: two level, shadowless white directional lights. In the reference room
+ * they come from ±z. In daylight windowFills redistributes the same mean between the four
+ * wall directions, staying within these calibration extremes. Floor and ceiling get neither.
  *
  * It replaces the 0.92 / 0.82 the paint colour itself used to be multiplied by on alternate walls
  * so that two neighbouring walls would not read as one flat sheet — a cue paid for by showing the

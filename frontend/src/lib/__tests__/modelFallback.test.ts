@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest'
+import { afterEach, describe, it, expect, vi } from 'vitest'
 import { originalModelUrl, withOriginalFallback } from '../modelFallback'
 
 describe('originalModelUrl', () => {
@@ -10,6 +10,107 @@ describe('originalModelUrl', () => {
     expect(originalModelUrl('/media/furniture/617d.glb')).toBeNull()
     expect(originalModelUrl('blob:http://x/abc')).toBeNull()
     expect(originalModelUrl('/models/opt.glb.png')).toBeNull()
+  })
+})
+
+describe('mobile model loading', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  function deferredLoader(touch = true) {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: touch && query === '(pointer: coarse)' }))
+    type Loader = Parameters<typeof withOriginalFallback>[0]
+    const requests: Parameters<Loader['load']>[] = []
+    const loader: Loader = {
+      load(...args) {
+        if (args[0] === 'bad.glb') throw new Error('Invalid request')
+        requests.push(args)
+      },
+    }
+    withOriginalFallback(loader)
+    // drei installs Draco only after the extension is called.
+    const setWorkerLimit = vi.fn()
+    loader.dracoLoader = { setWorkerLimit }
+    return { loader, requests, setWorkerLimit }
+  }
+
+  it('keeps only two models decoding and drains a full showroom in order', () => {
+    const { loader, requests, setWorkerLimit } = deferredLoader()
+    const loaded = vi.fn()
+    const progress = vi.fn()
+    const urls = Array.from({ length: 47 }, (_, i) => `/m/${i}.glb`)
+    for (const url of urls) {
+      withOriginalFallback(loader)
+      loader.load(url, loaded, progress)
+    }
+    expect(setWorkerLimit).toHaveBeenCalledWith(2)
+    // All the bytes arriving does not mean the GLB is ready to display.
+    requests[0][2]?.(new ProgressEvent('progress', { loaded: 42, total: 42 }))
+    expect(progress).toHaveBeenCalledOnce()
+    expect(requests).toHaveLength(2)
+    for (let i = 0; i < urls.length; i++) {
+      expect(requests).toHaveLength(Math.min(i + 2, urls.length))
+      const result = { scene: {}, url: urls[i] }
+      requests[i][1](result)
+      expect(loaded.mock.calls[i][0]).toBe(result)
+    }
+    expect(requests.map(([url]) => url)).toEqual(urls)
+  })
+
+  it('holds the slot for an original, releases it on failure and accepts a retry', () => {
+    const { loader, requests } = deferredLoader()
+    const loaded = vi.fn()
+    const failed = vi.fn()
+    loader.load('chair.opt.glb', loaded, undefined, failed)
+    loader.load('bed.glb', loaded)
+    loader.load('rug.glb', loaded)
+    requests[0][3]?.(new Error('missing copy'))
+    requests[0][3]?.(new Error('duplicate error'))
+    expect(requests.map(([url]) => url)).toEqual(['chair.opt.glb', 'bed.glb', 'chair.glb'])
+    const error = new Error('missing original')
+    requests[2][3]?.(error)
+    expect(failed).toHaveBeenCalledWith(error)
+    expect(requests[3][0]).toBe('rug.glb')
+    loader.load('chair.opt.glb', loaded)
+    expect(requests).toHaveLength(4)
+    requests[1][1]({})
+    expect(requests[4][0]).toBe('chair.opt.glb')
+    requests[4][1]({ scene: 'chair' })
+    expect(loaded).toHaveBeenCalledWith({ scene: 'chair' })
+  })
+
+  it('advances after a queued loader throws synchronously and releases a slot only once', () => {
+    const { loader, requests } = deferredLoader()
+    const failed = vi.fn()
+    for (const url of ['a.glb', 'b.glb', 'bad.glb', 'c.glb', 'd.glb']) {
+      loader.load(url, vi.fn(), undefined, failed)
+    }
+    requests[1][1]({})
+    requests[1][3]?.(new Error('late duplicate'))
+    expect(failed).toHaveBeenCalledOnce()
+    expect(failed).toHaveBeenCalledWith(new Error('Invalid request'))
+    expect(requests.map(([url]) => url)).toEqual(['a.glb', 'b.glb', 'c.glb'])
+  })
+
+  it('leaves desktop parallelism unchanged', () => {
+    const { loader, requests, setWorkerLimit } = deferredLoader(false)
+    for (const url of ['a.glb', 'b.glb', 'c.glb']) loader.load(url, vi.fn())
+    expect(requests).toHaveLength(3)
+    expect(setWorkerLimit).not.toHaveBeenCalled()
+  })
+
+  it('reports a single continuous batch to the THREE manager used by panorama capture', async () => {
+    const { LoadingManager } = await import('three')
+    const { GLTFLoader } = await import('three-stdlib')
+    vi.stubGlobal('matchMedia', () => ({ matches: true }))
+    const idle = vi.fn()
+    const loader = new GLTFLoader(new LoadingManager(idle))
+    withOriginalFallback(loader)
+    const models = await Promise.all(['chair', 'desk', 'sofa', 'rug', 'lamp'].map(name => {
+      const gltf = JSON.stringify({ asset: { version: '2.0' }, scenes: [{ name }], scene: 0 })
+      return loader.loadAsync('data:application/json,' + encodeURIComponent(gltf))
+    }))
+    expect(models.map(model => model.scene.name)).toEqual(['chair', 'desk', 'sofa', 'rug', 'lamp'])
+    expect(idle).toHaveBeenCalledOnce()
   })
 })
 

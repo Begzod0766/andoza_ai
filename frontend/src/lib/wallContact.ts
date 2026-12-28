@@ -32,6 +32,19 @@ function stops(offset: number, size: number, extent: number) {
 export function wallContactPlane(
   width: number, height: number, left: number, bottom: number, wallWidth: number, wallHeight: number,
 ): PlaneGeometry {
+  return contactPlane(width, height, left, bottom, wallWidth, wallHeight, false)
+}
+
+/** The flat floor extends 2 cm behind each wall. Keep its original UV rectangle
+ * and pick surface, but measure contact from the actual skirting line. */
+export function floorContactPlane(width: number, depth: number): PlaneGeometry {
+  return contactPlane(width + 0.04, depth + 0.04, -0.02, -0.02, width, depth, true)
+}
+
+function contactPlane(
+  width: number, height: number, left: number, bottom: number, wallWidth: number, wallHeight: number,
+  floor: boolean,
+): PlaneGeometry {
   const xs = stops(left, width, wallWidth)
   const ys = stops(bottom, height, wallHeight).reverse()
   const geo = new PlaneGeometry(width, height, xs.length - 1, ys.length - 1)
@@ -39,7 +52,9 @@ export function wallContactPlane(
   const colors = new Float32BufferAttribute(new Float32Array(position.count * 3), 3)
   let i = 0
   for (const y of ys) {
-    const vertical = 1 - 0.21 * falloff(bottom + y) - 0.14 * falloff(wallHeight - bottom - y)
+    const vertical = floor
+      ? 1 - 0.18 * falloff(Math.min(bottom + y, wallHeight - bottom - y))
+      : 1 - 0.21 * falloff(bottom + y) - 0.14 * falloff(wallHeight - bottom - y)
     for (const x of xs) {
       const side = 1 - 0.18 * falloff(Math.min(left + x, wallWidth - left - x))
       const shade = Math.max(0.66, side * vertical)
