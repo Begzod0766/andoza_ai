@@ -338,7 +338,7 @@ export function AdminOrders({ onError }: { onError: (message: FormError) => void
           </button>
           <div className="flex w-full flex-col-reverse items-stretch gap-2 sm:ml-auto sm:w-auto sm:flex-row sm:items-center">
             {filtered && (
-              <button type="button" onClick={resetFilters} className={`h-8 shrink-0 whitespace-nowrap rounded-full px-2 text-xs font-semibold text-accent hover:underline ${FIELD}`}>
+              <button type="button" onClick={resetFilters} className={`min-h-11 shrink-0 whitespace-nowrap rounded-full px-2 text-xs font-semibold text-accent hover:underline ${FIELD}`}>
                 {t("dokon.admin.orders.reset")}
               </button>
             )}
@@ -421,7 +421,6 @@ export function AdminOrders({ onError }: { onError: (message: FormError) => void
           </span>
           <p className="text-base font-bold text-ink">{t("dokon.order.not_found")}</p>
           <p className="max-w-sm text-sm text-ink-muted">{t(filtered ? "dokon.admin.orders.empty_filtered" : "dokon.admin.orders.empty_none")}</p>
-          {filtered && <Button size="sm" variant="soft" className="mt-2" onClick={resetFilters}>{t("dokon.admin.orders.reset")}</Button>}
         </Panel>
       ) : (
         <Panel className="overflow-hidden p-0" role="table" aria-label={t("dokon.order.title")}>

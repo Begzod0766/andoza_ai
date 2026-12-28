@@ -1,6 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import i18n from "@/i18n";
+import { normText } from "./normTranslations";
 import { NormsTab } from "./NormsTab";
 
 const api = vi.hoisted(() => ({
@@ -106,3 +108,37 @@ it("shows only overridden prices and restores an empty field without saving", as
   expect(field).toHaveValue(TRAP.value)
   expect(api.setAdminNorm).not.toHaveBeenCalled()
 })
+
+it.each(["en", "ru"])("localizes price groups, units, history and search in %s without changing save keys", async (language) => {
+  const original = i18n.language;
+  try {
+    await i18n.changeLanguage(language);
+    api.setAdminNorm.mockResolvedValue({ ...TRAP, value: 381000 });
+    renderTab();
+    const label = normText(TRAP.label, language);
+    const unit = normText(TRAP.unit, language);
+    const group = normText(TRAP.group, language);
+    expect(label).not.toBe(TRAP.label);
+    expect(unit).not.toBe(TRAP.unit);
+    expect(group).not.toBe(TRAP.group);
+    expect(await screen.findByRole("heading", { name: group })).toBeVisible();
+    await waitFor(() => expect(screen.getByRole("list")).toHaveTextContent(label));
+    for (const term of [label, TRAP.label]) {
+      fireEvent.change(screen.getByRole("searchbox"), { target: { value: term } });
+      expect(screen.getAllByRole("row")).toHaveLength(1);
+      expect(screen.getByRole("row", { name: label })).toBeVisible();
+    }
+    const field = screen.getByRole("spinbutton", { name: label + ", " + unit });
+    fireEvent.change(field, { target: { value: "381000" } });
+    fireEvent.blur(field);
+    await waitFor(() => expect(api.setAdminNorm).toHaveBeenCalledWith(TRAP.file, TRAP.path, 381000));
+  } finally {
+    await i18n.changeLanguage(original);
+  }
+});
+
+it("keeps future server labels and Uzbek terminology intact", () => {
+  expect(normText("Yangi xarajat", "en")).toBe("Yangi xarajat");
+  expect(normText(TRAP.label, "uz-UZ")).toBe(TRAP.label);
+  expect(normText(TRAP.label, "ru-RU")).toBe(normText(TRAP.label, "ru"));
+});

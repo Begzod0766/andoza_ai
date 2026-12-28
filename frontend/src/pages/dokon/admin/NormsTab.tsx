@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
+import { normText } from "./normTranslations";
 import { FilterChip } from "./FilterChip";
 import { PanelState } from "./PanelState";
 import { intlLocale } from "@/i18n";
@@ -15,7 +16,8 @@ const fmt = (v: number) => v.toLocaleString(intlLocale(), { maximumFractionDigit
  * or Enter; it reaches every estimate within a minute.
  */
 export function NormsTab({ onError }: { onError: (message: FormError) => void }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const language = i18n.resolvedLanguage ?? i18n.language;
   const qc = useQueryClient();
   const [q, setQ] = useState("");
   const [changedOnly, setChangedOnly] = useState(false);
@@ -40,15 +42,22 @@ export function NormsTab({ onError }: { onError: (message: FormError) => void })
   });
 
   const groups = useMemo(() => {
-    const needle = q.trim().toLocaleLowerCase();
+    const normalize = (value: string) => value.toLowerCase().replace(/[’‘ʻʼ'\x60]/g, "");
+    const needle = normalize(q.trim());
     const out = new Map<string, AdminNorm[]>();
     for (const e of norms.data?.entries ?? []) {
       if (changedOnly && !e.overridden) continue;
-      if (needle && !e.label.toLocaleLowerCase().includes(needle) && !e.group.toLocaleLowerCase().includes(needle)) continue;
-      out.set(e.group, [...(out.get(e.group) ?? []), e]);
+      // Only localize presentation. Preserve the server's identity and keep
+      // Uzbek catalog terms searchable in translated views.
+      const label = normText(e.label, language);
+      const group = normText(e.group, language);
+      if (needle && ![label, group, e.label, e.group].some(term => normalize(term).includes(needle))) continue;
+      const rows = out.get(group) ?? [];
+      rows.push({ ...e, label, group, unit: normText(e.unit, language) });
+      out.set(group, rows);
     }
     return [...out.entries()];
-  }, [norms.data, q, changedOnly]);
+  }, [norms.data, q, changedOnly, language]);
 
   if (norms.isError) return <PanelState retry={() => void norms.refetch()} message={t("dokon.admin.norms.load_failed")} />;
   if (norms.isPending) return <PanelState />;
@@ -87,7 +96,7 @@ export function NormsTab({ onError }: { onError: (message: FormError) => void })
           {(log.data?.items ?? []).map((c, i) => (
             <li key={i} className="flex flex-wrap gap-x-2">
               <span className="text-ink-muted">{new Date(c.created_at).toLocaleString(intlLocale())}</span>
-              <span className="font-medium">{c.label}</span>
+              <span className="font-medium">{normText(c.label, language)}</span>
               <span>
                 {c.old_value == null ? t("dokon.admin.norms.default_word") : fmt(c.old_value)}
                 {" → "}
@@ -134,7 +143,7 @@ function NormRow({ e, busy, onSave, onReset }: { e: AdminNorm; busy: boolean; on
           onKeyDown={(ev) => { if (ev.key === "Enter") commit(); if (ev.key === "Escape") setText(String(e.value)); }}
           className="h-11 w-full min-w-0 rounded-lg border border-line bg-card px-2 py-1 text-right text-sm text-ink" />
       </td>
-      <td className="px-2 py-2 text-[11px] sm:w-24 text-ink-muted">{e.unit}</td>
+      <td className="max-w-28 px-2 py-2 text-[11px] sm:w-24 text-ink-muted [overflow-wrap:anywhere]">{e.unit}</td>
       <td className="col-span-2 px-2 text-right sm:w-28 sm:py-2">
         {e.overridden && (
           <button type="button" onClick={onReset} disabled={busy} className="min-h-11 text-xs font-medium text-accent hover:underline">
