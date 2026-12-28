@@ -77,6 +77,11 @@ class Settings(BaseSettings):
     # as a file, never committed). Empty or missing file = pushes are off.
     FIREBASE_CREDENTIALS_FILE: str = ""
 
+    # Read-only secret volume mounted exclusively by the default worker.
+    # Neither store uses the push credentials or the mobile signing account.
+    APPLE_REPORTS_FILE: str = "/run/store-reports/store-apple.json"
+    PLAY_REPORTS_FILE: str = "/run/store-reports/store-play.json"
+
     # Admin notifications in Telegram (app/services/admin_notify.py): a new shop
     # application, uploaded products, a new order... Either empty = off.
     TELEGRAM_ADMIN_BOT_TOKEN: str = ""

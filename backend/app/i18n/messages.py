@@ -92,6 +92,9 @@ MESSAGES: dict[str, dict[str, str]] = _table(
     ("Could not validate credentials", "Не удалось проверить учётные данные", "Could not validate credentials", "Kirish ma'lumotlarini tekshirib bo'lmadi"),
     ("Inactive user account", "Аккаунт отключён", "Inactive user account", "Hisob faol emas"),
     ("Faqat administrator uchun", "Только для администратора", "Administrators only"),
+    ("Avtomatik yuklangan hisobotni qo'lda o'zgartirib bo'lmaydi.", "Автоматически загруженный отчёт нельзя изменить вручную.", "Automatically imported reports cannot be edited manually."),
+    ("Hisobotlarni hozir yangilab bo'lmaydi.", "Сейчас не удалось обновить отчёты.", "Could not refresh reports right now."),
+    ("Biroz kuting.", "Пожалуйста, подождите.", "Please wait a moment."),
     # Admin prices (spec 2026-11-15).
     ("bunday narx yo'q", "такой цены нет", "no such price"),
     ("son bo'lishi kerak", "должно быть числом", "must be a number"),

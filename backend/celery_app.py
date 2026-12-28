@@ -15,7 +15,7 @@ REDIS_URL = os.getenv("REDIS_URL", "redis://localhost:6379/0")
 # every dispatched job as "Received unregistered task of type ...".
 app = Celery(
     "uytamir",
-    include=["app.tasks.media", "app.tasks.push", "app.tasks.admin_notify", "app.tasks.furniture_styles", "app.tasks.maintenance", "app.tasks.product_describe", "app.tasks.wallpaper_flatten", "app.tasks.ai_concepts", "app.tasks.furniture_colors"],
+    include=["app.tasks.media", "app.tasks.push", "app.tasks.admin_notify", "app.tasks.furniture_styles", "app.tasks.maintenance", "app.tasks.product_describe", "app.tasks.wallpaper_flatten", "app.tasks.ai_concepts", "app.tasks.furniture_colors", "app.tasks.store_downloads"],
 )
 
 app.conf.update(
@@ -54,6 +54,16 @@ app.conf.update(
 # Periodic tasks, run by the `beat` service (docker-compose.prod.yml), in the
 # Asia/Tashkent timezone set above.
 app.conf.beat_schedule = {
+    # Independent jobs so an outage at one store cannot block the other.
+    **{
+        f"sync-store-downloads-{platform}": {
+            "task": "app.tasks.store_downloads.sync_store_downloads",
+            "args": (platform,),
+            "schedule": crontab(hour="*/6", minute=10),
+            "options": {"expires": 3600},
+        }
+        for platform in ("ios", "android")
+    },
     # Guests nobody uses any more (spec 2026-11-20 mehmon rejimi).
     "cleanup-stale-guests": {
         "task": "app.tasks.maintenance.cleanup_stale_guests",

@@ -42,7 +42,14 @@ test("admin sees distinct visitors and a separate preview before importing campa
     ...period, ...web, enabled: true, visitors: query.get("days") === "1" ? 15 : 40,
     daily: [{ date: period.until, ...web }],
   }));
-  api.on("GET", endpoint + "/downloads", () => ({ ...period, rows }));
+  api.on("GET", endpoint + "/downloads", () => ({
+    ...period, rows, imported: [],
+    overall: [{ date: period.until, platform: "android", downloads: 53 }],
+    sync: [
+      { platform: "ios", status: "unconfigured", reason: "missing_credentials", checked_at: null, synced_at: null },
+      { platform: "android", status: "ok", reason: null, checked_at: "2026-12-28T06:30:00Z", synced_at: "2026-12-28T06:29:00Z" },
+    ],
+  }));
   api.on("PUT", endpoint + "/downloads", ({ body }) => {
     rows = body.rows as unknown[];
     return { saved: rows.length };
@@ -52,6 +59,13 @@ test("admin sees distinct visitors and a separate preview before importing campa
   await expect(metrics).toContainText("30%");
   await expect(metrics).toContainText("25%");
   await expect(metrics).toContainText(c.missing);
+  const stores = page.getByRole("region", { name: c.sync.overall });
+  await expect(stores).toContainText("53");
+  await expect(stores).toContainText(c.sync.state.unconfigured);
+  await expect(metrics).not.toContainText("53");
+  await stores.getByText(c.sync.daily, { exact: true }).click();
+  await expect(stores.getByRole("table", { name: c.sync.daily })).toContainText("53");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.getByText(c.import, { exact: true }).click();
   const csv = "Date,Package name,Traffic source,Search term,UTM source,UTM campaign,Store listing acquisitions,Store listing visitors,Store listing conversion rate\n"
     + "2026-12-26,andozaai.com,Third-party referrals,,andozaai.uz,andoza_landing,5,10,0.5\n"
@@ -68,5 +82,6 @@ test("admin sees distinct visitors and a separate preview before importing campa
   await page.goto("/admin?tab=conversion&test=1");
   await expect(page.getByText(c.test, { exact: true })).toBeVisible();
   await expect(page.getByText(c.import)).toHaveCount(0);
+  await expect(stores).toHaveCount(0);
   await expect(metrics).not.toContainText(c.downloads);
 });
