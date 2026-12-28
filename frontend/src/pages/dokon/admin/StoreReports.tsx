@@ -4,7 +4,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, FileSpreadsheet } from "lucide-react";
 import { apiClient } from "@/lib/api/client";
 import { downloadsApi, type StoreReport, type StoreRow } from "./landingStats";
-import { parsePlayAcquisitions } from "./playAcquisitions";
+import { parseStoreReport } from "./playAcquisitions";
 
 type Change = Omit<StoreRow, "downloads"> & { downloads: number | null };
 const field = "min-h-11 min-w-0 max-w-full rounded-xl border border-line bg-card p-2 text-sm text-ink";
@@ -42,7 +42,7 @@ export function StoreReports({ report }: { report: StoreReport }) {
     setReading(true);
     try {
       if (file.size > 5 * 1024 * 1024) throw new Error();
-      const result = parsePlayAcquisitions(await file.arrayBuffer(), report.since, report.until);
+      const result = parseStoreReport(await file.arrayBuffer(), report.since, report.until);
       if (result.some(r => r.downloads > 10_000_000)) throw new Error();
       if (!result.length) setIssue("noMatch");
       else setRows(result);
@@ -61,10 +61,12 @@ export function StoreReports({ report }: { report: StoreReport }) {
       </summary>
       <div className="space-y-3 text-sm">
         <p className="text-xs leading-relaxed text-ink-muted">{t("conversion.importHelp")}{" "}
-          <a className="font-semibold underline" rel="noreferrer" target="_blank" href="https://support.google.com/googleplay/android-developer/answer/6135870?hl=en">{t("conversion.format")}</a>
+          {t("conversion.format")} ·{" "}
+          <a className="font-semibold underline" rel="noreferrer" target="_blank" href="https://support.google.com/googleplay/android-developer/answer/6135870?hl=en">{t("landing.page.googlePlay")}</a>
+          {" · "}<a className="font-semibold underline" rel="noreferrer" target="_blank" href="https://developer.apple.com/documentation/analytics-reports/app-download">{t("landing.page.appStore")}</a>
         </p>
         {!rows.length && <>
-          <input type="file" accept=".csv,text/csv" className={field} disabled={reading} aria-label={t("conversion.file")}
+          <input type="file" accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values" className={field} disabled={reading} aria-label={t("conversion.file")}
             onChange={e => {
               const file = e.currentTarget.files?.[0];
               e.currentTarget.value = "";

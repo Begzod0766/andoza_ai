@@ -7,7 +7,7 @@ const columns = [
 
 function invalid(): never {
   // Never include data from the file (such as search terms) in an error.
-  throw new Error("Invalid Google Play traffic source report");
+  throw new Error("Invalid acquisition report");
 }
 
 function decode(bytes: ArrayBuffer): string {
@@ -20,7 +20,7 @@ function decode(bytes: ArrayBuffer): string {
 }
 
 /** Read one record at a time. A line break inside quotes belongs to the field. */
-function* records(csv: string): Generator<string[]> {
+function* records(csv: string, delimiter = ",", width = columns.length): Generator<string[]> {
   let pos = 0;
   while (pos < csv.length) {
     if (csv[pos] === "\r" || csv[pos] === "\n") {
@@ -38,7 +38,7 @@ function* records(csv: string): Generator<string[]> {
           if (!quoted) invalid();
           if (csv[pos + 1] !== '"') break;
           pos += 2;
-        } else if (!quoted && (ch === "," || ch === "\r" || ch === "\n")) {
+        } else if (!quoted && (ch === delimiter || ch === "\r" || ch === "\n")) {
           break;
         } else {
           pos++;
@@ -47,12 +47,12 @@ function* records(csv: string): Generator<string[]> {
       const field = csv.slice(start, pos);
       if (quoted && csv[pos++] !== '"') invalid();
       row.push(quoted ? field.replace(/""/g, '"') : field);
-      if (csv[pos] !== ",") break;
-      if (row.length >= columns.length) invalid();
+      if (csv[pos] !== delimiter) break;
+      if (row.length >= width) invalid();
       pos++;
     }
     if (pos < csv.length && csv[pos] !== "\r" && csv[pos] !== "\n") invalid();
-    if (row.length !== columns.length) invalid();
+    if (row.length !== width) invalid();
     yield row;
   }
 }
@@ -89,4 +89,36 @@ export function parsePlayAcquisitions(bytes: ArrayBuffer, since: string, until: 
   }
 
   return [...totals.keys()].sort().map((date) => ({ date, platform: "android", downloads: totals.get(date)! }));
+}
+
+// Daily App Store Downloads (Detailed) is the Apple export with a Campaign column.
+// https://developer.apple.com/documentation/analytics-reports/app-download
+export function parseStoreReport(bytes: ArrayBuffer, since: string, until: string) {
+  const text = decode(bytes);
+  const header = text.split(/[\r\n]/, 1)[0];
+  if (!header.includes("\t")) return parsePlayAcquisitions(bytes, since, until);
+  if (!validDay(since) || !validDay(until) || since > until) invalid();
+  const names = header.split("\t").map(name => name.trim().replace(/^"|"$/g, "").toLowerCase());
+  if (names.length > 100 || new Set(names).size !== names.length) invalid();
+  const [day, app, campaign, type, counts] = ["date", "app apple identifier", "campaign", "download type", "counts"]
+    .map(field => names.indexOf(field));
+  if ([day, app, campaign, type, counts].includes(-1)) invalid();
+  const rows = records(text, "\t", names.length);
+  rows.next();
+  const totals = new Map<string, number>();
+  const seen = new Set<string>();
+  for (const row of rows) {
+    if (row[app] !== "6833439406" || row[campaign] !== "andoza_landing" ||
+        row[type].toLowerCase() !== "first-time download") continue;
+    const date = row[day];
+    if (!validDay(date)) invalid();
+    if (date < since || date > until) continue;
+    const dimension = JSON.stringify(row.filter((_, i) => i !== counts));
+    if (seen.has(dimension) || !/^\d+$/.test(row[counts])) invalid();
+    seen.add(dimension);
+    const sum = (totals.get(date) ?? 0) + Number(row[counts]);
+    if (!Number.isSafeInteger(sum)) invalid();
+    totals.set(date, sum);
+  }
+  return [...totals.keys()].sort().map(date => ({ date, platform: "ios" as const, downloads: totals.get(date)! }));
 }

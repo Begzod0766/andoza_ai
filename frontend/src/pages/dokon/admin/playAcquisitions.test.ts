@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parsePlayAcquisitions } from "./playAcquisitions";
+import { parsePlayAcquisitions, parseStoreReport } from "./playAcquisitions";
 
 const header = "Date,Package name,Traffic source,Search term,UTM source,UTM campaign,Store listing acquisitions,Store listing visitors,Store listing conversion rate";
 const sample = "2024-02-29,andozaai.com,Third-party referrals,,andozaai.uz,andoza_landing,3,100,0.03";
@@ -14,6 +14,28 @@ function utf16le(text: string) {
 
 const parse = (csv: string) => parsePlayAcquisitions(utf8(csv), "2024-02-28", "2024-03-01");
 const report = (...rows: string[]) => [header, ...rows].join("\r\n");
+
+describe("daily App Store Downloads detailed report", () => {
+  const names = "Date\tApp Apple Identifier\tDownload Type\tCampaign\tTerritory\tCounts";
+  const sampleApple = "2024-02-29\t6833439406\tFirst-time Download\tandoza_landing\tUZ\t4";
+  const parseApple = (...rows: string[]) => parseStoreReport(utf8([names, ...rows].join("\r\n")), "2024-02-28", "2024-03-01");
+
+  it("sums only first-time downloads for this app and campaign", () => {
+    expect(parseApple(sampleApple, sampleApple.replace("UZ", "GB"),
+      sampleApple.replace("First-time Download", "Redownload"), sampleApple.replace("andoza_landing", "other"),
+      sampleApple.replace("6833439406", "123"), sampleApple.replace("2024-02-29", "2024-03-02"),
+    )).toEqual([{ date: "2024-02-29", platform: "ios", downloads: 8 }]);
+  });
+  it("rejects absent campaign fields, repeated breakdowns and invalid counts", () => {
+    expect(() => parseStoreReport(utf8(names.replace("Campaign", "Source")), "2024-02-28", "2024-03-01")).toThrow();
+    expect(() => parseApple(sampleApple, sampleApple)).toThrow();
+    expect(() => parseApple(sampleApple.slice(0, -1))).toThrow();
+    expect(parseApple(sampleApple.replace("andoza_landing", ""))).toEqual([]);
+  });
+  it("still recognizes Play CSV in the same uploader", () => {
+    expect(parseStoreReport(utf8(report(sample)), "2024-02-28", "2024-03-01")).toEqual(parse(report(sample)));
+  });
+});
 
 describe("Play Store traffic source report", () => {
   it("aggregates matching breakdowns, keeps reported zeros and skips absent days", () => {
@@ -98,7 +120,7 @@ describe("Play Store traffic source report", () => {
       report(sample.replace(",,", ',"private"term,')),
     ];
     for (const csv of invalid) {
-      expect(() => parse(csv)).toThrow(/^Invalid Google Play traffic source report$/);
+      expect(() => parse(csv)).toThrow(/^Invalid acquisition report$/);
     }
     expect(() => parsePlayAcquisitions(new Uint8Array([0xff, 0xfe, 0x22]).buffer, "2024-02-28", "2024-03-01")).toThrow();
   });

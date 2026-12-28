@@ -3,7 +3,7 @@ import { recordLandingAction } from "@/lib/landingEvents";
 import { LANDING_ASSETS } from "./landingContext";
 
 // The same static campaign is used by the QR redirect. No browser or visit ID leaves the site.
-const IOS = "https://apps.apple.com/uz/app/andoza-ai/id6833439406";
+const IOS = "https://apps.apple.com/app/apple-store/id6833439406?pt=129781623&ct=andoza_landing&mt=8";
 const ANDROID = "https://play.google.com/store/apps/details?id=andozaai.com&utm_source=andozaai.uz&utm_campaign=andoza_landing&referrer=utm_source%3Dandozaai.uz%26utm_medium%3Dwebsite%26utm_campaign%3Dandoza_landing";
 
 export function AppDownload({ landingAt }: { landingAt: number | null }) {
