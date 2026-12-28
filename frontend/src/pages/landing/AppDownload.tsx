@@ -23,7 +23,7 @@ export function AppDownload() {
               <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                 <path d="M16.8 1c.2 2.5-2 5.1-4.5 5 0-2.5 2.1-4.8 4.5-5ZM20.3 8.4c-1.1.7-2.6 2-2.5 4.3 0 2.4 1.6 3.8 3 4.4-.5 1.6-2.6 5.9-4.8 5.9-1.3 0-2-1-3.8-1s-2.6 1-3.9 1C5.7 23 2.7 17.1 2.7 13c0-3.8 2.3-6.7 5.6-6.7 1.7 0 2.8 1.1 4 1.1 1.1 0 2.5-1.2 4.4-1.2 1.6 0 2.9.7 3.6 2.2Z" />
               </svg>
-              <span><small>iPhone · iPad</small>App Store</span>
+              <span><small>{t("landing.page.iosDevices")}</small>{t("landing.page.appStore")}</span>
             </a>
             <a href={ANDROID}>
               <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -32,7 +32,7 @@ export function AppDownload() {
                 <path fill="#ff5353" d="M3 22c.6.6 1.5.6 2.3.2l12-6.7L13 12Z" />
                 <path fill="#ffce38" d="m13 12 4.3-3.5 4 2.2c1.2.7 1.2 1.9 0 2.6l-4 2.2Z" />
               </svg>
-              <span><small>Android</small>Google Play</span>
+              <span><small>{t("landing.page.android")}</small>{t("landing.page.googlePlay")}</span>
             </a>
           </div>
         </div>

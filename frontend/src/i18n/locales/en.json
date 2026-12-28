@@ -2564,6 +2564,10 @@
       "appNav": "Mobile app",
       "appLink": "Get the app",
       "appTitle": "Andoza AI on your phone",
+      "iosDevices": "iPhone · iPad",
+      "appStore": "App Store",
+      "android": "Android",
+      "googlePlay": "Google Play",
       "appText": "Measure your room, arrange furniture and check your estimate while shopping for materials.",
       "qrHint": "Scan with your phone camera",
       "cookieSummary": "Essential cookies are always on. With your permission, PostHog and Yandex Metrica analyse page views and clicks."

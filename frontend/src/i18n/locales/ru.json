@@ -2670,6 +2670,10 @@
       "appNav": "Приложение",
       "appLink": "Скачать приложение",
       "appTitle": "Andoza AI в телефоне",
+      "iosDevices": "iPhone · iPad",
+      "appStore": "App Store",
+      "android": "Android",
+      "googlePlay": "Google Play",
       "appText": "Измерьте комнату, расставьте мебель и сверяйтесь со сметой, когда выбираете материалы в магазине.",
       "qrHint": "Наведите камеру телефона на код",
       "cookieSummary": "Обязательные cookie работают всегда. С вашего согласия PostHog и Яндекс Метрика анализируют просмотры и клики."

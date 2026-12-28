@@ -2564,6 +2564,10 @@
       "appNav": "Mobil ilova",
       "appLink": "Ilovani yuklab olish",
       "appTitle": "Andoza AI telefoningizda",
+      "iosDevices": "iPhone · iPad",
+      "appStore": "App Store",
+      "android": "Android",
+      "googlePlay": "Google Play",
       "appText": "Xonani o'lchang, mebelni joylashtiring va do'konda material tanlayotganda smetani ochib ko'ring.",
       "qrHint": "Telefon kamerasi bilan skanerlang",
       "cookieSummary": "Zarur cookie'lar doim ishlaydi. Rozilik bersangiz, PostHog va Yandex Metrika qaysi sahifalarni ochib, qayerni bosganingizni tahlil qiladi."
