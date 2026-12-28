@@ -1,4 +1,4 @@
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { openConsentSettings, setConsent, useConsent } from "@/lib/consent";
 import { useEmbeddedApp } from "@/lib/embedded";
@@ -12,6 +12,8 @@ export function CookieConsentBanner() {
   const { t } = useTranslation();
   const { choice, settingsOpen } = useConsent();
   const embedded = useEmbeddedApp();
+  const { pathname } = useLocation();
+  const compact = !settingsOpen && ["/", "/landing", "/landing/"].includes(pathname);
   if (embedded || (choice !== null && !settingsOpen)) return null;
 
   return (
@@ -19,18 +21,20 @@ export function CookieConsentBanner() {
       role="dialog"
       aria-modal="false"
       aria-labelledby="cookie-consent-title"
-      className="fixed inset-x-4 z-[1100] mx-auto max-w-xl rounded-2xl border border-line bg-card p-4 text-ink shadow-[var(--card-shadow)] bottom-[calc(env(safe-area-inset-bottom)+1rem)] sm:p-5"
+      className={`fixed inset-x-4 z-[1100] mx-auto max-w-xl rounded-2xl border border-line bg-card text-ink shadow-[var(--card-shadow)] bottom-[calc(env(safe-area-inset-bottom)+1rem)] ${compact ? "p-3 sm:p-4" : "p-4 sm:p-5"}`}
     >
-      <p id="cookie-consent-title" className="text-sm font-semibold">
+      <p id="cookie-consent-title" className={compact ? "sr-only" : "text-sm font-semibold"}>
         {t("consent.title")}
       </p>
-      <p className="mt-1 text-sm leading-relaxed text-ink-muted">
-        {t("consent.text")}{" "}
+      <p className={compact ? "text-[13px] leading-snug text-ink-muted sm:text-sm" : "mt-1 text-sm leading-relaxed text-ink-muted"}>
+        {compact ? t("landing.page.cookieSummary") : t("consent.text")}{" "}
         <Link to="/privacy" className="font-semibold text-accent underline-offset-2 hover:underline">
           {t("consent.more")}
         </Link>
       </p>
-      <div className="mt-3 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+      <div className={compact
+        ? "mt-2 flex items-stretch gap-2 sm:justify-end [&>button]:min-h-11 max-sm:[&>button]:flex-auto max-sm:[&>button]:px-2 max-sm:[&>button]:text-[13px]"
+        : "mt-3 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"}>
         <button
           type="button"
           onClick={() => setConsent("essential")}

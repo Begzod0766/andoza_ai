@@ -4,6 +4,8 @@ import { useTranslation } from "react-i18next";
 import i18n, { LANGUAGES, isLanguage } from "@/i18n";
 import { useLocale } from "@/i18n/useLocale";
 import { CookieSettingsButton } from "@/components/consent/CookieConsentBanner";
+import { useEmbeddedApp } from "@/lib/embedded";
+import { AppDownload } from "./landing/AppDownload";
 import { Icon } from "./landing/landingIcons";
 import { startHero, type HeroEngine } from "./landing/heroEngine";
 import { startStudio, type StudioEngine } from "./landing/studioEngine";
@@ -26,6 +28,7 @@ export default function LandingPage() {
   const hero = useRef<HeroEngine | null>(null);
   const studio = useRef<StudioEngine | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const embedded = useEmbeddedApp();
   const p = (key: string) => t(`landing.page.${key}` as never) as string;
 
   useEffect(() => {
@@ -40,6 +43,8 @@ export default function LandingPage() {
     };
     hero.current = startHero(context);
     studio.current = startStudio(context);
+    // The browser may have resolved the fragment before this lazy page mounted.
+    if (window.location.hash === "#app") root.querySelector("#app")?.scrollIntoView({ behavior: "instant" });
     return () => {
       hero.current?.dispose();
       studio.current?.dispose();
@@ -89,6 +94,8 @@ export default function LandingPage() {
             <a href="#features">{p("features")}</a>
             <a href="#steps">{p("how")}</a>
             <a href="#price">{p("plans")}</a>
+            {!embedded && <a href="#app">{p("appNav")}</a>}
+            <Link className="mobile-start" to={CREATE_ROOM_HREF}>{p("start")}</Link>
           </nav>
           <div className="actions">
             <label className="lang">
@@ -147,10 +154,10 @@ export default function LandingPage() {
               </h1>
               <p>{p("subtitle")}</p>
               <div className="cta">
-                <button type="button" className="btn start" data-sheet="own">
+                <Link to={CREATE_ROOM_HREF} className="btn start">
                   <Icon name="cube" />
-                  <span>{p("create")}</span>
-                </button>
+                  <span>{p("draw")}</span>
+                </Link>
                 <button type="button" className="btn white" id="demo" onClick={() => studio.current?.jumpToDemo()}>
                   <Icon name="play" />
                   <span>{p("demo")}</span>
@@ -161,7 +168,13 @@ export default function LandingPage() {
                 <span>{p("freeStart")}</span>
                 <b />
                 <Icon name="check" />
-                <span>{p("noCard")}</span>
+                <span>{p("noLogin")}</span>
+              </div>
+              <div className="quick-links">
+                <button type="button" data-sheet="own" aria-haspopup="dialog">
+                  <Icon name="calc" />{p("create")}
+                </button>
+                {!embedded && <a href="#app"><Icon name="phone" />{p("appLink")}</a>}
               </div>
             </div>
             <div className="product" id="studio">
@@ -219,6 +232,8 @@ export default function LandingPage() {
           </div>
         </section>
 
+        {!embedded && <AppDownload />}
+
         <section id="story" aria-label="3D Studio">
           <div className="walk">
             <div className="wrap studio-grid">
@@ -248,8 +263,9 @@ export default function LandingPage() {
               </div>
               <div className="studio-foot">
                 <button type="button" id="backStage" />
-                <button type="button" id="goStage" />
+                <button type="button" id="goStage">{t("landing.studio.next")}</button>
                 <a href="#features" />
+                <Link className="finish-demo" to={CREATE_ROOM_HREF}>{p("draw")}</Link>
               </div>
             </div>
           </div>
@@ -400,6 +416,7 @@ export default function LandingPage() {
         <a href="#features">{p("features")}</a>
         <a href="#steps">{p("how")}</a>
         <a href="#price">{p("plans")}</a>
+        {!embedded && <a href="#app">{p("appLink")}</a>}
         <Link to="/login">{p("login")}</Link>
         {/* Both are public pages; they ask for an account only for an order or a message. */}
         <Link to="/dokon">{p("shop")}</Link>

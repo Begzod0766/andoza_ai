@@ -132,9 +132,9 @@ export function startHero({ root, tr, motion }: LandingContext): HeroEngine {
     }
   }
 
-  /** The other 40 views, nearest to the centre first. */
+  /** The desktop intro only uses the central half of the rotation. */
   async function warm() {
-    for (let i = 1; i <= 20 && alive; i++) {
+    for (let i = 1; i <= 10 && alive && !spin && !document.hidden && scrollY < 100; i++) {
       await Promise.allSettled(["r" + (20 + i), "r" + (20 - i)].map(image));
     }
   }
@@ -372,7 +372,9 @@ export function startHero({ root, tr, motion }: LandingContext): HeroEngine {
   swatches();
   const saveData = () => (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData === true;
   void display().then(async () => {
-    if (saveData()) return;
+    // On phones load just the front view. Dragging, keys and rotate still fetch
+    // the frames they actually use through display().
+    if (!alive || motion.matches || saveData() || window.matchMedia("(pointer: coarse), (max-width: 800px)").matches) return;
     await warm();
     if (alive && !spin && !motion.matches && !document.hidden && scrollY < 100 && !saveData()) rotate(true);
   });
