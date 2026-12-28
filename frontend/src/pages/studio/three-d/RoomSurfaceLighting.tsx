@@ -12,7 +12,7 @@ type Props = { width: number; depth: number; height: number; daylight: boolean }
 
 /** One probe per active room. Neither camera motion nor selecting a piece
  * changes the actual room, so only edits and late loads request a new cube. */
-export function UltraRoomLighting({ width, depth, height, daylight }: Props) {
+export function RoomSurfaceLighting({ width, depth, height, daylight }: Props) {
   const { scene, gl } = useThree()
   const root = useRef<THREE.Group>(null)
   const refresh = useRef<(() => void) | null>(null)
@@ -116,4 +116,4 @@ export function UltraRoomLighting({ width, depth, height, daylight }: Props) {
   return <group ref={root} />
 }
 
-export default UltraRoomLighting
+export default RoomSurfaceLighting

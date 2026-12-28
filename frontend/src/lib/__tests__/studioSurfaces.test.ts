@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import * as T from 'three'
 import { releaseStudioSurfaces, toStudioMaterial } from '../modelMaterials'
-import { studioBudget } from '@/pages/studio/three-d/studioQuality'
+import { surfaceBudget } from '../studioDisplay'
 import { makeGltfLoader } from '../studioGltfLoader'
 
 const geometry = new T.BoxGeometry()
@@ -23,7 +23,7 @@ describe('Studio model surfaces', () => {
     expect(simple.aoMap).toBeNull()
     const dual = geometry.clone()
     dual.setAttribute('uv1', dual.getAttribute('uv'))
-    const enhanced = view(source, { tier: 'ultra', geometry: dual })
+    const enhanced = view(source, { tier: 'full', geometry: dual })
     expect(enhanced.aoMap).toBe(ao)
     expect(enhanced.aoMapIntensity).toBeLessThan(1)
     expect(enhanced.normalScale.x).toBeCloseTo(0.8)
@@ -60,13 +60,13 @@ describe('Studio model surfaces', () => {
 
   it.each(['Fabric', 'Leather', 'Wood', 'Gilam'])('shares seamless %s detail but keeps each tint independent', name => {
     const s = new T.MeshStandardMaterial({ name, color: 0x448811 })
-    const a = view(s), b = view(s, { tier: 'ultra' })
+    const a = view(s), b = view(s, { tier: 'full' })
     expect(a.normalMap).toBeInstanceOf(T.DataTexture)
     expect(a.roughnessMap).toBeInstanceOf(T.DataTexture)
     expect(a.normalMap).toBe(b.normalMap)
     expect(a.normalMap!.wrapS).toBe(T.RepeatWrapping)
     expect(a.normalScale.x).toBeLessThan(b.normalScale.x)
-    expect(view(s, { tier: 'mobile' }).normalMap).toBeNull()
+    expect(view(s, { tier: 'limited' }).normalMap).toBeNull()
     a.color.setHex(0x040506)
     expect(s.color.getHex()).toBe(0x448811)
     expect(b.color.getHex()).toBe(0x448811)
@@ -88,21 +88,24 @@ describe('Studio model surfaces', () => {
     expect(view(s).roughnessMap).toBeNull()
   })
 
-  it('reserves transmission for Ultra, with a transparent fallback', () => {
+  it('reserves transmission for full detail, with a transparent fallback', () => {
     const glass = new T.MeshPhysicalMaterial({ name: 'glass', transmission: 0.9, clearcoat: 0.5 })
-    const ultra = view(glass, { tier: 'ultra' }) as T.MeshPhysicalMaterial
-    const mobile = view(glass, { tier: 'mobile' }) as T.MeshPhysicalMaterial
-    expect(ultra.transmission).toBeCloseTo(0.9)
-    expect(ultra.clearcoat).toBeCloseTo(0.5)
+    const full = view(glass, { tier: 'full' }) as T.MeshPhysicalMaterial
+    const mobile = view(glass, { tier: 'limited' }) as T.MeshPhysicalMaterial
+    expect(full.transmission).toBeCloseTo(0.9)
+    expect(full.clearcoat).toBeCloseTo(0.5)
     expect(mobile.transmission).toBe(0)
     expect(mobile.clearcoat).toBe(0)
     expect(mobile.opacity).toBeLessThan(0.5)
     expect(glass.opacity).toBe(1)
   })
 
-  it('limits the mobile profile on desktop and after a sustained decline', () => {
-    expect(studioBudget(false, 1, 0, true)).toEqual({ dpr: [1, 1.5], contact: false })
-    expect(studioBudget(true, 1, 2, true)).toEqual({ dpr: 1, contact: false })
+  it('shows detailed surfaces immediately and scales back automatically for load or context recovery', () => {
+    expect(surfaceBudget(true, 2, 0, 0)).toBe('full')
+    expect(surfaceBudget(false, 15, 0, 0)).toBe('full')
+    expect(surfaceBudget(true, 22, 0, 0)).toBe('standard')
+    expect(surfaceBudget(true, 2, 2, 0)).toBe('limited')
+    expect(surfaceBudget(false, 2, 0, 1)).toBe('limited')
   })
 
   it('uses matching Draco glTF decoder files for imports and the built-in table', () => {

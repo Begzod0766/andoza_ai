@@ -4,7 +4,7 @@ import * as React from 'react'
  * One placed piece whose model will not load (a 404: the file was never copied, was deleted,
  * or the storage hiccupped) used to throw past its Suspense and take the whole 3D scene down
  * to «3D ochilmadi» (lib/modelFallback): placing a torshir whose GLB was missing did exactly
- * that (2026-12-13). Now that piece alone draws `fallback` (its loading box), and the rest of
+ * that (2026-12-13). Now that piece alone draws `fallback` (its temporary shape), and the rest of
  * the room stays. `resetKey` (the model's URL) lets a fixed model be tried again.
  */
 export class ModelErrorBoundary extends React.Component<
@@ -30,7 +30,7 @@ export class ModelErrorBoundary extends React.Component<
 
   componentDidCatch(err: Error) {
     this.setState({ failedFor: this.props.resetKey ?? null })
-    console.warn('[studio] model failed to load; drawn as its box', this.props.resetKey, err)
+    console.warn('[studio] model failed to load; using its temporary shape', this.props.resetKey, err)
     this.props.onError?.(err)
   }
 

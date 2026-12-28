@@ -8,10 +8,10 @@ export function nextQualityLevel(level: number, event: "incline" | "decline") {
 
 // A large touch scene shouldn't need several slow samples before its first
 // reduction. Keep small rooms at full density and respect 1x displays.
-export function studioBudget(touch: boolean, pieces: number, level: number, mobile = false) {
+export function studioBudget(touch: boolean, pieces: number, level: number) {
   const dense = touch && pieces >= 16
-  const dpr: number | [number, number] = level ? 1 : [1, (dense || mobile) ? 1.5 : 2]
-  return { dpr, contact: !mobile && !dense && level < 2 }
+  const dpr: number | [number, number] = level ? 1 : [1, dense ? 1.5 : 2]
+  return { dpr, contact: !dense && level < 2 }
 }
 
 // Touch gestures only. Limit both the scale and total pixels rasterized:

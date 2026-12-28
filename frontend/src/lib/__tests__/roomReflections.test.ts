@@ -5,7 +5,7 @@ import { bindRoomReflection, captureRoomCube, wantsRoomReflection } from '../roo
 import { windowEmitters } from '../windowDaylight'
 import { withCaptureLighting } from '../captureLighting'
 
-describe('Studio Ultra lighting', () => {
+describe('Studio live lighting', () => {
   it('uses the largest two windows, faces inwards and caps total light at noon', () => {
     const room = new T.Group()
     room.rotation.y = Math.PI / 2

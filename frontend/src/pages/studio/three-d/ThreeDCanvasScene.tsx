@@ -18,7 +18,6 @@ import { ViewLockGate } from "./ViewLockGate";
 import { StudioCanvas } from "./StudioCanvas";
 import { SurfaceQuality } from '@/lib/studioDisplay'
 import type { SurfaceTier } from '@/lib/studioSurfaces'
-import { StudioRenderPanel, type LiveView } from './StudioRenderPanel'
 import type { ThreeEvent } from "@react-three/fiber";
 import {
   OrbitControls,
@@ -98,7 +97,7 @@ import { SceneLoadingOverlay } from "./SceneLoadingOverlay";
  * postprocessing. Split out of ThreeDPage.tsx — see that file's header
  * comment for the full picture.
  */
-const UltraRoomLighting = lazy(() => import('./UltraRoomLighting'))
+const RoomSurfaceLighting = lazy(() => import('./RoomSurfaceLighting'))
 
 export function ThreeDCanvasScene({
   glAttempt, setGlAttempt,
@@ -324,7 +323,6 @@ export function ThreeDCanvasScene({
 
   /** The GL attempt that threw (CanvasErrorBoundary): no first frame is coming from it. */
   const [glFailedAt, setGlFailedAt] = useState(-1);
-  const currentView = useRef<LiveView | null>(null);
   const cameraRef = useRef<THREE.Camera | null>(null);
   /** Two fingers are down: the controls' zoomSpeed belongs to ProportionalPinch. */
   const pinchingRef = useRef(false);
@@ -451,7 +449,7 @@ export function ThreeDCanvasScene({
         // would silently produce a blank thumbnail instead of an error.
         preserveDrawingBuffer: true,
       }}
-      onCreated={({ gl, get }) => { glCanvasRef.current = gl.domElement; currentView.current = get; }}
+      onCreated={({ gl }) => { glCanvasRef.current = gl.domElement; }}
       // No `dblclick` listener: nothing here has an onDoubleClick, and one may hold iOS taps (#414 3a).
       events={eventsWithoutDblClick}
       onPointerMissed={() => { tapNote("r3f-missed", "a click hit nothing: selections cleared"); onPointerMissed(); }}
@@ -854,14 +852,13 @@ export function ThreeDCanvasScene({
             frame is the first one with the room drawn. */}
         <FirstFrame onDrawn={onSceneDrawn} />
       </Suspense>
-        {tier === 'ultra' && sceneDrawn && !paused && !wholeFlat && !topView && !panorama && (
-          <Suspense fallback={null}><UltraRoomLighting key={String(lightsOn)} width={W} depth={D} height={H} daylight={sceneLightOn} /></Suspense>
+        {tier === 'full' && sceneDrawn && !paused && !wholeFlat && !topView && !panorama && (
+          <Suspense fallback={null}><RoomSurfaceLighting key={String(lightsOn)} width={W} depth={D} height={H} daylight={sceneLightOn} /></Suspense>
         )}
       </LampGainContext.Provider>
       </SurfaceQuality.Provider>
     </StudioCanvas>
     </CanvasErrorBoundary>
-    <StudioRenderPanel key={room.id} read={currentView} tier={tier} ready={sceneDrawn && !paused && glFailedAt !== glAttempt} panorama={panorama} />
     {/* Up until the first frame, so the router's pill flows into it with no blank gap; not over
         the boundary's «3D ochilmadi» card once WebGL has failed. */}
     <SceneLoadingOverlay drawn={sceneDrawn || glFailedAt === glAttempt} />

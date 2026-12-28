@@ -12,11 +12,11 @@ import { furnitureObstacles } from './furnitureObstacles'
 import { isHidden, ownedStatus, type OwnedStatus } from '@/lib/ownedItems'
 import { useRoomKind, useRoomStages } from '@/features/studio/useStageView'
 import { drawnAt, furnitureStage } from '@/lib/stageView'
-import { Suspense, useContext, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useContext, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
 import { Html, useGLTF } from "@react-three/drei";
 import { withOriginalFallback } from "@/lib/modelFallback";
-import { ModelErrorBoundary } from "./ModelErrorBoundary";
+import { FurnitureLoadBoundary } from "./FurnitureLoadBoundary";
 import { FurniturePlaceholder, appearScale, placeholderSize, type PlaceholderSize } from "./FurniturePlaceholder";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import { useRoomStore } from "@/store/roomStore";
@@ -51,6 +51,7 @@ import { nanoid } from "nanoid";
 import * as THREE from "three";
 import { SurfaceQuality } from '@/lib/studioDisplay'
 import type { SurfaceTier } from '@/lib/studioSurfaces'
+import { finishDiningSet, applyColorOverrides } from "@/lib/diningSetFinish";
 import { toStudioMaterial, releaseStudioSurfaces } from "@/lib/modelMaterials";
 import { ceilingFitScale } from "@/lib/modelSize"
 import { inferRole } from "@/lib/furnitureRole"
@@ -141,6 +142,7 @@ function prepareMesh(obj: THREE.Object3D, tier: SurfaceTier, model: string, debu
     child.receiveShadow = true
     const prepare = (m: THREE.Material) => toStudioMaterial(m, { geometry: child.geometry, tier, model })
     child.material = Array.isArray(child.material) ? child.material.map(prepare) : prepare(child.material)
+    if (model === 'boconcept_hauge_table') finishDiningSet(child)
     if (!import.meta.env.DEV || !debugLabel) return
     parts += 1
     // Collect a sample only. An imported model can carry thousands of parts
@@ -175,24 +177,6 @@ function prepareMesh(obj: THREE.Object3D, tier: SurfaceTier, model: string, debu
     console.table(report)
     console.groupEnd()
   }
-}
-
-/** Apply per-material color tints. Uses '*' as wildcard for all materials. */
-function applyColorOverrides(obj: THREE.Object3D, overrides: Record<string, string>) {
-  const wildcard = overrides['*']
-  obj.traverse((child) => {
-    if (!(child instanceof THREE.Mesh)) return
-    const mats = Array.isArray(child.material) ? child.material : [child.material]
-    mats.forEach((m) => {
-      if (!(m instanceof THREE.MeshStandardMaterial)) return
-      const named = overrides[m.name]
-      if (named) m.color.set(named)
-      // A wildcard tint multiplies into the texture, so applying the default
-      // white to a mapped material is a no-op at best — and a way to wash a
-      // model out at worst. Named overrides stay explicit and still apply.
-      else if (wildcard && !m.map) m.color.set(wildcard)
-    })
-  })
 }
 
 // ─── Placed furniture renderer ────────────────────────────────────────────────
@@ -264,7 +248,6 @@ export function FurnitureItem({ item }: { item: PlacedFurniture }) {
   }, [entry, cloned, bounds])
 
   useLayoutEffect(() => {
-    if (!item.colorOverrides || Object.keys(item.colorOverrides).length === 0) return
     applyColorOverrides(cloned, item.colorOverrides)
   }, [cloned, item.colorOverrides])
 
@@ -512,7 +495,6 @@ export function DraggableFurnitureItem({
   }, [item.id, geomHW, geomHD, geomHH, entry, baseScale, effScale, item.scaleOverride, item.lengthCm, onFootprint])
 
   useLayoutEffect(() => {
-    if (!item.colorOverrides || Object.keys(item.colorOverrides).length === 0) return
     applyColorOverrides(cloned, item.colorOverrides)
   }, [cloned, item.colorOverrides])
 
@@ -1392,24 +1374,24 @@ export function DraggableFurnitureModels({
           made it fall through to the catalog fallback model below, leaving a
           phantom table set standing where the deleted furniture had been. */}
       {furniture.filter((item) => !!resolveEntry(item.furniture_id) && drawnHere(item) && !isHidden(item)).map((item) => {
-        // The loading box: drawn while the model loads, and in its place if it will not load.
+        const entry = resolveEntry(item.furniture_id)!
+        const size = loadingSize(item)
         const box = (
           <FurniturePlaceholder
+            name={item.furniture_id === 'boconcept_hauge_table' ? item.furniture_id : entry.name ?? item.name ?? ''}
             itemId={item.id}
             x={item.x / 1000}
-            y={hungY(item, loadingSize(item).h, useRoomStore.getState().ceilingHeight)}
+            y={hungY(item, size.h, useRoomStore.getState().ceilingHeight)}
             z={item.y / 1000}
             rotation={item.rotation}
-            size={loadingSize(item)}
+            size={size}
             isDragging={draggingId === item.id}
             dragPosRef={dragPosRef}
             onPointerDown={(e) => startDragFromMesh(item, e)}
           />
         )
         return (
-          // One piece's model failing (a 404) draws its box; it no longer takes the scene down.
-          <ModelErrorBoundary key={item.id} resetKey={resolveEntry(item.furniture_id)?.modelPath ?? null} fallback={box}>
-            <Suspense fallback={box}>
+          <FurnitureLoadBoundary key={item.id} url={entry.modelPath} fallback={box}>
               <DraggableFurnitureItem
                 roomSize={roomBounds}
                 item={item}
@@ -1428,8 +1410,7 @@ export function DraggableFurnitureModels({
                 onTurn={toolMode === 'select' || item.tabletop || isHung(item) ? undefined : () => turnBy(item.id)}
                 onOwnedChoice={item.owned ? ownedChoiceHandler(item.id, onReplaceOwned, onDeselect) : undefined}
               />
-            </Suspense>
-          </ModelErrorBoundary>
+          </FurnitureLoadBoundary>
         )
       })}
       {floorShadows && furniture.length > 0 && <FloorShadows capacity={furniture.length} bounds={roomBounds} />}

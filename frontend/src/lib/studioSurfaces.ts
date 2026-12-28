@@ -1,6 +1,6 @@
 import * as T from 'three'
 
-export type SurfaceTier = 'mobile' | 'standard' | 'ultra'
+export type SurfaceTier = 'limited' | 'standard' | 'full'
 type Detail = 'fabric' | 'rug' | 'leather' | 'wood'
 type Finish = Detail | 'metal' | 'glass' | undefined
 
@@ -88,12 +88,12 @@ export function restoreSurface(source: T.MeshStandardMaterial, mat: T.MeshStanda
     !!map && hasUv(map.channel) && map.colorSpace === T.NoColorSpace &&
     !aliasesImage(map, source.map, source.emissiveMap, source.alphaMap, source.normalMap)
   const kind = finish(source.name, model)
-  const ultra = tier === 'ultra'
+  const full = tier === 'full'
   if (mat.normalMap && !hasUv(mat.normalMap.channel)) mat.normalMap = null
-  if (mat.normalMap && ultra) mat.normalScale.copy(source.normalScale).multiplyScalar(0.8)
+  if (mat.normalMap && full) mat.normalScale.copy(source.normalScale).multiplyScalar(0.8)
   const ao = source.aoMap
   mat.aoMap = valid(ao) ? ao : null
-  mat.aoMapIntensity = Math.min(scalar(source.aoMapIntensity), ultra ? 0.55 : 0.32)
+  mat.aoMapIntensity = Math.min(scalar(source.aoMapIntensity), full ? 0.55 : 0.32)
   const r = source.roughnessMap, m = source.metalnessMap
   if (valid(r)) {
     mat.roughnessMap = r
@@ -110,13 +110,13 @@ export function restoreSurface(source: T.MeshStandardMaterial, mat: T.MeshStanda
     if (source.sheen > 0 && valid(source.sheenRoughnessMap)) mat.sheenRoughnessMap = source.sheenRoughnessMap
     if (source.sheen > 0 && source.sheenColorMap?.colorSpace === T.SRGBColorSpace &&
         source.sheenColorMap !== source.map && hasUv(source.sheenColorMap.channel)) mat.sheenColorMap = source.sheenColorMap
-    if (tier !== 'mobile' && source.clearcoat > 0) {
+    if (tier !== 'limited' && source.clearcoat > 0) {
       mat.clearcoat = scalar(source.clearcoat)
       mat.clearcoatRoughness = Math.max(0.1, scalar(source.clearcoatRoughness, 0.4))
       if (valid(source.clearcoatMap)) mat.clearcoatMap = source.clearcoatMap
       if (valid(source.clearcoatRoughnessMap)) mat.clearcoatRoughnessMap = source.clearcoatRoughnessMap
     }
-    if (ultra && source.transmission > 0) {
+    if (full && source.transmission > 0) {
       mat.transmission = scalar(source.transmission)
       mat.opacity = scalar(source.opacity, 1)
       mat.transparent = source.transparent
@@ -125,13 +125,13 @@ export function restoreSurface(source: T.MeshStandardMaterial, mat: T.MeshStanda
       if (valid(source.thicknessMap)) mat.thicknessMap = source.thicknessMap
     }
   }
-  if (tier === 'mobile' || !kind || kind === 'metal' || kind === 'glass' || !geometry || !hasUv(0) ||
+  if (tier === 'limited' || !kind || kind === 'metal' || kind === 'glass' || !geometry || !hasUv(0) ||
       mat.transparent || mat.metalness > 0.15 || (mat instanceof T.MeshPhysicalMaterial && mat.transmission > 0)) return
   // Do not replace a rejected or custom artist map with a guess.
   if (!source.normalMap && !source.bumpMap && !source.displacementMap) {
     const pair = detailTextures(kind)
     mat.normalMap = pair.normal
-    mat.normalScale.setScalar((kind === 'wood' ? 0.14 : kind === 'rug' ? 0.4 : 0.22) * (ultra ? 1.4 : 1))
+    mat.normalScale.setScalar((kind === 'wood' ? 0.14 : kind === 'rug' ? 0.4 : 0.22) * (full ? 1.4 : 1))
     if (!r && !m) {
       mat.roughnessMap = pair.rough
       if (kind === 'wood' || kind === 'leather') mat.roughness = Math.min(mat.roughness, 0.62)
