@@ -61,6 +61,9 @@ export function useMoveRooms({ room, geometry, aptRooms, siblingsPlaced, flatBox
   const slideLiveRef = useRef<{ cx: number; cz: number } | null>(null);
   const locked = useViewLockStore((st) => st.locked);
   const queryClient = useQueryClient();
+  /** The save each copy of a neighbour in the cache was made by. A change made on that copy waits
+   *  for its answer: the server refuses a save on any stamp but the last one it gave. */
+  const savesRef = useRef(new WeakMap<Room, Promise<Room>>());
   useEffect(() => { setSlidingId(null); setSlideLive(null); }, [room.id]);
   // Every room has to be on screen to be placed against the others: the
   // focus is let go and the camera goes top-down (see useMoveModeCamera).
@@ -138,20 +141,28 @@ export function useMoveRooms({ room, geometry, aptRooms, siblingsPlaced, flatBox
       ...(newGeometry && prevState.geometry ? { geometry: newGeometry } : {}),
     };
     const apiGeometry = newGeometry ? storeGeometryToApiGeometry(newGeometry) : undefined;
-    queryClient.setQueryData<Room[]>(["apt-rooms", room.apartment_id], (list) =>
+    const flatKey = ["apt-rooms", room.apartment_id];
+    queryClient.setQueryData<Room[]>(flatKey, (list) =>
       list?.map((x) => (x.id === id ? ({ ...x, state, ...(apiGeometry ? { geometry: apiGeometry } : {}) } as Room) : x)));
+    const shown = queryClient.getQueryData<Room[]>(flatKey)?.find((x) => x.id === id);
+    // Guarded by the copy the state was built from: written over a neighbour
+    // changed elsewhere since, it would put that older state back (409 →
+    // the catch below shows the server's copy again).
+    const save = (savesRef.current.get(r) ?? Promise.resolve(r)).then(({ updated_at }) => updateRoom(id, {
+      state, ...(apiGeometry ? { geometry: apiGeometry } : {}),
+      ...(updated_at ? { expected_updated_at: updated_at } : {}),
+    }));
+    if (shown) savesRef.current.set(shown, save);
     try {
-      // Guarded by the copy the state was built from: written over a neighbour
-      // changed elsewhere since, it would put that older state back (409 →
-      // the catch below shows the server's copy again).
-      await updateRoom(id, {
-        state, ...(apiGeometry ? { geometry: apiGeometry } : {}),
-        ...(r.updated_at ? { expected_updated_at: r.updated_at } : {}),
-      });
+      const { updated_at } = await save;
+      // Not onto a copy put there since: a later change has its own answer to
+      // come, and a list read again its own stamp.
+      queryClient.setQueryData<Room[]>(flatKey, (list) => list?.map((x) => (x === shown ? { ...x, updated_at } : x)));
       return true;
     } catch {
+      if (shown) savesRef.current.delete(shown);
       // The server keeps what it had: show that again, not the refused shape.
-      void queryClient.invalidateQueries({ queryKey: ["apt-rooms", room.apartment_id] });
+      void queryClient.invalidateQueries({ queryKey: flatKey });
       return false;
     }
   };

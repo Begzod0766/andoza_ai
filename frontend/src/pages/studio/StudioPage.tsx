@@ -1,5 +1,6 @@
 import { useDismissSwipe, MenuBackdrop } from "@/components/studio/StudioDismiss"
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { currentUserId, isOfflineError, trackRoomSaved } from "./roomSaving";
 import { saveRoomDesign } from "./saveRoomDesign";
 import { useViewLockStore } from "@/store/viewLockStore";
 import { riserToSave } from "@/lib/plumbingRuns";
@@ -13,10 +14,9 @@ import { useNoPageZoom } from "@/hooks/useNoPageZoom";
 import { ApiError } from "@/lib/api/client";
 import { RoomChangedError } from "@/lib/api/rooms";
 import {
-  clearRoomDraft, readRoomDraft, shouldOfferDraft, writeRoomDraft,
+  clearRoomDraft, markRoomDraftConflict, readRoomDraft, shouldOfferDraft, writeRoomDraft,
   type RoomDraft, type RoomDraftPayload,
 } from "@/lib/roomDraft";
-import { useAuthStore } from "@/store/authStore";
 import { RoomSyncDialogs } from "@/components/studio/RoomSyncDialogs";
 import { roomCopyStamp } from "@/lib/roomCopyStamp";
 import { NavLink, Outlet, useParams, useNavigate, useLocation } from "react-router-dom";
@@ -60,17 +60,9 @@ import { BrandLoader } from "@/components/BrandLoader";
 // The estimate drawn over the studio (lib/smetaOverlay); its code loads only when it is opened.
 const SmetaPage = lazy(untilReload(() => import("@/pages/smeta/SmetaPage")));
 
-/** What a save says about the room: only counts (spec 2026-12-09-studio-user-events-design). */
-function trackRoomSaved() {
-  const s = useRoomStore.getState();
-  track("room_edit_saved", { items: s.furniture.length, walls: s.geometry.walls.length }, { throttleMs: 60_000 });
-}
-
 // Read live at navigation time (not from the last render): a save marks the
 // store clean and may navigate in the same tick.
 const getIsDirty = () => useRoomStore.getState().isDirty;
-
-const currentUserId = () => useAuthStore.getState().user?.id ?? null;
 
 /** What a save of the store's room sends (a saved room's PATCH body, without the guard). */
 function savePayload(s: ReturnType<typeof useRoomStore.getState>): RoomDraftPayload {
@@ -101,12 +93,6 @@ function savePayload(s: ReturnType<typeof useRoomStore.getState>): RoomDraftPayl
     // smeta engine prices paint/wallpaper/floor against these.
     surfaces: s.surfaces,
   };
-}
-
-/** A save that failed because the device is offline, not because the server refused it. */
-function isOfflineError(err: unknown): boolean {
-  if (typeof navigator !== "undefined" && navigator.onLine === false) return true;
-  return !(err instanceof ApiError) && err instanceof TypeError;
 }
 
 export default function StudioPage() {
@@ -155,12 +141,16 @@ export default function StudioPage() {
   // DesignPanel) so uploaded models reappear on reload without opening panels
   useRestoreUserModels();
   const isDirty = useRoomStore((s) => s.isDirty);
-  const [saveStatus, setSaveStatus] = useState<SaveStatusValue>('idle');
+  /** What the last save said, and of which room: this page stays mounted when another room is opened, which starts clean. */
+  const [lastSave, setLastSave] = useState<{ room?: string; status: SaveStatusValue }>({ status: 'idle' });
+  const saveStatus = lastSave.room === roomId ? lastSave.status : 'idle';
+  const setSaveStatus = (status: SaveStatusValue, room = roomId) => setLastSave({ room, status });
+  const savedToIdle = () => setLastSave((l) => (l.status === 'saved' ? { ...l, status: 'idle' } : l));
   /** When the server last confirmed the room (its copy opened, or a save): «Saqlandi 14:32». */
   const [savedAt, setSavedAt] = useState<Date | null>(null);
-  /** A save was refused (409): the room changed elsewhere. Nothing saves until the person picks a copy. */
-  const conflictRef = useRef(false);
-  const [conflictOpen, setConflictOpen] = useState(false);
+  /** The room whose save was refused (409): it changed elsewhere. It is not saved until the person picks a copy. */
+  const conflictRef = useRef<string | null>(null);
+  const conflictOpen = saveStatus === 'conflict';
   const [conflictBusy, setConflictBusy] = useState(false);
   /** Unsaved edits of this room found on the device, offered back (lib/roomDraft). */
   const [draftOffer, setDraftOffer] = useState<RoomDraft | null>(null);
@@ -170,8 +160,8 @@ export default function StudioPage() {
   const lastEditAtRef = useRef(0);
   /** The page is closing (pagehide / hidden): the save goes as a keepalive request. */
   const leavingRef = useRef(false);
-  /** The room this page opened was deleted elsewhere (2026-11-19): nothing more is saved, and it is never made again. */
-  const deletedRef = useRef(false);
+  /** Rooms this page opened that were deleted elsewhere (2026-11-19): never saved again, and never made again. */
+  const deletedRef = useRef(new Set<string | undefined>());
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   // The header used to be measured, to place the drawers that opened beneath
@@ -390,9 +380,9 @@ export default function StudioPage() {
     // writing it to this URL's room would overwrite that room with the other's design.
     const held = useRoomStore.getState().roomId;
     if (roomId && roomId !== "local" && held !== roomId) return false;
-    if (deletedRef.current) return true;
+    if (deletedRef.current.has(roomId)) return true;
     // Refused once (409): nothing is sent again by itself, the person picks a copy (RoomSyncDialogs).
-    if (conflictRef.current) return true;
+    if (conflictRef.current === roomId) return true;
     setSaveStatus('saving');
     try {
       const s = useRoomStore.getState();
@@ -440,24 +430,20 @@ export default function StudioPage() {
           clearRoomDraft(currentUserId(), roomId, startedEditAt);
           useRoomStore.getState().markSaved();
           setSaveStatus('saved');
-          setTimeout(() => setSaveStatus((st) => (st === 'saved' ? 'idle' : st)), 2500);
+          setTimeout(savedToIdle, 2500);
           return true;
         } catch (err) {
-          // Only a room the server does not have is created anew. Any other
-          // failure — a refused value, the network — used to fall through
-          // too, and each autosave retry could make a copy of the room.
           if (!(err instanceof ApiError && err.status === 404)) throw err;
-          // A room this page opened from the server and the server no longer has was deleted elsewhere
-          // (2026-11-19): it used to be made again, with a new id, without a word. Said so, and left deleted.
-          if (loadedAtRef.current != null) {
-            deletedRef.current = true;
-            setSaveStatus('deleted');
-            return true;
-          }
+          // A room this page opened from the server (`expected`) and the server no longer has was deleted elsewhere
+          // (2026-11-19): it used to be made again, with a new id, without a word. Said so, and left deleted —
+          // also when another room is open by now, whose stamp `loadedAtRef` no longer tells of this one.
+          deletedRef.current.add(roomId);
+          setSaveStatus('deleted');
+          return true;
         }
       }
 
-      // Room not in DB — create apartment + room
+      // Never saved (no id of the server's) — create apartment + room
       let aptId = s.apartmentId;
       if (!aptId) {
         const apt = await createApartment({ name: s.name || defaultApartmentName() });
@@ -478,21 +464,25 @@ export default function StudioPage() {
       if (created.updated_at) roomCopyStamp(newRoom.id).current = created.updated_at;
       useRoomStore.getState().setRoomId(newRoom.id);
       useRoomStore.getState().markSaved();
-      setSaveStatus('saved');
+      setSaveStatus('saved', newRoom.id);
       trackRoomSaved();
       queryClient.invalidateQueries({ queryKey: ["studio-nav-total", newRoom.id] });
       // Replace stale URL with the real room ID
       const currentTab = location.pathname.split('/').pop() ?? 'ichkarida';
       navigate(`/studio/${newRoom.id}/${currentTab}`, { replace: true });
-      setTimeout(() => setSaveStatus((st) => (st === 'saved' ? 'idle' : st)), 2500);
+      setTimeout(savedToIdle, 2500);
       return true;
     } catch (err) {
       if (err instanceof RoomChangedError) {
         // Saved on another device or window since this one read it (tashqi tahlil 01). Not sent
         // again by itself: the edits stay in the store and on the device until the person picks.
-        conflictRef.current = true;
-        keepDraftRef.current({ conflict: true });
-        setConflictOpen(true);
+        if (useRoomStore.getState().roomId !== roomId) {
+          // Another room is open by now: the edits are on the device, offered back in their own room.
+          markRoomDraftConflict(currentUserId(), roomId);
+          return true;
+        }
+        conflictRef.current = roomId ?? null;
+        keepDraft({ conflict: true });
         setSaveStatus('conflict');
         return true;
       }
@@ -509,7 +499,7 @@ export default function StudioPage() {
   function keepDraft(opts: { conflict?: boolean } = {}) {
     const uid = currentUserId();
     const s = useRoomStore.getState();
-    if (!uid || !roomId || s.roomId !== roomId || !s.isDirty || deletedRef.current) return;
+    if (!uid || !roomId || s.roomId !== roomId || !s.isDirty || deletedRef.current.has(roomId)) return;
     const p = savePayload(s);
     writeRoomDraft(
       uid, roomId, loadedAtRef.current,
@@ -583,7 +573,7 @@ export default function StudioPage() {
   // for the room to be saved, and keeps the stage and the undo history for after it (phone QA
   // 2026-11-24 #12: they were lost). A save that failed stops the reload.
   useEffect(() => onBeforeReload(async () => {
-    if (deletedRef.current) return true;
+    if (deletedRef.current.has(roomId)) return true;
     // Through the autosave, so nothing is left waiting in it: its pagehide flush sent the same
     // change a second time, which moved updated_at past the copy the history was kept for
     // (phone QA 2026-11-24, #393 #10: undo lost on the 2nd try).
@@ -594,7 +584,7 @@ export default function StudioPage() {
     const id = useRoomStore.getState().roomId;
     if (id) writeStudioResume(id, loadedAtRef.current);
     return true;
-  }), [loadedAtRef]);
+  }), [loadedAtRef, roomId]);
   // The leave-page warning is for changes a save FAILED to keep; a change the
   // autosave simply has not got to yet is saved on the way out.
   const saveFailedRef = useRef(false);
@@ -729,6 +719,9 @@ export default function StudioPage() {
       // Saved before plumbing existed: the fixtures get their points (and the autosave writes them).
       if (state && !("plumbing" in state)) useRoomStore.getState().seedFixturePoints();
       loadedAtRef.current = apiRoom.updated_at ?? null;
+      // The edits a refused save was about left the store with the other room: their draft is offered below.
+      conflictRef.current = null;
+      setSaveStatus(deletedRef.current.has(roomId) ? 'deleted' : 'idle');
       setSavedAt(apiRoom.updated_at ? new Date(apiRoom.updated_at) : null);
       // Back from a reload of the app's own: its undo history, if the room is the copy saved before.
       restoreStudioHistory(apiRoom.id, apiRoom.updated_at ?? null);
@@ -832,10 +825,10 @@ export default function StudioPage() {
     setConflictBusy(true);
     try {
       const latest = await getRoom(roomId);
+      if (useRoomStore.getState().roomId !== roomId) return; // another room is open by now
       takeServerCopy(latest);
       clearRoomDraft(currentUserId(), roomId);
-      conflictRef.current = false;
-      setConflictOpen(false);
+      conflictRef.current = null;
       setSaveStatus('idle');
     } catch {
       toast({ variant: 'error', title: t('studio.page.konflikt_xato') });
@@ -850,9 +843,10 @@ export default function StudioPage() {
     setConflictBusy(true);
     try {
       const latest = await getRoom(roomId);
+      if (useRoomStore.getState().roomId !== roomId) return; // another room is open by now
       loadedAtRef.current = latest.updated_at ?? null;
-      conflictRef.current = false;
-      setConflictOpen(false);
+      conflictRef.current = null;
+      setSaveStatus('idle');
       useRoomStore.setState({ isDirty: true });
       keepDraft({ conflict: false });
       await saveNow();
