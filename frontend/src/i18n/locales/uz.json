@@ -3509,6 +3509,7 @@
       "price_from": "Narxi, dan",
       "price_to": "Narxi, gacha",
       "clear": "Tozalash",
+      "thumb_hint": "JPEG, PNG yoki WebP · 5 MB gacha",
       "thumb_invalid": "5 MB gacha bo‘lgan JPEG, PNG yoki WebP rasm tanlang.",
       "glb_title": "Tayyor GLB faylni tanlash",
       "glb_hint": "Bitta .glb fayl, {{mb}} MB gacha",

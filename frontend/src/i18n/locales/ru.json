@@ -3623,6 +3623,7 @@
       "price_from": "Цена, от",
       "price_to": "Цена, до",
       "clear": "Сбросить",
+      "thumb_hint": "JPEG, PNG или WebP · до 5 МБ",
       "thumb_invalid": "Выберите изображение JPEG, PNG или WebP до 5 МБ.",
       "glb_title": "Выбрать готовый GLB-файл",
       "glb_hint": "Один файл .glb до {{mb}} МБ",

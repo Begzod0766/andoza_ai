@@ -187,7 +187,7 @@ export function SellerModelFormDialog({
             <div className="space-y-1">
               <label className="block cursor-pointer text-sm text-ink font-medium rounded-xl border border-line p-3 focus-within:ring-2 focus-within:ring-accent">
                 {t("dokon.model.thumb_catalog")}
-                <span className="block text-xs text-ink-muted">JPEG · PNG · WebP · 5 MB</span>
+                <span className="block text-xs text-ink-muted">{t("dokon.model.thumb_hint")}</span>
                 <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only"
                   onChange={e => {
                     const pic = e.target.files?.[0];

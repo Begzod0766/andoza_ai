@@ -3509,6 +3509,7 @@
       "price_from": "Price, from",
       "price_to": "Price, to",
       "clear": "Clear",
+      "thumb_hint": "JPEG, PNG or WebP · up to 5 MB",
       "thumb_invalid": "Choose a JPEG, PNG or WebP image up to 5 MB.",
       "glb_title": "Choose a GLB file",
       "glb_hint": "One .glb file up to {{mb}} MB",
