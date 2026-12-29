@@ -1,3 +1,75 @@
+.studio-surface-dialog {
+  position: absolute;
+  inset-block: max(82px, calc(env(safe-area-inset-top) + 60px))
+    max(64px, calc(env(safe-area-inset-bottom) + 54px));
+  inset-inline: max(12px, env(safe-area-inset-left)) max(12px, env(safe-area-inset-right));
+  width: auto;
+  max-width: 36rem;
+  margin-inline: auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.studio-surface-options {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(6px, 1.5dvh, 12px);
+  scrollbar-width: thin;
+  scrollbar-color: rgb(241 245 249 / 55%) transparent;
+}
+
+.studio-surface-category {
+  min-height: clamp(62px, calc((100dvh - 234px) / 4), 104px);
+}
+
+.studio-surface-dialog[data-level='options'] {
+  inset-inline-start: auto;
+  width: clamp(10.5rem, 27vw, 14rem);
+  margin-inline: 0;
+  justify-content: flex-start;
+}
+
+.studio-surface-dialog[data-level='options'] .studio-surface-header {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  column-gap: 4px;
+}
+
+.studio-surface-dialog[data-level='options'] .studio-surface-header h2 {
+  order: -1;
+  flex: 0 0 100%;
+  text-align: end;
+  padding-inline-end: 4px;
+}
+
+.studio-surface-dialog[data-level='options'] .studio-surface-options {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.studio-surface-preview > img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.studio-surface-options > .studio-surface-category {
+  background-color: rgb(245 248 251 / 48%);
+}
+
+.studio-surface-options > .studio-surface-category:hover {
+  background-color: rgb(245 248 251 / 64%);
+}
+
+@media (min-width: 560px) and (max-height: 600px) {
+  .studio-surface-dialog[data-level='categories'] .studio-surface-options {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+
 :is(.studio-surface-button, .studio-glass-menu button) {
   color: var(--studio-glass-ink, #25292c);
   background: linear-gradient(165deg, rgb(250 251 252 / 52%), rgb(225 230 234 / 37%) 62%, rgb(244 246 247 / 47.5%));

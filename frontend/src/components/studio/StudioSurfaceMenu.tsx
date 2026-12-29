@@ -13,14 +13,12 @@ const LABELS = {
   ceiling: 'studio.shared.shift',
 } as const
 
-/** The column's usual top, and the room it leaves at the foot of the screen (its classes below). */
+/** The menu's usual top, and the gap beneath any overlapping camera controls. */
 const TOP = 82
 const FOOT = 64
 const GAP = 8
 /** How far under the header the column starts: `TOP` is this under a header of one row (60 px). */
 const HEADER_GAP = 22
-/** «Oboy» has three round buttons over its options: they reach this far left of the column. */
-const HEAD_REACH = 42
 
 /**
  * Where the column has to start when its usual place is taken, null when it is free:
@@ -29,11 +27,11 @@ const HEAD_REACH = 42
  *    stand under the header, and wrap by width and language): the lowest control that reaches into the column.
  */
 function topUnderControls(column: HTMLElement): number | null {
-  const left = column.getBoundingClientRect().left - HEAD_REACH
+  const { left, right } = column.getBoundingClientRect()
   const bottoms = [...document.querySelectorAll('[data-surface-menu-under] button, [data-surface-menu-under] p')]
     .filter(el => getComputedStyle(el).visibility !== 'hidden')
     .map(el => el.getBoundingClientRect())
-    .filter(rect => rect.height > 0 && rect.right > left)
+    .filter(rect => rect.height > 0 && rect.right > left && rect.left < right)
     .map(rect => rect.bottom)
   const header = document.querySelector('[data-surface-menu-header]')?.getBoundingClientRect().bottom ?? 0
   const top = Math.max(header + HEADER_GAP, ...bottoms.map(bottom => bottom + GAP))
@@ -72,6 +70,7 @@ export function StudioSurfaceMenu({ surface, items, onClose, onDismiss, openOn }
     level = item.children
   }
   const active = trail.at(-1)
+  const menuLevel = active ? 'options' : 'categories'
   const levelKeys = trail.map(item => item.key)
   const levelId = levelKeys.join('/')
   const sheet = active?.centreAction
@@ -88,7 +87,7 @@ export function StudioSurfaceMenu({ surface, items, onClose, onDismiss, openOn }
     measure()
     window.addEventListener('resize', measure)
     return () => window.removeEventListener('resize', measure)
-  }, [])
+  }, [menuLevel])
 
   useEffect(() => scrim.current ? nativeTapOff(scrim.current) : undefined, [])
 
@@ -135,18 +134,17 @@ export function StudioSurfaceMenu({ surface, items, onClose, onDismiss, openOn }
   return (
     <div data-studio-popup="" className="pointer-events-none fixed inset-0 z-[300]" style={{ bottom }}>
       <div ref={scrim} data-testid="studio-surface-scrim" aria-hidden="true"
-        className="pointer-events-auto absolute inset-0 touch-none"
+        className="pointer-events-auto absolute inset-0 touch-none bg-black/50"
         onPointerDown={event => event.stopPropagation()}
         onPointerUp={event => {
           event.stopPropagation()
           if (event.button === 0) onDismiss({ x: event.clientX, y: event.clientY })
         }}
         onContextMenu={event => event.preventDefault()} />
-      {/* data-tour-card-clear: the tour's card keeps out of this column (StudioTour). */}
-      <section ref={column} role="dialog" aria-label={title} data-tour-card-clear=""
-        style={top === null ? undefined : { top, maxHeight: `calc(100% - ${top + FOOT}px)` }}
-        className="absolute bottom-[max(64px,env(safe-area-inset-bottom))] right-[max(8px,env(safe-area-inset-right))] top-[max(82px,calc(env(safe-area-inset-top)+60px))] flex h-fit max-h-[calc(100%-146px)] w-[102px] flex-col min-[360px]:w-[110px] sm:right-4 sm:w-[128px]">
-        <div className="mb-2 flex shrink-0 justify-end gap-1.5">
+      <section ref={column} role="dialog" aria-label={title} className="studio-surface-dialog" data-level={menuLevel}
+        data-tour-card-clear={active ? '' : undefined}
+        style={top === null ? undefined : { top, maxHeight: `calc(100% - ${top + FOOT}px)` }}>
+        <div className="studio-surface-header mb-2 flex shrink-0 items-center gap-2">
           {active && (
             <button type="button" aria-label={t('renderExperience.back')}
               onClick={() => setPath(levelKeys.slice(0, -1))}
@@ -154,6 +152,7 @@ export function StudioSurfaceMenu({ surface, items, onClose, onDismiss, openOn }
               <ChevronLeft size={17} aria-hidden="true" />
             </button>
           )}
+          <h2 className="min-w-0 flex-1 truncate pl-1 text-base font-semibold text-white drop-shadow-md">{active?.childLabel ?? active?.label ?? title}</h2>
           {sheet && <button type="button" aria-label={sheet.label} title={sheet.label} data-testid="radial-centre-action"
             onClick={() => setSheetOpen(true)} className="studio-surface-button studio-surface-icon pointer-events-auto grid size-11 shrink-0 place-items-center rounded-full">
             {sheet.icon}
@@ -164,12 +163,12 @@ export function StudioSurfaceMenu({ surface, items, onClose, onDismiss, openOn }
           </button>
         </div>
         <div ref={options} role="group" aria-label={active?.childLabel ?? active?.label ?? title}
-          className="pointer-events-auto relative flex min-h-0 w-full flex-col gap-1.5 overflow-y-auto overscroll-contain [scrollbar-width:none]">
+          className="studio-surface-options pointer-events-auto relative grid min-h-0 w-full overflow-y-auto overscroll-contain">
           {level.map(item => active ? (
             <button type="button" key={item.key} data-choice={item.key} aria-label={item.label}
               onClick={() => choose(item, levelKeys)}
-              className={`studio-surface-button flex min-h-11 shrink-0 flex-col overflow-hidden text-left text-xs font-medium ${item.fill ? 'rounded-2xl' : 'rounded-full'}`}>
-              {item.fill && <span aria-hidden="true" className="relative flex aspect-[5/3] w-full items-center justify-center overflow-hidden [&>img]:size-full [&>svg]:size-full">
+              className={`studio-surface-button flex min-h-11 min-w-0 shrink-0 flex-col overflow-hidden text-left text-sm font-medium ${item.fill ? 'rounded-2xl' : 'rounded-full'}`}>
+              {item.fill && <span aria-hidden="true" className="studio-surface-preview relative flex aspect-[5/3] min-h-24 w-full shrink-0 items-center justify-center overflow-hidden [&>svg]:size-full">
                 {item.fill}
                 {item.tag && <span className="absolute right-1 top-1 rounded-md bg-black/65 px-1.5 py-0.5 text-[10px] text-white">{item.tag}</span>}
               </span>}
@@ -181,9 +180,9 @@ export function StudioSurfaceMenu({ surface, items, onClose, onDismiss, openOn }
             </button>
           ) : (
             <button type="button" key={item.key} onClick={() => choose(item, [])}
-              className="studio-surface-button flex min-h-11 shrink-0 items-center gap-1.5 rounded-full px-1.5 py-1.5 text-left text-[11px] font-medium leading-tight sm:gap-2 sm:px-2.5 sm:text-xs">
-              <span aria-hidden="true" className="studio-surface-icon grid size-[22px] shrink-0 place-items-center [&>svg]:size-[22px]">{item.icon}</span>
-              <span className="min-w-0 [overflow-wrap:anywhere]">{item.label}</span>
+              className="studio-surface-button studio-surface-category flex min-w-0 flex-col items-center justify-center gap-1.5 rounded-2xl px-1.5 py-2 text-center text-sm font-semibold leading-tight">
+              <span aria-hidden="true" className="studio-surface-icon grid size-7 shrink-0 place-items-center [&>svg]:size-7">{item.icon}</span>
+              <span className="max-w-full [overflow-wrap:anywhere]">{item.label}</span>
             </button>
           ))}
         </div>
