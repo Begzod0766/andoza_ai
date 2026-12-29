@@ -45,7 +45,9 @@
 .studio-surface-dialog[data-level='options'] .studio-surface-options {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  align-self: flex-end;
+  width: 60%;
+  gap: 5px;
 }
 
 .studio-surface-preview > img {
