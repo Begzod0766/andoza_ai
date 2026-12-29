@@ -15,6 +15,7 @@ const LABELS = {
 
 /** The menu's usual top, and the gap beneath any overlapping camera controls. */
 const TOP = 82
+const FOOT = 64
 const GAP = 8
 /** How far under the header the column starts: `TOP` is this under a header of one row (60 px). */
 const HEADER_GAP = 22
@@ -142,7 +143,7 @@ export function StudioSurfaceMenu({ surface, items, onClose, onDismiss, openOn }
         onContextMenu={event => event.preventDefault()} />
       <section ref={column} role="dialog" aria-label={title} className="studio-surface-dialog" data-level={menuLevel}
         data-tour-card-clear={active ? '' : undefined}
-        style={top === null ? undefined : { top: `max(${top}px, calc(env(safe-area-inset-top) + 60px))` }}>
+        style={top === null ? undefined : { top, maxHeight: `calc(100% - ${top + FOOT}px)` }}>
         <div className="studio-surface-header mb-2 flex shrink-0 items-center gap-2">
           {active && (
             <button type="button" aria-label={t('renderExperience.back')}
