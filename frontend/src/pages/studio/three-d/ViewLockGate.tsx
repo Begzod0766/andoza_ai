@@ -11,11 +11,11 @@ import { useViewLockStore } from "@/store/viewLockStore";
  * quiet at once, and nothing added later can forget to ask. OrbitControls
  * listens on the DOM itself, so the camera still turns and zooms.
  */
-export function ViewLockGate({ preview = false }: { preview?: boolean }) {
+export function ViewLockGate() {
   const locked = useViewLockStore((s) => s.locked);
   const set = useThree((s) => s.set);
   useEffect(() => {
-    set((st) => ({ events: { ...st.events, enabled: !locked && !preview } }));
-  }, [locked, preview, set]);
+    set((st) => ({ events: { ...st.events, enabled: !locked } }));
+  }, [locked, set]);
   return null;
 }

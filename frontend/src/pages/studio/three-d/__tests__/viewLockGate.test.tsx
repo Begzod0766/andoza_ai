@@ -27,18 +27,6 @@ beforeEach(() => {
 })
 
 describe('ViewLockGate', () => {
-  it('keeps fixed camera previews free of new selections without changing the user lock', () => {
-    const { rerender } = render(<ViewLockGate preview />)
-    expect(three.state.events.enabled).toBe(false)
-    expect(useViewLockStore.getState().locked).toBe(false)
-    rerender(<ViewLockGate />)
-    expect(three.state.events.enabled).toBe(true)
-    act(() => useViewLockStore.getState().toggle())
-    rerender(<ViewLockGate preview />)
-    rerender(<ViewLockGate />)
-    expect(three.state.events.enabled).toBe(false)
-  })
-
   it('leaves scene taps on while unlocked', () => {
     render(<ViewLockGate />)
     expect(three.state.events.enabled).toBe(true)

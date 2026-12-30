@@ -751,8 +751,9 @@ export function ThreeDCanvasScene({
             neighbours drawn, a limit that stopped at one room's edge made
             them unreachable. While one room is focused the others are hidden,
             so it goes back to fitting that room alone. */}
-        {/* The lock: while it is on, nothing in the scene takes a tap. */}
-        <ViewLockGate preview={panorama || cameraStation != null} />
+        {/* Only the user lock blocks taps. Camera views hide selection marks
+            through cleanFrame but still open wall and ceiling menus. */}
+        <ViewLockGate />
         <CameraRefBridge cameraRef={cameraRef} />
         <MoveRoomsLayer moveRooms={moveRooms} resizeRoom={resizeRoom} flatBoxes={flatBoxes} H={H} />
         {/* Keeps the view still when a tapped neighbour becomes the open room. */}
