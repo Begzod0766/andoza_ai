@@ -27,6 +27,7 @@ class PublicRoomOut(BaseModel):
     """
 
     name: str
+    room_type: str | None = None
     ceiling_h: float | None
     geometry: dict | None
     surfaces: dict | None

@@ -104,3 +104,20 @@ describe('RoomSettingsSheet layout', () => {
     expect(win.className).toBe(door.className)
   })
 })
+
+it('allows an exact room length between 100 mm steps and updates both opposing walls', () => {
+  render(<RoomSettingsSheet open onClose={() => {}} />)
+  const lengths = () => useRoomStore.getState().geometry.walls
+    .filter(w => w.id === 'A' || w.id === 'C').map(w => w.length)
+  const before = lengths()
+  fireEvent.click(screen.getByRole('button', {name: /Uzunlik.*mm/i}))
+  const input = screen.getByRole('textbox', {name: 'Uzunlik'})
+  fireEvent.change(input, {target: {value:'15001'}})
+  fireEvent.keyDown(input, {key:'Enter'})
+  expect(input.getAttribute('aria-invalid')).toBe('true')
+  expect(lengths()).toEqual(before)
+  fireEvent.change(input, {target: {value:'5080'}})
+  fireEvent.keyDown(input, {key:'Enter'})
+  expect(lengths()).toEqual([5080, 5080])
+  expect(screen.getByText(/5[.,]08 m/)).toBeTruthy()
+})

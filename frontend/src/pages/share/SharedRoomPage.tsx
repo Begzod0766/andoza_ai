@@ -1,7 +1,7 @@
 import { useAppThemeAttribute } from "@/hooks/useAppThemeAttribute";
 import { defaultRoomName } from "@/lib/defaultNames";
 import { StudioBasisSupport } from "@/components/studio/StudioBasisSupport";
-import { Suspense, useLayoutEffect, useMemo, useState } from "react";
+import { Suspense, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { Canvas, useThree } from "@react-three/fiber";
@@ -22,6 +22,17 @@ import { MoonriseSky } from "@/pages/studio/three-d/SceneEnvironment";
 import { STUDIO_DAYLIGHT_GAIN } from "@/lib/roomLightRig";
 import { MOONRISE_FOG_COLOR } from "@/lib/moonriseSky";
 import { RoomScene, SceneLighting, PlacedLights } from "@/pages/studio/ThreeDPage";
+import { Washers3D } from "@/pages/studio/three-d/Washers3D";
+import { TowelRails3D } from "@/pages/studio/three-d/TowelRails3D";
+import { Radiators3D } from "@/pages/studio/three-d/Radiators3D";
+import { Backsplashes3D } from "@/pages/studio/three-d/Backsplashes3D";
+import { VentFan3D } from "@/pages/studio/three-d/VentFan3D";
+import { BathroomBoxes3D } from "@/pages/studio/three-d/BathroomBoxes3D";
+import { ShowerScreens3D } from "@/pages/studio/three-d/ShowerScreens3D";
+import { FloorDrains3D } from "@/pages/studio/three-d/FloorDrains3D";
+import { OpeningLeaves } from "@/components/studio/DoorLeaves";
+import { DraggableElectricalModels } from "@/pages/studio/three-d/ElectricalComponents";
+import { useWallsBehindCamera } from "@/pages/studio/three-d/useWallsBehindCamera";
 import { FurnitureItem } from "@/features/studio/StudioFurniture";
 import { ModelErrorBoundary } from "@/features/studio/ModelErrorBoundary";
 import { dayOfYear } from "@/lib/sunPosition";
@@ -45,6 +56,35 @@ function SharedCamera({ W, D, H }: { W: number; D: number; H: number }) {
     camera.updateProjectionMatrix();
   }, [W, D, H, camera, distance, far]);
   return <fog attach="fog" args={[MOONRISE_FOG_COLOR, near, far]} />;
+}
+
+// Use the same cutaway as the studio. Doors and wall-mounted fixtures
+// disappear with the wall facing away from the camera. No selection or drag.
+function SharedShell({ room, highQuality }: { room: Room; highQuality: boolean }) {
+  const geometry = useRoomStore(s => s.geometry);
+  const designState = useRoomStore(s => s.designState);
+  const { length: W, width: D } = room;
+  const hidden = useWallsBehindCamera(geometry, W, D);
+  const controlsRef = useRef(null);
+  const opening = { geometry, wallWidth: W, wallDepth: D, hiddenWalls: hidden, interactive: false };
+  return (
+    <>
+      <RoomScene room={room} geometry={geometry} topView={false} designState={designState}
+        showContactShadows composerActive={false} highQuality={highQuality} lightsOn
+        cutaway="off" hiddenAttachments={hidden} />
+      <OpeningLeaves kind="door" {...opening} />
+      <OpeningLeaves kind="window" {...opening} />
+      <DraggableElectricalModels readOnly W={W} D={D} controlsRef={controlsRef} hiddenWalls={hidden} />
+      <Washers3D controlsRef={controlsRef} />
+      <TowelRails3D controlsRef={controlsRef} hiddenWalls={hidden} />
+      <Radiators3D hiddenWalls={hidden} />
+      <Backsplashes3D hiddenWalls={hidden} />
+      <VentFan3D hiddenWalls={hidden} />
+      <BathroomBoxes3D hiddenWalls={hidden} />
+      <ShowerScreens3D />
+      <FloorDrains3D />
+    </>
+  );
 }
 
 function CenteredMessage({ title, subtitle, loading = false }: { title: string; subtitle?: string; loading?: boolean }) {
@@ -120,7 +160,7 @@ export default function SharedRoomPage() {
       id: "shared",
       apartment_id: "shared",
       name: roomName || defaultRoomName(),
-      room_type: effectiveRoomType(null, roomName) ?? null,
+      room_type: effectiveRoomType(data?.room_type ?? null, roomName) ?? null,
       area: 0,
       ceiling_height: ceilingHeight / 1000,
       width: D,
@@ -132,7 +172,7 @@ export default function SharedRoomPage() {
       design_state: {},
       created_at: new Date().toISOString(),
     };
-  }, [geometry, roomName, ceilingHeight]);
+  }, [geometry, roomName, ceilingHeight, data?.room_type]);
 
   if (!token || isError) {
     return (
@@ -185,17 +225,7 @@ export default function SharedRoomPage() {
           <Suspense fallback={null}>
             <SceneLighting gain={STUDIO_DAYLIGHT_GAIN} width={W} depth={D} height={H} geometry={geometry} highQuality={highQuality3d} sun={sun} />
             <MoonriseSky />
-            <RoomScene
-              room={room}
-              geometry={geometry}
-              topView={false}
-              designState={designState}
-              showContactShadows
-              composerActive={false}
-              highQuality={highQuality3d}
-              lightsOn
-              cutaway="off"
-            />
+            <SharedShell room={room} highQuality={highQuality3d} />
             {models.map(({ item, url }) => url && (
               <ModelErrorBoundary key={item.id} resetKey={url} fallback={null} onError={() => setFailedModel(true)}>
                 <Suspense fallback={null}>

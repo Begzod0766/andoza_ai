@@ -1,4 +1,4 @@
-import type { ReactNode, Ref } from 'react'
+import { useId, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react'
 import { ArrowLeft, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { cn, formatDecimal } from '@/lib/utils'
@@ -67,6 +67,42 @@ export function StepControls({ label, value, onChange, min, max, step, children 
   </div>
 }
 
+export function MiniStepper({
+  label, value, onChange, min, max, step, precision = value % 10 ? 3 : 2,
+}: StepProps & { precision?: number }) {
+  const { t } = useTranslation();
+  const [draft, setDraft] = useState<string | null>(null)
+  const invalid = draft !== null && (!/^\d+$/.test(draft) || +draft < min || +draft > max)
+  const hintId = useId()
+  const field = useRef<HTMLLabelElement>(null)
+  const editing = draft !== null
+  useLayoutEffect(() => {
+    if (editing) field.current?.scrollIntoView?.({ block: 'nearest' })
+  }, [editing, invalid])
+  function commit() {
+    if (draft !== null && !invalid && +draft !== value) onChange(+draft)
+    setDraft(null)
+  }
+  return (
+    <StepControls {...{ label, value, min, max, step, onChange }}>
+      {draft === null ? <button type="button" className="min-h-11 w-[62px] rounded-xl border border-slate-200 bg-white text-[13px] font-bold text-slate-900 tabular-nums"
+        aria-label={t('studio.opening.edit_mm', { label, value })} onClick={() => setDraft(String(value))}>
+        {formatDecimal(value / 1000, precision)} m
+      </button> : <label ref={field} className="flex w-[62px] scroll-my-2 flex-col items-center text-[11px] text-slate-700">
+        <input autoFocus inputMode="numeric" aria-label={label} aria-invalid={invalid} aria-describedby={hintId} value={draft}
+          onFocus={e => e.target.select()} onChange={e => setDraft(e.target.value)} onBlur={commit}
+          onKeyDown={e => {
+            if (e.key === 'Escape' || e.key === 'Enter') e.stopPropagation()
+            if (e.key === 'Escape') { e.preventDefault(); setDraft(null) }
+            if (e.key === 'Enter') { e.preventDefault(); if (!invalid) commit() }
+          }}
+          className="h-9 w-full rounded-lg border border-blue-500 bg-white text-center text-base text-slate-900 aria-invalid:border-red-600" />
+        <span id={hintId} aria-live="polite" className={invalid ? 'whitespace-nowrap text-red-700' : ''}>{invalid ? min + '–' + max : t('studio.furn.mm_label')}</span>
+      </label>}
+    </StepControls>
+  );
+}
+
 export function DimStepper({ sub, decimals = 1, ...step }: StepProps & { sub?: string; decimals?: number }) {
   // A panorama height of 2450 mm and a surveyed wall of 5780 mm must not read as 2.5 and 5.8.
   const precision = Math.max(decimals, step.value % 10 ? 3 : step.value % 100 ? 2 : 1)
@@ -75,10 +111,6 @@ export function DimStepper({ sub, decimals = 1, ...step }: StepProps & { sub?: s
       <p className="text-sm font-semibold leading-snug text-slate-800">{step.label}</p>
       {sub && <p className="text-xs leading-4 text-slate-500">{sub}</p>}
     </div>
-    <StepControls {...step}>
-      <span className="min-w-16 border-x border-slate-100 px-1 text-center text-sm font-bold tabular-nums text-slate-900">
-        {formatDecimal(step.value / 1000, precision)} m
-      </span>
-    </StepControls>
+    <MiniStepper {...step} precision={precision} />
   </div>
 }
