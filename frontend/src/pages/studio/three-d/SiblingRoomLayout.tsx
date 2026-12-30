@@ -98,7 +98,7 @@ export function FocusButton({ focused, onClick, name, active = false }: {
       data-active={active ? 'true' : undefined}
       data-state={state}
       data-glass-selected={active}
-      className={`studio-surface-button studio-surface-icon pointer-events-auto flex h-[26px] min-w-[26px] items-center justify-center gap-1.5 whitespace-nowrap rounded-lg text-xs font-semibold ${name ? "pl-1.5 pr-2" : ""}`}
+      className={`studio-surface-button studio-surface-icon pointer-events-auto flex h-11 min-w-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg text-xs font-semibold ${name ? "pl-1.5 pr-2" : ""}`}
     >
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
         strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -121,9 +121,11 @@ export function ActiveRoomFocusButton({ H, focused, onClick, name, at = [0, 0], 
   /** Deletes this one room (not the project). Omitted → no delete button. */
   onDelete?: () => void;
 }) {
+  const resizing = useRoomMoveStore(s => s.active && s.tool === 'resize');
+  if (resizing) return null;
   return (
     <Html position={[at[0], H + 0.3, at[1]]} center zIndexRange={[90, 0]} style={{ pointerEvents: 'none' }}>
-      <div data-room-chip="" data-room-chip-first="true" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+      <div data-room-chip="" data-room-chip-first="true" style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
         <FocusButton focused={focused} onClick={onClick} name={name} active />
         {onDelete && <RoomDeleteButton onClick={onDelete} />}
       </div>
@@ -139,7 +141,7 @@ function RoomDeleteButton({ onClick }: { onClick: () => void }) {
       onClick={(e) => { e.stopPropagation(); onClick(); }}
       title={t('studio.three_d.xonani_ochirish')}
       aria-label={t('studio.three_d.xonani_ochirish')}
-      className="studio-surface-button studio-surface-icon studio-glass-danger pointer-events-auto grid size-[26px] place-items-center rounded-lg"
+      className="studio-surface-button studio-surface-icon studio-glass-danger pointer-events-auto grid size-11 place-items-center rounded-lg"
     >
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
         strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -210,6 +212,7 @@ export function SiblingRooms({
   // Deleting a room is a layout edit, like moving one: its button shows only
   // while the move tool is picked up, so the flat is not dotted with red
   // crosses while it is merely being looked at or decorated.
+  const resizing = useRoomMoveStore(s => s.active && s.tool === 'resize');
   const moveMode = useRoomMoveStore((st) => st.active);
   return (
     <>
@@ -246,9 +249,9 @@ export function SiblingRooms({
                 dropped for crowding a four-room view, but a sibling now shows
                 only in the flat view — the studio opens on one room — and
                 there an unnamed mark over every room said nothing. */}
-            {showChips && <Html position={chipShift?.id === sib.id ? [chipShift.x, h + 0.3, chipShift.z] : [0, h + 0.3, 0]} center zIndexRange={[90, 0]}>
+            {showChips && !resizing && <Html position={chipShift?.id === sib.id ? [chipShift.x, h + 0.3, chipShift.z] : [0, h + 0.3, 0]} center zIndexRange={[90, 0]}>
               {/* Stacked off the other rooms' chips on screen (RoomChipDeclutter). */}
-              <div data-room-chip="" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <div data-room-chip="" style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                 <FocusButton
                   focused={focusedRoomId === sib.id}
                   onClick={() => onToggleFocus(sib.id)}

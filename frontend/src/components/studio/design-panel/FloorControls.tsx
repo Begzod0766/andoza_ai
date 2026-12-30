@@ -89,7 +89,7 @@ export function FloorPatternGroup({ compact = false }: { compact?: boolean }) {
 
   return (
     <div className={compact ? undefined : "mt-5"}>
-      {!compact && <h3 className="text-sm font-semibold text-ink mb-2">{t("studio.dp.pattern")}</h3>}
+      {!compact && <h3 className="text-sm font-semibold text-ink mb-2">{t(tile ? "floorPanel.tileLayout" : "studio.dp.pattern")}</h3>}
       <div className="grid grid-cols-4 gap-2">
         {patterns.map((def) => {
           const label = tile ? t(def.id === "stake_bond" ? "floorPanel.straight" : "floorPanel.offset") : t(def.labelKey);
@@ -122,6 +122,7 @@ export function FloorPatternGroup({ compact = false }: { compact?: boolean }) {
           <details>
             <summary className="mt-2 cursor-pointer py-3 text-sm font-medium text-accent">{t("studio.dp.settings")}</summary>
           <PatternSettings
+            tile={tile}
             def={floorPatternDef(floorPattern.id) ?? FLOOR_PATTERN_DEFS[0]}
             settings={floorPattern.settings}
             typeColor={baseColor}
@@ -430,7 +431,8 @@ function SettingSlider({ label, value, min, max, step, unit, onChange }: {
 }
 
 /** "Sozlamalar" — compact live controls for the active pattern. */
-function PatternSettings({ def, settings, typeColor, onPatch }: {
+function PatternSettings({ tile, def, settings, typeColor, onPatch }: {
+  tile: boolean;
   def: FloorPatternDef;
   settings: FloorPatternSettings | undefined;
   /** The floor type's palette colour — the tone used while no override is set. */
@@ -445,7 +447,7 @@ function PatternSettings({ def, settings, typeColor, onPatch }: {
 
       {def.usesLength && (
         <SettingSlider
-          label={t("studio.dp.plank_length")} unit={` ${t("studio.dp.unit_cm")}`} min={10} max={300} step={1}
+          label={t(tile ? "floorPanel.tileLength" : "studio.dp.plank_length")} unit={` ${t("studio.dp.unit_cm")}`} min={10} max={300} step={1}
           value={s.plankLengthCm ?? def.defaultLengthCm}
           onChange={(v) => onPatch({ plankLengthCm: v })}
         />
@@ -453,7 +455,7 @@ function PatternSettings({ def, settings, typeColor, onPatch }: {
       {/* Up to 120 cm, not 40: the same control sizes a tile, and a 60 cm
           tile pinned at the old ceiling dropped to 40 on the first nudge. */}
       <SettingSlider
-        label={t("studio.dp.plank_width")} unit={` ${t("studio.dp.unit_cm")}`} min={3} max={120} step={1}
+        label={t(tile ? "floorPanel.tileWidth" : "studio.dp.plank_width")} unit={` ${t("studio.dp.unit_cm")}`} min={3} max={120} step={1}
         value={s.plankWidthCm ?? def.defaultWidthCm}
         onChange={(v) => onPatch({ plankWidthCm: v })}
       />
@@ -477,7 +479,7 @@ function PatternSettings({ def, settings, typeColor, onPatch }: {
             (white = the image's own colours), so it stays useful for warming
             or darkening a photo instead of being ignored. */}
         <span className="text-xs text-ink-muted flex-1">
-          {s.textureUrl ? t("studio.dp.color_over_texture") : t("studio.dp.wood_color")}
+          {s.textureUrl ? t("studio.dp.color_over_texture") : t(tile ? "floorPanel.tileColor" : "studio.dp.wood_color")}
         </span>
         <input
           type="color"

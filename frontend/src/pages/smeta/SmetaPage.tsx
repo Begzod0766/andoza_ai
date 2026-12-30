@@ -119,7 +119,7 @@ export default function SmetaPage({ onClose }: { onClose?: () => void } = {}) {
   const [currency, setCurrency] = useState<"UZS" | "USD">("UZS");
   const [saveStatus, setSaveStatus] = useState<"idle" | "saved">("idle");
   const [saveError, setSaveError] = useState<string | null>(null);
-  // Groups the reader has folded away; everything starts open, so the whole bill is there to read.
+  // Start long mobile estimates with totals. Preserve manual choices on recalculation.
   const [folded, setFolded] = useState<Set<GroupKey>>(new Set());
   // Whether the estimate on screen was repriced with real shop prices, and what that lookup found.
   const [marketMode, setMarketMode] = useState(false);
@@ -204,6 +204,10 @@ export default function SmetaPage({ onClose }: { onClose?: () => void } = {}) {
   const mutation = useMutation({
     mutationFn: () => previewEstimate(roomId!),
     onSuccess: (data) => {
+      if (!estimate && window.innerWidth < 768) {
+        setFolded(new Set(groupEstimateLines(data.lines, exclude).map(g => g.key)));
+        setFoldedShops(new Set(groupLinesByShop(data.lines, data.stores, exclude).map(g => g.key)));
+      }
       setEstimate(data);
       setMarketMode(false);
       setMarketNote(null);

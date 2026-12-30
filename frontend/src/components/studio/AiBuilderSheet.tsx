@@ -16,6 +16,7 @@ import type { AiDesignAvoid } from "@/lib/api"
 import { avoidOf } from "@/lib/aiDesignVariants"
 import type { AiDesignPlan } from "@/lib/api"
 import { isShopFloor } from "@/lib/api/ai"
+import { FLOOR_PATTERN_DEFS } from "@/lib/floorGeometry"
 import { ShopLine, Swatch } from "./AiShopLine"
 import { SpacePlanner, PlannerEntry } from "./SpacePlanner"
 export { ShopLine } from "./AiShopLine"
@@ -143,6 +144,10 @@ export function AiBuilderSheet(props: AiBuilderSheetProps) {
 
 function RoomAiBuilderSheet({ open, onOpenChange, onSave, roomId, aptId, roomType: roomTypeProp, initialPinUrl }: AiBuilderSheetProps) {
   const { t } = useTranslation()
+  const floorLabel = ({ type, pattern }: { type: string; pattern: string | null }) => {
+    const label = FLOOR_PATTERN_DEFS.find(p => p.id === pattern)?.labelKey
+    return [t(`studio.existing_finish.floor.${type}` as 'studio.existing_finish.floor.tile', { defaultValue: type }), label && t(label)].filter(Boolean).join(' · ')
+  }
   const queryClient = useQueryClient()
   const { guest, gate, promptIfRequired } = useGuestGate()
   // The apartment's rooms, shared with the studio's own list (`useFlatRooms`).
@@ -906,7 +911,7 @@ function RoomAiBuilderSheet({ open, onOpenChange, onSave, roomId, aptId, roomTyp
               )}
               {plan.walls.accent && (
                 <span className="ml-3 inline-flex items-center gap-1.5">
-                  {plan.walls.accent.wall} {t("ai.chetki_devor")}: <Swatch color={plan.walls.accent.color} />
+                  {plan.walls.accent.wall} {t("ai.chetki_devor")}: <Swatch color={plan.walls.accent.color} label={plan.walls.accent.color} />
                 </span>
               )}
               {trimLine && <span className="mt-1 block text-xs text-gray-600">{trimLine}</span>}
@@ -918,7 +923,7 @@ function RoomAiBuilderSheet({ open, onOpenChange, onSave, roomId, aptId, roomTyp
               )}
               {plan.floor && !isShopFloor(plan.floor) && (
                 <span className="inline-flex flex-wrap items-center gap-2">
-                  <span>{plan.floor.type}{plan.floor.pattern ? ` · ${plan.floor.pattern}` : ""}</span>
+                  <span>{floorLabel(plan.floor)}</span>
                   {plan.floor.tint && <Swatch color={plan.floor.tint} />}
                 </span>
               )}
@@ -1023,7 +1028,7 @@ function RoomAiBuilderSheet({ open, onOpenChange, onSave, roomId, aptId, roomTyp
             </div>
           )}
           {wanted.floor && preview.floor && <div className="flex items-center gap-2">{t("ai.qism_pol")}
-            {isShopFloor(preview.floor) ? preview.floor.name : preview.floor.tint && <Swatch color={preview.floor.tint} label={preview.floor.tint} />}
+            {isShopFloor(preview.floor) ? preview.floor.name : <>{floorLabel(preview.floor)} {preview.floor.tint && <Swatch color={preview.floor.tint} />}</>}
           </div>}
           {wanted.lights && preview.lights.length > 0 && <p>{t("ai.qism_chiroq")}: {preview.lights.map(l => t(lightType(l.type).nameKey)).join(", ")}</p>}
           {wanted.furniture && preview.furniture.length > 0 && <p>{t("ai.qism_mebel")}: {preview.furniture.map(f => f.name).join(", ")}</p>}

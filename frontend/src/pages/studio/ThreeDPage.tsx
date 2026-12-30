@@ -342,6 +342,9 @@ export default function ThreeDPage() {
     renderFromList, savedRenders, savedCount, savePanorama, viewStill, saveView, closeViewStill,
   } = useRenderCapture({ room, cameraStation, setPanorama, setCameraStation, setCameraListOpen });
   const [selectedWall, setSelectedWall] = useState<string | null>(null);
+  // The free still is captured synchronously from the camera menu. Suppress
+  // scene helpers before that tap, retaining the user's selection on return.
+  const cleanFrame = cameraListOpen || panorama || cameraStation != null;
   const viewLocked = useViewLockStore((st) => st.locked);
   const [showPanel, setShowPanel] = useState(false);
   // A held door or window's own sheet (OpeningSheet, 2026-12-09). One sheet at a time at the bottom:
@@ -363,7 +366,6 @@ export default function ThreeDPage() {
   // A finish analysis the design has not taken yet: its confident items become «Hozirgi holat».
   useApplyFinishAnalysis(room.room_scan, roomReady);
   const openOpeningSheet = useCallback((sel: OpeningSel) => { setShowPanel(false); setScanSheet(false); setOpeningSheet(sel); }, []);
-  const closeOpeningSheet = useCallback(() => setOpeningSheet(null), []);
   useEffect(() => { if (showPanel) { setOpeningSheet(null); setScanSheet(false); } }, [showPanel]);
   useEffect(() => {
     // Off at a camera station or the 360, which every render and saved frame is taken from (2026-11-18).
@@ -383,12 +385,19 @@ export default function ThreeDPage() {
   const { radial, holdBind, closeRadial, dismissRadial: dismissRing, armedOpening, disarmOpening, armOpening, openRingFor } = useSurfaceRadialMenu(controlsRef, {
     onOpeningTap: (sel) => { selectOpening(sel); openOpeningSheet(sel); },
   });
+  function closeOpeningSheet() {
+    if (radial?.surface === 'door' || radial?.surface === 'window') closeRadial();
+    setOpeningSheet(null);
+  }
   /** The sheet's «Turi»: the opening's ring of designs, centred in the 3D left above the sheet. */
   const pickOpeningStyle = useCallback((sel: OpeningSel) => {
     const el = useRoomStore.getState().geometry.walls.find((w) => w.id === sel.wallId)?.elements.find((e) => e.id === sel.elId);
     if (!el) return;
-    const sheetTop = document.querySelector('[data-testid="opening-sheet"]')?.getBoundingClientRect().top ?? window.innerHeight;
-    openRingFor(el.type === "eshik" ? "door" : "window", sel.wallId, sel.elId, { x: window.innerWidth / 2, y: Math.max(140, sheetTop / 2 + 20) });
+    const sheet = document.querySelector('[data-testid="opening-sheet"]')?.getBoundingClientRect();
+    const side = sheet && sheet.left > window.innerWidth * 0.15;
+    const x = side ? (sheet.left + (canvasBoxRef.current?.getBoundingClientRect().left ?? 0)) / 2 : window.innerWidth / 2;
+    const y = Math.max(140, (side ? window.innerHeight : sheet?.top ?? window.innerHeight) / 2 + 20);
+    openRingFor(el.type === "eshik" ? "door" : "window", sel.wallId, sel.elId, { x, y });
   }, [openRingFor]);
   /** A tap away from an open ring. One tap selected the surface and opened
    *  its ring; one tap elsewhere takes both away — unless that tap was the
@@ -632,6 +641,7 @@ export default function ThreeDPage() {
               // (phone QA 2026-12-06 #1) and the rest only turned the 3D. «Tayyor xona» (onFull) has no panel.
               onPick={pickStage}
               onOpenPanel={() => setShowPanel(true)}
+              onCeiling={() => { clearAllSelections(); closeRadial(); disarmOpening(); setSelectedWall("CEILING"); setActivePhase("boyoq"); setShowPanel(true); }}
               onFull={() => setViewStage('full')}
               flat={flatShown && showsEditingCorners({ panorama, cameraStation })
                 ? { on: focusedRoomId === null, toggle: () => setFocusedRoomId(focusedRoomId === null ? room.id : null) } : undefined}
@@ -789,7 +799,7 @@ export default function ThreeDPage() {
 
           <ThreeDCanvasScene
           paused={smetaOpen || planShown}
-          armedOpeningId={armedOpening?.elId ?? null}
+          armedOpeningId={cleanFrame ? null : armedOpening?.elId ?? null}
           onArmOpening={armOpening}
           onOpenOpeningSheet={openOpeningSheet}
             panorama={panorama}
@@ -814,10 +824,10 @@ export default function ThreeDPage() {
             designState={designState}
             lightsOn={lightsOn}
             cutaway="off"
-            selectedWall={selectedWall}
+            selectedWall={cleanFrame ? null : selectedWall}
             focusSurface={focusSurface}
             holdBind={holdBind}
-            selOpening={selOpening}
+            selOpening={cleanFrame ? null : selOpening}
             selectOpening={scenePick(selectOpening)}
             updateElement={updateElement}
             removeElement={removeElement}
@@ -838,24 +848,24 @@ export default function ThreeDPage() {
             setFocusedRoomId={setFocusedRoomId}
             onSwitchRoom={switchRoom}
             toolMode={toolMode}
-            selectedFurId={selectedFurId}
+            selectedFurId={cleanFrame ? null : selectedFurId}
             selectFurniture={pickFurniture}
             onReplaceOwned={setOwnedReplace}
             // Not while a camera station or the 360 is on: every render and saved frame is taken from one.
             onSelectFixture={panorama || cameraStation != null ? undefined : scenePick(selectFixture)}
             onSelectPipe={panorama || cameraStation != null ? undefined : scenePick(selectPipe)}
             onOpenPipes={panorama || cameraStation != null ? undefined : openPipes}
-            selectedPart={selectedPart}
+            selectedPart={cleanFrame ? null : selectedPart}
             selectFurniturePart={scenePick(selectFurniturePart)}
             showScan={showScan}
-            showQibla={showQibla}
+            showQibla={showQibla && !cleanFrame}
             replacedGhosts={replacedGhosts}
             setScanSwap={setScanSwap}
-            plumbingTarget={plumbingTarget}
+            plumbingTarget={cleanFrame ? null : plumbingTarget}
             selectPlumbingTarget={selectPlumbingTarget}
-            selectedDoorId={selectedDoorId}
+            selectedDoorId={cleanFrame ? null : selectedDoorId}
             selectDoor={scenePick(selectDoor)}
-            selectedLightId={selectedLightId}
+            selectedLightId={cleanFrame ? null : selectedLightId}
             selectLight={scenePick(selectLight)}
             cam={cam}
             presetVersion={presetVersion}

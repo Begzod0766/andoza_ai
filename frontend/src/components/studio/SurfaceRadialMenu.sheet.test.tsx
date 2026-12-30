@@ -34,6 +34,16 @@ describe('the ring over an open design sheet', () => {
     expect(layer().style.bottom).toBe('0px')
   })
 
+  it('keeps the scene covered beside a docked opening editor without blocking Move', () => {
+    const dock = sheet(66)
+    dock.className = 'opening-panel'
+    const rect = dock.getBoundingClientRect()
+    dock.getBoundingClientRect = () => ({ ...rect, left: window.innerWidth - 400, right: window.innerWidth, width: 400 })
+    render(<SurfaceRadialMenu x={180} y={200} surface="window" items={items} onClose={() => {}} />)
+    expect(layer().style.bottom).toBe('0px')
+    expect(layer().style.right).toBe('400px')
+  })
+
   it('covers the whole screen with no sheet', () => {
     render(<SurfaceRadialMenu x={180} y={200} surface="wall" items={items} onClose={() => {}} />)
     expect(layer().style.bottom).toBe('0px')

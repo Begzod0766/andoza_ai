@@ -87,6 +87,7 @@ export function FloorSection({ onSetFloorType, heatable = false }: {
 }) {
   const { t } = useTranslation()
   const floorType = useRoomStore((s) => s.designState.floorType);
+  const tile = floorType === "tile";
   const floorTexture = useRoomStore((s) => s.designState.floorTexture);
   // Until the user picks something the 3D view shows a neutral floor, not the
   // schema default ('parquet'), so no type is highlighted as if it were chosen.
@@ -231,11 +232,11 @@ export function FloorSection({ onSetFloorType, heatable = false }: {
       <FloorOptions title={t("floorPanel.appearance")}>
       <div className="space-y-2">
         <h3 className="text-sm font-semibold text-ink">
-          {floorPattern ? t("studio.dp.board_texture") : t("studio.dp.floor_image")}
+          {floorPattern ? t(tile ? "floorPanel.tileTexture" : "studio.dp.board_texture") : t("studio.dp.floor_image")}
         </h3>
         <p className="text-[11px] text-ink-muted leading-snug">
           {floorPattern
-            ? t("studio.dp.board_hint")
+            ? t(tile ? "floorPanel.tileHint" : "studio.dp.board_hint")
             : t("studio.dp.floor_hint")}
         </p>
         {hasLibrary && polLibrary.data && (
@@ -309,7 +310,7 @@ export function FloorSection({ onSetFloorType, heatable = false }: {
           <div className="flex items-center gap-2">
             <img src={activeTextureUrl} alt={t("studio.dp.floor_image")} className="w-10 h-10 rounded-lg object-cover border border-line" />
             <span className="flex-1 text-xs text-ink-muted">
-              {floorPattern ? t("studio.dp.applied_boards") : t("studio.dp.applied_image")}
+              {floorPattern ? t(tile ? "floorPanel.tileApplied" : "studio.dp.applied_boards") : t("studio.dp.applied_image")}
             </span>
             <button
               onClick={() => applyTexture(null)}

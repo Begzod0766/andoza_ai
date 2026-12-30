@@ -227,16 +227,28 @@ export default function SurfaceRadialMenu({ x, y, surface, items, onClose, onDis
    *  the sheet reach it and a vertical swipe there scrolls its body instead of turning the ring (phone QA
    *  2026-12-07 #2). The ring's buttons are drawn over the sheet as before; only the empty layer stops. */
   const [layerBottom, setLayerBottom] = useState(0)
+  const [layerRight, setLayerRight] = useState(0)
   /** The full-screen layer: a tap on it must not leave iOS holding the next touch (#173, lib/nativeTapOff). */
   const layerRef = useRef<HTMLDivElement>(null)
   useEffect(() => (layerRef.current ? nativeTapOff(layerRef.current) : undefined), [])
   useLayoutEffect(() => {
-    const h = window.innerHeight
-    const tops = Array.from(document.querySelectorAll('[data-radial-exempt]'))
-      .map((el) => el.getBoundingClientRect())
-      .filter((r) => r.height > 0 && r.top < h)
-      .map((r) => r.top)
-    setLayerBottom(tops.length ? Math.max(0, h - Math.min(...tops)) : 0)
+    // A docked opening editor is to the right: leave it interactive but
+    // keep the backdrop over the whole scene on the left, even on rotation.
+    const measure = () => {
+      const h = window.innerHeight, w = window.innerWidth
+      let bottom = 0, right = 0
+      document.querySelectorAll('[data-radial-exempt]').forEach((el) => {
+        const r = el.getBoundingClientRect()
+        if (!r.height || r.top >= h || r.bottom <= 0 || el.getAttribute('aria-hidden') === 'true') return
+        if (el.classList.contains('opening-panel') && r.left > w * 0.15) right = Math.max(right, w - r.left)
+        else bottom = Math.max(bottom, h - r.top)
+      })
+      setLayerBottom(bottom)
+      setLayerRight(right)
+    }
+    measure()
+    window.addEventListener('resize', measure)
+    return () => window.removeEventListener('resize', measure)
   }, [])
 
   // Escape backs out one level at a time — the submenu first, then the whole
@@ -294,7 +306,7 @@ export default function SurfaceRadialMenu({ x, y, surface, items, onClose, onDis
   // Keep the ring on-screen: nudge the anchor away from viewport edges so the
   // fanned buttons (which reach up and sideways) don't clip — measured from the
   // buttons shown, each at its angle and size (lib/ringAnchor).
-  const vw = typeof window !== 'undefined' ? window.innerWidth : 1080
+  const vw = typeof window !== 'undefined' ? window.innerWidth - layerRight : 1080
   const vh = typeof window !== 'undefined' ? window.innerHeight : 1920
   const { ax, ay } = ringAnchor({
     x, y, vw, vh, radius, btn: BTN,
@@ -373,7 +385,7 @@ export default function SurfaceRadialMenu({ x, y, surface, items, onClose, onDis
         }
       }}
       onContextMenu={(e) => e.preventDefault()}
-      style={{ touchAction: 'none', bottom: layerBottom }}
+      style={{ touchAction: 'none', bottom: layerBottom, right: layerRight }}
     >
       {/* Faint focus ring at the press point — not under the middle button, which covers it */}
       {!centre && <div

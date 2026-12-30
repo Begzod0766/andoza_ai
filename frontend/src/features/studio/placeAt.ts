@@ -105,9 +105,8 @@ function blockingPieces(s: State) {
 /**
  * Hangs a piece on `wallId` where it was tapped (`point`, world metres: its height is the piece's
  * middle), or, from the corner menu, with no point: on the picked wall, else the first wall with room,
- * its middle 150 cm up. Kept between the floor and the ceiling and clear of what is on the wall. With no
- * free place it still hangs where it was asked and the user is told. Returns its id, or null when the
- * room has no walls or the fallback wall has a shared doorway.
+ * its middle 150 cm up. Kept between the floor and the ceiling and clear of what is on the wall. When no
+ * safe spot exists the user is told and nothing is placed.
  */
 export function hangOnWall(pick: MebelPick, wallId: string | null, point: { x: number; y: number; z: number } | null, scaleOverride?: number): string | null {
   const s = useRoomStore.getState()
@@ -138,8 +137,8 @@ export function hangOnWall(pick: MebelPick, wallId: string | null, point: { x: n
       showToast({ variant: 'warning', title: i18n.t('studio.furn.shared_door_blocked', { name: pick.name }) })
       return null
     }
-    chosen = { wallId: id, alongMm: wantAlong(id) }
     showToast({ variant: 'warning', title: i18n.t('studio.furn.no_wall_title', { name: pick.name }), description: i18n.t('studio.furn.no_hang_desc') })
+    return null
   }
   const pose = hungPose(s.geometry, chosen.wallId, chosen.alongMm, size)!
   const id = nanoid()

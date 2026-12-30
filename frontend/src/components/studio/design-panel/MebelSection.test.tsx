@@ -11,6 +11,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
 import { FeedbackProvider } from '@/components/ui/FeedbackProvider'
 import { MebelSection } from './MebelSection'
+import { useAuthStore } from '@/store/authStore'
 import { useRoomStore } from '@/store/roomStore'
 import { asGuest, asRegistered, inAppWithChannel, resetGuestMode } from '@/lib/__tests__/guestTestUtils'
 
@@ -52,6 +53,29 @@ beforeEach(() => {
 })
 
 describe('Mebel panel — shop contact on a model card', () => {
+  it('keeps estimated models, but only lets an admin opt into QA uploads', () => {
+    getStores.mockResolvedValue([shop()])
+    useRoomStore.getState().setCatalogFurniture([
+      model({ id: 'sample', price_estimated: true }),
+      model({ id: 'qa', studio_fixture: true, name_uz: 'QA Mobile' }),
+    ])
+    const first = renderPanel()
+    expect(screen.getByText('Karavot 1')).toBeInTheDocument()
+    expect(screen.queryByText('QA Mobile')).toBeNull()
+    expect(screen.queryByText(/Sinov modellarini/)).toBeNull()
+    first.unmount()
+    try {
+      useAuthStore.setState({ user: { is_admin: true } as never })
+      const second = renderPanel()
+      expect(screen.queryByText('QA Mobile')).toBeNull()
+      fireEvent.click(screen.getByLabelText(/Sinov modellarini/))
+      expect(screen.getByText('QA Mobile')).toBeInTheDocument()
+      second.unmount()
+    } finally {
+      resetGuestMode()
+    }
+  })
+
   it("puts a call button on a shop's model once the shop list arrives", async () => {
     getStores.mockResolvedValue([shop()])
     useRoomStore.getState().setCatalogFurniture([model()])

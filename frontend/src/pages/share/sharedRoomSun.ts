@@ -15,7 +15,7 @@ import { SUN_INTENSITY } from "@/pages/studio/three-d/SceneEnvironment";
  * The one real difference was the sun's strength: this page gave 1.3 on a desktop (1.0 on a phone)
  * while the Studio's sun has been SUN_INTENSITY for every device since 2026-10-02. It now takes
  * the Studio's value. The sun's direction is the clock's, at a fixed midday: the Studio pins its
- * sun to its own moonrise sky (lib/skyPinnedSun), which this page does not mount.
+ * sun to the moonrise sky (lib/skyPinnedSun). The shared view uses the same sky but keeps the saved facing.
  */
 export const SHARED_ROOM_HOUR = 13;
 

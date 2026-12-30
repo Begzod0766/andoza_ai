@@ -1,3 +1,4 @@
+import { isEmbeddedApp } from "@/lib/embedded"
 import { useDismissSwipe } from "@/components/studio/StudioDismiss"
 import * as Dialog from "@radix-ui/react-dialog"
 import { useTranslation } from "react-i18next"
@@ -85,6 +86,10 @@ export async function saveStill(blob: Blob, filename: string): Promise<"shared" 
 export function ViewStillSheet({ still, onClose }: { still: ViewStill | null; onClose(): void }) {
   const { t } = useTranslation()
   const swipe = useDismissSwipe(onClose)
+  // A desktop browser can offer Web Share yet silently cancel the sheet.
+  // Use a direct, user-activated download of the preview blob on desktop.
+  const download = !!still && !isEmbeddedApp() && window.matchMedia?.("(pointer: fine)")?.matches
+  const action = "grid min-h-[48px] shrink-0 place-items-center rounded-full bg-brand text-sm font-semibold text-white shadow-sm transition hover:brightness-110 active:scale-[0.99]"
   return (
     <Dialog.Root open={!!still} onOpenChange={(open) => { if (!open) onClose() }}>
       <Dialog.Portal>
@@ -103,7 +108,7 @@ export function ViewStillSheet({ still, onClose }: { still: ViewStill | null; on
                 {still && still.station == null ? t("render.kadr.sarlavha_korinish") : t("render.kadr.sarlavha", { n: still?.station ?? 1 })}
               </Dialog.Title>
               <Dialog.Description className="mt-0.5 text-sm leading-snug text-gray-500">
-                {t("render.kadr.maslahat")}
+                {download ? <span className="break-all">{still?.filename}</span> : t("render.kadr.maslahat")}
               </Dialog.Description>
             </div>
             <Dialog.Close
@@ -120,15 +125,17 @@ export function ViewStillSheet({ still, onClose }: { still: ViewStill | null; on
               <img
                 src={still.url}
                 alt={still.station == null ? t("render.kadr.sarlavha_korinish") : t("render.kadr.sarlavha", { n: still.station })}
-                className="max-h-[60vh] w-full rounded-2xl bg-gray-50 object-contain ring-1 ring-inset ring-gray-200"
+                className="min-h-0 max-h-[60vh] w-full rounded-2xl bg-gray-50 object-contain ring-1 ring-inset ring-gray-200"
               />
-              <button
-                type="button"
-                onClick={() => void saveStill(still.blob, still.filename)}
-                className="min-h-[48px] rounded-full bg-brand text-sm font-semibold text-white shadow-sm transition hover:brightness-110 active:scale-[0.99]"
-              >
-                {t("render.kadr.saqlash")}
-              </button>
+              {download ? (
+                <a className={action} href={still.url} download={still.filename}>
+                  {t("render.downloadPng")}
+                </a>
+              ) : (
+                <button type="button" onClick={() => void saveStill(still.blob, still.filename)} className={action}>
+                  {t("render.kadr.saqlash")}
+                </button>
+              )}
             </>
           )}
         </Dialog.Content>

@@ -25,6 +25,19 @@ describe('ViewStillSheet', () => {
     expect(screen.getByRole('button', { name: 'Saqlash' })).toBeInTheDocument()
   })
 
+  it('offers the PNG itself as the desktop download even when web share exists', () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true }))
+    try {
+      Object.assign(navigator, { share: vi.fn(), canShare: () => true })
+      render(<ViewStillSheet still={{ blob, url: 'blob:still', filename: 'room-view-16x9.png', station: null }} onClose={() => {}} />)
+      const a = screen.getByRole('link', { name: /PNG/ })
+      expect(a).toHaveAttribute('download', 'room-view-16x9.png')
+      expect(a).toHaveAttribute('href', screen.getByRole('img').getAttribute('src'))
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('shows nothing without a picture', () => {
     render(<ViewStillSheet still={null} onClose={() => {}} />)
     expect(screen.queryByRole('img')).toBeNull()

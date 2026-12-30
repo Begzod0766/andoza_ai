@@ -9,6 +9,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { MemoryRouter, Outlet, Route, Routes } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import i18n from '@/i18n'
+import { CAMERA_CHOICES, cameraLabel } from '@/lib/roomCameras'
 import type { StudioContext } from '../ThreeDPage'
 import { useRoomStore } from '@/store/roomStore'
 import { useRoomMoveStore } from '@/store/roomMoveStore'
@@ -38,10 +39,22 @@ vi.mock('@/lib/api', async (orig) => ({
   waitForRender: paid.waitForRender,
 }))
 vi.mock('@/lib/panoramaSnap', () => ({ panoramaJpeg: paid.panoramaJpeg }))
-vi.mock('../three-d/ThreeDCanvasScene', () => ({ ThreeDCanvasScene: () => null }))
+vi.mock('../three-d/ThreeDCanvasScene', () => ({
+  ThreeDCanvasScene: (p: {
+    selectedLightId: string | null; selectedWall: string | null; selectLight(id: string): void; focusSurface(id: string): void
+    armedOpeningId: string | null; onOpenOpeningSheet(sel: { wallId: string; elId: string }): void
+  }) => <>
+    <button data-testid="scene-selection" onClick={() => { p.focusSurface('A'); p.selectLight('fixture') }}>
+      {p.selectedWall ?? '-'} / {p.selectedLightId ?? '-'}
+    </button>
+    <button data-testid="scene-window" onClick={() => p.onOpenOpeningSheet({ wallId: 'C', elId: 'w1' })}>
+      {p.armedOpeningId ?? '-'}
+    </button>
+  </>,
+}))
 vi.mock('@/components/studio/SurfaceRadialMenu', async (orig) => ({
   ...(await orig<typeof import('@/components/studio/SurfaceRadialMenu')>()),
-  default: () => null,
+  default: () => <div data-testid="opening-style-ring" />,
 }))
 vi.mock('../three-d/DesignPanelDock', () => ({ DesignPanelDock: () => null }))
 
@@ -91,6 +104,41 @@ describe('«✨ Render» in the camera list', () => {
     expect(buttons[1]).toHaveTextContent('1 kredit')
     // «Atrofga qarash» stays: the 360 camera for looking round, with no render.
     expect(within(pics).getByRole('button', { name: /Atrofga qarash/ })).toBeInTheDocument()
+  })
+
+  it('disposes the window style wheel when switching to Move from the sheet', async () => {
+    const g = useRoomStore.getState().geometry
+    useRoomStore.setState({ geometry: { ...g, walls: g.walls.map(w => w.id === 'C' ? {
+      ...w, elements: [{ id: 'w1', type: 'deraza', position: 400, width: 900, height: 1200, sill_height: 800 }],
+    } : w) } })
+    render(page(slot))
+    const win = await screen.findByTestId('scene-window')
+    fireEvent.click(win)
+    fireEvent.click(screen.getByRole('button', { name: /Turi/ }))
+    expect(screen.getByTestId('opening-style-ring')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: "Ko'chirish" }))
+    expect(screen.queryByTestId('opening-style-ring')).toBeNull()
+    expect(win).toHaveTextContent('w1')
+  })
+
+  it('hides the light box and selected wall in the still and corner views, restoring them on exit', async () => {
+    render(page(slot))
+    const scene = await screen.findByTestId('scene-selection')
+    const menu = () => fireEvent.click(screen.getByRole('button', { name: i18n.t('studio.three_d.kameralar') }))
+    fireEvent.click(scene)
+    expect(scene).toHaveTextContent('A / fixture')
+    menu()
+    expect(scene).toHaveTextContent('- / -')
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('studio.lib.camera.shu_korinish') }))
+    expect(scene).toHaveTextContent('A / fixture')
+    for (const camera of CAMERA_CHOICES.slice(1)) {
+      menu()
+      fireEvent.click(screen.getByRole('button', { name: cameraLabel(camera) }))
+      expect(scene).toHaveTextContent('- / -')
+    }
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('render.kadr.exit_camera') }))
+    expect(scene).toHaveTextContent('A / fixture')
+    noPaidCall()
   })
 
   it('goes to the 360 camera and opens the render sheet, sending nothing; only the sheet\'s button renders', async () => {

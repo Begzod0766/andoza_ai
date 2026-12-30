@@ -3,12 +3,17 @@
  * and the wall nearest the camera is cut away. The wall panel offers it in a bathroom or kitchen.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { WallCovering } from '@/store/types'
 import { useRoomStore } from '@/store/roomStore'
 import { TILE_FACES, TILE_SIZES, wallTileCovering } from '@/lib/tileCatalog'
 import { WallSection } from './WallSection'
+import { getMaterials } from '@/lib/api/materials'
+vi.mock('@/lib/shopSurfaceTexture', async (orig) => ({
+  ...(await orig<typeof import('@/lib/shopSurfaceTexture')>()),
+  loadImageAspect: vi.fn(async () => 1),
+}))
 
 vi.mock('@/lib/api/materials', () => ({ getMaterials: vi.fn().mockResolvedValue([]) }))
 
@@ -53,6 +58,24 @@ describe('WallSection: a Kafel tab in a bathroom or kitchen', () => {
     fireEvent.click(screen.getByRole('button', { name: TILE_SIZES[1].label }))
     fireEvent.click(screen.getByRole('button', { name: 'Marmar oq' }))
     expect(applyWallCovering).toHaveBeenCalledWith(wallTileCovering(TILE_SIZES[1], TILE_FACES[1], PAINT))
+  })
+
+  it('selects a shop tile by ID and updates the size, even when two sizes share a photo', async () => {
+    const tile = { id: 'm1', category: 'plitka', name_uz: 'Castello', texture_url: '/face.jpg',
+      tile_w_mm: 600, tile_h_mm: 600, unit: 'm2', price_uzs: 120000 }
+    vi.mocked(getMaterials).mockImplementation(async (p) => p?.surface === 'devor'
+      ? [tile, { ...tile, id: 'm2', name_uz: 'Castello small', tile_w_mm: 400, tile_h_mm: 400 }] as never : [])
+    const { applyWallCovering } = setup('Hammom', 'hammom', 'B')
+    applyWallCovering.mockImplementation((c) => useRoomStore.getState().setWallCovering('B', c))
+    fireEvent.click(screen.getByRole('button', { name: 'Kafel' }))
+    fireEvent.click(screen.getByRole('button', { name: '300×600' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Marmar oq' }))
+    fireEvent.click(await screen.findByTitle('Castello'))
+    await waitFor(() => expect(screen.getByTitle('Castello')).toHaveAttribute('aria-selected', 'true'))
+    expect(screen.getByTitle('Castello small')).toHaveAttribute('aria-selected', 'false')
+    expect(screen.getByRole('button', { name: '600×600' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: '300×600' })).toHaveAttribute('aria-pressed', 'false')
+    vi.mocked(getMaterials).mockResolvedValue([])
   })
 
   it('one wall: the tile goes on it, keeping its tile height', () => {

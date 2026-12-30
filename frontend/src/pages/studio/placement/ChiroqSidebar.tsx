@@ -1,3 +1,4 @@
+import { LightActions } from '@/components/studio/LightActions'
 import { useTranslation } from 'react-i18next'
 import type { PlacedLight } from '@/store/roomStore'
 
@@ -55,10 +56,7 @@ export function ChiroqSidebar({
             {t('studio.placement.chiroq.jami', { count: lights.length })}
           </span>
           {lights.length > 0 && (
-            <button
-              onClick={onClearLights}
-              className="text-xs text-red-400 hover:text-red-600 transition-colors"
-            >{t('studio.placement.chiroq.hammasini_ochirish')}</button>
+            <LightActions lights={lights} remove={onClearLights} />
           )}
         </div>
       </div>

@@ -37,6 +37,14 @@ def _apartment_out(apartment: Apartment, request: Request, include_deleted: bool
             continue
         room_out.thumbnail_url = absolute_media_url(request, room.thumbnail_key)
         shown.append(room_out)
+    # Other clients depend on rooms being in recent-edit order. Give the
+    # project card its own stable destination without reordering the list.
+    first = min(
+        (r for r in apartment.rooms if not r.deleted),
+        key=lambda r: (r.first_seen_at or r.updated_at, r.id),
+        default=None,
+    )
+    out.first_room_id = first.id if first else None
     out.rooms = shown
     return out
 

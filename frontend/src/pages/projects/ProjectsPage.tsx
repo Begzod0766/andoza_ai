@@ -12,20 +12,30 @@ import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { useToast } from "@/components/ui/Toast";
 import { useAuthStore } from "@/store/authStore";
 import { intlLocale } from "@/i18n";
+import { catalogRoomType, effectiveRoomType } from "@/lib/roomType";
+import { visibleStages, type PhaseKey } from "@/lib/phases";
 import "./ProjectsPage.css";
 
 // ─── Stage Hero Card ──────────────────────────────────────────────────────────
 
-const STAGES = [
-  "projects.bosqichlar.korobka", "projects.bosqichlar.suvoq", "projects.bosqichlar.shpaklovka", "projects.bosqichlar.boyoq_oboy",
-  "projects.bosqichlar.pol", "projects.bosqichlar.elektr_santexnika", "projects.bosqichlar.mebel", "projects.bosqichlar.tayyor",
-] as const;
+function projectStartRoom(apt?: Apartment) {
+  // Old cached responses have no first_room_id. An explicit null means
+  // there are no active rooms, even if the deleted-room filter is on.
+  if (apt?.first_room_id === null) return undefined;
+  return apt?.rooms?.find(room => room.id === apt.first_room_id) ?? apt?.rooms?.[0];
+}
 
 function HeroCard({ apartment, open }: { apartment?: Apartment; open: () => void }) {
   const { t } = useTranslation();
-  const [activeStage, setActiveStage] = useState(0);
+  const navigate = useNavigate();
+  const [stage, setStage] = useState<PhaseKey | "full">("full");
 
-  const firstRoom = apartment?.rooms?.[0];
+  const firstRoom = projectStartRoom(apartment);
+  const stages = visibleStages(catalogRoomType(effectiveRoomType(firstRoom?.room_type, firstRoom?.name ?? "")));
+  const selected = apartment?.rooms?.length === 1 ? stages.find(s => s.key === stage) : undefined;
+  const openView = () => selected && firstRoom
+    ? navigate(`/studio/${firstRoom.id}/ichkarida?phase=${selected.key}`)
+    : open();
 
   return (
     <article className="projects-preview projects-panel">
@@ -40,28 +50,26 @@ function HeroCard({ apartment, open }: { apartment?: Apartment; open: () => void
           <div className="projects-stage">
             {firstRoom && <span className="min-w-0 truncate">{firstRoom.name}</span>}
             {firstRoom && <span aria-hidden="true">·</span>}
-            <span>{t(STAGES[activeStage])}</span>
+            {firstRoom && <span>{firstRoom.floor_area != null ? firstRoom.floor_area.toLocaleString(intlLocale(), { maximumFractionDigits: 1 }) + ' m²' : t("projects.xona_n", { count: apartment?.rooms?.length ?? 0 })}</span>}
           </div>
         </div>
-        <button type="button" onClick={open}
+        <button type="button" onClick={openView}
           aria-label={firstRoom ? t("projects.loyihani_ochish") : t("projects.yangi_loyiha_boshlash")}
           className="projects-primary shrink-0">
           {firstRoom ? t("projects.ochish") : t("projects.boshlash")}
           <ArrowUpRight size={16} aria-hidden="true" />
         </button>
       </div>
-      <div className="projects-steps">
-        <p>{t("projects.bosqich_n", { n: activeStage + 1, total: STAGES.length })}</p>
-        <div className="flex min-w-0 flex-1 gap-1">
-          {STAGES.map((name, i) => (
-            <button key={name} type="button" aria-pressed={i === activeStage}
-              aria-label={t("projects.bosqich_nomi", { n: i + 1, name: t(name) })}
-              onClick={() => setActiveStage(i)}>
-              <span />
-            </button>
-          ))}
-        </div>
-      </div>
+      {firstRoom && apartment?.rooms?.length === 1 && (
+        <label className="projects-steps">
+          <span className="text-sm text-ink-muted">{t("projects.open_view")}</span>
+          <select aria-label={t("projects.open_view")} className="h-11 min-w-0 max-w-[65%] rounded-lg border border-line bg-card px-2 text-sm text-ink"
+            value={selected?.key ?? "full"} onChange={e => setStage(e.target.value as PhaseKey | "full")}>
+            <option value="full">{t("studio.stage_view.full")}</option>
+            {stages.map((s,i) => <option key={s.key} value={s.key}>{i + 1}. {t(s.labelKey)}</option>)}
+          </select>
+        </label>
+      )}
     </article>
   );
 }
@@ -95,9 +103,9 @@ function ProjectShortcut({
 
 // ─── Project Card ─────────────────────────────────────────────────────────────
 
-function ProjectCard({ apt, open }: { apt: Apartment; open: () => void }) {
+function ProjectCard({ apt, open, chooseRoom }: { apt: Apartment; open: () => void; chooseRoom: () => void }) {
   const { t } = useTranslation();
-  const firstRoom = apt.rooms?.[0];
+  const firstRoom = projectStartRoom(apt);
   const confirm = useConfirm();
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -153,7 +161,11 @@ function ProjectCard({ apt, open }: { apt: Apartment; open: () => void }) {
             <circle cx="9" cy="3.5" r="1.4" /><circle cx="9" cy="9" r="1.4" /><circle cx="9" cy="14.5" r="1.4" />
           </svg>
         }
-        actions={[{ label: t("projects.loyihani_ochirish"), onSelect: () => { void askRemove(); }, destructive: true }]}
+        actions={[
+          ...((apt.rooms?.length ?? 0) > 1 || (apt.rooms?.length && !firstRoom)
+            ? [{ label: t("studio.three_d.xonalar"), onSelect: chooseRoom }] : []),
+          { label: t("projects.loyihani_ochirish"), onSelect: () => { void askRemove(); }, destructive: true },
+        ]}
       />
     </div>
   );
@@ -292,23 +304,19 @@ function CreateProjectDialog({ open, onOpenChange }: { open: boolean; onOpenChan
 }
 
 
-// ─── Phone pages ──────────────────────────────────────────────────────────────
-
-/** Projects a phone shows at once: a long list was a long scroll past the hero. */
 const PROJECTS_PER_PAGE = 5;
 
-/** ‹ 1 2 3 › under the phone's list; nothing with one page, nothing on a desktop. */
 function ProjectsPager({ page, pages, onPage }: { page: number; pages: number; onPage: (p: number) => void }) {
   const { t } = useTranslation();
   if (pages <= 1) return null;
   const first = Math.max(0, Math.min(page - 1, pages - 3));
   const go = (p: number) => {
     onPage(p);
-    document.getElementById("project-list-heading")?.scrollIntoView?.({ block: "start" });
+    document.getElementById("project-list-heading")?.scrollIntoView?.({ block: "nearest" });
   };
   const btn = "flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-sm font-semibold transition-colors disabled:opacity-40";
   return (
-    <nav aria-label={t("projects.sahifalar")} className="mt-4 flex items-center justify-center gap-1.5 lg:hidden">
+    <nav aria-label={t("projects.sahifalar")} className="mt-4 flex items-center justify-center gap-1.5">
       <button type="button" aria-label={t("projects.oldingi_sahifa")} disabled={page === 0} onClick={() => go(page - 1)} className={`${btn} bg-card text-ink`}>‹</button>
       {Array.from({ length: Math.min(3, pages) }, (_, i) => first + i).map(p => (
         <button
@@ -353,9 +361,9 @@ export default function ProjectsPage() {
   const picker = apartments.find(a => a.id === pickerId);
   function openProject(apt?: Apartment) {
     if (!apt) return navigate("/wizard");
-    if (!apt.rooms?.length) return navigate(`/wizard?apartmentId=${apt.id}`);
-    if (apt.rooms.length === 1) return navigate(`/studio/${apt.rooms[0].id}/ichkarida`);
-    setPickerId(apt.id);
+    const first = projectStartRoom(apt);
+    if (!first) return navigate(`/wizard?apartmentId=${apt.id}`);
+    navigate(`/studio/${first.id}/ichkarida`);
   }
 
   const latest = apartments.find(a => a.rooms && a.rooms.length > 0) ?? apartments[0];
@@ -366,10 +374,12 @@ export default function ProjectsPage() {
       .some(value => value && normalize(value).includes(query)),
   ) : apartments;
 
-  // The phone's page of projects; back to a page that exists when the list shrinks or changes.
+  // Filter before slicing so a search can match any project, even on another page.
   const pages = Math.max(1, Math.ceil(visibleProjects.length / PROJECTS_PER_PAGE));
   const [pageState, setPage] = useState(0);
   const page = Math.min(pageState, pages - 1);
+  const pageStart = page * PROJECTS_PER_PAGE;
+  const currentProjects = visibleProjects.slice(pageStart, pageStart + PROJECTS_PER_PAGE);
   useEffect(() => { setPage(0); }, [query, showDeleted]);
 
   return (
@@ -396,7 +406,23 @@ export default function ProjectsPage() {
         ) : null}
 
         <section className="projects-panel projects-list" aria-labelledby="project-list-heading">
-          <h1 id="project-list-heading" className="projects-heading">{t("projects.mening_loyihalarim")}</h1>
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+            <h1 id="project-list-heading" className="projects-heading">{t("projects.mening_loyihalarim")}</h1>
+            {!isLoading && !isError && pages > 1 && (
+              <select
+                aria-label={t("projects.sahifalar")}
+                value={page}
+                onChange={event => setPage(Number(event.target.value))}
+                className="h-11 cursor-pointer rounded-lg border border-line bg-card px-2 text-sm tabular-nums text-ink focus-visible:outline-brand"
+              >
+                {Array.from({ length: pages }, (_, i) => {
+                  const start = i * PROJECTS_PER_PAGE;
+                  const end = Math.min(start + PROJECTS_PER_PAGE, visibleProjects.length);
+                  return <option key={i} value={i}>{start + 1}–{end} / {visibleProjects.length}</option>;
+                })}
+              </select>
+            )}
+          </div>
           {!isLoading && !isError && (apartments.length > 0 || query) && (
             <div className="projects-search">
               <Search size={17} strokeWidth={1.5} aria-hidden="true" />
@@ -424,9 +450,9 @@ export default function ProjectsPage() {
           ) : (
             <>
               <div className="projects-list-items">
-                {visibleProjects.map((apt, i) => (
-                  <div key={apt.id} data-project-card={apt.id} className={Math.floor(i / PROJECTS_PER_PAGE) === page ? "" : "hidden lg:block"}>
-                    <ProjectCard apt={apt} open={() => openProject(apt)} />
+                {currentProjects.map(apt => (
+                  <div key={apt.id} data-project-card={apt.id}>
+                    <ProjectCard apt={apt} open={() => openProject(apt)} chooseRoom={() => setPickerId(apt.id)} />
                   </div>
                 ))}
               </div>

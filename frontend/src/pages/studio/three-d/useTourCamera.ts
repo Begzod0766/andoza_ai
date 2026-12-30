@@ -50,7 +50,11 @@ export function useTourCamera({
   wanted: boolean;
 }) {
   const cleanRef = useRef<TourCleanPose | null>(null);
-  const [override, setOverride] = useState<TourPoseOverride | null>(null);
+  // A side/top view or a wall chip increments the focus nonce, not presetVersion.
+  // The return pose must yield to either kind of request after the tour ends.
+  const nonce = useWallFocusStore((s) => s.nonce);
+  const [restore, setRestore] = useState<{ pose: TourPoseOverride; nonce: number; roomId: string } | null>(null);
+  const override = restore?.nonce === nonce && restore.roomId === roomId ? restore.pose : null;
   const [snapVersion, setSnapVersion] = useState<number | null>(null);
   const live = useRef({ presetVersion, focusedRoomId, roomId });
   live.current = { presetVersion, focusedRoomId, roomId };
@@ -113,7 +117,10 @@ export function useTourCamera({
     if (t.startFocus !== live.current.focusedRoomId) setFocusedRoomId(t.startFocus);
     if (t.fromCamera || !t.startPose) return;
     const version = live.current.presetVersion + 1;
-    setOverride({ position: [...t.startPose.position] as Vec3, target: [...t.startPose.target] as Vec3, version });
+    setRestore({
+      pose: { position: [...t.startPose.position] as Vec3, target: [...t.startPose.target] as Vec3, version },
+      nonce: useWallFocusStore.getState().nonce, roomId: live.current.roomId,
+    });
     setPresetVersion(version);
   }, [setFocusedRoomId, setPresetVersion]);
 

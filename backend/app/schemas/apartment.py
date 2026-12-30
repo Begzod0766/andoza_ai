@@ -37,3 +37,4 @@ class ApartmentUpdate(BaseModel):
 
 class ApartmentWithRooms(ApartmentOut):
     rooms: list[RoomOut] = []
+    first_room_id: UUID | None = None

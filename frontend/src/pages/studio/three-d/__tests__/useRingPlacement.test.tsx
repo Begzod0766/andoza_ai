@@ -108,6 +108,16 @@ describe('a light off the ceiling ring', () => {
     expect(light.zMm).toBeLessThan(3000)
   })
 
+  it('keeps new sockets apart at the same height but allows a switch above them', () => {
+    render(page(room('r1', 2.7, 'mehmonxona')))
+    for (const type of ['socket1', 'socket2', 'switch1']) {
+      act(() => ring().placeElectrical('A', HERE, type, type === 'switch1' ? 900 : 300))
+    }
+    const [a,b,c] = useRoomStore.getState().electricals
+    expect(Math.abs(a.positionMm - b.positionMm)).toBeGreaterThan(116)
+    expect(c.positionMm).toBe(a.positionMm)
+  })
+
   it('the same light at the same spot is selected, not added twice', () => {
     render(page(room('r1', 2.7, 'mehmonxona')))
     act(() => ring().placeLight({ x: 0, y: 2.7, z: 0 }, 'lyustra'))

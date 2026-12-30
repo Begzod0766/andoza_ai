@@ -121,6 +121,9 @@ async def create_share_link(
     room = await get_owned_room(room_id, current_user.id, db)
     if not room.share_token:
         room.share_token = await _generate_unique_token(db)
+        # Suppress updated_at's onupdate=now() for link metadata. Use the
+        # column expression so a racing design save keeps its own timestamp.
+        room.updated_at = Room.updated_at
         await db.flush()
         await db.refresh(room)
         logger.info("room_share_link_created", room_id=str(room_id))
@@ -143,6 +146,7 @@ async def revoke_share_link(
 ) -> None:
     room = await get_owned_room(room_id, current_user.id, db)
     room.share_token = None
+    room.updated_at = Room.updated_at  # same design revision after revocation
     await db.flush()
     logger.info("room_share_link_revoked", room_id=str(room_id))
 

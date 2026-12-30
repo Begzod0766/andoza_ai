@@ -7,7 +7,9 @@ import { applyWallpaperRapport } from "@/features/studio/wallpaperRapport";
 import { resolveTargetWall } from "@/components/studio/design-panel/shared";
 import type { useToast } from "@/components/ui/Toast";
 import type { Material } from "@/lib/api";
-import { clearOfOpenings } from "@/lib/electricalClearance";
+import { wallLightSpot } from "@/lib/wallLightSpot";
+import { placementGeometry } from "@/features/studio/nextFurnitureSpot";
+import { blockedCentreSpans, clearOfOpenings } from "@/lib/electricalClearance";
 import { LIGHT_TYPES, type LightTypeId } from "@/lib/lightCatalog";
 import { visibleStages, type PhaseKey } from "@/lib/phases";
 import { fitDeviceHeightMm } from "@/lib/placement";
@@ -87,16 +89,19 @@ export function useRingPlacement(deps: {
     // Tapping a wall through the door or window on it would otherwise mount
     // the device on the leaf; the same rule the drag follows moves it clear.
     const heightMm = fitDeviceHeightMm(heightMmIn, (dims?.h ?? 0.1) * 1000, H * 1000);
-    const openings = geometry.walls.find((w) => w.id === wallId)?.elements ?? [];
-    const positionMm = lengthMm <= margin * 2
-      ? lengthMm / 2
-      : clearOfOpenings(
-          alongMm,
-          { widthMm, bottomMm: heightMm, topMm: heightMm + (dims?.h ?? 0.1) * 1000 },
-          openings,
-          lengthMm,
-          margin,
-        );
+    const state = useRoomStore.getState();
+    const openings = geometry.walls.find(w => w.id === wallId)?.elements ?? [];
+    const devices = state.electricals.filter(d => d.wallId === wallId).map(d => {
+      const size = ELECTRICAL_DIMS[d.type] ?? { w: 0.1, h: 0.1 };
+      return { position: d.positionMm - size.w * 500, width: size.w * 1000, sill_height: d.heightMm, height: size.h * 1000 };
+    });
+    const obstacles = [...openings, ...devices];
+    const band = { widthMm, bottomMm: heightMm, topMm: heightMm + (dims?.h ?? 0.1) * 1000 };
+    const positionMm = clearOfOpenings(alongMm, band, obstacles, lengthMm, margin);
+    if (lengthMm < margin * 2 || blockedCentreSpans(obstacles, band).some(([a,b]) => positionMm > a && positionMm < b)) {
+      toast({ variant: 'warning', title: t('studio.furn.no_device_space') });
+      return;
+    }
     useRoomStore.getState().addElectrical({
       id: nanoid(),
       type: type as PlacedElectrical['type'],
@@ -310,7 +315,11 @@ export function useRingPlacement(deps: {
     const existing = state.lights.find(l => l.type === light.type && l.xMm === light.xMm &&
       l.zMm === light.zMm && l.wallId === light.wallId);
     if (existing) selectLight(existing.id);
-    else state.addLight(light);
+    else if (t?.mount === 'wall') {
+      const safe = wallLightSpot(placementGeometry(state), state.lights, light, t, state.ceilingHeight);
+      if (!safe) { toast({ variant: 'warning', title: deps.t('studio.furn.no_wall_title', { name: deps.t(t.nameKey) }) }); return; }
+      state.addLight(safe);
+    } else state.addLight(light);
     openPhasePanel('chiroq');
   }
 

@@ -104,6 +104,7 @@ import { ThreeDCanvasScene } from '../ThreeDCanvasScene'
 import type { DoorDimensions, GapField, PolygonGhost, ResizeGhost, ResizeHandles, RoomMoveArrows, RoomMoveInput } from '../RoomSlide'
 import type { ActiveRoomFocusButton, SiblingRooms } from '../SiblingRoomLayout'
 import type { CameraAnimator } from '../CameraControls'
+import { waitForNeighbour } from '../neighbourSave'
 import { useFlatRooms } from '../useFlatRooms'
 
 type SceneProps = Parameters<typeof ThreeDCanvasScene>[0]
@@ -357,6 +358,29 @@ describe('changing the same neighbour again', () => {
   const stamps = () => api.updateRoom.mock.calls.map(([, body]) => body.expected_updated_at)
   const savedPos = (id: string) => (server.find((r) => r.id === id)!.state as unknown as { layoutPos: { x: number; z: number } }).layoutPos
   const typeGap = (mm: number) => act(async () => (seen.gap as PropsOf<typeof GapField>).onCommit(mm))
+
+  it('opens the resized neighbour with the saved dimensions and stamp even on an immediate switch', async () => {
+    serve()
+    const release = hold()
+    const rooms = pair()
+    await open(rooms)
+    const key = ['room', 'r2']
+    client.setQueryData(key, server[1])
+    mode(true); tool('resize'); select('r2')
+    await pull('B', 0.5)
+    let ready = false
+    const opened = waitForNeighbour(client, 'r2').then(ok => { ready = ok })
+    await Promise.resolve()
+    expect(ready).toBe(false)
+    await release()
+    await opened
+    expect(ready).toBe(true)
+    const detail = client.getQueryData<Room>(key)!
+    expect(detail).toEqual(server[1])
+    expect(detail.updated_at).toBe('r2-saved-1')
+    expect(detail.geometry.walls[0].length).toBeCloseTo(3.5)
+    expect(client.getQueryData<Room[]>(['apt-rooms','apt'])![1]).toEqual(detail)
+  })
 
   it('saves the second change on the stamp the first one was answered with', async () => {
     serve()

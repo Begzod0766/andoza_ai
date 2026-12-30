@@ -160,7 +160,7 @@ describe('AiBuilderSheet', () => {
     expect(aiDesign).toHaveBeenCalledWith('room-1', "qorong'i xona", 'mehmonxona')
     expect(screen.getByText("To'q ranglar va iliq yorug'lik.")).toBeInTheDocument()
     expect(screen.getByText('#2c2c2c')).toBeInTheDocument()
-    expect(screen.getByText(/parquet · herringbone/)).toBeInTheDocument()
+    expect(screen.getByText(/Parket · Archa/)).toBeInTheDocument()
     expect(screen.getByText(/Qandil.*markaz/)).toBeInTheDocument()
     // The furniture as it was placed (a piece placed has no zone to show).
     expect(screen.getByLabelText(/Mebel/).closest('label')).toHaveTextContent(/Divan$/)

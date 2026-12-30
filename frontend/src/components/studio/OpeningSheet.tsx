@@ -106,7 +106,7 @@ export function OpeningSheet({
           } else if (start - end >= SWIPE_CLOSE_PX) setLevel(Math.min(2, level + 1))
         }}
       >
-        <button type="button" className="absolute left-1/2 -translate-x-1/2 flex h-11 w-11 flex-col items-center justify-center text-slate-500 lg:hidden"
+        <button type="button" className="opening-resize absolute left-1/2 -translate-x-1/2 flex h-11 w-11 flex-col items-center justify-center text-slate-500 lg:hidden"
           aria-label={t('studio.opening.resize_panel')} onClick={() => setLevel((level + 1) % 3)}>
           <span className="h-1 w-10 rounded-full bg-slate-300" />
           <span aria-hidden="true">{level === 2 ? '⌄' : '⌃'}</span>

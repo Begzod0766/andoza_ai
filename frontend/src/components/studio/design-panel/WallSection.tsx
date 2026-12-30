@@ -151,11 +151,18 @@ export function WallSection({
     enabled: wet && coveringMode === "tile",
     staleTime: 10 * 60 * 1000,
   });
+  const tileRequest = React.useRef(0);
+  React.useEffect(() => () => { tileRequest.current++; }, [targetWall, coveringMode, room.id]);
   async function applyShopWallTile(m: Material) {
+    const request = ++tileRequest.current;
     const url = shopTextureUrl(m);
     const aspect = url ? await loadImageAspect(url) : null;
+    if (request !== tileRequest.current) return;
     const covering = shopWallTileCovering(m, aspect, targetCovering);
-    if (covering) applyWallCovering(covering);
+    if (covering) {
+      setPickedSize(null);
+      applyWallCovering(covering);
+    }
   }
 
   // Sync local mode/pattern state when the selected wall changes
@@ -218,7 +225,16 @@ export function WallSection({
   const tiledSize = TILE_SIZES.find((z) => targetCovering.kind === "texture"
     && TILE_FACES.some((f) => wallTileUrl(z, f) === targetCovering.url));
   const [pickedSize, setPickedSize] = React.useState<TileSize | null>(null);
-  const tileSize = pickedSize ?? tiledSize ?? TILE_SIZES[0];
+  // A seller may use one photo for different sizes. Match the SKU, not just the URL.
+  const shopTileId = targetCovering.kind === "texture" && targetCovering.finish === "tile"
+    ? targetCovering.shopMaterialId : undefined;
+  const shopTile = shopTileId ? shopWallTiles.find((m) => m.id === shopTileId) : undefined;
+  const shopSize = shopTile && shopTileSizeMm(shopTile);
+  const shopPreset = shopSize && TILE_SIZES.find((z) =>
+    z.widthCm * 10 === shopSize[0] && z.lengthCm * 10 === shopSize[1]);
+  // An unlisted size should not make a 600 × 600 preset look selected.
+  const activeSize = pickedSize ?? (shopTileId ? shopPreset : tiledSize ?? TILE_SIZES[0]);
+  const tileSize = activeSize ?? TILE_SIZES[0];
   const wallColorForPreview = resolveWallColor(designState.wallCoverings);
   const hasOboy = Object.values(designState.wallCoverings).some((c) => c?.kind === "oboy");
 
@@ -303,9 +319,9 @@ export function WallSection({
         <section className="pt-5 border-t border-line">
           <div className="flex flex-wrap gap-1.5 mb-3">
             {TILE_SIZES.map((z) => (
-              <button key={z.label} type="button" onClick={() => setPickedSize(z)} aria-pressed={z === tileSize}
+              <button key={z.label} type="button" onClick={() => { tileRequest.current++; setPickedSize(z); }} aria-pressed={z === activeSize}
                 className={`min-h-11 px-2.5 py-1 text-sm rounded-full border transition-colors ${
-                  z === tileSize ? "border-brand bg-brand/10 text-ink" : "border-line text-ink-muted hover:text-ink"}`}>
+                  z === activeSize ? "border-brand bg-brand/10 text-ink" : "border-line text-ink-muted hover:text-ink"}`}>
                 {z.label}
               </button>
             ))}
@@ -317,7 +333,7 @@ export function WallSection({
               const label = t(face.labelKey);
               return (
                 <button key={face.slug} type="button" aria-label={label} title={label} aria-pressed={on}
-                  onClick={() => applyWallCovering(wallTileCovering(tileSize, face, targetCovering))}
+                  onClick={() => { tileRequest.current++; applyWallCovering(wallTileCovering(tileSize, face, targetCovering)); }}
                   className={`flex flex-col items-center gap-1 rounded-lg p-1 border-2 transition-colors ${on ? "border-brand" : "border-transparent hover:border-line"}`}>
                   <img {...textureThumbProps(url)} alt="" loading="lazy" draggable={false} className="w-full aspect-square rounded-md object-cover" />
                   <span className="text-[10px] leading-tight text-ink-muted text-center">{label}</span>
@@ -332,7 +348,8 @@ export function WallSection({
                 {shopWallTiles.map((m) => {
                   const url = shopTextureUrl(m)!;
                   const [a, b] = shopTileSizeMm(m)!;
-                  const on = targetCovering.kind === "texture" && targetCovering.url === url;
+                  const on = shopTileId ? shopTileId === m.id
+                    : targetCovering.kind === "texture" && targetCovering.url === url;
                   return (
                     <button key={m.id} type="button" role="option" aria-selected={on} title={m.name_uz}
                       onClick={() => { void applyShopWallTile(m); }}

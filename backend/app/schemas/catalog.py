@@ -15,6 +15,8 @@ class FurnitureOut(BaseModel):
     model_yaw: int = 0
     name_uz: str
     price_estimated: bool = False
+    # Resolve saved rooms containing a QA model without recommending it to new users.
+    studio_fixture: bool = False
     price_uzs: int | None
     # Resolved absolute URLs — the client loads glb_url straight into the
     # studio's 3D scene, so it can't be a bare storage key.

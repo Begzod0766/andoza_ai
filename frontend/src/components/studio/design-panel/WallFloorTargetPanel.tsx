@@ -201,7 +201,7 @@ export function WallFloorTargetPanel({ handleSetFloorType }: {
                   <img src={activeFloorImage} alt={t("studio.dp.floor_texture")} className="w-14 h-14 object-cover rounded-md border border-line shrink-0" />
                   <div className="flex-1 min-w-0">
                     <p className="text-xs font-medium text-ink truncate">
-                      {floorPattern ? t("studio.dp.applied_boards") : t("studio.dp.uploaded_image")}
+                      {floorPattern ? t(floorType === "tile" ? "floorPanel.tileApplied" : "studio.dp.applied_boards") : t("studio.dp.uploaded_image")}
                     </p>
                     <button
                       onClick={() => applyFloorImage(null)}
@@ -218,7 +218,7 @@ export function WallFloorTargetPanel({ handleSetFloorType }: {
                     nothing; the Naqsh settings above are the knobs then. */}
                 {floorPattern ? (
                   <p className="text-[11px] text-ink-muted leading-snug">
-                    {t("studio.naqsh_yoqilgan")}
+                    {t(floorType === "tile" ? "floorPanel.tileHint" : "studio.naqsh_yoqilgan")}
                   </p>
                 ) : (
                 <div className="space-y-2.5 p-3 bg-card-soft rounded-xl border border-line">

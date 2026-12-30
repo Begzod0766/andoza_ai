@@ -1,7 +1,8 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
 import { useWallFocusStore } from '@/store/wallFocusStore'
-import { useCameraGoal } from '../useCameraGoal'
+import { cameraOutline, useCameraGoal } from '../useCameraGoal'
+import type { RoomGeometry } from '@/store/roomStore'
 
 // A 4 × 3 m room, vertices in mm.
 const vertices = [[-2000, -1500], [2000, -1500], [2000, 1500], [-2000, 1500]] as [number, number][]
@@ -16,6 +17,15 @@ const hook = (init: P) => renderHook((p: P) => useCameraGoal({
 }), { initialProps: init })
 
 beforeEach(() => useWallFocusStore.setState({ hovered: null, turnTo: null, nonce: 0, view: 'overview' }))
+
+it('frames a wizard rectangle before and after the API adds or refreshes its vertices', () => {
+  const walls = ['A', 'B', 'C', 'D'].map((id, i) => ({ id, length: i % 2 ? 3000 : 5000, elements: [] }))
+  const g = { walls } as RoomGeometry
+  const outline = [[0, 0], [5000, 0], [5000, 3000], [0, 3000]]
+  expect(cameraOutline(g)).toEqual(outline)
+  expect(cameraOutline({ ...g, vertices })).toEqual(outline)
+  expect(cameraOutline({ ...g, vertices, walls: walls.map((w, i) => ({ ...w, id: String(i) })) })).toEqual(vertices)
+})
 
 describe('useCameraGoal', () => {
   it('a chip press aims at the wall; a later recentre (preset bump) aims at the room again', () => {

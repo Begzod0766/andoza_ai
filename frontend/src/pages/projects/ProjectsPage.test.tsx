@@ -91,14 +91,19 @@ describe('ProjectsPage desktop cards', () => {
     expect(screen.getByRole('button', { name: "Ustalarni ko'rish" })).toBeInTheDocument()
   })
 
-  it('stepping through the stages on the hero card changes the stage shown', async () => {
+  it('opens the finished room by default and passes an explicit stage to the studio', async () => {
     vi.mocked(api.getApartments).mockResolvedValue([
       { id: 'a1', name: 'Uy 1', created_at: new Date().toISOString(), rooms: [{ id: 'r1', name: 'Xona' }] } as never,
     ])
-    mount()
-    await waitFor(() => expect(screen.getAllByText('Korobka').length).toBeGreaterThan(0))
-    fireEvent.click(screen.getByLabelText('3-bosqich: Shpaklovka'))
-    expect(screen.getAllByText('Shpaklovka').length).toBeGreaterThan(0)
+    const client = new QueryClient()
+    render(<QueryClientProvider client={client}><FeedbackProvider><MemoryRouter>
+      <Routes><Route path="/" element={<ProjectsPage />} /><Route path="/studio/:id/ichkarida" element={<WizardProbe />} /></Routes>
+    </MemoryRouter></FeedbackProvider></QueryClientProvider>)
+    const stage = await screen.findByRole('combobox', { name: 'Ko‘rinish' })
+    expect(stage).toHaveDisplayValue('Tayyor xona')
+    fireEvent.change(stage, { target: { value: 'shpaklovka' } })
+    fireEvent.click(screen.getByRole('article').querySelector('button')!)
+    expect(await screen.findByTestId('wizard-url')).toHaveTextContent('/studio/r1/ichkarida?phase=shpaklovka')
   })
 })
 
@@ -178,7 +183,7 @@ describe('ProjectsPage in Russian', () => {
     // 2 projects -> "проекта", 3 rooms -> "комнаты"; the card of a1 says "2 комнаты".
     expect(screen.getByText(ru.projects.loyiha_soni_few)).toBeInTheDocument()
     expect(screen.getByText(ru.projects.xona_soni_few)).toBeInTheDocument()
-    expect(screen.getAllByText('Коробка').length).toBeGreaterThan(0)
+    expect(screen.queryByText('Коробка')).toBeNull()
     expect(screen.queryByText("Umumiy ko'rinish")).toBeNull()
   })
 
@@ -189,20 +194,19 @@ describe('ProjectsPage in Russian', () => {
   })
 })
 
-describe('ProjectsPage list pages on a phone', () => {
+describe('ProjectsPage list pages on desktop and mobile', () => {
   beforeEach(() => vi.clearAllMocks())
   const apts = (n: number) => Array.from({ length: n }, (_, i) => (
     { id: `a${i}`, name: `Loyiha ${i + 1}`, created_at: new Date(2026, 10, 30 - i).toISOString(), rooms: [] } as never
   ))
-  /** The project cards a phone shows: the list's own, not hidden below the desktop breakpoint. */
-  const shownOnPhone = () =>
-    [...document.querySelectorAll<HTMLElement>('[data-project-card]')].filter((el) => !el.className.split(' ').includes('hidden')).map((el) => el.dataset.projectCard)
+  const shownProjects = () =>
+    [...document.querySelectorAll<HTMLElement>('[data-project-card]')].map((el) => el.dataset.projectCard)
 
   it('shows five projects at a time, with page buttons', async () => {
     vi.mocked(api.getApartments).mockResolvedValue(apts(12))
     mount()
     const pager = await screen.findByRole('navigation', { name: /sahifalar/i })
-    expect(shownOnPhone()).toEqual(['a0', 'a1', 'a2', 'a3', 'a4'])
+    expect(shownProjects()).toEqual(['a0', 'a1', 'a2', 'a3', 'a4'])
     expect(pager.querySelector('[aria-current="page"]')).toHaveTextContent('1')
     expect(screen.getAllByRole('button', { name: /^[123]$/ })).toHaveLength(3)
   })
@@ -213,10 +217,10 @@ describe('ProjectsPage list pages on a phone', () => {
     await screen.findByRole('navigation', { name: /sahifalar/i })
     expect(screen.getByRole('button', { name: /oldingi/i })).toBeDisabled()
     fireEvent.click(screen.getByRole('button', { name: '3' }))
-    expect(shownOnPhone()).toEqual(['a10', 'a11'])
+    expect(shownProjects()).toEqual(['a10', 'a11'])
     expect(screen.getByRole('button', { name: /keyingi/i })).toBeDisabled()
     fireEvent.click(screen.getByRole('button', { name: /oldingi/i }))
-    expect(shownOnPhone()).toEqual(['a5', 'a6', 'a7', 'a8', 'a9'])
+    expect(shownProjects()).toEqual(['a5', 'a6', 'a7', 'a8', 'a9'])
   })
 
   it('keeps long lists within five controls and advances the visible window', async () => {
@@ -229,13 +233,20 @@ describe('ProjectsPage list pages on a phone', () => {
     expect(nav.querySelectorAll('button')[3]).toHaveTextContent('4')
   })
 
-  it('offers every room when opening a multi-room project', async () => {
+  it.each(['Ochish: Uy', 'Loyihani ochish'])('opens the first created room via %s, even if another room was edited last', async (name) => {
     vi.mocked(api.getApartments).mockResolvedValue([
-      { id: 'a', name: 'Uy', created_at: '2026-01-01', rooms: [{ id: 'r1', name: 'Zal' }, { id: 'r2', name: 'Oshxona' }] } as never,
+      { id: 'a', name: 'Uy', created_at: '2026-01-01', first_room_id: 'r1',
+        rooms: [{ id: 'r2', name: 'Oshxona' }, { id: 'r1', name: 'Zal' }] } as never,
     ])
-    mount()
-    fireEvent.click(await screen.findByRole('button', { name: 'Ochish: Uy' }))
-    expect(await screen.findByRole('dialog')).toHaveTextContent('Oshxona')
+    const client = new QueryClient()
+    render(<QueryClientProvider client={client}><FeedbackProvider><MemoryRouter>
+      <Routes><Route path="/" element={<ProjectsPage />} /><Route path="/studio/:id/ichkarida" element={<WizardProbe />} /></Routes>
+    </MemoryRouter></FeedbackProvider></QueryClientProvider>)
+    const open = await screen.findByRole('button', { name })
+    expect(screen.getByRole('article')).toHaveTextContent('Zal')
+    fireEvent.click(open)
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(await screen.findByTestId('wizard-url')).toHaveTextContent('/studio/r1/ichkarida')
   })
 
   it('five or fewer projects need no page buttons', async () => {
@@ -245,17 +256,37 @@ describe('ProjectsPage list pages on a phone', () => {
     expect(screen.queryByRole('navigation', { name: /sahifalar/i })).toBeNull()
   })
 
-  it('the desktop list still has every project (the cards past the page are hidden on a phone only)', async () => {
-    vi.mocked(api.getApartments).mockResolvedValue(apts(12))
+  it('mounts only the selected page at every breakpoint and jumps to the last range', async () => {
+    vi.mocked(api.getApartments).mockResolvedValue(apts(113))
     mount()
-    await screen.findByRole('navigation', { name: /sahifalar/i })
-    const cards = document.querySelectorAll<HTMLElement>('[data-project-card]')
-    expect(cards).toHaveLength(12)
-    for (const el of [...cards].slice(5)) expect(el.className).toMatch(/hidden lg:block/)
+    const pager = await screen.findByRole('navigation', { name: /sahifalar/i })
+    expect(pager).not.toHaveClass('lg:hidden')
+    const ranges = screen.getByRole('combobox', { name: /sahifalar/i })
+    expect(ranges).toHaveDisplayValue('1–5 / 113')
+    fireEvent.click(screen.getByRole('button', { name: /keyingi/i }))
+    expect(ranges).toHaveDisplayValue('6–10 / 113')
+    fireEvent.change(ranges, { target: { value: '22' } })
+    expect(ranges).toHaveDisplayValue('111–113 / 113')
+    expect(shownProjects()).toEqual(['a110', 'a111', 'a112'])
+    expect(pager.querySelector('[aria-current="page"]')).toHaveTextContent('23')
+    expect(screen.getByRole('button', { name: /keyingi/i })).toBeDisabled()
+  })
+
+  it('returns to the first page when the search or deleted-room filter changes', async () => {
+    vi.mocked(api.getApartments).mockResolvedValue(apts(22))
+    mount()
+    const ranges = await screen.findByRole('combobox', { name: /sahifalar/i })
+    fireEvent.change(ranges, { target: { value: '2' } })
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'Loyiha 1' } })
+    expect(ranges).toHaveDisplayValue('1–5 / 11')
+    fireEvent.change(ranges, { target: { value: '1' } })
+    fireEvent.click(screen.getByRole('checkbox'))
+    expect(await screen.findByRole('combobox')).toHaveDisplayValue('1–5 / 11')
+    expect(shownProjects()[0]).toBe('a0')
   })
 })
 
-it("searches across mobile pages by room, address or name, ignoring Uzbek apostrophe variants", async () => {
+it("searches across pages by room, address or name, ignoring Uzbek apostrophe variants", async () => {
   vi.mocked(api.getApartments).mockResolvedValue(Array.from({ length: 12 }, (_,i) => ({
     id: 'a'+i, name:'Uy '+i, address:i === 7 ? 'Chilonzor' : null, developer:null,
     created_at:'2026-12-24', rooms:[{id:'r'+i,name:i===9?'Ko‘k xona':'Xona',floor_area:16}],
@@ -270,5 +301,6 @@ it("searches across mobile pages by room, address or name, ignoring Uzbek apostr
   fireEvent.change(input,{target:{value:"yotoqxona"}})
   expect(screen.getByText("Natija topilmadi")).toBeTruthy()
   fireEvent.click(screen.getByRole("button",{name:"Tozalash"}))
-  expect(document.querySelectorAll("[data-project-card]")).toHaveLength(12)
+  expect(document.querySelectorAll("[data-project-card]")).toHaveLength(5)
+  expect(document.querySelector("[data-project-card]")).toHaveAttribute("data-project-card","a0")
 })

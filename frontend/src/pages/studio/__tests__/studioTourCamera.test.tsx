@@ -324,6 +324,15 @@ describe('useTourCamera', () => {
     expect(setPresetVersion).toHaveBeenLastCalledWith(4)
   })
 
+  it.each(['front', 'left', 'right', 'top'] as const)('lets the %s view take over after a tour', (view) => {
+    const { h, props } = setup()
+    act(() => { h.result.current.prepare('surface', false); h.result.current.end() })
+    h.rerender({ ...props, presetVersion: 4 })
+    expect(h.result.current.override).not.toBeNull()
+    act(() => useWallFocusStore.getState().requestView(view))
+    expect(h.result.current.override).toBeNull()
+  })
+
   it('K3: "?" in the 360 view or at a fixed camera goes back to 3D, and the end stays there', () => {
     const { h, setPanorama, setCameraStation, setPresetVersion } = setup({ panorama: true, wanted: true })
     expect(setPanorama).toHaveBeenCalledWith(false)

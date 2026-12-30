@@ -14,6 +14,7 @@ import { slideAxisAgainst, type RoomBox } from "@/lib/slideRoom";
 import { useRoomMoveStore } from "@/store/roomMoveStore";
 import { useRoomStore, type RoomGeometry } from "@/store/roomStore";
 import { useViewLockStore } from "@/store/viewLockStore";
+import { rememberRoom, trackNeighbourSave } from "./neighbourSave";
 import { computeAbsolutePositions } from "./helpers";
 
 /** What a cut carries besides its geometry — store field names, the same
@@ -153,16 +154,23 @@ export function useMoveRooms({ room, geometry, aptRooms, siblingsPlaced, flatBox
       ...(updated_at ? { expected_updated_at: updated_at } : {}),
     }));
     if (shown) savesRef.current.set(shown, save);
+    trackNeighbourSave(queryClient, id, save);
     try {
-      const { updated_at } = await save;
+      const saved = await save;
+      if (saved.id === id) {
+        rememberRoom(queryClient, saved);
+        void queryClient.invalidateQueries({ queryKey: ["apartments"] });
+        void queryClient.invalidateQueries({ queryKey: ["studio-nav-total", id] });
+      }
       // Not onto a copy put there since: a later change has its own answer to
       // come, and a list read again its own stamp.
-      queryClient.setQueryData<Room[]>(flatKey, (list) => list?.map((x) => (x === shown ? { ...x, updated_at } : x)));
+      queryClient.setQueryData<Room[]>(flatKey, (list) => list?.map((x) => (x === shown && saved.id === id ? saved : x)));
       return true;
     } catch {
       if (shown) savesRef.current.delete(shown);
       // The server keeps what it had: show that again, not the refused shape.
       void queryClient.invalidateQueries({ queryKey: flatKey });
+      void queryClient.invalidateQueries({ queryKey: ["room", id], exact: true });
       return false;
     }
   };

@@ -15,6 +15,7 @@ export interface CatalogFurniture {
   placement: "pol" | "devor" | "shift";
   name_uz: string;
   price_estimated?: boolean;
+  studio_fixture?: boolean;
   price_uzs: number | null;
   glb_url: string | null;
   thumbnail_url: string | null;

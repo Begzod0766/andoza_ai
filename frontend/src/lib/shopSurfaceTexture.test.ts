@@ -23,6 +23,14 @@ describe('shopFloorPattern', () => {
     })
   })
 
+  it('changes the tile product without losing the selected bond, rotation or joints', () => {
+    const before = { id: 'brick_bond' as const, settings: { rotationDeg: 45 as const, gapMm: 2, plankWidthCm: 75 } }
+    const p = shopFloorPattern(mat({}), 'tile', before)!
+    expect(p.id).toBe('brick_bond')
+    expect(p.settings).toMatchObject({ rotationDeg: 45, gapMm: 2, plankWidthCm: 30, plankLengthCm: 60, shopMaterialId: 'm1' })
+    expect(shopFloorPattern(mat({}), 'tile', { id: 'herringbone' })!.id).toBe('stake_bond')
+  })
+
   it('turns a portrait photo to run down the tile', () => {
     expect(shopFloorPattern(mat({}), 'tile', null, 0.5)!.settings!.textureRotation).toBe(90)
     expect(shopFloorPattern(mat({}), 'tile', null, 1.6)!.settings!.textureRotation).toBe(0)

@@ -1,4 +1,5 @@
 import { useDismissSwipe } from "@/components/studio/StudioDismiss"
+import { useAuthStore } from "@/store/authStore";
 import { isOfferedFurniture } from "@/lib/catalogOffer";
 import * as React from "react";
 import { formatDecimal } from "@/lib/utils";
@@ -305,6 +306,8 @@ export function MebelSection() {
   const setUserFurniturePlacement = useRoomStore((s) => s.setUserFurniturePlacement);
   const setUserFurniturePrice = useRoomStore((s) => s.setUserFurniturePrice);
   const catalogFurniture = useRoomStore((s) => s.catalogFurniture);
+  const isAdmin = useAuthStore(s => s.user?.is_admin === true);
+  const [includeFixtures, setIncludeFixtures] = React.useState(false);
   // The room's kind, so a bathroom offers no office desks (spec 2026-11-08, as #207 did for the arc menu).
   const roomKind = catalogRoomType(effectiveRoomType(useRoomStore((s) => s.roomType), useRoomStore((s) => s.name)));
   // Public shop details, to put a call / Telegram shortcut on each shop's models.
@@ -403,7 +406,8 @@ export function MebelSection() {
     ...userFurniture.map(e => ({ ...e, isUser: true as const, isShop: false as const })),
     // Do'kon-managed 3D models (admin catalog) — footprint-derived w×d, no
     // recategorize/price editing here (that lives in the admin panel).
-    ...catalogFurniture.filter((f) => isOfferedFurniture(f) && (!roomKind || fitsCatalogRoom(f, roomKind))).map(f => ({
+    ...catalogFurniture.filter((f) => (isOfferedFurniture(f) || (isAdmin && includeFixtures && f.studio_fixture))
+      && (!roomKind || fitsCatalogRoom(f, roomKind))).map(f => ({
       id: f.id,
       name: f.name_uz,
       emoji: '🏪',
@@ -415,9 +419,9 @@ export function MebelSection() {
       category: f.category as FurnitureCategory,
       estimated: f.price_estimated,
       priceUzs: f.price_uzs ?? undefined,
-      storeName: f.store_name,
-      storeId: f.store_id,
-      storeContact: f.store_id ? shopById.get(f.store_id) ?? null : null,
+      storeName: f.price_estimated ? t('dokon.shop.sample') : f.store_name,
+      storeId: f.price_estimated || f.studio_fixture ? null : f.store_id,
+      storeContact: f.store_id && !f.price_estimated && !f.studio_fixture ? shopById.get(f.store_id) ?? null : null,
     })),
   ]
 
@@ -451,6 +455,12 @@ export function MebelSection() {
     <section className="relative rounded-xl">
       <h3 className="text-sm font-semibold text-ink mb-2">{t('studio.mebel.models')}</h3>
       <FurnitureFitWarnings />
+      {isAdmin && catalogFurniture.some(f => f.studio_fixture) && (
+        <label className="mb-2 flex min-h-11 items-center gap-2 text-sm text-ink-muted">
+          <input type="checkbox" checked={includeFixtures} onChange={event => setIncludeFixtures(event.target.checked)} />
+          {t('modelPicker.showFixtures')}
+        </label>
+      )}
 
       {allCatalogEntries.length > 0 && <>
         <input type="search" value={query} aria-label={t('modelPicker.search')}

@@ -48,7 +48,7 @@ function Chevron({ open }: { open: boolean }) {
  * rooms «Butun kvartira» switches the whole flat (the other rooms are listed further down the menu).
  * A pick closes the menu.
  */
-export function PhoneMenuRows({ roomId, stages, view, onPick, onOpenPanel, onFull, flat, onDone }: {
+export function PhoneMenuRows({ roomId, stages, view, onPick, onOpenPanel, onCeiling, onFull, flat, onDone }: {
   /** The room the store holds, or undefined while it loads (no kind row then: a pick is PATCHed). */
   roomId?: string
   stages: typeof RENO_STAGES
@@ -57,6 +57,7 @@ export function PhoneMenuRows({ roomId, stages, view, onPick, onOpenPanel, onFul
   /** Opens the design panel, after `onPick`, for a stage that has one (lib/phases stageOpensPanel): every
    *  renovation stage; never «Tayyor xona», which only changes the view (owner 2026-12-07, «Ha, tuzat»). */
   onOpenPanel?: () => void
+  onCeiling?: () => void
   onFull: () => void
   flat?: { on: boolean; toggle(): void }
   /** Closes the ⋮ menu. */
@@ -113,6 +114,10 @@ export function PhoneMenuRows({ roomId, stages, view, onPick, onOpenPanel, onFul
           </div>
         )}
       </div>
+      {onCeiling && <button type="button" className={MENU_ROW} onClick={() => pickStage(onCeiling)}>
+        <span className={MENU_ICON + " flex items-center justify-center"}><StageIcon stage="boyoq" size={18} /></span>
+        {t('studio.radial.panel_shift')}
+      </button>}
       {roomId && (
         <div>
           <button type="button" onClick={() => setOpen(open === 'type' ? null : 'type')} aria-expanded={open === 'type'}
