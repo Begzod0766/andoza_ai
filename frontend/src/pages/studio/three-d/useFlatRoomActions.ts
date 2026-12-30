@@ -6,6 +6,7 @@ import type { useToast } from "@/components/ui/Toast";
 import { deleteRoom, type Room } from "@/lib/api";
 import { beginRoomSwitch } from "@/lib/roomSwitch";
 import { useRoomStore } from "@/store/roomStore";
+import { rememberRoom, waitForNeighbour } from "./neighbourSave";
 import { keepFocusOnNextSwitch } from "./useRoomFocus";
 
 /**
@@ -24,11 +25,16 @@ export function useFlatRoomActions({ room, aptId, aptRooms, queryClient, navigat
   toast: ReturnType<typeof useToast>["toast"];
 }) {
   const confirm = useConfirm();
+  const ready = async (id: string) => {
+    if (await waitForNeighbour(queryClient, id)) return true;
+    toast({ variant: "error", title: t("studio.three_d.qoshni_saqlanmadi") });
+    return false;
+  };
   /** Another room of the flat, saved first so what was done here is there on coming back. */
   const openRoom = async (id: string) => {
     closeMenu?.();
     try { await onSave(); } catch { /* offline — switch anyway */ }
-    navigate(`/studio/${id}/ichkarida`);
+    if (await ready(id)) navigate(`/studio/${id}/ichkarida`);
   };
 
   async function handleDeleteSibling(id: string, name: string) {
@@ -66,10 +72,11 @@ export function useFlatRoomActions({ room, aptId, aptRooms, queryClient, navigat
     // moving, and replay the tap on it (lib/roomSwitch). Its data
     // is already here from the flat's room list, so it opens at
     // once instead of waiting on a fetch.
-    const target = aptRooms?.find((r) => r.id === id);
-    if (target) queryClient.setQueryData(["room", id], target);
-    beginRoomSwitch({ toId: id, ...offset, tap });
     try { await onSave(); } catch { /* offline — switch anyway */ }
+    if (!(await ready(id))) return;
+    const target = queryClient.getQueryData<Room[]>(["apt-rooms", aptId])?.find(r => r.id === id);
+    if (target) rememberRoom(queryClient, target);
+    beginRoomSwitch({ toId: id, ...offset, tap });
     if (keepFlat) keepFocusOnNextSwitch();
     navigate(`/studio/${id}/ichkarida`);
   };

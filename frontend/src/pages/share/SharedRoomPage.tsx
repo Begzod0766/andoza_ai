@@ -1,25 +1,26 @@
 import { useAppThemeAttribute } from "@/hooks/useAppThemeAttribute";
 import { defaultRoomName } from "@/lib/defaultNames";
 import { StudioBasisSupport } from "@/components/studio/StudioBasisSupport";
-import { Suspense, useEffect, useMemo, useState } from "react";
+import { Suspense, useLayoutEffect, useMemo, useState } from "react";
 import { useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { Canvas } from "@react-three/fiber";
+import { Canvas, useThree } from "@react-three/fiber";
 import { OrbitControls } from "@react-three/drei";
 import { MultiTouchPan } from "@/pages/studio/three-d/MultiTouchPan";
 import * as THREE from "three";
 import { STUDIO_TONE_MAPPING, STUDIO_TONE_MAPPING_EXPOSURE } from "@/lib/studioToneMapping";
 import { useQuery } from "@tanstack/react-query";
-import { getPublicRoom } from "@/lib/api";
-import type { Room } from "@/lib/api";
+import { getPublicRoom, listAllCatalogFurniture } from "@/lib/api";
+import { roomExtents } from "@/lib/roomDims";
+import { fitRoomDistance, roomFogRange } from "@/lib/orbitZoom";
+import { enterSharedRoom, needsSharedCatalog, sharedModels } from "./sharedRoomSession";
+import type { Room, PublicRoom } from "@/lib/api";
 import { useRoomStore } from "@/store/roomStore";
 // Reused verbatim from the studio's 3D view — added there specifically to be
 // reusable outside the editor. Do not reimplement any of this here.
 import { RoomScene, SceneLighting, BrandedSky, PlacedLights } from "@/pages/studio/ThreeDPage";
-// Read-only furniture renderer — explicitly documented (see its own file) as
-// "the read-only 3D view ... shared by the active room and the sibling-room
-// preview", as opposed to DraggableFurnitureModels which is edit-only.
-import { FurnitureModels } from "@/features/studio/StudioFurniture";
+import { FurnitureItem } from "@/features/studio/StudioFurniture";
+import { ModelErrorBoundary } from "@/features/studio/ModelErrorBoundary";
 import { dayOfYear } from "@/lib/sunPosition";
 import { sharedRoomSun } from "./sharedRoomSun";
 import { Link2Off, Loader2 } from "lucide-react";
@@ -27,36 +28,20 @@ import { effectiveRoomType } from "@/lib/roomType";
 import { RoomTypeBadge } from "@/components/studio/RoomTypeBadge";
 import { IconBubble, Panel } from "@/components/ui/Panel";
 
-/**
- * localStorage key zustand's `persist` middleware autosaves the studio draft
- * under (see store/roomStore.ts's `persist({ name: 'andoza-ai-room-draft' })`).
- *
- * Rendering the shared room below means hydrating that same global store —
- * PlacedLights and FurnitureModels read furniture/lights straight off it,
- * not from props — and every `set()` on it is written straight through to
- * this key. Without the backup/restore around that hydration, opening
- * someone else's share link would silently overwrite whatever draft room
- * the visitor already had going in their own browser. Backing the key up
- * first and restoring it right after means only the in-memory store (which
- * feeds the 3D view on this page) ever sees the shared room's data.
- */
-const DRAFT_STORAGE_KEY = "andoza-ai-room-draft";
-
-function withDraftBackup(mutate: () => void): void {
-  let backup: string | null = null;
-  try {
-    backup = localStorage.getItem(DRAFT_STORAGE_KEY);
-  } catch {
-    // Storage inaccessible (private mode, disabled cookies/storage) — no
-    // draft to protect either way.
-  }
-  mutate();
-  try {
-    if (backup !== null) localStorage.setItem(DRAFT_STORAGE_KEY, backup);
-    else localStorage.removeItem(DRAFT_STORAGE_KEY);
-  } catch {
-    // Best-effort restore only — never block rendering on this.
-  }
+// Frame the whole design on portrait screens as well as on desktop.
+function SharedCamera({ W, D, H }: { W: number; D: number; H: number }) {
+  const camera = useThree(s => s.camera);
+  const aspect = useThree(s => s.size.width / Math.max(1, s.size.height));
+  const distance = fitRoomDistance({ W, D, H }, 45, aspect);
+  const [near, far] = roomFogRange({ W, D, H }, 45, aspect, false);
+  useLayoutEffect(() => {
+    camera.position.set(W, Math.hypot(W, D) * 0.85, D).setLength(distance);
+    camera.position.y += H / 2;
+    camera.lookAt(0, H / 2, 0);
+    camera.far = Math.max(60, far * 2);
+    camera.updateProjectionMatrix();
+  }, [W, D, H, camera, distance, far]);
+  return <fog attach="fog" args={["#cfd8e3", near, far]} />;
 }
 
 function CenteredMessage({ title, subtitle, loading = false }: { title: string; subtitle?: string; loading?: boolean }) {
@@ -76,7 +61,8 @@ function CenteredMessage({ title, subtitle, loading = false }: { title: string; 
 export default function SharedRoomPage() {
   const { t } = useTranslation();
   const { token } = useParams<{ token: string }>();
-  const [hydrated, setHydrated] = useState(false);
+  const [hydrated, setHydrated] = useState<PublicRoom>();
+  const [failedModel, setFailedModel] = useState(false);
 
   // This page is outside AppShell, which is what normally applies the theme.
   useAppThemeAttribute();
@@ -86,27 +72,28 @@ export default function SharedRoomPage() {
     queryFn: () => getPublicRoom(token!),
     enabled: !!token,
     retry: false,
+    gcTime: 0,
+    staleTime: 0,
   });
 
-  // Populate the shared room into the store once its data arrives — same
-  // loadRoom + loadDraftState pair StudioPage uses to restore a saved room,
-  // just without ever calling any of the mutating store actions afterwards
-  // (no save button, no design panel wired up on this page at all).
-  useEffect(() => {
-    if (!data) return;
-    withDraftBackup(() => {
-      const store = useRoomStore.getState();
-      store.resetRoom();
-      store.loadRoom({
-        name: data.name,
-        ceiling_h: data.ceiling_h,
-        geometry: data.geometry as Parameters<typeof store.loadRoom>[0]["geometry"],
-        surfaces: data.surfaces,
-      });
-      store.loadDraftState(data.state ?? {});
-    });
-    setHydrated(true);
-  }, [data]);
+  const needsCatalog = !!data && !isError && needsSharedCatalog(data);
+  const catalog = useQuery({
+    queryKey: ["catalog-furniture", "all"],
+    queryFn: () => listAllCatalogFurniture({ has_model: true }),
+    enabled: needsCatalog,
+    staleTime: 60_000,
+    retry: 1,
+  });
+  const waitingForCatalog = needsCatalog && catalog.isPending && !catalog.isPaused;
+  const rows = catalog.data;
+  const models = useMemo(() => data ? sharedModels(data, rows ?? []) : [], [data, rows]);
+  useLayoutEffect(() => {
+    if (!data || isError || waitingForCatalog) return;
+    const restore = enterSharedRoom(data, rows ?? []);
+    setHydrated(data);
+    setFailedModel(false);
+    return restore;
+  }, [data, isError, rows, waitingForCatalog]);
 
   const geometry = useRoomStore((s) => s.geometry);
   const designState = useRoomStore((s) => s.designState);
@@ -125,8 +112,7 @@ export default function SharedRoomPage() {
   // Synthetic Room for RoomScene — mirrors StudioPage's localRoom memo (only
   // .length/.width/.ceiling_height are actually read by RoomScene).
   const room = useMemo<Room>(() => {
-    const wallA = geometry.walls.find((w) => w.id === "A");
-    const wallB = geometry.walls.find((w) => w.id === "B");
+    const { W, D } = roomExtents(geometry);
     return {
       id: "shared",
       apartment_id: "shared",
@@ -134,8 +120,8 @@ export default function SharedRoomPage() {
       room_type: effectiveRoomType(null, roomName) ?? null,
       area: 0,
       ceiling_height: ceilingHeight / 1000,
-      width: (wallB?.length ?? 3000) / 1000,
-      length: (wallA?.length ?? 4000) / 1000,
+      width: D,
+      length: W,
       num_doors: 0,
       num_windows: 0,
       has_balcony: false,
@@ -154,7 +140,7 @@ export default function SharedRoomPage() {
     );
   }
 
-  if (isLoading || !hydrated) {
+  if (isLoading || !data || hydrated !== data || waitingForCatalog) {
     return <CenteredMessage title={t("share.loading")} loading />;
   }
 
@@ -192,7 +178,7 @@ export default function SharedRoomPage() {
           dpr={[1, 2]}
         >
           <StudioBasisSupport />
-          <fog attach="fog" args={["#cfd8e3", 14, 32]} />
+          <SharedCamera W={W} D={D} H={H} />
           <Suspense fallback={null}>
             <SceneLighting width={W} depth={D} height={H} geometry={geometry} highQuality={highQuality3d} sun={sun} />
             <BrandedSky sun={sun} />
@@ -207,18 +193,24 @@ export default function SharedRoomPage() {
               lightsOn
               cutaway="off"
             />
-            <FurnitureModels />
+            {models.map(({ item, url }) => url && (
+              <ModelErrorBoundary key={item.id} resetKey={url} fallback={null} onError={() => setFailedModel(true)}>
+                <Suspense fallback={null}>
+                  <FurnitureItem item={item} />
+                </Suspense>
+              </ModelErrorBoundary>
+            ))}
             <PlacedLights roomW={W} roomD={D} roomH={H} lightsOn highQuality={highQuality3d} />
             <OrbitControls
               makeDefault
-              target={[0, H * 0.4, 0]}
+              target={[0, H / 2, 0]}
               enableDamping
               dampingFactor={0.08}
               enablePan
               screenSpacePanning
               zoomToCursor
               minDistance={0.5}
-              maxDistance={Math.max(W, D) * 4 + 6}
+              maxDistance={Math.max(W, D, H) * 8 + 6}
               maxPolarAngle={Math.PI * 0.49}
               // Same touch gestures the studio uses: one finger turns, two
               // pinch-zoom and drag, three drag.
@@ -230,7 +222,7 @@ export default function SharedRoomPage() {
 
         <div className="pointer-events-none absolute inset-x-0 bottom-3 z-10 flex justify-center px-3 sm:bottom-4">
           <span className="rounded-full border border-line bg-card/90 px-4 py-1.5 text-[11px] font-semibold text-ink-muted shadow-panel backdrop-blur-xl">
-            {t("share.credit")}
+            {failedModel || models.some(model => !model.url) ? t("share.partialModels") : t("share.credit")}
           </span>
         </div>
       </main>

@@ -619,6 +619,18 @@ body:has(.studio-no-select):has([role="dialog"]:not([aria-hidden="true"]), [data
 .opening-panel[data-level="0"] { max-height: max(168px, 25dvh); }
 .opening-panel[data-level="1"] { max-height: max(220px, 45dvh); }
 .opening-panel[data-level="2"] { max-height: 85dvh; }
+/* Landscape phones have too little vertical space for the opening preview,
+   steppers, validation and footer stacked above one another. */
+@media (min-width: 640px) and (max-width: 1023px) and (max-height: 500px) {
+  .opening-panel.studio-dock:not(.pointer-events-none) {
+    inset: 66px 8px auto auto;
+    width: min(45vw, 408px);
+    max-height: calc(100dvh - 74px);
+    border-radius: 18px;
+  }
+  .opening-panel .opening-resize { display: none; }
+  .opening-panel h2 { max-width: none; }
+}
 @media (min-width: 1024px) {
   .studio-dock.studio-panel:not(.pointer-events-none) {
     inset: 78px 16px auto auto;

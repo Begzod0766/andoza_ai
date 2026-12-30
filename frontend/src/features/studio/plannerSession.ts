@@ -27,6 +27,7 @@ export function plannerSession(s: Room) {
   if (s.roomType === 'hammom' || s.roomType === 'oshxona') solid.push(...riserKeepClear(geometry, riser))
   const overhead: PlannerInput['overhead'] = []
   const items: PlannerItem[] = []
+  const attached: string[] = []
   const pinned = new Set<string>()
   const measured = new Map<string, ReturnType<typeof measuredFootprints.get>>()
   // Measure every visible instance, including tabletop children and wall/ceiling obstacles.
@@ -59,8 +60,9 @@ export function plannerSession(s: Room) {
   const builtIn = new Set<string>()
   for (const b of boxes) {
     const { f, row, w, d } = b
-    if (f.tabletop) continue
     const name = b.name || f.name || i18n.t('ai.qism_mebel')
+    if (f.tabletop || b.hung) attached.push(name)
+    if (f.tabletop) continue
     const role = /gilam|rug|carpet|kovrolin/i.test(row?.category ?? '') ? 'rug'
       : isKitchenSet(name) ? 'kitchen_set' : placementRole(b.role ?? inferRole(row?.category, name), name)
     const rect = { x: b.x / 1000, z: b.y / 1000, rotation: b.rotation, w, d }
@@ -143,5 +145,5 @@ export function plannerSession(s: Room) {
       now.ceilingHeight === s.ceilingHeight && now.plumbingRiser === s.plumbingRiser && now.designState === s.designState &&
       JSON.stringify(placementGeometry(now)) === JSON.stringify(geometry)
   }
-  return { input, model, pinned, current, project }
+  return { input, model, pinned, current, project, attached }
 }

@@ -26,7 +26,7 @@ from app.models.apartment import Apartment
 from app.models.electrical import RoomElectrical
 from app.models.furniture import Furniture
 from app.models.material import Material
-from app.models.store import material_approved, material_live
+from app.models.store import QA_MOBILE_MODEL_ID, material_approved, material_live
 from app.models.norm import Norm
 from app.models.room import Room
 from app.schemas.estimate import EstimateResponse
@@ -98,7 +98,9 @@ async def _load_all_furniture(db: DbSession) -> list[dict]:
     """Return [{id, name_uz, category, footprint_w, footprint_d, price_uzs, styles}] for all active
     furniture the agent can place, i.e. that has a 3-D model (see _run_design)."""
     result = await db.execute(
-        select(Furniture).where(Furniture.is_active.is_(True), Furniture.glb_key.is_not(None))
+        select(Furniture).where(
+            Furniture.is_active.is_(True), Furniture.glb_key.is_not(None), Furniture.id != QA_MOBILE_MODEL_ID,
+        )
     )
     return [
         {
@@ -267,7 +269,9 @@ async def load_design_inputs(
     # Only pieces with a 3-D model: a shop listing without one (a photo-only demo
     # product, an entry whose GLB is not uploaded yet) cannot be placed in the studio.
     result = await db.execute(
-        select(Furniture).where(Furniture.is_active.is_(True), Furniture.glb_key.is_not(None))
+        select(Furniture).where(
+            Furniture.is_active.is_(True), Furniture.glb_key.is_not(None), Furniture.id != QA_MOBILE_MODEL_ID,
+        )
     )
     furniture = [
         {

@@ -108,3 +108,38 @@ def test_studio_can_still_use_samples(client, db, path):
     sent = [_compiled(call.args[0]) for call in db.execute.call_args_list]
     assert len(sent) == 2
     assert all("stores.is_demo" not in sql and "price_estimated is false" not in sql for sql in sent)
+
+
+def test_studio_and_estimate_materials_exclude_fixtures_without_hiding_reference_prices():
+    """Execute the actual Studio/estimate predicate against active, approved inventory."""
+    from sqlalchemy import create_engine, select
+
+    from app.models.material import Material
+    from app.models.store import MISFILED_FLOOR_ID, QA_SOCKET_ID, QA_STORES, material_approved, material_live
+
+    engine = create_engine("sqlite://")
+    with engine.begin() as db:
+        db.exec_driver_sql("CREATE TABLE stores (id TEXT, is_active BOOLEAN, is_demo BOOLEAN)")
+        db.exec_driver_sql(
+            "CREATE TABLE materials (id TEXT, store_id TEXT, category TEXT, name_uz TEXT, "
+            "is_active BOOLEAN, status TEXT)"
+        )
+        shop, demo = uuid.uuid4(), uuid.uuid4()
+        db.exec_driver_sql("INSERT INTO stores VALUES (?, 1, ?)", [
+            (shop.hex, 0), (demo.hex, 1), (QA_STORES[0].hex, 0),
+        ])
+        regular, sample, admin = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+        db.exec_driver_sql("INSERT INTO materials VALUES (?, ?, ?, ?, 1, 'approved')", [
+            (QA_SOCKET_ID.hex, shop.hex, "elektr", "Test Socket"),
+            (MISFILED_FLOOR_ID.hex, shop.hex, "plitka", "parket obichniy (linoleum)"),
+            (regular.hex, shop.hex, "elektr", "Socket"),
+            (sample.hex, demo.hex, "plitka", "Kafel"),
+            (admin.hex, None, "plitka", "Admin"),
+            (uuid.uuid4().hex, QA_STORES[0].hex, "elektr", "Test fixture"),
+        ])
+        query = select(Material.id).where(material_live())
+        assert set(db.scalars(query)) == {regular, sample, admin}
+        # A forced pick in an old room must not override the live socket price either.
+        assert not db.scalar(select(Material.id).where(material_approved(), Material.id == QA_SOCKET_ID))
+        db.exec_driver_sql("UPDATE materials SET name_uz='Kafel' WHERE id=?", (MISFILED_FLOOR_ID.hex,))
+        assert MISFILED_FLOOR_ID in db.scalars(query).all()

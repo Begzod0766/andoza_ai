@@ -95,7 +95,9 @@ export function SpacePlanner({ back, close, apply }: { back(): void; close(): vo
           <button type="button" className="mt-2 block min-h-11 font-bold text-blue-700" onClick={recalculate}>{t('planner.retry')}</button>
         </div> : !result ? <p role="status" className="py-12 text-center text-sm text-slate-600">{t('planner.busy')}</p>
         : result.issue ? <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 text-sm leading-6" role="status">
-          {t(('planner.' + result.issue) as 'planner.fit', { item: result.item, cm: result.cm })}
+          {result.issue === 'fit' && items.some(i => i.locked && i.name === result.item)
+            ? t('planner.fixedFit', { item: result.item })
+            : t(('planner.' + result.issue) as 'planner.fit', { item: result.item, cm: result.cm })}
           {result.issue === 'fit' && !!result.cm && ' ' + t('planner.short', { cm: result.cm })}
           <button type="button" onClick={back} className="mt-2 flex min-h-11 items-center gap-2 font-bold text-blue-700"><ArrowLeft size={16} />{t('ai.builder_title')}</button>
         </div> : choice && <>
@@ -133,6 +135,8 @@ export function SpacePlanner({ back, close, apply }: { back(): void; close(): vo
           <div>
             <h3 className="text-sm font-bold">{t('planner.objects', { n: items.length })}</h3>
             <p className="mt-0.5 text-xs leading-5 text-slate-600">{t('planner.pinHint')}</p>
+            {!!session.attached?.length && <p className="text-xs leading-5 text-slate-600">{t('planner.excluded', { names: session.attached.join(', ') })}</p>}
+            {items.some(i => i.locked) && <p className="text-xs leading-5 text-slate-600">{t('planner.fixedHelp')}</p>}
 
           </div>
           <ol className="divide-y divide-slate-100">

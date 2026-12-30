@@ -79,7 +79,7 @@ import { FirstFrame, OrbitZoomLimit, ViewAspect } from "./canvasProbes";
 import { applyUniformZoom, roomFogRange } from "@/lib/orbitZoom";
 import { isRoomVisible, toggleRoomFocus, siblingMarkTap } from "@/lib/roomFocus";
 import { useWallFocusStore } from "@/store/wallFocusStore";
-import { useCameraGoal } from "./useCameraGoal";
+import { cameraOutline, useCameraGoal } from "./useCameraGoal";
 import { MoveRoomsLayer } from "./MoveRoomsLayer";
 import { useMoveModeCamera } from "./useMoveModeCamera";
 import { useMoveRooms } from "./useMoveRooms";
@@ -365,9 +365,10 @@ export function ThreeDCanvasScene({
   // A wall chip press aims the camera at that wall until the next framing request
   // (useCameraGoal); a wall tapped in the view only selects it.
   const wallIds = useMemo(() => geometry.walls.map((w) => w.id), [geometry.walls]);
+  const cameraVertices = useMemo(() => cameraOutline(geometry), [geometry]);
   const framedGoal = useCameraGoal({
     framedCam, framedKey: framedCamKey, presetVersion,
-    vertices: geometry.vertices, wallIds, height: H, fovDeg: CAMERA_FOV, aspect: viewAspect,
+    vertices: cameraVertices, wallIds, height: H, fovDeg: CAMERA_FOV, aspect: viewAspect,
   });
   const cameraGoal = useMoveModeCamera({
     room, H, moveMode, flatBoxes, flatBoxesRef, cameraRef, controlsRef, framedCam, framedGoal, viewAspect,
@@ -751,7 +752,7 @@ export function ThreeDCanvasScene({
             them unreachable. While one room is focused the others are hidden,
             so it goes back to fitting that room alone. */}
         {/* The lock: while it is on, nothing in the scene takes a tap. */}
-        <ViewLockGate />
+        <ViewLockGate preview={panorama || cameraStation != null} />
         <CameraRefBridge cameraRef={cameraRef} />
         <MoveRoomsLayer moveRooms={moveRooms} resizeRoom={resizeRoom} flatBoxes={flatBoxes} H={H} />
         {/* Keeps the view still when a tapped neighbour becomes the open room. */}

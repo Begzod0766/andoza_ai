@@ -24,6 +24,10 @@ import { useRoomStore } from '@/store/roomStore'
 import type { PlacedLight } from '@/store/roomStore'
 import { LightSymbol } from '@/lib/catalogIcons'
 import { ShopPickList } from '@/components/studio/design-panel/ShopPickList'
+import { LightActions } from './LightActions'
+import { showToast } from '@/components/ui/Toast'
+import { placementGeometry } from '@/features/studio/nextFurnitureSpot'
+import { wallLightSpot } from '@/lib/wallLightSpot'
 import { nextLightPositionMm } from '@/lib/placement'
 import { addFromCorner, catalogPick } from '@/features/studio/placeAt'
 import { catalogLamps } from '@/lib/furnitureRoomFit'
@@ -105,8 +109,16 @@ export function LightPanel({ selectedId, onSelect, armedType, onArm, planMode }:
       ...nextLightPositionMm(geometry, lights),
       ...(type.mount === 'wall' ? { wallId: 'A' as const } : {}),
     }
-    addLight(light)
-    select(light.id)
+    const safe = safeLight(light)
+    if (safe) { addLight(safe); select(safe.id) }
+  }
+
+  function safeLight(light: PlacedLight, wallId?: string) {
+    const type = lightType(light.type)
+    if (type.mount !== 'wall') return light
+    const spot = wallLightSpot(placementGeometry(useRoomStore.getState()), lights, light, type, ceilingHeight, wallId)
+    if (!spot) showToast({ variant: 'warning', title: t('studio.furn.no_wall_title', { name: t(type.nameKey) }) })
+    return spot
   }
 
   return (
@@ -191,12 +203,7 @@ export function LightPanel({ selectedId, onSelect, armedType, onArm, planMode }:
             {t('studio.light.in_room', { n: lights.length })}
           </p>
           {lights.length > 0 && (
-            <button
-              onClick={() => { clearLights(); select(null) }}
-              className="min-h-11 min-w-11 rounded-lg px-2 text-xs font-semibold text-red-600 hover:bg-red-50"
-            >
-              {t('studio.light.clear_all')}
-            </button>
+            <LightActions lights={lights} remove={() => { clearLights(); select(null) }} />
           )}
         </div>
 
@@ -245,7 +252,12 @@ export function LightPanel({ selectedId, onSelect, armedType, onArm, planMode }:
         <LightSettings
           light={selected}
           ceilingHeight={ceilingHeight}
-          onPatch={(patch) => updateLight(selected.id, patch)}
+          onPatch={patch => {
+            if ('wallId' in patch || 'wallHM' in patch) {
+              const safe = safeLight({ ...selected, ...patch }, patch.wallId ?? selected.wallId)
+              if (safe) updateLight(selected.id, safe)
+            } else updateLight(selected.id, patch)
+          }}
           onDelete={() => { removeLight(selected.id); select(null) }}
         />
       )}

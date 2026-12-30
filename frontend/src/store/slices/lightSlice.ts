@@ -9,6 +9,7 @@ export interface LightSlice {
   updateLight(id: string, patch: Partial<Omit<PlacedLight, 'id'>>): void
   moveLight(id: string, xMm: number, zMm: number): void
   removeLight(id: string): void
+  setLightsOff(off: boolean): void
   clearLights(): void
   /** The scan's lights (lib/scanLights) in place of the ones it placed before; the user's own stay. */
   setScanLights(lights: PlacedLight[]): void
@@ -42,6 +43,10 @@ export const createLightSlice: StateCreator<
 
   removeLight(id) {
     set((state) => ({ lights: state.lights.filter((l) => l.id !== id), isDirty: true }))
+  },
+
+  setLightsOff(off) {
+    set(state => ({ lights: state.lights.map(l => ({ ...l, off })), isDirty: true }))
   },
 
   clearLights() {

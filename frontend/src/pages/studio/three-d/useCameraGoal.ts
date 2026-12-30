@@ -4,7 +4,18 @@ import { wallFraming } from "@/lib/wallFraming";
 import { wallDefsFromVertices } from "@/lib/wallDefsFromVertices";
 import { pickSideWalls, topViewFraming } from "@/lib/viewPresets";
 
+import type { RoomGeometry } from "@/store/roomStore";
+import { rendersAsAbcdRectangle } from "@/lib/borrowedOpenings";
+
 type Vec3 = [number, number, number];
+
+/** A wizard rectangle can have no vertices until the first reload, or an old
+ * outline after a wall edit. Use the same four walls that RoomShell draws. */
+export function cameraOutline(geometry: RoomGeometry): RoomGeometry["vertices"] {
+  if (!rendersAsAbcdRectangle(geometry)) return geometry.vertices;
+  const [{ length: width }, { length: depth }] = geometry.walls;
+  return [[0, 0], [width, 0], [width, depth], [0, depth]];
+}
 
 /**
  * Where CameraAnimator should take the camera: the room's (or the flat's) framing, or —

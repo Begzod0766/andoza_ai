@@ -37,7 +37,7 @@ describe('revoking a share link', () => {
       </QueryClientProvider>,
     )
     fireEvent.click(await screen.findByRole('button', { name: 'Share' }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Revoke' }))
     await waitFor(() => expect(confirm).toHaveBeenCalled())
     expect(confirm.mock.calls[0][0]).toMatchObject({ confirmLabel: 'Revoke', cancelLabel: 'Keep it' })
   })

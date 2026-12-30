@@ -144,3 +144,21 @@ async def test_thumbnail_upload_keeps_updated_at(world):
         row = (await db.execute(select(Room.updated_at, Room.thumbnail_key).where(Room.id == ids["room"]))).one()
     assert row.thumbnail_key is not None
     assert row.updated_at == ids["stamp"]
+
+
+async def test_sharing_and_revoking_preserve_the_guarded_design_revision(world):
+    from app.routers.room_share import create_share_link, revoke_share_link
+
+    Session, ids = world
+    for operation in (create_share_link, revoke_share_link):
+        async with Session() as db:
+            await operation(ids["room"], ids["user"], db)
+            await db.commit()
+        async with Session() as db:
+            row = (await db.execute(
+                select(Room.updated_at, Room.share_token).where(Room.id == ids["room"])
+            )).one()
+            assert bool(row.share_token) == (operation is create_share_link)
+            assert row.updated_at == ids["stamp"]
+
+    assert await _save(Session, ids, "Renamed", None, None, 0) == "ok"

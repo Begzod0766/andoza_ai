@@ -132,20 +132,37 @@ def in_open_shop(item) -> ColumnElement[bool]:
     return item.store_id.is_(None) | item.store_id.in_(open_shops)
 
 
+# These fixtures are attached to otherwise live stores. Exclude only the
+# known SKUs, never a merchant or a name fragment.
+QA_SOCKET_ID = uuid.UUID("fff16953-170e-420a-8888-ee57ada28ce5")
+QA_MOBILE_MODEL_ID = uuid.UUID("bf344492-abf8-444c-9a14-fb7cd727e1f5")
+MISFILED_FLOOR_ID = uuid.UUID("731bafb6-4ba8-4e08-a4b7-51f00b869214")
+
+
 def material_approved() -> ColumnElement[bool]:
     """WHERE clause: a material an admin has approved (every admin and seed row is). Used
     where a material is looked up by id (a room's picked floor): a shop's tile whose price
     edit sent it back to review must not price anyone's room meanwhile."""
     from app.models.material import Material
 
-    return Material.status == "approved"
+    # The linoleum SKU was filed as tile. Once the seller corrects this
+    # particular listing, it is eligible again without a catalogue migration.
+    misfiled = (
+        (Material.id == MISFILED_FLOOR_ID)
+        & (Material.category == "plitka")
+        & (Material.name_uz == "parket obichniy (linoleum)")
+    )
+    return (Material.status == "approved") & (Material.id != QA_SOCKET_ID) & ~misfiled
 
 
 def material_live() -> ColumnElement[bool]:
     """WHERE clause for a material buyers may see: active, approved, in an open shop."""
     from app.models.material import Material
 
-    return Material.is_active.is_(True) & material_approved() & in_open_shop(Material)
+    return (
+        Material.is_active.is_(True) & material_approved() & in_open_shop(Material)
+        & (Material.store_id.is_(None) | Material.store_id.not_in(QA_STORES))
+    )
 
 
 # Legacy QA stores predate the demo marker. Use immutable ids, never a
@@ -177,6 +194,7 @@ def retail_furniture() -> ColumnElement[bool]:
         Furniture.is_active.is_(True)
         & (Furniture.status == "approved")
         & Furniture.price_estimated.is_(False)
+        & (Furniture.id != QA_MOBILE_MODEL_ID)
         & retail_item(Furniture)
     )
 
@@ -184,8 +202,4 @@ def retail_furniture() -> ColumnElement[bool]:
 def retail_material() -> ColumnElement[bool]:
     from app.models.material import Material
 
-    # QA socket belongs to a live store. Exclude just that SKU, including in old carts.
-    return (
-        Material.is_active.is_(True) & material_approved() & retail_item(Material)
-        & (Material.id != uuid.UUID("fff16953-170e-420a-8888-ee57ada28ce5"))
-    )
+    return Material.is_active.is_(True) & material_approved() & retail_item(Material)

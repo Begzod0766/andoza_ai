@@ -20,6 +20,9 @@ export function useStudioCamera({ setPresetVersion, setViewStage }: {
   const [cameraAspect, setCameraAspect] = useState<RenderAspect>(RENDER_ASPECTS[0]);
   /** Whether the camera button has its list open. */
   const [cameraListOpen, setCameraListOpen] = useState(false);
+  useEffect(() => {
+    if (cameraListOpen || panorama || cameraStation != null) useWallFocusStore.getState().setHovered(null);
+  }, [cameraListOpen, panorama, cameraStation]);
 
   /**
    * Stand at a camera — `null` for the 360 one, a number for a fixed station.

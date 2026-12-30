@@ -29,15 +29,16 @@ export type BuildingSmetaKey = "suvoq" | "shpatlyovka" | "grunt" | "plitka_yelim
 export const pickedSurfaceKey = (key: PickableSmetaKey) => `smeta:${key}`;
 
 /**
- * The shop products for one estimate line, as a pick list. Nothing at all when no shop
- * sells one: an empty heading would only promise a choice that is not there. Picking the
+ * The shop products for one estimate line. Optional rows disappear with no offers. A dedicated
+ * panel can request a fallback message so the user still understands the cost. Picking the
  * active product again clears the pick, and the line goes back to the cheapest product.
  *
  * Each product says what one unit of it is (a sheet's size, a piece's length, 2026-12-14 seller
  * ceiling materials) and shows its colour when it has one. `onPick` hears the product picked,
  * or null when the pick is cleared.
  */
-export function ShopPickList({ smetaKey, title, onPick }: {
+export function ShopPickList({ smetaKey, title, onPick, emptyMessage }: {
+  emptyMessage?: string;
   smetaKey: PickableSmetaKey;
   title: string;
   onPick?: (product: Material | null) => void;
@@ -47,13 +48,26 @@ export function ShopPickList({ smetaKey, title, onPick }: {
   const picked = useRoomStore((s) => s.surfaces[surfaceKey]);
   const applySurface = useRoomStore((s) => s.applySurface);
 
-  const { data: products = [] } = useQuery({
+  const { data: products = [], isPending, isError, refetch } = useQuery({
     queryKey: ["materials", "smeta_key", smetaKey],
     queryFn: () => getMaterials({ smeta_key: smetaKey, per_page: 20 }),
     staleTime: 10 * 60 * 1000,
   });
 
-  if (products.length === 0) return null;
+  if (!products.length) {
+    if (!emptyMessage) return null;
+    return (
+      <div className="space-y-1 text-sm text-ink-muted">
+        <p className="font-medium text-ink">{title}</p>
+        <p role="status">{isPending ? t("common.yuklanmoqda") : isError ? t("floorPanel.shopLoadFailed") : emptyMessage}</p>
+        {isError && (
+          <button type="button" className="min-h-11 font-semibold text-accent" onClick={() => void refetch()}>
+            {t("common.qayta_urinish")}
+          </button>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div>

@@ -48,7 +48,7 @@ function roughnessOf(m: Pick<Material, 'pbr_roughness'>): number | undefined {
  * The floor pattern for a picked shop floor product, or null when it brings no face to draw
  * (no photo; a tile with no size).
  *
- * A tile is laid like the ring's tiles (stack bond, fine joint), each slab the product's own
+ * A tile keeps the chosen bond and angle (default stack bond), each slab the product's own
  * size with its photo on it. A board whose photo is a patch of several planks with its real
  * size (`face_w_mm`/`face_h_mm`, a catalogue face) is laid as that patch, edge to edge with no
  * joint of its own, so the planks in the photo are the planks on the floor at their true width.
@@ -72,16 +72,18 @@ export function shopFloorPattern(
     const size = shopTileSizeMm(m)
     if (!size) return null
     const [short, long] = size
+    const layout = current?.id === 'brick_bond' || current?.id === TILE_PATTERN_ID ? current : null
     return {
-      id: TILE_PATTERN_ID,
+      id: layout?.id ?? TILE_PATTERN_ID,
       settings: {
+        rotationDeg: layout?.settings?.rotationDeg,
         plankLengthCm: long / 10,
         plankWidthCm: short / 10,
         textureUrl: url,
         textureRotation,
         baseColor: '#ffffff',
-        gapMm: 0.5,
-        bevelMm: 1.5,
+        gapMm: layout?.settings?.gapMm ?? 0.5,
+        bevelMm: layout?.settings?.bevelMm ?? 1.5,
         colorVariation: 0.12,
         roughness,
         shopMaterialId: m.id,

@@ -1,7 +1,8 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { render, screen, fireEvent } from '@testing-library/react'
+import { render, screen, fireEvent, within, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { useRoomStore } from '@/store/roomStore'
+import { ConfirmProvider } from '@/components/ui/ConfirmDialog'
 import { LightPanel } from './LightPanel'
 
 const getMaterials = vi.fn()
@@ -22,10 +23,29 @@ describe('LightPanel: shop fixtures for the selected light', () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     return render(
       <QueryClientProvider client={queryClient}>
-        <LightPanel selectedId="l1" />
+        <ConfirmProvider><LightPanel selectedId="l1" /></ConfirmProvider>
       </QueryClientProvider>,
     )
   }
+
+  it('switching all off retains every lamp and only a confirmed removal clears them', async () => {
+    renderPanel()
+    const count = () => useRoomStore.getState().lights.length
+    fireEvent.click(screen.getByRole('button', { name: 'Barcha chiroqlarni o‘chirish' }))
+    expect(useRoomStore.getState().lights[0].off).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: 'Barchasini yoqish' }))
+    expect(useRoomStore.getState().lights[0].off).toBe(false)
+    const remove = '1 ta chiroqni olib tashlash'
+    fireEvent.click(screen.getByRole('button', { name: remove }))
+    const dialog = await screen.findByRole('dialog')
+    expect(count()).toBe(1)
+    fireEvent.click(within(dialog).getByRole('button', { name: /Bekor/ }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(count()).toBe(1)
+    fireEvent.click(screen.getByRole('button', { name: remove }))
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: remove }))
+    await waitFor(() => expect(count()).toBe(0))
+  })
 
   it('keeps exact light data available without placing a fixture', () => {
     renderPanel()

@@ -54,6 +54,25 @@ describe('OpeningSheet', () => {
     expect(el('C', 'w1')!.sill_height).toBe(900)
   })
 
+  it('keeps the range visible and announces it for an invalid opening width', () => {
+    const scroll = vi.fn()
+    const old = HTMLElement.prototype.scrollIntoView
+    HTMLElement.prototype.scrollIntoView = scroll
+    try {
+      render(<OpeningSheet sel={{ wallId: 'C', elId: 'w1' }} onClose={() => {}} onMove={() => {}} />)
+      fireEvent.click(screen.getByRole('button', { name: /900 mm/ }))
+      const input = screen.getByRole('textbox')
+      scroll.mockClear()
+      fireEvent.change(input, { target: { value: '9000' } })
+      expect(input).toHaveAccessibleDescription('400–3000')
+      expect(scroll).toHaveBeenCalledWith({ block: 'nearest' })
+      fireEvent.keyDown(input, { key: 'Enter' })
+      expect(el('C', 'w1')!.width).toBe(900)
+    } finally {
+      HTMLElement.prototype.scrollIntoView = old
+    }
+  })
+
   it('a change is one undo step', () => {
     // History is a leading-edge throttle on Date.now(): step past the seed's own write first.
     vi.useFakeTimers({ toFake: ['Date'] })

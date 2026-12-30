@@ -13,6 +13,14 @@ const labels = (items: { label: string }[]) => items.map((i) => i.label)
 const ctx = (catalog: CatalogFurniture[], roomType?: string, panel?: () => void) => ({ catalog, uploads: [], roomType, onPick: () => {}, panel })
 
 describe('mebelRingItems', () => {
+  it('keeps estimated samples but omits QA uploads', () => {
+    const items = mebelRingItems('pol', ctx([
+      { ...row('a', 'mehmonxona'), price_estimated: true },
+      { ...row('b', 'mehmonxona', 'divan', 'QA Mobile'), studio_fixture: true },
+    ], 'mehmonxona'))
+    expect(labels(items)).toEqual(['Divan'])
+  })
+
   it('a room with its own pieces: those first, then «Boshqa xonalar»', () => {
     const items = mebelRingItems('pol', ctx([row('a', 'mehmonxona'), row('b', 'yotoqxona', 'krovat', 'Krovat')], 'mehmonxona'))
     expect(labels(items)).toEqual(['Divan', i18n.t('studio.radial.other_rooms')])

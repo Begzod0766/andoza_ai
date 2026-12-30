@@ -71,12 +71,7 @@
   white-space: nowrap;
 }
 .projects-stage { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 7px; color: rgb(var(--ink-muted)); font-size: .8125rem; }
-.projects-steps { padding: 0 18px 8px; gap: 12px; }
-.projects-steps p { color: rgb(var(--ink-muted)); font-size: .75rem; white-space: nowrap; }
-.projects-steps button { display: grid; place-items: center; flex: 1 1 0; min-width: 0; height: 44px; }
-.projects-steps button span { width: 100%; height: 4px; border-radius: 4px; background: rgb(var(--line)); }
-.projects-steps button[aria-pressed='true'] span { background: #5b83f2; }
-.projects-steps button:hover span { background: rgb(var(--ink-muted)); }
+.projects-steps { padding: 10px 18px 14px; gap: 12px; }
 .projects-list { padding: 16px; }
 .projects-heading { font-size: clamp(1.2rem, 2vw, 1.45rem); font-weight: 700; letter-spacing: -.035em; }
 .projects-search {

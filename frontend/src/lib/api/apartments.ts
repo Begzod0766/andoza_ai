@@ -16,6 +16,7 @@ export interface ApartmentRoom {
   id: string;
   name: string;
   floor_area: number | null;
+  room_type?: string | null;
   thumbnail_url?: string | null;
 }
 

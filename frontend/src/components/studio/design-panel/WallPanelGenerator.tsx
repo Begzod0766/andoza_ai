@@ -205,8 +205,8 @@ export function WallPanelGenerator({ targetWall }: { targetWall: WallTarget }) {
           <div className="p-3 bg-card-soft rounded-lg border border-line">
             <p className="text-xs text-ink-muted mb-0.5">{t("studio.dp.panels_per_wall")}</p>
             <p className="text-2xl font-bold text-ink leading-tight">
-              {getPanelCount()}
-              <span className="text-sm font-normal text-ink-muted ml-1">{t("studio.dp.pcs")}</span>
+              {getPanelCount()}{" "}
+              <span className="text-sm font-normal text-ink-muted">{t("studio.dp.pcs")}</span>
             </p>
             <p className="text-[10px] text-ink-muted mt-0.5">
               {(() => {

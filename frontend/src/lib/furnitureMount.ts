@@ -146,6 +146,9 @@ export function freeHangAlongMm(
   const w = wallOf(geometry, wallId)
   if (!w) return null
   const L = w.length * 1000
+  if (size.w * 1000 > L + 0.001) return null
+  const openings = geometry.walls.find(x => x.id === wallId)?.elements ?? []
+  const half = size.w * 500 + 50 // include the trim outside the opening
   const pieces = obstacles.map((o, i) => ({ ...o, id: String(i), name: '' }))
   const start = hungPose(geometry, wallId, alongMm, size)!.alongMm
   for (let k = 0; k * HANG_STEP_MM <= L; k++) {
@@ -154,6 +157,11 @@ export function freeHangAlongMm(
       if (want < 0 || want > L) continue
       const pose = hungPose(geometry, wallId, want, size)!
       if (pose.alongMm !== Math.round(want) && k > 0) continue
+      if (openings.some(e => {
+        const sill = e.type === 'deraza' ? e.sill_height : 0
+        return elevationMm < sill + e.height && elevationMm + size.h * 1000 > sill &&
+          pose.alongMm + half > e.position && pose.alongMm - half < e.position + e.width
+      })) continue
       if (clashingPieces(hungSolid(pose, size, elevationMm), pieces).length === 0) return pose.alongMm
     }
   }

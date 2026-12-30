@@ -19,7 +19,7 @@ from app.database import get_db
 from app.models.furniture import Furniture
 from app.models.material import Material
 from app.models.material_offer import MaterialOffer
-from app.models.store import Store, in_open_shop, material_live, retail_furniture, retail_material, retail_store
+from app.models.store import QA_MOBILE_MODEL_ID, Store, in_open_shop, material_live, retail_furniture, retail_material, retail_store
 from app.models.usta import Usta
 from app.schemas.catalog import FurnitureOut, ModelCreditOut, PaginatedFurniture, RegionOut, StoreOut
 from app.schemas.material import MaterialOut, PaginatedMaterials
@@ -64,7 +64,7 @@ async def list_materials(
 ) -> PaginatedMaterials:
     # v3: the surface filter and the tile/board fields joined the key and the payload.
     # v5: face_w_mm/face_h_mm and catalogue face files (texture_url) joined the payload.
-    cache_key = f"materials:v8:{int(studio)}:{category}:{store}:{q}:{smeta_key}:{surface}:{page}:{per_page}"
+    cache_key = f"materials:v9:{int(studio)}:{category}:{store}:{q}:{smeta_key}:{surface}:{page}:{per_page}"
     cached = await cache_get(cache_key)
     if cached is not None:
         return PaginatedMaterials.model_validate(cached)
@@ -170,6 +170,7 @@ def _furniture_out(request: Request, f: Furniture) -> FurnitureOut:
         name_uz=f.name_uz,
         price_uzs=f.price_uzs,
         price_estimated=bool(getattr(f, "price_estimated", False)),
+        studio_fixture=f.id == QA_MOBILE_MODEL_ID,
         glb_url=absolute_media_url(request, served_key(f.glb_key, f.glb_opt_key) if f.glb_key else None),
         thumbnail_url=absolute_media_url(request, f.thumbnail_key),
         footprint_w=f.footprint_w,
@@ -211,7 +212,7 @@ async def list_furniture(
     # plain-http request could pin http:// URLs on an https site and bring the
     # mixed-content breakage back for the TTL window.
     cache_key = (
-        f"furniture:v4:{request_base_url(request)}:"
+        f"furniture:v5:{request_base_url(request)}:"
         f"{category}:{room_type}:{q}:{store}:{int(has_model)}:{page}:{per_page}"
     )
     cached = await cache_get(cache_key)

@@ -33,7 +33,7 @@ export function ShopFloorPicker({ compact = false }: { compact?: boolean } = {})
     tile: "plitka",
   };
   const floorMaterialCategory = FLOOR_TYPE_TO_MATERIAL_CATEGORY[floorType];
-  const { data: floorProducts = [] } = useQuery({
+  const { data: floorProducts = [], isPending, isError, refetch } = useQuery({
     queryKey: ["materials", floorMaterialCategory, debouncedFloorQuery],
     queryFn: () => getMaterials(floorMaterialParams(floorMaterialCategory!, debouncedFloorQuery)),
     enabled: !!floorMaterialCategory,
@@ -64,9 +64,15 @@ export function ShopFloorPicker({ compact = false }: { compact?: boolean } = {})
         className="w-full min-h-11 px-3 py-2 mb-2 text-base border border-line rounded-card focus:outline-none focus:border-brand focus:ring-2 focus:ring-brand/30 transition-colors"
       />
       {floorProducts.length === 0 ? (
-        <p className="text-xs text-ink-muted">
-          {floorQuery ? t("studio.shared.topilmadi") : t("studio.dp.floor_shop_none")}
-        </p>
+        <div className="text-sm text-ink-muted" role="status">
+          {isPending ? t("common.yuklanmoqda") : isError ? t("floorPanel.shopLoadFailed")
+            : floorQuery ? t("studio.shared.topilmadi") : t("studio.dp.floor_shop_none")}
+          {isError && (
+            <button type="button" className="block min-h-11 font-semibold text-accent" onClick={() => void refetch()}>
+              {t("common.qayta_urinish")}
+            </button>
+          )}
+        </div>
       ) : (
         <>
           <div className="flex flex-col gap-2" role="listbox" aria-label={t("studio.dp.floor_material")}>
@@ -94,7 +100,10 @@ export function ShopFloorPicker({ compact = false }: { compact?: boolean } = {})
                   )}
                   <div className="min-w-0">
                     <p className="text-sm font-semibold text-ink truncate">{product.name_uz}</p>
-                    <p className="text-xs text-ink-muted">{t("common.price_per_unit", { price: product.price_uzs.toLocaleString(intlLocale()), unit: product.unit })}</p>
+                    <p className="text-xs text-ink-muted">
+                      {product.tile_w_mm && product.tile_h_mm ? `${product.tile_w_mm}×${product.tile_h_mm} ${t("studio.dp.unit_mm")} · ` : ""}
+                      {t("common.price_per_unit", { price: product.price_uzs.toLocaleString(intlLocale()), unit: product.unit })}
+                    </p>
                   </div>
                 </button>
               );

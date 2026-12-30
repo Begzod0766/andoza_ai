@@ -7,10 +7,12 @@ import { openingCentreOnWall, openingWallFrames } from '@/lib/openingFrames'
 import { useRoomStore } from '@/store/roomStore'
 
 export function openingFit(w: number, h: number, right: number, bottom: number, width: number, height: number, fov: number) {
-  const top = Math.min(76, h * 0.13)
-  const clearW = Math.max(w * 0.25, w - right)
-  const clearH = Math.max(h * 0.12, h - bottom - top)
-  const distance = Math.max(width / clearW, height / clearH) * h * 0.61 / Math.tan(fov * Math.PI / 360)
+  const top = Math.min(76, Math.max(0, h - bottom) * 0.35)
+  const clearW = Math.max(1, w - right)
+  const clearH = Math.max(1, h - bottom - top)
+  // Include the lining outside the cut-out and the sash projecting in front
+  // of it. Fitting only the hole cropped the frame on narrow screens.
+  const distance = Math.max((width + 0.16) / clearW, (height + 0.16) / clearH) * h * 0.61 / Math.tan(fov * Math.PI / 360)
   return { distance, x: right / 2, y: (bottom - top) / 2 }
 }
 
@@ -36,9 +38,14 @@ export function useOpeningFocus(ref: RefObject<OrbitControls | null>, sel: Openi
     const fit = () => {
       const box = c.domElement?.getBoundingClientRect()
       if (!box?.width || !box.height) return
+      // The canvas can be inset (desktop rail, embedded browser). Use the
+      // intersection with the panel, not the full panel size. offsetHeight
+      // excludes the slide-in transform and is stable during the animation.
       const side = panel.offsetWidth < box.width * 0.85
-      const { distance, x, y } = openingFit(box.width, box.height,
-        side ? panel.offsetWidth + 24 : 0, side ? 0 : panel.offsetHeight, el.width / 1000, el.height / 1000, camera.fov)
+      const right = side ? Math.max(0, box.right - panel.getBoundingClientRect().left + 8) : 0
+      const bottom = side ? 0 : Math.max(0, box.bottom - (window.innerHeight - panel.offsetHeight))
+      const { distance, x, y } = openingFit(box.width, box.height, right, bottom,
+        el.width / 1000, el.height / 1000, camera.fov)
       const depth = Math.max(c.minDistance, Math.min(distance, 2.2, c.maxDistance))
       c.enabled = false
       c.enableDamping = false

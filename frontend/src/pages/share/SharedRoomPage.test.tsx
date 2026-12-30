@@ -8,21 +8,26 @@ import { applyLanguage } from '@/i18n'
 import ru from '@/i18n/locales/ru.json'
 import en from '@/i18n/locales/en.json'
 
-// ─── Scope of this test file ───────────────────────────────────────────────
-//
-// Only the pre-Canvas branches (loading / not-found) are covered here.
-// The happy path mounts a react-three-fiber <Canvas>, which needs a real
-// WebGL context — jsdom's canvas.getContext() returns null, so three.js
-// throws constructing its WebGLRenderer without extensive mocking (canvas
-// context, RAF, ResizeObserver, ...). Every other Canvas/R3F page in this
-// repo (ThreeDPage.tsx and friends) has gone deliberately untested for the
-// exact same reason — skipping the happy-path render here follows that same
-// precedent rather than bolting on a one-off WebGL mock for this page alone.
+import { useRoomStore } from '@/store/roomStore'
+import { sharedModels } from './sharedRoomSession'
 
+// Replace WebGL alone. Verify the public room, the camera dimensions and the
+// same store/catalog input the renderer consumes before starting the GLBs.
+vi.mock('@react-three/fiber', () => ({ Canvas: () => <div data-testid="canvas" /> }))
+vi.mock('@react-three/drei', () => ({ OrbitControls: () => null }))
+vi.mock('@/components/studio/StudioBasisSupport', () => ({ StudioBasisSupport: () => null }))
+vi.mock('@/pages/studio/three-d/MultiTouchPan', () => ({ MultiTouchPan: () => null }))
+vi.mock('@/pages/studio/ThreeDPage', () => ({
+  RoomScene: () => null, SceneLighting: () => null, BrandedSky: () => null, PlacedLights: () => null,
+}))
+vi.mock('@/features/studio/StudioFurniture', () => ({ FurnitureItem: () => null }))
+
+const listAllCatalogFurniture = vi.fn()
 const getPublicRoom = vi.fn()
 
 vi.mock('@/lib/api', () => ({
   getPublicRoom: (...args: unknown[]) => getPublicRoom(...args),
+  listAllCatalogFurniture: (...args: unknown[]) => listAllCatalogFurniture(...args),
 }))
 
 function renderShared(token = 'tok123') {
@@ -42,6 +47,7 @@ function renderShared(token = 'tok123') {
 
 beforeEach(() => {
   getPublicRoom.mockClear()
+  listAllCatalogFurniture.mockClear()
 })
 afterEach(() => applyLanguage('uz'))
 
@@ -82,5 +88,74 @@ describe('SharedRoomPage (public read-only share link)', () => {
     renderShared('gone')
     expect(await screen.findByText(texts.notFoundTitle)).toBeInTheDocument()
     expect(screen.getByText(texts.notFoundSubtitle)).toBeInTheDocument()
+  })
+})
+
+
+describe('guest room hydration', () => {
+  it('shows all seven catalog items and keeps the server name, wall openings and height without touching the visitor’s draft', async () => {
+    const furniture = Array.from({ length: 7 }, (_, i) =>
+      ({ id: 'item' + i, furniture_id: 'model' + i, x: i * 500, y: 200, rotation: 0.4 }))
+    const rows = furniture.map(({ furniture_id }) => ({ id: furniture_id, glb_url: '/media/' + furniture_id + '.glb' }))
+    const room = {
+      name: 'QA Mehmonxona', ceiling_h: 3.2, surfaces: {},
+      geometry: { walls: ['A', 'B', 'C', 'D'].map((id, i) => ({
+        id, length: i % 2 ? 3.5 : 5.08,
+        elements: i ? [] : [{ type: 'door', width: 0.9, height: 2.1, position: 0.4 }],
+      })) },
+      state: { furniture, lights: [{ id: 'chandelier' }] },
+    }
+    getPublicRoom.mockResolvedValue(room)
+    listAllCatalogFurniture.mockResolvedValue(rows)
+    useRoomStore.setState({ name: 'Unfinished private draft', ceilingHeight: 2450, isDirty: true })
+    const original = useRoomStore.getState()
+    const previousHistory = useRoomStore.temporal.getState()
+    const key = 'andoza-ai-room-draft'
+    const draft = localStorage.getItem(key)
+    const page = renderShared()
+    expect(await screen.findByRole('heading', { name: room.name })).toBeInTheDocument()
+    expect(listAllCatalogFurniture).toHaveBeenCalledWith({ has_model: true })
+    expect(screen.getByTestId('canvas')).toBeInTheDocument()
+    const guest = useRoomStore.getState()
+    expect(guest.ceilingHeight).toBe(3200)
+    expect(guest.geometry.walls[0].length).toBe(5080)
+    expect(guest.geometry.walls[0].elements).toHaveLength(1)
+    expect(guest.furniture).toEqual(furniture)
+    expect(guest.lights).toEqual(room.state.lights)
+    expect(sharedModels(room, guest.catalogFurniture).map(model => model.url)).toEqual(rows.map(row => row.glb_url))
+    expect(localStorage.getItem(key)).toBe(draft)
+    localStorage.setItem(key, 'new draft saved in another tab')
+    page.unmount()
+    expect(useRoomStore.getState()).toEqual(original)
+    expect(useRoomStore.temporal.getState()).toEqual(previousHistory)
+    expect(localStorage.getItem(key)).toBe('new draft saved in another tab')
+    useRoomStore.getState().resetRoom()
+    expect(localStorage.getItem(key)).not.toBe('new draft saved in another tab')
+  })
+
+  it('shows the remaining scene with a warning if a private or withdrawn model is unavailable', async () => {
+    const room = {
+      name: 'Sinov', geometry: null, ceiling_h: 3, surfaces: null,
+      state: {
+        furniture: [{ id: 'p', furniture_id: 'private-model' }, { id: 'q', furniture_id: 'couch_84' }],
+        userFurniture: [{ id: 'private-model', modelPath: 'https://invalid.example/m.glb' }],
+      },
+    }
+    getPublicRoom.mockResolvedValue(room)
+    listAllCatalogFurniture.mockResolvedValue([])
+    renderShared()
+    expect(await screen.findByText(/Ayrim 3D/)).toBeInTheDocument()
+    expect(screen.getByTestId('canvas')).toBeInTheDocument()
+    expect(useRoomStore.getState().userFurniture).toEqual([])
+    const models = sharedModels(room, [])
+    expect(models[0].url).toBeUndefined()
+    expect(models[1].url).toMatch(/^\/models\//)
+  })
+
+  it('does not wait for the catalog on a built-in-only or empty scene', async () => {
+    getPublicRoom.mockResolvedValue({ name: 'Zal', state: { furniture: [{ id: 'p', furniture_id: 'couch_84' }] } })
+    renderShared()
+    expect(await screen.findByTestId('canvas')).toBeInTheDocument()
+    expect(listAllCatalogFurniture).not.toHaveBeenCalled()
   })
 })

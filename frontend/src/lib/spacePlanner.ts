@@ -264,13 +264,13 @@ export function planSpace(input: PlannerInput): PlannerResult {
   // Prefer a different main wall or seating zone over a different lamp or a small nudge.
   valid.sort((a, b) => b.score - a.score)
   const best: State[] = []
-  for (const threshold of [1.1, 0.62, 0.3]) {
+  for (const threshold of [1.1, 0.62, 0.5]) {
     for (const s of valid) {
       if (best.length >= 3) break
       if (!best.every(b => different(s, b, threshold))) continue
       // Prioritize cohesive groups. Keep less ideal but valid fits as a last choice in tight rooms.
-      if (threshold > 0.3 && s.score < valid[0].score - 4) continue
-      if (main >= 0 && threshold > 0.3 && !best.every(b => mainChange(s, b, main, threshold))) continue
+      if (threshold > 0.5 && s.score < valid[0].score - 4) continue
+      if (main >= 0 && !best.every(b => mainChange(s, b, main, threshold))) continue
       best.push(s)
     }
   }

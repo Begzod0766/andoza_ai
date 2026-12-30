@@ -7,7 +7,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { useRoomStore } from "@/store/roomStore";
 import type { Backsplash, RoomGeometry } from "@/store/types";
-import type { Material } from "@/lib/api/materials";
+import { getMaterials, type Material } from "@/lib/api/materials";
 import { TileWorkPicks } from "./TileWorkPicks";
 import { BacksplashControls } from "./BacksplashControls";
 import { unitSize } from "./ShopPickList";
@@ -47,6 +47,16 @@ beforeEach(() => {
 });
 
 describe("Tile work: the shops' adhesive and grout", () => {
+  it("explains the fallback for empty lines and lets the user retry a failed load", async () => {
+    vi.mocked(getMaterials).mockResolvedValueOnce([]).mockRejectedValueOnce(new Error("offline"));
+    wrap(<TileWorkPicks />);
+    expect(screen.getAllByText("Yuklanmoqda...")).toHaveLength(2);
+    expect(await screen.findByText(/me’yor bo‘yicha taxminiy/)).toBeInTheDocument();
+    expect(await screen.findByText(/Mahsulotlarni yuklab/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Qayta urinish" }));
+    expect(await screen.findByRole("option", { name: /Ceresit CE40/ })).toBeInTheDocument();
+  });
+
   it("lists each with its pack, consumption, price and shop", async () => {
     wrap(<TileWorkPicks />);
     const glue = await screen.findByRole("option", { name: /Ceresit CM11/ });

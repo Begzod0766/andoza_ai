@@ -54,8 +54,9 @@ export interface MebelRingContext {
  *  ring then shows no «Mebel» at all. */
 /** Catalog rows as ring buttons, `room` keying them; same-named pieces told apart by a size tag (prod QA #453). */
 function catalogItems(pieces: readonly CatalogFurniture[], room: string, onPick: (pick: MebelPick) => void): RadialItem[] {
-  const tags = distinctTags(pieces, (f) => f.name_uz)
-  return pieces.map((f, i) => ({
+  const offered = pieces.filter((f) => !f.studio_fixture)
+  const tags = distinctTags(offered, (f) => f.name_uz)
+  return offered.map((f, i) => ({
     key: `mebel:${room}:${f.id}`,
     label: f.name_uz,
     ...(tags[i] ? { tag: tags[i] } : {}),

@@ -1,6 +1,7 @@
 import { useDismissSwipe, MenuBackdrop } from "@/components/studio/StudioDismiss"
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { currentUserId, isOfflineError, trackRoomSaved } from "./roomSaving";
+import { useRoomShare } from "./useRoomShare";
 import { saveRoomDesign } from "./saveRoomDesign";
 import { useViewLockStore } from "@/store/viewLockStore";
 import { riserToSave } from "@/lib/plumbingRuns";
@@ -25,7 +26,6 @@ import { Ruler } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   getRoom, getDraftRoom, createApartment, createRoom, updateRoom, deleteRoom,
-  createShareLink, revokeShareLink,
   getRooms,
 } from "@/lib/api";
 import type { Room } from "@/lib/api";
@@ -214,7 +214,7 @@ export default function StudioPage() {
     if (steps.length === 0) return;
     tourShownRef.current = true;
     setMenuOpen(false);
-    setSharePopoverOpen(false);
+    closeShare();
     setTourSteps(steps);
   };
   const tourOpen = tourSteps !== null;
@@ -225,68 +225,11 @@ export default function StudioPage() {
     setTourStep(null);
   };
 
-  // "Ulashish" (Share) — a room-level action like Save, hence living in the
-  // kebab menu rather than a new 3D-view-specific toolbar button. A small
-  // inline popover next to the menu (not a whole sheet component) mirrors
-  // the screenshot button's flash-state convention below for the copy
-  // feedback, and RoomSettingsSheet's confirm-before-destructive-action
-  // pattern for revoke.
-  const [sharePopoverOpen, setSharePopoverOpen] = useState(false);
-  const shareSwipe = useDismissSwipe(() => setSharePopoverOpen(false))
-  const [shareToken, setShareToken] = useState<string | null>(null);
-  const [shareBusy, setShareBusy] = useState(false);
-  const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'error'>('idle');
-  const copyResetRef = useRef<number | null>(null);
   const { toast } = useToast();
   const confirm = useConfirm();
-
-  function flashCopyStatus(status: 'copied' | 'error') {
-    setCopyStatus(status);
-    if (copyResetRef.current != null) window.clearTimeout(copyResetRef.current);
-    copyResetRef.current = window.setTimeout(() => setCopyStatus('idle'), 1500);
-  }
-
-  async function handleShareClick() {
-    setMenuOpen(false);
-    setSharePopoverOpen(true);
-    if (shareToken || shareBusy) return;
-    setShareBusy(true);
-    try {
-      const res = await createShareLink(room.id);
-      setShareToken(res.share_token);
-    } catch (err) {
-      toast({ variant: 'error', title: t('studio.page.havola_yaratilmadi'), description: err instanceof Error ? err.message : undefined });
-      setSharePopoverOpen(false);
-    } finally {
-      setShareBusy(false);
-    }
-  }
-
-  function buildShareUrl(token: string): string {
-    return `${window.location.origin}/share/${token}`;
-  }
-
-  async function handleCopyShareLink() {
-    if (!shareToken) return;
-    try {
-      await navigator.clipboard.writeText(buildShareUrl(shareToken));
-      flashCopyStatus('copied');
-    } catch {
-      flashCopyStatus('error');
-    }
-  }
-
-  async function handleRevokeShareLink() {
-    if (!shareToken) return;
-    if (!(await confirm({ title: t('studio.page.havola_bekor_sarlavha'), description: t('studio.page.havola_bekor_matn'), confirmLabel: t('studio.page.havola_bekor'), cancelLabel: t('studio.page.qoldirish'), destructive: true }))) return;
-    try {
-      await revokeShareLink(room.id);
-      setShareToken(null);
-      setSharePopoverOpen(false);
-    } catch (err) {
-      toast({ variant: 'error', title: t('studio.page.havola_bekor_xato'), description: err instanceof Error ? err.message : undefined });
-    }
-  }
+  const { open: sharePopoverOpen, url: shareUrl, openShare, closeShare, copyShare, copyStatus, revokeShare } =
+    useRoomShare(roomId, handleSave);
+  const shareSwipe = useDismissSwipe(closeShare);
 
   // Focus management for the share popover: move focus into it (its close
   // button) on open, close on Escape or an outside click, and restore focus
@@ -300,12 +243,14 @@ export default function StudioPage() {
       function onKeyDown(e: KeyboardEvent) {
         if (e.key === 'Escape') {
           e.preventDefault();
-          setSharePopoverOpen(false);
+          closeShare();
         }
       }
       function onPointerDown(e: MouseEvent) {
+        // A portalled confirmation is above the popover, not an outside click.
+        if (e.target instanceof Element && e.target.closest('[role="dialog"]')) return;
         if (sharePopoverRef.current && !sharePopoverRef.current.contains(e.target as Node)) {
-          setSharePopoverOpen(false);
+          closeShare();
         }
       }
       document.addEventListener('keydown', onKeyDown);
@@ -1013,7 +958,7 @@ export default function StudioPage() {
                 {!locked && <DiscardDesignMenuItem roomId={room.id} onDone={() => setMenuOpen(false)} />}
                 {room.id !== 'local' && (
                   <button
-                    onClick={handleShareClick}
+                    onClick={() => { setMenuOpen(false); void openShare() }}
                     className={`${MENU_ROW} border-b border-line`}
                   >
                     <svg className={MENU_ICON} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -1050,7 +995,7 @@ export default function StudioPage() {
                   <span>{t("studio.page.xonani_ochirish")}</span>
                 </button>
             </StudioMenu>
-              {sharePopoverOpen && <MenuBackdrop close={() => setSharePopoverOpen(false)} />}
+              {sharePopoverOpen && <MenuBackdrop close={closeShare} />}
               {sharePopoverOpen && (
                 <div
                   ref={sharePopoverRef}
@@ -1063,17 +1008,17 @@ export default function StudioPage() {
                     <p id="share-popover-title" className="text-xs font-semibold text-ink">{t('studio.page.ulashish_havolasi')}</p>
                     <button
                       ref={shareCloseButtonRef}
-                      onClick={() => setSharePopoverOpen(false)}
+                      onClick={closeShare}
                       className="size-11 text-ink-muted hover:text-ink text-sm leading-none"
                       aria-label={t("common.yopish")}
                     >
                       ✕
                     </button>
                   </div>
-                  {shareBusy && (
+                  {!shareUrl && (
                     <p className="text-xs text-ink-muted py-2" aria-live="polite">{t('studio.page.havola_yaratilmoqda')}</p>
                   )}
-                  {!shareBusy && shareToken && (
+                  {shareUrl && (
                     <>
                       <p className="text-[11px] text-ink-muted mb-2">
                         {t("studio.havola_faqat_korish")}
@@ -1081,14 +1026,15 @@ export default function StudioPage() {
                       <div className="flex items-center gap-1.5">
                         <input
                           readOnly
-                          value={buildShareUrl(shareToken)}
+                          value={shareUrl}
                           onFocus={(e) => e.currentTarget.select()}
-                          className="flex-1 min-w-0 text-[11px] bg-card-soft rounded-md px-2 py-1.5 text-ink"
+                          aria-label={t("studio.page.ulashish_havolasi")}
+                          className="h-11 flex-1 min-w-0 text-xs bg-card-soft rounded-md px-2 py-1.5 text-ink"
                         />
                         <button
-                          onClick={handleCopyShareLink}
+                          onClick={copyShare}
                           className={[
-                            "shrink-0 text-[11px] font-semibold px-2.5 py-1.5 rounded-md transition-colors",
+                            "shrink-0 min-h-11 text-xs font-semibold px-2.5 py-1.5 rounded-md transition-colors",
                             copyStatus === 'copied'
                               ? "bg-emerald-700 text-white"
                               : copyStatus === 'error'
@@ -1101,11 +1047,15 @@ export default function StudioPage() {
                           </span>
                         </button>
                       </div>
+                      <a href={shareUrl} target="_blank" rel="noopener noreferrer"
+                        className="mt-2 flex min-h-11 items-center rounded-md px-2 text-sm font-medium text-accent hover:bg-card-soft">
+                        {t("share.preview")} ↗
+                      </a>
                       <button
-                        onClick={handleRevokeShareLink}
-                        className="mt-2.5 w-full text-left text-[11px] text-red-500 hover:bg-red-500/10 rounded-md px-2 py-1.5 font-medium transition-colors"
+                        onClick={revokeShare}
+                        className="min-h-11 w-full text-left text-sm text-bad hover:bg-red-500/10 rounded-md px-2 py-1.5 font-medium transition-colors"
                       >
-                        {t("common.bekor")}
+                        {t("studio.page.havola_bekor")}
                       </button>
                     </>
                   )}
