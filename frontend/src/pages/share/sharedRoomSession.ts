@@ -1,5 +1,6 @@
 import type { CatalogFurniture, PublicRoom } from "@/lib/api";
 import { FURNITURE_CATALOG } from "@/lib/furnitureCatalog";
+import { doorModelId } from "@/lib/doorModel";
 import { isHidden } from "@/lib/ownedItems";
 import { useRoomStore, type PlacedFurniture } from "@/store/roomStore";
 
@@ -13,7 +14,10 @@ export function visiblePlacements(data: PublicRoom): PlacedFurniture[] {
 }
 
 export function needsSharedCatalog(data: PublicRoom): boolean {
-  return visiblePlacements(data).some(item => !builtIns.has(item.furniture_id));
+  return visiblePlacements(data).some(item => !builtIns.has(item.furniture_id))
+    || !!data.geometry?.walls?.some(w => w.elements?.some(e =>
+      typeof e.style_id === 'string' && !!doorModelId(e.style_id),
+    ));
 }
 
 /** Resolve only built-ins and approved public models. A placement is not a trusted
@@ -50,16 +54,20 @@ export function enterSharedRoom(data: PublicRoom, catalog: CatalogFurniture[]) {
       furniture: visiblePlacements(data),
       electricals: data.state?.electricals,
       lights: data.state?.lights,
+      washers: data.state?.washers,
+      towelRails: data.state?.towelRails,
+      plumbingRiser: data.state?.plumbingRiser,
     });
     // Same order as StudioPage. A draft has defaults for name, ceiling and
     // geometry and strips out openings, so the server's room must win last.
     visitor.loadRoom({
       name: data.name,
+      room_type: data.room_type,
       ceiling_h: data.ceiling_h,
       geometry: data.geometry as Parameters<typeof visitor.loadRoom>[0]["geometry"],
       surfaces: data.surfaces,
     });
-    useRoomStore.setState({ viewStage: 'full' });
+    useRoomStore.setState({ viewStage: 'full', plumbingStage: false, plumbingDrag: false });
   } catch (error) {
     restore();
     throw error;

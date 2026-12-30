@@ -490,11 +490,12 @@ export async function revokeShareLink(roomId: string): Promise<void> {
  * reference, just enough to render the 3D view (see SharedRoomPage).
  */
 export interface PublicRoom {
+  room_type?: RoomType | null;
   name: string;
   ceiling_h: number | null;
   geometry: RoomGeometryData | null;
   surfaces: Record<string, unknown> | null;
-  /** Trimmed subset of Room.state: designState/furniture/electricals/lights only. */
+  /** Design, visible models and fixture geometry for the read-only view. */
   state: Record<string, unknown> | null;
 }
 

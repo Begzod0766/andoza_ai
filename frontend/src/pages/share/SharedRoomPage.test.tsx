@@ -9,7 +9,7 @@ import ru from '@/i18n/locales/ru.json'
 import en from '@/i18n/locales/en.json'
 
 import { useRoomStore } from '@/store/roomStore'
-import { sharedModels } from './sharedRoomSession'
+import { sharedModels, needsSharedCatalog } from './sharedRoomSession'
 
 // Replace WebGL alone. Verify the public room, the camera dimensions and the
 // same store/catalog input the renderer consumes before starting the GLBs.
@@ -98,12 +98,15 @@ describe('guest room hydration', () => {
       ({ id: 'item' + i, furniture_id: 'model' + i, x: i * 500, y: 200, rotation: 0.4 }))
     const rows = furniture.map(({ furniture_id }) => ({ id: furniture_id, glb_url: '/media/' + furniture_id + '.glb' }))
     const room = {
-      name: 'QA Mehmonxona', ceiling_h: 3.2, surfaces: {},
+      name: 'QA Mehmonxona', room_type: 'mehmonxona', ceiling_h: 3.2, surfaces: {},
       geometry: { walls: ['A', 'B', 'C', 'D'].map((id, i) => ({
         id, length: i % 2 ? 3.5 : 5.08,
         elements: i ? [] : [{ type: 'door', width: 0.9, height: 2.1, position: 0.4 }],
       })) },
-      state: { furniture, lights: [{ id: 'chandelier' }] },
+      state: { furniture, lights: [{ id: 'chandelier' }],
+        washers: [{ id: 'washer', wallId: 'B', positionMm: 600 }],
+        towelRails: [{ id: 'rail', wallId: 'A', positionMm: 850, heightMm: 900 }],
+      },
     }
     getPublicRoom.mockResolvedValue(room)
     listAllCatalogFurniture.mockResolvedValue(rows)
@@ -122,6 +125,10 @@ describe('guest room hydration', () => {
     expect(guest.geometry.walls[0].elements).toHaveLength(1)
     expect(guest.furniture).toEqual(furniture)
     expect(guest.lights).toEqual(room.state.lights)
+    expect(guest.washers).toEqual(room.state.washers)
+    expect(guest.towelRails).toEqual(room.state.towelRails)
+    expect(guest.roomType).toBe('mehmonxona')
+    expect(guest.plumbingDrag).toBe(false)
     expect(sharedModels(room, guest.catalogFurniture).map(model => model.url)).toEqual(rows.map(row => row.glb_url))
     expect(localStorage.getItem(key)).toBe(draft)
     localStorage.setItem(key, 'new draft saved in another tab')
@@ -158,4 +165,12 @@ describe('guest room hydration', () => {
     expect(await screen.findByTestId('canvas')).toBeInTheDocument()
     expect(listAllCatalogFurniture).not.toHaveBeenCalled()
   })
+})
+
+it('requests catalog door leaves even in an unfurnished shared room', () => {
+  expect(needsSharedCatalog({name:'Room', ceiling_h:3, state:null, surfaces:null,
+    geometry:{walls:[{id:'A', length:4, elements:[
+      {type:'eshik', width:0.9, height:2.1, style_id:'glb:oak'},
+    ]}]},
+  })).toBe(true)
 })

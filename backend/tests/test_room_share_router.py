@@ -222,6 +222,28 @@ class TestPublicRoomEndpoint:
         assert "layoutPos" not in state
         assert "geometry" not in state
 
+    def test_only_drawn_fixture_geometry_is_shared(self, client):
+        washer = {"id": "w", "wallId": "B", "positionMm": 810}
+        rail = {"id": "r", "wallId": "A", "positionMm": 420, "heightMm": 900, "size": "500x800"}
+        riser = {"wallId": "A", "positionMm": 300, "manual": True}
+        room = _room(share_token="fixture-room", room_type="hammom", state={
+            "washers": [dict(washer, owned=True, scanIndex=12), None,
+                        dict(washer, owned=True, replacedBy="another"),
+                        dict(washer, owned=True, removed=True)],
+            "towelRails": [dict(rail, note="private")],
+            "plumbingRiser": dict(riser, source="scan"),
+            "userFurniture": [{"url": "private"}], "layoutPos": {"z": 1},
+        })
+        db = _db(_Result(one=room))
+        app.dependency_overrides[get_db] = lambda: db
+        with patch("app.routers.room_share.get_redis", return_value=_fake_redis()):
+            response = client.get(f"/api/v1/public/rooms/{room.share_token}")
+        assert response.status_code == 200
+        assert response.json()["room_type"] == "hammom"
+        assert response.json()["state"] == {
+            "washers": [washer], "towelRails": [rail], "plumbingRiser": riser,
+        }
+
     def test_unknown_token_returns_404(self, client):
         db = _db(_Result(one=None))
         app.dependency_overrides[get_db] = lambda: db

@@ -69,6 +69,12 @@ _MAX_TOKEN_ATTEMPTS = 5
 # the apartment layout) stays private by default instead of leaking the
 # moment someone adds it.
 _PUBLIC_STATE_KEYS = {"designState", "furniture", "electricals", "lights"}
+# Only geometry is needed for wall fixtures. Drop ownership, replacement and
+# scan metadata as well as machines that are no longer in the design.
+_FIXTURE_FIELDS = {
+    "washers": {"id", "kind", "wallId", "positionMm", "widthMm"},
+    "towelRails": {"id", "kind", "wallId", "positionMm", "heightMm", "size"},
+}
 
 # Public endpoint abuse resistance: this project has no shared rate-limit
 # dependency/middleware (only auth.py's inline per-route helper), so this
@@ -81,12 +87,24 @@ _PUBLIC_ROOM_IP_WINDOW = 60  # seconds
 
 def _public_state(state: dict | None) -> dict | None:
     """Trim a room's full `state` JSONB down to the design-relevant,
-    read-only-safe subset a public viewer needs (designState/furniture/
-    electricals/lights) -- never layoutPos or anything else that might be
-    added later without being explicitly allowlisted here."""
+    read-only-safe subset a public viewer needs. Never layoutPos or anything else
+    that might be added later without being explicitly allowlisted here."""
     if not state:
         return None
     trimmed = {k: v for k, v in state.items() if k in _PUBLIC_STATE_KEYS}
+    for key, fields in _FIXTURE_FIELDS.items():
+        items = state.get(key)
+        if isinstance(items, list):
+            trimmed[key] = [
+                {k: v for k, v in item.items() if k in fields and type(v) in (str, int, float)}
+                for item in items
+                if isinstance(item, dict)
+                and not (item.get("owned") is True and (item.get("removed") or item.get("replacedBy")))
+            ]
+    riser = state.get("plumbingRiser")
+    if isinstance(riser, dict) and riser.get("manual") is True:
+        if isinstance(riser.get("wallId"), str) and type(riser.get("positionMm")) in (int, float):
+            trimmed["plumbingRiser"] = {"wallId": riser["wallId"], "positionMm": riser["positionMm"], "manual": True}
     return trimmed or None
 
 
@@ -194,6 +212,7 @@ async def get_public_room(
 
     return PublicRoomOut(
         name=room.name,
+        room_type=room.room_type,
         ceiling_h=float(room.ceiling_h) if room.ceiling_h is not None else None,
         geometry=room.geometry,
         surfaces=room.surfaces,

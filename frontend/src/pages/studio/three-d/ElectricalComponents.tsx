@@ -29,7 +29,7 @@ function DraggableElectricalItem({
   polyDefs: Record<string, PolyWallDef>
   isDragging: boolean
   dragPosMmRef: React.MutableRefObject<number>
-  onPointerDown: (e: ThreeEvent<PointerEvent>) => void
+  onPointerDown?: (e: ThreeEvent<PointerEvent>) => void
 }) {
   const groupRef = useRef<THREE.Group>(null)
   const isPanel = el.type === 'panel'
@@ -64,6 +64,13 @@ function DraggableElectricalItem({
     groupRef.current.position.z = live.z
   })
 
+  const handlers = onPointerDown ? {
+    onPointerDown,
+    onClick: swallowPickClick,
+    onPointerEnter: () => { document.body.style.cursor = 'grab' },
+    onPointerLeave: () => { if (!isDragging) document.body.style.cursor = '' },
+  } : {}
+
   if (isAc) {
     return (
       // The handlers belong to the whole device, not to the one mesh that
@@ -71,10 +78,7 @@ function DraggableElectricalItem({
       // the unit entirely and hit the wall behind it, which opened the wall
       // menu instead of dragging the unit or offering to delete it.
       <group ref={groupRef} position={[px, py, pz]} rotation={[0, ry, 0]}
-        onPointerDown={onPointerDown}
-        onClick={swallowPickClick}
-        onPointerEnter={() => { document.body.style.cursor = 'grab' }}
-        onPointerLeave={() => { if (!isDragging) document.body.style.cursor = '' }}>
+        {...handlers}>
         {/* Body — rounded-looking white case standing off the wall. */}
         <mesh castShadow receiveShadow>
           <boxGeometry args={[dim.w, dim.h, depth]} />
@@ -98,10 +102,7 @@ function DraggableElectricalItem({
   if (isPanel) {
     return (
       <group ref={groupRef} position={[px, py, pz]} rotation={[0, ry, 0]}
-        onPointerDown={onPointerDown}
-        onClick={swallowPickClick}
-        onPointerEnter={() => { document.body.style.cursor = 'grab' }}
-        onPointerLeave={() => { if (!isDragging) document.body.style.cursor = '' }}>
+        {...handlers}>
         <mesh castShadow>
           <boxGeometry args={[dim.w, dim.h, depth]} />
           <meshStandardMaterial color="#E8E4DC" roughness={0.6} metalness={0.1}
@@ -129,10 +130,7 @@ function DraggableElectricalItem({
 
   return (
     <group ref={groupRef} position={[px, py, pz]} rotation={[0, ry, 0]}
-      onPointerDown={onPointerDown}
-      onClick={swallowPickClick}
-      onPointerEnter={() => { document.body.style.cursor = 'grab' }}
-      onPointerLeave={() => { if (!isDragging) document.body.style.cursor = '' }}>
+      {...handlers}>
       <Faceplate type={el.type} w={dim.w} h={dim.h} isDragging={isDragging} />
     </group>
   )
@@ -140,9 +138,10 @@ function DraggableElectricalItem({
 
 
 export function DraggableElectricalModels({
-  controlsRef, W, D, hiddenWalls,
+  controlsRef, W, D, hiddenWalls, readOnly = false,
 }: {
   controlsRef: React.RefObject<OrbitControlsImpl | null>
+  readOnly?: boolean
   W: number; D: number
   /** Walls the camera is behind. Their faceplates go with them — a socket
    *  hanging in mid-air where its wall was is worse than no socket. */
@@ -256,7 +255,7 @@ export function DraggableElectricalModels({
           el={el} W={W} D={D} polyDefs={polyDefs}
           isDragging={draggingId === el.id}
           dragPosMmRef={dragPosMmRef}
-          onPointerDown={(e) => startDrag(el, e)}
+          onPointerDown={readOnly ? undefined : (e) => startDrag(el, e)}
         />
       ))}
     </>

@@ -1,7 +1,6 @@
-import { StepControls } from './PanelControls'
-import { useId, useLayoutEffect, useRef, useState } from "react"
+import { MiniStepper } from './PanelControls'
+export { MiniStepper } from './PanelControls'
 import { useTranslation } from "react-i18next";
-import { formatDecimal } from "@/lib/utils";
 import { useRoomStore, type WallElement } from "@/store/roomStore";
 
 /** The −/+ limits for an opening's size, mm. One table for «Xona sozlamalari» and the opening's own
@@ -22,49 +21,6 @@ export function windowSillMaxMm(ceilingMm: number, heightMm: number): number {
 }
 
 export { stepValue } from './PanelControls'
-
-export function MiniStepper({
-  label, value, onChange, min, max, step,
-}: {
-  label: string;
-  value: number;
-  onChange: (v: number) => void;
-  min: number;
-  max: number;
-  step: number;
-}) {
-  const { t } = useTranslation();
-  const [draft, setDraft] = useState<string | null>(null)
-  const invalid = draft !== null && (!/^\d+$/.test(draft) || +draft < min || +draft > max)
-  const hintId = useId()
-  const field = useRef<HTMLLabelElement>(null)
-  const editing = draft !== null
-  useLayoutEffect(() => {
-    if (editing) field.current?.scrollIntoView?.({ block: 'nearest' })
-  }, [editing, invalid])
-  function commit() {
-    if (draft !== null && !invalid && +draft !== value) onChange(+draft)
-    setDraft(null)
-  }
-  return (
-    <StepControls {...{ label, value, min, max, step, onChange }}>
-      {draft === null ? <button type="button" className="min-h-11 w-[62px] rounded-xl border border-slate-200 bg-white text-[13px] font-bold text-slate-900 tabular-nums"
-        aria-label={t('studio.opening.edit_mm', { label, value })} onClick={() => setDraft(String(value))}>
-        {formatDecimal(value / 1000, value % 10 ? 3 : 2)} m
-      </button> : <label ref={field} className="flex w-[62px] scroll-my-2 flex-col items-center text-[11px] text-slate-700">
-        <input autoFocus inputMode="numeric" aria-label={label} aria-invalid={invalid} aria-describedby={hintId} value={draft}
-          onFocus={e => e.target.select()} onChange={e => setDraft(e.target.value)} onBlur={commit}
-          onKeyDown={e => {
-            e.stopPropagation()
-            if (e.key === 'Escape') { e.preventDefault(); setDraft(null) }
-            if (e.key === 'Enter') { e.preventDefault(); if (!invalid) commit() }
-          }}
-          className="h-9 w-full rounded-lg border border-blue-500 bg-white text-center text-base text-slate-900 aria-invalid:border-red-600" />
-        <span id={hintId} aria-live="polite" className={invalid ? 'whitespace-nowrap text-red-700' : ''}>{invalid ? min + '–' + max : t('studio.furn.mm_label')}</span>
-      </label>}
-    </StepControls>
-  );
-}
 
 /**
  * Width, height and — for a window — the sill: the steppers both «Xona sozlamalari» and the opening's own
