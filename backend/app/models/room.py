@@ -100,6 +100,10 @@ class Room(Base):
         Integer, default=0, nullable=False, comment="Number of doors + windows"
     )
 
+    # Set only on insert. Legacy rows use the oldest surviving activity.
+    first_seen_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False,
+    )
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         server_default=func.now(),

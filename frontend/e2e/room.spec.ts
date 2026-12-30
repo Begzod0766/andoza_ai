@@ -1,5 +1,6 @@
 /** Xona ochish va saqlash: a room opened from the projects is drawn and saved, guarded against overwrites. */
 import { test, expect, phoneOnly, signIn, studioReady, tapSurface } from "./fixtures";
+import { room } from "./mockApi";
 
 test("xona loyihalardan ochiladi, saqlanadi va qayta ochilganda o'sha holat keladi", async ({ page, api }) => {
   await signIn(page, api);
@@ -43,4 +44,22 @@ test.describe("konflikt", () => {
     expect(api.roomSaves.length).toBe(saves);
     expect(room.state.otherDevice).toBe(true);
   });
+});
+
+test("two-room project opens the original room, with manual choice available in the menu", async ({ page, api }) => {
+  await signIn(page, api);
+  api.apartments[0].first_room_id = "room-1";
+  api.rooms.unshift(room("recent", "apt-1", "Yotoqxona"));
+  await page.goto("/projects");
+  await expect(page.getByRole("article")).toContainText("Mehmonxona");
+  await page.getByRole("button", { name: "Ochish: Mening uyim" }).click();
+  await expect(page).toHaveURL(/\/studio\/room-1\/ichkarida$/);
+  await page.goto("/projects");
+  await page.getByRole("button", { name: "Loyihani ochish" }).click();
+  await expect(page).toHaveURL(/\/studio\/room-1\/ichkarida$/);
+  await page.goto("/projects");
+  await page.getByRole("button", { name: "Loyiha amallari" }).click();
+  await page.getByRole("menuitem", { name: "Xonalar" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: /Yotoqxona/ }).click();
+  await expect(page).toHaveURL(/\/studio\/recent\/ichkarida$/);
 });

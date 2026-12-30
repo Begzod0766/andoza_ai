@@ -90,6 +90,22 @@ def test_deleted_rooms_are_hidden_but_not_orphaned(setup, call):
     assert gone in apartment.rooms
 
 
+def test_first_room_ignores_edit_order_and_deleted_rooms(setup):
+    client, apt, first, removed = setup
+    second = _room(apt.id, "Second", deleted=False)
+    removed.first_seen_at = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    first.first_seen_at = datetime(2026, 1, 2, tzinfo=timezone.utc)
+    second.first_seen_at = datetime(2026, 1, 3, tzinfo=timezone.utc)
+    apt.rooms = [removed, second, first]
+    body = client.get("/api/v1/apartments?include_deleted=true").json()[0]
+    assert body["first_room_id"] == str(first.id)
+    assert body["rooms"][1]["id"] == str(second.id)
+    first.deleted = True
+    assert client.get("/api/v1/apartments").json()[0]["first_room_id"] == str(second.id)
+    second.deleted = True
+    assert client.get("/api/v1/apartments").json()[0]["first_room_id"] is None
+
+
 def test_include_deleted_returns_them(setup):
     client, apartment, live, gone = setup
     rooms = client.get(f"/api/v1/apartments/{apartment.id}?include_deleted=true").json()["rooms"]

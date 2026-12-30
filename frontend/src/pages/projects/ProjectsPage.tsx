@@ -18,12 +18,19 @@ import "./ProjectsPage.css";
 
 // ─── Stage Hero Card ──────────────────────────────────────────────────────────
 
+function projectStartRoom(apt?: Apartment) {
+  // Old cached responses have no first_room_id. An explicit null means
+  // there are no active rooms, even if the deleted-room filter is on.
+  if (apt?.first_room_id === null) return undefined;
+  return apt?.rooms?.find(room => room.id === apt.first_room_id) ?? apt?.rooms?.[0];
+}
+
 function HeroCard({ apartment, open }: { apartment?: Apartment; open: () => void }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const [stage, setStage] = useState<PhaseKey | "full">("full");
 
-  const firstRoom = apartment?.rooms?.[0];
+  const firstRoom = projectStartRoom(apartment);
   const stages = visibleStages(catalogRoomType(effectiveRoomType(firstRoom?.room_type, firstRoom?.name ?? "")));
   const selected = apartment?.rooms?.length === 1 ? stages.find(s => s.key === stage) : undefined;
   const openView = () => selected && firstRoom
@@ -96,9 +103,9 @@ function ProjectShortcut({
 
 // ─── Project Card ─────────────────────────────────────────────────────────────
 
-function ProjectCard({ apt, open }: { apt: Apartment; open: () => void }) {
+function ProjectCard({ apt, open, chooseRoom }: { apt: Apartment; open: () => void; chooseRoom: () => void }) {
   const { t } = useTranslation();
-  const firstRoom = apt.rooms?.[0];
+  const firstRoom = projectStartRoom(apt);
   const confirm = useConfirm();
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -154,7 +161,11 @@ function ProjectCard({ apt, open }: { apt: Apartment; open: () => void }) {
             <circle cx="9" cy="3.5" r="1.4" /><circle cx="9" cy="9" r="1.4" /><circle cx="9" cy="14.5" r="1.4" />
           </svg>
         }
-        actions={[{ label: t("projects.loyihani_ochirish"), onSelect: () => { void askRemove(); }, destructive: true }]}
+        actions={[
+          ...((apt.rooms?.length ?? 0) > 1 || (apt.rooms?.length && !firstRoom)
+            ? [{ label: t("studio.three_d.xonalar"), onSelect: chooseRoom }] : []),
+          { label: t("projects.loyihani_ochirish"), onSelect: () => { void askRemove(); }, destructive: true },
+        ]}
       />
     </div>
   );
@@ -350,9 +361,9 @@ export default function ProjectsPage() {
   const picker = apartments.find(a => a.id === pickerId);
   function openProject(apt?: Apartment) {
     if (!apt) return navigate("/wizard");
-    if (!apt.rooms?.length) return navigate(`/wizard?apartmentId=${apt.id}`);
-    if (apt.rooms.length === 1) return navigate(`/studio/${apt.rooms[0].id}/ichkarida`);
-    setPickerId(apt.id);
+    const first = projectStartRoom(apt);
+    if (!first) return navigate(`/wizard?apartmentId=${apt.id}`);
+    navigate(`/studio/${first.id}/ichkarida`);
   }
 
   const latest = apartments.find(a => a.rooms && a.rooms.length > 0) ?? apartments[0];
@@ -441,7 +452,7 @@ export default function ProjectsPage() {
               <div className="projects-list-items">
                 {currentProjects.map(apt => (
                   <div key={apt.id} data-project-card={apt.id}>
-                    <ProjectCard apt={apt} open={() => openProject(apt)} />
+                    <ProjectCard apt={apt} open={() => openProject(apt)} chooseRoom={() => setPickerId(apt.id)} />
                   </div>
                 ))}
               </div>

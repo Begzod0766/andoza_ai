@@ -9,6 +9,8 @@ export interface Apartment {
   address: string | null;
   developer: string | null;
   created_at: string;
+  /** Earliest active room. The rooms array itself is ordered by last edit. */
+  first_room_id?: string | null;
   rooms?: ApartmentRoom[];
 }
 

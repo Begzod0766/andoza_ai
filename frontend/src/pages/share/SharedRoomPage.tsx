@@ -18,7 +18,10 @@ import type { Room, PublicRoom } from "@/lib/api";
 import { useRoomStore } from "@/store/roomStore";
 // Reused verbatim from the studio's 3D view — added there specifically to be
 // reusable outside the editor. Do not reimplement any of this here.
-import { RoomScene, SceneLighting, BrandedSky, PlacedLights } from "@/pages/studio/ThreeDPage";
+import { MoonriseSky } from "@/pages/studio/three-d/SceneEnvironment";
+import { STUDIO_DAYLIGHT_GAIN } from "@/lib/roomLightRig";
+import { MOONRISE_FOG_COLOR } from "@/lib/moonriseSky";
+import { RoomScene, SceneLighting, PlacedLights } from "@/pages/studio/ThreeDPage";
 import { FurnitureItem } from "@/features/studio/StudioFurniture";
 import { ModelErrorBoundary } from "@/features/studio/ModelErrorBoundary";
 import { dayOfYear } from "@/lib/sunPosition";
@@ -41,7 +44,7 @@ function SharedCamera({ W, D, H }: { W: number; D: number; H: number }) {
     camera.far = Math.max(60, far * 2);
     camera.updateProjectionMatrix();
   }, [W, D, H, camera, distance, far]);
-  return <fog attach="fog" args={["#cfd8e3", near, far]} />;
+  return <fog attach="fog" args={[MOONRISE_FOG_COLOR, near, far]} />;
 }
 
 function CenteredMessage({ title, subtitle, loading = false }: { title: string; subtitle?: string; loading?: boolean }) {
@@ -153,10 +156,10 @@ export default function SharedRoomPage() {
       <main className="flex-1 relative overflow-hidden">
         {/* The scene runs edge to edge; the title and credit float over it. */}
         <Panel className="absolute left-3 right-3 top-3 z-10 flex items-center justify-between gap-3 rounded-full px-5 py-2.5 backdrop-blur-xl sm:left-4 sm:right-4 sm:top-4">
-          <div className="flex min-w-0 items-baseline gap-2">
-            <h1 className="min-w-0 truncate text-[16px] font-extrabold text-ink">{room.name}</h1>
+          <div className="flex min-w-0 flex-1 items-baseline gap-2">
+            <h1 title={room.name} className="min-w-0 truncate text-[16px] font-extrabold text-ink">{room.name}</h1>
             {/* The type, as text only: a visitor cannot change it. */}
-            <RoomTypeBadge readOnly className="max-w-[45%] shrink-0 text-[11px] font-semibold text-ink-muted" />
+            <RoomTypeBadge readOnly className="hidden max-w-[45%] shrink-0 text-[11px] font-semibold text-ink-muted sm:flex" />
           </div>
           <span className="flex shrink-0 items-center gap-2 text-[11px] font-bold text-ink-muted">
             <img src="/icon.svg" alt="" className="h-5 w-5 rounded-md" aria-hidden="true" />
@@ -180,8 +183,8 @@ export default function SharedRoomPage() {
           <StudioBasisSupport />
           <SharedCamera W={W} D={D} H={H} />
           <Suspense fallback={null}>
-            <SceneLighting width={W} depth={D} height={H} geometry={geometry} highQuality={highQuality3d} sun={sun} />
-            <BrandedSky sun={sun} />
+            <SceneLighting gain={STUDIO_DAYLIGHT_GAIN} width={W} depth={D} height={H} geometry={geometry} highQuality={highQuality3d} sun={sun} />
+            <MoonriseSky />
             <RoomScene
               room={room}
               geometry={geometry}

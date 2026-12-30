@@ -233,13 +233,20 @@ describe('ProjectsPage list pages on desktop and mobile', () => {
     expect(nav.querySelectorAll('button')[3]).toHaveTextContent('4')
   })
 
-  it('offers every room when opening a multi-room project', async () => {
+  it.each(['Ochish: Uy', 'Loyihani ochish'])('opens the first created room via %s, even if another room was edited last', async (name) => {
     vi.mocked(api.getApartments).mockResolvedValue([
-      { id: 'a', name: 'Uy', created_at: '2026-01-01', rooms: [{ id: 'r1', name: 'Zal' }, { id: 'r2', name: 'Oshxona' }] } as never,
+      { id: 'a', name: 'Uy', created_at: '2026-01-01', first_room_id: 'r1',
+        rooms: [{ id: 'r2', name: 'Oshxona' }, { id: 'r1', name: 'Zal' }] } as never,
     ])
-    mount()
-    fireEvent.click(await screen.findByRole('button', { name: 'Ochish: Uy' }))
-    expect(await screen.findByRole('dialog')).toHaveTextContent('Oshxona')
+    const client = new QueryClient()
+    render(<QueryClientProvider client={client}><FeedbackProvider><MemoryRouter>
+      <Routes><Route path="/" element={<ProjectsPage />} /><Route path="/studio/:id/ichkarida" element={<WizardProbe />} /></Routes>
+    </MemoryRouter></FeedbackProvider></QueryClientProvider>)
+    const open = await screen.findByRole('button', { name })
+    expect(screen.getByRole('article')).toHaveTextContent('Zal')
+    fireEvent.click(open)
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(await screen.findByTestId('wizard-url')).toHaveTextContent('/studio/r1/ichkarida')
   })
 
   it('five or fewer projects need no page buttons', async () => {

@@ -18,7 +18,7 @@ vi.mock('@react-three/drei', () => ({ OrbitControls: () => null }))
 vi.mock('@/components/studio/StudioBasisSupport', () => ({ StudioBasisSupport: () => null }))
 vi.mock('@/pages/studio/three-d/MultiTouchPan', () => ({ MultiTouchPan: () => null }))
 vi.mock('@/pages/studio/ThreeDPage', () => ({
-  RoomScene: () => null, SceneLighting: () => null, BrandedSky: () => null, PlacedLights: () => null,
+  RoomScene: () => null, SceneLighting: () => null, PlacedLights: () => null,
 }))
 vi.mock('@/features/studio/StudioFurniture', () => ({ FurnitureItem: () => null }))
 
