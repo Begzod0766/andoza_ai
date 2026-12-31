@@ -90,8 +90,8 @@ export async function checkSession(): Promise<AuthUser | null> {
   return (await response.json()) as AuthUser;
 }
 
-export async function logoutApi(): Promise<void> {
-  await apiClient<void>("/auth/logout", { method: "POST" });
+export async function logoutApi(signal?: AbortSignal): Promise<void> {
+  await apiClient<void>("/auth/logout", { method: "POST", signal });
 }
 
 export async function registerUser(data: RegisterData): Promise<LoginResponse> {

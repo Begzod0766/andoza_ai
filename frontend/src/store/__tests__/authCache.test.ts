@@ -144,4 +144,83 @@ describe('another tab', () => {
     stored(user('u1'))
     expect(go).toHaveBeenCalledTimes(1)
   })
+
+  // The recheck of 2026-12-31 (accounts-2): the tab was put away, or its form still loading, when the
+  // person signed in in the other one.
+  describe('a sign-in form that was not listening', () => {
+    const go = vi.fn()
+    let off = () => {}
+    let session: () => Promise<Response>
+    let asked: string[]
+    const json = (status: number, body: unknown = {}) =>
+      new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
+    /** What the other tab left in localStorage. This one, signed out, does not know of it. */
+    const remember = (u: AuthUser | null) =>
+      localStorage.setItem('uy-tamir-auth', JSON.stringify({ state: { user: u, isAuthenticated: !!u }, version: 0 }))
+    beforeEach(() => {
+      go.mockClear()
+      asked = []
+      session = async () => json(200, user('u1'))
+      vi.stubGlobal('fetch', vi.fn((url: string) => {
+        asked.push(String(url).replace(/^.*\/api\/v1/, ''))
+        return String(url).endsWith('/auth/me') ? session() : Promise.resolve(json(401))
+      }))
+      useAuthStore.setState({ user: null, isAuthenticated: false })
+    })
+    afterEach(() => { off(); vi.unstubAllGlobals() })
+
+    it('goes on as it opens, once the server confirms the session', async () => {
+      remember(user('u1'))
+      let answer = (_: Response) => {}
+      session = () => new Promise((r) => { answer = r })
+      off = onSignInElsewhere(go)
+      await settle()
+      expect(go).not.toHaveBeenCalled()
+      answer(json(200, user('u1')))
+      await settle()
+      expect(go).toHaveBeenCalledTimes(1)
+    })
+    it('stays when the session has run out: the page would only send it back', async () => {
+      remember(user('u1'))
+      session = async () => json(401)
+      off = onSignInElsewhere(go)
+      await settle()
+      expect(asked).toEqual(['/auth/me', '/auth/refresh'])
+      expect(go).not.toHaveBeenCalled()
+    })
+    it('stays when the server cannot be reached', async () => {
+      remember(user('u1'))
+      session = async () => { throw new TypeError('Failed to fetch') }
+      off = onSignInElsewhere(go)
+      await settle()
+      expect(go).not.toHaveBeenCalled()
+    })
+    it('after a sign-out does not ask: made offline, it leaves a session that still works', async () => {
+      remember(null)
+      off = onSignInElsewhere(go)
+      await settle()
+      expect(asked).toEqual([])
+      expect(go).not.toHaveBeenCalled()
+    })
+    it('looks again when the browser brings the page back as it was', async () => {
+      remember(null)
+      off = onSignInElsewhere(go)
+      remember(user('u1'))
+      window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: false }))
+      await settle()
+      expect(go).not.toHaveBeenCalled() // an ordinary load: looked already
+      window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))
+      await settle()
+      expect(go).toHaveBeenCalledTimes(1)
+    })
+    it('does nothing once the form is gone', async () => {
+      remember(user('u1'))
+      off = onSignInElsewhere(go)
+      off()
+      await settle()
+      window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))
+      await settle()
+      expect(go).not.toHaveBeenCalled()
+    })
+  })
 })

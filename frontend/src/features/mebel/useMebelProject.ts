@@ -130,6 +130,7 @@ export function useMebelProject(id: string) {
       id,
       userId,
       copy,
+      signedIn: () => signedInAs() === userId,
       onSaved: (saved, sent) => { if (signedInAs() === userId) rememberSaved(queryClient, id, saved, sent); },
       onLeftUnsaved: () => {
         if (signedInAs() !== userId) return; // the project's name is not for the next person here

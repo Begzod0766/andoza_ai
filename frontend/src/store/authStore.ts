@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { persist, createJSONStorage } from 'zustand/middleware'
-import { updateMe, type AuthUser } from '@/lib/api'
+import { checkSession, updateMe, type AuthUser } from '@/lib/api'
 import { applyLanguage, isLanguage, pendingLanguage, setPendingLanguage, type Language } from '@/i18n'
 import { claimRoomDrafts, clearAllRoomDrafts } from '@/lib/roomDraft'
 import { clearMebelDrafts, noteGuest } from '@/features/mebel/projectDraft'
@@ -128,9 +128,35 @@ function watchOtherTabs(told: (here: string | undefined, there: string | undefin
 export const followOtherTabs = (reload: () => void = () => window.location.reload()): (() => void) =>
   watchOtherTabs((here, there) => { if (here && here !== there) reload() })
 
-/** For the sign-in form: someone signed in in another tab, so there is nothing to ask here. */
-export const onSignInElsewhere = (go: () => void): (() => void) =>
-  watchOtherTabs((here, there) => { if (!here && there) go() })
+/** Who this browser remembers as signed in, whichever tab wrote it. */
+function rememberedUser(): string | undefined {
+  try {
+    return (JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null') as { state: { user: AuthUser | null } } | null)?.state.user?.id
+  } catch { return undefined }
+}
+
+/**
+ * For the sign-in form: someone signed in in another tab, so there is nothing to ask here. Now, or while
+ * this tab could not hear of it: its form was still loading, or the browser had put the page away. Then
+ * the server is asked first, or a session that ran out would send the page back here again. Returns how
+ * to stop.
+ */
+export function onSignInElsewhere(go: () => void): () => void {
+  let listening = true
+  const look = () => {
+    if (!rememberedUser()) return // signed out, whatever cookie is left (a sign-out made offline)
+    checkSession().then((user) => { if (user && listening) go() }, () => { /* no answer: the form stays */ })
+  }
+  const onPageShow = (e: PageTransitionEvent) => { if (e.persisted) look() }
+  const stop = watchOtherTabs((here, there) => { if (!here && there) go() })
+  window.addEventListener('pageshow', onPageShow)
+  look()
+  return () => {
+    listening = false
+    stop()
+    window.removeEventListener('pageshow', onPageShow)
+  }
+}
 
 export const selectUser = (s: AuthStore) => s.user
 export const selectIsAuthenticated = (s: AuthStore) => s.isAuthenticated

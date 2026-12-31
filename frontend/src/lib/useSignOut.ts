@@ -6,10 +6,13 @@ import { useConfirm } from '@/components/ui/ConfirmDialog'
 import { unsavedMebelProjects } from '@/features/mebel/projectDraft'
 import { saveSettled } from '@/features/mebel/savesUnderWay'
 import { logoutApi } from '@/lib/api'
+import { inTime } from '@/lib/timeLimit'
 import { useAuthStore } from '@/store/authStore'
 
 /** How many project names the question gives before "+3". */
 const NAMED = 3
+/** The server has this long to answer the sign-out; then it goes on without, as it does offline. */
+const LOGOUT_TIMEOUT_MS = 8000
 
 /** One sign-out at a time, whichever button began it (the side rail and the profile page have one each). */
 const useLeaving = create(() => ({ leaving: false }))
@@ -44,9 +47,9 @@ export function useSignOut(): { signOut: () => Promise<void>; leaving: boolean }
       }
       if (signedInAs() !== who) return // someone else by now: the press was not about them
       try {
-        await logoutApi()
+        await inTime(LOGOUT_TIMEOUT_MS, logoutApi)
       } catch {
-        // The cookie may already be gone (an expired session): the local state goes all the same.
+        // No answer, or the cookie is already gone (an expired session): the local state goes all the same.
       }
       useAuthStore.getState().logout()
       navigate('/login')

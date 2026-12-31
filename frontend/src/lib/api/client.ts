@@ -3,9 +3,10 @@
 // Every domain module in this directory builds on top of `apiClient`. This
 // file is a faithful relocation of the original single-file implementation —
 // no behavioral changes (retry logic, 401 handling, and body parsing are
-// unchanged) apart from the Accept-Language header and the gateway retries below.
+// unchanged) apart from the Accept-Language header, the gateway retries and the refresh's time limit below.
 
 import i18n, { currentLanguage } from "@/i18n";
+import { inTime } from "@/lib/timeLimit";
 import { serverUpdating } from "./serverStatus";
 
 export const BASE_URL = (import.meta.env.VITE_API_URL as string | undefined) ?? "http://localhost:8000/api/v1";
@@ -90,16 +91,23 @@ function handleUnauthorized(): never {
 // Single in-flight refresh promise guard — prevents parallel token refreshes.
 let _refreshPromise: Promise<boolean> | null = null;
 
+/** Every request that met a 401 waits for the one refresh: without an answer by then it is given up, and
+ *  the next request asks again. */
+const REFRESH_TIMEOUT_MS = 20_000;
+
+/** Whether the session was renewed; false: it is over. Throws when the server cannot be reached or does
+ *  not answer in time, which says nothing about the session: nobody is signed out for it. */
 export async function tryRefresh(): Promise<boolean> {
   if (_refreshPromise !== null) {
     return _refreshPromise;
   }
   const promise = (async () => {
     try {
-      const res = await fetch(`${BASE_URL}/auth/refresh`, {
+      const res = await inTime(REFRESH_TIMEOUT_MS, (signal) => fetch(`${BASE_URL}/auth/refresh`, {
         method: "POST",
         credentials: "include",
-      });
+        signal,
+      }));
       return res.status === 200;
     } finally {
       _refreshPromise = null;

@@ -1,5 +1,6 @@
 import { getMebelProject, MebelChangedError, saveMebelProject, type MebelProject } from "@/lib/api";
 import { ApiError, openingSignIn } from "@/lib/api/client";
+import { inTime, timeLimit, type TimeLimit } from "@/lib/timeLimit";
 import type { FurnitureProject } from "@/features/mebel/engine";
 import { fingerprint, isOwnWork, openProject, sameProject, savedName } from "./openProject";
 import { clearMebelDraft, readMebelDraft, writeMebelDraft, type MebelDraft } from "./projectDraft";
@@ -80,13 +81,6 @@ export function isNewer(a: string | null | undefined, b: string | null): boolean
   return by > 0 || (by === 0 && a > b);
 }
 
-/** One request that is given up after `ms`. */
-async function inTime<T>(ms: number, request: (signal: AbortSignal) => Promise<T>): Promise<T> {
-  const abort = new AbortController();
-  const timer = setTimeout(() => abort.abort(), ms);
-  try { return await request(abort.signal); } finally { clearTimeout(timer); }
-}
-
 type Problem = "error" | "offline" | "refused" | "gone" | null;
 
 /** What a failed save means: worth trying again (no answer, the server down or busy), or not. */
@@ -104,7 +98,7 @@ function problemOf(e: unknown): Problem {
  * (409). A failed save is tried again until it lands. Every edit is also kept on this device
  * (projectDraft) until the server has it.
  */
-export function createProjectSaver({ id, userId, copy, onSaved, onLeftUnsaved }: {
+export function createProjectSaver({ id, userId, copy, onSaved, onLeftUnsaved, signedIn = () => true }: {
   id: string;
   userId: string | null;
   /** The server's copy the editor opened. */
@@ -113,6 +107,8 @@ export function createProjectSaver({ id, userId, copy, onSaved, onLeftUnsaved }:
   onSaved(saved: MebelProject | undefined, sent: FurnitureProject): void;
   /** The page is gone and its last save failed. */
   onLeftUnsaved?(): void;
+  /** Whether `userId` is still the account signed in. */
+  signedIn?(): boolean;
 }): ProjectSaver {
   const writer = Math.random().toString(36).slice(2);
   const listeners = new Set<() => void>();
@@ -207,8 +203,8 @@ export function createProjectSaver({ id, userId, copy, onSaved, onLeftUnsaved }:
 
   /** Refused with 409. The other save may be this page's own (its answer was lost), or have changed
    *  nothing but the version ("Kesildi"); anything else is for the person to decide. */
-  async function rebase(sent: FurnitureProject, signal: AbortSignal): Promise<void> {
-    const latest = await getMebelProject(id, { signal });
+  async function rebase(sent: FurnitureProject, limit: TimeLimit): Promise<void> {
+    const latest = await limit.within(getMebelProject(id, { signal: limit.signal }));
     if (sameProject(latest, { name: sent.name, data: sent })) {
       if (waiting === sent) waiting = null;
       landed(latest.updated_at, latest, sent);
@@ -225,9 +221,14 @@ export function createProjectSaver({ id, userId, copy, onSaved, onLeftUnsaved }:
     }
   }
 
+  /** The page is gone, and a sign-out since then took its edits, as the person agreed: nothing more is
+   *  sent for them. With no session it would only load the sign-in form anew, over what is typed there. */
+  const dropped = () => !open && (!signedIn() || (kept && !readMebelDraft(userId, id, writer)));
+
   /** After a save: the edit still waiting goes next, soon or after the pause a failure asks for. */
   function goOn(sent: FurnitureProject) {
     if (handedOver) return;
+    if (dropped()) { waiting = null; shown = null; }
     if (waiting && !stuck()) {
       const newer = waiting !== sent;
       if (problem === "refused" && newer) problem = null;
@@ -248,19 +249,19 @@ export function createProjectSaver({ id, userId, copy, onSaved, onLeftUnsaved }:
     // With what is on its way, should this page not live to hear of it. One removed since the edit
     // stays removed: that was a sign-out in another tab, and this one may be closing for it.
     if (!kept || readMebelDraft(userId, id, writer)) keepDraft();
-    const abort = new AbortController();
-    const timeout = setTimeout(() => abort.abort(), SAVE_TIMEOUT_MS);
+    const limit = timeLimit(SAVE_TIMEOUT_MS);
     const run = (async () => {
       try {
-        const saved = await saveMebelProject(id, savedName(sent.name), sent, { expectedUpdatedAt: version, keepalive, signal: abort.signal });
+        const saved = await limit.within(
+          saveMebelProject(id, savedName(sent.name), sent, { expectedUpdatedAt: version, keepalive, signal: limit.signal }));
         landed(saved?.updated_at, { name: sent.name, data: sent }, sent);
         onSaved(saved, sent);
       } catch (e) {
         waiting ??= sent;
         try {
-          if (!(e instanceof MebelChangedError)) throw e;
+          if (!(e instanceof MebelChangedError) || dropped()) throw e;
           flying = null; // refused: it did not land
-          await rebase(sent, abort.signal);
+          await rebase(sent, limit);
         } catch (why) {
           problem = problemOf(why);
           signedOut = why instanceof Error && why.message === "Unauthorized"; // apiClient opens /login
@@ -271,7 +272,7 @@ export function createProjectSaver({ id, userId, copy, onSaved, onLeftUnsaved }:
         }
       } finally {
         flying = null;
-        clearTimeout(timeout);
+        limit.clear();
       }
     })().finally(() => {
       sending = null;

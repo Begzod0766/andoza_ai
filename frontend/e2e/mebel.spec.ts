@@ -202,6 +202,88 @@ test("boshqa tabda chiqib qayta kirilsa, ochiq loyiha o'z sahifasiga qaytadi", a
   await expect(width(page)).toHaveValue("600");
 });
 
+// The browser puts a tab away, or its form is still loading, just when the person signs in in the other one.
+for (const [when, away] of [["chetga olingan", true], ["formasi hali yuklanmagan", false]] as const) {
+  test(`boshqa tabda qayta kirilganda ${when} tab ham o'z sahifasiga qaytadi`, async ({ page, api, context }) => {
+    new MebelMock(api).add("p1", "Oshxona");
+    api.signIn();
+    await page.goto("/login");
+    await page.evaluate((user) => localStorage.setItem("uy-tamir-auth", JSON.stringify({ state: { user, isAuthenticated: true }, version: 0 })), api.user);
+    let load = () => {};
+    const held = new Promise<void>((r) => { load = r; });
+    await page.goto("/mebel/p1");
+    await expect(width(page)).toBeVisible();
+    if (!away) await page.route("**/assets/LoginPage-*.js", async (route) => { await held; await route.fallback(); });
+
+    const other = await context.newPage();
+    await other.route("**/*", (route) => (route.request().url().includes("/api/v1/") ? api.handle(route) : route.fallback()));
+    await other.goto("/profile");
+    await other.getByRole("main").getByRole("button", { name: "Chiqish" }).click();
+    await expect(page).toHaveURL(/\/login/);
+    if (away) {
+      await expect(page.getByPlaceholder("username")).toBeVisible();
+      await page.goto("about:blank");
+    }
+    await fillSignIn(other);
+    await expect(other).not.toHaveURL(/\/login/);
+    if (away) await page.goBack(); else load();
+    await expect(page).toHaveURL(/\/mebel\/p1$/);
+    await expect(width(page)).toHaveValue("600");
+  });
+}
+
+test("sessiya tugaganda kirish sahifasi joyida turadi, u yoq-bu yoqqa sakramaydi", async ({ page, api }) => {
+  await start(page, api);
+  await expect(width(page)).toBeVisible();
+  api.signedIn = false;
+  const opened: string[] = [];
+  page.on("framenavigated", (f) => { if (f === page.mainFrame()) opened.push(new URL(f.url()).pathname); });
+  api.on("GET", "/mebel/projects/:id", () => api.reply(401, { detail: "Not authenticated" }));
+  await page.goto("/mebel/p1");
+  await expect(page.getByPlaceholder("username")).toBeVisible();
+  await page.getByPlaceholder("username").fill("sinov");
+  await page.waitForTimeout(2000);
+  await expect(page).toHaveURL(/\/login/);
+  await expect(page.getByPlaceholder("username")).toHaveValue("sinov");
+  expect(opened.filter((p) => p === "/mebel/p1")).toHaveLength(1);
+});
+
+test("Chiqish javobsiz qolsa ham bir necha soniyada tugaydi", async ({ page, api }) => {
+  await start(page, api, "/profile");
+  await page.route("**/api/v1/auth/logout", () => undefined); // no answer
+  await page.getByRole("main").getByRole("button", { name: "Chiqish" }).click();
+  await expect(page).toHaveURL(/\/login/, { timeout: 12_000 });
+  await expect(page.getByPlaceholder("username")).toBeVisible();
+});
+
+test("chiqishdan keyin qolgan tahrir yuborilmaydi va kirish formasini qayta yuklamaydi", async ({ page, api }) => {
+  await start(page, api);
+  await expect(width(page)).toBeVisible();
+  let answer = () => {};
+  const held = new Promise<void>((r) => { answer = r; });
+  let puts = 0;
+  await page.route("**/api/v1/mebel/projects/p1", async (route) => {
+    if (route.request().method() !== "PUT") return route.fallback();
+    puts += 1;
+    if (puts > 1) return route.fulfill({ status: 401, json: { detail: "Not authenticated" } });
+    await held;
+    return route.fallback();
+  });
+  await width(page).fill("701");
+  await expect.poll(() => puts).toBe(1);
+  await width(page).fill("702");
+  await page.getByRole("link", { name: /Loyihalar/ }).first().click();
+  await expect(page).toHaveURL(/\/mebel$/);
+  await page.evaluate(() => { history.pushState({ idx: 9 }, "", "/profile"); dispatchEvent(new PopStateEvent("popstate", { state: { idx: 9 } })); });
+  await page.getByRole("main").getByRole("button", { name: "Chiqish" }).click();
+  await page.getByRole("dialog", { name: "Saqlanmagan mebel loyihasi bor" }).getByRole("button", { name: "Chiqish" }).click();
+  await page.getByPlaceholder("username").fill("keyingi odam");
+  answer();
+  await page.waitForTimeout(1500);
+  await expect(page.getByPlaceholder("username")).toHaveValue("keyingi odam");
+  expect(puts).toBe(1);
+});
+
 test("ilovada mehmon hisobga kirsa, saqlanmagan o'lchamlari u bilan o'tadi", async ({ page, api }) => {
   const mebel = new MebelMock(api);
   mebel.add("p1", "Oshxona");

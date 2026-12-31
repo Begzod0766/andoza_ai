@@ -395,3 +395,120 @@ describe('projectSaver', () => {
     expect(readMebelDrafts('u1', 'p1')).toEqual([])
   })
 })
+
+// The recheck of 2026-12-31 (saving-1): the limits stopped at the first request, and the session refresh
+// behind it was waited for without one.
+describe('the session refresh is never answered', () => {
+  const never = (signal?: AbortSignal | null) =>
+    new Promise<Response>((_, lost) => { signal?.addEventListener('abort', () => lost(signal.reason)) })
+  let refresh: (signal?: AbortSignal | null) => Promise<Response>
+  /** Every `method` finds the session run out, after `ms`, until a refresh is answered. */
+  const expired = (method: string, ms = 0) => {
+    let over = true
+    refresh = never
+    server.intercept = async (m, path, _b, signal) => {
+      if (path === '/auth/refresh') { const r = await refresh(signal); over = !r.ok; return r }
+      if (m !== method || !over) return undefined
+      await new Promise((r) => { setTimeout(r, ms) })
+      return answer(401)
+    }
+  }
+
+  it('a save counts as failed after 30 s, and goes again once the network is well', async () => {
+    expired('PUT')
+    saver.edit(wide(700), true)
+    await tick(1000)
+    expect(saver.state()).toBe('saving')
+    await tick(30_000)
+    expect(saver.state()).toBe('error')
+    saver.edit(wide(710), true)
+    refresh = async () => answer(200)
+    await tick(30_000)
+    expect(server.width('p1')).toBe(710)
+    expect(saver.state()).toBe('saved')
+  })
+
+  it('also when the save took half that time to be turned away', async () => {
+    expired('PUT', 15_000)
+    saver.edit(wide(700), true)
+    await tick(31_000)
+    expect(saver.state()).toBe('error')
+    expect(readMebelDraft('u1', 'p1')?.data.cabinets[0].width).toBe(700)
+  })
+
+  it('asking for the version ends after 10 s, with the page as it was', async () => {
+    expired('GET')
+    const asked = saver.isCurrent().then(() => 'answered', () => 'gave up')
+    await tick(10_000)
+    expect(await Promise.race([asked, Promise.resolve('waiting')])).toBe('gave up')
+    expect(saver.state()).toBe('saved')
+  })
+})
+
+// The recheck of 2026-12-31 (accounts-3): the person agreed to drop the edits, and the one behind a slow
+// save was sent all the same. With no session its 401 loaded the sign-in form anew, over what was typed.
+describe('a sign-out while the last save of a page left is on its way', () => {
+  let release: () => void
+  let account: string | null
+  const leave = async () => {
+    account = 'u1'
+    saver.stop()
+    saver = createProjectSaver({
+      id: 'p1', userId: 'u1', copy: await getMebelProject('p1'), onSaved: () => {}, onLeftUnsaved: onLeft, signedIn: () => account === 'u1',
+    })
+    saver.start()
+    server.intercept = (m) => (m === 'PUT' && puts() === 1 ? new Promise((r) => { release = () => r(undefined) }) : undefined)
+    saver.edit(wide(701), true)
+    await tick(1000)
+    saver.edit(wide(702), true)
+    saver.stop()
+    server.calls = server.calls.filter((c) => c.startsWith('PUT'))
+  }
+  const signOut = () => { account = null; clearMebelDrafts() }
+
+  it('the edit behind it is not sent', async () => {
+    await leave()
+    signOut()
+    release()
+    await tick(60_000)
+    expect(server.calls).toEqual(['PUT /mebel/projects/p1'])
+    expect(server.width('p1')).toBe(701)
+    expect(onLeft).not.toHaveBeenCalled()
+  })
+
+  it('nor after the same person signed in again: they had agreed to drop it', async () => {
+    await leave()
+    signOut()
+    account = 'u1'
+    release()
+    await tick(60_000)
+    expect(server.width('p1')).toBe(701)
+  })
+
+  it('nor from a device that keeps no drafts', async () => {
+    const full = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('full') })
+    await leave()
+    signOut()
+    release()
+    await tick(60_000)
+    full.mockRestore()
+    expect(server.calls).toEqual(['PUT /mebel/projects/p1'])
+  })
+
+  it('refused for a newer version: that is not looked up either', async () => {
+    await leave()
+    server.editElsewhere('p1', (p) => { p.cabinets[0].height = 900 })
+    signOut()
+    release()
+    await tick(60_000)
+    expect(server.calls).toEqual(['PUT /mebel/projects/p1'])
+    expect(onLeft).not.toHaveBeenCalled()
+  })
+
+  it('with nobody signed out it still goes', async () => {
+    await leave()
+    release()
+    await tick(1000)
+    expect(server.width('p1')).toBe(702)
+  })
+})
