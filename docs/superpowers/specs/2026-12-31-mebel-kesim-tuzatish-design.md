@@ -6,8 +6,9 @@ Sana: 2026-12-31. Oldingi speclar: `2026-10-29-mebel-ishlab-chiqarish`, `-fasad`
 - Kromka: `0, 0.4, 0.8, 1, 2` mm. HDF: `2.5, 3, 4` mm, yangi loyihada 3. Saqlangan loyiha o'z qiymatini saqlaydi; `back.thickness` yozilmagan eski loyiha 4 mm bo'lib qoladi.
 - Katalogdan LDSP, fasad, HDF yoki kromka tanlanganda qalinlik nomidan olinadi (`thicknessOfSheet`, `thicknessOfBand`), agar biz kesadigan qalinlik bo'lsa. Keyin qo'lda o'zgartirsa bo'ladi. Ochilgan loyihada hech narsa o'zgarmaydi: farq bo'lsa ogohlantirish chiqadi (`thickness_board/back/facade/edge_visible/edge_hidden`).
 - Nom qanday o'qiladi: `16x2070x2800`, `2750мм x 1830мм x 16мм`, `16 мм 2750x1830`; kromkada `0.80x22`, `0.8 мм 22 мм`. Birligi bilan yozilgan qalinlik artikuldagi qiya chiziqdan (`P100/2 0,8 мм`) ustun. Listda 2 mm va undan yupqa son — qoplama yoki sovg'a kromka, qalinlik emas. Ikki xil qalinlik yozilgan bo'lsa, hech biri olinmaydi. Nomida qalinlik yoki list o'lchami bo'lmasa, sozlamada tanlov ostida shu aytiladi.
-- 0,8 mm kromka narxi narx daftarida hali yo'q: smetada narxsiz turadi, boshqa kromka narxi qo'yilmaydi.
-- Qoldiqlar ombori: `thickness` 0,1 mm gacha (migratsiya `1786000089`), 2,5 mm HDF qoldig'i qabul qilinadi.
+- 0,8 mm kromkalash narxi narx daftarida o'z qatorida. Kiritilmagan bo'lsa smetada narxsiz turadi, boshqa kromka narxi qo'yilmaydi. Server narx daftarini qalinligi bo'yicha tekshirmaydi, eski daftarda bu qator bo'sh ochiladi.
+- Qoldiqlar ombori: `thickness` 0,1 mm gacha (migratsiya `1786000089`). Qo'lda qo'shishda qalinliklar loyihadagi bilan bir xil ro'yxatdan (HDF 2,5/3/4, boshida 3), material tanlansa nomidan olinadi. Saqlangan qoldiqlarga tegilmaydi.
+- Qoldiq faqat o'z qalinligidagi plita o'rniga ketadi. Butun listdan kesilayotgan detal sig'adigan, lekin qalinligi boshqa qoldiq bo'lsa, raskroyda bir qatorda aytiladi (`otherThickness`). Shu qalinlikdagi plita loyihaning o'zida bo'lsa, aytilmaydi.
 
 ## Yig'ilish
 - Tortma fasadi `(H − n·g)/n` va eni `W − g`: chetda `g/2`, qo'shnilar orasida `g`. Eshik bilan bir chiziqda.
@@ -38,7 +39,7 @@ Chizmada L1 doim pastda. Yig'ilgan holatda bir-biriga qaraydigan teshiklar shu n
 
 ## Buyurtma va list
 - MDF buyurtmasida har eshik uchun petla soni, balandliklari (eshikning pastki chetidan) va tomoni. CSV'da uchta yangi ustun.
-- Har material o'z listida: o'lcham katalog nomidan, bo'lmasa sozlamadagi umumiy list. Tanlangan material katalogda topilmasa (yuklanmagan yoki o'chirilgan), `sheetGuessed` belgisi qo'yiladi (tortma qutisining alohida listiga ham) va raskroyda ham, PDF'da ham shu aytiladi. Butunlay qoldiqdan kesilgan ishga bu tegishli emas: qoldiq o'lchami ma'lum. List tomoni 100–10000 mm butun son — ekranda ham, serverda ham.
+- Har material o'z listida: o'lcham katalog nomidan, bo'lmasa sozlamadagi umumiy list. Tanlangan material katalogda topilmasa (yuklanmagan yoki o'chirilgan), `sheetGuessed` belgisi qo'yiladi (tortma qutisining alohida listiga ham) va raskroyda ham, PDF'da ham shu aytiladi. Butunlay qoldiqdan kesilgan ishga bu tegishli emas: qoldiq o'lchami ma'lum. Ma'lumot hali yuklanayotgan yoki yuklanmagan bo'lsa, «Kesildi» va PDF ishlamaydi, sababi va «Qayta urinish» tepada turadi. Katalog yuklangan, lekin material unda yo'q bo'lsa, faqat xabar: kutadigan narsa yo'q. List tomoni 100–10000 mm butun son — ekranda ham, serverda ham.
 
 ## Yangi ogohlantirishlar
 `door_wide`, `drawer_wide`, `overlap` (shkaflar bir-biriga kirgan), `hinge_shelf`, `drawer_board`, `drawer_box_low`, `drawer_narrow`. `door_wide` eshikning o'z eniga qaraydi (600 mm dan keng). Hech biri hisobni to'xtatmaydi.

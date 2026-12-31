@@ -77,6 +77,25 @@ describe('NestingPanel', () => {
     expect(chip).toHaveTextContent(`${t('mebel.nest.whole', { count: 1 })} + ${t('mebel.nest.from_store', { count: 1 })}`)
   })
 
+  it.each([['uz', 'HDF', '4 mm', '3 mm'], ['ru', 'ХДФ', '2,5 / 4 мм', '3 мм'], ['en', 'HDF', '2.5 / 4 mm', '3 mm']])('says in one line that offcuts of another thickness were left in the store (%s)', async (lng, name, has, needed) => {
+    await i18n.changeLanguage(lng)
+    try {
+      const p = newProject('x')
+      p.defaults.useOffcuts = true
+      const pieces = (lng === 'uz' ? [4] : [4, 2.5]).map((thickness, i) => ({ id: `s${i}`, material: 'back' as const, materialId: null, thickness, length: 1500, width: 1000 }))
+      const nesting = computeProject(p, EMPTY_PRICE_BOOK, {}, pieces).nesting
+      render(<NestingPanel nesting={nesting} trim={10} selectedPartId={null} onSelect={() => {}} materialName={() => null} />)
+      const lines = screen.getAllByTestId('other-thickness')
+      expect(lines).toHaveLength(1)
+      expect(lines[0].closest('section')!.querySelector('h3')!.textContent).toContain(name)
+      expect(lines[0].textContent).toContain(String(pieces.length))
+      expect(lines[0].textContent).toContain(has)
+      expect(lines[0].textContent).toContain(needed)
+    } finally {
+      await i18n.changeLanguage('uz')
+    }
+  })
+
   it('says when a board is laid out without knowing its real sheet', () => {
     const p = newProject('x')
     p.defaults.back.materialId = 'h'

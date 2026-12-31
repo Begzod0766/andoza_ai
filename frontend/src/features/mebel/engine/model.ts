@@ -220,6 +220,9 @@ export interface NestResult {
   utilization: number
   /** Parts that fit no sheet. */
   unplaced: string[]
+  /** Offcuts of this material left in the store only for their thickness: each would have held a
+   *  part that is cut from a whole sheet here. */
+  otherThickness?: { count: number; thicknesses: number[] }
 }
 
 export interface BomLine {
@@ -237,8 +240,8 @@ export interface PriceBook {
   /** materialId → the workshop's own price; wins over the catalogue's. */
   materials: Record<string, number>
   cutPerSheet: number | null
-  /** By band thickness; one with no key here (0.8) has no price yet and stays unpriced. */
-  bandingPerMeter: { '0.4': number | null; '1': number | null; '2': number | null }
+  /** By band thickness; a price book saved before 0.8 mm bands has no key for them. */
+  bandingPerMeter: { '0.4': number | null; '0.8'?: number | null; '1': number | null; '2': number | null }
   hardware: {
     leg: number | null; confirmat: number | null; shelfPin: number | null; nail: number | null
     hinge: number | null; handle: number | null; hanger: number | null

@@ -39,6 +39,13 @@ export function NestingPanel({
                 {t("mebel.nest.sheet_guessed", { l: n.sheet.length, w: n.sheet.width })}
               </p>
             )}
+            {n.otherThickness && (
+              <p data-testid="other-thickness" className="text-xs text-ink-muted">
+                {t("mebel.nest.other_thickness", {
+                  count: n.otherThickness.count, has: n.otherThickness.thicknesses.map(formatMm).join(" / "), t: formatMm(n.thickness),
+                })}
+              </p>
+            )}
             {n.unplaced.length > 0 && (
               <div className="rounded-xl bg-red-500/10 px-3 py-2 text-sm text-red-500">
                 <p className="font-semibold">{t("mebel.nest.unplaced_title")}</p>

@@ -8,7 +8,7 @@ import { ApiError } from "@/lib/api/client";
 import { onBeforeReload } from "@/lib/safeReload";
 import { useAuthStore } from "@/store/authStore";
 import { computeProject, EMPTY_PRICE_BOOK } from "@/features/mebel/engine";
-import type { CatalogPrices, FurnitureProject, Result, StockPiece } from "@/features/mebel/engine";
+import type { CatalogPrices, FurnitureProject, NestResult, Result, StockPiece } from "@/features/mebel/engine";
 import type { CatalogOptions } from "./ui/ParamsPanel";
 import { isOwnWork, openProject, sameProject, savedName } from "./openProject";
 import { claimGuestDrafts, clearMebelDraft, readMebelDrafts, type MebelDraft } from "./projectDraft";
@@ -16,6 +16,8 @@ import { createProjectSaver, isNewer, type ProjectSaver } from "./projectSaver";
 import { saveSettled, saveUnderWay } from "./savesUnderWay";
 
 export const CATALOG_CATEGORIES = ["ldsp", "hdf", "kromka", "mdf"] as const;
+/** The list a cut sheet is chosen from (MDF doors are ordered, not cut). */
+const sheetList = (material: NestResult["material"]) => CATALOG_CATEGORIES.indexOf(material === "back" ? "hdf" : "ldsp");
 
 const projectKey = (id: string) => ["mebel", "project", id];
 const PROJECTS_KEY = ["mebel", "projects"];
@@ -207,6 +209,11 @@ export function useMebelProject(id: string) {
     try { return project ? computeProject(project, priceBook, catalog, stock) : null; } catch { return null; }
   }, [project, priceBook, catalog, stock]);
 
+  // A chosen sheet's real size is in its catalogue name. Laid out without it, the sheet waits for its
+  // list; when the list is here and the sheet is not in it, there is nothing to wait for.
+  const listsToCome = [...new Set((result?.nesting ?? []).filter((n) => n.sheetGuessed).map((n) => sheetList(n.material)))]
+    .map((i) => catalogQueries[i]).filter((q) => q.data === undefined);
+
   useEffect(() => {
     if (!saver || !project || !result || !edited.current) return;
     edited.current = false;
@@ -283,6 +290,11 @@ export function useMebelProject(id: string) {
     setHasWorkshopLink: setWorkshopLinkLocal,
     offcutsReady: offcutsQuery.isSuccess,
     offcutsFailed: offcutsQuery.isError,
+    /** The layout is on a guessed sheet size because a chosen sheet's data is on its way ("loading"),
+     *  or did not come ("failed", with no internet too): nothing is to be cut by it. */
+    sheetsUnknown: listsToCome.length === 0 ? null
+      : listsToCome.every((q) => q.fetchStatus === "fetching") ? ("loading" as const) : ("failed" as const),
+    reloadCatalog: () => { for (const q of listsToCome) void q.refetch(); },
     /** Why there is no project to show; "loading" until one is read. */
     unavailable: saver
       ? (project && result ? null : ("broken" as const))

@@ -194,10 +194,12 @@ def test_price_book_get_empty_then_put(client):
 
     db = _db(_Result())
     _as(user, db)
-    body = {"materials": {"m1": 520000}, "cutPerSheet": 40000, "markupPercent": 30}
+    # banding by the band's thickness: any the page asks a price for is kept, 0.8 mm (added later) too
+    body = {"materials": {"m1": 520000}, "cutPerSheet": 40000, "markupPercent": 30,
+            "bandingPerMeter": {"0.4": 1500, "0.8": 2000, "1": None, "2": 3000}}
     r = client.put("/api/v1/mebel/price-book", json={"data": body})
     assert r.status_code == 200, r.text
-    assert r.json()["cutPerSheet"] == 40000
+    assert r.json() == body
 
 
 def test_price_book_put_is_one_upsert(client):

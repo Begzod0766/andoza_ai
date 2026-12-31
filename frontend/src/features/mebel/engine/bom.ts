@@ -12,7 +12,7 @@ export const HARDWARE_KEYS = ['leg', 'confirmat', 'shelfPin', 'nail', 'hinge', '
 export const EMPTY_PRICE_BOOK: PriceBook = {
   materials: {},
   cutPerSheet: null,
-  bandingPerMeter: { '0.4': null, '1': null, '2': null },
+  bandingPerMeter: { '0.4': null, '0.8': null, '1': null, '2': null },
   hardware: { leg: null, confirmat: null, shelfPin: null, nail: null, hinge: null, handle: null, hanger: null },
   markupPercent: 0,
   sheets: { board16: null, board18: null, back: null, mdfM2: null },

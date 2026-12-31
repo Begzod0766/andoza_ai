@@ -460,6 +460,30 @@ describe('MebelProjectPage drawer fixes', () => {
     expect(vi.mocked(api.savePriceBook).mock.calls[0][0].sheets).toEqual({ board16: 480000, board18: 556000, back: 120000, mdfM2: 350000 })
   })
 
+  it('the price book has a row for every band thickness, 0.8 mm too, and the total takes it', async () => {
+    const project = newProject('Oshxona')
+    project.defaults.edge.visible.thickness = 0.8
+    vi.mocked(api.getMebelProject).mockResolvedValue({ id: 'p1', name: 'Oshxona', data: project })
+    // saved before there were 0.8 mm bands: no key for them
+    const saved = { ...EMPTY_PRICE_BOOK, bandingPerMeter: { '0.4': 1500, '1': 2500, '2': 3000 } }
+    vi.mocked(api.getPriceBook).mockResolvedValue(saved)
+    vi.mocked(api.savePriceBook).mockImplementation(async (pb) => pb)
+    mount()
+    fireEvent.click(await screen.findByRole('button', { name: t('mebel.price_book') }))
+    const row = (k: string) => screen.findByLabelText<HTMLInputElement>(t('mebel.pb.banding', { t: k }))
+    for (const [k, v] of [['0.4', '1 500'], ['0.8', ''], ['1', '2 500'], ['2', '3 000']]) await waitFor(async () => expect(await row(k)).toHaveValue(v))
+    fireEvent.change(await row('0.8'), { target: { value: '2000' } })
+    fireEvent.click(screen.getByRole('button', { name: t('mebel.save') }))
+    await waitFor(() => expect(api.savePriceBook).toHaveBeenCalled())
+    expect(vi.mocked(api.savePriceBook).mock.calls[0][0].bandingPerMeter).toEqual({ '0.4': 1500, '0.8': 2000, '1': 2500, '2': 3000 })
+    fireEvent.click(await screen.findByRole('tab', { name: t('mebel.tab.bom') }))
+    // on the page and in the printout
+    for (const line of await screen.findAllByText(t('mebel.bom.banding', { t: '0.8' }))) {
+      expect(line.closest('tr')).not.toHaveTextContent(t('mebel.unpriced'))
+      expect(line.closest('tr')).toHaveTextContent(/2.000/)
+    }
+  })
+
   it('on a phone, one switch shows the settings or the result, not one long page', async () => {
     mount()
     await screen.findByRole('table', { name: t('mebel.tab.parts') })

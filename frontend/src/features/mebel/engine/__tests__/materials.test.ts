@@ -89,7 +89,16 @@ describe('0.8 mm edge band', () => {
     expect(warned(p, shop).map((w) => w.code)).toEqual(['thickness_edge_visible'])
   })
 
-  it('has no banding price of its own yet: unpriced, never another thickness\'s price', () => {
+  it('is banded at its own price from the price book', () => {
+    const p = newProject('x')
+    p.defaults.edge.visible = { materialId: 'k08', thickness: 0.8, width: 22 }
+    expect(EMPTY_PRICE_BOOK.bandingPerMeter).toHaveProperty(['0.8'], null)
+    const r = run(p, shop, { ...EMPTY_PRICE_BOOK, bandingPerMeter: { '0.4': 1000, '0.8': 1500, '1': 2000, '2': 3000 } })
+    const band = r.bom.find((b) => b.label === 'banding_0.8')!
+    expect(band).toMatchObject({ unitPrice: 1500, total: Math.round(band.qty * 1500) })
+  })
+
+  it('with no price for it in the price book: unpriced, never another thickness\'s price', () => {
     const p = newProject('x')
     p.defaults.edge.visible = { materialId: 'k08', thickness: 0.8, width: 22 }
     const r = run(p, shop, { ...EMPTY_PRICE_BOOK, bandingPerMeter: { '0.4': 1000, '1': 2000, '2': 3000 } })

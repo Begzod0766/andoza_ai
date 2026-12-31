@@ -49,6 +49,20 @@ describe('ActionMenu keyboard', () => {
     expect(trigger).toHaveFocus()
   })
 
+  it('an item not to be chosen for now stays open to the arrows, but runs nothing', () => {
+    const off = vi.fn()
+    render(<ActionMenu label="Eksport" trigger="⋯" actions={[{ label: 'PDF', onSelect: off, disabled: true }, { label: 'CSV', onSelect: vi.fn() }]} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Eksport' }))
+    const [pdf, csv] = screen.getAllByRole('menuitem')
+    expect(pdf).toHaveAttribute('aria-disabled', 'true')
+    expect(pdf).toHaveFocus()
+    fireEvent.click(pdf)
+    expect(off).not.toHaveBeenCalled()
+    fireEvent.keyDown(pdf, { key: 'ArrowDown' })
+    expect(csv).toHaveFocus()
+    expect(csv).not.toHaveAttribute('aria-disabled')
+  })
+
   it('tabbing out of the menu closes it', () => {
     const { trigger } = mount()
     fireEvent.click(trigger)
