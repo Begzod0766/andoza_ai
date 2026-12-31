@@ -6,7 +6,7 @@ import { getMebelProject, getPriceBook, listOffcuts } from "@/lib/api";
 import type { MebelProject, MebelProjectSummary } from "@/lib/api";
 import { ApiError } from "@/lib/api/client";
 import { onBeforeReload } from "@/lib/safeReload";
-import { useAuthStore } from "@/store/authStore";
+import { stillSignedIn, useAuthStore } from "@/store/authStore";
 import { computeProject, EMPTY_PRICE_BOOK } from "@/features/mebel/engine";
 import type { CatalogPrices, FurnitureProject, NestResult, Result, StockPiece } from "@/features/mebel/engine";
 import { catalogQuery } from "./catalogList";
@@ -129,6 +129,7 @@ export function useMebelProject(id: string) {
       id,
       userId,
       copy,
+      signedIn: stillSignedIn(),
       onSaved: (saved, sent) => { if (signedInAs() === userId) rememberSaved(queryClient, id, saved, sent); },
       onLeftUnsaved: () => {
         if (signedInAs() !== userId) return; // the project's name is not for the next person here
@@ -140,14 +141,16 @@ export function useMebelProject(id: string) {
       },
     });
     claimGuestDrafts(userId, [id]);
+    // Left a moment ago, its save still on its way: go on from what was on the screen. Also when that is
+    // the server's copy again (a size put back): or that save would land over it, and stay.
+    const goesOn = (d: MebelDraft) => saveUnderWay(id, d.writer) !== undefined && !changedSince(d, copy);
     // One the server has after all (its answer was lost) is not offered.
     const [left] = readMebelDrafts(userId, id).filter((d) => {
-      const known = sameProject(d, copy);
+      const known = sameProject(d, copy) && !goesOn(d);
       if (known) clearMebelDraft(userId, id, d.writer);
       return !known;
     });
-    if (left && saveUnderWay(id, left.writer) && !changedSince(left, copy)) {
-      // Left a moment ago, its save still on its way: go on from what was on the screen.
+    if (left && goesOn(left)) {
       made.takeOver(left);
       show(left.name, left.data, true);
     } else {
@@ -270,7 +273,10 @@ export function useMebelProject(id: string) {
       setDraft(null);
     },
     discardDraft: () => {
-      if (draft) clearMebelDraft(draft.userId, id, draft.writer);
+      if (draft) {
+        saveUnderWay(id, draft.writer)?.handOver(); // its page, left behind, is not to send them either
+        clearMebelDraft(draft.userId, id, draft.writer);
+      }
       setDraft(null);
       readAgain();
     },

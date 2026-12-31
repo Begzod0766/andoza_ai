@@ -1,8 +1,9 @@
 import { useAppThemeAttribute } from "@/hooks/useAppThemeAttribute";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { motion } from "framer-motion";
 import { loginWithGoogle, loginWithPassword, registerUser } from "@/lib/api";
+import { dropSessionRequests } from "@/lib/api/client";
 import { onSignInElsewhere, useAuthStore } from "@/store/authStore";
 import { useThemeStore } from "@/store/themeStore";
 import { useTranslation } from "react-i18next";
@@ -97,7 +98,9 @@ export default function LoginPage() {
   const from: string = (location.state as { from?: string })?.from ?? "/projects";
   // A sign-out in one tab brings the others here (followOtherTabs): the next sign-in takes each back to
   // its page. A full load, so that nothing of the last account is left in memory.
-  useEffect(() => onSignInElsewhere(() => window.location.replace(from)), [from]);
+  // Not while someone signs in on this form: that decides who is signed in here.
+  const signingIn = useRef(false);
+  useEffect(() => onSignInElsewhere(() => { if (!signingIn.current) window.location.replace(from); }), [from]);
 
   const [mode, setMode] = useState<AuthMode>("login");
   const [username, setUsername] = useState("");
@@ -107,6 +110,7 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<FormError>(null);
 
+  function busy(on: boolean) { signingIn.current = on; setLoading(on); }
   function resetError() { setError(null); }
   function switchMode(m: AuthMode) { setMode(m); resetError(); }
 
@@ -114,7 +118,7 @@ export default function LoginPage() {
   async function handleLogin() {
     resetError();
     if (!username.trim() || !password) { setError(localError("auth.xato_username_parol")); return; }
-    setLoading(true);
+    busy(true);
     try {
       const res = await loginWithPassword({ username: username.trim(), password });
       setAuthenticated(res.user);
@@ -122,14 +126,14 @@ export default function LoginPage() {
     } catch {
       setError(localError("auth.xato_login"));
     } finally {
-      setLoading(false);
+      busy(false);
     }
   }
 
   // ── Google sign-in (also signs up on first use) ──────────────
   async function handleGoogleCredential(idToken: string) {
     resetError();
-    setLoading(true);
+    busy(true);
     try {
       const res = await loginWithGoogle(idToken);
       setAuthenticated(res.user);
@@ -137,7 +141,7 @@ export default function LoginPage() {
     } catch {
       setError(localError("auth.xato_google"));
     } finally {
-      setLoading(false);
+      busy(false);
     }
   }
 
@@ -149,7 +153,7 @@ export default function LoginPage() {
     if (!password) { setError(localError("auth.xato_parol")); return; }
     if (password.length < 6) { setError(localError("auth.xato_parol_qisqa")); return; }
     if (password !== confirmPassword) { setError(localError("auth.xato_parollar_mos_emas")); return; }
-    setLoading(true);
+    busy(true);
     try {
       const res = await registerUser({ username: username.trim(), password, name: name.trim() || undefined });
       setAuthenticated(res.user);
@@ -162,7 +166,7 @@ export default function LoginPage() {
         setError(localError("auth.xato_royxatdan_otish"));
       }
     } finally {
-      setLoading(false);
+      busy(false);
     }
   }
 
@@ -222,7 +226,7 @@ export default function LoginPage() {
               {loading ? t("common.yuklanmoqda") : t("auth.kirish")}
             </Button>
 
-            <GoogleSignInButton onCredential={handleGoogleCredential} theme={theme} />
+            <GoogleSignInButton onStart={dropSessionRequests} onCredential={handleGoogleCredential} theme={theme} />
 
             <div className="mt-6 text-center">
               <p className="text-sm text-ink-muted">
@@ -290,7 +294,7 @@ export default function LoginPage() {
               {loading ? t("common.yuklanmoqda") : t("auth.royxatdan_otish")}
             </Button>
 
-            <GoogleSignInButton onCredential={handleGoogleCredential} theme={theme} />
+            <GoogleSignInButton onStart={dropSessionRequests} onCredential={handleGoogleCredential} theme={theme} />
 
             <div className="mt-6 text-center">
               <p className="text-sm text-ink-muted">

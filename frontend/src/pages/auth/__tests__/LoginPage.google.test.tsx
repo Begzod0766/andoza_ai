@@ -38,6 +38,7 @@ beforeEach(() => {
   initialize.mockClear();
   renderButton.mockClear();
   loginWithGoogle.mockReset();
+  useAuthStore.setState({ user: null, isAuthenticated: false }); // a sign-in in the test before
   window.google = { accounts: { id: { initialize, renderButton } } };
 });
 

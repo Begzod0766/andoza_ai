@@ -2,19 +2,23 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { newProject, type FurnitureProject } from '@/features/mebel/engine'
 import { FakeMebelServer } from '@/pages/mebel/fakeMebelServer'
 import { getMebelProject, type MebelProject } from '@/lib/api'
-import { sameProject } from '../openProject'
-import { createProjectSaver, type ProjectSaver } from '../projectSaver'
-import { clearMebelDraft, readMebelDrafts } from '../projectDraft'
+import { isOwnWork, sameProject } from '../openProject'
+import { createProjectSaver, isNewer, type ProjectSaver } from '../projectSaver'
+import { clearMebelDraft, readMebelDrafts, type MebelDraft } from '../projectDraft'
+import { saveUnderWay } from '../savesUnderWay'
 
 /*
- * One page and one other device at random: sizes typed, the server asked for its version, saves from
- * the other device (new sizes, and the former one put back), slow, lost and hanging requests, the page
- * killed and its edits restored, the question answered at any moment. Whatever the order:
+ * One page and one other device at random: sizes typed and put back, the server asked for its version,
+ * saves from the other device (new sizes, and the former one put back), slow, lost and hanging requests,
+ * the project left and opened again with its saves still on their way, the page killed and its edits
+ * restored, the question answered at any moment. Whatever the order:
  *
  * 1. "saved" means the version the page goes by holds what the page shows;
  * 2. nothing the other device saved is replaced before the person has seen it;
  * 3. the question is never open while a save of this page is on its way;
- * 4. when it is quiet again the page and the server hold the same.
+ * 4. when it is quiet again the page and the server hold the same;
+ * 5. the page never goes back to an older size of the person's own by itself, and a project opened again
+ *    shows or offers the last one.
  *
  * More of them by hand: `VITE_MEBEL_RUNS=20000 npx vitest run projectSaver.random`, from a seed on
  * with VITE_MEBEL_SEED. A failure names its seed.
@@ -23,7 +27,7 @@ const RUNS = Number(import.meta.env.VITE_MEBEL_RUNS ?? 200)
 const FIRST = Number(import.meta.env.VITE_MEBEL_SEED ?? 1)
 
 beforeEach(() => { vi.useFakeTimers() })
-afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals() })
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks() })
 
 /** mulberry32 */
 function dice(seed: number) {
@@ -53,8 +57,9 @@ async function run(seed: number) {
   server.add('p1', base)
   const row = () => server.rows.get('p1')!
 
-  /** Every version the server has held. `seen`: the person knows of it (or it is this page's own). */
-  const history = [{ at: row().updated_at, width: 600, own: false, seen: true }]
+  /** Every version the server has held. `seen`: the person knows of it (or it is this page's own);
+   *  `late`: from a page since killed. */
+  const history = [{ at: row().updated_at, width: 600, own: false, seen: true, late: false }]
   const at = (v: string | null) => history.find((h) => h.at === v)
   const last = () => history[history.length - 1]
   /** The person sees the copy of that version; saving it again unchanged makes nothing new to see. */
@@ -62,29 +67,39 @@ async function run(seed: number) {
     for (let i = history.findIndex((h) => h.at === v), w = history[i].width; history[i]?.width === w; i++) history[i].seen = true
   }
 
-  let unseen: string | null = null
+  /** What went wrong where the saver would catch the error. */
+  let broken: string | null = null
+  /** Sizes sent from here since the last save that was answered: the same from the other device is
+   *  nothing new to the person. */
+  let sent: { width: number }[] = []
   server.onLanded = ({ updated_at }) => {
     const before = last()
     say(`  server: ${server.width('p1')} from the page, over ${before.width}`)
-    if (!before.seen) unseen ??= `the other device's ${before.width} was replaced unseen`
-    history.push({ at: updated_at, width: server.width('p1'), own: true, seen: true })
+    if (!before.seen && !sent.some((s) => s.width === before.width)) broken ??= `the other device's ${before.width} was replaced unseen`
+    history.push({ at: updated_at, width: server.width('p1'), own: true, seen: true, late: landing !== life })
   }
 
   let quiet = false
   let life = 0
-  let onTheWay = 0
+  /** The life of the page whose request the server is answering. */
+  let landing = 0
+  /** The pages opened since the browser was last killed, as their drafts name them; the last is open. */
+  let pages: string[] = []
+  const onTheWay = (writer: string) => pages.includes(writer) && saveUnderWay('p1', writer) !== undefined
   const net = async (input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> => {
     const mine = life
-    const isSave = init.method === 'PUT'
-    const slow = () => sleep(quiet ? 10 : chance(0.7) ? rnd() * 400 : rnd() * 5000)
+    const put = init.method === 'PUT' ? { width: widthOf(JSON.parse(String(init.body)) as { data: FurnitureProject }) } : null
+    if (put) sent.push(put)
+    const slow = () => sleep(quiet ? 10 : chance(0.7) ? rnd() * 400 : rnd() * 12_000)
     const fate = quiet || chance(0.75) ? 'ok' : chance(0.4) ? 'lost' : chance(0.7) ? 'unanswered' : 'hangs'
-    if (isSave) onTheWay += 1
     const trip = async () => {
       await (fate === 'hangs' ? sleep(rnd() * 60_000) : slow())
       if (fate === 'lost') throw new TypeError('Failed to fetch')
+      landing = mine
       const answered = await server.fetch(input, init)
       await slow()
       if (fate === 'unanswered') throw new TypeError('Failed to fetch')
+      if (put && answered.ok && mine === life) sent = sent.slice(sent.indexOf(put) + 1)
       return answered
     }
     const givenUp = new Promise<never>((_, no) => { init.signal?.addEventListener('abort', () => no(new TypeError('aborted'))) })
@@ -93,13 +108,18 @@ async function run(seed: number) {
     } finally {
       // A page that was killed hears of nothing any more.
       if (mine !== life) await new Promise(() => {})
-      if (isSave) onTheWay -= 1
     }
   }
   vi.stubGlobal('fetch', net)
 
   let saver: ProjectSaver
   let shown = 0
+  /** The person's last size: typed, chosen, or left in a draft. */
+  let mine = 0
+  /** The project was left, and is not open again yet. */
+  let away = false
+  /** The newest answer to a save in this browser's memory (rememberSaved). */
+  let remembered: MebelProject | null = null
   /** The server's copy they kept when they dropped their own edits. The dropped save may land late all
    *  the same: whoever puts that copy back then replaces nothing they have not seen. */
   let chosen: number | null = null
@@ -107,15 +127,15 @@ async function run(seed: number) {
   let others = 5000
 
   const check = () => {
-    if (unseen) fail(unseen)
-    if (onTheWay > 0 && saver.conflict()) fail('the question is open while a save is on its way')
+    if (broken) fail(broken)
+    if (onTheWay(pages[pages.length - 1]) && saver.conflict()) fail('the question is open while a save is on its way')
     if (saver.state() === 'saved' && at(saver.version())?.width !== shown) fail(`says saved with ${shown} on screen, version ${at(saver.version())?.width}`)
   }
   const wait = async (ms: number) => {
     const slice = quiet ? 1000 : 50
     for (let left = ms; left > 0; left -= slice) { await vi.advanceTimersByTimeAsync(Math.min(slice, left)); check() }
   }
-  const type = (w: number) => { say(`type ${w}`); shown = w; saver.edit(wide(w), w > 100) }
+  const type = (w: number) => { say(`type ${w}`); shown = mine = w; saver.edit(wide(w), w > 100) }
   const elsewhere = () => {
     const before = last()
     // The former size put back; one this page had sent and never heard of cannot be told from its own.
@@ -123,12 +143,13 @@ async function run(seed: number) {
     const w = back ?? (chance(0.15) ? before.width : (others += 1))
     server.editElsewhere('p1', (p) => { p.cabinets[0].width = w })
     say(`  server: ${w} from the other device`)
-    history.push({ at: row().updated_at, width: w, own: false, seen: (w === before.width && before.seen) || (before.own && w === chosen) })
+    history.push({ at: row().updated_at, width: w, own: false, late: false, seen: (w === before.width && before.seen) || (before.own && w === chosen) })
   }
   /** As useMebelProject after a copy was chosen. */
   const readAgain = () => {
+    const from = saver
     getMebelProject('p1').then((now) => {
-      if (saver.noteCopy(now)) { shown = widthOf(now); see(now.updated_at); say(`shown: ${shown}`) }
+      if (saver === from && !away && saver.noteCopy(now)) { shown = widthOf(now); see(now.updated_at); say(`shown: ${shown}`) }
     }, () => {})
   }
   const answer = () => {
@@ -137,12 +158,27 @@ async function run(seed: number) {
     see(theirs.updated_at)
     if (chance(0.5)) { say('answer: mine'); saver.keepMine(); return }
     say(`answer: theirs, ${widthOf(theirs)}`)
-    shown = widthOf(saver.takeTheirs()!)
+    shown = mine = widthOf(saver.takeTheirs()!)
     readAgain()
   }
   const ask = () => { say('ask the server'); void saver.isCurrent().catch(() => {}) }
 
-  const open = async () => {
+  /** As useMebelProject's onSaved: whichever page's save it was, the open one hears of it. */
+  const saved = (copy?: MebelProject) => {
+    if (!copy) return
+    remembered = copy
+    if (!saver.noteCopy(copy)) return
+    const own = at(copy.updated_at)!.own // or the other device's, met by a page left behind
+    if (own && widthOf(copy) !== mine) broken ??= `${widthOf(copy)}, an earlier size, came on screen by itself in place of ${mine}`
+    shown = mine = widthOf(copy)
+    see(copy.updated_at)
+    say(`shown: ${shown}`)
+  }
+
+  /** `again`: in the same browser, by a page that went by that version. */
+  const open = async (again?: { from: string | null }) => {
+    // as useMebelProject: the last page's saves first, for five seconds
+    for (let ms = 0; ms < 5000 && pages.some(onTheWay); ms += 50) await vi.advanceTimersByTimeAsync(50)
     let copy: MebelProject | null = null
     while (!copy) {
       let over = false
@@ -150,24 +186,45 @@ async function run(seed: number) {
       while (!over) await vi.advanceTimersByTimeAsync(100)
     }
     copy = copy as MebelProject
-    saver = createProjectSaver({ id: 'p1', userId: 'u1', copy, onSaved: () => {} })
+    const memory = remembered as MebelProject | null
+    if (memory && isNewer(memory.updated_at, copy.updated_at ?? null)) copy = memory
+    const name = rnd()
+    pages.push(name.toString(36).slice(2))
+    vi.spyOn(Math, 'random').mockReturnValueOnce(name)
+    saver = createProjectSaver({ id: 'p1', userId: 'u1', copy, onSaved: saved })
     saver.start()
     chosen = null
     shown = widthOf(copy)
+    const read = at(copy.updated_at)!
+    const news = (!read.own || read.late) && copy.updated_at !== again?.from
     see(copy.updated_at)
     say(`open: ${shown}`)
-    // as useMebelProject: a draft the server has after all goes, the newest of the others is offered
+    // as useMebelProject: a page left with its save on its way is gone on from; of the other drafts one
+    // the server has after all goes, and the newest is offered
     const drafts = readMebelDrafts('u1', 'p1')
-    drafts.filter((d) => sameProject(d, copy!)).forEach((d) => clearMebelDraft('u1', 'p1', d.writer))
-    const left = drafts.find((d) => !sameProject(d, copy!))
+    const goesOn = (d: MebelDraft) => onTheWay(d.writer) && (d.baseUpdatedAt === copy!.updated_at || isOwnWork(copy!, d.known))
+    const known = drafts.filter((d) => sameProject(d, copy!) && !goesOn(d))
+    known.forEach((d) => clearMebelDraft('u1', 'p1', d.writer))
+    const left = drafts.find((d) => !known.includes(d))
+    if (again && !news && shown !== mine && !drafts.some((d) => widthOf(d) === mine)) fail(`opened again with ${shown}, ${mine} is lost`)
+    away = false
+    mine = left ? widthOf(left) : shown
     if (!left) return
+    if (goesOn(left)) {
+      say(`go on from ${widthOf(left)}`)
+      saver.takeOver(left)
+      type(widthOf(left))
+      return
+    }
     await wait(rnd() * 3000)
     if (chance(0.3)) elsewhere()
     await wait(rnd() * 1000)
+    if (remembered && sameProject(left, remembered)) { clearMebelDraft('u1', 'p1', left.writer); return }
     if (chance(0.25)) {
       say('drop the draft')
+      if (onTheWay(left.writer)) saveUnderWay('p1', left.writer)?.handOver()
       clearMebelDraft('u1', 'p1', left.writer)
-      chosen = shown
+      chosen = mine = shown
       if (last().width === chosen) last().seen = true
       readAgain()
       return
@@ -182,10 +239,25 @@ async function run(seed: number) {
     window.dispatchEvent(new Event('pagehide'))
     const device = { ...localStorage }
     life += 1
-    onTheWay = 0
+    pages = []
+    remembered = null
     saver.stop()
     localStorage.clear()
     for (const [k, v] of Object.entries(device)) localStorage.setItem(k, v)
+  }
+
+  /** The size the server holds as far as this page knows, typed again. */
+  const putBack = () => type(at(saver.version())!.width)
+  /** To the list and back, within one browser: what was sent goes on. */
+  const leave = async () => {
+    if (chance(0.6)) { type((typed += 1)); await wait(rnd() * 2000) }
+    if (chance(0.6)) putBack()
+    say('left')
+    saver.stop()
+    away = true
+    mine = shown
+    await wait(chance(0.7) ? rnd() * 500 : rnd() * 8000)
+    await open({ from: saver.version() })
   }
 
   await open()
@@ -196,6 +268,8 @@ async function run(seed: number) {
     else if (r < 0.6) ask()
     else if (r < 0.8) elsewhere()
     else if (r < 0.86) { kill(); await wait(chance(0.5) ? 100 : rnd() * 5000); await open() }
+    else if (r < 0.9) putBack()
+    else await leave()
     if (chance(0.5)) answer()
     check()
     await wait(chance(0.6) ? rnd() * 1500 : rnd() * 8000)

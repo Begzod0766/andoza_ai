@@ -91,6 +91,7 @@ export class FakeMebelServer {
     const path = new URL(String(input), "http://x").pathname.replace(/^.*\/api\/v1/, "");
     const method = init.method ?? "GET";
     const body = (init.body ? JSON.parse(String(init.body)) : {}) as Body;
+    init.signal?.throwIfAborted(); // as a real fetch: a request given up beforehand is never sent
     this.calls.push(`${method} ${path}`);
     if (this.offline) throw new TypeError("Failed to fetch");
     if (method === "PUT" && this.saveTakes) await new Promise((r) => { setTimeout(r, this.saveTakes); });
