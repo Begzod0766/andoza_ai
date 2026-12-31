@@ -492,3 +492,32 @@ test("yo'naltiruvchi turi saqlanadi, \"Kesildi\" qoida raqamini yuboradi, QR sah
   await page.getByTestId("workshop-row").filter({ hasText: "Tortma tagi" }).first().click();
   await expect(page.getByTestId("workshop-part")).toContainText("539 × 500 × 4");
 });
+
+test("PDFda har bir detal chizmasi va teshiklar jadvali bilan bitta betda", async ({ page, api, isMobile }) => {
+  test.skip(isMobile, "the same print from a phone");
+  const mebel = await start(page, api);
+  const defaults = mebel.rows[0].data.defaults as { back: object };
+  const back = defaults.back;
+  const grooved = { ...back, kind: "hdf_groove", grooveDepth: 8, grooveOffset: 16 };
+  const pages = async () => {
+    const pdf = (await page.pdf({ preferCSSPageSize: true })).toString("latin1");
+    return pdf.match(/\/Type \/Page\b/g)!.length;
+  };
+  const cases = [
+    { cabinet: { drawers: 3 }, back },
+    { cabinet: { drawers: 4, depth: 450 }, back },
+    { cabinet: { drawers: 4, depth: 560 }, back: grooved },
+    { cabinet: { drawers: 0, type: "tall", height: 2400, depth: 650, shelves: 8 }, back: grooved },
+  ];
+  for (const now of cases) {
+    Object.assign(mebel.cabinet("p1"), now.cabinet);
+    defaults.back = now.back;
+    await page.reload();
+    const parts = page.getByTestId("print-part");
+    await expect(parts.first()).toBeAttached();
+    const all = await pages();
+    const count = await parts.count();
+    await page.addStyleTag({ content: "[data-testid=print-part] { display: none !important }" });
+    expect(all - (await pages()), JSON.stringify(now.cabinet)).toBe(count);
+  }
+});

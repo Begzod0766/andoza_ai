@@ -103,8 +103,9 @@ export function createProjectSaver({ id, userId, copy, onSaved, onLeftUnsaved, s
   userId: string | null;
   /** The server's copy the editor opened. */
   copy: MebelProject;
-  /** A save landed: the server's answer, and what was sent. */
-  onSaved(saved: MebelProject | undefined, sent: FurnitureProject): void;
+  /** A save landed: the server's answer, and what was sent. Or, with nothing sent, the server's copy
+   *  was read and is newer with nothing changed in it: "Kesildi" on another device. */
+  onSaved(saved: MebelProject | undefined, sent?: FurnitureProject): void;
   /** The page is gone and its last save failed. */
   onLeftUnsaved?(): void;
   /** Whether `userId` is still the account signed in, with no sign-out since. */
@@ -393,7 +394,10 @@ export function createProjectSaver({ id, userId, copy, onSaved, onLeftUnsaved, s
           tell();
           return false;
         }
-        if (sameProject(latest, held)) hold(latest.updated_at, latest);
+        if (sameProject(latest, held)) {
+          hold(latest.updated_at, latest);
+          onSaved(latest);
+        }
       }
       checkedAt = Date.now();
       return true;

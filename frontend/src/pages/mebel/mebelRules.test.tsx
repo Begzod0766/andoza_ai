@@ -204,6 +204,84 @@ describe('"Kesildi"', () => {
   })
 })
 
+describe('"Kesildi" pressed on a page from before the deploy, while this one is open', () => {
+  /** What each print held. */
+  let printed: string[]
+  beforeEach(() => {
+    printed = []
+    vi.spyOn(window, 'print').mockImplementation(() => {
+      printed.push([...document.querySelectorAll('[aria-hidden="true"].hidden')].map((e) => e.textContent).join('\n'))
+    })
+  })
+  const openMenu = async () => {
+    fireEvent.click(await screen.findByRole('button', { name: t('mebel.header.export') }))
+    await tick(100)
+  }
+  const choose = async (item: 'mebel.labels.a4' | 'mebel.export_pdf') => {
+    fireEvent.click(screen.getByRole('menuitem', { name: t(item) }))
+    await tick(100)
+  }
+
+  it('a label is not printed from the sizes it was opened by; the page takes the mark and its rules', async () => {
+    open('/mebel/eski')
+    expect(await sizes()).toContain('538')
+    await openMenu()
+    server.cut('eski')
+    await choose('mebel.labels.a4')
+    expect(printed).toEqual([])
+    expect(await screen.findByText(t('mebel.sync.changed_meanwhile'))).toBeInTheDocument()
+    expect(screen.getByTestId('cut-at')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: t('mebel.offcuts.cut') })).toBeNull()
+    const now = await sizes()
+    expect(now).toContain('539')
+    expect(now).not.toContain('538')
+    // pressed again, as the message asks
+    await openMenu()
+    await choose('mebel.labels.a4')
+    expect(printed).toHaveLength(1)
+    expect(printed[0]).toContain('539')
+    expect(printed[0]).not.toContain('538')
+    expect(dialogs()).toHaveLength(0)
+    expect(server.puts).toEqual([])
+  })
+
+  it('opening the menu is enough for the PDF to hold the sizes it was cut by', async () => {
+    open('/mebel/eski')
+    await sizes()
+    server.cut('eski')
+    await openMenu()
+    expect(screen.getByTestId('cut-at')).toBeInTheDocument()
+    await choose('mebel.export_pdf')
+    expect(printed).toHaveLength(1)
+    expect(printed[0]).toContain('539')
+    expect(printed[0]).not.toContain('538')
+  })
+
+  it('cut by the rules on screen, a label prints at once', async () => {
+    open('/mebel/eski')
+    await sizes()
+    await openMenu()
+    server.cut('eski', 2)
+    await choose('mebel.labels.a4')
+    expect(printed).toHaveLength(1)
+    expect(printed[0]).toContain('538')
+    expect(screen.getByTestId('cut-at')).toBeInTheDocument()
+  })
+
+  it('"Kesildi" here says it is cut already, and shows the sizes it was cut by', async () => {
+    open('/mebel/eski')
+    await sizes()
+    await waitFor(async () => expect(await cutButton()).toBeEnabled())
+    server.cut('eski')
+    fireEvent.click(await cutButton())
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: t('mebel.offcuts.cut') }))
+    await tick(100)
+    expect(await screen.findByText('Loyiha allaqachon kesilgan')).toBeInTheDocument()
+    expect(row('eski').cut_rules).toBeNull()
+    expect(await sizes()).toContain('539')
+  })
+})
+
 describe('settings that have no effect on a job cut by the old rules', () => {
   const fields = ['mebel-slide', 'mebel-slide-narrower', 'mebel-groove']
   const offered = () => fields.filter((id) => document.getElementById(id) !== null)

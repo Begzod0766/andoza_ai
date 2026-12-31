@@ -94,7 +94,7 @@ export function PartDrawing({ part, title = part.id, print = false }: {
 
   return (
     <svg viewBox={`${-padLeft} ${-padTop} ${L + padLeft + pad} ${W + padTop + padBottom}`} role="img"
-      aria-label={`${title} — ${t("mebel.drill.holes")}`} className="h-auto w-full">
+      aria-label={`${title} — ${t("mebel.drill.holes")}`} className={`h-auto w-full ${print ? "min-h-0" : ""}`}>
       <rect x={0} y={0} width={L} height={W} fill="#fff" stroke="#111" strokeWidth={2} />
       {grooves.map((g, i) => (
         <g key={i} data-groove={g.face}>

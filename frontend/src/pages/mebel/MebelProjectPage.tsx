@@ -212,6 +212,11 @@ function ProjectEditor({ id }: { id: string }) {
     const say = (title: string) => toast({ variant: "error", title });
     try {
       if (!(await serverHasIt("mebel.workshop.save_first", say))) return;
+      // Cut on another device by other rules, as the server has just said: these sizes are not its own.
+      if (m.rulesNow() !== m.rules) {
+        say(t("mebel.sync.changed_meanwhile"));
+        return;
+      }
       let token: string;
       try {
         ({ token } = await createWorkshopLink(id));

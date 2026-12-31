@@ -36,6 +36,10 @@ function rememberSaved(client: QueryClient, id: string, copy: Partial<MebelProje
   void client.invalidateQueries({ queryKey: PROJECTS_KEY });
 }
 
+/** A cut job keeps the workshop rules it was cut by; any other follows the newest. */
+const drawnBy = (copy: Pick<MebelProject, "cut_at" | "cut_rules"> | undefined) =>
+  rulesOf({ cut: !!copy?.cut_at, number: copy?.cut_rules });
+
 const noSubscription = () => () => {};
 
 /** A project opened from memory is read again this often until the server answers. */
@@ -88,8 +92,7 @@ export function useMebelProject(id: string) {
   const [cutLocal, setCutLocal] = useState<Pick<MebelProject, "cut_at" | "cut_rules"> | null>(null);
   const cut = cutLocal ?? projectQuery.data;
   const cutAt = cut?.cut_at ?? null;
-  // A cut job keeps the workshop rules it was cut by; any other follows the newest.
-  const rules = rulesOf({ cut: cutAt !== null, number: cut?.cut_rules });
+  const rules = drawnBy(cut);
   // Labels' QR codes open the project without an account while a workshop link exists.
   const [workshopLinkLocal, setWorkshopLinkLocal] = useState<boolean | null>(null);
   const hasWorkshopLink = workshopLinkLocal ?? projectQuery.data?.has_workshop_link ?? false;
@@ -288,6 +291,9 @@ export function useMebelProject(id: string) {
     cutAt,
     /** The workshop rules the result is drawn by. */
     rules,
+    /** The ones to draw it by, from what the server said last: others than `rules` when it has just said
+     *  that the job was cut on another device. */
+    rulesNow: () => drawnBy(cutLocal ?? queryClient.getQueryData<MebelProject>(projectKey(id))),
     /** "Kesildi" was answered: the mark, the rules, and the version it gave the project. */
     noteCut: (cut: MebelProject) => {
       setCutLocal({ cut_at: cut.cut_at ?? new Date().toISOString(), cut_rules: cut.cut_rules });

@@ -248,3 +248,32 @@ describe('the line of the drawer\'s half of a ball slide', () => {
     await i18n.changeLanguage('uz')
   })
 })
+
+describe('the hole table on paper', () => {
+  const parts = () => {
+    const p = newProject('x')
+    p.defaults.back = { kind: 'hdf_groove', materialId: null, thickness: 3, grooveDepth: 8, grooveOffset: 16 }
+    p.cabinets[0].drawers = 4
+    return computeProject(p, EMPTY_PRICE_BOOK, {}).parts
+  }
+  const rows = (root: Element) => [...root.querySelectorAll('tbody tr')].map((e) => e.textContent)
+
+  it('a part with many holes has its rows in two halves side by side, each headed, none left out or moved', () => {
+    const part = parts().find((x) => x.role === 'side_left')!
+    const screenRows = rows(render(<HoleTable part={part} />).container)
+    expect(screenRows).toHaveLength(part.holes!.length + 1) // and the groove
+    const { container } = render(<HoleTable part={part} print />)
+    const [one, two, ...more] = container.querySelectorAll('table')
+    expect(more).toHaveLength(0)
+    expect(one.querySelector('thead')!.textContent).toBe(two.querySelector('thead')!.textContent)
+    expect(rows(one).length - rows(two).length).toBeLessThanOrEqual(1)
+    expect([...rows(one), ...rows(two)]).toEqual(screenRows)
+  })
+
+  it('a drawer box side has them in one, the slide\'s line last', () => {
+    const part = parts().find((x) => x.role === 'drawer_side')!
+    const { container } = render(<HoleTable part={part} print />)
+    expect(container.querySelectorAll('table')).toHaveLength(1)
+    expect(rows(container).at(-1)).toContain(i18n.t('mebel.drill.slide_line', { from: '32' }))
+  })
+})
