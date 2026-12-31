@@ -10,9 +10,10 @@ import { useAuthStore } from "@/store/authStore";
 import { computeProject, EMPTY_PRICE_BOOK } from "@/features/mebel/engine";
 import type { CatalogPrices, FurnitureProject, Result, StockPiece } from "@/features/mebel/engine";
 import type { CatalogOptions } from "./ui/ParamsPanel";
-import { openProject, sameProject, savedName } from "./openProject";
+import { fingerprint, openProject, sameProject, savedName } from "./openProject";
 import { clearMebelDraft, readMebelDrafts, type MebelDraft } from "./projectDraft";
-import { createProjectSaver, saveSettled, type ProjectSaver } from "./projectSaver";
+import { createProjectSaver, isNewer, type ProjectSaver } from "./projectSaver";
+import { saveSettled, saveUnderWay } from "./savesUnderWay";
 
 export const CATALOG_CATEGORIES = ["ldsp", "hdf", "kromka", "mdf"] as const;
 
@@ -34,6 +35,17 @@ function rememberSaved(client: QueryClient, id: string, copy: Partial<MebelProje
 
 const noSubscription = () => () => {};
 
+/** A project opened from memory is read again this often until the server answers. */
+const READ_AGAIN_MS = 15_000;
+/** The last read failed, but an earlier one is there to show. */
+const openedFromMemory = (q: { state: { status: string; data: unknown; error: unknown } }) =>
+  q.state.status === "error" && q.state.data !== undefined && !(q.state.error instanceof ApiError && q.state.error.status === 404);
+
+/** Whether the server's copy was changed by someone else since the draft's edits: it is neither the
+ *  one they were made on nor one the same page had sent. */
+const changedSince = (draft: MebelDraft, copy: MebelProject) =>
+  draft.baseUpdatedAt !== (copy.updated_at ?? null) && !draft.known.includes(fingerprint(copy));
+
 /**
  * One /mebel project being edited: the saved project, the workshop's price
  * book and the shop catalogue's sheet goods, the engine's result for the
@@ -41,9 +53,9 @@ const noSubscription = () => () => {};
  * tried again until it lands, never over a copy saved elsewhere. An edit that
  * does not validate is kept on this device and saved once fixed.
  *
- * The editor always opens on the server's own copy. Only when the server cannot
- * be reached does it open on the one kept in memory; a save from there names the
- * version it was made on, so it cannot replace anything newer.
+ * The editor opens on the server's own copy. Only when the server cannot be reached
+ * does it open on the one kept in memory, says so (`fromMemory`) and goes on asking; a
+ * save from there names the version it was made on, so it cannot replace anything newer.
  */
 export function useMebelProject(id: string) {
   const queryClient = useQueryClient();
@@ -51,12 +63,16 @@ export function useMebelProject(id: string) {
     queryKey: projectKey(id),
     queryFn: async () => {
       await saveSettled(id); // left a moment ago: its last save first
-      return getMebelProject(id);
+      const read = await getMebelProject(id);
+      // A save that was too slow to wait for may have been answered since: this answer is older.
+      const saved = queryClient.getQueryData<MebelProject>(projectKey(id));
+      return saved && isNewer(saved.updated_at, read.updated_at ?? null) ? saved : read;
     },
     staleTime: 0,
     refetchOnMount: "always",
     refetchOnWindowFocus: false,
-    refetchOnReconnect: false,
+    refetchOnReconnect: (q) => (openedFromMemory(q) ? "always" : false),
+    refetchInterval: (q) => (openedFromMemory(q) ? READ_AGAIN_MS : false),
     networkMode: "always",
   });
   const notFound = projectQuery.error instanceof ApiError && projectQuery.error.status === 404;
@@ -90,11 +106,25 @@ export function useMebelProject(id: string) {
   const [selectedPartId, setSelectedPartId] = useState<string | null>(null);
   const edited = useRef(false);
 
-  // The server's copy seeds the editor once: not the one kept from an earlier visit, which may be
-  // older than what was saved since. "Fetched" counts a failure too: that is the offline case.
-  const copy = projectQuery.isFetchedAfterMount && !notFound ? projectQuery.data : undefined;
+  const setProject = (fn: (p: FurnitureProject) => FurnitureProject) => {
+    edited.current = true;
+    setProjectState((p) => (p ? fn(p) : p));
+  };
+  /** Another copy in place of the one shown. */
+  const show = useCallback((name: string, data: FurnitureProject, isEdit: boolean) => {
+    let opened: FurnitureProject | null = null;
+    try { opened = openProject(name, data); } catch { /* damaged: the page says so */ }
+    edited.current = isEdit && opened !== null;
+    setProjectState(opened);
+  }, []);
+
+  // The server's copy seeds the editor once, when this page's own read has ended: before that the
+  // cache holds the copy of an earlier visit, or the answer to its last save but one. A failed read
+  // ends it too: that is the offline case.
+  const copy = notFound ? undefined : projectQuery.data;
+  const read = projectQuery.isFetchedAfterMount && !projectQuery.isFetching;
   useEffect(() => {
-    if (!copy || saver) return;
+    if (!copy || !read || saver) return;
     const userId = signedInAs();
     const made = createProjectSaver({
       id,
@@ -107,18 +137,37 @@ export function useMebelProject(id: string) {
         description: made.keptOnDevice() ? i18n.t("mebel.sync.left_unsaved_text") : undefined,
       }),
     });
-    let opened: FurnitureProject | null = null;
-    try { opened = openProject(copy.name, copy.data); } catch { /* damaged: the page says so */ }
     // One the server has after all (its answer was lost) is not offered.
-    const [left] = (opened ? readMebelDrafts(userId, id) : []).filter((d) => {
+    const [left] = readMebelDrafts(userId, id).filter((d) => {
       const known = sameProject(d, copy);
       if (known) clearMebelDraft(userId, id, d.writer);
       return !known;
     });
-    if (left) setDraft(left);
-    setProjectState(opened);
+    if (left && saveUnderWay(id, left.writer) && !changedSince(left, copy)) {
+      // Left a moment ago, its save still on its way: go on from what was on the screen.
+      made.takeOver(left.writer, left.known);
+      show(left.name, left.data, true);
+    } else {
+      show(copy.name, copy.data, false);
+      if (left) setDraft(left);
+    }
     setSaver(made);
-  }, [copy, saver, id, queryClient]);
+  }, [copy, read, saver, id, queryClient, show]);
+
+  // The copy moves on after that when a page left earlier saves at last, or a project opened from
+  // memory is read: shown here, unless there are edits.
+  useEffect(() => {
+    if (!saver || !copy) return;
+    // an edit typed this very moment has not reached the saver yet
+    if (!edited.current && saver.noteCopy(copy)) show(copy.name, copy.data, false);
+    if (draft && sameProject(draft, copy)) {
+      clearMebelDraft(draft.userId, id, draft.writer);
+      setDraft(null);
+    }
+  }, [saver, copy, draft, id, show]);
+
+  // Deleted elsewhere: a copy opened from memory would go on saying it is saved.
+  useEffect(() => { if (notFound) saver?.noteGone(); }, [saver, notFound]);
 
   useEffect(() => {
     if (!saver) return;
@@ -131,16 +180,6 @@ export function useMebelProject(id: string) {
     };
   }, [saver, id]);
   const saveState = useSyncExternalStore(saver?.subscribe ?? noSubscription, () => saver?.state() ?? "saved");
-
-  const setProject = (fn: (p: FurnitureProject) => FurnitureProject) => {
-    edited.current = true;
-    setProjectState((p) => (p ? fn(p) : p));
-  };
-  /** Another copy in place of the one shown. */
-  const show = (name: string, data: FurnitureProject, isEdit: boolean) => {
-    edited.current = isEdit;
-    setProjectState(openProject(name, data));
-  };
 
   const catalogLists = catalogQueries.map((q) => q.data ?? []);
   const catalogKey = catalogQueries.map((q) => q.dataUpdatedAt).join("|");
@@ -170,8 +209,11 @@ export function useMebelProject(id: string) {
     saver.edit(project, result.errors.length === 0);
   }, [saver, project, result]);
 
-  const atRisk = useCallback(() => saver?.atRisk() ?? false, [saver]);
+  const atRisk = useCallback((closing?: boolean) => saver?.atRisk(closing) ?? false, [saver]);
   const keptOnDevice = useCallback(() => saver?.keptOnDevice() ?? false, [saver]);
+
+  const offered = useMemo(
+    () => draft && { editedAt: draft.editedAt, changedSince: copy !== undefined && changedSince(draft, copy) }, [draft, copy]);
 
   return {
     project,
@@ -186,10 +228,19 @@ export function useMebelProject(id: string) {
     setSelectedPartId,
     /** Saves the pending edit now; true once the server holds the project as shown. */
     saveNow: async () => (saver ? saver.saveNow() : false),
+    /** The server still holds the project as shown; false when someone else saved since, and then the
+     *  person is asked (`conflict`). Throws when the server does not answer. */
+    isCurrent: async () => (saver ? saver.isCurrent() : false),
+    checkedLately: () => saver?.checkedLately() ?? false,
+    version: () => saver?.version() ?? null,
+    /** When the copy on screen was read, if the server could not be asked for its own since. */
+    fromMemory: saver && openedFromMemory({ state: projectQuery }) ? projectQuery.dataUpdatedAt : null,
     atRisk,
     keptOnDevice,
     /** Saved elsewhere while open here; the person picks the copy that stays. */
     conflict: saveState === "conflict",
+    /** There are edits of this page's own to lose in it. */
+    conflictEdited: saver?.edited() ?? false,
     keepMine: () => saver?.keepMine(),
     takeTheirs: () => {
       const theirs = saver?.takeTheirs();
@@ -198,10 +249,10 @@ export function useMebelProject(id: string) {
       show(theirs.name, theirs.data, false);
     },
     /** Edits left on this device by an earlier visit, to restore or drop. */
-    draft: draft && { editedAt: draft.editedAt, changedSince: draft.baseUpdatedAt !== (copy?.updated_at ?? null) },
+    draft: offered,
     restoreDraft: () => {
       if (draft) {
-        saver?.takeOver(draft.writer);
+        saver?.takeOver(draft.writer, offered?.changedSince ? [] : draft.known);
         show(draft.name, draft.data, true);
       }
       setDraft(null);
@@ -216,7 +267,7 @@ export function useMebelProject(id: string) {
     /** "Kesildi" was answered: the mark, and the version it gave the project. */
     noteCut: (cut: MebelProject) => {
       setCutAtLocal(cut.cut_at ?? new Date().toISOString());
-      saver?.noteVersion(cut);
+      if (saver?.noteCopy(cut)) show(cut.name, cut.data, false);
       rememberSaved(queryClient, id, cut);
     },
     hasWorkshopLink,
@@ -227,7 +278,7 @@ export function useMebelProject(id: string) {
     unavailable: saver
       ? (project && result ? null : ("broken" as const))
       : notFound ? ("not_found" as const)
-      : projectQuery.isError ? ("failed" as const) : ("loading" as const),
+      : projectQuery.isError && !projectQuery.isFetching ? ("failed" as const) : ("loading" as const),
     reload: () => void projectQuery.refetch(),
   };
 }

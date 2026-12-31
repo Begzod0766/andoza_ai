@@ -161,9 +161,13 @@ export async function deleteOffcut(id: string): Promise<void> {
   await apiClient<void>(`/mebel/offcuts/${encodeURIComponent(id)}`, { method: "DELETE" });
 }
 
-/** "Kesildi": the store offcuts the layout used leave, the offcuts it leaves arrive. */
-export function cutMebelProject(id: string, body: { used: string[]; produced: OffcutIn[] }): Promise<MebelProject> {
-  return apiClient<MebelProject>(`/mebel/projects/${encodeURIComponent(id)}/cut`, { method: "POST", body: JSON.stringify(body) });
+/** "Kesildi": the store offcuts the layout used leave, the offcuts it leaves arrive. Refused (409)
+ *  when the project is no longer the version the layout was made from. */
+export function cutMebelProject(
+  id: string, { expectedUpdatedAt, ...moved }: { used: string[]; produced: OffcutIn[]; expectedUpdatedAt?: string | null },
+): Promise<MebelProject> {
+  const body = JSON.stringify({ ...moved, ...(expectedUpdatedAt ? { expected_updated_at: expectedUpdatedAt } : {}) });
+  return apiClient<MebelProject>(`/mebel/projects/${encodeURIComponent(id)}/cut`, { method: "POST", body });
 }
 
 /** The project's workshop token for label QR codes; created on the first call, then the same. */

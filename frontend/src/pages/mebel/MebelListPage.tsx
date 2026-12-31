@@ -9,6 +9,8 @@ import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { useToast } from "@/components/ui/Toast";
 import { openProject } from "@/features/mebel/openProject";
 import { clearMebelDraft } from "@/features/mebel/projectDraft";
+import { SAVE_TIMEOUT_MS } from "@/features/mebel/projectSaver";
+import { saveSettled } from "@/features/mebel/savesUnderWay";
 import { useAuthStore } from "@/store/authStore";
 import { ProjectCard } from "@/features/mebel/ui/ProjectCard";
 
@@ -66,6 +68,7 @@ export default function MebelListPage() {
   const copying = useRef(false);
   const copy = useMutation({
     mutationFn: async (p: MebelProjectSummary) => {
+      await saveSettled(p.id, SAVE_TIMEOUT_MS); // left a moment ago: the copy has its last edit too
       const source = await getMebelProject(p.id);
       const name = copyName(p.name, (base) => t("mebel.list.copy_name", { name: base }), new Set((projects ?? []).map((x) => x.name)));
       return createMebelProject(name, openProject(name, source.data));

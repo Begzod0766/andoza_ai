@@ -11,6 +11,7 @@ import { newVersionFound, watchForNewBuild } from "@/lib/appUpdate";
 import { registerSW } from "virtual:pwa-register";
 import { installStaleChunkReload } from "@/lib/staleChunkReload";
 import { startAnalyticsIfConsented } from "@/lib/consent";
+import { followOtherTabs } from "@/store/authStore";
 import "@/i18n";
 import "./styles/global.css";
 
@@ -28,6 +29,8 @@ watchForNewBuild();
 // A tab left open across a deploy reloads instead of erroring on a removed chunk (in the studio
 // only once its work is kept).
 installStaleChunkReload();
+// Signed out, or in as someone else, in another tab: this one does not stay on the old account.
+followOtherTabs();
 // PostHog / Yandex Metrika: only with their keys built in and after the cookie banner was accepted.
 startAnalyticsIfConsented();
 

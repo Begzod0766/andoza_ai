@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { newProject, type FurnitureProject } from '@/features/mebel/engine'
 import { FakeMebelServer } from '@/pages/mebel/fakeMebelServer'
 import { getMebelProject } from '@/lib/api'
-import { createProjectSaver, saveSettled, type ProjectSaver } from '../projectSaver'
+import { createProjectSaver, type ProjectSaver } from '../projectSaver'
+import { saveSettled } from '../savesUnderWay'
 import { clearMebelDrafts, readMebelDraft, readMebelDrafts, writeMebelDraft } from '../projectDraft'
 
 let server: FakeMebelServer
@@ -160,15 +161,22 @@ describe('projectSaver', () => {
     expect(server.width('p1')).toBe(720)
   })
 
-  it('a cut moves the version, not the content: the next save passes; one that hides another device\'s edit does not', async () => {
-    const cut = async () => (await (await server.fetch('http://x/api/v1/mebel/projects/p1/cut', { method: 'POST' })).json())
-    saver.noteVersion(await cut())
+  it('a cut moves the version, not the content: nothing to show, and the next save passes', async () => {
+    const cut = await server.fetch('http://x/api/v1/mebel/projects/p1/cut', { method: 'POST' })
+    expect(saver.noteCopy(await cut.json())).toBe(false)
     saver.edit(wide(700), true)
     await tick(1100)
     expect(server.puts.map((p) => p.status)).toEqual([200])
+  })
+
+  it('a newer copy with someone else\'s edit is to be shown; with an edit here too, it is asked about', async () => {
+    const older = await getMebelProject('p1')
     server.editElsewhere('p1', (p) => { p.cabinets[0].height = 900 })
-    saver.noteVersion(await cut())
+    expect(saver.noteCopy(await getMebelProject('p1'))).toBe(true)
+    expect(saver.noteCopy(older)).toBe(false)
     saver.edit(wide(710), true)
+    server.editElsewhere('p1', (p) => { p.cabinets[0].height = 910 })
+    expect(saver.noteCopy(await getMebelProject('p1'))).toBe(false)
     await tick(1100)
     expect(saver.state()).toBe('conflict')
   })
@@ -195,6 +203,50 @@ describe('projectSaver', () => {
     await tick(1100)
     expect(server.width('p1')).toBe(710)
     expect(saver.state()).toBe('saved')
+  })
+
+  it('answers lost several saves in a row do not end the saving', async () => {
+    // the save lands and its answer does not come back; a refusal does
+    let inside = false
+    server.intercept = async (m, path, body) => {
+      if (inside || m !== 'PUT' || body.data.cabinets[0].width > 730) return undefined
+      inside = true
+      const answered = await server.fetch(`http://x/api/v1${path}`, { method: m, body: JSON.stringify(body) })
+      inside = false
+      if (answered.ok) throw new TypeError('Failed to fetch')
+      return answered
+    }
+    for (const w of [700, 710, 720, 730, 740]) { saver.edit(wide(w), true); await tick(1000) }
+    await tick(60_000)
+    expect(saver.state()).toBe('saved')
+    expect(server.width('p1')).toBe(740)
+    expect(readMebelDraft('u1', 'p1')).toBeNull()
+  })
+
+  describe('closing the tab with a save on its way and a newer edit behind it', () => {
+    beforeEach(async () => {
+      server.saveTakes = 3000
+      saver.edit(wide(700), true)
+      await tick(1000)
+      saver.edit(wide(710), true)
+    })
+
+    it('the browser asks, the app itself does not: there the save goes on', async () => {
+      expect(saver.atRisk(true)).toBe(true)
+      expect(saver.atRisk()).toBe(false)
+      await tick(20_000)
+      expect(saver.atRisk(true)).toBe(false)
+    })
+
+    it('the newer edit goes the moment the first one is answered', async () => {
+      window.dispatchEvent(new Event('pagehide'))
+      await tick(3000)
+      expect(server.width('p1')).toBe(700)
+      expect(puts()).toBe(2)
+      await tick(3000)
+      expect(server.width('p1')).toBe(710)
+      expect(server.puts[1].keepalive).toBe(true)
+    })
   })
 
   it('leaving while a save is on its way still sends the edit made after it', async () => {
@@ -228,6 +280,18 @@ describe('projectSaver', () => {
     window.dispatchEvent(new Event('pagehide'))
     await tick(10)
     expect(server.puts[0]).toMatchObject({ keepalive: true, status: 200 })
+  })
+
+  it('after a sign-out in another tab, closing this one does not put the draft back', async () => {
+    server.offline = true
+    saver.edit(wide(700), true)
+    clearMebelDrafts()
+    window.dispatchEvent(new Event('pagehide'))
+    await tick(10)
+    expect(puts()).toBe(1)
+    expect(readMebelDraft('u1', 'p1')).toBeNull()
+    saver.edit(wide(710), true) // still open and typed in: kept as ever
+    expect(readMebelDraft('u1', 'p1')?.data.cabinets[0].width).toBe(710)
   })
 
   it('leaving saves at once; a save that fails after that is told', async () => {

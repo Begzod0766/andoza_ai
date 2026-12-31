@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { newProject } from '@/features/mebel/engine'
-import { clearMebelDraft, clearMebelDrafts, mebelDraftKey, readMebelDraft, readMebelDrafts, writeMebelDraft } from '../projectDraft'
+import { clearMebelDraft, clearMebelDrafts, handOverMebelDrafts, mebelDraftKey, readMebelDraft, readMebelDrafts, unsavedMebelProjects, writeMebelDraft } from '../projectDraft'
 
 const data = newProject('Oshxona')
 const draft = (userId: string, projectId: string, writer = 'w1') =>
-  ({ userId, projectId, name: 'Oshxona', data, baseUpdatedAt: 't1', editedAt: 5, writer })
+  ({ userId, projectId, name: 'Oshxona', data, baseUpdatedAt: 't1', known: ['k1'], editedAt: 5, writer })
 
 beforeEach(() => localStorage.clear())
 
@@ -47,6 +47,26 @@ describe('mebel drafts', () => {
     clearMebelDrafts()
     expect(readMebelDraft('u2', 'p1')).toBeNull()
     expect(localStorage.getItem('mebel.view3dHeight')).toBe('300')
+  })
+  it('a field left empty comes back empty, not as nothing at all', () => {
+    const sheet = { length: Number.NaN, width: 1830 }
+    writeMebelDraft({ ...draft('u1', 'p1'), data: { ...data, defaults: { ...data.defaults, sheet } } })
+    const back = readMebelDraft('u1', 'p1')!.data.defaults
+    expect(back.sheet).toEqual({ length: Number.NaN, width: 1830 })
+    expect(back.board.materialId).toBeNull()
+  })
+  it('name each unsaved project of the account once', () => {
+    writeMebelDraft(draft('u1', 'p1', 'tab-a')); writeMebelDraft(draft('u1', 'p1', 'tab-b'))
+    writeMebelDraft({ ...draft('u1', 'p2'), name: 'Shkaf' }); writeMebelDraft({ ...draft('u10', 'p3'), name: 'Begona' })
+    expect(unsavedMebelProjects('u1').sort()).toEqual(['Oshxona', 'Shkaf'])
+    expect(unsavedMebelProjects(null)).toEqual([])
+  })
+  it('follow a guest\'s projects into the account they signed in to', () => {
+    writeMebelDraft(draft('guest', 'p1')); writeMebelDraft(draft('other', 'p2'))
+    handOverMebelDrafts('guest', 'u1')
+    expect(readMebelDraft('u1', 'p1')).toMatchObject({ userId: 'u1', name: 'Oshxona' })
+    expect(readMebelDraft('guest', 'p1')).toBeNull()
+    expect(readMebelDraft('u1', 'p2')).toBeNull()
   })
   it('a full or closed storage is not an error', () => {
     vi.stubGlobal('localStorage', { setItem() { throw new DOMException('full', 'QuotaExceededError') } })

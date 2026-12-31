@@ -938,6 +938,20 @@ describe('MebelProjectPage prices and sizes typed by hand', () => {
     await act(async () => {})
   }
 
+  // Key by key: "12." is no number yet, and used to turn into 0 (review 2026-12-31, accounts-5).
+  it.each([['12.5', 12.5], ['12,5', 12.5], ['7', 7], ['', 0], ['450', 300]])('a markup typed as "%s" is saved as %s', async (typed, saved) => {
+    vi.mocked(api.getPriceBook).mockResolvedValue({ ...EMPTY_PRICE_BOOK, markupPercent: 30 })
+    vi.mocked(api.savePriceBook).mockImplementation(async (pb) => pb)
+    mount()
+    await openPrices()
+    const markup = screen.getByLabelText<HTMLInputElement>(t('mebel.pb.markup'))
+    expect(markup).toHaveValue(markup.type === 'number' ? 30 : '30')
+    fireEvent.change(markup, { target: { value: '' } })
+    ;[...typed].forEach((key, i) => fireEvent.change(markup, { target: { value: (i === 0 ? '' : markup.value) + key } }))
+    await savePrices()
+    expect(vi.mocked(api.savePriceBook).mock.calls[0][0].markupPercent).toBe(saved)
+  })
+
   it.each([['650.000', 650000], ['650,000', 650000], ['650 000', 650000], ['1.250.000', 1250000], ['650000', 650000], ['', null]])(
     'a sheet price typed as "%s" is saved as %s', async (typed, saved) => {
       vi.mocked(api.getPriceBook).mockResolvedValue({ ...EMPTY_PRICE_BOOK, sheets: { board16: null, board18: 1, back: null, mdfM2: null } })

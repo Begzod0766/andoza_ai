@@ -1,57 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { createMemoryRouter, RouterProvider } from 'react-router-dom'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { ConfirmProvider } from '@/components/ui/ConfirmDialog'
-import { ToastProvider } from '@/components/ui/Toast'
-import { newProject } from '@/features/mebel/engine'
-import { appUpdate, newVersionFound } from '@/lib/appUpdate'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { newVersionFound } from '@/lib/appUpdate'
 import { reloadSafely } from '@/lib/safeReload'
-import { useAuthStore, type AuthUser } from '@/store/authStore'
-import i18n from '@/i18n'
-import MebelListPage from './MebelListPage'
-import MebelProjectPage from './MebelProjectPage'
-import { FakeMebelServer } from './fakeMebelServer'
+import { app, client, go, open, save, server, setUp, setWidth, status, t, tearDown, tick, width } from './mebelTestApp'
 
 vi.mock('@/features/mebel/three/CabinetView', () => ({ CabinetView: () => <div /> }))
 
-const t = (k: string, o?: Record<string, unknown>) => i18n.t(k, o)
-let server: FakeMebelServer
-let client: QueryClient
-/** The last mounted page, as the app: list and editor under one data router and one query client. */
-let app: { router: ReturnType<typeof createMemoryRouter>; unmount(): void }
-
-function open(path = '/mebel/p1') {
-  const router = createMemoryRouter([
-    { path: '/mebel', element: <MebelListPage /> },
-    { path: '/mebel/:id', element: <MebelProjectPage /> },
-  ], { initialEntries: [path] })
-  const { unmount } = render(
-    <QueryClientProvider client={client}>
-      <ToastProvider><ConfirmProvider><RouterProvider router={router} /></ConfirmProvider></ToastProvider>
-    </QueryClientProvider>,
-  )
-  app = { router, unmount }
-}
-const go = (to: string | number) => act(async () => { await app.router.navigate(to as string) })
-const width = () => screen.findByLabelText<HTMLInputElement>(t('mebel.width'))
-const setWidth = async (v: number) => fireEvent.change(await width(), { target: { value: String(v) } })
-const tick = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms) })
-const status = () => within(screen.getByRole('banner')).getByRole('status')
-const save = async (v: number) => { await setWidth(v); await tick(1100); await waitFor(() => expect(server.width('p1')).toBe(v)) }
-
-beforeEach(() => {
-  vi.useFakeTimers({ shouldAdvanceTime: true })
-  localStorage.clear()
-  server = new FakeMebelServer()
-  server.add('p1', newProject('Oshxona'))
-  server.add('p2', newProject('Shkaf'))
-  vi.stubGlobal('fetch', server.fetch)
-  // the app's own cache time: 5 minutes (lib/queryClient)
-  client = new QueryClient({ defaultOptions: { queries: { staleTime: 300_000, retry: false } } })
-  useAuthStore.setState({ user: { id: 'u1', name: 'A' } as AuthUser, isAuthenticated: true })
-})
-afterEach(() => { appUpdate.reset(); app?.unmount(); vi.useRealTimers(); vi.unstubAllGlobals() })
+beforeEach(setUp)
+afterEach(tearDown)
 
 describe('reopening a project', () => {
   it('shows the saved sizes, and the next edit keeps them', async () => {

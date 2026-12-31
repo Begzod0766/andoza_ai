@@ -6,9 +6,8 @@ import { savePriceBook } from "@/lib/api";
 import type { CatalogPrices, PriceBook } from "@/features/mebel/engine";
 import { PriceInput } from "@/components/ui/PriceInput";
 import { formatUZS } from "@/lib/utils";
-import { letGoOnWheel } from "./fields";
 
-const field = "w-32 rounded-xl border border-line bg-card px-3 py-1.5 text-right text-sm text-ink tabular-nums";
+const MAX_MARKUP = 300; // percent, as the server allows
 const EMPTY_SHEETS: NonNullable<PriceBook["sheets"]> = { board16: null, board18: null, back: null, mdfM2: null };
 
 /** The workshop's own prices, used in all its projects. A blank price falls back to the catalogue. */
@@ -27,6 +26,8 @@ export function PriceBookDialog({
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [draft, setDraft] = useState<PriceBook>(priceBook);
+  // As typed: "12." is on its way to 12.5, and is no number yet.
+  const [markup, setMarkup] = useState(String(priceBook.markupPercent));
   const save = useMutation({
     mutationFn: savePriceBook,
     onSuccess: (pb) => {
@@ -40,6 +41,7 @@ export function PriceBookDialog({
   useEffect(() => {
     if (!open) return;
     setDraft(priceBook);
+    setMarkup(String(priceBook.markupPercent));
     reset();
   }, [open, priceBook, reset]);
 
@@ -93,8 +95,14 @@ export function PriceBookDialog({
             <div className="mt-3">
               <label className="flex items-center justify-between gap-3 text-sm">
                 <span className="min-w-0 flex-1 truncate">{t("mebel.pb.markup")}</span>
-                <input type="number" inputMode="decimal" className={field} value={draft.markupPercent} onWheel={letGoOnWheel}
-                  onChange={(e) => setDraft((d) => ({ ...d, markupPercent: Math.min(300, Math.max(0, Number(e.target.value) || 0)) }))} />
+                <span className="w-32 shrink-0">
+                  <PriceInput themed allowDecimal inputSize="sm" className="rounded-xl bg-card text-right focus:bg-card" value={markup}
+                    onValueChange={(v) => {
+                      const percent = Math.min(MAX_MARKUP, Number(v) || 0);
+                      setMarkup(Number(v) > MAX_MARKUP ? String(MAX_MARKUP) : v);
+                      setDraft((d) => ({ ...d, markupPercent: percent }));
+                    }} />
+                </span>
               </label>
             </div>
           </div>

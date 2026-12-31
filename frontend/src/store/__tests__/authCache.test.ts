@@ -3,13 +3,13 @@ import { QueryObserver } from '@tanstack/react-query'
 import { newProject } from '@/features/mebel/engine'
 import { readMebelDraft, writeMebelDraft } from '@/features/mebel/projectDraft'
 import { queryClient } from '@/lib/queryClient'
-import { useAuthStore, type AuthUser } from '../authStore'
+import { followOtherTabs, useAuthStore, type AuthUser } from '../authStore'
 
 const user = (id: string) => ({ id, name: id }) as AuthUser
 const cached = () => queryClient.getQueryData(['mebel', 'projects'])
 const settle = () => new Promise((r) => setTimeout(r, 5))
 const keepDraft = (userId: string) =>
-  writeMebelDraft({ userId, projectId: 'p1', name: 'x', data: newProject('x'), baseUpdatedAt: null, editedAt: 1, writer: 'w' })
+  writeMebelDraft({ userId, projectId: 'p1', name: 'x', data: newProject('x'), baseUpdatedAt: null, known: [], editedAt: 1, writer: 'w' })
 
 beforeEach(() => {
   localStorage.clear()
@@ -49,6 +49,43 @@ describe('what the last account read (react-query cache)', () => {
     expect(cached()).toBeDefined()
   })
 
+  // Signing out from the shop's "Buyurtmalarim" (a public route) asked for the orders again with no
+  // session, and the 401 loaded /login a second time (review 2026-12-31, accounts-3).
+  it('is not read again at a sign-out for the page still on screen, and goes when that page does', async () => {
+    let calls = 0
+    const orders = new QueryObserver(queryClient, { queryKey: ['orders'], queryFn: async () => { calls += 1; return ['buyurtma'] } })
+    const off = orders.subscribe(() => {})
+    await vi.waitFor(() => expect(orders.getCurrentResult().data).toEqual(['buyurtma']))
+    useAuthStore.getState().logout()
+    await settle()
+    expect(calls).toBe(1)
+    off()
+    await settle()
+    expect(queryClient.getQueryData(['orders'])).toBeUndefined()
+  })
+
+  it('a query the next page shows too is not taken from under it', async () => {
+    const shop = () => new QueryObserver(queryClient, { queryKey: ['furniture'], queryFn: async () => ['stol'], staleTime: Infinity })
+    const offA = shop().subscribe(() => {})
+    await vi.waitFor(() => expect(queryClient.getQueryData(['furniture'])).toEqual(['stol']))
+    useAuthStore.getState().logout()
+    offA()
+    const offB = shop().subscribe(() => {})
+    await settle()
+    expect(queryClient.getQueryData(['furniture'])).toEqual(['stol'])
+    offB()
+    await settle()
+    expect(queryClient.getQueryData(['furniture'])).toBeUndefined()
+  })
+
+  it('a guest\'s unsaved projects go with them into the account they sign in to', () => {
+    useAuthStore.setState({ user: { ...user('guest'), is_guest: true }, isAuthenticated: true })
+    keepDraft('guest')
+    useAuthStore.getState().setAuthenticated(user('u2'))
+    expect(readMebelDraft('u2', 'p1')).not.toBeNull()
+    expect(readMebelDraft('guest', 'p1')).toBeNull()
+  })
+
   it('a sign-out removes the unsaved projects kept on this device', () => {
     keepDraft('u1')
     useAuthStore.getState().logout()
@@ -66,5 +103,37 @@ describe('what the last account read (react-query cache)', () => {
     await vi.waitFor(() => expect(observer.getCurrentResult().data).toMatch(/^javob/))
     expect(observer.getCurrentResult().isPending).toBe(false)
     off()
+  })
+})
+
+// Another tab of this browser: its write to localStorage reaches this one as a storage event.
+describe('another tab', () => {
+  const reload = vi.fn()
+  let stop = () => {}
+  const stored = (u: AuthUser | null, key = 'uy-tamir-auth') => window.dispatchEvent(new StorageEvent('storage', {
+    key, newValue: JSON.stringify({ state: { user: u, isAuthenticated: !!u }, version: 0 }),
+  }))
+  beforeEach(() => { reload.mockClear(); stop = followOtherTabs(reload) })
+  afterEach(() => stop())
+
+  it('signed in as someone else: this one starts over, as theirs', () => {
+    stored(user('u2'))
+    expect(reload).toHaveBeenCalledTimes(1)
+  })
+  it('signed out: this one does not stay on the account\'s pages', () => {
+    stored(null)
+    expect(reload).toHaveBeenCalledTimes(1)
+  })
+  it('the same account, another key or a value that cannot be read changes nothing', () => {
+    stored({ ...user('u1'), name: 'Yangi ism' })
+    stored(user('u2'), 'boshqa')
+    window.dispatchEvent(new StorageEvent('storage', { key: 'uy-tamir-auth', newValue: '{buzuq' }))
+    window.dispatchEvent(new StorageEvent('storage', { key: 'uy-tamir-auth', newValue: null }))
+    expect(reload).not.toHaveBeenCalled()
+  })
+  it('a tab with nobody signed in is left alone', () => {
+    useAuthStore.setState({ user: null, isAuthenticated: false })
+    stored(user('u2'))
+    expect(reload).not.toHaveBeenCalled()
   })
 })

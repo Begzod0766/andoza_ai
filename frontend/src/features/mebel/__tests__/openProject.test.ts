@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { computeProject, DEFAULTS, EMPTY_PRICE_BOOK, newProject, type FurnitureProject } from '@/features/mebel/engine'
-import { openProject, sameProject } from '../openProject'
+import { fingerprint, openProject, sameProject } from '../openProject'
 
 const stored = (change: (p: Record<string, never>) => void) => {
   const p = JSON.parse(JSON.stringify(newProject('Oshxona')))
@@ -45,6 +45,15 @@ describe('openProject', () => {
     expect(p.cabinets[0].width).toBe(10)
   })
 
+  it('keeps a setting the person has emptied empty: only what the server lacks gets a default', () => {
+    const p = newProject('x')
+    p.defaults.sheet.length = Number.NaN
+    p.cabinets[0].position.x = Number.NaN
+    const opened = openProject('x', p)
+    expect([opened.defaults.sheet, opened.cabinets[0].position.x]).toEqual([{ length: Number.NaN, width: 2070 }, Number.NaN])
+    expect(compute(opened).errors.map((e) => e.code)).toEqual(expect.arrayContaining(['sheet_size', 'position_range']))
+  })
+
   it('does not hand out the shared defaults', () => {
     openProject('x', stored((s) => { (s.defaults as Record<string, unknown>).sheet = null })).defaults.sheet.length = 1
     expect(DEFAULTS.sheet.length).toBe(2800)
@@ -65,6 +74,15 @@ describe('sameProject', () => {
     expect(sameProject(copy((x) => { x.name = 'Boshqa' }), copy())).toBe(false)
     const two = copy((x) => { x.cabinets.push({ ...x.cabinets[0], id: 'b' }) })
     expect(sameProject(two, { ...two, data: { ...two.data, cabinets: [...two.data.cabinets].reverse() } })).toBe(false)
+  })
+  it('has the same fingerprint exactly when it is the same project', () => {
+    const turned = Object.fromEntries(Object.entries(p).reverse()) as unknown as FurnitureProject
+    const mine = fingerprint(copy())
+    expect(mine).toMatch(/^[0-9a-f]{16}$/)
+    expect(fingerprint({ name: ' Oshxona', data: { ...turned, freeParts: [] } })).toBe(mine)
+    const others = Array.from({ length: 1000 }, (_, i) => fingerprint(copy((x) => { x.cabinets[0].width = 601 + i })))
+    expect(new Set([mine, ...others]).size).toBe(1001)
+    expect(fingerprint({ name: 'x', data: null as unknown as FurnitureProject })).toBe('')
   })
   it('compares names as they are saved: trimmed, a blank one as a dash', () => {
     expect(sameProject(copy((x) => { x.name = ' Oshxona ' }), copy())).toBe(true)

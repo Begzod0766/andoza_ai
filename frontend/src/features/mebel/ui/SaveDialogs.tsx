@@ -12,8 +12,10 @@ const stay = () => {};
  * (`conflict`), and when it opens with edits on this device the server did not confirm (`draft`).
  * Neither closes on Escape or a tap outside: each answer drops one of the copies.
  */
-export function CopyDialogs({ conflict, onTheirs, onMine, draft, onRestore, onDiscard }: {
+export function CopyDialogs({ conflict, edited, onTheirs, onMine, draft, onRestore, onDiscard }: {
   conflict: boolean;
+  /** There are unsaved edits on this side of it; without them the page is only the older copy. */
+  edited: boolean;
   onTheirs: () => void;
   onMine: () => void;
   /** `changedSince`: the server's copy is not the one these edits were made on. */
@@ -25,7 +27,7 @@ export function CopyDialogs({ conflict, onTheirs, onMine, draft, onRestore, onDi
   return (
     <>
       <Dialog open={conflict} onOpenChange={stay} hideClose focusSelf className="max-w-sm"
-        title={t("mebel.sync.conflict_title")} description={t("mebel.sync.conflict_text")}>
+        title={t("mebel.sync.conflict_title")} description={t(edited ? "mebel.sync.conflict_text" : "mebel.sync.conflict_text_unedited")}>
         <div className="flex flex-col gap-2">
           <Button onClick={onTheirs}>{t("mebel.sync.conflict_theirs")}</Button>
           <Button variant="soft" onClick={onMine}>{t("mebel.sync.conflict_mine")}</Button>
@@ -49,13 +51,14 @@ export function CopyDialogs({ conflict, onTheirs, onMine, draft, onRestore, onDi
 /**
  * Asks before the person leaves edits the server does not have: the browser's own prompt on closing
  * the tab, a dialog inside the app. Only when saving has failed or cannot go on; a save still on its
- * way finishes by itself. `atRisk` is read at the moment of leaving. Needs a data router.
+ * way finishes by itself. `atRisk` is read at the moment of leaving, with true when it is the tab that
+ * closes. Needs a data router.
  */
-export function LeaveGuard({ atRisk, kept }: { atRisk: () => boolean; kept: () => boolean }) {
+export function LeaveGuard({ atRisk, kept }: { atRisk: (closing?: boolean) => boolean; kept: () => boolean }) {
   const { t } = useTranslation();
   useEffect(() => {
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
-      if (!atRisk()) return;
+      if (!atRisk(true)) return;
       e.preventDefault();
       e.returnValue = "";
     };

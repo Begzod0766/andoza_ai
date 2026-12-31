@@ -14,13 +14,15 @@ export interface MenuAction {
  * focus back to the button; a click elsewhere or tabbing out closes it too. Used for the products
  * tab's "Qo'shish ▾" and a row's "⋯".
  */
-export function ActionMenu({ label, trigger, actions, triggerClassName, align = "end" }: {
+export function ActionMenu({ label, trigger, actions, triggerClassName, align = "end", onOpen }: {
   /** The trigger's accessible name. */
   label: string;
   trigger: ReactNode;
   actions: MenuAction[];
   triggerClassName?: string;
   align?: "start" | "end";
+  /** The list is opening: time to get ready what a choice will need. */
+  onOpen?: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
@@ -70,7 +72,7 @@ export function ActionMenu({ label, trigger, actions, triggerClassName, align = 
         aria-label={label}
         aria-haspopup="menu"
         aria-expanded={open}
-        onClick={(e) => { e.stopPropagation(); setOpen((o) => !o); }}
+        onClick={(e) => { e.stopPropagation(); if (!open) onOpen?.(); setOpen(!open); }}
         className={cn(
           "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5B84F5]/70",
           triggerClassName,

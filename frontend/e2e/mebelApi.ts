@@ -43,6 +43,16 @@ export class MebelMock {
       Object.assign(r, { name: body.name, data: { freeParts: [], ...(body.data as Json) }, updated_at: this.stamp() });
       return out(r);
     });
+    api.on("POST", "/mebel/projects/:id/cut", ({ params, body }) => {
+      const r = find(params.id);
+      if (!r) return gone();
+      if (r.cut_at || (body.expected_updated_at && body.expected_updated_at !== r.updated_at)) {
+        return api.reply(409, { detail: "Loyiha boshqa joyda o'zgartirilgan." });
+      }
+      r.updated_at = r.cut_at = this.stamp();
+      return out(r);
+    });
+    api.on("POST", "/mebel/projects/:id/workshop-link", () => ({ token: "sinov-havola" }));
     api.on("GET", "/mebel/offcuts", () => []);
     api.on("GET", "/mebel/price-book", () => this.priceBook);
     api.on("PUT", "/mebel/price-book", ({ body }) => (this.priceBook = body.data as Json));

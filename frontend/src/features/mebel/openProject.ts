@@ -14,7 +14,8 @@ function fill<T>(base: T, saved: unknown): T {
     return out as T;
   }
   if (base === null) return (typeof saved === "string" ? saved : null) as T;
-  if (typeof base === "number") return (typeof saved === "number" && Number.isFinite(saved) ? saved : base) as T;
+  // NaN: a field the person emptied, in an edit kept on this device. It stays empty, and wrong. What
+  // the server stored never holds one (JSON has none).
   return (typeof saved === typeof base ? saved : base) as T;
 }
 
@@ -69,15 +70,34 @@ function canonical(v: unknown): unknown {
   return Object.fromEntries(Object.keys(v).sort().filter((k) => v[k] != null).map((k) => [k, canonical(v[k])]));
 }
 
+interface Copy { name: string; data: FurnitureProject }
+
+/** Equal for two copies that hold the same project. */
+function textOf(p: Copy): string {
+  const name = savedName(p.name);
+  return JSON.stringify(canonical(JSON.parse(JSON.stringify(openProject(name, p.data)))));
+}
+
 /** Whether two copies hold the same project: what one device sent and what the server gives back. */
-export function sameProject(a: { name: string; data: FurnitureProject }, b: { name: string; data: FurnitureProject }): boolean {
-  const text = (p: { name: string; data: FurnitureProject }) => {
-    const name = savedName(p.name);
-    return JSON.stringify(canonical(JSON.parse(JSON.stringify(openProject(name, p.data)))));
-  };
+export function sameProject(a: Copy, b: Copy): boolean {
   try {
-    return text(a) === text(b);
+    return textOf(a) === textOf(b);
   } catch {
     return false;
   }
+}
+
+/** A project's content in 16 characters, to know a copy again without keeping it (two 32-bit FNV-1a
+ *  hashes; not for secrets). "" when it cannot be read: equal to no copy. */
+export function fingerprint(p: Copy): string {
+  let text: string;
+  try { text = textOf(p); } catch { return ""; }
+  let a = 0x811c9dc5;
+  let b = 0x9e3779b9;
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    a = Math.imul(a ^ c, 0x01000193);
+    b = Math.imul(b ^ c ^ (b >>> 15), 0x85ebca6b);
+  }
+  return [a, b].map((h) => (h >>> 0).toString(16).padStart(8, "0")).join("");
 }
