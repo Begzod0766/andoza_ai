@@ -176,14 +176,19 @@ def _public(client, db, token, limit=None):
         return client.get(f"/api/v1/public/mebel/{token}")
 
 
-def test_public_returns_name_and_data_only(client):
+def test_public_returns_the_construction_and_whether_it_is_cut_only(client):
     row = _project(uuid.uuid4(), workshop_token="tok")
     r = _public(client, _db(_Result(row)), "tok")
 
     assert r.status_code == 200, r.text
     body = r.json()
-    assert set(body) == {"name", "data"}
+    assert set(body) == {"name", "data", "cut", "cut_rules"}
     assert body["name"] == "Oshxona" and body["data"] == row.data
+    # yes or no, never when
+    assert body["cut"] is True and body["cut_rules"] is None
+
+    row = _project(uuid.uuid4(), workshop_token="tok", cut_at=None)
+    assert _public(client, _db(_Result(row)), "tok").json()["cut"] is False
 
 
 def test_public_404_is_identical_for_wrong_and_revoked(client):

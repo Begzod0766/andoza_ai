@@ -468,3 +468,56 @@ test("narx daftari 650.000 ni olti yuz ellik ming deb o'qiydi", async ({ page, a
   await page.getByRole("button", { name: "Saqlash", exact: true }).click();
   await expect.poll(() => (mebel.priceBook.sheets as { board18?: number } | undefined)?.board18).toBe(650000);
 });
+
+test("yo'naltiruvchi turi saqlanadi, \"Kesildi\" qoida raqamini yuboradi, QR sahifa ham shu o'lchamni ko'rsatadi", async ({ page, api, isMobile }) => {
+  const mebel = await start(page, api);
+  Object.assign(mebel.cabinet("p1"), { drawers: 3 });
+  await page.reload();
+  await expect(width(page)).toBeVisible();
+  await page.getByTestId("section-settings").locator("summary").click();
+  await page.getByLabel("Tortma yo'naltiruvchisi").selectOption({ label: "Rolikli, 11 mm (Hettich)" });
+  await expect(page.getByLabel("Quti shkaf ichidan torroq")).toHaveValue("25");
+  await expect.poll(() => (mebel.rows[0].data.defaults as { slide?: unknown }).slide).toEqual({ type: "roller11", narrower: 25 });
+  await expect(status(page)).toContainText("Saqlandi");
+
+  await page.getByRole("button", { name: "Kesildi", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Kesildi", exact: true }).click();
+  await expect(page.getByTestId("cut-at")).toBeVisible();
+  expect(mebel.rows[0].cut_rules).toBe(2);
+
+  // the drawer's bottom, 600 − 36 − 25 = 539 mm wide, here and on the workshop's phone
+  if (isMobile) await page.getByRole("button", { name: "Natija", exact: true }).click();
+  await expect(page.getByRole("row", { name: /Tortma tagi/ }).first()).toContainText("539");
+  await page.goto("/d/sinov-havola?p=M1-08");
+  await page.getByTestId("workshop-row").filter({ hasText: "Tortma tagi" }).first().click();
+  await expect(page.getByTestId("workshop-part")).toContainText("539 × 500 × 4");
+});
+
+test("PDFda har bir detal chizmasi va teshiklar jadvali bilan bitta betda", async ({ page, api, isMobile }) => {
+  test.skip(isMobile, "the same print from a phone");
+  const mebel = await start(page, api);
+  const defaults = mebel.rows[0].data.defaults as { back: object };
+  const back = defaults.back;
+  const grooved = { ...back, kind: "hdf_groove", grooveDepth: 8, grooveOffset: 16 };
+  const pages = async () => {
+    const pdf = (await page.pdf({ preferCSSPageSize: true })).toString("latin1");
+    return pdf.match(/\/Type \/Page\b/g)!.length;
+  };
+  const cases = [
+    { cabinet: { drawers: 3 }, back },
+    { cabinet: { drawers: 4, depth: 450 }, back },
+    { cabinet: { drawers: 4, depth: 560 }, back: grooved },
+    { cabinet: { drawers: 0, type: "tall", height: 2400, depth: 650, shelves: 8 }, back: grooved },
+  ];
+  for (const now of cases) {
+    Object.assign(mebel.cabinet("p1"), now.cabinet);
+    defaults.back = now.back;
+    await page.reload();
+    const parts = page.getByTestId("print-part");
+    await expect(parts.first()).toBeAttached();
+    const all = await pages();
+    const count = await parts.count();
+    await page.addStyleTag({ content: "[data-testid=print-part] { display: none !important }" });
+    expect(all - (await pages()), JSON.stringify(now.cabinet)).toBe(count);
+  }
+});

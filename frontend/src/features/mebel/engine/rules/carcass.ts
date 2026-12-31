@@ -1,5 +1,6 @@
 import { cutSize } from '../edges'
 import type { CabinetSpec, ConstructionDefaults, EdgeSide, Groove, Part, PartRole } from '../model'
+import { workshopRules, type CabinetSettings } from './workshop'
 
 const NO_EDGES: Part['edges'] = { L1: null, L2: null, W1: null, W2: null }
 
@@ -12,6 +13,12 @@ export function shelfSpans(cab: CabinetSpec, d: ConstructionDefaults): { bottom:
   })
 }
 
+/** The depth left inside: up to the back, or to the groove it sits in. */
+export function innerDepth(cab: CabinetSpec, d: CabinetSettings): number {
+  const Dc = d.back.kind === 'hdf_nailed' ? cab.depth - d.back.thickness : cab.depth
+  return d.back.kind === 'hdf_groove' ? Dc - d.back.grooveOffset - workshopRules(d).groove : Dc
+}
+
 /**
  * A cabinet box: two sides, a bottom, a top (two rails on a base cabinet, a
  * full panel on a wall or tall one), shelves and an HDF back. Parts come in a
@@ -19,7 +26,7 @@ export function shelfSpans(cab: CabinetSpec, d: ConstructionDefaults): { bottom:
  */
 export function carcassParts(
   cab: CabinetSpec,
-  d: ConstructionDefaults,
+  d: CabinetSettings,
   /** `hangs`: a wall cabinet, whose sides' bottom ends are seen from below. */
   opts: { top: 'rails' | 'panel'; bottomJoint: ConstructionDefaults['bottomJoint']; hangs?: boolean },
 ): Part[] {
@@ -32,7 +39,7 @@ export function carcassParts(
 
   // A nailed back sits behind the carcass; a grooved one inside it.
   const Dc = nailed ? D - tb : D
-  const Di = groove ? Dc - d.back.grooveOffset - tb : Dc
+  const grooveW = workshopRules(d).groove
   const x0 = cab.position.x
   const zc0 = cab.position.z + (nailed ? tb : 0)
   const zFront = zc0 + Dc
@@ -66,7 +73,7 @@ export function carcassParts(
       qty: 1,
       placement: { x: (x1 + x2) / 2, y: (y1 + y2) / 2, z: (z1 + z2) / 2, sx: x2 - x1, sy: y2 - y1, sz: z2 - z1 },
       ...(groove && grooved
-        ? { grooves: [{ face: grooved, fromBack: d.back.grooveOffset, width: tb, depth: d.back.grooveDepth }] }
+        ? { grooves: [{ face: grooved, fromBack: d.back.grooveOffset, width: grooveW, depth: d.back.grooveDepth }] }
         : {}),
     })
   }
@@ -87,8 +94,8 @@ export function carcassParts(
   if (opts.top === 'rails') {
     add('rail_front', { length: inner, width: d.railDepth }, { ...NO_EDGES, L1: visible },
       [x0 + t, x0 + W - t, H - t, H, zFront - d.railDepth, zFront])
-    // A grooved back runs up to the top, so the rear rail stands in front of it.
-    const railBackZ = groove ? zc0 + d.back.grooveOffset + tb : zc0
+    // A grooved back runs up to the top, so the rear rail stands in front of its groove.
+    const railBackZ = groove ? zc0 + d.back.grooveOffset + grooveW : zc0
     add('rail_back', { length: inner, width: d.railDepth }, NO_EDGES,
       [x0 + t, x0 + W - t, H - t, H, railBackZ, railBackZ + d.railDepth])
   } else {
@@ -97,7 +104,7 @@ export function carcassParts(
   }
 
   const shelfL = inner - 2 * d.shelfGap
-  const shelfD = Di - d.shelfSetback
+  const shelfD = innerDepth(cab, d) - d.shelfSetback
   for (const { bottom, top } of shelfSpans(cab, d)) {
     add('shelf', { length: shelfL, width: shelfD }, { ...NO_EDGES, L1: visible },
       [x0 + t + d.shelfGap, x0 + W - t - d.shelfGap, bottom, top, zFront - d.shelfSetback - shelfD, zFront - d.shelfSetback])

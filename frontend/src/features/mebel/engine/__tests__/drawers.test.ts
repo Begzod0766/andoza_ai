@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { computeProject, EMPTY_PRICE_BOOK, validateProject } from '../index'
+import { computeProject, edgeNames, EMPTY_PRICE_BOOK, validateProject } from '../index'
 import { MAX_BOX_HEIGHT, slideLength } from '../rules/drawers'
 import { newProject } from '../model'
 import type { CabinetSpec, ConstructionDefaults, FurnitureProject, Part } from '../model'
@@ -11,6 +11,7 @@ function project(cab: Partial<CabinetSpec> = {}, facade = LDSP): FurnitureProjec
   const p = newProject('x')
   p.defaults.facade = facade
   p.defaults.back.thickness = 4 // the spec's numbers are for 4 mm HDF
+  p.defaults.drawerGrain = 'horizontal'
   p.cabinets = [{ ...p.cabinets[0], id: 'c1', label: 'M1', drawers: 3, ...cab }]
   return p
 }
@@ -37,9 +38,9 @@ describe('drawers', () => {
     expect(sides[0].edges.L1).toEqual({ band: 'hidden', thickness: 0.4 })
     // the lowest box starts at 18 + 10 + 4 = 32 and ends where it always did: 1 + 238 − 20 = 219
     expect(sides[4].finished).toEqual({ length: 500, width: 187 })
-    expect(byRole(r.parts, 'drawer_end')[0].finished).toEqual({ length: 507, width: 198 })
+    expect(byRole(r.parts, 'drawer_end')[0].finished).toEqual({ length: 506, width: 198 }) // 600 − 36 − 26 − 32
     const bottom = byRole(r.parts, 'drawer_bottom')[0]
-    expect(bottom).toMatchObject({ material: 'back', finished: { length: 539, width: 500 } })
+    expect(bottom).toMatchObject({ material: 'back', finished: { length: 538, width: 500 } })
   })
 
   it('a tall front gets a box no higher than 250 mm, standing at its bottom', () => {
@@ -60,9 +61,32 @@ describe('drawers', () => {
     expect(byRole(r.parts, 'shelf')).toEqual([])
   })
 
+  it('a front whose grain runs up it: its length is its height, laid out so, its edges named as a door\'s', () => {
+    const p = project()
+    p.defaults.drawerGrain = 'vertical'
+    const r = run(p)
+    expect(byRole(r.parts, 'drawer_front')).toEqual([])
+    const fronts = byRole(r.parts, 'drawer_front_vertical')
+    expect(fronts.map(f => [f.finished.length, f.finished.width, f.grain])).toEqual(Array(3).fill([238, 598, 'length']))
+    expect(fronts[0].cut).toEqual({ length: 234, width: 594 })
+    expect(edgeNames('drawer_front_vertical')).toEqual({ L1: 'left', L2: 'right', W1: 'top', W2: 'bottom' })
+    // on the cabinet it is where it was
+    expect(fronts.map(f => f.placement)).toEqual(byRole(run(project()).parts, 'drawer_front').map(f => f.placement))
+    const laid = r.nesting.filter(n => n.material === 'facade').flatMap(n => n.sheets.flatMap(s => s.placements))
+    expect(laid.map(q => [q.length, q.width, q.rotated])).toEqual(Array(3).fill([234, 594, false]))
+  })
+
+  it('MDF fronts have no grain: the order is the same either way', () => {
+    const mdf = project({}, { ...LDSP, kind: 'mdf', thickness: 19 })
+    const flat = run(mdf).facadeOrder
+    mdf.defaults.drawerGrain = 'vertical'
+    expect(run(mdf).facadeOrder).toEqual(flat)
+    expect(flat[0]).toMatchObject({ length: 598, width: 238 })
+  })
+
   it('BOM: three 500 mm slide pairs, three handles, no hinge', () => {
     const r = run(project())
-    expect(r.bom.find(b => b.label === 'slide_500')).toMatchObject({ qty: 3, unit: 'dona' })
+    expect(r.bom.find(b => b.label === 'slide_ball45_500')).toMatchObject({ qty: 3, unit: 'dona' })
     expect(r.bom.find(b => b.label === 'handle')!.qty).toBe(3)
     expect(r.bom.some(b => b.label === 'hinge')).toBe(false)
   })
@@ -85,7 +109,7 @@ describe('drawers', () => {
     const r = run(project({}, { ...LDSP, kind: 'none' }))
     expect(byRole(r.parts, 'drawer_front')).toEqual([])
     expect(byRole(r.parts, 'drawer_side')).toHaveLength(6)
-    expect(r.bom.find(b => b.label === 'slide_500')!.qty).toBe(3)
+    expect(r.bom.find(b => b.label === 'slide_ball45_500')!.qty).toBe(3)
   })
 
   it('drawers saved as null, or missing, are none', () => {

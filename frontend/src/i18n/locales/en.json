@@ -4359,6 +4359,8 @@
     "board_material": "Board",
     "back_material": "Back panel (HDF)",
     "back_thickness": "HDF thickness",
+    "groove_width": "Groove width",
+    "groove_auto": "By the HDF",
     "back_kind": "Back panel",
     "back": {
       "hdf_nailed": "HDF, nailed",
@@ -4430,6 +4432,7 @@
       "top": "Top panel",
       "door": "Door",
       "drawer_front": "Drawer front",
+      "drawer_front_vertical": "Drawer front",
       "drawer_side": "Drawer side",
       "drawer_end": "Drawer front/back",
       "drawer_bottom": "Drawer bottom",
@@ -4454,6 +4457,7 @@
       "panels": "Bottom, top panel, rail, shelf",
       "door": "Door (from the front)",
       "drawer_front": "Drawer front (from the front)",
+      "drawer_front_vertical": "Drawer front (from the front)",
       "drawer_side": "Drawer side",
       "drawer_end": "Drawer front/back"
     },
@@ -4479,7 +4483,14 @@
       "hinge": "Hinge",
       "handle": "Handle",
       "hanger": "Hanger",
-      "slide": "Slides {{l}} mm (pair)"
+      "slide": "Slides {{l}} mm (pair)",
+      "slide_of": "Slides, {{type}}, {{l}} mm long (pair)",
+      "slide_type": {
+        "ball45": "ball-bearing 45 mm",
+        "ball35": "ball-bearing 35 mm",
+        "roller11": "roller 11 mm (Hettich)",
+        "roller15": "roller 15 mm (FGV, Blum)"
+      }
     },
     "unit": {
       "sheet": "sheet",
@@ -4548,6 +4559,8 @@
       "drawer_board": "Drawer boxes are cut from {{t}} mm chipboard, but the chosen board is {{board}} mm: {{t}} mm board is bought separately",
       "drawer_box_low": "The lowest drawer box comes out {{height}} mm high, at least {{min}} mm is advised: use fewer drawers or a taller cabinet",
       "drawer_wide": "A {{width}} mm wide drawer: over {{max}} mm the drawer bottom sags",
+      "drawer_bottom_wide": "A {{width}} mm wide drawer box: over {{max}} mm its HDF bottom sags. Put a strip under the middle or make the bottom of 10–16 mm chipboard",
+      "groove_narrow": "The groove is {{groove}} mm wide, the HDF {{hdf}} mm: it may not go into one narrower than {{min}} mm",
       "drawer_narrow": "The front and back of the drawer box are {{length}} mm long: {{screw}} mm confirmats from both sides run into each other. Use {{short}} mm ones or a wider cabinet",
       "door_wide": "A {{width}} mm wide door: over {{max}} mm a door sags, use two doors",
       "hinge_shelf": "No room for a hinge plate: a shelf or a shelf pin is in the way. Use fewer shelves",
@@ -4593,6 +4606,11 @@
     },
     "doors": "Doors",
     "doors_auto": "Auto",
+    "hinge_side": {
+      "label": "Hinges (from the front)",
+      "left": "Left",
+      "right": "Right"
+    },
     "facade": "Doors",
     "facade_kind": "Door type",
     "facade_kinds": {
@@ -4603,6 +4621,23 @@
     "facade_material": "Door material",
     "facade_thickness": "Door thickness",
     "facade_gap": "Gap, mm",
+    "drawer_grain": {
+      "label": "Drawer front grain",
+      "vertical": "Vertical (as on the doors)",
+      "horizontal": "Horizontal"
+    },
+    "slide": {
+      "type": "Drawer slides",
+      "narrower": "Box narrower than the inside by",
+      "hint": "For another model, put its two halves together and measure the line of the holes.",
+      "types": {
+        "ball45": "Ball-bearing, 45 mm",
+        "ball35": "Ball-bearing, 35 mm",
+        "roller11": "Roller, 11 mm (Hettich)",
+        "roller15": "Roller, 15 mm (FGV, Blum)"
+      }
+    },
+    "old_rules": "This job was cut by the old rules: the slide type and the groove width do not affect it.",
     "facade_order": "MDF door order",
     "facade_total": "Total: {{m2}} m²",
     "export_facade_csv": "Door order (CSV)",
@@ -4625,12 +4660,15 @@
         "hinge_cup": "Hinge cup",
         "hinge_plate": "Hinge plate",
         "slide": "Slide",
-        "groove": "Groove (HDF)"
+        "groove": "Groove (HDF)",
+        "slide_line": "Slide line"
       },
       "mdf_hinge_note": "The facade shop drills the hinge cups (Ø35): centre 22.5 mm from the side edge. Heights are from the door's lower edge, the side is as seen from the front.",
       "from_edge": "From the {{edge}} edge, mm",
       "groove_line": "{{from}} mm from the back edge (L2), {{w}} mm wide, {{d}} mm deep, along the whole length",
       "groove_note": "Groove in the {{face}} face: {{from}} from the back, {{w}} wide, {{d}} mm deep",
+      "slide_line": "{{from}} mm from the bottom edge (L2), along the whole length",
+      "slide_note": "Slide line on the {{face}} face: {{from}} mm from the bottom edge",
       "hinges": "Hinges: {{n}} per door, {{at}} mm from the bottom, side: {{sides}}"
     },
     "ai": {

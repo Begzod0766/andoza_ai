@@ -145,11 +145,11 @@ describe('the groove for an HDF back', () => {
   const parts = computeProject(p, EMPTY_PRICE_BOOK, {}).parts
   const of = (role: Part['role']) => parts.find(x => x.role === role)!
 
-  it('is drawn along the rear edge: 16 mm in, as wide as the HDF, the whole length', () => {
+  it('is drawn along the rear edge: 16 mm in, 4 mm wide for 3 mm HDF, the whole length', () => {
     const { container } = render(<PartDrawing part={of('side_left')} />)
     const strip = container.querySelector('[data-groove="A"] rect')!
     // the rear edge is the top of the drawing
-    expect(['x', 'y', 'width', 'height'].map(a => Number(strip.getAttribute(a)))).toEqual([0, 16, of('side_left').finished.length, 3])
+    expect(['x', 'y', 'width', 'height'].map(a => Number(strip.getAttribute(a)))).toEqual([0, 16, of('side_left').finished.length, 4])
     expect(strip.hasAttribute('stroke-dasharray')).toBe(false)
   })
 
@@ -163,7 +163,7 @@ describe('the groove for an HDF back', () => {
     const row = screen.getByTestId('groove-row')
     expect(row).toHaveTextContent(i18n.t('mebel.drill.kinds.groove'))
     expect(row).toHaveTextContent(`B · ${i18n.t('mebel.face.under')}`)
-    expect(row).toHaveTextContent(i18n.t('mebel.drill.groove_line', { from: '16', w: '3', d: '8' }))
+    expect(row).toHaveTextContent(i18n.t('mebel.drill.groove_line', { from: '16', w: '4', d: '8' }))
   })
 })
 
@@ -194,9 +194,86 @@ describe('the lines over the drawing fit its width', () => {
         for (const o of boxes) if (o !== b) expect(b.x1 < o.x2 && o.x1 < b.x2 && b.y1 < o.y2 && o.y1 < b.y2, `${width}: ${b.text} × ${o.text}`).toBe(false)
       }
       // the note is whole, however many lines it takes
-      const note = [...svg.querySelectorAll('[data-groove] text')].map(e => e.textContent).join(' ')
-      expect(note).toBe(i18n.t('mebel.drill.groove_note', { face: `A · ${i18n.t('mebel.face.upper')}`, from: '16', w: '3', d: '8' }))
+      const note = [...svg.querySelectorAll('text[data-over="groove"]')].map(e => e.textContent).join(' ')
+      expect(note).toBe(i18n.t('mebel.drill.groove_note', { face: `A · ${i18n.t('mebel.face.upper')}`, from: '16', w: '4', d: '8' }))
       unmount()
     }
+  })
+})
+
+describe('the line of the drawer\'s half of a ball slide', () => {
+  const drawers = (type: 'ball45' | 'roller11') => {
+    const p = newProject('x')
+    p.defaults.slide = { type, narrower: 26 }
+    p.cabinets[0].drawers = 3
+    return computeProject(p, EMPTY_PRICE_BOOK, {}).parts
+  }
+  const boxSide = drawers('ball45').find((x) => x.role === 'drawer_side')!
+
+  it('runs along the whole box side, 32 mm from its lower edge, on the outer face', () => {
+    const { container } = render(<PartDrawing part={boxSide} />)
+    const [line] = container.querySelectorAll('[data-slide-line="32"] line')
+    // the lower edge of a drawer box is L2, the top of the drawing
+    expect(['x1', 'y1', 'x2', 'y2'].map((a) => Number(line.getAttribute(a)))).toEqual([0, 32, 500, 32])
+    expect(line.hasAttribute('stroke-dasharray')).toBe(true)
+    const note = [...container.querySelectorAll('text[data-over="slide"]')].map((e) => e.textContent).join(' ')
+    expect(note).toBe(i18n.t('mebel.drill.slide_note', { face: `B · ${i18n.t('mebel.face.outer')}`, from: '32' }))
+  })
+
+  it('is a line of its own in the hole table, not holes', () => {
+    render(<HoleTable part={boxSide} />)
+    expect(screen.getByTestId('slide-line-row')).toHaveTextContent(i18n.t('mebel.drill.slide_line', { from: '32' }))
+    expect(boxSide.holes!.every((h) => h.kind !== 'slide')).toBe(true)
+  })
+
+  it('a roller slide carries the box from below: no line', () => {
+    const part = drawers('roller11').find((x) => x.role === 'drawer_side')!
+    const { container } = render(<><PartDrawing part={part} /><HoleTable part={part} /></>)
+    expect(container.querySelector('[data-slide-line]')).toBeNull()
+    expect(screen.queryByTestId('slide-line-row')).toBeNull()
+  })
+
+  it.each(['uz', 'ru', 'en'])('%s: its note fits over the shortest box', async (lng) => {
+    await i18n.changeLanguage(lng)
+    const p = newProject('x')
+    p.cabinets[0] = { ...p.cabinets[0], drawers: 4, depth: 300 }
+    const part = computeProject(p, EMPTY_PRICE_BOOK, {}).parts.find((x) => x.role === 'drawer_side')!
+    expect(part.finished.length).toBe(250)
+    const { container, unmount } = render(<PartDrawing part={part} />)
+    const [x0, , w] = container.querySelector('svg')!.getAttribute('viewBox')!.split(' ').map(Number)
+    for (const e of container.querySelectorAll('text[data-over="slide"]')) {
+      expect(Number(e.getAttribute('x')) + e.textContent!.length * Number(e.getAttribute('font-size')) * 0.6).toBeLessThanOrEqual(x0 + w)
+    }
+    unmount()
+    await i18n.changeLanguage('uz')
+  })
+})
+
+describe('the hole table on paper', () => {
+  const parts = () => {
+    const p = newProject('x')
+    p.defaults.back = { kind: 'hdf_groove', materialId: null, thickness: 3, grooveDepth: 8, grooveOffset: 16 }
+    p.cabinets[0].drawers = 4
+    return computeProject(p, EMPTY_PRICE_BOOK, {}).parts
+  }
+  const rows = (root: Element) => [...root.querySelectorAll('tbody tr')].map((e) => e.textContent)
+
+  it('a part with many holes has its rows in two halves side by side, each headed, none left out or moved', () => {
+    const part = parts().find((x) => x.role === 'side_left')!
+    const screenRows = rows(render(<HoleTable part={part} />).container)
+    expect(screenRows).toHaveLength(part.holes!.length + 1) // and the groove
+    const { container } = render(<HoleTable part={part} print />)
+    const [one, two, ...more] = container.querySelectorAll('table')
+    expect(more).toHaveLength(0)
+    expect(one.querySelector('thead')!.textContent).toBe(two.querySelector('thead')!.textContent)
+    expect(rows(one).length - rows(two).length).toBeLessThanOrEqual(1)
+    expect([...rows(one), ...rows(two)]).toEqual(screenRows)
+  })
+
+  it('a drawer box side has them in one, the slide\'s line last', () => {
+    const part = parts().find((x) => x.role === 'drawer_side')!
+    const { container } = render(<HoleTable part={part} print />)
+    expect(container.querySelectorAll('table')).toHaveLength(1)
+    expect(rows(container).at(-1)).toContain(i18n.t('mebel.drill.slide_line', { from: '32' }))
   })
 })

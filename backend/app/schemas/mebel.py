@@ -53,8 +53,9 @@ def _check_finite(value: Any) -> None:
 # is fine, the editor puts the default in (frontend/src/features/mebel/openProject.ts).
 _SECTION_NUMBERS: dict[str, tuple[str, ...]] = {
     "board": ("thickness",),
-    "back": ("thickness", "grooveDepth", "grooveOffset"),
+    "back": ("thickness", "grooveDepth", "grooveOffset", "grooveWidth"),
     "facade": ("thickness", "gap"),
+    "slide": ("narrower",),
 }
 _BAND_NUMBERS = ("thickness", "width")
 _NUMBERS = ("railDepth", "shelfSetback", "shelfGap", "backGap", "edgeAllowance", "edgeWaste", "sheetWaste", "kerf", "trim")
@@ -115,6 +116,8 @@ class CabinetIn(BaseModel):
     shelves: int
     doors: int | None = Field(default=None, ge=0, le=2)
     drawers: int | None = Field(default=None, ge=0, le=4)
+    # the side a single door hangs on, seen from the front
+    hinge: Literal["left", "right"] | None = None
 
     @model_validator(mode="before")
     @classmethod
@@ -191,6 +194,16 @@ class ProjectData(BaseModel):
         return self
 
 
+# The number of the workshop rules a job was cut by (frontend: engine/rules/workshop.ts), kept in the
+# project's own JSON under this key. Only "Kesildi" writes it: a page neither sees nor sends it in `data`.
+CUT_RULES = "cutRules"
+
+
+def split_cut_rules(data: dict) -> tuple[dict, int | None]:
+    """A stored project's JSON as the page knows it, and the number of the rules it was cut by."""
+    return {k: v for k, v in data.items() if k != CUT_RULES}, data.get(CUT_RULES)
+
+
 class ProjectIn(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     data: ProjectData
@@ -218,12 +231,14 @@ class ProjectSummary(BaseModel):
         data = get("data")
         if not isinstance(data, dict):
             return value
-        skip = ("cabinets", "free_parts", "has_workshop_link")
+        skip = ("cabinets", "free_parts", "has_workshop_link", "cut_rules")
         fields = {k: get(k) for k in cls.model_fields if k not in skip and get(k) is not None}
         out = {**fields, "cabinets": len(data.get("cabinets") or []), "free_parts": len(data.get("freeParts") or [])}
         if "has_workshop_link" in cls.model_fields:
             # The editor only needs to know a link exists; the token itself comes from POST …/workshop-link
             out["has_workshop_link"] = bool(get("workshop_token"))
+        if "cut_rules" in cls.model_fields:
+            out["data"], out["cut_rules"] = split_cut_rules(data)
         return out
 
 
@@ -232,6 +247,8 @@ class ProjectOut(ProjectSummary):
     schema_version: int
     created_at: datetime
     has_workshop_link: bool = False
+    # None on a cut job: cut before the rules had numbers, or from a page opened before that
+    cut_rules: int | None = None
 
 
 class WorkshopLinkOut(BaseModel):
@@ -239,10 +256,13 @@ class WorkshopLinkOut(BaseModel):
 
 
 class PublicMebelProjectOut(BaseModel):
-    """What a scanned label may see: the name and the construction JSON. No ids, owner,
-    timestamps or prices (those live in the price book, which is never returned)."""
+    """What a scanned label may see: the name, the construction JSON, and whether the job is cut and
+    by which rules, so its drawings are the ones it was cut by. No ids, owner, timestamps or prices
+    (those live in the price book, which is never returned)."""
     name: str
     data: dict
+    cut: bool
+    cut_rules: int | None = None
 
 
 MAX_OFFCUTS = 500
@@ -279,6 +299,8 @@ class CutIn(BaseModel):
     produced: list[OffcutIn] = Field(default_factory=list, max_length=MAX_OFFCUTS)
     # The `updated_at` of the copy the layout was made from; as in ProjectIn.
     expected_updated_at: datetime | None = None
+    # The number of the rules the page drew the job by. Absent (a page opened before this): the old ones.
+    rules: int | None = Field(default=None, ge=1, le=1000)
 
 
 class PriceBookData(BaseModel):

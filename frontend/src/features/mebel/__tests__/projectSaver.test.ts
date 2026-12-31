@@ -185,8 +185,8 @@ describe('projectSaver', () => {
   })
 
   it('a cut moves the version, not the content: nothing to show, and the next save passes', async () => {
-    const cut = await server.fetch('http://x/api/v1/mebel/projects/p1/cut', { method: 'POST' })
-    expect(saver.noteCopy(await cut.json())).toBe(false)
+    server.cut('p1', 2)
+    expect(saver.noteCopy(await getMebelProject('p1'))).toBe(false)
     saver.edit(wide(700), true)
     await tick(1100)
     expect(server.puts.map((p) => p.status)).toEqual([200])

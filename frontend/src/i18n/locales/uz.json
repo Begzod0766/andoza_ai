@@ -4359,6 +4359,8 @@
     "board_material": "LDSP",
     "back_material": "Orqa devor (HDF)",
     "back_thickness": "HDF qalinligi",
+    "groove_width": "Paz eni",
+    "groove_auto": "HDF bo'yicha",
     "back_kind": "Orqa devor",
     "back": {
       "hdf_nailed": "HDF, mixlanadi",
@@ -4430,6 +4432,7 @@
       "top": "Tepa panel",
       "door": "Fasad",
       "drawer_front": "Tortma fasadi",
+      "drawer_front_vertical": "Tortma fasadi",
       "drawer_side": "Tortma yoni",
       "drawer_end": "Tortma old/orqa",
       "drawer_bottom": "Tortma tagi",
@@ -4454,6 +4457,7 @@
       "panels": "Taglik, tepa panel, planka, polka",
       "door": "Fasad (old tomondan)",
       "drawer_front": "Tortma fasadi (old tomondan)",
+      "drawer_front_vertical": "Tortma fasadi (old tomondan)",
       "drawer_side": "Tortma yoni",
       "drawer_end": "Tortma old/orqa"
     },
@@ -4479,7 +4483,14 @@
       "hinge": "Petlya",
       "handle": "Ruchka",
       "hanger": "Osish ilgagi",
-      "slide": "Yo'naltiruvchi {{l}} mm (juft)"
+      "slide": "Yo'naltiruvchi {{l}} mm (juft)",
+      "slide_of": "Yo'naltiruvchi {{type}}, uzunligi {{l}} mm (juft)",
+      "slide_type": {
+        "ball45": "sharikli 45 mm",
+        "ball35": "sharikli 35 mm",
+        "roller11": "rolikli 11 mm (Hettich)",
+        "roller15": "rolikli 15 mm (FGV, Blum)"
+      }
     },
     "unit": {
       "sheet": "list",
@@ -4548,6 +4559,8 @@
       "drawer_board": "Tortma qutisi {{t}} mm LDSPdan kesiladi, tanlangan plita esa {{board}} mm: {{t}} mm plita alohida olinadi",
       "drawer_box_low": "Pastki tortma qutisi {{height}} mm chiqadi, kamida {{min}} mm tavsiya etiladi: tortmalar sonini kamaytiring yoki shkafni balandroq qiling",
       "drawer_wide": "{{width}} mm enli tortma: {{max}} mm dan keng tortma tagi egiladi",
+      "drawer_bottom_wide": "Tortma qutisi {{width}} mm: {{max}} mm dan keng qutining HDF tagi egiladi. Tagi o'rtasiga reyka qo'ying yoki tagini 10–16 mm LDSPdan qiling",
+      "groove_narrow": "Paz eni {{groove}} mm, HDF {{hdf}} mm: paz {{min}} mm dan tor bo'lsa, HDF kirmasligi mumkin",
       "drawer_narrow": "Tortma qutisining old va orqa bo'lagi {{length}} mm: ikki tomondan kirgan {{screw}} mm konfirmatlar bir-biriga tegadi. {{short}} mm konfirmat ishlating yoki shkafni kengaytiring",
       "door_wide": "{{width}} mm enli eshik: {{max}} mm dan keng eshik osilib qoladi, ikkita eshik qiling",
       "hinge_shelf": "Petlya plankasiga joy yo'q: polka yoki polkoderjatel xalaqit beradi. Polkalar sonini kamaytiring",
@@ -4593,6 +4606,11 @@
     },
     "doors": "Eshiklar",
     "doors_auto": "Avto",
+    "hinge_side": {
+      "label": "Petlya tomoni (olddan)",
+      "left": "Chap",
+      "right": "O'ng"
+    },
     "facade": "Fasad",
     "facade_kind": "Fasad turi",
     "facade_kinds": {
@@ -4603,6 +4621,23 @@
     "facade_material": "Fasad materiali",
     "facade_thickness": "Fasad qalinligi",
     "facade_gap": "Tirqish, mm",
+    "drawer_grain": {
+      "label": "Tortma fasadi tolasi",
+      "vertical": "Vertikal (eshik bilan bir xil)",
+      "horizontal": "Gorizontal"
+    },
+    "slide": {
+      "type": "Tortma yo'naltiruvchisi",
+      "narrower": "Quti shkaf ichidan torroq",
+      "hint": "Boshqa model bo'lsa, ikki yarmini birga qo'yib, teshiklar chizig'ini o'lchab ko'ring.",
+      "types": {
+        "ball45": "Sharikli, 45 mm",
+        "ball35": "Sharikli, 35 mm",
+        "roller11": "Rolikli, 11 mm (Hettich)",
+        "roller15": "Rolikli, 15 mm (FGV, Blum)"
+      }
+    },
+    "old_rules": "Bu ish eski qoidalar bilan kesilgan: yo'naltiruvchi turi va paz eni unga ta'sir qilmaydi.",
     "facade_order": "MDF fasad buyurtmasi",
     "facade_total": "Jami: {{m2}} m²",
     "export_facade_csv": "Fasad buyurtmasi (CSV)",
@@ -4625,12 +4660,15 @@
         "hinge_cup": "Petlya kosasi",
         "hinge_plate": "Petlya plankasi",
         "slide": "Yo'nal\u00adtiruvchi",
-        "groove": "Paz (HDF)"
+        "groove": "Paz (HDF)",
+        "slide_line": "Yo'nal\u00adtiruvchi chizig'i"
       },
       "mdf_hinge_note": "Petlya kosalari (Ø35) fasad sexida ochiladi: markazi yon qirradan 22.5 mm. Balandligi eshikning pastki qirrasidan, tomoni old tomondan qaraganda.",
       "from_edge": "{{edge}}dan, mm",
       "groove_line": "orqa qirradan (L2) {{from}} mm, eni {{w}} mm, chuqurligi {{d}} mm, butun uzunligi bo'ylab",
       "groove_note": "{{face}} yuzada paz: orqadan {{from}}, eni {{w}}, chuqurligi {{d}} mm",
+      "slide_line": "pastki qirradan (L2) {{from}} mm, butun uzunligi bo'ylab",
+      "slide_note": "{{face}} yuzada yo'naltiruvchi chizig'i: pastki qirradan {{from}} mm",
       "hinges": "Petlya: har eshikda {{n}} ta, pastdan {{at}} mm, tomoni: {{sides}}"
     },
     "ai": {

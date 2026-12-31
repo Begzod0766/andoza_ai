@@ -53,7 +53,8 @@ export function hingeHeights(cab: CabinetSpec, d: ConstructionDefaults): { heigh
   return { heights, fits }
 }
 
-/** The hinged edge of each door seen from the front: a single door hangs on the left, of two each on its outer side. */
-export function hingeSides(doors: number): ('left' | 'right')[] {
+/** The hinged edge of each door seen from the front: a single door hangs on the side chosen for it, of two each on its outer side. */
+export function hingeSides(doors: number, single: CabinetSpec['hinge']): ('left' | 'right')[] {
+  if (doors === 1) return [single === 'right' ? 'right' : 'left']
   return Array.from({ length: doors }, (_, i) => (i === 0 ? 'left' : 'right'))
 }

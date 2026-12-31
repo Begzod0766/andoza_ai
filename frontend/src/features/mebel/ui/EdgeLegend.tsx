@@ -8,6 +8,7 @@ const GROUPS = [
   ["panels", ["bottom", "top", "rail_front", "rail_back", "shelf"]],
   ["door", ["door"]],
   ["drawer_front", ["drawer_front"]],
+  ["drawer_front_vertical", ["drawer_front_vertical"]],
   ["drawer_side", ["drawer_side"]],
   ["drawer_end", ["drawer_end"]],
 ] as const satisfies readonly (readonly [string, readonly PartRole[]])[];

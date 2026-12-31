@@ -85,7 +85,7 @@ describe('WorkshopPartPage', () => {
     mount(`/d/tok?p=${encodeURIComponent(side.id)}&v=${fp(side)}`)
     const card = await screen.findByTestId('workshop-part')
     expect(card).toHaveTextContent(`${t('mebel.edge_side.front')} 2 · ${t('mebel.edge_side.top')} 0.4`)
-    expect(screen.getByTestId('groove-row')).toHaveTextContent(t('mebel.drill.groove_line', { from: '16', w: '3', d: '8' }))
+    expect(screen.getByTestId('groove-row')).toHaveTextContent(t('mebel.drill.groove_line', { from: '16', w: '4', d: '8' }))
     expect(screen.queryByText(t('mebel.workshop.changed'))).toBeNull()
   })
 

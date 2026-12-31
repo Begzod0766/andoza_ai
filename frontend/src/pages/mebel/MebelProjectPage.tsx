@@ -181,7 +181,7 @@ function ProjectEditor({ id }: { id: string }) {
     try {
       // The cut is of the layout on screen, so that is the project to mark.
       if (!(await serverHasIt("mebel.sync.cut_save_first", setCutError))) return;
-      m.noteCut(await cutMebelProject(id, { used, produced, expectedUpdatedAt: m.version() }));
+      m.noteCut(await cutMebelProject(id, { used, produced, rules: m.rules, expectedUpdatedAt: m.version() }));
     } catch (e) {
       // Refused for another device's save that came in between: the question is on the screen.
       const refused = e instanceof ApiError && e.status === 409;
@@ -212,6 +212,11 @@ function ProjectEditor({ id }: { id: string }) {
     const say = (title: string) => toast({ variant: "error", title });
     try {
       if (!(await serverHasIt("mebel.workshop.save_first", say))) return;
+      // Cut on another device by other rules, as the server has just said: these sizes are not its own.
+      if (m.rulesNow() !== m.rules) {
+        say(t("mebel.sync.changed_meanwhile"));
+        return;
+      }
       let token: string;
       try {
         ({ token } = await createWorkshopLink(id));
@@ -317,6 +322,7 @@ function ProjectEditor({ id }: { id: string }) {
           <AiSuggest update={m.setProject} cabinetCount={project.cabinets.length} />
           <div className="h-3" />
           <ParamsPanel project={project} update={m.setProject} errors={result.errors} catalog={m.options} offcutCount={m.offcutCount}
+            rules={m.rules}
             focusCabinetId={result.parts.find((p) => p.id === m.selectedPartId)?.cabinetId ?? null} />
         </aside>
 
