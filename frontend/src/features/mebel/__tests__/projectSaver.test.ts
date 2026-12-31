@@ -85,6 +85,19 @@ describe('projectSaver', () => {
     expect(onLeft).not.toHaveBeenCalled()
   })
 
+  it('handed over during a save that is then refused for another device\'s: saveNow is false', async () => {
+    let release = () => {}
+    server.intercept = (m) => (m === 'PUT' ? new Promise((r) => { release = () => r(undefined) }) : undefined)
+    saver.edit(wide(700), true)
+    const done = saver.saveNow()
+    await tick(10)
+    saveUnderWay('p1', readMebelDraft('u1', 'p1')!.writer)!.handOver()
+    server.editElsewhere('p1', (p) => { p.cabinets[0].width = 650 })
+    release()
+    expect(await done).toBe(false) // or "Kesildi" would go on with 700
+    expect(server.width('p1')).toBe(650)
+  })
+
   it('saveNow is true only when the server holds what is shown', async () => {
     expect(await saver.saveNow()).toBe(true)
     saver.edit(wide(700), true)
@@ -592,20 +605,25 @@ describe('a sign-out while the last save of a page left is on its way', () => {
 })
 
 // The recheck of PR #703 (saver-7): the copy kept is saved again, and counts as nobody's edit.
+const elsewhere = (w: number) => server.editElsewhere('p1', (p) => { p.cabinets[0].width = w })
+/** Drops 701 of an earlier page, sent without an answer over the version it was made on. */
+const drop701 = (baseUpdatedAt = saver.version()) => {
+  const draft = {
+    userId: 'u1', projectId: 'p1', name: 'Oshxona', data: wide(701), baseUpdatedAt, writer: 'w', editedAt: 1,
+    known: [600, 701].map((w) => fingerprint({ name: 'Oshxona', data: wide(w) })),
+  }
+  writeMebelDraft(draft)
+  saver.drop(draft)
+}
+
 describe('the edits of an earlier page are dropped with no connection, and the project is read again before that copy is saved', () => {
   const dropped = async () => {
-    const draft = {
-      userId: 'u1', projectId: 'p1', name: 'Oshxona', data: wide(701), baseUpdatedAt: saver.version(), writer: 'w', editedAt: 1,
-      known: [600, 701].map((w) => fingerprint({ name: 'Oshxona', data: wide(w) })),
-    }
-    writeMebelDraft(draft)
     server.offline = true
-    saver.drop(draft)
+    drop701()
     await tick(100)
     server.offline = false
     expect([saver.state(), saver.atRisk(), saver.atRisk(true), readMebelDrafts('u1', 'p1')]).toEqual(['saved', false, false, []])
   }
-  const elsewhere = (w: number) => server.editElsewhere('p1', (p) => { p.cabinets[0].width = w })
 
   it('another device\'s size is to be shown, and nothing is sent over it', async () => {
     await dropped()
@@ -635,4 +653,33 @@ describe('the edits of an earlier page are dropped with no connection, and the p
     await tick(100)
     expect([server.width('p1'), saver.state()]).toEqual([600, 'saved'])
   })
+})
+
+it.each([true, false])('the copy kept is refused for another device\'s: that one is for the page to show, if it is still open (%s)', async (stays) => {
+  saver.stop()
+  const onTheirs = vi.fn()
+  saver = createProjectSaver({ id: 'p1', userId: 'u1', copy: await getMebelProject('p1'), onSaved: () => {}, onTheirs })
+  saver.start()
+  const opened = saver.version()
+  let release = () => {}
+  server.intercept = (m) => (m === 'PUT' ? new Promise((r) => { release = () => r(undefined) }) : undefined)
+  drop701()
+  await tick(10)
+  if (!stays) saver.stop()
+  elsewhere(650)
+  release()
+  await tick(1000)
+  expect(onTheirs).toHaveBeenCalledTimes(stays ? 1 : 0)
+  expect([saver.version(), saver.conflict(), server.width('p1')]).toEqual([opened, null, 650])
+})
+
+// saver-8: dropped on a page opened from memory, on an older version than theirs.
+it('the project was read since the drop: the same size from another device later is that device\'s own', async () => {
+  drop701(new Date(Date.parse(saver.version()!) + 1).toISOString())
+  elsewhere(650)
+  expect(saver.noteCopy(await getMebelProject('p1'))).toBe(true)
+  elsewhere(701)
+  expect(saver.noteCopy(await getMebelProject('p1'))).toBe(true)
+  await tick(60_000)
+  expect([server.width('p1'), server.puts.length, saver.state()]).toEqual([701, 0, 'saved'])
 })
