@@ -52,6 +52,27 @@ describe('the server is asked for its version, and a size is typed meanwhile', (
     expect(server.rows.get('p1')!.cut_at).toBeNull()
   })
 
+  // The recheck of 2026-12-31 (saving-1): it stayed disabled for as long as the browser kept that request.
+  it.each([['PUT', 30_000], ['GET', 10_000]])('the session has run out (%s) and its refresh is never answered: "Kesildi" says so and is free again', async (method, ms) => {
+    open()
+    await setWidth(650)
+    let well = false
+    server.intercept = (m, path, _b, signal) => {
+      if (path === '/auth/refresh') return new Promise((_, lost) => { signal?.addEventListener('abort', () => lost(signal.reason)) })
+      return m === method && !well && (m === 'PUT' || isRead(m, path)) ? new Response('{}', { status: 401 }) : undefined
+    }
+    await cut()
+    const button = screen.getByRole('button', { name: t('mebel.offcuts.cut') })
+    await tick(5000)
+    expect(button).toBeDisabled()
+    await tick(ms)
+    expect(button).toBeEnabled()
+    expect(screen.getByRole('alert')).toHaveTextContent(t(method === 'PUT' ? 'mebel.sync.cut_save_first' : 'mebel.sync.check_failed'))
+    expect(server.rows.get('p1')!.cut_at).toBeNull()
+    well = true
+    await ends(650)
+  })
+
   it('the save hangs until it is given up: the same', async () => {
     open()
     await width()
