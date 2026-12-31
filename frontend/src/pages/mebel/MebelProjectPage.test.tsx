@@ -21,7 +21,6 @@ vi.mock('@/lib/api', async () => {
     getPriceBook: vi.fn(),
     savePriceBook: vi.fn(),
     getMaterials: vi.fn(),
-    getCatalogMaterials: vi.fn(),
     listOffcuts: vi.fn(),
     cutMebelProject: vi.fn(),
     createWorkshopLink: vi.fn(),
@@ -68,7 +67,6 @@ beforeEach(() => {
   vi.mocked(api.saveMebelProject).mockResolvedValue({ id: 'p1', name: 'Oshxona', data: project })
   vi.mocked(api.getPriceBook).mockResolvedValue(EMPTY_PRICE_BOOK)
   vi.mocked(api.getMaterials).mockResolvedValue([])
-  vi.mocked(api.getCatalogMaterials).mockResolvedValue([])
   vi.mocked(api.listOffcuts).mockResolvedValue([])
   vi.mocked(api.createWorkshopLink).mockResolvedValue({ token: 'tok' })
 })

@@ -12,7 +12,7 @@ import MebelProjectPage from './MebelProjectPage'
 /** A sheet's real size is in its catalogue name: what is cut, or printed to be cut, waits for it. */
 vi.mock('@/lib/api', async () => {
   const actual = await vi.importActual<typeof api>('@/lib/api')
-  return { ...actual, getMebelProject: vi.fn(), saveMebelProject: vi.fn(), getPriceBook: vi.fn(), getCatalogMaterials: vi.fn(), listOffcuts: vi.fn(), cutMebelProject: vi.fn() }
+  return { ...actual, getMebelProject: vi.fn(), saveMebelProject: vi.fn(), getPriceBook: vi.fn(), getMaterials: vi.fn(), listOffcuts: vi.fn(), cutMebelProject: vi.fn() }
 })
 vi.mock('@/features/mebel/three/CabinetView', () => ({ CabinetView: () => <div /> }))
 
@@ -24,7 +24,7 @@ const LISTS: Record<string, api.Material[]> = {
 }
 /** Each list by its category; the rest of the shop answers at once. */
 const catalog = (answers: Record<string, () => Promise<api.Material[]>>) =>
-  vi.mocked(api.getCatalogMaterials).mockImplementation((c) => answers[c]?.() ?? Promise.resolve(LISTS[c] ?? []))
+  vi.mocked(api.getMaterials).mockImplementation(({ category: c = '' } = {}) => answers[c]?.() ?? Promise.resolve(LISTS[c] ?? []))
 
 let client: QueryClient
 function mount(change: (p: FurnitureProject) => void = (p) => { p.defaults.back.materialId = 'h' }) {
@@ -125,8 +125,7 @@ describe('a catalogue request that never gets an answer', () => {
     // the app's own setting (lib/queryClient): one more try by itself
     client = new QueryClient({ defaultOptions: { queries: { retry: 1 } } })
     asked = []
-    const { getCatalogMaterials } = await vi.importActual<typeof api>('@/lib/api')
-    vi.mocked(api.getCatalogMaterials).mockImplementation(getCatalogMaterials)
+    vi.mocked(api.getMaterials).mockImplementation((await vi.importActual<typeof api>('@/lib/api')).getMaterials)
     vi.stubGlobal('fetch', vi.fn((url: string) => {
       const category = new URL(url).searchParams.get('category') ?? ''
       asked.push(category)
@@ -157,6 +156,73 @@ describe('a catalogue request that never gets an answer', () => {
     await pass(22_000)
     await waitFor(async () => expect(await cutButton()).toBeEnabled())
     expect(asked.filter((c) => c === 'hdf')).toHaveLength(2)
+  })
+})
+
+describe('a slow connection that still works', () => {
+  const PRODUCTS = Array.from({ length: 250 }, (_, i) => item(`b${i}`, `ЛДСП ${i} 16x2070x2800`))
+  /** Answers for LDSP: how long each of its requests takes, by its page and by how many times that page was asked for. */
+  let takes: (page: number, time: number) => number = () => 0
+  let asked: number[] = []
+  let products = PRODUCTS
+  beforeEach(async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    client = new QueryClient({ defaultOptions: { queries: { retry: 1 } } })
+    asked = []
+    products = PRODUCTS
+    vi.mocked(api.getMaterials).mockImplementation((await vi.importActual<typeof api>('@/lib/api')).getMaterials)
+    vi.stubGlobal('fetch', vi.fn((url: string) => {
+      const q = new URL(url).searchParams
+      const page = Number(q.get('page'))
+      if (q.get('category') !== 'ldsp') return Promise.resolve(Response.json({ items: [], total: 0 }))
+      asked.push(page)
+      const ms = takes(page, asked.filter((p) => p === page).length)
+      return new Promise((r) => { if (ms < Infinity) setTimeout(() => r(Response.json({ items: products.slice((page - 1) * 100, page * 100), total: products.length })), ms) })
+    }))
+  })
+  afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals() })
+  const pass = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms) })
+  const open = async () => {
+    mount((p) => { p.defaults.board = { materialId: 'b249', thickness: 16 } })
+    await waitFor(() => expect(asked).toEqual([1]))
+  }
+  const on = async () => {
+    await waitFor(async () => expect(await cutButton()).toBeEnabled())
+    expect(await pdf()).not.toHaveAttribute('aria-disabled')
+    expect(screen.queryByText(t('mebel.sync.catalog_failed'), { exact: false })).toBeNull()
+  }
+
+  it('a list of three pages, 8 seconds each, comes by itself', async () => {
+    takes = () => 8_000
+    await open()
+    await pass(21_000)
+    expect(await cutButton()).toBeDisabled()
+    await pass(4_000)
+    await on()
+    expect(asked).toEqual([1, 2, 3])
+  })
+
+  it('a page that comes after the time is up is kept: no press, no second message', async () => {
+    products = PRODUCTS.slice(230)
+    takes = (_, time) => (time === 1 ? 23_000 : Infinity)
+    await open()
+    await pass(24_000)
+    await on()
+    // the second request never comes: what is on the screen stays
+    await pass(40_000)
+    await on()
+  })
+
+  it('a page lost in the middle: the message and the retry', async () => {
+    takes = (page) => (page === 2 ? Infinity : 1_000)
+    await open()
+    await pass(46_000)
+    const why = screen.getByText(t('mebel.sync.catalog_failed'), { exact: false })
+    expect(await cutButton()).toBeDisabled()
+    takes = () => 1_000
+    fireEvent.click(within(why).getByRole('button', { name: t('mebel.retry') }))
+    await pass(4_000)
+    await on()
   })
 })
 

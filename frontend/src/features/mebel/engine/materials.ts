@@ -8,7 +8,7 @@ const MM = String.raw`\s*(?:мм|mm)`
 const BY = String.raw`(?:${MM})?\s*[xхXХ×*]\s*`
 const SHEET = new RegExp(NUM + BY + NUM + BY + NUM, 'i')
 const FLAT = new RegExp(NUM + BY + NUM, 'gi')
-const SLASH = new RegExp(NUM + String.raw`(?:${MM})?\s*/\s*` + NUM, 'gi')
+const SLASH = new RegExp(NUM + String.raw`(?:${MM})?\s*/\s*` + NUM + `(?:${MM})?`, 'gi')
 const ALONE = new RegExp(NUM + MM + String.raw`(?!\p{L})`, 'giu')
 const JOINED = new RegExp(NUM + String.raw`(?:(?:${MM})?\s*(?:[/–-]|и|или|va|yoki)\s*` + NUM + ')+', 'gi')
 const value = (v: string) => Number(v.replace(',', '.'))
@@ -19,47 +19,64 @@ function afterLetter(name: string, m: RegExpMatchArray): boolean {
   return /\p{L}$/u.test(before) && !SIGN.test(before)
 }
 
+const THICKEST_SHEET = 49
 const isSheet = (length: number, width: number) => width >= 300 && length <= 10000
 
+/** What a name gives as its thickness, and the matches it was read from. */
+type Read = { t: number; from: RegExpMatchArray[] }
+
 /** The one length over `min` and up to `max` the name gives with its unit ("16 мм"); null when there is none, or more than one. */
-function alone(name: string, min: number, max: number): number | null {
-  const found = new Set([...name.matchAll(ALONE)].map((m) => value(m[1])).filter((v) => v > min && v <= max))
-  return found.size === 1 ? [...found][0] : null
+function alone(name: string, min: number, max: number): Read | null {
+  const from = [...name.matchAll(ALONE)]
+  const found = new Set(from.map((m) => value(m[1])).filter((v) => v > min && v <= max))
+  return found.size === 1 ? { t: [...found][0], from } : null
 }
+
+const numbers = (m: RegExpMatchArray) => [...m[0].matchAll(new RegExp(NUM, 'g'))]
+  .map((n) => ({ v: value(n[1]), at: m.index! + n.index!, end: m.index! + n.index! + n[0].length }))
+/** After a number that measures or counts something else: "5,03 м2", "10 шт", "1 м", "20 листов", or a side in metres
+ *  ("2,5х1,83"). Whole words: "16/18 матовый" is two thicknesses. */
+const OTHER_UNIT = new RegExp(String.raw`^\s*(?:[xхXХ×*]\s*[0-6][.,]\d|(?:[мm][23²³]?|кв|см|cm|п\.?\s*м|пог|метр(?:а|ов)?|metr|л|лист(?:а|ов)?|list|varaq|шт|штук[аи]?|dona|ta`
+  + String.raw`|рул|рулон(?:а|ов)?|rulon|уп|упак|упаков(?:ка|ки|ок)|пач|пач(?:ка|ки|ек)|pachka|кг|kg|сорт|sort|nav|кат|категори[яи]|цвет(?:а|ов)?|%)(?![\p{L}\d]))`, 'iu')
+// what sheets and bands are made in; no sheet is 2 mm or thinner: that is its coating, or a band named with it
+const isSheetMade = (v: number) => v > 2 && v <= THICKEST_SHEET && (v % 0.5 === 0 || v === 3.2)
+const isBandMade = (v: number) => v > 0 && v <= 3
 
 /** The thickness read, unless the name joins it to another one ("0,4/2 мм", "16-18 мм", "16 и 18 мм"): nobody can tell which it is. */
-function onlyOne(name: string, t: number | null, min: number, max: number): number | null {
+function onlyOne(name: string, read: Read | null, isMade: (v: number) => boolean): number | null {
+  if (!read) return null
+  const at = read.from.flatMap(numbers).filter((n) => n.v === read.t).map((n) => n.at)
   const two = [...name.matchAll(JOINED)].some((m) => {
-    const joined = [...m[0].matchAll(new RegExp(NUM, 'g'))].map((n) => value(n[1])).slice(afterLetter(name, m) ? 1 : 0)
-    return joined.includes(t ?? NaN) && joined.some((v) => v !== t && v > min && v <= max)
+    const joined = numbers(m).slice(afterLetter(name, m) ? 1 : 0)
+    return joined.some((n) => at.includes(n.at)) && joined.some((n) => n.v !== read.t && isMade(n.v) && !OTHER_UNIT.test(name.slice(n.end)))
   })
-  return two ? null : t
+  return two ? null : read.t
 }
 
-type SheetName = { thickness: number | null; size: { length: number; width: number } | null }
-const THICKEST_SHEET = 49
+type Size = { length: number; width: number } | null
 
 /** Three numbers of a name as a sheet: 16x2070x2800 in mm, or 2,75х1,83х16 with the sides in metres. */
-function readThree(three: string[]): SheetName | null {
+function readThree(three: string[]): { t: number; size: Size } | null {
   const [t, width, length] = three.map(value).sort((a, b) => a - b)
-  if (t <= THICKEST_SHEET && width >= 100) return { thickness: t, size: isSheet(length, width) ? { length, width } : null }
+  // a strip narrower than any board is thick ("16х40х2750") too, unless a side may be in metres ("16х2070х2,8")
+  const strip = length >= 100 && t > 2 && Number.isInteger(t)
+  if (t <= THICKEST_SHEET && (width > THICKEST_SHEET || strip)) return { t, size: isSheet(length, width) ? { length, width } : null }
   // metres are written with a fraction; a third number with one could be a side as well
   const metres = three.filter((v) => /[.,]/.test(v) && value(v) >= 0.9 && value(v) <= 6)
   const rest = three.filter((v) => !metres.includes(v)).map(value)
   if (metres.length !== 2 || rest.length !== 1 || rest[0] <= 2 || rest[0] > THICKEST_SHEET) return null
   const [w, l] = metres.map((v) => Math.round(value(v) * 1000)).sort((a, b) => a - b)
-  return { thickness: rest[0], size: { length: l, width: w } }
+  return { t: rest[0], size: { length: l, width: w } }
 }
 
 /** What a sheet's name says: "16x2070x2800", "2800Х2070Х3мм", "2750мм x 1830мм x 16мм", or "16 мм 2750x1830". */
-function readSheet(name: string): SheetName {
+function readSheet(name: string): { thickness: number | null; size: Size } {
   const m = name.match(SHEET)
   const three = m && readThree(m.slice(1, 4))
-  // no sheet is 2 mm or thinner: that is its coating, or a band named with it
-  if (three) return { ...three, thickness: onlyOne(name, three.thickness, 2, THICKEST_SHEET) }
+  if (three) return { thickness: onlyOne(name, { t: three.t, from: [m] }, isSheetMade), size: three.size }
   // two numbers are a sheet only when both are as long as a sheet's sides
   const flat = [...name.matchAll(FLAT)].map((p) => [value(p[1]), value(p[2])].sort((a, b) => a - b)).find(([w, l]) => w >= 1000 && isSheet(l, w))
-  return { thickness: onlyOne(name, alone(name, 2, THICKEST_SHEET), 2, THICKEST_SHEET), size: flat ? { length: flat[1], width: flat[0] } : null }
+  return { thickness: onlyOne(name, alone(name, 2, THICKEST_SHEET), isSheetMade), size: flat ? { length: flat[1], width: flat[0] } : null }
 }
 
 /** A sheet's thickness from its catalogue name; null when the name gives none. */
@@ -74,12 +91,19 @@ export function sheetSize(name: string): { length: number; width: number } | nul
 
 /** An edge band's thickness from its catalogue name ("0.80x22 мм", "2x22", "0.8 мм 22 мм"); null when the name gives none. */
 export function bandThickness(name: string): number | null {
-  const pair = (found: RegExpMatchArray[], thickest: number, narrowest: number, widest: number) =>
-    found.map((m) => [value(m[1]), value(m[2])].sort((a, b) => a - b))
-      .find(([t, width]) => t > 0 && t <= thickest && width >= narrowest && width <= widest)?.[0]
-  // "0,4/19" last, and only with a width bands are made in: article numbers are written with a slash too ("15/1", "P100/2")
+  const pair = (found: RegExpMatchArray[], thickest: number, narrowest: number, widest: number): Read | null => {
+    for (const m of found) {
+      const [t, width] = [value(m[1]), value(m[2])].sort((a, b) => a - b)
+      if (t > 0 && t <= thickest && width >= narrowest && width <= widest) return { t, from: [m] }
+    }
+    return null
+  }
+  // "0,4/19" last: article numbers are written with a slash too ("15/1", "P100/2"). A fraction or a unit makes it a
+  // size; without either, only a width bands are made in does
   const slash = [...name.matchAll(SLASH)].filter((m) => !afterLetter(name, m))
-  return onlyOne(name, pair([...name.matchAll(FLAT)], 5, 10, 100) ?? alone(name, 0, 5) ?? pair(slash, 3, 16, 65) ?? null, 0, 5)
+  const read = pair([...name.matchAll(FLAT)], 5, 10, 100) ?? alone(name, 0, 5)
+    ?? pair(slash.filter((m) => /[.,]|мм|mm/i.test(m[0])), 3, 10, 100) ?? pair(slash, 3, 16, 65)
+  return onlyOne(name, read, isBandMade)
 }
 
 /** How thick the cabinets' board really is: what the chosen sheet's name says, or else the setting. */

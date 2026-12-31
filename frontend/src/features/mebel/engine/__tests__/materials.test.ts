@@ -30,6 +30,13 @@ describe('reading a catalogue name', () => {
     // an article number with a slash is not a size: its other number is no band's width, or a letter stands before it
     ['Кромка 15/1 Дуб', null], ['Кромка P100/2 Белый', null], ['Кромка 3025/2', null], ['Кромка 100/2', null], ['Кромка W22/2 Дуб', null], ['Кромка 20/5 Дуб', null],
     ['Кромка 0.4/19/100', 0.4], ['Кромка 2/35', 2], ['Кромка 5/1 0.8x22', 0.8],
+    // a length or a count after the size is no second thickness
+    ['Кромка ПВХ 19х0,4 - 1 м', 0.4], ['Кромка ПВХ 22х2 мм - 1 м', 2], ['Кромка 22х2 - 1 п.м.', 2], ['Кромка 0,8 мм/1 рулон', 0.8], ['Kromka 2x22 - 1 dona', 2],
+    // nor is an article number that stands apart from the size
+    ['Кромка 5/2 2х22', 2], ['Кромка 2/1 2х22', 2], ['Кромка 1-2 22х2 мм', 2], ['Кромка 5/2х22', 2],
+    // a fraction or a unit makes a pair with a slash a size, of any width
+    ['Кромка 0,4/100 мм', 0.4], ['Кромка 0,8/12', 0.8], ['Кромка 2/100 мм', 2],
+    ['Кромка 0,4/2 матовая', null], ['Кромка 22х0,4/1 мм', null], ['Кромка 0,4/2 мм - 1 м', null],
   ])('band %s → %s', (name, t) => expect(bandThickness(name)).toBe(t))
 
   it.each([
@@ -59,15 +66,23 @@ describe('reading a catalogue name', () => {
     ['ЛДСП 16х1,83х2,75', 16, { length: 2750, width: 1830 }],
     // which of the three is the thickness cannot be told, unless its unit says so
     ['ХДФ 2,5х2,8х2,07', null, null], ['ХДФ 2.8x2.07x2.5 мм', 2.5, null],
-    ['ЛДСП 16x2070x28', null, null],
+    ['ХДФ 16x2070x2,8', null, null],
     // no side is that short, no sheet that thin
     ['ЛДСП 0,8х2,8х16', null, null], ['МДФ 2,8х2,07х2', null, null],
     // a piece, not a whole sheet: its thickness is as plain
-    ['МДФ 16x200x600', 16, null],
+    ['МДФ 16x200x600', 16, null], ['МДФ наличник 16х80х2150', 16, null], ['МДФ рейка 16х40х2750', 16, null], ['ЛДСП 16x2070x28', 16, null],
     // two thicknesses: nobody can tell; an article number is not one
     ['ЛДСП 16/18 мм белый', null, null], ['ЛДСП 16-18 мм', null, null], ['ЛДСП 16 и 18 мм', null, null],
     ['ЛДСП 16/18x2070x2800', null, { length: 2800, width: 2070 }], ['ЛДСП 2800x2070x16/18 мм', null, { length: 2800, width: 2070 }],
     ['ЛДСП H1145 ST10-16 мм', 16, null], ['ЛДСП 3025/16 мм', 16, null], ['ЛДСП 2/16 мм', 16, null],
+    ['ЛДСП 16/18 матовый', null, null], ['ЛДСП 16/18 листовой', null, null], ['ЛДСП 2750х1830х16/18 - 10 шт', null, { length: 2750, width: 1830 }], ['ХДФ 3,2-3 мм', null, null],
+    // an area, a count or a grade after the thickness is no second one
+    ['ЛДСП Белый 2750х1830х16 мм - 5,03 м2', 16, { length: 2750, width: 1830 }], ['ЛДСП 2750х1830х16 - 10 шт', 16, { length: 2750, width: 1830 }],
+    ['ХДФ 2800х2070х3мм/20 листов', 3, { length: 2800, width: 2070 }], ['ЛДСП 2800х2070х16/5,796м2', 16, { length: 2800, width: 2070 }],
+    ['ЛДСП 2800х2070х16 - 5,796', 16, { length: 2800, width: 2070 }], ['ЛДСП 2,75х1,83х16 - 5,03 м²', 16, { length: 2750, width: 1830 }],
+    ['LDSP 2750x1830x16 - 10 dona', 16, { length: 2750, width: 1830 }], ['LDSP 18 mm / 5 m2', 18, null], ['ЛДСП 16 мм - 2,75х1,83', 16, null], ['ЛДСП 16 мм - 2,5х1,83', 16, null], ['ЛДСП 16 мм - 4 цвета', 16, null],
+    // nor is a pair that stands apart from the size
+    ['ЛДСП 16/25 Дуб 2750х1830х16', 16, { length: 2750, width: 1830 }],
   ])('sheet %s', (name, t, size) => {
     expect(sheetThickness(name)).toBe(t)
     expect(sheetSize(name)).toEqual(size)
