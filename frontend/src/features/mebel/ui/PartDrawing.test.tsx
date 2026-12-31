@@ -1,8 +1,9 @@
-import { describe, it, expect } from 'vitest'
+import { afterEach, describe, it, expect } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import { PartDrawing } from './PartDrawing'
 import { HoleTable } from './HoleTable'
-import { computeProject, EMPTY_PRICE_BOOK, newProject } from '@/features/mebel/engine'
+import { computeProject, EMPTY_PRICE_BOOK, newCabinet, newProject } from '@/features/mebel/engine'
+import type { Part } from '@/features/mebel/engine'
 import i18n from '@/i18n'
 
 const r = computeProject(newProject('x'), EMPTY_PRICE_BOOK, {})
@@ -23,9 +24,16 @@ describe('PartDrawing', () => {
   })
 
   it('names both ends of a side so it is laid the right way round', () => {
-    render(<PartDrawing part={side('side_left')} />)
-    expect(screen.getByText(i18n.t('mebel.drill.end_bottom'))).toBeInTheDocument()
-    expect(screen.getByText(i18n.t('mebel.drill.end_top'))).toBeInTheDocument()
+    const ends = (role: 'side_left' | 'side_right') => {
+      const { container, unmount } = render(<PartDrawing part={side(role)} />)
+      const at = (x: number) => [...container.querySelectorAll('[data-end^="W"]')].find(e => Number(e.getAttribute('x')) === x)!.textContent
+      const found = [at(0), at(side(role).finished.length)]
+      unmount()
+      return found
+    }
+    const top = `W1 · ${i18n.t('mebel.edge_side.top')} · 0.4 mm`, bottom = `W2 · ${i18n.t('mebel.edge_side.bottom')}`
+    expect(ends('side_left')).toEqual([top, bottom])
+    expect(ends('side_right')).toEqual([bottom, top])
   })
 })
 
@@ -60,8 +68,10 @@ describe('HoleTable', () => {
   it('gives each hole as mm from the left and the front edge, as drawn', () => {
     const left = side('side_left')
     render(<HoleTable part={left} />)
-    expect(screen.getByRole('columnheader', { name: i18n.t('mebel.drill.from_left') })).toBeInTheDocument()
-    expect(screen.getByRole('columnheader', { name: i18n.t('mebel.drill.from_front') })).toBeInTheDocument()
+    // the drawn left end of a left side is its top; the bottom edge is always L1
+    for (const edge of [`W1 · ${i18n.t('mebel.edge_side.top')}`, `L1 · ${i18n.t('mebel.edge_side.front')}`]) {
+      expect(screen.getByRole('columnheader', { name: i18n.t('mebel.drill.from_edge', { edge }) })).toBeInTheDocument()
+    }
     const pin = screen.getAllByRole('row').find(r => r.textContent?.startsWith(i18n.t('mebel.drill.kinds.shelf_pin')))!
     expect(pin.textContent).toContain(String(left.finished.length - 346))
   })
@@ -71,13 +81,121 @@ describe('PartDrawing end labels', () => {
   it('sit inside the part, so they never cross the dimensions on the left', () => {
     for (const role of ['side_left', 'side_right'] as const) {
       const { container, unmount } = render(<PartDrawing part={side(role)} />)
-      expect(container.querySelectorAll('[data-end]')).toHaveLength(2)
-      for (const e of container.querySelectorAll('[data-end]')) {
+      expect(container.querySelectorAll('[data-end^="W"]')).toHaveLength(2)
+      for (const e of container.querySelectorAll('[data-end^="W"]')) {
         const x = Number(e.getAttribute('x')), dy = Number(e.getAttribute('dy'))
         // rotated −90°: dy moves the text along x; at the left edge it must move in (+)
         if (x === 0) expect(dy).toBeGreaterThan(0)
         else expect(dy).toBeLessThan(0)
       }
+      unmount()
+    }
+  })
+})
+
+describe('one meaning for each end', () => {
+  const p = newProject('x')
+  p.defaults.bottomJoint = 'under_sides'
+  const under = computeProject(p, EMPTY_PRICE_BOOK, {}).parts
+  const cells = (role: Part['role']) => {
+    render(<HoleTable part={under.find(x => x.role === role)!} />)
+    return screen.getAllByRole('row').slice(1).map(r => [...r.querySelectorAll('td')].map(c => c.textContent!))
+  }
+
+  it('a side standing on the bottom: its end holes are in W2, the lower end, and at 0 — not a dash', () => {
+    const edge = cells('side_right').filter(c => c[0] === i18n.t('mebel.drill.kinds.confirmat_edge'))
+    expect(edge).toHaveLength(3)
+    // drawn from its lower end: 0 mm along, 50 from the front edge
+    expect(edge[0].slice(1, 4)).toEqual([`W2 · ${i18n.t('mebel.edge_side.bottom')}`, '0', '50'])
+  })
+
+  it('says which face A and B are', () => {
+    const faces = new Set(cells('bottom').map(c => c[1]))
+    expect(faces).toEqual(new Set([`B · ${i18n.t('mebel.face.under')}`]))
+  })
+
+  it('names each end once, clear of the rings of its holes, on a part as narrow as a rail', () => {
+    const rail = under.find(x => x.role === 'rail_back')!
+    const { container } = render(<PartDrawing part={rail} />)
+    expect([...container.querySelectorAll('text')].filter(e => e.textContent!.startsWith('W1'))).toHaveLength(1)
+    const ring = Math.max(...[...container.querySelectorAll('[data-hole="confirmat_edge"] circle')].map(c => Number(c.getAttribute('r'))))
+    const left = container.querySelector('[data-end="W1"]')!
+    // rotated: dy is how far in the text's foot stands, its height is under one font size
+    expect(Number(left.getAttribute('dy')) - Number(left.getAttribute('font-size'))).toBeGreaterThan(ring)
+  })
+
+  it('draws the banded edges thick, each on its own side', () => {
+    const wall = newProject('x')
+    wall.cabinets = [newCabinet('M1', 0, 'wall')]
+    const part = computeProject(wall, EMPTY_PRICE_BOOK, {}).parts.find(x => x.role === 'side_right')!
+    const { container } = render(<PartDrawing part={part} />)
+    const at = (code: string) => ['x1', 'y1', 'x2', 'y2'].map(a => Number(container.querySelector(`[data-band="${code}"]`)!.getAttribute(a)))
+    const { length: L, width: W } = part.finished
+    expect(at('L1')[1]).toBeGreaterThan(W / 2) // the front edge, along the bottom
+    expect(at('W2')[0]).toBeLessThan(L / 2) // the lower end, at the left
+    expect(at('W1')[0]).toBeGreaterThan(L / 2)
+    expect(container.querySelector('[data-band="L2"]')).toBeNull()
+  })
+})
+
+describe('the groove for an HDF back', () => {
+  const p = newProject('x')
+  p.defaults.back.kind = 'hdf_groove'
+  p.cabinets = [newCabinet('M1', 0, 'wall')]
+  const parts = computeProject(p, EMPTY_PRICE_BOOK, {}).parts
+  const of = (role: Part['role']) => parts.find(x => x.role === role)!
+
+  it('is drawn along the rear edge: 16 mm in, as wide as the HDF, the whole length', () => {
+    const { container } = render(<PartDrawing part={of('side_left')} />)
+    const strip = container.querySelector('[data-groove="A"] rect')!
+    // the rear edge is the top of the drawing
+    expect(['x', 'y', 'width', 'height'].map(a => Number(strip.getAttribute(a)))).toEqual([0, 16, of('side_left').finished.length, 3])
+    expect(strip.hasAttribute('stroke-dasharray')).toBe(false)
+  })
+
+  it('in the top panel it is in the underside: drawn dashed', () => {
+    const { container } = render(<PartDrawing part={of('top')} />)
+    expect(container.querySelector('[data-groove="B"] rect')!.hasAttribute('stroke-dasharray')).toBe(true)
+  })
+
+  it('has its own line in the hole table: face, place, width and depth', () => {
+    render(<HoleTable part={of('top')} />)
+    const row = screen.getByTestId('groove-row')
+    expect(row).toHaveTextContent(i18n.t('mebel.drill.kinds.groove'))
+    expect(row).toHaveTextContent(`B · ${i18n.t('mebel.face.under')}`)
+    expect(row).toHaveTextContent(i18n.t('mebel.drill.groove_line', { from: '16', w: '3', d: '8' }))
+  })
+})
+
+describe('the lines over the drawing fit its width', () => {
+  afterEach(async () => { await i18n.changeLanguage('uz') })
+
+  it.each(['uz', 'ru', 'en'])('%s: from the narrowest cabinet to a wide one, nothing runs past the edge or into its neighbour', async (lng) => {
+    await i18n.changeLanguage(lng)
+    for (const width of [150, 300, 600, 1200]) {
+      const p = newProject('x')
+      p.defaults.back.kind = 'hdf_groove'
+      p.cabinets[0].width = width
+      const part = computeProject(p, EMPTY_PRICE_BOOK, {}).parts.find(x => x.role === 'bottom')!
+      const { container, unmount } = render(<PartDrawing part={part} title={`${part.id} (×4)`} />)
+      const svg = container.querySelector('svg')!
+      const [x0, y0, w] = svg.getAttribute('viewBox')!.split(' ').map(Number)
+      // 0.6 of the type size is a wide guess for one letter
+      const boxes = [...svg.querySelectorAll('text[data-over]')].map((e) => {
+        const size = Number(e.getAttribute('font-size')), long = e.textContent!.length * size * 0.6, x = Number(e.getAttribute('x')), y = Number(e.getAttribute('y'))
+        return { text: e.textContent!, x1: e.getAttribute('text-anchor') === 'end' ? x - long : x, x2: e.getAttribute('text-anchor') === 'end' ? x : x + long, y1: y - size * 0.8, y2: y }
+      })
+      expect(boxes.length).toBeGreaterThanOrEqual(3)
+      for (const b of boxes) {
+        expect(b.x1, `${width} ${b.text}`).toBeGreaterThanOrEqual(x0)
+        expect(b.x2, `${width} ${b.text}`).toBeLessThanOrEqual(x0 + w)
+        expect(b.y1, `${width} ${b.text}`).toBeGreaterThanOrEqual(y0)
+        expect(b.y2).toBeLessThan(0)
+        for (const o of boxes) if (o !== b) expect(b.x1 < o.x2 && o.x1 < b.x2 && b.y1 < o.y2 && o.y1 < b.y2, `${width}: ${b.text} × ${o.text}`).toBe(false)
+      }
+      // the note is whole, however many lines it takes
+      const note = [...svg.querySelectorAll('[data-groove] text')].map(e => e.textContent).join(' ')
+      expect(note).toBe(i18n.t('mebel.drill.groove_note', { face: `A · ${i18n.t('mebel.face.upper')}`, from: '16', w: '3', d: '8' }))
       unmount()
     }
   })

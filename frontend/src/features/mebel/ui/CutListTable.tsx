@@ -1,8 +1,9 @@
 import { useTranslation } from "react-i18next";
 import type { CutGroup } from "@/features/mebel/engine";
 import { Fragment } from "react";
-import { edgesSummary, formatMm, groupName } from "./format";
+import { edgesSummary, formatMm, groupEdges, groupName } from "./format";
 import { EdgeGlyph, edgesText } from "./EdgeGlyph";
+import { EdgeLegend } from "./EdgeLegend";
 
 /** Lines of one material and thickness together, in the order the engine first lists them. */
 function byBoard(groups: CutGroup[]): Array<{ key: string; groups: CutGroup[] }> {
@@ -59,7 +60,7 @@ export function CutListTable({
                 <th colSpan={9} scope="colgroup" className="bg-card-soft px-2 py-1.5 text-left text-xs font-bold text-ink">
                   {t("mebel.cut_group", {
                     name: nameOf(section.groups[0]),
-                    thickness: section.groups[0].thickness,
+                    thickness: formatMm(section.groups[0].thickness),
                     qty: t("mebel.cut_group_qty", { n: section.groups.reduce((n, g) => n + g.qty, 0) }),
                   })}
                 </th>
@@ -85,13 +86,18 @@ export function CutListTable({
                   return <td data-testid="material-cell" title={name}
                     className={`${boardCol} max-w-[9rem] truncate px-2 py-2 print:max-w-none print:whitespace-normal`}>{name}</td>;
                 })()}
-                <td className={`${boardCol} px-2 py-2 text-right tabular-nums`}>{g.thickness}</td>
+                <td className={`${boardCol} px-2 py-2 text-right tabular-nums`}>{formatMm(g.thickness)}</td>
                 <td className="px-2 py-2 text-right tabular-nums">{formatMm(size.length)}</td>
                 <td className="px-2 py-2 text-right tabular-nums">{formatMm(size.width)}</td>
                 <td className="px-2 py-2 text-right tabular-nums">{g.qty}</td>
                 <td className="hidden sm:table-cell print:table-cell px-2 py-2">{t(`mebel.grain.${g.grain}`)}</td>
                 <td data-testid="edges-cell" title={edgesText(g.edges)} className="px-2 py-2 tabular-nums">
-                  <span className="print:hidden"><EdgeGlyph edges={g.edges} /><span className="sr-only">{edgesText(g.edges)}</span></span>
+                  <span className="print:hidden">
+                    <EdgeGlyph edges={g.edges} />
+                    {/* a row holds left and right sides, whose top lies at opposite ends: the picture alone would not say which end */}
+                    <span data-testid="edges-names" aria-hidden="true" className="text-[11px] leading-tight text-ink-muted">{groupEdges(g)}</span>
+                    <span className="sr-only">{edgesText(g.edges)}</span>
+                  </span>
                   <span className="hidden print:inline">{edgesSummary(g.edges)}</span>
                 </td>
               </tr>
@@ -101,6 +107,7 @@ export function CutListTable({
           ))}
         </tbody>
       </table>
+      <EdgeLegend groups={groups} />
     </div>
   );
 }

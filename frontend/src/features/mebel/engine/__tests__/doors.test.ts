@@ -63,29 +63,36 @@ describe('doors', () => {
   it('MDF doors are an order line, not a part', () => {
     const r = computeProject(project({}, MDF), EMPTY_PRICE_BOOK, {})
     expect(r.parts.some(x => x.role === 'door')).toBe(false)
-    expect(r.facadeOrder).toEqual([{ id: 'M1-F1', cabinetId: 'c1', length: 718, width: 598, qty: 1, materialId: 'mdf1' }])
+    expect(r.facadeOrder).toEqual([{ id: 'M1-F1', cabinetId: 'c1', length: 718, width: 598, qty: 1, materialId: 'mdf1', hinges: { heights: [100, 618], sides: ['left'] } }])
     expect(r.bom.find(b => b.kind === 'facade')).toMatchObject({ unit: 'm2', qty: 0.429, unitPrice: null, total: null })
     expect(r.hasUnpriced).toBe(true)
   })
 
   it('MDF doors are priced by the square metre from the price book', () => {
     const r = computeProject(project({ width: 800 }, MDF), { ...EMPTY_PRICE_BOOK, materials: { mdf1: 500000 } }, {})
-    expect(r.facadeOrder).toEqual([{ id: 'M1-F1', cabinetId: 'c1', length: 718, width: 398, qty: 2, materialId: 'mdf1' }])
+    expect(r.facadeOrder).toEqual([{ id: 'M1-F1', cabinetId: 'c1', length: 718, width: 398, qty: 2, materialId: 'mdf1', hinges: { heights: [100, 618], sides: ['left', 'right'] } }])
     expect(r.bom.find(b => b.kind === 'facade')).toMatchObject({ qty: 0.572, total: 286000 })
   })
 
   it('hinges by height', () => {
-    const hinges = (cab: CabinetSpec) => hardwareCounts(cab, { ...DEFAULTS, facade: LDSP }).hinge
+    const hinges = (cab: CabinetSpec) => hardwareCounts(cab, { ...DEFAULTS, facade: LDSP }, []).hinge
     expect(hinges(newCabinet('M1', 0, 'base'))).toBe(2)
     expect(hinges({ ...newCabinet('M1', 0, 'tall'), height: 1200 })).toBe(3)
     expect(hinges(newCabinet('M1', 0, 'tall'))).toBe(4)
     expect(hinges({ ...newCabinet('M1', 0, 'base'), width: 800 })).toBe(4)
   })
 
-  it('wall cabinet: two hangers, no legs, 12 confirmats; tall: legs and 12 confirmats', () => {
-    expect(hardwareCounts(newCabinet('M1', 0, 'wall'), { ...DEFAULTS, facade: LDSP })).toMatchObject({ leg: 0, hanger: 2, confirmat: 12, handle: 1 })
-    expect(hardwareCounts(newCabinet('M1', 0, 'tall'), { ...DEFAULTS, facade: LDSP })).toMatchObject({ leg: 4, hanger: 0, confirmat: 12 })
-    expect(hardwareCounts(newCabinet('M1', 0, 'base'), DEFAULTS)).toMatchObject({ leg: 4, hanger: 0, confirmat: 14, hinge: 0, handle: 0 })
+  it('wall cabinet: two hangers, no legs; tall and base: legs; confirmats as drilled', () => {
+    const counts = (type: CabinetSpec['type'], facade: ConstructionDefaults['facade']) => {
+      const p = newProject('x')
+      p.defaults = { ...DEFAULTS, facade }
+      p.cabinets = [newCabinet('M1', 0, type)]
+      return hardwareCounts(p.cabinets[0], p.defaults, computeProject(p, EMPTY_PRICE_BOOK, {}).parts)
+    }
+    // up to 400 mm deep the drilling puts two in a joint: 4 joints × 2
+    expect(counts('wall', LDSP)).toMatchObject({ leg: 0, hanger: 2, confirmat: 8, handle: 1 })
+    expect(counts('tall', LDSP)).toMatchObject({ leg: 4, hanger: 0, confirmat: 12 })
+    expect(counts('base', DEFAULTS.facade)).toMatchObject({ leg: 4, hanger: 0, confirmat: 14, hinge: 0, handle: 0 })
   })
 
   it('old project without facade has no doors', () => {

@@ -3,12 +3,13 @@ import { useParams, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useAppThemeAttribute } from "@/hooks/useAppThemeAttribute";
 import { useWorkshopProject } from "@/features/mebel/useWorkshopProject";
-import { partFingerprint } from "@/features/mebel/export/labels";
+import { materialKey, partFingerprint } from "@/features/mebel/export/labels";
 import { EdgeGlyph } from "@/features/mebel/ui/EdgeGlyph";
 import { PartDrawing } from "@/features/mebel/ui/PartDrawing";
 import { HoleTable } from "@/features/mebel/ui/HoleTable";
 import { AssemblyDrawing } from "@/features/mebel/ui/AssemblyDrawing";
-import { edgesSummary, formatMm, partName } from "@/features/mebel/ui/format";
+import { bandedEdges, formatMm, partName } from "@/features/mebel/ui/format";
+import { leftEnd } from "@/features/mebel/ui/drillLayout";
 import { PAPER } from "@/features/mebel/ui/paper";
 import type { FurnitureProject, Part } from "@/features/mebel/engine";
 
@@ -69,7 +70,7 @@ export default function WorkshopPartPage() {
 
   const { project, result } = w;
   const part = partId ? result.parts.find((p) => p.id === partId) ?? null : null;
-  const changed = part && printed ? printed !== partFingerprint(part, part.materialId ?? part.material) : false;
+  const changed = part && printed ? printed !== partFingerprint(part, materialKey(part)) : false;
   // Picking another part replaces ?p (no history entry per tap) and drops ?v:
   // the "changed since printing" check is about the scanned label only.
   const select = (id: string) => setSearch({ p: id }, { replace: true });
@@ -204,10 +205,10 @@ function PartCard({ part, cabinet, material }: { part: Part; cabinet: string; ma
         <dd className="min-w-0 truncate text-ink">{material}</dd>
         <dt className="text-ink-muted">{t("mebel.col.grain")}</dt>
         <dd className="text-ink">{t(`mebel.grain.${part.grain}`)}</dd>
-        <dt className="text-ink-muted">{t("mebel.col.edges")}</dt>
+        <dt className="text-ink-muted">{t("mebel.col.band")}</dt>
         <dd className="flex items-center gap-2 text-ink">
-          <EdgeGlyph edges={part.edges} />
-          <span className="tabular-nums">{edgesSummary(part.edges)}</span>
+          <EdgeGlyph edges={part.edges} left={leftEnd(part.role)} />
+          <span className="tabular-nums">{bandedEdges(part.role, part.edges)}</span>
         </dd>
       </dl>
     </section>

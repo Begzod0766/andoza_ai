@@ -1,6 +1,7 @@
-import { doorCount, type FacadeOrderLine } from './rules/doors'
+import { doorCount } from './rules/doors'
 import { drawerCount } from './rules/drawers'
-import type { BomLine, CabinetSpec, ConstructionDefaults, EdgeTotal, NestResult, PriceBook } from './model'
+import { hingesPerDoor } from './rules/hinges'
+import type { BomLine, CabinetSpec, ConstructionDefaults, EdgeTotal, FacadeOrderLine, NestResult, Part, PriceBook } from './model'
 
 /** materialId → the shop catalogue's price for it. */
 export type CatalogPrices = Record<string, { name: string; price: number }>
@@ -11,33 +12,36 @@ export const HARDWARE_KEYS = ['leg', 'confirmat', 'shelfPin', 'nail', 'hinge', '
 export const EMPTY_PRICE_BOOK: PriceBook = {
   materials: {},
   cutPerSheet: null,
-  bandingPerMeter: { '0.4': null, '1': null, '2': null },
+  bandingPerMeter: { '0.4': null, '0.8': null, '1': null, '2': null },
   hardware: { leg: null, confirmat: null, shelfPin: null, nail: null, hinge: null, handle: null, hanger: null },
   markupPercent: 0,
   sheets: { board16: null, board18: null, back: null, mdfM2: null },
 }
 
-/** Counts only; hole positions come in stage 3. */
+const nails = (length: number, width: number) => Math.ceil((2 * (length + width)) / 100)
+
+/** One cabinet's hardware. `parts` are its drilled parts: the confirmats are counted from
+ *  their holes, so the list to buy and the drilling map always agree. */
 export function hardwareCounts(
   cab: Pick<CabinetSpec, 'width' | 'height' | 'shelves' | 'doors'> & { type?: CabinetSpec['type'] },
   d: ConstructionDefaults,
+  parts: Part[],
 ): HardwareCounts {
   const type = cab.type ?? 'base'
   const drawers = drawerCount({ type, drawers: (cab as CabinetSpec).drawers })
   const doors = drawers > 0 ? 0 : d.facade && d.facade.kind !== 'none' ? doorCount(cab) : 0
-  const hingesPerDoor = cab.height <= 900 ? 2 : cab.height <= 1600 ? 3 : 4
   return {
     // a wall cabinet hangs; the others stand on legs
     leg: type === 'wall' ? 0 : cab.width > 800 ? 6 : 4,
-    // base: bottom 2 joints × 3 + each top rail 2 joints × 2; wall/tall: bottom and top panel 2 joints × 3
-    // a drawer box: front and back, two at each end
-    confirmat: (type === 'base' ? 2 * 3 + 2 * 2 * 2 : 2 * 2 * 3) + 4 * drawers,
-    hinge: doors * hingesPerDoor,
+    // each confirmat goes through one hole in a side, a bottom or a drawer box side
+    confirmat: parts.reduce((n, p) => n + (p.holes ?? []).filter((h) => h.kind === 'confirmat').length, 0),
+    hinge: doors * hingesPerDoor(cab.height),
     handle: doors + (d.facade && d.facade.kind !== 'none' ? drawers : 0),
     hanger: type === 'wall' ? 2 : 0,
     shelfPin: drawers > 0 ? 0 : 4 * cab.shelves,
-    // only a nailed back is nailed; a grooved one sits in its grooves
-    nail: d.back.kind === 'hdf_nailed' ? Math.ceil((2 * (cab.width + cab.height)) / 100) : 0,
+    // one every 100 mm round a nailed back (a grooved one sits in its grooves) and round each drawer's HDF bottom
+    nail: (d.back.kind === 'hdf_nailed' ? nails(cab.width, cab.height) : 0)
+      + parts.filter((p) => p.role === 'drawer_bottom').reduce((n, p) => n + nails(p.finished.length, p.finished.width), 0),
   }
 }
 

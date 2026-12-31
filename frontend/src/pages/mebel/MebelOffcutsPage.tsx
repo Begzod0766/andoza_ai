@@ -5,7 +5,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { Button } from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
+import { BACK_THICKNESS, BOARD_THICKNESS, FACADE_THICKNESS, thicknessOfSheet } from "@/features/mebel/engine";
 import { letGoOnWheel } from "@/features/mebel/ui/fields";
+import { formatMm } from "@/features/mebel/ui/format";
 import { addOffcut, deleteOffcut, errorMessage, getCatalogMaterials, listMebelProjects, listOffcuts } from "@/lib/api";
 import type { Material, MebelOffcut, OffcutIn } from "@/lib/api";
 import type { TKey } from "@/i18n";
@@ -13,7 +15,9 @@ import type { TKey } from "@/i18n";
 const field = "w-full rounded-xl border border-line bg-card px-3 py-2 text-sm text-ink";
 const MATERIALS = ["board", "back", "facade"] as const;
 /** The thicknesses a board of each kind comes in: a stock piece matches its board exactly. */
-const THICKNESS = { board: [16, 18], back: [3, 4], facade: [16, 18, 19] } as const;
+const THICKNESS = { board: BOARD_THICKNESS, back: BACK_THICKNESS, facade: FACADE_THICKNESS } as const;
+/** The one a new project is made with. */
+const USUAL = { board: 18, back: 3, facade: 18 } as const;
 /** A catalogue item as the project page names it: "name · store". */
 const itemName = (m: Material) => (m.store_name ? `${m.name_uz} · ${m.store_name}` : m.name_uz);
 
@@ -49,6 +53,13 @@ export default function MebelOffcutsPage() {
   const side = (v: number) => Number.isInteger(v) && v >= 200 && v <= 5000;
   const valid = side(draft.length) && side(draft.width) && (THICKNESS[draft.material] as readonly number[]).includes(draft.thickness);
 
+  /** The thickness comes with the sheet when its name gives one, as in a project's settings. */
+  function pickSheet(materialId: string | null) {
+    const sheet = catalogFor(draft.material).find((m) => m.id === materialId);
+    const thickness = sheet ? thicknessOfSheet(draft.material, itemName(sheet)) : null;
+    setDraft((d) => ({ ...d, materialId, thickness: thickness ?? d.thickness }));
+  }
+
   async function onDelete(o: MebelOffcut) {
     if (!(await confirm({ title: t("mebel.offcuts.delete_confirm", { l: o.length, w: o.width }), destructive: true, confirmLabel: t("mebel.delete") }))) return;
     remove.mutate(o.id);
@@ -66,14 +77,14 @@ export default function MebelOffcutsPage() {
           <label className="flex flex-col gap-1 text-xs text-ink-muted">
             {t("mebel.free.material")}
             <select className={field} value={draft.material}
-              onChange={(e) => setDraft((d) => ({ ...d, material: e.target.value as OffcutIn["material"], materialId: null, thickness: e.target.value === "back" ? 4 : 18 }))}>
+              onChange={(e) => { const material = e.target.value as OffcutIn["material"]; setDraft((d) => ({ ...d, material, materialId: null, thickness: USUAL[material] })); }}>
               {MATERIALS.map((m) => <option key={m} value={m}>{t(`mebel.free.materials.${m}`)}</option>)}
             </select>
           </label>
           <label className="col-span-2 flex flex-col gap-1 text-xs text-ink-muted sm:col-span-1">
             {t("mebel.board_material")}
             <select className={field} value={draft.materialId ?? ""}
-              onChange={(e) => setDraft((d) => ({ ...d, materialId: e.target.value || null }))}>
+              onChange={(e) => pickSheet(e.target.value || null)}>
               <option value="">{t("mebel.no_material")}</option>
               {catalogFor(draft.material).map((m) => <option key={m.id} value={m.id}>{itemName(m)}</option>)}
             </select>
@@ -83,7 +94,7 @@ export default function MebelOffcutsPage() {
             <select className={field} value={draft.thickness}
               onChange={(e) => setDraft((d) => ({ ...d, thickness: Number(e.target.value) }))}>
               {THICKNESS[draft.material].map((v) => (
-                <option key={v} value={v}>{v}</option>
+                <option key={v} value={v}>{formatMm(v)}</option>
               ))}
             </select>
           </label>
@@ -118,7 +129,7 @@ export default function MebelOffcutsPage() {
             const [m, thickness] = key.split("|");
             return (
               <section key={key} className="rounded-2xl bg-card p-4 ring-1 ring-line">
-                <h2 className="text-sm font-bold text-ink">{t("mebel.offcuts.group", { m: t(`mebel.material.${m}` as TKey), t: thickness })}</h2>
+                <h2 className="text-sm font-bold text-ink">{t("mebel.offcuts.group", { m: t(`mebel.material.${m}` as TKey), t: formatMm(Number(thickness)) })}</h2>
                 <ul className="mt-2 flex flex-col">
                   {list.map((o) => (
                     <li key={o.id} className="flex items-center gap-3 border-t border-line py-2 text-sm first:border-t-0">

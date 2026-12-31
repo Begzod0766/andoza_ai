@@ -19,5 +19,13 @@ describe('FacadeOrder', () => {
     render(<FacadeOrder lines={[{ id: 'M1-F1', cabinetId: 'c1', length: 718, width: 598, qty: 1, materialId: 'm1' }]}
       labelOf={() => 'M1'} materialName={() => null} />)
     expect(screen.getByText(i18n.t('mebel.drill.mdf_hinge_note'))).toBeInTheDocument()
+    expect(screen.queryByTestId('hinge-row')).toBeNull()
+  })
+  it('gives each door\'s hinges: how many, every height from its lower edge, and the side', () => {
+    render(<FacadeOrder lines={[{ id: 'M1-F1', cabinetId: 'c1', length: 1198, width: 398, qty: 2, materialId: 'm1', hinges: { heights: [100, 639, 1098], sides: ['left', 'right'] } }]}
+      labelOf={() => 'M1'} materialName={() => null} />)
+    expect(screen.getByTestId('hinge-row')).toHaveTextContent(i18n.t('mebel.drill.hinges', {
+      n: 3, at: '100 / 639 / 1098', sides: `${i18n.t('mebel.edge_side.left')}, ${i18n.t('mebel.edge_side.right')}`,
+    }))
   })
 })

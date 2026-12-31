@@ -1,6 +1,7 @@
 import type React from "react";
 import { useTranslation } from "react-i18next";
-import type { Result } from "@/features/mebel/engine";
+import type { Part, Result } from "@/features/mebel/engine";
+import { materialKey, partFingerprint } from "./labels";
 import { CutListTable } from "@/features/mebel/ui/CutListTable";
 import { EdgeTable } from "@/features/mebel/ui/EdgeTable";
 import { BomPanel } from "@/features/mebel/ui/BomPanel";
@@ -9,7 +10,7 @@ import { FacadeOrder } from "@/features/mebel/ui/FacadeOrder";
 import { PartDrawing } from "@/features/mebel/ui/PartDrawing";
 import { HoleTable } from "@/features/mebel/ui/HoleTable";
 import { AssemblyDrawing } from "@/features/mebel/ui/AssemblyDrawing";
-import { partName } from "@/features/mebel/ui/format";
+import { formatMm, partName } from "@/features/mebel/ui/format";
 
 /** The printout is landscape: a sheet is wider than tall. */
 const PRINT_PAGE_CSS = "@page { size: A4 landscape; margin: 10mm }";
@@ -26,6 +27,18 @@ export const PRINT_TOKENS = {
   "--card": "255 255 255", "--card-soft": "244 241 251", "--ink": "17 24 39",
   "--ink-muted": "107 114 128", "--line": "232 228 244",
 } as React.CSSProperties;
+
+/** The drilled parts by page: drawer box parts made alike share one, every other part has its own. */
+function drillPages(parts: Part[]): Part[][] {
+  const pages = new Map<string, Part[]>();
+  for (const p of parts) {
+    if (!p.holes?.length) continue;
+    const inBox = p.role === "drawer_side" || p.role === "drawer_end";
+    const key = inBox ? `${p.role}|${partFingerprint(p, materialKey(p))}` : p.id;
+    pages.set(key, [...(pages.get(key) ?? []), p]);
+  }
+  return [...pages.values()];
+}
 
 export function PrintView({
   name, result, snapshot, trim, materialName, labelOf = (id: string) => id, cabinets = [],
@@ -78,7 +91,10 @@ export function PrintView({
           return (
             <section key={`${n.material}|${n.materialId}|${n.thickness}|${i}`} data-testid="print-sheet"
               style={{ breakBefore: "page" }} className="flex flex-col gap-3">
-              <h2 className="text-lg font-bold">{`${board} ${n.thickness} ${t("mebel.mm")} — ${label}`}</h2>
+              <h2 className="text-lg font-bold">{`${board} ${formatMm(n.thickness)} ${t("mebel.mm")} — ${label}`}</h2>
+              {n.sheetGuessed && !s.stockId && (
+                <p className="border-2 border-black p-2 text-sm font-bold">{t("mebel.nest.sheet_guessed", { l: n.sheet.length, w: n.sheet.width })}</p>
+              )}
               <SheetDrawing sheet={n.sheet} material={n.material} nested={s} trim={trim} showCuts print
                 selectedPartId={null} onSelect={() => {}} label={label} />
               <div className="flex gap-8 text-sm">
@@ -94,7 +110,7 @@ export function PrintView({
                     {s.placements.map((p) => (
                       <tr key={p.partId}>
                         <td className="border border-black px-2 py-1">{p.partId}</td>
-                        <td className="border border-black px-2 py-1 text-right tabular-nums">{`${p.length}×${p.width}`}</td>
+                        <td className="border border-black px-2 py-1 text-right tabular-nums">{`${formatMm(p.length)}×${formatMm(p.width)}`}</td>
                         <td className="border border-black px-2 py-1 text-center">{p.rotated ? "⟳" : ""}</td>
                       </tr>
                     ))}
@@ -107,7 +123,7 @@ export function PrintView({
                       <li key={c.order} className="tabular-nums">
                         {t("mebel.nest.cut_line", {
                           n: c.order, dir: t(`mebel.nest.dir_${c.direction}`),
-                          len: Math.round(Math.abs(c.x2 - c.x1) + Math.abs(c.y2 - c.y1)), off: c.offset,
+                          len: Math.round(Math.abs(c.x2 - c.x1) + Math.abs(c.y2 - c.y1)), off: formatMm(c.offset),
                         })}
                       </li>
                     ))}
@@ -118,14 +134,18 @@ export function PrintView({
           );
         });
       })}
-      {/* Drilling: a page per drilled part, then each cabinet's assembly drawing. */}
-      {result.parts.filter((p) => (p.holes ?? []).length > 0).map((p) => (
-        <section key={p.id} data-testid="print-part" style={{ breakBefore: "page" }} className="flex flex-col gap-3">
-          <h2 className="text-lg font-bold">{`${p.id} — ${partName(p.role, p.name)}`}</h2>
-          <PartDrawing part={p} print />
-          <HoleTable part={p} print />
-        </section>
-      ))}
+      {/* Drilling: a page per drilled part (one for drawer box parts that are all alike), then
+          each cabinet's assembly drawing. */}
+      {drillPages(result.parts).map(([p, ...same]) => {
+        const ids = [p, ...same].map((x) => x.id).join(", ");
+        return (
+          <section key={p.id} data-testid="print-part" style={{ breakBefore: "page" }} className="flex flex-col gap-3">
+            <h2 className="text-lg font-bold">{`${ids} — ${partName(p.role, p.name)}`}</h2>
+            <PartDrawing part={p} title={same.length > 0 ? `${p.id} (×${same.length + 1})` : p.id} print />
+            <HoleTable part={p} print />
+          </section>
+        );
+      })}
       {cabinets.map((c) => (
         <section key={c.id} data-testid="print-assembly" style={{ breakBefore: "page" }}>
           <AssemblyDrawing label={c.label} parts={result.parts.filter((p) => p.cabinetId === c.id)} />

@@ -1,10 +1,12 @@
+import { Fragment } from "react";
 import { useTranslation } from "react-i18next";
 import type { FacadeOrderLine } from "@/features/mebel/engine";
 import { formatDecimal } from "@/lib/utils";
+import { formatMm } from "./format";
 
 const area = (l: FacadeOrderLine) => (l.length * l.width * l.qty) / 1e6;
 
-/** The MDF doors to order from a facade shop: per cabinet, size, count and area. */
+/** The MDF fronts to order from a facade shop: per cabinet, size, count and area, and under a door where its hinges go. */
 export function FacadeOrder({
   lines, labelOf, materialName,
 }: { lines: FacadeOrderLine[]; labelOf(cabinetId: string): string; materialName(id: string | null): string | null }) {
@@ -14,35 +16,51 @@ export function FacadeOrder({
     <div className="flex flex-col gap-2">
       <h3 className="text-sm font-bold text-ink">{t("mebel.facade_order")}</h3>
       <p className="text-xs text-ink-muted">{t("mebel.drill.mdf_hinge_note")}</p>
-      <table aria-label={t("mebel.facade_order")} className="w-full text-left text-sm">
-        <thead className="text-xs text-ink-muted">
-          <tr>
-            <th className="px-2 py-2 font-medium">{t("mebel.cabinets")}</th>
-            <th className="px-2 py-2 text-right font-medium">{t("mebel.col.length")}</th>
-            <th className="px-2 py-2 text-right font-medium">{t("mebel.col.width")}</th>
-            <th className="px-2 py-2 text-right font-medium">{t("mebel.col.qty")}</th>
-            <th className="px-2 py-2 font-medium">{t("mebel.col.material")}</th>
-            <th className="px-2 py-2 text-right font-medium">{t("mebel.unit.m2")}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {lines.map((l) => (
-            <tr key={l.id} className="border-t border-line">
-              <td className="px-2 py-2 font-medium">{labelOf(l.cabinetId)}</td>
-              <td className="px-2 py-2 text-right tabular-nums">{l.length}</td>
-              <td className="px-2 py-2 text-right tabular-nums">{l.width}</td>
-              <td className="px-2 py-2 text-right tabular-nums">{l.qty}</td>
-              <td className="px-2 py-2">{materialName(l.materialId) ?? t("mebel.bom.facade_mdf")}</td>
-              <td className="px-2 py-2 text-right tabular-nums">{formatDecimal(area(l), 3)}</td>
+      <div className="overflow-x-auto">
+        <table aria-label={t("mebel.facade_order")} className="w-full text-left text-xs sm:text-sm">
+          <thead className="text-xs text-ink-muted">
+            <tr>
+              <th className="px-1 py-2 sm:px-2 font-medium">{t("mebel.cabinets")}</th>
+              <th className="px-1 py-2 text-right sm:px-2 font-medium">{t("mebel.col.length")}</th>
+              <th className="px-1 py-2 text-right sm:px-2 font-medium">{t("mebel.col.width")}</th>
+              <th className="px-1 py-2 text-right sm:px-2 font-medium">{t("mebel.col.qty")}</th>
+              <th className="px-1 py-2 sm:px-2 font-medium">{t("mebel.col.material")}</th>
+              <th className="px-1 py-2 text-right sm:px-2 font-medium">{t("mebel.unit.m2")}</th>
             </tr>
-          ))}
-        </tbody>
-        <tfoot>
-          <tr className="border-t-2 border-line">
-            <td colSpan={6} className="px-2 py-2 text-right font-bold">{t("mebel.facade_total", { m2: formatDecimal(total, 3) })}</td>
-          </tr>
-        </tfoot>
-      </table>
+          </thead>
+          <tbody>
+            {lines.map((l) => (
+              <Fragment key={l.id}>
+                <tr className="border-t border-line">
+                  <td className="px-1 py-2 sm:px-2 font-medium">{labelOf(l.cabinetId)}</td>
+                  <td className="px-1 py-2 text-right sm:px-2 tabular-nums">{formatMm(l.length)}</td>
+                  <td className="px-1 py-2 text-right sm:px-2 tabular-nums">{formatMm(l.width)}</td>
+                  <td className="px-1 py-2 text-right sm:px-2 tabular-nums">{l.qty}</td>
+                  <td className="px-1 py-2 sm:px-2">{materialName(l.materialId) ?? t("mebel.bom.facade_mdf")}</td>
+                  <td className="px-1 py-2 text-right sm:px-2 tabular-nums">{formatDecimal(area(l), 3)}</td>
+                </tr>
+                {l.hinges && (
+                  <tr data-testid="hinge-row">
+                    <td colSpan={6} className="px-1 pb-2 sm:px-2 text-xs tabular-nums text-ink-muted">
+                      {t("mebel.drill.hinges", {
+                        n: l.hinges.heights.length,
+                        at: l.hinges.heights.map(formatMm).join(" / "),
+                        // two doors: each one's side, the left door first
+                        sides: l.hinges.sides.map((s) => t(`mebel.edge_side.${s}`)).join(", "),
+                      })}
+                    </td>
+                  </tr>
+                )}
+              </Fragment>
+            ))}
+          </tbody>
+          <tfoot>
+            <tr className="border-t-2 border-line">
+              <td colSpan={6} className="px-1 py-2 text-right sm:px-2 font-bold">{t("mebel.facade_total", { m2: formatDecimal(total, 3) })}</td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
     </div>
   );
 }

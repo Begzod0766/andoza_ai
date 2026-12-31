@@ -51,6 +51,34 @@ def test_offcut_limits(client):
     assert client.post("/api/v1/mebel/offcuts", json=_body()).status_code == 422
 
 
+def test_a_2_5_mm_hdf_offcut_is_kept_as_it_is(client):
+    user = _user()
+    _as(user, _db(_Result(many=[_offcut(user.id, material="back", thickness=2.5)])))
+    assert client.get("/api/v1/mebel/offcuts").json()[0]["thickness"] == 2.5
+
+    db = _db(_Result(one=0))
+    _as(user, db)
+    r = client.post("/api/v1/mebel/offcuts", json=_body(material="back", thickness=2.5))
+    assert r.status_code == 201, r.text
+    assert r.json()["thickness"] == 2.5 and float(db.add.call_args.args[0].thickness) == 2.5
+
+    # "Kesildi" on a job with 2.5 mm HDF
+    project = _project(user.id)
+    db = _db(_Result(one=project), _Result(one=0))
+    _as(user, db)
+    r = client.post(f"/api/v1/mebel/projects/{project.id}/cut", json={"used": [], "produced": [_body(material="back", thickness=2.5)]})
+    assert r.status_code == 200, r.text
+    assert [float(c.args[0].thickness) for c in db.add.call_args_list] == [2.5]
+
+    _as(user, _db(_Result(one=0)))
+    assert client.post("/api/v1/mebel/offcuts", json=_body(thickness=2.55)).status_code == 422
+
+
+def test_the_thickness_column_holds_a_tenth_of_a_millimetre():
+    column = MebelOffcut.__table__.c.thickness.type
+    assert (column.precision, column.scale, column.asdecimal) == (4, 1, False)
+
+
 def test_delete_foreign_offcut_is_404(client):
     _as(_user(), _db(_Result(one=None)))
     assert client.delete(f"/api/v1/mebel/offcuts/{uuid.uuid4()}").status_code == 404

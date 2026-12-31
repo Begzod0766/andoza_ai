@@ -1,14 +1,16 @@
 import { cutSize } from '../edges'
-import type { CabinetSpec, ConstructionDefaults, EdgeSide, Part, PartRole } from '../model'
-import type { FacadeOrderLine } from './doors'
+import type { CabinetSpec, ConstructionDefaults, EdgeSide, FacadeOrderLine, Part, PartRole } from '../model'
 
 /** Ball-bearing slides: the box runs 12.5 mm clear on each side. */
 const SLIDE_CLEARANCE = 12.5
 const SLIDE_LENGTHS = [550, 500, 450, 400, 350, 300, 250]
-/** Drawer boxes are 16 mm LDSP; the box is 40 mm lower than its front. */
-const BOX_T = 16
-const BOX_BELOW_FRONT = 40
+/** Drawer boxes are 16 mm LDSP, whatever the cabinet's board is. */
+export const BOX_T = 16
+/** The box ends 20 mm short of its front at the top and at the bottom. */
 const BOX_LIFT = 20
+export const BOX_BELOW_FRONT = 2 * BOX_LIFT
+/** The lowest box's HDF bottom runs this far above the cabinet's bottom panel. */
+export const BOTTOM_CLEARANCE = 10
 const BOX_SETBACK = 2
 export const MIN_BOX_HEIGHT = 80
 /** A deep (pot) drawer's box; a taller front keeps its box at the bottom, not a box as tall as the front. */
@@ -29,12 +31,21 @@ export function innerDepth(cab: CabinetSpec, d: ConstructionDefaults): number {
   return d.back.kind === 'hdf_groove' ? Dc - d.back.grooveOffset - d.back.thickness : Dc
 }
 
-/** Front heights, top drawer first; the bottom one takes the odd millimetres. */
+/** Front heights, top drawer first; the bottom one takes the odd millimetres. As with doors, half
+ *  a gap is left above and below, so the fronts line up with the doors beside them. */
 export function frontHeights(cab: CabinetSpec, d: ConstructionDefaults, n: number): number[] {
-  const free = cab.height - (n + 1) * d.facade.gap
+  const free = cab.height - n * d.facade.gap
   const h = Math.floor(free / n)
   return Array.from({ length: n }, (_, i) => (i === n - 1 ? free - (n - 1) * h : h))
 }
+
+/** The front and back piece of a drawer box: what is left between its two sides. */
+export function boxEndLength(cab: CabinetSpec, d: ConstructionDefaults): number {
+  return cab.width - 2 * d.board.thickness - 2 * SLIDE_CLEARANCE - 2 * BOX_T
+}
+
+/** A drawer front's width, the same as a single door's. */
+const frontWidth = (cab: CabinetSpec, d: ConstructionDefaults) => Math.floor(cab.width - d.facade.gap)
 
 /** Drawer fronts (LDSP), boxes and their HDF bottoms, numbered after the box parts. */
 export function drawerParts(cab: CabinetSpec, d: ConstructionDefaults, firstIndex: number): Part[] {
@@ -68,27 +79,32 @@ export function drawerParts(cab: CabinetSpec, d: ConstructionDefaults, firstInde
     })
   }
 
-  let top = cab.height - g
+  // whether the chosen board is 16 mm, as the boxes are, only the catalogue can say (ownBoxBoards in materials.ts)
+  const boxMaterial = d.board.materialId
+  const frontW = frontWidth(cab, d)
+  const fx1 = x0 + (cab.width - frontW) / 2
+  let top = cab.height - g / 2
   for (const h of frontHeights(cab, d, n)) {
     const fy1 = top - h
     if (d.facade.kind === 'ldsp') {
-      add('drawer_front', 'facade', d.facade.materialId, d.facade.thickness, { length: cab.width - 2 * g, width: h },
+      add('drawer_front', 'facade', d.facade.materialId, d.facade.thickness, { length: frontW, width: h },
         { L1: visible, L2: visible, W1: visible, W2: visible }, 'length',
-        [x0 + g, x0 + cab.width - g, fy1, top, zFront, zFront + d.facade.thickness])
+        [fx1, fx1 + frontW, fy1, top, zFront, zFront + d.facade.thickness])
     }
-    const hq = Math.min(h - BOX_BELOW_FRONT, MAX_BOX_HEIGHT)
-    // the box clears the carcass bottom (and its own HDF bottom) on the lowest drawer
-    const y1 = Math.max(fy1 + BOX_LIFT, t + d.back.thickness)
+    // The lowest box is raised to run clear of the cabinet's bottom, its HDF bottom included,
+    // and is lower by as much: its top stays where it was. Whole millimetres.
+    const y1 = Math.max(fy1 + BOX_LIFT, t + BOTTOM_CLEARANCE + d.back.thickness)
+    const hq = Math.floor(Math.min(top - BOX_LIFT - y1, MAX_BOX_HEIGHT))
     const zb2 = zFront - BOX_SETBACK
     const zb1 = zb2 - Ls
-    add('drawer_side', 'board', d.board.materialId, BOX_T, { length: Ls, width: hq }, { ...none, L1: hidden }, 'length',
+    add('drawer_side', 'board', boxMaterial, BOX_T, { length: Ls, width: hq }, { ...none, L1: hidden }, 'length',
       [bx1, bx1 + BOX_T, y1, y1 + hq, zb1, zb2])
-    add('drawer_side', 'board', d.board.materialId, BOX_T, { length: Ls, width: hq }, { ...none, L1: hidden }, 'length',
+    add('drawer_side', 'board', boxMaterial, BOX_T, { length: Ls, width: hq }, { ...none, L1: hidden }, 'length',
       [bx1 + boxW - BOX_T, bx1 + boxW, y1, y1 + hq, zb1, zb2])
-    const endL = boxW - 2 * BOX_T
-    add('drawer_end', 'board', d.board.materialId, BOX_T, { length: endL, width: hq }, none, 'length',
+    const endL = boxEndLength(cab, d)
+    add('drawer_end', 'board', boxMaterial, BOX_T, { length: endL, width: hq }, none, 'length',
       [bx1 + BOX_T, bx1 + boxW - BOX_T, y1, y1 + hq, zb2 - BOX_T, zb2])
-    add('drawer_end', 'board', d.board.materialId, BOX_T, { length: endL, width: hq }, none, 'length',
+    add('drawer_end', 'board', boxMaterial, BOX_T, { length: endL, width: hq }, none, 'length',
       [bx1 + BOX_T, bx1 + boxW - BOX_T, y1, y1 + hq, zb1, zb1 + BOX_T])
     add('drawer_bottom', 'back', d.back.materialId ?? null, d.back.thickness, { length: boxW, width: Ls }, none, 'none',
       [bx1, bx1 + boxW, y1 - d.back.thickness, y1, zb1, zb2])
@@ -105,7 +121,7 @@ export function drawerFacadeOrder(cab: CabinetSpec, d: ConstructionDefaults): Fa
   for (const h of frontHeights(cab, d, n)) {
     const same = lines.find((l) => l.width === h)
     if (same) same.qty += 1
-    else lines.push({ id: `${cab.label}-T${lines.length + 1}`, cabinetId: cab.id, length: cab.width - 2 * d.facade.gap, width: h, qty: 1, materialId: d.facade.materialId })
+    else lines.push({ id: `${cab.label}-T${lines.length + 1}`, cabinetId: cab.id, length: frontWidth(cab, d), width: h, qty: 1, materialId: d.facade.materialId })
   }
   return lines
 }

@@ -1,7 +1,16 @@
 import { cutSize } from '../edges'
-import type { CabinetSpec, ConstructionDefaults, EdgeSide, Part, PartRole } from '../model'
+import type { CabinetSpec, ConstructionDefaults, EdgeSide, Groove, Part, PartRole } from '../model'
 
 const NO_EDGES: Part['edges'] = { L1: null, L2: null, W1: null, W2: null }
+
+/** Where each shelf's underside and top lie above the cabinet's lower edge, lowest shelf first, mm. */
+export function shelfSpans(cab: CabinetSpec, d: ConstructionDefaults): { bottom: number; top: number }[] {
+  const t = d.board.thickness
+  return Array.from({ length: cab.shelves }, (_, i) => {
+    const middle = t + ((cab.height - 2 * t) * (i + 1)) / (cab.shelves + 1)
+    return { bottom: middle - t / 2, top: middle + t / 2 }
+  })
+}
 
 /**
  * A cabinet box: two sides, a bottom, a top (two rails on a base cabinet, a
@@ -39,6 +48,8 @@ export function carcassParts(
     edges: Part['edges'],
     box: [x1: number, x2: number, y1: number, y2: number, z1: number, z2: number],
     material: Part['material'] = 'board',
+    /** The face an HDF back's groove is sawn into. */
+    grooved?: Groove['face'],
   ) => {
     const [x1, x2, y1, y2, z1, z2] = box
     parts.push({
@@ -54,20 +65,23 @@ export function carcassParts(
       edges,
       qty: 1,
       placement: { x: (x1 + x2) / 2, y: (y1 + y2) / 2, z: (z1 + z2) / 2, sx: x2 - x1, sy: y2 - y1, sz: z2 - z1 },
+      ...(groove && grooved
+        ? { grooves: [{ face: grooved, fromBack: d.back.grooveOffset, width: tb, depth: d.back.grooveDepth }] }
+        : {}),
     })
   }
 
   const sideH = under ? H - t : H
   const sideY1 = under ? t : 0
   const sideEdges = { L1: visible, L2: null, W1: hidden, W2: opts.hangs ? visible : null }
-  add('side_left', { length: sideH, width: Dc }, sideEdges, [x0, x0 + t, sideY1, H, zc0, zFront])
-  add('side_right', { length: sideH, width: Dc }, sideEdges, [x0 + W - t, x0 + W, sideY1, H, zc0, zFront])
+  add('side_left', { length: sideH, width: Dc }, sideEdges, [x0, x0 + t, sideY1, H, zc0, zFront], 'board', 'A')
+  add('side_right', { length: sideH, width: Dc }, sideEdges, [x0 + W - t, x0 + W, sideY1, H, zc0, zFront], 'board', 'A')
 
   const bottomW = under ? W : W - 2 * t
   const bx1 = under ? x0 : x0 + t
   // under the sides, the bottom's ends show on the cabinet's sides
   add('bottom', { length: bottomW, width: Dc }, { ...NO_EDGES, L1: visible, ...(under ? { W1: hidden, W2: hidden } : {}) },
-    [bx1, bx1 + bottomW, 0, t, zc0, zFront])
+    [bx1, bx1 + bottomW, 0, t, zc0, zFront], 'board', 'A')
 
   const inner = W - 2 * t
   if (opts.top === 'rails') {
@@ -78,15 +92,15 @@ export function carcassParts(
     add('rail_back', { length: inner, width: d.railDepth }, NO_EDGES,
       [x0 + t, x0 + W - t, H - t, H, railBackZ, railBackZ + d.railDepth])
   } else {
-    add('top', { length: inner, width: Dc }, { ...NO_EDGES, L1: visible }, [x0 + t, x0 + W - t, H - t, H, zc0, zFront])
+    // the back goes into the top panel's underside
+    add('top', { length: inner, width: Dc }, { ...NO_EDGES, L1: visible }, [x0 + t, x0 + W - t, H - t, H, zc0, zFront], 'board', 'B')
   }
 
   const shelfL = inner - 2 * d.shelfGap
   const shelfD = Di - d.shelfSetback
-  for (let i = 1; i <= cab.shelves; i++) {
-    const yc = t + ((H - 2 * t) * i) / (cab.shelves + 1)
+  for (const { bottom, top } of shelfSpans(cab, d)) {
     add('shelf', { length: shelfL, width: shelfD }, { ...NO_EDGES, L1: visible },
-      [x0 + t + d.shelfGap, x0 + W - t - d.shelfGap, yc - t / 2, yc + t / 2, zFront - d.shelfSetback - shelfD, zFront - d.shelfSetback])
+      [x0 + t + d.shelfGap, x0 + W - t - d.shelfGap, bottom, top, zFront - d.shelfSetback - shelfD, zFront - d.shelfSetback])
   }
 
   const g = d.backGap

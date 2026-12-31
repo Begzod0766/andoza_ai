@@ -1,8 +1,6 @@
 import { cutSize } from '../edges'
-import type { CabinetSpec, ConstructionDefaults, EdgeSide, Part } from '../model'
-
-/** An MDF door ordered from a facade shop: one line per cabinet. */
-export type FacadeOrderLine = { id: string; cabinetId: string; length: number; width: number; qty: number; materialId: string | null }
+import type { CabinetSpec, ConstructionDefaults, EdgeSide, FacadeOrderLine, Part } from '../model'
+import { hingeHeights, hingeSides } from './hinges'
 
 /** Doors on a cabinet: as set, or two on one wider than 600 mm. */
 export function doorCount(cab: Pick<CabinetSpec, 'width' | 'doors'>): number {
@@ -46,10 +44,11 @@ export function doorParts(cab: CabinetSpec, d: ConstructionDefaults, firstIndex:
   })
 }
 
-/** MDF doors: what to order from the facade shop. */
+/** MDF doors: what to order from the facade shop, one line per cabinet. */
 export function facadeOrderLines(cab: CabinetSpec, d: ConstructionDefaults): FacadeOrderLine[] {
   const n = doorCount(cab)
   if (d.facade.kind !== 'mdf' || n === 0) return []
   const size = doorSize(cab, d, n)
-  return [{ id: `${cab.label}-F1`, cabinetId: cab.id, ...size, qty: n, materialId: d.facade.materialId }]
+  return [{ id: `${cab.label}-F1`, cabinetId: cab.id, ...size, qty: n, materialId: d.facade.materialId,
+    hinges: { heights: hingeHeights(cab, d).heights, sides: hingeSides(n) } }]
 }

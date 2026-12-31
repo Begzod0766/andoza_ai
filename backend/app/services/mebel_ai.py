@@ -147,7 +147,7 @@ def _check(raw: dict) -> tuple[dict | None, str | None]:
         n = cab["drawers"]
         if cab["depth"] < DRAWER_MIN_DEPTH:
             return None, f"{name}, {n} tortma: chuqurligi {cab['depth']} mm, kamida {DRAWER_MIN_DEPTH} kerak"
-        if (cab["height"] - (n + 1) * DRAWER_GAP) // n - DRAWER_BELOW_FRONT < DRAWER_MIN_BOX:
+        if (cab["height"] - n * DRAWER_GAP) // n - DRAWER_BELOW_FRONT < DRAWER_MIN_BOX:
             return None, f"{name}, {n} tortma: balandligi {cab['height']} mm, tortmalar uchun past"
         # a drawer cabinet has neither shelves nor a door
         cab["shelves"] = 0

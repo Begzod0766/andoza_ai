@@ -1,5 +1,10 @@
-import { frontHeights, innerDepth, MIN_BOX_HEIGHT, slideLength } from './rules/drawers'
-import type { ConstructionDefaults, FurnitureProject, Part, Warning } from './model'
+import type { CatalogPrices } from './bom'
+import { boardThickness } from './materials'
+import { BOX_BELOW_FRONT, BOX_T, boxEndLength, drawerCount, frontHeights, innerDepth, MIN_BOX_HEIGHT, slideLength } from './rules/drawers'
+import { doorCount } from './rules/doors'
+import { hingeHeights } from './rules/hinges'
+import { FACADE_THICKNESS } from './model'
+import type { CabinetSpec, ConstructionDefaults, FurnitureProject, Part, Warning } from './model'
 
 export const LIMITS = {
   width: [150, 1200],
@@ -9,6 +14,8 @@ export const LIMITS = {
   cabinets: 30,
   freeParts: 100,
   freePieces: 1000,
+  /** A sheet's side: the same as SheetIn on the server. */
+  sheet: [100, 10000],
 } as const
 
 /** Size and shelf limits per cabinet type. */
@@ -44,11 +51,12 @@ export function validateCabinets(
   const d0 = p.defaults
   const s = d0.sheet
   const trimOk = finite(d0.trim) && d0.trim <= 50
-  if (!finite(s?.length, 100) || !finite(s?.width, 100) || (trimOk && (s.length - 2 * d0.trim <= 0 || s.width - 2 * d0.trim <= 0))) {
-    errors.push({ code: 'sheet_size', params: { min: 100 } })
+  const [sheetMin, sheetMax] = LIMITS.sheet
+  if (!whole(s?.length, sheetMin, sheetMax) || !whole(s?.width, sheetMin, sheetMax) || (trimOk && Math.min(s.length, s.width) - 2 * d0.trim <= 0)) {
+    errors.push({ code: 'sheet_size', params: { min: sheetMin, max: sheetMax } })
   }
   const f = d0.facade
-  const facadeOk = !f || (finite(f.gap) && f.gap <= 5 && [16, 18, 19].includes(f.thickness))
+  const facadeOk = !f || (finite(f.gap) && f.gap <= 5 && FACADE_THICKNESS.includes(f.thickness))
   if (!trimOk || !finite(d0.kerf) || d0.kerf > 10 || !facadeOk) errors.push({ code: 'settings_invalid' })
   if (![d0.railDepth, d0.shelfSetback, d0.shelfGap, d0.backGap, d0.edgeAllowance, d0.edgeWaste, d0.sheetWaste].every(v => finite(v))) {
     errors.push({ code: 'settings_invalid' })
@@ -73,7 +81,7 @@ export function validateCabinets(
       else {
         const Ls = slideLength(innerDepth(c, d))
         if (Ls == null) errors.push({ code: 'drawer_shallow', cabinetId: c.id, params: { min: 250 } })
-        if (Math.min(...frontHeights(c, d, nDrawers)) - 40 < MIN_BOX_HEIGHT) errors.push({ code: 'drawer_low', cabinetId: c.id, params: { min: MIN_BOX_HEIGHT } })
+        if (Math.min(...frontHeights(c, d, nDrawers)) - BOX_BELOW_FRONT < MIN_BOX_HEIGHT) errors.push({ code: 'drawer_low', cabinetId: c.id, params: { min: MIN_BOX_HEIGHT } })
       }
     }
     if (!(Number.isFinite(c.position?.x) && c.position.x >= 0)) errors.push({ code: 'position_range', cabinetId: c.id })
@@ -91,17 +99,82 @@ export function validateCabinets(
   return { errors }
 }
 
+/** A single door wider than this pulls its hinges out; a drawer wider than this sags on its slides. */
+const WIDE_DOOR = 600
+const WIDE_DRAWER = 900
+/** The confirmat the drilling is for, mm. Through a box side one goes 34 mm into the end piece,
+ *  from both ends on one line: their tips need 2 mm between them. A 40 mm one always fits. */
+const CONFIRMAT_LENGTH = 50
+const SHORT_CONFIRMAT = 40
+const MIN_BOX_END = 2 * (CONFIRMAT_LENGTH - BOX_T) + 2
+/** Wall cabinets hang from about this height, so a floor cabinet higher than it is in their row. */
+const WALL_ROW = 1400
+
+/** What each cabinet's own settings give to worry about; the calculation still stands. */
+export function cabinetWarnings(cabinets: CabinetSpec[], settings: (cabId: string) => ConstructionDefaults, catalog: CatalogPrices = {}): Warning[] {
+  const warnings: Warning[] = []
+  for (const c of cabinets) {
+    const d = settings(c.id)
+    const fronts = d.facade && d.facade.kind !== 'none'
+    const drawers = drawerCount(c)
+    if (drawers > 0) {
+      const board = boardThickness(d, catalog)
+      if (d.board.materialId != null && board !== BOX_T) {
+        warnings.push({ code: 'drawer_board', cabinetId: c.id, params: { t: BOX_T, board } })
+      }
+      const end = boxEndLength(c, d)
+      if (end < MIN_BOX_END) {
+        warnings.push({ code: 'drawer_narrow', cabinetId: c.id, params: { length: end, screw: CONFIRMAT_LENGTH, short: SHORT_CONFIRMAT } })
+      }
+      if (c.width > WIDE_DRAWER) warnings.push({ code: 'drawer_wide', cabinetId: c.id, params: { width: c.width, max: WIDE_DRAWER } })
+    } else if (fronts && doorCount(c) > 0) {
+      const width = Math.floor(c.width / doorCount(c) - d.facade.gap)
+      if (width > WIDE_DOOR) warnings.push({ code: 'door_wide', cabinetId: c.id, params: { width, max: WIDE_DOOR } })
+      if (!hingeHeights(c, d).fits) warnings.push({ code: 'hinge_shelf', cabinetId: c.id })
+    }
+  }
+  return [...warnings, ...overlapWarnings(cabinets)]
+}
+
+/** Cabinets standing in one another: each is named once, with the first one it runs into. */
+function overlapWarnings(cabinets: CabinetSpec[]): Warning[] {
+  const meet = (a1: number, a2: number, b1: number, b2: number) => Math.min(a2, b2) - Math.max(a1, b1)
+  const sameRow = (a: CabinetSpec, b: CabinetSpec) =>
+    (a.type === 'wall') === (b.type === 'wall') || (a.type === 'wall' ? b : a).height > WALL_ROW
+  const row = [...cabinets].sort((a, b) => a.position.x - b.position.x)
+  const warnings: Warning[] = []
+  row.forEach((c, i) => {
+    for (const before of row.slice(0, i)) {
+      const mm = meet(before.position.x, before.position.x + before.width, c.position.x, c.position.x + c.width)
+      const z = (x: CabinetSpec) => x.position.z ?? 0
+      if (mm > 0 && sameRow(before, c) && meet(z(before), z(before) + before.depth, z(c), z(c) + c.depth) > 0) {
+        warnings.push({ code: 'overlap', cabinetId: c.id, params: { other: before.label, mm: Math.round(mm * 10) / 10 } })
+        return
+      }
+    }
+  })
+  return warnings
+}
+
 /** Warnings about computed parts: the calculation still stands. */
 export function partWarnings(parts: Part[]): Warning[] {
   const warnings: Warning[] = []
   // one warning per cabinet: the longest of its sagging shelves
   const seen = new Set<string>()
+  const low = new Set<string>()
   for (const p of [...parts].sort((a, b) => b.finished.length - a.finished.length)) {
     // longest unsupported span a shelf of this thickness holds without sagging
     const span = p.thickness === 16 ? 800 : p.thickness === 18 ? 900 : null
     if (p.role === 'shelf' && span != null && p.finished.length > span && !seen.has(p.cabinetId)) {
       seen.add(p.cabinetId)
       warnings.push({ code: 'shelf_sag', cabinetId: p.cabinetId, params: { length: p.finished.length, t: p.thickness } })
+    }
+  }
+  // the lowest box is raised off the cabinet's bottom, so it can be lower than a box should be
+  for (const p of parts) {
+    if (p.role === 'drawer_side' && p.finished.width < MIN_BOX_HEIGHT && !low.has(p.cabinetId)) {
+      low.add(p.cabinetId)
+      warnings.push({ code: 'drawer_box_low', cabinetId: p.cabinetId, params: { height: p.finished.width, min: MIN_BOX_HEIGHT } })
     }
   }
   return warnings

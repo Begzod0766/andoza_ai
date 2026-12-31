@@ -1,3 +1,4 @@
+import { startEnd } from "@/features/mebel/engine";
 import type { Part } from "@/features/mebel/engine";
 
 export type LabelFormat = "a4" | "roll";
@@ -20,20 +21,35 @@ export interface PartLabel {
 }
 
 /**
+ * What a part is made of, for its fingerprint: the catalogue id chosen for it, else its kind.
+ * The same on the owner's computer and the worker's phone, whatever their language, and
+ * whether or not the catalogue has loaded.
+ */
+export function materialKey(part: Part): string {
+  return part.materialId ?? part.chosenMaterialId ?? part.material;
+}
+
+/**
  * Six base-36 characters that change whenever anything the worker cuts or drills
- * by changes: size, thickness, material, grain, edge bands, holes. The label
+ * by changes: size, thickness, material, grain, edge bands, holes, grooves. The label
  * carries it, so the workshop page can say "this part changed since printing".
  * 32-bit FNV-1a: a short, stable checksum, not a security measure.
- * `materialKey` is the part's catalogue id, else its kind: the same on the
- * owner's computer and the worker's phone, whatever their language or catalogue.
+ * `material` is the part's `materialKey`.
  */
-export function partFingerprint(part: Part, materialKey: string): string {
+export function partFingerprint(part: Part, material: string): string {
   const e = part.edges;
   const band = (s: Part["edges"]["L1"]) => s?.thickness || null;
   const key = JSON.stringify([
-    part.finished.length, part.finished.width, part.thickness, materialKey, part.grain,
+    part.finished.length, part.finished.width, part.thickness, material, part.grain,
     [band(e.L1), band(e.L2), band(e.W1), band(e.W2)],
-    (part.holes ?? []).map((h) => [h.kind, h.face, h.u, h.v, h.diameter, h.depth]),
+    // An end counts from where `u` starts, under the code it had before the ends were named: only
+    // the name of a side's lower end changed, and its label is still right.
+    (part.holes ?? []).map((h) => [
+      h.kind, h.face === "A" || h.face === "B" ? h.face : h.face === startEnd(part.role) ? "W1" : "W2",
+      h.u, h.v, h.diameter, h.depth,
+    ]),
+    // only where there is one: a label printed before grooves were known still matches
+    ...(part.grooves?.length ? [part.grooves.map((g) => [g.face, g.fromBack, g.width, g.depth])] : []),
   ]);
   let h = 0x811c9dc5;
   for (let i = 0; i < key.length; i++) {
@@ -70,7 +86,7 @@ export function partLabels(
           L1: p.edges.L1?.thickness || null, L2: p.edges.L2?.thickness || null,
           W1: p.edges.W1?.thickness || null, W2: p.edges.W2?.thickness || null,
         },
-        url: `${opts.origin}/d/${opts.token}?p=${encodeURIComponent(p.id)}&v=${partFingerprint(p, p.materialId ?? p.material)}`,
+        url: `${opts.origin}/d/${opts.token}?p=${encodeURIComponent(p.id)}&v=${partFingerprint(p, materialKey(p))}`,
       };
     });
 }

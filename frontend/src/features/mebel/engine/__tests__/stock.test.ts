@@ -86,3 +86,65 @@ describe('offcut stock in the cutting layout', () => {
     expect(usedStockIds(run(p, pieces).nesting)).toEqual(['big'])
   })
 })
+
+describe('an offcut of another thickness', () => {
+  const hdf = (o: Partial<StockPiece> = {}) => stock({ id: 'h1', material: 'back', thickness: 4, length: 1500, width: 1000, ...o })
+  const job = (useOffcuts = true, thickness: 2.5 | 3 | 4 = 3) => {
+    const p = newProject('x')
+    p.defaults.useOffcuts = useOffcuts
+    p.defaults.back.thickness = thickness
+    return p
+  }
+  const back = (p: FurnitureProject, s: StockPiece[]) => run(p, s).nesting.find(n => n.material === 'back')!
+
+  it('is not cut from, and the layout says so', () => {
+    const n = back(job(), [hdf(), hdf({ id: 'h2', thickness: 2.5 }), hdf({ id: 'h3' })])
+    expect(usedStockIds([n])).toEqual([])
+    expect(n.otherThickness).toEqual({ count: 3, thicknesses: [2.5, 4] })
+  })
+
+  it.each([
+    ['holds none of the parts', job(), hdf({ length: 700, width: 580 })],
+    ['is of another material', job(), hdf({ materialId: 'x' })],
+    ['is of the right thickness', job(true, 4), hdf()],
+    ['is not asked for', job(false), hdf()],
+  ])('is not named when it %s', (_, p, piece) => {
+    expect(back(p, [piece])).not.toHaveProperty('otherThickness')
+  })
+
+  it('is not named when the parts are cut from the store without it', () => {
+    const n = back(job(), [hdf({ id: 'right', thickness: 3 }), hdf()])
+    expect(usedStockIds([n])).toEqual(['right'])
+    expect(n).not.toHaveProperty('otherThickness')
+  })
+
+  it.each([['none', true], ['length', false]] as const)('a part of grain "%s" turned to fit it: %s', (grain, named) => {
+    const g: CutGroup = {
+      key: 'k', role: 'back', roles: ['back'], material: 'back', materialId: null, thickness: 3,
+      cut: { length: 800, width: 600 }, finished: { length: 800, width: 600 }, grain,
+      edges: { L1: null, L2: null, W1: null, W2: null }, qty: 1, partIds: ['P1'], names: [],
+    }
+    const [n] = nestSheets([g], { length: 2800, width: 2070 }, { kerf: 4, trim: 10 }, [hdf({ length: 600, width: 800 })])
+    expect('otherThickness' in n).toBe(named)
+  })
+
+  it('is not named when the project has a board of its thickness, for which it is kept', () => {
+    const b16 = stock({ id: 'b16', thickness: 16, length: 1500, width: 1000 })
+    const named = (p: FurnitureProject) => run(p, [b16]).nesting.filter(n => n.otherThickness).map(n => n.thickness)
+    // an 18 mm part would lie on it
+    expect(named(job())).toEqual([18])
+    // the drawer boxes are 16 mm board
+    const drawers = job()
+    drawers.cabinets[0].drawers = 3
+    expect(usedStockIds(run(drawers, [b16]).nesting)).toEqual(['b16'])
+    expect(named(drawers)).toEqual([])
+  })
+
+  it('2.5 mm HDF is cut from a 2.5 mm offcut, and what is left goes back as 2.5 mm', () => {
+    const n = back(job(true, 2.5), [hdf({ thickness: 2.5 })])
+    expect(usedStockIds([n])).toEqual(['h1'])
+    const made = producedOffcuts([n])
+    expect(made.length).toBeGreaterThan(0)
+    expect(made.every(o => o.thickness === 2.5)).toBe(true)
+  })
+})
