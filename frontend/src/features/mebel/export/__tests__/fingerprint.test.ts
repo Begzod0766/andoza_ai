@@ -43,6 +43,12 @@ describe('partFingerprint', () => {
     expect(new Set([plain, at(8), at(9)]).size).toBe(3)
   })
 
+  it('changes with a slide\'s line on it', () => {
+    const at = (slideLine?: number) => partFingerprint({ ...clone(part), slideLine }, 'LDSP Oq')
+    expect(at()).toBe(partFingerprint(part, 'LDSP Oq'))
+    expect(new Set([at(), at(32), at(30)]).size).toBe(3)
+  })
+
   it('a part without holes still fingerprints', () => {
     expect(partFingerprint({ ...clone(part), holes: undefined }, 'LDSP Oq')).toMatch(/^[0-9a-z]{6}$/)
   })
@@ -59,9 +65,11 @@ describe('labels already on the parts', () => {
   }
   const code = (ps: Part[], id: string) => { const p = ps.find(x => x.id === id)!; return partFingerprint(p, materialKey(p)) }
 
-  // Codes the calculator printed before the ends got their names: the same board, the same holes.
+  // Codes the calculator printed before the ends got their names: the same board, the same holes, for a job cut by them.
   it.each([['M1-01', 'wvstkh'], ['M1-02', 'zuzpyk'], ['M1-03', 'hjnr2s'], ['M1-08', '6va1ca'], ['M2-12', 'ay0u9i']])('%s keeps the code it was printed with', (id, printed) => {
-    expect(code(computeProject(under(), EMPTY_PRICE_BOOK, {}).parts, id)).toBe(printed)
+    const p = under()
+    p.defaults.drawerGrain = 'horizontal'
+    expect(code(computeProject(p, EMPTY_PRICE_BOOK, {}, [], 1).parts, id)).toBe(printed)
   })
 
   it('the worker\'s phone, which may have no catalogue, gives every part the code the owner printed', () => {

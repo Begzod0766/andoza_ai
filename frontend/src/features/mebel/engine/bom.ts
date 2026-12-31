@@ -1,5 +1,5 @@
 import { doorCount } from './rules/doors'
-import { drawerCount } from './rules/drawers'
+import { drawerCount, type SlidePairs } from './rules/drawers'
 import { hingesPerDoor } from './rules/hinges'
 import type { BomLine, CabinetSpec, ConstructionDefaults, EdgeTotal, FacadeOrderLine, NestResult, Part, PriceBook } from './model'
 
@@ -59,7 +59,7 @@ function line(
 export function buildBom(input: {
   nesting: NestResult[]
   facadeOrder?: FacadeOrderLine[]
-  slides?: { length: number; pairs: number }[]
+  slides?: SlidePairs[]
   edges: EdgeTotal[]
   hardware: HardwareCounts
   prices: PriceBook
@@ -94,11 +94,14 @@ export function buildBom(input: {
   for (const key of HARDWARE_KEYS) {
     if (hardware[key] > 0) lines.push(line('hardware', key, null, hardware[key], 'dona', prices.hardware[key]))
   }
-  // Slide pairs, by length.
-  const byLength = new Map<number, number>()
-  for (const s of slides) byLength.set(s.length, (byLength.get(s.length) ?? 0) + s.pairs)
-  for (const [length, pairs] of [...byLength].sort((a, b) => b[0] - a[0])) {
-    lines.push(line('hardware', `slide_${length}`, null, pairs, 'dona', prices.hardware.slide ?? null))
+  // Slide pairs, by type and length: one price for all.
+  const bought = new Map<string, SlidePairs>()
+  for (const s of slides) {
+    const label = s.type ? `slide_${s.type}_${s.length}` : `slide_${s.length}`
+    bought.set(label, { ...s, pairs: (bought.get(label)?.pairs ?? 0) + s.pairs })
+  }
+  for (const [label, { pairs }] of [...bought].sort((a, b) => b[1].length - a[1].length)) {
+    lines.push(line('hardware', label, null, pairs, 'dona', prices.hardware.slide ?? null))
   }
   const sheetCount = nesting.reduce((n, x) => n + x.sheets.length, 0)
   if (sheetCount > 0) lines.push(line('service', 'cut', null, sheetCount, 'sheet', prices.cutPerSheet))

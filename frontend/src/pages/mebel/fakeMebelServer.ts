@@ -1,7 +1,7 @@
 import type { FurnitureProject } from "@/features/mebel/engine";
 
-interface Row { id: string; name: string; data: FurnitureProject; updated_at: string; cut_at: string | null }
-type Body = { name: string; data: FurnitureProject; expected_updated_at?: string };
+interface Row { id: string; name: string; data: FurnitureProject; updated_at: string; cut_at: string | null; cut_rules: number | null }
+type Body = { name: string; data: FurnitureProject; expected_updated_at?: string; rules?: number };
 type Answer = Response | undefined | void;
 
 const json = (status: number, body: unknown) =>
@@ -37,7 +37,24 @@ export class FakeMebelServer {
   private stamp() { this.clock += 1000; return new Date(this.clock).toISOString(); }
 
   add(id: string, data: FurnitureProject) {
-    this.rows.set(id, { id, name: data.name, data: this.stored(data), updated_at: this.stamp(), cut_at: null });
+    this.rows.set(id, { id, name: data.name, data: this.stored(data), updated_at: this.stamp(), cut_at: null, cut_rules: null });
+  }
+
+  /** "Kesildi" as the server takes it. A page from before the rules had numbers names none, and what it
+   *  did not know of is dropped (routers/mebel.py, _cut_by). */
+  cut(id: string, rules?: number) {
+    const row = this.rows.get(id)!;
+    row.updated_at = row.cut_at = this.stamp();
+    row.cut_rules = rules ?? null;
+    if (rules !== undefined) return;
+    delete (row.data.defaults as Partial<FurnitureProject["defaults"]>).drawerGrain;
+    for (const c of row.data.cabinets) delete c.hinge;
+  }
+
+  /** What a label's QR opens. */
+  publicProject(id: string) {
+    const { name, data, cut_at, cut_rules } = structuredClone(this.rows.get(id)!);
+    return { name, data, cut: cut_at !== null, cut_rules };
   }
 
   /** A save made on another device. */
@@ -72,7 +89,7 @@ export class FakeMebelServer {
       if (one[2] === "/workshop-link") { this.links.add(row.id); return json(200, { token: "tok" }); }
       const stale = body.expected_updated_at !== undefined && body.expected_updated_at !== row.updated_at;
       if (one[2] && (row.cut_at || stale)) return json(409, { detail: row.cut_at ? "Loyiha allaqachon kesilgan" : "Loyiha boshqa joyda o'zgartirilgan." });
-      if (one[2]) { row.cut_at = this.stamp(); row.updated_at = row.cut_at; return json(200, this.out(row)); }
+      if (one[2]) { this.cut(row.id, body.rules); return json(200, this.out(row)); }
       if (method === "GET") return json(200, this.out(row));
       if (method === "DELETE") { this.rows.delete(row.id); return json(204, null); }
       this.puts.push({ id: row.id, body, status: stale ? 409 : 200, keepalive });
@@ -81,6 +98,8 @@ export class FakeMebelServer {
       this.onLanded(row);
       return json(200, this.out(row));
     }
+    const label = /^\/public\/mebel\/(.+)$/.exec(path);
+    if (label) return this.rows.has(label[1]) ? json(200, this.publicProject(label[1])) : json(404, { detail: "Havola topilmadi" });
     if (path === "/mebel/price-book") return json(200, this.priceBook);
     if (path === "/mebel/offcuts") return json(200, this.offcuts);
     if (path === "/materials") return json(200, []);

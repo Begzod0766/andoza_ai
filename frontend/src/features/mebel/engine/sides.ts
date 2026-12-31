@@ -21,6 +21,8 @@ const NAMES: Partial<Record<PartRole, Record<EdgeCode, EdgeName>>> = {
   shelf: FLAT,
   door: { L1: 'left', L2: 'right', W1: 'top', W2: 'bottom' },
   drawer_front: { L1: 'top', L2: 'bottom', W1: 'left', W2: 'right' },
+  // its length runs up it, with the grain
+  drawer_front_vertical: { L1: 'left', L2: 'right', W1: 'top', W2: 'bottom' },
   drawer_side: { L1: 'top', L2: 'bottom', W1: 'front', W2: 'back' },
   drawer_end: { L1: 'top', L2: 'bottom', W1: 'left', W2: 'right' },
 }

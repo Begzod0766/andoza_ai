@@ -1,5 +1,7 @@
 import { useTranslation } from "react-i18next";
-import type { Part } from "@/features/mebel/engine";
+import type { Part, PartRole } from "@/features/mebel/engine";
+
+const FRONTS: PartRole[] = ["door", "drawer_front", "drawer_front_vertical"];
 
 /** A cabinet seen from the front and from the side, each part outlined with its id. */
 export function AssemblyDrawing({ label, parts }: { label: string; parts: Part[] }) {
@@ -27,7 +29,7 @@ export function AssemblyDrawing({ label, parts }: { label: string; parts: Part[]
             return (
               <g key={p.id}>
                 <rect x={x} y={yTop} width={w} height={p.placement.sy}
-                  fill={p.role === "door" || p.role === "drawer_front" ? "rgba(185,160,122,0.35)" : "#f5f5f4"}
+                  fill={FRONTS.includes(p.role) ? "rgba(185,160,122,0.35)" : "#f5f5f4"}
                   stroke="#111" strokeWidth={2} />
                 {w > 40 && p.placement.sy > 30 && (
                   <text x={x + w / 2} y={yTop + p.placement.sy / 2} textAnchor="middle" dominantBaseline="middle"

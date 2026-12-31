@@ -22,6 +22,8 @@ export interface MebelProject {
   updated_at?: string;
   /** "Kesildi": when the job was cut and its offcuts moved through the store. */
   cut_at?: string | null;
+  /** The workshop rules it was cut by (engine/rules/workshop.ts); none on a job cut before they had numbers. */
+  cut_rules?: number | null;
   /** A workshop link exists: printed labels' QR codes open the project without an account. */
   has_workshop_link?: boolean;
 }
@@ -145,10 +147,11 @@ export async function deleteOffcut(id: string): Promise<void> {
   await apiClient<void>(`/mebel/offcuts/${encodeURIComponent(id)}`, { method: "DELETE" });
 }
 
-/** "Kesildi": the store offcuts the layout used leave, the offcuts it leaves arrive. Refused (409)
- *  when the project is no longer the version the layout was made from. */
+/** "Kesildi": the store offcuts the layout used leave, the offcuts it leaves arrive, and the project
+ *  keeps to the `rules` it was drawn by. Refused (409) when it is no longer the version the layout was
+ *  made from. */
 export function cutMebelProject(
-  id: string, { expectedUpdatedAt, ...moved }: { used: string[]; produced: OffcutIn[]; expectedUpdatedAt?: string | null },
+  id: string, { expectedUpdatedAt, ...moved }: { used: string[]; produced: OffcutIn[]; rules: number; expectedUpdatedAt?: string | null },
 ): Promise<MebelProject> {
   const body = JSON.stringify({ ...moved, ...(expectedUpdatedAt ? { expected_updated_at: expectedUpdatedAt } : {}) });
   return apiClient<MebelProject>(`/mebel/projects/${encodeURIComponent(id)}/cut`, { method: "POST", body });
@@ -164,7 +167,10 @@ export async function revokeWorkshopLink(projectId: string): Promise<void> {
   await apiClient<void>(`/mebel/projects/${encodeURIComponent(projectId)}/workshop-link`, { method: "DELETE" });
 }
 
-/** A project read by its workshop token, no account: the name and the construction data only. */
-export function getPublicMebelProject(token: string): Promise<{ name: string; data: FurnitureProject }> {
-  return apiClient<{ name: string; data: FurnitureProject }>(`/public/mebel/${encodeURIComponent(token)}`);
+/** What a label's QR opens: the name, the construction data, and whether and by which rules it was cut. */
+export type PublicMebelProject = Pick<MebelProject, "name" | "data" | "cut_rules"> & { cut?: boolean };
+
+/** A project read by its workshop token, no account. */
+export function getPublicMebelProject(token: string): Promise<PublicMebelProject> {
+  return apiClient<PublicMebelProject>(`/public/mebel/${encodeURIComponent(token)}`);
 }

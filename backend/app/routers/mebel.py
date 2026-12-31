@@ -24,7 +24,10 @@ from app.config import settings
 from app.core.cache import get_redis
 from app.routers.auth import _enforce_rate_limit, _get_client_ip
 from app.routers.room_share import _PUBLIC_ROOM_IP_LIMIT, _PUBLIC_ROOM_IP_WINDOW
-from app.schemas.mebel import MAX_OFFCUTS, CutIn, OffcutIn, OffcutOut, PriceBookIn, ProjectIn, ProjectOut, ProjectSummary, PublicMebelProjectOut, SuggestIn, WorkshopLinkOut
+from app.schemas.mebel import (
+    CUT_RULES, MAX_OFFCUTS, CutIn, OffcutIn, OffcutOut, PriceBookIn, ProjectIn, ProjectOut, ProjectSummary,
+    PublicMebelProjectOut, SuggestIn, WorkshopLinkOut, split_cut_rules,
+)
 
 log = structlog.get_logger(__name__)
 router = APIRouter(prefix="/mebel", tags=["mebel"])
@@ -34,13 +37,14 @@ public_router = APIRouter(prefix="/public/mebel", tags=["mebel"])
 
 def _stored(data) -> dict:
     """The project JSON as saved. A cabinet on "auto" doors keeps no `doors` key: the
-    frontend reads a stored null as a door count, not as auto. Nor is a sheet size that
-    was not sent stored as null: the editor cannot open on one."""
-    out = data.model_dump(mode="json")
+    frontend reads a stored null as a door count, not as auto. Nor is a hinge side or a sheet
+    size that was not sent stored as null: the editor cannot open on one. The rules a job was
+    cut by are not the page's to send."""
+    out, _ = split_cut_rules(data.model_dump(mode="json"))
     if out["defaults"].get("sheet") is None:
         out["defaults"].pop("sheet", None)
     for cab in out.get("cabinets", []):
-        for key in ("doors", "drawers"):
+        for key in ("doors", "drawers", "hinge"):
             if cab.get(key) is None:
                 cab.pop(key, None)
     return out
@@ -105,10 +109,12 @@ def _refuse_older_copy(row: FurnitureProject, expected: datetime | None) -> None
 async def update_project(
     project_id: uuid_module.UUID, body: ProjectIn, current_user: CurrentUser, db: DbSession,
 ) -> FurnitureProject:
-    row = await _own_project(db, current_user, project_id, for_update=body.expected_updated_at is not None)
+    # Locked whether or not a version is named: a "Kesildi" landing in between would lose its rules.
+    row = await _own_project(db, current_user, project_id, for_update=True)
     _refuse_older_copy(row, body.expected_updated_at)
     row.name = body.name
-    row.data = _stored(body.data)
+    _, cut_rules = split_cut_rules(row.data)
+    row.data = _stored(body.data) | ({} if cut_rules is None else {CUT_RULES: cut_rules})
     row.schema_version = body.data.schemaVersion
     row.updated_at = datetime.now(timezone.utc)
     await db.flush()
@@ -215,11 +221,31 @@ async def delete_offcut(offcut_id: uuid_module.UUID, current_user: CurrentUser, 
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
+def _cut_by(data: dict, rules: int | None) -> dict:
+    """The project JSON of a job cut by these rules. A page that names none knew neither the grain of a
+    drawer front nor the side of a single door: what is stored of them goes, so that the job goes on
+    reading as that page drew it."""
+    if rules is not None:
+        return {**data, CUT_RULES: rules}
+
+    def known(settings: dict) -> dict:
+        return {k: v for k, v in settings.items() if k != "drawerGrain"}
+
+    cabinets = []
+    for cab in data.get("cabinets") or []:
+        cab = {k: v for k, v in cab.items() if k != "hinge"}
+        if isinstance(cab.get("overrides"), dict):
+            cab["overrides"] = known(cab["overrides"])
+        cabinets.append(cab)
+    return {**data, "defaults": known(data.get("defaults") or {}), "cabinets": cabinets}
+
+
 @router.post("/projects/{project_id}/cut", response_model=ProjectOut, summary="Kesildi: move the job's offcuts through the store")
 async def cut_project(project_id: uuid_module.UUID, body: CutIn, current_user: CurrentUser, db: DbSession) -> FurnitureProject:
     """All or nothing: the offcuts the layout cut from must all still be the caller's
     (another job may have used one since the layout was drawn), else 409 and nothing
-    changes. Then they leave, the layout's offcuts arrive, and the job is marked cut."""
+    changes. Then they leave, the layout's offcuts arrive, and the job is marked cut, by the
+    rules it was drawn by."""
     # the project row is locked too, so two "Kesildi" at once cannot both pass the check
     project = (await db.execute(
         select(FurnitureProject)
@@ -253,6 +279,7 @@ async def cut_project(project_id: uuid_module.UUID, body: CutIn, current_user: C
     for piece in kept:
         db.add(_offcut(current_user.id, piece, source=project.id))
     project.cut_at = datetime.now(timezone.utc)
+    project.data = _cut_by(project.data, body.rules)
     await db.flush()
     # onupdate=now() expires updated_at. Load it before response serialization.
     await db.refresh(project, attribute_names=["updated_at"])
@@ -310,4 +337,5 @@ async def get_public_project(token: str, request: Request, db: DbSession) -> Pub
     row = (await db.execute(select(FurnitureProject).where(FurnitureProject.workshop_token == token))).scalar_one_or_none()
     if row is None:
         raise not_found
-    return PublicMebelProjectOut(name=row.name, data=row.data)
+    data, cut_rules = split_cut_rules(row.data)
+    return PublicMebelProjectOut(name=row.name, data=data, cut=row.cut_at is not None, cut_rules=cut_rules)

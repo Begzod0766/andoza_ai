@@ -72,10 +72,22 @@ function canonical(v: unknown): unknown {
 
 interface Copy { name: string; data: FurnitureProject }
 
+/** The settings that came after pages began to keep fingerprints on the device (projectDraft), left out
+ *  while they are at their default: or a draft made before them would take its own saves for a stranger's. */
+function withoutNewer({ slide, drawerGrain, back: { grooveWidth, ...back }, ...rest }: ConstructionDefaults) {
+  const usual = slide.type === DEFAULTS.slide.type && slide.narrower === DEFAULTS.slide.narrower;
+  return {
+    ...rest,
+    back: grooveWidth ? { ...back, grooveWidth } : back,
+    ...(usual ? {} : { slide }),
+    ...(drawerGrain === DEFAULTS.drawerGrain ? {} : { drawerGrain }),
+  };
+}
+
 /** Equal for two copies that hold the same project. */
 function textOf(p: Copy): string {
-  const name = savedName(p.name);
-  return JSON.stringify(canonical(JSON.parse(JSON.stringify(openProject(name, p.data)))));
+  const project = openProject(savedName(p.name), p.data);
+  return JSON.stringify(canonical(JSON.parse(JSON.stringify({ ...project, defaults: withoutNewer(project.defaults) }))));
 }
 
 /** Whether two copies hold the same project: what one device sent and what the server gives back. */

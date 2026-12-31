@@ -34,7 +34,7 @@ describe('drilling', () => {
     for (const face of ['W1', 'W2'] as const) {
       expect(sorted(pick(bottom, 'confirmat_edge', face))).toEqual([[50, 9], [278, 9], [506, 9]])
     }
-    expect(bottom.holes!.find(h => h.kind === 'confirmat_edge')).toMatchObject({ diameter: 5, depth: 60 })
+    expect(bottom.holes!.find(h => h.kind === 'confirmat_edge')).toMatchObject({ diameter: 5, depth: 40 })
   })
 
   it('shelf pins under the shelf on both sides', () => {
@@ -45,7 +45,7 @@ describe('drilling', () => {
   it('one door hinged left: cups on the door, plates on the left side only', () => {
     const door = part(ps, 'door')
     expect(sorted(pick(door, 'hinge_cup', 'A'))).toEqual([[100, 22.5], [618, 22.5]])
-    expect(door.holes!.find(h => h.kind === 'hinge_cup')).toMatchObject({ diameter: 35, depth: 12 })
+    expect(door.holes!.find(h => h.kind === 'hinge_cup')).toMatchObject({ diameter: 35, depth: 13 })
     expect(sorted(pick(left, 'hinge_plate', 'A'))).toEqual([[85, 37], [117, 37], [603, 37], [635, 37]])
     expect(pick(right, 'hinge_plate')).toEqual([])
   })
@@ -67,11 +67,20 @@ describe('drilling', () => {
     expect(Math.abs((us[1] - us[0]) - (us[2] - us[1]))).toBeLessThanOrEqual(0.1 + 1e-9)
   })
 
-  it('drawer slides: three pilot holes on each side', () => {
+  it('one door hinged right: the cups at its right edge, the plates on the right side only', () => {
+    const rs = parts(project({ hinge: 'right' }))
+    expect(sorted(pick(part(rs, 'door'), 'hinge_cup', 'A'))).toEqual([[100, 598 - 22.5], [618, 598 - 22.5]])
+    expect(sorted(pick(part(rs, 'side_right'), 'hinge_plate', 'A'))).toEqual([[85, 37], [117, 37], [603, 37], [635, 37]])
+    expect(pick(part(rs, 'side_left'), 'hinge_plate')).toEqual([])
+    // of two doors each hangs on its outer side, whatever was chosen while there was one
+    expect(parts(project({ width: 800, hinge: 'right' }))).toEqual(parts(project({ width: 800 })))
+  })
+
+  it('drawer slides: the pilot holes on each side', () => {
     const dr = parts(project({ drawers: 3 }))
     const holes = pick(part(dr, 'side_left'), 'slide', 'A')
-    expect(holes).toHaveLength(9)
-    expect([...new Set(holes.map(([, v]) => v))].sort((a, b) => a - b)).toEqual([39, 252, 465])
+    expect(holes).toHaveLength(6)
+    expect([...new Set(holes.map(([, v]) => v))].sort((a, b) => a - b)).toEqual([37, 261])
   })
 
   it('under_sides: confirmats from below, into the side ends', () => {

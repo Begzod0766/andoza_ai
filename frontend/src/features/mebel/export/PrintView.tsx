@@ -14,6 +14,8 @@ import { formatMm, partName } from "@/features/mebel/ui/format";
 
 /** The printout is landscape: a sheet is wider than tall. */
 const PRINT_PAGE_CSS = "@page { size: A4 landscape; margin: 10mm }";
+/** What a part's drawing and its rows may take of that page: a little under the 190 mm inside its margins. */
+const PAGE_HEIGHT = "188mm";
 
 /**
  * What the PDF holds: the browser's print dialog saves this as a PDF. Hidden
@@ -56,6 +58,7 @@ export function PrintView({
   cabinets?: { id: string; label: string }[]
 }) {
   const { t } = useTranslation();
+  const drilled = drillPages(result.parts);
   return (
     <div data-testid="mebel-print" aria-hidden="true" className="hidden flex-col gap-6 p-6 text-black print:flex" style={PRINT_TOKENS}>
       <style>{PRINT_PAGE_CSS}</style>
@@ -134,18 +137,22 @@ export function PrintView({
           );
         });
       })}
-      {/* Drilling: a page per drilled part (one for drawer box parts that are all alike), then
-          each cabinet's assembly drawing. */}
-      {drillPages(result.parts).map(([p, ...same]) => {
-        const ids = [p, ...same].map((x) => x.id).join(", ");
-        return (
-          <section key={p.id} data-testid="print-part" style={{ breakBefore: "page" }} className="flex flex-col gap-3">
-            <h2 className="text-lg font-bold">{`${ids} — ${partName(p.role, p.name)}`}</h2>
-            <PartDrawing part={p} title={same.length > 0 ? `${p.id} (×${same.length + 1})` : p.id} print />
-            <HoleTable part={p} print />
-          </section>
-        );
-      })}
+      {/* Drilling: a page per drilled part (one for drawer box parts that are all alike), its drawing as
+          large as the rows under it leave room for, then each cabinet's assembly drawing. The pages stand in
+          a plain block: right inside the printout's own column the browser prints the drawing at full size. */}
+      {drilled.length > 0 && <div>
+        {drilled.map(([p, ...same]) => {
+          const ids = [p, ...same].map((x) => x.id).join(", ");
+          return (
+            <section key={p.id} data-testid="print-part" style={{ breakBefore: "page", maxHeight: PAGE_HEIGHT }}
+              className="flex flex-col gap-3 [&>:not(svg)]:shrink-0">
+              <h2 className="text-lg font-bold">{`${ids} — ${partName(p.role, p.name)}`}</h2>
+              <PartDrawing part={p} title={same.length > 0 ? `${p.id} (×${same.length + 1})` : p.id} print />
+              <HoleTable part={p} print />
+            </section>
+          );
+        })}
+      </div>}
       {cabinets.map((c) => (
         <section key={c.id} data-testid="print-assembly" style={{ breakBefore: "page" }}>
           <AssemblyDrawing label={c.label} parts={result.parts.filter((p) => p.cabinetId === c.id)} />

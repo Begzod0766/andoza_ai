@@ -50,5 +50,5 @@ export function facadeOrderLines(cab: CabinetSpec, d: ConstructionDefaults): Fac
   if (d.facade.kind !== 'mdf' || n === 0) return []
   const size = doorSize(cab, d, n)
   return [{ id: `${cab.label}-F1`, cabinetId: cab.id, ...size, qty: n, materialId: d.facade.materialId,
-    hinges: { heights: hingeHeights(cab, d).heights, sides: hingeSides(n) } }]
+    hinges: { heights: hingeHeights(cab, d).heights, sides: hingeSides(n, cab.hinge) } }]
 }

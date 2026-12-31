@@ -1,18 +1,20 @@
 import { doorCount } from './rules/doors'
-import { BOX_T, drawerCount } from './rules/drawers'
+import { BOX_T, drawerCount, MIN_BOX_HEIGHT } from './rules/drawers'
 import { hingeHeights, hingeSides, PIN_BELOW_SHELF, PLATE_SPREAD } from './rules/hinges'
-import type { CabinetSpec, ConstructionDefaults, Hole, Part } from './model'
+import { workshopRules, type CabinetSettings, type SlideLength, type WorkshopRules } from './rules/workshop'
+import type { CabinetSpec, Hole, Part } from './model'
 import { startEnd } from './sides'
 
-/** The 32 mm system the drilling follows (spec: 2026-10-29-mebel-teshik-design.md). */
+/** The 32 mm system the drilling follows (spec: 2026-10-29-mebel-teshik-design.md); the numbers that
+ *  changed since are in rules/workshop.ts. */
 const CONFIRMAT = { diameter: 7, depth: 0 }
-const CONFIRMAT_EDGE = { diameter: 5, depth: 60 }
+const PILOT_DIAMETER = 5
 /** The pilot in a panel's end; in a narrow panel, short enough not to meet the one from its other end. */
-const confirmatEdge = (length: number) => ({ ...CONFIRMAT_EDGE, depth: Math.min(CONFIRMAT_EDGE.depth, Math.floor(length / 2) - 2) })
+const confirmatEdge = (length: number, r: WorkshopRules) => ({ diameter: PILOT_DIAMETER, depth: Math.min(r.pilot, Math.floor(length / 2) - 2) })
 const SHELF_PIN = { diameter: 5, depth: 10, setback: 37 }
-const HINGE_CUP = { diameter: 35, depth: 12, fromEdge: 22.5 }
+const HINGE_CUP = { diameter: 35, fromEdge: 22.5 }
 const HINGE_PLATE = { diameter: 5, depth: 12, setback: 37 }
-const SLIDE = { diameter: 2.5, depth: 10, setback: 37, above: 8 }
+const SLIDE = { diameter: 2.5, depth: 10 }
 
 const lo = (p: Part, a: 'x' | 'y' | 'z') => p.placement[a] - p.placement[a === 'x' ? 'sx' : a === 'y' ? 'sy' : 'sz'] / 2
 const hi = (p: Part, a: 'x' | 'y' | 'z') => p.placement[a] + p.placement[a === 'x' ? 'sx' : a === 'y' ? 'sy' : 'sz'] / 2
@@ -23,6 +25,12 @@ function confirmatSpots(front: number, back: number): number[] {
   const d = back - front
   if (d <= 150) return [front + d * 0.25, front + d * 0.75]
   return d > 400 ? [front + 50, front + d / 2, back - 50] : [front + 50, back - 50]
+}
+
+/** Where the confirmats of a drawer box's corner go, down from its top; a box lower than it should be keeps the plain quarters. */
+function boxSpots(height: number, r: WorkshopRules): number[] {
+  const spots = confirmatSpots(0, height)
+  return height < MIN_BOX_HEIGHT ? spots : spots.map((v) => Math.min(Math.max(v, r.boxEdge), height - r.boxEdge))
 }
 
 /** What a confirmat up through the bottom keeps from a slide's screw, centre to centre. */
@@ -36,7 +44,7 @@ function clearOf(spots: number[], taken: number[]): number[] {
 }
 
 /** The parts of every cabinet with their holes added; MDF doors are not parts, so not drilled. */
-export function drillParts(parts: Part[], cabinets: CabinetSpec[], settings: (cabinetId: string) => ConstructionDefaults): Part[] {
+export function drillParts(parts: Part[], cabinets: CabinetSpec[], settings: (cabinetId: string) => CabinetSettings): Part[] {
   const holes = new Map<string, Hole[]>(parts.map((p) => [p.id, []]))
   const add = (p: Part, h: Hole) => holes.get(p.id)!.push({ ...h, u: r1(h.u), v: r1(h.v) })
 
@@ -49,13 +57,12 @@ export function drillParts(parts: Part[], cabinets: CabinetSpec[], settings: (ca
     const sideY1 = lo(left, 'y')
     const front = hi(left, 'z')
     const vOf = (z: number) => front - z
+    const d = settings(cab.id)
+    const r = workshopRules(d)
 
-    // Slides: three pilot holes along each drawer box's slide line, on both sides.
-    const slides = own.filter((p) => p.role === 'drawer_side').filter((_, i) => i % 2 === 0).flatMap((box) => {
-      const v0 = vOf(hi(box, 'z'))
-      const Ls = box.finished.length
-      return [v0 + SLIDE.setback, v0 + Ls / 2, v0 + Ls - SLIDE.setback].map((v) => ({ u: lo(box, 'y') + SLIDE.above - sideY1, v }))
-    })
+    // Slides: pilot holes along each drawer box's slide line, on both sides.
+    const slides = own.filter((p) => p.role === 'drawer_side').filter((_, i) => i % 2 === 0).flatMap((box) =>
+      r.slideHoles(box.finished.length as SlideLength).map((v) => ({ u: lo(box, 'y') + r.slideLine(box.finished.width) - sideY1, v })))
 
     // Bottom, top panel and rails: confirmats through the sides, or up through the bottom under them.
     for (const panel of own.filter((p) => ['bottom', 'top', 'rail_front', 'rail_back'].includes(p.role))) {
@@ -67,17 +74,17 @@ export function drillParts(parts: Part[], cabinets: CabinetSpec[], settings: (ca
           for (const v of spots) add(side, { kind: 'confirmat', face: 'B', u: panel.placement.y - sideY1, v, ...CONFIRMAT })
         }
         for (const face of ['W1', 'W2'] as const) {
-          for (const v of spots) add(panel, { kind: 'confirmat_edge', face, u: v - pf, v: panel.thickness / 2, ...confirmatEdge(panel.finished.length) })
+          for (const v of spots) add(panel, { kind: 'confirmat_edge', face, u: v - pf, v: panel.thickness / 2, ...confirmatEdge(panel.finished.length, r) })
         }
       } else {
         // the pilots run up the sides, past the lowest drawer's slide
-        const low = slides.filter((s) => s.u < CONFIRMAT_EDGE.depth + SLIDE_CLEAR).map((s) => s.v)
+        const low = slides.filter((s) => s.u < r.pilot + SLIDE_CLEAR).map((s) => s.v)
         for (const side of sides) {
           const u = side.placement.x - lo(panel, 'x')
           for (const v of clearOf(spots, low)) {
             add(panel, { kind: 'confirmat', face: 'B', u, v: v - pf, ...CONFIRMAT })
             // into the side's lower end
-            add(side, { kind: 'confirmat_edge', face: startEnd(side.role), u: v, v: side.thickness / 2, ...CONFIRMAT_EDGE })
+            add(side, { kind: 'confirmat_edge', face: startEnd(side.role), u: v, v: side.thickness / 2, diameter: PILOT_DIAMETER, depth: r.pilot })
           }
         }
       }
@@ -94,20 +101,19 @@ export function drillParts(parts: Part[], cabinets: CabinetSpec[], settings: (ca
       }
     }
 
-    // Hinges: one door hinges on the left; of two, each on its outer side. An MDF door is
+    // Hinges: one door hinges on the side chosen for it; of two, each on its outer side. An MDF door is
     // not a part (the facade shop drills its cups), but the sides still carry its plates.
-    const d = settings(cab.id)
     const ldspDoors = own.filter((p) => p.role === 'door').sort((a, b) => a.placement.x - b.placement.x)
     const nMdf = d.facade?.kind === 'mdf' && drawerCount(cab) === 0 ? doorCount(cab) : 0
     const doors: (Part | null)[] = ldspDoors.length ? ldspDoors : Array.from({ length: nMdf }, () => null)
     if (doors.length > 0) {
       const { heights } = hingeHeights(cab, d)
-      const hinged = hingeSides(doors.length)
+      const hinged = hingeSides(doors.length, cab.hinge)
       doors.forEach((door, i) => {
         const onLeft = hinged[i] === 'left'
         for (const u of heights) {
           if (door) {
-            add(door, { kind: 'hinge_cup', face: 'A', u, v: onLeft ? HINGE_CUP.fromEdge : door.finished.width - HINGE_CUP.fromEdge, diameter: HINGE_CUP.diameter, depth: HINGE_CUP.depth })
+            add(door, { kind: 'hinge_cup', face: 'A', u, v: onLeft ? HINGE_CUP.fromEdge : door.finished.width - HINGE_CUP.fromEdge, diameter: HINGE_CUP.diameter, depth: r.hingeCup })
           }
           // the doors stand half a gap above the cabinet's lower edge
           const centre = d.facade.gap / 2 + u - sideY1
@@ -121,12 +127,12 @@ export function drillParts(parts: Part[], cabinets: CabinetSpec[], settings: (ca
     // Drawer boxes: the front and the back stand between the sides, two confirmats at each joint.
     for (const box of own.filter((p) => p.role === 'drawer_side')) {
       for (const u of [BOX_T / 2, box.finished.length - BOX_T / 2]) {
-        for (const v of confirmatSpots(0, box.finished.width)) add(box, { kind: 'confirmat', face: 'B', u, v, ...CONFIRMAT })
+        for (const v of boxSpots(box.finished.width, r)) add(box, { kind: 'confirmat', face: 'B', u, v, ...CONFIRMAT })
       }
     }
     for (const end of own.filter((p) => p.role === 'drawer_end')) {
       for (const face of ['W1', 'W2'] as const) {
-        for (const u of confirmatSpots(0, end.finished.width)) add(end, { kind: 'confirmat_edge', face, u, v: end.thickness / 2, ...confirmatEdge(end.finished.length) })
+        for (const u of boxSpots(end.finished.width, r)) add(end, { kind: 'confirmat_edge', face, u, v: end.thickness / 2, ...confirmatEdge(end.finished.length, r) })
       }
     }
 
