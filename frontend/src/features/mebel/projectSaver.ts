@@ -102,12 +102,12 @@ export function createProjectSaver({ id, userId, copy, onSaved, onTheirs, onLeft
   copy: MebelProject;
   /** A save landed: the server's answer, and what was sent. */
   onSaved(saved: MebelProject | undefined, sent: FurnitureProject): void;
-  /** Someone else saved since, and there is no edit here to ask about: for noteCopy. */
-  onTheirs?(theirs: MebelProject): void;
   /** The page is gone and its last save failed. */
   onLeftUnsaved?(): void;
   /** Whether `userId` is still the account signed in, with no sign-out since. */
   signedIn?(): boolean;
+  /** Someone else saved since, and there is no edit here to ask about: for noteCopy. */
+  onTheirs?(theirs: MebelProject): void;
 }): ProjectSaver {
   const writer = Math.random().toString(36).slice(2);
   const listeners = new Set<() => void>();

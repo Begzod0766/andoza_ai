@@ -149,6 +149,8 @@ async function run(seed: number) {
   let dropped = false
   /** What they kept then, which the page they left may still be saving over the dropped ones. */
   let kept: number | null = null
+  /** The page they did it on. A later one shows what the server holds: that copy is kept nowhere else. */
+  let keptOn = ''
   /** The project on each page's screen, a new object with every change of it. */
   const screens = new WeakMap<ProjectSaver, object>()
   let typed = 1000
@@ -202,7 +204,7 @@ async function run(seed: number) {
     if (saver.noteCopy(copy)) {
       const own = at(copy.updated_at)!.own // or the other device's, met by a page left behind
       // An answer older than what the server has by now can still show edits that were dropped.
-      const overtaken = kept !== null && copy.updated_at !== row().updated_at
+      const overtaken = kept !== null && (copy.updated_at !== row().updated_at || keptOn !== pages[pages.length - 1])
       if (own && !offered && !overtaken && widthOf(copy) !== mine && widthOf(copy) !== kept) broken ??= `${widthOf(copy)}, an earlier size, came on screen by itself in place of ${mine}`
       shown = widthOf(copy)
       screens.set(saver, {})
@@ -312,6 +314,7 @@ async function run(seed: number) {
       dropped = true
       saver.drop(left.draft)
       chosen = kept = mine = shown
+      keptOn = pages[pages.length - 1]
       if (last().width === chosen) last().seen = true
       readAgain()
       return
