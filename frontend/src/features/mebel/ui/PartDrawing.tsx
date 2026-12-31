@@ -11,7 +11,7 @@ const GROOVE = "#1d4ed8";
  * its name in the cabinet and its band (drawn thick). Positions are given the way a workshop
  * measures them: dimensions along the bottom from the drawn left edge, and up the left side
  * from the bottom edge (L1), each value once and set in rows so no two labels overlap. A hole
- * in an end edge is marked on it.
+ * in an end edge is a red ring on it; the end's own name says which edge that is.
  */
 export function PartDrawing({ part, title = part.id, print = false }: {
   part: Part
@@ -89,7 +89,7 @@ export function PartDrawing({ part, title = part.id, print = false }: {
       <text data-end="L1" x={0} y={W + padBottom - pad * 0.3} fontSize={font * 0.8} fill="#555">{edgeText("L1")}</text>
       {([[0, left], [L, right]] as const).map(([ex, code]) => (
         <text key={code} data-end={code} x={ex} y={endY} fontSize={font * 0.8} fill="#111" textAnchor="middle"
-          transform={`rotate(-90 ${ex} ${endY})`} dy={ex === 0 ? font * 1.15 : -font * 0.5}>{edgeText(code)}</text>
+          transform={`rotate(-90 ${ex} ${endY})`} dy={ex === 0 ? font * 1.15 : -font * 0.8}>{edgeText(code)}</text>
       ))}
       {holes.map(({ h, x: hx, y: hy, edge }, i) => {
         const r = Math.max(h.diameter / 2, 4);
@@ -98,7 +98,6 @@ export function PartDrawing({ part, title = part.id, print = false }: {
             <circle cx={hx} cy={y(hy)} r={r}
               fill={edge ? "#fff" : h.face === "A" ? FACE_FILL.A : FACE_FILL.B}
               stroke={edge ? "#dc2626" : "#111"} strokeWidth={edge ? 3 : 1} />
-            {edge && <text x={hx === 0 ? hx + r + 4 : hx - r - 4} y={y(hy) - 4} fontSize={dimFont} fill="#dc2626" textAnchor={hx === 0 ? "start" : "end"}>{h.face}</text>}
           </g>
         );
       })}

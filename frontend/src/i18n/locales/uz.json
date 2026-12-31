@@ -4617,7 +4617,7 @@
         "groove": "Paz (HDF)"
       },
       "mdf_hinge_note": "Petlya kosalari (Ø35) fasad sexida ochiladi: markazi yon qirradan 22.5 mm. Balandligi eshikning pastki qirrasidan, tomoni old tomondan qaraganda.",
-      "from_edge": "{{edge}} qirrasidan, mm",
+      "from_edge": "{{edge}}dan, mm",
       "groove_line": "orqa qirradan (L2) {{from}} mm, eni {{w}} mm, chuqurligi {{d}} mm, butun uzunligi bo'ylab",
       "groove_note": "{{face}} yuzada paz: orqadan {{from}}, eni {{w}}, chuqurligi {{d}} mm",
       "hinges": "Petlya: har eshikda {{n}} ta, pastdan {{at}} mm, tomoni: {{sides}}"

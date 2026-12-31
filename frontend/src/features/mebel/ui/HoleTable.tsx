@@ -8,12 +8,13 @@ import { holeAt, leftEnd } from "./drillLayout";
  *  named), diameter and depth (0 = through); then its grooves. */
 export function HoleTable({ part, print = false }: { part: Part; print?: boolean }) {
   const { t } = useTranslation();
-  const cell = print ? "border border-black px-2 py-1" : "px-2 py-1.5";
+  // tight on a phone: the depth, last in the row, must be on the screen
+  const cell = print ? "border border-black px-2 py-1" : "px-0.5 py-1.5 sm:px-2";
   const row = print ? "" : "border-t border-line";
   const from = (code: "L1" | "W1" | "W2") => t("mebel.drill.from_edge", { edge: edgeLabel(part.role, code) });
-  return (
-    <table aria-label={t("mebel.drill.holes")} className="w-full text-left text-sm">
-      <thead className="text-xs text-ink-muted">
+  const table = (
+    <table aria-label={t("mebel.drill.holes")} className={`w-full text-left ${print ? "text-sm" : "text-xs sm:text-sm"}`}>
+      <thead className={`text-ink-muted ${print ? "text-xs" : "text-[11px] sm:text-xs"}`}>
         <tr>
           <th className={cell}>{t("mebel.drill.kind")}</th>
           <th className={cell}>{t("mebel.drill.face")}</th>
@@ -46,4 +47,5 @@ export function HoleTable({ part, print = false }: { part: Part; print?: boolean
       </tbody>
     </table>
   );
+  return print ? table : <div className="overflow-x-auto">{table}</div>;
 }

@@ -114,6 +114,16 @@ describe('one meaning for each end', () => {
     expect(faces).toEqual(new Set([`B · ${i18n.t('mebel.face.under')}`]))
   })
 
+  it('names each end once, clear of the rings of its holes, on a part as narrow as a rail', () => {
+    const rail = under.find(x => x.role === 'rail_back')!
+    const { container } = render(<PartDrawing part={rail} />)
+    expect([...container.querySelectorAll('text')].filter(e => e.textContent!.startsWith('W1'))).toHaveLength(1)
+    const ring = Math.max(...[...container.querySelectorAll('[data-hole="confirmat_edge"] circle')].map(c => Number(c.getAttribute('r'))))
+    const left = container.querySelector('[data-end="W1"]')!
+    // rotated: dy is how far in the text's foot stands, its height is under one font size
+    expect(Number(left.getAttribute('dy')) - Number(left.getAttribute('font-size'))).toBeGreaterThan(ring)
+  })
+
   it('draws the banded edges thick, each on its own side', () => {
     const wall = newProject('x')
     wall.cabinets = [newCabinet('M1', 0, 'wall')]
