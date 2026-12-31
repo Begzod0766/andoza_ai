@@ -13,6 +13,10 @@ export const BACK_THICKNESS = [2.5, 3, 4] as const
 export const FACADE_THICKNESS = [16, 18, 19] as const
 export const BAND_THICKNESS = [0, 0.4, 0.8, 1, 2] as const
 
+/** Drawer slides: ball-bearing ones by their height, roller ones by how far their screws lie above
+ *  the drawer's underside (11: Hettich; 15: FGV, Blum). */
+export type SlideType = 'ball45' | 'ball35' | 'roller11' | 'roller15'
+
 export interface EdgeBandRef {
   materialId: string | null
   thickness: (typeof BAND_THICKNESS)[number]
@@ -28,6 +32,8 @@ export interface ConstructionDefaults {
     /** How deep the back sits in its groove, and how far the groove is from the rear edge. */
     grooveDepth: number
     grooveOffset: number
+    /** The groove's width; 0 or missing: by the HDF. */
+    grooveWidth?: number
   }
   bottomJoint: 'between_sides' | 'under_sides'
   /** `premilled`: the edgebander mills the edge first, so the band is not taken off the cut size. */
@@ -51,6 +57,10 @@ export interface ConstructionDefaults {
   trim: number
   /** Fill pieces from the workshop's offcut store before whole sheets. Old projects: off. */
   useOffcuts?: boolean
+  /** `narrower`: how much narrower than the cabinet's inside a drawer box is, both sides together. */
+  slide: { type: SlideType; narrower: number }
+  /** Which way the grain runs on LDSP drawer fronts; `vertical`: as on the doors. */
+  drawerGrain: 'vertical' | 'horizontal'
   /** Doors: LDSP cut in the workshop, MDF ordered from a facade shop, or none. */
   facade: { kind: 'ldsp' | 'mdf' | 'none'; materialId: string | null; thickness: (typeof FACADE_THICKNESS)[number]; gap: number }
 }
@@ -66,6 +76,8 @@ export interface CabinetSpec {
   shelves: number
   /** Doors on the front; unset: two above 600 mm wide, else one. */
   doors?: 0 | 1 | 2
+  /** The side a single door hangs on, seen from the front; unset: left. */
+  hinge?: 'left' | 'right'
   /** Drawers on a base cabinet (0–4); with drawers it has no door and no shelf. */
   drawers?: 0 | 1 | 2 | 3 | 4
   overrides?: Partial<ConstructionDefaults>
@@ -103,7 +115,7 @@ export interface FurnitureProject {
 /** null: this side is not banded. */
 export type EdgeSide = { band: 'visible' | 'hidden'; thickness: number } | null
 
-export type PartRole = 'side_left' | 'side_right' | 'bottom' | 'top' | 'rail_front' | 'rail_back' | 'shelf' | 'back' | 'door' | 'drawer_front' | 'drawer_side' | 'drawer_end' | 'drawer_bottom' | 'free'
+export type PartRole = 'side_left' | 'side_right' | 'bottom' | 'top' | 'rail_front' | 'rail_back' | 'shelf' | 'back' | 'door' | 'drawer_front' | 'drawer_front_vertical' | 'drawer_side' | 'drawer_end' | 'drawer_bottom' | 'free'
 
 /** A hole on a part, mm on its finished size: `u` along its length, `v` along its width
  *  (on an end edge, `u` along the edge from the front and `v` across the thickness).
@@ -151,6 +163,9 @@ export interface Part {
   holes?: Hole[]
   /** Only on the parts a grooved back sits in. */
   grooves?: Groove[]
+  /** Only on a drawer box side: where its half of the slide is screwed on, along the whole outer face,
+   *  mm from the lower edge (L2). A line, not holes: the slide's own holes are the template. */
+  slideLine?: number
 }
 
 export interface CutGroup {
@@ -245,7 +260,7 @@ export interface PriceBook {
   hardware: {
     leg: number | null; confirmat: number | null; shelfPin: number | null; nail: number | null
     hinge: number | null; handle: number | null; hanger: number | null
-    /** One pair of ball-bearing slides. */
+    /** One pair of slides, whatever their type and length. */
     slide?: number | null
   }
   markupPercent: number
@@ -295,7 +310,7 @@ export interface Result {
  *  A new project's own values are in `newProject`. */
 export const DEFAULTS: ConstructionDefaults = {
   board: { materialId: null, thickness: 18 },
-  back: { kind: 'hdf_nailed', materialId: null, thickness: 4, grooveDepth: 8, grooveOffset: 16 },
+  back: { kind: 'hdf_nailed', materialId: null, thickness: 4, grooveDepth: 8, grooveOffset: 16, grooveWidth: 0 },
   bottomJoint: 'between_sides',
   edge: {
     visible: { materialId: null, thickness: 2, width: 22 },
@@ -312,6 +327,9 @@ export const DEFAULTS: ConstructionDefaults = {
   sheetWaste: 0.15,
   kerf: 4,
   trim: 10,
+  slide: { type: 'ball45', narrower: 26 },
+  // as drawer fronts were cut before there was a choice; a new project's run with the doors
+  drawerGrain: 'horizontal',
   // A project saved before doors existed has none; a new one gets LDSP doors (newProject).
   facade: { kind: 'none', materialId: null, thickness: 18, gap: 2 },
 }
@@ -340,7 +358,10 @@ export function newProject(name: string): FurnitureProject {
     schemaVersion: 1,
     name,
     // the shops sell 3 mm HDF
-    defaults: { ...defaults, back: { ...defaults.back, thickness: 3 }, facade: { kind: 'ldsp', materialId: null, thickness: 18, gap: 2 } },
+    defaults: {
+      ...defaults, back: { ...defaults.back, thickness: 3 }, drawerGrain: 'vertical',
+      facade: { kind: 'ldsp', materialId: null, thickness: 18, gap: 2 },
+    },
     cabinets: [newCabinet('M1', 0)],
   }
 }

@@ -55,9 +55,9 @@ describe('baseCabinetParts', () => {
     expect(parts.some(p => p.role === 'back')).toBe(kind !== 'none')
   })
 
-  it('groove back: shelf depth leaves room for the back, back sized into the grooves', () => {
+  it('groove back: shelf depth leaves room for the groove, back sized into it', () => {
     const parts = baseCabinetParts(cab, withDefaults({ back: { ...DEFAULTS.back, kind: 'hdf_groove' } }))
-    expect(parts.find(p => p.role === 'shelf')!.finished).toEqual({ length: 562, width: 560 - 16 - 4 - 20 })
+    expect(parts.find(p => p.role === 'shelf')!.finished).toEqual({ length: 562, width: 560 - 16 - 5 - 20 }) // 4 mm HDF in a 5 mm groove
     expect(parts.find(p => p.role === 'back')!.finished).toEqual({ length: 600 - 36 + 16 - 2, width: 720 - 18 + 8 - 2 })
   })
 

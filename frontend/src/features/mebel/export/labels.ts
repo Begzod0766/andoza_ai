@@ -31,7 +31,7 @@ export function materialKey(part: Part): string {
 
 /**
  * Six base-36 characters that change whenever anything the worker cuts or drills
- * by changes: size, thickness, material, grain, edge bands, holes, grooves. The label
+ * by changes: size, thickness, material, grain, edge bands, holes, grooves, a slide's line. The label
  * carries it, so the workshop page can say "this part changed since printing".
  * 32-bit FNV-1a: a short, stable checksum, not a security measure.
  * `material` is the part's `materialKey`.
@@ -48,8 +48,9 @@ export function partFingerprint(part: Part, material: string): string {
       h.kind, h.face === "A" || h.face === "B" ? h.face : h.face === startEnd(part.role) ? "W1" : "W2",
       h.u, h.v, h.diameter, h.depth,
     ]),
-    // only where there is one: a label printed before grooves were known still matches
+    // only where there is one: a label printed before grooves, or slide lines, were known still matches
     ...(part.grooves?.length ? [part.grooves.map((g) => [g.face, g.fromBack, g.width, g.depth])] : []),
+    ...(part.slideLine == null ? [] : [{ slide: part.slideLine }]),
   ]);
   let h = 0x811c9dc5;
   for (let i = 0; i < key.length; i++) {

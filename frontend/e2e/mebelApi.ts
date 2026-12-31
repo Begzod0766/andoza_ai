@@ -5,7 +5,7 @@
 import type { MockApi } from "./mockApi";
 
 type Json = Record<string, unknown>;
-export interface MebelRow { id: string; name: string; data: { cabinets: Json[]; freeParts: Json[] } & Json; updated_at: string; cut_at: string | null; created_at: string }
+export interface MebelRow { id: string; name: string; data: { cabinets: Json[]; freeParts: Json[] } & Json; updated_at: string; cut_at: string | null; cut_rules: number | null; created_at: string }
 
 const DEFAULTS = {
   board: { materialId: null, thickness: 18 },
@@ -50,10 +50,14 @@ export class MebelMock {
         return api.reply(409, { detail: "Loyiha boshqa joyda o'zgartirilgan." });
       }
       r.updated_at = r.cut_at = this.stamp();
+      r.cut_rules = (body.rules as number | undefined) ?? null;
       return out(r);
     });
     api.on("POST", "/mebel/projects/:id/workshop-link", () => ({ token: "sinov-havola" }));
-    api.on("GET", "/public/mebel/:token", () => ({ name: this.rows[0].name, data: this.rows[0].data }));
+    api.on("GET", "/public/mebel/:token", () => {
+      const { name, data, cut_at, cut_rules } = this.rows[0];
+      return { name, data, cut: cut_at !== null, cut_rules };
+    });
     api.on("GET", "/mebel/offcuts", () => []);
     api.on("GET", "/mebel/price-book", () => this.priceBook);
     api.on("PUT", "/mebel/price-book", ({ body }) => (this.priceBook = body.data as Json));
@@ -64,7 +68,7 @@ export class MebelMock {
   add(id: string, name: string): MebelRow {
     const cabinet = { id: `${id}-c1`, type: "base", label: "M1", width: 600, height: 720, depth: 560, shelves: 1, position: { x: 0, z: 0 } };
     const row: MebelRow = {
-      id, name, cut_at: null, created_at: "2026-12-01T10:00:00Z", updated_at: this.stamp(),
+      id, name, cut_at: null, cut_rules: null, created_at: "2026-12-01T10:00:00Z", updated_at: this.stamp(),
       data: { schemaVersion: 1, name, defaults: structuredClone(DEFAULTS), cabinets: [cabinet], freeParts: [] },
     };
     this.rows.push(row);

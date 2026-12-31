@@ -3,14 +3,15 @@ import { useTranslation } from "react-i18next";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import type { TKey } from "@/i18n";
 import {
-  BACK_THICKNESS, BAND_THICKNESS, bandThickness, BOARD_THICKNESS, FACADE_THICKNESS, LIMITS, newCabinet, sheetSize, sheetThickness, thicknessOfBand,
-  thicknessOfSheet,
+  BACK_THICKNESS, BAND_THICKNESS, bandThickness, BOARD_THICKNESS, doorCount, drawerCount, FACADE_THICKNESS, LIMITS, newCabinet, RULES, sheetSize,
+  sheetThickness, thicknessOfBand, thicknessOfSheet,
 } from "@/features/mebel/engine";
 import { nextX, relayout } from "./layout";
 import { Chevron, NumField, Select, summary } from "./fields";
 import { FreePartsPanel } from "./FreePartsPanel";
+import { DrawerGrainField, GrooveWidthField, HingeSideField, SlideFields } from "./WorkshopFields";
 import { formatMm } from "./format";
-import type { CabinetSpec, ConstructionDefaults, EdgeBandRef, FurnitureProject, Warning } from "@/features/mebel/engine";
+import type { CabinetSpec, ConstructionDefaults, EdgeBandRef, FurnitureProject, RulesNumber, Warning } from "@/features/mebel/engine";
 
 export interface CatalogOption { id: string; name: string }
 export interface CatalogOptions { ldsp: CatalogOption[]; hdf: CatalogOption[]; kromka: CatalogOption[]; mdf: CatalogOption[] }
@@ -61,13 +62,15 @@ function MaterialSelect({
 
 /** Project settings (construction defaults) and the cabinets with their sizes. */
 export function ParamsPanel({
-  project, update, errors, catalog, focusCabinetId = null, offcutCount = 0,
+  project, update, errors, catalog, focusCabinetId = null, offcutCount = 0, rules = RULES,
 }: {
   project: FurnitureProject; update: Update; errors: Warning[]; catalog: CatalogOptions
   /** The cabinet of the part selected in the 3D view or a table: its row opens. */
   focusCabinetId?: string | null
   /** Offcuts in the workshop's store. */
   offcutCount?: number
+  /** The workshop rules the project is drawn by: a job cut by the old ones knows no slide types or groove widths. */
+  rules?: RulesNumber
 }) {
   const { t } = useTranslation();
   // One cabinet row open at a time; a new one opens as it is added.
@@ -138,11 +141,15 @@ export function ParamsPanel({
           {/* drawer bottoms and free HDF parts are cut from it even with no back */}
           <Select id="mebel-back-t" label={t("mebel.back_thickness")} value={d.back.thickness} options={mm(BACK_THICKNESS)}
             onChange={(v) => setDefaults((x) => ({ ...x, back: { ...x.back, thickness: v } }))} />
+          {rules !== 1 && d.back.kind === "hdf_groove" && <GrooveWidthField d={d} setDefaults={setDefaults} />}
           <MaterialSelect id="mebel-back-mat" label={t("mebel.back_material")} value={d.back.materialId ?? null} options={catalog.hdf} thicknessOf={sheetThickness} sheet={d.sheet}
             onChange={(v) => setDefaults((x) => ({ ...x, back: { ...x.back, materialId: v, ...thicknessFrom(catalog.hdf, v, (n) => thicknessOfSheet("back", n)) } }))} />
           <Select id="mebel-joint" label={t("mebel.bottom_joint")} value={d.bottomJoint}
             options={(["between_sides", "under_sides"] as const).map((v) => ({ value: v, label: t(`mebel.joint.${v}`) }))}
             onChange={(v) => setDefaults((x) => ({ ...x, bottomJoint: v }))} />
+          {rules === 1
+            ? <p data-testid="old-rules" className="col-span-2 text-xs text-ink-muted">{t("mebel.old_rules")}</p>
+            : <SlideFields d={d} setDefaults={setDefaults} />}
           {(["visible", "hidden"] as const).map((which) => (
             <div key={which} className="contents">
               <Select id={`mebel-edge-${which}`} label={t(`mebel.edge_${which}`)} value={d.edge[which].thickness}
@@ -197,6 +204,7 @@ export function ParamsPanel({
             <NumField id="mebel-facade-gap" label={t("mebel.facade_gap")} value={d.facade.gap}
               onChange={(v) => setDefaults((x) => ({ ...x, facade: { ...x.facade, gap: v } }))} />
           )}
+          {d.facade?.kind === "ldsp" && <DrawerGrainField d={d} setDefaults={setDefaults} />}
         </div>
       </details>
 
@@ -257,6 +265,9 @@ export function ParamsPanel({
                 value={c.doors == null ? "auto" : String(c.doors)}
                 options={["auto", "0", "1", "2"].map((v) => ({ value: v, label: v === "auto" ? t("mebel.doors_auto") : v }))}
                 onChange={(v) => setCabinet(c.id, { doors: v === "auto" ? undefined : (Number(v) as 0 | 1 | 2) })} />
+              {d.facade?.kind !== "none" && drawerCount(c) === 0 && doorCount(c) === 1 && (
+                <HingeSideField cabinet={c} onChange={(hinge) => setCabinet(c.id, { hinge })} />
+              )}
             </div>
             <div className="flex gap-2 px-3 pb-3">
               <button type="button" onClick={() => duplicate(c)} className="text-xs font-semibold text-ink-muted hover:text-ink">

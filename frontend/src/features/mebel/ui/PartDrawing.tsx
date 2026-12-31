@@ -5,6 +5,7 @@ import { holeAt, labelRows, leftEnd } from "./drillLayout";
 
 const FACE_FILL = { A: "#1f2937", B: "#9ca3af" } as const;
 const GROOVE = "#1d4ed8";
+const SLIDE = "#047857";
 /** How wide a letter is taken to be, of its type size: a little over what the page's font needs. */
 const LETTER = 0.62;
 
@@ -20,7 +21,7 @@ function wrapWords(text: string, max: number): string[] {
 }
 
 /**
- * One part from face A, to scale in mm, with its holes and grooves. Each edge carries its code,
+ * One part from face A, to scale in mm, with its holes, grooves and a slide's line. Each edge carries its code,
  * its name in the cabinet and its band (drawn thick). Positions are given the way a workshop
  * measures them: dimensions along the bottom from the drawn left edge, and up the left side
  * from the bottom edge (L1), each value once and set in rows so no two labels overlap. A hole
@@ -52,7 +53,7 @@ export function PartDrawing({ part, title = part.id, print = false }: {
   const yColCount = Math.max(0, ...yRows) + 1;
 
   const pad = Math.max(40, Math.min(L, W) * 0.12);
-  // Over the part, from the bottom up: each groove's note, in as many lines as the width takes; the
+  // Over the part, from the bottom up: the note of each groove, or of the slide's line, in as many lines as the width takes; the
   // rear edge's name, on the title's line when both fit there; the title.
   const left = leftEnd(part.role);
   const right = left === "W1" ? "W2" : "W1";
@@ -64,11 +65,15 @@ export function PartDrawing({ part, title = part.id, print = false }: {
   const titleFont = Math.min(font, room / (heading.length * LETTER));
   const edgeFont = font * 0.8;
   const noteLine = dimFont * 1.5;
-  const notes = grooves.map((g) => wrapWords(
-    t("mebel.drill.groove_note", { face: faceLabel(part.role, g.face), from: formatMm(g.fromBack), w: formatMm(g.width), d: formatMm(g.depth) }),
-    Math.floor(room / (dimFont * LETTER)),
-  ));
-  const noteCount = notes.reduce((n, lines) => n + lines.length, 0);
+  const line = part.slideLine;
+  const notes = [
+    ...grooves.map((g) => ({
+      over: "groove", fill: GROOVE,
+      text: t("mebel.drill.groove_note", { face: faceLabel(part.role, g.face), from: formatMm(g.fromBack), w: formatMm(g.width), d: formatMm(g.depth) }),
+    })),
+    ...(line == null ? [] : [{ over: "slide", fill: SLIDE, text: t("mebel.drill.slide_note", { face: faceLabel(part.role, "B"), from: formatMm(line) }) }]),
+  ].flatMap(({ text, ...note }) => wrapWords(text, Math.floor(room / (dimFont * LETTER))).map((words) => ({ ...note, words })));
+  const noteCount = notes.length;
   const rearY = -pad / 3 - noteCount * noteLine;
   const titleY = long(heading, titleFont) + long(edgeText("L2"), edgeFont) + font > L ? rearY - edgeFont * 1.3 : rearY;
   const padTop = pad + (-pad / 3 - titleY);
@@ -96,11 +101,18 @@ export function PartDrawing({ part, title = part.id, print = false }: {
           {/* dashed: sawn into the face turned away */}
           <rect x={0} y={g.fromBack} width={L} height={g.width} fill={g.face === "A" ? GROOVE : "none"} fillOpacity={0.35}
             stroke={GROOVE} strokeWidth={1.5} strokeDasharray={g.face === "A" ? undefined : "10 6"} />
-          {notes[i].map((line, k) => (
-            <text key={k} data-over="groove" x={0} fontSize={dimFont} fill={GROOVE}
-              y={rearY + (notes.slice(0, i).reduce((n, lines) => n + lines.length, 0) + k + 1) * noteLine}>{line}</text>
-          ))}
         </g>
+      ))}
+      {line != null && (
+        // the drawn top is L2, the lower edge of a drawer box; dashed: it is on the face turned away
+        <g data-slide-line={line} stroke={SLIDE} strokeWidth={2}>
+          <line x1={0} y1={line} x2={L} y2={line} strokeDasharray="14 7" />
+          <line x1={L / 2} y1={0} x2={L / 2} y2={line} strokeWidth={1} />
+          <text x={L / 2 + dimFont * 0.4} y={line / 2} dy={dimFont * 0.35} fontSize={dimFont} fill={SLIDE} stroke="none">{formatMm(line)}</text>
+        </g>
+      )}
+      {notes.map(({ over, fill, words }, i) => (
+        <text key={i} data-over={over} x={0} y={rearY + (i + 1) * noteLine} fontSize={dimFont} fill={fill}>{words}</text>
       ))}
       {(["L1", "L2", "W1", "W2"] as const).map((code) => {
         const band = part.edges[code];

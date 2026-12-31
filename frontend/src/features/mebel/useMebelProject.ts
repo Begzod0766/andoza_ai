@@ -7,7 +7,7 @@ import type { MebelProject, MebelProjectSummary } from "@/lib/api";
 import { ApiError } from "@/lib/api/client";
 import { onBeforeReload } from "@/lib/safeReload";
 import { stillSignedIn, useAuthStore } from "@/store/authStore";
-import { computeProject, EMPTY_PRICE_BOOK } from "@/features/mebel/engine";
+import { computeProject, EMPTY_PRICE_BOOK, rulesOf } from "@/features/mebel/engine";
 import type { CatalogPrices, FurnitureProject, NestResult, Result, StockPiece } from "@/features/mebel/engine";
 import { catalogList } from "./catalogList";
 import type { CatalogOptions } from "./ui/ParamsPanel";
@@ -85,8 +85,11 @@ export function useMebelProject(id: string) {
   // once, not refetched on focus. A cut project lays out without it, so the page
   // keeps showing what was sawn rather than nesting onto its own leftovers.
   const offcutsQuery = useQuery({ queryKey: ["mebel", "offcuts"], queryFn: listOffcuts, staleTime: Infinity, refetchOnWindowFocus: false });
-  const [cutAtLocal, setCutAtLocal] = useState<string | null>(null);
-  const cutAt = cutAtLocal ?? projectQuery.data?.cut_at ?? null;
+  const [cutLocal, setCutLocal] = useState<Pick<MebelProject, "cut_at" | "cut_rules"> | null>(null);
+  const cut = cutLocal ?? projectQuery.data;
+  const cutAt = cut?.cut_at ?? null;
+  // A cut job keeps the workshop rules it was cut by; any other follows the newest.
+  const rules = rulesOf({ cut: cutAt !== null, number: cut?.cut_rules });
   // Labels' QR codes open the project without an account while a workshop link exists.
   const [workshopLinkLocal, setWorkshopLinkLocal] = useState<boolean | null>(null);
   const hasWorkshopLink = workshopLinkLocal ?? projectQuery.data?.has_workshop_link ?? false;
@@ -210,8 +213,8 @@ export function useMebelProject(id: string) {
   const priceBook = priceBookQuery.data ?? EMPTY_PRICE_BOOK;
   // null: the engine cannot read this project at all (a shape no form can make).
   const result: Result | null = useMemo(() => {
-    try { return project ? computeProject(project, priceBook, catalog, stock) : null; } catch { return null; }
-  }, [project, priceBook, catalog, stock]);
+    try { return project ? computeProject(project, priceBook, catalog, stock, rules) : null; } catch { return null; }
+  }, [project, priceBook, catalog, stock, rules]);
 
   // A chosen sheet's real size is in its catalogue name. Laid out without it, the sheet waits for its
   // list; when the list is here and the sheet is not in it, there is nothing to wait for.
@@ -287,9 +290,11 @@ export function useMebelProject(id: string) {
     offcutCount: stock.length,
     refetchOffcuts: offcutsQuery.refetch,
     cutAt,
-    /** "Kesildi" was answered: the mark, and the version it gave the project. */
+    /** The workshop rules the result is drawn by. */
+    rules,
+    /** "Kesildi" was answered: the mark, the rules, and the version it gave the project. */
     noteCut: (cut: MebelProject) => {
-      setCutAtLocal(cut.cut_at ?? new Date().toISOString());
+      setCutLocal({ cut_at: cut.cut_at ?? new Date().toISOString(), cut_rules: cut.cut_rules });
       if (saver?.noteCopy(cut)) show(cut.name, cut.data, false);
       rememberSaved(queryClient, id, cut);
     },

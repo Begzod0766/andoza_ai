@@ -468,3 +468,27 @@ test("narx daftari 650.000 ni olti yuz ellik ming deb o'qiydi", async ({ page, a
   await page.getByRole("button", { name: "Saqlash", exact: true }).click();
   await expect.poll(() => (mebel.priceBook.sheets as { board18?: number } | undefined)?.board18).toBe(650000);
 });
+
+test("yo'naltiruvchi turi saqlanadi, \"Kesildi\" qoida raqamini yuboradi, QR sahifa ham shu o'lchamni ko'rsatadi", async ({ page, api, isMobile }) => {
+  const mebel = await start(page, api);
+  Object.assign(mebel.cabinet("p1"), { drawers: 3 });
+  await page.reload();
+  await expect(width(page)).toBeVisible();
+  await page.getByTestId("section-settings").locator("summary").click();
+  await page.getByLabel("Tortma yo'naltiruvchisi").selectOption({ label: "Rolikli, 11 mm (Hettich)" });
+  await expect(page.getByLabel("Quti shkaf ichidan torroq")).toHaveValue("25");
+  await expect.poll(() => (mebel.rows[0].data.defaults as { slide?: unknown }).slide).toEqual({ type: "roller11", narrower: 25 });
+  await expect(status(page)).toContainText("Saqlandi");
+
+  await page.getByRole("button", { name: "Kesildi", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Kesildi", exact: true }).click();
+  await expect(page.getByTestId("cut-at")).toBeVisible();
+  expect(mebel.rows[0].cut_rules).toBe(2);
+
+  // the drawer's bottom, 600 − 36 − 25 = 539 mm wide, here and on the workshop's phone
+  if (isMobile) await page.getByRole("button", { name: "Natija", exact: true }).click();
+  await expect(page.getByRole("row", { name: /Tortma tagi/ }).first()).toContainText("539");
+  await page.goto("/d/sinov-havola?p=M1-08");
+  await page.getByTestId("workshop-row").filter({ hasText: "Tortma tagi" }).first().click();
+  await expect(page.getByTestId("workshop-part")).toContainText("539 × 500 × 4");
+});

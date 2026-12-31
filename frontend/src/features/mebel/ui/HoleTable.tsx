@@ -5,7 +5,7 @@ import { edgeLabel, faceLabel, formatMm } from "./format";
 import { holeAt, leftEnd } from "./drillLayout";
 
 /** Every hole of a part: kind, face, position (mm from the drawn left and bottom edges, each
- *  named), diameter and depth (0 = through); then its grooves. */
+ *  named), diameter and depth (0 = through); then its grooves and a slide's line. */
 export function HoleTable({ part, print = false }: { part: Part; print?: boolean }) {
   const { t } = useTranslation();
   // tight on a phone: the depth, last in the row, must be on the screen. The long kinds hold a soft
@@ -45,6 +45,13 @@ export function HoleTable({ part, print = false }: { part: Part; print?: boolean
             </td>
           </tr>
         ))}
+        {part.slideLine != null && (
+          <tr data-testid="slide-line-row" className={row}>
+            <td className={cell}>{t("mebel.drill.kinds.slide_line")}</td>
+            <td className={cell}>{faceLabel(part.role, "B")}</td>
+            <td className={cell} colSpan={4}>{t("mebel.drill.slide_line", { from: formatMm(part.slideLine) })}</td>
+          </tr>
+        )}
       </tbody>
     </table>
   );

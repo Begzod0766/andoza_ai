@@ -1,10 +1,12 @@
 import type { CatalogPrices } from './bom'
 import { boardThickness } from './materials'
-import { BOX_BELOW_FRONT, BOX_T, boxEndLength, drawerCount, frontHeights, innerDepth, MIN_BOX_HEIGHT, slideLength } from './rules/drawers'
+import { innerDepth } from './rules/carcass'
+import { BOX_BELOW_FRONT, BOX_T, boxEndLength, boxWidth, drawerCount, frontHeights, MIN_BOX_HEIGHT, slideLength } from './rules/drawers'
 import { doorCount } from './rules/doors'
 import { hingeHeights } from './rules/hinges'
+import { workshopRules, type CabinetSettings } from './rules/workshop'
 import { FACADE_THICKNESS } from './model'
-import type { CabinetSpec, ConstructionDefaults, FurnitureProject, Part, Warning } from './model'
+import type { CabinetSpec, FurnitureProject, Part, Warning } from './model'
 
 export const LIMITS = {
   width: [150, 1200],
@@ -32,7 +34,7 @@ const finite = (v: unknown, min = 0) => typeof v === 'number' && Number.isFinite
  *  cabinet's construction settings, its overrides included. */
 export function validateCabinets(
   p: FurnitureProject,
-  resolve: (cabId: string) => ConstructionDefaults = () => p.defaults,
+  resolve: (cabId: string) => CabinetSettings = () => p.defaults,
 ): { errors: Warning[] } {
   const errors: Warning[] = []
   if (p.cabinets.length > LIMITS.cabinets) errors.push({ code: 'too_many_cabinets', params: { max: LIMITS.cabinets } })
@@ -92,14 +94,13 @@ export function validateCabinets(
       errors.push({ code: 'whole_mm', cabinetId: c.id })
     }
     if (c.width - 2 * t <= 0) errors.push({ code: 'inner_width', cabinetId: c.id })
-    const Dc = d.back.kind === 'hdf_nailed' ? c.depth - d.back.thickness : c.depth
-    const Di = d.back.kind === 'hdf_groove' ? Dc - d.back.grooveOffset - d.back.thickness : Dc
-    if (c.shelves > 0 && Di - d.shelfSetback <= 0) errors.push({ code: 'shelf_depth', cabinetId: c.id })
+    if (c.shelves > 0 && innerDepth(c, d) - d.shelfSetback <= 0) errors.push({ code: 'shelf_depth', cabinetId: c.id })
   }
   return { errors }
 }
 
-/** A single door wider than this pulls its hinges out; a drawer wider than this sags on its slides. */
+/** A single door wider than this pulls its hinges out; a drawer in a cabinet wider than this sags
+ *  (by the first set of rules: since then the box itself is measured, see rules/workshop.ts). */
 const WIDE_DOOR = 600
 const WIDE_DRAWER = 900
 /** The confirmat the drilling is for, mm. Through a box side one goes 34 mm into the end piece,
@@ -111,8 +112,8 @@ const MIN_BOX_END = 2 * (CONFIRMAT_LENGTH - BOX_T) + 2
 const WALL_ROW = 1400
 
 /** What each cabinet's own settings give to worry about; the calculation still stands. */
-export function cabinetWarnings(cabinets: CabinetSpec[], settings: (cabId: string) => ConstructionDefaults, catalog: CatalogPrices = {}): Warning[] {
-  const warnings: Warning[] = []
+export function cabinetWarnings(cabinets: CabinetSpec[], settings: (cabId: string) => CabinetSettings, catalog: CatalogPrices = {}): Warning[] {
+  const warnings: Warning[] = grooveWarnings(cabinets, settings)
   for (const c of cabinets) {
     const d = settings(c.id)
     const fronts = d.facade && d.facade.kind !== 'none'
@@ -126,7 +127,13 @@ export function cabinetWarnings(cabinets: CabinetSpec[], settings: (cabId: strin
       if (end < MIN_BOX_END) {
         warnings.push({ code: 'drawer_narrow', cabinetId: c.id, params: { length: end, screw: CONFIRMAT_LENGTH, short: SHORT_CONFIRMAT } })
       }
-      if (c.width > WIDE_DRAWER) warnings.push({ code: 'drawer_wide', cabinetId: c.id, params: { width: c.width, max: WIDE_DRAWER } })
+      const { wideBox } = workshopRules(d)
+      const box = boxWidth(c, d)
+      if (wideBox == null) {
+        if (c.width > WIDE_DRAWER) warnings.push({ code: 'drawer_wide', cabinetId: c.id, params: { width: c.width, max: WIDE_DRAWER } })
+      } else if (box > wideBox) {
+        warnings.push({ code: 'drawer_bottom_wide', cabinetId: c.id, params: { width: box, max: wideBox } })
+      }
     } else if (fronts && doorCount(c) > 0) {
       const width = Math.floor(c.width / doorCount(c) - d.facade.gap)
       if (width > WIDE_DOOR) warnings.push({ code: 'door_wide', cabinetId: c.id, params: { width, max: WIDE_DOOR } })
@@ -134,6 +141,20 @@ export function cabinetWarnings(cabinets: CabinetSpec[], settings: (cabId: strin
     }
   }
   return [...warnings, ...overlapWarnings(cabinets)]
+}
+
+/** A groove the HDF may not go into: said once for each width and sheet, not for every cabinet. */
+function grooveWarnings(cabinets: CabinetSpec[], settings: (cabId: string) => CabinetSettings): Warning[] {
+  const tight = new Map<string, Warning>()
+  for (const c of cabinets) {
+    const d = settings(c.id)
+    const { groove, groovePlay } = workshopRules(d)
+    const hdf = d.back.thickness
+    if (d.back.kind === 'hdf_groove' && groove < hdf + groovePlay) {
+      tight.set(`${groove}|${hdf}`, { code: 'groove_narrow', params: { groove, hdf, min: hdf + groovePlay } })
+    }
+  }
+  return [...tight.values()]
 }
 
 /** Cabinets standing in one another: each is named once, with the first one it runs into. */

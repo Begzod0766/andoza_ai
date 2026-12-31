@@ -29,9 +29,9 @@ describe('the lowest drawer runs clear of the cabinet bottom', () => {
     expect(low(box, 'y')).toBe(y)
     expect(box.finished.width).toBe(h)
     expect(low(roles(parts, 'drawer_bottom')[2], 'y') - high(roles(parts, 'bottom')[0], 'y')).toBe(10)
-    // its slide is drilled 8 mm above the box's lower edge, so it moves up with the box
+    // its slide is drilled 32 mm above the box's lower edge, so it moves up with the box
     const slides = roles(parts, 'side_left')[0].holes!.filter((o) => o.kind === 'slide').map((o) => o.u)
-    expect(Math.min(...slides)).toBe(y + 8)
+    expect(Math.min(...slides)).toBe(y + 32)
   })
 
   it('a box left lower than 80 mm is reported, and the project still computes', () => {
@@ -93,7 +93,7 @@ describe('MDF door order', () => {
 
 describe('groove for the back', () => {
   const groove: Partial<ConstructionDefaults> = { back: { kind: 'hdf_groove', materialId: null, thickness: 3, grooveDepth: 8, grooveOffset: 16 } }
-  const at = (face: 'A' | 'B') => [{ face, fromBack: 16, width: 3, depth: 8 }]
+  const at = (face: 'A' | 'B') => [{ face, fromBack: 16, width: 4, depth: 8 }]
 
   it('wall cabinet: both sides, the bottom\'s upper face and the top\'s underside', () => {
     const { parts } = run(project([{ type: 'wall' }], groove))
@@ -167,10 +167,10 @@ describe('drawer boxes and hardware', () => {
   })
   it('says when the confirmats from both sides of a narrow box would meet', () => {
     const narrow = (width: number, t: 16 | 18) => run(project([{ width, drawers: 2 }], { board: { materialId: null, thickness: t } })).warnings.filter((w) => w.code === 'drawer_narrow')
-    // 150 − 36 − 25 − 32 = 57 mm between the box sides, 34 mm of screw from each
-    expect(narrow(150, 18)).toEqual([{ code: 'drawer_narrow', cabinetId: 'c1', params: { length: 57, screw: 50, short: 40 } }])
-    expect([162, 163].map((w) => narrow(w, 18).length)).toEqual([1, 0])
-    expect([158, 159].map((w) => narrow(w, 16).length)).toEqual([1, 0])
+    // 150 − 36 − 26 − 32 = 56 mm between the box sides, 34 mm of screw from each
+    expect(narrow(150, 18)).toEqual([{ code: 'drawer_narrow', cabinetId: 'c1', params: { length: 56, screw: 50, short: 40 } }])
+    expect([163, 164].map((w) => narrow(w, 18).length)).toEqual([1, 0])
+    expect([159, 160].map((w) => narrow(w, 16).length)).toEqual([1, 0])
   })
   it('a 16 mm board is what the boxes are cut from: one line, no warning', () => {
     const p = project([{ drawers: 3 }], { board: { materialId: 'b16', thickness: 16 } })
@@ -180,7 +180,7 @@ describe('drawer boxes and hardware', () => {
   })
   it.each([
     ['wall 300 deep', { type: 'wall' }, 8, 27], ['base 560 deep', {}, 14, 27], ['base 400 deep', { depth: 400 }, 12, 27],
-    // three boxes × 4 joints × 2, and 21 nails round each 539 × 500 bottom
+    // three boxes × 4 joints × 2, and 21 nails round each 538 × 500 bottom
     ['base with three drawers', { drawers: 3 }, 14 + 24, 27 + 63],
   ] as const)('%s: %s confirmats and nails in the list are those drilled and nailed', (_n, cab, confirmat, nail) => {
     const r = run(project([cab as Partial<CabinetSpec>]))
@@ -195,11 +195,11 @@ describe('drawer boxes and hardware', () => {
 describe('the bottom under the sides: its confirmats keep clear of the lowest slide', () => {
   const none = { kind: 'none', materialId: null, thickness: 3, grooveDepth: 8, grooveOffset: 16 } as const
   it.each([
-    // slide screws 39, 252 and 465 mm from the front; confirmats stood at 50, 258.5 and 467
-    ['520 deep, 3 mm nailed HDF', { depth: 520 }, {}, [50, 262, 475]],
-    // Ls 550: 39, 277, 515; confirmats stood at 50, 280 and 510
-    ['560 deep, no back', { depth: 560 }, { back: { ...none } }, [50, 287, 505]],
-    // nothing in the way: they stay where they were
+    // slide screws 37 and 261 mm from the front, 45 up the side; confirmats would stand at 50, 258.5 and 467
+    ['520 deep, 3 mm nailed HDF', { depth: 520 }, {}, [50, 251, 467]],
+    ['520 deep, roller slides 21 up the side', { depth: 520 }, { slide: { type: 'roller11', narrower: 25 } }, [50, 251, 467]],
+    // Ls 550: 37, 261 and 389; confirmats at 50, 280 and 510. Nothing in the way: they stay where they were
+    ['560 deep, no back', { depth: 560 }, { back: { ...none } }, [50, 280, 510]],
     ['560 deep, 3 mm nailed HDF', { depth: 560 }, {}, [50, 278.5, 507]],
     ['no drawers', { depth: 520, drawers: 0 }, {}, [50, 258.5, 467]],
   ] as const)('%s', (_n, cab, patch, want) => {
@@ -217,7 +217,7 @@ describe('fronts line up', () => {
   it('door, drawers, door: 2 mm between all of them, tops and bottoms level', () => {
     const at = (x: number) => ({ position: { x, z: 0 } })
     const { parts } = run(project([at(0), { ...at(600), drawers: 3 }, { ...at(1200), drawers: 1 }, at(1800)]))
-    const fronts = parts.filter((p) => p.role === 'door' || p.role === 'drawer_front')
+    const fronts = parts.filter((p) => p.role === 'door' || p.role === 'drawer_front_vertical')
     const byCab = ['c1', 'c2', 'c3', 'c4'].map((id) => fronts.filter((f) => f.cabinetId === id))
     for (const own of byCab) {
       expect(Math.min(...own.map((f) => low(f, 'y')))).toBe(1)
@@ -230,14 +230,16 @@ describe('fronts line up', () => {
 })
 
 describe('wide fronts and overlapping cabinets', () => {
-  it('one door over 600 mm, a drawer over 900 mm', () => {
+  it('one door over 600 mm, a drawer box over 600 mm', () => {
     expect(codes(project([{ width: 600, doors: 1 }]))).toEqual([])
     expect(run(project([{ width: 700, doors: 1 }])).warnings).toContainEqual({ code: 'door_wide', cabinetId: 'c1', params: { width: 698, max: 600 } })
     expect(codes(project([{ width: 1200, doors: 2, shelves: 0 }]))).toEqual([])
     // the door's own width counts: 602 leaves a 600 mm door, 603 one of 601
     expect([601, 602, 603].map((width) => codes(project([{ width, doors: 1 }])))).toEqual([[], [], ['door_wide']])
-    expect(codes(project([{ width: 900, drawers: 2 }]))).toEqual([])
-    expect(run(project([{ width: 1000, drawers: 2 }])).warnings).toContainEqual({ code: 'drawer_wide', cabinetId: 'c1', params: { width: 1000, max: 900 } })
+    // the box: 662 − 36 − 26 = 600
+    expect(codes(project([{ width: 662, drawers: 2 }]))).toEqual([])
+    expect(run(project([{ width: 663, drawers: 2 }])).warnings).toContainEqual({ code: 'drawer_bottom_wide', cabinetId: 'c1', params: { width: 601, max: 600 } })
+    expect(codes(project([{ width: 1000, drawers: 2 }]))).toEqual(['drawer_bottom_wide'])
   })
 
   const at = (x: number, o: Partial<CabinetSpec> = {}) => ({ position: { x, z: 0 }, ...o })

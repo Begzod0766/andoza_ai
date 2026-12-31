@@ -356,7 +356,7 @@ describe('a page older than the server', () => {
   it('cut on another device meanwhile: says so, and takes the mark', async () => {
     open()
     await width()
-    await server.fetch('http://x/api/v1/mebel/projects/p1/cut', { method: 'POST' })
+    server.cut('p1', 2)
     await cut()
     expect(await screen.findByTestId('cut-at')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: t('mebel.offcuts.cut') })).toBeNull()

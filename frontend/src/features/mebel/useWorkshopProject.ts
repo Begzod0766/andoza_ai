@@ -3,7 +3,7 @@ import { useQueries, useQuery } from "@tanstack/react-query";
 import i18n from "@/i18n";
 import { getPublicMebelProject } from "@/lib/api";
 import { ApiError } from "@/lib/api/client";
-import { computeProject, EMPTY_PRICE_BOOK } from "@/features/mebel/engine";
+import { computeProject, EMPTY_PRICE_BOOK, rulesOf } from "@/features/mebel/engine";
 import type { CatalogPrices, FurnitureProject, Part, Result } from "@/features/mebel/engine";
 import { catalogList } from "./catalogList";
 import { openProject } from "./openProject";
@@ -24,7 +24,8 @@ export interface WorkshopProject {
 /**
  * The project a part label's QR opens, read by its workshop token with no
  * account, and its parts recomputed by the same engine as the editor. No
- * price book and no offcut stock: part sizes, bands and holes depend on neither.
+ * price book and no offcut stock: part sizes, bands and holes depend on neither. A cut project is
+ * drawn by the rules it was cut by, as in the editor.
  *
  * `gone` is only a 404 (a wrong or revoked token). A rate limit or a network
  * failure is `error`, which can be retried. A stored project the engine cannot
@@ -60,7 +61,8 @@ export function useWorkshopProject(token: string): WorkshopProject {
     if (!query.data) return null;
     try {
       const project = openProject(query.data.name, query.data.data);
-      const result = computeProject(project, EMPTY_PRICE_BOOK, catalog, []);
+      const rules = rulesOf({ cut: query.data.cut ?? false, number: query.data.cut_rules });
+      const result = computeProject(project, EMPTY_PRICE_BOOK, catalog, [], rules);
       return result.errors.length > 0 ? "bad" : { project, result };
     } catch {
       // A stored project the engine cannot read (missing keys, wrong shapes).

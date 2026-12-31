@@ -70,10 +70,11 @@ def test_a_page_that_sends_no_stamp_saves_as_before(client):
 
 
 @pytest.mark.parametrize("guarded", [False, True])
-def test_the_row_is_locked_while_it_is_compared(client, guarded):
+def test_the_row_is_locked_while_it_is_replaced(client, guarded):
+    """With a stamp or without: a "Kesildi" landing in between would lose the rules it was cut by."""
     _, _, db = _put(client, STORED.isoformat() if guarded else None)
     sql = str(db.execute.await_args_list[0].args[0].compile(dialect=postgresql.dialect()))
-    assert ("FOR UPDATE" in sql) is guarded
+    assert "FOR UPDATE" in sql
 
 
 # --- settings that would leave the editor blank ------------------------------------------------

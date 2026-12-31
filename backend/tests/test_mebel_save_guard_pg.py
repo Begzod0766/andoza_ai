@@ -167,6 +167,23 @@ async def test_kesildi_from_an_older_page_marks_nothing(world):
     assert (await _stored(Session, project_id)).cut_at is not None
 
 
+async def test_a_save_during_kesildi_keeps_the_rules_it_was_cut_by(world):
+    """A page opened before the stamps names none: its save waits for the cut and leaves the number in."""
+    Session, user, project_id, _ = world
+    cut = asyncio.Event()
+
+    async def kesildi() -> None:
+        async with Session() as db:
+            await mebel.cut_project(project_id, CutIn(rules=2), user, db)
+            cut.set()
+            await asyncio.sleep(0.5)
+            await db.commit()
+
+    _, saved = await asyncio.wait_for(asyncio.gather(kesildi(), _save(world, "Eski sahifadan", None, wait=cut)), timeout=20)
+    row = await _stored(Session, project_id)
+    assert (saved, row.name, row.cut_at is not None, row.data["cutRules"]) == ("ok", "Eski sahifadan", True, 2)
+
+
 # --- the guest cleanup -------------------------------------------------------------------------
 
 NOW = datetime(2026, 12, 31, 4, 0, tzinfo=timezone.utc)
