@@ -77,6 +77,31 @@ describe('signing out', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
+  // session-2 of the recheck of PR #700: the access token had run out, and the save of a room left a moment
+  // ago was waiting for a slow refresh. The sign-out gave that up, and the edit was gone without a word.
+  it('waits for a room\'s save too, one waiting for a slow refresh of the session', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    let renewed = false
+    const saved: unknown[] = []
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit = {}) => {
+      if (String(url).endsWith('/auth/refresh')) {
+        await new Promise((r, no) => { setTimeout(r, 3000); init.signal?.addEventListener('abort', () => no(init.signal!.reason as Error)) })
+        renewed = true
+      } else if (init.method === 'PATCH' && renewed) saved.push(JSON.parse(String(init.body)))
+      return new Response('{}', { status: renewed ? 200 : 401, headers: { 'Content-Type': 'application/json' } })
+    }))
+    const save = api.updateRoom('r1', { name: 'Yotoqxona' }).catch(() => {})
+    await later(500)
+    await press()
+    await later(1000)
+    expect(signedOut()).toBe(false)
+    await later(3000)
+    await save
+    expect(saved).toEqual([{ name: 'Yotoqxona' }])
+    expect(signedOut()).toBe(true)
+    vi.unstubAllGlobals()
+  })
+
   // The recheck of 2026-12-31 (accounts-1): the button stayed busy for as long as the browser kept the
   // request open, and the person signed in.
   it('goes on without the server when it never answers, and gives the request up', async () => {

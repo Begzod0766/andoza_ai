@@ -137,10 +137,16 @@ function watchOtherTabs(told: (here: string | undefined, there: string | undefin
 /**
  * Follows a sign-out or another account's sign-in made in another tab: this one still shows the last
  * account's pages, from its cache, while its requests already carry the other's session. It starts
- * over (a reload), as whoever is signed in now. Returns how to stop.
+ * over (a reload), as whoever is signed in now. The old page runs on until the new one is here: what it
+ * asked about the session is given up, or the answer would bring the last account back, in every tab.
+ * Returns how to stop.
  */
 export const followOtherTabs = (reload: () => void = () => window.location.reload()): (() => void) =>
-  watchOtherTabs((here, there) => { if (here && here !== there) reload() })
+  watchOtherTabs((here, there) => {
+    if (!here || here === there) return
+    dropSessionRequests()
+    reload()
+  })
 
 /** Who this browser remembers as signed in, whichever tab wrote it. */
 function rememberedUser(): string | undefined {

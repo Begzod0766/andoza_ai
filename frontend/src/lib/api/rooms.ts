@@ -1,4 +1,5 @@
 import { ApiError, apiClient } from "./client";
+import { saveBegan } from "@/features/mebel/savesUnderWay";
 import { invalidateApartments } from "@/lib/queryClient";
 import type { ServiceFeature } from "@/lib/serviceFeatures";
 import type { RoomType } from "@/lib/roomType";
@@ -408,11 +409,14 @@ export async function updateRoom(
   const body = JSON.stringify(data);
   const small = keepalive && new Blob([body]).size <= KEEPALIVE_MAX_BODY;
   try {
-    const saved = await apiClient<Room>(`/rooms/${roomId}`, {
+    const saving = apiClient<Room>(`/rooms/${roomId}`, {
       method: "PATCH",
       body,
       ...(small ? { keepalive: true } : {}),
     });
+    // A sign-out waits for it: the room's draft on this device goes then.
+    saveBegan({ projectId: `room:${roomId}`, writer: "", done: saving, handOver() {} });
+    const saved = await saving;
     // This tab wrote the room: the studio's copy stamp follows, or its next guarded save would be
     // refused by this tab's own write (a room-type pick, the design reset).
     if (saved?.updated_at) noteOwnRoomWrite(roomId, saved.updated_at);
