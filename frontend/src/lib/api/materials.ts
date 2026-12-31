@@ -88,7 +88,7 @@ export interface MaterialParams {
 
 // ---------- Materials ----------
 
-export async function getMaterials(params: MaterialParams = {}): Promise<Material[]> {
+export async function getMaterials(params: MaterialParams = {}, signal?: AbortSignal): Promise<Material[]> {
   const query = new URLSearchParams(
     Object.fromEntries(
       Object.entries({ studio: true, ...params })
@@ -96,6 +96,6 @@ export async function getMaterials(params: MaterialParams = {}): Promise<Materia
         .map(([k, v]) => [k, String(v)])
     )
   ).toString();
-  const page = await apiClient<MaterialsPage>(`/materials${query ? `?${query}` : ""}`);
+  const page = await apiClient<MaterialsPage>(`/materials${query ? `?${query}` : ""}`, signal ? { signal } : {});
   return page.items;
 }

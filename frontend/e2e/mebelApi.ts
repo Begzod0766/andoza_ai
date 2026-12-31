@@ -53,6 +53,7 @@ export class MebelMock {
       return out(r);
     });
     api.on("POST", "/mebel/projects/:id/workshop-link", () => ({ token: "sinov-havola" }));
+    api.on("GET", "/public/mebel/:token", () => ({ name: this.rows[0].name, data: this.rows[0].data }));
     api.on("GET", "/mebel/offcuts", () => []);
     api.on("GET", "/mebel/price-book", () => this.priceBook);
     api.on("PUT", "/mebel/price-book", ({ body }) => (this.priceBook = body.data as Json));

@@ -9,7 +9,7 @@ import i18n from '@/i18n'
 const catalog: CatalogOptions = {
   ldsp: [{ id: 'l16', name: 'ЛДСП Белый 16x2070x2800' }, { id: 'l25', name: 'ЛДСП 25x2070x2800' }, { id: 'l', name: 'ЛДСП Белый' }],
   hdf: [{ id: 'h25', name: 'ХДФ 2800Х2070Х2.5мм' }, { id: 'h3', name: 'ХДФ белый 3 мм' }],
-  kromka: [{ id: 'k08', name: 'Кромка ПВХ 0.80x22 мм' }, { id: 'k', name: 'Кромка ПВХ 22 мм белая' }],
+  kromka: [{ id: 'k08', name: 'Кромка ПВХ 0.80x22 мм' }, { id: 'k', name: 'Кромка ПВХ 22 мм белая' }, { id: 'kart', name: 'Кромка 15/1 Дуб' }],
   mdf: [{ id: 'm16', name: 'МДФ ЛАМ 16x2070x2800' }],
 }
 
@@ -77,6 +77,13 @@ describe('ParamsPanel thicknesses', () => {
     expect(hints()).toBe(0)
     choose('mebel-edge-visible-mat', 'k')
     expect(hints()).toBe(1)
+  })
+
+  it('an article number with a slash sets no band thickness: the same hint', () => {
+    mount()
+    choose('mebel-edge-visible-mat', 'kart')
+    expect(now.defaults.edge.visible).toMatchObject({ materialId: 'kart', thickness: 2 })
+    expect(screen.queryAllByText(i18n.t('mebel.no_thickness_in_name'))).toHaveLength(1)
   })
 
   it('says when the chosen name gives no sheet size: the layout is on the one set here', () => {

@@ -8,7 +8,8 @@ import { holeAt, leftEnd } from "./drillLayout";
  *  named), diameter and depth (0 = through); then its grooves. */
 export function HoleTable({ part, print = false }: { part: Part; print?: boolean }) {
   const { t } = useTranslation();
-  // tight on a phone: the depth, last in the row, must be on the screen
+  // tight on a phone: the depth, last in the row, must be on the screen. The long kinds hold a soft
+  // hyphen (\u00ad in the locales), at which they break only where the row does not fit.
   const cell = print ? "border border-black px-2 py-1" : "px-0.5 py-1.5 sm:px-2";
   const row = print ? "" : "border-t border-line";
   const from = (code: "L1" | "W1" | "W2") => t("mebel.drill.from_edge", { edge: edgeLabel(part.role, code) });

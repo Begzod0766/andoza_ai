@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -113,6 +113,50 @@ describe('a project with a chosen sheet', () => {
     mount(choose)
     expect(await screen.findByText(t('mebel.sync.catalog_failed'), { exact: false })).toBeInTheDocument()
     expect(await cutButton()).toBeDisabled()
+  })
+})
+
+describe('a catalogue request that never gets an answer', () => {
+  /** The categories whose requests are lost on the way, and every one asked for. */
+  let lost: string[] = []
+  let asked: string[] = []
+  beforeEach(async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    // the app's own setting (lib/queryClient): one more try by itself
+    client = new QueryClient({ defaultOptions: { queries: { retry: 1 } } })
+    asked = []
+    const { getCatalogMaterials } = await vi.importActual<typeof api>('@/lib/api')
+    vi.mocked(api.getCatalogMaterials).mockImplementation(getCatalogMaterials)
+    vi.stubGlobal('fetch', vi.fn((url: string) => {
+      const category = new URL(url).searchParams.get('category') ?? ''
+      asked.push(category)
+      return lost.includes(category) ? new Promise(() => {}) : Promise.resolve(Response.json({ items: LISTS[category] ?? [], total: 1 }))
+    }))
+  })
+  afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals() })
+  const pass = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms) })
+
+  it('counts as failed after a while, and "Qayta urinish" asks again', async () => {
+    lost = ['hdf']
+    mount()
+    await waitFor(() => expect(screen.getByRole('banner')).toHaveTextContent(t('mebel.sync.catalog_loading')))
+    await pass(45_000)
+    const why = screen.getByText(t('mebel.sync.catalog_failed'), { exact: false })
+    expect(await cutButton()).toBeDisabled()
+    lost = []
+    fireEvent.click(within(why).getByRole('button', { name: t('mebel.retry') }))
+    await waitFor(async () => expect(await cutButton()).toBeEnabled())
+    expect(await pdf()).not.toHaveAttribute('aria-disabled')
+  })
+
+  it('is asked again by itself once, so a connection that came back needs no click', async () => {
+    lost = ['hdf']
+    mount()
+    await waitFor(() => expect(asked).toContain('hdf'))
+    lost = []
+    await pass(22_000)
+    await waitFor(async () => expect(await cutButton()).toBeEnabled())
+    expect(asked.filter((c) => c === 'hdf')).toHaveLength(2)
   })
 })
 
