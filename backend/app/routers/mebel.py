@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 import structlog
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy import func, select, update
-from sqlalchemy.orm.attributes import set_committed_value
+from sqlalchemy.orm.attributes import flag_modified, set_committed_value
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from app.api.v1.deps import CurrentUser, DbSession, registered_user
@@ -34,8 +34,11 @@ public_router = APIRouter(prefix="/public/mebel", tags=["mebel"])
 
 def _stored(data) -> dict:
     """The project JSON as saved. A cabinet on "auto" doors keeps no `doors` key: the
-    frontend reads a stored null as a door count, not as auto."""
+    frontend reads a stored null as a door count, not as auto. Nor is a sheet size that
+    was not sent stored as null: the editor cannot open on one."""
     out = data.model_dump(mode="json")
+    if out["defaults"].get("sheet") is None:
+        out["defaults"].pop("sheet", None)
     for cab in out.get("cabinets", []):
         for key in ("doors", "drawers"):
             if cab.get(key) is None:
@@ -43,8 +46,16 @@ def _stored(data) -> dict:
     return out
 
 
-async def _own_project(db, user, project_id: uuid_module.UUID) -> FurnitureProject:
-    row = (await db.execute(select(FurnitureProject).where(FurnitureProject.id == project_id))).scalar_one_or_none()
+def _utc(stamp: datetime) -> datetime:
+    return stamp if stamp.tzinfo is not None else stamp.replace(tzinfo=timezone.utc)
+
+
+async def _own_project(db, user, project_id: uuid_module.UUID, *, for_update: bool = False) -> FurnitureProject:
+    query = select(FurnitureProject).where(FurnitureProject.id == project_id)
+    if for_update:
+        # A save that waited for another one must compare its stamp with the row as that one left it.
+        query = query.with_for_update().execution_options(populate_existing=True)
+    row = (await db.execute(query)).scalar_one_or_none()
     # Someone else's project is "not found", so ids cannot be probed.
     if row is None or row.user_id != user.id:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Loyiha topilmadi")
@@ -84,7 +95,13 @@ async def get_project(project_id: uuid_module.UUID, current_user: CurrentUser, d
 async def update_project(
     project_id: uuid_module.UUID, body: ProjectIn, current_user: CurrentUser, db: DbSession,
 ) -> FurnitureProject:
-    row = await _own_project(db, current_user, project_id)
+    row = await _own_project(db, current_user, project_id, for_update=body.expected_updated_at is not None)
+    if body.expected_updated_at is not None and _utc(body.expected_updated_at) != _utc(row.updated_at):
+        # Saved on another device or in another tab since this one read it (as PATCH /rooms/{id}).
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Loyiha boshqa joyda o'zgartirilgan. Saqlashdan oldin qayta yuklang.",
+        )
     row.name = body.name
     row.data = _stored(body.data)
     row.schema_version = body.data.schemaVersion
@@ -125,7 +142,9 @@ async def create_workshop_link(project_id: uuid_module.UUID, current_user: Annot
     written = await db.execute(
         update(FurnitureProject)
         .where(FurnitureProject.id == row.id, FurnitureProject.workshop_token.is_(None))
-        .values(workshop_token=token)
+        # updated_at is written back as it was (onupdate would move it): a link is not an edit, and
+        # the editor's next save names the stamp it read.
+        .values(workshop_token=token, updated_at=FurnitureProject.updated_at)
         .execution_options(synchronize_session=False)
     )
     if written.rowcount == 0:
@@ -146,6 +165,7 @@ async def revoke_workshop_link(project_id: uuid_module.UUID, current_user: Curre
     row = await _own_project(db, current_user, project_id)
     if row.workshop_token:
         row.workshop_token = None
+        flag_modified(row, "updated_at")  # kept as it was, as in create_workshop_link
         await db.flush()
         log.info("mebel_workshop_link_revoked", project_id=str(project_id))
     return Response(status_code=status.HTTP_204_NO_CONTENT)

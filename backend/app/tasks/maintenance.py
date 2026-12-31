@@ -1,7 +1,8 @@
 """Periodic housekeeping run by Celery beat (celery_app.beat_schedule).
 
 cleanup_stale_guests — guest accounts (spec 2026-11-20 mehmon rejimi) that
-nobody uses any more: a guest with no live room idle GUEST_CLEANUP_EMPTY_DAYS
+nobody uses any more: a guest with no work (no live room, and nothing of the
+/mebel workshop: project, offcut or price book) idle GUEST_CLEANUP_EMPTY_DAYS
 (14), any guest idle GUEST_CLEANUP_IDLE_DAYS (100; longer than the 90-day guest
 refresh token, so a guest that can still come back is never deleted). Idle =
 coalesce(last_seen_at, created_at). Deleted through account_deletion, so the
@@ -19,6 +20,9 @@ from sqlalchemy import Select, and_, exists, func, or_, select
 from app.config import settings
 from app.database import _run_after_commit_hooks
 from app.models.apartment import Apartment
+from app.models.furniture_project import FurnitureProject
+from app.models.mebel_offcut import MebelOffcut
+from app.models.price_book import PriceBook
 from app.models.room import Room
 from app.models.user import User
 from celery_app import app
@@ -55,10 +59,16 @@ def _stale_condition(now: datetime):
         .join(Apartment, Room.apartment_id == Apartment.id)
         .where(Apartment.user_id == User.id, Room.deleted == False)  # noqa: E712
     )
+    # /mebel is open to guests and needs no room: its projects, offcuts and prices go with the
+    # account (ON DELETE CASCADE), so a guest who has any is not empty.
+    furniture = or_(*(
+        exists(select(model.user_id).where(model.user_id == User.id))
+        for model in (FurnitureProject, MebelOffcut, PriceBook)
+    ))
     return and_(
         User.is_guest == True,  # noqa: E712
         or_(
-            and_(idle < now - timedelta(days=settings.GUEST_CLEANUP_EMPTY_DAYS), ~live_room),
+            and_(idle < now - timedelta(days=settings.GUEST_CLEANUP_EMPTY_DAYS), ~live_room, ~furniture),
             idle < now - timedelta(days=settings.GUEST_CLEANUP_IDLE_DAYS),
         ),
     )
