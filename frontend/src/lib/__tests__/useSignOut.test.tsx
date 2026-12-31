@@ -77,6 +77,24 @@ describe('signing out', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
+  // The recheck of 2026-12-31 (accounts-1): the button stayed busy for as long as the browser kept the
+  // request open, and the person signed in.
+  it('goes on without the server when it never answers, and gives the request up', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    vi.mocked(api.logoutApi).mockReturnValue(new Promise(() => {}))
+    await press()
+    await later(2000)
+    expect(screen.getByText('out')).toHaveAttribute('aria-busy', 'true')
+    await later(6000)
+    expect(screen.getByText('kirish')).toBeInTheDocument()
+    expect(signedOut()).toBe(true)
+    // Answered late, it would take the next person's session with it.
+    expect(vi.mocked(api.logoutApi).mock.calls[0][0]?.aborted).toBe(true)
+    act(() => useAuthStore.getState().setAuthenticated({ id: 'u2', name: 'B' } as AuthUser))
+    await act(() => router.navigate('/'))
+    expect(screen.getByText('out')).toHaveAttribute('aria-busy', 'false')
+  })
+
   // The second review of 2026-12-31 (wholeapp-2): each press waited for the save on its own.
   describe('pressed again during that wait', () => {
     let land: () => void

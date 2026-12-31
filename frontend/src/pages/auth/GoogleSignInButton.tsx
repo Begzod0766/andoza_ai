@@ -70,9 +70,12 @@ function loadGis(): Promise<GisId> {
 }
 
 export default function GoogleSignInButton({
+  onStart,
   onCredential,
   theme = "day",
 }: {
+  /** Pressed: Google's window opens. */
+  onStart?: () => void;
   onCredential: (idToken: string) => void;
   theme?: "day" | "night";
 }) {
@@ -83,6 +86,8 @@ export default function GoogleSignInButton({
   // always calls the latest handler without re-initialising.
   const onCredentialRef = useRef(onCredential);
   onCredentialRef.current = onCredential;
+  const onStartRef = useRef(onStart);
+  onStartRef.current = onStart;
 
   useEffect(() => {
     let cancelled = false;
@@ -103,6 +108,7 @@ export default function GoogleSignInButton({
           size: "large",
           shape: "pill",
           text: "continue_with",
+          click_listener: () => onStartRef.current?.(),
           locale: currentLanguage(),
           width: Math.min(400, Math.max(200, containerRef.current.offsetWidth || 320)),
         });

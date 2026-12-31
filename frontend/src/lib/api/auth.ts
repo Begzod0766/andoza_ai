@@ -1,4 +1,4 @@
-import { apiClient, BASE_URL, languageHeaders, tryRefresh } from "./client";
+import { apiClient, BASE_URL, dropSessionRequests, languageHeaders, sessionSignal, tryRefresh } from "./client";
 import { currentLanguage, type Language } from "@/i18n";
 
 // ---------- Auth types ----------
@@ -41,11 +41,17 @@ export async function requestOTP(phone: string): Promise<{ message: string }> {
   });
 }
 
+/** Every way to sign in. What is still asked about the session before is given up first, and once more at
+ *  the end: another request may have begun a refresh meanwhile, with the former cookies. */
+async function signIn(path: string, data: unknown): Promise<LoginResponse> {
+  dropSessionRequests();
+  const answer = await apiClient<LoginResponse>(path, { method: "POST", body: JSON.stringify(data) });
+  dropSessionRequests();
+  return answer;
+}
+
 export async function verifyOTP(phone: string, code: string): Promise<LoginResponse> {
-  return apiClient<LoginResponse>("/auth/otp/verify", {
-    method: "POST",
-    body: JSON.stringify({ phone, code }),
-  });
+  return signIn("/auth/otp/verify", { phone, code });
 }
 
 /** Save account settings (today: the interface language). Answers the updated user.
@@ -77,9 +83,11 @@ export async function getMe(): Promise<AuthUser> {
  *  gone (an expired access token is refreshed once first). Unlike getMe it
  *  never sends the browser to /login: it runs on every page load, public
  *  pages included. A network failure throws, so a caller can keep what it
- *  had rather than sign the user out for being offline. */
+ *  had rather than sign the user out for being offline; so does a sign-in or
+ *  sign-out before the answer, which is about whoever was here then. */
 export async function checkSession(): Promise<AuthUser | null> {
-  const me = () => fetch(`${BASE_URL}/auth/me`, { credentials: "include", headers: languageHeaders() });
+  const signal = sessionSignal();
+  const me = () => fetch(`${BASE_URL}/auth/me`, { credentials: "include", headers: languageHeaders(), signal });
   let response = await me();
   if (response.status === 401) {
     if (!(await tryRefresh())) return null;
@@ -90,33 +98,24 @@ export async function checkSession(): Promise<AuthUser | null> {
   return (await response.json()) as AuthUser;
 }
 
-export async function logoutApi(): Promise<void> {
-  await apiClient<void>("/auth/logout", { method: "POST" });
+export async function logoutApi(signal?: AbortSignal): Promise<void> {
+  await apiClient<void>("/auth/logout", { method: "POST", signal });
 }
 
 export async function registerUser(data: RegisterData): Promise<LoginResponse> {
-  return apiClient<LoginResponse>("/auth/register", {
-    method: "POST",
-    // The new account starts in the language the visitor is browsing in.
-    body: JSON.stringify({ ...data, language: currentLanguage() }),
-  });
+  // The new account starts in the language the visitor is browsing in.
+  return signIn("/auth/register", { ...data, language: currentLanguage() });
 }
 
 export async function loginWithPassword(data: LoginData): Promise<LoginResponse> {
-  return apiClient<LoginResponse>("/auth/login", {
-    method: "POST",
-    body: JSON.stringify(data),
-  });
+  return signIn("/auth/login", data);
 }
 
 /** Sign in (or sign up, on first use) with a Google ID token — the
  *  `credential` Google Identity Services hands the page. Answers exactly like
  *  loginWithPassword: auth cookies set, the user in the body. */
 export async function loginWithGoogle(idToken: string): Promise<LoginResponse> {
-  return apiClient<LoginResponse>("/auth/google", {
-    method: "POST",
-    body: JSON.stringify({ id_token: idToken, language: currentLanguage() }),
-  });
+  return signIn("/auth/google", { id_token: idToken, language: currentLanguage() });
 }
 
 /** Permanently delete the signed-in account and its data. Phone-code accounts
