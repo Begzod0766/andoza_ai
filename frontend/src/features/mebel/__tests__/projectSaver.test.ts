@@ -3,7 +3,7 @@ import { newProject, type FurnitureProject } from '@/features/mebel/engine'
 import { FakeMebelServer } from '@/pages/mebel/fakeMebelServer'
 import { getMebelProject } from '@/lib/api'
 import { createProjectSaver, type ProjectSaver } from '../projectSaver'
-import { saveSettled } from '../savesUnderWay'
+import { saveSettled, saveUnderWay } from '../savesUnderWay'
 import { clearMebelDraft, clearMebelDrafts, readMebelDraft, readMebelDrafts, writeMebelDraft } from '../projectDraft'
 import { stillSignedIn, useAuthStore, type AuthUser } from '@/store/authStore'
 
@@ -60,6 +60,28 @@ describe('projectSaver', () => {
     await tick(1000)
     expect(server.width('p1')).toBe(710)
     expect(readMebelDraft('u1', 'p1')).toBeNull()
+  })
+
+  it('handed over during a save, it sends nothing more, and saveNow is true only if that save landed', async () => {
+    for (const lands of [false, true]) {
+      let release = (_: Response | undefined) => {}
+      server.intercept = (m) => (m === 'PUT' ? new Promise((r) => { release = r }) : undefined)
+      saver.edit(wide(lands ? 720 : 700), true)
+      const done = saver.saveNow()
+      await tick(10)
+      const { writer } = readMebelDraft('u1', 'p1')!
+      const before = puts()
+      saveUnderWay('p1', writer)!.handOver()
+      release(lands ? undefined : answer(500))
+      expect(await done).toBe(lands)
+      saver.stop()
+      await tick(120_000)
+      expect(puts()).toBe(before)
+      localStorage.clear()
+      saver = createProjectSaver({ id: 'p1', userId: 'u1', copy: await getMebelProject('p1'), onSaved: () => {}, onLeftUnsaved: onLeft })
+      saver.start()
+    }
+    expect(onLeft).not.toHaveBeenCalled()
   })
 
   it('saveNow is true only when the server holds what is shown', async () => {

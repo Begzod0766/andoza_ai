@@ -2,23 +2,26 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { newProject, type FurnitureProject } from '@/features/mebel/engine'
 import { FakeMebelServer } from '@/pages/mebel/fakeMebelServer'
 import { getMebelProject, type MebelProject } from '@/lib/api'
-import { isOwnWork, sameProject } from '../openProject'
+import { dropEdits, editsLeft } from '../leftEdits'
+import { sameProject } from '../openProject'
 import { createProjectSaver, isNewer, type ProjectSaver } from '../projectSaver'
-import { clearMebelDraft, readMebelDrafts, type MebelDraft } from '../projectDraft'
+import { readMebelDrafts, type MebelDraft } from '../projectDraft'
 import { saveUnderWay } from '../savesUnderWay'
 
 /*
  * One page and one other device at random: sizes typed and put back, the server asked for its version,
  * saves from the other device (new sizes, and the former one put back), slow, lost and hanging requests,
- * the project left and opened again with its saves still on their way, the page killed and its edits
- * restored, the question answered at any moment. Whatever the order:
+ * "Kesildi" and the labels pressed at any moment, the project left and opened again with its saves still
+ * on their way, twice in a row too with the page in between unable to save, answers that come long after,
+ * the page killed and its edits restored, the question answered at any moment. Whatever the order:
  *
  * 1. "saved" means the version the page goes by holds what the page shows;
  * 2. nothing the other device saved is replaced before the person has seen it;
  * 3. the question is never open while a save of this page is on its way;
  * 4. when it is quiet again the page and the server hold the same;
  * 5. the page never goes back to an older size of the person's own by itself, and a project opened again
- *    shows or offers the last one.
+ *    shows or offers the last one, and goes on offering it until it is answered;
+ * 6. "Kesildi" and the labels go on only with the project that was on screen as they were pressed.
  *
  * More of them by hand: `VITE_MEBEL_RUNS=20000 npx vitest run projectSaver.random`, from a seed on
  * with VITE_MEBEL_SEED. A failure names its seed.
@@ -80,6 +83,10 @@ async function run(seed: number) {
   }
 
   let quiet = false
+  /** How many of the next saves are long on their way: the project is opened again before they land. */
+  let late = 0
+  /** The connection is down: what is sent now fails, what is on its way goes on. */
+  let down = false
   let life = 0
   /** The life of the page whose request the server is answering. */
   let landing = 0
@@ -90,14 +97,23 @@ async function run(seed: number) {
     const mine = life
     const put = init.method === 'PUT' ? { width: widthOf(JSON.parse(String(init.body)) as { data: FurnitureProject }) } : null
     if (put) sent.push(put)
+    if (down) throw new TypeError('Failed to fetch')
     const slow = () => sleep(quiet ? 10 : chance(0.7) ? rnd() * 400 : rnd() * 12_000)
     const fate = quiet || chance(0.75) ? 'ok' : chance(0.4) ? 'lost' : chance(0.7) ? 'unanswered' : 'hangs'
+    const long = put && late > 0 && !quiet
+    if (long) late -= 1
     const trip = async () => {
-      await (fate === 'hangs' ? sleep(rnd() * 60_000) : slow())
+      await (long ? sleep(5000 + rnd() * 22_000) : fate === 'hangs' ? sleep(rnd() * 60_000) : slow())
       if (fate === 'lost') throw new TypeError('Failed to fetch')
       landing = mine
       const answered = await server.fetch(input, init)
-      await slow()
+      if (answered.ok && init.method === 'POST') {
+        const before = last()
+        history.push({ ...before, at: row().updated_at })
+        row().cut_at = null // another time it is pressed for another layout
+        say(`  server: ${before.width} marked as cut`)
+      }
+      await (put && chance(0.15) ? sleep(rnd() * 28_000) : slow())
       if (fate === 'unanswered') throw new TypeError('Failed to fetch')
       if (put && answered.ok && mine === life) sent = sent.slice(sent.indexOf(put) + 1)
       return answered
@@ -118,11 +134,15 @@ async function run(seed: number) {
   let mine = 0
   /** The project was left, and is not open again yet. */
   let away = false
-  /** The newest answer to a save in this browser's memory (rememberSaved). */
+  /** The newest copy in this browser's memory: read, or the answer to a save (rememberSaved). */
   let remembered: MebelProject | null = null
+  /** The edits offered to the person, until they answer. */
+  let offered: MebelDraft | null = null
   /** The server's copy they kept when they dropped their own edits. The dropped save may land late all
    *  the same: whoever puts that copy back then replaces nothing they have not seen. */
   let chosen: number | null = null
+  /** The project on each page's screen, a new object with every change of it. */
+  const screens = new WeakMap<ProjectSaver, object>()
   let typed = 1000
   let others = 5000
 
@@ -135,7 +155,7 @@ async function run(seed: number) {
     const slice = quiet ? 1000 : 50
     for (let left = ms; left > 0; left -= slice) { await vi.advanceTimersByTimeAsync(Math.min(slice, left)); check() }
   }
-  const type = (w: number) => { say(`type ${w}`); shown = mine = w; saver.edit(wide(w), w > 100) }
+  const type = (w: number) => { say(`type ${w}`); shown = mine = w; screens.set(saver, {}); saver.edit(wide(w), w > 100) }
   const elsewhere = () => {
     const before = last()
     // The former size put back; one this page had sent and never heard of cannot be told from its own.
@@ -149,7 +169,7 @@ async function run(seed: number) {
   const readAgain = () => {
     const from = saver
     getMebelProject('p1').then((now) => {
-      if (saver === from && !away && saver.noteCopy(now)) { shown = widthOf(now); see(now.updated_at); say(`shown: ${shown}`) }
+      if (saver === from && !away && saver.noteCopy(now)) { shown = widthOf(now); screens.set(saver, {}); see(now.updated_at); say(`shown: ${shown}`) }
     }, () => {})
   }
   const answer = () => {
@@ -159,20 +179,43 @@ async function run(seed: number) {
     if (chance(0.5)) { say('answer: mine'); saver.keepMine(); return }
     say(`answer: theirs, ${widthOf(theirs)}`)
     shown = mine = widthOf(saver.takeTheirs()!)
+    screens.set(saver, {})
     readAgain()
   }
   const ask = () => { say('ask the server'); void saver.isCurrent().catch(() => {}) }
 
   /** As useMebelProject's onSaved: whichever page's save it was, the open one hears of it. */
   const saved = (copy?: MebelProject) => {
-    if (!copy) return
+    if (!copy || (remembered && isNewer(remembered.updated_at, copy.updated_at ?? null))) return
     remembered = copy
-    if (!saver.noteCopy(copy)) return
-    const own = at(copy.updated_at)!.own // or the other device's, met by a page left behind
-    if (own && widthOf(copy) !== mine) broken ??= `${widthOf(copy)}, an earlier size, came on screen by itself in place of ${mine}`
-    shown = mine = widthOf(copy)
-    see(copy.updated_at)
-    say(`shown: ${shown}`)
+    if (saver.noteCopy(copy)) {
+      const own = at(copy.updated_at)!.own // or the other device's, met by a page left behind
+      if (own && !offered && widthOf(copy) !== mine) broken ??= `${widthOf(copy)}, an earlier size, came on screen by itself in place of ${mine}`
+      shown = widthOf(copy)
+      screens.set(saver, {})
+      if (!offered) mine = shown
+      see(copy.updated_at)
+      say(`shown: ${shown}`)
+    }
+    if (offered && sameProject(offered, copy)) {
+      if (shown !== widthOf(offered)) broken ??= `the question about ${widthOf(offered)} went away by itself, with ${shown} on screen`
+      dropEdits(offered)
+      offered = null
+    }
+  }
+
+  /** "Kesildi" (`cut`) or the labels, as MebelProjectPage does them. */
+  const press = async (cut: boolean) => {
+    if (shown <= 100) return // neither can be pressed then
+    const [from, asked] = [saver, shown]
+    say(`press ${cut ? 'Kesildi' : 'labels'} with ${asked}`)
+    const screen = screens.get(from)
+    if (!(await from.saveNow()) || !(await from.isCurrent().catch(() => false)) || screens.get(from) !== screen) return
+    const holds = at(from.version())?.width
+    if (holds !== asked) broken ??= `goes on with ${asked}, the server's copy has ${holds}`
+    if (!cut) return
+    const done = await net('http://x/api/v1/mebel/projects/p1/cut', { method: 'POST', body: JSON.stringify({ expected_updated_at: from.version() }) }).catch(() => null)
+    if (done?.ok) saved(await done.json() as MebelProject)
   }
 
   /** `again`: in the same browser, by a page that went by that version. */
@@ -188,6 +231,7 @@ async function run(seed: number) {
     copy = copy as MebelProject
     const memory = remembered as MebelProject | null
     if (memory && isNewer(memory.updated_at, copy.updated_at ?? null)) copy = memory
+    remembered = copy
     const name = rnd()
     pages.push(name.toString(36).slice(2))
     vi.spyOn(Math, 'random').mockReturnValueOnce(name)
@@ -199,39 +243,36 @@ async function run(seed: number) {
     const news = (!read.own || read.late) && copy.updated_at !== again?.from
     see(copy.updated_at)
     say(`open: ${shown}`)
-    // as useMebelProject: a page left with its save on its way is gone on from; of the other drafts one
-    // the server has after all goes, and the newest is offered
     const drafts = readMebelDrafts('u1', 'p1')
-    const goesOn = (d: MebelDraft) => onTheWay(d.writer) && (d.baseUpdatedAt === copy!.updated_at || isOwnWork(copy!, d.known))
-    const known = drafts.filter((d) => sameProject(d, copy!) && !goesOn(d))
-    known.forEach((d) => clearMebelDraft('u1', 'p1', d.writer))
-    const left = drafts.find((d) => !known.includes(d))
+    const left = editsLeft('u1', 'p1', copy)
     if (again && !news && shown !== mine && !drafts.some((d) => widthOf(d) === mine)) fail(`opened again with ${shown}, ${mine} is lost`)
     away = false
-    mine = left ? widthOf(left) : shown
+    mine = left ? widthOf(left.draft) : shown
     if (!left) return
-    if (goesOn(left)) {
-      say(`go on from ${widthOf(left)}`)
-      saver.takeOver(left)
-      type(widthOf(left))
+    if (left.goOn) {
+      say(`go on from ${widthOf(left.draft)}`)
+      saver.takeOver(left.draft)
+      type(widthOf(left.draft))
       return
     }
-    await wait(rnd() * 3000)
+    offered = left.draft
+    say(`offered: ${widthOf(offered)}`)
+    await wait(chance(0.8) ? rnd() * 3000 : rnd() * 20_000)
     if (chance(0.3)) elsewhere()
     await wait(rnd() * 1000)
-    if (remembered && sameProject(left, remembered)) { clearMebelDraft('u1', 'p1', left.writer); return }
+    if (!offered) return
+    offered = null
     if (chance(0.25)) {
       say('drop the draft')
-      if (onTheWay(left.writer)) saveUnderWay('p1', left.writer)?.handOver()
-      clearMebelDraft('u1', 'p1', left.writer)
+      saver.drop(left.draft)
       chosen = mine = shown
       if (last().width === chosen) last().seen = true
       readAgain()
       return
     }
-    say(`restore ${widthOf(left)}`)
-    saver.takeOver(left)
-    type(widthOf(left))
+    say(`restore ${widthOf(left.draft)}`)
+    saver.takeOver(left.draft)
+    type(widthOf(left.draft))
   }
   /** The phone kills the browser: the last event, then no answer and no timer reaches the page. */
   const kill = () => {
@@ -250,14 +291,22 @@ async function run(seed: number) {
   const putBack = () => type(at(saver.version())!.width)
   /** To the list and back, within one browser: what was sent goes on. */
   const leave = async () => {
-    if (chance(0.6)) { type((typed += 1)); await wait(rnd() * 2000) }
+    late = chance(0.5) ? 1 : 0
+    if (chance(0.7)) { type((typed += 1)); await wait(rnd() * 2000) }
+    if (chance(0.3)) void press(chance(0.5))
     if (chance(0.6)) putBack()
-    say('left')
-    saver.stop()
-    away = true
-    mine = shown
-    await wait(chance(0.7) ? rnd() * 500 : rnd() * 8000)
-    await open({ from: saver.version() })
+    for (let more = true; more; more = chance(0.35)) {
+      down = chance(0.3)
+      if (down) { say('the connection is down'); await wait(rnd() * 2000) }
+      say('left')
+      saver.stop()
+      away = true
+      mine = shown
+      await wait(chance(0.7) ? rnd() * 500 : rnd() * 8000)
+      down = false
+      await open({ from: saver.version() })
+      if (chance(0.3)) await wait(rnd() * 1500)
+    }
   }
 
   await open()
@@ -265,6 +314,7 @@ async function run(seed: number) {
     const r = rnd()
     if (r < 0.35) type((typed += 1))
     else if (r < 0.4) type(1 + Math.floor(rnd() * 99))
+    else if (r < 0.45) void press(chance(0.5))
     else if (r < 0.6) ask()
     else if (r < 0.8) elsewhere()
     else if (r < 0.86) { kill(); await wait(chance(0.5) ? 100 : rnd() * 5000); await open() }
