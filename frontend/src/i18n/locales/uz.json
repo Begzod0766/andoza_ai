@@ -4747,6 +4747,46 @@
       "holes": "Teshiklar",
       "save_first": "Loyiha saqlanmagan — internetni tekshirib, qayta urinib ko'ring. Yorliqlar faqat saqlangan loyihadan chop etiladi.",
       "broken": "Bu loyiha ma'lumotida xato bor. Loyiha egasiga ayting — u loyihani tuzatib, yorliqlarni qayta chop etsin."
+    },
+    "sync": {
+      "error": "Saqlanmadi, yana urinib ko'riladi",
+      "offline": "Internet yo'q, saqlanmadi",
+      "refused": "Server saqlamadi",
+      "gone": "Loyiha o'chirilgan, saqlanmaydi",
+      "conflict": "Boshqa joyda o'zgartirilgan",
+      "conflict_title": "Bu loyiha boshqa joyda o'zgartirildi",
+      "conflict_text": "U boshqa qurilma yoki oynada saqlangan. Sizning o'zgarishlaringiz hali shu yerda. Qaysi nusxa qolsin?",
+      "conflict_text_unedited": "U boshqa qurilma yoki oynada saqlangan, bu yerda esa undan oldingi nusxa ochiq. Qaysi nusxa qolsin?",
+      "conflict_theirs": "Boshqa nusxani ochish",
+      "conflict_mine": "Mening nusxamni saqlash (ustiga yozish)",
+      "draft_title": "Saqlanmagan o'zgarishlar topildi",
+      "draft_text": "Bu qurilmada {{time}} dagi o'zgarishlar serverga yetib bormagan. Tiklaysizmi?",
+      "draft_title_changed": "Bu qurilmada boshqa nusxa bor",
+      "draft_text_changed": "Bu qurilmada {{time}} dagi nusxa qolgan, loyiha esa undan keyin saqlangan. Tiklasangiz, keyingi o'zgarishlar ustiga yoziladi.",
+      "draft_restore": "Tiklash",
+      "draft_discard": "Serverdagi nusxani qoldirish",
+      "leave_title": "O'zgarishlar saqlanmagan",
+      "leave_kept": "Ular serverga yetib bormadi, lekin shu qurilmada turibdi: loyihani qayta ochsangiz, tiklash taklif qilinadi.",
+      "leave_lost": "Ular serverga yetib bormadi. Chiqsangiz, yo'qoladi.",
+      "leave_stay": "Qolish",
+      "leave_go": "Chiqish",
+      "left_unsaved": "\"{{name}}\" saqlanmadi",
+      "left_unsaved_text": "O'zgarishlar shu qurilmada qoldi. Loyihani qayta oching.",
+      "signout_title": "Saqlanmagan mebel loyihasi bor",
+      "signout_text": "{{names}}: oxirgi o'zgarishlar serverga yetib borgani noma'lum. Hisobdan chiqsangiz, ular shu qurilmadan o'chiriladi.",
+      "open_failed": "Loyihani yuklab bo'lmadi. Internetni tekshirib, qayta urinib ko'ring.",
+      "old_copy": "Yuklab bo'lmadi: {{time}} dagi nusxa ochiq",
+      "not_found": "Loyiha topilmadi: o'chirilgan yoki boshqa hisobda.",
+      "broken": "Loyiha ma'lumoti buzilgan, uni ochib bo'lmadi.",
+      "cut_save_first": "Loyiha saqlanmadi. Avval u saqlansin, keyin \"Kesildi\"ni bosing.",
+      "check_failed": "Loyiha boshqa joyda o'zgarmaganini tekshirib bo'lmadi. Internetni tekshirib, qayta urinib ko'ring.",
+      "changed_meanwhile": "Loyiha shu orada o'zgardi. Natijani ko'rib, qayta bosing.",
+      "offcuts_failed": "Qoldiqlar yuklanmadi, \"Kesildi\" hozircha ishlamaydi.",
+      "offcuts_load_failed": "Qoldiqlarni yuklab bo'lmadi. Internetni tekshirib, qayta urinib ko'ring.",
+      "create_failed": "Loyiha yaratilmadi",
+      "delete_failed": "Loyiha o'chirilmadi",
+      "offcut_delete_failed": "Qoldiq o'chirilmadi",
+      "price_save_failed": "Narxlar saqlanmadi"
     }
   },
   "renders": {
@@ -4768,7 +4808,7 @@
   "app_update": {
     "banner": "Yangi versiya tayyor.",
     "apply": "Saqlab yangilash",
-    "not_saved": "Xona saqlanmadi, yangilanmadi. Birozdan keyin qayta bosing."
+    "not_saved": "O'zgarishlar saqlanmadi, shuning uchun yangilanmadi. Birozdan keyin qayta bosing."
   },
   "waitlist": {
     "metaTitle": "Korobka smetasi — navbat | andoza.ai",

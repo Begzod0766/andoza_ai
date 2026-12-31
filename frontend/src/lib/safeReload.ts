@@ -20,6 +20,11 @@ export function onBeforeReload(hook: BeforeReload): () => void {
   return () => { hooks.delete(hook) }
 }
 
+/** Whether a page has asked to keep its work first: then the app must not reload by itself. */
+export function workIsOpen(): boolean {
+  return hooks.size > 0
+}
+
 let running: Promise<boolean> | null = null
 
 /** Keeps every page's work, then reloads. Resolves false, without reloading, when that failed. */

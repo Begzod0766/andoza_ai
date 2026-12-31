@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { onBeforeReload } from '../safeReload'
 import { appUpdate, buildOf, entryScriptOf, inStudio, newVersionFound } from '../appUpdate'
 
 afterEach(() => appUpdate.reset())
@@ -45,6 +46,18 @@ describe('a new version found', () => {
     expect(apply).not.toHaveBeenCalled()
     expect(appUpdate.get()).toBe(true)
     appUpdate.apply()
+    expect(apply).toHaveBeenCalledTimes(1)
+  })
+
+  // A /mebel project being edited registers itself, as the studio does (audit 2026-12-31, editor-4).
+  it('where a page keeps work before a reload, the update is offered too', async () => {
+    const apply = vi.fn()
+    const off = onBeforeReload(() => true)
+    await newVersionFound(apply, { pathname: '/mebel/p1', build: async () => 'old' })
+    expect(apply).not.toHaveBeenCalled()
+    expect(appUpdate.get()).toBe(true)
+    off()
+    await newVersionFound(apply, { pathname: '/mebel', build: async () => 'old' })
     expect(apply).toHaveBeenCalledTimes(1)
   })
 

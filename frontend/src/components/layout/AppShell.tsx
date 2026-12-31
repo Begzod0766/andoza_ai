@@ -1,11 +1,11 @@
-import { LayoutDashboard } from 'lucide-react'
+import { LayoutDashboard, Loader2 } from 'lucide-react'
 import { useAppThemeAttribute } from '@/hooks/useAppThemeAttribute'
 import { useTranslation } from 'react-i18next'
 import type React from 'react'
 import { useEffect, useState } from 'react'
 import { Outlet, NavLink, useNavigate, useMatch } from 'react-router-dom'
 import { useEmbeddedApp } from '@/lib/embedded'
-import { logoutApi } from '@/lib/api'
+import { useSignOut } from '@/lib/useSignOut'
 import { useAuthStore } from '@/store/authStore'
 import { isNativeScanAvailable } from '@/lib/native/roomScan'
 import { useThemeStore } from '@/store/themeStore'
@@ -208,18 +208,8 @@ const SIDEBAR_NAV: Array<{
 
 function DesktopSidebar({ onNew }: { onNew: () => void }) {
   const { t } = useTranslation()
-  const navigate = useNavigate()
+  const { signOut, leaving } = useSignOut()
   const isAdmin = useAuthStore((s) => s.user)?.is_admin === true
-
-  async function handleLogout() {
-    try {
-      await logoutApi()
-    } catch {
-      // Cookie may already be gone (expired session) — clear local state regardless.
-    }
-    useAuthStore.getState().logout()
-    navigate('/login')
-  }
 
   // A slim rail of icons, not a wide menu: the page beside it is a grid of cards and wants the width.
   // Each icon keeps its name as a label and a tooltip.
@@ -265,12 +255,14 @@ function DesktopSidebar({ onNew }: { onNew: () => void }) {
           </svg>
         </button>
         <button
-          onClick={handleLogout}
+          onClick={() => void signOut()}
+          disabled={leaving}
+          aria-busy={leaving}
           title={t('auth.chiqish')}
           aria-label={t('auth.chiqish')}
           className={`${railItem} text-ink-muted hover:bg-red-500/10 hover:text-red-500`}
         >
-          <IconLogout />
+          {leaving ? <Loader2 size={18} className="animate-spin" aria-hidden="true" /> : <IconLogout />}
         </button>
       </div>
     </aside>

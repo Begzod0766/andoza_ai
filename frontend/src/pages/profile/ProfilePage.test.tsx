@@ -8,6 +8,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import ProfilePage from './ProfilePage'
 import { useAuthStore } from '@/store/authStore'
+import { ConfirmProvider } from '@/components/ui/ConfirmDialog'
 import * as api from '@/lib/api'
 import { applyLanguage, currentLanguage } from '@/i18n'
 
@@ -19,9 +20,9 @@ vi.mock('@/lib/api', async () => {
 function mount() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
-    <QueryClientProvider client={client}>
+    <QueryClientProvider client={client}><ConfirmProvider>
       <MemoryRouter><ProfilePage /></MemoryRouter>
-    </QueryClientProvider>,
+    </ConfirmProvider></QueryClientProvider>,
   )
 }
 
@@ -100,14 +101,14 @@ describe('ProfilePage menu', () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     const { MemoryRouter: Router, Routes, Route } = await import('react-router-dom')
     render(
-      <QueryClientProvider client={client}>
+      <QueryClientProvider client={client}><ConfirmProvider>
         <Router initialEntries={['/profile']}>
           <Routes>
             <Route path="/profile" element={<ProfilePage />} />
             <Route path="/mebel" element={<p>mebel page</p>} />
           </Routes>
         </Router>
-      </QueryClientProvider>,
+      </ConfirmProvider></QueryClientProvider>,
     )
     fireEvent.click(screen.getByRole('button', { name: /Mebel ishlab chiqarish/ }))
     expect(await screen.findByText('mebel page')).toBeInTheDocument()

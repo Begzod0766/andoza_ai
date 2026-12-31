@@ -11,6 +11,7 @@ import { AppShell } from '@/components/layout/AppShell'
 import ProfilePage from '@/pages/profile/ProfilePage'
 import AdminCatalogPanel from '@/pages/dokon/AdminCatalogPanel'
 import { useAuthStore } from '@/store/authStore'
+import { ConfirmProvider } from '@/components/ui/ConfirmDialog'
 
 vi.mock('@/lib/api', async (importActual) => ({
   ...(await importActual<object>()),
@@ -24,7 +25,7 @@ const USER = { ...ADMIN, id: 'u1', username: 'aziz', is_admin: false }
 function wrap(node: React.ReactNode, url = '/projects') {
   return (
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <MemoryRouter initialEntries={[url]}>{node}</MemoryRouter>
+      <ConfirmProvider><MemoryRouter initialEntries={[url]}>{node}</MemoryRouter></ConfirmProvider>
     </QueryClientProvider>
   )
 }

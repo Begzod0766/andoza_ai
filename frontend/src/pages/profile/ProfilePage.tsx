@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Activity, ChevronRight, Calculator, FolderOpen, Images, LayoutDashboard, LogOut, Ruler, Store, User, Users, type LucideIcon } from "lucide-react";
+import { Activity, ChevronRight, Calculator, FolderOpen, Images, LayoutDashboard, Loader2, LogOut, Ruler, Store, User, Users, type LucideIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { getMe, logoutApi } from "@/lib/api";
+import { getMe } from "@/lib/api";
+import { useSignOut } from "@/lib/useSignOut";
 import { useAuthStore } from "@/store/authStore";
 import { useNavigate } from "react-router-dom";
 import "@/styles/accountDirectory.css";
@@ -47,25 +48,16 @@ export default function ProfilePage() {
   const displayName = user?.name || user?.username || user?.phone || t("profile.foydalanuvchi");
   const secondary = user?.username ? `@${user.username}` : user?.phone ?? "";
 
-  async function handleLogout() {
-    try {
-      await logoutApi();
-    } catch {
-      // ignore errors — navigate to login regardless
-    }
-    // Clears the persisted user/is_admin from authStore too — logoutApi()
-    // only drops the server-side cookie, so without this the sidebar's
-    // admin-only "Boshqaruv paneli" link stayed visible after logging out.
-    useAuthStore.getState().logout();
-    navigate("/login");
-  }
+  const { signOut, leaving } = useSignOut();
 
   return (
     <div className="quiet-workspace profile-workspace" data-page="profile">
       <header className="quiet-page-header">
         <h1>{t("nav.profil")}</h1>
-        <button type="button" className="quiet-action" onClick={handleLogout}>
-          <LogOut size={16} strokeWidth={1.6} aria-hidden="true" />
+        <button type="button" className="quiet-action disabled:opacity-60" onClick={() => void signOut()} disabled={leaving} aria-busy={leaving}>
+          {leaving
+            ? <Loader2 size={16} className="animate-spin" aria-hidden="true" />
+            : <LogOut size={16} strokeWidth={1.6} aria-hidden="true" />}
           {t("auth.chiqish")}
         </button>
       </header>

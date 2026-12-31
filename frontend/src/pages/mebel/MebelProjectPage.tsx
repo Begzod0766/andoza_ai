@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { intlLocale, type TKey } from "@/i18n";
@@ -21,6 +21,8 @@ import { cutListCsv, downloadCsv } from "@/features/mebel/export/csv";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { useToast } from "@/components/ui/Toast";
 import { createWorkshopLink, cutMebelProject, errorMessage, revokeWorkshopLink } from "@/lib/api";
+import { ApiError } from "@/lib/api/client";
+import { useServerUpdating } from "@/lib/api/serverStatus";
 import { useGuestGate } from "@/lib/guestGate";
 import { producedOffcuts, usedStockIds } from "@/features/mebel/engine";
 import { PrintView } from "@/features/mebel/export/PrintView";
@@ -29,6 +31,8 @@ import { partLabels, type LabelFormat } from "@/features/mebel/export/labels";
 import { groupName } from "@/features/mebel/ui/format";
 import { ERROR_FIELD } from "@/features/mebel/ui/ParamsPanel";
 import { EditableTitle } from "@/features/mebel/ui/EditableTitle";
+import { SaveStatus } from "@/features/mebel/ui/SaveStatus";
+import { CopyDialogs, LeaveGuard } from "@/features/mebel/ui/SaveDialogs";
 import { SummaryBar } from "@/features/mebel/ui/SummaryBar";
 import { summarize } from "@/features/mebel/ui/summary";
 import { ActionMenu } from "@/components/ui/ActionMenu";
@@ -39,10 +43,16 @@ import { FREE_ERROR_FIELD } from "@/features/mebel/ui/FreePartsPanel";
 type Tab = "parts" | "nesting" | "drilling" | "edges" | "bom" | "warnings";
 const TABS: Tab[] = ["parts", "nesting", "drilling", "edges", "bom", "warnings"];
 
-/** /mebel/:id — one cabinet project: parameters, 3D, cut list, banding, price. */
+/** /mebel/:id. Each project gets an editor of its own: going from one to another (the browser's
+ *  back and forward) must not leave the first one's edits under the second one's address. */
 export default function MebelProjectPage() {
-  const { t } = useTranslation();
   const { id = "" } = useParams();
+  return <ProjectEditor key={id} id={id} />;
+}
+
+/** One cabinet project: parameters, 3D, cut list, banding, price. */
+function ProjectEditor({ id }: { id: string }) {
+  const { t } = useTranslation();
   const m = useMebelProject(id);
   // A full-screen page outside AppShell: it puts the chosen theme on <html> itself.
   useAppThemeAttribute();
@@ -63,11 +73,17 @@ export default function MebelProjectPage() {
   const { toast } = useToast();
   const [workshopToken, setWorkshopToken] = useState<string | null>(null);
   const printingLabels = useRef(false);
+  // The project on screen now, for work that waits for the server between a click and its end.
+  const projectNow = useRef(m.project);
+  useLayoutEffect(() => { projectNow.current = m.project; }, [m.project]);
   // Labels carry the workshop link, which needs an account: a guest of the app signs up first.
   const { gate, promptIfRequired } = useGuestGate();
   const [cutting, setCutting] = useState(false);
   const [cutError, setCutError] = useState("");
   const cutAt = m.cutAt;
+  // The strip shown while the server is updated lies over the top of the page, and the header holds
+  // the saving's state and its retry.
+  const updating = useServerUpdating();
   // A label's QR code opens ?part=<id>: show that part's drilling map.
   const [search] = useSearchParams();
   const linkedPart = search.get("part");
@@ -82,14 +98,21 @@ export default function MebelProjectPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [linkedPart, !!loaded]);
 
-  if (m.isError) {
+  if (m.unavailable === "loading") return <div className="m-6 h-40 animate-pulse rounded-2xl bg-card-soft" />;
+  if (m.unavailable || !m.project || !m.result) {
+    const text = { failed: "mebel.sync.open_failed", not_found: "mebel.sync.not_found", broken: "mebel.sync.broken" } as const;
     return (
-      <div className="p-6 text-sm text-red-500">
-        {t("mebel.load_failed")} <Link to="/mebel" className="underline">{t("mebel.back_to_list")}</Link>
+      <div role="alert" className="flex flex-wrap items-center gap-3 p-6 text-sm text-red-500">
+        <span>{t(text[m.unavailable ?? "broken"])}</span>
+        {m.unavailable === "failed" && (
+          <button type="button" onClick={m.reload} className="rounded-full border border-line px-3 py-1.5 font-semibold text-ink hover:bg-ink/10">
+            {t("mebel.retry")}
+          </button>
+        )}
+        <Link to="/mebel" className="underline">{t("mebel.back_to_list")}</Link>
       </div>
     );
   }
-  if (!m.project || !m.result) return <div className="m-6 h-40 animate-pulse rounded-2xl bg-card-soft" />;
 
   const { project, result } = m;
   const materialName = (mid: string | null) => (mid ? m.catalog[mid]?.name ?? null : null);
@@ -124,6 +147,26 @@ export default function MebelProjectPage() {
     flushSync(() => { setSnapshot(image); setPrinting("pdf"); });
     window.print();
   };
+  // What goes to the workshop from this page has to be the project the server holds: what waits is
+  // saved, then no one else may have saved since (the person is asked which copy stays). The fields
+  // stay open meanwhile, so it must also still be the project it was begun with.
+  const stillShown = (say: (why: string) => void): boolean => {
+    if (projectNow.current === project) return true;
+    say(t("mebel.sync.changed_meanwhile"));
+    return false;
+  };
+  const serverHasIt = async (unsaved: TKey, say: (why: string) => void): Promise<boolean> => {
+    if (!(await m.saveNow())) {
+      say(t(unsaved));
+      return false;
+    }
+    try {
+      return (await m.isCurrent()) && stillShown(say);
+    } catch {
+      say(t("mebel.sync.check_failed"));
+      return false;
+    }
+  };
   // "Kesildi": the offcuts this layout cut from leave the store, the ones it leaves arrive
   const markCut = async () => {
     const used = usedStockIds(result.nesting);
@@ -136,10 +179,15 @@ export default function MebelProjectPage() {
     setCutting(true);
     setCutError("");
     try {
-      const saved = await cutMebelProject(id, { used, produced });
-      m.markCutLocally(saved.cut_at ?? new Date().toISOString());
+      // The cut is of the layout on screen, so that is the project to mark.
+      if (!(await serverHasIt("mebel.sync.cut_save_first", setCutError))) return;
+      m.noteCut(await cutMebelProject(id, { used, produced, expectedUpdatedAt: m.version() }));
     } catch (e) {
+      // Refused for another device's save that came in between: the question is on the screen.
+      const refused = e instanceof ApiError && e.status === 409;
+      if (refused && !(await m.isCurrent().catch(() => true))) return;
       setCutError(errorMessage(e));
+      if (refused) m.reload(); // cut on another device already: the mark comes with it
     } finally {
       setCutting(false);
       void m.refetchOffcuts();
@@ -148,23 +196,22 @@ export default function MebelProjectPage() {
   // A label's QR opens the part on the workshop page by the project's workshop token:
   // without one, nothing prints (a QR that leads nowhere is worse than none).
   // The worker's phone computes from the saved project, so a label must never
-  // carry an edit the server does not have: save first, or do not print.
+  // carry an edit the server does not have, nor a size changed on another device since:
+  // save and check first, or do not print.
   const printLabels = async (format: LabelFormat) => {
     if (printingLabels.current) return;
     if (gate("workshop_link")) return;
-    // The link is known and the server holds what is shown: print inside the click itself.
-    // Safari asks first (or ignores it) when print() comes after an await.
-    if (workshopToken && m.saveState === "saved") {
+    // The link is known and the server holds what is shown (checked as the menu opened): print inside
+    // the click itself. Safari asks first (or ignores it) when print() comes after an await.
+    if (workshopToken && m.saveState === "saved" && m.checkedLately()) {
       flushSync(() => setPrinting(format));
       window.print();
       return;
     }
     printingLabels.current = true;
+    const say = (title: string) => toast({ variant: "error", title });
     try {
-      if (!(await m.saveNow())) {
-        toast({ variant: "error", title: t("mebel.workshop.save_first") });
-        return;
-      }
+      if (!(await serverHasIt("mebel.workshop.save_first", say))) return;
       let token: string;
       try {
         ({ token } = await createWorkshopLink(id));
@@ -172,8 +219,12 @@ export default function MebelProjectPage() {
         if (!promptIfRequired(err)) toast({ variant: "error", title: t("mebel.workshop.link_failed") });
         return;
       }
-      flushSync(() => { setWorkshopToken(token); setPrinting(format); });
       m.setHasWorkshopLink(true);
+      if (!stillShown(say)) {
+        setWorkshopToken(token);
+        return;
+      }
+      flushSync(() => { setWorkshopToken(token); setPrinting(format); });
       window.print();
     } finally {
       printingLabels.current = false;
@@ -199,13 +250,11 @@ export default function MebelProjectPage() {
     <>
     {/* On a wide screen the page itself does not scroll: the settings and the result
         each scroll in their own column, under a header that stays put. */}
-    <div data-testid="mebel-editor" className="flex min-h-screen flex-col bg-card-soft text-ink print:hidden lg:h-screen lg:overflow-hidden">
+    <div data-testid="mebel-editor" className={`flex min-h-screen flex-col bg-card-soft text-ink print:hidden lg:h-screen lg:overflow-hidden ${updating ? "pt-16 sm:pt-12" : ""}`}>
       <header className="flex flex-wrap items-center gap-2 border-b border-line bg-card px-4 py-3">
         <Link to="/mebel" className="shrink-0 text-sm font-semibold text-accent">← {t("mebel.back_to_list")}</Link>
         <EditableTitle name={project.name} onRename={(name) => m.setProject((p) => ({ ...p, name }))} />
-        <span className={`text-xs ${m.saveState === "error" || m.saveState === "invalid" ? "text-red-500" : "text-ink-muted"}`} role="status">
-          {t(({ saving: "mebel.saving", error: "mebel.save_failed", invalid: "mebel.not_saved_invalid", saved: "mebel.saved" } as const)[m.saveState])}
-        </span>
+        <SaveStatus state={m.saveState} onRetry={() => void m.saveNow()} fromMemory={m.fromMemory} onReload={m.reload} />
         <button type="button" onClick={() => setPriceBookOpen(true)} aria-label={t("mebel.price_book")} title={t("mebel.price_book")}
           className="flex h-9 w-9 items-center justify-center rounded-full text-ink-muted hover:bg-ink/10 hover:text-ink">
           <Settings size={18} aria-hidden="true" />
@@ -221,9 +270,16 @@ export default function MebelProjectPage() {
           </button>
         )}
         {cutError && <span role="alert" className="text-xs text-red-500">{cutError}</span>}
+        {m.offcutsFailed && !cutAt && (
+          <span role="alert" className="text-xs text-red-500">
+            {t("mebel.sync.offcuts_failed")}{" "}
+            <button type="button" onClick={() => void m.refetchOffcuts()} className="font-semibold underline">{t("mebel.retry")}</button>
+          </span>
+        )}
         {!failed && (
           <ActionMenu
             label={t("mebel.header.export")}
+            onOpen={() => { if (m.saveState === "saved") void m.isCurrent().catch(() => {}); }}
             trigger={<><span>{t("mebel.header.export")}</span><ChevronDown size={14} aria-hidden="true" /></>}
             triggerClassName="inline-flex h-9 items-center gap-1.5 rounded-full bg-[#5B84F5] px-4 text-sm font-semibold text-white hover:bg-[#4a73e4]"
             actions={[
@@ -352,6 +408,9 @@ export default function MebelProjectPage() {
 
       <PriceBookDialog open={priceBookOpen} onOpenChange={setPriceBookOpen} priceBook={m.priceBook} ready={m.priceBookReady}
         usedMaterials={used} catalog={m.catalog} />
+      <CopyDialogs conflict={m.conflict} edited={m.conflictEdited} onTheirs={m.takeTheirs} onMine={m.keepMine}
+        draft={m.draft} onRestore={m.restoreDraft} onDiscard={m.discardDraft} />
+      <LeaveGuard atRisk={m.atRisk} kept={m.keptOnDevice} />
     </div>
     {!failed && printing !== "pdf" && workshopToken && (
       <LabelsPrintView projectName={project.name} format={printing}

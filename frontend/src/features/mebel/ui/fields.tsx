@@ -1,4 +1,9 @@
 /** Form pieces shared by the settings, cabinet and free-part panels. */
+import type { WheelEvent } from "react";
+
+/** For a number field: the browser steps a focused one when the wheel turns over it, so scrolling the
+ *  page changed a size, and it was saved (audit 2026-12-31, editor-2). Without the focus it only scrolls. */
+export const letGoOnWheel = (e: WheelEvent<HTMLInputElement>) => e.currentTarget.blur();
 
 export const summary = "flex cursor-pointer list-none items-center justify-between text-sm font-bold text-ink";
 
@@ -28,6 +33,7 @@ export function NumField({
         aria-invalid={error ? true : undefined}
         disabled={disabled}
         aria-describedby={error ? `${id}-err` : undefined}
+        onWheel={letGoOnWheel}
         onChange={(e) => onChange(e.target.value === "" ? Number.NaN : Number(e.target.value))}
         className={`${field} ${error ? invalidField : ""}`}
       />

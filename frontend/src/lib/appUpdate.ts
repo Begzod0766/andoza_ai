@@ -1,11 +1,13 @@
 import { useSyncExternalStore } from 'react'
+import { workIsOpen } from './safeReload'
 
 /**
  * A new version of the app (a deploy) and what this page does about it. Phone QA 2026-11-24 #12:
  * the studio reloaded on its own after a deploy and lost its undo history and stage. Now:
  *  - a page that already runs the new build (the page comes from the network first) is left alone;
- *  - outside the studio an old page takes the new version at once, as before (nothing to lose);
- *  - in the studio it is only offered: AppUpdateBanner, whose button saves first (lib/safeReload).
+ *  - where no work is open an old page takes the new version at once, as before (nothing to lose);
+ *  - in the studio, and wherever a page keeps its work before a reload (lib/safeReload: a /mebel
+ *    project), it is only offered: AppUpdateBanner, whose button saves first.
  */
 let ready = false
 let applyFn: () => void = () => window.location.reload()
@@ -38,6 +40,11 @@ export function useAppUpdateReady(): boolean {
 /** The studio, where the user's work is open. */
 export function inStudio(pathname: string = window.location.pathname): boolean {
   return pathname.startsWith('/studio/')
+}
+
+/** Work is open that a reload would drop: the studio, or a page that registered with lib/safeReload. */
+export function hasOpenWork(pathname: string = window.location.pathname): boolean {
+  return inStudio(pathname) || workIsOpen()
 }
 
 const ENTRY = /src="([^"]*\/assets\/index-[^"]+\.js)"/
@@ -79,7 +86,7 @@ export async function newVersionFound(
 ): Promise<void> {
   const b = await build()
   if (b === 'current') return
-  if (!inStudio(pathname)) {
+  if (!hasOpenWork(pathname)) {
     if (b === 'old') apply()
     return
   }
@@ -101,7 +108,7 @@ export const RESUME_TICK_MS = 10_000
  * more often than BUILD_RECHECK_MS. The iOS WebView does not always say it is back
  * (visibilitychange; phone QA 2026-11-29, #409: the banner waited for the 5-minute timer), so focus,
  * pageshow and a local tick that slept count too. A newer build: `found` once, then the watch
- * stops. By default that is newVersionFound with a plain reload — outside the studio at once, in it
+ * stops. By default that is newVersionFound with a plain reload — at once where no work is open, else
  * offered — keeping an offer the worker already made.
  */
 export function watchForNewBuild({

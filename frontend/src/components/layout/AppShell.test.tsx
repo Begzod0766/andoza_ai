@@ -7,15 +7,16 @@ import { render, screen, within, fireEvent } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { AppShell } from './AppShell'
+import { ConfirmProvider } from '@/components/ui/ConfirmDialog'
 
 describe('AppShell phone bottom bar', () => {
   it('has Uy, Do\'kon, Ustalar and Profil next to the new-project button', () => {
     render(
-      <QueryClientProvider client={new QueryClient()}>
+      <QueryClientProvider client={new QueryClient()}><ConfirmProvider>
         <MemoryRouter initialEntries={['/projects']}>
           <AppShell />
         </MemoryRouter>
-      </QueryClientProvider>,
+      </ConfirmProvider></QueryClientProvider>,
     )
     const bar = screen.getByRole('navigation', { name: 'Asosiy navigatsiya' })
     const links = within(bar).getAllByRole('link').map((a) => a.getAttribute('href'))
@@ -27,11 +28,11 @@ describe('AppShell phone bottom bar', () => {
 describe('AppShell desktop sidebar', () => {
   it('links the furniture workshop after the four tabs', () => {
     render(
-      <QueryClientProvider client={new QueryClient()}>
+      <QueryClientProvider client={new QueryClient()}><ConfirmProvider>
         <MemoryRouter initialEntries={['/projects']}>
           <AppShell />
         </MemoryRouter>
-      </QueryClientProvider>,
+      </ConfirmProvider></QueryClientProvider>,
     )
     const rail = screen.getByRole('complementary', { name: 'Asosiy navigatsiya' })
     const links = within(rail).getAllByRole('link').map((a) => a.getAttribute('href'))
@@ -42,11 +43,11 @@ describe('AppShell desktop sidebar', () => {
 
 function mountShell() {
   render(
-    <QueryClientProvider client={new QueryClient()}>
+    <QueryClientProvider client={new QueryClient()}><ConfirmProvider>
       <MemoryRouter initialEntries={['/projects']}>
         <AppShell />
       </MemoryRouter>
-    </QueryClientProvider>,
+    </ConfirmProvider></QueryClientProvider>,
   )
   fireEvent.click(screen.getByRole('button', { name: "Yangi loyiha qo'shish" }))
 }
@@ -86,11 +87,11 @@ describe('AppShell inside the native app (?app=1)', () => {
 
   it('draws no web navigation: the app has its own', () => {
     render(
-      <QueryClientProvider client={new QueryClient()}>
+      <QueryClientProvider client={new QueryClient()}><ConfirmProvider>
         <MemoryRouter initialEntries={['/mebel?app=1']}>
           <AppShell />
         </MemoryRouter>
-      </QueryClientProvider>,
+      </ConfirmProvider></QueryClientProvider>,
     )
     expect(screen.queryByRole('navigation', { name: 'Asosiy navigatsiya' })).toBeNull()
     expect(screen.queryByRole('complementary', { name: 'Asosiy navigatsiya' })).toBeNull()
@@ -101,11 +102,11 @@ describe('AppShell inside the native app (?app=1)', () => {
 describe('AppShell content column', () => {
   it('may shrink below its content, so a wide strip (tabs, chips) scrolls instead of widening the page', () => {
     render(
-      <QueryClientProvider client={new QueryClient()}>
+      <QueryClientProvider client={new QueryClient()}><ConfirmProvider>
         <MemoryRouter initialEntries={['/projects']}>
           <AppShell />
         </MemoryRouter>
-      </QueryClientProvider>,
+      </ConfirmProvider></QueryClientProvider>,
     )
     expect(screen.getByRole('main').parentElement).toHaveClass('min-w-0')
   })

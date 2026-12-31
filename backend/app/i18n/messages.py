@@ -155,6 +155,7 @@ MESSAGES: dict[str, dict[str, str]] = _table(
     ("Do'kon topilmadi", "Магазин не найден", "Shop not found"),
     ("Model topilmadi", "Модель не найдена", "Model not found"),
     ("Loyiha topilmadi", "Проект не найден", "Project not found"),
+    ("Loyiha boshqa joyda o'zgartirilgan. Saqlashdan oldin qayta yuklang.", "Проект был изменён в другом месте. Перезагрузите его перед сохранением.", "The project was changed elsewhere. Reload it before saving."),
     ("Usta topilmadi", "Мастер не найден", "Craftsman not found"),
     ("Material topilmadi", "Материал не найден", "Material not found"),
     ("Buyurtma topilmadi", "Заказ не найден", "Order not found"),

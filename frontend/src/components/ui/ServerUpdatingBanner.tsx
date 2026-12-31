@@ -14,7 +14,7 @@ export function ServerUpdatingBanner() {
   return (
     <div
       role="status"
-      className="fixed inset-x-0 top-0 z-[1000] flex items-center justify-center gap-3 bg-amber-100 px-4 py-2 text-sm text-amber-900 shadow dark:bg-amber-900 dark:text-amber-50"
+      className="fixed inset-x-0 top-0 z-[1000] print:hidden flex items-center justify-center gap-3 bg-amber-100 px-4 py-2 text-sm text-amber-900 shadow dark:bg-amber-900 dark:text-amber-50"
       style={{ paddingTop: "max(0.5rem, env(safe-area-inset-top))" }}
     >
       <span>{t("server_updating.banner")}</span>
