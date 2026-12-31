@@ -202,13 +202,20 @@ test("boshqa tabda chiqib qayta kirilsa, ochiq loyiha o'z sahifasiga qaytadi", a
   await expect(width(page)).toHaveValue("600");
 });
 
+/** The browser remembers `api.user` as signed in. Not to be called on the sign-in form: it goes on by itself then. */
+async function rememberUser(page: Page, api: MockApi) {
+  await page.evaluate((user) => {
+    localStorage.setItem("uy-tamir-auth", JSON.stringify({ state: { user, isAuthenticated: true }, version: 0 }));
+  }, api.user);
+}
+
 // The browser puts a tab away, or its form is still loading, just when the person signs in in the other one.
 for (const [when, away] of [["chetga olingan", true], ["formasi hali yuklanmagan", false]] as const) {
   test(`boshqa tabda qayta kirilganda ${when} tab ham o'z sahifasiga qaytadi`, async ({ page, api, context }) => {
     new MebelMock(api).add("p1", "Oshxona");
     api.signIn();
-    await page.goto("/login");
-    await page.evaluate((user) => localStorage.setItem("uy-tamir-auth", JSON.stringify({ state: { user, isAuthenticated: true }, version: 0 })), api.user);
+    await page.goto("/favicon.svg");
+    await rememberUser(page, api);
     let load = () => {};
     const held = new Promise<void>((r) => { load = r; });
     await page.goto("/mebel/p1");
@@ -287,16 +294,15 @@ test("chiqishdan keyin qolgan tahrir yuborilmaydi va kirish formasini qayta yukl
 test("ilovada mehmon hisobga kirsa, saqlanmagan o'lchamlari u bilan o'tadi", async ({ page, api }) => {
   const mebel = new MebelMock(api);
   mebel.add("p1", "Oshxona");
-  // As the mobile app: it writes the account into localStorage itself, then opens the page.
+  // As the mobile app: it writes the account into localStorage itself, at first from a static page of
+  // the site (studioBootstrapUri), then opens the page.
   const openAs = async (id: string, isGuest: boolean, path: string) => {
     api.user = { ...api.user, id, is_guest: isGuest };
     api.signIn();
-    await page.evaluate((user) => {
-      localStorage.setItem("uy-tamir-auth", JSON.stringify({ state: { user, isAuthenticated: true }, version: 0 }));
-    }, api.user);
+    await rememberUser(page, api);
     await page.goto(path);
   };
-  await page.goto("/login");
+  await page.goto("/favicon.svg");
   await openAs("g-1", true, "/mebel/p1");
   await width(page).fill("");
   await height(page).fill("930");
