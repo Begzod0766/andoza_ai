@@ -74,10 +74,10 @@ describe('autosave', () => {
 
 // The recheck of PR #703: the studio was left with a save in flight, and the edit made since was never sent.
 describe('autosave flushed during a save', () => {
-  const held = (room?: string) => {
+  const held = () => {
     const finish: ((ok: boolean) => void)[] = []
     const save = vi.fn(() => new Promise<boolean>((r) => { finish.push(r) }))
-    const a = createAutosave(save, { room: () => room })
+    const a = createAutosave(save)
     a.changed()
     vi.advanceTimersByTime(AUTOSAVE_DELAY_MS)
     return { a, save, end: async (ok: boolean) => { finish.shift()!(ok); await settle() } }
@@ -110,33 +110,17 @@ describe('autosave flushed during a save', () => {
     expect(dropped.save).toHaveBeenCalledTimes(1)
   })
 
-  // Two saves over the same version: the server would refuse the later one, as if another device had saved.
-  it('the room opened again waits for the saves still going, but not for ever, and another room does not', async () => {
-    const before = held('A')
-    before.a.changed()
-    before.a.flush()
+  // pagehide: a request the page is to outlive has to be made before it is gone.
+  it('saves at once when nothing of its own is going, whatever another page still saves', async () => {
+    const before = held()
     before.a.dispose()
     const save = vi.fn(async () => true)
-    const next = createAutosave(save, { room: () => 'A' })
-    const other = held('B')
-    expect(other.save).toHaveBeenCalledTimes(1)
-    await other.end(true)
-    other.a.dispose()
+    const next = createAutosave(save)
     next.changed()
-    await vi.advanceTimersByTimeAsync(AUTOSAVE_DELAY_MS + 1000)
-    expect(save).not.toHaveBeenCalled()
-    await before.end(true)
-    expect(save).not.toHaveBeenCalled()
-    await before.end(true)
+    next.flush()
     expect(save).toHaveBeenCalledTimes(1)
-
-    const stuck = held('A')
-    stuck.a.dispose()
-    next.changed()
-    await vi.advanceTimersByTimeAsync(AUTOSAVE_DELAY_MS + 5000)
-    expect(save).toHaveBeenCalledTimes(2)
     next.dispose()
-    await stuck.end(false)
+    await before.end(true)
   })
 
   it('goes on as ever if it was not disposed (the tab was only hidden)', async () => {

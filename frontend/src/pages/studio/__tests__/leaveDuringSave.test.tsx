@@ -4,7 +4,7 @@
  * from there without a word. The first save's answer sends it now, and a sign-out waits for both.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { AUTOSAVE_DELAY_MS } from '@/lib/autosave'
@@ -30,24 +30,33 @@ type ServerRoom = { id: string; updated_at: string; state: { name: string; desig
 let room: ServerRoom
 /** Every PATCH the server took or refused. */
 let patches: { status: number; design: Design }[]
-/** How long each save takes, in order; the last one repeats. */
+/** How long each save takes to reach the server, in order; the last one repeats. */
 let takes: number[]
+/** How long the server's answer to a save it took needs to come back. */
+let back: number
+/** The requests that outlive the page (keepalive). */
+let kept: Design[]
 let clock: number
 const json = (status: number, body: unknown) =>
   new Response(status === 204 ? null : JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 
+const wait = (ms: number) => new Promise((r) => { setTimeout(r, ms) })
 const answer = async (url: string, init: RequestInit = {}): Promise<Response> => {
   const path = new URL(url, 'http://x').pathname.replace(/^.*\/api\/v1/, '')
   if (path === '/auth/logout') return json(204, null)
+  if (path === '/rooms/B') return json(200, { ...room, id: 'B', name: 'Zal', state: { name: 'Zal' }, updated_at: '2027-01-01T08:00:00.000Z' })
   if (path !== '/rooms/A') return json(200, [])
   if (init.method !== 'PATCH') return json(200, room)
   const body = JSON.parse(String(init.body)) as { expected_updated_at: string; state: ServerRoom['state'] }
-  await new Promise((r) => { setTimeout(r, takes.length > 1 ? takes.shift() : takes[0]) })
+  if (init.keepalive) kept.push(body.state.designState ?? {})
+  await wait(takes.length > 1 ? takes.shift()! : takes[0])
   const status = body.expected_updated_at === room.updated_at ? 200 : 409
   patches.push({ status, design: body.state.designState ?? {} })
+  if (status === 200) room = { ...room, state: body.state, updated_at: new Date(Math.max((clock += 1000), Date.now())).toISOString() }
   if (status === 409) return json(409, { detail: 'changed' })
-  room = { ...room, state: body.state, updated_at: new Date((clock += 1000)).toISOString() }
-  return json(200, room)
+  const said = room
+  await wait(back)
+  return json(200, said)
 }
 
 const Home = () => {
@@ -55,8 +64,18 @@ const Home = () => {
   return <button onClick={() => void signOut()}>Chiqish</button>
 }
 let router: ReturnType<typeof createMemoryRouter>
-const tick = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms) })
+let queryClient: QueryClient
+/** The other device saves the room. */
+const elsewhere = (design: Design) => {
+  room = { ...room, state: { ...room.state, designState: { ...room.state.designState, ...design } }, updated_at: new Date(Math.max((clock += 1000), Date.now())).toISOString() }
+}
+/** In short steps: React shows a room opened, and its effects run, only as each one ends. */
+const tick = async (ms: number) => {
+  for (let left = ms; left > 0; left -= 100) await act(async () => { await vi.advanceTimersByTimeAsync(Math.min(left, 100)) })
+}
 const paint = (design: Design) => act(() => useRoomStore.getState().setDesignState(design))
+const go = (to: string) => act(() => router.navigate(to))
+const design = () => useRoomStore.getState().designState
 const signedOut = () => useAuthStore.getState().user === null
 
 /** Two edits, the second one during the save of the first, and out of the studio. */
@@ -81,21 +100,24 @@ beforeEach(async () => {
   }
   patches = []
   takes = [1600]
+  back = 0
+  kept = []
   vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => answer(String(url), init)))
   router = createMemoryRouter([
     { path: '/studio/:roomId', element: <StudioPage />, children: [{ index: true, element: <p>scene</p> }] },
     { path: '/projects', element: <Home /> },
     { path: '/login', element: <p>kirish</p> },
   ], { initialEntries: ['/studio/A'] })
+  queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 60_000 } } })
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={queryClient}>
       <RouterProvider router={router} />
     </QueryClientProvider>,
   )
   await vi.waitFor(() => expect(useRoomStore.getState().roomId).toBe('A'))
   await screen.findByText('scene')
 })
-afterEach(async () => { await tick(20_000); vi.unstubAllGlobals(); vi.useRealTimers() })
+afterEach(async () => { cleanup(); await tick(60_000); vi.unstubAllGlobals(); vi.useRealTimers() })
 
 describe('the studio is left while a save is out, with another edit behind it', () => {
   it('that edit is sent right after it, over the version it made', async () => {
@@ -151,10 +173,14 @@ describe('the studio is left while a save is out, with another edit behind it', 
   })
 
   it.each([
-    ['during the first save', 200],
-    ['during the second one', 1700],
-  ])('opened again and edited %s: every edit is saved, and nothing is asked', async (_, after) => {
-    takes = [1600, 4000, 100]
+    ['during the first save', 200, 100, 0],
+    ['during the second one', 1700, 100, 0],
+    // Its own save is refused: the page left had that edit in its second save.
+    ['during the first save, and its own save is the later one', 200, 4100, 0],
+    ['during the first save, and its own is refused before the other is answered', 200, 4100, 3000],
+  ])('opened again and edited %s: every edit is saved, and nothing is asked', async (_, after, own, late) => {
+    takes = [1600, 4000, own]
+    back = late
     await leaveDuringSave()
     await act(() => router.navigate('/studio/A'))
     await tick(after)
@@ -163,9 +189,20 @@ describe('the studio is left while a save is out, with another edit behind it', 
     const all = { waterInlet: true, ventFan: false, waterHeater: true }
     expect(room.state.designState).toMatchObject(all)
     expect(useRoomStore.getState()).toMatchObject({ isDirty: false, designState: all })
-    expect(patches.map((p) => p.status)).not.toContain(409)
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(readRoomDraft('u1', 'A')).toBeNull()
+    expect(screen.queryByText(/^Saqlanmoqda/)).toBeNull()
+  })
+
+  it('opened again and edited: the draft is of that edit, also once the page left has saved', async () => {
+    await leaveDuringSave()
+    await go('/studio/A')
+    await tick(500)
+    const at = Date.now()
+    paint({ waterHeater: true })
+    await tick(1500)
+    expect(patches).toHaveLength(1)
+    expect(readRoomDraft('u1', 'A')).toMatchObject({ editedAt: at, payload: { state: { designState: { waterHeater: true } } } })
   })
 
   it('with nothing behind it, nothing more is sent', async () => {
@@ -174,5 +211,209 @@ describe('the studio is left while a save is out, with another edit behind it', 
     await act(() => router.navigate('/projects'))
     await tick(60_000)
     expect(patches).toHaveLength(1)
+  })
+})
+
+// The check of PR #705 (studio-705-1, -2, -3). A opened again after another room starts from the copy in
+// memory, without the edits of the page left; the save sent after leaving reads the store.
+describe('the room is opened again, after another one, while the first save is still out', () => {
+  const both = { payload: { state: { designState: { waterInlet: true, ventFan: false } } } }
+  const throughB = async (meanwhile = () => {}) => {
+    await leaveDuringSave()
+    await go('/studio/B')
+    await vi.waitFor(() => expect(useRoomStore.getState().roomId).toBe('B'))
+    meanwhile()
+    await go('/studio/A')
+    await vi.waitFor(() => expect(useRoomStore.getState().roomId).toBe('A'))
+    await tick(100)
+  }
+
+  it.each([
+    ['the save lands', 7000, 0],
+    ['the server has it long before its answer comes', 3000, 4000],
+  ])('%s: the old copy is not sent over it, and both edits are offered', async (_, to, from) => {
+    takes = [to, 100]
+    back = from
+    await throughB()
+    expect(design().waterInlet).toBeFalsy()
+    await tick(60_000)
+    expect(patches).toMatchObject([{ status: 200, design: { waterInlet: true } }])
+    expect(room.state.designState).toMatchObject({ waterInlet: true })
+    expect(readRoomDraft('u1', 'A')).toMatchObject(both)
+    // The page opened again shows what the server has by now.
+    expect(design()).toMatchObject({ waterInlet: true })
+    fireEvent.click(screen.getByText('Tiklash'))
+    await tick(5000)
+    expect(room.state.designState).toMatchObject({ waterInlet: true, ventFan: false })
+    expect(patches.map((p) => p.status)).toEqual([200, 200])
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('the save is lost: nothing is sent, and both edits are offered', async () => {
+    const real = vi.mocked(fetch).getMockImplementation()!
+    vi.mocked(fetch).mockImplementation(async (url, init) => {
+      if (init?.method !== 'PATCH') return real(url, init)
+      await wait(6000)
+      throw new TypeError('Failed to fetch')
+    })
+    await throughB()
+    await tick(60_000)
+    expect(vi.mocked(fetch).mock.calls.filter(([, init]) => init?.method === 'PATCH')).toHaveLength(1)
+    expect(readRoomDraft('u1', 'A')).toMatchObject(both)
+  })
+
+  it('the edits are restored before the save ends: both are saved, and nothing is asked', async () => {
+    takes = [7000, 100]
+    await throughB()
+    fireEvent.click(screen.getByText('Tiklash'))
+    await tick(30_000)
+    expect(room.state.designState).toMatchObject({ waterInlet: true, ventFan: false })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(useRoomStore.getState().isDirty).toBe(false)
+    expect(readRoomDraft('u1', 'A')).toBeNull()
+  })
+
+  it('a new edit on the old copy, sent after the first save: that one is not replaced without a question', async () => {
+    takes = [7000, 100]
+    await throughB()
+    fireEvent.click(screen.getByText('Serverdagi nusxani qoldirish'))
+    await tick(5000)
+    paint({ waterHeater: true })
+    await tick(30_000)
+    expect(room.state.designState).toEqual(patches[0].design)
+    expect(patches[0].design).toMatchObject({ waterInlet: true })
+    expect(design()).toMatchObject({ waterHeater: true })
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    expect(readRoomDraft('u1', 'A')).toMatchObject({ conflict: true, payload: { state: { designState: { waterHeater: true } } } })
+  })
+
+  it('a new edit on the old copy, sent before the first save: it stays, and nothing goes over it', async () => {
+    takes = [7000, 100]
+    await throughB()
+    fireEvent.click(screen.getByText('Serverdagi nusxani qoldirish'))
+    paint({ waterHeater: true })
+    await tick(30_000)
+    expect(patches.map((p) => p.status)).toEqual([200, 409])
+    expect(room.state.designState).toMatchObject({ waterHeater: true })
+    expect(design()).toMatchObject({ waterHeater: true })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(readRoomDraft('u1', 'A')).toBeNull()
+  })
+
+  it('left again without an answer: the question is asked again on the way back', async () => {
+    takes = [3000, 100]
+    await throughB()
+    expect(screen.getByText('Tiklash')).toBeInTheDocument()
+    await go('/projects')
+    await tick(5000)
+    await go('/studio/A')
+    await tick(100)
+    expect(readRoomDraft('u1', 'A')).toMatchObject(both)
+    fireEvent.click(screen.getByText('Tiklash'))
+    await tick(5000)
+    expect(room.state.designState).toMatchObject({ waterInlet: true, ventFan: false })
+  })
+
+  it('the save is refused, the room was changed elsewhere: both edits are still offered, whenever it is opened', async () => {
+    takes = [3000]
+    await throughB(() => elsewhere({ waterHeater: true }))
+    await tick(20_000)
+    expect(patches).toMatchObject([{ status: 409 }])
+    await go('/studio/B')
+    await tick(200)
+    queryClient.removeQueries({ queryKey: ['room', 'A'] })
+    await go('/studio/A')
+    await tick(200)
+    expect(design()).toMatchObject({ waterHeater: true })
+    expect(screen.getByText('Tiklash')).toBeInTheDocument()
+    expect(readRoomDraft('u1', 'A')).toMatchObject(both)
+  })
+
+  it('read from the server, which has the save, before its answer: what it leaves out is offered', async () => {
+    takes = [300, 100]
+    back = 5000
+    await leaveDuringSave()
+    await go('/studio/B')
+    await tick(500)
+    queryClient.removeQueries({ queryKey: ['room', 'A'] })
+    await go('/studio/A')
+    await tick(200)
+    expect(design()).toMatchObject({ waterInlet: true })
+    expect(readRoomDraft('u1', 'A')).toMatchObject(both)
+    expect(screen.getByText('Tiklash')).toBeInTheDocument()
+  })
+
+  it('a later copy is not replaced by the answer to the save before it', async () => {
+    takes = [300]
+    back = 5000
+    await leaveDuringSave()
+    await go('/studio/B')
+    await tick(500)
+    elsewhere({ waterHeater: true })
+    queryClient.removeQueries({ queryKey: ['room', 'A'] })
+    await go('/studio/A')
+    await tick(10_000)
+    expect(design()).toMatchObject({ waterInlet: true, waterHeater: true })
+  })
+
+  it('by the browser\'s back and forward, the page itself staying: the old copy is not sent either', async () => {
+    takes = [3000, 100]
+    paint({ waterInlet: true })
+    await tick(AUTOSAVE_DELAY_MS + 100)
+    paint({ ventFan: false })
+    await tick(500)
+    await go('/studio/B')
+    await tick(200)
+    await go('/studio/A')
+    await tick(30_000)
+    expect(patches).toMatchObject([{ status: 200, design: { waterInlet: true } }])
+    expect(readRoomDraft('u1', 'A')).toMatchObject(both)
+    expect(screen.getByText('Tiklash')).toBeInTheDocument()
+  })
+
+  it('another room opened during the second save: its answer is known to its own room', async () => {
+    takes = [1600, 2500]
+    await leaveDuringSave()
+    await tick(2000)
+    expect(patches).toHaveLength(1)
+    await go('/studio/B')
+    await tick(10_000)
+    expect(patches).toHaveLength(2)
+    expect(readRoomDraft('u1', 'A')).toBeNull()
+    await go('/studio/A')
+    await tick(100)
+    expect(design()).toMatchObject({ waterInlet: true, ventFan: false })
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('another room opened during the first save: the edit behind it goes on from that save', async () => {
+    await leaveDuringSave()
+    await go('/studio/B')
+    await tick(10_000)
+    await go('/studio/A')
+    await tick(100)
+    expect(design()).toMatchObject({ waterInlet: true })
+    fireEvent.click(screen.getByText('Tiklash'))
+    await tick(5000)
+    expect(patches.map((p) => p.status)).toEqual([200, 200])
+    expect(room.state.designState).toMatchObject({ waterInlet: true, ventFan: false })
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+})
+
+describe('the tab is closed, or hidden, on a room opened again', () => {
+  it('the edit goes at once, not after the save of the page left', async () => {
+    takes = [6000, 100]
+    await leaveDuringSave()
+    await go('/studio/A')
+    paint({ waterHeater: true })
+    act(() => { window.dispatchEvent(new Event('pagehide')) })
+    expect(kept).toMatchObject([{ waterInlet: true, ventFan: false, waterHeater: true }])
+    // It was only hidden: nothing is asked about the person's own edits, and all of them are saved.
+    await tick(30_000)
+    expect(room.state.designState).toMatchObject({ waterInlet: true, ventFan: false, waterHeater: true })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(useRoomStore.getState().isDirty).toBe(false)
+    expect(readRoomDraft('u1', 'A')).toBeNull()
   })
 })

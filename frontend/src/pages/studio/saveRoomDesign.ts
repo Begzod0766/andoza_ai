@@ -21,3 +21,7 @@ export async function saveRoomDesign(base: Room, patch: UpdateRoomData, keepaliv
     return write(latest.updated_at)
   }
 }
+
+/** Of two copies of a room, the one the server made later. */
+export const newerRoom = (a: Room, b: Room): Room =>
+  Date.parse(a.updated_at ?? '') > Date.parse(b.updated_at ?? '') ? a : b

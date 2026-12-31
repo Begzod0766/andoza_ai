@@ -8,7 +8,7 @@
  * tried again by itself every AUTOSAVE_RETRY_MS until one succeeds; the page
  * shows the failure meanwhile. `flush()` saves at once (leaving the room).
  */
-import { saveBegan, saveSettled, saveUnderWay } from '@/features/mebel/savesUnderWay'
+import { saveBegan } from '@/features/mebel/savesUnderWay'
 
 export const AUTOSAVE_DELAY_MS = 2000
 export const AUTOSAVE_RETRY_MS = 30_000
@@ -31,12 +31,7 @@ export interface Autosave {
 export function createAutosave(
   /** Resolves true when the save succeeded. */
   save: () => Promise<boolean>,
-  { delayMs = AUTOSAVE_DELAY_MS, retryMs = AUTOSAVE_RETRY_MS, room = () => null }: {
-    delayMs?: number
-    retryMs?: number
-    /** The room it saves now. */
-    room?: () => string | null | undefined
-  } = {},
+  { delayMs = AUTOSAVE_DELAY_MS, retryMs = AUTOSAVE_RETRY_MS }: { delayMs?: number; retryMs?: number } = {},
 ): Autosave {
   let timer: ReturnType<typeof setTimeout> | null = null
   let pending = false
@@ -47,8 +42,6 @@ export function createAutosave(
   let current: Promise<void> | null = null
   let lastOk = true
 
-  /** This room left with a save still going (dispose), as savesUnderWay knows it. */
-  const leftAs = () => `studio:${room() ?? ''}`
   const clear = () => { if (timer !== null) { clearTimeout(timer); timer = null } }
   const schedule = (ms: number) => { clear(); timer = setTimeout(run, ms) }
 
@@ -60,9 +53,6 @@ export function createAutosave(
     current = (async () => {
       let ok = false
       try {
-        // The room was left and opened again: two saves at once would go over the same version, and the
-        // server would refuse the later one. (With nothing to wait for, save() is called at once: pagehide.)
-        if (!disposed && room() && saveUnderWay(leftAs(), '')) await saveSettled(leftAs())
         ok = await save()
       } catch { ok = false }
       saving = false
@@ -105,7 +95,7 @@ export function createAutosave(
       disposed = true
       clear()
       // A sign-out waits for what still goes: it removes the edits kept on this device (lib/useSignOut).
-      if (current) saveBegan({ projectId: leftAs(), writer: '', done: current, handOver() {} })
+      if (current) saveBegan({ projectId: 'studio', writer: '', done: current, handOver() {} })
     },
   }
 }

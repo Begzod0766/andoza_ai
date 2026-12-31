@@ -36,6 +36,10 @@ export interface RoomDraft {
   payload: RoomDraftPayload
 }
 
+/** When this tab's last edit of a room was made, ms. Outlives the studio page, whose edits a save may go
+ *  on carrying after it is left and opened again. */
+export const lastRoomEditAt = { current: 0 }
+
 export function roomDraftKey(userId: string, roomId: string): string {
   return `${ROOM_DRAFT_PREFIX}:${userId}:${roomId}`
 }
@@ -95,13 +99,18 @@ export function markRoomDraftConflict(userId: string | null | undefined, roomId:
 
 /**
  * The server has the room as of an edit made at `upTo` (ms): the draft goes, unless it holds a later
- * edit (made while that save was on its way), which still has to be saved.
+ * edit (made while that save was on its way), which still has to be saved — over that save, made at `savedAt`.
  */
-export function clearRoomDraft(userId: string | null | undefined, roomId: string | null | undefined, upTo = Infinity): void {
+export function clearRoomDraft(
+  userId: string | null | undefined, roomId: string | null | undefined, upTo = Infinity, savedAt?: string | null,
+): void {
   const ls = storage()
   if (!ls || !userId || !roomId) return
   const d = readRoomDraft(userId, roomId)
-  if (d && d.editedAt > upTo) return
+  if (d && d.editedAt > upTo) {
+    if (savedAt) writeRoomDraft(userId, roomId, savedAt, d.payload, d)
+    return
+  }
   try { ls.removeItem(roomDraftKey(userId, roomId)) } catch { /* nothing to do */ }
 }
 
