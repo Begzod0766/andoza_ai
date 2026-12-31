@@ -9,7 +9,7 @@ import { onBeforeReload } from "@/lib/safeReload";
 import { stillSignedIn, useAuthStore } from "@/store/authStore";
 import { computeProject, EMPTY_PRICE_BOOK } from "@/features/mebel/engine";
 import type { CatalogPrices, FurnitureProject, NestResult, Result, StockPiece } from "@/features/mebel/engine";
-import { catalogList } from "./catalogList";
+import { catalogQuery } from "./catalogList";
 import type { CatalogOptions } from "./ui/ParamsPanel";
 import { isOwnWork, openProject, sameProject, savedName } from "./openProject";
 import { claimGuestDrafts, clearMebelDraft, readMebelDrafts, type MebelDraft } from "./projectDraft";
@@ -95,11 +95,7 @@ export function useMebelProject(id: string) {
     [offcutsQuery.data, cutAt],
   );
   const catalogQueries = useQueries({
-    queries: CATALOG_CATEGORIES.map((category) => ({
-      queryKey: ["mebel", "catalog", category],
-      queryFn: () => catalogList(category),
-      staleTime: 10 * 60_000,
-    })),
+    queries: CATALOG_CATEGORIES.map((category) => catalogQuery(category)),
   });
 
   const [project, setProjectState] = useState<FurnitureProject | null>(null);

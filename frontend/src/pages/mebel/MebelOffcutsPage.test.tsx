@@ -10,7 +10,7 @@ import { ToastProvider } from '@/components/ui/Toast'
 
 vi.mock('@/lib/api', async () => {
   const actual = await vi.importActual<typeof api>('@/lib/api')
-  return { ...actual, listOffcuts: vi.fn(), addOffcut: vi.fn(), deleteOffcut: vi.fn(), listMebelProjects: vi.fn(), getCatalogMaterials: vi.fn() }
+  return { ...actual, listOffcuts: vi.fn(), addOffcut: vi.fn(), deleteOffcut: vi.fn(), listMebelProjects: vi.fn(), getMaterials: vi.fn() }
 })
 
 const t = (k: string, o?: Record<string, unknown>) => i18n.t(k, o)
@@ -32,7 +32,7 @@ function mount() {
 beforeEach(() => {
   vi.clearAllMocks()
   vi.mocked(api.listMebelProjects).mockResolvedValue([{ id: 'p1', name: 'Oshxona', updated_at: '2026-11-01T10:00:00Z' }])
-  vi.mocked(api.getCatalogMaterials).mockResolvedValue([])
+  vi.mocked(api.getMaterials).mockResolvedValue([])
 })
 
 describe('MebelOffcutsPage', () => {
@@ -149,7 +149,7 @@ describe('MebelOffcutsPage', () => {
   it('choosing a sheet sets the thickness its name gives', async () => {
     const item = (id: string, name_uz: string) => ({ id, name_uz, store_name: null, price_uzs: 1 }) as unknown as api.Material
     vi.mocked(api.listOffcuts).mockResolvedValue([])
-    vi.mocked(api.getCatalogMaterials).mockImplementation(async (c) => (c === 'hdf'
+    vi.mocked(api.getMaterials).mockImplementation(async ({ category: c } = {}) => (c === 'hdf'
       ? [item('h4', 'ХДФ 2500х2070х4мм'), item('h', 'ХДФ белый')]
       : [item('b16', 'ЛДСП 16x2070x2800')]))
     mount()

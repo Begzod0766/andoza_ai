@@ -12,7 +12,7 @@ import { formatMm } from '@/features/mebel/ui/format'
 
 vi.mock('@/lib/api', async () => {
   const actual = await vi.importActual<typeof api>('@/lib/api')
-  return { ...actual, getPublicMebelProject: vi.fn(), getCatalogMaterials: vi.fn() }
+  return { ...actual, getPublicMebelProject: vi.fn(), getMaterials: vi.fn() }
 })
 // The 3D view needs WebGL: a stand-in that shows what it was given.
 vi.mock('@/features/mebel/three/CabinetView', () => ({
@@ -58,7 +58,7 @@ function mount(url: string) {
 beforeEach(() => {
   vi.clearAllMocks()
   vi.mocked(api.getPublicMebelProject).mockResolvedValue({ name: 'Oshxona Karimov', data: project() })
-  vi.mocked(api.getCatalogMaterials).mockResolvedValue([])
+  vi.mocked(api.getMaterials).mockResolvedValue([])
 })
 
 describe('WorkshopPartPage', () => {
@@ -132,7 +132,7 @@ describe('WorkshopPartPage', () => {
 
   it('the fingerprint check does not depend on the interface language or the catalogue', async () => {
     const part = drilled()
-    vi.mocked(api.getCatalogMaterials).mockRejectedValue(new Error('offline'))
+    vi.mocked(api.getMaterials).mockRejectedValue(new Error('offline'))
     await i18n.changeLanguage('ru')
     try {
       mount(`/d/tok?p=${encodeURIComponent(part.id)}&v=${fp(part)}`)
@@ -153,14 +153,14 @@ describe('WorkshopPartPage', () => {
     expect(await screen.findByTestId('workshop-part')).toHaveTextContent(t('mebel.material.board'))
     expect(screen.queryByText(t('mebel.workshop.changed'))).toBeNull()
     unmount()
-    vi.mocked(api.getCatalogMaterials).mockImplementation(async (category) => (category === 'ldsp' ? [{ id: 'b', name_uz: 'ЛДСП Дуб 16x2070x2800', price_uzs: 1 } as never] : []))
+    vi.mocked(api.getMaterials).mockImplementation(async ({ category } = {}) => (category === 'ldsp' ? [{ id: 'b', name_uz: 'ЛДСП Дуб 16x2070x2800', price_uzs: 1 } as never] : []))
     mount(`/d/tok?p=${box.id}&v=${fp(box)}`)
     await waitFor(() => expect(screen.getByTestId('workshop-part')).toHaveTextContent('ЛДСП Дуб 16x2070x2800'))
     expect(screen.queryByText(t('mebel.workshop.changed'))).toBeNull()
   })
 
   it('a material the catalogue does not know still shows its generic name', async () => {
-    vi.mocked(api.getCatalogMaterials).mockRejectedValue(new Error('offline'))
+    vi.mocked(api.getMaterials).mockRejectedValue(new Error('offline'))
     const part = drilled()
     mount(`/d/tok?p=${encodeURIComponent(part.id)}`)
     expect(await screen.findByTestId('workshop-part')).toHaveTextContent(t('mebel.material.board'))

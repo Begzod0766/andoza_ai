@@ -6,7 +6,7 @@ import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { Button } from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
 import { BACK_THICKNESS, BOARD_THICKNESS, FACADE_THICKNESS, thicknessOfSheet } from "@/features/mebel/engine";
-import { catalogList } from "@/features/mebel/catalogList";
+import { catalogQuery } from "@/features/mebel/catalogList";
 import { letGoOnWheel } from "@/features/mebel/ui/fields";
 import { formatMm } from "@/features/mebel/ui/format";
 import { addOffcut, deleteOffcut, errorMessage, listMebelProjects, listOffcuts } from "@/lib/api";
@@ -34,8 +34,8 @@ export default function MebelOffcutsPage() {
   const { toast } = useToast();
   const offcuts = useQuery({ queryKey: ["mebel", "offcuts"], queryFn: listOffcuts });
   const projects = useQuery({ queryKey: ["mebel", "projects"], queryFn: listMebelProjects });
-  const ldsp = useQuery({ queryKey: ["mebel", "catalog", "ldsp"], queryFn: () => catalogList("ldsp"), staleTime: 10 * 60_000 });
-  const hdf = useQuery({ queryKey: ["mebel", "catalog", "hdf"], queryFn: () => catalogList("hdf"), staleTime: 10 * 60_000 });
+  const ldsp = useQuery(catalogQuery("ldsp"));
+  const hdf = useQuery(catalogQuery("hdf"));
   const [draft, setDraft] = useState<OffcutIn>({ material: "board", materialId: null, thickness: 18, length: 0, width: 0 });
   const refresh = () => void queryClient.invalidateQueries({ queryKey: ["mebel", "offcuts"] });
 
