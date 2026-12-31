@@ -447,7 +447,7 @@ export function createProjectSaver({ id, userId, copy, onSaved, onTheirs, onLeft
           tell();
           return false;
         }
-        if (isHeld(latest)) hold(latest.updated_at, latest);
+        if (sameProject(latest, held)) hold(latest.updated_at, latest);
       }
       checkedAt = Date.now();
       return true;
