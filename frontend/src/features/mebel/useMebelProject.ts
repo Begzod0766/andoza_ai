@@ -10,10 +10,11 @@ import { stillSignedIn, useAuthStore } from "@/store/authStore";
 import { computeProject, EMPTY_PRICE_BOOK } from "@/features/mebel/engine";
 import type { CatalogPrices, FurnitureProject, NestResult, Result, StockPiece } from "@/features/mebel/engine";
 import type { CatalogOptions } from "./ui/ParamsPanel";
-import { isOwnWork, openProject, sameProject, savedName } from "./openProject";
-import { claimGuestDrafts, clearMebelDraft, readMebelDrafts, type MebelDraft } from "./projectDraft";
+import { changedSince, dropEdits, editsLeft } from "./leftEdits";
+import { openProject, sameProject, savedName } from "./openProject";
+import { claimGuestDrafts, type MebelDraft } from "./projectDraft";
 import { createProjectSaver, isNewer, type ProjectSaver } from "./projectSaver";
-import { saveSettled, saveUnderWay } from "./savesUnderWay";
+import { saveSettled } from "./savesUnderWay";
 
 export const CATALOG_CATEGORIES = ["ldsp", "hdf", "kromka", "mdf"] as const;
 /** The list a cut sheet is chosen from (MDF doors are ordered, not cut). */
@@ -23,10 +24,12 @@ const projectKey = (id: string) => ["mebel", "project", id];
 const PROJECTS_KEY = ["mebel", "projects"];
 const signedInAs = () => useAuthStore.getState().user?.id ?? null;
 
-/** What the server now holds, for the next opening and the list: neither may show an older copy. */
+/** What the server now holds, for the next opening and the list: neither may show an older copy, which the
+ *  answer to a save made before the last one brings when it comes late. */
 function rememberSaved(client: QueryClient, id: string, copy: Partial<MebelProject> | undefined, sent?: FurnitureProject) {
-  if (copy?.data) client.setQueryData(projectKey(id), copy);
-  client.setQueryData<MebelProjectSummary[]>(PROJECTS_KEY, (list) => list?.map((p) => (p.id !== id ? p : {
+  const late = !!copy?.updated_at && isNewer(client.getQueryData<MebelProject>(projectKey(id))?.updated_at, copy.updated_at);
+  if (copy?.data && !late) client.setQueryData(projectKey(id), copy);
+  if (!late) client.setQueryData<MebelProjectSummary[]>(PROJECTS_KEY, (list) => list?.map((p) => (p.id !== id ? p : {
     ...p,
     updated_at: copy?.updated_at ?? p.updated_at,
     cut_at: copy?.cut_at ?? p.cut_at,
@@ -42,11 +45,6 @@ const READ_AGAIN_MS = 15_000;
 /** The last read failed, but an earlier one is there to show. */
 const openedFromMemory = (q: { state: { status: string; data: unknown; error: unknown } }) =>
   q.state.status === "error" && q.state.data !== undefined && !(q.state.error instanceof ApiError && q.state.error.status === 404);
-
-/** Whether the server's copy was changed by someone else since the draft's edits: it is neither the
- *  one they were made on nor the same page's own work. */
-const changedSince = (draft: MebelDraft, copy: MebelProject) =>
-  draft.baseUpdatedAt !== (copy.updated_at ?? null) && !isOwnWork(copy, draft.known);
 
 /**
  * One /mebel project being edited: the saved project, the workshop's price
@@ -144,21 +142,13 @@ export function useMebelProject(id: string) {
       },
     });
     claimGuestDrafts(userId, [id]);
-    // Left a moment ago, its save still on its way: go on from what was on the screen. Also when that is
-    // the server's copy again (a size put back): or that save would land over it, and stay.
-    const goesOn = (d: MebelDraft) => saveUnderWay(id, d.writer) !== undefined && !changedSince(d, copy);
-    // One the server has after all (its answer was lost) is not offered.
-    const [left] = readMebelDrafts(userId, id).filter((d) => {
-      const known = sameProject(d, copy) && !goesOn(d);
-      if (known) clearMebelDraft(userId, id, d.writer);
-      return !known;
-    });
-    if (left && goesOn(left)) {
-      made.takeOver(left);
-      show(left.name, left.data, true);
+    const left = editsLeft(userId, id, copy);
+    if (left?.goOn) {
+      made.takeOver(left.draft);
+      show(left.draft.name, left.draft.data, true);
     } else {
       show(copy.name, copy.data, false);
-      if (left) setDraft(left);
+      if (left) setDraft(left.draft);
     }
     setSaver(made);
   }, [copy, read, saver, id, queryClient, show]);
@@ -170,7 +160,7 @@ export function useMebelProject(id: string) {
     // an edit typed this very moment has not reached the saver yet
     if (!edited.current && saver.noteCopy(copy)) show(copy.name, copy.data, false);
     if (draft && sameProject(draft, copy)) {
-      clearMebelDraft(draft.userId, id, draft.writer);
+      dropEdits(draft);
       setDraft(null);
     }
   }, [saver, copy, draft, id, show]);
@@ -276,10 +266,7 @@ export function useMebelProject(id: string) {
       setDraft(null);
     },
     discardDraft: () => {
-      if (draft) {
-        saveUnderWay(id, draft.writer)?.handOver(); // its page, left behind, is not to send them either
-        clearMebelDraft(draft.userId, id, draft.writer);
-      }
+      if (draft) saver?.drop(draft);
       setDraft(null);
       readAgain();
     },

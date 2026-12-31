@@ -33,7 +33,7 @@ export function useSignOut(): { signOut: () => Promise<void>; leaving: boolean }
     useLeaving.setState({ leaving: true })
     const who = signedInAs()
     try {
-      await saveSettled(null) // a project left a moment ago may be saved yet
+      await saveSettled(null) // a project or a room left a moment ago may be saved yet
       const unsaved = unsavedMebelProjects(who)
       if (unsaved.length > 0) {
         const more = unsaved.length > NAMED ? ` +${unsaved.length - NAMED}` : ''
