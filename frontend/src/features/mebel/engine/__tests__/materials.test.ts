@@ -14,6 +14,10 @@ describe('reading a catalogue name', () => {
     ['Кромка ПВХ 0.80x22 мм', 0.8], ['PVX 2x22', 2], ['Кромка 22х0,4', 0.4], ['ABS 1*19 mm', 1],
     // an article number in front is not the size
     ['Kromka 3025/2 19x0.8', 0.8], ['Кромка Белый', null], ['ЛДСП 16x2070x2800', null],
+    // an article number with a slash is not a size when a size is there
+    ['Кромка 15/1 0.8x22 · Mebel Market 24', 0.8],
+    ['Egger W1000 ST9/2x22', 2],
+    ['Кромка 0,4/19', 0.4],
   ])('band %s → %s', (name, t) => expect(bandThickness(name)).toBe(t))
 
   it.each([
@@ -138,5 +142,21 @@ describe('each board on its own sheet', () => {
     for (const bad of [99, 10001, 28000, 2800.5]) {
       expect(codes(bad), String(bad)).toEqual([{ code: 'sheet_size', params: { min: 100, max: 10000 } }])
     }
+  })
+})
+
+describe('a saved project with a setting missing inside a group', () => {
+  it('gets that setting alone: 4 mm HDF, the rest as saved, every size a number', () => {
+    const saved = newProject('x')
+    saved.defaults.back.kind = 'hdf_groove'
+    saved.defaults.edge.visible.thickness = 1
+    const same = structuredClone(saved)
+    same.defaults.back.thickness = 4
+    delete (saved.defaults.back as Partial<typeof saved.defaults.back>).thickness
+    delete (saved.defaults.edge as Partial<typeof saved.defaults.edge>).hidden
+    const r = computeProject(saved, EMPTY_PRICE_BOOK, {})
+    expect(r.errors).toEqual([])
+    expect(r.parts).toEqual(computeProject(same, EMPTY_PRICE_BOOK, {}).parts)
+    expect(r.parts.find((p) => p.role === 'back')!.thickness).toBe(4)
   })
 })

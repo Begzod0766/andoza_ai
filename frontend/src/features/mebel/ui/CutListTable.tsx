@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next";
 import type { CutGroup } from "@/features/mebel/engine";
 import { Fragment } from "react";
-import { edgesSummary, formatMm, groupName } from "./format";
+import { edgesSummary, formatMm, groupEdges, groupName } from "./format";
 import { EdgeGlyph, edgesText } from "./EdgeGlyph";
 import { EdgeLegend } from "./EdgeLegend";
 
@@ -92,7 +92,12 @@ export function CutListTable({
                 <td className="px-2 py-2 text-right tabular-nums">{g.qty}</td>
                 <td className="hidden sm:table-cell print:table-cell px-2 py-2">{t(`mebel.grain.${g.grain}`)}</td>
                 <td data-testid="edges-cell" title={edgesText(g.edges)} className="px-2 py-2 tabular-nums">
-                  <span className="print:hidden"><EdgeGlyph edges={g.edges} /><span className="sr-only">{edgesText(g.edges)}</span></span>
+                  <span className="print:hidden">
+                    <EdgeGlyph edges={g.edges} />
+                    {/* a row holds left and right sides, whose top lies at opposite ends: the picture alone would not say which end */}
+                    <span data-testid="edges-names" aria-hidden="true" className="text-[11px] leading-tight text-ink-muted">{groupEdges(g)}</span>
+                    <span className="sr-only">{edgesText(g.edges)}</span>
+                  </span>
                   <span className="hidden print:inline">{edgesSummary(g.edges)}</span>
                 </td>
               </tr>

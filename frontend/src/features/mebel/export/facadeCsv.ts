@@ -12,7 +12,7 @@ export function facadeOrderCsv(
   labels: { cabinet(id: string): string; material(id: string | null): string },
 ): string {
   const rows = lines.map((l) => [
-    labels.cabinet(l.cabinetId), String(l.length), String(l.width), String(l.qty), labels.material(l.materialId),
+    labels.cabinet(l.cabinetId), num(l.length), num(l.width), String(l.qty), labels.material(l.materialId),
     num(Math.round((l.length * l.width * l.qty) / 1000) / 1000),
     l.hinges ? String(l.hinges.heights.length) : "",
     l.hinges ? l.hinges.heights.map(num).join(" / ") : "",

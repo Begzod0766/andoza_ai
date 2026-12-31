@@ -29,9 +29,24 @@ export { freePartParts } from './rules/freeParts'
 /** A project saved before a setting existed gets that setting's default; a cabinet
  *  saved before types existed is a base cabinet. */
 export function normalizeProject(p: FurnitureProject): FurnitureProject {
+  const d: Partial<ConstructionDefaults> = p.defaults
   return {
     ...p,
-    defaults: { ...DEFAULTS, ...p.defaults },
+    // group by group: one setting missing inside a group must not leave it undefined, nor drop its neighbours
+    defaults: {
+      ...DEFAULTS,
+      ...d,
+      board: { ...DEFAULTS.board, ...d.board },
+      back: { ...DEFAULTS.back, ...d.back },
+      edge: {
+        ...DEFAULTS.edge,
+        ...d.edge,
+        visible: { ...DEFAULTS.edge.visible, ...d.edge?.visible },
+        hidden: { ...DEFAULTS.edge.hidden, ...d.edge?.hidden },
+      },
+      sheet: { ...DEFAULTS.sheet, ...d.sheet },
+      facade: { ...DEFAULTS.facade!, ...d.facade },
+    },
     cabinets: p.cabinets.map((c) => (c.type ? c : { ...c, type: 'base' })),
     freeParts: p.freeParts ?? [],
   }

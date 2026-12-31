@@ -5,7 +5,8 @@ import type { FurnitureProject, Warning } from './model'
 const NUM = String.raw`(\d+(?:[.,]\d+)?)`
 const BY = String.raw`\s*[xхXХ×*]\s*`
 const SHEET = new RegExp(NUM + BY + NUM + BY + NUM)
-const BAND = new RegExp(NUM + String.raw`\s*[xхXХ×*/]\s*` + NUM, 'g')
+// "0.8x22" first; "0,4/19" only in a name without one, for article numbers are written with a slash too
+const BANDS = [new RegExp(NUM + BY + NUM, 'g'), new RegExp(NUM + String.raw`\s*/\s*` + NUM, 'g')]
 const value = (v: string) => Number(v.replace(',', '.'))
 
 /** The three numbers of a size like "16x2070x2800" or "2800Х2070Х3мм", smallest first; null when the name has none. */
@@ -29,7 +30,7 @@ export function sheetSize(name: string): { length: number; width: number } | nul
 
 /** An edge band's thickness from its catalogue name ("0.80x22 мм", "2x22"); null when the name gives none. */
 export function bandThickness(name: string): number | null {
-  for (const m of name.matchAll(BAND)) {
+  for (const m of BANDS.flatMap((re) => [...name.matchAll(re)])) {
     const [t, width] = [value(m[1]), value(m[2])].sort((a, b) => a - b)
     if (t > 0 && t <= 5 && width >= 10 && width <= 100) return t
   }

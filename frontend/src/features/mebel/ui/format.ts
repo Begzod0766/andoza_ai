@@ -32,6 +32,12 @@ export function bandedEdges(role: Part["role"], edges: Record<keyof Part["edges"
   return banded.map((s) => `${names ? i18n.t(`mebel.edge_side.${names[s]}`) : s} ${formatBand(edges[s])}`).join(" · ") || "—";
 }
 
+/** A cut-list line's banded edges by name when every part it holds names them alike, else by code. */
+export function groupEdges(g: { roles: Part["role"][]; edges: Part["edges"] }): string {
+  const named = (r: Part["role"]) => bandedEdges(r, g.edges);
+  return g.roles.every((r) => named(r) === named(g.roles[0])) ? named(g.roles[0]) : bandedEdges("free", g.edges);
+}
+
 /** Where a hole or a groove is: "A · ichki", or the end edge, "W2 · past". */
 export function faceLabel(role: Part["role"], face: Hole["face"]): string {
   return face === "A" || face === "B" ? `${face} · ${i18n.t(`mebel.face.${faceName(role, face)}`)}` : edgeLabel(role, face);
