@@ -97,6 +97,35 @@ describe('RootLayout session check', () => {
     expect(useAuthStore.getState().user).toEqual(admin)
   })
 
+  // small-2 of the recheck of PR #700: the answer came after the person had signed out, and signed them in again.
+  describe('an answer asked for before', () => {
+    let answer: (user: unknown) => Promise<void>
+    beforeEach(async () => {
+      let send = (_: unknown) => {}
+      session.checkSession.mockReturnValue(new Promise((r) => { send = r }))
+      answer = (user) => act(async () => { send(user) })
+      setup()
+      await vi.waitFor(() => expect(session.checkSession).toHaveBeenCalled())
+    })
+
+    it('a sign-out does not sign them in again', async () => {
+      act(() => useAuthStore.getState().logout())
+      await answer(admin)
+      expect(useAuthStore.getState()).toMatchObject({ user: null, isAuthenticated: false })
+    })
+    it('someone else signed in does not put them back, or sign the other out', async () => {
+      act(() => useAuthStore.setState({ user: other, isAuthenticated: true }))
+      await answer(admin)
+      expect(useAuthStore.getState().user).toEqual(other)
+    })
+    it('the same person signed in anew does not sign them out', async () => {
+      act(() => useAuthStore.getState().logout())
+      act(() => useAuthStore.setState({ user: admin, isAuthenticated: true }))
+      await answer(null)
+      expect(useAuthStore.getState().user).toEqual(admin)
+    })
+  })
+
   it('does not ask when nobody is signed in', async () => {
     useAuthStore.setState({ user: null, isAuthenticated: false })
     setup()

@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { persist, createJSONStorage } from 'zustand/middleware'
 import { checkSession, updateMe, type AuthUser } from '@/lib/api'
+import { dropSessionRequests } from '@/lib/api/client'
 import { applyLanguage, isLanguage, pendingLanguage, setPendingLanguage, type Language } from '@/i18n'
 import { claimRoomDrafts, clearAllRoomDrafts } from '@/lib/roomDraft'
 import { clearMebelDrafts, noteGuest } from '@/features/mebel/projectDraft'
@@ -25,6 +26,9 @@ interface AuthStore {
 function forgetRoomInMemory() {
   void import('@/store/roomStore').then(({ useRoomStore }) => useRoomStore.getState().resetRoom()).catch(() => {})
 }
+
+/** The sign-outs in this tab, which a session that only ran out is not. */
+let signOuts = 0
 
 /** Where the signed-in user is remembered, for every tab of this browser. */
 const STORAGE_KEY = 'uy-tamir-auth'
@@ -61,8 +65,10 @@ export const useAuthStore = create<AuthStore>()(
       },
 
       logout(options) {
+        dropSessionRequests()
         setPendingLanguage(null)
         if (!options?.keepDrafts) {
+          signOuts += 1
           clearAllRoomDrafts()
           clearMebelDrafts()
           forgetRoomInMemory()
@@ -90,6 +96,14 @@ export const useAuthStore = create<AuthStore>()(
     },
   ),
 )
+
+/** For what is begun for the account signed in now and ends later: whether it is signed in still, and did
+ *  not sign out in between. */
+export function stillSignedIn(): () => boolean {
+  const who = useAuthStore.getState().user?.id
+  const before = signOuts
+  return () => signOuts === before && useAuthStore.getState().user?.id === who
+}
 
 /** Saves the language on the signed-in account. Until the server confirms,
  *  the choice is kept as pending (see setAuthenticated). */

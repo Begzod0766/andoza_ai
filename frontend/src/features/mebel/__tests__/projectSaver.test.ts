@@ -4,7 +4,8 @@ import { FakeMebelServer } from '@/pages/mebel/fakeMebelServer'
 import { getMebelProject } from '@/lib/api'
 import { createProjectSaver, type ProjectSaver } from '../projectSaver'
 import { saveSettled } from '../savesUnderWay'
-import { clearMebelDrafts, readMebelDraft, readMebelDrafts, writeMebelDraft } from '../projectDraft'
+import { clearMebelDraft, clearMebelDrafts, readMebelDraft, readMebelDrafts, writeMebelDraft } from '../projectDraft'
+import { stillSignedIn, useAuthStore, type AuthUser } from '@/store/authStore'
 
 let server: FakeMebelServer
 let saver: ProjectSaver
@@ -445,16 +446,52 @@ describe('the session refresh is never answered', () => {
   })
 })
 
+// Found by the random orders: the page opened again went on counting the former page's save as its own
+// unanswered one after it had landed, and the same size put back elsewhere later was replaced unseen.
+it('a save taken over from the page before is settled once it lands', async () => {
+  let release = () => {}
+  server.intercept = (m) => (m === 'PUT' && puts() === 1 ? new Promise((r) => { release = () => r(undefined) }) : undefined)
+  let again: ProjectSaver | undefined
+  const copy = await getMebelProject('p1')
+  const left = createProjectSaver({ id: 'p1', userId: 'u1', copy, onSaved: (saved) => { if (saved) again?.noteCopy(saved) } })
+  left.start()
+  left.edit(wide(701), true)
+  await tick(1000)
+  left.stop()
+  again = createProjectSaver({ id: 'p1', userId: 'u1', copy, onSaved: () => {} })
+  again.start()
+  again.takeOver(readMebelDraft('u1', 'p1')!)
+  again.edit(wide(702), true)
+  release()
+  await tick(10)
+  expect(server.width('p1')).toBe(701)
+  let lost = false
+  server.intercept = async (m, _p, body) => {
+    if (m !== 'PUT' || lost) return undefined
+    lost = true // lands, and its answer does not come back
+    server.editElsewhere('p1', (p) => { p.cabinets[0].width = body.data.cabinets[0].width })
+    throw new TypeError('Failed to fetch')
+  }
+  await tick(1000)
+  expect(server.width('p1')).toBe(702)
+  server.editElsewhere('p1', (p) => { p.cabinets[0].width = 701 }) // put back on another device
+  again.edit(wide(703), true)
+  await tick(10_000)
+  expect(server.width('p1')).toBe(701)
+  expect(again.conflict()).not.toBeNull()
+  again.stop()
+})
+
 // The recheck of 2026-12-31 (accounts-3): the person agreed to drop the edits, and the one behind a slow
 // save was sent all the same. With no session its 401 loaded the sign-in form anew, over what was typed.
 describe('a sign-out while the last save of a page left is on its way', () => {
   let release: () => void
-  let account: string | null
+  const signIn = () => useAuthStore.setState({ user: { id: 'u1' } as AuthUser, isAuthenticated: true })
   const leave = async () => {
-    account = 'u1'
+    signIn()
     saver.stop()
     saver = createProjectSaver({
-      id: 'p1', userId: 'u1', copy: await getMebelProject('p1'), onSaved: () => {}, onLeftUnsaved: onLeft, signedIn: () => account === 'u1',
+      id: 'p1', userId: 'u1', copy: await getMebelProject('p1'), onSaved: () => {}, onLeftUnsaved: onLeft, signedIn: stillSignedIn(),
     })
     saver.start()
     server.intercept = (m) => (m === 'PUT' && puts() === 1 ? new Promise((r) => { release = () => r(undefined) }) : undefined)
@@ -464,7 +501,7 @@ describe('a sign-out while the last save of a page left is on its way', () => {
     saver.stop()
     server.calls = server.calls.filter((c) => c.startsWith('PUT'))
   }
-  const signOut = () => { account = null; clearMebelDrafts() }
+  const signOut = () => useAuthStore.getState().logout()
 
   it('the edit behind it is not sent', async () => {
     await leave()
@@ -479,14 +516,14 @@ describe('a sign-out while the last save of a page left is on its way', () => {
   it('nor after the same person signed in again: they had agreed to drop it', async () => {
     await leave()
     signOut()
-    account = 'u1'
+    signIn()
     release()
     await tick(60_000)
     expect(server.width('p1')).toBe(701)
   })
 
   it('nor from a device that keeps no drafts', async () => {
-    const full = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('full') })
+    const full = vi.spyOn(Storage.prototype, 'setItem').mockImplementation((key) => { if (key.includes('draft')) throw new Error('full') })
     await leave()
     signOut()
     release()
@@ -507,6 +544,24 @@ describe('a sign-out while the last save of a page left is on its way', () => {
 
   it('with nobody signed out it still goes', async () => {
     await leave()
+    release()
+    await tick(1000)
+    expect(server.width('p1')).toBe(702)
+  })
+
+  // small-1 of the recheck of PR #700: the project opened again removes a draft the server has.
+  it('also when its draft is gone: that alone is no sign-out', async () => {
+    await leave()
+    clearMebelDraft('u1', 'p1')
+    release()
+    await tick(1000)
+    expect(server.width('p1')).toBe(702)
+  })
+
+  it('and when the session ran out and the same person is back: they agreed to drop nothing', async () => {
+    await leave()
+    useAuthStore.getState().logout({ keepDrafts: true })
+    signIn()
     release()
     await tick(1000)
     expect(server.width('p1')).toBe(702)

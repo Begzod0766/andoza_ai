@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { Outlet, ScrollRestoration } from 'react-router-dom'
 import { checkSession } from '@/lib/api'
-import { useAuthStore } from '@/store/authStore'
+import { stillSignedIn, useAuthStore } from '@/store/authStore'
 import { AnalyticsTracker } from './AnalyticsTracker'
 import { CookieConsentBanner } from '@/components/consent/CookieConsentBanner'
 
@@ -18,8 +18,13 @@ export function RootLayout() {
   useEffect(() => {
     const { isAuthenticated, setAuthenticated, logout } = useAuthStore.getState()
     if (!isAuthenticated) return
+    const still = stillSignedIn()
     checkSession()
-      .then((user) => (user ? setAuthenticated(user) : logout({ keepDrafts: true })))
+      .then((user) => {
+        if (!still()) return // the answer is about whoever was here when it was asked for
+        if (user) setAuthenticated(user)
+        else logout({ keepDrafts: true })
+      })
       .catch(() => { /* offline: keep what we had */ })
   }, [])
 

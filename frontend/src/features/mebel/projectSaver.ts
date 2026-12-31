@@ -107,7 +107,7 @@ export function createProjectSaver({ id, userId, copy, onSaved, onLeftUnsaved, s
   onSaved(saved: MebelProject | undefined, sent: FurnitureProject): void;
   /** The page is gone and its last save failed. */
   onLeftUnsaved?(): void;
-  /** Whether `userId` is still the account signed in. */
+  /** Whether `userId` is still the account signed in, with no sign-out since. */
   signedIn?(): boolean;
 }): ProjectSaver {
   const writer = Math.random().toString(36).slice(2);
@@ -222,8 +222,9 @@ export function createProjectSaver({ id, userId, copy, onSaved, onLeftUnsaved, s
   }
 
   /** The page is gone, and a sign-out since then took its edits, as the person agreed: nothing more is
-   *  sent for them. With no session it would only load the sign-in form anew, over what is typed there. */
-  const dropped = () => !open && (!signedIn() || (kept && !readMebelDraft(userId, id, writer)));
+   *  sent for them. With no session it would only load the sign-in form anew, over what is typed there.
+   *  The draft gone says nothing: the project opened again removes one the server has. */
+  const dropped = () => !open && !signedIn();
 
   /** After a save: the edit still waiting goes next, soon or after the pause a failure asks for. */
   function goOn(sent: FurnitureProject) {
@@ -367,7 +368,10 @@ export function createProjectSaver({ id, userId, copy, onSaved, onLeftUnsaved, s
         return true;
       }
       // Someone else's, with edits here too: the version stays, so that the next save is refused.
-      if (isOurs(next)) hold(next.updated_at, next);
+      if (isOurs(next)) {
+        hold(next.updated_at, next);
+        unanswered = []; // they name an older version: none of them can land any more
+      }
       return false;
     },
     noteGone: gone,

@@ -3,10 +3,11 @@
 // Every domain module in this directory builds on top of `apiClient`. This
 // file is a faithful relocation of the original single-file implementation —
 // no behavioral changes (retry logic, 401 handling, and body parsing are
-// unchanged) apart from the Accept-Language header, the gateway retries and the refresh's time limit below.
+// unchanged) apart from the Accept-Language header, the gateway retries, and the refresh's time limit and
+// end at a sign-in or sign-out below.
 
 import i18n, { currentLanguage } from "@/i18n";
-import { inTime } from "@/lib/timeLimit";
+import { timeLimit, type TimeLimit } from "@/lib/timeLimit";
 import { serverUpdating } from "./serverStatus";
 
 export const BASE_URL = (import.meta.env.VITE_API_URL as string | undefined) ?? "http://localhost:8000/api/v1";
@@ -88,8 +89,8 @@ function handleUnauthorized(): never {
   throw new Error("Unauthorized");
 }
 
-// Single in-flight refresh promise guard — prevents parallel token refreshes.
-let _refreshPromise: Promise<boolean> | null = null;
+/** The one refresh on its way: parallel requests share it. */
+let refresh: { answer: Promise<boolean>; limit: TimeLimit } | null = null;
 
 /** Every request that met a 401 waits for the one refresh: without an answer by then it is given up, and
  *  the next request asks again. */
@@ -98,23 +99,38 @@ const REFRESH_TIMEOUT_MS = 20_000;
 /** Whether the session was renewed; false: it is over. Throws when the server cannot be reached or does
  *  not answer in time, which says nothing about the session: nobody is signed out for it. */
 export async function tryRefresh(): Promise<boolean> {
-  if (_refreshPromise !== null) {
-    return _refreshPromise;
-  }
-  const promise = (async () => {
-    try {
-      const res = await inTime(REFRESH_TIMEOUT_MS, (signal) => fetch(`${BASE_URL}/auth/refresh`, {
-        method: "POST",
-        credentials: "include",
-        signal,
-      }));
-      return res.status === 200;
-    } finally {
-      _refreshPromise = null;
-    }
-  })();
-  _refreshPromise = promise;
-  return promise;
+  if (refresh) return refresh.answer;
+  const limit = timeLimit(REFRESH_TIMEOUT_MS);
+  const answer = limit.within(fetch(`${BASE_URL}/auth/refresh`, {
+    method: "POST",
+    credentials: "include",
+    signal: limit.signal,
+  })).then((res) => res.status === 200).finally(() => {
+    limit.clear();
+    if (refresh?.limit === limit) refresh = null; // or the next person's own is on its way already
+  });
+  refresh = { answer, limit };
+  return answer;
+}
+
+/** Aborted, and replaced, when someone signs in or out. */
+let session = new AbortController();
+/** For a request that asks who is signed in. */
+export const sessionSignal = (): AbortSignal => session.signal;
+
+/**
+ * Someone signs in or out. A refresh or a check of the session before, still on its way, is given up: its
+ * late answer would bring that person back, the refresh with new cookies. For whoever waits for it this is
+ * a lost connection, not the end of a session. The server may renew it all the same, which harms nobody:
+ * a refresh token is not used up by a refresh, so the one the browser still holds stays good.
+ */
+export function dropSessionRequests(): void {
+  const why = new TypeError("Someone signed in or out");
+  const [askedNow, refreshing] = [session, refresh];
+  session = new AbortController();
+  refresh = null;
+  askedNow.abort(why);
+  refreshing?.limit.giveUp(why);
 }
 
 export async function apiClient<T>(

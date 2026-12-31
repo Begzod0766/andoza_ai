@@ -61,6 +61,43 @@ describe('reopening while the page\'s own save is still on its way', () => {
     expect(server.width('p1')).toBe(710)
   })
 
+  // small-1 of the recheck of PR #700: the draft was the server's copy again and went, which was taken for
+  // a sign-out. The waiting 600 was thrown away, and 701 came on screen by itself, as saved.
+  it.each([3000, 6500, 8000, 12_000])('a size put back to the saved one stays, when the save before it takes %i ms', async (takes) => {
+    server.saveTakes = takes
+    open()
+    await setWidth(701)
+    await tick(1010)
+    await setWidth(600)
+    await go('/mebel')
+    await go('/mebel/p1')
+    await tick(5100)
+    for (let ms = 0; ms < 40_000; ms += 500) {
+      expect(await width()).toHaveValue(600)
+      await tick(500)
+    }
+    expect(dialogs()).toHaveLength(0)
+    expect(status()).toHaveTextContent(t('mebel.saved'))
+    expect(server.width('p1')).toBe(600)
+  })
+
+  it('an edit dropped when it is offered is not sent by the page left behind either', async () => {
+    server.saveTakes = 12_000
+    open()
+    await setWidth(701)
+    await tick(1010)
+    await setWidth(702)
+    await go('/mebel')
+    server.editElsewhere('p1', () => {}) // saved again as it was: a newer version
+    await go('/mebel/p1')
+    await tick(5100)
+    fireEvent.click(await screen.findByRole('button', { name: t('mebel.sync.draft_discard') }))
+    await tick(60_000)
+    expect(server.width('p1')).toBe(600)
+    expect(await width()).toHaveValue(600)
+    expect(status()).toHaveTextContent(t('mebel.saved'))
+  })
+
   it('a save too slow to wait for: the page goes on from the edit, and asks nothing', async () => {
     server.saveTakes = 12_000
     open()
