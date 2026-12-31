@@ -1,4 +1,4 @@
-import { appUpdate, inStudio as inStudioPath } from './appUpdate'
+import { appUpdate, hasOpenWork } from './appUpdate'
 import { reloadSafely } from './safeReload'
 
 const KEY = "staleChunkReload.at";
@@ -12,23 +12,23 @@ const QUIET_MS = 30_000;
  * for that; reloading picks up the new build. Once per QUIET_MS, so a chunk that
  * is truly missing shows its error instead of reloading forever.
  *
- * In the studio the page cannot go on without that chunk either, but the reload goes through
- * reloadSafely: the room is saved first and its stage and undo history kept (phone QA 2026-11-24
- * #12, they were lost). When the room could not be saved there is no reload: the update is
+ * Where work is open (the studio, a /mebel project) the page cannot go on without that chunk either,
+ * but the reload goes through reloadSafely: the work is saved first, the studio's stage and undo
+ * history kept (phone QA 2026-11-24 #12, they were lost). When it could not be saved there is no reload: the update is
  * offered (AppUpdateBanner) and the page waits. The failed import resolves to nothing
  * (preventDefault), which router.tsx's pages keep loading on instead of erroring.
  */
 export function installStaleChunkReload({
   reload = () => window.location.reload(),
   now = () => Date.now(),
-  inStudio = () => inStudioPath(),
-  reloadStudio = () => reloadSafely({ reload }),
+  openWork = () => hasOpenWork(),
+  reloadKeeping = () => reloadSafely({ reload }),
   offer = () => appUpdate.offer(reload),
 }: {
   reload?: () => void;
   now?: () => number;
-  inStudio?: () => boolean;
-  reloadStudio?: () => Promise<boolean>;
+  openWork?: () => boolean;
+  reloadKeeping?: () => Promise<boolean>;
   offer?: () => void;
 } = {}): () => void {
   const onError = (e: Event) => {
@@ -37,8 +37,8 @@ export function installStaleChunkReload({
     if (now() - last < QUIET_MS) return;
     try { sessionStorage.setItem(KEY, String(now())); } catch { /* as above */ }
     e.preventDefault();
-    if (!inStudio()) { reload(); return; }
-    void reloadStudio().then((ok) => { if (!ok) offer(); });
+    if (!openWork()) { reload(); return; }
+    void reloadKeeping().then((ok) => { if (!ok) offer(); });
   };
   window.addEventListener("vite:preloadError", onError);
   return () => window.removeEventListener("vite:preloadError", onError);

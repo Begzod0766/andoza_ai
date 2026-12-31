@@ -6,6 +6,7 @@ import MebelOffcutsPage from './MebelOffcutsPage'
 import * as api from '@/lib/api'
 import i18n from '@/i18n'
 import { ConfirmProvider } from '@/components/ui/ConfirmDialog'
+import { ToastProvider } from '@/components/ui/Toast'
 
 vi.mock('@/lib/api', async () => {
   const actual = await vi.importActual<typeof api>('@/lib/api')
@@ -21,9 +22,9 @@ function mount() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
     <QueryClientProvider client={client}>
-      <ConfirmProvider>
+      <ToastProvider><ConfirmProvider>
         <MemoryRouter><MebelOffcutsPage /></MemoryRouter>
-      </ConfirmProvider>
+      </ConfirmProvider></ToastProvider>
     </QueryClientProvider>,
   )
 }
@@ -85,5 +86,34 @@ describe('MebelOffcutsPage', () => {
     fireEvent.change(screen.getByLabelText(t('mebel.offcuts.length_grain')), { target: { value: '719.6' } })
     fireEvent.change(screen.getByLabelText(t('mebel.free.width')), { target: { value: '450' } })
     expect(screen.getByRole('button', { name: t('mebel.offcuts.add') })).toBeDisabled()
+  })
+
+  it('a store that did not load says so and can be tried again; it is not called empty', async () => {
+    vi.mocked(api.listOffcuts).mockRejectedValueOnce(new Error('x')).mockResolvedValue([off({})])
+    mount()
+    expect(await screen.findByText(t('mebel.sync.offcuts_load_failed'))).toBeInTheDocument()
+    expect(screen.queryByText(t('mebel.offcuts.empty'))).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: t('mebel.retry') }))
+    expect(await screen.findByText('800 × 600')).toBeInTheDocument()
+  })
+
+  it('an offcut that could not be deleted says so', async () => {
+    vi.mocked(api.listOffcuts).mockResolvedValue([off({})])
+    vi.mocked(api.deleteOffcut).mockRejectedValue(new Error('x'))
+    mount()
+    fireEvent.click(await screen.findByRole('button', { name: t('mebel.delete') }))
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: t('mebel.delete') }))
+    expect(await screen.findByText(t('mebel.sync.offcut_delete_failed'))).toBeInTheDocument()
+  })
+
+  // A focused number field steps with the wheel in a browser; jsdom does not, so this checks that
+  // the field lets go of the focus (e2e/mebel.spec.ts turns a real wheel).
+  it('turning the wheel over a size lets go of the field', async () => {
+    vi.mocked(api.listOffcuts).mockResolvedValue([])
+    mount()
+    const length = await screen.findByLabelText(t('mebel.offcuts.length_grain'))
+    length.focus()
+    fireEvent.wheel(length, { deltaY: 100 })
+    expect(length).not.toHaveFocus()
   })
 })

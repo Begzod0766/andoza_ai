@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, within, fireEvent, act, waitFor } from '@testing-library/react'
-import { MemoryRouter, Routes, Route } from 'react-router-dom'
+import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { ConfirmProvider } from '@/components/ui/ConfirmDialog'
 import { ToastProvider } from '@/components/ui/Toast'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -39,17 +39,13 @@ vi.mock('@/features/mebel/three/CabinetView', () => ({
 
 const t = (k: string, o?: Record<string, unknown>) => i18n.t(k, o)
 
-function mount() {
+/** Under a data router, as in the app: the page asks before leaving unsaved work (useBlocker). */
+function mount(path = '/mebel/p1') {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const router = createMemoryRouter([{ path: '/mebel/:id', element: <MebelProjectPage /> }], { initialEntries: [path] })
   return render(
     <QueryClientProvider client={client}>
-      <ToastProvider><ConfirmProvider>
-      <MemoryRouter initialEntries={['/mebel/p1']}>
-        <Routes>
-          <Route path="/mebel/:id" element={<MebelProjectPage />} />
-        </Routes>
-      </MemoryRouter>
-      </ConfirmProvider></ToastProvider>
+      <ToastProvider><ConfirmProvider><RouterProvider router={router} /></ConfirmProvider></ToastProvider>
     </QueryClientProvider>,
   )
 }
@@ -280,7 +276,7 @@ describe('MebelProjectPage review fixes', () => {
     await screen.findByRole('table', { name: t('mebel.tab.parts') })
     await act(async () => { resolvePb({ ...EMPTY_PRICE_BOOK, cutPerSheet: 40000, markupPercent: 30 }) })
     fireEvent.click(screen.getByRole('button', { name: t('mebel.price_book') }))
-    expect(await screen.findByDisplayValue('40000')).toBeInTheDocument()
+    expect(await screen.findByDisplayValue('40 000')).toBeInTheDocument()
     expect(screen.getByDisplayValue('30')).toBeInTheDocument()
   })
 
@@ -289,10 +285,10 @@ describe('MebelProjectPage review fixes', () => {
     mount()
     await screen.findByRole('table', { name: t('mebel.tab.parts') })
     fireEvent.click(screen.getByRole('button', { name: t('mebel.price_book') }))
-    fireEvent.change(await screen.findByDisplayValue('40000'), { target: { value: '1' } })
+    fireEvent.change(await screen.findByDisplayValue('40 000'), { target: { value: '1' } })
     fireEvent.click(screen.getByRole('button', { name: t('mebel.cancel') }))
     fireEvent.click(screen.getByRole('button', { name: t('mebel.price_book') }))
-    expect(await screen.findByDisplayValue('40000')).toBeInTheDocument()
+    expect(await screen.findByDisplayValue('40 000')).toBeInTheDocument()
   })
 
   it('leaving the page saves the pending edit at once', async () => {
@@ -321,9 +317,12 @@ describe('MebelProjectPage save status', () => {
     await act(async () => { vi.advanceTimersByTime(1100) })
     fireEvent.change(width, { target: { value: '800' } })
     await act(async () => { vi.advanceTimersByTime(1100) })
-    expect(done).toHaveLength(2)
+    // one at a time: the second waits for the first, so it cannot land under it
+    expect(done).toHaveLength(1)
     await act(async () => { done[0]() })
     expect(screen.getByRole('status')).toHaveTextContent(t('mebel.saving'))
+    await act(async () => { vi.advanceTimersByTime(1100) })
+    expect(done).toHaveLength(2)
     await act(async () => { done[1]() })
     expect(screen.getByRole('status')).toHaveTextContent(t('mebel.saved'))
   })
@@ -597,18 +596,7 @@ describe('MebelProjectPage labels', () => {
   })
 
   it('a link with ?part= opens that part on the drilling tab', async () => {
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    render(
-      <QueryClientProvider client={client}>
-        <ToastProvider><ConfirmProvider>
-        <MemoryRouter initialEntries={['/mebel/p1?part=M1-02']}>
-          <Routes>
-            <Route path="/mebel/:id" element={<MebelProjectPage />} />
-          </Routes>
-        </MemoryRouter>
-        </ConfirmProvider></ToastProvider>
-      </QueryClientProvider>,
-    )
+    mount('/mebel/p1?part=M1-02')
     expect(await screen.findByRole('tab', { name: t('mebel.tab.drilling'), selected: true })).toBeInTheDocument()
     expect(screen.getByRole('img', { name: `M1-02 — ${t('mebel.drill.holes')}` })).toBeInTheDocument()
   })
@@ -706,18 +694,7 @@ describe('MebelProjectPage free part links', () => {
     const p = newProject('Oshxona')
     p.freeParts = [{ id: 'f1', label: 'D1', name: 'Stoleshnitsa', length: 2400, width: 600, qty: 1, material: 'board', grain: 'length', edges: { L1: null, L2: null, W1: null, W2: null } }]
     vi.mocked(api.getMebelProject).mockResolvedValue({ id: 'p1', name: 'Oshxona', data: p } as never)
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    render(
-      <QueryClientProvider client={client}>
-        <ToastProvider><ConfirmProvider>
-        <MemoryRouter initialEntries={['/mebel/p1?part=D1-1']}>
-          <Routes>
-            <Route path="/mebel/:id" element={<MebelProjectPage />} />
-          </Routes>
-        </MemoryRouter>
-        </ConfirmProvider></ToastProvider>
-      </QueryClientProvider>,
-    )
+    mount('/mebel/p1?part=D1-1')
     expect(await screen.findByRole('tab', { name: t('mebel.tab.parts'), selected: true })).toBeInTheDocument()
     const print = vi.spyOn(window, 'print').mockImplementation(() => {})
     await exportItem(t('mebel.labels.a4'))
@@ -801,7 +778,7 @@ describe('MebelProjectPage header and summary', () => {
     fireEvent.change(field, { target: { value: 'Oshxona Chilonzor' } })
     fireEvent.keyDown(field, { key: 'Enter' })
     expect(screen.getByRole('heading', { name: 'Oshxona Chilonzor' })).toBeInTheDocument()
-    await waitFor(() => expect(api.saveMebelProject).toHaveBeenLastCalledWith('p1', 'Oshxona Chilonzor', expect.anything()), { timeout: 3000 })
+    await waitFor(() => expect(api.saveMebelProject).toHaveBeenLastCalledWith('p1', 'Oshxona Chilonzor', expect.anything(), expect.anything()), { timeout: 3000 })
 
     fireEvent.click(screen.getByRole('button', { name: t('mebel.header.rename', { name: 'Oshxona Chilonzor' }) }))
     fireEvent.change(screen.getByRole('textbox', { name: t('mebel.project_name') }), { target: { value: 'Boshqa' } })
@@ -947,5 +924,93 @@ describe('MebelProjectPage labels in guest mode', () => {
     expect(api.createWorkshopLink).toHaveBeenCalledWith('p1')
     expect(post).not.toHaveBeenCalled()
     print.mockRestore()
+  })
+})
+
+describe('MebelProjectPage prices and sizes typed by hand', () => {
+  const openPrices = async () => {
+    await screen.findByRole('table', { name: t('mebel.tab.parts') })
+    fireEvent.click(screen.getByRole('button', { name: t('mebel.price_book') }))
+    return screen.findByLabelText<HTMLInputElement>(t('mebel.pb.board', { t: 18 }))
+  }
+  const savePrices = async () => {
+    fireEvent.click(screen.getByRole('button', { name: t('mebel.save') }))
+    await act(async () => {})
+  }
+
+  it.each([['650.000', 650000], ['650,000', 650000], ['650 000', 650000], ['1.250.000', 1250000], ['650000', 650000], ['', null]])(
+    'a sheet price typed as "%s" is saved as %s', async (typed, saved) => {
+      vi.mocked(api.getPriceBook).mockResolvedValue({ ...EMPTY_PRICE_BOOK, sheets: { board16: null, board18: 1, back: null, mdfM2: null } })
+      vi.mocked(api.savePriceBook).mockImplementation(async (pb) => pb)
+      mount()
+      fireEvent.change(await openPrices(), { target: { value: typed } })
+      await savePrices()
+      expect(vi.mocked(api.savePriceBook).mock.calls[0][0].sheets?.board18).toBe(saved)
+    })
+
+  it('prices that could not be saved say so, and the dialog keeps them', async () => {
+    vi.mocked(api.savePriceBook).mockRejectedValue(new Error('x'))
+    mount()
+    fireEvent.change(await openPrices(), { target: { value: '650000' } })
+    await savePrices()
+    expect(await screen.findByText(t('mebel.sync.price_save_failed'), { exact: false })).toBeInTheDocument()
+    expect(screen.getByLabelText(t('mebel.pb.board', { t: 18 }))).toHaveValue('650 000')
+  })
+
+  // The browser steps a focused number field on the wheel; jsdom does not (e2e/mebel.spec.ts does).
+  it('turning the wheel over a size lets go of the field', async () => {
+    mount()
+    const width = await screen.findByLabelText(t('mebel.width'))
+    width.focus()
+    fireEvent.wheel(width, { deltaY: 100 })
+    expect(width).not.toHaveFocus()
+  })
+})
+
+describe('MebelProjectPage when the project cannot be shown', () => {
+  it('a project that is not there says so, without a retry', async () => {
+    vi.mocked(api.getMebelProject).mockRejectedValue(new ApiError('{"detail":"Loyiha topilmadi"}', 404))
+    mount()
+    expect(await screen.findByText(t('mebel.sync.not_found'))).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: t('mebel.retry') })).toBeNull()
+  })
+
+  it('one that did not load can be tried again', async () => {
+    vi.mocked(api.getMebelProject).mockRejectedValueOnce(new Error('x'))
+    mount()
+    fireEvent.click(await screen.findByRole('button', { name: t('mebel.retry') }))
+    expect(await screen.findByLabelText(t('mebel.width'))).toHaveValue(600)
+  })
+
+  it('one saved with a null sheet size opens with the usual sheet', async () => {
+    const p = newProject('Eski')
+    vi.mocked(api.getMebelProject).mockResolvedValue({ id: 'p1', name: 'Eski', data: { ...p, defaults: { ...p.defaults, sheet: null } } } as never)
+    mount()
+    expect(await screen.findByRole('table', { name: t('mebel.tab.parts') })).toBeInTheDocument()
+  })
+
+  it('one the engine cannot read says it is damaged, not a blank or crashed page', async () => {
+    vi.mocked(api.getMebelProject).mockResolvedValue({ id: 'p1', name: 'x', data: null } as never)
+    mount()
+    expect(await screen.findByText(t('mebel.sync.broken'))).toBeInTheDocument()
+  })
+
+  it('offcuts that did not load say why Kesildi is off, and can be tried again', async () => {
+    vi.mocked(api.listOffcuts).mockRejectedValueOnce(new Error('x'))
+    mount()
+    const why = await screen.findByText(t('mebel.sync.offcuts_failed'), { exact: false })
+    expect(screen.getByRole('button', { name: t('mebel.offcuts.cut') })).toBeDisabled()
+    fireEvent.click(within(why).getByRole('button', { name: t('mebel.retry') }))
+    await waitFor(() => expect(screen.getByRole('button', { name: t('mebel.offcuts.cut') })).toBeEnabled())
+  })
+
+  it('Kesildi with a project that cannot be saved is not sent', async () => {
+    vi.mocked(api.saveMebelProject).mockRejectedValue(new Error('x'))
+    mount()
+    fireEvent.change(await screen.findByLabelText(t('mebel.width')), { target: { value: '800' } })
+    fireEvent.click(screen.getByRole('button', { name: t('mebel.offcuts.cut') }))
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: t('mebel.offcuts.cut') }))
+    expect(await screen.findByText(t('mebel.sync.cut_save_first'))).toBeInTheDocument()
+    expect(api.cutMebelProject).not.toHaveBeenCalled()
   })
 })

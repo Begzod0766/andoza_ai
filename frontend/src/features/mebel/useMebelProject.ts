@@ -1,25 +1,65 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { useQueries, useQuery } from "@tanstack/react-query";
-import { getCatalogMaterials, getMebelProject, getPriceBook, listOffcuts, saveMebelProject } from "@/lib/api";
-import { computeProject, EMPTY_PRICE_BOOK, normalizeProject } from "@/features/mebel/engine";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useQueries, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import i18n from "@/i18n";
+import { showToast } from "@/components/ui/Toast";
+import { getCatalogMaterials, getMebelProject, getPriceBook, listOffcuts } from "@/lib/api";
+import type { MebelProject, MebelProjectSummary } from "@/lib/api";
+import { ApiError } from "@/lib/api/client";
+import { onBeforeReload } from "@/lib/safeReload";
+import { useAuthStore } from "@/store/authStore";
+import { computeProject, EMPTY_PRICE_BOOK } from "@/features/mebel/engine";
 import type { CatalogPrices, FurnitureProject, Result, StockPiece } from "@/features/mebel/engine";
 import type { CatalogOptions } from "./ui/ParamsPanel";
+import { openProject, sameProject, savedName } from "./openProject";
+import { clearMebelDraft, readMebelDraft, type MebelDraft } from "./projectDraft";
+import { createProjectSaver, saveSettled, type ProjectSaver } from "./projectSaver";
 
-const SAVE_DELAY_MS = 1000;
 export const CATALOG_CATEGORIES = ["ldsp", "hdf", "kromka", "mdf"] as const;
 
-/** "invalid": there are edits, but they do not validate, so they are not saved. */
-export type SaveState = "saved" | "saving" | "error" | "invalid";
+const projectKey = (id: string) => ["mebel", "project", id];
+const PROJECTS_KEY = ["mebel", "projects"];
+const signedInAs = () => useAuthStore.getState().user?.id ?? null;
+
+/** What the server now holds, for the next opening and the list: neither may show an older copy. */
+function rememberSaved(client: QueryClient, id: string, copy: Partial<MebelProject> | undefined, sent?: FurnitureProject) {
+  if (copy?.data) client.setQueryData(projectKey(id), copy);
+  client.setQueryData<MebelProjectSummary[]>(PROJECTS_KEY, (list) => list?.map((p) => (p.id !== id ? p : {
+    ...p,
+    updated_at: copy?.updated_at ?? p.updated_at,
+    cut_at: copy?.cut_at ?? p.cut_at,
+    ...(sent ? { name: savedName(sent.name), cabinets: sent.cabinets.length, free_parts: sent.freeParts?.length ?? 0 } : {}),
+  })));
+  void client.invalidateQueries({ queryKey: PROJECTS_KEY });
+}
+
+const noSubscription = () => () => {};
 
 /**
  * One /mebel project being edited: the saved project, the workshop's price
  * book and the shop catalogue's sheet goods, the engine's result for the
- * current edit, and a save a second after the last change. An edit that does
- * not validate is not saved (the server would refuse it); it is saved once
- * fixed.
+ * current edit, and its saving (projectSaver): a second after the last change,
+ * tried again until it lands, never over a copy saved elsewhere. An edit that
+ * does not validate is kept on this device and saved once fixed.
+ *
+ * The editor always opens on the server's own copy. Only when the server cannot
+ * be reached does it open on the one kept in memory; a save from there names the
+ * version it was made on, so it cannot replace anything newer.
  */
 export function useMebelProject(id: string) {
-  const projectQuery = useQuery({ queryKey: ["mebel", "project", id], queryFn: () => getMebelProject(id) });
+  const queryClient = useQueryClient();
+  const projectQuery = useQuery({
+    queryKey: projectKey(id),
+    queryFn: async () => {
+      await saveSettled(id); // left a moment ago: its last save first
+      return getMebelProject(id);
+    },
+    staleTime: 0,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    networkMode: "always",
+  });
+  const notFound = projectQuery.error instanceof ApiError && projectQuery.error.status === 404;
   const priceBookQuery = useQuery({ queryKey: ["mebel", "price-book"], queryFn: getPriceBook });
   // the workshop's offcut store, used by the layout when the project says so
   // The layout must not drift between printing and "Kesildi": the store is read
@@ -44,22 +84,58 @@ export function useMebelProject(id: string) {
   });
 
   const [project, setProjectState] = useState<FurnitureProject | null>(null);
-  const [saveState, setSaveState] = useState<SaveState>("saved");
+  // Made with the first copy read; null until then.
+  const [saver, setSaver] = useState<ProjectSaver | null>(null);
+  const [draft, setDraft] = useState<MebelDraft | null>(null);
   const [selectedPartId, setSelectedPartId] = useState<string | null>(null);
-  const dirty = useRef(false);
-  // The edit waiting for its save, so leaving the page can save it at once.
-  const pending = useRef<FurnitureProject | null>(null);
-  const saveSeq = useRef(0);
+  const edited = useRef(false);
 
-  // The saved project seeds the editor once; later refetches do not overwrite an edit.
+  // The server's copy seeds the editor once: not the one kept from an earlier visit, which may be
+  // older than what was saved since. "Fetched" counts a failure too: that is the offline case.
+  const copy = projectQuery.isFetchedAfterMount && !notFound ? projectQuery.data : undefined;
   useEffect(() => {
-    // Settings added since the project was saved (doors, cabinet types) get their defaults here, so the panel sees them too.
-    if (projectQuery.data && project == null) setProjectState(normalizeProject({ ...projectQuery.data.data, name: projectQuery.data.name }));
-  }, [projectQuery.data, project]);
+    if (!copy || saver) return;
+    const userId = signedInAs();
+    const made = createProjectSaver({
+      id,
+      userId,
+      copy,
+      onSaved: (saved, sent) => { if (signedInAs() === userId) rememberSaved(queryClient, id, saved, sent); },
+      onLeftUnsaved: () => showToast({
+        variant: "error",
+        title: i18n.t("mebel.sync.left_unsaved", { name: copy.name }),
+        description: made.keptOnDevice() ? i18n.t("mebel.sync.left_unsaved_text") : undefined,
+      }),
+    });
+    let opened: FurnitureProject | null = null;
+    try { opened = openProject(copy.name, copy.data); } catch { /* damaged: the page says so */ }
+    const kept = opened && readMebelDraft(userId, id);
+    if (kept && sameProject(kept, copy)) clearMebelDraft(userId, id);
+    else if (kept) setDraft(kept);
+    setProjectState(opened);
+    setSaver(made);
+  }, [copy, saver, id, queryClient]);
+
+  useEffect(() => {
+    if (!saver) return;
+    saver.start();
+    // The app's own reload (a new version) waits for the save, and does not happen without it.
+    const off = onBeforeReload(() => saver.saveNow());
+    return () => {
+      saver.stop();
+      void saveSettled(id).then(off); // the last save is still work to wait for
+    };
+  }, [saver, id]);
+  const saveState = useSyncExternalStore(saver?.subscribe ?? noSubscription, () => saver?.state() ?? "saved");
 
   const setProject = (fn: (p: FurnitureProject) => FurnitureProject) => {
-    dirty.current = true;
+    edited.current = true;
     setProjectState((p) => (p ? fn(p) : p));
+  };
+  /** Another copy in place of the one shown. */
+  const show = (name: string, data: FurnitureProject, isEdit: boolean) => {
+    edited.current = isEdit;
+    setProjectState(openProject(name, data));
   };
 
   const catalogLists = catalogQueries.map((q) => q.data ?? []);
@@ -79,53 +155,19 @@ export function useMebelProject(id: string) {
   }, [catalogKey]);
 
   const priceBook = priceBookQuery.data ?? EMPTY_PRICE_BOOK;
-  const result: Result | null = useMemo(
-    () => (project ? computeProject(project, priceBook, catalog, stock) : null),
-    [project, priceBook, catalog, stock],
-  );
-
-  const flush = useRef(() => {});
-  // Whether the latest save landed: what the server holds is what the editor shows.
-  const lastSave = useRef<Promise<boolean>>(Promise.resolve(true));
-  flush.current = () => {
-    const p = pending.current;
-    if (!p) return;
-    pending.current = null;
-    dirty.current = false;
-    // Only the latest save may report: an earlier one landing late says nothing.
-    const seq = ++saveSeq.current;
-    lastSave.current = saveMebelProject(id, p.name.trim() || "—", p)
-      .then(() => { if (seq === saveSeq.current && !pending.current) setSaveState("saved"); return true; })
-      .catch(() => { if (seq === saveSeq.current) setSaveState("error"); return false; });
-  };
-  /** Saves the pending edit now; true once the server holds the project as shown. */
-  const saveNow = (): Promise<boolean> => {
-    flush.current();
-    return lastSave.current;
-  };
+  // null: the engine cannot read this project at all (a shape no form can make).
+  const result: Result | null = useMemo(() => {
+    try { return project ? computeProject(project, priceBook, catalog, stock) : null; } catch { return null; }
+  }, [project, priceBook, catalog, stock]);
 
   useEffect(() => {
-    if (!project || !dirty.current || !result) return;
-    if (result.errors.length > 0) {
-      pending.current = null;
-      setSaveState("invalid");
-      return;
-    }
-    pending.current = project;
-    setSaveState("saving");
-    const timer = setTimeout(() => flush.current(), SAVE_DELAY_MS);
-    return () => clearTimeout(timer);
-  }, [id, project, result]);
+    if (!saver || !project || !result || !edited.current) return;
+    edited.current = false;
+    saver.edit(project, result.errors.length === 0);
+  }, [saver, project, result]);
 
-  // Leaving the page (in the app or closing the tab) saves the pending edit now.
-  useEffect(() => {
-    const onHide = () => flush.current();
-    window.addEventListener("pagehide", onHide);
-    return () => {
-      window.removeEventListener("pagehide", onHide);
-      flush.current();
-    };
-  }, []);
+  const atRisk = useCallback(() => saver?.atRisk() ?? false, [saver]);
+  const keptOnDevice = useCallback(() => saver?.keptOnDevice() ?? false, [saver]);
 
   return {
     project,
@@ -138,15 +180,47 @@ export function useMebelProject(id: string) {
     saveState,
     selectedPartId,
     setSelectedPartId,
+    /** Saves the pending edit now; true once the server holds the project as shown. */
+    saveNow: async () => (saver ? saver.saveNow() : false),
+    atRisk,
+    keptOnDevice,
+    /** Saved elsewhere while open here; the person picks the copy that stays. */
+    conflict: saveState === "conflict",
+    keepMine: () => saver?.keepMine(),
+    takeTheirs: () => {
+      const theirs = saver?.takeTheirs();
+      if (!theirs) return;
+      rememberSaved(queryClient, id, theirs);
+      show(theirs.name, theirs.data, false);
+    },
+    /** Edits left on this device by an earlier visit, to restore or drop. */
+    draft: draft && { editedAt: draft.editedAt, changedSince: draft.baseUpdatedAt !== (copy?.updated_at ?? null) },
+    restoreDraft: () => {
+      if (draft) show(draft.name, draft.data, true);
+      setDraft(null);
+    },
+    discardDraft: () => {
+      clearMebelDraft(draft?.userId, id);
+      setDraft(null);
+    },
     offcutCount: stock.length,
     refetchOffcuts: offcutsQuery.refetch,
     cutAt,
-    markCutLocally: setCutAtLocal,
+    /** "Kesildi" was answered: the mark, and the version it gave the project. */
+    noteCut: (cut: MebelProject) => {
+      setCutAtLocal(cut.cut_at ?? new Date().toISOString());
+      saver?.noteVersion(cut);
+      rememberSaved(queryClient, id, cut);
+    },
     hasWorkshopLink,
-    saveNow,
     setHasWorkshopLink: setWorkshopLinkLocal,
     offcutsReady: offcutsQuery.isSuccess,
-    isLoading: projectQuery.isLoading,
-    isError: projectQuery.isError,
+    offcutsFailed: offcutsQuery.isError,
+    /** Why there is no project to show; "loading" until one is read. */
+    unavailable: saver
+      ? (project && result ? null : ("broken" as const))
+      : notFound ? ("not_found" as const)
+      : projectQuery.isError ? ("failed" as const) : ("loading" as const),
+    reload: () => void projectQuery.refetch(),
   };
 }

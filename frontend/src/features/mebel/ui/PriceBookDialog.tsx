@@ -4,11 +4,12 @@ import { useTranslation } from "react-i18next";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { savePriceBook } from "@/lib/api";
 import type { CatalogPrices, PriceBook } from "@/features/mebel/engine";
+import { PriceInput } from "@/components/ui/PriceInput";
 import { formatUZS } from "@/lib/utils";
+import { letGoOnWheel } from "./fields";
 
 const field = "w-32 rounded-xl border border-line bg-card px-3 py-1.5 text-right text-sm text-ink tabular-nums";
 const EMPTY_SHEETS: NonNullable<PriceBook["sheets"]> = { board16: null, board18: null, back: null, mdfM2: null };
-const num = (v: string): number | null => (v.trim() === "" ? null : Math.max(0, Number(v) || 0));
 
 /** The workshop's own prices, used in all its projects. A blank price falls back to the catalogue. */
 export function PriceBookDialog({
@@ -26,11 +27,6 @@ export function PriceBookDialog({
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [draft, setDraft] = useState<PriceBook>(priceBook);
-  // Each opening starts from the saved prices: not the ones from when the page
-  // loaded, nor an edit that was cancelled.
-  useEffect(() => {
-    if (open) setDraft(priceBook);
-  }, [open, priceBook]);
   const save = useMutation({
     mutationFn: savePriceBook,
     onSuccess: (pb) => {
@@ -38,12 +34,23 @@ export function PriceBookDialog({
       onOpenChange(false);
     },
   });
+  // Each opening starts from the saved prices: not the ones from when the page
+  // loaded, nor an edit that was cancelled; nor with the last one's failure on show.
+  const { reset } = save;
+  useEffect(() => {
+    if (!open) return;
+    setDraft(priceBook);
+    reset();
+  }, [open, priceBook, reset]);
 
   const row = (label: string, value: number | null, onChange: (v: number | null) => void, hint?: string) => (
     <label key={label} className="flex items-center justify-between gap-3 text-sm">
       <span className="min-w-0 flex-1 truncate">{label}</span>
-      <input type="number" inputMode="numeric" className={field} value={value ?? ""} placeholder={hint}
-        onChange={(e) => onChange(num(e.target.value))} />
+      {/* text, not a number field: that one reads "650.000" as 650 */}
+      <span className="w-32 shrink-0">
+        <PriceInput themed inputSize="sm" className="rounded-xl text-right" value={value == null ? "" : String(value)} placeholder={hint}
+          onValueChange={(v) => onChange(v === "" ? null : Number(v))} />
+      </span>
     </label>
   );
 
@@ -84,11 +91,17 @@ export function PriceBookDialog({
             {row(t("mebel.pb.slide"), draft.hardware.slide ?? null, (v) => setDraft((d) => ({ ...d, hardware: { ...d.hardware, slide: v } })))}
 
             <div className="mt-3">
-              {row(t("mebel.pb.markup"), draft.markupPercent, (v) =>
-                setDraft((d) => ({ ...d, markupPercent: Math.min(300, v ?? 0) })))}
+              <label className="flex items-center justify-between gap-3 text-sm">
+                <span className="min-w-0 flex-1 truncate">{t("mebel.pb.markup")}</span>
+                <input type="number" inputMode="decimal" className={field} value={draft.markupPercent} onWheel={letGoOnWheel}
+                  onChange={(e) => setDraft((d) => ({ ...d, markupPercent: Math.min(300, Math.max(0, Number(e.target.value) || 0)) }))} />
+              </label>
             </div>
           </div>
 
+          {save.isError && (
+            <p role="alert" className="mt-4 rounded-xl bg-red-500/10 px-3 py-2 text-sm text-red-500">{t("mebel.sync.price_save_failed")}</p>
+          )}
           <div className="mt-6 flex justify-end gap-2">
             <Dialog.Close className="rounded-full px-4 py-2 text-sm font-semibold text-ink-muted">{t("mebel.cancel")}</Dialog.Close>
             <button type="button" onClick={() => save.mutate(draft)} disabled={save.isPending || !ready}

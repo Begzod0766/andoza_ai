@@ -21,6 +21,7 @@ import { cutListCsv, downloadCsv } from "@/features/mebel/export/csv";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { useToast } from "@/components/ui/Toast";
 import { createWorkshopLink, cutMebelProject, errorMessage, revokeWorkshopLink } from "@/lib/api";
+import { useServerUpdating } from "@/lib/api/serverStatus";
 import { useGuestGate } from "@/lib/guestGate";
 import { producedOffcuts, usedStockIds } from "@/features/mebel/engine";
 import { PrintView } from "@/features/mebel/export/PrintView";
@@ -29,6 +30,8 @@ import { partLabels, type LabelFormat } from "@/features/mebel/export/labels";
 import { groupName } from "@/features/mebel/ui/format";
 import { ERROR_FIELD } from "@/features/mebel/ui/ParamsPanel";
 import { EditableTitle } from "@/features/mebel/ui/EditableTitle";
+import { SaveStatus } from "@/features/mebel/ui/SaveStatus";
+import { CopyDialogs, LeaveGuard } from "@/features/mebel/ui/SaveDialogs";
 import { SummaryBar } from "@/features/mebel/ui/SummaryBar";
 import { summarize } from "@/features/mebel/ui/summary";
 import { ActionMenu } from "@/components/ui/ActionMenu";
@@ -39,10 +42,16 @@ import { FREE_ERROR_FIELD } from "@/features/mebel/ui/FreePartsPanel";
 type Tab = "parts" | "nesting" | "drilling" | "edges" | "bom" | "warnings";
 const TABS: Tab[] = ["parts", "nesting", "drilling", "edges", "bom", "warnings"];
 
-/** /mebel/:id — one cabinet project: parameters, 3D, cut list, banding, price. */
+/** /mebel/:id. Each project gets an editor of its own: going from one to another (the browser's
+ *  back and forward) must not leave the first one's edits under the second one's address. */
 export default function MebelProjectPage() {
-  const { t } = useTranslation();
   const { id = "" } = useParams();
+  return <ProjectEditor key={id} id={id} />;
+}
+
+/** One cabinet project: parameters, 3D, cut list, banding, price. */
+function ProjectEditor({ id }: { id: string }) {
+  const { t } = useTranslation();
   const m = useMebelProject(id);
   // A full-screen page outside AppShell: it puts the chosen theme on <html> itself.
   useAppThemeAttribute();
@@ -68,6 +77,9 @@ export default function MebelProjectPage() {
   const [cutting, setCutting] = useState(false);
   const [cutError, setCutError] = useState("");
   const cutAt = m.cutAt;
+  // The strip shown while the server is updated lies over the top of the page, and the header holds
+  // the saving's state and its retry.
+  const updating = useServerUpdating();
   // A label's QR code opens ?part=<id>: show that part's drilling map.
   const [search] = useSearchParams();
   const linkedPart = search.get("part");
@@ -82,14 +94,21 @@ export default function MebelProjectPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [linkedPart, !!loaded]);
 
-  if (m.isError) {
+  if (m.unavailable === "loading") return <div className="m-6 h-40 animate-pulse rounded-2xl bg-card-soft" />;
+  if (m.unavailable || !m.project || !m.result) {
+    const text = { failed: "mebel.sync.open_failed", not_found: "mebel.sync.not_found", broken: "mebel.sync.broken" } as const;
     return (
-      <div className="p-6 text-sm text-red-500">
-        {t("mebel.load_failed")} <Link to="/mebel" className="underline">{t("mebel.back_to_list")}</Link>
+      <div role="alert" className="flex flex-wrap items-center gap-3 p-6 text-sm text-red-500">
+        <span>{t(text[m.unavailable ?? "broken"])}</span>
+        {m.unavailable === "failed" && (
+          <button type="button" onClick={m.reload} className="rounded-full border border-line px-3 py-1.5 font-semibold text-ink hover:bg-ink/10">
+            {t("mebel.retry")}
+          </button>
+        )}
+        <Link to="/mebel" className="underline">{t("mebel.back_to_list")}</Link>
       </div>
     );
   }
-  if (!m.project || !m.result) return <div className="m-6 h-40 animate-pulse rounded-2xl bg-card-soft" />;
 
   const { project, result } = m;
   const materialName = (mid: string | null) => (mid ? m.catalog[mid]?.name ?? null : null);
@@ -136,8 +155,12 @@ export default function MebelProjectPage() {
     setCutting(true);
     setCutError("");
     try {
-      const saved = await cutMebelProject(id, { used, produced });
-      m.markCutLocally(saved.cut_at ?? new Date().toISOString());
+      // The cut is of the layout on screen, so the server gets that project first.
+      if (!(await m.saveNow())) {
+        setCutError(t("mebel.sync.cut_save_first"));
+        return;
+      }
+      m.noteCut(await cutMebelProject(id, { used, produced }));
     } catch (e) {
       setCutError(errorMessage(e));
     } finally {
@@ -199,13 +222,11 @@ export default function MebelProjectPage() {
     <>
     {/* On a wide screen the page itself does not scroll: the settings and the result
         each scroll in their own column, under a header that stays put. */}
-    <div data-testid="mebel-editor" className="flex min-h-screen flex-col bg-card-soft text-ink print:hidden lg:h-screen lg:overflow-hidden">
+    <div data-testid="mebel-editor" className={`flex min-h-screen flex-col bg-card-soft text-ink print:hidden lg:h-screen lg:overflow-hidden ${updating ? "pt-16 sm:pt-12" : ""}`}>
       <header className="flex flex-wrap items-center gap-2 border-b border-line bg-card px-4 py-3">
         <Link to="/mebel" className="shrink-0 text-sm font-semibold text-accent">← {t("mebel.back_to_list")}</Link>
         <EditableTitle name={project.name} onRename={(name) => m.setProject((p) => ({ ...p, name }))} />
-        <span className={`text-xs ${m.saveState === "error" || m.saveState === "invalid" ? "text-red-500" : "text-ink-muted"}`} role="status">
-          {t(({ saving: "mebel.saving", error: "mebel.save_failed", invalid: "mebel.not_saved_invalid", saved: "mebel.saved" } as const)[m.saveState])}
-        </span>
+        <SaveStatus state={m.saveState} onRetry={() => void m.saveNow()} />
         <button type="button" onClick={() => setPriceBookOpen(true)} aria-label={t("mebel.price_book")} title={t("mebel.price_book")}
           className="flex h-9 w-9 items-center justify-center rounded-full text-ink-muted hover:bg-ink/10 hover:text-ink">
           <Settings size={18} aria-hidden="true" />
@@ -221,6 +242,12 @@ export default function MebelProjectPage() {
           </button>
         )}
         {cutError && <span role="alert" className="text-xs text-red-500">{cutError}</span>}
+        {m.offcutsFailed && !cutAt && (
+          <span role="alert" className="text-xs text-red-500">
+            {t("mebel.sync.offcuts_failed")}{" "}
+            <button type="button" onClick={() => void m.refetchOffcuts()} className="font-semibold underline">{t("mebel.retry")}</button>
+          </span>
+        )}
         {!failed && (
           <ActionMenu
             label={t("mebel.header.export")}
@@ -352,6 +379,9 @@ export default function MebelProjectPage() {
 
       <PriceBookDialog open={priceBookOpen} onOpenChange={setPriceBookOpen} priceBook={m.priceBook} ready={m.priceBookReady}
         usedMaterials={used} catalog={m.catalog} />
+      <CopyDialogs conflict={m.conflict} onTheirs={m.takeTheirs} onMine={m.keepMine}
+        draft={m.draft} onRestore={m.restoreDraft} onDiscard={m.discardDraft} />
+      <LeaveGuard atRisk={m.atRisk} kept={m.keptOnDevice} />
     </div>
     {!failed && printing !== "pdf" && workshopToken && (
       <LabelsPrintView projectName={project.name} format={printing}

@@ -1,5 +1,6 @@
-import { apiClient } from "./client";
+import { ApiError, apiClient } from "./client";
 import { getMaterials, type Material } from "./materials";
+import { KEEPALIVE_MAX_BODY } from "./rooms";
 import { EMPTY_PRICE_BOOK } from "@/features/mebel/engine";
 import type { FurnitureProject, PriceBook } from "@/features/mebel/engine";
 
@@ -18,6 +19,8 @@ export interface MebelProject {
   id: string;
   name: string;
   data: FurnitureProject;
+  /** Moves with every save; the next one names it (saveMebelProject). */
+  updated_at?: string;
   /** "Kesildi": when the job was cut and its offcuts moved through the store. */
   cut_at?: string | null;
   /** A workshop link exists: printed labels' QR codes open the project without an account. */
@@ -58,19 +61,48 @@ export function listMebelProjects(): Promise<MebelProjectSummary[]> {
   return apiClient<MebelProjectSummary[]>("/mebel/projects");
 }
 
-export function getMebelProject(id: string): Promise<MebelProject> {
-  return apiClient<MebelProject>(`/mebel/projects/${encodeURIComponent(id)}`);
+export function getMebelProject(id: string, { signal }: { signal?: AbortSignal } = {}): Promise<MebelProject> {
+  return apiClient<MebelProject>(`/mebel/projects/${encodeURIComponent(id)}`, signal ? { signal } : {});
 }
 
 export function createMebelProject(name: string, data: FurnitureProject): Promise<MebelProject> {
   return apiClient<MebelProject>("/mebel/projects", { method: "POST", body: JSON.stringify({ name, data }) });
 }
 
-export function saveMebelProject(id: string, name: string, data: FurnitureProject): Promise<MebelProject> {
-  return apiClient<MebelProject>(`/mebel/projects/${encodeURIComponent(id)}`, {
-    method: "PUT",
-    body: JSON.stringify({ name, data }),
-  });
+/** The project was saved on another device or in another tab since this one read it (HTTP 409). */
+export class MebelChangedError extends Error {
+  constructor() {
+    super("The project changed since it was read");
+    this.name = "MebelChangedError";
+  }
+}
+
+export interface SaveMebelOptions {
+  /** The `updated_at` of the copy the edits were made on: a project saved elsewhere since is refused
+   *  (MebelChangedError), not overwritten. */
+  expectedUpdatedAt?: string | null;
+  /** Sent as the page closes (pagehide), so the request outlives it. */
+  keepalive?: boolean;
+  signal?: AbortSignal;
+}
+
+export async function saveMebelProject(
+  id: string, name: string, data: FurnitureProject,
+  { expectedUpdatedAt, keepalive = false, signal }: SaveMebelOptions = {},
+): Promise<MebelProject> {
+  const body = JSON.stringify({ name, data, ...(expectedUpdatedAt ? { expected_updated_at: expectedUpdatedAt } : {}) });
+  const small = keepalive && new Blob([body]).size <= KEEPALIVE_MAX_BODY;
+  try {
+    return await apiClient<MebelProject>(`/mebel/projects/${encodeURIComponent(id)}`, {
+      method: "PUT",
+      body,
+      ...(small ? { keepalive: true } : {}),
+      ...(signal ? { signal } : {}),
+    });
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 409) throw new MebelChangedError();
+    throw e;
+  }
 }
 
 export async function deleteMebelProject(id: string): Promise<void> {

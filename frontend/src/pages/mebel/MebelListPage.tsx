@@ -6,6 +6,9 @@ import { createMebelProject, deleteMebelProject, getMebelProject, listMebelProje
 import { newProject } from "@/features/mebel/engine";
 import { Button } from "@/components/ui/Button";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
+import { useToast } from "@/components/ui/Toast";
+import { clearMebelDraft } from "@/features/mebel/projectDraft";
+import { useAuthStore } from "@/store/authStore";
 import { ProjectCard } from "@/features/mebel/ui/ProjectCard";
 
 const MAX_NAME = 120;
@@ -35,6 +38,7 @@ export default function MebelListPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const confirm = useConfirm();
+  const { toast } = useToast();
   const { data: projects, isLoading, isError, refetch } = useQuery({
     queryKey: ["mebel", "projects"],
     queryFn: listMebelProjects,
@@ -53,6 +57,7 @@ export default function MebelListPage() {
       void queryClient.invalidateQueries({ queryKey: ["mebel", "projects"] });
       navigate(`/mebel/${p.id}`);
     },
+    onError: () => toast({ variant: "error", title: t("mebel.sync.create_failed") }),
   });
 
   const [copyFailed, setCopyFailed] = useState(false);
@@ -74,7 +79,12 @@ export default function MebelListPage() {
 
   const remove = useMutation({
     mutationFn: (id: string) => deleteMebelProject(id),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["mebel", "projects"] }),
+    onSuccess: (_, id) => {
+      queryClient.removeQueries({ queryKey: ["mebel", "project", id] });
+      clearMebelDraft(useAuthStore.getState().user?.id, id);
+      void queryClient.invalidateQueries({ queryKey: ["mebel", "projects"] });
+    },
+    onError: () => toast({ variant: "error", title: t("mebel.sync.delete_failed") }),
   });
 
   async function onDelete(id: string, name: string) {
