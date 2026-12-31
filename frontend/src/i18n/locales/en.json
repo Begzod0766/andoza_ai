@@ -4706,6 +4706,46 @@
       "holes": "Holes",
       "save_first": "The project is not saved — check the connection and try again. Labels print only from the saved project.",
       "broken": "This project's data has an error. Tell the project owner so they can fix it and print the labels again."
+    },
+    "sync": {
+      "error": "Not saved, trying again",
+      "offline": "No internet, not saved",
+      "refused": "The server did not save it",
+      "gone": "The project was deleted, it cannot be saved",
+      "conflict": "Changed somewhere else",
+      "conflict_title": "This project was changed somewhere else",
+      "conflict_text": "It was saved on another device or in another window. Your changes are still here. Which copy should stay?",
+      "conflict_text_unedited": "It was saved on another device or in another window, and an earlier copy is open here. Which copy should stay?",
+      "conflict_theirs": "Open the other copy",
+      "conflict_mine": "Save my copy (overwrite)",
+      "draft_title": "Unsaved changes found",
+      "draft_text": "This device has changes from {{time}} that never reached the server. Restore them?",
+      "draft_title_changed": "This device has a different copy",
+      "draft_text_changed": "This device has a copy from {{time}}, and the project was saved after that. Restoring it overwrites the later changes.",
+      "draft_restore": "Restore",
+      "draft_discard": "Keep the server copy",
+      "leave_title": "Changes not saved",
+      "leave_kept": "They did not reach the server, but they stay on this device: open the project again and you can restore them.",
+      "leave_lost": "They did not reach the server. If you leave, they are lost.",
+      "leave_stay": "Stay",
+      "leave_go": "Leave",
+      "left_unsaved": "\"{{name}}\" was not saved",
+      "left_unsaved_text": "The changes stay on this device. Open the project again.",
+      "signout_title": "A furniture project is not saved",
+      "signout_text": "{{names}}: the latest changes may not have reached the server. If you sign out, they are deleted from this device.",
+      "open_failed": "Couldn't load the project. Check your internet and try again.",
+      "old_copy": "Couldn't load: this is the copy from {{time}}",
+      "not_found": "Project not found: it was deleted or belongs to another account.",
+      "broken": "The project's data is damaged, so it cannot be opened.",
+      "cut_save_first": "The project is not saved. Let it save first, then press \"Cut done\".",
+      "check_failed": "Couldn't check whether the project was changed somewhere else. Check your internet and try again.",
+      "changed_meanwhile": "The project changed in the meantime. Look at the result and press again.",
+      "offcuts_failed": "The offcuts did not load, so \"Cut done\" is off for now.",
+      "offcuts_load_failed": "Couldn't load the offcuts. Check your internet and try again.",
+      "create_failed": "The project was not created",
+      "delete_failed": "The project was not deleted",
+      "offcut_delete_failed": "The offcut was not deleted",
+      "price_save_failed": "The prices were not saved"
     }
   },
   "renders": {
@@ -4727,7 +4767,7 @@
   "app_update": {
     "banner": "A new version is ready.",
     "apply": "Save and update",
-    "not_saved": "The room was not saved, so it did not update. Tap again in a moment."
+    "not_saved": "Your changes were not saved, so it did not update. Tap again in a moment."
   },
   "waitlist": {
     "metaTitle": "Korobka estimate — waitlist | andoza.ai",

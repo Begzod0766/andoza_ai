@@ -3,8 +3,9 @@ import { useQueries, useQuery } from "@tanstack/react-query";
 import i18n from "@/i18n";
 import { getCatalogMaterials, getPublicMebelProject } from "@/lib/api";
 import { ApiError } from "@/lib/api/client";
-import { computeProject, EMPTY_PRICE_BOOK, normalizeProject } from "@/features/mebel/engine";
+import { computeProject, EMPTY_PRICE_BOOK } from "@/features/mebel/engine";
 import type { FurnitureProject, Part, Result } from "@/features/mebel/engine";
+import { openProject } from "./openProject";
 import { CATALOG_CATEGORIES } from "./useMebelProject";
 
 export type WorkshopStatus = "loading" | "gone" | "error" | "broken" | "ready";
@@ -57,7 +58,7 @@ export function useWorkshopProject(token: string): WorkshopProject {
   const computed = useMemo(() => {
     if (!query.data) return null;
     try {
-      const project = normalizeProject({ ...query.data.data, name: query.data.name });
+      const project = openProject(query.data.name, query.data.data);
       const result = computeProject(project, EMPTY_PRICE_BOOK, {}, []);
       return result.errors.length > 0 ? "bad" : { project, result };
     } catch {

@@ -109,8 +109,13 @@ async def merge_guest_into(db: AsyncSession, guest_id: uuid.UUID, target: User) 
 
     apartments = 0
     for model in _OWNED_BY_USER_ID:
+        moved = {"user_id": to}
+        if model is FurnitureProject:
+            # Written back as it was (onupdate would move it): a new owner is not an edit, and a /mebel
+            # page's next save names the stamp it read.
+            moved["updated_at"] = FurnitureProject.updated_at
         res = await db.execute(
-            update(model).where(model.user_id == guest_id).values(user_id=to)
+            update(model).where(model.user_id == guest_id).values(**moved)
             .execution_options(synchronize_session=False)
         )
         if model is Apartment:

@@ -7,9 +7,10 @@ is the frontend's to evolve, so unknown fields are kept as they are.
 """
 from __future__ import annotations
 
+import math
 import uuid
 from datetime import datetime
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -25,6 +26,82 @@ LIMITS_BY_TYPE: dict[str, dict[str, tuple[int, int]]] = {
 }
 
 
+def _is_number(value: Any) -> bool:
+    if not isinstance(value, (int, float)) or isinstance(value, bool):
+        return False
+    try:
+        return math.isfinite(value)
+    except OverflowError:  # an integer past what the page can hold: it reads Infinity there
+        return False
+
+
+def _check_finite(value: Any) -> None:
+    """Python reads NaN and Infinity in a request body; neither is JSON, and no size is one."""
+    if isinstance(value, (int, float)) and not isinstance(value, bool) and not _is_number(value):
+        raise ValueError("a number must be finite")
+    if isinstance(value, dict):
+        for v in value.values():
+            _check_finite(v)
+    elif isinstance(value, list):
+        for v in value:
+            _check_finite(v)
+
+
+# The settings the engine and the settings panel read without asking whether they are there: a null
+# (or a wrong shape) in one of them leaves the editor blank when the project is opened. A key left out
+# is fine, the editor puts the default in (frontend/src/features/mebel/openProject.ts).
+_SECTION_NUMBERS: dict[str, tuple[str, ...]] = {
+    "board": ("thickness",),
+    "back": ("thickness", "grooveDepth", "grooveOffset"),
+    "facade": ("thickness", "gap"),
+}
+_BAND_NUMBERS = ("thickness", "width")
+_NUMBERS = ("railDepth", "shelfSetback", "shelfGap", "backGap", "edgeAllowance", "edgeWaste", "sheetWaste", "kerf", "trim")
+
+
+def _check_numbers(where: str, section: Any, keys: tuple[str, ...]) -> None:
+    if not isinstance(section, dict):
+        raise ValueError(f"{where} must be an object")
+    for key in keys:
+        if key in section and not (_is_number(section[key]) and section[key] >= 0):
+            raise ValueError(f"{where}.{key} must be a number, 0 or more")
+
+
+def _check_settings(settings: Any) -> Any:
+    if not isinstance(settings, dict):
+        raise ValueError("settings must be an object")
+    _check_numbers("settings", settings, _NUMBERS)
+    for name, keys in _SECTION_NUMBERS.items():
+        if name in settings:
+            _check_numbers(name, settings[name], keys)
+    if "edge" in settings:
+        _check_numbers("edge", settings["edge"], ())
+        for band in ("visible", "hidden"):
+            if band in settings["edge"]:
+                _check_numbers(f"edge.{band}", settings["edge"][band], _BAND_NUMBERS)
+    if "sheet" in settings and settings["sheet"] is None:
+        raise ValueError("sheet must be an object")
+    return settings
+
+
+class SheetIn(BaseModel):
+    length: int = Field(ge=100, le=10000)
+    width: int = Field(ge=100, le=10000)
+
+
+class DefaultsIn(BaseModel):
+    """The construction settings: only what the page needs to open is checked (see _check_settings),
+    the rest is the frontend's."""
+    model_config = ConfigDict(extra="allow")
+
+    sheet: SheetIn | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _opens(cls, value: Any) -> Any:
+        return _check_settings(value)
+
+
 class CabinetIn(BaseModel):
     model_config = ConfigDict(extra="allow")
 
@@ -38,6 +115,18 @@ class CabinetIn(BaseModel):
     doors: int | None = Field(default=None, ge=0, le=2)
     drawers: int | None = Field(default=None, ge=0, le=4)
 
+    @model_validator(mode="before")
+    @classmethod
+    def _opens(cls, value: Any) -> Any:
+        if isinstance(value, dict):
+            if "position" in value:
+                place = value["position"]
+                if not isinstance(place, dict) or not all(_is_number(place.get(axis)) for axis in ("x", "z")):
+                    raise ValueError("position must hold x and z")
+            if "overrides" in value:
+                _check_settings(value["overrides"])
+        return value
+
     @model_validator(mode="after")
     def _fits_its_type(self) -> "CabinetIn":
         if self.drawers and self.type != "base":
@@ -47,18 +136,6 @@ class CabinetIn(BaseModel):
             if not lo <= value <= hi:
                 raise ValueError(f"{field} {value} is outside {lo}-{hi} for a {self.type} cabinet")
         return self
-
-
-class SheetIn(BaseModel):
-    length: int = Field(ge=100, le=10000)
-    width: int = Field(ge=100, le=10000)
-
-
-class DefaultsIn(BaseModel):
-    """Only the sheet size is checked: the engine divides by it."""
-    model_config = ConfigDict(extra="allow")
-
-    sheet: SheetIn | None = None
 
 
 MAX_FREE_PARTS = 100
@@ -98,6 +175,12 @@ class ProjectData(BaseModel):
     # saved before free parts existed: none
     freeParts: list[FreePartIn] = Field(default_factory=list, max_length=MAX_FREE_PARTS)
 
+    @model_validator(mode="before")
+    @classmethod
+    def _numbers_are_numbers(cls, value: Any) -> Any:
+        _check_finite(value)
+        return value
+
     @model_validator(mode="after")
     def _not_empty(self) -> "ProjectData":
         if not self.cabinets and not self.freeParts:
@@ -110,6 +193,9 @@ class ProjectData(BaseModel):
 class ProjectIn(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     data: ProjectData
+    # The `updated_at` of the copy the edits were made on. When the project has changed since, the
+    # save is refused (409) and nothing is written. Absent (a page opened before this): no check.
+    expected_updated_at: datetime | None = None
 
 
 class ProjectSummary(BaseModel):
@@ -189,6 +275,8 @@ class CutIn(BaseModel):
     """What "Kesildi" moves: the store offcuts the layout cut from, and the offcuts it leaves."""
     used: list[uuid.UUID] = Field(default_factory=list, max_length=MAX_OFFCUTS)
     produced: list[OffcutIn] = Field(default_factory=list, max_length=MAX_OFFCUTS)
+    # The `updated_at` of the copy the layout was made from; as in ProjectIn.
+    expected_updated_at: datetime | None = None
 
 
 class PriceBookData(BaseModel):

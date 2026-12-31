@@ -4,6 +4,8 @@ import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { Button } from "@/components/ui/Button";
+import { useToast } from "@/components/ui/Toast";
+import { letGoOnWheel } from "@/features/mebel/ui/fields";
 import { addOffcut, deleteOffcut, errorMessage, getCatalogMaterials, listMebelProjects, listOffcuts } from "@/lib/api";
 import type { Material, MebelOffcut, OffcutIn } from "@/lib/api";
 import type { TKey } from "@/i18n";
@@ -24,6 +26,7 @@ export default function MebelOffcutsPage() {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const confirm = useConfirm();
+  const { toast } = useToast();
   const offcuts = useQuery({ queryKey: ["mebel", "offcuts"], queryFn: listOffcuts });
   const projects = useQuery({ queryKey: ["mebel", "projects"], queryFn: listMebelProjects });
   const ldsp = useQuery({ queryKey: ["mebel", "catalog", "ldsp"], queryFn: () => getCatalogMaterials("ldsp"), staleTime: 10 * 60_000 });
@@ -32,7 +35,8 @@ export default function MebelOffcutsPage() {
   const refresh = () => void queryClient.invalidateQueries({ queryKey: ["mebel", "offcuts"] });
 
   const add = useMutation({ mutationFn: (body: OffcutIn) => addOffcut(body), onSuccess: () => { refresh(); setDraft((d) => ({ ...d, length: 0, width: 0 })); } });
-  const remove = useMutation({ mutationFn: (id: string) => deleteOffcut(id), onSuccess: refresh });
+  const remove = useMutation({ mutationFn: (id: string) => deleteOffcut(id), onSuccess: refresh,
+    onError: () => toast({ variant: "error", title: t("mebel.sync.offcut_delete_failed") }) });
 
   const catalogFor = (m: OffcutIn["material"]) => (m === "back" ? hdf.data : ldsp.data) ?? [];
   const nameOf = (o: MebelOffcut) => (() => { const m = catalogFor(o.material).find((x) => x.id === o.materialId); return m ? itemName(m) : t("mebel.no_material"); })();
@@ -78,7 +82,7 @@ export default function MebelOffcutsPage() {
             {t("mebel.offcuts.thickness")}
             <select className={field} value={draft.thickness}
               onChange={(e) => setDraft((d) => ({ ...d, thickness: Number(e.target.value) }))}>
-              {[...new Set([...THICKNESS.board, ...THICKNESS.facade])].filter((v) => (THICKNESS[draft.material] as readonly number[]).includes(v)).map((v) => (
+              {THICKNESS[draft.material].map((v) => (
                 <option key={v} value={v}>{v}</option>
               ))}
             </select>
@@ -87,7 +91,7 @@ export default function MebelOffcutsPage() {
           {([["length", "mebel.offcuts.length_grain"], ["width", "mebel.free.width"]] as const).map(([k, label]) => (
             <label key={k} className="flex flex-col gap-1 text-xs text-ink-muted">
               {t(label)}
-              <input type="number" inputMode="numeric" step={1} className={field} value={draft[k] || ""}
+              <input type="number" inputMode="numeric" step={1} className={field} value={draft[k] || ""} onWheel={letGoOnWheel}
                 onChange={(e) => setDraft((d) => ({ ...d, [k]: Number(e.target.value) || 0 }))} />
             </label>
           ))}
@@ -102,6 +106,11 @@ export default function MebelOffcutsPage() {
       <div className="mt-6 flex flex-col gap-4">
         {offcuts.isLoading ? (
           <div className="h-24 animate-pulse rounded-2xl bg-card-soft" />
+        ) : offcuts.isError ? (
+          <div role="alert" className="flex flex-wrap items-center gap-3 rounded-2xl bg-red-500/10 p-4 text-sm text-red-500">
+            <span className="min-w-0 flex-1">{t("mebel.sync.offcuts_load_failed")}</span>
+            <Button variant="soft" size="sm" onClick={() => void offcuts.refetch()} loading={offcuts.isFetching}>{t("mebel.retry")}</Button>
+          </div>
         ) : groups.size === 0 ? (
           <p className="rounded-2xl bg-card p-6 text-center text-sm text-ink-muted">{t("mebel.offcuts.empty")}</p>
         ) : (

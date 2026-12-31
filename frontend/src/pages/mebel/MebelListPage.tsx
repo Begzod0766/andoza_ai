@@ -1,11 +1,17 @@
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router-dom";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createMebelProject, deleteMebelProject, getMebelProject, listMebelProjects, type MebelProjectSummary } from "@/lib/api";
 import { newProject } from "@/features/mebel/engine";
 import { Button } from "@/components/ui/Button";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
+import { useToast } from "@/components/ui/Toast";
+import { openProject } from "@/features/mebel/openProject";
+import { claimGuestDrafts, clearMebelDraft } from "@/features/mebel/projectDraft";
+import { SAVE_TIMEOUT_MS } from "@/features/mebel/projectSaver";
+import { saveSettled } from "@/features/mebel/savesUnderWay";
+import { useAuthStore } from "@/store/authStore";
 import { ProjectCard } from "@/features/mebel/ui/ProjectCard";
 
 const MAX_NAME = 120;
@@ -35,10 +41,14 @@ export default function MebelListPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const confirm = useConfirm();
+  const { toast } = useToast();
   const { data: projects, isLoading, isError, refetch } = useQuery({
     queryKey: ["mebel", "projects"],
     queryFn: listMebelProjects,
   });
+  useEffect(() => {
+    if (projects) claimGuestDrafts(useAuthStore.getState().user?.id, projects.map((p) => p.id));
+  }, [projects]);
 
   const create = useMutation({
     mutationFn: () => {
@@ -53,6 +63,7 @@ export default function MebelListPage() {
       void queryClient.invalidateQueries({ queryKey: ["mebel", "projects"] });
       navigate(`/mebel/${p.id}`);
     },
+    onError: () => toast({ variant: "error", title: t("mebel.sync.create_failed") }),
   });
 
   const [copyFailed, setCopyFailed] = useState(false);
@@ -60,9 +71,10 @@ export default function MebelListPage() {
   const copying = useRef(false);
   const copy = useMutation({
     mutationFn: async (p: MebelProjectSummary) => {
+      await saveSettled(p.id, SAVE_TIMEOUT_MS); // left a moment ago: the copy has its last edit too
       const source = await getMebelProject(p.id);
       const name = copyName(p.name, (base) => t("mebel.list.copy_name", { name: base }), new Set((projects ?? []).map((x) => x.name)));
-      return createMebelProject(name, { ...source.data, name });
+      return createMebelProject(name, openProject(name, source.data));
     },
     onMutate: () => setCopyFailed(false),
     onSuccess: (p) => {
@@ -74,7 +86,12 @@ export default function MebelListPage() {
 
   const remove = useMutation({
     mutationFn: (id: string) => deleteMebelProject(id),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["mebel", "projects"] }),
+    onSuccess: (_, id) => {
+      queryClient.removeQueries({ queryKey: ["mebel", "project", id] });
+      clearMebelDraft(useAuthStore.getState().user?.id, id);
+      void queryClient.invalidateQueries({ queryKey: ["mebel", "projects"] });
+    },
+    onError: () => toast({ variant: "error", title: t("mebel.sync.delete_failed") }),
   });
 
   async function onDelete(id: string, name: string) {

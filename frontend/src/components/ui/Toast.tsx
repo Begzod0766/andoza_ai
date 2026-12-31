@@ -190,7 +190,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
             before. The list spans the width on a phone, so only the toasts
             themselves take taps. */}
         <RadixToast.Viewport
-          className="fixed inset-x-4 top-[calc(env(safe-area-inset-top)+4rem)] z-[100] flex flex-col items-center gap-2 outline-none pointer-events-none [&>*]:pointer-events-auto lg:left-auto lg:right-4 lg:top-auto lg:bottom-24 lg:items-stretch lg:pb-[env(safe-area-inset-bottom)]"
+          className="fixed inset-x-4 top-[calc(env(safe-area-inset-top)+4rem)] z-[100] print:hidden flex flex-col items-center gap-2 outline-none pointer-events-none [&>*]:pointer-events-auto lg:left-auto lg:right-4 lg:top-auto lg:bottom-24 lg:items-stretch lg:pb-[env(safe-area-inset-bottom)]"
         />
 
         {toasts.map((t) => (

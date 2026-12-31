@@ -1,0 +1,277 @@
+/** Mebel: a furniture project's sizes are saved, survive a lost connection, and are never overwritten by an older copy. */
+import type { Page } from "@playwright/test";
+import { test, expect, signIn } from "./fixtures";
+import { MebelMock } from "./mebelApi";
+import type { MockApi } from "./mockApi";
+
+const width = (page: Page) => page.getByLabel("Eni, mm");
+const height = (page: Page) => page.getByLabel("Balandligi, mm");
+const status = (page: Page) => page.getByTestId("mebel-editor").locator("header").getByRole("status");
+/** Back to the list and in again without reloading the page, as the workshop does. */
+async function reopen(page: Page, name: string) {
+  await page.getByRole("link", { name: /Loyihalar/ }).first().click();
+  await page.getByRole("link", { name: new RegExp(name) }).click();
+  await expect(width(page)).toBeVisible();
+}
+
+async function start(page: Page, api: MockApi, path = "/mebel/p1") {
+  const mebel = new MebelMock(api);
+  mebel.add("p1", "Oshxona");
+  mebel.add("p2", "Shkaf");
+  await signIn(page, api);
+  await page.goto(path);
+  return mebel;
+}
+
+test("saqlangan o'lcham qayta ochilganda turadi, keyingi tahrir uni o'chirmaydi", async ({ page, api }) => {
+  const mebel = await start(page, api, "/mebel");
+  await page.getByRole("link", { name: /Oshxona/ }).click();
+  await width(page).fill("800");
+  await expect.poll(() => mebel.cabinet("p1").width).toBe(800);
+  await reopen(page, "Oshxona");
+  await expect(width(page)).toHaveValue("800");
+  await height(page).fill("900");
+  await expect.poll(() => mebel.cabinet("p1").height).toBe(900);
+  expect(mebel.cabinet("p1").width).toBe(800);
+});
+
+test("g'ildirak o'lchamni o'zgartirmaydi", async ({ page, api, isMobile }) => {
+  test.skip(isMobile, "no wheel on a phone");
+  const mebel = await start(page, api);
+  await width(page).click();
+  const box = (await width(page).boundingBox())!;
+  await page.mouse.move(box.x + 30, box.y + box.height / 2);
+  // One notch at a time, as a hand turns it: a burst is taken as one scroll and steps nothing.
+  for (const dy of [100, 100, 100, -100, -100]) {
+    await page.mouse.wheel(0, dy);
+    await page.waitForTimeout(300);
+    await expect(width(page)).toHaveValue("600");
+  }
+  await page.waitForTimeout(1200);
+  expect(mebel.saves).toHaveLength(0);
+});
+
+test("internet uzilsa o'zgarish yo'qolmaydi: qayta urinish, chiqishda savol, keyin tiklash", async ({ page, api, context }) => {
+  const mebel = await start(page, api);
+  await expect(width(page)).toBeVisible();
+  let down = true;
+  await page.route("**/api/v1/mebel/projects/p1", (route) => (down ? route.abort("internetdisconnected") : route.fallback()));
+  await width(page).fill("810");
+  await expect(status(page)).toContainText(/[Ss]aqlanmadi/);
+  await expect(page.getByRole("button", { name: "Qayta urinish" })).toBeVisible();
+
+  await page.getByRole("link", { name: /Loyihalar/ }).first().click();
+  const ask = page.getByRole("dialog", { name: "O'zgarishlar saqlanmagan" });
+  await ask.getByRole("button", { name: "Chiqish" }).click();
+  await expect(page).toHaveURL(/\/mebel$/);
+  down = false;
+
+  // Another visit altogether: the edits come from this device.
+  const again = await context.newPage();
+  await again.route("**/*", (route) => (route.request().url().includes("/api/v1/") ? api.handle(route) : route.fallback()));
+  await page.close();
+  await signIn(again, api);
+  await again.goto("/mebel/p1");
+  await again.getByRole("button", { name: "Tiklash" }).click();
+  await expect(width(again)).toHaveValue("810");
+  await expect.poll(() => mebel.cabinet("p1").width).toBe(810);
+  await expect(status(again)).toHaveText("Saqlandi");
+});
+
+test("ikki qurilma: eski nusxa yangisining ustidan yozilmaydi, egasi tanlaydi", async ({ page, api }) => {
+  const mebel = await start(page, api);
+  await expect(width(page)).toBeVisible();
+  mebel.editElsewhere("p1", { height: 900 });
+  await width(page).fill("820");
+  const ask = page.getByRole("dialog", { name: "Bu loyiha boshqa joyda o'zgartirildi" });
+  await expect(ask).toBeVisible();
+  expect(mebel.cabinet("p1")).toMatchObject({ width: 600, height: 900 });
+  await ask.getByRole("button", { name: "Boshqa nusxani ochish" }).click();
+  await expect(height(page)).toHaveValue("900");
+  await expect(width(page)).toHaveValue("600");
+
+  mebel.editElsewhere("p1", { height: 950 });
+  await width(page).fill("830");
+  await ask.getByRole("button", { name: /Mening nusxamni/ }).click();
+  await expect.poll(() => mebel.cabinet("p1")).toMatchObject({ width: 830, height: 900 });
+  await expect(status(page)).toHaveText("Saqlandi");
+});
+
+test("eski sahifadagi Kesildi boshqa qurilmaning yangi loyihasini kesilgan qilmaydi", async ({ page, api }) => {
+  const mebel = await start(page, api);
+  await expect(width(page)).toBeVisible();
+  mebel.editElsewhere("p1", { height: 900 });
+  const cut = async () => {
+    await page.getByRole("button", { name: "Kesildi", exact: true }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Kesildi", exact: true }).click();
+  };
+  await cut();
+  const ask = page.getByRole("dialog", { name: "Bu loyiha boshqa joyda o'zgartirildi" });
+  await expect(ask).toContainText("undan oldingi nusxa ochiq");
+  expect(mebel.rows[0].cut_at).toBeNull();
+  await ask.getByRole("button", { name: "Boshqa nusxani ochish" }).click();
+  await expect(height(page)).toHaveValue("900");
+  await cut();
+  await expect.poll(() => mebel.rows[0].cut_at).not.toBeNull();
+});
+
+test("saqlash yo'lda ekan qayta ochilsa ham oxirgi o'lcham ko'rinadi", async ({ page, api }) => {
+  const mebel = await start(page, api, "/mebel");
+  await page.route("**/api/v1/mebel/projects/p1", async (route) => {
+    if (route.request().method() === "PUT") await new Promise((r) => setTimeout(r, 1500));
+    return route.fallback();
+  });
+  await page.getByRole("link", { name: /Oshxona/ }).click();
+  await width(page).fill("700");
+  await page.waitForTimeout(1100);
+  await width(page).fill("710");
+  await reopen(page, "Oshxona");
+  await expect(width(page)).toHaveValue("710");
+  await expect.poll(() => mebel.cabinet("p1").width, { timeout: 15_000 }).toBe(710);
+  await expect(status(page)).toHaveText("Saqlandi");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(width(page)).toHaveValue("710");
+});
+
+test("hisobdan chiqish saqlanmagan loyihani so'ramasdan o'chirmaydi", async ({ page, api }) => {
+  const mebel = await start(page, api);
+  await expect(width(page)).toBeVisible();
+  await page.route("**/api/v1/mebel/projects/p1", (route) => route.abort("internetdisconnected"));
+  await width(page).fill("815");
+  await expect(status(page)).toContainText(/[Ss]aqlanmadi/);
+  await page.getByRole("link", { name: /Loyihalar/ }).first().click();
+  await page.getByRole("dialog", { name: "O'zgarishlar saqlanmagan" }).getByRole("button", { name: "Chiqish" }).click();
+  await expect(page).toHaveURL(/\/mebel$/);
+  await page.evaluate(() => { history.pushState({ idx: 9 }, "", "/profile"); dispatchEvent(new PopStateEvent("popstate", { state: { idx: 9 } })); });
+  const drafts = () => page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("andoza-mebel-draft:")).length);
+  const out = page.getByRole("main").getByRole("button", { name: "Chiqish" });
+  await out.click();
+  const ask = page.getByRole("dialog", { name: "Saqlanmagan mebel loyihasi bor" });
+  await expect(ask).toContainText("Oshxona");
+  await ask.getByRole("button", { name: "Bekor" }).click();
+  expect(await drafts()).toBe(1);
+  await out.click();
+  await ask.getByRole("button", { name: "Chiqish" }).click();
+  await expect(page).toHaveURL(/\/login/);
+  expect(await drafts()).toBe(0);
+  expect(mebel.cabinet("p1").width).toBe(600);
+});
+
+test("Chiqish kutayotganda band turadi, Bekor uni to'xtatadi", async ({ page, api }) => {
+  await start(page, api);
+  await expect(width(page)).toBeVisible();
+  await page.route("**/api/v1/mebel/projects/p1", (route) => (route.request().method() === "PUT" ? undefined : route.fallback())); // no answer
+  await width(page).fill("815");
+  await expect(status(page)).toContainText("Saqlanmoqda");
+  await page.getByRole("link", { name: /Loyihalar/ }).first().click();
+  await expect(page).toHaveURL(/\/mebel$/);
+  await page.evaluate(() => { history.pushState({ idx: 9 }, "", "/profile"); dispatchEvent(new PopStateEvent("popstate", { state: { idx: 9 } })); });
+  const out = page.getByRole("main").getByRole("button", { name: "Chiqish" });
+  await out.click();
+  await expect(out).toBeDisabled();
+  await expect(out).toHaveAttribute("aria-busy", "true");
+  await page.getByRole("dialog", { name: "Saqlanmagan mebel loyihasi bor" }).getByRole("button", { name: "Bekor" }).click();
+  await expect(out).toBeEnabled();
+  expect(api.calls).not.toContain("POST /auth/logout");
+});
+
+/** The sign-in form, filled in with the mocks' own test account. */
+async function fillSignIn(page: Page) {
+  await page.getByPlaceholder("username").fill("sinov");
+  await page.locator('input[type="password"]').first().fill("sinov-parol");
+  await page.getByRole("button", { name: "Kirish", exact: true }).click();
+}
+
+test("boshqa tabda chiqib qayta kirilsa, ochiq loyiha o'z sahifasiga qaytadi", async ({ page, api, context }) => {
+  new MebelMock(api).add("p1", "Oshxona");
+  await page.goto("/mebel/p1");
+  await fillSignIn(page);
+  await expect(width(page)).toBeVisible();
+
+  const other = await context.newPage();
+  await other.route("**/*", (route) => (route.request().url().includes("/api/v1/") ? api.handle(route) : route.fallback()));
+  await other.goto("/profile");
+  await other.getByRole("main").getByRole("button", { name: "Chiqish" }).click();
+  await expect(other).toHaveURL(/\/login/);
+  await expect(page).toHaveURL(/\/login/);
+  await expect(page.getByPlaceholder("username")).toBeVisible();
+
+  await fillSignIn(other);
+  await expect(other).not.toHaveURL(/\/login/);
+  await expect(page).toHaveURL(/\/mebel\/p1$/);
+  await expect(width(page)).toHaveValue("600");
+});
+
+test("ilovada mehmon hisobga kirsa, saqlanmagan o'lchamlari u bilan o'tadi", async ({ page, api }) => {
+  const mebel = new MebelMock(api);
+  mebel.add("p1", "Oshxona");
+  // As the mobile app: it writes the account into localStorage itself, then opens the page.
+  const openAs = async (id: string, isGuest: boolean, path: string) => {
+    api.user = { ...api.user, id, is_guest: isGuest };
+    api.signIn();
+    await page.evaluate((user) => {
+      localStorage.setItem("uy-tamir-auth", JSON.stringify({ state: { user, isAuthenticated: true }, version: 0 }));
+    }, api.user);
+    await page.goto(path);
+  };
+  await page.goto("/login");
+  await openAs("g-1", true, "/mebel/p1");
+  await width(page).fill("");
+  await height(page).fill("930");
+  await expect(status(page)).toContainText(/[Ss]aqlanmadi/);
+  page.on("dialog", (ask) => void ask.accept()); // "Leave site?": the app does not ask it
+  await openAs("u-9", false, "/mebel");
+  await page.getByRole("link", { name: /Oshxona/ }).click();
+  await page.getByRole("button", { name: "Tiklash" }).click();
+  await expect(height(page)).toHaveValue("930");
+  await width(page).fill("640");
+  await expect.poll(() => mebel.cabinet("p1")).toMatchObject({ width: 640, height: 930 });
+});
+
+test("bildirishnomalar PDF va yorliqlarga chop etilmaydi", async ({ page, api }) => {
+  await page.addInitScript(() => { localStorage.removeItem("andoza.consent"); window.print = () => {}; });
+  await start(page, api);
+  await expect(width(page)).toBeVisible();
+  // A deploy happened: the server's page names another build.
+  await page.route((url) => url.pathname === "/", (route) => route.fulfill({
+    contentType: "text/html", body: '<script type="module" src="/assets/index-yangi123.js"></script>',
+  }));
+  // Back to the app a minute later: it asks at once (not more often than every 30 s).
+  await page.evaluate(() => {
+    const now = Date.now;
+    Date.now = () => now() + 60_000;
+    dispatchEvent(new Event("focus"));
+  });
+  const notices = [
+    page.getByText("Yangi versiya tayyor."),
+    page.getByText("Yorliqlar QR kodi uchun internet kerak", { exact: false }).first(),
+    page.getByRole("button", { name: "Faqat zarurlari" }),
+  ];
+  await page.route("**/workshop-link", (route) => route.abort("internetdisconnected"));
+  await page.getByRole("button", { name: "Eksport" }).click();
+  await page.getByRole("menuitem", { name: /Rulon/ }).click();
+  for (const notice of notices) await expect(notice).toBeVisible();
+  await page.emulateMedia({ media: "print" });
+  for (const notice of notices) await expect(notice).toBeHidden();
+});
+
+test("orqaga qaytganda bir loyiha boshqasining manzilida ko'rinmaydi", async ({ page, api }) => {
+  const mebel = await start(page, api);
+  await expect(page.getByRole("heading", { name: "Oshxona" })).toBeVisible();
+  await page.evaluate(() => { history.pushState({ idx: 1 }, "", "/mebel/p2"); dispatchEvent(new PopStateEvent("popstate", { state: { idx: 1 } })); });
+  await expect(page.getByRole("heading", { name: "Shkaf", exact: true })).toBeVisible();
+  await width(page).fill("840");
+  await expect.poll(() => mebel.cabinet("p2").width).toBe(840);
+  await page.goBack();
+  await expect(page.getByRole("heading", { name: "Oshxona" })).toBeVisible();
+  await expect(width(page)).toHaveValue("600");
+  expect(mebel.cabinet("p1").width).toBe(600);
+});
+
+test("narx daftari 650.000 ni olti yuz ellik ming deb o'qiydi", async ({ page, api }) => {
+  const mebel = await start(page, api);
+  await page.getByRole("button", { name: "Narx daftari" }).click();
+  await page.getByLabel(/LDSP.*18/).pressSequentially("650.000");
+  await page.getByRole("button", { name: "Saqlash", exact: true }).click();
+  await expect.poll(() => (mebel.priceBook.sheets as { board18?: number } | undefined)?.board18).toBe(650000);
+});

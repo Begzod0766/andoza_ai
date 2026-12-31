@@ -21,7 +21,7 @@ export function CookieConsentBanner() {
       role="dialog"
       aria-modal="false"
       aria-labelledby="cookie-consent-title"
-      className={`fixed inset-x-4 z-[1100] mx-auto max-w-xl rounded-2xl border border-line bg-card text-ink shadow-[var(--card-shadow)] bottom-[calc(env(safe-area-inset-bottom)+1rem)] ${compact ? "p-3 sm:p-4" : "p-4 sm:p-5"}`}
+      className={`fixed inset-x-4 z-[1100] print:hidden mx-auto max-w-xl rounded-2xl border border-line bg-card text-ink shadow-[var(--card-shadow)] bottom-[calc(env(safe-area-inset-bottom)+1rem)] ${compact ? "p-3 sm:p-4" : "p-4 sm:p-5"}`}
     >
       <p id="cookie-consent-title" className={compact ? "sr-only" : "text-sm font-semibold"}>
         {t("consent.title")}

@@ -1,9 +1,9 @@
 import { useAppThemeAttribute } from "@/hooks/useAppThemeAttribute";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { motion } from "framer-motion";
 import { loginWithGoogle, loginWithPassword, registerUser } from "@/lib/api";
-import { useAuthStore } from "@/store/authStore";
+import { onSignInElsewhere, useAuthStore } from "@/store/authStore";
 import { useThemeStore } from "@/store/themeStore";
 import { useTranslation } from "react-i18next";
 import RegisterBackground from "./RegisterBackground";
@@ -95,6 +95,9 @@ export default function LoginPage() {
   useAppThemeAttribute();
 
   const from: string = (location.state as { from?: string })?.from ?? "/projects";
+  // A sign-out in one tab brings the others here (followOtherTabs): the next sign-in takes each back to
+  // its page. A full load, so that nothing of the last account is left in memory.
+  useEffect(() => onSignInElsewhere(() => window.location.replace(from)), [from]);
 
   const [mode, setMode] = useState<AuthMode>("login");
   const [username, setUsername] = useState("");
