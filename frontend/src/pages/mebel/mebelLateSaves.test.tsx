@@ -138,6 +138,34 @@ it('a page left behind that was not gone on from does not send its old size over
   await savedAs(701)
 })
 
+it('nor does one whose edits were asked about, until the server turned out to have them (saver-4)', async () => {
+  let reads = true
+  firstSaveTakes(24_000)
+  const saves = server.intercept
+  server.intercept = (method, path, ...rest) =>
+    method === 'GET' && path === '/mebel/projects/p1' && !reads ? Promise.reject(new TypeError('Failed to fetch')) : saves(method, path, ...rest)
+  open()
+  await setWidth(701)
+  await tick(1010)
+  await go('/mebel')
+  server.editElsewhere('p1', (p) => { p.cabinets[0].width = 650 })
+  await go('/mebel/p1')
+  await tick(5100)
+  expect(dialogs()).toHaveLength(1)
+  reads = false
+  await reopen() // from memory, and it asks again
+  expect(dialogs()).toHaveLength(1)
+  server.editElsewhere('p1', (p) => { p.cabinets[0].width = 701 })
+  reads = true
+  window.dispatchEvent(new Event('offline'))
+  window.dispatchEvent(new Event('online'))
+  await tick(5100)
+  await savedAs(701)
+  await setWidth(600)
+  await staysAt(600, 25_000)
+  await savedAs(600)
+})
+
 it('a late answer to an older save does not take the question about unsaved edits away (saver-5)', async () => {
   open()
   await setWidth(701)
