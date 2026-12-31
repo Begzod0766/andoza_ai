@@ -44,34 +44,13 @@ export interface MebelOffcut extends OffcutIn {
 
 const CATALOG_PAGE = 100; // the server's largest page
 const CATALOG_MAX_PAGES = 5;
-const CATALOG_PAGE_MS = 20_000;
-
-/** One page of a category. A request lost on the way would never end, and its page would wait with
- *  it: after 20 seconds it counts as failed. The wait ends by itself, not only by the cancelled
- *  request: that one may be standing behind the session refresh, which the signal does not reach. */
-async function catalogPage(category: string, page: number): Promise<Material[]> {
-  const abort = new AbortController();
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => {
-      const why = new DOMException("No answer in time", "TimeoutError");
-      reject(why);
-      abort.abort(why);
-    }, CATALOG_PAGE_MS);
-  });
-  try {
-    return await Promise.race([getMaterials({ category, per_page: CATALOG_PAGE, page }, abort.signal), late]);
-  } finally {
-    clearTimeout(timer);
-  }
-}
 
 /** Every shop product of one category, page by page (up to 500), for the
  *  material pickers and their prices. */
 export async function getCatalogMaterials(category: string): Promise<Material[]> {
   const all: Material[] = [];
   for (let page = 1; page <= CATALOG_MAX_PAGES; page++) {
-    const items = await catalogPage(category, page);
+    const items = await getMaterials({ category, per_page: CATALOG_PAGE, page });
     all.push(...items);
     if (items.length < CATALOG_PAGE) break;
   }
