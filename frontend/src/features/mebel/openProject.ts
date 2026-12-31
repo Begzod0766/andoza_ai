@@ -87,6 +87,17 @@ export function sameProject(a: Copy, b: Copy): boolean {
   }
 }
 
+/**
+ * Whether the server's `copy`, newer than the page's, is still the page's own work. `known`: the
+ * fingerprints of the copy the page went by, then of the edits it had sent without an answer. One of
+ * those edits is; the copy it went by too, its version moved with nothing changed ("Kesildi") — but not
+ * with an edit unanswered, which may have landed before somebody put the former copy back.
+ */
+export function isOwnWork(copy: Copy, [before, ...sent]: string[]): boolean {
+  const mark = fingerprint(copy);
+  return mark !== "" && (sent.length > 0 ? sent.includes(mark) : mark === before);
+}
+
 /** A project's content in 16 characters, to know a copy again without keeping it (two 32-bit FNV-1a
  *  hashes; not for secrets). "" when it cannot be read: equal to no copy. */
 export function fingerprint(p: Copy): string {

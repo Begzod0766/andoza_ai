@@ -10,8 +10,8 @@ import { useAuthStore } from "@/store/authStore";
 import { computeProject, EMPTY_PRICE_BOOK } from "@/features/mebel/engine";
 import type { CatalogPrices, FurnitureProject, Result, StockPiece } from "@/features/mebel/engine";
 import type { CatalogOptions } from "./ui/ParamsPanel";
-import { fingerprint, openProject, sameProject, savedName } from "./openProject";
-import { clearMebelDraft, readMebelDrafts, type MebelDraft } from "./projectDraft";
+import { isOwnWork, openProject, sameProject, savedName } from "./openProject";
+import { claimGuestDrafts, clearMebelDraft, readMebelDrafts, type MebelDraft } from "./projectDraft";
 import { createProjectSaver, isNewer, type ProjectSaver } from "./projectSaver";
 import { saveSettled, saveUnderWay } from "./savesUnderWay";
 
@@ -42,9 +42,9 @@ const openedFromMemory = (q: { state: { status: string; data: unknown; error: un
   q.state.status === "error" && q.state.data !== undefined && !(q.state.error instanceof ApiError && q.state.error.status === 404);
 
 /** Whether the server's copy was changed by someone else since the draft's edits: it is neither the
- *  one they were made on nor one the same page had sent. */
+ *  one they were made on nor the same page's own work. */
 const changedSince = (draft: MebelDraft, copy: MebelProject) =>
-  draft.baseUpdatedAt !== (copy.updated_at ?? null) && !draft.known.includes(fingerprint(copy));
+  draft.baseUpdatedAt !== (copy.updated_at ?? null) && !isOwnWork(copy, draft.known);
 
 /**
  * One /mebel project being edited: the saved project, the workshop's price
@@ -131,12 +131,16 @@ export function useMebelProject(id: string) {
       userId,
       copy,
       onSaved: (saved, sent) => { if (signedInAs() === userId) rememberSaved(queryClient, id, saved, sent); },
-      onLeftUnsaved: () => showToast({
-        variant: "error",
-        title: i18n.t("mebel.sync.left_unsaved", { name: copy.name }),
-        description: made.keptOnDevice() ? i18n.t("mebel.sync.left_unsaved_text") : undefined,
-      }),
+      onLeftUnsaved: () => {
+        if (signedInAs() !== userId) return; // the project's name is not for the next person here
+        showToast({
+          variant: "error",
+          title: i18n.t("mebel.sync.left_unsaved", { name: copy.name }),
+          description: made.keptOnDevice() ? i18n.t("mebel.sync.left_unsaved_text") : undefined,
+        });
+      },
     });
+    claimGuestDrafts(userId, [id]);
     // One the server has after all (its answer was lost) is not offered.
     const [left] = readMebelDrafts(userId, id).filter((d) => {
       const known = sameProject(d, copy);
@@ -145,7 +149,7 @@ export function useMebelProject(id: string) {
     });
     if (left && saveUnderWay(id, left.writer) && !changedSince(left, copy)) {
       // Left a moment ago, its save still on its way: go on from what was on the screen.
-      made.takeOver(left.writer, left.known);
+      made.takeOver(left);
       show(left.name, left.data, true);
     } else {
       show(copy.name, copy.data, false);
@@ -212,6 +216,9 @@ export function useMebelProject(id: string) {
   const atRisk = useCallback((closing?: boolean) => saver?.atRisk(closing) ?? false, [saver]);
   const keptOnDevice = useCallback(() => saver?.keptOnDevice() ?? false, [saver]);
 
+  // The question may have been open for long: the server's copy, chosen there, is the one it has now.
+  const readAgain = () => void projectQuery.refetch();
+
   const offered = useMemo(
     () => draft && { editedAt: draft.editedAt, changedSince: copy !== undefined && changedSince(draft, copy) }, [draft, copy]);
 
@@ -247,12 +254,13 @@ export function useMebelProject(id: string) {
       if (!theirs) return;
       rememberSaved(queryClient, id, theirs);
       show(theirs.name, theirs.data, false);
+      readAgain();
     },
     /** Edits left on this device by an earlier visit, to restore or drop. */
     draft: offered,
     restoreDraft: () => {
       if (draft) {
-        saver?.takeOver(draft.writer, offered?.changedSince ? [] : draft.known);
+        saver?.takeOver(draft);
         show(draft.name, draft.data, true);
       }
       setDraft(null);
@@ -260,6 +268,7 @@ export function useMebelProject(id: string) {
     discardDraft: () => {
       if (draft) clearMebelDraft(draft.userId, id, draft.writer);
       setDraft(null);
+      readAgain();
     },
     offcutCount: stock.length,
     refetchOffcuts: offcutsQuery.refetch,
@@ -279,6 +288,6 @@ export function useMebelProject(id: string) {
       ? (project && result ? null : ("broken" as const))
       : notFound ? ("not_found" as const)
       : projectQuery.isError && !projectQuery.isFetching ? ("failed" as const) : ("loading" as const),
-    reload: () => void projectQuery.refetch(),
+    reload: readAgain,
   };
 }

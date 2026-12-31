@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router-dom";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createMebelProject, deleteMebelProject, getMebelProject, listMebelProjects, type MebelProjectSummary } from "@/lib/api";
 import { newProject } from "@/features/mebel/engine";
@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/Button";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { useToast } from "@/components/ui/Toast";
 import { openProject } from "@/features/mebel/openProject";
-import { clearMebelDraft } from "@/features/mebel/projectDraft";
+import { claimGuestDrafts, clearMebelDraft } from "@/features/mebel/projectDraft";
 import { SAVE_TIMEOUT_MS } from "@/features/mebel/projectSaver";
 import { saveSettled } from "@/features/mebel/savesUnderWay";
 import { useAuthStore } from "@/store/authStore";
@@ -46,6 +46,9 @@ export default function MebelListPage() {
     queryKey: ["mebel", "projects"],
     queryFn: listMebelProjects,
   });
+  useEffect(() => {
+    if (projects) claimGuestDrafts(useAuthStore.getState().user?.id, projects.map((p) => p.id));
+  }, [projects]);
 
   const create = useMutation({
     mutationFn: () => {

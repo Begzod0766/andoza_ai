@@ -1,6 +1,7 @@
 import { useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
+import { create } from 'zustand'
 import { useConfirm } from '@/components/ui/ConfirmDialog'
 import { unsavedMebelProjects } from '@/features/mebel/projectDraft'
 import { saveSettled } from '@/features/mebel/savesUnderWay'
@@ -10,33 +11,48 @@ import { useAuthStore } from '@/store/authStore'
 /** How many project names the question gives before "+3". */
 const NAMED = 3
 
+/** One sign-out at a time, whichever button began it (the side rail and the profile page have one each). */
+const useLeaving = create(() => ({ leaving: false }))
+const signedInAs = () => useAuthStore.getState().user?.id
+
 /**
  * The "Chiqish" button. Signing out removes the account's unsaved work from this device, so furniture
  * edits the server never got (the editor said they stay here) are asked about first, by name.
+ * `leaving`: a sign-out is under way (it may wait a few seconds for a save), and the button is busy.
  */
-export function useSignOut(): () => Promise<void> {
+export function useSignOut(): { signOut: () => Promise<void>; leaving: boolean } {
   const { t } = useTranslation()
   const confirm = useConfirm()
   const navigate = useNavigate()
-  return useCallback(async () => {
-    await saveSettled(null) // a project left a moment ago may be saved yet
-    const unsaved = unsavedMebelProjects(useAuthStore.getState().user?.id)
-    if (unsaved.length > 0) {
-      const more = unsaved.length > NAMED ? ` +${unsaved.length - NAMED}` : ''
-      const go = await confirm({
-        title: t('mebel.sync.signout_title'),
-        description: t('mebel.sync.signout_text', { names: unsaved.slice(0, NAMED).join(', ') + more }),
-        confirmLabel: t('auth.chiqish'),
-        destructive: true,
-      })
-      if (!go) return
-    }
+  const leaving = useLeaving((s) => s.leaving)
+  const signOut = useCallback(async () => {
+    if (useLeaving.getState().leaving) return
+    useLeaving.setState({ leaving: true })
+    const who = signedInAs()
     try {
-      await logoutApi()
-    } catch {
-      // The cookie may already be gone (an expired session): the local state goes all the same.
+      await saveSettled(null) // a project left a moment ago may be saved yet
+      const unsaved = unsavedMebelProjects(who)
+      if (unsaved.length > 0) {
+        const more = unsaved.length > NAMED ? ` +${unsaved.length - NAMED}` : ''
+        const go = await confirm({
+          title: t('mebel.sync.signout_title'),
+          description: t('mebel.sync.signout_text', { names: unsaved.slice(0, NAMED).join(', ') + more }),
+          confirmLabel: t('auth.chiqish'),
+          destructive: true,
+        })
+        if (!go) return
+      }
+      if (signedInAs() !== who) return // someone else by now: the press was not about them
+      try {
+        await logoutApi()
+      } catch {
+        // The cookie may already be gone (an expired session): the local state goes all the same.
+      }
+      useAuthStore.getState().logout()
+      navigate('/login')
+    } finally {
+      useLeaving.setState({ leaving: false })
     }
-    useAuthStore.getState().logout()
-    navigate('/login')
   }, [confirm, navigate, t])
+  return { signOut, leaving }
 }

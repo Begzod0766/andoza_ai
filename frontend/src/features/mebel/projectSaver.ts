@@ -1,8 +1,8 @@
 import { getMebelProject, MebelChangedError, saveMebelProject, type MebelProject } from "@/lib/api";
 import { ApiError, openingSignIn } from "@/lib/api/client";
 import type { FurnitureProject } from "@/features/mebel/engine";
-import { fingerprint, openProject, sameProject, savedName } from "./openProject";
-import { clearMebelDraft, readMebelDraft, writeMebelDraft } from "./projectDraft";
+import { fingerprint, isOwnWork, openProject, sameProject, savedName } from "./openProject";
+import { clearMebelDraft, readMebelDraft, writeMebelDraft, type MebelDraft } from "./projectDraft";
 import { saveBegan, saveUnderWay } from "./savesUnderWay";
 
 /** A save goes this long after the last edit. */
@@ -50,8 +50,9 @@ export interface ProjectSaver {
   noteCopy(copy: MebelProject): boolean;
   /** The server said the project is no longer there. */
   noteGone(): void;
-  /** Asks the server whether it still holds the project as shown. False, with the conflict on, when
-   *  someone else saved since; throws when the server does not answer. */
+  /** Asks the server whether someone else saved since. False, with the conflict on, when they did;
+   *  throws when the server does not answer. A save on its way is waited for first: the question is
+   *  never open during one, or its answer could undo the person's. */
   isCurrent(): Promise<boolean>;
   /** isCurrent (or a save) said yes a moment ago. */
   checkedLately(): boolean;
@@ -63,9 +64,9 @@ export interface ProjectSaver {
   atRisk(closing?: boolean): boolean;
   /** Whether the unsaved edits are kept on this device. */
   keptOnDevice(): boolean;
-  /** The edits of an earlier page's draft (`writer`) are this page's now: it goes once they are kept
-   *  here, or saved. `known`: the draft's, when the server's copy is that page's own work. */
-  takeOver(writer: string, known?: string[]): void;
+  /** The edits of an earlier page's draft are this page's now: it goes once they are kept here, or
+   *  saved. */
+  takeOver(draft: Pick<MebelDraft, "writer" | "baseUpdatedAt" | "known">): void;
   /** The page opened / went away. Going away saves what waits; nothing is retried after that. */
   start(): void;
   stop(): void;
@@ -172,20 +173,17 @@ export function createProjectSaver({ id, userId, copy, onSaved, onLeftUnsaved }:
   };
   const stuck = () => theirs !== null || problem === "gone";
   const gone = () => { problem = "gone"; tell(); };
-  /** The server's copy is what this page knows it to hold, or an edit of this page's own. */
-  const isOurs = (latest: MebelProject) => {
-    const mark = fingerprint(latest);
-    return sameProject(latest, held) || (mark !== "" && (mark === flying || unanswered.includes(mark)));
-  };
+  /** What the server may hold without anyone else having saved (isOwnWork). */
+  const known = () => [heldMark ||= fingerprint(held), ...unanswered, ...(flying ? [flying] : [])];
+  const isOurs = (latest: MebelProject) => isOwnWork(latest, known());
 
   const keepDraft = () => {
     if (!shown || !userId) return;
     // After the page is gone a draft is only brought up to date: a sign-out may have removed it.
     if (!open && !readMebelDraft(userId, id, writer)) return;
-    heldMark ||= fingerprint(held);
     kept = writeMebelDraft({
       userId, projectId: id, name: shown.project.name, data: shown.project, baseUpdatedAt: version,
-      known: [heldMark, ...unanswered, ...(flying ? [flying] : [])], editedAt, writer,
+      known: known(), editedAt, writer,
     });
     if (kept) forgetRestored();
   };
@@ -253,7 +251,6 @@ export function createProjectSaver({ id, userId, copy, onSaved, onLeftUnsaved }:
     const abort = new AbortController();
     const timeout = setTimeout(() => abort.abort(), SAVE_TIMEOUT_MS);
     const run = (async () => {
-      const mark = flying;
       try {
         const saved = await saveMebelProject(id, savedName(sent.name), sent, { expectedUpdatedAt: version, keepalive, signal: abort.signal });
         landed(saved?.updated_at, { name: sent.name, data: sent }, sent);
@@ -262,11 +259,13 @@ export function createProjectSaver({ id, userId, copy, onSaved, onLeftUnsaved }:
         waiting ??= sent;
         try {
           if (!(e instanceof MebelChangedError)) throw e;
+          flying = null; // refused: it did not land
           await rebase(sent, abort.signal);
         } catch (why) {
           problem = problemOf(why);
           signedOut = why instanceof Error && why.message === "Unauthorized"; // apiClient opens /login
           // No answer, or the gateway's: the save may have landed all the same.
+          const mark = flying;
           if (mark && (problem === "error" || problem === "offline")) unanswered = [...unanswered.filter((m) => m !== mark), mark].slice(-MAX_UNANSWERED);
           failures += 1;
         }
@@ -380,7 +379,8 @@ export function createProjectSaver({ id, userId, copy, onSaved, onLeftUnsaved }:
         gone();
         return false;
       }
-      if (theirs) return false;
+      while (sending) await sending;
+      if (stuck()) return false;
       if (isNewer(latest.updated_at, version)) {
         if (!isOurs(latest)) {
           theirs = latest;
@@ -401,10 +401,11 @@ export function createProjectSaver({ id, userId, copy, onSaved, onLeftUnsaved }:
       && (!["saving", "gone"].includes(state()) || (closing && sending !== null && waiting !== null)),
     // Looked up, not remembered: a sign-out or another tab may have removed it.
     keptOnDevice: () => kept && readMebelDraft(userId, id, writer) !== null,
-    takeOver(from, known = []) {
-      restoredFrom = from;
-      unanswered = [...known.filter((m) => m !== ""), ...unanswered].slice(-MAX_UNANSWERED);
-      saveUnderWay(id, from)?.handOver();
+    takeOver(draft) {
+      restoredFrom = draft.writer;
+      // Its saves name the version it was made on: once the server has another, none can land.
+      if (draft.baseUpdatedAt === version) unanswered = draft.known.slice(1);
+      saveUnderWay(id, draft.writer)?.handOver();
     },
     start() {
       if (open) return;

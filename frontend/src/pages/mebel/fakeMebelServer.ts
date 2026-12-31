@@ -23,10 +23,14 @@ export class FakeMebelServer {
   offline = false;
   /** How long a save takes to land. */
   saveTakes = 0;
+  /** How long its answer is on its way back. */
+  saveAnswers = 0;
   /** How long the answer to a project's read is on its way: it is the project as it was before that. */
   readTakes = 0;
   /** Labels' QR codes: the projects with a workshop link. */
   links = new Set<string>();
+  /** Told of every save as it lands. */
+  onLanded: (row: Row) => void = () => {};
   intercept: (method: string, path: string, body: Body, signal?: AbortSignal | null) => Answer | Promise<Answer> = () => undefined;
   private clock = Date.parse("2026-12-31T08:00:00Z");
 
@@ -74,6 +78,7 @@ export class FakeMebelServer {
       this.puts.push({ id: row.id, body, status: stale ? 409 : 200, keepalive });
       if (stale) return json(409, { detail: "Loyiha boshqa joyda o'zgartirilgan." });
       Object.assign(row, { name: body.name, data: this.stored(body.data), updated_at: this.stamp() });
+      this.onLanded(row);
       return json(200, this.out(row));
     }
     if (path === "/mebel/price-book") return json(200, this.priceBook);
@@ -90,6 +95,7 @@ export class FakeMebelServer {
     if (this.offline) throw new TypeError("Failed to fetch");
     if (method === "PUT" && this.saveTakes) await new Promise((r) => { setTimeout(r, this.saveTakes); });
     const answer = (await this.intercept(method, path, body, init.signal)) ?? this.answer(method, path, body, init.keepalive === true);
+    if (method === "PUT" && this.saveAnswers) await new Promise((r) => { setTimeout(r, this.saveAnswers); });
     if (this.readTakes && method === "GET" && path.startsWith("/mebel/projects/")) await new Promise((r) => { setTimeout(r, this.readTakes); });
     return answer;
   };

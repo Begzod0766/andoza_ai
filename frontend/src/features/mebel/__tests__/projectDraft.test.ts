@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { newProject } from '@/features/mebel/engine'
-import { clearMebelDraft, clearMebelDrafts, handOverMebelDrafts, mebelDraftKey, readMebelDraft, readMebelDrafts, unsavedMebelProjects, writeMebelDraft } from '../projectDraft'
+import { clearMebelDraft, claimGuestDrafts, clearMebelDrafts, mebelDraftKey, noteGuest, readMebelDraft, readMebelDrafts, unsavedMebelProjects, writeMebelDraft } from '../projectDraft'
 
 const data = newProject('Oshxona')
 const draft = (userId: string, projectId: string, writer = 'w1') =>
@@ -61,12 +61,38 @@ describe('mebel drafts', () => {
     expect(unsavedMebelProjects('u1').sort()).toEqual(['Oshxona', 'Shkaf'])
     expect(unsavedMebelProjects(null)).toEqual([])
   })
-  it('follow a guest\'s projects into the account they signed in to', () => {
-    writeMebelDraft(draft('guest', 'p1')); writeMebelDraft(draft('other', 'p2'))
-    handOverMebelDrafts('guest', 'u1')
-    expect(readMebelDraft('u1', 'p1')).toMatchObject({ userId: 'u1', name: 'Oshxona' })
-    expect(readMebelDraft('guest', 'p1')).toBeNull()
-    expect(readMebelDraft('u1', 'p2')).toBeNull()
+  describe('of the last guest on this device', () => {
+    beforeEach(() => {
+      noteGuest({ id: 'guest', is_guest: true })
+      writeMebelDraft(draft('guest', 'p1')); writeMebelDraft(draft('guest', 'p2')); writeMebelDraft(draft('other', 'p1'))
+    })
+
+    it('wait when someone signs in, and follow the projects the server gives that account', () => {
+      clearMebelDrafts({ except: 'u1' })
+      expect(readMebelDraft('other', 'p1')).toBeNull()
+      claimGuestDrafts('u1', ['p1', 'p3'])
+      expect(readMebelDraft('u1', 'p1')).toMatchObject({ userId: 'u1', name: 'Oshxona' })
+      expect(readMebelDraft('guest', 'p1')).toBeNull()
+      expect(readMebelDraft('u1', 'p2')).toBeNull()
+      expect(readMebelDraft('guest', 'p2')).not.toBeNull()
+    })
+    it('stay the guest\'s own while they are one', () => {
+      claimGuestDrafts('guest', ['p1'])
+      claimGuestDrafts(null, ['p1'])
+      expect(readMebelDraft('guest', 'p1')).not.toBeNull()
+    })
+    it('are an account\'s once the guest has signed up: they go when someone else signs in', () => {
+      noteGuest({ id: 'guest' }) // an old build of the app does not say
+      clearMebelDrafts({ except: 'u1' })
+      expect(readMebelDraft('guest', 'p1')).not.toBeNull()
+      noteGuest({ id: 'guest', is_guest: false })
+      clearMebelDrafts({ except: 'u1' })
+      expect(readMebelDraft('guest', 'p1')).toBeNull()
+    })
+    it('go at a sign-out', () => {
+      clearMebelDrafts()
+      expect(localStorage).toHaveLength(0)
+    })
   })
   it('a full or closed storage is not an error', () => {
     vi.stubGlobal('localStorage', { setItem() { throw new DOMException('full', 'QuotaExceededError') } })

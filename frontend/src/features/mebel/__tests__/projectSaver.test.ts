@@ -386,8 +386,8 @@ describe('projectSaver', () => {
   })
 
   it('restored edits have one draft: the page that restored them keeps it', async () => {
-    writeMebelDraft({ userId: 'u1', projectId: 'p1', name: 'Oshxona', data: wide(10), baseUpdatedAt: null, editedAt: 1, writer: 'gone' })
-    saver.takeOver('gone')
+    writeMebelDraft({ userId: 'u1', projectId: 'p1', name: 'Oshxona', data: wide(10), baseUpdatedAt: null, known: [], editedAt: 1, writer: 'gone' })
+    saver.takeOver(readMebelDraft('u1', 'p1')!)
     expect(readMebelDrafts('u1', 'p1')).toHaveLength(1)
     saver.edit(wide(700), true)
     expect(readMebelDrafts('u1', 'p1').map((d) => d.data.cabinets[0].width)).toEqual([700])

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Activity, ChevronRight, Calculator, FolderOpen, Images, LayoutDashboard, LogOut, Ruler, Store, User, Users, type LucideIcon } from "lucide-react";
+import { Activity, ChevronRight, Calculator, FolderOpen, Images, LayoutDashboard, Loader2, LogOut, Ruler, Store, User, Users, type LucideIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { getMe } from "@/lib/api";
 import { useSignOut } from "@/lib/useSignOut";
@@ -48,14 +48,16 @@ export default function ProfilePage() {
   const displayName = user?.name || user?.username || user?.phone || t("profile.foydalanuvchi");
   const secondary = user?.username ? `@${user.username}` : user?.phone ?? "";
 
-  const signOut = useSignOut();
+  const { signOut, leaving } = useSignOut();
 
   return (
     <div className="quiet-workspace profile-workspace" data-page="profile">
       <header className="quiet-page-header">
         <h1>{t("nav.profil")}</h1>
-        <button type="button" className="quiet-action" onClick={() => void signOut()}>
-          <LogOut size={16} strokeWidth={1.6} aria-hidden="true" />
+        <button type="button" className="quiet-action disabled:opacity-60" onClick={() => void signOut()} disabled={leaving} aria-busy={leaving}>
+          {leaving
+            ? <Loader2 size={16} className="animate-spin" aria-hidden="true" />
+            : <LogOut size={16} strokeWidth={1.6} aria-hidden="true" />}
           {t("auth.chiqish")}
         </button>
       </header>

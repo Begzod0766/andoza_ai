@@ -3,7 +3,7 @@ import { QueryObserver } from '@tanstack/react-query'
 import { newProject } from '@/features/mebel/engine'
 import { readMebelDraft, writeMebelDraft } from '@/features/mebel/projectDraft'
 import { queryClient } from '@/lib/queryClient'
-import { followOtherTabs, useAuthStore, type AuthUser } from '../authStore'
+import { followOtherTabs, onSignInElsewhere, useAuthStore, type AuthUser } from '../authStore'
 
 const user = (id: string) => ({ id, name: id }) as AuthUser
 const cached = () => queryClient.getQueryData(['mebel', 'projects'])
@@ -78,13 +78,6 @@ describe('what the last account read (react-query cache)', () => {
     expect(queryClient.getQueryData(['furniture'])).toBeUndefined()
   })
 
-  it('a guest\'s unsaved projects go with them into the account they sign in to', () => {
-    useAuthStore.setState({ user: { ...user('guest'), is_guest: true }, isAuthenticated: true })
-    keepDraft('guest')
-    useAuthStore.getState().setAuthenticated(user('u2'))
-    expect(readMebelDraft('u2', 'p1')).not.toBeNull()
-    expect(readMebelDraft('guest', 'p1')).toBeNull()
-  })
 
   it('a sign-out removes the unsaved projects kept on this device', () => {
     keepDraft('u1')
@@ -135,5 +128,20 @@ describe('another tab', () => {
     useAuthStore.setState({ user: null, isAuthenticated: false })
     stored(user('u2'))
     expect(reload).not.toHaveBeenCalled()
+  })
+  // wholeapp-3 of the second review: the reload had left it on an empty form for good.
+  it('but one on the sign-in form goes on, once someone is signed in', () => {
+    const go = vi.fn()
+    const off = onSignInElsewhere(go)
+    stored(user('u1'))
+    expect(go).not.toHaveBeenCalled() // signed in here
+    useAuthStore.setState({ user: null, isAuthenticated: false })
+    stored(null)
+    expect(go).not.toHaveBeenCalled()
+    stored(user('u1'))
+    expect(go).toHaveBeenCalledTimes(1)
+    off()
+    stored(user('u1'))
+    expect(go).toHaveBeenCalledTimes(1)
   })
 })

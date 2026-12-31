@@ -12,11 +12,17 @@ import { useSignOut } from '../useSignOut'
 
 vi.mock('@/lib/api', async () => ({ ...(await vi.importActual<typeof api>('@/lib/api')), logoutApi: vi.fn() }))
 
-const Home = () => { const signOut = useSignOut(); return <button onClick={() => void signOut()}>out</button> }
+// The app has two such buttons at once (the side rail and the profile page).
+const Out = ({ name }: { name: string }) => {
+  const { signOut, leaving } = useSignOut()
+  return <button aria-busy={leaving} onClick={() => void signOut()}>{name}</button>
+}
+const Home = () => <><Out name="out" /><Out name="out too" /></>
 let router: ReturnType<typeof createMemoryRouter>
 const keep = (projectId: string, name: string) =>
   writeMebelDraft({ userId: 'u1', projectId, name, data: newProject(name), baseUpdatedAt: null, known: [], editedAt: 1, writer: 'w' })
-const press = () => act(async () => { fireEvent.click(screen.getByText('out')) })
+const press = (name = 'out') => act(async () => { fireEvent.click(screen.getByText(name)) })
+const later = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms) })
 const signedOut = () => useAuthStore.getState().user === null
 
 beforeEach(() => {
@@ -69,5 +75,55 @@ describe('signing out', () => {
     await act(async () => land())
     expect(await screen.findByText('kirish')).toBeInTheDocument()
     expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  // The second review of 2026-12-31 (wholeapp-2): each press waited for the save on its own.
+  describe('pressed again during that wait', () => {
+    let land: () => void
+    beforeEach(async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      keep('p1', 'Oshxona')
+      saveBegan({ projectId: 'p1', writer: 'w', handOver() {}, done: new Promise<void>((r) => { land = r }) })
+      await press()
+      await later(2500)
+      await press()
+      await press('out too')
+    })
+    afterEach(async () => { land(); await later(6000) })
+    const asked = () => screen.findByRole('dialog', { name: i18n.t('mebel.sync.signout_title') })
+
+    it('"Bekor" is the end of it, whenever the save lands', async () => {
+      expect(screen.getByText('out')).toHaveAttribute('aria-busy', 'true')
+      expect(screen.getByText('out too')).toHaveAttribute('aria-busy', 'true')
+      await later(2600)
+      fireEvent.click(within(await asked()).getByRole('button', { name: i18n.t('common.bekor') }))
+      await later(300)
+      land()
+      await later(10_000)
+      expect(screen.queryByRole('dialog')).toBeNull()
+      expect(signedOut()).toBe(false)
+      expect(api.logoutApi).not.toHaveBeenCalled()
+      expect(screen.getByText('out')).toHaveAttribute('aria-busy', 'false')
+      await press() // and a new press asks anew
+      expect(await asked()).toBeInTheDocument()
+      fireEvent.click(within(await asked()).getByRole('button', { name: i18n.t('common.bekor') }))
+    })
+
+    it('signs out once: the next person to sign in stays signed in', async () => {
+      await later(2600)
+      fireEvent.click(within(await asked()).getByRole('button', { name: i18n.t('auth.chiqish') }))
+      expect(await screen.findByText('kirish')).toBeInTheDocument()
+      act(() => useAuthStore.getState().setAuthenticated({ id: 'u2', name: 'B' } as AuthUser))
+      await later(10_000)
+      expect(useAuthStore.getState().user?.id).toBe('u2')
+      expect(api.logoutApi).toHaveBeenCalledTimes(1)
+    })
+
+    it('someone else signed in during the wait: they are not signed out', async () => {
+      act(() => useAuthStore.getState().setAuthenticated({ id: 'u2', name: 'B' } as AuthUser))
+      await later(10_000)
+      expect(useAuthStore.getState().user?.id).toBe('u2')
+      expect(api.logoutApi).not.toHaveBeenCalled()
+    })
   })
 })

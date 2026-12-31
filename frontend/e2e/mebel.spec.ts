@@ -157,6 +157,77 @@ test("hisobdan chiqish saqlanmagan loyihani so'ramasdan o'chirmaydi", async ({ p
   expect(mebel.cabinet("p1").width).toBe(600);
 });
 
+test("Chiqish kutayotganda band turadi, Bekor uni to'xtatadi", async ({ page, api }) => {
+  await start(page, api);
+  await expect(width(page)).toBeVisible();
+  await page.route("**/api/v1/mebel/projects/p1", (route) => (route.request().method() === "PUT" ? undefined : route.fallback())); // no answer
+  await width(page).fill("815");
+  await expect(status(page)).toContainText("Saqlanmoqda");
+  await page.getByRole("link", { name: /Loyihalar/ }).first().click();
+  await expect(page).toHaveURL(/\/mebel$/);
+  await page.evaluate(() => { history.pushState({ idx: 9 }, "", "/profile"); dispatchEvent(new PopStateEvent("popstate", { state: { idx: 9 } })); });
+  const out = page.getByRole("main").getByRole("button", { name: "Chiqish" });
+  await out.click();
+  await expect(out).toBeDisabled();
+  await expect(out).toHaveAttribute("aria-busy", "true");
+  await page.getByRole("dialog", { name: "Saqlanmagan mebel loyihasi bor" }).getByRole("button", { name: "Bekor" }).click();
+  await expect(out).toBeEnabled();
+  expect(api.calls).not.toContain("POST /auth/logout");
+});
+
+/** The sign-in form, filled in with the mocks' own test account. */
+async function fillSignIn(page: Page) {
+  await page.getByPlaceholder("username").fill("sinov");
+  await page.locator('input[type="password"]').first().fill("sinov-parol");
+  await page.getByRole("button", { name: "Kirish", exact: true }).click();
+}
+
+test("boshqa tabda chiqib qayta kirilsa, ochiq loyiha o'z sahifasiga qaytadi", async ({ page, api, context }) => {
+  new MebelMock(api).add("p1", "Oshxona");
+  await page.goto("/mebel/p1");
+  await fillSignIn(page);
+  await expect(width(page)).toBeVisible();
+
+  const other = await context.newPage();
+  await other.route("**/*", (route) => (route.request().url().includes("/api/v1/") ? api.handle(route) : route.fallback()));
+  await other.goto("/profile");
+  await other.getByRole("main").getByRole("button", { name: "Chiqish" }).click();
+  await expect(other).toHaveURL(/\/login/);
+  await expect(page).toHaveURL(/\/login/);
+  await expect(page.getByPlaceholder("username")).toBeVisible();
+
+  await fillSignIn(other);
+  await expect(other).not.toHaveURL(/\/login/);
+  await expect(page).toHaveURL(/\/mebel\/p1$/);
+  await expect(width(page)).toHaveValue("600");
+});
+
+test("ilovada mehmon hisobga kirsa, saqlanmagan o'lchamlari u bilan o'tadi", async ({ page, api }) => {
+  const mebel = new MebelMock(api);
+  mebel.add("p1", "Oshxona");
+  // As the mobile app: it writes the account into localStorage itself, then opens the page.
+  const openAs = async (id: string, isGuest: boolean, path: string) => {
+    api.user = { ...api.user, id, is_guest: isGuest };
+    api.signIn();
+    await page.evaluate((user) => {
+      localStorage.setItem("uy-tamir-auth", JSON.stringify({ state: { user, isAuthenticated: true }, version: 0 }));
+    }, api.user);
+    await page.goto(path);
+  };
+  await page.goto("/login");
+  await openAs("g-1", true, "/mebel/p1");
+  await width(page).fill("");
+  await height(page).fill("930");
+  await expect(status(page)).toContainText(/[Ss]aqlanmadi/);
+  page.on("dialog", (ask) => void ask.accept()); // "Leave site?": the app does not ask it
+  await openAs("u-9", false, "/mebel");
+  await page.getByRole("link", { name: /Oshxona/ }).click();
+  await page.getByRole("button", { name: "Tiklash" }).click();
+  await expect(height(page)).toHaveValue("930");
+  await width(page).fill("640");
+  await expect.poll(() => mebel.cabinet("p1")).toMatchObject({ width: 640, height: 930 });
+});
+
 test("bildirishnomalar PDF va yorliqlarga chop etilmaydi", async ({ page, api }) => {
   await page.addInitScript(() => { localStorage.removeItem("andoza.consent"); window.print = () => {}; });
   await start(page, api);

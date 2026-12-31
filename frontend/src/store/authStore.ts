@@ -3,7 +3,7 @@ import { persist, createJSONStorage } from 'zustand/middleware'
 import { updateMe, type AuthUser } from '@/lib/api'
 import { applyLanguage, isLanguage, pendingLanguage, setPendingLanguage, type Language } from '@/i18n'
 import { claimRoomDrafts, clearAllRoomDrafts } from '@/lib/roomDraft'
-import { clearMebelDrafts, handOverMebelDrafts } from '@/features/mebel/projectDraft'
+import { clearMebelDrafts, noteGuest } from '@/features/mebel/projectDraft'
 import { forgetCachedData, forgetOffScreen } from '@/lib/queryClient'
 
 export type { AuthUser }
@@ -49,11 +49,10 @@ export const useAuthStore = create<AuthStore>()(
         if (isLanguage(user.language)) applyLanguage(user.language)
         // Another account's drafts on this device go (tashqi tahlil 02).
         if (claimRoomDrafts(user.id)) forgetRoomInMemory()
-        const before = get().user
-        if (before?.is_guest && before.id !== user.id) handOverMebelDrafts(before.id, user.id)
+        noteGuest(user)
         clearMebelDrafts({ except: user.id })
         // Nor may they see what the last account read (audit 2026-12-31, server-2).
-        if (before?.id !== user.id) forgetCachedData()
+        if (get().user?.id !== user.id) forgetCachedData()
         set({ user, isAuthenticated: true })
       },
 
@@ -81,6 +80,8 @@ export const useAuthStore = create<AuthStore>()(
       onRehydrateStorage: () => (state) => {
         const language = pendingLanguage() ?? state?.user?.language
         if (isLanguage(language)) applyLanguage(language)
+        // Offline too: the server's answer (setAuthenticated) may not come before they sign in.
+        if (state?.user) noteGuest(state.user)
       },
       partialize: (state) => ({
         user: state.user,
@@ -104,23 +105,32 @@ export function saveAccountLanguage(language: Language): void {
   )
 }
 
+/** Tells of every change of the signed-in account made in another tab: who is signed in here (as this
+ *  tab knows it) and there. Returns how to stop. */
+function watchOtherTabs(told: (here: string | undefined, there: string | undefined) => void): () => void {
+  const onStorage = (e: StorageEvent) => {
+    if (e.key !== STORAGE_KEY || !e.newValue) return
+    let there: string | undefined
+    try {
+      there = (JSON.parse(e.newValue) as { state: { user: AuthUser | null } }).state.user?.id
+    } catch { return /* not the store's own value */ }
+    told(useAuthStore.getState().user?.id, there)
+  }
+  window.addEventListener('storage', onStorage)
+  return () => window.removeEventListener('storage', onStorage)
+}
+
 /**
  * Follows a sign-out or another account's sign-in made in another tab: this one still shows the last
  * account's pages, from its cache, while its requests already carry the other's session. It starts
  * over (a reload), as whoever is signed in now. Returns how to stop.
  */
-export function followOtherTabs(reload: () => void = () => window.location.reload()): () => void {
-  const onStorage = (e: StorageEvent) => {
-    const mine = useAuthStore.getState().user?.id
-    if (e.key !== STORAGE_KEY || !e.newValue || !mine) return
-    try {
-      const { state } = JSON.parse(e.newValue) as { state: { user: AuthUser | null } }
-      if (state.user?.id !== mine) reload()
-    } catch { /* not the store's own value */ }
-  }
-  window.addEventListener('storage', onStorage)
-  return () => window.removeEventListener('storage', onStorage)
-}
+export const followOtherTabs = (reload: () => void = () => window.location.reload()): (() => void) =>
+  watchOtherTabs((here, there) => { if (here && here !== there) reload() })
+
+/** For the sign-in form: someone signed in in another tab, so there is nothing to ask here. */
+export const onSignInElsewhere = (go: () => void): (() => void) =>
+  watchOtherTabs((here, there) => { if (!here && there) go() })
 
 export const selectUser = (s: AuthStore) => s.user
 export const selectIsAuthenticated = (s: AuthStore) => s.isAuthenticated
