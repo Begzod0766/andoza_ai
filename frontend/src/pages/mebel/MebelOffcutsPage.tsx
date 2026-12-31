@@ -82,7 +82,7 @@ export default function MebelOffcutsPage() {
             {t("mebel.offcuts.thickness")}
             <select className={field} value={draft.thickness}
               onChange={(e) => setDraft((d) => ({ ...d, thickness: Number(e.target.value) }))}>
-              {[...new Set([...THICKNESS.board, ...THICKNESS.facade])].filter((v) => (THICKNESS[draft.material] as readonly number[]).includes(v)).map((v) => (
+              {THICKNESS[draft.material].map((v) => (
                 <option key={v} value={v}>{v}</option>
               ))}
             </select>
