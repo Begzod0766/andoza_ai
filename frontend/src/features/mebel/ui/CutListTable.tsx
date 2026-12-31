@@ -38,7 +38,8 @@ export function CutListTable({
   const sections = grouped ? byBoard(groups) : [{ key: "", groups }];
   return (
     <div className="overflow-x-auto lg:overflow-visible">
-      <table aria-label={t("mebel.tab.parts")} className="w-full text-left text-sm sm:min-w-[640px]">
+      {/* tight on a phone: the bands, last in the row, must be on the screen */}
+      <table aria-label={t("mebel.tab.parts")} className="w-full text-left text-sm sm:min-w-[640px] max-sm:[&_:is(td,th)]:px-1">
         <thead className="sticky top-0 z-10 bg-card text-xs text-ink-muted">
           <tr>
             <th className="hidden sm:table-cell print:table-cell px-2 py-2 font-medium">{t("mebel.col.id")}</th>

@@ -25,6 +25,11 @@ describe('reading a catalogue name', () => {
     ['КРОМКА 22ММ Х 0,8ММ', 0.8],
     // two thicknesses, or only a width: nobody can tell
     ['Кромка 0.4 мм и 2 мм', null], ['Кромка 22 мм', null], ['Кромка рулон 2 м', null],
+    ['Кромка ПВХ 0,4/2 мм', null], ['Кромка 0.4-2 мм', null], ['Кромка 0,4 и 2 мм', null], ['Kromka 0.4 va 2 mm', null],
+    ['Кромка 0,4/2x22 мм', null], ['Кромка 22х0,4/2', null], ['Кромка 0,4/2/22', null],
+    // an article number with a slash is not a size: its other number is no band's width, or a letter stands before it
+    ['Кромка 15/1 Дуб', null], ['Кромка P100/2 Белый', null], ['Кромка 3025/2', null], ['Кромка 100/2', null], ['Кромка W22/2 Дуб', null], ['Кромка 20/5 Дуб', null],
+    ['Кромка 0.4/19/100', 0.4], ['Кромка 2/35', 2], ['Кромка 5/1 0.8x22', 0.8],
   ])('band %s → %s', (name, t) => expect(bandThickness(name)).toBe(t))
 
   it.each([
@@ -46,10 +51,48 @@ describe('reading a catalogue name', () => {
     ['МДФ акрил 1 мм Белый глянец', null, null],
     ['ЛДСП 16 мм и 18 мм', null, null],
     ['ЛДСП полка 600x300', null, null],
+    // the sides in metres
+    ['ЛДСП Белый 2,75х1,83х16', 16, { length: 2750, width: 1830 }],
+    ['ХДФ 2.8x2.07x3mm', 3, { length: 2800, width: 2070 }],
+    ['ХДФ 2,44x1,22x3', 3, { length: 2440, width: 1220 }],
+    ['MDF 2.800x1.220x18 mm', 18, { length: 2800, width: 1220 }],
+    ['ЛДСП 16х1,83х2,75', 16, { length: 2750, width: 1830 }],
+    // which of the three is the thickness cannot be told, unless its unit says so
+    ['ХДФ 2,5х2,8х2,07', null, null], ['ХДФ 2.8x2.07x2.5 мм', 2.5, null],
+    ['ЛДСП 16x2070x28', null, null],
+    // no side is that short, no sheet that thin
+    ['ЛДСП 0,8х2,8х16', null, null], ['МДФ 2,8х2,07х2', null, null],
+    // a piece, not a whole sheet: its thickness is as plain
+    ['МДФ 16x200x600', 16, null],
+    // two thicknesses: nobody can tell; an article number is not one
+    ['ЛДСП 16/18 мм белый', null, null], ['ЛДСП 16-18 мм', null, null], ['ЛДСП 16 и 18 мм', null, null],
+    ['ЛДСП 16/18x2070x2800', null, { length: 2800, width: 2070 }], ['ЛДСП 2800x2070x16/18 мм', null, { length: 2800, width: 2070 }],
+    ['ЛДСП H1145 ST10-16 мм', 16, null], ['ЛДСП 3025/16 мм', 16, null], ['ЛДСП 2/16 мм', 16, null],
   ])('sheet %s', (name, t, size) => {
     expect(sheetThickness(name)).toBe(t)
     expect(sheetSize(name)).toEqual(size)
   })
+
+  // the shop's own names, as in the seeded catalogue
+  it.each([
+    ['ЛДСП EXTRAVERT Дуб Коломенский пряный 16x2070x2800', 16, 2800], ['ЛДСП EXTRAVERT Фиолетовый зимний M.706.S01', null, null],
+    ['ЛДСП EXTRAVERT Белый воздушный "Шагрень" 16x2070x2800', 16, 2800],
+    ['ХДФ Нешлифованная Kastamonu 2800х2070х3мм', 3, 2800], ['ХДФ Белый Шлифованный Kastamonu 3Х2800Х2070', 3, 2800],
+    ['ХДФ Белый Шлифованный Kastamonu 2,5Х2800Х2070', 2.5, 2800], ['ХДФ Шлифованный Kastamonu 2800Х2070Х3мм', 3, 2800],
+    ['ХДФ лакированная 2500х2070х3мм Белый', 3, 2500],
+    ['МДФ ЛАМ (F)16X2070X2800 ДС Б МАТ DUZ FSC (1лист=5,796м2) Kastamonu', 16, 2800],
+    ['МДФ ЛАМ (2BM) 16X2070X2800 ОС БМ DUZ E1 (1лист=5,796м2) Kastamonu', 16, 2800],
+    ['МДФ ЛАМ (FM) 19X2070X2800 ОС БМ DUZ E1 Kastamonu', 19, 2800], ['МДФ ЛАМ (FM) 18X2070X2800 ОС БМ DUZ E1 Kastamonu', 18, 2800],
+    ['МДФ ЛАМ 16 х 2070 х 2800 ДС БМ DUZ E1 F02 (1лист=5,796м2) Kastamonu', 16, 2800],
+  ])('shop sheet %s', (name, t, length) => {
+    // the page adds the store's name
+    expect(sheetThickness(`${name} · Mebel Market 24`)).toBe(t)
+    expect(sheetSize(`${name} · Mebel Market 24`)).toEqual(length && { length, width: 2070 })
+  })
+  it.each([
+    ['Кромка мебельная P105 (Сливовый) Дэмсон ( EVOGLOSS) 0.80x22 мм', 0.8], ['Кромка мебельная P100 БЕЛЫЙ ГЛЯНЦЕВЫЙ ( EVOGLOSS) 2x22 мм', 2],
+    ['Кромка мебельная P013 МАТОВЫЙ СВЕТЛО-СЕРЫЙ (EVOGLOSS) 2x22 мм', 2],
+  ])('shop band %s', (name, t) => expect(bandThickness(`${name} · Mebel Market 24`)).toBe(t))
 
   it('gives a thickness to set only when the engine has it', () => {
     expect(thicknessOfBand('0.80x22')).toBe(0.8)
@@ -59,6 +102,24 @@ describe('reading a catalogue name', () => {
     expect(thicknessOfSheet('back', 'ХДФ 2.5x2070x2800')).toBe(2.5)
     expect(thicknessOfSheet('facade', 'МДФ 19x2070x2800')).toBe(19)
     expect(thicknessOfSheet('facade', 'МДФ')).toBeNull()
+  })
+})
+
+describe('a name that says no thickness we can trust', () => {
+  it('sides in metres: a board set to 16 stays one sheet at its price, with no warning', () => {
+    const shop: Catalog = { b: { name: 'ЛДСП Белый 2,75х1,83х16', price: 100_000 } }
+    const p = newProject('x')
+    p.defaults.board = { materialId: 'b', thickness: 16 }
+    p.cabinets[0].drawers = 3
+    const r = run(p, shop)
+    expect(r.warnings.map((w) => w.code).filter((c) => c === 'thickness_board' || c === 'drawer_board')).toEqual([])
+    const boards = r.nesting.filter((n) => n.material === 'board')
+    expect(boards.map((n) => [n.materialId, n.thickness, n.sheet])).toEqual([['b', 16, { length: 2750, width: 1830 }]])
+  })
+
+  it('an article number with a slash sets nothing', () => {
+    for (const name of ['Кромка 15/1 Дуб', 'Кромка P100/2 Белый', 'Кромка ПВХ 0,4/2 мм']) expect(thicknessOfBand(name), name).toBeNull()
+    expect(thicknessOfSheet('board', 'ЛДСП 16/18 мм белый')).toBeNull()
   })
 })
 

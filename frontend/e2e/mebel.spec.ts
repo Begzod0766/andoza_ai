@@ -1,5 +1,5 @@
 /** Mebel: a furniture project's sizes are saved, survive a lost connection, and are never overwritten by an older copy. */
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { test, expect, signIn } from "./fixtures";
 import { MebelMock } from "./mebelApi";
 import type { MockApi } from "./mockApi";
@@ -196,6 +196,45 @@ test("Chiqish kutayotganda band turadi, Bekor uni to'xtatadi", async ({ page, ap
   await expect(out).toBeEnabled();
   expect(api.calls).not.toContain("POST /auth/logout");
 });
+
+/** How much of a table a phone hides on the right until it is moved sideways. The app's own font (Inter)
+ *  comes from a CDN, which is closed to these tests, and what stands in for it differs by machine: so
+ *  Arial, or Liberation Sans of the same widths, spaced out to be as wide as Inter. */
+async function hidden(table: Locator): Promise<number> {
+  await table.page().addStyleTag({ content: '* { font-family: Arial, "Liberation Sans", sans-serif !important; letter-spacing: 0.05em !important; }' });
+  return table.evaluate((el) => el.parentElement!.scrollWidth - el.parentElement!.clientWidth);
+}
+
+const TABLES = {
+  uz: { result: "Natija", parts: "Detallar", drilling: "Teshiklar", holes: "Teshiklar" },
+  ru: { result: "Результат", parts: "Детали", drilling: "Присадка", holes: "Отверстия" },
+  en: { result: "Result", parts: "Parts", drilling: "Drilling", holes: "Holes" },
+};
+for (const [language, name] of Object.entries(TABLES)) {
+  test(`tor telefonda teshik chuqurligi va kromka surilmasdan to'liq ko'rinadi (${language})`, async ({ page, api, isMobile }) => {
+    test.skip(!isMobile, "a phone's width");
+    api.user.language = language;
+    const mebel = new MebelMock(api);
+    // a tall side holds every kind of hole and the longest numbers
+    Object.assign(mebel.add("p1", "Penal").data.cabinets[0], { type: "tall", height: 2100, shelves: 5, drawers: 0 });
+    await signIn(page, api);
+    for (const width of [360, 375]) {
+      await page.setViewportSize({ width, height: 780 });
+      await page.goto("/mebel/p1");
+      await page.getByRole("button", { name: name.result, exact: true }).click();
+      const list = page.getByRole("table", { name: name.parts });
+      await expect(list).toBeVisible();
+      expect(await hidden(list), `${width} px, cut list`).toBeLessThanOrEqual(0);
+      await page.getByRole("tab", { name: name.drilling }).click();
+      await page.getByRole("button", { name: /^M1-01 / }).click();
+      const holes = page.getByRole("table", { name: name.holes });
+      expect(await hidden(holes), `${width} px, holes`).toBeLessThanOrEqual(0);
+      await page.goto("/d/sinov-havola?p=M1-01");
+      await expect(holes).toBeVisible();
+      expect(await hidden(holes), `${width} px, a label's page`).toBeLessThanOrEqual(0);
+    }
+  });
+}
 
 /** The sign-in form, filled in with the mocks' own test account. */
 async function fillSignIn(page: Page) {

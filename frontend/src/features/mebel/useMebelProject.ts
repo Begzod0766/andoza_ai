@@ -2,13 +2,14 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { useQueries, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import i18n from "@/i18n";
 import { showToast } from "@/components/ui/Toast";
-import { getCatalogMaterials, getMebelProject, getPriceBook, listOffcuts } from "@/lib/api";
+import { getMebelProject, getPriceBook, listOffcuts } from "@/lib/api";
 import type { MebelProject, MebelProjectSummary } from "@/lib/api";
 import { ApiError } from "@/lib/api/client";
 import { onBeforeReload } from "@/lib/safeReload";
 import { stillSignedIn, useAuthStore } from "@/store/authStore";
 import { computeProject, EMPTY_PRICE_BOOK } from "@/features/mebel/engine";
 import type { CatalogPrices, FurnitureProject, NestResult, Result, StockPiece } from "@/features/mebel/engine";
+import { catalogList } from "./catalogList";
 import type { CatalogOptions } from "./ui/ParamsPanel";
 import { changedSince, dropEdits, editsLeft } from "./leftEdits";
 import { openProject, sameProject, savedName } from "./openProject";
@@ -94,7 +95,7 @@ export function useMebelProject(id: string) {
   const catalogQueries = useQueries({
     queries: CATALOG_CATEGORIES.map((category) => ({
       queryKey: ["mebel", "catalog", category],
-      queryFn: () => getCatalogMaterials(category),
+      queryFn: () => catalogList(category),
       staleTime: 10 * 60_000,
     })),
   });

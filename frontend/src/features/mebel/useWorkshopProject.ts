@@ -1,10 +1,11 @@
 import { useMemo } from "react";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import i18n from "@/i18n";
-import { getCatalogMaterials, getPublicMebelProject } from "@/lib/api";
+import { getPublicMebelProject } from "@/lib/api";
 import { ApiError } from "@/lib/api/client";
 import { computeProject, EMPTY_PRICE_BOOK } from "@/features/mebel/engine";
 import type { CatalogPrices, FurnitureProject, Part, Result } from "@/features/mebel/engine";
+import { catalogList } from "./catalogList";
 import { openProject } from "./openProject";
 import { CATALOG_CATEGORIES } from "./useMebelProject";
 
@@ -40,7 +41,7 @@ export function useWorkshopProject(token: string): WorkshopProject {
   const catalogQueries = useQueries({
     queries: CATALOG_CATEGORIES.map((category) => ({
       queryKey: ["mebel", "catalog", category],
-      queryFn: () => getCatalogMaterials(category),
+      queryFn: () => catalogList(category),
       staleTime: 10 * 60_000,
       retry: false,
     })),
