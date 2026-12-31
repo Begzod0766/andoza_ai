@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
+from decimal import Decimal
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -167,7 +168,8 @@ class OffcutIn(BaseModel):
 
     material: Literal["board", "back", "facade"]
     material_id: str | None = Field(default=None, alias="materialId", max_length=64)
-    thickness: int = Field(ge=1, le=50)
+    # to 0.1 mm: HDF is sold in 2.5 mm too
+    thickness: Decimal = Field(ge=1, le=50, max_digits=3, decimal_places=1)
     length: int = Field(ge=200, le=5000)
     width: int = Field(ge=200, le=5000)
 
@@ -178,7 +180,7 @@ class OffcutOut(BaseModel):
     id: uuid.UUID
     material: str
     material_id: str | None = Field(default=None, serialization_alias="materialId")
-    thickness: int
+    thickness: float
     length: int
     width: int
     source_project_id: uuid.UUID | None = None

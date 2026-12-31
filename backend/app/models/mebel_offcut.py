@@ -3,7 +3,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, Integer, String, func
+from sqlalchemy import DateTime, ForeignKey, Integer, Numeric, String, func
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -26,7 +26,8 @@ class MebelOffcut(Base):
     )
     material: Mapped[str] = mapped_column(String(16), nullable=False)
     material_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
-    thickness: Mapped[int] = mapped_column(Integer, nullable=False)
+    # HDF is sold in 2.5 mm too, so not a whole number.
+    thickness: Mapped[float] = mapped_column(Numeric(4, 1, asdecimal=False), nullable=False)
     length: Mapped[int] = mapped_column(Integer, nullable=False)
     width: Mapped[int] = mapped_column(Integer, nullable=False)
     source_project_id: Mapped[uuid.UUID | None] = mapped_column(

@@ -70,6 +70,15 @@ describe('CutListTable names', () => {
     expect(rows.map((r) => r.getAttribute('data-key'))).toEqual(['a', 'b', 'c'])
   })
 
+  it('says which edge each code is, for the kinds of part listed', () => {
+    render(<CutListTable groups={groups} showCut selectedPartId={null} onSelect={() => {}} />)
+    const legend = screen.getByTestId('edge-legend')
+    const side = (k: 'front' | 'back' | 'top' | 'bottom' | 'left' | 'right') => i18n.t(`mebel.edge_side.${k}`)
+    expect(legend).toHaveTextContent(`${i18n.t('mebel.edge_legend.sides')}: L1 ${side('front')}, L2 ${side('back')}, W1 ${side('top')}, W2 ${side('bottom')}`)
+    expect(legend).toHaveTextContent(`${i18n.t('mebel.edge_legend.panels')}: L1 ${side('front')}, L2 ${side('back')}, W1 ${side('left')}, W2 ${side('right')}`)
+    expect(legend).not.toHaveTextContent(i18n.t('mebel.edge_legend.door'))
+  })
+
   it('the edges cell draws the four sides and names them for a screen reader', () => {
     const g = { ...groups[0], key: 'e', edges: { L1: { band: 'visible' as const, thickness: 2 }, L2: null, W1: { band: 'hidden' as const, thickness: 0.4 }, W2: null } }
     render(<CutListTable groups={[g]} showCut selectedPartId={null} onSelect={() => {}} />)

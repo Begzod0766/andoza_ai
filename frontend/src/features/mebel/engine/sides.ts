@@ -30,6 +30,12 @@ export function edgeNames(role: PartRole): Record<EdgeCode, EdgeName> | null {
   return NAMES[role] ?? null
 }
 
+/** What face A of a drilled part is, and with it face B: the inside of an upright part, the top of a flat one. */
+export function faceName(role: PartRole, face: 'A' | 'B'): 'inner' | 'outer' | 'upper' | 'under' {
+  const flat = NAMES[role] === FLAT
+  return face === 'A' ? (flat ? 'upper' : 'inner') : flat ? 'under' : 'outer'
+}
+
 /** The end edge a hole's `u` is measured from: the lower end of an upright part, the left end of a flat one. */
 export function startEnd(role: PartRole): 'W1' | 'W2' {
   return NAMES[role]?.W2 === 'bottom' ? 'W2' : 'W1'

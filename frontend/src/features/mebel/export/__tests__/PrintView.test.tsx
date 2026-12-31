@@ -41,6 +41,22 @@ describe('PrintView drilling', () => {
   })
 })
 
+describe('PrintView drawer boxes', () => {
+  it('box parts made alike share a page headed by all their ids; the lowest box, cut lower, has its own', () => {
+    const p = newProject('Oshxona')
+    p.cabinets[0] = { ...p.cabinets[0], id: 'c1', drawers: 3 }
+    const result = computeProject(p, EMPTY_PRICE_BOOK, {})
+    render(<PrintView name="Oshxona" result={result} snapshot={null} trim={10} materialName={() => null} />)
+    const headings = screen.getAllByTestId('print-part').map(s => s.querySelector('h2')!.textContent!)
+    const sides = result.parts.filter(x => x.role === 'drawer_side').map(x => x.id)
+    expect(headings.filter(h => h.endsWith(i18n.t('mebel.part.drawer_side')))).toEqual([
+      `${sides.slice(0, 4).join(', ')} — ${i18n.t('mebel.part.drawer_side')}`, `${sides.slice(4).join(', ')} — ${i18n.t('mebel.part.drawer_side')}`,
+    ])
+    // two sides, the bottom, two rails, two kinds of box side and two of box end
+    expect(headings).toHaveLength(9)
+  })
+})
+
 describe('PrintView parts that fit no sheet', () => {
   it('lists them, so a shop working from the PDF does not miss them', () => {
     const result = fourCabinets()

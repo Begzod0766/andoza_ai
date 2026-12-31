@@ -1,6 +1,7 @@
 import i18n, { type TKey } from "@/i18n";
 import { formatDecimal, formatUZS } from "@/lib/utils";
-import type { BomLine, EdgeSide, Part } from "@/features/mebel/engine";
+import { edgeNames, faceName } from "@/features/mebel/engine";
+import type { BomLine, EdgeSide, Hole, Part } from "@/features/mebel/engine";
 
 /** A length in mm: whole millimetres as they are, a cut size to 0.1 mm. */
 export function formatMm(n: number): string {
@@ -18,6 +19,24 @@ export function edgesSummary(edges: Part["edges"]): string {
   return [edges.L1, edges.L2, edges.W1, edges.W2].map(formatBand).join(" · ");
 }
 
+/** An edge by its code and, where the part has them, its name in the cabinet: "W1 · tepa". */
+export function edgeLabel(role: Part["role"], code: keyof Part["edges"]): string {
+  const name = edgeNames(role)?.[code];
+  return name ? `${code} · ${i18n.t(`mebel.edge_side.${name}`)}` : code;
+}
+
+/** The banded edges by name, "old 2 · tepa 0.4" ("—" for none); a part whose edges have no names gives their codes. */
+export function bandedEdges(role: Part["role"], edges: Record<keyof Part["edges"], EdgeSide | number | null>): string {
+  const names = edgeNames(role);
+  const banded = (["L1", "L2", "W1", "W2"] as const).filter((s) => formatBand(edges[s]) !== "—");
+  return banded.map((s) => `${names ? i18n.t(`mebel.edge_side.${names[s]}`) : s} ${formatBand(edges[s])}`).join(" · ") || "—";
+}
+
+/** Where a hole or a groove is: "A · ichki", or the end edge, "W2 · past". */
+export function faceLabel(role: Part["role"], face: Hole["face"]): string {
+  return face === "A" || face === "B" ? `${face} · ${i18n.t(`mebel.face.${faceName(role, face)}`)}` : edgeLabel(role, face);
+}
+
 /** A part's name: a free part's own, else its role's. */
 export function partName(role: Part["role"], name?: string): string {
   return role === "free" && name ? name : i18n.t(`mebel.part.${role}`);
@@ -33,7 +52,7 @@ export function bomLabel(line: BomLine, materialName: (id: string | null) => str
   const named = materialName(line.materialId);
   if (line.kind === "facade" && line.unit === "m2") return named ?? i18n.t("mebel.bom.facade_mdf");
   if (line.kind === "board" || line.kind === "back" || line.kind === "facade") {
-    const t = line.label.split("_")[1];
+    const t = formatMm(Number(line.label.split("_")[1]));
     return named ? `${named} (${t} ${i18n.t("mebel.mm")})` : i18n.t(`mebel.bom.${line.kind}`, { t });
   }
   if (line.kind === "edge") {

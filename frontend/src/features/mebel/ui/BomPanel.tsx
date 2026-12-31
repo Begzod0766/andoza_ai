@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
 import type { BomLine, NestResult } from "@/features/mebel/engine";
-import { bomLabel, formatMoney } from "./format";
+import { bomLabel, formatMm, formatMoney } from "./format";
 
 /** Materials, hardware and services with their price; a line nobody priced
  *  says "unpriced" and stays out of the total. */
@@ -19,7 +19,7 @@ export function BomPanel({
       <ul className="flex flex-wrap gap-2 text-xs text-ink-muted">
         {nesting.map((n) => (
           <li key={`${n.material}|${n.materialId}|${n.thickness}`} className="rounded-full bg-card-soft px-3 py-1">
-            {materialName(n.materialId) ?? t(`mebel.material.${n.material}`)} {n.thickness} {t("mebel.mm")}:{" "}
+            {materialName(n.materialId) ?? t(`mebel.material.${n.material}`)} {formatMm(n.thickness)} {t("mebel.mm")}:{" "}
             {t("mebel.nest.sheets_used", { n: n.sheets.length, p: Math.round(n.utilization * 100) })}
           </li>
         ))}

@@ -8,7 +8,8 @@ import { EdgeGlyph } from "@/features/mebel/ui/EdgeGlyph";
 import { PartDrawing } from "@/features/mebel/ui/PartDrawing";
 import { HoleTable } from "@/features/mebel/ui/HoleTable";
 import { AssemblyDrawing } from "@/features/mebel/ui/AssemblyDrawing";
-import { edgesSummary, formatMm, partName } from "@/features/mebel/ui/format";
+import { bandedEdges, formatMm, partName } from "@/features/mebel/ui/format";
+import { leftEnd } from "@/features/mebel/ui/drillLayout";
 import { PAPER } from "@/features/mebel/ui/paper";
 import type { FurnitureProject, Part } from "@/features/mebel/engine";
 
@@ -204,10 +205,10 @@ function PartCard({ part, cabinet, material }: { part: Part; cabinet: string; ma
         <dd className="min-w-0 truncate text-ink">{material}</dd>
         <dt className="text-ink-muted">{t("mebel.col.grain")}</dt>
         <dd className="text-ink">{t(`mebel.grain.${part.grain}`)}</dd>
-        <dt className="text-ink-muted">{t("mebel.col.edges")}</dt>
+        <dt className="text-ink-muted">{t("mebel.col.band")}</dt>
         <dd className="flex items-center gap-2 text-ink">
-          <EdgeGlyph edges={part.edges} />
-          <span className="tabular-nums">{edgesSummary(part.edges)}</span>
+          <EdgeGlyph edges={part.edges} left={leftEnd(part.role)} />
+          <span className="tabular-nums">{bandedEdges(part.role, part.edges)}</span>
         </dd>
       </dl>
     </section>

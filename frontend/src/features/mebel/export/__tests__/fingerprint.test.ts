@@ -35,6 +35,13 @@ describe('partFingerprint', () => {
     expect(partFingerprint(p, name)).not.toBe(partFingerprint(part, 'LDSP Oq'))
   })
 
+  it('changes with a groove, and only with one: a label printed before grooves still matches', () => {
+    const plain = partFingerprint(part, 'LDSP Oq')
+    expect(partFingerprint({ ...clone(part), grooves: [] }, 'LDSP Oq')).toBe(plain)
+    const at = (depth: number) => partFingerprint({ ...clone(part), grooves: [{ face: 'A', fromBack: 16, width: 3, depth }] }, 'LDSP Oq')
+    expect(new Set([plain, at(8), at(9)]).size).toBe(3)
+  })
+
   it('a part without holes still fingerprints', () => {
     expect(partFingerprint({ ...clone(part), holes: undefined }, 'LDSP Oq')).toMatch(/^[0-9a-z]{6}$/)
   })

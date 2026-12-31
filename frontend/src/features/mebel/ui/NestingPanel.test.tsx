@@ -13,7 +13,7 @@ describe('NestingPanel', () => {
     render(<NestingPanel nesting={nesting} trim={10} selectedPartId={null} onSelect={() => {}} materialName={() => null} />)
     const board = nesting.find(n => n.material === 'board')!
     expect(screen.getByText(t('mebel.nest.summary', {
-      name: t('mebel.material.board'), t: 18, n: board.sheets.length, p: Math.round(board.utilization * 100),
+      name: t('mebel.material.board'), t: 18, n: board.sheets.length, l: 2800, w: 2070, p: Math.round(board.utilization * 100),
     }))).toBeInTheDocument()
   })
 

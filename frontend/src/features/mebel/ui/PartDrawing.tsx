@@ -1,30 +1,35 @@
 import { useTranslation } from "react-i18next";
 import type { Part } from "@/features/mebel/engine";
-import { formatBand } from "./format";
-import { holeAt, isMirrored, labelRows } from "./drillLayout";
+import { edgeLabel, faceLabel, formatBand, formatMm } from "./format";
+import { holeAt, labelRows, leftEnd } from "./drillLayout";
 
 const FACE_FILL = { A: "#1f2937", B: "#9ca3af" } as const;
+const GROOVE = "#1d4ed8";
 
 /**
- * One part from face A, to scale in mm, with its holes. Positions are given the
- * way a workshop measures them: dimensions along the bottom from the drawn left
- * edge, and up the left side from the front (bottom) edge, each value once and
- * set in rows so no two labels overlap. A hole in an end edge is marked on it.
+ * One part from face A, to scale in mm, with its holes and grooves. Each edge carries its code,
+ * its name in the cabinet and its band (drawn thick). Positions are given the way a workshop
+ * measures them: dimensions along the bottom from the drawn left edge, and up the left side
+ * from the bottom edge (L1), each value once and set in rows so no two labels overlap. A hole
+ * in an end edge is marked on it.
  */
-export function PartDrawing({ part, print = false }: { part: Part; print?: boolean }) {
+export function PartDrawing({ part, title = part.id, print = false }: {
+  part: Part
+  /** What the drawing is headed by; the part's id unless it stands for several alike. */
+  title?: string
+  print?: boolean
+}) {
   const { t } = useTranslation();
   const L = part.finished.length;
   const W = part.finished.width;
   const font = Math.max(print ? 18 : 14, Math.min(28, Math.min(L, W) / 18));
   const dimFont = font * 0.7;
   const y = (v: number) => W - v;
-  const mirror = isMirrored(part);
-  const x = (u: number) => (mirror ? L - u : u);
-  const isSide = part.role === "side_left" || part.role === "side_right";
 
   const holes = (part.holes ?? []).map((h) => ({ h, ...holeAt(part, h) }));
+  const grooves = part.grooves ?? [];
   const uniq = (vs: number[]) => [...new Set(vs.map((v) => Math.round(v * 10) / 10))];
-  const textWidth = (v: number) => formatBand(v).length * dimFont * 0.62 + dimFont * 0.6;
+  const textWidth = (v: number) => formatMm(v).length * dimFont * 0.62 + dimFont * 0.6;
   const xs = uniq(holes.filter((p) => !p.edge).map((p) => p.x));
   const xRows = labelRows(xs, textWidth);
   const ys = uniq(holes.map((p) => p.y));
@@ -34,24 +39,58 @@ export function PartDrawing({ part, print = false }: { part: Part; print?: boole
   const yColCount = Math.max(0, ...yRows) + 1;
 
   const pad = Math.max(40, Math.min(L, W) * 0.12);
+  // each groove is described on a line of its own between the title and the part
+  const grooveLine = dimFont * 1.5;
+  const padTop = pad + grooves.length * grooveLine;
   const padBottom = pad + (xs.length ? xRowCount * dimFont * 1.3 : 0);
   const padLeft = pad + (ys.length ? yColCount * yColWidth : 0);
   const rowY = (row: number) => W + dimFont * 1.2 * (row + 1);
   const colX = (col: number) => -dimFont * 0.5 - col * yColWidth;
 
+  // Bands lie along the edges, inside the finished size.
+  const left = leftEnd(part.role);
+  const right = left === "W1" ? "W2" : "W1";
+  const thick = font * 0.3;
+  const edgeText = (code: keyof Part["edges"]) =>
+    `${edgeLabel(part.role, code)}${part.edges[code] ? ` · ${formatBand(part.edges[code])} ${t("mebel.mm")}` : ""}`;
+  const bands = {
+    L1: [0, W - thick / 2, L, W - thick / 2], L2: [0, thick / 2, L, thick / 2],
+    [left]: [thick / 2, 0, thick / 2, W], [right]: [L - thick / 2, 0, L - thick / 2, W],
+  } as Record<keyof Part["edges"], [number, number, number, number]>;
+  // An end's name reads up the edge inside the part, clear of the dimensions outside it and
+  // of the holes near its middle on a deep part.
+  const endY = W > 400 ? W * 0.3 : W / 2;
+
   return (
-    <svg viewBox={`${-padLeft} ${-pad} ${L + padLeft + pad} ${W + pad + padBottom}`} role="img"
-      aria-label={`${part.id} — ${t("mebel.drill.holes")}`} className="h-auto w-full">
+    <svg viewBox={`${-padLeft} ${-padTop} ${L + padLeft + pad} ${W + padTop + padBottom}`} role="img"
+      aria-label={`${title} — ${t("mebel.drill.holes")}`} className="h-auto w-full">
       <rect x={0} y={0} width={L} height={W} fill="#fff" stroke="#111" strokeWidth={2} />
-      <text x={0} y={-pad / 3} fontSize={font} fill="#111" fontWeight={700}>{`${part.id}  ${L}×${W}`}</text>
-      <text x={0} y={W + padBottom - pad * 0.3} fontSize={font * 0.8} fill="#555">{t("mebel.drill.front_edge")}</text>
-      {isSide && (
-        // Inside the part, clear of the dimensions that run up its left edge.
-        [[x(0), t("mebel.drill.end_bottom")], [x(L), t("mebel.drill.end_top")]].map(([ex, label]) => (
-          <text key={label as string} data-end={label} x={ex} y={W / 2} fontSize={font * 0.8} fill="#111" textAnchor="middle"
-            transform={`rotate(-90 ${ex} ${W / 2})`} dy={ex === 0 ? font * 0.9 : -font * 0.3}>{label}</text>
-        ))
-      )}
+      {grooves.map((g, i) => (
+        <g key={i} data-groove={g.face}>
+          {/* dashed: sawn into the face turned away */}
+          <rect x={0} y={g.fromBack} width={L} height={g.width} fill={g.face === "A" ? GROOVE : "none"} fillOpacity={0.35}
+            stroke={GROOVE} strokeWidth={1.5} strokeDasharray={g.face === "A" ? undefined : "10 6"} />
+          <text x={0} y={-pad / 3 - (grooves.length - 1 - i) * grooveLine} fontSize={dimFont} fill={GROOVE}>
+            {t("mebel.drill.groove_note", { face: faceLabel(part.role, g.face), from: formatMm(g.fromBack), w: formatMm(g.width), d: formatMm(g.depth) })}
+          </text>
+        </g>
+      ))}
+      {(["L1", "L2", "W1", "W2"] as const).map((code) => {
+        const band = part.edges[code];
+        if (!band) return null;
+        const [x1, y1, x2, y2] = bands[code];
+        return (
+          <line key={code} data-band={code} x1={x1} y1={y1} x2={x2} y2={y2} strokeWidth={thick}
+            stroke="#111" strokeOpacity={band.band === "hidden" ? 0.4 : 0.85} />
+        );
+      })}
+      <text x={0} y={-pad / 3 - grooves.length * grooveLine} fontSize={font} fill="#111" fontWeight={700}>{`${title}  ${formatMm(L)}×${formatMm(W)}`}</text>
+      <text data-end="L2" x={L} y={-pad / 3 - grooves.length * grooveLine} fontSize={font * 0.8} fill="#555" textAnchor="end">{edgeText("L2")}</text>
+      <text data-end="L1" x={0} y={W + padBottom - pad * 0.3} fontSize={font * 0.8} fill="#555">{edgeText("L1")}</text>
+      {([[0, left], [L, right]] as const).map(([ex, code]) => (
+        <text key={code} data-end={code} x={ex} y={endY} fontSize={font * 0.8} fill="#111" textAnchor="middle"
+          transform={`rotate(-90 ${ex} ${endY})`} dy={ex === 0 ? font * 1.15 : -font * 0.5}>{edgeText(code)}</text>
+      ))}
       {holes.map(({ h, x: hx, y: hy, edge }, i) => {
         const r = Math.max(h.diameter / 2, 4);
         return (
@@ -59,7 +98,7 @@ export function PartDrawing({ part, print = false }: { part: Part; print?: boole
             <circle cx={hx} cy={y(hy)} r={r}
               fill={edge ? "#fff" : h.face === "A" ? FACE_FILL.A : FACE_FILL.B}
               stroke={edge ? "#dc2626" : "#111"} strokeWidth={edge ? 3 : 1} />
-            {edge && <text x={hx + r + 4} y={y(hy) - 4} fontSize={dimFont} fill="#dc2626">{h.face}</text>}
+            {edge && <text x={hx === 0 ? hx + r + 4 : hx - r - 4} y={y(hy) - 4} fontSize={dimFont} fill="#dc2626" textAnchor={hx === 0 ? "start" : "end"}>{h.face}</text>}
           </g>
         );
       })}
@@ -67,14 +106,14 @@ export function PartDrawing({ part, print = false }: { part: Part; print?: boole
         <g key={`x${v}`}>
           <line x1={v} y1={W} x2={v} y2={rowY(xRows[i]) - dimFont} stroke="#9ca3af" strokeWidth={1} strokeDasharray="4 3" />
           <text data-dim="x" data-at={v} data-row={xRows[i]} x={v} y={rowY(xRows[i])} fontSize={dimFont}
-            textAnchor="middle" fill="#111">{formatBand(v)}</text>
+            textAnchor="middle" fill="#111">{formatMm(v)}</text>
         </g>
       ))}
       {ys.map((v, i) => (
         <g key={`y${v}`}>
           <line x1={0} y1={y(v)} x2={colX(yRows[i])} y2={y(v)} stroke="#9ca3af" strokeWidth={1} strokeDasharray="4 3" />
           <text data-dim="y" data-at={v} data-row={yRows[i]} x={colX(yRows[i])} y={y(v)} dy={dimFont * 0.35} fontSize={dimFont}
-            textAnchor="end" fill="#111">{formatBand(v)}</text>
+            textAnchor="end" fill="#111">{formatMm(v)}</text>
         </g>
       ))}
     </svg>

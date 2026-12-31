@@ -77,6 +77,18 @@ describe('WorkshopPartPage', () => {
     expect(screen.queryByText(t('mebel.workshop.changed'))).toBeNull()
   })
 
+  it('a cabinet with its back in a groove: the worker sees where to cut it, and the banded edges by name', async () => {
+    const p = project()
+    p.defaults.back.kind = 'hdf_groove'
+    vi.mocked(api.getPublicMebelProject).mockResolvedValue({ name: 'Oshxona', data: p })
+    const side = computeProject(p, EMPTY_PRICE_BOOK, {}).parts.find(x => x.role === 'side_left')!
+    mount(`/d/tok?p=${encodeURIComponent(side.id)}&v=${fp(side)}`)
+    const card = await screen.findByTestId('workshop-part')
+    expect(card).toHaveTextContent(`${t('mebel.edge_side.front')} 2 · ${t('mebel.edge_side.top')} 0.4`)
+    expect(screen.getByTestId('groove-row')).toHaveTextContent(t('mebel.drill.groove_line', { from: '16', w: '3', d: '8' }))
+    expect(screen.queryByText(t('mebel.workshop.changed'))).toBeNull()
+  })
+
   it('shows no price text', async () => {
     const part = drilled()
     mount(`/d/tok?p=${encodeURIComponent(part.id)}`)

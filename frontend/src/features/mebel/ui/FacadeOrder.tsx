@@ -1,10 +1,12 @@
 import { useTranslation } from "react-i18next";
 import type { FacadeOrderLine } from "@/features/mebel/engine";
 import { formatDecimal } from "@/lib/utils";
+import { Fragment } from "react";
+import { formatMm } from "./format";
 
 const area = (l: FacadeOrderLine) => (l.length * l.width * l.qty) / 1e6;
 
-/** The MDF doors to order from a facade shop: per cabinet, size, count and area. */
+/** The MDF fronts to order from a facade shop: per cabinet, size, count and area, and under a door where its hinges go. */
 export function FacadeOrder({
   lines, labelOf, materialName,
 }: { lines: FacadeOrderLine[]; labelOf(cabinetId: string): string; materialName(id: string | null): string | null }) {
@@ -27,7 +29,8 @@ export function FacadeOrder({
         </thead>
         <tbody>
           {lines.map((l) => (
-            <tr key={l.id} className="border-t border-line">
+            <Fragment key={l.id}>
+            <tr className="border-t border-line">
               <td className="px-2 py-2 font-medium">{labelOf(l.cabinetId)}</td>
               <td className="px-2 py-2 text-right tabular-nums">{l.length}</td>
               <td className="px-2 py-2 text-right tabular-nums">{l.width}</td>
@@ -35,6 +38,20 @@ export function FacadeOrder({
               <td className="px-2 py-2">{materialName(l.materialId) ?? t("mebel.bom.facade_mdf")}</td>
               <td className="px-2 py-2 text-right tabular-nums">{formatDecimal(area(l), 3)}</td>
             </tr>
+            {l.hinges && (
+              <tr data-testid="hinge-row">
+                <td />
+                <td colSpan={5} className="px-2 pb-2 text-xs tabular-nums text-ink-muted">
+                  {t("mebel.drill.hinges", {
+                    n: l.hinges.heights.length,
+                    at: l.hinges.heights.map(formatMm).join(" / "),
+                    // two doors: each one's side, the left door first
+                    sides: l.hinges.sides.map((s) => t(`mebel.edge_side.${s}`)).join(", "),
+                  })}
+                </td>
+              </tr>
+            )}
+            </Fragment>
           ))}
         </tbody>
         <tfoot>

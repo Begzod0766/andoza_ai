@@ -21,7 +21,7 @@ export interface PartLabel {
 
 /**
  * Six base-36 characters that change whenever anything the worker cuts or drills
- * by changes: size, thickness, material, grain, edge bands, holes. The label
+ * by changes: size, thickness, material, grain, edge bands, holes, grooves. The label
  * carries it, so the workshop page can say "this part changed since printing".
  * 32-bit FNV-1a: a short, stable checksum, not a security measure.
  * `materialKey` is the part's catalogue id, else its kind: the same on the
@@ -34,6 +34,8 @@ export function partFingerprint(part: Part, materialKey: string): string {
     part.finished.length, part.finished.width, part.thickness, materialKey, part.grain,
     [band(e.L1), band(e.L2), band(e.W1), band(e.W2)],
     (part.holes ?? []).map((h) => [h.kind, h.face, h.u, h.v, h.diameter, h.depth]),
+    // only where there is one: a label printed before grooves were known still matches
+    ...(part.grooves?.length ? [part.grooves.map((g) => [g.face, g.fromBack, g.width, g.depth])] : []),
   ]);
   let h = 0x811c9dc5;
   for (let i = 0; i < key.length; i++) {

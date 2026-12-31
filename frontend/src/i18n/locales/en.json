@@ -4358,6 +4358,7 @@
     "board_thickness": "Board thickness",
     "board_material": "Board",
     "back_material": "Back panel (HDF)",
+    "back_thickness": "HDF thickness",
     "back_kind": "Back panel",
     "back": {
       "hdf_nailed": "HDF, nailed",
@@ -4374,6 +4375,7 @@
     "edge_material": "Edge band material",
     "premilled": "Pre-milled (don't subtract at cutting)",
     "sheet_size": "Sheet size",
+    "sheet_hint": "A material with a size in its catalogue name is laid out on its own sheet; this size is for the rest.",
     "no_material": "Not chosen",
     "cabinets": "Cabinets",
     "add_cabinet": "Add cabinet",
@@ -4429,6 +4431,28 @@
       "drawer_end": "Drawer front/back",
       "drawer_bottom": "Drawer bottom",
       "free": "Free part"
+    },
+    "edge_side": {
+      "front": "front",
+      "back": "back",
+      "top": "top",
+      "bottom": "bottom",
+      "left": "left",
+      "right": "right"
+    },
+    "face": {
+      "inner": "inner",
+      "outer": "outer",
+      "upper": "upper",
+      "under": "under"
+    },
+    "edge_legend": {
+      "sides": "Sides",
+      "panels": "Bottom, top panel, rail, shelf",
+      "door": "Door (from the front)",
+      "drawer_front": "Drawer front (from the front)",
+      "drawer_side": "Drawer side",
+      "drawer_end": "Drawer front/back"
     },
     "material": {
       "board": "Board",
@@ -4494,7 +4518,7 @@
       "shelf_depth": "No depth left for the shelf",
       "too_many_cabinets": "At most {{max}} cabinets per project",
       "whole_mm": "Sizes must be whole millimetres",
-      "sheet_size": "The sheet size must be at least {{min}} mm",
+      "sheet_size": "The sheet size must be {{min}}–{{max}} mm, a whole number",
       "settings_invalid": "A construction setting is empty or negative",
       "doors_range": "Doors must be {{min}}–{{max}}",
       "drawers_range": "Drawers must be {{min}}–{{max}}",
@@ -4515,7 +4539,15 @@
       "unpriced": "Some lines have no price: add it to the price book or the catalogue",
       "thickness_board": "Chipboard: the chosen sheet is {{actual}} mm, the setting {{expected}} mm",
       "thickness_back": "Back panel: the chosen HDF is {{actual}} mm, the setting {{expected}} mm",
-      "thickness_facade": "Doors: the chosen sheet is {{actual}} mm, the setting {{expected}} mm"
+      "thickness_facade": "Doors: the chosen sheet is {{actual}} mm, the setting {{expected}} mm",
+      "thickness_edge_visible": "Visible edge: the chosen band is {{actual}} mm, the setting {{expected}} mm",
+      "thickness_edge_hidden": "Hidden edge: the chosen band is {{actual}} mm, the setting {{expected}} mm",
+      "drawer_board": "Drawer boxes are cut from {{t}} mm chipboard, but the chosen board is {{board}} mm: {{t}} mm board is bought separately",
+      "drawer_box_low": "The lowest drawer box comes out {{height}} mm high, at least {{min}} mm is advised: use fewer drawers or a taller cabinet",
+      "drawer_wide": "A {{width}} mm wide drawer: over {{max}} mm the drawer bottom sags",
+      "door_wide": "A {{width}} mm wide door: over {{max}} mm a door sags, use two doors",
+      "hinge_shelf": "No room for a hinge plate: a shelf or a shelf pin is in the way. Use fewer shelves",
+      "overlap": "Overlaps {{other}} by {{mm}} mm: move it or press “Re-arrange”"
     },
     "view3d": "3D view",
     "print_title": "Cut list: {{name}}",
@@ -4523,7 +4555,7 @@
     "not_saved_invalid": "Not saved: fix the errors",
     "nest": {
       "sheets_used": "{{n}} sheets, {{p}}% used",
-      "summary": "{{name}} {{t}} mm: {{n}} sheets, {{p}}% used",
+      "summary": "{{name}} {{t}} mm: {{n}} sheets of {{l}}×{{w}}, {{p}}% used",
       "sheet_label": "Sheet {{i}} / {{n}} · {{p}}%",
       "show_cuts": "Show the cut order",
       "unplaced_title": "Parts that fit no sheet",
@@ -4568,7 +4600,6 @@
       "holes": "Holes",
       "empty": "No parts to drill",
       "count": "{{n}} holes",
-      "front_edge": "↓ front (lower) edge",
       "kind": "Kind",
       "face": "Face",
       "depth": "Depth",
@@ -4582,13 +4613,14 @@
         "shelf_pin": "Shelf pin",
         "hinge_cup": "Hinge cup",
         "hinge_plate": "Hinge plate",
-        "slide": "Slide"
+        "slide": "Slide",
+        "groove": "Groove (HDF)"
       },
-      "end_bottom": "↓ bottom",
-      "end_top": "↑ top",
-      "mdf_hinge_note": "The facade shop drills the hinge cups (Ø35): 22.5 mm from the edge, 100 mm from the ends.",
-      "from_left": "From left edge, mm",
-      "from_front": "From front edge, mm"
+      "mdf_hinge_note": "The facade shop drills the hinge cups (Ø35): centre 22.5 mm from the side edge. Heights are from the door's lower edge, the side is as seen from the front.",
+      "from_edge": "From the {{edge}} edge, mm",
+      "groove_line": "{{from}} mm from the back edge (L2), {{w}} mm wide, {{d}} mm deep, along the whole length",
+      "groove_note": "Groove in the {{face}} face: {{from}} from the back, {{w}} wide, {{d}} mm deep",
+      "hinges": "Hinges: {{n}} per door, {{at}} mm from the bottom, side: {{sides}}"
     },
     "ai": {
       "label": "Add with AI",

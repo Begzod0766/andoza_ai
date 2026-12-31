@@ -67,6 +67,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   const project = newProject('Oshxona')
   project.cabinets[0].id = 'c1'
+  project.defaults.back.thickness = 4 // the depths below are for 4 mm HDF
   vi.mocked(api.getMebelProject).mockResolvedValue({ id: 'p1', name: 'Oshxona', data: project })
   vi.mocked(api.saveMebelProject).mockResolvedValue({ id: 'p1', name: 'Oshxona', data: project })
   vi.mocked(api.getPriceBook).mockResolvedValue(EMPTY_PRICE_BOOK)

@@ -3,6 +3,7 @@ import { render, screen, within } from '@testing-library/react'
 import { partFingerprint, partLabels } from '../labels'
 import { LabelsPrintView } from '../LabelsPrintView'
 import { computeProject, EMPTY_PRICE_BOOK, newProject } from '@/features/mebel/engine'
+import i18n from '@/i18n'
 
 function project(facade: 'ldsp' | 'mdf' = 'ldsp') {
   const p = newProject('Oshxona')
@@ -54,6 +55,12 @@ describe('LabelsPrintView', () => {
     expect(all[0].getAttribute('style')).toContain('width: 70mm')
     expect(within(all[0]).getByTestId('qr').querySelectorAll('rect').length).toBeGreaterThan(20)
     expect(within(all[0]).getByText(labels()[0].partId)).toBeInTheDocument()
+  })
+
+  it('names the banded edges, so nobody has to know which end W1 is', () => {
+    render(<LabelsPrintView projectName="Oshxona" labels={labels()} format="a4" />)
+    const label = screen.getAllByTestId('label').find(x => x.textContent?.includes(i18n.t('mebel.part.side_left')))!
+    expect(label).toHaveTextContent(`${i18n.t('mebel.edge_side.front')} 2 · ${i18n.t('mebel.edge_side.top')} 0.4`)
   })
 
   it('roll: a 58×40 mm page per label', () => {

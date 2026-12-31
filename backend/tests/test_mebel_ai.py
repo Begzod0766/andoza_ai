@@ -156,6 +156,13 @@ def test_drawer_cabinets_the_engine_would_refuse_are_dropped(client, budget):
     assert body["cabinets"][0]["doors"] is None
 
 
+def test_drawers_are_checked_as_the_engine_does(client, budget):
+    # fronts share the height less one 2 mm gap each: (488 - 8) / 4 = 120, less 40 is the 80 a box needs
+    body = _run(client, [{"type": "base", "width": 600, "height": 488, "drawers": 4},
+                         {"type": "base", "width": 600, "height": 487, "drawers": 4}])
+    assert [c["height"] for c in body["cabinets"]] == [488] and len(body["dropped"]) == 1
+
+
 def test_cabinets_after_the_cap_are_counted_in_dropped(client, budget):
     body = _run(client, [{"type": "base", "width": 600, "count": 30}, {"type": "tall", "width": 600}])
     assert len(body["cabinets"]) == 30
