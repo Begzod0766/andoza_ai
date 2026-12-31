@@ -60,7 +60,7 @@ export function NestingPanel({
                 return (
                   <figure key={i} className={PAPER}>
                     <figcaption className={`mb-1 text-xs ${PAPER_MUTED}`}>{label}</figcaption>
-                    <SheetDrawing sheet={n.sheet} material={n.material} nested={s} trim={trim} showCuts={showCuts}
+                    <SheetDrawing sheet={n.sheet} material={n.material} nested={s} trim={n.trim ?? trim} showCuts={showCuts}
                       selectedPartId={selectedPartId} onSelect={onSelect} label={`${name} ${formatMm(n.thickness)} — ${label}`} />
                   </figure>
                 );

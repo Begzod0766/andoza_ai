@@ -37,6 +37,59 @@ describe('sheet prices in the price book', () => {
   })
 })
 
+describe('the band\'s own price in the price book', () => {
+  const BANDS = { '0.4': 900, '0.8': 1400, '1': 1600, '2': 2500 }
+  const own = (p: FurnitureProject, catalog = {}, prices: PriceBook = { ...EMPTY_PRICE_BOOK, bandPerMeter: BANDS }) =>
+    computeProject(p, prices, catalog).bom.filter(b => b.kind === 'edge').map(b => [b.label, b.unitPrice, b.total])
+
+  // Every field of the price book filled, and the line still said "unpriced" (review 2026-12-31, cutting-6).
+  it('prices a band by its thickness when none is chosen from the catalogue', () => {
+    const p = newProject('x')
+    const metres = computeProject(p, EMPTY_PRICE_BOOK, {}).edgeTotals
+    const of = (t: number) => metres.find(e => e.thickness === t)!.metersWithWaste
+    expect(own(p)).toEqual([['edge_2x22', 2500, 2500 * of(2)], ['edge_0.4x19', 900, 900 * of(0.4)]])
+    p.defaults.edge.visible.thickness = 0.8
+    p.defaults.edge.hidden.thickness = 1
+    expect(own(p).map(x => x.slice(0, 2))).toEqual([['edge_0.8x22', 1400], ['edge_1x19', 1600]])
+  })
+
+  it('a chosen band keeps its own price, and takes this one when it has none', () => {
+    const p = newProject('x')
+    p.defaults.edge.visible.materialId = 'k2'
+    expect(own(p, { k2: { name: 'Kromka 2x22', price: 3100 } })[0][1]).toBe(3100)
+    expect(own(p, { k2: { name: 'Kromka 2x22', price: 3100 } }, { ...EMPTY_PRICE_BOOK, bandPerMeter: BANDS, materials: { k2: 2900 } })[0][1]).toBe(2900)
+    expect(own(p)[0][1]).toBe(2500)
+  })
+
+  it('is not the rate for the work, which is a line of its own', () => {
+    const { bom } = computeProject(newProject('x'), { ...EMPTY_PRICE_BOOK, bandPerMeter: BANDS, bandingPerMeter: { '0.4': 100, '0.8': 100, '1': 100, '2': 200 } }, {})
+    expect(bom.filter(b => b.label.startsWith('banding_')).map(b => b.unitPrice)).toEqual([200, 100])
+  })
+
+  it('a price book saved before it leaves the line unpriced', () => {
+    const { bandPerMeter: _, ...older } = EMPTY_PRICE_BOOK
+    expect(own(newProject('x'), {}, older as PriceBook).map(x => x[1])).toEqual([null, null])
+  })
+})
+
+describe('with no price book', () => {
+  // The catalogue's prices alone made a total (review 2026-12-31, cutting-17).
+  it('nothing has a price, and it is not a thing to warn of', () => {
+    const p = newProject('x')
+    p.defaults.board.materialId = 'm1'
+    const catalog = { m1: { name: 'ЛДСП 18x2070x2800', price: 600000 } }
+    const r = computeProject(p, null, catalog)
+    expect(r.total).toBeNull()
+    expect(r.bom.length).toBeGreaterThan(5)
+    expect(r.bom.every(b => b.unitPrice === null && b.total === null)).toBe(true)
+    expect(r.warnings.map(w => w.code)).not.toContain('unpriced')
+    // all the rest is as with it
+    const priced = computeProject(p, EMPTY_PRICE_BOOK, catalog)
+    expect({ ...r, bom: 0, total: 0, warnings: 0 }).toEqual({ ...priced, bom: 0, total: 0, warnings: 0 })
+    expect(priced.total).toBeGreaterThan(0)
+  })
+})
+
 describe('material thickness check', () => {
   const warn = (p: FurnitureProject, catalog: Record<string, { name: string; price: number }>) =>
     computeProject(p, EMPTY_PRICE_BOOK, catalog).warnings.filter(w => w.code.startsWith('thickness_'))

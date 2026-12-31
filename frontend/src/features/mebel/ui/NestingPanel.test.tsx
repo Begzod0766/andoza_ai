@@ -72,7 +72,7 @@ describe('NestingPanel', () => {
 
   it('the price tab counts them the same way', () => {
     const r = hdfFrom([[1000, 800]], 6)
-    render(<BomPanel bom={r.bom} total={r.total} hasUnpriced={r.hasUnpriced} nesting={r.nesting} materialName={() => null} />)
+    render(<BomPanel bom={r.bom} total={r.total} nesting={r.nesting} materialName={() => null} />)
     const chip = screen.getAllByRole('listitem').find(x => x.textContent!.startsWith(t('mebel.material.back')))!
     expect(chip).toHaveTextContent(`${t('mebel.nest.whole', { count: 1 })} + ${t('mebel.nest.from_store', { count: 1 })}`)
   })

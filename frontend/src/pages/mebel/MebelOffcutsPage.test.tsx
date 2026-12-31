@@ -67,6 +67,31 @@ describe('MebelOffcutsPage', () => {
     await waitFor(() => expect(api.addOffcut).toHaveBeenCalledWith({ material: 'board', materialId: null, thickness: 18, length: 1000, width: 450 }))
   })
 
+  // The workshop buys sheets of 5600 mm; the store took no side over 5000 (review 2026-12-31, server-8).
+  it.each([[5580, 640, true], [10000, 200, true], [10001, 640, false], [5580, 199, false]])('a piece of %s × %s typed by hand: taken %s', async (length, w, taken) => {
+    vi.mocked(api.listOffcuts).mockResolvedValue([])
+    vi.mocked(api.addOffcut).mockResolvedValue(off({}))
+    mount()
+    await screen.findByText(t('mebel.offcuts.empty'))
+    fireEvent.change(screen.getByLabelText(t('mebel.offcuts.length_grain')), { target: { value: String(length) } })
+    fireEvent.change(screen.getByLabelText(t('mebel.free.width')), { target: { value: String(w) } })
+    const add = screen.getByRole('button', { name: t('mebel.offcuts.add') })
+    if (!taken) return expect(add).toBeDisabled()
+    fireEvent.click(add)
+    await waitFor(() => expect(api.addOffcut).toHaveBeenCalledWith(expect.objectContaining({ length, width: w })))
+  })
+
+  it('what the server\'s checks refuse is said in a sentence', async () => {
+    vi.mocked(api.listOffcuts).mockResolvedValue([])
+    vi.mocked(api.addOffcut).mockRejectedValue(new Error('{"detail":[{"type":"less_than_equal","loc":["body","length"],"msg":"Input should be less than or equal to 5000"}]}'))
+    mount()
+    await screen.findByText(t('mebel.offcuts.empty'))
+    fireEvent.change(screen.getByLabelText(t('mebel.offcuts.length_grain')), { target: { value: '5580' } })
+    fireEvent.change(screen.getByLabelText(t('mebel.free.width')), { target: { value: '640' } })
+    fireEvent.click(screen.getByRole('button', { name: t('mebel.offcuts.add') }))
+    expect(await screen.findByText(t('errors.refused'))).toBeInTheDocument()
+  })
+
   it('deleting asks first', async () => {
     vi.mocked(api.listOffcuts).mockResolvedValue([off({})])
     vi.mocked(api.deleteOffcut).mockResolvedValue()

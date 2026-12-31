@@ -1,4 +1,4 @@
-import type { Result } from "@/features/mebel/engine";
+import type { BomLine, Result } from "@/features/mebel/engine";
 
 export interface ProjectSummaryNumbers {
   /** New boards the layout cuts. */
@@ -11,8 +11,12 @@ export interface ProjectSummaryNumbers {
   parts: number;
   /** null while the project has no price. */
   total: number | null;
+  /** Lines the total leaves out: nobody priced them. */
+  unpriced: number;
   warnings: number;
 }
+
+export const unpricedLines = (bom: BomLine[]): number => bom.filter((l) => l.total == null).length;
 
 /** The handful of numbers a workshop quotes from, for the editor's summary bar. */
 export function summarize(result: Result): ProjectSummaryNumbers {
@@ -24,6 +28,7 @@ export function summarize(result: Result): ProjectSummaryNumbers {
     edgeMeters: Math.round(edge * 10) / 10,
     parts: result.groups.reduce((sum, g) => sum + g.qty, 0),
     total: result.total,
+    unpriced: unpricedLines(result.bom),
     warnings: result.warnings.length,
   };
 }

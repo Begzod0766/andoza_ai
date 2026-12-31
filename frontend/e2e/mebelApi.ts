@@ -5,7 +5,7 @@
 import type { MockApi } from "./mockApi";
 
 type Json = Record<string, unknown>;
-export interface MebelRow { id: string; name: string; data: { cabinets: Json[]; freeParts: Json[] } & Json; updated_at: string; cut_at: string | null; cut_rules: number | null; created_at: string }
+export interface MebelRow { id: string; name: string; data: { cabinets: Json[]; freeParts: Json[] } & Json; updated_at: string; cut_at: string | null; cut_rules: number | null; cut_layout: unknown; created_at: string }
 
 const DEFAULTS = {
   board: { materialId: null, thickness: 18 },
@@ -19,6 +19,7 @@ const DEFAULTS = {
 export class MebelMock {
   rows: MebelRow[] = [];
   priceBook: Json = {};
+  offcuts: Json[] = [];
   /** Saves the server took / refused as made on an older version. */
   saves: Json[] = [];
   refused: Json[] = [];
@@ -51,6 +52,9 @@ export class MebelMock {
       }
       r.updated_at = r.cut_at = this.stamp();
       r.cut_rules = (body.rules as number | undefined) ?? null;
+      r.cut_layout = body.layout ?? null;
+      const used = (body.used ?? []) as string[];
+      this.offcuts = [...this.offcuts.filter((o) => !used.includes(o.id as string)), ...((body.produced ?? []) as Json[]).map((o, i) => ({ ...o, id: `${r.id}-${i}` }))];
       return out(r);
     });
     api.on("POST", "/mebel/projects/:id/workshop-link", () => ({ token: "sinov-havola" }));
@@ -58,7 +62,7 @@ export class MebelMock {
       const { name, data, cut_at, cut_rules } = this.rows[0];
       return { name, data, cut: cut_at !== null, cut_rules };
     });
-    api.on("GET", "/mebel/offcuts", () => []);
+    api.on("GET", "/mebel/offcuts", () => this.offcuts);
     api.on("GET", "/mebel/price-book", () => this.priceBook);
     api.on("PUT", "/mebel/price-book", ({ body }) => (this.priceBook = body.data as Json));
   }
@@ -68,7 +72,7 @@ export class MebelMock {
   add(id: string, name: string): MebelRow {
     const cabinet = { id: `${id}-c1`, type: "base", label: "M1", width: 600, height: 720, depth: 560, shelves: 1, position: { x: 0, z: 0 } };
     const row: MebelRow = {
-      id, name, cut_at: null, cut_rules: null, created_at: "2026-12-01T10:00:00Z", updated_at: this.stamp(),
+      id, name, cut_at: null, cut_rules: null, cut_layout: null, created_at: "2026-12-01T10:00:00Z", updated_at: this.stamp(),
       data: { schemaVersion: 1, name, defaults: structuredClone(DEFAULTS), cabinets: [cabinet], freeParts: [] },
     };
     this.rows.push(row);

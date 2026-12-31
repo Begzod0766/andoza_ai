@@ -493,6 +493,35 @@ test("yo'naltiruvchi turi saqlanadi, \"Kesildi\" qoida raqamini yuboradi, QR sah
   await expect(page.getByTestId("workshop-part")).toContainText("539 × 500 × 4");
 });
 
+test("«Kesildi»dan keyin kesim, chizma va narx o'zgarmaydi: qayta yuklaganda ham", async ({ page, api, isMobile }) => {
+  const mebel = await start(page, api);
+  const { data } = mebel.rows[0];
+  data.cabinets = [1, 2, 3, 4].map((n) => ({ ...data.cabinets[0], id: `c${n}`, label: `M${n}`, position: { x: (n - 1) * 600, z: 0 } }));
+  (data.defaults as { useOffcuts?: boolean }).useOffcuts = true;
+  mebel.offcuts = [{ id: "o1", material: "board", materialId: null, thickness: 18, length: 2000, width: 1200, source_project_id: null, created_at: "2026-11-01T10:00:00Z" }];
+  mebel.priceBook = { sheets: { board16: 480000, board18: 556000, back: 120000, mdfM2: null }, cutPerSheet: 40000 };
+  await page.reload();
+  const bar = page.getByRole("group", { name: "Loyiha xulosasi" });
+  const look = async () => {
+    await expect(bar).toContainText("ta narxsiz qator");
+    if (isMobile) await page.getByRole("button", { name: "Natija", exact: true }).click();
+    await page.getByRole("tab", { name: "Raskroy" }).click();
+    const sheets = page.getByTestId("mebel-result").getByTestId("sheet-outline");
+    await expect(sheets.first()).toBeVisible();
+    return { bar: await bar.textContent(), sheets: await sheets.evaluateAll((all) => all.map((s) => s.closest("svg")!.outerHTML)) };
+  };
+  const before = await look();
+  expect(before.sheets.join()).toContain('viewBox="0 0 2000 1200"');
+  await page.getByRole("button", { name: "Kesildi", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Kesildi", exact: true }).click();
+  await expect(page.getByTestId("cut-at")).toBeVisible();
+  expect(mebel.offcuts.map((o) => o.id)).not.toContain("o1");
+  expect(await look()).toEqual(before);
+  await page.reload();
+  expect(await look()).toEqual(before);
+  expect(mebel.saves).toHaveLength(0);
+});
+
 test("PDFda har bir detal chizmasi va teshiklar jadvali bilan bitta betda", async ({ page, api, isMobile }) => {
   test.skip(isMobile, "the same print from a phone");
   const mebel = await start(page, api);

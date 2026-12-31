@@ -238,6 +238,8 @@ export interface NestResult {
   /** Offcuts of this material left in the store only for their thickness: each would have held a
    *  part that is cut from a whole sheet here. */
   otherThickness?: { count: number; thicknesses: number[] }
+  /** On a layout kept from "Kesildi": the trim it was sawn with. Any other's is the project's. */
+  trim?: number
 }
 
 export interface BomLine {
@@ -267,6 +269,9 @@ export interface PriceBook {
   /** The workshop's sheet prices, used when no catalogue material is chosen (or it has no price).
    *  LDSP doors are cut from the LDSP sheets. */
   sheets?: { board16: number | null; board18: number | null; back: number | null; mdfM2: number | null }
+  /** The band itself per metre, by thickness, used like `sheets`; `bandingPerMeter` is the work of putting
+   *  it on. A price book saved before it existed has none. */
+  bandPerMeter?: { '0.4': number | null; '0.8': number | null; '1': number | null; '2': number | null }
 }
 
 export interface Warning {

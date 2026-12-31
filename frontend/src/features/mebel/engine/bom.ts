@@ -16,6 +16,7 @@ export const EMPTY_PRICE_BOOK: PriceBook = {
   hardware: { leg: null, confirmat: null, shelfPin: null, nail: null, hinge: null, handle: null, hanger: null },
   markupPercent: 0,
   sheets: { board16: null, board18: null, back: null, mdfM2: null },
+  bandPerMeter: { '0.4': null, '0.8': null, '1': null, '2': null },
 }
 
 const nails = (length: number, width: number) => Math.ceil((2 * (length + width)) / 100)
@@ -89,7 +90,8 @@ export function buildBom(input: {
     lines.push(line('facade', 'facade_mdf', id, Math.round(mm2 / 1000) / 1000, 'm2', perM2))
   }
   for (const e of edges) {
-    lines.push(line('edge', `edge_${e.thickness}x${e.width}`, e.materialId, e.metersWithWaste, 'm', priceOf(e.materialId)))
+    const own = prices.bandPerMeter?.[String(e.thickness) as keyof NonNullable<PriceBook['bandPerMeter']>] ?? null
+    lines.push(line('edge', `edge_${e.thickness}x${e.width}`, e.materialId, e.metersWithWaste, 'm', priceOf(e.materialId) ?? own))
   }
   for (const key of HARDWARE_KEYS) {
     if (hardware[key] > 0) lines.push(line('hardware', key, null, hardware[key], 'dona', prices.hardware[key]))

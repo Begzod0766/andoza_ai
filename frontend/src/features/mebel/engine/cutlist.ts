@@ -3,12 +3,9 @@ import type { CutGroup, EdgeBandRef, EdgeSide, EdgeTotal, Part } from './model'
 
 const sideKey = (s: EdgeSide) => (s ? `${s.band}${s.thickness}` : '-')
 
-/**
- * The cut list a cutting service reads: parts that are cut the same way (same
- * material, thickness, cut size, grain and banding on every side) on one line,
- * with their ids. Board before back, then thickest, longest and widest first.
- */
-export function groupParts(parts: Part[]): CutGroup[] {
+/** Parts that are cut the same way (same material, thickness, cut size, grain and banding on
+ *  every side) on one line, with their ids, in the order they were met. */
+function collect(parts: Part[]): CutGroup[] {
   const groups = new Map<string, CutGroup>()
   for (const p of parts) {
     const key = [
@@ -29,11 +26,25 @@ export function groupParts(parts: Part[]): CutGroup[] {
       })
     }
   }
-  return [...groups.values()].sort((a, b) =>
-    (a.material === b.material ? 0 : a.material === 'board' ? -1 : 1)
-    || b.thickness - a.thickness
-    || b.cut.length - a.cut.length
-    || b.cut.width - a.cut.width)
+  return [...groups.values()]
+}
+
+const RANK = { board: 0, back: 1, facade: 2 } as const
+const bySize = (a: CutGroup, b: CutGroup) =>
+  b.thickness - a.thickness || b.cut.length - a.cut.length || b.cut.width - a.cut.width
+
+/** The cut list a cutting service reads: board, HDF, then fronts; thickest, longest and widest first. */
+export function groupParts(parts: Part[]): CutGroup[] {
+  return collect(parts).sort((a, b) => RANK[a.material] - RANK[b.material] || bySize(a, b))
+}
+
+/**
+ * The same lines in the order the layout is worked out in: the one the cut list had before HDF
+ * and fronts were told apart. Which of two equal parts is placed first, and which board comes
+ * first, follow it, so a project saved then keeps its layout. Never to be tidied up.
+ */
+export function layoutGroups(parts: Part[]): CutGroup[] {
+  return collect(parts).sort((a, b) => (a.material === b.material ? 0 : a.material === 'board' ? -1 : 1) || bySize(a, b))
 }
 
 /**

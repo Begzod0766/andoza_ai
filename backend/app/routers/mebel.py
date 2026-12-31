@@ -11,9 +11,9 @@ from datetime import datetime, timezone
 
 import structlog
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
-from sqlalchemy import func, select, update
+from sqlalchemy import Text, case, cast, func, select, update
 from sqlalchemy.orm.attributes import flag_modified, set_committed_value
-from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.dialects.postgresql import JSONB, insert as pg_insert
 
 from app.api.v1.deps import CurrentUser, DbSession, registered_user
 from app.models.user import User
@@ -25,8 +25,8 @@ from app.core.cache import get_redis
 from app.routers.auth import _enforce_rate_limit, _get_client_ip
 from app.routers.room_share import _PUBLIC_ROOM_IP_LIMIT, _PUBLIC_ROOM_IP_WINDOW
 from app.schemas.mebel import (
-    CUT_RULES, MAX_OFFCUTS, CutIn, OffcutIn, OffcutOut, PriceBookIn, ProjectIn, ProjectOut, ProjectSummary,
-    PublicMebelProjectOut, SuggestIn, WorkshopLinkOut, split_cut_rules,
+    BAND_PRICES, CUT_LAYOUT, CUT_RULES, MAX_OFFCUTS, CutIn, OffcutIn, OffcutOut, PriceBookIn, ProjectIn, ProjectOut,
+    ProjectSummary, PublicMebelProjectOut, SuggestIn, WorkshopLinkOut, split_cut,
 )
 
 log = structlog.get_logger(__name__)
@@ -38,9 +38,9 @@ public_router = APIRouter(prefix="/public/mebel", tags=["mebel"])
 def _stored(data) -> dict:
     """The project JSON as saved. A cabinet on "auto" doors keeps no `doors` key: the
     frontend reads a stored null as a door count, not as auto. Nor is a hinge side or a sheet
-    size that was not sent stored as null: the editor cannot open on one. The rules a job was
-    cut by are not the page's to send."""
-    out, _ = split_cut_rules(data.model_dump(mode="json"))
+    size that was not sent stored as null: the editor cannot open on one. The rules and the
+    layout a job was cut by are not the page's to send."""
+    out, _ = split_cut(data.model_dump(mode="json"))
     if out["defaults"].get("sheet") is None:
         out["defaults"].pop("sheet", None)
     for cab in out.get("cabinets", []):
@@ -67,13 +67,14 @@ async def _own_project(db, user, project_id: uuid_module.UUID, *, for_update: bo
 
 
 @router.get("/projects", response_model=list[ProjectSummary], summary="The caller's furniture projects, newest first")
-async def list_projects(current_user: CurrentUser, db: DbSession) -> list[FurnitureProject]:
+async def list_projects(current_user: CurrentUser, db: DbSession) -> list:
+    # `data` is only counted here: a cut job's layout, larger than all the rest of it, stays in the database
+    p = FurnitureProject
+    counted = p.data.op("-", return_type=JSONB)(cast(CUT_LAYOUT, Text)).label("data")
     rows = await db.execute(
-        select(FurnitureProject)
-        .where(FurnitureProject.user_id == current_user.id)
-        .order_by(FurnitureProject.updated_at.desc())
+        select(p.id, p.name, p.updated_at, p.cut_at, counted).where(p.user_id == current_user.id).order_by(p.updated_at.desc())
     )
-    return list(rows.scalars().all())
+    return list(rows.all())
 
 
 @router.post("/projects", response_model=ProjectOut, status_code=status.HTTP_201_CREATED, summary="Create a project")
@@ -109,12 +110,12 @@ def _refuse_older_copy(row: FurnitureProject, expected: datetime | None) -> None
 async def update_project(
     project_id: uuid_module.UUID, body: ProjectIn, current_user: CurrentUser, db: DbSession,
 ) -> FurnitureProject:
-    # Locked whether or not a version is named: a "Kesildi" landing in between would lose its rules.
+    # Locked whether or not a version is named: a "Kesildi" landing in between would lose what it kept.
     row = await _own_project(db, current_user, project_id, for_update=True)
     _refuse_older_copy(row, body.expected_updated_at)
     row.name = body.name
-    _, cut_rules = split_cut_rules(row.data)
-    row.data = _stored(body.data) | ({} if cut_rules is None else {CUT_RULES: cut_rules})
+    _, kept = split_cut(row.data)
+    row.data = _stored(body.data) | kept
     row.schema_version = body.data.schemaVersion
     row.updated_at = datetime.now(timezone.utc)
     await db.flush()
@@ -221,10 +222,12 @@ async def delete_offcut(offcut_id: uuid_module.UUID, current_user: CurrentUser, 
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
-def _cut_by(data: dict, rules: int | None) -> dict:
-    """The project JSON of a job cut by these rules. A page that names none knew neither the grain of a
-    drawer front nor the side of a single door: what is stored of them goes, so that the job goes on
-    reading as that page drew it."""
+def _cut_by(data: dict, rules: int | None, layout: list[dict] | None) -> dict:
+    """The project JSON of a job cut by these rules and this layout. A page that names no rules knew
+    neither the grain of a drawer front nor the side of a single door: what is stored of them goes,
+    so that the job goes on reading as that page drew it."""
+    if layout is not None:
+        data = {**data, CUT_LAYOUT: layout}
     if rules is not None:
         return {**data, CUT_RULES: rules}
 
@@ -245,7 +248,7 @@ async def cut_project(project_id: uuid_module.UUID, body: CutIn, current_user: C
     """All or nothing: the offcuts the layout cut from must all still be the caller's
     (another job may have used one since the layout was drawn), else 409 and nothing
     changes. Then they leave, the layout's offcuts arrive, and the job is marked cut, by the
-    rules it was drawn by."""
+    rules and the layout it was drawn by."""
     # the project row is locked too, so two "Kesildi" at once cannot both pass the check
     project = (await db.execute(
         select(FurnitureProject)
@@ -279,7 +282,7 @@ async def cut_project(project_id: uuid_module.UUID, body: CutIn, current_user: C
     for piece in kept:
         db.add(_offcut(current_user.id, piece, source=project.id))
     project.cut_at = datetime.now(timezone.utc)
-    project.data = _cut_by(project.data, body.rules)
+    project.data = _cut_by(project.data, body.rules, body.layout)
     await db.flush()
     # onupdate=now() expires updated_at. Load it before response serialization.
     await db.refresh(project, attribute_names=["updated_at"])
@@ -297,10 +300,13 @@ async def put_price_book(body: PriceBookIn, current_user: CurrentUser, db: DbSes
     data = body.data.model_dump(mode="json")
     # One statement, so two first saves at once cannot both try to insert.
     stmt = pg_insert(PriceBook).values(user_id=current_user.id, data=data)
-    await db.execute(stmt.on_conflict_do_update(
-        index_elements=[PriceBook.user_id], set_={"data": stmt.excluded.data, "updated_at": func.now()},
-    ))
-    return data
+    new = stmt.excluded.data
+    if BAND_PRICES not in data:
+        # a page opened before the band had a price of its own knows of none: what is stored stays
+        held = func.jsonb_build_object(cast(BAND_PRICES, Text), PriceBook.data[BAND_PRICES])
+        new = case((PriceBook.data.has_key(BAND_PRICES), new.concat(held)), else_=new)
+    stmt = stmt.on_conflict_do_update(index_elements=[PriceBook.user_id], set_={"data": new, "updated_at": func.now()})
+    return (await db.execute(stmt.returning(PriceBook.data))).scalar_one()
 
 
 @router.post("/ai/suggest", response_model=dict, summary="Cabinets proposed from the user's description")
@@ -337,5 +343,5 @@ async def get_public_project(token: str, request: Request, db: DbSession) -> Pub
     row = (await db.execute(select(FurnitureProject).where(FurnitureProject.workshop_token == token))).scalar_one_or_none()
     if row is None:
         raise not_found
-    data, cut_rules = split_cut_rules(row.data)
-    return PublicMebelProjectOut(name=row.name, data=data, cut=row.cut_at is not None, cut_rules=cut_rules)
+    data, kept = split_cut(row.data)
+    return PublicMebelProjectOut(name=row.name, data=data, cut=row.cut_at is not None, cut_rules=kept.get(CUT_RULES))

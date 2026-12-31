@@ -84,13 +84,14 @@ export function useMebelProject(id: string) {
   const priceBookQuery = useQuery({ queryKey: ["mebel", "price-book"], queryFn: getPriceBook });
   // the workshop's offcut store, used by the layout when the project says so
   // The layout must not drift between printing and "Kesildi": the store is read
-  // once, not refetched on focus. A cut project lays out without it, so the page
-  // keeps showing what was sawn rather than nesting onto its own leftovers.
+  // once, not refetched on focus. A cut project shows the layout it was sawn by, and is
+  // laid out without the store if it has none or was edited since: not onto its own leftovers.
   const offcutsQuery = useQuery({ queryKey: ["mebel", "offcuts"], queryFn: listOffcuts, staleTime: Infinity, refetchOnWindowFocus: false });
-  const [cutLocal, setCutLocal] = useState<Pick<MebelProject, "cut_at" | "cut_rules"> | null>(null);
+  const [cutLocal, setCutLocal] = useState<Pick<MebelProject, "cut_at" | "cut_rules" | "cut_layout"> | null>(null);
   const cut = cutLocal ?? projectQuery.data;
   const cutAt = cut?.cut_at ?? null;
   const rules = drawnBy(cut);
+  const sawn = (cutAt && cut?.cut_layout) || null;
   // Labels' QR codes open the project without an account while a workshop link exists.
   const [workshopLinkLocal, setWorkshopLinkLocal] = useState<boolean | null>(null);
   const hasWorkshopLink = workshopLinkLocal ?? projectQuery.data?.has_workshop_link ?? false;
@@ -199,15 +200,16 @@ export function useMebelProject(id: string) {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- catalogKey stands for the lists
   }, [catalogKey]);
 
-  const priceBook = priceBookQuery.data ?? EMPTY_PRICE_BOOK;
+  const priceBook = priceBookQuery.data ?? null;
   // null: the engine cannot read this project at all (a shape no form can make).
   const result: Result | null = useMemo(() => {
-    try { return project ? computeProject(project, priceBook, catalog, stock, rules) : null; } catch { return null; }
-  }, [project, priceBook, catalog, stock, rules]);
+    try { return project ? computeProject(project, priceBook, catalog, stock, rules, sawn) : null; } catch { return null; }
+  }, [project, priceBook, catalog, stock, rules, sawn]);
 
   // A chosen sheet's real size is in its catalogue name. Laid out without it, the sheet waits for its
-  // list; when the list is here and the sheet is not in it, there is nothing to wait for.
-  const listsToCome = [...new Set((result?.nesting ?? []).filter((n) => n.sheetGuessed).map((n) => sheetList(n.material)))]
+  // list; when the list is here and the sheet is not in it, there is nothing to wait for. A cut job keeps
+  // its layout, but its price waits too.
+  const listsToCome = [...new Set((result?.nesting ?? []).filter((n) => n.sheetGuessed || (n.materialId != null && !catalog[n.materialId])).map((n) => sheetList(n.material)))]
     .map((i) => catalogQueries[i]).filter((q) => q.data === undefined);
 
   useEffect(() => {
@@ -229,8 +231,11 @@ export function useMebelProject(id: string) {
     project,
     setProject,
     result,
-    priceBook,
-    priceBookReady: priceBookQuery.isSuccess,
+    priceBook: priceBook ?? EMPTY_PRICE_BOOK,
+    /** Without the price book there are no prices to show: it is on its way, or did not come ("failed",
+     *  with no internet too). */
+    prices: priceBook ? ("ready" as const) : priceBookQuery.fetchStatus === "fetching" ? ("loading" as const) : ("failed" as const),
+    reloadPriceBook: () => void priceBookQuery.refetch(),
     catalog,
     options,
     saveState,
@@ -281,9 +286,9 @@ export function useMebelProject(id: string) {
     /** The ones to draw it by, from what the server said last: others than `rules` when it has just said
      *  that the job was cut on another device. */
     rulesNow: () => drawnBy(cutLocal ?? queryClient.getQueryData<MebelProject>(projectKey(id))),
-    /** "Kesildi" was answered: the mark, the rules, and the version it gave the project. */
+    /** "Kesildi" was answered: the mark, the rules, the layout, and the version it gave the project. */
     noteCut: (cut: MebelProject) => {
-      setCutLocal({ cut_at: cut.cut_at ?? new Date().toISOString(), cut_rules: cut.cut_rules });
+      setCutLocal({ cut_at: cut.cut_at ?? new Date().toISOString(), cut_rules: cut.cut_rules, cut_layout: cut.cut_layout });
       if (saver?.noteCopy(cut)) show(cut.name, cut.data, false);
       rememberSaved(queryClient, id, cut);
     },

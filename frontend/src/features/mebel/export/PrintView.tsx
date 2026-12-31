@@ -4,7 +4,7 @@ import type { Part, Result } from "@/features/mebel/engine";
 import { materialKey, partFingerprint } from "./labels";
 import { CutListTable } from "@/features/mebel/ui/CutListTable";
 import { EdgeTable } from "@/features/mebel/ui/EdgeTable";
-import { BomPanel } from "@/features/mebel/ui/BomPanel";
+import { BomPanel, type PricesState } from "@/features/mebel/ui/BomPanel";
 import { SheetDrawing } from "@/features/mebel/ui/SheetDrawing";
 import { FacadeOrder } from "@/features/mebel/ui/FacadeOrder";
 import { PartDrawing } from "@/features/mebel/ui/PartDrawing";
@@ -43,7 +43,7 @@ function drillPages(parts: Part[]): Part[][] {
 }
 
 export function PrintView({
-  name, result, snapshot, trim, materialName, labelOf = (id: string) => id, cabinets = [],
+  name, result, snapshot, trim, materialName, labelOf = (id: string) => id, cabinets = [], prices = "ready",
 }: {
   name: string
   result: Result
@@ -56,6 +56,7 @@ export function PrintView({
   labelOf?: (cabinetId: string) => string
   /** For the assembly drawings, one per cabinet. */
   cabinets?: { id: string; label: string }[]
+  prices?: PricesState
 }) {
   const { t } = useTranslation();
   const drilled = drillPages(result.parts);
@@ -67,8 +68,7 @@ export function PrintView({
       <CutListTable groups={result.groups} showCut grouped={false} selectedPartId={null} onSelect={() => {}}
         materialName={(g) => materialName(g.materialId) ?? t(`mebel.material.${g.material}`)} />
       <EdgeTable totals={result.edgeTotals} materialName={materialName} />
-      <BomPanel bom={result.bom} total={result.total} hasUnpriced={result.hasUnpriced} nesting={result.nesting}
-        materialName={materialName} />
+      <BomPanel bom={result.bom} total={result.total} nesting={result.nesting} materialName={materialName} prices={prices} />
 
       {/* A part no sheet holds is on no sheet page below: say so up front. */}
       {result.nesting.some((n) => n.unplaced.length > 0) && (
@@ -98,7 +98,7 @@ export function PrintView({
               {n.sheetGuessed && !s.stockId && (
                 <p className="border-2 border-black p-2 text-sm font-bold">{t("mebel.nest.sheet_guessed", { l: n.sheet.length, w: n.sheet.width })}</p>
               )}
-              <SheetDrawing sheet={n.sheet} material={n.material} nested={s} trim={trim} showCuts print
+              <SheetDrawing sheet={n.sheet} material={n.material} nested={s} trim={n.trim ?? trim} showCuts print
                 selectedPartId={null} onSelect={() => {}} label={label} />
               <div className="flex gap-8 text-sm">
                 <table aria-label={t("mebel.nest.parts_on_sheet")} className="border-collapse">

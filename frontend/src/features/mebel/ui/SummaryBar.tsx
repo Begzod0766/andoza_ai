@@ -21,7 +21,10 @@ export function SummaryBar({ summary: s, priceReady, onOpen }: {
   const sheets = s.offcuts > 0
     ? `${t("mebel.summary.sheets", { count: s.sheets })} + ${t("mebel.summary.offcuts", { count: s.offcuts })}`
     : t("mebel.summary.sheets", { count: s.sheets });
-  const price = priceReady && s.total != null ? formatUZS(s.total) : "—";
+  const priced = priceReady && s.total != null;
+  const price = priced ? formatUZS(s.total!) : "—";
+  // a total that leaves lines out is not the job's price
+  const leftOut = priced && s.unpriced > 0 ? t("mebel.summary.unpriced", { count: s.unpriced }) : null;
   const dot = <span className="text-ink-muted" aria-hidden="true">·</span>;
 
   return (
@@ -35,7 +38,10 @@ export function SummaryBar({ summary: s, priceReady, onOpen }: {
       {dot}
       <button type="button" className={segment} onClick={() => onOpen("parts")}>{t("mebel.summary.parts", { count: s.parts })}</button>
       {dot}
-      <button type="button" className={segment} aria-label={`${t("mebel.summary.price_label")}: ${price}`} onClick={() => onOpen("bom")}>{price}</button>
+      <button type="button" className={segment} onClick={() => onOpen("bom")}
+        aria-label={`${t("mebel.summary.price_label")}: ${price}${leftOut ? `, ${leftOut}` : ""}`}>
+        {price}{leftOut && <span className="ml-1.5 text-xs text-warn">{leftOut}</span>}
+      </button>
       {s.warnings > 0 && (
         <>
           {dot}

@@ -12,6 +12,10 @@ describe('errorMessage', () => {
   it("unwraps the backend's {detail} body", () => {
     expect(errorMessage(new Error('{"detail":"Bugun AI so\'rovlar limiti tugadi."}'))).toBe("Bugun AI so'rovlar limiti tugadi.")
   })
+  it('a request the server\'s checks refused reads as a sentence, not their list of fields', () => {
+    const said = errorMessage(new Error('{"detail":[{"type":"less_than_equal","loc":["body","produced",0,"length"],"msg":"Input should be less than or equal to 5000","input":5580}]}'))
+    expect(said).toBe("Server bu ma'lumotni qabul qilmadi. Qiymatlarni tekshirib, qayta urinib ko'ring.")
+  })
   it('passes through anything that is not that shape', () => {
     expect(errorMessage(new Error('HTTP 500'))).toBe('HTTP 500')
     expect(errorMessage('plain')).toBe('plain')
