@@ -129,12 +129,15 @@ describe('an offcut of another thickness', () => {
   })
 
   it('is not named when the project has a board of its thickness, for which it is kept', () => {
+    const b16 = stock({ id: 'b16', thickness: 16, length: 1500, width: 1000 })
+    const named = (p: FurnitureProject) => run(p, [b16]).nesting.filter(n => n.otherThickness).map(n => n.thickness)
+    // an 18 mm part would lie on it
+    expect(named(job())).toEqual([18])
     // the drawer boxes are 16 mm board
-    const p = job()
-    p.cabinets[0].drawers = 3
-    const r = run(p, [stock({ id: 'b16', thickness: 16, length: 300, width: 250 })])
-    expect(r.nesting.filter(n => n.material === 'board').map(n => n.thickness).sort()).toEqual([16, 18])
-    expect(r.nesting.some(n => n.otherThickness)).toBe(false)
+    const drawers = job()
+    drawers.cabinets[0].drawers = 3
+    expect(usedStockIds(run(drawers, [b16]).nesting)).toEqual(['b16'])
+    expect(named(drawers)).toEqual([])
   })
 
   it('2.5 mm HDF is cut from a 2.5 mm offcut, and what is left goes back as 2.5 mm', () => {
