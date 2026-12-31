@@ -91,17 +91,22 @@ async def get_project(project_id: uuid_module.UUID, current_user: CurrentUser, d
     return await _own_project(db, current_user, project_id)
 
 
+def _refuse_older_copy(row: FurnitureProject, expected: datetime | None) -> None:
+    """409 when the project was saved on another device or in another tab since the page read it (as
+    PATCH /rooms/{id}). A page that names no version is not checked."""
+    if expected is not None and _utc(expected) != _utc(row.updated_at):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Loyiha boshqa joyda o'zgartirilgan. Saqlashdan oldin qayta yuklang.",
+        )
+
+
 @router.put("/projects/{project_id}", response_model=ProjectOut, summary="Replace a project's name and data")
 async def update_project(
     project_id: uuid_module.UUID, body: ProjectIn, current_user: CurrentUser, db: DbSession,
 ) -> FurnitureProject:
     row = await _own_project(db, current_user, project_id, for_update=body.expected_updated_at is not None)
-    if body.expected_updated_at is not None and _utc(body.expected_updated_at) != _utc(row.updated_at):
-        # Saved on another device or in another tab since this one read it (as PATCH /rooms/{id}).
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Loyiha boshqa joyda o'zgartirilgan. Saqlashdan oldin qayta yuklang.",
-        )
+    _refuse_older_copy(row, body.expected_updated_at)
     row.name = body.name
     row.data = _stored(body.data)
     row.schema_version = body.data.schemaVersion
@@ -225,6 +230,8 @@ async def cut_project(project_id: uuid_module.UUID, body: CutIn, current_user: C
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Loyiha topilmadi")
     if project.cut_at is not None:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Loyiha allaqachon kesilgan")
+    # the layout on screen is of the version the page read: another one must not be marked cut by it
+    _refuse_older_copy(project, body.expected_updated_at)
     wanted = set(body.used)
     used: list[MebelOffcut] = []
     if wanted:

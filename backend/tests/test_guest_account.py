@@ -97,6 +97,16 @@ async def test_merge_moves_apartments_and_counts_rooms():
 
 
 @pytest.mark.asyncio
+async def test_merge_does_not_count_as_an_edit_of_the_furniture_projects():
+    """`updated_at` is the version a /mebel page saves on, and the order of the list (review 2026-12-31, backend-2)."""
+    guest, target = _user(True), _user(False)
+    db = _RecordingDb(guest)
+    await merge_guest_into(db, guest.id, target)
+    moved = db.sql[db.find("UPDATE furniture_projects SET")[0]]
+    assert "updated_at=furniture_projects.updated_at" in moved and "now()" not in moved
+
+
+@pytest.mark.asyncio
 async def test_merge_moves_every_owned_table():
     guest, target = _user(True), _user(False)
     db = _RecordingDb(guest)

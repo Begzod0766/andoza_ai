@@ -151,6 +151,22 @@ async def test_kesildi_answers_with_the_stamp_the_next_save_needs(world):
     assert await _save(world, "Kesilgandan keyin", answered) == "ok"
 
 
+async def test_kesildi_from_an_older_page_marks_nothing(world):
+    Session, user, project_id, stamp = world
+    assert await _save(world, "Telefonda", stamp) == "ok"
+    async with Session() as db:
+        with pytest.raises(HTTPException) as refused:
+            await mebel.cut_project(project_id, CutIn(expected_updated_at=stamp), user, db)
+        assert refused.value.status_code == 409
+        await db.rollback()
+    row = await _stored(Session, project_id)
+    assert row.cut_at is None
+    async with Session() as db:
+        await mebel.cut_project(project_id, CutIn(expected_updated_at=row.updated_at), user, db)
+        await db.commit()
+    assert (await _stored(Session, project_id)).cut_at is not None
+
+
 # --- the guest cleanup -------------------------------------------------------------------------
 
 NOW = datetime(2026, 12, 31, 4, 0, tzinfo=timezone.utc)

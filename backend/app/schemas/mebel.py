@@ -275,6 +275,8 @@ class CutIn(BaseModel):
     """What "Kesildi" moves: the store offcuts the layout cut from, and the offcuts it leaves."""
     used: list[uuid.UUID] = Field(default_factory=list, max_length=MAX_OFFCUTS)
     produced: list[OffcutIn] = Field(default_factory=list, max_length=MAX_OFFCUTS)
+    # The `updated_at` of the copy the layout was made from; as in ProjectIn.
+    expected_updated_at: datetime | None = None
 
 
 class PriceBookData(BaseModel):

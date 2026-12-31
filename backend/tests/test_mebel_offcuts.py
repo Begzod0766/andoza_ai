@@ -6,6 +6,8 @@ stubbed, as in test_mebel.py.
 import uuid
 from datetime import datetime, timezone
 
+import pytest
+
 from app.models.furniture_project import FurnitureProject
 from app.models.mebel_offcut import MebelOffcut
 from tests.test_mebel import _Result, _as, _data, _db, _project, _user, client  # noqa: F401
@@ -88,6 +90,30 @@ def test_cut_twice_is_409(client):
     project = _project(user.id, cut_at=datetime.now(timezone.utc))
     _as(user, _db(_Result(one=project)))
     assert client.post(f"/api/v1/mebel/projects/{project.id}/cut", json={"used": [], "produced": []}).status_code == 409
+
+
+STORED = datetime(2026, 12, 29, 9, 30, 15, 123456, tzinfo=timezone.utc)
+
+
+@pytest.mark.parametrize("stamp,answer", [
+    ("2026-12-29T09:30:15.123455Z", 409),   # changed on another device since the page read it
+    ("2026-12-29T14:30:15.123456+05:00", 200),
+    (None, 200),                            # a page opened before this sends no stamp
+])
+def test_cut_is_of_the_version_on_the_page(client, stamp, answer):
+    """An older page marked the other device's version as cut (review 2026-12-31, saver-3)."""
+    user = _user()
+    project = _project(user.id, updated_at=STORED)
+    used = _offcut(user.id)
+    db = _db(_Result(one=project), _Result(many=[used]), _Result(one=1))
+    _as(user, db)
+    body = {"used": [str(used.id)], "produced": [_body()], **({"expected_updated_at": stamp} if stamp else {})}
+    r = client.post(f"/api/v1/mebel/projects/{project.id}/cut", json=body)
+    assert r.status_code == answer, r.text
+    if answer == 409:
+        assert project.cut_at is None
+        db.delete.assert_not_awaited()
+        db.add.assert_not_called()
 
 
 def test_offcuts_survive_their_project():
