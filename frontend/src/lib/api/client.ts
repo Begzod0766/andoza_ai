@@ -76,8 +76,14 @@ async function errorOf(response: Response): Promise<ApiError> {
   return new ApiError(errorBody || `HTTP ${response.status}`, response.status);
 }
 
+let toSignIn = false;
+/** True while the page is being sent to /login for a session that ran out. Chrome asks "Leave site?"
+ *  inside that very assignment, and a page has nothing to ask then. */
+export const openingSignIn = () => toSignIn;
+
 function handleUnauthorized(): never {
-  window.location.href = "/login";
+  toSignIn = true;
+  try { window.location.href = "/login"; } finally { toSignIn = false; }
   throw new Error("Unauthorized");
 }
 

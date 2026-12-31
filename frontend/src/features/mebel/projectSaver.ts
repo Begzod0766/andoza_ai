@@ -1,5 +1,5 @@
 import { getMebelProject, MebelChangedError, saveMebelProject, type MebelProject } from "@/lib/api";
-import { ApiError } from "@/lib/api/client";
+import { ApiError, openingSignIn } from "@/lib/api/client";
 import type { FurnitureProject } from "@/features/mebel/engine";
 import { sameProject, savedName } from "./openProject";
 import { clearMebelDraft, readMebelDraft, writeMebelDraft } from "./projectDraft";
@@ -44,6 +44,9 @@ export interface ProjectSaver {
   atRisk(): boolean;
   /** Whether the unsaved edits are kept on this device. */
   keptOnDevice(): boolean;
+  /** The edits of an earlier page's draft (`writer`) are this page's now: it goes once they are kept
+   *  here, or saved. */
+  takeOver(writer: string): void;
   /** The page opened / went away. Going away saves what waits; nothing is retried after that. */
   start(): void;
   stop(): void;
@@ -106,7 +109,10 @@ export function createProjectSaver({ id, userId, copy, onSaved, onLeftUnsaved }:
   let failures = 0;
   let rebases = 0;
   let signedOut = false;
+  /** The newest edit was written to this page's draft. */
   let kept = false;
+  /** The draft the edits were restored from. */
+  let restoredFrom: string | null = null;
   let open = false;
   /** The page went away with the failure on show: the person knows. */
   let leftKnowing = false;
@@ -134,13 +140,18 @@ export function createProjectSaver({ id, userId, copy, onSaved, onLeftUnsaved }:
   const keepDraft = () => {
     if (!shown || !userId) return;
     // After the page is gone a draft is only brought up to date: a sign-out may have removed it.
-    if (!open && !readMebelDraft(userId, id)) return;
+    if (!open && !readMebelDraft(userId, id, writer)) return;
     kept = writeMebelDraft({
       userId, projectId: id, name: shown.project.name, data: shown.project,
       baseUpdatedAt: version, editedAt: Date.now(), writer,
     });
+    if (kept) forgetRestored();
   };
-  const dropDraft = () => { kept = false; clearMebelDraft(userId, id, writer); };
+  const forgetRestored = () => {
+    if (restoredFrom) clearMebelDraft(userId, id, restoredFrom);
+    restoredFrom = null;
+  };
+  const dropDraft = () => { kept = false; clearMebelDraft(userId, id, writer); forgetRestored(); };
 
   /** The server holds `content` at `v`; an edit made since still waits. */
   function landed(v: string | null | undefined, content: { name: string; data: FurnitureProject }, sent: FurnitureProject) {
@@ -290,8 +301,10 @@ export function createProjectSaver({ id, userId, copy, onSaved, onLeftUnsaved }:
       if (next.updated_at && next.data && sameProject(next, held)) version = next.updated_at;
     },
     // A session that ran out is on its way to the sign-in page: nothing to ask there.
-    atRisk: () => !signedOut && !["saved", "saving", "gone"].includes(state()),
-    keptOnDevice: () => kept,
+    atRisk: () => !signedOut && !openingSignIn() && !["saved", "saving", "gone"].includes(state()),
+    // Looked up, not remembered: a sign-out or another tab may have removed it.
+    keptOnDevice: () => kept && readMebelDraft(userId, id, writer) !== null,
+    takeOver(from) { restoredFrom = from; },
     start() {
       if (open) return;
       open = true;

@@ -113,7 +113,7 @@ def test_what_the_website_sends_is_stored_as_it_is(client):
 
 @pytest.mark.parametrize("defaults", [
     {"sheet": None}, {"edge": None}, {"board": None}, {"back": None}, {"facade": None},
-    {"edge": {"visible": None, "hidden": FULL["edge"]["hidden"]}}, {"edge": {"visible": FULL["edge"]["visible"]}},
+    {"edge": {"visible": None, "hidden": FULL["edge"]["hidden"]}},
     {"edge": []}, {"board": "18"},
     {"board": {"materialId": None, "thickness": None}}, {"facade": {**FULL["facade"], "gap": None}},
     {"back": {**FULL["back"], "grooveDepth": "8"}},
@@ -124,7 +124,15 @@ def test_refuses_a_setting_that_breaks_the_page(client, defaults):
     assert r.status_code == 422, (defaults, stored)
 
 
-@pytest.mark.parametrize("bad", [float("nan"), float("inf"), float("-inf")])
+def test_one_edge_band_may_be_left_out(client):
+    """A cabinet's own settings name only what differs; the editor puts the rest in."""
+    one = {"edge": {"visible": FULL["edge"]["visible"]}}
+    assert _post(client, _data(overrides=one))[0].status_code == 201
+    assert _post(client, _with(**one))[0].status_code == 201
+
+
+# 10**400 is a JSON number the page reads as Infinity
+@pytest.mark.parametrize("bad", [float("nan"), float("inf"), float("-inf"), 10**400])
 def test_refuses_a_number_that_is_not_one_wherever_it_is(client, bad):
     for data in (_with(kerf=bad), _with(yangi_sozlama={"ichida": [bad]}), _data(position={"x": bad, "z": 0})):
         r, _ = _post(client, data)

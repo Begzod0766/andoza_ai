@@ -246,6 +246,33 @@ describe('unsaved work', () => {
 })
 
 describe('two devices', () => {
+  // The question opens by itself, maybe under someone still typing: Enter must not drop their edits.
+  it('the question does not put the focus on an answer', async () => {
+    open()
+    await width()
+    server.editElsewhere('p1', (p) => { p.cabinets[0].height = 900 })
+    await setWidth(700)
+    await tick(1500)
+    const ask = await screen.findByRole('dialog', { name: t('mebel.sync.conflict_title') })
+    await waitFor(() => expect(ask).toHaveFocus())
+  })
+
+  it('a draft older than the server copy offers the server copy first', async () => {
+    open()
+    await width()
+    server.offline = true
+    await setWidth(700)
+    await tick(1500)
+    app.unmount()
+    server.offline = false
+    server.editElsewhere('p1', (p) => { p.cabinets[0].height = 900 })
+    client.clear()
+    open()
+    const ask = await screen.findByRole('dialog', { name: t('mebel.sync.draft_title_changed') })
+    expect(within(ask).getAllByRole('button').map((b) => b.textContent)).toEqual([t('mebel.sync.draft_discard'), t('mebel.sync.draft_restore')])
+    await waitFor(() => expect(ask).toHaveFocus())
+  })
+
   it('a save over someone else\'s newer copy is stopped, and the person chooses theirs', async () => {
     open()
     await width()

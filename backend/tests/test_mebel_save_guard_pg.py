@@ -119,6 +119,27 @@ async def test_the_workshop_link_is_not_an_edit(world):
     assert await _save(world, "Yorliqdan keyin", stamp) == "ok"
 
 
+async def test_revoking_the_link_during_a_save_does_not_bring_the_old_stamp_back(world):
+    Session, user, project_id, stamp = world
+    async with Session() as db:
+        await mebel.create_workshop_link(project_id, user, db)
+        await db.commit()
+    wrote = asyncio.Event()
+
+    async def revoke() -> None:
+        await wrote.wait()
+        async with Session() as db:
+            await mebel.revoke_workshop_link(project_id, user, db)
+            await db.commit()
+
+    saved, _ = await asyncio.wait_for(asyncio.gather(
+        _save(world, "Yangi", stamp, started=wrote, hold_s=0.5), revoke()), timeout=20)
+    row = await _stored(Session, project_id)
+    assert (saved, row.name, row.workshop_token) == ("ok", "Yangi", None)
+    assert row.updated_at > stamp
+    assert await _save(world, "Eski nusxadan", stamp) == "409"
+
+
 async def test_kesildi_answers_with_the_stamp_the_next_save_needs(world):
     Session, user, project_id, stamp = world
     async with Session() as db:

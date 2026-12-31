@@ -3,7 +3,7 @@ import { newProject, type FurnitureProject } from '@/features/mebel/engine'
 import { FakeMebelServer } from '@/pages/mebel/fakeMebelServer'
 import { getMebelProject } from '@/lib/api'
 import { createProjectSaver, saveSettled, type ProjectSaver } from '../projectSaver'
-import { clearMebelDrafts, readMebelDraft } from '../projectDraft'
+import { clearMebelDrafts, readMebelDraft, readMebelDrafts, writeMebelDraft } from '../projectDraft'
 
 let server: FakeMebelServer
 let saver: ProjectSaver
@@ -280,5 +280,54 @@ describe('projectSaver', () => {
     expect(guest.keptOnDevice()).toBe(false)
     expect(await guest.saveNow()).toBe(true)
     guest.stop()
+  })
+
+  describe('the project open in a second tab', () => {
+    let second: ProjectSaver
+    beforeEach(async () => {
+      second = createProjectSaver({ id: 'p1', userId: 'u1', copy: await getMebelProject('p1'), onSaved: () => {} })
+      second.start()
+    })
+    afterEach(() => second.stop())
+
+    it('its save does not take this one\'s unsaved edits off the device', async () => {
+      saver.edit(wide(10), false)
+      second.edit(wide(650), true)
+      await tick(1100)
+      expect(server.width('p1')).toBe(650)
+      expect(saver.keptOnDevice()).toBe(true)
+      expect(readMebelDraft('u1', 'p1')?.data.cabinets[0].width).toBe(10)
+    })
+
+    it('a slow save landing after the project was opened again leaves the new page\'s edits alone', async () => {
+      let release = () => {}
+      server.intercept = (m) => m === 'PUT' && puts() === 1 ? new Promise((r) => { release = () => r(undefined) }) : undefined
+      saver.edit(wide(700), true)
+      await tick(1000)
+      saver.edit(wide(710), true)
+      saver.stop()
+      second.edit(wide(20), false)
+      release()
+      await tick(10)
+      expect(server.width('p1')).toBe(710)
+      expect(readMebelDraft('u1', 'p1')?.data.cabinets[0].width).toBe(20)
+    })
+  })
+
+  it('edits whose draft was removed are not called kept', () => {
+    saver.edit(wide(10), false)
+    expect(saver.keptOnDevice()).toBe(true)
+    clearMebelDrafts()
+    expect(saver.keptOnDevice()).toBe(false)
+  })
+
+  it('restored edits have one draft: the page that restored them keeps it', async () => {
+    writeMebelDraft({ userId: 'u1', projectId: 'p1', name: 'Oshxona', data: wide(10), baseUpdatedAt: null, editedAt: 1, writer: 'gone' })
+    saver.takeOver('gone')
+    expect(readMebelDrafts('u1', 'p1')).toHaveLength(1)
+    saver.edit(wide(700), true)
+    expect(readMebelDrafts('u1', 'p1').map((d) => d.data.cabinets[0].width)).toEqual([700])
+    await tick(1100)
+    expect(readMebelDrafts('u1', 'p1')).toEqual([])
   })
 })

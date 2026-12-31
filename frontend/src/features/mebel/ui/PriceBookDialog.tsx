@@ -48,7 +48,7 @@ export function PriceBookDialog({
       <span className="min-w-0 flex-1 truncate">{label}</span>
       {/* text, not a number field: that one reads "650.000" as 650 */}
       <span className="w-32 shrink-0">
-        <PriceInput themed inputSize="sm" className="rounded-xl text-right" value={value == null ? "" : String(value)} placeholder={hint}
+        <PriceInput themed inputSize="sm" className="rounded-xl bg-card text-right focus:bg-card" value={value == null ? "" : String(value)} placeholder={hint}
           onValueChange={(v) => onChange(v === "" ? null : Number(v))} />
       </span>
     </label>

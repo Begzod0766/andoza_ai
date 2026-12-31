@@ -9,7 +9,7 @@ const stay = () => {};
 
 /**
  * Which copy of the project is kept, asked twice at most: when it was saved elsewhere while open here
- * (`conflict`), and when it opens with edits on this device that never reached the server (`draft`).
+ * (`conflict`), and when it opens with edits on this device the server did not confirm (`draft`).
  * Neither closes on Escape or a tap outside: each answer drops one of the copies.
  */
 export function CopyDialogs({ conflict, onTheirs, onMine, draft, onRestore, onDiscard }: {
@@ -24,20 +24,22 @@ export function CopyDialogs({ conflict, onTheirs, onMine, draft, onRestore, onDi
   const { t } = useTranslation();
   return (
     <>
-      <Dialog open={conflict} onOpenChange={stay} hideClose className="max-w-sm"
+      <Dialog open={conflict} onOpenChange={stay} hideClose focusSelf className="max-w-sm"
         title={t("mebel.sync.conflict_title")} description={t("mebel.sync.conflict_text")}>
         <div className="flex flex-col gap-2">
           <Button onClick={onTheirs}>{t("mebel.sync.conflict_theirs")}</Button>
           <Button variant="soft" onClick={onMine}>{t("mebel.sync.conflict_mine")}</Button>
         </div>
       </Dialog>
-      <Dialog open={!conflict && draft != null} onOpenChange={stay} hideClose className="max-w-sm"
-        title={t("mebel.sync.draft_title")}
+      <Dialog open={!conflict && draft != null} onOpenChange={stay} hideClose focusSelf className="max-w-sm"
+        title={t(draft?.changedSince ? "mebel.sync.draft_title_changed" : "mebel.sync.draft_title")}
         description={draft ? t(draft.changedSince ? "mebel.sync.draft_text_changed" : "mebel.sync.draft_text",
           { time: shortDateTime(new Date(draft.editedAt).toISOString()) }) : undefined}>
+        {/* The server's copy first when it is the newer one. */}
         <div className="flex flex-col gap-2">
-          <Button onClick={onRestore}>{t("mebel.sync.draft_restore")}</Button>
-          <Button variant="soft" onClick={onDiscard}>{t("mebel.sync.draft_discard")}</Button>
+          {draft?.changedSince && <Button onClick={onDiscard}>{t("mebel.sync.draft_discard")}</Button>}
+          <Button variant={draft?.changedSince ? "soft" : "primary"} onClick={onRestore}>{t("mebel.sync.draft_restore")}</Button>
+          {!draft?.changedSince && <Button variant="soft" onClick={onDiscard}>{t("mebel.sync.draft_discard")}</Button>}
         </div>
       </Dialog>
     </>

@@ -137,14 +137,15 @@ describe('MebelListPage', () => {
 
   it('Nusxa olish copies the project under "(nusxa)" and opens the copy', async () => {
     vi.mocked(api.listMebelProjects).mockResolvedValue([summary()] as never)
-    vi.mocked(api.getMebelProject).mockResolvedValue({ id: 'p1', name: 'Oshxona', data: { cabinets: [1, 2] } } as never)
+    const { cabinets } = newProject('Oshxona')
+    vi.mocked(api.getMebelProject).mockResolvedValue({ id: 'p1', name: 'Oshxona', data: { ...newProject('Oshxona'), cabinets } } as never)
     vi.mocked(api.createMebelProject).mockResolvedValue({ id: 'copy1', name: 'x', data: {} } as never)
     mount()
     await screen.findByText('Oshxona')
     fireEvent.click(screen.getByRole('button', { name: i18n.t('mebel.list.actions') }))
     fireEvent.click(screen.getByRole('menuitem', { name: 'Nusxa olish' }))
     await waitFor(() => expect(screen.getByText('opened copy1')).toBeInTheDocument())
-    expect(vi.mocked(api.createMebelProject)).toHaveBeenCalledWith('Oshxona (nusxa)', expect.objectContaining({ cabinets: [1, 2], name: 'Oshxona (nusxa)' }))
+    expect(vi.mocked(api.createMebelProject)).toHaveBeenCalledWith('Oshxona (nusxa)', expect.objectContaining({ cabinets, name: 'Oshxona (nusxa)' }))
   })
 
   it('a copy that cannot load the source says so and creates nothing', async () => {
@@ -253,5 +254,18 @@ describe('MebelListPage', () => {
     fireEvent.click(await screen.findByRole('button', { name: i18n.t('mebel.delete') }))
     await waitFor(() => expect(readMebelDraft('u1', 'p1')).toBeNull())
     useAuthStore.setState({ user: null })
+  })
+
+  it('a project saved with a broken setting can be copied', async () => {
+    const p = newProject('Oshxona')
+    vi.mocked(api.listMebelProjects).mockResolvedValue([summary()] as never)
+    vi.mocked(api.getMebelProject).mockResolvedValue({ id: 'p1', name: 'Oshxona', data: { ...p, defaults: { ...p.defaults, sheet: null } } } as never)
+    vi.mocked(api.createMebelProject).mockResolvedValue({ id: 'c', name: 'x', data: {} } as never)
+    mount()
+    await screen.findByText('Oshxona')
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('mebel.list.actions') }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Nusxa olish' }))
+    await waitFor(() => expect(api.createMebelProject).toHaveBeenCalled())
+    expect(vi.mocked(api.createMebelProject).mock.calls[0][1].defaults.sheet).toEqual(p.defaults.sheet)
   })
 })

@@ -11,7 +11,7 @@ import { computeProject, EMPTY_PRICE_BOOK } from "@/features/mebel/engine";
 import type { CatalogPrices, FurnitureProject, Result, StockPiece } from "@/features/mebel/engine";
 import type { CatalogOptions } from "./ui/ParamsPanel";
 import { openProject, sameProject, savedName } from "./openProject";
-import { clearMebelDraft, readMebelDraft, type MebelDraft } from "./projectDraft";
+import { clearMebelDraft, readMebelDrafts, type MebelDraft } from "./projectDraft";
 import { createProjectSaver, saveSettled, type ProjectSaver } from "./projectSaver";
 
 export const CATALOG_CATEGORIES = ["ldsp", "hdf", "kromka", "mdf"] as const;
@@ -109,9 +109,13 @@ export function useMebelProject(id: string) {
     });
     let opened: FurnitureProject | null = null;
     try { opened = openProject(copy.name, copy.data); } catch { /* damaged: the page says so */ }
-    const kept = opened && readMebelDraft(userId, id);
-    if (kept && sameProject(kept, copy)) clearMebelDraft(userId, id);
-    else if (kept) setDraft(kept);
+    // One the server has after all (its answer was lost) is not offered.
+    const [left] = (opened ? readMebelDrafts(userId, id) : []).filter((d) => {
+      const known = sameProject(d, copy);
+      if (known) clearMebelDraft(userId, id, d.writer);
+      return !known;
+    });
+    if (left) setDraft(left);
     setProjectState(opened);
     setSaver(made);
   }, [copy, saver, id, queryClient]);
@@ -196,11 +200,14 @@ export function useMebelProject(id: string) {
     /** Edits left on this device by an earlier visit, to restore or drop. */
     draft: draft && { editedAt: draft.editedAt, changedSince: draft.baseUpdatedAt !== (copy?.updated_at ?? null) },
     restoreDraft: () => {
-      if (draft) show(draft.name, draft.data, true);
+      if (draft) {
+        saver?.takeOver(draft.writer);
+        show(draft.name, draft.data, true);
+      }
       setDraft(null);
     },
     discardDraft: () => {
-      clearMebelDraft(draft?.userId, id);
+      if (draft) clearMebelDraft(draft.userId, id, draft.writer);
       setDraft(null);
     },
     offcutCount: stock.length,

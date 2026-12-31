@@ -162,10 +162,11 @@ async def create_workshop_link(project_id: uuid_module.UUID, current_user: Annot
 @router.delete("/projects/{project_id}/workshop-link", status_code=status.HTTP_204_NO_CONTENT,
                summary="Revoke the workshop token: printed labels stop opening the project")
 async def revoke_workshop_link(project_id: uuid_module.UUID, current_user: CurrentUser, db: DbSession) -> Response:
-    row = await _own_project(db, current_user, project_id)
+    row = await _own_project(db, current_user, project_id, for_update=True)
     if row.workshop_token:
         row.workshop_token = None
-        flag_modified(row, "updated_at")  # kept as it was, as in create_workshop_link
+        flag_modified(row, "updated_at")  # kept as it was, as in create_workshop_link; the lock above
+        # keeps a save from landing in between, whose stamp this would turn back
         await db.flush()
         log.info("mebel_workshop_link_revoked", project_id=str(project_id))
     return Response(status_code=status.HTTP_204_NO_CONTENT)

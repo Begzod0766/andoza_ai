@@ -27,12 +27,17 @@ LIMITS_BY_TYPE: dict[str, dict[str, tuple[int, int]]] = {
 
 
 def _is_number(value: Any) -> bool:
-    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+    if not isinstance(value, (int, float)) or isinstance(value, bool):
+        return False
+    try:
+        return math.isfinite(value)
+    except OverflowError:  # an integer past what the page can hold: it reads Infinity there
+        return False
 
 
 def _check_finite(value: Any) -> None:
     """Python reads NaN and Infinity in a request body; neither is JSON, and no size is one."""
-    if isinstance(value, float) and not math.isfinite(value):
+    if isinstance(value, (int, float)) and not isinstance(value, bool) and not _is_number(value):
         raise ValueError("a number must be finite")
     if isinstance(value, dict):
         for v in value.values():
@@ -72,7 +77,8 @@ def _check_settings(settings: Any) -> Any:
     if "edge" in settings:
         _check_numbers("edge", settings["edge"], ())
         for band in ("visible", "hidden"):
-            _check_numbers(f"edge.{band}", settings["edge"].get(band), _BAND_NUMBERS)
+            if band in settings["edge"]:
+                _check_numbers(f"edge.{band}", settings["edge"][band], _BAND_NUMBERS)
     if "sheet" in settings and settings["sheet"] is None:
         raise ValueError("sheet must be an object")
     return settings

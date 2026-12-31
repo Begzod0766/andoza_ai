@@ -7,6 +7,7 @@ import { newProject } from "@/features/mebel/engine";
 import { Button } from "@/components/ui/Button";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import { useToast } from "@/components/ui/Toast";
+import { openProject } from "@/features/mebel/openProject";
 import { clearMebelDraft } from "@/features/mebel/projectDraft";
 import { useAuthStore } from "@/store/authStore";
 import { ProjectCard } from "@/features/mebel/ui/ProjectCard";
@@ -67,7 +68,7 @@ export default function MebelListPage() {
     mutationFn: async (p: MebelProjectSummary) => {
       const source = await getMebelProject(p.id);
       const name = copyName(p.name, (base) => t("mebel.list.copy_name", { name: base }), new Set((projects ?? []).map((x) => x.name)));
-      return createMebelProject(name, { ...source.data, name });
+      return createMebelProject(name, openProject(name, source.data));
     },
     onMutate: () => setCopyFailed(false),
     onSuccess: (p) => {

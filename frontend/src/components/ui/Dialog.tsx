@@ -19,6 +19,9 @@ interface DialogProps {
   /** No ✕: a question that must be answered with one of its own buttons. */
   swipeToClose?: boolean
   hideClose?: boolean
+  /** Opens with the focus on the dialog itself, not on its first button: for a question that comes up
+   *  by itself, where an Enter meant for the page behind would answer it. */
+  focusSelf?: boolean
 }
 
 // ─── Component ────────────────────────────────────────────────────────────────
@@ -34,7 +37,7 @@ interface DialogProps {
  * </Dialog>
  * ```
  */
-export function Dialog({ open, onOpenChange, title, description, children, className, themed = true, hideClose = false, swipeToClose = false }: DialogProps) {
+export function Dialog({ open, onOpenChange, title, description, children, className, themed = true, hideClose = false, swipeToClose = false, focusSelf = false }: DialogProps) {
   const swipe = useDismissSwipe(() => onOpenChange(false))
   const { t } = useTranslation()
   return (
@@ -45,6 +48,7 @@ export function Dialog({ open, onOpenChange, title, description, children, class
             were drawn on top of the confirm for cutting a neighbour. */}
         <RadixDialog.Overlay className="fixed inset-0 z-[400] bg-black/40" />
         <RadixDialog.Content
+          onOpenAutoFocus={focusSelf ? (e) => { e.preventDefault(); (e.currentTarget as HTMLElement).focus() } : undefined}
           className={cn(
             'fixed left-1/2 top-1/2 z-[410] w-[calc(100vw-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2',
             themed ? 'rounded-3xl border border-line bg-card text-ink shadow-panel' : 'rounded-2xl bg-white border border-neutral-200 shadow-lg',
