@@ -38,6 +38,16 @@ function crossings(parts: Part[], d: ConstructionDefaults): string[] {
   return bad
 }
 
+/** Less than 1 mm of board between a hole in a face and one in an end: their axes cross at a right angle. */
+function faceMeetsEnd(p: Part, a: Hole, b: Hole): boolean {
+  const [f, e] = a.face === 'A' || a.face === 'B' ? [a, b] : [b, a]
+  const rf = f.diameter / 2, re = e.diameter / 2
+  const fromEnd = e.face === startEnd(p.role) ? f.u : p.finished.length - f.u
+  // `v` of an end hole is counted from face A
+  const fromFace = f.face === 'A' ? e.v : p.thickness - e.v
+  return Math.abs(f.v - e.u) - rf - re < 1 && fromEnd - rf - e.depth < 1 && fromFace - re - depthOf(f, p) < 1
+}
+
 function holeFaults(p: Part, noRoom: boolean): string[] {
   const bad: string[] = []
   const hs = p.holes ?? []
@@ -57,7 +67,10 @@ function holeFaults(p: Part, noRoom: boolean): string[] {
     for (let j = i + 1; j < hs.length; j++) {
       const a = hs[i], b = hs[j]
       const flat = (h: Hole) => h.face === 'A' || h.face === 'B'
-      if (flat(a) !== flat(b)) continue
+      if (flat(a) !== flat(b)) {
+        if (faceMeetsEnd(p, a, b)) bad.push(`${p.id} ${p.role}: ${a.kind}@${a.u},${a.v} × ${b.kind}@${b.face} ${b.u},${b.v}`)
+        continue
+      }
       // holes from opposite faces, or opposite ends, meet only when together they go through
       if (a.face !== b.face && depthOf(a, p) + depthOf(b, p) < (flat(a) ? p.thickness : length)) continue
       // the page has said these hinges have no place
@@ -119,6 +132,9 @@ function faults(cab: CabinetSpec, d: ConstructionDefaults, parts: Part[], warned
   const bottoms = parts.filter((p) => p.role === 'drawer_bottom')
   const floor = parts.find((p) => p.role === 'bottom')!
   if (bottoms.length && Math.min(...bottoms.map((p) => lo(p, 'y'))) - hi(floor, 'y') < 10 - 1e-6) bad.push('the lowest drawer drags')
+  // a 50 mm confirmat goes through the box side and on into the end piece: two, tip to tip, must fit in it
+  const end = parts.find((p) => p.role === 'drawer_end')
+  if (end && end.finished.length < 2 * (50 - end.thickness) && !warned.includes('drawer_narrow')) bad.push(`screws meet in a ${end.finished.length} mm box end`)
   // a hinge plate, 50 mm high, clears every shelf unless the page says it cannot
   if (!warned.includes('hinge_shelf')) {
     const side = parts.find((p) => p.role === 'side_left')!

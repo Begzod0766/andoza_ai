@@ -25,6 +25,16 @@ function confirmatSpots(front: number, back: number): number[] {
   return d > 400 ? [front + 50, front + d / 2, back - 50] : [front + 50, back - 50]
 }
 
+/** What a confirmat up through the bottom keeps from a slide's screw, centre to centre. */
+const SLIDE_CLEAR = 10
+
+/** Each spot moved just enough to stand clear of every screw in `taken`. */
+function clearOf(spots: number[], taken: number[]): number[] {
+  const free = (v: number) => taken.every((s) => Math.abs(v - s) >= SLIDE_CLEAR)
+  return spots.map((v) => [v, ...taken.flatMap((s) => [s - SLIDE_CLEAR, s + SLIDE_CLEAR]).filter(free)]
+    .sort((a, b) => Math.abs(a - v) - Math.abs(b - v)).find(free) ?? v)
+}
+
 /** The parts of every cabinet with their holes added; MDF doors are not parts, so not drilled. */
 export function drillParts(parts: Part[], cabinets: CabinetSpec[], settings: (cabinetId: string) => ConstructionDefaults): Part[] {
   const holes = new Map<string, Hole[]>(parts.map((p) => [p.id, []]))
@@ -40,6 +50,13 @@ export function drillParts(parts: Part[], cabinets: CabinetSpec[], settings: (ca
     const front = hi(left, 'z')
     const vOf = (z: number) => front - z
 
+    // Slides: three pilot holes along each drawer box's slide line, on both sides.
+    const slides = own.filter((p) => p.role === 'drawer_side').filter((_, i) => i % 2 === 0).flatMap((box) => {
+      const v0 = vOf(hi(box, 'z'))
+      const Ls = box.finished.length
+      return [v0 + SLIDE.setback, v0 + Ls / 2, v0 + Ls - SLIDE.setback].map((v) => ({ u: lo(box, 'y') + SLIDE.above - sideY1, v }))
+    })
+
     // Bottom, top panel and rails: confirmats through the sides, or up through the bottom under them.
     for (const panel of own.filter((p) => ['bottom', 'top', 'rail_front', 'rail_back'].includes(p.role))) {
       const pf = vOf(hi(panel, 'z'))
@@ -53,9 +70,11 @@ export function drillParts(parts: Part[], cabinets: CabinetSpec[], settings: (ca
           for (const v of spots) add(panel, { kind: 'confirmat_edge', face, u: v - pf, v: panel.thickness / 2, ...confirmatEdge(panel.finished.length) })
         }
       } else {
+        // the pilots run up the sides, past the lowest drawer's slide
+        const low = slides.filter((s) => s.u < CONFIRMAT_EDGE.depth + SLIDE_CLEAR).map((s) => s.v)
         for (const side of sides) {
           const u = side.placement.x - lo(panel, 'x')
-          for (const v of spots) {
+          for (const v of clearOf(spots, low)) {
             add(panel, { kind: 'confirmat', face: 'B', u, v: v - pf, ...CONFIRMAT })
             // into the side's lower end
             add(side, { kind: 'confirmat_edge', face: startEnd(side.role), u: v, v: side.thickness / 2, ...CONFIRMAT_EDGE })
@@ -111,17 +130,8 @@ export function drillParts(parts: Part[], cabinets: CabinetSpec[], settings: (ca
       }
     }
 
-    // Slides: three pilot holes along each drawer box's slide line, on both sides.
-    const boxSides = own.filter((p) => p.role === 'drawer_side')
-    for (let i = 0; i < boxSides.length; i += 2) {
-      const box = boxSides[i]
-      const Ls = box.finished.length
-      const v0 = vOf(hi(box, 'z'))
-      for (const side of sides) {
-        for (const v of [v0 + SLIDE.setback, v0 + Ls / 2, v0 + Ls - SLIDE.setback]) {
-          add(side, { kind: 'slide', face: 'A', u: lo(box, 'y') + SLIDE.above - sideY1, v, diameter: SLIDE.diameter, depth: SLIDE.depth })
-        }
-      }
+    for (const { u, v } of slides) {
+      for (const side of sides) add(side, { kind: 'slide', face: 'A', u, v, diameter: SLIDE.diameter, depth: SLIDE.depth })
     }
   }
   return parts.map((p) => ({ ...p, holes: holes.get(p.id) ?? [] }))

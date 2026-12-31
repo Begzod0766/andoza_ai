@@ -4,7 +4,7 @@ import i18n from "@/i18n";
 import { getCatalogMaterials, getPublicMebelProject } from "@/lib/api";
 import { ApiError } from "@/lib/api/client";
 import { computeProject, EMPTY_PRICE_BOOK, normalizeProject } from "@/features/mebel/engine";
-import type { FurnitureProject, Part, Result } from "@/features/mebel/engine";
+import type { CatalogPrices, FurnitureProject, Part, Result } from "@/features/mebel/engine";
 import { CATALOG_CATEGORIES } from "./useMebelProject";
 
 export type WorkshopStatus = "loading" | "gone" | "error" | "broken" | "ready";
@@ -45,10 +45,10 @@ export function useWorkshopProject(token: string): WorkshopProject {
     })),
   });
   const catalogKey = catalogQueries.map((q) => q.dataUpdatedAt).join("|");
-  const names = useMemo(() => {
-    const out: Record<string, string> = {};
+  const catalog = useMemo(() => {
+    const out: CatalogPrices = {};
     for (const q of catalogQueries) {
-      for (const m of q.data ?? []) out[m.id] = m.store_name ? `${m.name_uz} · ${m.store_name}` : m.name_uz;
+      for (const m of q.data ?? []) out[m.id] = { name: m.store_name ? `${m.name_uz} · ${m.store_name}` : m.name_uz, price: m.price_uzs };
     }
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps -- catalogKey stands for the lists
@@ -58,16 +58,16 @@ export function useWorkshopProject(token: string): WorkshopProject {
     if (!query.data) return null;
     try {
       const project = normalizeProject({ ...query.data.data, name: query.data.name });
-      const result = computeProject(project, EMPTY_PRICE_BOOK, {}, []);
+      const result = computeProject(project, EMPTY_PRICE_BOOK, catalog, []);
       return result.errors.length > 0 ? "bad" : { project, result };
     } catch {
       // A stored project the engine cannot read (missing keys, wrong shapes).
       return "bad";
     }
-  }, [query.data]);
+  }, [query.data, catalog]);
 
   const materialName = (p: Part) =>
-    (p.materialId ? names[p.materialId] : undefined) ?? i18n.t(`mebel.material.${p.material}`);
+    (p.materialId ? catalog[p.materialId]?.name : undefined) ?? i18n.t(`mebel.material.${p.material}`);
   const retry = () => void query.refetch();
 
   if (query.isPending || (query.isFetching && !query.data)) return { status: "loading", materialName, retry };

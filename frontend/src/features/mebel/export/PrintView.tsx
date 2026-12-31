@@ -1,7 +1,7 @@
 import type React from "react";
 import { useTranslation } from "react-i18next";
 import type { Part, Result } from "@/features/mebel/engine";
-import { partFingerprint } from "./labels";
+import { materialKey, partFingerprint } from "./labels";
 import { CutListTable } from "@/features/mebel/ui/CutListTable";
 import { EdgeTable } from "@/features/mebel/ui/EdgeTable";
 import { BomPanel } from "@/features/mebel/ui/BomPanel";
@@ -34,7 +34,7 @@ function drillPages(parts: Part[]): Part[][] {
   for (const p of parts) {
     if (!p.holes?.length) continue;
     const inBox = p.role === "drawer_side" || p.role === "drawer_end";
-    const key = inBox ? `${p.role}|${partFingerprint(p, p.materialId ?? p.material)}` : p.id;
+    const key = inBox ? `${p.role}|${partFingerprint(p, materialKey(p))}` : p.id;
     pages.set(key, [...(pages.get(key) ?? []), p]);
   }
   return [...pages.values()];
@@ -92,6 +92,9 @@ export function PrintView({
             <section key={`${n.material}|${n.materialId}|${n.thickness}|${i}`} data-testid="print-sheet"
               style={{ breakBefore: "page" }} className="flex flex-col gap-3">
               <h2 className="text-lg font-bold">{`${board} ${formatMm(n.thickness)} ${t("mebel.mm")} — ${label}`}</h2>
+              {n.sheetGuessed && !s.stockId && (
+                <p className="border-2 border-black p-2 text-sm font-bold">{t("mebel.nest.sheet_guessed", { l: n.sheet.length, w: n.sheet.width })}</p>
+              )}
               <SheetDrawing sheet={n.sheet} material={n.material} nested={s} trim={trim} showCuts print
                 selectedPartId={null} onSelect={() => {}} label={label} />
               <div className="flex gap-8 text-sm">
@@ -107,7 +110,7 @@ export function PrintView({
                     {s.placements.map((p) => (
                       <tr key={p.partId}>
                         <td className="border border-black px-2 py-1">{p.partId}</td>
-                        <td className="border border-black px-2 py-1 text-right tabular-nums">{`${p.length}×${p.width}`}</td>
+                        <td className="border border-black px-2 py-1 text-right tabular-nums">{`${formatMm(p.length)}×${formatMm(p.width)}`}</td>
                         <td className="border border-black px-2 py-1 text-center">{p.rotated ? "⟳" : ""}</td>
                       </tr>
                     ))}
@@ -120,7 +123,7 @@ export function PrintView({
                       <li key={c.order} className="tabular-nums">
                         {t("mebel.nest.cut_line", {
                           n: c.order, dir: t(`mebel.nest.dir_${c.direction}`),
-                          len: Math.round(Math.abs(c.x2 - c.x1) + Math.abs(c.y2 - c.y1)), off: c.offset,
+                          len: Math.round(Math.abs(c.x2 - c.x1) + Math.abs(c.y2 - c.y1)), off: formatMm(c.offset),
                         })}
                       </li>
                     ))}

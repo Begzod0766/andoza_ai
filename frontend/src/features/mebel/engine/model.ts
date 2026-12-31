@@ -133,6 +133,8 @@ export interface Part {
   role: PartRole
   material: 'board' | 'back' | 'facade'
   materialId: string | null
+  /** The board chosen in the settings, on a drawer box part that cannot be cut from it. */
+  chosenMaterialId?: string
   thickness: number
   /** Size in the assembled cabinet, band included. */
   finished: { length: number; width: number }
@@ -211,6 +213,9 @@ export interface NestResult {
   materialId: string | null
   thickness: number
   sheet: { length: number; width: number }
+  /** The chosen material is not in the catalogue (not loaded yet, or gone from it): its real
+   *  sheet is not known, and `sheet` is the size in the settings. */
+  sheetGuessed?: true
   sheets: NestedSheet[]
   utilization: number
   /** Parts that fit no sheet. */

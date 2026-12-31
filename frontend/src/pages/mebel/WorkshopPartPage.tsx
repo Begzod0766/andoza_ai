@@ -3,7 +3,7 @@ import { useParams, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useAppThemeAttribute } from "@/hooks/useAppThemeAttribute";
 import { useWorkshopProject } from "@/features/mebel/useWorkshopProject";
-import { partFingerprint } from "@/features/mebel/export/labels";
+import { materialKey, partFingerprint } from "@/features/mebel/export/labels";
 import { EdgeGlyph } from "@/features/mebel/ui/EdgeGlyph";
 import { PartDrawing } from "@/features/mebel/ui/PartDrawing";
 import { HoleTable } from "@/features/mebel/ui/HoleTable";
@@ -70,7 +70,7 @@ export default function WorkshopPartPage() {
 
   const { project, result } = w;
   const part = partId ? result.parts.find((p) => p.id === partId) ?? null : null;
-  const changed = part && printed ? printed !== partFingerprint(part, part.materialId ?? part.material) : false;
+  const changed = part && printed ? printed !== partFingerprint(part, materialKey(part)) : false;
   // Picking another part replaces ?p (no history entry per tap) and drops ?v:
   // the "changed since printing" check is about the scanned label only.
   const select = (id: string) => setSearch({ p: id }, { replace: true });

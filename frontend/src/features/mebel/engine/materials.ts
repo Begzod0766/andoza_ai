@@ -1,40 +1,64 @@
 import type { CatalogPrices } from './bom'
 import { BACK_THICKNESS, BAND_THICKNESS, BOARD_THICKNESS, FACADE_THICKNESS } from './model'
-import type { FurnitureProject, Warning } from './model'
+import { BOX_T } from './rules/drawers'
+import type { ConstructionDefaults, FurnitureProject, Part, Warning } from './model'
 
 const NUM = String.raw`(\d+(?:[.,]\d+)?)`
-const BY = String.raw`\s*[xхXХ×*]\s*`
-const SHEET = new RegExp(NUM + BY + NUM + BY + NUM)
-// "0.8x22" first; "0,4/19" only in a name without one, for article numbers are written with a slash too
-const BANDS = [new RegExp(NUM + BY + NUM, 'g'), new RegExp(NUM + String.raw`\s*/\s*` + NUM, 'g')]
+const MM = String.raw`\s*(?:мм|mm)`
+const BY = String.raw`(?:${MM})?\s*[xхXХ×*]\s*`
+const SHEET = new RegExp(NUM + BY + NUM + BY + NUM, 'i')
+const FLAT = new RegExp(NUM + BY + NUM, 'gi')
+const SLASH = new RegExp(NUM + String.raw`(?:${MM})?\s*/\s*` + NUM, 'gi')
+const ALONE = new RegExp(NUM + MM + String.raw`(?!\p{L})`, 'giu')
 const value = (v: string) => Number(v.replace(',', '.'))
 
-/** The three numbers of a size like "16x2070x2800" or "2800Х2070Х3мм", smallest first; null when the name has none. */
-function sheetNumbers(name: string): number[] | null {
-  const m = name.match(SHEET)
-  if (!m) return null
-  const n = m.slice(1, 4).map(value).sort((a, b) => a - b)
-  return n[0] < 50 ? n : null
+const isSheet = (length: number, width: number) => width >= 300 && length <= 10000
+
+/** The one length over `min` and up to `max` the name gives with its unit ("16 мм"); null when there is none, or more than one. */
+function alone(name: string, min: number, max: number): number | null {
+  const found = new Set([...name.matchAll(ALONE)].map((m) => value(m[1])).filter((v) => v > min && v <= max))
+  return found.size === 1 ? [...found][0] : null
 }
 
-/** A sheet's thickness from its catalogue name; null when the name gives no size. */
+/** What a sheet's name says: "16x2070x2800", "2800Х2070Х3мм", "2750мм x 1830мм x 16мм", or "16 мм 2750x1830". */
+function readSheet(name: string): { thickness: number | null; size: { length: number; width: number } | null } {
+  const m = name.match(SHEET)
+  const n = m ? m.slice(1, 4).map(value).sort((a, b) => a - b) : null
+  if (n && n[0] < 50) return { thickness: n[0], size: isSheet(n[2], n[1]) ? { length: n[2], width: n[1] } : null }
+  // two numbers are a sheet only when both are as long as a sheet's sides
+  const flat = [...name.matchAll(FLAT)].map((p) => [value(p[1]), value(p[2])].sort((a, b) => a - b)).find(([w, l]) => w >= 1000 && isSheet(l, w))
+  // no sheet is 2 mm or thinner: that is its coating, or a band named with it
+  return { thickness: alone(name, 2, 49), size: flat ? { length: flat[1], width: flat[0] } : null }
+}
+
+/** A sheet's thickness from its catalogue name; null when the name gives none. */
 export function sheetThickness(name: string): number | null {
-  return sheetNumbers(name)?.[0] ?? null
+  return readSheet(name).thickness
 }
 
 /** A sheet's length and width from its catalogue name; null when the name gives no believable size. */
 export function sheetSize(name: string): { length: number; width: number } | null {
-  const n = sheetNumbers(name)
-  return n && n[1] >= 300 && n[2] <= 10000 ? { length: n[2], width: n[1] } : null
+  return readSheet(name).size
 }
 
-/** An edge band's thickness from its catalogue name ("0.80x22 мм", "2x22"); null when the name gives none. */
+/** An edge band's thickness from its catalogue name ("0.80x22 мм", "2x22", "0.8 мм 22 мм"); null when the name gives none. */
 export function bandThickness(name: string): number | null {
-  for (const m of BANDS.flatMap((re) => [...name.matchAll(re)])) {
-    const [t, width] = [value(m[1]), value(m[2])].sort((a, b) => a - b)
-    if (t > 0 && t <= 5 && width >= 10 && width <= 100) return t
-  }
-  return null
+  const pair = (re: RegExp) => [...name.matchAll(re)].map((m) => [value(m[1]), value(m[2])].sort((a, b) => a - b))
+    .find(([t, width]) => t > 0 && t <= 5 && width >= 10 && width <= 100)?.[0]
+  // "0,4/19" last: article numbers are written with a slash too
+  return pair(FLAT) ?? alone(name, 0, 5) ?? pair(SLASH) ?? null
+}
+
+/** How thick the cabinets' board really is: what the chosen sheet's name says, or else the setting. */
+export function boardThickness(d: ConstructionDefaults, catalog: CatalogPrices): number {
+  const name = d.board.materialId ? catalog[d.board.materialId]?.name : undefined
+  return (name ? sheetThickness(name) : null) ?? d.board.thickness
+}
+
+/** Drawer boxes are 16 mm: a chosen board of another thickness is not what they are cut from. */
+export function ownBoxBoards(parts: Part[], settings: (cabinetId: string) => ConstructionDefaults, catalog: CatalogPrices): Part[] {
+  return parts.map((p) => (p.materialId != null && (p.role === 'drawer_side' || p.role === 'drawer_end') && boardThickness(settings(p.cabinetId), catalog) !== BOX_T
+    ? { ...p, materialId: null, chosenMaterialId: p.materialId } : p))
 }
 
 const KNOWN = { board: BOARD_THICKNESS, back: BACK_THICKNESS, facade: FACADE_THICKNESS } as const

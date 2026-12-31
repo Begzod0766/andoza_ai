@@ -1,7 +1,7 @@
 import i18n, { type TKey } from "@/i18n";
 import { formatDecimal, formatUZS } from "@/lib/utils";
 import { edgeNames, faceName } from "@/features/mebel/engine";
-import type { BomLine, EdgeSide, Hole, Part } from "@/features/mebel/engine";
+import type { BomLine, EdgeSide, Hole, NestResult, Part, Warning } from "@/features/mebel/engine";
 
 /** A length in mm: whole millimetres as they are, a cut size to 0.1 mm. */
 export function formatMm(n: number): string {
@@ -51,6 +51,27 @@ export function partName(role: Part["role"], name?: string): string {
 /** A cut-list line's name: every part it holds ("Old planka, Orqa planka"; free parts by their own names). */
 export function groupName(g: { roles: Part["role"][]; names?: string[] }): string {
   return g.roles.map((r) => (r === "free" && g.names?.length ? g.names.join(", ") : partName(r))).join(", ");
+}
+
+/** What a board is cut from: "2 list 2800×2070 + 1 qoldiq". Only whole sheets are bought, so the size is theirs. */
+export function sheetsText(n: NestResult, withSize = true): string {
+  const whole = n.sheets.filter((s) => !s.stockId).length;
+  const offcuts = n.sheets.length - whole;
+  return [
+    ...(whole > 0 || offcuts === 0 ? [`${i18n.t("mebel.nest.whole", { count: whole })}${withSize ? ` ${n.sheet.length}×${n.sheet.width}` : ""}`] : []),
+    ...(offcuts > 0 ? [i18n.t("mebel.nest.from_store", { count: offcuts })] : []),
+  ].join(" + ");
+}
+
+/** A number as exact as it is, up to three decimals, in the interface language: "0,45", "2072". */
+export function formatExact(n: number): string {
+  const [, decimals = ""] = String(Math.round(n * 1000) / 1000).split(".");
+  return formatDecimal(n, decimals.length);
+}
+
+/** A message's numbers in the interface language. */
+export function formatParams(params: Warning["params"]): Warning["params"] {
+  return Object.fromEntries(Object.entries(params ?? {}).map(([k, v]) => [k, typeof v === "number" ? formatExact(v) : v]));
 }
 
 /** A BOM line's label in the interface language (the engine keeps keys). */

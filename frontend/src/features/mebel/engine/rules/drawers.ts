@@ -39,6 +39,11 @@ export function frontHeights(cab: CabinetSpec, d: ConstructionDefaults, n: numbe
   return Array.from({ length: n }, (_, i) => (i === n - 1 ? free - (n - 1) * h : h))
 }
 
+/** The front and back piece of a drawer box: what is left between its two sides. */
+export function boxEndLength(cab: CabinetSpec, d: ConstructionDefaults): number {
+  return cab.width - 2 * d.board.thickness - 2 * SLIDE_CLEARANCE - 2 * BOX_T
+}
+
 /** A drawer front's width, the same as a single door's. */
 const frontWidth = (cab: CabinetSpec, d: ConstructionDefaults) => Math.floor(cab.width - d.facade.gap)
 
@@ -74,8 +79,8 @@ export function drawerParts(cab: CabinetSpec, d: ConstructionDefaults, firstInde
     })
   }
 
-  // The boxes are 16 mm: a board of another thickness is not what they are cut from.
-  const boxMaterial = t === BOX_T ? d.board.materialId : null
+  // whether the chosen board is 16 mm, as the boxes are, only the catalogue can say (ownBoxBoards in materials.ts)
+  const boxMaterial = d.board.materialId
   const frontW = frontWidth(cab, d)
   const fx1 = x0 + (cab.width - frontW) / 2
   let top = cab.height - g / 2
@@ -96,7 +101,7 @@ export function drawerParts(cab: CabinetSpec, d: ConstructionDefaults, firstInde
       [bx1, bx1 + BOX_T, y1, y1 + hq, zb1, zb2])
     add('drawer_side', 'board', boxMaterial, BOX_T, { length: Ls, width: hq }, { ...none, L1: hidden }, 'length',
       [bx1 + boxW - BOX_T, bx1 + boxW, y1, y1 + hq, zb1, zb2])
-    const endL = boxW - 2 * BOX_T
+    const endL = boxEndLength(cab, d)
     add('drawer_end', 'board', boxMaterial, BOX_T, { length: endL, width: hq }, none, 'length',
       [bx1 + BOX_T, bx1 + boxW - BOX_T, y1, y1 + hq, zb2 - BOX_T, zb2])
     add('drawer_end', 'board', boxMaterial, BOX_T, { length: endL, width: hq }, none, 'length',

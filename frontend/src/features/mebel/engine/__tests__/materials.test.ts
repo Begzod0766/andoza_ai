@@ -18,6 +18,13 @@ describe('reading a catalogue name', () => {
     ['Кромка 15/1 0.8x22 · Mebel Market 24', 0.8],
     ['Egger W1000 ST9/2x22', 2],
     ['Кромка 0,4/19', 0.4],
+    // the unit after each number, or no sign between them
+    ['Кромка 22 мм х 0,8 мм', 0.8], ['Кромка 0.8 мм 22 мм', 0.8], ['Kromka 0.4mm/19mm', 0.4], ['Кромка ПВХ 2 мм белая', 2],
+    // a thickness with its unit comes before an article number with a slash
+    ['Кромка P100/2 0,8 мм 22 мм', 0.8], ['Кромка 15/1 0.8 мм 22 мм', 0.8], ['Кромка 2/22 мм', 2],
+    ['КРОМКА 22ММ Х 0,8ММ', 0.8],
+    // two thicknesses, or only a width: nobody can tell
+    ['Кромка 0.4 мм и 2 мм', null], ['Кромка 22 мм', null], ['Кромка рулон 2 м', null],
   ])('band %s → %s', (name, t) => expect(bandThickness(name)).toBe(t))
 
   it.each([
@@ -25,6 +32,20 @@ describe('reading a catalogue name', () => {
     ['HDF 2.5x2070x2800', 2.5, { length: 2800, width: 2070 }],
     ['ЛДСП 16x1830x2750', 16, { length: 2750, width: 1830 }],
     ['ЛДСП Белый', null, null],
+    ['ЛДСП Белый 16 мм 2750x1830', 16, { length: 2750, width: 1830 }],
+    ['ЛДСП 2750мм x 1830мм x 16мм', 16, { length: 2750, width: 1830 }],
+    ['LDSP 1830*2750, 18mm', 18, { length: 2750, width: 1830 }],
+    ['ХДФ белый 3 мм', 3, null],
+    ['ЛДСП 2750x1830 Белый', null, { length: 2750, width: 1830 }],
+    ['ЛДСП 2750ММ Х 1830ММ Х 16ММ', 16, { length: 2750, width: 1830 }],
+    ['LDSP 2750MM X 1830MM X 16MM', 16, { length: 2750, width: 1830 }],
+    // a coating or a band is not the sheet: nothing we cut is that thin
+    ['ЛДСП 16 мм, кромка 2 мм', 16, null],
+    ['МДФ 18 мм с плёнкой 0.3 мм', 18, null],
+    ['ЛДСП Дуб тиснение 0,3 мм', null, null],
+    ['МДФ акрил 1 мм Белый глянец', null, null],
+    ['ЛДСП 16 мм и 18 мм', null, null],
+    ['ЛДСП полка 600x300', null, null],
   ])('sheet %s', (name, t, size) => {
     expect(sheetThickness(name)).toBe(t)
     expect(sheetSize(name)).toEqual(size)
@@ -130,6 +151,28 @@ describe('each board on its own sheet', () => {
     p.defaults.board.materialId = 'plain'
     const r = run(p, { plain: { name: 'ЛДСП Белый', price: 1 } })
     expect(r.nesting.every((n) => n.sheet.length === 2750 && n.sheet.width === 1830)).toBe(true)
+  })
+
+  it('the drawer boxes\' own sheets say it too: which board they are cut from is not known either', () => {
+    const p = newProject('x')
+    p.defaults.board = { materialId: 'b', thickness: 18 }
+    p.cabinets[0].drawers = 3
+    const guessed = (catalog: Catalog) => run(p, catalog).nesting.filter((n) => n.material === 'board').map((n) => [n.thickness, n.sheetGuessed ?? false])
+    expect(guessed({})).toEqual([[18, true], [16, true]])
+    expect(guessed({ b: { name: 'ЛДСП 18x2070x2800', price: 1 } })).toEqual([[18, false], [16, false]])
+  })
+
+  it('says which boards are laid out without knowing their sheet: a chosen material the catalogue does not hold', () => {
+    const p = newProject('x')
+    p.defaults.board.materialId = 'b'
+    p.defaults.back.materialId = 'h'
+    const guessed = (catalog: Catalog) => run(p, catalog).nesting.filter((n) => n.sheetGuessed).map((n) => n.material)
+    expect(guessed({})).toEqual(['board', 'back'])
+    expect(guessed({ b: shop.b })).toEqual(['back'])
+    expect(guessed(shop)).toEqual([])
+    // no size in its name: the size in the settings is meant for it. No material chosen: likewise
+    expect(guessed({ b: { name: 'ЛДСП Белый', price: 1 }, h: shop.h })).toEqual([])
+    expect(run(newProject('x')).nesting.some((n) => 'sheetGuessed' in n)).toBe(false)
   })
 
   it('the settings take what the server takes: whole mm from 100 to 10000', () => {

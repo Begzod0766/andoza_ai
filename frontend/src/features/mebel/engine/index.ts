@@ -8,16 +8,16 @@ import { doorParts, facadeOrderLines } from './rules/doors'
 import { drawerCount, drawerFacadeOrder, drawerParts, drawerSlides } from './rules/drawers'
 import { freePartParts } from './rules/freeParts'
 import { cabinetWarnings, partWarnings, validateCabinets } from './validate'
-import { sheetSize, thicknessWarnings } from './materials'
+import { ownBoxBoards, sheetSize, thicknessWarnings } from './materials'
 import { DEFAULTS } from './model'
-import type { ConstructionDefaults, CutGroup, FurnitureProject, Part, PriceBook, Result, StockPiece, Warning } from './model'
+import type { ConstructionDefaults, CutGroup, FurnitureProject, NestResult, Part, PriceBook, Result, StockPiece, Warning } from './model'
 
 export * from './model'
 export { buildBom, EMPTY_PRICE_BOOK, HARDWARE_KEYS, hardwareCounts, type CatalogPrices } from './bom'
 export { doorCount } from './rules/doors'
 export { cutSize, round01 } from './edges'
 export { edgeTotals, groupParts } from './cutlist'
-export { sheetSize, thicknessOfBand, thicknessOfSheet } from './materials'
+export { bandThickness, sheetSize, sheetThickness, thicknessOfBand, thicknessOfSheet } from './materials'
 export { edgeNames, faceName, startEnd, type EdgeCode, type EdgeName } from './sides'
 export { nestSheets } from './nest'
 export { producedOffcuts, usedStockIds } from './offcuts'
@@ -91,7 +91,7 @@ export function computeProject(project: FurnitureProject, prices: PriceBook, cat
     drawerCount(c) > 0 ? drawerFacadeOrder(c, settings(c.id)) : facadeOrderLines(c, settings(c.id)))
   const slides = p.cabinets.map((c) => drawerSlides(c, settings(c.id))).filter((s): s is { length: number; pairs: number } => s != null)
   // free parts have no holes: they join after the drilling
-  const parts = [...drilledParts(p, settings), ...(p.freeParts ?? []).flatMap((f) => freePartParts(f, p.defaults))]
+  const parts = [...ownBoxBoards(drilledParts(p, settings), settings, catalog), ...(p.freeParts ?? []).flatMap((f) => freePartParts(f, p.defaults))]
   const groups = groupParts(parts)
   const edges = edgeTotals(
     parts,
@@ -103,14 +103,17 @@ export function computeProject(project: FurnitureProject, prices: PriceBook, cat
     const name = g.materialId ? catalog[g.materialId]?.name : undefined
     return (name ? sheetSize(name) : null) ?? p.defaults.sheet
   }
+  // a drawer box's board is not the chosen one only as far as the catalogue tells
+  const unsure = new Set(parts.filter((x) => x.chosenMaterialId != null && !catalog[x.chosenMaterialId]).map((x) => `${x.material}|${x.thickness}`))
   const nesting = nestSheets(groups, sheetOf, { kerf: p.defaults.kerf, trim: p.defaults.trim }, p.defaults.useOffcuts ? stock : [])
+    .map((n): NestResult => ((n.materialId != null ? !catalog[n.materialId] : unsure.has(`${n.material}|${n.thickness}`)) ? { ...n, sheetGuessed: true } : n))
   const hardware = p.cabinets.reduce<HardwareCounts>((sum, c) => {
     const h = hardwareCounts(c, settings(c.id), parts.filter((x) => x.cabinetId === c.id))
     return Object.fromEntries(HARDWARE_KEYS.map((k) => [k, sum[k] + h[k]])) as HardwareCounts
   }, Object.fromEntries(HARDWARE_KEYS.map((k) => [k, 0])) as HardwareCounts)
   const bom = buildBom({ nesting, facadeOrder, slides, edges, hardware, prices, catalog })
 
-  const warnings: Warning[] = [...thicknessWarnings(p, catalog), ...cabinetWarnings(p.cabinets, settings), ...partWarnings(parts)]
+  const warnings: Warning[] = [...thicknessWarnings(p, catalog), ...cabinetWarnings(p.cabinets, settings, catalog), ...partWarnings(parts)]
   const byPart = new Map(parts.map((x) => [x.id, x]))
   for (const n of nesting) {
     for (const id of n.unplaced) {

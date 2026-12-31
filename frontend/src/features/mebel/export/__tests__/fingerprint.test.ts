@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import { partFingerprint } from '../labels'
+import { materialKey, partFingerprint } from '../labels'
+import { computeProject, EMPTY_PRICE_BOOK, newProject } from '@/features/mebel/engine'
 import type { Part } from '@/features/mebel/engine'
 
 const part: Part = {
@@ -44,5 +45,46 @@ describe('partFingerprint', () => {
 
   it('a part without holes still fingerprints', () => {
     expect(partFingerprint({ ...clone(part), holes: undefined }, 'LDSP Oq')).toMatch(/^[0-9a-z]{6}$/)
+  })
+})
+
+describe('labels already on the parts', () => {
+  const under = () => {
+    const p = newProject('x')
+    p.defaults.back.thickness = 4
+    p.defaults.bottomJoint = 'under_sides'
+    p.defaults.board.materialId = 'l16'
+    p.cabinets = [{ ...p.cabinets[0], id: 'c1', label: 'M1' }, { ...p.cabinets[0], id: 'c2', label: 'M2', drawers: 2, position: { x: 600, z: 0 } }]
+    return p
+  }
+  const code = (ps: Part[], id: string) => { const p = ps.find(x => x.id === id)!; return partFingerprint(p, materialKey(p)) }
+
+  // Codes the calculator printed before the ends got their names: the same board, the same holes.
+  it.each([['M1-01', 'wvstkh'], ['M1-02', 'zuzpyk'], ['M1-03', 'hjnr2s'], ['M1-08', '6va1ca'], ['M2-12', 'ay0u9i']])('%s keeps the code it was printed with', (id, printed) => {
+    expect(code(computeProject(under(), EMPTY_PRICE_BOOK, {}).parts, id)).toBe(printed)
+  })
+
+  it('the worker\'s phone, which may have no catalogue, gives every part the code the owner printed', () => {
+    for (const name of ['ЛДСП 16x2070x2800', 'ЛДСП 18x2070x2800']) {
+      const owner = computeProject(under(), EMPTY_PRICE_BOOK, { l16: { name, price: 1 } }).parts
+      const phone = computeProject(under(), EMPTY_PRICE_BOOK, {}).parts
+      expect(owner.map(p => code(owner, p.id))).toEqual(phone.map(p => code(phone, p.id)))
+    }
+  })
+
+  it('a hole moved to the other end changes the code', () => {
+    const side = computeProject(under(), EMPTY_PRICE_BOOK, {}).parts.find(p => p.id === 'M1-01')!
+    const ends = (p: Part) => (p.holes ?? []).filter(h => h.face === 'W1' || h.face === 'W2')
+    expect(ends(side).length).toBeGreaterThan(0)
+    const moved = clone(side)
+    for (const h of ends(moved)) h.face = h.face === 'W1' ? 'W2' : 'W1'
+    expect(partFingerprint(moved, 'l16')).not.toBe(partFingerprint(side, 'l16'))
+  })
+
+  it('a box part\'s code still changes with the board chosen', () => {
+    const other = under()
+    other.defaults.board.materialId = 'dub'
+    const box = (p: typeof other) => code(computeProject(p, EMPTY_PRICE_BOOK, {}).parts, 'M2-08')
+    expect(box(other)).not.toBe(box(under()))
   })
 })

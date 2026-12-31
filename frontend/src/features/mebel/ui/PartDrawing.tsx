@@ -5,6 +5,19 @@ import { holeAt, labelRows, leftEnd } from "./drillLayout";
 
 const FACE_FILL = { A: "#1f2937", B: "#9ca3af" } as const;
 const GROOVE = "#1d4ed8";
+/** How wide a letter is taken to be, of its type size: a little over what the page's font needs. */
+const LETTER = 0.62;
+
+/** Words in lines of at most `max` letters; a longer word has a line to itself. */
+function wrapWords(text: string, max: number): string[] {
+  const lines: string[] = [];
+  for (const word of text.split(" ")) {
+    const last = lines[lines.length - 1];
+    if (last != null && last.length + 1 + word.length <= max) lines[lines.length - 1] = `${last} ${word}`;
+    else lines.push(word);
+  }
+  return lines;
+}
 
 /**
  * One part from face A, to scale in mm, with its holes and grooves. Each edge carries its code,
@@ -39,20 +52,33 @@ export function PartDrawing({ part, title = part.id, print = false }: {
   const yColCount = Math.max(0, ...yRows) + 1;
 
   const pad = Math.max(40, Math.min(L, W) * 0.12);
-  // each groove is described on a line of its own between the title and the part
-  const grooveLine = dimFont * 1.5;
-  const padTop = pad + grooves.length * grooveLine;
+  // Over the part, from the bottom up: each groove's note, in as many lines as the width takes; the
+  // rear edge's name, on the title's line when both fit there; the title.
+  const left = leftEnd(part.role);
+  const right = left === "W1" ? "W2" : "W1";
+  const edgeText = (code: keyof Part["edges"]) =>
+    `${edgeLabel(part.role, code)}${part.edges[code] ? ` · ${formatBand(part.edges[code])} ${t("mebel.mm")}` : ""}`;
+  const long = (s: string, size: number) => s.length * size * LETTER;
+  const room = L + pad;
+  const heading = `${title}  ${formatMm(L)}×${formatMm(W)}`;
+  const titleFont = Math.min(font, room / (heading.length * LETTER));
+  const edgeFont = font * 0.8;
+  const noteLine = dimFont * 1.5;
+  const notes = grooves.map((g) => wrapWords(
+    t("mebel.drill.groove_note", { face: faceLabel(part.role, g.face), from: formatMm(g.fromBack), w: formatMm(g.width), d: formatMm(g.depth) }),
+    Math.floor(room / (dimFont * LETTER)),
+  ));
+  const noteCount = notes.reduce((n, lines) => n + lines.length, 0);
+  const rearY = -pad / 3 - noteCount * noteLine;
+  const titleY = long(heading, titleFont) + long(edgeText("L2"), edgeFont) + font > L ? rearY - edgeFont * 1.3 : rearY;
+  const padTop = pad + (-pad / 3 - titleY);
   const padBottom = pad + (xs.length ? xRowCount * dimFont * 1.3 : 0);
   const padLeft = pad + (ys.length ? yColCount * yColWidth : 0);
   const rowY = (row: number) => W + dimFont * 1.2 * (row + 1);
   const colX = (col: number) => -dimFont * 0.5 - col * yColWidth;
 
   // Bands lie along the edges, inside the finished size.
-  const left = leftEnd(part.role);
-  const right = left === "W1" ? "W2" : "W1";
   const thick = font * 0.3;
-  const edgeText = (code: keyof Part["edges"]) =>
-    `${edgeLabel(part.role, code)}${part.edges[code] ? ` · ${formatBand(part.edges[code])} ${t("mebel.mm")}` : ""}`;
   const bands = {
     L1: [0, W - thick / 2, L, W - thick / 2], L2: [0, thick / 2, L, thick / 2],
     [left]: [thick / 2, 0, thick / 2, W], [right]: [L - thick / 2, 0, L - thick / 2, W],
@@ -70,9 +96,10 @@ export function PartDrawing({ part, title = part.id, print = false }: {
           {/* dashed: sawn into the face turned away */}
           <rect x={0} y={g.fromBack} width={L} height={g.width} fill={g.face === "A" ? GROOVE : "none"} fillOpacity={0.35}
             stroke={GROOVE} strokeWidth={1.5} strokeDasharray={g.face === "A" ? undefined : "10 6"} />
-          <text x={0} y={-pad / 3 - (grooves.length - 1 - i) * grooveLine} fontSize={dimFont} fill={GROOVE}>
-            {t("mebel.drill.groove_note", { face: faceLabel(part.role, g.face), from: formatMm(g.fromBack), w: formatMm(g.width), d: formatMm(g.depth) })}
-          </text>
+          {notes[i].map((line, k) => (
+            <text key={k} data-over="groove" x={0} fontSize={dimFont} fill={GROOVE}
+              y={rearY + (notes.slice(0, i).reduce((n, lines) => n + lines.length, 0) + k + 1) * noteLine}>{line}</text>
+          ))}
         </g>
       ))}
       {(["L1", "L2", "W1", "W2"] as const).map((code) => {
@@ -84,8 +111,8 @@ export function PartDrawing({ part, title = part.id, print = false }: {
             stroke="#111" strokeOpacity={band.band === "hidden" ? 0.4 : 0.85} />
         );
       })}
-      <text x={0} y={-pad / 3 - grooves.length * grooveLine} fontSize={font} fill="#111" fontWeight={700}>{`${title}  ${formatMm(L)}×${formatMm(W)}`}</text>
-      <text data-end="L2" x={L} y={-pad / 3 - grooves.length * grooveLine} fontSize={font * 0.8} fill="#555" textAnchor="end">{edgeText("L2")}</text>
+      <text data-over="title" x={0} y={titleY} fontSize={titleFont} fill="#111" fontWeight={700}>{heading}</text>
+      <text data-over="rear" data-end="L2" x={L} y={rearY} fontSize={edgeFont} fill="#555" textAnchor="end">{edgeText("L2")}</text>
       <text data-end="L1" x={0} y={W + padBottom - pad * 0.3} fontSize={font * 0.8} fill="#555">{edgeText("L1")}</text>
       {([[0, left], [L, right]] as const).map(([ex, code]) => (
         <text key={code} data-end={code} x={ex} y={endY} fontSize={font * 0.8} fill="#111" textAnchor="middle"

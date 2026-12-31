@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { afterEach, describe, it, expect } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import { PartDrawing } from './PartDrawing'
 import { HoleTable } from './HoleTable'
@@ -164,5 +164,39 @@ describe('the groove for an HDF back', () => {
     expect(row).toHaveTextContent(i18n.t('mebel.drill.kinds.groove'))
     expect(row).toHaveTextContent(`B · ${i18n.t('mebel.face.under')}`)
     expect(row).toHaveTextContent(i18n.t('mebel.drill.groove_line', { from: '16', w: '3', d: '8' }))
+  })
+})
+
+describe('the lines over the drawing fit its width', () => {
+  afterEach(async () => { await i18n.changeLanguage('uz') })
+
+  it.each(['uz', 'ru', 'en'])('%s: from the narrowest cabinet to a wide one, nothing runs past the edge or into its neighbour', async (lng) => {
+    await i18n.changeLanguage(lng)
+    for (const width of [150, 300, 600, 1200]) {
+      const p = newProject('x')
+      p.defaults.back.kind = 'hdf_groove'
+      p.cabinets[0].width = width
+      const part = computeProject(p, EMPTY_PRICE_BOOK, {}).parts.find(x => x.role === 'bottom')!
+      const { container, unmount } = render(<PartDrawing part={part} title={`${part.id} (×4)`} />)
+      const svg = container.querySelector('svg')!
+      const [x0, y0, w] = svg.getAttribute('viewBox')!.split(' ').map(Number)
+      // 0.6 of the type size is a wide guess for one letter
+      const boxes = [...svg.querySelectorAll('text[data-over]')].map((e) => {
+        const size = Number(e.getAttribute('font-size')), long = e.textContent!.length * size * 0.6, x = Number(e.getAttribute('x')), y = Number(e.getAttribute('y'))
+        return { text: e.textContent!, x1: e.getAttribute('text-anchor') === 'end' ? x - long : x, x2: e.getAttribute('text-anchor') === 'end' ? x : x + long, y1: y - size * 0.8, y2: y }
+      })
+      expect(boxes.length).toBeGreaterThanOrEqual(3)
+      for (const b of boxes) {
+        expect(b.x1, `${width} ${b.text}`).toBeGreaterThanOrEqual(x0)
+        expect(b.x2, `${width} ${b.text}`).toBeLessThanOrEqual(x0 + w)
+        expect(b.y1, `${width} ${b.text}`).toBeGreaterThanOrEqual(y0)
+        expect(b.y2).toBeLessThan(0)
+        for (const o of boxes) if (o !== b) expect(b.x1 < o.x2 && o.x1 < b.x2 && b.y1 < o.y2 && o.y1 < b.y2, `${width}: ${b.text} × ${o.text}`).toBe(false)
+      }
+      // the note is whole, however many lines it takes
+      const note = [...svg.querySelectorAll('[data-groove] text')].map(e => e.textContent).join(' ')
+      expect(note).toBe(i18n.t('mebel.drill.groove_note', { face: `A · ${i18n.t('mebel.face.upper')}`, from: '16', w: '3', d: '8' }))
+      unmount()
+    }
   })
 })

@@ -1,6 +1,8 @@
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
+import { BomPanel } from './BomPanel'
 import { NestingPanel } from './NestingPanel'
+import { WarningsList } from './WarningsList'
 import { computeProject, EMPTY_PRICE_BOOK, newProject } from '@/features/mebel/engine'
 import i18n from '@/i18n'
 
@@ -13,7 +15,7 @@ describe('NestingPanel', () => {
     render(<NestingPanel nesting={nesting} trim={10} selectedPartId={null} onSelect={() => {}} materialName={() => null} />)
     const board = nesting.find(n => n.material === 'board')!
     expect(screen.getByText(t('mebel.nest.summary', {
-      name: t('mebel.material.board'), t: 18, n: board.sheets.length, l: 2800, w: 2070, p: Math.round(board.utilization * 100),
+      name: t('mebel.material.board'), t: 18, bins: `${t('mebel.nest.whole', { count: board.sheets.length })} 2800×2070`, p: Math.round(board.utilization * 100),
     }))).toBeInTheDocument()
   })
 
@@ -44,5 +46,72 @@ describe('NestingPanel', () => {
     expect(container.querySelectorAll('[data-cut]').length).toBe(0)
     fireEvent.click(screen.getByRole('checkbox', { name: t('mebel.nest.show_cuts') }))
     expect(container.querySelectorAll('[data-cut]').length).toBeGreaterThan(0)
+  })
+
+  const hdfFrom = (stock: [number, number][], cabinets = 1) => {
+    const p = newProject('x')
+    p.defaults.useOffcuts = true
+    p.cabinets = Array.from({ length: cabinets }, (_, i) => ({ ...p.cabinets[0], id: `c${i}`, label: `M${i + 1}`, position: { x: i * 600, z: 0 } }))
+    return computeProject(p, EMPTY_PRICE_BOOK, {}, stock.map(([length, width], i) => ({ id: `s${i}`, material: 'back' as const, materialId: null, thickness: 3, length, width })))
+  }
+  const heading = (r: ReturnType<typeof hdfFrom>) => {
+    const { unmount } = render(<NestingPanel nesting={r.nesting} trim={10} selectedPartId={null} onSelect={() => {}} materialName={() => null} />)
+    const text = screen.getAllByRole('heading').map(h => h.textContent!).find(h => h.startsWith(t('mebel.material.back')))!
+    unmount()
+    return text
+  }
+
+  it('counts only the sheets to buy; a job cut from an offcut names no sheet', () => {
+    const one = heading(hdfFrom([[1000, 800]]))
+    expect(one).toContain(t('mebel.nest.from_store', { count: 1 }))
+    expect(one).not.toContain('2800')
+    // six backs: some from the offcut, the rest from one sheet
+    const both = heading(hdfFrom([[1000, 800]], 6))
+    expect(both).toContain(`${t('mebel.nest.whole', { count: 1 })} 2800×2070 + ${t('mebel.nest.from_store', { count: 1 })}`)
+  })
+
+  it('the price tab counts them the same way', () => {
+    const r = hdfFrom([[1000, 800]], 6)
+    render(<BomPanel bom={r.bom} total={r.total} hasUnpriced={r.hasUnpriced} nesting={r.nesting} materialName={() => null} />)
+    const chip = screen.getAllByRole('listitem').find(x => x.textContent!.startsWith(t('mebel.material.back')))!
+    expect(chip).toHaveTextContent(`${t('mebel.nest.whole', { count: 1 })} + ${t('mebel.nest.from_store', { count: 1 })}`)
+  })
+
+  it('says when a board is laid out without knowing its real sheet', () => {
+    const p = newProject('x')
+    p.defaults.back.materialId = 'h'
+    const show = (catalog: Parameters<typeof computeProject>[2]) =>
+      render(<NestingPanel nesting={computeProject(p, EMPTY_PRICE_BOOK, catalog).nesting} trim={10} selectedPartId={null} onSelect={() => {}} materialName={() => null} />)
+    const { unmount } = show({})
+    expect(screen.getAllByRole('alert').map(a => a.textContent)).toEqual([t('mebel.nest.sheet_guessed', { l: 2800, w: 2070 })])
+    unmount()
+    show({ h: { name: 'ХДФ 2500х2070х3мм', price: 1 } })
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('does not say it of a job cut whole from an offcut, whose size is known', () => {
+    const p = newProject('x')
+    p.defaults.back.materialId = 'h'
+    p.defaults.useOffcuts = true
+    const r = computeProject(p, EMPTY_PRICE_BOOK, {}, [{ id: 's', material: 'back', materialId: 'h', thickness: 3, length: 1000, width: 800 }])
+    render(<NestingPanel nesting={r.nesting} trim={10} selectedPartId={null} onSelect={() => {}} materialName={() => null} />)
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+})
+
+describe('sizes on the drawing and in the warnings', () => {
+  it('use the language\'s own decimal sign', async () => {
+    await i18n.changeLanguage('ru')
+    try {
+      const { container } = render(<NestingPanel nesting={sample()} trim={10} selectedPartId={null} onSelect={() => {}} materialName={() => null} />)
+      expect(container.querySelector('g[data-part-id="M1-01"]')!.textContent).toContain('719,6×')
+      render(<WarningsList labelOf={() => null} warnings={[{ code: 'thickness_edge_visible', params: { expected: 2, actual: 0.8 } }]} />)
+      expect(screen.getByText(/0,8 мм.*2 мм/)).toBeInTheDocument()
+      // as thin as it is, not rounded
+      render(<WarningsList labelOf={() => null} warnings={[{ code: 'thickness_edge_hidden', params: { expected: 0.4, actual: 0.45 } }]} />)
+      expect(screen.getByText(/0,45 мм.*0,4 мм/)).toBeInTheDocument()
+    } finally {
+      await i18n.changeLanguage('uz')
+    }
   })
 })

@@ -1,4 +1,6 @@
-import { BOX_BELOW_FRONT, BOX_T, drawerCount, frontHeights, innerDepth, MIN_BOX_HEIGHT, slideLength } from './rules/drawers'
+import type { CatalogPrices } from './bom'
+import { boardThickness } from './materials'
+import { BOX_BELOW_FRONT, BOX_T, boxEndLength, drawerCount, frontHeights, innerDepth, MIN_BOX_HEIGHT, slideLength } from './rules/drawers'
 import { doorCount } from './rules/doors'
 import { hingeHeights } from './rules/hinges'
 import { FACADE_THICKNESS } from './model'
@@ -100,24 +102,34 @@ export function validateCabinets(
 /** A single door wider than this pulls its hinges out; a drawer wider than this sags on its slides. */
 const WIDE_DOOR = 600
 const WIDE_DRAWER = 900
+/** The confirmat the drilling is for, mm. Through a box side one goes 34 mm into the end piece,
+ *  from both ends on one line: their tips need 2 mm between them. A 40 mm one always fits. */
+const CONFIRMAT_LENGTH = 50
+const SHORT_CONFIRMAT = 40
+const MIN_BOX_END = 2 * (CONFIRMAT_LENGTH - BOX_T) + 2
 /** Wall cabinets hang from about this height, so a floor cabinet higher than it is in their row. */
 const WALL_ROW = 1400
 
 /** What each cabinet's own settings give to worry about; the calculation still stands. */
-export function cabinetWarnings(cabinets: CabinetSpec[], settings: (cabId: string) => ConstructionDefaults): Warning[] {
+export function cabinetWarnings(cabinets: CabinetSpec[], settings: (cabId: string) => ConstructionDefaults, catalog: CatalogPrices = {}): Warning[] {
   const warnings: Warning[] = []
   for (const c of cabinets) {
     const d = settings(c.id)
     const fronts = d.facade && d.facade.kind !== 'none'
     const drawers = drawerCount(c)
     if (drawers > 0) {
-      if (d.board.materialId != null && d.board.thickness !== BOX_T) {
-        warnings.push({ code: 'drawer_board', cabinetId: c.id, params: { t: BOX_T, board: d.board.thickness } })
+      const board = boardThickness(d, catalog)
+      if (d.board.materialId != null && board !== BOX_T) {
+        warnings.push({ code: 'drawer_board', cabinetId: c.id, params: { t: BOX_T, board } })
+      }
+      const end = boxEndLength(c, d)
+      if (end < MIN_BOX_END) {
+        warnings.push({ code: 'drawer_narrow', cabinetId: c.id, params: { length: end, screw: CONFIRMAT_LENGTH, short: SHORT_CONFIRMAT } })
       }
       if (c.width > WIDE_DRAWER) warnings.push({ code: 'drawer_wide', cabinetId: c.id, params: { width: c.width, max: WIDE_DRAWER } })
     } else if (fronts && doorCount(c) > 0) {
-      const leaf = c.width / doorCount(c)
-      if (leaf > WIDE_DOOR) warnings.push({ code: 'door_wide', cabinetId: c.id, params: { width: Math.floor(leaf - d.facade.gap), max: WIDE_DOOR } })
+      const width = Math.floor(c.width / doorCount(c) - d.facade.gap)
+      if (width > WIDE_DOOR) warnings.push({ code: 'door_wide', cabinetId: c.id, params: { width, max: WIDE_DOOR } })
       if (!hingeHeights(c, d).fits) warnings.push({ code: 'hinge_shelf', cabinetId: c.id })
     }
   }

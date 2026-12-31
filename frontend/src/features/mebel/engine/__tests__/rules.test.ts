@@ -142,6 +142,36 @@ describe('drawer boxes and hardware', () => {
     expect(lines).toEqual([['board_18', 'b18', 900000], ['board_16', null, 480000]])
     expect(r.warnings).toContainEqual({ code: 'drawer_board', cabinetId: 'c1', params: { t: 16, board: 18 } })
   })
+  it('the chosen sheet decides, not the setting: 16 mm by its name, 18 left in the settings', () => {
+    const shop = { b16: { name: 'ЛДСП 16x2070x2800', price: 480000 }, plain: { name: 'ЛДСП Белый', price: 480000 } }
+    const p = project([{ drawers: 3 }], { board: { materialId: 'b16', thickness: 18 } })
+    const lines = (q: FurnitureProject) => run(q, shop).bom.filter((b) => b.kind === 'board').map((b) => [b.label, b.materialId, b.unitPrice])
+    expect(lines(p)).toEqual([['board_18', 'b16', 480000], ['board_16', 'b16', 480000]])
+    // the setting is wrong, and only that is said
+    expect(codes(p, shop)).toEqual(['thickness_board'])
+    // the other way round: an 18 mm sheet, 16 in the settings
+    p.defaults.board = { materialId: 'b18', thickness: 16 }
+    const r = run(p, { b18: { name: 'ЛДСП 18x2070x2800', price: 1 } })
+    expect(r.warnings).toContainEqual({ code: 'drawer_board', cabinetId: 'c1', params: { t: 16, board: 18 } })
+    expect(roles(r.parts, 'drawer_side')[0]).toMatchObject({ materialId: null, chosenMaterialId: 'b18' })
+    // a name with no thickness: the setting is all there is
+    p.defaults.board = { materialId: 'plain', thickness: 18 }
+    expect(lines(p)).toEqual([['board_18', 'plain', 480000], ['board_16', null, null]])
+    expect(codes(p, shop)).toEqual(['drawer_board'])
+  })
+  it('a 16 mm offcut of the chosen 16 mm board is used for the boxes', () => {
+    const p = project([{ drawers: 1 }], { board: { materialId: 'b16', thickness: 18 }, useOffcuts: true })
+    const stock = [{ id: 's1', material: 'board' as const, materialId: 'b16', thickness: 16, length: 2000, width: 1000 }]
+    const r = computeProject(p, EMPTY_PRICE_BOOK, { b16: { name: 'ЛДСП 16x2070x2800', price: 1 } }, stock)
+    expect(r.nesting.find((n) => n.thickness === 16)!.sheets.map((s) => s.stockId)).toEqual(['s1'])
+  })
+  it('says when the confirmats from both sides of a narrow box would meet', () => {
+    const narrow = (width: number, t: 16 | 18) => run(project([{ width, drawers: 2 }], { board: { materialId: null, thickness: t } })).warnings.filter((w) => w.code === 'drawer_narrow')
+    // 150 − 36 − 25 − 32 = 57 mm between the box sides, 34 mm of screw from each
+    expect(narrow(150, 18)).toEqual([{ code: 'drawer_narrow', cabinetId: 'c1', params: { length: 57, screw: 50, short: 40 } }])
+    expect([162, 163].map((w) => narrow(w, 18).length)).toEqual([1, 0])
+    expect([158, 159].map((w) => narrow(w, 16).length)).toEqual([1, 0])
+  })
   it('a 16 mm board is what the boxes are cut from: one line, no warning', () => {
     const p = project([{ drawers: 3 }], { board: { materialId: 'b16', thickness: 16 } })
     const shop = { b16: { name: 'ЛДСП 16x2070x2800', price: 700000 } }
@@ -159,6 +189,27 @@ describe('drawer boxes and hardware', () => {
     expect([qty('confirmat'), qty('nail')]).toEqual([confirmat, nail])
     expect(holes('confirmat')).toBe(confirmat)
     expect(holes('confirmat_edge')).toBe(confirmat)
+  })
+})
+
+describe('the bottom under the sides: its confirmats keep clear of the lowest slide', () => {
+  const none = { kind: 'none', materialId: null, thickness: 3, grooveDepth: 8, grooveOffset: 16 } as const
+  it.each([
+    // slide screws 39, 252 and 465 mm from the front; confirmats stood at 50, 258.5 and 467
+    ['520 deep, 3 mm nailed HDF', { depth: 520 }, {}, [50, 262, 475]],
+    // Ls 550: 39, 277, 515; confirmats stood at 50, 280 and 510
+    ['560 deep, no back', { depth: 560 }, { back: { ...none } }, [50, 287, 505]],
+    // nothing in the way: they stay where they were
+    ['560 deep, 3 mm nailed HDF', { depth: 560 }, {}, [50, 278.5, 507]],
+    ['no drawers', { depth: 520, drawers: 0 }, {}, [50, 258.5, 467]],
+  ] as const)('%s', (_n, cab, patch, want) => {
+    const { parts } = run(project([{ drawers: 3, ...cab } as Partial<CabinetSpec>], { bottomJoint: 'under_sides', ...patch }))
+    for (const role of ['side_left', 'side_right'] as const) {
+      expect(roles(parts, role)[0].holes!.filter((h) => h.kind === 'confirmat_edge').map((h) => h.u)).toEqual(want)
+    }
+    // the holes through the bottom moved with them
+    const through = roles(parts, 'bottom')[0].holes!.filter((h) => h.kind === 'confirmat')
+    expect([...new Set(through.map((h) => h.v))]).toEqual(want)
   })
 })
 
@@ -183,6 +234,8 @@ describe('wide fronts and overlapping cabinets', () => {
     expect(codes(project([{ width: 600, doors: 1 }]))).toEqual([])
     expect(run(project([{ width: 700, doors: 1 }])).warnings).toContainEqual({ code: 'door_wide', cabinetId: 'c1', params: { width: 698, max: 600 } })
     expect(codes(project([{ width: 1200, doors: 2, shelves: 0 }]))).toEqual([])
+    // the door's own width counts: 602 leaves a 600 mm door, 603 one of 601
+    expect([601, 602, 603].map((width) => codes(project([{ width, doors: 1 }])))).toEqual([[], [], ['door_wide']])
     expect(codes(project([{ width: 900, drawers: 2 }]))).toEqual([])
     expect(run(project([{ width: 1000, drawers: 2 }])).warnings).toContainEqual({ code: 'drawer_wide', cabinetId: 'c1', params: { width: 1000, max: 900 } })
   })

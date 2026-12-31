@@ -8,8 +8,8 @@ import i18n from '@/i18n'
 
 const catalog: CatalogOptions = {
   ldsp: [{ id: 'l16', name: 'ЛДСП Белый 16x2070x2800' }, { id: 'l25', name: 'ЛДСП 25x2070x2800' }, { id: 'l', name: 'ЛДСП Белый' }],
-  hdf: [{ id: 'h25', name: 'ХДФ 2800Х2070Х2.5мм' }],
-  kromka: [{ id: 'k08', name: 'Кромка ПВХ 0.80x22 мм' }],
+  hdf: [{ id: 'h25', name: 'ХДФ 2800Х2070Х2.5мм' }, { id: 'h3', name: 'ХДФ белый 3 мм' }],
+  kromka: [{ id: 'k08', name: 'Кромка ПВХ 0.80x22 мм' }, { id: 'k', name: 'Кромка ПВХ 22 мм белая' }],
   mdf: [{ id: 'm16', name: 'МДФ ЛАМ 16x2070x2800' }],
 }
 
@@ -62,6 +62,50 @@ describe('ParamsPanel thicknesses', () => {
     choose('mebel-board', 'l16')
     choose('mebel-t', '18')
     expect(now.defaults.board).toEqual({ materialId: 'l16', thickness: 18 })
+  })
+
+  it('says when the chosen name gives no thickness, so it is set by hand', () => {
+    mount()
+    const hints = () => screen.queryAllByText(i18n.t('mebel.no_thickness_in_name')).length
+    expect(hints()).toBe(0)
+    choose('mebel-board', 'l')
+    expect(hints()).toBe(1)
+    // one the engine does not cut is named by the warning instead
+    choose('mebel-board', 'l25')
+    expect(hints()).toBe(0)
+    choose('mebel-edge-visible-mat', 'k08')
+    expect(hints()).toBe(0)
+    choose('mebel-edge-visible-mat', 'k')
+    expect(hints()).toBe(1)
+  })
+
+  it('says when the chosen name gives no sheet size: the layout is on the one set here', () => {
+    const p = newProject('x')
+    p.defaults.sheet = { length: 2750, width: 1830 }
+    mount(p)
+    const hint = () => screen.queryByText(i18n.t('mebel.no_size_in_name', { l: 2750, w: 1830 }))
+    choose('mebel-board', 'l16')
+    choose('mebel-edge-visible-mat', 'k')
+    expect(hint()).toBeNull()
+    choose('mebel-board', 'l')
+    expect(hint()).toBeInTheDocument()
+    // its thickness alone is not enough
+    choose('mebel-board', 'l16')
+    choose('mebel-back-mat', 'h3')
+    expect(hint()).toBeInTheDocument()
+    expect(now.defaults.back.thickness).toBe(3)
+  })
+
+  it('a chosen material the catalogue does not have is not shown as "not chosen", and can be cleared', () => {
+    const p = newProject('x')
+    p.defaults.back.materialId = 'gone'
+    mount(p)
+    const select = document.getElementById('mebel-back-mat') as HTMLSelectElement
+    expect(select.value).toBe('gone')
+    expect(select.selectedOptions[0]).toHaveTextContent(i18n.t('mebel.material_no_data'))
+    choose('mebel-back-mat', '')
+    expect(select.value).toBe('')
+    expect(screen.queryByText(i18n.t('mebel.material_no_data'))).toBeNull()
   })
 
   it('opening a saved project changes nothing in it', () => {

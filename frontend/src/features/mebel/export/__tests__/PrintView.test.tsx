@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { render, screen, within } from '@testing-library/react'
 import { PrintView } from '../PrintView'
 import { computeProject, EMPTY_PRICE_BOOK, newProject } from '@/features/mebel/engine'
+import { formatMm } from '@/features/mebel/ui/format'
 import i18n from '@/i18n'
 
 function fourCabinets() {
@@ -26,7 +27,7 @@ describe('PrintView sheets', () => {
     expect(first).toHaveTextContent(i18n.t('mebel.nest.cut_order'))
     const c = sheet.cuts[0]
     expect(first).toHaveTextContent(i18n.t('mebel.nest.cut_line', {
-      n: c.order, dir: i18n.t(`mebel.nest.dir_${c.direction}`), len: Math.round(Math.abs(c.x2 - c.x1) + Math.abs(c.y2 - c.y1)), off: c.offset,
+      n: c.order, dir: i18n.t(`mebel.nest.dir_${c.direction}`), len: Math.round(Math.abs(c.x2 - c.x1) + Math.abs(c.y2 - c.y1)), off: formatMm(c.offset),
     }))
   })
 })
@@ -70,5 +71,50 @@ describe('PrintView parts that fit no sheet', () => {
   it('says nothing when every part is placed', () => {
     render(<PrintView name="Oshxona" result={fourCabinets()} snapshot={null} trim={10} materialName={() => null} />)
     expect(screen.queryByTestId('print-unplaced')).toBeNull()
+  })
+})
+
+describe('PrintView sheet sizes', () => {
+  it('print with the language\'s own decimal sign, like the cut list', async () => {
+    await i18n.changeLanguage('ru')
+    try {
+      render(<PrintView name="Oshxona" result={fourCabinets()} snapshot={null} trim={10} materialName={() => null} />)
+      const pages = screen.getAllByTestId('print-sheet').map(x => x.textContent).join(' ')
+      expect(pages).toContain('719,6')
+      expect(pages).not.toMatch(/\d\.\d/)
+    } finally {
+      await i18n.changeLanguage('uz')
+    }
+  })
+
+  it('the price list prints them so too', async () => {
+    await i18n.changeLanguage('ru')
+    try {
+      const p = newProject('Oshxona')
+      p.defaults.facade.kind = 'mdf'
+      const { container } = render(<PrintView name="Oshxona" result={computeProject(p, EMPTY_PRICE_BOOK, {})} snapshot={null} trim={10} materialName={() => null} />)
+      expect(container.textContent).toContain('0,429')
+      expect(container.textContent).not.toMatch(/\d\.\d/)
+    } finally {
+      await i18n.changeLanguage('uz')
+    }
+  })
+
+  it('an offcut\'s page does not say it: its size is known', () => {
+    const p = newProject('Oshxona')
+    p.defaults.back.materialId = 'gone'
+    p.defaults.useOffcuts = true
+    const r = computeProject(p, EMPTY_PRICE_BOOK, {}, [{ id: 's', material: 'back', materialId: 'gone', thickness: 3, length: 1000, width: 800 }])
+    render(<PrintView name="Oshxona" result={r} snapshot={null} trim={10} materialName={() => null} />)
+    expect(screen.getAllByTestId('print-sheet').some(x => x.textContent!.includes(i18n.t('mebel.nest.sheet_guessed', { l: 2800, w: 2070 })))).toBe(false)
+  })
+
+  it('a board laid out without knowing its real sheet says so on its page', () => {
+    const p = newProject('Oshxona')
+    p.defaults.back.materialId = 'gone'
+    render(<PrintView name="Oshxona" result={computeProject(p, EMPTY_PRICE_BOOK, {})} snapshot={null} trim={10} materialName={() => null} />)
+    const marked = screen.getAllByTestId('print-sheet').filter(x => x.textContent!.includes(i18n.t('mebel.nest.sheet_guessed', { l: 2800, w: 2070 })))
+    expect(marked).toHaveLength(1)
+    expect(marked[0]).toHaveTextContent(i18n.t('mebel.material.back'))
   })
 })
