@@ -3,28 +3,36 @@
  *
  * Only `FurnitureProject` is stored. Everything else is what `computeProject`
  * derives from it, so the 3D view, the cut list and the price can never drift
- * apart. Lengths are whole millimetres; only an edge band's thickness is
- * fractional (0.4).
+ * apart. Lengths typed in are whole millimetres; an edge band (0.4, 0.8) and an
+ * HDF sheet (2.5) may be fractional, and so may the sizes worked out from them.
  */
+
+/** The thicknesses the engine works with, mm. A band of 0 is no band. */
+export const BOARD_THICKNESS = [16, 18] as const
+export const BACK_THICKNESS = [2.5, 3, 4] as const
+export const FACADE_THICKNESS = [16, 18, 19] as const
+export const BAND_THICKNESS = [0, 0.4, 0.8, 1, 2] as const
 
 export interface EdgeBandRef {
   materialId: string | null
-  thickness: 0 | 0.4 | 1 | 2
+  thickness: (typeof BAND_THICKNESS)[number]
   width: 19 | 22 | 28
 }
 
 export interface ConstructionDefaults {
-  board: { materialId: string | null; thickness: 16 | 18 }
+  board: { materialId: string | null; thickness: (typeof BOARD_THICKNESS)[number] }
   back: {
     kind: 'hdf_nailed' | 'hdf_groove' | 'none'
     materialId?: string | null
-    thickness: 3 | 4
+    thickness: (typeof BACK_THICKNESS)[number]
+    /** How deep the back sits in its groove, and how far the groove is from the rear edge. */
     grooveDepth: number
     grooveOffset: number
   }
   bottomJoint: 'between_sides' | 'under_sides'
   /** `premilled`: the edgebander mills the edge first, so the band is not taken off the cut size. */
   edge: { visible: EdgeBandRef; hidden: EdgeBandRef; premilled: boolean }
+  /** The sheet a board is cut from when its catalogue name gives no size. */
   sheet: { length: number; width: number }
   railDepth: number
   shelfSetback: number
@@ -44,7 +52,7 @@ export interface ConstructionDefaults {
   /** Fill pieces from the workshop's offcut store before whole sheets. Old projects: off. */
   useOffcuts?: boolean
   /** Doors: LDSP cut in the workshop, MDF ordered from a facade shop, or none. */
-  facade: { kind: 'ldsp' | 'mdf' | 'none'; materialId: string | null; thickness: 16 | 18 | 19; gap: number }
+  facade: { kind: 'ldsp' | 'mdf' | 'none'; materialId: string | null; thickness: (typeof FACADE_THICKNESS)[number]; gap: number }
 }
 
 export interface CabinetSpec {
@@ -99,8 +107,8 @@ export type PartRole = 'side_left' | 'side_right' | 'bottom' | 'top' | 'rail_fro
 
 /** A hole on a part, mm on its finished size: `u` along its length, `v` along its width
  *  (on an end edge, `u` along the edge from the front and `v` across the thickness).
- *  Face A is the inner (sides, doors) or upper (panels) face; W1/W2 are the end edges.
- *  `depth` 0 goes right through. */
+ *  Face A is the inner (sides, doors) or upper (panels) face. W1/W2 are the end edges, the
+ *  same ends the bands name (sides.ts). `depth` 0 goes right through. */
 export interface Hole {
   kind: 'confirmat' | 'confirmat_edge' | 'shelf_pin' | 'hinge_cup' | 'hinge_plate' | 'slide'
   face: 'A' | 'B' | 'W1' | 'W2'
@@ -110,19 +118,30 @@ export interface Hole {
   depth: number
 }
 
+/** A groove (paz) for the HDF back, sawn along the whole length of the part: `fromBack` from
+ *  the rear edge (L2) to the groove, then `width` across and `depth` into face A or B, mm. */
+export interface Groove {
+  face: 'A' | 'B'
+  fromBack: number
+  width: number
+  depth: number
+}
+
 export interface Part {
   id: string
   cabinetId: string
   role: PartRole
   material: 'board' | 'back' | 'facade'
   materialId: string | null
+  /** The board chosen in the settings, on a drawer box part that cannot be cut from it. */
+  chosenMaterialId?: string
   thickness: number
   /** Size in the assembled cabinet, band included. */
   finished: { length: number; width: number }
   /** Size the saw cuts. */
   cut: { length: number; width: number }
   grain: 'length' | 'width' | 'none'
-  /** L1/L2 run along the length (L1 = front), W1/W2 along the width (W1 = top). */
+  /** L1/L2 run along the length, W1/W2 are the ends; which edge each is: sides.ts. */
   edges: { L1: EdgeSide; L2: EdgeSide; W1: EdgeSide; W2: EdgeSide }
   qty: number
   /** A free part's own name; cabinet parts are named by their role. */
@@ -130,6 +149,8 @@ export interface Part {
   /** Centre and size of the part in the room, mm: x = width, y = height, z = depth (front is +z). */
   placement: { x: number; y: number; z: number; sx: number; sy: number; sz: number }
   holes?: Hole[]
+  /** Only on the parts a grooved back sits in. */
+  grooves?: Groove[]
 }
 
 export interface CutGroup {
@@ -186,16 +207,22 @@ export interface NestedSheet {
   size: { length: number; width: number }
   stockId?: string
 }
-/** The cutting layout of one board (material + materialId + thickness). */
+/** The cutting layout of one board (material + materialId + thickness), on its own sheet size. */
 export interface NestResult {
   material: 'board' | 'back' | 'facade'
   materialId: string | null
   thickness: number
   sheet: { length: number; width: number }
+  /** The chosen material is not in the catalogue (not loaded yet, or gone from it): its real
+   *  sheet is not known, and `sheet` is the size in the settings. */
+  sheetGuessed?: true
   sheets: NestedSheet[]
   utilization: number
   /** Parts that fit no sheet. */
   unplaced: string[]
+  /** Offcuts of this material left in the store only for their thickness: each would have held a
+   *  part that is cut from a whole sheet here. */
+  otherThickness?: { count: number; thicknesses: number[] }
 }
 
 export interface BomLine {
@@ -213,7 +240,8 @@ export interface PriceBook {
   /** materialId → the workshop's own price; wins over the catalogue's. */
   materials: Record<string, number>
   cutPerSheet: number | null
-  bandingPerMeter: { '0.4': number | null; '1': number | null; '2': number | null }
+  /** By band thickness; a price book saved before 0.8 mm bands has no key for them. */
+  bandingPerMeter: { '0.4': number | null; '0.8'?: number | null; '1': number | null; '2': number | null }
   hardware: {
     leg: number | null; confirmat: number | null; shelfPin: number | null; nail: number | null
     hinge: number | null; handle: number | null; hanger: number | null
@@ -229,7 +257,24 @@ export interface PriceBook {
 export interface Warning {
   code: string
   cabinetId?: string
-  params?: Record<string, number>
+  params?: Record<string, number | string>
+}
+
+/** MDF fronts to order from a facade shop: equal ones of a cabinet on one line. */
+export interface FacadeOrderLine {
+  id: string
+  cabinetId: string
+  length: number
+  width: number
+  qty: number
+  materialId: string | null
+  /** Where the hinge cups go; a drawer front has none. */
+  hinges?: {
+    /** Each cup's centre from the door's lower edge, mm; the same on every door of the line. */
+    heights: number[]
+    /** The hinged edge of each door, seen from the front, left door first. */
+    sides: ('left' | 'right')[]
+  }
 }
 
 export interface Result {
@@ -238,7 +283,7 @@ export interface Result {
   edgeTotals: EdgeTotal[]
   nesting: NestResult[]
   /** MDF doors to order from a facade shop. */
-  facadeOrder: { id: string; cabinetId: string; length: number; width: number; qty: number; materialId: string | null }[]
+  facadeOrder: FacadeOrderLine[]
   bom: BomLine[]
   total: number | null
   hasUnpriced: boolean
@@ -246,6 +291,8 @@ export interface Result {
   errors: Warning[]
 }
 
+/** What a project saved without a setting gets: these must stay as they were when it was saved.
+ *  A new project's own values are in `newProject`. */
 export const DEFAULTS: ConstructionDefaults = {
   board: { materialId: null, thickness: 18 },
   back: { kind: 'hdf_nailed', materialId: null, thickness: 4, grooveDepth: 8, grooveOffset: 16 },
@@ -288,10 +335,12 @@ export function newFreePart(label: string): FreePartSpec {
 }
 
 export function newProject(name: string): FurnitureProject {
+  const defaults = structuredClone(DEFAULTS)
   return {
     schemaVersion: 1,
     name,
-    defaults: { ...structuredClone(DEFAULTS), facade: { kind: 'ldsp', materialId: null, thickness: 18, gap: 2 } },
+    // the shops sell 3 mm HDF
+    defaults: { ...defaults, back: { ...defaults.back, thickness: 3 }, facade: { kind: 'ldsp', materialId: null, thickness: 18, gap: 2 } },
     cabinets: [newCabinet('M1', 0)],
   }
 }

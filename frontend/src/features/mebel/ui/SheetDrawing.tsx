@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 import type { NestedSheet, NestResult } from "@/features/mebel/engine";
+import { formatMm } from "./format";
 
 const FILL = { board: "#e8d5b5", back: "#f2efe9", facade: "#d6c4a8", selected: "#93c5fd" } as const;
 
@@ -68,7 +69,7 @@ export function SheetDrawing({
             </text>
             <text x={p.x + p.length / 2} y={y + p.width / 2 + f * 0.65} textAnchor="middle" dominantBaseline="middle"
               fontSize={f * 0.85} fill="#333">
-              {`${p.length}×${p.width}`}
+              {`${formatMm(p.length)}×${formatMm(p.width)}`}
             </text>
           </g>
         );

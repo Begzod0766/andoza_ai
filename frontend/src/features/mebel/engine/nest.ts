@@ -108,9 +108,23 @@ function packOnce(
   return { sheets: sheets.filter((x) => !x.stockId || x.placements.length > 0), unplaced }
 }
 
+const sameBoard = (p: StockPiece, g: CutGroup) => p.material === g.material && (p.materialId ?? null) === (g.materialId ?? null)
+
+/** The store's pieces of this board that are passed over only for their thickness, though one of
+ *  the parts `bought` sheets are opened for would lie on them. `known`: this board's thicknesses in
+ *  the project: a piece of one of those is kept for its own. */
+function otherThickness(board: CutGroup, bought: Item[], stock: StockPiece[], known: Set<number>): NestResult['otherThickness'] {
+  const holds = (p: StockPiece, i: Item) =>
+    (i.length <= p.length && i.width <= p.width) || (i.canRotate && i.width <= p.length && i.length <= p.width)
+  const left = stock.filter((p) => sameBoard(p, board) && !known.has(p.thickness) && bought.some((i) => holds(p, i)))
+  if (left.length === 0) return undefined
+  return { count: left.length, thicknesses: [...new Set(left.map((p) => p.thickness))].sort((a, b) => a - b) }
+}
+
+/** `sheetOf`: the whole sheet a board is bought in, one size for all or by board. */
 export function nestSheets(
   groups: CutGroup[],
-  sheet: { length: number; width: number },
+  sheetOf: { length: number; width: number } | ((board: CutGroup) => { length: number; width: number }),
   opts: { kerf: number; trim: number },
   stock: StockPiece[] = [],
 ): NestResult[] {
@@ -124,9 +138,10 @@ export function nestSheets(
     boards.set(key, b)
   }
   return [...boards.values()].map(({ head, items }) => {
+    const sheet = typeof sheetOf === 'function' ? sheetOf(head) : sheetOf
     // this board's stock, largest first
     const pieces = stock
-      .filter((p) => p.material === head.material && (p.materialId ?? null) === (head.materialId ?? null) && p.thickness === head.thickness)
+      .filter((p) => sameBoard(p, head) && p.thickness === head.thickness)
       .sort((a, b) => b.length * b.width - a.length * a.width)
     let best: ReturnType<typeof packOnce> | null = null
     // Every attempt also runs with turning off: turning a plain part can only be offered,
@@ -166,6 +181,9 @@ export function nestSheets(
       size: { ...s.size },
       ...(s.stockId ? { stockId: s.stockId } : {}),
     }))
+    const onWhole = new Set(run.sheets.filter((s) => !s.stockId).flatMap((s) => s.placements.map((p) => p.partId)))
+    const known = new Set(groups.filter((g) => g.material === head.material && g.materialId === head.materialId).map((g) => g.thickness))
+    const other = otherThickness(head, items.filter((i) => onWhole.has(i.partId)), stock, known)
     const binArea = run.sheets.reduce((n, s) => n + s.size.length * s.size.width, 0)
     return {
       material: head.material,
@@ -175,6 +193,7 @@ export function nestSheets(
       sheets,
       utilization: binArea ? used / binArea : 0,
       unplaced: run.unplaced.map((i) => i.partId),
+      ...(other ? { otherThickness: other } : {}),
     }
   })
 }

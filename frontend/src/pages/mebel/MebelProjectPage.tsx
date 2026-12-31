@@ -264,7 +264,7 @@ function ProjectEditor({ id }: { id: string }) {
             {t("mebel.offcuts.cut_at", { date: new Date(cutAt).toLocaleDateString(intlLocale()) })}
           </span>
         ) : (
-          <button type="button" onClick={() => void markCut()} disabled={failed || cutting || !m.offcutsReady || result.nesting.some((n) => n.unplaced.length > 0)}
+          <button type="button" onClick={() => void markCut()} disabled={failed || cutting || !m.offcutsReady || m.sheetsUnknown !== null || result.nesting.some((n) => n.unplaced.length > 0)}
             className="rounded-full border border-line px-3 py-1.5 text-xs font-semibold text-ink hover:bg-ink/10 disabled:opacity-50">
             {t("mebel.offcuts.cut")}
           </button>
@@ -276,6 +276,13 @@ function ProjectEditor({ id }: { id: string }) {
             <button type="button" onClick={() => void m.refetchOffcuts()} className="font-semibold underline">{t("mebel.retry")}</button>
           </span>
         )}
+        {m.sheetsUnknown === "loading" && <span aria-live="polite" className="text-xs text-ink-muted">{t("mebel.sync.catalog_loading")}</span>}
+        {m.sheetsUnknown === "failed" && (
+          <span role="alert" className="text-xs text-red-500">
+            {t("mebel.sync.catalog_failed")}{" "}
+            <button type="button" onClick={m.reloadCatalog} className="font-semibold underline">{t("mebel.retry")}</button>
+          </span>
+        )}
         {!failed && (
           <ActionMenu
             label={t("mebel.header.export")}
@@ -283,7 +290,7 @@ function ProjectEditor({ id }: { id: string }) {
             trigger={<><span>{t("mebel.header.export")}</span><ChevronDown size={14} aria-hidden="true" /></>}
             triggerClassName="inline-flex h-9 items-center gap-1.5 rounded-full bg-[#5B84F5] px-4 text-sm font-semibold text-white hover:bg-[#4a73e4]"
             actions={[
-              { label: t("mebel.export_pdf"), onSelect: exportPdf },
+              { label: t("mebel.export_pdf"), onSelect: exportPdf, disabled: m.sheetsUnknown !== null },
               { label: t("mebel.export_csv"), onSelect: exportCsv },
               { label: t("mebel.labels.a4"), onSelect: () => void printLabels("a4") },
               { label: t("mebel.labels.roll"), onSelect: () => void printLabels("roll") },

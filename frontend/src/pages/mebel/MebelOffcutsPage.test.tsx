@@ -123,12 +123,46 @@ describe('MebelOffcutsPage', () => {
     mount()
     fireEvent.change(await screen.findByLabelText(t('mebel.free.material')), { target: { value: 'back' } })
     const thick = screen.getByLabelText<HTMLSelectElement>(t('mebel.offcuts.thickness'))
-    expect([...thick.options].map(o => o.value)).toEqual(['3', '4'])
-    expect(thick).toHaveValue('4')
-    fireEvent.change(thick, { target: { value: '3' } })
+    expect([...thick.options].map(o => o.value)).toEqual(['2.5', '3', '4'])
+    expect(thick).toHaveValue('3') // as in a new project
+    fireEvent.change(thick, { target: { value: '2.5' } })
     fireEvent.change(screen.getByLabelText(t('mebel.offcuts.length_grain')), { target: { value: '1200' } })
     fireEvent.change(screen.getByLabelText(t('mebel.free.width')), { target: { value: '900' } })
     fireEvent.click(screen.getByRole('button', { name: t('mebel.offcuts.add') }))
-    await waitFor(() => expect(api.addOffcut).toHaveBeenCalledWith({ material: 'back', materialId: null, thickness: 3, length: 1200, width: 900 }))
+    await waitFor(() => expect(api.addOffcut).toHaveBeenCalledWith({ material: 'back', materialId: null, thickness: 2.5, length: 1200, width: 900 }))
+  })
+
+  it('a 2.5 mm piece is listed with its thickness, in the language\'s own decimals', async () => {
+    vi.mocked(api.listOffcuts).mockResolvedValue([off({ material: 'back', thickness: 2.5, length: 1200, width: 900 }), off({ id: 'o2', material: 'back', thickness: 3 })])
+    await i18n.changeLanguage('ru')
+    try {
+      mount()
+      const group = (await screen.findByRole('heading', { name: 'ХДФ 2,5 мм' })).closest('section')!
+      expect(within(group).getAllByRole('listitem').map(li => li.textContent)).toEqual([expect.stringContaining('1200 × 900')])
+      fireEvent.change(screen.getByLabelText(t('mebel.free.material')), { target: { value: 'back' } })
+      expect([...screen.getByLabelText<HTMLSelectElement>(t('mebel.offcuts.thickness')).options].map(o => o.text)).toEqual(['2,5', '3', '4'])
+    } finally {
+      await i18n.changeLanguage('uz')
+    }
+  })
+
+  it('choosing a sheet sets the thickness its name gives', async () => {
+    const item = (id: string, name_uz: string) => ({ id, name_uz, store_name: null, price_uzs: 1 }) as unknown as api.Material
+    vi.mocked(api.listOffcuts).mockResolvedValue([])
+    vi.mocked(api.getCatalogMaterials).mockImplementation(async (c) => (c === 'hdf'
+      ? [item('h4', 'ХДФ 2500х2070х4мм'), item('h', 'ХДФ белый')]
+      : [item('b16', 'ЛДСП 16x2070x2800')]))
+    mount()
+    const pick = async (id: string) => {
+      await waitFor(() => expect([...screen.getByLabelText<HTMLSelectElement>(t('mebel.board_material')).options].map(o => o.value)).toContain(id))
+      fireEvent.change(screen.getByLabelText(t('mebel.board_material')), { target: { value: id } })
+      return screen.getByLabelText(t('mebel.offcuts.thickness'))
+    }
+    expect(await pick('b16')).toHaveValue('16')
+    fireEvent.change(screen.getByLabelText(t('mebel.free.material')), { target: { value: 'back' } })
+    expect(await pick('h4')).toHaveValue('4')
+    // a name that gives none changes nothing
+    fireEvent.change(screen.getByLabelText(t('mebel.offcuts.thickness')), { target: { value: '2.5' } })
+    expect(await pick('h')).toHaveValue('2.5')
   })
 })

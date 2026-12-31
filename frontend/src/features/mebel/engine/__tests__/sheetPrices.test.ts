@@ -12,7 +12,7 @@ describe('sheet prices in the price book', () => {
   it('prices LDSP by thickness and HDF when no material is chosen', () => {
     const p = newProject('x')
     expect(line(p, book(), 'board_18')).toMatchObject({ unitPrice: 556000 })
-    expect(line(p, book(), 'back_4')).toMatchObject({ unitPrice: 120000 })
+    expect(line(p, book(), 'back_3')).toMatchObject({ unitPrice: 120000 })
     // LDSP doors are cut from the same sheets
     expect(line(p, book(), 'facade_18')).toMatchObject({ unitPrice: 556000 })
     p.defaults.board.thickness = 16
@@ -50,7 +50,7 @@ describe('material thickness check', () => {
 
   it('reads the thickness from either end of the size and from HDF names', () => {
     const p = newProject('x')
-    p.defaults.back = { ...p.defaults.back, materialId: 'h1' }
+    p.defaults.back = { ...p.defaults.back, thickness: 4, materialId: 'h1' }
     expect(warn(p, { h1: { name: 'ХДФ Шлифованный Kastamonu 2800Х2070Х3мм', price: 1 } }))
       .toEqual([{ code: 'thickness_back', params: { expected: 4, actual: 3 } }])
   })

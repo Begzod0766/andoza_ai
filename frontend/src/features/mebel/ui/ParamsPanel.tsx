@@ -2,10 +2,14 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import type { TKey } from "@/i18n";
-import { newCabinet } from "@/features/mebel/engine";
+import {
+  BACK_THICKNESS, BAND_THICKNESS, bandThickness, BOARD_THICKNESS, FACADE_THICKNESS, LIMITS, newCabinet, sheetSize, sheetThickness, thicknessOfBand,
+  thicknessOfSheet,
+} from "@/features/mebel/engine";
 import { nextX, relayout } from "./layout";
 import { Chevron, NumField, Select, summary } from "./fields";
 import { FreePartsPanel } from "./FreePartsPanel";
+import { formatMm } from "./format";
 import type { CabinetSpec, ConstructionDefaults, EdgeBandRef, FurnitureProject, Warning } from "@/features/mebel/engine";
 
 export interface CatalogOption { id: string; name: string }
@@ -22,17 +26,36 @@ export const ERROR_FIELD: Record<string, keyof CabinetSpec> = {
 };
 
 function MaterialSelect({
-  id, label, value, options, onChange,
-}: { id: string; label: string; value: string | null; options: CatalogOption[]; onChange(v: string | null): void }) {
+  id, label, value, options, thicknessOf, sheet, onChange,
+}: {
+  id: string; label: string; value: string | null; options: CatalogOption[]
+  /** The thickness a name gives; one that gives none is said, for then nothing sets or checks it. */
+  thicknessOf(name: string): number | null
+  /** The common sheet, for a material we cut: one whose name gives no size of its own is laid out on it. */
+  sheet?: { length: number; width: number }
+  onChange(v: string | null): void
+}) {
   const { t } = useTranslation();
+  const name = options.find((o) => o.id === value)?.name;
   return (
-    <Select
-      id={id}
-      label={label}
-      value={value ?? ""}
-      options={[{ value: "", label: t("mebel.no_material") }, ...options.map((o) => ({ value: o.id, label: o.name }))]}
-      onChange={(v) => onChange(v === "" ? null : v)}
-    />
+    <div className="flex min-w-0 flex-col gap-1">
+      <Select
+        id={id}
+        label={label}
+        value={value ?? ""}
+        options={[
+          { value: "", label: t("mebel.no_material") },
+          // chosen, but not in the catalogue: not loaded yet, or gone from it
+          ...(value && name == null ? [{ value, label: t("mebel.material_no_data") }] : []),
+          ...options.map((o) => ({ value: o.id, label: o.name })),
+        ]}
+        onChange={(v) => onChange(v === "" ? null : v)}
+      />
+      {name && thicknessOf(name) == null && <p className="text-xs text-ink-muted">{t("mebel.no_thickness_in_name")}</p>}
+      {name && sheet && sheetSize(name) == null && (
+        <p className="text-xs text-ink-muted">{t("mebel.no_size_in_name", { l: sheet.length, w: sheet.width })}</p>
+      )}
+    </div>
   );
 }
 
@@ -84,7 +107,19 @@ export function ParamsPanel({
     const e = errors.find((x) => x.cabinetId === cabId && ERROR_FIELD[x.code] === key);
     return e ? t(`mebel.error.${e.code}` as TKey, e.params) : undefined;
   };
-  const bandThickness = [0, 0.4, 1, 2] as const;
+  /** Choosing a material sets the thickness its name gives; one we cannot use changes nothing, and the warning says so. */
+  const thicknessFrom = <T,>(options: CatalogOption[], id: string | null, read: (name: string) => T | null): { thickness?: T } => {
+    const name = options.find((o) => o.id === id)?.name;
+    const thickness = name ? read(name) : null;
+    return thickness == null ? {} : { thickness };
+  };
+  const mm = <T extends number>(values: readonly T[]) => values.map((v) => ({ value: v, label: v === 0 ? "—" : `${formatMm(v)} ${t("mebel.mm")}` }));
+  const sheetError = errors.find((e) => e.code === "sheet_size");
+  const [sheetMin, sheetMax] = LIMITS.sheet;
+  // the side that is wrong is marked; when neither is by itself (nothing left after the trim), both
+  const sideOk = (v: number) => Number.isInteger(v) && v >= sheetMin && v <= sheetMax;
+  const sheetErrorFor = (v: number) =>
+    sheetError && (!sideOk(v) || (sideOk(d.sheet.length) && sideOk(d.sheet.width))) ? t("mebel.error.sheet_size", sheetError.params) : undefined;
 
   return (
     <div className="flex flex-col gap-5">
@@ -93,32 +128,35 @@ export function ParamsPanel({
         <summary className={summary}>{t("mebel.settings")}<Chevron /></summary>
         <div className="mt-3 grid grid-cols-2 gap-3">
           <Select id="mebel-t" label={t("mebel.board_thickness")} value={d.board.thickness}
-            options={[16, 18].map((v) => ({ value: v as 16 | 18, label: `${v} ${t("mebel.mm")}` }))}
+            options={mm(BOARD_THICKNESS)}
             onChange={(v) => setDefaults((x) => ({ ...x, board: { ...x.board, thickness: v } }))} />
-          <MaterialSelect id="mebel-board" label={t("mebel.board_material")} value={d.board.materialId} options={catalog.ldsp}
-            onChange={(v) => setDefaults((x) => ({ ...x, board: { ...x.board, materialId: v } }))} />
+          <MaterialSelect id="mebel-board" label={t("mebel.board_material")} value={d.board.materialId} options={catalog.ldsp} thicknessOf={sheetThickness} sheet={d.sheet}
+            onChange={(v) => setDefaults((x) => ({ ...x, board: { ...x.board, materialId: v, ...thicknessFrom(catalog.ldsp, v, (n) => thicknessOfSheet("board", n)) } }))} />
           <Select id="mebel-back" label={t("mebel.back_kind")} value={d.back.kind}
             options={(["hdf_nailed", "hdf_groove", "none"] as const).map((v) => ({ value: v, label: t(`mebel.back.${v}`) }))}
             onChange={(v) => setDefaults((x) => ({ ...x, back: { ...x.back, kind: v } }))} />
-          <MaterialSelect id="mebel-back-mat" label={t("mebel.back_material")} value={d.back.materialId ?? null} options={catalog.hdf}
-            onChange={(v) => setDefaults((x) => ({ ...x, back: { ...x.back, materialId: v } }))} />
+          {/* drawer bottoms and free HDF parts are cut from it even with no back */}
+          <Select id="mebel-back-t" label={t("mebel.back_thickness")} value={d.back.thickness} options={mm(BACK_THICKNESS)}
+            onChange={(v) => setDefaults((x) => ({ ...x, back: { ...x.back, thickness: v } }))} />
+          <MaterialSelect id="mebel-back-mat" label={t("mebel.back_material")} value={d.back.materialId ?? null} options={catalog.hdf} thicknessOf={sheetThickness} sheet={d.sheet}
+            onChange={(v) => setDefaults((x) => ({ ...x, back: { ...x.back, materialId: v, ...thicknessFrom(catalog.hdf, v, (n) => thicknessOfSheet("back", n)) } }))} />
           <Select id="mebel-joint" label={t("mebel.bottom_joint")} value={d.bottomJoint}
             options={(["between_sides", "under_sides"] as const).map((v) => ({ value: v, label: t(`mebel.joint.${v}`) }))}
             onChange={(v) => setDefaults((x) => ({ ...x, bottomJoint: v }))} />
-          <div />
           {(["visible", "hidden"] as const).map((which) => (
             <div key={which} className="contents">
               <Select id={`mebel-edge-${which}`} label={t(`mebel.edge_${which}`)} value={d.edge[which].thickness}
-                options={bandThickness.map((v) => ({ value: v, label: v === 0 ? "—" : `${v} ${t("mebel.mm")}` }))}
+                options={mm(BAND_THICKNESS)}
                 onChange={(v) => setBand(which, { thickness: v })} />
               <MaterialSelect id={`mebel-edge-${which}-mat`} label={t("mebel.edge_material")} value={d.edge[which].materialId}
-                options={catalog.kromka} onChange={(v) => setBand(which, { materialId: v })} />
+                options={catalog.kromka} thicknessOf={bandThickness} onChange={(v) => setBand(which, { materialId: v, ...thicknessFrom(catalog.kromka, v, thicknessOfBand) })} />
             </div>
           ))}
-          <NumField id="mebel-sheet-l" label={`${t("mebel.sheet_size")}, L`} value={d.sheet.length}
+          <NumField id="mebel-sheet-l" label={`${t("mebel.sheet_size")}, L`} value={d.sheet.length} error={sheetErrorFor(d.sheet.length)}
             onChange={(v) => setDefaults((x) => ({ ...x, sheet: { ...x.sheet, length: v } }))} />
-          <NumField id="mebel-sheet-w" label={`${t("mebel.sheet_size")}, W`} value={d.sheet.width}
+          <NumField id="mebel-sheet-w" label={`${t("mebel.sheet_size")}, W`} value={d.sheet.width} error={sheetErrorFor(d.sheet.width)}
             onChange={(v) => setDefaults((x) => ({ ...x, sheet: { ...x.sheet, width: v } }))} />
+          <p className="col-span-2 -mt-1 text-xs text-ink-muted">{t("mebel.sheet_hint")}</p>
           <NumField id="mebel-kerf" label={t("mebel.kerf")} value={d.kerf ?? 4}
             onChange={(v) => setDefaults((x) => ({ ...x, kerf: v }))} />
           <NumField id="mebel-trim" label={t("mebel.trim")} value={d.trim ?? 10}
@@ -144,12 +182,15 @@ export function ParamsPanel({
             onChange={(v) => setDefaults((x) => ({ ...x, facade: { ...x.facade, kind: v, materialId: null } }))} />
           {d.facade?.kind !== "none" && (
             <MaterialSelect id="mebel-facade-mat" label={t("mebel.facade_material")} value={d.facade.materialId}
-              options={d.facade.kind === "mdf" ? catalog.mdf : catalog.ldsp}
-              onChange={(v) => setDefaults((x) => ({ ...x, facade: { ...x.facade, materialId: v } }))} />
+              options={d.facade.kind === "mdf" ? catalog.mdf : catalog.ldsp} thicknessOf={sheetThickness} sheet={d.facade.kind === "mdf" ? undefined : d.sheet}
+              onChange={(v) => setDefaults((x) => ({
+                ...x,
+                facade: { ...x.facade, materialId: v, ...thicknessFrom(x.facade.kind === "mdf" ? catalog.mdf : catalog.ldsp, v, (n) => thicknessOfSheet("facade", n)) },
+              }))} />
           )}
           {d.facade?.kind !== "none" && (
             <Select id="mebel-facade-t" label={t("mebel.facade_thickness")} value={d.facade.thickness}
-              options={([16, 18, 19] as const).map((v) => ({ value: v, label: `${v} ${t("mebel.mm")}` }))}
+              options={mm(FACADE_THICKNESS)}
               onChange={(v) => setDefaults((x) => ({ ...x, facade: { ...x.facade, thickness: v } }))} />
           )}
           {d.facade?.kind !== "none" && (

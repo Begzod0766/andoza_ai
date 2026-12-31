@@ -7,7 +7,7 @@ import * as api from '@/lib/api'
 import { ApiError } from '@/lib/api/client'
 import i18n from '@/i18n'
 import { computeProject, EMPTY_PRICE_BOOK, newProject, type FurnitureProject, type Part } from '@/features/mebel/engine'
-import { partFingerprint } from '@/features/mebel/export/labels'
+import { materialKey, partFingerprint } from '@/features/mebel/export/labels'
 import { formatMm } from '@/features/mebel/ui/format'
 
 vi.mock('@/lib/api', async () => {
@@ -34,7 +34,7 @@ function project(): FurnitureProject {
 }
 const parts = () => computeProject(project(), EMPTY_PRICE_BOOK, {}).parts
 const drilled = () => parts().find(p => p.cabinetId === 'c1' && (p.holes?.length ?? 0) > 0)!
-const fp = (p: Part) => partFingerprint(p, p.materialId ?? p.material)
+const fp = (p: Part) => partFingerprint(p, materialKey(p))
 
 let location = ''
 function Probe() {
@@ -74,6 +74,18 @@ describe('WorkshopPartPage', () => {
     expect(card).toHaveTextContent(t('mebel.material.board'))
     const holes = screen.getByRole('table', { name: t('mebel.drill.holes') })
     expect(within(holes).getAllByRole('row')).toHaveLength(1 + part.holes!.length)
+    expect(screen.queryByText(t('mebel.workshop.changed'))).toBeNull()
+  })
+
+  it('a cabinet with its back in a groove: the worker sees where to cut it, and the banded edges by name', async () => {
+    const p = project()
+    p.defaults.back.kind = 'hdf_groove'
+    vi.mocked(api.getPublicMebelProject).mockResolvedValue({ name: 'Oshxona', data: p })
+    const side = computeProject(p, EMPTY_PRICE_BOOK, {}).parts.find(x => x.role === 'side_left')!
+    mount(`/d/tok?p=${encodeURIComponent(side.id)}&v=${fp(side)}`)
+    const card = await screen.findByTestId('workshop-part')
+    expect(card).toHaveTextContent(`${t('mebel.edge_side.front')} 2 · ${t('mebel.edge_side.top')} 0.4`)
+    expect(screen.getByTestId('groove-row')).toHaveTextContent(t('mebel.drill.groove_line', { from: '16', w: '3', d: '8' }))
     expect(screen.queryByText(t('mebel.workshop.changed'))).toBeNull()
   })
 
@@ -129,6 +141,22 @@ describe('WorkshopPartPage', () => {
     } finally {
       await i18n.changeLanguage('uz')
     }
+  })
+
+  it('a drawer box part of an 18 mm project is not flagged, and shows its board once the catalogue tells it is 16 mm', async () => {
+    const p = project()
+    p.defaults.board = { materialId: 'b', thickness: 18 }
+    p.cabinets[0].drawers = 2
+    vi.mocked(api.getPublicMebelProject).mockResolvedValue({ name: 'x', data: p })
+    const box = computeProject(p, EMPTY_PRICE_BOOK, { b: { name: 'ЛДСП 18x2070x2800', price: 1 } }).parts.find(x => x.role === 'drawer_side')!
+    const { unmount } = mount(`/d/tok?p=${box.id}&v=${fp(box)}`)
+    expect(await screen.findByTestId('workshop-part')).toHaveTextContent(t('mebel.material.board'))
+    expect(screen.queryByText(t('mebel.workshop.changed'))).toBeNull()
+    unmount()
+    vi.mocked(api.getCatalogMaterials).mockImplementation(async (category) => (category === 'ldsp' ? [{ id: 'b', name_uz: 'ЛДСП Дуб 16x2070x2800', price_uzs: 1 } as never] : []))
+    mount(`/d/tok?p=${box.id}&v=${fp(box)}`)
+    await waitFor(() => expect(screen.getByTestId('workshop-part')).toHaveTextContent('ЛДСП Дуб 16x2070x2800'))
+    expect(screen.queryByText(t('mebel.workshop.changed'))).toBeNull()
   })
 
   it('a material the catalogue does not know still shows its generic name', async () => {

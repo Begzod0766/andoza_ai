@@ -6,6 +6,7 @@ import { savePriceBook } from "@/lib/api";
 import type { CatalogPrices, PriceBook } from "@/features/mebel/engine";
 import { PriceInput } from "@/components/ui/PriceInput";
 import { formatUZS } from "@/lib/utils";
+import { formatBand } from "./format";
 
 const MAX_MARKUP = 300; // percent, as the server allows
 const EMPTY_SHEETS: NonNullable<PriceBook["sheets"]> = { board16: null, board18: null, back: null, mdfM2: null };
@@ -83,8 +84,8 @@ export function PriceBookDialog({
 
             <h3 className="mt-3 text-xs font-semibold text-ink-muted">{t("mebel.tab.bom")}</h3>
             {row(t("mebel.pb.cut_per_sheet"), draft.cutPerSheet, (v) => setDraft((d) => ({ ...d, cutPerSheet: v })))}
-            {(["0.4", "1", "2"] as const).map((k) =>
-              row(t("mebel.pb.banding", { t: k }), draft.bandingPerMeter[k], (v) =>
+            {(["0.4", "0.8", "1", "2"] as const).map((k) =>
+              row(t("mebel.pb.banding", { t: formatBand(Number(k)) }), draft.bandingPerMeter[k] ?? null, (v) =>
                 setDraft((d) => ({ ...d, bandingPerMeter: { ...d.bandingPerMeter, [k]: v } }))))}
 
             <h3 className="mt-3 text-xs font-semibold text-ink-muted">{t("mebel.pb.hardware")}</h3>

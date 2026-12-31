@@ -6,6 +6,8 @@ export interface MenuAction {
   onSelect: () => void;
   /** Red, for a delete. */
   destructive?: boolean;
+  /** Shown but not to be chosen for now; the page says why. */
+  disabled?: boolean;
 }
 
 /**
@@ -96,10 +98,13 @@ export function ActionMenu({ label, trigger, actions, triggerClassName, align = 
               type="button"
               role="menuitem"
               tabIndex={-1}
-              onClick={(e) => { e.stopPropagation(); close(true); a.onSelect(); }}
+              // not `disabled`: the arrows stop at every item, and a disabled one takes no focus
+              aria-disabled={a.disabled || undefined}
+              onClick={(e) => { e.stopPropagation(); if (a.disabled) return; close(true); a.onSelect(); }}
               className={cn(
                 "block w-full px-3 py-2 text-left text-sm hover:bg-ink/10 focus-visible:bg-ink/10 focus-visible:outline-none",
                 a.destructive ? "text-red-500" : "text-ink",
+                a.disabled && "cursor-not-allowed opacity-50",
               )}
             >
               {a.label}
