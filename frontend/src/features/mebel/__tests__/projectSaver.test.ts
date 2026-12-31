@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { newProject, type FurnitureProject } from '@/features/mebel/engine'
 import { FakeMebelServer } from '@/pages/mebel/fakeMebelServer'
 import { getMebelProject } from '@/lib/api'
+import { fingerprint } from '../openProject'
 import { createProjectSaver, type ProjectSaver } from '../projectSaver'
 import { saveSettled, saveUnderWay } from '../savesUnderWay'
 import { clearMebelDraft, clearMebelDrafts, readMebelDraft, readMebelDrafts, writeMebelDraft } from '../projectDraft'
@@ -587,5 +588,51 @@ describe('a sign-out while the last save of a page left is on its way', () => {
     release()
     await tick(1000)
     expect(server.width('p1')).toBe(702)
+  })
+})
+
+// The recheck of PR #703 (saver-7): the copy kept is saved again, and counts as nobody's edit.
+describe('the edits of an earlier page are dropped with no connection, and the project is read again before that copy is saved', () => {
+  const dropped = async () => {
+    const draft = {
+      userId: 'u1', projectId: 'p1', name: 'Oshxona', data: wide(701), baseUpdatedAt: saver.version(), writer: 'w', editedAt: 1,
+      known: [600, 701].map((w) => fingerprint({ name: 'Oshxona', data: wide(w) })),
+    }
+    writeMebelDraft(draft)
+    server.offline = true
+    saver.drop(draft)
+    await tick(100)
+    server.offline = false
+    expect([saver.state(), saver.atRisk(), saver.atRisk(true), readMebelDrafts('u1', 'p1')]).toEqual(['saved', false, false, []])
+  }
+  const elsewhere = (w: number) => server.editElsewhere('p1', (p) => { p.cabinets[0].width = w })
+
+  it('another device\'s size is to be shown, and nothing is sent over it', async () => {
+    await dropped()
+    elsewhere(650)
+    expect(saver.noteCopy(await getMebelProject('p1'))).toBe(true)
+    await tick(120_000)
+    expect(await saver.saveNow()).toBe(true)
+    expect([server.width('p1'), server.puts.length, saver.state()]).toEqual([650, 0, 'saved'])
+  })
+
+  it('the dropped edits did land: they are not shown, and the copy kept goes over them', async () => {
+    await dropped()
+    elsewhere(701)
+    expect(saver.noteCopy(await getMebelProject('p1'))).toBe(false)
+    expect([saver.state(), saver.atRisk(true)]).toEqual(['error', false])
+    await tick(3000)
+    expect([server.width('p1'), saver.state()]).toEqual([600, 'saved'])
+  })
+
+  it('"save my copy", asked for that page, keeps the copy on the screen', async () => {
+    await dropped()
+    elsewhere(701)
+    saver.noteCopy(await getMebelProject('p1'))
+    elsewhere(650)
+    expect(await saver.isCurrent()).toBe(false)
+    saver.keepMine()
+    await tick(100)
+    expect([server.width('p1'), saver.state()]).toEqual([600, 'saved'])
   })
 })

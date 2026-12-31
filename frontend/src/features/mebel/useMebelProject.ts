@@ -11,10 +11,10 @@ import { computeProject, EMPTY_PRICE_BOOK } from "@/features/mebel/engine";
 import type { CatalogPrices, FurnitureProject, NestResult, Result, StockPiece } from "@/features/mebel/engine";
 import { catalogQuery } from "./catalogList";
 import type { CatalogOptions } from "./ui/ParamsPanel";
-import { changedSince, dropEdits, editsLeft } from "./leftEdits";
-import { openProject, sameProject, savedName } from "./openProject";
+import { changedSince, dropEdits, editsLeft, mayBeReplaced } from "./leftEdits";
+import { isNewer, openProject, sameProject, savedName } from "./openProject";
 import { claimGuestDrafts, type MebelDraft } from "./projectDraft";
-import { createProjectSaver, isNewer, type ProjectSaver } from "./projectSaver";
+import { createProjectSaver, type ProjectSaver } from "./projectSaver";
 import { saveSettled } from "./savesUnderWay";
 
 export const CATALOG_CATEGORIES = ["ldsp", "hdf", "kromka", "mdf"] as const;
@@ -129,6 +129,11 @@ export function useMebelProject(id: string) {
       copy,
       signedIn: stillSignedIn(),
       onSaved: (saved, sent) => { if (signedInAs() === userId) rememberSaved(queryClient, id, saved, sent); },
+      onTheirs: (theirs) => {
+        if (signedInAs() !== userId) return;
+        if (!edited.current && made.noteCopy(theirs)) show(theirs.name, theirs.data, false);
+        rememberSaved(queryClient, id, theirs);
+      },
       onLeftUnsaved: () => {
         if (signedInAs() !== userId) return; // the project's name is not for the next person here
         showToast({
@@ -157,7 +162,10 @@ export function useMebelProject(id: string) {
     // an edit typed this very moment has not reached the saver yet
     if (!edited.current && saver.noteCopy(copy)) show(copy.name, copy.data, false);
     if (draft && sameProject(draft, copy)) {
-      dropEdits(draft);
+      if (mayBeReplaced(draft, copy)) {
+        saver.takeOver(draft);
+        show(draft.name, draft.data, true);
+      } else dropEdits(draft);
       setDraft(null);
     }
   }, [saver, copy, draft, id, show]);
