@@ -10,6 +10,7 @@ const LDSP: ConstructionDefaults['facade'] = { kind: 'ldsp', materialId: null, t
 function project(cab: Partial<CabinetSpec> = {}, facade = LDSP): FurnitureProject {
   const p = newProject('x')
   p.defaults.facade = facade
+  p.defaults.back.thickness = 4 // the spec's numbers are for 4 mm HDF
   p.cabinets = [{ ...p.cabinets[0], id: 'c1', label: 'M1', drawers: 3, ...cab }]
   return p
 }
@@ -28,14 +29,15 @@ describe('drawers', () => {
     const r = run(project())
     expect(r.errors).toEqual([])
     const fronts = byRole(r.parts, 'drawer_front')
-    expect(fronts.map(f => [f.finished.length, f.finished.width])).toEqual([[596, 237], [596, 237], [596, 238]])
+    expect(fronts.map(f => [f.finished.length, f.finished.width])).toEqual([[598, 238], [598, 238], [598, 238]])
     expect(fronts.every(f => f.material === 'facade' && Object.values(f.edges).every(e => e?.band === 'visible'))).toBe(true)
     const sides = byRole(r.parts, 'drawer_side')
     expect(sides).toHaveLength(6)
-    expect(sides.slice(0, 2).map(s => [s.finished.length, s.finished.width, s.thickness])).toEqual([[500, 197, 16], [500, 197, 16]])
+    expect(sides.slice(0, 2).map(s => [s.finished.length, s.finished.width, s.thickness])).toEqual([[500, 198, 16], [500, 198, 16]])
     expect(sides[0].edges.L1).toEqual({ band: 'hidden', thickness: 0.4 })
-    expect(sides[4].finished).toEqual({ length: 500, width: 198 })
-    expect(byRole(r.parts, 'drawer_end')[0].finished).toEqual({ length: 507, width: 197 })
+    // the lowest box starts at 18 + 10 + 4 = 32 and ends where it always did: 1 + 238 − 20 = 219
+    expect(sides[4].finished).toEqual({ length: 500, width: 187 })
+    expect(byRole(r.parts, 'drawer_end')[0].finished).toEqual({ length: 507, width: 198 })
     const bottom = byRole(r.parts, 'drawer_bottom')[0]
     expect(bottom).toMatchObject({ material: 'back', finished: { length: 539, width: 500 } })
   })
@@ -48,8 +50,8 @@ describe('drawers', () => {
       expect(sides.every(s => s.finished.width === MAX_BOX_HEIGHT)).toBe(true)
       expect(byRole(r.parts, 'drawer_end').every(e => e.finished.width === MAX_BOX_HEIGHT)).toBe(true)
     }
-    // three drawers: 237 − 40 = 197, under the cap, unchanged
-    expect(byRole(run(project()).parts, 'drawer_side')[0].finished.width).toBe(197)
+    // three drawers: 238 − 40 = 198, under the cap
+    expect(byRole(run(project()).parts, 'drawer_side')[0].finished.width).toBe(198)
   })
 
   it('a drawer cabinet has no door and no shelf', () => {
@@ -75,8 +77,7 @@ describe('drawers', () => {
     expect(byRole(r.parts, 'drawer_front')).toEqual([])
     expect(byRole(r.parts, 'drawer_side')).toHaveLength(6)
     expect(r.facadeOrder).toEqual([
-      { id: 'M1-T1', cabinetId: 'c1', length: 596, width: 237, qty: 2, materialId: 'm1' },
-      { id: 'M1-T2', cabinetId: 'c1', length: 596, width: 238, qty: 1, materialId: 'm1' },
+      { id: 'M1-T1', cabinetId: 'c1', length: 598, width: 238, qty: 3, materialId: 'm1' },
     ])
   })
 

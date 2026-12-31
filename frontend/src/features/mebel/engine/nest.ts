@@ -108,9 +108,10 @@ function packOnce(
   return { sheets: sheets.filter((x) => !x.stockId || x.placements.length > 0), unplaced }
 }
 
+/** `sheetOf`: the whole sheet a board is bought in, one size for all or by board. */
 export function nestSheets(
   groups: CutGroup[],
-  sheet: { length: number; width: number },
+  sheetOf: { length: number; width: number } | ((board: CutGroup) => { length: number; width: number }),
   opts: { kerf: number; trim: number },
   stock: StockPiece[] = [],
 ): NestResult[] {
@@ -124,6 +125,7 @@ export function nestSheets(
     boards.set(key, b)
   }
   return [...boards.values()].map(({ head, items }) => {
+    const sheet = typeof sheetOf === 'function' ? sheetOf(head) : sheetOf
     // this board's stock, largest first
     const pieces = stock
       .filter((p) => p.material === head.material && (p.materialId ?? null) === (head.materialId ?? null) && p.thickness === head.thickness)

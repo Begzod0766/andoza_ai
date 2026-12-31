@@ -1,0 +1,142 @@
+import { describe, it, expect } from 'vitest'
+import { computeProject, EMPTY_PRICE_BOOK, sheetSize, thicknessOfBand, thicknessOfSheet, validateProject } from '../index'
+import { bandThickness, sheetThickness } from '../materials'
+import { DEFAULTS, newCabinet, newProject } from '../model'
+import type { FurnitureProject, Part } from '../model'
+
+type Catalog = Record<string, { name: string; price: number }>
+const run = (p: FurnitureProject, catalog: Catalog = {}, prices = EMPTY_PRICE_BOOK) => computeProject(p, prices, catalog)
+const part = (ps: Part[], role: Part['role']) => ps.find((p) => p.role === role)!
+const warned = (p: FurnitureProject, catalog: Catalog) => run(p, catalog).warnings.filter((w) => w.code.startsWith('thickness_'))
+
+describe('reading a catalogue name', () => {
+  it.each([
+    ['Кромка ПВХ 0.80x22 мм', 0.8], ['PVX 2x22', 2], ['Кромка 22х0,4', 0.4], ['ABS 1*19 mm', 1],
+    // an article number in front is not the size
+    ['Kromka 3025/2 19x0.8', 0.8], ['Кромка Белый', null], ['ЛДСП 16x2070x2800', null],
+  ])('band %s → %s', (name, t) => expect(bandThickness(name)).toBe(t))
+
+  it.each([
+    ['ХДФ лакированная 2500х2070х3мм', 3, { length: 2500, width: 2070 }],
+    ['HDF 2.5x2070x2800', 2.5, { length: 2800, width: 2070 }],
+    ['ЛДСП 16x1830x2750', 16, { length: 2750, width: 1830 }],
+    ['ЛДСП Белый', null, null],
+  ])('sheet %s', (name, t, size) => {
+    expect(sheetThickness(name)).toBe(t)
+    expect(sheetSize(name)).toEqual(size)
+  })
+
+  it('gives a thickness to set only when the engine has it', () => {
+    expect(thicknessOfBand('0.80x22')).toBe(0.8)
+    expect(thicknessOfBand('0.6x22')).toBeNull()
+    expect(thicknessOfSheet('board', 'ЛДСП 16x2070x2800')).toBe(16)
+    expect(thicknessOfSheet('board', 'ЛДСП 25x2070x2800')).toBeNull()
+    expect(thicknessOfSheet('back', 'ХДФ 2.5x2070x2800')).toBe(2.5)
+    expect(thicknessOfSheet('facade', 'МДФ 19x2070x2800')).toBe(19)
+    expect(thicknessOfSheet('facade', 'МДФ')).toBeNull()
+  })
+})
+
+describe('0.8 mm edge band', () => {
+  const shop: Catalog = { k08: { name: 'Кромка ПВХ 0.80x22 мм', price: 3000 } }
+
+  it('is taken off the cut size: a 718×598 door is sawn 716.4×596.4, not 714×594', () => {
+    const p = newProject('x')
+    p.defaults.back.thickness = 4
+    p.defaults.edge.visible = { materialId: 'k08', thickness: 0.8, width: 22 }
+    const r = run(p, shop)
+    expect(part(r.parts, 'door').cut).toEqual({ length: 716.4, width: 596.4 })
+    // side: a 0.4 band at the top, a 0.8 one in front
+    expect(part(r.parts, 'side_left').cut).toEqual({ length: 719.6, width: 555.2 })
+    expect(warned(p, shop)).toEqual([])
+  })
+
+  it('warns when the setting differs from the chosen band', () => {
+    const p = newProject('x')
+    p.defaults.edge.visible.materialId = 'k08'
+    p.defaults.edge.hidden.materialId = 'k08'
+    expect(warned(p, shop)).toEqual([
+      { code: 'thickness_edge_visible', params: { expected: 2, actual: 0.8 } },
+      { code: 'thickness_edge_hidden', params: { expected: 0.4, actual: 0.8 } },
+    ])
+    // a band switched off is not used at all
+    p.defaults.edge.hidden.thickness = 0
+    expect(warned(p, shop).map((w) => w.code)).toEqual(['thickness_edge_visible'])
+  })
+
+  it('has no banding price of its own yet: unpriced, never another thickness\'s price', () => {
+    const p = newProject('x')
+    p.defaults.edge.visible = { materialId: 'k08', thickness: 0.8, width: 22 }
+    const r = run(p, shop, { ...EMPTY_PRICE_BOOK, bandingPerMeter: { '0.4': 1000, '1': 2000, '2': 3000 } })
+    expect(r.bom.find((b) => b.label === 'banding_0.8')).toMatchObject({ unitPrice: null, total: null })
+    expect(r.hasUnpriced).toBe(true)
+  })
+})
+
+describe('HDF thickness', () => {
+  it('3 mm in a new project; one saved without the setting keeps 4', () => {
+    expect(newProject('x').defaults.back.thickness).toBe(3)
+    expect(DEFAULTS.back.thickness).toBe(4)
+  })
+
+  it.each([[2.5, 557.5, 537.5], [3, 557, 537], [4, 556, 536]] as const)('%s mm: side %s, shelf %s deep', (t, side, shelf) => {
+    const p = newProject('x')
+    p.defaults.back.thickness = t
+    const { parts } = run(p)
+    expect(part(parts, 'side_left').finished).toEqual({ length: 720, width: side })
+    expect(part(parts, 'shelf').finished).toEqual({ length: 562, width: shelf })
+    expect(part(parts, 'back')).toMatchObject({ thickness: t, finished: { length: 598, width: 718 } })
+  })
+
+  it('is checked while drawer bottoms or free parts use it, even with no back', () => {
+    const shop: Catalog = { h: { name: 'ХДФ 2800Х2070Х2.5мм', price: 1 } }
+    const p = newProject('x')
+    p.defaults.back = { ...p.defaults.back, kind: 'none', materialId: 'h' }
+    expect(warned(p, shop)).toEqual([])
+    p.cabinets[0].drawers = 2
+    expect(warned(p, shop)).toEqual([{ code: 'thickness_back', params: { expected: 3, actual: 2.5 } }])
+  })
+})
+
+describe('each board on its own sheet', () => {
+  const shop: Catalog = { h: { name: 'ХДФ лакированная 2500х2070х3мм', price: 1 }, b: { name: 'ЛДСП 18x1830x2750', price: 1 } }
+
+  it('takes the sheet from the catalogue name, so no part lies past its edge', () => {
+    const p = newProject('x')
+    p.cabinets = Array.from({ length: 6 }, (_, i) => newCabinet(`M${i + 1}`, i * 600))
+    p.defaults.back.materialId = 'h'
+    p.defaults.board.materialId = 'b'
+    const r = run(p, shop)
+    const of = (m: string) => r.nesting.find((n) => n.material === m)!
+    expect(of('back').sheet).toEqual({ length: 2500, width: 2070 })
+    expect(of('board').sheet).toEqual({ length: 2750, width: 1830 })
+    for (const n of r.nesting) {
+      for (const s of n.sheets) {
+        for (const pl of s.placements) {
+          expect(pl.x + pl.length).toBeLessThanOrEqual(n.sheet.length)
+          expect(pl.y + pl.width).toBeLessThanOrEqual(n.sheet.width)
+        }
+      }
+    }
+  })
+
+  it('no material, or no size in its name: the size in the settings', () => {
+    const p = newProject('x')
+    p.defaults.sheet = { length: 2750, width: 1830 }
+    p.defaults.board.materialId = 'plain'
+    const r = run(p, { plain: { name: 'ЛДСП Белый', price: 1 } })
+    expect(r.nesting.every((n) => n.sheet.length === 2750 && n.sheet.width === 1830)).toBe(true)
+  })
+
+  it('the settings take what the server takes: whole mm from 100 to 10000', () => {
+    const codes = (length: number) => {
+      const p = newProject('x')
+      p.defaults.sheet.length = length
+      return validateProject(p).errors
+    }
+    expect(codes(10000)).toEqual([])
+    for (const bad of [99, 10001, 28000, 2800.5]) {
+      expect(codes(bad), String(bad)).toEqual([{ code: 'sheet_size', params: { min: 100, max: 10000 } }])
+    }
+  })
+})

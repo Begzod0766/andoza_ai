@@ -36,7 +36,7 @@ describe('free parts', () => {
     const d = newProject('x').defaults
     const set = { ...d, board: { ...d.board, materialId: 'b' }, back: { ...d.back, materialId: 'h' }, facade: { ...d.facade, kind: 'ldsp' as const, materialId: 'f', thickness: 18 as const } }
     expect(freePartParts(free({ material: 'board' }), set)[0]).toMatchObject({ material: 'board', thickness: 18, materialId: 'b' })
-    expect(freePartParts(free({ material: 'back' }), set)[0]).toMatchObject({ material: 'back', thickness: 4, materialId: 'h' })
+    expect(freePartParts(free({ material: 'back' }), set)[0]).toMatchObject({ material: 'back', thickness: 3, materialId: 'h' })
     expect(freePartParts(free({ material: 'facade' }), set)[0]).toMatchObject({ material: 'facade', thickness: 18, materialId: 'f' })
   })
 

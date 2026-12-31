@@ -7,7 +7,8 @@ const LDSP: ConstructionDefaults['facade'] = { kind: 'ldsp', materialId: null, t
 
 function project(cab: Partial<CabinetSpec> = {}, patch: Partial<ConstructionDefaults> = {}): FurnitureProject {
   const p = newProject('x')
-  p.defaults = { ...p.defaults, facade: LDSP, ...patch }
+  // the spec's numbers are for 4 mm HDF
+  p.defaults = { ...p.defaults, back: { ...p.defaults.back, thickness: 4 }, facade: LDSP, ...patch }
   p.cabinets = [{ ...p.cabinets[0], id: 'c1', label: 'M1', ...cab }]
   return p
 }
@@ -77,9 +78,9 @@ describe('drilling', () => {
     const us = parts(project({}, { bottomJoint: 'under_sides' }))
     const l = part(us, 'side_left')
     expect(pick(l, 'confirmat', 'B').some(([u]) => u < 20)).toBe(false)
-    // the side's lower end is W1 (u runs up from the bottom)
-    expect(sorted(pick(l, 'confirmat_edge', 'W1'))).toEqual([[50, 9], [278, 9], [506, 9]])
-    expect(pick(l, 'confirmat_edge', 'W2')).toEqual([])
+    // the side's lower end is W2, as for its bands
+    expect(sorted(pick(l, 'confirmat_edge', 'W2'))).toEqual([[50, 9], [278, 9], [506, 9]])
+    expect(pick(l, 'confirmat_edge', 'W1')).toEqual([])
     expect(sorted(pick(part(us, 'bottom'), 'confirmat', 'B'))).toEqual(sorted([[9, 50], [9, 278], [9, 506], [591, 50], [591, 278], [591, 506]]))
   })
 

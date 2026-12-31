@@ -122,13 +122,18 @@ describe('validateProject', () => {
 describe('hardwareCounts', () => {
   it('counts legs, confirmats, shelf pins and back nails', () => {
     const cab = { width: 900, height: 720, shelves: 2 } as CabinetSpec
-    expect(hardwareCounts(cab, DEFAULTS)).toEqual({ leg: 6, confirmat: 14, shelfPin: 8, nail: 33, hinge: 0, handle: 0, hanger: 0 })
-    expect(hardwareCounts({ ...cab, width: 600 }, DEFAULTS).leg).toBe(4)
+    const p = newProject('x')
+    p.defaults = { ...DEFAULTS }
+    p.cabinets = [{ ...p.cabinets[0], ...cab }]
+    // the confirmats are counted from the drilled holes
+    const { parts } = computeProject(p, EMPTY_PRICE_BOOK, {})
+    expect(hardwareCounts(cab, DEFAULTS, parts)).toEqual({ leg: 6, confirmat: 14, shelfPin: 8, nail: 33, hinge: 0, handle: 0, hanger: 0 })
+    expect(hardwareCounts({ ...cab, width: 600 }, DEFAULTS, parts).leg).toBe(4)
   })
 
   it('no back, no nails', () => {
     const cab = { width: 600, height: 720, shelves: 0 } as CabinetSpec
-    expect(hardwareCounts(cab, { ...DEFAULTS, back: { ...DEFAULTS.back, kind: 'none' } }).nail).toBe(0)
+    expect(hardwareCounts(cab, { ...DEFAULTS, back: { ...DEFAULTS.back, kind: 'none' } }, []).nail).toBe(0)
   })
 })
 
@@ -162,7 +167,7 @@ describe('review fixes', () => {
 
   it('a grooved back is not nailed', () => {
     const cab = { width: 600, height: 720, shelves: 0 } as CabinetSpec
-    expect(hardwareCounts(cab, { ...DEFAULTS, back: { ...DEFAULTS.back, kind: 'hdf_groove' } }).nail).toBe(0)
+    expect(hardwareCounts(cab, { ...DEFAULTS, back: { ...DEFAULTS.back, kind: 'hdf_groove' } }, []).nail).toBe(0)
   })
 })
 
