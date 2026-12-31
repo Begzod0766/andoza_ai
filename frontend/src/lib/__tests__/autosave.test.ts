@@ -72,6 +72,86 @@ describe('autosave', () => {
   })
 })
 
+// The recheck of PR #703: the studio was left with a save in flight, and the edit made since was never sent.
+describe('autosave flushed during a save', () => {
+  const held = (room?: string) => {
+    const finish: ((ok: boolean) => void)[] = []
+    const save = vi.fn(() => new Promise<boolean>((r) => { finish.push(r) }))
+    const a = createAutosave(save, { room: () => room })
+    a.changed()
+    vi.advanceTimersByTime(AUTOSAVE_DELAY_MS)
+    return { a, save, end: async (ok: boolean) => { finish.shift()!(ok); await settle() } }
+  }
+
+  it('saves what waits right after it, even once disposed, and then no more', async () => {
+    const { a, save, end } = held()
+    a.changed()
+    a.flush()
+    a.dispose()
+    expect(save).toHaveBeenCalledTimes(1)
+    await end(true)
+    expect(save).toHaveBeenCalledTimes(2)
+    await end(false)
+    await vi.advanceTimersByTimeAsync(AUTOSAVE_RETRY_MS * 2)
+    expect(save).toHaveBeenCalledTimes(2)
+  })
+
+  it('with nothing waiting, or disposed without it, saves nothing more', async () => {
+    const quiet = held()
+    quiet.a.flush()
+    quiet.a.dispose()
+    await quiet.end(true)
+    const dropped = held()
+    dropped.a.changed()
+    dropped.a.dispose()
+    await dropped.end(true)
+    await vi.advanceTimersByTimeAsync(AUTOSAVE_RETRY_MS * 2)
+    expect(quiet.save).toHaveBeenCalledTimes(1)
+    expect(dropped.save).toHaveBeenCalledTimes(1)
+  })
+
+  // Two saves over the same version: the server would refuse the later one, as if another device had saved.
+  it('the room opened again waits for the saves still going, but not for ever, and another room does not', async () => {
+    const before = held('A')
+    before.a.changed()
+    before.a.flush()
+    before.a.dispose()
+    const save = vi.fn(async () => true)
+    const next = createAutosave(save, { room: () => 'A' })
+    const other = held('B')
+    expect(other.save).toHaveBeenCalledTimes(1)
+    await other.end(true)
+    other.a.dispose()
+    next.changed()
+    await vi.advanceTimersByTimeAsync(AUTOSAVE_DELAY_MS + 1000)
+    expect(save).not.toHaveBeenCalled()
+    await before.end(true)
+    expect(save).not.toHaveBeenCalled()
+    await before.end(true)
+    expect(save).toHaveBeenCalledTimes(1)
+
+    const stuck = held('A')
+    stuck.a.dispose()
+    next.changed()
+    await vi.advanceTimersByTimeAsync(AUTOSAVE_DELAY_MS + 5000)
+    expect(save).toHaveBeenCalledTimes(2)
+    next.dispose()
+    await stuck.end(false)
+  })
+
+  it('goes on as ever if it was not disposed (the tab was only hidden)', async () => {
+    const { a, save, end } = held()
+    a.changed()
+    a.flush()
+    await end(true)
+    await end(false) // that one failed: tried again later
+    await vi.advanceTimersByTimeAsync(AUTOSAVE_RETRY_MS)
+    expect(save).toHaveBeenCalledTimes(3)
+    await end(true)
+    a.dispose()
+  })
+})
+
 describe('roomContentChanged', () => {
   // Only an edit to what is saved counts — not a view setting, not the
   // store's own bookkeeping (which is what made the room save as soon as it

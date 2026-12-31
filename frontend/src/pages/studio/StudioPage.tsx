@@ -470,7 +470,7 @@ export default function StudioPage() {
   /** The live autosave, for a reload of the app's own to settle (below). */
   const autosaveRef = useRef<ReturnType<typeof createAutosave> | null>(null);
   useEffect(() => {
-    const autosave = createAutosave(() => saveNowRef.current());
+    const autosave = createAutosave(() => saveNowRef.current(), { room: () => useRoomStore.getState().roomId });
     autosaveRef.current = autosave;
     // An EDIT: something a save writes changed. Not a view setting, and not
     // the store's own bookkeeping — on either of those the room saved as
