@@ -8,19 +8,18 @@ vi.mock('@/components/studio/SafeEnvironment', () => ({
 vi.mock('@react-three/postprocessing', () => ({ EffectComposer: () => null, N8AO: () => null, SMAA: () => null }))
 
 import { MoonriseSky, MOON_TURN_Y } from '../SceneEnvironment'
-import { MOONRISE_BACKGROUND_INTENSITY } from '@/lib/moonriseSky'
+import { MOONRISE_ENVIRONMENT_INTENSITY } from '@/lib/moonriseSky'
 
 describe('MoonriseSky', () => {
-  it('turns the sky half a circle so the moon sits behind the opening view, not glaring at the top of it', () => {
-    // A <color> child is fine in jsdom's React tree: only the props passed on matter here.
+  it('preserves the half turn of the reflection map', () => {
     render(<MoonriseSky />)
     expect(MOON_TURN_Y).toBeCloseTo(Math.PI)
-    expect(seen.props?.backgroundRotation).toEqual([0, MOON_TURN_Y, 0])
     expect(seen.props?.environmentRotation).toEqual([0, MOON_TURN_Y, 0])
   })
 
-  it('keeps the tuned backdrop brightness', () => {
+  it('retains the calibrated light without drawing stars over the backdrop', () => {
     render(<MoonriseSky />)
-    expect(seen.props?.backgroundIntensity).toBe(MOONRISE_BACKGROUND_INTENSITY)
+    expect(seen.props?.background).toBe(false)
+    expect(seen.props?.intensity).toBe(MOONRISE_ENVIRONMENT_INTENSITY)
   })
 })

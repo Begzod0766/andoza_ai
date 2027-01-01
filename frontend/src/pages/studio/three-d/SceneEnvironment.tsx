@@ -20,11 +20,7 @@ import {
 } from "@/lib/roomLightRig";
 import { SafeEnvironment } from "@/components/studio/SafeEnvironment";
 import { MOONRISE_HDRI } from "@/lib/hdri";
-import {
-  MOONRISE_BACKGROUND_INTENSITY,
-  MOONRISE_ENVIRONMENT_INTENSITY,
-  MOONRISE_FOG_COLOR,
-} from "@/lib/moonriseSky";
+import { MOONRISE_ENVIRONMENT_INTENSITY } from "@/lib/moonriseSky";
 
 /** User-supplied HDRI (8K EXR downsized to 2048x1024 .hdr) used as the
  *  studio's sky + image-based lighting. Regenerate from a new source with
@@ -32,8 +28,7 @@ import {
 const STUDIO_HDRI = "/hdri/urban_street_04_2k.hdr";
 
 /**
- * Scene-wide environment: postprocessing (AO/AA), the generated sky (used
- * as both backdrop and image-based lighting), and the sun/ambient light
+ * Scene-wide environment: postprocessing, reflections and the sun/ambient light
  * rig. Split out of ThreeDPage.tsx — see that file's header comment for the
  * full picture.
  */
@@ -75,72 +70,17 @@ export function BrandedSky({ sun }: { sun: SunState }) {
 }
 
 
-/**
- * The moonrise sky, in place of the flat white backdrop.
- *
- * The user supplied `qwantani_moonrise_puresky_1k.exr` and asked for it as the
- * scene's background atmosphere, so it is both: the view out of the window
- * (`scene.background`) and the room's image-based lighting
- * (`scene.environment`). The two are drawn from the same file at very
- * different exposures, which is the only reason this component is more than a
- * one-liner — `lib/moonriseSky.ts` carries the measurements and the argument
- * for each number, and is the file to read before touching either.
- *
- * The short version of why they differ: the file is stored hot enough to
- * tone-map to a bright overcast afternoon at intensity 1, so the backdrop is
- * drawn at 0.22 to look like the moonrise it is; and an environment map bright
- * enough to be a believable sky would hand every glossy surface indoors a view
- * of the moon, because three.js has no notion of being indoors and an
- * environment map lights every surface as if the roof were not there. That is
- * precisely the bug already on record here — glossy tiles reflecting the big
- * light from outside — and the ShadowShell cannot help, since all it can stop
- * is the directional sun. So the lighting half runs at ~0.037, the quietest
- * setting this studio has ever shipped a sky at.
- *
- * What still lights the room is the rig below: the ambient and hemisphere
- * fills, the directional sun the shadow shell confines to the windows, and the
- * lamps hanging in the room. The sky's contribution to diffuse is under half a
- * percent of the ambient fill, deliberately — a near-uniform environment term
- * only flattens contrast, which is the lesson from the attempt that made the
- * white backdrop a white *environment* and left the user saying nothing was
- * visible. What the sky is actually here for is specular: the moon and the
- * horizon glow picked up as a sheen on tile, parquet and glass, which the
- * specular term can see because it samples the map's peak rather than its mean.
- *
- * The flat colour underneath is not a leftover of the white backdrop. It is
- * what stands in for the sky while the 1.25 MB sky file is still in flight — and if the
- * decode fails outright, since SafeEnvironment's error boundary then renders
- * nothing — so the room never appears against an unset background. It is the
- * fog colour on purpose: fog and backdrop are derived from the same horizon
- * radiance, so the stand-in cannot read as a halo around the room.
- *
- * `scene.environment` is no longer cleared by hand here. drei's <Environment>
- * owns it while mounted and restores whatever it found on unmount, which
- * covers the leftover-sky bug the manual clear was written for.
- */
-/**
- * Half a turn about the vertical: the moonrise file's moon sat straight ahead of the studio's
- * opening view, a white disc at the top of every frame (the brightest thing on screen, above
- * the room being worked on). Turned, it rises behind the camera — still in the sky for anyone
- * who orbits round to it — and the brightness numbers above stay exactly as measured. The
- * environment turns with it, so a reflection's highlight still comes from where the moon is.
- */
+// Keep the calibrated moonrise HDR and its sun alignment for lighting and
+// reflections only. The matte backdrop is independent of the HDR load.
 export const MOON_TURN_Y = Math.PI
 
 export function MoonriseSky() {
-  return (
-    <>
-      <color attach="background" args={[MOONRISE_FOG_COLOR]} />
-      <SafeEnvironment
-        files={MOONRISE_HDRI}
-        background
-        intensity={MOONRISE_ENVIRONMENT_INTENSITY}
-        backgroundIntensity={MOONRISE_BACKGROUND_INTENSITY}
-        backgroundRotation={[0, MOON_TURN_Y, 0]}
-        environmentRotation={[0, MOON_TURN_Y, 0]}
-      />
-    </>
-  )
+  return <SafeEnvironment
+    files={MOONRISE_HDRI}
+    background={false}
+    intensity={MOONRISE_ENVIRONMENT_INTENSITY}
+    environmentRotation={[0, MOON_TURN_Y, 0]}
+  />
 }
 
 

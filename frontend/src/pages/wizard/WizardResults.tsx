@@ -14,13 +14,20 @@ import { MetricCard } from '@/components/ui/MetricCard'
 import { Button } from '@/components/ui/Button'
 import { newRoomStudioPath } from '@/lib/phases'
 
-/** The room did not reach the server. */
-export function SaveFailedNote({ children }: { children?: React.ReactNode }) {
+/** Why the room is not on the server: it was not reached, or it does not take the sizes. */
+export type SaveFailure = false | 'unsent' | 'refused'
+
+/** The room did not reach the server, or was refused there for its sizes, in `wrongWall` if that is known. */
+export function SaveFailedNote({ failure, wrongWall, children }: { failure: SaveFailure; wrongWall?: string | null; children?: React.ReactNode }) {
   const { t } = useTranslation()
   return (
     <div role="alert" className="rounded-2xl border border-warning/40 bg-warning/10 p-4 text-sm text-ink">
       <p className="font-semibold">{t('wizard.saqlanmadi')}</p>
-      <p className="mt-1 text-ink-muted">{t('wizard.saqlanmadi_izoh')}</p>
+      <p className="mt-1 text-ink-muted">
+        {failure !== 'refused' ? t('wizard.saqlanmadi_izoh')
+          : wrongWall ? t('wizard.rad_etildi_devor', { devor: wrongWall })
+          : t('wizard.rad_etildi')}
+      </p>
       {children}
     </div>
   )
@@ -31,14 +38,18 @@ interface WizardResultsProps {
   geometry: RoomGeometry
   ceilingHeight: number
   saving: boolean
-  saveFailed: boolean
+  saveFailed: SaveFailure
+  /** The wall with a door or a window that the server does not take. */
+  wrongWall: string | null
   onRetrySave(): void
+  /** To the walls, to put the sizes right. */
+  onBack(): void
   /** Settles once the next room is begun, or this one could not be saved. */
   onNewRoom(): Promise<void>
 }
 
 /** The last step: the sizes entered, and where to go from here. */
-export function WizardResults({ roomId, geometry, ceilingHeight, saving, saveFailed, onRetrySave, onNewRoom }: WizardResultsProps) {
+export function WizardResults({ roomId, geometry, ceilingHeight, saving, saveFailed, wrongWall, onRetrySave, onBack, onNewRoom }: WizardResultsProps) {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const [waiting, setWaiting] = React.useState(false)
@@ -106,10 +117,18 @@ export function WizardResults({ roomId, geometry, ceilingHeight, saving, saveFai
       </motion.div>
 
       {saveFailed && (
-        <SaveFailedNote>
-          <Button size="sm" className="mt-3" onClick={onRetrySave} disabled={saving}>
-            {saving ? t('wizard.saqlanmoqda') : t('common.qayta_urinish')}
-          </Button>
+        <SaveFailedNote failure={saveFailed} wrongWall={wrongWall}>
+          <div className="mt-3 flex gap-2">
+            {/* Refused for its sizes, it is refused again. */}
+            {saveFailed !== 'refused' && (
+              <Button size="sm" onClick={onRetrySave} disabled={saving}>
+                {saving ? t('wizard.saqlanmoqda') : t('common.qayta_urinish')}
+              </Button>
+            )}
+            <Button size="sm" variant={saveFailed === 'refused' ? undefined : 'soft'} onClick={onBack} disabled={saving}>
+              {t('wizard.ortga')}
+            </Button>
+          </div>
         </SaveFailedNote>
       )}
 
@@ -119,7 +138,7 @@ export function WizardResults({ roomId, geometry, ceilingHeight, saving, saveFai
           size="lg"
           className="w-full"
           onClick={() => roomId && navigate(newRoomStudioPath(roomId, useRoomStore.getState().roomType))}
-          disabled={!roomId || saving || saveFailed}
+          disabled={!roomId || saving || !!saveFailed}
         >
           {t('wizard.bezashni_boshlash')}
         </Button>
@@ -128,7 +147,7 @@ export function WizardResults({ roomId, geometry, ceilingHeight, saving, saveFai
           variant="soft"
           className="w-full"
           onClick={() => roomId && navigate(`/smeta/${roomId}`)}
-          disabled={!roomId || saving || saveFailed}
+          disabled={!roomId || saving || !!saveFailed}
         >
           {t('wizard.smeta_korish')}
         </Button>

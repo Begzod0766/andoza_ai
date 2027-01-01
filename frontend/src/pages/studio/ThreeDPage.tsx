@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useDropHiddenSelection } from './three-d/useDropHiddenSelection';
 import { useFixtureSelection } from "@/features/studio/fixtureSelection";
 import { useScanHoldsTour } from './three-d/scanTourGate';
@@ -301,7 +301,9 @@ export default function ThreeDPage() {
   // The header may float over the scene only while the scene fills the slot:
   // a 2D plan has its own content up there.
   const planShown = (isMebelTab && mebelView === '2d') || (isChiroqTab && chiroqView === '2d');
-  useEffect(() => {
+  // Float before the camera measures its first viewport. A later height-only
+  // change is ignored deliberately, to preserve the view when typing.
+  useLayoutEffect(() => {
     setOverlayHeader?.(!planShown);
     return () => setOverlayHeader?.(false);
   }, [planShown, setOverlayHeader]);

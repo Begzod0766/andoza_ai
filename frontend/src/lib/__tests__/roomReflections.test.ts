@@ -59,6 +59,7 @@ describe('Studio live lighting', () => {
     expect(hook).toHaveBeenCalledOnce()
     expect(shader.vertexShader).toContain('worldPosition.xyz')
     expect(shader.fragmentShader).toContain('studioProjection(reflectVec)')
+    expect(shader.fragmentShader.match(/studioRadiance\(envMapColor.rgb\)/g)).toHaveLength(2)
     expect(shader.uniforms.studioEye.value).toBe(probe.eye)
     restore()
     expect(mat.envMap).toBeNull()

@@ -81,9 +81,11 @@ export function withCaptureLighting<R>(scene: T.Scene, roles: ReadonlyMap<string
         restore.push(() => { mesh.material = original })
       })
     })
-    if (windows.length && scene.background instanceof T.Texture && background > 0 && fills.some(f => f.intensity > 0)) {
+    if (windows.length && scene.background instanceof T.Texture &&
+        scene.background.userData.daylight !== false && background > 0 && fills.some(f => f.intensity > 0)) {
       prepareAreaLights()
-      scene.backgroundIntensity = background * 4.6
+      // The studio backdrop is a screen gradient, not a source of radiance.
+      if (!scene.background.userData.studioBackdrop) scene.backgroundIntensity = background * 4.6
       const area = windows.reduce((a, w) => a + w.width * w.height, 0)
       for (const w of windows) {
         w.intensity *= Math.min(1, 3 / area)

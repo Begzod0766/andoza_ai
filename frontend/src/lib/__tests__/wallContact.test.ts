@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { Mesh, PlaneGeometry, Raycaster, Triangle, Vector3 } from 'three'
-import { floorContactPlane, wallContactPlane } from '../wallContact'
+import { ceilingContactPlane, floorContactPlane, wallContactPlane } from '../wallContact'
 
 function sample(geometry: PlaneGeometry, x: number, y: number) {
   const point = new Vector3(x - geometry.parameters.width / 2, y - geometry.parameters.height / 2, 1)
@@ -54,4 +54,17 @@ it('grounds a flat floor on all four sides without darkening the centre or stret
   expect(sample(floor, 0.16, 1.37)).toBeGreaterThan(edge)
   expect(sample(floor, 0.43, 0.43)).toBeCloseTo(1)
   expect(sample(floor, 2.02, 1.37)).toBeCloseTo(1)
+})
+
+it('softens the ceiling perimeter symmetrically within its original selectable footprint', () => {
+  const slab = ceilingContactPlane(4, 3)
+  expect(slab.attributes.position.count).toBeLessThanOrEqual(100)
+  expect(slab.parameters.width).toBe(4)
+  expect(slab.parameters.height).toBe(3)
+  expect(sample(slab, 2, 1.5)).toBeCloseTo(1)
+  const edge = sample(slab, 0.05, 1.5)
+  expect(edge).toBeLessThan(1)
+  expect(sample(slab, 2, 2.95)).toBeCloseTo(edge)
+  expect(sample(slab, 2, 0.05)).toBeCloseTo(edge)
+  expect(sample(slab, 0.05, 0.05)).toBeLessThan(edge)
 })

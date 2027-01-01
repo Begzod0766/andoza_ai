@@ -86,7 +86,7 @@ test("the guide's furniture step keeps its card off the floor's menu", async ({ 
   await expect(page.getByText("1/7")).toBeVisible({ timeout: 30_000 });
   const box = (await page.locator("canvas").first().boundingBox())!;
   await expect(async () => {
-    await page.mouse.click(box.x + box.width * 0.2, box.y + box.height * 0.45);
+    await page.mouse.click(box.x + box.width * 0.2, box.y + box.height * 0.52);
     await expect(page.getByText("2/7")).toBeVisible({ timeout: 4000 });
   }).toPass({ timeout: 60_000 });
 

@@ -24,6 +24,25 @@ function useHarness() {
 const size = (width: number, height: number) => act(() => observed!([{ contentRect: { width, height } }]))
 
 describe('useCanvasFraming on a phone', () => {
+  it('starts with the full phone viewport and uses the same frame again on reset', () => {
+    vi.stubGlobal('innerWidth', 375)
+    vi.stubGlobal('innerHeight', 812)
+    const r = renderHook(() => {
+      const h = useHarness()
+      if (!h.canvasBoxRef.current) h.canvasBoxRef.current = document.createElement('div')
+      return h
+    })
+    const first = r.result.current.initCam
+    size(375, 812)
+    expect(r.result.current.cam).toEqual(first)
+    size(812, 375)
+    expect(r.result.current.cam).not.toEqual(first)
+    expect(r.result.current.initCam).toBe(first)
+    size(375, 812)
+    act(() => r.result.current.setPresetVersion((n) => n + 1))
+    expect(r.result.current.cam).toEqual(first)
+  })
+
   it('a height-only change (the keyboard) does not move the framing', () => {
     // The ref is read in a mount effect: hand it a node before the first render's effects.
     const r = renderHook(() => {

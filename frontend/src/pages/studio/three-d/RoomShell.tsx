@@ -1,4 +1,5 @@
 import i18n from "@/i18n";
+import { RoomSection } from "./RoomSection";
 import { SelectionOutline } from "./SelectionOutline";
 import * as React from "react";
 import { useTranslation } from "react-i18next";
@@ -225,6 +226,7 @@ function useHiddenPolyEdges(mode: CutawayMode, edges: PolyEdge[]): ReadonlySet<n
 function NWallRoomShell({
   geometry,
   H,
+  topView,
   designState,
   selectedWall,
   onWallClick,
@@ -245,6 +247,7 @@ function NWallRoomShell({
 }: {
   geometry: RoomGeometry;
   H: number;
+  topView: boolean;
   designState: DesignState;
   /** See `RoomScene`'s own `readOnly` — a sibling room of the flat, drawn for
    *  real but not editable in place. */
@@ -472,6 +475,8 @@ function NWallRoomShell({
 
   return (
     <group>
+      {!topView && <RoomSection floorOutline={floorOutline} outline={centred} edges={edges} height={H}
+        cutaway={fadedWallIds} ceilingHidden={cutaway !== 'off'} compact={readOnly} />}
       {/* Floor — ShapeGeometry in XY plane, rotated to XZ at Y=0. Wrapped
           like the ABCD shell's floor so tapping it selects the floor and
           opens the same radial menu. */}
@@ -983,6 +988,8 @@ export const RoomScene = memo(function RoomScene({
       {castRoomShadow && <RoomShadowShell geometry={geometry} W={W} D={D} H={H} />}
       {isLegacyAbcd ? (
         <>
+          {!topView && <RoomSection width={W} depth={D} height={H} cutaway={cutawayHidden}
+            ceilingHidden={ceilingHidden} compact={readOnly} />}
           <group {...(holdBind?.('floor') ?? {})}>
             <WoodFloor
               width={W} depth={D} floorType={designState.floorType} baseColor={designState.renderFloorColor}
@@ -1091,6 +1098,7 @@ export const RoomScene = memo(function RoomScene({
         geometry.vertices && geometry.vertices.length >= 3 ? (
           <NWallRoomShell
             geometry={geometry}
+            topView={topView}
             H={H}
             designState={designState}
             selectedWall={selectedWall}

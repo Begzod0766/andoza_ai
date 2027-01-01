@@ -194,7 +194,17 @@ export function renderPanorama(
   let depth: THREE.WebGLCubeRenderTarget | null = null
   try {
     if (hdr) material.defines.HDR_CAPTURE = 1
-    cubeCamera.update(renderer, scene)
+    // A screen-space matte would repeat on each of the six faces. Keep
+    // the view through windows continuous, including the cube seams.
+    const background = scene.background
+    try {
+      if (background instanceof THREE.Texture && background.userData.studioBackdrop) {
+        scene.background = scene.fog?.color ?? new THREE.Color('#415569')
+      }
+      cubeCamera.update(renderer, scene)
+    } finally {
+      scene.background = background
+    }
     depth = captureDepth(renderer, scene, position)
     if (depth) {
       material.defines.CONTACTS = 1
