@@ -60,7 +60,7 @@ async def _read_glb(part: str, file: UploadFile | None) -> bytes:
                             detail=translate_detail("Model hajmi {mb} MB dan oshmasligi kerak", mb=_MAX_GLB_BYTES // (1024 * 1024)))
     if not is_glb_with_meshes(glb):
         raise HTTPException(status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, detail="Fayl haqiqiy .glb emas")
-    refuse_impossible_size(glb, scale=1.0)
+    await refuse_impossible_size(glb, scale=1.0)
     return glb
 
 
