@@ -1,4 +1,4 @@
-import { PRINT_TOKENS } from "./PrintView";
+import { PRINT_TOKENS, WHITE_PAPER } from "./PrintView";
 import QRCode from "qrcode";
 import { useTranslation } from "react-i18next";
 import { bandedEdges, formatMm, partName } from "@/features/mebel/ui/format";
@@ -50,12 +50,14 @@ export function LabelsPrintView({ projectName, labels, format }: { projectName: 
     <div data-testid="mebel-labels" aria-hidden="true"
       className={`hidden text-black ${format === "a4" ? "print:grid" : "print:block"}`}
       style={{ ...PRINT_TOKENS, ...(format === "a4" ? { gridTemplateColumns: `repeat(3, ${w}mm)`, gridAutoRows: `${h}mm` } : {}) }}>
-      <style>{PAGE_CSS[format]}</style>
-      {labels.map((l) => (
+      <style>{`${PAGE_CSS[format]} ${WHITE_PAPER}`}</style>
+      {labels.map((l, i) => (
         <div key={l.partId} data-testid="label"
           style={{
             width: `${w}mm`, height: `${h}mm`, padding: "2mm", boxSizing: "border-box", overflow: "hidden",
-            display: "flex", gap: "2mm", breakInside: "avoid", ...(format === "roll" ? { breakAfter: "page" } : {}),
+            display: "flex", gap: "2mm", breakInside: "avoid",
+            // a break after the last one would feed an empty sticker
+            ...(format === "roll" && i > 0 ? { breakBefore: "page" } : {}),
           }}>
           <div style={{ display: "flex", minWidth: 0, flex: 1, flexDirection: "column", fontSize: "7pt", lineHeight: 1.2 }}>
             <div style={{ fontSize: "13pt", fontWeight: 700, lineHeight: 1.1 }}>{l.partId}</div>

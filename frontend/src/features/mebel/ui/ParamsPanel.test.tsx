@@ -1,9 +1,10 @@
 import { useState } from 'react'
-import { describe, it, expect } from 'vitest'
+import { afterEach, beforeEach, describe, it, expect } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 import { ConfirmProvider } from '@/components/ui/ConfirmDialog'
-import { newProject, validateProject, type FurnitureProject } from '@/features/mebel/engine'
+import { newFreePart, newProject, validateProject, type FurnitureProject } from '@/features/mebel/engine'
 import { ParamsPanel, type CatalogOptions } from './ParamsPanel'
+import { ProjectErrors } from './ProjectErrors'
 import i18n from '@/i18n'
 
 const catalog: CatalogOptions = {
@@ -129,5 +130,127 @@ describe('ParamsPanel thicknesses', () => {
     expect(byId('mebel-sheet-l')).toHaveAttribute('aria-invalid', 'true')
     expect(byId('mebel-sheet-w')).not.toHaveAttribute('aria-invalid')
     expect(screen.getByText(i18n.t('mebel.error.sheet_size', { min: 100, max: 10000 }))).toBeInTheDocument()
+  })
+})
+
+describe('ParamsPanel errors', () => {
+  const t = (k: string, o?: Record<string, unknown>) => i18n.t(k, o)
+  const fieldError = (id: string) => {
+    const field = byId(id)
+    return field.getAttribute('aria-invalid') === 'true' ? document.getElementById(field.getAttribute('aria-describedby')!)!.textContent : null
+  }
+  const section = (name: string) => screen.getByTestId(`section-${name}`) as HTMLDetailsElement
+
+  it.each([
+    ['mebel-kerf', '11', 'kerf_range', 10, 'settings'], ['mebel-trim', '-1', 'trim_range', 50, 'settings'],
+    ['mebel-trim', '', 'trim_range', 50, 'settings'], ['mebel-facade-gap', '6', 'gap_range', 5, 'facade'],
+  ])('%s = "%s" is marked at its own field, with its range, in its opened section', (id, value, code, max, name) => {
+    mount()
+    expect(section(name).open).toBe(false)
+    fireEvent.change(byId(id), { target: { value } })
+    expect(fieldError(id)).toBe(t(`mebel.error.${code}`, { min: 0, max }))
+    expect(document.querySelectorAll('[aria-invalid="true"]')).toHaveLength(1)
+    expect(section(name).open).toBe(true)
+    // put right, the section does not fold under the person's hands
+    fireEvent.change(byId(id), { target: { value: '3' } })
+    expect(fieldError(id)).toBeNull()
+    expect(section(name).open).toBe(true)
+  })
+
+  it('a project that comes with a wrong setting opens with its section unfolded', () => {
+    const p = newProject('x')
+    p.defaults.kerf = 12
+    mount(p)
+    expect(section('settings').open).toBe(true)
+    expect(section('facade').open).toBe(false)
+  })
+
+  it('a wrong door gap can be put right with the doors turned off', () => {
+    const p = newProject('x')
+    p.defaults.facade = { ...p.defaults.facade, kind: 'none', gap: 9 }
+    mount(p)
+    expect(fieldError('mebel-facade-gap')).toBe(t('mebel.error.gap_range', { min: 0, max: 5 }))
+    fireEvent.change(byId('mebel-facade-gap'), { target: { value: '2' } })
+    expect(byId('mebel-facade-gap')).toBeNull()
+  })
+
+  it('"whole millimetres" stands at the size it is about', () => {
+    const p = newProject('x')
+    p.cabinets[0].id = 'c1'
+    mount(p)
+    fireEvent.change(byId('c1-h'), { target: { value: '720.5' } })
+    expect(fieldError('c1-h')).toBe(t('mebel.error.whole_mm'))
+    expect(fieldError('c1-w')).toBeNull()
+    expect(fieldError('c1-d')).toBeNull()
+  })
+
+  it('a count of doors there cannot be is marked at the doors', () => {
+    const p = newProject('x')
+    p.cabinets[0] = { ...p.cabinets[0], id: 'c1', doors: 3 as 2 }
+    mount(p)
+    expect(fieldError('c1-doors')).toBe(t('mebel.error.doors_range', { min: 0, max: 2 }))
+  })
+})
+
+describe('ParamsPanel on a phone', () => {
+  const t = (k: string, o?: Record<string, unknown>) => i18n.t(k, o)
+  const shown: string[] = []
+  beforeEach(() => {
+    shown.length = 0
+    Element.prototype.scrollIntoView = function () { shown.push(this.getAttribute('data-testid') ?? '') }
+  })
+  afterEach(() => { delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView })
+
+  it('a new cabinet, a copy and a new free part are brought into view, once each', () => {
+    mount()
+    expect(shown).toEqual([])
+    fireEvent.click(screen.getByRole('button', { name: t('mebel.add.wall') }))
+    expect(shown).toEqual(['cabinet-M2'])
+    fireEvent.change(byId(`${now.cabinets[1].id}-w`), { target: { value: '500' } })
+    expect(shown).toHaveLength(1)
+    fireEvent.click(screen.getAllByRole('button', { name: t('mebel.duplicate') })[0])
+    fireEvent.click(screen.getByRole('button', { name: t('mebel.free.add') }))
+    expect(shown).toEqual(['cabinet-M2', 'cabinet-M3', 'free-D1'])
+  })
+
+  it('the cabinet over the limit is not: what is wrong is said at the top of the pane', () => {
+    const p = newProject('x')
+    p.cabinets = Array.from({ length: 30 }, (_, i) => ({ ...p.cabinets[0], id: `c${i}`, label: `M${i + 1}` }))
+    const { rerender } = render(<ProjectErrors errors={validateProject(p).errors} />)
+    expect(screen.queryByTestId('project-errors')).toBeNull()
+    mount(p)
+    fireEvent.click(screen.getByRole('button', { name: t('mebel.add.base') }))
+    expect(now.cabinets).toHaveLength(31)
+    expect(shown).toEqual([])
+    rerender(<ProjectErrors errors={validateProject(now).errors} />)
+    expect(screen.getByRole('alert')).toHaveTextContent(t('mebel.error.too_many_cabinets', { max: 30 }))
+    expect(shown).toEqual(['project-errors'])
+  })
+
+  it('"Nusxa" and "Olib tashlash" are a finger high', () => {
+    const p = newProject('x')
+    p.freeParts = [newFreePart('D1')]
+    mount(p)
+    for (const name of ['mebel.duplicate', 'mebel.remove']) {
+      const buttons = screen.getAllByRole('button', { name: t(name) })
+      expect(buttons).toHaveLength(2)
+      for (const b of buttons) expect(b.className).toContain('max-lg:min-h-10') // 40 px
+    }
+  })
+})
+
+describe('ProjectErrors', () => {
+  it('says what concerns the whole project, and leaves out what has a field or a cabinet of its own', () => {
+    const p = newProject('x')
+    p.cabinets = []
+    const { rerender } = render(<ProjectErrors errors={validateProject(p).errors} />)
+    expect(screen.getByRole('alert')).toHaveTextContent(i18n.t('mebel.error.empty_project'))
+    const q = newProject('x')
+    q.defaults.kerf = 11
+    q.defaults.facade.gap = 6
+    q.defaults.sheet.length = 1
+    q.cabinets[0].width = 1
+    rerender(<ProjectErrors errors={validateProject(q).errors} />)
+    expect(screen.queryByRole('alert')).toBeNull()
   })
 })

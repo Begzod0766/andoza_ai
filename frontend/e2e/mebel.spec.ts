@@ -226,7 +226,7 @@ for (const [language, name] of Object.entries(TABLES)) {
       await expect(list).toBeVisible();
       expect(await hidden(list), `${width} px, cut list`).toBeLessThanOrEqual(0);
       await page.getByRole("tab", { name: name.drilling }).click();
-      await page.getByRole("button", { name: /^M1-01 / }).click();
+      await page.locator("#mebel-drill-part").selectOption("M1-01");
       const holes = page.getByRole("table", { name: name.holes });
       expect(await hidden(holes), `${width} px, holes`).toBeLessThanOrEqual(0);
       await page.goto("/d/sinov-havola?p=M1-01");

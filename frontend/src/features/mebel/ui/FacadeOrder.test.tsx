@@ -29,3 +29,19 @@ describe('FacadeOrder', () => {
     }))
   })
 })
+
+describe('FacadeOrder on a phone', () => {
+  it('has the board under the cabinet, not in a column that pushes the area off the screen; on paper as before', () => {
+    render(<FacadeOrder lines={[{ id: 'M1-F1', cabinetId: 'c1', length: 718, width: 598, qty: 1, materialId: 'm1' }]}
+      labelOf={() => 'M1'} materialName={() => 'MDF Antratsit'} />)
+    const column = screen.getByRole('columnheader', { name: i18n.t('mebel.col.material') })
+    expect(column.className).toMatch(/\bhidden\b.*sm:table-cell.*print:table-cell/)
+    const names = screen.getAllByText('MDF Antratsit')
+    const inColumn = names.find(e => e.tagName === 'TD')!
+    const under = names.find(e => e.tagName !== 'TD')!
+    expect(names).toHaveLength(2)
+    expect(inColumn.className).toMatch(/\bhidden\b.*sm:table-cell.*print:table-cell/)
+    expect(under.className).toContain('sm:hidden print:hidden')
+    expect(under.closest('td')).toHaveTextContent('M1')
+  })
+})
