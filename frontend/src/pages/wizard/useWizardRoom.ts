@@ -38,18 +38,20 @@ function wizardRoom(queryClient: QueryClient | undefined) {
   let apart = false
   /** Its latest copy, as the server had it. */
   let seen: Room | null = null
-  /** When its walls were last kept on the device to be offered. */
-  let offered = 0
   /** Which walls are to be sent: later ones take the place of those before. */
   let turn = 0
+  /** The walls in the store as its last save began. */
+  let entered = ''
   /** Edits of its studio kept on the device: not saved yet, or not offered yet. */
-  const kept = () => !!user && ![undefined, offered].includes(readRoomDraft(user, room.now.roomId)?.editedAt)
+  const kept = () => !!user && ![undefined, room.offered].includes(readRoomDraft(user, room.now.roomId)?.editedAt)
   /** What the wizard sent, and what the server made of it: these walls are its own to go over. */
   const ours = new Set<string>()
   const patch = async (id: string, dims: Entered, over?: string | null, copy: ReturnType<typeof roomCopy> | false = roomCopy()) => {
     ours.add(measures(dims))
     const saved = (seen = room.known = await updateRoom(id, { ...dims, expected_updated_at: over ?? undefined }, { copy }))
     ours.add(measures(saved))
+    // Nothing of it is left to offer.
+    if (user && room.offered && readRoomDraft(user, id)?.editedAt === room.offered) clearRoomDraft(user, id)
     return saved
   }
   const room = {
@@ -62,6 +64,9 @@ function wizardRoom(queryClient: QueryClient | undefined) {
     draftId: null as string | null,
     /** The type the server has of it. */
     sentType: null as RoomStore['roomType'],
+    ours,
+    /** When its walls were last kept on the device to be offered. */
+    offered: 0,
     /** The store holds it still, as the wizard left it or as its studio went on from there. Opened again after another
      *  room, it is the server's copy, without what the wizard has not sent. */
     inStore: true,
@@ -88,6 +93,7 @@ function wizardRoom(queryClient: QueryClient | undefined) {
      *  it left. */
     async save(id: string, dims: Entered) {
       turn++
+      entered = wallsOf(room.now)
       try {
         if (!room.open) return await saveLate(id, dims)
         // Over the version known first: on its way for long, it may come after a save of the studio.
@@ -132,13 +138,13 @@ function wizardRoom(queryClient: QueryClient | undefined) {
       if (studios) return
       // Nothing was entered here since its last save: there is nothing to offer, and its studio opens on theirs.
       if (!known || measures(known) !== measures(dims)) offerLater(id, dims, there)
-      else if (room.open) useRoomStore.setState({ isDirty: false })
+      // Of a wizard left too, while the store holds it. With a wall typed since, that is an unsaved edit, and stays one.
+      else if (room.inStore && wallsOf(room.now) === entered) useRoomStore.setState({ isDirty: false })
       return
     }
     compare(there)
     try {
       const saved = await patch(id, dims, there.updated_at, room.inStore && !apart ? roomCopy() : false)
-      if (user && offered && readRoomDraft(user, id)?.editedAt === offered) clearRoomDraft(user, id)
       // Its studio may be open on the copy read before: it shows this one then.
       if (!room.inStore) queryClient?.setQueryData<Room>(['room', id], (kept) => kept && newerRoom(kept, saved))
     } catch (e) {
@@ -155,7 +161,7 @@ function wizardRoom(queryClient: QueryClient | undefined) {
     const saved = queryClient?.getQueryData<Room>(['room', id]) // by its studio, perhaps, and not read here since
     if (saved) there = newerRoom(there, saved)
     const { geometry, ceilingHeight } = room.now
-    offered = Date.now()
+    const offered = (room.offered = Date.now())
     if (room.inStore) lastRoomEditAt.current = offered
     writeRoomDraft(user, id, there.updated_at ?? null, {
       ceiling_h: dims.ceiling_h, geometry: dims.geometry, name: there.name, state: { ...there.state, geometry, ceilingHeight }, surfaces: there.surfaces ?? {},
@@ -168,7 +174,7 @@ function wizardRoom(queryClient: QueryClient | undefined) {
       const unwatch = useRoomStore.subscribe((s) => {
         if (s.roomId === id && !s.isDirty) return
         unwatch()
-        done(s.roomId === id && !!user && readRoomDraft(user, id)?.editedAt === offered)
+        done(s.roomId === id && !!user && readRoomDraft(user, id)?.editedAt === room.offered)
       })
     })
     if (next) await unedited(id, kept)
@@ -255,9 +261,12 @@ export function useWizardRoom() {
       // By the room's own draft: the store may hold another room's, kept to be offered.
       if (earlier?.room.draftId !== draftId) return null
       return earlier.saves.then(() => {
-        const { known, now, sentType } = earlier.room
+        const { known, now, sentType, ours, offered } = earlier.room
         if (!known) return null
         room.sentType = sentType
+        // What that wizard sent is no other device's, though the answer to it was lost; nor is what it kept to be offered.
+        ours.forEach((walls) => room.ours.add(walls))
+        room.offered = offered
         room.resumed = true
         room.made(known, now.name)
         room.draftId = null

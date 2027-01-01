@@ -200,3 +200,28 @@ def test_n_wall_without_vertices_raises():
     with pytest.raises(HTTPException) as exc_info:
         _compute_metrics(geom, 2.7)
     assert exc_info.value.status_code == 422
+
+
+# ---------------------------------------------------------------------------
+# _compute_metrics: openings against their wall
+# ---------------------------------------------------------------------------
+
+def _with_openings(wall_length: float, widths: list[float], height: float) -> RoomGeometry:
+    panes = [WallElement(type="deraza", width=w, height=height, sill_height=0, position=0.5) for w in widths]
+    return RoomGeometry(walls=[
+        Wall(id="A", length=wall_length, elements=panes),
+        Wall(id="B", length=3.0), Wall(id="C", length=wall_length), Wall(id="D", length=3.0),
+    ])
+
+
+def test_openings_that_fill_their_wall_are_taken():
+    """0.8 x 2.7 + 2.0 x 2.7 is a hair over 2.8 x 2.7 in floats."""
+    assert 0.8 * 2.7 + 2.0 * 2.7 > 2.8 * 2.7
+    assert _compute_metrics(_with_openings(2.8, [0.8, 2.0], 2.7), 2.7)["openings_count"] == 2
+
+
+def test_openings_a_millimetre_over_their_wall_are_refused():
+    from fastapi import HTTPException
+    with pytest.raises(HTTPException) as refused:
+        _compute_metrics(_with_openings(2.8, [0.8, 2.001], 2.7), 2.7)
+    assert refused.value.status_code == 422
