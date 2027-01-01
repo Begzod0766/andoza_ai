@@ -155,7 +155,8 @@ export function useMebelProject(id: string) {
       made.takeOver(left.draft);
       show(left.draft.name, left.draft.data, true);
     } else {
-      show(copy.name, copy.data, false);
+      const kept = made.keepOn() ?? copy; // the edits dropped on an earlier page do not come back
+      show(kept.name, kept.data, false);
       if (left) setDraft(left.draft);
     }
     setSaver(made);

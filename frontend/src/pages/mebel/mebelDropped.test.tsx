@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, screen } from '@testing-library/react'
+import { unsavedMebelProjects } from '@/features/mebel/projectDraft'
 import { dialogs, go, inDialog, open, press, savedAs, server, setUp, setWidth, status, staysAt, t, tearDown, tick, wait, width } from './mebelTestApp'
 
 vi.mock('@/features/mebel/three/CabinetView', () => ({ CabinetView: () => <div /> }))
@@ -10,7 +11,7 @@ afterEach(tearDown)
 /*
  * The recheck of PR #703 (saver-7): the person drops the edits found on this device ("keep the server's
  * copy"), and that copy is saved once more, so that a save of the dropped ones cannot land any more. It is
- * no edit of the person's: nothing is asked about it, and it is kept nowhere.
+ * no edit of the person's: nothing is asked about it. (Left before that is done: mebelKeptCopy.test.tsx.)
  */
 const elsewhere = (w: number) => server.editElsewhere('p1', (p) => { p.cabinets[0].width = w })
 /** 701 could not be saved; the project is opened again, and asks about it. */
@@ -74,12 +75,13 @@ describe('the edits found on this device are dropped', () => {
     expect(asksToClose()).toBe(false)
     await go('/mebel')
     expect(dialogs()).toHaveLength(0)
-    expect(Object.keys(localStorage).filter((k) => k.includes('mebel-draft'))).toEqual([])
+    expect(unsavedMebelProjects('u1')).toEqual([])
     elsewhere(650)
     server.offline = false
     await go('/mebel/p1')
     await quiet(6000)
     await savedAs(650)
+    expect(Object.keys(localStorage).filter((k) => k.includes('mebel-draft'))).toEqual([])
   })
 
   it('"Kesildi" pressed meanwhile does not go on with a project that changed under it', async () => {
