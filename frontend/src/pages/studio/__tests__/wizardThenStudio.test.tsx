@@ -555,6 +555,47 @@ describe('the wizard is opened again before the answer that its room was made', 
     })
   })
 
+  // The check of PR #714: the walls the wizard left had sent were taken for another device's.
+  describe('and its last save fails', () => {
+    const resumedOn = async (fails: 'answer' | 'save') => {
+      back.create = 3000
+      wallA(4200)
+      await tick(1600)
+      act(() => useRoomStore.getState().setWallLength('B', 3500))
+      await tick(1700) // that save waits for the room
+      lost = fails
+      await go('/projects')
+      await go('/wizard?apartmentId=apt')
+      await tick(3000)
+      lost = false
+      expect(wallsOf(room)!.slice(0, 2)).toEqual([4.2, fails === 'answer' ? 3.5 : 3])
+      fireEvent.click(screen.getByText('Davom etish'))
+      wallA(4400)
+      await tick(2500)
+      await onward()
+      await tick(3000)
+    }
+
+    it.each(['answer', 'save'] as const)('a wall entered after "Davom etish" is saved, and not offered when the room is opened (the %s is lost)', async (fails) => {
+      await resumedOn(fails)
+      fireEvent.click(screen.getByText(/Yangi xona qo/))
+      await tick(1000)
+      expect(wallsOf(room)!.slice(0, 2)).toEqual([4.4, 3.5])
+      expect(readRoomDraft('u1', 'A')).toBeNull()
+      await openFromProjects()
+      await tick(500)
+      expect([useRoomStore.getState().geometry.walls[0].length, screen.queryByText('Tiklash')]).toEqual([4400, null])
+    })
+
+    it.each(['answer', 'save'] as const)('its studio opens on it, and saves without a question (the %s is lost)', async (fails) => {
+      await resumedOn(fails)
+      await act(async () => { fireEvent.click(screen.getByText('Bezashni boshlash')) })
+      await tick(500)
+      await edit()
+      expect(wallsOf(room)!.slice(0, 2)).toEqual([4.4, 3.5])
+    })
+  })
+
   it('"Yangi boshlash": the next room is another one, and does not wait for the first', async () => {
     await again(8000)
     await tick(300)
@@ -641,6 +682,52 @@ describe('a save of the wizard is slow to reach the server, and the studio\'s ow
     expect(wallsOf(room)![0]).toBe(4.2)
   })
 
+  describe('the wizard is left with a save that has nothing new in it, and the room was changed elsewhere', () => {
+    const left = async (typed?: number, then = async () => {}) => {
+      wallA(4200)
+      await tick(2500)
+      room = { ...room!, geometry: { walls: room!.geometry!.walls.map((w) => ({ ...w, length: 3.3 })) }, updated_at: new Date(Date.now() + 1).toISOString() }
+      takes = 2500
+      for (let i = 0; i < 5 && screen.queryByText('Keyingi'); i++) { fireEvent.click(screen.getByText('Keyingi')); await tick(300) }
+      if (typed) wallA(typed)
+      await go('/projects')
+      await then()
+      await tick(3000)
+      takes = 0
+      expect([refused, inA()]).toEqual([1, '3.3 3.3 3.3 3.3'])
+      await go('/studio/A')
+      await tick(3000)
+    }
+    const onScreen = () => useRoomStore.getState().geometry.walls[0].length
+
+    it('its studio opens on the walls saved there, and its edits go over them without a question', async () => {
+      await left()
+      expect([onScreen(), useRoomStore.getState().isDirty]).toEqual([3300, false])
+      await edit()
+      expect(inA()).toBe('3.3 3.3 3.3 3.3')
+    })
+
+    it('another room is open and edited as that is found out: its edit is saved', async () => {
+      await left(undefined, async () => {
+        await go('/studio/B')
+        await tick(1700)
+        act(() => useRoomStore.getState().setDesignState({ waterInlet: true }))
+        await tick(600)
+        expect([refused, useRoomStore.getState().isDirty]).toEqual([1, true])
+      })
+      expect(other.state!.designState).toMatchObject({ waterInlet: true })
+      expect(onScreen()).toBe(3300)
+    })
+
+    it('a wall typed just before it was left is not dropped: its studio has it, and asks', async () => {
+      await left(4600)
+      expect([onScreen(), useRoomStore.getState().isDirty]).toEqual([4600, true])
+      act(() => useRoomStore.getState().setDesignState({ waterInlet: true }))
+      await tick(4000)
+      expect([inA(), screen.queryByTestId('room-conflict')]).toEqual(['3.3 3.3 3.3 3.3', expect.anything()])
+    })
+  })
+
   it('the wizard is still open, and another device saved the room: the walls are saved, as ever', async () => {
     await tick(2000)
     room = { ...room!, state: { designState: { ventFan: false } }, updated_at: new Date(Date.now() + 1).toISOString() }
@@ -649,12 +736,54 @@ describe('a save of the wizard is slow to reach the server, and the studio\'s ow
     expect([inA(), room!.state!.designState]).toEqual(['4.2 3 4 3', { ventFan: false }])
   })
 
+  it('then its studio asks about the design saved there, and does not write over it', async () => {
+    await tick(2000)
+    room = { ...room!, state: { designState: { waterHeater: true } }, updated_at: new Date(Date.now() + 1).toISOString() }
+    wallA(4200)
+    await tick(1700)
+    wallA(4300) // another one, over the same version
+    await tick(1700)
+    await openFromProjects()
+    act(() => useRoomStore.getState().setDesignState({ waterInlet: true }))
+    await tick(4000)
+    expect(screen.getByTestId('room-conflict')).toBeInTheDocument()
+    expect([inA(), room!.state!.designState]).toEqual(['4.3 3 4 3', { waterHeater: true }])
+  })
+
+  it('it is saved there once more while the wizard reads it: the walls go over that one, and its design stays', async () => {
+    await tick(2000)
+    const there = (designState: object) => { room = { ...room!, state: { designState }, updated_at: new Date(Date.now() + 1).toISOString() } }
+    there({ ventFan: false })
+    reads = 1000
+    wallA(4200)
+    await tick(1700)
+    expect(refused).toBe(1)
+    there({ waterHeater: true })
+    await tick(4000)
+    expect([refused, inA(), room!.state!.designState]).toEqual([2, '4.2 3 4 3', { waterHeater: true }])
+  })
+
+  it('the wizard is left before it has read what was saved there: the walls changed there stay, and the wizard\'s are offered', async () => {
+    await tick(2000)
+    room = { ...room!, geometry: { walls: room!.geometry!.walls.map((w) => ({ ...w, length: 3.3 })) }, updated_at: new Date(Date.now() + 1).toISOString() }
+    reads = 3000
+    wallA(4200)
+    await tick(1700)
+    expect(refused).toBe(1)
+    await go('/projects')
+    await tick(6000)
+    expect(inA()).toBe('3.3 3.3 3.3 3.3')
+    expect(readRoomDraft('u1', 'A')).not.toBeNull()
+  })
+
   it('the same, and the walls were changed there: the ones on the screen are saved, as ever', async () => {
     await tick(2000)
     room = { ...room!, geometry: { walls: room!.geometry!.walls.map((w) => ({ ...w, length: 3.3 })) }, updated_at: new Date(Date.now() + 1).toISOString() }
     wallA(4200)
     await tick(1700)
     expect(inA()).toBe('4.2 3 4 3')
+    await openFromProjects() // the store has all there is, so nothing is asked
+    await edit()
   })
 })
 
