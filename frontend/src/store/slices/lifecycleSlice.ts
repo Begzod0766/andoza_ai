@@ -142,6 +142,8 @@ export const createLifecycleSlice: StateCreator<
       plumbingPrices: null,
       lights: [],
       userFurniture: [],
+      emptyMade: [],
+      shelfOwner: null,
       isDirty: false,
       wizardStep: 0,
       designState: DEFAULT_DESIGN_STATE,

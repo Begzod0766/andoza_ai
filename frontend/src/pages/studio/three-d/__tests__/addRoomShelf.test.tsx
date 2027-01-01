@@ -35,11 +35,14 @@ function setup() {
 beforeEach(() => {
   vi.clearAllMocks()
   useRoomStore.getState().resetRoom()
-  useRoomStore.setState({ layoutPos: { x: 0, z: 0 }, roomId: 'r1', userFurniture: [SOFA] })
+  useRoomStore.setState({ layoutPos: { x: 0, z: 0 }, roomId: 'r1', userFurniture: [SOFA], emptyMade: ['m1'], shelfOwner: 'u1' })
   api.getRooms.mockResolvedValue([])
   api.updateRoom.mockResolvedValue({})
   api.createRoom.mockResolvedValue({ id: 'new-room' })
 })
+
+/** The shelf whole: the models, which made pieces are empty, and whose it is. */
+const shelfIsKept = () => expect(useRoomStore.getState()).toMatchObject({ userFurniture: [SOFA], emptyMade: ['m1'], shelfOwner: 'u1' })
 
 describe("the user's own models when a room is added", () => {
   it('stay on the shelf when it is added through a wall', async () => {
@@ -47,7 +50,7 @@ describe("the user's own models when a room is added", () => {
     await act(async () => { await result.current.createRoomThroughWall(EAST, DIMS) })
     expect(navigate).toHaveBeenCalledWith('/studio/new-room/ichkarida')
     expect(useRoomStore.getState().roomId).toBeNull()
-    expect(useRoomStore.getState().userFurniture).toEqual([SOFA])
+    shelfIsKept()
   })
 
   it('stay on the shelf when it is added in the wizard', async () => {
@@ -55,6 +58,6 @@ describe("the user's own models when a room is added", () => {
     await act(async () => { await result.current.handleAddRoom('right') })
     expect(navigate).toHaveBeenCalledWith(expect.stringContaining('/wizard?'))
     expect(useRoomStore.getState().roomId).toBeNull()
-    expect(useRoomStore.getState().userFurniture).toEqual([SOFA])
+    shelfIsKept()
   })
 })

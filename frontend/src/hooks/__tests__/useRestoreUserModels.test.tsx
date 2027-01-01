@@ -1,0 +1,282 @@
+/**
+ * The shelf of the user's own models follows the server's list: read when the studio opens and when
+ * the person comes back to it, merged into the shelf as it is at that moment, and never anyone else's.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
+import { QueryClientProvider } from '@tanstack/react-query'
+import type { ReactNode } from 'react'
+import type { UserModelOut } from '@/lib/api'
+import { queryClient } from '@/lib/queryClient'
+import { useAuthStore, type AuthUser } from '@/store/authStore'
+import { useRoomStore, type UserFurnitureEntry } from '@/store/roomStore'
+
+const db = vi.hoisted(() => ({ files: new Map<string, ArrayBuffer>() }))
+vi.mock('@/lib/modelDb', () => ({
+  getModelFromDb: vi.fn(async (id: string) => db.files.get(id)),
+  saveModelToDb: vi.fn(async (id: string, data: ArrayBuffer) => { db.files.set(id, data) }),
+  deleteModelFromDb: vi.fn(async (id: string) => { db.files.delete(id) }),
+  arrayBufferToBlobUrl: (b: ArrayBuffer) => `blob:${new TextDecoder().decode(b)}`,
+}))
+
+import { deleteUserModel } from '@/lib/api'
+import { useRestoreUserModels } from '../useRestoreUserModels'
+
+const row = (id: string, over: Partial<UserModelOut> = {}): UserModelOut => ({
+  id, name: `Model ${id}`, category: null, placement: null, price_uzs: null, scale: 1,
+  size_w_m: 1, size_d_m: 1, size_h_m: 1, has_textures: false, url: `https://files/${id}.glb`,
+  thumbnail_url: null, content_type: 'model/gltf-binary', size_bytes: 10, created_at: '2027-01-01T00:00:00Z', ...over,
+})
+const made = (id: string, over: Partial<UserModelOut> = {}) => row(id, { mebel_part: 'floor', mebel_project_id: 'p1', version: 1, ...over })
+const local = (id: string, over: Partial<UserFurnitureEntry> = {}): UserFurnitureEntry => ({
+  id, name: `Local ${id}`, emoji: '📦', blobId: id, modelPath: `blob:${id}`, scale: 1,
+  sizeM: { w: 1, d: 1, h: 1 }, hasTextures: false, ...over,
+})
+
+/** The signed-in account's rows on the server, and what the list answers with instead (a failure). */
+let server: Record<string, UserModelOut[]>
+let listAnswer: (() => Promise<Response>) | null
+let listRequests: number
+let files: (url: string) => Response | Promise<Response>
+
+const json = (status: number, body: unknown) =>
+  new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
+const signIn = (id: string) => act(() => useAuthStore.setState({ user: { id } as AuthUser, isAuthenticated: true }))
+const shelf = () => useRoomStore.getState().userFurniture
+const ids = () => shelf().map((e) => e.id)
+const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+const mount = () => renderHook(() => useRestoreUserModels(), { wrapper })
+const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 20)) })
+const focus = async () => { act(() => { window.dispatchEvent(new Event('focus')) }); await settle() }
+
+beforeEach(() => {
+  localStorage.clear()
+  db.files.clear()
+  queryClient.clear()
+  queryClient.setDefaultOptions({ queries: { staleTime: 300_000, retry: false } })
+  useRoomStore.getState().resetRoom()
+  useRoomStore.setState({ furniture: [], isDirty: false })
+  useRoomStore.temporal.getState().clear()
+  useAuthStore.setState({ user: null, isAuthenticated: false })
+  server = {}
+  listAnswer = null
+  listRequests = 0
+  files = (url) => new Response(`bytes of ${url}`)
+  vi.stubGlobal('fetch', vi.fn(async (input: string, init?: RequestInit) => {
+    const url = String(input)
+    if (url.startsWith('https://files/')) return files(url)
+    if (!url.endsWith('/user-models')) return init?.method === 'DELETE' ? new Response(null, { status: 204 }) : json(200, {})
+    listRequests += 1
+    return listAnswer ? listAnswer() : json(200, server[useAuthStore.getState().user?.id ?? ''] ?? [])
+  }))
+})
+afterEach(() => { cleanup(); vi.unstubAllGlobals() })
+
+describe('when the list is read', () => {
+  it('not for someone who is not signed in', async () => {
+    useRoomStore.setState({ userFurniture: [local('a')] })
+    mount()
+    await settle()
+    await focus()
+    expect(listRequests).toBe(0)
+    expect(ids()).toEqual(['a'])
+  })
+
+  it('once for the two places the hook is mounted in, with one entry a row', async () => {
+    server.u1 = [row('a'), row('b')]
+    signIn('u1')
+    mount()
+    mount()
+    await settle()
+    expect(listRequests).toBe(1)
+    expect(ids()).toEqual(['a', 'b'])
+  })
+
+  it.each(['focus', 'visibilitychange'])('again on %s, and what was added elsewhere is here', async (event) => {
+    server.u1 = [row('a')]
+    signIn('u1')
+    mount()
+    mount()
+    await settle()
+    server.u1 = [row('new'), row('a')]
+    act(() => { window.dispatchEvent(new Event(event)) })
+    await settle()
+    expect(listRequests).toBe(2)
+    expect(ids()).toEqual(['a', 'new'])
+  })
+
+  it('one request when the browser says both', async () => {
+    signIn('u1')
+    mount()
+    await settle()
+    act(() => { window.dispatchEvent(new Event('visibilitychange')); window.dispatchEvent(new Event('focus')) })
+    await settle()
+    expect(listRequests).toBe(2)
+  })
+
+  it('again when the studio is opened again', async () => {
+    signIn('u1')
+    const first = mount()
+    await settle()
+    first.unmount()
+    server.u1 = [row('new')]
+    mount()
+    await settle()
+    expect(ids()).toEqual(['new'])
+  })
+
+  it('a request that fails changes nothing', async () => {
+    useRoomStore.setState({ userFurniture: [local('a'), local('b', { serverId: 'b' })], emptyMade: ['m'], shelfOwner: 'u1' })
+    const before = shelf()
+    listAnswer = async () => json(500, { detail: 'no' })
+    signIn('u1')
+    mount()
+    await settle()
+    expect(listRequests).toBeGreaterThan(0)
+    expect(shelf()).toBe(before)
+    expect(useRoomStore.getState().emptyMade).toEqual(['m'])
+  })
+})
+
+describe('the answer meets the shelf as it is now', () => {
+  /** The list is asked for, and answered only when told. */
+  function held() {
+    let answer = (_: Response) => {}
+    listAnswer = () => new Promise<Response>((r) => { answer = r })
+    return (rows: UserModelOut[]) => act(async () => { answer(json(200, rows)); await new Promise((r) => setTimeout(r, 20)) })
+  }
+
+  it('a model added while the request was out survives', async () => {
+    const answer = held()
+    signIn('u1')
+    mount()
+    mount()
+    await settle()
+    act(() => useRoomStore.getState().addUserFurniture(local('part')))
+    await answer([row('a')])
+    expect(ids()).toEqual(['part', 'a'])
+  })
+
+  it('a model deleted while the request was out does not come back', async () => {
+    useRoomStore.setState({ userFurniture: [local('x1', { serverId: 'x1' })], shelfOwner: 'u1' })
+    const answer = held()
+    signIn('u1')
+    mount()
+    await settle()
+    act(() => { void deleteUserModel('x1'); useRoomStore.getState().removeUserFurniture('x1') })
+    await answer([row('x1'), row('a')])
+    expect(ids()).toEqual(['a'])
+  })
+
+  it('a model deleted after the answer does not come back with the next room', async () => {
+    server.u1 = [row('x2'), row('a')]
+    signIn('u1')
+    mount()
+    await settle()
+    act(() => { void deleteUserModel('x2'); useRoomStore.getState().removeUserFurniture('x2') })
+    // StudioPage, another room: everything goes, then the shelf alone is put back.
+    act(() => { const { userFurniture } = useRoomStore.getState(); useRoomStore.getState().resetRoom(); useRoomStore.setState({ userFurniture }) })
+    await settle()
+    expect(ids()).toEqual(['a'])
+  })
+
+  it('a room switch loses neither the owner nor the empty pieces', async () => {
+    server.u1 = [made('m', { is_empty: true, url: '' }), row('a')]
+    signIn('u1')
+    mount()
+    await settle()
+    act(() => { const { userFurniture } = useRoomStore.getState(); useRoomStore.getState().resetRoom(); useRoomStore.setState({ userFurniture }) })
+    expect(useRoomStore.getState()).toMatchObject({ emptyMade: ['m'], shelfOwner: 'u1' })
+    expect(ids()).toEqual(['a'])
+  })
+
+  it('is no edit of the room: nothing to undo, nothing to save, the pieces placed as they were', async () => {
+    const placed = [{ id: 'f1', furniture_id: 'm', x: 1, y: 2, rotation: 0 }]
+    useRoomStore.setState({ furniture: placed })
+    server.u1 = [made('m', { is_empty: true, url: '' }), row('a')]
+    signIn('u1')
+    mount()
+    await settle()
+    expect(useRoomStore.getState().emptyMade).toEqual(['m'])
+    expect(useRoomStore.getState().furniture).toBe(placed)
+    expect(useRoomStore.getState().isDirty).toBe(false)
+    expect(useRoomStore.temporal.getState().pastStates).toEqual([])
+  })
+})
+
+describe('whose shelf it is', () => {
+  const theirs = () => useRoomStore.setState({
+    userFurniture: [local('x', { name: 'Birovniki' }), local('y', { serverId: 'y', mebelPart: 'floor', version: 1 })],
+    emptyMade: ['theirs'], shelfOwner: 'u1',
+  })
+
+  it("another person's goes at once, even when the list never answers", async () => {
+    theirs()
+    listAnswer = () => new Promise<Response>(() => {})
+    signIn('u2')
+    mount()
+    expect(useRoomStore.getState()).toMatchObject({ userFurniture: [], emptyMade: [], shelfOwner: 'u2' })
+  })
+
+  it("and the new person's own are there, one of them emptied on the first person's shelf too", async () => {
+    theirs()
+    server.u2 = [made('theirs'), row('b')]
+    signIn('u2')
+    mount()
+    await settle()
+    expect(ids()).toEqual(['theirs', 'b'])
+    expect(useRoomStore.getState().emptyMade).toEqual([])
+  })
+
+  it('people who take turns on one page see their own each time', async () => {
+    server = { u1: [row('a')], u2: [row('b')] }
+    signIn('u1')
+    mount()
+    await settle()
+    signIn('u2')
+    await settle()
+    expect(ids()).toEqual(['b'])
+    signIn('u1')
+    await settle()
+    expect(ids()).toEqual(['a'])
+  })
+
+  it('a guest who signs up keeps theirs: the account is the same one', async () => {
+    useAuthStore.setState({ user: { id: 'g1', is_guest: true } as AuthUser, isAuthenticated: true })
+    mount()
+    await settle()
+    act(() => useRoomStore.getState().addUserFurniture(local('part')))
+    act(() => useAuthStore.setState({ user: { id: 'g1', is_guest: false } as AuthUser }))
+    await settle()
+    expect(ids()).toEqual(['part'])
+  })
+
+  it('a shelf from before the owner was written down is the signed-in person\'s', async () => {
+    useRoomStore.setState({ userFurniture: [local('a')], shelfOwner: null })
+    signIn('u1')
+    mount()
+    await settle()
+    expect(ids()).toEqual(['a'])
+    expect(useRoomStore.getState().shelfOwner).toBe('u1')
+  })
+
+  it('both are kept over a reload', async () => {
+    server.u1 = [made('m', { is_empty: true, url: '' })]
+    signIn('u1')
+    mount()
+    await settle()
+    const saved = JSON.parse(localStorage.getItem('andoza-ai-room-draft') ?? '{}')
+    expect(saved.state).toMatchObject({ emptyMade: ['m'], shelfOwner: 'u1' })
+  })
+})
+
+describe('the files', () => {
+  it('come from the device, or else from the server, and are kept', async () => {
+    db.files.set('a', new TextEncoder().encode('on the device').buffer)
+    server.u1 = [row('a'), row('b')]
+    signIn('u1')
+    mount()
+    await waitFor(() => expect(shelf().map((e) => e.modelPath)).toEqual(['blob:on the device', 'blob:bytes of https://files/b.glb']))
+    expect(db.files.has('b')).toBe(true)
+  })
+})

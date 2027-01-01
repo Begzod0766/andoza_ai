@@ -170,9 +170,9 @@ export function useAddRoomNavigation(params: {
 
   /** The room on screen goes; the user's own models are of no one room and stay on their shelf. */
   function clearRoom() {
-    const { userFurniture } = useRoomStore.getState();
+    const { userFurniture, emptyMade, shelfOwner } = useRoomStore.getState();
     resetRoom();
-    useRoomStore.setState({ userFurniture });
+    useRoomStore.setState({ userFurniture, emptyMade, shelfOwner });
   }
 
   async function handleAddRoom(side: RoomSide) {

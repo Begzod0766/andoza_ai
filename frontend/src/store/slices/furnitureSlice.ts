@@ -12,6 +12,10 @@ import { nanoid } from 'nanoid'
 export interface FurnitureSlice {
   furniture: PlacedFurniture[]
   userFurniture: UserFurnitureEntry[]
+  /** Made pieces (/mebel) that have nothing to show now: on no shelf, though rooms may still hold copies. */
+  emptyMade: string[]
+  /** Whose shelf this is. Null on one saved before this was written down, and right after `resetRoom()`. */
+  shelfOwner: string | null
   /** Do'kon-managed 3D models from the admin catalog (GET /furniture) — fetched
    *  by the studio page and stored here (not persisted) so every placement
    *  path can price/label a placed shop model the same way it already does
@@ -47,7 +51,11 @@ export interface FurnitureSlice {
   setUserFurniturePlacement(id: string, placement: FurniturePlacement): void
   setUserFurniturePrice(id: string, priceUzs: number): void
   setCatalogFurniture(items: CatalogFurniture[]): void
+  /** The shelf as the server's list leaves it (lib/userShelf). Not an edit of the room: no undo step, nothing to save. */
+  setShelf(next: { userFurniture: UserFurnitureEntry[]; emptyMade: string[]; shelfOwner: string }): void
 }
+
+const sameItems = (a: readonly unknown[], b: readonly unknown[]) => a.length === b.length && a.every((x, i) => x === b[i])
 
 /** The placed item with its name/price snapshot when it is a user or shop model. */
 function enrichPlaced(state: RoomStore, item: PlacedFurniture): PlacedFurniture {
@@ -81,6 +89,8 @@ export const createFurnitureSlice: StateCreator<
 > = (set) => ({
   furniture: [],
   userFurniture: [],
+  emptyMade: [],
+  shelfOwner: null,
   catalogFurniture: [],
 
   placeFurniture(item) {
@@ -285,5 +295,13 @@ export const createFurnitureSlice: StateCreator<
 
   setCatalogFurniture(items) {
     set({ catalogFurniture: items })
+  },
+
+  setShelf({ userFurniture, emptyMade, shelfOwner }) {
+    set((state) =>
+      state.shelfOwner === shelfOwner && sameItems(state.userFurniture, userFurniture) && sameItems(state.emptyMade, emptyMade)
+        ? state
+        : { userFurniture, emptyMade, shelfOwner },
+    )
   },
 })

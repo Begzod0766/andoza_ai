@@ -67,6 +67,9 @@ export class MockApi {
     material("m-lam-1", "laminat", "Dub laminat 32-sinf", "m2", 95_000, "#b08a5b"),
   ];
 
+  /** The user's own models (GET /user-models), see `userModel`. */
+  userModels: Json[] = [];
+
   private catalog(): void {
     this.on("GET", "/materials", ({ query }) => {
       const cat = query.get("category"), q = query.get("q")?.toLowerCase();
@@ -77,7 +80,7 @@ export class MockApi {
     this.on("GET", "/furniture", () => ({ items: [], total: 0, page: 1, per_page: 50 }));
     this.on("GET", "/wallpapers", () => []);
     this.on("GET", "/wallpapers/all", () => []);
-    this.on("GET", "/user-models", () => []);
+    this.on("GET", "/user-models", () => this.userModels);
     this.on("GET", "/renders", () => []);
     this.on("GET", "/stores", () => [STORE]);
   }
@@ -200,6 +203,16 @@ export function room(id: string, apartmentId: string, name: string): Json {
     ceiling_h: 2.7, geometry: { walls, vertices: [[0, 0], [4, 0], [4, 3.5], [0, 3.5]] }, surfaces: {}, furniture_layout: [],
     state: {}, floor_area: 14, net_wall_area: 37, perimeter: 15, openings_count: 2,
     updated_at: "2026-12-01T10:00:00.000Z", thumbnail_url: null, room_scan: null,
+  };
+}
+
+/** An own model of the user's as the API answers it (UserModelOut); a made piece with `mebel_part` in `over`. */
+export function userModel(id: string, name: string, over: Json = {}): Json {
+  return {
+    id, name, category: "boshqa", placement: "pol", price_uzs: 1_000_000, scale: 1, size_w_m: 1, size_d_m: 1, size_h_m: 1,
+    has_textures: false, url: `/media/user-models/${id}.glb`, thumbnail_url: null, content_type: "model/gltf-binary",
+    size_bytes: 1000, created_at: "2026-12-01T10:00:00Z",
+    mebel_project_id: null, mebel_part: null, version: 1, is_empty: false, price_incomplete: false, has_base: false, ...over,
   };
 }
 

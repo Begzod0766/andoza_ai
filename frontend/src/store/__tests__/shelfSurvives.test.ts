@@ -32,8 +32,9 @@ describe("the user's own models", () => {
   })
 
   it('go with the room when it is reset, as a sign-out does', () => {
+    useRoomStore.setState({ emptyMade: ['m1'], shelfOwner: 'person-1' })
     useRoomStore.getState().resetRoom()
-    expect(shelf()).toEqual([])
+    expect(useRoomStore.getState()).toMatchObject({ userFurniture: [], emptyMade: [], shelfOwner: null })
   })
 
   it('are not in a shared room, and are back after it', () => {
@@ -41,5 +42,30 @@ describe("the user's own models", () => {
     expect(shelf()).toEqual([])
     leave()
     expect(shelf()).toEqual([SOFA])
+  })
+})
+
+describe('setShelf', () => {
+  const next = () => ({ userFurniture: [SOFA], emptyMade: ['m1'], shelfOwner: 'person-1' })
+
+  it('sets the three at once, and is neither an edit of the room nor an undo step', () => {
+    const furniture = [{ id: 'f1', furniture_id: 'm1', x: 0, y: 0, rotation: 0 }]
+    useRoomStore.setState({ furniture, isDirty: false })
+    useRoomStore.temporal.getState().clear()
+    const seen: unknown[] = []
+    const stop = useRoomStore.subscribe((s) => seen.push([s.userFurniture, s.emptyMade, s.shelfOwner]))
+    useRoomStore.getState().setShelf(next())
+    stop()
+    expect(seen).toEqual([[[SOFA], ['m1'], 'person-1']])
+    expect(useRoomStore.getState().furniture).toBe(furniture)
+    expect(useRoomStore.getState().isDirty).toBe(false)
+    expect(useRoomStore.temporal.getState().pastStates).toEqual([])
+  })
+
+  it('tells nobody when nothing differs', () => {
+    useRoomStore.getState().setShelf(next())
+    const before = useRoomStore.getState()
+    useRoomStore.getState().setShelf(next())
+    expect(useRoomStore.getState()).toBe(before)
   })
 })
