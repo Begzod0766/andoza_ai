@@ -65,6 +65,37 @@ def _out(m: UserModel, request: Request) -> UserModelOut:
     )
 
 
+def refuse_impossible_size(glb: bytes, scale: float) -> None:
+    """422 when *scale* makes the model's longest side less than 1 cm or more than 10 m.
+
+    A scale in range can still be wrong for this file: a GLB authored in mm
+    saved with 0.33 stood ~900 m tall (phone QA #440). A file whose size the
+    JSON does not tell is held to the scale's range alone.
+    """
+    extent = glb_extent_units(glb)
+    if extent is not None and extent > 0:
+        size_m = extent * scale
+        if not _MIN_MODEL_M <= size_m <= _MAX_MODEL_M:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=translate_detail(
+                    "Bu masshtabda model {size} m bo'lib chiqadi — {lo}–{hi} m oralig'ida bo'lishi kerak",
+                    size=f"{size_m:.3g}", lo=f"{_MIN_MODEL_M:g}", hi=f"{_MAX_MODEL_M:g}",
+                ),
+            )
+
+
+async def read_thumbnail(thumbnail: UploadFile | None) -> bytes | None:
+    """The preview's bytes, or None for a missing or unusable one: the preview is a
+    convenience; a broken one must not sink the model."""
+    if thumbnail is None:
+        return None
+    data = await thumbnail.read()
+    if not data or len(data) > _MAX_THUMB_BYTES or not (thumbnail.content_type or "").startswith("image/"):
+        return None
+    return data
+
+
 @router.get(
     "",
     response_model=list[UserModelOut],
@@ -137,29 +168,8 @@ async def upload_user_model(
             status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
             detail=translate_detail("Model hajmi {mb} MB dan oshmasligi kerak", mb=_MAX_MODEL_BYTES // (1024 * 1024)),
         )
-    # A scale in range can still be wrong for this file: a GLB authored in mm
-    # saved with 0.33 stood ~900 m tall (phone QA #440). A file whose size the
-    # JSON does not tell is held to the range alone.
-    extent = glb_extent_units(file_bytes)
-    if extent is not None and extent > 0:
-        size_m = extent * scale
-        if not _MIN_MODEL_M <= size_m <= _MAX_MODEL_M:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail=translate_detail(
-                    "Bu masshtabda model {size} m bo'lib chiqadi — {lo}–{hi} m oralig'ida bo'lishi kerak",
-                    size=f"{size_m:.3g}", lo=f"{_MIN_MODEL_M:g}", hi=f"{_MAX_MODEL_M:g}",
-                ),
-            )
-
-    thumb_bytes: bytes | None = None
-    if thumbnail is not None:
-        thumb_bytes = await thumbnail.read()
-        if len(thumb_bytes) == 0:
-            thumb_bytes = None
-        elif len(thumb_bytes) > _MAX_THUMB_BYTES or not (thumbnail.content_type or "").startswith("image/"):
-            # The preview is a convenience; a broken one must not sink the model.
-            thumb_bytes = None
+    refuse_impossible_size(file_bytes, scale)
+    thumb_bytes = await read_thumbnail(thumbnail)
 
     # Same file re-imported → same entry (per user), refreshed metadata. The
     # hash is per-user on purpose: another user's identical chair is not ours.
