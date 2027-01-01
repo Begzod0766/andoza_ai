@@ -1,70 +1,116 @@
-import { describe, it, expect } from 'vitest'
-import { meshSpecs, COLORS, fitCamera } from './CabinetView'
-import { baseCabinetParts, DEFAULTS } from '@/features/mebel/engine'
+import type { ReactNode } from 'react'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { fireEvent, render, screen } from '@testing-library/react'
+import { CabinetView } from './CabinetView'
+import { computeProject, EMPTY_PRICE_BOOK, newFreePart, newProject } from '@/features/mebel/engine'
+import i18n from '@/i18n'
 
-const cab = { id: 'c1', type: 'base' as const, label: 'M1', width: 600, height: 720, depth: 560, shelves: 1, position: { x: 0, z: 0 } }
-const parts = baseCabinetParts(cab, DEFAULTS)
+// The canvas as plain elements: its meshes take the clicks a browser sends after a press.
+const gl = vi.hoisted(() => ({ works: true }))
+vi.mock('@react-three/fiber', () => ({
+  Canvas: ({ children }: { children: ReactNode }) => {
+    if (!gl.works) throw new Error('Error creating WebGL context.')
+    return <div data-testid="canvas">{children}</div>
+  },
+  useThree: () => ({ camera: { position: { set() {} }, lookAt() {} }, size: { width: 800, height: 400 }, controls: null }),
+}))
+vi.mock('@react-three/drei', () => ({ OrbitControls: () => null }))
 
-describe('meshSpecs', () => {
-  it('one box per part, in metres, from the engine placement', () => {
-    const specs = meshSpecs(parts, null)
-    expect(specs).toHaveLength(parts.length)
-    const side = specs.find(s => s.id === 'M1-01')!
-    expect(side.size).toEqual([0.018, 0.72, 0.556])
-    expect(side.position).toEqual([0.009, 0.36, 0.282])
+const project = newProject('x')
+const { parts } = computeProject(project, EMPTY_PRICE_BOOK, {})
+const t = (k: string) => i18n.t(k)
+const quiet = vi.spyOn(console, 'error')
+beforeEach(() => { gl.works = true; quiet.mockImplementation(() => {}) }) // <mesh> is no HTML element
+afterEach(() => quiet.mockReset())
+
+function view(onSelect = vi.fn()) {
+  const { container } = render(<CabinetView parts={parts} selectedPartId={null} onSelect={onSelect} />)
+  return { onSelect, mesh: container.querySelector('mesh')! }
+}
+/** jsdom has no PointerEvent: a mouse event that also knows whose it is. */
+class Press extends MouseEvent {
+  isPrimary: boolean
+  pointerType: string
+  constructor(type: string, init: PointerEventInit = {}) {
+    super(type, init)
+    this.isPrimary = !!init.isPrimary
+    this.pointerType = init.pointerType ?? ''
+  }
+}
+Object.defineProperty(window, 'PointerEvent', { value: Press, configurable: true })
+const finger = (id: number, x: number, y: number, over = {}) => ({ pointerId: id, pointerType: 'touch', isPrimary: id === 1, clientX: x, clientY: y, buttons: 1, ...over })
+const mouse = (x: number, y: number) => ({ pointerId: 1, pointerType: 'mouse', isPrimary: true, clientX: x, clientY: y, buttons: 1 })
+
+describe('CabinetView: a press', () => {
+  it('that stays where it is selects the part, by mouse and by finger', () => {
+    const { onSelect, mesh } = view()
+    fireEvent.pointerDown(mesh, mouse(100, 100))
+    fireEvent.pointerMove(mesh, mouse(101, 101))
+    fireEvent.click(mesh)
+    expect(onSelect).toHaveBeenCalledTimes(1)
+    expect(onSelect).toHaveBeenCalledWith(parts[0].id)
+    fireEvent.pointerDown(mesh, finger(1, 100, 100))
+    fireEvent.pointerMove(mesh, finger(1, 104, 105)) // a finger is never quite still
+    fireEvent.click(mesh)
+    expect(onSelect).toHaveBeenCalledTimes(2)
   })
 
-  it('board, back and the selected part have their own colour', () => {
-    const specs = meshSpecs(parts, 'M1-03')
-    expect(specs.find(s => s.id === 'M1-01')!.color).toBe(COLORS.board)
-    expect(specs.find(s => s.id === 'M1-07')!.color).toBe(COLORS.back)
-    expect(specs.find(s => s.id === 'M1-03')!.color).toBe(COLORS.selected)
+  it('that turned the view does not, even when it ends where it began', () => {
+    const { onSelect, mesh } = view()
+    for (const at of [mouse, (x: number, y: number) => finger(1, x, y)]) {
+      fireEvent.pointerDown(mesh, at(100, 100))
+      fireEvent.pointerMove(mesh, at(160, 100))
+      fireEvent.pointerMove(mesh, at(100, 100))
+      fireEvent.click(mesh)
+    }
+    expect(onSelect).not.toHaveBeenCalled()
   })
 
-  it('centres the row on the origin so the camera frames it', () => {
-    const two = [...parts, ...baseCabinetParts({ ...cab, id: 'c2', label: 'M2', position: { x: 600, z: 0 } }, DEFAULTS)]
-    const xs = meshSpecs(two, null, { center: true }).flatMap(s => [s.position[0] - s.size[0] / 2, s.position[0] + s.size[0] / 2])
-    expect(Math.min(...xs)).toBeCloseTo(-0.6, 6)
-    expect(Math.max(...xs)).toBeCloseTo(0.6, 6)
-  })
-  it('lifts wall cabinets to their hanging height', () => {
-    const wallCab = { ...cab, id: 'w1', label: 'W1', type: 'wall' as const, depth: 300 }
-    const wallParts = baseCabinetParts(wallCab, DEFAULTS)
-    const specs = meshSpecs([...parts, ...wallParts], null, { wallLift: (id) => (id === 'w1' ? 1400 : 0) })
-    const lowest = Math.min(...specs.filter(s => s.id.startsWith('W1')).map(s => s.position[1] - s.size[1] / 2))
-    expect(lowest).toBeCloseTo(1.4, 6)
-    const highestBase = Math.max(...specs.filter(s => s.id.startsWith('M1')).map(s => s.position[1] + s.size[1] / 2))
-    expect(highestBase).toBeLessThanOrEqual(lowest)
+  it('during which the wheel zoomed the view does not; a wheel before the press changes nothing', () => {
+    const { onSelect, mesh } = view()
+    fireEvent.pointerDown(mesh, mouse(100, 100))
+    fireEvent.wheel(mesh, { deltaY: 120 })
+    fireEvent.click(mesh)
+    expect(onSelect).not.toHaveBeenCalled()
+    fireEvent.wheel(mesh, { deltaY: 120 })
+    fireEvent.pointerDown(mesh, mouse(100, 100))
+    fireEvent.click(mesh)
+    expect(onSelect).toHaveBeenCalledTimes(1)
   })
 
-  it('doors have their own colour', () => {
-    const door = { ...parts[0], id: 'M1-08', role: 'door' as const, material: 'facade' as const }
-    expect(meshSpecs([door], null)[0].color).toBe(COLORS.facade)
+  it('of two fingers, a zoom, does not', () => {
+    const { onSelect, mesh } = view()
+    fireEvent.pointerDown(mesh, finger(1, 100, 100))
+    fireEvent.pointerDown(mesh, finger(2, 200, 100))
+    fireEvent.click(mesh)
+    expect(onSelect).not.toHaveBeenCalled()
+    fireEvent.pointerDown(mesh, finger(1, 100, 100)) // the next tap is a tap
+    fireEvent.click(mesh)
+    expect(onSelect).toHaveBeenCalledTimes(1)
   })
 })
 
-describe('fitCamera', () => {
-  const box = (x: number, y: number, w: number, h: number) => ({ id: 'b', position: [x, y, 0] as [number, number, number], size: [w, h, 0.56] as [number, number, number], color: '' })
+describe('CabinetView with nothing to draw', () => {
+  const p = newProject('x')
+  p.freeParts = [newFreePart('D1')]
 
-  it('looks at the middle of the whole height, tall and wall cabinets included', () => {
-    const { target } = fitCamera([box(0, 0.36, 2.4, 0.72), box(1, 1.05, 0.6, 2.1)], 40, 1.6)
-    expect(target[1]).toBeCloseTo(1.05, 2)
+  it('free parts alone: one line says they are not shown in 3D', () => {
+    const { container } = render(<CabinetView parts={computeProject({ ...p, cabinets: [] }, EMPTY_PRICE_BOOK, {}).parts} selectedPartId={null} onSelect={() => {}} />)
+    expect(screen.getByRole('status')).toHaveTextContent(t('mebel.view3d_free'))
+    expect(container.querySelector('mesh')).toBeNull()
   })
 
-  it('stands back far enough that every box is in view', () => {
-    const fov = 40, aspect = 2
-    const specs = [box(-1.5, 0.36, 0.6, 0.72), box(1.5, 0.36, 0.6, 0.72), box(0, 1.8, 3.6, 0.72)]
-    const { position, target } = fitCamera(specs, fov, aspect)
-    const dist = Math.hypot(position[0] - target[0], position[1] - target[1], position[2] - target[2])
-    const halfW = 1.8, halfH = (2.16 - 0) / 2
-    const vt = Math.tan((fov * Math.PI) / 360)
-    expect(dist).toBeGreaterThanOrEqual(halfW / (vt * aspect))
-    expect(dist).toBeGreaterThanOrEqual(halfH / vt)
+  it('says nothing beside a cabinet, nor while a size is being typed', () => {
+    const { rerender } = render(<CabinetView parts={computeProject(p, EMPTY_PRICE_BOOK, {}).parts} selectedPartId={null} onSelect={() => {}} />)
+    expect(screen.queryByRole('status')).toBeNull()
+    rerender(<CabinetView parts={[]} selectedPartId={null} onSelect={() => {}} />)
+    expect(screen.queryByRole('status')).toBeNull()
   })
 
-  it('a wider row moves the camera further out', () => {
-    const near = fitCamera([box(0, 0.36, 0.6, 0.72)], 40, 1.6)
-    const far = fitCamera([box(0, 0.36, 4.2, 0.72)], 40, 1.6)
-    expect(Math.abs(far.position[2])).toBeGreaterThan(Math.abs(near.position[2]))
+  it('no WebGL: a line in the picture\'s place, and what stands round it stays', () => {
+    gl.works = false
+    render(<div><CabinetView parts={parts} selectedPartId={null} onSelect={() => {}} /><p>Raskroy</p></div>)
+    expect(screen.getByRole('status')).toHaveTextContent(t('mebel.view3d_off'))
+    expect(screen.getByText('Raskroy')).toBeInTheDocument()
   })
 })

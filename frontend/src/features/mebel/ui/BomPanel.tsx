@@ -3,6 +3,9 @@ import type { BomLine, NestResult } from "@/features/mebel/engine";
 import { bomLabel, formatExact, formatMm, formatMoney, sheetsText } from "./format";
 import { unpricedLines } from "./summary";
 
+/** A phone is too narrow for four columns with sums in them: there the count and the price stand under the name. */
+const wide = "hidden sm:table-cell print:table-cell";
+
 /** Whether the workshop's price book is here to price by. */
 export type PricesState = "ready" | "loading" | "failed";
 
@@ -23,6 +26,7 @@ export function BomPanel({
   const ready = prices === "ready";
   const unpriced = ready ? unpricedLines(bom) : 0;
   const money = (n: number | null) => (ready ? formatMoney(n) : "—");
+  const qty = (l: BomLine) => `${formatExact(l.qty)} ${t(`mebel.unit.${l.unit}`)}`;
   const missing = (n: number | null) => (ready && n == null ? "text-warn" : "");
   return (
     <div className="flex flex-col gap-3">
@@ -46,22 +50,27 @@ export function BomPanel({
         <thead className="text-xs text-ink-muted">
           <tr>
             <th className="px-2 py-2 font-medium">{t("mebel.col.material")}</th>
-            <th className="px-2 py-2 text-right font-medium">{t("mebel.col.qty")}</th>
-            <th className="px-2 py-2 text-right font-medium">{t("mebel.col.unit_price")}</th>
+            <th className={`${wide} px-2 py-2 text-right font-medium`}>{t("mebel.col.qty")}</th>
+            <th className={`${wide} px-2 py-2 text-right font-medium`}>{t("mebel.col.unit_price")}</th>
             <th className="px-2 py-2 text-right font-medium">{t("mebel.col.total")}</th>
           </tr>
         </thead>
         <tbody>
           {bom.map((l) => (
             <tr key={`${l.kind}|${l.label}|${l.materialId}`} className="border-t border-line">
-              <td className="px-2 py-2">{bomLabel(l, materialName)}</td>
-              <td className="px-2 py-2 text-right tabular-nums">
-                {formatExact(l.qty)} {t(`mebel.unit.${l.unit}`)}
+              <td className="px-2 py-2">
+                {bomLabel(l, materialName)}
+                {/* the price goes to the next line whole; one wider than the column breaks, and does not widen the table */}
+                <span className="block text-xs tabular-nums text-ink-muted sm:hidden print:hidden">
+                  {qty(l)}
+                  {l.unit !== "percent" && l.unitPrice != null && ready && <>{" "}<span className="inline-block">{`× ${money(l.unitPrice)}`}</span></>}
+                </span>
               </td>
-              <td className={`px-2 py-2 text-right tabular-nums ${missing(l.unitPrice)}`}>
+              <td className={`${wide} px-2 py-2 text-right tabular-nums`}>{qty(l)}</td>
+              <td className={`${wide} whitespace-nowrap px-2 py-2 text-right tabular-nums ${missing(l.unitPrice)}`}>
                 {l.unit === "percent" ? "" : money(l.unitPrice)}
               </td>
-              <td className={`px-2 py-2 text-right font-medium tabular-nums ${missing(l.total)}`}>
+              <td className={`whitespace-nowrap px-2 py-2 text-right font-medium tabular-nums ${missing(l.total)}`}>
                 {money(l.total)}
               </td>
             </tr>
@@ -69,10 +78,12 @@ export function BomPanel({
         </tbody>
         <tfoot>
           <tr className="border-t-2 border-line">
-            <td className="px-2 py-3 font-bold" colSpan={3}>
+            <td className="px-2 py-3 font-bold">
               {unpriced > 0 ? t("mebel.total_unpriced", { count: unpriced }) : t("mebel.total")}
             </td>
-            <td className="px-2 py-3 text-right font-bold tabular-nums">{money(total)}</td>
+            <td className={wide} />
+            <td className={wide} />
+            <td className="whitespace-nowrap px-2 py-3 text-right font-bold tabular-nums">{money(total)}</td>
           </tr>
         </tfoot>
       </table>

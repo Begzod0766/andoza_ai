@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen, fireEvent } from '@testing-library/react'
+import { cleanup, render, screen, fireEvent } from '@testing-library/react'
 import { ActionMenu } from './ActionMenu'
 
 function mount() {
@@ -68,5 +68,28 @@ describe('ActionMenu keyboard', () => {
     fireEvent.click(trigger)
     fireEvent.blur(screen.getAllByRole('menuitem')[0], { relatedTarget: screen.getByRole('button', { name: 'tashqarida' }) })
     expect(screen.queryByRole('menu')).toBeNull()
+  })
+})
+
+describe('ActionMenu at the edge of the screen', () => {
+  const open = (left: number, right: number, screenWidth = 360) => {
+    vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(screenWidth)
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ left, right } as DOMRect)
+    const { trigger } = mount()
+    fireEvent.click(trigger)
+    const { transform } = screen.getByRole('menu').style
+    vi.restoreAllMocks()
+    return transform
+  }
+  it('a list that runs off a side is moved back onto the screen', () => {
+    expect(open(-45, 115)).toBe('translateX(53px)')
+    cleanup()
+    expect(open(230, 390)).toBe('translateX(-38px)')
+  })
+  it('one that is on the screen stays where it always was', () => {
+    for (const [left, right] of [[0, 160], [100, 260], [200, 360]]) {
+      expect(open(left, right)).toBe('')
+      cleanup()
+    }
   })
 })

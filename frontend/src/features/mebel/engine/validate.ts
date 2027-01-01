@@ -18,6 +18,9 @@ export const LIMITS = {
   freePieces: 1000,
   /** A sheet's side: the same as SheetIn on the server. */
   sheet: [100, 10000],
+  trim: [0, 50],
+  kerf: [0, 10],
+  gap: [0, 5],
 } as const
 
 /** Size and shelf limits per cabinet type. */
@@ -52,15 +55,22 @@ export function validateCabinets(
   }
   const d0 = p.defaults
   const s = d0.sheet
-  const trimOk = finite(d0.trim) && d0.trim <= 50
+  // each at its own field, with what it may be
+  const setting = (code: string, v: number, [min, max]: readonly [number, number]) => {
+    const ok = finite(v, min) && v <= max
+    if (!ok) errors.push({ code, params: { min, max } })
+    return ok
+  }
+  const trimOk = setting('trim_range', d0.trim, LIMITS.trim)
+  setting('kerf_range', d0.kerf, LIMITS.kerf)
   const [sheetMin, sheetMax] = LIMITS.sheet
   if (!whole(s?.length, sheetMin, sheetMax) || !whole(s?.width, sheetMin, sheetMax) || (trimOk && Math.min(s.length, s.width) - 2 * d0.trim <= 0)) {
     errors.push({ code: 'sheet_size', params: { min: sheetMin, max: sheetMax } })
   }
   const f = d0.facade
-  const facadeOk = !f || (finite(f.gap) && f.gap <= 5 && FACADE_THICKNESS.includes(f.thickness))
-  if (!trimOk || !finite(d0.kerf) || d0.kerf > 10 || !facadeOk) errors.push({ code: 'settings_invalid' })
-  if (![d0.railDepth, d0.shelfSetback, d0.shelfGap, d0.backGap, d0.edgeAllowance, d0.edgeWaste, d0.sheetWaste].every(v => finite(v))) {
+  if (f) setting('gap_range', f.gap, LIMITS.gap)
+  // what no field shows
+  if ((f && !FACADE_THICKNESS.includes(f.thickness)) || ![d0.railDepth, d0.shelfSetback, d0.shelfGap, d0.backGap, d0.edgeAllowance, d0.edgeWaste, d0.sheetWaste].every(v => finite(v))) {
     errors.push({ code: 'settings_invalid' })
   }
   for (const c of p.cabinets) {
@@ -90,8 +100,8 @@ export function validateCabinets(
     // a saved "auto" may come back as null
     if (c.doors != null && ![0, 1, 2].includes(c.doors)) errors.push({ code: 'doors_range', cabinetId: c.id, params: { min: 0, max: 2 } })
     // the server stores whole millimetres
-    if ([c.width, c.height, c.depth].some(v => Number.isFinite(v) && !Number.isInteger(v))) {
-      errors.push({ code: 'whole_mm', cabinetId: c.id })
+    for (const size of ['width', 'height', 'depth'] as const) {
+      if (Number.isFinite(c[size]) && !Number.isInteger(c[size])) errors.push({ code: 'whole_mm', cabinetId: c.id, params: { size } })
     }
     if (c.width - 2 * t <= 0) errors.push({ code: 'inner_width', cabinetId: c.id })
     if (c.shelves > 0 && innerDepth(c, d) - d.shelfSetback <= 0) errors.push({ code: 'shelf_depth', cabinetId: c.id })

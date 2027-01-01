@@ -13,6 +13,8 @@ import { BomPanel } from "@/features/mebel/ui/BomPanel";
 import { WarningsList } from "@/features/mebel/ui/WarningsList";
 import { PriceBookDialog } from "@/features/mebel/ui/PriceBookDialog";
 import { CabinetView } from "@/features/mebel/three/CabinetView";
+import { cabinetPicture } from "@/features/mebel/three/picture";
+import { meshSpecs } from "@/features/mebel/three/scene";
 import { NestingPanel } from "@/features/mebel/ui/NestingPanel";
 import { DrillingPanel } from "@/features/mebel/ui/DrillingPanel";
 import { FacadeOrder } from "@/features/mebel/ui/FacadeOrder";
@@ -24,12 +26,13 @@ import { createWorkshopLink, cutMebelProject, errorMessage, revokeWorkshopLink }
 import { ApiError } from "@/lib/api/client";
 import { useServerUpdating } from "@/lib/api/serverStatus";
 import { useGuestGate } from "@/lib/guestGate";
-import { layoutToKeep, producedOffcuts, usedStockIds } from "@/features/mebel/engine";
+import { layoutToKeep, producedOffcuts, usedStockIds, type Part } from "@/features/mebel/engine";
 import { PrintView } from "@/features/mebel/export/PrintView";
 import { LabelsPrintView } from "@/features/mebel/export/LabelsPrintView";
 import { partLabels, type LabelFormat } from "@/features/mebel/export/labels";
 import { groupName } from "@/features/mebel/ui/format";
-import { ERROR_FIELD } from "@/features/mebel/ui/ParamsPanel";
+import { cabinetField, freeField } from "@/features/mebel/ui/errorField";
+import { ProjectErrors } from "@/features/mebel/ui/ProjectErrors";
 import { EditableTitle } from "@/features/mebel/ui/EditableTitle";
 import { SaveStatus } from "@/features/mebel/ui/SaveStatus";
 import { CopyDialogs, LeaveGuard } from "@/features/mebel/ui/SaveDialogs";
@@ -38,7 +41,6 @@ import { summarize } from "@/features/mebel/ui/summary";
 import { ActionMenu } from "@/components/ui/ActionMenu";
 import { ResizableSplit, useStoredHeight, useViewportHeight } from "@/features/mebel/ui/ResizableSplit";
 import { ChevronDown, Settings } from "lucide-react";
-import { FREE_ERROR_FIELD } from "@/features/mebel/ui/FreePartsPanel";
 
 type Tab = "parts" | "nesting" | "drilling" | "edges" | "bom" | "warnings";
 const TABS: Tab[] = ["parts", "nesting", "drilling", "edges", "bom", "warnings"];
@@ -65,8 +67,8 @@ function ProjectEditor({ id }: { id: string }) {
   const [viewHeight, setViewHeight, saveViewHeight] = useStoredHeight("mebel.view3dHeight", Math.round(viewport * 0.34));
   const [showCut, setShowCut] = useState(true);
   const [priceBookOpen, setPriceBookOpen] = useState(false);
-  const [snapshot, setSnapshot] = useState<string | null>(null);
-  const viewRef = useRef<HTMLDivElement>(null);
+  // The cabinets in 3D for the PDF, and the parts they were drawn from.
+  const [picture, setPicture] = useState<{ of: Part[]; image: string | null } | null>(null);
   // What the next print holds: the PDF, or a sheet of part labels.
   const [printing, setPrinting] = useState<"pdf" | LabelFormat>("pdf");
   const confirm = useConfirm();
@@ -139,12 +141,16 @@ function ProjectEditor({ id }: { id: string }) {
       material: (g) => materialName(g.materialId) ?? t(`mebel.material.${g.material}`),
       grain: (gr) => (gr === "none" ? "" : t(`mebel.grain.${gr}`)),
     }));
+  // Drawn as the export menu opens: an image set in the click itself is not on the page yet when
+  // print() is called, and waiting for it would take print() out of the click, which Safari refuses.
+  // The PDF's own view comes back with it: after labels it is not there to hold the picture.
+  const readyPdf = () => {
+    setPrinting("pdf");
+    if (picture?.of === result.parts) return;
+    setPicture({ of: result.parts, image: cabinetPicture(meshSpecs(result.parts, null, { center: true, wallLift })) });
+  };
   const exportPdf = () => {
-    // The 3D picture goes into the printout; the canvas keeps its buffer for this.
-    const canvas = viewRef.current?.querySelector("canvas");
-    let image: string | null = null;
-    try { image = canvas?.toDataURL("image/png") ?? null; } catch { image = null; }
-    flushSync(() => { setSnapshot(image); setPrinting("pdf"); });
+    flushSync(readyPdf);
     window.print();
   };
   // What goes to the workshop from this page has to be the project the server holds: what waits is
@@ -293,7 +299,10 @@ function ProjectEditor({ id }: { id: string }) {
         {!failed && (
           <ActionMenu
             label={t("mebel.header.export")}
-            onOpen={() => { if (m.saveState === "saved") void m.isCurrent().catch(() => {}); }}
+            onOpen={() => {
+              if (m.saveState === "saved") void m.isCurrent().catch(() => {});
+              readyPdf();
+            }}
             trigger={<><span>{t("mebel.header.export")}</span><ChevronDown size={14} aria-hidden="true" /></>}
             triggerClassName="inline-flex h-9 items-center gap-1.5 rounded-full bg-[#5B84F5] px-4 text-sm font-semibold text-white hover:bg-[#4a73e4]"
             actions={[
@@ -320,7 +329,8 @@ function ProjectEditor({ id }: { id: string }) {
 
       <div className="grid flex-1 gap-4 p-4 lg:min-h-0 lg:grid-cols-[360px_1fr]">
         <aside data-testid="mebel-params"
-          className={`${pane === "params" ? "" : "hidden "}scroll-visible rounded-2xl bg-card p-4 shadow-sm lg:block lg:min-h-0 lg:overflow-y-auto`}>
+          className={`${pane === "params" ? "" : "hidden "}scroll-visible min-w-0 rounded-2xl bg-card p-4 shadow-sm lg:block lg:min-h-0 lg:overflow-y-auto`}>
+          <ProjectErrors errors={result.errors} />
           <AiSuggest update={m.setProject} cabinetCount={project.cabinets.length} />
           <div className="h-3" />
           <ParamsPanel project={project} update={m.setProject} errors={result.errors} catalog={m.options} offcutCount={m.offcutCount}
@@ -331,7 +341,7 @@ function ProjectEditor({ id }: { id: string }) {
         <main data-testid="mebel-result" className={`${pane === "result" ? "flex" : "hidden"} min-w-0 flex-col gap-3 lg:flex lg:min-h-0`}>
           {show3d ? (
             <>
-            <div ref={viewRef} style={{ height: Math.min(maxView, Math.max(160, viewHeight)) }}
+            <div style={{ height: Math.min(maxView, Math.max(160, viewHeight)) }}
               className="relative shrink-0 overflow-hidden rounded-2xl bg-card shadow-sm" aria-label={t("mebel.view3d")}>
               <CabinetView parts={result.parts} selectedPartId={m.selectedPartId} onSelect={m.setSelectedPartId} wallLift={wallLift} />
               {/* on the view itself, so the tabs keep the whole row */}
@@ -354,7 +364,7 @@ function ProjectEditor({ id }: { id: string }) {
             {failed ? (
               <div className="rounded-xl bg-red-500/10 p-3 text-sm text-red-500">
                 <p className="font-semibold">{t("mebel.errors_title")}</p>
-                {result.errors.filter((e) => !e.cabinetId || !(ERROR_FIELD[e.code] || FREE_ERROR_FIELD[e.code])).map((e) => (
+                {result.errors.filter((e) => !e.cabinetId || !(cabinetField(e) || freeField(e))).map((e) => (
                   <p key={`${e.code}|${e.cabinetId ?? ""}`}>{t(`mebel.error.${e.code}` as TKey, e.params)}</p>
                 ))}
               </div>
@@ -434,7 +444,7 @@ function ProjectEditor({ id }: { id: string }) {
           materialName: (p) => materialName(p.materialId) ?? t(`mebel.material.${p.material}`),
         })} />
     )}
-    {!failed && printing === "pdf" && <PrintView name={project.name} result={result} snapshot={snapshot} trim={trim} prices={m.prices} materialName={materialName} labelOf={(id) => labelOf(id) ?? id} cabinets={project.cabinets} />}
+    {!failed && printing === "pdf" && <PrintView name={project.name} result={result} snapshot={picture?.of === result.parts ? picture.image : null} trim={trim} prices={m.prices} materialName={materialName} labelOf={(id) => labelOf(id) ?? id} cabinets={project.cabinets} />}
     </>
   );
 }

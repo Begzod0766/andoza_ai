@@ -6,7 +6,8 @@ import type { ProjectSummaryNumbers } from "./summary";
 
 export type SummaryTab = "nesting" | "edges" | "parts" | "bom" | "warnings";
 
-const segment = "whitespace-nowrap rounded-full px-2.5 py-1 text-sm font-semibold text-ink hover:bg-ink/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5B84F5]/70";
+const segment = "rounded-full px-2.5 py-1 text-sm font-semibold text-ink hover:bg-ink/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5B84F5]/70";
+const whole = `${segment} whitespace-nowrap`;
 
 /**
  * Under the editor's header: sheets, edge banding, parts, price and warnings, always in view;
@@ -30,23 +31,24 @@ export function SummaryBar({ summary: s, priceReady, onOpen }: {
   return (
     <div role="group" aria-label={t("mebel.summary.label")}
       className="flex flex-wrap items-center gap-x-1 gap-y-1 border-b border-line bg-card px-3 py-1.5 print:hidden">
-      <button type="button" className={segment} onClick={() => onOpen("nesting")}>{sheets}</button>
+      <button type="button" className={whole} onClick={() => onOpen("nesting")}>{sheets}</button>
       {dot}
-      <button type="button" className={segment} onClick={() => onOpen("edges")}>
+      <button type="button" className={whole} onClick={() => onOpen("edges")}>
         {t("mebel.summary.edge", { m: s.edgeMeters.toLocaleString(intlLocale(), { maximumFractionDigits: 1 }) })}
       </button>
       {dot}
-      <button type="button" className={segment} onClick={() => onOpen("parts")}>{t("mebel.summary.parts", { count: s.parts })}</button>
+      <button type="button" className={whole} onClick={() => onOpen("parts")}>{t("mebel.summary.parts", { count: s.parts })}</button>
       {dot}
-      <button type="button" className={segment} onClick={() => onOpen("bom")}
+      {/* a sum stays whole; the words after it may go to the next line */}
+      <button type="button" className={`${segment} text-left`} onClick={() => onOpen("bom")}
         aria-label={`${t("mebel.summary.price_label")}: ${price}${leftOut ? `, ${leftOut}` : ""}`}>
-        {price}{leftOut && <span className="ml-1.5 text-xs text-warn">{leftOut}</span>}
+        <span className="whitespace-nowrap">{price}</span>{leftOut && <>{" "}<span className="text-xs text-warn">{leftOut}</span></>}
       </button>
       {s.warnings > 0 && (
         <>
           {dot}
           <button type="button" onClick={() => onOpen("warnings")} aria-label={t("mebel.summary.warnings", { n: s.warnings })}
-            className={`${segment} inline-flex items-center gap-1 text-warn`}>
+            className={`${whole} inline-flex items-center gap-1 text-warn`}>
             <AlertTriangle size={14} aria-hidden="true" />{s.warnings}
           </button>
         </>

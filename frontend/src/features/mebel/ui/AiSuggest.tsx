@@ -108,7 +108,7 @@ export function AiSuggest({
           )}
           <div className="flex gap-2">
             <button type="button" onClick={() => apply("add")} disabled={empty || tooMany}
-              className="rounded-full bg-ink px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-40">{t("mebel.ai.add")}</button>
+              className="rounded-full bg-ink px-3 py-1.5 text-xs font-semibold text-card disabled:opacity-40">{t("mebel.ai.add")}</button>
             <button type="button" onClick={() => apply("replace")} disabled={empty}
               className="rounded-full bg-card-soft px-3 py-1.5 text-xs font-semibold text-ink disabled:opacity-40">{t("mebel.ai.replace")}</button>
           </div>

@@ -3,7 +3,7 @@ import { useParams, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useAppThemeAttribute } from "@/hooks/useAppThemeAttribute";
 import { useWorkshopProject } from "@/features/mebel/useWorkshopProject";
-import { materialKey, partFingerprint } from "@/features/mebel/export/labels";
+import { scannedPart } from "@/features/mebel/export/scannedPart";
 import { EdgeGlyph } from "@/features/mebel/ui/EdgeGlyph";
 import { PartDrawing } from "@/features/mebel/ui/PartDrawing";
 import { HoleTable } from "@/features/mebel/ui/HoleTable";
@@ -24,7 +24,7 @@ function labelOf(project: FurnitureProject, cabinetId: string): string {
 }
 
 /**
- * /d/:token?p=<part id>&v=<fingerprint> — what a part label's QR opens on the
+ * /d/:token?p=<part id>&v=<fingerprint>&k=<what the part was> — what a part label's QR opens on the
  * worker's phone, with no account: that part's size, material, bands and holes.
  * Read only: no prices, no sheets, nothing to edit.
  */
@@ -37,7 +37,6 @@ export default function WorkshopPartPage() {
   useAppThemeAttribute();
   const w = useWorkshopProject(token);
   const partId = search.get("p");
-  const printed = search.get("v");
 
   if (w.status === "loading") {
     return (
@@ -69,10 +68,9 @@ export default function WorkshopPartPage() {
   }
 
   const { project, result } = w;
-  const part = partId ? result.parts.find((p) => p.id === partId) ?? null : null;
-  const changed = part && printed ? printed !== partFingerprint(part, materialKey(part)) : false;
-  // Picking another part replaces ?p (no history entry per tap) and drops ?v:
-  // the "changed since printing" check is about the scanned label only.
+  const { part, changed, taken, gone } = scannedPart(result.parts, { id: partId, print: search.get("v"), key: search.get("k") });
+  // Picking another part replaces ?p (no history entry per tap) and drops ?v and ?k:
+  // what they say is about the scanned label only.
   const select = (id: string) => setSearch({ p: id }, { replace: true });
   const cabinetParts = part ? result.parts.filter((p) => p.cabinetId === part.cabinetId) : [];
   const isCabinet = (id: string) => project.cabinets.some((c) => c.id === id);
@@ -86,8 +84,25 @@ export default function WorkshopPartPage() {
         </span>
       </header>
 
-      {partId && !part && (
+      {partId && !part && !taken && (
         <p role="status" className="rounded-2xl border border-line bg-card p-4 text-sm text-ink">{t("mebel.workshop.part_missing")}</p>
+      )}
+      {/* The label's number went to another part: never that part's sizes as if they were the label's. */}
+      {partId && (taken || (part && part.id !== partId)) && (
+        <div role="status" className="flex flex-col items-start gap-2 rounded-xl border border-warn/40 bg-warn/10 px-3 py-2 text-sm text-ink">
+          {taken && <p className="font-semibold">{t("mebel.workshop.number_taken", { id: partId })}</p>}
+          <p>
+            {part
+              ? t("mebel.workshop.label_part_now", { name: partName(part.role, part.name), id: part.id })
+              : gone && t("mebel.workshop.label_part_gone", { name: partName(gone) })}
+          </p>
+          {taken && (
+            <button type="button" onClick={() => select(partId)}
+              className="min-h-10 rounded-full border border-line bg-card px-4 text-sm font-semibold text-ink hover:bg-ink/10">
+              {t("mebel.workshop.show_number", { id: partId })}
+            </button>
+          )}
+        </div>
       )}
       {!partId && <p className="text-sm text-ink-muted">{t("mebel.workshop.pick_part")}</p>}
 

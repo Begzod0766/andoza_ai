@@ -103,9 +103,9 @@ describe('doors', () => {
     expect(r.facadeOrder).toEqual([])
   })
 
-  it('doors 3 is doors_range; facade gap 6 is settings_invalid', () => {
+  it('doors 3 is doors_range; facade gap 6 is gap_range', () => {
     expect(codes(validateProject(project({ doors: 3 as 2 })).errors)).toContain('doors_range')
-    expect(codes(validateProject(project({}, { ...LDSP, gap: 6 })).errors)).toContain('settings_invalid')
+    expect(codes(validateProject(project({}, { ...LDSP, gap: 6 })).errors)).toEqual(['gap_range'])
   })
   it('a catalogue MDF price is per sheet, so it never prices a door per m²', () => {
     const r = computeProject(project({}, MDF), EMPTY_PRICE_BOOK, { mdf1: { name: 'МДФ ЛАМ 16x2070x2800', price: 738100 } })

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { sceneColors } from '@/features/mebel/three/CabinetView'
+import { sceneColors } from '@/features/mebel/three/scene'
 
 const SRC = join(__dirname, '..', '..', '..', '..')
 const UI = join(SRC, 'features/mebel/ui')
@@ -45,5 +45,13 @@ describe('mebel editor theme', () => {
   it('the 3D scene: night is #1b1a2b with a faint grid, day is white as before', () => {
     expect(sceneColors('night')).toEqual({ background: '#1b1a2b', grid: ['#3d3c4e', '#2f2e3f'] })
     expect(sceneColors('day')).toEqual({ background: '#ffffff', grid: ['#d4d4d4', '#e5e5e5'] })
+  })
+})
+
+describe('mebel editor buttons', () => {
+  it('a button in the ink colour has the card\'s colour for its words: ink is light at night', () => {
+    const offenders = FILES.flatMap((file) => readFileSync(file, 'utf8').split('\n')
+      .map((line, i) => (/(?<![\w:-])bg-ink(?![\w/-])[^"`']*(?<![\w:-])text-white\b/.test(line) ? `${file.replace(SRC, '')}:${i + 1}` : null)).filter(Boolean))
+    expect(offenders).toEqual([])
   })
 })

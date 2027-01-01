@@ -7,7 +7,7 @@ import * as api from '@/lib/api'
 import { ApiError } from '@/lib/api/client'
 import i18n from '@/i18n'
 import { computeProject, EMPTY_PRICE_BOOK, newProject, type FurnitureProject, type Part } from '@/features/mebel/engine'
-import { materialKey, partFingerprint } from '@/features/mebel/export/labels'
+import { materialKey, partFingerprint, partLabels } from '@/features/mebel/export/labels'
 import { formatMm } from '@/features/mebel/ui/format'
 
 vi.mock('@/lib/api', async () => {
@@ -128,6 +128,57 @@ describe('WorkshopPartPage', () => {
     mount(`/d/tok?p=${encodeURIComponent(part.id)}&v=zzzzzz`)
     expect(await screen.findByText(t('mebel.workshop.changed'))).toBeInTheDocument()
     expect(screen.getByTestId('workshop-part')).toBeInTheDocument()
+  })
+
+  describe('a label whose number went to another part', () => {
+    const urlOf = (from: Part[], id: string) => partLabels(from, { token: 'tok', origin: '', labelOf: () => '', materialName: () => '' }).find(l => l.partId === id)!.url
+    const shelfAdded = () => {
+      const p = project()
+      p.cabinets[0].shelves = 2
+      vi.mocked(api.getPublicMebelProject).mockResolvedValue({ name: 'Oshxona', data: p })
+      return computeProject(p, EMPTY_PRICE_BOOK, {}).parts
+    }
+    const back = (all: Part[]) => all.find(p => p.role === 'back' && p.cabinetId === 'c1')!
+
+    it('says so, shows the part the label is for, and does not call the other one its new size', async () => {
+      const was = back(parts())
+      const now = shelfAdded()
+      const other = now.find(p => p.id === was.id)!
+      mount(urlOf(parts(), was.id))
+      const card = await screen.findByTestId('workshop-part')
+      const notice = screen.getByRole('status')
+      expect(notice).toHaveTextContent(t('mebel.workshop.number_taken', { id: was.id }))
+      expect(notice).toHaveTextContent(t('mebel.workshop.label_part_now', { name: t('mebel.part.back'), id: back(now).id }))
+      expect(card).toHaveTextContent(t('mebel.part.back'))
+      expect(card).not.toHaveTextContent(t(`mebel.part.${other.role}`))
+      expect(screen.queryByText(t('mebel.workshop.changed'))).toBeNull()
+      // what has the number now is one tap away, and has nothing to do with the label any more
+      fireEvent.click(screen.getByRole('button', { name: t('mebel.workshop.show_number', { id: was.id }) }))
+      expect(screen.getByTestId('workshop-part')).toHaveTextContent(t(`mebel.part.${other.role}`))
+      expect(screen.queryByRole('status')).toBeNull()
+      expect(location).toBe(`?p=${was.id}`)
+    })
+
+    it('with the label\'s part gone, names it and shows no other', async () => {
+      const shelf = parts().find(p => p.role === 'shelf' && p.cabinetId === 'c1')!
+      const p = project()
+      p.cabinets[0].shelves = 0
+      vi.mocked(api.getPublicMebelProject).mockResolvedValue({ name: 'Oshxona', data: p })
+      mount(urlOf(parts(), shelf.id))
+      expect(await screen.findByText(t('mebel.workshop.number_taken', { id: shelf.id }))).toBeInTheDocument()
+      expect(screen.getByRole('status')).toHaveTextContent(t('mebel.workshop.label_part_gone', { name: t('mebel.part.shelf') }))
+      expect(screen.queryByTestId('workshop-part')).toBeNull()
+    })
+
+    it('a label printed before ?k works as it always did', async () => {
+      const was = back(parts())
+      const now = shelfAdded()
+      mount(urlOf(parts(), was.id).replace(/&k=.*$/, ''))
+      const card = await screen.findByTestId('workshop-part')
+      expect(card).toHaveTextContent(t(`mebel.part.${now.find(p => p.id === was.id)!.role}`))
+      expect(screen.getByText(t('mebel.workshop.changed'))).toBeInTheDocument()
+      expect(screen.queryByText(t('mebel.workshop.number_taken', { id: was.id }))).toBeNull()
+    })
   })
 
   it('the fingerprint check does not depend on the interface language or the catalogue', async () => {

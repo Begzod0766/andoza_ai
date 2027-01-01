@@ -37,3 +37,13 @@ describe('SummaryBar', () => {
     for (const said of [...price({}), ...price({ unpriced: 3, total: null }), ...price({ unpriced: 3 }, false)]) expect(said).not.toMatch(/narxsiz/)
   })
 })
+
+describe('SummaryBar on a phone', () => {
+  it('keeps a sum on one line; only the words after it may go to the next', () => {
+    render(<SummaryBar summary={{ sheets: 1, offcuts: 0, edgeMeters: 1, parts: 3, total: 1_253_640_780, unpriced: 2, warnings: 0 }} priceReady onOpen={() => {}} />)
+    const button = screen.getByRole('button', { name: new RegExp(`^${i18n.t('mebel.summary.price_label')}`) })
+    expect(button.className).not.toContain('whitespace-nowrap')
+    const sum = [...button.children].find((e) => e.textContent!.replace(/\D/g, '') === '1253640780')!
+    expect(sum.className).toContain('whitespace-nowrap')
+  })
+})
