@@ -449,3 +449,14 @@ describe("owned-item work lines", () => {
     expect(localizeFormula("2 dona × 150 000 so'm", ru)).toBe("2 шт. × 150 000 сум");
   });
 });
+
+describe("furniture built in /mebel", () => {
+  it("says in the reader's language that its price is partial or missing", () => {
+    const partial = "Narx to'liq emas: mebel loyihasida ba'zi narxlar kiritilmagan.";
+    const missing = "Narx kiritilmagan: mebel loyihasida narxlarni kiriting.";
+    expect(localizeWarning(partial, en)).toBe("The price is not complete: some prices are missing in the furniture project.");
+    expect(localizeWarning(partial, ru)).toBe("Цена неполная: в проекте мебели указаны не все цены.");
+    expect(localizeWarning(missing, en)).toBe("No price yet: enter the prices in the furniture project.");
+    expect(localizeWarning(missing, ru)).toBe("Цена не указана: укажите цены в проекте мебели.");
+  });
+});

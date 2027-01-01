@@ -6,6 +6,7 @@ import uuid as uuid_module
 
 import structlog
 from fastapi import APIRouter, Form, HTTPException, Request, Response, UploadFile, status
+from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import select
 
 from app.i18n import translate_detail
@@ -13,6 +14,7 @@ from app.api.v1.deps import CurrentUser, DbSession
 from app.core.storage import absolute_media_url, delete_file, upload_file
 from app.core.glb_extent import glb_extent_units
 from app.core.model_files import model_keys, served_key
+from app.services.made_furniture import empty_made_row
 from app.services.model_optimize_queue import enqueue_optimize_after_commit
 from app.models.user_model import UserModel
 from app.schemas.user_model import UserModelOut, UserModelUpdate
@@ -51,12 +53,49 @@ def _out(m: UserModel, request: Request) -> UserModelOut:
         size_d_m=m.size_d_m,
         size_h_m=m.size_h_m,
         has_textures=m.has_textures,
-        url=absolute_media_url(request, served_key(m.storage_key, m.opt_key)),
+        url=absolute_media_url(request, served_key(m.storage_key, m.opt_key)) or "",
         thumbnail_url=absolute_media_url(request, m.thumb_key) if m.thumb_key else None,
         content_type=m.content_type,
         size_bytes=m.size_bytes,
         created_at=m.created_at,
+        mebel_project_id=m.mebel_project_id,
+        mebel_part=m.mebel_part,
+        version=m.version or 1,  # this and the flags are unset on a row not yet flushed
+        is_empty=bool(m.is_empty),
+        price_incomplete=bool(m.price_incomplete),
+        has_base=bool(m.has_base),
     )
+
+
+async def refuse_impossible_size(glb: bytes, scale: float) -> None:
+    """422 when *scale* makes the model's longest side less than 1 cm or more than 10 m.
+
+    A scale in range can still be wrong for this file: a GLB authored in mm
+    saved with 0.33 stood ~900 m tall (phone QA #440). A file whose size the
+    JSON does not tell is held to the scale's range alone.
+    """
+    extent = await run_in_threadpool(glb_extent_units, glb)
+    if extent is not None and extent > 0:
+        size_m = extent * scale
+        if not _MIN_MODEL_M <= size_m <= _MAX_MODEL_M:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=translate_detail(
+                    "Bu masshtabda model {size} m bo'lib chiqadi — {lo}–{hi} m oralig'ida bo'lishi kerak",
+                    size=f"{size_m:.3g}", lo=f"{_MIN_MODEL_M:g}", hi=f"{_MAX_MODEL_M:g}",
+                ),
+            )
+
+
+async def read_thumbnail(thumbnail: UploadFile | None) -> bytes | None:
+    """The preview's bytes, or None for a missing or unusable one: the preview is a
+    convenience; a broken one must not sink the model."""
+    if thumbnail is None:
+        return None
+    data = await thumbnail.read()
+    if not data or len(data) > _MAX_THUMB_BYTES or not (thumbnail.content_type or "").startswith("image/"):
+        return None
+    return data
 
 
 @router.get(
@@ -131,36 +170,16 @@ async def upload_user_model(
             status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
             detail=translate_detail("Model hajmi {mb} MB dan oshmasligi kerak", mb=_MAX_MODEL_BYTES // (1024 * 1024)),
         )
-    # A scale in range can still be wrong for this file: a GLB authored in mm
-    # saved with 0.33 stood ~900 m tall (phone QA #440). A file whose size the
-    # JSON does not tell is held to the range alone.
-    extent = glb_extent_units(file_bytes)
-    if extent is not None and extent > 0:
-        size_m = extent * scale
-        if not _MIN_MODEL_M <= size_m <= _MAX_MODEL_M:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail=translate_detail(
-                    "Bu masshtabda model {size} m bo'lib chiqadi — {lo}–{hi} m oralig'ida bo'lishi kerak",
-                    size=f"{size_m:.3g}", lo=f"{_MIN_MODEL_M:g}", hi=f"{_MAX_MODEL_M:g}",
-                ),
-            )
-
-    thumb_bytes: bytes | None = None
-    if thumbnail is not None:
-        thumb_bytes = await thumbnail.read()
-        if len(thumb_bytes) == 0:
-            thumb_bytes = None
-        elif len(thumb_bytes) > _MAX_THUMB_BYTES or not (thumbnail.content_type or "").startswith("image/"):
-            # The preview is a convenience; a broken one must not sink the model.
-            thumb_bytes = None
+    await refuse_impossible_size(file_bytes, scale)
+    thumb_bytes = await read_thumbnail(thumbnail)
 
     # Same file re-imported → same entry (per user), refreshed metadata. The
-    # hash is per-user on purpose: another user's identical chair is not ours.
+    # hash is per-user on purpose: another user's identical chair is not ours. Nor is a
+    # piece made in /mebel: it is its project's, whatever file it happens to equal.
     digest = hashlib.sha256(file_bytes).hexdigest()
     existing = await db.execute(
         select(UserModel).where(
-            UserModel.user_id == current_user.id, UserModel.sha256 == digest
+            UserModel.user_id == current_user.id, UserModel.sha256 == digest, UserModel.mebel_part.is_(None),
         )
     )
     found = existing.scalar_one_or_none()
@@ -249,6 +268,9 @@ async def update_user_model(
     if model is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Model topilmadi")
 
+    if model.mebel_part is not None:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Yasalgan mebel faqat mebel sahifasida o'zgaradi")
+
     updates = payload.model_dump(exclude_unset=True)
     for field, value in updates.items():
         setattr(model, field, value)
@@ -270,14 +292,21 @@ async def delete_user_model(
 ):
     # No `-> None` return annotation on purpose — same FastAPI 204 rule as the
     # wallpapers router.
+    # Locked and read as it is now: a made piece being refreshed at this moment has new files.
     result = await db.execute(
-        select(UserModel).where(
-            UserModel.id == model_id, UserModel.user_id == current_user.id
-        )
+        select(UserModel)
+        .where(UserModel.id == model_id, UserModel.user_id == current_user.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
     )
     model = result.scalar_one_or_none()
     if model is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Model topilmadi")
+    if model.mebel_part is not None:
+        # Rooms keep its id, and its project can send it again.
+        empty_made_row(db, model)
+        await db.flush()
+        return
 
     keys = model_keys(model.storage_key, model.opt_key) + ([model.thumb_key] if model.thumb_key else [])
     await db.delete(model)

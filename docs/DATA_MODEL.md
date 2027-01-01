@@ -44,7 +44,7 @@ holatni yuborish kerak.
 | `material_offers` | Bir materialning boshqa do'kondagi narxi | `material_id`, `store_id`, `price_uzs`, `in_stock`, `delivery_days` |
 | `furniture` | 3D mebel modeli | `store_id`, `category`, `room_type`, `placement` (pol/devor/shift), `price_uzs`, `glb_key`, `glb_opt_key` (siqilgan nusxa), `footprint_w/d`, `height_cm` (sm), `status` |
 | `wallpapers` | Oboy | `store_id`, `price_uzs`, o'lchamlari, `storage_key` |
-| `user_models` | Foydalanuvchi yuklagan model | `user_id`, `storage_key`, `opt_key`, `sha256` (bir xil faylni qayta yuklashni aniqlash) |
+| `user_models` | Foydalanuvchi yuklagan model, yoki `/mebel` da yasalgan mebelning studiyadagi modeli (`mebel_part` yozilgan qator) | `user_id`, `storage_key`, `opt_key`, `sha256` (bir xil faylni qayta yuklashni aniqlash; yasalgan mebelga qo'llanmaydi), `mebel_project_id` (loyiha o'chirilsa bo'shaydi), `mebel_part` (`floor` / `wall`), `mebel_state_key` (mebel sahifasi nima yuborganining belgisi), `version` (har almashtirishda +1), `is_empty` (fayli yo'q, hech qayerda ko'rinmaydi), `price_incomplete` (narx to'liq emas), `has_base` (pastki shkafi bor) |
 
 Smeta narxni `materials.price_uzs` dan oladi (`services/estimate_catalog.py`:
 `smeta_key` bo'yicha eng arzon faol material). `material_offers` hozircha faqat

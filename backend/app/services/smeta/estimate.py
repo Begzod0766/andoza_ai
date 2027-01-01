@@ -20,7 +20,7 @@ from app.services.smeta.constants import (
 from app.services.smeta.models import ComputedEstimate, ComputedLine
 from app.services.smeta.helpers import _design_state, _finish_work_line, _float
 from app.services.smeta.tile_areas import _tile_above_areas, _tile_wall_areas
-from app.services.smeta.furniture import _assembly_work_lines, _furniture_lines
+from app.services.smeta.furniture import _assembly_work_lines, _furniture_lines, split_made_furniture
 from app.services.smeta.wall_prep import (
     _grunt_line,
     _painted_wall_areas,
@@ -162,7 +162,8 @@ def compute_estimate(
         ("suvoq", "grunt", "shpatlyovka", "plintus", "kabel", "gipsokarton", "profil",
         "led_lenta", "light:<type>"): the cheapest active product for each, see
         app.services.estimate_catalog; and, under furniture_catalog_key(id), the shop
-        Furniture rows placed in the room (priced and named from the row). A line whose key is missing (or whose product
+        Furniture rows placed in the room (priced and named from the row), and under
+        made_catalog_key(id) the pieces built in /mebel (see split_made_furniture). A line whose key is missing (or whose product
         does not say how much a pack holds) keeps the norm/constant price and its
         "taxminiy" flag, exactly as before.
 
@@ -176,6 +177,7 @@ def compute_estimate(
     # everywhere the estimate uses them, in place of the cheapest.
     catalog = {**(catalog or {}), **{k: v for k, v in _picked_products(surfaces, materials_map).items()
                                      if k in BUILDING_PICKABLE_KEYS}}
+    room, made = split_made_furniture(room, catalog)
     lines: list[ComputedLine] = []
 
     # Identify wall vs floor surfaces
@@ -389,6 +391,7 @@ def compute_estimate(
     # ------------------------------------------------------------------ #
     furniture = _furniture_lines(room, catalog)
     lines.extend(furniture)
+    lines.extend(made)
     lines.extend(_assembly_work_lines(room, catalog, furniture))
     # A towel rail the user picked from a shop (2026-11-15), and every other plumbing part (2026-12-14),
     # prices its line in place of the cheapest.
