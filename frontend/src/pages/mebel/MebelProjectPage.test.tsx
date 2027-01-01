@@ -8,6 +8,7 @@ import MebelProjectPage from './MebelProjectPage'
 import * as api from '@/lib/api'
 import i18n from '@/i18n'
 import { formatMm } from '@/features/mebel/ui/format'
+import { cabinetPicture } from '@/features/mebel/three/picture'
 import { EMPTY_PRICE_BOOK, newProject } from '@/features/mebel/engine'
 import { ApiError } from '@/lib/api/client'
 import { asGuest, asRegistered, body403, inAppWithChannel, resetGuestMode } from '@/lib/__tests__/guestTestUtils'
@@ -31,6 +32,8 @@ vi.mock('@/features/mebel/export/csv', async () => {
   const actual = await vi.importActual<typeof import('@/features/mebel/export/csv')>('@/features/mebel/export/csv')
   return { ...actual, downloadCsv: vi.fn() }
 })
+// Drawing the PDF's picture needs WebGL too.
+vi.mock('@/features/mebel/three/picture', () => ({ cabinetPicture: vi.fn(() => null) }))
 // The 3D view needs WebGL; the page only has to hand it the parts.
 vi.mock('@/features/mebel/three/CabinetView', () => ({
   CabinetView: ({ parts }: { parts: unknown[] }) => <div data-testid="cabinet-view" data-parts={parts.length} />,
@@ -176,7 +179,7 @@ describe('MebelProjectPage export', () => {
     expect(api.createWorkshopLink).toHaveBeenCalledWith('p1')
     const qrs = within(screen.getByTestId('mebel-labels')).getAllByTestId('qr')
     expect(qrs.length).toBeGreaterThan(0)
-    for (const q of qrs) expect(q.getAttribute('data-url')).toMatch(/\/d\/tok\?p=[^&]+&v=[0-9a-z]{6}$/)
+    for (const q of qrs) expect(q.getAttribute('data-url')).toMatch(/\/d\/tok\?p=[^&]+&v=[0-9a-z]{6}&k=[a-z]{2}[0-9a-z]{5}\d+$/)
     print.mockRestore()
   })
 
@@ -1052,5 +1055,84 @@ describe('MebelProjectPage when the project cannot be shown', () => {
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: t('mebel.offcuts.cut') }))
     expect(await screen.findByText(t('mebel.sync.cut_save_first'))).toBeInTheDocument()
     expect(api.cutMebelProject).not.toHaveBeenCalled()
+  })
+})
+
+describe('MebelProjectPage: the 3D picture in the PDF', () => {
+  const picture = () => screen.queryByTestId('mebel-print')?.querySelector('img')?.getAttribute('src') ?? null
+  const menu = async () => fireEvent.click(await screen.findByRole('button', { name: t('mebel.header.export') }))
+  const print = () => fireEvent.click(screen.getByRole('menuitem', { name: t('mebel.export_pdf') }))
+  let printed: (string | null)[]
+  beforeEach(() => {
+    printed = []
+    vi.mocked(cabinetPicture).mockReset().mockImplementation((specs) => `data:image/png;base64,${specs.length}`)
+    vi.spyOn(window, 'print').mockImplementation(() => { printed.push(picture()) })
+  })
+  afterEach(() => { vi.mocked(window.print).mockRestore() })
+
+  it('is on the page already when the menu is open, and in the first PDF, printed within the click', async () => {
+    mount()
+    await menu()
+    expect(picture()).toBe('data:image/png;base64,8')
+    print() // no await between the click and print(): Safari only prints from inside a user gesture
+    expect(printed).toEqual(['data:image/png;base64,8'])
+    expect(cabinetPicture).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not need the 3D view: hidden, or on the phone\'s other pane', async () => {
+    mount()
+    await screen.findByTestId('cabinet-view')
+    fireEvent.click(screen.getByRole('button', { name: t('mebel.view_hide') }))
+    expect(screen.queryByTestId('cabinet-view')).toBeNull()
+    await menu()
+    print()
+    expect(printed).toEqual(['data:image/png;base64,8'])
+  })
+
+  it('is never of the project as it was: drawn anew after an edit, once', async () => {
+    mount()
+    await menu()
+    print()
+    fireEvent.click(screen.getByRole('button', { name: t('mebel.add.base') }))
+    expect(picture()).toBeNull()
+    await menu()
+    print()
+    await menu()
+    print()
+    expect(printed).toEqual(['data:image/png;base64,8', 'data:image/png;base64,16', 'data:image/png;base64,16'])
+    expect(cabinetPicture).toHaveBeenCalledTimes(2)
+  })
+
+  it('without WebGL the PDF comes without it', async () => {
+    vi.mocked(cabinetPicture).mockReturnValue(null)
+    mount()
+    await menu()
+    print()
+    expect(printed).toEqual([null])
+    expect(screen.getByTestId('mebel-print')).toHaveTextContent(t('mebel.print_title', { name: 'Oshxona' }))
+  })
+})
+
+describe('MebelProjectPage: where an error is said', () => {
+  const params = () => within(screen.getByTestId('mebel-params'))
+
+  it('what concerns the whole project is at the top of the settings, before anything else', async () => {
+    const project = newProject('Oshxona')
+    project.cabinets = []
+    vi.mocked(api.getMebelProject).mockResolvedValue({ id: 'p1', name: 'Oshxona', data: project })
+    mount()
+    const alert = await waitFor(() => params().getByTestId('project-errors'))
+    expect(alert).toHaveTextContent(t('mebel.error.empty_project'))
+    expect(screen.getByTestId('mebel-params').firstElementChild).toBe(alert)
+  })
+
+  it('a setting out of its range is at its field, and named beside the missing result too', async () => {
+    mount()
+    await screen.findByTestId('cabinet-view')
+    fireEvent.change(document.getElementById('mebel-kerf')!, { target: { value: '11' } })
+    const said = t('mebel.error.kerf_range', { min: 0, max: 10 })
+    expect(params().getByText(said)).toBeInTheDocument()
+    expect(params().queryByTestId('project-errors')).toBeNull()
+    expect(within(screen.getByTestId('mebel-result')).getByText(said)).toBeInTheDocument()
   })
 })

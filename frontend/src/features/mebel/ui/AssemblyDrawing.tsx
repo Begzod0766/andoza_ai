@@ -1,53 +1,46 @@
 import { useTranslation } from "react-i18next";
-import type { Part, PartRole } from "@/features/mebel/engine";
+import type { Part } from "@/features/mebel/engine";
+import { assemblyViews, isFront } from "./assembly";
 
-const FRONTS: PartRole[] = ["door", "drawer_front", "drawer_front_vertical"];
+/** What the drawing may take of a printed page, under its title. */
+const PRINT_HEIGHT = "166mm";
 
-/** A cabinet seen from the front and from the side, each part outlined with its id. */
-export function AssemblyDrawing({ label, parts }: { label: string; parts: Part[] }) {
+/** A cabinet seen from the front and from its left side, every part with its id in one of the two. */
+export function AssemblyDrawing({ label, parts, print = false }: { label: string; parts: Part[]; print?: boolean }) {
   const { t } = useTranslation();
   if (parts.length === 0) return null;
-  const box = (axis: "x" | "z") => {
-    const lo = Math.min(...parts.map((p) => p.placement[axis] - (axis === "x" ? p.placement.sx : p.placement.sz) / 2));
-    const hi = Math.max(...parts.map((p) => p.placement[axis] + (axis === "x" ? p.placement.sx : p.placement.sz) / 2));
-    return { lo, size: hi - lo };
-  };
-  const H = Math.max(...parts.map((p) => p.placement.y + p.placement.sy / 2));
-  const view = (axis: "x" | "z", title: string) => {
-    const { lo, size } = box(axis);
-    const sAxis = axis === "x" ? "sx" : "sz";
-    // the front view hides parts behind the doors' plane less: draw the back first
-    const ordered = [...parts].sort((a, b) => a.placement.z - b.placement.z);
-    return (
-      <figure className="flex-1">
-        <figcaption className="text-xs text-neutral-500">{title}</figcaption>
-        <svg viewBox={`-20 -20 ${size + 40} ${H + 40}`} role="img" aria-label={`${label} — ${title}`} className="h-auto w-full">
-          {ordered.map((p) => {
-            const x = p.placement[axis] - p.placement[sAxis] / 2 - lo;
-            const w = p.placement[sAxis];
-            const yTop = H - (p.placement.y + p.placement.sy / 2);
-            return (
-              <g key={p.id}>
-                <rect x={x} y={yTop} width={w} height={p.placement.sy}
-                  fill={FRONTS.includes(p.role) ? "rgba(185,160,122,0.35)" : "#f5f5f4"}
-                  stroke="#111" strokeWidth={2} />
-                {w > 40 && p.placement.sy > 30 && (
-                  <text x={x + w / 2} y={yTop + p.placement.sy / 2} textAnchor="middle" dominantBaseline="middle"
-                    fontSize={Math.min(28, Math.max(14, Math.min(w, p.placement.sy) / 5))} fill="#111">{p.id}</text>
-                )}
-              </g>
-            );
-          })}
-        </svg>
-      </figure>
-    );
-  };
+  const { font, views } = assemblyViews(parts, print);
   return (
     <section data-testid="assembly" className="flex flex-col gap-2">
-      <h3 className="text-sm font-bold">{t("mebel.drill.assembly", { label })}</h3>
-      <div className="flex gap-4">
-        {view("x", t("mebel.drill.view_front"))}
-        {view("z", t("mebel.drill.view_side"))}
+      <h3 className={print ? "text-lg font-bold" : "text-sm font-bold"}>{t("mebel.drill.assembly", { label })}</h3>
+      {/* side by side where there is room for both, else one under the other */}
+      <div className="flex flex-wrap gap-4">
+        {views.map((v) => {
+          const title = t(`mebel.drill.view_${v.view}`);
+          return (
+            <figure key={v.view} className={`min-w-[260px] flex-1 ${print ? "" : "max-w-md"}`}>
+              <figcaption className="text-xs text-neutral-500">{title}</figcaption>
+              <svg viewBox={v.viewBox.join(" ")} role="img" aria-label={`${label} — ${title}`} className="h-auto w-full"
+                style={print ? { maxHeight: PRINT_HEIGHT } : undefined}>
+                {v.boxes.map((b) => (
+                  <rect key={b.id} data-part={b.id} x={b.x} y={b.y} width={b.w} height={b.h}
+                    fill={isFront(b.role) ? "rgba(185,160,122,0.35)" : "#f5f5f4"} stroke="#111" strokeWidth={font / 16} />
+                ))}
+                {v.tags.map(({ id, line }) => line && (
+                  <g key={id}>
+                    <polyline points={line.map((p) => p.join(",")).join(" ")} fill="none" stroke="#111" strokeWidth={font / 20} />
+                    <circle cx={line[line.length - 1][0]} cy={line[line.length - 1][1]} r={font / 8} fill="#111" />
+                  </g>
+                ))}
+                {v.tags.map((tag) => (
+                  // a white edge round the letters: a shelf behind a door goes through its id
+                  <text key={tag.id} data-tag={tag.id} x={tag.x} y={tag.y} textAnchor={tag.anchor} dominantBaseline="central"
+                    fontSize={font} fill="#111" stroke="#fff" strokeWidth={font / 4} paintOrder="stroke">{tag.id}</text>
+                ))}
+              </svg>
+            </figure>
+          );
+        })}
       </div>
     </section>
   );

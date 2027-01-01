@@ -13,7 +13,7 @@ const FILL = { board: "#e8d5b5", back: "#f2efe9", facade: "#d6c4a8", selected: "
  * the whole sheet's shape, its type and lines as large there as on a sheet.
  */
 export function SheetDrawing({
-  sheet, material, nested, trim, showCuts, selectedPartId, onSelect, label, print = false,
+  sheet, material, nested, trim, showCuts, selectedPartId, onSelect, label, print = false, printHeight = "150mm",
 }: {
   sheet: NestResult["sheet"]
   material: NestResult["material"]
@@ -24,6 +24,8 @@ export function SheetDrawing({
   onSelect(partId: string): void
   label: string
   print?: boolean
+  /** What the printed page leaves for the drawing. */
+  printHeight?: string
 }) {
   const { t } = useTranslation();
   const offcut = nested.stockId != null;
@@ -36,7 +38,7 @@ export function SheetDrawing({
 
   return (
     <svg viewBox={`0 0 ${L} ${W}`} role="img" aria-label={label} className="h-auto w-full"
-      style={{ maxHeight: print ? "150mm" : undefined, aspectRatio: offcut ? `${sheet.length} / ${sheet.width}` : undefined }}>
+      style={{ maxHeight: print ? printHeight : undefined, aspectRatio: offcut ? `${sheet.length} / ${sheet.width}` : undefined }}>
       <defs>
         <pattern id="mebel-hatch" width="40" height="40" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
           <line x1="0" y1="0" x2="0" y2="40" stroke={print ? "#999" : "#cbd5e1"} strokeWidth="8" />

@@ -1,4 +1,4 @@
-import { afterEach, describe, it, expect } from 'vitest'
+import { afterEach, describe, it, expect, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import { PartDrawing } from './PartDrawing'
 import { HoleTable } from './HoleTable'
@@ -275,5 +275,56 @@ describe('the hole table on paper', () => {
     const { container } = render(<HoleTable part={part} print />)
     expect(container.querySelectorAll('table')).toHaveLength(1)
     expect(rows(container).at(-1)).toContain(i18n.t('mebel.drill.slide_line', { from: '32' }))
+  })
+})
+
+describe('PartDrawing where it is small', () => {
+  afterEach(() => { vi.restoreAllMocks() })
+  const tall = () => {
+    const p = newProject('x')
+    p.cabinets = [{ ...newCabinet('M1', 0, 'tall'), height: 2400, shelves: 8 }]
+    return computeProject(p, EMPTY_PRICE_BOOK, {}).parts
+  }
+  /** As the page draws it in a place `width` px wide: each dimension with its box in px. */
+  const draw = (part: Part, width: number, print = false) => {
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({ width } as DOMRect)
+    const { container, unmount } = render(<PartDrawing part={part} print={print} />)
+    const svg = container.querySelector('svg')!
+    const [vx, vy, vw, vh] = svg.getAttribute('viewBox')!.split(' ').map(Number)
+    const k = width / vw
+    const boxes = [...svg.querySelectorAll('[data-dim]')].map((e) => {
+      const size = Number(e.getAttribute('font-size'))
+      const w = e.textContent!.length * 0.56 * size
+      const x = Number(e.getAttribute('x')) - (e.getAttribute('text-anchor') === 'middle' ? w / 2 : w)
+      const y = Number(e.getAttribute('y')) + (e.getAttribute('data-dim') === 'y' ? 0.35 * size : 0)
+      return { text: `${e.getAttribute('data-dim')}${e.textContent}`, px: size * k, x, top: y - 0.72 * size, w, h: 0.72 * size }
+    })
+    const html = svg.outerHTML
+    unmount()
+    vi.restoreAllMocks()
+    return { boxes, html, view: { vx, vy, vw, vh } }
+  }
+
+  it.each([['a 2400 mm side', 0], ['the other side', 1], ['the bottom', 2]])('%s on a 360 px phone: every dimension can be read, lies on no other and is not cut off', (_, i) => {
+    const { boxes, view: { vx, vy, vw, vh } } = draw(tall()[i], 290)
+    expect(boxes.length).toBeGreaterThan(2)
+    for (const a of boxes) {
+      expect(a.px).toBeGreaterThanOrEqual(9.9)
+      expect(a.x).toBeGreaterThanOrEqual(vx)
+      expect(a.x + a.w).toBeLessThanOrEqual(vx + vw)
+      expect(a.top).toBeGreaterThanOrEqual(vy)
+      expect(a.top + a.h).toBeLessThanOrEqual(vy + vh)
+      for (const b of boxes) if (a !== b) {
+        expect(a.x < b.x + b.w && b.x < a.x + a.w && a.top < b.top + b.h && b.top < a.top + a.h, `${a.text} ${b.text}`).toBe(false)
+      }
+    }
+  })
+
+  it('a wide place and paper have the drawing they always had', () => {
+    const [side] = tall()
+    const plain = render(<PartDrawing part={side} />).container.querySelector('svg')!.outerHTML
+    expect(draw(side, 2600).html).toBe(plain)
+    expect(draw(side, 290).html).not.toBe(plain)
+    expect(draw(side, 290, true).html).toBe(draw(side, 0, true).html)
   })
 })

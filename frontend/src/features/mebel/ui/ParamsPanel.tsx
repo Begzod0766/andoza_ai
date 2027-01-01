@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import type { TKey } from "@/i18n";
@@ -7,7 +7,8 @@ import {
   sheetThickness, thicknessOfBand, thicknessOfSheet,
 } from "@/features/mebel/engine";
 import { nextX, relayout } from "./layout";
-import { Chevron, NumField, Select, summary } from "./fields";
+import { Chevron, NumField, Select, rowAction, summary, useShowAdded } from "./fields";
+import { cabinetField, settingsSection } from "./errorField";
 import { FreePartsPanel } from "./FreePartsPanel";
 import { DrawerGrainField, GrooveWidthField, HingeSideField, SlideFields } from "./WorkshopFields";
 import { formatMm } from "./format";
@@ -17,14 +18,6 @@ export interface CatalogOption { id: string; name: string }
 export interface CatalogOptions { ldsp: CatalogOption[]; hdf: CatalogOption[]; kromka: CatalogOption[]; mdf: CatalogOption[] }
 
 type Update = (fn: (p: FurnitureProject) => FurnitureProject) => void
-
-/** The field each validation error belongs to, so that field is marked. */
-export const ERROR_FIELD: Record<string, keyof CabinetSpec> = {
-  width_range: "width", inner_width: "width", height_range: "height",
-  depth_range: "depth", shelf_depth: "depth", shelves_range: "shelves",
-  drawers_range: "drawers", drawers_type: "drawers", drawer_low: "drawers", drawer_shallow: "drawers",
-  position_range: "position",
-};
 
 function MaterialSelect({
   id, label, value, options, thicknessOf, sheet, onChange,
@@ -60,6 +53,16 @@ function MaterialSelect({
   );
 }
 
+/** Folded away, a field in error would not be seen: its section opens as the error comes, and stays as the person leaves it. */
+function useOpenOnError(errors: Warning[], section: "settings" | "facade") {
+  const ref = useRef<HTMLDetailsElement>(null);
+  const wrong = errors.some((e) => settingsSection(e) === section);
+  useLayoutEffect(() => {
+    if (wrong && ref.current) ref.current.open = true;
+  }, [wrong]);
+  return ref;
+}
+
 /** Project settings (construction defaults) and the cabinets with their sizes. */
 export function ParamsPanel({
   project, update, errors, catalog, focusCabinetId = null, offcutCount = 0, rules = RULES,
@@ -78,6 +81,7 @@ export function ParamsPanel({
   useEffect(() => {
     if (focusCabinetId) setOpenId(focusCabinetId);
   }, [focusCabinetId]);
+  const { added, show } = useShowAdded();
   const d = project.defaults;
   const setDefaults = (patch: (d: ConstructionDefaults) => ConstructionDefaults) =>
     update((p) => ({ ...p, defaults: patch(p.defaults) }));
@@ -92,11 +96,13 @@ export function ParamsPanel({
     update((p) => {
       const cab = newCabinet(nextLabel(), 0, type);
       setOpenId(cab.id);
+      if (p.cabinets.length < LIMITS.cabinets) added(cab.id); // one too many: what says so is at the top
       return { ...p, cabinets: [...p.cabinets, { ...cab, position: { x: nextX(p.cabinets, type, cab.width), z: 0 } }] };
     });
   const duplicate = (c: CabinetSpec) => {
     const id = crypto.randomUUID();
     setOpenId(id);
+    if (project.cabinets.length < LIMITS.cabinets) added(id);
     update((p) => ({ ...p, cabinets: [...p.cabinets, { ...structuredClone(c), id, label: nextLabel(), position: { x: nextX(project.cabinets, c.type, c.width), z: 0 } }] }));
   };
   const confirm = useConfirm();
@@ -107,7 +113,7 @@ export function ParamsPanel({
   };
 
   const errorFor = (cabId: string, key: keyof CabinetSpec) => {
-    const e = errors.find((x) => x.cabinetId === cabId && ERROR_FIELD[x.code] === key);
+    const e = errors.find((x) => x.cabinetId === cabId && cabinetField(x) === key);
     return e ? t(`mebel.error.${e.code}` as TKey, e.params) : undefined;
   };
   /** Choosing a material sets the thickness its name gives; one we cannot use changes nothing, and the warning says so. */
@@ -117,6 +123,14 @@ export function ParamsPanel({
     return thickness == null ? {} : { thickness };
   };
   const mm = <T extends number>(values: readonly T[]) => values.map((v) => ({ value: v, label: v === 0 ? "—" : `${formatMm(v)} ${t("mebel.mm")}` }));
+  /** A construction setting out of its range, said at its own field. */
+  const settingError = (code: string) => {
+    const e = errors.find((x) => x.code === code);
+    return e && t(`mebel.error.${code}` as TKey, e.params);
+  };
+  const gapError = settingError("gap_range");
+  const settingsRef = useOpenOnError(errors, "settings");
+  const facadeRef = useOpenOnError(errors, "facade");
   const sheetError = errors.find((e) => e.code === "sheet_size");
   const [sheetMin, sheetMax] = LIMITS.sheet;
   // the side that is wrong is marked; when neither is by itself (nothing left after the trim), both
@@ -127,7 +141,7 @@ export function ParamsPanel({
   return (
     <div className="flex flex-col gap-5">
       {/* Set once per project, then folded away so the cabinets get the room. */}
-      <details data-testid="section-settings" className="group rounded-2xl border border-line p-3">
+      <details data-testid="section-settings" ref={settingsRef} className="group rounded-2xl border border-line p-3">
         <summary className={summary}>{t("mebel.settings")}<Chevron /></summary>
         <div className="mt-3 grid grid-cols-2 gap-3">
           <Select id="mebel-t" label={t("mebel.board_thickness")} value={d.board.thickness}
@@ -164,9 +178,9 @@ export function ParamsPanel({
           <NumField id="mebel-sheet-w" label={`${t("mebel.sheet_size")}, W`} value={d.sheet.width} error={sheetErrorFor(d.sheet.width)}
             onChange={(v) => setDefaults((x) => ({ ...x, sheet: { ...x.sheet, width: v } }))} />
           <p className="col-span-2 -mt-1 text-xs text-ink-muted">{t("mebel.sheet_hint")}</p>
-          <NumField id="mebel-kerf" label={t("mebel.kerf")} value={d.kerf ?? 4}
+          <NumField id="mebel-kerf" label={t("mebel.kerf")} value={d.kerf ?? 4} error={settingError("kerf_range")}
             onChange={(v) => setDefaults((x) => ({ ...x, kerf: v }))} />
-          <NumField id="mebel-trim" label={t("mebel.trim")} value={d.trim ?? 10}
+          <NumField id="mebel-trim" label={t("mebel.trim")} value={d.trim ?? 10} error={settingError("trim_range")}
             onChange={(v) => setDefaults((x) => ({ ...x, trim: v }))} />
         </div>
         <label className="mt-3 flex items-center gap-2 text-sm text-ink">
@@ -181,7 +195,7 @@ export function ParamsPanel({
         </label>
       </details>
 
-      <details data-testid="section-facade" className="group rounded-2xl border border-line p-3">
+      <details data-testid="section-facade" ref={facadeRef} className="group rounded-2xl border border-line p-3">
         <summary className={summary}>{t("mebel.facade")}<Chevron /></summary>
         <div className="mt-3 grid grid-cols-2 gap-3">
           <Select id="mebel-facade-kind" label={t("mebel.facade_kind")} value={d.facade?.kind ?? "none"}
@@ -200,8 +214,8 @@ export function ParamsPanel({
               options={mm(FACADE_THICKNESS)}
               onChange={(v) => setDefaults((x) => ({ ...x, facade: { ...x.facade, thickness: v } }))} />
           )}
-          {d.facade?.kind !== "none" && (
-            <NumField id="mebel-facade-gap" label={t("mebel.facade_gap")} value={d.facade.gap}
+          {(d.facade?.kind !== "none" || gapError) && (
+            <NumField id="mebel-facade-gap" label={t("mebel.facade_gap")} value={d.facade.gap} error={gapError}
               onChange={(v) => setDefaults((x) => ({ ...x, facade: { ...x.facade, gap: v } }))} />
           )}
           {d.facade?.kind === "ldsp" && <DrawerGrainField d={d} setDefaults={setDefaults} />}
@@ -233,8 +247,8 @@ export function ParamsPanel({
           // a cabinet with an error stays open, so its red field is in view
           const open = openId === c.id || hasError;
           return (
-          <details key={c.id} data-testid={`cabinet-${c.label}`} open={open}
-            className={`group rounded-2xl border ${open ? "border-accent/40 bg-accent/10" : "border-line"}`}>
+          <details key={c.id} ref={show(c.id)} data-testid={`cabinet-${c.label}`} open={open}
+            className={`group scroll-mb-4 scroll-mt-24 rounded-2xl border ${open ? "border-accent/40 bg-accent/10" : "border-line"}`}>
             <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2.5 text-sm"
               onClick={(e) => { e.preventDefault(); setOpenId(openId === c.id ? null : c.id); }}>
               {hasError && <span data-testid="cabinet-error-dot" className="h-2 w-2 shrink-0 rounded-full bg-red-500" />}
@@ -261,7 +275,7 @@ export function ParamsPanel({
               )}
               <NumField id={`${c.id}-x`} label={t("mebel.position_x")} value={c.position.x} error={errorFor(c.id, "position")}
                 onChange={(v) => setCabinet(c.id, { position: { ...c.position, x: v } })} />
-              <Select id={`${c.id}-doors`} label={t("mebel.doors")} disabled={(c.drawers ?? 0) > 0}
+              <Select id={`${c.id}-doors`} label={t("mebel.doors")} disabled={(c.drawers ?? 0) > 0} error={errorFor(c.id, "doors")}
                 value={c.doors == null ? "auto" : String(c.doors)}
                 options={["auto", "0", "1", "2"].map((v) => ({ value: v, label: v === "auto" ? t("mebel.doors_auto") : v }))}
                 onChange={(v) => setCabinet(c.id, { doors: v === "auto" ? undefined : (Number(v) as 0 | 1 | 2) })} />
@@ -270,12 +284,12 @@ export function ParamsPanel({
               )}
             </div>
             <div className="flex gap-2 px-3 pb-3">
-              <button type="button" onClick={() => duplicate(c)} className="text-xs font-semibold text-ink-muted hover:text-ink">
+              <button type="button" onClick={() => duplicate(c)} className={`${rowAction} text-ink-muted hover:text-ink`}>
                 {t("mebel.duplicate")}
               </button>
               {/* the last cabinet may go once a free part keeps the project from being empty */}
               {(project.cabinets.length > 1 || (project.freeParts ?? []).length > 0) && (
-                <button type="button" onClick={() => void remove(c.id, c.label)} className="text-xs font-semibold text-red-500">
+                <button type="button" onClick={() => void remove(c.id, c.label)} className={`${rowAction} text-red-500`}>
                   {t("mebel.remove")}
                 </button>
               )}

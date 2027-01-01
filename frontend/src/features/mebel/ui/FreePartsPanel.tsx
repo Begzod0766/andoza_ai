@@ -4,13 +4,12 @@ import { useConfirm } from "@/components/ui/ConfirmDialog";
 import type { TKey } from "@/i18n";
 import { newFreePart } from "@/features/mebel/engine";
 import type { Band, FreePartSpec, FurnitureProject, Warning } from "@/features/mebel/engine";
-import { Chevron, NumField, Select, field, summary } from "./fields";
+import { Chevron, NumField, Select, field, rowAction, summary, useShowAdded } from "./fields";
+import { freeField } from "./errorField";
 import { formatBand } from "./format";
 
 type Update = (fn: (p: FurnitureProject) => FurnitureProject) => void
 
-/** The field each free-part error belongs to. */
-export const FREE_ERROR_FIELD: Record<string, "size" | "qty" | "name"> = { free_size: "size", free_qty: "qty", free_name: "name" };
 const NEXT_BAND: Record<string, Band> = { none: "visible", visible: "hidden", hidden: null };
 
 /**
@@ -24,6 +23,7 @@ export function FreePartsPanel({ project, update, errors }: { project: Furniture
   const parts = project.freeParts ?? [];
   const [openId, setOpenId] = useState<string | null>(null);
   const d = project.defaults;
+  const { added, show } = useShowAdded();
 
   const nextLabel = () => `D${Math.max(0, ...parts.map((f) => Number(f.label.replace(/\D/g, "")) || 0)) + 1}`;
   const setPart = (id: string, patch: Partial<FreePartSpec>) =>
@@ -31,6 +31,7 @@ export function FreePartsPanel({ project, update, errors }: { project: Furniture
   const add = (from?: FreePartSpec) => {
     const part = from ? { ...structuredClone(from), id: crypto.randomUUID(), label: nextLabel() } : newFreePart(nextLabel());
     setOpenId(part.id);
+    added(part.id);
     update((p) => ({ ...p, freeParts: [...(p.freeParts ?? []), part] }));
   };
   const remove = async (f: FreePartSpec) => {
@@ -38,7 +39,7 @@ export function FreePartsPanel({ project, update, errors }: { project: Furniture
     update((p) => ({ ...p, freeParts: (p.freeParts ?? []).filter((x) => x.id !== f.id) }));
   };
   const errorFor = (id: string, key: "size" | "qty" | "name") => {
-    const e = errors.find((x) => x.cabinetId === id && FREE_ERROR_FIELD[x.code] === key);
+    const e = errors.find((x) => x.cabinetId === id && freeField(x) === key);
     return e ? t(`mebel.error.${e.code}` as TKey, e.params) : undefined;
   };
   const bandThickness = (b: Band) => (b == null ? 0 : d.edge[b].thickness);
@@ -59,8 +60,8 @@ export function FreePartsPanel({ project, update, errors }: { project: Furniture
           const open = openId === f.id || hasError;
           const sizeError = errorFor(f.id, "size");
           return (
-            <details key={f.id} data-testid={`free-${f.label}`} open={open}
-              className={`group rounded-2xl border ${open ? "border-accent/40 bg-accent/10" : "border-line"}`}>
+            <details key={f.id} ref={show(f.id)} data-testid={`free-${f.label}`} open={open}
+              className={`group scroll-my-4 rounded-2xl border ${open ? "border-accent/40 bg-accent/10" : "border-line"}`}>
               <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2.5 text-sm"
                 onClick={(e) => { e.preventDefault(); setOpenId(openId === f.id ? null : f.id); }}>
                 {hasError && <span data-testid="free-error-dot" className="h-2 w-2 shrink-0 rounded-full bg-red-500" />}
@@ -109,12 +110,12 @@ export function FreePartsPanel({ project, update, errors }: { project: Furniture
                 </div>
               </div>
               <div className="flex gap-2 px-3 pb-3">
-                <button type="button" onClick={() => add(f)} className="text-xs font-semibold text-ink-muted hover:text-ink">
+                <button type="button" onClick={() => add(f)} className={`${rowAction} text-ink-muted hover:text-ink`}>
                   {t("mebel.duplicate")}
                 </button>
                 {/* a project with no cabinet keeps at least one part */}
                 {(project.cabinets.length > 0 || parts.length > 1) && (
-                  <button type="button" onClick={() => void remove(f)} className="text-xs font-semibold text-red-500">
+                  <button type="button" onClick={() => void remove(f)} className={`${rowAction} text-red-500`}>
                     {t("mebel.remove")}
                   </button>
                 )}

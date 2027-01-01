@@ -11,6 +11,7 @@ export function FacadeOrder({
   lines, labelOf, materialName,
 }: { lines: FacadeOrderLine[]; labelOf(cabinetId: string): string; materialName(id: string | null): string | null }) {
   const { t } = useTranslation();
+  const board = (l: FacadeOrderLine) => materialName(l.materialId) ?? t("mebel.bom.facade_mdf");
   const total = lines.reduce((n, l) => n + area(l), 0);
   return (
     <div className="flex flex-col gap-2">
@@ -24,7 +25,7 @@ export function FacadeOrder({
               <th className="px-1 py-2 text-right sm:px-2 font-medium">{t("mebel.col.length")}</th>
               <th className="px-1 py-2 text-right sm:px-2 font-medium">{t("mebel.col.width")}</th>
               <th className="px-1 py-2 text-right sm:px-2 font-medium">{t("mebel.col.qty")}</th>
-              <th className="px-1 py-2 sm:px-2 font-medium">{t("mebel.col.material")}</th>
+              <th className="hidden px-1 py-2 sm:table-cell sm:px-2 print:table-cell font-medium">{t("mebel.col.material")}</th>
               <th className="px-1 py-2 text-right sm:px-2 font-medium">{t("mebel.unit.m2")}</th>
             </tr>
           </thead>
@@ -32,11 +33,15 @@ export function FacadeOrder({
             {lines.map((l) => (
               <Fragment key={l.id}>
                 <tr className="border-t border-line">
-                  <td className="px-1 py-2 sm:px-2 font-medium">{labelOf(l.cabinetId)}</td>
+                  <td className="px-1 py-2 sm:px-2 font-medium">
+                    {labelOf(l.cabinetId)}
+                    {/* on a phone the board's name has no column of its own: it would push the last one off the screen */}
+                    <span className="block font-normal text-ink-muted [overflow-wrap:anywhere] sm:hidden print:hidden">{board(l)}</span>
+                  </td>
                   <td className="px-1 py-2 text-right sm:px-2 tabular-nums">{formatMm(l.length)}</td>
                   <td className="px-1 py-2 text-right sm:px-2 tabular-nums">{formatMm(l.width)}</td>
                   <td className="px-1 py-2 text-right sm:px-2 tabular-nums">{l.qty}</td>
-                  <td className="px-1 py-2 sm:px-2">{materialName(l.materialId) ?? t("mebel.bom.facade_mdf")}</td>
+                  <td className="hidden px-1 py-2 sm:table-cell sm:px-2 print:table-cell">{board(l)}</td>
                   <td className="px-1 py-2 text-right sm:px-2 tabular-nums">{formatDecimal(area(l), 3)}</td>
                 </tr>
                 {l.hinges && (

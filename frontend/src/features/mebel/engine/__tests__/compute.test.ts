@@ -150,7 +150,12 @@ describe('review fixes', () => {
   it('a fractional size is an error (the server stores whole mm)', () => {
     const p = newProject('x')
     p.cabinets[0].width = 600.5
-    expect(codes(validateProject(p).errors)).toContain('whole_mm')
+    p.cabinets[0].depth = 559.9
+    const { id: cabinetId } = p.cabinets[0]
+    // said of each size that is not whole, so that each is marked at its own field
+    expect(validateProject(p).errors).toEqual([
+      { code: 'whole_mm', cabinetId, params: { size: 'width' } }, { code: 'whole_mm', cabinetId, params: { size: 'depth' } },
+    ])
   })
 
   it.each([
@@ -191,10 +196,10 @@ describe('nesting in the result', () => {
     expect(r.nesting.length).toBeGreaterThan(0)
   })
 
-  it.each([['kerf', 11], ['trim', -1], ['kerf', Number.NaN]] as const)('%s = %s is settings_invalid', (k, v) => {
+  it.each([['kerf', 11, 10], ['trim', -1, 50], ['kerf', Number.NaN, 10], ['trim', 51, 50]] as const)('%s = %s is said of that setting, with its range', (k, v, max) => {
     const p = newProject('x')
     ;(p.defaults as Record<string, number>)[k] = v
-    expect(codes(computeProject(p, EMPTY_PRICE_BOOK, {}).errors)).toContain('settings_invalid')
+    expect(computeProject(p, EMPTY_PRICE_BOOK, {}).errors).toEqual([{ code: `${k}_range`, params: { min: 0, max } }])
   })
 
   it('a working area of zero is sheet_size', () => {

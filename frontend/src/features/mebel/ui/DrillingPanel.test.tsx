@@ -27,3 +27,18 @@ describe('DrillingPanel', () => {
     expect(screen.getByText(t('mebel.drill.empty'))).toBeInTheDocument()
   })
 })
+
+describe('DrillingPanel on a phone', () => {
+  it('chooses the part from one field, with its drawing right under it, not below a list of every part', () => {
+    const project = newProject('x')
+    const { parts } = computeProject(project, EMPTY_PRICE_BOOK, {})
+    render(<DrillingPanel parts={parts} cabinets={project.cabinets} selectedPartId="M1-02" />)
+    const choice = screen.getByLabelText<HTMLSelectElement>(t('mebel.drill.choose'))
+    expect(choice.value).toBe('M1-02')
+    expect([...choice.options].map(o => o.value)).toEqual(parts.filter(p => p.holes?.length).map(p => p.id))
+    fireEvent.change(choice, { target: { value: 'M1-03' } })
+    expect(screen.getByRole('img', { name: /^M1-03 / })).toBeInTheDocument()
+    expect(choice.closest('.md\\:hidden')).not.toBeNull()
+    expect(screen.getByRole('list').className).toMatch(/\bhidden\b.*md:flex/)
+  })
+})

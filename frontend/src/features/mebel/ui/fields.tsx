@@ -1,5 +1,5 @@
 /** Form pieces shared by the settings, cabinet and free-part panels. */
-import type { WheelEvent } from "react";
+import { useRef, type WheelEvent } from "react";
 
 /** For a number field: the browser steps a focused one when the wheel turns over it, so scrolling the
  *  page changed a size, and it was saved (audit 2026-12-31, editor-2). Without the focus it only scrolls. */
@@ -14,6 +14,23 @@ export function Chevron() {
       <path d="M5 8l5 5 5-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
+}
+
+/** A cabinet's or a free part's "Nusxa" and "Olib tashlash": a line of text, and a finger's height on a phone. */
+export const rowAction = "text-xs font-semibold max-lg:min-h-10 max-lg:px-2";
+
+const intoView = (el: HTMLElement | null) => el?.scrollIntoView?.({ block: "nearest" });
+
+/**
+ * Brings a row into view as it is added: it goes to the end of the list, which on a phone is below
+ * the screen. Call `added` with its id, and give each row `show(id)` as its ref.
+ */
+export function useShowAdded() {
+  const last = useRef<string | null>(null);
+  return {
+    added: (id: string) => { last.current = id; },
+    show: (id: string) => (id === last.current ? intoView : undefined),
+  };
 }
 
 export const field = "w-full rounded-xl border border-line bg-card px-3 py-2 text-sm text-ink focus:border-accent/40 focus:outline-none";
