@@ -625,7 +625,9 @@ export default function StudioPage() {
           }),
         ]);
         if (result?.id !== roomId) throw new Error("Unexpected room id");
-        return result;
+        // Saved while it was being read: the copy that save made is the newer one (studio-709-6).
+        const kept = queryClient.getQueryData<Room>(["room", roomId]);
+        return kept ? newerRoom(kept, result) : result;
       } finally {
         clearTimeout(timer);
         signal.removeEventListener("abort", cancel);
@@ -720,7 +722,9 @@ export default function StudioPage() {
     if (settledRoomId !== apiRoom.id) offerDraft(apiRoom); // left without an answer, and opened again
     // What was offered has been saved meanwhile, by the page left: nothing of it is kept on the device.
     if (!readRoomDraft(currentUserId(), roomId)) setDraftOffer(null);
-    if (apiRoom.updated_at && apiRoom.updated_at === loadedAtRef.current) return;
+    // The copy the store has already, or one read before the last save of it and answered after: that took the edits
+    // saved off the screen, and the next one was refused (studio-709-6).
+    if (apiRoom.updated_at && loadedAtRef.current && Date.parse(apiRoom.updated_at) <= Date.parse(loadedAtRef.current)) return;
     if (state) loadDraftState(state);
     useRoomStore.getState().loadRoom(apiRoom);
     if (state && !("plumbing" in state)) useRoomStore.getState().seedFixturePoints();
