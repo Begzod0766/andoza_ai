@@ -90,6 +90,35 @@ describe("mergeRoomState", () => {
     });
   });
 
+  it.each([
+    ["the store's own: the stamp follows", "2027-01-01T09:00:00Z", "2027-01-01T09:00:20Z"],
+    ["another device's: the stamp stays, and the next save asks", "2027-01-01T09:00:10Z", "2027-01-01T09:00:00Z"],
+  ])("merged into a copy that is %s", async (_whose, read, after) => {
+    vi.stubGlobal("fetch", vi.fn()
+      .mockResolvedValueOnce(res(200, { id: "r1", updated_at: read, state: {} }))
+      .mockResolvedValueOnce(res(200, { id: "r1", updated_at: "2027-01-01T09:00:20Z" })));
+    const stamp = roomCopyStamp("r1");
+    stamp.current = "2027-01-01T09:00:00Z";
+    await mergeRoomState("r1", { layoutPos: { x: 1, z: 0 } });
+    expect(stamp.current).toBe(after);
+  });
+
+  it("merged into this tab's own save, its answer still on the way: the stamp follows both", async () => {
+    let answered!: (r: Response) => void;
+    vi.stubGlobal("fetch", vi.fn()
+      .mockReturnValueOnce(new Promise<Response>((done) => { answered = done; }))
+      .mockResolvedValueOnce(res(200, { id: "r1", updated_at: "2027-01-01T09:00:10Z", state: {} }))
+      .mockResolvedValueOnce(res(200, { id: "r1", updated_at: "2027-01-01T09:00:20Z" })));
+    const stamp = roomCopyStamp("r1");
+    stamp.current = "2027-01-01T09:00:00Z";
+    const own = updateRoom("r1", { name: "Zal", expected_updated_at: "2027-01-01T09:00:00Z" });
+    const merged = mergeRoomState("r1", { layoutPos: { x: 1, z: 0 } });
+    await new Promise((done) => setTimeout(done, 20));
+    answered(res(200, { id: "r1", updated_at: "2027-01-01T09:00:10Z" }));
+    await Promise.all([own, merged]);
+    expect(stamp.current).toBe("2027-01-01T09:00:20Z");
+  });
+
   it("a save landing in between is read again and merged into, not overwritten", async () => {
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(res(200, { id: "r1", updated_at: "t1", state: {} }))

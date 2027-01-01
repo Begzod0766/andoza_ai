@@ -71,10 +71,13 @@ describe('RoomTypePicker and the room it belongs to', () => {
   it("a saved pick refreshes the room's copy and the apartment's room list", async () => {
     const qc = new QueryClient()
     const spy = vi.spyOn(qc, 'invalidateQueries')
+    qc.setQueryData(['room', 'A'], { id: 'A', room_type: 'mehmonxona', updated_at: '2027-01-01T09:00:00Z' })
+    const saved = { id: 'A', room_type: 'oshxona', updated_at: '2027-01-01T09:00:10Z' }
+    updateRoom.mockResolvedValue(saved)
     useRoomStore.getState().loadRoom({ id: 'A', name: 'Mening xonam', room_type: 'mehmonxona' })
     render(<QueryClientProvider client={qc}><RoomTypePicker roomId="A" /></QueryClientProvider>)
     fireEvent.change(screen.getByLabelText('Xona turi'), { target: { value: 'oshxona' } })
     await waitFor(() => expect(spy).toHaveBeenCalledWith({ queryKey: ['apt-rooms'] }))
-    expect(spy).toHaveBeenCalledWith({ queryKey: ['room', 'A'] })
+    expect(qc.getQueryData(['room', 'A'])).toEqual(saved)
   })
 })
