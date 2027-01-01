@@ -93,7 +93,7 @@ function wizardRoom(queryClient: QueryClient | undefined) {
         // Over the version known first: on its way for long, it may come after a save of the studio.
         await patch(id, dims, roomCopyStamp(id).current).catch(async (e) => {
           if (!(e instanceof RoomChangedError)) throw e
-          await (room.open && !room.resumed ? patch(id, dims) : saveLate(id, dims))
+          await (room.open && !room.resumed ? saveOver(id, dims) : saveLate(id, dims))
         })
       } catch (e) {
         if (!room.open && !studios && seen) offerLater(id, dims, seen)
@@ -101,6 +101,21 @@ function wizardRoom(queryClient: QueryClient | undefined) {
       }
     },
     left() { room.open = false },
+  }
+  /** Notes another device's design in the copy read: the store does not have it. */
+  const compare = (there: Room) => { apart ||= !!room.known && JSON.stringify(room.known.state) !== JSON.stringify(there.state) }
+  /** The walls on the screen go over whatever was saved meanwhile. With another device's design in that, the store's
+   *  stamp stays behind, and its studio asks: it wrote over that design without a word (finding 710-3). */
+  async function saveOver(id: string, dims: Entered): Promise<void> {
+    const there = (seen = await getRoom(id))
+    if (!room.open) return saveLate(id, dims)
+    compare(there)
+    try {
+      await patch(id, dims, there.updated_at, apart ? false : roomCopy())
+    } catch (e) {
+      if (!(e instanceof RoomChangedError)) throw e
+      return saveOver(id, dims)
+    }
   }
   async function saveLate(id: string, dims: Entered): Promise<void> {
     // Opened again from the server's copy, and edited: that goes first, or the studio would ask about it, and not offer
@@ -120,7 +135,7 @@ function wizardRoom(queryClient: QueryClient | undefined) {
       else if (room.open) useRoomStore.setState({ isDirty: false })
       return
     }
-    apart ||= !!room.known && JSON.stringify(room.known.state) !== JSON.stringify(there.state)
+    compare(there)
     try {
       const saved = await patch(id, dims, there.updated_at, room.inStore && !apart ? roomCopy() : false)
       if (user && offered && readRoomDraft(user, id)?.editedAt === offered) clearRoomDraft(user, id)

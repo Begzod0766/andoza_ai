@@ -649,12 +649,54 @@ describe('a save of the wizard is slow to reach the server, and the studio\'s ow
     expect([inA(), room!.state!.designState]).toEqual(['4.2 3 4 3', { ventFan: false }])
   })
 
+  it('then its studio asks about the design saved there, and does not write over it', async () => {
+    await tick(2000)
+    room = { ...room!, state: { designState: { waterHeater: true } }, updated_at: new Date(Date.now() + 1).toISOString() }
+    wallA(4200)
+    await tick(1700)
+    wallA(4300) // another one, over the same version
+    await tick(1700)
+    await openFromProjects()
+    act(() => useRoomStore.getState().setDesignState({ waterInlet: true }))
+    await tick(4000)
+    expect(screen.getByTestId('room-conflict')).toBeInTheDocument()
+    expect([inA(), room!.state!.designState]).toEqual(['4.3 3 4 3', { waterHeater: true }])
+  })
+
+  it('it is saved there once more while the wizard reads it: the walls go over that one, and its design stays', async () => {
+    await tick(2000)
+    const there = (designState: object) => { room = { ...room!, state: { designState }, updated_at: new Date(Date.now() + 1).toISOString() } }
+    there({ ventFan: false })
+    reads = 1000
+    wallA(4200)
+    await tick(1700)
+    expect(refused).toBe(1)
+    there({ waterHeater: true })
+    await tick(4000)
+    expect([refused, inA(), room!.state!.designState]).toEqual([2, '4.2 3 4 3', { waterHeater: true }])
+  })
+
+  it('the wizard is left before it has read what was saved there: the walls changed there stay, and the wizard\'s are offered', async () => {
+    await tick(2000)
+    room = { ...room!, geometry: { walls: room!.geometry!.walls.map((w) => ({ ...w, length: 3.3 })) }, updated_at: new Date(Date.now() + 1).toISOString() }
+    reads = 3000
+    wallA(4200)
+    await tick(1700)
+    expect(refused).toBe(1)
+    await go('/projects')
+    await tick(6000)
+    expect(inA()).toBe('3.3 3.3 3.3 3.3')
+    expect(readRoomDraft('u1', 'A')).not.toBeNull()
+  })
+
   it('the same, and the walls were changed there: the ones on the screen are saved, as ever', async () => {
     await tick(2000)
     room = { ...room!, geometry: { walls: room!.geometry!.walls.map((w) => ({ ...w, length: 3.3 })) }, updated_at: new Date(Date.now() + 1).toISOString() }
     wallA(4200)
     await tick(1700)
     expect(inA()).toBe('4.2 3 4 3')
+    await openFromProjects() // the store has all there is, so nothing is asked
+    await edit()
   })
 })
 
