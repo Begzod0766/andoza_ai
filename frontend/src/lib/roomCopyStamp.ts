@@ -64,8 +64,8 @@ export const roomCopy = () => last
  * This tab wrote room `roomId` and the server answered with `at`. The stamp follows only when it is
  * that room's: the studio holds it, and must not refuse its own next save because of this tab's own
  * write (tashqi tahlil 01, 2026-12-20). Another room's write changes nothing, and neither does one that
- * began on another copy of this room.
+ * began on another copy of this room, or is of none the store has had (`false`).
  */
-export function noteOwnRoomWrite(roomId: string, at: string, copy = last): void {
-  if (last?.id === roomId && (last === copy || last.restored)) last.at = later(last.at, at)
+export function noteOwnRoomWrite(roomId: string, at: string, copy: Copy | null | false = last): void {
+  if (copy !== false && last?.id === roomId && (last === copy || last.restored)) last.at = later(last.at, at)
 }

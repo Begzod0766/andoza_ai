@@ -20,7 +20,7 @@ import {
 } from "@/lib/roomDraft";
 import { RoomSyncDialogs } from "@/components/studio/RoomSyncDialogs";
 import { roomCopyStamp } from "@/lib/roomCopyStamp";
-import { saveSettled, saveUnderWay } from "@/features/mebel/savesUnderWay";
+import { saveBegan, saveSettled, saveUnderWay } from "@/features/mebel/savesUnderWay";
 import { NavLink, Outlet, useParams, useNavigate, useLocation } from "react-router-dom";
 import RoomSettingsSheet from "@/components/studio/RoomSettingsSheet";
 import { Ruler } from "lucide-react";
@@ -317,6 +317,9 @@ export default function StudioPage() {
   const here = () => useRoomStore.getState().roomId === roomId && !loadedAtRef.replaced;
   /** The page is off the screen; what it began may still be on its way. */
   const leftRef = useRef(false);
+  /** The room on the page by now: what began for another one may end after the switch. */
+  const shownRef = useRef(roomId);
+  shownRef.current = roomId;
   function saveNow(): Promise<boolean> {
     if (inFlight.current) return inFlight.current;
     const p = saveOnce().finally(() => { inFlight.current = null; });
@@ -530,6 +533,14 @@ export default function StudioPage() {
       if (autosaveRef.current === autosave) autosaveRef.current = null;
     };
   }, []);
+  // Left with its saves on the way, and opened again: if they fail, the page left shows it to nobody. Only this
+  // page's room: with another one loading, the store still holds the edits of the room left.
+  useEffect(() => {
+    const unsaved = () => shownRef.current === roomId && useRoomStore.getState().roomId === roomId && useRoomStore.getState().isDirty;
+    if (unsaved() && readRoomDraft(currentUserId(), roomId)) {
+      void saveSettled('studio', 60_000).then(() => { if (unsaved()) autosaveRef.current?.changed(); });
+    }
+  }, [roomId]);
   // A reload of the app's own (a new version, a chunk of the old build gone: lib/safeReload) waits
   // for the room to be saved, and keeps the stage and the undo history for after it (phone QA
   // 2026-11-24 #12: they were lost). A save that failed stops the reload.
@@ -807,7 +818,12 @@ export default function StudioPage() {
   }
 
   /** 409, «Mening nusxamni saqlash»: saved over the server's latest copy, which the person chose to. */
-  async function keepMyCopy() {
+  function keepMyCopy() {
+    const done = saveMyCopy();
+    // Opened again meanwhile: that page waits for it, or it would ask the same question.
+    saveBegan({ projectId: 'studio', writer: '', done, handOver() {} });
+  }
+  async function saveMyCopy() {
     if (!roomId) return;
     loadedAtRef.follow();
     setConflictBusy(true);
@@ -819,7 +835,8 @@ export default function StudioPage() {
       setSaveStatus('idle');
       useRoomStore.setState({ isDirty: true });
       keepDraft({ conflict: false });
-      await saveNow();
+      // Through the autosave, for an edit made meanwhile — unless that one is another room's by now.
+      await (shownRef.current === roomId ? handleSave() : saveNow());
     } catch {
       toast({ variant: 'error', title: t('studio.page.konflikt_xato') });
     } finally {
@@ -949,7 +966,7 @@ export default function StudioPage() {
               </div>
             )}
             {/* Below the row, not in it: its changes moved undo/redo under the finger (QA #380). */}
-            <SaveStatus status={saveStatus} savedAt={savedAt} onRetry={() => void saveNow()} />
+            <SaveStatus status={saveStatus} savedAt={savedAt} onRetry={() => void handleSave()} />
             {/* The tour again. On every view, so the row never shifts; away from the live 3D view
                 the tour waits for it (onTourHelp). */}
             <button
@@ -1108,8 +1125,8 @@ export default function StudioPage() {
         conflict={conflictOpen}
         busy={conflictBusy}
         onOpenTheirs={() => void openTheirCopy()}
-        onKeepMine={() => void keepMyCopy()}
-        draftAt={draftOffer?.editedAt ?? null}
+        onKeepMine={keepMyCopy}
+        draftAt={draftOffer && draftOffer.roomId === roomId ? draftOffer.editedAt : null}
         onRestoreDraft={restoreDraft}
         onDiscardDraft={discardDraft}
       />
