@@ -39,7 +39,7 @@ export function useRoomTypeChange(roomId?: string | null, onPicked?: () => void)
     if (!roomId || roomId === 'local') return
     try {
       const answer = await saveRoomType(roomId, next, queryClient)
-      if (!answer) return
+      if (!answer?.saved) return
       const { saved, later } = answer
       // The room's own copy is the answer. Read again instead, it could come with a later version (the picture for the
       // room's card) that the store, with edits in it, does not take: the next save would not know it for its own.
