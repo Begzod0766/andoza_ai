@@ -79,9 +79,13 @@ async function errorOf(response: Response): Promise<ApiError> {
 }
 
 let toSignIn = false;
-/** True while the page is being sent to /login for a session that ran out. Chrome asks "Leave site?"
- *  inside that very assignment, and a page has nothing to ask then. */
-export const openingSignIn = () => toSignIn;
+let startingOver = false;
+let staying: ReturnType<typeof setTimeout> | undefined;
+/** A page still here so long after its reload began was told to stay (the studio asks about its own edits). */
+const STAYED_AFTER_MS = 5000;
+/** True while the page is being sent away: to /login for a session that ran out (Chrome asks "Leave site?"
+ *  inside that very assignment), or to start over (`startOver`). A page has nothing to ask then. */
+export const isSentAway = () => toSignIn || startingOver;
 
 function handleUnauthorized(): never {
   toSignIn = true;
@@ -131,6 +135,19 @@ export function dropSessionRequests(): void {
   refresh = null;
   askedNow.abort(why);
   refreshing?.limit.giveUp(why);
+}
+
+/**
+ * The page starts over, as whoever is signed in now: another tab signed out, or someone else in. It runs on
+ * until the new one is here, so what it asked about the session is given up first. A save that waited for
+ * that fails now, before Safari asks whether to leave.
+ */
+export function startOver(reload: () => void): void {
+  startingOver = true;
+  dropSessionRequests();
+  reload();
+  clearTimeout(staying);
+  staying = setTimeout(() => { startingOver = false; }, STAYED_AFTER_MS);
 }
 
 export async function apiClient<T>(

@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, screen, within } from '@testing-library/react'
-import { go, open, server, setUp, setWidth, status, t, tearDown, tick, width } from './mebelTestApp'
+import { fireEvent, screen } from '@testing-library/react'
+import {
+  dialogs, go, inDialog, open, press, reopen, savedAs, server, setUp, setWidth, status, staysAt, t, tearDown, tick, wait,
+} from './mebelTestApp'
 
 vi.mock('@/features/mebel/three/CabinetView', () => ({ CabinetView: () => <div /> }))
 
@@ -11,13 +13,6 @@ vi.mock('@/features/mebel/three/CabinetView', () => ({ CabinetView: () => <div /
 beforeEach(setUp)
 afterEach(async () => { vi.restoreAllMocks(); await tearDown() })
 
-const wait = (ms: number) => new Promise<undefined>((r) => { setTimeout(() => r(undefined), ms) })
-const dialogs = () => screen.queryAllByRole('dialog')
-const press = async (name: string) => { fireEvent.click(await screen.findByRole('button', { name })); await tick(100) }
-const inDialog = async (name: string) => {
-  fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name }))
-  await tick(100)
-}
 const kesildi = async () => { await press(t('mebel.offcuts.cut')); await inDialog(t('mebel.offcuts.cut')) }
 const labels = async () => {
   await press(t('mebel.header.export'))
@@ -33,21 +28,6 @@ const firstSaveTakes = (ms: number) => {
     return wait(ms)
   }
 }
-/** Looked at twice a second: nothing else may come on screen, not even for a moment. */
-const staysAt = async (w: number, ms: number) => {
-  for (let left = ms; left > 0; left -= 500) {
-    expect(await width()).toHaveValue(w)
-    await tick(500)
-  }
-}
-const savedAs = async (w: number) => {
-  expect(await width()).toHaveValue(w)
-  expect(status()).toHaveTextContent(t('mebel.saved'))
-  expect(server.width('p1')).toBe(w)
-  expect(dialogs()).toHaveLength(0)
-}
-const reopen = async () => { await go('/mebel'); await go('/mebel/p1'); await tick(5100) }
-
 describe('pressed during a slow save, and the size changed after it (saver-1)', () => {
   it.each([['"Kesildi"', kesildi], ['labels', labels]])('%s: the page left behind does not send its size over the one put back', async (_, button) => {
     const print = vi.spyOn(window, 'print').mockImplementation(() => {})

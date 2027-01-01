@@ -1,8 +1,8 @@
 /**
  * The saves of /mebel projects on their way, whichever page began them: the same project opened again
  * waits for its last page's save, as do a copy of it and a sign-out. Apart from projectSaver, which
- * brings the whole engine along, because every page can sign out. A room's saves are here too, for the
- * sign-out only (lib/api/rooms).
+ * brings the whole engine along, because every page can sign out. A room's saves are here too (lib/api/rooms,
+ * lib/autosave), for the sign-out and for the studio, where the same room may be opened again meanwhile.
  */
 export interface SaveUnderWay {
   projectId: string;

@@ -889,10 +889,8 @@ export default function WizardPage() {
     setSaving(true)
     setSaveFailed(false)
     try {
-      const saved = await updateRoom(id, roomDimensions())
-      if (saved?.updated_at && useRoomStore.getState().roomId === id) {
-        roomCopyStamp(id).current = saved.updated_at
-      }
+      // updateRoom tells the room's stamp of it. No new copy is taken: the studio may be open on it by now.
+      await updateRoom(id, roomDimensions())
       return id
     } catch {
       setSaveFailed(true)

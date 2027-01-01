@@ -38,6 +38,29 @@ export const setWidth = async (v: number) => fireEvent.change(await width(), { t
 export const tick = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms) })
 export const status = () => within(screen.getByRole('banner')).getByRole('status')
 export const save = async (v: number) => { await setWidth(v); await tick(1100); await waitFor(() => expect(server.width('p1')).toBe(v)) }
+/** For an answer of the server's that takes this long. */
+export const wait = (ms: number) => new Promise<undefined>((r) => { setTimeout(() => r(undefined), ms) })
+export const dialogs = () => screen.queryAllByRole('dialog')
+export const press = async (name: string) => { fireEvent.click(await screen.findByRole('button', { name })); await tick(100) }
+export const inDialog = async (name: string) => {
+  fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name }))
+  await tick(100)
+}
+/** Looked at twice a second: nothing else may come on screen, not even for a moment. */
+export const staysAt = async (w: number, ms: number) => {
+  for (let left = ms; left > 0; left -= 500) {
+    expect(await width()).toHaveValue(w)
+    await tick(500)
+  }
+}
+export const savedAs = async (w: number) => {
+  expect(await width()).toHaveValue(w)
+  expect(status()).toHaveTextContent(t('mebel.saved'))
+  expect(server.width('p1')).toBe(w)
+  expect(dialogs()).toHaveLength(0)
+}
+/** To the list and back: a save still on its way is waited for, up to five seconds. */
+export const reopen = async () => { await go('/mebel'); await go('/mebel/p1'); await tick(5100) }
 
 export function setUp() {
   vi.useFakeTimers({ shouldAdvanceTime: true })

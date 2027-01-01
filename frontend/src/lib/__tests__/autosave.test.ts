@@ -72,6 +72,70 @@ describe('autosave', () => {
   })
 })
 
+// The recheck of PR #703: the studio was left with a save in flight, and the edit made since was never sent.
+describe('autosave flushed during a save', () => {
+  const held = () => {
+    const finish: ((ok: boolean) => void)[] = []
+    const save = vi.fn(() => new Promise<boolean>((r) => { finish.push(r) }))
+    const a = createAutosave(save)
+    a.changed()
+    vi.advanceTimersByTime(AUTOSAVE_DELAY_MS)
+    return { a, save, end: async (ok: boolean) => { finish.shift()!(ok); await settle() } }
+  }
+
+  it('saves what waits right after it, even once disposed, and then no more', async () => {
+    const { a, save, end } = held()
+    a.changed()
+    a.flush()
+    a.dispose()
+    expect(save).toHaveBeenCalledTimes(1)
+    await end(true)
+    expect(save).toHaveBeenCalledTimes(2)
+    await end(false)
+    await vi.advanceTimersByTimeAsync(AUTOSAVE_RETRY_MS * 2)
+    expect(save).toHaveBeenCalledTimes(2)
+  })
+
+  it('with nothing waiting, or disposed without it, saves nothing more', async () => {
+    const quiet = held()
+    quiet.a.flush()
+    quiet.a.dispose()
+    await quiet.end(true)
+    const dropped = held()
+    dropped.a.changed()
+    dropped.a.dispose()
+    await dropped.end(true)
+    await vi.advanceTimersByTimeAsync(AUTOSAVE_RETRY_MS * 2)
+    expect(quiet.save).toHaveBeenCalledTimes(1)
+    expect(dropped.save).toHaveBeenCalledTimes(1)
+  })
+
+  // pagehide: a request the page is to outlive has to be made before it is gone.
+  it('saves at once when nothing of its own is going, whatever another page still saves', async () => {
+    const before = held()
+    before.a.dispose()
+    const save = vi.fn(async () => true)
+    const next = createAutosave(save)
+    next.changed()
+    next.flush()
+    expect(save).toHaveBeenCalledTimes(1)
+    next.dispose()
+    await before.end(true)
+  })
+
+  it('goes on as ever if it was not disposed (the tab was only hidden)', async () => {
+    const { a, save, end } = held()
+    a.changed()
+    a.flush()
+    await end(true)
+    await end(false) // that one failed: tried again later
+    await vi.advanceTimersByTimeAsync(AUTOSAVE_RETRY_MS)
+    expect(save).toHaveBeenCalledTimes(3)
+    await end(true)
+    a.dispose()
+  })
+})
+
 describe('roomContentChanged', () => {
   // Only an edit to what is saved counts — not a view setting, not the
   // store's own bookkeeping (which is what made the room save as soon as it

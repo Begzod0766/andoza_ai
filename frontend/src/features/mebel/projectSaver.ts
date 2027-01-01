@@ -1,10 +1,10 @@
 import { getMebelProject, MebelChangedError, saveMebelProject, type MebelProject } from "@/lib/api";
-import { ApiError, openingSignIn } from "@/lib/api/client";
+import { ApiError, isSentAway } from "@/lib/api/client";
 import { inTime, timeLimit, type TimeLimit } from "@/lib/timeLimit";
 import type { FurnitureProject } from "@/features/mebel/engine";
 import { dropEdits } from "./leftEdits";
-import { fingerprint, isOwnWork, openProject, sameProject, savedName } from "./openProject";
-import { clearMebelDraft, readMebelDraft, writeMebelDraft, type MebelDraft } from "./projectDraft";
+import { fingerprint, isNewer, isOwnWork, openProject, sameProject, savedName } from "./openProject";
+import { clearMebelDraft, readKeptCopies, readMebelDraft, readMebelDrafts, writeMebelDraft, type MebelDraft } from "./projectDraft";
 import { saveBegan, saveUnderWay } from "./savesUnderWay";
 
 /** A save goes this long after the last edit. */
@@ -70,21 +70,20 @@ export interface ProjectSaver {
    *  saved. */
   takeOver(draft: MebelDraft): void;
   /** The person dropped the edits of an earlier page's draft: the copy shown stays. A save of them that
-   *  may still land, or has with its answer lost, would bring them back, so that copy is saved again. */
+   *  may still land, or has with its answer lost, would bring them back, so that copy is saved again. It
+   *  is no edit of theirs: nothing is asked about it (`onTheirs`). It is on this device until then, for
+   *  the page opened next. */
   drop(draft: MebelDraft): void;
+  /** That page, with what a page left before it was done (or closed) kept: it is seen to from here, and
+   *  that one sends no more. The copy to show, when the server has the dropped edits, or this page an
+   *  older copy from memory. */
+  keepOn(): { name: string; data: FurnitureProject } | null;
   /** The page opened / went away. Going away saves what waits; nothing is retried after that. */
   start(): void;
   stop(): void;
 }
 
-/** Whether stamp `a` is later than `b`. Read as dates first: the server leaves out a zero fraction. */
-export function isNewer(a: string | null | undefined, b: string | null): boolean {
-  if (!a) return false;
-  if (!b) return true;
-  const by = Date.parse(a) - Date.parse(b);
-  return by > 0 || (by === 0 && a > b);
-}
-
+type Held = Pick<MebelProject, "name" | "data" | "cut_at">;
 type Problem = "error" | "offline" | "refused" | "gone" | null;
 
 /** What a failed save means: worth trying again (no answer, the server down or busy), or not. */
@@ -102,7 +101,7 @@ function problemOf(e: unknown): Problem {
  * (409). A failed save is tried again until it lands. Every edit is also kept on this device
  * (projectDraft) until the server has it.
  */
-export function createProjectSaver({ id, userId, copy, onSaved, onLeftUnsaved, signedIn = () => true }: {
+export function createProjectSaver({ id, userId, copy, onSaved, onTheirs, onLeftUnsaved, signedIn = () => true }: {
   id: string;
   userId: string | null;
   /** The server's copy the editor opened. */
@@ -114,23 +113,35 @@ export function createProjectSaver({ id, userId, copy, onSaved, onLeftUnsaved, s
   onLeftUnsaved?(): void;
   /** Whether `userId` is still the account signed in, with no sign-out since. */
   signedIn?(): boolean;
+  /** Someone else saved since, and there is no edit here to ask about: for noteCopy. */
+  onTheirs?(theirs: MebelProject): void;
 }): ProjectSaver {
   const writer = Math.random().toString(36).slice(2);
   const listeners = new Set<() => void>();
-  /** The version and content the server is known to hold. */
+  /** The version and content the server is known to hold, and its "Kesildi" mark. */
   let version = copy.updated_at ?? null;
-  let held: { name: string; data: FurnitureProject } = copy;
+  let held: Held = copy;
   let heldMark = "";
-  const hold = (v: string | null | undefined, content: { name: string; data: FurnitureProject }) => {
+  let cutAt = copy.cut_at ?? null;
+  const hold = (v: string | null | undefined, content: Held) => {
     version = v ?? version;
     held = content;
     heldMark = "";
+    if (content.cut_at !== undefined) cutAt = content.cut_at;
+    inDoubt = null;
   };
   /** The newest edit, until the server has it. */
   let shown: { project: FurnitureProject; valid: boolean } | null = null;
   let editedAt = 0;
-  /** The newest edit that can be sent. */
+  /** The newest edit that can be sent; with none `shown`, the copy on screen, to be saved again (drop). */
   let waiting: FurnitureProject | null = null;
+  /** That copy is to go over the dropped edits, which the server turned out to have. */
+  let behind = false;
+  /** The marks of edits dropped on a page opened from memory, and the version they were made on, newer than
+   *  this page's: whether a save of them landed, or still may, is known once the project is read. */
+  let inDoubt: { on: string | null; sent: string[] } | null = null;
+  /** The copy kept when edits were dropped (MebelDraft.kept), until a save lands or another copy is shown. */
+  let again: { copy: FurnitureProject; on: string | null; sent: string[] } | null = null;
   /** Edits sent without an answer, by fingerprint: any of them may be what the server holds. */
   let unanswered: string[] = [];
   /** The one being sent. */
@@ -147,6 +158,7 @@ export function createProjectSaver({ id, userId, copy, onSaved, onLeftUnsaved, s
   /** The draft the edits were restored from. */
   let restoredFrom: string | null = null;
   let open = false;
+  let left = false;
   /** The page went away with the failure on show: the person knows. */
   let leftKnowing = false;
   /** The tab is closed or in the background: it may be stopped at any moment. */
@@ -158,8 +170,9 @@ export function createProjectSaver({ id, userId, copy, onSaved, onLeftUnsaved, s
   const state = (): SaveState => {
     if (theirs) return "conflict";
     if (problem === "gone") return "gone";
+    if (!shown && !behind) return "saved";
     if (shown && !shown.valid) return "invalid";
-    return problem ?? (shown || sending ? "saving" : "saved");
+    return problem ?? "saving";
   };
   let told: SaveState = "saved";
   const tell = () => {
@@ -177,14 +190,27 @@ export function createProjectSaver({ id, userId, copy, onSaved, onLeftUnsaved, s
   /** What the server may hold without anyone else having saved (isOwnWork). */
   const known = () => [heldMark ||= fingerprint(held), ...unanswered, ...(flying ? [flying] : [])];
   const isOurs = (latest: MebelProject) => isOwnWork(latest, known());
+  const isHeld = (latest: MebelProject) => fingerprint(latest) === known()[0];
+
+  /** The copy kept (`again`), as it goes to the server and to this device. */
+  const keptCopy = ({ copy }: { copy: FurnitureProject }) => ({ name: copy.name, data: copy });
+  /** Marked as cut since, with other sizes than on the screen: a copy kept does not go over that. */
+  const cutSince = (latest: MebelProject) => !!latest.cut_at && latest.cut_at !== cutAt
+    && !(again ? sameProject(latest, keptCopy(again)) : isHeld(latest));
+  /** Nor over the dropped size typed again since in another tab: its draft is newer than the drop, or its save
+   *  has taken the copy kept off this device. */
+  const typedSince = (latest: MebelProject) => again !== null && kept && (!readMebelDraft(userId, id, writer)
+    || readMebelDrafts(userId, id).some((d) => d.editedAt > editedAt && sameProject(d, latest)));
+  const notOver = (latest: MebelProject) => cutSince(latest) || typedSince(latest);
 
   const keepDraft = () => {
-    if (!shown || !userId) return;
+    const data = shown?.project ?? again?.copy;
+    if (!data || !userId) return;
     // After the page is gone a draft is only brought up to date: a sign-out may have removed it.
-    if (!open && !readMebelDraft(userId, id, writer)) return;
+    if (left && !readMebelDraft(userId, id, writer)) return;
     kept = writeMebelDraft({
-      userId, projectId: id, name: shown.project.name, data: shown.project, baseUpdatedAt: version,
-      known: known(), editedAt, writer,
+      userId, projectId: id, name: data.name, data, baseUpdatedAt: version, editedAt, writer,
+      ...(shown || !again ? { known: known() } : { known: [fingerprint(keptCopy(again)), ...again.sent], kept: { on: again.on, cutAt } }),
     });
     if (kept) forgetRestored();
   };
@@ -192,38 +218,53 @@ export function createProjectSaver({ id, userId, copy, onSaved, onLeftUnsaved, s
     if (restoredFrom) clearMebelDraft(userId, id, restoredFrom);
     restoredFrom = null;
   };
-  const dropDraft = () => { kept = false; clearMebelDraft(userId, id, writer); forgetRestored(); };
+  const dropDraft = () => { kept = false; again = null; clearMebelDraft(userId, id, writer); forgetRestored(); };
+  /** Another copy is on the screen: the one kept is done with. */
+  const forgetKept = () => { if (again) dropDraft(); };
 
   /** The server holds `content` at `v`; an edit made since still waits. */
-  function landed(v: string | null | undefined, content: { name: string; data: FurnitureProject }, sent: FurnitureProject) {
+  function landed(v: string | null | undefined, content: Held, sent: FurnitureProject) {
     hold(v, content);
     unanswered = [];
     flying = null;
     problem = null;
     failures = 0;
     rebases = 0;
+    behind = false;
     checkedAt = Date.now();
-    if (shown?.project === sent) { shown = null; dropDraft(); } else keepDraft();
+    // A copy kept, here or by an earlier page, has nothing to go over any more: what was dropped is older.
+    // (Not when this very save is of the dropped edits, on the page they were made on.)
+    if (!handedOver) readKeptCopies(userId, id).forEach((d) => clearMebelDraft(userId, id, d.writer));
+    if (shown && shown.project !== sent) keepDraft();
+    else { shown = null; dropDraft(); }
   }
 
   /** Refused with 409. The other save may be this page's own (its answer was lost), or have changed
-   *  nothing but the version ("Kesildi"); anything else is for the person to decide. */
-  async function rebase(sent: FurnitureProject, limit: TimeLimit): Promise<void> {
+   *  nothing but the version ("Kesildi"); anything else is for the person to decide, if they have an edit
+   *  here. Returned if they have none. */
+  async function rebase(sent: FurnitureProject, limit: TimeLimit): Promise<MebelProject | null> {
     const latest = await limit.within(getMebelProject(id, { signal: limit.signal }));
     if (sameProject(latest, { name: sent.name, data: sent })) {
       if (waiting === sent) waiting = null;
       landed(latest.updated_at, latest, sent);
       onSaved(latest, sent);
-    } else if (isOurs(latest)) {
+    } else if (isOurs(latest) && (shown || handedOver || !(left || notOver(latest)))) {
       hold(latest.updated_at, latest);
       unanswered = [];
       problem = null;
+      behind = !shown;
       // Not for ever without a pause; after it, from this version again.
       if (++rebases > MAX_REBASES) { rebases = 0; throw new Error("The project's version keeps moving"); }
+    } else if (!shown && !handedOver) {
+      // Also the dropped edits, on a page left (they may be typed again by now: the next page sees to them),
+      // cut since, or typed again in another tab.
+      waiting = null;
+      return latest;
     } else {
       theirs = latest;
       keepDraft();
     }
+    return null;
   }
 
   /** The page is gone, and a sign-out since then took its edits, as the person agreed: nothing more is
@@ -248,16 +289,20 @@ export function createProjectSaver({ id, userId, copy, onSaved, onLeftUnsaved, s
   /** What an earlier page sent without an answer may be what the server holds, or land yet: not if the
    *  server has another version than the one it names. The draft is read again: that page may have sent
    *  more since it was offered. */
-  function hearOf(draft: MebelDraft) {
+  function hearOf(draft: MebelDraft): MebelDraft {
     const now = readMebelDraft(userId, id, draft.writer) ?? draft;
-    if (now.baseUpdatedAt === version) unanswered = now.known.slice(1);
+    if (now.baseUpdatedAt === version) unanswered = [...new Set([...unanswered, ...now.known.slice(1)])];
+    return now;
   }
 
-  /** The copy the page goes by, as an edit: the person chose it. */
-  function editHeld() {
-    waiting = openProject(held.name, held.data);
-    shown = { project: waiting, valid: true };
-    editedAt = Date.now();
+  /** The copy on screen is to stay, over any save of the dropped edits (`sent`, made on version `on`): it is
+   *  saved once more, as soon as it is known what the server has. It is no edit (drop). */
+  function keepCopy(content: Held, on: string | null, sent: string[]) {
+    again = { copy: openProject(content.name, content.data), on, sent: [...new Set([...(again?.sent ?? []), ...sent])] };
+    if (isNewer(on, version)) { inDoubt = { on, sent: again.sent }; keepDraft(); return; }
+    unanswered = again.sent;
+    waiting = again.copy;
+    void send();
   }
 
   function send(keepalive = false): Promise<void> {
@@ -271,6 +316,7 @@ export function createProjectSaver({ id, userId, copy, onSaved, onLeftUnsaved, s
     // stays removed: that was a sign-out in another tab, and this one may be closing for it.
     if (!kept || readMebelDraft(userId, id, writer)) keepDraft();
     const limit = timeLimit(SAVE_TIMEOUT_MS);
+    let instead: MebelProject | null = null;
     const run = (async () => {
       try {
         const saved = await limit.within(
@@ -282,7 +328,7 @@ export function createProjectSaver({ id, userId, copy, onSaved, onLeftUnsaved, s
         try {
           if (!(e instanceof MebelChangedError) || dropped()) throw e;
           flying = null; // refused: it did not land
-          await rebase(sent, limit);
+          instead = await rebase(sent, limit);
         } catch (why) {
           problem = problemOf(why);
           signedOut = why instanceof Error && why.message === "Unauthorized"; // apiClient opens /login
@@ -297,6 +343,7 @@ export function createProjectSaver({ id, userId, copy, onSaved, onLeftUnsaved, s
       }
     })().finally(() => {
       sending = null;
+      if (instead && open) onTheirs?.(instead); // a page left does not show it: it stays on its older copy
       goOn(sent);
       tell();
     });
@@ -354,7 +401,11 @@ export function createProjectSaver({ id, userId, copy, onSaved, onLeftUnsaved, s
     edited: () => shown !== null,
     keepMine() {
       if (!theirs) return;
-      if (!shown) editHeld(); // nothing was edited here: the copy to keep is the one the page shows
+      if (!shown) { // nothing was edited here: the copy to keep is the one the page shows
+        waiting ??= openProject(held.name, held.data);
+        shown = { project: waiting, valid: true };
+        editedAt = Date.now();
+      }
       hold(theirs.updated_at, theirs);
       theirs = null;
       unanswered = [];
@@ -370,6 +421,7 @@ export function createProjectSaver({ id, userId, copy, onSaved, onLeftUnsaved, s
       theirs = null;
       shown = null;
       waiting = null;
+      behind = false;
       unanswered = [];
       problem = null;
       dropDraft();
@@ -378,12 +430,38 @@ export function createProjectSaver({ id, userId, copy, onSaved, onLeftUnsaved, s
     },
     noteCopy(next) {
       if (!next.data || !isNewer(next.updated_at, version)) return false;
-      if (state() === "saved" && !sameProject(next, held)) {
+      if (inDoubt && !shown && !sending && !stuck()) {
+        const { on, sent } = inDoubt;
+        if (sent.includes(fingerprint(next)) && !notOver(next)) { // landed: the copy shown goes over them, and over nothing else
+          version = next.updated_at ?? version;
+          inDoubt = null;
+          behind = true;
+          keepCopy(held, on, sent);
+          tell();
+          return false;
+        }
         hold(next.updated_at, next);
+        if (sent.length > 0 && next.updated_at === on) keepCopy(next, on, sent); // it may land yet
+        else forgetKept();
         return true;
       }
-      // Someone else's, with edits here too: the version stays, so that the next save is refused.
-      if (isOurs(next)) {
+      const ours = isOurs(next);
+      const spared = notOver(next);
+      if (!shown && !sending && !stuck() && (spared || !(isHeld(next) || (waiting && ours)))) {
+        hold(next.updated_at, next);
+        // the copy that was to be saved again is not on the screen any more
+        waiting = null;
+        behind = false;
+        unanswered = [];
+        problem = null;
+        unschedule();
+        forgetKept();
+        return true;
+      }
+      // Someone else's, with edits here too: the version stays, so that the next save is refused. (And the
+      // one on its way will be, over a job cut at the dropped edits.)
+      if (ours && !spared) {
+        behind ||= !shown && !isHeld(next);
         hold(next.updated_at, next);
         unanswered = []; // they name an older version: none of them can land any more
       }
@@ -418,29 +496,52 @@ export function createProjectSaver({ id, userId, copy, onSaved, onLeftUnsaved, s
     },
     checkedLately: () => Date.now() - checkedAt < CHECK_HOLDS_MS,
     version: () => version,
-    // A session that ran out is on its way to the sign-in page: nothing to ask there. A conflict on a
-    // page with no edits has nothing to lose either.
-    atRisk: (closing = false) => !signedOut && !openingSignIn() && shown !== null
+    // A page sent away (the session ran out, or was ended in another tab) has nothing to ask. A conflict
+    // on a page with no edits has nothing to lose either.
+    atRisk: (closing = false) => !signedOut && !isSentAway() && shown !== null
       && (!["saving", "gone"].includes(state()) || (closing && sending !== null && waiting !== null)),
     // Looked up, not remembered: a sign-out or another tab may have removed it.
     keptOnDevice: () => kept && readMebelDraft(userId, id, writer) !== null,
     takeOver(draft) {
       restoredFrom = draft.writer;
-      hearOf(draft);
+      const { baseUpdatedAt, known: [mark = "", ...sent] } = hearOf(draft);
+      if (isNewer(baseUpdatedAt, version)) {
+        // This page opened from memory, on an older copy than theirs: it goes by theirs, known by its mark.
+        version = baseUpdatedAt;
+        heldMark = mark;
+        unanswered = sent;
+      }
       saveUnderWay(id, draft.writer)?.handOver();
     },
     drop(draft) {
-      hearOf(draft);
+      const { baseUpdatedAt: on, known: [, ...sent] } = hearOf(draft);
       dropEdits(draft);
-      if (unanswered.length === 0 || shown || stuck()) return;
-      editHeld();
-      keepDraft();
-      void send();
+      if (isNewer(version, on) || shown || stuck()) return; // (none of an older version can land any more)
+      editedAt = Date.now();
+      if (sent.length > 0) keepCopy(held, on, sent);
+      else if (isNewer(on, version)) inDoubt = { on, sent: again?.sent ?? [] };
       tell();
+    },
+    keepOn() {
+      const all = readKeptCopies(userId, id);
+      all.forEach(dropEdits);
+      const [last] = all;
+      if (!last?.kept) return null;
+      const { baseUpdatedAt, known: [, ...sent], kept: { on, cutAt: cutThen } } = last;
+      const older = isNewer(baseUpdatedAt, version); // opened from memory
+      const back = sent.includes(fingerprint(held)) && (!cutAt || cutAt === cutThen);
+      if (!older && !back && isNewer(version, on)) return null; // someone else's work, or saved since
+      if (older || back) hold(older ? baseUpdatedAt : version, { ...last, cut_at: older ? cutThen : cutAt });
+      behind = !older && back;
+      editedAt = last.editedAt; // when they were dropped
+      keepCopy(held, on, sent);
+      tell();
+      return older || back ? last : null;
     },
     start() {
       if (open) return;
       open = true;
+      left = false;
       leftKnowing = false;
       away = false;
       window.addEventListener("online", onOnline);
@@ -450,6 +551,7 @@ export function createProjectSaver({ id, userId, copy, onSaved, onLeftUnsaved, s
     stop() {
       if (!open) return;
       open = false;
+      left = true;
       leftKnowing = !["saved", "saving"].includes(state());
       window.removeEventListener("online", onOnline);
       window.removeEventListener("pagehide", onPageHide);

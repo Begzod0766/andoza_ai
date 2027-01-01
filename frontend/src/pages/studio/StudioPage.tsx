@@ -2,7 +2,7 @@ import { useDismissSwipe, MenuBackdrop } from "@/components/studio/StudioDismiss
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { currentUserId, isOfflineError, trackRoomSaved } from "./roomSaving";
 import { useRoomShare } from "./useRoomShare";
-import { saveRoomDesign } from "./saveRoomDesign";
+import { newerRoom, saveRoomDesign } from "./saveRoomDesign";
 import { useViewLockStore } from "@/store/viewLockStore";
 import { riserToSave } from "@/lib/plumbingRuns";
 import { createAutosave, roomContentChanged } from "@/lib/autosave";
@@ -15,11 +15,12 @@ import { useNoPageZoom } from "@/hooks/useNoPageZoom";
 import { ApiError } from "@/lib/api/client";
 import { RoomChangedError } from "@/lib/api/rooms";
 import {
-  clearRoomDraft, markRoomDraftConflict, readRoomDraft, shouldOfferDraft, writeRoomDraft,
+  clearRoomDraft, lastRoomEditAt, markRoomDraftConflict, readRoomDraft, shouldOfferDraft, writeRoomDraft,
   type RoomDraft, type RoomDraftPayload,
 } from "@/lib/roomDraft";
 import { RoomSyncDialogs } from "@/components/studio/RoomSyncDialogs";
 import { roomCopyStamp } from "@/lib/roomCopyStamp";
+import { saveSettled, saveUnderWay } from "@/features/mebel/savesUnderWay";
 import { NavLink, Outlet, useParams, useNavigate, useLocation } from "react-router-dom";
 import RoomSettingsSheet from "@/components/studio/RoomSettingsSheet";
 import { Ruler } from "lucide-react";
@@ -154,10 +155,8 @@ export default function StudioPage() {
   const [conflictBusy, setConflictBusy] = useState(false);
   /** Unsaved edits of this room found on the device, offered back (lib/roomDraft). */
   const [draftOffer, setDraftOffer] = useState<RoomDraft | null>(null);
-  /** Counts edits, so a save's answer can tell whether the room was edited while it was on its way. */
-  const editSeqRef = useRef(0);
   /** When the last edit was made (ms): a draft is cleared only up to the edit a save carried. */
-  const lastEditAtRef = useRef(0);
+  const lastEditAtRef = lastRoomEditAt;
   /** The page is closing (pagehide / hidden): the save goes as a keepalive request. */
   const leavingRef = useRef(false);
   /** Rooms this page opened that were deleted elsewhere (2026-11-19): never saved again, and never made again. */
@@ -314,6 +313,10 @@ export default function StudioPage() {
     }
     await saveNow();
   }
+  /** The store holds this room, in the copy this page knows. */
+  const here = () => useRoomStore.getState().roomId === roomId && !loadedAtRef.replaced;
+  /** The page is off the screen; what it began may still be on its way. */
+  const leftRef = useRef(false);
   function saveNow(): Promise<boolean> {
     if (inFlight.current) return inFlight.current;
     const p = saveOnce().finally(() => { inFlight.current = null; });
@@ -323,18 +326,20 @@ export default function StudioPage() {
   async function saveOnce(): Promise<boolean> {
     // The store still holds the room left behind (the next one has not loaded, or failed to):
     // writing it to this URL's room would overwrite that room with the other's design.
-    const held = useRoomStore.getState().roomId;
-    if (roomId && roomId !== "local" && held !== roomId) return false;
+    // Another copy of this room there is the same: this page was left, and the store has its edits no more.
+    if (!leftRef.current) loadedAtRef.follow();
+    if (roomId && roomId !== "local" && !here()) return false;
     if (deletedRef.current.has(roomId)) return true;
     // Refused once (409): nothing is sent again by itself, the person picks a copy (RoomSyncDialogs).
     if (conflictRef.current === roomId) return true;
+    // Edits left on the device wait for an answer, and this copy is without them: it does not go over what was saved of them.
+    if (roomId && !useRoomStore.getState().isDirty && readRoomDraft(currentUserId(), roomId)) return true;
     setSaveStatus('saving');
+    const startedSaves = loadedAtRef.saves;
     try {
       const s = useRoomStore.getState();
       const payload = savePayload(s);
       const { geometry: geometryPayload, state: stateBlob } = payload;
-      // An edit made after this point is not in this save: its answer must not mark it saved.
-      const startedSeq = editSeqRef.current;
       const startedEditAt = lastEditAtRef.current;
 
       // Try to update existing DB room first
@@ -349,13 +354,18 @@ export default function StudioPage() {
           const saved = base?.updated_at === expected && base.id === roomId
             ? await saveRoomDesign(base, payload, leavingRef.current)
             : await updateRoom(roomId, { ...payload, expected_updated_at: expected }, { keepalive: leavingRef.current });
-          if (useRoomStore.getState().roomId !== roomId) return true;
-          loadedAtRef.current = saved.updated_at ?? loadedAtRef.current;
+          loadedAtRef.saved(saved.updated_at, s.isDirty ? null : expected);
+          if (!here()) {
+            // Left, and another room or a new copy of this one is in the store. This one's own copy and draft know of it.
+            clearRoomDraft(currentUserId(), roomId, startedEditAt, saved.updated_at);
+            queryClient.setQueryData<Room>(["room", roomId], (kept) => (kept ? newerRoom(kept, saved) : kept));
+            return true;
+          }
           // The fetched room is the saved one now. Leaving for the estimate (its own page)
           // unmounts the studio, and the room stays fresh in the cache for minutes: coming
           // back read the copy fetched when the studio opened, loaded it over the store and
           // the next autosave wrote it back, losing every edit saved in between.
-          queryClient.setQueryData(["room", roomId], saved);
+          queryClient.setQueryData<Room>(["room", roomId], (kept) => (kept ? newerRoom(kept, saved) : saved));
           // The nav-tab price badge previews room.state as of the last save
           // — without this it'd keep showing the pre-save number for up to
           // its 30s staleTime after a save the user just watched succeed.
@@ -364,15 +374,16 @@ export default function StudioPage() {
           trackRoomSaved();
           // The card follows the saved design while the 3D view is open (lib/roomThumbnailRefresh).
           noteRoomSaved(roomId);
-          if (editSeqRef.current !== startedSeq) {
+          // An edit made since `s` was read is not in this save (made on this page, or on the room opened again).
+          if (roomContentChanged(s, useRoomStore.getState())) {
             // Edited while this save was on its way: still unsaved, and the autosave has it queued.
             // The device keeps it, on the copy this save made, until that next save is confirmed.
             keepDraftRef.current();
             setSaveStatus('saving');
             return true;
           }
-          // The draft goes up to the edit this save carried (a later one stays, for the next save).
-          clearRoomDraft(currentUserId(), roomId, startedEditAt);
+          // The draft goes, with an edit made since and undone again (one of another tab stays).
+          clearRoomDraft(currentUserId(), roomId, lastEditAtRef.current);
           useRoomStore.getState().markSaved();
           setSaveStatus('saved');
           setTimeout(savedToIdle, 2500);
@@ -419,9 +430,12 @@ export default function StudioPage() {
       return true;
     } catch (err) {
       if (err instanceof RoomChangedError) {
+        // Not somebody else's change, if this very copy was saved meanwhile by the page left a moment ago: over that, then.
+        if (here()) await saveSettled(`room:${roomId}`);
+        if (here() && loadedAtRef.saves !== startedSaves) return saveOnce();
         // Saved on another device or window since this one read it (tashqi tahlil 01). Not sent
         // again by itself: the edits stay in the store and on the device until the person picks.
-        if (useRoomStore.getState().roomId !== roomId) {
+        if (!here()) {
           // Another room is open by now: the edits are on the device, offered back in their own room.
           markRoomDraftConflict(currentUserId(), roomId);
           return true;
@@ -472,6 +486,7 @@ export default function StudioPage() {
   useEffect(() => {
     const autosave = createAutosave(() => saveNowRef.current());
     autosaveRef.current = autosave;
+    leftRef.current = false;
     // An EDIT: something a save writes changed. Not a view setting, and not
     // the store's own bookkeeping — on either of those the room saved as
     // soon as it opened, and once more after every save.
@@ -483,8 +498,8 @@ export default function StudioPage() {
     };
     const unsubscribe = useRoomStore.subscribe((st, prev) => {
       if (st.isDirty && roomContentChanged(prev, st)) {
-        editSeqRef.current += 1;
-        lastEditAtRef.current = Date.now();
+        // One after another, even in the same millisecond: a save tells by it which edits it carried.
+        lastEditAtRef.current = Math.max(Date.now(), lastEditAtRef.current + 1);
         autosave.changed();
         if (draftTimer === null) draftTimer = setTimeout(keepDraftNow, 400);
       }
@@ -510,6 +525,7 @@ export default function StudioPage() {
       window.removeEventListener('online', onOnline);
       // Leaving the studio: whatever is waiting goes now.
       autosave.flush();
+      leftRef.current = true;
       autosave.dispose();
       if (autosaveRef.current === autosave) autosaveRef.current = null;
     };
@@ -640,6 +656,18 @@ export default function StudioPage() {
   // editing the room on their own, e.g. placing a model from a link.
   const [settledRoomId, setSettledRoomId] = useState<string | null>(null);
 
+  /** Edits of this room this device never got the server to confirm: offered back when newer
+   *  than the server's copy (tashqi tahlil 02). One the server already has goes. */
+  function offerDraft(copy: Room) {
+    const uid = currentUserId();
+    const draft = readRoomDraft(uid, copy.id);
+    if (!draft) return;
+    // With a save of this room still on its way, a newer copy may be that save, and the draft holds more.
+    const kept = saveUnderWay(`room:${copy.id}`, "") ? { ...draft, conflict: true } : draft;
+    if (shouldOfferDraft(kept, copy as unknown as Parameters<typeof shouldOfferDraft>[1])) setDraftOffer(draft);
+    else clearRoomDraft(uid, copy.id);
+  }
+
   // When a saved room loads from API and has a full state blob, restore it into the store.
   useEffect(() => {
     if (!apiRoom || apiRoom.id !== roomId) return;
@@ -673,14 +701,7 @@ export default function StudioPage() {
       if (useRoomStore.getState().userFurniture.length === 0 && keepUserFurniture.length > 0) {
         useRoomStore.setState({ userFurniture: keepUserFurniture });
       }
-      // Edits of this room this device never got the server to confirm: offered back when newer
-      // than the server's copy (tashqi tahlil 02). One the server already has goes.
-      const uid = currentUserId();
-      const draft = readRoomDraft(uid, apiRoom.id);
-      if (draft) {
-        if (shouldOfferDraft(draft, apiRoom as unknown as Parameters<typeof shouldOfferDraft>[1])) setDraftOffer(draft);
-        else clearRoomDraft(uid, apiRoom.id);
-      }
+      offerDraft(apiRoom);
       return;
     }
     // The same room, fetched again (opened again, or on the tab regaining
@@ -691,6 +712,9 @@ export default function StudioPage() {
     // autosave meant a stale copy from this device could be saved straight
     // over what another device had done since.
     if (s.isDirty || inFlight.current) return;
+    if (settledRoomId !== apiRoom.id) offerDraft(apiRoom); // left without an answer, and opened again
+    // What was offered has been saved meanwhile, by the page left: nothing of it is kept on the device.
+    if (!readRoomDraft(currentUserId(), roomId)) setDraftOffer(null);
     if (apiRoom.updated_at && apiRoom.updated_at === loadedAtRef.current) return;
     if (state) loadDraftState(state);
     useRoomStore.getState().loadRoom(apiRoom);
@@ -746,8 +770,7 @@ export default function StudioPage() {
     useRoomStore.setState({ isDirty: true });
     // Saved over the server's copy now at hand: the person chose theirs over it. Offline, over the
     // copy the edits were made on — a room changed elsewhere meanwhile is refused (409) and asked.
-    loadedAtRef.current = server ? server.updated_at ?? null : d.baseUpdatedAt;
-    editSeqRef.current += 1;
+    loadedAtRef.restore(server ? server.updated_at ?? null : d.baseUpdatedAt);
     lastEditAtRef.current = d.editedAt;
     const uid = currentUserId();
     if (uid) {
@@ -767,10 +790,11 @@ export default function StudioPage() {
   /** 409, «Boshqa qurilmadagi nusxani ochish»: the server's copy replaces the edits here. */
   async function openTheirCopy() {
     if (!roomId) return;
+    loadedAtRef.follow();
     setConflictBusy(true);
     try {
       const latest = await getRoom(roomId);
-      if (useRoomStore.getState().roomId !== roomId) return; // another room is open by now
+      if (leftRef.current || !here()) return; // the edits stay, on the device and for the page opened next
       takeServerCopy(latest);
       clearRoomDraft(currentUserId(), roomId);
       conflictRef.current = null;
@@ -785,10 +809,11 @@ export default function StudioPage() {
   /** 409, «Mening nusxamni saqlash»: saved over the server's latest copy, which the person chose to. */
   async function keepMyCopy() {
     if (!roomId) return;
+    loadedAtRef.follow();
     setConflictBusy(true);
     try {
       const latest = await getRoom(roomId);
-      if (useRoomStore.getState().roomId !== roomId) return; // another room is open by now
+      if (!here()) return; // another room or copy is open by now, and the edits are offered there
       loadedAtRef.current = latest.updated_at ?? null;
       conflictRef.current = null;
       setSaveStatus('idle');

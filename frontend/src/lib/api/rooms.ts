@@ -3,7 +3,7 @@ import { saveBegan } from "@/features/mebel/savesUnderWay";
 import { invalidateApartments } from "@/lib/queryClient";
 import type { ServiceFeature } from "@/lib/serviceFeatures";
 import type { RoomType } from "@/lib/roomType";
-import { noteOwnRoomWrite } from "@/lib/roomCopyStamp";
+import { noteOwnRoomWrite, roomCopy } from "@/lib/roomCopyStamp";
 
 // ---------- Room types ----------
 
@@ -403,8 +403,9 @@ export const KEEPALIVE_MAX_BODY = 60_000;
 export async function updateRoom(
   roomId: string,
   data: UpdateRoomData,
-  /** `keepalive`: sent as the page closes (pagehide), so the request outlives it. */
-  { keepalive = false }: { keepalive?: boolean } = {},
+  /** `keepalive`: sent as the page closes (pagehide), so the request outlives it. `copy`: the copy in the
+   *  store that this write is of, when it is sent again and another may be there by now. */
+  { keepalive = false, copy = roomCopy() }: { keepalive?: boolean; copy?: ReturnType<typeof roomCopy> } = {},
 ): Promise<Room> {
   const body = JSON.stringify(data);
   const small = keepalive && new Blob([body]).size <= KEEPALIVE_MAX_BODY;
@@ -419,7 +420,7 @@ export async function updateRoom(
     const saved = await saving;
     // This tab wrote the room: the studio's copy stamp follows, or its next guarded save would be
     // refused by this tab's own write (a room-type pick, the design reset).
-    if (saved?.updated_at) noteOwnRoomWrite(roomId, saved.updated_at);
+    if (saved?.updated_at) noteOwnRoomWrite(roomId, saved.updated_at, copy);
     return saved;
   } catch (e) {
     if (e instanceof ApiError && e.status === 409) throw new RoomChangedError();

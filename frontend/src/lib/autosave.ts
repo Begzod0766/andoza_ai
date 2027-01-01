@@ -8,13 +8,16 @@
  * tried again by itself every AUTOSAVE_RETRY_MS until one succeeds; the page
  * shows the failure meanwhile. `flush()` saves at once (leaving the room).
  */
+import { saveBegan } from '@/features/mebel/savesUnderWay'
+
 export const AUTOSAVE_DELAY_MS = 2000
 export const AUTOSAVE_RETRY_MS = 30_000
 
 export interface Autosave {
   /** Something was edited. */
   changed(): void
-  /** Save now, if anything is waiting to be saved. */
+  /** Save now, if anything is waiting to be saved: right after the save in flight, if there is one, and
+   *  then even once disposed. */
   flush(): void
   /**
    * Save what is waiting, after any save in flight, and resolve once nothing is left: true when
@@ -28,12 +31,14 @@ export interface Autosave {
 export function createAutosave(
   /** Resolves true when the save succeeded. */
   save: () => Promise<boolean>,
-  { delayMs = AUTOSAVE_DELAY_MS, retryMs = AUTOSAVE_RETRY_MS } = {},
+  { delayMs = AUTOSAVE_DELAY_MS, retryMs = AUTOSAVE_RETRY_MS }: { delayMs?: number; retryMs?: number } = {},
 ): Autosave {
   let timer: ReturnType<typeof setTimeout> | null = null
   let pending = false
   let saving = false
   let disposed = false
+  /** flush() came during a save. */
+  let flushed = false
   let current: Promise<void> | null = null
   let lastOk = true
 
@@ -42,15 +47,20 @@ export function createAutosave(
 
   function run(): Promise<void> {
     timer = null
-    if (disposed || saving) return current ?? Promise.resolve()
+    if (saving) return current ?? Promise.resolve()
     pending = false
     saving = true
     current = (async () => {
       let ok = false
-      try { ok = await save() } catch { ok = false }
+      try {
+        ok = await save()
+      } catch { ok = false }
       saving = false
       current = null
       lastOk = ok
+      const next = flushed && pending
+      flushed = false
+      if (next) return run()
       if (disposed) return
       if (pending) schedule(delayMs)
       else if (!ok) { pending = true; schedule(retryMs) }
@@ -65,7 +75,8 @@ export function createAutosave(
       if (!saving) schedule(delayMs)
     },
     flush() {
-      if (disposed || !pending || saving) return
+      if (disposed || !pending) return
+      if (saving) { flushed = true; return }
       clear()
       void run()
     },
@@ -83,6 +94,8 @@ export function createAutosave(
     dispose() {
       disposed = true
       clear()
+      // A sign-out waits for what still goes: it removes the edits kept on this device (lib/useSignOut).
+      if (current) saveBegan({ projectId: 'studio', writer: '', done: current, handOver() {} })
     },
   }
 }

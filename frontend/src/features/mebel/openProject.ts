@@ -124,3 +124,11 @@ export function fingerprint(p: Copy): string {
   }
   return [a, b].map((h) => (h >>> 0).toString(16).padStart(8, "0")).join("");
 }
+
+/** Whether stamp `a` is later than `b`. Read as dates first: the server leaves out a zero fraction. */
+export function isNewer(a: string | null | undefined, b: string | null): boolean {
+  if (!a) return false;
+  if (!b) return true;
+  const by = Date.parse(a) - Date.parse(b);
+  return by > 0 || (by === 0 && a > b);
+}

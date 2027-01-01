@@ -35,6 +35,10 @@ export interface MebelDraft {
   editedAt: number;
   /** The open page that wrote it (part of the key). */
   writer: string;
+  /** Not edits, and nobody is asked about it: the copy kept when the person dropped some, until no save of
+   *  those can bring them back (ProjectSaver.drop). `known`, after the first, are the dropped ones, made on
+   *  the version `on`; `cutAt` is the kept copy's "Kesildi" mark. */
+  kept?: { on: string | null; cutAt: string | null };
 }
 
 const projectPrefix = (userId: string, projectId: string) => `${PREFIX}${userId}:${projectId}:`;
@@ -57,14 +61,20 @@ function readAll(prefix: string, userId: string): MebelDraft[] {
   }).sort((a, b) => b.editedAt - a.editedAt);
 }
 
+const readProject = (userId: string | null | undefined, projectId: string) =>
+  (userId ? readAll(projectPrefix(userId, projectId), userId) : []);
+
 /** A project's drafts on this device, the newest first. */
-export function readMebelDrafts(userId: string | null | undefined, projectId: string): MebelDraft[] {
-  return userId ? readAll(projectPrefix(userId, projectId), userId) : [];
-}
+export const readMebelDrafts = (userId: string | null | undefined, projectId: string): MebelDraft[] =>
+  readProject(userId, projectId).filter((d) => !d.kept);
+
+/** The copies kept when edits of a project were dropped (MebelDraft.kept), the newest first. */
+export const readKeptCopies = (userId: string | null | undefined, projectId: string): MebelDraft[] =>
+  readProject(userId, projectId).filter((d) => d.kept);
 
 /** The names of the account's projects with edits the server did not confirm. */
 export function unsavedMebelProjects(userId: string | null | undefined): string[] {
-  const drafts = userId ? readAll(`${PREFIX}${userId}:`, userId) : [];
+  const drafts = userId ? readAll(`${PREFIX}${userId}:`, userId).filter((d) => !d.kept) : [];
   return [...new Map(drafts.reverse().map((d) => [d.projectId, d.name])).values()];
 }
 
@@ -90,9 +100,10 @@ export function claimGuestDrafts(userId: string | null | undefined, projectIds: 
   }
 }
 
-/** The newest draft of a project; with `writer`, the one that page wrote. */
+/** The newest draft of a project; with `writer`, what that page wrote, a kept copy too. */
 export function readMebelDraft(userId: string | null | undefined, projectId: string, writer?: string): MebelDraft | null {
-  return readMebelDrafts(userId, projectId).find((d) => !writer || d.writer === writer) ?? null;
+  if (!writer) return readMebelDrafts(userId, projectId)[0] ?? null;
+  return readProject(userId, projectId).find((d) => d.writer === writer) ?? null;
 }
 
 /** False when the device would not take it (storage full, private mode). */

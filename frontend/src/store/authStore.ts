@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { persist, createJSONStorage } from 'zustand/middleware'
 import { checkSession, updateMe, type AuthUser } from '@/lib/api'
-import { dropSessionRequests } from '@/lib/api/client'
+import { dropSessionRequests, startOver } from '@/lib/api/client'
 import { applyLanguage, isLanguage, pendingLanguage, setPendingLanguage, type Language } from '@/i18n'
 import { claimRoomDrafts, clearAllRoomDrafts } from '@/lib/roomDraft'
 import { clearMebelDrafts, noteGuest } from '@/features/mebel/projectDraft'
@@ -143,9 +143,7 @@ function watchOtherTabs(told: (here: string | undefined, there: string | undefin
  */
 export const followOtherTabs = (reload: () => void = () => window.location.reload()): (() => void) =>
   watchOtherTabs((here, there) => {
-    if (!here || here === there) return
-    dropSessionRequests()
-    reload()
+    if (here && here !== there) startOver(reload)
   })
 
 /** Who this browser remembers as signed in, whichever tab wrote it. */
