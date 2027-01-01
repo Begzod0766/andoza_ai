@@ -18,6 +18,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.api.v1.deps import get_current_active_user
+from app.core.model_files import MAX_GLB_JSON_BYTES
 from app.database import get_db
 from app.main import app
 from app.models.furniture import Furniture
@@ -347,6 +348,27 @@ class TestUpload:
         _as(u, [_R(_store(u)), _R(0), _R(_store(u)), _R(0)])
         assert _upload(client, data=b"").status_code == 400
         assert _upload(client, data=GLB + b"x" * (50 * 1024 * 1024)).status_code == 413
+
+    def test_a_description_too_big_to_read_is_refused_unread(self, client):
+        # json.loads holds up every other request until it is done, and 50 MB of JSON becomes about 1.2 GB.
+        u = _user()
+        for lang, text in (("uz", "Fayl ichidagi model tavsifi (JSON) 8 MB dan oshmasligi kerak"),
+                           ("ru", "Описание модели внутри файла (JSON) не должно превышать 8 МБ")):
+            _as(u, [_R(_store(u)), _R(0)])
+            client.headers["Accept-Language"] = lang
+            with patch("app.core.model_files.json.loads") as parsed, \
+                    patch("app.routers.seller.upload_file", new=AsyncMock()) as up:
+                res = _upload(client, data=_glb({"meshes": [{}], "extras": "x" * MAX_GLB_JSON_BYTES}))
+            assert (res.status_code, res.json()["detail"]) == (413, text)
+            parsed.assert_not_called()
+            up.assert_not_awaited()
+
+    def test_a_long_description_under_the_limit_is_accepted(self, client):
+        u = _user()
+        _as(u, [_R(_store(u)), _R(0)])
+        with patch("app.routers.seller.upload_file", new=AsyncMock(return_value="furniture/x.glb")):
+            res = _upload(client, data=_glb({"meshes": [{}], "extras": "x" * (MAX_GLB_JSON_BYTES - 1000)}))
+        assert res.status_code == 201
 
     @pytest.mark.parametrize("field,value", [("category", "spaceship"), ("room_type", "garage"), ("placement", "floating"), ("styles", "barokko")])
     def test_unknown_choices_are_422(self, client, field, value):
