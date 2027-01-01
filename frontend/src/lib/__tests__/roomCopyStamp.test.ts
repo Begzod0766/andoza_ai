@@ -55,4 +55,25 @@ describe('roomCopyStamp tells one copy of a room from another', () => {
     left.saved(T1)
     expect([left.replaced, back.saves]).toEqual([true, 1])
   })
+
+  it('a save with nothing edited in it, sent over the version the new copy was taken of, is that copy\'s too', () => {
+    const left = opened('A', T0)
+    opened('B', T0)
+    const back = opened('A', T0)
+    left.saved(T1, T0)
+    expect([back.current, back.saves]).toEqual([T1, 1])
+    opened('B', T0)
+    const later = opened('A', T2)
+    left.saved(T1, T0)
+    expect([later.current, later.saves]).toEqual([T2, 0])
+  })
+
+  it('an answer that comes after a later one does not take the copy back', () => {
+    const page = opened('A', T0)
+    page.saved(T2)
+    page.saved(T1)
+    expect(page.current).toBe(T2)
+    noteOwnRoomWrite('A', T1)
+    expect(page.current).toBe(T2)
+  })
 })

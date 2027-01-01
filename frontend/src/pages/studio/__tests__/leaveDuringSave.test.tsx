@@ -5,10 +5,10 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { createMemoryRouter, RouterProvider } from 'react-router-dom'
+import { createMemoryRouter, RouterProvider, useOutletContext } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { AUTOSAVE_DELAY_MS } from '@/lib/autosave'
-import { readRoomDraft } from '@/lib/roomDraft'
+import { lastRoomEditAt, readRoomDraft } from '@/lib/roomDraft'
 import { useSignOut } from '@/lib/useSignOut'
 import { useAuthStore, type AuthUser } from '@/store/authStore'
 import { useRoomStore } from '@/store/roomStore'
@@ -63,6 +63,13 @@ const Home = () => {
   const { signOut } = useSignOut()
   return <button onClick={() => void signOut()}>Chiqish</button>
 }
+/** The 3D page. It asks for a save by itself too, with nothing edited: the room's place in the plan
+ *  (useLayoutPosBackfill). */
+let saveAsked: () => Promise<void>
+const Scene = () => {
+  saveAsked = useOutletContext<{ onSave: () => Promise<void> }>().onSave
+  return <p>scene</p>
+}
 let router: ReturnType<typeof createMemoryRouter>
 let queryClient: QueryClient
 /** The other device saves the room. */
@@ -102,9 +109,10 @@ beforeEach(async () => {
   takes = [1600]
   back = 0
   kept = []
+  lastRoomEditAt.current = 0
   vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => answer(String(url), init)))
   router = createMemoryRouter([
-    { path: '/studio/:roomId', element: <StudioPage />, children: [{ index: true, element: <p>scene</p> }] },
+    { path: '/studio/:roomId', element: <StudioPage />, children: [{ index: true, element: <Scene /> }] },
     { path: '/projects', element: <Home /> },
     { path: '/login', element: <p>kirish</p> },
   ], { initialEntries: ['/studio/A'] })
@@ -214,8 +222,38 @@ describe('the studio is left while a save is out, with another edit behind it', 
   })
 })
 
+it('a save asked for with nothing edited is sent', async () => {
+  takes = [100]
+  await act(async () => { void saveAsked() })
+  await tick(1000)
+  expect(patches.map((p) => p.status)).toEqual([200])
+  expect(screen.getByText(/Saqlandi/)).toBeInTheDocument()
+})
+
 // The check of PR #705 (studio-705-1, -2, -3). A opened again after another room starts from the copy in
 // memory, without the edits of the page left; the save sent after leaving reads the store.
+it('the answer to an earlier save, coming after a later one, does not bring the older copy back', async () => {
+  takes = [100]
+  await act(async () => { void saveAsked() })
+  await tick(1000)
+  back = 9000
+  await act(async () => { void saveAsked() })
+  await tick(500)
+  back = 0
+  await go('/projects')
+  await go('/studio/A')
+  await tick(100)
+  await paint({ waterInlet: true })
+  await tick(4000)
+  expect(room.state.designState).toMatchObject({ waterInlet: true })
+  await tick(8000)
+  expect(design()).toMatchObject({ waterInlet: true })
+  await paint({ ventFan: false })
+  await tick(5000)
+  expect(room.state.designState).toMatchObject({ waterInlet: true, ventFan: false })
+  expect(screen.queryByRole('dialog')).toBeNull()
+})
+
 describe('the room is opened again, after another one, while the first save is still out', () => {
   const both = { payload: { state: { designState: { waterInlet: true, ventFan: false } } } }
   const throughB = async (meanwhile = () => {}) => {
@@ -369,6 +407,73 @@ describe('the room is opened again, after another one, while the first save is s
     expect(patches).toMatchObject([{ status: 200, design: { waterInlet: true } }])
     expect(readRoomDraft('u1', 'A')).toMatchObject(both)
     expect(screen.getByText('Tiklash')).toBeInTheDocument()
+  })
+
+  it.each([['before', 100], ['after', 10_000]])('a save asked for with nothing edited, %s the first one lands, does not take the edits offered with it', async (_, after) => {
+    takes = [3000, 100]
+    await throughB()
+    await tick(after)
+    await act(async () => { void saveAsked() })
+    await tick(20_000)
+    expect(patches).toMatchObject([{ status: 200, design: { waterInlet: true } }])
+    expect(readRoomDraft('u1', 'A')).toMatchObject(both)
+    expect(screen.queryByText(/^Saqlanmoqda/)).toBeNull()
+    expect(screen.getByText('Tiklash')).toBeInTheDocument()
+  })
+
+  it.each([
+    ['the edit is sent after the first save landed', 3000, 0],
+    ['the edit is sent before', 6000, 0],
+    ['the first answer comes late', 1000, 4000],
+  ])('the first save had no edit in it: an edit made on the room opened again is no other device\'s change (%s)', async (_, to, from) => {
+    takes = [to, 100]
+    back = from
+    await act(async () => { void saveAsked() })
+    await tick(100)
+    await go('/projects')
+    await go('/studio/B')
+    await vi.waitFor(() => expect(useRoomStore.getState().roomId).toBe('B'))
+    await go('/studio/A')
+    await vi.waitFor(() => expect(useRoomStore.getState().roomId).toBe('A'))
+    await tick(100)
+    await paint({ ventFan: false })
+    await tick(30_000)
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(room.state.designState).toMatchObject({ ventFan: false })
+    expect(readRoomDraft('u1', 'A')).toBeNull()
+    expect(useRoomStore.getState().isDirty).toBe(false)
+  })
+
+  it('an edit made in the same millisecond the first save was sent is offered too', async () => {
+    takes = [3000, 100]
+    await act(async () => {
+      useRoomStore.getState().setDesignState({ waterInlet: true })
+      void saveAsked()
+      useRoomStore.getState().setDesignState({ ventFan: false })
+    })
+    await tick(500)
+    await go('/projects')
+    await go('/studio/B')
+    await vi.waitFor(() => expect(useRoomStore.getState().roomId).toBe('B'))
+    await tick(10_000)
+    expect(patches).toMatchObject([{ status: 200, design: { waterInlet: true } }])
+    expect(readRoomDraft('u1', 'A')).toMatchObject(both)
+  })
+
+  it('the edit is offered only until its save lands', async () => {
+    takes = [5000]
+    await paint({ waterInlet: true })
+    await tick(AUTOSAVE_DELAY_MS + 50)
+    await go('/projects')
+    await go('/studio/B')
+    await vi.waitFor(() => expect(useRoomStore.getState().roomId).toBe('B'))
+    await go('/studio/A')
+    await tick(500)
+    expect(screen.getByText('Tiklash')).toBeInTheDocument()
+    await tick(10_000)
+    expect(design()).toMatchObject({ waterInlet: true })
+    expect(readRoomDraft('u1', 'A')).toBeNull()
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 
   it('another room opened during the second save: its answer is known to its own room', async () => {

@@ -1,22 +1,26 @@
 /**
  * One room at random on the real studio page (the check of PR #705): edits, the studio left and opened again,
  * directly or after another room, with its saves still on their way, slow and lost requests, answers that come
- * long after the server took the save, the tab hidden, another device's saves, and the questions answered at any
- * moment. Whatever the order, once it is quiet again and the last question is answered:
+ * long after the server took the save, the tab hidden, another device's saves, saves the app asks for by itself, and
+ * the questions answered at any moment. Whatever the order, once it is quiet again and the last question is answered:
  *
  * 1. every edit the person did not drop is on the server, and so is every change of the other device they did not
- *    choose to replace. (One the server never had is not offered back when another device saved after it:
- *    shouldOfferDraft in lib/roomDraft);
+ *    choose to replace. (One the server never had is not offered back when another device saved after it, or a
+ *    save of this page whose answer was lost: shouldOfferDraft in lib/roomDraft);
  * 2. the page shows what the server holds, and nothing is left unsaved or kept on the device;
  * 3. "changed on another device" is never asked about the person's own edits (a lost answer and dropped edits
  *    aside, after which the page cannot tell).
  *
+ * Known, about once in 20,000: "open the other device's copy" pressed, the studio left before it loaded, opened
+ * again and edited at once: the copy replaces that edit.
+ *
  * More of them by hand: `VITE_ROOM_RUNS=2000 npx vitest run leaveAndReturn.random`, from a seed on with
  * VITE_ROOM_SEED. A failure names its seed.
  */
+import { useEffect } from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { createMemoryRouter, RouterProvider } from 'react-router-dom'
+import { createMemoryRouter, RouterProvider, useOutletContext } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { readRoomDraft } from '@/lib/roomDraft'
 import { useAuthStore, type AuthUser } from '@/store/authStore'
@@ -109,7 +113,8 @@ async function run(seed: number) {
     await sleep(good ? 20 : pick([20, 300, 4000]))
     if (luck < 0.14) {
       say(`${id} save [${sent}] answer lost`)
-      if (ok) unsure = true
+      // For all the page knows another device saved then: an edit made before it may not be offered back (1).
+      if (ok) { unsure = true; theirsAt = Date.now() }
       throw new TypeError('Failed to fetch')
     }
     return ok ? json(200, said) : json(409, { detail: 'changed' })
@@ -119,8 +124,18 @@ async function run(seed: number) {
   act(() => useRoomStore.getState().resetRoom())
   useAuthStore.setState({ user: { id: 'u1' } as AuthUser, isAuthenticated: true })
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 300_000 } } })
+  /** The 3D page asks for a save by itself too, with nothing edited (useLayoutPosBackfill), as do the room list
+   *  and the AI builder at any moment. */
+  let save = async () => {}
+  const Scene = () => {
+    const { onSave, roomReady } = useOutletContext<{ onSave: () => Promise<void>; roomReady: boolean }>()
+    save = onSave
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per opening, as there
+    useEffect(() => { if (roomReady && rnd() < 0.3) { say('a save asked for on opening'); void onSave() } }, [roomReady])
+    return <p>scene</p>
+  }
   const router = createMemoryRouter([
-    { path: '/studio/:roomId', element: <StudioPage />, children: [{ index: true, element: <p>scene</p> }] },
+    { path: '/studio/:roomId', element: <StudioPage />, children: [{ index: true, element: <Scene /> }] },
     { path: '/projects', element: <p>loyihalar</p> },
   ], { initialEntries: ['/studio/A'] })
   const page = render(<QueryClientProvider client={queryClient}><RouterProvider router={router} /></QueryClientProvider>)
@@ -180,6 +195,9 @@ async function run(seed: number) {
     } else if (what < 0.92) {
       say('hidden')
       act(() => { window.dispatchEvent(new Event('pagehide')) })
+    } else if (screen.queryByText('scene')) {
+      say('a save asked for')
+      await act(async () => { void save() })
     }
     await tick(pick([0, 100, 500, 1500, 2500, 4500]))
   }

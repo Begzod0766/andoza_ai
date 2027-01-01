@@ -328,8 +328,8 @@ export default function StudioPage() {
     if (deletedRef.current.has(roomId)) return true;
     // Refused once (409): nothing is sent again by itself, the person picks a copy (RoomSyncDialogs).
     if (conflictRef.current === roomId) return true;
-    // Nothing is unsaved here (a page left a moment ago saved it), and an edit left on the device stays there.
-    if (roomId && roomId !== "local" && !useRoomStore.getState().isDirty) { setSaveStatus('idle'); return true; }
+    // Edits left on the device wait for an answer, and this copy is without them: it does not go over what was saved of them.
+    if (roomId && !useRoomStore.getState().isDirty && readRoomDraft(currentUserId(), roomId)) return true;
     setSaveStatus('saving');
     const startedSaves = loadedAtRef.saves;
     try {
@@ -350,7 +350,7 @@ export default function StudioPage() {
           const saved = base?.updated_at === expected && base.id === roomId
             ? await saveRoomDesign(base, payload, leavingRef.current)
             : await updateRoom(roomId, { ...payload, expected_updated_at: expected }, { keepalive: leavingRef.current });
-          loadedAtRef.saved(saved.updated_at);
+          loadedAtRef.saved(saved.updated_at, s.isDirty ? null : expected);
           if (!here()) {
             // Left, and another room or a new copy of this one is in the store. This one's own copy and draft know of it.
             clearRoomDraft(currentUserId(), roomId, startedEditAt, saved.updated_at);
@@ -361,7 +361,7 @@ export default function StudioPage() {
           // unmounts the studio, and the room stays fresh in the cache for minutes: coming
           // back read the copy fetched when the studio opened, loaded it over the store and
           // the next autosave wrote it back, losing every edit saved in between.
-          queryClient.setQueryData(["room", roomId], saved);
+          queryClient.setQueryData<Room>(["room", roomId], (kept) => (kept ? newerRoom(kept, saved) : saved));
           // The nav-tab price badge previews room.state as of the last save
           // — without this it'd keep showing the pre-save number for up to
           // its 30s staleTime after a save the user just watched succeed.
@@ -493,7 +493,8 @@ export default function StudioPage() {
     };
     const unsubscribe = useRoomStore.subscribe((st, prev) => {
       if (st.isDirty && roomContentChanged(prev, st)) {
-        lastEditAtRef.current = Date.now();
+        // One after another, even in the same millisecond: a save tells by it which edits it carried.
+        lastEditAtRef.current = Math.max(Date.now(), lastEditAtRef.current + 1);
         autosave.changed();
         if (draftTimer === null) draftTimer = setTimeout(keepDraftNow, 400);
       }
@@ -706,6 +707,8 @@ export default function StudioPage() {
     // over what another device had done since.
     if (s.isDirty || inFlight.current) return;
     if (settledRoomId !== apiRoom.id) offerDraft(apiRoom); // left without an answer, and opened again
+    // What was offered has been saved meanwhile, by the page left: nothing of it is kept on the device.
+    if (!readRoomDraft(currentUserId(), roomId)) setDraftOffer(null);
     if (apiRoom.updated_at && apiRoom.updated_at === loadedAtRef.current) return;
     if (state) loadDraftState(state);
     useRoomStore.getState().loadRoom(apiRoom);

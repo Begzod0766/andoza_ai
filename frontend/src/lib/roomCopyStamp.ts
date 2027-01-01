@@ -17,6 +17,8 @@ interface Copy {
   restored?: boolean
 }
 let last: Copy | null = null
+/** Answers may come out of order: a copy is never taken back to an earlier save. */
+const later = (a: string, b: string) => (Date.parse(a) > Date.parse(b) ? a : b)
 
 export interface RoomCopyStamp {
   /** Set when the store takes a copy: another one from then on. */
@@ -24,8 +26,9 @@ export interface RoomCopyStamp {
   /** The store took another copy since this page's. */
   readonly replaced: boolean
   readonly saves: number
-  /** The store's copy was saved, and is the server's as of `at`. */
-  saved(at: string | null | undefined): void
+  /** The store's copy was saved, and is the server's as of `at`. With nothing edited in it (`over`: the
+   *  version it was sent over), the same goes for another copy taken of that version since. */
+  saved(at: string | null | undefined, over?: string | null): void
   /** The edits left on this device are the store's again, on the server's copy of `at`. */
   restore(at: string | null): void
 }
@@ -41,10 +44,10 @@ export function roomCopyStamp(roomId: string | undefined): RoomCopyStamp {
     set current(at) { take(at) },
     get replaced() { return held() !== mine },
     get saves() { return held()?.saves ?? 0 },
-    saved(at) {
+    saved(at, over) {
       const copy = held()
-      if (!at || !copy || !(copy === mine || copy.restored)) return
-      copy.at = at
+      if (!at || !copy || !(copy === mine || copy.restored || copy.at === over)) return
+      copy.at = later(copy.at, at)
       copy.saves += 1
     },
     restore(at) { take(at, true) },
@@ -61,5 +64,5 @@ export const roomCopy = () => last
  * began on another copy of this room.
  */
 export function noteOwnRoomWrite(roomId: string, at: string, copy = last): void {
-  if (last?.id === roomId && (last === copy || last.restored)) last.at = at
+  if (last?.id === roomId && (last === copy || last.restored)) last.at = later(last.at, at)
 }
