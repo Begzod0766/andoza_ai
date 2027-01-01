@@ -80,6 +80,9 @@ async function errorOf(response: Response): Promise<ApiError> {
 
 let toSignIn = false;
 let startingOver = false;
+let staying: ReturnType<typeof setTimeout> | undefined;
+/** A page still here so long after its reload began was told to stay (the studio asks about its own edits). */
+const STAYED_AFTER_MS = 5000;
 /** True while the page is being sent away: to /login for a session that ran out (Chrome asks "Leave site?"
  *  inside that very assignment), or to start over (`startOver`). A page has nothing to ask then. */
 export const isSentAway = () => toSignIn || startingOver;
@@ -143,6 +146,8 @@ export function startOver(reload: () => void): void {
   startingOver = true;
   dropSessionRequests();
   reload();
+  clearTimeout(staying);
+  staying = setTimeout(() => { startingOver = false; }, STAYED_AFTER_MS);
 }
 
 export async function apiClient<T>(

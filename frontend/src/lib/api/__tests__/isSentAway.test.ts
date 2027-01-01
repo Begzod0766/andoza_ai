@@ -28,3 +28,19 @@ it("says so from before the requests of a page that starts over are given up, un
   expect(heard).toEqual([true, true]);
   expect(isSentAway()).toBe(true);
 });
+
+// studio-705-4 of the check of PR #705: another page's own question (the studio's) was answered "stay".
+it("no longer says so once the page has plainly stayed, counted from the last try", () => {
+  vi.useFakeTimers();
+  try {
+    startOver(() => {});
+    vi.advanceTimersByTime(4000);
+    startOver(() => {});
+    vi.advanceTimersByTime(4000);
+    expect(isSentAway()).toBe(true);
+    vi.advanceTimersByTime(1100);
+    expect(isSentAway()).toBe(false);
+  } finally {
+    vi.useRealTimers();
+  }
+});

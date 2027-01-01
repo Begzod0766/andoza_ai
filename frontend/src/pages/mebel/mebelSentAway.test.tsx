@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { act } from '@testing-library/react'
 import { followOtherTabs } from '@/store/authStore'
-import { open, server, setUp, setWidth, tearDown, tick } from './mebelTestApp'
+import { dialogs, go, open, server, setUp, setWidth, t, tearDown, tick } from './mebelTestApp'
 
 vi.mock('@/features/mebel/three/CabinetView', () => ({ CabinetView: () => <div /> }))
 
@@ -45,4 +45,18 @@ it('a page sent away by a sign-out in another tab does not ask to stay', async (
   await tick(10)
   expect(reloads).toBe(1)
   expect(asksToClose()).toBe(false)
+})
+
+// studio-705-4 of the check of PR #705: the reload is a question of the studio's, answered "stay".
+it('a page that was to start over and stayed asks about unsaved edits again', async () => {
+  await signedOutElsewhere()
+  expect(reloads).toBe(1)
+  await tick(10_000)
+  open()
+  await setWidth(701)
+  server.offline = true
+  await tick(1100)
+  expect(asksToClose()).toBe(true)
+  await go('/mebel')
+  expect(dialogs()[0]).toHaveTextContent(t('mebel.sync.leave_go'))
 })
