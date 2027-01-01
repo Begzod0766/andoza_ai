@@ -11,9 +11,9 @@ import { queryClient } from '@/lib/queryClient'
 import { useAuthStore, type AuthUser } from '@/store/authStore'
 import { useRoomStore, type UserFurnitureEntry } from '@/store/roomStore'
 
-const db = vi.hoisted(() => ({ files: new Map<string, ArrayBuffer>() }))
+const db = vi.hoisted(() => ({ files: new Map<string, ArrayBuffer>(), read: Promise.resolve() }))
 vi.mock('@/lib/modelDb', () => ({
-  getModelFromDb: vi.fn(async (id: string) => db.files.get(id)),
+  getModelFromDb: vi.fn(async (id: string) => { const file = db.files.get(id); await db.read; return file }),
   saveModelToDb: vi.fn(async (id: string, data: ArrayBuffer) => { db.files.set(id, data) }),
   deleteModelFromDb: vi.fn(async (id: string) => { db.files.delete(id) }),
   arrayBufferToBlobUrl: (b: ArrayBuffer) => `blob:${new TextDecoder().decode(b)}`,
@@ -52,6 +52,7 @@ const focus = async () => { act(() => { window.dispatchEvent(new Event('focus'))
 beforeEach(() => {
   localStorage.clear()
   db.files.clear()
+  db.read = Promise.resolve()
   queryClient.clear()
   queryClient.setDefaultOptions({ queries: { staleTime: 300_000, retry: false } })
   useRoomStore.getState().resetRoom()
@@ -278,5 +279,63 @@ describe('the files', () => {
     mount()
     await waitFor(() => expect(shelf().map((e) => e.modelPath)).toEqual(['blob:on the device', 'blob:bytes of https://files/b.glb']))
     expect(db.files.has('b')).toBe(true)
+  })
+})
+
+describe('a made piece changed on /mebel', () => {
+  const V1 = made('m', { version: 1, size_w_m: 1, url: 'https://files/m-1.glb' })
+  const V2 = made('m', { version: 2, size_w_m: 2, url: 'https://files/m-2.glb' })
+  const piece = () => { const e = shelf().find((x) => x.id === 'm'); return e && [e.version, e.sizeM.w, e.modelPath] }
+  const first = [1, 1, 'blob:glTF https://files/m-1.glb'], second = [2, 2, 'blob:glTF https://files/m-2.glb']
+  beforeEach(() => {
+    files = (url) => new Response(`glTF ${url}`)
+    vi.stubGlobal('URL', Object.assign(URL, { revokeObjectURL: () => {} }))
+    server.u1 = [V1]
+    signIn('u1')
+  })
+
+  it('is here in its new version when the person comes back, without a reload', async () => {
+    mount()
+    mount()
+    await waitFor(() => expect(piece()).toEqual(first))
+    server.u1 = [V2]
+    await focus()
+    expect(piece()).toEqual(second)
+    expect(vi.mocked(fetch).mock.calls.filter(([u]) => String(u).includes('m-2'))).toHaveLength(1)
+  })
+
+  it('stays as it was while its new file cannot be had, and is asked for again each time', async () => {
+    mount()
+    await waitFor(() => expect(piece()).toEqual(first))
+    server.u1 = [V2]
+    files = () => new Response('no', { status: 404 })
+    await focus()
+    expect(piece()).toEqual(first)
+    files = (url) => new Response(`glTF ${url}`)
+    await focus() // the list answers the very same as last time
+    expect(piece()).toEqual(second)
+  })
+
+  it('is not put back by the old file, read from the device later than the new one came', async () => {
+    db.files.set('m:v1', new TextEncoder().encode('old bytes').buffer)
+    let read = () => {}
+    db.read = new Promise<void>((r) => { read = r })
+    useRoomStore.setState({ userFurniture: [local('m', { serverId: 'm', blobId: 'm:v1', modelPath: '', mebelPart: 'floor', version: 1 })], shelfOwner: 'u1' })
+    server.u1 = [V2]
+    mount()
+    await waitFor(() => expect(piece()).toEqual(second))
+    read()
+    await settle()
+    expect(piece()).toEqual(second)
+  })
+
+  it('whose first file could not be had is asked for again when the person comes back', async () => {
+    files = () => Promise.reject(new TypeError('Failed to fetch'))
+    mount()
+    await settle()
+    expect(piece()).toEqual([1, 1, ''])
+    files = (url) => new Response(`glTF ${url}`)
+    await focus()
+    expect(piece()).toEqual(first)
   })
 })

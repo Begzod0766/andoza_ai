@@ -4,6 +4,7 @@ import { useAuthStore } from '@/store/authStore'
 import { useRoomStore } from '@/store/roomStore'
 import { getModelFromDb, saveModelToDb, arrayBufferToBlobUrl } from '@/lib/modelDb'
 import { listUserModels } from '@/lib/api'
+import { refreshMade } from '@/lib/refreshMade'
 import { mergeShelf, USER_MODELS_KEY } from '@/lib/userShelf'
 
 // The hook is mounted more than once (StudioPage and DesignPanel), so this guard lives at module
@@ -67,11 +68,13 @@ export function useRestoreUserModels() {
     if (!rows) { s.setShelf({ userFurniture: shelf, emptyMade, shelfOwner: userId }); return }
     const merged = mergeShelf(shelf, rows, emptyMade)
     s.setShelf({ userFurniture: merged.shelf, emptyMade: merged.empty, shelfOwner: userId })
+    if (merged.stale.length > 0) void refreshMade(merged.stale)
   }, [userId, shelfOwner, rows, dataUpdatedAt])
 
   // Reactive: room switches can reload userFurniture entries with empty
   // modelPath (blob URLs never survive persistence) — restore whenever any
-  // entry is missing its live URL, not only on first mount.
+  // entry is missing its live URL, not only on first mount. And whenever the
+  // list has been read: a file that could not be had (offline) is asked for again.
   useEffect(() => {
     for (const entry of userFurniture) {
       if (entry.modelPath) continue  // already live
@@ -92,9 +95,12 @@ export function useRestoreUserModels() {
             }
           }
           if (!buffer) return
+          // A newer version may have taken its place meanwhile (lib/refreshMade): these are the old bytes.
+          const now = useRoomStore.getState().userFurniture.find((e) => e.id === entry.id)
+          if (!now || now.modelPath || now.blobId !== entry.blobId) return
           setUserFurniturePath(entry.id, arrayBufferToBlobUrl(buffer))
         })
         .finally(() => restoreInFlight.delete(entry.blobId))
     }
-  }, [userFurniture, setUserFurniturePath])
+  }, [userFurniture, setUserFurniturePath, dataUpdatedAt])
 }

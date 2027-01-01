@@ -33,8 +33,8 @@ export function madeWords(row: UserModelOut) {
   }
 }
 
-/** A row nobody here has seen. `modelPath` is filled by the hook, from the device or `remoteUrl`. */
-function newEntry(row: UserModelOut): UserFurnitureEntry {
+/** The entry of a row nobody here has seen. `modelPath` is for the caller, or the hook, to fill. */
+export function entryOf(row: UserModelOut): UserFurnitureEntry {
   return {
     id: row.id,
     name: row.name,
@@ -90,7 +90,7 @@ export function mergeShelf(
 
     if (row.mebel_part) {
       if (row.is_empty) { take(i); empty.push(row.id) }
-      else if (i < 0) shelf.push(newEntry(row))
+      else if (i < 0) shelf.push(entryOf(row))
       else if (shelf[i].version !== madeVersion(row)) stale.push(row)
       else shelf[i] = withWords(shelf[i], madeWords(row))
       continue
@@ -107,7 +107,7 @@ export function mergeShelf(
     // fetch the whole GLB again on every load.
     const lost = at((e) => !e.serverId && !isMade(e) && e.name === row.name)
     if (lost >= 0) shelf[lost] = { ...shelf[lost], serverId: row.id, remoteUrl: row.url }
-    else shelf.push(newEntry(row))
+    else shelf.push(entryOf(row))
   }
 
   const named = new Set(rows.map((r) => r.id))
