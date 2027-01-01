@@ -21,6 +21,7 @@ from starlette.datastructures import Headers
 from app.config import settings
 from app.database import _run_after_commit_hooks
 from app.models.apartment import Apartment
+from app.models.furniture import Furniture
 from app.models.furniture_project import FurnitureProject
 from app.models.room import Room
 from app.models.user import User
@@ -417,7 +418,7 @@ async def test_someone_elses_made_piece_is_not_read_for_a_room(world):
 
 # --- the shared room -----------------------------------------------------------------------------
 
-async def test_the_shared_room_has_neither_the_made_nor_the_uploaded_piece(world, monkeypatch):
+async def test_the_shared_room_has_only_the_shops_piece(world, monkeypatch):
     Session, user, project_id, stamp = world
     await _put(Session, user, project_id, stamp, [_piece("floor", name="Pol", price_uzs=5_100_001)])
     async with Session() as db:
@@ -427,7 +428,11 @@ async def test_the_shared_room_has_neither_the_made_nor_the_uploaded_piece(world
     own = [row.id for row in (await _rows(Session, user)).values()]
     assert len(own) == 2
     shop, token = uuid.uuid4(), uuid.uuid4().hex
-    room_id = await _room_with(Session, user, own[0], shop, own[1])
+    async with Session() as db:
+        db.add(Furniture(id=shop, category="divan", name_uz="Divan", price_uzs=4_200_000, is_active=False))
+        await db.commit()
+    # Also the id of a row that was deleted, and one that only a browser knew.
+    room_id = await _room_with(Session, user, own[0], shop, own[1], uuid.uuid4(), "V1StGXR8_Z5jdHi6B-myT")
 
     async def no_limit(*args):
         return None
@@ -435,9 +440,14 @@ async def test_the_shared_room_has_neither_the_made_nor_the_uploaded_piece(world
     monkeypatch.setattr(room_share, "get_redis", lambda: None)
     monkeypatch.setattr(room_share, "_get_client_ip", lambda request: "test")
     monkeypatch.setattr(room_share, "_enforce_rate_limit", no_limit)
-    async with Session() as db:
-        (await db.get(Room, room_id)).share_token = token
-        await db.commit()
-        shared = await room_share.get_public_room(token, _request(), db)
+    try:
+        async with Session() as db:
+            (await db.get(Room, room_id)).share_token = token
+            await db.commit()
+            shared = await room_share.get_public_room(token, _request(), db)
+    finally:
+        async with Session() as db:
+            await db.execute(delete(Furniture).where(Furniture.id == shop))
+            await db.commit()
     assert [item["furniture_id"] for item in shared.state["furniture"]] == [str(shop)]
     assert "unitPriceUzs" not in shared.model_dump_json()
