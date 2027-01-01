@@ -2095,6 +2095,8 @@
       "pick_material": "Devor uchun material tanlang.",
       "texture_pricing": "Narx aniqlanmoqda — AI orqali taxminiy narx so'ralmoqda.",
       "furniture_approx": "Narx taxminiy — bu jihoz uchun aniq narx bazada yo'q.",
+      "made_price_partial": "Narx to'liq emas: mebel loyihasida ba'zi narxlar kiritilmagan.",
+      "made_price_missing": "Narx kiritilmagan: mebel loyihasida narxlarni kiriting.",
       "light_approx": "Narx taxminiy — bu chiroq turi uchun aniq narx bazada yo'q.",
       "galtel_approx": "Taxminiy narx — galtel do'kondan tanlanmagan, bozordagi o'rtacha 2 m polosa narxi olindi.",
       "cable_measured": "Kabel uzunligi joylashtirilgan elektr sxemasi bo'yicha o'lchangan.",

@@ -288,3 +288,38 @@ async def test_cleanup_goes_past_one_batch(pg, cleanup_on, monkeypatch):
     async with Session() as db:
         left = (await db.execute(select(func.count()).select_from(User).where(User.id.in_(ids)))).scalar_one()
         assert left == 0
+
+
+async def test_merge_keeps_every_made_piece_with_its_id_and_its_link(pg):
+    """Furniture built in /mebel: the target's identical ordinary model does not replace the guest's
+    made piece, and the target's identical made piece is no copy of the guest's ordinary model."""
+    conn, Session = pg
+    file = dict(content_type="model/gltf-binary", size_bytes=1)
+    async with Session() as db:
+        guest, target = _u(is_guest=True), _u(username=f"t{uuid.uuid4().hex[:8]}")
+        db.add_all([guest, target])
+        await db.flush()
+        theirs, ours = (FurnitureProject(user_id=u.id, name="Oshxona", data={}) for u in (guest, target))
+        db.add_all([theirs, ours])
+        await db.flush()
+        rows = {
+            "guest floor": UserModel(user_id=guest.id, sha256="a" * 64, mebel_project_id=theirs.id, mebel_part="floor", **file),
+            "guest wall": UserModel(user_id=guest.id, sha256="b" * 64, mebel_project_id=theirs.id, mebel_part="wall", **file),
+            "guest upload": UserModel(user_id=guest.id, sha256="c" * 64, **file),
+            "target upload": UserModel(user_id=target.id, sha256="a" * 64, **file),
+            "target floor": UserModel(user_id=target.id, sha256="c" * 64, mebel_project_id=ours.id, mebel_part="floor", **file),
+            "target wall": UserModel(user_id=target.id, sha256="b" * 64, mebel_project_id=ours.id, mebel_part="wall", **file),
+        }
+        for name, row in rows.items():
+            row.name, row.storage_key = name, f"m/{name}.glb"
+        db.add_all(rows.values())
+        await db.flush()
+        before = {name: (row.id, row.mebel_project_id, row.mebel_part) for name, row in rows.items()}
+
+        assert await merge_guest_into(db, guest.id, target) is not None
+
+        kept = (await db.execute(
+            select(UserModel.name, UserModel.id, UserModel.mebel_project_id, UserModel.mebel_part)
+            .where(UserModel.user_id == target.id)
+        )).all()
+        assert {name: tuple(rest) for name, *rest in kept} == before

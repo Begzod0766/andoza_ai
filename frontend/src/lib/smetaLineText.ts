@@ -480,7 +480,7 @@ export function localizeFormula(formula: string, t: TFunction): string {
 /** Every sentence the estimate's warnings are built from (smeta.py, smeta_ai.py). */
 const WARNING_KEYS = [
   "norm_missing", "stand_in", "pick_for_exact", "paint_fallback", "pick_paint",
-  "wallpaper_missing", "pick_material", "texture_pricing", "furniture_approx", "light_approx",
+  "wallpaper_missing", "pick_material", "texture_pricing", "furniture_approx", "made_price_partial", "made_price_missing", "light_approx",
   "galtel_approx", "cable_measured", "cable_points", "cable_guess", "confirm_electrician",
   "ceiling_board", "ceiling_frame", "ceiling_strip", "ai_price", "plumbing_norm", "fittings_norm", "wall_tile_norm", "tile_norm",
   "extras_norm", "fan_cable_len", "stretch_ceiling",
