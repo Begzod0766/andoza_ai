@@ -1,22 +1,40 @@
 import { useTranslation } from "react-i18next";
 import type { BomLine, NestResult } from "@/features/mebel/engine";
 import { bomLabel, formatExact, formatMm, formatMoney, sheetsText } from "./format";
+import { unpricedLines } from "./summary";
 
-/** Materials, hardware and services with their price; a line nobody priced
- *  says "unpriced" and stays out of the total. */
+/** Whether the workshop's price book is here to price by. */
+export type PricesState = "ready" | "loading" | "failed";
+
+/** Materials, hardware and services with their price; a line nobody priced says "unpriced" and stays
+ *  out of the total, which tells how many it leaves out. Without the price book no price is shown. */
 export function BomPanel({
-  bom, total, hasUnpriced, nesting, materialName,
+  bom, total, nesting, materialName, prices = "ready", onReloadPrices,
 }: {
   bom: BomLine[]
   total: number | null
-  hasUnpriced: boolean
   nesting: NestResult[]
   materialName(id: string | null): string | null
+  prices?: PricesState
+  /** Not on paper. */
+  onReloadPrices?(): void
 }) {
   const { t } = useTranslation();
+  const ready = prices === "ready";
+  const unpriced = ready ? unpricedLines(bom) : 0;
+  const money = (n: number | null) => (ready ? formatMoney(n) : "—");
+  const missing = (n: number | null) => (ready && n == null ? "text-warn" : "");
   return (
     <div className="flex flex-col gap-3">
-      <ul className="flex flex-wrap gap-2 text-xs text-ink-muted">
+      {prices === "loading" && <p data-testid="prices-missing" aria-live="polite" className="break-after-avoid text-sm text-ink-muted">{t("mebel.sync.prices_loading")}</p>}
+      {prices === "failed" && (
+        <p data-testid="prices-missing" role="alert" className="break-after-avoid rounded-xl bg-red-500/10 px-3 py-2 text-sm text-red-500">
+          {t("mebel.sync.prices_failed")}{" "}
+          {onReloadPrices && <button type="button" onClick={onReloadPrices} className="font-semibold underline">{t("mebel.retry")}</button>}
+        </p>
+      )}
+      {/* on paper the table keeps with the line that says why it has no prices */}
+      <ul className={`flex flex-wrap gap-2 text-xs text-ink-muted ${ready ? "" : "break-after-avoid"}`}>
         {nesting.map((n) => (
           <li key={`${n.material}|${n.materialId}|${n.thickness}`} className="rounded-full bg-card-soft px-3 py-1">
             {materialName(n.materialId) ?? t(`mebel.material.${n.material}`)} {formatMm(n.thickness)} {t("mebel.mm")}:{" "}
@@ -40,19 +58,21 @@ export function BomPanel({
               <td className="px-2 py-2 text-right tabular-nums">
                 {formatExact(l.qty)} {t(`mebel.unit.${l.unit}`)}
               </td>
-              <td className={`px-2 py-2 text-right tabular-nums ${l.unitPrice == null ? "text-warn" : ""}`}>
-                {l.unit === "percent" ? "" : formatMoney(l.unitPrice)}
+              <td className={`px-2 py-2 text-right tabular-nums ${missing(l.unitPrice)}`}>
+                {l.unit === "percent" ? "" : money(l.unitPrice)}
               </td>
-              <td className={`px-2 py-2 text-right font-medium tabular-nums ${l.total == null ? "text-warn" : ""}`}>
-                {formatMoney(l.total)}
+              <td className={`px-2 py-2 text-right font-medium tabular-nums ${missing(l.total)}`}>
+                {money(l.total)}
               </td>
             </tr>
           ))}
         </tbody>
         <tfoot>
           <tr className="border-t-2 border-line">
-            <td className="px-2 py-3 font-bold" colSpan={3}>{t(hasUnpriced ? "mebel.total_unpriced" : "mebel.total")}</td>
-            <td className="px-2 py-3 text-right font-bold tabular-nums">{formatMoney(total)}</td>
+            <td className="px-2 py-3 font-bold" colSpan={3}>
+              {unpriced > 0 ? t("mebel.total_unpriced", { count: unpriced }) : t("mebel.total")}
+            </td>
+            <td className="px-2 py-3 text-right font-bold tabular-nums">{money(total)}</td>
           </tr>
         </tfoot>
       </table>

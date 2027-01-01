@@ -1,9 +1,12 @@
-import type { FurnitureProject } from "@/features/mebel/engine";
+import type { FurnitureProject, NestResult } from "@/features/mebel/engine";
 
-interface Row { id: string; name: string; data: FurnitureProject; updated_at: string; cut_at: string | null; cut_rules: number | null }
-type Body = { name: string; data: FurnitureProject; expected_updated_at?: string; rules?: number };
+interface Row { id: string; name: string; data: FurnitureProject; updated_at: string; cut_at: string | null; cut_rules: number | null; cut_layout: NestResult[] | null }
+type Body = { name: string; data: FurnitureProject; expected_updated_at?: string; rules?: number; layout?: NestResult[]; used?: string[]; produced?: object[] };
 type Answer = Response | undefined | void;
 
+/** JSONB: the keys come back in another order. */
+const turn = (v: unknown): unknown => Array.isArray(v) ? v.map(turn)
+  : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).reverse().map(([k, x]) => [k, turn(x)])) : v;
 const json = (status: number, body: unknown) =>
   new Response(status === 204 ? null : JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 
@@ -14,7 +17,9 @@ const json = (status: number, body: unknown) =>
  */
 export class FakeMebelServer {
   rows = new Map<string, Row>();
-  offcuts: unknown[] = [];
+  offcuts: { id: string }[] = [];
+  /** Past the server's limit: the job is marked cut without its layout. */
+  layoutTooLarge = false;
   priceBook: Record<string, unknown> = {};
   /** "METHOD /path", in order. */
   calls: string[] = [];
@@ -37,15 +42,16 @@ export class FakeMebelServer {
   private stamp() { this.clock += 1000; return new Date(this.clock).toISOString(); }
 
   add(id: string, data: FurnitureProject) {
-    this.rows.set(id, { id, name: data.name, data: this.stored(data), updated_at: this.stamp(), cut_at: null, cut_rules: null });
+    this.rows.set(id, { id, name: data.name, data: this.stored(data), updated_at: this.stamp(), cut_at: null, cut_rules: null, cut_layout: null });
   }
 
   /** "Kesildi" as the server takes it. A page from before the rules had numbers names none, and what it
    *  did not know of is dropped (routers/mebel.py, _cut_by). */
-  cut(id: string, rules?: number) {
+  cut(id: string, rules?: number, layout?: NestResult[]) {
     const row = this.rows.get(id)!;
     row.updated_at = row.cut_at = this.stamp();
     row.cut_rules = rules ?? null;
+    row.cut_layout = layout && !this.layoutTooLarge ? turn(layout) as NestResult[] : null;
     if (rules !== undefined) return;
     delete (row.data.defaults as Partial<FurnitureProject["defaults"]>).drawerGrain;
     for (const c of row.data.cabinets) delete c.hinge;
@@ -68,10 +74,8 @@ export class FakeMebelServer {
   width(id: string) { return this.rows.get(id)!.data.cabinets[0].width; }
   okPuts() { return this.puts.filter((p) => p.status === 200); }
 
-  /** JSONB: the keys come back in another order, and free parts are always there. */
+  /** As JSONB, and free parts are always there. */
   private stored(data: FurnitureProject): FurnitureProject {
-    const turn = (v: unknown): unknown => Array.isArray(v) ? v.map(turn)
-      : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).reverse().map(([k, x]) => [k, turn(x)])) : v;
     return turn({ ...(JSON.parse(JSON.stringify(data)) as FurnitureProject), freeParts: data.freeParts ?? [] }) as FurnitureProject;
   }
 
@@ -89,7 +93,12 @@ export class FakeMebelServer {
       if (one[2] === "/workshop-link") { this.links.add(row.id); return json(200, { token: "tok" }); }
       const stale = body.expected_updated_at !== undefined && body.expected_updated_at !== row.updated_at;
       if (one[2] && (row.cut_at || stale)) return json(409, { detail: row.cut_at ? "Loyiha allaqachon kesilgan" : "Loyiha boshqa joyda o'zgartirilgan." });
-      if (one[2]) { this.cut(row.id, body.rules); return json(200, this.out(row)); }
+      if (one[2]) {
+        this.cut(row.id, body.rules, body.layout);
+        const { used = [], produced = [] } = body;
+        this.offcuts = [...this.offcuts.filter((o) => !used.includes(o.id)), ...produced.map((o, i) => ({ ...o, id: `${row.id}-${i}` }))];
+        return json(200, this.out(row));
+      }
       if (method === "GET") return json(200, this.out(row));
       if (method === "DELETE") { this.rows.delete(row.id); return json(204, null); }
       this.puts.push({ id: row.id, body, status: stale ? 409 : 200, keepalive });

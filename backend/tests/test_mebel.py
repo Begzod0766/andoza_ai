@@ -36,6 +36,8 @@ class _Result:
     def scalar_one_or_none(self):
         return self._one
 
+    scalar_one = scalar_one_or_none
+
     def scalars(self):
         return self
 
@@ -192,14 +194,16 @@ def test_price_book_get_empty_then_put(client):
     r = client.get("/api/v1/mebel/price-book")
     assert r.status_code == 200 and r.json() == {}
 
-    db = _db(_Result())
-    _as(user, db)
     # banding by the band's thickness: any the page asks a price for is kept, 0.8 mm (added later) too
     body = {"materials": {"m1": 520000}, "cutPerSheet": 40000, "markupPercent": 30,
-            "bandingPerMeter": {"0.4": 1500, "0.8": 2000, "1": None, "2": 3000}}
+            "bandingPerMeter": {"0.4": 1500, "0.8": 2000, "1": None, "2": 3000},
+            "bandPerMeter": {"0.4": 900, "0.8": None, "1": None, "2": 2500}}
+    db = _db(_Result(one=body))
+    _as(user, db)
     r = client.put("/api/v1/mebel/price-book", json={"data": body})
     assert r.status_code == 200, r.text
     assert r.json() == body
+    assert db.execute.await_args.args[0].compile().params["data"] == body
 
 
 def test_price_book_put_is_one_upsert(client):
@@ -208,9 +212,9 @@ def test_price_book_put_is_one_upsert(client):
     from sqlalchemy.dialects import postgresql
 
     user = _user()
-    db = _db(_Result())
+    db = _db(_Result(one={"markupPercent": 30, "bandPerMeter": {"2": 2500}}))
     _as(user, db)
-    client.put("/api/v1/mebel/price-book", json={"data": {"markupPercent": 30}})
+    r = client.put("/api/v1/mebel/price-book", json={"data": {"markupPercent": 30}})
 
     db.add.assert_not_called()
     assert db.execute.await_count == 1
@@ -218,6 +222,10 @@ def test_price_book_put_is_one_upsert(client):
     sql = str(stmt.compile(dialect=postgresql.dialect()))
     assert sql.startswith("INSERT INTO price_books")
     assert "ON CONFLICT (user_id) DO UPDATE" in sql
+    # a page opened before the band had its own price sends none: the stored one stays, and is answered
+    # (what the statement does is in test_mebel_save_guard_pg.py)
+    assert "CASE WHEN" in sql and "RETURNING price_books.data" in sql
+    assert r.json()["bandPerMeter"] == {"2": 2500}
     params = stmt.compile(dialect=postgresql.dialect()).params
     assert params["user_id"] == user.id and params["data"]["markupPercent"] == 30
 

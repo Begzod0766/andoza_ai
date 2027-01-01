@@ -42,6 +42,8 @@ export function errorMessage(err: unknown): string {
   try {
     const detail = JSON.parse(raw)?.detail;
     if (typeof detail === "string") return detail;
+    // the server's checks refused what was sent (422): a list of fields, nothing a person can read
+    if (Array.isArray(detail)) return i18n.t("errors.refused");
   } catch {
     /* not JSON — show it as it came */
   }

@@ -1,7 +1,7 @@
 import { ApiError, apiClient } from "./client";
 import { KEEPALIVE_MAX_BODY } from "./rooms";
 import { EMPTY_PRICE_BOOK } from "@/features/mebel/engine";
-import type { FurnitureProject, PriceBook } from "@/features/mebel/engine";
+import type { FurnitureProject, NestResult, PriceBook } from "@/features/mebel/engine";
 
 /** The /mebel mini-app's storage: projects and the workshop's price book. */
 export interface MebelProjectSummary {
@@ -24,6 +24,8 @@ export interface MebelProject {
   cut_at?: string | null;
   /** The workshop rules it was cut by (engine/rules/workshop.ts); none on a job cut before they had numbers. */
   cut_rules?: number | null;
+  /** The layout it was sawn by; none on a job cut before it was kept, or when it was too large to keep. */
+  cut_layout?: NestResult[] | null;
   /** A workshop link exists: printed labels' QR codes open the project without an account. */
   has_workshop_link?: boolean;
 }
@@ -103,6 +105,7 @@ export async function getPriceBook(): Promise<PriceBook> {
     ...saved,
     bandingPerMeter: { ...EMPTY_PRICE_BOOK.bandingPerMeter, ...saved.bandingPerMeter },
     hardware: { ...EMPTY_PRICE_BOOK.hardware, ...saved.hardware },
+    bandPerMeter: { ...EMPTY_PRICE_BOOK.bandPerMeter!, ...saved.bandPerMeter },
   };
 }
 
@@ -148,10 +151,11 @@ export async function deleteOffcut(id: string): Promise<void> {
 }
 
 /** "Kesildi": the store offcuts the layout used leave, the offcuts it leaves arrive, and the project
- *  keeps to the `rules` it was drawn by. Refused (409) when it is no longer the version the layout was
- *  made from. */
+ *  keeps to the `rules` it was drawn by and the `layout` it was sawn by. Refused (409) when it is no
+ *  longer the version the layout was made from. */
 export function cutMebelProject(
-  id: string, { expectedUpdatedAt, ...moved }: { used: string[]; produced: OffcutIn[]; rules: number; expectedUpdatedAt?: string | null },
+  id: string,
+  { expectedUpdatedAt, ...moved }: { used: string[]; produced: OffcutIn[]; rules: number; layout: NestResult[]; expectedUpdatedAt?: string | null },
 ): Promise<MebelProject> {
   const body = JSON.stringify({ ...moved, ...(expectedUpdatedAt ? { expected_updated_at: expectedUpdatedAt } : {}) });
   return apiClient<MebelProject>(`/mebel/projects/${encodeURIComponent(id)}/cut`, { method: "POST", body });

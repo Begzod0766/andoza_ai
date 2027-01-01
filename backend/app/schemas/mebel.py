@@ -7,13 +7,14 @@ is the frontend's to evolve, so unknown fields are kept as they are.
 """
 from __future__ import annotations
 
+import json
 import math
 import uuid
 from datetime import datetime
 from decimal import Decimal
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 MAX_CABINETS = 30
 
@@ -199,9 +200,17 @@ class ProjectData(BaseModel):
 CUT_RULES = "cutRules"
 
 
-def split_cut_rules(data: dict) -> tuple[dict, int | None]:
-    """A stored project's JSON as the page knows it, and the number of the rules it was cut by."""
-    return {k: v for k, v in data.items() if k != CUT_RULES}, data.get(CUT_RULES)
+# Beside them, the layout the job was sawn by (NestResult[] in frontend/src/features/mebel/engine/model.ts).
+CUT_LAYOUT = "cutLayout"
+# The largest project the editor takes gives about 0.4 MB.
+MAX_CUT_LAYOUT_BYTES = 1_000_000
+
+
+def split_cut(data: dict) -> tuple[dict, dict]:
+    """A stored project's JSON as the page knows it, and what is kept beside it of its "Kesildi": the
+    rules and the layout it was cut by, those that are there."""
+    kept = {k: data[k] for k in (CUT_RULES, CUT_LAYOUT) if data.get(k) is not None}
+    return {k: v for k, v in data.items() if k not in (CUT_RULES, CUT_LAYOUT)}, kept
 
 
 class ProjectIn(BaseModel):
@@ -231,14 +240,15 @@ class ProjectSummary(BaseModel):
         data = get("data")
         if not isinstance(data, dict):
             return value
-        skip = ("cabinets", "free_parts", "has_workshop_link", "cut_rules")
+        skip = ("cabinets", "free_parts", "has_workshop_link", "cut_rules", "cut_layout")
         fields = {k: get(k) for k in cls.model_fields if k not in skip and get(k) is not None}
         out = {**fields, "cabinets": len(data.get("cabinets") or []), "free_parts": len(data.get("freeParts") or [])}
         if "has_workshop_link" in cls.model_fields:
             # The editor only needs to know a link exists; the token itself comes from POST …/workshop-link
             out["has_workshop_link"] = bool(get("workshop_token"))
         if "cut_rules" in cls.model_fields:
-            out["data"], out["cut_rules"] = split_cut_rules(data)
+            out["data"], kept = split_cut(data)
+            out["cut_rules"], out["cut_layout"] = kept.get(CUT_RULES), kept.get(CUT_LAYOUT)
         return out
 
 
@@ -249,6 +259,8 @@ class ProjectOut(ProjectSummary):
     has_workshop_link: bool = False
     # None on a cut job: cut before the rules had numbers, or from a page opened before that
     cut_rules: int | None = None
+    # None on a cut job: cut before the layout was kept, by a page that sends none, or too large to keep
+    cut_layout: list[dict] | None = None
 
 
 class WorkshopLinkOut(BaseModel):
@@ -276,8 +288,9 @@ class OffcutIn(BaseModel):
     material_id: str | None = Field(default=None, alias="materialId", max_length=64)
     # to 0.1 mm: HDF is sold in 2.5 mm too
     thickness: Decimal = Field(ge=1, le=50, max_digits=3, decimal_places=1)
-    length: int = Field(ge=200, le=5000)
-    width: int = Field(ge=200, le=5000)
+    # as long as a sheet can be
+    length: int = Field(ge=200, le=10000)
+    width: int = Field(ge=200, le=10000)
 
 
 class OffcutOut(BaseModel):
@@ -301,6 +314,25 @@ class CutIn(BaseModel):
     expected_updated_at: datetime | None = None
     # The number of the rules the page drew the job by. Absent (a page opened before this): the old ones.
     rules: int | None = Field(default=None, ge=1, le=1000)
+    # The layout on the page, to go on showing what was sawn. One that cannot be kept is left out: the
+    # job is cut all the same.
+    layout: list[dict[str, Any]] | None = None
+
+    @field_validator("layout", mode="before")
+    @classmethod
+    def _layout_that_can_be_kept(cls, value):
+        if not isinstance(value, list) or not value or not all(isinstance(board, dict) for board in value):
+            return None
+        try:
+            _check_finite(value)
+            size = len(json.dumps(value, separators=(",", ":")))
+        except (ValueError, RecursionError):
+            return None
+        return value if size <= MAX_CUT_LAYOUT_BYTES else None
+
+
+# The band's own price per metre, in a price book since 2027-01.
+BAND_PRICES = "bandPerMeter"
 
 
 class PriceBookData(BaseModel):

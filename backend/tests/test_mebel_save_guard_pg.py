@@ -4,6 +4,8 @@ for how the database is found; skipped without one).
 - Two saves that both read the same updated_at: only one may win.
 - What is not an edit (making or revoking the workshop link for label QR codes) must not move
   updated_at, or the page's next save is refused by its own print.
+- What "Kesildi" keeps (its rules, its layout) stays through any save, and the list does not read it.
+- A page that knows of no band prices does not wipe them from the price book.
 - A guest with only furniture work is not an "empty" guest (audit 2026-12-31, server-3)."""
 from __future__ import annotations
 
@@ -22,7 +24,7 @@ from app.models.mebel_offcut import MebelOffcut
 from app.models.price_book import PriceBook
 from app.models.user import User
 from app.routers import mebel
-from app.schemas.mebel import CutIn, ProjectIn
+from app.schemas.mebel import CutIn, PriceBookIn, ProjectIn, ProjectSummary
 from app.tasks.maintenance import stale_guests_query
 from tests.test_mebel import _data
 from tests.test_rooms_patch_race_pg import _url
@@ -182,6 +184,44 @@ async def test_a_save_during_kesildi_keeps_the_rules_it_was_cut_by(world):
     _, saved = await asyncio.wait_for(asyncio.gather(kesildi(), _save(world, "Eski sahifadan", None, wait=cut)), timeout=20)
     row = await _stored(Session, project_id)
     assert (saved, row.name, row.cut_at is not None, row.data["cutRules"]) == ("ok", "Eski sahifadan", True, 2)
+
+
+async def test_the_sawn_layout_stays_through_a_save_and_out_of_the_list(world):
+    Session, user, project_id, _ = world
+    layout = [{"material": "board", "materialId": None, "thickness": 18, "sheets": [{"stockId": "s", "placements": []}]}]
+    async with Session() as db:
+        await mebel.cut_project(project_id, CutIn(rules=2, layout=layout), user, db)
+        await db.commit()
+    assert await _save(world, "Eski sahifadan", None) == "ok"
+    row = await _stored(Session, project_id)
+    assert (row.name, row.data["cutRules"], row.data["cutLayout"]) == ("Eski sahifadan", 2, layout)
+    async with Session() as db:
+        [listed] = await mebel.list_projects(user, db)
+    assert listed.data == {k: v for k, v in row.data.items() if k != "cutLayout"}
+    summary = ProjectSummary.model_validate(listed)
+    assert (summary.id, summary.name, summary.updated_at, summary.cut_at) == (row.id, row.name, row.updated_at, row.cut_at)
+    assert summary.cabinets == len(_data()["cabinets"])
+
+
+async def test_a_price_book_saved_by_an_older_page_keeps_the_band_prices(world):
+    Session, user, _, _ = world
+
+    async def put(data):
+        async with Session() as db:
+            answered = await mebel.put_price_book(PriceBookIn(data=data), user, db)
+            await db.commit()
+        async with Session() as db:
+            assert await mebel.get_price_book(user, db) == answered
+        return answered
+
+    bands = {"0.4": 900, "0.8": None, "1": None, "2": 2500}
+    # the first save, by a page of either kind
+    assert await put({"markupPercent": 10}) == {"markupPercent": 10}
+    assert await put({"markupPercent": 15}) == {"markupPercent": 15}
+    assert await put({"markupPercent": 20, "bandPerMeter": bands}) == {"markupPercent": 20, "bandPerMeter": bands}
+    assert await put({"markupPercent": 30, "cutPerSheet": 1}) == {"markupPercent": 30, "cutPerSheet": 1, "bandPerMeter": bands}
+    # one that knows them can clear them
+    assert (await put({"markupPercent": 30, "bandPerMeter": {"2": None}}))["bandPerMeter"] == {"2": None}
 
 
 # --- the guest cleanup -------------------------------------------------------------------------

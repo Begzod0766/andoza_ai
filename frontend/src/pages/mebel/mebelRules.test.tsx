@@ -198,7 +198,7 @@ describe('"Kesildi"', () => {
     }
     await tick(100)
     await waitFor(() => expect(copy).toBeDefined())
-    expect(JSON.stringify(copy)).not.toMatch(/cut_?rules/i)
+    expect(JSON.stringify(copy)).not.toMatch(/cut_?(rules|layout)/i)
     await go('/mebel/nusxa')
     expect(await sizes()).toContain('538')
   })
