@@ -38,13 +38,15 @@ export function useRoomTypeChange(roomId?: string | null, onPicked?: () => void)
     onPicked?.()
     if (!roomId || roomId === 'local') return
     try {
-      const saved = await saveRoomType(roomId, next, queryClient)
-      if (!saved) return
-      // The store may have taken the server's copy meanwhile, with the type from before.
-      if (useRoomStore.getState().roomId === roomId) setRoomType(next)
+      const answer = await saveRoomType(roomId, next, queryClient)
+      if (!answer) return
+      const { saved, later } = answer
       // The room's own copy is the answer. Read again instead, it could come with a later version (the picture for the
       // room's card) that the store, with edits in it, does not take: the next save would not know it for its own.
-      queryClient?.setQueryData<Room>(['room', roomId], (kept) => kept && newerRoom(kept, saved))
+      const copy = queryClient?.setQueryData<Room>(['room', roomId], (kept) => kept && newerRoom(kept, saved)) ?? saved
+      // The store may have taken the server's copy meanwhile, with the type from before. A type picked later is the
+      // page's until it is saved; of two saved, the one the server has.
+      if (!later && useRoomStore.getState().roomId === roomId) setRoomType(copy.updated_at === saved.updated_at ? next : copy.room_type ?? null)
       // The apartment's room list (the AI "all rooms" list reads it).
       void queryClient?.invalidateQueries({ queryKey: ['apt-rooms'] })
     } catch {

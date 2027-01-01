@@ -21,6 +21,7 @@ from sqlalchemy import select
 from app.api.v1.deps import CurrentUser, DbSession
 from app.core.storage import absolute_media_url, upload_file
 from app.models.furniture import Furniture
+from app.models.room import Room
 from app.models.room_state import RoomState
 from app.routers.rooms import _get_owned_room
 from app.services.llm import BudgetExceededError
@@ -48,6 +49,14 @@ async def _lock_fresh(room, db) -> None:
     """Re-read the room under a row lock before rewriting room_scan: every writer replaces the whole
     JSON, so a key another request wrote meanwhile (review_done, finish_review_done, glb_path) is kept."""
     await db.refresh(room, with_for_update=True)
+
+
+def _answered(room: Room, scan: dict) -> None:
+    """Keeps an answer of the scan sheet. It is not an edit of the design, so updated_at is written back as it was, as
+    with the card's picture and the share link: moved, it made the studio's next guarded save (expected_updated_at)
+    refuse the room it had just answered about."""
+    room.room_scan = scan
+    room.updated_at = Room.updated_at
 
 
 class ReviewBody(BaseModel):
@@ -102,7 +111,7 @@ async def room_scan_review(room_id: UUID, body: ReviewBody, current_user: Curren
     if not room.room_scan:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Skan topilmadi")
     await _lock_fresh(room, db)
-    room.room_scan = {**room.room_scan, "review_done": True}
+    _answered(room, {**room.room_scan, "review_done": True})
 
     stage = None
     if body.imported:
@@ -302,7 +311,7 @@ async def room_scan_finish_review(room_id: UUID, current_user: CurrentUser, db: 
     if not room.room_scan:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Skan topilmadi")
     await _lock_fresh(room, db)
-    room.room_scan = {**room.room_scan, "finish_review_done": True}
+    _answered(room, {**room.room_scan, "finish_review_done": True})
     await db.flush()
     return {"finish_review_done": True}
 
@@ -330,6 +339,6 @@ async def room_scan_check_answer(room_id: UUID, body: CheckAnswerBody, current_u
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Javob noto'g'ri")
     except LookupError:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Tekshiruv topilmadi")
-    room.room_scan = scan
+    _answered(room, scan)
     await db.flush()
     return {"checks": scan.get("checks") or [], "finish_analysis": scan.get("finish_analysis")}

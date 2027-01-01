@@ -51,9 +51,9 @@ const json = (status: number, body: unknown) =>
 const wait = (ms: number) => new Promise((r) => { setTimeout(r, ms) })
 const next = (times: number[]) => (times.length > 1 ? times.shift()! : times[0])
 const WRITTEN = ['name', 'room_type', 'ceiling_h', 'geometry', 'surfaces', 'state']
-/** The server's row after a write of `data`; with nothing it knows in it, the row stays as it was. */
+/** The server's row after a write of `data`; with nothing new in it, the row stays as it was. */
 const write = (data: Record<string, unknown>) => {
-  const known = Object.fromEntries(Object.entries(data).filter(([k]) => WRITTEN.includes(k)))
+  const known = Object.fromEntries(Object.entries(data).filter(([k, v]) => WRITTEN.includes(k) && JSON.stringify(v) !== JSON.stringify(room[k])))
   if (Object.keys(known).length > 0) room = { ...room, ...known, updated_at: new Date((clock += 1000)).toISOString() }
 }
 const answer = async (url: string, init: RequestInit = {}): Promise<Response> => {
@@ -73,7 +73,7 @@ const answer = async (url: string, init: RequestInit = {}): Promise<Response> =>
 
 const SOFA = { furniture_id: 'sofa', x: 1000, y: 1000, rotation: 0 }
 /** Another device saves the room with a piece of its own. */
-const elsewhere = () => write({ state: { ...room.state, furniture: [{ ...SOFA, id: 'theirs' }] } })
+const elsewhere = () => write({ state: { ...room.state, furniture: [{ ...SOFA, id: 'theirs', x: clock % 3000 }] } })
 /** The card's picture, sent by this page after a save: the version moves, and nothing of the design does. */
 const thumbnail = () => { room = { ...room, thumbnail_url: `/t/${clock}.jpg`, updated_at: new Date((clock += 1000)).toISOString() } }
 const onServer = () => room.state.furniture.map((f) => f.id)
@@ -262,6 +262,53 @@ describe('one device: a type picked is never a reason to ask', () => {
     await tick(AUTOSAVE_DELAY_MS + 1000)
     saved('oshxona')
     expect(patches.map((p) => p.status)).toEqual([200, 200, 200])
+  })
+
+  // 715A-1 of the check of PR #715: the first answer put its type back over the later pick.
+  it('picked twice, the second time before the first is answered: the page has the last type all along, and edits after it are saved', async () => {
+    await open('Azizaniki')
+    takes = [300]
+    back = [300]
+    pick('oshxona')
+    await tick(400)
+    pick('yotoqxona')
+    const seen = new Set<unknown>()
+    const cached = new Set<unknown>() // the first answer is the server's copy all the same
+    for (let i = 0; i < 40; i++) {
+      await tick(100)
+      seen.add(useRoomStore.getState().roomType)
+      cached.add(queryClient.getQueryData<ServerRoom>(['room', 'A'])?.room_type)
+    }
+    expect([...seen]).toEqual(['yotoqxona'])
+    expect([...cached]).toEqual(['mehmonxona', 'oshxona', 'yotoqxona'])
+    expect(room.room_type).toBe('yotoqxona')
+    edit()
+    await tick(AUTOSAVE_DELAY_MS + 1500)
+    expect([asked(), useRoomStore.getState().isDirty, room.state.designState?.waterInlet]).toEqual([null, false, useRoomStore.getState().designState.waterInlet])
+  })
+
+  it('the same, and the first is answered after the second: the last type stays', async () => {
+    await open('Azizaniki')
+    back = [7000, 50]
+    pick('oshxona')
+    await tick(500)
+    pick('yotoqxona')
+    await tick(10_000)
+    expect([useRoomStore.getState().roomType, room.room_type, asked()]).toEqual(['yotoqxona', 'yotoqxona', null])
+  })
+
+  it.each([
+    ['first', [0]],
+    ['last', [1500, 0]],
+  ])('picked, and the one before picked back, which gets there first and is answered %s: the page has what the server has', async (_order, answers) => {
+    await open('Azizaniki')
+    takes = [500, 50]
+    back = [...answers]
+    pick('oshxona')
+    await tick(100)
+    pick('mehmonxona') // what the server has already: the version does not move, and the first one is not refused
+    await tick(4000)
+    expect([room.room_type, useRoomStore.getState().roomType, asked()]).toEqual(['oshxona', 'oshxona', null])
   })
 
   it('after a save whose picture for the room\'s card moved the version; the undo history stays', async () => {

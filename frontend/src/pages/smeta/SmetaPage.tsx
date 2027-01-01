@@ -1,7 +1,7 @@
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useToast } from "@/components/ui/Toast";
 import { useParams, Link, useNavigate } from "react-router-dom";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createEstimate, previewEstimate, getEstimatePDF, getRoom } from "@/lib/api";
 import { intlLocale } from "@/i18n";
 import { formatUZS, formatUSDFromUZS } from "@/lib/utils";
@@ -23,6 +23,7 @@ import { useCompactStudio } from "@/lib/compactStudio";
 import { track } from "@/lib/track";
 import { useAppThemeAttribute } from "@/hooks/useAppThemeAttribute";
 import { requestRegistration, useGuestGate } from "@/lib/guestGate";
+import { sinceRead } from "@/pages/studio/saveRoomDesign";
 
 function downloadBlob(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
@@ -189,9 +190,11 @@ export default function SmetaPage({ onClose }: { onClose?: () => void } = {}) {
     return () => observer.disconnect();
   }, [estimate]);
 
+  const queryClient = useQueryClient();
   const { data: room } = useQuery({
     queryKey: ["room", roomId],
-    queryFn: () => getRoom(roomId!),
+    // The studio's copy too: an edit saved while this read was on its way was put back to the one before it.
+    queryFn: async () => sinceRead(queryClient, await getRoom(roomId!)),
     enabled: !!roomId,
   });
   const floorNoteKind = floorNote(room, estimate?.lines);
