@@ -23,6 +23,11 @@ def shoelace(vertices: list[tuple[float, float]]) -> float:
     return abs(area) / 2.0
 
 
+# Openings that fill their wall to the millimetre add up to a hair more than it
+# in floats (0.8 x 2.7 + 2.0 x 2.7 against 2.8 x 2.7). A square millimetre.
+_AREA_SLACK_M2 = 1e-6
+
+
 def compute_metrics(geometry: RoomGeometry, ceiling_h: float) -> dict:
     """Compute derived metrics for an N-wall room geometry.
 
@@ -54,7 +59,7 @@ def compute_metrics(geometry: RoomGeometry, ceiling_h: float) -> dict:
     for wall in walls:
         wall_area = wall.length * ceiling_h
         element_area = sum(el.width * el.height for el in wall.elements)
-        if element_area > wall_area:
+        if element_area > wall_area + _AREA_SLACK_M2:
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                 detail="Devor elementlari devor maydonidan oshib ketmoqda",
