@@ -70,8 +70,10 @@ export default function IsometricPage() {
 
   // ── API sync (debounced) ────────────────────────────────────────────────────
   const mutation = useMutation({
+    // `copy: false`: the server keeps no `design_state`, and answers with whatever version it has (see
+    // DiscardDesignMenuItem). The autosave is what saves the walls and the floor.
     mutationFn: (data: { design_state: Record<string, unknown> }) =>
-      updateRoom(room.id, data),
+      updateRoom(room.id, data, { copy: false }),
   })
 
   const syncTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null)

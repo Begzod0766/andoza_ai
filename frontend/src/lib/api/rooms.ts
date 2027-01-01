@@ -1,5 +1,5 @@
 import { ApiError, apiClient } from "./client";
-import { saveBegan } from "@/features/mebel/savesUnderWay";
+import { saveBegan, saveSettled } from "@/features/mebel/savesUnderWay";
 import { invalidateApartments } from "@/lib/queryClient";
 import type { ServiceFeature } from "@/lib/serviceFeatures";
 import type { RoomType } from "@/lib/roomType";
@@ -419,7 +419,7 @@ export async function updateRoom(
     saveBegan({ projectId: `room:${roomId}`, writer: "", done: saving, handOver() {} });
     const saved = await saving;
     // This tab wrote the room: the studio's copy stamp follows, or its next guarded save would be
-    // refused by this tab's own write (a room-type pick, the design reset).
+    // refused by this tab's own write (a room-type pick).
     if (saved?.updated_at) noteOwnRoomWrite(roomId, saved.updated_at, copy);
     return saved;
   } catch (e) {
@@ -434,7 +434,9 @@ export async function updateRoom(
  * server's own latest copy — never from a copy held in the page, which may be
  * stale or (the studio's synthetic room) have no state at all (QA X1,
  * 2026-12-02). The write is guarded by the `updated_at` it read; a save landing
- * in between is read again and merged into, not overwritten.
+ * in between is read again and merged into, not overwritten. The studio's
+ * stamp follows only from the copy read here: another device's state in it is
+ * not the store's, and the next save has to ask about it (finding 710-3).
  */
 export async function mergeRoomState(
   roomId: string,
@@ -444,11 +446,13 @@ export async function mergeRoomState(
   for (let i = 1; ; i++) {
     const latest = await getRoom(roomId);
     const state = { ...((latest.state ?? {}) as Record<string, unknown>), ...patch };
+    await saveSettled(`room:${roomId}`); // what was read may be this tab's own save, its answer on the way
+    const copy = roomCopy();
     try {
       return await updateRoom(roomId, {
         state,
         ...(latest.updated_at ? { expected_updated_at: latest.updated_at } : {}),
-      });
+      }, { copy: copy?.at === latest.updated_at ? copy : false });
     } catch (e) {
       if (!(e instanceof RoomChangedError) || i >= attempts) throw e;
     }
