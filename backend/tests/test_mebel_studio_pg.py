@@ -20,12 +20,17 @@ from starlette.datastructures import Headers
 
 from app.config import settings
 from app.database import _run_after_commit_hooks
+from app.models.apartment import Apartment
 from app.models.furniture_project import FurnitureProject
+from app.models.room import Room
 from app.models.user import User
 from app.models.user_model import UserModel
 from app.routers import mebel, mebel_studio, user_models
 from app.schemas.mebel import ProjectIn
 from app.services.account_deletion import delete_account
+from app.services.estimate_catalog import load_estimate_catalog, load_made_furniture
+from app.services.made_furniture import MadePiece
+from app.services.smeta import compute_estimate, made_catalog_key
 from tests.test_mebel import _data
 from tests.test_mebel_save_guard_pg import Session, world  # noqa: F401  (fixtures)
 from tests.test_mebel_studio import CABINET, JPEG, _piece
@@ -342,3 +347,69 @@ async def test_deleting_the_account_deletes_the_made_models_files(world, media):
         await db.commit()
         await _run_after_commit_hooks(db)
     assert await _rows(Session, user) == {} and _files_in(media) == set()
+
+
+# --- the estimate --------------------------------------------------------------------------------
+
+async def _room_with(Session, owner, *model_ids) -> uuid.UUID:
+    async with Session() as db:
+        apartment = Apartment(user_id=owner.id, name="Uy")
+        db.add(apartment)
+        await db.flush()
+        room = Room(apartment_id=apartment.id, name="Oshxona", state={"furniture": [
+            {"id": f"p{i}", "furniture_id": str(model_id), "name": "Eski nom", "unitPriceUzs": 1_000_000}
+            for i, model_id in enumerate(model_ids)]})
+        db.add(room)
+        await db.commit()
+        return room.id
+
+
+async def test_the_estimate_reads_the_rows_as_they_are_now_and_writes_nothing(world):
+    Session, user, project_id, stamp = world
+    await _put(Session, user, project_id, stamp, BOTH)
+    ids = {k: r.id for k, r in (await _rows(Session, user)).items()}
+    room_id = await _room_with(Session, user, ids["Pol/floor"], ids["Tepa/wall"])
+    async with Session() as db:
+        saved = await db.get(Room, room_id)
+        before = (saved.state, saved.updated_at)
+
+    async def priced() -> dict[str, int]:
+        async with Session() as db:
+            room = await db.get(Room, room_id)
+            estimate = compute_estimate(room, {}, {}, catalog=await load_estimate_catalog(db, room))
+            assert not db.dirty  # a copy of the room would share its change tracking
+            await db.commit()
+            return {ln.label: ln.subtotal_uzs for ln in estimate.lines if ln.category == "jihoz"}
+
+    assert await priced() == {"Jihoz: Pol": 5_100_001, "Jihoz: Tepa": 2_199_999}
+    await _put(Session, user, project_id, stamp, [_piece("floor", name="Yangi", price_uzs=6_000_000)])
+    assert await priced() == {"Jihoz: Yangi": 6_000_000}  # the wall half left the project
+    async with Session() as db:
+        room = await db.get(Room, room_id)
+        # the Studio's next save names this stamp, and would be refused
+        assert (room.state, room.updated_at) == before
+
+
+async def test_someone_elses_made_piece_is_not_read_for_a_room(world):
+    """Review focus 4: its name and price appear nowhere."""
+    Session, user, project_id, stamp = world
+    await _put(Session, user, project_id, stamp, BOTH)
+    floor = (await _rows(Session, user))["Pol/floor"]
+    stranger = User(id=uuid.uuid4(), language="uz", is_guest=False, username=f"begona{uuid.uuid4().hex[:8]}")
+    async with Session() as db:
+        db.add(stranger)
+        await db.commit()
+    try:
+        theirs, own = await _room_with(Session, stranger, floor.id), await _room_with(Session, user, floor.id)
+        async with Session() as db:
+            room = await db.get(Room, theirs)
+            assert await load_made_furniture(db, room) == {}
+            estimate = compute_estimate(room, {}, {}, catalog=await load_estimate_catalog(db, room))
+            assert [(ln.label, ln.unit_price_uzs) for ln in estimate.lines if ln.label.startswith("Jihoz")] == [
+                ("Jihoz: Eski nom", 1_000_000)]
+            assert await load_made_furniture(db, await db.get(Room, own)) == {
+                made_catalog_key(str(floor.id)): MadePiece("Pol", 5_100_001, price_incomplete=False, is_empty=False)}
+    finally:
+        async with Session() as db:
+            await db.execute(delete(User).where(User.id == stranger.id))
+            await db.commit()

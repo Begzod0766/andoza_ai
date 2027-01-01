@@ -5,11 +5,23 @@ priced nowhere, and stands in its old places again once the project is sent to t
 """
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.model_files import model_keys
 from app.core.storage import storage_key_from
 from app.models.user_model import UserModel
+
+
+@dataclass(frozen=True)
+class MadePiece:
+    """What the estimate needs of a made piece's row."""
+
+    name: str
+    price_uzs: int | None
+    price_incomplete: bool
+    is_empty: bool
 
 
 def drop_files_after_commit(db: AsyncSession, row: UserModel) -> None:
