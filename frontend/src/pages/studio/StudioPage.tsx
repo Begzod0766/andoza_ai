@@ -517,6 +517,11 @@ export default function StudioPage() {
     window.addEventListener('pagehide', flush);
     document.addEventListener('visibilitychange', onHidden);
     window.addEventListener('online', onOnline);
+    // Left with its save on the way, and opened again: if that one fails, the page left shows it to nobody.
+    const again = useRoomStore.getState().roomId;
+    if (readRoomDraft(currentUserId(), again)) {
+      void saveSettled(`room:${again}`, 60_000).then(() => { if (useRoomStore.getState().isDirty) autosave.changed(); });
+    }
     return () => {
       unsubscribe();
       keepDraftNow();
@@ -819,7 +824,7 @@ export default function StudioPage() {
       setSaveStatus('idle');
       useRoomStore.setState({ isDirty: true });
       keepDraft({ conflict: false });
-      await saveNow();
+      await handleSave(); // through the autosave, for an edit made meanwhile
     } catch {
       toast({ variant: 'error', title: t('studio.page.konflikt_xato') });
     } finally {
@@ -949,7 +954,7 @@ export default function StudioPage() {
               </div>
             )}
             {/* Below the row, not in it: its changes moved undo/redo under the finger (QA #380). */}
-            <SaveStatus status={saveStatus} savedAt={savedAt} onRetry={() => void saveNow()} />
+            <SaveStatus status={saveStatus} savedAt={savedAt} onRetry={() => void handleSave()} />
             {/* The tour again. On every view, so the row never shifts; away from the live 3D view
                 the tour waits for it (onTourHelp). */}
             <button
@@ -1109,7 +1114,7 @@ export default function StudioPage() {
         busy={conflictBusy}
         onOpenTheirs={() => void openTheirCopy()}
         onKeepMine={() => void keepMyCopy()}
-        draftAt={draftOffer?.editedAt ?? null}
+        draftAt={draftOffer && draftOffer.roomId === roomId ? draftOffer.editedAt : null}
         onRestoreDraft={restoreDraft}
         onDiscardDraft={discardDraft}
       />

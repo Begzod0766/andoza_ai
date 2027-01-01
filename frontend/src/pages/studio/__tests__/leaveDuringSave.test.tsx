@@ -36,6 +36,8 @@ let patches: { status: number; design: Design }[]
 let takes: number[]
 /** How long the server's answer to a save it took needs to come back. */
 let back: number
+/** The next saves that fail, in order: the server answers 500, or the connection is lost. */
+let fails: (500 | 'lost')[]
 /** How long the room takes to be read. */
 let reads: number
 /** The requests that outlive the page (keepalive). */
@@ -54,6 +56,9 @@ const answer = async (url: string, init: RequestInit = {}): Promise<Response> =>
   const body = JSON.parse(String(init.body)) as { expected_updated_at: string; state: ServerRoom['state'] }
   if (init.keepalive) kept.push(body.state.designState ?? {})
   await wait(takes.length > 1 ? takes.shift()! : takes[0])
+  const fault = fails.shift()
+  if (fault === 'lost') throw new TypeError('Failed to fetch')
+  if (fault) return json(500, {})
   const status = body.expected_updated_at === room.updated_at ? 200 : 409
   patches.push({ status, design: body.state.designState ?? {} })
   if (status === 200) room = { ...room, state: body.state, updated_at: new Date(Math.max((clock += 1000), Date.now())).toISOString() }
@@ -113,6 +118,7 @@ beforeEach(async () => {
   patches = []
   takes = [1600]
   back = 0
+  fails = []
   reads = 0
   kept = []
   lastRoomEditAt.current = 0
@@ -716,4 +722,121 @@ describe('an edit is undone while the save before it is on its way', () => {
     await tick(3000)
     expect(readRoomDraft('u1', 'A')).not.toBeNull()
   })
+})
+
+// The recheck of PR #705 (studio-705c-1): both buttons saved past the autosave, which then took the edit for sent.
+describe('a save begun by a button, and an edit made while it is out', () => {
+  const MINE = 'Mening nusxamni saqlash (ustiga yozish)'
+  /** An edit not saved, with the button on screen. */
+  const button = async (label: string) => {
+    takes = [100]
+    if (label === MINE) elsewhere({ waterHeater: { kind: 'x' } } as never)
+    else fails = [500]
+    paint({ waterInlet: true })
+    await tick(4000)
+    return screen.getByText(label)
+  }
+
+  describe.each(['Qayta urinish', MINE])('%s', (label) => {
+    it.each([[2600, 400], [3900, 1200], [5200, 1900]])('is sent after it (a save of %i ms, the edit %i ms into it)', async (long, into) => {
+      const press = await button(label)
+      takes = [long, 100]
+      fireEvent.click(press)
+      await tick(into)
+      paint({ ventFan: false })
+      await tick(20_000)
+      expect(room.state.designState).toMatchObject({ waterInlet: true, ventFan: false })
+      expect(useRoomStore.getState().isDirty).toBe(false)
+      expect(screen.queryByText('Saqlanmoqda...')).toBeNull()
+      expect(readRoomDraft('u1', 'A')).toBeNull()
+    })
+
+    it('also when the studio is left meanwhile', async () => {
+      const press = await button(label)
+      takes = [2600, 100]
+      fireEvent.click(press)
+      await tick(400)
+      paint({ ventFan: false })
+      await tick(100)
+      await go('/projects')
+      await tick(8000)
+      expect(room.state.designState).toMatchObject({ waterInlet: true, ventFan: false })
+      expect(readRoomDraft('u1', 'A')).toBeNull()
+    })
+
+    it('with no edit it is one save', async () => {
+      const press = await button(label)
+      const before = patches.length
+      fireEvent.click(press)
+      await tick(20_000)
+      expect(patches.slice(before)).toMatchObject([{ status: 200, design: { waterInlet: true } }])
+    })
+  })
+
+  it('it fails too: it is tried again by itself', async () => {
+    const press = await button('Qayta urinish')
+    fails = [500]
+    fireEvent.click(press)
+    await tick(1000)
+    expect(screen.getByText('Qayta urinish')).toBeInTheDocument()
+    await tick(31_000)
+    expect(room.state.designState).toMatchObject({ waterInlet: true })
+  })
+})
+
+// studio-705c-4: the save of the page left was lost with that page, and the edit stood on the new one unsaved, without a word.
+describe('the save sent on leaving fails, and the room is opened again straight away', () => {
+  const leftAndBack = async (takesMs: number, away: number) => {
+    takes = [takesMs, 100]
+    paint({ waterInlet: true })
+    await tick(300)
+    await go('/projects')
+    await tick(away)
+    await go('/studio/A')
+    await tick(takesMs + 6000)
+    expect(design()).toMatchObject({ waterInlet: true })
+  }
+
+  it.each([
+    [500, 20, 60], [500, 20, 900], [500, 3000, 60], [500, 6500, 900],
+    ['lost', 20, 60], ['lost', 20, 900], ['lost', 3000, 60], ['lost', 6500, 900],
+  ] as const)('%s, in %i ms, opened again after %i ms: the page opened sends it', async (fault, takesMs, away) => {
+    fails = [fault]
+    await leftAndBack(takesMs, away)
+    expect(room.state.designState).toMatchObject({ waterInlet: true })
+    expect(useRoomStore.getState().isDirty).toBe(false)
+    expect(readRoomDraft('u1', 'A')).toBeNull()
+    expect(patches.length).toBe(1)
+  })
+
+  it.each([[20, 60], [20, 900], [3000, 60], [6500, 900]])('refused, in %i ms, opened again after %i ms: the page opened asks', async (takesMs, away) => {
+    elsewhere({ ventFan: false })
+    await leftAndBack(takesMs, away)
+    expect(screen.getByTestId('room-conflict')).toBeInTheDocument()
+    expect(room.state.designState).toEqual({ ventFan: false })
+  })
+
+  it.each([[20, 60], [3000, 60], [6500, 900]])('taken, in %i ms, opened again after %i ms: nothing is sent twice', async (takesMs, away) => {
+    await leftAndBack(takesMs, away)
+    expect(patches).toMatchObject([{ status: 200, design: { waterInlet: true } }])
+    expect(useRoomStore.getState().isDirty).toBe(false)
+  })
+})
+
+it('edits of one room offered, and back to another: the offer waits in its own room', async () => {
+  await go('/studio/B')
+  await vi.waitFor(() => expect(useRoomStore.getState().roomId).toBe('B'))
+  await tick(200)
+  writeRoomDraft('u1', 'A', room.updated_at, { state: { name: 'Oshxona', designState: { ventFan: false } } }, { editedAt: Date.now() })
+  await go('/studio/A')
+  await tick(200)
+  expect(screen.getByTestId('room-draft-offer')).toBeInTheDocument()
+  await go(-1 as never)
+  await tick(500)
+  expect(useRoomStore.getState().roomId).toBe('B')
+  expect(screen.queryByTestId('room-draft-offer')).toBeNull()
+  await go(1 as never)
+  await tick(500)
+  expect(screen.getByTestId('room-draft-offer')).toBeInTheDocument()
+  expect(readRoomDraft('u1', 'A')).not.toBeNull()
 })
