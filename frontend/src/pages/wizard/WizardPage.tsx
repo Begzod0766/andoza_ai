@@ -569,6 +569,35 @@ export default function WizardPage() {
     void deleteDraftRoom(id).catch(() => undefined)
   }
 
+  /** The draft kept on this device is offered, or a new one is made. */
+  async function takeUpDraft(id: string | null, handoff: boolean) {
+    if (!id) return newDraft()
+    setDraftId(id)
+    const draft = await getDraftRoom(id).catch(() => null)
+    if (!wizardRoom.current.open) return // left by now, and another room may be open
+    if (!draft) return newDraft() // deleted, or not found
+    const s = draft.state as { wizardStep?: number; roomId?: string | null; geometry?: RoomGeometry; visit?: string }
+    // Its room is made: resumed, the draft wrote its old walls over that room (wizard-709-3).
+    if (s.roomId) {
+      dropDraft(id)
+      return newDraft()
+    }
+    if ((s.wizardStep ?? 0) > 0) {
+      // Of another room: it does not go over the one drawn or scanned (wizard-709-5), and is offered when a room is
+      // begun by hand again.
+      if (handoff && s.visit !== visit) return
+      const { userFurniture } = useRoomStore.getState()
+      loadDraftState(draft.state)
+      // With its doors and windows: the draft is this very room's (wizard-709-11).
+      useRoomStore.setState({ userFurniture, ...(s.geometry && { geometry: s.geometry }) })
+      // Resume keeps the draft's DIMENSIONS; its designState is never chosen by the user (the wizard has no design
+      // controls; autosave just snapshots whatever the store held), so it still starts bare.
+      resetDesignState()
+      setResumePrompt(true)
+    }
+    keepDraft(id)
+  }
+
   // ── On mount: fetch existing draft or create a new one ──────────────────
   // Once per page: StrictMode runs mount effects twice, and each run used to
   // create a draft, leaving an orphan row behind.
@@ -586,31 +615,8 @@ export default function WizardPage() {
       const { userFurniture, geometry, ceilingHeight } = useRoomStore.getState()
       resetRoom()
       useRoomStore.setState({ userFurniture, ...(isHandoff && !roomId && { geometry, ceilingHeight }) })
-      if (draftId) setDraftId(draftId)
       resetDesignState()
-      if (!draftId) return newDraft()
-      const draft = await getDraftRoom(draftId).catch(() => null)
-      if (!wizardRoom.current.open) return // left by now, and another room may be open
-      if (!draft) return newDraft() // deleted, or not found
-      const s = draft.state as { wizardStep?: number; roomId?: string | null; geometry?: RoomGeometry; visit?: string }
-      // Its room is made: resumed, the draft wrote its old walls over that room (wizard-709-3).
-      if (s.roomId) {
-        dropDraft(draftId)
-        return newDraft()
-      }
-      if ((s.wizardStep ?? 0) > 0) {
-        // Of another room: it does not go over the one drawn or scanned (wizard-709-5), and is offered when a room is
-        // begun by hand again.
-        if (isHandoff && s.visit !== visit) return
-        loadDraftState(draft.state)
-        // With its doors and windows: the draft is this very room's (wizard-709-11).
-        useRoomStore.setState({ userFurniture, ...(s.geometry && { geometry: s.geometry }) })
-        // Resume keeps the draft's DIMENSIONS; its designState is never chosen by the user (the wizard has no design
-        // controls; autosave just snapshots whatever the store held), so it still starts bare.
-        resetDesignState()
-        setResumePrompt(true)
-      }
-      keepDraft(draftId)
+      await takeUpDraft(draftId, isHandoff)
     }
     void initDraft()
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -619,7 +625,7 @@ export default function WizardPage() {
   // ── Auto-save to DB on every wizard state change (debounced 800ms) ──────
   React.useEffect(() => {
     // Not while "Davom etasizmi?" is open: the step is 0 yet, and the draft was offered no more (wizard-709-10).
-    if (!draftLoaded || !draftId || draftId !== wizardRoom.current.draftId || resumePrompt) return
+    if (!draftLoaded || !draftId || resumePrompt) return
     const timer = setTimeout(() => {
       updateDraftRoom(draftId, {
         ceilingHeight,
@@ -865,11 +871,12 @@ export default function WizardPage() {
     }
     if (!mine.open) return // left by now, and another room may be open
     if (mine.draftId) dropDraft(mine.draftId)
+    const other = useRoomStore.getState().draftId // left alone for the room scanned (see takeUpDraft)
     wizardRoom.startOver()
     setStep(0)
     setSaveFailed(false)
     setResumePrompt(false)
-    await newDraft()
+    await takeUpDraft(other, false)
   }
 
   const progressPct = totalSteps > 1 ? (step / (totalSteps - 1)) * 100 : 0

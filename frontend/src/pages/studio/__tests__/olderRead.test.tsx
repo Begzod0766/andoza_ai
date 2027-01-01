@@ -126,15 +126,15 @@ it('another room is opened after such a read, and then this one: the edit is the
   await goesOn()
 })
 
-it('the room was written by another page of this tab since that read: it is not taken back either', async () => {
-  answered = 3500
+it('the room was saved on another device before that read, and written by another page of this tab since: it is not taken back either', async () => {
+  rooms.A = { ...rooms.A, state: { designState: { ventFan: true } }, updated_at: later(rooms.A.updated_at) }
+  answered = 1500
   focus()
-  await tick(100)
-  answered = 50
+  await tick(1200)
   await act(async () => { await updateRoom('A', { state: { designState: { waterInlet: true } } }) })
   paint({ waterInlet: true })
   act(() => useRoomStore.getState().markSaved())
-  await tick(6000)
+  await tick(600) // the read is answered, before the autosave
   expect(design()).toMatchObject({ waterInlet: true })
 })
 

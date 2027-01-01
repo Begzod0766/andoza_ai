@@ -244,6 +244,22 @@ it('a room drawn while another is half entered in the wizard: that one is offere
   expect([walls('R1'), walls('R2'), drafts]).toEqual(['2 1.5 2 1.5', '7 3 4 3', {}])
 })
 
+it('the same with a scanned one, and "+ Yangi xona qo\'shish" after it: the one half entered is offered there', async () => {
+  await open(WIZARD)
+  await press('Keyingi')
+  wallA(7000)
+  await tick(1000)
+  await byScanning()
+  await finish()
+  await tick(1000)
+  await press(/Yangi xona qo/, 1000)
+  expect([asked(), onScreen()]).toEqual([true, '7 3 4 3'])
+  await press('Davom etish')
+  await finish()
+  await tick(1000)
+  expect([walls('R1'), walls('R2'), drafts]).toEqual(['3.5+eshik 2.5 3.5 2.5', '7 3 4 3', {}])
+})
+
 it('a scanned room, and the page is loaded again half-way: it is offered back with its door', async () => {
   await open('/projects')
   await byScanning()
@@ -374,6 +390,7 @@ describe('"+ Yangi xona qo\'shish" at the results', () => {
     expect(asked()).toBe(true)
     await press('Davom etish')
     expect(onScreen()).toBe('4.2 3 4 3')
+    expect(screen.getByRole('heading', { name: 'D devor' })).toBeInTheDocument() // not "O'lchamlar saqlandi"
   })
 
   it('pressed twice while the room is being made: one new room is begun, once the first is there', async () => {
@@ -518,6 +535,20 @@ describe('the room type picked after going back, with the room made already', ()
     await finish(100)
     await tick(1000)
     expect([...named(), useRoomStore.getState().name, made()]).toEqual(['Oshxona', 'oshxona', 'Oshxona', ['R1']])
+  })
+
+  it('picked while the room is being made, and another room is opened meanwhile: it is sent still', async () => {
+    back.create = 6000
+    await open(WIZARD)
+    await press('Keyingi')
+    wallA(4200)
+    await tick(1700)
+    await press('Ortga', 100)
+    pick('oshxona')
+    await tick(1700)
+    await go('/studio/B')
+    await tick(8000)
+    expect([...named(), walls('R1'), rooms.B.name, rooms.B.room_type]).toEqual(['Oshxona', 'oshxona', '4.2 3 4 3', 'Zal', 'mehmonxona'])
   })
 
   it('not picked again: a name given to the room since is not written over', async () => {
