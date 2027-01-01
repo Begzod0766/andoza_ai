@@ -1071,7 +1071,7 @@ export function buildFloorGroup(
     new THREE.Plane(new THREE.Vector3(0, 0, -1), D / 2 + clip),
     new THREE.Plane(new THREE.Vector3(0, 0, 1), D / 2 + clip),
   ]
-  const clippingPlanes = localPlanes?.map((pl) => pl.clone())
+  const clippingPlanes = localPlanes?.map((pl) => pl.clone()) ?? []
 
   // A tile's arris is the white edge of the porcelain, not a strip of the
   // marble printed on its face — so the rim can take a material of its own.

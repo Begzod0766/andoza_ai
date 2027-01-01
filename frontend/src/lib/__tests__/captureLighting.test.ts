@@ -44,3 +44,22 @@ it('keeps glass and the original atlas and restores only separate tangent-space 
   })
   expect((wood as T.MeshStandardMaterial).normalMap).toBeNull()
 })
+
+it('does not brighten the matte or re-enable daylight when the room light is off', () => {
+  const scene = new T.Scene()
+  const backdrop = new T.DataTexture()
+  scene.background = backdrop
+  const fill = new T.AmbientLight(0xffffff, 1)
+  const window = new T.Group()
+  window.userData.daylightOpening = { w: 1, h: 1 }
+  scene.add(fill, window)
+  for (const daylight of [true, false]) {
+    backdrop.userData = { studioBackdrop: true, daylight }
+    withCaptureLighting(scene, new Map(), () => {
+      expect(scene.backgroundIntensity).toBe(1)
+      expect(scene.children.some(c => c instanceof T.RectAreaLight)).toBe(daylight)
+    })
+    expect(scene.background).toBe(backdrop)
+    expect(fill.intensity).toBe(1)
+  }
+})

@@ -41,9 +41,14 @@ export function floorContactPlane(width: number, depth: number): PlaneGeometry {
   return contactPlane(width + 0.04, depth + 0.04, -0.02, -0.02, width, depth, true)
 }
 
+/** Unlike the floor, the flat ceiling stops exactly at the wall plane. */
+export function ceilingContactPlane(width: number, depth: number): PlaneGeometry {
+  return contactPlane(width, depth, 0, 0, width, depth, true)
+}
+
 function contactPlane(
   width: number, height: number, left: number, bottom: number, wallWidth: number, wallHeight: number,
-  floor: boolean,
+  horizontal: boolean,
 ): PlaneGeometry {
   const xs = stops(left, width, wallWidth)
   const ys = stops(bottom, height, wallHeight).reverse()
@@ -52,7 +57,7 @@ function contactPlane(
   const colors = new Float32BufferAttribute(new Float32Array(position.count * 3), 3)
   let i = 0
   for (const y of ys) {
-    const vertical = floor
+    const vertical = horizontal
       ? 1 - 0.18 * falloff(Math.min(bottom + y, wallHeight - bottom - y))
       : 1 - 0.21 * falloff(bottom + y) - 0.14 * falloff(wallHeight - bottom - y)
     for (const x of xs) {
