@@ -15,6 +15,10 @@ export interface RoomProbe {
 const projection = `
 varying vec3 studioSurface;
 uniform vec3 studioEye, studioCentre, studioHalfSize;
+// A non-finite HDR texel must not wipe out the direct light as well.
+vec3 studioRadiance(vec3 rgb) {
+  return any(isnan(rgb)) || any(isinf(rgb)) ? vec3(0.) : rgb;
+}
 vec3 studioProjection(vec3 ray) {
   vec3 direction = mix(vec3(-1.), vec3(1.), step(vec3(0.), ray));
   vec3 fromCentre = clamp(studioSurface - studioCentre, -studioHalfSize, studioHalfSize);
@@ -30,6 +34,7 @@ const ibl = THREE.ShaderChunk.envmap_physical_pars_fragment
   // The calibrated sun/hemisphere rig already supplies most of the diffuse
   // light. A small colour bounce avoids counting that light a second time.
   .replace('PI * envMapColor.rgb', '0.14 * PI * envMapColor.rgb')
+  .replace(/envMapColor\.rgb/g, 'studioRadiance(envMapColor.rgb)')
 
 export function wantsRoomReflection(m: THREE.Material): m is THREE.MeshStandardMaterial {
   return m instanceof THREE.MeshStandardMaterial && !m.envMap && m.visible && m.colorWrite &&

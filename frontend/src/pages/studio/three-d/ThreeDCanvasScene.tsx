@@ -848,7 +848,10 @@ export function ThreeDCanvasScene({
             frame is the first one with the room drawn. */}
         <FirstFrame onDrawn={onSceneDrawn} />
       </Suspense>
-        {tier === 'full' && sceneDrawn && !paused && !wholeFlat && !topView && !panorama && (
+        {/* A local probe assumes one room at the origin. Focusing a room still
+            leaves its neighbours in the scene. Keep the same environment as
+            the apartment overview and skip six extra renders in that case. */}
+        {tier === 'full' && sceneDrawn && !paused && flatBoxes.length === 1 && !topView && !panorama && (
           <Suspense fallback={null}><RoomSurfaceLighting key={String(lightsOn)} width={W} depth={D} height={H} daylight={sceneLightOn} /></Suspense>
         )}
       </LampGainContext.Provider>
