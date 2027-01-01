@@ -281,6 +281,7 @@ MESSAGES: dict[str, dict[str, str]] = _table(
     ("Rasm hajmi {mb} MB dan oshmasligi kerak", "Размер изображения не должен превышать {mb} МБ", "The image must not be larger than {mb} MB"),
     ("Fayl hajmi {mb} MB dan oshmasligi kerak", "Размер файла не должен превышать {mb} МБ", "The file must not be larger than {mb} MB"),
     ("Model hajmi {mb} MB dan oshmasligi kerak", "Размер модели не должен превышать {mb} МБ", "The model must not be larger than {mb} MB"),
+    ("Fayl ichidagi model tavsifi (JSON) {mb} MB dan oshmasligi kerak", "Описание модели внутри файла (JSON) не должно превышать {mb} МБ", "The model description inside the file (JSON) must not be larger than {mb} MB"),
     ("Model masshtabi 0 dan katta va {max} dan oshmasligi kerak", "Масштаб модели должен быть больше 0 и не больше {max}", "The model scale must be above 0 and at most {max}"),
     ("Bu masshtabda model {size} m bo'lib chiqadi — {lo}–{hi} m oralig'ida bo'lishi kerak", "При таком масштабе модель выйдет {size} м — она должна быть от {lo} до {hi} м", "At this scale the model comes out {size} m — it must be {lo}–{hi} m"),
     ("Rasm faqat jpeg/png/webp formatida bo'lishi mumkin", "Изображение может быть только в формате jpeg/png/webp", "The image can only be jpeg/png/webp"),

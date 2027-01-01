@@ -38,7 +38,7 @@ import DrawRoomPage from '@/pages/scan/DrawRoomPage'
 import LidarPage from '@/pages/scan/LidarPage'
 import StudioPage from '../StudioPage'
 
-interface ServerWall { id: string; length: number; elements: { type: string }[] }
+interface ServerWall { id: string; length: number; elements: { type: string; width: number; height: number }[] }
 interface ServerRoom {
   id: string; apartment_id: string; name: string; room_type: string | null; ceiling_h?: number; updated_at: string
   geometry: { walls: ServerWall[] }
@@ -59,6 +59,10 @@ let patches: [string, object][]
 
 const json = (status: number, body: unknown) =>
   new Response(status === 204 ? null : JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
+/** As the server does: an opening beyond its limits is refused, and a room is made to fit its openings only when it is new. */
+const taken = ({ geometry, ceiling_h = 2.7 }: Partial<ServerRoom>, isNew: boolean) => (geometry?.walls ?? []).every((w) =>
+  w.elements.every((e) => e.width >= 0.3 && e.width <= 5 && e.height >= 0.3 && e.height <= 3.5)
+  && (isNew || w.elements.reduce((sum, e) => sum + e.width * e.height, 0) <= w.length * ceiling_h))
 const wait = (ms: number) => new Promise((r) => { setTimeout(r, ms) })
 const now = (after = '') => new Date(Math.max(Date.now(), (Date.parse(after) || 0) + 1)).toISOString()
 const answer = async (url: string, { method = 'GET', body }: RequestInit = {}): Promise<Response> => {
@@ -81,6 +85,7 @@ const answer = async (url: string, { method = 'GET', body }: RequestInit = {}): 
   if (what === 'apartments' && method === 'POST' && sub === 'rooms') {
     const refused = refuseRoom
     if (refused) { await wait(back.create); return json(500, {}) }
+    if (!taken(sent, true)) return json(422, { detail: [] })
     const made = `R${Object.keys(rooms).length}`
     const said = rooms[made] = { id: made, apartment_id: id, room_type: null, state: {}, ...sent, updated_at: now() }
     await wait(back.create)
@@ -91,6 +96,7 @@ const answer = async (url: string, { method = 'GET', body }: RequestInit = {}): 
   if (method === 'PATCH') {
     const { expected_updated_at: over, ...change } = sent
     if (over && over !== rooms[id].updated_at) return json(409, { detail: 'changed' })
+    if (!taken(sent, false)) return json(422, { detail: 'Devor elementlari devor maydonidan oshib ketmoqda' })
     patches.push([id, change])
     rooms[id] = { ...rooms[id], ...change, updated_at: now(rooms[id].updated_at) }
   }
@@ -618,4 +624,106 @@ describe('the room type picked after going back, with the room made already', ()
     await tick(3000)
     expect(made()).toEqual([])
   })
+})
+
+// The check of PR #710: a door 90 m wide instead of 0.9 was refused each time, the alert blamed the internet, and the
+// results had no way back to it.
+describe('a room that the server does not take for its sizes', () => {
+  const heading = (name: string) => screen.queryByRole('heading', { name }) !== null
+  /** By a draft of an earlier version: the sheet does not let it through any more. */
+  const wideDoor = (wall: string) => act(() => useRoomStore.getState().addElement(wall, { type: 'eshik', width: 90_000, height: 2050, sill_height: 0, position: 0 }))
+  const next = () => screen.getByText<HTMLButtonElement>('Keyingi').closest('button')!
+
+  it('the alert names the wall and not the internet, and "Ortga" leads to it: put right, the room is made', async () => {
+    await open(WIZARD)
+    await press('Keyingi')
+    await press('Keyingi')
+    await press('Keyingi')
+    wideDoor('A') // a wall passed already
+    await finish()
+    await tick(500)
+    expect(alert()).toContain('Xona serverga saqlanmadi')
+    expect(alert()).toContain('A devor')
+    expect(alert()).not.toContain('Internet')
+    expect(screen.queryByText('Qayta urinish')).toBeNull() // it would be refused again
+    await press(/Yangi xona qo/, 1000) // the room entered is not dropped for that
+    expect([alert() ?? '', made()]).toEqual([expect.stringContaining('A devor'), []])
+    await press('Ortga')
+    expect([heading('A devor'), next().disabled]).toEqual([true, true])
+    expect(screen.getByText(/Bu devordagi eshik yoki deraza/)).toBeInTheDocument()
+    await act(async () => { fireEvent.click(screen.getByLabelText("O'chirish")) })
+    expect(next().disabled).toBe(false)
+    await finish()
+    await tick(1000)
+    expect([alert(), made(), walls('R1'), drafts]).toEqual([null, ['R1'], '4 3 4 3', {}])
+  })
+
+  it('a wall made too short for its door by hand: it is said there, and not gone on from', async () => {
+    await open(WIZARD)
+    await press('Keyingi')
+    door('A')
+    door('A')
+    expect(next().disabled).toBe(false)
+    wallA(1000)
+    expect(next().disabled).toBe(true)
+    wallA(4000)
+    expect(next().disabled).toBe(false)
+  })
+
+  it('a scanned one is not held up, and is put right the same way', async () => {
+    await open('/projects')
+    await byScanning()
+    wallA(600)
+    await press('Keyingi')
+    await tick(2500)
+    expect(made()).toEqual(['R1']) // a new one is made to fit
+    await finish(2000)
+    expect(alert()).toContain('A devor')
+    await press('Ortga')
+    expect(heading('A devor')).toBe(true)
+    wallA(3600)
+    await finish()
+    await tick(1000)
+    expect([alert(), walls('R1')]).toEqual([null, '3.6+eshik 2.5 3.5 2.5'])
+  })
+
+  it('no wall is known to be wrong: "Ortga" leads to the last one', async () => {
+    const real = vi.mocked(fetch).getMockImplementation()!
+    vi.mocked(fetch).mockImplementation(async (url, init) => (String(url).endsWith('/rooms') && init?.method === 'POST' ? json(422, {}) : real(url, init)))
+    await open(WIZARD)
+    await finish(100)
+    await tick(500)
+    expect(alert()).toContain("Server kiritilgan o'lchamlarni qabul qilmadi")
+    await press('Ortga')
+    expect(heading('D devor')).toBe(true)
+  })
+
+  it('the server was not reached: the internet is named as before, with both ways on', async () => {
+    await open(WIZARD)
+    await press('Keyingi', 100)
+    offline = true
+    await finish(100)
+    await tick(500)
+    expect(alert()).toContain('Internetni tekshirib')
+    expect(screen.getByText('Qayta urinish')).toBeInTheDocument()
+    await press('Ortga')
+    expect(heading('D devor')).toBe(true)
+    offline = false
+    await finish()
+    await tick(1000)
+    expect([alert(), walls('R1')]).toEqual([null, '4 3 4 3'])
+  })
+})
+
+// 710-5 of the check of PR #710: the box read 3.10 while the room was made 2.7 m high.
+it.each(['in the same visit', 'after the app was closed'])('after a room 3.1 m high was open (%s): the exact height shown is the one the new room gets', async (when) => {
+  await open('/studio/B')
+  expect(useRoomStore.getState().ceilingHeight).toBe(3100)
+  if (when === 'in the same visit') await go(WIZARD)
+  else await reopen(WIZARD)
+  await tick(500)
+  expect(screen.getByLabelText<HTMLInputElement>('Aniq qiymat (m)').value).toBe('2.70')
+  await finish()
+  await tick(1000)
+  expect(rooms.R1.ceiling_h).toBe(2.7)
 })

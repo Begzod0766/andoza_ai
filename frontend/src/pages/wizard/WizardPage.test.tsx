@@ -1,7 +1,7 @@
 import { noteOwnRoomWrite, roomCopyStamp } from '@/lib/roomCopyStamp'
 import * as React from 'react'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import WizardPage from './WizardPage'
 import { useRoomStore } from '@/store/roomStore'
@@ -175,6 +175,95 @@ describe('WizardPage – Step 0, typed height', () => {
     fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '3.1' } })
     expect(next.disabled).toBe(false)
     expect(useRoomStore.getState().ceilingHeight).toBe(3100)
+  })
+})
+
+describe('WizardPage – Step 0, after another room (710-5)', () => {
+  const box = () => screen.getByRole<HTMLInputElement>('spinbutton')
+  const next = () => screen.getByText('Keyingi').closest('button') as HTMLButtonElement
+
+  it('the exact value is the new room\'s, not the last room\'s', async () => {
+    useRoomStore.setState({ ceilingHeight: 3100 })
+    renderWizard()
+    await waitFor(() => expect(useRoomStore.getState().ceilingHeight).toBe(2700))
+    expect(box().value).toBe('2.70')
+  })
+
+  it('what is typed stays as typed, and is the height shown on the way back', async () => {
+    renderWizard()
+    for (const typed of ['3', '3.1']) {
+      fireEvent.change(box(), { target: { value: typed } })
+      expect(parseFloat(box().value)).toBe(parseFloat(typed))
+    }
+    fireEvent.click(next())
+    await waitFor(() => screen.getByRole('heading', { name: 'A devor' }))
+    fireEvent.click(screen.getByText('Ortga'))
+    await waitFor(() => screen.getByText('Shiftning balandligi?'))
+    expect([box().value, useRoomStore.getState().ceilingHeight]).toEqual(['3.10', 3100])
+  })
+
+  it('a height that cannot be used is gone with the room it was typed for', async () => {
+    renderWizard()
+    await waitFor(() => expect(useRoomStore.getState().draftId).toBe('draft-1'))
+    fireEvent.change(box(), { target: { value: '3.1' } })
+    fireEvent.change(box(), { target: { value: '99' } })
+    expect(next().disabled).toBe(true)
+    act(() => useRoomStore.getState().setCeilingHeight(2700)) // begun anew
+    expect([box().value, next().disabled]).toEqual(['2.70', false])
+  })
+
+  it('a scanned ceiling higher than the box takes does not hold the room up', async () => {
+    useRoomStore.setState({ ceilingHeight: 4400 })
+    renderAt('/wizard?from=scan')
+    await waitFor(() => expect(useRoomStore.getState().draftId).toBe('draft-1'))
+    expect([box().value, next().disabled]).toEqual(['4.40', false])
+  })
+})
+
+describe('WizardPage – the sizes of a door or a window', () => {
+  const size = (label: string) => screen.getByLabelText<HTMLInputElement>(label)
+  const type = (label: string, value: string) => fireEvent.change(size(label), { target: { value } })
+  const add = () => screen.getByText("Qo'shish") as HTMLButtonElement
+  const elements = () => useRoomStore.getState().geometry.walls[0].elements
+  beforeEach(async () => {
+    renderWizard()
+    await waitFor(() => expect(useRoomStore.getState().draftId).toBe('draft-1'))
+    fireEvent.click(screen.getByText('Keyingi'))
+    fireEvent.click(await screen.findByText(/Eshik \/ Deraza qo'shish/))
+    await waitFor(add)
+  })
+
+  it.each([
+    ['Kenglik (m)', '90', 'Kenglik (m): 0.3 dan 5.0 gacha'],
+    ['Balandlik (m)', '205', 'Balandlik (m): 0.3 dan 3.5 gacha'],
+    ['Osti (m)', '90', 'Osti (m): 0.0 dan 6.0 gacha'],
+    ['Kenglik (m)', '', 'Kenglik (m): 0.3 dan 5.0 gacha'],
+  ])('%s of "%s" is not taken: it is said, and nothing is added', (label, value, said) => {
+    type(label, value)
+    expect(screen.getByText(new RegExp(said.replace(/[().]/g, '\\$&')))).toBeTruthy()
+    expect([add().disabled, size(label).getAttribute('aria-invalid')]).toEqual([true, 'true'])
+    fireEvent.click(add())
+    expect(elements()).toEqual([])
+  })
+
+  it('0.9 can be typed from its first digit on, and is added', () => {
+    for (const value of ['0', '0.', '0.9']) {
+      type('Kenglik (m)', value)
+      expect(Number(size('Kenglik (m)').value)).toBe(Number(value))
+    }
+    fireEvent.click(add())
+    expect(elements()).toMatchObject([{ type: 'eshik', width: 900, height: 2050, sill_height: 0 }])
+  })
+
+  it('more than the wall can hold is not added: the server refuses the room for it', () => {
+    act(() => useRoomStore.getState().setWallLength('A', 1000)) // 2.7 m² in all
+    fireEvent.click(add())
+    expect(elements()).toHaveLength(1)
+    fireEvent.click(screen.getByText(/Eshik \/ Deraza qo'shish/))
+    expect(screen.getByText("Devorga sig'maydi: devor 1.0 × 2.7 m")).toBeTruthy()
+    expect(add().disabled).toBe(true)
+    type('Kenglik (m)', '0.3')
+    expect(add().disabled).toBe(false)
   })
 })
 
