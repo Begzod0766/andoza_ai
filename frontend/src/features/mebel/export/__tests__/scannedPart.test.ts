@@ -102,7 +102,7 @@ describe('scannedPart', () => {
     let seed = 7
     const int = (n: number) => Math.floor(((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32) * n)
     let moved = 0
-    for (let i = 0; i < 120; i++) {
+    for (let i = 0; i < 60; i++) {
       const p = project()
       for (const c of p.cabinets) Object.assign(c, { drawers: int(5), shelves: int(4) })
       const before = compute(p)

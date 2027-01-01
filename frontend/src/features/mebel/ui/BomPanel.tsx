@@ -60,9 +60,10 @@ export function BomPanel({
             <tr key={`${l.kind}|${l.label}|${l.materialId}`} className="border-t border-line">
               <td className="px-2 py-2">
                 {bomLabel(l, materialName)}
+                {/* the price goes to the next line whole; one wider than the column breaks, and does not widen the table */}
                 <span className="block text-xs tabular-nums text-ink-muted sm:hidden print:hidden">
                   {qty(l)}
-                  {l.unit !== "percent" && l.unitPrice != null && ready && <>{" "}<span className="whitespace-nowrap">{`× ${money(l.unitPrice)}`}</span></>}
+                  {l.unit !== "percent" && l.unitPrice != null && ready && <>{" "}<span className="inline-block">{`× ${money(l.unitPrice)}`}</span></>}
                 </span>
               </td>
               <td className={`${wide} px-2 py-2 text-right tabular-nums`}>{qty(l)}</td>

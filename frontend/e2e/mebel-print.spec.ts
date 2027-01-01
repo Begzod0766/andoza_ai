@@ -205,19 +205,21 @@ for (const width of [360, 375]) {
   test(`${width} px telefonda sahifa yonga surilmaydi, har bir summa bitta qatorda`, async ({ page, api, isMobile }) => {
     test.skip(!isMobile, "a phone's width");
     await page.setViewportSize({ width, height: 780 });
-    const mebel = await open(page, api, Array.from({ length: 12 }, (_, i) => cabinet(i + 1, { type: "tall", width: 800, height: 2400 })),
+    const mebel = await open(page, api, Array.from({ length: 30 }, (_, i) => cabinet(i + 1, { type: "tall", width: 800, height: 2400 })),
       { facade: { kind: "mdf", materialId: null, thickness: 19, gap: 2 } }, [freePart(1, { name: "Stoleshnitsa dub sonoma 38 mm" })]);
-    mebel.priceBook = { ...PRICES, sheets: { ...PRICES.sheets, board18: 123456789 } };
-    await page.reload();
     await expect(page.getByTestId("mebel-params").getByText("Stoleshnitsa dub sonoma 38 mm")).toBeVisible();
     expect.soft(await sideways(page, width), "settings").toBe(0);
 
-    await page.getByRole("button", { name: "Natija", exact: true }).click();
-    await page.getByRole("tab", { name: "Materiallar va narx" }).click();
-    expect.soft(await sideways(page, width), "prices").toBe(0);
-    for (const table of await page.getByTestId("mebel-result").getByRole("table").all()) {
-      expect.soft(await table.evaluate((t) => t.scrollWidth - t.parentElement!.clientWidth)).toBeLessThanOrEqual(0);
-    }
+    const prices = async (what: string) => {
+      await page.getByRole("button", { name: "Natija", exact: true }).click();
+      await page.getByRole("tab", { name: "Materiallar va narx" }).click();
+      await expect(page.getByTestId("mebel-result").getByRole("table").first()).toBeVisible();
+      expect.soft(await sideways(page, width), what).toBe(0);
+      for (const table of await page.getByTestId("mebel-result").getByRole("table").all()) {
+        expect.soft(await table.evaluate((t) => t.scrollWidth - t.parentElement!.clientWidth), what).toBeLessThanOrEqual(0);
+      }
+    };
+    await prices("prices");
     // every sum, in the table and in the bar over it: the word is written with the letter ʻ
     const sums = await page.evaluate(() => {
       const found: { text: string; lines: number }[] = [];
@@ -231,6 +233,12 @@ for (const width of [360, 375]) {
       return found;
     });
     expect(sums.length).toBeGreaterThan(20);
-    expect(sums.filter((s) => s.lines > 1)).toEqual([]);
+    expect.soft(sums.filter((s) => s.lines > 1)).toEqual([]);
+
+    // a price of nine digits in a font wider than the app's own, as a phone without it may have
+    mebel.priceBook = { ...PRICES, sheets: { ...PRICES.sheets, board18: 123456789 } };
+    await page.reload();
+    await page.addStyleTag({ content: "* { font-family: Verdana, 'DejaVu Sans', sans-serif !important }" });
+    await prices("nine digits");
   });
 }
