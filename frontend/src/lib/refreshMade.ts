@@ -22,12 +22,10 @@ const underWay = new Map<string, Promise<boolean>>()
 const replacedBy = (row: UserModelOut) => (e: UserFurnitureEntry) =>
   (e.serverId === row.id || e.id === row.id) && (e.version ?? 0) < madeVersion(row)
 
-/** The file at `url`, or null. Not every 200 is one: a Wi-Fi login page answers for any address. */
+/** The file at `url`, or null. Its first bytes say so, not the status: a Wi-Fi login page is a 200 too. */
 async function readGlb(url: string): Promise<ArrayBuffer | null> {
   try {
-    const res = await fetch(url)
-    if (!res.ok) return null
-    const bytes = await res.arrayBuffer()
+    const bytes = await (await fetch(url)).arrayBuffer()
     return new TextDecoder().decode(bytes.slice(0, 4)) === 'glTF' ? bytes : null
   } catch {
     return null

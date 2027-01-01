@@ -17,6 +17,7 @@ vi.mock('@/lib/modelDb', () => ({
   arrayBufferToBlobUrl: (b: ArrayBuffer) => `blob:${text(b)}`,
 }))
 
+import { saveModelToDb } from '@/lib/modelDb'
 import { refreshMade } from '../refreshMade'
 
 const row = (version: number, over: Partial<UserModelOut> = {}): UserModelOut => ({
@@ -164,6 +165,18 @@ describe('asked for more than once', () => {
     const slow = gate()
     answer = async (url) => { if (url.includes('-3')) await slow.p; return glb(url) }
     const third = refreshMade([row(3)])
+    await refreshMade([row(4)])
+    slow.open()
+    expect(await third).toEqual([])
+    expect(shelf()[1]).toEqual(asVersion(4))
+    expect([...db.files.keys()]).toEqual(['m:v4'])
+  })
+
+  it('and so is one whose file was still being saved then', async () => {
+    const slow = gate()
+    vi.mocked(saveModelToDb).mockImplementationOnce(async (id, data) => { await slow.p; db.files.set(id, text(data)) })
+    const third = refreshMade([row(3)])
+    await vi.waitFor(() => expect(saveModelToDb).toHaveBeenCalledWith('m:v3', expect.anything()))
     await refreshMade([row(4)])
     slow.open()
     expect(await third).toEqual([])
