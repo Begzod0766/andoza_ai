@@ -8,8 +8,8 @@ scene — the same box three.js's `Box3.setFromObject` gives the studio's
 so never smaller). No vertex is read, so a Draco-compressed mesh measures the
 same and the size of a model's geometry costs nothing.
 
-The file is whatever an account sent, so the work is bounded (see the limits
-below). Past them the answer is None, as for any file that does not say.
+The file is whatever an account sent, so the work is bounded (_MAX_STEPS and
+MAX_GLB_JSON_BYTES). Past a limit the answer is None, as for any file that does not say.
 """
 from __future__ import annotations
 
@@ -18,6 +18,8 @@ import struct
 
 import numpy as np
 
+from app.core.model_files import MAX_GLB_JSON_BYTES
+
 _JSON_CHUNK = 0x4E4F534A
 
 # A step is a node entered or a primitive measured: many nodes may draw one mesh, so
@@ -25,17 +27,13 @@ _JSON_CHUNK = 0x4E4F534A
 # takes 151 steps; 20 000 is several thousand separate meshes, more draw calls than a
 # phone can show in the studio, and measures in about 0.1 s.
 _MAX_STEPS = 20_000
-# json.loads keeps the GIL from start to end, so a thread does not spare the event loop:
-# ~0.1 s for 8 MB, and a hundred megabytes of JSON become gigabytes of objects. The
-# models we ship have at most 46 KB (170–540 bytes a step).
-_MAX_JSON_BYTES = 8 * 1024 * 1024
 
 
 def _gltf_json(data: bytes) -> dict | None:
     if len(data) < 20 or data[:4] != b"glTF":
         return None
     length, kind = struct.unpack_from("<II", data, 12)
-    if kind != _JSON_CHUNK or length > _MAX_JSON_BYTES or 20 + length > len(data):
+    if kind != _JSON_CHUNK or length > MAX_GLB_JSON_BYTES or 20 + length > len(data):
         return None
     return json.loads(data[20:20 + length])
 
@@ -66,7 +64,7 @@ def _local(node: dict) -> np.ndarray:
 def glb_extent_units(data: bytes) -> float | None:
     """The model's largest dimension in its own units, or None when the file
     does not say (not a GLB, no scene, no positions with min/max, nodes that are
-    not the tree glTF requires) or would take too long to read (the limits above).
+    not the tree glTF requires) or would take too long to read (the limits).
 
     Takes up to a few tenths of a second: call it in a thread from async code."""
     try:

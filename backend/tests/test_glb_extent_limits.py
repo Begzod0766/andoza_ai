@@ -14,8 +14,8 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 from app.core import glb_extent
-from app.core.glb_extent import _MAX_JSON_BYTES, _MAX_STEPS, glb_extent_units
-from app.core.model_files import is_glb_with_meshes
+from app.core.glb_extent import _MAX_STEPS, glb_extent_units
+from app.core.model_files import MAX_GLB_JSON_BYTES, is_glb_with_meshes
 from tests.test_user_model_scale import WARDROBE_MM, _glb, _upload
 from tests.test_user_models import _as, _db, _user, client  # noqa: F401  (fixture)
 
@@ -76,10 +76,13 @@ class TestTooMuchToWalk:
 
     def test_json_is_not_even_parsed(self, monkeypatch):
         # json.loads keeps the GIL from start to end: a thread does not help there.
-        body = b" " * (_MAX_JSON_BYTES + 4)
+        body = b" " * (MAX_GLB_JSON_BYTES + 4)
         parsed = []
         monkeypatch.setattr(glb_extent.json, "loads", lambda text: parsed.append(1))
-        assert glb_extent_units(b"glTF" + b"\0" * 8 + len(body).to_bytes(4, "little") + b"JSON" + body) is None
+        header = b"glTF" + (2).to_bytes(4, "little") + (20 + len(body)).to_bytes(4, "little")
+        glb = header + len(body).to_bytes(4, "little") + b"JSON" + body
+        assert glb_extent_units(glb) is None
+        assert is_glb_with_meshes(glb) is False
         assert parsed == []
 
 
@@ -117,7 +120,7 @@ class TestOrdinaryModels:
             data = path.read_bytes()
             assert glb_extent_units(data), path.name
             assert len(visits) * 50 < _MAX_STEPS, path.name
-            assert int.from_bytes(data[12:16], "little") * 50 < _MAX_JSON_BYTES, path.name
+            assert int.from_bytes(data[12:16], "little") * 50 < MAX_GLB_JSON_BYTES, path.name
 
 
 @pytest.mark.parametrize("body", [

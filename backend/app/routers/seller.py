@@ -25,7 +25,7 @@ from app.schemas.admin_catalog import FURNITURE_STYLES, ModelYaw
 from app.api.v1.deps import CurrentUser, DbSession, registered_user
 from app.core.storage import absolute_media_url, upload_file
 from app.database import run_after_commit
-from app.core.model_files import is_glb_with_meshes, model_keys, served_key
+from app.core.model_files import MAX_GLB_JSON_BYTES, is_glb_json_too_big, is_glb_with_meshes, model_keys, served_key
 from app.services.product_describe_queue import enqueue_describe_after_commit
 from app.services.furniture_style_queue import enqueue_style_after_commit
 from app.services.model_optimize_queue import enqueue_optimize_after_commit
@@ -305,6 +305,8 @@ async def upload_furniture(
         raise HTTPException(status_code=400, detail="Bo'sh fayl yuborildi")
     if len(glb) > _MAX_GLB_BYTES:
         raise HTTPException(status_code=413, detail=translate_detail("Fayl hajmi {mb} MB dan oshmasligi kerak", mb=_MAX_GLB_BYTES // (1024 * 1024)))
+    if is_glb_json_too_big(glb):
+        raise HTTPException(status_code=413, detail=translate_detail("Fayl ichidagi model tavsifi (JSON) {mb} MB dan oshmasligi kerak", mb=MAX_GLB_JSON_BYTES // (1024 * 1024)))
     if not is_glb_with_meshes(glb):
         raise HTTPException(status_code=415, detail="Fayl haqiqiy .glb emas")
 
