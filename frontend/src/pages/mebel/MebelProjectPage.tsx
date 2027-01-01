@@ -24,7 +24,7 @@ import { createWorkshopLink, cutMebelProject, errorMessage, revokeWorkshopLink }
 import { ApiError } from "@/lib/api/client";
 import { useServerUpdating } from "@/lib/api/serverStatus";
 import { useGuestGate } from "@/lib/guestGate";
-import { producedOffcuts, usedStockIds } from "@/features/mebel/engine";
+import { layoutToKeep, producedOffcuts, usedStockIds } from "@/features/mebel/engine";
 import { PrintView } from "@/features/mebel/export/PrintView";
 import { LabelsPrintView } from "@/features/mebel/export/LabelsPrintView";
 import { partLabels, type LabelFormat } from "@/features/mebel/export/labels";
@@ -119,11 +119,11 @@ function ProjectEditor({ id }: { id: string }) {
   // a free part's parts carry its id where a cabinet's carry the cabinet's
   const labelOf = (cabId?: string) =>
     project.cabinets.find((c) => c.id === cabId)?.label ?? project.freeParts?.find((f) => f.id === cabId)?.label ?? null;
-  const used = [
-    project.defaults.board.materialId, project.defaults.back.materialId ?? null,
-    project.defaults.edge.visible.materialId, project.defaults.edge.hidden.materialId,
-    project.defaults.facade?.materialId ?? null,
-  ].filter((x): x is string => !!x);
+  const { board, back, edge, facade, trim = 10 } = project.defaults;
+  const used = [...new Set([
+    board.materialId, back.materialId, edge.visible.materialId, edge.hidden.materialId, facade?.kind === "ldsp" ? facade.materialId : null,
+  ])].filter((x): x is string => !!x);
+  const doorMdf = facade?.kind === "mdf" ? facade.materialId : null;
   const failed = result.errors.length > 0;
 
   // A wall cabinet hangs with its bottom at 1400 mm, above the worktop.
@@ -167,10 +167,12 @@ function ProjectEditor({ id }: { id: string }) {
       return false;
     }
   };
-  // "Kesildi": the offcuts this layout cut from leave the store, the ones it leaves arrive
+  // "Kesildi": the offcuts this layout cut from leave the store, the ones it leaves arrive, and the
+  // project keeps the layout: laid out again without that store it would be another one
   const markCut = async () => {
     const used = usedStockIds(result.nesting);
     const produced = producedOffcuts(result.nesting);
+    const layout = layoutToKeep(result.nesting, trim);
     if (!(await confirm({
       title: t("mebel.offcuts.cut_confirm", { used: used.length, made: produced.length }),
       description: t("mebel.header.cut_irreversible"),
@@ -181,7 +183,7 @@ function ProjectEditor({ id }: { id: string }) {
     try {
       // The cut is of the layout on screen, so that is the project to mark.
       if (!(await serverHasIt("mebel.sync.cut_save_first", setCutError))) return;
-      m.noteCut(await cutMebelProject(id, { used, produced, rules: m.rules, expectedUpdatedAt: m.version() }));
+      m.noteCut(await cutMebelProject(id, { used, produced, rules: m.rules, layout, expectedUpdatedAt: m.version() }));
     } catch (e) {
       // Refused for another device's save that came in between: the question is on the screen.
       const refused = e instanceof ApiError && e.status === 409;
@@ -304,7 +306,7 @@ function ProjectEditor({ id }: { id: string }) {
           />
         )}
       </header>
-      {!failed && <SummaryBar summary={summarize(result)} priceReady={m.priceBookReady} onOpen={(k) => { setTab(k); setPane("result"); }} />}
+      {!failed && <SummaryBar summary={summarize(result)} priceReady={m.prices === "ready"} onOpen={(k) => { setTab(k); setPane("result"); }} />}
 
       {/* On a phone the settings and the result take turns; a wide screen shows both. */}
       <div className="flex gap-1 px-4 pt-3 lg:hidden">
@@ -391,15 +393,15 @@ function ProjectEditor({ id }: { id: string }) {
                   </>
                 )}
                 {tab === "nesting" && (
-                  <NestingPanel nesting={result.nesting} trim={project.defaults.trim ?? 10} selectedPartId={m.selectedPartId}
+                  <NestingPanel nesting={result.nesting} trim={trim} selectedPartId={m.selectedPartId}
                     onSelect={m.setSelectedPartId} materialName={materialName} />
                 )}
                 {tab === "drilling" && <DrillingPanel parts={result.parts} cabinets={project.cabinets} selectedPartId={m.selectedPartId} />}
                 {tab === "edges" && <EdgeTable totals={result.edgeTotals} materialName={materialName} />}
                 {tab === "bom" && (
                   <div className="flex flex-col gap-6">
-                    <BomPanel bom={result.bom} total={result.total} hasUnpriced={result.hasUnpriced}
-                      nesting={result.nesting} materialName={materialName} />
+                    <BomPanel bom={result.bom} total={result.total} nesting={result.nesting} materialName={materialName}
+                      prices={m.prices} onReloadPrices={m.reloadPriceBook} />
                     {result.facadeOrder.length > 0 && (
                       <>
                         <FacadeOrder lines={result.facadeOrder} labelOf={(id) => labelOf(id) ?? id} materialName={materialName} />
@@ -419,8 +421,8 @@ function ProjectEditor({ id }: { id: string }) {
         </main>
       </div>
 
-      <PriceBookDialog open={priceBookOpen} onOpenChange={setPriceBookOpen} priceBook={m.priceBook} ready={m.priceBookReady}
-        usedMaterials={used} catalog={m.catalog} />
+      <PriceBookDialog open={priceBookOpen} onOpenChange={setPriceBookOpen} priceBook={m.priceBook} ready={m.prices === "ready"}
+        usedMaterials={used} doorMdf={doorMdf} catalog={m.catalog} />
       <CopyDialogs conflict={m.conflict} edited={m.conflictEdited} onTheirs={m.takeTheirs} onMine={m.keepMine}
         draft={m.draft} onRestore={m.restoreDraft} onDiscard={m.discardDraft} />
       <LeaveGuard atRisk={m.atRisk} kept={m.keptOnDevice} />
@@ -432,7 +434,7 @@ function ProjectEditor({ id }: { id: string }) {
           materialName: (p) => materialName(p.materialId) ?? t(`mebel.material.${p.material}`),
         })} />
     )}
-    {!failed && printing === "pdf" && <PrintView name={project.name} result={result} snapshot={snapshot} trim={project.defaults.trim ?? 10} materialName={materialName} labelOf={(id) => labelOf(id) ?? id} cabinets={project.cabinets} />}
+    {!failed && printing === "pdf" && <PrintView name={project.name} result={result} snapshot={snapshot} trim={trim} prices={m.prices} materialName={materialName} labelOf={(id) => labelOf(id) ?? id} cabinets={project.cabinets} />}
     </>
   );
 }

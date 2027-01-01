@@ -79,6 +79,18 @@ describe('offcut stock in the cutting layout', () => {
     }
   })
 
+  it('no more than the store holds: the 500 largest', () => {
+    const [n] = run(fourCabinets()).nesting
+    // widths 201 to 902, smallest first
+    const offcuts = Array.from({ length: 702 }, (_, i) => ({ x: 0, y: 0, length: 5600, width: 201 + i }))
+    const made = producedOffcuts([{ ...n, sheets: [{ ...n.sheets[0], offcuts }] }])
+    expect(made).toHaveLength(500)
+    expect(Math.min(...made.map(o => o.width))).toBe(403)
+    // up to that, all of them as they lie
+    const few = producedOffcuts([{ ...n, sheets: [{ ...n.sheets[0], offcuts: offcuts.slice(0, 500) }] }])
+    expect(few.map(o => o.width)).toEqual(offcuts.slice(0, 500).map(o => o.width))
+  })
+
   it('opens as few stock pieces as it can', () => {
     // one big piece can take everything the two small ones would
     const pieces = [stock({ id: 'big', length: 2780, width: 2050 }), stock({ id: 's1', length: 800, width: 600 }), stock({ id: 's2', length: 800, width: 600 })]

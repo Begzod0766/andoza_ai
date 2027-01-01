@@ -51,7 +51,7 @@ export default function MebelOffcutsPage() {
     const key = `${o.material}|${o.thickness}`;
     groups.set(key, [...(groups.get(key) ?? []), o]);
   }
-  const side = (v: number) => Number.isInteger(v) && v >= 200 && v <= 5000;
+  const side = (v: number) => Number.isInteger(v) && v >= 200 && v <= 10000;
   const valid = side(draft.length) && side(draft.width) && (THICKNESS[draft.material] as readonly number[]).includes(draft.thickness);
 
   /** The thickness comes with the sheet when its name gives one, as in a project's settings. */

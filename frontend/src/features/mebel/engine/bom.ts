@@ -5,6 +5,8 @@ import type { BomLine, CabinetSpec, ConstructionDefaults, EdgeTotal, FacadeOrder
 
 /** materialId → the shop catalogue's price for it. */
 export type CatalogPrices = Record<string, { name: string; price: number }>
+/** The lines whose material is chosen from a catalogue list that is not here (on its way, or it failed). */
+export type ListsToCome = ReadonlySet<BomLine['kind']>
 
 export type HardwareCounts = { leg: number; confirmat: number; shelfPin: number; nail: number; hinge: number; handle: number; hanger: number }
 export const HARDWARE_KEYS = ['leg', 'confirmat', 'shelfPin', 'nail', 'hinge', 'handle', 'hanger'] as const
@@ -16,6 +18,7 @@ export const EMPTY_PRICE_BOOK: PriceBook = {
   hardware: { leg: null, confirmat: null, shelfPin: null, nail: null, hinge: null, handle: null, hanger: null },
   markupPercent: 0,
   sheets: { board16: null, board18: null, back: null, mdfM2: null },
+  bandPerMeter: { '0.4': null, '0.8': null, '1': null, '2': null },
 }
 
 const nails = (length: number, width: number) => Math.ceil((2 * (length + width)) / 100)
@@ -55,6 +58,8 @@ function line(
  * Materials, hardware and services, priced from the workshop's own price book
  * first and the shop catalogue second. A line with neither stays unpriced
  * (null) and is left out of the total rather than counted as zero.
+ * So does one with a material whose list is still `toCome`: the catalogue may
+ * have its price, and the workshop's price for any such board or band is not it.
  */
 export function buildBom(input: {
   nesting: NestResult[]
@@ -64,9 +69,11 @@ export function buildBom(input: {
   hardware: HardwareCounts
   prices: PriceBook
   catalog: CatalogPrices
+  toCome?: ListsToCome
 }): { lines: BomLine[]; total: number | null; hasUnpriced: boolean } {
-  const { nesting, edges, hardware, prices, catalog, facadeOrder = [], slides = [] } = input
-  const priceOf = (id: string | null) => (id == null ? null : prices.materials[id] ?? catalog[id]?.price ?? null)
+  const { nesting, edges, hardware, prices, catalog, toCome, facadeOrder = [], slides = [] } = input
+  const priceOf = (kind: BomLine['kind'], id: string | null, own: number | null, chosen = id != null) =>
+    (id == null ? null : prices.materials[id] ?? catalog[id]?.price ?? null) ?? (chosen && toCome?.has(kind) ? null : own)
   const sheets = prices.sheets
   const sheetPrice = (n: NestResult) =>
     n.material === 'back' ? sheets?.back ?? null
@@ -76,8 +83,10 @@ export function buildBom(input: {
   const lines: BomLine[] = []
   // Whole sheets, as the nesting lays them out.
   for (const n of nesting) {
+    // a drawer box's board is the chosen one or not as its name tells: a guess too while the list is not here
+    const price = priceOf(n.material, n.materialId, sheetPrice(n), n.materialId != null || !!n.sheetGuessed)
     // offcut stock is free: only whole sheets are bought
-    lines.push(line(n.material, `${n.material}_${n.thickness}`, n.materialId, n.sheets.filter((x) => !x.stockId).length, 'sheet', priceOf(n.materialId) ?? sheetPrice(n)))
+    lines.push(line(n.material, `${n.material}_${n.thickness}`, n.materialId, n.sheets.filter((x) => !x.stockId).length, 'sheet', price))
   }
   // MDF doors: the facade shop prices them by the square metre.
   const mdf = new Map<string | null, number>()
@@ -89,7 +98,8 @@ export function buildBom(input: {
     lines.push(line('facade', 'facade_mdf', id, Math.round(mm2 / 1000) / 1000, 'm2', perM2))
   }
   for (const e of edges) {
-    lines.push(line('edge', `edge_${e.thickness}x${e.width}`, e.materialId, e.metersWithWaste, 'm', priceOf(e.materialId)))
+    const own = prices.bandPerMeter?.[String(e.thickness) as keyof NonNullable<PriceBook['bandPerMeter']>] ?? null
+    lines.push(line('edge', `edge_${e.thickness}x${e.width}`, e.materialId, e.metersWithWaste, 'm', priceOf('edge', e.materialId, own)))
   }
   for (const key of HARDWARE_KEYS) {
     if (hardware[key] > 0) lines.push(line('hardware', key, null, hardware[key], 'dona', prices.hardware[key]))

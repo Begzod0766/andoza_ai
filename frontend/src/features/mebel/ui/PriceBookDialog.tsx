@@ -3,25 +3,30 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { useTranslation } from "react-i18next";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { savePriceBook } from "@/lib/api";
+import { EMPTY_PRICE_BOOK } from "@/features/mebel/engine";
 import type { CatalogPrices, PriceBook } from "@/features/mebel/engine";
 import { PriceInput } from "@/components/ui/PriceInput";
 import { formatUZS } from "@/lib/utils";
 import { formatBand } from "./format";
 
 const MAX_MARKUP = 300; // percent, as the server allows
-const EMPTY_SHEETS: NonNullable<PriceBook["sheets"]> = { board16: null, board18: null, back: null, mdfM2: null };
+const EMPTY_SHEETS = EMPTY_PRICE_BOOK.sheets!;
+const EMPTY_BANDS = EMPTY_PRICE_BOOK.bandPerMeter!;
+const BANDS = ["0.4", "0.8", "1", "2"] as const;
 
 /** The workshop's own prices, used in all its projects. A blank price falls back to the catalogue. */
 export function PriceBookDialog({
-  open, onOpenChange, priceBook, ready, usedMaterials, catalog,
+  open, onOpenChange, priceBook, ready, usedMaterials, doorMdf = null, catalog,
 }: {
   open: boolean
   /** The saved price book has loaded; until then saving would overwrite it with blanks. */
   ready: boolean
   onOpenChange(open: boolean): void
   priceBook: PriceBook
-  /** The materials this project uses, so their price can be set here. */
+  /** The sheets and bands this project uses, each once, so their price can be set here. */
   usedMaterials: string[]
+  /** The MDF its doors are ordered from: priced by the finished door's m², not by the sheet. */
+  doorMdf?: string | null
   catalog: CatalogPrices
 }) {
   const { t } = useTranslation();
@@ -48,7 +53,8 @@ export function PriceBookDialog({
 
   const row = (label: string, value: number | null, onChange: (v: number | null) => void, hint?: string) => (
     <label key={label} className="flex items-center justify-between gap-3 text-sm">
-      <span className="min-w-0 flex-1 truncate">{label}</span>
+      {/* whole, on two lines if need be: its end is what tells the price of what it is */}
+      <span className="min-w-0 flex-1 break-words leading-snug text-balance">{label}</span>
       {/* text, not a number field: that one reads "650.000" as 650 */}
       <span className="w-32 shrink-0">
         <PriceInput themed inputSize="sm" className="rounded-xl bg-card text-right focus:bg-card" value={value == null ? "" : String(value)} placeholder={hint}
@@ -56,6 +62,14 @@ export function PriceBookDialog({
       </span>
     </label>
   );
+
+  const materialRow = (id: string, label: string, hint?: string) =>
+    row(label, draft.materials[id] ?? null, (v) =>
+      setDraft((d) => {
+        const materials = { ...d.materials };
+        if (v == null) delete materials[id]; else materials[id] = v;
+        return { ...d, materials };
+      }), hint);
 
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
@@ -67,13 +81,14 @@ export function PriceBookDialog({
 
           <div className="mt-5 flex flex-col gap-2">
             {usedMaterials.length > 0 && <h3 className="text-xs font-semibold text-ink-muted">{t("mebel.pb.materials")}</h3>}
-            {usedMaterials.map((id) =>
-              row(catalog[id]?.name ?? id, draft.materials[id] ?? null, (v) =>
-                setDraft((d) => {
-                  const materials = { ...d.materials };
-                  if (v == null) delete materials[id]; else materials[id] = v;
-                  return { ...d, materials };
-                }), catalog[id] ? formatUZS(catalog[id].price) : undefined))}
+            {usedMaterials.map((id) => materialRow(id, catalog[id]?.name ?? id, catalog[id] ? formatUZS(catalog[id].price) : undefined))}
+            {/* the catalogue's price is a sheet's: no hint of what a door's m² costs */}
+            {doorMdf && (
+              <>
+                <h3 className="mt-3 text-xs font-semibold text-ink-muted">{t("mebel.pb.doors")}</h3>
+                {materialRow(doorMdf, t("mebel.pb.door_m2", { name: catalog[doorMdf]?.name ?? doorMdf }))}
+              </>
+            )}
 
             {/* Used when no catalogue material is chosen, or it has no price. */}
             <h3 className="mt-3 text-xs font-semibold text-ink-muted">{t("mebel.pb.sheets")}</h3>
@@ -82,9 +97,14 @@ export function PriceBookDialog({
               row(label, draft.sheets?.[k] ?? null, (v) =>
                 setDraft((d) => ({ ...d, sheets: { ...(d.sheets ?? EMPTY_SHEETS), [k]: v } }))))}
 
-            <h3 className="mt-3 text-xs font-semibold text-ink-muted">{t("mebel.tab.bom")}</h3>
+            <h3 className="mt-3 text-xs font-semibold text-ink-muted">{t("mebel.pb.bands")}</h3>
+            {BANDS.map((k) =>
+              row(t("mebel.pb.band", { t: formatBand(Number(k)) }), draft.bandPerMeter?.[k] ?? null, (v) =>
+                setDraft((d) => ({ ...d, bandPerMeter: { ...(d.bandPerMeter ?? EMPTY_BANDS), [k]: v } }))))}
+
+            <h3 className="mt-3 text-xs font-semibold text-ink-muted">{t("mebel.pb.work")}</h3>
             {row(t("mebel.pb.cut_per_sheet"), draft.cutPerSheet, (v) => setDraft((d) => ({ ...d, cutPerSheet: v })))}
-            {(["0.4", "0.8", "1", "2"] as const).map((k) =>
+            {BANDS.map((k) =>
               row(t("mebel.pb.banding", { t: formatBand(Number(k)) }), draft.bandingPerMeter[k] ?? null, (v) =>
                 setDraft((d) => ({ ...d, bandingPerMeter: { ...d.bandingPerMeter, [k]: v } }))))}
 

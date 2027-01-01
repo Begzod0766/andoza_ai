@@ -1,8 +1,9 @@
 import { describe, it, expect } from 'vitest'
-import { edgeTotals, groupParts } from '../cutlist'
+import { edgeTotals, groupParts, layoutGroups } from '../cutlist'
+import { computeProject, EMPTY_PRICE_BOOK, nestSheets } from '../index'
 import { baseCabinetParts } from '../rules/baseCabinet'
-import { DEFAULTS } from '../model'
-import type { CabinetSpec, ConstructionDefaults, EdgeSide, Part } from '../model'
+import { DEFAULTS, newProject } from '../model'
+import type { CabinetSpec, ConstructionDefaults, EdgeSide, FurnitureProject, Part } from '../model'
 
 const cabM1: CabinetSpec = { id: 'c1', type: 'base', label: 'M1', width: 600, height: 720, depth: 560, shelves: 1, position: { x: 0, z: 0 } }
 const cabM2: CabinetSpec = { ...cabM1, id: 'c2', label: 'M2', position: { x: 600, z: 0 } }
@@ -38,6 +39,36 @@ describe('groupParts', () => {
     const b = baseCabinetParts(cabM2, { ...DEFAULTS, edge: { ...DEFAULTS.edge, premilled: true } })
     // premilled sides keep 720 × 556, others are 719.6 × 554: two groups
     expect(groupParts([...a, ...b]).filter(x => x.role === 'side_left').length).toBe(2)
+  })
+})
+
+describe('the order of the cut list', () => {
+  /** Base cabinets with LDSP doors, and plain HDF parts. */
+  const withHdf = (cabinets: [number, number][], hdf: [number, number, number]): FurnitureProject => {
+    const p = newProject('x')
+    p.cabinets = cabinets.map(([width, height], i) => ({ ...p.cabinets[0], id: `c${i}`, label: `M${i + 1}`, width, height, position: { x: i * 1200, z: 0 } }))
+    p.freeParts = [{ id: 'f1', label: 'D1', name: 'HDF', length: hdf[0], width: hdf[1], qty: hdf[2], material: 'back', grain: 'none', edges: { L1: null, L2: null, W1: null, W2: null } }]
+    return p
+  }
+
+  // The CSV and the PDF take it as it is (review 2026-12-31, cutting-16).
+  it('board, HDF, then fronts, each from the largest', () => {
+    const { groups } = computeProject(withHdf([[600, 720], [900, 720], [450, 720]], [500, 300, 1]), EMPTY_PRICE_BOOK, {})
+    const RANK = { board: 0, back: 1, facade: 2 }
+    const row = (g: (typeof groups)[number]) => [RANK[g.material], -g.thickness, -g.cut.length, -g.cut.width]
+    expect(new Set(groups.map(g => g.material))).toEqual(new Set(['board', 'back', 'facade']))
+    const rows = groups.map(row)
+    expect(rows).toEqual([...rows].sort((a, b) => a.map((v, i) => v - b[i]).find(v => v !== 0) ?? 0))
+  })
+
+  it('does not move the layout: that one follows the order it always had', () => {
+    const p = withHdf([[500, 400], [800, 500]], [1300, 1100, 2])
+    const { parts, nesting } = computeProject(p, EMPTY_PRICE_BOOK, {})
+    const lay = (g: ReturnType<typeof groupParts>) => nestSheets(g, p.defaults.sheet, { kerf: p.defaults.kerf, trim: p.defaults.trim })
+    const byBoard = (n: ReturnType<typeof lay>) => Object.fromEntries(n.map(x => [x.material, x.sheets]))
+    expect(nesting).toEqual(lay(layoutGroups(parts)))
+    // this project is one where the cut list's own order gives another
+    expect(byBoard(lay(groupParts(parts)))).not.toEqual(byBoard(nesting))
   })
 })
 

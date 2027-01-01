@@ -44,9 +44,12 @@ def test_list_and_add_offcuts_are_the_callers(client):
 
 def test_offcut_limits(client):
     user = _user()
-    for bad in [_body(length=199), _body(width=5001), _body(thickness=0), _body(material="glass")]:
+    for bad in [_body(length=199), _body(width=10001), _body(thickness=0), _body(material="glass")]:
         _as(user, _db(_Result(one=0)))
         assert client.post("/api/v1/mebel/offcuts", json=bad).status_code == 422
+    # as long as a sheet can be (LDSP is sold 5.6 m long too)
+    _as(user, _db(_Result(one=0)))
+    assert client.post("/api/v1/mebel/offcuts", json=_body(length=10000)).status_code == 201
     _as(user, _db(_Result(one=500)))
     assert client.post("/api/v1/mebel/offcuts", json=_body()).status_code == 422
 
@@ -99,6 +102,17 @@ def test_cut_moves_used_out_and_produced_in(client):
     assert all(m.source_project_id == project.id and m.user_id == user.id for m in made)
     db.refresh.assert_awaited_once_with(project, attribute_names=["updated_at"])
     assert project.cut_at is not None and r.json()["cut_at"]
+
+
+def test_cut_takes_what_a_long_sheet_leaves(client):
+    """An offcut over 5 m refused the whole "Kesildi" (audit 2026-12-31, server-8)."""
+    user = _user()
+    project = _project(user.id)
+    db = _db(_Result(one=project), _Result(one=0))
+    _as(user, db)
+    r = client.post(f"/api/v1/mebel/projects/{project.id}/cut", json={"used": [], "produced": [_body(length=5580, width=900)]})
+    assert r.status_code == 200, r.text
+    assert [c.args[0].length for c in db.add.call_args_list] == [5580] and project.cut_at is not None
 
 
 def test_cut_with_a_missing_offcut_is_409_and_changes_nothing(client):

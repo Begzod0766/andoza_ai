@@ -752,6 +752,9 @@ describe('MebelProjectPage offcut stock', () => {
     expect(id).toBe('p1')
     expect(body.used).toEqual(['o1'])
     expect(body.produced.every(o => o.length >= 200 && o.width >= 200)).toBe(true)
+    // the whole layout, the sheets as well as the offcut, with the trim it was made with
+    expect(body.layout.flatMap(n => n.sheets.map(s => s.stockId ?? 'sheet'))).toEqual(expect.arrayContaining(['o1', 'sheet']))
+    expect(body.layout.every(n => n.trim === 10 && n.unplaced.length === 0)).toBe(true)
     expect(await screen.findByTestId('cut-at')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: t('mebel.offcuts.cut') })).toBeNull()
   })
@@ -773,7 +776,7 @@ describe('MebelProjectPage offcut stock', () => {
     expect(screen.getByRole('button', { name: t('mebel.offcuts.cut') })).toBeDisabled()
   })
 
-  it('a cut project lays out without the store, so it shows what was sawn', async () => {
+  it('a project cut before its layout was kept lays out without the store: not onto what was left of it', async () => {
     const project = newProject('Oshxona'); project.defaults.useOffcuts = true
     vi.mocked(api.getMebelProject).mockResolvedValue({ id: 'p1', name: 'Oshxona', data: project, cut_at: '2026-11-02T10:00:00Z' })
     vi.mocked(api.listOffcuts).mockResolvedValue(STOCK)
