@@ -53,10 +53,14 @@ export function SheetDrawing({
   const marks = print && showCuts
     ? cutMarks(cuts, parts.map(({ x, y, words: { long, high, turned } }): Spot => ({ x, y, dx: (turned ? high : long) / 2, dy: (turned ? long : high) / 2 })), r)
     : cuts.map((c) => [(c.x1 + c.x2) / 2, (c.y1 + c.y2) / 2]);
+  const sawn = (c: (typeof cuts)[number]) => (
+    <line key={`l${c.order}`} x1={c.x1} y1={c.y1} x2={c.x2} y2={c.y2} stroke={print ? "#000" : "#dc2626"} strokeWidth={(print ? 5 : 4) * k} />
+  );
 
   return (
     <svg viewBox={`0 0 ${L} ${W}`} role="img" aria-label={label} className="h-auto w-full"
-      style={{ maxHeight: print ? `${printHeight}mm` : undefined, aspectRatio: offcut && !print ? `${sheet.length} / ${sheet.width}` : undefined }}>
+      // on paper a number at the very edge stands over it whole
+      style={{ overflow: print ? "visible" : undefined, maxHeight: print ? `${printHeight}mm` : undefined, aspectRatio: offcut && !print ? `${sheet.length} / ${sheet.width}` : undefined }}>
       <defs>
         <pattern id="mebel-hatch" width="40" height="40" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
           <line x1="0" y1="0" x2="0" y2="40" stroke={print ? "#999" : "#cbd5e1"} strokeWidth="8" />
@@ -85,28 +89,32 @@ export function SheetDrawing({
 
       {parts.map(({ p, f, id, size, words: { way, turned }, x, y }) => {
         const selected = p.partId === selectedPartId;
+        const up = turned ? `rotate(-90 ${x} ${y})` : undefined;
         return (
           <g key={p.partId} data-part-id={p.partId} onClick={() => onSelect(p.partId)} style={{ cursor: "pointer" }}>
             <rect x={p.x} y={flipY(p.y, p.width)} width={p.length} height={p.width}
               fill={print ? "#fff" : selected ? FILL.selected : FILL[material]} stroke={ink} strokeWidth={(print ? 4 : 3) * k} />
-            <g transform={turned ? `rotate(-90 ${x} ${y})` : undefined} textAnchor="middle">
-              <text x={x} y={way === "two" ? y - f * 0.55 : y} dominantBaseline="middle" fontSize={f} fontWeight={700} fill="#111">
-                {id}
-                {way === "one" && <tspan dx={f * 0.5} fontSize={f * SIZE} fontWeight={400} fill="#333">{size}</tspan>}
+            <text x={x} y={way === "two" ? y - f * 0.55 : y} textAnchor="middle" dominantBaseline="middle"
+              fontSize={f} fontWeight={700} fill="#111" transform={up}>
+              {id}
+              {way === "one" && <tspan dx={f * 0.5} fontSize={f * SIZE} fontWeight={400} fill="#333">{size}</tspan>}
+            </text>
+            {way === "two" && (
+              <text x={x} y={y + f * 0.65} textAnchor="middle" dominantBaseline="middle" fontSize={f * SIZE} fill="#333" transform={up}>
+                {size}
               </text>
-              {way === "two" && (
-                <text x={x} y={y + f * 0.65} dominantBaseline="middle" fontSize={f * SIZE} fill="#333">{size}</text>
-              )}
-            </g>
+            )}
           </g>
         );
       })}
 
+      {/* on paper under all the numbers: none is crossed out by a later cut */}
+      {showCuts && print && cuts.map(sawn)}
       {showCuts && cuts.map((c, i) => {
         const [x, y] = marks[i];
         return (
           <g key={`c${c.order}`} data-cut={c.order}>
-            <line x1={c.x1} y1={c.y1} x2={c.x2} y2={c.y2} stroke={print ? "#000" : "#dc2626"} strokeWidth={(print ? 5 : 4) * k} />
+            {!print && sawn(c)}
             <circle cx={x} cy={y} r={r} fill={print ? "#fff" : "#dc2626"} stroke={print ? "#000" : "none"} strokeWidth={4 * k} />
             <text x={x} y={y} textAnchor="middle" dominantBaseline="central"
               fontSize={least(PRINT.cut)} fontWeight={700} fill={print ? "#000" : "#fff"}>

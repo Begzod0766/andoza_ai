@@ -206,7 +206,7 @@ for (const width of [360, 375]) {
     test.skip(!isMobile, "a phone's width");
     await page.setViewportSize({ width, height: 780 });
     const mebel = await open(page, api, Array.from({ length: 30 }, (_, i) => cabinet(i + 1, { type: "tall", width: 800, height: 2400 })),
-      { facade: { kind: "mdf", materialId: null, thickness: 19, gap: 2 } }, [freePart(1, { name: "Stoleshnitsa dub sonoma 38 mm" })]);
+      { facade: { kind: "mdf", materialId: null, thickness: 19, gap: 2 } }, [freePart(1, { name: "Stoleshnitsa dub sonoma 38 mm" }), freePart(2, { name: "Stoleshnitsa_dub_sonoma_38mm" })]);
     await expect(page.getByTestId("mebel-params").getByText("Stoleshnitsa dub sonoma 38 mm")).toBeVisible();
     expect.soft(await sideways(page, width), "settings").toBe(0);
 
@@ -219,6 +219,10 @@ for (const width of [360, 375]) {
         expect.soft(await table.evaluate((t) => t.scrollWidth - t.parentElement!.clientWidth), what).toBeLessThanOrEqual(0);
       }
     };
+    await page.getByRole("button", { name: "Natija", exact: true }).click();
+    await page.getByRole("tab", { name: "Detallar" }).click();
+    await expect(page.getByTestId("mebel-result").getByText("Stoleshnitsa_dub_sonoma_38mm")).toBeVisible();
+    expect.soft(await sideways(page, width), "cut list").toBe(0);
     await prices("prices");
     // every sum, in the table and in the bar over it: the word is written with the letter ʻ
     const sums = await page.evaluate(() => {

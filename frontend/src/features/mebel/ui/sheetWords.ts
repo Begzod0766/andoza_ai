@@ -48,27 +48,36 @@ const shared = (a: Spot, b: Spot) =>
   Math.max(0, Math.min(a.x + a.dx, b.x + b.dx) - Math.max(a.x - a.dx, b.x - b.dx))
   * Math.max(0, Math.min(a.y + a.dy, b.y + b.dy) - Math.max(a.y - a.dy, b.y - b.dy));
 
+/** What it costs to cover another number, of what it costs to cover words, and how wide another cut's line counts, of `r`. */
+const COST = { number: 0.3, line: 0.05 };
+
 /**
  * Where on its line each cut's number stands, a circle of radius `r`: in the middle, or as near to
- * it as it covers no words and no number before it; where there is no such place, where it covers least.
+ * it as it covers no words, no other number and no other cut's line; where there is no such place,
+ * where it covers least. Gone through twice: the first time the numbers still to come are not there.
  */
 export function cutMarks(lines: { x1: number; y1: number; x2: number; y2: number }[], words: Spot[], r: number): [number, number][] {
-  const taken = [...words];
   const STEPS = 8;
-  return lines.map(({ x1, y1, x2, y2 }) => {
-    const long = Math.hypot(x2 - x1, y2 - y1);
-    const line = { x: (x1 + x2) / 2, y: (y1 + y2) / 2, dx: Math.abs(x2 - x1) / 2 + r, dy: Math.abs(y2 - y1) / 2 + r };
-    const near = taken.filter((w) => shared(line, w) > 0);
-    const step = Math.max(0, long / 2 - r) / STEPS / (long || 1);
-    let best = { x: line.x, y: line.y, dx: r, dy: r };
-    let least = Infinity;
-    for (let i = 0; i <= 2 * STEPS && least > 0; i++) {
-      const off = Math.ceil(i / 2) * step * (i % 2 ? 1 : -1);
-      const spot = { ...best, x: line.x + (x2 - x1) * off, y: line.y + (y2 - y1) * off };
-      const covered = near.reduce((sum, w) => sum + shared(spot, w), 0);
-      if (covered < least) [best, least] = [spot, covered];
-    }
-    taken.push(best);
-    return [best.x, best.y];
-  });
+  const along = ({ x1, y1, x2, y2 }: (typeof lines)[number], past: number): Spot =>
+    ({ x: (x1 + x2) / 2, y: (y1 + y2) / 2, dx: Math.abs(x2 - x1) / 2 + past, dy: Math.abs(y2 - y1) / 2 + past });
+  const thin = lines.map((l) => along(l, (COST.line * r) / 2));
+  const marks: Spot[] = [];
+  for (const _ of [1, 2]) {
+    lines.forEach((own, me) => {
+      const line = along(own, r);
+      const near = (spots: Spot[]) => spots.filter((s, i) => (spots === words || i !== me) && shared(line, s) > 0);
+      const [texts, numbers, cuts] = [near(words), near(marks), near(thin)];
+      const covered = (spot: Spot, by: Spot[]) => by.reduce((sum, s) => sum + shared(spot, s), 0);
+      const long = Math.hypot(own.x2 - own.x1, own.y2 - own.y1);
+      const step = Math.max(0, long / 2 - r) / STEPS / (long || 1);
+      let least = Infinity;
+      for (let i = 0; i <= 2 * STEPS && least > 0; i++) {
+        const off = Math.ceil(i / 2) * step * (i % 2 ? 1 : -1);
+        const spot = { x: line.x + (own.x2 - own.x1) * off, y: line.y + (own.y2 - own.y1) * off, dx: r, dy: r };
+        const cost = covered(spot, texts) + COST.number * covered(spot, numbers) + covered(spot, cuts);
+        if (cost < least) [marks[me], least] = [spot, cost];
+      }
+    });
+  }
+  return marks.map((m) => [m.x, m.y]);
 }

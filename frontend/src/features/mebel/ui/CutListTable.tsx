@@ -37,7 +37,8 @@ export function CutListTable({
   const boardCol = grouped ? "hidden print:table-cell" : "hidden sm:table-cell print:table-cell";
   const sections = grouped ? byBoard(groups) : [{ key: "", groups }];
   return (
-    <div className="overflow-x-auto lg:overflow-visible">
+    // relative: the text for screen readers is placed absolutely, and only its own box would clip it
+    <div className="relative overflow-x-auto lg:overflow-visible">
       {/* tight on a phone: the bands, last in the row, must be on the screen */}
       <table aria-label={t("mebel.tab.parts")} className="w-full text-left text-sm sm:min-w-[640px] max-sm:[&_:is(td,th)]:px-1">
         <thead className="sticky top-0 z-10 bg-card text-xs text-ink-muted">
