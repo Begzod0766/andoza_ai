@@ -295,13 +295,15 @@ it.each(['Davom etish', 'Yangi boshlash'])('the user\'s own models stay on the s
   await open(WIZARD)
   await press('Keyingi')
   await tick(1000)
-  const shelf = [{ id: 'mine', name: 'Stol' }]
-  act(() => useRoomStore.setState({ userFurniture: shelf as never }))
+  // Whose they are too: without it the next person here, offline, would be shown them as their own.
+  const shelf = { userFurniture: [{ id: 'mine', name: 'Stol' }] as never, emptyMade: ['m1'], shelfOwner: 'u1' }
+  act(() => useRoomStore.setState(shelf))
   await go('/projects')
   await go(WIZARD)
   await tick(300)
+  expect(useRoomStore.getState()).toMatchObject(shelf)
   await press(answer)
-  expect(useRoomStore.getState().userFurniture).toEqual(shelf)
+  expect(useRoomStore.getState()).toMatchObject(shelf)
 })
 
 it('a drawn room that the server refuses: it is said, and the same button sends it again', async () => {

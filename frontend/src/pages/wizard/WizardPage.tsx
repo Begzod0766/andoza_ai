@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useRoomStore } from '@/store/roomStore'
+import { keepShelf } from '@/store/keepShelf'
 import type { RoomGeometry, Wall, WallElement } from '@/store/roomStore'
 import { IsometricRoomPreview } from '@/components/wizard/IsometricRoomPreview'
 import { WallElevationPreview } from '@/components/wizard/WallElevationPreview'
@@ -523,9 +524,9 @@ export default function WizardPage() {
       // roomId is not persisted), and they became the "new" room — a 6-wall living room with a 7.4 m wall A offered
       // for a bathroom. So everything starts anew, but for the user's own shelf of models. A drawn or scanned room
       // keeps its walls and ceiling too, and no more: it got the furniture of the room opened before (wizard-709-4).
-      const { userFurniture, geometry, ceilingHeight } = useRoomStore.getState()
-      resetRoom()
-      useRoomStore.setState({ userFurniture, ...(isHandoff && !roomId && { geometry, ceilingHeight }) })
+      const { geometry, ceilingHeight } = useRoomStore.getState()
+      keepShelf(resetRoom)
+      if (isHandoff && !roomId) useRoomStore.setState({ geometry, ceilingHeight })
       resetDesignState()
       await takeUpDraft(draftId, isHandoff)
     }

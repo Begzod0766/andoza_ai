@@ -3,6 +3,7 @@ import { nextNewRoomName } from "@/lib/defaultNames";
 import { useRef, useState } from "react";
 import type { NavigateFunction } from "react-router-dom";
 import { useRoomStore } from "@/store/roomStore";
+import { keepShelf } from "@/store/keepShelf";
 import { useToast } from "@/components/ui/Toast";
 import { createRoom, getRooms, updateRoom, type Room } from "@/lib/api";
 import {
@@ -168,13 +169,6 @@ export function useAddRoomNavigation(params: {
   // starts.
   const busy = useRef(false);
 
-  /** The room on screen goes; the user's own models are of no one room and stay on their shelf. */
-  function clearRoom() {
-    const { userFurniture, emptyMade, shelfOwner } = useRoomStore.getState();
-    resetRoom();
-    useRoomStore.setState({ userFurniture, emptyMade, shelfOwner });
-  }
-
   async function handleAddRoom(side: RoomSide) {
     if (busy.current) return;
     busy.current = true;
@@ -188,7 +182,7 @@ export function useAddRoomNavigation(params: {
     // Clear the current room from the store (roomId, draftId, geometry, …).
     // The wizard's handleSave() bails out when roomId is already set, so a
     // stale roomId means the new room is never created via createRoom().
-    clearRoom();
+    keepShelf(resetRoom);
     if (aptId) {
       const q = new URLSearchParams({
         apartmentId: aptId,
@@ -373,7 +367,7 @@ export function useAddRoomNavigation(params: {
       // the store has to be cleared before navigating into the new one.
       // Said, so the room not standing centred on the wall is not a surprise.
       if (shiftM !== 0) toast({ variant: "default", title: i18n.t('studio.three_d.xona_surildi') });
-      clearRoom();
+      keepShelf(resetRoom);
       navigate(`/studio/${created.id}/ichkarida`);
     } finally {
       busy.current = false;
