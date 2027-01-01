@@ -102,7 +102,8 @@ class TestDeletion:
             _R(many=[("t/room.jpg", scan)]),
             _R(many=[("r/1.png", None), ("r/2.png", "r/1.png")]),
             _R(many=[([{"kind": "safe", "image_key": "ai-inspiration/r/s/safe.jpg"}, {"kind": "bold", "image_key": None}],)]),
-            _R(many=[("m/a.glb", "m/a.opt.glb", "m/a.jpg")]),
+            # an upload, a piece made in /mebel, and an emptied one (no files)
+            _R(many=[("m/a.glb", "m/a.opt.glb", "m/a.jpg"), ("m/made.glb", None, "m/made.jpg"), ("", None, None)]),
             _R(),
             _R(),
         ])
@@ -131,9 +132,12 @@ class TestDeletion:
             "s/o.glb", "r/1.png", "r/2.png", "m/a.glb", "m/a.jpg", "ai-inspiration/r/s/safe.jpg",
             # the compressed copies go with their originals
             "f/a.opt.glb", "m/a.opt.glb",
+            "m/made.glb", "m/made.jpg",
         }
         assert len(scheduled[0]) == len(set(scheduled[0]))  # parent_key deduped
         assert queued  # OTP cleanup queued
+        [asked] = [q for q in (str(c.args[0]) for c in db.execute.await_args_list) if "FROM user_models" in q]
+        assert "mebel_part" not in asked  # made pieces are asked for too
         # last statement executed is the DELETE FROM users
         assert "DELETE FROM users" in str(db.execute.await_args_list[-1].args[0])
 

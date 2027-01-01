@@ -4,7 +4,7 @@ Split out of app/services/smeta.py (2026-12-20) without any change to the code."
 from __future__ import annotations
 
 import re
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from app.services.owned_items import is_owned
 from app.services.smeta.catalog_prices import (
@@ -17,12 +17,71 @@ from app.services.smeta.helpers import _finish_work_line, _float, _make_line, _s
 
 if TYPE_CHECKING:
     from app.models.room import Room
+    from app.services.made_furniture import MadePiece
 
 
 def furniture_catalog_key(furniture_id: str) -> str:
     """The ``catalog`` key of the shop Furniture row whose id is *furniture_id* (see
     app.services.estimate_catalog.load_furniture_catalog)."""
     return f"furniture:{furniture_id}"
+
+
+def made_catalog_key(furniture_id: str) -> str:
+    """The ``catalog`` key of the piece built in /mebel whose id is *furniture_id* (see
+    app.services.estimate_catalog.load_made_furniture)."""
+    return f"made:{furniture_id}"
+
+
+MADE_PRICE_PARTIAL = "Narx to'liq emas: mebel loyihasida ba'zi narxlar kiritilmagan."
+MADE_PRICE_MISSING = "Narx kiritilmagan: mebel loyihasida narxlarni kiriting."
+
+
+class _RoomWithoutMade:
+    """A room read without its made pieces. Not a copy: a copied ORM row shares the original's change
+    tracking, so a new ``state`` on it would be saved over the room's own."""
+
+    __slots__ = ("_room", "_state")
+
+    def __init__(self, room: Any, state: dict) -> None:
+        self._room = room
+        self._state = state
+
+    @property
+    def state(self) -> dict:
+        return self._state
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._room, name)
+
+
+def _made_line(piece: "MadePiece", qty: int) -> ComputedLine:
+    price = piece.price_uzs or 0
+    warning = None if price and not piece.price_incomplete else MADE_PRICE_PARTIAL if price else MADE_PRICE_MISSING
+    return _make_line(
+        label=f"Jihoz: {piece.name}", formula=f"{qty} dona × {price:,} so'm".replace(",", " "),
+        qty=qty, unit="dona", price_uzs=price, category="jihoz",
+        is_approximate=warning is not None, warning=warning,
+    )
+
+
+def split_made_furniture(room: "Room", catalog: "dict | None") -> tuple[Any, list[ComputedLine]]:
+    """The room without the pieces built in /mebel, and one line per such piece, named and priced from
+    its row. Every other rule reads a piece's name: a cabinet called "Moyka osti" would be a sink, and
+    a wardrobe would be charged for an assembly its price already holds. A room without one is
+    returned as it is; an emptied piece has no line."""
+    placed = (room.state or {}).get("furniture") or []
+    rest: list = []
+    counts: dict[str, int] = {}
+    for item in placed if catalog else []:
+        key = made_catalog_key(item.get("furniture_id")) if isinstance(item, dict) else None
+        if key in catalog and not is_owned(item):
+            counts[key] = counts.get(key, 0) + 1
+        else:
+            rest.append(item)
+    if not counts:
+        return room, []
+    lines = [_made_line(catalog[key], qty) for key, qty in sorted(counts.items()) if not catalog[key].is_empty]
+    return _RoomWithoutMade(room, {**room.state, "furniture": rest}), lines
 
 
 PLUMBING_ROLES = ("bathtub", "sink", "toilet", "shower", "bidet")

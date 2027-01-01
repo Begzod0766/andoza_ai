@@ -37,3 +37,12 @@ class UserModelOut(BaseModel):
     content_type: str
     size_bytes: int
     created_at: datetime
+    # A piece made in a /mebel furniture project: which project (null once it is deleted) and
+    # which half of it, 'floor' or 'wall' (null for an ordinary upload).
+    mebel_project_id: UUID | None
+    mebel_part: str | None
+    version: int
+    # An empty piece has no file (url is "") and is to be shown nowhere.
+    is_empty: bool
+    price_incomplete: bool
+    has_base: bool

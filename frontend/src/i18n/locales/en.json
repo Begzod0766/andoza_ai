@@ -2095,6 +2095,8 @@
       "pick_material": "Choose a material for the wall.",
       "texture_pricing": "The price is being checked: an approximate price was asked from the AI.",
       "furniture_approx": "Approximate price: there is no exact price for this item in the database.",
+      "made_price_partial": "The price is not complete: some prices are missing in the furniture project.",
+      "made_price_missing": "No price yet: enter the prices in the furniture project.",
       "light_approx": "Approximate price: there is no exact price for this light fixture type in the database.",
       "galtel_approx": "Approximate price: no cornice is chosen from the shop, so the average market price of a 2 m strip is used.",
       "cable_measured": "The cable length is measured from the electrical plan you placed.",

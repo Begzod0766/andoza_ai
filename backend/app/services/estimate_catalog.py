@@ -19,12 +19,15 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import joinedload, selectinload
 
 from app.core.storage import public_url
+from app.models.apartment import Apartment
 from app.models.furniture import Furniture
 from app.models.material import Material
 from app.models.store import material_live
+from app.models.user_model import UserModel
 from app.models.wallpaper import Wallpaper
+from app.services.made_furniture import MadePiece
 from app.services.smeta.tiles import door_model_counts
-from app.services.smeta import _SOLD_BY_PACK_UNITS, BOARD_FLOOR_KEY, WallpaperRoll, _price_per, furniture_catalog_key, wallpaper_catalog_key
+from app.services.smeta import _SOLD_BY_PACK_UNITS, BOARD_FLOOR_KEY, WallpaperRoll, _price_per, furniture_catalog_key, made_catalog_key, wallpaper_catalog_key
 
 
 def _id_of(store: Any) -> str | None:
@@ -226,13 +229,12 @@ async def _shop_wallpapers(db: Any) -> dict[str, WallpaperRoll]:
         return {}
 
 
-def _placed_furniture_uuids(room: Any) -> set[uuid.UUID]:
-    """The ids of the room's placed furniture that can be shop Furniture rows (UUIDs);
-    built-in slugs ("couch_84") and a user's own uploads are not looked up."""
+def _placed_uuids(room: Any) -> set[uuid.UUID]:
+    """The ids of the room's placed furniture that can be rows (UUIDs); built-in slugs
+    ("couch_84") are not looked up."""
     state = getattr(room, "state", None) or {}
     placed = state.get("furniture") if isinstance(state, dict) else None
     out: set[uuid.UUID] = set()
-    out.update(uuid.UUID(key) for key in door_model_counts(room))
     for item in placed or []:
         fid = item.get("furniture_id") if isinstance(item, dict) else None
         if not isinstance(fid, str):
@@ -242,6 +244,11 @@ def _placed_furniture_uuids(room: Any) -> set[uuid.UUID]:
         except ValueError:
             continue
     return out
+
+
+def _placed_furniture_uuids(room: Any) -> set[uuid.UUID]:
+    """The ids that can be shop Furniture rows: the placed furniture's and the door models'."""
+    return _placed_uuids(room) | {uuid.UUID(key) for key in door_model_counts(room)}
 
 
 async def load_furniture_catalog(db: Any, room: Any) -> dict[str, Furniture]:
@@ -263,12 +270,38 @@ async def load_furniture_catalog(db: Any, room: Any) -> dict[str, Furniture]:
         return {}
 
 
+async def load_made_furniture(db: Any, room: Any) -> dict[str, MadePiece]:
+    """{made_catalog_key(id): the piece} for every piece of furniture built in /mebel and placed in
+    *room*, in one query. Only the room owner's own: anyone else's stays what the room says it is.
+    Empty if the rows cannot be read."""
+    ids = _placed_uuids(room)
+    apartment_id = getattr(room, "apartment_id", None)
+    if not ids or apartment_id is None:
+        return {}
+    try:
+        result = await db.execute(
+            select(UserModel.id, UserModel.name, UserModel.price_uzs, UserModel.price_incomplete, UserModel.is_empty)
+            .join(Apartment, Apartment.user_id == UserModel.user_id)
+            .where(Apartment.id == apartment_id, UserModel.id.in_(ids), UserModel.mebel_part.is_not(None))
+        )
+        return {
+            made_catalog_key(str(r.id)): MadePiece(
+                name=r.name, price_uzs=r.price_uzs, price_incomplete=r.price_incomplete, is_empty=r.is_empty)
+            for r in result.all()
+        }
+    except Exception as exc:
+        log.warning("estimate_catalog.made_furniture_failed", error=str(exc))
+        return {}
+
+
 async def load_estimate_catalog(db: Any, room: Any = None) -> dict[str, Any]:
     """Load the estimate's shop products (and, given *room*, the shop furniture placed in
-    it, see load_furniture_catalog). An empty dict (the engine's old constants) when
-    there are none, or if they cannot be read: this enrichment must not take the estimate
-    down with it."""
-    furniture = await load_furniture_catalog(db, room) if room is not None else {}
+    it, see load_furniture_catalog, and the pieces built in /mebel, see load_made_furniture).
+    An empty dict (the engine's old constants) when there are none, or if they cannot be read:
+    this enrichment must not take the estimate down with it."""
+    furniture: dict[str, Any] = {}
+    if room is not None:
+        furniture = {**await load_furniture_catalog(db, room), **await load_made_furniture(db, room)}
     try:
         result = await db.execute(
             select(Material)

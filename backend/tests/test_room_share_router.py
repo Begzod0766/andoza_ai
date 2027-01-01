@@ -14,7 +14,10 @@ app.dependency_overrides.
 """
 from __future__ import annotations
 
+import copy
+import re
 import uuid
+from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -24,6 +27,7 @@ from app.api.v1.deps import get_current_active_user
 from app.database import get_db
 from app.main import app
 from app.models.room import Room
+from app.routers import room_share
 
 
 def _user():
@@ -77,6 +81,16 @@ class _Result:
 
     def scalar_one_or_none(self):
         return self._one
+
+
+class _Ids:
+    """The answer to a query for one column of ids."""
+
+    def __init__(self, ids=()):
+        self._ids = ids
+
+    def scalars(self):
+        return iter(self._ids)
 
 
 def _db(*results: _Result) -> AsyncMock:
@@ -243,6 +257,65 @@ class TestPublicRoomEndpoint:
         assert response.json()["state"] == {
             "washers": [washer], "towelRails": [rail], "plumbingRiser": riser,
         }
+
+    def _shared_state(self, client, furniture, shop=()):
+        """The shared room's state, its JSON text, and the queries asked; *shop* are the ids of furniture rows."""
+        room = _room(share_token="valid-token-xyz", state={"furniture": furniture})
+        db = _db(_Result(one=room), _Ids(shop))
+        app.dependency_overrides[get_db] = lambda: db
+        with patch("app.routers.room_share.get_redis", return_value=_fake_redis()):
+            response = client.get(f"/api/v1/public/rooms/{room.share_token}")
+        assert response.status_code == 200
+        return response.json()["state"], response.text, [c.args[0] for c in db.execute.await_args_list], room
+
+    def test_a_private_piece_and_every_price_stay_out_of_the_shared_room(self, client):
+        """A user's own model, or furniture they built in /mebel, is theirs alone, whether its row is
+        still there, was deleted, or never was (a part taken off a model in the studio lives in the
+        browser only). What the shared page draws shop pieces by (the name too) is still there."""
+        private, shop = uuid.uuid4(), str(uuid.uuid4())
+        sofa = {"id": "p1", "furniture_id": shop, "name": "Divan", "x": 1, "y": 2, "rotation": 90,
+                "colorOverrides": {"m": "#fff"}, "hiddenParts": ["leg"], "lengthCm": 240}
+        couch = {"id": "p2", "furniture_id": "couch_84", "x": 5, "y": 6, "rotation": 0}
+        furniture = [
+            {**sofa, "unitPriceUzs": 4_200_000},
+            {"id": "p3", "furniture_id": str(private), "name": "Mening oshxonam", "x": 3, "y": 4, "unitPriceUzs": 7_300_000},
+            {**couch, "unitPriceUzs": None},
+            {"id": "p4", "furniture_id": "V1StGXR8_Z5jdHi6B-myT", "name": "Mening oshxonam", "x": 3, "y": 4},
+            # The same shop row, its id written another way.
+            {**sofa, "furniture_id": shop.upper()},
+        ]
+        before = copy.deepcopy(furniture)
+        state, text, asked, room = self._shared_state(client, furniture, [uuid.UUID(shop)])
+        assert state["furniture"] == [sofa, couch, {**sofa, "furniture_id": shop.upper()}]
+        for secret in ("unitPriceUzs", "Mening oshxonam", "7300000", "4200000", str(private)):
+            assert secret not in text and secret.upper() not in text
+        assert room.state == {"furniture": before}  # the room itself keeps them
+        assert len(asked) == 2
+        assert "FROM furniture" in str(asked[1]) and "is_active" not in str(asked[1]).split("WHERE")[1]
+        assert {uuid.UUID(shop), private} == set(asked[1].compile().params["id_1"])
+
+    def test_a_room_without_row_ids_asks_nothing_more(self, client):
+        couch = {"furniture_id": "couch_84", "x": 1}
+        state, _, asked, _ = self._shared_state(
+            client, [couch, {"furniture_id": None}, {"furniture_id": 7}, {"furniture_id": ["a"]}, {"x": 2}, None, "x"])
+        assert state["furniture"] == [couch] and len(asked) == 1
+
+    def test_every_model_built_into_the_site_is_shared(self):
+        """Their ids live in the frontend; one missing here would vanish from shared rooms."""
+        source = Path(__file__).resolve().parents[2] / "frontend/src/lib/furnitureCatalog.ts"
+        if not source.is_file():
+            pytest.skip("the frontend is not checked out next to the backend")
+        built_in = re.findall(r"^ {4}id: '(\w+)'", source.read_text(encoding="utf-8"), re.M)
+        assert len(built_in) >= 2
+        state = room_share._public_state({"furniture": [{"furniture_id": i} for i in built_in]})
+        assert [item["furniture_id"] for item in state["furniture"]] == built_in
+
+    def test_private_pieces_are_not_shown_when_they_cannot_be_told_apart(self, client):
+        room = _room(share_token="valid-token-xyz", state={"furniture": [{"furniture_id": str(uuid.uuid4())}]})
+        db = _db(_Result(one=room), RuntimeError("db down"))
+        app.dependency_overrides[get_db] = lambda: db
+        with patch("app.routers.room_share.get_redis", return_value=_fake_redis()), pytest.raises(RuntimeError):
+            client.get(f"/api/v1/public/rooms/{room.share_token}")
 
     def test_unknown_token_returns_404(self, client):
         db = _db(_Result(one=None))

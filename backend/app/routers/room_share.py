@@ -21,6 +21,8 @@ Security notes
 - The response schema (``PublicRoomOut``) is a hand-picked allowlist -- no
   room id, no apartment_id, no owner/user reference -- so a leaked link can
   never be used to enumerate or pivot into any other room or account.
+- Of the furniture only shop pieces and the site's own models are shown: a user's
+  uploads and what they built in /mebel are theirs alone. No piece carries a price.
 - The public endpoint is IP rate-limited using the same
   get-check-incr-expire helper ``auth.py`` already uses for OTP/login --
   this project has no general-purpose rate-limit dependency/middleware, so
@@ -45,10 +47,12 @@ from sqlalchemy import select
 
 from app.api.v1.deps import CurrentUser, DbSession
 from app.core.cache import get_redis
+from app.models.furniture import Furniture
 from app.models.room import Room
 from app.routers.auth import _enforce_rate_limit, _get_client_ip
 from app.schemas.room_share import PublicRoomOut, ShareLinkOut
 from app.services.room_access import get_owned_room
+from app.services.smeta import FURNITURE_CATALOG_PRICES_UZS
 
 logger = structlog.get_logger(__name__)
 
@@ -85,13 +89,47 @@ _PUBLIC_ROOM_IP_LIMIT = 60
 _PUBLIC_ROOM_IP_WINDOW = 60  # seconds
 
 
-def _public_state(state: dict | None) -> dict | None:
+def _row_id(item: object) -> str | None:
+    """The id of the row a placed piece is drawn from, in its one spelling; None for a built-in slug."""
+    try:
+        return str(uuid.UUID(item["furniture_id"]))  # type: ignore[index]
+    except (AttributeError, KeyError, TypeError, ValueError):
+        return None
+
+
+def _is_built_in(item: dict) -> bool:
+    """A model that ships with the site (frontend/src/lib/furnitureCatalog.ts FURNITURE_CATALOG)."""
+    slug = item.get("furniture_id")
+    return isinstance(slug, str) and slug in FURNITURE_CATALOG_PRICES_UZS
+
+
+async def _shop_ids(db: DbSession, state: dict | None) -> set[str]:
+    """The placed pieces that are a shop's (furniture rows, on sale or not). A failed query fails the
+    request: without it a shop's piece cannot be told from a private one."""
+    furniture = (state or {}).get("furniture")
+    ids = {row_id for item in furniture if (row_id := _row_id(item))} if isinstance(furniture, list) else set()
+    if not ids:
+        return set()
+    found = await db.execute(select(Furniture.id).where(Furniture.id.in_([uuid.UUID(i) for i in ids])))
+    return {str(i) for i in found.scalars()}
+
+
+def _public_state(state: dict | None, shop_ids: set[str] | frozenset[str] = frozenset()) -> dict | None:
     """Trim a room's full `state` JSONB down to the design-relevant,
     read-only-safe subset a public viewer needs. Never layoutPos or anything else
-    that might be added later without being explicitly allowlisted here."""
+    that might be added later without being explicitly allowlisted here. Of the
+    furniture, the pieces built into the site and those of *shop_ids*, without prices:
+    any other is somebody's own, even when no row says so (a deleted upload, or a part
+    taken off a model in the studio, which lives in that browser only)."""
     if not state:
         return None
     trimmed = {k: v for k, v in state.items() if k in _PUBLIC_STATE_KEYS}
+    if isinstance(trimmed.get("furniture"), list):
+        trimmed["furniture"] = [
+            {k: v for k, v in item.items() if k != "unitPriceUzs"}
+            for item in trimmed["furniture"]
+            if isinstance(item, dict) and (_row_id(item) in shop_ids or _is_built_in(item))
+        ]
     for key, fields in _FIXTURE_FIELDS.items():
         items = state.get(key)
         if isinstance(items, list):
@@ -216,5 +254,5 @@ async def get_public_room(
         ceiling_h=float(room.ceiling_h) if room.ceiling_h is not None else None,
         geometry=room.geometry,
         surfaces=room.surfaces,
-        state=_public_state(room.state),
+        state=_public_state(room.state, await _shop_ids(db, room.state)),
     )
