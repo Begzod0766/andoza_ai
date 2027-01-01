@@ -38,8 +38,13 @@ let takes: number[]
 let back: number
 /** The next saves that fail, in order: the server answers 500, or the connection is lost. */
 let fails: (500 | 'lost')[]
-/** How long the room takes to be read. */
+/** How long the room takes to be read, and the other one. */
 let reads: number
+/** The room cannot be read. */
+let unread: boolean
+let readsB: number
+/** What was sent to the other room. */
+let toB: object[]
 /** The requests that outlive the page (keepalive). */
 let kept: Design[]
 let clock: number
@@ -50,9 +55,11 @@ const wait = (ms: number) => new Promise((r) => { setTimeout(r, ms) })
 const answer = async (url: string, init: RequestInit = {}): Promise<Response> => {
   const path = new URL(url, 'http://x').pathname.replace(/^.*\/api\/v1/, '')
   if (path === '/auth/logout') return json(204, null)
+  if (path === '/rooms/B' && init.method === 'PATCH') toB.push(JSON.parse(String(init.body)))
+  if (path === '/rooms/B') await wait(readsB)
   if (path === '/rooms/B') return json(200, { ...room, id: 'B', name: 'Zal', state: { name: 'Zal' }, updated_at: '2027-01-01T08:00:00.000Z' })
   if (path !== '/rooms/A') return json(200, [])
-  if (init.method !== 'PATCH') { const read = room; await wait(reads); return json(200, read) }
+  if (init.method !== 'PATCH') { const read = room; await wait(reads); if (unread) throw new TypeError('Failed to fetch'); return json(200, read) }
   const body = JSON.parse(String(init.body)) as { expected_updated_at: string; state: ServerRoom['state'] }
   if (init.keepalive) kept.push(body.state.designState ?? {})
   await wait(takes.length > 1 ? takes.shift()! : takes[0])
@@ -120,6 +127,9 @@ beforeEach(async () => {
   back = 0
   fails = []
   reads = 0
+  unread = false
+  readsB = 0
+  toB = []
   kept = []
   lastRoomEditAt.current = 0
   vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => answer(String(url), init)))
@@ -839,4 +849,149 @@ it('edits of one room offered, and back to another: the offer waits in its own r
   await tick(500)
   expect(screen.getByTestId('room-draft-offer')).toBeInTheDocument()
   expect(readRoomDraft('u1', 'A')).not.toBeNull()
+})
+
+// The check of PR #709 (studio-709-1, -3, -4, -5): the page opened waits for the page left, and only for its own room.
+const leave = async (to: string) => {
+  await go(to)
+  const anyway = screen.queryByText('Saqlamasdan chiqish')
+  if (anyway) await act(async () => { fireEvent.click(anyway) })
+}
+
+describe('a room is left with an edit not saved, and another one is opened', () => {
+  it.each([
+    ['its save failed', 100, 500], ['its save failed', 3000, 500],
+    ['it was changed elsewhere', 100, 0], ['it was changed elsewhere', 3000, 0],
+  ] as const)('%s, the other one read in %i ms: nothing is saved there, where nothing was edited', async (_, read, fault) => {
+    takes = [100]
+    if (fault) fails = [fault, fault]
+    else elsewhere({ waterHeater: true })
+    paint({ waterInlet: true })
+    await tick(4000)
+    await leave('/projects')
+    await tick(5000)
+    readsB = read
+    await go('/studio/B')
+    await tick(45_000)
+    expect(useRoomStore.getState()).toMatchObject({ roomId: 'B', isDirty: false })
+    expect(toB).toEqual([])
+    expect(readRoomDraft('u1', 'A')).toMatchObject({ payload: { state: { designState: { waterInlet: true } } } })
+  })
+
+  it.each(['its save failed', 'it was changed elsewhere'])('%s, and back before the other one has loaded: the edit is sent, or asked about', async (why) => {
+    takes = [100]
+    if (why === 'its save failed') fails = [500, 500]
+    else elsewhere({ waterHeater: true })
+    paint({ waterInlet: true })
+    await tick(4000)
+    await leave('/projects')
+    await tick(5000)
+    readsB = 3000
+    await go('/studio/B')
+    await tick(500)
+    await leave('/studio/A')
+    await tick(8000)
+    if (why !== 'its save failed') fireEvent.click(screen.getByText('Mening nusxamni saqlash (ustiga yozish)'))
+    await tick(3000)
+    expect(room.state.designState).toMatchObject({ waterInlet: true })
+    expect(useRoomStore.getState()).toMatchObject({ roomId: 'A', isDirty: false })
+    expect(toB).toEqual([])
+  })
+
+  it('the other one has edits kept on the device too, and the server\'s copy is chosen: nothing is saved there', async () => {
+    takes = [100]
+    fails = [500, 500]
+    writeRoomDraft('u1', 'B', null, { name: 'Zal', state: { name: 'Zal', designState: { waterHeater: true } } }, { editedAt: Date.now() + 60_000 })
+    paint({ waterInlet: true })
+    await tick(4000)
+    await leave('/projects')
+    await tick(5000)
+    readsB = 3000
+    await go('/studio/B')
+    await tick(4000)
+    fireEvent.click(screen.getByText('Serverdagi nusxani qoldirish'))
+    await tick(45_000)
+    expect(toB).toEqual([])
+  })
+
+  it.each([[1000, 0], [7500, 3000]])('opened again during its save, and %i ms later the other one (read in %i ms) by the browser\'s back: nothing is saved there either', async (after, read) => {
+    takes = [9000, 100]
+    fails = [500]
+    paint({ waterInlet: true })
+    await tick(300)
+    await go('/projects')
+    await go('/studio/A')
+    await tick(after)
+    readsB = read
+    await leave('/studio/B')
+    await tick(45_000)
+    expect(useRoomStore.getState()).toMatchObject({ roomId: 'B', isDirty: false })
+    expect(toB).toEqual([])
+  })
+})
+
+it.each([[500, 9000], [500, 4000], [3000, 9000], [3000, 100]])('two saves of the page left, the first one fails, the second is taken in %i ms and answered %i ms later: the page opened sends nothing', async (to, answered) => {
+  takes = [1600, to, 100]
+  back = answered
+  fails = [500]
+  await leaveDuringSave()
+  await tick(100)
+  await go('/studio/A')
+  await tick(40_000)
+  expect(patches).toEqual([{ status: 200, design: expect.objectContaining({ waterInlet: true, ventFan: false }) }])
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(useRoomStore.getState().isDirty).toBe(false)
+  expect(readRoomDraft('u1', 'A')).toBeNull()
+})
+
+describe('"Mening nusxamni saqlash", and the studio is left while the other copy is being read', () => {
+  const MINE = 'Mening nusxamni saqlash (ustiga yozish)'
+  const chosen = async (read: number) => {
+    takes = [100]
+    paint({ waterInlet: true })
+    await tick(4000)
+    elsewhere({ waterHeater: true })
+    paint({ ventFan: false })
+    await tick(4000)
+    reads = read
+    await act(async () => { fireEvent.click(screen.getByText(MINE)) })
+    await tick(100)
+  }
+  it.each([700, 4500])('read in %i ms, and opened again at once: it is saved, and nothing is asked again', async (read) => {
+    await chosen(read)
+    await leave('/projects')
+    await go('/studio/A')
+    await tick(20_000)
+    expect(patches.map((p) => p.status)).toEqual([200, 409, 200])
+    expect(room.state.designState).toMatchObject({ waterInlet: true, ventFan: false })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(useRoomStore.getState().isDirty).toBe(false)
+  })
+
+  it('the copy cannot be read: the edits stay, and the person is asked again', async () => {
+    await chosen(4500)
+    unread = true
+    await leave('/projects')
+    await go('/studio/A')
+    await tick(4000)
+    expect(screen.queryByRole('dialog')).toBeNull()
+    await tick(600)
+    reads = 0
+    unread = false
+    await tick(4000)
+    expect(patches.map((p) => p.status)).toEqual([200, 409, 409])
+    await act(async () => { fireEvent.click(screen.getByText(MINE)) })
+    await tick(6000)
+    expect(room.state.designState).toMatchObject({ waterInlet: true, ventFan: false })
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('straight to another room that is still loading: it is saved, and nothing is saved there', async () => {
+    await chosen(700)
+    readsB = 2600
+    await leave('/studio/B')
+    await tick(40_000)
+    expect(room.state.designState).toMatchObject({ waterInlet: true, ventFan: false })
+    expect(toB).toEqual([])
+  })
 })
