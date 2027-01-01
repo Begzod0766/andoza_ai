@@ -1,6 +1,6 @@
 import type { MebelProject } from "@/lib/api";
 import { isNewer, isOwnWork, sameProject } from "./openProject";
-import { clearMebelDraft, readMebelDrafts, type MebelDraft } from "./projectDraft";
+import { clearMebelDraft, readKeptCopies, readMebelDrafts, type MebelDraft } from "./projectDraft";
 import { saveUnderWay } from "./savesUnderWay";
 
 /** Whether the server's copy was changed by someone else since the draft's edits: it is newer than the one
@@ -23,14 +23,15 @@ export function dropEdits(d: MebelDraft): void {
 
 /**
  * The edits left on this device that a project opened on the server's `copy` goes on from by itself
- * (`goOn`), or offers to restore. Those the server has after all (the answer was lost) go.
+ * (`goOn`), or offers to restore. Those the server has after all (the answer was lost) go, and with them a
+ * copy kept before they were made: the dropped size was typed again since, in another tab.
  */
 export function editsLeft(userId: string | null, id: string, copy: MebelProject): { draft: MebelDraft; goOn: boolean } | null {
   // Left a moment ago, its save still on its way: that is what was on the screen.
   const onItsWay = (d: MebelDraft) => saveUnderWay(id, d.writer) !== undefined && !changedSince(d, copy);
   const [draft] = readMebelDrafts(userId, id).filter((d, i) => {
     if (!sameProject(d, copy) || onItsWay(d) || (i === 0 && mayBeReplaced(d, copy))) return true;
-    dropEdits(d);
+    [d, ...readKeptCopies(userId, id).filter((k) => k.editedAt < d.editedAt)].forEach(dropEdits);
     return false;
   });
   return draft ? { draft, goOn: onItsWay(draft) || sameProject(draft, copy) } : null;

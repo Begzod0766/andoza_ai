@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { screen } from '@testing-library/react'
-import { unsavedMebelProjects } from '@/features/mebel/projectDraft'
+import { fingerprint } from '@/features/mebel/openProject'
+import { readKeptCopies, unsavedMebelProjects, writeMebelDraft } from '@/features/mebel/projectDraft'
 import { dialogs, go, inDialog, open, press, savedAs, server, setUp, setWidth, staysAt, t, tearDown, tick, wait, width } from './mebelTestApp'
 
 vi.mock('@/features/mebel/three/CabinetView', () => ({ CabinetView: () => <div /> }))
@@ -216,3 +217,66 @@ describe('the job was cut at the dropped size since', () => {
   })
 })
 
+// saver-705b-2: the same project open in two tabs. What the other tab left on this device tells its edits apart.
+describe('the dropped size was typed again in another tab, its save landed, and the answer was lost', () => {
+  /** The draft that tab leaves, its edit made so long ago. */
+  const typedInAnotherTab = (ago = 0) => {
+    const { name, data, updated_at } = structuredClone(server.rows.get('p1')!)
+    const mark = (w: number) => fingerprint({ name, data: { ...data, cabinets: [{ ...data.cabinets[0], width: w }] } })
+    elsewhere(701)
+    writeMebelDraft({
+      userId: 'u1', projectId: 'p1', name, data: structuredClone(server.rows.get('p1')!.data), baseUpdatedAt: updated_at,
+      known: [mark(600), mark(701)], editedAt: Date.now() - ago, writer: 'tab-b',
+    })
+  }
+  const droppedAndLeft = async () => {
+    await asked()
+    server.offline = true
+    await drop()
+    await tick(1000)
+    await go('/mebel')
+    expect(readKeptCopies('u1', 'p1')).toHaveLength(1)
+    await tick(5000)
+  }
+
+  it('the project opened after that shows it, and nothing goes over it', async () => {
+    await droppedAndLeft()
+    typedInAnotherTab()
+    server.offline = false
+    await go('/mebel/p1')
+    await tick(5100)
+    await staysAt(701, 20_000)
+    await savedAs(701)
+    expect([server.okPuts().length, readKeptCopies('u1', 'p1')]).toEqual([0, []])
+  })
+
+  it('also when it was opened in between, with no connection', async () => {
+    await droppedAndLeft()
+    typedInAnotherTab()
+    await tick(5000)
+    await go('/mebel/p1')
+    await tick(5100)
+    await go('/mebel')
+    await tick(5000)
+    server.offline = false
+    await go('/mebel/p1')
+    await tick(5100)
+    await staysAt(701, 20_000)
+    await savedAs(701)
+  })
+
+  it.each([false, true])('typed there before it was dropped here: the copy kept goes over it (opened in between: %s)', async (between) => {
+    await droppedAndLeft()
+    if (between) {
+      await go('/mebel/p1')
+      await tick(5100)
+      await go('/mebel')
+    }
+    typedInAnotherTab(60_000)
+    server.offline = false
+    await go('/mebel/p1')
+    await tick(5100)
+    await staysAt(600, 20_000)
+    await savedAs(600)
+  })
+})

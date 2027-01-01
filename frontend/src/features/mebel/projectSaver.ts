@@ -4,7 +4,7 @@ import { inTime, timeLimit, type TimeLimit } from "@/lib/timeLimit";
 import type { FurnitureProject } from "@/features/mebel/engine";
 import { dropEdits } from "./leftEdits";
 import { fingerprint, isNewer, isOwnWork, openProject, sameProject, savedName } from "./openProject";
-import { clearMebelDraft, readKeptCopies, readMebelDraft, writeMebelDraft, type MebelDraft } from "./projectDraft";
+import { clearMebelDraft, readKeptCopies, readMebelDraft, readMebelDrafts, writeMebelDraft, type MebelDraft } from "./projectDraft";
 import { saveBegan, saveUnderWay } from "./savesUnderWay";
 
 /** A save goes this long after the last edit. */
@@ -197,6 +197,11 @@ export function createProjectSaver({ id, userId, copy, onSaved, onTheirs, onLeft
   /** Marked as cut since, with other sizes than on the screen: a copy kept does not go over that. */
   const cutSince = (latest: MebelProject) => !!latest.cut_at && latest.cut_at !== cutAt
     && !(again ? sameProject(latest, keptCopy(again)) : isHeld(latest));
+  /** Nor over the dropped size typed again since in another tab: its draft is newer than the drop, or its save
+   *  has taken the copy kept off this device. */
+  const typedSince = (latest: MebelProject) => again !== null && kept && (!readMebelDraft(userId, id, writer)
+    || readMebelDrafts(userId, id).some((d) => d.editedAt > editedAt && sameProject(d, latest)));
+  const notOver = (latest: MebelProject) => cutSince(latest) || typedSince(latest);
 
   const keepDraft = () => {
     const data = shown?.project ?? again?.copy;
@@ -243,7 +248,7 @@ export function createProjectSaver({ id, userId, copy, onSaved, onTheirs, onLeft
       if (waiting === sent) waiting = null;
       landed(latest.updated_at, latest, sent);
       onSaved(latest, sent);
-    } else if (isOurs(latest) && (shown || handedOver || !(left || cutSince(latest)))) {
+    } else if (isOurs(latest) && (shown || handedOver || !(left || notOver(latest)))) {
       hold(latest.updated_at, latest);
       unanswered = [];
       problem = null;
@@ -252,7 +257,7 @@ export function createProjectSaver({ id, userId, copy, onSaved, onTheirs, onLeft
       if (++rebases > MAX_REBASES) { rebases = 0; throw new Error("The project's version keeps moving"); }
     } else if (!shown && !handedOver) {
       // Also the dropped edits, on a page left (they may be typed again by now: the next page sees to them),
-      // or cut since.
+      // cut since, or typed again in another tab.
       waiting = null;
       return latest;
     } else {
@@ -294,7 +299,6 @@ export function createProjectSaver({ id, userId, copy, onSaved, onTheirs, onLeft
    *  saved once more, as soon as it is known what the server has. It is no edit (drop). */
   function keepCopy(content: Held, on: string | null, sent: string[]) {
     again = { copy: openProject(content.name, content.data), on, sent: [...new Set([...(again?.sent ?? []), ...sent])] };
-    editedAt = Date.now();
     if (isNewer(on, version)) { inDoubt = { on, sent: again.sent }; keepDraft(); return; }
     unanswered = again.sent;
     waiting = again.copy;
@@ -428,7 +432,7 @@ export function createProjectSaver({ id, userId, copy, onSaved, onTheirs, onLeft
       if (!next.data || !isNewer(next.updated_at, version)) return false;
       if (inDoubt && !shown && !sending && !stuck()) {
         const { on, sent } = inDoubt;
-        if (sent.includes(fingerprint(next)) && !cutSince(next)) { // landed: the copy shown goes over them, and over nothing else
+        if (sent.includes(fingerprint(next)) && !notOver(next)) { // landed: the copy shown goes over them, and over nothing else
           version = next.updated_at ?? version;
           inDoubt = null;
           behind = true;
@@ -442,8 +446,8 @@ export function createProjectSaver({ id, userId, copy, onSaved, onTheirs, onLeft
         return true;
       }
       const ours = isOurs(next);
-      const cutOver = cutSince(next);
-      if (!shown && !sending && !stuck() && (cutOver || !(isHeld(next) || (waiting && ours)))) {
+      const spared = notOver(next);
+      if (!shown && !sending && !stuck() && (spared || !(isHeld(next) || (waiting && ours)))) {
         hold(next.updated_at, next);
         // the copy that was to be saved again is not on the screen any more
         waiting = null;
@@ -456,7 +460,7 @@ export function createProjectSaver({ id, userId, copy, onSaved, onTheirs, onLeft
       }
       // Someone else's, with edits here too: the version stays, so that the next save is refused. (And the
       // one on its way will be, over a job cut at the dropped edits.)
-      if (ours && !cutOver) {
+      if (ours && !spared) {
         behind ||= !shown && !isHeld(next);
         hold(next.updated_at, next);
         unanswered = []; // they name an older version: none of them can land any more
@@ -513,6 +517,7 @@ export function createProjectSaver({ id, userId, copy, onSaved, onTheirs, onLeft
       const { baseUpdatedAt: on, known: [, ...sent] } = hearOf(draft);
       dropEdits(draft);
       if (isNewer(version, on) || shown || stuck()) return; // (none of an older version can land any more)
+      editedAt = Date.now();
       if (sent.length > 0) keepCopy(held, on, sent);
       else if (isNewer(on, version)) inDoubt = { on, sent: again?.sent ?? [] };
       tell();
@@ -528,6 +533,7 @@ export function createProjectSaver({ id, userId, copy, onSaved, onTheirs, onLeft
       if (!older && !back && isNewer(version, on)) return null; // someone else's work, or saved since
       if (older || back) hold(older ? baseUpdatedAt : version, { ...last, cut_at: older ? cutThen : cutAt });
       behind = !older && back;
+      editedAt = last.editedAt; // when they were dropped
       keepCopy(held, on, sent);
       tell();
       return older || back ? last : null;

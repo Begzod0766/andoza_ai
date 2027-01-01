@@ -255,3 +255,80 @@ describe('more edits are dropped on a page that goes on keeping a copy', () => {
     expect([server.width('p1'), saver.state()]).toEqual([600, 'saved'])
   })
 })
+
+describe('the page stays open, its save failing, and the dropped size is typed again in another tab', () => {
+  const dropped = async () => {
+    const saver = page(await read())
+    server.offline = true
+    saver.drop(draftOf(701, saver.version(), [701]))
+    await tick(5000)
+    return saver
+  }
+  const stays = async (saver: ProjectSaver) => {
+    await tick(60_000)
+    expect(widthOf(onTheirs.mock.calls[0]?.[0])).toBe(701)
+    expect(saver.noteCopy(await read())).toBe(true)
+    await tick(60_000)
+    expect([server.width('p1'), saver.state(), readKeptCopies('u1', 'p1')]).toEqual([701, 'saved', []])
+  }
+
+  it('that tab was told that it is saved: it stays', async () => {
+    const saver = await dropped()
+    server.offline = false
+    const other = page(await read())
+    server.offline = true
+    other.edit(wide(701), true)
+    server.offline = false
+    await other.saveNow()
+    expect(server.width('p1')).toBe(701)
+    await stays(saver)
+  })
+
+  it('that tab was closed before the answer: it stays too', async () => {
+    const saver = await dropped()
+    const on = saver.version()
+    elsewhere(701)
+    writeMebelDraft({ ...draftOf(701, on, [701], 'tab-b'), editedAt: Date.now() })
+    server.offline = false
+    await stays(saver)
+  })
+
+  it.each([
+    ['typed there before the drop', 701, 1],
+    ['another size is typed there, not saved yet', 702, 0],
+  ])('%s: the copy kept goes over the dropped one', async (_, w, editedAt) => {
+    const saver = await dropped()
+    writeMebelDraft({ ...draftOf(w, saver.version(), [w], 'tab-b'), editedAt: editedAt || Date.now() })
+    elsewhere(701)
+    server.offline = false
+    await tick(60_000)
+    expect([server.width('p1'), saver.state(), onTheirs.mock.calls]).toEqual([600, 'saved', []])
+  })
+
+  it('nothing can be kept on this device: the same', async () => {
+    const full = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new DOMException('full', 'QuotaExceededError') })
+    const saver = await dropped()
+    full.mockRestore()
+    expect(readKeptCopies('u1', 'p1')).toEqual([])
+    elsewhere(701)
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new DOMException('full', 'QuotaExceededError') })
+    server.offline = false
+    await tick(60_000)
+    vi.restoreAllMocks()
+    expect([server.width('p1'), saver.state()]).toEqual([600, 'saved'])
+  })
+})
+
+it('edits with nothing dropped, and no draft of them on the device any more: saved over their own first save at once', async () => {
+  const saver = page(await read())
+  server.offline = true
+  saver.edit(wide(701), true)
+  await tick(1100)
+  elsewhere(701) // it had landed
+  saver.edit(wide(702), true)
+  localStorage.clear()
+  server.offline = false
+  expect(saver.noteCopy(await read())).toBe(false)
+  await tick(60_000)
+  expect([server.width('p1'), saver.state(), server.puts.map((p) => p.status)]).toEqual([702, 'saved', [200]])
+})
