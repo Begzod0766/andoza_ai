@@ -12,6 +12,7 @@ import { MotionGlobalConfig } from 'framer-motion'
 import { createMemoryRouter, RouterProvider, useOutletContext } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { readRoomDraft } from '@/lib/roomDraft'
+import { useSignOut } from '@/lib/useSignOut'
 import { useAuthStore, type AuthUser } from '@/store/authStore'
 import { useRoomStore } from '@/store/roomStore'
 
@@ -56,11 +57,15 @@ let refused: number
 let came: (number | undefined)[]
 /** How many drafts of the wizard were deleted. */
 let deletedDrafts: number
+/** The cookies are gone: nothing is taken after that. */
+let signedOut: boolean
 const json = (status: number, body: unknown) =>
   new Response(status === 204 ? null : JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 const wait = (ms: number) => new Promise((r) => { setTimeout(r, ms) })
 const answer = async (url: string, { method = 'GET', body }: RequestInit = {}): Promise<Response> => {
   const path = new URL(url, 'http://x').pathname.replace(/^.*\/api\/v1/, '')
+  if (path === '/auth/logout') { signedOut = true; return json(200, {}) }
+  if (signedOut) return json(401, {})
   const sent = JSON.parse(String(body ?? '{}')) as Body
   if (path.startsWith('/draft-rooms')) {
     if (method === 'POST') {
@@ -120,6 +125,7 @@ const Scene = () => {
   saveAsked = useOutletContext<{ onSave: () => Promise<void> }>().onSave
   return <p>scene</p>
 }
+const Projects = () => { const { signOut } = useSignOut(); return <button onClick={() => void signOut()}>Chiqish</button> }
 const go = async (to: string | number) => { await act(() => router.navigate(to as string)); await tick(100) }
 const wallsOf = (r: ServerRoom | null) => r?.geometry?.walls.map((w) => w.length)
 
@@ -147,11 +153,13 @@ beforeEach(async () => {
   reads = 0
   readsFail = false
   deletedDrafts = 0
+  signedOut = false
   back = { create: 50, save: 50, apartment: 50, draft: 0 }
   vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => answer(String(url), init)))
   router = createMemoryRouter([
     { path: '/wizard', element: <WizardPage /> },
-    { path: '/projects', element: <p>loyihalar</p> },
+    { path: '/projects', element: <Projects /> },
+    { path: '/login', element: <p>kirish</p> },
     { path: '/studio/:roomId', element: <StudioPage />, children: [{ index: true, element: <Scene /> }, { path: 'ichkarida', element: <Scene /> }] },
   ], { initialEntries: ['/wizard?apartmentId=apt'] })
   render(
@@ -454,6 +462,97 @@ describe('the wizard is opened again before the answer that its room was made', 
     await onward()
     await tick(3000)
     expect([wallsOf(room), second, drafts]).toEqual([[4.2, 3, 4, 3], null, {}])
+  })
+
+  // 709-1 of the check of PR #709: the old walls went over the room finished and edited since, and its door was gone.
+  describe('and another device changes that room before "Davom etish"', () => {
+    const withDoor = (r: ServerRoom | null) => r?.geometry?.walls.map((w) => `${w.length}${w.elements.length ? '+eshik' : ''}`).join(' ')
+    const onScreen = () => useRoomStore.getState().geometry.walls.map((w) => `${w.length / 1000}${w.elements.length ? '+eshik' : ''}`).join(' ')
+    const THEIRS = '4.9 3+eshik 4 3'
+    const changedThere = () => {
+      const door = { type: 'eshik', width: 0.9, height: 2.05, sill_height: 0, position: 0.5 }
+      const walls = room!.geometry!.walls.map((w) => ({ ...w, length: w.id === 'A' ? 4.9 : w.length, elements: w.id === 'B' ? [door] : [] }))
+      room = { ...room!, geometry: { walls }, state: { designState: { ventFan: true } }, updated_at: new Date(Date.now() + 1).toISOString() }
+    }
+    const toItsStudio = async () => { await act(async () => { fireEvent.click(screen.getByText('Bezashni boshlash')) }); await tick(5000) }
+
+    it('nothing is entered after it: what was done there stays, and its studio shows it', async () => {
+      await again(2000)
+      await tick(2500)
+      changedThere()
+      fireEvent.click(screen.getByText('Davom etish'))
+      await tick(300)
+      await onward()
+      await tick(3000)
+      expect([withDoor(room), second]).toEqual([THEIRS, null])
+      await toItsStudio()
+      expect([withDoor(room), onScreen(), screen.queryByRole('dialog')]).toEqual([THEIRS, THEIRS, null])
+      expect(room!.state!.designState).toMatchObject({ ventFan: true })
+    })
+
+    it('a wall is entered after it: that is not sent over theirs, the person is asked which stays', async () => {
+      await again(2000)
+      await tick(2500)
+      changedThere()
+      fireEvent.click(screen.getByText('Davom etish'))
+      await tick(300)
+      wallA(4400)
+      await onward()
+      await tick(3000)
+      expect([withDoor(room), second]).toEqual([THEIRS, null])
+      await toItsStudio()
+      expect(withDoor(room)).toBe(THEIRS)
+      fireEvent.click(screen.getByText('Mening nusxamni saqlash (ustiga yozish)'))
+      await tick(3000)
+      expect(withDoor(room)).toBe('4.4 3 4 3')
+    })
+
+    it('the same, and the wizard is left without its studio: the wall is offered when the room is opened', async () => {
+      await again(2000)
+      await tick(2500)
+      changedThere()
+      fireEvent.click(screen.getByText('Davom etish'))
+      await tick(300)
+      wallA(4400)
+      await onward()
+      await tick(3000)
+      await openOther()
+      await openFromProjects()
+      await tick(1000)
+      expect([withDoor(room), onScreen()]).toEqual([THEIRS, THEIRS])
+      fireEvent.click(screen.getByText('Tiklash'))
+      await tick(5000)
+      expect(withDoor(room)).toBe('4.4 3 4 3')
+    })
+
+    it('only the design is changed there: the wall entered is saved, and the design stays', async () => {
+      await again(2000)
+      await tick(2500)
+      room = { ...room!, state: { designState: { ventFan: true } }, updated_at: new Date(Date.now() + 1).toISOString() }
+      fireEvent.click(screen.getByText('Davom etish'))
+      await tick(300)
+      wallA(4400)
+      await onward()
+      await tick(3000)
+      expect([withDoor(room), second, room.state!.designState]).toEqual(['4.4 3 4 3', null, { ventFan: true }])
+    })
+
+    it('the wizard opened again was left at once, the room made after that: nothing is asked about it, and the next one is new', async () => {
+      back.draft = 1000
+      await again(5000)
+      await go('/projects') // before the draft was read
+      await tick(6000)
+      back.draft = 50
+      changedThere()
+      await go('/wizard?apartmentId=apt')
+      await tick(500)
+      expect([screen.queryByText('Davom etish'), onScreen()]).toEqual([null, '4 3 4 3'])
+      fireEvent.click(screen.getByText('Keyingi'))
+      wallA(4600)
+      await onward()
+      await tick(3000)
+      expect([withDoor(room), wallsOf(second), drafts]).toEqual([THEIRS, [4.6, 3, 4, 3], {}])
+    })
   })
 
   it('"Yangi boshlash": the next room is another one, and does not wait for the first', async () => {
@@ -1247,6 +1346,58 @@ it('the wizard is left before its draft is read: the room opened meanwhile is no
   await openOther()
   await tick(3000)
   await otherIsWell()
+})
+
+// 709-2 of the check of PR #709: the sign-out waited for the save on its way, and not for what the wizard sends after it.
+describe('"Chiqish" is pressed while a save of the wizard is on its way', () => {
+  const signOut = async () => { await go('/projects'); fireEvent.click(screen.getByText('Chiqish')); await tick(8000) }
+  const isOut = () => expect([useAuthStore.getState().user, router.state.location.pathname, signedOut]).toEqual([null, '/login', true])
+
+  it.each([0, 300])('a wall typed after that one is saved before the sign-out (the room is read in %i ms)', async (read) => {
+    await tick(2000)
+    back.save = 3800
+    wallA(4200)
+    await tick(1600)
+    back.save = 50
+    wallA(4500)
+    await tick(1600)
+    reads = read
+    await signOut()
+    expect(wallsOf(room)).toEqual([4.5, 3, 4, 3])
+    isOut()
+  })
+
+  it('the room itself is being made: the same', async () => {
+    back.create = 3500
+    wallA(4200)
+    await tick(1600)
+    wallA(4500)
+    await tick(1600)
+    await signOut()
+    expect(wallsOf(room)).toEqual([4.5, 3, 4, 3])
+    isOut()
+  })
+
+  it('a room added at a side of another: its place in the plan is saved too', async () => {
+    await go('/projects')
+    await go('/wizard?apartmentId=apt&side=east&ax=0&az=0&aw=4&ad=3')
+    await tick(1000)
+    back.create = 3000
+    reads = 300
+    for (let i = 0; i < 5; i++) { fireEvent.click(screen.getByText('Keyingi')); await tick(100) }
+    await signOut()
+    expect(room!.state!.layoutPos!.x).toBeCloseTo(4.02)
+    isOut()
+  })
+
+  it('a save that never ends holds the sign-out up for a few seconds only', async () => {
+    await tick(2000)
+    takes = 600_000
+    wallA(4200)
+    await tick(1600)
+    await signOut()
+    isOut()
+  })
 })
 
 describe('undo in a room just made by the wizard', () => {

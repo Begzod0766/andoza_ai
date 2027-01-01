@@ -2,7 +2,7 @@ import { useContext, useEffect, useRef } from 'react'
 import { QueryClientContext, type QueryClient } from '@tanstack/react-query'
 import { deleteDraftRoom, getRoom, RoomChangedError, updateRoom, type Room, type UpdateRoomData } from '@/lib/api'
 import { roomContentChanged } from '@/lib/autosave'
-import { saveSettled } from '@/features/mebel/savesUnderWay'
+import { saveBegan, saveSettled } from '@/features/mebel/savesUnderWay'
 import { roomCopy, roomCopyStamp } from '@/lib/roomCopyStamp'
 import { clearRoomDraft, lastRoomEditAt, readRoomDraft, writeRoomDraft } from '@/lib/roomDraft'
 import { newerRoom } from '@/pages/studio/saveRoomDesign'
@@ -55,6 +55,9 @@ function wizardRoom(queryClient: QueryClient | undefined) {
   const room = {
     /** The wizard shows it. */
     open: true,
+    /** It was made by the wizard before, and may have been finished and changed since. What the wizard shows is its old
+     *  draft: that does not go over other walls (709-1: it did, and the door put in meanwhile was gone). */
+    resumed: false,
     /** Its draft on the server, until it is made. The store's may be another room's, kept to be offered. */
     draftId: null as string | null,
     /** The type the server has of it. */
@@ -80,8 +83,9 @@ function wizardRoom(queryClient: QueryClient | undefined) {
       // The studio opens on this store: its autosave wrote the store's default name over the room's (R2).
       useRoomStore.setState({ roomId: known.id, name })
     },
-    /** Saves its walls, over any version while the wizard shows them. What does not reach the server before it is left
-     *  goes only over walls of its own, and not at all once its studio has edited or saved what it left. */
+    /** Saves its walls, over any version while the wizard shows them, unless it was resumed. What does not reach the
+     *  server before it is left goes only over walls of its own, and not at all once its studio has edited or saved what
+     *  it left. */
     async save(id: string, dims: Entered) {
       turn++
       try {
@@ -89,7 +93,7 @@ function wizardRoom(queryClient: QueryClient | undefined) {
         // Over the version known first: on its way for long, it may come after a save of the studio.
         await patch(id, dims, roomCopyStamp(id).current).catch(async (e) => {
           if (!(e instanceof RoomChangedError)) throw e
-          await (room.open ? patch(id, dims) : saveLate(id, dims))
+          await (room.open && !room.resumed ? patch(id, dims) : saveLate(id, dims))
         })
       } catch (e) {
         if (!room.open && !studios && seen) offerLater(id, dims, seen)
@@ -109,7 +113,13 @@ function wizardRoom(queryClient: QueryClient | undefined) {
     // Named elsewhere since, or its type picked there: that stays, and only the walls are sent.
     if (known && (there.name !== known.name || there.room_type !== known.room_type)) dims = { ceiling_h: dims.ceiling_h, geometry: dims.geometry }
     if (!room.inStore && !('room_type' in dims) && measures(there) === measures(dims)) return // put back from what was offered
-    if (rebuilt || !ours.has(measures(there))) { if (!studios) offerLater(id, dims, there); return }
+    if (rebuilt || !ours.has(measures(there))) {
+      if (studios) return
+      // Nothing was entered here since its last save: there is nothing to offer, and its studio opens on theirs.
+      if (!known || measures(known) !== measures(dims)) offerLater(id, dims, there)
+      else if (room.open) useRoomStore.setState({ isDirty: false })
+      return
+    }
     apart ||= !!room.known && JSON.stringify(room.known.state) !== JSON.stringify(there.state)
     try {
       const saved = await patch(id, dims, there.updated_at, room.inStore && !apart ? roomCopy() : false)
@@ -189,6 +199,10 @@ export function dropDraft(draftId: string) {
   void deleteDraftRoom(draftId).catch(() => undefined)
 }
 
+/** A sign-out waits for it (useSignOut), with all that goes between its requests: a wall typed while a save was on its
+ *  way was sent after the sign-out, and lost (709-2). Not as `room:<id>`, which `unedited` waits for itself. */
+const underWay = (done: Promise<unknown>) => saveBegan({ projectId: 'wizard', writer: '', done, handOver() {} })
+
 /** The room last saved by a wizard, and those saves: they may be on their way after it is left. */
 let begun: { room: WizardRoom; saves: Promise<unknown> } | null = null
 
@@ -212,7 +226,12 @@ export function useWizardRoom() {
       const room = ref.current
       room.saves = saves
       begun = { room, saves }
+      underWay(saves)
     },
+    /** What else is sent of it, after its saves. */
+    alsoSaves: underWay,
+    /** The draft's room was made before this wizard was opened: there is nothing left to resume. */
+    finished: (draftId: string) => begun?.room.draftId === draftId && !!begun.room.known,
     /** The draft was loaded again. Its room may be on its way, from the wizard left: this is the same one then, and
      *  saves nothing before it is made (wizard-709-1: it was made twice). */
     resumed(draftId: string): Promise<string | null> | null {
@@ -224,6 +243,7 @@ export function useWizardRoom() {
         const { known, now, sentType } = earlier.room
         if (!known) return null
         room.sentType = sentType
+        room.resumed = true
         room.made(known, now.name)
         room.draftId = null
         dropDraft(draftId)
