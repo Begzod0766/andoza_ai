@@ -143,12 +143,14 @@ function ProjectEditor({ id }: { id: string }) {
     }));
   // Drawn as the export menu opens: an image set in the click itself is not on the page yet when
   // print() is called, and waiting for it would take print() out of the click, which Safari refuses.
-  const drawPicture = () => {
+  // The PDF's own view comes back with it: after labels it is not there to hold the picture.
+  const readyPdf = () => {
+    setPrinting("pdf");
     if (picture?.of === result.parts) return;
     setPicture({ of: result.parts, image: cabinetPicture(meshSpecs(result.parts, null, { center: true, wallLift })) });
   };
   const exportPdf = () => {
-    flushSync(() => { drawPicture(); setPrinting("pdf"); });
+    flushSync(readyPdf);
     window.print();
   };
   // What goes to the workshop from this page has to be the project the server holds: what waits is
@@ -299,7 +301,7 @@ function ProjectEditor({ id }: { id: string }) {
             label={t("mebel.header.export")}
             onOpen={() => {
               if (m.saveState === "saved") void m.isCurrent().catch(() => {});
-              drawPicture();
+              readyPdf();
             }}
             trigger={<><span>{t("mebel.header.export")}</span><ChevronDown size={14} aria-hidden="true" /></>}
             triggerClassName="inline-flex h-9 items-center gap-1.5 rounded-full bg-[#5B84F5] px-4 text-sm font-semibold text-white hover:bg-[#4a73e4]"
@@ -327,7 +329,7 @@ function ProjectEditor({ id }: { id: string }) {
 
       <div className="grid flex-1 gap-4 p-4 lg:min-h-0 lg:grid-cols-[360px_1fr]">
         <aside data-testid="mebel-params"
-          className={`${pane === "params" ? "" : "hidden "}scroll-visible rounded-2xl bg-card p-4 shadow-sm lg:block lg:min-h-0 lg:overflow-y-auto`}>
+          className={`${pane === "params" ? "" : "hidden "}scroll-visible min-w-0 rounded-2xl bg-card p-4 shadow-sm lg:block lg:min-h-0 lg:overflow-y-auto`}>
           <ProjectErrors errors={result.errors} />
           <AiSuggest update={m.setProject} cabinetCount={project.cabinets.length} />
           <div className="h-3" />

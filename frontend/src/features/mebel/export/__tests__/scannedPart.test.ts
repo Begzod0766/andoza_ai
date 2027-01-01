@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { scannedPart } from '../scannedPart'
-import { partLabels } from '../labels'
+import { materialKey, partFingerprint, partKeys, partLabels, ROLE_CODE } from '../labels'
 import { computeProject, EMPTY_PRICE_BOOK, newFreePart, newProject, type FurnitureProject, type Part } from '@/features/mebel/engine'
 
 const compute = (p: FurnitureProject) => computeProject(p, EMPTY_PRICE_BOOK, {}).parts
@@ -60,6 +60,83 @@ describe('scannedPart', () => {
     const { scan } = label(compute(p), x => x.role === 'side_left' && x.cabinetId === 'c2')
     p.cabinets[1].height = 800
     expect(scannedPart(compute(p), scan)).toMatchObject({ part: { id: scan.id, role: 'side_left' }, changed: true, taken: false })
+  })
+
+  // Two labels were both told they were one drawer side, and nobody was the next one (check of
+  // 2027-01-01, labels-707-2).
+  it('numbers moved by one among parts alike: each label has the part it was printed for', () => {
+    const p = project()
+    p.cabinets = [{ ...p.cabinets[0], drawers: 2 }]
+    p.freeParts = []
+    p.defaults.facade = { ...p.defaults.facade, kind: 'mdf' }
+    const before = compute(p)
+    const sides = before.filter(x => x.role === 'drawer_side' || x.role === 'drawer_end')
+    p.defaults.facade = { ...p.defaults.facade, kind: 'ldsp' } // a front of its own before each drawer's parts
+    const now = compute(p)
+    const found = sides.map(x => scannedPart(now, label(before, y => y === x).scan))
+    expect(found.map(f => f.part?.id)).toEqual(now.filter(x => x.role === 'drawer_side' || x.role === 'drawer_end').map(x => x.id))
+    expect(found.every((f, i) => !f.changed && f.taken === (f.part!.id !== sides[i].id))).toBe(true)
+    expect(found[1].taken).toBe(true)
+  })
+
+  it('a cabinet put in place of the label\'s, the same in everything: its part is as good', () => {
+    const p = project()
+    const { part, scan } = label(compute(p), x => x.role === 'side_left' && x.cabinetId === 'c2')
+    p.cabinets[1].id = 'c9'
+    expect(scannedPart(compute(p), scan)).toMatchObject({ part: { id: part.id, cabinetId: 'c9' }, changed: false, taken: false, gone: null })
+  })
+
+  it('one shelf fewer and the numbers moved on: the label of the one too many is not told it is another shelf', () => {
+    const p = project()
+    p.cabinets = [{ ...p.cabinets[1], shelves: 3 }]
+    const before = compute(p)
+    const labels = before.filter(x => x.role === 'shelf').map(x => label(before, y => y === x).scan)
+    const back = before.filter(x => x.role !== 'shelf')
+    const shelves = compute({ ...p, cabinets: [{ ...p.cabinets[0], shelves: 2 }] }).filter(x => x.role === 'shelf')
+    // as if a part had come before the shelves
+    const now = [...back, ...shelves.map((x, i) => ({ ...x, id: labels[i + 1].id! }))]
+    expect(labels.map(l => scannedPart(now, l).part?.id ?? null)).toEqual([labels[1].id, labels[2].id, null])
+  })
+
+  it('whatever was edited: a part of the same kind, "changed" only if it did, and no two labels on one part while both their parts are there', () => {
+    let seed = 7
+    const int = (n: number) => Math.floor(((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32) * n)
+    let moved = 0
+    for (let i = 0; i < 120; i++) {
+      const p = project()
+      for (const c of p.cabinets) Object.assign(c, { drawers: int(5), shelves: int(4) })
+      const before = compute(p)
+      const c = p.cabinets[int(2)]
+      const facade = { ...p.defaults.facade, kind: (['mdf', 'ldsp', 'none'] as const)[int(3)] }
+      const edits = [
+        () => { c.drawers = int(5) }, () => { c.shelves = int(4) }, () => { c.height += 50 }, () => { p.defaults.facade = facade },
+        () => { p.defaults.back = { ...p.defaults.back, kind: 'none' } }, () => { for (const x of p.cabinets) x.label = x.label === 'M1' ? 'M2' : 'M1' },
+        () => { p.cabinets = [c] }, () => { c.id = 'c9' },
+      ]
+      for (let n = 1 + int(3); n > 0; n--) edits[int(edits.length)]()
+      const now = compute(p)
+      const [was, is] = [partKeys(before), partKeys(now)]
+      const keysNow = new Map([...is].map(([x, key]) => [key, x]))
+      const shown = new Map<Part, Part>()
+      for (const x of before) {
+        const { scan } = label(before, y => y === x)
+        const f = scannedPart(now, scan)
+        const own = keysNow.get(was.get(x)!)
+        if (own) expect(f.part).toBe(own)
+        if (f.part) {
+          expect(ROLE_CODE[f.part.role]).toBe(ROLE_CODE[x.role])
+          expect(f.changed).toBe(partFingerprint(f.part, materialKey(f.part)) !== scan.print)
+        } else expect(f.gone).not.toBeNull()
+        const numbered = now.find(y => y.id === scan.id)
+        expect(f.taken).toBe(!!numbered && numbered !== f.part)
+        moved += +f.taken
+        if (own) {
+          expect(shown.has(own)).toBe(false)
+          shown.set(own, x)
+        }
+      }
+    }
+    expect(moved).toBeGreaterThan(100)
   })
 
   it('a free part is known by itself: one taken out before it does not lend it its number', () => {

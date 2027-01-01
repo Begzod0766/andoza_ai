@@ -61,7 +61,8 @@ export function BomPanel({
               <td className="px-2 py-2">
                 {bomLabel(l, materialName)}
                 <span className="block text-xs tabular-nums text-ink-muted sm:hidden print:hidden">
-                  {`${qty(l)}${l.unit === "percent" || l.unitPrice == null || !ready ? "" : ` × ${money(l.unitPrice)}`}`}
+                  {qty(l)}
+                  {l.unit !== "percent" && l.unitPrice != null && ready && <>{" "}<span className="whitespace-nowrap">{`× ${money(l.unitPrice)}`}</span></>}
                 </span>
               </td>
               <td className={`${wide} px-2 py-2 text-right tabular-nums`}>{qty(l)}</td>

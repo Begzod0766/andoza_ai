@@ -1,9 +1,11 @@
+import { FULL } from "@/features/mebel/ui/sheetWords";
+
 /**
  * How a sheet's drawing, its parts and its cuts share a printed page: A4 landscape inside its
  * margins and the printout's own, mm. Worked out from what each needs, not left to the browser: it would cut a table that
  * runs past the page where it happens to end.
  */
-const PAGE = { width: 264, height: 188 };
+const PAGE = { width: FULL.width, height: 188 };
 /** A line of the page's title, of the note under it, of a cut; a row of parts with its frame; a gap between blocks. */
 const TITLE = { line: 7.5, chars: 95 };
 const NOTE = { line: 5.3, chars: 120, frame: 5.5 };
@@ -13,7 +15,7 @@ const GAP = 4;
 /** One table of parts beside the drawing, and the most rows it has under its heading. */
 export const PARTS_WIDTH = 54;
 /** The drawing: as tall as ever where there is room, and no smaller than can be read at the saw. */
-const DRAWING = { most: 150, least: 95 };
+const DRAWING = { most: FULL.height, least: 95 };
 
 export interface SheetPage {
   /** the drawing's height */
@@ -22,7 +24,8 @@ export interface SheetPage {
   beside: number[]
   /** the same for the pages after it: tables by page */
   after: number[][]
-  cuts: { columns: number; samePage: boolean }
+  /** the cuts: under the drawing, or so many on each page of their own */
+  cuts: { columns: number; pages: number[] }
 }
 
 /** `aspect`: the sheet's length over its width. `cutChars`: the longest cut line. */
@@ -46,9 +49,12 @@ export function sheetPage(s: {
   const perPage = Math.floor((PAGE.width + GAP) / (PARTS_WIDTH + GAP));
   const own = beside.length > 0 ? [] : tables;
   const after = Array.from({ length: Math.ceil(own.length / perPage) }, (_, i) => own.slice(i * perPage, (i + 1) * perPage));
+  // and pages of cuts: full columns under the heading
+  const listed = columns(PAGE.width);
+  const lines = Math.floor((room - CUT.heading) / CUT.line);
   return {
     drawing: Math.floor(Math.min(tallest, samePage ? room - cutsHeight : room)),
     beside, after,
-    cuts: { columns: samePage ? columns(width) : columns(PAGE.width), samePage },
+    cuts: samePage ? { columns: columns(width), pages: [] } : { columns: listed, pages: fill(s.cuts, lines * listed) },
   };
 }

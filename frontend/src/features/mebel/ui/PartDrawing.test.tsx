@@ -320,6 +320,31 @@ describe('PartDrawing where it is small', () => {
     }
   })
 
+  // The band grew with the type, to 44 mm: it lay over the hinge cups and the whole front row of holes
+  // (check of 2027-01-01, labels-707-1).
+  it.each([246, 286, 340, 480])('%i px wide: the edge bands stay as thin as on a wide place, clear of the holes, and thicker than the outline', (px) => {
+    const p = newProject('x')
+    p.cabinets[0] = { ...p.cabinets[0], type: 'tall', width: 500, height: 2400, shelves: 5 }
+    const parts = computeProject(p, EMPTY_PRICE_BOOK, {}).parts.filter(x => x.role === 'door' || x.role === 'side_left')
+    expect(parts).toHaveLength(2)
+    for (const part of parts) {
+      const look = (width: number) => {
+        const svg = new DOMParser().parseFromString(draw(part, width).html, 'text/html').querySelector('svg')!
+        const n = (e: Element, a: string) => Number(e.getAttribute(a))
+        const thick = n(svg.querySelector('[data-band]')!, 'stroke-width')
+        const front = [...svg.querySelectorAll('[data-hole] circle')].filter(c => c.getAttribute('stroke') === '#111')
+        // the holes a band along the front edge would reach
+        const under = front.filter(c => part.finished.width - n(c, 'cy') < thick).length
+        return { thick, under, outline: n(svg.querySelector('rect')!, 'stroke-width') }
+      }
+      const small = look(px)
+      expect(small.thick).toBe(look(2000).thick)
+      expect(small.thick).toBeLessThan(10)
+      expect(small.under).toBe(0)
+      expect(small.outline).toBeLessThan(small.thick * 0.6)
+    }
+  })
+
   it('a wide place and paper have the drawing they always had', () => {
     const [side] = tall()
     const plain = render(<PartDrawing part={side} />).container.querySelector('svg')!.outerHTML

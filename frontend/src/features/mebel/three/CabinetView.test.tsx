@@ -66,6 +66,18 @@ describe('CabinetView: a press', () => {
     expect(onSelect).not.toHaveBeenCalled()
   })
 
+  it('during which the wheel zoomed the view does not; a wheel before the press changes nothing', () => {
+    const { onSelect, mesh } = view()
+    fireEvent.pointerDown(mesh, mouse(100, 100))
+    fireEvent.wheel(mesh, { deltaY: 120 })
+    fireEvent.click(mesh)
+    expect(onSelect).not.toHaveBeenCalled()
+    fireEvent.wheel(mesh, { deltaY: 120 })
+    fireEvent.pointerDown(mesh, mouse(100, 100))
+    fireEvent.click(mesh)
+    expect(onSelect).toHaveBeenCalledTimes(1)
+  })
+
   it('of two fingers, a zoom, does not', () => {
     const { onSelect, mesh } = view()
     fireEvent.pointerDown(mesh, finger(1, 100, 100))

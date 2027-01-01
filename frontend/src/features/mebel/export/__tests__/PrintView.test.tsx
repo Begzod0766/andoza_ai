@@ -131,13 +131,13 @@ describe('PrintView sheet pages', () => {
       expect(page.beside.reduce((a, b) => a + b, 0)).toBe(parts)
       expect(page.after).toEqual([])
       expect(page.drawing).toBeGreaterThanOrEqual(95)
-      expect(page.cuts.samePage, `${parts} ${cuts}`).toBe(true)
+      expect(page.cuts.pages, `${parts} ${cuts}`).toEqual([])
     }
   })
 
   it('cuts there is no room for go to the next page, and the drawing keeps its size and its parts', () => {
     const page = sheetPage({ ...shape, parts: 50, cuts: 90 })
-    expect(page.cuts.samePage).toBe(false)
+    expect(page.cuts.pages).toEqual([90])
     expect(page.beside.reduce((a, b) => a + b, 0)).toBe(50)
     expect(page.drawing).toBeGreaterThanOrEqual(95)
   })
@@ -147,6 +147,27 @@ describe('PrintView sheet pages', () => {
     expect(page.beside).toEqual([])
     expect(page.after.flat().reduce((a, b) => a + b, 0)).toBe(200)
     for (const n of page.after.flat()) expect(n * 5.7 + 5.7).toBeLessThan(188)
+  })
+
+  it('cuts for more than a page are divided by it, each page under the sheet\'s title and the list\'s heading', () => {
+    for (const cuts of [90, 180, 720]) {
+      const { columns, pages } = sheetPage({ ...shape, parts: 90, cuts }).cuts
+      expect(pages.reduce((a, b) => a + b, 0)).toBe(cuts)
+      for (const n of pages) expect(Math.ceil(n / columns) * 3.71 + 5.5 + 7.5 + 3).toBeLessThan(188)
+    }
+    const result = fourCabinets()
+    const [nest] = result.nesting
+    const [sheet] = nest.sheets
+    const many = { ...sheet, cuts: Array.from({ length: 400 }, (_, i) => ({ ...sheet.cuts[0], order: i + 1 })) }
+    render(<PrintView name="Oshxona" result={{ ...result, nesting: [{ ...nest, sheets: [many] }] }} snapshot={null} trim={10} materialName={() => null} />)
+    const title = screen.getByTestId('print-sheet').querySelector('h2')!.textContent
+    const more = screen.getAllByTestId('print-sheet-more')
+    expect(more.length).toBeGreaterThan(2)
+    for (const page of more) {
+      expect(page.querySelector('h2')!.textContent).toBe(title)
+      expect(page).toHaveTextContent(i18n.t('mebel.nest.cut_order'))
+    }
+    expect(more.flatMap(page => [...page.querySelectorAll('li')]).map(li => parseInt(li.textContent!))).toEqual(many.cuts.map(c => c.order))
   })
 
   it('each table on those pages has the heading, and the page its sheet\'s title', () => {

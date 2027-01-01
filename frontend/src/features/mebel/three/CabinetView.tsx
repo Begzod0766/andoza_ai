@@ -43,6 +43,8 @@ export function usePress() {
         if (!e.isPrimary || e.buttons === 0) return;
         if (Math.hypot(e.clientX - p.x, e.clientY - p.y) > (e.pointerType === "mouse" ? STRAY.mouse : STRAY.touch)) p.moved = true;
       },
+      // turned while the button is held, it zooms the view
+      onWheelCapture: () => { press.current.moved = true; },
     },
     isClick: () => !press.current.moved,
   };

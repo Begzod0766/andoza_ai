@@ -1103,6 +1103,21 @@ describe('MebelProjectPage: the 3D picture in the PDF', () => {
     expect(cabinetPicture).toHaveBeenCalledTimes(2)
   })
 
+  // The labels' print left no PDF view on the page, so the picture had nowhere to load (check of
+  // 2027-01-01, view-707-1).
+  it('is there as the menu opens after labels and an edit too', async () => {
+    vi.mocked(api.createWorkshopLink).mockResolvedValue({ token: 'tok' })
+    mount()
+    await exportItem(t('mebel.labels.roll'))
+    await waitFor(() => expect(printed).toHaveLength(1))
+    expect(screen.queryByTestId('mebel-print')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: t('mebel.add.base') }))
+    await menu()
+    expect(picture()).toBe('data:image/png;base64,16')
+    print()
+    expect(printed[1]).toBe('data:image/png;base64,16')
+  })
+
   it('without WebGL the PDF comes without it', async () => {
     vi.mocked(cabinetPicture).mockReturnValue(null)
     mount()

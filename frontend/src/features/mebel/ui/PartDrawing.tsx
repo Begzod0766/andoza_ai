@@ -131,8 +131,9 @@ export function PartDrawing({ part, title = part.id, print = false }: {
   const rowY = (row: number) => W + dimFont * 1.2 * (row + 1);
   const foot = pad + (xs.length ? xRowCount * dimFont * 1.3 : 0);
 
-  // Bands lie along the edges, inside the finished size.
-  const thick = font * 0.3;
+  // Bands lie along the edges, inside the finished size. They do not grow with the type (a hinge
+  // cup starts 5 mm in), and the outline stays thinner than they are.
+  const thick = ordinary * 0.3;
   const bands = {
     L1: [0, W - thick / 2, L, W - thick / 2], L2: [0, thick / 2, L, thick / 2],
     [left]: [thick / 2, 0, thick / 2, W], [right]: [L - thick / 2, 0, L - thick / 2, W],
@@ -155,7 +156,7 @@ export function PartDrawing({ part, title = part.id, print = false }: {
   return (
     <svg ref={svg} viewBox={`${-padLeft} ${-padTop} ${L + padLeft + padRight} ${W + padTop + padBottom}`} role="img"
       aria-label={`${title} — ${t("mebel.drill.holes")}`} className={`h-auto w-full ${print ? "min-h-0" : ""}`}>
-      <rect x={0} y={0} width={L} height={W} fill="#fff" stroke="#111" strokeWidth={2 * ink} />
+      <rect x={0} y={0} width={L} height={W} fill="#fff" stroke="#111" strokeWidth={Math.min(2 * ink, thick / 2)} />
       {grooves.map((g, i) => (
         <g key={i} data-groove={g.face}>
           {/* dashed: sawn into the face turned away */}
