@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { roomCopyStamp } from '@/lib/roomCopyStamp'
 import { useRoomStore } from '@/store/roomStore'
+import type { RoomStore } from '@/store/roomStoreTypes'
 
 /**
  * The room the wizard makes, told apart from the one in the store. The answers to the wizard's requests may come after
@@ -14,6 +15,10 @@ function wizardRoom() {
   const room = {
     /** The wizard shows it. */
     open: true,
+    /** Its draft on the server, until it is made. The store's may be another room's, kept to be offered. */
+    draftId: null as string | null,
+    /** The type the server has of it. */
+    sentType: null as RoomStore['roomType'],
     /** The store holds this room still. */
     get inStore() {
       const s = useRoomStore.getState()
@@ -56,7 +61,9 @@ export function useWizardRoom() {
     /** "Yangi xona": another one begins here. */
     startOver() {
       ref.current.left()
-      useRoomStore.getState().resetRoom()
+      const { resetRoom, userFurniture } = useRoomStore.getState()
+      resetRoom()
+      useRoomStore.setState({ userFurniture }) // the user's own models are of no one room
       ref.current = wizardRoom()
     },
   }
