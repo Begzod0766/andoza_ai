@@ -1,0 +1,42 @@
+/**
+ * The user's own models as the AI design sees them. The catalog knows none of them: what they are and how
+ * big comes from the store's shelf, and one that hangs is laid out round where the studio draws it.
+ */
+import type { CatalogFurniture } from '@/lib/api'
+import type { ClearZone, Rect } from '@/lib/aiDesignLayout'
+import { ceilingElevationMm, hungDrawnPose, isOnCeiling } from '@/lib/furnitureMount'
+import { useRoomStore } from '@/store/roomStore'
+import type { PlacedFurniture, RoomGeometry } from '@/store/types'
+
+/** An own model: metres as made, and the kind it is filed under, if any. */
+export interface OwnModel { w: number; d: number; h: number; category?: string }
+export type OwnModels = ReadonlyMap<string, OwnModel>
+
+/** The models on the user's shelf, by id. */
+export function shelfModels(): OwnModels {
+  return new Map(useRoomStore.getState().userFurniture.map((e) => [e.id, { ...e.sizeM, category: e.category }]))
+}
+
+/** What the layout reads of a catalog row. */
+export type LayoutRow = Pick<CatalogFurniture, 'name_uz' | 'category' | 'footprint_w' | 'footprint_d' | 'height_cm' | 'placement'>
+
+/** The same of a placed piece the catalog does not have: by its name alone when it is not on the shelf either. */
+export function ownRow(f: Pick<PlacedFurniture, 'name'>, model?: OwnModel): LayoutRow {
+  const cm = (m?: number) => (m ? m * 100 : null)
+  return { name_uz: f.name ?? '', category: model?.category ?? '', footprint_w: cm(model?.w), footprint_d: cm(model?.d), height_cm: cm(model?.h), placement: 'pol' }
+}
+
+/**
+ * The floor under a piece on a wall or the ceiling, with its bottom edge as it is drawn. `size` is its drawn
+ * footprint and `heightM` its drawn height. Null for one on the ceiling when either height is not known.
+ */
+export function overheadZone(
+  f: PlacedFurniture, size: Rect, heightM: number | undefined, geometry: RoomGeometry, ceilingMm?: number,
+): ClearZone & { sillM: number } | null {
+  if (isOnCeiling(f)) {
+    return heightM && ceilingMm ? { kind: 'overhead', wallId: '', rect: size, sillM: ceilingElevationMm(heightM * 1000, ceilingMm) / 1000 } : null
+  }
+  const drawn = hungDrawnPose(geometry, f, { w: size.w, d: size.d, h: heightM ?? 0 }, ceilingMm ?? Infinity)
+  const rect = drawn ? { ...size, x: drawn.x / 1000, z: drawn.y / 1000, rotation: drawn.rotation } : size
+  return { kind: 'overhead', wallId: f.wallId ?? '', rect, sillM: (drawn ?? f).elevationMm! / 1000 }
+}

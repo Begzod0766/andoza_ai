@@ -1,6 +1,7 @@
 /**
  * The AI design and the user's own models: one that stands in the room takes the floor it is drawn on, not
- * the 0.9 x 0.7 m assumed of a piece nothing is known of, and one on the wall or the ceiling takes none.
+ * the 0.9 x 0.7 m assumed of a piece nothing is known of. Under one on the wall or the ceiling the floor is
+ * free for what stays below its bottom edge, and one that is a rug is furniture to nobody.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AiDesignPlan, CatalogFurniture, Room } from '@/lib/api'
@@ -9,9 +10,11 @@ import { useRoomStore, type PlacedFurniture, type RoomGeometry, type UserFurnitu
 const api = vi.hoisted(() => ({ getRooms: vi.fn(), updateRoom: vi.fn() }))
 vi.mock('@/lib/api', async (orig) => ({ ...(await orig<object>()), ...api }))
 
-import { ALL_PARTS, applyDesignPlan, designRoomState, type OwnSizes, type RoomDesign } from '../aiDesign'
+import { ALL_PARTS, applyDesignPlan, designRoomState, type RoomDesign } from '../aiDesign'
 import { overlaps, type Rect } from '../aiDesignLayout'
 import { applyToOtherRooms } from '../applyToRooms'
+import { lightType } from '../lightCatalog'
+import type { OwnModels } from '../ownModels'
 
 /** 5 x 4 m; the store's millimetres are centred on the room. */
 const ROOM = {
@@ -29,7 +32,7 @@ const PLAN: AiDesignPlan = {
 const EMPTY: RoomDesign = { designState: {} as RoomDesign['designState'], furniture: [], lights: [] }
 
 const ROW = { w: 2.4, d: 0.6, h: 0.9 }
-const SIZES: OwnSizes = new Map([['row', ROW]])
+const SIZES: OwnModels = new Map([['row', ROW]])
 const row = (x: number, y: number, rotation: number, over: Partial<PlacedFurniture> = {}): PlacedFurniture =>
   ({ id: 'mine', furniture_id: 'row', name: 'Oshxona qatori', x, y, rotation, ...over })
 /** The row with its back on each wall in turn, in the middle of it and towards either end. */
@@ -43,7 +46,7 @@ const hitsSofa = (furniture: PlacedFurniture[], own: PlacedFurniture, size: { w:
   const sofa = sofaIn(furniture)
   return !!sofa && overlaps(rectOf(sofa, { w: 2, d: 0.9 }), rectOf(own, size), 0)
 }
-const design = (own: PlacedFurniture, sizes?: OwnSizes, over: Partial<AiDesignPlan> = {}) =>
+const design = (own: PlacedFurniture, sizes?: OwnModels, over: Partial<AiDesignPlan> = {}) =>
   designRoomState({ ...EMPTY, furniture: [own] }, ROOM, { ...PLAN, ...over }, ALL_PARTS, [SOFA], 'mehmonxona', 2700, {}, sizes)
 
 describe("the AI's furniture", () => {
@@ -57,11 +60,11 @@ describe("the AI's furniture", () => {
 
   it('takes the floor the model is drawn on: scaled by hand, and brought down under the ceiling', () => {
     // As made it fills the room; as the user scaled it, 20 x 17 cm, a sofa has all the room it needs.
-    const small: OwnSizes = new Map([['row', { w: 6, d: 5, h: 0.9 }]])
+    const small: OwnModels = new Map([['row', { w: 6, d: 5, h: 0.9 }]])
     expect(sofaIn(design(row(0, 0, 0), small).furniture)).toBeUndefined()
     expect(sofaIn(design(row(0, 0, 0, { scaleOverride: 0.033 }), small).furniture)).toBeDefined()
     // 50 m tall, so drawn 2.68 m: its footprint goes down by the same.
-    const tall: OwnSizes = new Map([['row', { w: 6, d: 5, h: 50 }]])
+    const tall: OwnModels = new Map([['row', { w: 6, d: 5, h: 50 }]])
     expect(sofaIn(design(row(0, 0, 0), tall).furniture)).toBeDefined()
   })
 
@@ -78,10 +81,107 @@ describe("the AI's furniture", () => {
 
   it('and its floor lamp: clear of a model on the floor, free under one on the wall', () => {
     const lights: AiDesignPlan['lights'] = [{ type: 'floor_lamp', zone: 'corner_0_1' }]
-    const roomy: OwnSizes = new Map([['row', { w: 6, d: 5, h: 0.9 }]]) // as big as the room
+    const roomy: OwnModels = new Map([['row', { w: 6, d: 5, h: 0.9 }]]) // as big as the room
     expect(design(row(0, 0, 0), roomy, { furniture: [], lights }).applied.droppedLights).toEqual([{ type: 'floor_lamp', count: 1 }])
-    expect(design(row(0, 0, 0, { wallId: '0', elevationMm: 1400 }), roomy, { furniture: [], lights }).applied.droppedLights).toEqual([])
+    const under = (elevationMm: number) => design(row(0, 0, 0, { wallId: '0', elevationMm }), roomy, { furniture: [], lights }).applied.droppedLights
+    expect(under(lightType('floor_lamp').sizeM.h * 1000 + 50)).toEqual([])
+    expect(under(1400)).toEqual([{ type: 'floor_lamp', count: 1 }]) // the lamp is 1.65 m: it would go through
   })
+})
+
+describe('under an own model on the wall', () => {
+  const wardrobe = (height_cm: number | null, over: Partial<CatalogFurniture> = {}) =>
+    ({ ...SOFA, id: 'ward', name_uz: 'Kiyim shkafi', category: 'shkaf', footprint_w: 180, footprint_d: 60, height_cm, ...over }) as CatalogFurniture
+  const at = (wall: string, elevationMm: number) => {
+    const own = { '0': row(0, -1700, 0), '1': row(2200, 0, -Math.PI / 2), '2': row(0, 1700, Math.PI), '3': row(-2200, 0, Math.PI / 2) }[wall]!
+    return { ...own, wallId: wall, elevationMm }
+  }
+  /** As wide as the wall, so that whatever goes to that wall goes under it. */
+  const wide: OwnModels = new Map([['row', { w: 4, d: 0.6, h: 0.7 }]])
+  const WALLS = ['0', '1', '2', '3']
+  const put = (piece: CatalogFurniture, own: PlacedFurniture, sizes = wide) => {
+    const next = designRoomState({ ...EMPTY, furniture: [own] }, ROOM, { ...PLAN, furniture: [{ id: piece.id, name: piece.name_uz }] }, ALL_PARTS, [piece], 'mehmonxona', 2700, {}, sizes)
+    const f = next.furniture.find((x) => x.furniture_id === piece.id)
+    return f && { f, hit: overlaps(rectOf(f, { w: piece.footprint_w! / 100, d: piece.footprint_d! / 100 }), rectOf(own, sizes.get('row')!), 0) }
+  }
+
+  it('stands nothing that is as tall as its bottom edge', () => {
+    for (const elevationMm of [1150, 1400, 1900]) for (const wall of WALLS) expect(put(wardrobe(190), at(wall, elevationMm))).toMatchObject({ hit: false })
+    // What this is for: one of these walls is where it goes when what hangs there is out of its reach.
+    expect(WALLS.some((wall) => put(wardrobe(190), at(wall, 1950))!.hit)).toBe(true)
+  })
+
+  it('nor a tall piece whose height the catalog does not have', () => {
+    for (const wall of WALLS) expect(put(wardrobe(null), at(wall, 1400))).toMatchObject({ hit: false })
+  })
+
+  it('nor a sofa, when it hangs lower than that is high, its height known or not', () => {
+    for (const height_cm of [80, null]) for (const wall of WALLS) expect(put({ ...SOFA, height_cm }, at(wall, 600))).toMatchObject({ hit: false })
+    expect(WALLS.some((wall) => put({ ...SOFA, height_cm: null }, at(wall, 1400))!.hit)).toBe(true)
+  })
+
+  it('stands the piece where the model is drawn to be, brought down when it would reach through the ceiling', () => {
+    // Saved with its bottom at 2.3 m, 0.7 m tall: drawn from 2 m, which the wardrobe reaches.
+    for (const wall of WALLS) expect(put(wardrobe(220), at(wall, 2300))).toMatchObject({ hit: false })
+  })
+
+  it('there is no floor at all when it hangs near the floor: all is laid out as round one that stands there', () => {
+    // 4 x 3 m: with the floor under it free, the way to a bed's side would go through there.
+    const room = { walls: [4000, 3000, 4000, 3000].map((length, i) => ({ id: String(i), length, elements: [] })), vertices: [[0, 0], [4000, 0], [4000, 3000], [0, 3000]] } as unknown as RoomGeometry
+    const bed = { ...SOFA, id: 'bed', name_uz: 'Karavot', category: 'karavot', room_type: null, footprint_w: 160, footprint_d: 200, height_cm: 100 } as CatalogFurniture
+    const where = (own: PlacedFurniture) => designRoomState({ ...EMPTY, furniture: [own] }, room, { ...PLAN, furniture: [{ id: 'bed', name: 'Karavot' }] }, ALL_PARTS, [bed], 'yotoqxona', 2700, {}, new Map([['row', { w: 3, d: 0.6, h: 0.7 }]]))
+      .furniture.slice(1).map((f) => [f.furniture_id, f.x, f.y, f.rotation])
+    const standing = [row(0, -1200, 0), row(1700, 0, -Math.PI / 2), row(0, 1200, Math.PI), row(-1700, 0, Math.PI / 2)]
+    for (const wall of WALLS) {
+      const own = standing[Number(wall)]
+      expect(where({ ...own, wallId: wall, elevationMm: 200 })).toEqual(where(own))
+      expect(where(own)).toHaveLength(1)
+    }
+  })
+
+  it('a rug goes under it, however low', () => {
+    const rug = { ...SOFA, id: 'rug', name_uz: 'Gilam', category: 'gilam', footprint_w: 400, footprint_d: 300, height_cm: null } as CatalogFurniture
+    expect(put(rug, at('0', 500))).toMatchObject({ hit: true })
+  })
+
+  it('from the ceiling: free as far down as it reaches', () => {
+    const lamp: OwnModels = new Map([['row', { w: 5, d: 4, h: 0.6 }]]) // all over the room, from 2.1 m up
+    const own = row(0, 0, 0, { onCeiling: true })
+    expect(put(wardrobe(200), own, lamp)).toMatchObject({ hit: true })
+    expect(put(wardrobe(220), own, lamp)).toBeUndefined()
+  })
+})
+
+describe("the user's own rug", () => {
+  const big = { w: 4.4, d: 3.4, h: 0.02 }
+  const named: Array<[string, string, string | undefined]> = [
+    ['by its name', 'Mening gilamim', undefined], ['by its category alone', 'Object_12', 'gilam'],
+  ]
+  const chairs = [1, 2].map((i) => ({ ...SOFA, id: `k${i}`, name_uz: `Kreslo ${i}`, category: 'boshqa', footprint_w: 80, footprint_d: 80 }) as CatalogFurniture)
+
+  it.each(named)('%s: the furniture and the floor lamp stand on it', (_how, name, category) => {
+    const plan: AiDesignPlan = {
+      ...PLAN, furniture: [SOFA, ...chairs].map((c) => ({ id: c.id, name: c.name_uz })), lights: [{ type: 'floor_lamp', zone: 'corner_0_1' }],
+    }
+    const on = (prev: PlacedFurniture[], own: OwnModels) => designRoomState({ ...EMPTY, furniture: prev }, ROOM, plan, ALL_PARTS, [SOFA, ...chairs], 'mehmonxona', 2700, {}, own)
+    const bare = on([], new Map()), rug = on([row(0, 0, 0, { name })], new Map([['row', { ...big, category }]]))
+    const where = (d: RoomDesign) => [d.furniture.filter((f) => f.id !== 'mine').map((f) => [f.furniture_id, f.x, f.y]), d.lights.map((l) => [l.xMm, l.zMm])]
+    expect(bare.applied).toMatchObject({ furniture: 3, lights: 1 })
+    expect(where(rug)).toEqual(where(bare))
+  })
+
+  it('a second rug is not put on it', () => {
+    const rug = { ...SOFA, id: 'rug', name_uz: 'Gilam', category: 'gilam', footprint_w: 300, footprint_d: 200, height_cm: 2 } as CatalogFurniture
+    const next = designRoomState({ ...EMPTY, furniture: [row(0, 0, 0, { name: 'Object_12' })] }, ROOM, { ...PLAN, furniture: [{ id: 'rug', name: 'Gilam' }] },
+      ALL_PARTS, [rug], 'mehmonxona', 2700, {}, new Map([['row', { ...big, category: 'gilam' }]]))
+    expect(next.applied.furniture).toBe(0)
+  })
+})
+
+it("an own bed known by its category is the bedroom's bed", () => {
+  const next = designRoomState({ ...EMPTY, furniture: [row(0, 0, 0, { name: 'Object_12' })] }, ROOM, { ...PLAN, furniture: [] },
+    ALL_PARTS, [], 'yotoqxona', 2700, {}, new Map([['row', { w: 1.6, d: 2, h: 1, category: 'karavot' }]]))
+  expect(next.applied.missingBed).toBeUndefined()
 })
 
 describe('the shelf is where the sizes come from', () => {
@@ -91,6 +191,12 @@ describe('the shelf is where the sizes come from', () => {
   beforeEach(() => {
     useRoomStore.getState().resetRoom()
     useRoomStore.setState({ userFurniture: [entry], geometry: ROOM, ceilingHeight: 2700 })
+  })
+
+  it('their kinds too: a rug in the open room is no furniture', () => {
+    const big = { w: 4.4, d: 3.4, h: 0.02 }
+    useRoomStore.setState({ userFurniture: [{ ...entry, name: 'Object_12', sizeM: big, category: 'gilam' }], furniture: [row(0, 0, 0, { name: 'Object_12' })] })
+    expect(applyDesignPlan(PLAN, ALL_PARTS, [SOFA], 'mehmonxona').furniture).toBe(1)
   })
 
   it('in the open room', () => {

@@ -7,7 +7,8 @@ import { apiGeometryToStoreGeometry, roomScopedElementId } from '@/lib/apiRoomGe
 import { siblingDesignState } from '@/lib/siblingRoomView'
 import { effectiveRoomType, isRoomType } from '@/lib/roomType'
 import { roomSizeOf } from '@/lib/aiDesignPresets'
-import { designRoomState, shelfSizes, type DesignParts, type RoomDesign } from '@/lib/aiDesign'
+import { designRoomState, type DesignParts, type RoomDesign } from '@/lib/aiDesign'
+import { shelfModels } from '@/lib/ownModels'
 import { planForRoom, type DesignSource, type TargetRoom } from '@/lib/planForRoom'
 import { withFlatOpenings } from '@/lib/layoutOpenings'
 import { roomLayoutPos } from '@/pages/studio/three-d/helpers'
@@ -123,7 +124,7 @@ export async function applyToOtherRooms(args: {
   const { aptId, currentRoomId, source, parts, catalog } = args
   const flat = await getRooms(aptId)
   const rooms = flat.filter((r) => r.id !== currentRoomId)
-  const own = shelfSizes() // the user's models are the same ones in every room
+  const own = shelfModels() // the user's models are the same ones in every room
 
   // Every room is worked out before anything is written: a room that cannot be is that room's
   // failure alone, and never one that leaves rooms written with nothing to tell of them or undo them.
