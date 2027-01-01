@@ -1,22 +1,16 @@
 import { dropDraft, useWizardRoom, type WizardRoom } from './useWizardRoom'
+import { SaveFailedNote, WizardResults } from './WizardResults'
 import { useAppThemeAttribute } from '@/hooks/useAppThemeAttribute'
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
-import {
-  useRoomStore,
-  computeFloorArea,
-  computeNetWallArea,
-  computePerimeter,
-  computeOpeningsCount,
-} from '@/store/roomStore'
+import { useRoomStore } from '@/store/roomStore'
 import type { RoomGeometry, Wall, WallElement } from '@/store/roomStore'
 import { IsometricRoomPreview } from '@/components/wizard/IsometricRoomPreview'
 import { WallElevationPreview } from '@/components/wizard/WallElevationPreview'
-import { MetricCard } from '@/components/ui/MetricCard'
 import { BottomSheet } from '@/components/ui/BottomSheet'
-import { createApartment, createRoom, createDraftRoom, getDraftRoom, updateDraftRoom, deleteDraftRoom, mergeRoomState } from '@/lib/api'
+import { createApartment, createRoom, createDraftRoom, getDraftRoom, updateDraftRoom, mergeRoomState } from '@/lib/api'
 import { wallElementsToApiPositions } from '@/lib/wallPositions'
 import type { RoomStore } from '@/store/roomStoreTypes'
 import { cn, formatDecimal } from '@/lib/utils'
@@ -499,124 +493,6 @@ function WallStep({
   )
 }
 
-// ─── Step 5: Results ──────────────────────────────────────────────────────────
-
-interface Step5Props {
-  roomId: string | null
-  geometry: RoomGeometry
-  ceilingHeight: number
-  saving: boolean
-  saveFailed: boolean
-  onRetrySave(): void
-  onNewRoom(): void
-}
-
-function Step5({ roomId, geometry, ceilingHeight, saving, saveFailed, onRetrySave, onNewRoom }: Step5Props) {
-  const { t } = useTranslation()
-  const navigate = useNavigate()
-
-  const floorMm2 = computeFloorArea(geometry)
-  const wallMm2 = computeNetWallArea(geometry, ceilingHeight)
-  const perimMm = computePerimeter(geometry)
-  const openings = computeOpeningsCount(geometry)
-
-  return (
-    <div className="space-y-5">
-      {/* Success animation */}
-      <motion.div
-        initial={{ scale: 0.5, opacity: 0 }}
-        animate={{ scale: 1, opacity: 1 }}
-        transition={{ type: 'spring', stiffness: 300, damping: 20 }}
-        className="flex justify-center"
-      >
-        <div className="w-16 h-16 rounded-full bg-success/15 flex items-center justify-center">
-          <svg className="w-8 h-8 text-success" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5}>
-            <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-          </svg>
-        </div>
-      </motion.div>
-
-      <div className="text-center">
-        <h2 className="text-xl font-extrabold text-ink">{saveFailed ? t('wizard.olchamlar_tayyor') : t('wizard.olchamlar_saqlandi')}</h2>
-        <p className="text-sm text-muted mt-1">
-          {saveFailed ? t('wizard.xona_yozilmadi') : t('wizard.xona_qayd')}
-        </p>
-      </div>
-
-      {/* Metric cards 2×2 */}
-      <motion.div
-        className="grid grid-cols-2 gap-3"
-        initial="hidden"
-        animate="visible"
-        variants={{
-          hidden: {},
-          visible: { transition: { staggerChildren: 0.12 } },
-        }}
-      >
-        {[
-          { label: t('wizard.pol_maydoni'), value: floorMm2 / 1e6, unit: t('common.m2'), decimals: 1 },
-          { label: t('wizard.devor_maydoni'), value: wallMm2 / 1e6, unit: t('common.m2'), decimals: 1 },
-          { label: t('wizard.perimetr'), value: perimMm / 1000, unit: t('wizard.metr'), decimals: 1 },
-          { label: t('wizard.teshiklar'), value: openings, unit: t('wizard.birlik_ta'), decimals: 0 },
-        ].map((card) => (
-          <motion.div
-            key={card.label}
-            variants={{
-              hidden: { y: 16, opacity: 0 },
-              visible: { y: 0, opacity: 1, transition: { duration: 0.4 } },
-            }}
-          >
-            <MetricCard
-              label={card.label}
-              value={card.value}
-              unit={card.unit}
-              decimals={card.decimals}
-              themed
-            />
-          </motion.div>
-        ))}
-      </motion.div>
-
-      {saveFailed && (
-        <div role="alert" className="rounded-2xl border border-warning/40 bg-warning/10 p-4 text-sm text-ink">
-          <p className="font-semibold">{t('wizard.saqlanmadi')}</p>
-          <p className="mt-1 text-ink-muted">{t('wizard.saqlanmadi_izoh')}</p>
-          <Button size="sm" className="mt-3" onClick={onRetrySave} disabled={saving}>
-            {saving ? t('wizard.saqlanmoqda') : t('common.qayta_urinish')}
-          </Button>
-        </div>
-      )}
-
-      {/* CTA buttons */}
-      <div className="flex flex-col gap-3 pt-2">
-        <Button
-          size="lg"
-          className="w-full"
-          onClick={() => roomId && navigate(newRoomStudioPath(roomId, useRoomStore.getState().roomType))}
-          disabled={!roomId || saving || saveFailed}
-        >
-          {t('wizard.bezashni_boshlash')}
-        </Button>
-        <Button
-          size="lg"
-          variant="soft"
-          className="w-full"
-          onClick={() => roomId && navigate(`/smeta/${roomId}`)}
-          disabled={!roomId || saving || saveFailed}
-        >
-          {t('wizard.smeta_korish')}
-        </Button>
-        <button
-          onClick={onNewRoom}
-          className="w-full py-2 text-sm text-ink-muted transition-colors hover:text-ink"
-        >
-          {t('wizard.yangi_xona')}
-        </button>
-      </div>
-    </div>
-  )
-}
-
 // ─── WizardPage ───────────────────────────────────────────────────────────────
 
 export default function WizardPage() {
@@ -657,6 +533,8 @@ export default function WizardPage() {
   const isFromDraw = searchParams.get('from') === 'draw'
   // A drawn or LiDAR-scanned room is handed over in the store; every other way in starts a new room.
   const isHandoff = isFromDraw || searchParams.get('from') === 'scan'
+  /** This very hand-over, also after a reload of the page. */
+  const { key: visit } = useLocation()
 
   const [step, setStep] = React.useState(0)
   const [dir, setDir] = React.useState(1)
@@ -673,6 +551,49 @@ export default function WizardPage() {
   // Before every effect that changes the store.
   const wizardRoom = useWizardRoom()
 
+  /** That draft is this room's from now on. Known late, it is of no use: the room is made, or the wizard was left. */
+  function keepDraft(id: string) {
+    const room = wizardRoom.current
+    if (!room.open || room.now.roomId || room.draftId) return dropDraft(id)
+    room.draftId = id
+    setDraftId(id)
+    setDraftLoaded(true)
+  }
+  async function newDraft() {
+    const draft = await createDraftRoom({}).catch(() => null) // offline: the room is kept by nothing but this page
+    if (draft) keepDraft(draft.id)
+  }
+
+  /** The draft kept on this device is offered, or a new one is made. */
+  async function takeUpDraft(id: string | null, handoff: boolean) {
+    if (!id) return newDraft()
+    setDraftId(id)
+    const draft = await getDraftRoom(id).catch(() => null)
+    if (!wizardRoom.current.open) return // left by now, and another room may be open
+    if (!draft) return newDraft() // deleted, or not found
+    const s = draft.state as { wizardStep?: number; roomId?: string | null; geometry?: RoomGeometry; visit?: string }
+    // Its room is made: resumed, the draft wrote its old walls over that room (wizard-709-3).
+    if (s.roomId) {
+      dropDraft(id)
+      return newDraft()
+    }
+    if ((s.wizardStep ?? 0) > 0) {
+      // Of another room: it does not go over the one drawn or scanned (wizard-709-5), and is offered when a room is
+      // begun by hand again.
+      if (handoff && s.visit !== visit) return
+      const { userFurniture } = useRoomStore.getState()
+      loadDraftState(draft.state)
+      // With its doors and windows: the draft is this very room's (wizard-709-11).
+      useRoomStore.setState({ userFurniture, ...(s.geometry && { geometry: s.geometry }) })
+      // Resume keeps the draft's DIMENSIONS; its designState is never chosen by the user (the wizard has no design
+      // controls; autosave just snapshots whatever the store held), so it still starts bare.
+      resetDesignState()
+      setResumePrompt(true)
+      savePromiseRef.current = wizardRoom.resumed(id)
+    }
+    keepDraft(id)
+  }
+
   // ── On mount: fetch existing draft or create a new one ──────────────────
   // Once per page: StrictMode runs mount effects twice, and each run used to
   // create a draft, leaving an orphan row behind.
@@ -681,60 +602,17 @@ export default function WizardPage() {
     if (draftInitStarted.current) return
     draftInitStarted.current = true
     async function initDraft() {
-      // The wizard only creates NEW rooms. A roomId left in the store (e.g.
-      // arriving via "+ add room" from the studio) would make handleSave()
-      // overwrite that room instead of creating the new one.
-      if (roomId) {
-        resetRoom()
-        const draft = await createDraftRoom({})
-        setDraftId(draft.id)
-        setDraftLoaded(true)
-        return
-      }
-      // roomId is NOT persisted, so after a page reload it is null here even
-      // though the store rehydrated the PREVIOUS room's designState (the paint
-      // or oboi picked in the studio) from localStorage — which then silently
-      // became the "new" room's design, instead of DEFAULT_DESIGN_STATE's bare
-      // plaster. A wizard draft's designState is never user-chosen either (the
-      // wizard has no design controls; autosave just snapshots whatever the
-      // store held), so resetting it on every new-room entry loses nothing.
-      // Not handed a drawn or scanned room: the store still holds the LAST room's walls, furniture
-      // and the rest from localStorage (only roomId is not persisted), and they became the "new"
-      // room — a 6-wall living room with a 7.4 m wall A offered for a bathroom. Start from a new
-      // room; a draft past the first step is offered back below (resume or start over).
-      if (!isHandoff) {
-        const { userFurniture } = useRoomStore.getState()
-        resetRoom()
-        useRoomStore.setState({ userFurniture })
-        if (draftId) setDraftId(draftId)
-      }
+      // The wizard only creates NEW rooms. A roomId left in the store (e.g. arriving via "+ add room" from the studio)
+      // would make handleSave() overwrite that room instead of creating the new one. Nor does a page reload leave a
+      // new room: the store rehydrates the LAST room's walls, furniture, paint and the rest from localStorage (only
+      // roomId is not persisted), and they became the "new" room — a 6-wall living room with a 7.4 m wall A offered
+      // for a bathroom. So everything starts anew, but for the user's own shelf of models. A drawn or scanned room
+      // keeps its walls and ceiling too, and no more: it got the furniture of the room opened before (wizard-709-4).
+      const { userFurniture, geometry, ceilingHeight } = useRoomStore.getState()
+      resetRoom()
+      useRoomStore.setState({ userFurniture, ...(isHandoff && !roomId && { geometry, ceilingHeight }) })
       resetDesignState()
-      useRoomStore.getState().setRoomType(null)
-      if (draftId) {
-        try {
-          const draft = await getDraftRoom(draftId)
-          if (!wizardRoom.current.open) return // another room may be open by now
-          const s = draft.state as { wizardStep?: number }
-          if ((s.wizardStep ?? 0) > 0) {
-            loadDraftState(draft.state)
-            // Resume keeps the draft's DIMENSIONS; its designState snapshot is
-            // stale store spillover (see above), so it still starts bare.
-            resetDesignState()
-            setResumePrompt(true)
-            savePromiseRef.current = wizardRoom.resumed(draftId)
-          } else {
-            setStep(0)
-          }
-        } catch {
-          // Draft deleted or not found — create fresh
-          const draft = await createDraftRoom({})
-          setDraftId(draft.id)
-        }
-      } else {
-        const draft = await createDraftRoom({})
-        setDraftId(draft.id)
-      }
-      setDraftLoaded(true)
+      await takeUpDraft(draftId, isHandoff)
     }
     void initDraft()
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -742,20 +620,22 @@ export default function WizardPage() {
 
   // ── Auto-save to DB on every wizard state change (debounced 800ms) ──────
   React.useEffect(() => {
-    if (!draftLoaded || !draftId || step >= geometry.walls.length + 1) return
+    // Not while "Davom etasizmi?" is open: the step is 0 yet, and the draft was offered no more (wizard-709-10).
+    if (!draftLoaded || !draftId || resumePrompt) return
     const timer = setTimeout(() => {
-      void updateDraftRoom(draftId, {
+      updateDraftRoom(draftId, {
         ceilingHeight,
         geometry,
-        wizardStep: step,
+        wizardStep: Math.min(step, geometry.walls.length), // refused at the results, it is resumed at its last wall
         designState,
         roomId,
         roomType: useRoomStore.getState().roomType,
-      })
+        visit,
+      }).catch(() => undefined) // deleted meanwhile, or offline: the next change is written again
     }, 800)
     return () => clearTimeout(timer)
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ceilingHeight, geometry, step, designState, draftId, draftLoaded, roomType])
+  }, [ceilingHeight, geometry, step, designState, draftId, draftLoaded, roomType, resumePrompt])
 
   // In a rectangle the opposite walls are equal: setting A sets C, and B sets D, while the
   // opposite wall still matches (a C the user set apart stays as it is).
@@ -795,13 +675,14 @@ export default function WizardPage() {
 
   // Auto-save to DB when geometry changes (debounced 1.5s)
   React.useEffect(() => {
-    if (step === 0 || step >= totalSteps - 1) return  // only during wall steps
+    if (resumePrompt || step >= totalSteps - 1) return
     const timer = setTimeout(() => {
-      void handleSave()
+      // The first step does not make the room; back at it, the room is there, or on its way.
+      if (step > 0 || wizardRoom.current.now.roomId || savePromiseRef.current) void handleSave()
     }, 1500)
     return () => clearTimeout(timer)
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [geometry, ceilingHeight, step])
+  }, [geometry, ceilingHeight, step, roomType, resumePrompt])
 
   /** Saves the room on the server and returns its id, or null when the save
    *  failed — the results step then says so and offers a retry, instead of
@@ -869,9 +750,13 @@ export default function WizardPage() {
       const roomName = picked ? t(`rooms.type.${picked}` as 'rooms.type.mehmonxona') : t('wizard.xona')
       const room_type = picked ?? guessRoomType(roomName) ?? undefined
       const room = await createRoom(aptId, { name: roomName, room_type, ...roomDimensions(mine.now) })
-      mine.made(room, roomName)
+      mine.sentType = picked
+      // Another type picked meanwhile has named it in the store already: the next save sends both.
+      mine.made(room, mine.now.roomType === picked ? roomName : mine.now.name)
       // Draft fulfilled — clean up, unless the wizard was opened again on it.
-      if (draftId && (mine.inStore || useRoomStore.getState().draftId !== draftId)) await dropDraft(draftId)
+      // The draft known by now, not the one as the save began: it may be made later than that (wizard-709-3).
+      const draft = mine.draftId
+      if (draft && (mine.inStore || useRoomStore.getState().draftId !== draft)) { mine.draftId = null; dropDraft(draft) }
       return room.id
     } catch {
       setSaveFailed(true)
@@ -886,7 +771,10 @@ export default function WizardPage() {
     setSaveFailed(false)
     try {
       // updateRoom tells the room's stamp of it. No new copy is taken: the studio may be open on it by now.
-      await mine.save(id, roomDimensions(mine.now))
+      const { roomType, name } = mine.now
+      // A type picked since the room was made, and the name that follows it (wizard-709-9).
+      await mine.save(id, { ...roomDimensions(mine.now), ...(roomType !== mine.sentType && { room_type: roomType, name }) })
+      mine.sentType = roomType
       return id
     } catch {
       setSaveFailed(true)
@@ -949,9 +837,13 @@ export default function WizardPage() {
     setDir(1)
     setStep(nextStep)
     setWizardStep(nextStep)
-    if (nextStep === totalSteps - 1) {
-      void handleSave().then(() => void persistLayoutPos(mine))
-    }
+    if (nextStep === totalSteps - 1) void saveResults()
+  }
+
+  /** The room as entered, with its place in the plan. */
+  function saveResults(): Promise<string | null> {
+    const mine = wizardRoom.current
+    return handleSave().then((id) => { void persistLayoutPos(mine); return id })
   }
 
   function goBack() {
@@ -966,19 +858,24 @@ export default function WizardPage() {
     setResumePrompt(false)
   }
 
+  /** "Yangi boshlash" and "+ Yangi xona qo'shish": the next room, from the first step. */
   async function handleRestart() {
     const mine = wizardRoom.current
-    // Delete old draft and create a fresh one
-    if (draftId) {
-      try { await deleteDraftRoom(draftId) } catch { /* ignore */ }
+    // At the results the room entered is not left before the server has it: refused, it was gone without a word
+    // (wizard-709-7). One refused before is sent once more, and stays there with its message if that fails too.
+    if (!resumePrompt) {
+      const saving = savePromiseRef.current ?? (saveFailed ? saveResults() : null)
+      if (saving && !(await saving)) return
     }
     if (!mine.open) return // left by now, and another room may be open
+    if (mine.draftId) dropDraft(mine.draftId)
+    const other = useRoomStore.getState().draftId // left alone for the room scanned (see takeUpDraft)
     if (resumePrompt) savePromiseRef.current = null // the room on its way is not waited for
     wizardRoom.startOver()
-    const draft = await createDraftRoom({})
-    setDraftId(draft.id)
     setStep(0)
+    setSaveFailed(false)
     setResumePrompt(false)
+    await takeUpDraft(other, false)
   }
 
   const progressPct = totalSteps > 1 ? (step / (totalSteps - 1)) * 100 : 0
@@ -1074,13 +971,13 @@ export default function WizardPage() {
               )}
 
               {step === totalSteps - 1 && (
-                <Step5
+                <WizardResults
                   roomId={roomId}
                   geometry={geometry}
                   ceilingHeight={ceilingHeight}
                   saving={saving}
                   saveFailed={saveFailed}
-                  onRetrySave={() => { const mine = wizardRoom.current; void handleSave().then((id) => { if (id) void persistLayoutPos(mine) }) }}
+                  onRetrySave={() => void saveResults()}
                   onNewRoom={handleRestart}
                 />
               )}
@@ -1090,14 +987,16 @@ export default function WizardPage() {
 
         {/* Navigation */}
         {step < totalSteps - 1 && (
-          <div className="flex items-center gap-3 border-t border-line px-5 pb-5 pt-4">
+          <div className="flex flex-wrap items-center gap-3 border-t border-line px-5 pb-5 pt-4">
+            {/* A drawn room has no results step, where this is said of the others (wizard-709-14). */}
+            {isFromDraw && saveFailed && <div className="w-full"><SaveFailedNote /></div>}
             {step > 0 && (
               <Button variant="soft" size="lg" onClick={goBack}>
                 {t('wizard.ortga')}
               </Button>
             )}
             <Button size="lg" className="flex-1" onClick={goNext} disabled={saving || (step === 0 && !ceilingValid)}>
-              {saving ? t('wizard.saqlanmoqda_nuqta') : t('wizard.keyingi')}
+              {saving ? t('wizard.saqlanmoqda_nuqta') : isFromDraw && saveFailed ? t('common.qayta_urinish') : t('wizard.keyingi')}
             </Button>
           </div>
         )}
