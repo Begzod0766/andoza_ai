@@ -257,3 +257,111 @@ it('a size is dropped while the copy kept in place of another is on its way: the
   await tick(60_000)
   expect([server.width('p1'), ...screen(first), ...screen(last)]).toEqual([600, 600, 'saved', 600, 'saved'])
 })
+
+/** Saves of that size are lost: on their way (`landed`: the server has taken them), until `down` is put back. */
+const loses = (w: number, { landed = false } = {}) => {
+  server.intercept = (method, _path, body) => {
+    if (method !== 'PUT' || widthOf(body) !== w) return
+    if (!landed) return Promise.reject(new TypeError('Failed to fetch'))
+    server.intercept = () => undefined
+    return server.fetch('/api/v1/mebel/projects/p1', { method, body: JSON.stringify(body) }).then(() => { throw new TypeError('Failed to fetch') })
+  }
+}
+
+// tabs-708-1
+describe('a size dropped in tab 2, and then "Mening nusxamni saqlash" for it in tab 1: that is the newer choice', () => {
+  /** Typed in tab 1, its save lost, and dropped in tab 2. */
+  const dropped = async () => {
+    const first = await open(one)
+    loses(701)
+    first.type(701)
+    await tick(1100)
+    const second = await open(two)
+    expect([second.width, first.saver.state()]).toEqual([600, 'error'])
+    return { first, second }
+  }
+  const mine = async (first: Page) => {
+    await first.saver.saveNow()
+    expect(first.saver.state()).toBe('conflict')
+    first.saver.keepMine()
+    await tick(1000)
+    expect([server.width('p1'), ...screen(first)]).toEqual([701, 701, 'saved'])
+  }
+
+  it.each([['now', 1000], ['three days later', 3 * 86_400_000]])('tab 2 was closed before it heard that the copy kept is saved: opened again %s, the project is as chosen', async (_when, ms) => {
+    const { first, second } = await dropped()
+    loses(600, { landed: true })
+    second.drop()
+    second.leave()
+    await tick(500)
+    await mine(first)
+    first.leave()
+    await tick(ms)
+    const next = await open(two)
+    expect(next.width).toBe(701)
+    await tick(60_000)
+    expect([server.width('p1'), ...screen(next)]).toEqual([701, 701, 'saved'])
+  })
+
+  it('tab 2 is open, and has yet to save the copy kept: it takes the one chosen', async () => {
+    const { first, second } = await dropped()
+    loses(600)
+    second.drop()
+    await tick(500)
+    server.editElsewhere('p1', (p) => { p.cabinets[0].width = 610 })
+    await mine(first)
+    server.intercept = () => undefined
+    await tick(60_000)
+    expect([server.width('p1'), ...screen(first), ...screen(second)]).toEqual([701, 701, 'saved', 701, 'saved'])
+  })
+})
+
+// tabs-708-2
+it('a size dropped in tab 1 is typed again in tab 2, and then the edit tab 1 still asks about is dropped: the size typed stays', async () => {
+  const second = await open(two)
+  down = true
+  const left = await open(one)
+  left.type(701)
+  await tick(1100)
+  left.leave()
+  await tick(500)
+  const first = await open(one)
+  first.drop()
+  await tick(500)
+  second.type(702)
+  await tick(1100)
+  first.leave()
+  await tick(500)
+  const again = await open(one)
+  expect(again.width).toBe(600)
+  down = false
+  second.type(701)
+  await tick(1100)
+  expect([server.width('p1'), ...screen(second), one.readKeptCopies('u1', 'p1')]).toEqual([701, 701, 'saved', []])
+  again.drop()
+  await tick(60_000)
+  expect([server.width('p1'), ...screen(again), ...screen(second)]).toEqual([701, 701, 'saved', 701, 'saved'])
+})
+
+// tabs-708-3
+it('the dropped size is typed again in tab 1, which the server has already: tab 2 does not save the copy kept over it', async () => {
+  const first = await keptInOne()
+  await landed(first)
+  const second = await open(two)
+  await tick(9000)
+  expect(second.width).toBe(600)
+  down = false
+  first.type(701)
+  await tick(1100)
+  expect([server.width('p1'), ...screen(first)]).toEqual([701, 701, 'saved'])
+  await tick(60_000)
+  expect([server.width('p1'), ...screen(first), ...screen(second)]).toEqual([701, 701, 'saved', 701, 'saved'])
+})
+
+it('the browser\'s data is cleared while the copy kept waits, before the dropped save lands: it is saved all the same, and that save refused', async () => {
+  const page = await keptInOne(20_000)
+  localStorage.clear()
+  down = false
+  await tick(60_000)
+  expect([server.puts.map((p) => [widthOf(p.body), p.status]), server.width('p1'), ...screen(page)]).toEqual([[[600, 200], [701, 409]], 600, 600, 'saved'])
+})

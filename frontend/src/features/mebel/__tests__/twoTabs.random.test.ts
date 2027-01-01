@@ -21,13 +21,14 @@ import type { ProjectSaver } from '../projectSaver'
  * dropped in the other one, or after that one put the project back as the edit had found it. It was so before
  * the copies were kept, and the tab shows that edit as not saved yet.
  *
- * Known, and not among the first seeds (about 1 in 250 of the others; only the last is new with the two-tab fixes):
+ * Known, and not among the first seeds (about 1 in 230 of the others):
  * - the question about the edits left is open in one tab until long after they were saved, or typed again, in the
- *   other; dropped then, they still name what their page had sent before (rules 2 and 3: 982, 12897);
+ *   other; dropped then, they still name what their page had sent, or taken over, before (rules 2 and 3: 982, 12897).
+ *   Some of these ended right before the two-tab fixes: with the size typed again just before the drop (30080, 32067);
  * - a tab reads the project a moment before the other one's copy kept is saved over the dropped size, and shows
  *   that size until it asks the server again (rule 2: 13338, 13630);
  * - the tabs were left with different sizes, and the other tab's one is saved after one of them was dropped, or chosen
- *   in a question (rule 4: 12001, 13489);
+ *   in a question (rule 4: 11056, 13489);
  * - a dropped size lands late, and the copy kept goes over it once its tab is opened again: right, but the model
  *   took the size for wanted again by then (rule 4: 11506, 13675).
  *
