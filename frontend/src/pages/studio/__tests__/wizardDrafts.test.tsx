@@ -494,6 +494,39 @@ describe('a draft resumed', () => {
   })
 })
 
+describe('a draft whose room is being made by the wizard left', () => {
+  const leftAndBack = async () => {
+    back.create = 5000
+    await open(WIZARD)
+    act(() => { fireEvent.change(screen.getByRole('combobox'), { target: { value: 'oshxona' } }) })
+    await press('Keyingi')
+    wallA(4200)
+    await tick(2000)
+    await go('/projects')
+    await go(WIZARD)
+    await tick(300)
+    expect(asked()).toBe(true)
+  }
+
+  it('makes no room while the question is open, though that one is refused', async () => {
+    refuseRoom = true
+    await leftAndBack()
+    await tick(3000) // its answer
+    refuseRoom = false
+    await tick(8000)
+    expect([made(), asked()]).toEqual([[], true])
+  })
+
+  it('goes on as that room: its name and type are not sent again', async () => {
+    await leftAndBack()
+    await press('Davom etish')
+    await finish()
+    await tick(6000)
+    expect([made(), rooms.R1.name, rooms.R1.room_type]).toEqual([['R1'], 'Oshxona', 'oshxona'])
+    expect(patches.every(([, sent]) => !('name' in sent) && !('room_type' in sent))).toBe(true)
+  })
+})
+
 describe('the room type picked after going back, with the room made already', () => {
   const pick = (type: string) => act(() => { fireEvent.change(screen.getByRole('combobox'), { target: { value: type } }) })
   const named = () => [rooms.R1.name, rooms.R1.room_type]
@@ -549,6 +582,22 @@ describe('the room type picked after going back, with the room made already', ()
     await go('/studio/B')
     await tick(8000)
     expect([...named(), walls('R1'), rooms.B.name, rooms.B.room_type]).toEqual(['Oshxona', 'oshxona', '4.2 3 4 3', 'Zal', 'mehmonxona'])
+  })
+
+  it.each(['/studio/B', '/projects'])('picked while the room is being made, and it is named elsewhere before that is sent: that name stays (%s)', async (to) => {
+    back.create = 6000
+    await open(WIZARD)
+    await press('Keyingi')
+    wallA(4200)
+    await tick(1700)
+    await press('Ortga', 100)
+    pick('oshxona')
+    wallA(4500)
+    await tick(1700)
+    await go(to)
+    rooms.R1 = { ...rooms.R1, name: 'Ovqatxona', updated_at: now(rooms.R1.updated_at) }
+    await tick(8000)
+    expect([...named(), walls('R1')]).toEqual(['Ovqatxona', null, '4.5 3 4 3'])
   })
 
   it('not picked again: a name given to the room since is not written over', async () => {

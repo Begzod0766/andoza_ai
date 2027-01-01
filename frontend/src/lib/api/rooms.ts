@@ -404,8 +404,8 @@ export async function updateRoom(
   roomId: string,
   data: UpdateRoomData,
   /** `keepalive`: sent as the page closes (pagehide), so the request outlives it. `copy`: the copy in the
-   *  store that this write is of, when it is sent again and another may be there by now. */
-  { keepalive = false, copy = roomCopy() }: { keepalive?: boolean; copy?: ReturnType<typeof roomCopy> } = {},
+   *  store that this write is of, when it is sent again and another may be there by now; `false`: of none. */
+  { keepalive = false, copy = roomCopy() }: { keepalive?: boolean; copy?: ReturnType<typeof roomCopy> | false } = {},
 ): Promise<Room> {
   const body = JSON.stringify(data);
   const small = keepalive && new Blob([body]).size <= KEEPALIVE_MAX_BODY;

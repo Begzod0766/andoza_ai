@@ -1,4 +1,4 @@
-import { useWizardRoom, type WizardRoom } from './useWizardRoom'
+import { dropDraft, useWizardRoom, type WizardRoom } from './useWizardRoom'
 import { SaveFailedNote, WizardResults } from './WizardResults'
 import { useAppThemeAttribute } from '@/hooks/useAppThemeAttribute'
 import * as React from 'react'
@@ -10,7 +10,7 @@ import type { RoomGeometry, Wall, WallElement } from '@/store/roomStore'
 import { IsometricRoomPreview } from '@/components/wizard/IsometricRoomPreview'
 import { WallElevationPreview } from '@/components/wizard/WallElevationPreview'
 import { BottomSheet } from '@/components/ui/BottomSheet'
-import { createApartment, createRoom, createDraftRoom, getDraftRoom, updateDraftRoom, deleteDraftRoom, updateRoom, mergeRoomState } from '@/lib/api'
+import { createApartment, createRoom, createDraftRoom, getDraftRoom, updateDraftRoom, mergeRoomState } from '@/lib/api'
 import { wallElementsToApiPositions } from '@/lib/wallPositions'
 import type { RoomStore } from '@/store/roomStoreTypes'
 import { cn, formatDecimal } from '@/lib/utils'
@@ -563,11 +563,6 @@ export default function WizardPage() {
     const draft = await createDraftRoom({}).catch(() => null) // offline: the room is kept by nothing but this page
     if (draft) keepDraft(draft.id)
   }
-  /** Not offered any more, and gone from the server when it can be. */
-  function dropDraft(id: string) {
-    if (useRoomStore.getState().draftId === id) setDraftId(null)
-    void deleteDraftRoom(id).catch(() => undefined)
-  }
 
   /** The draft kept on this device is offered, or a new one is made. */
   async function takeUpDraft(id: string | null, handoff: boolean) {
@@ -594,6 +589,7 @@ export default function WizardPage() {
       // controls; autosave just snapshots whatever the store held), so it still starts bare.
       resetDesignState()
       setResumePrompt(true)
+      savePromiseRef.current = wizardRoom.resumed(id)
     }
     keepDraft(id)
   }
@@ -705,6 +701,8 @@ export default function WizardPage() {
       if (savePromiseRef.current === next) savePromiseRef.current = null
     })
     savePromiseRef.current = next
+    wizardRoom.saving(next)
+    if (previous) setSaving(true) // also while another wizard's save is waited for
     return next
   }
 
@@ -754,7 +752,7 @@ export default function WizardPage() {
       const room = await createRoom(aptId, { name: roomName, room_type, ...roomDimensions(mine.now) })
       mine.sentType = picked
       // Another type picked meanwhile has named it in the store already: the next save sends both.
-      mine.made(room.id, mine.now.roomType === picked ? roomName : mine.now.name, room.updated_at ?? null)
+      mine.made(room, mine.now.roomType === picked ? roomName : mine.now.name)
       // Draft fulfilled — clean up, unless the wizard was opened again on it.
       // The draft known by now, not the one as the save began: it may be made later than that (wizard-709-3).
       const draft = mine.draftId
@@ -775,7 +773,7 @@ export default function WizardPage() {
       // updateRoom tells the room's stamp of it. No new copy is taken: the studio may be open on it by now.
       const { roomType, name } = mine.now
       // A type picked since the room was made, and the name that follows it (wizard-709-9).
-      await updateRoom(id, { ...roomDimensions(mine.now), ...(roomType !== mine.sentType && { room_type: roomType, name }) })
+      await mine.save(id, { ...roomDimensions(mine.now), ...(roomType !== mine.sentType && { room_type: roomType, name }) })
       mine.sentType = roomType
       return id
     } catch {
@@ -872,6 +870,7 @@ export default function WizardPage() {
     if (!mine.open) return // left by now, and another room may be open
     if (mine.draftId) dropDraft(mine.draftId)
     const other = useRoomStore.getState().draftId // left alone for the room scanned (see takeUpDraft)
+    if (resumePrompt) savePromiseRef.current = null // the room on its way is not waited for
     wizardRoom.startOver()
     setStep(0)
     setSaveFailed(false)

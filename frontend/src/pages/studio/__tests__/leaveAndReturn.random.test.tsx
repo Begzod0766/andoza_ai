@@ -4,31 +4,37 @@
  * pressed), answers that come long after the server took the save, the tab hidden, another device's saves, saves the
  * app asks for by itself, and the questions answered at any moment, the studio left before the other copy has come too.
  * Some rooms are made in the wizard, after the other one was edited or not, left for the projects or for the other room
- * with its saves, or the room itself, still on their way. Whatever the order, once it is quiet again and the last
+ * with its saves, or the room itself, still on their way or waiting, opened again ("Davom etish": the server keeps its
+ * draft), and edited in its studio meanwhile, the walls too. Whatever the order, once it is quiet again and the last
  * question is answered:
  *
- * 0. nothing of one room was ever sent as another's, and no room is offered the other's edits;
+ * 0. nothing of one room was ever sent as another's, no room is offered the other's edits, none is made twice, and
+ *    none is saved with nothing edited in it (the saves the app asks for aside);
  * 1. every edit the person did not drop is on the server, and so is every change of the other device they did not
  *    choose to replace. (One the server never had is not offered back when another device saved after it, or a
- *    save of this page whose answer was lost: shouldOfferDraft in lib/roomDraft);
+ *    save whose answer was lost, one sent before the person dropped what it holds, or one of the wizard that was on its
+ *    way as the edit was made: shouldOfferDraft in lib/roomDraft);
  * 2. the page shows what the server holds, and nothing is left unsaved or kept on the device;
  * 3. "changed on another device" is never asked about the person's own edits (a lost answer and dropped edits
  *    aside, and a room opened before the wizard's save of it was answered, after which the page cannot tell);
- * 4. with a good connection an edit on the screen is on the server in seconds, or the person is asked, and nothing stays
+ * 4. wall A is as the person last entered it, in the wizard or in the studio, and no late save of the wizard changes one
+ *    entered in the studio;
+ * 5. with a good connection an edit on the screen is on the server in seconds, or the person is asked, and nothing stays
  *    unsaved without a word, whatever failed before.
  *
  * Not held against it, and only counted (`straight`): an edit not saved yet when the browser's back goes straight from
  * one room's studio to the other's. The page stays, and its next save is of the other room: the edit is offered back in
  * its own, but not if it was less than 0.4 s old, or if the answer to a save before it came while the other room loaded.
- * (And "changed on another device" may be asked about it then.)
+ * (And "changed on another device" may be asked about it then, and the other room saved with nothing edited in it.)
  *
  * Known, about once in 7,000: the same contents saved twice, seconds long each (edits restored while their first save
  * was on its way, or saves with no edit), and the room left and opened again before the second answer: the next edit
  * is asked about, as if another device had saved. Nothing is lost.
- * And the wizard saves its walls over any version, so the other device waits here until it is done.
+ * And the wizard, while it is open, saves its walls over any version, so the other device waits here until that is done;
+ * a wall whose save failed on the wizard's screen, with no other after it, is lost once another room is opened.
  *
  * More of them by hand: `VITE_ROOM_RUNS=2000 npx vitest run leaveAndReturn.random`, from a seed on with
- * VITE_ROOM_SEED. A failure names its seed.
+ * VITE_ROOM_SEED. A failure names its seed, and that seed runs the same each time (no real time goes in).
  */
 import { useEffect } from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -54,8 +60,10 @@ import StudioPage from '../StudioPage'
 const RUNS = Number(import.meta.env.VITE_ROOM_RUNS ?? 30)
 const FIRST = Number(import.meta.env.VITE_ROOM_SEED ?? 1)
 let straightLost = 0
+/** No draft's id comes twice, as on the server. */
+let draftNo = 0
 
-beforeEach(() => { vi.useFakeTimers({ shouldAdvanceTime: true }) })
+beforeEach(() => { vi.useFakeTimers() })
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.useRealTimers() })
 
 /** mulberry32 */
@@ -109,18 +117,27 @@ async function run(seed: number) {
   const dropped = new Set<string>()
   /** "Keep my copy" pressed: it goes over the room as it is read then. */
   let replacing: Id | null = null
-  /** Requests of the wizard not answered yet. */
+  /** Requests of the wizard not answered yet: sent while it was open, and after. */
   let wizard = 0
+  let late = 0
+  const drafts: Record<string, object> = {}
   /** The room of the wizard is on the server. */
   let made = !byWizard
-  /** Wall A as entered in the wizard, while every save of it went well and was answered before the room was opened. */
+  /** Wall A as last entered, or chosen with a copy. Not known: the other device's copy was, or its save failed in the wizard. */
   let wall = 4
   let wallSure = byWizard
+  /** The one entered last as a copy was chosen: if the wizard has not sent it yet, it goes after that. */
+  let wallToCome = 0
+  /** The walls entered in the studio, in the order of the edits. */
+  const studioWalls: number[] = []
+  /** Edited by the person, or saved because the app asked for it. */
+  const touched = new Set<Id>(byWizard ? ['A'] : [])
   /** One room's contents in what was sent for the other. */
   let mixed = ''
   const check = (id: Id, { geometry, state }: { geometry?: Walls; state?: { designState?: object } }) => {
     const of = marks(state?.designState)
     const walls = geometry?.walls[0].length
+    if (state && !touched.has(id)) mixed ||= `${id} was saved with nothing edited in it`
     if (id === 'A' ? walls === 5.1 || of.some((m) => m.startsWith('b')) : (walls ?? 5.1) !== 5.1 || of.some((m) => !m.startsWith('b')))
       mixed ||= `${id} was sent the contents of the other room: [${of.join(' ')}] ${walls}`
   }
@@ -133,10 +150,25 @@ async function run(seed: number) {
   const taken = new Set<string>()
   const editedAt: Record<string, number> = {}
   const theirsAt: Record<Id, number> = { A: 0, B: 0 }
+  /** Made while a late save of the wizard was on its way: as with another device's, one the server never had is not offered. */
+  const crossed = new Set<string>()
+  /** The browser went straight from this room to the one on the page. */
+  let straightFrom: Id | null = null
+  /** Rooms whose last save failed, for all the page knows. */
+  const failing = new Set<Id>()
 
   vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
     const path = new URL(String(url), 'http://x').pathname
-    if (path.includes('/draft-rooms')) return json(200, { id: 'draft', state: {} })
+    if (path.startsWith('/draft-rooms')) {
+      const id = init.method === 'POST' ? `draft${++draftNo}` : path.split('/')[2]
+      if (init.method === 'POST') drafts[id] = {}
+      if (!init.method || init.method === 'GET') await sleep(pick([20, 300, 2000]))
+      if (!drafts[id]) return json(404, {})
+      if (init.method === 'PATCH') drafts[id] = JSON.parse(String(init.body)).state
+      const state = drafts[id]
+      if (init.method === 'DELETE') delete drafts[id]
+      return json(200, { id, state })
+    }
     if (init.method === 'POST' && path.endsWith('/apartments/apt/rooms')) {
       const sent = JSON.parse(String(init.body))
       check('A', sent)
@@ -153,8 +185,10 @@ async function run(seed: number) {
     const id = /\/rooms\/([AB])$/.exec(path)?.[1] as Id | undefined
     if (!id) return json(200, [])
     if (init.method === 'PATCH' && !String(init.body).includes('"state"')) {
-      wizard++
-      try { return await saved(id, init) } finally { wizard-- }
+      const guarded = String(init.body).includes('"expected_updated_at"')
+      if (guarded) late++
+      else wizard++
+      try { return await saved(id, init) } finally { if (guarded) late--; else wizard-- }
     }
     return saved(id, init)
   })
@@ -170,23 +204,40 @@ async function run(seed: number) {
     const sent = body.state ? marks(body.state.designState).join(' ') : 'the walls'
     check(id, body)
     const luck = good ? 1 : rnd()
-    if (!body.state && luck < 0.24) wallSure = false
+    const begun = Date.now()
     say(`${id} save [${sent}]${init.keepalive ? ' keepalive' : ''}`)
     await sleep(good ? 50 : pick([50, 600, 2500, 7000]))
-    if (luck < 0.08) { say(`${id} save [${sent}] lost`); throw new TypeError('Failed to fetch') }
-    if (luck > 0.14 && luck < 0.24) { say(`${id} save [${sent}] failed`); return json(500, {}) }
+    const failed = (taken = false) => {
+      failing.add(id)
+      if (!taken && !body.state && at().startsWith('/wizard')) wallSure = false
+      if (straightFrom === id) touched.add(room()) // the page takes it for its own, and saves the room it shows
+    }
+    if (luck < 0.08) { failed(); say(`${id} save [${sent}] lost`); throw new TypeError('Failed to fetch') }
+    if (luck > 0.14 && luck < 0.24) { failed(); say(`${id} save [${sent}] failed`); return json(500, {}) }
     const ok = !body.expected_updated_at || body.expected_updated_at === rooms[id].updated_at
+    const [was, now] = [rooms[id].geometry?.walls[0].length ?? 0, body.geometry?.walls[0].length ?? 0]
+    if (ok && !body.state && studioWalls.includes(was) && now !== was && studioWalls.indexOf(now) < studioWalls.indexOf(was))
+      mixed ||= `a late save of the wizard put wall A back from ${was} to ${now}`
+    if (ok && byWizard && id === 'A') {
+      if (now === wall) wallSure = true
+      else if (marks(body.state?.designState).some((m) => dropped.has(m))) wallSure = false // sent before it was dropped (1)
+      if (!body.state) Object.keys(editedAt).filter((m) => m[0] === 'e' && editedAt[m] >= begun).forEach((m) => crossed.add(m))
+    }
+    if (!ok) failed()
     if (ok) rooms[id] = { ...rooms[id], geometry: body.geometry, state: body.state ?? rooms[id].state, updated_at: stamp() }
     if (ok) marks(body.state?.designState).forEach((m) => taken.add(m))
+    if (ok && marks(body.state?.designState).some((m) => dropped.has(m))) theirsAt[id] = Date.now()
     say(`${id} save [${sent}] ${ok ? 'taken' : 'refused'}`)
     const said = rooms[id]
     await sleep(good ? 20 : pick([20, 300, 4000]))
     if (luck < 0.14) {
       say(`${id} save [${sent}] answer lost`)
       // For all the page knows another device saved then: an edit made before it may not be offered back (1).
+      failed(ok)
       if (ok) { unsure = true; theirsAt[id] = Date.now() }
       throw new TypeError('Failed to fetch')
     }
+    if (ok) failing.delete(id)
     return ok ? json(200, said) : json(409, { detail: 'changed' })
   }
 
@@ -196,12 +247,13 @@ async function run(seed: number) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 300_000 } } })
   /** The 3D page asks for a save by itself too, with nothing edited (useLayoutPosBackfill), as do the room list
    *  and the AI builder at any moment. */
-  let save = async () => {}
+  let ask = async () => {}
+  const save = () => { touched.add(room()); return ask() }
   const Scene = () => {
     const { onSave, roomReady } = useOutletContext<{ onSave: () => Promise<void>; roomReady: boolean }>()
-    save = onSave
+    ask = onSave
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per opening, as there
-    useEffect(() => { if (roomReady && rnd() < 0.3) { say('a save asked for on opening'); void onSave() } }, [roomReady])
+    useEffect(() => { if (roomReady && rnd() < 0.3) { say('a save asked for on opening'); void save() } }, [roomReady])
     return <p>scene</p>
   }
   const router = createMemoryRouter([
@@ -216,6 +268,7 @@ async function run(seed: number) {
   const inStudio = () => at().startsWith('/studio/') && useRoomStore.getState().roomId === room() && !!screen.queryByText('scene')
   const inDraft = (id: Id = 'A') => marks((readRoomDraft('u1', id)?.payload.state as { designState?: object } | undefined)?.designState)
 
+  const wallShown = () => useRoomStore.getState().geometry.walls[0].length / 1000
   const drop = (all: string[], but: string[]) => all.filter((m) => !but.includes(m)).forEach((m) => dropped.add(m))
   const edits: Record<Id, number> = { A: 0, B: 0 }
   let theirs = 0
@@ -240,24 +293,29 @@ async function run(seed: number) {
   const press = async (label: string) => { say(label); fireEvent.click(screen.getByText(label)); await tick(50) }
   const reply = async (keep: boolean) => {
     const id = room()
+    touched.add(id)
+    if (id === 'A' && !keep) wallSure = false
     if (asked() === 'draft') {
       if (keep) { drop(marks((queryClient.getQueryData(['room', id]) as ServerRoom).state.designState), inDraft(id).length ? inDraft(id) : kept[id]); await press('Tiklash') }
       else { drop(inDraft(id), []); unsure = true; await press('Serverdagi nusxani qoldirish') }
     } else if (keep) { drop(onServer(id), shown()); replacing = id; await press('Mening nusxamni saqlash (ustiga yozish)') }
     else { drop(shown(), onServer(id)); await press('Boshqa qurilmadagi nusxani ochish') }
+    if (id === 'A' && keep) { if (wall !== wallShown()) wallToCome = wall; wall = wallShown() }
   }
 
   /** From one room to the other by way of the projects: the studio's own buttons save first. */
   const go = async (to: string) => {
     say(to)
-    if (to === '/studio/A' && wizard) { unsure = true; wallSure = false }
+    if (to === '/studio/A' && (wizard || late || (byWizard && rooms.A.geometry?.walls[0].length !== wall))) unsure = true
     // By the browser's back and forward the page itself stays.
     if (at().startsWith('/studio') && to.startsWith('/studio') && rnd() < 0.8) { await act(() => router.navigate('/projects')); await tick(20) }
     if (at().startsWith('/studio') && at() !== to && to.startsWith('/studio')) {
       const unsaved = shown().filter((m) => !onServer(room()).includes(m))
       unsaved.forEach((m) => straight.add(m))
-      if (unsaved.length) unsure = true
+      if (unsaved.length || useRoomStore.getState().isDirty) { unsure = true; touched.add(to.slice(-1) as Id) }
     }
+    if (at().startsWith('/studio') && to.startsWith('/studio') && failing.has(room())) touched.add(to.slice(-1) as Id)
+    straightFrom = at().startsWith('/studio') && to.startsWith('/studio') && at() !== to ? room() : null
     await act(() => router.navigate(to))
     watch()
     const leave = screen.queryByText('Saqlamasdan chiqish')
@@ -267,18 +325,26 @@ async function run(seed: number) {
     const mark = room() === 'A' ? `e${++edits.A}` : `b${++edits.B}`
     say(`edit ${mark} on [${shown().join(' ')}]`)
     editedAt[mark] = Date.now()
+    touched.add(room())
     act(() => useRoomStore.getState().setDesignState({ [mark]: true } as never))
+    if (byWizard && room() === 'A' && rnd() < 0.3) {
+      wall = 4.5 + studioWalls.push(0) / 100
+      studioWalls[studioWalls.length - 1] = wall
+      say(`wall A is ${wall}`)
+      act(() => useRoomStore.getState().setWallLength('A', Math.round(wall * 1000)))
+    }
     return mark
   }
 
   const undo = () => {
     const button = screen.queryByLabelText<HTMLButtonElement>('Bekor qilish')
     if (!button || button.disabled) return
-    const was = shown()
+    const [was, wallWas] = [shown(), wallShown()]
     fireEvent.click(button)
     say(`undo: [${was.join(' ')}] to [${shown().join(' ')}]`)
     drop(was, shown())
     shown().forEach((m) => { if (!was.includes(m)) dropped.delete(m) })
+    if (room() === 'A' && wallShown() !== wallWas) wall = wallShown()
   }
 
   if (byWizard) {
@@ -291,10 +357,27 @@ async function run(seed: number) {
     await tick(1000)
     fireEvent.click(screen.getByText('Keyingi'))
     await tick(1750)
-    for (let i = pick([0, 1, 1, 2]); i > 0; i--) {
-      wall = 4 + i / 10
-      act(() => useRoomStore.getState().setWallLength('A', 4000 + 100 * i))
-      await tick(pick([1750, 1750, 4000]))
+    const walls = async (times: number) => {
+      for (; times > 0; times--) {
+        wall = Math.round(10 * wall + 1) / 10
+        say(`wall A is ${wall} in the wizard`)
+        act(() => useRoomStore.getState().setWallLength('A', Math.round(wall * 1000)))
+        await tick(pick([1750, 1750, 4000]))
+      }
+    }
+    await walls(pick([0, 1, 1, 2]))
+    if (rnd() < 0.3) {
+      await go(pick(['/projects', '/studio/B']))
+      await tick(pick([0, 500, 2500]))
+      await go('/projects')
+      await go('/wizard?apartmentId=apt')
+      await tick(pick([500, 2500]))
+      if (screen.queryByText('Davom etish')) {
+        say('Davom etish')
+        fireEvent.click(screen.getByText('Davom etish'))
+        await tick(300)
+        await walls(pick([0, 1, 1, 2]))
+      }
     }
     await go(pick(['/projects', '/studio/B']))
     await tick(pick([0, 500, 1500, 3000]))
@@ -323,6 +406,7 @@ async function run(seed: number) {
       const mark = `x${++theirs}`
       say(`the other device: ${mark}`)
       theirsAt.A = Date.now()
+      if (rooms.A.geometry?.walls[0].length !== wall) wallSure = false // as with the edits (1)
       taken.add(mark)
       rooms.A = { ...rooms.A, state: { ...rooms.A.state, designState: { ...rooms.A.state.designState, [mark]: true } }, updated_at: stamp() }
     } else if (what < 0.92) {
@@ -362,13 +446,13 @@ async function run(seed: number) {
   if (asked()) fail(`still asking: ${asked()}`)
   look()
   const all = (mark: string, n: number) => Array.from({ length: n }, (_, i) => `${mark}${i + 1}`)
-  const missing = (id: Id, of: string[]) => of.filter((m) => !dropped.has(m) && !onServer(id).includes(m) && (taken.has(m) || theirsAt[id] < editedAt[m]))
+  const missing = (id: Id, of: string[]) => of.filter((m) => !dropped.has(m) && !onServer(id).includes(m) && (taken.has(m) || (theirsAt[id] < editedAt[m] && !crossed.has(m))))
   const lost = [...missing('A', [...all('e', edits.A), ...all('x', theirs)]), ...missing('B', all('b', edits.B))]
   if (lost.some((m) => !straight.has(m))) fail(`lost without a word: ${lost.join(' ')}`)
   straightLost += lost.length ? 1 : 0
   if (useRoomStore.getState().isDirty || shown().join() !== onServer().join()) fail('the page and the server differ')
   if (byWizard && useRoomStore.getState().geometry.walls[0].length !== Math.round(rooms.A.geometry!.walls[0].length * 1000)) fail('the walls differ')
-  if (wallSure && rooms.A.geometry!.walls[0].length !== wall) fail(`wall A is ${rooms.A.geometry!.walls[0].length} m, not ${wall}`)
+  if (wallSure && ![wall, wallToCome].includes(rooms.A.geometry!.walls[0].length)) fail(`wall A is ${rooms.A.geometry!.walls[0].length} m, not ${wall}`)
   if (readRoomDraft('u1', 'A') || readRoomDraft('u1', 'B')) fail('a draft is left')
   watch = () => {}
   page.unmount()
