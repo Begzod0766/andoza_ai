@@ -158,7 +158,7 @@ async function run(seed: number) {
   const failing = new Set<Id>()
 
   vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
-    const path = new URL(String(url), 'http://x').pathname
+    const path = new URL(String(url), 'http://x').pathname.replace(/^.*\/api\/v1/, '')
     if (path.startsWith('/draft-rooms')) {
       const id = init.method === 'POST' ? `draft${++draftNo}` : path.split('/')[2]
       if (init.method === 'POST') drafts[id] = {}
@@ -355,6 +355,7 @@ async function run(seed: number) {
       await go('/wizard?apartmentId=apt')
     }
     await tick(1000)
+    expect(drafts).not.toEqual({}) // else "Davom etish" never comes
     fireEvent.click(screen.getByText('Keyingi'))
     await tick(1750)
     const walls = async (times: number) => {
