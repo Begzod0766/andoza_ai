@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { switchCovers } from "@/lib/roomSwitch";
 import { type ViewPreset } from "./constants";
-import { landscapeOverview } from "./landscapeOverview";
+import { overviewFraming } from "./overviewFraming";
 import { getCamera, fitFramingToAspect } from "./helpers";
 
 /**
@@ -34,8 +34,14 @@ export function useCanvasFraming(params: {
   // (presetVersion) hands the one to the other: a canvas that only changed height (a phone's keyboard,
   // the AI prompt's, coming up and going away) must not send the camera back to the room's framing and
   // lose the user's view (phone QA 2026-11-29). A width change asks for a re-frame below.
-  const liveSize = useRef({ aspect: 16 / 9, height: 800 });
-  const [{ aspect: canvasAspect, height: canvasHeight }, setFramingSize] = useState(liveSize.current);
+  // Start with the screen size until ResizeObserver has the precise slot.
+  // Otherwise phones first paint the room at the unscaled desktop distance.
+  const [framingSize, setFramingSize] = useState(() =>
+    typeof window !== "undefined" && window.innerWidth && window.innerHeight
+      ? { aspect: window.innerWidth / window.innerHeight, height: window.innerHeight }
+      : { aspect: 16 / 9, height: 800 });
+  const { aspect: canvasAspect, height: canvasHeight } = framingSize;
+  const liveSize = useRef(framingSize);
   useEffect(() => { setFramingSize(liveSize.current); }, [presetVersion]);
   const lastCanvasWidth = useRef(0);
   useEffect(() => {
@@ -55,9 +61,8 @@ export function useCanvasFraming(params: {
       if (prev > 0 && Math.abs(width - prev) / prev > 0.05) {
         setPresetVersion((n) => n + 1);
       } else if (prev === 0 && width / height < REF_ASPECT) {
-        // The first measurement of a narrow canvas (a phone held upright): the
-        // camera was placed before the size was known, for a wide one, so it
-        // would stay too close to show the room. Re-frame once.
+        // A narrow slot may be much smaller than the initial screen estimate.
+        // Request a single re-frame once the exact size is known.
         setPresetVersion((n) => n + 1);
       }
     });
@@ -73,27 +78,14 @@ export function useCanvasFraming(params: {
   }, [canvasAspect]);
 
   const cam = useMemo(() => {
+    if (preset === 'corner') return overviewFraming(W, D, H, canvasAspect, canvasHeight);
     const base = getCamera(preset, W, D, H);
-    // The aerial framing and the corner overview are re-fitted to a narrow
-    // canvas. The overview stands in the corner behind two single-sided walls
-    // that are not drawn, so pulling back from it never pushes the camera
-    // through a wall. Front/back stand inside the room and are left alone.
     if (preset === 'top') return fitFramingToAspect(base, fitScale, Math.max(W, D) * 4);
-    if (preset === 'corner') {
-      if (canvasAspect >= 1) return landscapeOverview(base, W, D, H, canvasHeight);
-      // The diagonal corners clip on tall phones at the aerial 2.2 cap.
-      const cornerScale = Math.max(fitScale, Math.min(3, 1.28 / canvasAspect));
-      return fitFramingToAspect(base, cornerScale, Math.max(W, D) * 4 + 6);
-    }
     return base;
   }, [preset, W, D, H, fitScale, canvasAspect, canvasHeight]);
 
   // Initial camera position — only used on first mount
-  const initCam = useMemo(
-    () => getCamera("corner", W, D, H),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [],
-  );
+  const initCam = useRef(cam).current;
 
   // The room arrives after the viewport mounts (loaded from the server, or its
   // size edited in the settings), and initCam was placed for whatever size the

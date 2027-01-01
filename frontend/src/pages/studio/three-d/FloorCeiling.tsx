@@ -7,7 +7,7 @@ import {
   type CeilingDesignId, type CeilingSettings, type CeilingPart,
 } from "@/lib/ceilingDesigns";
 import { buildFloorGroup, floorSlabColorFor, type FloorPatternState } from "@/lib/floorGeometry";
-import { floorContactPlane } from "@/lib/wallContact";
+import { floorContactPlane, ceilingContactPlane } from "@/lib/wallContact";
 import { floorFinish, rimColorFor, surfaceFinish } from "@/lib/surfaceFinish";
 
 /** A ceiling is plaster, and indoors — see lib/surfaceFinish on why this is a
@@ -507,12 +507,14 @@ export const Ceiling = memo(function Ceiling({
   // cannot be picked, so the highlight has to go with it — a tint glowing in
   // an open-topped top view would be painting a ceiling that isn't shown.
   const showSelected = !!isSelected && !hidden
+  const slab = useMemo(() => ceilingContactPlane(W + 2 * T, D + 2 * T), [W, D, T])
+  useEffect(() => () => slab.dispose(), [slab])
 
   return (
     <group onClick={onClick}>
-      <mesh ref={meshRef} userData={{ roomCeiling: true }} position={[0, H, 0]} rotation={[Math.PI / 2, 0, 0]} castShadow>
-        <planeGeometry args={[W + 2 * T, D + 2 * T]} />
+      <mesh ref={meshRef} geometry={slab} userData={{ roomCeiling: true }} position={[0, H, 0]} rotation={[Math.PI / 2, 0, 0]} castShadow>
         <meshStandardMaterial
+          vertexColors
           color={resolved.color}
           {...ceilingSlabFinish(designId, settings, CEILING_ENV)}
           // Roughness and env (said explicitly, because the default env is 1: a ceiling that
