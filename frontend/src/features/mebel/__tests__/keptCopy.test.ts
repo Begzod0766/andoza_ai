@@ -218,6 +218,20 @@ describe('the page opened next', () => {
     expect([server.width('p1'), saver.state(), onTheirs.mock.calls]).toEqual([650, 'saved', []])
   })
 
+  it('takes over what was dropped on the same version only: the same size as an older one is another device\'s', async () => {
+    left(600, (await read()).updated_at!)
+    elsewhere(650)
+    const on = (await read()).updated_at!
+    writeMebelDraft({ ...draftOf(650, on, [702]), editedAt: 2, kept: { on, cutAt: null } })
+    const saver = page(await read())
+    server.offline = true
+    expect(saver.keepOn()).toBeNull()
+    server.offline = false
+    elsewhere(701)
+    await tick(60_000)
+    expect([server.width('p1'), widthOf(onTheirs.mock.calls[0]?.[0])]).toEqual([701, 701])
+  })
+
   it('goes on from other edits, and saves them: the one kept has nothing to go over any more', async () => {
     left(600, (await read()).updated_at!)
     const saver = page(await read())
@@ -327,6 +341,19 @@ it('edits with nothing dropped, and no draft of them on the device any more: sav
   elsewhere(701) // it had landed
   saver.edit(wide(702), true)
   localStorage.clear()
+  server.offline = false
+  expect(saver.noteCopy(await read())).toBe(false)
+  await tick(60_000)
+  expect([server.width('p1'), saver.state(), server.puts.map((p) => p.status)]).toEqual([702, 'saved', [200]])
+})
+
+it('the same with some dropped before them: the dropped save had landed, and the new edit goes over it at once', async () => {
+  const saver = page(await read())
+  server.offline = true
+  saver.drop(draftOf(701, saver.version(), [701]))
+  await tick(100)
+  saver.edit(wide(702), true)
+  elsewhere(701)
   server.offline = false
   expect(saver.noteCopy(await read())).toBe(false)
   await tick(60_000)

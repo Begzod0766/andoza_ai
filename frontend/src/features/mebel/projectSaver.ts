@@ -147,6 +147,8 @@ export function createProjectSaver({ id, userId, copy, onSaved, onTheirs, onLeft
   /** The one being sent. */
   let flying: string | null = null;
   let sending: Promise<void> | null = null;
+  /** What the server had in place of the copy kept (rebase), to be shown. */
+  let instead: MebelProject | null = null;
   let theirs: MebelProject | null = null;
   let problem: Problem = null;
   let failures = 0;
@@ -197,10 +199,17 @@ export function createProjectSaver({ id, userId, copy, onSaved, onTheirs, onLeft
   /** Marked as cut since, with other sizes than on the screen: a copy kept does not go over that. */
   const cutSince = (latest: MebelProject) => !!latest.cut_at && latest.cut_at !== cutAt
     && !(again ? sameProject(latest, keptCopy(again)) : isHeld(latest));
+  /** No record on the device names that dropped edit any more, though this page wrote one. */
+  const isForgotten = (mark: string) => kept && !readMebelDraft(userId, id, writer)
+    && !readKeptCopies(userId, id).some((d) => d.known.slice(1).includes(mark));
   /** Nor over the dropped size typed again since in another tab: its draft is newer than the drop, or its save
-   *  has taken the copy kept off this device. */
-  const typedSince = (latest: MebelProject) => again !== null && kept && (!readMebelDraft(userId, id, writer)
+   *  has taken the copy kept off this device. (A tab opened since takes it over as well, but the size is among
+   *  the dropped ones in its own.) */
+  const typedSince = (latest: MebelProject) => again !== null && kept && (isForgotten(fingerprint(latest))
     || readMebelDrafts(userId, id).some((d) => d.editedAt > editedAt && sameProject(d, latest)));
+  /** The copy kept is to go over the version this page knows of, where the dropped size was typed again: that
+   *  save would not be refused, so the project is read first. */
+  const isTaken = () => behind && !shown && (again?.sent.every(isForgotten) ?? false);
   const notOver = (latest: MebelProject) => cutSince(latest) || typedSince(latest);
 
   const keepDraft = () => {
@@ -233,8 +242,9 @@ export function createProjectSaver({ id, userId, copy, onSaved, onTheirs, onLeft
     behind = false;
     checkedAt = Date.now();
     // A copy kept, here or by an earlier page, has nothing to go over any more: what was dropped is older.
-    // (Not when this very save is of the dropped edits, on the page they were made on.)
-    if (!handedOver) readKeptCopies(userId, id).forEach((d) => clearMebelDraft(userId, id, d.writer));
+    // (Not when this very save is of the dropped edits, from the page they were made on. Another tab does not
+    // know that they were dropped here, but its last edit is older than that.)
+    if (!handedOver) readKeptCopies(userId, id).filter((d) => d.editedAt <= editedAt).forEach((d) => clearMebelDraft(userId, id, d.writer));
     if (shown && shown.project !== sent) keepDraft();
     else { shown = null; dropDraft(); }
   }
@@ -298,8 +308,10 @@ export function createProjectSaver({ id, userId, copy, onSaved, onTheirs, onLeft
   /** The copy on screen is to stay, over any save of the dropped edits (`sent`, made on version `on`): it is
    *  saved once more, as soon as it is known what the server has. It is no edit (drop). */
   function keepCopy(content: Held, on: string | null, sent: string[]) {
-    again = { copy: openProject(content.name, content.data), on, sent: [...new Set([...(again?.sent ?? []), ...sent])] };
-    if (isNewer(on, version)) { inDoubt = { on, sent: again.sent }; keepDraft(); return; }
+    const before = again?.sent.filter((m) => !isForgotten(m)) ?? []; // not one typed again since (typedSince)
+    again = { copy: openProject(content.name, content.data), on, sent: [...new Set([...before, ...sent])] };
+    keepDraft(); // also with a save on its way, which knows of less
+    if (isNewer(on, version)) { inDoubt = { on, sent: again.sent }; return; }
     unanswered = again.sent;
     waiting = again.copy;
     void send();
@@ -316,9 +328,10 @@ export function createProjectSaver({ id, userId, copy, onSaved, onTheirs, onLeft
     // stays removed: that was a sign-out in another tab, and this one may be closing for it.
     if (!kept || readMebelDraft(userId, id, writer)) keepDraft();
     const limit = timeLimit(SAVE_TIMEOUT_MS);
-    let instead: MebelProject | null = null;
+    instead = null;
     const run = (async () => {
       try {
+        if (isTaken()) { flying = null; instead = await rebase(sent, limit); return; }
         const saved = await limit.within(
           saveMebelProject(id, savedName(sent.name), sent, { expectedUpdatedAt: version, keepalive, signal: limit.signal }));
         landed(saved?.updated_at, { name: sent.name, data: sent }, sent);
@@ -404,8 +417,8 @@ export function createProjectSaver({ id, userId, copy, onSaved, onTheirs, onLeft
       if (!shown) { // nothing was edited here: the copy to keep is the one the page shows
         waiting ??= openProject(held.name, held.data);
         shown = { project: waiting, valid: true };
-        editedAt = Date.now();
       }
+      editedAt = Date.now(); // chosen now, after anything dropped in another tab
       hold(theirs.updated_at, theirs);
       theirs = null;
       unanswered = [];
@@ -429,7 +442,7 @@ export function createProjectSaver({ id, userId, copy, onSaved, onTheirs, onLeft
       return copyOfTheirs;
     },
     noteCopy(next) {
-      if (!next.data || !isNewer(next.updated_at, version)) return false;
+      if (!next.data || !(isNewer(next.updated_at, version) || next === instead)) return false;
       if (inDoubt && !shown && !sending && !stuck()) {
         const { on, sent } = inDoubt;
         if (sent.includes(fingerprint(next)) && !notOver(next)) { // landed: the copy shown goes over them, and over nothing else
@@ -527,7 +540,9 @@ export function createProjectSaver({ id, userId, copy, onSaved, onTheirs, onLeft
       all.forEach(dropEdits);
       const [last] = all;
       if (!last?.kept) return null;
-      const { baseUpdatedAt, known: [, ...sent], kept: { on, cutAt: cutThen } } = last;
+      const { baseUpdatedAt, kept: { on, cutAt: cutThen } } = last;
+      // All that was dropped on that version, in another tab too: its record went with this one.
+      const sent = all.filter((d) => d.kept?.on === on).flatMap((d) => d.known.slice(1));
       const older = isNewer(baseUpdatedAt, version); // opened from memory
       const back = sent.includes(fingerprint(held)) && (!cutAt || cutAt === cutThen);
       if (!older && !back && isNewer(version, on)) return null; // someone else's work, or saved since
