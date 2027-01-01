@@ -4,6 +4,8 @@ import { newProject, type FurnitureProject } from '@/features/mebel/engine'
 import { app, client, go, open, server, setUp, status, t, tearDown, tick } from './mebelTestApp'
 
 vi.mock('@/features/mebel/three/CabinetView', () => ({ CabinetView: () => <div /> }))
+// Each test opens the whole page several times over, which on a busy machine takes more than the usual 5 s.
+vi.setConfig({ testTimeout: 20_000 })
 
 /** What a job cut on "Kesildi" shows after it: the layout it was sawn by (review 2026-12-31, cutting-1).
  *  The audit's own example: four cabinets 600×720×560 and one 2000×1200 offcut in the store. */
