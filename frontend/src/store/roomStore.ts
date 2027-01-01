@@ -142,6 +142,13 @@ function leadingThrottle<Args extends unknown[]>(fn: (...args: Args) => void, ms
 // still land as two separate undo steps.
 export const UNDO_COALESCE_MS = 400
 
+/**
+ * What this tab wrote to the device last. Every set() ends in a write, those of what is not kept too (a
+ * model's file that has come, the hour of the sun), and the tabs of a browser share one place: a tab with
+ * nothing new to keep must not put its old copy over what another has written since.
+ */
+let lastKept: string | null = null
+
 // ─── Store ────────────────────────────────────────────────────────────────────
 
 export const useRoomStore = create<RoomStore>()(
@@ -181,7 +188,11 @@ export const useRoomStore = create<RoomStore>()(
           try { return localStorage.getItem(key) } catch { return null }
         },
         setItem(key, value) {
-          try { localStorage.setItem(key, value) } catch { /* in-memory only */ }
+          try {
+            if (value === lastKept && localStorage.getItem(key) !== null) return
+            localStorage.setItem(key, value)
+            lastKept = value
+          } catch { /* in-memory only */ }
         },
         removeItem(key) {
           try { localStorage.removeItem(key) } catch { /* storage unavailable */ }

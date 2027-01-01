@@ -86,7 +86,7 @@ export const createFurnitureSlice: StateCreator<
   [],
   [],
   FurnitureSlice
-> = (set) => ({
+> = (set, get) => ({
   furniture: [],
   userFurniture: [],
   emptyMade: [],
@@ -298,10 +298,10 @@ export const createFurnitureSlice: StateCreator<
   },
 
   setShelf({ userFurniture, emptyMade, shelfOwner }) {
-    set((state) =>
-      state.shelfOwner === shelfOwner && sameItems(state.userFurniture, userFurniture) && sameItems(state.emptyMade, emptyMade)
-        ? state
-        : { userFurniture, emptyMade, shelfOwner },
-    )
+    // Nothing differs on most returns to the page, and then there is no set() at all: each one ends in
+    // a write to localStorage, changed or not, over what another tab has kept there since.
+    const now = get()
+    if (now.shelfOwner === shelfOwner && sameItems(now.userFurniture, userFurniture) && sameItems(now.emptyMade, emptyMade)) return
+    set({ userFurniture, emptyMade, shelfOwner })
   },
 })

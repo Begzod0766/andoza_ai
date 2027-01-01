@@ -2,7 +2,7 @@
  * The shelf of the user's own models is theirs, not a room's: reading a room must not empty it.
  * Leaving the account (resetRoom) and a shared room, seen with nobody's own models, still do.
  */
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PublicRoom } from '@/lib/api'
 import { enterSharedRoom } from '@/pages/share/sharedRoomSession'
 import { useRoomStore, type UserFurnitureEntry } from '../roomStore'
@@ -62,10 +62,44 @@ describe('setShelf', () => {
     expect(useRoomStore.temporal.getState().pastStates).toEqual([])
   })
 
-  it('tells nobody when nothing differs', () => {
+  it('tells nobody when nothing differs, the storage included', () => {
     useRoomStore.getState().setShelf(next())
     const before = useRoomStore.getState()
+    const { storage } = useRoomStore.persist.getOptions()
+    const setItem = vi.fn()
+    useRoomStore.persist.setOptions({ storage: { ...storage!, setItem } })
     useRoomStore.getState().setShelf(next())
+    useRoomStore.persist.setOptions({ storage })
     expect(useRoomStore.getState()).toBe(before)
+    expect(setItem).not.toHaveBeenCalled() // persist writes after every set(), changed or not
+  })
+})
+
+describe('what this tab keeps on the device', () => {
+  const KEY = 'andoza-ai-room-draft'
+
+  it('is written once: another tab may have written since', () => {
+    useRoomStore.getState().setName('Zal')
+    localStorage.setItem(KEY, 'of another tab')
+    useRoomStore.getState().setSunHour(9) // not among what is kept
+    expect(localStorage.getItem(KEY)).toBe('of another tab')
+    useRoomStore.getState().setName('Oshxona')
+    expect(JSON.parse(localStorage.getItem(KEY)!).state.name).toBe('Oshxona')
+  })
+
+  it('and again when it is no longer there', () => {
+    useRoomStore.getState().setName('Zal')
+    localStorage.clear()
+    useRoomStore.getState().setSunHour(9)
+    expect(JSON.parse(localStorage.getItem(KEY)!).state.name).toBe('Zal')
+  })
+
+  it('a write the device refused is tried again', () => {
+    const full = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('QuotaExceededError') })
+    useRoomStore.getState().setName('Zal')
+    full.mockRestore()
+    localStorage.setItem(KEY, 'older')
+    useRoomStore.getState().setSunHour(9)
+    expect(JSON.parse(localStorage.getItem(KEY)!).state.name).toBe('Zal')
   })
 })
