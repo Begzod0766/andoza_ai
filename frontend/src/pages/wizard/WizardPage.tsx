@@ -1,5 +1,7 @@
 import { dropDraft, useWizardRoom, type WizardRoom } from './useWizardRoom'
-import { SaveFailedNote, WizardResults } from './WizardResults'
+import { SaveFailedNote, WizardResults, type SaveFailure } from './WizardResults'
+import { AddElementSheet } from './AddElementSheet'
+import { wallTaken } from './openingSizes'
 import { useAppThemeAttribute } from '@/hooks/useAppThemeAttribute'
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
@@ -11,6 +13,7 @@ import { IsometricRoomPreview } from '@/components/wizard/IsometricRoomPreview'
 import { WallElevationPreview } from '@/components/wizard/WallElevationPreview'
 import { BottomSheet } from '@/components/ui/BottomSheet'
 import { createApartment, createRoom, createDraftRoom, getDraftRoom, updateDraftRoom, mergeRoomState } from '@/lib/api'
+import { ApiError } from '@/lib/api/client'
 import { wallElementsToApiPositions } from '@/lib/wallPositions'
 import type { RoomStore } from '@/store/roomStoreTypes'
 import { cn, formatDecimal } from '@/lib/utils'
@@ -27,20 +30,6 @@ import { sizeForType } from '@/lib/roomTypeSize'
 // TOTAL_STEPS is dynamic: geometry.walls.length + 2 (ceiling + N walls + results)
 
 const CEILING_PRESETS = [2.5, 2.7, 3.0, 3.2]
-
-interface ElementPreset {
-  type: 'eshik' | 'deraza' | 'balkon'
-  labelKey: 'wizard.eshik' | 'wizard.deraza' | 'wizard.balkon'
-  defaultWidth: number   // mm
-  defaultHeight: number  // mm
-  defaultSill: number    // mm
-}
-
-const ELEMENT_PRESETS: ElementPreset[] = [
-  { type: 'eshik',  labelKey: 'wizard.eshik',   defaultWidth: 900,  defaultHeight: 2050, defaultSill: 0 },
-  { type: 'deraza', labelKey: 'wizard.deraza',  defaultWidth: 1400, defaultHeight: 1400, defaultSill: 900 },
-  { type: 'balkon', labelKey: 'wizard.balkon',  defaultWidth: 750,  defaultHeight: 2050, defaultSill: 0 },
-]
 
 // ─── Step transition variants ─────────────────────────────────────────────────
 
@@ -161,92 +150,6 @@ function ElementChip({ element, wallLengthMm, onRemove, onPositionChange }: Elem
   )
 }
 
-// ─── Add element sheet content ────────────────────────────────────────────────
-
-interface AddElementSheetProps {
-  onAdd(el: Omit<WallElement, 'id'>): void
-  onClose(): void
-}
-
-function AddElementSheet({ onAdd, onClose }: AddElementSheetProps) {
-  const { t } = useTranslation()
-  const [selected, setSelected] = React.useState<ElementPreset>(ELEMENT_PRESETS[0])
-  const [w, setW] = React.useState(selected.defaultWidth / 1000)
-  const [h, setH] = React.useState(selected.defaultHeight / 1000)
-  const [sill, setSill] = React.useState(selected.defaultSill / 1000)
-
-  function selectPreset(preset: ElementPreset) {
-    setSelected(preset)
-    setW(preset.defaultWidth / 1000)
-    setH(preset.defaultHeight / 1000)
-    setSill(preset.defaultSill / 1000)
-  }
-
-  function handleAdd() {
-    onAdd({
-      type: selected.type,
-      width: Math.round(w * 1000),
-      height: Math.round(h * 1000),
-      sill_height: Math.round(sill * 1000),
-      position: 0,
-    })
-    onClose()
-  }
-
-  return (
-    <div className="pb-6 space-y-4">
-      <h3 className="text-base font-bold text-neutral-900 pt-2">{t('wizard.element_qoshish')}</h3>
-
-      {/* Type selector */}
-      <div className="flex gap-2">
-        {ELEMENT_PRESETS.map((p) => (
-          <button
-            key={p.type}
-            onClick={() => selectPreset(p)}
-            className={cn(
-              'flex-1 rounded-lg border-2 py-2 text-sm font-medium transition-all',
-              selected.type === p.type
-                ? 'border-brand bg-primary/10 text-brand'
-                : 'border-neutral-200 text-neutral-600 hover:border-brand/40',
-            )}
-          >
-            {t(p.labelKey)}
-          </button>
-        ))}
-      </div>
-
-      {/* Dimension inputs */}
-      <div className="grid grid-cols-3 gap-3">
-        {[
-          { label: t('wizard.kenglik_m'), val: w, set: setW, min: 0.3, max: 4 },
-          { label: t('wizard.balandlik_m'), val: h, set: setH, min: 0.5, max: 3 },
-          { label: t('wizard.osti_m'), val: sill, set: setSill, min: 0, max: 1.5 },
-        ].map(({ label, val, set, min, max }) => (
-          <label key={label} className="block">
-            <span className="text-xs text-neutral-500">{label}</span>
-            <input
-              type="number"
-              value={val}
-              min={min}
-              max={max}
-              step={0.05}
-              onChange={(e) => set(parseFloat(e.target.value) || min)}
-              className="mt-1 w-full rounded-lg border border-neutral-300 px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand"
-            />
-          </label>
-        ))}
-      </div>
-
-      <button
-        onClick={handleAdd}
-        className="w-full bg-brand text-white rounded-lg py-2.5 text-sm font-semibold hover:bg-brand/90 transition-colors"
-      >
-        {t('wizard.qoshish')}
-      </button>
-    </div>
-  )
-}
-
 // ─── Step 0: Ceiling height ───────────────────────────────────────────────────
 
 interface Step0Props {
@@ -260,22 +163,25 @@ interface Step0Props {
 
 function Step0({ ceilingHeight, onChange, onNext, onValidChange }: Step0Props) {
   const { t } = useTranslation()
-  const mVal = ceilingHeight / 1000
-  const [inputVal, setInputVal] = React.useState(mVal.toFixed(2))
+  // What is being typed, and the height it was typed over or set. With any other height in the store the box shows that
+  // one: the store is emptied of the last room after this step is first drawn, and the box kept its 3.10 (710-5).
+  const [typed, setTyped] = React.useState<{ raw: string; height: number } | null>(null)
+  const own = typed?.height === ceilingHeight ? typed.raw : null
+  const inputVal = own ?? (ceilingHeight / 1000).toFixed(2)
+  const usable = (raw: string) => parseFloat(raw) >= 2.0 && parseFloat(raw) <= 4.0
+  const valid = own === null || usable(own)
+  React.useEffect(() => onValidChange(valid), [valid, onValidChange])
 
   function handlePreset(v: number) {
     onChange(Math.round(v * 1000))
-    setInputVal(v.toFixed(2))
-    onValidChange(true)
+    setTyped(null)
     onNext()
   }
 
   function handleInput(raw: string) {
-    setInputVal(raw)
-    const v = parseFloat(raw)
-    const valid = !isNaN(v) && v >= 2.0 && v <= 4.0
-    if (valid) onChange(Math.round(v * 1000))
-    onValidChange(valid)
+    const height = usable(raw) ? Math.round(parseFloat(raw) * 1000) : ceilingHeight
+    setTyped({ raw, height })
+    if (height !== ceilingHeight) onChange(height)
   }
 
   return (
@@ -469,6 +375,9 @@ function WallStep({
         </div>
       )}
 
+      {/* Made shorter after they were put in it, or measured so by a scan. */}
+      {!wallTaken(wall, ceilingHeight) && <p role="status" className="text-xs text-red-400">{t('wizard.devorda_xato')}</p>}
+
       {/* Add element button */}
       <button
         onClick={() => setSheetOpen(true)}
@@ -485,6 +394,8 @@ function WallStep({
         defaultSnap="half"
       >
         <AddElementSheet
+          wall={wall}
+          ceilingHeight={ceilingHeight}
           onAdd={(el) => onAddElement(wall.id, el)}
           onClose={() => setSheetOpen(false)}
         />
@@ -539,7 +450,7 @@ export default function WizardPage() {
   const [step, setStep] = React.useState(0)
   const [dir, setDir] = React.useState(1)
   const [saving, setSaving] = React.useState(false)
-  const [saveFailed, setSaveFailed] = React.useState(false)
+  const [saveFailed, setSaveFailed] = React.useState<SaveFailure>(false)
   const [ceilingValid, setCeilingValid] = React.useState(true)
   // The save in flight; the next save queues behind it (see handleSave).
   const savePromiseRef = React.useRef<Promise<string | null> | null>(null)
@@ -566,6 +477,10 @@ export default function WizardPage() {
 
   /** The draft kept on this device is offered, or a new one is made. */
   async function takeUpDraft(id: string | null, handoff: boolean) {
+    if (id && wizardRoom.finished(id)) {
+      dropDraft(id)
+      id = null
+    }
     if (!id) return newDraft()
     setDraftId(id)
     const draft = await getDraftRoom(id).catch(() => null)
@@ -672,6 +587,10 @@ export default function WizardPage() {
   const totalSteps = geometry.walls.length + 2
   const activeWall: string | null =
     step >= 1 && step <= geometry.walls.length ? geometry.walls[step - 1].id : null
+  // The first wall whose doors and windows the server would refuse, and the room with it.
+  const wrongWall = walls.findIndex((w) => !wallTaken(w, ceilingHeight))
+  // A scanned one goes on: a new room is made to fit by the server.
+  const wallHeld = !isHandoff && activeWall !== null && !wallTaken(walls[step - 1], ceilingHeight)
 
   // Auto-save to DB when geometry changes (debounced 1.5s)
   React.useEffect(() => {
@@ -705,6 +624,9 @@ export default function WizardPage() {
     if (previous) setSaving(true) // also while another wizard's save is waited for
     return next
   }
+
+  /** 422: the sizes are what it does not take, however often they are sent. */
+  const failureOf = (e: unknown): SaveFailure => (e instanceof ApiError && e.status === 422 ? 'refused' : 'unsent')
 
   /** The room's dimensions as the API takes them. */
   function roomDimensions({ ceilingHeight, geometry }: RoomStore) {
@@ -758,8 +680,8 @@ export default function WizardPage() {
       const draft = mine.draftId
       if (draft && (mine.inStore || useRoomStore.getState().draftId !== draft)) { mine.draftId = null; dropDraft(draft) }
       return room.id
-    } catch {
-      setSaveFailed(true)
+    } catch (e) {
+      setSaveFailed(failureOf(e))
       return null
     } finally {
       setSaving(false)
@@ -776,8 +698,8 @@ export default function WizardPage() {
       await mine.save(id, { ...roomDimensions(mine.now), ...(roomType !== mine.sentType && { room_type: roomType, name }) })
       mine.sentType = roomType
       return id
-    } catch {
-      setSaveFailed(true)
+    } catch (e) {
+      setSaveFailed(failureOf(e))
       return null
     } finally {
       setSaving(false)
@@ -843,12 +765,14 @@ export default function WizardPage() {
   /** The room as entered, with its place in the plan. */
   function saveResults(): Promise<string | null> {
     const mine = wizardRoom.current
-    return handleSave().then((id) => { void persistLayoutPos(mine); return id })
+    const saved = handleSave()
+    wizardRoom.alsoSaves(saved.then(() => persistLayoutPos(mine)))
+    return saved
   }
 
-  function goBack() {
+  function goBack(to = step - 1) {
     setDir(-1)
-    const prevStep = Math.max(step - 1, 0)
+    const prevStep = Math.max(to, 0)
     setStep(prevStep)
     setWizardStep(prevStep)
   }
@@ -977,7 +901,9 @@ export default function WizardPage() {
                   ceilingHeight={ceilingHeight}
                   saving={saving}
                   saveFailed={saveFailed}
+                  wrongWall={wrongWall < 0 ? null : wallStepLabel(t, walls[wrongWall], wrongWall)}
                   onRetrySave={() => void saveResults()}
+                  onBack={() => goBack(wrongWall < 0 ? undefined : wrongWall + 1)}
                   onNewRoom={handleRestart}
                 />
               )}
@@ -989,13 +915,13 @@ export default function WizardPage() {
         {step < totalSteps - 1 && (
           <div className="flex flex-wrap items-center gap-3 border-t border-line px-5 pb-5 pt-4">
             {/* A drawn room has no results step, where this is said of the others (wizard-709-14). */}
-            {isFromDraw && saveFailed && <div className="w-full"><SaveFailedNote /></div>}
+            {isFromDraw && saveFailed && <div className="w-full"><SaveFailedNote failure={saveFailed} /></div>}
             {step > 0 && (
-              <Button variant="soft" size="lg" onClick={goBack}>
+              <Button variant="soft" size="lg" onClick={() => goBack()}>
                 {t('wizard.ortga')}
               </Button>
             )}
-            <Button size="lg" className="flex-1" onClick={goNext} disabled={saving || (step === 0 && !ceilingValid)}>
+            <Button size="lg" className="flex-1" onClick={goNext} disabled={saving || (step === 0 && !ceilingValid) || wallHeld}>
               {saving ? t('wizard.saqlanmoqda_nuqta') : isFromDraw && saveFailed ? t('common.qayta_urinish') : t('wizard.keyingi')}
             </Button>
           </div>
