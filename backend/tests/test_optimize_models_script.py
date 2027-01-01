@@ -62,3 +62,25 @@ def test_a_real_run_goes_one_by_one_and_respects_the_limit(stubbed, capsys):
     asyncio.run(script.main(["--limit", "1"]))
     assert stubbed["optimized"] == [("furniture", "f1")]
     assert "2 KB -> 1 KB" in capsys.readouterr().out
+
+
+def test_furniture_made_in_mebel_is_left_out(monkeypatch):
+    """Its models are 3-22 KB and are replaced under new names: nothing to compress."""
+    from app import database
+
+    asked = []
+
+    class _Connection:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *exc):
+            return None
+
+        async def execute(self, query):
+            asked.append(str(query))
+            return type("Rows", (), {"all": lambda self: []})()
+
+    monkeypatch.setattr(database, "engine", type("Engine", (), {"connect": lambda self: _Connection()})())
+    assert asyncio.run(script.load_rows()) == ([], [])
+    assert "user_models.mebel_part IS NULL" in asked[1]

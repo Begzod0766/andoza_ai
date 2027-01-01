@@ -155,6 +155,18 @@ async def test_merge_user_models_duplicate_sha_dropped():
 
 
 @pytest.mark.asyncio
+async def test_merge_never_drops_a_made_piece_nor_an_ordinary_model_for_one():
+    """Rooms hold a made piece's id, and its project goes on refreshing it (/mebel → the 3D Studio)."""
+    guest, target = _user(True), _user(False)
+    db = _RecordingDb(guest)
+    await merge_guest_into(db, guest.id, target)
+    [dropped] = [db.sql[i] for i in db.find("DELETE FROM user_models")]
+    outer, inner = dropped.split("IN (SELECT")
+    assert "user_models.mebel_part IS NULL" in outer + inner.split(")", 1)[1]  # the guest's own side
+    assert "user_models.mebel_part IS NULL" in inner.split(")", 1)[0]  # the target's side
+
+
+@pytest.mark.asyncio
 async def test_merge_content_reports_conflict_dropped():
     guest, target = _user(True), _user(False)
     db = _RecordingDb(guest)

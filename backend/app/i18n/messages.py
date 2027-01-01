@@ -251,6 +251,7 @@ MESSAGES: dict[str, dict[str, str]] = _table(
     ("Qoldiqlar o'zgargan — raskroyni yangilang", "Остатки изменились — обновите раскрой", "The offcuts have changed — refresh the cutting layout"),
     ("Qoldiq topilmadi", "Остаток не найден", "Offcut not found"),
     ("Studioga qo'yadigan shkaf yo'q", "Нет шкафов, которые можно поставить в студию", "There are no cabinets to put in the Studio"),
+    ("Yasalgan mebel faqat mebel sahifasida o'zgaradi", "Мебель, сделанную на странице мебели, можно изменить только там", "Furniture made on the furniture page can only be changed there"),
     ("pieces noto'g'ri", "Неверный pieces", "Invalid pieces"),
     ("{field} fayli yuborilmadi", "Файл {field} не отправлен", "The {field} file was not sent"),
     ("Omborda ko'pi bilan 500 ta qoldiq", "На складе не больше 500 остатков", "At most 500 offcuts in the store"),

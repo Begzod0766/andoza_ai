@@ -125,12 +125,16 @@ async def merge_guest_into(db: AsyncSession, guest_id: uuid.UUID, target: User) 
         .execution_options(synchronize_session=False)
     )
 
-    # Imported models: the target keeps its own copy of a file both have.
+    # Imported models: the target keeps its own copy of a file both have. Furniture made in /mebel
+    # is never a copy, on either side: it is its project's, and rooms hold its id.
     await db.execute(
         delete(UserModel)
         .where(
             UserModel.user_id == guest_id,
-            UserModel.sha256.in_(select(UserModel.sha256).where(UserModel.user_id == to)),
+            UserModel.mebel_part.is_(None),
+            UserModel.sha256.in_(
+                select(UserModel.sha256).where(UserModel.user_id == to, UserModel.mebel_part.is_(None))
+            ),
         )
         .execution_options(synchronize_session=False)
     )

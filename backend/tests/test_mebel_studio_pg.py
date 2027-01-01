@@ -15,6 +15,7 @@ from pathlib import Path
 import pytest
 from fastapi import HTTPException, UploadFile
 from sqlalchemy import delete, select
+from starlette.requests import Request
 from starlette.datastructures import Headers
 
 from app.config import settings
@@ -22,8 +23,9 @@ from app.database import _run_after_commit_hooks
 from app.models.furniture_project import FurnitureProject
 from app.models.user import User
 from app.models.user_model import UserModel
-from app.routers import mebel, mebel_studio
+from app.routers import mebel, mebel_studio, user_models
 from app.schemas.mebel import ProjectIn
+from app.services.account_deletion import delete_account
 from tests.test_mebel import _data
 from tests.test_mebel_save_guard_pg import Session, world  # noqa: F401  (fixtures)
 from tests.test_mebel_studio import CABINET, JPEG, _piece
@@ -260,4 +262,83 @@ async def test_a_name_the_database_refuses_leaves_no_file(world, media):
     Session, user, project_id, stamp = world
     with pytest.raises(Exception, match="(?i)invalid byte|0x00|null"):
         await _put(Session, user, project_id, stamp, [_piece(name="Shkaf\x00")])
+    assert await _rows(Session, user) == {} and _files_in(media) == set()
+
+
+# --- the other routes over user_models -----------------------------------------------------------
+
+def _request() -> Request:
+    return Request({"type": "http", "scheme": "http", "server": ("test", 80), "path": "/", "headers": []})
+
+
+async def _remove(Session, user, model_id):
+    async with Session() as db:
+        await user_models.delete_user_model(model_id, user, db)
+        await db.commit()
+        await _run_after_commit_hooks(db)
+
+
+async def test_a_plain_upload_of_the_same_bytes_makes_its_own_row(world):
+    """Review focus 3: and a second such upload finds the first one, not the made piece."""
+    Session, user, project_id, stamp = world
+    await _put(Session, user, project_id, stamp, BOTH)
+    for name in ("Yuklangan", "Yana"):
+        async with Session() as db:
+            await user_models.upload_user_model(
+                _request(), _upload(CABINET, "model/gltf-binary"), user, db, name=name, scale=1.0, size_w_m=0.6,
+                size_d_m=0.56, size_h_m=0.72, has_textures=False, category=None, placement=None, price_uzs=None)
+            await db.commit()
+    rows = await _rows(Session, user)
+    assert set(rows) == {"Pol/floor", "Tepa/wall", "Yana/None"}
+    assert (rows["Yana/None"].mebel_project_id, rows["Pol/floor"].price_uzs) == (None, 5_100_001)
+
+
+async def test_a_piece_deleted_in_the_studio_comes_back_when_sent_again(world, media):
+    Session, user, project_id, stamp = world
+    await _put(Session, user, project_id, stamp, BOTH)
+    floor = (await _rows(Session, user))["Pol/floor"]
+    for _ in range(2):  # the second time it is empty already
+        await _remove(Session, user, floor.id)
+    emptied = (await _rows(Session, user))["Pol/floor"]
+    assert (emptied.id, emptied.is_empty, emptied.version, emptied.storage_key) == (floor.id, True, 2, "")
+    assert not {floor.storage_key, floor.thumb_key} & _files_in(media)
+    async with Session() as db:
+        listed = {m.id: m for m in await user_models.list_user_models(_request(), user, db)}
+    assert (listed[floor.id].is_empty, listed[floor.id].url) == (True, "")
+
+    sent = await _put(Session, user, project_id, stamp, BOTH)
+    assert [(p.model_id, p.version, p.is_empty) for p in sent.pieces if p.part == "floor"] == [(floor.id, 3, False)]
+
+
+async def test_a_piece_deleted_while_it_is_being_refreshed_leaves_no_stray_file(world, media):
+    Session, user, project_id, stamp = world
+    await _put(Session, user, project_id, stamp, BOTH)
+    floor_id = (await _rows(Session, user))["Pol/floor"].id
+    wrote = asyncio.Event()
+
+    async def refresh():
+        async with Session() as db:
+            await _send(db, user, project_id, stamp, BOTH, state_key="s2", glb=WIDER)
+            wrote.set()
+            await asyncio.sleep(0.5)
+            await db.commit()
+            await _run_after_commit_hooks(db)
+
+    async def remove():
+        await wrote.wait()
+        await _remove(Session, user, floor_id)
+
+    await asyncio.wait_for(asyncio.gather(refresh(), remove()), timeout=20)
+    rows = await _rows(Session, user)
+    assert (rows["Pol/floor"].is_empty, rows["Pol/floor"].version) == (True, 3)
+    assert _files_in(media) == {rows["Tepa/wall"].storage_key, rows["Tepa/wall"].thumb_key}
+
+
+async def test_deleting_the_account_deletes_the_made_models_files(world, media):
+    Session, user, project_id, stamp = world
+    await _put(Session, user, project_id, stamp, BOTH)
+    async with Session() as db:
+        await delete_account(db, await db.get(User, user.id))
+        await db.commit()
+        await _run_after_commit_hooks(db)
     assert await _rows(Session, user) == {} and _files_in(media) == set()

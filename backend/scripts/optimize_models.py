@@ -37,7 +37,10 @@ async def load_rows() -> tuple[list[Row], list[Row]]:
 
     async with engine.connect() as c:
         furniture = (await c.execute(select(Furniture.id, Furniture.glb_key, Furniture.glb_opt_key))).all()
-        users = (await c.execute(select(UserModel.id, UserModel.storage_key, UserModel.opt_key))).all()
+        # Not the furniture made in /mebel: a few KB each, and replaced under a new name on every change.
+        users = (await c.execute(
+            select(UserModel.id, UserModel.storage_key, UserModel.opt_key).where(UserModel.mebel_part.is_(None))
+        )).all()
     return ([(str(i), k, o) for i, k, o in furniture], [(str(i), k, o) for i, k, o in users])
 
 

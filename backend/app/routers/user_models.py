@@ -13,6 +13,7 @@ from app.api.v1.deps import CurrentUser, DbSession
 from app.core.storage import absolute_media_url, delete_file, upload_file
 from app.core.glb_extent import glb_extent_units
 from app.core.model_files import model_keys, served_key
+from app.services.made_furniture import empty_made_row
 from app.services.model_optimize_queue import enqueue_optimize_after_commit
 from app.models.user_model import UserModel
 from app.schemas.user_model import UserModelOut, UserModelUpdate
@@ -172,11 +173,12 @@ async def upload_user_model(
     thumb_bytes = await read_thumbnail(thumbnail)
 
     # Same file re-imported → same entry (per user), refreshed metadata. The
-    # hash is per-user on purpose: another user's identical chair is not ours.
+    # hash is per-user on purpose: another user's identical chair is not ours. Nor is a
+    # piece made in /mebel: it is its project's, whatever file it happens to equal.
     digest = hashlib.sha256(file_bytes).hexdigest()
     existing = await db.execute(
         select(UserModel).where(
-            UserModel.user_id == current_user.id, UserModel.sha256 == digest
+            UserModel.user_id == current_user.id, UserModel.sha256 == digest, UserModel.mebel_part.is_(None),
         )
     )
     found = existing.scalar_one_or_none()
@@ -265,6 +267,9 @@ async def update_user_model(
     if model is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Model topilmadi")
 
+    if model.mebel_part is not None:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Yasalgan mebel faqat mebel sahifasida o'zgaradi")
+
     updates = payload.model_dump(exclude_unset=True)
     for field, value in updates.items():
         setattr(model, field, value)
@@ -286,14 +291,21 @@ async def delete_user_model(
 ):
     # No `-> None` return annotation on purpose — same FastAPI 204 rule as the
     # wallpapers router.
+    # Locked and read as it is now: a made piece being refreshed at this moment has new files.
     result = await db.execute(
-        select(UserModel).where(
-            UserModel.id == model_id, UserModel.user_id == current_user.id
-        )
+        select(UserModel)
+        .where(UserModel.id == model_id, UserModel.user_id == current_user.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
     )
     model = result.scalar_one_or_none()
     if model is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Model topilmadi")
+    if model.mebel_part is not None:
+        # Rooms keep its id, and its project can send it again.
+        empty_made_row(db, model)
+        await db.flush()
+        return
 
     keys = model_keys(model.storage_key, model.opt_key) + ([model.thumb_key] if model.thumb_key else [])
     await db.delete(model)
