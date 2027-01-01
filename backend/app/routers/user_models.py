@@ -51,11 +51,17 @@ def _out(m: UserModel, request: Request) -> UserModelOut:
         size_d_m=m.size_d_m,
         size_h_m=m.size_h_m,
         has_textures=m.has_textures,
-        url=absolute_media_url(request, served_key(m.storage_key, m.opt_key)),
+        url=absolute_media_url(request, served_key(m.storage_key, m.opt_key)) or "",
         thumbnail_url=absolute_media_url(request, m.thumb_key) if m.thumb_key else None,
         content_type=m.content_type,
         size_bytes=m.size_bytes,
         created_at=m.created_at,
+        mebel_project_id=m.mebel_project_id,
+        mebel_part=m.mebel_part,
+        version=m.version or 1,  # this and the flags are unset on a row not yet flushed
+        is_empty=bool(m.is_empty),
+        price_incomplete=bool(m.price_incomplete),
+        has_base=bool(m.has_base),
     )
 
 

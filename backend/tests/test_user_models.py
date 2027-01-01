@@ -77,6 +77,9 @@ def _as(user, db):
 GLB = b"glTF" + b"\x02\x00\x00\x00" + b"0" * 64
 
 
+MADE_FIELDS = ("mebel_project_id", "mebel_part", "version", "is_empty", "price_incomplete", "has_base")
+
+
 def _model(user_id=None, **kw):
     defaults = dict(
         id=uuid.uuid4(),
@@ -171,6 +174,28 @@ class TestList:
         assert response.status_code == 200
         assert len(response.json()) == 2
         assert response.json()[0]["url"].endswith("/media/models/u/a.glb")
+
+    def test_an_ordinary_model_is_linked_to_no_furniture_project(self, client):
+        user = _user()
+        _as(user, _db(_Result(many=[_model(user_id=user.id)])))
+        [body] = client.get("/api/v1/user-models").json()
+        assert {k: body[k] for k in MADE_FIELDS} == {
+            "mebel_project_id": None, "mebel_part": None, "version": 1,
+            "is_empty": False, "price_incomplete": False, "has_base": False,
+        }
+
+    def test_an_empty_made_piece_has_no_file_to_fetch(self, client):
+        user, project = _user(), uuid.uuid4()
+        row = _model(user_id=user.id, mebel_project_id=project, mebel_part="wall", version=3, is_empty=True,
+                     price_incomplete=True, has_base=True, storage_key="", thumb_key=None)
+        _as(user, _db(_Result(many=[row])))
+        [body] = client.get("/api/v1/user-models").json()
+        assert (body["url"], body["thumbnail_url"]) == ("", None)
+        assert {k: body[k] for k in MADE_FIELDS} == {
+            "mebel_project_id": str(project), "mebel_part": "wall", "version": 3,
+            "is_empty": True, "price_incomplete": True, "has_base": True,
+        }
+        assert "mebel_state_key" not in body  # the furniture page's own mark; its own route answers it
 
 
 class TestUpdate:
