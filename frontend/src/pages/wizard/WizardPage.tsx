@@ -1,4 +1,4 @@
-import { roomCopyStamp } from '@/lib/roomCopyStamp'
+import { useWizardRoom, type WizardRoom } from './useWizardRoom'
 import { useAppThemeAttribute } from '@/hooks/useAppThemeAttribute'
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
@@ -18,6 +18,7 @@ import { MetricCard } from '@/components/ui/MetricCard'
 import { BottomSheet } from '@/components/ui/BottomSheet'
 import { createApartment, createRoom, createDraftRoom, getDraftRoom, updateDraftRoom, deleteDraftRoom, updateRoom, mergeRoomState } from '@/lib/api'
 import { wallElementsToApiPositions } from '@/lib/wallPositions'
+import type { RoomStore } from '@/store/roomStoreTypes'
 import { cn, formatDecimal } from '@/lib/utils'
 import { Button } from '@/components/ui/Button'
 import { Panel } from '@/components/ui/Panel'
@@ -635,7 +636,6 @@ export default function WizardPage() {
     removeElement,
     updateElement,
     swapElements,
-    setRoomId,
     setWizardStep,
     loadDraftState,
     resetRoom,
@@ -669,6 +669,9 @@ export default function WizardPage() {
   const createdApartmentIdRef = React.useRef<string | null>(null)
   const [resumePrompt, setResumePrompt] = React.useState(false)
   const [draftLoaded, setDraftLoaded] = React.useState(false)
+
+  // Before every effect that changes the store.
+  const wizardRoom = useWizardRoom()
 
   // ── On mount: fetch existing draft or create a new one ──────────────────
   // Once per page: StrictMode runs mount effects twice, and each run used to
@@ -710,6 +713,7 @@ export default function WizardPage() {
       if (draftId) {
         try {
           const draft = await getDraftRoom(draftId)
+          if (!wizardRoom.current.inStore) return // left by now, and another room opened
           const s = draft.state as { wizardStep?: number }
           if ((s.wizardStep ?? 0) > 0) {
             loadDraftState(draft.state)
@@ -808,10 +812,8 @@ export default function WizardPage() {
    *  after another and each reads the store when it starts, so the last call
    *  always sends the latest dimensions and the room is never created twice. */
   function handleSave(): Promise<string | null> {
-    const run = () => {
-      const existing = useRoomStore.getState().roomId
-      return existing ? updateRoomOnServer(existing) : saveRoomOnServer()
-    }
+    const room = wizardRoom.current
+    const run = () => (room.now.roomId ? updateRoomOnServer(room.now.roomId, room) : saveRoomOnServer(room))
     const previous = savePromiseRef.current
     const next: Promise<string | null> = (previous ? previous.then(run, run) : run()).finally(() => {
       if (savePromiseRef.current === next) savePromiseRef.current = null
@@ -820,9 +822,8 @@ export default function WizardPage() {
     return next
   }
 
-  /** The room's dimensions as the API takes them, from the store as it is now. */
-  function roomDimensions() {
-    const { ceilingHeight, geometry } = useRoomStore.getState()
+  /** The room's dimensions as the API takes them. */
+  function roomDimensions({ ceilingHeight, geometry }: RoomStore) {
     return {
       ceiling_h: ceilingHeight / 1000,
       geometry: {
@@ -852,7 +853,7 @@ export default function WizardPage() {
     }
   }
 
-  async function saveRoomOnServer(): Promise<string | null> {
+  async function saveRoomOnServer(mine: WizardRoom): Promise<string | null> {
     setSaving(true)
     setSaveFailed(false)
     try {
@@ -860,21 +861,17 @@ export default function WizardPage() {
         existingApartmentId ??
         createdApartmentIdRef.current ??
         (createdApartmentIdRef.current = (await createApartment({ name: t('wizard.mening_xonadonim') })).id)
-      const picked = useRoomStore.getState().roomType
+      const picked = mine.now.roomType
       // Named by its type when one is picked (kitchen QA 2026-11-18 K10: a kitchen was saved as "Комната").
       const roomName = picked ? t(`rooms.type.${picked}` as 'rooms.type.mehmonxona') : t('wizard.xona')
       const room_type = picked ?? guessRoomType(roomName) ?? undefined
-      const room = await createRoom(aptId, { name: roomName, room_type, ...roomDimensions() })
-      // Studio keeps this dirty store on entry. Start its version guard from
-      // our CREATE response, then follow our own dimension and layout writes.
-      roomCopyStamp(room.id).current = room.updated_at ?? null
-      setRoomId(room.id)
-      // The studio opens on this store: its autosave wrote the store's default name over the room's (R2).
-      useRoomStore.setState({ name: roomName })
-      // Draft fulfilled — clean up
-      if (draftId) {
+      const room = await createRoom(aptId, { name: roomName, room_type, ...roomDimensions(mine.now) })
+      mine.made(room.id, roomName, room.updated_at ?? null)
+      // Draft fulfilled — clean up, unless the wizard was opened again on it.
+      const draftInStore = () => useRoomStore.getState().draftId === draftId
+      if (draftId && (mine.inStore || !draftInStore())) {
         try { await deleteDraftRoom(draftId) } catch { /* ignore */ }
-        setDraftId(null)
+        if (draftInStore()) setDraftId(null)
       }
       return room.id
     } catch {
@@ -885,12 +882,12 @@ export default function WizardPage() {
     }
   }
 
-  async function updateRoomOnServer(id: string): Promise<string | null> {
+  async function updateRoomOnServer(id: string, mine: WizardRoom): Promise<string | null> {
     setSaving(true)
     setSaveFailed(false)
     try {
       // updateRoom tells the room's stamp of it. No new copy is taken: the studio may be open on it by now.
-      await updateRoom(id, roomDimensions())
+      await updateRoom(id, roomDimensions(mine.now))
       return id
     } catch {
       setSaveFailed(true)
@@ -904,10 +901,10 @@ export default function WizardPage() {
   // room that the user pressed. Runs at the results step, when the entered
   // dimensions are final (the room row itself may be created earlier by
   // autosave, before the user finishes editing wall lengths).
-  async function persistLayoutPos() {
+  async function persistLayoutPos(mine: WizardRoom) {
     const side = searchParams.get('side')
     if (!side) return
-    const s = useRoomStore.getState()
+    const s = mine.now
     if (!s.roomId) return
     const ax = parseFloat(searchParams.get('ax') ?? '0')
     const az = parseFloat(searchParams.get('az') ?? '0')
@@ -930,7 +927,7 @@ export default function WizardPage() {
       side === 'west'  ? { x: ax - aw / 2 - GAP - newW / 2, z: az } :
       side === 'north' ? { x: ax, z: az - ad / 2 - GAP - newD / 2 } :
                          { x: ax, z: az + ad / 2 + GAP + newD / 2 }
-    s.setLayoutPos(pos)
+    if (mine.inStore) s.setLayoutPos(pos)
     setSaving(true)
     try {
       // Merged into the server's state, not written as `{ layoutPos }`: the API
@@ -941,10 +938,11 @@ export default function WizardPage() {
   }
 
   function goNext() {
+    const mine = wizardRoom.current
     if (step === 0 && isFromDraw) {
       void handleSave().then(async (id) => {
-        if (id) await persistLayoutPos()
-        if (id) navigate(newRoomStudioPath(id, useRoomStore.getState().roomType))
+        if (id) await persistLayoutPos(mine)
+        if (id && mine.open) navigate(newRoomStudioPath(id, useRoomStore.getState().roomType))
       })
       return
     }
@@ -953,7 +951,7 @@ export default function WizardPage() {
     setStep(nextStep)
     setWizardStep(nextStep)
     if (nextStep === totalSteps - 1) {
-      void handleSave().then(() => void persistLayoutPos())
+      void handleSave().then(() => void persistLayoutPos(mine))
     }
   }
 
@@ -970,11 +968,13 @@ export default function WizardPage() {
   }
 
   async function handleRestart() {
+    const mine = wizardRoom.current
     // Delete old draft and create a fresh one
     if (draftId) {
       try { await deleteDraftRoom(draftId) } catch { /* ignore */ }
     }
-    resetRoom()
+    if (!mine.open) return // left by now, and another room may be open
+    wizardRoom.startOver()
     const draft = await createDraftRoom({})
     setDraftId(draft.id)
     setStep(0)
@@ -1080,7 +1080,7 @@ export default function WizardPage() {
                   ceilingHeight={ceilingHeight}
                   saving={saving}
                   saveFailed={saveFailed}
-                  onRetrySave={() => void handleSave().then((id) => { if (id) void persistLayoutPos() })}
+                  onRetrySave={() => { const mine = wizardRoom.current; void handleSave().then((id) => { if (id) void persistLayoutPos(mine) }) }}
                   onNewRoom={handleRestart}
                 />
               )}
