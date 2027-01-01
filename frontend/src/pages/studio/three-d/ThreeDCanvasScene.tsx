@@ -60,7 +60,8 @@ import { ShowerScreens3D } from "./ShowerScreens3D";
 import { FloorDrains3D } from "./FloorDrains3D";
 import { AddRoomButtons, SiblingRooms, OpeningLayer, ActiveRoomFocusButton, RoomChipDeclutter } from "./SiblingRoomLayout";
 import { RealismEffects, SceneLighting, MoonriseSky, SUN_INTENSITY } from "./SceneEnvironment";
-import { MOONRISE_FOG_COLOR } from "@/lib/moonriseSky";
+import { StudioBackdrop, studioFog } from "./StudioBackdrop";
+import { useThemeStore } from "@/store/themeStore";
 import { STUDIO_TONE_MAPPING, STUDIO_TONE_MAPPING_EXPOSURE } from "@/lib/studioToneMapping";
 import { STUDIO_DAYLIGHT_GAIN, ROOM_DAYLIGHT_LAMP_GAIN } from "@/lib/roomLightRig";
 import { LampGainContext } from "./lampGain";
@@ -348,6 +349,7 @@ export function ThreeDCanvasScene({
     const f = focusedRoomId ? flatBoxes.find((b) => b.id === focusedRoomId) : null;
     return f ? { W: f.w, D: f.d } : flatBounds(flatBoxes);
   }, [flatBoxes, focusedRoomId]);
+  const theme = useThemeStore(s => s.theme);
   const [fogNear, fogFar] = roomFogRange({ ...zoomFit, H }, CAMERA_FOV, viewAspect, topView);
   // A wall chip pressed in the design panel turns the camera to face that wall
   // (lib/wallFraming); "Hamma devorlar" — turnTo null — gives the room's framing back.
@@ -463,16 +465,8 @@ export function ThreeDCanvasScene({
       <DevSceneHandle />
       {/* Return the WebGL context slot immediately on tab switches */}
       <ReleaseGLOnUnmount />
-      {/* Daylight's backdrop is MoonriseSky's, below — a flat colour here
-          would simply paint over the sky. With the scene light switched off
-          there is no daylight at all, so the dark fill still stands in for
-          one. */}
-      {!sceneLightOn && <color attach="background" args={["#14171F"]} />}
-      {/* Match the background radiance at the horizon. */}
-      <fog
-        attach="fog"
-        args={[sceneLightOn ? MOONRISE_FOG_COLOR : "#14171F", fogNear, fogFar]}
-      />
+      <StudioBackdrop daylight={sceneLightOn} />
+      <fog attach="fog" args={[studioFog(theme, sceneLightOn), fogNear, fogFar]} />
 
       {/* Infinite workspace grid — only shown in top-down (Yuqori) view */}
       {topView && (

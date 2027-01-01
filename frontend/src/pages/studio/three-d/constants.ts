@@ -21,6 +21,12 @@ export const CAMERA_FOV = 68
 // sees straight into the room (backface-culled) — dollhouse style.
 export const WALL_T = 0;
 
+// An exterior section only. The measured room, the wall UVs and every
+// opening remain on the original, single-sided interior planes.
+export const CUT_EDGE_M = 0.08;
+export const BASE_DEPTH_M = 0.12;
+export const CUT_EDGE_COLOR = '#e1d8ca';
+
 
 // ─── Surface color defaults ───────────────────────────────────────────────────
 

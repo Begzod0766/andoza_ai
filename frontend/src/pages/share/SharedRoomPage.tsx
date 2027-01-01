@@ -12,7 +12,8 @@ import { STUDIO_TONE_MAPPING, STUDIO_TONE_MAPPING_EXPOSURE } from "@/lib/studioT
 import { useQuery } from "@tanstack/react-query";
 import { getPublicRoom, listAllCatalogFurniture } from "@/lib/api";
 import { roomExtents } from "@/lib/roomDims";
-import { fitRoomDistance, roomFogRange } from "@/lib/orbitZoom";
+import { roomFogRange } from "@/lib/orbitZoom";
+import { overviewFraming } from "@/pages/studio/three-d/overviewFraming";
 import { enterSharedRoom, needsSharedCatalog, sharedModels } from "./sharedRoomSession";
 import type { Room, PublicRoom } from "@/lib/api";
 import { useRoomStore } from "@/store/roomStore";
@@ -20,7 +21,8 @@ import { useRoomStore } from "@/store/roomStore";
 // reusable outside the editor. Do not reimplement any of this here.
 import { MoonriseSky } from "@/pages/studio/three-d/SceneEnvironment";
 import { STUDIO_DAYLIGHT_GAIN } from "@/lib/roomLightRig";
-import { MOONRISE_FOG_COLOR } from "@/lib/moonriseSky";
+import { StudioBackdrop, studioFog } from "@/pages/studio/three-d/StudioBackdrop";
+import { useThemeStore } from "@/store/themeStore";
 import { RoomScene, SceneLighting, PlacedLights } from "@/pages/studio/ThreeDPage";
 import { Washers3D } from "@/pages/studio/three-d/Washers3D";
 import { TowelRails3D } from "@/pages/studio/three-d/TowelRails3D";
@@ -46,16 +48,39 @@ import { IconBubble, Panel } from "@/components/ui/Panel";
 function SharedCamera({ W, D, H }: { W: number; D: number; H: number }) {
   const camera = useThree(s => s.camera);
   const aspect = useThree(s => s.size.width / Math.max(1, s.size.height));
-  const distance = fitRoomDistance({ W, D, H }, 45, aspect);
+  const height = useThree(s => s.size.height);
+  const { position, target } = useMemo(
+    () => overviewFraming(W, D, H, aspect, height, "shared"),
+    [W, D, H, aspect, height],
+  );
   const [near, far] = roomFogRange({ W, D, H }, 45, aspect, false);
   useLayoutEffect(() => {
-    camera.position.set(W, Math.hypot(W, D) * 0.85, D).setLength(distance);
-    camera.position.y += H / 2;
-    camera.lookAt(0, H / 2, 0);
+    camera.position.set(...position);
+    camera.lookAt(...target);
     camera.far = Math.max(60, far * 2);
     camera.updateProjectionMatrix();
-  }, [W, D, H, camera, distance, far]);
-  return <fog attach="fog" args={[MOONRISE_FOG_COLOR, near, far]} />;
+  }, [camera, position, target, far]);
+  const theme = useThemeStore(s => s.theme);
+  return (
+    <>
+      <fog attach="fog" args={[studioFog(theme), near, far]} />
+      <OrbitControls
+        makeDefault
+        target={target}
+        enableDamping
+        dampingFactor={0.08}
+        enablePan
+        screenSpacePanning
+        zoomToCursor
+        minDistance={0.5}
+        maxDistance={Math.max(W, D, H) * 8 + 6}
+        maxPolarAngle={Math.PI * 0.49}
+        // Same touch gestures the studio uses: one finger turns, two
+        // pinch-zoom and drag, three drag.
+        touches={{ ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN }}
+      />
+    </>
+  );
 }
 
 // Use the same cutaway as the studio. Doors and wall-mounted fixtures
@@ -221,6 +246,7 @@ export default function SharedRoomPage() {
           dpr={[1, 2]}
         >
           <StudioBasisSupport />
+          <StudioBackdrop />
           <SharedCamera W={W} D={D} H={H} />
           <Suspense fallback={null}>
             <SceneLighting gain={STUDIO_DAYLIGHT_GAIN} width={W} depth={D} height={H} geometry={geometry} highQuality={highQuality3d} sun={sun} />
@@ -234,21 +260,6 @@ export default function SharedRoomPage() {
               </ModelErrorBoundary>
             ))}
             <PlacedLights roomW={W} roomD={D} roomH={H} lightsOn highQuality={highQuality3d} />
-            <OrbitControls
-              makeDefault
-              target={[0, H / 2, 0]}
-              enableDamping
-              dampingFactor={0.08}
-              enablePan
-              screenSpacePanning
-              zoomToCursor
-              minDistance={0.5}
-              maxDistance={Math.max(W, D, H) * 8 + 6}
-              maxPolarAngle={Math.PI * 0.49}
-              // Same touch gestures the studio uses: one finger turns, two
-              // pinch-zoom and drag, three drag.
-              touches={{ ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN }}
-            />
             <MultiTouchPan />
           </Suspense>
         </Canvas>

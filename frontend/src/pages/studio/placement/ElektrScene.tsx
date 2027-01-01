@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Canvas } from '@react-three/fiber'
 import { OrbitControls } from '@react-three/drei'
 import * as THREE from 'three'
+import { StudioBackdrop } from '../three-d/StudioBackdrop'
 import { MultiTouchPan } from '../three-d/MultiTouchPan'
 import { SafeEnvironment } from '@/components/studio/SafeEnvironment'
 import { DoorLeaves, WindowSashes } from '@/components/studio/DoorLeaves'
@@ -76,7 +77,8 @@ function ElektrScene({ room, geometry, designState, electricals, wireConfigs }: 
         if (!cfg) return null
         return <WireLine3D key={el.id} el={el} panel={panel} W={W} D={D} wireH={wireChannelH} cw={cfg.cw} color={cfg.color} poly={poly}/>
       })}
-      <SafeEnvironment files={DEFAULT_HDRI} intensity={0.35} background/>
+      <StudioBackdrop />
+      <SafeEnvironment files={DEFAULT_HDRI} intensity={0.35} />
     </>
   )
 }
