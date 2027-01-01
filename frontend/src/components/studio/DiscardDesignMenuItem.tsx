@@ -30,7 +30,9 @@ export function DiscardDesignMenuItem({ roomId, onDone }: { roomId: string; onDo
     if (roomId !== "local") {
       await updateRoom(roomId, {
         design_state: { wallCoverings: DEFAULT_DESIGN_STATE.wallCoverings, floorType: DEFAULT_DESIGN_STATE.floorType },
-      }).catch(() => {
+        // The server keeps no `design_state`: it answers with whatever version it has, maybe another device's. The
+        // autosave is what saves the reset, and asks about that one.
+      }, { copy: false }).catch(() => {
         // Reset here, not on the server: say so rather than let a reload bring the design back unannounced.
         toast({ variant: "warning", title: t("studio.oflayn_saqlandi") });
       });

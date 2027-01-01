@@ -38,7 +38,7 @@ describe('DiscardDesignMenuItem', () => {
     fireEvent.click(screen.getByRole('button', { name: i18n.t('studio.dizaynni_bekor_qilish') }))
     const dialog = await screen.findByRole('dialog')
     fireEvent.click(within(dialog).getByRole('button', { name: i18n.t('studio.dizaynni_bekor_qilish') }))
-    await waitFor(() => expect(api.updateRoom).toHaveBeenCalledWith('r1', expect.objectContaining({ design_state: expect.any(Object) })))
+    await waitFor(() => expect(api.updateRoom).toHaveBeenCalledWith('r1', expect.objectContaining({ design_state: expect.any(Object) }), { copy: false }))
     expect(onDone).toHaveBeenCalled()
   })
 })

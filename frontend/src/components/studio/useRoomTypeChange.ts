@@ -2,15 +2,16 @@ import { useContext } from 'react'
 import { useTranslation } from 'react-i18next'
 import { QueryClientContext } from '@tanstack/react-query'
 import { showToast } from '@/components/ui/Toast'
-import { updateRoom } from '@/lib/api'
+import type { Room } from '@/lib/api'
 import type { RoomType } from '@/lib/roomType'
 import { useRoomStore } from '@/store/roomStore'
 import { isDefaultRoomName, isRoomTypeName } from '@/lib/roomList'
+import { newerRoom, saveRoomType } from '@/pages/studio/saveRoomDesign'
 
 /**
  * Picking the room's kind, shared by RoomTypePicker (the header's popover) and PhoneMenuRows (the
  * phone's ⋮ menu): kept in the store at once, so every menu follows it, and for a room that is already
- * saved (`roomId`) PATCHed to the server; a failed PATCH puts the previous kind back (unless the
+ * saved (`roomId`) PATCHed to the server (saveRoomType); a failed PATCH puts the previous kind back (unless the
  * person has picked again meanwhile) and says so.
  *
  * `otherRoom`: given the id of a room the store does not hold (the URL has moved on while it loads),
@@ -37,9 +38,14 @@ export function useRoomTypeChange(roomId?: string | null, onPicked?: () => void)
     onPicked?.()
     if (!roomId || roomId === 'local') return
     try {
-      await updateRoom(roomId, { room_type: next })
-      // The room's own copy and the apartment's room list (the AI "all rooms" list reads it).
-      void queryClient?.invalidateQueries({ queryKey: ['room', roomId] })
+      const saved = await saveRoomType(roomId, next, queryClient)
+      if (!saved) return
+      // The store may have taken the server's copy meanwhile, with the type from before.
+      if (useRoomStore.getState().roomId === roomId) setRoomType(next)
+      // The room's own copy is the answer. Read again instead, it could come with a later version (the picture for the
+      // room's card) that the store, with edits in it, does not take: the next save would not know it for its own.
+      queryClient?.setQueryData<Room>(['room', roomId], (kept) => kept && newerRoom(kept, saved))
+      // The apartment's room list (the AI "all rooms" list reads it).
       void queryClient?.invalidateQueries({ queryKey: ['apt-rooms'] })
     } catch {
       const now = useRoomStore.getState()
