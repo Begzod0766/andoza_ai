@@ -403,12 +403,12 @@ export const KEEPALIVE_MAX_BODY = 60_000;
 export async function updateRoom(
   roomId: string,
   data: UpdateRoomData,
-  /** `keepalive`: sent as the page closes (pagehide), so the request outlives it. */
-  { keepalive = false }: { keepalive?: boolean } = {},
+  /** `keepalive`: sent as the page closes (pagehide), so the request outlives it. `copy`: the copy in the
+   *  store that this write is of, when it is sent again and another may be there by now. */
+  { keepalive = false, copy = roomCopy() }: { keepalive?: boolean; copy?: ReturnType<typeof roomCopy> } = {},
 ): Promise<Room> {
   const body = JSON.stringify(data);
   const small = keepalive && new Blob([body]).size <= KEEPALIVE_MAX_BODY;
-  const copy = roomCopy();
   try {
     const saving = apiClient<Room>(`/rooms/${roomId}`, {
       method: "PATCH",

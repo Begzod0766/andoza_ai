@@ -1,4 +1,4 @@
-import { roomCopyStamp } from '@/lib/roomCopyStamp'
+import { noteOwnRoomWrite, roomCopyStamp } from '@/lib/roomCopyStamp'
 import * as React from 'react'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
@@ -32,7 +32,8 @@ vi.mock('@/lib/api', () => ({
     updated_at: 'creation',
     created_at: '',
   }),
-  updateRoom: vi.fn().mockResolvedValue({ id: 'room-1', updated_at: 'dimensions' }),
+  // Tells the room's stamp of its own write, as the real one does.
+  updateRoom: vi.fn(async (id: string) => { noteOwnRoomWrite(id, 'dimensions'); return { id, updated_at: 'dimensions' } }),
   // The wizard opens a server-side draft on mount and autosaves into it.
   createDraftRoom: vi.fn().mockResolvedValue({ id: 'draft-1', state: {}, created_at: '', updated_at: '' }),
   getDraftRoom: vi.fn().mockResolvedValue({ id: 'draft-1', state: {}, created_at: '', updated_at: '' }),

@@ -313,6 +313,10 @@ export default function StudioPage() {
     }
     await saveNow();
   }
+  /** The store holds this room, in the copy this page knows. */
+  const here = () => useRoomStore.getState().roomId === roomId && !loadedAtRef.replaced;
+  /** The page is off the screen; what it began may still be on its way. */
+  const leftRef = useRef(false);
   function saveNow(): Promise<boolean> {
     if (inFlight.current) return inFlight.current;
     const p = saveOnce().finally(() => { inFlight.current = null; });
@@ -323,7 +327,7 @@ export default function StudioPage() {
     // The store still holds the room left behind (the next one has not loaded, or failed to):
     // writing it to this URL's room would overwrite that room with the other's design.
     // Another copy of this room there is the same: this page was left, and the store has its edits no more.
-    const here = () => useRoomStore.getState().roomId === roomId && !loadedAtRef.replaced;
+    if (!leftRef.current) loadedAtRef.follow();
     if (roomId && roomId !== "local" && !here()) return false;
     if (deletedRef.current.has(roomId)) return true;
     // Refused once (409): nothing is sent again by itself, the person picks a copy (RoomSyncDialogs).
@@ -378,8 +382,8 @@ export default function StudioPage() {
             setSaveStatus('saving');
             return true;
           }
-          // The draft goes up to the edit this save carried (a later one stays, for the next save).
-          clearRoomDraft(currentUserId(), roomId, startedEditAt);
+          // The draft goes, with an edit made since and undone again (one of another tab stays).
+          clearRoomDraft(currentUserId(), roomId, lastEditAtRef.current);
           useRoomStore.getState().markSaved();
           setSaveStatus('saved');
           setTimeout(savedToIdle, 2500);
@@ -482,6 +486,7 @@ export default function StudioPage() {
   useEffect(() => {
     const autosave = createAutosave(() => saveNowRef.current());
     autosaveRef.current = autosave;
+    leftRef.current = false;
     // An EDIT: something a save writes changed. Not a view setting, and not
     // the store's own bookkeeping — on either of those the room saved as
     // soon as it opened, and once more after every save.
@@ -520,6 +525,7 @@ export default function StudioPage() {
       window.removeEventListener('online', onOnline);
       // Leaving the studio: whatever is waiting goes now.
       autosave.flush();
+      leftRef.current = true;
       autosave.dispose();
       if (autosaveRef.current === autosave) autosaveRef.current = null;
     };
@@ -784,10 +790,11 @@ export default function StudioPage() {
   /** 409, «Boshqa qurilmadagi nusxani ochish»: the server's copy replaces the edits here. */
   async function openTheirCopy() {
     if (!roomId) return;
+    loadedAtRef.follow();
     setConflictBusy(true);
     try {
       const latest = await getRoom(roomId);
-      if (useRoomStore.getState().roomId !== roomId) return; // another room is open by now
+      if (leftRef.current || !here()) return; // the edits stay, on the device and for the page opened next
       takeServerCopy(latest);
       clearRoomDraft(currentUserId(), roomId);
       conflictRef.current = null;
@@ -802,10 +809,11 @@ export default function StudioPage() {
   /** 409, «Mening nusxamni saqlash»: saved over the server's latest copy, which the person chose to. */
   async function keepMyCopy() {
     if (!roomId) return;
+    loadedAtRef.follow();
     setConflictBusy(true);
     try {
       const latest = await getRoom(roomId);
-      if (useRoomStore.getState().roomId !== roomId) return; // another room is open by now
+      if (!here()) return; // another room or copy is open by now, and the edits are offered there
       loadedAtRef.current = latest.updated_at ?? null;
       conflictRef.current = null;
       setSaveStatus('idle');

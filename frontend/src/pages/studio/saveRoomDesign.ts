@@ -1,15 +1,14 @@
 import { getRoom, RoomChangedError, updateRoom, type Room, type UpdateRoomData } from '@/lib/api'
+import { roomCopy } from '@/lib/roomCopyStamp'
 
 // A thumbnail upload or a room-type pick also advances updated_at. Only
 // rebase across a change outside the fields this particular save replaces.
 export async function saveRoomDesign(base: Room, patch: UpdateRoomData, keepalive = false): Promise<Room> {
-  const write = (version: string) => {
-    const data = { ...patch, expected_updated_at: version }
-    return keepalive ? updateRoom(base.id, data, { keepalive }) : updateRoom(base.id, data)
-  }
+  const copy = roomCopy()
   if (!base.updated_at) throw new RoomChangedError()
   try {
-    return await write(base.updated_at)
+    const data = { ...patch, expected_updated_at: base.updated_at }
+    return await (keepalive ? updateRoom(base.id, data, { keepalive }) : updateRoom(base.id, data))
   } catch (error) {
     if (!(error instanceof RoomChangedError)) throw error
     const latest = await getRoom(base.id)
@@ -18,7 +17,8 @@ export async function saveRoomDesign(base: Room, patch: UpdateRoomData, keepaliv
       if (key === 'expected_updated_at') continue
       if (JSON.stringify(latest[key]) !== JSON.stringify(base[key])) throw error
     }
-    return write(latest.updated_at)
+    // The room may have been left, and opened again, by now: that copy is not the one written.
+    return updateRoom(base.id, { ...patch, expected_updated_at: latest.updated_at }, { keepalive, copy })
   }
 }
 

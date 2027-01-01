@@ -27,7 +27,7 @@ describe('versioned Studio saves', () => {
     vi.mocked(updateRoom).mockRejectedValueOnce(new RoomChangedError()).mockResolvedValueOnce({ ...latest, ...patch })
     vi.mocked(getRoom).mockResolvedValueOnce(latest)
     await saveRoomDesign(original, patch)
-    expect(updateRoom).toHaveBeenLastCalledWith('one', { ...patch, expected_updated_at: 'v2' })
+    expect(updateRoom).toHaveBeenLastCalledWith('one', { ...patch, expected_updated_at: 'v2' }, expect.anything())
   })
 
   it('does not issue an unguarded update for an unknown version', async () => {

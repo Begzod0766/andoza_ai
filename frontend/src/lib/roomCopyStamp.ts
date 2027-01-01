@@ -25,6 +25,8 @@ export interface RoomCopyStamp {
   current: string | null
   /** The store took another copy since this page's. */
   readonly replaced: boolean
+  /** The page on screen has the store: whichever copy is there is its own, whoever marked it. */
+  follow(): void
   readonly saves: number
   /** The store's copy was saved, and is the server's as of `at`. With nothing edited in it (`over`: the
    *  version it was sent over), the same goes for another copy taken of that version since. */
@@ -43,6 +45,7 @@ export function roomCopyStamp(roomId: string | undefined): RoomCopyStamp {
     get current() { return held()?.at ?? null },
     set current(at) { take(at) },
     get replaced() { return held() !== mine },
+    follow() { mine = held() },
     get saves() { return held()?.saves ?? 0 },
     saved(at, over) {
       const copy = held()

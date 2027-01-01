@@ -3,12 +3,14 @@
  * session-room-second-edit). It was never sent: it stayed on the device only, and a sign-out removed it
  * from there without a word. The first save's answer sends it now, and a sign-out waits for both.
  */
+import { StrictMode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider, useOutletContext } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { AUTOSAVE_DELAY_MS } from '@/lib/autosave'
-import { lastRoomEditAt, readRoomDraft } from '@/lib/roomDraft'
+import { roomCopyStamp } from '@/lib/roomCopyStamp'
+import { lastRoomEditAt, readRoomDraft, writeRoomDraft } from '@/lib/roomDraft'
 import { useSignOut } from '@/lib/useSignOut'
 import { useAuthStore, type AuthUser } from '@/store/authStore'
 import { useRoomStore } from '@/store/roomStore'
@@ -34,6 +36,8 @@ let patches: { status: number; design: Design }[]
 let takes: number[]
 /** How long the server's answer to a save it took needs to come back. */
 let back: number
+/** How long the room takes to be read. */
+let reads: number
 /** The requests that outlive the page (keepalive). */
 let kept: Design[]
 let clock: number
@@ -46,7 +50,7 @@ const answer = async (url: string, init: RequestInit = {}): Promise<Response> =>
   if (path === '/auth/logout') return json(204, null)
   if (path === '/rooms/B') return json(200, { ...room, id: 'B', name: 'Zal', state: { name: 'Zal' }, updated_at: '2027-01-01T08:00:00.000Z' })
   if (path !== '/rooms/A') return json(200, [])
-  if (init.method !== 'PATCH') return json(200, room)
+  if (init.method !== 'PATCH') { const read = room; await wait(reads); return json(200, read) }
   const body = JSON.parse(String(init.body)) as { expected_updated_at: string; state: ServerRoom['state'] }
   if (init.keepalive) kept.push(body.state.designState ?? {})
   await wait(takes.length > 1 ? takes.shift()! : takes[0])
@@ -72,6 +76,7 @@ const Scene = () => {
 }
 let router: ReturnType<typeof createMemoryRouter>
 let queryClient: QueryClient
+let app: JSX.Element
 /** The other device saves the room. */
 const elsewhere = (design: Design) => {
   room = { ...room, state: { ...room.state, designState: { ...room.state.designState, ...design } }, updated_at: new Date(Math.max((clock += 1000), Date.now())).toISOString() }
@@ -108,6 +113,7 @@ beforeEach(async () => {
   patches = []
   takes = [1600]
   back = 0
+  reads = 0
   kept = []
   lastRoomEditAt.current = 0
   vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => answer(String(url), init)))
@@ -117,11 +123,12 @@ beforeEach(async () => {
     { path: '/login', element: <p>kirish</p> },
   ], { initialEntries: ['/studio/A'] })
   queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 60_000 } } })
-  render(
+  app = (
     <QueryClientProvider client={queryClient}>
       <RouterProvider router={router} />
-    </QueryClientProvider>,
+    </QueryClientProvider>
   )
+  render(app)
   await vi.waitFor(() => expect(useRoomStore.getState().roomId).toBe('A'))
   await screen.findByText('scene')
 })
@@ -520,5 +527,193 @@ describe('the tab is closed, or hidden, on a room opened again', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(useRoomStore.getState().isDirty).toBe(false)
     expect(readRoomDraft('u1', 'A')).toBeNull()
+  })
+})
+
+// The second check of PR #705 (studio-705b-1, -2): the answer to "changed on another device" reads the room first,
+// and the studio is left, and opened again, before that has come.
+describe('the question is answered, and the studio left before the other copy has come', () => {
+  const MINE = 'Mening nusxamni saqlash (ustiga yozish)'
+  const THEIRS = 'Boshqa qurilmadagi nusxani ochish'
+  const answered = async (label: string) => {
+    takes = [100]
+    await paint({ waterInlet: true })
+    await tick(4000)
+    elsewhere({ waterHeater: { kind: 'x' } } as never)
+    await paint({ ventFan: false })
+    await tick(4000)
+    reads = 2000
+    fireEvent.click(screen.getByText(label))
+    await tick(100)
+    await go('/projects')
+    await act(async () => { fireEvent.click(screen.getByText('Saqlamasdan chiqish')) })
+    await tick(200)
+    expect(router.state.location.pathname).toBe('/projects')
+  }
+
+  it('the copy to keep is saved all the same', async () => {
+    await answered(MINE)
+    await go('/studio/A')
+    await tick(8000)
+    expect(room.state.designState).toMatchObject({ waterInlet: true, ventFan: false })
+    expect(useRoomStore.getState().isDirty).toBe(false)
+    expect(readRoomDraft('u1', 'A')).toBeNull()
+  })
+
+  it('and the edits of the page opened again are', async () => {
+    await answered(MINE)
+    await go('/studio/A')
+    await tick(3000)
+    await paint({ waterInlet: false })
+    await tick(5000)
+    expect(room.state.designState).toMatchObject({ waterInlet: false, ventFan: false })
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('their copy does not come over the page opened again: its next edit asks anew, and is saved once answered', async () => {
+    await answered(THEIRS)
+    await go('/studio/A')
+    await tick(3000)
+    await paint({ waterInlet: false })
+    await tick(5000)
+    expect(screen.getByTestId('room-conflict')).toBeInTheDocument()
+    fireEvent.click(screen.getByText(MINE))
+    await tick(5000)
+    expect(room.state.designState).toMatchObject({ waterInlet: false, ventFan: false })
+  })
+
+  it.each([MINE, THEIRS])('opened again by way of another room: the edit refused stays offered (%s)', async (label) => {
+    await answered(label)
+    await go('/studio/B')
+    await vi.waitFor(() => expect(useRoomStore.getState().roomId).toBe('B'))
+    await go('/studio/A')
+    await vi.waitFor(() => expect(useRoomStore.getState().roomId).toBe('A'))
+    await tick(8000)
+    expect(room.state.designState).toMatchObject({ waterInlet: true, waterHeater: { kind: 'x' } })
+    expect(useRoomStore.getState().isDirty).toBe(false)
+    expect(readRoomDraft('u1', 'A')).toMatchObject({ payload: { state: { designState: { ventFan: false } } } })
+    fireEvent.click(screen.getByText('Tiklash'))
+    await tick(5000)
+    fireEvent.click(screen.getByText(MINE)) // the other device's copy is there still
+    await tick(5000)
+    expect(room.state.designState).toMatchObject({ waterInlet: true, ventFan: false })
+    await paint({ waterInlet: false })
+    await tick(5000)
+    expect(room.state.designState).toMatchObject({ waterInlet: false, ventFan: false })
+  })
+})
+
+it('the page on screen goes on saving, whoever marked the copy in the store as another', async () => {
+  takes = [100]
+  roomCopyStamp('A').current = room.updated_at
+  await paint({ waterInlet: true })
+  await tick(4000)
+  expect(room.state.designState).toMatchObject({ waterInlet: true })
+  await paint({ ventFan: false })
+  await tick(4000)
+  expect(room.state.designState).toMatchObject({ waterInlet: true, ventFan: false })
+  expect(patches.map((p) => p.status)).toEqual([200, 200])
+})
+
+it('also when it is left right after the edit', async () => {
+  takes = [100]
+  roomCopyStamp('A').current = room.updated_at
+  await paint({ waterInlet: true })
+  await tick(100)
+  await go('/projects')
+  await tick(2000)
+  expect(room.state.designState).toMatchObject({ waterInlet: true })
+  expect(readRoomDraft('u1', 'A')).toBeNull()
+})
+
+it.each([
+  ['Mening nusxamni saqlash (ustiga yozish)', true],
+  ['Boshqa qurilmadagi nusxani ochish', false],
+])('and its question is answered: %s', async (label, mine) => {
+  takes = [100]
+  elsewhere({ ventFan: false })
+  await paint({ waterInlet: true })
+  await tick(4000)
+  roomCopyStamp('A').current = room.updated_at
+  fireEvent.click(screen.getByText(label))
+  await tick(4000)
+  expect(screen.queryByTestId('room-conflict')).toBeNull()
+  expect(useRoomStore.getState().isDirty).toBe(false)
+  expect(design().waterInlet === true).toBe(mine)
+  expect((room.state.designState as Design).waterInlet === true).toBe(mine)
+})
+
+it('a page that React mounted twice (StrictMode) is no page that was left', async () => {
+  cleanup()
+  render(<StrictMode>{app}</StrictMode>)
+  await screen.findByText('scene')
+  takes = [100]
+  roomCopyStamp('A').current = room.updated_at
+  await paint({ waterInlet: true })
+  await tick(4000)
+  expect(room.state.designState).toMatchObject({ waterInlet: true })
+})
+
+// Found by leaveAndReturn.random.test.tsx. The room's picture, or its type, was written since: the save goes again over that.
+it('a save sent again after the room was left and opened again: the copy opened then is not taken for it', async () => {
+  takes = [1600, 100]
+  await paint({ waterInlet: true })
+  await tick(AUTOSAVE_DELAY_MS + 100)
+  room = { ...room, updated_at: new Date(Date.now()).toISOString() }
+  await go('/studio/B')
+  await vi.waitFor(() => expect(useRoomStore.getState().roomId).toBe('B'))
+  await go('/studio/A')
+  await vi.waitFor(() => expect(useRoomStore.getState().roomId).toBe('A'))
+  expect(design().waterInlet).toBeUndefined()
+  await tick(3000)
+  expect(patches.map((p) => p.status)).toEqual([409, 200])
+  expect(design().waterInlet).toBe(true)
+  await paint({ ventFan: false })
+  await tick(4000)
+  expect(room.state.designState).toMatchObject({ waterInlet: true, ventFan: false })
+})
+
+it('edits put back while their first save is on its way: its answer is theirs too, and nothing is asked', async () => {
+  takes = [600, 100]
+  back = 3500
+  await paint({ waterInlet: true })
+  await tick(AUTOSAVE_DELAY_MS + 100)
+  await go('/studio/B')
+  await vi.waitFor(() => expect(useRoomStore.getState().roomId).toBe('B'))
+  await go('/studio/A')
+  await vi.waitFor(() => expect(useRoomStore.getState().roomId).toBe('A'))
+  fireEvent.click(screen.getByText('Tiklash'))
+  await tick(12_000)
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(room.state.designState).toMatchObject({ waterInlet: true })
+  expect(useRoomStore.getState().isDirty).toBe(false)
+})
+
+// studio-705b-3
+describe('an edit is undone while the save before it is on its way', () => {
+  const undone = async () => {
+    takes = [0]
+    back = 900
+    await paint({ waterInlet: true })
+    await tick(AUTOSAVE_DELAY_MS + 50)
+    const { designState } = useRoomStore.getState()
+    await paint({ ventFan: false })
+    await tick(500)
+    expect(readRoomDraft('u1', 'A')).toMatchObject({ payload: { state: { designState: { ventFan: false } } } })
+    act(() => useRoomStore.setState({ designState })) // as the undo button does: the very same values again
+  }
+
+  it('nothing of it is offered later', async () => {
+    await undone()
+    await tick(3000)
+    expect(useRoomStore.getState().isDirty).toBe(false)
+    expect(readRoomDraft('u1', 'A')).toBeNull()
+  })
+
+  it('an edit kept since by another tab stays', async () => {
+    await undone()
+    writeRoomDraft('u1', 'A', room.updated_at, { state: { name: 'Oshxona' } }, { editedAt: Date.now() + 100 })
+    await tick(3000)
+    expect(readRoomDraft('u1', 'A')).not.toBeNull()
   })
 })
