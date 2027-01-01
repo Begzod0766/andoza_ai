@@ -47,6 +47,6 @@ def is_glb_with_meshes(data: bytes) -> bool:
         return False
     try:
         doc = json.loads(data[20:20 + chunk_len])
-    except (UnicodeDecodeError, ValueError):
+    except (ValueError, RecursionError):  # not JSON, or nested too deep to be a model's
         return False
     return isinstance(doc, dict) and bool(doc.get("meshes"))

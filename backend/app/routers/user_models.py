@@ -6,6 +6,7 @@ import uuid as uuid_module
 
 import structlog
 from fastapi import APIRouter, Form, HTTPException, Request, Response, UploadFile, status
+from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import select
 
 from app.i18n import translate_detail
@@ -134,7 +135,7 @@ async def upload_user_model(
     # A scale in range can still be wrong for this file: a GLB authored in mm
     # saved with 0.33 stood ~900 m tall (phone QA #440). A file whose size the
     # JSON does not tell is held to the range alone.
-    extent = glb_extent_units(file_bytes)
+    extent = await run_in_threadpool(glb_extent_units, file_bytes)
     if extent is not None and extent > 0:
         size_m = extent * scale
         if not _MIN_MODEL_M <= size_m <= _MAX_MODEL_M:
