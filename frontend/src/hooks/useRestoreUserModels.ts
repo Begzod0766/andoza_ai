@@ -5,7 +5,8 @@ import { useRoomStore } from '@/store/roomStore'
 import { getModelFromDb, saveModelToDb, arrayBufferToBlobUrl } from '@/lib/modelDb'
 import { listUserModels } from '@/lib/api'
 import { refreshMade } from '@/lib/refreshMade'
-import { mergeShelf, USER_MODELS_KEY } from '@/lib/userShelf'
+import { IMPORTED_FILE_MS, MADE_FILE_MS, readGlb } from '@/lib/readGlb'
+import { isMade, mergeShelf, USER_MODELS_KEY } from '@/lib/userShelf'
 
 // The hook is mounted more than once (StudioPage and DesignPanel), so this guard lives at module
 // scope, not in a ref.
@@ -81,20 +82,13 @@ export function useRestoreUserModels() {
       if (restoreInFlight.has(entry.blobId)) continue
       restoreInFlight.add(entry.blobId)
       getModelFromDb(entry.blobId)
-        .then(async (buffer) => {
-          if (!buffer && entry.remoteUrl) {
-            // Local copy gone — pull the durable one back and re-cache it.
-            try {
-              const res = await fetch(entry.remoteUrl)
-              if (res.ok) {
-                buffer = await res.arrayBuffer()
-                saveModelToDb(entry.blobId, buffer).catch(() => {})
-              }
-            } catch {
-              return  // offline or the file is gone; leave the entry dormant
-            }
-          }
-          if (!buffer) return
+        .catch(() => undefined)  // no IndexedDB (a private window): as if the copy were gone
+        .then(async (stored) => {
+          // Local copy gone — pull the durable one back.
+          const ms = isMade(entry) ? MADE_FILE_MS : IMPORTED_FILE_MS
+          const buffer = stored ?? (entry.remoteUrl ? await readGlb(entry.remoteUrl, ms) : null)
+          if (!buffer) return  // offline or the file is gone; leave the entry dormant
+          if (!stored) saveModelToDb(entry.blobId, buffer).catch(() => {})
           // A newer version may have taken its place meanwhile (lib/refreshMade): these are the old bytes.
           const now = useRoomStore.getState().userFurniture.find((e) => e.id === entry.id)
           if (!now || now.modelPath || now.blobId !== entry.blobId) return

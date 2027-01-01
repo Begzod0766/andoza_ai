@@ -7,6 +7,7 @@
  */
 import type { UserModelOut } from '@/lib/api'
 import { arrayBufferToBlobUrl, deleteModelFromDb, saveModelToDb } from '@/lib/modelDb'
+import { MADE_FILE_MS, readGlb } from '@/lib/readGlb'
 import { entryOf, madeBlobId, madeVersion } from '@/lib/userShelf'
 import { useRoomStore } from '@/store/roomStore'
 import type { UserFurnitureEntry } from '@/store/types'
@@ -22,22 +23,12 @@ const underWay = new Map<string, Promise<boolean>>()
 const replacedBy = (row: UserModelOut) => (e: UserFurnitureEntry) =>
   (e.serverId === row.id || e.id === row.id) && (e.version ?? 0) < madeVersion(row)
 
-/** The file at `url`, or null. Its first bytes say so, not the status: a Wi-Fi login page is a 200 too. */
-async function readGlb(url: string): Promise<ArrayBuffer | null> {
-  try {
-    const bytes = await (await fetch(url)).arrayBuffer()
-    return new TextDecoder().decode(bytes.slice(0, 4)) === 'glTF' ? bytes : null
-  } catch {
-    return null
-  }
-}
-
 /** Swaps one piece; true when its size changed. Whatever goes wrong, the old one stays and the next list asks again. */
 async function swap(row: UserModelOut): Promise<boolean> {
   const replaces = replacedBy(row)
   const wanted = () => useRoomStore.getState().userFurniture.some(replaces)
   if (!row.url || !wanted()) return false
-  const bytes = await readGlb(row.url)
+  const bytes = await readGlb(row.url, MADE_FILE_MS)
   if (!bytes || !wanted()) return false
   const blobId = madeBlobId(row)
   await saveModelToDb(blobId, bytes).catch(() => {}) // no room on the device: it is fetched again on the next load

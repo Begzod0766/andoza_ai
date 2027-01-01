@@ -146,6 +146,20 @@ describe('the old one stays as it was, and the next ask tries again', () => {
     expect(shelf()[1]).toEqual(asVersion(2))
   })
 
+  it('a request that never ends is given up in half a minute', async () => {
+    answer = () => new Promise(() => {})
+    const asked = refreshMade([row(2)])
+    await vi.advanceTimersByTimeAsync(29_000)
+    void refreshMade([row(2)])
+    expect(fetched()).toHaveLength(1) // the one under way is waited for
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(await asked).toEqual([])
+    expect(shelf()[1]).toBe(OLD)
+    answer = glb
+    expect(await refreshMade([row(2)])).toEqual(['m'])
+    expect(shelf()[1]).toEqual(asVersion(2))
+  })
+
   it('and one that fails does not hold up another', async () => {
     useRoomStore.setState({ userFurniture: [{ ...OLD, id: 'n', serverId: 'n', blobId: 'n:v1' }, OLD] })
     answer = (url) => (url.includes('/n-') ? new Response('no', { status: 404 }) : glb(url))

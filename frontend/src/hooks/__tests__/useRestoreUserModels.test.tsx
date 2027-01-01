@@ -11,9 +11,12 @@ import { queryClient } from '@/lib/queryClient'
 import { useAuthStore, type AuthUser } from '@/store/authStore'
 import { useRoomStore, type UserFurnitureEntry } from '@/store/roomStore'
 
-const db = vi.hoisted(() => ({ files: new Map<string, ArrayBuffer>(), read: Promise.resolve() }))
+const db = vi.hoisted(() => ({ files: new Map<string, ArrayBuffer>(), read: Promise.resolve(), broken: false }))
 vi.mock('@/lib/modelDb', () => ({
-  getModelFromDb: vi.fn(async (id: string) => { const file = db.files.get(id); await db.read; return file }),
+  getModelFromDb: vi.fn(async (id: string) => {
+    if (db.broken) throw new Error('no IndexedDB')
+    const file = db.files.get(id); await db.read; return file
+  }),
   saveModelToDb: vi.fn(async (id: string, data: ArrayBuffer) => { db.files.set(id, data) }),
   deleteModelFromDb: vi.fn(async (id: string) => { db.files.delete(id) }),
   arrayBufferToBlobUrl: (b: ArrayBuffer) => `blob:${new TextDecoder().decode(b)}`,
@@ -53,6 +56,7 @@ beforeEach(() => {
   localStorage.clear()
   db.files.clear()
   db.read = Promise.resolve()
+  db.broken = false
   queryClient.clear()
   queryClient.setDefaultOptions({ queries: { staleTime: 300_000, retry: false } })
   useRoomStore.getState().resetRoom()
@@ -62,7 +66,7 @@ beforeEach(() => {
   server = {}
   listAnswer = null
   listRequests = 0
-  files = (url) => new Response(`bytes of ${url}`)
+  files = (url) => new Response(`glTF ${url}`)
   vi.stubGlobal('fetch', vi.fn(async (input: string, init?: RequestInit) => {
     const url = String(input)
     if (url.startsWith('https://files/')) return files(url)
@@ -205,6 +209,61 @@ describe('the answer meets the shelf as it is now', () => {
   })
 })
 
+describe('another tab of this browser, which keeps its work in the same place', () => {
+  const KEY = 'andoza-ai-room-draft'
+  const kept = () => JSON.parse(localStorage.getItem(KEY)!).state
+  /** There a part is taken off a model, and a new room is half filled in. */
+  const workThere = () => {
+    const there = JSON.parse(localStorage.getItem(KEY)!)
+    there.state = { ...there.state, draftId: 'd9', wizardStep: 3, userFurniture: [...there.state.userFurniture, local('part', { modelPath: '' })] }
+    localStorage.setItem(KEY, JSON.stringify(there))
+  }
+  const workIsKept = (shelf: string[]) => {
+    expect(kept().userFurniture.map((e: UserFurnitureEntry) => e.id)).toEqual(shelf)
+    expect([kept().draftId, kept().wizardStep]).toEqual(['d9', 3])
+  }
+
+  it('is not written over by a return that brings nothing new', async () => {
+    server.u1 = [row('a'), made('m', { is_empty: true, url: '' })]
+    signIn('u1')
+    mount()
+    mount()
+    await settle()
+    workThere()
+    const writes = vi.spyOn(Storage.prototype, 'setItem')
+    await focus()
+    act(() => { window.dispatchEvent(new Event('visibilitychange')) })
+    await settle()
+    expect(listRequests).toBe(3)
+    expect(writes.mock.calls.filter(([key]) => key === KEY)).toEqual([])
+    writes.mockRestore()
+    workIsKept(['a', 'part'])
+  })
+
+  it('nor by the file of a model that only now could be had', async () => {
+    server.u1 = [row('a')]
+    files = () => Promise.reject(new TypeError('Failed to fetch'))
+    signIn('u1')
+    mount()
+    await settle()
+    workThere()
+    files = (url) => new Response(`glTF ${url}`)
+    await focus()
+    expect(shelf()[0].modelPath).toBe('blob:glTF https://files/a.glb')
+    workIsKept(['a', 'part'])
+  })
+
+  it('what is done here after that is kept all the same', async () => {
+    server.u1 = [row('a')]
+    signIn('u1')
+    mount()
+    await settle()
+    workThere()
+    act(() => useRoomStore.getState().setName('Zal'))
+    expect(kept().name).toBe('Zal')
+  })
+})
+
 describe('whose shelf it is', () => {
   const theirs = () => useRoomStore.setState({
     userFurniture: [local('x', { name: 'Birovniki' }), local('y', { serverId: 'y', mebelPart: 'floor', version: 1 })],
@@ -277,8 +336,60 @@ describe('the files', () => {
     server.u1 = [row('a'), row('b')]
     signIn('u1')
     mount()
-    await waitFor(() => expect(shelf().map((e) => e.modelPath)).toEqual(['blob:on the device', 'blob:bytes of https://files/b.glb']))
+    await waitFor(() => expect(shelf().map((e) => e.modelPath)).toEqual(['blob:on the device', 'blob:glTF https://files/b.glb']))
     expect(db.files.has('b')).toBe(true)
+  })
+})
+
+describe('a file that cannot be had', () => {
+  it('on the device (no IndexedDB, as in a private window) comes from the server', async () => {
+    db.broken = true
+    const unhandled = vi.fn()
+    process.on('unhandledRejection', unhandled)
+    useRoomStore.setState({ userFurniture: [local('part', { modelPath: '' })], shelfOwner: 'u1' }) // no server copy: stays as it is
+    server.u1 = [row('a')]
+    signIn('u1')
+    mount()
+    await settle()
+    await settle()
+    process.off('unhandledRejection', unhandled)
+    expect(shelf().map((e) => e.modelPath)).toEqual(['', 'blob:glTF https://files/a.glb'])
+    expect(unhandled).not.toHaveBeenCalled()
+  })
+
+  it.each([['made', made('a')], ['imported', row('a')]])('a page that is no model (a Wi-Fi login) is not taken for it: %s', async (_kind, its) => {
+    server.u1 = [its]
+    files = () => new Response('<!doctype html>login')
+    signIn('u1')
+    mount()
+    await settle()
+    expect(shelf()[0].modelPath).toBe('')
+    expect([...db.files]).toEqual([])
+    files = (url) => new Response(`glTF ${url}`)
+    await focus()
+    expect(shelf()[0].modelPath).toBe('blob:glTF https://files/a.glb')
+  })
+
+  it.each([['made', made('a'), 30_000], ['imported', row('a'), 600_000]])('a request that never ends is given up, and made again on the next return: %s', async (_kind, its, ms) => {
+    vi.useFakeTimers()
+    const pass = (t: number) => act(async () => { await vi.advanceTimersByTimeAsync(t) })
+    const asked = () => vi.mocked(fetch).mock.calls.filter(([u]) => String(u).startsWith('https://files/')).length
+    const back = async () => { act(() => { window.dispatchEvent(new Event('focus')) }); await pass(20) }
+    try {
+      server.u1 = [its]
+      files = () => new Promise(() => {})
+      signIn('u1')
+      mount()
+      await pass(20) // the list is here, and the file is asked for
+      await pass(ms - 1000)
+      await back()
+      expect(asked()).toBe(1) // still waited for
+      files = (url) => new Response(`glTF ${url}`)
+      await pass(1000)
+      await back()
+      expect(asked()).toBe(2)
+      expect(shelf()[0].modelPath).toBe('blob:glTF https://files/a.glb')
+    } finally { vi.useRealTimers() }
   })
 })
 
