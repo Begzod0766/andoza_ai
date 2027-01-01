@@ -1,4 +1,4 @@
-import { buildBom, EMPTY_PRICE_BOOK, HARDWARE_KEYS, hardwareCounts, type CatalogPrices, type HardwareCounts } from './bom'
+import { buildBom, EMPTY_PRICE_BOOK, HARDWARE_KEYS, hardwareCounts, type CatalogPrices, type HardwareCounts, type ListsToCome } from './bom'
 import { edgeTotals, groupParts, layoutGroups } from './cutlist'
 import { nestSheets } from './nest'
 import { drillParts } from './holes'
@@ -15,7 +15,7 @@ import { DEFAULTS } from './model'
 import type { ConstructionDefaults, CutGroup, FurnitureProject, NestResult, Part, PriceBook, Result, StockPiece, Warning } from './model'
 
 export * from './model'
-export { buildBom, EMPTY_PRICE_BOOK, HARDWARE_KEYS, hardwareCounts, type CatalogPrices } from './bom'
+export { buildBom, EMPTY_PRICE_BOOK, HARDWARE_KEYS, hardwareCounts, type CatalogPrices, type ListsToCome } from './bom'
 export { doorCount } from './rules/doors'
 export { drawerCount } from './rules/drawers'
 export { cutSize, round01 } from './edges'
@@ -89,10 +89,11 @@ export function drilledParts(p: FurnitureProject, settings: (cabinetId: string) 
  * `prices`: null while the workshop's price book is not known; then nothing is priced, the catalogue's
  * prices alone are not the workshop's total.
  * `sawn`: the layout a cut job was sawn by (layoutToKeep), kept to as long as the parts are the ones in it.
+ * `toCome`: the catalogue lists that are not here, by the lines they price (buildBom).
  */
 export function computeProject(
   project: FurnitureProject, prices: PriceBook | null, catalog: CatalogPrices, stock: StockPiece[] = [], rules: RulesNumber = RULES,
-  sawn: NestResult[] | null = null,
+  sawn: NestResult[] | null = null, toCome?: ListsToCome,
 ): Result {
   const p = normalizeProject(project)
   const byId = new Map<string, CabinetSettings>(p.cabinets.map(c => [c.id, resolveDefaults(p, c, rules)]))
@@ -126,7 +127,7 @@ export function computeProject(
     const h = hardwareCounts(c, settings(c.id), parts.filter((x) => x.cabinetId === c.id))
     return Object.fromEntries(HARDWARE_KEYS.map((k) => [k, sum[k] + h[k]])) as HardwareCounts
   }, Object.fromEntries(HARDWARE_KEYS.map((k) => [k, 0])) as HardwareCounts)
-  const bom = buildBom({ nesting, facadeOrder, slides, edges, hardware, prices: prices ?? EMPTY_PRICE_BOOK, catalog: prices ? catalog : {} })
+  const bom = buildBom({ nesting, facadeOrder, slides, edges, hardware, prices: prices ?? EMPTY_PRICE_BOOK, catalog: prices ? catalog : {}, toCome })
 
   const warnings: Warning[] = [...thicknessWarnings(p, catalog), ...cabinetWarnings(p.cabinets, settings, catalog), ...partWarnings(parts)]
   const byPart = new Map(parts.map((x) => [x.id, x]))

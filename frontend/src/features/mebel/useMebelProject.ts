@@ -8,7 +8,7 @@ import { ApiError } from "@/lib/api/client";
 import { onBeforeReload } from "@/lib/safeReload";
 import { stillSignedIn, useAuthStore } from "@/store/authStore";
 import { computeProject, EMPTY_PRICE_BOOK, rulesOf } from "@/features/mebel/engine";
-import type { CatalogPrices, FurnitureProject, NestResult, Result, StockPiece } from "@/features/mebel/engine";
+import type { BomLine, CatalogPrices, FurnitureProject, NestResult, Result, StockPiece } from "@/features/mebel/engine";
 import { catalogQuery } from "./catalogList";
 import type { CatalogOptions } from "./ui/ParamsPanel";
 import { changedSince, dropEdits, editsLeft } from "./leftEdits";
@@ -18,8 +18,10 @@ import { createProjectSaver, isNewer, type ProjectSaver } from "./projectSaver";
 import { saveSettled } from "./savesUnderWay";
 
 export const CATALOG_CATEGORIES = ["ldsp", "hdf", "kromka", "mdf"] as const;
-/** The list a cut sheet is chosen from (MDF doors are ordered, not cut). */
-const sheetList = (material: NestResult["material"]) => CATALOG_CATEGORIES.indexOf(material === "back" ? "hdf" : "ldsp");
+/** What each list has the prices of. MDF doors are ordered, not cut, and their m² is never priced by the catalogue. */
+const PRICED_BY: Record<(typeof CATALOG_CATEGORIES)[number], BomLine["kind"][]> = { ldsp: ["board", "facade"], hdf: ["back"], kromka: ["edge"], mdf: [] };
+/** The list a cut sheet is chosen from. */
+const sheetList = (material: NestResult["material"]) => CATALOG_CATEGORIES.findIndex((c) => PRICED_BY[c].includes(material));
 
 const projectKey = (id: string) => ["mebel", "project", id];
 const PROJECTS_KEY = ["mebel", "projects"];
@@ -186,7 +188,7 @@ export function useMebelProject(id: string) {
 
   const catalogLists = catalogQueries.map((q) => q.data ?? []);
   const catalogKey = catalogQueries.map((q) => q.dataUpdatedAt).join("|");
-  const { catalog, options } = useMemo(() => {
+  const { catalog, options, toCome } = useMemo(() => {
     const prices: CatalogPrices = {};
     const opts = {} as CatalogOptions;
     CATALOG_CATEGORIES.forEach((category, i) => {
@@ -196,15 +198,15 @@ export function useMebelProject(id: string) {
         return { id: m.id, name };
       });
     });
-    return { catalog: prices, options: opts };
+    return { catalog: prices, options: opts, toCome: new Set(CATALOG_CATEGORIES.flatMap((c, i) => (catalogQueries[i].data ? [] : PRICED_BY[c]))) };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- catalogKey stands for the lists
   }, [catalogKey]);
 
   const priceBook = priceBookQuery.data ?? null;
   // null: the engine cannot read this project at all (a shape no form can make).
   const result: Result | null = useMemo(() => {
-    try { return project ? computeProject(project, priceBook, catalog, stock, rules, sawn) : null; } catch { return null; }
-  }, [project, priceBook, catalog, stock, rules, sawn]);
+    try { return project ? computeProject(project, priceBook, catalog, stock, rules, sawn, toCome) : null; } catch { return null; }
+  }, [project, priceBook, catalog, stock, rules, sawn, toCome]);
 
   // A chosen sheet's real size is in its catalogue name. Laid out without it, the sheet waits for its
   // list; when the list is here and the sheet is not in it, there is nothing to wait for. A cut job keeps

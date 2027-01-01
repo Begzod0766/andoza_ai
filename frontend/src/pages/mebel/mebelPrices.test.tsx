@@ -22,6 +22,7 @@ const SHOP: Record<string, api.Material[]> = {
   ldsp: [item('b', 'ЛДСП 18x2070x2800 Egger W1000 Белый премиум, матовый', 600000)],
   mdf: [item('m', 'МДФ 18x1220x2800', 900000)],
   hdf: [item('h', 'ХДФ 3x2070x2800', 150000)],
+  kromka: [item('k', 'Кромка 2x22', 12000)],
 }
 const FULL: PriceBook = {
   ...EMPTY_PRICE_BOOK, cutPerSheet: 40000, markupPercent: 10,
@@ -151,6 +152,101 @@ describe('the materials in the price book (cutting-8)', () => {
     const d = await dialog()
     await waitFor(() => expect(labels(d).filter((l) => l === SHOP.ldsp[0].name_uz)).toHaveLength(1))
     expect(d.queryByRole('heading', { name: t('mebel.pb.doors') })).toBeNull()
+  })
+})
+
+describe('a chosen material whose list has not come (price-706-1)', () => {
+  /** That list fails, or is still on its way; the function returned lets it come. */
+  const without = (category: string, how: 'fails' | 'on its way') => {
+    let here = false
+    let arrive = (_: api.Material[]) => {}
+    vi.mocked(api.getMaterials).mockImplementation(({ category: c = '' } = {}) => {
+      if (c !== category || here) return Promise.resolve(SHOP[c] ?? [])
+      return how === 'fails' ? Promise.reject(new Error('x')) : new Promise((r) => { arrive = r })
+    })
+    return () => act(async () => {
+      here = true
+      if (how === 'fails') window.dispatchEvent(new Event('visibilitychange')) // back at the page
+      else arrive(SHOP[category])
+    })
+  }
+  const numbers = (row: HTMLElement) => within(row).getAllByRole('cell').slice(-2).map((c) => c.textContent!.replace(/\s/g, ' '))
+  const table = (tab: Awaited<ReturnType<typeof priceTab>>) => within(tab.getByRole('table', { name: t('mebel.tab.bom') }))
+  const line = (tab: Awaited<ReturnType<typeof priceTab>>, name: RegExp) => numbers(table(tab).getByRole('row', { name }))
+  const total = (tab: Awaited<ReturnType<typeof priceTab>>) => Number(table(tab).getAllByRole('row').at(-1)!.lastElementChild!.textContent!.replace(/\D/g, ''))
+  const unpriced = t('mebel.unpriced')
+  const withBand = (p: FurnitureProject) => { p.defaults.edge.visible.materialId = 'k' }
+
+  it.each(['fails', 'on its way'] as const)('the band list %s: the line has no price and is counted, on the page and in the PDF', async (how) => {
+    const comes = without('kromka', how)
+    mount(withBand)
+    const mark = t('mebel.summary.unpriced', { count: 1 })
+    await waitFor(async () => expect(await bar()).toHaveTextContent(mark))
+    const tab = await priceTab()
+    expect(line(tab, /^Kromka 2×22/)).toEqual([unpriced, unpriced])
+    expect(tab.getByText(t('mebel.total_unpriced', { count: 1 }))).toBeInTheDocument()
+    const before = total(tab)
+    const held = await pdf()
+    expect(held).toContain(t('mebel.total_unpriced', { count: 1 }))
+    // it is a price alone: nothing is cut wrong by it
+    expect(screen.getByRole('button', { name: t('mebel.offcuts.cut') })).toBeEnabled()
+
+    await comes()
+    await waitFor(async () => expect(await bar()).not.toHaveTextContent(mark))
+    const [each, all] = line(tab, /^Кромка 2x22/)
+    expect(each).toMatch(/^12 000/)
+    expect(all).toMatch(/^84 000/)
+    expect(total(tab)).toBe(before + 84000 * 1.1)
+    expect(tab.getByText(t('mebel.total'))).toBeInTheDocument()
+  })
+
+  it.each([
+    ['is not in it', []],
+    ['has no price there', [item('k', 'Кромка 2x22', null as unknown as number)]],
+  ])('the band list came and the band %s: the workshop\'s own price', async (_, list) => {
+    vi.mocked(api.getMaterials).mockImplementation(async ({ category = '' } = {}) => (category === 'kromka' ? list : SHOP[category] ?? []))
+    mount(withBand)
+    const tab = await priceTab()
+    await waitFor(() => expect(line(tab, /2[x×]22/)[1]).toMatch(/^17 500/))
+    expect(await bar()).not.toHaveTextContent(/narxsiz/)
+  })
+
+  it.each([['ldsp', /^LDSP 18/, 'board', 'b', /^600 000/], ['hdf', /^HDF 3/, 'back', 'h', /^150 000/]] as const)(
+    'the %s list fails: its sheets have no price either, and the PDF waits for it', async (category, name, where, id, price) => {
+      const comes = without(category, 'fails')
+      mount((p) => { p.defaults[where].materialId = id })
+      const mark = t('mebel.summary.unpriced', { count: 1 })
+      await waitFor(async () => expect(await bar()).toHaveTextContent(mark))
+      const tab = await priceTab()
+      expect(line(tab, name)).toEqual([unpriced, unpriced])
+      fireEvent.click(screen.getByRole('button', { name: t('mebel.header.export') }))
+      expect(screen.getByRole('menuitem', { name: t('mebel.export_pdf') })).toHaveAttribute('aria-disabled', 'true')
+      // the browser's own "Print" does not ask
+      expect(screen.getByTestId('mebel-print')).toHaveTextContent(t('mebel.total_unpriced', { count: 1 }))
+      await comes()
+      await waitFor(async () => expect(await bar()).not.toHaveTextContent(mark))
+      expect(line(tab, new RegExp(SHOP[category][0].name_uz.slice(0, 7)))[0]).toMatch(price)
+    })
+
+  it('a list that nothing here is chosen from fails: every price stays', async () => {
+    without('mdf', 'fails')
+    mount((p) => { p.defaults.board.materialId = 'b'; p.defaults.facade = { kind: 'ldsp', materialId: 'x', thickness: 18, gap: 2 } })
+    await screen.findAllByText(/Egger/)
+    await waitFor(async () => expect(await bar()).toHaveTextContent(MONEY))
+    expect(await bar()).not.toHaveTextContent(/narxsiz/)
+  })
+
+  it('the mdf list fails: a door\'s m² price is the workshop\'s own, whatever the list says', async () => {
+    const comes = without('mdf', 'fails')
+    mount((p) => { p.defaults.facade = { kind: 'mdf', materialId: 'm', thickness: 18, gap: 2 } })
+    await waitFor(async () => expect(await bar()).toHaveTextContent(MONEY))
+    const tab = await priceTab()
+    const [before, each] = [total(tab), line(tab, /MDF/)[0]]
+    expect(each).toMatch(/^350 000/)
+    await comes()
+    await waitFor(() => expect(table(tab).getByRole('row', { name: /^МДФ 18/ })).toBeInTheDocument())
+    expect([total(tab), line(tab, /^МДФ 18/)[0]]).toEqual([before, each])
+    expect(await bar()).not.toHaveTextContent(/narxsiz/)
   })
 })
 
