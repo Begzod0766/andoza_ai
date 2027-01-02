@@ -10,6 +10,9 @@ import type { PlacedFurniture, UserFurnitureEntry } from '@/store/types'
 /** Up to this tall a piece stays under a window's sill (lib/placement's and the AI layout's 90 cm). */
 export const LOW_MM = 900
 
+/** How high a wall row's bottom is, mm: as the /mebel page draws it. */
+export const MADE_WALL_BOTTOM_MM = 1400
+
 /** Where it may stand and what may stand on it: a low row is as a desk, a tall one as a wardrobe. */
 export function madeRole(e: UserFurnitureEntry): FurnitureRole {
   return Math.round(e.sizeM.h * 1000) <= LOW_MM ? 'desk' : 'wardrobe'

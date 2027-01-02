@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ThreeEvent } from "@react-three/fiber";
 import * as THREE from "three";
 import type { Room } from "@/lib/api";
+import { useShownBeside } from "@/hooks/useShownFurniture";
 import { resolveWallCovering, resolveWallColor, useRoomStore, DEFAULT_DESIGN_STATE } from "@/store/roomStore";
 import type { DesignState, RoomGeometry } from "@/store/roomStore";
 import { createOboyTexture } from "@/lib/oboyPatterns";
@@ -262,6 +263,7 @@ function SiblingFullShell(
     onOpen: (e: ThreeEvent<MouseEvent>) => void;
   },
 ) {
+  const furniture = useShownBeside(view.furniture);
   return (
     <>
       <RoomScene
@@ -338,7 +340,7 @@ function SiblingFullShell(
 
       {/* The room's own furniture. Already the one part of the old stand-in
           that was real, and `FurnitureItem` is the same read-only renderer. */}
-      {view.furniture.map((item) => (
+      {furniture.map((item) => (
         <FurnitureItem key={item.id} item={item} />
       ))}
       {/* The room's own light FIXTURES — the bodies, with no emitters behind

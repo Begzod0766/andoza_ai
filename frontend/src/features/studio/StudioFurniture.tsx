@@ -265,7 +265,8 @@ export function FurnitureItem({ item }: { item: PlacedFurniture }) {
 
   if (!entry || !modelPath) return null;
   // Never through the ceiling: the model's own scale is brought under it (QA 2026-11-05 #3).
-  const s = ceilingFitScale(autoScale ?? entry.scale, rawHeight, ceilingHeight) * (item.scaleOverride ?? 1);
+  // One made on /mebel is as big as it was made: a warning says that it does not fit.
+  const s = (isMade(entry) ? entry.scale : ceilingFitScale(autoScale ?? entry.scale, rawHeight, ceilingHeight)) * (item.scaleOverride ?? 1);
   const turned = turnedSize({ w: rawW, d: rawD }, entry.modelYaw ?? 0);
   const ls = lengthStretch(item.lengthCm, turned.w * s);
   const at = drawnPosition(item, { w: turned.w * s * ls, d: turned.d * s, h: rawHeight * s }, roomGeometry, ceilingHeight);
@@ -500,7 +501,7 @@ export function DraggableFurnitureItem({
     if (axes) return 1
     try { return catalogScale(cloned, entry, bounds) } catch { return 1 }
   }, [entry, cloned, bounds, axes])
-  const effScale = ceilingFitScale(baseScale, geomHH * 2, ceilingHeight)
+  const effScale = isMade(entry) ? baseScale : ceilingFitScale(baseScale, geomHH * 2, ceilingHeight)
 
   // Report actual footprint to parent for collision detection
   useEffect(() => {
@@ -747,7 +748,7 @@ export function DraggableFurnitureItem({
           </button>
         </Html>
       )}
-      {toolMode === 'scale' && (
+      {toolMode === 'scale' && !isMade(entry) && (
         <Html position={[0, buttonH, 0]} center zIndexRange={[100, 0]} style={{ pointerEvents: 'none' }}>
           <button
             onPointerDown={(e) => { e.stopPropagation(); onButtonPointerDown(e) }}

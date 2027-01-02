@@ -6,6 +6,9 @@
 type Vec3 = readonly [number, number, number];
 export type CameraPose = { position: Vec3; target: Vec3 };
 
+// Ref identity is stable per canvas even when OrbitControls mounts late.
+export const pendingCameraPose = new WeakMap<object, CameraPose>();
+
 /** How far off counts as off: this share of the room's diagonal, for the camera or its target. */
 export const CAMERA_OFF_SHARE = 0.05;
 /** The longest the tour waits for the camera to arrive before showing the step anyway. */

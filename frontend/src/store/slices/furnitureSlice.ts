@@ -6,6 +6,7 @@ import type { RoomStore } from '../roomStoreTypes'
 import { roomFixturePoints } from '@/lib/plumbingPoints'
 import { track } from '@/lib/track'
 import { removeEntries } from '@/lib/ownedItems'
+import { isMadeId } from '@/lib/madePiece'
 import { shownFurniture } from '@/lib/shownFurniture'
 import { followTables, onFloor } from '@/lib/tabletop'
 import { edited } from '@/lib/userShelf'
@@ -204,6 +205,8 @@ export const createFurnitureSlice: StateCreator<
 
   resizeFurniture(id, scaleOverride) {
     set((state) => {
+      // One made on /mebel is as big as it was made (lib/madePlaced).
+      if (isMadeId(state, state.furniture.find((f) => f.id === id)?.furniture_id ?? '')) return state
       const furniture = state.furniture.map((f) => (f.id === id ? { ...onFloor(f), scaleOverride } : f.tabletop?.id === id ? onFloor(f) : f))
       return { isDirty: true, furniture: followTables(furniture), plumbing: roomFixturePoints(state, furniture) }
     })

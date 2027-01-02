@@ -18,6 +18,7 @@ function pieces(s: State) {
     name: p.name ?? '',
     role: p.role,
     rect: { x: p.x / 1000, z: p.y / 1000, w: p.w, d: p.d, rotation: p.rotation },
+    ...(p.made ? { made: true, heightMm: Math.round((p.h ?? 0) * 1000) } : {}),
   }))
 }
 
@@ -25,9 +26,9 @@ export function roomClearances(s: State): ClearanceWarning[] {
   return fixtureClearances(pieces(s), s.geometry)
 }
 
-/** The pieces out of the room, through a wall, or in a door's swing (prod e2e 2026-11-18). A warning only. */
+/** The pieces out of the room, through a wall, in a door's swing or too high for it (prod e2e 2026-11-18). A warning only. */
 export function roomFitWarnings(s: State): FitWarning[] {
-  return furnitureFitWarnings(pieces(s), placementGeometry(s))
+  return furnitureFitWarnings(pieces(s), placementGeometry(s), s.ceilingHeight)
 }
 
 /** The same, kept up to date with the room. */

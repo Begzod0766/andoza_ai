@@ -150,6 +150,17 @@ beforeEach(async () => {
 })
 afterEach(async () => { cleanup(); await tick(60_000); vi.unstubAllGlobals(); vi.useRealTimers() })
 
+it('flushes a change even before the draft timer when history goes straight to another room', async () => {
+  paint({ waterInlet: true })
+  await go('/studio/B')
+  await tick(100)
+  expect(readRoomDraft('u1', 'A')?.payload.state?.designState).toMatchObject({ waterInlet: true })
+  expect(readRoomDraft('u1', 'B')).toBeNull()
+  await tick(3500)
+  expect(room.state.designState).toMatchObject({ waterInlet: true })
+  expect(readRoomDraft('u1', 'A')).toBeNull()
+})
+
 describe('the studio is left while a save is out, with another edit behind it', () => {
   it('that edit is sent right after it, over the version it made', async () => {
     await leaveDuringSave()

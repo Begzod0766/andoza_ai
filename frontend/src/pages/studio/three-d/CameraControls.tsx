@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, type RefObject } from "react";
+import { pendingCameraPose } from "@/lib/tourCamera";
 import { roomSwitchUnderWay } from "@/lib/roomSwitch";
 import { useFrame, useThree } from "@react-three/fiber";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
@@ -156,7 +157,7 @@ export function CameraAnimator({
   target: [number, number, number];
   position: [number, number, number];
   controlsRef: RefObject<OrbitControlsImpl | null>;
-  version: number;
+  version: string | number;
   /** Jump instead of gliding (the system asks for reduced motion). */
   instant?: boolean;
 }) {
@@ -167,25 +168,39 @@ export function CameraAnimator({
   // Only animate when preset changes — stop once arrived or user starts dragging
   const isAnimating = useRef(false);
   const userDragging = useRef(false);
+  const manual = useRef<typeof version | null>(null);
+  const activeVersion = useRef(version);
 
   // Trigger animation when target changes OR when version bumps (same preset re-clicked)
   useEffect(() => {
     // Not while a tapped neighbour is being opened in place: its new size
     // re-derives this framing, and the whole point is that the view stays
     // where the user had it (lib/roomSwitch).
-    if (roomSwitchUnderWay()) return;
+    activeVersion.current = version;
+    if (manual.current !== version) manual.current = null;
+    if (roomSwitchUnderWay() || manual.current !== null || userDragging.current) {
+      isAnimating.current = false;
+      return;
+    }
     isAnimating.current = true;
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [targetPos, targetLookAt, version]);
+    pendingCameraPose.set(controlsRef, { position, target });
+    return () => { pendingCameraPose.delete(controlsRef); };
+  }, [position, target, version, controlsRef]);
 
   // Latest look-at destination for the drag-interrupt handler (the effect
   // below subscribes once, so it must not close over a stale vector)
   const lookAtRef = useRef(targetLookAt);
   useEffect(() => { lookAtRef.current = targetLookAt }, [targetLookAt]);
 
-  // Pause animation while user drags
-  useEffect(() => {
+  // OrbitControls may mount a frame later or be replaced when WebGL recovers.
+  const bound = useRef<OrbitControlsImpl | null>(null);
+  const detach = useRef<(() => void) | null>(null);
+  const bindControls = () => {
     const controls = controlsRef.current;
+    if (bound.current === controls) return;
+    detach.current?.();
+    bound.current = controls;
+    userDragging.current = false;
     if (!controls) return;
     const onStart = () => {
       // Grabbing the view mid-animation used to freeze the orbit target at a
@@ -194,23 +209,35 @@ export function CameraAnimator({
       if (isAnimating.current) {
         controls.target.copy(lookAtRef.current);
       }
+      manual.current = activeVersion.current;
+      pendingCameraPose.delete(controlsRef);
       userDragging.current = true;
       isAnimating.current = false;
     };
     const onEnd = () => { userDragging.current = false; };
     controls.addEventListener("start", onStart);
     controls.addEventListener("end", onEnd);
-    return () => {
+    detach.current = () => {
       controls.removeEventListener("start", onStart);
       controls.removeEventListener("end", onEnd);
+      detach.current = null;
+      bound.current = null;
     };
+  };
+  useEffect(() => {
+    bindControls();
+    return () => { detach.current?.(); };
+    // The frame check handles a late change to .current.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [controlsRef]);
 
   useFrame(() => {
+    bindControls();
     if (!isAnimating.current || userDragging.current) return;
     // A station or a walk owns the camera while orbit controls are disabled.
     // Updating the orbit here would overwrite pitch and position every frame.
     if (controlsRef.current?.enabled === false) {
+      pendingCameraPose.delete(controlsRef);
       isAnimating.current = false;
       return;
     }
@@ -226,6 +253,7 @@ export function CameraAnimator({
         controlsRef.current.target.copy(targetLookAt);
         controlsRef.current.update();
       }
+      pendingCameraPose.delete(controlsRef);
       isAnimating.current = false;
     }
   });

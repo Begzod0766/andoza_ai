@@ -310,6 +310,20 @@ describe('a shop product in the room, sold still or since withdrawn', () => {
     expect([under(200), under(220)]).toEqual([1, 0])
   })
 
+  it('on a wall, of a height the catalog does not have: as high as it was drawn, the ceiling pushes it down', () => {
+    // Hung at 1.9 m and 1.2 m high, it is drawn from 1.5 m up under a ceiling of 2.7 m.
+    const shelf = goods('shelf', 'Javon', 'dekor', [480, 40, 0], { height_cm: null, placement: 'devor' })
+    const under = (height_cm: number, drawn?: Map<string, { h?: number }>, over: Partial<PlacedFurniture> = {}) => {
+      const ward = goods('ward', 'Kiyim shkafi', 'shkaf', [180, 60, height_cm])
+      const hung = ['0', '1', '2', '3'].map((wallId, i): PlacedFurniture => ({ id: `h${i}`, furniture_id: 'shelf', x: [0, 2300, 0, -2300][i], y: [-1800, 0, 1800, 0][i], rotation: [0, -1, 2, 1][i] * Math.PI / 2, wallId, elevationMm: 1900, ...over }))
+      return designRoomState({ ...EMPTY, furniture: hung }, ROOM, { ...PLAN, furniture: [{ id: 'ward', name: 'Kiyim shkafi' }] }, ALL_PARTS, [ward, shelf], 'mehmonxona', 2700, {}, new Map(), drawn).applied.furniture
+    }
+    const all = (h: number) => new Map([0, 1, 2, 3].map((i) => [`h${i}`, { h }]))
+    expect([under(140), under(170), under(195)]).toEqual([1, 1, 0])
+    expect([under(140, all(1.2)), under(170, all(1.2))]).toEqual([1, 0])
+    expect(under(170, all(0.5))).toBe(1)
+  })
+
   // 44 of the shops' 74 ceiling pieces have no height in the catalog; the longest known is 120 cm.
   it.each<[string, number | null, CatalogFurniture[]]>([
     ['sold, its height not in the catalog', null, [{ ...goods('lamp', 'Qandil', 'lampa', [500, 400, 0], { placement: 'shift' }), height_cm: null }]],

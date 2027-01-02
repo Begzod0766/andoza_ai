@@ -824,7 +824,7 @@ export function ThreeDCanvasScene({
           position={cameraGoal.position}
           target={cameraGoal.target}
           controlsRef={controlsRef}
-          version={cameraGoal.version}
+          version={JSON.stringify([cameraGoal.version, room.id, focusedRoomId, moveMode])}
           instant={reducedMotion || (tourSnapVersion != null && tourSnapVersion === presetVersion)}
         />
         {tourHandAnchors && geometry.vertices && (

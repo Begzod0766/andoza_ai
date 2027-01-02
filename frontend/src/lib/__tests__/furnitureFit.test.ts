@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import type { RoomGeometry, WallElement } from '@/store/roomStore'
-import { furnitureFitWarnings } from '../furnitureFit'
+import { furnitureFitWarnings, type FitPiece } from '../furnitureFit'
 
 const el = (type: 'eshik' | 'deraza', position: number, width = 900): WallElement =>
   ({ id: `${type}-${position}`, type, width, height: type === 'eshik' ? 2100 : 1400, sill_height: type === 'eshik' ? 0 : 900, position, positionAuto: false }) as WallElement
@@ -35,5 +35,27 @@ describe('a piece that does not fit the room is flagged, never silently placed t
 
   it('a rug is walked on: in the door swing it is fine', () => {
     expect(furnitureFitWarnings([{ ...piece('rug', -1.4, 0, 0.6, 0.6), role: 'rug' as const }], kitchen())).toEqual([])
+  })
+})
+
+describe('a piece made on /mebel, as tall as it was made', () => {
+  const tall = (heightMm: number | undefined, over: Partial<FitPiece> = {}): FitPiece => ({ ...piece('row', 0.7, 0, 1.8, 0.56), made: true, heightMm, ...over })
+  const said = (p: FitPiece, ceilingMm?: number) => furnitureFitWarnings([p], kitchen(), ceilingMm).map(({ kind, over }) => [kind, ...(over === undefined ? [] : [over])])
+
+  it('over the ceiling, touching it, or under it', () => {
+    expect(said(tall(2600), 2400)).toEqual([['ceiling', true]])
+    expect(said(tall(2401), 2400)).toEqual([['ceiling', true]])
+    expect([2400, 2381, 2380].map((h) => said(tall(h), 2400))).toEqual([[['ceiling', false]], [['ceiling', false]], [['ceiling', false]]])
+    expect([2379, 2300].flatMap((h) => said(tall(h), 2400))).toEqual([])
+  })
+  it('only a made one: another is drawn smaller than the room', () => {
+    expect(said(tall(2600, { made: undefined }), 2400)).toEqual([])
+  })
+  it('of a room or a piece whose height is not known, nothing', () => {
+    expect([...said(tall(2600)), ...said(tall(undefined), 2400), ...said(tall(2600), 0)]).toEqual([])
+  })
+  it('through a wall and too tall: both are said, and that it is a made one', () => {
+    const out = furnitureFitWarnings([tall(2600, { rect: { x: 1.5, z: 0, w: 1.8, d: 0.56, rotation: 0 } })], kitchen(), 2400)
+    expect(out.map((w) => [w.id, w.kind, w.made])).toEqual([['row', 'outside', true], ['row', 'ceiling', true]])
   })
 })

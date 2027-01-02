@@ -5,6 +5,7 @@ import { shownFurniture } from '@/lib/shownFurniture'
 import { FURNITURE_CATALOG } from '@/lib/furnitureCatalog'
 import { resolveCatalogEntry } from '@/lib/furnitureEntry'
 import { ceilingFitSize } from '@/lib/modelSize'
+import { measuredFootprints } from '@/lib/measuredFootprints'
 import { planPolygon, offsetPolygon } from '@/lib/planPolygon'
 import { roomExtents } from '@/lib/roomDims'
 import { FUR_WALL_GAP, halfExtentsToBounds, planToWorld, worldToPlan, type RoomBounds } from '@/lib/furnitureBounds'
@@ -22,12 +23,7 @@ import { isHung } from '@/lib/furnitureMount'
  * little as will do, and when nothing will, it does not turn and the user is told.
  */
 
-/**
- * Each piece's box as the studio measured it from its model (half width, half depth, full height,
- * metres, scale included). The studio's furniture layer writes it; a piece it has not drawn yet
- * falls back to its catalog size.
- */
-export const measuredFootprints = new Map<string, { hw: number; hd: number; h?: number; naturalH?: number }>()
+export { measuredFootprints }
 
 /** A model of unknown size is taken as this, metres. */
 const UNKNOWN = { w: 0.6, d: 0.6 }

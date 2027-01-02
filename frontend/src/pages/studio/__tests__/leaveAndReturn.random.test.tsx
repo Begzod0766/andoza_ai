@@ -22,11 +22,7 @@
  * 5. with a good connection an edit on the screen is on the server in seconds, or the person is asked, and nothing stays
  *    unsaved without a word, whatever failed before.
  *
- * Not held against it, and only counted (`straight`): an edit not saved yet when the browser's back goes straight from
- * one room's studio to the other's. The page stays, and its next save is of the other room: the edit is offered back in
- * its own, but not if it was less than 0.4 s old, or if the answer to a save before it came while the other room loaded.
- * (And "changed on another device" may be asked about it then, and the other room saved with nothing edited in it.)
- *
+ * Direct room switches must preserve the draft too, even before the first autosave timer fires.
  * Known, about once in 7,000: the same contents saved twice, seconds long each (edits restored while their first save
  * was on its way, or saves with no edit), and the room left and opened again before the second answer: the next edit
  * is asked about, as if another device had saved. Nothing is lost.
@@ -59,7 +55,6 @@ import StudioPage from '../StudioPage'
 
 const RUNS = Number(import.meta.env.VITE_ROOM_RUNS ?? 30)
 const FIRST = Number(import.meta.env.VITE_ROOM_SEED ?? 1)
-let straightLost = 0
 /** No draft's id comes twice, as on the server. */
 let draftNo = 0
 
@@ -141,8 +136,6 @@ async function run(seed: number) {
     if (id === 'A' ? walls === 5.1 || of.some((m) => m.startsWith('b')) : (walls ?? 5.1) !== 5.1 || of.some((m) => !m.startsWith('b')))
       mixed ||= `${id} was sent the contents of the other room: [${of.join(' ')}] ${walls}`
   }
-  /** Not saved yet when the browser went straight to the other room. */
-  const straight = new Set<string>()
   /** The page cannot tell its own edits from another device's after these. */
   let unsure = false
   let good = false
@@ -311,7 +304,6 @@ async function run(seed: number) {
     if (at().startsWith('/studio') && to.startsWith('/studio') && rnd() < 0.8) { await act(() => router.navigate('/projects')); await tick(20) }
     if (at().startsWith('/studio') && at() !== to && to.startsWith('/studio')) {
       const unsaved = shown().filter((m) => !onServer(room()).includes(m))
-      unsaved.forEach((m) => straight.add(m))
       if (unsaved.length || useRoomStore.getState().isDirty) { unsure = true; touched.add(to.slice(-1) as Id) }
     }
     if (at().startsWith('/studio') && to.startsWith('/studio') && failing.has(room())) touched.add(to.slice(-1) as Id)
@@ -427,7 +419,7 @@ async function run(seed: number) {
   for (let i = 0; i < 5 && asked(); i++) { look(); await reply(true); await tick(6000) }
   look()
   const unsent = [...shown().filter((m) => !onServer().includes(m)), ...onServer().filter((m) => m[0] !== 'x' && !shown().includes(m))]
-  if (useRoomStore.getState().isDirty && unsent.length && !unsent.some((m) => straight.has(m))) fail(`unsaved without a word: [${shown().join(' ')}], the server has [${onServer().join(' ')}]`)
+  if (useRoomStore.getState().isDirty && unsent.length) fail(`unsaved without a word: [${shown().join(' ')}], the server has [${onServer().join(' ')}]`)
   const last = edit()
   await tick(6000)
   if (!onServer().includes(last) && !asked()) fail(`the page does not save: ${last}`)
@@ -449,8 +441,7 @@ async function run(seed: number) {
   const all = (mark: string, n: number) => Array.from({ length: n }, (_, i) => `${mark}${i + 1}`)
   const missing = (id: Id, of: string[]) => of.filter((m) => !dropped.has(m) && !onServer(id).includes(m) && (taken.has(m) || (theirsAt[id] < editedAt[m] && !crossed.has(m))))
   const lost = [...missing('A', [...all('e', edits.A), ...all('x', theirs)]), ...missing('B', all('b', edits.B))]
-  if (lost.some((m) => !straight.has(m))) fail(`lost without a word: ${lost.join(' ')}`)
-  straightLost += lost.length ? 1 : 0
+  if (lost.length) fail(`lost without a word: ${lost.join(' ')}`)
   if (useRoomStore.getState().isDirty || shown().join() !== onServer().join()) fail('the page and the server differ')
   if (byWizard && useRoomStore.getState().geometry.walls[0].length !== Math.round(rooms.A.geometry!.walls[0].length * 1000)) fail('the walls differ')
   if (wallSure && ![wall, wallToCome].includes(rooms.A.geometry!.walls[0].length)) fail(`wall A is ${rooms.A.geometry!.walls[0].length} m, not ${wall}`)
@@ -466,7 +457,6 @@ it(`${RUNS} random orders of edits, leaving, opening again and saves`, async () 
   for (let seed = FIRST; seed < FIRST + RUNS; seed++) {
     try { await run(seed) } catch (e) { watch = () => {}; failed.push((e as Error).message); cleanup(); await tick(60_000) }
   }
-  if (import.meta.env.VITE_ROOM_ALL) console.log(`straight: ${straightLost}`)
   if (import.meta.env.VITE_ROOM_ALL) for (const f of failed) console.log(import.meta.env.VITE_ROOM_ALL === '2' ? `${f}\n` : f.split('\n')[0])
   expect(failed.length, `${failed.length} of ${RUNS} failed. The first:\n${failed[0]}`).toBe(0)
 }, 60_000 + RUNS * 5000)

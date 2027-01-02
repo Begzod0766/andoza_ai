@@ -592,8 +592,7 @@ export function promptSceneFromStore(
       onCeiling: f.onCeiling,
       ...(f.tabletop ? { onTable: true } : {}),
       colorOverrides: f.colorOverrides,
-      lengthCm: f.lengthCm,
-      ...(isMade(user) ? { made: true } : {}),
+      ...(isMade(user) ? { made: true } : { lengthCm: f.lengthCm }),
     }
   })
   return {

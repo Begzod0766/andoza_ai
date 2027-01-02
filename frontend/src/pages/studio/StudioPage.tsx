@@ -163,7 +163,7 @@ export default function StudioPage() {
   /** When the last edit was made (ms): a draft is cleared only up to the edit a save carried. */
   const lastEditAtRef = lastRoomEditAt;
   /** The page is closing (pagehide / hidden): the save goes as a keepalive request. */
-  const leavingRef = useRef(false);
+  const leavingRef = useMemo(() => ({ current: false }), [roomId]);
   /** Rooms this page opened that were deleted elsewhere (2026-11-19): never saved again, and never made again. */
   const deletedRef = useRef(new Set<string | undefined>());
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -299,7 +299,7 @@ export default function StudioPage() {
 
   /** A save already running — a second caller waits for it rather than
    *  starting another, and the autosave never overlaps one. */
-  const inFlight = useRef<Promise<boolean> | null>(null);
+  const inFlight = useMemo(() => ({ current: null as Promise<boolean> | null }), [roomId]);
   /** `updated_at` of the server copy the store last took or wrote, so the
    *  same copy fetched again is not loaded over the store (which would clear
    *  the undo history for nothing). Outlives the page: back from the estimate (#359). */
@@ -321,7 +321,7 @@ export default function StudioPage() {
   /** The store holds this room, in the copy this page knows. */
   const here = () => useRoomStore.getState().roomId === roomId && !loadedAtRef.replaced;
   /** The page is off the screen; what it began may still be on its way. */
-  const leftRef = useRef(false);
+  const leftRef = useMemo(() => ({ current: false }), [roomId]);
   /** The room on the page by now: what began for another one may end after the switch. */
   const shownRef = useRef(roomId);
   shownRef.current = roomId;
@@ -468,7 +468,7 @@ export default function StudioPage() {
       keepDraftRef.current();
       // A failed save must never be silent: it stays on screen, with a retry,
       // until a save succeeds — the autosave keeps trying by itself.
-      setSaveStatus(isOfflineError(err) ? 'offline' : 'error');
+      if (!leftRef.current) setSaveStatus(isOfflineError(err) ? 'offline' : 'error');
       return false;
     }
   }
@@ -486,7 +486,8 @@ export default function StudioPage() {
       { editedAt: lastEditAtRef.current ||= Date.now(), apartmentId: s.apartmentId, roomType: s.roomType, leftOut: leftOutOf(s.designState, loadedAtRef.missing), sent: readRoomDraft(uid, roomId)?.sent ?? loadedAtRef.sent, ...opts },
     );
   }
-  const keepDraftRef = useRef(keepDraft);
+  // A direct history hop keeps this page mounted. Its cleanup must still use the room being left.
+  const keepDraftRef = useMemo(() => ({ current: keepDraft }), [roomId]);
   keepDraftRef.current = keepDraft;
 
   // ── Autosave ─────────────────────────────────────────────────────────────
@@ -494,7 +495,7 @@ export default function StudioPage() {
   // store dirty; the autosave saves once the edits have paused (lib/autosave),
   // again for anything edited meanwhile, and tries again by itself after a
   // failure. Leaving the page, or hiding the tab, saves at once.
-  const saveNowRef = useRef(saveNow);
+  const saveNowRef = useMemo(() => ({ current: saveNow }), [roomId]);
   saveNowRef.current = saveNow;
   // Made and torn down inside ONE effect: React runs every effect twice on
   // mount in development (StrictMode), and an autosave made outside and
@@ -516,7 +517,7 @@ export default function StudioPage() {
       keepDraftRef.current();
     };
     const unsubscribe = useRoomStore.subscribe((st, prev) => {
-      if (st.isDirty && roomContentChanged(prev, st)) {
+      if (st.roomId === roomId && st.isDirty && roomContentChanged(prev, st)) {
         // One after another, even in the same millisecond: a save tells by it which edits it carried.
         lastEditAtRef.current = Math.max(Date.now(), lastEditAtRef.current + 1);
         autosave.changed();
@@ -548,7 +549,7 @@ export default function StudioPage() {
       autosave.dispose();
       if (autosaveRef.current === autosave) autosaveRef.current = null;
     };
-  }, []);
+  }, [roomId]);
   useEffect(() => showRoomOpen(roomId), [roomId]); // after the autosave: its last save begins as the page is left
   // Left with its saves on the way, and opened again: if they fail, the page left shows it to nobody. Only this
   // page's room: with another one loading, the store still holds the edits of the room left.

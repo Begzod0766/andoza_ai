@@ -7,19 +7,20 @@ import { MARGIN, WALL_GAP, type ClearZone, type Rect } from '@/lib/aiDesignLayou
 import { ceilingElevationMm, hungDrawnPose, isOnCeiling } from '@/lib/furnitureMount'
 import type { FurnitureRole } from '@/lib/furnitureRole'
 import { MADE_PLAN_ROLE } from '@/lib/madePiece'
+import type { PlacedModel } from '@/lib/madePlaced'
 import { isMade } from '@/lib/userShelf'
 import { useRoomStore } from '@/store/roomStore'
 import type { PlacedFurniture, RoomGeometry } from '@/store/types'
 
-/** An own model: metres as made, the kind it is filed under, if any, its role when its name does not say it, and
+/** An own model: as lib/madePlaced has it, the kind it is filed under, if any, its role when its name does not say it, and
  *  `empty` for one made on /mebel that has nothing to show now: it is nowhere (lib/shownFurniture). */
-export interface OwnModel { w: number; d: number; h: number; category?: string; role?: FurnitureRole; empty?: true }
+export interface OwnModel extends PlacedModel { category?: string; role?: FurnitureRole; empty?: true }
 export type OwnModels = ReadonlyMap<string, OwnModel>
 
 /** The models on the user's shelf, by id. */
 export function shelfModels(): OwnModels {
   const { userFurniture, emptyMade } = useRoomStore.getState()
-  const shelf = userFurniture.map((e): [string, OwnModel] => [e.id, { ...e.sizeM, category: e.category, ...(isMade(e) ? { role: MADE_PLAN_ROLE } : {}) }])
+  const shelf = userFurniture.map((e): [string, OwnModel] => [e.id, { ...e.sizeM, category: e.category, ...(isMade(e) ? { role: MADE_PLAN_ROLE, made: e } : {}) }])
   return new Map([...shelf, ...emptyMade.map((id): [string, OwnModel] => [id, { w: 0, d: 0, h: 0, empty: true }])])
 }
 

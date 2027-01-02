@@ -1,7 +1,7 @@
 import { forwardRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { formatDecimal } from '@/lib/utils'
-import { fixtureDisplayName } from '@/lib/fixtureName'
+import { useFixtureName } from '@/hooks/useFixtureName'
 import { intlLocale } from '@/i18n'
 import type { OwnedStatus } from '@/lib/ownedItems'
 
@@ -30,6 +30,7 @@ export const FurnitureCard = forwardRef<HTMLDivElement, {
   onOwnedChoice?: (c: OwnedStatus) => void
 }>(function FurnitureCard({ name, widthM, depthM, priceUzs, estimated, priceIncomplete, onTurn, owned, onOwnedChoice }, ref) {
   const { t } = useTranslation()
+  const named = useFixtureName()
   return (
     <div
       ref={ref}
@@ -42,7 +43,7 @@ export const FurnitureCard = forwardRef<HTMLDivElement, {
       }}
     >
       <p style={{ margin: 0, fontSize: 13, fontWeight: 700, color: '#111827' }}>
-        {fixtureDisplayName(name, t)}
+        {named(name)}
         {owned && (
           <span className="ml-1.5 inline-block rounded-full bg-emerald-100 px-2 py-0.5 align-middle text-[10px] font-bold text-emerald-700">
             {t('studio.scan_review.owned')}

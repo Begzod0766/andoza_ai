@@ -25,10 +25,12 @@ function outlineMaterial(thickness: number): THREE.ShaderMaterial {
     vertexShader: `
       uniform float uThickness;
       void main() {
-        // Along the normal, in object space: a uniform push, so the line keeps
-        // its width round a chair leg as well as round a sofa.
-        vec3 pushed = position + normal * uThickness;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(pushed, 1.0);
+        // Apply a metric offset after every nested GLB transform. The inverse
+        // transpose keeps the normal perpendicular under non-uniform scaling.
+        vec4 view = modelViewMatrix * vec4(position, 1.0);
+        vec3 n = normalMatrix * normal;
+        view.xyz += n * (uThickness / max(length(n), 1e-8));
+        gl_Position = projectionMatrix * view;
       }
     `,
     fragmentShader: `
@@ -52,7 +54,7 @@ export function SelectionOutline({ object, scale, position, rotationY, rootAt }:
   rootAt?: [number, number, number]
 }) {
   const { hull, material } = useMemo(() => {
-    const material = outlineMaterial(OUTLINE_M / (scale || 1))
+    const material = outlineMaterial(OUTLINE_M)
     // clone() shares geometry — only the scene-graph nodes are new, and the
     // material is replaced per node, so the model itself is untouched.
     const hull = object.clone(true)
@@ -67,7 +69,7 @@ export function SelectionOutline({ object, scale, position, rotationY, rootAt }:
       mesh.raycast = () => {}
     })
     return { hull, material }
-  }, [object, scale])
+  }, [object])
 
   useEffect(() => () => { material.dispose() }, [material])
 

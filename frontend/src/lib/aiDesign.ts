@@ -12,9 +12,11 @@ import { storageFront, type Piece } from '@/lib/furnitureGroups'
 import { fixtureFloor, type Fixtures } from './spaceObstacles'
 import { layoutFurniture } from '@/lib/furnitureLayout'
 import { WARDROBE_NAME, inferRole, isRole, type FurnitureRole } from '@/lib/furnitureRole'
-import { isOffFloor } from '@/lib/furnitureMount'
+import { isHung, isOffFloor } from '@/lib/furnitureMount'
 import { overheadZone, ownRow, shelfModels, type LayoutRow, type OwnModels } from '@/lib/ownModels'
 import { namedPieces } from '@/lib/madePiece'
+import { madePlaced } from '@/lib/madePlaced'
+import { measuredFootprints } from '@/lib/measuredFootprints'
 import { shownFurniture } from '@/lib/shownFurniture'
 import { isHidden, ownedStatus } from '@/lib/ownedItems'
 import { catalogRoomType } from '@/lib/roomType'
@@ -258,11 +260,12 @@ const LOW_HUNG_M = 0.4
  *
  * `own` is the user's own models, which the catalog does not know: without it, one standing in the room is
  * taken for a small table, and the design's pieces are put into it. Under what hangs on a wall or from the
- * ceiling, whosever it is, there goes only what stays below its bottom edge (`overheadZone`).
+ * ceiling, whosever it is, there goes only what stays below its bottom edge (`overheadZone`). `drawn` is how high
+ * the pieces of the open room were drawn, for those on a wall whose height the catalog does not have.
  */
 export function designRoomState(
   prev: RoomDesign, geometry: RoomGeometry, plan: AiDesignPlan, parts: DesignParts, catalog: CatalogFurniture[], roomType?: string,
-  ceilingMm?: number, fixtures: Fixtures = {}, own: OwnModels = new Map(),
+  ceilingMm?: number, fixtures: Fixtures = {}, own: OwnModels = new Map(), drawn: ReadonlyMap<string, { h?: number }> = new Map(),
 ): RoomDesign & { applied: AppliedCounts } {
   const applied: AppliedCounts = { walls: false, floor: false, lights: 0, furniture: 0, skipped: 0, dropped: [], placed: [], swapped: [], placedLights: [], droppedLights: [], ownLightsKept: [] }
   let designState = prev.designState
@@ -341,23 +344,26 @@ export function designRoomState(
   const byId = new Map(catalog.map((c) => [c.id, c]))
   const emptyMade = [...own].flatMap(([id, m]) => (m.empty ? [id] : []))
   /** What stands in the room of a list of its pieces. */
-  const here = (list: PlacedFurniture[]) => shownFurniture({ furniture: list, emptyMade }).filter((f) => !isHidden(f))
+  const here = (list: PlacedFurniture[]) => madePlaced(shownFurniture({ furniture: list, emptyMade }), (id) => own.get(id)).filter((f) => !isHidden(f))
   const itemOf = (f: PlacedFurniture): LayoutRow => byId.get(f.furniture_id) ?? ownRow(f, own.get(f.furniture_id))
   function footprint(f: PlacedFurniture, item = itemOf(f)): Rect {
-    const size = sizeOf(item, ceilingMm)
+    const size = sizeOf(item, own.get(f.furniture_id)?.made ? undefined : ceilingMm)
     const k = f.scaleOverride ?? 1
     return { x: f.x / 1000, z: f.y / 1000, w: f.lengthCm ? f.lengthCm / 100 : size.w * k, d: size.d * k, rotation: f.rotation }
   }
   /** What is over the floor, on a wall or the ceiling: in nobody's way but the tall ones'. */
-  const aloft = new Set<PlacedFurniture>()
+  const aloft = new Set<string>()
   const overhead: ClearZone[] = []
   for (const f of here(furniture)) {
     if (!isOffFloor(f)) continue
     const item = itemOf(f)
-    const h = own.get(f.furniture_id)?.h ?? (item.height_cm ?? 0) / 100
-    const zone = overheadZone(f, footprint(f, item), h && h * ceilingFitScale(1, h, ceilingMm ?? 0) * (f.scaleOverride ?? 1), geometry, ceilingMm)
+    const model = own.get(f.furniture_id)
+    const h = model?.h ?? (item.height_cm ?? 0) / 100
+    // A shop's piece of no known height is as high as it was drawn, if it was: the ceiling may have pushed it down its wall.
+    const high = h ? h * (model?.made ? 1 : ceilingFitScale(1, h, ceilingMm ?? 0)) * (f.scaleOverride ?? 1) : isHung(f) ? drawn.get(f.id)?.h ?? 0 : 0
+    const zone = overheadZone(f, footprint(f, item), high, geometry, ceilingMm)
     if (zone && zone.sillM < LOW_HUNG_M) continue
-    aloft.add(f)
+    aloft.add(f.id)
     if (zone) overhead.push(zone)
   }
   const model = overhead.length ? { ...bare, clear: [...bare.clear, ...overhead] } : bare
@@ -374,7 +380,7 @@ export function designRoomState(
     }))
     const underlay = [...blocked]
     const taken: Rect[] = standing.flatMap((f) => {
-      if (aloft.has(f)) return []
+      if (aloft.has(f.id)) return []
       const item = itemOf(f)
       const rect = footprint(f, item)
       const role = roleOf({ id: f.furniture_id, name: f.name ?? '' }, item)
@@ -435,7 +441,7 @@ export function designRoomState(
     const ownOnCeiling = lights.filter((l) => { const m = lightType(l.type).mount; return m !== 'wall' && m !== 'floor' })
     // A rug lies under things, and a piece that hangs is above them (but for a low one): a lamp may stand there.
     const sofas: Rect[] = []
-    const solid: Rect[] = here(furniture).filter((f) => !aloft.has(f)).flatMap((f) => {
+    const solid: Rect[] = here(furniture).filter((f) => !aloft.has(f.id)).flatMap((f) => {
       const item = itemOf(f)
       if ((item.placement === 'devor' && !isOffFloor(f)) || RUG_CATEGORY.test(item.category) || (item.role ?? inferRole(item.category, item.name_uz)) === 'rug') return []
       const rect = footprint(f, item)
@@ -503,7 +509,7 @@ export function applyDesignPlan(
   const store = useRoomStore.getState()
   const prev: RoomDesign = { designState: store.designState, furniture: store.furniture, lights: store.lights, surfaces: store.surfaces }
   const geometry = flat ? withFlatOpenings(store.geometry, flat.roomId, flat.rooms, store.layoutPos) : store.geometry
-  const { applied, ...next } = designRoomState(prev, geometry, plan, parts, catalog, roomType, store.ceilingHeight, store, shelfModels())
+  const { applied, ...next } = designRoomState(prev, geometry, plan, parts, catalog, roomType, store.ceilingHeight, store, shelfModels(), measuredFootprints)
   const changed = next.designState !== prev.designState || (next.surfaces ?? prev.surfaces) !== prev.surfaces
     || !sameItems(next.furniture, prev.furniture) || !sameItems(next.lights, prev.lights)
   // A fixture the design placed brings its drain and water points (spec 2026-11-08), in the same update.

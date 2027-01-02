@@ -21,6 +21,14 @@ export function onFloor(f: PlacedFurniture): PlacedFurniture {
   return { ...rest, x, y, rotation }
 }
 
+/** Where a thing stands on its table, in the room. */
+export function onTable(f: PlacedFurniture, table: PlacedFurniture): PlacedFurniture {
+  const { dx = 0, dy = 0 } = f.tabletop ?? {}
+  const c = Math.cos(table.rotation)
+  const s = Math.sin(table.rotation)
+  return { ...f, x: table.x + dx * c + dy * s, y: table.y - dx * s + dy * c, rotation: table.rotation }
+}
+
 /** Keep the saved world pose in sync for the floor plan, AI and the 3D viewer. */
 export function followTables(pieces: PlacedFurniture[]): PlacedFurniture[] {
   if (!pieces.some(f => f.tabletop)) return pieces
@@ -28,10 +36,6 @@ export function followTables(pieces: PlacedFurniture[]): PlacedFurniture[] {
     const link = f.tabletop
     if (!link) return f
     const table = pieces.find(p => p.id === link.id && !isHidden(p))
-    if (!table) return onFloor(f)
-    const { dx = 0, dy = 0 } = link
-    const c = Math.cos(table.rotation)
-    const s = Math.sin(table.rotation)
-    return { ...f, x: table.x + dx * c + dy * s, y: table.y - dx * s + dy * c, rotation: table.rotation }
+    return table ? onTable(f, table) : onFloor(f)
   })
 }
