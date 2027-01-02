@@ -1,5 +1,6 @@
 import { create } from 'zustand'
-import { createJSONStorage, persist } from 'zustand/middleware'
+import { persist } from 'zustand/middleware'
+import { KEPT_KEY, keptDraft } from './keptDraft'
 import { useStoreWithEqualityFn } from 'zustand/traditional'
 import { temporal, type TemporalState } from 'zundo'
 import { shallow } from 'zustand/shallow'
@@ -142,13 +143,6 @@ function leadingThrottle<Args extends unknown[]>(fn: (...args: Args) => void, ms
 // still land as two separate undo steps.
 export const UNDO_COALESCE_MS = 400
 
-/**
- * What this tab wrote to the device last. Every set() ends in a write, those of what is not kept too (a
- * model's file that has come, the hour of the sun), and the tabs of a browser share one place: a tab with
- * nothing new to keep must not put its old copy over what another has written since.
- */
-let lastKept: string | null = null
-
 // ─── Store ────────────────────────────────────────────────────────────────────
 
 export const useRoomStore = create<RoomStore>()(
@@ -180,24 +174,8 @@ export const useRoomStore = create<RoomStore>()(
       },
     ),
     {
-      name: 'andoza-ai-room-draft',
-      // Local drafts are best-effort. Storage quota or private-mode restrictions
-      // must not interrupt room hydration or the independent server autosave.
-      storage: createJSONStorage(() => ({
-        getItem(key) {
-          try { return localStorage.getItem(key) } catch { return null }
-        },
-        setItem(key, value) {
-          try {
-            if (value === lastKept && localStorage.getItem(key) !== null) return
-            localStorage.setItem(key, value)
-            lastKept = value
-          } catch { /* in-memory only */ }
-        },
-        removeItem(key) {
-          try { localStorage.removeItem(key) } catch { /* storage unavailable */ }
-        },
-      })),
+      name: KEPT_KEY,
+      storage: keptDraft,
       version: 3,
       partialize: (state) => ({
         draftId: state.draftId,

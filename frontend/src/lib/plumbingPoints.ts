@@ -3,6 +3,7 @@ import { inferRole, type FurnitureRole } from '@/lib/furnitureRole'
 import type { CatalogFurniture } from '@/lib/api'
 import { roomModel, WALL_GAP, type WallInfo } from '@/lib/aiDesignLayout'
 import { wallWalk } from '@/lib/plumbingRuns'
+import { namedPieces, type Shelf } from '@/lib/madePiece'
 
 type FixtureRole = 'bathtub' | 'sink' | 'toilet' | 'shower' | 'bidet'
 type Need = { kind: PlumbingKind; heightMm: number; diameterMm: 50 | 110 | 20 }
@@ -85,4 +86,11 @@ export function withFixturePoints(
     return fixturePoints(f, role, sizeM, geometry)
   })
   return [...plumbing.filter((p) => !p.fixtureId), ...owned]
+}
+
+/** The same for the store's open room with `furniture` in it: a piece made on /mebel brings none, whatever it is called. */
+export function roomFixturePoints(
+  s: Shelf & { plumbing: PlumbingPoint[]; catalogFurniture: CatalogFurniture[]; geometry: RoomGeometry }, furniture: PlacedFurniture[], geometry = s.geometry,
+): PlumbingPoint[] {
+  return withFixturePoints(s.plumbing, namedPieces(s, furniture), s.catalogFurniture, geometry)
 }

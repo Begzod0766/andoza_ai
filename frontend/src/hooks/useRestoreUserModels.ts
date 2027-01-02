@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useAuthStore } from '@/store/authStore'
 import { useRoomStore } from '@/store/roomStore'
+import { withOtherTabs } from '@/store/keptDraft'
 import { getModelFromDb, saveModelToDb, arrayBufferToBlobUrl } from '@/lib/modelDb'
 import { listUserModels } from '@/lib/api'
 import { refreshMade } from '@/lib/refreshMade'
@@ -64,10 +65,11 @@ export function useRestoreUserModels() {
     if (!userId) return
     const s = useRoomStore.getState()
     const mine = s.shelfOwner === null || s.shelfOwner === userId
-    const shelf = mine ? s.userFurniture : []
-    const emptyMade = mine ? s.emptyMade : []
-    if (!rows) { s.setShelf({ userFurniture: shelf, emptyMade, shelfOwner: userId }); return }
-    const merged = mergeShelf(shelf, rows, emptyMade)
+    const shelf = withOtherTabs(mine
+      ? { userFurniture: s.userFurniture, emptyMade: s.emptyMade, shelfOwner: userId }
+      : { userFurniture: [], emptyMade: [], shelfOwner: userId })
+    if (!rows) { s.setShelf(shelf); return }
+    const merged = mergeShelf(shelf.userFurniture, rows, shelf.emptyMade)
     s.setShelf({ userFurniture: merged.shelf, emptyMade: merged.empty, shelfOwner: userId })
     if (merged.stale.length > 0) void refreshMade(merged.stale)
   }, [userId, shelfOwner, rows, dataUpdatedAt])

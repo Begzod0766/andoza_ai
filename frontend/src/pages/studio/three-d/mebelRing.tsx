@@ -2,7 +2,7 @@
  * «Mebel» on the floor and wall rings (spec 2026-12-02, mebel pol va devor halqasida): the floor offers
  * the pieces that stand on the floor (`placement = 'pol'`), the wall the ones that hang (`'devor'`), from
  * the same source as the corner menu's Mebel. The room's own models straight away, then «Boshqa xonalar»
- * and «Yuklanganlar», so the ring goes one level deep, not two. A room of no known kind, or one with no
+ * and «Yuklanganlar» («Yasaganlarim» before it: the pieces made on /mebel), so the ring goes one level deep, not two. A room of no known kind, or one with no
  * pieces of its own (a bathroom), gets the rooms, as the corner menu does; a level holding one group
  * alone is left out (QA #456 6e).
  *
@@ -11,7 +11,7 @@
  * piece is; a ceiling lamp (`'shift'`) in the ceiling ring's «Chiroq», beside the studio's own fixtures
  * (`ceilingLampItems`), hung from where the ceiling was tapped.
  */
-import { BedDouble, Bath, ChefHat, DoorOpen, Sofa, Store, Upload, Home, SlidersHorizontal } from 'lucide-react'
+import { BedDouble, Bath, ChefHat, DoorOpen, Hammer, Sofa, Store, Upload, Home, SlidersHorizontal } from 'lucide-react'
 import { distinctTags } from '@/lib/catalogLabels'
 import i18n from '@/i18n'
 import type { RadialItem } from '@/components/studio/SurfaceRadialMenu'
@@ -22,6 +22,7 @@ import { FurnitureSymbol } from '@/lib/catalogIcons'
 import { catalogLamps, fitsCatalogRoom, isHallwayPiece, mebelForRoom } from '@/lib/furnitureRoomFit'
 import { catalogRoomType } from '@/lib/roomType'
 import { catalogPick, uploadPick, type MebelPick } from '@/features/studio/placeAt'
+import { isMade } from '@/lib/userShelf'
 
 /** The catalog's rooms, in the corner menu's order, with its keys and labels. */
 const ROOMS = [
@@ -67,13 +68,15 @@ function catalogItems(pieces: readonly CatalogFurniture[], room: string, onPick:
   }))
 }
 
-/** A user's uploads marked for `placement`, as ring buttons. */
+/** A user's own models (uploads, or the pieces made on /mebel) marked for `placement`, as ring buttons. */
 function uploadItems(uploads: readonly UserFurnitureEntry[], placement: FurniturePlacement, onPick: (pick: MebelPick) => void): RadialItem[] {
-  return uploads
-    .filter((e) => (e.placement ?? 'pol') === placement)
-    .map((e) => ({
+  const offered = uploads.filter((e) => (e.placement ?? 'pol') === placement)
+  // Made pieces carry their project's name, and projects are often all called «Oshxona».
+  const tags = distinctTags(offered.map((e) => ({ name: e.name, footprint_w: e.sizeM.w * 100, footprint_d: e.sizeM.d * 100 })), (e) => e.name)
+  return offered.map((e, i) => ({
       key: `mebel:user:${e.id}`,
       label: e.name,
+      ...(isMade(e) && tags[i] ? { tag: tags[i] } : {}),
       icon: <FurnitureSymbol emoji={e.emoji} size={20} strokeWidth={1.8} />,
       ...(e.thumbnailUrl ? { fill: <img src={e.thumbnailUrl} alt="" draggable={false} className="absolute inset-0 w-full h-full object-contain" /> } : {}),
       closesMenu: true,
@@ -126,8 +129,10 @@ export function mebelRingItems(placement: Exclude<FurniturePlacement, 'shift'>, 
     .filter((r) => r.room !== skip)
     .flatMap((r) => group(r.key, i18n.t(r.label), r.Icon, models(r.room)))
 
-  const uploads = uploadItems(ctx.uploads, placement, ctx.onPick)
+  const own3d = (made: boolean) => uploadItems(ctx.uploads.filter((e) => isMade(e) === made), placement, ctx.onPick)
+  const uploads = own3d(false)
   const uploadGroup = group('mebel:uploads', i18n.t('studio.radial.uploads'), Upload, uploads)
+  const madeGroup = group('mebel:made', i18n.t('studio.radial.made'), Hammer, own3d(true))
 
   const panel: RadialItem[] = ctx.panel
     ? [{ key: 'mebel:panel', label: i18n.t('studio.radial.panel_mebel'), icon: icon(SlidersHorizontal), closesMenu: true, onSelect: ctx.panel }]
@@ -138,8 +143,8 @@ export function mebelRingItems(placement: Exclude<FurniturePlacement, 'shift'>, 
   // A room of no known kind, or one the catalog has no pieces for (a bathroom, QA #456 6e), gets the
   // rooms themselves: «Boshqa xonalar» would be the only thing to open.
   const items = ownModels.length
-    ? [...ownModels, ...lamps, ...group('mebel:others', i18n.t('studio.radial.other_rooms'), Home, roomGroups(own)), ...uploadGroup, ...(ctx.panels ?? []), ...panel]
-    : [...roomGroups(own), ...lamps, ...uploadGroup, ...(ctx.panels ?? []), ...panel]
+    ? [...ownModels, ...lamps, ...group('mebel:others', i18n.t('studio.radial.other_rooms'), Home, roomGroups(own)), ...madeGroup, ...uploadGroup, ...(ctx.panels ?? []), ...panel]
+    : [...roomGroups(own), ...lamps, ...madeGroup, ...uploadGroup, ...(ctx.panels ?? []), ...panel]
   // One room's group and nothing beside it opens on what it holds: a tap that only leads to one more
   // tap. «Yuklanganlar» stays a level of its own — it says where the model came from.
   return items.length === 1 && items[0].key.startsWith('room:') && items[0].children?.length ? items[0].children : items

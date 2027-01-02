@@ -13,6 +13,12 @@ describe('keepContentInPlace', () => {
     expect(r.furniture![0]).toMatchObject({ x: 750, y: -500 })
   })
 
+  it('what stands on a table: its own place on the floor too, where it is put when it comes off', () => {
+    const r = keepContentInPlace({ furniture: [{ id: 'l', furniture_id: 'x', x: 1000, y: -500, rotation: 0, elevationMm: 720, tabletop: { id: 't', x: 1700, y: 800, rotation: 1, dx: 10 } }] },
+      { dx: 0.25, dz: -1 }, { W: 4, D: 3 }, { W: 4.5, D: 5 })
+    expect(r.furniture![0]).toEqual({ id: 'l', furniture_id: 'x', x: 750, y: 500, rotation: 0, elevationMm: 720, tabletop: { id: 't', x: 1450, y: 1800, rotation: 1, dx: 10 } })
+  })
+
   it('lights: from the room\'s left/back edge (origin − half its size)', () => {
     // Room grew 500 east: origin +250, half-width +250 — the left edge is
     // where it was, so a light measured from it stays as it was.

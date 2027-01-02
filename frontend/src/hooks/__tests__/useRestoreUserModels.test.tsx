@@ -253,6 +253,33 @@ describe('another tab of this browser, which keeps its work in the same place', 
     workIsKept(['a', 'part'])
   })
 
+  it('nor by a return that does: what is new here is added to what was done there', async () => {
+    server.u1 = [row('a')]
+    signIn('u1')
+    mount()
+    mount()
+    await settle()
+    workThere()
+    server.u1 = [made('m', { name: 'Shkaf' }), row('a')]
+    await focus()
+    workIsKept(['a', 'part', 'm'])
+    expect(ids()).toEqual(['a', 'part', 'm']) // and the part is on the shelf here too
+  })
+
+  it('nor by a new version of a made piece', async () => {
+    files = (url) => new Response(`glTF ${url}`)
+    server.u1 = [made('m', { url: 'https://files/m-1.glb' })]
+    signIn('u1')
+    mount()
+    mount()
+    await settle()
+    workThere()
+    server.u1 = [made('m', { version: 2, size_w_m: 2, url: 'https://files/m-2.glb' })]
+    await focus()
+    workIsKept(['m', 'part'])
+    expect(kept().userFurniture[0]).toMatchObject({ version: 2, blobId: 'm:v2', sizeM: { w: 2 } })
+  })
+
   it('what is done here after that is kept all the same', async () => {
     server.u1 = [row('a')]
     signIn('u1')

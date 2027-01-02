@@ -44,6 +44,30 @@ describe('wallItemClashes', () => {
   })
 })
 
+describe('a kitchen sink in the cabinets that carry it', () => {
+  const SET = { id: 'set', name_uz: 'Oshxona garnituri', category: 'oshxona', placement: 'pol', footprint_w: 180, footprint_d: 56, height_cm: 72, glb_url: 'x', room_type: 'oshxona' } as never
+  const ROW = { id: 'row', name: 'Pastki qator', emoji: '', blobId: 'row', modelPath: 'x', scale: 1, sizeM: { w: 1.8, d: 0.56, h: 0.72 }, mebelPart: 'floor', hasBase: true, version: 1 }
+  const at = (furniture_id: string) => ({ ...couchAt(1250), id: 'a', furniture_id })
+  const touches = (kind?: 'kitchen_sink') => {
+    useRoomStore.setState({ washers: [{ id: 'm', wallId: 'A', positionMm: 1250, ...(kind ? { kind } : {}) }] })
+    return wallItemClashes(st())
+  }
+
+  it("does not touch them, a shop's set or a row made on /mebel; a washing machine there does", () => {
+    for (const [id, name] of [['set', 'Oshxona garnituri'], ['row', 'Pastki qator']]) {
+      useRoomStore.setState({ furniture: [at(id)], catalogFurniture: [SET], userFurniture: [ROW as never] })
+      expect([touches('kitchen_sink'), touches()]).toEqual([{}, { m: [name] }])
+    }
+  })
+
+  it('touches what is no kitchen row: a made piece with no cabinet on the floor, a couch', () => {
+    useRoomStore.setState({ furniture: [at('row')], userFurniture: [{ ...ROW, hasBase: false } as never] })
+    expect(touches('kitchen_sink')).toEqual({ m: ['Pastki qator'] })
+    useRoomStore.setState({ furniture: [couchAt(1250)] })
+    expect(touches('kitchen_sink')).toEqual({ m: ["Uch o'rinli divan"] })
+  })
+})
+
 describe('a shop fixture with no height (mobile QA 2026-11-18, #298)', () => {
   it('a toilet whose row has no height_cm, standing in the machine: the machine names it', () => {
     // The shop's "Unitaz" (56 × 70, no height): read as 0 m tall, it touched nothing at any height.

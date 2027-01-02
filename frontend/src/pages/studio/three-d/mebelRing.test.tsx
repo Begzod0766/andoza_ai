@@ -4,8 +4,9 @@
 import { describe, it, expect } from 'vitest'
 import i18n from '@/i18n'
 import type { CatalogFurniture } from '@/lib/api'
-import { ceilingLampItems, ceilingMebelButton, ceilingMebelPieces, mebelRingItems } from './mebelRing'
+import { ceilingLampItems, ceilingMebelButton, ceilingMebelPieces, mebelRingHasPieces, mebelRingItems } from './mebelRing'
 import type { MebelPick } from '@/features/studio/placeAt'
+import type { UserFurnitureEntry } from '@/store/types'
 
 const row = (id: string, room_type: string, category = 'divan', name_uz = 'Divan') =>
   ({ id, name_uz, category, room_type, store_id: null, store_name: null, placement: 'pol', price_uzs: null, glb_url: 'x.glb', thumbnail_url: null, footprint_w: 100, footprint_d: 50 }) as CatalogFurniture
@@ -169,5 +170,49 @@ describe('the ceiling ring\'s «Mebel» (island hood, 2026-12-06)', () => {
     expect(picks).toHaveLength(1)
     expect(picks[0].placement).toBe('shift')
     expect(ceilingMebelButton({ catalog: [lamp, sofa], roomType: 'oshxona', onPick: () => {} })).toEqual([])
+  })
+})
+
+describe('the pieces made on /mebel: «Yasaganlarim»', () => {
+  const own = (id: string, name: string, over: Partial<UserFurnitureEntry> = {}): UserFurnitureEntry =>
+    ({ id, name, emoji: '📦', blobId: id, modelPath: '', scale: 1, sizeM: { w: 1.8, d: 0.56, h: 0.72 }, hasTextures: false, ...over })
+  const floor = (id: string, name: string, over: Partial<UserFurnitureEntry> = {}) => own(id, name, { mebelPart: 'floor', placement: 'pol', category: 'shkaf', ...over })
+  const wall = (id: string, name: string, over: Partial<UserFurnitureEntry> = {}) => own(id, name, { mebelPart: 'wall', placement: 'devor', category: 'shkaf', ...over })
+  const upload = own('u', 'Yuklangan model')
+  const ring = (placement: 'pol' | 'devor', uploads: UserFurnitureEntry[], picks: MebelPick[] = []) =>
+    mebelRingItems(placement, { catalog: [row('a', 'yotoqxona')], uploads, roomType: 'mehmonxona', onPick: (p) => picks.push(p) })
+  const group = (items: ReturnType<typeof ring>, key: string) => items.find((i) => i.key === key)
+
+  it('the floor ring has those that stand, the wall ring those that hang', () => {
+    const all = [floor('f', 'Oshxona · pastki qator'), wall('w', 'Oshxona · tepa qator'), upload]
+    const onFloor = group(ring('pol', all), 'mebel:made')
+    expect([onFloor?.label, onFloor?.children!.map((c) => c.label)]).toEqual(['Yasaganlarim', ['Oshxona · pastki qator']])
+    expect(group(ring('devor', all), 'mebel:made')?.children!.map((c) => c.label)).toEqual(['Oshxona · tepa qator'])
+    expect(group(ring('pol', all), 'mebel:uploads')?.children!.map((c) => c.label)).toEqual(['Yuklangan model'])
+    expect(group(ring('devor', all), 'mebel:uploads')).toBeUndefined()
+  })
+
+  it('picking one places it', () => {
+    const picks: MebelPick[] = []
+    group(ring('devor', [wall('w', 'Tepa qator')], picks), 'mebel:made')!.children![0].onSelect()
+    expect(picks).toMatchObject([{ furnitureId: 'w', placement: 'devor', sizeM: { w: 1.8, d: 0.56 } }])
+  })
+
+  it('with none there is no such group, and the ring is as it was', () => {
+    expect(group(ring('pol', [upload]), 'mebel:made')).toBeUndefined()
+    expect(ring('pol', [upload]).map((i) => i.key)).toEqual(['room:yotoqxona', 'mebel:uploads'])
+  })
+
+  it('one alone is enough for the ring to have something to place', () => {
+    const has = (uploads: UserFurnitureEntry[]) => mebelRingHasPieces('pol', { catalog: [], uploads })
+    expect([has([floor('f', 'Shkaf')]), has([wall('w', 'Shkaf')]), has([])]).toEqual([true, false, false])
+  })
+
+  it('two of one name are told apart by their size', () => {
+    const two = [floor('1', 'Oshxona'), floor('2', 'Oshxona', { sizeM: { w: 2.4, d: 0.56, h: 0.72 } }), floor('3', 'Shkaf')]
+    expect(group(ring('pol', two), 'mebel:made')!.children!.map((c) => c.tag)).toEqual(['180×56', '240×56', undefined])
+    // Uploads are as they were.
+    const uploads = two.map(({ mebelPart: _made, ...e }) => e)
+    expect(group(ring('pol', uploads), 'mebel:uploads')!.children!.map((c) => c.tag)).toEqual([undefined, undefined, undefined])
   })
 })

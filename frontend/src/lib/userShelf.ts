@@ -14,7 +14,7 @@ import type { UserFurnitureEntry } from '@/store/types'
 export const USER_MODELS_KEY = ['user-models'] as const
 
 /** Made on /mebel, whether or not its project is still there. */
-export const isMade = (e: { mebelPart?: string } | undefined): boolean => !!e?.mebelPart
+export const isMade = (e: object | undefined): boolean => !!(e as { mebelPart?: string } | undefined)?.mebelPart
 
 export const madeVersion = (row: UserModelOut): number => row.version ?? 1
 

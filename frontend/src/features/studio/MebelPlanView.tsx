@@ -16,8 +16,8 @@ import { useCallback, useRef, useState } from 'react'
 import { formatDecimal } from '@/lib/utils'
 import { placedSizeM, sizeLabelM } from './placedSize'
 import { useTranslation } from 'react-i18next'
-import { useRoomStore } from '@/store/roomStore'
-import type { PlacedFurniture, WallElement } from '@/store/roomStore'
+import { useShownFurniture } from '@/hooks/useShownFurniture'
+import { useRoomStore, type PlacedFurniture, type WallElement } from '@/store/roomStore'
 import { resolveElementPositions } from '@/lib/wallPositions'
 import { hullBounds, type Hull } from '@/lib/modelFootprint'
 import { DEFAULT_WINDOW_STYLE, mullionCount, resolveWindowStyle } from '@/lib/windowStyles'
@@ -220,7 +220,7 @@ export function MebelPlanView() {
   const addElement = keepingOutline(useRoomStore((s) => s.addElement))
   const updateElement = keepingOutline(useRoomStore((s) => s.updateElement))
   const removeElement = keepingOutline(useRoomStore((s) => s.removeElement))
-  const furniture = useRoomStore((s) => s.furniture)
+  const furniture = useShownFurniture()
   const userFurniture = useRoomStore((s) => s.userFurniture)
   const catalogFurniture = useRoomStore((s) => s.catalogFurniture)
   const moveFurniture = useRoomStore((s) => s.moveFurniture)
@@ -325,7 +325,7 @@ export function MebelPlanView() {
 
   /** Everything except `skipId`, as footprints to keep clear of. */
   function furObstacles(skipId: string): Obstacle[] {
-    return furnitureObstacles(furniture, skipId, catalogFurniture)
+    return furnitureObstacles(furniture, skipId, catalogFurniture, userFurniture)
       .map((f) => ({
         at: { x: f.x + W / 2, z: f.y + Dp / 2 },
         box: { ...furExtents(f), rotation: f.rotation },

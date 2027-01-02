@@ -1,9 +1,12 @@
 import { useMemo } from 'react'
+import { useShownFurniture } from '@/hooks/useShownFurniture'
+import { shownFurniture } from '@/lib/shownFurniture'
 import { useRoomStore } from '@/store/roomStore'
 import { fixtureClearances, fixtureOverlaps, type ClearanceWarning } from '@/lib/fixtureClearance'
 import { furnitureFitWarnings, type FitWarning } from '@/lib/furnitureFit'
 import { placedFurnitureBoxes, placementGeometry } from '@/features/studio/nextFurnitureSpot'
 import { boilerSpot, hatchBlockers, railSpans, wetSpans } from '@/lib/bathroomBoxes'
+import { namedPieces } from '@/lib/madePiece'
 import { roomRiser } from '@/lib/plumbingRuns'
 
 type State = ReturnType<typeof useRoomStore.getState>
@@ -29,7 +32,7 @@ export function roomFitWarnings(s: State): FitWarning[] {
 
 /** The same, kept up to date with the room. */
 export function useFurnitureFitWarnings(): FitWarning[] {
-  const furniture = useRoomStore((s) => s.furniture)
+  const furniture = useShownFurniture()
   const geometry = useRoomStore((s) => s.geometry)
   const catalog = useRoomStore((s) => s.catalogFurniture)
   const user = useRoomStore((s) => s.userFurniture)
@@ -50,7 +53,7 @@ export function roomFixtureOverlaps(s: State): Array<[string, string]> {
 
 /** The same, kept up to date with the room. */
 export function useFixtureOverlaps(): Array<[string, string]> {
-  const furniture = useRoomStore((s) => s.furniture)
+  const furniture = useShownFurniture()
   const catalog = useRoomStore((s) => s.catalogFurniture)
   const user = useRoomStore((s) => s.userFurniture)
   const ceiling = useRoomStore((s) => s.ceilingHeight)
@@ -60,7 +63,7 @@ export function useFixtureOverlaps(): Array<[string, string]> {
 
 /** The same, kept up to date with the room. */
 export function useFixtureClearances(): ClearanceWarning[] {
-  const furniture = useRoomStore((s) => s.furniture)
+  const furniture = useShownFurniture()
   const geometry = useRoomStore((s) => s.geometry)
   const catalog = useRoomStore((s) => s.catalogFurniture)
   const user = useRoomStore((s) => s.userFurniture)
@@ -71,7 +74,7 @@ export function useFixtureClearances(): ClearanceWarning[] {
 
 /** The same for the hatch, kept up to date with the room. */
 export function useHatchBlockers(): string[] {
-  const furniture = useRoomStore((s) => s.furniture)
+  const furniture = useShownFurniture()
   const geometry = useRoomStore((s) => s.geometry)
   const catalog = useRoomStore((s) => s.catalogFurniture)
   const user = useRoomStore((s) => s.userFurniture)
@@ -83,14 +86,14 @@ export function useHatchBlockers(): string[] {
 /** Where the water heater hangs (2026-11-18): by the riser if it can, else the nearest free wall; null when
  * no wall takes it. The 3D draws it here and the panel warns when it is null. */
 export function roomBoilerSpot(s: State) {
-  const blocked = [...wetSpans(s.furniture, s.catalogFurniture, s.geometry), ...railSpans(s.towelRails)]
+  const blocked = [...wetSpans(namedPieces(s, shownFurniture(s)), s.catalogFurniture, s.geometry), ...railSpans(s.towelRails)]
   return boilerSpot(s.geometry, roomRiser(s.geometry, s.plumbingRiser), s.ceilingHeight, blocked)
 }
 
 /** Whether the water heater is in the estimate but no wall takes it, kept up to date with the room. */
 export function useBoilerHomeless(): boolean {
   const on = useRoomStore((s) => s.designState.waterHeater === true)
-  const furniture = useRoomStore((s) => s.furniture)
+  const furniture = useShownFurniture()
   const geometry = useRoomStore((s) => s.geometry)
   const catalog = useRoomStore((s) => s.catalogFurniture)
   const rails = useRoomStore((s) => s.towelRails)

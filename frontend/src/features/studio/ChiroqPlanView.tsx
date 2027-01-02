@@ -15,6 +15,7 @@ import { useRef, useState, useCallback } from 'react'
 import { formatDecimal } from '@/lib/utils'
 import { useTranslation } from 'react-i18next'
 import { nanoid } from 'nanoid'
+import { useShownFurniture } from '@/hooks/useShownFurniture'
 import { useRoomStore } from '@/store/roomStore'
 import type { PlacedLight, PlacedFurniture } from '@/store/roomStore'
 import { resolveElementPositions } from '@/lib/wallPositions'
@@ -66,7 +67,7 @@ export function ChiroqPlanView({
 }) {
   const { t } = useTranslation()
   const geometry = useRoomStore((s) => s.geometry)
-  const furniture = useRoomStore((s) => s.furniture)
+  const furniture = useShownFurniture()
   const userFurniture = useRoomStore((s) => s.userFurniture)
   const lights = useRoomStore((s) => s.lights)
   const addLight = useRoomStore((s) => s.addLight)

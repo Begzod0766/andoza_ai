@@ -46,6 +46,17 @@ describe('clipRoom', () => {
     expect(r.content.centre.x).toBeCloseTo(-0.5)
   })
 
+  it('what stands on a table there keeps its own place on the floor with the room', () => {
+    // x 1 … 2 goes, so the middle moves 0.5 m to the left; the floor place at x 1.7 was in the part cut off.
+    const lamp = { id: 'l', furniture_id: 'x', x: 0, y: 0, rotation: 0, elevationMm: 720, tabletop: { id: 't', x: -1000, y: 400, rotation: 0 } }
+    const r = clipRoom(room({}, { furniture: [lamp, { ...lamp, tabletop: { ...lamp.tabletop, x: 1700 } }] }), { x0: 1, x1: 3, z0: -2, z1: 2 })
+    if (r.kind !== 'cut') throw new Error(r.kind)
+    const [kept, moved] = r.content.furniture!
+    expect(kept).toMatchObject({ x: 500, y: 0, tabletop: { id: 't', x: -500, y: 400 } })
+    expect(moved.tabletop!.x).toBeLessThan(1500)
+    expect(moved.tabletop!.x).toBeGreaterThan(1000)
+  })
+
   it('refuses to split a room in two, or to leave a hole', () => {
     expect(clipRoom(room(), { x0: -0.5, x1: 0.5, z0: -2, z1: 2 })).toMatchObject({ kind: 'refused', reason: 'split' })
     expect(clipRoom(room(), { x0: -0.5, x1: 0.5, z0: -0.5, z1: 0.5 })).toMatchObject({ kind: 'refused', reason: 'hole' })

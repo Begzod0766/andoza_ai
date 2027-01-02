@@ -3,6 +3,8 @@ import { useState } from "react";
 import { isHidden, ownedStatus } from "@/lib/ownedItems";
 import { nanoid } from "nanoid";
 import { useTranslation } from "react-i18next";
+import { useNamedFurniture } from "@/hooks/useShownFurniture";
+import { isMade } from "@/lib/userShelf";
 import { useRoomStore } from "@/store/roomStore";
 import { inferRole, ROLE_GROUP } from "@/lib/furnitureRole";
 import { fitsCatalogRoom } from "@/lib/furnitureRoomFit";
@@ -32,7 +34,7 @@ export function PlumbingFixtures({ children, optional = false, title = true }: {
   title?: boolean;
 }) {
   const { t } = useTranslation();
-  const furniture = useRoomStore((s) => s.furniture);
+  const furniture = useNamedFurniture();
   const catalog = useRoomStore((s) => s.catalogFurniture);
   const userFurniture = useRoomStore((s) => s.userFurniture);
   const placeFurniture = useRoomStore((s) => s.placeFurniture);
@@ -58,7 +60,7 @@ export function PlumbingFixtures({ children, optional = false, title = true }: {
       sizeM: { w: (c.footprint_w ?? 0) / 100, d: (c.footprint_d ?? 0) / 100 },
       heightM: c.height_cm ? c.height_cm / 100 : undefined,
     })),
-    ...userFurniture.filter((e) => isPlumbing(e.category, e.name)).map((e) => ({
+    ...userFurniture.filter((e) => !isMade(e) && isPlumbing(e.category, e.name)).map((e) => ({
       id: e.id, name: e.name, estimated: false, category: e.category as string | undefined, priceUzs: e.priceUzs, thumbnailUrl: undefined as string | undefined,
       sizeM: e.sizeM, heightM: undefined as number | undefined,
     })),

@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { nanoid } from "nanoid";
 import { useTranslation } from "react-i18next";
+import { useNamedFurniture } from "@/hooks/useShownFurniture";
 import { useRoomStore } from "@/store/roomStore";
 import type { PlumbingKind, PlumbingPoint } from "@/store/roomStore";
 import { inferRole } from "@/lib/furnitureRole";
@@ -83,7 +84,7 @@ export function SantexnikaSection({ part, bathroom = false }: {
   const washingMachines = washers.filter((m) => !isDishwasher(m) && !isKitchenSink(m));
   /** The last "add a rail" found no wall with room for one. */
   const [noRailRoom, setNoRailRoom] = useState(false);
-  const furniture = useRoomStore((s) => s.furniture);
+  const furniture = useNamedFurniture();
   const catalog = useRoomStore((s) => s.catalogFurniture);
   const plumbing = useRoomStore((s) => s.plumbing);
   const geometry = useRoomStore((s) => s.geometry);

@@ -1,4 +1,5 @@
 import { useTranslation } from "react-i18next";
+import { useNamedFurniture, useShownFurniture } from "@/hooks/useShownFurniture";
 import { useRoomStore } from "@/store/roomStore";
 import { useRoomKind, useRoomStages } from "@/features/studio/useStageView";
 import { furnitureStage, hiddenAt, type HiddenKind } from "@/lib/stageView";
@@ -15,7 +16,8 @@ export function StageBanner({ compact = false }: { compact?: boolean }) {
   const { t } = useTranslation();
   const view = useRoomStore((s) => s.viewStage);
   const setViewStage = useRoomStore((s) => s.setViewStage);
-  const furniture = useRoomStore((s) => s.furniture);
+  const furniture = useShownFurniture();
+  const named = useNamedFurniture();
   const catalog = useRoomStore((s) => s.catalogFurniture);
   const electricals = useRoomStore((s) => s.electricals.length);
   const lights = useRoomStore((s) => s.lights.length);
@@ -25,7 +27,7 @@ export function StageBanner({ compact = false }: { compact?: boolean }) {
   if (view === "full") return null;
 
   const byId = new Map(catalog.map((c) => [c.id, c]));
-  const fixtures = furniture.filter((f) => {
+  const fixtures = named.filter((f) => {
     const row = byId.get(f.furniture_id);
     return furnitureStage(row?.name_uz ?? f.name ?? f.furniture_id, row?.category, roomKind) === "jihozlar";
   }).length;
