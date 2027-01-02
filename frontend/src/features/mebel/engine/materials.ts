@@ -69,8 +69,38 @@ function readThree(three: string[]): { t: number; size: Size } | null {
   return { t: rest[0], size: { length: l, width: w } }
 }
 
-/** What a sheet's name says: "16x2070x2800", "2800Х2070Х3мм", "2750мм x 1830мм x 16мм", or "16 мм 2750x1830". */
+const X = String.raw`\s*[xхXХ×*]\s*`
+/** Two sides with a space between the thousands: "2 440 × 1 220". Both, or it is the end of an article number: "ST9 2 440x1220". */
+const SPACED = new RegExp(String.raw`(?<!\d)([1-5])\s(\d{3})(?:${MM})?${X}([1-5])\s(\d{3})(?!\d)`, 'gi')
+/** Two or three numbers with a sign between them, each with its unit if it has one. "5,03 м2" is no length. */
+const WITH_UNIT = NUM + String.raw`(?:\s*(мм|mm|м|m)(?=${X}\d|[^\p{L}\p{N}]|$))?`
+const CHAIN = new RegExp(`${WITH_UNIT}(?:${X}${WITH_UNIT}){1,2}`, 'giu')
+
+/** The sides of a sheet as most names write them, in whole millimetres: 2,44 × 1,22 м and 2 440 × 1 220 are 2440 x 1220. */
+function inMillimetres(name: string): string {
+  const whole = name.replace(SPACED, (all, a: string, b: string, c: string, d: string, at: number) =>
+    afterLetter(name, Object.assign([all] as RegExpMatchArray, { index: at })) ? all : `${a}${b} x ${c}${d}`)
+  return whole.replace(CHAIN, (all) => {
+    const sides = [...all.matchAll(new RegExp(WITH_UNIT, 'giu'))].map(([, v, unit]) => ({ v, unit: unit?.toLowerCase() }))
+    const inMetres = (unit: string | undefined) => unit === 'м' || unit === 'm'
+    if (!sides.some((s) => inMetres(s.unit))) return all
+    // the unit may stand after the last side only; a whole number without one is the thickness
+    const metres = sides.filter(({ v, unit }) => (inMetres(unit) || (!unit && /[.,]/.test(v))) && value(v) >= 0.9 && value(v) <= 6)
+    if (metres.length > 2) return all // which of the three is the thickness cannot be told
+    return sides.map((s) => (metres.includes(s) ? String(Math.round(value(s.v) * 1000)) : s.v + (s.unit ?? ''))).join(' x ')
+  })
+}
+
+/** What a sheet's name says, its sides in millimetres or, if that gives no size, as inMillimetres has them. */
 function readSheet(name: string): { thickness: number | null; size: Size } {
+  const read = readMillimetres(name)
+  if (read.size) return read
+  const again = readMillimetres(inMillimetres(name))
+  return again.size ? again : read
+}
+
+/** "16x2070x2800", "2800Х2070Х3мм", "2750мм x 1830мм x 16мм", or "16 мм 2750x1830"; also 2,75х1,83х16. */
+function readMillimetres(name: string): { thickness: number | null; size: Size } {
   const m = name.match(SHEET)
   const three = m && readThree(m.slice(1, 4))
   if (three) return { thickness: onlyOne(name, { t: three.t, from: [m] }, isSheetMade), size: three.size }

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { computeProject, EMPTY_PRICE_BOOK, sheetSize, thicknessOfBand, thicknessOfSheet, validateProject } from '../index'
 import { bandThickness, sheetThickness } from '../materials'
-import { DEFAULTS, newCabinet, newProject } from '../model'
+import { DEFAULTS, newCabinet, newFreePart, newProject } from '../model'
 import type { FurnitureProject, Part } from '../model'
 
 type Catalog = Record<string, { name: string; price: number }>
@@ -86,6 +86,38 @@ describe('reading a catalogue name', () => {
   ])('sheet %s', (name, t, size) => {
     expect(sheetThickness(name)).toBe(t)
     expect(sheetSize(name)).toEqual(size)
+  })
+
+  // Finding 6 of 2027-01-02: these gave no size, and the parts were laid out on the sheet of the settings
+  const sheet2440 = { length: 2440, width: 1220 }
+  it.each([
+    ['LDSP 18 mm 2,44 × 1,22 m', 18, sheet2440], ['ЛДСП 18 мм 2,44 × 1,22 м', 18, sheet2440], ['ЛДСП 18 ММ 2.44Х1.22 М', 18, sheet2440],
+    ['ЛДСП 2,44м х 1,22м, 18 мм', 18, sheet2440], ['ЛДСП 2,44мх1,22мх18мм', 18, sheet2440], ['LDSP 2,44 x 1,22 m x 18 mm', 18, sheet2440],
+    ['ХДФ 2,5 мм х 2,8 м х 2,07 м', 2.5, { length: 2800, width: 2070 }], ['ЛДСП 18,0 х 2,44 м х 1,22 м', 18, sheet2440], ['ЛДСП 16 мм 3 м х 1,83 м.', 16, { length: 3000, width: 1830 }],
+    ['LDSP 18 mm 2 440 × 1 220 mm', 18, sheet2440], ['ЛДСП 18 мм 2 440 × 1 220 мм', 18, sheet2440], ['ЛДСП 18 мм 2\u00a0440х1\u00a0220', 18, sheet2440],
+    ['ЛДСП 2 440 мм х 1 220 мм х 18 мм', 18, sheet2440], ['ЛДСП 18х2 440х1 220', 18, sheet2440], ['МДФ 16 x 2 800 x 2 070 mm', 16, { length: 2800, width: 2070 }],
+    // the end of a side is no thickness
+    ['ЛДСП 18 мм 2 440 × 1 020 мм', 18, { length: 2440, width: 1020 }],
+    ['ЛДСП 16/18 мм 2,44 × 1,22 м', null, sheet2440],
+    // a size in millimetres is read first, as ever
+    ['ЛДСП 16 мм 2,44 × 1,22 м, лист 2800x2070', 16, { length: 2800, width: 2070 }],
+  ])('sheet %s: metres with their unit, or a space between the thousands', (name, t, size) => {
+    expect(sheetThickness(name)).toBe(t)
+    expect(sheetSize(name)).toEqual(size)
+    expect(sheetSize(`${name} · Mebel Market 24`)).toEqual(size)
+  })
+
+  it.each([
+    // an article number with a space in it
+    ['ЛДСП H 1 145 ST10 16 мм', 16], ['ЛДСП U 2 440 16 мм', 16], ['ЛДСП арт. 12 800 × 2 070 16 мм', 16], ['ЛДСП 02 440 × 1 220 16 мм', 16], ['ЛДСП W1 220 × 2 440 16 мм', 16],
+    ['ЛДСП 2 440 × 300 16 мм', 16], ['ЛДСП 8 622 × 1 220 16 мм', 16], ['ЛДСП 3 025 1 220 16 мм', 16],
+    // an area, a length, no side of a sheet
+    ['ЛДСП 16 мм 2,75 х 1,83 = 5,03 м2', 16], ['ЛДСП 16 мм 2,75х1,83 м2', 16], ['ЛДСП 16 мм 2,75х1,83 м²', 16], ['ЛДСП 16 мм 0,3 х 50 м', 16], ['ЛДСП 16 мм 2,8 м', 16],
+    // which of the three is the thickness cannot be told
+    ['ХДФ 2,5х2,8х2,07 м', null],
+  ])('sheet %s: no size', (name, t) => {
+    expect(sheetThickness(name)).toBe(t)
+    expect(sheetSize(name)).toBeNull()
   })
 
   // the shop's own names, as in the seeded catalogue
@@ -209,6 +241,16 @@ describe('HDF thickness', () => {
 })
 
 describe('each board on its own sheet', () => {
+  it.each(['LDSP 2440×1220×18 mm', 'LDSP 18 mm 2,44 × 1,22 m', 'LDSP 18 mm 2 440 × 1 220 mm'])('a part of 2500 mm does not fit on %s, and it says so', (name) => {
+    const p = newProject('x')
+    p.defaults.board = { materialId: 'b', thickness: 18 }
+    p.cabinets = []
+    p.freeParts = [{ ...newFreePart('F1'), material: 'board', length: 2500, width: 500 }]
+    const r = run(p, { b: { name, price: 1 } })
+    expect(r.nesting.map((n) => [n.sheet, n.unplaced.length])).toEqual([[{ length: 2440, width: 1220 }, 1]])
+    expect(r.warnings.map((w) => w.code)).toContain('part_exceeds_sheet')
+  })
+
   const shop: Catalog = { h: { name: 'ХДФ лакированная 2500х2070х3мм', price: 1 }, b: { name: 'ЛДСП 18x1830x2750', price: 1 } }
 
   it('takes the sheet from the catalogue name, so no part lies past its edge', () => {
