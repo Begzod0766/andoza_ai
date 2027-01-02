@@ -161,18 +161,97 @@ describe('a shop product in the room, sold still or since withdrawn', () => {
     ({ ...SOFA, id, name_uz, category, room_type: null, footprint_w, footprint_d, height_cm, ...over }) as CatalogFurniture
   const CHANDELIER = goods('lamp', 'Qandil', 'lampa', [70, 70, 60], { placement: 'shift' })
 
-  it.each<[string, Partial<PlacedFurniture>]>([
-    ['on a wall', { wallId: '0', elevationMm: 1400 }],
-    ['on a wall, low', { wallId: '0', elevationMm: 500 }],
-  ])('%s: laid out round as one that stands there', (_how, over) => {
-    for (const sold of [[], [goods('shop', 'Devor javoni', 'shkaf', [90, 30, 60], { placement: 'devor' })]]) {
-      const where = (own: PlacedFurniture) => {
-        const next = designRoomState({ ...EMPTY, furniture: [own] }, ROOM, { ...PLAN, ...LAMP }, ALL_PARTS, [SOFA, ...sold], 'mehmonxona', 2700, {}, SIZES)
-        const sofa = sofaIn(next.furniture)
-        return [sofa && [sofa.x, sofa.y, sofa.rotation], next.lights.map((l) => [l.xMm, l.zMm])]
-      }
-      for (const own of ON_WALLS) expect(where(shop({ ...own, ...over }))).toEqual(where(shop(own)))
+  /** One on a wall that is sold, one with no height in the catalog, one of the app's own, and a withdrawn one. */
+  const ON_WALL: Array<[string, CatalogFurniture[]]> = [
+    ['sold', [goods('shop', 'Devor javoni', 'shkaf', [90, 30, 60], { placement: 'devor', store_id: 'x' })]],
+    ['sold, no height', [goods('shop', 'Oyna', 'dekor', [90, 5, 0], { placement: 'devor', store_id: 'x', height_cm: null })]],
+    ["the app's own", [goods('shop', 'Oyna', 'dekor', [90, 5, 60], { placement: 'devor' })]],
+    ['withdrawn', []],
+  ]
+
+  it.each(ON_WALL)('on a wall, %s: it takes no floor, unless it hangs low', (_how, sold) => {
+    const where = (list: PlacedFurniture[], shops = sold) => {
+      const next = designRoomState({ ...EMPTY, furniture: list }, ROOM, { ...PLAN, ...LAMP }, ALL_PARTS, [SOFA, ...shops], 'mehmonxona', 2700, {}, SIZES)
+      const sofa = sofaIn(next.furniture)
+      return [sofa && [sofa.x, sofa.y, sofa.rotation], next.lights.map((l) => [l.xMm, l.zMm])]
     }
+    const bare = where([]), standing = (own: PlacedFurniture) => where([shop(own)], sold.map((g) => ({ ...g, placement: 'pol' })))
+    for (const own of [...ON_WALLS, row(1320, -1650, 0)]) { // the last one is where the floor lamp goes
+      const at = (elevationMm: number) => where([shop({ ...own, wallId: '0', elevationMm })])
+      expect(at(1700)).toEqual(bare) // over the floor lamp too, which is 1.65 m
+      expect(at(300)).toEqual(standing(own))
+    }
+    expect(ON_WALLS.some((own) => JSON.stringify(standing(own)[0]) !== JSON.stringify(bare[0]))).toBe(true)
+    expect(standing(row(1320, -1650, 0))[1]).not.toEqual(bare[1])
+  })
+
+  it.each(ON_WALL)('on a wall, %s: nothing that reaches up to it stands under it', (_how, sold) => {
+    const wide = sold.map((g) => ({ ...g, footprint_w: 400 })), scale = sold.length ? {} : { scaleOverride: 4.4 } // as wide as the wall
+    const WALLS = [row(0, -1700, 0), row(2200, 0, -Math.PI / 2), row(0, 1700, Math.PI), row(-2200, 0, Math.PI / 2)]
+    const under = (height_cm: number) => WALLS.map((own, wall) => {
+      const ward = goods('ward', 'Kiyim shkafi', 'shkaf', [180, 60, height_cm])
+      const next = designRoomState({ ...EMPTY, furniture: [shop({ ...own, ...scale, wallId: String(wall), elevationMm: 1500 })] }, ROOM,
+        { ...PLAN, furniture: [{ id: 'ward', name: 'Kiyim shkafi' }] }, ALL_PARTS, [ward, ...wide], 'mehmonxona', 2700)
+      const at = next.furniture.find((f) => f.furniture_id === 'ward')
+      return !!at && overlaps(rectOf(at, { w: 1.8, d: 0.6 }), rectOf(own, { w: 3.9, d: 0.6 }), 0)
+    })
+    expect(under(230)).toEqual([false, false, false, false])
+    expect(under(145)).toContain(true)
+  })
+
+  // A mirror over the head of it took the floor there, as the chandelier did: the design left out the bed.
+  it.each(ON_WALL)("on a wall, %s: the bed stands where it would with none there", (_how, sold) => {
+    const set = [goods('bed', 'Karavot', 'karavot', [160, 205, 100]), goods('ns', 'Tumbochka', 'boshqa', [45, 40, 50])]
+    for (const [w, d] of [[3000, 2600], [3600, 3200], [4200, 3600]]) {
+      const room = { walls: [w, d, w, d].map((length, i) => ({ id: String(i), length, elements: [] })), vertices: [[0, 0], [w, 0], [w, d], [0, d]] } as unknown as RoomGeometry
+      const plan = { ...PLAN, furniture: set.map((g) => ({ id: g.id, name: g.name_uz })) }
+      const where = (list: PlacedFurniture[]) => {
+        const next = designRoomState({ ...EMPTY, furniture: list }, room, plan, ALL_PARTS, [...set, ...sold], 'yotoqxona', 2700)
+        return [next.applied.dropped, next.applied.missingBed, next.furniture.slice(list.length).map((f) => [f.furniture_id, f.x, f.y, f.rotation])]
+      }
+      const none = where([])
+      expect(none[2]).toContainEqual(expect.arrayContaining(['bed']))
+      for (const [wall, x, y, rotation] of [['0', 0, -d / 2, 0], ['1', w / 2, 0, -Math.PI / 2], ['2', 0, d / 2, Math.PI], ['3', -w / 2, 0, Math.PI / 2]] as const) {
+        expect(where([{ id: 'mine', furniture_id: 'shop', name: 'Oyna', x, y, rotation, wallId: wall, elevationMm: 1200 }])).toEqual(none)
+      }
+    }
+  })
+
+  describe('a kitchen, where the table is placed before the set', () => {
+    const SET = goods('kit', 'Oshxona garnituri', 'oshxona', [240, 60, 220])
+    const KITCHEN = [SET, goods('fr', 'Muzlatgich', 'boshqa', [60, 65, 185]), goods('din', 'Ovqat stoli', 'stol', [120, 75, 75]), goods('ch', 'Stul', 'stul', [45, 50, 90])]
+    const kitchen = (w: number, d: number, door: [number, number], window: [number, number]) => ({
+      walls: [w, d, w, d].map((length, i) => ({ id: 'ABCD'[i], length, elements: [
+        ...(door[0] === i ? [{ id: 'd', type: 'eshik', width: 800, height: 2050, sill_height: 0, position: door[1] }] : []),
+        ...(window[0] === i ? [{ id: 'w', type: 'deraza', width: 1400, height: 1400, sill_height: 900, position: window[1] }] : []),
+      ] })), vertices: [[0, 0], [w, 0], [w, d], [0, d]],
+    }) as unknown as RoomGeometry
+    const lay = (room: RoomGeometry, sold: CatalogFurniture[], list: PlacedFurniture[]) => {
+      const next = designRoomState({ ...EMPTY, furniture: list }, room, { ...PLAN, furniture: KITCHEN.map((g) => ({ id: g.id, name: g.name_uz })) }, ALL_PARTS, [...KITCHEN, ...sold], 'oshxona', 2700)
+      return { applied: next.applied, added: next.furniture.slice(list.length) }
+    }
+    const mirror = (x: number, y: number, rotation: number, wallId: string): PlacedFurniture => ({ id: 'mine', furniture_id: 'shop', name: 'Oyna', x, y, rotation, wallId, elevationMm: 1600 })
+
+    it.each(ON_WALL)('the set is not lost to what hangs on the wall it would go to, %s', (_how, sold) => {
+      const room = kitchen(4000, 2700, [0, 436], [3, 1150]), on = mirror(1990, 536, -Math.PI / 2, 'B')
+      const none = lay(room, sold, []), { added, applied } = lay(room, sold, [on])
+      const ids = (list: PlacedFurniture[]) => list.map((f) => f.furniture_id).sort()
+      expect(none.added.find((f) => f.furniture_id === 'kit')!.x).toBeGreaterThan(1600) // on that wall
+      expect(ids(added)).toEqual(ids(none.added))
+      expect([applied.furniture, applied.skipped, applied.dropped]).toEqual([none.applied.furniture, none.applied.skipped, none.applied.dropped])
+      const rect = (f: PlacedFurniture) => { const c = KITCHEN.find((g) => g.id === f.furniture_id)!; return rectOf(f, { w: c.footprint_w! / 100, d: c.footprint_d! / 100 }) }
+      const set = added.find((f) => f.furniture_id === 'kit')!
+      expect(overlaps(rect(set), rectOf(on, { w: 0.9, d: 0.7 }), 0)).toBe(false)
+      // Nothing else is put into it or before its doors.
+      for (const f of added) if (f !== set) expect([f.furniture_id, [rect(set), storageFront(rect(set))].some((r) => overlaps(rect(f), r, 0))]).toEqual([f.furniture_id, false])
+    })
+
+    it('a set the table leaves no wall with nothing hung there is left out as ever', () => {
+      const room = kitchen(4600, 2500, [3, 1231], [0, 2510])
+      const none = lay(room, [], []), on = lay(room, ON_WALL[0][1], [mirror(-384, 1240, Math.PI, 'C')])
+      expect(none.added.map((f) => f.furniture_id)).not.toContain('kit')
+      expect(on.added.map((f) => [f.furniture_id, f.x, f.y])).toEqual(none.added.map((f) => [f.furniture_id, f.x, f.y]))
+    })
   })
 
   // The chandelier in the middle of a bedroom took the floor there: the design left out the bed and what stands beside it.
