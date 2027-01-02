@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from "react";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import { useWallFocusStore } from "@/store/wallFocusStore";
-import { CAMERA_SETTLE_MAX_MS, cameraDistance, cameraOffClean, settleMs, type CameraPose } from "@/lib/tourCamera";
+import { pendingCameraPose, CAMERA_SETTLE_MAX_MS, cameraDistance, cameraOffClean, settleMs, type CameraPose } from "@/lib/tourCamera";
 import type { StudioTourStepId } from "@/lib/studioTour";
 
 type Vec3 = [number, number, number];
@@ -85,7 +85,7 @@ export function useTourCamera({
     const first = !t.begun;
     if (!t.begun) {
       t.begun = true;
-      t.startPose = controls ? poseOf(controls) : null;
+      t.startPose = pendingCameraPose.get(controlsRef) ?? (controls ? poseOf(controls) : null);
       t.startFocus = live.current.focusedRoomId;
       useWallFocusStore.getState().reset();
       if (live.current.focusedRoomId === null) {

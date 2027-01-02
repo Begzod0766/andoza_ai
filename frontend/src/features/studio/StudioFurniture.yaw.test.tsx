@@ -182,6 +182,9 @@ describe('a model turned by its yaw', () => {
     expect(yaw.rotation.y).toBeCloseTo(Math.PI / 2)
     // The selection cage turns with the model, yaw and all.
     expect(outline).not.toBeNull()
+    const shader = outline!.material as THREE.ShaderMaterial
+    expect(shader.uniforms.uThickness.value).toBeCloseTo(0.012)
+    expect(shader.vertexShader).toContain('normalMatrix * normal')
     scene().updateMatrixWorld(true)
     expect(outline!.matrixWorld.toArray().map((v) => +v.toFixed(6)))
       .toEqual(mesh.matrixWorld.toArray().map((v) => +v.toFixed(6)))
@@ -278,6 +281,9 @@ describe('a model whose origin is off its footprint', () => {
     expect(c.x).toBeCloseTo(1.2, 6)
     expect(c.z).toBeCloseTo(-0.4, 6)
     expect(outline).not.toBeNull()
+    const shader = outline!.material as THREE.ShaderMaterial
+    expect(shader.uniforms.uThickness.value).toBeCloseTo(0.012)
+    expect(shader.vertexShader).toContain('normalMatrix * normal')
     scene().updateMatrixWorld(true)
     expect(outline!.matrixWorld.toArray().map((v) => +v.toFixed(6)))
       .toEqual(mesh.matrixWorld.toArray().map((v) => +v.toFixed(6)))
