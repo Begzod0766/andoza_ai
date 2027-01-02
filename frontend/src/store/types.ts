@@ -260,6 +260,17 @@ export interface UserFurnitureEntry {
    *  instance as PlacedFurniture.unitPriceUzs so the smeta/hisoblagich page
    *  can price a room's own uploaded furniture, not just the built-in catalog. */
   priceUzs?: number
+  // ── A piece made on /mebel (lib/userShelf isMade). All absent on an ordinary model. ──
+  /** The server's version of the file this entry holds. */
+  version?: number
+  /** Which half of its project the piece is. Set = a made piece; never decide by the name. */
+  mebelPart?: 'floor' | 'wall'
+  /** Absent once the project is deleted: the piece stays as it last was. */
+  mebelProjectId?: string
+  /** `priceUzs` leaves something out (a price not entered on /mebel). */
+  priceIncomplete?: boolean
+  /** Has floor cabinets. */
+  hasBase?: boolean
 }
 
 export type FloorType = 'parquet' | 'tile' | 'laminate' | 'concrete'

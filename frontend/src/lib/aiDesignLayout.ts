@@ -83,8 +83,9 @@ export interface Opening {
   to: number
 }
 
-/** The floor in front of an opening that must stay clear. */
-export interface ClearZone { kind: 'door' | 'window'; wallId: string; rect: Rect; sillM?: number }
+/** The floor in front of an opening that must stay clear. 'overhead' is the floor under something that hangs
+ *  there (lib/ownModels): only what stays below its bottom edge, `sillM`, may stand on it. */
+export interface ClearZone { kind: 'door' | 'window' | 'overhead'; wallId: string; rect: Rect; sillM?: number }
 
 export interface RoomModel {
   walls: WallInfo[]
@@ -288,9 +289,17 @@ function nearestFree(
 /** What a piece needs to be placed: its footprint and whether it would shut out a window. */
 export interface PieceSize { w: number; d: number; /** Tall or wall-hung: must not stand in front of a window. */ tall?: boolean }
 
-/** Does the footprint stand where an opening must stay clear? Windows only matter to tall pieces. */
+/** How high a low piece of unknown height is taken to be, metres: one taller reaches a window's sill. */
+const LOW_PIECE_M = 0.9
+
+/** Does something this tall stand under what hangs there, and reach it? */
+const reachesOverhead = (z: ClearZone, r: Rect, heightM: number) => heightM >= (z.sillM ?? 0) && overlaps(r, z.rect, 0)
+
+/** Does the footprint stand where an opening must stay clear? Windows only matter to tall pieces. Nor may it
+ *  reach what hangs over it, whatever the `rules`: the two would go through one another. */
 export function blocksOpening(r: Rect, tall: boolean, model: RoomModel, rules: { doors: boolean; windows: boolean }, heightM?: number): boolean {
   return model.clear.some((z) => {
+    if (z.kind === 'overhead') return reachesOverhead(z, r, heightM ?? (tall ? Infinity : LOW_PIECE_M))
     const reachesSill = heightM != null && z.sillM != null ? heightM >= z.sillM : tall
     return (z.kind === 'door' ? rules.doors : rules.windows && reachesSill) && overlaps(r, z.rect, 0)
   })
@@ -364,15 +373,15 @@ const LAMP_STEP = 0.3
 
 /**
  * Where a floor lamp meant for `at` (world metres) stands: where it is when that is inside the room,
- * clear of `furniture` and out of a door's swing, else the nearest such spot among the zone's other
+ * clear of `furniture`, out of a door's swing and under nothing that hangs as low as it is tall, else the nearest such spot among the zone's other
  * spots, the room's corners and points along its walls. Null when there is none (a narrow balcony
  * lined with its seats): the lamp is better left out than standing in a piece, a doorway or a wall.
  */
 export function floorLampSpot(
-  at: { x: number; z: number }, size: { w: number; d: number }, zone: string, model: RoomModel, furniture: Rect[], sofas: Rect[] = [],
+  at: { x: number; z: number }, size: { w: number; d: number; h?: number }, zone: string, model: RoomModel, furniture: Rect[], sofas: Rect[] = [],
 ): { x: number; z: number } | null {
   const probe = (x: number, z: number): Rect => ({ x, z, w: size.w, d: size.d, rotation: 0 })
-  const inOpening = (r: Rect) => model.clear.some((c) => overlaps(r, c.rect, 0))
+  const inOpening = (r: Rect) => model.clear.some((c) => (c.kind === 'overhead' ? reachesOverhead(c, r, size.h ?? Infinity) : overlaps(r, c.rect, 0)))
   const clear = (r: Rect) => model.inside(r) && !furniture.some((f) => overlaps(r, f, 0)) && !inOpening(r)
   // Try both armrests in sofa-local coordinates, preferring the requested side.
   // Include the projected half-width of the lamp even on diagonal walls.

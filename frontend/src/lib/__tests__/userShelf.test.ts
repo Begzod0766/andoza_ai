@@ -1,0 +1,149 @@
+import { describe, expect, it } from 'vitest'
+import type { UserModelOut } from '@/lib/api'
+import type { UserFurnitureEntry } from '@/store/types'
+import { isMade, mergeShelf } from '../userShelf'
+
+const row = (id: string, over: Partial<UserModelOut> = {}): UserModelOut => ({
+  id, name: `Model ${id}`, category: 'divan', placement: 'pol', price_uzs: 1_000_000, scale: 1,
+  size_w_m: 2, size_d_m: 0.9, size_h_m: 0.8, has_textures: true, url: `https://x/${id}.glb`,
+  thumbnail_url: null, content_type: 'model/gltf-binary', size_bytes: 10, created_at: '2027-01-01T00:00:00Z',
+  mebel_project_id: null, mebel_part: null, version: 1, is_empty: false, price_incomplete: false, has_base: false,
+  ...over,
+})
+const made = (id: string, over: Partial<UserModelOut> = {}) =>
+  row(id, { mebel_part: 'floor', mebel_project_id: 'p1', version: 3, has_base: true, ...over })
+const entry = (id: string, over: Partial<UserFurnitureEntry> = {}): UserFurnitureEntry => ({
+  id, name: `Entry ${id}`, emoji: '📦', blobId: id, modelPath: `blob:${id}`, scale: 1,
+  sizeM: { w: 1, d: 1, h: 1 }, hasTextures: false, ...over,
+})
+const madeEntry = (id: string, over: Partial<UserFurnitureEntry> = {}) => entry(id, {
+  name: `Model ${id}`, serverId: id, blobId: `${id}:v3`, version: 3, mebelPart: 'floor', mebelProjectId: 'p1',
+  priceUzs: 1_000_000, priceIncomplete: false, hasBase: true, ...over,
+})
+
+describe('an ordinary model', () => {
+  it('already linked, by its server id or its own id, is kept as it is', () => {
+    const a = entry('local-a', { serverId: 'a' }), b = entry('b')
+    const { shelf, empty, stale } = mergeShelf([a, b], [row('a'), row('b')])
+    expect(shelf).toHaveLength(2)
+    expect(shelf[0]).toBe(a)
+    expect(shelf[1]).toBe(b)
+    expect([empty, stale]).toEqual([[], []])
+  })
+
+  it('links up with the entry of the same name that lost its link', () => {
+    const lost = entry('local', { name: 'Divan' })
+    const { shelf } = mergeShelf([lost], [row('s1', { name: 'Divan' })])
+    expect(shelf).toEqual([{ ...lost, serverId: 's1', remoteUrl: 'https://x/s1.glb' }])
+  })
+
+  it('two rows of one name link to one entry only; the other is a model of its own', () => {
+    const { shelf } = mergeShelf([entry('local', { name: 'Divan' })], [row('s1', { name: 'Divan' }), row('s2', { name: 'Divan' })])
+    expect(shelf.map((e) => [e.id, e.serverId])).toEqual([['local', 's1'], ['s2', 's2']])
+  })
+
+  it('takes the twin an old double merge left off the shelf', () => {
+    const original = entry('local', { serverId: 's1' }), twin = entry('s1', { serverId: 's1' })
+    expect(mergeShelf([original, twin], [row('s1')]).shelf).toEqual([original])
+    expect(mergeShelf([twin, original], [row('s1')]).shelf).toEqual([original])
+  })
+
+  it('not seen before is added, its file to be fetched when needed', () => {
+    const { shelf } = mergeShelf([], [row('s1', { thumbnail_url: 'https://x/s1.jpg' })])
+    expect(shelf).toEqual([{
+      id: 's1', name: 'Model s1', emoji: '📦', blobId: 's1', modelPath: '', serverId: 's1', remoteUrl: 'https://x/s1.glb',
+      thumbnailUrl: 'https://x/s1.jpg', scale: 1, sizeM: { w: 2, d: 0.9, h: 0.8 }, hasTextures: true,
+      category: 'divan', placement: 'pol', priceUzs: 1_000_000,
+    }])
+    expect(isMade(shelf[0])).toBe(false)
+  })
+})
+
+describe('a made piece', () => {
+  it('that is empty is on no shelf', () => {
+    expect(mergeShelf([madeEntry('m')], [made('m', { is_empty: true, url: '', version: 4 })]))
+      .toEqual({ shelf: [], empty: ['m'], stale: [] })
+  })
+
+  it('not seen before is added with what it is made of, its file kept per version', () => {
+    const { shelf, empty, stale } = mergeShelf([], [made('m', { price_incomplete: true })])
+    expect(shelf).toHaveLength(1)
+    expect(shelf[0]).toMatchObject({
+      id: 'm', serverId: 'm', blobId: 'm:v3', modelPath: '', remoteUrl: 'https://x/m.glb', version: 3,
+      mebelPart: 'floor', mebelProjectId: 'p1', priceIncomplete: true, hasBase: true, sizeM: { w: 2, d: 0.9, h: 0.8 },
+    })
+    expect(isMade(shelf[0])).toBe(true)
+    expect([empty, stale]).toEqual([[], []])
+  })
+
+  it('of the same version takes the words of its row, and its file stays', () => {
+    const e = madeEntry('m')
+    const { shelf, stale } = mergeShelf([e], [made('m', {
+      name: 'Yangi nom', price_uzs: null, mebel_project_id: null, price_incomplete: true, has_base: false, url: 'https://x/other.glb',
+    })])
+    expect(shelf).toEqual([{
+      ...e, name: 'Yangi nom', priceUzs: undefined, mebelProjectId: undefined, priceIncomplete: true, hasBase: false,
+    }])
+    expect(stale).toEqual([])
+    expect(mergeShelf([e], [made('m')]).shelf[0]).toBe(e) // nothing new: the same entry
+  })
+
+  it('of another version is left as it is until its file is here', () => {
+    const e = madeEntry('m'), r = made('m', { version: 4, name: 'Yangi nom', size_w_m: 3 })
+    const { shelf, empty, stale } = mergeShelf([e], [r])
+    expect(shelf[0]).toBe(e)
+    expect(empty).toEqual([])
+    expect(stale).toEqual([r])
+  })
+
+  it('kept as an ordinary model by an app older than this is refreshed whole', () => {
+    const e = entry('m', { serverId: 'm' }), r = made('m')
+    expect(mergeShelf([e], [r])).toEqual({ shelf: [e], empty: [], stale: [r] })
+  })
+
+  it('the answer does not name is on no shelf', () => {
+    expect(mergeShelf([madeEntry('m')], [])).toEqual({ shelf: [], empty: ['m'], stale: [] })
+  })
+
+  it('named like a model still uploading does not link to it', () => {
+    const uploading = entry('local', { name: 'Oshxona' })
+    const { shelf } = mergeShelf([uploading], [made('m', { name: 'Oshxona' })])
+    expect(shelf[0]).toBe(uploading)
+    expect(shelf[1]).toMatchObject({ id: 'm', serverId: 'm', mebelPart: 'floor' })
+  })
+})
+
+describe('the whole shelf', () => {
+  const current = [
+    entry('part', { emoji: '🧩' }), madeEntry('m1'), entry('local', { serverId: 's1' }), entry('lost', { name: 'Divan' }),
+    madeEntry('gone'), madeEntry('m2'), entry('offline', { serverId: 'not-in-answer' }),
+  ]
+  const rows = [row('new'), row('s1'), row('s2', { name: 'Divan' }), made('m1', { price_uzs: 5 }), made('m2', { version: 9 }), made('m3', { is_empty: true, url: '' })]
+
+  it('keeps its order, and everything that is only here', () => {
+    const { shelf } = mergeShelf(current, rows)
+    expect(shelf.map((e) => e.id)).toEqual(['part', 'm1', 'local', 'lost', 'm2', 'offline', 'new'])
+    expect(shelf[0]).toBe(current[0])
+    expect(shelf[5]).toBe(current[6])
+  })
+
+  it('merged twice is as merged once', () => {
+    const once = mergeShelf(current, rows)
+    const twice = mergeShelf(once.shelf, rows, once.empty)
+    expect(twice).toEqual(once)
+    twice.shelf.forEach((e, i) => expect(e).toBe(once.shelf[i]))
+    expect(once.empty).toEqual(['m3', 'gone'])
+  })
+
+  it('forgets that a piece was empty once it has a file again', () => {
+    const { shelf, empty } = mergeShelf([], [made('m')], ['m', 'other'])
+    expect(shelf.map((e) => e.id)).toEqual(['m'])
+    expect(empty).toEqual(['other'])
+  })
+
+  it('leaves what it was given alone', () => {
+    const before = structuredClone({ current, rows })
+    mergeShelf(current, rows)
+    expect({ current, rows }).toEqual(before)
+  })
+})

@@ -1,17 +1,19 @@
-import { useEffect } from 'react'
+import { useEffect, useLayoutEffect } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { useAuthStore } from '@/store/authStore'
 import { useRoomStore } from '@/store/roomStore'
 import { getModelFromDb, saveModelToDb, arrayBufferToBlobUrl } from '@/lib/modelDb'
 import { listUserModels } from '@/lib/api'
-import type { FurnitureCategory, FurniturePlacement } from '@/lib/furnitureCatalog'
+import { refreshMade } from '@/lib/refreshMade'
+import { IMPORTED_FILE_MS, MADE_FILE_MS, readGlb } from '@/lib/readGlb'
+import { isMade, mergeShelf, USER_MODELS_KEY } from '@/lib/userShelf'
 
-// The hook is mounted more than once (StudioPage and DesignPanel), so the
-// once-only guards live at module scope, not in a ref — two instances racing
-// the same server merge is how the shelf once ended up with every model twice.
-let mergeStarted = false
+// The hook is mounted more than once (StudioPage and DesignPanel), so this guard lives at module
+// scope, not in a ref.
 const restoreInFlight = new Set<string>()
 
 /**
- * On startup, bring the user's imported models back to life.
+ * Keeps the user's own models on their shelf, and alive.
  *
  * Two restore paths, tried in order per entry:
  *  1. IndexedDB — the local copy saved at import time (blob URLs expire on
@@ -26,94 +28,73 @@ const restoreInFlight = new Set<string>()
  * renders it (placement, or the shelf's own 3D preview), which is when the
  * cost buys anything.
  *
- * Separately, the server list is merged in once per session: models imported
- * on another device (or before localStorage was cleared) reappear from their
- * server rows. A server row matching a local entry by name links up instead
- * of duplicating — that heals entries whose serverId link was lost.
+ * The server's list is read when the studio opens and again when the person comes back to it, so a
+ * model added elsewhere (another device, the /mebel page) is here without a reload. What the list
+ * changes is worked out in lib/userShelf.
  */
 export function useRestoreUserModels() {
   const userFurniture = useRoomStore((s) => s.userFurniture)
   const setUserFurniturePath = useRoomStore((s) => s.setUserFurniturePath)
+  const shelfOwner = useRoomStore((s) => s.shelfOwner)
+  const userId = useAuthStore((s) => (s.isAuthenticated ? s.user?.id : undefined))
+
+  const { data: rows, dataUpdatedAt, refetch } = useQuery({
+    queryKey: [...USER_MODELS_KEY, userId],
+    queryFn: listUserModels,
+    enabled: !!userId,
+    staleTime: 0,
+  })
+
+  // react-query itself only listens for visibilitychange, which the iOS WebView does not always send
+  // (lib/appUpdate, #409) and two windows side by side never do. Both at once are one request.
+  useEffect(() => {
+    if (!userId) return
+    const back = () => { if (document.visibilityState !== 'hidden') void refetch({ cancelRefetch: false }) }
+    window.addEventListener('focus', back)
+    return () => window.removeEventListener('focus', back)
+  }, [userId, refetch])
+
+  // The shelf is the signed-in person's: someone else's goes before anything is painted, whether or
+  // not the list ever answers, and the list is merged into what is theirs. In one synchronous write,
+  // from the store as it is now and not as it was when the list was asked for: a model may have been
+  // added meanwhile, and the other mount of this hook may have merged this very answer.
+  // `shelfOwner` is among the reasons to run because a room switch clears it (resetRoom), and
+  // `dataUpdatedAt` because an answer equal to the last one is the same `rows`.
+  useLayoutEffect(() => {
+    if (!userId) return
+    const s = useRoomStore.getState()
+    const mine = s.shelfOwner === null || s.shelfOwner === userId
+    const shelf = mine ? s.userFurniture : []
+    const emptyMade = mine ? s.emptyMade : []
+    if (!rows) { s.setShelf({ userFurniture: shelf, emptyMade, shelfOwner: userId }); return }
+    const merged = mergeShelf(shelf, rows, emptyMade)
+    s.setShelf({ userFurniture: merged.shelf, emptyMade: merged.empty, shelfOwner: userId })
+    if (merged.stale.length > 0) void refreshMade(merged.stale)
+  }, [userId, shelfOwner, rows, dataUpdatedAt])
 
   // Reactive: room switches can reload userFurniture entries with empty
   // modelPath (blob URLs never survive persistence) — restore whenever any
-  // entry is missing its live URL, not only on first mount.
+  // entry is missing its live URL, not only on first mount. And whenever the
+  // list has been read: a file that could not be had (offline) is asked for again.
   useEffect(() => {
     for (const entry of userFurniture) {
       if (entry.modelPath) continue  // already live
-      if (restoreInFlight.has(entry.id)) continue
-      restoreInFlight.add(entry.id)
+      if (restoreInFlight.has(entry.blobId)) continue
+      restoreInFlight.add(entry.blobId)
       getModelFromDb(entry.blobId)
-        .then(async (buffer) => {
-          if (!buffer && entry.remoteUrl) {
-            // Local copy gone — pull the durable one back and re-cache it.
-            try {
-              const res = await fetch(entry.remoteUrl)
-              if (res.ok) {
-                buffer = await res.arrayBuffer()
-                saveModelToDb(entry.blobId, buffer).catch(() => {})
-              }
-            } catch {
-              return  // offline or the file is gone; leave the entry dormant
-            }
-          }
-          if (!buffer) return
+        .catch(() => undefined)  // no IndexedDB (a private window): as if the copy were gone
+        .then(async (stored) => {
+          // Local copy gone — pull the durable one back.
+          const ms = isMade(entry) ? MADE_FILE_MS : IMPORTED_FILE_MS
+          const buffer = stored ?? (entry.remoteUrl ? await readGlb(entry.remoteUrl, ms) : null)
+          if (!buffer) return  // offline or the file is gone; leave the entry dormant
+          if (!stored) saveModelToDb(entry.blobId, buffer).catch(() => {})
+          // A newer version may have taken its place meanwhile (lib/refreshMade): these are the old bytes.
+          const now = useRoomStore.getState().userFurniture.find((e) => e.id === entry.id)
+          if (!now || now.modelPath || now.blobId !== entry.blobId) return
           setUserFurniturePath(entry.id, arrayBufferToBlobUrl(buffer))
         })
-        .finally(() => restoreInFlight.delete(entry.id))
+        .finally(() => restoreInFlight.delete(entry.blobId))
     }
-  }, [userFurniture, setUserFurniturePath])
-
-  // Server merge — once per session (module guard: this hook mounts twice).
-  useEffect(() => {
-    if (mergeStarted) return
-    mergeStarted = true
-    listUserModels()
-      .then((models) => {
-        // Read the store at resolve time, not capture time — imports may have
-        // landed while the request was in flight.
-        const { userFurniture: current, addUserFurniture, setUserFurnitureServer } =
-          useRoomStore.getState()
-        const byServerId = new Map(current.filter((f) => f.serverId).map((f) => [f.serverId!, f]))
-        const byId = new Map(current.map((f) => [f.id, f]))
-        for (const m of models) {
-          if (byServerId.has(m.id) || byId.has(m.id)) continue
-          // Same name, not yet linked → this is the same model whose link was
-          // lost (e.g. another tab overwrote localStorage). Relink; don't
-          // duplicate — a duplicate has no local bytes and re-downloads the
-          // whole GLB on every load.
-          const orphan = current.find((f) => !f.serverId && f.name === m.name)
-          if (orphan) {
-            setUserFurnitureServer(orphan.id, m.id, m.url)
-            byServerId.set(m.id, orphan)
-            continue
-          }
-          addUserFurniture({
-            id: m.id,
-            name: m.name,
-            emoji: '📦',
-            blobId: m.id,
-            modelPath: '',  // restored lazily by the effect above via remoteUrl
-            serverId: m.id,
-            remoteUrl: m.url,
-            thumbnailUrl: m.thumbnail_url ?? undefined,
-            scale: m.scale,
-            sizeM: { w: m.size_w_m, d: m.size_d_m, h: m.size_h_m },
-            hasTextures: m.has_textures,
-            category: (m.category as FurnitureCategory | null) ?? undefined,
-            placement: (m.placement as FurniturePlacement | null) ?? undefined,
-            priceUzs: m.price_uzs ?? undefined,
-          })
-        }
-        // Heal any duplication a previous double-merge already persisted:
-        // a server-created twin (id === server row id) whose row is also
-        // linked from a different, original entry.
-        const { userFurniture: after, removeUserFurniture } = useRoomStore.getState()
-        for (const f of after) {
-          const linked = byServerId.get(f.id)
-          if (linked && linked.id !== f.id) removeUserFurniture(f.id)
-        }
-      })
-      .catch(() => { mergeStarted = false })  // logged out or offline — retry next mount
-  }, [])
+  }, [userFurniture, setUserFurniturePath, dataUpdatedAt])
 }

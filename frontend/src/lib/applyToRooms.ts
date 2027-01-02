@@ -8,6 +8,7 @@ import { siblingDesignState } from '@/lib/siblingRoomView'
 import { effectiveRoomType, isRoomType } from '@/lib/roomType'
 import { roomSizeOf } from '@/lib/aiDesignPresets'
 import { designRoomState, type DesignParts, type RoomDesign } from '@/lib/aiDesign'
+import { shelfModels } from '@/lib/ownModels'
 import { planForRoom, type DesignSource, type TargetRoom } from '@/lib/planForRoom'
 import { withFlatOpenings } from '@/lib/layoutOpenings'
 import { roomLayoutPos } from '@/pages/studio/three-d/helpers'
@@ -123,6 +124,7 @@ export async function applyToOtherRooms(args: {
   const { aptId, currentRoomId, source, parts, catalog } = args
   const flat = await getRooms(aptId)
   const rooms = flat.filter((r) => r.id !== currentRoomId)
+  const own = shelfModels() // the user's models are the same ones in every room
 
   // Every room is worked out before anything is written: a room that cannot be is that room's
   // failure alone, and never one that leaves rooms written with nothing to tell of them or undo them.
@@ -140,7 +142,7 @@ export async function applyToOtherRooms(args: {
       const saved = isObject(room.state) ? room.state : {}
       const { designState, furniture, lights, applied, surfaces } = designRoomState(
         savedDesign(room), layout, plan, parts, catalog, target.roomType, ceilingMmOf(room),
-        { washers: saneWashers(saved.washers), towelRails: saneRails(saved.towelRails) },
+        { washers: saneWashers(saved.washers), towelRails: saneRails(saved.towelRails) }, own,
       )
       // The fixtures the design took away take their points with them; the new ones bring theirs.
       const plumbing = withFixturePoints(

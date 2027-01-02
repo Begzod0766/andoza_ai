@@ -228,7 +228,7 @@ const RUG_STEP = 0.1
  */
 function rugSpot(rug: Piece, group: Placed[], model: RoomModel, carpet: Rect[]): Rect | null {
   const fits = (r: Rect) => model.inside(r) && !carpet.some(c => overlaps(r, c, 0))
-    && !blocksOpening(r, false, model, { doors: true, windows: false })
+    && !blocksOpening(r, false, model, { doors: true, windows: false }, 0) // flat: it lies under whatever hangs
   const { box } = model
   const middle: Pt = [(box.minX + box.maxX) / 2, (box.minZ + box.maxZ) / 2]
   const centre: Pt = group.length
