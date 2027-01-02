@@ -32,7 +32,7 @@ vi.mock('@react-three/fiber', async () => {
 const ThreeContext = createContext<Three | null>(null)
 ctx.current = ThreeContext
 
-import { beginRoomSwitch, endRoomSwitch } from '@/lib/roomSwitch'
+import { beginRoomSwitch, endRoomSwitch, switchCovers } from '@/lib/roomSwitch'
 import { useRoomStore } from '@/store/roomStore'
 import { CameraAnimator } from '../CameraControls'
 import { RoomSwitchCamera } from '../RoomSwitchCamera'
@@ -56,19 +56,19 @@ function newScene(): SceneState {
   return { camera, gl: { domElement }, size: PHONE, controls: controlsFor(camera), host, clicks }
 }
 /** The scene's camera parts, in ThreeDCanvasScene's order. `aspect` is the canvas's shape as the page knows it. */
-function Parts({ aspect, version }: { aspect: number; version: number }) {
+function Parts({ aspect, version, drawn }: { aspect: number; version: number; drawn?: boolean }) {
   const three = useContext(ThreeContext) as SceneState
   const controlsRef = useRef(three.controls as unknown as OrbitControls)
   const start = useRef(START), centre = useRef(CENTRE)
   return (
     <>
       <CameraAnimator position={start.current} target={centre.current} controlsRef={controlsRef} version={version} />
-      <RoomSwitchCamera controlsRef={controlsRef} viewAspect={aspect} />
+      <RoomSwitchCamera controlsRef={controlsRef} viewAspect={aspect} sceneDrawn={drawn} />
     </>
   )
 }
-const scene = (s: SceneState, aspect = 0.46, version = 0) => (
-  <ThreeContext.Provider value={s}><Parts aspect={aspect} version={version} /></ThreeContext.Provider>
+const scene = (s: SceneState, aspect = 0.46, version = 0, drawn = true) => (
+  <ThreeContext.Provider value={s}><Parts aspect={aspect} version={version} drawn={drawn} /></ThreeContext.Provider>
 )
 /** `n` frames on screen: the canvas's own loop, then the page's callbacks. */
 async function draw(n = 1) {
@@ -126,6 +126,34 @@ describe('a neighbour opened by a tap', () => {
     page.rerender(scene(next, 0.46, 3))
     await draw(200)
     expect(next.camera.position.toArray()).toEqual(START)
+  })
+
+  it('uses the captured view even if the old canvas has not yet been released, and waits for the room', async () => {
+    const old = newScene()
+    const oldPage = render(scene(old))
+    const view = { position: { x: 5, y: 7, z: 4 }, target: { x: 1, y: 0, z: 3 } }
+    beginRoomSwitch({ toId: 'r2', offsetXM: 4, offsetZM: 1, tap: TAP, view })
+    openInStore('r2')
+    const next = newScene()
+    const page = render(scene(next, 0.46, 0, false))
+    await draw(10)
+    oldPage.unmount()
+    expect(next.clicks).toEqual([])
+    expect(next.camera.position.toArray()).toEqual([1, 7, 3])
+    page.rerender(scene(next))
+    await draw(5)
+    expect(next.clicks).toEqual([[120, 300]])
+    expect(old.clicks).toEqual([])
+  })
+
+  it('a later tap cancels the queued one', async () => {
+    await leaveByTap()
+    const next = newScene()
+    render(scene(next))
+    beginRoomSwitch({ toId: 'r3', offsetXM: 1, offsetZM: 0, tap: TAP })
+    await draw(6)
+    expect(next.clicks).toEqual([])
+    expect(switchCovers('r3')).toBe(true)
   })
 
   it('gets the tap on its own canvas, once', async () => {
