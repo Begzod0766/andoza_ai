@@ -30,6 +30,7 @@ const WHOLE_LIST: Array<[string, number | 'any', string]> = [
   ['components/studio/ScanReviewSheet.tsx', 2, "the scan's own pieces"],
   ['components/studio/StudioTour.tsx', 3, 'the ids of what was added during the tour'],
   ['pages/studio/three-d/useDropHiddenSelection.ts', 1, 'asks of the selected piece whether it is hidden or empty'],
+  ['features/studio/useMadeSizeNotice.ts', 1, 'sees that the list changed; what is in it goes through the rule'],
   ['pages/studio/three-d/studioQuality.ts', 1, "whether another room's saved list is a list"],
   ['pages/share/sharedRoomSession.ts', 1, 'a room shared with anyone: it knows no shelf and no made piece'],
   ['pages/studio/three-d/ThreeDOverlaySheets.tsx', 1, "the scan's own piece, by its id"],

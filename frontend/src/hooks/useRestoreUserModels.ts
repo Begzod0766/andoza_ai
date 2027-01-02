@@ -6,6 +6,7 @@ import { KEPT_KEY, withOtherTabs } from '@/store/keptDraft'
 import { restoreModel } from '@/lib/restoreModel'
 import { listUserModels } from '@/lib/api'
 import { resendModelEdits } from '@/lib/modelEdits'
+import { tellResized, useMadeSizeNotice } from '@/features/studio/useMadeSizeNotice'
 import { refreshMade } from '@/lib/refreshMade'
 import { mergeShelf, USER_MODELS_KEY } from '@/lib/userShelf'
 
@@ -33,6 +34,7 @@ export function useRestoreUserModels() {
   const userFurniture = useRoomStore((s) => s.userFurniture)
   const shelfOwner = useRoomStore((s) => s.shelfOwner)
   const userId = useAuthStore((s) => (s.isAuthenticated ? s.user?.id : undefined))
+  useMadeSizeNotice()
 
   const { data: rows, dataUpdatedAt, refetch } = useQuery({
     queryKey: [...USER_MODELS_KEY, userId],
@@ -81,7 +83,7 @@ export function useRestoreUserModels() {
     if (!rows) { s.setShelf(shelf); return }
     const merged = mergeShelf(shelf.userFurniture, rows, shelf.emptyMade, shelf.emptyVersions)
     s.setShelf({ userFurniture: merged.shelf, emptyMade: merged.empty, emptyVersions: merged.emptyVersions, shelfOwner: userId })
-    if (merged.stale.length > 0) void refreshMade(merged.stale)
+    if (merged.stale.length > 0) void refreshMade(merged.stale).then(tellResized)
     resendModelEdits(rows)
   }, [userId, shelfOwner, rows, dataUpdatedAt])
 

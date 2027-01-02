@@ -22,6 +22,9 @@ vi.mock('@/lib/modelDb', () => ({
   arrayBufferToBlobUrl: (b: ArrayBuffer) => `blob:${new TextDecoder().decode(b)}`,
 }))
 
+const toast = vi.hoisted(() => vi.fn())
+vi.mock('@/components/ui/Toast', async (orig) => ({ ...(await orig<object>()), showToast: toast }))
+
 import { deleteUserModel } from '@/lib/api'
 import { useRestoreUserModels } from '../useRestoreUserModels'
 
@@ -53,6 +56,7 @@ const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 20
 const focus = async () => { act(() => { window.dispatchEvent(new Event('focus')) }); await settle() }
 
 beforeEach(() => {
+  toast.mockClear()
   localStorage.clear()
   db.files.clear()
   db.read = Promise.resolve()
@@ -440,6 +444,21 @@ describe('a made piece changed on /mebel', () => {
     await focus()
     expect(piece()).toEqual(second)
     expect(vi.mocked(fetch).mock.calls.filter(([u]) => String(u).includes('m-2'))).toHaveLength(1)
+  })
+
+  it('of another size, and standing in the open room: the user is told, once', async () => {
+    useRoomStore.setState({ furniture: [{ id: 'p', furniture_id: 'm', x: 0, y: 0, rotation: 0 }] })
+    server.u = [made('m')]
+    signIn('u')
+    mount(); mount()
+    await settle()
+    server.u = [made('m', { version: 2 })]
+    await focus()
+    expect(toast).not.toHaveBeenCalled()
+    server.u = [made('m', { version: 3, size_w_m: 2 })]
+    await focus()
+    expect(shelf()[0].sizeM.w).toBe(2)
+    expect(toast.mock.calls.map(([t]) => t.title)).toEqual(["Mebel o'lchami o'zgardi, joyini tekshiring"])
   })
 
   it('stays as it was while its new file cannot be had, and is asked for again each time', async () => {
