@@ -87,6 +87,36 @@ describe('an edit of the room in the one tab', () => {
   })
 })
 
+describe('a tab that was never told whose shelf it is', () => {
+  // The wizard's, opened before the studio has written down the owner (a new account, or a shelf kept before there was one).
+  beforeEach(async () => {
+    localStorage.clear()
+    const first = await openTab()
+    first.now().setShelf({ userFurniture: [model('old')], emptyMade: [], shelfOwner: null })
+    a = await openTab()
+    b = await openTab()
+    a.now().setShelf({ ...own(a), shelfOwner: 'u1' })
+    a.now().addUserFurniture(model('part'))
+    b.now().setWallLength('A', 4200)
+  })
+
+  it('leaves the shelf and its owner to the one that was', () => {
+    expect([shelf(), kept().shelfOwner, kept().geometry.walls[0].length]).toEqual([['old', 'part'], 'u1', 4200])
+  })
+
+  it('and the other still has its part on the device when it goes on', () => {
+    a.now().setSunHour(9)
+    a.now().placeFurniture(placed('f1'))
+    expect(shelf()).toEqual(['old', 'part'])
+  })
+
+  it('what it does to the shelf itself is kept too', () => {
+    b.now().addUserFurniture(model('mine'))
+    b.now().removeUserFurniture('old')
+    expect([shelf(), kept().shelfOwner]).toEqual([['part', 'mine'], 'u1'])
+  })
+})
+
 describe('one person after another', () => {
   it('a sign-out leaves nothing of the first, the other tab\'s part neither', () => {
     a.now().resetRoom()

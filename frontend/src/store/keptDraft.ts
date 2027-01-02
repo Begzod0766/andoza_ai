@@ -58,6 +58,24 @@ const shelfOf = (parts: Parts | null): Shelf => (parts ? JSON.parse(parts.shelf)
 const samePerson = (theirs: Shelf, owner: string | null) => theirs.shelfOwner === null || theirs.shelfOwner === owner
 
 /**
+ * What this tab did to its shelf (`was` to `here`), done to `theirs`.
+ *
+ * A piece made on /mebel that `theirs` has as empty, and whose version is a new one here, was filled again
+ * since: it is on the shelf and not empty, though this tab may never have seen it so.
+ */
+function shelfWithChanges(theirs: Shelf, was: Shelf, here: Shelf): Shelf {
+  const before = new Map(was.userFurniture.map((e) => [e.id, e.version]))
+  const filled = here.userFurniture.filter((e) => theirs.emptyMade.includes(e.id) && e.version !== before.get(e.id))
+  const userFurniture = withChanges(theirs.userFurniture, was.userFurniture, here.userFurniture, idOf)
+  const there = new Set(userFurniture.map(idOf)), full = new Set(filled.map(idOf))
+  return {
+    userFurniture: [...userFurniture, ...filled.filter((e) => !there.has(e.id))],
+    emptyMade: withChanges(theirs.emptyMade, was.emptyMade, here.emptyMade, itself).filter((id) => !full.has(id)),
+    shelfOwner: here.shelfOwner ?? theirs.shelfOwner,
+  }
+}
+
+/**
  * The shelf of this tab with the models another one has put on it since: a part taken off a model there is
  * here too when the person comes back. The very same shelf when there are none.
  */
@@ -110,13 +128,12 @@ export const keptDraft: PersistStorage<unknown> = {
       const next = { ...now }
       if (there && (there.room !== mine?.room || there.shelf !== mine.shelf)) {
         const theirs: Shelf = JSON.parse(there.shelf), here: Shelf = JSON.parse(now.shelf), was = shelfOf(mine)
-        if (samePerson(theirs, here.shelfOwner)) {
+        // A tab that was never told whose its shelf is (the wizard's, opened before the studio wrote it
+        // down) is no sign-out: the one that was told goes on.
+        const neverTold = was.shelfOwner === null && here.shelfOwner === null
+        if (neverTold || samePerson(theirs, here.shelfOwner)) {
           if (now.room === mine?.room) next.room = there.room
-          next.shelf = JSON.stringify({
-            userFurniture: withChanges(theirs.userFurniture, was.userFurniture, here.userFurniture, idOf),
-            emptyMade: withChanges(theirs.emptyMade, was.emptyMade, here.emptyMade, itself),
-            shelfOwner: here.shelfOwner,
-          })
+          next.shelf = JSON.stringify(shelfWithChanges(theirs, was, here))
         }
       }
       const written = join(next, value.version)
