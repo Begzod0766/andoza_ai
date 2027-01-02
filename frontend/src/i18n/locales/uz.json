@@ -707,6 +707,7 @@
       "konflikt_xato": "Serverga ulanib bo'lmadi. Qayta urinib ko'ring.",
       "qoralama_sarlavha": "Saqlanmagan o'zgarishlar topildi",
       "qoralama_matn": "Bu qurilmada {{time}} dagi o'zgarishlar serverga yetib bormagan. Tiklaysizmi?",
+      "qoralama_yangiroq": "Serverdagi nusxa undan keyin, {{time}} da saqlangan: tiklasangiz, uning ustiga yoziladi.",
       "qoralama_tiklash": "Tiklash",
       "qoralama_tashlash": "Serverdagi nusxani qoldirish"
     },

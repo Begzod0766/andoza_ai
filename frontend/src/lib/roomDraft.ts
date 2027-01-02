@@ -5,8 +5,8 @@
  * user and room, and a saved room opened again threw it away. This copy is per account, per room and per
  * open tab (`andoza-ai-room-draft:<userId>:<roomId>:<tab>`, as a /mebel project's, features/mebel/projectDraft),
  * holds exactly what the next save would send, and remembers which server copy (`baseUpdatedAt`) the edits
- * were made on. A room opened with a draft newer than the server's copy offers to restore it; the draft goes
- * once a save of it is confirmed. Another account on the same device never reads it (the key), and a sign-out
+ * were made on. A room opened with a draft that differs from the server's copy offers to restore it; the draft
+ * goes once a save of it is confirmed, or the server is seen to have it. Another account on the same device never reads it (the key), and a sign-out
  * removes them all.
  *
  * A tab writes, marks and clears its own only: with one copy for them all, a save of one tab removed what
@@ -15,7 +15,8 @@
  */
 import type { UpdateRoomData } from '@/lib/api/rooms'
 import { otherTabs, showTabOpen, thisTab } from '@/lib/openTabs'
-import { saveUnderWay } from '@/features/mebel/savesUnderWay'
+import { persistableDesignState } from '@/store/utils/designStateHelpers'
+import type { DesignState } from '@/store/types'
 
 /** The prefix of every room draft key, the store's own (wizard) key included. */
 export const ROOM_DRAFT_PREFIX = 'andoza-ai-room-draft'
@@ -37,7 +38,7 @@ export interface RoomDraft {
   baseUpdatedAt: string | null
   /** When the last edit was kept, ms (this device's clock). */
   editedAt: number
-  /** A save of it was refused (409): it is offered back whatever the server's copy is. */
+  /** A save of it was refused (409), and the person has not picked a copy yet. */
   conflict?: boolean
   /** For opening it with no server copy at hand (offline). */
   apartmentId?: string | null
@@ -115,7 +116,7 @@ export function writeRoomDraft(
   }
 }
 
-/** A save of the kept edits was refused (409): they are offered back whatever the server's copy is. */
+/** A save of the kept edits was refused (409). */
 export function markRoomDraftConflict(userId: string | null | undefined, roomId: string | null | undefined): void {
   const d = readRoomDraft(userId, roomId)
   if (d) writeRoomDraft(d.userId, d.roomId, d.baseUpdatedAt, d.payload, { ...d, conflict: true })
@@ -168,8 +169,7 @@ type Offer = (draft: RoomDraft) => void
 
 /** Whether a room opened on the server's `copy` (null: it could not be read) is to ask about `d`, which goes if not. */
 function worthAsking(d: RoomDraft, copy: ServerRoom | null): boolean {
-  // With a save of this room still on its way, a newer copy may be that save, and the draft holds more.
-  if (!copy || shouldOfferDraft(saveUnderWay(`room:${d.roomId}`, '') ? { ...d, conflict: true } : d, copy)) return true
+  if (!copy || shouldOfferDraft(d, copy)) return true
   dropRoomDraft(d)
   return false
 }
@@ -193,6 +193,15 @@ export function offerLeftDraft(userId: string, roomId: string, copy: ServerRoom 
     const left = closed.find((d) => worthAsking(d, copy))
     if (left) offer(left)
   })
+}
+
+/**
+ * The server's copy of a room, as just read or saved: what other tabs left that it holds goes. Kept until the
+ * room is opened again, it would be asked about once someone has changed the room on from it, and no one could
+ * tell then that it was not lost. This tab's own goes as its save is confirmed.
+ */
+export function dropSavedDrafts(userId: string | null | undefined, copy: ServerRoom & { id: string }): void {
+  if (userId) draftsOfOthers(userId, copy.id).filter((d) => !shouldOfferDraft(d, copy)).forEach(dropRoomDraft)
 }
 
 const keysOf = (ls: Storage, which: (key: string) => boolean): string[] =>
@@ -222,34 +231,42 @@ export function claimRoomDrafts(userId: string): boolean {
   return owner != null
 }
 
+export interface ServerRoom {
+  updated_at?: string | null
+  state?: unknown
+  name?: string | null
+  surfaces?: unknown
+}
+
+/** The same whatever the order of the keys: the server keeps `state` as JSONB, and gives them back in an order
+ *  of its own. */
 function sameJson(a: unknown, b: unknown): boolean {
+  const ordered = (_: string, v: unknown) =>
+    v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([x], [y]) => (x < y ? -1 : 1))) : v
   try {
-    return JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
+    return JSON.stringify(a ?? null, ordered) === JSON.stringify(b ?? null, ordered)
   } catch {
     return false
   }
 }
 
-export type ServerRoom = { updated_at?: string | null; state?: unknown; name?: string | null }
+/** A room's state as a draft has it: without the pictures too big for this device. */
+function asKept(state: unknown): unknown {
+  const design = (state as { designState?: DesignState } | null | undefined)?.designState
+  return design?.wallCoverings ? { ...(state as object), designState: persistableDesignState(design) } : state
+}
 
 /**
- * Whether a room opened with `draft` kept offers it back. Yes when the draft holds something the
- * server's copy does not, and is newer than it: the server copy is still the one the edits were
- * made on, or was saved before the last edit. A refused (409) save is offered back whatever the
- * server holds, so a conflict never loses it. A draft the server already has (a save on the way out
- * that landed but was never confirmed) is not.
+ * Whether a room opened with `draft` kept offers it back: when it holds something the server's copy does not.
+ * The times are not asked. A copy saved after the edit may be another device's, which never had it, and the
+ * edit was dropped without a word then (finding 3 of 2027-01-02).
  */
-export function shouldOfferDraft(
-  draft: RoomDraft | null,
-  server: ServerRoom | null | undefined,
-): boolean {
+export function shouldOfferDraft(draft: RoomDraft | null, server: ServerRoom | null | undefined): boolean {
   if (!draft || !server) return false
-  if (sameJson(draft.payload.state, server.state) && (draft.payload.name ?? null) === (server.name ?? draft.payload.name ?? null)) {
-    return false
-  }
-  if (draft.conflict) return true
-  const serverAt = server.updated_at ?? null
-  if (draft.baseUpdatedAt != null && draft.baseUpdatedAt === serverAt) return true
-  const serverMs = serverAt ? Date.parse(serverAt) : NaN
-  return Number.isFinite(serverMs) ? draft.editedAt > serverMs : true
+  const { name, state, surfaces } = draft.payload
+  const same = sameJson(state, asKept(server.state))
+    && (name ?? null) === (server.name ?? name ?? null)
+    // A product picked for a wall or the floor may be there alone. None picked is none, however it is written.
+    && (surfaces === undefined || server.surfaces === undefined || sameJson(surfaces ?? {}, server.surfaces ?? {}))
+  return !same
 }

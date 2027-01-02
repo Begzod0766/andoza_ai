@@ -10,17 +10,19 @@ import { formatSaveTime } from './SaveStatus'
  *
  * - `conflict`: the room changed on another device or window since this one read it (409). Nothing is
  *   saved again by itself; the person picks the other copy or theirs, which overwrites it.
- * - `draftAt`: this device holds edits the server never confirmed, newer than its copy.
+ * - `draftAt`: this device holds edits the server never confirmed. With its copy saved after them (`serverAt`),
+ *   perhaps on another device, it says so: restoring goes over that.
  */
 export function RoomSyncDialogs({
   conflict, busy, onOpenTheirs, onKeepMine,
-  draftAt, onRestoreDraft, onDiscardDraft,
+  draftAt, serverAt = null, onRestoreDraft, onDiscardDraft,
 }: {
   conflict: boolean
   busy: boolean
   onOpenTheirs: () => void
   onKeepMine: () => void
   draftAt: number | null
+  serverAt?: number | null
   onRestoreDraft: () => void
   onDiscardDraft: () => void
 }) {
@@ -49,7 +51,10 @@ export function RoomSyncDialogs({
         open={!conflict && draftAt != null}
         onOpenChange={stay}
         title={t('studio.page.qoralama_sarlavha')}
-        description={draftAt != null ? t('studio.page.qoralama_matn', { time: formatSaveTime(new Date(draftAt)) }) : undefined}
+        description={draftAt != null ? [
+          t('studio.page.qoralama_matn', { time: formatSaveTime(new Date(draftAt)) }),
+          ...(serverAt != null && serverAt > draftAt ? [t('studio.page.qoralama_yangiroq', { time: formatSaveTime(new Date(serverAt)) })] : []),
+        ].join(' ') : undefined}
         className="max-w-sm"
         hideClose
       >

@@ -22,8 +22,8 @@ vi.mock('@/components/studio/RoomSettingsSheet', () => ({ default: () => null })
 vi.mock('@/components/studio/UnsavedChangesGuard', () => ({ UnsavedChangesGuard: () => null }))
 vi.mock('@/hooks/useRestoreUserModels', () => ({ useRestoreUserModels: () => {} }))
 
-const T0 = '2027-01-02T09:00:00.000000+00:00'
-/** After every save here. */
+const T0 = new Date(Date.now() - 3600_000).toISOString()
+/** After every save here, and before an edit made in the test. */
 const LATER = Date.parse(T0) + 60_000
 const ceilingState = (mm: number) => ({ name: 'Oshxona', state: { name: 'Oshxona', ceilingHeight: mm }, ceiling_h: mm / 1000 })
 
@@ -48,8 +48,9 @@ function Scene() {
   return <p>scene</p>
 }
 
+let client: QueryClient
 const renderStudio = () => render(
-  <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+  <QueryClientProvider client={(client = new QueryClient({ defaultOptions: { queries: { retry: false } } }))}>
     <MemoryRouter initialEntries={['/studio/A']}>
       <Routes><Route path="/studio/:roomId" element={<StudioPage />}><Route index element={<Scene />} /></Route></Routes>
     </MemoryRouter>
@@ -169,5 +170,77 @@ describe('copies left by several closed tabs', () => {
     await settle()
     expect(screen.queryByTestId('room-draft-offer')).toBeNull()
     expect([ceilingIn(a), ceilingIn(b)]).toEqual([3100, undefined])
+  }, 15_000)
+})
+
+// Finding 3 of the same check: only the times were compared, and an edit the server never had was dropped without a word.
+describe('the server has a later copy than the edit kept here', () => {
+  /** As Postgres gives a JSONB value back: the keys in an order of its own. */
+  const jsonb = (v: unknown): unknown => Array.isArray(v) ? v.map(jsonb)
+    : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a.length - b.length || (a < b ? -1 : 1)).map(([k, x]) => [k, jsonb(x)]))
+    : v
+  const NEWER = 'Serverdagi nusxa undan keyin'
+  /** An edit of the ceiling kept as this page is closed, its save with no answer. */
+  const editedAndClosed = async (mm: number) => {
+    const studio = renderStudio()
+    await opened()
+    await settle()
+    updateRoom.mockRejectedValue(new TypeError('Failed to fetch'))
+    ceiling(mm)
+    studio.unmount()
+    await settle()
+    const [sent] = updateRoom.mock.calls.slice(-1)
+    updateRoom.mockClear()
+    updateRoom.mockImplementation(save1)
+    act(() => useRoomStore.getState().resetRoom())
+    return sent[1]
+  }
+  const save1 = updateRoom.getMockImplementation()!
+
+  it('another device renamed the room since: the edit is offered, with the time of that save, and restored', async () => {
+    await editedAndClosed(3210)
+    server = { ...server, name: 'Katta oshxona', updated_at: new Date(Date.now() + 60_000).toISOString() }
+    renderStudio()
+    expect(await screen.findByText(new RegExp(NEWER))).toBeInTheDocument()
+    expect(useRoomStore.getState().name).toBe('Katta oshxona')
+    fireEvent.click(screen.getByText('Tiklash'))
+    await waitFor(() => expect(server).toMatchObject({ ceiling_h: 3.21 }), { timeout: 4000 })
+  }, 15_000)
+
+  it('no later than the edit: nothing is said of it', async () => {
+    await editedAndClosed(3210)
+    renderStudio()
+    expect(await screen.findByTestId('room-draft-offer')).toBeInTheDocument()
+    expect(screen.queryByText(new RegExp(NEWER))).toBeNull()
+  })
+
+  it('it is that very save, whose answer never came: nothing is asked, and nothing kept', async () => {
+    const { expected_updated_at: _, ...sent } = await editedAndClosed(3210)
+    expect(ceilingIn({ readRoomDraft })).toBe(3210)
+    server = { ...server, ...(jsonb(structuredClone(sent)) as object), updated_at: new Date(Date.now() + 60_000).toISOString() }
+    renderStudio()
+    await opened()
+    await settle()
+    expect(screen.queryByTestId('room-draft-offer')).toBeNull()
+    expect(ceilingIn({ readRoomDraft })).toBeUndefined()
+  })
+
+  it('that save seen here by an open page: changed on from it, it is not asked about later', async () => {
+    const other = await anotherTab()
+    const studio = renderStudio()
+    await opened()
+    other.writeRoomDraft('u1', 'A', T0, ceilingState(3170), { editedAt: LATER })
+    other.closed()
+    server = { ...server, ...(jsonb(ceilingState(3170)) as object), surfaces: null, updated_at: new Date(LATER).toISOString() }
+    await act(() => client.invalidateQueries({ queryKey: ['room', 'A'] })) // the person is back at this page
+    await waitFor(() => expect(useRoomStore.getState().ceilingHeight).toBe(3170))
+    ceiling(2500)
+    await waitFor(() => expect(server).toMatchObject({ ceiling_h: 2.5 }), { timeout: 4000 })
+    studio.unmount()
+    act(() => useRoomStore.getState().resetRoom())
+    renderStudio()
+    await opened()
+    await settle()
+    expect(screen.queryByTestId('room-draft-offer')).toBeNull()
   }, 15_000)
 })

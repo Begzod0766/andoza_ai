@@ -707,6 +707,7 @@
       "konflikt_xato": "Couldn't reach the server. Try again.",
       "qoralama_sarlavha": "Unsaved changes found",
       "qoralama_matn": "This device has changes from {{time}} that never reached the server. Restore them?",
+      "qoralama_yangiroq": "The server copy was saved later, at {{time}}: restoring will replace it.",
       "qoralama_tiklash": "Restore",
       "qoralama_tashlash": "Keep the server copy"
     },

@@ -3,6 +3,7 @@ import {
   claimRoomDrafts, clearAllRoomDrafts, clearRoomDraft, readRoomDraft, roomDraftKey,
   shouldOfferDraft, writeRoomDraft, ROOM_DRAFT_PREFIX,
 } from '@/lib/roomDraft'
+import { DEFAULT_DESIGN_STATE, persistableDesignState } from '@/store/roomStore'
 
 const PAYLOAD = { name: 'Oshxona', state: { furniture: [{ id: 'f1' }] } }
 const T0 = '2026-12-20T09:00:00.000000+00:00'
@@ -73,23 +74,49 @@ describe('shouldOfferDraft', () => {
     expect(shouldOfferDraft({ ...base, baseUpdatedAt: T0, editedAt: 0 }, { updated_at: T0, state: {} })).toBe(true)
   })
 
-  it('offers a draft edited after the server copy was saved', () => {
-    const editedAt = Date.parse(T0) + 60_000
-    expect(shouldOfferDraft({ ...base, baseUpdatedAt: null, editedAt }, { updated_at: T0, state: {} })).toBe(true)
-  })
-
-  it('does not offer one older than a copy saved elsewhere since', () => {
-    const editedAt = Date.parse(T0) - 60_000
-    expect(shouldOfferDraft({ ...base, baseUpdatedAt: '2026-12-19T00:00:00Z', editedAt }, { updated_at: T0, state: {} })).toBe(false)
-  })
-
-  it('always offers one whose save was refused (409)', () => {
-    const editedAt = Date.parse(T0) - 60_000
-    expect(shouldOfferDraft({ ...base, baseUpdatedAt: 'x', editedAt, conflict: true }, { updated_at: T0, state: {} })).toBe(true)
+  // The time said nothing of whether the server ever had it: an edit made with no connection was dropped without
+  // a word once another device had saved the room after it (finding 3 of 2027-01-02).
+  it.each([['before', 60_000], ['after', -60_000]])('offers what the server does not have, its copy saved %s the edit', (_, later) => {
+    const editedAt = Date.parse(T0) + later
+    for (const baseUpdatedAt of [null, '2026-12-19T00:00:00Z', T0]) {
+      for (const conflict of [undefined, true]) {
+        expect(shouldOfferDraft({ ...base, baseUpdatedAt, editedAt, conflict }, { updated_at: T0, state: {} })).toBe(true)
+      }
+    }
   })
 
   it('does not offer what the server already has', () => {
     expect(shouldOfferDraft({ ...base, baseUpdatedAt: T0, editedAt: 0 }, { updated_at: T0, state: PAYLOAD.state, name: 'Oshxona' })).toBe(false)
+  })
+
+  it('the server gives the keys in an order of its own (JSONB): the same is the same', () => {
+    const state = { geometry: { walls: [{ id: 'A', length: 4000 }] }, ceilingHeight: 2700, name: 'Oshxona', lights: [] }
+    const stored = { name: 'Oshxona', lights: [], geometry: { walls: [{ length: 4000, id: 'A' }] }, ceilingHeight: 2700 }
+    const draft = { ...base, baseUpdatedAt: T0, editedAt: 0, payload: { name: 'Oshxona', state } }
+    expect(shouldOfferDraft(draft, { updated_at: T0, state: stored, name: 'Oshxona' })).toBe(false)
+    expect(shouldOfferDraft(draft, { updated_at: T0, state: { ...stored, geometry: { walls: [{ length: 4001, id: 'A' }] } }, name: 'Oshxona' })).toBe(true)
+  })
+
+  it('a picture too big for the device is not in the draft, and is no difference', () => {
+    const picture = `data:image/png;base64,${'A'.repeat(600_000)}`
+    const design = { ...DEFAULT_DESIGN_STATE, floorTexture: picture }
+    const draft = { ...base, baseUpdatedAt: T0, editedAt: 0, payload: { name: 'A', state: { designState: persistableDesignState(design) } } }
+    expect(shouldOfferDraft(draft, { updated_at: T0, state: { designState: design }, name: 'A' })).toBe(false)
+    expect(shouldOfferDraft(draft, { updated_at: T0, state: { designState: { ...design, ventFan: !design.ventFan } }, name: 'A' })).toBe(true)
+  })
+
+  it('a product picked for a wall or the floor is in `surfaces` only, and is a difference', () => {
+    const draft = { ...base, baseUpdatedAt: T0, editedAt: 0, payload: { ...PAYLOAD, surfaces: { floor: 'm-1' } } }
+    const copy = { updated_at: T0, state: PAYLOAD.state, name: 'Oshxona' }
+    expect(shouldOfferDraft(draft, { ...copy, surfaces: {} })).toBe(true)
+    expect(shouldOfferDraft(draft, { ...copy, surfaces: null })).toBe(true)
+    expect(shouldOfferDraft(draft, { ...copy, surfaces: { floor: 'm-1' } })).toBe(false)
+    expect(shouldOfferDraft({ ...draft, payload: { ...PAYLOAD, surfaces: {} } }, { ...copy, surfaces: null })).toBe(false)
+  })
+
+  it('a name given since is a difference', () => {
+    const draft = { ...base, baseUpdatedAt: T0, editedAt: 0 }
+    expect(shouldOfferDraft(draft, { updated_at: T0, state: PAYLOAD.state, name: 'Zal' })).toBe(true)
   })
 
   it('nothing to offer without a draft or a server copy', () => {

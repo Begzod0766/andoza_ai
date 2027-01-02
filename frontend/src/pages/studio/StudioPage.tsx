@@ -15,8 +15,8 @@ import { useNoPageZoom } from "@/hooks/useNoPageZoom";
 import { ApiError } from "@/lib/api/client";
 import { RoomChangedError } from "@/lib/api/rooms";
 import {
-  clearRoomDraft, dropRoomDraft, isRoomDraftKept, lastRoomEditAt, markRoomDraftConflict, offerLeftDraft,
-  offerRoomDraft, readRoomDraft, takeRoomDraft, writeRoomDraft,
+  clearRoomDraft, dropRoomDraft, dropSavedDrafts, isRoomDraftKept, lastRoomEditAt, markRoomDraftConflict,
+  offerLeftDraft, offerRoomDraft, readRoomDraft, takeRoomDraft, writeRoomDraft,
   type RoomDraft, type RoomDraftPayload, type ServerRoom,
 } from "@/lib/roomDraft";
 import { RoomSyncDialogs } from "@/components/studio/RoomSyncDialogs";
@@ -669,8 +669,8 @@ export default function StudioPage() {
   // editing the room on their own, e.g. placing a model from a link.
   const [settledRoomId, setSettledRoomId] = useState<string | null>(null);
 
-  /** Edits of this room this device never got the server to confirm: offered back when newer
-   *  than the server's copy (tashqi tahlil 02). One the server already has goes. */
+  /** Edits of this room this device never got the server to confirm: offered back unless the
+   *  server has them (tashqi tahlil 02). */
   const offerDraft = (copy: Room | null, id = copy!.id) => {
     setDraftOffer(null);
     offerRoomDraft(currentUserId(), id, copy as ServerRoom | null, askAbout);
@@ -682,6 +682,7 @@ export default function StudioPage() {
   useEffect(() => {
     if (!apiRoom || apiRoom.id !== roomId) return;
     setSettledRoomId(apiRoom.id);
+    dropSavedDrafts(currentUserId(), apiRoom as Room & ServerRoom);
     // Keep the store's apartment linkage in sync — localRoom.apartment_id
     // (and the "+ add room" flow) read it from the store, not the API response.
     setApartmentId(apiRoom.apartment_id ?? null);
@@ -1124,6 +1125,7 @@ export default function StudioPage() {
         onOpenTheirs={() => void openTheirCopy()}
         onKeepMine={keepMyCopy}
         draftAt={draftOffer && draftOffer.roomId === roomId ? draftOffer.editedAt : null}
+        serverAt={apiRoom?.updated_at ? Date.parse(apiRoom.updated_at) : null}
         onRestoreDraft={restoreDraft}
         onDiscardDraft={discardDraft}
       />

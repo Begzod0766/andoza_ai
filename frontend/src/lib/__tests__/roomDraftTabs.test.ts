@@ -135,6 +135,26 @@ describe('what a room opened offers', () => {
   })
 })
 
+describe('a copy the server was seen to have', () => {
+  it('goes, and is not asked about once the room has been changed on from it', async () => {
+    const a = await openTab()
+    a.writeRoomDraft('u1', 'r1', T0, ceiling(3170), { editedAt: LATER }) // sent as the page closed, and never heard of
+    locks.close(a.thisTab)
+    const b = await openTab()
+    b.dropSavedDrafts('u1', { ...SERVER, state: { ceilingHeight: 3170 } })
+    expect(await offered(b, { ...SERVER, state: { ceilingHeight: 2500 } })).toBeNull()
+  })
+
+  it('one it does not have stays, as does this tab\'s own, which its save clears', async () => {
+    const a = await openTab()
+    const b = await openTab()
+    a.writeRoomDraft('u1', 'r1', T0, ceiling(3170))
+    b.writeRoomDraft('u1', 'r1', T0, ceiling(2700))
+    b.dropSavedDrafts('u1', SERVER)
+    expect([a, b].map((t) => ceilingOf(t.readRoomDraft('u1', 'r1')))).toEqual([3170, 2700])
+  })
+})
+
 describe('the copy of a closed tab restored here', () => {
   const left = async () => {
     const a = await openTab()
