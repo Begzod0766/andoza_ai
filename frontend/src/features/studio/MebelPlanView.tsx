@@ -325,7 +325,7 @@ export function MebelPlanView() {
 
   /** Everything except `skipId`, as footprints to keep clear of. */
   function furObstacles(skipId: string): Obstacle[] {
-    return furnitureObstacles(furniture, skipId, catalogFurniture)
+    return furnitureObstacles(furniture, skipId, catalogFurniture, userFurniture)
       .map((f) => ({
         at: { x: f.x + W / 2, z: f.y + Dp / 2 },
         box: { ...furExtents(f), rotation: f.rotation },

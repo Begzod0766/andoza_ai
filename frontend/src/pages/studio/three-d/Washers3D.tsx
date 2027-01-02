@@ -9,7 +9,6 @@ import type { RoomGeometry, Washer } from "@/store/types";
 import { wallWalk } from "@/lib/plumbingRuns";
 import { isDishwasher, isKitchenSink, machineSize, washerBox, WASHER_WALL_GAP_MM } from "@/lib/washer";
 import { overlaps, type Rect } from "@/lib/aiDesignLayout";
-import { isKitchenSet } from "@/lib/furnitureRole";
 import { placedFurnitureBoxes } from "@/features/studio/nextFurnitureSpot";
 import { dragToPositionMm, railPointerHandlers, railRaycast } from "./TowelRails3D";
 import { grabbedTarget, usePressDrag } from "./pressDrag";
@@ -87,11 +86,12 @@ export function Washers3D({ controlsRef, onSelect }: {
   // The kitchen sets' footprints: a kitchen sink in one is the set's own (R1).
   const furniture = useRoomStore((s) => s.furniture);
   const catalog = useRoomStore((s) => s.catalogFurniture);
+  const own = useRoomStore((s) => s.userFurniture);
   const kitchenSets = useMemo(
-    () => placedFurnitureBoxes(useRoomStore.getState()).filter((p) => p.role === 'kitchen_set' || isKitchenSet(p.name))
+    () => placedFurnitureBoxes(useRoomStore.getState()).filter((p) => p.kitchenRow)
       .map((p) => ({ x: p.x / 1000, z: p.y / 1000, w: p.w, d: p.d, rotation: p.rotation })),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [furniture, catalog],
+    [furniture, catalog, own],
   );
   const geometry = useRoomStore((s) => s.geometry);
   const moveWasher = useRoomStore((s) => s.moveWasher);

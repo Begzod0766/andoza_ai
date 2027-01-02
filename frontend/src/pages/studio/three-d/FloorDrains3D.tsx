@@ -1,5 +1,6 @@
 import { useEffect, useMemo } from "react";
 import * as THREE from "three";
+import { useNamedFurniture } from "@/hooks/useNamedFurniture";
 import { useRoomStore } from "@/store/roomStore";
 import { showerZones, type ShowerZone } from "@/lib/floorDrain";
 import { noRaycast } from "./constants";
@@ -74,7 +75,7 @@ function SlopeSign({ zone }: { zone: ShowerZone }) {
  */
 export function FloorDrains3D() {
   const on = useRoomStore((s) => s.designState.floorDrain === true);
-  const furniture = useRoomStore((s) => s.furniture);
+  const furniture = useNamedFurniture();
   const catalog = useRoomStore((s) => s.catalogFurniture);
   const stage = useRoomStore((s) => s.plumbingStage);
   const zones = useMemo(() => (on ? showerZones(furniture, catalog) : []), [on, furniture, catalog]);

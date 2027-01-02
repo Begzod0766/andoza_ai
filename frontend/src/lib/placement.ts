@@ -114,6 +114,10 @@ export interface PlacedBox {
   h?: number; id?: string; name?: string
   /** What the piece is. A rug lies under the rest, so it never takes floor from a new piece. */
   role?: FurnitureRole
+  /** Made on /mebel (lib/madePiece): its role is its size's, and its name says nothing of it. */
+  made?: boolean
+  /** A kitchen set, or a made row with base cabinets: the kitchen sink stands in it, the backsplash on its wall. */
+  kitchenRow?: boolean
   /** Hung on a wall (lib/furnitureMount): it takes no floor, and its height range starts at `y0`. */
   hung?: boolean
   /** Bottom edge above the floor, metres; 0 (absent) for a piece standing on it. */

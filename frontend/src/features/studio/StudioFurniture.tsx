@@ -61,14 +61,16 @@ import { wallHungShiftM } from "@/lib/bathroomBoxes"
  * the front of its box (BathroomBoxes3D), so it is drawn that far off the wall; its saved place is unchanged. */
 function useDrawnShift(item: PlacedFurniture): number {
   const row = useRoomStore((s) => s.catalogFurniture.find((c) => c.id === item.furniture_id))
+  const made = useRoomStore((s) => isMadeId(s, item.furniture_id))
   const name = row?.name_uz ?? item.name ?? item.furniture_id
-  return wallHungShiftM(name, inferRole(row?.category ?? null, name))
+  return made ? 0 : wallHungShiftM(name, inferRole(row?.category ?? null, name))
 }
 import { turnedSize, yawRadians, type ModelYaw } from "@/lib/modelYaw";
 import { lengthStretch } from "@/lib/modelSize";
 import { blocksRoomView } from "@/lib/blocksRoomView";
 import { furnitureRoomBounds, measuredFootprints } from "./furnitureNudge";
 import { isMade } from "@/lib/userShelf";
+import { isMadeId } from "@/lib/madePiece";
 import { ceilingElevationMm, hungDragPose, hungDrawnPose, isHung, isOnCeiling, wallPlane } from "@/lib/furnitureMount";
 
 // ─── Shared furniture entry (catalog + user-uploaded) ─────────────────────────
@@ -110,6 +112,10 @@ function useFurnitureEntry(furnitureId: string): AnyFurnitureEntry | undefined {
     resolveCatalogEntry(catalogFurniture.find((f) => f.id === furnitureId))
   )
 }
+
+/** The name its surfaces and its loading shape are guessed from; none for a piece made on /mebel, named by its maker. */
+const nameHint = (item: PlacedFurniture, entry: AnyFurnitureEntry | undefined) =>
+  item.furniture_id === 'boconcept_hauge_table' ? item.furniture_id : isMade(entry) ? '' : entry?.name ?? item.name ?? ''
 
 /** Most parts detailed in the import diagnostic — see the note in prepareMesh. */
 const REPORT_LIMIT = 40
@@ -218,7 +224,7 @@ export function FurnitureItem({ item }: { item: PlacedFurniture }) {
   const debugLabel = entry && 'blobId' in entry ? entry.id : undefined
   // Keys must be stable across store updates to preserve the picked primitive.
   const tier = useContext(SurfaceQuality)
-  const materialHint = item.furniture_id === 'boconcept_hauge_table' ? item.furniture_id : entry?.name ?? item.name ?? ''
+  const materialHint = nameHint(item, entry)
   const axes = useMemo(() => sellerAxes(scene, entry), [scene, entry])
   const cloned = useMemo(() => {
     const c = scene.clone(true)
@@ -362,7 +368,7 @@ export function DraggableFurnitureItem({
   const debugLabel = entry && 'blobId' in entry ? entry.id : undefined
   // Keys must be stable across store updates to preserve the picked primitive.
   const tier = useContext(SurfaceQuality)
-  const materialHint = item.furniture_id === 'boconcept_hauge_table' ? item.furniture_id : entry?.name ?? item.name ?? ''
+  const materialHint = nameHint(item, entry)
   const axes = useMemo(() => sellerAxes(scene, entry), [scene, entry])
   const cloned = useMemo(() => {
     const c = scene.clone(true)
@@ -939,7 +945,8 @@ export function DraggableFurnitureModels({
   function drawnHere(item: { furniture_id: string; name?: string }): boolean {
     if (viewStage === 'full') return true
     const row = catalogFurniture.find((f) => f.id === item.furniture_id)
-    const stage = furnitureStage(row?.name_uz ?? item.name ?? item.furniture_id, row?.category, roomKind)
+    const stage = isMade(resolveEntry(item.furniture_id)) ? 'mebel'
+      : furnitureStage(row?.name_uz ?? item.name ?? item.furniture_id, row?.category, roomKind)
     return drawnAt(stage, viewStage, roomStages)
   }
 
@@ -986,7 +993,7 @@ export function DraggableFurnitureModels({
    */
   function obstaclesFor(skipId: string): Obstacle[] {
     const out: Obstacle[] = []
-    for (const f of furnitureObstacles(furnitureRef.current, skipId, catalogFurniture)) {
+    for (const f of furnitureObstacles(furnitureRef.current, skipId, catalogFurniture, userFurniture as UserFurnitureEntry[])) {
       let fp = footprintsRef.current.get(f.id)
       if (!fp) {
         if (!resolveEntry(f.furniture_id)) continue
@@ -1386,7 +1393,7 @@ export function DraggableFurnitureModels({
         const size = loadingSize(item)
         const box = (
           <FurniturePlaceholder
-            name={item.furniture_id === 'boconcept_hauge_table' ? item.furniture_id : entry.name ?? item.name ?? ''}
+            name={nameHint(item, entry)}
             itemId={item.id}
             x={item.x / 1000}
             y={hungY(item, size.h, useRoomStore.getState().ceilingHeight)}

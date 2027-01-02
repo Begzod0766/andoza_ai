@@ -4,7 +4,7 @@ import { useRoomStore } from "@/store/roomStore"
 import { placedFurnitureBoxes } from "@/features/studio/nextFurnitureSpot"
 import { panoramaSeamYaw, PANO_EYE_HEIGHT } from "@/lib/panorama360"
 import { cameraSpotWorld } from "@/lib/roomCentre"
-import { withFixturePoints } from "@/lib/plumbingPoints"
+import { roomFixturePoints } from "@/lib/plumbingPoints"
 import { ShopInquiryDialog } from "./ShopInquiryDialog"
 import { chip } from "./RenderTools"
 import type { ProductPin } from "./PanoramaViewer"
@@ -51,7 +51,7 @@ export function RenderProducts({ pins, selected, pick, roomId, edited }: {
       id:f.id, x:f.x, y:f.y, rotation:f.rotation, furniture_id:replacement.id,
       name:replacement.name_uz, unitPriceUzs:replacement.price_uzs ?? undefined
     } : f)
-    useRoomStore.setState({ furniture:next, isDirty:true, plumbing:withFixturePoints(state.plumbing,next,catalog,state.geometry) })
+    useRoomStore.setState({ furniture:next, isDirty:true, plumbing:roomFixturePoints(state,next) })
     edited()
   }
   return <div className="space-y-2 rounded-xl bg-gray-50 p-3 text-xs text-gray-800">

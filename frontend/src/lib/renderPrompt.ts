@@ -17,6 +17,7 @@ import { ceilingDesign, resolveCeilingSettings } from '@/lib/ceilingDesigns'
 import { FURNITURE_CATALOG } from '@/lib/furnitureCatalog'
 import { lightType } from '@/lib/lightCatalog'
 import { isHidden } from '@/lib/ownedItems'
+import { isMade } from '@/lib/userShelf'
 import type { TextureProfile } from '@/lib/textureColour'
 import { guessRoomType, isRoomType } from '@/lib/roomType'
 import { hasDaylight } from '@/lib/daylight'
@@ -57,6 +58,8 @@ export interface PromptPiece {
   colorOverrides?: Record<string, string>
   /** Kitchen set length, cm. */
   lengthCm?: number
+  /** Built on /mebel: cabinets, and the name is the user's own. */
+  made?: boolean
 }
 
 export interface PromptScene {
@@ -292,8 +295,8 @@ interface Described { kind: Kind; one: string; many: string; ceiling: boolean }
 
 /** What a piece is, as words; null for a piece the prompt is better without. */
 export function describePiece(p: PromptPiece): Described | null {
-  const name = (p.name ?? '').toLowerCase()
-  const noun = NOUNS.find((n) => n.re.test(name)) ?? CATEGORY_NOUN[p.category ?? '']
+  const name = p.made ? '' : (p.name ?? '').toLowerCase()
+  const noun = p.made ? CATEGORY_NOUN.shkaf : NOUNS.find((n) => n.re.test(name)) ?? CATEGORY_NOUN[p.category ?? '']
   if (!noun) return null
   const kind: Kind = noun.kind ?? (p.category === 'lampa' ? 'light' : 'furniture')
 
@@ -572,7 +575,7 @@ export function promptSceneFromStore(
     furniture: PlacedFurniture[]
     lights: PlacedLight[]
     catalogFurniture: CatalogFurniture[]
-    userFurniture?: Array<{ id: string; name: string; category?: string; placement?: 'pol' | 'devor' | 'shift' }>
+    userFurniture?: Array<{ id: string; name: string; category?: string; placement?: 'pol' | 'devor' | 'shift'; mebelPart?: string }>
   },
   room: { roomType?: string | null; roomName?: string },
 ): PromptScene {
@@ -588,6 +591,7 @@ export function promptSceneFromStore(
       ...(f.tabletop ? { onTable: true } : {}),
       colorOverrides: f.colorOverrides,
       lengthCm: f.lengthCm,
+      ...(isMade(user) ? { made: true } : {}),
     }
   })
   return {

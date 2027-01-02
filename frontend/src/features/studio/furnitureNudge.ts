@@ -112,7 +112,7 @@ function obstaclesFor(id: string, bounds: RoomBounds) {
   const s = useRoomStore.getState()
   // A hung piece above takes no floor.
   // A ceiling piece turns clear of the other ceiling pieces, a floor piece of the floor's.
-  const others: Obstacle[] = furnitureObstacles(s.furniture, id, s.catalogFurniture).map((f) => {
+  const others: Obstacle[] = furnitureObstacles(s.furniture, id, s.catalogFurniture, s.userFurniture).map((f) => {
     const h = halfSize(f.id)
     return {
       at: worldToPlan({ x: f.x / 1000, z: f.y / 1000 }, bounds),

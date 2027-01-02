@@ -4,6 +4,7 @@ import { fixtureClearances, fixtureOverlaps, type ClearanceWarning } from '@/lib
 import { furnitureFitWarnings, type FitWarning } from '@/lib/furnitureFit'
 import { placedFurnitureBoxes, placementGeometry } from '@/features/studio/nextFurnitureSpot'
 import { boilerSpot, hatchBlockers, railSpans, wetSpans } from '@/lib/bathroomBoxes'
+import { namedPieces } from '@/lib/madePiece'
 import { roomRiser } from '@/lib/plumbingRuns'
 
 type State = ReturnType<typeof useRoomStore.getState>
@@ -83,7 +84,7 @@ export function useHatchBlockers(): string[] {
 /** Where the water heater hangs (2026-11-18): by the riser if it can, else the nearest free wall; null when
  * no wall takes it. The 3D draws it here and the panel warns when it is null. */
 export function roomBoilerSpot(s: State) {
-  const blocked = [...wetSpans(s.furniture, s.catalogFurniture, s.geometry), ...railSpans(s.towelRails)]
+  const blocked = [...wetSpans(namedPieces(s, s.furniture), s.catalogFurniture, s.geometry), ...railSpans(s.towelRails)]
   return boilerSpot(s.geometry, roomRiser(s.geometry, s.plumbingRiser), s.ceilingHeight, blocked)
 }
 

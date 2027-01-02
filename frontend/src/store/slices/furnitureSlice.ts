@@ -3,7 +3,7 @@ import type { CatalogFurniture } from '@/lib/api'
 import type { FurnitureCategory, FurniturePlacement } from '@/lib/furnitureCatalog'
 import type { PlacedFurniture, ScanBox, UserFurnitureEntry, Washer } from '../types'
 import type { RoomStore } from '../roomStoreTypes'
-import { withFixturePoints } from '@/lib/plumbingPoints'
+import { roomFixturePoints } from '@/lib/plumbingPoints'
 import { track } from '@/lib/track'
 import { removeEntries } from '@/lib/ownedItems'
 import { followTables, onFloor } from '@/lib/tabletop'
@@ -101,7 +101,7 @@ export const createFurnitureSlice: StateCreator<
       const userEntry = state.userFurniture.find((f) => f.id === item.furniture_id)
       const catalogEntry = state.catalogFurniture.find((f) => f.id === item.furniture_id)
       track('item_placed', { source: userEntry ? 'user' : catalogEntry ? 'catalog' : 'other' })
-      return { isDirty: true, furniture: followTables(furniture), plumbing: withFixturePoints(state.plumbing, furniture, state.catalogFurniture, state.geometry) }
+      return { isDirty: true, furniture: followTables(furniture), plumbing: roomFixturePoints(state, furniture) }
     })
   },
 
@@ -118,7 +118,7 @@ export const createFurnitureSlice: StateCreator<
           const { replacedBy: _r, removed: _x, ...rest } = f
           return choice === 'removed' ? { ...rest, removed: true as const } : rest
         })
-      return { isDirty: true, furniture: followTables(furniture), plumbing: withFixturePoints(state.plumbing, furniture, state.catalogFurniture, state.geometry) }
+      return { isDirty: true, furniture: followTables(furniture), plumbing: roomFixturePoints(state, furniture) }
     })
   },
 
@@ -136,7 +136,7 @@ export const createFurnitureSlice: StateCreator<
       return {
         isDirty: true, furniture, washers: [...state.washers, ...newW],
         ...(newB.length ? { designState: { ...state.designState, scanBoxes: [...(state.designState.scanBoxes ?? []), ...newB] } } : {}),
-        plumbing: withFixturePoints(state.plumbing, furniture, state.catalogFurniture, state.geometry),
+        plumbing: roomFixturePoints(state, furniture),
       }
     })
   },
@@ -165,7 +165,7 @@ export const createFurnitureSlice: StateCreator<
           return { ...rest, replacedBy: newId }
         })
       furniture.push(placed)
-      return { isDirty: true, furniture: followTables(furniture), plumbing: withFixturePoints(state.plumbing, furniture, state.catalogFurniture, state.geometry) }
+      return { isDirty: true, furniture: followTables(furniture), plumbing: roomFixturePoints(state, furniture) }
     })
     return done ? newId : ''
   },
@@ -192,14 +192,14 @@ export const createFurnitureSlice: StateCreator<
   moveFurniture(id, x, y, rotation, hang) {
     set((state) => {
       const furniture = state.furniture.map((f) => (f.id === id ? { ...onFloor(f), x, y, rotation, ...hang } : f))
-      return { isDirty: true, furniture: followTables(furniture), plumbing: withFixturePoints(state.plumbing, furniture, state.catalogFurniture, state.geometry) }
+      return { isDirty: true, furniture: followTables(furniture), plumbing: roomFixturePoints(state, furniture) }
     })
   },
 
   resizeFurniture(id, scaleOverride) {
     set((state) => {
       const furniture = state.furniture.map((f) => (f.id === id ? { ...onFloor(f), scaleOverride } : f.tabletop?.id === id ? onFloor(f) : f))
-      return { isDirty: true, furniture: followTables(furniture), plumbing: withFixturePoints(state.plumbing, furniture, state.catalogFurniture, state.geometry) }
+      return { isDirty: true, furniture: followTables(furniture), plumbing: roomFixturePoints(state, furniture) }
     })
   },
 
@@ -208,7 +208,7 @@ export const createFurnitureSlice: StateCreator<
       const furniture = removeEntries(state.furniture, [id])
       if (furniture === state.furniture) return state
       track('item_removed')
-      return { isDirty: true, furniture: followTables(furniture), plumbing: withFixturePoints(state.plumbing, furniture, state.catalogFurniture, state.geometry) }
+      return { isDirty: true, furniture: followTables(furniture), plumbing: roomFixturePoints(state, furniture) }
     })
   },
 
@@ -217,7 +217,7 @@ export const createFurnitureSlice: StateCreator<
       const furniture = removeEntries(state.furniture, ids)
       if (furniture === state.furniture) return state
       track('item_removed', { count: ids.length })
-      return { isDirty: true, furniture: followTables(furniture), plumbing: withFixturePoints(state.plumbing, furniture, state.catalogFurniture, state.geometry) }
+      return { isDirty: true, furniture: followTables(furniture), plumbing: roomFixturePoints(state, furniture) }
     })
   },
 
@@ -257,7 +257,7 @@ export const createFurnitureSlice: StateCreator<
       return {
         userFurniture: state.userFurniture.filter((f) => f.id !== id),
         furniture,
-        plumbing: withFixturePoints(state.plumbing, furniture, state.catalogFurniture, state.geometry),
+        plumbing: roomFixturePoints(state, furniture),
         isDirty: true,
       }
     })

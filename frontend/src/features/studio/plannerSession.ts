@@ -13,6 +13,7 @@ import { machineHalf, machineSize, nearestFreeWasher, riserTaken, washerBox } fr
 import { fixtureFloor } from '@/lib/spaceObstacles'
 import type { Choice, PlannerInput, PlannerItem, Pose } from '@/lib/spacePlanner'
 import { placedFurnitureBoxes, placementGeometry } from './nextFurnitureSpot'
+import { MADE_PLAN_ROLE } from '@/lib/madePiece'
 import { measuredFootprints } from './furnitureNudge'
 import { ceilingElevationMm, isOnCeiling } from '@/lib/furnitureMount'
 
@@ -64,11 +65,13 @@ export function plannerSession(s: Room) {
     if (f.tabletop || b.hung) attached.push(name)
     if (f.tabletop) continue
     const role = /gilam|rug|carpet|kovrolin/i.test(row?.category ?? '') ? 'rug'
+      : b.made ? MADE_PLAN_ROLE
       : isKitchenSet(name) ? 'kitchen_set' : placementRole(b.role ?? inferRole(row?.category, name), name)
     const rect = { x: b.x / 1000, z: b.y / 1000, rotation: b.rotation, w, d }
     if (b.hung) { overhead.push({ rect, bottom: b.y0 ?? 0 }); continue }
     const id = 'piece-' + f.id
-    if (role === 'kitchen_set') {
+    const sinkRow = b.made ? b.kitchenRow : role === 'kitchen_set'
+    if (sinkRow) {
       for (const m of sinks) {
         const sink = washerBox(geometry, m)
         if (sink && overlaps(rect, sink, 0)) builtIn.add(m.id)
@@ -79,7 +82,7 @@ export function plannerSession(s: Room) {
     const h = Math.max(b.h,
       ...linked.map(child => (child.y0 ?? 0) + child.h))
     const estimated = b.estimated || linked.some(child => child.estimated)
-    const locked = ROLE_GROUP[role] === 'plumbing' || (role === 'kitchen_set' && !!sinks.length) || !!f.owned || linked.some(l => l.f.owned)
+    const locked = ROLE_GROUP[role] === 'plumbing' || (!!sinkRow && !!sinks.length) || !!f.owned || linked.some(l => l.f.owned)
     items.push({ id, rect, h, name, role, estimated, locked })
   }
   const taken = [...riserTaken(geometry, riser), ...s.towelRails.map(r => ({ ...r, halfMm: railHalf(r) }))]

@@ -1,6 +1,7 @@
 import type { ThreeEvent } from "@react-three/fiber";
 import { useMemo, useRef } from "react";
 import { useDrawnAt } from "@/features/studio/useStageView";
+import { useNamedFurniture } from "@/hooks/useNamedFurniture";
 import { useRoomStore } from "@/store/roomStore";
 import { resolveWallCovering, type RoomGeometry, type WallCovering } from "@/store/types";
 import { roomRiser, wallWalk } from "@/lib/plumbingRuns";
@@ -99,7 +100,7 @@ export function BathroomBoxes3D({ hiddenWalls, onOpenRiser }: {
   const pipeShown = useRoomStore((s) => riserVisible(s));
   const heater = useRoomStore((s) => s.designState.waterHeater === true);
   const coverings = useRoomStore((s) => s.designState.wallCoverings);
-  const furniture = useRoomStore((s) => s.furniture);
+  const furniture = useNamedFurniture();
   const catalog = useRoomStore((s) => s.catalogFurniture);
   const rails = useRoomStore((s) => s.towelRails);
   // At a stage (spec 2026-11-18): the boxes are built before the plaster, the water heater hung with

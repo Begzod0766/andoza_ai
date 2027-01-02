@@ -14,11 +14,12 @@ import { layoutFurniture } from '@/lib/furnitureLayout'
 import { WARDROBE_NAME, inferRole, isRole, type FurnitureRole } from '@/lib/furnitureRole'
 import { isOffFloor } from '@/lib/furnitureMount'
 import { overheadZone, ownRow, shelfModels, type LayoutRow, type OwnModels } from '@/lib/ownModels'
+import { namedPieces } from '@/lib/madePiece'
 import { isHidden, ownedStatus } from '@/lib/ownedItems'
 import { catalogRoomType } from '@/lib/roomType'
 import { withFlatOpenings } from '@/lib/layoutOpenings'
 import { ceilingFitScale, ceilingFitSize } from '@/lib/modelSize'
-import { withFixturePoints } from '@/lib/plumbingPoints'
+import { roomFixturePoints, withFixturePoints } from '@/lib/plumbingPoints'
 import { isShopFloor } from '@/lib/api/ai'
 import type { AppliedSurfaces } from '@/store/types'
 import { shopFloorPattern, wallpaperRepeatX } from '@/lib/shopSurfaceTexture'
@@ -50,7 +51,7 @@ export function restoreDesign(snapshot: DesignSnapshot): void {
     lights: snapshot.lights,
     furniture: snapshot.furniture,
     ...(snapshot.surfaces && { surfaces: snapshot.surfaces }),
-    plumbing: withFixturePoints(s.plumbing, snapshot.furniture, s.catalogFurniture, s.geometry),
+    plumbing: roomFixturePoints(s, snapshot.furniture),
     isDirty: true,
   })
 }
@@ -86,6 +87,7 @@ const TV_SET = /televizor|телевизор|\btv\s+unit/i
 const TALL_PIECES = /shkaf|garderob|vitrina|stellaj|kitob|javon|pianino|bufet|komod|wardrobe|bookcase|шкаф|гардероб/i
 
 function roleOf(p: AiDesignPlan['furniture'][number], item: LayoutRow | undefined): FurnitureRole {
+  if (item?.role) return item.role
   const name = item?.name_uz || p.name
   const catalogRole = inferRole(item?.category, name)
   if (item && RUG_CATEGORY.test(item.category)) return 'rug'
@@ -363,7 +365,7 @@ export function designRoomState(
     const standing = kept.filter((f) => !isHidden(f))
     const ownedRoles = new Set<FurnitureRole>(kept.filter((f) => ownedStatus(f) === 'stays').map((f) => {
       const row = itemOf(f)
-      return inferRole(row.category, row.name_uz)
+      return row.role ?? inferRole(row.category, row.name_uz)
     }))
     const underlay = [...blocked]
     const taken: Rect[] = standing.flatMap((f) => {
@@ -418,7 +420,7 @@ export function designRoomState(
     const sofas: Rect[] = []
     const solid: Rect[] = furniture.filter((f) => !isHidden(f) && !aloft.has(f)).flatMap((f) => {
       const item = itemOf(f)
-      if (item.placement === 'devor' || RUG_CATEGORY.test(item.category) || inferRole(item.category, item.name_uz) === 'rug') return []
+      if (item.placement === 'devor' || RUG_CATEGORY.test(item.category) || (item.role ?? inferRole(item.category, item.name_uz)) === 'rug') return []
       const rect = footprint(f, item)
       const requested = plan.furniture.find((p) => p.id === f.furniture_id)
       const role = roleOf(requested ?? { id: f.furniture_id, name: f.name ?? '' }, item)
@@ -488,7 +490,7 @@ export function applyDesignPlan(
   const changed = next.designState !== prev.designState || (next.surfaces ?? prev.surfaces) !== prev.surfaces
     || !sameItems(next.furniture, prev.furniture) || !sameItems(next.lights, prev.lights)
   // A fixture the design placed brings its drain and water points (spec 2026-11-08), in the same update.
-  if (changed) useRoomStore.setState({ ...next, plumbing: withFixturePoints(store.plumbing, next.furniture, catalog, store.geometry), isDirty: true })
+  if (changed) useRoomStore.setState({ ...next, plumbing: withFixturePoints(store.plumbing, namedPieces(store, next.furniture), catalog, store.geometry), isDirty: true })
   // Then what a hand pick does once the photo's shape is known: a wallpaper's rapport down the wall, a
   // floor's face turned to run down the plank (both no-ops when there is nothing to change).
   const main = plan.walls.main

@@ -75,3 +75,38 @@ describe('a part of an own model', () => {
     close()
   })
 })
+
+describe('a made piece called «Osma unitaz»', () => {
+  /** Where the model is drawn in the room, or null when it is not. */
+  function drawnAt(entry: UserFurnitureEntry, over: Record<string, unknown> = {}) {
+    scene = new THREE.Group()
+    scene.add(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial()))
+    useRoomStore.setState({
+      furniture: [{ id: 'f1', furniture_id: 'own', name: entry.name, x: 0, y: 0, rotation: 0 }], userFurniture: [entry], catalogFurniture: [],
+      roomType: 'hammom', viewStage: 'full', ...over,
+    } as never)
+    const root = createRoot(document.createElement('canvas'))
+    root.configure({ gl: renderer, frameloop: 'never', size: { width: 800, height: 600, top: 0, left: 0 } })
+    let store: ReturnType<typeof root.render>
+    act(() => {
+      store = root.render(<DraggableFurnitureModels controlsRef={{ current: null }} roomW={6000} roomD={6000} toolMode="move" selectedId={null}
+        onSelectItem={() => {}} onDelete={() => {}} selectedPart={null} onSelectPart={() => {}} />)
+    })
+    let at: THREE.Vector3 | null = null
+    const all = store!.getState().scene
+    all.updateMatrixWorld(true)
+    all.traverse((o) => { if ((o as THREE.Mesh).isMesh && !at) at = o.getWorldPosition(new THREE.Vector3()) })
+    act(() => root.unmount())
+    return at as THREE.Vector3 | null
+  }
+  const called = (made: boolean) => own({ name: 'Osma unitaz', ...(made ? { mebelPart: 'floor' as const } : {}) })
+
+  it('stands where it was put, not out on a toilet frame', () => {
+    expect(drawnAt(called(false))!.z).toBeGreaterThan(0.05)
+    expect(drawnAt(called(true))!.z).toBeCloseTo(0)
+  })
+  it('comes with Mebel: not drawn at Jihozlar, when a toilet is', () => {
+    expect(drawnAt(called(false), { viewStage: 'jihozlar' })).not.toBeNull()
+    expect(drawnAt(called(true), { viewStage: 'jihozlar' })).toBeNull()
+  })
+})

@@ -13,6 +13,7 @@ vi.mock('@/lib/api', async (orig) => ({ ...(await orig<object>()), ...api }))
 import { ALL_PARTS, applyDesignPlan, designRoomState, type RoomDesign } from '../aiDesign'
 import { overlaps, type Rect } from '../aiDesignLayout'
 import { applyToOtherRooms } from '../applyToRooms'
+import { storageFront } from '../furnitureGroups'
 import { lightType } from '../lightCatalog'
 import type { OwnModels } from '../ownModels'
 
@@ -245,5 +246,47 @@ describe('the shelf is where the sizes come from', () => {
     })
     expect(written.filter(({ furniture }) => sofaIn(furniture)).length).toBeGreaterThan(6)
     expect(written.filter(({ own, furniture }) => hitsSofa(furniture, own)).map(({ own }) => [own.x, own.y])).toEqual([])
+  })
+})
+
+describe('a piece made on /mebel, whatever it is called', () => {
+  const entry = (over: Partial<UserFurnitureEntry>) => ({
+    id: 'row', serverId: 'row', name: 'Yozuv stoli', emoji: '', blobId: 'b', modelPath: '', scale: 1, sizeM: ROW, category: 'shkaf', mebelPart: 'floor', version: 1, ...over,
+  }) as UserFurnitureEntry
+  const openRoom = (e: UserFurnitureEntry, own: PlacedFurniture) => {
+    useRoomStore.getState().resetRoom()
+    useRoomStore.setState({ geometry: ROOM, ceilingHeight: 2700, furniture: [{ ...own, name: e.name }], userFurniture: [e], catalogFurniture: [SOFA] })
+    applyDesignPlan(PLAN, ALL_PARTS, [SOFA], 'mehmonxona')
+    return useRoomStore.getState()
+  }
+  /** The row and the floor its doors open over. */
+  const withFront = (own: PlacedFurniture) => [rectOf(own, ROW), storageFront(rectOf(own, ROW))]
+
+  it.each(['Yozuv stoli', 'Divan', 'Moyka osti', 'Gilam javoni'])('«%s» stays where it stands, with free floor before it', (name) => {
+    let placed = 0
+    for (const own of ON_WALLS) {
+      const { furniture } = openRoom(entry({ name }), own)
+      expect(furniture[0]).toMatchObject({ id: 'mine', x: own.x, y: own.y, rotation: own.rotation })
+      const sofa = sofaIn(furniture)
+      if (!sofa) continue
+      placed++
+      const at = rectOf(sofa, { w: 2, d: 0.9 })
+      expect([name, own.x, own.y, withFront(own).some((r) => overlaps(at, r, 0))]).toEqual([name, own.x, own.y, false])
+    }
+    expect(placed).toBeGreaterThan(6)
+  })
+  it('brings no water to the design, as an import called a sink does', () => {
+    const points = (over: Partial<UserFurnitureEntry>) => openRoom(entry({ name: 'Moyka', ...over }), ON_WALLS[1]).plumbing.length
+    expect([points({}), points({ mebelPart: undefined })]).toEqual([0, 3])
+  })
+  it('nor to the other rooms of the flat', async () => {
+    const saved = { id: 'r2', name: 'Zal', room_type: 'mehmonxona', updated_at: 'u', geometry: ROOM, ceiling_height: 2700, surfaces: {}, state: { furniture: [{ ...ON_WALLS[1], name: 'Moyka' }], plumbing: [] } } as unknown as Room
+    const written = async (over: Partial<UserFurnitureEntry>) => {
+      useRoomStore.setState({ userFurniture: [entry({ name: 'Moyka', ...over })] })
+      api.getRooms.mockResolvedValue([saved]); api.updateRoom.mockReset().mockResolvedValue({ updated_at: 'v' })
+      await applyToOtherRooms({ aptId: 'a', currentRoomId: 'r1', source: { kind: 'plan', plan: PLAN } as never, parts: ALL_PARTS, catalog: [SOFA] })
+      return (api.updateRoom.mock.calls[0][1].state.plumbing as unknown[]).length
+    }
+    expect([await written({}), await written({ mebelPart: undefined })]).toEqual([0, 3])
   })
 })

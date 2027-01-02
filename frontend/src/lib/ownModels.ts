@@ -5,25 +5,28 @@
 import type { CatalogFurniture } from '@/lib/api'
 import type { ClearZone, Rect } from '@/lib/aiDesignLayout'
 import { ceilingElevationMm, hungDrawnPose, isOnCeiling } from '@/lib/furnitureMount'
+import type { FurnitureRole } from '@/lib/furnitureRole'
+import { MADE_PLAN_ROLE } from '@/lib/madePiece'
+import { isMade } from '@/lib/userShelf'
 import { useRoomStore } from '@/store/roomStore'
 import type { PlacedFurniture, RoomGeometry } from '@/store/types'
 
-/** An own model: metres as made, and the kind it is filed under, if any. */
-export interface OwnModel { w: number; d: number; h: number; category?: string }
+/** An own model: metres as made, the kind it is filed under, if any, and its role when its name does not say it. */
+export interface OwnModel { w: number; d: number; h: number; category?: string; role?: FurnitureRole }
 export type OwnModels = ReadonlyMap<string, OwnModel>
 
 /** The models on the user's shelf, by id. */
 export function shelfModels(): OwnModels {
-  return new Map(useRoomStore.getState().userFurniture.map((e) => [e.id, { ...e.sizeM, category: e.category }]))
+  return new Map(useRoomStore.getState().userFurniture.map((e) => [e.id, { ...e.sizeM, category: e.category, ...(isMade(e) ? { role: MADE_PLAN_ROLE } : {}) }]))
 }
 
 /** What the layout reads of a catalog row. */
-export type LayoutRow = Pick<CatalogFurniture, 'name_uz' | 'category' | 'footprint_w' | 'footprint_d' | 'height_cm' | 'placement'>
+export type LayoutRow = Pick<CatalogFurniture, 'name_uz' | 'category' | 'footprint_w' | 'footprint_d' | 'height_cm' | 'placement'> & { role?: FurnitureRole }
 
 /** The same of a placed piece the catalog does not have: by its name alone when it is not on the shelf either. */
 export function ownRow(f: Pick<PlacedFurniture, 'name'>, model?: OwnModel): LayoutRow {
   const cm = (m?: number) => (m ? m * 100 : null)
-  return { name_uz: f.name ?? '', category: model?.category ?? '', footprint_w: cm(model?.w), footprint_d: cm(model?.d), height_cm: cm(model?.h), placement: 'pol' }
+  return { name_uz: f.name ?? '', category: model?.category ?? '', footprint_w: cm(model?.w), footprint_d: cm(model?.d), height_cm: cm(model?.h), placement: 'pol', ...(model?.role ? { role: model.role } : {}) }
 }
 
 /**
