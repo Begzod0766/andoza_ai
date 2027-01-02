@@ -152,6 +152,26 @@ describe('under an own model on the wall', () => {
   })
 })
 
+describe('a shop product the shop has since withdrawn', () => {
+  // Not in the catalog, as an own model is not, and not the user's: nothing says how high it is. Where it is
+  // fastened was never asked of one: it is laid out round as one that stands there.
+  const shop = (own: PlacedFurniture) => ({ ...own, furniture_id: 'withdrawn', name: 'Devor javoni' })
+  const LAMP = { lights: [{ type: 'floor_lamp', zone: 'corner_0_1' }] } as unknown as Partial<AiDesignPlan>
+
+  it.each<[string, Partial<PlacedFurniture>]>([
+    ['on a wall', { wallId: '0', elevationMm: 1400 }],
+    ['on a wall, low', { wallId: '0', elevationMm: 500 }],
+    ['on the ceiling', { onCeiling: true }],
+  ])('%s', (_how, over) => {
+    const where = (own: PlacedFurniture) => {
+      const next = design(own, SIZES, LAMP)
+      const sofa = sofaIn(next.furniture)
+      return [sofa && [sofa.x, sofa.y, sofa.rotation], next.lights.map((l) => [l.xMm, l.zMm])]
+    }
+    for (const own of ON_WALLS) expect(where(shop({ ...own, ...over }))).toEqual(where(shop(own)))
+  })
+})
+
 describe("the user's own rug", () => {
   const big = { w: 4.4, d: 3.4, h: 0.02 }
   const named: Array<[string, string, string | undefined]> = [

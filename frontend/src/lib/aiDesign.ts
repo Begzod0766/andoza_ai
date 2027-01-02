@@ -346,8 +346,8 @@ export function designRoomState(
   const aloft = new Set<PlacedFurniture>()
   const overhead: ClearZone[] = []
   for (const f of furniture) {
-    if (byId.has(f.furniture_id) || !isOffFloor(f) || isHidden(f)) continue
     const h = own.get(f.furniture_id)?.h
+    if (!own.has(f.furniture_id) || !isOffFloor(f) || isHidden(f)) continue
     const zone = overheadZone(f, footprint(f), h && h * ceilingFitScale(1, h, ceilingMm ?? 0) * (f.scaleOverride ?? 1), geometry, ceilingMm)
     if (zone && zone.sillM < LOW_HUNG_M) continue
     aloft.add(f)
