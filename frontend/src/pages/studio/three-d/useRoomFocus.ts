@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { switchCovers } from "@/lib/roomSwitch";
 import { initialRoomFocus } from "@/lib/roomFocus";
 
 /**
@@ -31,13 +32,14 @@ let flatShowing = false;
  * button shows a room alone (2026-12-19: a tap on a neighbour opened it alone, doing the button's
  * job). Only read while rendering, and dropped once that room is up: a render may run twice.
  */
-let keepFlat = false;
+let keepFlat: boolean | string = false;
 
 /** Called just before navigating to another room of the flat. A room shown alone hands that over to it. */
-export function keepFocusOnNextSwitch(): void {
-  keepFlat = flatShowing;
+export function keepFocusOnNextSwitch(toId?: string): void {
+  keepFlat = flatShowing && (toId ?? true);
 }
 
 function openingFocus(search: string, roomId: string): string | null {
-  return keepFlat ? null : initialRoomFocus(search, roomId);
+  const keep = keepFlat === true || (keepFlat === roomId && switchCovers(roomId));
+  return keep ? null : initialRoomFocus(search, roomId);
 }

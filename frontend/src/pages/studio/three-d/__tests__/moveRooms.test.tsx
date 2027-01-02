@@ -97,9 +97,11 @@ vi.mock('../SceneLoadingOverlay', () => ({ SceneLoadingOverlay: () => null }))
 import i18n from '@/i18n'
 import { apiGeometryToStoreGeometry } from '@/lib/apiRoomGeometry'
 import { roomExtents } from '@/lib/roomDims'
+import { beginRoomSwitch, endRoomSwitch } from '@/lib/roomSwitch'
 import { useRoomMoveStore } from '@/store/roomMoveStore'
 import { useRoomStore, type RoomGeometry } from '@/store/roomStore'
 import { useViewLockStore } from '@/store/viewLockStore'
+import { useWallFocusStore } from '@/store/wallFocusStore'
 import { ThreeDCanvasScene } from '../ThreeDCanvasScene'
 import type { DoorDimensions, GapField, PolygonGhost, ResizeGhost, ResizeHandles, RoomMoveArrows, RoomMoveInput } from '../RoomSlide'
 import type { ActiveRoomFocusButton, SiblingRooms } from '../SiblingRoomLayout'
@@ -249,6 +251,20 @@ it('drops expensive passes as a furnished flat appears on touch and waits for th
   } finally {
     vi.unstubAllGlobals()
   }
+})
+
+it('a neighbour opened by a tap keeps ⟲ for a view the user turned; any other room opens on its first view', async () => {
+  const view = () => useWallFocusStore.getState().view
+  server = pair()
+  for (const [tapped, was, now] of [['r2', null, null], ['r2', 'front', null], ['r2', 'overview', 'overview'], ['r1', null, 'overview']] as const) {
+    useWallFocusStore.setState({ view: was })
+    beginRoomSwitch({ toId: tapped, offsetXM: 3.7, offsetZM: 0, tap: { x: 1, y: 1 } })
+    openInStore('r2')
+    render(ui('r2'))
+    expect(view(), `${tapped} tapped, view ${was}`).toBe(now)
+    cleanup()
+  }
+  endRoomSwitch()
 })
 
 describe('sliding a room', () => {

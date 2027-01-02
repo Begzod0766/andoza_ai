@@ -104,10 +104,10 @@ export function useCanvasFraming(params: {
   const topMinDist = H * 2.4;
   const maxPolarAngle = Math.PI * 0.88;
 
-  // Recenter the camera when a DIFFERENT room loads (switching rooms only
-  // changes the :roomId param — the page does not remount, so pan/orbit drift
-  // would otherwise carry over). Skips the mount pass: the initial framing
-  // comes from initCam, not an animation.
+  // Recenter the camera should a DIFFERENT room load under this page, so pan/orbit
+  // drift does not carry over. StudioPage does not let that happen today: it takes the
+  // page down on a room switch and the next room gets a new one, framed from initCam
+  // (or from the view kept, lib/roomSwitch). So the mount pass is skipped: it needs no animation.
   const camKeyRef = useRef<string | null>(null);
   useEffect(() => {
     const prev = camKeyRef.current;
