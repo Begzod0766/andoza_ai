@@ -2,13 +2,20 @@
  * A saved room's edits kept on this device until the server has them (tashqi tahlil 02, 2026-12-20).
  *
  * The store's own copy (`andoza-ai-room-draft`, zustand persist) is the wizard's: one key for every
- * user and room, and a saved room opened again threw it away. This copy is per account and per room
- * (`andoza-ai-room-draft:<userId>:<roomId>`), holds exactly what the next save would send, and
- * remembers which server copy (`baseUpdatedAt`) the edits were made on. A room opened with a draft
- * newer than the server's copy offers to restore it; the draft goes once a save of it is confirmed.
- * Another account on the same device never reads it (the key), and a sign-out removes them all.
+ * user and room, and a saved room opened again threw it away. This copy is per account, per room and per
+ * open tab (`andoza-ai-room-draft:<userId>:<roomId>:<tab>`, as a /mebel project's, features/mebel/projectDraft),
+ * holds exactly what the next save would send, and remembers which server copy (`baseUpdatedAt`) the edits
+ * were made on. A room opened with a draft newer than the server's copy offers to restore it; the draft goes
+ * once a save of it is confirmed. Another account on the same device never reads it (the key), and a sign-out
+ * removes them all.
+ *
+ * A tab writes, marks and clears its own only: with one copy for them all, a save of one tab removed what
+ * another one had not managed to save (finding 2 of 2027-01-02). What a tab closed or crashed left is offered
+ * to whichever opens the room next, and is that one's once restored (takeRoomDraft).
  */
 import type { UpdateRoomData } from '@/lib/api/rooms'
+import { otherTabs, showTabOpen, thisTab } from '@/lib/openTabs'
+import { saveUnderWay } from '@/features/mebel/savesUnderWay'
 
 /** The prefix of every room draft key, the store's own (wizard) key included. */
 export const ROOM_DRAFT_PREFIX = 'andoza-ai-room-draft'
@@ -22,6 +29,8 @@ export interface RoomDraft {
   v: 1
   userId: string
   roomId: string
+  /** The tab that wrote it (part of the key). None: kept before there was a copy per tab. */
+  writer?: string
   /** Always true while kept: a confirmed save removes the draft. */
   isDirty: true
   /** The server copy's `updated_at` the edits were made on (null: never read one). */
@@ -40,9 +49,10 @@ export interface RoomDraft {
  *  on carrying after it is left and opened again. */
 export const lastRoomEditAt = { current: 0 }
 
-export function roomDraftKey(userId: string, roomId: string): string {
-  return `${ROOM_DRAFT_PREFIX}:${userId}:${roomId}`
-}
+const keyOf = (userId: string, roomId: string, writer?: string) =>
+  `${ROOM_DRAFT_PREFIX}:${userId}:${roomId}${writer ? `:${writer}` : ''}`
+/** This tab's. */
+export const roomDraftKey = (userId: string, roomId: string): string => keyOf(userId, roomId, thisTab)
 
 function storage(): Storage | null {
   try {
@@ -52,19 +62,32 @@ function storage(): Storage | null {
   }
 }
 
+/** What this tab keeps of the room. */
 export function readRoomDraft(userId: string | null | undefined, roomId: string | null | undefined): RoomDraft | null {
   const ls = storage()
-  if (!ls || !userId || !roomId) return null
+  return ls && userId && roomId ? read(ls, roomDraftKey(userId, roomId), userId, roomId) : null
+}
+
+function read(ls: Storage, key: string, userId: string, roomId: string): RoomDraft | null {
   try {
-    const raw = ls.getItem(roomDraftKey(userId, roomId))
+    const raw = ls.getItem(key)
     if (!raw) return null
     const d = JSON.parse(raw) as RoomDraft
     // The key is the account's; the body is checked too, so a copied value never crosses over.
-    if (d?.v !== 1 || d.userId !== userId || d.roomId !== roomId || !d.payload) return null
+    if (d?.v !== 1 || d.userId !== userId || d.roomId !== roomId || key !== keyOf(userId, roomId, d.writer) || !d.payload) return null
     return d
   } catch {
     return null
   }
+}
+
+/** The room's drafts of every other tab, closed or open, the newest first. */
+function draftsOfOthers(userId: string, roomId: string): RoomDraft[] {
+  const ls = storage()
+  if (!ls) return []
+  const shared = keyOf(userId, roomId)
+  const keys = keysOf(ls, (k) => k === shared || (k.startsWith(`${shared}:`) && k !== roomDraftKey(userId, roomId)))
+  return keys.flatMap((k) => read(ls, k, userId, roomId) ?? []).sort((a, b) => b.editedAt - a.editedAt)
 }
 
 /** Keeps the room's edits. False when the device would not take them (storage full, private mode). */
@@ -76,9 +99,10 @@ export function writeRoomDraft(
 ): boolean {
   const ls = storage()
   if (!ls) return false
+  showTabOpen()
   const prev = conflict === undefined ? readRoomDraft(userId, roomId) : null
   const draft: RoomDraft = {
-    v: 1, userId, roomId, isDirty: true, baseUpdatedAt, editedAt, payload,
+    v: 1, userId, roomId, writer: thisTab, isDirty: true, baseUpdatedAt, editedAt, payload,
     ...((conflict ?? prev?.conflict) ? { conflict: true } : {}),
     ...(apartmentId !== undefined ? { apartmentId } : {}),
     ...(roomType !== undefined ? { roomType } : {}),
@@ -98,7 +122,7 @@ export function markRoomDraftConflict(userId: string | null | undefined, roomId:
 }
 
 /**
- * The server has the room as of an edit made at `upTo` (ms): the draft goes, unless it holds a later
+ * The server has the room as of an edit this tab made at `upTo` (ms): its draft goes, unless it holds a later
  * edit (made while that save was on its way), which still has to be saved — over that save, made at `savedAt`.
  */
 export function clearRoomDraft(
@@ -114,16 +138,71 @@ export function clearRoomDraft(
   try { ls.removeItem(roomDraftKey(userId, roomId)) } catch { /* nothing to do */ }
 }
 
+/** Whether a draft read before is on the device still, whichever tab's it is. */
+export function isRoomDraftKept({ userId, roomId, writer }: RoomDraft): boolean {
+  const ls = storage()
+  return !!ls && read(ls, keyOf(userId, roomId, writer), userId, roomId) !== null
+}
+
+/** Refused, or on the server after all: whichever tab's it is, it goes. */
+export function dropRoomDraft({ userId, roomId, writer }: RoomDraft): void {
+  try { storage()?.removeItem(keyOf(userId, roomId, writer)) } catch { /* nothing to do */ }
+}
+
+/**
+ * A draft restored in this tab is its own from now on, made on the copy of `baseUpdatedAt`. Moved, never kept
+ * twice: a full storage has no room for two. False when it stays where it was.
+ */
+export function takeRoomDraft(d: RoomDraft, baseUpdatedAt: string | null): boolean {
+  const ls = storage()
+  const from = keyOf(d.userId, d.roomId, d.writer)
+  let left: string | null = null
+  try { left = ls?.getItem(from) ?? null } catch { /* unreadable: there is nothing to move */ }
+  if (d.writer !== thisTab) dropRoomDraft(d)
+  if (writeRoomDraft(d.userId, d.roomId, baseUpdatedAt, d.payload, { ...d, conflict: false })) return true
+  if (left !== null) try { ls?.setItem(from, left) } catch { /* it fitted before */ }
+  return false
+}
+
+type Offer = (draft: RoomDraft) => void
+
+/** Whether a room opened on the server's `copy` (null: it could not be read) is to ask about `d`, which goes if not. */
+function worthAsking(d: RoomDraft, copy: ServerRoom | null): boolean {
+  // With a save of this room still on its way, a newer copy may be that save, and the draft holds more.
+  if (!copy || shouldOfferDraft(saveUnderWay(`room:${d.roomId}`, '') ? { ...d, conflict: true } : d, copy)) return true
+  dropRoomDraft(d)
+  return false
+}
+
+/**
+ * Offers the edits left on this device that no tab is saving, for a room opened on `copy`: this tab's own, of its
+ * page left before, at once; else those of a tab closed since (offerLeftDraft).
+ */
+export function offerRoomDraft(userId: string | null | undefined, roomId: string, copy: ServerRoom | null, offer: Offer): void {
+  const own = readRoomDraft(userId, roomId)
+  if (own && worthAsking(own, copy)) offer(own)
+  else if (userId) offerLeftDraft(userId, roomId, copy, offer)
+}
+
+/** Offers the newest draft left by a tab closed since, as soon as it is known which are open. The ones after it
+ *  wait for its answer, or for the next time. */
+export function offerLeftDraft(userId: string, roomId: string, copy: ServerRoom | null, offer: Offer): void {
+  if (!draftsOfOthers(userId, roomId).length) return
+  void otherTabs().then((open) => {
+    const closed = draftsOfOthers(userId, roomId).filter((d) => !d.writer || !open.has(d.writer))
+    const left = closed.find((d) => worthAsking(d, copy))
+    if (left) offer(left)
+  })
+}
+
+const keysOf = (ls: Storage, which: (key: string) => boolean): string[] =>
+  Array.from({ length: ls.length }, (_, i) => ls.key(i)).filter((k): k is string => k !== null && which(k))
+
 /** Every room draft on this device, the shared (wizard) one included: on sign-out. */
 export function clearAllRoomDrafts(): void {
   const ls = storage()
   if (!ls) return
-  const keys: string[] = []
-  for (let i = 0; i < ls.length; i++) {
-    const k = ls.key(i)
-    if (k && (k === ROOM_DRAFT_PREFIX || k.startsWith(`${ROOM_DRAFT_PREFIX}:`) || k === OWNER_KEY)) keys.push(k)
-  }
-  for (const k of keys) {
+  for (const k of keysOf(ls, (key) => key === ROOM_DRAFT_PREFIX || key.startsWith(`${ROOM_DRAFT_PREFIX}:`) || key === OWNER_KEY)) {
     try { ls.removeItem(k) } catch { /* nothing to do */ }
   }
 }
@@ -151,6 +230,8 @@ function sameJson(a: unknown, b: unknown): boolean {
   }
 }
 
+export type ServerRoom = { updated_at?: string | null; state?: unknown; name?: string | null }
+
 /**
  * Whether a room opened with `draft` kept offers it back. Yes when the draft holds something the
  * server's copy does not, and is newer than it: the server copy is still the one the edits were
@@ -160,7 +241,7 @@ function sameJson(a: unknown, b: unknown): boolean {
  */
 export function shouldOfferDraft(
   draft: RoomDraft | null,
-  server: { updated_at?: string | null; state?: unknown; name?: string | null } | null | undefined,
+  server: ServerRoom | null | undefined,
 ): boolean {
   if (!draft || !server) return false
   if (sameJson(draft.payload.state, server.state) && (draft.payload.name ?? null) === (server.name ?? draft.payload.name ?? null)) {
