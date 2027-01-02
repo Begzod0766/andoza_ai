@@ -4,7 +4,7 @@
  * next one got a false "changed on another device", and "my copy" then deleted the first on the server too
  * (studio-709-6, the check of PR #709).
  */
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, render, screen } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -21,6 +21,7 @@ vi.mock('@/components/studio/StudioMenu', async () => {
 vi.mock('@/components/studio/RoomSettingsSheet', () => ({ default: () => null }))
 vi.mock('@/hooks/useRestoreUserModels', () => ({ useRestoreUserModels: () => {} }))
 
+import SmetaPage from '@/pages/smeta/SmetaPage'
 import StudioPage from '../StudioPage'
 
 type Design = Record<string, unknown>
@@ -37,6 +38,7 @@ const wait = (ms: number) => new Promise((r) => { setTimeout(r, ms) })
 const later = (at: string) => new Date(Math.max(Date.now(), Date.parse(at) + 1)).toISOString()
 const answer = async (url: string, { method = 'GET', body }: RequestInit = {}): Promise<Response> => {
   const id = /\/rooms\/([AB])$/.exec(new URL(url, 'http://x').pathname)?.[1]
+  if (/estimate/.test(url)) return json(200, { lines: [], stores: [], total_uzs: 0, total_min: 0, total_max: 0, total_approx_uzs: 0, usd_rate: 12000, warnings: [] })
   if (!id) return json(200, [])
   if (method !== 'PATCH') { const read = rooms[id]; await wait(answered); return json(200, read) }
   await wait(sent)
@@ -66,6 +68,7 @@ beforeEach(async () => {
   vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => answer(String(url), init)))
   router = createMemoryRouter([
     { path: '/studio/:roomId', element: <StudioPage />, children: [{ index: true, element: <p>scene</p> }] },
+    { path: '/smeta/:roomId', element: <SmetaPage /> },
     { path: '/projects', element: <p>loyihalar</p> },
   ], { initialEntries: ['/studio/A'] })
   render(
@@ -124,6 +127,38 @@ it('another room is opened after such a read, and then this one: the edit is the
   await go('/studio/A')
   await tick(500)
   await goesOn()
+})
+
+// SE3 of the check of PR #715: the estimate's own read put the copy from before the save back in the cache.
+describe('the estimate reads the room, and an edit is saved meanwhile', () => {
+  const otherAndBack = async () => {
+    await tick(6000)
+    await go('/studio/B')
+    await tick(500)
+    expect(useRoomStore.getState().roomId).toBe('B')
+    await go('/studio/A')
+    await tick(500)
+    await goesOn()
+  }
+
+  it('over the studio: another room is opened, and then this one: the edit is there', async () => {
+    answered = 4000
+    await go('/studio/A?smeta=1')
+    answered = 50
+    await go('/studio/A')
+    paint({ waterInlet: true })
+    await otherAndBack()
+  })
+
+  it('on its own page, the save sent on leaving the studio: the same', async () => {
+    paint({ waterInlet: true })
+    await tick(300)
+    answered = 4000
+    sent = 1000
+    await go('/smeta/A')
+    answered = 50
+    await otherAndBack()
+  })
 })
 
 it('the room was saved on another device before that read, and written by another page of this tab since: it is not taken back either', async () => {

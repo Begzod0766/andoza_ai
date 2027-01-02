@@ -146,6 +146,40 @@ async def test_thumbnail_upload_keeps_updated_at(world):
     assert row.updated_at == ids["stamp"]
 
 
+async def test_answers_in_the_scan_sheet_keep_updated_at(world):
+    """«Xonaga qo'shish» adds the furniture on the page and sends these at once; the studio's save of it comes two
+    seconds later, over the version the page had. They moved it, and one device was asked about another one."""
+    from app.routers.room_scan_review import (
+        CheckAnswerBody, ReviewBody, room_scan_check_answer, room_scan_finish_review, room_scan_review,
+    )
+
+    Session, ids = world
+    check = {"code": "window_floor_to_ceiling", "status": "unconfirmed", "stage": "geometry", "values": {},
+             "target": {"type": "opening", "wall_id": "1", "element_id": "w1", "kind": "deraza"}}
+    async with Session() as db:
+        room = await db.get(Room, ids["room"])
+        room.room_scan = {"objects": [], "checks": [check]}
+        await db.commit()
+        await db.refresh(room)
+        ids["stamp"] = room.updated_at
+    curtain = CheckAnswerBody(code=check["code"], wall_id="1", element_id="w1", answer="curtain")
+    for answer in (
+        lambda db: room_scan_review(ids["room"], ReviewBody(imported=True), ids["user"], db),
+        lambda db: room_scan_finish_review(ids["room"], ids["user"], db),
+        lambda db: room_scan_check_answer(ids["room"], curtain, ids["user"], db),
+    ):
+        async with Session() as db:
+            await answer(db)
+            await db.commit()
+        async with Session() as db:
+            row = (await db.execute(select(Room.updated_at, Room.room_scan).where(Room.id == ids["room"]))).one()
+        assert row.updated_at == ids["stamp"]
+    assert row.room_scan["review_done"] and row.room_scan["finish_review_done"]
+    assert row.room_scan["checks"][0]["answer"] == "curtain"
+
+    assert await _save(Session, ids, "Divan bilan", None, None, 0) == "ok"
+
+
 async def test_sharing_and_revoking_preserve_the_guarded_design_revision(world):
     from app.routers.room_share import create_share_link, revoke_share_link
 

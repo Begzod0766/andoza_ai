@@ -29,10 +29,16 @@ export async function saveRoomDesign(base: Room, patch: UpdateRoomData, keepaliv
 export const newerRoom = (a: Room, b: Room): Room =>
   Date.parse(a.updated_at ?? '') > Date.parse(b.updated_at ?? '') ? a : b
 
+/** A room just read, for the cache: saved while it was being read, the copy that save made is the newer one, and stays. */
+export const sinceRead = (queryClient: QueryClient, read: Room): Room => {
+  const kept = queryClient.getQueryData<Room>(['room', read.id])
+  return kept ? newerRoom(kept, read) : read
+}
+
 /** What a save of the design writes (StudioPage savePayload). */
 const DESIGN = ['name', 'ceiling_h', 'geometry', 'state', 'surfaces'] as const
 const sameDesign = (a: Room, b: Room) => DESIGN.every((key) => JSON.stringify(a[key]) === JSON.stringify(b[key]))
-/** The last pick of each room: an earlier one that has to be sent again must not land over it. */
+/** The last pick of each room, until it is saved: an earlier one that has to be sent again must not land over it. */
 const lastPick = new Map<string, object>()
 
 /**
@@ -40,9 +46,12 @@ const lastPick = new Map<string, object>()
  * the server's latest copy: neither the pick nor what was saved there is lost. The store's stamp follows only if the
  * design there is the one the store has (this tab's own picture for the room's card moves the version too). With
  * another device's design the stamp stays behind, and the next save asks which copy to keep (finding 710-3: it went
- * over that design without a word). Null: another type was picked meanwhile, and goes by itself.
+ * over that design without a word). Null: another type was picked meanwhile, and goes by itself. `later`: it was
+ * picked while this answer was on its way, and is not saved yet.
  */
-export async function saveRoomType(roomId: string, room_type: RoomType | null, queryClient?: QueryClient): Promise<Room | null> {
+export async function saveRoomType(
+  roomId: string, room_type: RoomType | null, queryClient?: QueryClient,
+): Promise<{ saved: Room; later: boolean } | null> {
   const pick = {}
   lastPick.set(roomId, pick)
   const held = () => { const copy = roomCopy(); return copy?.id === roomId ? copy.at : undefined }
@@ -50,7 +59,8 @@ export async function saveRoomType(roomId: string, room_type: RoomType | null, q
     const saved = await updateRoom(...sent)
     // Counted as a save of the store's copy: a save of the page refused because of it goes again, and asks nothing.
     if (saved?.updated_at && saved.updated_at === held()) roomCopyStamp(roomId).saved(saved.updated_at)
-    return saved
+    if (lastPick.get(roomId) === pick) lastPick.delete(roomId)
+    return { saved, later: lastPick.has(roomId) }
   }
   for (let left = 3; lastPick.get(roomId) === pick; left--) {
     const over = held()

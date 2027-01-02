@@ -2,7 +2,7 @@ import { useDismissSwipe, MenuBackdrop } from "@/components/studio/StudioDismiss
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { currentUserId, isOfflineError, trackRoomSaved } from "./roomSaving";
 import { useRoomShare } from "./useRoomShare";
-import { newerRoom, saveRoomDesign } from "./saveRoomDesign";
+import { newerRoom, saveRoomDesign, sinceRead } from "./saveRoomDesign";
 import { useViewLockStore } from "@/store/viewLockStore";
 import { riserToSave } from "@/lib/plumbingRuns";
 import { createAutosave, roomContentChanged } from "@/lib/autosave";
@@ -632,8 +632,7 @@ export default function StudioPage() {
         ]);
         if (result?.id !== roomId) throw new Error("Unexpected room id");
         // Saved while it was being read: the copy that save made is the newer one (studio-709-6).
-        const kept = queryClient.getQueryData<Room>(["room", roomId]);
-        return kept ? newerRoom(kept, result) : result;
+        return sinceRead(queryClient, result);
       } finally {
         clearTimeout(timer);
         signal.removeEventListener("abort", cancel);
