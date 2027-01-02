@@ -550,3 +550,57 @@ test("PDFda har bir detal chizmasi va teshiklar jadvali bilan bitta betda", asyn
     expect(all - (await pages()), JSON.stringify(now.cabinet)).toBe(count);
   }
 });
+
+test("Studiyaga yuborish: avval saqlaydi, GLB ni faqat bosilganda yuboradi", async ({ page, api }) => {
+  const uploads: string[] = [];
+  await page.route("**/api/v1/mebel/projects/p1/studio-model", async (route) => {
+    if (route.request().method() !== "PUT") return route.fallback();
+    const form = route.request().postDataBuffer()!.toString("latin1");
+    uploads.push(form);
+    const state_key = form.match(/name="state_key"\r\n\r\n([0-9a-f]+)/)?.[1];
+    await route.fulfill({ json: { pieces: [{ part: "floor", state_key, is_empty: false }] } });
+  });
+  const mebel = await start(page, api);
+  await width(page).fill("800");
+  await width(page).blur();
+  expect(uploads).toHaveLength(0);
+  await page.getByRole("button", { name: "Studiyaga yuborish" }).click();
+  const done = page.getByRole("button", { name: /Studiyada ✓/ });
+  await expect(done).toBeVisible({ timeout: 15000 });
+  expect(mebel.cabinet("p1").width).toBe(800);
+  expect(uploads).toHaveLength(1);
+  expect(uploads[0]).toContain(mebel.rows[0].updated_at);
+  expect(uploads[0]).toContain('name="floor_glb"');
+  expect(uploads[0]).toContain("glTF");
+  expect(uploads[0]).toContain('"size_w_m":0.8');
+  await done.click();
+  await expect(page.getByText(/Polni bosing.*Yasaganlarim/).first()).toBeVisible();
+  await width(page).fill("860");
+  await width(page).blur();
+  const update = page.getByRole("button", { name: "Studiyada yangilash" });
+  await expect(update).toBeVisible();
+  expect(uploads).toHaveLength(1);
+  await update.click();
+  await expect(done).toBeVisible();
+  expect(uploads).toHaveLength(2);
+  expect(uploads[1]).toContain('"size_w_m":0.86');
+});
+
+test("Studiyaga yuborish: boshqa qurilmadagi tahrirni bosib ketmaydi", async ({ page, api }) => {
+  let writes = 0;
+  await page.route("**/api/v1/mebel/projects/p1/studio-model", async (route) => {
+    if (route.request().method() !== "PUT") return route.fallback();
+    writes++;
+    await route.fulfill({ status: 409, json: { detail: "changed" } });
+  });
+  const mebel = await start(page, api);
+  const send = page.getByRole("button", { name: "Studiyaga yuborish" });
+  await expect(send).toBeEnabled();
+  mebel.editElsewhere("p1", { height: 930 });
+  await send.click();
+  const ask = page.getByRole("dialog", { name: "Bu loyiha boshqa joyda o'zgartirildi" });
+  await expect(ask).toBeVisible();
+  expect(writes).toBe(0);
+  await ask.getByRole("button", { name: "Boshqa nusxani ochish" }).click();
+  await expect(height(page)).toHaveValue("930");
+});

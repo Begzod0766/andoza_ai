@@ -32,6 +32,7 @@ export class MebelMock {
     api.on("GET", "/mebel/projects", () => [...this.rows].sort((a, b) => b.updated_at.localeCompare(a.updated_at)).map((r) => ({
       id: r.id, name: r.name, updated_at: r.updated_at, cut_at: r.cut_at, cabinets: r.data.cabinets.length, free_parts: r.data.freeParts.length,
     })));
+    api.on("GET", "/mebel/projects/:id/studio-model", () => ({ pieces: [] }));
     api.on("GET", "/mebel/projects/:id", ({ params }) => { const r = find(params.id); return r ? out(r) : gone(); });
     api.on("PUT", "/mebel/projects/:id", ({ params, body }) => {
       const r = find(params.id);

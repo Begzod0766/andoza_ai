@@ -4367,6 +4367,23 @@
     "front_option": "{{deg}}° burish"
   },
   "mebel": {
+    "studio": {
+      "add": "Studiyaga yuborish",
+      "update": "Studiyada yangilash",
+      "done": "Studiyada ✓",
+      "busy": "Yuborilmoqda…",
+      "floor": "pastki qator",
+      "wall": "tepa qator",
+      "floorHelp": "Polni bosing → Mebel → Yasaganlarim.",
+      "wallHelp": "Devorni bosing → Mebel → Yasaganlarim.",
+      "partial": "Narx to‘liq emas.",
+      "unknown": "Narx kiritilmagan.",
+      "empty": "Avval kamida bitta shkaf qo‘shing.",
+      "size": "Qatorning har bir o‘lchami 10 metrdan oshmasligi kerak.",
+      "save": "Loyiha saqlanmadi. Internetni tekshiring va qayta urinib ko‘ring.",
+      "failed": "Studiyaga yuborib bo‘lmadi. Qayta urinib ko‘ring.",
+      "loading": "Narxlar va materiallar yuklanishini kuting."
+    },
     "title": "Mebel ishlab chiqarish",
     "subtitle": "Shkaf o'lchamidan detallar, kromka va narx",
     "new_project": "Yangi loyiha",

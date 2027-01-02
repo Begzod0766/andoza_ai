@@ -4367,6 +4367,23 @@
     "front_option": "Turn {{deg}}°"
   },
   "mebel": {
+    "studio": {
+      "add": "Send to Studio",
+      "update": "Update in Studio",
+      "done": "In Studio ✓",
+      "busy": "Sending…",
+      "floor": "base units",
+      "wall": "wall units",
+      "floorHelp": "Tap the floor → Furniture → Made by me.",
+      "wallHelp": "Tap a wall → Furniture → Made by me.",
+      "partial": "Price is incomplete.",
+      "unknown": "No price entered.",
+      "empty": "Add at least one cabinet first.",
+      "size": "Each dimension of a row must be at most 10 m.",
+      "save": "Save failed. Check your connection and try again.",
+      "failed": "Could not send to Studio. Please try again.",
+      "loading": "Wait for prices and materials to load."
+    },
     "title": "Furniture manufacturing",
     "subtitle": "Parts, edge banding and price from cabinet sizes",
     "new_project": "New project",

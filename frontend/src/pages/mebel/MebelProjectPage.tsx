@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { intlLocale, type TKey } from "@/i18n";
@@ -12,6 +12,8 @@ import { EdgeTable } from "@/features/mebel/ui/EdgeTable";
 import { BomPanel } from "@/features/mebel/ui/BomPanel";
 import { WarningsList } from "@/features/mebel/ui/WarningsList";
 import { PriceBookDialog } from "@/features/mebel/ui/PriceBookDialog";
+import { StudioButton } from "./StudioButton";
+import { visibleParts } from "@/features/mebel/three/studioPieces";
 import { CabinetView } from "@/features/mebel/three/CabinetView";
 import { cabinetPicture } from "@/features/mebel/three/picture";
 import { meshSpecs } from "@/features/mebel/three/scene";
@@ -56,6 +58,8 @@ export default function MebelProjectPage() {
 function ProjectEditor({ id }: { id: string }) {
   const { t } = useTranslation();
   const m = useMebelProject(id);
+  const viewParts = useMemo(() => m.project && m.result ? visibleParts(m.project, m.result, m.rules) : [],
+    [m.project, m.result, m.rules]);
   // A full-screen page outside AppShell: it puts the chosen theme on <html> itself.
   useAppThemeAttribute();
   const [tab, setTab] = useState<Tab>("parts");
@@ -147,7 +151,7 @@ function ProjectEditor({ id }: { id: string }) {
   const readyPdf = () => {
     setPrinting("pdf");
     if (picture?.of === result.parts) return;
-    setPicture({ of: result.parts, image: cabinetPicture(meshSpecs(result.parts, null, { center: true, wallLift })) });
+    setPicture({ of: result.parts, image: cabinetPicture(meshSpecs(viewParts, null, { center: true, wallLift })) });
   };
   const exportPdf = () => {
     flushSync(readyPdf);
@@ -297,6 +301,16 @@ function ProjectEditor({ id }: { id: string }) {
           </span>
         )}
         {!failed && (
+          <StudioButton id={id} project={project} result={result} parts={viewParts}
+            loaded={m.prices === "ready" && m.sheetsUnknown === null} current={m.isCurrent}
+            ready={async (say) => {
+              if (!(await serverHasIt("mebel.studio.save", say))) return null;
+              if (m.rulesNow() === m.rules) return m.version();
+              say(t("mebel.sync.changed_meanwhile"));
+              return null;
+            }} />
+        )}
+        {!failed && (
           <ActionMenu
             label={t("mebel.header.export")}
             onOpen={() => {
@@ -343,7 +357,7 @@ function ProjectEditor({ id }: { id: string }) {
             <>
             <div style={{ height: Math.min(maxView, Math.max(160, viewHeight)) }}
               className="relative shrink-0 overflow-hidden rounded-2xl bg-card shadow-sm" aria-label={t("mebel.view3d")}>
-              <CabinetView parts={result.parts} selectedPartId={m.selectedPartId} onSelect={m.setSelectedPartId} wallLift={wallLift} />
+              <CabinetView parts={viewParts} selectedPartId={m.selectedPartId} onSelect={m.setSelectedPartId} wallLift={wallLift} />
               {/* on the view itself, so the tabs keep the whole row */}
               <button type="button" onClick={() => setShow3d(false)}
                 className="absolute right-3 top-3 rounded-full bg-card/90 px-3 py-1.5 text-xs font-semibold text-ink shadow-sm hover:bg-card">
