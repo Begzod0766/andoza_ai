@@ -14,7 +14,7 @@ import { type RoomBox } from "@/lib/slideRoom";
 import { FocusFade } from "@/features/studio/diorama";
 import { focusFraming } from "@/lib/focusFraming";
 import { RoomSwitchCamera } from "./RoomSwitchCamera";
-import { switchCovers } from "@/lib/roomSwitch";
+import { switchCovers, type RoomSwitchView } from "@/lib/roomSwitch";
 import { OpeningLeaves } from "@/components/studio/DoorLeaves";
 import { ViewLockGate } from "./ViewLockGate";
 import { StudioCanvas } from "./StudioCanvas";
@@ -174,7 +174,7 @@ export function ThreeDCanvasScene({
   /** `tap` is replayed on the room once open; null opens it with nothing replayed (from its mark). */
   /** `keepFlat`: opened by a tap on the room itself, so the flat view stays (only the focus
    *  button shows a room alone). */
-  onSwitchRoom: (roomId: string, offset: { offsetXM: number; offsetZM: number }, tap: { x: number; y: number } | null, keepFlat?: boolean) => void;
+  onSwitchRoom: (roomId: string, offset: { offsetXM: number; offsetZM: number }, tap: { x: number; y: number } | null, keepFlat?: boolean, view?: RoomSwitchView) => void;
   /** Saves the open room — after sliding it along its neighbour. */
   onSaveRoom: () => Promise<void>;
   /** Which room the user is looking at alone, or null for the whole flat (ThreeDPage's useRoomFocus:
@@ -661,12 +661,18 @@ export function ThreeDCanvasScene({
             chipShift={chipShift}
             onOpen={(id, e) => {
               const sib = siblingsPlaced.find((s) => s.id === id);
+              // Capture before navigation. The next scene can mount before the old
+              // WebGL root has run its cleanup (especially with models in both rooms).
+              const orbit = controlsRef.current;
               onSwitchRoom(
                 id,
                 { offsetXM: sib?.offsetXM ?? 0, offsetZM: sib?.offsetZM ?? 0 },
                 { x: e.nativeEvent.clientX, y: e.nativeEvent.clientY },
                 // A tap on the room opens it, and nothing more: showing it alone is its button's job.
                 true,
+                orbit && !panorama && cameraStation == null
+                  ? { position: e.camera.position.clone(), target: orbit.target.clone() }
+                  : undefined,
               );
             }}
           />
@@ -819,7 +825,7 @@ export function ThreeDCanvasScene({
           instant={reducedMotion || (tourSnapVersion != null && tourSnapVersion === presetVersion)}
         />
         {/* Keeps the view still when a tapped neighbour becomes the open room (after CameraAnimator: see there). */}
-        <RoomSwitchCamera controlsRef={controlsRef} viewAspect={viewAspect} />
+        <RoomSwitchCamera key={room.id} controlsRef={controlsRef} viewAspect={viewAspect} sceneDrawn={sceneDrawn} />
         {tourHandAnchors && geometry.vertices && (
           <TourHandAnchors
             active={tourActive}

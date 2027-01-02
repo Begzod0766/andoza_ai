@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
+import { useLayoutEffect, useRef, type RefObject } from "react";
 import { useThree } from "@react-three/fiber";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import { useRoomStore } from "@/store/roomStore";
@@ -8,8 +8,8 @@ import { aspectOf } from "./canvasProbes";
 /**
  * The canvas half of a seamless room switch (lib/roomSwitch).
  *
- * The room opened by a tap gets a new scene, so there are two halves here: a scene that goes leaves its
- * camera's place, and the one that mounts for the room switched to takes it up, moved with the flat,
+ * The room opened by a tap gets a new scene, so there are two halves here: the tap records the
+ * camera pose, and the scene for the room switched to takes it up, moved with the flat,
  * before its first frame. The store is read as the scene mounts and never followed: it takes the next
  * room while the old scene is still there, off the page, for a moment, and that one must not take the switch.
  *
@@ -23,7 +23,8 @@ import { aspectOf } from "./canvasProbes";
  * canvas's wrapper, which is where react-three-fiber listens, and not on the canvas itself, where the
  * orbit controls listen and would take a synthetic press for a drag.
  */
-export function RoomSwitchCamera({ controlsRef, viewAspect }: {
+export function RoomSwitchCamera({ controlsRef, viewAspect, sceneDrawn = true }: {
+  sceneDrawn?: boolean;
   controlsRef: RefObject<OrbitControlsImpl | null>;
   /** The canvas's shape the page's framing was last worked out for. */
   viewAspect: number;
@@ -56,14 +57,16 @@ export function RoomSwitchCamera({ controlsRef, viewAspect }: {
     };
   }, [camera, controlsRef]);
 
-  const framed = aspectOf(size) === viewAspect;
-  useEffect(() => {
+  // An aspect match can precede the first frame of the new room. A raycast
+  // during the loading fallback has no floor or walls to pick.
+  const framed = sceneDrawn && aspectOf(size) === viewAspect;
+  useLayoutEffect(() => {
     const sw = opened.current;
     if (!sw || !framed) return;
-    endRoomSwitch();
     let frame = requestAnimationFrame(() => {
       frame = requestAnimationFrame(() => {
         opened.current = null;
+        if (!endRoomSwitch(sw)) return;
         const host = gl.domElement.parentElement;
         if (host) replayTap(host, sw.tap.x, sw.tap.y);
       });

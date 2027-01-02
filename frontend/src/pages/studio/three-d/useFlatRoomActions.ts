@@ -5,7 +5,7 @@ import type { NavigateFunction } from "react-router-dom";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import type { useToast } from "@/components/ui/Toast";
 import { deleteRoom, type Room } from "@/lib/api";
-import { beginRoomSwitch, endRoomSwitch } from "@/lib/roomSwitch";
+import { beginRoomSwitch, endRoomSwitch, type RoomSwitchView } from "@/lib/roomSwitch";
 import { useRoomStore } from "@/store/roomStore";
 import { rememberRoom, waitForNeighbour } from "./neighbourSave";
 import { keepFocusOnNextSwitch } from "./useRoomFocus";
@@ -30,6 +30,13 @@ export function useFlatRoomActions({ room, aptId, aptRooms, queryClient, navigat
   // may navigate, and only while its source room is still on screen.
   const request = useRef(0);
   useLayoutEffect(() => () => { request.current++; }, [room.id]);
+  // A forced save changes the server timestamp even for a clean room.
+  // The leave guard still handles any edit made while navigation is waiting.
+  const saveEdits = async () => {
+    const current = useRoomStore.getState();
+    if (current.roomId !== room.id || !current.isDirty) return;
+    try { await onSave(); } catch { /* let the leave guard handle an offline edit */ }
+  };
   const ready = async (id: string) => {
     if (await waitForNeighbour(queryClient, id)) return true;
     toast({ variant: "error", title: t("studio.three_d.qoshni_saqlanmadi") });
@@ -45,7 +52,7 @@ export function useFlatRoomActions({ room, aptId, aptRooms, queryClient, navigat
   const openRoom = async (id: string) => {
     const ticket = ++request.current;
     closeMenu?.();
-    try { await onSave(); } catch { /* offline — switch anyway */ }
+    await saveEdits();
     if (ticket === request.current && await ready(id) && ticket === request.current) openAtStart(id);
   };
 
@@ -78,19 +85,19 @@ export function useFlatRoomActions({ room, aptId, aptRooms, queryClient, navigat
 
   /** A room opened from the scene: by a tap on it, or by its mark (no `tap`), which shows it alone. */
   const switchRoom = async (
-    id: string, offset: { offsetXM: number; offsetZM: number }, tap: { x: number; y: number } | null, keepFlat?: boolean,
+    id: string, offset: { offsetXM: number; offsetZM: number }, tap: { x: number; y: number } | null, keepFlat?: boolean, view?: RoomSwitchView,
   ) => {
     const ticket = ++request.current;
     // "Seamless switch": open the tapped room without the view
     // moving, and replay the tap on it (lib/roomSwitch). Its data
     // is already here from the flat's room list, so it opens at
     // once instead of waiting on a fetch.
-    try { await onSave(); } catch { /* offline — switch anyway */ }
+    await saveEdits();
     if (ticket !== request.current || !(await ready(id)) || ticket !== request.current) return;
     const target = queryClient.getQueryData<Room[]>(["apt-rooms", aptId])?.find(r => r.id === id);
     if (target) rememberRoom(queryClient, target);
     if (!tap) return openAtStart(id);
-    beginRoomSwitch({ toId: id, ...offset, tap });
+    beginRoomSwitch({ toId: id, ...offset, tap, view });
     if (keepFlat) keepFocusOnNextSwitch(id);
     navigate(`/studio/${id}/ichkarida`);
   };

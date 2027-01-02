@@ -13,8 +13,8 @@
  * room now open.
  *
  * The room opened gets a new 3D page, with a new canvas and camera: StudioPage
- * takes the page down until the next room is in the store. So the scene being
- * left hands over where its camera was (`leaveView`), and the new one takes
+ * takes the page down until the next room is in the store. So the tap carries a copy
+ * of the active camera pose (with `leaveView` as a fallback), and the new one takes
  * the switch up as it mounts (three-d/RoomSwitchCamera). That is why this is a
  * module-level slot rather than state, one switch at a time.
  */
@@ -25,7 +25,7 @@ export interface RoomSwitch {
   offsetZM: number
   /** Where the tap was, in client pixels, to replay it once the room is open. */
   tap: { x: number; y: number }
-  /** The camera and what it orbits in the room open before, once its scene has gone. */
+  /** Snapshot at the tap. The outgoing canvas can supply it at unmount as a fallback. */
   view?: RoomSwitchView
 }
 
@@ -44,7 +44,7 @@ export function beginRoomSwitch(s: RoomSwitch): void {
 
 /** Where the camera is as its scene goes: kept only when that is for a switch still to arrive. */
 export function leaveView(view: RoomSwitchView): void {
-  if (current && !arrived) current.view = view
+  if (current && !arrived && !current.view) current.view = view
 }
 
 /** True while a switch to `roomId` is under way, arrival included. */
@@ -65,9 +65,11 @@ export function arriveRoomSwitch(roomId: string | null | undefined): RoomSwitch 
   return current
 }
 
-export function endRoomSwitch(): void {
+export function endRoomSwitch(expected?: RoomSwitch): boolean {
+  if (expected && current !== expected) return false
   current = null
   arrived = false
+  return true
 }
 
 /** A camera position or orbit target moved with the flat. */

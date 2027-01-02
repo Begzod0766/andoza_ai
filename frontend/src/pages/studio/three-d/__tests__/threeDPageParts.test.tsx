@@ -109,6 +109,7 @@ describe('a tap on a neighbouring room', () => {
 
   it('saves this room, then opens that one with its data in hand, the view\'s shift and the tap to replay', async () => {
     await open()
+    useRoomStore.setState({ isDirty: true })
     let switchingDuringSave = false
     onSave.mockImplementation(async () => {
       order.push('saved')
@@ -121,6 +122,14 @@ describe('a tap on a neighbouring room', () => {
     expect(client.getQueryData(['room', 'r2'])).toEqual(FLAT[1])
     expect(address()).toBe('/studio/r2/ichkarida')
     expect(arriveRoomSwitch('r2')).toEqual({ toId: 'r2', ...OFFSET, tap: TAP })
+  })
+
+  it('leaves a clean room without a new save or timestamp', async () => {
+    await open()
+    useRoomStore.setState({ isDirty: false })
+    await act(async () => { await scene().onSwitchRoom('r2', OFFSET, TAP, true) })
+    expect(onSave).not.toHaveBeenCalled()
+    expect(address()).toBe('/studio/r2/ichkarida')
   })
 
   it('stays in the flat view only when asked to', async () => {
@@ -146,6 +155,7 @@ describe('a tap on a neighbouring room', () => {
 
   it('a later press on the room mark wins over a tap that was waiting for a save', async () => {
     await open()
+    useRoomStore.setState({ isDirty: true })
     let finish!: () => void
     onSave.mockImplementationOnce(() => new Promise<void>(resolve => { finish = resolve }))
     const first = scene().onSwitchRoom('r2', OFFSET, TAP, true)
@@ -158,6 +168,7 @@ describe('a tap on a neighbouring room', () => {
 
   it('opens it offline too', async () => {
     await open()
+    useRoomStore.setState({ isDirty: true })
     onSave.mockRejectedValue(new Error('offline'))
     await act(async () => { await scene().onSwitchRoom('r2', OFFSET, TAP) })
     expect(address()).toBe('/studio/r2/ichkarida')
