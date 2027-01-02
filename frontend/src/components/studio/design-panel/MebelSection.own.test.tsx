@@ -70,6 +70,17 @@ describe('an edit on its card', () => {
   })
 })
 
+// The server takes whole so'm only, and refused the rest (M-2 of the check of PR #721).
+it('a price typed with a fraction is a whole number', async () => {
+  show(own({ serverId: 's1' }))
+  fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '12.5' } })
+  await settle()
+  expect(asked).toEqual(['PATCH s1 {"price_uzs":13}'])
+  expect(useRoomStore.getState().userFurniture[0].priceUzs).toBe(13)
+  fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '' } })
+  expect(useRoomStore.getState().userFurniture[0].priceUzs).toBe(0)
+})
+
 describe('the price of a part taken off another model', () => {
   it('stays on this device', async () => {
     show(own({ part: true, serverId: 's1' }))

@@ -25,6 +25,8 @@ let patches: string[]
 let holdList: Promise<void> | null
 let holdPatch: Promise<void> | null
 let offline: boolean
+/** What the server answers a patch with when it is not to have it. */
+let refuses: (patch: Record<string, unknown>) => number | undefined
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 15)) })
@@ -54,11 +56,14 @@ beforeEach(async () => {
   patches = []
   holdList = holdPatch = null
   offline = false
+  refuses = () => undefined
   vi.stubGlobal('fetch', vi.fn(async (input: string, init?: RequestInit) => {
     const id = /\/user-models\/(\w+)$/.exec(String(input))?.[1]
     if (offline) throw new TypeError('Failed to fetch')
     if (init?.method === 'PATCH' && id) {
       patches.push(String(init.body))
+      const status = refuses(JSON.parse(String(init.body)))
+      if (status) return json(status, { detail: 'no' })
       server = server.map((r) => (r.id === id ? { ...r, ...JSON.parse(String(init.body)) } : r))
       const answer = json(200, server.find((r) => r.id === id))
       await holdPatch
@@ -169,4 +174,47 @@ it('a price typed digit by digit goes one request at a time, the last one last',
   expect(a()).toMatchObject({ priceUzs: 700 })
   expect(a().unsent).toBeUndefined()
   expect(server[0].price_uzs).toBe(700)
+})
+
+// M-2 of the check of PR #721: a price of 12.5 was refused (422), held back every later edit of that model, and was
+// sent again each time the person came back.
+describe('an edit the server refuses', () => {
+  const setKind = (kind: 'shkaf') => act(() => { useRoomStore.getState().setUserFurnitureCategory('a', kind); void sendModelEdits('a') })
+
+  it.each([422, 400, 403, 413])('%i: holds back no other, is not sent again, and the server is followed', async (status) => {
+    refuses = (p) => ('price_uzs' in p ? status : undefined)
+    offline = true
+    setPrice(12.5)
+    setKind('shkaf')
+    await settle()
+    offline = false
+    await focus()
+    expect(server[0]).toMatchObject({ category: 'shkaf', price_uzs: 600_000 })
+    expect(a().unsent).toBeUndefined()
+    const sent = patches.length
+    await focus()
+    await focus()
+    expect(patches).toHaveLength(sent)
+    expect(a()).toMatchObject({ category: 'shkaf', priceUzs: 600_000 })
+  })
+
+  it('and one typed in its place meanwhile goes', async () => {
+    refuses = (p) => (p.price_uzs === 12.5 ? 422 : undefined)
+    setPrice(12.5)
+    setPrice(12_500)
+    await settle()
+    expect(server[0].price_uzs).toBe(12_500)
+    expect(a().unsent).toBeUndefined()
+  })
+
+  it.each([401, 408, 429, 500, 503])('%i: not a word about the edit, which waits and goes later', async (status) => {
+    refuses = () => status
+    setPrice(700_000)
+    await settle()
+    expect(a().unsent).toEqual(['priceUzs'])
+    refuses = () => undefined
+    await focus()
+    expect(server[0].price_uzs).toBe(700_000)
+    expect(a().unsent).toBeUndefined()
+  })
 })
