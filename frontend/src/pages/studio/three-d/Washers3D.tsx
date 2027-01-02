@@ -4,6 +4,7 @@ import { useMemo, useRef } from "react";
 import * as THREE from "three";
 import { useThree, type ThreeEvent } from "@react-three/fiber";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
+import { useShownFurniture } from "@/hooks/useShownFurniture";
 import { useRoomStore } from "@/store/roomStore";
 import type { RoomGeometry, Washer } from "@/store/types";
 import { wallWalk } from "@/lib/plumbingRuns";
@@ -84,7 +85,7 @@ export function Washers3D({ controlsRef, onSelect }: {
   const { bind: holdBind, wasHeld } = useHoldToDelete();
   const selected = useFixtureSelection((s) => (s.sel?.kind === "machine" ? s.sel.id : null));
   // The kitchen sets' footprints: a kitchen sink in one is the set's own (R1).
-  const furniture = useRoomStore((s) => s.furniture);
+  const furniture = useShownFurniture();
   const catalog = useRoomStore((s) => s.catalogFurniture);
   const own = useRoomStore((s) => s.userFurniture);
   const kitchenSets = useMemo(

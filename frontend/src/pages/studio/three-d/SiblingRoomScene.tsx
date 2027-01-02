@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ThreeEvent } from "@react-three/fiber";
 import * as THREE from "three";
 import type { Room } from "@/lib/api";
-import { resolveWallCovering, resolveWallColor, DEFAULT_DESIGN_STATE } from "@/store/roomStore";
+import { resolveWallCovering, resolveWallColor, useRoomStore, DEFAULT_DESIGN_STATE } from "@/store/roomStore";
 import type { DesignState, RoomGeometry } from "@/store/roomStore";
 import { createOboyTexture } from "@/lib/oboyPatterns";
 import type { OboyPatternId } from "@/lib/oboyPatterns";
@@ -416,9 +416,10 @@ export function SiblingRoomBody({
   // opening, and this component re-renders whenever the active room's camera
   // or design changes. `room` is a react-query result object, replaced only
   // when the apartment's rooms are actually refetched.
+  const emptyMade = useRoomStore((s) => s.emptyMade);
   const view = useMemo(
-    () => siblingRoomView(room, offsetXM, offsetZM),
-    [room, offsetXM, offsetZM],
+    () => siblingRoomView(room, offsetXM, offsetZM, emptyMade),
+    [room, offsetXM, offsetZM, emptyMade],
   );
 
   // Measured from the room's OWN walls when they are known, like the pick box

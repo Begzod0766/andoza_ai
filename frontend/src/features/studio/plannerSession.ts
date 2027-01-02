@@ -8,12 +8,13 @@ import { lightType } from '@/lib/lightCatalog'
 import { roomRiser } from '@/lib/plumbingRuns'
 import { riserKeepClear } from '@/lib/bathroomBoxes'
 import { railHalf } from '@/lib/towelRail'
-import { followTables } from '@/lib/tabletop'
+import { followTables, onFloor } from '@/lib/tabletop'
 import { machineHalf, machineSize, nearestFreeWasher, riserTaken, washerBox } from '@/lib/washer'
 import { fixtureFloor } from '@/lib/spaceObstacles'
 import type { Choice, PlannerInput, PlannerItem, Pose } from '@/lib/spacePlanner'
 import { placedFurnitureBoxes, placementGeometry } from './nextFurnitureSpot'
 import { MADE_PLAN_ROLE } from '@/lib/madePiece'
+import { shownFurniture } from '@/lib/shownFurniture'
 import { measuredFootprints } from './furnitureNudge'
 import { ceilingElevationMm, isOnCeiling } from '@/lib/furnitureMount'
 
@@ -33,7 +34,7 @@ export function plannerSession(s: Room) {
   const measured = new Map<string, ReturnType<typeof measuredFootprints.get>>()
   // Measure every visible instance, including tabletop children and wall/ceiling obstacles.
   const boxes = placedFurnitureBoxes(s).map(b => {
-    const f = s.furniture.find(f => b.id === f.id)!
+    const f = shownFurniture(s).find(f => b.id === f.id)!
     const row = s.catalogFurniture.find(c => c.id === f.furniture_id)
     const local = s.userFurniture.find(u => u.id === f.furniture_id)?.sizeM
       ?? FURNITURE_CATALOG.find(c => c.id === f.furniture_id)?.sizeM
@@ -123,7 +124,8 @@ export function plannerSession(s: Room) {
     return {
       furniture: followTables(s.furniture.map(f => {
         const r = moves.get('piece-' + f.id)?.rect
-        return r ? { ...f, x: r.x * 1000, y: r.z * 1000, rotation: r.rotation } : f
+        // Off an empty made piece it is still linked to in the saved room: it stands where it is moved.
+        return r ? { ...onFloor(f), x: r.x * 1000, y: r.z * 1000, rotation: r.rotation } : f
       })),
       washers: s.washers.map(m => {
         const positionMm = moves.get('washer-' + m.id)?.positionMm
@@ -143,7 +145,7 @@ export function plannerSession(s: Room) {
       const after = measuredFootprints.get(id)
       if (before?.hw !== after?.hw || before?.hd !== after?.hd || before?.h !== after?.h || before?.naturalH !== after?.naturalH) return false
     }
-    return now.roomId === s.roomId && now.furniture === s.furniture && now.washers === s.washers && now.lights === s.lights &&
+    return now.roomId === s.roomId && now.furniture === s.furniture && now.emptyMade === s.emptyMade && now.washers === s.washers && now.lights === s.lights &&
       now.catalogFurniture === s.catalogFurniture && now.userFurniture === s.userFurniture && now.towelRails === s.towelRails &&
       now.ceilingHeight === s.ceilingHeight && now.plumbingRiser === s.plumbingRiser && now.designState === s.designState &&
       JSON.stringify(placementGeometry(now)) === JSON.stringify(geometry)

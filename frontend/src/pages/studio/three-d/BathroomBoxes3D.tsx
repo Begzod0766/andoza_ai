@@ -1,7 +1,7 @@
 import type { ThreeEvent } from "@react-three/fiber";
 import { useMemo, useRef } from "react";
 import { useDrawnAt } from "@/features/studio/useStageView";
-import { useNamedFurniture } from "@/hooks/useNamedFurniture";
+import { useNamedFurniture } from "@/hooks/useShownFurniture";
 import { useRoomStore } from "@/store/roomStore";
 import { resolveWallCovering, type RoomGeometry, type WallCovering } from "@/store/types";
 import { roomRiser, wallWalk } from "@/lib/plumbingRuns";

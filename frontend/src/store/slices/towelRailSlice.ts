@@ -13,6 +13,7 @@ const wetRoom = (s: { roomType: string | null; name: string }) => {
   return t === 'hammom' || t === 'oshxona'
 }
 import { namedPieces } from '@/lib/madePiece'
+import { shownFurniture } from '@/lib/shownFurniture'
 import { useRoomStore } from '../roomStore'
 
 /** Heated towel rails hung on the walls (spec 2026-11-10); mirrors plumbingSlice. */
@@ -57,7 +58,7 @@ function machines(state: RoomStore, except?: string): WallTaken[] {
     // A washbasin's stretch of its wall (mobile QA 2026-11-21, #365): a rail pushed along by another stopped
     // over the basin. A rail hangs from 60 cm, below a basin's rim. A shower's too (mobile QA #381): a rail
     // inside its glass was hidden by it in the 3D.
-    ...wetSpans(namedPieces(state, state.furniture), state.catalogFurniture, state.geometry, ['sink', 'shower'])
+    ...wetSpans(namedPieces(state, shownFurniture(state)), state.catalogFurniture, state.geometry, ['sink', 'shower'])
       // 5 cm clear of it, not touching its edge (#367).
       .map((s) => ({ wallId: s.wallId, positionMm: Math.round((s.from + s.to) / 2), halfMm: Math.round((s.to - s.from) / 2) + BASIN_GAP_MM })),
   ]

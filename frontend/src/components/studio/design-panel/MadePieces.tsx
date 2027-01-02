@@ -9,6 +9,7 @@ import { intlLocale } from '@/i18n'
 import { emptyMadeModel } from '@/lib/api'
 import { FurnitureSymbol } from '@/lib/catalogIcons'
 import { deleteModelFromDb } from '@/lib/modelDb'
+import { useShownFurniture } from '@/hooks/useShownFurniture'
 import { useRoomStore } from '@/store/roomStore'
 import type { UserFurnitureEntry } from '@/store/types'
 
@@ -20,7 +21,7 @@ export function MadePieces({ pieces }: { pieces: readonly UserFurnitureEntry[] }
   const { t } = useTranslation()
   const confirm = useConfirm()
   const { toast } = useToast()
-  const furniture = useRoomStore((s) => s.furniture)
+  const furniture = useShownFurniture()
   const [removing, setRemoving] = React.useState<string | null>(null)
 
   async function remove(piece: UserFurnitureEntry) {

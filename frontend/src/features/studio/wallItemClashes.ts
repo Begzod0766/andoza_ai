@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { useShownFurniture } from '@/hooks/useShownFurniture'
 import { useRoomStore } from '@/store/roomStore'
 import { clashingPieces, railSolid, washerSolid, type FurnitureSolid, type Solid } from '@/lib/wallItemClash'
 import { placedFurnitureBoxes } from '@/features/studio/nextFurnitureSpot'
@@ -37,7 +38,7 @@ export function wallItemClashes(s: State): Record<string, string[]> {
 
 /** The same, kept up to date with the room. */
 export function useWallItemClashes(): Record<string, string[]> {
-  const furniture = useRoomStore((s) => s.furniture)
+  const furniture = useShownFurniture()
   const washers = useRoomStore((s) => s.washers)
   const rails = useRoomStore((s) => s.towelRails)
   const geometry = useRoomStore((s) => s.geometry)

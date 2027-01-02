@@ -4,7 +4,7 @@
  * to tell of them again, and a copy of an emptied piece would be back in the room.
  */
 import { beforeEach, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { useRoomStore } from '@/store/roomStore'
@@ -22,10 +22,11 @@ vi.mock('@/components/studio/UnsavedChangesGuard', () => ({ UnsavedChangesGuard:
 vi.mock('@/hooks/useRestoreUserModels', () => ({ useRestoreUserModels: () => {} })) // the list never answers
 
 let server: Record<string, unknown> | null
+const saved: Array<Record<string, unknown>> = []
 vi.mock('@/lib/api', async (orig) => ({
   ...(await orig<typeof import('@/lib/api')>()),
   getRoom: async () => { if (!server) throw new TypeError('Failed to fetch'); return structuredClone(server) },
-  updateRoom: async () => structuredClone(server),
+  updateRoom: async (_id: string, body: Record<string, unknown>) => { saved.push(body); return structuredClone(server) },
 }))
 
 import StudioPage from '../StudioPage'
@@ -67,3 +68,14 @@ it('the copy of this device, offline', async () => {
   await waitFor(() => expect(useRoomStore.getState().name).toBe('Qoralama'))
   expect(useRoomStore.getState()).toMatchObject(SHELF)
 })
+
+it('an empty piece is in what a save sends, where it stands and in its colours', async () => {
+  const piece = { id: 'f', furniture_id: 'm1', name: 'Shkaf', x: 300, y: -900, rotation: 1, colorOverrides: { '*': '#123456' } }
+  server = { ...server, state: { name: 'Oshxona', furniture: [piece] } }
+  saved.length = 0
+  open()
+  await waitFor(() => expect(useRoomStore.getState().roomId).toBe('A'))
+  act(() => useRoomStore.getState().setDesignState({ waterInlet: true }))
+  await waitFor(() => expect(saved).toHaveLength(1), { timeout: 4000 })
+  expect(saved[0]).toMatchObject({ state: { furniture: [piece] } })
+}, 10_000)

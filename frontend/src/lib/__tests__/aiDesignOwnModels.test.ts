@@ -289,4 +289,38 @@ describe('a piece made on /mebel, whatever it is called', () => {
     }
     expect([await written({}), await written({ mebelPart: undefined })]).toEqual([0, 3])
   })
+
+  it('empty now, it is nowhere: the design of the room without it, and the piece kept in the room', async () => {
+    const placed = (furniture: PlacedFurniture[]) => furniture.filter((f) => f.id !== 'mine').map(({ id: _id, ...f }) => f)
+    const bare = placed(openRoom(entry({}), row(0, 0, 0, { id: 'mine', furniture_id: 'nobody', owned: true, existing: 'removed' } as never)).furniture)
+    expect(bare).toHaveLength(1)
+    let inItsWay = 0
+    for (const own of ON_WALLS) {
+      useRoomStore.getState().resetRoom()
+      useRoomStore.setState({ geometry: ROOM, ceilingHeight: 2700, furniture: [own], userFurniture: [], emptyMade: ['row'], catalogFurniture: [SOFA] })
+      applyDesignPlan(PLAN, ALL_PARTS, [SOFA], 'mehmonxona')
+      const { furniture } = useRoomStore.getState()
+      expect(placed(furniture)).toEqual(bare)
+      expect(furniture[0]).toEqual(own)
+      if (hitsSofa(furniture, own)) inItsWay++
+    }
+    expect(inItsWay).toBeGreaterThan(0)
+  })
+  it('nor in another room of the flat, which keeps it too', async () => {
+    const written = async (own: PlacedFurniture, emptyMade: string[]) => {
+      useRoomStore.setState({ userFurniture: emptyMade.length ? [] : [entry({})], emptyMade })
+      const saved = { id: 'r2', name: 'Zal', room_type: 'mehmonxona', updated_at: 'u', ceiling_h: 2.7, geometry: { walls: ROOM.walls.map((w) => ({ id: w.id, length: w.length / 1000, elements: [] })), vertices: [[0, 0], [5, 0], [5, 4], [0, 4]] }, state: { furniture: [own] } } as unknown as Room
+      api.getRooms.mockResolvedValue([saved]); api.updateRoom.mockReset().mockResolvedValue({ updated_at: 'v' })
+      await applyToOtherRooms({ aptId: 'a', currentRoomId: 'r1', source: { kind: 'plan', plan: PLAN } as never, parts: ALL_PARTS, catalog: [SOFA] })
+      return api.updateRoom.mock.calls[0][1].state.furniture as PlacedFurniture[]
+    }
+    const inItsWay = []
+    for (const own of ON_WALLS) {
+      const furniture = await written(own, ['row'])
+      expect(furniture[0]).toEqual(own)
+      if (hitsSofa(furniture, own)) inItsWay.push(own)
+    }
+    expect(inItsWay.length).toBeGreaterThan(0)
+    expect(hitsSofa(await written(inItsWay[0], []), inItsWay[0])).toBe(false)
+  })
 })

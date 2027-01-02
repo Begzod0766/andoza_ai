@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { useNamedFurniture } from "@/hooks/useNamedFurniture";
+import { useNamedFurniture, useShownFurniture } from "@/hooks/useShownFurniture";
 import { useRoomStore } from "@/store/roomStore";
 import { useRoomKind, useRoomStages } from "@/features/studio/useStageView";
 import { furnitureStage, hiddenAt, type HiddenKind } from "@/lib/stageView";
@@ -16,7 +16,7 @@ export function StageBanner({ compact = false }: { compact?: boolean }) {
   const { t } = useTranslation();
   const view = useRoomStore((s) => s.viewStage);
   const setViewStage = useRoomStore((s) => s.setViewStage);
-  const furniture = useRoomStore((s) => s.furniture);
+  const furniture = useShownFurniture();
   const named = useNamedFurniture();
   const catalog = useRoomStore((s) => s.catalogFurniture);
   const electricals = useRoomStore((s) => s.electricals.length);

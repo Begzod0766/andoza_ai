@@ -5,6 +5,7 @@ import { FURNITURE_CATALOG } from '@/lib/furnitureCatalog'
 import { resolveCatalogEntry } from '@/lib/furnitureEntry'
 import { inferRole, isKitchenSet, placementRole, type FurnitureRole } from '@/lib/furnitureRole'
 import { holdsKitchenSink, madeRole } from '@/lib/madePiece'
+import { shownFurniture } from '@/lib/shownFurniture'
 import { isMade } from '@/lib/userShelf'
 import { ceilingFitSize } from '@/lib/modelSize'
 import { freeFurnitureSpotMm, type PlacedBox } from '@/lib/placement'
@@ -70,7 +71,7 @@ export function placedFurnitureBoxes(s: ReturnType<typeof useRoomStore.getState>
     const name = own?.name ?? FURNITURE_CATALOG.find((e) => e.id === id)?.name
     return name ? inferRole(null, name) : undefined
   }
-  return s.furniture.filter((f) => !isHidden(f)).map((f) => {
+  return shownFurniture(s).filter((f) => !isHidden(f)).map((f) => {
     const size = sizeOf(f.furniture_id) ?? UNKNOWN
     const k = f.scaleOverride ?? 1
     const w = f.lengthCm && f.lengthCm > 0 ? f.lengthCm / 100 : size.w * k

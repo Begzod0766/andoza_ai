@@ -6,6 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { getMaterials, previewEstimate } from "@/lib/api";
 import type { Room, Material } from "@/lib/api";
 import { useTranslation } from "react-i18next";
+import { useShownFurniture } from "@/hooks/useShownFurniture";
 import { useRoomStore, resolveWallColor } from "@/store/roomStore";
 import type { WallCovering } from "@/store/roomStore";
 import { computeOboyRolls } from "@/lib/oboySmeta";
@@ -82,7 +83,7 @@ export function WallSection({
   const geometry = useRoomStore((s) => s.geometry);
   const ceilingHeight = useRoomStore((s) => s.ceilingHeight);
   // The wall the kitchen set stands against: a new backsplash goes there when no wall is picked (#335).
-  const furniture = useRoomStore((s) => s.furniture);
+  const furniture = useShownFurniture();
   const catalogFurniture = useRoomStore((s) => s.catalogFurniture);
   const userFurniture = useRoomStore((s) => s.userFurniture);
   const setWall = React.useMemo(() => kitchenSetWall(geometry,

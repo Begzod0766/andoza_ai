@@ -3,6 +3,7 @@ import type { Room } from '@/lib/api'
 import type { PlacedRoom } from '@/lib/borrowedOpenings'
 import { isRoomVisible } from '@/lib/roomFocus'
 import { DENSE_TOUCH_LOAD } from '@/lib/studioDisplay'
+import { shownFurniture } from '@/lib/shownFurniture'
 import { useRoomStore } from '@/store/roomStore'
 import { constrainedHardware, siblingLoad, studioBudget, visiblePieces } from './studioQuality'
 
@@ -17,10 +18,11 @@ export function useStudioBudget(
   const [declineCount, setDeclineCount] = useState(0)
   const [touch] = useState(() => typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)')?.matches)
   const [lowPower] = useState(() => touch && typeof navigator !== 'undefined' && constrainedHardware(navigator))
-  const activePieces = useRoomStore((s) => touch ? visiblePieces(s.furniture) + s.lights.length : s.furniture.length)
+  const activePieces = useRoomStore((s) => touch ? visiblePieces(shownFurniture(s)) + s.lights.length : shownFurniture(s).length)
+  const emptyMade = useRoomStore((s) => s.emptyMade)
   const neighbours = useMemo(
-    () => touch && focusedRoomId !== roomId ? siblingLoad(aptRooms, siblingsPlaced, focusedRoomId) : 0,
-    [touch, focusedRoomId, roomId, aptRooms, siblingsPlaced],
+    () => touch && focusedRoomId !== roomId ? siblingLoad(aptRooms, siblingsPlaced, focusedRoomId, emptyMade) : 0,
+    [touch, focusedRoomId, roomId, aptRooms, siblingsPlaced, emptyMade],
   )
   const pieces = neighbours + (touch && !isRoomVisible(focusedRoomId, roomId) ? 0 : activePieces)
   // FocusFade keeps the outgoing meshes mounted for 300 ms. Downshift

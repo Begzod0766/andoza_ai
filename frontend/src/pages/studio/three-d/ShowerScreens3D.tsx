@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { useNamedFurniture } from "@/hooks/useNamedFurniture";
+import { useNamedFurniture } from "@/hooks/useShownFurniture";
 import { useRoomStore } from "@/store/roomStore";
 import { curtainParts, glassPanel, screenChoice, screenedBaths, screenedShowers, type Panel } from "@/lib/showerScreens";
 import { noRaycast } from "./constants";

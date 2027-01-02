@@ -17,6 +17,7 @@ import { ceilingDesign, resolveCeilingSettings } from '@/lib/ceilingDesigns'
 import { FURNITURE_CATALOG } from '@/lib/furnitureCatalog'
 import { lightType } from '@/lib/lightCatalog'
 import { isHidden } from '@/lib/ownedItems'
+import { shownFurniture } from '@/lib/shownFurniture'
 import { isMade } from '@/lib/userShelf'
 import type { TextureProfile } from '@/lib/textureColour'
 import { guessRoomType, isRoomType } from '@/lib/roomType'
@@ -573,13 +574,14 @@ export function promptSceneFromStore(
     geometry: { walls: Wall[] }
     designState: DesignState
     furniture: PlacedFurniture[]
+    emptyMade?: string[]
     lights: PlacedLight[]
     catalogFurniture: CatalogFurniture[]
     userFurniture?: Array<{ id: string; name: string; category?: string; placement?: 'pol' | 'devor' | 'shift'; mebelPart?: string }>
   },
   room: { roomType?: string | null; roomName?: string },
 ): PromptScene {
-  const furniture: PromptPiece[] = s.furniture.filter((f) => !isHidden(f)).map((f) => {
+  const furniture: PromptPiece[] = shownFurniture({ furniture: s.furniture, emptyMade: s.emptyMade ?? [] }).filter((f) => !isHidden(f)).map((f) => {
     const row = s.catalogFurniture.find((c) => c.id === f.furniture_id)
     const user = s.userFurniture?.find((e) => e.id === f.furniture_id)
     const builtIn = FURNITURE_CATALOG.find((e) => e.id === f.furniture_id)

@@ -1,6 +1,6 @@
 import { useEffect, useMemo } from "react";
 import * as THREE from "three";
-import { useNamedFurniture } from "@/hooks/useNamedFurniture";
+import { useNamedFurniture } from "@/hooks/useShownFurniture";
 import { useRoomStore } from "@/store/roomStore";
 import { showerZones, type ShowerZone } from "@/lib/floorDrain";
 import { noRaycast } from "./constants";

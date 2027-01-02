@@ -3,7 +3,7 @@ import { useState } from "react";
 import { isHidden, ownedStatus } from "@/lib/ownedItems";
 import { nanoid } from "nanoid";
 import { useTranslation } from "react-i18next";
-import { useNamedFurniture } from "@/hooks/useNamedFurniture";
+import { useNamedFurniture } from "@/hooks/useShownFurniture";
 import { isMade } from "@/lib/userShelf";
 import { useRoomStore } from "@/store/roomStore";
 import { inferRole, ROLE_GROUP } from "@/lib/furnitureRole";

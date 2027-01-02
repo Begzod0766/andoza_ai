@@ -12,6 +12,7 @@ import type { CatalogFurniture } from '@/lib/api'
 import type { UserFurnitureEntry } from '@/store/types'
 import { inferRole, placementRole, type FurnitureRole } from '@/lib/furnitureRole'
 import { madeRole } from '@/lib/madePiece'
+import { shownFurniture } from '@/lib/shownFurniture'
 import { isMade } from '@/lib/userShelf'
 import { roomModel } from '@/lib/aiDesignLayout'
 import {
@@ -159,7 +160,7 @@ export function hangOnWall(pick: MebelPick, wallId: string | null, point: { x: n
  */
 export function hangFromCeiling(pick: MebelPick, pointM: { x: number; z: number } | null, scaleOverride?: number): string {
   const s = useRoomStore.getState()
-  const onCeiling = new Set(s.furniture.filter((f) => f.onCeiling).map((f) => f.id))
+  const onCeiling = new Set(shownFurniture(s).filter((f) => f.onCeiling).map((f) => f.id))
   const others = placedFurnitureBoxes(s).filter((p) => onCeiling.has(p.id!))
   const spot = ceilingSpotAtMm(s.geometry, others, pick.sizeM, pointM)
   const id = nanoid()

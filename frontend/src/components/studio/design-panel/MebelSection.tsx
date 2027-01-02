@@ -12,6 +12,7 @@ import { intlLocale } from "@/i18n";
 import { nanoid } from "nanoid";
 import { AlertTriangle, ImagePlus, Loader2, Palette, Store } from "lucide-react";
 import { FurnitureSymbol } from "@/lib/catalogIcons";
+import { useShownFurniture } from "@/hooks/useShownFurniture";
 import { useRoomStore } from "@/store/roomStore";
 import { FURNITURE_CATALOG, CATEGORY_LABELS, PLACEMENT_LABELS } from "@/lib/furnitureCatalog";
 import type { FurnitureCatalogEntry, FurnitureCategory, FurniturePlacement } from "@/lib/furnitureCatalog";
@@ -296,7 +297,7 @@ function ModelCard({ entry, count, busy, onPlace, onOpenTexEditor, onRemove, onF
  */
 export function MebelSection() {
   const { t } = useTranslation();
-  const furniture = useRoomStore((s) => s.furniture);
+  const furniture = useShownFurniture();
   const placeFurniture = useRoomStore((s) => s.placeFurniture);
   const removeFurniture = useRoomStore((s) => s.removeFurniture);
   const setOwnedFurnitureChoice = useRoomStore((s) => s.setOwnedFurnitureChoice);

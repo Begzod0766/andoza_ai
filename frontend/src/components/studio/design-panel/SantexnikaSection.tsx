@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { nanoid } from "nanoid";
 import { useTranslation } from "react-i18next";
-import { useNamedFurniture } from "@/hooks/useNamedFurniture";
+import { useNamedFurniture } from "@/hooks/useShownFurniture";
 import { useRoomStore } from "@/store/roomStore";
 import type { PlumbingKind, PlumbingPoint } from "@/store/roomStore";
 import { inferRole } from "@/lib/furnitureRole";

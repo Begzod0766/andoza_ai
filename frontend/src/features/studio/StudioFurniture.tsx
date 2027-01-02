@@ -19,6 +19,7 @@ import { withOriginalFallback } from "@/lib/modelFallback";
 import { FurnitureLoadBoundary } from "./FurnitureLoadBoundary";
 import { FurniturePlaceholder, appearScale, placeholderSize, type PlaceholderSize } from "./FurniturePlaceholder";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
+import { useShownFurniture } from "@/hooks/useShownFurniture";
 import { useRoomStore } from "@/store/roomStore";
 import {
   resolveFurnitureMove, resolveFurnitureRotation, obstaclesClearOf,
@@ -286,7 +287,7 @@ export function FurnitureItem({ item }: { item: PlacedFurniture }) {
 }
 
 export function FurnitureModels() {
-  const furniture = useRoomStore((s) => s.furniture);
+  const furniture = useShownFurniture();
   if (furniture.length === 0) return null;
   return (
     <>
@@ -808,7 +809,7 @@ export function DraggableFurnitureModels({
   onDeselect?: () => void
 }) {
   const { t } = useTranslation()
-  const furniture = useRoomStore((s) => s.furniture)
+  const furniture = useShownFurniture()
   const userFurniture = useRoomStore((s) => s.userFurniture)
   const catalogFurniture = useRoomStore((s) => s.catalogFurniture)
   const viewStage = useRoomStore((s) => s.viewStage)

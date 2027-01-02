@@ -5,7 +5,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, renderHook, screen } from '@testing-library/react'
 import { useRoomStore, type RoomGeometry, type UserFurnitureEntry } from '@/store/roomStore'
-import { useNamedFurniture } from '@/hooks/useNamedFurniture'
+import { useNamedFurniture } from '@/hooks/useShownFurniture'
 import { roomBoilerSpot } from '@/features/studio/fixtureClearance'
 import { promptSceneFromStore, describePiece } from '@/lib/renderPrompt'
 import { frameBoxSpots } from '@/lib/bathroomBoxes'

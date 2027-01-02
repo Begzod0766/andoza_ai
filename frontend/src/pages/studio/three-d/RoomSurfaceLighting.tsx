@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import { useProgress } from '@react-three/drei'
 import * as THREE from 'three'
+import { shownFurniture } from '@/lib/shownFurniture'
 import { useRoomStore } from '@/store/roomStore'
 import { placedFurnitureBoxes } from '@/features/studio/nextFurnitureSpot'
 import { cameraSpotWorld } from '@/lib/roomCentre'
@@ -84,7 +85,7 @@ export function RoomSurfaceLighting({ width, depth, height, daylight }: Props) {
     let earliest = 0
     const queue = () => { due = Math.max(earliest, performance.now() + 350) }
     const unsubscribe = useRoomStore.subscribe((state, prev) => {
-      if (state.furniture !== prev.furniture || state.geometry !== prev.geometry ||
+      if (shownFurniture(state) !== shownFurniture(prev) || state.geometry !== prev.geometry ||
           state.designState !== prev.designState || state.lights !== prev.lights ||
           state.washers !== prev.washers || state.catalogFurniture !== prev.catalogFurniture) queue()
     })

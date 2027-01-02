@@ -11,13 +11,16 @@ import { isMade } from '@/lib/userShelf'
 import { useRoomStore } from '@/store/roomStore'
 import type { PlacedFurniture, RoomGeometry } from '@/store/types'
 
-/** An own model: metres as made, the kind it is filed under, if any, and its role when its name does not say it. */
-export interface OwnModel { w: number; d: number; h: number; category?: string; role?: FurnitureRole }
+/** An own model: metres as made, the kind it is filed under, if any, its role when its name does not say it, and
+ *  `empty` for one made on /mebel that has nothing to show now: it is nowhere (lib/shownFurniture). */
+export interface OwnModel { w: number; d: number; h: number; category?: string; role?: FurnitureRole; empty?: true }
 export type OwnModels = ReadonlyMap<string, OwnModel>
 
 /** The models on the user's shelf, by id. */
 export function shelfModels(): OwnModels {
-  return new Map(useRoomStore.getState().userFurniture.map((e) => [e.id, { ...e.sizeM, category: e.category, ...(isMade(e) ? { role: MADE_PLAN_ROLE } : {}) }]))
+  const { userFurniture, emptyMade } = useRoomStore.getState()
+  const shelf = userFurniture.map((e): [string, OwnModel] => [e.id, { ...e.sizeM, category: e.category, ...(isMade(e) ? { role: MADE_PLAN_ROLE } : {}) }])
+  return new Map([...shelf, ...emptyMade.map((id): [string, OwnModel] => [id, { w: 0, d: 0, h: 0, empty: true }])])
 }
 
 /** What the layout reads of a catalog row. */
