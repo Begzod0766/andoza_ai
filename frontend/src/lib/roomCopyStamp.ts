@@ -20,7 +20,7 @@ interface Copy {
   restored?: boolean
   /** They were put back without these, with no copy of the server's at hand. */
   missing?: LeftOut
-  /** The wizard's saves of it that had no answer: the server may have one of them. */
+  /** The saves of it that had no answer: the server may have one of them. */
   sent?: Sent[]
 }
 let last: Copy | null = null
@@ -43,7 +43,8 @@ export interface RoomCopyStamp {
   readonly missing: LeftOut | undefined
   /** Those are in the store too now. */
   found(): void
-  /** Saves of the copy that had no answer, before its studio opened (lib/roomDraft). */
+  /** Saves of the copy that had no answer, for a draft kept later (lib/roomDraft): the wizard's, or the studio's with
+   *  nothing edited yet. */
   sent: Sent[]
 }
 

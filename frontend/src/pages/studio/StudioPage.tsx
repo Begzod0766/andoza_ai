@@ -366,7 +366,7 @@ export default function StudioPage() {
           const base = queryClient.getQueryData<Room>(["room", roomId]);
           // Noted first: a page that is closing hears no answer (lib/roomDraft `sent`).
           const sent = [...unanswered, sentOf(payload)];
-          keepDraft({ sent: navigator.onLine ? sent : unanswered });
+          keepDraft({ sent: loadedAtRef.sent = navigator.onLine ? sent : unanswered });
           const startedEditAt = lastEditAtRef.current;
           // Rebase over a change of something else only when the query cache still has the exact version edited.
           const edited = base?.updated_at === expected && base.id === roomId ? base : { id: roomId, updated_at: expected };
@@ -447,7 +447,7 @@ export default function StudioPage() {
       return true;
     } catch (err) {
       // An answer, if not the one hoped for: this save did not arrive.
-      if (err instanceof RoomChangedError || (err instanceof ApiError && err.status < 500)) markRoomDraft(currentUserId(), roomId, { sent: unanswered });
+      if (err instanceof RoomChangedError || (err instanceof ApiError && err.status < 500)) markRoomDraft(currentUserId(), roomId, { sent: loadedAtRef.sent = unanswered });
       if (err instanceof RoomChangedError) {
         // Not somebody else's change, if this very copy was saved meanwhile by the page left a moment ago: over that, then.
         if (here()) await saveSettled(`room:${roomId}`);
@@ -483,7 +483,7 @@ export default function StudioPage() {
       uid, roomId, loadedAtRef.current,
       // Oversized inline pictures are left out, as the store's own copy does (persistableDesignState), and noted.
       { ...p, state: { ...p.state, designState: persistableDesignState(s.designState) } },
-      { editedAt: lastEditAtRef.current ||= Date.now(), apartmentId: s.apartmentId, roomType: s.roomType, leftOut: leftOutOf(s.designState, loadedAtRef.missing), ...opts },
+      { editedAt: lastEditAtRef.current ||= Date.now(), apartmentId: s.apartmentId, roomType: s.roomType, leftOut: leftOutOf(s.designState, loadedAtRef.missing), sent: readRoomDraft(uid, roomId)?.sent ?? loadedAtRef.sent, ...opts },
     );
   }
   const keepDraftRef = useRef(keepDraft);

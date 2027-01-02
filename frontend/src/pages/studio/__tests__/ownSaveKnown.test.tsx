@@ -8,6 +8,7 @@ import { MemoryRouter, Route, Routes, useOutletContext } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { useRoomStore } from '@/store/roomStore'
 import { useAuthStore, type AuthUser } from '@/store/authStore'
+import { roomCopyStamp } from '@/lib/roomCopyStamp'
 import { readRoomDraft } from '@/lib/roomDraft'
 import { RoomChangedError } from '@/lib/api/rooms'
 import { fakeLocks } from '@/lib/__tests__/fakeLocks'
@@ -25,8 +26,8 @@ vi.mock('@/hooks/useRestoreUserModels', () => ({ useRestoreUserModels: () => {} 
 type Room = Record<string, unknown> & { updated_at: string; state: Record<string, unknown> }
 let server: Room
 /** What becomes of the next saves, one each; then all is well. `lands`: the server has it, and its answer is lost.
- *  `twin`: another device saved the very same a moment before. */
-let fate: ('lands' | 'dies' | 'twin')[]
+ *  `hangs`: the same, and no answer comes at all. `twin`: another device saved the very same a moment before. */
+let fate: ('lands' | 'hangs' | 'dies' | 'twin')[]
 const lost = () => new TypeError('Failed to fetch')
 /** As Postgres gives a JSONB value back: the keys in an order of its own. */
 const jsonb = (v: unknown): unknown => Array.isArray(v) ? v.map(jsonb)
@@ -42,6 +43,7 @@ const updateRoom = vi.fn(async (_id: string, { expected_updated_at: over, ...dat
   if (over !== server.updated_at) throw new RoomChangedError()
   savedElsewhere(jsonb(JSON.parse(JSON.stringify(data))) as object)
   if (how === 'lands') throw lost()
+  if (how === 'hangs') return new Promise<never>(() => {})
   if (how === 'twin') throw new RoomChangedError()
   return structuredClone(server)
 })
@@ -81,6 +83,10 @@ async function editedAndClosed(saves: [number, 'lands' | 'dies'][], after: numbe
     fate = [how]
     await act(() => save())
   }
+  await closedAfter(studio, after)
+}
+/** With no connection by then, if there are any. */
+async function closedAfter(studio: { unmount(): void }, after: number[]) {
   const onLine = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(after.length === 0)
   after.forEach(ceiling)
   fate = Array(9).fill('dies') // the last one goes out with the page
@@ -139,6 +145,22 @@ describe("the server's copy is an earlier save of this person, its answer lost",
 
   it('an edit put back as it was before that save is one too', async () => {
     await editedAndClosed([[2900, 'lands']], [2700])
+    await openStudio()
+    expect(await question()).toEqual({ says: [NEVER], buttons: ['Tiklash', KEEP] })
+  })
+
+  // A room opened for the first time is saved as the studio makes it, before anything is edited.
+  it.each([['before its answer was given up', true], ['after that', false]])('a save with nothing edited in it, and the first edit made %s: that one never arrived', async (_, waiting) => {
+    const studio = await openStudio()
+    act(() => useRoomStore.getState().markSaved())
+    savedElsewhere({ state: null }) // as the server has such a room
+    roomCopyStamp('A').saved(server.updated_at)
+    fate = [waiting ? 'hangs' : 'lands']
+    let saving: Promise<void> | undefined
+    await act(async () => { saving = save(); if (!waiting) await saving })
+    await settle()
+    expect([server.state, readRoomDraft('u1', 'A')]).toEqual([expect.objectContaining({ ceilingHeight: 2700 }), null])
+    await closedAfter(studio, [2980])
     await openStudio()
     expect(await question()).toEqual({ says: [NEVER], buttons: ['Tiklash', KEEP] })
   })
@@ -228,5 +250,18 @@ describe('the same page is open still, and saves again', () => {
     fireEvent.click(screen.getByText('Tiklash'))
     await waitFor(() => expect(server).toMatchObject({ ceiling_h: 2.98 }), { timeout: 4000 })
     expect(screen.queryByTestId('room-conflict')).toBeNull()
+  }, 15_000)
+
+  it('restored with no connection, edited on and closed again: that save is still known for its own', async () => {
+    await editedAndClosed([[2900, 'lands']], [2980])
+    getRoom.mockRejectedValueOnce(lost())
+    const studio = renderStudio()
+    await question()
+    fireEvent.click(screen.getByText('Tiklash'))
+    await waitFor(() => expect(useRoomStore.getState().ceilingHeight).toBe(2980))
+    await closedAfter(studio, [3000])
+    expect(server).toMatchObject({ ceiling_h: 2.9 })
+    await openStudio()
+    expect(await question()).toEqual({ says: [NEVER], buttons: ['Tiklash', KEEP] })
   }, 15_000)
 })
