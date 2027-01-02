@@ -29,6 +29,7 @@ import { nextFurnitureSpot } from "@/features/studio/nextFurnitureSpot";
 import { addFromCorner, catalogPick, uploadPick, type MebelPick } from "@/features/studio/placeAt";
 import { FurnitureFitWarnings } from "./FurnitureFitWarnings";
 import { MadePieces } from "./MadePieces";
+import { PriceField } from "./PriceField";
 import { deleteUserModel, getStores } from "@/lib/api";
 import { useQuery } from "@tanstack/react-query";
 import { StoreContactLinks } from "@/components/studio/StoreContactLinks";
@@ -236,15 +237,7 @@ function ModelCard({ entry, count, busy, onPlace, onOpenTexEditor, onRemove, onF
         )}
         {entry.isUser && onSetPrice && (
           <label className="mt-1 flex items-center gap-1 text-[10px] text-ink-muted">
-            <input
-              type="number"
-              min={0}
-              step={1000}
-              value={entry.priceUzs ?? 0}
-              onChange={(e) => onSetPrice(Math.max(0, Math.round(Number(e.target.value)) || 0))}
-              className="w-full text-[10px] text-ink-muted bg-card-soft border border-line rounded px-1 py-0.5 hover:border-brand/40 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/30"
-              title={t('studio.mebel.price_title')}
-            />
+            <PriceField value={entry.priceUzs} onSet={onSetPrice} title={t('studio.mebel.price_title')} />
             <span className="shrink-0">{t('studio.mebel.currency')}</span>
           </label>
         )}
