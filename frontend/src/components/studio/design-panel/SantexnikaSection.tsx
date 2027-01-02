@@ -22,7 +22,7 @@ import { isDishwasher, isKitchenSink, withWasherPoints } from "@/lib/washer";
 import { effectiveRoomType } from "@/lib/roomType";
 import { wallNumber } from "@/lib/wallLabel";
 import { formatDecimal } from "@/lib/utils";
-import { fixtureDisplayName } from "@/lib/fixtureName";
+import { useFixtureName } from "@/hooks/useFixtureName";
 import { FurnitureFitWarnings } from "./FurnitureFitWarnings";
 import { PIPE_COLOUR } from "@/lib/pipeScheme";
 import { screenChoice, screenedBaths, screenedShowers } from "@/lib/showerScreens";
@@ -43,6 +43,7 @@ export function SantexnikaSection({ part, bathroom = false }: {
   bathroom?: boolean;
 }) {
   const { t } = useTranslation();
+  const named = useFixtureName();
   const pipes = part === "quvurlar";
   const ventFan = useRoomStore((s) => s.designState.ventFan);
   const plumbingDemolition = useRoomStore((s) => s.designState.plumbingDemolition);
@@ -371,19 +372,19 @@ export function SantexnikaSection({ part, bathroom = false }: {
         {/* Free floor in front of a fixture (2026-11-18): a warning only, nothing is moved. */}
         {clearances.map((c) => (
           <p key={c.id} role="alert" className="mt-1.5 text-[11px] text-red-500">
-            {t("studio.santexnika.clearance", { name: fixtureDisplayName(c.name, t), free: c.freeCm, need: c.needCm })}
+            {t("studio.santexnika.clearance", { name: named(c.name), free: c.freeCm, need: c.needCm })}
           </p>
         ))}
         {/* Pieces standing in each other (mobile QA 2026-11-18): the room has no floor for both. A warning only. */}
         {overlapping.map(([a, b]) => (
           <p key={`${a}|${b}`} role="alert" className="mt-1.5 text-[11px] text-red-500">
-            {t("studio.santexnika.overlap", { a: fixtureDisplayName(a, t), b: fixtureDisplayName(b, t) })}
+            {t("studio.santexnika.overlap", { a: named(a), b: named(b) })}
           </p>
         ))}
         {/* The riser box's hatch must stay reachable (2026-11-18): a warning only. */}
         {hatchBlocked.length > 0 && (
           <p role="alert" className="mt-1.5 text-[11px] text-red-500">
-            {t("studio.santexnika.hatch_blocked", { names: hatchBlocked.map((n) => fixtureDisplayName(n, t)).join(", ") })}
+            {t("studio.santexnika.hatch_blocked", { names: hatchBlocked.map(named).join(", ") })}
           </p>
         )}
       </PlumbingFixtures>

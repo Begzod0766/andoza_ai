@@ -126,15 +126,15 @@ function wallFixtureFloor(s: ReturnType<typeof useRoomStore.getState>): Rect[] {
  */
 export function nextFurnitureSpot(item: {
   name: string; category?: string | null; sizeM?: { w: number; d: number }; heightM?: number
-  /** What it is, when its name does not say it (a piece made on /mebel). */
-  role?: FurnitureRole
+  /** What it is, when its name does not say it, and whether no ceiling makes it smaller (a piece made on /mebel). */
+  role?: FurnitureRole; fixedSize?: boolean
 }): {
   x: number; y: number; rotation: number; lengthCm?: number
 } | null {
   const s = useRoomStore.getState()
   const placed = placedFurnitureBoxes(s)
   const known = item.sizeM && item.sizeM.w > 0 && item.sizeM.d > 0 ? item.sizeM : null
-  const size = known ? ceilingFitSize(known, item.heightM, s.ceilingHeight) : UNKNOWN
+  const size = !known ? UNKNOWN : item.fixedSize ? known : ceilingFitSize(known, item.heightM, s.ceilingHeight)
   const riser = roomRiser(s.geometry, s.plumbingRiser)
   // A bathroom or kitchen has the riser boxed in with a revision hatch (BathroomBoxes3D): nothing
   // auto-placed stands on the box or in front of the hatch (QA 2026-11-18 #7).

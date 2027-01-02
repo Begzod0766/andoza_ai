@@ -28,13 +28,14 @@ vi.mock('@/lib/modelMaterials', async (orig) => {
   return { ...real, toStudioMaterial: (...a: Parameters<typeof real.toStudioMaterial>) => { names.push(a[1]!.model ?? ''); return real.toStudioMaterial(...a) } }
 })
 
+import i18n from '@/i18n'
 import { partKeyFor } from '@/lib/modelParts'
 import { useRoomStore, type UserFurnitureEntry } from '@/store/roomStore'
 import { HoldDeleteButton, resetHoldToDelete } from '@/hooks/useHoldToDelete'
 import { HOLD_DELETE_MS } from '@/lib/holdToDelete'
 import { useExclusiveSelection } from '@/pages/studio/three-d/useExclusiveSelection'
 import { useThreeDKeyboardShortcuts } from '@/pages/studio/three-d/useThreeDKeyboardShortcuts'
-import { DraggableFurnitureModels } from './StudioFurniture'
+import { DraggableFurnitureModels, FurnitureModels } from './StudioFurniture'
 
 extend(THREE)
 
@@ -180,5 +181,53 @@ describe('a made piece that has just emptied', () => {
     press()
     expect(off()).toEqual(['door']) // as ever, when it is there
     unmount()
+  })
+})
+
+describe('a made piece in a room lower than it is', () => {
+  /** How tall the model is drawn, and what the card over it says. */
+  function drawn(entry: UserFurnitureEntry, copy: Record<string, unknown> = {}) {
+    scene = new THREE.Group()
+    const body = new THREE.Mesh(new THREE.BoxGeometry(1.8, 2.6, 0.56), new THREE.MeshStandardMaterial())
+    body.name = 'body'
+    scene.add(body)
+    bars.length = 0
+    useRoomStore.setState({
+      furniture: [{ id: 'f1', furniture_id: 'own', name: 'Shkaf', x: 0, y: 0, rotation: 0, ...copy }], userFurniture: [entry], catalogFurniture: [], emptyMade: [],
+      roomType: null, viewStage: 'full', ceilingHeight: 2400,
+    } as never)
+    const size = (ui: ReactNode) => {
+      const root = createRoot(document.createElement('canvas'))
+      root.configure({ gl: renderer, frameloop: 'never', size: { width: 800, height: 600, top: 0, left: 0 } })
+      let store: ReturnType<typeof root.render>
+      act(() => { store = root.render(ui) })
+      const box = new THREE.Box3()
+      const all = store!.getState().scene
+      all.updateMatrixWorld(true)
+      all.traverse((o) => { if (o.name === 'body') box.expandByObject(o) })
+      act(() => root.unmount())
+      return box.isEmpty() ? null : box.max.y - box.min.y
+    }
+    const live = size(<DraggableFurnitureModels controlsRef={{ current: null }} roomW={6000} roomD={6000} toolMode="scale" selectedId="f1"
+      onSelectItem={() => {}} onDelete={() => {}} selectedPart={null} onSelectPart={() => {}} />)
+    const { container, unmount } = render(<>{bars.map((b, i) => <div key={i}>{b}</div>)}</>)
+    const said = container.textContent, resizes = container.querySelectorAll(`[title="${i18n.t('studio.furn.resize')}"]`).length
+    unmount()
+    return { live, still: size(<FurnitureModels />), said, resizes }
+  }
+  const SIZE = { sizeM: { w: 1.8, d: 0.56, h: 2.6 } }
+
+  it('is drawn as big as it was made, an import brought under the ceiling', () => {
+    const own26 = drawn(own(SIZE)), made26 = drawn(own({ ...SIZE, mebelPart: 'floor' }), { scaleOverride: 1.5 })
+    expect([own26.live, own26.still].map((h) => h?.toFixed(2))).toEqual(['2.38', '2.38'])
+    expect([made26.live, made26.still].map((h) => h?.toFixed(2))).toEqual(['2.60', '2.60'])
+  })
+  it('has no handle to size it', () => {
+    expect([drawn(own(SIZE)).resizes > 0, drawn(own({ ...SIZE, mebelPart: 'floor' })).resizes]).toEqual([true, 0])
+  })
+  it('is called and priced on its card as it is on the shelf now', () => {
+    const entry = { ...SIZE, name: 'Zal javoni', priceUzs: 7_654_321 }
+    expect(drawn(own({ ...entry, mebelPart: 'floor' }), { unitPriceUzs: 1_000_000 }).said).toMatch(/Zal javoni.*7\D?654\D?321/)
+    expect(drawn(own(entry), { unitPriceUzs: 1_000_000 }).said).toMatch(/Shkaf.*1\D?000\D?000/)
   })
 })

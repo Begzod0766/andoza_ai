@@ -11,7 +11,7 @@ import type { FurniturePlacement } from '@/lib/furnitureCatalog'
 import type { CatalogFurniture } from '@/lib/api'
 import type { UserFurnitureEntry } from '@/store/types'
 import { inferRole, placementRole, type FurnitureRole } from '@/lib/furnitureRole'
-import { madeRole } from '@/lib/madePiece'
+import { MADE_WALL_BOTTOM_MM, madeRole } from '@/lib/madePiece'
 import { shownFurniture } from '@/lib/shownFurniture'
 import { isMade } from '@/lib/userShelf'
 import { roomModel } from '@/lib/aiDesignLayout'
@@ -37,6 +37,10 @@ export interface MebelPick {
   /** What it is, when its name does not say it (a piece made on /mebel). */
   role?: FurnitureRole
   madeBlobId?: string
+  /** As big as it was made under any ceiling (a piece made on /mebel). */
+  fixedSize?: boolean
+  /** Where its bottom goes on a wall, mm, wherever the wall was tapped (a wall row made on /mebel). */
+  bottomMm?: number
 }
 
 /** A model of unknown size is taken as this, metres (as nextFurnitureSpot). */
@@ -63,7 +67,7 @@ export function uploadPick(e: UserFurnitureEntry): MebelPick {
     furnitureId: e.id, name: e.name, category: e.category,
     sizeM: { w: e.sizeM.w, d: e.sizeM.d }, heightM: e.sizeM.h > 0 ? e.sizeM.h : undefined,
     placement: e.placement ?? 'pol',
-    ...(isMade(e) ? { role: madeRole(e), madeBlobId: e.blobId } : {}),
+    ...(isMade(e) ? { role: madeRole(e), madeBlobId: e.blobId, fixedSize: true, ...(e.placement === 'devor' ? { bottomMm: MADE_WALL_BOTTOM_MM } : {}) } : {}),
   }
 }
 
@@ -120,7 +124,7 @@ function blockingPieces(s: State) {
 /**
  * Hangs a piece on `wallId` where it was tapped (`point`, world metres: its height is the piece's
  * middle), or, from the corner menu, with no point: on the picked wall, else the first wall with room,
- * its middle 150 cm up. Kept between the floor and the ceiling and clear of what is on the wall. When no
+ * its middle 150 cm up; one with a height of its own (`bottomMm`) at that. Kept between the floor and the ceiling and clear of what is on the wall. When no
  * safe spot exists the user is told and nothing is placed.
  */
 export function hangOnWall(pick: MebelPick, wallId: string | null, point: { x: number; y: number; z: number } | null, scaleOverride?: number): string | null {
@@ -133,7 +137,8 @@ export function hangOnWall(pick: MebelPick, wallId: string | null, point: { x: n
     d: pick.sizeM.d > 0 ? pick.sizeM.d : UNKNOWN_HUNG_D,
     h: pick.heightM && pick.heightM > 0 ? pick.heightM : UNKNOWN.h,
   }
-  const elevationMm = hangElevationMm(point ? point.y * 1000 : HANG_CENTRE_MM, size.h * 1000, s.ceilingHeight)
+  const centreMm = pick.bottomMm !== undefined ? pick.bottomMm + size.h * 500 : point ? point.y * 1000 : HANG_CENTRE_MM
+  const elevationMm = hangElevationMm(centreMm, size.h * 1000, s.ceilingHeight)
   const others = blockingPieces(s)
   const obstacles = (id: string) => wallObstacleSolids(geometry, id, { electrical: s.electricals, rails: s.towelRails, others })
   const asked = wallId && walls.some((w) => w.id === wallId) ? wallId : null
