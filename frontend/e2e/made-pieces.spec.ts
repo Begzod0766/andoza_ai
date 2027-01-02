@@ -125,7 +125,10 @@ test("made pieces are placed as they were made, and follow their project in ever
   await page.evaluate(() => { (window as unknown as { samePage: boolean }).samePage = true; });
 
   await openRing(page, "Pol");
-  await inMenu(page, "Yasaganlarim").click();
+  const madeLabel = inMenu(page, "Yasaganlarim");
+  await expect(madeLabel).toBeVisible();
+  expect(await madeLabel.evaluate(el => el.getClientRects().length)).toBe(1);
+  await madeLabel.click();
   await expect(inMenu(page, FLOOR)).toBeVisible();
   await expect(inMenu(page, WALL)).toHaveCount(0);
   await shot(page, info, "1-floor-ring");
