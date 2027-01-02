@@ -10,12 +10,12 @@
  * removes them all.
  *
  * A tab writes, marks and clears its own only: with one copy for them all, a save of one tab removed what
- * another one had not managed to save (finding 2 of 2027-01-02). What a tab closed or crashed left is offered
- * to whichever opens the room next, and is that one's once restored (takeRoomDraft).
+ * another one had not managed to save (finding 2 of 2027-01-02). What a tab closed or crashed left, or one that
+ * has left the room, is offered to whichever opens the room next, and is that one's once restored (takeRoomDraft).
  */
 import type { UpdateRoomData } from '@/lib/api/rooms'
 import type { LeftOut } from '@/lib/draftPictures'
-import { otherTabs, showTabOpen, thisTab } from '@/lib/openTabs'
+import { otherTabs, thisTab } from '@/lib/openTabs'
 import { persistableDesignState } from '@/store/utils/designStateHelpers'
 import type { DesignState } from '@/store/types'
 
@@ -105,7 +105,6 @@ export function writeRoomDraft(
 ): boolean {
   const ls = storage()
   if (!ls) return false
-  showTabOpen()
   const prev = conflict === undefined || sent === undefined ? readRoomDraft(userId, roomId) : null
   const draft: RoomDraft = {
     v: 1, userId, roomId, writer: thisTab, isDirty: true, baseUpdatedAt, editedAt, payload,
@@ -185,7 +184,7 @@ function worthAsking(d: RoomDraft, copy: ServerRoom | null): boolean {
 
 /**
  * Offers the edits left on this device that no tab is saving, for a room opened on `copy`: this tab's own, of its
- * page left before, at once; else those of a tab closed since (offerLeftDraft).
+ * page left before, at once; else those of a tab that is not at the room any more (offerLeftDraft).
  */
 export function offerRoomDraft(userId: string | null | undefined, roomId: string, copy: ServerRoom | null, offer: Offer): void {
   const own = readRoomDraft(userId, roomId)
@@ -193,11 +192,11 @@ export function offerRoomDraft(userId: string | null | undefined, roomId: string
   else if (userId) offerLeftDraft(userId, roomId, copy, offer)
 }
 
-/** Offers the newest draft left by a tab closed since, as soon as it is known which are open. The ones after it
+/** Offers the newest draft left by a tab that has not the room open, as soon as it is known which have. The ones after it
  *  wait for its answer, or for the next time. */
 export function offerLeftDraft(userId: string, roomId: string, copy: ServerRoom | null, offer: Offer): void {
   if (!draftsOfOthers(userId, roomId).length) return
-  void otherTabs().then((open) => {
+  void otherTabs(roomId).then((open) => {
     const closed = draftsOfOthers(userId, roomId).filter((d) => !d.writer || !open.has(d.writer))
     const left = closed.find((d) => worthAsking(d, copy))
     if (left) offer(left)

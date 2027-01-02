@@ -23,6 +23,7 @@ import {
 } from "@/lib/roomDraft";
 import { RoomSyncDialogs } from "@/components/studio/RoomSyncDialogs";
 import { roomCopyStamp } from "@/lib/roomCopyStamp";
+import { showRoomOpen } from "@/lib/openTabs";
 import { saveBegan, saveSettled } from "@/features/mebel/savesUnderWay";
 import { NavLink, Outlet, useParams, useNavigate, useLocation } from "react-router-dom";
 import RoomSettingsSheet from "@/components/studio/RoomSettingsSheet";
@@ -547,6 +548,7 @@ export default function StudioPage() {
       if (autosaveRef.current === autosave) autosaveRef.current = null;
     };
   }, []);
+  useEffect(() => showRoomOpen(roomId), [roomId]); // after the autosave: its last save begins as the page is left
   // Left with its saves on the way, and opened again: if they fail, the page left shows it to nobody. Only this
   // page's room: with another one loading, the store still holds the edits of the room left.
   useEffect(() => {

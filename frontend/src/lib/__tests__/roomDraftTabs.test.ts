@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fakeLocks } from './fakeLocks'
 
 type Draft = import('@/lib/roomDraft').RoomDraft
-type Lib = typeof import('@/lib/roomDraft') & { thisTab: string }
+type Lib = typeof import('@/lib/roomDraft') & { thisTab: string; leave(): void }
 
 const T0 = '2027-01-02T09:00:00.000000+00:00'
 const ceiling = (ceilingHeight: number) => ({ name: 'Oshxona', state: { ceilingHeight } })
@@ -15,12 +15,13 @@ const LATER = Date.parse(T0) + 60_000
 
 let locks: ReturnType<typeof fakeLocks>
 
-/** Another page load: a second tab, a duplicated one, or the same one reloaded. */
+/** Another page load: a second tab, a duplicated one, or the same one reloaded. With the room open, until it is left. */
 async function openTab(): Promise<Lib> {
   vi.resetModules()
-  const { thisTab } = await import('@/lib/openTabs')
-  return { ...(await import('@/lib/roomDraft')), thisTab }
+  const { thisTab, showRoomOpen } = await import('@/lib/openTabs')
+  return { ...(await import('@/lib/roomDraft')), thisTab, leave: showRoomOpen('r1') }
 }
+const settle = () => new Promise((r) => setTimeout(r, 0))
 
 /** What opening the room in `tab` offers. */
 async function offered(tab: Lib, copy: typeof SERVER | null = SERVER, user = 'u1') {
@@ -73,6 +74,30 @@ describe('what a room opened offers', () => {
     expect(await offered(b)).toBeNull()
     expect(await offered(b, null)).toBeNull() // offline
     expect(ceilingOf(a.readRoomDraft('u1', 'r1'))).toBe(3170)
+  })
+
+  it('that of a tab open still which has left the room', async () => {
+    const a = await openTab()
+    a.writeRoomDraft('u1', 'r1', T0, ceiling(3170), { editedAt: LATER })
+    a.leave()
+    await settle()
+    const b = await openTab()
+    expect(ceilingOf(await offered(b))).toBe(3170)
+  })
+
+  it('not that of a page brought back from the browser\'s memory, until it has left the room', async () => {
+    const a = await openTab()
+    a.writeRoomDraft('u1', 'r1', T0, ceiling(3170), { editedAt: LATER })
+    window.dispatchEvent(new Event('pagehide'))
+    await settle()
+    expect(locks.open()).toEqual([])
+    window.dispatchEvent(new Event('pageshow'))
+    expect(locks.open()).toEqual([])
+    window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }))
+    expect(await offered(await openTab())).toBeNull()
+    a.leave()
+    await settle()
+    expect(ceilingOf(await offered(await openTab()))).toBe(3170)
   })
 
   it('this tab\'s own at once, the page left and opened again', async () => {

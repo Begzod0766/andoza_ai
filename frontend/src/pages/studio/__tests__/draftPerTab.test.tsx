@@ -5,7 +5,7 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, waitFor, act, screen, fireEvent } from '@testing-library/react'
-import { MemoryRouter, Route, Routes, useOutletContext } from 'react-router-dom'
+import { MemoryRouter, Route, Routes, useNavigate, useOutletContext } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { useRoomStore } from '@/store/roomStore'
 import { useAuthStore, type AuthUser } from '@/store/authStore'
@@ -61,11 +61,12 @@ const renderStudio = () => render(
 
 let locks: ReturnType<typeof fakeLocks>
 type Tab = typeof import('@/lib/roomDraft') & { closed(): void }
+/** With the room open. */
 async function anotherTab(): Promise<Tab> {
   vi.resetModules()
-  const before = locks.open()
-  const lib = await import('@/lib/roomDraft')
-  return { ...lib, closed: () => locks.open().filter((name) => !before.includes(name)).forEach((name) => locks.close(name)) }
+  const { showRoomOpen, thisTab } = await import('@/lib/openTabs')
+  showRoomOpen('A')
+  return { ...(await import('@/lib/roomDraft')), closed: () => locks.close(thisTab) }
 }
 const ceilingIn = (tab: Pick<Tab, 'readRoomDraft'>) =>
   (tab.readRoomDraft('u1', 'A')?.payload.state as { ceilingHeight?: number } | undefined)?.ceilingHeight
@@ -132,6 +133,95 @@ describe('another tab holds an edit of the room it could not save', () => {
     getRoom.mockRejectedValueOnce(new TypeError('Failed to fetch'))
     renderStudio()
     expect(await screen.findByTestId('room-draft-offer')).toBeInTheDocument()
+  })
+})
+
+// D-2 of the check of PR #721: a tab was taken to save the room for as long as it was open, wherever it had gone.
+describe('this tab has left the room with an edit it could not save, and is open still', () => {
+  const save1 = updateRoom.getMockImplementation()!
+  afterEach(() => { updateRoom.mockImplementation(save1) })
+  /** The ceiling a second tab opening the room is asked about. */
+  const askedIn = async (tab: Tab, room = 'A') => {
+    const offer = vi.fn()
+    tab.offerRoomDraft('u1', room, server as never, offer)
+    await settle()
+    return offer.mock.calls[0]?.[0].payload.state.ceilingHeight
+  }
+
+  it('the second tab is asked about it; not while the room is open here, nor once it is open again', async () => {
+    const other = await anotherTab()
+    const studio = renderStudio()
+    await opened()
+    updateRoom.mockRejectedValue(new TypeError('Failed to fetch'))
+    ceiling(3170)
+    await act(() => save())
+    expect(ceilingIn({ readRoomDraft })).toBe(3170)
+    expect(await askedIn(other)).toBeUndefined()
+    studio.unmount()
+    await settle()
+    expect(await askedIn(other)).toBe(3170)
+    const again = renderStudio()
+    await settle()
+    expect(await askedIn(other)).toBeUndefined()
+    again.unmount()
+    await settle()
+    expect(await askedIn(other)).toBe(3170)
+  })
+
+  it('not while the save it left with is on its way', async () => {
+    const other = await anotherTab()
+    const studio = renderStudio()
+    await opened()
+    let fail = () => {}
+    updateRoom.mockImplementation(() => new Promise((_, no) => { fail = () => no(new TypeError('Failed to fetch')) }))
+    ceiling(3170)
+    studio.unmount()
+    await settle()
+    expect(ceilingIn({ readRoomDraft })).toBe(3170)
+    expect(await askedIn(other)).toBeUndefined()
+    fail()
+    await settle()
+    expect(await askedIn(other)).toBe(3170)
+  })
+
+  it('opened again here while that save is on its way: it is this tab\'s', async () => {
+    const other = await anotherTab()
+    const studio = renderStudio()
+    await opened()
+    let fail = () => {}
+    updateRoom.mockImplementation(() => new Promise((_, no) => { fail = () => no(new TypeError('Failed to fetch')) }))
+    ceiling(3170)
+    studio.unmount()
+    await settle()
+    renderStudio()
+    fail()
+    await settle()
+    expect(await askedIn(other)).toBeUndefined()
+  })
+
+  it('with another room open in the studio here', async () => {
+    const other = await anotherTab()
+    let go: (to: string) => void = () => {}
+    const Go = () => { go = useNavigate(); return null }
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <MemoryRouter initialEntries={['/studio/A']}>
+          <Go />
+          <Routes><Route path="/studio/:roomId" element={<StudioPage />}><Route index element={<Scene />} /></Route></Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+    await opened()
+    updateRoom.mockRejectedValue(new TypeError('Failed to fetch'))
+    ceiling(3170)
+    await act(() => save())
+    const roomA = server
+    server = { ...server, id: 'B', ...ceilingState(2500) }
+    act(() => go('/studio/B'))
+    await waitFor(() => expect(useRoomStore.getState().roomId).toBe('B'))
+    await settle()
+    server = roomA
+    expect(await askedIn(other)).toBe(3170)
   })
 })
 
