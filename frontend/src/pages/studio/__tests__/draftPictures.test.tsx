@@ -75,12 +75,12 @@ beforeEach(() => {
 })
 
 /** The ceiling changed with no connection, the page closed, and nothing of it left in memory. */
-async function editedOffline() {
+async function editedOffline(edit = () => now().setCeilingHeight(3210)) {
   const studio = renderStudio()
   await waitFor(() => expect(now().roomId).toBe('A'))
   await settle()
   online = false
-  act(() => now().setCeilingHeight(3210))
+  act(edit)
   await act(() => save())
   studio.unmount()
   await settle()
@@ -99,6 +99,23 @@ describe("a big picture on a wall and the floor of the server's copy", () => {
     await act(() => save())
     expect(server).toMatchObject({ ceiling_h: 3.21 })
     expect(pictures(server.state.designState)).toEqual([paper, photo])
+    expect(readRoomDraft('u1', 'A')).toBeNull()
+  })
+
+  it('taken off the wall with no connection, and nothing else changed: that is asked about, and done', async () => {
+    await editedOffline()
+    online = true
+    const studio = renderStudio()
+    await restore()
+    await act(() => save()) // the server's copy is as this app writes it
+    studio.unmount()
+    act(() => now().resetRoom())
+    await editedOffline(() => now().setWallCovering('A', { kind: 'plaster' }))
+    online = true
+    renderStudio()
+    await restore()
+    await act(() => save())
+    expect(pictures(server.state.designState)).toEqual([{ kind: 'plaster' }, photo])
     expect(readRoomDraft('u1', 'A')).toBeNull()
   })
 
@@ -139,7 +156,7 @@ describe("a big picture on a wall and the floor of the server's copy", () => {
     getRoom.mockImplementationOnce(async () => { now().resetRoom(); return structuredClone(server) })
     await act(() => save())
     expect(updateRoom).not.toHaveBeenCalled()
-    expect(readRoomDraft('u1', 'A')).toMatchObject({ payload: { ceiling_h: 3.21 }, leftOut: { floor: true } })
+    expect(readRoomDraft('u1', 'A')).toMatchObject({ payload: { ceiling_h: 3.21 }, leftOut: { floor: expect.any(String) } })
   })
 
   it('restored with no connection, and the wall painted: the paint stays', async () => {

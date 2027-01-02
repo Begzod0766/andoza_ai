@@ -280,13 +280,18 @@ function asKept(state: unknown): unknown {
   return design ? { ...(state as object), designState: persistableDesignState(design) } : state
 }
 
+/** Those pictures. */
+const bigPictures = (state: unknown): LeftOut | undefined => {
+  const design = designOf(state)
+  return design && leftOutOf(design)
+}
+
 /** A save of the room, as it is known again: the same for what was sent, for the server's copy of it, and for a draft
  *  of it (`leftOut`: the pictures that one is without). */
 export function sentOf(room: Omit<ServerRoom, 'updated_at'>, leftOut?: LeftOut): Sent {
   const { name, state, surfaces, ceiling_h, geometry } = room
-  const design = designOf(state)
   return {
-    mark: textMark(jsonOf([name ?? null, asKept(state) ?? null, surfaces ?? {}, leftOut ?? (design && leftOutOf(design)) ?? null])),
+    mark: textMark(jsonOf([name ?? null, asKept(state) ?? null, surfaces ?? {}, leftOut ?? bigPictures(state) ?? null])),
     walls: measures({ ceiling_h, geometry: geometry as RoomPayload['geometry'] }),
   }
 }
@@ -299,6 +304,11 @@ const isAmong = (sent: Sent[] | undefined, one: () => Sent): boolean => {
  *  nobody else's. */
 export const isOwnSave = (copy: ServerRoom, sent: Sent[] | undefined): boolean => isAmong(sent, () => sentOf(copy))
 
+/** The pictures a draft is without are those the server has, and lie as they do there: none was taken off or put in
+ *  another's place. Of a draft from before they were noted nobody can tell. */
+const samePictures = ({ writer, leftOut, payload }: RoomDraft, server: ServerRoom): boolean =>
+  !writer || sameJson(leftOut ?? bigPictures(payload.state), bigPictures(server.state))
+
 /**
  * Whether a room opened with `draft` kept offers it back: when it holds something the server's copy does not.
  * The times are not asked. A copy saved after the edit may be another device's, which never had it, and the
@@ -307,7 +317,8 @@ export const isOwnSave = (copy: ServerRoom, sent: Sent[] | undefined): boolean =
 export function shouldOfferDraft(draft: RoomDraft | null, server: ServerRoom | null | undefined): boolean {
   if (!draft || !server) return false
   const { name, state, surfaces } = draft.payload
-  const same = sameJson(state, asKept(server.state))
+  const same = sameJson(asKept(state), asKept(server.state))
+    && samePictures(draft, server)
     && (name ?? null) === (server.name ?? name ?? null)
     // A product picked for a wall or the floor may be there alone. None picked is none, however it is written.
     && (surfaces === undefined || server.surfaces === undefined || sameJson(surfaces ?? {}, server.surfaces ?? {}))

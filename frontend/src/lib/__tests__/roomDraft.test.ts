@@ -107,6 +107,35 @@ describe('shouldOfferDraft', () => {
     expect(shouldOfferDraft(draft, { updated_at: T0, state: { designState: { ...design, ventFan: !design.ventFan } }, name: 'A' })).toBe(true)
   })
 
+  // E-3 of the recheck of PR #721: the draft had the wall bare either way, and such an edit went without a word.
+  describe('an edit of such a picture alone', () => {
+    const big = (letter: string) => `data:image/jpeg;base64,${letter.repeat(70_000)}`
+    const lay = (url: string, more: object = {}) => ({ kind: 'texture' as const, url, color: '#fff', repeatX: 1, repeatY: 1, ...more })
+    const room = (B: object, floorTexture: string | null = big('F')) =>
+      ({ ...DEFAULT_DESIGN_STATE, floorTexture, wallCoverings: { ...DEFAULT_DESIGN_STATE.wallCoverings, B } }) as DesignState
+    const copy = { updated_at: T0, name: 'A', state: { designState: room(lay(big('B'))) } }
+    const draftOf = (d: DesignState, more: object = { writer: 'tab', leftOut: leftOutOf(d) }) =>
+      ({ ...base, baseUpdatedAt: T0, editedAt: 0, payload: { name: 'A', state: { designState: persistableDesignState(d) } }, ...more })
+
+    it.each([
+      ['taken off a wall', room({ kind: 'plaster' })], ['another put in its place', room(lay(big('C')))], ['laid another way', room(lay(big('B'), { repeatX: 2 }))],
+      ['taken off the floor', room(lay(big('B')), null)], ['another put on the floor', room(lay(big('B')), big('G'))],
+    ])('%s: is asked about', (_, d) => expect(shouldOfferDraft(draftOf(d), copy)).toBe(true))
+
+    it('none: nothing is asked, in whatever order the server gives the keys', () => {
+      const d = room(lay(big('B')))
+      expect(shouldOfferDraft(draftOf(d), copy)).toBe(false)
+      const turned = { repeatY: 1, repeatX: 1, color: '#fff', url: big('B'), kind: 'texture' }
+      expect(shouldOfferDraft(draftOf(d), { ...copy, state: { designState: room(turned) } })).toBe(false)
+      // kept whole, as the wizard keeps them
+      expect(shouldOfferDraft({ ...draftOf(d), leftOut: undefined, payload: { name: 'A', state: { designState: d } } }, copy)).toBe(false)
+    })
+
+    it('kept before it was noted what a draft is without: nobody can tell, and nothing is asked', () => {
+      expect(shouldOfferDraft(draftOf(room({ kind: 'plaster' }, null), {}), { ...copy, state: { designState: room(lay(big('B')), null) } })).toBe(false)
+    })
+  })
+
   it('a product picked for a wall or the floor is in `surfaces` only, and is a difference', () => {
     const draft = { ...base, baseUpdatedAt: T0, editedAt: 0, payload: { ...PAYLOAD, surfaces: { floor: 'm-1' } } }
     const copy = { updated_at: T0, state: PAYLOAD.state, name: 'Oshxona' }

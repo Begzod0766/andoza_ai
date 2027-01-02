@@ -13,7 +13,8 @@ type Picture = Extract<WallCovering, { kind: 'texture' }>
 export interface LeftOut {
   /** By wall, how the picture lay there: the covering, with its `url` told by the length and the end of it. */
   walls: Record<string, Picture>
-  floor?: true
+  /** The floor's, told the same way. */
+  floor?: string
 }
 
 const tooBig = (c: WallCovering | undefined): c is Picture => c?.kind === 'texture' && isOversizedInline(c.url)
@@ -22,11 +23,12 @@ const told = (url: string) => `${url.length}:${url.slice(-64)}`
 const isBare = (c: WallCovering | undefined) => JSON.stringify(c) === JSON.stringify(DEFAULT_DESIGN_STATE.wallCoverings.ALL)
 
 /** What a draft of `design` is without; with what the design itself is still without (`before`), restored with no
- *  copy of the server's at hand. */
+ *  copy of the server's at hand, where nothing was put in its place since. */
 export function leftOutOf(design: DesignState, before?: LeftOut): LeftOut | undefined {
   const own = Object.entries(design.wallCoverings).flatMap(([id, c]) => (tooBig(c) ? [[id, { ...c, url: told(c.url) }]] : []))
-  const walls: LeftOut['walls'] = { ...before?.walls, ...Object.fromEntries(own) }
-  const floor = isOversizedInline(design.floorTexture) || (!!before?.floor && !design.floorTexture)
+  const still = Object.entries(before?.walls ?? {}).filter(([id]) => isBare(design.wallCoverings[id]))
+  const walls: LeftOut['walls'] = Object.fromEntries([...still, ...own])
+  const floor = isOversizedInline(design.floorTexture) ? told(design.floorTexture!) : design.floorTexture ? undefined : before?.floor
   return Object.keys(walls).length || floor ? { walls, ...(floor ? { floor } : {}) } : undefined
 }
 
