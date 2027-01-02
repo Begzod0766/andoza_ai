@@ -3,6 +3,8 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { currentUserId, isOfflineError, trackRoomSaved } from "./roomSaving";
 import { useRoomShare } from "./useRoomShare";
 import { newerRoom, saveRoomDesign, sinceRead } from "./saveRoomDesign";
+import { bringPictures, withServerPictures } from "./missingPictures";
+import { leftOutOf } from "@/lib/draftPictures";
 import { useViewLockStore } from "@/store/viewLockStore";
 import { riserToSave } from "@/lib/plumbingRuns";
 import { createAutosave, roomContentChanged } from "@/lib/autosave";
@@ -343,6 +345,11 @@ export default function StudioPage() {
     /** A save before this one had no answer: the edits kept may be on the server whatever becomes of this one. */
     const unsure = !!readRoomDraft(currentUserId(), roomId)?.sent;
     try {
+      if (roomId && loadedAtRef.missing) {
+        keepDraft();
+        await bringPictures(roomId, loadedAtRef);
+        if (!here()) return true; // the edits are on the device, for the next time
+      }
       const s = useRoomStore.getState();
       const payload = savePayload(s);
       const { geometry: geometryPayload, state: stateBlob } = payload;
@@ -472,9 +479,9 @@ export default function StudioPage() {
     const p = savePayload(s);
     writeRoomDraft(
       uid, roomId, loadedAtRef.current,
-      // Oversized inline pictures are left out, as the store's own copy does (persistableDesignState).
+      // Oversized inline pictures are left out, as the store's own copy does (persistableDesignState), and noted.
       { ...p, state: { ...p.state, designState: persistableDesignState(s.designState) } },
-      { editedAt: lastEditAtRef.current ||= Date.now(), apartmentId: s.apartmentId, roomType: s.roomType, ...opts },
+      { editedAt: lastEditAtRef.current ||= Date.now(), apartmentId: s.apartmentId, roomType: s.roomType, leftOut: leftOutOf(s.designState, loadedAtRef.missing), ...opts },
     );
   }
   const keepDraftRef = useRef(keepDraft);
@@ -765,10 +772,10 @@ export default function StudioPage() {
 
   /** The draft offered is put back in the store, unsaved, and the autosave takes it from there. */
   function restoreDraft() {
-    const d = draftOffer;
-    setDraftOffer(null);
-    if (!d || !roomId || d.roomId !== roomId) return;
     const server = queryClient.getQueryData<Room | null>(["room", roomId]) ?? null;
+    const d = draftOffer && withServerPictures(draftOffer, server);
+    setDraftOffer(null);
+    if (!draftOffer || !d || !roomId || d.roomId !== roomId) return;
     const s = useRoomStore.getState();
     const keepUserFurniture = s.userFurniture;
     if (s.roomId !== roomId) s.resetRoom();
@@ -788,9 +795,9 @@ export default function StudioPage() {
     useRoomStore.setState({ isDirty: true });
     // Saved over the server's copy now at hand: the person chose theirs over it. Offline, over the
     // copy the edits were made on — a room changed elsewhere meanwhile is refused (409) and asked.
-    loadedAtRef.restore(server ? server.updated_at ?? null : d.baseUpdatedAt);
+    loadedAtRef.restore(server ? server.updated_at ?? null : d.baseUpdatedAt, server ? undefined : d.leftOut);
     lastEditAtRef.current = d.editedAt;
-    takeRoomDraft(d, loadedAtRef.current);
+    takeRoomDraft(draftOffer, loadedAtRef.current);
     autosaveRef.current?.changed();
   }
 

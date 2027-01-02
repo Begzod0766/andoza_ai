@@ -14,6 +14,7 @@
  * to whichever opens the room next, and is that one's once restored (takeRoomDraft).
  */
 import type { UpdateRoomData } from '@/lib/api/rooms'
+import type { LeftOut } from '@/lib/draftPictures'
 import { otherTabs, showTabOpen, thisTab } from '@/lib/openTabs'
 import { persistableDesignState } from '@/store/utils/designStateHelpers'
 import type { DesignState } from '@/store/types'
@@ -42,6 +43,8 @@ export interface RoomDraft {
   conflict?: boolean
   /** A save of it was sent, and no answer came (the page was closing, the connection broke): the server may have it. */
   sent?: boolean
+  /** The pictures the payload is without, being too big for this device. */
+  leftOut?: LeftOut
   /** For opening it with no server copy at hand (offline). */
   apartmentId?: string | null
   roomType?: string | null
@@ -96,8 +99,8 @@ function draftsOfOthers(userId: string, roomId: string): RoomDraft[] {
 /** Keeps the room's edits. False when the device would not take them (storage full, private mode). */
 export function writeRoomDraft(
   userId: string, roomId: string, baseUpdatedAt: string | null, payload: RoomDraftPayload,
-  { editedAt = Date.now(), conflict, sent, apartmentId, roomType }: {
-    editedAt?: number; conflict?: boolean; sent?: boolean; apartmentId?: string | null; roomType?: string | null
+  { editedAt = Date.now(), conflict, sent, leftOut, apartmentId, roomType }: {
+    editedAt?: number; conflict?: boolean; sent?: boolean; leftOut?: LeftOut; apartmentId?: string | null; roomType?: string | null
   } = {},
 ): boolean {
   const ls = storage()
@@ -108,6 +111,7 @@ export function writeRoomDraft(
     v: 1, userId, roomId, writer: thisTab, isDirty: true, baseUpdatedAt, editedAt, payload,
     ...((conflict ?? prev?.conflict) ? { conflict: true } : {}),
     ...((sent ?? prev?.sent) ? { sent: true } : {}),
+    ...(leftOut ? { leftOut } : {}),
     ...(apartmentId !== undefined ? { apartmentId } : {}),
     ...(roomType !== undefined ? { roomType } : {}),
   }
