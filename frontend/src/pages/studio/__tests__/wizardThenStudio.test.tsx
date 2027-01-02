@@ -1425,6 +1425,50 @@ describe('a save of the wizard waits behind a late one, and another room is open
     expect(Object.keys(localStorage).filter((k) => k.includes(':u1:'))).toEqual([])
   })
 
+  // Finding 4 of 2027-01-02: only the type, the width, the height and the place of an opening were compared, and the
+  // rest of what another device had changed was written over without a word.
+  describe('another device changed only what the wizard does not show', () => {
+    /** As the API gives a room back: an id for each opening, null for what was not sent, and the outline of four walls. */
+    const asStored = (change: object = {}) => {
+      const walls = room!.geometry!.walls.map((w) => ({
+        ...w, elements: w.elements.map((e, i) => ({ id: `${w.id}-${i}`, style_id: null, sashes: null, hinge: null, swing: null, door_kind: null, ...e, ...change })),
+      }))
+      const [a, b] = walls.map((w) => w.length)
+      room = { ...room!, geometry: { walls, vertices: [[0, 0], [a, 0], [a, b], [0, b]] } as never, updated_at: new Date(Date.now() + 1).toISOString() }
+    }
+    const withWindow = (type: 'deraza' | 'eshik' = 'deraza') =>
+      act(() => useRoomStore.getState().addElement('B', { type, width: 1500, height: 1400, sill_height: type === 'deraza' ? 900 : 0, position: 500 }))
+    const openingB = () => room!.geometry!.walls[1].elements[0]
+
+    it.each([
+      ['a sill', 'deraza', { sill_height: 1.1 }], ['a window\'s style', 'deraza', { style_id: 'uch' }],
+      ['the side a door hangs on', 'eshik', { hinge: 'end' }], ['a shop\'s door', 'eshik', { shop_material_id: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' }],
+    ] as const)('%s: it stays, and the wall never sent is offered', async (_, type, change) => {
+      withWindow(type)
+      await waiting(12_000)
+      await go('/projects')
+      asStored(change)
+      await tick(12_000)
+      expect(openingB()).toMatchObject(change)
+      expect(wallsOf(room)).toEqual([4.2, 3, 4, 3])
+      await openOther()
+      await reopened()
+      expect(screen.getByText('Tiklash')).toBeInTheDocument()
+    })
+
+    it('nothing but what the server adds by itself: the wall that waited is saved, and nothing is asked', async () => {
+      withWindow()
+      await waiting(12_000)
+      await go('/projects')
+      asStored()
+      await tick(12_000)
+      expect(wallsOf(room)).toEqual([4.5, 3, 4, 3])
+      await openOther()
+      await reopened()
+      expect(screen.queryByText('Tiklash')).toBeNull()
+    })
+  })
+
   it('another device changed the walls since: they stay, and the wall never sent is offered', async () => {
     await waiting(12_000)
     await go('/projects')

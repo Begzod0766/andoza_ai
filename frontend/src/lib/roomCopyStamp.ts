@@ -8,6 +8,8 @@
  * is a new copy in the store, without the edits of the page left, whose saves may still be on their way.
  * Such a save says nothing about the new copy.
  */
+import type { LeftOut } from '@/lib/draftPictures'
+
 interface Copy {
   id: string
   at: string
@@ -15,6 +17,8 @@ interface Copy {
   saves: number
   /** The edits left on this device were put back in it: every save sent before holds less than it. */
   restored?: boolean
+  /** They were put back without these, with no copy of the server's at hand. */
+  missing?: LeftOut
 }
 let last: Copy | null = null
 /** Answers may come out of order: a copy is never taken back to an earlier save. */
@@ -31,15 +35,18 @@ export interface RoomCopyStamp {
   /** The store's copy was saved, and is the server's as of `at`. With nothing edited in it (`over`: the
    *  version it was sent over), the same goes for another copy taken of that version since. */
   saved(at: string | null | undefined, over?: string | null): void
-  /** The edits left on this device are the store's again, on the server's copy of `at`. */
-  restore(at: string | null): void
+  /** The edits left on this device are the store's again, on the server's copy of `at`, but for the pictures `missing`. */
+  restore(at: string | null, missing?: LeftOut): void
+  readonly missing: LeftOut | undefined
+  /** Those are in the store too now. */
+  found(): void
 }
 
 export function roomCopyStamp(roomId: string | undefined): RoomCopyStamp {
   const held = () => (roomId != null && last?.id === roomId ? last : null)
   let mine = held()
-  const take = (at: string | null, restored?: boolean) => {
-    if (roomId != null) last = mine = at == null ? null : { id: roomId, at, saves: 0, restored }
+  const take = (at: string | null, restored?: boolean, missing?: LeftOut) => {
+    if (roomId != null) last = mine = at == null ? null : { id: roomId, at, saves: 0, restored, missing }
   }
   return {
     get current() { return held()?.at ?? null },
@@ -53,7 +60,9 @@ export function roomCopyStamp(roomId: string | undefined): RoomCopyStamp {
       copy.at = later(copy.at, at)
       copy.saves += 1
     },
-    restore(at) { take(at, true) },
+    restore(at, missing) { take(at, true, missing) },
+    get missing() { return held()?.missing },
+    found() { const copy = held(); if (copy) copy.missing = undefined },
   }
 }
 

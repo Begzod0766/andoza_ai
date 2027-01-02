@@ -4,6 +4,8 @@ import { isOfferedFurniture } from "@/lib/catalogOffer";
 import * as React from "react";
 import { formatDecimal } from "@/lib/utils";
 import { placedSizeM, sizeLabelM } from "@/features/studio/placedSize";
+import { sendModelEdits } from "@/lib/modelEdits";
+import { isMade, serverIdOf } from "@/lib/userShelf";
 
 /** A card's size to the centimetre, no trailing zeros: 0.36700000000000005 read as noise (kitchen QA 2026-11-18 K8). */
 const cardSize = (m: number) => formatDecimal(m, 2).replace(/[.,]?0+$/, "");
@@ -27,8 +29,7 @@ import { nextFurnitureSpot } from "@/features/studio/nextFurnitureSpot";
 import { addFromCorner, catalogPick, uploadPick, type MebelPick } from "@/features/studio/placeAt";
 import { FurnitureFitWarnings } from "./FurnitureFitWarnings";
 import { MadePieces } from "./MadePieces";
-import { isMade } from "@/lib/userShelf";
-import { deleteUserModel, getStores, updateUserModel } from "@/lib/api";
+import { deleteUserModel, getStores } from "@/lib/api";
 import { useQuery } from "@tanstack/react-query";
 import { StoreContactLinks } from "@/components/studio/StoreContactLinks";
 import { ShopInquiryDialog } from "@/components/studio/ShopInquiryDialog";
@@ -240,7 +241,7 @@ function ModelCard({ entry, count, busy, onPlace, onOpenTexEditor, onRemove, onF
               min={0}
               step={1000}
               value={entry.priceUzs ?? 0}
-              onChange={(e) => onSetPrice(Math.max(0, Number(e.target.value) || 0))}
+              onChange={(e) => onSetPrice(Math.max(0, Math.round(Number(e.target.value)) || 0))}
               className="w-full text-[10px] text-ink-muted bg-card-soft border border-line rounded px-1 py-0.5 hover:border-brand/40 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/30"
               title={t('studio.mebel.price_title')}
             />
@@ -553,25 +554,22 @@ export function MebelSection() {
                 // server copy goes with it: deleting from the shelf means
                 // "I don't want this model", not "free my browser cache".
                 if ('blobId' in entry) void deleteModelFromDb(entry.blobId)
-                const serverId = 'serverId' in entry ? entry.serverId : undefined
+                const serverId = serverIdOf(entry)
                 if (serverId) deleteUserModel(serverId).catch(() => {})
                 removeUserFurniture(entry.id)
               }}
               onFiles={(files) => void applyMaterialFiles({ entryId: entry.id }, files)}
               onRecategorize={entry.isUser ? (category) => {
                 setUserFurnitureCategory(entry.id, category)
-                const sid = 'serverId' in entry ? entry.serverId : undefined
-                if (sid) updateUserModel(sid, { category }).catch(() => {})
+                void sendModelEdits(entry.id)
               } : undefined}
               onSetPlacement={entry.isUser ? (placement) => {
                 setUserFurniturePlacement(entry.id, placement)
-                const sid = 'serverId' in entry ? entry.serverId : undefined
-                if (sid) updateUserModel(sid, { placement }).catch(() => {})
+                void sendModelEdits(entry.id)
               } : undefined}
               onSetPrice={entry.isUser ? (priceUzs) => {
                 setUserFurniturePrice(entry.id, priceUzs)
-                const sid = 'serverId' in entry ? entry.serverId : undefined
-                if (sid) updateUserModel(sid, { price_uzs: priceUzs }).catch(() => {})
+                void sendModelEdits(entry.id)
               } : undefined}
             />
           );

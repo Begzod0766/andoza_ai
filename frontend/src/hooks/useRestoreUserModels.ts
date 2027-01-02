@@ -5,6 +5,7 @@ import { useRoomStore } from '@/store/roomStore'
 import { KEPT_KEY, withOtherTabs } from '@/store/keptDraft'
 import { restoreModel } from '@/lib/restoreModel'
 import { listUserModels } from '@/lib/api'
+import { resendModelEdits } from '@/lib/modelEdits'
 import { refreshMade } from '@/lib/refreshMade'
 import { mergeShelf, USER_MODELS_KEY } from '@/lib/userShelf'
 
@@ -81,6 +82,7 @@ export function useRestoreUserModels() {
     const merged = mergeShelf(shelf.userFurniture, rows, shelf.emptyMade, shelf.emptyVersions)
     s.setShelf({ userFurniture: merged.shelf, emptyMade: merged.empty, emptyVersions: merged.emptyVersions, shelfOwner: userId })
     if (merged.stale.length > 0) void refreshMade(merged.stale)
+    resendModelEdits(rows)
   }, [userId, shelfOwner, rows, dataUpdatedAt])
 
   // Reactive: room switches can reload userFurniture entries with empty

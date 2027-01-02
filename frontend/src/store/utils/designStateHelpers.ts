@@ -22,7 +22,7 @@ import type { DesignState, WallCovering } from '../types'
  */
 const MAX_INLINE_IMAGE = 64 * 1024
 
-function isOversizedInline(url?: string | null): boolean {
+export function isOversizedInline(url?: string | null): boolean {
   return !!url && url.startsWith('data:') && url.length > MAX_INLINE_IMAGE
 }
 

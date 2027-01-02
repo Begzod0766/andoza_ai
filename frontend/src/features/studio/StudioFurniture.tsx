@@ -442,6 +442,7 @@ export function DraggableFurnitureItem({
         id,
         name: partLabel(node),
         emoji: '🧩',
+        part: true,
         blobId: id,
         modelPath: path,
         scale: 1, // world rotation+scale are baked into the exported GLB
