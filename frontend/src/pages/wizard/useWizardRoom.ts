@@ -9,15 +9,12 @@ import { newerRoom } from '@/pages/studio/saveRoomDesign'
 import { useAuthStore } from '@/store/authStore'
 import { useRoomStore } from '@/store/roomStore'
 import { keepShelf } from '@/store/keepShelf'
+import { measures, sameMeasures, type Measures } from './roomMeasures'
 import type { RoomStore } from '@/store/roomStoreTypes'
 
 type Dimensions = Pick<UpdateRoomData, 'ceiling_h' | 'geometry'>
 /** What the wizard sends: with its type, and the name after it, when another one was picked since the last time. */
 type Entered = Dimensions & Pick<UpdateRoomData, 'room_type' | 'name'>
-/** Walls and ceiling to compare by: the server gives openings ids of its own, and adds an outline. */
-const measures = ({ ceiling_h, geometry }: { ceiling_h?: unknown; geometry?: Dimensions['geometry'] | null }) =>
-  JSON.stringify([Number(ceiling_h), geometry?.walls.map((w) => [w.id, w.length, w.elements.map((e) => [e.type, e.width, e.height, e.position])])])
-
 const wallsOf = (s: RoomStore) => JSON.stringify([s.ceilingHeight, s.geometry])
 
 const signedInAs = () => useAuthStore.getState().user?.id ?? null
@@ -46,11 +43,11 @@ function wizardRoom(queryClient: QueryClient | undefined) {
   /** Edits of its studio kept on the device: not saved yet, or not offered yet. */
   const kept = () => !!user && ![undefined, room.offered].includes(readRoomDraft(user, room.now.roomId)?.editedAt)
   /** What the wizard sent, and what the server made of it: these walls are its own to go over. */
-  const ours = new Set<string>()
+  const ours: Measures[] = []
   const patch = async (id: string, dims: Entered, over?: string | null, copy: ReturnType<typeof roomCopy> | false = roomCopy()) => {
-    ours.add(measures(dims))
+    ours.push(measures(dims))
     const saved = (seen = room.known = await updateRoom(id, { ...dims, expected_updated_at: over ?? undefined }, { copy }))
-    ours.add(measures(saved))
+    ours.push(measures(saved))
     // Nothing of it is left to offer.
     if (user && room.offered && readRoomDraft(user, id)?.editedAt === room.offered) clearRoomDraft(user, id)
     return saved
@@ -80,7 +77,7 @@ function wizardRoom(queryClient: QueryClient | undefined) {
     /** The server has it. */
     made(known: Room, name: string) {
       seen = room.known = known
-      ours.add(measures(known))
+      ours.push(measures(known))
       room.now = { ...room.now, roomId: known.id, name }
       if (!room.inStore) return
       // Studio keeps this dirty store on entry. Start its version guard from
@@ -134,11 +131,11 @@ function wizardRoom(queryClient: QueryClient | undefined) {
     const { known } = room
     // Named elsewhere since, or its type picked there: that stays, and only the walls are sent.
     if (known && (there.name !== known.name || there.room_type !== known.room_type)) dims = { ceiling_h: dims.ceiling_h, geometry: dims.geometry }
-    if (!room.inStore && !('room_type' in dims) && measures(there) === measures(dims)) return // put back from what was offered
-    if (rebuilt || !ours.has(measures(there))) {
+    if (!room.inStore && !('room_type' in dims) && sameMeasures(measures(there), measures(dims))) return // put back from what was offered
+    if (rebuilt || !ours.some((walls) => sameMeasures(walls, measures(there)))) {
       if (studios) return
       // Nothing was entered here since its last save: there is nothing to offer, and its studio opens on theirs.
-      if (!known || measures(known) !== measures(dims)) offerLater(id, dims, there)
+      if (!known || !sameMeasures(measures(known), measures(dims))) offerLater(id, dims, there)
       // Of a wizard left too, while the store holds it. With a wall typed since, that is an unsaved edit, and stays one.
       else if (room.inStore && wallsOf(room.now) === entered) useRoomStore.setState({ isDirty: false })
       return
@@ -268,7 +265,7 @@ export function useWizardRoom() {
         if (!known) return null
         room.sentType = sentType
         // What that wizard sent is no other device's, though the answer to it was lost; nor is what it kept to be offered.
-        ours.forEach((walls) => room.ours.add(walls))
+        room.ours.push(...ours)
         room.offered = offered
         room.resumed = true
         room.made(known, now.name)
