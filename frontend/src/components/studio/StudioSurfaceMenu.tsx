@@ -165,16 +165,20 @@ export function StudioSurfaceMenu({ surface, items, onClose, onDismiss, openOn }
         <div ref={options} role="group" aria-label={active?.childLabel ?? active?.label ?? title}
           className="studio-surface-options pointer-events-auto relative grid min-h-0 w-full overflow-y-auto overscroll-contain">
           {level.map(item => active ? (
-            <button type="button" key={item.key} data-choice={item.key} aria-label={item.label}
+            <button type="button" key={item.key} data-choice={item.key} aria-label={[item.label, item.tag, item.hint].filter(Boolean).join(', ')}
               onClick={() => choose(item, levelKeys)}
-              className={`studio-surface-button flex min-h-11 min-w-0 shrink-0 flex-col overflow-hidden text-left text-xs font-medium ${item.fill ? 'rounded-xl' : 'rounded-full'}`}>
+              className={`studio-surface-button flex min-h-11 min-w-0 shrink-0 flex-col overflow-hidden text-left text-xs font-medium ${item.fill || item.tag || item.hint ? 'rounded-xl' : 'rounded-full'}`}>
               {item.fill && <span aria-hidden="true" className="studio-surface-preview relative flex aspect-[5/3] min-h-[3.6rem] w-full shrink-0 items-center justify-center overflow-hidden [&>svg]:size-full">
                 {item.fill}
                 {item.tag && <span className="absolute right-1 top-1 rounded-md bg-black/65 px-1.5 py-0.5 text-[10px] text-white">{item.tag}</span>}
               </span>}
               {(!item.hideLabel || !item.fill) && <span className="flex w-full flex-1 items-center gap-1.5 px-2 py-1 leading-tight [overflow-wrap:anywhere]">
-                {!item.fill && <span aria-hidden="true" className="studio-surface-icon grid size-4 shrink-0 place-items-center [&>svg]:size-4">{item.tag ?? item.icon}</span>}
-                <span className="min-w-0 flex-1">{item.label}</span>
+                {!item.fill && !item.tag && !item.hint && <span aria-hidden="true" className="studio-surface-icon grid size-4 shrink-0 place-items-center [&>svg]:size-4">{item.icon}</span>}
+                <span className="min-w-0 flex-1">
+                  <span>{item.label}</span>
+                  {!item.fill && item.tag && <span className="block whitespace-nowrap text-[11px] font-semibold tabular-nums">{item.tag}</span>}
+                  {item.hint && <span className="block text-[11px] font-semibold">{item.hint}</span>}
+                </span>
                 {!!item.children?.length && <span className="studio-surface-icon shrink-0"><ChevronRight size={14} aria-hidden="true" /></span>}
               </span>}
             </button>

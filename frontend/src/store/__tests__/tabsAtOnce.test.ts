@@ -92,6 +92,16 @@ describe('two writes at the same moment', () => {
     expect([web.shelf(), web.kept().ceilingHeight]).toEqual([['old', 'm', 'part'], 2880])
   })
 
+  it('keeps the room edit too when the shelf-only write arrives last', () => {
+    for (let i = 1; i <= 8; i++) {
+      a.do((s) => s.addUserFurniture(model(`part${i}`)))
+      b.do((s) => s.setCeilingHeight(2800 + i))
+      web.settle({ last: a.n })
+      expect(web.kept().ceilingHeight).toBe(2800 + i)
+      expect(web.shelf()).toHaveLength(i + 2)
+    }
+  })
+
   it('eight times over, from either side: all the parts are there', () => {
     for (let i = 0; i < 8; i++) {
       a.do((s) => s.addUserFurniture(model(`a${i}`)))
@@ -163,6 +173,23 @@ const writes = (page: number, state: object) => { web.as(page, () => web.storage
 describe('a made piece, empty and filled again', () => {
   const m = (version: number) => model('m', { version, mebelPart: 'floor' })
   const empties = (tab: Tab, id: string) => tab.shelf((own) => ({ userFurniture: own.userFurniture.filter((e) => e.id !== id), emptyMade: [id] }))
+
+  it('converges when two tabs empty different pieces together', () => {
+    a.shelf(() => ({ userFurniture: [model('old')], emptyMade: ['m'], emptyVersions: { m: 2 } }))
+    b.shelf(() => ({ emptyMade: ['other'], emptyVersions: { other: 5 } }))
+    web.settle()
+    expect(web.kept().emptyVersions).toEqual({ m: 2, other: 5 })
+    expect(web.shelf()).toEqual(['old'])
+  })
+
+  it.each(['empty', 'refilled'])('keeps a newer upload even when the %s reply writes last', (last) => {
+    a.shelf(() => ({ userFurniture: [model('old')], emptyMade: ['m'], emptyVersions: { m: 2 } }))
+    b.shelf(() => ({ userFurniture: [model('old'), m(3)] }))
+    web.settle({ last: last === 'empty' ? a.n : b.n })
+    expect(web.kept().userFurniture.find((e: UserFurnitureEntry) => e.id === 'm')?.version).toBe(3)
+    expect(web.kept().emptyMade).toEqual([])
+    expect(web.kept().emptyVersions).toBeUndefined()
+  })
 
   it('is on the shelf and not empty, though the others remember it so', () => {
     empties(a, 'm')

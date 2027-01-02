@@ -16,14 +16,14 @@ import type { PersistStorage } from 'zustand/middleware'
 import { nanoid } from 'nanoid'
 import type { UserFurnitureEntry } from './types'
 
-export interface Shelf { userFurniture: UserFurnitureEntry[]; emptyMade: string[]; shelfOwner: string | null }
+export interface Shelf { userFurniture: UserFurnitureEntry[]; emptyMade: string[]; emptyVersions?: Record<string, number>; shelfOwner: string | null }
 
 /** How many times the entry was changed, taken off or had again, and whether it is off now. Of two tabs' marks
  *  the higher one is the later. An entry that was only ever put on the shelf has none. */
 type Mark = [id: string, times: number, off?: 1]
 /** The shelf on the device. `era` is another one after every sign-out, and only then: what was there before it is
  *  not put back, and what the tab of the person before then writes over the next one's is. */
-interface KeptShelf extends Shelf { marks: Mark[]; era?: string }
+interface KeptShelf extends Shelf { marks: Mark[]; era?: string; roomRevision?: number }
 
 export const KEPT_KEY = 'andoza-ai-room-draft'
 const NO_SHELF: Shelf = { userFurniture: [], emptyMade: [], shelfOwner: null }
@@ -39,24 +39,25 @@ let left: Left | null = null
 /** The store's version, as the text says it. */
 let written: number | undefined
 
-const shelfText = ({ userFurniture, emptyMade, shelfOwner }: Shelf) => JSON.stringify({ userFurniture, emptyMade, shelfOwner })
+const shelfText = ({ userFurniture, emptyMade, emptyVersions, shelfOwner }: Shelf) => JSON.stringify({ userFurniture, emptyMade, emptyVersions, shelfOwner })
 
 function split(state: Partial<Shelf>): Parts {
-  const { userFurniture = [], emptyMade = [], shelfOwner = null, ...room } = state
-  return { room: JSON.stringify(room), shelf: shelfText({ userFurniture, emptyMade, shelfOwner }) }
+  const { userFurniture = [], emptyMade = [], emptyVersions, shelfOwner = null, ...room } = state
+  return { room: JSON.stringify(room), shelf: shelfText({ userFurniture, emptyMade, emptyVersions, shelfOwner }) }
 }
 
 /** The text persist reads back, which looks at `state` and `version` alone. Put together from the two parts:
  *  the store is large, and written often. */
-function join({ room, shelf }: Parts, version = 0, { marks, era }: KeptShelf): string {
+function join({ room, shelf }: Parts, version = 0, { marks, era, roomRevision }: KeptShelf): string {
   const state = [room, shelf].map((part) => part.slice(1, -1)).filter(Boolean).join(',')
   const beside = (marks.length ? `,"marks":${JSON.stringify(marks.slice(-MARKS_KEPT))}` : '') + (era ? `,"era":${JSON.stringify(era)}` : '')
-  return `{"state":{${state}},"version":${version}${beside}}`
+  const revision = roomRevision ? `,"roomRevision":${roomRevision}` : ''
+  return `{"state":{${state}},"version":${version}${beside}${revision}}`
 }
 
-function read(text: string, kept: { state: Partial<Shelf>; marks?: Mark[]; era?: string }): Left {
+function read(text: string, kept: { state: Partial<Shelf>; marks?: Mark[]; era?: string; roomRevision?: number }): Left {
   const parts = split(kept.state)
-  return { ...parts, text, kept: { ...JSON.parse(parts.shelf), marks: kept.marks ?? [], ...(kept.era ? { era: kept.era } : {}) } }
+  return { ...parts, text, kept: { ...JSON.parse(parts.shelf), marks: kept.marks ?? [], roomRevision: kept.roomRevision, ...(kept.era ? { era: kept.era } : {}) } }
 }
 
 /** What is there now, or null when it is nothing this version of the app can add to. */
@@ -86,6 +87,56 @@ const sameShelf = (ours: KeptShelf, theirs: KeptShelf) =>
   (ours.shelfOwner === null || samePerson(theirs, ours.shelfOwner))
   && (theirs.era !== undefined ? theirs.era === ours.era : theirs.shelfOwner !== null || theirs.userFurniture.length > 0)
 
+// Local marks order edits to ordinary imports. For pieces from /mebel the server gives a
+// stronger order, including an explicit revision for an empty row. An omitted row has none.
+function newestMade<T extends Shelf>(candidate: T, ...sources: Shelf[]): T {
+  const empty = new Set(candidate.emptyMade)
+  const versions = new Map<string, number>()
+  const entries = new Map(candidate.userFurniture.map(e => [e.id, e]))
+  for (const source of sources) {
+    for (const [id, version] of Object.entries(source.emptyVersions ?? {})) {
+      if (source.emptyMade.includes(id) && version > (versions.get(id) ?? 0)) versions.set(id, version)
+    }
+  }
+  for (const source of sources) {
+    for (const e of source.userFurniture) {
+      if (!e.mebelPart || !e.version || (!entries.has(e.id) && !versions.has(e.id))) continue
+      if (e.version > (entries.get(e.id)?.version ?? 0)) entries.set(e.id, e)
+    }
+  }
+  for (const [id, version] of versions) {
+    if ((entries.get(id)?.version ?? 0) > version) {
+      versions.delete(id)
+      empty.delete(id)
+    } else {
+      entries.delete(id)
+      empty.add(id)
+    }
+  }
+  // The tabs visit their own revisions first. Keep a stable key order, or they can keep
+  // answering one another with different serializations of the exact same revisions.
+  const emptyVersions = versions.size
+    ? Object.fromEntries([...versions].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0))
+    : undefined
+  const userFurniture = [...entries.values()]
+  if (same(emptyVersions, candidate.emptyVersions) && userFurniture.length === candidate.userFurniture.length
+    && userFurniture.every((e, i) => e === candidate.userFurniture[i])
+    && empty.size === candidate.emptyMade.length && candidate.emptyMade.every(id => empty.has(id))) return candidate
+  return { ...candidate, userFurniture, emptyMade: [...empty], emptyVersions }
+}
+
+function resolveKept(candidate: KeptShelf, a: Shelf, b: Shelf): KeptShelf {
+  const kept = newestMade(candidate, a, b)
+  if (kept === candidate) return kept
+  const on = new Set(kept.userFurniture.map(idOf))
+  kept.marks = kept.marks.map(mark => {
+    const [id, times, off] = mark
+    if (on.has(id) && off) return [id, times]
+    return kept.emptyVersions?.[id] ? [id, times, 1] : mark
+  })
+  return kept
+}
+
 /** The shelf as this tab remembers it and the one that is there, made one: of each entry what was done last. */
 function together(ours: KeptShelf, theirs: KeptShelf): KeptShelf {
   const marks = new Map(theirs.marks.map((m) => [m[0], m]))
@@ -108,10 +159,10 @@ function together(ours: KeptShelf, theirs: KeptShelf): KeptShelf {
     const m = marks.get(id)
     if (m?.[2]) { marks.delete(id); marks.set(id, m) }
   }
-  return {
+  return resolveKept({
     userFurniture, emptyMade: [...new Set([...theirs.emptyMade, ...ours.emptyMade])].filter((id) => !on.has(id)),
     shelfOwner: theirs.shelfOwner ?? ours.shelfOwner, marks: [...marks.values()], era: theirs.era ?? ours.era,
-  }
+  }, ours, theirs)
 }
 
 /**
@@ -159,7 +210,8 @@ export function withOtherTabs<T extends Shelf>(here: T): T {
   if (!samePerson(theirs, here.shelfOwner)) return here
   const known = new Set([...here.userFurniture, ...shelfOf(mine).userFurniture].map(idOf))
   const added = theirs.userFurniture.filter((e) => !known.has(e.id))
-  return added.length ? { ...here, userFurniture: [...here.userFurniture, ...added] } : here
+  const combined = added.length ? { ...here, userFurniture: [...here.userFurniture, ...added] } : here
+  return newestMade(combined, here, theirs)
 }
 
 /** The last write asked for inside `oneWrite`, while it runs. */
@@ -203,9 +255,13 @@ export const keptDraft: PersistStorage<unknown> = {
       const signsOut = was.shelfOwner !== null && here.shelfOwner === null
       const era = there && !signsOut ? there.kept.era ?? left?.kept.era : mine ? nanoid(8) : undefined
       let onto: KeptShelf | null = null
+      let revision = 0
       if (there && goesOn(there.kept, was, here)) {
-        if (now.room === mine?.room) room = there.room
-        onto = there !== left && left && sameShelf(left.kept, there.kept) ? together(left.kept, there.kept) : there.kept
+        const previous = left && sameShelf(left.kept, there.kept) ? left : null
+        const latest = newestRoom(previous, there)
+        if (now.room === mine?.room) room = latest.room
+        revision = (latest.kept.roomRevision ?? 0) + (mine && now.room !== mine.room ? 1 : 0)
+        onto = previous && previous !== there ? together(previous.kept, there.kept) : there.kept
       } else if (left && left.kept.era === era && left.kept.shelfOwner === here.shelfOwner) {
         onto = left.kept // another person's is there: this one's goes on from where it was
       }
@@ -214,8 +270,10 @@ export const keptDraft: PersistStorage<unknown> = {
         kept = { ...withChanges(onto, was, here), era }
         // Nobody else's work is there: it is as it is here, to the order of it.
         if (shelfText(onto) === mine?.shelf) kept = { ...kept, ...here }
+        kept = resolveKept(kept, onto, here)
         shelf = shelfText(kept)
       }
+      kept.roomRevision = revision
       leave(key, { room, shelf }, value.version, kept, text)
       mine = now
       written = value.version
@@ -232,11 +290,11 @@ function leave(key: string, parts: Parts, version: number | undefined, kept: Kep
   left = { ...parts, text, kept }
 }
 
-/**
- * Another tab has written. Where that went over something of the shelf this tab remembers, it is put back; the
- * room that is there stays. A tab writes only when something is missing, and what it then writes has all of
- * both: the others find nothing missing in it, so no two go on answering each other.
- */
+// A shelf-only write carries its older copy of the room. Count room changes independently,
+// keeping the last browser write on a tie between two actual edits of the room.
+function newestRoom(previous: Left | null, there: Left): Left {
+  return previous && (previous.kept.roomRevision ?? 0) > (there.kept.roomRevision ?? 0) ? previous : there
+}
 function answer(): void {
   try {
     const there = partsOf(localStorage.getItem(KEPT_KEY), written)
@@ -245,8 +303,10 @@ function answer(): void {
     if (!goesOn(there.kept, own, own)) return
     if (!left || !sameShelf(left.kept, there.kept)) { left = there; return }
     const kept = together(left.kept, there.kept), shelf = shelfText(kept)
-    if (shelf === there.shelf) left = { ...there, kept }
-    else leave(KEPT_KEY, { room: there.room, shelf }, written, kept, there.text)
+    const latest = newestRoom(left, there)
+    kept.roomRevision = latest.kept.roomRevision
+    if (shelf === there.shelf && latest === there) left = { ...there, kept }
+    else leave(KEPT_KEY, { room: latest.room, shelf }, written, kept, there.text)
   } catch { /* in-memory only */ }
 }
 if (typeof window !== 'undefined') window.addEventListener('storage', (e) => { if (e.key === KEPT_KEY) answer() })

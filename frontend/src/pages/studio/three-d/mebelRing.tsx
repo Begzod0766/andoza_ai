@@ -22,6 +22,8 @@ import { FurnitureSymbol } from '@/lib/catalogIcons'
 import { catalogLamps, fitsCatalogRoom, isHallwayPiece, mebelForRoom } from '@/lib/furnitureRoomFit'
 import { catalogRoomType } from '@/lib/roomType'
 import { catalogPick, uploadPick, type MebelPick } from '@/features/studio/placeAt'
+import { showToast } from '@/components/ui/Toast'
+import { restoreModel } from '@/lib/restoreModel'
 import { isMade } from '@/lib/userShelf'
 
 /** The catalog's rooms, in the corner menu's order, with its keys and labels. */
@@ -76,11 +78,17 @@ function uploadItems(uploads: readonly UserFurnitureEntry[], placement: Furnitur
   return offered.map((e, i) => ({
       key: `mebel:user:${e.id}`,
       label: e.name,
+      ...(isMade(e) && !e.modelPath ? { hint: i18n.t('studio.mebel.made_retry') } : {}),
       ...(isMade(e) && tags[i] ? { tag: tags[i] } : {}),
       icon: <FurnitureSymbol emoji={e.emoji} size={20} strokeWidth={1.8} />,
       ...(e.thumbnailUrl ? { fill: <img src={e.thumbnailUrl} alt="" draggable={false} className="absolute inset-0 w-full h-full object-contain" /> } : {}),
-      closesMenu: true,
-      onSelect: () => onPick(uploadPick(e)),
+      closesMenu: !isMade(e) || !!e.modelPath,
+      onSelect: () => {
+        if (!isMade(e) || e.modelPath) return onPick(uploadPick(e))
+        void restoreModel(e).then(ok => {
+          if (!ok) showToast({ variant: 'error', title: i18n.t('studio.mebel.made_unavailable') })
+        })
+      },
     }))
 }
 

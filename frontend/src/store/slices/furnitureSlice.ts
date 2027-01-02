@@ -15,6 +15,7 @@ export interface FurnitureSlice {
   userFurniture: UserFurnitureEntry[]
   /** Made pieces (/mebel) that have nothing to show now: on no shelf, though rooms may still hold copies. */
   emptyMade: string[]
+  emptyVersions?: Record<string, number>
   /** Whose shelf this is. Null on one saved before this was written down, and right after `resetRoom()`. */
   shelfOwner: string | null
   /** Do'kon-managed 3D models from the admin catalog (GET /furniture) — fetched
@@ -53,7 +54,7 @@ export interface FurnitureSlice {
   setUserFurniturePrice(id: string, priceUzs: number): void
   setCatalogFurniture(items: CatalogFurniture[]): void
   /** The shelf as the server's list leaves it (lib/userShelf). Not an edit of the room: no undo step, nothing to save. */
-  setShelf(next: { userFurniture: UserFurnitureEntry[]; emptyMade: string[]; shelfOwner: string }): void
+  setShelf(next: { userFurniture: UserFurnitureEntry[]; emptyMade: string[]; emptyVersions?: Record<string, number>; shelfOwner: string }): void
 }
 
 const sameItems = (a: readonly unknown[], b: readonly unknown[]) => a.length === b.length && a.every((x, i) => x === b[i])
@@ -301,11 +302,12 @@ export const createFurnitureSlice: StateCreator<
     set({ catalogFurniture: items })
   },
 
-  setShelf({ userFurniture, emptyMade, shelfOwner }) {
+  setShelf({ userFurniture, emptyMade, emptyVersions, shelfOwner }) {
     // Nothing differs on most returns to the page, and then there is no set() at all: each one ends in
     // a write to localStorage, changed or not, over what another tab has kept there since.
     const now = get()
-    if (now.shelfOwner === shelfOwner && sameItems(now.userFurniture, userFurniture) && sameItems(now.emptyMade, emptyMade)) return
-    set({ userFurniture, emptyMade, shelfOwner })
+    if (now.shelfOwner === shelfOwner && sameItems(now.userFurniture, userFurniture) && sameItems(now.emptyMade, emptyMade)
+      && JSON.stringify(now.emptyVersions) === JSON.stringify(emptyVersions)) return
+    set({ userFurniture, emptyMade, emptyVersions, shelfOwner })
   },
 })

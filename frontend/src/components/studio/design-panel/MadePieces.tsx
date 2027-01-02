@@ -8,6 +8,7 @@ import { sizeLabelM } from '@/features/studio/placedSize'
 import { intlLocale } from '@/i18n'
 import { emptyMadeModel } from '@/lib/api'
 import { FurnitureSymbol } from '@/lib/catalogIcons'
+import { restoreModel, useFailedModels } from '@/lib/restoreModel'
 import { deleteModelFromDb } from '@/lib/modelDb'
 import { useShownFurniture } from '@/hooks/useShownFurniture'
 import { useRoomStore } from '@/store/roomStore'
@@ -22,6 +23,7 @@ export function MadePieces({ pieces }: { pieces: readonly UserFurnitureEntry[] }
   const confirm = useConfirm()
   const { toast } = useToast()
   const furniture = useShownFurniture()
+  const failed = useFailedModels()
   const [removing, setRemoving] = React.useState<string | null>(null)
 
   async function remove(piece: UserFurnitureEntry) {
@@ -34,7 +36,7 @@ export function MadePieces({ pieces }: { pieces: readonly UserFurnitureEntry[] }
     if (!yes) return
     setRemoving(piece.id)
     try {
-      await emptyMadeModel(piece.serverId ?? piece.id)
+      await emptyMadeModel(piece.serverId ?? piece.id, piece.version)
       takeOffShelf(piece)
     } catch {
       toast({ variant: 'error', title: t('studio.mebel.made_remove_failed') })
@@ -54,7 +56,12 @@ export function MadePieces({ pieces }: { pieces: readonly UserFurnitureEntry[] }
             ? <img src={piece.thumbnailUrl} alt="" className="h-full w-full object-contain" />
             : <FurnitureSymbol emoji={piece.emoji} size={36} strokeWidth={1.5} className="text-ink-muted" />}
         </div>
-        {!piece.modelPath && <span className="absolute right-1 top-1 rounded bg-warn/15 px-1 text-[9px] text-warn">{t('studio.mebel.uploading')}</span>}
+        {!piece.modelPath && (failed.has(piece.blobId)
+          ? <button type="button" className="absolute top-3 inset-x-1 min-h-11 rounded-lg bg-card px-1 text-xs font-semibold text-accent"
+              onClick={() => void restoreModel(piece).then(ok => {
+                if (!ok) toast({ variant: 'error', title: t('studio.mebel.made_unavailable') })
+              })}>{t('studio.mebel.made_retry')}</button>
+          : <span className="absolute right-1 top-1 rounded bg-warn/15 px-1 text-[9px] text-warn">{t('studio.mebel.uploading')}</span>)}
         {count > 0 && <span className="absolute left-1 top-1 rounded-full bg-brand px-1.5 py-0.5 text-[10px] font-bold leading-none text-white">{count}×</span>}
         <div className="flex-1 px-2 py-1.5">
           <p className="line-clamp-2 text-[11px] font-semibold leading-tight text-ink">{piece.name}</p>
@@ -86,6 +93,11 @@ function takeOffShelf(piece: UserFurnitureEntry) {
   const s = useRoomStore.getState()
   // The list read again meanwhile may have taken it off already; signed out, the shelf is nobody's.
   if (!s.shelfOwner || !s.userFurniture.some((e) => e.id === piece.id)) return
-  s.setShelf({ userFurniture: s.userFurniture.filter((e) => e.id !== piece.id), emptyMade: [...s.emptyMade, piece.id], shelfOwner: s.shelfOwner })
+  const version = (piece.version ?? 1) + 1
+  if (s.userFurniture.some(e => e.id === piece.id && (e.version ?? 0) > version)) return
+  s.setShelf({
+    userFurniture: s.userFurniture.filter(e => e.id !== piece.id), emptyMade: [...s.emptyMade, piece.id],
+    emptyVersions: { ...s.emptyVersions, [piece.id]: version }, shelfOwner: s.shelfOwner,
+  })
   void deleteModelFromDb(piece.blobId).catch(() => {})
 }

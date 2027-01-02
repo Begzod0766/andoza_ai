@@ -194,8 +194,18 @@ describe('the pieces made on /mebel: «Yasaganlarim»', () => {
 
   it('picking one places it', () => {
     const picks: MebelPick[] = []
-    group(ring('devor', [wall('w', 'Tepa qator')], picks), 'mebel:made')!.children![0].onSelect()
+    group(ring('devor', [wall('w', 'Tepa qator', { modelPath: 'blob:w' })], picks), 'mebel:made')!.children![0].onSelect()
     expect(picks).toMatchObject([{ furnitureId: 'w', placement: 'devor', sizeM: { w: 1.8, d: 0.56 } }])
+  })
+
+  it.each(['pol', 'devor'] as const)('a missing file on %s only offers to retry', (where) => {
+    const picks: MebelPick[] = []
+    const piece = (where === 'pol' ? floor : wall)('missing', 'Shkaf')
+    const item = group(ring(where, [piece], picks), 'mebel:made')!.children![0]
+    expect(item.hint).toBe('Qayta yuklash')
+    expect(item.closesMenu).toBe(false)
+    item.onSelect()
+    expect(picks).toEqual([])
   })
 
   it('with none there is no such group, and the ring is as it was', () => {

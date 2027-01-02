@@ -53,12 +53,21 @@ async function openStudio() {
   }
 }
 
+// resetModules creates a fresh persist listener per simulated tab. Close those tabs together
+// so dispatching a browser event cannot reach stores belonging to a previous test.
 beforeEach(() => {
+  const listen = vi.spyOn(window, 'addEventListener')
   localStorage.clear()
   server = [row('a')]
   vi.stubGlobal('fetch', vi.fn(async (url: string) => (String(url).startsWith('https://files/')
     ? new Response('glTF')
     : new Response(JSON.stringify(String(url).endsWith('/user-models') ? server : {}), { status: 200, headers: { 'Content-Type': 'application/json' } }))))
+  return () => {
+    for (const [type, fn, options] of listen.mock.calls) {
+      if (type === 'storage') window.removeEventListener(type, fn, options)
+    }
+    listen.mockRestore()
+  }
 })
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
@@ -106,6 +115,28 @@ describe('a made piece emptied in the one tab and filled again', () => {
     server = [made({ version: 3 })]
     await b.comeBack()
     expect([shelf(), kept().emptyMade]).toEqual([['m'], []])
+  })
+
+  it('drops an old copy on the storage event even if its own request has already finished', async () => {
+    const b = await emptiedThere()
+    expect(b.ids()).toEqual(['m'])
+    act(() => { window.dispatchEvent(new StorageEvent('storage', { key: KEY, newValue: localStorage.getItem(KEY) })) })
+    expect([b.ids(), b.now().emptyVersions]).toEqual([[], { m: 2 }])
+    expect(kept().emptyVersions).toEqual({ m: 2 })
+  })
+
+  it('rejects an old reply even in a tab opened before the first upload', async () => {
+    server = []
+    const b = await openStudio()
+    ;(await emptiedThere()).close()
+    server = [made()]
+    await b.comeBack()
+    expect([b.ids(), shelf(), kept().emptyVersions]).toEqual([[], [], { m: 2 }])
+    server = [made({ version: 3 })]
+    await b.comeBack()
+    server = [made({ version: 2, is_empty: true, url: '' })]
+    await b.comeBack()
+    expect([b.ids(), kept().userFurniture[0]?.version, kept().emptyVersions]).toEqual([['m'], 3, undefined])
   })
 
   it('but stays empty while the other goes on with the old one', async () => {

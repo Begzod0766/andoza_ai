@@ -22,12 +22,13 @@ export const FurnitureCard = forwardRef<HTMLDivElement, {
   widthM: number
   depthM: number
   estimated?: boolean
+  priceIncomplete?: boolean
   priceUzs: number | null
   onTurn?: () => void
   /** The owned piece's current choice; null/undefined for an ordinary piece. */
   owned?: OwnedStatus | null
   onOwnedChoice?: (c: OwnedStatus) => void
-}>(function FurnitureCard({ name, widthM, depthM, priceUzs, estimated, onTurn, owned, onOwnedChoice }, ref) {
+}>(function FurnitureCard({ name, widthM, depthM, priceUzs, estimated, priceIncomplete, onTurn, owned, onOwnedChoice }, ref) {
   const { t } = useTranslation()
   return (
     <div
@@ -53,6 +54,7 @@ export const FurnitureCard = forwardRef<HTMLDivElement, {
         {owned
           ? ` · ${t('studio.furn.owned_no_purchase')}`
           : priceUzs != null && ` · ${estimated ? '≈ ' : ''}${t('studio.shared.price_som', { price: priceUzs.toLocaleString(intlLocale()) })}`}
+        {priceIncomplete && <span className="block">{t(priceUzs == null ? 'studio.mebel.made_no_price' : 'studio.mebel.made_price_partial')}</span>}
       </p>
       {owned && (
         <div role="group" aria-label={t('studio.scan_review.owned')} className="mt-1.5 flex gap-1 rounded-full bg-gray-100 p-0.5">

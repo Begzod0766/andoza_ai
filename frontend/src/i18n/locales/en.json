@@ -1479,6 +1479,8 @@
       "made_remove_rooms": "It will also disappear from every room it stands in.",
       "made_remove_back": "The project on the furniture page stays, and you can add it again.",
       "made_remove_gone": "Its project has been deleted, so it cannot be brought back.",
+      "made_retry": "Retry download",
+      "made_unavailable": "Model unavailable. Try downloading it again.",
       "made_remove_failed": "The furniture could not be removed",
       "file_missing": "The model file was not found",
       "read_failed": "The model could not be read",

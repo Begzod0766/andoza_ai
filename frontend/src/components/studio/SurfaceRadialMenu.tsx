@@ -63,6 +63,7 @@ export interface RadialItem {
    *  (lib/catalogLabels; prod QA #453). Drawn where the icon goes, or over a thumbnail's top: the
    *  name under it is cut at two lines, so a difference appended to it never showed. */
   tag?: string
+  hint?: string
   onSelect: () => void
   /** A second ring of choices this item opens instead of acting. Picking it
    *  swaps the menu's contents rather than closing, so a wall tap can lead to
@@ -524,6 +525,7 @@ export default function SurfaceRadialMenu({ x, y, surface, items, onClose, onDis
               // Stays open on purpose — see `closesMenu`.
               if (item.closesMenu) onClose()
             }}
+            aria-label={item.tag || item.hint ? [item.label, item.tag, item.hint].filter(Boolean).join(', ') : undefined}
             className="absolute flex flex-col items-center justify-center gap-0.5 rounded-full bg-white text-brand shadow-lg ring-1 ring-black/5 active:scale-95 transition-transform animate-[radialpop_120ms_ease-out] overflow-hidden"
             style={{
               left: bx,

@@ -203,6 +203,7 @@ export const useRoomStore = create<RoomStore>()(
         // Persist metadata but clear modelPath (blob URLs don't survive refresh)
         userFurniture: state.userFurniture.map((f) => ({ ...f, modelPath: '' })),
         emptyMade: state.emptyMade,
+        emptyVersions: state.emptyVersions,
         shelfOwner: state.shelfOwner,
         // Wall/floor finishes survive a reload even before the room has been
         // saved to the backend. Oversized inline images are stripped first —

@@ -12,7 +12,7 @@
  */
 import { furnitureObstacles } from './furnitureObstacles'
 import { isHidden } from '@/lib/ownedItems'
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { formatDecimal } from '@/lib/utils'
 import { placedSizeM, sizeLabelM } from './placedSize'
 import { useTranslation } from 'react-i18next'
@@ -235,13 +235,12 @@ export function MebelPlanView() {
   const [selectedFur, setSelectedFur] = useState<string | null>(null)
   const svgRef = useRef<SVGSVGElement | null>(null)
   const dragRef = useRef<{ wallId: string; id: string; grabOffset: number; toU: WallDef['toU']; len: number; width: number } | null>(null)
-  // Silhouettes reported by the drawn symbols — the drag clamp uses the real
-  // outline, so a round chair is not held off the wall by its square box.
   const hullsRef = useRef<Map<string, Hull>>(new Map())
   const furDragRef = useRef<{ id: string; offX: number; offY: number } | null>(null)
-  const onHull = useCallback((id: string, hull: Hull) => {
-    hullsRef.current.set(id, hull)
-  }, [])
+  useLayoutEffect(() => {
+    if (selectedFur && !furniture.some(f => f.id === selectedFur)) { setSelectedFur(null); furDragRef.current = null }
+  }, [selectedFur, furniture])
+  const onHull = useCallback((id: string, hull: Hull) => { hullsRef.current.set(id, hull) }, [])
   // Right-mouse-button panning of the plan
   const [pan, setPan] = useState({ x: 0, y: 0 })
   const panRef = useRef<{ sx: number; sy: number; ox: number; oy: number; scale: number } | null>(null)
@@ -606,7 +605,7 @@ export function MebelPlanView() {
               const so = f.scaleOverride ?? 1
               return (
                 <button
-                  key={f.id}
+                  key={f.id} aria-pressed={selectedFur === f.id}
                   onClick={() => { setSelectedFur(selectedFur === f.id ? null : f.id); setSelected(null) }}
                   className={`flex items-center gap-2 p-1.5 rounded-lg border text-left transition-colors ${
                     selectedFur === f.id ? 'border-brand bg-brand-tint' : 'border-gray-200 bg-white hover:border-gray-300'
