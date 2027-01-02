@@ -120,6 +120,29 @@ describe('reading a catalogue name', () => {
     expect(sheetSize(name)).toBeNull()
   })
 
+  // M-5 of the check of PR #721: 0.018 and 10 were read as the thickness
+  const sheet2800 = { length: 2800, width: 2070 }
+  it.each([
+    // the thickness in metres like the sides
+    ['LDSP 2,44 x 1,22 x 0,018 м', 18, sheet2440], ['LDSP 2.44m x 1.22m x 0.018m', 18, sheet2440], ['ЛДСП 0,016 х 2,8 х 2,07 м', 16, sheet2800],
+    ['ХДФ 2,8 м х 2,07 м х 0,0025 м', 2.5, sheet2800], ['ХДФ 2800х2070х0,0032 м', 3.2, sheet2800], ['ЛДСП 2,44 x 1,22 x 0,018', 18, sheet2440],
+    // how many there are
+    ['ЛДСП 18 мм 2 440 х 1 220 х 10 шт', 18, sheet2440], ['ЛДСП 18 мм 2,44 м х 1,22 м х 10 шт.', 18, sheet2440], ['ЛДСП 18 мм 2440х1220х10шт', 18, sheet2440],
+    ['ЛДСП 16 мм 2,8х2,07х10 шт', 16, sheet2800], ['LDSP 18 mm 2 440 x 1 220 x 10 dona', 18, sheet2440], ['LDSP 18 mm 2440x1220x10 ta', 18, sheet2440],
+    ['ЛДСП 18 мм 2440х1220 х 3 листа', 18, sheet2440], ['ЛДСП 18 мм 2440х1220 х 20 листов', 18, sheet2440], ['LDSP 18 mm 2440x1220 x 10 list', 18, sheet2440],
+    ['ЛДСП 16 мм 2,75 м x 1,83 м x 3 сорт', 16, { length: 2750, width: 1830 }], ['ЛДСП 2440х1220х10 шт', null, sheet2440], ['ЛДСП 16/18 мм 2440х1220х10 шт', null, sheet2440],
+    // no board is 2 mm or thinner, unless it says so
+    ['ЛДСП 16 мм 1 830 x 2 750 x 1', 16, { length: 2750, width: 1830 }], ['ЛДСП 2750x1830x2', null, { length: 2750, width: 1830 }],
+    ['ХДФ 2800x2070x2 мм', 2, sheet2800], ['HPL 2800x2070x0,8', 0.8, sheet2800],
+    // the thickness as it was: a sheet of 16, a count after it, a thickness that is not the last of the three
+    ['ЛДСП 2800x2070x16 лист', 16, sheet2800], ['LDSP 2800x2070x16 list', 16, sheet2800], ['ЛДСП 2800x2070x16 листовой', 16, sheet2800],
+    ['ЛДСП 2800x2070x16 x 10 шт', 16, sheet2800], ['ЛДСП 2800x2070x16 мм 10 шт', 16, sheet2800], ['ЛДСП 16x2070x2800 листов', 16, sheet2800], ['ЛДСП 16x2070x2800 шт', 16, sheet2800], ['ЛДСП 16x2070x2800 лист, рейка 4 мм', 16, sheet2800],
+  ])('sheet %s: a third number that is no thickness in millimetres', (name, t, size) => {
+    expect(sheetThickness(name)).toBe(t)
+    expect(sheetSize(name)).toEqual(size)
+    expect(sheetThickness(`${name} · Mebel Market 24`)).toBe(t)
+  })
+
   // the shop's own names, as in the seeded catalogue
   it.each([
     ['ЛДСП EXTRAVERT Дуб Коломенский пряный 16x2070x2800', 16, 2800], ['ЛДСП EXTRAVERT Фиолетовый зимний M.706.S01', null, null],
