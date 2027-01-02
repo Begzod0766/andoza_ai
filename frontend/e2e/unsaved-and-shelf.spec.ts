@@ -13,6 +13,30 @@ const offer = (page: Page) => page.getByTestId("room-draft-offer");
 const ceilingOnServer = (api: MockApi) => Number(api.rooms[0].ceiling_h);
 const more = (page: Page) => page.getByRole("button", { name: "Ko'proq", exact: true });
 
+test("losing the 3D route waits for a deliberate retry even after reconnecting", async ({ page, context, api }) => {
+  await signIn(page, api);
+  const documents: string[] = [];
+  page.on("request", (req) => { if (req.isNavigationRequest()) documents.push(req.url()); });
+  const scene = /\/(?:assets\/ThreeDPage-[\w-]+\.js|src\/pages\/studio\/ThreeDPage\.tsx)(?:\?.*)?$/;
+  await page.route(scene, async (route) => {
+    await context.setOffline(true);
+    await route.abort("internetdisconnected");
+  }, { times: 1 });
+  const failed = page.waitForEvent("requestfailed", (req) => scene.test(req.url()));
+  await page.goto("/studio/room-1");
+  await failed;
+  const retry = page.locator("[data-update-banner]").getByRole("button", { name: "Qayta urinish" });
+  await expect(retry).toBeDisabled();
+  expect(documents).toHaveLength(1);
+  await context.setOffline(false);
+  await expect(retry).toBeEnabled();
+  expect(documents).toHaveLength(1);
+  await retry.click();
+  await studioReady(page, api);
+  await expect(page.getByTestId("scene-load")).toHaveCount(0, { timeout: 30_000 });
+  expect(documents).toHaveLength(2);
+});
+
 /** One more tab of the same browser: its requests answered as the first one's are. */
 async function openTab(context: BrowserContext, api: MockApi): Promise<Page> {
   const page = await context.newPage();
@@ -123,6 +147,8 @@ for (const [how, title, words] of [
 ] as const) {
   test(`an edit ${how} is offered after another device saves the room later`, async ({ page, api, context }) => {
     await signIn(page, api);
+    const documents: string[] = [];
+    page.on("request", (req) => { if (req.isNavigationRequest()) documents.push(req.url()); });
     await page.goto("/studio/room-1");
     await studioReady(page, api);
     await cutOff(page);
@@ -130,6 +156,7 @@ for (const [how, title, words] of [
     await setCeiling(page, 3210);
     await expect.poll(() => kept(page)).toEqual([3210]);
     await page.waitForTimeout(3000); // the autosave has tried
+    expect(documents).toHaveLength(1); // no late lighting import may reload the room
     const again = await openTab(context, api);
     await page.close();
     await context.setOffline(false);

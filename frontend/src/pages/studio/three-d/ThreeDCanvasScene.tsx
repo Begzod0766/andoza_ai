@@ -7,7 +7,7 @@ import { useStudioBudget } from "./useStudioBudget";
 import { useRoomStages } from "@/features/studio/useStageView";
 import { drawnAt, type ItemStage } from "@/lib/stageView";
 import { effectiveDesignState } from "@/lib/existingFinish";
-import { lazy, Suspense, useEffect, useMemo, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
 import { CameraRefBridge } from "./RoomSlide";
 import { flatBoxOf, flatBounds, flatOutlineOf, overlappingRooms } from "@/lib/flatBoxes";
 import { type RoomBox } from "@/lib/slideRoom";
@@ -90,6 +90,9 @@ import { showsEditingCorners } from "./cameraViewChrome";
 import { PhoneFraming } from "./PhoneFraming";
 import { FlatOverlapHint } from "./FlatOverlapHint";
 import { SceneLoadingOverlay } from "./SceneLoadingOverlay";
+// Ship the lighting code with the 3D route. A later import can fail offline
+// after the first frame, when the user can already be editing the room.
+import { RoomSurfaceLighting } from "./RoomSurfaceLighting";
 
 /**
  * The 3D studio's R3F <Canvas> tree: lighting/environment, the room shell
@@ -98,8 +101,6 @@ import { SceneLoadingOverlay } from "./SceneLoadingOverlay";
  * postprocessing. Split out of ThreeDPage.tsx — see that file's header
  * comment for the full picture.
  */
-const RoomSurfaceLighting = lazy(() => import('./RoomSurfaceLighting'))
-
 export function ThreeDCanvasScene({
   glAttempt, setGlAttempt,
   initCam, glCanvasRef, onPointerMissed,
@@ -852,7 +853,7 @@ export function ThreeDCanvasScene({
             leaves its neighbours in the scene. Keep the same environment as
             the apartment overview and skip six extra renders in that case. */}
         {tier === 'full' && sceneDrawn && !paused && flatBoxes.length === 1 && !topView && !panorama && (
-          <Suspense fallback={null}><RoomSurfaceLighting key={String(lightsOn)} width={W} depth={D} height={H} daylight={sceneLightOn} /></Suspense>
+          <RoomSurfaceLighting key={String(lightsOn)} width={W} depth={D} height={H} daylight={sceneLightOn} />
         )}
       </LampGainContext.Provider>
       </SurfaceQuality.Provider>

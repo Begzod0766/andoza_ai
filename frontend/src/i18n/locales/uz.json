@@ -4891,6 +4891,8 @@
     "error": "Server yangilanmoqda. Birozdan keyin qayta urinib ko'ring."
   },
   "app_update": {
+    "offline": "Aloqa uzildi. Internetni kutyapmiz.",
+    "interrupted": "Yuklash uzildi.",
     "banner": "Yangi versiya tayyor.",
     "apply": "Saqlab yangilash",
     "not_saved": "O'zgarishlar saqlanmadi, shuning uchun yangilanmadi. Birozdan keyin qayta bosing."
