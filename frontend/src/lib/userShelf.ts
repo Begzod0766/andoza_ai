@@ -42,31 +42,44 @@ export const madeBlobId = (row: UserModelOut): string => `${row.id}:v${madeVersi
 const EDITABLE = { category: 'category', placement: 'placement', priceUzs: 'price_uzs' } as const
 type Edit = keyof typeof EDITABLE
 type Edits = Partial<Pick<UserFurnitureEntry, Edit>>
+/** When each thing was edited, by this device's clock. */
+export type EditTimes = NonNullable<UserFurnitureEntry['unsent']>
+const timesOf = (e: { unsent?: EditTimes }) => Object.entries(e.unsent ?? {}) as [Edit, number][]
+
+let lastEditAt = 0
+/** No two edits of a tab are made at once. */
+const editTime = () => (lastEditAt = Math.max(Date.now(), lastEditAt + 1))
 
 /** The entry with an edit made here, marked as not confirmed yet when there is a model of the server's to edit. */
 export function edited(e: UserFurnitureEntry, edits: Edits): UserFurnitureEntry {
   const next = { ...e, ...edits }
   if (!serverIdOf(e) || isMade(e)) return next
-  return { ...next, unsent: [...new Set([...(e.unsent ?? []), ...(Object.keys(edits) as Edit[])])] }
+  const at = editTime()
+  return { ...next, unsent: { ...e.unsent, ...Object.fromEntries(Object.keys(edits).map((k) => [k, at])) } }
 }
 
 /** The edits not confirmed yet, as the server takes them. */
 export const unsentPatch = (e: UserFurnitureEntry): { category?: string; placement?: string; price_uzs?: number } =>
-  Object.fromEntries((e.unsent ?? []).map((k) => [EDITABLE[k], e[k]]))
+  Object.fromEntries(timesOf(e).map(([k]) => [EDITABLE[k], e[k]]))
 
-/** The entry once the server has the edits of it that were `sent`: one made since is still to go. */
-export function confirmed(e: UserFurnitureEntry, sent: UserFurnitureEntry): UserFurnitureEntry {
-  const { unsent = [], ...rest } = e
-  const left = unsent.filter((k) => !sent.unsent?.includes(k) || e[k] !== sent[k])
-  return left.length ? { ...rest, unsent: left } : rest
+/** The entry with what was edited up to `had` no longer to go: the server has it, or has had a later edit in its
+ *  place. One made since stays. The very same entry when there is none. */
+export function withoutHad(e: UserFurnitureEntry, had: EditTimes | undefined): UserFurnitureEntry {
+  const left = timesOf(e).filter(([k, at]) => !(had?.[k]! >= at))
+  if (left.length === timesOf(e).length) return e
+  const { unsent: _had, ...rest } = e
+  return left.length ? { ...rest, unsent: Object.fromEntries(left) } : rest
 }
 
 /** What an ordinary model's entry takes from its row. A field the server has nothing in was never told to it, and
  *  no device can empty one: that stays as it is here. */
 function rowWords(e: UserFurnitureEntry, row: UserModelOut): Edits {
   const said = { category: row.category, placement: row.placement, priceUzs: row.price_uzs }
-  return Object.fromEntries(Object.entries(said).filter(([k, v]) => v != null && !e.unsent?.includes(k as Edit)))
+  return Object.fromEntries(Object.entries(said).filter(([k, v]) => v != null && e.unsent?.[k as Edit] === undefined))
 }
+
+/** The entry as its row says, but for the edits still to go. */
+export const fromRow = (e: UserFurnitureEntry, row: UserModelOut): UserFurnitureEntry => withWords(e, rowWords(e, row))
 
 /** What a made piece's entry takes from its row without touching the file. */
 export function madeWords(row: UserModelOut) {
@@ -151,7 +164,7 @@ export function mergeShelf(
     }
 
     if (i >= 0) {
-      shelf[i] = withWords(shelf[i], rowWords(shelf[i], row))
+      shelf[i] = fromRow(shelf[i], row)
       // Healing what a double merge once left behind: the same model twice.
       if (linked >= 0) take(at((e) => e.id === row.id))
       continue

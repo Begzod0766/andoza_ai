@@ -66,7 +66,8 @@ describe('an edit on its card', () => {
     fireEvent.change(screen.getByDisplayValue('Stol'), { target: { value: 'shkaf' } })
     await settle()
     expect(asked).toEqual(['PATCH s1 {"price_uzs":5000}'])
-    expect(useRoomStore.getState().userFurniture[0]).toMatchObject({ priceUzs: 5000, category: 'shkaf', unsent: ['category'] })
+    expect(useRoomStore.getState().userFurniture[0]).toMatchObject({ priceUzs: 5000, category: 'shkaf', unsent: { category: expect.any(Number) } })
+    expect(useRoomStore.getState().userFurniture[0].unsent).not.toHaveProperty('priceUzs')
   })
 })
 

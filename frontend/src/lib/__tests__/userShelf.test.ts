@@ -52,7 +52,7 @@ describe('an ordinary model', () => {
 
   it('keeps an edit made here that the server has not confirmed, and takes the rest', () => {
     const a = edited(entry('a', { serverId: 'a', ...SAID }), { priceUzs: 5 })
-    expect(a).toMatchObject({ priceUzs: 5, unsent: ['priceUzs'] })
+    expect(a).toMatchObject({ priceUzs: 5, unsent: { priceUzs: expect.any(Number) } })
     const { shelf } = mergeShelf([a], [row('a', { price_uzs: 900_000, category: 'shkaf' })])
     expect(shelf[0]).toEqual({ ...a, category: 'shkaf' })
   })
@@ -121,8 +121,12 @@ describe('a part taken off a model', () => {
 
 describe('an edit made here', () => {
   it('is marked once for each thing edited', () => {
-    const e = edited(edited(edited(entry('a', { serverId: 's1' }), { priceUzs: 5 }), { category: 'shkaf' }), { priceUzs: 7 })
-    expect(e).toMatchObject({ priceUzs: 7, category: 'shkaf', unsent: ['priceUzs', 'category'] })
+    const kind = edited(edited(entry('a', { serverId: 's1' }), { priceUzs: 5 }), { category: 'shkaf' })
+    const e = edited(kind, { priceUzs: 7 })
+    expect(e).toMatchObject({ priceUzs: 7, category: 'shkaf', unsent: { priceUzs: expect.any(Number), category: kind.unsent!.category } })
+    expect(Object.keys(e.unsent!)).toHaveLength(2)
+    // each edit has a time of its own, however fast they come
+    expect([kind.unsent!.priceUzs! < kind.unsent!.category!, kind.unsent!.category! < e.unsent!.priceUzs!]).toEqual([true, true])
   })
 
   it.each([

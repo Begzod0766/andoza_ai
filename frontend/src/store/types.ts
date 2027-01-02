@@ -260,8 +260,8 @@ export interface UserFurnitureEntry {
    *  instance as PlacedFurniture.unitPriceUzs so the smeta/hisoblagich page
    *  can price a room's own uploaded furniture, not just the built-in catalog. */
   priceUzs?: number
-  /** What of it was edited here and is not confirmed by the server yet (lib/modelEdits). */
-  unsent?: ('category' | 'placement' | 'priceUzs')[]
+  /** What of it was edited here and is not confirmed by the server yet, and when, ms (lib/modelEdits). */
+  unsent?: Partial<Record<'category' | 'placement' | 'priceUzs', number>>
   /** A part taken off another model: on this device only, and no model of the server's (lib/userShelf isPart). */
   part?: true
   // ── A piece made on /mebel (lib/userShelf isMade). All absent on an ordinary model. ──

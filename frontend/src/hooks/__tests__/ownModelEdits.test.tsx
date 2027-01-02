@@ -134,7 +134,7 @@ describe('an edit that could not be sent', () => {
     offline = true
     setPrice(700_000)
     await settle()
-    expect(JSON.parse(localStorage.getItem('andoza-ai-room-draft')!).state.userFurniture[0]).toMatchObject({ priceUzs: 700_000, unsent: ['priceUzs'] })
+    expect(JSON.parse(localStorage.getItem('andoza-ai-room-draft')!).state.userFurniture[0]).toMatchObject({ priceUzs: 700_000, unsent: { priceUzs: expect.any(Number) } })
   })
 })
 
@@ -211,7 +211,7 @@ describe('an edit the server refuses', () => {
     refuses = () => status
     setPrice(700_000)
     await settle()
-    expect(a().unsent).toEqual(['priceUzs'])
+    expect(a().unsent).toEqual({ priceUzs: expect.any(Number) })
     refuses = () => undefined
     await focus()
     expect(server[0].price_uzs).toBe(700_000)
