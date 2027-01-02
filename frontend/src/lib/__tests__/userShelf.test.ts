@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { UserModelOut } from '@/lib/api'
 import type { UserFurnitureEntry } from '@/store/types'
-import { isMade, mergeShelf } from '../userShelf'
+import { isMade, isPart, mergeShelf, serverIdOf } from '../userShelf'
 
 const row = (id: string, over: Partial<UserModelOut> = {}): UserModelOut => ({
   id, name: `Model ${id}`, category: 'divan', placement: 'pol', price_uzs: 1_000_000, scale: 1,
@@ -10,6 +10,8 @@ const row = (id: string, over: Partial<UserModelOut> = {}): UserModelOut => ({
   mebel_project_id: null, mebel_part: null, version: 1, is_empty: false, price_incomplete: false, has_base: false,
   ...over,
 })
+/** A row's size, as an entry has it. */
+const SIZE = { w: 2, d: 0.9, h: 0.8 }
 const made = (id: string, over: Partial<UserModelOut> = {}) =>
   row(id, { mebel_part: 'floor', mebel_project_id: 'p1', version: 3, has_base: true, ...over })
 const entry = (id: string, over: Partial<UserFurnitureEntry> = {}): UserFurnitureEntry => ({
@@ -31,14 +33,23 @@ describe('an ordinary model', () => {
     expect([empty, stale]).toEqual([[], []])
   })
 
-  it('links up with the entry of the same name that lost its link', () => {
-    const lost = entry('local', { name: 'Divan' })
+  it('links up with the entry of the same name and size that lost its link', () => {
+    const lost = entry('local', { name: 'Divan', sizeM: { w: 2.0004, d: 0.9, h: 0.8 } })
     const { shelf } = mergeShelf([lost], [row('s1', { name: 'Divan' })])
     expect(shelf).toEqual([{ ...lost, serverId: 's1', remoteUrl: 'https://x/s1.glb' }])
   })
 
+  // Codex, 2027-01-02, finding 1: the name alone gave it another model's id, and deleting it here deleted that model.
+  it.each([['wider', { w: 2.01, d: 0.9, h: 0.8 }], ['lower', { w: 2, d: 0.9, h: 0.7 }], ['of no known size', { w: 0, d: 0, h: 0 }]])(
+    'of the same name but %s is another model: both stand on the shelf', (_, sizeM) => {
+      const other = entry('local', { name: 'Divan', sizeM })
+      const { shelf } = mergeShelf([other], [row('s1', { name: 'Divan' })])
+      expect(shelf.map((e) => [e.id, e.serverId])).toEqual([['local', undefined], ['s1', 's1']])
+      expect(shelf[0]).toBe(other)
+    })
+
   it('two rows of one name link to one entry only; the other is a model of its own', () => {
-    const { shelf } = mergeShelf([entry('local', { name: 'Divan' })], [row('s1', { name: 'Divan' }), row('s2', { name: 'Divan' })])
+    const { shelf } = mergeShelf([entry('local', { name: 'Divan', sizeM: SIZE })], [row('s1', { name: 'Divan' }), row('s2', { name: 'Divan' })])
     expect(shelf.map((e) => [e.id, e.serverId])).toEqual([['local', 's1'], ['s2', 's2']])
   })
 
@@ -56,6 +67,31 @@ describe('an ordinary model', () => {
       category: 'divan', placement: 'pol', priceUzs: 1_000_000,
     }])
     expect(isMade(shelf[0])).toBe(false)
+  })
+})
+
+describe('a part taken off a model', () => {
+  const marked = entry('part', { name: 'Stul', part: true, sizeM: SIZE })
+  const old = entry('part', { name: 'Stul', emoji: '🧩', sizeM: SIZE }) // from before the mark
+
+  it.each([['marked as one', marked], ['known by its sign only', old]])('%s is linked to no model, whatever its name and size', (_, part) => {
+    expect(isPart(part)).toBe(true)
+    const { shelf } = mergeShelf([part], [row('s1', { name: 'Stul' })])
+    expect(shelf.map((e) => [e.id, e.serverId])).toEqual([['part', undefined], ['s1', 's1']])
+    expect(shelf[0]).toBe(part)
+  })
+
+  it.each([['marked as one', marked], ['known by its sign only', old]])('%s and linked by an earlier guess is let go of, and the model has its own place', (_, part) => {
+    const wrong = { ...part, serverId: 's1', remoteUrl: 'https://x/s1.glb' }
+    expect(serverIdOf(wrong)).toBeUndefined() // nor is a delete sent before the list is read
+    const { shelf } = mergeShelf([wrong], [row('s1', { name: 'Stul' })])
+    expect(shelf.map((e) => [e.id, e.serverId, e.remoteUrl])).toEqual([['part', undefined, undefined], ['s1', 's1', 'https://x/s1.glb']])
+    expect(mergeShelf(shelf, [row('s1', { name: 'Stul' })]).shelf[0]).toBe(shelf[0])
+  })
+
+  it('is told from a model by more than its name', () => {
+    expect(isPart(entry('a', { name: 'Stul' }))).toBe(false)
+    expect(serverIdOf(entry('a', { serverId: 's1' }))).toBe('s1')
   })
 })
 
@@ -106,7 +142,7 @@ describe('a made piece', () => {
   })
 
   it('named like a model still uploading does not link to it', () => {
-    const uploading = entry('local', { name: 'Oshxona' })
+    const uploading = entry('local', { name: 'Oshxona', sizeM: SIZE })
     const { shelf } = mergeShelf([uploading], [made('m', { name: 'Oshxona' })])
     expect(shelf[0]).toBe(uploading)
     expect(shelf[1]).toMatchObject({ id: 'm', serverId: 'm', mebelPart: 'floor' })
@@ -115,7 +151,7 @@ describe('a made piece', () => {
 
 describe('the whole shelf', () => {
   const current = [
-    entry('part', { emoji: '🧩' }), madeEntry('m1'), entry('local', { serverId: 's1' }), entry('lost', { name: 'Divan' }),
+    entry('part', { emoji: '🧩' }), madeEntry('m1'), entry('local', { serverId: 's1' }), entry('lost', { name: 'Divan', sizeM: SIZE }),
     madeEntry('gone'), madeEntry('m2'), entry('offline', { serverId: 'not-in-answer' }),
   ]
   const rows = [row('new'), row('s1'), row('s2', { name: 'Divan' }), made('m1', { price_uzs: 5 }), made('m2', { version: 9 }), made('m3', { is_empty: true, url: '' })]

@@ -4,6 +4,7 @@ import { isOfferedFurniture } from "@/lib/catalogOffer";
 import * as React from "react";
 import { formatDecimal } from "@/lib/utils";
 import { placedSizeM, sizeLabelM } from "@/features/studio/placedSize";
+import { serverIdOf } from "@/lib/userShelf";
 
 /** A card's size to the centimetre, no trailing zeros: 0.36700000000000005 read as noise (kitchen QA 2026-11-18 K8). */
 const cardSize = (m: number) => formatDecimal(m, 2).replace(/[.,]?0+$/, "");
@@ -542,24 +543,24 @@ export function MebelSection() {
                 // server copy goes with it: deleting from the shelf means
                 // "I don't want this model", not "free my browser cache".
                 if ('blobId' in entry) void deleteModelFromDb(entry.blobId)
-                const serverId = 'serverId' in entry ? entry.serverId : undefined
+                const serverId = serverIdOf(entry)
                 if (serverId) deleteUserModel(serverId).catch(() => {})
                 removeUserFurniture(entry.id)
               }}
               onFiles={(files) => void applyMaterialFiles({ entryId: entry.id }, files)}
               onRecategorize={entry.isUser ? (category) => {
                 setUserFurnitureCategory(entry.id, category)
-                const sid = 'serverId' in entry ? entry.serverId : undefined
+                const sid = serverIdOf(entry)
                 if (sid) updateUserModel(sid, { category }).catch(() => {})
               } : undefined}
               onSetPlacement={entry.isUser ? (placement) => {
                 setUserFurniturePlacement(entry.id, placement)
-                const sid = 'serverId' in entry ? entry.serverId : undefined
+                const sid = serverIdOf(entry)
                 if (sid) updateUserModel(sid, { placement }).catch(() => {})
               } : undefined}
               onSetPrice={entry.isUser ? (priceUzs) => {
                 setUserFurniturePrice(entry.id, priceUzs)
-                const sid = 'serverId' in entry ? entry.serverId : undefined
+                const sid = serverIdOf(entry)
                 if (sid) updateUserModel(sid, { price_uzs: priceUzs }).catch(() => {})
               } : undefined}
             />

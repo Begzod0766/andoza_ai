@@ -2,9 +2,10 @@
  * The shelf of the user's own models (`userFurniture`) brought in line with the server's list
  * (GET /user-models). Pure: hooks/useRestoreUserModels asks for the list and puts the answer here.
  *
- * Two kinds of model stand on it. An ordinary one (an import, a part taken off another model) is the
- * device's: the list only adds what is missing. A piece made on /mebel is the server's: its name,
- * price and file follow the row, and a row without a file takes it off the shelf.
+ * Three kinds of model stand on it. An ordinary one (an import) is the device's: the list only adds what
+ * is missing. A part taken off another model is on this device alone, and no row is ever it. A piece made
+ * on /mebel is the server's: its name, price and file follow the row, and a row without a file takes it
+ * off the shelf.
  */
 import type { UserModelOut } from '@/lib/api'
 import type { FurnitureCategory, FurniturePlacement } from '@/lib/furnitureCatalog'
@@ -15,6 +16,21 @@ export const USER_MODELS_KEY = ['user-models'] as const
 
 /** Made on /mebel, whether or not its project is still there. */
 export const isMade = (e: { mebelPart?: string } | undefined): boolean => !!e?.mebelPart
+
+/** Taken off another model (StudioFurniture detachSelectedPart). Such parts were never sent to the server; the
+ *  ones from before the mark are told by their sign, which nothing else on the shelf has. */
+export const isPart = (e: { part?: true; emoji?: string }): boolean => !!e.part || e.emoji === '🧩'
+
+/** The server's model an entry is, for a delete or an edit of it. None for a part: an id there is from when the
+ *  name alone linked the two, and is another model's. */
+export const serverIdOf = (e: { part?: true; emoji?: string; serverId?: string }): string | undefined =>
+  (isPart(e) ? undefined : e.serverId)
+
+const SAME_SIZE_M = 0.001 + 1e-9 // a millimetre, and not the rounding of one
+/** The sizes agree; one that is not known agrees with none. */
+const sameSize = ({ sizeM }: UserFurnitureEntry, row: UserModelOut): boolean =>
+  ([[sizeM.w, row.size_w_m], [sizeM.d, row.size_d_m], [sizeM.h, row.size_h_m]] as const)
+    .every(([a, b]) => a > 0 && Math.abs(a - b) <= SAME_SIZE_M)
 
 export const madeVersion = (row: UserModelOut): number => row.version ?? 1
 
@@ -54,6 +70,13 @@ export function entryOf(row: UserModelOut): UserFurnitureEntry {
   }
 }
 
+/** A part without the link an earlier guess gave it. */
+function unlinked(e: UserFurnitureEntry): UserFurnitureEntry {
+  if (!isPart(e) || !(e.serverId || e.remoteUrl)) return e
+  const { serverId: _id, remoteUrl: _url, ...part } = e
+  return part
+}
+
 /** The entry with `words`, or the very same one when they say nothing new. */
 function withWords(e: UserFurnitureEntry, words: Partial<UserFurnitureEntry>): UserFurnitureEntry {
   const keys = Object.keys(words) as (keyof UserFurnitureEntry)[]
@@ -77,7 +100,7 @@ export function mergeShelf(
   rows: readonly UserModelOut[],
   emptyBefore: readonly string[] = [],
 ): ShelfMerge {
-  const shelf = [...current]
+  const shelf = current.map(unlinked)
   const empty: string[] = []
   const stale: UserModelOut[] = []
   const at = (test: (e: UserFurnitureEntry) => boolean) => shelf.findIndex(test)
@@ -102,10 +125,11 @@ export function mergeShelf(
       continue
     }
     if (i >= 0) continue
-    // Same name, not linked: this is the same model, whose link was lost (another tab wrote over
+    // Same name and size, not linked: this is the same model, whose link was lost (another tab wrote over
     // localStorage) or whose upload has just landed. A second entry would have no bytes here and
-    // fetch the whole GLB again on every load.
-    const lost = at((e) => !e.serverId && !isMade(e) && e.name === row.name)
+    // fetch the whole GLB again on every load. The name alone is not enough: deleting the entry deletes
+    // the model it is linked to.
+    const lost = at((e) => !e.serverId && !isMade(e) && !isPart(e) && e.name === row.name && sameSize(e, row))
     if (lost >= 0) shelf[lost] = { ...shelf[lost], serverId: row.id, remoteUrl: row.url }
     else shelf.push(entryOf(row))
   }
