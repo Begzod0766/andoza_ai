@@ -68,6 +68,7 @@ import { turnedSize, yawRadians, type ModelYaw } from "@/lib/modelYaw";
 import { lengthStretch } from "@/lib/modelSize";
 import { blocksRoomView } from "@/lib/blocksRoomView";
 import { furnitureRoomBounds, measuredFootprints } from "./furnitureNudge";
+import { isMade } from "@/lib/userShelf";
 import { ceilingElevationMm, hungDragPose, hungDrawnPose, isHung, isOnCeiling, wallPlane } from "@/lib/furnitureMount";
 
 // ─── Shared furniture entry (catalog + user-uploaded) ─────────────────────────
@@ -419,7 +420,7 @@ export function DraggableFurnitureItem({
   }
 
   async function detachSelectedPart() {
-    if (!selectedPartKey || detaching) return
+    if (!selectedPartKey || detaching || isMade(entry)) return
     const node = resolvePartKey(cloned, selectedPartKey)
     if (!node) return
     setDetaching(true)
@@ -649,7 +650,7 @@ export function DraggableFurnitureItem({
             <span style={{ fontSize: 11, fontWeight: 700, color: '#374151', maxWidth: 120, overflow: 'hidden', textOverflow: 'ellipsis' }}>
               {partLabel(resolvePartKey(cloned, selectedPartKey) ?? cloned)}
             </span>
-            <button
+            {!isMade(entry) && <button
               onClick={detachSelectedPart}
               disabled={detaching}
               title={t('studio.furn.detach_title')}
@@ -660,7 +661,7 @@ export function DraggableFurnitureItem({
               }}
             >
               {detaching ? '⏳' : t('studio.furn.detach')}
-            </button>
+            </button>}
             <button
               onClick={deleteSelectedPart}
               disabled={detaching}
