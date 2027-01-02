@@ -77,6 +77,28 @@ describe("updateRoom and the studio's copy stamp", () => {
 });
 
 describe("mergeRoomState", () => {
+  it("never moves a room placed by another device during creation", async () => {
+    const request = vi.fn().mockResolvedValue(res(200, { id: "r1", updated_at: "t2", state: { layoutPos: { x: 8, z: 2 } } }));
+    vi.stubGlobal("fetch", request);
+    await expect(mergeRoomState("r1", { layoutPos: { x: 4, z: 1 } }, 3, null)).rejects.toBeInstanceOf(RoomChangedError);
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([false, true])("a lost position reply is recognized only if no other design has arrived (foreign: %s)", async (foreign) => {
+    const before = "2027-01-01T09:00:00Z", after = "2027-01-01T09:00:20Z";
+    const stamp = roomCopyStamp("r1");
+    stamp.current = before;
+    const layoutPos = { x: 4, z: 1 };
+    vi.stubGlobal("fetch", vi.fn()
+      .mockResolvedValueOnce(res(200, { id: "r1", updated_at: before, state: {} }))
+      .mockRejectedValueOnce(new TypeError("answer lost"))
+      .mockResolvedValueOnce(res(200, { id: "r1", updated_at: after, state: { layoutPos, ...(foreign && { washers: [1] }) } })));
+    const merged = mergeRoomState("r1", { layoutPos });
+    if (foreign) await expect(merged).rejects.toThrow();
+    else expect((await merged).updated_at).toBe(after);
+    expect(stamp.current).toBe(foreign ? before : after);
+  });
+
   it("adds the keys to the server's latest state, guarded by the updated_at it read", async () => {
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(res(200, { id: "r1", updated_at: "t1", state: { designState: { wallColor: "#36a" }, washers: [1, 2] } }))

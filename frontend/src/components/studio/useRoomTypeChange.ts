@@ -51,7 +51,15 @@ export function useRoomTypeChange(roomId?: string | null, onPicked?: () => void)
       void queryClient?.invalidateQueries({ queryKey: ['apt-rooms'] })
     } catch {
       const now = useRoomStore.getState()
-      if (now.roomId === storeRoomId && now.roomType === next) setRoomType(previous)
+      if (now.roomId === storeRoomId && now.roomType === next) {
+        const cached = queryClient?.getQueryData<Room>(['room', roomId])
+        const confirmed = cached && 'room_type' in cached ? cached.room_type ?? null : previous
+        setRoomType(confirmed)
+        // Only undo our automatic label. A typed name always wins.
+        if (next && now.name === t(`rooms.type.${next}`)) {
+          now.setName(confirmed ? t(`rooms.type.${confirmed}`) : cached?.name ?? name)
+        }
+      }
       showToast({ variant: 'error', title: t('rooms.type_save_failed') })
     }
   }

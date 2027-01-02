@@ -204,16 +204,14 @@ it('a wall saved by the wizard, the answer on its way: the studio opened meanwhi
   expect([refused, room!.geometry!.walls[0].length]).toEqual([0, 4.2])
 })
 
-it('an edit made before that answer: the version is not known yet, so the person is asked, and it is saved then', async () => {
-  await openedDuringSave(5000)
+it.each([2500, 5000])('an edit made before the wizard answers after %i ms waits for its own version', async (delay) => {
+  await openedDuringSave(delay)
   await tick(300)
   act(() => useRoomStore.getState().setDesignState({ waterInlet: true }))
   await tick(3000)
-  expect(refused).toBe(1)
-  await tick(3000)
-  fireEvent.click(screen.getByText('Mening nusxamni saqlash (ustiga yozish)'))
-  await tick(3000)
-  await edit()
+  await tick(6000)
+  expect(screen.queryByTestId('room-conflict')).toBeNull()
+  expect(room!.state!.designState).toMatchObject({ waterInlet: true })
   expect(room!.geometry!.walls[0].length).toBe(4.2)
 })
 
@@ -1594,8 +1592,10 @@ it("a save of the wizard waits, and its room is edited in its studio: the studio
   await openFromProjects()
   wallA(4800)
   await tick(7000)
-  expect(wallsOf(room)![0]).toBe(4.2)
-  fireEvent.click(screen.getByText('Mening nusxamni saqlash (ustiga yozish)')) // opened before that answer, so the page asks
+  // The acknowledged 4.2 m save belongs to this copy. The newer wall
+  // must reach the server without an unnecessary overwrite confirmation.
+  expect(wallsOf(room)![0]).toBe(4.8)
+  expect(screen.queryByTestId('room-conflict')).toBeNull()
   await tick(3000)
   await edit()
   expect([wallsOf(room)![0], useRoomStore.getState().geometry.walls[0].length]).toEqual([4.8, 4800])

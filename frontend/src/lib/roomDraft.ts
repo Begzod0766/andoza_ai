@@ -269,7 +269,7 @@ export interface ServerRoom {
  *  of its own. */
 const jsonOf = (v: unknown): string => JSON.stringify(v ?? null, (_, x: unknown) =>
   x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x)
-function sameJson(a: unknown, b: unknown): boolean {
+export function sameJson(a: unknown, b: unknown): boolean {
   try {
     return jsonOf(a) === jsonOf(b)
   } catch {

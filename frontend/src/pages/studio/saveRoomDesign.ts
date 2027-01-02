@@ -28,8 +28,19 @@ export async function saveRoomDesign(base: Pick<Room, 'id' | 'updated_at'> & Par
 }
 
 /** Of two copies of a room, the one the server made later. */
-export const newerRoom = (a: Room, b: Room): Room =>
-  Date.parse(a.updated_at ?? '') > Date.parse(b.updated_at ?? '') ? a : b
+export function newerRoom(a: Room, b: Room): Room {
+  if (Date.parse(a.updated_at ?? '') > Date.parse(b.updated_at ?? '')) return a
+  // Scan answers do not advance the design stamp. A late PATCH must not reopen
+  // an answered sheet. A genuinely new analysis does need its own review.
+  if (!a.room_scan || a.id !== b.id || a.updated_at !== b.updated_at) return b
+  const x = a.room_scan, y = b.room_scan
+  if (!y) return { ...b, room_scan: x }
+  const before = x.finish_status_at ?? '', after = y.finish_status_at ?? ''
+  const scan = { ...(before > after ? x : y) }
+  if (x.review_done || y.review_done) scan.review_done = true
+  if (before === after && (x.finish_review_done || y.finish_review_done)) scan.finish_review_done = true
+  return { ...b, room_scan: scan }
+}
 
 /** A room just read, for the cache: saved while it was being read, the copy that save made is the newer one, and stays. */
 export const sinceRead = (queryClient: QueryClient, read: Room): Room => {

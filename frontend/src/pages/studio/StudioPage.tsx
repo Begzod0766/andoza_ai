@@ -344,6 +344,7 @@ export default function StudioPage() {
     if (roomId && (draftOffer?.roomId === roomId || (!useRoomStore.getState().isDirty && readRoomDraft(currentUserId(), roomId)))) return true;
     setSaveStatus('saving');
     const startedSaves = loadedAtRef.saves;
+    const startedStamp = loadedAtRef.current;
     /** The saves before this one that had no answer: one of them may be what the server has, whatever becomes of this. */
     const unanswered = readRoomDraft(currentUserId(), roomId)?.sent ?? loadedAtRef.sent;
     try {
@@ -451,7 +452,9 @@ export default function StudioPage() {
       if (err instanceof RoomChangedError) {
         // Not somebody else's change, if this very copy was saved meanwhile by the page left a moment ago: over that, then.
         if (here()) await saveSettled(`room:${roomId}`);
-        if (here() && loadedAtRef.saves !== startedSaves) return saveOnce();
+        // A wizard PATCH advances the same copy's stamp without a Studio save.
+        if (here() && (loadedAtRef.saves !== startedSaves ||
+          (!loadedAtRef.replaced && loadedAtRef.current !== startedStamp))) return saveOnce();
         // Saved on another device or window since this one read it (tashqi tahlil 01). Not sent
         // again by itself: the edits stay in the store and on the device until the person picks.
         if (!here()) {
