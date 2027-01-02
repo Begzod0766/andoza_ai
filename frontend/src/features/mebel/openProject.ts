@@ -1,5 +1,6 @@
 import { DEFAULTS, normalizeProject } from "@/features/mebel/engine";
 import type { CabinetSpec, ConstructionDefaults, FurnitureProject } from "@/features/mebel/engine";
+import { textMark } from "@/lib/textMark";
 
 type Dict = Record<string, unknown>;
 const isDict = (v: unknown): v is Dict => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -110,19 +111,10 @@ export function isOwnWork(copy: Copy, [before, ...sent]: string[]): boolean {
   return mark !== "" && (sent.length > 0 ? sent.includes(mark) : mark === before);
 }
 
-/** A project's content in 16 characters, to know a copy again without keeping it (two 32-bit FNV-1a
- *  hashes; not for secrets). "" when it cannot be read: equal to no copy. */
+/** A project's content as a mark (lib/textMark), to know a copy again without keeping it. "" when it cannot be
+ *  read: equal to no copy. */
 export function fingerprint(p: Copy): string {
-  let text: string;
-  try { text = textOf(p); } catch { return ""; }
-  let a = 0x811c9dc5;
-  let b = 0x9e3779b9;
-  for (let i = 0; i < text.length; i++) {
-    const c = text.charCodeAt(i);
-    a = Math.imul(a ^ c, 0x01000193);
-    b = Math.imul(b ^ c ^ (b >>> 15), 0x85ebca6b);
-  }
-  return [a, b].map((h) => (h >>> 0).toString(16).padStart(8, "0")).join("");
+  try { return textMark(textOf(p)); } catch { return ""; }
 }
 
 /** Whether stamp `a` is later than `b`. Read as dates first: the server leaves out a zero fraction. */

@@ -11,6 +11,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { MotionGlobalConfig } from 'framer-motion'
 import { createMemoryRouter, RouterProvider, useOutletContext } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { roomCopyStamp } from '@/lib/roomCopyStamp'
 import { readRoomDraft } from '@/lib/roomDraft'
 import { useSignOut } from '@/lib/useSignOut'
 import { useAuthStore, type AuthUser } from '@/store/authStore'
@@ -812,6 +813,30 @@ describe('a save of the wizard waits behind a late one, and another room is open
     await tick(pause)
   }
   const reopened = async () => { await openFromProjects(); await tick(1000) }
+  /** What the restore question says of the server's copy, and which one it advises (the recheck of PR #721, E-2). */
+  const advice = () => {
+    const offer = screen.getByTestId('room-draft-offer')
+    const words = offer.closest('[role="dialog"]')!.textContent!
+    return [/yetib bormagan/.test(words) ? 'never arrived' : 'may have arrived', /shu orada yangilangan/.test(words) ? 'changed there' : 'not changed there', offer.querySelector('button')!.textContent]
+  }
+  const ONLY_FAILED = ['never arrived', 'not changed there', 'Tiklash']
+  const CHANGED_THERE = ['never arrived', 'changed there', 'Serverdagi nusxani qoldirish']
+  /** Opened anew, as the app is when it was closed: from what the device keeps. */
+  const appOpenedAnew = async () => {
+    const disk = { ...localStorage }
+    cleanup()
+    await tick(20_000)
+    localStorage.clear()
+    Object.entries(disk).forEach(([k, v]) => localStorage.setItem(k, v as string))
+    act(() => useRoomStore.getState().resetRoom())
+    router = createMemoryRouter([{ path: '/studio/:roomId', element: <StudioPage />, children: [{ index: true, element: <Scene /> }] }], { initialEntries: ['/studio/A'] })
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    )
+    await tick(1000)
+  }
 
   it.each([['save', 15_000], ['save', 8000]] as const)('its %s lost after %i ms, edited and saved in its studio: that stays, and nothing is asked', async (how, late) => {
     await waiting(late, how)
@@ -918,6 +943,7 @@ describe('a save of the wizard waits behind a late one, and another room is open
     await tick(15_000)
     expect([withDoor(room), onScreen(), screen.queryByRole('dialog')]).toEqual(['4.2 3 4 3', '4.2 3 4 3', null])
     await reopened()
+    expect(advice()).toEqual(CHANGED_THERE)
     fireEvent.click(screen.getByText('Tiklash'))
     await tick(5000)
     expect(withDoor(room)).toBe('4.5 3 4 3')
@@ -1062,6 +1088,7 @@ describe('a save of the wizard waits behind a late one, and another room is open
     await tick(4000)
     lost = false
     await reopened()
+    expect(advice()).toEqual(ONLY_FAILED)
     fireEvent.click(screen.getByText('Tiklash'))
     await tick(5000)
     expect([withDoor(room), onScreen()]).toEqual(['4.5 3 4 3', '4.5 3 4 3'])
@@ -1275,6 +1302,7 @@ describe('a save of the wizard waits behind a late one, and another room is open
     expect(toOther).toEqual([])
     await reopened()
     expect(onScreen()).toBe(STUDIO)
+    expect(advice()).toEqual(CHANGED_THERE)
     fireEvent.click(screen.getByText('Tiklash'))
     await tick(5000)
     expect([withDoor(room), onScreen()]).toEqual(['4.5 3 4 3', '4.5 3 4 3'])
@@ -1337,6 +1365,7 @@ describe('a save of the wizard waits behind a late one, and another room is open
     lost = false
     expect(withDoor(room)).not.toContain('4.5')
     await reopened()
+    expect(advice()).toEqual(ONLY_FAILED)
     fireEvent.click(screen.getByText('Tiklash'))
     await tick(5000)
     expect([withDoor(room), onScreen()]).toEqual(['4.5 3 4 3', '4.5 3 4 3'])
@@ -1354,9 +1383,76 @@ describe('a save of the wizard waits behind a late one, and another room is open
     back.save = 50
     expect(withDoor(room)).toBe('4 3 4 3')
     await reopened()
+    expect(advice()).toEqual(ONLY_FAILED)
     fireEvent.click(screen.getByText('Tiklash'))
     await tick(5000)
     expect([withDoor(room), onScreen()]).toEqual(['4.2 3 4 3', '4.2 3 4 3'])
+  })
+
+  it.each((['save', 'answer'] as const).flatMap((how) => [false, true].flatMap((offline) => [0, 9000].map((pause) => [how, offline, pause] as const))))('no connection any more, the %s of the first one lost, and the app is closed: opened again (offline: %s), the wall is advised, with what was designed on it after %i ms', async (how, offline, pause) => {
+    await waiting(2000, how)
+    lost = 'save'
+    readsFail = true
+    await go('/studio/A')
+    await tick(pause)
+    act(() => useRoomStore.getState().setDesignState({ waterInlet: true }))
+    await tick(9000)
+    await appOpenedAnew()
+    if (!offline) { lost = false; readsFail = false; await appOpenedAnew() }
+    expect(withDoor(room)).toBe(how === 'answer' ? '4.2 3 4 3' : '4 3 4 3')
+    expect(advice().slice(1)).toEqual(ONLY_FAILED.slice(1))
+    fireEvent.click(screen.getByText('Tiklash'))
+    lost = false
+    readsFail = false
+    await tick(40_000)
+    expect([withDoor(room), room!.state!.designState]).toMatchObject(['4.5 3 4 3', { waterInlet: true }])
+  })
+
+  const firstAnswerLost = async () => {
+    await tick(2000)
+    lost = 'answer'
+    wallA(4200)
+    await tick(1700)
+    lost = false
+  }
+
+  it('the answer to the first one is lost, and the second one itself, and the app is closed: the wall is advised', async () => {
+    await firstAnswerLost()
+    lost = 'save'
+    back.save = 3000
+    wallA(4500)
+    await tick(1700)
+    await go('/projects')
+    readsFail = true
+    await tick(9000)
+    expect([withDoor(room), came]).toEqual(['4.2 3 4 3', [4.2]])
+    lost = false
+    readsFail = false
+    await appOpenedAnew()
+    expect(advice()).toEqual(ONLY_FAILED)
+  })
+
+  it('the answer to the first one is lost, and the second one is saved: nothing is unanswered any more', async () => {
+    await firstAnswerLost()
+    expect(roomCopyStamp('A').sent).toHaveLength(1)
+    wallA(4500)
+    await tick(3000)
+    expect([withDoor(room), roomCopyStamp('A').sent]).toEqual(['4.5 3 4 3', []])
+  })
+
+  it.each(['save', 'answer'] as const)('no connection any more, the %s of the first one lost, and the app is closed on the projects: the wall is advised', async (how) => {
+    await waiting(2000, how)
+    lost = 'save'
+    readsFail = true
+    await go('/projects')
+    await tick(9000)
+    lost = false
+    readsFail = false
+    await appOpenedAnew()
+    expect(advice()).toEqual(ONLY_FAILED)
+    fireEvent.click(screen.getByText('Tiklash'))
+    await tick(5000)
+    expect(withDoor(room)).toBe('4.5 3 4 3')
   })
 
   it('neither could be sent, and the room itself is opened: its studio saves the wall, and nothing is asked then or later', async () => {
@@ -1453,7 +1549,7 @@ describe('a save of the wizard waits behind a late one, and another room is open
       expect(wallsOf(room)).toEqual([4.2, 3, 4, 3])
       await openOther()
       await reopened()
-      expect(screen.getByText('Tiklash')).toBeInTheDocument()
+      expect(advice()).toEqual(CHANGED_THERE)
     })
 
     it('nothing but what the server adds by itself: the wall that waited is saved, and nothing is asked', async () => {
@@ -1478,7 +1574,11 @@ describe('a save of the wizard waits behind a late one, and another room is open
     await openOther()
     await reopened()
     expect(onScreen()).toBe('3.3 3.3 3.3 3.3')
-    expect(screen.getByText('Tiklash')).toBeInTheDocument()
+    expect(advice()).toEqual(CHANGED_THERE)
+    // The same with no copy at hand.
+    readsFail = true
+    await appOpenedAnew()
+    expect(advice()).toEqual(CHANGED_THERE)
   })
 })
 

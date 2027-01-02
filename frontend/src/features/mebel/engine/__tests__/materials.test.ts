@@ -130,7 +130,7 @@ describe('reading a catalogue name', () => {
     ['ЛДСП 18 мм 2 440 х 1 220 х 10 шт', 18, sheet2440], ['ЛДСП 18 мм 2,44 м х 1,22 м х 10 шт.', 18, sheet2440], ['ЛДСП 18 мм 2440х1220х10шт', 18, sheet2440],
     ['ЛДСП 16 мм 2,8х2,07х10 шт', 16, sheet2800], ['LDSP 18 mm 2 440 x 1 220 x 10 dona', 18, sheet2440], ['LDSP 18 mm 2440x1220x10 ta', 18, sheet2440],
     ['ЛДСП 18 мм 2440х1220 х 3 листа', 18, sheet2440], ['ЛДСП 18 мм 2440х1220 х 20 листов', 18, sheet2440], ['LDSP 18 mm 2440x1220 x 10 list', 18, sheet2440],
-    ['ЛДСП 16 мм 2,75 м x 1,83 м x 3 сорт', 16, { length: 2750, width: 1830 }], ['ЛДСП 2440х1220х10 шт', null, sheet2440], ['ЛДСП 16/18 мм 2440х1220х10 шт', null, sheet2440],
+    ['ЛДСП 16 мм 2,75 м x 1,83 м x 3 сорт', 16, { length: 2750, width: 1830 }], ['ЛДСП 16/18 мм 2440х1220х10 шт', null, sheet2440],
     // no board is 2 mm or thinner, unless it says so
     ['ЛДСП 16 мм 1 830 x 2 750 x 1', 16, { length: 2750, width: 1830 }], ['ЛДСП 2750x1830x2', null, { length: 2750, width: 1830 }],
     ['ХДФ 2800x2070x2 мм', 2, sheet2800], ['HPL 2800x2070x0,8', 0.8, sheet2800],
@@ -138,6 +138,26 @@ describe('reading a catalogue name', () => {
     ['ЛДСП 2800x2070x16 лист', 16, sheet2800], ['LDSP 2800x2070x16 list', 16, sheet2800], ['ЛДСП 2800x2070x16 листовой', 16, sheet2800],
     ['ЛДСП 2800x2070x16 x 10 шт', 16, sheet2800], ['ЛДСП 2800x2070x16 мм 10 шт', 16, sheet2800], ['ЛДСП 16x2070x2800 листов', 16, sheet2800], ['ЛДСП 16x2070x2800 шт', 16, sheet2800], ['ЛДСП 16x2070x2800 лист, рейка 4 мм', 16, sheet2800],
   ])('sheet %s: a third number that is no thickness in millimetres', (name, t, size) => {
+    expect(sheetThickness(name)).toBe(t)
+    expect(sheetSize(name)).toEqual(size)
+    expect(sheetThickness(`${name} · Mebel Market 24`)).toBe(t)
+  })
+
+  // N-1 of the recheck of PR #721: a word after the thickness took it for a count
+  const sheet2750 = { length: 2750, width: 1830 }
+  it.each([
+    // what the sheet is
+    ['ЛДСП 2750х1830х18 сорт 1', 18, sheet2750], ['Фанера ФК 1525х1525х18 сорт 4/4', 18, { length: 1525, width: 1525 }], ['ЛДСП 2750х1830х18 сорт А', 18, sheet2750],
+    ['ЛДСП 2750х1830х18 цвет белый', 18, sheet2750], ['ЛДСП 2,75х1,83х16 цвет дуб', 16, sheet2750], ['ЛДСП 2750х1830х18 категория А', 18, sheet2750],
+    ['ЛДСП 2750х1830х18 кат. 1', 18, sheet2750], ['LDSP 2750x1830x16 sort 1', 16, sheet2750], ['ХДФ 2800х2070х3 сорт 1', 3, sheet2800],
+    ['ЛДСП 2750х1830х18 сорт 1, плёнка 3 мм', 18, sheet2750], ['ЛДСП 16 мм 2750х1830 х 3 кат.', 16, sheet2750],
+    // what it is sold by: the name says no other thickness
+    ['ЛДСП 2750х1830х18 шт', 18, sheet2750], ['LDSP 2750x1830x16 dona', 16, sheet2750], ['ЛДСП 2750х1830х18 уп', 18, sheet2750], ['ЛДСП 2750х1830х16 (1 шт)', 16, sheet2750],
+    ['Столешница 3050x600x38 шт', 38, { length: 3050, width: 600 }], ['ЛДСП 2440х1220х10 шт', 10, sheet2440], ['ЛДСП 2750х1830х18 шт, кромка 22 мм', 18, sheet2750],
+    ['ЛДСП 18 мм 2750х1830х18 шт', 18, sheet2750], ['ЛДСП 16/18 мм 2440х1220х10 лист', null, sheet2440],
+    // no board is 1 or 2, whatever they are
+    ['ЛДСП 2750х1830х2 шт', null, sheet2750], ['ЛДСП 2750х1830х2 сорт', null, sheet2750], ['ЛДСП 2750х1830х1 цвет', null, sheet2750], ['ЛДСП 2440х1220х10 шт 18 мм', 18, sheet2440],
+  ])('sheet %s: a word after its thickness', (name, t, size) => {
     expect(sheetThickness(name)).toBe(t)
     expect(sheetSize(name)).toEqual(size)
     expect(sheetThickness(`${name} · Mebel Market 24`)).toBe(t)

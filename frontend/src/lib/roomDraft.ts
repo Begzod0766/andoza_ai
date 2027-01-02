@@ -14,18 +14,26 @@
  * has left the room, is offered to whichever opens the room next, and is that one's once restored (takeRoomDraft).
  */
 import type { UpdateRoomData } from '@/lib/api/rooms'
-import type { LeftOut } from '@/lib/draftPictures'
+import { leftOutOf, type LeftOut } from '@/lib/draftPictures'
 import { otherTabs, thisTab } from '@/lib/openTabs'
+import { measures, sameMeasures, type Measures } from '@/lib/roomMeasures'
+import { textMark } from '@/lib/textMark'
 import { persistableDesignState } from '@/store/utils/designStateHelpers'
-import type { DesignState } from '@/store/types'
+import type { DesignState, RoomPayload } from '@/store/types'
 
 /** The prefix of every room draft key, the store's own (wizard) key included. */
 export const ROOM_DRAFT_PREFIX = 'andoza-ai-room-draft'
 /** Whose drafts this device holds: a sign-in as someone else clears the shared (wizard) one. */
 const OWNER_KEY = 'andoza-ai-room-draft-owner'
+/** How many saves sent without an answer are remembered. */
+const MAX_SENT = 20
 
 /** What the next save of the room would send. */
 export type RoomDraftPayload = Pick<UpdateRoomData, 'name' | 'ceiling_h' | 'geometry' | 'state' | 'surfaces'>
+
+/** What was sent, kept to know it again in the server's copy: a mark of all but the walls, and those as they are, for
+ *  the server rounds them (lib/roomMeasures). */
+export interface Sent { mark: string; walls: Measures }
 
 export interface RoomDraft {
   v: 1
@@ -41,8 +49,11 @@ export interface RoomDraft {
   editedAt: number
   /** A save of it was refused (409), and the person has not picked a copy yet. */
   conflict?: boolean
-  /** A save of it was sent, and no answer came (the page was closing, the connection broke): the server may have it. */
-  sent?: boolean
+  /** The saves sent from it that had no answer (the page was closing, the connection broke): the server may have any
+   *  one of them. */
+  sent?: Sent[]
+  /** Builds through #723 kept only a boolean. Never infer which save it was. */
+  legacySent?: boolean
   /** The pictures the payload is without, being too big for this device. */
   leftOut?: LeftOut
   /** For opening it with no server copy at hand (offline). */
@@ -78,10 +89,14 @@ function read(ls: Storage, key: string, userId: string, roomId: string): RoomDra
   try {
     const raw = ls.getItem(key)
     if (!raw) return null
-    const d = JSON.parse(raw) as RoomDraft
+    const d = JSON.parse(raw) as Omit<RoomDraft, 'sent'> & { sent?: Sent[] | boolean }
     // The key is the account's; the body is checked too, so a copied value never crosses over.
     if (d?.v !== 1 || d.userId !== userId || d.roomId !== roomId || key !== keyOf(userId, roomId, d.writer) || !d.payload) return null
-    return d
+    if (!Array.isArray(d.sent)) {
+      if (d.sent === true) d.legacySent = true
+      delete d.sent
+    }
+    return d as RoomDraft
   } catch {
     return null
   }
@@ -99,17 +114,19 @@ function draftsOfOthers(userId: string, roomId: string): RoomDraft[] {
 /** Keeps the room's edits. False when the device would not take them (storage full, private mode). */
 export function writeRoomDraft(
   userId: string, roomId: string, baseUpdatedAt: string | null, payload: RoomDraftPayload,
-  { editedAt = Date.now(), conflict, sent, leftOut, apartmentId, roomType }: {
-    editedAt?: number; conflict?: boolean; sent?: boolean; leftOut?: LeftOut; apartmentId?: string | null; roomType?: string | null
+  { editedAt = Date.now(), conflict, sent, legacySent, leftOut, apartmentId, roomType }: {
+    editedAt?: number; conflict?: boolean; sent?: Sent[]; legacySent?: boolean; leftOut?: LeftOut; apartmentId?: string | null; roomType?: string | null
   } = {},
 ): boolean {
   const ls = storage()
   if (!ls) return false
   const prev = conflict === undefined || sent === undefined ? readRoomDraft(userId, roomId) : null
+  const unanswered = [...new Map((sent ?? prev?.sent)?.map((s) => [JSON.stringify(s), s])).values()].slice(-MAX_SENT)
   const draft: RoomDraft = {
     v: 1, userId, roomId, writer: thisTab, isDirty: true, baseUpdatedAt, editedAt, payload,
     ...((conflict ?? prev?.conflict) ? { conflict: true } : {}),
-    ...((sent ?? prev?.sent) ? { sent: true } : {}),
+    ...((legacySent || prev?.legacySent) && !sent ? { legacySent: true } : {}),
+    ...(unanswered.length ? { sent: unanswered } : {}),
     ...(leftOut ? { leftOut } : {}),
     ...(apartmentId !== undefined ? { apartmentId } : {}),
     ...(roomType !== undefined ? { roomType } : {}),
@@ -122,7 +139,7 @@ export function writeRoomDraft(
   }
 }
 
-/** What became of a save of the kept edits: refused (409), or sent and not answered. */
+/** What became of a save of the kept edits: refused (409), or answered (`sent`: those without an answer yet). */
 export function markRoomDraft(
   userId: string | null | undefined, roomId: string | null | undefined, marks: Pick<RoomDraft, 'conflict' | 'sent'>,
 ): void {
@@ -141,7 +158,7 @@ export function clearRoomDraft(
   if (!ls || !userId || !roomId) return
   const d = readRoomDraft(userId, roomId)
   if (d && d.editedAt > upTo) {
-    if (savedAt) writeRoomDraft(userId, roomId, savedAt, d.payload, { ...d, sent: false })
+    if (savedAt) writeRoomDraft(userId, roomId, savedAt, d.payload, { ...d, sent: [] })
     return
   }
   try { ls.removeItem(roomDraftKey(userId, roomId)) } catch { /* nothing to do */ }
@@ -241,6 +258,8 @@ export function claimRoomDrafts(userId: string): boolean {
 
 export interface ServerRoom {
   updated_at?: string | null
+  ceiling_h?: unknown
+  geometry?: unknown
   state?: unknown
   name?: string | null
   surfaces?: unknown
@@ -248,21 +267,54 @@ export interface ServerRoom {
 
 /** The same whatever the order of the keys: the server keeps `state` as JSONB, and gives them back in an order
  *  of its own. */
+const jsonOf = (v: unknown): string => JSON.stringify(v ?? null, (_, x: unknown) =>
+  x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x)
 function sameJson(a: unknown, b: unknown): boolean {
-  const ordered = (_: string, v: unknown) =>
-    v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([x], [y]) => (x < y ? -1 : 1))) : v
   try {
-    return JSON.stringify(a ?? null, ordered) === JSON.stringify(b ?? null, ordered)
+    return jsonOf(a) === jsonOf(b)
   } catch {
     return false
   }
 }
 
+const designOf = (state: unknown) => {
+  const design = (state as { designState?: DesignState } | null | undefined)?.designState
+  return design?.wallCoverings ? design : undefined
+}
 /** A room's state as a draft has it: without the pictures too big for this device. */
 function asKept(state: unknown): unknown {
-  const design = (state as { designState?: DesignState } | null | undefined)?.designState
-  return design?.wallCoverings ? { ...(state as object), designState: persistableDesignState(design) } : state
+  const design = designOf(state)
+  return design ? { ...(state as object), designState: persistableDesignState(design) } : state
 }
+
+/** Those pictures. */
+const bigPictures = (state: unknown): LeftOut | undefined => {
+  const design = designOf(state)
+  return design && leftOutOf(design)
+}
+
+/** A save of the room, as it is known again: the same for what was sent, for the server's copy of it, and for a draft
+ *  of it (`leftOut`: the pictures that one is without). */
+export function sentOf(room: Omit<ServerRoom, 'updated_at'>, leftOut?: LeftOut): Sent {
+  const { name, state, surfaces, ceiling_h, geometry } = room
+  return {
+    mark: textMark(jsonOf([name ?? null, asKept(state) ?? null, surfaces ?? {}, leftOut ?? bigPictures(state) ?? null])),
+    walls: measures({ ceiling_h, geometry: geometry as RoomPayload['geometry'] }),
+  }
+}
+const isAmong = (sent: Sent[] | undefined, one: () => Sent): boolean => {
+  if (!sent?.length) return false
+  const { mark, walls } = one()
+  return sent.some((s) => s.mark === mark && sameMeasures(s.walls, walls))
+}
+/** Whether the server's `copy` is one of the saves `sent` from here without an answer: this person's own work, and
+ *  nobody else's. */
+export const isOwnSave = (copy: ServerRoom, sent: Sent[] | undefined): boolean => isAmong(sent, () => sentOf(copy))
+
+/** The pictures a draft is without are those the server has, and lie as they do there: none was taken off or put in
+ *  another's place. Of a draft from before they were noted nobody can tell. */
+const samePictures = ({ writer, leftOut, payload }: RoomDraft, server: ServerRoom): boolean =>
+  !writer || sameJson(leftOut ?? bigPictures(payload.state), bigPictures(server.state))
 
 /**
  * Whether a room opened with `draft` kept offers it back: when it holds something the server's copy does not.
@@ -272,7 +324,8 @@ function asKept(state: unknown): unknown {
 export function shouldOfferDraft(draft: RoomDraft | null, server: ServerRoom | null | undefined): boolean {
   if (!draft || !server) return false
   const { name, state, surfaces } = draft.payload
-  const same = sameJson(state, asKept(server.state))
+  const same = sameJson(asKept(state), asKept(server.state))
+    && samePictures(draft, server)
     && (name ?? null) === (server.name ?? name ?? null)
     // A product picked for a wall or the floor may be there alone. None picked is none, however it is written.
     && (surfaces === undefined || server.surfaces === undefined || sameJson(surfaces ?? {}, server.surfaces ?? {}))
@@ -281,12 +334,13 @@ export function shouldOfferDraft(draft: RoomDraft | null, server: ServerRoom | n
 
 /**
  * What is known of a draft asked about, for a room opened on the server's `copy` (null: it could not be read).
- * `changed`: that is not the copy the edits were made on any more, and restoring goes over what was saved since. Told
- * by the copy's own stamp: the clocks of two machines say nothing of it. `maybeSaved`: what was saved since may hold
- * the edits too. Not with that copy still there: a save of them would have moved its stamp.
+ * `changed`: somebody saved the room since the edits were made, and restoring goes over that. Told by the copy's own
+ * stamp, not by the clocks of two machines, and not of a copy that is an earlier save of these very edits. With no copy
+ * at hand, by a save of them refused. `maybeSaved`: they may have been in the server's copy before it was changed: they
+ * were sent, as they are. With the copy they were made on still there, or that earlier save, they never arrived.
  */
 export function draftStanding(d: RoomDraft, copy: ServerRoom | null | undefined): { changed: boolean; maybeSaved: boolean } {
-  const changed = !!d.conflict || (!!copy && copy.updated_at !== d.baseUpdatedAt)
+  const changed = copy ? copy.updated_at !== d.baseUpdatedAt && !isOwnSave(copy, d.sent) : !!d.conflict
   // One with no writer is from before this was noted.
-  return { changed, maybeSaved: (changed || !copy) && (!!d.sent || !d.writer) }
+  return { changed, maybeSaved: (changed || !copy) && (!!d.legacySent || !d.writer || isAmong(d.sent, () => sentOf(d.payload, d.leftOut))) }
 }

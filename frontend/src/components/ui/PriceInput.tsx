@@ -29,6 +29,13 @@ export function parsePrice(text: string, allowDecimal = false): string {
   return (whole || '0') + '.' + frac
 }
 
+/** What was typed as whole so'm, a fraction rounded: "12.50" is 13, "1,500,000" a million and a half, and nothing 0. */
+export function wholePrice(text: string): number {
+  const at = decimalAt(text, false)
+  const fraction = at < 0 ? '' : text.slice(at + 1).replace(/\D/g, '')
+  return Number(parsePrice(text)) + (Number(fraction[0] ?? 0) >= 5 ? 1 : 0)
+}
+
 /** "1250000" → "1 250 000"; the decimal part is left as typed. */
 export function formatPrice(raw: string): string {
   if (!raw) return ''

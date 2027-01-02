@@ -34,14 +34,15 @@ function alone(name: string, min: number, max: number): Read | null {
 
 const numbers = (m: RegExpMatchArray) => [...m[0].matchAll(new RegExp(NUM, 'g'))]
   .map((n) => ({ v: value(n[1]), at: m.index! + n.index!, end: m.index! + n.index! + n[0].length }))
-const COUNT = String.raw`шт|штук[аи]?|dona|ta|лист(?:а|ов)|рул|рулон(?:а|ов)?|rulon|уп|упак|упаков(?:ка|ки|ок)|пач|пач(?:ка|ки|ек)|pachka|сорт|sort|кат|категори[яи]|цвет(?:а|ов)?`
+const COUNT = String.raw`шт|штук[аи]?|dona|ta|л|лист(?:а|ов)?|list|varaq|рул|рулон(?:а|ов)?|rulon|уп|упак|упаков(?:ка|ки|ок)|пач|пач(?:ка|ки|ек)|pachka|цвет(?:а|ов)`
+const GRADE = String.raw`сорт|sort|кат|категори[яи]|цвет`
 const WORD_END = String.raw`(?![\p{L}\d])`
 const COUNTED = new RegExp(String.raw`^\s*(?:${COUNT})${WORD_END}`, 'iu')
-/** "10 list" are ten, and "16 лист" may be a sheet of 16. */
-const SHEETS = new RegExp(String.raw`^\s*(?:л|лист|list|varaq)${WORD_END}`, 'iu')
+const GRADED = new RegExp(String.raw`^\s*(?:${GRADE})${WORD_END}`, 'iu')
+const BAND = /кромк|kromk/i
 /** After a number that measures or counts something else: "5,03 м2", "10 шт", "1 м", "20 листов", or a side in metres
  *  ("2,5х1,83"). Whole words: "16/18 матовый" is two thicknesses. */
-const OTHER_UNIT = new RegExp(String.raw`^\s*(?:[xхXХ×*]\s*[0-6][.,]\d|(?:[мm][23²³]?|кв|см|cm|п\.?\s*м|пог|метр(?:а|ов)?|metr|л|лист|list|varaq|кг|kg|nav|%|${COUNT})${WORD_END})`, 'iu')
+const OTHER_UNIT = new RegExp(String.raw`^\s*(?:[xхXХ×*]\s*[0-6][.,]\d|(?:[мm][23²³]?|кв|см|cm|п\.?\s*м|пог|метр(?:а|ов)?|metr|кг|kg|nav|%|${COUNT}|${GRADE})${WORD_END})`, 'iu')
 // what sheets and bands are made in; no sheet is 2 mm or thinner: that is its coating, or a band named with it
 const isSheetMade = (v: number) => v > 2 && v <= THICKEST_SHEET && (v % 0.5 === 0 || v === 3.2)
 const isBandMade = (v: number) => v > 0 && v <= 3
@@ -106,13 +107,18 @@ function readSheet(name: string): { thickness: number | null; size: Size } {
   return again.size ? again : read
 }
 
-/** The thickness `t` read from three numbers; but the last of them may say how many there are ("2440х1220х10 шт"),
- *  or be a whole 1 or 2 without a unit, which no board is: then what else the name says. */
+/** The thickness `t` read from three numbers; but the last of them may be a whole 1 or 2 without a unit, which no board
+ *  is, or, when the name says another thickness, how many there are ("18 мм 2440х1220х10 шт") or the grade ("x 3 сорт"). */
 function thicknessOfThree(name: string, m: RegExpMatchArray, t: number): number | null {
-  const after = name.slice(m.index! + m[0].length), last = value(m[3]) === t
-  const read = onlyOne(name, { t, from: [m] }, isSheetMade), other = onlyOne(name, alone(name, 2, THICKEST_SHEET), isSheetMade)
-  if (last && (COUNTED.test(after) || (/^[012]$/.test(m[3]) && !/^\s*(?:мм|mm)/i.test(after)))) return other
-  return last && SHEETS.test(after) ? other ?? read : read
+  const end = m.index! + m[0].length, after = name.slice(end)
+  const read = onlyOne(name, { t, from: [m] }, isSheetMade)
+  if (value(m[3]) !== t) return read
+  const board = name.slice(0, end) + after.split(BAND)[0] // a band named with it has a width in millimetres
+  const other = onlyOne(name, alone(board, 2, THICKEST_SHEET), isSheetMade)
+  if (/^[012]$/.test(m[3]) && !/^\s*(?:мм|mm)/i.test(after)) return other
+  const isCount = COUNTED.test(after) || (/^\d$/.test(m[3]) && GRADED.test(after))
+  const saysOther = [...board.matchAll(ALONE)].map((a) => value(a[1])).some((v) => v > 2 && v <= THICKEST_SHEET && v !== t)
+  return isCount && saysOther ? other : read
 }
 
 /** "16x2070x2800", "2800Х2070Х3мм", "2750мм x 1830мм x 16мм", or "16 мм 2750x1830"; also 2,75х1,83х16. */

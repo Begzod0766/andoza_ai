@@ -9,6 +9,7 @@
  * off the shelf.
  */
 import type { UserModelOut } from '@/lib/api'
+import { editTime } from '@/lib/editTime'
 import type { FurnitureCategory, FurniturePlacement } from '@/lib/furnitureCatalog'
 import type { UserFurnitureEntry } from '@/store/types'
 
@@ -45,10 +46,6 @@ type Edits = Partial<Pick<UserFurnitureEntry, Edit>>
 /** When each thing was edited, by this device's clock. */
 export type EditTimes = NonNullable<UserFurnitureEntry['unsent']>
 const timesOf = (e: { unsent?: EditTimes }) => Object.entries(e.unsent ?? {}) as [Edit, number][]
-
-let lastEditAt = 0
-/** No two edits of a tab are made at once. */
-const editTime = () => (lastEditAt = Math.max(Date.now(), lastEditAt + 1))
 
 /** The entry with an edit made here, marked as not confirmed yet when there is a model of the server's to edit. */
 export function edited(e: UserFurnitureEntry, edits: Edits): UserFurnitureEntry {

@@ -20,7 +20,7 @@ describe('the pictures a draft is without', () => {
 
   it('are noted without themselves: the note is small', () => {
     const note = leftOutOf(design({ A: paper(big('A')) }, { floorTexture: big('F') }))
-    expect(note).toMatchObject({ walls: { A: { kind: 'texture', repeatX: 1 } }, floor: true })
+    expect(note).toMatchObject({ walls: { A: { kind: 'texture', repeatX: 1 } }, floor: expect.stringMatching(/^600023:F{64}$/) })
     expect(JSON.stringify(note).length).toBeLessThan(500)
   })
 
@@ -67,10 +67,12 @@ describe('the pictures a draft is without', () => {
 
   it('still without them, and kept on the device again: still noted, with what is left out now', () => {
     const was = leftOutOf(design({ A: paper(big('A')) }, { floorTexture: big('F') }))
-    const note = leftOutOf(design({ B: paper(big('B')) }), was)
+    const bare = DEFAULT_DESIGN_STATE.wallCoverings.ALL // as the draft has it
+    const note = leftOutOf(design({ A: bare, B: paper(big('B')) }), was)
     expect(Object.keys(note!.walls).sort()).toEqual(['A', 'B'])
-    expect(note!.floor).toBe(true)
+    expect(note!.floor).toBe(was!.floor)
     expect(leftOutOf(design({}, { floorTexture: '/uploads/f.jpg' }), was)?.floor).toBeUndefined()
+    expect(leftOutOf(design({ A: paint }, { floorTexture: '/uploads/f.jpg' }), was)).toBeUndefined() // covered anew since
   })
 })
 
@@ -80,7 +82,7 @@ describe('a draft from before they were noted', () => {
 
   it('bare where the server has one too big for the device: it was left out', () => {
     expect(Object.keys(picturesOf(draft(there), there)!.walls)).toEqual(['A'])
-    expect(picturesOf(draft(there), there)!.floor).toBe(true)
+    expect(picturesOf(draft(there), there)!.floor).toBeTruthy()
   })
 
   it('another floor picked here: no picture is laid over it', () => {

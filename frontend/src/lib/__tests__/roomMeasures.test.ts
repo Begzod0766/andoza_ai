@@ -3,7 +3,7 @@
  * finding 4): it compared the type, the width, the height and the place of an opening only.
  */
 import { describe, expect, it } from 'vitest'
-import { measures, sameMeasures } from './roomMeasures'
+import { measures, sameMeasures } from '@/lib/roomMeasures'
 
 type Geometry = Parameters<typeof measures>[0]['geometry']
 

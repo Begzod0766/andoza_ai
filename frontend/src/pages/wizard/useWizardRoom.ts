@@ -4,12 +4,12 @@ import { deleteDraftRoom, getRoom, RoomChangedError, updateRoom, type Room, type
 import { roomContentChanged } from '@/lib/autosave'
 import { saveBegan, saveSettled } from '@/features/mebel/savesUnderWay'
 import { roomCopy, roomCopyStamp } from '@/lib/roomCopyStamp'
-import { clearRoomDraft, lastRoomEditAt, readRoomDraft, writeRoomDraft } from '@/lib/roomDraft'
+import { clearRoomDraft, lastRoomEditAt, readRoomDraft, sentOf, writeRoomDraft, type Sent } from '@/lib/roomDraft'
+import { measures, sameMeasures, type Measures } from '@/lib/roomMeasures'
 import { newerRoom } from '@/pages/studio/saveRoomDesign'
 import { useAuthStore } from '@/store/authStore'
 import { useRoomStore } from '@/store/roomStore'
 import { keepShelf } from '@/store/keepShelf'
-import { measures, sameMeasures, type Measures } from './roomMeasures'
 import type { RoomStore } from '@/store/roomStoreTypes'
 
 type Dimensions = Pick<UpdateRoomData, 'ceiling_h' | 'geometry'>
@@ -44,9 +44,16 @@ function wizardRoom(queryClient: QueryClient | undefined) {
   const kept = () => !!user && ![undefined, room.offered].includes(readRoomDraft(user, room.now.roomId)?.editedAt)
   /** What the wizard sent, and what the server made of it: these walls are its own to go over. */
   const ours: Measures[] = []
+  /** What was sent with no answer since the last one: the server may have any of it. Its studio is to know it too. */
+  let unanswered: Sent[] = []
   const patch = async (id: string, dims: Entered, over?: string | null, copy: ReturnType<typeof roomCopy> | false = roomCopy()) => {
     ours.push(measures(dims))
-    const saved = (seen = room.known = await updateRoom(id, { ...dims, expected_updated_at: over ?? undefined }, { copy }))
+    const sent = sentOf({ ...seen, ...dims })
+    const saved = (seen = room.known = await updateRoom(id, { ...dims, expected_updated_at: over ?? undefined }, { copy }).catch((e) => {
+      roomCopyStamp(id).sent = unanswered = [...unanswered, sent]
+      throw e
+    }))
+    roomCopyStamp(id).sent = unanswered = []
     ours.push(measures(saved))
     // Nothing of it is left to offer.
     if (user && room.offered && readRoomDraft(user, id)?.editedAt === room.offered) clearRoomDraft(user, id)
@@ -151,7 +158,8 @@ function wizardRoom(queryClient: QueryClient | undefined) {
     }
   }
   /** Other walls were saved there meanwhile, or these could not be. They are offered when the room is opened, with the
-   *  rest as it is. With the store still holding them they are its unsaved edit, which its studio saves. */
+   *  rest as it is. With the store still holding them they are its unsaved edit, which its studio saves. Only other
+   *  walls there are another's to go over: those entered here were made on the copy before them. */
   function offerLater(id: string, dims: Entered, there: Room) {
     // Opened again, its studio asks about them as it opens only, and writes over them with its next edit.
     if (!room.inStore && (useRoomStore.getState().roomId === id || kept())) room.saves = Promise.allSettled([room.saves, afterEdit(id, dims)])
@@ -159,11 +167,13 @@ function wizardRoom(queryClient: QueryClient | undefined) {
     const saved = queryClient?.getQueryData<Room>(['room', id]) // by its studio, perhaps, and not read here since
     if (saved) there = newerRoom(there, saved)
     const { geometry, ceilingHeight } = room.now
+    const theirs = rebuilt || !ours.some((walls) => sameMeasures(walls, measures(there)))
+    const base = (theirs ? room.known?.updated_at : there.updated_at) ?? null
     const offered = (room.offered = Date.now())
     if (room.inStore) lastRoomEditAt.current = offered
-    writeRoomDraft(user, id, there.updated_at ?? null, {
+    writeRoomDraft(user, id, base, {
       ceiling_h: dims.ceiling_h, geometry: dims.geometry, name: there.name, state: { ...there.state, geometry, ceilingHeight }, surfaces: there.surfaces ?? {},
-    }, { editedAt: offered, conflict: true, apartmentId: there.apartment_id, roomType: there.room_type })
+    }, { editedAt: offered, conflict: base !== (there.updated_at ?? null), sent: unanswered, apartmentId: there.apartment_id, roomType: there.room_type })
   }
   /** Tries again once the next edit made in its studio is saved, unless they were asked about before that. */
   async function afterEdit(id: string, dims: Entered) {

@@ -3,7 +3,7 @@
  * (K-3 and M-3 of the check of PR #721). Once the first tab had sent it, and a newer one after it, the second sent
  * the old one over that: 800 was 700 again.
  */
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
@@ -139,4 +139,48 @@ it('a device that keeps nothing: the edit goes all the same', async () => {
   full.mockRestore()
   expect(server[0].price_uzs).toBe(800)
   expect(first.said()).toEqual([800, 'divan', []])
+})
+
+// N-2 of the recheck of PR #721: the newer price counted as older than the one before it, and went without a word.
+describe('the clock is put back between two edits', () => {
+  const twoHoursAhead = () => { const now = Date.now.bind(Date), ahead = vi.spyOn(Date, 'now').mockImplementation(() => now() + 7_200_000); return () => ahead.mockRestore() }
+
+  it('and the page opened again: the second one goes', async () => {
+    const putRight = twoHoursAhead()
+    const before = await openTab()
+    await before.price(700)
+    before.close()
+    putRight()
+    const page = await openTab()
+    await page.price(900)
+    expect(patches).toEqual(['{"price_uzs":700}', '{"price_uzs":900}'])
+    await page.back()
+    expect([server[0].price_uzs, page.said()]).toEqual([900, [900, 'divan', []]])
+    await page.price(950)
+    expect([server[0].price_uzs, page.said()]).toEqual([950, [950, 'divan', []]])
+  })
+
+  it('made in two tabs, neither sent yet: the second one goes', async () => {
+    const putRight = twoHoursAhead()
+    const first = await openTab()
+    const second = await openTab()
+    offline = true
+    await first.price(700)
+    putRight()
+    await second.price(900)
+    offline = false
+    await first.back()
+    await second.back()
+    await first.back()
+    expect(patches).toEqual(['{"price_uzs":700}', '{"price_uzs":900}'])
+    expect([first.said(), second.said()]).toEqual([[900, 'divan', []], [900, 'divan', []]])
+  })
+
+  it('what is kept of the time is damaged: the edit goes', async () => {
+    const page = await openTab()
+    await page.price(700)
+    Object.keys(localStorage).filter((k) => k.includes('edit-clock')).forEach((k) => localStorage.setItem(k, 'x'))
+    await page.price(900)
+    expect([server[0].price_uzs, page.said()]).toEqual([900, [900, 'divan', []]])
+  })
 })

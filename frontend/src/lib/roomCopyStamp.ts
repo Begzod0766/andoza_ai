@@ -9,6 +9,7 @@
  * Such a save says nothing about the new copy.
  */
 import type { LeftOut } from '@/lib/draftPictures'
+import type { Sent } from '@/lib/roomDraft'
 
 interface Copy {
   id: string
@@ -19,6 +20,8 @@ interface Copy {
   restored?: boolean
   /** They were put back without these, with no copy of the server's at hand. */
   missing?: LeftOut
+  /** The saves of it that had no answer: the server may have one of them. */
+  sent?: Sent[]
 }
 let last: Copy | null = null
 /** Answers may come out of order: a copy is never taken back to an earlier save. */
@@ -40,6 +43,9 @@ export interface RoomCopyStamp {
   readonly missing: LeftOut | undefined
   /** Those are in the store too now. */
   found(): void
+  /** Saves of the copy that had no answer, for a draft kept later (lib/roomDraft): the wizard's, or the studio's with
+   *  nothing edited yet. */
+  sent: Sent[]
 }
 
 export function roomCopyStamp(roomId: string | undefined): RoomCopyStamp {
@@ -59,10 +65,13 @@ export function roomCopyStamp(roomId: string | undefined): RoomCopyStamp {
       if (!at || !copy || !(copy === mine || copy.restored || copy.at === over)) return
       copy.at = later(copy.at, at)
       copy.saves += 1
+      copy.sent = undefined
     },
     restore(at, missing) { take(at, true, missing) },
     get missing() { return held()?.missing },
     found() { const copy = held(); if (copy) copy.missing = undefined },
+    get sent() { return held()?.sent ?? [] },
+    set sent(sent) { const copy = held(); if (copy) copy.sent = sent },
   }
 }
 

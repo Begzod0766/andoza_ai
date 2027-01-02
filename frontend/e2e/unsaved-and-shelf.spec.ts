@@ -61,6 +61,11 @@ const cutOff = (page: Page) =>
 async function setCeiling(page: Page, mm: number) {
   await more(page).click();
   await page.getByRole("button", { name: "O'lcham, eshik va derazalar" }).click();
+  await typeCeiling(page, mm);
+}
+
+/** In the sheet of the room's sizes, open already. */
+async function typeCeiling(page: Page, mm: number) {
   await page.getByRole("button", { name: /^Shift balandligini tahrirlash/ }).click();
   const field = page.getByRole("textbox", { name: "Shift balandligi" });
   await field.fill(String(mm));
@@ -169,6 +174,40 @@ for (const [how, title, words] of [
     await expect(offer(again).getByRole("button")).toHaveText(["Serverdagi nusxani qoldirish", "Tiklash"]);
     await again.getByRole("button", { name: "Tiklash", exact: true }).click();
     await expect.poll(() => ceilingOnServer(api), { timeout: 30_000 }).toBe(3.21);
+    await expect.poll(() => kept(again)).toEqual([]);
+  });
+}
+
+for (const [when, offline] of [["while the save before it is on its way", false], ["with no connection, the answer to the save before it lost", true]] as const) {
+  test(`an edit made ${when}, and the tab closed: with one device it is the one advised`, async ({ page, api, context }) => {
+    await signIn(page, api);
+    await page.goto("/studio/room-1");
+    await studioReady(page, api);
+    // the server has the save at once, and its answer never comes
+    await page.route("**/api/v1/rooms/room-1", async (route) => {
+      if (route.request().method() !== "PATCH") return route.fallback();
+      const { expected_updated_at: _, ...rest } = route.request().postDataJSON();
+      Object.assign(api.rooms[0], rest, { updated_at: new Date().toISOString() });
+      if (offline) await route.abort("connectionreset");
+    }, { times: 1 });
+    await setCeiling(page, 2900);
+    await expect.poll(() => ceilingOnServer(api), { timeout: 30_000 }).toBe(2.9);
+    if (offline) { await cutOff(page); await context.setOffline(true); }
+    await typeCeiling(page, 2950);
+    await expect.poll(() => kept(page)).toEqual([2950]);
+    if (offline) await page.waitForTimeout(3000); // the autosave has tried
+    const again = await openTab(context, api);
+    await page.close();
+    await context.setOffline(false);
+    expect(ceilingOnServer(api)).toBe(2.9);
+
+    await again.goto("/studio/room-1");
+    await expect(offer(again)).toBeVisible({ timeout: 30_000 });
+    await expect(again.getByRole("heading", { name: "Saqlanmagan o'zgarishlar topildi" })).toBeVisible();
+    await expect(again.getByText(/serverga yetib bormagan\. Tiklaysizmi\?/)).toBeVisible();
+    await expect(offer(again).getByRole("button")).toHaveText(["Tiklash", "Serverdagi nusxani qoldirish"]);
+    await offer(again).getByRole("button").first().click();
+    await expect.poll(() => ceilingOnServer(api), { timeout: 30_000 }).toBe(2.95);
     await expect.poll(() => kept(again)).toEqual([]);
   });
 }

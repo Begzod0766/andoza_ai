@@ -21,6 +21,7 @@ const own = (over: Partial<UserFurnitureEntry> = {}): UserFurnitureEntry => ({
 /** What was asked of `/user-models/…`, in order. */
 let asked: string[]
 const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 10)) })
+const field = () => screen.getByTitle<HTMLInputElement>(/^Taxminiy narx/)
 const show = (entry: UserFurnitureEntry) => {
   useRoomStore.setState({ userFurniture: [entry], furniture: [], roomType: null, name: 'Xona' })
   render(<MemoryRouter><QueryClientProvider client={queryClient}><FeedbackProvider><MebelSection /></FeedbackProvider></QueryClientProvider></MemoryRouter>)
@@ -60,7 +61,7 @@ describe('removing one', () => {
 describe('an edit on its card', () => {
   it('goes to the server, and stays marked when it did not arrive', async () => {
     show(own({ serverId: 's1' }))
-    fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '5000' } })
+    fireEvent.change(field(), { target: { value: '5000' } })
     await settle()
     vi.mocked(fetch).mockRejectedValue(new TypeError('Failed to fetch'))
     fireEvent.change(screen.getByDisplayValue('Stol'), { target: { value: 'shkaf' } })
@@ -71,21 +72,43 @@ describe('an edit on its card', () => {
   })
 })
 
-// The server takes whole so'm only, and refused the rest (M-2 of the check of PR #721).
-it('a price typed with a fraction is a whole number', async () => {
-  show(own({ serverId: 's1' }))
-  fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '12.5' } })
-  await settle()
-  expect(asked).toEqual(['PATCH s1 {"price_uzs":13}'])
-  expect(useRoomStore.getState().userFurniture[0].priceUzs).toBe(13)
-  fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '' } })
-  expect(useRoomStore.getState().userFurniture[0].priceUzs).toBe(0)
+// The server takes whole so'm only, and refused the rest (M-2 of the check of PR #721). Rounded at every key, with the
+// field showing that at once, "12,50" was 130 and "1,500,000" was 200 (N-3 of its recheck).
+describe('a price typed by hand', () => {
+  const price = () => useRoomStore.getState().userFurniture[0].priceUzs
+  /** A key at a time, after what the field shows by then. */
+  const type = (text: string) => {
+    fireEvent.focus(field())
+    fireEvent.change(field(), { target: { value: '' } })
+    for (const key of text) fireEvent.change(field(), { target: { value: field().value + key } })
+  }
+
+  it.each([
+    ['1500000', 1_500_000], ['12.50', 13], ['12,50', 13], ['12.4', 12], ['12.', 12], ['1,500,000', 1_500_000], ['1.500.000', 1_500_000], ['1 500 000', 1_500_000],
+    ['1,500.50', 1501], ['-500', 500], ['0', 0], ['', 0],
+  ])('"%s" stays as it is typed, goes as whole so\'m, and is shown so once the field is left', async (typed, sum) => {
+    show(own({ serverId: 's1' }))
+    type(typed)
+    expect([field().value, price()]).toEqual([typed, sum])
+    fireEvent.blur(field())
+    expect(field().value).toBe(String(sum))
+    await settle()
+    expect(asked.at(-1)).toBe(`PATCH s1 {"price_uzs":${sum}}`)
+  })
+
+  it('a key that does not change the sum sends nothing', async () => {
+    show(own({ serverId: 's1', priceUzs: 12 }))
+    fireEvent.change(field(), { target: { value: '12.' } })
+    fireEvent.change(field(), { target: { value: '12.4' } })
+    await settle()
+    expect([asked, useRoomStore.getState().userFurniture[0].unsent]).toEqual([[], undefined])
+  })
 })
 
 describe('the price of a part taken off another model', () => {
   it('stays on this device', async () => {
     show(own({ part: true, serverId: 's1' }))
-    fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '5000' } })
+    fireEvent.change(field(), { target: { value: '5000' } })
     await settle()
     expect(useRoomStore.getState().userFurniture[0].priceUzs).toBe(5000)
     expect(asked).toEqual([])
