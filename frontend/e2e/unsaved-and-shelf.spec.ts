@@ -130,7 +130,8 @@ test("an edit that never reached the server is offered after another device save
   Object.assign(api.rooms[0], { name: "Yangi nom", updated_at: new Date(Date.now() + 60_000).toISOString() });
   await again.goto("/studio/room-1");
   await expect(offer(again)).toBeVisible({ timeout: 30_000 });
-  await expect(again.getByText(/Serverdagi nusxa undan keyin/)).toBeVisible();
+  await expect(again.getByText(/serverga yetib bormagan\. Serverdagi nusxa esa shu orada yangilangan/)).toBeVisible();
+  await expect(offer(again).getByRole("button")).toHaveText(["Serverdagi nusxani qoldirish", "Tiklash"]);
   await again.getByRole("button", { name: "Tiklash", exact: true }).click();
   await expect.poll(() => ceilingOnServer(api), { timeout: 30_000 }).toBe(3.21);
   await expect.poll(() => kept(again)).toEqual([]);

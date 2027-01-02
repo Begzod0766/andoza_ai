@@ -40,6 +40,8 @@ export interface RoomDraft {
   editedAt: number
   /** A save of it was refused (409), and the person has not picked a copy yet. */
   conflict?: boolean
+  /** A save of it was sent, and no answer came (the page was closing, the connection broke): the server may have it. */
+  sent?: boolean
   /** For opening it with no server copy at hand (offline). */
   apartmentId?: string | null
   roomType?: string | null
@@ -94,17 +96,18 @@ function draftsOfOthers(userId: string, roomId: string): RoomDraft[] {
 /** Keeps the room's edits. False when the device would not take them (storage full, private mode). */
 export function writeRoomDraft(
   userId: string, roomId: string, baseUpdatedAt: string | null, payload: RoomDraftPayload,
-  { editedAt = Date.now(), conflict, apartmentId, roomType }: {
-    editedAt?: number; conflict?: boolean; apartmentId?: string | null; roomType?: string | null
+  { editedAt = Date.now(), conflict, sent, apartmentId, roomType }: {
+    editedAt?: number; conflict?: boolean; sent?: boolean; apartmentId?: string | null; roomType?: string | null
   } = {},
 ): boolean {
   const ls = storage()
   if (!ls) return false
   showTabOpen()
-  const prev = conflict === undefined ? readRoomDraft(userId, roomId) : null
+  const prev = conflict === undefined || sent === undefined ? readRoomDraft(userId, roomId) : null
   const draft: RoomDraft = {
     v: 1, userId, roomId, writer: thisTab, isDirty: true, baseUpdatedAt, editedAt, payload,
     ...((conflict ?? prev?.conflict) ? { conflict: true } : {}),
+    ...((sent ?? prev?.sent) ? { sent: true } : {}),
     ...(apartmentId !== undefined ? { apartmentId } : {}),
     ...(roomType !== undefined ? { roomType } : {}),
   }
@@ -116,10 +119,12 @@ export function writeRoomDraft(
   }
 }
 
-/** A save of the kept edits was refused (409). */
-export function markRoomDraftConflict(userId: string | null | undefined, roomId: string | null | undefined): void {
+/** What became of a save of the kept edits: refused (409), or sent and not answered. */
+export function markRoomDraft(
+  userId: string | null | undefined, roomId: string | null | undefined, marks: Pick<RoomDraft, 'conflict' | 'sent'>,
+): void {
   const d = readRoomDraft(userId, roomId)
-  if (d) writeRoomDraft(d.userId, d.roomId, d.baseUpdatedAt, d.payload, { ...d, conflict: true })
+  if (d) writeRoomDraft(d.userId, d.roomId, d.baseUpdatedAt, d.payload, { ...d, ...marks })
 }
 
 /**
@@ -133,7 +138,7 @@ export function clearRoomDraft(
   if (!ls || !userId || !roomId) return
   const d = readRoomDraft(userId, roomId)
   if (d && d.editedAt > upTo) {
-    if (savedAt) writeRoomDraft(userId, roomId, savedAt, d.payload, d)
+    if (savedAt) writeRoomDraft(userId, roomId, savedAt, d.payload, { ...d, sent: false })
     return
   }
   try { ls.removeItem(roomDraftKey(userId, roomId)) } catch { /* nothing to do */ }
@@ -269,4 +274,16 @@ export function shouldOfferDraft(draft: RoomDraft | null, server: ServerRoom | n
     // A product picked for a wall or the floor may be there alone. None picked is none, however it is written.
     && (surfaces === undefined || server.surfaces === undefined || sameJson(surfaces ?? {}, server.surfaces ?? {}))
   return !same
+}
+
+/**
+ * What is known of a draft asked about, for a room opened on the server's `copy` (null: it could not be read).
+ * `changed`: that is not the copy the edits were made on any more, and restoring goes over what was saved since. Told
+ * by the copy's own stamp: the clocks of two machines say nothing of it. `maybeSaved`: what was saved since may hold
+ * the edits too. Not with that copy still there: a save of them would have moved its stamp.
+ */
+export function draftStanding(d: RoomDraft, copy: ServerRoom | null | undefined): { changed: boolean; maybeSaved: boolean } {
+  const changed = !!d.conflict || (!!copy && copy.updated_at !== d.baseUpdatedAt)
+  // One with no writer is from before this was noted.
+  return { changed, maybeSaved: (changed || !copy) && (!!d.sent || !d.writer) }
 }

@@ -706,8 +706,11 @@
       "konflikt_meniki": "Mening nusxamni saqlash (ustiga yozish)",
       "konflikt_xato": "Serverga ulanib bo'lmadi. Qayta urinib ko'ring.",
       "qoralama_sarlavha": "Saqlanmagan o'zgarishlar topildi",
-      "qoralama_matn": "Bu qurilmada {{time}} dagi o'zgarishlar serverga yetib bormagan. Tiklaysizmi?",
-      "qoralama_yangiroq": "Serverdagi nusxa undan keyin, {{time}} da saqlangan: tiklasangiz, uning ustiga yoziladi.",
+      "qoralama_sarlavha_balki": "Bu qurilmada o'zgarishlar topildi",
+      "qoralama_bormagan": "Bu qurilmada {{time}} dagi o'zgarishlar serverga yetib bormagan.",
+      "qoralama_balki": "Bu qurilmada {{time}} dagi o'zgarishlar bor, ular serverga yetib borgan bo'lishi ham mumkin.",
+      "qoralama_savol": "Tiklaysizmi?",
+      "qoralama_yangilangan": "Serverdagi nusxa esa shu orada yangilangan: tiklasangiz, u o'chib ketadi, o'rniga shu qurilmadagisi yoziladi.",
       "qoralama_tiklash": "Tiklash",
       "qoralama_tashlash": "Serverdagi nusxani qoldirish"
     },

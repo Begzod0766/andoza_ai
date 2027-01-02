@@ -706,8 +706,11 @@
       "konflikt_meniki": "Save my copy (overwrite)",
       "konflikt_xato": "Couldn't reach the server. Try again.",
       "qoralama_sarlavha": "Unsaved changes found",
-      "qoralama_matn": "This device has changes from {{time}} that never reached the server. Restore them?",
-      "qoralama_yangiroq": "The server copy was saved later, at {{time}}: restoring will replace it.",
+      "qoralama_sarlavha_balki": "Changes found on this device",
+      "qoralama_bormagan": "This device has changes from {{time}} that never reached the server.",
+      "qoralama_balki": "This device has changes from {{time}}; the server may already have them.",
+      "qoralama_savol": "Restore them?",
+      "qoralama_yangilangan": "The server copy has been updated since: if you restore, it is lost and this device's copy takes its place.",
       "qoralama_tiklash": "Restore",
       "qoralama_tashlash": "Keep the server copy"
     },

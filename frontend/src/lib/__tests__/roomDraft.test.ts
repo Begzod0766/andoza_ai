@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import {
-  claimRoomDrafts, clearAllRoomDrafts, clearRoomDraft, readRoomDraft, roomDraftKey,
+  claimRoomDrafts, clearAllRoomDrafts, clearRoomDraft, draftStanding, markRoomDraft, readRoomDraft, roomDraftKey,
   shouldOfferDraft, writeRoomDraft, ROOM_DRAFT_PREFIX,
 } from '@/lib/roomDraft'
 import { DEFAULT_DESIGN_STATE, persistableDesignState } from '@/store/roomStore'
@@ -122,5 +122,53 @@ describe('shouldOfferDraft', () => {
   it('nothing to offer without a draft or a server copy', () => {
     expect(shouldOfferDraft(null, { updated_at: T0 })).toBe(false)
     expect(shouldOfferDraft({ ...base, baseUpdatedAt: T0, editedAt: 0 }, null)).toBe(false)
+  })
+})
+
+// D-1 and D-4 of the check of PR #721: what the question says of the two copies, and which one it advises.
+describe('draftStanding', () => {
+  const T1 = '2026-12-20T09:59:00.000000+00:00'
+  const draft = { v: 1 as const, userId: 'u1', roomId: 'r1', writer: 'tab', isDirty: true as const, payload: PAYLOAD, baseUpdatedAt: T0, editedAt: 0 }
+
+  it.each([['long before', -1e9], ['long after', 1e9]])("the server's copy is the one edited: not changed, and it has none of this (its clock %s this one)", (_, ms) => {
+    for (const sent of [undefined, true]) {
+      expect(draftStanding({ ...draft, sent, editedAt: Date.parse(T0) + ms }, { updated_at: T0 })).toEqual({ changed: false, maybeSaved: false })
+    }
+  })
+
+  it.each([['before', 1e9], ['after', -1e9]])('another one: changed, were it saved %s the edit by the clocks', (_, ms) => {
+    const d = { ...draft, editedAt: Date.parse(T1) + ms }
+    expect(draftStanding(d, { updated_at: T1 })).toEqual({ changed: true, maybeSaved: false })
+    expect(draftStanding({ ...d, sent: true }, { updated_at: T1 })).toEqual({ changed: true, maybeSaved: true })
+  })
+
+  it('no copy to compare with (offline): changed only if a save was refused', () => {
+    expect(draftStanding(draft, null)).toEqual({ changed: false, maybeSaved: false })
+    expect(draftStanding({ ...draft, sent: true }, null)).toEqual({ changed: false, maybeSaved: true })
+    expect(draftStanding({ ...draft, conflict: true }, null)).toEqual({ changed: true, maybeSaved: false })
+  })
+
+  it('kept before it was noted whether a save was sent: it may have been', () => {
+    expect(draftStanding({ ...draft, writer: undefined }, { updated_at: T1 })).toEqual({ changed: true, maybeSaved: true })
+  })
+})
+
+describe('the note that a save was sent', () => {
+  it('stays across later edits, until it is answered', () => {
+    writeRoomDraft('u1', 'r1', T0, PAYLOAD, { sent: true })
+    writeRoomDraft('u1', 'r1', T0, { ...PAYLOAD, name: 'B' })
+    expect(readRoomDraft('u1', 'r1')?.sent).toBe(true)
+    markRoomDraft('u1', 'r1', { conflict: true })
+    expect(readRoomDraft('u1', 'r1')).toMatchObject({ sent: true, conflict: true, payload: { name: 'B' } })
+    markRoomDraft('u1', 'r1', { sent: false })
+    expect(readRoomDraft('u1', 'r1')?.sent).toBeUndefined()
+  })
+
+  it('goes with a confirmed save: an edit made after it was sent has not been sent', () => {
+    const t = Date.parse(T0)
+    writeRoomDraft('u1', 'r1', T0, PAYLOAD, { editedAt: t + 2000, sent: true })
+    clearRoomDraft('u1', 'r1', t + 1000, '2026-12-20T10:00:01Z')
+    expect(readRoomDraft('u1', 'r1')).toMatchObject({ baseUpdatedAt: '2026-12-20T10:00:01Z' })
+    expect(readRoomDraft('u1', 'r1')?.sent).toBeUndefined()
   })
 })

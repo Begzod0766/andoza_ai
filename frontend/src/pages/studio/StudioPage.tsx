@@ -15,7 +15,7 @@ import { useNoPageZoom } from "@/hooks/useNoPageZoom";
 import { ApiError } from "@/lib/api/client";
 import { RoomChangedError } from "@/lib/api/rooms";
 import {
-  clearRoomDraft, dropRoomDraft, dropSavedDrafts, isRoomDraftKept, lastRoomEditAt, markRoomDraftConflict,
+  clearRoomDraft, dropRoomDraft, dropSavedDrafts, isRoomDraftKept, lastRoomEditAt, markRoomDraft,
   offerLeftDraft, offerRoomDraft, readRoomDraft, takeRoomDraft, writeRoomDraft,
   type RoomDraft, type RoomDraftPayload, type ServerRoom,
 } from "@/lib/roomDraft";
@@ -340,11 +340,12 @@ export default function StudioPage() {
     if (roomId && !useRoomStore.getState().isDirty && (draftOffer?.roomId === roomId || readRoomDraft(currentUserId(), roomId))) return true;
     setSaveStatus('saving');
     const startedSaves = loadedAtRef.saves;
+    /** A save before this one had no answer: the edits kept may be on the server whatever becomes of this one. */
+    const unsure = !!readRoomDraft(currentUserId(), roomId)?.sent;
     try {
       const s = useRoomStore.getState();
       const payload = savePayload(s);
       const { geometry: geometryPayload, state: stateBlob } = payload;
-      const startedEditAt = lastEditAtRef.current;
 
       // Try to update existing DB room first
       if (roomId && roomId !== "local") {
@@ -354,6 +355,9 @@ export default function StudioPage() {
           const expected = loadedAtRef.current;
           if (!expected) throw new RoomChangedError();
           const base = queryClient.getQueryData<Room>(["room", roomId]);
+          // Noted first: a page that is closing hears no answer (lib/roomDraft `sent`).
+          keepDraft({ sent: unsure || navigator.onLine });
+          const startedEditAt = lastEditAtRef.current;
           // Rebase only when the query cache still has the exact version edited.
           const saved = base?.updated_at === expected && base.id === roomId
             ? await saveRoomDesign(base, payload, leavingRef.current)
@@ -382,7 +386,7 @@ export default function StudioPage() {
           if (roomContentChanged(s, useRoomStore.getState())) {
             // Edited while this save was on its way: still unsaved, and the autosave has it queued.
             // The device keeps it, on the copy this save made, until that next save is confirmed.
-            keepDraftRef.current();
+            keepDraftRef.current({ sent: false });
             setSaveStatus('saving');
             return true;
           }
@@ -433,6 +437,8 @@ export default function StudioPage() {
       setTimeout(savedToIdle, 2500);
       return true;
     } catch (err) {
+      // An answer, if not the one hoped for: this save did not arrive.
+      if (err instanceof RoomChangedError || (err instanceof ApiError && err.status < 500)) markRoomDraft(currentUserId(), roomId, { sent: unsure });
       if (err instanceof RoomChangedError) {
         // Not somebody else's change, if this very copy was saved meanwhile by the page left a moment ago: over that, then.
         if (here()) await saveSettled(`room:${roomId}`);
@@ -441,7 +447,7 @@ export default function StudioPage() {
         // again by itself: the edits stay in the store and on the device until the person picks.
         if (!here()) {
           // Another room is open by now: the edits are on the device, offered back in their own room.
-          markRoomDraftConflict(currentUserId(), roomId);
+          markRoomDraft(currentUserId(), roomId, { conflict: true });
           return true;
         }
         conflictRef.current = roomId ?? null;
@@ -459,7 +465,7 @@ export default function StudioPage() {
   }
 
   /** Keeps the store's unsaved edits of this room on the device (lib/roomDraft), per account. */
-  function keepDraft(opts: { conflict?: boolean } = {}) {
+  function keepDraft(opts: Pick<RoomDraft, 'conflict' | 'sent'> = {}) {
     const uid = currentUserId();
     const s = useRoomStore.getState();
     if (!uid || !roomId || s.roomId !== roomId || !s.isDirty || deletedRef.current.has(roomId)) return;
@@ -468,7 +474,7 @@ export default function StudioPage() {
       uid, roomId, loadedAtRef.current,
       // Oversized inline pictures are left out, as the store's own copy does (persistableDesignState).
       { ...p, state: { ...p.state, designState: persistableDesignState(s.designState) } },
-      { editedAt: lastEditAtRef.current || Date.now(), apartmentId: s.apartmentId, roomType: s.roomType, ...opts },
+      { editedAt: lastEditAtRef.current ||= Date.now(), apartmentId: s.apartmentId, roomType: s.roomType, ...opts },
     );
   }
   const keepDraftRef = useRef(keepDraft);
@@ -872,7 +878,7 @@ export default function StudioPage() {
     return (
       <div className="flex flex-col items-center justify-center min-h-screen bg-paper gap-4">
         {draftOffer?.roomId === roomId && <RoomSyncDialogs conflict={false} busy={false}
-          onOpenTheirs={() => {}} onKeepMine={() => {}} draftAt={draftOffer.editedAt}
+          onOpenTheirs={() => {}} onKeepMine={() => {}} draft={draftOffer} server={apiRoom as ServerRoom | undefined}
           onRestoreDraft={restoreDraft} onDiscardDraft={discardDraft} />}
         <header className="text-ink text-lg">
           {error ? <p role="alert">{loadMessage}</p> : <p role="status">{t("common.yuklanmoqda")}</p>}
@@ -1124,8 +1130,8 @@ export default function StudioPage() {
         busy={conflictBusy}
         onOpenTheirs={() => void openTheirCopy()}
         onKeepMine={keepMyCopy}
-        draftAt={draftOffer && draftOffer.roomId === roomId ? draftOffer.editedAt : null}
-        serverAt={apiRoom?.updated_at ? Date.parse(apiRoom.updated_at) : null}
+        draft={draftOffer && draftOffer.roomId === roomId ? draftOffer : null}
+        server={apiRoom as ServerRoom | undefined}
         onRestoreDraft={restoreDraft}
         onDiscardDraft={discardDraft}
       />

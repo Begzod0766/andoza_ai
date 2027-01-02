@@ -60,7 +60,7 @@ describe('a tab clears only what it wrote itself', () => {
     const b = await openTab()
     a.writeRoomDraft('u1', 'r1', T0, ceiling(3170))
     b.writeRoomDraft('u1', 'r1', T0, ceiling(2860))
-    b.markRoomDraftConflict('u1', 'r1')
+    b.markRoomDraft('u1', 'r1', { conflict: true })
     expect([a, b].map((t) => !!t.readRoomDraft('u1', 'r1')?.conflict)).toEqual([false, true])
   })
 })
