@@ -32,3 +32,4 @@ class PublicRoomOut(BaseModel):
     geometry: dict | None
     surfaces: dict | None
     state: dict | None
+    hidden_furniture: bool = False

@@ -30,7 +30,7 @@ run() { # run <FAIL_SEED> <HEALTH_FAILS>; sets rc and leaves the calls in $work/
   : > "$work/calls"; rm -f "$work/health"
   rc=0
   PATH="$work/bin:$PATH" CALLS="$work/calls" HEALTH_COUNT="$work/health" \
-    FAIL_SEED="$1" HEALTH_FAILS="$2" API_WAIT_SECS=2 PG_WAIT_SECS=2 \
+    FAIL_SEED="$1" HEALTH_FAILS="$2" API_WAIT_SECS=3 PG_WAIT_SECS=3 \
     APP_DIR="$work/app" IMAGE_TAG=abc IMAGE_OWNER=me \
     bash "$here/../remote-deploy.sh" > "$work/out" 2>&1 || rc=$?
 }

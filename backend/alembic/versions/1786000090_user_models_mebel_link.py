@@ -24,6 +24,9 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    # A tombstone has no file. Older versions require every listed model to
+    # have one, so remove only these vacant slots before dropping the flag.
+    op.execute("DELETE FROM user_models WHERE is_empty IS TRUE")
     op.drop_index("uq_user_models_mebel_part", table_name="user_models")
     op.drop_constraint("ck_user_models_mebel_part", "user_models", type_="check")
     op.drop_constraint("fk_user_models_mebel_project", "user_models", type_="foreignkey")

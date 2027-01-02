@@ -289,6 +289,7 @@ class TestPublicRoomEndpoint:
         assert state["furniture"] == [sofa, couch, {**sofa, "furniture_id": shop.upper()}]
         for secret in ("unitPriceUzs", "Mening oshxonam", "7300000", "4200000", str(private)):
             assert secret not in text and secret.upper() not in text
+        assert '"hidden_furniture":true' in text.replace(" ", "")
         assert room.state == {"furniture": before}  # the room itself keeps them
         assert len(asked) == 2
         assert "FROM furniture" in str(asked[1]) and "is_active" not in str(asked[1]).split("WHERE")[1]
@@ -379,3 +380,17 @@ class TestPublicRoomEndpoint:
             response = client.get(f"/api/v1/public/rooms/{room.share_token}")
 
         assert response.status_code == 429
+
+
+def test_private_kitchen_does_not_leave_a_sink_or_built_in_dishwasher():
+    from types import SimpleNamespace
+    from app.services.shared_kitchen import visible_fixtures
+    geometry = {"walls": [{"id": k, "length": n} for k, n in zip("ABCD", (4, 3, 4, 3))]}
+    kitchen = {"furniture_id": "made", "name": "Oshxona garnituri", "x": 0, "y": -1200}
+    model = SimpleNamespace(mebel_part="floor", has_base=True, size_w_m=1.8, size_d_m=0.6, is_empty=False)
+    fixtures = [{"wallId": "A", "positionMm": 2000, "kind": k} for k in ("kitchen_sink", "dishwasher", "washer")]
+    fixtures.append({"wallId": "A", "positionMm": 3600, "kind": "kitchen_sink"})
+    for rows in ({}, {"made": model}):
+        assert visible_fixtures(fixtures, geometry, [kitchen], rows) == fixtures[2:]
+    model.mebel_part = "wall"
+    assert visible_fixtures(fixtures, geometry, [kitchen], {"made": model}) == fixtures

@@ -224,12 +224,18 @@ class TestUpdate:
         assert body["price_uzs"] == 900000
         assert body["name"] == "divan.glb"  # untouched
 
-    @patch("app.routers.user_models.delete_file", new_callable=AsyncMock)
+    @patch("app.routers.admin_catalog.delete_file", new_callable=AsyncMock)
     def test_the_compressed_copy_goes_with_the_model(self, delete_mock, client):
         user = _user()
         model = _model(user_id=user.id, opt_key="models/u/a.opt.glb")
-        _as(user, _db(_Result(one=model)))
+        import asyncio
+        from app.database import _run_after_commit_hooks
+        db = _db(_Result(one=model))
+        db.info = {}
+        _as(user, db)
         assert client.delete(f"/api/v1/user-models/{model.id}").status_code == 204
+        delete_mock.assert_not_awaited()
+        asyncio.run(_run_after_commit_hooks(db))
         assert "models/u/a.opt.glb" in {c.args[0] for c in delete_mock.await_args_list}
 
     def test_missing_model_is_404(self, client):
@@ -239,15 +245,24 @@ class TestUpdate:
 
 
 class TestDelete:
-    @patch("app.routers.user_models.delete_file", new_callable=AsyncMock)
-    def test_delete_removes_row_and_files(self, delete_mock, client):
+    @patch("app.routers.admin_catalog.delete_file", new_callable=AsyncMock)
+    def test_delete_removes_row_and_files(self, delete_mock, client, monkeypatch):
         user = _user()
-        model = _model(user_id=user.id, thumb_key="models/u/a.jpg")
+        import asyncio
+        from app.database import _run_after_commit_hooks
+        from app.config import settings
+        model = _model(user_id=user.id, thumb_key="https://store.test/test-bucket/models/u/a.jpg")
         db = _db(_Result(one=model))
+        db.info = {}
+        monkeypatch.setattr(settings, "S3_ENDPOINT_URL", "https://store.test")
+        monkeypatch.setattr(settings, "S3_BUCKET", "test-bucket")
         _as(user, db)
         response = client.delete(f"/api/v1/user-models/{model.id}")
         assert response.status_code == 204
         db.delete.assert_awaited_once_with(model)
+        delete_mock.assert_not_awaited()
+        asyncio.run(_run_after_commit_hooks(db))
+        assert "models/u/a.jpg" in {c.args[0] for c in delete_mock.await_args_list}
         assert delete_mock.await_count == 2  # GLB + thumbnail
 
     def test_missing_model_is_404(self, client):
@@ -284,7 +299,7 @@ class TestMadePiece:
         row_id, project_id = row.id, row.mebel_project_id
         db = _db(_Result(one=row))
         _as(user, db)
-        with patch("app.routers.user_models.delete_file", new_callable=AsyncMock) as at_once, \
+        with patch("app.routers.admin_catalog.delete_file", new_callable=AsyncMock) as at_once, \
                 patch("app.routers.admin_catalog._delete_files_after_commit") as queued:
             assert client.delete(f"/api/v1/user-models/{row.id}").status_code == 204
         db.delete.assert_not_awaited()

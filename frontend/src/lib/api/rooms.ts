@@ -499,6 +499,7 @@ export async function revokeShareLink(roomId: string): Promise<void> {
  * reference, just enough to render the 3D view (see SharedRoomPage).
  */
 export interface PublicRoom {
+  hidden_furniture?: boolean;
   room_type?: RoomType | null;
   name: string;
   ceiling_h: number | null;

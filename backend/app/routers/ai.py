@@ -521,9 +521,10 @@ async def ai_build(
 
     async def estimate_fn(draft: RoomDraft) -> dict:
         """Apply draft to room copy, run compute_estimate, return serialisable dict."""
-        import dataclasses, copy
+        import dataclasses
+        from app.services.room_finishes import estimate_room_snapshot
 
-        patched_room = copy.copy(room)
+        patched_room = estimate_room_snapshot(room)
 
         # Apply geometry patches
         if draft.ceiling_h is not None:

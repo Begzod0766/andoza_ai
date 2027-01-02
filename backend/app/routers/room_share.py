@@ -48,6 +48,7 @@ from sqlalchemy import select
 from app.api.v1.deps import CurrentUser, DbSession
 from app.core.cache import get_redis
 from app.models.furniture import Furniture
+from app.services.shared_kitchen import omit_built_ins
 from app.models.room import Room
 from app.routers.auth import _enforce_rate_limit, _get_client_ip
 from app.schemas.room_share import PublicRoomOut, ShareLinkOut
@@ -248,11 +249,24 @@ async def get_public_room(
         # never valid.
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Havola topilmadi")
 
+    shop_ids = await _shop_ids(db, room.state)
+    items = (room.state or {}).get("furniture")
+    # Signal an incomplete view without exposing private identifiers or prices.
+    hidden = [
+        item for item in items
+        if isinstance(item, dict) and isinstance(item.get("furniture_id"), str)
+        and not (item.get("owned") is True and (item.get("removed") or item.get("replacedBy")))
+        and not _is_built_in(item) and _row_id(item) not in shop_ids
+    ] if isinstance(items, list) else []
+    visible = _public_state(room.state, shop_ids)
+    if hidden:
+        await omit_built_ins(db, room, visible, hidden)
     return PublicRoomOut(
+        hidden_furniture=bool(hidden),
         name=room.name,
         room_type=room.room_type,
         ceiling_h=float(room.ceiling_h) if room.ceiling_h is not None else None,
         geometry=room.geometry,
         surfaces=room.surfaces,
-        state=_public_state(room.state, await _shop_ids(db, room.state)),
+        state=visible,
     )

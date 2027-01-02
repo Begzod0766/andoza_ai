@@ -266,7 +266,7 @@ export default function SharedRoomPage() {
 
         <div className="pointer-events-none absolute inset-x-0 bottom-3 z-10 flex justify-center px-3 sm:bottom-4">
           <span className="rounded-full border border-line bg-card/90 px-4 py-1.5 text-[11px] font-semibold text-ink-muted shadow-panel backdrop-blur-xl">
-            {failedModel || models.some(model => !model.url) ? t("share.partialModels") : t("share.credit")}
+            {data?.hidden_furniture || failedModel || models.some(model => !model.url) ? t("share.partialModels") : t("share.credit")}
           </span>
         </div>
       </main>

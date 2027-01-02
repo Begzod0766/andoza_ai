@@ -11,10 +11,10 @@ from sqlalchemy import select
 
 from app.i18n import translate_detail
 from app.api.v1.deps import CurrentUser, DbSession
-from app.core.storage import absolute_media_url, delete_file, upload_file
+from app.core.storage import absolute_media_url, upload_file
 from app.core.glb_extent import glb_extent_units
-from app.core.model_files import model_keys, served_key
-from app.services.made_furniture import empty_made_row
+from app.core.model_files import served_key
+from app.services.made_furniture import drop_files_after_commit, empty_made_row
 from app.services.model_optimize_queue import enqueue_optimize_after_commit
 from app.models.user_model import UserModel
 from app.schemas.user_model import UserModelOut, UserModelUpdate
@@ -308,11 +308,6 @@ async def delete_user_model(
         await db.flush()
         return
 
-    keys = model_keys(model.storage_key, model.opt_key) + ([model.thumb_key] if model.thumb_key else [])
+    drop_files_after_commit(db, model)
     await db.delete(model)
     await db.flush()
-    for key in keys:
-        try:
-            await delete_file(key)
-        except Exception as exc:  # the row is gone; a stray file is not worth a 500
-            logger.warning("user_model_file_delete_failed", key=key, error=str(exc))

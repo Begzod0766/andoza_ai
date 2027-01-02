@@ -26,6 +26,7 @@ def test_query_thresholds():
     assert "coalesce(users.last_seen_at, users.created_at)" in sql
     assert "2026-11-06" in sql and "2026-08-12" in sql   # NOW −14 d, −100 d
     assert "NOT (EXISTS" in sql and "rooms.deleted = false" in sql
+    assert "user_models.user_id" in sql and "draft_rooms.user_id" in sql
     assert "LIMIT 200" in sql
 
 
