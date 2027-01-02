@@ -117,22 +117,50 @@ test("two tabs on one room: a save of one leaves what the other has not saved, a
   await expect.poll(() => kept(other)).toEqual([]);
 });
 
-test("an edit that never reached the server is offered after another device saves the room later", async ({ page, api, context }) => {
+for (const [how, title, words] of [
+  ["made with no connection", "Saqlanmagan o'zgarishlar topildi", /serverga yetib bormagan\. Serverdagi nusxa esa shu orada yangilangan/],
+  ["whose save had no answer", "Bu qurilmada o'zgarishlar topildi", /yetib borgan bo'lishi ham mumkin\. Serverdagi nusxa esa shu orada yangilangan/],
+] as const) {
+  test(`an edit ${how} is offered after another device saves the room later`, async ({ page, api, context }) => {
+    await signIn(page, api);
+    await page.goto("/studio/room-1");
+    await studioReady(page, api);
+    await cutOff(page);
+    await context.setOffline(how === "made with no connection");
+    await setCeiling(page, 3210);
+    await expect.poll(() => kept(page)).toEqual([3210]);
+    await page.waitForTimeout(3000); // the autosave has tried
+    const again = await openTab(context, api);
+    await page.close();
+    await context.setOffline(false);
+
+    Object.assign(api.rooms[0], { name: "Yangi nom", updated_at: new Date(Date.now() + 60_000).toISOString() });
+    await again.goto("/studio/room-1");
+    await expect(offer(again)).toBeVisible({ timeout: 30_000 });
+    await expect(again.getByRole("heading", { name: title })).toBeVisible();
+    await expect(again.getByText(words)).toBeVisible();
+    await expect(offer(again).getByRole("button")).toHaveText(["Serverdagi nusxani qoldirish", "Tiklash"]);
+    await again.getByRole("button", { name: "Tiklash", exact: true }).click();
+    await expect.poll(() => ceilingOnServer(api), { timeout: 30_000 }).toBe(3.21);
+    await expect.poll(() => kept(again)).toEqual([]);
+  });
+}
+
+test("an edit not saved as the studio is left is offered in a second tab, the first one open still", async ({ page, api, context }) => {
   await signIn(page, api);
   await page.goto("/studio/room-1");
   await studioReady(page, api);
   await cutOff(page);
   await setCeiling(page, 3210);
   await expect.poll(() => kept(page)).toEqual([3210]);
-  const again = await openTab(context, api);
-  await page.close();
-
-  Object.assign(api.rooms[0], { name: "Yangi nom", updated_at: new Date(Date.now() + 60_000).toISOString() });
-  await again.goto("/studio/room-1");
-  await expect(offer(again)).toBeVisible({ timeout: 30_000 });
-  await expect(again.getByText(/serverga yetib bormagan\. Serverdagi nusxa esa shu orada yangilangan/)).toBeVisible();
-  await expect(offer(again).getByRole("button")).toHaveText(["Serverdagi nusxani qoldirish", "Tiklash"]);
-  await again.getByRole("button", { name: "Tiklash", exact: true }).click();
+  const other = await openTab(context, api);
+  await other.goto("/studio/room-1");
+  await studioReady(other, api);
+  await expect(offer(other)).toHaveCount(0); // the room is open in the first
+  await page.evaluate(() => { history.pushState(null, "", "/projects"); window.dispatchEvent(new PopStateEvent("popstate")); });
+  await expect(more(page)).toHaveCount(0);
+  await other.reload();
+  await expect(offer(other)).toBeVisible({ timeout: 30_000 });
+  await other.getByRole("button", { name: "Tiklash", exact: true }).click();
   await expect.poll(() => ceilingOnServer(api), { timeout: 30_000 }).toBe(3.21);
-  await expect.poll(() => kept(again)).toEqual([]);
 });
