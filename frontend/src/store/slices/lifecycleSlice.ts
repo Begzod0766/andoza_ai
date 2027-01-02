@@ -91,7 +91,7 @@ export const createLifecycleSlice: StateCreator<
       ...s.geometry,
       walls: s.geometry.walls.map(w => ({ ...w, elements: [] })),
     } : defaultGeometry());
-    set({
+    set((state) => ({
       ceilingHeight: s.ceilingHeight ?? 2700,
       geometry: cleanGeometry,
       wizardStep: s.wizardStep ?? 0,
@@ -112,10 +112,11 @@ export const createLifecycleSlice: StateCreator<
       washers: saneWashers(s.washers),
       plumbingRiser: saneRiser(s.plumbingRiser),
       lights: s.lights ?? [],
-      userFurniture: s.userFurniture ?? [],
+      // The user's own models are theirs, not this room's: only a shelf that is given replaces them.
+      userFurniture: s.userFurniture ?? state.userFurniture,
       layoutPos: s.layoutPos ?? null,
       isDirty: false,
-    })
+    }))
     // Same reasoning as loadRoom above — a bulk restore is the starting
     // point for this session, not a step the user should be able to
     // undo away from.
@@ -141,6 +142,8 @@ export const createLifecycleSlice: StateCreator<
       plumbingPrices: null,
       lights: [],
       userFurniture: [],
+      emptyMade: [],
+      shelfOwner: null,
       isDirty: false,
       wizardStep: 0,
       designState: DEFAULT_DESIGN_STATE,

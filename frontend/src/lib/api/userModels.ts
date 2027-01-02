@@ -1,4 +1,6 @@
 import { apiClient } from "./client";
+import { queryClient } from "@/lib/queryClient";
+import { USER_MODELS_KEY } from "@/lib/userShelf";
 
 // ---------- User-imported 3D models ----------
 //
@@ -24,10 +26,28 @@ export interface UserModelOut {
   content_type: string;
   size_bytes: number;
   created_at: string;
+  // A piece made in a /mebel project (PR #711). Optional, so the answer of an older server still reads.
+  /** Its project; null once that is deleted. */
+  mebel_project_id?: string | null;
+  /** Which half of it. Set = a made piece, whether or not the project is still there. */
+  mebel_part?: "floor" | "wall" | null;
+  /** Goes up whenever the file is replaced or the piece emptied. */
+  version?: number;
+  /** No file (`url` is ""): to be shown nowhere. */
+  is_empty?: boolean;
+  price_incomplete?: boolean;
+  /** Has floor cabinets, so a kitchen sink may stand in it. */
+  has_base?: boolean;
 }
 
+/** Models deleted from this page. The list may have been read just before and answered just after,
+ *  or be one kept from earlier: neither may put the model back on the shelf. A made piece is another
+ *  matter: deleting one only empties its row, which stays in the list and may be filled again. */
+const deleted = new Set<string>();
+const standing = (rows: UserModelOut[]) => rows.filter((m) => m.mebel_part || !deleted.has(m.id));
+
 export async function listUserModels(): Promise<UserModelOut[]> {
-  return apiClient<UserModelOut[]>("/user-models");
+  return standing(await apiClient<UserModelOut[]>("/user-models"));
 }
 
 /** Upload a converted GLB (with its rendered JPEG preview when there is one).
@@ -73,5 +93,7 @@ export async function updateUserModel(
 }
 
 export async function deleteUserModel(id: string): Promise<void> {
+  deleted.add(id);
+  queryClient.setQueriesData<UserModelOut[]>({ queryKey: USER_MODELS_KEY }, (rows) => rows && standing(rows));
   await apiClient<void>(`/user-models/${id}`, { method: "DELETE" });
 }

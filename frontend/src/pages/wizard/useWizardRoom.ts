@@ -8,6 +8,7 @@ import { clearRoomDraft, lastRoomEditAt, readRoomDraft, writeRoomDraft } from '@
 import { newerRoom } from '@/pages/studio/saveRoomDesign'
 import { useAuthStore } from '@/store/authStore'
 import { useRoomStore } from '@/store/roomStore'
+import { keepShelf } from '@/store/keepShelf'
 import type { RoomStore } from '@/store/roomStoreTypes'
 
 type Dimensions = Pick<UpdateRoomData, 'ceiling_h' | 'geometry'>
@@ -277,9 +278,7 @@ export function useWizardRoom() {
     /** "Yangi xona": another one begins here. */
     startOver() {
       ref.current.left()
-      const { resetRoom, userFurniture } = useRoomStore.getState()
-      resetRoom()
-      useRoomStore.setState({ userFurniture }) // the user's own models are of no one room
+      keepShelf(useRoomStore.getState().resetRoom)
       ref.current = wizardRoom(queryClient)
     },
   }
