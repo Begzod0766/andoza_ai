@@ -484,7 +484,7 @@ export function buildRenderPrompt(scene: PromptScene): string {
   const type = (isRoomType(scene.roomType) ? scene.roomType : null) ?? guessRoomType(scene.roomName ?? '')
   // A legacy room name can survive a complete redesign. Do not invite
   // bathroom fixtures into a furnished lounge, even if a basin remains.
-  const mixedUse = type === 'hammom' && scene.furniture.some(f => /divan|sofa|karavot|coffee table|jurnal stoli/i.test(f.name))
+  const mixedUse = type === 'hammom' && scene.furniture.some(f => !f.made && /divan|sofa|karavot|coffee table|jurnal stoli/i.test(f.name))
   const room = (!mixedUse && type && ROOM_WORDS[type]) || 'room'
 
   const pieces = scene.furniture.map(describePiece).filter((d): d is Described => !!d)

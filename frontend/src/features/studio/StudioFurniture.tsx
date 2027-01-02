@@ -1142,7 +1142,7 @@ export function DraggableFurnitureModels({
     // finger travels, so this still drags exactly as it did.
     holdBind({
       label: resolveDisplayInfo(item).name,
-      onDelete: () => onDelete(item.id),
+      onDelete: () => onDelete(item.id), pieceId: item.id,
     }).onPointerDown(e)
     if (selectedId !== item.id) {
       pickTap(e, () => { if (!wasHeld()) onSelectItem(item.id) })
@@ -1176,7 +1176,7 @@ export function DraggableFurnitureModels({
     // model does. It was the one way of grabbing a model that could not.
     holdBind({
       label: resolveDisplayInfo(item).name,
-      onDelete: () => onDelete(item.id),
+      onDelete: () => onDelete(item.id), pieceId: item.id,
     }).onPointerDown(e)
     activateDrag(item, e.clientX, e.clientY, e.pointerId)
   }

@@ -6,6 +6,7 @@ import type { RoomStore } from '../roomStoreTypes'
 import { roomFixturePoints } from '@/lib/plumbingPoints'
 import { track } from '@/lib/track'
 import { removeEntries } from '@/lib/ownedItems'
+import { shownFurniture } from '@/lib/shownFurniture'
 import { followTables, onFloor } from '@/lib/tabletop'
 import { nanoid } from 'nanoid'
 
@@ -180,10 +181,13 @@ export const createFurnitureSlice: StateCreator<
 
   setTabletop(id, table) {
     set(state => {
+      // Off an empty made piece it is still linked to, it is shown on the floor: that is where it comes back to.
+      const shown = shownFurniture(state).find(f => f.id === id)
       const furniture = state.furniture.map(f => {
         if (f.id !== id) return f
         if (!table) return onFloor(f)
-        return { ...f, tabletop: { id: table.id, x: f.x, y: f.y, rotation: f.rotation }, elevationMm: table.heightMm }
+        const { x, y, rotation } = shown ?? f
+        return { ...f, tabletop: { id: table.id, x, y, rotation }, elevationMm: table.heightMm }
       })
       return { isDirty: true, furniture: followTables(furniture) }
     })

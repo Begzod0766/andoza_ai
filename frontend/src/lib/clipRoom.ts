@@ -372,10 +372,12 @@ function insideKept(x: number, z: number, keep: Rect[]): { x: number; z: number 
 
 /** Furniture is placed in millimetres from the room's origin. */
 function moveFurniture(items: PlacedFurniture[], from: { x: number; z: number }, to: { x: number; z: number }, keep: Rect[]): PlacedFurniture[] {
-  return items.map((f) => {
-    const p = insideKept(from.x + f.x / 1000, from.z + f.y / 1000, keep)
-    return { ...f, x: Math.round((p.x - to.x) * 1000), y: Math.round((p.z - to.z) * 1000) }
-  })
+  const moved = (at: { x: number; y: number }) => {
+    const p = insideKept(from.x + at.x / 1000, from.z + at.y / 1000, keep)
+    return { x: Math.round((p.x - to.x) * 1000), y: Math.round((p.z - to.z) * 1000) }
+  }
+  // What stands on a table has a place of its own on the floor too, where it goes when it comes off.
+  return items.map((f) => ({ ...f, ...moved(f), ...(f.tabletop ? { tabletop: { ...f.tabletop, ...moved(f.tabletop) } } : {}) }))
 }
 
 /** Lights are placed from the room's left and back walls: origin − half the

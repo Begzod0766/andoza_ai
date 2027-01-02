@@ -1,6 +1,6 @@
 import i18n from '@/i18n'
 import { useRoomStore } from '@/store/roomStore'
-import { roomModel, overlaps } from '@/lib/aiDesignLayout'
+import { roomModel, overlaps, type Rect } from '@/lib/aiDesignLayout'
 import { FURNITURE_CATALOG } from '@/lib/furnitureCatalog'
 import { inferRole, isKitchenSet, placementRole, ROLE_GROUP } from '@/lib/furnitureRole'
 import { isHidden } from '@/lib/ownedItems'
@@ -119,13 +119,21 @@ export function plannerSession(s: Room) {
     items.push({ id: 'lamp-' + lamp.id, rect, name: i18n.t(type.nameKey), h, role: 'lamp' })
   }
   const input: PlannerInput = { geometry, items, overhead, solid, ceiling: s.ceilingHeight / 1000 }
+  const shownAt = new Map(items.map(i => [i.id, i.rect]))
+  /** Left where it is shown, to a millimetre. */
+  function stays(id: string, r: Rect): boolean {
+    const was = shownAt.get(id)
+    return !!was && Math.hypot(r.x - was.x, r.z - was.z) < 0.001 && Math.abs(Math.sin((r.rotation - was.rotation) / 2)) < 0.001
+  }
   function project(choice: Choice, locks: Set<string>): Layout {
     const moves = new Map(choice.placements.filter(p => !locks.has(p.id) && !items.find(i => i.id === p.id)?.locked).map(p => [p.id, p]))
     return {
       furniture: followTables(s.furniture.map(f => {
-        const r = moves.get('piece-' + f.id)?.rect
-        // Off an empty made piece it is still linked to in the saved room: it stands where it is moved.
-        return r ? { ...onFloor(f), x: r.x * 1000, y: r.z * 1000, rotation: r.rotation } : f
+        const id = 'piece-' + f.id
+        const r = moves.get(id)?.rect
+        // Off an empty made piece it is still linked to in the saved room: left where it is shown, it is back on
+        // that when it is filled again; moved, it stands where it is put.
+        return r && !(f.tabletop && stays(id, r)) ? { ...onFloor(f), x: r.x * 1000, y: r.z * 1000, rotation: r.rotation } : f
       })),
       washers: s.washers.map(m => {
         const positionMm = moves.get('washer-' + m.id)?.positionMm

@@ -3,6 +3,7 @@ import type { SelectedPart } from "@/features/studio/StudioFurniture";
 import type { OpeningSel } from "@/components/studio/WallOpenings";
 import { useFixtureSelection, type FixtureSel } from "@/features/studio/fixtureSelection";
 import { usePipeSelection, type PipeSel } from "@/features/studio/pipeSelection";
+import { useDropHiddenSelection } from "./useDropHiddenSelection";
 
 /** A rail's or machine's selection (PR2) lives in a store, the canvas's meshes set it: dropped with the rest. */
 const dropFixture = () => {
@@ -34,6 +35,11 @@ export function useExclusiveSelection() {
   const [selectedDoorId, setSelectedDoorId] = useState<string | null>(null);
   const [selectedLightId, setSelectedLightId] = useState<string | null>(null);
   const [selOpening, setSelOpening] = useState<OpeningSel | null>(null);
+
+  // A piece that stops being drawn lets go of the selection, its part's too: the Delete key must not
+  // reach what the user cannot see.
+  useDropHiddenSelection(selectedFurId, setSelectedFurId);
+  useDropHiddenSelection(selectedPart?.itemId ?? null, setSelectedPart);
 
   // Live refs for consumers (e.g. keyboard shortcuts) that need the current
   // value without resubscribing an effect on every selection change.

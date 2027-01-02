@@ -5,10 +5,10 @@
  * renderer. What floats over a model (drei's Html) is caught and rendered as the DOM it is.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import * as THREE from 'three'
-import { createRoot, extend } from '@react-three/fiber'
+import { createRoot, events as pointerEvents, extend } from '@react-three/fiber'
 
 let scene = new THREE.Group()
 /** What floats over the model, one for each time it was drawn. */
@@ -30,6 +30,10 @@ vi.mock('@/lib/modelMaterials', async (orig) => {
 
 import { partKeyFor } from '@/lib/modelParts'
 import { useRoomStore, type UserFurnitureEntry } from '@/store/roomStore'
+import { HoldDeleteButton, resetHoldToDelete } from '@/hooks/useHoldToDelete'
+import { HOLD_DELETE_MS } from '@/lib/holdToDelete'
+import { useExclusiveSelection } from '@/pages/studio/three-d/useExclusiveSelection'
+import { useThreeDKeyboardShortcuts } from '@/pages/studio/three-d/useThreeDKeyboardShortcuts'
 import { DraggableFurnitureModels } from './StudioFurniture'
 
 extend(THREE)
@@ -123,5 +127,58 @@ describe('a made piece called «Osma unitaz»', () => {
     names.length = 0
     drawnAt(called(true))
     expect([...new Set(names)]).toEqual([''])
+  })
+})
+
+describe('a made piece that has just emptied', () => {
+  const empty = () => useRoomStore.getState().setShelf({ userFurniture: [], emptyMade: ['own'], shelfOwner: 'u' })
+
+  it('takes the menu of a hold on it along: nothing deletes what is not there', () => {
+    vi.useFakeTimers()
+    resetHoldToDelete()
+    scene = new THREE.Group()
+    scene.add(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial()))
+    useRoomStore.setState({ furniture: [{ id: 'f1', furniture_id: 'own', x: 0, y: 0, rotation: 0 }], userFurniture: [own({ mebelPart: 'floor' })], emptyMade: [], catalogFurniture: [], viewStage: 'full', roomType: null })
+    const canvas = document.body.appendChild(document.createElement('canvas'))
+    const root = createRoot(canvas)
+    root.configure({ gl: renderer, events: pointerEvents, frameloop: 'never', size: { width: 800, height: 600, top: 0, left: 0 }, camera: { position: [0, 0.5, 6], rotation: [0, 0, 0] } })
+    act(() => {
+      root.render(<DraggableFurnitureModels controlsRef={{ current: null }} roomW={6000} roomD={6000} toolMode="move" selectedId={null}
+        onSelectItem={() => {}} onDelete={() => {}} selectedPart={null} onSelectPart={() => {}} />)
+    })
+    render(<HoldDeleteButton />)
+    const press = new MouseEvent('pointerdown', { bubbles: true, cancelable: true })
+    Object.defineProperty(press, 'offsetX', { value: 400 })
+    Object.defineProperty(press, 'offsetY', { value: 300 })
+    act(() => { canvas.dispatchEvent(press); vi.advanceTimersByTime(HOLD_DELETE_MS + 50) })
+    expect(screen.getByText("O'chirish")).toBeTruthy()
+    act(empty)
+    expect(screen.queryByText("O'chirish")).toBeNull()
+    act(() => root.unmount())
+    canvas.remove()
+    vi.useRealTimers()
+  })
+
+  it('lets go of the selection, of it or of a part of it: Delete takes nothing away', () => {
+    useRoomStore.setState({ furniture: [{ id: 'f1', furniture_id: 'own', x: 0, y: 0, rotation: 0 }], userFurniture: [own({ mebelPart: 'floor' })], emptyMade: [] })
+    const { result, unmount } = renderHook(() => {
+      const sel = useExclusiveSelection()
+      useThreeDKeyboardShortcuts({ ...sel, setToolMode: vi.fn(), setSceneLightOn: vi.fn(), setLightsOn: vi.fn(), setPresetVersion: vi.fn(), setSelectedWall: vi.fn() })
+      return sel
+    })
+    const press = () => act(() => { fireEvent.keyDown(window, { key: 'Delete' }) })
+    const off = () => useRoomStore.getState().furniture[0].hiddenParts
+    const fill = () => useRoomStore.getState().setShelf({ userFurniture: [own({ mebelPart: 'floor' })], emptyMade: [], shelfOwner: 'u' })
+    for (const select of [() => result.current.selectFurniture('f1'), () => result.current.selectFurniturePart({ itemId: 'f1', partKey: 'door', label: 'door' })]) {
+      act(select)
+      act(empty)
+      press()
+      expect([result.current.selectedFurId, result.current.selectedPart, useRoomStore.getState().furniture.length, off()]).toEqual([null, null, 1, undefined])
+      act(fill)
+    }
+    act(() => result.current.selectFurniturePart({ itemId: 'f1', partKey: 'door', label: 'door' }))
+    press()
+    expect(off()).toEqual(['door']) // as ever, when it is there
+    unmount()
   })
 })

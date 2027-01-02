@@ -49,7 +49,7 @@ export function RenderProducts({ pins, selected, pick, roomId, edited }: {
   function replace() {
     if (!item || !replacement) return
     const next = state.furniture.map(f => f.id === item.id ? {
-      id:f.id, x:f.x, y:f.y, rotation:f.rotation, furniture_id:replacement.id,
+      id:f.id, x:item.x, y:item.y, rotation:item.rotation, furniture_id:replacement.id,
       name:replacement.name_uz, unitPriceUzs:replacement.price_uzs ?? undefined
     } : f)
     useRoomStore.setState({ furniture:next, isDirty:true, plumbing:roomFixturePoints(state,next) })

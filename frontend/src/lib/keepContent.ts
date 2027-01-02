@@ -25,8 +25,10 @@ export function keepContentInPlace(
   wallShiftMm: Record<string, number> = {},
 ): RoomThings {
   const { dx, dz } = originShiftM
+  const from = (p: { x: number; y: number }) => ({ x: Math.round(p.x - dx * 1000), y: Math.round(p.y - dz * 1000) })
   return {
-    ...(things.furniture ? { furniture: things.furniture.map((f) => ({ ...f, x: Math.round(f.x - dx * 1000), y: Math.round(f.y - dz * 1000) })) } : {}),
+    // What stands on a table has a place of its own on the floor too, where it goes when it comes off.
+    ...(things.furniture ? { furniture: things.furniture.map((f) => ({ ...f, ...from(f), ...(f.tabletop ? { tabletop: { ...f.tabletop, ...from(f.tabletop) } } : {}) })) } : {}),
     ...(things.lights ? {
       lights: things.lights.map((l) => ({
         ...l,

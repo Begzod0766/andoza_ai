@@ -4,13 +4,16 @@
  */
 import { useState } from 'react'
 import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react'
+import { QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-vi.mock('@/components/ui/Toast', () => ({ showToast: vi.fn() }))
+vi.mock('@/components/ui/Toast', async (orig) => ({ ...(await orig<object>()), showToast: vi.fn() }))
 
 import { useRoomStore, type PlacedFurniture, type RoomGeometry, type UserFurnitureEntry } from '@/store/roomStore'
 import { useShownFurniture } from '@/hooks/useShownFurniture'
 import { useDropHiddenSelection } from '@/pages/studio/three-d/useDropHiddenSelection'
+import { RenderProducts } from '@/components/studio/RenderProducts'
+import { queryClient } from '@/lib/queryClient'
 import { siblingLoad } from '@/pages/studio/three-d/studioQuality'
 import { promptSceneFromStore } from '@/lib/renderPrompt'
 import { siblingRoomView } from '@/lib/siblingRoomView'
@@ -138,5 +141,42 @@ describe('an empty made piece', () => {
     expect(result.current).toBe(before)
     expect(result.current[0]).toMatchObject({ x: 0, y: -1200, colorOverrides: { '*': '#123456' } })
     unmount()
+  })
+})
+
+describe('what stood on a made piece that is empty now', () => {
+  const shop = (id: string, cm: number) => ({ id, name_uz: `Guldon ${id}`, category: 'dekor', placement: 'pol', footprint_w: cm, footprint_d: cm, height_cm: 40, glb_url: 'x', price_uzs: 1000 })
+
+  it('is swapped for another product where it is shown, not where the piece stood', () => {
+    useRoomStore.setState({ furniture: [row, { ...lamp, furniture_id: 'v30' }], catalogFurniture: [shop('v30', 30), shop('v20', 20)] } as never)
+    empty()
+    render(<QueryClientProvider client={queryClient}><RenderProducts pins={[]} selected="l" pick={() => {}} edited={() => {}} /></QueryClientProvider>)
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'v20' } })
+    fireEvent.click(screen.getAllByRole('button').at(-1)!)
+    expect(st().furniture[1]).toMatchObject({ furniture_id: 'v20', x: 1200, y: 800 })
+  })
+
+  it('put on another table and taken off it, is back on the floor where it was shown', () => {
+    useRoomStore.setState({ furniture: [row, lamp, { id: 't', furniture_id: 'divan', x: -1000, y: 0, rotation: 0 }] })
+    empty()
+    st().setTabletop('l', { id: 't', heightMm: 750 })
+    expect(st().furniture[1]).toMatchObject({ x: -1000, y: 0, elevationMm: 750 })
+    st().setTabletop('l', null)
+    expect(st().furniture[1]).toMatchObject({ x: 1200, y: 800 })
+  })
+
+  it('stays linked to it in a layout that leaves it where it is shown, and not in one that moves it', () => {
+    useRoomStore.setState({ furniture: [row, lamp, { id: 's', furniture_id: 'divan', name: 'divan', x: 0, y: 900, rotation: Math.PI }] })
+    empty()
+    const s = plannerSession(st())
+    const layout = (dx: number, turn = 0) => s.project({
+      placements: s.input.items.map((i) => ({ ...i, rect: { ...i.rect, ...(i.id === 'piece-l' ? { x: i.rect.x + dx, rotation: i.rect.rotation + turn } : { x: i.rect.x + 0.3 }) } })),
+    } as never, new Set()).furniture
+    expect(s.input.items.map((i) => i.id)).toEqual(['piece-l', 'piece-s'])
+    expect(layout(0).slice(0, 2)).toEqual([row, lamp])
+    expect(layout(0)[2].x).toBeCloseTo(300)
+    expect(layout(0.2)[1]).toMatchObject({ x: 1400, y: 800 })
+    expect([layout(0.2)[1].tabletop, layout(0, Math.PI / 2)[1].tabletop]).toEqual([undefined, undefined])
+    expect(layout(0, 2 * Math.PI)[1]).toEqual(lamp)
   })
 })
