@@ -68,6 +68,18 @@ describe('roomCopyStamp tells one copy of a room from another', () => {
     expect([later.current, later.saves]).toEqual([T2, 0])
   })
 
+  it('the saves of it that had no answer are its own, until one of it is answered', () => {
+    const sent = [{ mark: 'x', walls: { ceiling: 2700, walls: {} } }]
+    const page = opened('A', T0)
+    page.sent = sent
+    expect([page.sent, roomCopyStamp('A').sent, roomCopyStamp('B').sent]).toEqual([sent, sent, []])
+    page.saved(T1)
+    expect(page.sent).toEqual([])
+    page.sent = sent
+    opened('B', T0).sent = []
+    expect(opened('A', T0).sent).toEqual([])
+  })
+
   it('an answer that comes after a later one does not take the copy back', () => {
     const page = opened('A', T0)
     page.saved(T2)

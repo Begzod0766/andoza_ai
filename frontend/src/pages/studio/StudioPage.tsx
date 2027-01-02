@@ -345,7 +345,7 @@ export default function StudioPage() {
     setSaveStatus('saving');
     const startedSaves = loadedAtRef.saves;
     /** The saves before this one that had no answer: one of them may be what the server has, whatever becomes of this. */
-    const unanswered = readRoomDraft(currentUserId(), roomId)?.sent ?? [];
+    const unanswered = readRoomDraft(currentUserId(), roomId)?.sent ?? loadedAtRef.sent;
     try {
       if (roomId && loadedAtRef.missing) {
         keepDraft();
