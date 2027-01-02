@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { getRoom, RoomChangedError, updateRoom, type Room } from '@/lib/api'
+import { sentOf } from '@/lib/roomDraft'
 import { saveRoomDesign } from '../saveRoomDesign'
 
 vi.mock('@/lib/api', async (orig) => ({
@@ -28,6 +29,20 @@ describe('versioned Studio saves', () => {
     vi.mocked(getRoom).mockResolvedValueOnce(latest)
     await saveRoomDesign(original, patch)
     expect(updateRoom).toHaveBeenLastCalledWith('one', { ...patch, expected_updated_at: 'v2' }, expect.anything())
+  })
+
+  it.each([['with the copy they were made on', original], ['without it', { id: 'one', updated_at: 'v1' }]])('goes over an earlier save of these edits, its answer lost (%s), and over nothing else', async (_, base) => {
+    const latest = { ...original, updated_at: 'v2', state: { width: 3.1 } }
+    const theirs = { ...latest, state: { width: 3.1, furniture: [1] } }
+    const sent = [sentOf({ name: 'Room', state: { width: 3.05 } }), sentOf(latest), sentOf(patch)]
+    vi.mocked(updateRoom).mockRejectedValueOnce(new RoomChangedError()).mockResolvedValueOnce({ ...latest, ...patch })
+    vi.mocked(getRoom).mockResolvedValueOnce(latest)
+    await saveRoomDesign(base, patch, false, sent)
+    expect(updateRoom).toHaveBeenLastCalledWith('one', { ...patch, expected_updated_at: 'v2' }, expect.anything())
+    vi.mocked(updateRoom).mockClear().mockRejectedValueOnce(new RoomChangedError())
+    vi.mocked(getRoom).mockResolvedValueOnce(theirs)
+    await expect(saveRoomDesign(base, patch, false, sent)).rejects.toBeInstanceOf(RoomChangedError)
+    expect(updateRoom).toHaveBeenCalledTimes(1)
   })
 
   it('does not issue an unguarded update for an unknown version', async () => {

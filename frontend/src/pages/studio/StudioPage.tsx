@@ -18,7 +18,7 @@ import { ApiError } from "@/lib/api/client";
 import { RoomChangedError } from "@/lib/api/rooms";
 import {
   clearRoomDraft, dropRoomDraft, dropSavedDrafts, isRoomDraftKept, lastRoomEditAt, markRoomDraft,
-  offerLeftDraft, offerRoomDraft, readRoomDraft, takeRoomDraft, writeRoomDraft,
+  offerLeftDraft, offerRoomDraft, readRoomDraft, sentOf, takeRoomDraft, writeRoomDraft,
   type RoomDraft, type RoomDraftPayload, type ServerRoom,
 } from "@/lib/roomDraft";
 import { RoomSyncDialogs } from "@/components/studio/RoomSyncDialogs";
@@ -344,8 +344,8 @@ export default function StudioPage() {
     if (roomId && !useRoomStore.getState().isDirty && (draftOffer?.roomId === roomId || readRoomDraft(currentUserId(), roomId))) return true;
     setSaveStatus('saving');
     const startedSaves = loadedAtRef.saves;
-    /** A save before this one had no answer: the edits kept may be on the server whatever becomes of this one. */
-    const unsure = !!readRoomDraft(currentUserId(), roomId)?.sent;
+    /** The saves before this one that had no answer: one of them may be what the server has, whatever becomes of this. */
+    const unanswered = readRoomDraft(currentUserId(), roomId)?.sent ?? [];
     try {
       if (roomId && loadedAtRef.missing) {
         keepDraft();
@@ -365,12 +365,12 @@ export default function StudioPage() {
           if (!expected) throw new RoomChangedError();
           const base = queryClient.getQueryData<Room>(["room", roomId]);
           // Noted first: a page that is closing hears no answer (lib/roomDraft `sent`).
-          keepDraft({ sent: unsure || navigator.onLine });
+          const sent = [...unanswered, sentOf(payload)];
+          keepDraft({ sent: navigator.onLine ? sent : unanswered });
           const startedEditAt = lastEditAtRef.current;
-          // Rebase only when the query cache still has the exact version edited.
-          const saved = base?.updated_at === expected && base.id === roomId
-            ? await saveRoomDesign(base, payload, leavingRef.current)
-            : await updateRoom(roomId, { ...payload, expected_updated_at: expected }, { keepalive: leavingRef.current });
+          // Rebase over a change of something else only when the query cache still has the exact version edited.
+          const edited = base?.updated_at === expected && base.id === roomId ? base : { id: roomId, updated_at: expected };
+          const saved = await saveRoomDesign(edited, payload, leavingRef.current, sent);
           loadedAtRef.saved(saved.updated_at, s.isDirty ? null : expected);
           if (!here()) {
             // Left, and another room or a new copy of this one is in the store. This one's own copy and draft know of it.
@@ -395,7 +395,7 @@ export default function StudioPage() {
           if (roomContentChanged(s, useRoomStore.getState())) {
             // Edited while this save was on its way: still unsaved, and the autosave has it queued.
             // The device keeps it, on the copy this save made, until that next save is confirmed.
-            keepDraftRef.current({ sent: false });
+            keepDraftRef.current({ sent: [] });
             setSaveStatus('saving');
             return true;
           }
@@ -447,7 +447,7 @@ export default function StudioPage() {
       return true;
     } catch (err) {
       // An answer, if not the one hoped for: this save did not arrive.
-      if (err instanceof RoomChangedError || (err instanceof ApiError && err.status < 500)) markRoomDraft(currentUserId(), roomId, { sent: unsure });
+      if (err instanceof RoomChangedError || (err instanceof ApiError && err.status < 500)) markRoomDraft(currentUserId(), roomId, { sent: unanswered });
       if (err instanceof RoomChangedError) {
         // Not somebody else's change, if this very copy was saved meanwhile by the page left a moment ago: over that, then.
         if (here()) await saveSettled(`room:${roomId}`);

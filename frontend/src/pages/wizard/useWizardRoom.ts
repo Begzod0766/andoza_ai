@@ -5,11 +5,11 @@ import { roomContentChanged } from '@/lib/autosave'
 import { saveBegan, saveSettled } from '@/features/mebel/savesUnderWay'
 import { roomCopy, roomCopyStamp } from '@/lib/roomCopyStamp'
 import { clearRoomDraft, lastRoomEditAt, readRoomDraft, writeRoomDraft } from '@/lib/roomDraft'
+import { measures, sameMeasures, type Measures } from '@/lib/roomMeasures'
 import { newerRoom } from '@/pages/studio/saveRoomDesign'
 import { useAuthStore } from '@/store/authStore'
 import { useRoomStore } from '@/store/roomStore'
 import { keepShelf } from '@/store/keepShelf'
-import { measures, sameMeasures, type Measures } from './roomMeasures'
 import type { RoomStore } from '@/store/roomStoreTypes'
 
 type Dimensions = Pick<UpdateRoomData, 'ceiling_h' | 'geometry'>

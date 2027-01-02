@@ -1,9 +1,11 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import {
   claimRoomDrafts, clearAllRoomDrafts, clearRoomDraft, draftStanding, markRoomDraft, readRoomDraft, roomDraftKey,
-  shouldOfferDraft, writeRoomDraft, ROOM_DRAFT_PREFIX,
+  sentOf, shouldOfferDraft, writeRoomDraft, ROOM_DRAFT_PREFIX,
 } from '@/lib/roomDraft'
+import { leftOutOf } from '@/lib/draftPictures'
 import { DEFAULT_DESIGN_STATE, persistableDesignState } from '@/store/roomStore'
+import type { DesignState } from '@/store/types'
 
 const PAYLOAD = { name: 'Oshxona', state: { furniture: [{ id: 'f1' }] } }
 const T0 = '2026-12-20T09:00:00.000000+00:00'
@@ -125,13 +127,16 @@ describe('shouldOfferDraft', () => {
   })
 })
 
-// D-1 and D-4 of the check of PR #721: what the question says of the two copies, and which one it advises.
+// D-1 and D-4 of the check of PR #721, and E-1 of its recheck: what the question says of the two copies, and which
+// one it advises.
 describe('draftStanding', () => {
   const T1 = '2026-12-20T09:59:00.000000+00:00'
   const draft = { v: 1 as const, userId: 'u1', roomId: 'r1', writer: 'tab', isDirty: true as const, payload: PAYLOAD, baseUpdatedAt: T0, editedAt: 0 }
+  const itself = [sentOf(PAYLOAD)]
+  const before = { ...PAYLOAD, name: 'Before' }
 
   it.each([['long before', -1e9], ['long after', 1e9]])("the server's copy is the one edited: not changed, and it has none of this (its clock %s this one)", (_, ms) => {
-    for (const sent of [undefined, true]) {
+    for (const sent of [undefined, itself]) {
       expect(draftStanding({ ...draft, sent, editedAt: Date.parse(T0) + ms }, { updated_at: T0 })).toEqual({ changed: false, maybeSaved: false })
     }
   })
@@ -139,12 +144,24 @@ describe('draftStanding', () => {
   it.each([['before', 1e9], ['after', -1e9]])('another one: changed, were it saved %s the edit by the clocks', (_, ms) => {
     const d = { ...draft, editedAt: Date.parse(T1) + ms }
     expect(draftStanding(d, { updated_at: T1 })).toEqual({ changed: true, maybeSaved: false })
-    expect(draftStanding({ ...d, sent: true }, { updated_at: T1 })).toEqual({ changed: true, maybeSaved: true })
+    expect(draftStanding({ ...d, sent: itself }, { updated_at: T1 })).toEqual({ changed: true, maybeSaved: true })
+  })
+
+  it('an earlier save of these edits, whose answer never came: nobody changed it, and the later ones never arrived', () => {
+    const d = { ...draft, sent: [sentOf({ ...PAYLOAD, name: 'Long before' }), sentOf(before), ...itself] }
+    expect(draftStanding(d, { ...before, updated_at: T1 })).toEqual({ changed: false, maybeSaved: false })
+    expect(draftStanding({ ...d, conflict: true }, { ...before, updated_at: T1 })).toEqual({ changed: false, maybeSaved: false })
+    expect(draftStanding({ ...d, sent: itself }, { ...before, updated_at: T1 })).toEqual({ changed: true, maybeSaved: true })
+  })
+
+  it('only an edit before the last one was sent: this one never arrived, whoever changed the room', () => {
+    expect(draftStanding({ ...draft, sent: [sentOf(before)] }, { ...before, name: 'Theirs', updated_at: T1 })).toEqual({ changed: true, maybeSaved: false })
+    expect(draftStanding({ ...draft, sent: [sentOf(before)] }, null)).toEqual({ changed: false, maybeSaved: false })
   })
 
   it('no copy to compare with (offline): changed only if a save was refused', () => {
     expect(draftStanding(draft, null)).toEqual({ changed: false, maybeSaved: false })
-    expect(draftStanding({ ...draft, sent: true }, null)).toEqual({ changed: false, maybeSaved: true })
+    expect(draftStanding({ ...draft, sent: itself }, null)).toEqual({ changed: false, maybeSaved: true })
     expect(draftStanding({ ...draft, conflict: true }, null)).toEqual({ changed: true, maybeSaved: false })
   })
 
@@ -153,20 +170,54 @@ describe('draftStanding', () => {
   })
 })
 
-describe('the note that a save was sent', () => {
-  it('stays across later edits, until it is answered', () => {
-    writeRoomDraft('u1', 'r1', T0, PAYLOAD, { sent: true })
+describe('sentOf', () => {
+  const PIC = 'data:image/png;base64,' + 'A'.repeat(70_000)
+  const lay = (url: string) => ({ kind: 'texture' as const, url, repeatX: 1, repeatY: 1 })
+  const design = (B: object) => ({ ...DEFAULT_DESIGN_STATE, wallCoverings: { ...DEFAULT_DESIGN_STATE.wallCoverings, B } }) as DesignState
+
+  it('the same of what was sent and of the copy the server gives back: the keys in another order, none picked as null', () => {
+    const sent = { name: 'A', state: { ceilingHeight: 2700, furniture: [{ x: 1, y: 2 }] }, surfaces: {} }
+    expect(sentOf({ surfaces: null, state: { furniture: [{ y: 2, x: 1 }], ceilingHeight: 2700 }, name: 'A' })).toEqual(sentOf(sent))
+    for (const other of [{ name: 'B' }, { state: { ceilingHeight: 2701, furniture: [{ x: 1, y: 2 }] } }, { surfaces: { A: { material_id: 'm' } } }]) {
+      expect(sentOf({ ...sent, ...other })).not.toEqual(sentOf(sent))
+    }
+  })
+
+  it('the same of a draft without a picture too big for this device, but not of the room with it taken off or another put', () => {
+    const full = design(lay(PIC))
+    const kept = { name: 'A', state: { designState: persistableDesignState(full) } }
+    const sent = sentOf({ name: 'A', state: { designState: full } })
+    expect(sentOf(kept, leftOutOf(full))).toEqual(sent)
+    expect(sentOf(kept)).not.toEqual(sent)
+    expect(sentOf(kept, leftOutOf(design(lay(PIC.replace(/A$/, 'B')))))).not.toEqual(sent)
+    const d = { v: 1 as const, userId: 'u1', roomId: 'r1', writer: 'tab', isDirty: true as const, payload: kept, baseUpdatedAt: T0, editedAt: 0, sent: [sent] }
+    expect(draftStanding({ ...d, leftOut: leftOutOf(full) }, { updated_at: 'T1' })).toEqual({ changed: true, maybeSaved: true })
+    expect(draftStanding(d, { updated_at: 'T1' })).toEqual({ changed: true, maybeSaved: false })
+  })
+})
+
+describe('the note of the saves sent', () => {
+  const X = { mark: 'x', walls: { ceiling: 2700, walls: {} } }
+
+  it('stays across later edits, until they are answered', () => {
+    writeRoomDraft('u1', 'r1', T0, PAYLOAD, { sent: [X] })
     writeRoomDraft('u1', 'r1', T0, { ...PAYLOAD, name: 'B' })
-    expect(readRoomDraft('u1', 'r1')?.sent).toBe(true)
+    expect(readRoomDraft('u1', 'r1')?.sent).toEqual([X])
     markRoomDraft('u1', 'r1', { conflict: true })
-    expect(readRoomDraft('u1', 'r1')).toMatchObject({ sent: true, conflict: true, payload: { name: 'B' } })
-    markRoomDraft('u1', 'r1', { sent: false })
+    expect(readRoomDraft('u1', 'r1')).toMatchObject({ sent: [X], conflict: true, payload: { name: 'B' } })
+    markRoomDraft('u1', 'r1', { sent: [] })
     expect(readRoomDraft('u1', 'r1')?.sent).toBeUndefined()
+  })
+
+  it('each once, the last twenty', () => {
+    const m = (i: number) => ({ ...X, mark: `m${i}` })
+    writeRoomDraft('u1', 'r1', T0, PAYLOAD, { sent: [...Array.from({ length: 25 }, (_, i) => m(i)), m(24)] })
+    expect(readRoomDraft('u1', 'r1')?.sent).toEqual(Array.from({ length: 20 }, (_, i) => m(i + 5)))
   })
 
   it('goes with a confirmed save: an edit made after it was sent has not been sent', () => {
     const t = Date.parse(T0)
-    writeRoomDraft('u1', 'r1', T0, PAYLOAD, { editedAt: t + 2000, sent: true })
+    writeRoomDraft('u1', 'r1', T0, PAYLOAD, { editedAt: t + 2000, sent: [X] })
     clearRoomDraft('u1', 'r1', t + 1000, '2026-12-20T10:00:01Z')
     expect(readRoomDraft('u1', 'r1')).toMatchObject({ baseUpdatedAt: '2026-12-20T10:00:01Z' })
     expect(readRoomDraft('u1', 'r1')?.sent).toBeUndefined()
