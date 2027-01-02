@@ -1,4 +1,4 @@
-import { appUpdate, hasOpenWork } from './appUpdate'
+import { appUpdate, hasOpenWork, inStudio } from './appUpdate'
 import { reloadSafely } from './safeReload'
 
 const KEY = "staleChunkReload.at";
@@ -12,11 +12,9 @@ const QUIET_MS = 30_000;
  * for that; reloading picks up the new build. Once per QUIET_MS, so a chunk that
  * is truly missing shows its error instead of reloading forever.
  *
- * Where work is open (the studio, a /mebel project) the page cannot go on without that chunk either,
- * but the reload goes through reloadSafely: the work is saved first, the studio's stage and undo
- * history kept (phone QA 2026-11-24 #12, they were lost). When it could not be saved there is no reload: the update is
- * offered (AppUpdateBanner) and the page waits. The failed import resolves to nothing
- * (preventDefault), which router.tsx's pages keep loading on instead of erroring.
+ * In Studio the user decides when to retry, even if the browser still reports
+ * a connection. Elsewhere an open editor must save before reloading. The
+ * prevented import resolves to nothing, so untilReload keeps Suspense mounted.
  */
 export function installStaleChunkReload({
   reload = () => window.location.reload(),
@@ -32,6 +30,13 @@ export function installStaleChunkReload({
   offer?: () => void;
 } = {}): () => void {
   const onError = (e: Event) => {
+    // Vite reports failed network requests just like removed deploy chunks.
+    // A second import can hit the same cached failure even after reconnecting.
+    if (navigator.onLine === false || inStudio()) {
+      e.preventDefault();
+      appUpdate.offer(reload, 'interrupted');
+      return;
+    }
     let last = 0;
     try { last = Number(sessionStorage.getItem(KEY)) || 0; } catch { /* no storage: reload anyway */ }
     if (now() - last < QUIET_MS) return;

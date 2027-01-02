@@ -4891,6 +4891,8 @@
     "error": "The server is updating. Please try again in a moment."
   },
   "app_update": {
+    "offline": "Waiting for an internet connection.",
+    "interrupted": "Loading was interrupted.",
     "banner": "A new version is ready.",
     "apply": "Save and update",
     "not_saved": "Your changes were not saved, so it did not update. Tap again in a moment."

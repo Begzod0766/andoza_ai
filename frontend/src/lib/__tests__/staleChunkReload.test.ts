@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { onBeforeReload } from '../safeReload'
+import { appUpdate } from '../appUpdate'
 import { installStaleChunkReload } from '../staleChunkReload'
 
 function fire(win: Window) {
@@ -12,6 +13,48 @@ const outside = { openWork: () => false }
 
 describe('installStaleChunkReload', () => {
   beforeEach(() => sessionStorage.clear())
+
+  it('keeps Studio open on intermittent failures even while the browser reports a connection', () => {
+    const previous = location.href
+    const reload = vi.fn()
+    const reloadKeeping = vi.fn(async () => true)
+    const off = installStaleChunkReload({ reload, reloadKeeping })
+    try {
+      history.replaceState(null, '', '/studio/room-1/ichkarida')
+      expect(fire(window).defaultPrevented).toBe(true)
+      expect(fire(window).defaultPrevented).toBe(true)
+      expect(appUpdate.get()).toBe(true)
+      expect(reload).not.toHaveBeenCalled()
+      expect(reloadKeeping).not.toHaveBeenCalled()
+      appUpdate.apply()
+      expect(reload).toHaveBeenCalledTimes(1)
+    } finally {
+      history.replaceState(null, '', previous)
+      off()
+      appUpdate.reset()
+    }
+  })
+
+  it('does not use the deploy retry while offline or replace an offered worker update', () => {
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    const activate = vi.fn()
+    const reload = vi.fn()
+    const off = installStaleChunkReload({ ...outside, reload })
+    try {
+      appUpdate.offer(activate)
+      expect(fire(window).defaultPrevented).toBe(true)
+      expect(reload).not.toHaveBeenCalled()
+      appUpdate.apply()
+      expect(activate).toHaveBeenCalledTimes(1)
+      online.mockReturnValue(true)
+      fire(window)
+      expect(reload).toHaveBeenCalledTimes(1)
+    } finally {
+      online.mockRestore()
+      off()
+      appUpdate.reset()
+    }
+  })
 
   it('reloads once when a page chunk of the old build is gone after a deploy', () => {
     const reload = vi.fn()
@@ -60,10 +103,7 @@ describe('installStaleChunkReload', () => {
     off()
   })
 
-  // Phone QA 2026-11-24 #12: after a deploy the studio reloaded on its own and lost the undo history
-  // and the stage. In the studio the reload goes through reloadSafely (save first, keep the stage
-  // and the history), never the bare one.
-  it('in the studio it saves and keeps the work before reloading, never a bare reload', async () => {
+  it('in another editor it saves and keeps the work before reloading, never a bare reload', async () => {
     const reload = vi.fn()
     const reloadKeeping = vi.fn(async () => true)
     const offer = vi.fn()
@@ -77,7 +117,7 @@ describe('installStaleChunkReload', () => {
     off()
   })
 
-  it('in the studio, when the room could not be saved, it stays and offers the update instead', async () => {
+  it('when another editor cannot save, it stays and offers the update instead', async () => {
     const reload = vi.fn()
     const offer = vi.fn()
     const off = installStaleChunkReload({ openWork: () => true, reload, reloadKeeping: async () => false, offer, now: () => 1_000_000 })

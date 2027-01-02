@@ -9,17 +9,19 @@ import { workIsOpen } from './safeReload'
  *  - in the studio, and wherever a page keeps its work before a reload (lib/safeReload: a /mebel
  *    project), it is only offered: AppUpdateBanner, whose button saves first.
  */
-let ready = false
+type ReloadReason = 'update' | 'interrupted'
+let reason: ReloadReason | null = null
 let applyFn: () => void = () => window.location.reload()
 const listeners = new Set<() => void>()
 const notify = () => listeners.forEach((l) => l())
 
 export const appUpdate = {
-  get: (): boolean => ready,
-  /** A new version is there; `apply` switches to it (and reloads). */
-  offer(apply: () => void): void {
+  get: (): boolean => reason !== null,
+  /** A failed download must never replace a waiting service worker's activation. */
+  offer(apply: () => void, next: ReloadReason = 'update'): void {
+    if (next === 'interrupted' && reason) return
     applyFn = apply
-    if (!ready) { ready = true; notify() }
+    if (reason !== next) { reason = next; notify() }
   },
   apply(): void { applyFn() },
   subscribe(listener: () => void): () => void {
@@ -29,12 +31,12 @@ export const appUpdate = {
   /** For tests. */
   reset(): void {
     applyFn = () => window.location.reload()
-    if (ready) { ready = false; notify() }
+    if (reason) { reason = null; notify() }
   },
 }
 
-export function useAppUpdateReady(): boolean {
-  return useSyncExternalStore(appUpdate.subscribe, appUpdate.get, appUpdate.get)
+export function useReloadReason(): ReloadReason | null {
+  return useSyncExternalStore(appUpdate.subscribe, () => reason, () => null)
 }
 
 /** The studio, where the user's work is open. */

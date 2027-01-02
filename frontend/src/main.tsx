@@ -26,8 +26,7 @@ const updateSW = registerSW({
 // No service worker in the iOS WebView, and elsewhere the browser only looks for a new one on a
 // navigation: the page also asks the server which build it hands out (phone QA 2026-11-28, #405).
 watchForNewBuild();
-// A tab left open across a deploy reloads instead of erroring on a removed chunk (in the studio
-// only once its work is kept).
+// Recover missing chunks. The studio waits for a user retry and saves first.
 installStaleChunkReload();
 // Signed out, or in as someone else, in another tab: this one does not stay on the old account.
 followOtherTabs();
