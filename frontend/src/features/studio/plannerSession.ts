@@ -1,6 +1,6 @@
 import i18n from '@/i18n'
 import { useRoomStore } from '@/store/roomStore'
-import { roomModel, overlaps } from '@/lib/aiDesignLayout'
+import { roomModel, overlaps, type Rect } from '@/lib/aiDesignLayout'
 import { FURNITURE_CATALOG } from '@/lib/furnitureCatalog'
 import { inferRole, isKitchenSet, placementRole, ROLE_GROUP } from '@/lib/furnitureRole'
 import { isHidden } from '@/lib/ownedItems'
@@ -8,11 +8,13 @@ import { lightType } from '@/lib/lightCatalog'
 import { roomRiser } from '@/lib/plumbingRuns'
 import { riserKeepClear } from '@/lib/bathroomBoxes'
 import { railHalf } from '@/lib/towelRail'
-import { followTables } from '@/lib/tabletop'
+import { followTables, onFloor } from '@/lib/tabletop'
 import { machineHalf, machineSize, nearestFreeWasher, riserTaken, washerBox } from '@/lib/washer'
 import { fixtureFloor } from '@/lib/spaceObstacles'
 import type { Choice, PlannerInput, PlannerItem, Pose } from '@/lib/spacePlanner'
 import { placedFurnitureBoxes, placementGeometry } from './nextFurnitureSpot'
+import { MADE_PLAN_ROLE } from '@/lib/madePiece'
+import { shownFurniture } from '@/lib/shownFurniture'
 import { measuredFootprints } from './furnitureNudge'
 import { ceilingElevationMm, isOnCeiling } from '@/lib/furnitureMount'
 
@@ -32,7 +34,7 @@ export function plannerSession(s: Room) {
   const measured = new Map<string, ReturnType<typeof measuredFootprints.get>>()
   // Measure every visible instance, including tabletop children and wall/ceiling obstacles.
   const boxes = placedFurnitureBoxes(s).map(b => {
-    const f = s.furniture.find(f => b.id === f.id)!
+    const f = shownFurniture(s).find(f => b.id === f.id)!
     const row = s.catalogFurniture.find(c => c.id === f.furniture_id)
     const local = s.userFurniture.find(u => u.id === f.furniture_id)?.sizeM
       ?? FURNITURE_CATALOG.find(c => c.id === f.furniture_id)?.sizeM
@@ -64,11 +66,13 @@ export function plannerSession(s: Room) {
     if (f.tabletop || b.hung) attached.push(name)
     if (f.tabletop) continue
     const role = /gilam|rug|carpet|kovrolin/i.test(row?.category ?? '') ? 'rug'
+      : b.made ? MADE_PLAN_ROLE
       : isKitchenSet(name) ? 'kitchen_set' : placementRole(b.role ?? inferRole(row?.category, name), name)
     const rect = { x: b.x / 1000, z: b.y / 1000, rotation: b.rotation, w, d }
     if (b.hung) { overhead.push({ rect, bottom: b.y0 ?? 0 }); continue }
     const id = 'piece-' + f.id
-    if (role === 'kitchen_set') {
+    const sinkRow = b.made ? b.kitchenRow : role === 'kitchen_set'
+    if (sinkRow) {
       for (const m of sinks) {
         const sink = washerBox(geometry, m)
         if (sink && overlaps(rect, sink, 0)) builtIn.add(m.id)
@@ -79,7 +83,7 @@ export function plannerSession(s: Room) {
     const h = Math.max(b.h,
       ...linked.map(child => (child.y0 ?? 0) + child.h))
     const estimated = b.estimated || linked.some(child => child.estimated)
-    const locked = ROLE_GROUP[role] === 'plumbing' || (role === 'kitchen_set' && !!sinks.length) || !!f.owned || linked.some(l => l.f.owned)
+    const locked = ROLE_GROUP[role] === 'plumbing' || (!!sinkRow && !!sinks.length) || !!f.owned || linked.some(l => l.f.owned)
     items.push({ id, rect, h, name, role, estimated, locked })
   }
   const taken = [...riserTaken(geometry, riser), ...s.towelRails.map(r => ({ ...r, halfMm: railHalf(r) }))]
@@ -115,12 +119,21 @@ export function plannerSession(s: Room) {
     items.push({ id: 'lamp-' + lamp.id, rect, name: i18n.t(type.nameKey), h, role: 'lamp' })
   }
   const input: PlannerInput = { geometry, items, overhead, solid, ceiling: s.ceilingHeight / 1000 }
+  const shownAt = new Map(items.map(i => [i.id, i.rect]))
+  /** Left where it is shown, to a millimetre. */
+  function stays(id: string, r: Rect): boolean {
+    const was = shownAt.get(id)
+    return !!was && Math.hypot(r.x - was.x, r.z - was.z) < 0.001 && Math.abs(Math.sin((r.rotation - was.rotation) / 2)) < 0.001
+  }
   function project(choice: Choice, locks: Set<string>): Layout {
     const moves = new Map(choice.placements.filter(p => !locks.has(p.id) && !items.find(i => i.id === p.id)?.locked).map(p => [p.id, p]))
     return {
       furniture: followTables(s.furniture.map(f => {
-        const r = moves.get('piece-' + f.id)?.rect
-        return r ? { ...f, x: r.x * 1000, y: r.z * 1000, rotation: r.rotation } : f
+        const id = 'piece-' + f.id
+        const r = moves.get(id)?.rect
+        // Off an empty made piece it is still linked to in the saved room: left where it is shown, it is back on
+        // that when it is filled again; moved, it stands where it is put.
+        return r && !(f.tabletop && stays(id, r)) ? { ...onFloor(f), x: r.x * 1000, y: r.z * 1000, rotation: r.rotation } : f
       })),
       washers: s.washers.map(m => {
         const positionMm = moves.get('washer-' + m.id)?.positionMm
@@ -140,7 +153,7 @@ export function plannerSession(s: Room) {
       const after = measuredFootprints.get(id)
       if (before?.hw !== after?.hw || before?.hd !== after?.hd || before?.h !== after?.h || before?.naturalH !== after?.naturalH) return false
     }
-    return now.roomId === s.roomId && now.furniture === s.furniture && now.washers === s.washers && now.lights === s.lights &&
+    return now.roomId === s.roomId && now.furniture === s.furniture && now.emptyMade === s.emptyMade && now.washers === s.washers && now.lights === s.lights &&
       now.catalogFurniture === s.catalogFurniture && now.userFurniture === s.userFurniture && now.towelRails === s.towelRails &&
       now.ceilingHeight === s.ceilingHeight && now.plumbingRiser === s.plumbingRiser && now.designState === s.designState &&
       JSON.stringify(placementGeometry(now)) === JSON.stringify(geometry)

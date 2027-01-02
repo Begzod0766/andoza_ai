@@ -109,3 +109,15 @@ export async function deleteUserModel(id: string): Promise<void> {
   queryClient.setQueriesData<UserModelOut[]>({ queryKey: USER_MODELS_KEY }, (rows) => rows && standing(rows));
   await apiClient<void>(`/user-models/${id}`, { method: "DELETE" });
 }
+
+/** Takes a made piece off the Studio. The same request, but its row stays in the list, emptied: the copy of the
+ *  list kept from before, and an answer on its way since, would put the piece back on the shelf. */
+export async function emptyMadeModel(id: string, version?: number): Promise<void> {
+  await apiClient<void>(`/user-models/${id}`, { method: "DELETE" });
+  queryClient.setQueriesData<UserModelOut[]>({ queryKey: USER_MODELS_KEY }, (rows) =>
+    rows?.map((m) => {
+      if (m.id !== id || m.is_empty || (version != null && (m.version ?? 1) > version + 1)) return m;
+      return { ...m, url: "", is_empty: true, version: (version ?? m.version ?? 1) + 1 };
+    }));
+  void queryClient.invalidateQueries({ queryKey: USER_MODELS_KEY });
+}

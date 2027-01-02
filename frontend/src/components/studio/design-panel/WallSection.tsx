@@ -6,6 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { getMaterials, previewEstimate } from "@/lib/api";
 import type { Room, Material } from "@/lib/api";
 import { useTranslation } from "react-i18next";
+import { useShownFurniture } from "@/hooks/useShownFurniture";
 import { useRoomStore, resolveWallColor } from "@/store/roomStore";
 import type { WallCovering } from "@/store/roomStore";
 import { computeOboyRolls } from "@/lib/oboySmeta";
@@ -27,7 +28,6 @@ import { TileHeightControls } from "./TileHeightControls";
 import { TileWorkPicks } from "./TileWorkPicks";
 import { BacksplashControls } from "./BacksplashControls";
 import { kitchenSetWall } from "@/lib/backsplash";
-import { isKitchenSet } from "@/lib/furnitureRole";
 import { placedFurnitureBoxes } from "@/features/studio/nextFurnitureSpot";
 import { effectiveRoomType } from "@/lib/roomType";
 import type { Backsplash } from "@/store/types";
@@ -83,13 +83,14 @@ export function WallSection({
   const geometry = useRoomStore((s) => s.geometry);
   const ceilingHeight = useRoomStore((s) => s.ceilingHeight);
   // The wall the kitchen set stands against: a new backsplash goes there when no wall is picked (#335).
-  const furniture = useRoomStore((s) => s.furniture);
+  const furniture = useShownFurniture();
   const catalogFurniture = useRoomStore((s) => s.catalogFurniture);
+  const userFurniture = useRoomStore((s) => s.userFurniture);
   const setWall = React.useMemo(() => kitchenSetWall(geometry,
-    placedFurnitureBoxes(useRoomStore.getState()).filter((p) => p.role === "kitchen_set" || isKitchenSet(p.name))
+    placedFurnitureBoxes(useRoomStore.getState()).filter((p) => p.kitchenRow)
       .map((p) => ({ x: p.x / 1000, z: p.y / 1000, w: p.w, d: p.d, rotation: p.rotation }))),
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  [geometry, furniture, catalogFurniture]);
+  [geometry, furniture, catalogFurniture, userFurniture]);
   const surfaces = useRoomStore((s) => s.surfaces);
   const applySurface = useRoomStore((s) => s.applySurface);
   const tweakWallCovering = useRoomStore((s) => s.tweakWallCovering);

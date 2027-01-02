@@ -5,7 +5,7 @@ import * as React from "react";
 import { formatDecimal } from "@/lib/utils";
 import { placedSizeM, sizeLabelM } from "@/features/studio/placedSize";
 import { sendModelEdits } from "@/lib/modelEdits";
-import { serverIdOf } from "@/lib/userShelf";
+import { isMade, serverIdOf } from "@/lib/userShelf";
 
 /** A card's size to the centimetre, no trailing zeros: 0.36700000000000005 read as noise (kitchen QA 2026-11-18 K8). */
 const cardSize = (m: number) => formatDecimal(m, 2).replace(/[.,]?0+$/, "");
@@ -14,6 +14,7 @@ import { intlLocale } from "@/i18n";
 import { nanoid } from "nanoid";
 import { AlertTriangle, ImagePlus, Loader2, Palette, Store } from "lucide-react";
 import { FurnitureSymbol } from "@/lib/catalogIcons";
+import { useShownFurniture } from "@/hooks/useShownFurniture";
 import { useRoomStore } from "@/store/roomStore";
 import { FURNITURE_CATALOG, CATEGORY_LABELS, PLACEMENT_LABELS } from "@/lib/furnitureCatalog";
 import type { FurnitureCatalogEntry, FurnitureCategory, FurniturePlacement } from "@/lib/furnitureCatalog";
@@ -27,6 +28,7 @@ import type { GlbMaterialInfo } from "@/lib/modelConverter";
 import { nextFurnitureSpot } from "@/features/studio/nextFurnitureSpot";
 import { addFromCorner, catalogPick, uploadPick, type MebelPick } from "@/features/studio/placeAt";
 import { FurnitureFitWarnings } from "./FurnitureFitWarnings";
+import { MadePieces } from "./MadePieces";
 import { deleteUserModel, getStores } from "@/lib/api";
 import { useQuery } from "@tanstack/react-query";
 import { StoreContactLinks } from "@/components/studio/StoreContactLinks";
@@ -296,7 +298,7 @@ function ModelCard({ entry, count, busy, onPlace, onOpenTexEditor, onRemove, onF
  */
 export function MebelSection() {
   const { t } = useTranslation();
-  const furniture = useRoomStore((s) => s.furniture);
+  const furniture = useShownFurniture();
   const placeFurniture = useRoomStore((s) => s.placeFurniture);
   const removeFurniture = useRoomStore((s) => s.removeFurniture);
   const setOwnedFurnitureChoice = useRoomStore((s) => s.setOwnedFurnitureChoice);
@@ -317,7 +319,7 @@ export function MebelSection() {
   const shopById = new Map(shops.map((st) => [st.id, st]));
 
   const [colorEditorId, setColorEditorId] = React.useState<string | null>(null);
-  const [furnitureCat, setFurnitureCat] = React.useState<FurnitureCategory | 'barchasi' | 'mening' | 'santexnika'>('barchasi');
+  const [furnitureCat, setFurnitureCat] = React.useState<FurnitureCategory | 'barchasi' | 'mening' | 'yasagan' | 'santexnika'>('barchasi');
 
   const [query, setQuery] = React.useState('');
   const [expanded, setExpanded] = React.useState(false);
@@ -355,7 +357,7 @@ export function MebelSection() {
 
   async function openTexEditor(entryId: string) {
     const entry = userFurniture.find((e) => e.id === entryId);
-    if (!entry) return;
+    if (!entry || isMade(entry)) return; // a made piece looks as its project says
     texEditorTriggerRef.current = document.activeElement as HTMLElement | null;
     setTexBusy(entryId);
     try {
@@ -377,7 +379,7 @@ export function MebelSection() {
    */
   async function applyMaterialFiles(target: { entryId: string; index?: number }, files: File[]) {
     const entry = userFurniture.find((e) => e.id === target.entryId);
-    if (!entry || files.length === 0) return;
+    if (!entry || isMade(entry) || files.length === 0) return;
     setTexBusy(target.entryId);
     try {
       const buf = await getModelFromDb(entry.blobId);
@@ -404,8 +406,12 @@ export function MebelSection() {
   // your own uploads. The old hardcoded demo catalog (FURNITURE_CATALOG) is
   // no longer offered here — it isn't real shop data — but stays resolvable
   // elsewhere in this file so a room that already placed one doesn't break.
+  const made = userFurniture.filter(isMade);
+  React.useEffect(() => {
+    if (furnitureCat === 'yasagan' && !made.length) setFurnitureCat('barchasi');
+  }, [furnitureCat, made.length]);
   const allCatalogEntries = [
-    ...userFurniture.map(e => ({ ...e, isUser: true as const, isShop: false as const })),
+    ...userFurniture.filter(e => !isMade(e)).map(e => ({ ...e, isUser: true as const, isShop: false as const })),
     // Do'kon-managed 3D models (admin catalog) — footprint-derived w×d, no
     // recategorize/price editing here (that lives in the admin panel).
     ...catalogFurniture.filter((f) => (isOfferedFurniture(f) || (isAdmin && includeFixtures && f.studio_fixture))
@@ -427,16 +433,19 @@ export function MebelSection() {
     })),
   ]
 
-  const catChips: Array<{ key: FurnitureCategory | 'barchasi' | 'mening' | 'santexnika'; label: string }> = [
+  const catChips: Array<{ key: typeof furnitureCat; label: string }> = [
     { key: 'barchasi', label: t('studio.mebel.all') },
     ...Object.entries(CATEGORY_LABELS).map(([k, v]) => ({ key: k as FurnitureCategory, label: t(v) })),
     { key: 'santexnika', label: t('studio.mebel.santexnika') },
     { key: 'mening', label: t('studio.mebel.mine') },
+    { key: 'yasagan', label: t('studio.radial.made') },
   ]
 
   const normalize = (text: string) => text.toLowerCase().replace(/['‘’ʻʼ`]/g, '').trim()
   const search = normalize(query)
-  const available = new Set<string>(['barchasi'])
+  const available = new Set<string>(made.length ? ['barchasi', 'yasagan'] : ['barchasi'])
+  const madeShown = furnitureCat === 'barchasi' || furnitureCat === 'yasagan'
+    ? made.filter((e) => !search || normalize(e.name).includes(search)) : []
   const filteredEntries = allCatalogEntries.filter((e) => {
     const category = e.category ?? 'boshqa'
     const plumbing = ROLE_GROUP[inferRole(category, e.name)] === 'plumbing'
@@ -464,7 +473,7 @@ export function MebelSection() {
         </label>
       )}
 
-      {allCatalogEntries.length > 0 && <>
+      {allCatalogEntries.length + made.length > 0 && <>
         <input type="search" value={query} aria-label={t('modelPicker.search')}
           placeholder={t('modelPicker.search')} onChange={event => setQuery(event.target.value)}
           className="mb-2 w-full min-h-11 rounded-xl border border-line bg-card px-3 text-base text-ink focus:border-brand" />
@@ -484,9 +493,9 @@ export function MebelSection() {
           )}
         </div>
       </>}
-      {filteredEntries.length === 0 && (
+      {filteredEntries.length + madeShown.length === 0 && (
         <div role="status" className="rounded-xl bg-card-soft px-3 py-3 text-center text-sm text-ink-muted">
-          <p>{t(allCatalogEntries.length ? 'modelPicker.none' : 'modelPicker.empty')}</p>
+          <p>{t(allCatalogEntries.length + made.length ? 'modelPicker.none' : 'modelPicker.empty')}</p>
           {(query || furnitureCat !== 'barchasi') && (
             <button type="button" className="min-h-11 px-3 font-semibold text-accent"
               onClick={() => { setQuery(''); setFurnitureCat('barchasi'); setExpanded(false) }}>
@@ -498,6 +507,7 @@ export function MebelSection() {
 
       {/* Catalog grid */}
       <div className="grid grid-cols-2 gap-2 mb-3">
+        <MadePieces pieces={madeShown} />
         {filteredEntries.map((entry) => {
           const count = furniture.filter((f) => f.furniture_id === entry.id).length;
           return (

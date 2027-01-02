@@ -1,10 +1,12 @@
 import { useTranslation } from "react-i18next"
 import { useState } from "react"
+import { isMade } from "@/lib/userShelf"
+import { useShownFurniture } from "@/hooks/useShownFurniture"
 import { useRoomStore } from "@/store/roomStore"
 import { placedFurnitureBoxes } from "@/features/studio/nextFurnitureSpot"
 import { panoramaSeamYaw, PANO_EYE_HEIGHT } from "@/lib/panorama360"
 import { cameraSpotWorld } from "@/lib/roomCentre"
-import { withFixturePoints } from "@/lib/plumbingPoints"
+import { roomFixturePoints } from "@/lib/plumbingPoints"
 import { ShopInquiryDialog } from "./ShopInquiryDialog"
 import { chip } from "./RenderTools"
 import type { ProductPin } from "./PanoramaViewer"
@@ -32,13 +34,14 @@ export function RenderProducts({ pins, selected, pick, roomId, edited }: {
   const { t } = useTranslation()
   const [contact, setContact] = useState(false)
   const [choice, setChoice] = useState("")
-  const furniture = useRoomStore(s => s.furniture)
+  const furniture = useShownFurniture()
   const catalog = useRoomStore(s => s.catalogFurniture)
   const item = furniture.find(f => f.id === selected)
   const row = catalog.find(c => c.id === item?.furniture_id)
   const state = useRoomStore.getState()
   const box = placedFurnitureBoxes(state).find(b => b.id === selected)
-  const price = row?.price_uzs ?? item?.unitPriceUzs
+  const made = useRoomStore(s => s.userFurniture.find(e => e.id === item?.furniture_id && isMade(e)))
+  const price = made ? made.priceUzs : row?.price_uzs ?? item?.unitPriceUzs
   const alternatives = row && item && !item.owned && !item.lengthCm && !box?.hung && row.placement === "pol" && box
     ? catalog.filter(c => c.category === row.category && c.id !== row.id && c.placement === "pol" &&
       c.glb_url && c.footprint_w && c.footprint_d && c.height_cm &&
@@ -47,11 +50,11 @@ export function RenderProducts({ pins, selected, pick, roomId, edited }: {
   const replacement = alternatives.find(c => c.id === choice)
   function replace() {
     if (!item || !replacement) return
-    const next = furniture.map(f => f === item ? {
-      id:f.id, x:f.x, y:f.y, rotation:f.rotation, furniture_id:replacement.id,
+    const next = state.furniture.map(f => f.id === item.id ? {
+      id:f.id, x:item.x, y:item.y, rotation:item.rotation, furniture_id:replacement.id,
       name:replacement.name_uz, unitPriceUzs:replacement.price_uzs ?? undefined
     } : f)
-    useRoomStore.setState({ furniture:next, isDirty:true, plumbing:withFixturePoints(state.plumbing,next,catalog,state.geometry) })
+    useRoomStore.setState({ furniture:next, isDirty:true, plumbing:roomFixturePoints(state,next) })
     edited()
   }
   return <div className="space-y-2 rounded-xl bg-gray-50 p-3 text-xs text-gray-800">
@@ -59,7 +62,7 @@ export function RenderProducts({ pins, selected, pick, roomId, edited }: {
     <div className="flex gap-1 overflow-x-auto">
       {pins.map((p,i) => <button key={p.id} className={chip + " shrink-0"} aria-pressed={p.id === selected} onClick={() => pick(p.id)}>{i+1}. {p.name}</button>)}
     </div>
-    {box && <p><b>{row?.name_uz || box.name}</b> · {[box.w,box.d,box.h].filter(Boolean).map(m => Math.round(m!*100)).join(" × ")} {t("renderExperience.cm")} {price != null && " · " + price.toLocaleString() + " " + t("renderExperience.uzs")}</p>}
+    {box && <p><b>{made?.name ?? row?.name_uz ?? box.name}</b> · {[box.w,box.d,box.h].filter(Boolean).map(m => Math.round(m!*100)).join(" × ")} {t("renderExperience.cm")} {price != null && " · " + price.toLocaleString() + " " + t("renderExperience.uzs")}{made?.priceIncomplete && <span className="block">{t(price == null ? "studio.mebel.made_no_price" : "studio.mebel.made_price_partial")}</span>}</p>}
     {row?.store_id && <>
       <button className={chip} onClick={() => setContact(true)}>{t("renderExperience.contact")}</button>
       {contact && <ShopInquiryDialog open onOpenChange={setContact} storeId={row.store_id} storeName={row.store_name} furnitureId={row.id} roomId={roomId} />}

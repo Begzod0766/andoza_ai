@@ -24,6 +24,15 @@ function scene(over: Partial<PromptScene> = {}): PromptScene {
   }
 }
 
+describe('a bathroom furnished as a lounge', () => {
+  const room = (name: string, made?: true) => buildRenderPrompt(scene({ roomType: 'hammom', furniture: [{ name, category: 'shkaf', made }] })).split('.')[0]
+  it('is no bathroom by a sofa, but by the name of a piece made on /mebel it is still one', () => {
+    expect(room('Kiyim shkafi')).toMatch(/bathroom/)
+    expect(room('Divan')).not.toMatch(/bathroom/)
+    for (const name of ['Divan yonidagi javon', 'Karavot osti tortma']) expect(room(name, true)).toMatch(/bathroom/)
+  })
+})
+
 describe('describePiece: shape words', () => {
   it('a round catalogue piece stays round', () => {
     expect(describePiece({ name: 'Jurnal stoli, dumaloq', category: 'stol' })?.one).toBe('round coffee table')

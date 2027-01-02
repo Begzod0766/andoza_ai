@@ -1,7 +1,7 @@
 import type { StateCreator } from 'zustand'
 import { nanoid } from 'nanoid'
 import type { PlacedElectrical, PlacedFurniture, PlacedLight, RoomGeometry, TowelRail, Washer, WallElement, DesignState } from '../types'
-import { withFixturePoints } from '@/lib/plumbingPoints'
+import { roomFixturePoints } from '@/lib/plumbingPoints'
 import { keepRails } from '@/lib/towelRail'
 import { keepWashers } from '@/lib/washer'
 import { roomRiser } from '@/lib/plumbingRuns'
@@ -59,7 +59,7 @@ export const createGeometrySlice: StateCreator<
       // A point is measured from its wall's start, which moves when the room is resized.
       return {
         isDirty: true, geometry, ...kept(state, geometry),
-        plumbing: withFixturePoints(state.plumbing, state.furniture, state.catalogFurniture, geometry),
+        plumbing: roomFixturePoints(state, state.furniture, geometry),
       }
     })
   },
@@ -68,7 +68,7 @@ export const createGeometrySlice: StateCreator<
     set((state) => ({
       ...(extra ?? {}),
       geometry,
-      plumbing: withFixturePoints(state.plumbing, extra?.furniture ?? state.furniture, state.catalogFurniture, geometry),
+      plumbing: roomFixturePoints(state, extra?.furniture ?? state.furniture, geometry),
       ...kept(state, geometry),
       isDirty: true,
     }))

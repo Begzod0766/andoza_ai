@@ -3,6 +3,7 @@ import { placedFurnitureBoxes } from './nextFurnitureSpot'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Move, RotateCw, Palette, Trash2, Check } from 'lucide-react'
+import { useShownFurniture } from '@/hooks/useShownFurniture'
 import { useRoomStore } from '@/store/roomStore'
 import { isHung } from '@/lib/furnitureMount'
 import { FURNITURE_CATALOG } from '@/lib/furnitureCatalog'
@@ -14,12 +15,12 @@ export function FurnitureActions({ id, close }: { id: string; close: () => void 
   const [step, setStep] = useState(10)
   const [blocked, setBlocked] = useState(false)
   const [hint, setHint] = useState(false)
-  const furniture = useRoomStore(s => s.furniture)
+  const furniture = useShownFurniture()
   useRoomStore(s => s.catalogFurniture)
   const item = furniture.find(f => f.id === id)
   if (!item) return null
   const state = useRoomStore.getState()
-  const tables = item.tabletop ? [] : tablesFor(id, placedFurnitureBoxes(state), state.furniture, state.ceilingHeight)
+  const tables = item.tabletop ? [] : tablesFor(id, placedFurnitureBoxes(state), furniture, state.ceilingHeight)
   const slots = FURNITURE_CATALOG.find(entry => entry.id === item.furniture_id)?.materialSlots
   const action = 'studio-surface-button studio-surface-icon flex flex-1 min-w-11 min-h-12 flex-col items-center justify-center rounded-xl gap-1 px-1 text-xs font-medium'
   return (

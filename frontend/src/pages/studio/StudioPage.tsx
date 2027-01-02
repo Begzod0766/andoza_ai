@@ -37,6 +37,7 @@ import type { Room } from "@/lib/api";
 import { useTranslation } from "react-i18next";
 import { noteRoomSaved } from "@/lib/roomThumbnailRefresh";
 import { useRoomStore, computeFloorArea, persistableDesignState } from "@/store/roomStore";
+import { keepShelf } from "@/store/keepShelf";
 import { effectiveRoomType } from "@/lib/roomType";
 import { usePlumbingPricesLoad } from "./usePlumbingPricesLoad";
 import { useRestoreUserModels } from "@/hooks/useRestoreUserModels";
@@ -709,9 +710,7 @@ export default function StudioPage() {
       // own geometry and design instead of inheriting the previous room's.
       // The user-imported model LIBRARY is a per-user asset, not per-room —
       // carry it across the reset or uploaded models vanish on room switch.
-      const keepUserFurniture = s.userFurniture;
-      s.resetRoom();
-      if (state) loadDraftState(state);
+      keepShelf(() => { s.resetRoom(); if (state) loadDraftState(state); });
       // loadRoom last: authoritative ids + geometry (with door/window elements)
       // from the API override whatever the state blob carried.
       useRoomStore.getState().loadRoom(apiRoom);
@@ -724,9 +723,6 @@ export default function StudioPage() {
       setSavedAt(apiRoom.updated_at ? new Date(apiRoom.updated_at) : null);
       // Back from a reload of the app's own: its undo history, if the room is the copy saved before.
       restoreStudioHistory(apiRoom.id, apiRoom.updated_at ?? null);
-      if (useRoomStore.getState().userFurniture.length === 0 && keepUserFurniture.length > 0) {
-        useRoomStore.setState({ userFurniture: keepUserFurniture });
-      }
       offerDraft(apiRoom);
       return;
     }
@@ -779,9 +775,7 @@ export default function StudioPage() {
     setDraftOffer(null);
     if (!draftOffer || !d || !roomId || d.roomId !== roomId) return;
     const s = useRoomStore.getState();
-    const keepUserFurniture = s.userFurniture;
-    if (s.roomId !== roomId) s.resetRoom();
-    loadDraftState(d.payload.state ?? {});
+    keepShelf(() => { if (s.roomId !== roomId) s.resetRoom(); loadDraftState(d.payload.state ?? {}); });
     const base = (server ?? { id: roomId, apartment_id: d.apartmentId ?? null, room_type: d.roomType ?? null }) as Record<string, unknown>;
     useRoomStore.getState().loadRoom({
       ...base,
@@ -791,9 +785,6 @@ export default function StudioPage() {
       geometry: (d.payload.geometry ?? base.geometry ?? null) as never,
       surfaces: (d.payload.surfaces ?? base.surfaces ?? null) as Record<string, unknown> | null,
     });
-    if (useRoomStore.getState().userFurniture.length === 0 && keepUserFurniture.length > 0) {
-      useRoomStore.setState({ userFurniture: keepUserFurniture });
-    }
     useRoomStore.setState({ isDirty: true });
     // Saved over the server's copy now at hand: the person chose theirs over it. Offline, over the
     // copy the edits were made on — a room changed elsewhere meanwhile is refused (409) and asked.

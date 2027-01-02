@@ -2,16 +2,12 @@ import { useEffect, useLayoutEffect } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useAuthStore } from '@/store/authStore'
 import { useRoomStore } from '@/store/roomStore'
-import { getModelFromDb, saveModelToDb, arrayBufferToBlobUrl } from '@/lib/modelDb'
+import { KEPT_KEY, withOtherTabs } from '@/store/keptDraft'
+import { restoreModel } from '@/lib/restoreModel'
 import { listUserModels } from '@/lib/api'
 import { resendModelEdits } from '@/lib/modelEdits'
 import { refreshMade } from '@/lib/refreshMade'
-import { IMPORTED_FILE_MS, MADE_FILE_MS, readGlb } from '@/lib/readGlb'
-import { isMade, mergeShelf, USER_MODELS_KEY } from '@/lib/userShelf'
-
-// The hook is mounted more than once (StudioPage and DesignPanel), so this guard lives at module
-// scope, not in a ref.
-const restoreInFlight = new Set<string>()
+import { mergeShelf, USER_MODELS_KEY } from '@/lib/userShelf'
 
 /**
  * Keeps the user's own models on their shelf, and alive.
@@ -35,7 +31,6 @@ const restoreInFlight = new Set<string>()
  */
 export function useRestoreUserModels() {
   const userFurniture = useRoomStore((s) => s.userFurniture)
-  const setUserFurniturePath = useRoomStore((s) => s.setUserFurniturePath)
   const shelfOwner = useRoomStore((s) => s.shelfOwner)
   const userId = useAuthStore((s) => (s.isAuthenticated ? s.user?.id : undefined))
 
@@ -51,8 +46,23 @@ export function useRestoreUserModels() {
   useEffect(() => {
     if (!userId) return
     const back = () => { if (document.visibilityState !== 'hidden') void refetch({ cancelRefetch: false }) }
+    // A late response can land before the browser delivers the other tab's empty revision.
+    // Reconcile it in the open Studio too, without issuing another network request.
+    const changed = (event: StorageEvent) => {
+      if (event.key !== KEPT_KEY || !event.newValue) return
+      const s = useRoomStore.getState()
+      if (s.shelfOwner !== userId) return
+      const next = withOtherTabs({
+        userFurniture: s.userFurniture, emptyMade: s.emptyMade, emptyVersions: s.emptyVersions, shelfOwner: userId,
+      })
+      if (next.emptyVersions !== s.emptyVersions) s.setShelf(next)
+    }
     window.addEventListener('focus', back)
-    return () => window.removeEventListener('focus', back)
+    window.addEventListener('storage', changed)
+    return () => {
+      window.removeEventListener('focus', back)
+      window.removeEventListener('storage', changed)
+    }
   }, [userId, refetch])
 
   // The shelf is the signed-in person's: someone else's goes before anything is painted, whether or
@@ -65,11 +75,12 @@ export function useRestoreUserModels() {
     if (!userId) return
     const s = useRoomStore.getState()
     const mine = s.shelfOwner === null || s.shelfOwner === userId
-    const shelf = mine ? s.userFurniture : []
-    const emptyMade = mine ? s.emptyMade : []
-    if (!rows) { s.setShelf({ userFurniture: shelf, emptyMade, shelfOwner: userId }); return }
-    const merged = mergeShelf(shelf, rows, emptyMade)
-    s.setShelf({ userFurniture: merged.shelf, emptyMade: merged.empty, shelfOwner: userId })
+    const shelf = withOtherTabs(mine
+      ? { userFurniture: s.userFurniture, emptyMade: s.emptyMade, emptyVersions: s.emptyVersions, shelfOwner: userId }
+      : { userFurniture: [], emptyMade: [], emptyVersions: undefined, shelfOwner: userId })
+    if (!rows) { s.setShelf(shelf); return }
+    const merged = mergeShelf(shelf.userFurniture, rows, shelf.emptyMade, shelf.emptyVersions)
+    s.setShelf({ userFurniture: merged.shelf, emptyMade: merged.empty, emptyVersions: merged.emptyVersions, shelfOwner: userId })
     if (merged.stale.length > 0) void refreshMade(merged.stale)
     resendModelEdits(rows)
   }, [userId, shelfOwner, rows, dataUpdatedAt])
@@ -79,24 +90,6 @@ export function useRestoreUserModels() {
   // entry is missing its live URL, not only on first mount. And whenever the
   // list has been read: a file that could not be had (offline) is asked for again.
   useEffect(() => {
-    for (const entry of userFurniture) {
-      if (entry.modelPath) continue  // already live
-      if (restoreInFlight.has(entry.blobId)) continue
-      restoreInFlight.add(entry.blobId)
-      getModelFromDb(entry.blobId)
-        .catch(() => undefined)  // no IndexedDB (a private window): as if the copy were gone
-        .then(async (stored) => {
-          // Local copy gone — pull the durable one back.
-          const ms = isMade(entry) ? MADE_FILE_MS : IMPORTED_FILE_MS
-          const buffer = stored ?? (entry.remoteUrl ? await readGlb(entry.remoteUrl, ms) : null)
-          if (!buffer) return  // offline or the file is gone; leave the entry dormant
-          if (!stored) saveModelToDb(entry.blobId, buffer).catch(() => {})
-          // A newer version may have taken its place meanwhile (lib/refreshMade): these are the old bytes.
-          const now = useRoomStore.getState().userFurniture.find((e) => e.id === entry.id)
-          if (!now || now.modelPath || now.blobId !== entry.blobId) return
-          setUserFurniturePath(entry.id, arrayBufferToBlobUrl(buffer))
-        })
-        .finally(() => restoreInFlight.delete(entry.blobId))
-    }
-  }, [userFurniture, setUserFurniturePath, dataUpdatedAt])
+    for (const entry of userFurniture) if (!entry.modelPath) void restoreModel(entry)
+  }, [userFurniture, dataUpdatedAt])
 }

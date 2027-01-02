@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
+import { useShownFurniture } from "@/hooks/useShownFurniture";
 import { useRoomStore, type RoomGeometry } from "@/store/roomStore";
 import { placedFurnitureBoxes } from "@/features/studio/nextFurnitureSpot";
 import { captureViewCanvas } from "@/lib/panorama360";
@@ -36,7 +37,7 @@ export function RoomCameras({ station, aspect, geometry, onCaptured }: {
   // recomputing four camera walks on each would be wasted work.
   // The furniture's footprints: a camera never stands inside a piece (kitchen re-check 2026-11-19:
   // camera 1 was inside a kitchen set). A rug lies under the feet.
-  const furniture = useRoomStore((s) => s.furniture);
+  const furniture = useShownFurniture();
   const catalog = useRoomStore((s) => s.catalogFurniture);
   const obstacles = useMemo(
     () => placedFurnitureBoxes(useRoomStore.getState()).filter((p) => p.role !== "rug")

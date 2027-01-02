@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import type { ReactElement } from 'react'
-import { render as rtlRender, screen, waitFor, fireEvent } from '@testing-library/react'
+import { act, render as rtlRender, screen, waitFor, fireEvent } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { ApiError } from '@/lib/api/client'
 import i18n from '@/i18n'
@@ -80,6 +80,27 @@ describe('RenderSheet', () => {
     } finally {
       URL.createObjectURL = create
       URL.revokeObjectURL = revoke
+    }
+  })
+
+  it('updates the open preview after the last piece disappears, keeping a handwritten prompt', () => {
+    const { furniture, emptyMade } = useRoomStore.getState()
+    useRoomStore.setState({ furniture: [{ id: 'f', furniture_id: 'model', name: 'Shkaf', x: 0, y: 0, rotation: 0 }], emptyMade: [] })
+    const sheet = render(<RenderSheet open onOpenChange={() => {}} />)
+    try {
+      const preview = screen.getByTestId('render-prompt-preview')
+      expect(preview).not.toHaveTextContent('empty room with no furniture')
+      act(() => useRoomStore.setState({ emptyMade: ['model'] }))
+      expect(preview).toHaveTextContent('empty room with no furniture')
+      fireEvent.click(screen.getByText(i18n.t('render.tavsifni_tahrirlash')))
+      const input = screen.getByRole('textbox')
+      fireEvent.change(input, { target: { value: 'Mening tavsifim' } })
+      act(() => useRoomStore.setState({ emptyMade: [] }))
+      expect(input).toHaveValue('Mening tavsifim')
+      expect(createRender).not.toHaveBeenCalled()
+    } finally {
+      sheet.unmount()
+      useRoomStore.setState({ furniture, emptyMade })
     }
   })
 

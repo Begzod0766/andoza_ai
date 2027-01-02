@@ -10,7 +10,10 @@ import { useRoomStore } from '@/store/roomStore'
 import type { FurniturePlacement } from '@/lib/furnitureCatalog'
 import type { CatalogFurniture } from '@/lib/api'
 import type { UserFurnitureEntry } from '@/store/types'
-import { inferRole, isKitchenSet, placementRole } from '@/lib/furnitureRole'
+import { inferRole, placementRole, type FurnitureRole } from '@/lib/furnitureRole'
+import { madeRole } from '@/lib/madePiece'
+import { shownFurniture } from '@/lib/shownFurniture'
+import { isMade } from '@/lib/userShelf'
 import { roomModel } from '@/lib/aiDesignLayout'
 import {
   HANG_CENTRE_MM, alongOnWallMm, ceilingSpotAtMm, fitsInRoom, floorSpotAtMm, freeHangAlongMm, hangElevationMm, hungPose, hungSolid, wallObstacleSolids,
@@ -31,6 +34,9 @@ export interface MebelPick {
   heightM?: number
   /** The catalog's (or the upload's) own: read only now, when the piece is added. */
   placement: FurniturePlacement
+  /** What it is, when its name does not say it (a piece made on /mebel). */
+  role?: FurnitureRole
+  madeBlobId?: string
 }
 
 /** A model of unknown size is taken as this, metres (as nextFurnitureSpot). */
@@ -57,9 +63,18 @@ export function uploadPick(e: UserFurnitureEntry): MebelPick {
     furnitureId: e.id, name: e.name, category: e.category,
     sizeM: { w: e.sizeM.w, d: e.sizeM.d }, heightM: e.sizeM.h > 0 ? e.sizeM.h : undefined,
     placement: e.placement ?? 'pol',
+    ...(isMade(e) ? { role: madeRole(e), madeBlobId: e.blobId } : {}),
   }
 }
 
+// A menu may still hold a pick after a refetch has emptied or replaced this version.
+function available(pick: MebelPick, s: State): boolean {
+  if (!pick.madeBlobId) return true
+  const current = s.userFurniture.find(e => e.id === pick.furnitureId)
+  if (current?.modelPath && current.blobId === pick.madeBlobId && !s.emptyMade.includes(current.id)) return true
+  showToast({ variant: 'error', title: i18n.t('studio.mebel.made_unavailable') })
+  return false
+}
 
 /** A floor piece the room has no place for even when empty, either way round: the user is told, and it is
  *  not added (phone QA 2026-12, K7: a 2.45 m bed in a 1.2 m room was put through the walls). */
@@ -81,13 +96,13 @@ export function placeOnFloor(pick: MebelPick, pointM: { x: number; z: number }):
   // A ceiling piece picked off the floor hangs over the tapped spot.
   if (pick.placement === 'shift') return hangFromCeiling(pick, pointM)
   const s = useRoomStore.getState()
-  if (tooBigForRoom(pick, s)) return null
-  const role = placementRole(inferRole(pick.category, pick.name), pick.name)
+  if (!available(pick, s) || tooBigForRoom(pick, s)) return null
+  const role = pick.role ?? placementRole(inferRole(pick.category, pick.name), pick.name)
   const kind = effectiveRoomType(s.roomType, s.name)
   const keepClear = kind === 'hammom' || kind === 'oshxona' ? riserKeepClear(s.geometry, roomRiser(s.geometry, s.plumbingRiser)) : []
   const size = pick.sizeM.w > 0 && pick.sizeM.d > 0 ? pick.sizeM : UNKNOWN
   const spot = floorSpotAtMm(placementGeometry(s), placedFurnitureBoxes(s), size, role, pointM, keepClear)
-    ?? nextFurnitureSpot({ name: pick.name, category: pick.category, sizeM: pick.sizeM, heightM: pick.heightM })
+    ?? nextFurnitureSpot(pick)
   if (!spot) return null
   const id = nanoid()
   s.placeFurniture({ id, furniture_id: pick.furnitureId, ...spot })
@@ -98,7 +113,7 @@ export function placeOnFloor(pick: MebelPick, pointM: { x: number; z: number }):
  *  the other hung pieces (spec). A piece standing on the floor under it is not in the way. */
 function blockingPieces(s: State) {
   return placedFurnitureBoxes(s)
-    .filter((p) => p.hung || p.role === 'kitchen_set' || isKitchenSet(p.name))
+    .filter((p) => p.hung || p.kitchenRow)
     .map((p) => hungSolid(p, { w: p.w, d: p.d, h: p.h ?? UNKNOWN.h }, (p.y0 ?? 0) * 1000))
 }
 
@@ -110,6 +125,7 @@ function blockingPieces(s: State) {
  */
 export function hangOnWall(pick: MebelPick, wallId: string | null, point: { x: number; y: number; z: number } | null, scaleOverride?: number): string | null {
   const s = useRoomStore.getState()
+  if (!available(pick, s)) return null
   const geometry = placementGeometry(s)
   const walls = roomModel(geometry).walls
   const size = {
@@ -152,9 +168,10 @@ export function hangOnWall(pick: MebelPick, wallId: string | null, point: { x: n
  * the other ceiling pieces (lib/furnitureMount ceilingSpotAtMm). Its top is drawn at the ceiling by the
  * size the model is drawn at (`onCeiling`), so it needs no height of its own. Returns its id.
  */
-export function hangFromCeiling(pick: MebelPick, pointM: { x: number; z: number } | null, scaleOverride?: number): string {
+export function hangFromCeiling(pick: MebelPick, pointM: { x: number; z: number } | null, scaleOverride?: number): string | null {
   const s = useRoomStore.getState()
-  const onCeiling = new Set(s.furniture.filter((f) => f.onCeiling).map((f) => f.id))
+  if (!available(pick, s)) return null
+  const onCeiling = new Set(shownFurniture(s).filter((f) => f.onCeiling).map((f) => f.id))
   const others = placedFurnitureBoxes(s).filter((p) => onCeiling.has(p.id!))
   const spot = ceilingSpotAtMm(s.geometry, others, pick.sizeM, pointM)
   const id = nanoid()
@@ -169,8 +186,8 @@ export function hangFromCeiling(pick: MebelPick, pointM: { x: number; z: number 
 export function addFromCorner(pick: MebelPick, selectedWall: string | null, scaleOverride?: number): string | null {
   if (pick.placement === 'devor') return hangOnWall(pick, selectedWall, null, scaleOverride)
   if (pick.placement === 'shift') return hangFromCeiling(pick, null, scaleOverride)
-  if (tooBigForRoom(pick, useRoomStore.getState())) return null
-  const spot = nextFurnitureSpot({ name: pick.name, category: pick.category, sizeM: pick.sizeM, heightM: pick.heightM })
+  if (!available(pick, useRoomStore.getState()) || tooBigForRoom(pick, useRoomStore.getState())) return null
+  const spot = nextFurnitureSpot(pick)
   if (!spot) return null
   const id = nanoid()
   useRoomStore.getState().placeFurniture({

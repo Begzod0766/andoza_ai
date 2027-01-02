@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { useNamedFurniture } from "@/hooks/useShownFurniture";
 import { useRoomStore } from "@/store/roomStore";
 import { curtainParts, glassPanel, screenChoice, screenedBaths, screenedShowers, type Panel } from "@/lib/showerScreens";
 import { noRaycast } from "./constants";
@@ -61,7 +62,7 @@ export function ShowerScreens3D() {
   const bathPick = useRoomStore((s) => screenChoice(s.designState.bathScreen));
   const showerPick = useRoomStore((s) => screenChoice(s.designState.showerScreen));
   const geometry = useRoomStore((s) => s.geometry);
-  const furniture = useRoomStore((s) => s.furniture);
+  const furniture = useNamedFurniture();
   const catalog = useRoomStore((s) => s.catalogFurniture);
   const parts = useMemo(() => {
     const out: Array<{ key: string; glass?: Panel; curtain?: { rod: Panel; cloth: Panel } }> = [];

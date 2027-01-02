@@ -9,6 +9,7 @@ import {
 } from "@/lib/panorama360";
 import { cameraSpotWorld, panoramaStartYaw } from "@/lib/roomCentre";
 import { placedFurnitureBoxes } from "@/features/studio/nextFurnitureSpot";
+import { useShownFurniture } from "@/hooks/useShownFurniture";
 import { useRoomStore } from "@/store/roomStore";
 import type { RoomGeometry } from "@/store/roomStore";
 
@@ -72,7 +73,7 @@ export function Panorama360({ active, geometry, onCaptured }: {
   const eyeKey = JSON.stringify([geometry.vertices ?? null, geometry.walls.map((w) => [w.id, w.length])]);
   // And on where the pieces stand: the eye keeps clear of them (cameraSpotWorld, render spec
   // 2026-12-12), at the same point the render capture (PanoramaSnap) is taken from.
-  const furniture = useRoomStore((s) => s.furniture);
+  const furniture = useShownFurniture();
   const catalog = useRoomStore((s) => s.catalogFurniture);
   const ceilingHeight = useRoomStore((s) => s.ceilingHeight);
   const eye = useMemo(() => {

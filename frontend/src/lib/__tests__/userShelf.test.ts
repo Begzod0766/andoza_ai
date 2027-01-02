@@ -141,7 +141,18 @@ describe('an edit made here', () => {
 describe('a made piece', () => {
   it('that is empty is on no shelf', () => {
     expect(mergeShelf([madeEntry('m')], [made('m', { is_empty: true, url: '', version: 4 })]))
-      .toEqual({ shelf: [], empty: ['m'], stale: [] })
+      .toEqual({ shelf: [], empty: ['m'], emptyVersions: { m: 4 }, stale: [] })
+  })
+
+  it('ignores out-of-order versions, including on either side of an empty row', () => {
+    const off = mergeShelf([], [made('m', { version: 4, is_empty: true })])
+    for (const version of [3, 4]) {
+      expect(mergeShelf([], [made('m', { version })], off.empty, off.emptyVersions)).toEqual(off)
+    }
+    const on = mergeShelf([], [made('m', { version: 5 })], off.empty, off.emptyVersions)
+    expect(on.empty).toEqual([])
+    expect(on.emptyVersions).toBeUndefined()
+    expect(mergeShelf(on.shelf, [made('m', { version: 4, is_empty: true })])).toEqual(on)
   })
 
   it('not seen before is added with what it is made of, its file kept per version', () => {
@@ -193,6 +204,22 @@ describe('a made piece', () => {
 })
 
 describe('the whole shelf', () => {
+  it('keeps a pending upload edit and a detached part while a made piece is emptied and refilled', () => {
+    const part = entry('part', { part: true, name: 'Stul', sizeM: SIZE })
+    const upload = edited(entry('local', { serverId: 'u' }), { priceUzs: 420_000 })
+    const rows = [row('u', { category: 'shkaf' }), row('other', { name: 'Stul' })]
+    const off = mergeShelf([part, upload, madeEntry('m')], [...rows, made('m', { is_empty: true, version: 4 })])
+    const late = mergeShelf(off.shelf, [...rows, made('m')], off.empty, off.emptyVersions)
+    expect(late.emptyVersions).toEqual({ m: 4 })
+    expect(late.shelf.map(e => e.id)).toEqual(['part', 'local', 'other'])
+    const on = mergeShelf(late.shelf, [...rows, made('m', { version: 5 })], late.empty, late.emptyVersions)
+    expect(on.shelf[0]).toBe(part)
+    expect(serverIdOf(on.shelf[0])).toBeUndefined()
+    expect(on.shelf[1]).toMatchObject({ priceUzs: 420_000, unsent: upload.unsent, category: 'shkaf' })
+    expect(on.shelf[3]).toMatchObject({ id: 'm', version: 5, blobId: 'm:v5' })
+    expect(on.empty).toEqual([])
+  })
+
   const current = [
     entry('part', { emoji: '🧩' }), madeEntry('m1'), entry('local', { serverId: 's1' }), entry('lost', { name: 'Divan', sizeM: SIZE }),
     madeEntry('gone'), madeEntry('m2'), entry('offline', { serverId: 'not-in-answer' }),

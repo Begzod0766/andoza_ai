@@ -19,6 +19,7 @@ import { withOriginalFallback } from "@/lib/modelFallback";
 import { FurnitureLoadBoundary } from "./FurnitureLoadBoundary";
 import { FurniturePlaceholder, appearScale, placeholderSize, type PlaceholderSize } from "./FurniturePlaceholder";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
+import { useShownFurniture } from "@/hooks/useShownFurniture";
 import { useRoomStore } from "@/store/roomStore";
 import {
   resolveFurnitureMove, resolveFurnitureRotation, obstaclesClearOf,
@@ -61,13 +62,16 @@ import { wallHungShiftM } from "@/lib/bathroomBoxes"
  * the front of its box (BathroomBoxes3D), so it is drawn that far off the wall; its saved place is unchanged. */
 function useDrawnShift(item: PlacedFurniture): number {
   const row = useRoomStore((s) => s.catalogFurniture.find((c) => c.id === item.furniture_id))
+  const made = useRoomStore((s) => isMadeId(s, item.furniture_id))
   const name = row?.name_uz ?? item.name ?? item.furniture_id
-  return wallHungShiftM(name, inferRole(row?.category ?? null, name))
+  return made ? 0 : wallHungShiftM(name, inferRole(row?.category ?? null, name))
 }
 import { turnedSize, yawRadians, type ModelYaw } from "@/lib/modelYaw";
 import { lengthStretch } from "@/lib/modelSize";
 import { blocksRoomView } from "@/lib/blocksRoomView";
 import { furnitureRoomBounds, measuredFootprints } from "./furnitureNudge";
+import { isMade } from "@/lib/userShelf";
+import { isMadeId } from "@/lib/madePiece";
 import { ceilingElevationMm, hungDragPose, hungDrawnPose, isHung, isOnCeiling, wallPlane } from "@/lib/furnitureMount";
 
 // ─── Shared furniture entry (catalog + user-uploaded) ─────────────────────────
@@ -109,6 +113,10 @@ function useFurnitureEntry(furnitureId: string): AnyFurnitureEntry | undefined {
     resolveCatalogEntry(catalogFurniture.find((f) => f.id === furnitureId))
   )
 }
+
+/** The name its surfaces and its loading shape are guessed from; none for a piece made on /mebel, named by its maker. */
+const nameHint = (item: PlacedFurniture, entry: AnyFurnitureEntry | undefined) =>
+  item.furniture_id === 'boconcept_hauge_table' ? item.furniture_id : isMade(entry) ? '' : entry?.name ?? item.name ?? ''
 
 /** Most parts detailed in the import diagnostic — see the note in prepareMesh. */
 const REPORT_LIMIT = 40
@@ -217,7 +225,7 @@ export function FurnitureItem({ item }: { item: PlacedFurniture }) {
   const debugLabel = entry && 'blobId' in entry ? entry.id : undefined
   // Keys must be stable across store updates to preserve the picked primitive.
   const tier = useContext(SurfaceQuality)
-  const materialHint = item.furniture_id === 'boconcept_hauge_table' ? item.furniture_id : entry?.name ?? item.name ?? ''
+  const materialHint = nameHint(item, entry)
   const axes = useMemo(() => sellerAxes(scene, entry), [scene, entry])
   const cloned = useMemo(() => {
     const c = scene.clone(true)
@@ -279,7 +287,7 @@ export function FurnitureItem({ item }: { item: PlacedFurniture }) {
 }
 
 export function FurnitureModels() {
-  const furniture = useRoomStore((s) => s.furniture);
+  const furniture = useShownFurniture();
   if (furniture.length === 0) return null;
   return (
     <>
@@ -344,7 +352,7 @@ export function DraggableFurnitureItem({
   onMeshPointerDown: (e: ThreeEvent<PointerEvent>) => void
   onButtonPointerDown: (e: React.PointerEvent) => void
   onFootprint: (id: string, hw: number, hd: number, h: number, naturalH: number) => void | (() => void)
-  displayInfo: { name: string; priceUzs: number | null; estimated?: boolean }
+  displayInfo: { name: string; priceUzs: number | null; estimated?: boolean; priceIncomplete?: boolean }
   /** Active part key when this item owns the current part selection */
   selectedPartKey: string | null
   onSelectPart: (part: SelectedPart | null) => void
@@ -361,7 +369,7 @@ export function DraggableFurnitureItem({
   const debugLabel = entry && 'blobId' in entry ? entry.id : undefined
   // Keys must be stable across store updates to preserve the picked primitive.
   const tier = useContext(SurfaceQuality)
-  const materialHint = item.furniture_id === 'boconcept_hauge_table' ? item.furniture_id : entry?.name ?? item.name ?? ''
+  const materialHint = nameHint(item, entry)
   const axes = useMemo(() => sellerAxes(scene, entry), [scene, entry])
   const cloned = useMemo(() => {
     const c = scene.clone(true)
@@ -419,7 +427,7 @@ export function DraggableFurnitureItem({
   }
 
   async function detachSelectedPart() {
-    if (!selectedPartKey || detaching) return
+    if (!selectedPartKey || detaching || isMade(entry)) return
     const node = resolvePartKey(cloned, selectedPartKey)
     if (!node) return
     setDetaching(true)
@@ -650,7 +658,7 @@ export function DraggableFurnitureItem({
             <span style={{ fontSize: 11, fontWeight: 700, color: '#374151', maxWidth: 120, overflow: 'hidden', textOverflow: 'ellipsis' }}>
               {partLabel(resolvePartKey(cloned, selectedPartKey) ?? cloned)}
             </span>
-            <button
+            {!isMade(entry) && <button
               onClick={detachSelectedPart}
               disabled={detaching}
               title={t('studio.furn.detach_title')}
@@ -661,7 +669,7 @@ export function DraggableFurnitureItem({
               }}
             >
               {detaching ? '⏳' : t('studio.furn.detach')}
-            </button>
+            </button>}
             <button
               onClick={deleteSelectedPart}
               disabled={detaching}
@@ -764,7 +772,7 @@ export function DraggableFurnitureItem({
       {/* What this is, and its «Burish» button (FurnitureCard), shown on selection alone, in any tool mode. */}
       {isSelected && (
         <Html position={[0, buttonH + 0.22, 0]} center zIndexRange={[110, 0]} style={{ pointerEvents: 'none' }}>
-          <FurnitureCard ref={cardRef} name={displayInfo.name} widthM={fw} depthM={fd} priceUzs={displayInfo.priceUzs} estimated={displayInfo.estimated} onTurn={onTurn}
+          <FurnitureCard ref={cardRef} name={displayInfo.name} widthM={fw} depthM={fd} priceUzs={displayInfo.priceUzs} estimated={displayInfo.estimated} priceIncomplete={displayInfo.priceIncomplete} onTurn={onTurn}
             owned={ownedStatus(item)} onOwnedChoice={onOwnedChoice} />
         </Html>
       )}
@@ -802,7 +810,7 @@ export function DraggableFurnitureModels({
   onDeselect?: () => void
 }) {
   const { t } = useTranslation()
-  const furniture = useRoomStore((s) => s.furniture)
+  const furniture = useShownFurniture()
   const userFurniture = useRoomStore((s) => s.userFurniture)
   const catalogFurniture = useRoomStore((s) => s.catalogFurniture)
   const viewStage = useRoomStore((s) => s.viewStage)
@@ -939,7 +947,8 @@ export function DraggableFurnitureModels({
   function drawnHere(item: { furniture_id: string; name?: string }): boolean {
     if (viewStage === 'full') return true
     const row = catalogFurniture.find((f) => f.id === item.furniture_id)
-    const stage = furnitureStage(row?.name_uz ?? item.name ?? item.furniture_id, row?.category, roomKind)
+    const stage = isMade(resolveEntry(item.furniture_id)) ? 'mebel'
+      : furnitureStage(row?.name_uz ?? item.name ?? item.furniture_id, row?.category, roomKind)
     return drawnAt(stage, viewStage, roomStages)
   }
 
@@ -967,7 +976,9 @@ export function DraggableFurnitureModels({
     )
   }
 
-  function resolveDisplayInfo(item: PlacedFurniture): { name: string; priceUzs: number | null; estimated?: boolean } {
+  function resolveDisplayInfo(item: PlacedFurniture): { name: string; priceUzs: number | null; estimated?: boolean; priceIncomplete?: boolean } {
+    const made = userFurniture.find(f => f.id === item.furniture_id && isMade(f))
+    if (made) return { name: made.name, priceUzs: made.priceUzs ?? null, priceIncomplete: made.priceIncomplete }
     const catalogItem = catalogFurniture.find((f) => f.id === item.furniture_id)
     if (catalogItem) return { name: item.name ?? catalogItem.name_uz, priceUzs: catalogItem.price_uzs, estimated: catalogItem.price_estimated }
     if (item.name) return { name: item.name, priceUzs: item.unitPriceUzs ?? null }
@@ -986,7 +997,7 @@ export function DraggableFurnitureModels({
    */
   function obstaclesFor(skipId: string): Obstacle[] {
     const out: Obstacle[] = []
-    for (const f of furnitureObstacles(furnitureRef.current, skipId, catalogFurniture)) {
+    for (const f of furnitureObstacles(furnitureRef.current, skipId, catalogFurniture, userFurniture as UserFurnitureEntry[])) {
       let fp = footprintsRef.current.get(f.id)
       if (!fp) {
         if (!resolveEntry(f.furniture_id)) continue
@@ -1134,7 +1145,7 @@ export function DraggableFurnitureModels({
     // finger travels, so this still drags exactly as it did.
     holdBind({
       label: resolveDisplayInfo(item).name,
-      onDelete: () => onDelete(item.id),
+      onDelete: () => onDelete(item.id), pieceId: item.id,
     }).onPointerDown(e)
     if (selectedId !== item.id) {
       pickTap(e, () => { if (!wasHeld()) onSelectItem(item.id) })
@@ -1168,7 +1179,7 @@ export function DraggableFurnitureModels({
     // model does. It was the one way of grabbing a model that could not.
     holdBind({
       label: resolveDisplayInfo(item).name,
-      onDelete: () => onDelete(item.id),
+      onDelete: () => onDelete(item.id), pieceId: item.id,
     }).onPointerDown(e)
     activateDrag(item, e.clientX, e.clientY, e.pointerId)
   }
@@ -1386,7 +1397,7 @@ export function DraggableFurnitureModels({
         const size = loadingSize(item)
         const box = (
           <FurniturePlaceholder
-            name={item.furniture_id === 'boconcept_hauge_table' ? item.furniture_id : entry.name ?? item.name ?? ''}
+            name={nameHint(item, entry)}
             itemId={item.id}
             x={item.x / 1000}
             y={hungY(item, size.h, useRoomStore.getState().ceilingHeight)}

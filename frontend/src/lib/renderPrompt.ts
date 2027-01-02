@@ -17,6 +17,8 @@ import { ceilingDesign, resolveCeilingSettings } from '@/lib/ceilingDesigns'
 import { FURNITURE_CATALOG } from '@/lib/furnitureCatalog'
 import { lightType } from '@/lib/lightCatalog'
 import { isHidden } from '@/lib/ownedItems'
+import { shownFurniture } from '@/lib/shownFurniture'
+import { isMade } from '@/lib/userShelf'
 import type { TextureProfile } from '@/lib/textureColour'
 import { guessRoomType, isRoomType } from '@/lib/roomType'
 import { hasDaylight } from '@/lib/daylight'
@@ -57,6 +59,8 @@ export interface PromptPiece {
   colorOverrides?: Record<string, string>
   /** Kitchen set length, cm. */
   lengthCm?: number
+  /** Built on /mebel: cabinets, and the name is the user's own. */
+  made?: boolean
 }
 
 export interface PromptScene {
@@ -292,7 +296,7 @@ interface Described { kind: Kind; one: string; many: string; ceiling: boolean }
 
 /** What a piece is, as words; null for a piece the prompt is better without. */
 export function describePiece(p: PromptPiece): Described | null {
-  const name = (p.name ?? '').toLowerCase()
+  const name = p.made ? '' : (p.name ?? '').toLowerCase()
   const noun = NOUNS.find((n) => n.re.test(name)) ?? CATEGORY_NOUN[p.category ?? '']
   if (!noun) return null
   const kind: Kind = noun.kind ?? (p.category === 'lampa' ? 'light' : 'furniture')
@@ -480,7 +484,7 @@ export function buildRenderPrompt(scene: PromptScene): string {
   const type = (isRoomType(scene.roomType) ? scene.roomType : null) ?? guessRoomType(scene.roomName ?? '')
   // A legacy room name can survive a complete redesign. Do not invite
   // bathroom fixtures into a furnished lounge, even if a basin remains.
-  const mixedUse = type === 'hammom' && scene.furniture.some(f => /divan|sofa|karavot|coffee table|jurnal stoli/i.test(f.name))
+  const mixedUse = type === 'hammom' && scene.furniture.some(f => !f.made && /divan|sofa|karavot|coffee table|jurnal stoli/i.test(f.name))
   const room = (!mixedUse && type && ROOM_WORDS[type]) || 'room'
 
   const pieces = scene.furniture.map(describePiece).filter((d): d is Described => !!d)
@@ -570,13 +574,14 @@ export function promptSceneFromStore(
     geometry: { walls: Wall[] }
     designState: DesignState
     furniture: PlacedFurniture[]
+    emptyMade?: string[]
     lights: PlacedLight[]
     catalogFurniture: CatalogFurniture[]
-    userFurniture?: Array<{ id: string; name: string; category?: string; placement?: 'pol' | 'devor' | 'shift' }>
+    userFurniture?: Array<{ id: string; name: string; category?: string; placement?: 'pol' | 'devor' | 'shift'; mebelPart?: string }>
   },
   room: { roomType?: string | null; roomName?: string },
 ): PromptScene {
-  const furniture: PromptPiece[] = s.furniture.filter((f) => !isHidden(f)).map((f) => {
+  const furniture: PromptPiece[] = shownFurniture({ furniture: s.furniture, emptyMade: s.emptyMade ?? [] }).filter((f) => !isHidden(f)).map((f) => {
     const row = s.catalogFurniture.find((c) => c.id === f.furniture_id)
     const user = s.userFurniture?.find((e) => e.id === f.furniture_id)
     const builtIn = FURNITURE_CATALOG.find((e) => e.id === f.furniture_id)
@@ -588,6 +593,7 @@ export function promptSceneFromStore(
       ...(f.tabletop ? { onTable: true } : {}),
       colorOverrides: f.colorOverrides,
       lengthCm: f.lengthCm,
+      ...(isMade(user) ? { made: true } : {}),
     }
   })
   return {

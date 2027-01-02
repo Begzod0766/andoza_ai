@@ -2,7 +2,7 @@ import type { StateCreator } from 'zustand'
 import { placedFurnitureBoxes } from '@/features/studio/nextFurnitureSpot'
 import type { PlumbingPoint } from '../types'
 import type { RoomStore } from '../roomStoreTypes'
-import { withFixturePoints } from '@/lib/plumbingPoints'
+import { roomFixturePoints } from '@/lib/plumbingPoints'
 import { roomRiser, type RiserAt } from '@/lib/plumbingRuns'
 import { keepWashers } from '@/lib/washer'
 import { riserClearOfDoors } from '@/lib/riserDoors'
@@ -151,7 +151,7 @@ export const createPlumbingSlice: StateCreator<RoomStore, [], [], PlumbingSlice>
   seedFixturePoints() {
     const st = useRoomStore.getState()
     if (st.plumbing.length > 0) return
-    const seeded = withFixturePoints([], st.furniture, st.catalogFurniture, st.geometry)
+    const seeded = roomFixturePoints(st, st.furniture)
     if (seeded.length === 0) return
     // Referenced only inside the action (never at module load), so the circular import resolves.
     const temporal = useRoomStore.temporal.getState()

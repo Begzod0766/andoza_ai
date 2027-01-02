@@ -14,11 +14,13 @@ import { layoutFurniture } from '@/lib/furnitureLayout'
 import { WARDROBE_NAME, inferRole, isRole, type FurnitureRole } from '@/lib/furnitureRole'
 import { isOffFloor } from '@/lib/furnitureMount'
 import { overheadZone, ownRow, shelfModels, type LayoutRow, type OwnModels } from '@/lib/ownModels'
+import { namedPieces } from '@/lib/madePiece'
+import { shownFurniture } from '@/lib/shownFurniture'
 import { isHidden, ownedStatus } from '@/lib/ownedItems'
 import { catalogRoomType } from '@/lib/roomType'
 import { withFlatOpenings } from '@/lib/layoutOpenings'
 import { ceilingFitScale, ceilingFitSize } from '@/lib/modelSize'
-import { withFixturePoints } from '@/lib/plumbingPoints'
+import { roomFixturePoints, withFixturePoints } from '@/lib/plumbingPoints'
 import { isShopFloor } from '@/lib/api/ai'
 import type { AppliedSurfaces } from '@/store/types'
 import { shopFloorPattern, wallpaperRepeatX } from '@/lib/shopSurfaceTexture'
@@ -50,7 +52,7 @@ export function restoreDesign(snapshot: DesignSnapshot): void {
     lights: snapshot.lights,
     furniture: snapshot.furniture,
     ...(snapshot.surfaces && { surfaces: snapshot.surfaces }),
-    plumbing: withFixturePoints(s.plumbing, snapshot.furniture, s.catalogFurniture, s.geometry),
+    plumbing: roomFixturePoints(s, snapshot.furniture),
     isDirty: true,
   })
 }
@@ -86,6 +88,7 @@ const TV_SET = /televizor|телевизор|\btv\s+unit/i
 const TALL_PIECES = /shkaf|garderob|vitrina|stellaj|kitob|javon|pianino|bufet|komod|wardrobe|bookcase|шкаф|гардероб/i
 
 function roleOf(p: AiDesignPlan['furniture'][number], item: LayoutRow | undefined): FurnitureRole {
+  if (item?.role) return item.role
   const name = item?.name_uz || p.name
   const catalogRole = inferRole(item?.category, name)
   if (item && RUG_CATEGORY.test(item.category)) return 'rug'
@@ -238,7 +241,7 @@ export const ONE_PER_ROOM_ROLES: readonly FurnitureRole[] = ['sofa', 'bed']
 /** How near a design's ceiling light may come to one the user hung, mm: closer, the two overlap. */
 const OWN_LIGHT_CLEARANCE_MM = 600
 
-/** An own model hung lower than this, metres, leaves no floor to use: the room is laid out as if it stood there. */
+/** A piece hung lower than this, metres, leaves no floor to use: the room is laid out as if it stood there. */
 const LOW_HUNG_M = 0.4
 
 /**
@@ -254,8 +257,8 @@ const LOW_HUNG_M = 0.4
  * it, at the catalog's size.
  *
  * `own` is the user's own models, which the catalog does not know: without it, one standing in the room is
- * taken for a small table, and the design's pieces are put into it. Under one that hangs there goes only
- * what stays below its bottom edge (`overheadZone`).
+ * taken for a small table, and the design's pieces are put into it. Under what hangs on a wall or from the
+ * ceiling, whosever it is, there goes only what stays below its bottom edge (`overheadZone`).
  */
 export function designRoomState(
   prev: RoomDesign, geometry: RoomGeometry, plan: AiDesignPlan, parts: DesignParts, catalog: CatalogFurniture[], roomType?: string,
@@ -336,19 +339,23 @@ export function designRoomState(
   const fixed = fixtureFloor(geometry, bare, { ...fixtures, designState, lights: lights.filter(l => !parts.lights || !l.fromDesign) })
   const blocked = [...fixed.solid, ...fixed.access]
   const byId = new Map(catalog.map((c) => [c.id, c]))
+  const emptyMade = [...own].flatMap(([id, m]) => (m.empty ? [id] : []))
+  /** What stands in the room of a list of its pieces. */
+  const here = (list: PlacedFurniture[]) => shownFurniture({ furniture: list, emptyMade }).filter((f) => !isHidden(f))
   const itemOf = (f: PlacedFurniture): LayoutRow => byId.get(f.furniture_id) ?? ownRow(f, own.get(f.furniture_id))
   function footprint(f: PlacedFurniture, item = itemOf(f)): Rect {
     const size = sizeOf(item, ceilingMm)
     const k = f.scaleOverride ?? 1
     return { x: f.x / 1000, z: f.y / 1000, w: f.lengthCm ? f.lengthCm / 100 : size.w * k, d: size.d * k, rotation: f.rotation }
   }
-  /** The own models over the floor, on a wall or the ceiling: they stand in nobody's way but the tall ones'. */
+  /** What is over the floor, on a wall or the ceiling: in nobody's way but the tall ones'. */
   const aloft = new Set<PlacedFurniture>()
   const overhead: ClearZone[] = []
-  for (const f of furniture) {
-    if (byId.has(f.furniture_id) || !isOffFloor(f) || isHidden(f)) continue
-    const h = own.get(f.furniture_id)?.h
-    const zone = overheadZone(f, footprint(f), h && h * ceilingFitScale(1, h, ceilingMm ?? 0) * (f.scaleOverride ?? 1), geometry, ceilingMm)
+  for (const f of here(furniture)) {
+    if (!isOffFloor(f)) continue
+    const item = itemOf(f)
+    const h = own.get(f.furniture_id)?.h ?? (item.height_cm ?? 0) / 100
+    const zone = overheadZone(f, footprint(f, item), h && h * ceilingFitScale(1, h, ceilingMm ?? 0) * (f.scaleOverride ?? 1), geometry, ceilingMm)
     if (zone && zone.sillM < LOW_HUNG_M) continue
     aloft.add(f)
     if (zone) overhead.push(zone)
@@ -360,10 +367,10 @@ export function designRoomState(
     // crowd the new ones out; the user's own stay, and the new ones avoid them.
     const kept = furniture.filter((f) => !f.fromDesign)
     // The scan's pieces taken out or swapped are gone from the room: they take no floor and no role.
-    const standing = kept.filter((f) => !isHidden(f))
+    const standing = here(kept)
     const ownedRoles = new Set<FurnitureRole>(kept.filter((f) => ownedStatus(f) === 'stays').map((f) => {
       const row = itemOf(f)
-      return inferRole(row.category, row.name_uz)
+      return row.role ?? inferRole(row.category, row.name_uz)
     }))
     const underlay = [...blocked]
     const taken: Rect[] = standing.flatMap((f) => {
@@ -381,7 +388,19 @@ export function designRoomState(
     // An owned sofa or bed that stays is the room's one: the design adds no second.
     const ownedDropped = all.filter((p) => ONE_PER_ROOM_ROLES.includes(p.role) && ownedRoles.has(p.role))
     const pieces = all.filter((p) => !ownedDropped.includes(p))
-    const { placed, dropped, swapped } = layoutWithSwaps(pieces, catalog, roomType, (ps) => layoutFurniture(ps, model, roomType, [...taken, ...fixed.solid], fixed.access, underlay), ceilingMm)
+    const lay = (ps: Piece[], room = model, round: Rect[] = []) => layoutWithSwaps(ps, catalog, roomType, (qs) => layoutFurniture(
+      qs, room, roomType, [...taken, ...fixed.solid, ...round], [...fixed.access, ...round.map(storageFront)], underlay), ceilingMm)
+    let laid = lay(pieces)
+    // The table goes into a kitchen before the set. Where only what hangs there then leaves the set no wall, the
+    // set goes first, and the table round it.
+    const set = pieces.find((p) => p.role === 'kitchen_set')
+    const has = ({ placed }: typeof laid) => placed.some(({ piece }) => piece === set)
+    if (set && overhead.length && !has(laid) && has(lay(pieces, bare))) {
+      const first = lay([set])
+      const rest = lay(pieces.filter((p) => p !== set), model, first.placed.map((p) => p.rect))
+      if (has(first)) laid = { ...rest, placed: [...first.placed, ...rest.placed] }
+    }
+    const { placed, dropped, swapped } = laid
     // Each placed piece is its own entry, chairs round a table too (they share one plan line). Each
     // carries its catalog name and price, as the store's placeFurniture snapshots them: the estimate
     // reads only the room's own saved state.
@@ -414,11 +433,11 @@ export function designRoomState(
     // An earlier design's lights go; the user's own stay (and new ones are added beside them).
     lights = lights.filter((l) => !l.fromDesign)
     const ownOnCeiling = lights.filter((l) => { const m = lightType(l.type).mount; return m !== 'wall' && m !== 'floor' })
-    // A rug lies under things, and a piece hung on the wall is above them: a lamp may stand there.
+    // A rug lies under things, and a piece that hangs is above them (but for a low one): a lamp may stand there.
     const sofas: Rect[] = []
-    const solid: Rect[] = furniture.filter((f) => !isHidden(f) && !aloft.has(f)).flatMap((f) => {
+    const solid: Rect[] = here(furniture).filter((f) => !aloft.has(f)).flatMap((f) => {
       const item = itemOf(f)
-      if (item.placement === 'devor' || RUG_CATEGORY.test(item.category) || inferRole(item.category, item.name_uz) === 'rug') return []
+      if ((item.placement === 'devor' && !isOffFloor(f)) || RUG_CATEGORY.test(item.category) || (item.role ?? inferRole(item.category, item.name_uz)) === 'rug') return []
       const rect = footprint(f, item)
       const requested = plan.furniture.find((p) => p.id === f.furniture_id)
       const role = roleOf(requested ?? { id: f.furniture_id, name: f.name ?? '' }, item)
@@ -488,7 +507,7 @@ export function applyDesignPlan(
   const changed = next.designState !== prev.designState || (next.surfaces ?? prev.surfaces) !== prev.surfaces
     || !sameItems(next.furniture, prev.furniture) || !sameItems(next.lights, prev.lights)
   // A fixture the design placed brings its drain and water points (spec 2026-11-08), in the same update.
-  if (changed) useRoomStore.setState({ ...next, plumbing: withFixturePoints(store.plumbing, next.furniture, catalog, store.geometry), isDirty: true })
+  if (changed) useRoomStore.setState({ ...next, plumbing: withFixturePoints(store.plumbing, namedPieces(store, next.furniture), catalog, store.geometry), isDirty: true })
   // Then what a hand pick does once the photo's shape is known: a wallpaper's rapport down the wall, a
   // floor's face turned to run down the plank (both no-ops when there is nothing to change).
   const main = plan.walls.main

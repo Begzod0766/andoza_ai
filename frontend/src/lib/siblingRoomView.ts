@@ -21,6 +21,7 @@
  * in the scene (three.js is metres). Every name says which.
  */
 import { isHidden } from '@/lib/ownedItems'
+import { shownFurniture } from '@/lib/shownFurniture'
 import type { Room } from '@/lib/api'
 import type { DesignState, PlacedFurniture, PlacedLight, RoomGeometry } from '@/store/roomStore'
 import { DEFAULT_DESIGN_STATE, repairDesignState } from '@/store/roomStore'
@@ -101,6 +102,8 @@ export function siblingRoomView(
   room: Room,
   offsetXM: number,
   offsetZM: number,
+  /** The made pieces with nothing to show now (the store's own): in no room. */
+  emptyMade: string[] = [],
 ): SiblingRoomView | null {
   // Room-scoped element ids, not random ones: see `MintElementId`. Every ABCD
   // room in the flat has a wall called "A", so the element id is the only
@@ -120,6 +123,7 @@ export function siblingRoomView(
   // not — see lib/roomDims for the bug that convention exists to stop.
   const { W: widthM, D: depthM } = roomExtents(geometry)
 
+  const saved = room.state as SavedRoomState | null | undefined
   return {
     id: room.id,
     name: room.name,
@@ -137,7 +141,7 @@ export function siblingRoomView(
     // them, and the sibling's own library is not loaded. Built-in catalog and
     // do'kon furniture render for real, which is already how the old stand-in
     // drew furniture — the one part of it that was not a placeholder.
-    furniture: ((room.state as SavedRoomState | null | undefined)?.furniture ?? []).filter((f) => !isHidden(f)),
+    furniture: shownFurniture({ furniture: saved?.furniture ?? [], emptyMade }).filter((f) => !isHidden(f)),
     lights: (room.state as SavedRoomState | null | undefined)?.lights ?? [],
     widthM,
     depthM,

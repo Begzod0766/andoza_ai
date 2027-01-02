@@ -14,7 +14,6 @@ const wetRoom = (s: { roomType: string | null; name: string }) => {
   const t = effectiveRoomType(s.roomType, s.name)
   return t === 'hammom' || t === 'oshxona'
 }
-import { isKitchenSet } from '@/lib/furnitureRole'
 import { wallWalk } from '@/lib/plumbingRuns'
 import type { RoomGeometry } from '../types'
 import { useRoomStore } from '../roomStore'
@@ -75,7 +74,7 @@ function backOnWall(geometry: RoomGeometry, xMm: number, zMm: number): { wallId:
 
 /** The furniture a new machine keeps clear of: a kitchen sink stands in a kitchen set's cabinets. */
 function furnitureTaken(state: RoomStore, sink: boolean) {
-  return placedFurnitureBoxes(state).filter((p) => p.role !== 'rug' && !(sink && isKitchenSet(p.name)))
+  return placedFurnitureBoxes(state).filter((p) => p.role !== 'rug' && !(sink && p.kitchenRow))
     .map((p) => ({ x: p.x / 1000, z: p.y / 1000, w: p.w, d: p.d, rotation: p.rotation }))
 }
 
@@ -85,9 +84,9 @@ function add(get: () => RoomStore, set: (fn: (s: RoomStore) => Partial<RoomStore
   const sink = machine.kind === 'kitchen_sink'
   const boxes = placedFurnitureBoxes(state).filter((p) => p.role !== 'rug')
   // A kitchen sink stands in the kitchen set's cabinets (kitchen QA 2026-11-18): the set does not keep it off.
-  const kitchenSet = sink ? boxes.find((p) => isKitchenSet(p.name)) : undefined
+  const kitchenSet = sink ? boxes.find((p) => p.kitchenRow) : undefined
   const taken = boxes
-    .filter((p) => !(sink && isKitchenSet(p.name)))
+    .filter((p) => !(sink && p.kitchenRow))
     .map((p) => ({ x: p.x / 1000, z: p.y / 1000, w: p.w, d: p.d, rotation: p.rotation }))
   // A kitchen's sink and dishwasher stand side by side (kitchen QA 2026-11-18 K4): they share a drain.
   const partner = machine.kind === 'dishwasher' ? state.washers.find(isKitchenSink)

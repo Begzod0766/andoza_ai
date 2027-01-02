@@ -3,6 +3,7 @@ import type { PlacedRoom } from '@/lib/borrowedOpenings'
 import { isHidden, type OwnedFields } from '@/lib/ownedItems'
 import { isRoomVisible } from '@/lib/roomFocus'
 import { siblingLodTier } from '@/lib/siblingRoomView'
+import { shownFurniture } from '@/lib/shownFurniture'
 import { surfaceBudget } from '@/lib/studioDisplay'
 
 // A single slow sample can recover. After sustained pressure, keep the
@@ -34,6 +35,8 @@ export function siblingLoad(
   rooms: readonly Pick<Room, 'id' | 'state'>[] | undefined,
   placed: readonly Pick<PlacedRoom, 'id' | 'offsetXM' | 'offsetZM'>[],
   focusedRoomId: string | null,
+  /** The made pieces with nothing to show now: they cost nothing. */
+  emptyMade: string[] = [],
 ) {
   if (!rooms || !placed.length) return 0
   const states = new Map(rooms.map(room => [room.id, room.state]))
@@ -45,7 +48,7 @@ export function siblingLoad(
     if (tier === 'block') { load++; continue }
     const state = states.get(id)
     if (focusedRoomId === null) load += 3
-    if (Array.isArray(state?.furniture)) load += visiblePieces(state.furniture)
+    if (Array.isArray(state?.furniture)) load += visiblePieces(shownFurniture({ furniture: state.furniture, emptyMade }))
     if (Array.isArray(state?.lights)) load += state.lights.length
   }
   return load

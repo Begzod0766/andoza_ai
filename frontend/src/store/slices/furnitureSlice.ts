@@ -3,9 +3,10 @@ import type { CatalogFurniture } from '@/lib/api'
 import type { FurnitureCategory, FurniturePlacement } from '@/lib/furnitureCatalog'
 import type { PlacedFurniture, ScanBox, UserFurnitureEntry, Washer } from '../types'
 import type { RoomStore } from '../roomStoreTypes'
-import { withFixturePoints } from '@/lib/plumbingPoints'
+import { roomFixturePoints } from '@/lib/plumbingPoints'
 import { track } from '@/lib/track'
 import { removeEntries } from '@/lib/ownedItems'
+import { shownFurniture } from '@/lib/shownFurniture'
 import { followTables, onFloor } from '@/lib/tabletop'
 import { edited } from '@/lib/userShelf'
 import { nanoid } from 'nanoid'
@@ -15,6 +16,7 @@ export interface FurnitureSlice {
   userFurniture: UserFurnitureEntry[]
   /** Made pieces (/mebel) that have nothing to show now: on no shelf, though rooms may still hold copies. */
   emptyMade: string[]
+  emptyVersions?: Record<string, number>
   /** Whose shelf this is. Null on one saved before this was written down, and right after `resetRoom()`. */
   shelfOwner: string | null
   /** Do'kon-managed 3D models from the admin catalog (GET /furniture) — fetched
@@ -53,7 +55,7 @@ export interface FurnitureSlice {
   setUserFurniturePrice(id: string, priceUzs: number): void
   setCatalogFurniture(items: CatalogFurniture[]): void
   /** The shelf as the server's list leaves it (lib/userShelf). Not an edit of the room: no undo step, nothing to save. */
-  setShelf(next: { userFurniture: UserFurnitureEntry[]; emptyMade: string[]; shelfOwner: string }): void
+  setShelf(next: { userFurniture: UserFurnitureEntry[]; emptyMade: string[]; emptyVersions?: Record<string, number>; shelfOwner: string }): void
 }
 
 const sameItems = (a: readonly unknown[], b: readonly unknown[]) => a.length === b.length && a.every((x, i) => x === b[i])
@@ -102,7 +104,7 @@ export const createFurnitureSlice: StateCreator<
       const userEntry = state.userFurniture.find((f) => f.id === item.furniture_id)
       const catalogEntry = state.catalogFurniture.find((f) => f.id === item.furniture_id)
       track('item_placed', { source: userEntry ? 'user' : catalogEntry ? 'catalog' : 'other' })
-      return { isDirty: true, furniture: followTables(furniture), plumbing: withFixturePoints(state.plumbing, furniture, state.catalogFurniture, state.geometry) }
+      return { isDirty: true, furniture: followTables(furniture), plumbing: roomFixturePoints(state, furniture) }
     })
   },
 
@@ -119,7 +121,7 @@ export const createFurnitureSlice: StateCreator<
           const { replacedBy: _r, removed: _x, ...rest } = f
           return choice === 'removed' ? { ...rest, removed: true as const } : rest
         })
-      return { isDirty: true, furniture: followTables(furniture), plumbing: withFixturePoints(state.plumbing, furniture, state.catalogFurniture, state.geometry) }
+      return { isDirty: true, furniture: followTables(furniture), plumbing: roomFixturePoints(state, furniture) }
     })
   },
 
@@ -137,7 +139,7 @@ export const createFurnitureSlice: StateCreator<
       return {
         isDirty: true, furniture, washers: [...state.washers, ...newW],
         ...(newB.length ? { designState: { ...state.designState, scanBoxes: [...(state.designState.scanBoxes ?? []), ...newB] } } : {}),
-        plumbing: withFixturePoints(state.plumbing, furniture, state.catalogFurniture, state.geometry),
+        plumbing: roomFixturePoints(state, furniture),
       }
     })
   },
@@ -166,7 +168,7 @@ export const createFurnitureSlice: StateCreator<
           return { ...rest, replacedBy: newId }
         })
       furniture.push(placed)
-      return { isDirty: true, furniture: followTables(furniture), plumbing: withFixturePoints(state.plumbing, furniture, state.catalogFurniture, state.geometry) }
+      return { isDirty: true, furniture: followTables(furniture), plumbing: roomFixturePoints(state, furniture) }
     })
     return done ? newId : ''
   },
@@ -181,10 +183,13 @@ export const createFurnitureSlice: StateCreator<
 
   setTabletop(id, table) {
     set(state => {
+      // Off an empty made piece it is still linked to, it is shown on the floor: that is where it comes back to.
+      const shown = shownFurniture(state).find(f => f.id === id)
       const furniture = state.furniture.map(f => {
         if (f.id !== id) return f
         if (!table) return onFloor(f)
-        return { ...f, tabletop: { id: table.id, x: f.x, y: f.y, rotation: f.rotation }, elevationMm: table.heightMm }
+        const { x, y, rotation } = shown ?? f
+        return { ...f, tabletop: { id: table.id, x, y, rotation }, elevationMm: table.heightMm }
       })
       return { isDirty: true, furniture: followTables(furniture) }
     })
@@ -193,14 +198,14 @@ export const createFurnitureSlice: StateCreator<
   moveFurniture(id, x, y, rotation, hang) {
     set((state) => {
       const furniture = state.furniture.map((f) => (f.id === id ? { ...onFloor(f), x, y, rotation, ...hang } : f))
-      return { isDirty: true, furniture: followTables(furniture), plumbing: withFixturePoints(state.plumbing, furniture, state.catalogFurniture, state.geometry) }
+      return { isDirty: true, furniture: followTables(furniture), plumbing: roomFixturePoints(state, furniture) }
     })
   },
 
   resizeFurniture(id, scaleOverride) {
     set((state) => {
       const furniture = state.furniture.map((f) => (f.id === id ? { ...onFloor(f), scaleOverride } : f.tabletop?.id === id ? onFloor(f) : f))
-      return { isDirty: true, furniture: followTables(furniture), plumbing: withFixturePoints(state.plumbing, furniture, state.catalogFurniture, state.geometry) }
+      return { isDirty: true, furniture: followTables(furniture), plumbing: roomFixturePoints(state, furniture) }
     })
   },
 
@@ -209,7 +214,7 @@ export const createFurnitureSlice: StateCreator<
       const furniture = removeEntries(state.furniture, [id])
       if (furniture === state.furniture) return state
       track('item_removed')
-      return { isDirty: true, furniture: followTables(furniture), plumbing: withFixturePoints(state.plumbing, furniture, state.catalogFurniture, state.geometry) }
+      return { isDirty: true, furniture: followTables(furniture), plumbing: roomFixturePoints(state, furniture) }
     })
   },
 
@@ -218,7 +223,7 @@ export const createFurnitureSlice: StateCreator<
       const furniture = removeEntries(state.furniture, ids)
       if (furniture === state.furniture) return state
       track('item_removed', { count: ids.length })
-      return { isDirty: true, furniture: followTables(furniture), plumbing: withFixturePoints(state.plumbing, furniture, state.catalogFurniture, state.geometry) }
+      return { isDirty: true, furniture: followTables(furniture), plumbing: roomFixturePoints(state, furniture) }
     })
   },
 
@@ -258,7 +263,7 @@ export const createFurnitureSlice: StateCreator<
       return {
         userFurniture: state.userFurniture.filter((f) => f.id !== id),
         furniture,
-        plumbing: withFixturePoints(state.plumbing, furniture, state.catalogFurniture, state.geometry),
+        plumbing: roomFixturePoints(state, furniture),
         isDirty: true,
       }
     })
@@ -298,11 +303,12 @@ export const createFurnitureSlice: StateCreator<
     set({ catalogFurniture: items })
   },
 
-  setShelf({ userFurniture, emptyMade, shelfOwner }) {
+  setShelf({ userFurniture, emptyMade, emptyVersions, shelfOwner }) {
     // Nothing differs on most returns to the page, and then there is no set() at all: each one ends in
     // a write to localStorage, changed or not, over what another tab has kept there since.
     const now = get()
-    if (now.shelfOwner === shelfOwner && sameItems(now.userFurniture, userFurniture) && sameItems(now.emptyMade, emptyMade)) return
-    set({ userFurniture, emptyMade, shelfOwner })
+    if (now.shelfOwner === shelfOwner && sameItems(now.userFurniture, userFurniture) && sameItems(now.emptyMade, emptyMade)
+      && JSON.stringify(now.emptyVersions) === JSON.stringify(emptyVersions)) return
+    set({ userFurniture, emptyMade, emptyVersions, shelfOwner })
   },
 })

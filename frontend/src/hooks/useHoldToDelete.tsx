@@ -3,6 +3,7 @@ import { create } from 'zustand'
 import { useTranslation } from 'react-i18next'
 import { createHoldTracker, HOLD_DELETE_MS, isPlainTap } from '@/lib/holdToDelete'
 import { multiTouchGuard } from '@/lib/multiTouchGuard'
+import { useDropHiddenSelection } from '@/pages/studio/three-d/useDropHiddenSelection'
 
 /**
  * Press and hold a placed thing for a second and a delete button appears where the
@@ -22,6 +23,8 @@ export interface HoldDeleteItem {
   /** Named above the button, so it is clear what is about to go. */
   label: string
   onDelete: () => void
+  /** The placed model it is, if it is one: the menu goes when that is not drawn any more. */
+  pieceId?: string
   /** Offered beside delete when the item can be moved: a held door gets
    *  "Ko'chirish", which arms it so the next drag walks it along the wall. */
   onMove?: () => void
@@ -168,6 +171,7 @@ export function HoldDeleteButton() {
   const close = useHoldDeleteStore((s) => s.close)
   const menuRef = useRef<HTMLDivElement>(null)
   const [side, setSide] = useState<'above' | 'below'>('above')
+  useDropHiddenSelection(pending?.item.pieceId ?? null, close)
 
   useEffect(() => {
     if (!pending) return

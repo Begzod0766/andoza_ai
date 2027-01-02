@@ -1,13 +1,14 @@
 import { saneRails } from './towelRail'
 import { saneWashers } from './washer'
 import { getRooms, RoomChangedError, updateRoom, type CatalogFurniture, type Room } from '@/lib/api'
-import type { DesignState, PlacedFurniture, PlacedLight, PlumbingPoint, RoomGeometry } from '@/store/roomStore'
+import { useRoomStore, type DesignState, type PlacedFurniture, type PlacedLight, type PlumbingPoint, type RoomGeometry } from '@/store/roomStore'
 import { withFixturePoints } from '@/lib/plumbingPoints'
 import { apiGeometryToStoreGeometry, roomScopedElementId } from '@/lib/apiRoomGeometry'
 import { siblingDesignState } from '@/lib/siblingRoomView'
 import { effectiveRoomType, isRoomType } from '@/lib/roomType'
 import { roomSizeOf } from '@/lib/aiDesignPresets'
 import { designRoomState, type DesignParts, type RoomDesign } from '@/lib/aiDesign'
+import { namedPieces } from '@/lib/madePiece'
 import { shelfModels } from '@/lib/ownModels'
 import { planForRoom, type DesignSource, type TargetRoom } from '@/lib/planForRoom'
 import { withFlatOpenings } from '@/lib/layoutOpenings'
@@ -146,7 +147,7 @@ export async function applyToOtherRooms(args: {
       )
       // The fixtures the design took away take their points with them; the new ones bring theirs.
       const plumbing = withFixturePoints(
-        Array.isArray(saved.plumbing) ? (saved.plumbing as PlumbingPoint[]) : [], furniture, catalog, target.geometry,
+        Array.isArray(saved.plumbing) ? (saved.plumbing as PlumbingPoint[]) : [], namedPieces(useRoomStore.getState(), furniture), catalog, target.geometry,
       )
       const state = { ...saved, designState, furniture, lights, ...((plumbing.length > 0 || 'plumbing' in saved) && { plumbing }) }
       const dropped = applied.dropped.map((d) => d.name)

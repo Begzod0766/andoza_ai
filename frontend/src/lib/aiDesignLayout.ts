@@ -113,7 +113,7 @@ const LIGHT_CLEARANCE = 0.25
 
 /** Gap between a piece and the wall, and between neighbours, metres. */
 export const WALL_GAP = 0.04
-const MARGIN = 0.08
+export const MARGIN = 0.08
 /** How far in from the wall the room's own outline is taken to start, for a polygon room, metres. */
 const OUTLINE_INSET = 0.02
 

@@ -9,7 +9,12 @@ import { machineSize, washerBox } from '@/lib/washer'
  * solid: a floor footprint and a height range, world metres. Only a warning is made of it.
  */
 export interface Solid { rect: Rect; y0: number; y1: number }
-export interface FurnitureSolid extends Solid { id: string; name: string }
+export interface FurnitureSolid extends Solid {
+  id: string
+  name: string
+  /** Cabinets a kitchen sink stands in. */
+  kitchenRow?: boolean
+}
 
 /** A rail reaches this far into the room from its wall face, metres. */
 const RAIL_DEPTH_M = 0.06

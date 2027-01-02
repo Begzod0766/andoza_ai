@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { roomBoundsFromGeometry, type RoomBounds } from '@/lib/furnitureBounds'
-import { useRoomStore, type RoomGeometry } from '@/store/roomStore'
+import { useShownFurniture } from '@/hooks/useShownFurniture'
+import type { RoomGeometry } from '@/store/roomStore'
 import { createContactMap, contactPivots } from './contactMap'
 import { useFrame, useThree } from '@react-three/fiber'
 import { DataTexture, InstancedMesh, LinearFilter, Matrix4, type Mesh, RedFormat, Vector2, type Object3D } from 'three'
@@ -212,7 +213,7 @@ function GroundContacts({ bounds, sceneWide, composer }: {
 export function RoomContacts({ geometry, W, D, composer }: {
   geometry: RoomGeometry; W: number; D: number; composer?: boolean
 }) {
-  const count = useRoomStore(s => s.furniture.length)
+  const count = useShownFurniture().length
   const bounds = useMemo(() => roomBoundsFromGeometry(geometry, { W, D }), [geometry, W, D])
   return count > 0 ? <GroundContacts bounds={bounds} sceneWide composer={composer} /> : null
 }

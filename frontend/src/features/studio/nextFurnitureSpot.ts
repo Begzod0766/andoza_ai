@@ -3,7 +3,10 @@ import i18n from '@/i18n'
 import { useRoomStore, type WallElement } from '@/store/roomStore'
 import { FURNITURE_CATALOG } from '@/lib/furnitureCatalog'
 import { resolveCatalogEntry } from '@/lib/furnitureEntry'
-import { inferRole, placementRole } from '@/lib/furnitureRole'
+import { inferRole, isKitchenSet, placementRole, type FurnitureRole } from '@/lib/furnitureRole'
+import { holdsKitchenSink, madeRole } from '@/lib/madePiece'
+import { shownFurniture } from '@/lib/shownFurniture'
+import { isMade } from '@/lib/userShelf'
 import { ceilingFitSize } from '@/lib/modelSize'
 import { freeFurnitureSpotMm, type PlacedBox } from '@/lib/placement'
 import { roomRiser, wallWalk } from '@/lib/plumbingRuns'
@@ -63,18 +66,25 @@ export function placedFurnitureBoxes(s: ReturnType<typeof useRoomStore.getState>
   const roleOf = (id: string) => {
     const row = s.catalogFurniture.find((c) => c.id === id)
     if (row) return inferRole(row.category, row.name_uz)
-    const name = s.userFurniture.find((e) => e.id === id)?.name ?? FURNITURE_CATALOG.find((e) => e.id === id)?.name
+    const own = s.userFurniture.find((e) => e.id === id)
+    if (own && isMade(own)) return madeRole(own)
+    const name = own?.name ?? FURNITURE_CATALOG.find((e) => e.id === id)?.name
     return name ? inferRole(null, name) : undefined
   }
-  return s.furniture.filter((f) => !isHidden(f)).map((f) => {
+  return shownFurniture(s).filter((f) => !isHidden(f)).map((f) => {
     const size = sizeOf(f.furniture_id) ?? UNKNOWN
     const k = f.scaleOverride ?? 1
     const w = f.lengthCm && f.lengthCm > 0 ? f.lengthCm / 100 : size.w * k
     const h = size.h * k
     // Off the floor: on a wall at its height, or from the ceiling with its top at the ceiling.
     const y0 = isOnCeiling(f) ? ceilingElevationMm(h * 1000, s.ceilingHeight) / 1000 : isHung(f) || f.tabletop ? (f.elevationMm ?? 0) / 1000 : null
+    const name = nameOf(f), role = roleOf(f.furniture_id)
+    const own = s.userFurniture.find((e) => e.id === f.furniture_id)
+    const made = isMade(own)
     return {
-      x: f.x, y: f.y, rotation: f.rotation, w, d: size.d * k, h, id: f.id, name: nameOf(f), role: roleOf(f.furniture_id),
+      x: f.x, y: f.y, rotation: f.rotation, w, d: size.d * k, h, id: f.id, name, role,
+      kitchenRow: made ? holdsKitchenSink(own!) : role === 'kitchen_set' || isKitchenSet(name),
+      ...(made ? { made } : {}),
       ...(y0 !== null ? { hung: true, y0 } : {}),
     }
   })
@@ -116,6 +126,8 @@ function wallFixtureFloor(s: ReturnType<typeof useRoomStore.getState>): Rect[] {
  */
 export function nextFurnitureSpot(item: {
   name: string; category?: string | null; sizeM?: { w: number; d: number }; heightM?: number
+  /** What it is, when its name does not say it (a piece made on /mebel). */
+  role?: FurnitureRole
 }): {
   x: number; y: number; rotation: number; lengthCm?: number
 } | null {
@@ -127,7 +139,7 @@ export function nextFurnitureSpot(item: {
   // A bathroom or kitchen has the riser boxed in with a revision hatch (BathroomBoxes3D): nothing
   // auto-placed stands on the box or in front of the hatch (QA 2026-11-18 #7).
   const kind = effectiveRoomType(s.roomType, s.name)
-  const role = placementRole(inferRole(item.category, item.name), item.name)
+  const role = item.role ?? placementRole(inferRole(item.category, item.name), item.name)
   const keepClear = [
     ...(kind === 'hammom' || kind === 'oshxona' ? riserKeepClear(s.geometry, riser) : []),
     ...(role === 'shower' || role === 'bathtub' ? wallFixtureFloor(s) : []),

@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { useDropHiddenSelection } from './three-d/useDropHiddenSelection';
 import { useFixtureSelection } from "@/features/studio/fixtureSelection";
 import { useScanHoldsTour } from './three-d/scanTourGate';
 import { SceneTopTools } from "./three-d/SceneTopTools";
@@ -362,9 +361,6 @@ export default function ThreeDPage() {
   const [ownedReplace, setOwnedReplace] = useState<string | null>(null);
   // The tour waits for the scan review sheet: shown first, and closed, before the tour opens.
   const scanHoldsTour = useScanHoldsTour(room.id, room.room_scan, scanSheet);
-  // A selected owned piece that stops being drawn (a choice from the card, the scan sheet or a
-  // replace) lets go of the selection: the Delete key must not reach a piece the user cannot see.
-  useDropHiddenSelection(selectedFurId, setSelectedFurId);
   // A finish analysis the design has not taken yet: its confident items become «Hozirgi holat».
   useApplyFinishAnalysis(room.room_scan, roomReady);
   const openOpeningSheet = useCallback((sel: OpeningSel) => { setShowPanel(false); setScanSheet(false); setOpeningSheet(sel); }, []);

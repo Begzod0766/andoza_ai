@@ -16,7 +16,7 @@ import type { UserFurnitureEntry } from '@/store/types'
 export const USER_MODELS_KEY = ['user-models'] as const
 
 /** Made on /mebel, whether or not its project is still there. */
-export const isMade = (e: { mebelPart?: string } | undefined): boolean => !!e?.mebelPart
+export const isMade = (e: object | undefined): boolean => !!(e as { mebelPart?: string } | undefined)?.mebelPart
 
 /** Taken off another model (StudioFurniture detachSelectedPart). Such parts were never sent to the server; the
  *  ones from before the mark are told by their sign, which nothing else on the shelf has. */
@@ -131,6 +131,7 @@ export interface ShelfMerge {
   shelf: UserFurnitureEntry[]
   /** Made pieces that have nothing to show now; a room may still hold copies of them. */
   empty: string[]
+  emptyVersions?: Record<string, number>
   /** Made pieces whose file here is of another version (lib/refreshMade swaps it). */
   stale: UserModelOut[]
 }
@@ -143,9 +144,11 @@ export function mergeShelf(
   current: readonly UserFurnitureEntry[],
   rows: readonly UserModelOut[],
   emptyBefore: readonly string[] = [],
+  versionsBefore: Readonly<Record<string, number>> = {},
 ): ShelfMerge {
   const shelf = current.map(unlinked)
   const empty: string[] = []
+  const versions = { ...versionsBefore }
   const stale: UserModelOut[] = []
   const at = (test: (e: UserFurnitureEntry) => boolean) => shelf.findIndex(test)
   const take = (i: number) => { if (i >= 0) shelf.splice(i, 1) }
@@ -156,9 +159,18 @@ export function mergeShelf(
     const i = linked >= 0 ? linked : at((e) => e.id === row.id)
 
     if (row.mebel_part) {
-      if (row.is_empty) { take(i); empty.push(row.id) }
-      else if (i < 0) shelf.push(entryOf(row))
-      else if (shelf[i].version !== madeVersion(row)) stale.push(row)
+      const version = madeVersion(row)
+      if (i >= 0 && (shelf[i].version ?? 0) > version) continue
+      // An explicit empty row has its own server revision. Only a later upload may revive it.
+      if (row.is_empty || version <= (versions[row.id] ?? 0)) {
+        take(i)
+        empty.push(row.id)
+        versions[row.id] = Math.max(version, versions[row.id] ?? 0)
+        continue
+      }
+      delete versions[row.id]
+      if (i < 0) shelf.push(entryOf(row))
+      else if (shelf[i].version !== version) stale.push(row)
       else shelf[i] = withWords(shelf[i], madeWords(row))
       continue
     }
@@ -181,5 +193,8 @@ export function mergeShelf(
   const named = new Set(rows.map((r) => r.id))
   for (const e of shelf) if (isMade(e) && !named.has(e.serverId ?? e.id)) empty.push(e.id)
   for (const id of emptyBefore) if (!named.has(id) && !empty.includes(id)) empty.push(id)
-  return { shelf: shelf.filter((e) => !empty.includes(e.id)), empty, stale }
+  return {
+    shelf: shelf.filter((e) => !empty.includes(e.id)), empty, stale,
+    ...(Object.keys(versions).length ? { emptyVersions: versions } : {}),
+  }
 }

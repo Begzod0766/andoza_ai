@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { List, X } from 'lucide-react'
+import { useShownFurniture } from '@/hooks/useShownFurniture'
 import { useRoomStore } from '@/store/roomStore'
 import { isHidden } from '@/lib/ownedItems'
 import { FURNITURE_CATALOG } from '@/lib/furnitureCatalog'
@@ -9,7 +10,7 @@ export function RoomItemPicker({ pick }: { pick: (id: string) => void }) {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
-  const items = useRoomStore(s => s.furniture).filter(f => !isHidden(f))
+  const items = useShownFurniture().filter(f => !isHidden(f))
   const catalog = useRoomStore(s => s.catalogFurniture)
   const user = useRoomStore(s => s.userFurniture)
   if (!items.length) return null
