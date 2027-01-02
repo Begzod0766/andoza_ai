@@ -53,10 +53,15 @@ export function OrbitZoomLimit({ controlsRef, W, D, H }: {
   return null
 }
 
-/** Reports the canvas's width / height (two decimals, so a resize settles) to the scene that renders the Canvas. */
+/** The canvas's width / height, to two decimals, so a resize settles. */
+export function aspectOf(size: { width: number; height: number }): number {
+  return Math.round((size.width / Math.max(size.height, 1)) * 100) / 100
+}
+
+/** Reports the canvas's shape (`aspectOf`) to the scene that renders the Canvas. */
 export function ViewAspect({ onChange }: { onChange: (aspect: number) => void }) {
   const { size } = useThree()
-  const aspect = Math.round((size.width / Math.max(size.height, 1)) * 100) / 100
+  const aspect = aspectOf(size)
   useEffect(() => { onChange(aspect) }, [aspect, onChange])
   return null
 }

@@ -7,12 +7,16 @@
  *
  * The flat is drawn around the OPEN room — it sits at the origin and every
  * other room at its offset — so opening a room 3.85 m east moves the whole
- * picture 3.85 m west. The camera is moved by the same amount at the same
- * moment (`shiftedPose`), and the two effects that would otherwise re-frame
- * the view on a room change stand down for the room being switched to
- * (`switchCovers`). Then the tap is replayed on the room now open.
+ * picture 3.85 m west. The camera is moved by the same amount
+ * (`shiftedPose`), and what would otherwise frame the view for the room being
+ * switched to stands down (`switchCovers`). Then the tap is replayed on the
+ * room now open.
  *
- * One switch at a time, so this is a module-level slot rather than state.
+ * The room opened gets a new 3D page, with a new canvas and camera: StudioPage
+ * takes the page down until the next room is in the store. So the scene being
+ * left hands over where its camera was (`leaveView`), and the new one takes
+ * the switch up as it mounts (three-d/RoomSwitchCamera). That is why this is a
+ * module-level slot rather than state, one switch at a time.
  */
 export interface RoomSwitch {
   toId: string
@@ -20,7 +24,14 @@ export interface RoomSwitch {
   offsetXM: number
   offsetZM: number
   /** Where the tap was, in client pixels, to replay it once the room is open. */
-  tap: { x: number; y: number } | null
+  tap: { x: number; y: number }
+  /** The camera and what it orbits in the room open before, once its scene has gone. */
+  view?: RoomSwitchView
+}
+
+export interface RoomSwitchView {
+  position: { x: number; y: number; z: number }
+  target: { x: number; y: number; z: number }
 }
 
 let current: RoomSwitch | null = null
@@ -29,6 +40,11 @@ let arrived = false
 export function beginRoomSwitch(s: RoomSwitch): void {
   current = s
   arrived = false
+}
+
+/** Where the camera is as its scene goes: kept only when that is for a switch still to arrive. */
+export function leaveView(view: RoomSwitchView): void {
+  if (current && !arrived) current.view = view
 }
 
 /** True while a switch to `roomId` is under way, arrival included. */

@@ -1,10 +1,11 @@
+import { useLayoutEffect, useRef } from "react";
 import type { QueryClient } from "@tanstack/react-query";
 import type { TFunction } from "i18next";
 import type { NavigateFunction } from "react-router-dom";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import type { useToast } from "@/components/ui/Toast";
 import { deleteRoom, type Room } from "@/lib/api";
-import { beginRoomSwitch } from "@/lib/roomSwitch";
+import { beginRoomSwitch, endRoomSwitch } from "@/lib/roomSwitch";
 import { useRoomStore } from "@/store/roomStore";
 import { rememberRoom, waitForNeighbour } from "./neighbourSave";
 import { keepFocusOnNextSwitch } from "./useRoomFocus";
@@ -25,16 +26,27 @@ export function useFlatRoomActions({ room, aptId, aptRooms, queryClient, navigat
   toast: ReturnType<typeof useToast>["toast"];
 }) {
   const confirm = useConfirm();
+  // Two taps can wait on the same slow save. Only the latest request
+  // may navigate, and only while its source room is still on screen.
+  const request = useRef(0);
+  useLayoutEffect(() => () => { request.current++; }, [room.id]);
   const ready = async (id: string) => {
     if (await waitForNeighbour(queryClient, id)) return true;
     toast({ variant: "error", title: t("studio.three_d.qoshni_saqlanmadi") });
     return false;
   };
+  /** Opens a room at its own first view. A tap on a neighbour that the unsaved-edits dialog stopped is not
+   *  carried on by it: its switch would keep that old view and tap there. */
+  const openAtStart = (id: string) => {
+    endRoomSwitch();
+    navigate(`/studio/${id}/ichkarida`);
+  };
   /** Another room of the flat, saved first so what was done here is there on coming back. */
   const openRoom = async (id: string) => {
+    const ticket = ++request.current;
     closeMenu?.();
     try { await onSave(); } catch { /* offline — switch anyway */ }
-    if (await ready(id)) navigate(`/studio/${id}/ichkarida`);
+    if (ticket === request.current && await ready(id) && ticket === request.current) openAtStart(id);
   };
 
   async function handleDeleteSibling(id: string, name: string) {
@@ -58,26 +70,28 @@ export function useFlatRoomActions({ room, aptId, aptRooms, queryClient, navigat
       // The room is gone, so its unsaved edits are too: no save, no leave-guard.
       useRoomStore.getState().markSaved();
       queryClient.invalidateQueries({ queryKey: ['apt-rooms', aptId] });
-      navigate(`/studio/${next.id}/ichkarida`);
+      openAtStart(next.id);
     } catch (err) {
       toast({ variant: 'error', title: t('studio.page.xona_ochirilmadi'), description: err instanceof Error ? err.message : undefined });
     }
   }
 
-  /** A room opened by a tap in the scene. */
+  /** A room opened from the scene: by a tap on it, or by its mark (no `tap`), which shows it alone. */
   const switchRoom = async (
     id: string, offset: { offsetXM: number; offsetZM: number }, tap: { x: number; y: number } | null, keepFlat?: boolean,
   ) => {
+    const ticket = ++request.current;
     // "Seamless switch": open the tapped room without the view
     // moving, and replay the tap on it (lib/roomSwitch). Its data
     // is already here from the flat's room list, so it opens at
     // once instead of waiting on a fetch.
     try { await onSave(); } catch { /* offline — switch anyway */ }
-    if (!(await ready(id))) return;
+    if (ticket !== request.current || !(await ready(id)) || ticket !== request.current) return;
     const target = queryClient.getQueryData<Room[]>(["apt-rooms", aptId])?.find(r => r.id === id);
     if (target) rememberRoom(queryClient, target);
+    if (!tap) return openAtStart(id);
     beginRoomSwitch({ toId: id, ...offset, tap });
-    if (keepFlat) keepFocusOnNextSwitch();
+    if (keepFlat) keepFocusOnNextSwitch(id);
     navigate(`/studio/${id}/ichkarida`);
   };
 

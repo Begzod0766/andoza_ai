@@ -1,51 +1,75 @@
-import { useLayoutEffect, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import { useThree } from "@react-three/fiber";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import { useRoomStore } from "@/store/roomStore";
-import { arriveRoomSwitch, endRoomSwitch, shiftedPose } from "@/lib/roomSwitch";
+import { arriveRoomSwitch, endRoomSwitch, leaveView, shiftedPose, type RoomSwitch } from "@/lib/roomSwitch";
+import { aspectOf } from "./canvasProbes";
 
 /**
  * The canvas half of a seamless room switch (lib/roomSwitch).
  *
- * When the store's room becomes the one a tap switched to, the flat is
- * re-drawn around it in that same commit — so the camera and its orbit
- * target are moved by the same amount here, in a layout effect, before the
- * frame is painted: the picture does not jump.
+ * The room opened by a tap gets a new scene, so there are two halves here: a scene that goes leaves its
+ * camera's place, and the one that mounts for the room switched to takes it up, moved with the flat,
+ * before its first frame. The store is read as the scene mounts and never followed: it takes the next
+ * room while the old scene is still there, off the page, for a moment, and that one must not take the switch.
  *
- * Then the tap is replayed, two frames later, once the room now open has
- * mounted its handlers — at the same screen point, which with the camera
- * kept now lands on the same wall or floor, belonging to the open room. It is
- * dispatched on the canvas's wrapper, which is where react-three-fiber
- * listens, and not on the canvas itself, where the orbit controls listen and
- * would take a synthetic press for a drag.
+ * The switch ends once the page has framed the room for the canvas's real shape (`viewAspect`), which takes
+ * it a few renders: until then every new framing would send the camera away from the view kept
+ * (CameraAnimator stands down meanwhile). Mounted after CameraAnimator, so its effect for that last
+ * framing has run by then, and after OrbitControls, so the ref is set.
+ *
+ * Then the tap is replayed, two frames later, with the scene drawn from the camera kept: at the same
+ * screen point it lands on the same wall or floor, belonging to the open room. It is dispatched on the
+ * canvas's wrapper, which is where react-three-fiber listens, and not on the canvas itself, where the
+ * orbit controls listen and would take a synthetic press for a drag.
  */
-export function RoomSwitchCamera({ controlsRef }: { controlsRef: RefObject<OrbitControlsImpl | null> }) {
-  const storeRoomId = useRoomStore((s) => s.roomId);
+export function RoomSwitchCamera({ controlsRef, viewAspect }: {
+  controlsRef: RefObject<OrbitControlsImpl | null>;
+  /** The canvas's shape the page's framing was last worked out for. */
+  viewAspect: number;
+}) {
   const camera = useThree((s) => s.camera);
   const gl = useThree((s) => s.gl);
+  const size = useThree((s) => s.size);
+  /** The switch this scene was opened by, until its tap is replayed. */
+  const opened = useRef<RoomSwitch | null>(null);
 
   useLayoutEffect(() => {
-    const sw = arriveRoomSwitch(storeRoomId);
-    if (!sw) return;
-    const p = shiftedPose(sw, camera.position);
-    camera.position.set(p.x, p.y, p.z);
     const controls = controlsRef.current;
-    if (controls) {
-      const t = shiftedPose(sw, controls.target);
-      controls.target.set(t.x, t.y, t.z);
-      controls.update();
-    }
-    // Not cancelled on cleanup: the effect can re-run within those two frames
-    // (the open room's subtree re-renders as it loads), and a replay or an
-    // end that never happens would leave the switch covering for good.
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        const host = gl.domElement.parentElement;
-        if (sw.tap && host) replayTap(host, sw.tap.x, sw.tap.y);
+    if (!opened.current) {
+      const sw = arriveRoomSwitch(useRoomStore.getState().roomId);
+      if (sw?.view && controls) {
+        opened.current = sw;
+        const p = shiftedPose(sw, sw.view.position);
+        const t = shiftedPose(sw, sw.view.target);
+        camera.position.set(p.x, p.y, p.z);
+        controls.target.set(t.x, t.y, t.z);
+        controls.update();
+      } else {
+        // None, one whose room never opened, or one with no view to keep: this room opens as any other.
         endRoomSwitch();
+      }
+    }
+    return () => {
+      // Off at a camera station and in the 360, where the camera does not look at what it orbits.
+      if (controls?.enabled) leaveView({ position: camera.position.clone(), target: controls.target.clone() });
+    };
+  }, [camera, controlsRef]);
+
+  const framed = aspectOf(size) === viewAspect;
+  useEffect(() => {
+    const sw = opened.current;
+    if (!sw || !framed) return;
+    endRoomSwitch();
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => {
+        opened.current = null;
+        const host = gl.domElement.parentElement;
+        if (host) replayTap(host, sw.tap.x, sw.tap.y);
       });
     });
-  }, [storeRoomId, camera, controlsRef, gl]);
+    return () => cancelAnimationFrame(frame);
+  }, [framed, gl]);
 
   return null;
 }

@@ -2,6 +2,7 @@ import { useCallback, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { useBlocker, type BlockerFunction } from "react-router-dom";
 import { Dialog } from "@/components/ui/Dialog";
+import { endRoomSwitch } from "@/lib/roomSwitch";
 import { Button } from "@/components/ui/Button";
 
 /**
@@ -57,7 +58,11 @@ export function UnsavedChangesGuard({
   const blocker = useBlocker(shouldBlock);
 
   const open = blocker.state === "blocked";
-  const stay = () => blocker.reset?.();
+  const stay = () => {
+    if (!blocker.reset) return;
+    endRoomSwitch();
+    blocker.reset();
+  };
   const leave = () => blocker.proceed?.();
 
   return (

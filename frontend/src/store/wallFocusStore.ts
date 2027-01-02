@@ -21,7 +21,8 @@ interface WallFocusState {
   nonce: number;
   setHovered: (id: string | null) => void;
   requestTurn: (id: string | null) => void;
-  reset: () => void;
+  /** Another room is open. `keepsView`: the camera stayed where it was (lib/roomSwitch). */
+  reset: (keepsView?: boolean) => void;
   view: ViewChoice | null;
   setView: (view: ViewChoice | null) => void;
   requestView: (view: Exclude<ViewChoice, "overview">) => void;
@@ -33,7 +34,10 @@ export const useWallFocusStore = create<WallFocusState>((set) => ({
   nonce: 0,
   setHovered: (hovered) => set({ hovered }),
   requestTurn: (turnTo) => set((s) => ({ turnTo, nonce: s.nonce + 1 })),
-  reset: () => set({ hovered: null, turnTo: null, view: "overview" }),
+  // A view kept that was not the overview is the user's own now: a ready view was of the room left.
+  reset: (keepsView) => set((s) => ({
+    hovered: null, turnTo: null, view: keepsView && s.view !== "overview" ? null : "overview",
+  })),
   view: "overview",
   setView: (view) => set({ view }),
   requestView: (view) => set((s) => ({ turnTo: `${VIEW_TURN}${view}`, nonce: s.nonce + 1, view })),
