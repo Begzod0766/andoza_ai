@@ -204,6 +204,20 @@ describe('a shop product in the room, sold still or since withdrawn', () => {
     }
     expect([under(200), under(220)]).toEqual([1, 0])
   })
+
+  // 44 of the shops' 74 ceiling pieces have no height in the catalog; the longest known is 120 cm.
+  it.each<[string, number | null, CatalogFurniture[]]>([
+    ['sold, its height not in the catalog', null, [{ ...goods('lamp', 'Qandil', 'lampa', [500, 400, 0], { placement: 'shift' }), height_cm: null }]],
+    ['withdrawn', 7, []],
+  ])('on the ceiling, %s: it is taken to hang 120 cm down', (_how, scaleOverride, sold) => {
+    const under = (height_cm: number | null, ceilingMm: number | undefined) => {
+      const ward = goods('ward', 'Kiyim shkafi', 'shkaf', [180, 60, 0], { height_cm })
+      const lamp = { id: 'mine', furniture_id: 'lamp', name: 'Qandil', x: 0, y: 0, rotation: 0, onCeiling: true, ...(scaleOverride ? { scaleOverride } : {}) }
+      return designRoomState({ ...EMPTY, furniture: [lamp] }, ROOM, { ...PLAN, furniture: [{ id: 'ward', name: 'Kiyim shkafi' }] }, ALL_PARTS, [ward, ...sold], 'mehmonxona', ceilingMm).applied.furniture
+    }
+    expect([145, 155, 230, null].map((h) => under(h, 2700))).toEqual([1, 0, 0, 0])
+    expect([155, 175, 185].map((h) => under(h, 3000))).toEqual([1, 1, 0])
+  })
 })
 
 describe("the user's own rug", () => {

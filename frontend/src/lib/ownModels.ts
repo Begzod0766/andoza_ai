@@ -32,15 +32,18 @@ export function ownRow(f: Pick<PlacedFurniture, 'name'>, model?: OwnModel): Layo
   return { name_uz: f.name ?? '', category: model?.category ?? '', footprint_w: cm(model?.w), footprint_d: cm(model?.d), height_cm: cm(model?.h), placement: 'pol', ...(model?.role ? { role: model.role } : {}) }
 }
 
+/** How far down a piece on the ceiling hangs when nothing says, metres: as the longest one the shops have. */
+const UNKNOWN_DROP_M = 1.2
+
 /**
  * The floor under a piece on a wall or the ceiling, with its bottom edge as it is drawn. `size` is its drawn
- * footprint and `heightM` its drawn height. Null for one on the ceiling when either height is not known.
+ * footprint and `heightM` its drawn height, when that is known. Null for one on a ceiling of no known height.
  */
 export function overheadZone(
   f: PlacedFurniture, size: Rect, heightM: number | undefined, geometry: RoomGeometry, ceilingMm?: number,
 ): ClearZone & { sillM: number } | null {
   if (isOnCeiling(f)) {
-    return heightM && ceilingMm ? { kind: 'overhead', wallId: '', rect: size, sillM: ceilingElevationMm(heightM * 1000, ceilingMm) / 1000 } : null
+    return ceilingMm ? { kind: 'overhead', wallId: '', rect: size, sillM: ceilingElevationMm((heightM || UNKNOWN_DROP_M) * 1000, ceilingMm) / 1000 } : null
   }
   const drawn = hungDrawnPose(geometry, f, { w: size.w, d: size.d, h: heightM ?? 0 }, ceilingMm ?? Infinity)
   const rect = drawn ? { ...size, x: drawn.x / 1000, z: drawn.y / 1000, rotation: drawn.rotation } : size
