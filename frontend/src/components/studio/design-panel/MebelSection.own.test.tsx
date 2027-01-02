@@ -57,6 +57,19 @@ describe('removing one', () => {
   })
 })
 
+describe('an edit on its card', () => {
+  it('goes to the server, and stays marked when it did not arrive', async () => {
+    show(own({ serverId: 's1' }))
+    fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '5000' } })
+    await settle()
+    vi.mocked(fetch).mockRejectedValue(new TypeError('Failed to fetch'))
+    fireEvent.change(screen.getByDisplayValue('Stol'), { target: { value: 'shkaf' } })
+    await settle()
+    expect(asked).toEqual(['PATCH s1 {"price_uzs":5000}'])
+    expect(useRoomStore.getState().userFurniture[0]).toMatchObject({ priceUzs: 5000, category: 'shkaf', unsent: ['category'] })
+  })
+})
+
 describe('the price of a part taken off another model', () => {
   it('stays on this device', async () => {
     show(own({ part: true, serverId: 's1' }))

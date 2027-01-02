@@ -2,8 +2,9 @@
  * The shelf of the user's own models (`userFurniture`) brought in line with the server's list
  * (GET /user-models). Pure: hooks/useRestoreUserModels asks for the list and puts the answer here.
  *
- * Three kinds of model stand on it. An ordinary one (an import) is the device's: the list only adds what
- * is missing. A part taken off another model is on this device alone, and no row is ever it. A piece made
+ * Three kinds of model stand on it. An ordinary one (an import) has its file and name from the device, and
+ * its price, kind and place from the server, but for an edit made here that the server has not confirmed
+ * (lib/modelEdits). A part taken off another model is on this device alone, and no row is ever it. A piece made
  * on /mebel is the server's: its name, price and file follow the row, and a row without a file takes it
  * off the shelf.
  */
@@ -36,6 +37,36 @@ export const madeVersion = (row: UserModelOut): number => row.version ?? 1
 
 /** Where a made piece's file is kept on the device: one key a version, so an old file never answers for a new one. */
 export const madeBlobId = (row: UserModelOut): string => `${row.id}:v${madeVersion(row)}`
+
+/** What can be edited on the card of an ordinary model, and the server's name for it. */
+const EDITABLE = { category: 'category', placement: 'placement', priceUzs: 'price_uzs' } as const
+type Edit = keyof typeof EDITABLE
+type Edits = Partial<Pick<UserFurnitureEntry, Edit>>
+
+/** The entry with an edit made here, marked as not confirmed yet when there is a model of the server's to edit. */
+export function edited(e: UserFurnitureEntry, edits: Edits): UserFurnitureEntry {
+  const next = { ...e, ...edits }
+  if (!serverIdOf(e) || isMade(e)) return next
+  return { ...next, unsent: [...new Set([...(e.unsent ?? []), ...(Object.keys(edits) as Edit[])])] }
+}
+
+/** The edits not confirmed yet, as the server takes them. */
+export const unsentPatch = (e: UserFurnitureEntry): { category?: string; placement?: string; price_uzs?: number } =>
+  Object.fromEntries((e.unsent ?? []).map((k) => [EDITABLE[k], e[k]]))
+
+/** The entry once the server has the edits of it that were `sent`: one made since is still to go. */
+export function confirmed(e: UserFurnitureEntry, sent: UserFurnitureEntry): UserFurnitureEntry {
+  const { unsent = [], ...rest } = e
+  const left = unsent.filter((k) => !sent.unsent?.includes(k) || e[k] !== sent[k])
+  return left.length ? { ...rest, unsent: left } : rest
+}
+
+/** What an ordinary model's entry takes from its row. A field the server has nothing in was never told to it, and
+ *  no device can empty one: that stays as it is here. */
+function rowWords(e: UserFurnitureEntry, row: UserModelOut): Edits {
+  const said = { category: row.category, placement: row.placement, priceUzs: row.price_uzs }
+  return Object.fromEntries(Object.entries(said).filter(([k, v]) => v != null && !e.unsent?.includes(k as Edit)))
+}
 
 /** What a made piece's entry takes from its row without touching the file. */
 export function madeWords(row: UserModelOut) {
@@ -119,18 +150,18 @@ export function mergeShelf(
       continue
     }
 
-    if (linked >= 0) {
+    if (i >= 0) {
+      shelf[i] = withWords(shelf[i], rowWords(shelf[i], row))
       // Healing what a double merge once left behind: the same model twice.
-      take(at((e) => e.id === row.id))
+      if (linked >= 0) take(at((e) => e.id === row.id))
       continue
     }
-    if (i >= 0) continue
     // Same name and size, not linked: this is the same model, whose link was lost (another tab wrote over
     // localStorage) or whose upload has just landed. A second entry would have no bytes here and
     // fetch the whole GLB again on every load. The name alone is not enough: deleting the entry deletes
     // the model it is linked to.
     const lost = at((e) => !e.serverId && !isMade(e) && !isPart(e) && e.name === row.name && sameSize(e, row))
-    if (lost >= 0) shelf[lost] = { ...shelf[lost], serverId: row.id, remoteUrl: row.url }
+    if (lost >= 0) shelf[lost] = { ...shelf[lost], serverId: row.id, remoteUrl: row.url, ...rowWords(shelf[lost], row) }
     else shelf.push(entryOf(row))
   }
 

@@ -46,8 +46,15 @@ export interface UserModelOut {
 const deleted = new Set<string>();
 const standing = (rows: UserModelOut[]) => rows.filter((m) => m.mebel_part || !deleted.has(m.id));
 
+/** The models edited from this page, as the server answered, and when by `turn`. A list asked for before that
+ *  may say what they were before the edit, and would undo it on the shelf. */
+const edited = new Map<string, { row: UserModelOut; turn: number }>();
+let turn = 0;
+
 export async function listUserModels(): Promise<UserModelOut[]> {
-  return standing(await apiClient<UserModelOut[]>("/user-models"));
+  const asked = ++turn;
+  const rows = standing(await apiClient<UserModelOut[]>("/user-models"));
+  return rows.map((m) => { const e = edited.get(m.id); return e && e.turn > asked ? e.row : m; });
 }
 
 /** Upload a converted GLB (with its rendered JPEG preview when there is one).
@@ -85,11 +92,16 @@ export async function uploadUserModel(
 export async function updateUserModel(
   id: string,
   patch: Partial<{ name: string; category: string; placement: string; price_uzs: number }>,
+  signal?: AbortSignal,
 ): Promise<UserModelOut> {
-  return apiClient<UserModelOut>(`/user-models/${id}`, {
+  const row = await apiClient<UserModelOut>(`/user-models/${id}`, {
     method: "PATCH",
     body: JSON.stringify(patch),
+    signal,
   });
+  edited.set(id, { row, turn: ++turn });
+  queryClient.setQueriesData<UserModelOut[]>({ queryKey: USER_MODELS_KEY }, (rows) => rows?.map((m) => (m.id === id ? row : m)));
+  return row;
 }
 
 export async function deleteUserModel(id: string): Promise<void> {

@@ -7,6 +7,7 @@ import { withFixturePoints } from '@/lib/plumbingPoints'
 import { track } from '@/lib/track'
 import { removeEntries } from '@/lib/ownedItems'
 import { followTables, onFloor } from '@/lib/tabletop'
+import { edited } from '@/lib/userShelf'
 import { nanoid } from 'nanoid'
 
 export interface FurnitureSlice {
@@ -277,19 +278,19 @@ export const createFurnitureSlice: StateCreator<
 
   setUserFurnitureCategory(id, category) {
     set((state) => ({
-      userFurniture: state.userFurniture.map((f) => f.id === id ? { ...f, category } : f),
+      userFurniture: state.userFurniture.map((f) => f.id === id ? edited(f, { category }) : f),
     }))
   },
 
   setUserFurniturePlacement(id, placement) {
     set((state) => ({
-      userFurniture: state.userFurniture.map((f) => f.id === id ? { ...f, placement } : f),
+      userFurniture: state.userFurniture.map((f) => f.id === id ? edited(f, { placement }) : f),
     }))
   },
 
   setUserFurniturePrice(id, priceUzs) {
     set((state) => ({
-      userFurniture: state.userFurniture.map((f) => f.id === id ? { ...f, priceUzs } : f),
+      userFurniture: state.userFurniture.map((f) => f.id === id ? edited(f, { priceUzs }) : f),
     }))
   },
 

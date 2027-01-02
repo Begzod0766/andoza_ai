@@ -4,6 +4,7 @@ import { isOfferedFurniture } from "@/lib/catalogOffer";
 import * as React from "react";
 import { formatDecimal } from "@/lib/utils";
 import { placedSizeM, sizeLabelM } from "@/features/studio/placedSize";
+import { sendModelEdits } from "@/lib/modelEdits";
 import { serverIdOf } from "@/lib/userShelf";
 
 /** A card's size to the centimetre, no trailing zeros: 0.36700000000000005 read as noise (kitchen QA 2026-11-18 K8). */
@@ -26,7 +27,7 @@ import type { GlbMaterialInfo } from "@/lib/modelConverter";
 import { nextFurnitureSpot } from "@/features/studio/nextFurnitureSpot";
 import { addFromCorner, catalogPick, uploadPick, type MebelPick } from "@/features/studio/placeAt";
 import { FurnitureFitWarnings } from "./FurnitureFitWarnings";
-import { deleteUserModel, getStores, updateUserModel } from "@/lib/api";
+import { deleteUserModel, getStores } from "@/lib/api";
 import { useQuery } from "@tanstack/react-query";
 import { StoreContactLinks } from "@/components/studio/StoreContactLinks";
 import { ShopInquiryDialog } from "@/components/studio/ShopInquiryDialog";
@@ -550,18 +551,15 @@ export function MebelSection() {
               onFiles={(files) => void applyMaterialFiles({ entryId: entry.id }, files)}
               onRecategorize={entry.isUser ? (category) => {
                 setUserFurnitureCategory(entry.id, category)
-                const sid = serverIdOf(entry)
-                if (sid) updateUserModel(sid, { category }).catch(() => {})
+                void sendModelEdits(entry.id)
               } : undefined}
               onSetPlacement={entry.isUser ? (placement) => {
                 setUserFurniturePlacement(entry.id, placement)
-                const sid = serverIdOf(entry)
-                if (sid) updateUserModel(sid, { placement }).catch(() => {})
+                void sendModelEdits(entry.id)
               } : undefined}
               onSetPrice={entry.isUser ? (priceUzs) => {
                 setUserFurniturePrice(entry.id, priceUzs)
-                const sid = serverIdOf(entry)
-                if (sid) updateUserModel(sid, { price_uzs: priceUzs }).catch(() => {})
+                void sendModelEdits(entry.id)
               } : undefined}
             />
           );

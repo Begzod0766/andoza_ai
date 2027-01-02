@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { UserModelOut } from '@/lib/api'
 import type { UserFurnitureEntry } from '@/store/types'
-import { isMade, isPart, mergeShelf, serverIdOf } from '../userShelf'
+import { edited, isMade, isPart, mergeShelf, serverIdOf } from '../userShelf'
 
 const row = (id: string, over: Partial<UserModelOut> = {}): UserModelOut => ({
   id, name: `Model ${id}`, category: 'divan', placement: 'pol', price_uzs: 1_000_000, scale: 1,
@@ -12,6 +12,8 @@ const row = (id: string, over: Partial<UserModelOut> = {}): UserModelOut => ({
 })
 /** A row's size, as an entry has it. */
 const SIZE = { w: 2, d: 0.9, h: 0.8 }
+/** What a row says that can be edited, as an entry has it. */
+const SAID = { category: 'divan', placement: 'pol', priceUzs: 1_000_000 } as const
 const made = (id: string, over: Partial<UserModelOut> = {}) =>
   row(id, { mebel_part: 'floor', mebel_project_id: 'p1', version: 3, has_base: true, ...over })
 const entry = (id: string, over: Partial<UserFurnitureEntry> = {}): UserFurnitureEntry => ({
@@ -24,8 +26,10 @@ const madeEntry = (id: string, over: Partial<UserFurnitureEntry> = {}) => entry(
 })
 
 describe('an ordinary model', () => {
-  it('already linked, by its server id or its own id, is kept as it is', () => {
-    const a = entry('local-a', { serverId: 'a' }), b = entry('b')
+  // The same entry, and not an equal one: a new one is a set() of the store, which ends in a write over what
+  // another tab has kept since. It used to stay so whatever the row said (Codex, 2027-01-02, finding 8).
+  it('already linked, by its server id or its own id, is the very same one when its row says nothing new', () => {
+    const a = entry('local-a', { serverId: 'a', ...SAID }), b = entry('b', SAID)
     const { shelf, empty, stale } = mergeShelf([a, b], [row('a'), row('b')])
     expect(shelf).toHaveLength(2)
     expect(shelf[0]).toBe(a)
@@ -33,10 +37,30 @@ describe('an ordinary model', () => {
     expect([empty, stale]).toEqual([[], []])
   })
 
+  it('takes the price, the kind and the place another device gave it, and nothing else', () => {
+    const a = entry('local-a', { serverId: 'a', ...SAID }), b = entry('b', SAID)
+    const told = { price_uzs: 900_000, category: 'shkaf', placement: 'devor', name: 'Boshqa nom', url: 'https://x/other.glb', size_w_m: 3 }
+    const { shelf } = mergeShelf([a, b], [row('a', told), row('b', told)])
+    const news = { priceUzs: 900_000, category: 'shkaf', placement: 'devor' }
+    expect(shelf).toEqual([{ ...a, ...news }, { ...b, ...news }])
+  })
+
+  it('keeps what the server was never told: no device can empty it', () => {
+    const a = entry('a', { serverId: 'a', ...SAID })
+    expect(mergeShelf([a], [row('a', { price_uzs: null, category: null, placement: null })]).shelf[0]).toBe(a)
+  })
+
+  it('keeps an edit made here that the server has not confirmed, and takes the rest', () => {
+    const a = edited(entry('a', { serverId: 'a', ...SAID }), { priceUzs: 5 })
+    expect(a).toMatchObject({ priceUzs: 5, unsent: ['priceUzs'] })
+    const { shelf } = mergeShelf([a], [row('a', { price_uzs: 900_000, category: 'shkaf' })])
+    expect(shelf[0]).toEqual({ ...a, category: 'shkaf' })
+  })
+
   it('links up with the entry of the same name and size that lost its link', () => {
     const lost = entry('local', { name: 'Divan', sizeM: { w: 2.0004, d: 0.9, h: 0.8 } })
     const { shelf } = mergeShelf([lost], [row('s1', { name: 'Divan' })])
-    expect(shelf).toEqual([{ ...lost, serverId: 's1', remoteUrl: 'https://x/s1.glb' }])
+    expect(shelf).toEqual([{ ...lost, serverId: 's1', remoteUrl: 'https://x/s1.glb', ...SAID }])
   })
 
   // Codex, 2027-01-02, finding 1: the name alone gave it another model's id, and deleting it here deleted that model.
@@ -54,7 +78,7 @@ describe('an ordinary model', () => {
   })
 
   it('takes the twin an old double merge left off the shelf', () => {
-    const original = entry('local', { serverId: 's1' }), twin = entry('s1', { serverId: 's1' })
+    const original = entry('local', { serverId: 's1', ...SAID }), twin = entry('s1', { serverId: 's1' })
     expect(mergeShelf([original, twin], [row('s1')]).shelf).toEqual([original])
     expect(mergeShelf([twin, original], [row('s1')]).shelf).toEqual([original])
   })
@@ -92,6 +116,21 @@ describe('a part taken off a model', () => {
   it('is told from a model by more than its name', () => {
     expect(isPart(entry('a', { name: 'Stul' }))).toBe(false)
     expect(serverIdOf(entry('a', { serverId: 's1' }))).toBe('s1')
+  })
+})
+
+describe('an edit made here', () => {
+  it('is marked once for each thing edited', () => {
+    const e = edited(edited(edited(entry('a', { serverId: 's1' }), { priceUzs: 5 }), { category: 'shkaf' }), { priceUzs: 7 })
+    expect(e).toMatchObject({ priceUzs: 7, category: 'shkaf', unsent: ['priceUzs', 'category'] })
+  })
+
+  it.each([
+    ['a part', entry('a', { part: true, serverId: 's1' })],
+    ['a model the server does not have', entry('a')],
+    ['a made piece, which is edited on /mebel only', madeEntry('m')],
+  ])('of %s has nowhere to go, and is not marked', (_, e) => {
+    expect(edited(e, { priceUzs: 5 })).toEqual({ ...e, priceUzs: 5 })
   })
 })
 
