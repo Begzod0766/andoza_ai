@@ -50,6 +50,13 @@
   gap: 5px;
 }
 
+/* Keep “Yasaganlarim” intact between its icon and chevron, with room for project names below it. */
+.studio-surface-dialog[data-level='options'] .studio-surface-options:has(
+  > :is([data-choice='mebel:made'], [data-choice^='mebel:user:'])
+) {
+  min-width: min(100%, 9.5rem);
+}
+
 .studio-surface-preview > img {
   position: absolute;
   inset: 0;
