@@ -3,7 +3,7 @@
  * big comes from the store's shelf, and one that hangs is laid out round where the studio draws it.
  */
 import type { CatalogFurniture } from '@/lib/api'
-import type { ClearZone, Rect } from '@/lib/aiDesignLayout'
+import { MARGIN, WALL_GAP, type ClearZone, type Rect } from '@/lib/aiDesignLayout'
 import { ceilingElevationMm, hungDrawnPose, isOnCeiling } from '@/lib/furnitureMount'
 import type { FurnitureRole } from '@/lib/furnitureRole'
 import { MADE_PLAN_ROLE } from '@/lib/madePiece'
@@ -35,9 +35,14 @@ export function ownRow(f: Pick<PlacedFurniture, 'name'>, model?: OwnModel): Layo
 /** How far down a piece on the ceiling hangs when nothing says, metres: as the longest one the shops have. */
 const UNKNOWN_DROP_M = 1.2
 
+/** How deep the floor under a piece on a wall is at the least, metres. What stands at a wall is WALL_GAP off it: a
+ *  mirror thinner than that would be in nobody's way, and a wardrobe would hide it. */
+const WALL_REACH_M = WALL_GAP + MARGIN
+
 /**
- * The floor under a piece on a wall or the ceiling, with its bottom edge as it is drawn. `size` is its drawn
- * footprint and `heightM` its drawn height, when that is known. Null for one on a ceiling of no known height.
+ * The floor a design keeps clear under a piece on a wall or the ceiling, with its bottom edge as it is drawn.
+ * For the layout only: under a thin piece on a wall it is deeper than the piece (`WALL_REACH_M`). `size` is its
+ * drawn footprint and `heightM` its drawn height, when that is known. Null for one on a ceiling of no known height.
  */
 export function overheadZone(
   f: PlacedFurniture, size: Rect, heightM: number | undefined, geometry: RoomGeometry, ceilingMm?: number,
@@ -46,6 +51,8 @@ export function overheadZone(
     return ceilingMm ? { kind: 'overhead', wallId: '', rect: size, sillM: ceilingElevationMm((heightM || UNKNOWN_DROP_M) * 1000, ceilingMm) / 1000 } : null
   }
   const drawn = hungDrawnPose(geometry, f, { w: size.w, d: size.d, h: heightM ?? 0 }, ceilingMm ?? Infinity)
-  const rect = drawn ? { ...size, x: drawn.x / 1000, z: drawn.y / 1000, rotation: drawn.rotation } : size
+  const at = drawn ? { ...size, x: drawn.x / 1000, z: drawn.y / 1000, rotation: drawn.rotation } : size
+  const more = Math.max(0, WALL_REACH_M - at.d) // into the room: its back stays at the wall
+  const rect = { ...at, x: at.x + Math.sin(at.rotation) * more / 2, z: at.z + Math.cos(at.rotation) * more / 2, d: at.d + more }
   return { kind: 'overhead', wallId: f.wallId ?? '', rect, sillM: (drawn ?? f).elevationMm! / 1000 }
 }

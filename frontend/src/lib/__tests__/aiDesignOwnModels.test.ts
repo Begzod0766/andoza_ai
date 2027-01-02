@@ -11,11 +11,11 @@ const api = vi.hoisted(() => ({ getRooms: vi.fn(), updateRoom: vi.fn() }))
 vi.mock('@/lib/api', async (orig) => ({ ...(await orig<object>()), ...api }))
 
 import { ALL_PARTS, applyDesignPlan, designRoomState, type RoomDesign } from '../aiDesign'
-import { overlaps, type Rect } from '../aiDesignLayout'
+import { overlaps, rectBounds, type Rect } from '../aiDesignLayout'
 import { applyToOtherRooms } from '../applyToRooms'
 import { storageFront } from '../furnitureGroups'
 import { lightType } from '../lightCatalog'
-import type { OwnModels } from '../ownModels'
+import { overheadZone, type OwnModels } from '../ownModels'
 
 /** 5 x 4 m; the store's millimetres are centred on the room. */
 const ROOM = {
@@ -217,6 +217,19 @@ describe('a shop product in the room, sold still or since withdrawn', () => {
     }
   })
 
+  it('the floor under a thin one goes 12 cm into the room from its wall, and no wider than it is', () => {
+    const at = (off: number): [string, number, number, number][] =>
+      [['0', 400, -2000 + off, 0], ['1', 2500 - off, 300, -Math.PI / 2], ['2', -400, 2000 - off, Math.PI], ['3', -2500 + off, -300, Math.PI / 2]]
+    const box = (d: number) => at(d * 500).map(([wallId, x, y, rotation]) => {
+      const f: PlacedFurniture = { id: 'm', furniture_id: 'shop', name: 'Oyna', x, y, rotation, wallId, elevationMm: 1200 }
+      const b = rectBounds(overheadZone(f, rectOf(f, { w: 0.5, d }), 0.7, ROOM, 2700)!.rect)
+      return [b.minX, b.maxX, b.minZ, b.maxZ].map((v) => Math.round(v * 1000))
+    })
+    const reach = (mm: number) => [[150, 650, -2000, -2000 + mm], [2500 - mm, 2500, 50, 550], [-650, -150, 2000 - mm, 2000], [-2500, -2500 + mm, -550, -50]]
+    expect(box(0.026)).toEqual(reach(120))
+    expect(box(0.3)).toEqual(reach(300)) // a deep one is in the way by itself
+  })
+
   describe('a kitchen, where the table is placed before the set', () => {
     const SET = goods('kit', 'Oshxona garnituri', 'oshxona', [240, 60, 220])
     const KITCHEN = [SET, goods('fr', 'Muzlatgich', 'boshqa', [60, 65, 185]), goods('din', 'Ovqat stoli', 'stol', [120, 75, 75]), goods('ch', 'Stul', 'stul', [45, 50, 90])]
@@ -244,6 +257,19 @@ describe('a shop product in the room, sold still or since withdrawn', () => {
       expect(overlaps(rect(set), rectOf(on, { w: 0.9, d: 0.7 }), 0)).toBe(false)
       // Nothing else is put into it or before its doors.
       for (const f of added) if (f !== set) expect([f.furniture_id, [rect(set), storageFront(rect(set))].some((r) => overlaps(rect(f), r, 0))]).toEqual([f.furniture_id, false])
+    })
+
+    // What stands at a wall is 4 cm off it: a mirror thinner than that was never in its way, and the fridge hid it.
+    it('a thin mirror is not covered by what stands at its wall', () => {
+      const room = kitchen(4446, 3004, [2, 63], [-1, 0]), thin = goods('shop', "Ko'zgu", 'boshqa', [48.6, 2.6, 74.4], { placement: 'devor', store_id: 'x' })
+      const on = (elevationMm: number) => lay(room, [thin], [{ ...mirror(-1806, -1489, 0, 'A'), elevationMm }]).added
+      const before = (f: PlacedFurniture, w: number, h: number, bottom: number) => f.y < 0 && h > bottom && Math.abs(f.x + 1806) < (w + 486) / 2
+      const fridge = lay(room, [thin], []).added.find((f) => f.furniture_id === 'fr')!
+      expect(before(fridge, 600, 1850, 1241)).toBe(true) // where it goes with nothing there
+      const added = on(1241)
+      expect(added.map((f) => f.furniture_id).sort()).toEqual(['ch', 'ch', 'ch', 'ch', 'din', 'fr', 'kit'])
+      expect(added.filter((f) => f.furniture_id === 'fr' && before(f, 600, 1850, 1241))).toEqual([])
+      expect(on(1900).find((f) => f.furniture_id === 'fr')).toMatchObject({ x: fridge.x, y: fridge.y }) // it hangs over the fridge
     })
 
     it('a set the table leaves no wall with nothing hung there is left out as ever', () => {
