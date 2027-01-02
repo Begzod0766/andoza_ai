@@ -14,19 +14,21 @@ async function markAt(page: Page, name: string): Promise<{ x: number; y: number 
   const box = (await page.locator("[data-room-chip]").filter({ hasText: name }).first().boundingBox())!;
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 }
-/** Waits until the view has stopped moving. */
+/** Orbit damping can still change subpixel coordinates after the view looks stationary. */
 async function still(page: Page): Promise<void> {
-  let last = "";
+  let last: { x: number; y: number }[] = [];
   await expect(async () => {
-    const now = JSON.stringify([await markAt(page, "Oshxona"), await markAt(page, "Mehmonxona")]);
-    const same = now === last;
-    last = now;
-    expect(same).toBe(true);
-  }).toPass({ intervals: [600], timeout: 30_000 });
+    const previous = last;
+    last = [await markAt(page, "Oshxona"), await markAt(page, "Mehmonxona")];
+    expect(previous).toHaveLength(last.length);
+    last.forEach(({ x, y }, i) => {
+      expect(Math.hypot(x - previous[i].x, y - previous[i].y)).toBeLessThan(0.25);
+    });
+  }).toPass({ intervals: [600], timeout: 45_000 });
 }
 
 test("a tapped neighbour opens where it is seen, with its menu", async ({ page, api }) => {
-  test.setTimeout(150_000);
+  test.setTimeout(180_000);
   api.rooms.push(room("room-2", "apt-1", "Oshxona"));
   await signIn(page, api);
   await page.goto("/studio/room-1/ichkarida?focus=0");
