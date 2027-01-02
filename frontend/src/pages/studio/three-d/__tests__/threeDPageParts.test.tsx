@@ -11,7 +11,7 @@ import type { StudioContext } from '../../ThreeDPage'
 import type { ThreeDCanvasScene } from '../ThreeDCanvasScene'
 import type { ThreeDOverlaySheets } from '../ThreeDOverlaySheets'
 import type { PhaseKey } from '@/lib/phases'
-import { arriveRoomSwitch, endRoomSwitch, switchCovers } from '@/lib/roomSwitch'
+import { arriveRoomSwitch, beginRoomSwitch, endRoomSwitch, switchCovers } from '@/lib/roomSwitch'
 import { rememberStudioPhase, writeStudioResume } from '@/lib/studioResume'
 import { useRoomStore } from '@/store/roomStore'
 
@@ -109,14 +109,16 @@ describe('a tap on a neighbouring room', () => {
 
   it('saves this room, then opens that one with its data in hand, the view\'s shift and the tap to replay', async () => {
     await open()
+    let switchingDuringSave = false
     onSave.mockImplementation(async () => {
       order.push('saved')
-      expect(client.getQueryData(['room', 'r2'])).toEqual(FLAT[1])
-      expect(switchCovers('r2')).toBe(true)
+      switchingDuringSave = switchCovers('r2')
     })
     order = []
     await act(async () => { await scene().onSwitchRoom('r2', OFFSET, TAP, true) })
     expect(order.slice(0, 2)).toEqual(['saved', 'at r2'])
+    expect(switchingDuringSave).toBe(false)
+    expect(client.getQueryData(['room', 'r2'])).toEqual(FLAT[1])
     expect(address()).toBe('/studio/r2/ichkarida')
     expect(arriveRoomSwitch('r2')).toEqual({ toId: 'r2', ...OFFSET, tap: TAP })
   })
@@ -128,6 +130,30 @@ describe('a tap on a neighbouring room', () => {
     expect(scene().focusedRoomId).toBeNull()
     await act(async () => { await scene().onSwitchRoom('r3', OFFSET, null) })
     expect(scene().focusedRoomId).toBe('r3')
+  })
+
+  it.each([
+    ['by its mark', () => scene().onSwitchRoom('r2', OFFSET, null)],
+    ['once this one is deleted', () => scene().handleDeleteActiveRoom()],
+  ])('opens it %s at its own first view, whatever tap was stopped before', async (_, go) => {
+    await open()
+    // A tap the unsaved-edits dialog stopped: the page stayed on this room.
+    beginRoomSwitch({ toId: 'r2', ...OFFSET, tap: TAP })
+    await act(async () => { await go() })
+    expect(address()).toBe('/studio/r2/ichkarida')
+    expect(switchCovers('r2')).toBe(false)
+  })
+
+  it('a later press on the room mark wins over a tap that was waiting for a save', async () => {
+    await open()
+    let finish!: () => void
+    onSave.mockImplementationOnce(() => new Promise<void>(resolve => { finish = resolve }))
+    const first = scene().onSwitchRoom('r2', OFFSET, TAP, true)
+    await act(async () => { await scene().onSwitchRoom('r3', OFFSET, null) })
+    await act(async () => { finish(); await first })
+    expect(address()).toBe('/studio/r3/ichkarida')
+    expect(scene().focusedRoomId).toBe('r3')
+    expect(switchCovers('r2')).toBe(false)
   })
 
   it('opens it offline too', async () => {

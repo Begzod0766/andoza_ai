@@ -14,6 +14,7 @@ import { type RoomBox } from "@/lib/slideRoom";
 import { FocusFade } from "@/features/studio/diorama";
 import { focusFraming } from "@/lib/focusFraming";
 import { RoomSwitchCamera } from "./RoomSwitchCamera";
+import { switchCovers } from "@/lib/roomSwitch";
 import { OpeningLeaves } from "@/components/studio/DoorLeaves";
 import { ViewLockGate } from "./ViewLockGate";
 import { StudioCanvas } from "./StudioCanvas";
@@ -225,20 +226,12 @@ export function ThreeDCanvasScene({
 }) {
   // focusedRoomId: which room the user is looking at alone, or null for the whole flat. Held by
   // ThreeDPage (useRoomFocus), since the phone's room chip switches it too.
-  // Focus is a way of looking at THIS flat from THIS room, so it must not
-  // outlive the room — and it would. `/studio/:roomId` has no key on its route
-  // element, so switching rooms only changes the param: React Router keeps
-  // StudioPage → ThreeDPage → ThreeDCanvasScene mounted and this useState
-  // survives. Focus a sibling, tap its label to open it, and you arrive in it
-  // with focusedRoomId still pointing at it — every OTHER room hidden, the
-  // zoom-out limit collapsed to one room so you cannot even pull back to look
-  // for them. Focus the room you are IN and then add a neighbour, and you
-  // arrive in the new room with the OLD one focused, which hides the new room
-  // itself. Both are the "my other room disappeared" report reached a
-  // different way, so the focus is dropped whenever the room changes.
-  // The one exception is a link that asks for it (`?focus=1`, used right after
-  // a scan), which opens that room alone.
-  // (useRoomFocus sets the focus again on every room change: the room just opened, alone.)
+  // Focus is a way of looking at THIS flat from THIS room, so it does not outlive the room: a room
+  // opened with the old one still focused would be hidden itself ("my other room disappeared").
+  // Nothing held here or in ThreeDPage outlives it: StudioPage takes the page down until the next room
+  // is in the store, so every room opened gets a new page, a new scene and a new camera. What has to
+  // carry over is handed on outside them: a flat view stays on for a neighbour opened by a tap
+  // (useRoomFocus), and so do the camera and the tap (lib/roomSwitch).
   /**
    * "that door between should be visible in both rooms": what every room of
    * the flat draws for its openings, the active room included — one plan,
@@ -357,7 +350,7 @@ export function ThreeDCanvasScene({
   // A wall tapped in the view only selects it: the camera stays where the user put it.
   const resetWallFocus = useWallFocusStore((st) => st.reset);
   const setPickedView = useWallFocusStore((st) => st.setView);
-  useEffect(() => { resetWallFocus(); }, [room.id, resetWallFocus]);
+  useEffect(() => { resetWallFocus(switchCovers(room.id)); }, [room.id, resetWallFocus]);
   const reducedMotion = useMemo(
     () => typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches,
     [],
@@ -751,8 +744,6 @@ export function ThreeDCanvasScene({
         <ViewLockGate />
         <CameraRefBridge cameraRef={cameraRef} />
         <MoveRoomsLayer moveRooms={moveRooms} resizeRoom={resizeRoom} flatBoxes={flatBoxes} H={H} />
-        {/* Keeps the view still when a tapped neighbour becomes the open room. */}
-        <RoomSwitchCamera controlsRef={controlsRef} />
         {/* Fitted to what the camera orbits (lib/focusFraming): the focused
             room, or the box round the whole flat — and not a step further. */}
         <ViewAspect onChange={setViewAspect} />
@@ -827,6 +818,8 @@ export function ThreeDCanvasScene({
           version={JSON.stringify([cameraGoal.version, room.id, focusedRoomId, moveMode])}
           instant={reducedMotion || (tourSnapVersion != null && tourSnapVersion === presetVersion)}
         />
+        {/* Keeps the view still when a tapped neighbour becomes the open room (after CameraAnimator: see there). */}
+        <RoomSwitchCamera controlsRef={controlsRef} viewAspect={viewAspect} />
         {tourHandAnchors && geometry.vertices && (
           <TourHandAnchors
             active={tourActive}
