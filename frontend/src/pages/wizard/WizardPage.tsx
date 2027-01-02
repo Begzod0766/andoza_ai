@@ -1,4 +1,5 @@
-import { dropDraft, useWizardRoom, type WizardRoom } from './useWizardRoom'
+import { adoptBlankDraft, finishDraft, readingDraft, dropDraft, useWizardRoom, type WizardRoom } from './useWizardRoom'
+import { useAuthStore } from "@/store/authStore"
 import { SaveFailedNote, WizardResults, type SaveFailure } from './WizardResults'
 import { AddElementSheet } from './AddElementSheet'
 import { wallTaken } from './openingSizes'
@@ -459,7 +460,13 @@ export default function WizardPage() {
   const createdApartmentIdRef = React.useRef<string | null>(null)
   const [resumePrompt, setResumePrompt] = React.useState(false)
   const [draftLoaded, setDraftLoaded] = React.useState(false)
-
+  const stopReading = React.useRef<(() => void) | null>(null)
+  const movedOn = React.useRef(false)
+  React.useEffect(() => () => stopReading.current?.(), [])
+  const owner = useAuthStore((s) => s.user?.id)
+  // A scan can arrive while the server draft belongs to another unfinished room.
+  // Preserve its openings in this tab, scoped to its owner and history entry.
+  const scanKey = owner && isHandoff && visit !== 'default' ? `wizard:scan:${owner}:${visit}` : null
   // Before every effect that changes the store.
   const wizardRoom = useWizardRoom()
 
@@ -484,19 +491,30 @@ export default function WizardPage() {
     }
     if (!id) return newDraft()
     setDraftId(id)
+    const readingDone = readingDraft(id)
+    stopReading.current = readingDone
+    const before = useRoomStore.getState()
     const draft = await getDraftRoom(id).catch(() => null)
+    const now = useRoomStore.getState()
+    if (movedOn.current || wizardRoom.current.now.roomId ||
+        before.ceilingHeight !== now.ceilingHeight || before.roomType !== now.roomType) {
+      readingDone()
+      return
+    }
     if (!wizardRoom.current.open) return // left by now, and another room may be open
-    if (!draft) return newDraft() // deleted, or not found
+    if (!draft) { readingDone(); return newDraft() } // deleted, or not found
     const s = draft.state as { wizardStep?: number; roomId?: string | null; geometry?: RoomGeometry; visit?: string }
     // Its room is made: resumed, the draft wrote its old walls over that room (wizard-709-3).
     if (s.roomId) {
+      readingDone()
       dropDraft(id)
       return newDraft()
     }
+    if (handoff && s.visit !== visit) { readingDone(); return }
+    if (handoff && !s.wizardStep && s.geometry) useRoomStore.setState({ geometry: s.geometry })
     if ((s.wizardStep ?? 0) > 0) {
       // Of another room: it does not go over the one drawn or scanned (wizard-709-5), and is offered when a room is
       // begun by hand again.
-      if (handoff && s.visit !== visit) return
       const { userFurniture } = useRoomStore.getState()
       loadDraftState(draft.state)
       // With its doors and windows: the draft is this very room's (wizard-709-11).
@@ -506,7 +524,10 @@ export default function WizardPage() {
       resetDesignState()
       setResumePrompt(true)
       savePromiseRef.current = wizardRoom.resumed(id)
+      if (savePromiseRef.current) stopReading.current = null
     }
+    if (!s.wizardStep) adoptBlankDraft(id)
+    if (stopReading.current === readingDone) readingDone()
     keepDraft(id)
   }
 
@@ -526,7 +547,12 @@ export default function WizardPage() {
       // keeps its walls and ceiling too, and no more: it got the furniture of the room opened before (wizard-709-4).
       const { geometry, ceilingHeight } = useRoomStore.getState()
       keepShelf(resetRoom)
-      if (isHandoff && !roomId) useRoomStore.setState({ geometry, ceilingHeight })
+      if (isHandoff && !roomId) {
+        let restored = null
+        try { restored = scanKey && JSON.parse(sessionStorage.getItem(scanKey) ?? 'null') } catch { /* use hand-off */ }
+        useRoomStore.setState(restored?.geometry?.walls?.length ?
+          { geometry: restored.geometry, ceilingHeight: restored.ceilingHeight } : { geometry, ceilingHeight })
+      }
       resetDesignState()
       await takeUpDraft(draftId, isHandoff)
     }
@@ -535,6 +561,16 @@ export default function WizardPage() {
   }, [])
 
   // ── Auto-save to DB on every wizard state change (debounced 800ms) ──────
+  React.useEffect(() => {
+    if (!scanKey) return
+    try {
+      if (roomId) sessionStorage.removeItem(scanKey)
+      else if (geometry === useRoomStore.getState().geometry) {
+        sessionStorage.setItem(scanKey, JSON.stringify({ geometry, ceilingHeight }))
+      }
+    } catch { /* optional tab cache */ }
+  }, [scanKey, roomId, geometry, ceilingHeight])
+
   React.useEffect(() => {
     // Not while "Davom etasizmi?" is open: the step is 0 yet, and the draft was offered no more (wizard-709-10).
     if (!draftLoaded || !draftId || resumePrompt) return
@@ -661,6 +697,11 @@ export default function WizardPage() {
   }
 
   async function saveRoomOnServer(mine: WizardRoom): Promise<string | null> {
+    if (mine.waitingForCreate) {
+      setSaveFailed('unsent')
+      setSaving(false)
+      return null
+    }
     setSaving(true)
     setSaveFailed(false)
     try {
@@ -679,7 +720,7 @@ export default function WizardPage() {
       // Draft fulfilled — clean up, unless the wizard was opened again on it.
       // The draft known by now, not the one as the save began: it may be made later than that (wizard-709-3).
       const draft = mine.draftId
-      if (draft && (mine.inStore || useRoomStore.getState().draftId !== draft)) { mine.draftId = null; dropDraft(draft) }
+      if (draft) { mine.draftId = null; finishDraft(draft) }
       return room.id
     } catch (e) {
       setSaveFailed(failureOf(e))
@@ -742,12 +783,15 @@ export default function WizardPage() {
     try {
       // Merged into the server's state, not written as `{ layoutPos }`: the API
       // replaces `state` wholesale, and the studio may have saved the room by now.
-      await mergeRoomState(s.roomId, { layoutPos: pos })
+      const previous = mine.sentPosition
+      mine.sentPosition = pos
+      await mergeRoomState(s.roomId, { layoutPos: pos }, 3, previous)
     } catch { /* offline / local-only room — position still kept in the store */ }
     finally { setSaving(false) }
   }
 
   function goNext() {
+    movedOn.current = true
     const mine = wizardRoom.current
     if (step === 0 && isFromDraw) {
       void handleSave().then(async (id) => {
@@ -796,6 +840,7 @@ export default function WizardPage() {
     if (mine.draftId) dropDraft(mine.draftId)
     const other = useRoomStore.getState().draftId // left alone for the room scanned (see takeUpDraft)
     if (resumePrompt) savePromiseRef.current = null // the room on its way is not waited for
+    movedOn.current = false
     wizardRoom.startOver()
     setStep(0)
     setSaveFailed(false)

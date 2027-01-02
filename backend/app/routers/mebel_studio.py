@@ -20,6 +20,7 @@ from app.core.cache import get_redis
 from app.core.model_files import is_glb_with_meshes
 from app.core.storage import upload_file
 from app.i18n import translate_detail
+from app.models.user import User
 from app.models.user_model import UserModel
 from app.routers.admin_catalog import _delete_files
 from app.routers.auth import _enforce_rate_limit
@@ -122,6 +123,13 @@ async def put_studio_model(
     sent = {"floor": (floor_glb, floor_thumb), "wall": (wall_glb, wall_thumb)}
     files = {part: (await _read_glb(part, sent[part][0]), await read_thumbnail(sent[part][1])) for part in named}
 
+    # Guest merge and account deletion take the owner before projects. Pin the
+    # same FK target first so a later INSERT cannot wait on a user whose
+    # deletion is waiting on us. Independent projects can still send together.
+    owner = await db.scalar(select(User.id).where(User.id == current_user.id)
+                            .with_for_update(read=True, key_share=True))
+    if owner is None:
+        raise HTTPException(status_code=404, detail="Loyiha topilmadi")
     # Locked to the end: a second press waits here, and then replaces the rows this one made.
     project = await _own_project(db, current_user, project_id, for_update=True)
     _refuse_older_copy(project, expected_updated_at)

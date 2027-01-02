@@ -21,6 +21,8 @@ from app.config import settings
 from app.database import _run_after_commit_hooks
 from app.models.apartment import Apartment
 from app.models.furniture_project import FurnitureProject
+from app.models.draft_room import DraftRoom
+from app.models.user_model import UserModel
 from app.models.mebel_offcut import MebelOffcut
 from app.models.price_book import PriceBook
 from app.models.room import Room
@@ -63,7 +65,7 @@ def _stale_condition(now: datetime):
     # account (ON DELETE CASCADE), so a guest who has any is not empty.
     furniture = or_(*(
         exists(select(model.user_id).where(model.user_id == User.id))
-        for model in (FurnitureProject, MebelOffcut, PriceBook)
+        for model in (FurnitureProject, MebelOffcut, PriceBook, DraftRoom, UserModel)
     ))
     return and_(
         User.is_guest == True,  # noqa: E712

@@ -223,6 +223,14 @@ class TestUpload:
         assert (f.store_id, f.status, f.is_active, f.price_uzs) == (store.id, "pending", False, 150000)
         assert up.await_args.args[0] == GLB
 
+    def test_failed_glb_cleans_up_already_uploaded_thumbnail_on_rollback(self, client):
+        u = _user()
+        _as(u, [_R(_store(u)), _R(0)])
+        with patch("app.routers.seller.upload_file", new=AsyncMock(side_effect=["https://example.org/t.jpg", OSError()])) as up, \
+                patch("app.routers.admin_catalog.delete_file", new_callable=AsyncMock) as gone:
+            assert _upload(client, _thumb=(JPEG, "image/jpeg")).status_code == 502
+            gone.assert_awaited_once_with(up.await_args_list[0].args[1])
+
     def test_upload_styles_are_stored_in_catalog_order(self, client):
         u = _user()
         store = _store(u)

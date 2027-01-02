@@ -185,6 +185,14 @@ def _validate_wall_index(surface: str, wall_index: int | None, wall_count: int |
         )
 
 
+def estimate_room_snapshot(room: Any) -> Any:
+    """Keep estimate overlays away from SQLAlchemy's instance state and dirty tracking."""
+    if not hasattr(room, "_sa_instance_state"):
+        return copy.copy(room)
+    from types import SimpleNamespace
+    return SimpleNamespace(**{key: value for key, value in vars(room).items() if not key.startswith("_")})
+
+
 def apply_finishes_to_room(room: Any, finishes: Iterable[Any]) -> Any:
     """Return a shallow copy of *room* with ``surfaces`` and
     ``state.designState.wallCoverings`` overlaid from *finishes*.
@@ -237,7 +245,7 @@ def apply_finishes_to_room(room: Any, finishes: Iterable[Any]) -> Any:
     if not surface_overlay and not covering_overlay:
         return room
 
-    patched = copy.copy(room)
+    patched = estimate_room_snapshot(room)
 
     if surface_overlay:
         merged_surfaces = dict(surface_overlay)

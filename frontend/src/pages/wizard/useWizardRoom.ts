@@ -56,7 +56,10 @@ function wizardRoom(queryClient: QueryClient | undefined) {
     roomCopyStamp(id).sent = unanswered = []
     ours.push(measures(saved))
     // Nothing of it is left to offer.
-    if (user && room.offered && readRoomDraft(user, id)?.editedAt === room.offered) clearRoomDraft(user, id)
+    const draft = room.offered && user ? readRoomDraft(user, id) : null
+    if (draft && draft.editedAt === room.offered) {
+      clearRoomDraft(user, id, room.offered)
+    }
     return saved
   }
   const room = {
@@ -65,6 +68,7 @@ function wizardRoom(queryClient: QueryClient | undefined) {
     /** It was made by the wizard before, and may have been finished and changed since. What the wizard shows is its old
      *  draft: that does not go over other walls (709-1: it did, and the door put in meanwhile was gone). */
     resumed: false,
+    waitingForCreate: false,
     /** Its draft on the server, until it is made. The store's may be another room's, kept to be offered. */
     draftId: null as string | null,
     /** The type the server has of it. */
@@ -72,6 +76,7 @@ function wizardRoom(queryClient: QueryClient | undefined) {
     ours,
     /** When its walls were last kept on the device to be offered. */
     offered: 0,
+    sentPosition: null as { x: number; z: number } | null,
     /** The store holds it still, as the wizard left it or as its studio went on from there. Opened again after another
      *  room, it is the server's copy, without what the wizard has not sent. */
     inStore: true,
@@ -114,7 +119,7 @@ function wizardRoom(queryClient: QueryClient | undefined) {
     left() { room.open = false },
   }
   /** Notes another device's design in the copy read: the store does not have it. */
-  const compare = (there: Room) => { apart ||= !!room.known && designOf(room.known) !== designOf(there) }
+  const compare = (there: Room) => { apart ||= !!room.known && designOf(room.known, room.sentPosition) !== designOf(there, room.sentPosition) }
   /** The walls on the screen go over whatever was saved meanwhile. With another device's design in that, the store's
    *  stamp stays behind, and its studio asks: it wrote over that design without a word (finding 710-3). */
   async function saveOver(id: string, dims: Entered): Promise<void> {
@@ -209,8 +214,12 @@ function wizardRoom(queryClient: QueryClient | undefined) {
 }
 export type WizardRoom = ReturnType<typeof wizardRoom>
 
-/** All of its state but the place in the plan: the wizard writes that itself (persistLayoutPos), and not by `patch`. */
-const designOf = (r: Room) => JSON.stringify({ ...r.state, layoutPos: undefined })
+/** Ignore only this wizard's own layout write, including when its reply was lost. */
+const designOf = (r: Room, sent: WizardRoom['sentPosition']) => {
+  const pos = r.state?.layoutPos as { x?: number; z?: number } | undefined
+  const own = sent && (!pos || (pos.x === sent.x && pos.z === sent.z))
+  return JSON.stringify(own ? { ...r.state, layoutPos: undefined } : r.state ?? {})
+}
 /** The store holds an edit of the room, or one is `kept` on the device. */
 const edited = (id: string, kept: () => boolean) => (useRoomStore.getState().roomId === id && useRoomStore.getState().isDirty) || kept()
 /** Resolves once there is none, and none is on its way. */
@@ -235,7 +244,38 @@ export function dropDraft(draftId: string) {
 const underWay = (done: Promise<unknown>) => saveBegan({ projectId: 'wizard', writer: '', done, handOver() {} })
 
 /** The room last saved by a wizard, and those saves: they may be on their way after it is left. */
-let begun: { room: WizardRoom; saves: Promise<unknown> } | null = null
+// A new hand-off can start before the previous draft's POST has finished.
+const pendingDrafts = new Map<string, WizardRoom>()
+const reading = new Map<string, object>()
+
+export function readingDraft(id: string) {
+  const ticket = {}
+  reading.set(id, ticket)
+  return () => {
+    if (reading.get(id) !== ticket) return
+    reading.delete(id)
+    const previous = pendingDrafts.get(id)
+    if (previous?.known) {
+      pendingDrafts.delete(id)
+      dropDraft(id)
+    }
+  }
+}
+
+// A blank draft adopted by a new wizard has changed hands. Its previous
+// creation must not delete the new wizard's edits when it finally settles.
+export function adoptBlankDraft(id: string) {
+  const older = pendingDrafts.get(id)
+  if (older) older.draftId = null
+  pendingDrafts.delete(id)
+  reading.delete(id)
+}
+
+export function finishDraft(id: string) {
+  if (reading.has(id)) return
+  pendingDrafts.delete(id)
+  dropDraft(id)
+}
 
 /** Call it before the wizard's own effects: they change the store. */
 export function useWizardRoom() {
@@ -256,33 +296,60 @@ export function useWizardRoom() {
     saving(saves: Promise<unknown>) {
       const room = ref.current
       room.saves = saves
-      begun = { room, saves }
+      if (room.draftId && !pendingDrafts.has(room.draftId)) {
+        const id = room.draftId
+        pendingDrafts.set(id, room)
+        const settled = () => {
+          if (!room.known && pendingDrafts.get(id) === room && room.saves === saves) pendingDrafts.delete(id)
+        }
+        void saves.then(settled, settled)
+      }
       underWay(saves)
     },
     /** What else is sent of it, after its saves. */
     alsoSaves: underWay,
     /** The draft's room was made before this wizard was opened: there is nothing left to resume. */
-    finished: (draftId: string) => begun?.room.draftId === draftId && !!begun.room.known,
+    finished: (draftId: string) => !!pendingDrafts.get(draftId)?.known,
     /** The draft was loaded again. Its room may be on its way, from the wizard left: this is the same one then, and
      *  saves nothing before it is made (wizard-709-1: it was made twice). */
     resumed(draftId: string): Promise<string | null> | null {
       const room = ref.current
-      const earlier = begun
+      const earlier = pendingDrafts.get(draftId)
       // By the room's own draft: the store may hold another room's, kept to be offered.
-      if (earlier?.room.draftId !== draftId) return null
-      return earlier.saves.then(() => {
-        const { known, now, sentType, ours, offered } = earlier.room
-        if (!known) return null
+      if (!earlier || earlier === room) return null
+      reading.delete(draftId)
+      // Keep listening after timeout, but unlock the page and never issue a
+      // duplicate POST while the first one can still come back.
+      const loaded = wallsOf(useRoomStore.getState())
+      room.waitingForCreate = true
+      const resume = earlier.saves.then(() => {
+        room.waitingForCreate = false
+        const { known, now, sentType, ours, offered } = earlier
+        if (!known) { pendingDrafts.delete(draftId); return null }
         room.sentType = sentType
         // What that wizard sent is no other device's, though the answer to it was lost; nor is what it kept to be offered.
         room.ours.push(...ours)
-        room.offered = offered
+        room.sentPosition = earlier.sentPosition
+        const draft = readRoomDraft(signedInAs(), known.id)
+        const state = draft?.payload.state
+        // Only a wall actually loaded into this wizard may be superseded
+        // by its later measurements. A matching timestamp alone is not enough.
+        if (draft?.editedAt === offered && loaded === JSON.stringify([state?.ceilingHeight, state?.geometry])) {
+          room.offered = offered
+        }
         room.resumed = true
         room.made(known, now.name)
+        // made() itself records the CREATE measurements. A conflicting,
+        // unseen local draft must survive a retry against a newer version.
+        if (draft && !room.offered) room.ours.length = 0
         room.draftId = null
+        pendingDrafts.delete(draftId)
         dropDraft(draftId)
         return known.id
-      })
+      }, () => { room.waitingForCreate = false; return null })
+      let timer: ReturnType<typeof setTimeout>
+      const timeout = new Promise<null>(resolve => { timer = setTimeout(() => resolve(null), 60_000) })
+      return Promise.race([resume, timeout]).finally(() => clearTimeout(timer))
     },
     /** "Yangi xona": another one begins here. */
     startOver() {

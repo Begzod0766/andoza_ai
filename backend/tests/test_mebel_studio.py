@@ -67,6 +67,14 @@ def _nothing_written(storage, db):
     db.flush.assert_not_awaited()
 
 
+def test_send_after_account_merge_stops_before_locking_the_old_project(client, storage):
+    _, project, db = _signed_in()
+    db.scalar.return_value = None
+    assert _put(client, project, [_piece("floor")]).status_code == 404
+    db.execute.assert_not_awaited()
+    _nothing_written(storage, db)
+
+
 def test_both_halves_are_stored_and_answered_floor_first(client, storage):
     user, project, db = _signed_in()
     r = _put(client, project, [_piece("wall", name="Oshxona · tepa qator"), _piece("floor")])

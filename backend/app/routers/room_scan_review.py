@@ -172,7 +172,7 @@ async def _run_finish(room, db, current_user, source: str, images, wall_ids,
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, str(exc))
     await _lock_fresh(room, db)
     now = datetime.now(timezone.utc).isoformat()
-    room.room_scan = {**room.room_scan, "finish_status": "pending", "finish_status_at": now}
+    _answered(room, {**room.room_scan, "finish_status": "pending", "finish_status_at": now})
     await db.commit()
     try:
         result = await analyze_finish(
@@ -185,8 +185,8 @@ async def _run_finish(room, db, current_user, source: str, images, wall_ids,
     except Exception:
         logger.exception("finish analysis failed room=%s", rid)
         await _lock_fresh(room, db)
-        room.room_scan = {**room.room_scan, "finish_status": "failed",
-                          "finish_status_at": datetime.now(timezone.utc).isoformat()}
+        _answered(room, {**room.room_scan, "finish_status": "failed",
+                         "finish_status_at": datetime.now(timezone.utc).isoformat()})
         await db.commit()
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, _FAIL_UZ)
     if result.get("objects"):
@@ -220,11 +220,11 @@ async def _run_finish(room, db, current_user, source: str, images, wall_ids,
             all_checks = await attach_frames(all_checks, images, wall_ids, _check_frame_store(request, rid))
         except Exception:  # noqa: BLE001 — the card shows its text only
             logger.exception("check frames failed room=%s", rid)
-    room.room_scan = {
+    _answered(room, {
         **room.room_scan, "finish_analysis": result, "finish_status": "done",
         "finish_status_at": datetime.now(timezone.utc).isoformat(), "finish_review_done": False,
         "checks": all_checks,
-    }
+    })
     await db.commit()
     return {"finish_analysis": result, "finish_review_done": False}
 

@@ -3,6 +3,7 @@ import { saveBegan, saveSettled } from "@/features/mebel/savesUnderWay";
 import { invalidateApartments } from "@/lib/queryClient";
 import type { ServiceFeature } from "@/lib/serviceFeatures";
 import type { RoomType } from "@/lib/roomType";
+import { sameJson } from "@/lib/roomDraft";
 import { noteOwnRoomWrite, roomCopy } from "@/lib/roomCopyStamp";
 
 // ---------- Room types ----------
@@ -442,9 +443,13 @@ export async function mergeRoomState(
   roomId: string,
   patch: Record<string, unknown>,
   attempts = 3,
+  previousPosition?: { x: number; z: number } | null,
 ): Promise<Room> {
   for (let i = 1; ; i++) {
     const latest = await getRoom(roomId);
+    const position = latest.state?.layoutPos;
+    if (previousPosition !== undefined && position != null &&
+        !sameJson(position, previousPosition) && !sameJson(position, patch.layoutPos)) throw new RoomChangedError();
     const state = { ...((latest.state ?? {}) as Record<string, unknown>), ...patch };
     await saveSettled(`room:${roomId}`); // what was read may be this tab's own save, its answer on the way
     const copy = roomCopy();
@@ -454,7 +459,18 @@ export async function mergeRoomState(
         ...(latest.updated_at ? { expected_updated_at: latest.updated_at } : {}),
       }, { copy: copy?.at === latest.updated_at ? copy : false });
     } catch (e) {
-      if (!(e instanceof RoomChangedError) || i >= attempts) throw e;
+      if (e instanceof RoomChangedError && i < attempts) continue;
+      // A dropped reply can hide a committed layout. Only advance this
+      // exact copy if a fresh read confirms everything that was sent.
+      if (e instanceof TypeError && copy && copy.at === latest.updated_at) {
+        const read = await getRoom(roomId).catch(() => null);
+        if (read?.id === roomId && read.updated_at && roomCopy() === copy && copy.at === latest.updated_at &&
+            sameJson({ ...read, updated_at: null }, { ...latest, state, updated_at: null })) {
+          noteOwnRoomWrite(roomId, read.updated_at, copy);
+          return read;
+        }
+      }
+      throw e;
     }
   }
 }
@@ -499,6 +515,7 @@ export async function revokeShareLink(roomId: string): Promise<void> {
  * reference, just enough to render the 3D view (see SharedRoomPage).
  */
 export interface PublicRoom {
+  hidden_furniture?: boolean;
   room_type?: RoomType | null;
   name: string;
   ceiling_h: number | null;

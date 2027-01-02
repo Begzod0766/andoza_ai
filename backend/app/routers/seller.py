@@ -23,7 +23,7 @@ from sqlalchemy.orm import selectinload
 from app.i18n import translate_detail
 from app.schemas.admin_catalog import FURNITURE_STYLES, ModelYaw
 from app.api.v1.deps import CurrentUser, DbSession, registered_user
-from app.core.storage import absolute_media_url, upload_file
+from app.core.storage import absolute_media_url, storage_key_from, upload_file
 from app.database import run_after_commit
 from app.core.model_files import MAX_GLB_JSON_BYTES, is_glb_json_too_big, is_glb_with_meshes, model_keys, served_key
 from app.services.product_describe_queue import enqueue_describe_after_commit
@@ -35,6 +35,7 @@ from app.models.order import Order
 from app.models.store import Store
 from app.models.wallpaper import Wallpaper
 from app.routers.admin_catalog import (
+    _delete_files,
     _delete_files_after_commit,
     _invalidate_after_commit,
 )
@@ -337,7 +338,8 @@ async def upload_furniture(
         stored_glb = await upload_file(glb, gkey, content_type="model/gltf-binary")
     except Exception as exc:
         logger.error("seller_glb_upload_failed", key=gkey, error=str(exc))
-        _delete_files_after_commit(db, [thumbnail_key], "seller_orphan_thumbnail_delete_failed")
+        # The exception prevents all commit hooks from running.
+        await _delete_files([tkey] if thumbnail_key else [], "seller_orphan_thumbnail_delete_failed")
         raise HTTPException(status_code=502, detail="Modelni saqlab bo'lmadi") from exc
 
     furniture = Furniture(
@@ -429,7 +431,7 @@ async def delete_furniture(furniture_id: uuid_module.UUID, current_user: Current
     await db.delete(f)
     await db.flush()
     _invalidate_after_commit(db, "furniture:")
-    _delete_files_after_commit(db, keys, "seller_model_file_delete_failed")
+    _delete_files_after_commit(db, [storage_key_from(k) for k in keys if k], "seller_model_file_delete_failed")
     logger.info("seller_model_deleted", id=str(furniture_id), user_id=str(current_user.id))
 
 

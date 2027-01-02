@@ -50,7 +50,7 @@ let rooms: Record<string, ServerRoom>
 let drafts: Record<string, Draft>
 let draftsMade: number
 /** How long an answer takes; the server has it at once, but for a draft, which is made when it answers. */
-let back: { create: number; draftPost: number }
+let back: { create: number; draftPost: number; draftRead?: number }
 /** The server cannot be reached, or only a new room is refused. */
 let offline: boolean
 let refuseRoom: boolean
@@ -76,6 +76,7 @@ const answer = async (url: string, { method = 'GET', body }: RequestInit = {}): 
     return json(201, { id: made, state: sent.state })
   }
   if (what === 'draft-rooms') {
+    if (method === 'GET' && back.draftRead) await wait(back.draftRead)
     if (!drafts[id]) return json(404, {})
     if (method === 'DELETE') { delete drafts[id]; return json(204, null) }
     if (method === 'PATCH') drafts[id] = sent.state
@@ -264,6 +265,45 @@ it('the same with a scanned one, and "+ Yangi xona qo\'shish" after it: the one 
   await finish()
   await tick(1000)
   expect([walls('R1'), walls('R2'), drafts]).toEqual(['3.5+eshik 2.5 3.5 2.5', '7 3 4 3', {}])
+})
+
+it('a slow draft cannot replace measurements already started in a new room', async () => {
+  await open(WIZARD)
+  await press('Keyingi')
+  wallA(7000)
+  await tick(1000)
+  await go('/projects')
+  back.draftRead = 3000
+  back.create = 3500
+  await go(WIZARD)
+  await tick(100)
+  await press('Keyingi')
+  wallA(4200)
+  await tick(3500)
+  expect([asked(), onScreen()]).toEqual([false, '4.2 3 4 3'])
+  await finish()
+  await tick(5000)
+  expect(walls('R1')).toBe('4.2 3 4 3')
+})
+
+it('preserves a scanned opening while another unfinished room owns the server draft', async () => {
+  await open(WIZARD)
+  await press('Keyingi')
+  wallA(7000)
+  await tick(1000)
+  await byScanning()
+  await reload()
+  expect(onScreen()).toBe('3.5+eshik 2.5 3.5 2.5')
+  expect(asked()).toBe(false)
+})
+
+it('keeps the scanned door on a reload at the very first step', async () => {
+  await open('/projects')
+  await byScanning()
+  await tick(1000)
+  await reload()
+  expect(onScreen()).toBe('3.5+eshik 2.5 3.5 2.5')
+  expect(asked()).toBe(false)
 })
 
 it('a scanned room, and the page is loaded again half-way: it is offered back with its door', async () => {
