@@ -153,23 +153,56 @@ describe('under an own model on the wall', () => {
   })
 })
 
-describe('a shop product the shop has since withdrawn', () => {
-  // Not in the catalog, as an own model is not, and not the user's: nothing says how high it is. Where it is
-  // fastened was never asked of one: it is laid out round as one that stands there.
-  const shop = (own: PlacedFurniture) => ({ ...own, furniture_id: 'withdrawn', name: 'Devor javoni' })
+describe('a shop product in the room, sold still or since withdrawn', () => {
+  // A withdrawn one is not in the catalog, as an own model is not, and not the user's: nothing says how big it is.
+  const shop = (own: PlacedFurniture) => ({ ...own, furniture_id: 'shop', name: 'Devor javoni' })
   const LAMP = { lights: [{ type: 'floor_lamp', zone: 'corner_0_1' }] } as unknown as Partial<AiDesignPlan>
+  const goods = (id: string, name_uz: string, category: string, [footprint_w, footprint_d, height_cm]: number[], over: Partial<CatalogFurniture> = {}) =>
+    ({ ...SOFA, id, name_uz, category, room_type: null, footprint_w, footprint_d, height_cm, ...over }) as CatalogFurniture
+  const CHANDELIER = goods('lamp', 'Qandil', 'lampa', [70, 70, 60], { placement: 'shift' })
 
   it.each<[string, Partial<PlacedFurniture>]>([
     ['on a wall', { wallId: '0', elevationMm: 1400 }],
     ['on a wall, low', { wallId: '0', elevationMm: 500 }],
-    ['on the ceiling', { onCeiling: true }],
-  ])('%s', (_how, over) => {
-    const where = (own: PlacedFurniture) => {
-      const next = design(own, SIZES, LAMP)
-      const sofa = sofaIn(next.furniture)
-      return [sofa && [sofa.x, sofa.y, sofa.rotation], next.lights.map((l) => [l.xMm, l.zMm])]
+  ])('%s: laid out round as one that stands there', (_how, over) => {
+    for (const sold of [[], [goods('shop', 'Devor javoni', 'shkaf', [90, 30, 60], { placement: 'devor' })]]) {
+      const where = (own: PlacedFurniture) => {
+        const next = designRoomState({ ...EMPTY, furniture: [own] }, ROOM, { ...PLAN, ...LAMP }, ALL_PARTS, [SOFA, ...sold], 'mehmonxona', 2700, {}, SIZES)
+        const sofa = sofaIn(next.furniture)
+        return [sofa && [sofa.x, sofa.y, sofa.rotation], next.lights.map((l) => [l.xMm, l.zMm])]
+      }
+      for (const own of ON_WALLS) expect(where(shop({ ...own, ...over }))).toEqual(where(shop(own)))
     }
-    for (const own of ON_WALLS) expect(where(shop({ ...own, ...over }))).toEqual(where(shop(own)))
+  })
+
+  // The chandelier in the middle of a bedroom took the floor there: the design left out the bed and what stands beside it.
+  it.each<[string, string, CatalogFurniture[]]>([
+    ['bed', 'yotoqxona', [goods('bed', 'Karavot', 'karavot', [160, 205, 100]), goods('ns', 'Tumbochka', 'boshqa', [45, 40, 50]), goods('ward', 'Kiyim shkafi', 'shkaf', [180, 60, 230])]],
+    ['coffee table', 'mehmonxona', [goods('so', 'Divan', 'divan', [220, 95, 80]), goods('ct', 'Jurnal stoli', 'stol', [90, 55, 40]), goods('tv', 'TV tumba', 'tv', [160, 40, 50])]],
+  ])('on the ceiling: the %s stands where it would with none there', (_what, roomType, set) => {
+    for (const [w, d] of [[3600, 3200], [4200, 3600], [5000, 4000]]) {
+      const room = { walls: [w, d, w, d].map((length, i) => ({ id: String(i), length, elements: [] })), vertices: [[0, 0], [w, 0], [w, d], [0, d]] } as unknown as RoomGeometry
+      const plan = { ...PLAN, furniture: set.map((g) => ({ id: g.id, name: g.name_uz })) }
+      const where = (own: PlacedFurniture[], catalog: CatalogFurniture[]) => {
+        const next = designRoomState({ ...EMPTY, furniture: own }, room, plan, ALL_PARTS, catalog, roomType, 2700)
+        return [next.applied.dropped, next.furniture.slice(own.length).map((f) => [f.furniture_id, f.x, f.y, f.rotation])]
+      }
+      const lamp: PlacedFurniture = { id: 'mine', furniture_id: 'lamp', name: 'Qandil', x: 0, y: 0, rotation: 0, onCeiling: true }
+      const none = where([], [...set, CHANDELIER])
+      expect(none[1].length).toBeGreaterThan(1)
+      expect(where([lamp], [...set, CHANDELIER])).toEqual(none)
+      expect(where([lamp], set)).toEqual(where([], set))
+    }
+  })
+
+  it('on the ceiling: nothing that reaches up to it stands under it', () => {
+    const wide = goods('lamp', 'Qandil', 'lampa', [500, 400, 60], { placement: 'shift' }) // all over the room, from 2.1 m up
+    const under = (height_cm: number) => {
+      const ward = goods('ward', 'Kiyim shkafi', 'shkaf', [180, 60, height_cm])
+      return designRoomState({ ...EMPTY, furniture: [{ id: 'mine', furniture_id: 'lamp', x: 0, y: 0, rotation: 0, onCeiling: true }] }, ROOM,
+        { ...PLAN, furniture: [{ id: 'ward', name: 'Kiyim shkafi' }] }, ALL_PARTS, [ward, wide], 'mehmonxona', 2700).applied.furniture
+    }
+    expect([under(200), under(220)]).toEqual([1, 0])
   })
 })
 

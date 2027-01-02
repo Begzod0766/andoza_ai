@@ -12,7 +12,7 @@ import { storageFront, type Piece } from '@/lib/furnitureGroups'
 import { fixtureFloor, type Fixtures } from './spaceObstacles'
 import { layoutFurniture } from '@/lib/furnitureLayout'
 import { WARDROBE_NAME, inferRole, isRole, type FurnitureRole } from '@/lib/furnitureRole'
-import { isOffFloor } from '@/lib/furnitureMount'
+import { isHung, isOnCeiling } from '@/lib/furnitureMount'
 import { overheadZone, ownRow, shelfModels, type LayoutRow, type OwnModels } from '@/lib/ownModels'
 import { namedPieces } from '@/lib/madePiece'
 import { shownFurniture } from '@/lib/shownFurniture'
@@ -257,8 +257,8 @@ const LOW_HUNG_M = 0.4
  * it, at the catalog's size.
  *
  * `own` is the user's own models, which the catalog does not know: without it, one standing in the room is
- * taken for a small table, and the design's pieces are put into it. Under one that hangs there goes only
- * what stays below its bottom edge (`overheadZone`).
+ * taken for a small table, and the design's pieces are put into it. Under one that hangs, and under a shop's
+ * lamp on the ceiling, there goes only what stays below its bottom edge (`overheadZone`).
  */
 export function designRoomState(
   prev: RoomDesign, geometry: RoomGeometry, plan: AiDesignPlan, parts: DesignParts, catalog: CatalogFurniture[], roomType?: string,
@@ -348,13 +348,16 @@ export function designRoomState(
     const k = f.scaleOverride ?? 1
     return { x: f.x / 1000, z: f.y / 1000, w: f.lengthCm ? f.lengthCm / 100 : size.w * k, d: size.d * k, rotation: f.rotation }
   }
-  /** The own models over the floor, on a wall or the ceiling: they stand in nobody's way but the tall ones'. */
+  /** What is over the floor: all that hangs from the ceiling, and the own models on a wall (a shop's piece there
+   *  is laid out round as one that stands). They are in nobody's way but the tall ones'. */
   const aloft = new Set<PlacedFurniture>()
   const overhead: ClearZone[] = []
   for (const f of here(furniture)) {
-    const h = own.get(f.furniture_id)?.h
-    if (!own.has(f.furniture_id) || !isOffFloor(f)) continue
-    const zone = overheadZone(f, footprint(f), h && h * ceilingFitScale(1, h, ceilingMm ?? 0) * (f.scaleOverride ?? 1), geometry, ceilingMm)
+    const mine = own.get(f.furniture_id)
+    if (!isOnCeiling(f) && !(mine && isHung(f))) continue
+    const item = itemOf(f)
+    const h = mine?.h ?? (item.height_cm ?? 0) / 100
+    const zone = overheadZone(f, footprint(f, item), h && h * ceilingFitScale(1, h, ceilingMm ?? 0) * (f.scaleOverride ?? 1), geometry, ceilingMm)
     if (zone && zone.sillM < LOW_HUNG_M) continue
     aloft.add(f)
     if (zone) overhead.push(zone)
