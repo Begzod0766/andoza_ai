@@ -83,6 +83,20 @@ describe('a made piece called after a fixture', () => {
     expect(at(false)).not.toEqual(bare)
   })
 
+  it('leaves the water heater its place by the riser', () => {
+    useRoomStore.setState({ towelRails: [], plumbingRiser: { wallId: 'A', positionMm: 300 } })
+    const bare = roomBoilerSpot(st())!
+    const with_ = (made: boolean) => {
+      room('Dush', made)
+      // Across the very spot: wall A runs from x = -1250.
+      useRoomStore.setState({ furniture: [{ ...st().furniture[0], x: bare.positionMm - 1250, y: -650 }] })
+      return roomBoilerSpot(st())
+    }
+    expect(bare.wallId).toBe('A')
+    expect(with_(true)).toEqual(bare)
+    expect(with_(false)).not.toEqual(bare)
+  })
+
   it('is cabinets to the render prompt, in no colour its name has', () => {
     const said = (made: boolean) => {
       room("Oq moyka osti", made)

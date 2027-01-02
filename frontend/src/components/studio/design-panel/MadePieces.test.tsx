@@ -131,6 +131,30 @@ describe('taking one off', () => {
     expect(useRoomStore.getState().userFurniture).toHaveLength(2)
   })
 
+  it('says whether it can be had again: not once its project is deleted', async () => {
+    for (const [mebelProjectId, words] of [['p', "uni qayta qo'shsa bo'ladi"], [undefined, "uni qaytarib bo'lmaydi"]] as const) {
+      shelf(made('m', 'Shkaf', { mebelProjectId }))
+      const view = open()
+      expect((await ask()).textContent).toContain(words)
+      view.unmount()
+    }
+  })
+
+  it('signed out before the server has answered: the shelf is left to the next person', async () => {
+    let done!: () => void
+    const held = new Promise<void>((r) => { done = r })
+    const real = globalThis.fetch
+    vi.stubGlobal('fetch', vi.fn(async (u: string, i?: RequestInit) => { if (i?.method === 'DELETE') await held; return real(u, i) }))
+    open()
+    fireEvent.click(within(await ask()).getByText("O'chirish"))
+    await act(async () => { useRoomStore.setState({ shelfOwner: null }) })
+    await act(async () => { done() })
+    await waitFor(() => expect(sent).toEqual(['DELETE user-models/m']))
+    await act(async () => {})
+    expect(useRoomStore.getState()).toMatchObject({ shelfOwner: null, emptyMade: [], userFurniture: [{ id: 'm' }, { id: 'u' }] })
+    expect(db.deleteModelFromDb).not.toHaveBeenCalled()
+  })
+
   it('on a yes the server empties it, and then it is off the shelf; the room keeps its place', async () => {
     queryClient.setQueryData([...USER_MODELS_KEY, 'u1'], [{ id: 'm', mebel_part: 'floor', version: 1, url: 'x' }])
     let done!: () => void

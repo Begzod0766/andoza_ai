@@ -211,5 +211,8 @@ describe('the pieces made on /mebel: «Yasaganlarim»', () => {
   it('two of one name are told apart by their size', () => {
     const two = [floor('1', 'Oshxona'), floor('2', 'Oshxona', { sizeM: { w: 2.4, d: 0.56, h: 0.72 } }), floor('3', 'Shkaf')]
     expect(group(ring('pol', two), 'mebel:made')!.children!.map((c) => c.tag)).toEqual(['180×56', '240×56', undefined])
+    // Uploads are as they were.
+    const uploads = two.map(({ mebelPart: _made, ...e }) => e)
+    expect(group(ring('pol', uploads), 'mebel:uploads')!.children!.map((c) => c.tag)).toEqual([undefined, undefined, undefined])
   })
 })

@@ -21,6 +21,13 @@ const exported = vi.hoisted(() => ({ exportPartToGlb: vi.fn(async () => ({ buffe
 vi.mock('@/lib/modelParts', async (orig) => ({ ...(await orig<object>()), ...exported }))
 vi.mock('@/lib/modelDb', () => ({ saveModelToDb: vi.fn(async () => {}), arrayBufferToBlobUrl: () => 'blob:part' }))
 
+/** The name each surface was made by. */
+const names = vi.hoisted(() => [] as string[])
+vi.mock('@/lib/modelMaterials', async (orig) => {
+  const real = await orig<typeof import('@/lib/modelMaterials')>()
+  return { ...real, toStudioMaterial: (...a: Parameters<typeof real.toStudioMaterial>) => { names.push(a[1]!.model ?? ''); return real.toStudioMaterial(...a) } }
+})
+
 import { partKeyFor } from '@/lib/modelParts'
 import { useRoomStore, type UserFurnitureEntry } from '@/store/roomStore'
 import { DraggableFurnitureModels } from './StudioFurniture'
@@ -108,5 +115,13 @@ describe('a made piece called «Osma unitaz»', () => {
   it('comes with Mebel: not drawn at Jihozlar, when a toilet is', () => {
     expect(drawnAt(called(false), { viewStage: 'jihozlar' })).not.toBeNull()
     expect(drawnAt(called(true), { viewStage: 'jihozlar' })).toBeNull()
+  })
+  it('has its surfaces from the file alone, as no import called so has', () => {
+    names.length = 0
+    drawnAt(called(false))
+    expect([...new Set(names)]).toEqual(['Osma unitaz'])
+    names.length = 0
+    drawnAt(called(true))
+    expect([...new Set(names)]).toEqual([''])
   })
 })

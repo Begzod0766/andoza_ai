@@ -297,7 +297,7 @@ interface Described { kind: Kind; one: string; many: string; ceiling: boolean }
 /** What a piece is, as words; null for a piece the prompt is better without. */
 export function describePiece(p: PromptPiece): Described | null {
   const name = p.made ? '' : (p.name ?? '').toLowerCase()
-  const noun = p.made ? CATEGORY_NOUN.shkaf : NOUNS.find((n) => n.re.test(name)) ?? CATEGORY_NOUN[p.category ?? '']
+  const noun = NOUNS.find((n) => n.re.test(name)) ?? CATEGORY_NOUN[p.category ?? '']
   if (!noun) return null
   const kind: Kind = noun.kind ?? (p.category === 'lampa' ? 'light' : 'furniture')
 

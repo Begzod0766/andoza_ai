@@ -89,6 +89,7 @@ describe('a made piece in the open room', () => {
     expect(underOne({ name: 'Oshxona garnituri' })).toBe(true)
     expect(roomFitWarnings(st())).toEqual([])
     expect(underOne({ name: 'Moyka osti', ...TALL })).toBe(false)
+    expect([underOne({ name: 'Shkaf' }), underOne({ name: 'Yozuv stoli', ...TALL })]).toEqual([true, false])
     useRoomStore.setState({ furniture: [{ ...last(), x: 0, y: -1180, rotation: 0 }] })
     expect(roomFitWarnings(st()).map((w) => w.kind)).toEqual(['window'])
   })
