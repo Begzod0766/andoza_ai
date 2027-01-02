@@ -110,7 +110,7 @@ function wizardRoom(queryClient: QueryClient | undefined) {
     left() { room.open = false },
   }
   /** Notes another device's design in the copy read: the store does not have it. */
-  const compare = (there: Room) => { apart ||= !!room.known && JSON.stringify(room.known.state) !== JSON.stringify(there.state) }
+  const compare = (there: Room) => { apart ||= !!room.known && designOf(room.known) !== designOf(there) }
   /** The walls on the screen go over whatever was saved meanwhile. With another device's design in that, the store's
    *  stamp stays behind, and its studio asks: it wrote over that design without a word (finding 710-3). */
   async function saveOver(id: string, dims: Entered): Promise<void> {
@@ -202,6 +202,8 @@ function wizardRoom(queryClient: QueryClient | undefined) {
 }
 export type WizardRoom = ReturnType<typeof wizardRoom>
 
+/** All of its state but the place in the plan: the wizard writes that itself (persistLayoutPos), and not by `patch`. */
+const designOf = (r: Room) => JSON.stringify({ ...r.state, layoutPos: undefined })
 /** The store holds an edit of the room, or one is `kept` on the device. */
 const edited = (id: string, kept: () => boolean) => (useRoomStore.getState().roomId === id && useRoomStore.getState().isDirty) || kept()
 /** Resolves once there is none, and none is on its way. */

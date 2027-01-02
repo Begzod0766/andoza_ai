@@ -1477,6 +1477,50 @@ it('the wizard is left before its draft is read: the room opened meanwhile is no
   await otherIsWell()
 })
 
+// 717-1 of the check of PR #717: the room's place in the plan, written by the wizard itself, was taken for another device's design.
+describe('a room added at a side of another, and the answer to its last save is lost', () => {
+  const press = async (text: string, ms: number) => { fireEvent.click(screen.getByText(text)); await tick(ms) }
+  /** At the results: the walls and the place in the plan got to the server, and the wizard says it could not save. */
+  const answerLost = async () => {
+    await go('/projects')
+    await go('/wizard?apartmentId=apt&side=east&ax=0&az=0&aw=4&ad=3')
+    await tick(1000)
+    await press('Keyingi', 100)
+    wallA(4200)
+    await tick(2500)
+    for (let i = 0; i < 3; i++) await press('Keyingi', 300)
+    back.save = 600
+    reads = 200
+    lost = 'answer'
+    await press('Keyingi', 300)
+    lost = false
+    await tick(4000)
+    expect([wallsOf(room), room!.state!.layoutPos!.x]).toEqual([[4.2, 3, 4, 3], expect.closeTo(4.12)])
+  }
+  const again = async () => {
+    await press('Qayta urinish', 4000)
+    await press('Bezashni boshlash', 1500)
+    shows('A')
+  }
+
+  it('"Qayta urinish", and its studio: nothing is asked, and the place stays', async () => {
+    await answerLost()
+    await again()
+    await edit()
+    expect([wallsOf(room), room!.state!.layoutPos!.x]).toEqual([[4.2, 3, 4, 3], expect.closeTo(4.12)])
+  })
+
+  it('another device saved a design before "Qayta urinish": its studio still asks about it', async () => {
+    await answerLost()
+    room = { ...room!, state: { ...room!.state, designState: { waterHeater: true } }, updated_at: new Date(Date.now() + 1).toISOString() }
+    await again()
+    act(() => useRoomStore.getState().setDesignState({ waterInlet: true }))
+    await tick(4000)
+    expect(screen.getByTestId('room-conflict')).toBeInTheDocument()
+    expect(room.state!.designState).toEqual({ waterHeater: true })
+  })
+})
+
 // 709-2 of the check of PR #709: the sign-out waited for the save on its way, and not for what the wizard sends after it.
 describe('"Chiqish" is pressed while a save of the wizard is on its way', () => {
   const signOut = async () => { await go('/projects'); fireEvent.click(screen.getByText('Chiqish')); await tick(8000) }
