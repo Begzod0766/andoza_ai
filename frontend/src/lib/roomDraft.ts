@@ -52,6 +52,8 @@ export interface RoomDraft {
   /** The saves sent from it that had no answer (the page was closing, the connection broke): the server may have any
    *  one of them. */
   sent?: Sent[]
+  /** Builds through #723 kept only a boolean. Never infer which save it was. */
+  legacySent?: boolean
   /** The pictures the payload is without, being too big for this device. */
   leftOut?: LeftOut
   /** For opening it with no server copy at hand (offline). */
@@ -87,10 +89,14 @@ function read(ls: Storage, key: string, userId: string, roomId: string): RoomDra
   try {
     const raw = ls.getItem(key)
     if (!raw) return null
-    const d = JSON.parse(raw) as RoomDraft
+    const d = JSON.parse(raw) as Omit<RoomDraft, 'sent'> & { sent?: Sent[] | boolean }
     // The key is the account's; the body is checked too, so a copied value never crosses over.
     if (d?.v !== 1 || d.userId !== userId || d.roomId !== roomId || key !== keyOf(userId, roomId, d.writer) || !d.payload) return null
-    return d
+    if (!Array.isArray(d.sent)) {
+      if (d.sent === true) d.legacySent = true
+      delete d.sent
+    }
+    return d as RoomDraft
   } catch {
     return null
   }
@@ -108,8 +114,8 @@ function draftsOfOthers(userId: string, roomId: string): RoomDraft[] {
 /** Keeps the room's edits. False when the device would not take them (storage full, private mode). */
 export function writeRoomDraft(
   userId: string, roomId: string, baseUpdatedAt: string | null, payload: RoomDraftPayload,
-  { editedAt = Date.now(), conflict, sent, leftOut, apartmentId, roomType }: {
-    editedAt?: number; conflict?: boolean; sent?: Sent[]; leftOut?: LeftOut; apartmentId?: string | null; roomType?: string | null
+  { editedAt = Date.now(), conflict, sent, legacySent, leftOut, apartmentId, roomType }: {
+    editedAt?: number; conflict?: boolean; sent?: Sent[]; legacySent?: boolean; leftOut?: LeftOut; apartmentId?: string | null; roomType?: string | null
   } = {},
 ): boolean {
   const ls = storage()
@@ -119,6 +125,7 @@ export function writeRoomDraft(
   const draft: RoomDraft = {
     v: 1, userId, roomId, writer: thisTab, isDirty: true, baseUpdatedAt, editedAt, payload,
     ...((conflict ?? prev?.conflict) ? { conflict: true } : {}),
+    ...((legacySent || prev?.legacySent) && !sent ? { legacySent: true } : {}),
     ...(unanswered.length ? { sent: unanswered } : {}),
     ...(leftOut ? { leftOut } : {}),
     ...(apartmentId !== undefined ? { apartmentId } : {}),
@@ -335,5 +342,5 @@ export function shouldOfferDraft(draft: RoomDraft | null, server: ServerRoom | n
 export function draftStanding(d: RoomDraft, copy: ServerRoom | null | undefined): { changed: boolean; maybeSaved: boolean } {
   const changed = copy ? copy.updated_at !== d.baseUpdatedAt && !isOwnSave(copy, d.sent) : !!d.conflict
   // One with no writer is from before this was noted.
-  return { changed, maybeSaved: (changed || !copy) && (!d.writer || isAmong(d.sent, () => sentOf(d.payload, d.leftOut))) }
+  return { changed, maybeSaved: (changed || !copy) && (!!d.legacySent || !d.writer || isAmong(d.sent, () => sentOf(d.payload, d.leftOut))) }
 }

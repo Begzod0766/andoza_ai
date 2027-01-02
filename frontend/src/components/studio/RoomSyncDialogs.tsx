@@ -1,8 +1,29 @@
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Dialog } from '@/components/ui/Dialog'
 import { Button } from '@/components/ui/Button'
-import { draftStanding, type RoomDraft, type ServerRoom } from '@/lib/roomDraft'
+import { draftStanding, isOwnSave, readRoomDraft, type RoomDraft, type ServerRoom } from '@/lib/roomDraft'
 import { formatSaveTime } from './SaveStatus'
+
+/** Keep the advice, button order and write precondition together for the lifetime of this prompt. */
+type Question = ReturnType<typeof draftStanding> & { draft: RoomDraft; expected: string | null }
+export function useDraftQuestion(draft: RoomDraft | null, copy: ServerRoom | undefined, fetching: boolean) {
+  const [question, setQuestion] = useState<Question | null>(null)
+  if (question?.draft === draft) return question
+  // With a cached room, wait for the first read. A refetch AFTER opening must never swap the buttons.
+  const next = draft && !fetching
+    ? { draft, ...draftStanding(draft, copy), expected: copy?.updated_at ?? draft.baseUpdatedAt }
+    : null
+  if (next !== question) setQuestion(next)
+  return next
+}
+
+/** Accept a late confirmation of the same tab's earlier save, but never silently overwrite another edit. */
+export function restoreVersion(question: Question | null, draft: RoomDraft, server: ServerRoom | null) {
+  if (server?.updated_at && (isOwnSave(server, draft.sent) ||
+    (readRoomDraft(draft.userId, draft.roomId)?.baseUpdatedAt === server.updated_at && draft.baseUpdatedAt !== server.updated_at))) return server.updated_at
+  return question?.expected ?? draft.baseUpdatedAt
+}
 
 /**
  * The two questions the studio's save asks (tashqi tahlil 01–02, 2026-12-20). Neither closes on
@@ -17,20 +38,19 @@ import { formatSaveTime } from './SaveStatus'
  */
 export function RoomSyncDialogs({
   conflict, busy, onOpenTheirs, onKeepMine,
-  draft, server = null, onRestoreDraft, onDiscardDraft,
+  draft: question, onRestoreDraft, onDiscardDraft,
 }: {
   conflict: boolean
   busy: boolean
   onOpenTheirs: () => void
   onKeepMine: () => void
-  draft: RoomDraft | null
-  server?: ServerRoom | null
+  draft: Question | null
   onRestoreDraft: () => void
   onDiscardDraft: () => void
 }) {
   const { t } = useTranslation()
   const stay = () => {}
-  const { changed, maybeSaved } = draft ? draftStanding(draft, server) : { changed: false, maybeSaved: false }
+  const { changed, maybeSaved, draft } = question ?? { changed: false, maybeSaved: false, draft: null }
   const restore = (
     <Button variant={changed ? 'soft' : 'primary'} size="md" onClick={onRestoreDraft}>
       {t('studio.page.qoralama_tiklash')}

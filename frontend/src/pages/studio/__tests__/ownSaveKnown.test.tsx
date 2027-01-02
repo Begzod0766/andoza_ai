@@ -60,8 +60,9 @@ function Scene() {
   save = useOutletContext<{ onSave: () => Promise<void> }>().onSave
   return <p>scene</p>
 }
+let client: QueryClient
 const renderStudio = () => render(
-  <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+  <QueryClientProvider client={client = new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
     <MemoryRouter initialEntries={['/studio/A']}>
       <Routes><Route path="/studio/:roomId" element={<StudioPage />}><Route index element={<Scene />} /></Route></Routes>
     </MemoryRouter>
@@ -142,6 +143,22 @@ describe("the server's copy is an earlier save of this person, its answer lost",
     await waitFor(() => expect(server).toMatchObject({ ceiling_h: 2.98 }), { timeout: 4000 })
     await waitFor(() => expect(readRoomDraft('u1', 'A')).toBeNull())
   }, 15_000)
+
+  it('keeps the question and the choices still, and protects a later change when restoring', async () => {
+    await editedAndClosed([[2900, 'lands']], [2980])
+    await openStudio()
+    const first = await question()
+    expect(first.buttons).toEqual(['Tiklash', KEEP])
+    savedElsewhere({ state: { ...server.state, furniture: [sofa] } })
+    act(() => { client.setQueryData(['room', 'A'], structuredClone(server)) })
+    await settle()
+    expect(await question()).toEqual(first)
+    fireEvent.click(screen.getByText('Tiklash'))
+    await act(() => save())
+    await screen.findByTestId('room-conflict')
+    expect(server.state.furniture).toEqual([sofa])
+    expect(readRoomDraft('u1', 'A')?.payload.ceiling_h).toBe(2.98)
+  })
 
   it('an edit put back as it was before that save is one too', async () => {
     await editedAndClosed([[2900, 'lands']], [2700])

@@ -16,7 +16,7 @@ export function measures({ ceiling_h, geometry }: { ceiling_h?: unknown; geometr
 }
 
 function outlined(g: RoomPayloadGeometry): RoomPayloadGeometry {
-  if (g.vertices || g.walls.length !== 4) return g
+  if (g.vertices || g.walls?.length !== 4) return g
   const [a, b] = g.walls.map((w) => w.length)
   return { ...g, vertices: [[0, 0], [a, 0], [a, b], [0, b]] }
 }

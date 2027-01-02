@@ -21,6 +21,17 @@ describe('roomDraft', () => {
     expect(readRoomDraft('u1', 'r2')).toBeNull()
   })
 
+  it('restores a draft left by a previous build with a boolean sent flag', () => {
+    const key = roomDraftKey('u1', 'r1')
+    writeRoomDraft('u1', 'r1', T0, PAYLOAD)
+    const old = { ...readRoomDraft('u1', 'r1'), sent: true }
+    localStorage.setItem(key, JSON.stringify(old))
+    const draft = readRoomDraft('u1', 'r1')!
+    expect(draftStanding(draft, { updated_at: 'T1' })).toEqual({ changed: true, maybeSaved: true })
+    expect(writeRoomDraft('u1', 'r1', T0, PAYLOAD, draft)).toBe(true)
+    expect(readRoomDraft('u1', 'r1')?.payload).toEqual(PAYLOAD)
+  })
+
   it('another account on the same device never sees it', () => {
     writeRoomDraft('u1', 'r1', T0, PAYLOAD)
     expect(readRoomDraft('u2', 'r1')).toBeNull()
