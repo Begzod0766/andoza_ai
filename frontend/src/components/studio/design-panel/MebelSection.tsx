@@ -406,6 +406,9 @@ export function MebelSection() {
   // no longer offered here — it isn't real shop data — but stays resolvable
   // elsewhere in this file so a room that already placed one doesn't break.
   const made = userFurniture.filter(isMade);
+  React.useEffect(() => {
+    if (furnitureCat === 'yasagan' && !made.length) setFurnitureCat('barchasi');
+  }, [furnitureCat, made.length]);
   const allCatalogEntries = [
     ...userFurniture.filter(e => !isMade(e)).map(e => ({ ...e, isUser: true as const, isShop: false as const })),
     // Do'kon-managed 3D models (admin catalog) — footprint-derived w×d, no

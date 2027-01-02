@@ -8,6 +8,7 @@ import { QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
 import { FeedbackProvider } from '@/components/ui/FeedbackProvider'
 import { queryClient } from '@/lib/queryClient'
+import { restoreModel } from '@/lib/restoreModel'
 import { USER_MODELS_KEY } from '@/lib/userShelf'
 import { useRoomStore, type UserFurnitureEntry } from '@/store/roomStore'
 import { MebelSection } from './MebelSection'
@@ -54,6 +55,18 @@ describe('the group', () => {
     fireEvent.click(chip('Yasaganlarim')!)
     expect(screen.getByText('Oshxona · pastki qator')).toBeInTheDocument()
     expect(screen.queryByText('Yuklangan')).toBeNull()
+  })
+
+  it('shows the remaining items after the last made piece leaves the selected group', () => {
+    const upload = own('u', 'Yuklangan')
+    shelf(made('m', 'Oshxona'), upload)
+    open()
+    allChips()
+    fireEvent.click(chip('Yasaganlarim')!)
+    expect(screen.queryByText('Yuklangan')).toBeNull()
+    act(() => shelf(upload))
+    expect(chip('Yasaganlarim')).toBeNull()
+    expect(screen.getByText('Yuklangan')).toBeInTheDocument()
   })
 
   it('is not there without one, and «Mening» has the uploads alone', () => {
@@ -107,6 +120,24 @@ describe('a card', () => {
     open()
     fireEvent.drop(card('Shkaf'), { dataTransfer: { files: [new File(['x'], 'wood.png', { type: 'image/png' })], types: ['Files'] } })
     expect(db.getModelFromDb).not.toHaveBeenCalled()
+  })
+
+  it('lets the user retry a failed file and only enables placement once it is ready', async () => {
+    const piece = made('retry', 'Shkaf', { modelPath: '', remoteUrl: '/retry.glb' })
+    const other = globalThis.fetch
+    let status = 404
+    vi.stubGlobal('fetch', (url: string, init?: RequestInit) =>
+      url === '/retry.glb' ? Promise.resolve(new Response('glTF', { status })) : other(url, init))
+    shelf(piece)
+    expect(await restoreModel(piece)).toBe(false)
+    open()
+    const add = within(card('Shkaf')).getByText("+ Qo'shish")
+    expect(add).toBeDisabled()
+    status = 200
+    fireEvent.click(within(card('Shkaf')).getByText('Qayta yuklash'))
+    await waitFor(() => expect(add).toBeEnabled())
+    expect(useRoomStore.getState().furniture).toEqual([])
+    expect(db.saveModelToDb).toHaveBeenCalledTimes(1)
   })
 
   it('cannot be placed until its file is here', () => {

@@ -22,6 +22,7 @@ import { useGuestGate } from "@/lib/guestGate"
 import type { LightingMood } from "@/lib/api"
 import { buildRenderPrompt, hasFurniture, promptSceneFromStore, textureUrls } from "@/lib/renderPrompt"
 import { sampleTextureProfiles, type TextureProfile } from "@/lib/textureColour"
+import { shownFurniture } from "@/lib/shownFurniture"
 import { useRoomStore } from "@/store/roomStore"
 import { hasDaylight, moodsFor } from "@/lib/daylight"
 
@@ -135,6 +136,8 @@ export function RenderSheet({
   const geometry = useRoomStore(s => s.geometry)
   const layoutPos = useRoomStore(s => s.layoutPos)
   const activeId = useRoomStore(s => s.roomId)
+  const displayed = useRoomStore(s => open ? shownFurniture(s) : null)
+  const models = useRoomStore(s => open ? s.userFurniture : null)
   const visibleGeometry = useMemo(() =>
     open && roomId && roomId === activeId && flatRooms?.length
       ? withFlatOpenings(geometry, roomId, flatRooms, layoutPos)
@@ -169,8 +172,8 @@ export function RenderSheet({
       setPrompt(buildRenderPrompt({ ...scene, textureProfiles }))
     })
     return () => { live = false }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- on opening only
-  }, [open, roomId, flatRooms, roomName, roomType, visibleGeometry])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- sceneNow reads the current store synchronously
+  }, [open, roomId, flatRooms, roomName, roomType, visibleGeometry, displayed, models])
 
   // Every opening of the gallery starts on the newest picture. The sheet stays
   // mounted between openings, so whatever the last one left behind — a failed

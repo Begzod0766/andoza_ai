@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next"
 import { useState } from "react"
+import { isMade } from "@/lib/userShelf"
 import { useShownFurniture } from "@/hooks/useShownFurniture"
 import { useRoomStore } from "@/store/roomStore"
 import { placedFurnitureBoxes } from "@/features/studio/nextFurnitureSpot"
@@ -39,7 +40,8 @@ export function RenderProducts({ pins, selected, pick, roomId, edited }: {
   const row = catalog.find(c => c.id === item?.furniture_id)
   const state = useRoomStore.getState()
   const box = placedFurnitureBoxes(state).find(b => b.id === selected)
-  const price = row?.price_uzs ?? item?.unitPriceUzs
+  const made = useRoomStore(s => s.userFurniture.find(e => e.id === item?.furniture_id && isMade(e)))
+  const price = made ? made.priceUzs : row?.price_uzs ?? item?.unitPriceUzs
   const alternatives = row && item && !item.owned && !item.lengthCm && !box?.hung && row.placement === "pol" && box
     ? catalog.filter(c => c.category === row.category && c.id !== row.id && c.placement === "pol" &&
       c.glb_url && c.footprint_w && c.footprint_d && c.height_cm &&
@@ -60,7 +62,7 @@ export function RenderProducts({ pins, selected, pick, roomId, edited }: {
     <div className="flex gap-1 overflow-x-auto">
       {pins.map((p,i) => <button key={p.id} className={chip + " shrink-0"} aria-pressed={p.id === selected} onClick={() => pick(p.id)}>{i+1}. {p.name}</button>)}
     </div>
-    {box && <p><b>{row?.name_uz || box.name}</b> · {[box.w,box.d,box.h].filter(Boolean).map(m => Math.round(m!*100)).join(" × ")} {t("renderExperience.cm")} {price != null && " · " + price.toLocaleString() + " " + t("renderExperience.uzs")}</p>}
+    {box && <p><b>{made?.name ?? row?.name_uz ?? box.name}</b> · {[box.w,box.d,box.h].filter(Boolean).map(m => Math.round(m!*100)).join(" × ")} {t("renderExperience.cm")} {price != null && " · " + price.toLocaleString() + " " + t("renderExperience.uzs")}{made?.priceIncomplete && <span className="block">{t(price == null ? "studio.mebel.made_no_price" : "studio.mebel.made_price_partial")}</span>}</p>}
     {row?.store_id && <>
       <button className={chip} onClick={() => setContact(true)}>{t("renderExperience.contact")}</button>
       {contact && <ShopInquiryDialog open onOpenChange={setContact} storeId={row.store_id} storeName={row.store_name} furnitureId={row.id} roomId={roomId} />}

@@ -17,10 +17,11 @@ import { queryClient } from '@/lib/queryClient'
 import { siblingLoad } from '@/pages/studio/three-d/studioQuality'
 import { promptSceneFromStore } from '@/lib/renderPrompt'
 import { siblingRoomView } from '@/lib/siblingRoomView'
+import { MebelPlanView } from '../MebelPlanView'
 import { FurnitureActions } from '../FurnitureActions'
 import { RoomItemPicker } from '../RoomItemPicker'
 import { nudgeFurniture, turnFurnitureQuarter } from '../furnitureNudge'
-import { placeOnFloor, uploadPick } from '../placeAt'
+import { addFromCorner, hangOnWall, placeOnFloor, uploadPick } from '../placeAt'
 import { placedFurnitureBoxes } from '../nextFurnitureSpot'
 import { plannerSession } from '../plannerSession'
 import { roomFitWarnings } from '../fixtureClearance'
@@ -114,6 +115,41 @@ describe('an empty made piece', () => {
     expect(nudgeFurniture('l', 50, 0)).toBe(true)
     expect(st().furniture[1]).toMatchObject({ x: 1250, y: 800 })
     expect(st().furniture[1].tabletop).toBeUndefined()
+  })
+
+  it('rejects a cached menu pick after the model is replaced or taken off the shelf', () => {
+    const pick = uploadPick(ROW)
+    useRoomStore.setState({ userFurniture: [{ ...ROW, version: 2, blobId: 'row:v2' }] })
+    expect(placeOnFloor(pick, { x: 0, z: 0 })).toBeNull()
+    expect(hangOnWall(pick, 'A', null)).toBeNull()
+    empty()
+    expect(addFromCorner(pick, null)).toBeNull()
+    expect(st().furniture).toEqual([row])
+  })
+
+  it('uses the current name and price in the render card, including removal of a price', () => {
+    useRoomStore.setState({ furniture: [{ ...row, name: 'Old', unitPriceUzs: 310000 }] })
+    const { container } = render(<QueryClientProvider client={queryClient}><RenderProducts pins={[]} selected="r" pick={() => {}} edited={() => {}} /></QueryClientProvider>)
+    act(() => useRoomStore.setState({ userFurniture: [{ ...ROW, name: 'Yangi', priceUzs: 2600000 }] }))
+    expect(screen.getByText('Yangi')).toBeInTheDocument()
+    expect(container).toHaveTextContent((2600000).toLocaleString())
+    act(() => useRoomStore.setState({ userFurniture: [ROW] }))
+    expect(container).not.toHaveTextContent((310000).toLocaleString())
+    expect(container).not.toHaveTextContent((2600000).toLocaleString())
+  })
+
+  it('does not reselect the same piece when it returns in the 2D plan', () => {
+    // The plan can already select the footprint while the GLB is in flight.
+    const show = () => st().setShelf({ userFurniture: [{ ...ROW, modelPath: '' }], emptyMade: [], shelfOwner: 'u' })
+    show()
+    render(<MebelPlanView />)
+    const button = (pressed: boolean) => screen.queryByRole('button', { name: /row/, pressed })
+    fireEvent.click(button(false)!)
+    expect(button(true)).toBeInTheDocument()
+    act(empty)
+    expect(button(true)).toBeNull()
+    act(show)
+    expect(button(false)).toBeInTheDocument()
   })
 
   it('is let go of when it was selected, and Delete has nothing to remove', () => {

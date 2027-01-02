@@ -8,12 +8,16 @@ export const IMPORTED_FILE_MS = 600_000
 
 /**
  * The file at `url`, or null when it cannot be had within `ms`: a request may also never end, and is
- * then given up, so that the next ask makes a new one. The first bytes say whether it is a model, not
- * the status: a Wi-Fi login page is a 200 too.
+ * then given up, so that the next ask makes a new one. Check both the response status and the file
+ * signature, since a Wi-Fi login page may be returned with status 200.
  */
 export async function readGlb(url: string, ms: number): Promise<ArrayBuffer | null> {
   try {
-    const bytes = await inTime(ms, async (signal) => (await fetch(url, { signal })).arrayBuffer())
+    const bytes = await inTime(ms, async (signal) => {
+      const response = await fetch(url, { signal })
+      if (response.ok === false) throw new Error('GLB request failed')
+      return response.arrayBuffer()
+    })
     return new TextDecoder().decode(bytes.slice(0, 4)) === 'glTF' ? bytes : null
   } catch {
     return null

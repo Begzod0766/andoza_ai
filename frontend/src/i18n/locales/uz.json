@@ -1479,6 +1479,8 @@
       "made_remove_rooms": "U turgan hamma xonadan ham yo'qoladi.",
       "made_remove_back": "Mebel sahifasidagi loyiha qoladi, uni qayta qo'shsa bo'ladi.",
       "made_remove_gone": "Loyihasi o'chirilgan, shuning uchun uni qaytarib bo'lmaydi.",
+      "made_retry": "Qayta yuklash",
+      "made_unavailable": "Model tayyor emas. Qayta yuklab ko‘ring.",
       "made_remove_failed": "Mebelni o'chirib bo'lmadi",
       "file_missing": "Model fayli topilmadi",
       "read_failed": "Modelni o'qib bo'lmadi",

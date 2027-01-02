@@ -143,6 +143,7 @@ export const createLifecycleSlice: StateCreator<
       lights: [],
       userFurniture: [],
       emptyMade: [],
+      emptyVersions: undefined,
       shelfOwner: null,
       isDirty: false,
       wizardStep: 0,

@@ -62,7 +62,18 @@ describe('an ordinary model', () => {
 describe('a made piece', () => {
   it('that is empty is on no shelf', () => {
     expect(mergeShelf([madeEntry('m')], [made('m', { is_empty: true, url: '', version: 4 })]))
-      .toEqual({ shelf: [], empty: ['m'], stale: [] })
+      .toEqual({ shelf: [], empty: ['m'], emptyVersions: { m: 4 }, stale: [] })
+  })
+
+  it('ignores out-of-order versions, including on either side of an empty row', () => {
+    const off = mergeShelf([], [made('m', { version: 4, is_empty: true })])
+    for (const version of [3, 4]) {
+      expect(mergeShelf([], [made('m', { version })], off.empty, off.emptyVersions)).toEqual(off)
+    }
+    const on = mergeShelf([], [made('m', { version: 5 })], off.empty, off.emptyVersions)
+    expect(on.empty).toEqual([])
+    expect(on.emptyVersions).toBeUndefined()
+    expect(mergeShelf(on.shelf, [made('m', { version: 4, is_empty: true })])).toEqual(on)
   })
 
   it('not seen before is added with what it is made of, its file kept per version', () => {
