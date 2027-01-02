@@ -216,6 +216,44 @@ export function userModel(id: string, name: string, over: Json = {}): Json {
   };
 }
 
+/** One of the two rows of a project made on /mebel, `mm` its width, height and depth; its file is at `url`, see `boxGlb`. */
+export function madePiece(id: string, name: string, part: "floor" | "wall", mm: [w: number, h: number, d: number], over: Json = {}): Json {
+  const version = Number(over.version ?? 1);
+  return userModel(id, name, {
+    category: "shkaf", placement: part === "floor" ? "pol" : "devor", price_uzs: 4_250_000, mebel_project_id: "mp-1", mebel_part: part, has_base: part === "floor",
+    size_w_m: mm[0] / 1000, size_h_m: mm[1] / 1000, size_d_m: mm[2] / 1000, url: `/media/user-models/${id}-v${version}.glb`, ...over,
+  });
+}
+
+/** A model file with one box in it, standing on the floor in the middle: metres. */
+export function boxGlb(w: number, h: number, d: number): Buffer {
+  const faces = [[0, 1], [0, -1], [1, 1], [1, -1], [2, 1], [2, -1]].map(([axis, side]) => {
+    const u = (axis + 1) % 3, v = (axis + 2) % 3;
+    const corner = (a: number, b: number) => { const p = [0, 0, 0]; p[axis] = side; p[u] = a * side; p[v] = b; return p; };
+    const normal = [0, 0, 0]; normal[axis] = side;
+    return { points: [corner(-1, -1), corner(1, -1), corner(1, 1), corner(-1, 1)], normal };
+  });
+  const at = faces.flatMap((f) => f.points.flatMap(([x, y, z]) => [(x * w) / 2, ((y + 1) * h) / 2, (z * d) / 2]));
+  const normals = faces.flatMap((f) => f.points.flatMap(() => f.normal));
+  const order = faces.flatMap((_, i) => [0, 1, 2, 0, 2, 3].map((k) => i * 4 + k));
+  const bin = Buffer.concat([Buffer.from(new Float32Array([...at, ...normals]).buffer), Buffer.from(new Uint16Array(order).buffer)]);
+  const gltf = {
+    asset: { version: "2.0" }, scene: 0, scenes: [{ nodes: [0] }], nodes: [{ mesh: 0, name: "korpus" }],
+    meshes: [{ primitives: [{ attributes: { POSITION: 0, NORMAL: 1 }, indices: 2, material: 0 }] }],
+    materials: [{ name: "fasad", pbrMetallicRoughness: { baseColorFactor: [0.55, 0.38, 0.22, 1], metallicFactor: 0, roughnessFactor: 0.7 } }],
+    accessors: [
+      { bufferView: 0, componentType: 5126, count: 24, type: "VEC3", min: [-w / 2, 0, -d / 2], max: [w / 2, h, d / 2] },
+      { bufferView: 1, componentType: 5126, count: 24, type: "VEC3" },
+      { bufferView: 2, componentType: 5123, count: 36, type: "SCALAR" },
+    ],
+    bufferViews: [{ buffer: 0, byteOffset: 0, byteLength: 288 }, { buffer: 0, byteOffset: 288, byteLength: 288 }, { buffer: 0, byteOffset: 576, byteLength: 72 }],
+    buffers: [{ byteLength: bin.length }],
+  };
+  const text = Buffer.from(JSON.stringify(gltf)), json = Buffer.concat([text, Buffer.alloc((4 - (text.length % 4)) % 4, " ")]);
+  const u32 = (...n: number[]) => Buffer.from(new Uint32Array(n).buffer);
+  return Buffer.concat([u32(0x46546c67, 2, 28 + json.length + bin.length), u32(json.length, 0x4e4f534a), json, u32(bin.length, 0x004e4942), bin]);
+}
+
 /** An estimate for a room as the API answers it (EstimateResponse): three lines, one approximate. */
 export function estimate(roomId: string, calculationId: string | null): Json {
   const lines = [

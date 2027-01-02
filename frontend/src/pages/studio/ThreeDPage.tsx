@@ -297,18 +297,20 @@ export default function ThreeDPage() {
   // is the live scene, '2d' swaps it for the full-width reflected ceiling
   // plan. Same mount-and-hide trick as mebelView above.
   const [chiroqView, setChiroqView] = useState<'2d' | '3d'>('3d');
+  const { activePhase, setActivePhase, viewStage, setViewStage, pickStage, openPhasePanel } = useStudioStage({
+    room, roomReady, search: location.search, isMebelTab, isChiroqTab, navigate,
+  });
+  // The stage menu opens furniture inside /ichkarida without changing the route.
+  const furniturePlan = isMebelTab || (!isChiroqTab && viewStage === 'mebel');
   // The header may float over the scene only while the scene fills the slot:
   // a 2D plan has its own content up there.
-  const planShown = (isMebelTab && mebelView === '2d') || (isChiroqTab && chiroqView === '2d');
+  const planShown = (furniturePlan && mebelView === '2d') || (isChiroqTab && chiroqView === '2d');
   // Float before the camera measures its first viewport. A later height-only
   // change is ignored deliberately, to preserve the view when typing.
   useLayoutEffect(() => {
     setOverlayHeader?.(!planShown);
     return () => setOverlayHeader?.(false);
   }, [planShown, setOverlayHeader]);
-  const { activePhase, setActivePhase, viewStage, setViewStage, pickStage, openPhasePanel } = useStudioStage({
-    room, roomReady, search: location.search, isMebelTab, isChiroqTab, navigate,
-  });
   const [tapHintSeen, markTapHintSeen] = useTapHintSeen()
   // Mebelirovka: door/window editor sheet (reuses the room settings sheet)
   const [elementsSheetOpen, setElementsSheetOpen] = useState(false);
@@ -664,7 +666,7 @@ export default function ThreeDPage() {
         <PlanViews
           viewLocked={viewLocked}
           tourHidesFloating={tourHidesFloating}
-          isMebelTab={isMebelTab}
+          isMebelTab={furniturePlan}
           isChiroqTab={isChiroqTab}
           mebelView={mebelView}
           setMebelView={setMebelView}
